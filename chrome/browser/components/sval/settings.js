@@ -294,11 +294,13 @@
 
     /**
      * Binds each switch that is one boolean pref to it through Firefox's
-     * preferences page, as its own checkboxes are: the switch shows the
-     * pref's value, follows it when about:config or sync moves it, and
-     * writes it when pressed (`Preferences`, `Preference.setElementValue`).
-     * The pref's default is the one Sval ships, read from the default branch.
-     * An `inverted` switch is on while its pref is false.
+     * preferences page's `Preference`: the switch shows the pref's value,
+     * follows it when about:config or sync moves it, is disabled while the
+     * pref is locked, and writes it when pressed. `Preference.setElementValue`
+     * binds only the elements it knows by name, so the switch reads and
+     * writes the `Preference` itself. The pref's default is the one Sval
+     * ships, read from the default branch. An `inverted` switch is on while
+     * its pref is false.
      */
     _bindPrefSwitches() {
       const { Preferences } = window;
@@ -323,11 +325,19 @@
         ["sval-swipe-workspaces", lazy.SWIPE_WORKSPACES_PREF],
         ["sval-webdriver-cookies", lazy.WEBDRIVER_COOKIES_PREF],
       ]) {
-        document.getElementById(id).setAttribute("preference", pref);
-        (
+        const toggle = document.getElementById(id);
+        const preference =
           Preferences.get(pref) ??
-          Preferences.add({ id: pref, type: "bool", inverted })
-        ).updateElements();
+          Preferences.add({ id: pref, type: "bool", inverted });
+        const show = () => {
+          toggle.checked = !!preference.value;
+          toggle.disabled = preference.locked;
+        };
+        preference.on("change", show);
+        toggle.addEventListener("change", () => {
+          preference.value = toggle.checked;
+        });
+        show();
       }
       // The Downloads panel of a private window asks this once, until the
       // user has answered here or there (`PrivateDownloadsSubview.choose`).
@@ -467,7 +477,7 @@
       await group.updateComplete;
       group.scrollIntoView();
       group
-        .querySelector("#setting-control-svalSecureDnsChoice moz-radio-group")
+        .querySelector("#setting-control-svalSecureDnsChoice sval-choice")
         ?.focus();
     },
   };

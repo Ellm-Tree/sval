@@ -291,9 +291,9 @@ add_task(async function the_site_menu_saves_the_media_choice() {
         SITE,
         "the menu names the site"
       );
-      menuIn().querySelector('[data-value="block"]').click();
+      menuIn().querySelector('sval-choice-option[value="block"]').click();
       Assert.equal(SvalSiteProtections.mediaFor(SITE), "block", "Never saved");
-      menuIn().querySelector('[data-value="allow"]').click();
+      menuIn().querySelector('sval-choice-option[value="allow"]').click();
       Assert.equal(SvalSiteProtections.mediaFor(SITE), "allow", "Always saved");
       const reloaded = BrowserTestUtils.browserLoaded(browser);
       await closeMenu();
@@ -307,7 +307,8 @@ add_task(async function the_site_menu_saves_the_media_choice() {
 });
 
 function checkedMedia() {
-  return menuIn().querySelector('[role="radiogroup"] input:checked')?.value;
+  return menuIn().querySelector("sval-choice.sval-prot-segments")
+    ?.selectedOption?.value;
 }
 
 /**
@@ -329,11 +330,15 @@ async function mediaControlOnSite(page = SC_PAGE) {
   return BrowserTestUtils.withNewTab(page, async () => {
     await openMenu();
     try {
-      const group = menuIn().querySelector('[role="radiogroup"]');
+      const group = menuIn().querySelector("sval-choice.sval-prot-segments");
+      await choiceDrawn(group);
+      Assert.equal(group.look, "segments", "the media control is a track");
+      Assert.ok(
+        choiceRadio(group.selectedOption).checked,
+        "whose chosen option's radio is checked"
+      );
       return {
-        choices: [...group.querySelectorAll("label")].map(
-          label => label.dataset.value
-        ),
+        choices: group.options.map(option => option.value),
         checked: checkedMedia(),
       };
     } finally {
@@ -378,7 +383,7 @@ add_task(async function ask_holds_a_site_where_the_default_plays() {
       );
       await openMenu();
       try {
-        menuIn().querySelector('[data-value="ask"]').click();
+        menuIn().querySelector('sval-choice-option[value="ask"]').click();
       } finally {
         await closeMenu();
       }
@@ -447,10 +452,10 @@ add_task(async function choosing_the_media_choice_in_force_changes_nothing() {
     try {
       await openMenu();
       Assert.equal(checkedMedia(), "ask");
-      menuIn().querySelector('[data-value="ask"]').click();
+      menuIn().querySelector('sval-choice-option[value="ask"]').click();
       Assert.equal(writes, 0, "the checked choice saves nothing");
-      menuIn().querySelector('[data-value="allow"]').click();
-      menuIn().querySelector('[data-value="ask"]').click();
+      menuIn().querySelector('sval-choice-option[value="allow"]').click();
+      menuIn().querySelector('sval-choice-option[value="ask"]').click();
       Assert.equal(
         SvalSiteProtections.mediaFor(SITE),
         "ask",
@@ -463,8 +468,7 @@ add_task(async function choosing_the_media_choice_in_force_changes_nothing() {
       Assert.equal(loads, 0, "and the menu closes without reloading the page");
 
       await openMenu();
-      const radio = menuIn().querySelector('[data-value="ask"] > input');
-      radio.focus();
+      menuIn().querySelector("sval-choice.sval-prot-segments").focus();
       // Always allow sits before Ask first.
       EventUtils.synthesizeKey("KEY_ArrowLeft");
       Assert.equal(checkedMedia(), "allow", "an arrow key moves the choice");
@@ -763,7 +767,7 @@ add_task(async function a_private_window_keeps_its_own_media_choice() {
     BrowserTestUtils.startLoadingURIString(browser, SC_PAGE);
     await within(loaded, 15_000, "the page loading in the private window");
     await openMenu(win);
-    menuIn(win).querySelector('[data-value="block"]').click();
+    menuIn(win).querySelector('sval-choice-option[value="block"]').click();
     Assert.equal(
       SvalSiteProtections.mediaFor(SITE, win.gBrowser.defaultUserContextId),
       "block"

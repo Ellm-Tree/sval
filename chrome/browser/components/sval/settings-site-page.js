@@ -825,24 +825,9 @@
       }
     },
 
-    /**
-     * Focuses the "Choices for" select once it has drawn: a `moz-select`
-     * focuses its inner select, which it has only after its first render
-     * (`MozBaseInputElement.focus`).
-     */
+    /** Focuses the "Choices for" select. */
     _focusScopeSelect() {
-      const select = this._siteEls.scope.querySelector("moz-select");
-      if (!select) {
-        return;
-      }
-      customElements
-        .whenDefined("moz-select")
-        .then(() => select.updateComplete)
-        .then(() => {
-          if (select.isConnected) {
-            select.focus();
-          }
-        });
+      this._siteEls.scope.querySelector("sval-select")?.focus();
     },
 
     /** Opens the Add a host field, from the select or the ⋯ menu. */
@@ -852,7 +837,7 @@
       }
       this._sitePage.addingHost = { text: "" };
       this._drawSiteScope();
-      this._siteEls.scope.querySelector("input")?.focus();
+      this._siteEls.scope.querySelector("sval-field")?.focus();
     },
 
     /**
@@ -879,14 +864,9 @@
         els.scope.replaceChildren();
         return;
       }
-      const held = els.scope.querySelector("moz-select");
-      const selectHadFocus = !!held && held === document.activeElement;
       this._keepFocus(els.scope, () =>
         els.scope.replaceChildren(...this._siteScopeParts(site, hosts))
       );
-      if (selectHadFocus) {
-        this._focusScopeSelect();
-      }
     },
 
     /**
@@ -904,16 +884,15 @@
         const n = saved(name);
         return n ? `${name} · ${counted(n, "choice")}` : name;
       };
-      const select = document.createElement("moz-select");
+      const select = document.createElement("sval-select");
       select.id = "sval-site-scope-select";
-      // No `data-sval-key`: `_keepFocus` would focus it before it renders,
-      // so `_drawSiteScope` puts focus back itself.
+      select.dataset.svalKey = "site-scope";
       select.className = "sval-site-scope-select";
       select.setAttribute("aria-label", "Choices for");
       const option = (value, label) => {
-        const el = document.createElement("moz-option");
-        el.setAttribute("value", value);
-        el.setAttribute("label", label);
+        const el = document.createElement("option");
+        el.value = value;
+        el.textContent = label;
         return el;
       };
       const allOf = saved(site);
@@ -968,8 +947,9 @@
      * @returns {Element}
      */
     _siteAddHostRow(site) {
-      const input = this._el("input", {
-        type: "text",
+      const input = this._el("sval-field", {
+        size: "compact",
+        mono: true,
         className: "sval-agent-add-input",
         id: "sval-site-add-host-input",
         placeholder: `app.${site}`,
@@ -1006,7 +986,10 @@
         const host = reading();
         const empty = !this._sitePage.addingHost?.text.trim();
         confirm.disabled = !host;
-        input.setAttribute("aria-invalid", String(!empty && !host));
+        input.error =
+          !empty && !host
+            ? `Enter an address on ${site} other than ${site} itself.`
+            : "";
         let state = "invalid";
         if (host) {
           state = "host";
@@ -1019,7 +1002,7 @@
         } else if (empty) {
           preview.textContent = `Type an address on ${site}.`;
         } else {
-          preview.textContent = `Enter an address on ${site} other than ${site} itself.`;
+          preview.textContent = "";
         }
       };
       const add = () => {
@@ -1356,16 +1339,16 @@
           ? this._el("span", { className: "sval-site-row-label" }, label)
           : label;
       words.id = labelId;
-      if (control.localName === "sval-choice-pill") {
-        if (!control.hasAttribute("label")) {
-          control.setAttribute("label", words.textContent);
+      if (control.localName === "sval-select") {
+        if (!control.hasAttribute("aria-label")) {
+          control.setAttribute("aria-labelledby", labelId);
         }
         if (sub) {
-          control.setAttribute("describedby", subId);
+          control.setAttribute("aria-describedby", subId);
         }
       }
       return this._el(
-        "div",
+        "sval-row",
         { className: "sval-site-row", dataset: { row: key } },
         this._el(
           "div",
@@ -1413,16 +1396,17 @@
      * @returns {Element}
      */
     _sitePageSelect(key, choices, value, onChange) {
-      const pill = this._el("sval-choice-pill", {
-        choices,
+      const select = this._el("sval-select", {
+        className: "sval-site-select",
+        options: choices,
         value,
         dataset: { svalKey: `site-${key}` },
       });
       if (!value) {
-        pill.dataset.default = "";
+        select.dataset.default = "";
       }
-      pill.addEventListener("change", () => onChange(pill.value));
-      return pill;
+      select.addEventListener("change", () => onChange(select.value));
+      return select;
     },
 
     /**
@@ -1659,10 +1643,7 @@
           on ? "on" : "off"
         );
       } else {
-        control = this._el("input", {
-          type: "checkbox",
-          className: "sval-switch",
-          role: "switch",
+        control = this._el("sval-switch", {
           checked: on,
           dataset: { svalKey: `site-${key}` },
         });
@@ -1844,9 +1825,11 @@
       } else if (cookie) {
         sub = "An exception to your cookie setting";
       }
+      if (control.localName === "sval-select") {
+        control.setAttribute("aria-label", name);
+      }
       const line = this._sitePageRow(key, shown, sub, control);
       line.dataset.byDefault = String(byDefault);
-      line.querySelector("sval-choice-pill")?.setAttribute("label", name);
       return line;
     },
 
@@ -1897,10 +1880,7 @@
           card.append(row);
           continue;
         }
-        const input = this._el("input", {
-          type: "checkbox",
-          className: "sval-switch",
-          role: "switch",
+        const input = this._el("sval-switch", {
           checked: !lazy.SvalExtensionSites.isOff(policy.id, name),
         });
         input.setAttribute("aria-labelledby", `sval-site-${key}-label`);

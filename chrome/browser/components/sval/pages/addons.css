@@ -93,6 +93,12 @@ button.sval-addons-back {
   padding-top: 12px;
 }
 
+/* The search field (`sval-field`, add-ons-search-sval-field.patch), as
+   wide as Firefox's. */
+search-addons > sval-field {
+  width: 20em;
+}
+
 /* Headings in Sval's sizes and ink, as Settings' are. */
 h1,
 .header-name {

@@ -636,7 +636,7 @@
       const which = isAdd ? "adding" : "editing";
       const prefix = isAdd ? "add-rule" : "edit-rule";
 
-      const kind = el("select", {
+      const kind = el("sval-select", {
         className: "sval-agent-select",
         ariaLabel: "Match by",
         dataset: { svalKey: `${prefix}-kind` },
@@ -646,14 +646,15 @@
         el("option", { value: lr.CONTAINS }, "Address contains")
       );
       kind.value = draft.kind;
-      const input = el("input", {
-        type: "text",
+      const input = el("sval-field", {
+        size: "compact",
+        mono: true,
         className: "sval-agent-add-input",
         spellcheck: false,
         value: draft.text,
         dataset: { svalKey: `${prefix}-text` },
       });
-      const workspace = el("select", {
+      const workspace = el("sval-select", {
         className: "sval-agent-select sval-links-workspace-select",
         ariaLabel: "Workspace",
         dataset: { svalKey: `${prefix}-workspace` },
@@ -716,17 +717,17 @@
         saving = null;
         warning.textContent = "";
         preview.dataset.tone = "quiet";
-        input.setAttribute("aria-invalid", "false");
+        input.error = "";
         if (!text) {
           preview.textContent = site
             ? "Type a site, like notion.so, or paste an address."
             : "Type part of an address, like github.com/acme.";
         } else if (!value) {
-          preview.textContent = site
+          input.error = site
             ? "Enter a site like notion.so, or paste an address."
             : "Use at least 3 characters, with no spaces.";
+          preview.textContent = "";
           preview.dataset.tone = "problem";
-          input.setAttribute("aria-invalid", "true");
         } else if (
           others.some(rule => rule.kind === kind.value && rule.value === value)
         ) {

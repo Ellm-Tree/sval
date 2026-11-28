@@ -34,44 +34,32 @@ const VIEWS = Object.freeze([
 ]);
 
 /**
- * The view switch, a radio group: arrow keys move between its two segments
- * and choose as they move, and Tab moves on into the list.
+ * The view switch, a `sval-choice` track: arrow keys move between its two
+ * segments and choose as they move, and Tab moves on into the list.
  *
  * @param {Window} win
  * @returns {Element}
  */
 function viewSwitch(win) {
   const doc = win.document;
-  const group = htmlElement(doc, "div", {
-    id: "sval-downloads-views",
-    attrs: { role: "radiogroup", "aria-label": "Show downloads from" },
-  });
-  for (const view of VIEWS) {
-    const button = htmlElement(
-      doc,
-      "button",
-      {
-        type: "button",
-        className: "sval-downloads-view",
-        attrs: { role: "radio" },
-        dataset: { all: String(view.all) },
-      },
-      view.label
-    );
-    button.addEventListener("click", () => listAll(win, view.all));
-    group.append(button);
-  }
-  group.addEventListener("keydown", event => {
-    if (
-      !["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(event.key)
-    ) {
-      return;
-    }
-    event.preventDefault();
-    const all = !listsAll(win);
-    listAll(win, all);
-    group.querySelector(`[data-all="${all}"]`)?.focus();
-  });
+  const group = htmlElement(
+    doc,
+    "sval-choice",
+    {
+      id: "sval-downloads-views",
+      look: "segments",
+      attrs: { "aria-label": "Show downloads from" },
+    },
+    ...VIEWS.map(view =>
+      htmlElement(
+        doc,
+        "sval-choice-option",
+        { className: "sval-downloads-view", value: String(view.all) },
+        view.label
+      )
+    )
+  );
+  group.addEventListener("change", () => listAll(win, group.value === "true"));
   return group;
 }
 
@@ -92,7 +80,7 @@ function emptyState(win) {
   );
   show.addEventListener("click", () => {
     listAll(win, true);
-    doc.querySelector('#sval-downloads-views [data-all="true"]')?.focus();
+    doc.getElementById("sval-downloads-views")?.focus();
   });
   return htmlElement(
     doc,
@@ -177,10 +165,9 @@ export function listedCount(win, downloads) {
 function draw(win, shown, total) {
   const doc = win.document;
   const all = listsAll(win);
-  for (const button of doc.querySelectorAll(".sval-downloads-view")) {
-    const on = button.dataset.all === String(all);
-    button.setAttribute("aria-checked", String(on));
-    button.tabIndex = on ? 0 : -1;
+  const views = doc.getElementById("sval-downloads-views");
+  if (views) {
+    views.value = String(all);
   }
   const empty = doc.getElementById("sval-downloads-empty");
   if (!empty) {

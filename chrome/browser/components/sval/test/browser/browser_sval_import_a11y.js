@@ -186,6 +186,27 @@ add_task(async function adding_a_bookmarks_file_is_said() {
   );
   Assert.ok(doc.activeElement.checked, "ticked");
 
+  // Where the file's bookmarks go is a list of radios named by its legend.
+  const where = row.querySelector("sval-choice.sval-im-choices");
+  Assert.ok(where, "the bookmarks' destination is a choice");
+  await choiceDrawn(where);
+  Assert.equal(where.look, "list");
+  Assert.equal(where.value, "favorites", "into Favorites to begin with");
+  const group = await accessibleOf(fieldInner(where));
+  Assert.equal(
+    group.name,
+    row.querySelector(".sval-im-bookmarks legend").textContent,
+    "named by its legend"
+  );
+  const name = row.querySelector(".sval-im-bookmarks-name");
+  Assert.ok(name.hidden, "no Workspace name for Favorites");
+  await pickChoice(where, "workspace");
+  Assert.ok(!name.hidden, "a Workspace's name shows for a Workspace");
+  where.focus();
+  EventUtils.synthesizeKey("KEY_ArrowDown", {}, doc.defaultView);
+  Assert.equal(where.value, "none", "an arrow key moves the choice");
+  Assert.ok(name.hidden, "and the name hides again");
+
   MockFilePicker.setFiles([fileAt(missing)]);
   add.focus();
   add.click();

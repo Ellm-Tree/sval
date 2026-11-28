@@ -449,7 +449,7 @@ class StylePanel {
 
   /** Moves the focus to the first control that takes it. */
   focusFirst() {
-    const first = ["sval-style-accent", "sval-style-theme-auto"]
+    const first = ["sval-style-accent", "sval-style-theme"]
       .map(id => this.doc.getElementById(id))
       .find(el => el && !el.disabled);
     first?.focus();
@@ -478,19 +478,10 @@ class StylePanel {
     );
     const focused = this.panel.querySelector(":focus")?.id;
     this.panel.replaceChildren(body);
-    const again = focused && doc.getElementById(focused);
-    if (again) {
-      // A Lit control, as the theme's items are, has its focusable part once
-      // it has rendered, and an item takes its tab index from its picker's
-      // render.
-      if (again.updateComplete) {
-        const picker = again.closest("moz-visual-picker");
-        Promise.all([picker?.updateComplete, again.updateComplete])
-          .then(() => again.updateComplete)
-          .then(() => again.focus());
-      } else {
-        again.focus();
-      }
+    // A theme's option draws as it connects (`sval-choice`), so its radio
+    // takes the focus at once.
+    if (focused) {
+      doc.getElementById(focused)?.focus();
     }
   }
 
@@ -844,8 +835,8 @@ class StylePanel {
   }
 
   /**
-   * The site's theme, on the control Settings › Appearance › Theme uses
-   * (`web-appearance-chooser`, `appearance.mjs`): Automatic leaves the page
+   * The site's theme, a `sval-choice` of cards, each with the picture
+   * Settings › Appearance › Theme shows for it: Automatic leaves the page
    * the scheme Sval gives every site, and Light or Dark asks the site for
    * that theme and turns the page to it where it has none.
    *
@@ -854,31 +845,35 @@ class StylePanel {
    */
   themeSection(scope, values) {
     const { doc } = this;
-    const picker = htmlElement(doc, "moz-visual-picker", {
-      id: "sval-style-theme",
-      attrs: {
+    const picker = htmlElement(
+      doc,
+      "sval-choice",
+      {
+        id: "sval-style-theme",
         name: "sval-style-theme",
+        look: "cards",
         label: "Theme",
-        value: values.theme ?? "auto",
       },
-    });
-    for (const [value, label, image] of [
-      ["auto", "Automatic", "web-appearance-light.svg"],
-      ["light", "Light", "web-appearance-light.svg"],
-      ["dark", "Dark", "web-appearance-dark.svg"],
-    ]) {
-      picker.append(
-        htmlElement(doc, "moz-visual-picker-item", {
-          id: `sval-style-theme-${value}`,
-          className: "setting-chooser-item",
-          attrs: {
-            value,
-            label,
-            imagesrc: `chrome://browser/content/preferences/${image}`,
-          },
-        })
-      );
-    }
+      ...[
+        ["auto", "Automatic", "web-appearance-light.svg"],
+        ["light", "Light", "web-appearance-light.svg"],
+        ["dark", "Dark", "web-appearance-dark.svg"],
+      ].map(([value, label, image]) =>
+        htmlElement(
+          doc,
+          "sval-choice-option",
+          { id: `sval-style-theme-${value}`, value },
+          label,
+          htmlElement(doc, "img", {
+            className: "sval-style-theme-image",
+            src: `chrome://browser/content/preferences/${image}`,
+            alt: "",
+            slot: "preview",
+          })
+        )
+      )
+    );
+    picker.value = values.theme ?? "auto";
     picker.addEventListener("change", () =>
       this.change({
         theme: picker.value === "auto" ? undefined : picker.value,

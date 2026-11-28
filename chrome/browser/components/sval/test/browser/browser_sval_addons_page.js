@@ -141,3 +141,34 @@ add_task(async function the_add_ons_page_leads_back_to_settings_in_its_tab() {
     Assert.ok(browser.canGoForward, "and the history went back to it");
   });
 });
+
+add_task(async function the_add_ons_search_is_a_sval_field() {
+  await BrowserTestUtils.withNewTab("about:addons", async browser => {
+    const addons = await addonsReady(browser);
+    const searchBox = addons.document.querySelector("search-addons");
+    const field = searchBox.querySelector("sval-field");
+    Assert.ok(field, "the search box is Sval's field");
+    Assert.equal(field.type, "search", "a search");
+    Assert.ok(
+      !searchBox.querySelector("moz-input-search"),
+      "and Firefox's search box is gone"
+    );
+    Assert.ok(
+      !searchBox.querySelector("moz-button"),
+      "with no search button beside it, so one magnifier shows"
+    );
+    await fieldDrawn(field);
+    Assert.equal(
+      fieldInner(field).getAttribute("maxlength"),
+      "100",
+      "taking as much as Firefox's took"
+    );
+    // A search leaves Sval for Mozilla's site, so the page's own search
+    // stands in for it here.
+    const searched = [];
+    searchBox.searchAddons = query => searched.push(query);
+    await typeInto(field, "dark reader");
+    EventUtils.synthesizeKey("KEY_Enter", {}, addons);
+    Assert.deepEqual(searched, ["dark reader"], "Enter searches for the words");
+  });
+});

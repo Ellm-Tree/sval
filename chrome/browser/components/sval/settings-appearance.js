@@ -92,13 +92,7 @@
       Object.assign(this._els, {
         sideStatus: byId("sval-side-status"),
       });
-      for (const radio of document.querySelectorAll(
-        'input[name="sval-side"]'
-      )) {
-        radio.addEventListener("change", () =>
-          this.choosePanelSide(radio.value)
-        );
-      }
+      this._onChoice("sval-side", side => this.choosePanelSide(side));
       // What the address bar shows, which about:config can move too.
       const example = byId("sval-urlbar-example");
       const [exampleHost, exampleTail] = example.children;
@@ -120,13 +114,9 @@
             : lazy.tailChunks(lazy.addressTail(uri, EXAMPLE_ADDRESS, mode));
         fitExample();
       };
-      for (const radio of document.querySelectorAll(
-        'input[name="sval-urlbar-display"]'
-      )) {
-        radio.addEventListener("change", () =>
-          Services.prefs.setStringPref(lazy.DISPLAY_PREF, radio.value)
-        );
-      }
+      this._onChoice("sval-urlbar-display", mode =>
+        Services.prefs.setStringPref(lazy.DISPLAY_PREF, mode)
+      );
       showDisplay();
       lifetime.pref(lazy.DISPLAY_PREF, showDisplay);
       // The pins row's line limit, which settings sync can move too.
@@ -170,16 +160,9 @@
         this._selectRadio("sval-toolbar", inPanel ? "panel" : "above");
         note.hidden = !inPanel;
       };
-      for (const radio of document.querySelectorAll(
-        'input[name="sval-toolbar"]'
-      )) {
-        radio.addEventListener("change", () =>
-          Services.prefs.setBoolPref(
-            lazy.IN_PANEL_PREF,
-            radio.value === "panel"
-          )
-        );
-      }
+      this._onChoice("sval-toolbar", where =>
+        Services.prefs.setBoolPref(lazy.IN_PANEL_PREF, where === "panel")
+      );
       show();
       lifetime.pref(lazy.IN_PANEL_PREF, show);
     },
@@ -212,13 +195,9 @@
             atOptions.hidden = value === "none";
           }
         };
-        for (const radio of document.querySelectorAll(
-          `input[name="${name}"]`
-        )) {
-          radio.addEventListener("change", () =>
-            Services.prefs.setStringPref(pref, radio.value)
-          );
-        }
+        this._onChoice(name, value =>
+          Services.prefs.setStringPref(pref, value)
+        );
         show();
         lifetime.pref(pref, show);
       }
@@ -458,7 +437,7 @@
       };
       const listed = shown.map((key, i) => {
         const row = rowFor(key);
-        const limit = document.createElement("select");
+        const limit = document.createElement("sval-select");
         limit.className = "sval-agent-select";
         limit.dataset.key = key;
         limit.dataset.role = "limit";

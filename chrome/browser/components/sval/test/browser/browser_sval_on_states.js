@@ -83,7 +83,12 @@ function paintedOnPopup(node, popup) {
   let under = rgbaOf(getComputedStyle(probe).backgroundColor);
   probe.remove();
   const layers = [];
-  for (let el = node; el != popup; el = el.parentElement) {
+  // A part of an element's shadow tree is drawn over its host's.
+  for (
+    let el = node;
+    el != popup;
+    el = el.parentElement ?? el.getRootNode().host
+  ) {
     layers.unshift(rgbaOf(getComputedStyle(el).backgroundColor));
   }
   for (const layer of layers) {
@@ -188,11 +193,12 @@ add_task(async function the_site_menus_pins_segments_and_switch() {
         const unpinned = document.getElementById("sval-site-pin-remove");
         is(pinned.getAttribute("aria-pressed"), "true", "JavaScript is pinned");
         is(unpinned.getAttribute("aria-pressed"), "false", "Remove is not");
-        const chosen = menu.querySelector(
-          ".sval-prot-segment:has(> .sval-prot-radio:checked)"
-        );
-        const other = menu.querySelector(
-          ".sval-prot-segment:not(:has(> .sval-prot-radio:checked))"
+        // A segment draws its look on its option's box.
+        const [chosen, other] = [
+          "sval-choice-option:state(checked)",
+          "sval-choice-option:not(:state(checked))",
+        ].map(selector =>
+          menu.querySelector(selector).shadowRoot.getElementById("option")
         );
         const toggle = menu.querySelector(".sval-prot-switch");
         is(toggle.getAttribute("aria-checked"), "true", "JavaScript is on");

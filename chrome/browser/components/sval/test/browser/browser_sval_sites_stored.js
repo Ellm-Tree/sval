@@ -187,9 +187,7 @@ async function openSites() {
  */
 function listed(ui) {
   return [
-    ...ui.doc.querySelectorAll(
-      '#sval-sites-body .sval-sites-row[aria-level="1"]'
-    ),
+    ...ui.doc.querySelectorAll('#sval-sites-body .sval-sites-row[level="1"]'),
   ].map(row => row.dataset.site);
 }
 

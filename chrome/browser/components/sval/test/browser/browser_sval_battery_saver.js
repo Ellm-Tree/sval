@@ -225,7 +225,7 @@ add_task(async function the_popover_links_to_the_setting() {
     "General shows Battery Saver"
   );
   const choice = page.document.querySelector(
-    "#setting-control-svalBatterySaverMode moz-radio-group"
+    "#setting-control-svalBatterySaverMode sval-choice"
   );
   await TestUtils.waitForCondition(
     () => choice?.value === "unplugged",
@@ -234,6 +234,20 @@ add_task(async function the_popover_links_to_the_setting() {
   await TestUtils.waitForCondition(
     () => choice.matches(":focus-within"),
     "the caret is on the choice"
+  );
+  await choiceDrawn(choice);
+  Assert.equal(
+    choice.getRootNode().activeElement,
+    choiceOption(choice, "unplugged"),
+    "on the chosen option"
+  );
+  const acc = await accessibleOf(fieldInner(choice));
+  Assert.equal(acc.name, "Turn on Battery Saver", "the group is named");
+  EventUtils.synthesizeKey("KEY_ArrowDown", {}, page);
+  Assert.equal(
+    Services.prefs.getStringPref(MODE_PREF),
+    "always",
+    "an arrow key moves the mode"
   );
 });
 

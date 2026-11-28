@@ -153,18 +153,18 @@ add_task(async function the_list_shows_and_switches_an_extension() {
     "the empty state is hidden"
   );
 
-  const toggle = row.querySelector("input.sval-switch");
+  const toggle = row.querySelector("sval-switch");
   Assert.ok(toggle.checked, "the switch is on");
   toggle.click();
   const addon = await AddonManager.getAddonByID(ID);
   await TestUtils.waitForCondition(
-    () => addon.userDisabled && !ui.row().querySelector("input").checked,
+    () => addon.userDisabled && !ui.row().querySelector("sval-switch").checked,
     "the switch turns the extension off"
   );
   const started = nextStart();
-  ui.row().querySelector("input.sval-switch").click();
+  ui.row().querySelector("sval-switch").click();
   await TestUtils.waitForCondition(
-    () => !addon.userDisabled && ui.row().querySelector("input").checked,
+    () => !addon.userDisabled && ui.row().querySelector("sval-switch").checked,
     "and on again"
   );
   await within(started, 10_000, "the extension's restart");
@@ -354,6 +354,34 @@ add_task(async function extensions_shortcuts_are_in_keyboard_shortcuts() {
       (await commands.allCommands()).find(c => c.name === "do-nothing")
         .shortcut,
     "Reset puts the extension's own shortcut back"
+  );
+
+  const editing = await TestUtils.waitForCondition(
+    () =>
+      ui
+        .byId("sval-extension-cards")
+        .querySelector(
+          '[data-command="do-nothing"] [data-action="reset"][hidden]'
+        )
+        ?.closest("[data-command]"),
+    "the card drawn with the shortcut back"
+  );
+  editing.querySelector('[data-action="change"]').click();
+  const field = editing.querySelector(".sval-keys-new");
+  Assert.equal(field.localName, "sval-field", "Change opens Sval's field");
+  Assert.ok(field.checkVisibility(), "which shows");
+  Assert.equal(
+    field.shadowRoot.activeElement,
+    fieldInner(field),
+    "with the focus in it"
+  );
+  Assert.ok(fieldInner(field).readOnly, "taking keys, never text");
+  EventUtils.synthesizeKey("K", { altKey: true, shiftKey: true }, ui.page);
+  await TestUtils.waitForCondition(
+    async () =>
+      (await commands.allCommands()).find(c => c.name === "do-nothing")
+        .shortcut === "Alt+Shift+K",
+    "the keys pressed in it are the new shortcut"
   );
   await extension.unload();
 });

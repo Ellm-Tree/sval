@@ -251,6 +251,26 @@ export class SvalFormControl extends MozLitElement {
     this.#internals.setValidity(flags, control.validationMessage, control);
   }
 
+  /**
+   * Hands the form a value and a validity the subclass works out itself,
+   * for a control with no native control whose validity it can mirror.
+   *
+   * @param {?string} value
+   * @param {?{flags: object, message: string, anchor: ?HTMLElement}} invalid
+   */
+  setFormState(value, invalid) {
+    this.#internals.setFormValue(value);
+    if (invalid) {
+      this.#internals.setValidity(
+        invalid.flags,
+        invalid.message,
+        invalid.anchor ?? undefined
+      );
+    } else {
+      this.#internals.setValidity({});
+    }
+  }
+
   /** Fires `change` from the element once a user's change is complete. */
   commit() {
     this.dispatchEvent(new Event("change", { bubbles: true }));

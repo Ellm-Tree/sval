@@ -701,20 +701,22 @@ add_task(async function opening_settings_plainly_lands_on_the_page() {
 
 /**
  * @param {object} ui `openSvalSettings`'s result.
- * @param {string} name The radio group's `name`.
- * @returns {HTMLInputElement[]} the group's radios, in page order.
+ * @param {string} name The group's `name`.
+ * @returns {Element} the `sval-choice` of `name`.
  */
-function radios(ui, name) {
-  return [...ui.page.document.querySelectorAll(`input[name="${name}"]`)];
+function choiceNamed(ui, name) {
+  return ui.page.document.querySelector(`sval-choice[name="${name}"]`);
 }
 
 /**
  * @param {object} ui `openSvalSettings`'s result.
- * @param {string} name The radio group's `name`.
+ * @param {string} name The group's `name`.
  * @returns {string|undefined} the value of the checked radio.
  */
 function checkedValue(ui, name) {
-  return radios(ui, name).find(radio => radio.checked)?.value;
+  return choiceNamed(ui, name).options.find(
+    option => choiceRadio(option).checked
+  )?.value;
 }
 
 /** The panel side moves the panel in every window and is kept for next time. */
@@ -734,18 +736,14 @@ add_task(async function settings_moves_the_panel() {
   let ui = await openSvalSettings();
   Assert.equal(checkedValue(ui, "sval-side"), was);
 
-  radios(ui, "sval-side")
-    .find(radio => radio.value === away)
-    .click();
+  choiceRadio(choiceOption(choiceNamed(ui, "sval-side"), away)).click();
   await placed(away);
 
   await closeSvalSettings(ui);
   ui = await openSvalSettings();
   Assert.equal(checkedValue(ui, "sval-side"), away, "kept for next time");
 
-  radios(ui, "sval-side")
-    .find(radio => radio.value === was)
-    .click();
+  choiceRadio(choiceOption(choiceNamed(ui, "sval-side"), was)).click();
   await placed(was);
 });
 

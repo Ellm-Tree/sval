@@ -32,11 +32,18 @@ async function groupOfControls() {
   const ui = await openSettings();
   await showPane(ui.page, "svalSync");
   const { Preferences } = ui.page;
-  const store = { on: false, when: "900", rate: "4", locked: false };
+  const store = {
+    on: false,
+    when: "900",
+    rate: "4",
+    side: "left",
+    locked: false,
+  };
   for (const [id, key] of [
     ["svalProbeSwitch", "on"],
     ["svalProbeSelect", "when"],
     ["svalProbeField", "rate"],
+    ["svalProbeChoice", "side"],
   ]) {
     Preferences.addSetting({
       id,
@@ -76,6 +83,18 @@ async function groupOfControls() {
         control: "sval-field",
         controlAttrs: { label: "Rate", type: "number" },
       },
+      {
+        id: "svalProbeChoice",
+        control: "sval-choice",
+        controlAttrs: { label: "Side", look: "segments" },
+        options: [
+          { value: "left", controlAttrs: { label: "Left" } },
+          {
+            value: "right",
+            controlAttrs: { label: "Right", description: "Beside the page" },
+          },
+        ],
+      },
     ],
   };
   paneOf(ui.page, "svalSync").prepend(group);
@@ -94,8 +113,44 @@ async function groupOfControls() {
   for (const el of [toggle, select, field]) {
     await fieldDrawn(el);
   }
-  return { ui, store, group, toggle, select, field, Preferences };
+  const choice = group.querySelector("sval-choice");
+  await choiceDrawn(choice);
+  return { ui, store, group, toggle, select, field, choice, Preferences };
 }
+
+add_task(async function a_choice_is_a_setting_groups_radio_group() {
+  const { store, choice, Preferences } = await groupOfControls();
+  Assert.deepEqual(
+    choice.options.map(option => option.localName),
+    ["sval-choice-option", "sval-choice-option"],
+    "the config's options are the choice's options"
+  );
+  Assert.equal(choice.value, "left", "the choice shows its setting");
+  Assert.ok(choiceRadio(choiceOption(choice, "left")).checked);
+  Assert.ok(!("checked" in choice), "with no checked for setting-control");
+
+  await pickChoice(choice, "right");
+  Assert.equal(store.side, "right", "a click sets the setting");
+  choice.focus();
+  EventUtils.synthesizeKey("KEY_ArrowLeft", {}, choice.documentGlobal);
+  Assert.equal(store.side, "left", "and so does an arrow key");
+
+  const group = await accessibleOf(fieldInner(choice));
+  Assert.equal(group.name, "Side", "the config's label names the group");
+  const right = await accessibleOf(choiceRadio(choiceOption(choice, "right")));
+  Assert.equal(right.name, "Right", "an option's label names its radio");
+  Assert.equal(right.description, "Beside the page", "and describes it");
+
+  store.side = "right";
+  store.locked = true;
+  Preferences.getSetting("svalProbeChoice").onChange();
+  await TestUtils.waitForCondition(
+    () =>
+      choice.options.every(option => choiceRadio(option).disabled) &&
+      choiceRadio(choiceOption(choice, "right")).checked,
+    "the choice follows and locks with its setting"
+  );
+});
 
 add_task(async function a_users_change_reaches_its_setting() {
   const { store, toggle, select, field } = await groupOfControls();

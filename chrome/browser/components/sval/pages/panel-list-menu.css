@@ -1,0 +1,104 @@
+/* SPDX-License-Identifier: AGPL-3.0-only WITH AdditionRef-sval-app-store
+ * Copyright 2026 Ellm Tree, Inc. */
+
+/*
+ * Firefox's `panel-list` in Sval's menu look (`sval-menu.css`): the list a
+ * `moz-select` whose options carry icons opens in place of a native
+ * select's, as Settings' default search engine does, and every other
+ * panel-list a page draws. A panel-list is a popover of the page itself,
+ * so it stays inside the window, and it is drawn on the page's opaque
+ * surface, since nothing in a page can show what is behind the window.
+ *
+ * A panel-list and its items draw in shadow trees, which a page's author
+ * sheets do not reach, so this is a user sheet (`SvalPageStyle`): user
+ * rules match in shadow trees, and its `!important` declarations win over
+ * the components' own.
+ */
+/* stylelint-disable stylelint-plugin-mozilla/use-design-tokens, declaration-no-important */
+
+panel-list:not([inxulpanel]) {
+  --sval-list-item-padding-block: 0.5em;
+  --sval-list-item-padding-inline: 1em;
+  --sval-list-radius: 6px;
+  --sval-list-item-radius: 4px;
+
+  @media (-moz-platform: linux) {
+    --sval-list-item-padding-block: 0.25em;
+    --sval-list-item-padding-inline: 0.5em;
+  }
+
+  @media (-moz-platform: macos) {
+    --sval-list-item-padding-block: 3px;
+    --sval-list-item-padding-inline: 9px;
+
+    @media (-moz-mac-tahoe-theme) {
+      --sval-list-item-padding-block: 4px;
+      --sval-list-item-padding-inline: 11px;
+      --sval-list-radius: 12px;
+      --sval-list-item-radius: 8px;
+    }
+  }
+
+  padding: 4px !important;
+  border: 1px solid var(--sval-menu-edge, var(--sval-border)) !important;
+  border-radius: var(--sval-list-radius) !important;
+  background-color: var(--sval-menu-bg, var(--sval-raised)) !important;
+  color: var(--sval-menu-ink, var(--sval-ink-body)) !important;
+  box-shadow:
+    0 0 0 1px rgb(var(--sval-palette-wash-light) / 0.12),
+    0 2px 8px rgb(var(--sval-palette-wash-light) / 0.25),
+    0 1px 2px rgb(var(--sval-palette-wash-light) / 0.15) !important;
+  font: menu !important;
+
+  @media (-moz-platform: macos) {
+    /* stylelint-disable-next-line font-family-no-missing-generic-family-keyword */
+    font: -moz-pull-down-menu !important;
+  }
+
+  /* A row is its item's button, which `panel-item.css` draws from Firefox's
+     spacing and button tokens; they inherit into the item's shadow tree, so
+     the row takes a menu row's padding and hover through them. The item
+     clips its button to a menu row's corner. */
+  > panel-item {
+    --space-xsmall: var(--sval-list-item-padding-block) !important;
+    --space-small: var(--sval-list-item-padding-inline) !important;
+    --button-background-color-hover: -moz-menuhover !important;
+    --button-text-color-hover: -moz-menuhovertext !important;
+    --button-background-color-active: -moz-menuhover !important;
+    --button-text-color-active: -moz-menuhovertext !important;
+    position: relative !important;
+    overflow: clip !important;
+    border-radius: var(--sval-list-item-radius) !important;
+    background-color: transparent !important;
+    border-color: transparent !important;
+    color: inherit !important;
+  }
+
+  /* The chosen row is marked by a check at its end, as a dropdown's list
+     marks its own. */
+  > panel-item[selected]::after {
+    content: "\2713";
+    position: absolute;
+    inset-inline-end: var(--sval-list-item-padding-inline);
+    font-weight: 700;
+    pointer-events: none;
+  }
+
+  > hr {
+    margin-block: 4px !important;
+    border-color: color-mix(in srgb, currentColor 25%, transparent) !important;
+  }
+}
+
+@media (forced-colors) {
+  panel-list:not([inxulpanel]) {
+    background-color: Menu !important;
+    color: MenuText !important;
+    border-color: ThreeDShadow !important;
+
+    > panel-item {
+      --button-background-color-hover: SelectedItem !important;
+      --button-text-color-hover: SelectedItemText !important;
+    }
+  }
+}

@@ -33,6 +33,14 @@ const ACTOR = "SvalPageStyle";
 /** The sheet every page takes: Firefox's tokens at Sval's values. */
 export const PAGE_SHEET = "chrome://browser/content/sval/sval-page.css";
 
+/**
+ * The user sheet that draws Firefox's `panel-list`, the list a `moz-select`
+ * with icons opens, in Sval's menu look. Every styled page and dialog, and
+ * Settings, takes it.
+ */
+export const PANEL_LIST_SHEET =
+  "chrome://browser/content/sval/pages/panel-list-menu.css";
+
 const PAGES_DIR = "chrome://browser/content/sval/pages";
 
 /**
@@ -144,8 +152,12 @@ function pageOf(url) {
  * @returns {string[]}
  */
 export function shadowSheetsFor(url) {
-  const sheet = SHADOW_SHEETS.get(pageOf(url));
-  return sheet ? [sheet] : [];
+  const page = pageOf(url);
+  if (!PAGES.has(page)) {
+    return [];
+  }
+  const sheet = SHADOW_SHEETS.get(page);
+  return sheet ? [PANEL_LIST_SHEET, sheet] : [PANEL_LIST_SHEET];
 }
 
 /**
@@ -161,13 +173,16 @@ export function sheetsFor(url) {
 
 /**
  * The sheets every Firefox dialog in a modal box takes, in order: the page
- * sheet for Firefox's components, Sval's dialog frame with its palettes, and
- * Firefox's tokens and parts set to that frame.
+ * sheet for Firefox's components, Sval's dialog frame with its palettes,
+ * Firefox's tokens and parts set to that frame, and Sval's menus, for the
+ * lists of the XUL menulists a dialog holds, which Gecko draws in the
+ * dialog's own document.
  */
 const DIALOG_SHEETS = [
   PAGE_SHEET,
   "chrome://browser/content/sval/sval-dialog.css",
   `${PAGES_DIR}/dialog.css`,
+  "chrome://browser/content/sval/sval-menu.css",
 ];
 
 /** Each dialog with parts of its own, and its sheet. */
@@ -223,6 +238,33 @@ export function dialogSheetsFor(url) {
 }
 
 /**
+ * Keeps the open list of each XUL menulist in `win`'s document inside the
+ * Sval window it shows in. Gecko draws such a list as a popup of the page
+ * itself, which may otherwise open past the window's edges onto the screen;
+ * a select's list is kept inside by `SelectParentHelper`. The constraint is
+ * set as the list starts to show, before Gecko places it.
+ *
+ * @param {Window} win A document's window, in a tab or a dialog's frame.
+ */
+export function keepDropdownsInWindow(win) {
+  win.addEventListener("popupshowing", event => {
+    const popup = event.target;
+    if (popup.parentElement?.localName !== "menulist") {
+      return;
+    }
+    const top = win.browsingContext.topChromeWindow;
+    popup.setConstraintRect(
+      new win.DOMRect(
+        top.mozInnerScreenX,
+        top.mozInnerScreenY,
+        top.innerWidth,
+        top.innerHeight
+      )
+    );
+  });
+}
+
+/**
  * Dresses a dialog `SubDialog` has loaded in Sval's dialog frame, whichever
  * box it is in: Settings', a window's or a tab's. Every Firefox dialog
  * comes through here, so one that is not listed anywhere still looks like
@@ -254,10 +296,12 @@ export function styleDialog(frame) {
   const shadowSheet = DIALOG_SHADOW_SHEETS.get(
     pageOf(win.document.documentURI)
   );
+  utils.loadSheetUsingURIString(PANEL_LIST_SHEET, utils.USER_SHEET);
   if (shadowSheet) {
     utils.loadSheetUsingURIString(shadowSheet, utils.USER_SHEET);
   }
   Services.scriptloader.loadSubScript(FRAME_SCRIPT, win);
+  keepDropdownsInWindow(win);
   return false;
 }
 

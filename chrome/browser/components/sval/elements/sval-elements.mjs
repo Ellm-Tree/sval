@@ -16,6 +16,14 @@ const ELEMENTS = [
   ["sval-select", "chrome://browser/content/sval/elements/sval-select.mjs"],
   ["sval-switch", "chrome://browser/content/sval/elements/sval-switch.mjs"],
   ["sval-checkbox", "chrome://browser/content/sval/elements/sval-checkbox.mjs"],
+  ["sval-choice", "chrome://browser/content/sval/elements/sval-choice.mjs"],
+  [
+    "sval-choice-option",
+    "chrome://browser/content/sval/elements/sval-choice.mjs",
+  ],
+  ["sval-list", "chrome://browser/content/sval/elements/sval-list.mjs"],
+  ["sval-row", "chrome://browser/content/sval/elements/sval-list.mjs"],
+  ["sval-link", "chrome://browser/content/sval/elements/sval-link.mjs"],
 ];
 
 for (const [tag, url] of ELEMENTS) {

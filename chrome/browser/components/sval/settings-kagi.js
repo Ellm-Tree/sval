@@ -270,11 +270,12 @@
         refused = true;
       }
       this._els.kagiSave.disabled = false;
-      this._els.kagiLink.setAttribute("aria-invalid", String(refused));
+      this._els.kagiLink.error = refused
+        ? "That's not a Kagi Session Link. Copy it again from Kagi."
+        : "";
       if (refused) {
         this._els.kagiStatus.dataset.state = "refused";
-        this._els.kagiStatus.textContent =
-          "That's not a Kagi Session Link. Copy it again from Kagi.";
+        this._els.kagiStatus.textContent = "";
         this._els.kagiLink.focus();
         return;
       }

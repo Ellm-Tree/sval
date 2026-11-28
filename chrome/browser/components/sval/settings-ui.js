@@ -3,9 +3,8 @@
 
 /**
  * What every settings pane draws with: the element builder, icons, empty
- * lists, Advanced disclosures, field labels, status lines with an Undo, radio
- * groups, table cells, the redraw that keeps the keyboard's place, and the
- * site menu's choice pill (`sval-choice-pill`).
+ * lists, Advanced disclosures, field labels, status lines with an Undo,
+ * choices, table cells, and the redraw that keeps the keyboard's place.
  *
  * `SvalPreferences` loads this as a classic script after `settings.js`; it
  * adds its methods to `SvalSettings`, and `settings-links.js` draws with
@@ -39,6 +38,24 @@
       Object.assign(el.dataset, dataset ?? {});
       el.append(...children);
       return el;
+    },
+
+    /**
+     * A `sval-choice` in the segments look of `options`, `value` chosen.
+     *
+     * @param {object} props As `_el` takes them.
+     * @param {Element[]} options Its `sval-choice-option` children.
+     * @param {string} value
+     * @returns {Element}
+     */
+    _choice(props, options, value) {
+      const choice = this._el(
+        "sval-choice",
+        { look: "segments", ...props },
+        ...options
+      );
+      choice.value = value;
+      return choice;
     },
 
     /**
@@ -76,7 +93,7 @@
     /**
      * The visible label above an add row's field, which also names it.
      *
-     * @param {HTMLInputElement} input The field, with its id set.
+     * @param {Element} input The `sval-field`, with its id set.
      * @param {string} text
      * @returns {HTMLLabelElement}
      */
@@ -183,7 +200,8 @@
         active === document.documentElement;
       const key = held?.dataset.svalKey;
       const caret =
-        held?.localName === "input" && typeof held.selectionStart === "number"
+        held?.localName === "sval-field" &&
+        typeof held.selectionStart === "number"
           ? held.selectionStart
           : null;
 
@@ -208,28 +226,42 @@
     },
 
     /**
-     * Checks the radio of `name` whose value is `value`, and none when `value`
-     * matches no radio.
+     * Chooses `value` in the `sval-choice` of `name`, and nothing when `value`
+     * matches no option.
      *
      * @param {string} name The group's `name`.
      * @param {?string} value
      */
     _selectRadio(name, value) {
-      for (const radio of document.querySelectorAll(`input[name="${name}"]`)) {
-        radio.checked = radio.value === value;
+      const group = document.querySelector(`sval-choice[name="${name}"]`);
+      if (group) {
+        group.value = value;
       }
     },
 
     /**
-     * Switches a group's radios on or off together, so a change in flight is
-     * not followed by a second one that would finish out of order.
+     * Calls `pick` with each value a user chooses in the `sval-choice` of
+     * `name`.
+     *
+     * @param {string} name The group's `name`.
+     * @param {function(string): void} pick
+     */
+    _onChoice(name, pick) {
+      const group = document.querySelector(`sval-choice[name="${name}"]`);
+      group.addEventListener("change", () => pick(group.value));
+    },
+
+    /**
+     * Switches a group on or off, so a change in flight is not followed by a
+     * second one that would finish out of order.
      *
      * @param {string} name The group's `name`.
      * @param {boolean} disabled
      */
     _disableRadios(name, disabled) {
-      for (const radio of document.querySelectorAll(`input[name="${name}"]`)) {
-        radio.disabled = disabled;
+      const group = document.querySelector(`sval-choice[name="${name}"]`);
+      if (group) {
+        group.disabled = disabled;
       }
     },
 
@@ -261,104 +293,4 @@
   };
 
   Object.assign(window.SvalSettings, SvalSettingsUI);
-
-  /**
-   * A choice of one among a few as the site menu draws it
-   * (`SvalSiteControls.permissionRow`): a pill showing the chosen word that
-   * opens a native menu of the choices, the chosen one checked. `choices`
-   * are `[value, word, disabled]`, `value` is the chosen one's, `label`
-   * names what is chosen, `describedby` is the id of what describes it, and
-   * a pick fires `change`.
-   */
-  class SvalChoicePill extends HTMLElement {
-    /** @type {Array<[string, string, boolean?]>} */
-    #choices = [];
-    #value = "";
-    #button = null;
-
-    static get observedAttributes() {
-      return ["disabled", "label", "describedby"];
-    }
-
-    connectedCallback() {
-      if (this.#button) {
-        return;
-      }
-      this.#button = document.createElement("button");
-      this.#button.type = "button";
-      this.#button.className = "sval-choice-pill";
-      this.#button.setAttribute("aria-haspopup", "menu");
-      this.#button.addEventListener("click", () => this.#open());
-      this.append(this.#button);
-      this.#draw();
-    }
-
-    attributeChangedCallback() {
-      this.#draw();
-    }
-
-    set choices(choices) {
-      this.#choices = choices;
-      this.#draw();
-    }
-
-    get choices() {
-      return this.#choices;
-    }
-
-    set value(value) {
-      this.#value = value;
-      this.#draw();
-    }
-
-    get value() {
-      return this.#value;
-    }
-
-    focus(options) {
-      this.#button?.focus(options);
-    }
-
-    #draw() {
-      if (!this.#button) {
-        return;
-      }
-      const word =
-        this.#choices.find(([value]) => value === this.#value)?.[1] ?? "";
-      const chevron = document.createElement("span");
-      chevron.className = "sval-glyph sval-glyph-chevron-down";
-      chevron.setAttribute("aria-hidden", "true");
-      this.#button.replaceChildren(word, chevron);
-      this.#button.setAttribute(
-        "aria-label",
-        `${this.getAttribute("label")}: ${word}`
-      );
-      this.#button.disabled = this.hasAttribute("disabled");
-      const described = this.getAttribute("describedby");
-      if (described) {
-        this.#button.setAttribute("aria-describedby", described);
-      }
-    }
-
-    async #open() {
-      const { SvalMenu } = ChromeUtils.importESModule(
-        "moz-src:///browser/components/sval/SvalMenu.sys.mjs"
-      );
-      const value = await SvalMenu.choose(
-        this.#button,
-        this.#choices.map(([choice, label, disabled]) => ({
-          value: choice,
-          label,
-          disabled: !!disabled,
-        })),
-        this.#value
-      );
-      if (value === null || value === this.#value) {
-        return;
-      }
-      this.value = value;
-      this.dispatchEvent(new Event("change", { bubbles: true }));
-    }
-  }
-  customElements.define("sval-choice-pill", SvalChoicePill);
 }

@@ -87,10 +87,10 @@ async function openCard() {
  * @param {string} value
  */
 async function pick(ui, value) {
-  const radio = [
-    ...ui.control("svalSecureDnsChoice").querySelectorAll("moz-radio"),
-  ].find(r => r.value === value);
-  radio.click();
+  await pickChoice(
+    ui.control("svalSecureDnsChoice").querySelector("sval-choice"),
+    value
+  );
   const mode = SvalSecureDns.modeOf(value);
   await TestUtils.waitForCondition(
     () => Services.prefs.getIntPref(MODE_PREF) === mode,
@@ -129,18 +129,22 @@ add_task(function the_default_is_the_networks_dns() {
 add_task(async function each_choice_writes_its_mode_and_shows_the_resolver() {
   clearAll();
   const ui = await openCard();
-  const radios = [
-    ...ui.control("svalSecureDnsChoice").querySelectorAll("moz-radio"),
-  ];
+  const choice = ui.control("svalSecureDnsChoice").querySelector("sval-choice");
+  Assert.ok(choice, "the choice is Sval's");
+  await choiceDrawn(choice);
+  const radios = choice.options;
   Assert.deepEqual(
     radios.map(r => r.value),
     ["network", "fallback", "strict"],
     "the three choices, in order"
   );
-  Assert.ok(
-    radios.every(r => r.label),
-    "each with its label"
-  );
+  for (const option of radios) {
+    const acc = await accessibleOf(choiceRadio(option));
+    Assert.ok(acc.name, `${option.value} is named by its label`);
+    Assert.ok(acc.description, "and described");
+  }
+  const group = await accessibleOf(fieldInner(choice));
+  Assert.equal(group.name, "Secure DNS", "the group is named");
   Assert.equal(ui.control("svalSecureDnsChoice").value, "network");
   Assert.ok(!resolverShown(ui), "no resolver for the network's DNS");
 
@@ -150,13 +154,22 @@ add_task(async function each_choice_writes_its_mode_and_shows_the_resolver() {
     () => resolverShown(ui),
     "the resolver shows for encrypted DNS"
   );
-  const select = ui.group.querySelector("moz-select#dohProviderSelect");
+  const select = ui.group.querySelector("sval-select#dohProviderSelect");
+  await fieldDrawn(select);
   Assert.equal(select.value, QUAD9, "Quad9 is pre-selected");
   Assert.deepEqual(
-    [...select.querySelectorAll("moz-option")].map(o => o.value),
+    [...fieldInner(select).options].map(o => o.value),
     [QUAD9, CLOUDFLARE, "custom"],
     "Quad9, Cloudflare or a custom URL"
   );
+  await translated(...select.querySelectorAll("option"), select);
+  await fieldDrawn(select);
+  Assert.ok(
+    [...fieldInner(select).options].every(o => o.label),
+    "each named"
+  );
+  const acc = await accessibleOf(fieldInner(select));
+  Assert.ok(acc.name, "and the select is named by its label");
   Assert.ok(
     ui.group.querySelector("moz-box-button#dohExceptionsButton"),
     "the internal names sit with the resolver"
@@ -180,9 +193,8 @@ add_task(async function a_resolver_choice_writes_its_url() {
   const ui = await openCard();
   await pick(ui, "fallback");
   await TestUtils.waitForCondition(() => resolverShown(ui), "resolver shown");
-  const select = ui.group.querySelector("moz-select#dohProviderSelect");
-  select.value = CLOUDFLARE;
-  select.dispatchEvent(new Event("change", { bubbles: true }));
+  const select = ui.group.querySelector("sval-select#dohProviderSelect");
+  await pickOption(select, CLOUDFLARE);
   await TestUtils.waitForCondition(
     () => Services.prefs.getStringPref(URI_PREF) === CLOUDFLARE,
     "Cloudflare's URL is saved"
@@ -200,7 +212,7 @@ add_task(async function mozillas_cloudflare_url_shows_as_cloudflare() {
   const ui = await openCard();
   await pick(ui, "fallback");
   await TestUtils.waitForCondition(() => resolverShown(ui), "resolver shown");
-  const select = ui.group.querySelector("moz-select#dohProviderSelect");
+  const select = ui.group.querySelector("sval-select#dohProviderSelect");
   await TestUtils.waitForCondition(
     () => select.value === CLOUDFLARE,
     "the select names Cloudflare"

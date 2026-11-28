@@ -118,12 +118,12 @@ async function settled(doc) {
 
 /**
  * @param {Document} doc The dialog's document.
- * @param {string} value The value of a radio on the visible step.
+ * @param {string} value The value of an option on the visible step.
  */
 function pick(doc, value) {
-  shownSection(doc)
-    .querySelector(`input[type="radio"][value="${value}"]`)
-    .click();
+  choiceRadio(
+    shownSection(doc).querySelector(`sval-choice-option[value="${value}"]`)
+  ).click();
 }
 
 /**
@@ -284,9 +284,10 @@ async function endWith(doc, which, win = window) {
   // developer's machine changes their own default or shows the system's
   // prompt on their screen. browser_sval_first_run_default_browser.js is
   // the one file that answers Yes.
-  const no = shownSection(doc).querySelector(
-    'input[data-setting="defaultBrowser"][value="false"]'
+  const option = shownSection(doc).querySelector(
+    'sval-choice[data-setting="defaultBrowser"] > sval-choice-option[value="false"]'
   );
+  const no = option && choiceRadio(option);
   if (which === "continue" && no) {
     no.click();
     Assert.ok(no.checked, "No is chosen for the default browser");

@@ -124,7 +124,7 @@ add_task(async function continuing_through_first_run_keeps_each_answer() {
   await walkTo(doc, STEPS.more);
   const more = shownSection(doc);
   Assert.equal(
-    more.querySelector('input[data-setting="agents"]:checked').value,
+    more.querySelector('sval-choice[data-setting="agents"]').value,
     "off",
     "AI assistants start off"
   );

@@ -112,7 +112,9 @@ add_task(async function a_row_says_what_differs_and_holds_no_choices() {
       !row.querySelector("select, input"),
       `${site}'s row has no menu or switch`
     );
-    const controls = [...row.querySelectorAll("a, button, sval-button")];
+    const controls = [
+      ...row.querySelectorAll("a, sval-link, button, sval-button"),
+    ];
     Assert.deepEqual(
       controls.map(el =>
         ["sval-sites-link", "sval-sites-reset"].find(c =>
@@ -135,7 +137,8 @@ add_task(async function a_row_opens_the_sites_page() {
   SvalSiteProtections.setProtections("example.net", "off");
   const ui = await openSites();
   const link = rowFor(ui, "example.net").querySelector(".sval-sites-link");
-  const acc = await accessibleOf(link);
+  await fieldDrawn(link);
+  const acc = await accessibleOf(link.shadowRoot.querySelector("a"));
   Assert.equal(acc.name, "example.net", "the link is named for the site");
   Assert.equal(
     acc.description,
@@ -225,14 +228,22 @@ add_task(async function an_address_that_is_no_site_opens_nothing() {
   const ui = await openSites();
   ui.page.document.querySelector('[data-sval-key="add-site"]').click();
   const input = ui.byId("sval-sites-add-input");
-  input.value = "not a site";
-  input.dispatchEvent(new Event("input"));
+  await typeInto(input, "not a site");
   Assert.ok(
     ui.page.document.querySelector('[data-sval-key="adding-site-add"]')
       .disabled,
     "Add waits for a site"
   );
-  Assert.equal(input.getAttribute("aria-invalid"), "true");
+  await fieldDrawn(input);
+  Assert.equal(
+    fieldInner(input).getAttribute("aria-invalid"),
+    "true",
+    "the field is marked invalid"
+  );
+  Assert.ok(
+    input.shadowRoot.getElementById("error").checkVisibility(),
+    "and says what to type"
+  );
   input.dispatchEvent(
     new ui.page.KeyboardEvent("keydown", { key: "Escape", bubbles: true })
   );
@@ -318,28 +329,29 @@ add_task(async function the_media_default_sits_above_the_list() {
   const media = await TestUtils.waitForCondition(
     () =>
       ui.page.document.querySelector(
-        'setting-group[groupid="svalSiteDefaults"] sval-segments-default#svalSiteMedia'
+        'setting-group[groupid="svalSiteDefaults"] sval-choice#svalSiteMedia'
       ),
     "the media default is drawn"
   );
+  await choiceDrawn(media);
   Assert.ok(
     media.compareDocumentPosition(ui.byId("sval-sites")) &
       Node.DOCUMENT_POSITION_FOLLOWING,
     "above the list"
   );
-  const radios = [...media.querySelectorAll('input[type="radio"]')];
-  Assert.ok(
-    media.querySelector('[role="radiogroup"]').getAttribute("aria-labelledby"),
-    "it has a label"
-  );
+  Assert.equal(media.look, "segments", "drawn as the site menu's track");
+  const group = await accessibleOf(fieldInner(media));
+  Assert.equal(group.role, Ci.nsIAccessibleRole.ROLE_RADIO_GROUP);
+  Assert.ok(group.name, "it has a label");
   Assert.deepEqual(
-    radios.map(radio => radio.value),
+    media.options.map(option => option.value),
     ["allow", "ask", "block"],
     "the default offers the site menu's three choices, in its order"
   );
   Assert.equal(media.value, "ask", "Ask first is Sval's default");
   for (const value of ["allow", "block", "ask"]) {
-    radios.find(radio => radio.value === value).click();
+    media.scrollIntoView({ block: "center" });
+    await pickChoice(media, value);
     Assert.equal(SvalSiteProtections.mediaDefault(), value, `${value} saved`);
     Assert.equal(
       rowFor(ui, "beta.test").querySelector(".sval-sites-summary").dataset

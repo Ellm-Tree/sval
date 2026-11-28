@@ -49,12 +49,21 @@ add_task(async function allow_gives_this_calls_files_and_always_their_folder() {
     "deny",
     "Deny is the default"
   );
+  const choice = doc.getElementById("sval-aa-choice");
+  await choiceDrawn(choice);
   Assert.deepEqual(
-    [...doc.querySelectorAll("#sval-aa-options input")].map(
-      radio => `${radio.value}:${radio.checked}`
+    choice.options.map(
+      option => `${option.value}:${choiceRadio(option).checked}`
     ),
     ["folder:true", "subfolders:false"],
     "Always allow covers the folder alone unless the user chooses more"
+  );
+  Assert.equal(choice.look, "list", "the choice is a list of radios");
+  const group = await accessibleOf(fieldInner(choice));
+  Assert.equal(
+    group.name,
+    doc.getElementById("sval-aa-options-label").textContent,
+    "named by its title"
   );
   await choose(doc, "allow");
   const result = await uploading;
@@ -157,7 +166,7 @@ add_task(async function the_scope_says_whether_folders_inside_are_covered() {
   const fromInner = call("upload_file", { tab, ref: many, paths: [deep] });
   const doc = await alertIn(win);
   Assert.equal(alerts.opened, 2, "a folder inside it asks");
-  doc.querySelector('#sval-aa-options input[value="subfolders"]').click();
+  await pickChoice(doc.getElementById("sval-aa-choice"), "subfolders");
   await choose(doc, "allow_always");
   Assert.deepEqual((await fromInner).files, ["deep.txt"]);
   Assert.deepEqual(store.policyOf(agent.agentId).uploads["example.com"], {

@@ -233,34 +233,19 @@ sval-dialog [hidden] {
   --sval-field-check-fill: var(--sval-dialog-field);
   --sval-field-check-on: var(--sval-dialog-primary);
   --sval-field-check-focus-outline: 2px solid var(--sval-dialog-focus);
-}
-
-/* A native field a page of Firefox's draws in the frame. The in-content
- * sheet `SubDialog` gives the frame sizes and dims a text field of its own
- * (`common-shared.css`); this one keeps the form elements' size, and full
- * opacity when disabled, as the frame's buttons do. */
-:is(input, select, textarea).sval-dialog-input {
-  appearance: none;
-  box-sizing: border-box;
-  min-height: 0;
-  height: 44px;
-  margin: 0;
-  padding: 0 18px;
-  border: 1px solid var(--sval-dialog-field-border);
-  border-radius: 999px;
-  background: var(--sval-dialog-field);
-  color: var(--sval-dialog-field-text, var(--sval-dialog-text));
-  font: 400 15px var(--sval-font);
-
-  &:focus-visible {
-    outline: none;
-    border-color: var(--sval-dialog-focus);
-    box-shadow: 0 0 0 1px var(--sval-dialog-focus);
-  }
-
-  &:disabled {
-    opacity: 1;
-  }
+  /* A radio is the checkbox's box, round, with a dot. */
+  --sval-choice-ink: var(--sval-dialog-text);
+  --sval-choice-font-family: var(--sval-font);
+  --sval-choice-font-size: 14px;
+  --sval-choice-option-gap: 10px;
+  --sval-choice-mark-size: 20px;
+  --sval-choice-mark-border: var(--sval-dialog-field-border);
+  --sval-choice-mark-fill: var(--sval-dialog-field);
+  --sval-choice-mark-on: var(--sval-dialog-primary);
+  --sval-choice-mark-on-fill: var(--sval-dialog-primary);
+  --sval-choice-mark-dot: #ffffff;
+  --sval-choice-mark-dot-size: 4px;
+  --sval-choice-focus-outline: 2px solid var(--sval-dialog-focus);
 }
 
 /* ------------------------------------------------------------ the well */
@@ -375,22 +360,10 @@ sval-dialog [hidden] {
   }
 }
 
-/* A radio in the checkbox's row: the same field, round, with a dot. */
-.sval-dialog-check > input[type="radio"] {
-  border-radius: 50%;
-
-  &:checked {
-    background: radial-gradient(circle, #ffffff 0 4px, var(--sval-dialog-primary) 4.5px);
-
-    &::before {
-      content: none;
-    }
-  }
-}
-
 /* A group of radios in a well, under its title. A floated legend is laid
  * out inside the box, so the well's border stays whole. */
 fieldset.sval-dialog-well {
+  --sval-choice-gap: 10px;
   min-width: 0;
   margin: 0;
   gap: 10px;
@@ -717,15 +690,6 @@ fieldset.sval-dialog-well {
     --sval-button-disabled-fill: Canvas;
     --sval-button-primary-disabled-fill: Canvas;
     --sval-button-disabled-ink: GrayText;
-  }
-
-  :is(input, select, textarea).sval-dialog-input {
-    color: FieldText;
-
-    &:focus-visible {
-      outline: 2px solid CanvasText;
-      outline-offset: 2px;
-    }
   }
 
   .sval-dialog-check input:checked::before {

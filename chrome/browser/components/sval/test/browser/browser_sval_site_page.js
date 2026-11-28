@@ -224,7 +224,9 @@ add_task(async function the_sites_card_link_opens_the_page_and_back_returns() {
   search.value = "example.c";
   search.dispatchEvent(new Event("input"));
   const link = () =>
-    ui.doc.querySelector(`#sval-sites-body [data-site="${SITE}"] a`);
+    ui.doc.querySelector(
+      `#sval-sites-body [data-site="${SITE}"] sval-link.sval-sites-link`
+    );
   await until(link, "the site's link");
   is(link().textContent, SITE, "the site name is the link");
 

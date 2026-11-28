@@ -21,9 +21,11 @@ Services.scriptloader.loadSubScript(
   this
 );
 
+// The frame, then Sval's menus for the lists of a dialog's menulists.
 const FRAME_SHEETS = [
   "chrome://browser/content/sval/sval-dialog.css",
   "chrome://browser/content/sval/pages/dialog.css",
+  "chrome://browser/content/sval/sval-menu.css",
 ];
 const COMMON_DIALOG = "chrome://global/content/commonDialog.xhtml";
 

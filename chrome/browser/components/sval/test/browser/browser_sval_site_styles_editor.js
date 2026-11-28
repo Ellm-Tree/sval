@@ -99,6 +99,53 @@ add_task(async function the_editor_stays_open_while_the_person_works() {
   BrowserTestUtils.removeTab(tab);
 });
 
+add_task(async function the_theme_is_a_choice_of_cards() {
+  const tab = await openPage(STYLE_PAGE);
+  await openFromSiteMenu();
+  const theme = byId("sval-style-theme");
+  Assert.equal(theme.localName, "sval-choice", "the theme is a sval-choice");
+  Assert.equal(theme.look, "cards", "of cards");
+  await choiceDrawn(theme);
+  Assert.equal(theme.value, "auto", "on Automatic with no theme saved");
+  const group = await accessibleOf(fieldInner(theme));
+  Assert.equal(group.role, Ci.nsIAccessibleRole.ROLE_RADIO_GROUP);
+  Assert.equal(group.name, "Theme", "named Theme");
+  for (const [value, name] of [
+    ["auto", "Automatic"],
+    ["light", "Light"],
+    ["dark", "Dark"],
+  ]) {
+    const option = choiceOption(theme, value);
+    const image = option.querySelector('img[slot="preview"]');
+    Assert.ok(image?.src.endsWith(".svg"), `${name} shows its picture`);
+    Assert.ok(image.checkVisibility(), "drawn in its card");
+    const radio = await accessibleOf(choiceRadio(option));
+    Assert.equal(radio.role, Ci.nsIAccessibleRole.ROLE_RADIOBUTTON);
+    Assert.equal(radio.name, name, "named by its label alone");
+  }
+  const [auto, light] = ["auto", "light"].map(v =>
+    choiceOption(theme, v).getBoundingClientRect()
+  );
+  Assert.less(auto.right, light.right, "the cards sit side by side");
+
+  await pickTheme("light");
+  await until(() => theme.value === "light", "Light picked");
+  // A pick redraws the dialog; the focus stays on the option picked.
+  choiceOption(byId("sval-style-theme"), "light").focus();
+  EventUtils.synthesizeKey("KEY_ArrowRight");
+  await until(
+    () => byId("sval-style-theme").value === "dark",
+    "an arrow key picks Dark"
+  );
+  Assert.equal(
+    document.activeElement?.id,
+    "sval-style-theme-dark",
+    "and the focus moves with it"
+  );
+  await pressToClose("sval-style-close");
+  BrowserTestUtils.removeTab(tab);
+});
+
 add_task(async function escape_close_and_a_tab_switch_close_it() {
   const tab = await openPage(STYLE_PAGE);
   await openFromSiteMenu();
@@ -356,14 +403,10 @@ add_task(async function the_keyboard_works_every_control() {
     "the font chosen"
   );
 
-  // The arrow keys pick the theme, from Automatic. Each pick is dispatched
-  // again on the item's host, which has no accessible of its own
-  // (`pickTheme`, sval_site_styles_helpers.js).
+  // The arrow keys pick the theme, from Automatic.
   tabTo("sval-style-theme-auto");
-  AccessibilityUtils.setEnv({ mustHaveAccessibleRule: false });
   EventUtils.synthesizeKey("KEY_ArrowRight");
   EventUtils.synthesizeKey("KEY_ArrowRight");
-  AccessibilityUtils.resetEnv();
   await until(() => byId("sval-style-theme").value === "dark", "Dark picked");
 
   // Save, from the keyboard, keeps every change.

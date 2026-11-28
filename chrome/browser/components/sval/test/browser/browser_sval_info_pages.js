@@ -14,6 +14,7 @@ ChromeUtils.defineESModuleGetters(this, {
     "resource://testing-common/EnterprisePolicyTesting.sys.mjs",
   PAGE_SHEET: "moz-src:///browser/components/sval/SvalPageStyle.sys.mjs",
   PAGES: "moz-src:///browser/components/sval/SvalPageStyle.sys.mjs",
+  PANEL_LIST_SHEET: "moz-src:///browser/components/sval/SvalPageStyle.sys.mjs",
   SHADOW_SHEETS: "moz-src:///browser/components/sval/SvalPageStyle.sys.mjs",
   shadowSheetsFor: "moz-src:///browser/components/sval/SvalPageStyle.sys.mjs",
   sheetsFor: "moz-src:///browser/components/sval/SvalPageStyle.sys.mjs",
@@ -53,10 +54,22 @@ add_task(function each_page_takes_the_page_sheet_then_its_own() {
   );
   Assert.deepEqual(
     shadowSheetsFor("about:certificate?cert=x"),
-    ["chrome://browser/content/sval/pages/certificate-shadow.css"],
+    [
+      PANEL_LIST_SHEET,
+      "chrome://browser/content/sval/pages/certificate-shadow.css",
+    ],
     "a page with components to reach takes a user sheet for them"
   );
-  Assert.deepEqual(shadowSheetsFor("about:support"), [], "others take none");
+  Assert.deepEqual(
+    shadowSheetsFor("about:support"),
+    [PANEL_LIST_SHEET],
+    "every page Sval styles takes the panel-list's sheet"
+  );
+  Assert.deepEqual(
+    shadowSheetsFor("https://example.com/"),
+    [],
+    "a page Sval does not style takes none"
+  );
   for (const page of SHADOW_SHEETS.keys()) {
     Assert.ok(PAGES.has(page), `${page} is one the actor loads into`);
   }

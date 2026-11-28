@@ -95,7 +95,7 @@
           items: [
             {
               id: "svalCookieBehavior",
-              control: "moz-select",
+              control: "sval-select",
               controlAttrs: { label: "Cookies" },
               options: OPTIONS.map(({ value }) => ({
                 value,

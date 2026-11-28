@@ -509,48 +509,32 @@ body {
   scrollbar-color: var(--sval-scrollbar-thumb) transparent;
 }
 
+/* A step's choice: a card per answer, its radio, its glyph or logo, its
+ * name and a line on it, drawn in the sheet's colours. */
 .sval-fr-options {
-  display: flex;
   flex: none;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.sval-fr-option {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  padding: 14px 16px;
-  border: 1px solid var(--border-soft);
-  border-radius: 14px;
-  background: transparent;
-  cursor: pointer;
-  transition:
-    background-color 160ms,
-    border-color 160ms;
-
-  &:has(input:checked) {
-    border-color: var(--sval-neon);
-    background: rgba(31, 107, 255, 0.16);
-  }
-
-  &:hover:not(:has(input:checked, input:disabled)) {
-    border-color: var(--border-strong);
-  }
-
-  &:has(input:focus-visible) {
-    outline: 2px solid var(--focus-ring);
-    outline-offset: 2px;
-  }
-
-  &:has(input:disabled) {
-    cursor: default;
-    opacity: 0.45;
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    transition: none;
-  }
+  --sval-choice-gap: 8px;
+  --sval-choice-align: center;
+  --sval-choice-option-gap: 14px;
+  --sval-choice-ink: var(--text-strong);
+  --sval-choice-font-size: 15px;
+  --sval-choice-label-weight: 700;
+  --sval-choice-description-ink: var(--text-muted);
+  --sval-choice-description-size: 14px;
+  --sval-choice-card-padding: 14px 16px;
+  --sval-choice-card-radius: 14px;
+  --sval-choice-card-border: var(--border-soft);
+  --sval-choice-card-hover-border: var(--border-strong);
+  --sval-choice-card-on-border: var(--sval-neon);
+  --sval-choice-card-on-fill: rgba(31, 107, 255, 0.16);
+  --sval-choice-mark-size: 18px;
+  --sval-choice-mark-border-width: 2px;
+  --sval-choice-mark-border: var(--ink-500);
+  --sval-choice-mark-on: var(--sval-neon);
+  --sval-choice-mark-dot-size: 4px;
+  --sval-choice-focus-outline: 2px solid var(--focus-ring);
+  --sval-choice-disabled-opacity: 0.45;
+  --sval-dur: 160ms;
 }
 
 .sval-fr-tile {
@@ -595,42 +579,21 @@ body {
   line-height: 1.35;
 }
 
-/* A real radio, drawn as the system's ring, so the group keeps the
- * platform's keys and announcements (spec §7). */
-.sval-fr-option > input[type="radio"] {
-  appearance: none;
-  flex: none;
-  width: 18px;
-  height: 18px;
-  margin: 0;
-  border: 2px solid var(--ink-500);
-  border-radius: 50%;
-  background: transparent;
-  outline: none;
-
-  &:checked {
-    border-color: var(--sval-neon);
-    background: radial-gradient(circle, var(--sval-neon) 0 4px, transparent 4.5px);
-  }
-}
-
-/* Long lists: every engine, every password manager. */
+/* Long lists: every engine, every password manager. Each card is a line,
+ * its name and its detail side by side. */
 .sval-fr-options[data-dense] {
-  gap: 4px;
+  --sval-choice-gap: 4px;
+  --sval-choice-option-gap: 12px;
+  --sval-choice-card-padding: 6px 14px;
+  --sval-choice-card-radius: 12px;
 
-  .sval-fr-option {
-    gap: 12px;
-    padding: 6px 14px;
-    border-radius: 12px;
-  }
-
-  .sval-fr-option-words {
+  .sval-fr-option::part(words) {
     flex-direction: row;
     align-items: baseline;
     gap: 12px;
   }
 
-  .sval-fr-option-label {
+  .sval-fr-option::part(label) {
     flex: none;
     min-width: 108px;
     max-width: 200px;
@@ -730,27 +693,21 @@ section[data-connecting] :is(.sval-fr-folder-zone, .sval-fr-actions) {
   }
 }
 
+/* The SMB panel's fields (`sval-field`), in first run's colours. */
 .sval-fr-input {
-  appearance: none;
-  height: 40px;
-  margin: 0;
-  padding: 0 16px;
-  border: 1px solid var(--ink-500);
-  border-radius: var(--radius-pill);
-  background: var(--surface-glass);
-  color: var(--text-strong);
-  caret-color: var(--sval-neon);
-  font: 15px var(--sval-font);
-
-  &::placeholder {
-    color: var(--text-muted);
-    opacity: 1;
-  }
-
-  &:focus-visible {
-    outline: 2px solid var(--focus-ring);
-    outline-offset: 2px;
-  }
+  --sval-field-height: 40px;
+  --sval-field-padding-inline: 16px;
+  --sval-field-border: var(--ink-500);
+  --sval-field-fill: var(--surface-glass);
+  --sval-field-ink: var(--text-strong);
+  --sval-field-placeholder: var(--text-muted);
+  --sval-field-icon-ink: var(--text-muted);
+  --sval-field-caret: var(--sval-neon);
+  --sval-field-font-size: 15px;
+  --sval-field-focus-outline: 2px solid var(--focus-ring);
+  --sval-field-focus-outline-offset: 2px;
+  --sval-field-focus-border: var(--ink-500);
+  --sval-field-focus-shadow: none;
 }
 
 .sval-fr-connect-actions {
@@ -935,63 +892,24 @@ section[data-picking] :is(.sval-fr-ws-preview, .sval-fr-ws-form) {
   text-wrap: pretty;
 }
 
-/* A two-way switch: two real radios in a sunken pill, so the group keeps
- * the platform's arrow keys and announcements (spec §7). */
+/* A two-way switch: a segmented track sunk into the card. */
 .sval-fr-segments {
-  display: flex;
   flex: none;
-  gap: 2px;
-  padding: 3px;
-  border: 1px solid var(--border-soft);
-  border-radius: var(--radius-pill);
-  background: #03051a;
-}
-
-.sval-fr-segment {
-  position: relative;
-  display: flex;
-  cursor: pointer;
-
-  > input {
-    position: absolute;
-    inset: 0;
-    margin: 0;
-    opacity: 0;
-    cursor: pointer;
-  }
-
-  > span {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    box-sizing: border-box;
-    min-width: 56px;
-    height: 32px;
-    padding: 0 14px;
-    border: 1px solid transparent;
-    border-radius: var(--radius-pill);
-    color: var(--ink-300);
-    font-size: 14px;
-    font-weight: 700;
-    transition:
-      background-color 160ms,
-      color 160ms;
-
-    @media (prefers-reduced-motion: reduce) {
-      transition: none;
-    }
-  }
-
-  &:has(input:checked) > span {
-    border-color: var(--sval-neon);
-    background: rgba(31, 107, 255, 0.28);
-    color: #ffffff;
-  }
-
-  &:has(input:focus-visible) > span {
-    outline: 2px solid var(--focus-ring);
-    outline-offset: 2px;
-  }
+  --sval-choice-track-padding: 3px;
+  --sval-choice-track-fill: #03051a;
+  --sval-choice-track-edge: var(--border-soft);
+  --sval-choice-segment-gap: 2px;
+  --sval-choice-segment-height: 32px;
+  --sval-choice-segment-padding-inline: 14px;
+  --sval-choice-segment-font-size: 14px;
+  --sval-choice-segment-font-weight: 700;
+  --sval-choice-segment-on-weight: 700;
+  --sval-choice-segment-hover-fill: transparent;
+  --sval-choice-segment-on-fill: rgba(31, 107, 255, 0.28);
+  --sval-choice-segment-on-ink: #ffffff;
+  --sval-choice-ink: var(--ink-300);
+  --sval-choice-focus-outline: 2px solid var(--focus-ring);
+  --sval-dur: 160ms;
 }
 
 /* Under AI assistants' On, past the card's glyph, behind a hairline. */
@@ -1007,39 +925,22 @@ section[data-picking] :is(.sval-fr-ws-preview, .sval-fr-ws-form) {
   line-height: 1.4;
   cursor: pointer;
 
-  > input {
+  > sval-checkbox {
     margin-block-start: 1px;
   }
 }
 
-/* A checkbox drawn to match the radios. */
-.sval-fr-check > input[type="checkbox"] {
-  appearance: none;
-  flex: none;
-  box-sizing: border-box;
-  width: 18px;
-  height: 18px;
-  margin: 0;
-  border: 2px solid var(--ink-500);
-  border-radius: 5px;
-  background: transparent;
-  cursor: pointer;
-
-  &:checked {
-    border-color: var(--sval-neon);
-    background: var(--sval-neon) center / 12px no-repeat var(--sval-icon-check);
-    -moz-context-properties: fill;
-    fill: var(--ink-950);
-  }
-
-  &:focus-visible {
-    outline: 2px solid var(--focus-ring);
-    outline-offset: 2px;
-  }
-
-  &:disabled {
-    opacity: 0.45;
-  }
+/* A checkbox (`sval-checkbox`) drawn to match the radios. */
+.sval-fr-check > sval-checkbox {
+  --sval-field-check-size: 18px;
+  --sval-field-check-border-width: 2px;
+  --sval-field-check-border: var(--ink-500);
+  --sval-field-check-radius: 5px;
+  --sval-field-check-fill: transparent;
+  --sval-field-check-on: var(--sval-neon);
+  --sval-field-check-mark: var(--ink-950);
+  --sval-field-check-focus-outline: 2px solid var(--focus-ring);
+  --sval-field-disabled-opacity: 0.45;
 }
 
 /* The import picker's checkboxes (`sval-checkbox`) drawn to match the
@@ -1073,49 +974,38 @@ section[data-picking] :is(.sval-fr-ws-preview, .sval-fr-ws-form) {
   font-weight: 600;
 }
 
+/* The code field (`sval-field size="code"`), set in from the start. */
 .sval-fr-code {
-  appearance: none;
-  height: 56px;
-  margin: 0;
-  padding: 0 24px;
-  border: 1px solid var(--ink-500);
-  border-radius: var(--radius-pill);
-  background: var(--surface-glass);
-  color: var(--text-strong);
-  caret-color: var(--sval-neon);
-  font: 600 22px var(--sval-mono);
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-
-  &::placeholder {
-    color: var(--text-muted);
-    opacity: 1;
-  }
-
-  &:focus-visible {
-    outline: 2px solid var(--focus-ring);
-    outline-offset: 3px;
-  }
-
-  &[aria-invalid="true"] {
-    border-color: var(--problem);
-  }
-
-  &[aria-invalid="true"]:focus-visible {
-    outline-color: var(--problem);
-  }
+  --sval-field-code-height: 56px;
+  --sval-field-code-padding-inline: 24px;
+  --sval-field-border: var(--ink-500);
+  --sval-field-code-fill: var(--surface-glass);
+  --sval-field-ink: var(--text-strong);
+  --sval-field-placeholder: var(--text-muted);
+  --sval-field-caret: var(--sval-neon);
+  --sval-field-code-font-size: 22px;
+  --sval-field-code-font-weight: 600;
+  --sval-field-code-align: start;
+  --sval-field-text-transform: uppercase;
+  --sval-field-focus-outline: 2px solid var(--focus-ring);
+  --sval-field-focus-outline-offset: 3px;
+  --sval-field-focus-border: var(--ink-500);
+  --sval-field-focus-shadow: none;
+  --sval-field-error-border: var(--problem);
+  --sval-field-error-ink: var(--problem);
+  --sval-field-error-size: 14px;
 }
 
 /* A backup key wraps onto a second line, so its box has the notices'
  * corners in place of the pill's. */
 .sval-fr-code.sval-fr-backup-key {
-  height: auto;
-  padding: 14px 20px;
-  border-radius: 14px;
-  font-size: 18px;
-  line-height: 1.4;
-  letter-spacing: 0.06em;
-  resize: none;
+  --sval-field-code-padding-inline: 20px;
+  --sval-field-padding-block: 14px;
+  --sval-field-code-radius: 14px;
+  --sval-field-code-font-size: 18px;
+  --sval-field-line-height: 1.4;
+  --sval-field-code-tracking: 0.06em;
+  --sval-field-resize: none;
 }
 
 .sval-fr-error {
@@ -1211,35 +1101,12 @@ section[data-picking] :is(.sval-fr-ws-preview, .sval-fr-ws-form) {
   }
 }
 
-/* Kagi's row and its sign-in are one choice: the block takes the row's edge
- * and its chosen look, and the sign-in sits inside it, under Kagi's name. */
-.sval-fr-option-block {
-  border: 1px solid var(--border-soft);
-  border-radius: 14px;
-  transition:
-    background-color 160ms,
-    border-color 160ms;
-
-  &:has(input:checked) {
-    border-color: rgba(92, 242, 255, 0.45);
-    background: rgba(31, 107, 255, 0.16);
-  }
-
-  > .sval-fr-option,
-  > .sval-fr-option:has(input:checked) {
-    border: 0;
-    background: transparent;
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    transition: none;
-  }
-}
-
+/* Kagi's sign-in, inside Kagi's card under its name. */
 .sval-fr-kagi {
   align-items: center;
-  /* In line with the engine's name, past its 20px icon and the row's gap. */
-  margin: 0 14px 8px 46px;
+  /* In line with the engine's name, past the radio, the 20px icon and the
+     card's gaps. */
+  margin: 6px 0 2px 62px;
   padding: 8px 12px;
 
   > p {
@@ -1576,37 +1443,9 @@ section[data-step="passwordManager"]:has(.sval-fr-logins:not([hidden])) .sval-fr
     --inset-hairline: none;
   }
 
-  .sval-fr-option:has(input:checked),
-  .sval-fr-option-block:has(input:checked) {
-    border-color: Highlight;
-    background: Canvas;
-    outline: 1px solid Highlight;
-  }
+  .sval-fr-option:state(disabled) {
+    --sval-choice-disabled-opacity: 1;
 
-  .sval-fr-option-block > .sval-fr-option:has(input:checked) {
-    border-color: transparent;
-    outline: none;
-  }
-
-  .sval-fr-option:has(input:checked):has(input:focus-visible) {
-    outline: 2px solid CanvasText;
-  }
-
-  /* Its dot is a gradient, which forced colours would drop. */
-  .sval-fr-option > input[type="radio"] {
-    forced-color-adjust: none;
-  }
-
-  .sval-fr-option > input[type="radio"]:checked {
-    border-color: Highlight;
-    background: radial-gradient(circle, Highlight 0 4px, Canvas 4.5px);
-  }
-
-  .sval-fr-option:has(input:disabled) {
-    opacity: 1;
-    color: GrayText;
-
-    .sval-fr-option-label,
     .sval-fr-option-detail {
       color: GrayText;
     }
@@ -1614,10 +1453,6 @@ section[data-step="passwordManager"]:has(.sval-fr-logins:not([hidden])) .sval-fr
 
   .sval-fr-tile > .sval-fr-glyph {
     fill: ButtonFace;
-  }
-
-  .sval-fr-code {
-    color: FieldText;
   }
 
   .sval-fr-notice[data-tone],

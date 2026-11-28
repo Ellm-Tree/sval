@@ -76,28 +76,41 @@ add_task(async function the_polite_rate_is_a_setting() {
     "the label names the field"
   );
 
-  setValue(ui.page, field, "5");
+  const enter = async value => {
+    await typeInto(field, value);
+    EventUtils.synthesizeKey("KEY_Enter", {}, ui.page);
+    await fieldDrawn(field);
+  };
+  await enter("5");
   Assert.equal(Services.prefs.getIntPref(POLITE_RATE_PREF), 5, "it is kept");
 
-  const status = ui.byId(field.getAttribute("aria-describedby"));
+  const error = field.shadowRoot.getElementById("error");
   for (const bad of ["0", "-2", "1.5", "150"]) {
-    setValue(ui.page, field, bad);
+    await enter(bad);
     Assert.equal(
       Services.prefs.getIntPref(POLITE_RATE_PREF),
       5,
       `${JSON.stringify(bad)} leaves the setting as it was`
     );
     Assert.equal(field.value, bad, "the field keeps what was typed");
-    Assert.equal(field.getAttribute("aria-invalid"), "true", "marked invalid");
-    Assert.notEqual(status.textContent, "", "with what to type");
+    Assert.equal(
+      fieldInner(field).getAttribute("aria-invalid"),
+      "true",
+      "marked invalid"
+    );
+    Assert.ok(error.checkVisibility(), "with what to type under it");
+    const acc = await accessibleOf(fieldInner(field));
+    Assert.ok(acc.description.includes(error.textContent), "and read out");
   }
-  setValue(ui.page, field, "5");
-  Assert.equal(
-    field.getAttribute("aria-invalid"),
-    "false",
+  await enter("5");
+  Assert.ok(
+    !fieldInner(field).hasAttribute("aria-invalid"),
     "a good one is not"
   );
-  Assert.equal(status.textContent, "", "and the message goes");
+  Assert.ok(!error.checkVisibility(), "and the message goes");
+  // The field shows the setting while it has no focus.
+  fieldInner(field).blur();
+  Assert.notEqual(ui.page.document.activeElement, field, "the field let go");
 
   Services.prefs.setIntPref(POLITE_RATE_PREF, 2);
   await TestUtils.waitForCondition(
@@ -256,7 +269,13 @@ add_task(async function a_level_is_edited_in_place() {
   await ui.open("Codex");
   await ui.open("Claude Code");
 
-  editor().querySelector('input[value="full"]').click();
+  const level = editor().querySelector(".sval-agent-defaults");
+  Assert.equal(level.localName, "sval-choice", "the levels are a choice");
+  Assert.equal(level.look, "segments", "drawn as a track");
+  await choiceDrawn(level);
+  const named = await accessibleOf(fieldInner(level));
+  Assert.equal(named.name, "Every site", "named by its legend");
+  await pickChoice(level, "full");
   await TestUtils.waitForCondition(
     () => store.policyOf(claude).default === "full",
     "the default is set"

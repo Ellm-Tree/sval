@@ -119,7 +119,9 @@ add_task(async function an_arc_import_runs_under_the_welcome() {
     () => !step.querySelector(".sval-fr-continue").disabled,
     "the import step reads Arc"
   );
-  const tick = step.querySelector('.sval-im-source[data-source="arc"] input');
+  const tick = step.querySelector(
+    '.sval-im-source[data-source="arc"] .sval-im-tick'
+  );
   if (!tick.checked) {
     tick.click();
   }

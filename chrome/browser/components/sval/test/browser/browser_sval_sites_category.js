@@ -88,21 +88,14 @@ function choose(select, value) {
 }
 
 /**
- * Picks a state from a permission default's menu, as a click on its pill
- * and then on the item would.
+ * Picks a state from a permission default's select, as a person's pick in
+ * its dropdown does.
  *
  * @param {Element} row A `sval-permission-default`.
  * @param {string} value
  */
 async function pick(row, value) {
-  const doc = row.ownerDocument;
-  const shown = BrowserTestUtils.waitForEvent(doc, "popupshown");
-  row.querySelector("button").click();
-  const { target: menu } = await within(shown, 5_000, "the pill's menu");
-  const index = row.choices.findIndex(([choice]) => choice === value);
-  const hidden = BrowserTestUtils.waitForEvent(menu, "popuphidden");
-  menu.activateItem(menu.children[index]);
-  await within(hidden, 5_000, "the menu closing");
+  await pickOption(row.querySelector("sval-select"), value);
 }
 
 add_task(async function sites_holds_the_defaults_then_the_list() {
@@ -128,7 +121,7 @@ add_task(async function sites_holds_the_defaults_then_the_list() {
   );
   const controls = [
     ...ui.group.querySelectorAll(
-      "moz-checkbox, moz-toggle, sval-segments-default, sval-permission-default"
+      "moz-checkbox, sval-switch, sval-choice, sval-permission-default"
     ),
   ]
     .filter(el => el.checkVisibility())
@@ -226,14 +219,23 @@ add_task(async function the_popup_default_is_firefoxs_policy() {
 add_task(async function the_javascript_default_and_a_sites_rule() {
   reset();
   const ui = await openSites();
-  const js = ui.group.querySelector("moz-toggle#svalSiteJavascript");
-  Assert.ok(js.pressed, "JavaScript runs on every site by default");
-  js.buttonEl.click();
+  const js = ui.group.querySelector("sval-switch#svalSiteJavascript");
+  await fieldDrawn(js);
+  Assert.ok(js.checked, "JavaScript runs on every site by default");
+  const acc = await accessibleOf(fieldInner(js));
+  Assert.equal(acc.role, Ci.nsIAccessibleRole.ROLE_SWITCH, "a switch");
+  Assert.equal(
+    acc.name,
+    js.shadowRoot.getElementById("label").textContent,
+    "named by its label"
+  );
+  Assert.ok(acc.description, "and described");
+  EventUtils.synthesizeMouseAtCenter(fieldInner(js), {}, ui.page);
   await TestUtils.waitForCondition(
     () => !Services.prefs.getBoolPref("javascript.enabled"),
     "the switch writes the default"
   );
-  js.buttonEl.click();
+  EventUtils.synthesizeMouseAtCenter(fieldInner(js), {}, ui.page);
   await TestUtils.waitForCondition(
     () => Services.prefs.getBoolPref("javascript.enabled"),
     "and back"
@@ -331,7 +333,8 @@ add_task(async function the_default_install_grant_reads_as_a_default() {
     String(Services.perms.ALLOW_ACTION),
     "which allows"
   );
-  const name = (await accessibleOf(select.querySelector("button"))).name;
+  await fieldDrawn(select);
+  const name = (await accessibleOf(fieldInner(select))).name;
   Assert.ok(
     name.includes("addons.mozilla.org") && name != "addons.mozilla.org",
     "named for the permission and its host"
@@ -383,18 +386,22 @@ add_task(async function every_control_on_a_sites_page_is_labelled() {
     );
   }
   const controls = [
-    ...cards.querySelectorAll("select, button, input, a[href]"),
+    ...cards.querySelectorAll("sval-select, select, button, input, a[href]"),
   ].filter(el => el.checkVisibility());
   Assert.greater(controls.length, 10, "the page's controls");
   for (const control of controls) {
-    const acc = await accessibleOf(control);
+    const select = control.localName === "sval-select";
+    if (select) {
+      await fieldDrawn(control);
+    }
+    const acc = await accessibleOf(select ? fieldInner(control) : control);
     Assert.ok(
       acc.name?.trim(),
       `${control.dataset.svalKey ?? control.localName} has a name`
     );
     const row = control.closest(".sval-site-row");
     const label = row?.querySelector(".sval-site-row-label");
-    if (label && control.closest("sval-choice-pill")) {
+    if (label && select) {
       Assert.ok(label.checkVisibility(), "its label shows");
       Assert.ok(
         acc.name.includes(label.textContent.trim()),

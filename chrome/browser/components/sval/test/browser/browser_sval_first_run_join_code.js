@@ -163,7 +163,7 @@ add_task(async function a_joining_device_adopts_the_others_key() {
   // The engine the other device's tabs and settings use is preset.
   await press(doc, "continue", STEPS.search);
   Assert.equal(
-    shownSection(doc).querySelector("input:checked")?.value,
+    shownSection(doc).querySelector("sval-choice").value,
     await SvalSettingsSync.searchService().currentId(),
     "search is preset to the engine in use"
   );

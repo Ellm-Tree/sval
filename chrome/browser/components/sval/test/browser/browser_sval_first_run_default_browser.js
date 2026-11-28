@@ -49,10 +49,11 @@ add_task(async function yes_makes_sval_the_default_browser() {
       `Continue from ${from}`
     );
   }
-  Assert.ok(
+  Assert.equal(
     shownSection(doc).querySelector(
-      'input[data-setting="defaultBrowser"][value="true"]'
-    ).checked,
+      'sval-choice[data-setting="defaultBrowser"]'
+    ).value,
+    "true",
     "Yes is preset"
   );
   // The step takes Continue only once its own task has passed (`settled`).

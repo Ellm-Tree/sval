@@ -31,10 +31,16 @@
   font-size: 14px;
 }
 
+/* The targets as the import page's sources: two columns of cards, each a
+   radio, a logo and a name. */
 .sval-ex-targets {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  margin: 0;
+  --sval-choice-columns: 1fr 1fr;
+  --sval-choice-gap: 8px;
+  --sval-choice-align: center;
+  --sval-choice-option-gap: 12px;
+  --sval-choice-card-padding: 12px 10px 12px 14px;
+  --sval-choice-label-size: 15px;
+  --sval-choice-label-weight: 700;
 }
 
 .sval-ex-choices[hidden],

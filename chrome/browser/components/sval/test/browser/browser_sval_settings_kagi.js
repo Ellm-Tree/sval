@@ -325,8 +325,12 @@ add_task(async function the_session_link_field_is_labelled() {
   const text = label.textContent.trim();
   Assert.ok(text, "with words in it");
   Assert.notEqual(field.placeholder, text, "the placeholder is an example");
-  const acc = await accessibleOf(field);
+  await fieldDrawn(field);
+  const acc = await accessibleOf(fieldInner(field));
   Assert.equal(acc.name, text, "the label names the field");
+  Assert.equal(fieldInner(field).type, "password", "the link is hidden");
+  Assert.ok(await pressReveal(field), "the eye shows it");
+  Assert.ok(!(await pressReveal(field)), "and hides it again");
 });
 
 /**
@@ -356,7 +360,19 @@ add_task(async function settings_stores_and_clears_the_kagi_token() {
   doc.getElementById("sval-kagi-save").click();
   await TestUtils.waitForCondition(
     () => status.dataset.state === "refused",
-    "a link that is not Kagi's is refused with a sentence"
+    "a link that is not Kagi's is refused"
+  );
+  await fieldDrawn(field);
+  Assert.ok(field.error, "with a sentence under the field");
+  Assert.equal(
+    field.shadowRoot.getElementById("error").textContent,
+    field.error,
+    "which the field draws"
+  );
+  Assert.equal(
+    fieldInner(field).getAttribute("aria-invalid"),
+    "true",
+    "which is marked invalid"
   );
   Assert.equal(await SvalKagi.token(), null, "and nothing was stored");
 
@@ -377,6 +393,7 @@ add_task(async function settings_stores_and_clears_the_kagi_token() {
     "and the page says a token is stored"
   );
   Assert.ok(!status.textContent.includes(token), "the status never says it");
+  Assert.ok(!field.error, "and the field's sentence goes");
 
   await closeSvalSettings(ui);
   ui = await openSvalSettings();

@@ -130,7 +130,7 @@ async function openDownloads(win = window) {
     if (!win.closed) {
       // A window keeps its view while it shows the same workspace.
       win.document
-        .querySelector('#sval-downloads-views [data-all="false"]')
+        .querySelector('#sval-downloads-views > [value="false"]')
         ?.click();
     }
     if (!win.closed && panel.state !== "closed") {
@@ -166,7 +166,9 @@ const rowOf = name =>
   );
 
 const segment = (all, win = window) =>
-  win.document.querySelector(`#sval-downloads-views [data-all="${all}"]`);
+  win.document.querySelector(
+    `#sval-downloads-views > sval-choice-option[value="${all}"]`
+  );
 
 const empty = () => document.getElementById("sval-downloads-empty");
 
@@ -177,7 +179,15 @@ add_task(async function a_download_is_listed_in_its_own_workspace() {
   await pageDownloads(win, "there.txt");
 
   await openDownloads();
-  Assert.equal(segment(false).getAttribute("aria-checked"), "true");
+  const views = document.getElementById("sval-downloads-views");
+  await choiceDrawn(views);
+  Assert.equal(views.look, "segments", "the switch is a track");
+  Assert.equal(
+    (await accessibleOf(fieldInner(views))).role,
+    Ci.nsIAccessibleRole.ROLE_RADIO_GROUP,
+    "and a radio group"
+  );
+  Assert.ok(segment(false).checked, "on This Workspace");
   await TestUtils.waitForCondition(
     () => listedNames().length === 1,
     "the panel lists this workspace's download"
@@ -194,7 +204,7 @@ add_task(async function a_download_is_listed_in_its_own_workspace() {
     "All Workspaces lists both"
   );
   Assert.deepEqual(listedNames(), ["there.txt", "here.txt"], "newest first");
-  Assert.equal(segment(true).getAttribute("aria-checked"), "true");
+  Assert.ok(segment(true).checked);
   const there = rowOf("there.txt");
   Assert.equal(
     there.querySelector(".sval-downloads-from-name").textContent,
@@ -242,7 +252,7 @@ add_task(async function the_empty_state_points_to_the_other_workspaces() {
     "Show all Workspaces lists them"
   );
   Assert.deepEqual(listedNames(), ["elsewhere.txt"]);
-  Assert.equal(segment(true).getAttribute("aria-checked"), "true");
+  Assert.ok(segment(true).checked);
   Assert.ok(empty().hidden);
 });
 
@@ -444,7 +454,7 @@ add_task(async function a_switch_lists_the_new_workspaces_downloads() {
   });
   await SvalWindowWorkspace.of(window).switchTo(workspace);
   await TestUtils.waitForCondition(
-    () => segment(false).getAttribute("aria-checked") === "true",
+    () => segment(false).checked,
     "the switch goes back to This Workspace"
   );
   Assert.deepEqual(listedNames(), ["there.txt"], "of the workspace now shown");

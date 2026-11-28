@@ -1,0 +1,313 @@
+/* SPDX-License-Identifier: AGPL-3.0-only WITH AdditionRef-sval-app-store
+ * Copyright 2026 Ellm Tree, Inc. */
+
+/*
+ * `sval-choice-option`'s look, in its group's look (`look`, which the group
+ * sets): a segment of a track, a card, or a row of a list. Every value a
+ * surface may change is a `--sval-choice-*` token, read with the colour
+ * roles (`sval-roles.css`) as the fallback.
+ *
+ * Every look:
+ *   --sval-choice-ink             (--sval-ink)
+ *   --sval-choice-font-family     (the surroundings')
+ *   --sval-choice-font-size       (14px)
+ *   --sval-choice-font-weight     (normal)
+ *   --sval-choice-line-height     (normal)
+ *   --sval-choice-label-size, --sval-choice-label-weight  the label's (the
+ *                                 option's)
+ *   --sval-choice-description-ink (--sval-ink-muted)
+ *   --sval-choice-description-size (0.9em)
+ *   --sval-choice-option-gap      between the radio, icon, words and
+ *                                 preview (8px; 10px in `cards`)
+ *   --sval-choice-align           the radio against the words (centre in
+ *                                 `list`, the top in `cards`)
+ *   --sval-choice-option-direction  the radio, words and preview in a row
+ *                                 (row) or stacked (column)
+ *   --sval-choice-preview-order   the preview's place among them: 0 after
+ *                                 the words, -1 before the radio (0)
+ *   --sval-choice-focus-outline   (2px solid --sval-focus)
+ *   --sval-choice-focus-outline-offset (2px)
+ *   --sval-choice-disabled-opacity (0.5)
+ *
+ * The radio, in `cards` and `list`:
+ *   --sval-choice-mark-size       (16px)
+ *   --sval-choice-mark-border-width (1.5px)
+ *   --sval-choice-mark-border     (--sval-ink-muted)
+ *   --sval-choice-mark-fill       (transparent)
+ *   --sval-choice-mark-on         the chosen radio's edge (--sval-accent)
+ *   --sval-choice-mark-on-fill    its fill (transparent)
+ *   --sval-choice-mark-dot        its dot's colour (--sval-choice-mark-on)
+ *   --sval-choice-mark-dot-size   the dot's radius (3.5px)
+ *   --sval-choice-mark-margin-block-start (0)
+ *
+ * `segments`:
+ *   --sval-choice-segment-height  (28px)
+ *   --sval-choice-segment-padding-inline (14px)
+ *   --sval-choice-segment-radius  (999px)
+ *   --sval-choice-segment-font-size (the option's)
+ *   --sval-choice-segment-font-weight (500)
+ *   --sval-choice-segment-hover-fill (--sval-hover-tint)
+ *   --sval-choice-segment-on-fill (--sval-ink)
+ *   --sval-choice-segment-on-ink  (--sval-inverse)
+ *   --sval-choice-segment-on-weight (600)
+ *   --sval-choice-segment-on-shadow (none)
+ *   --sval-choice-segment-on-hover-fill  the chosen segment's fill under the
+ *                                 pointer (--sval-choice-segment-on-fill),
+ *                                 which its ink must read on
+ *
+ * `cards`:
+ *   --sval-choice-card-padding    (9px 12px)
+ *   --sval-choice-card-radius     (10px)
+ *   --sval-choice-card-border-width (1px)
+ *   --sval-choice-card-border     (--sval-border)
+ *   --sval-choice-card-fill       (transparent)
+ *   --sval-choice-card-hover-border (--sval-accent)
+ *   --sval-choice-card-on-border  (--sval-accent at 45%)
+ *   --sval-choice-card-on-fill    (--sval-accent at 10%)
+ *   --sval-choice-card-on-hover-border, --sval-choice-card-on-hover-fill
+ *                                 the chosen card's under the pointer (its
+ *                                 chosen border and fill)
+ */
+/* stylelint-disable stylelint-plugin-mozilla/use-design-tokens */
+
+:host {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  color: var(--sval-choice-ink, var(--sval-ink));
+  accent-color: var(--sval-choice-mark-on, var(--sval-accent));
+  font-family: var(--sval-choice-font-family, inherit);
+  font-size: var(--sval-choice-font-size, 14px);
+  font-weight: var(--sval-choice-font-weight, normal);
+  line-height: var(--sval-choice-line-height, normal);
+}
+
+:host([hidden]) {
+  display: none;
+}
+
+#option {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: var(--sval-choice-option-direction, row);
+  align-items: var(--sval-choice-align, center);
+  gap: var(--sval-choice-option-gap, 8px);
+  min-width: 0;
+  box-sizing: border-box;
+  cursor: pointer;
+}
+
+.words {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+#label {
+  font-size: var(--sval-choice-label-size, inherit);
+  font-weight: var(--sval-choice-label-weight, inherit);
+}
+
+#description {
+  color: var(--sval-choice-description-ink, var(--sval-ink-muted));
+  font-size: var(--sval-choice-description-size, 0.9em);
+  font-weight: normal;
+  line-height: 1.4;
+}
+
+:host(:not(:state(described))) #description {
+  display: none;
+}
+
+:host(:not([look="cards"])) slot[name="preview"] {
+  display: none;
+}
+
+::slotted([slot="preview"]) {
+  order: var(--sval-choice-preview-order, 0);
+}
+
+#radio {
+  --_on: var(--sval-choice-mark-on, var(--sval-accent));
+  --_dot: var(--sval-choice-mark-dot-size, 3.5px);
+
+  appearance: none;
+  flex: none;
+  box-sizing: border-box;
+  width: var(--sval-choice-mark-size, 16px);
+  height: var(--sval-choice-mark-size, 16px);
+  margin: var(--sval-choice-mark-margin-block-start, 0) 0 0;
+  padding: 0;
+  border: var(--sval-choice-mark-border-width, 1.5px) solid var(--sval-choice-mark-border, var(--sval-ink-muted));
+  border-radius: 50%;
+  background: var(--sval-choice-mark-fill, transparent);
+  cursor: pointer;
+  outline: none;
+
+  &:checked {
+    border-color: var(--_on);
+    background:
+      radial-gradient(circle, var(--sval-choice-mark-dot, var(--_on)) 0 var(--_dot), transparent calc(var(--_dot) + 0.5px)),
+      var(--sval-choice-mark-on-fill, transparent);
+  }
+
+  &:focus-visible {
+    outline: var(--sval-choice-focus-outline, 2px solid var(--sval-focus));
+    outline-offset: var(--sval-choice-focus-outline-offset, 2px);
+  }
+}
+
+#option:has(#radio:disabled) {
+  opacity: var(--sval-choice-disabled-opacity, 0.5);
+  cursor: default;
+
+  #radio {
+    cursor: default;
+  }
+}
+
+/* ------------------------------------------------------------- segments */
+
+:host([look="segments"]) {
+  #option {
+    justify-content: center;
+    min-height: var(--sval-choice-segment-height, 28px);
+    padding: 0 var(--sval-choice-segment-padding-inline, 14px);
+    border-radius: var(--sval-choice-segment-radius, 999px);
+    font-size: var(--sval-choice-segment-font-size, inherit);
+    font-weight: var(--sval-choice-segment-font-weight, 500);
+    text-align: center;
+    transition: background-color var(--sval-dur, 150ms) var(--sval-ease, ease);
+  }
+
+  .words {
+    flex: initial;
+    align-items: center;
+  }
+
+  /* The segment draws the choice; the radio under it keeps the focus, the
+     keys and the click. */
+  #radio {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    border: 0;
+    border-radius: inherit;
+    opacity: 0;
+  }
+
+  #option:has(#radio:focus-visible) {
+    outline: var(--sval-choice-focus-outline, 2px solid var(--sval-focus));
+    outline-offset: var(--sval-choice-focus-outline-offset, 2px);
+  }
+}
+
+/* Under the pointer an unchosen segment takes the hover fill, and a chosen
+   one its own hover fill, which is its chosen fill unless a surface sets
+   one its ink still reads on. */
+:host([look="segments"]:not(:state(checked))) #option:hover:not(:has(#radio:disabled)) {
+  background: var(--sval-choice-segment-hover-fill, var(--sval-hover-tint));
+}
+
+:host([look="segments"]:state(checked)) #option {
+  background: var(--sval-choice-segment-on-fill, var(--sval-ink));
+  box-shadow: var(--sval-choice-segment-on-shadow, none);
+  color: var(--sval-choice-segment-on-ink, var(--sval-inverse));
+  font-weight: var(--sval-choice-segment-on-weight, 600);
+}
+
+:host([look="segments"]:state(checked)) #option:hover {
+  background: var(--sval-choice-segment-on-hover-fill, var(--sval-choice-segment-on-fill, var(--sval-ink)));
+}
+
+/* ---------------------------------------------------------------- cards */
+
+/* The card is the whole option, its `extra` controls included. */
+:host([look="cards"]) {
+  box-sizing: border-box;
+  padding: var(--sval-choice-card-padding, 9px 12px);
+  border: var(--sval-choice-card-border-width, 1px) solid var(--sval-choice-card-border, var(--sval-border));
+  border-radius: var(--sval-choice-card-radius, 10px);
+  background: var(--sval-choice-card-fill, transparent);
+  transition:
+    background-color var(--sval-dur, 150ms) var(--sval-ease, ease),
+    border-color var(--sval-dur, 150ms) var(--sval-ease, ease);
+}
+
+:host([look="cards"]:hover:not(:state(disabled), :state(checked))) {
+  border-color: var(--sval-choice-card-hover-border, var(--sval-accent));
+}
+
+:host([look="cards"]:state(checked)) {
+  --_on-border: var(--sval-choice-card-on-border, color-mix(in srgb, var(--sval-accent) 45%, transparent));
+  --_on-fill: var(--sval-choice-card-on-fill, color-mix(in srgb, var(--sval-accent) 10%, transparent));
+
+  border-color: var(--_on-border);
+  background: var(--_on-fill);
+}
+
+:host([look="cards"]:state(checked):hover) {
+  border-color: var(--sval-choice-card-on-hover-border, var(--_on-border));
+  background: var(--sval-choice-card-on-hover-fill, var(--_on-fill));
+}
+
+:host([look="cards"]) #option {
+  align-items: var(--sval-choice-align, flex-start);
+  gap: var(--sval-choice-option-gap, 10px);
+}
+
+@media (prefers-reduced-motion) {
+  :host,
+  #option {
+    transition: none !important;
+  }
+}
+
+/* A chosen option is told by its radio's dot, or a segment by its fill. */
+@media (forced-colors) {
+  #radio {
+    forced-color-adjust: none;
+    border-color: ButtonText;
+    background: ButtonFace;
+
+    &:checked {
+      border-color: Highlight;
+      background: radial-gradient(circle, Highlight 0 var(--_dot), ButtonFace calc(var(--_dot) + 0.5px));
+    }
+
+    &:disabled {
+      border-color: GrayText;
+    }
+
+    &:focus-visible {
+      outline-color: CanvasText;
+    }
+  }
+
+  :host([look="cards"]) {
+    border-color: ButtonText;
+  }
+
+  :host([look="cards"]:state(checked)) {
+    border-color: Highlight;
+  }
+
+  :host([look="segments"]) #option {
+    forced-color-adjust: none;
+    color: ButtonText;
+  }
+
+  :host([look="segments"]:state(checked)) #option,
+  :host([look="segments"]:state(checked)) #option:hover {
+    background: Highlight;
+    color: HighlightText;
+  }
+
+  #option:has(#radio:disabled) {
+    color: GrayText;
+  }
+}

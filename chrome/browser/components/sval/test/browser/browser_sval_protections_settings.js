@@ -111,7 +111,7 @@ function showEverything(ui) {
 }
 
 const itemSwitch = (ui, id) =>
-  ui.pane.querySelector(`input[data-sval-item="${id}"]`);
+  ui.pane.querySelector(`sval-switch[data-sval-item="${id}"]`);
 
 /**
  * Privacy and protection is one category, in the order a person reads it:
@@ -189,7 +189,7 @@ add_task(async function every_switch_writes_its_tokens_or_prefs_and_back() {
   clearAll();
   const ui = await openProtections();
   showEverything(ui);
-  const ids = [...ui.pane.querySelectorAll("input[data-sval-item]")].map(
+  const ids = [...ui.pane.querySelectorAll("sval-switch[data-sval-item]")].map(
     el => el.dataset.svalItem
   );
   Assert.deepEqual(

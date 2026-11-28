@@ -37,6 +37,19 @@ const { shortcutCaps, shortcutText, keyOf } = ChromeUtils.importESModule(
 const { ROLE_RADIOBUTTON } = Ci.nsIAccessibleRole;
 
 /**
+ * @param {Element} option A step's `sval-choice-option`.
+ * @returns {string} The label it shows: its own text, past its icon and
+ *   its detail.
+ */
+function labelOf(option) {
+  return [...option.childNodes]
+    .filter(node => node.nodeType === Node.TEXT_NODE)
+    .map(node => node.textContent)
+    .join("")
+    .trim();
+}
+
+/**
  * @param {string} step
  * @returns {string|undefined} the radio `step` starts on, as the model
  *   presets it.
@@ -86,21 +99,23 @@ async function checkStep(doc, step, answers, facts) {
   if (presetOf(step) === undefined && step !== STEPS.passwordManager) {
     return;
   }
-  const group = section.querySelector('[role="radiogroup"]');
+  const group = section.querySelector("sval-choice");
+  await choiceDrawn(group);
   Assert.equal(
-    group.getAttribute("aria-labelledby"),
-    heading.id,
+    (await accessibleOf(fieldInner(group))).name,
+    heading.textContent,
     `${step}'s group is named by its heading`
   );
   Assert.equal(
-    group.querySelector("input:checked")?.value,
+    group.selectedOption?.value,
     presetOf(step),
     `${step} shows its default`
   );
+  const focused = doc.activeElement;
   Assert.ok(
-    doc.activeElement.matches('input[type="radio"]') &&
-      group.contains(doc.activeElement) &&
-      (doc.activeElement.checked || !group.querySelector("input:checked")),
+    focused.localName === "sval-choice-option" &&
+      group.contains(focused) &&
+      (focused.checked || !group.selectedOption),
     `${step}: focus is on the choice made, or the first with none made`
   );
 }
@@ -207,19 +222,20 @@ add_task(async function a_new_user_continues_through_every_screen() {
   const engines = await SvalPanel._firstRunEngines();
   const rows = [...shownSection(doc).querySelectorAll(".sval-fr-option")];
   Assert.deepEqual(
-    rows.map(row => row.querySelector("input").value),
+    rows.map(row => row.value),
     engines.map(engine => engine.id),
     "search lists the panel's engines in its order, one per line"
   );
+  Assert.equal(
+    shownSection(doc).querySelector("sval-choice").look,
+    "cards",
+    "each a card"
+  );
   for (const row of rows) {
-    Assert.ok(row.querySelector("img"), "each with its icon");
-    const acc = await accessibleOf(row.querySelector("input"));
+    Assert.ok(row.querySelector('img[slot="icon"]'), "each with its icon");
+    const acc = await accessibleOf(choiceRadio(row));
     Assert.equal(acc.role, ROLE_RADIOBUTTON);
-    Assert.equal(
-      acc.name,
-      row.querySelector(".sval-fr-option-label").textContent,
-      "named by its label"
-    );
+    Assert.equal(acc.name, labelOf(row), "named by its label");
     Assert.equal(
       acc.description,
       row.querySelector(".sval-fr-option-detail").textContent,
@@ -230,7 +246,8 @@ add_task(async function a_new_user_continues_through_every_screen() {
   // Enter on a focused button presses that button.
   EventUtils.synthesizeKey("KEY_ArrowDown", {}, win);
   Assert.ok(
-    doc.activeElement.matches(`input[value="${engines[1].id}"]:checked`),
+    doc.activeElement.matches(`sval-choice-option[value="${engines[1].id}"]`) &&
+      doc.activeElement.checked,
     "arrows move the choice"
   );
   EventUtils.synthesizeKey("KEY_ArrowUp", {}, win);
@@ -248,7 +265,8 @@ add_task(async function a_new_user_continues_through_every_screen() {
     "Enter on a focused button presses that button"
   );
   Assert.ok(
-    doc.activeElement.matches('input[type="radio"]:checked'),
+    doc.activeElement.localName === "sval-choice-option" &&
+      doc.activeElement.checked,
     "Back lands on the choice made"
   );
   await settled(doc);
@@ -257,12 +275,8 @@ add_task(async function a_new_user_continues_through_every_screen() {
   // Blocking, and each choice named by its label alone.
   await checkStep(doc, STEPS.privacy, answers, facts);
   for (const row of shownSection(doc).querySelectorAll(".sval-fr-option")) {
-    const acc = await accessibleOf(row.querySelector("input"));
-    Assert.equal(
-      acc.name,
-      row.querySelector(".sval-fr-option-label").textContent,
-      "named by its label"
-    );
+    const acc = await accessibleOf(choiceRadio(row));
+    Assert.equal(acc.name, labelOf(row), "named by its label");
   }
   await continueTo(doc, STEPS.passwordManager);
 
@@ -270,14 +284,14 @@ add_task(async function a_new_user_continues_through_every_screen() {
   // chosen installs nothing.
   await checkStep(doc, STEPS.passwordManager, answers, facts);
   Assert.deepEqual(
-    [...shownSection(doc).querySelectorAll('input[type="radio"]')].map(
-      radio => radio.value
+    [...shownSection(doc).querySelectorAll("sval-choice-option")].map(
+      option => option.value
     ),
     SvalPasswordManager.choices(),
     "every manager, then None of these"
   );
   Assert.equal(
-    shownSection(doc).querySelector("input:checked"),
+    shownSection(doc).querySelector("sval-choice").selectedOption,
     null,
     "nothing is preset"
   );
@@ -286,25 +300,26 @@ add_task(async function a_new_user_continues_through_every_screen() {
   // A few more things: a two-way group per card, named by its title.
   await checkStep(doc, STEPS.more, answers, facts);
   const more = shownSection(doc);
-  const groups = [...more.querySelectorAll('[role="radiogroup"]')];
+  const groups = [...more.querySelectorAll("sval-choice")];
   Assert.equal(
     groups.length,
     facts.isDefaultBrowser ? 2 : 3,
     "the default browser card shows only where Sval is not the default"
   );
   for (const group of groups) {
+    await choiceDrawn(group);
+    Assert.equal(group.options.length, 2, "each card is a two-way choice");
+    Assert.equal(group.look, "segments", "drawn as a track");
     Assert.equal(
-      group.querySelectorAll('input[type="radio"]').length,
-      2,
-      "each card is a two-way choice"
-    );
-    Assert.ok(
-      doc.getElementById(group.getAttribute("aria-labelledby")),
+      (await accessibleOf(fieldInner(group))).name,
+      group.closest(".sval-fr-card").querySelector(".sval-fr-option-label")
+        .textContent,
       "named by the card's title"
     );
   }
   Assert.ok(
-    doc.activeElement.matches('input[type="radio"]:checked') &&
+    doc.activeElement.localName === "sval-choice-option" &&
+      doc.activeElement.checked &&
       groups[0].contains(doc.activeElement),
     "focus is on the first card's choice"
   );

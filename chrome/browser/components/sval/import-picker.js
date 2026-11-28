@@ -1417,8 +1417,14 @@ const SvalImportPicker = (() => {
         row.browser.source === "html"
           ? `the file's ${count}`
           : `${browser}'s ${count}`;
-      fieldset.append(this._el("legend", {}, `Choose how to import ${whose}:`));
       const group = `sval-im-bm-${this._rows.indexOf(row)}`;
+      fieldset.append(
+        this._el(
+          "legend",
+          { id: `${group}-legend` },
+          `Choose how to import ${whose}:`
+        )
+      );
       const name = this._el("sval-field", {
         size: "compact",
         value: row.bookmarksName,
@@ -1431,27 +1437,28 @@ const SvalImportPicker = (() => {
       name.addEventListener("input", () => {
         row.bookmarksName = name.value;
       });
-      const choices = this._el("div", { className: "sval-im-choices" });
-      for (const [value, text] of [
-        [Model.BOOKMARKS_TO.favorites, "Into Favorites"],
-        [Model.BOOKMARKS_TO.workspace, "Into a Workspace"],
-        [Model.BOOKMARKS_TO.none, "Don't import"],
-      ]) {
-        const radio = this._el("input", {
-          type: "radio",
+      const choices = this._el(
+        "sval-choice",
+        {
+          className: "sval-im-choices",
           name: group,
-          value,
-          checked: row.bookmarks === value,
-        });
-        radio.addEventListener("change", () => {
-          row.bookmarks = value;
-          name.hidden = value !== Model.BOOKMARKS_TO.workspace;
-          this._sync();
-        });
-        choices.append(
-          this._el("label", { className: "sval-im-check" }, radio, text)
-        );
-      }
+          look: "list",
+          attrs: { "aria-labelledby": `${group}-legend` },
+        },
+        ...[
+          [Model.BOOKMARKS_TO.favorites, "Into Favorites"],
+          [Model.BOOKMARKS_TO.workspace, "Into a Workspace"],
+          [Model.BOOKMARKS_TO.none, "Don't import"],
+        ].map(([value, text]) =>
+          this._el("sval-choice-option", { value }, text)
+        )
+      );
+      choices.value = row.bookmarks;
+      choices.addEventListener("change", () => {
+        row.bookmarks = choices.value;
+        name.hidden = choices.value !== Model.BOOKMARKS_TO.workspace;
+        this._sync();
+      });
       fieldset.append(choices, name);
       return fieldset;
     }

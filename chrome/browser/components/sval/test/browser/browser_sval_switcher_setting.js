@@ -25,8 +25,13 @@ const { SWITCHER_PREF, STRIP_NAMES_PREF, STRIP_NAMES_AT_PREF } =
 
 add_task(async function the_switcher_is_chosen_in_appearance() {
   await panelWithFolder(null);
-  const radio = (ui, name, value) =>
-    ui.page.document.querySelector(`input[name="${name}"][value="${value}"]`);
+  // The radio of the option of `value` in the `sval-choice` of `name`.
+  const radio = (ui, name, value) => {
+    const option = ui.page.document.querySelector(
+      `sval-choice[name="${name}"] > sval-choice-option[value="${value}"]`
+    );
+    return option?.shadowRoot && choiceRadio(option);
+  };
   const ui = await openPane(
     "paneAppearance",
     opened => radio(opened, "sval-switcher", "menu")?.checkVisibility(),

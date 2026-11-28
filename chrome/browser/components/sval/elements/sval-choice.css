@@ -1,0 +1,61 @@
+/* SPDX-License-Identifier: AGPL-3.0-only WITH AdditionRef-sval-app-store
+ * Copyright 2026 Ellm Tree, Inc. */
+
+/*
+ * `sval-choice`'s group: how its options are laid out in each look. The
+ * options draw themselves (`sval-choice-option.css`). Every value a surface
+ * may change is a `--sval-choice-*` token, read with the colour roles
+ * (`sval-roles.css`) as the fallback.
+ *
+ *   --sval-choice-gap             between options in `cards` (6px) and
+ *                                 `list` (8px)
+ *   --sval-choice-columns         the columns of `cards` and `list`
+ *                                 (one, as wide as the group)
+ *   --sval-choice-track-width     the `segments` track's width (as wide as
+ *                                 its segments, which are as wide as the
+ *                                 widest)
+ *   --sval-choice-track-padding   between the track's edge and its
+ *                                 segments (2px)
+ *   --sval-choice-track-radius    (999px)
+ *   --sval-choice-track-fill      (transparent)
+ *   --sval-choice-track-edge      the track's line (--sval-ink-muted)
+ *   --sval-choice-track-edge-width (1px)
+ *   --sval-choice-segment-gap     between segments (0)
+ */
+/* stylelint-disable stylelint-plugin-mozilla/use-design-tokens */
+
+:host {
+  display: flex;
+}
+
+#control {
+  display: grid;
+  grid-template-columns: var(--sval-choice-columns, minmax(0, 1fr));
+  gap: var(--sval-choice-gap, 8px);
+  min-width: 0;
+}
+
+:host([look="cards"]) #control {
+  gap: var(--sval-choice-gap, 6px);
+}
+
+/* One track of equal segments. */
+:host([look="segments"]) #control {
+  grid-template-columns: none;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: var(--sval-choice-segment-gap, 0);
+  box-sizing: border-box;
+  width: var(--sval-choice-track-width, fit-content);
+  max-width: 100%;
+  padding: var(--sval-choice-track-padding, 2px);
+  border-radius: var(--sval-choice-track-radius, 999px);
+  background: var(--sval-choice-track-fill, transparent);
+  box-shadow: inset 0 0 0 var(--sval-choice-track-edge-width, 1px) var(--sval-choice-track-edge, var(--sval-ink-muted));
+}
+
+@media (forced-colors) {
+  :host([look="segments"]) #control {
+    box-shadow: inset 0 0 0 1px ButtonText;
+  }
+}

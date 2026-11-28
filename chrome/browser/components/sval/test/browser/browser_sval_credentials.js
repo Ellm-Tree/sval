@@ -102,12 +102,12 @@ add_task(async function password_settings_offer_the_password_manager_choice() {
         "showing there, inside the category's own pane"
       );
       Assert.deepEqual(
-        [...group.querySelectorAll('input[type="radio"]')].map(r => r.value),
+        group.options.map(option => option.value),
         SvalPasswordManager.choices(),
         "one choice per manager, and none"
       );
       Assert.equal(
-        group.querySelector("input:checked")?.value,
+        group.value,
         SvalPasswordManager.NONE,
         "nothing is chosen until the user chooses"
       );
@@ -138,20 +138,25 @@ add_task(async function arrowing_through_the_managers_installs_nothing() {
       const page = browser.contentWindow;
       const doc = page.document;
       await TestUtils.waitForCondition(
-        () => doc.querySelector("#sval-password-manager input:checked"),
+        () => doc.getElementById("sval-password-manager")?.selectedOption,
         "the choice is drawn"
       );
       const group = doc.getElementById("sval-password-manager");
+      await choiceDrawn(group);
       const save = doc.getElementById("sval-password-manager-save");
       Assert.ok(save.disabled, "with nothing chosen there is nothing to save");
       await within(SimpleTest.promiseFocus(page), 10_000, "the page's focus");
-      group.querySelector("input:checked").focus();
-      const radios = [...group.querySelectorAll("input")];
+      group.focus();
+      const options = group.options;
+      const radios = options.map(choiceRadio);
       for (let i = 1; i < radios.length; i++) {
         EventUtils.synthesizeKey("KEY_ArrowDown", {}, page);
         const focused = doc.activeElement;
-        Assert.ok(radios.includes(focused), "focus stays on a radio");
-        Assert.ok(focused.checked, "the radio arrowed to is selected");
+        Assert.ok(options.includes(focused), "focus stays on an option");
+        Assert.ok(
+          choiceRadio(focused).checked,
+          "the radio arrowed to is selected"
+        );
         Assert.ok(
           radios.every(radio => !radio.disabled),
           "and every radio stays usable"

@@ -30,51 +30,30 @@
           Sval blocks ads and trackers with filter lists. Changes take effect
           the next time a page loads.
         </p>
-        <fieldset
-          class="sval-blocking-level"
-          aria-describedby="sval-blocking-level-desc"
-        >
-          <legend class="sval-lead">Level</legend>
-          <div class="sval-segments">
-            <label class="sval-segment">
-              <input
-                type="radio"
-                name="sval-blocking-level"
-                value="off"
-                data-sval-key="level:off"
-              />
-              <span>No Blocking</span>
-            </label>
-            <label class="sval-segment">
-              <input
-                type="radio"
-                name="sval-blocking-level"
-                value="balanced"
-                data-sval-key="level:balanced"
-              />
-              <span>Balanced Blocking</span>
-            </label>
-            <label class="sval-segment">
-              <input
-                type="radio"
-                name="sval-blocking-level"
-                value="strict"
-                data-sval-key="level:strict"
-              />
-              <span>Strict Blocking</span>
-            </label>
-            <label class="sval-segment">
-              <input
-                type="radio"
-                name="sval-blocking-level"
-                value="custom"
-                data-sval-key="level:custom"
-              />
-              <span>Custom</span>
-            </label>
-          </div>
+        <div class="sval-blocking-level">
+          <span id="sval-blocking-level-label" class="sval-lead">Level</span>
+          <sval-choice
+            id="sval-blocking-level"
+            name="sval-blocking-level"
+            look="segments"
+            aria-labelledby="sval-blocking-level-label"
+            aria-describedby="sval-blocking-level-desc"
+          >
+            <sval-choice-option value="off" data-sval-key="level:off"
+              >No Blocking</sval-choice-option
+            >
+            <sval-choice-option value="balanced" data-sval-key="level:balanced"
+              >Balanced Blocking</sval-choice-option
+            >
+            <sval-choice-option value="strict" data-sval-key="level:strict"
+              >Strict Blocking</sval-choice-option
+            >
+            <sval-choice-option value="custom" data-sval-key="level:custom"
+              >Custom</sval-choice-option
+            >
+          </sval-choice>
           <p id="sval-blocking-level-desc" class="sval-agents-note"></p>
-        </fieldset>
+        </div>
         <div id="sval-blocking-lists" class="sval-blocking-section"></div>
         <p id="sval-blocking-status" class="sval-agents-done" role="status"></p>
         <div id="sval-allowed" class="sval-blocking-section"></div>
@@ -98,14 +77,17 @@
                 <h3>My filters</h3>
               </div>
               <p id="sval-my-filters-note" class="sval-agents-note"></p>
-              <textarea
+              <sval-field
                 id="sval-my-filters-text"
                 class="sval-agent-add-input"
+                multiline=""
+                size="compact"
+                mono=""
                 rows="6"
                 spellcheck="false"
                 aria-label="My filters"
                 placeholder="One rule per line, like ||ads.example.com^ or example.com##.banner"
-              ></textarea>
+              ></sval-field>
               <div class="sval-code-row">
                 <sval-button
                   id="sval-my-filters-save"
@@ -125,12 +107,7 @@
                 <span class="sval-lead"
                   >Let My filters use trusted scriptlets</span
                 >
-                <input
-                  id="sval-my-filters-trusted"
-                  class="sval-switch"
-                  type="checkbox"
-                  role="switch"
-                />
+                <sval-switch id="sval-my-filters-trusted"></sval-switch>
               </label>
             </div>
             <!-- Page rules (`SvalPageRules`): on by default, off here. -->
@@ -138,12 +115,7 @@
               <span class="sval-lead"
                 >Hide page elements and apply site fixes from the lists</span
               >
-              <input
-                id="sval-page-rules"
-                class="sval-switch"
-                type="checkbox"
-                role="switch"
-              />
+              <sval-switch id="sval-page-rules"></sval-switch>
             </label>
             <!-- Trusted scriptlets (`SvalBlocking`): on by default, off here. -->
             <label class="sval-switch-row">
@@ -151,12 +123,7 @@
                 >Use trusted scriptlets from uBlock Origin's lists and the lists
                 you trust</span
               >
-              <input
-                id="sval-trusted-scriptlets"
-                class="sval-switch"
-                type="checkbox"
-                role="switch"
-              />
+              <sval-switch id="sval-trusted-scriptlets"></sval-switch>
             </label>
           </div>
         </details>
@@ -225,11 +192,11 @@
              `SvalTrackingSettings` writes them. -->
         <label class="sval-switch-row">
           <span class="sval-lead">Fingerprinting protection</span>
-          <select id="sval-fp-windows" class="sval-agent-select">
+          <sval-select id="sval-fp-windows" class="sval-agent-select">
             <option value="all">In every window</option>
             <option value="private">Only in private windows</option>
             <option value="off">Off</option>
-          </select>
+          </sval-select>
         </label>
 
         <div class="sval-fp-strict">
@@ -332,13 +299,10 @@
           <span class="sval-lead"
             >Warn about sites with a data breach in the last year</span
           >
-          <input
+          <sval-switch
             id="sval-breach-warnings"
-            class="sval-switch"
-            type="checkbox"
-            role="switch"
             aria-describedby="sval-breaches-note"
-          />
+          ></sval-switch>
         </label>
         <p id="sval-breaches-note" class="sval-agents-note">
           Sval checks sites against Have I Been Pwned's list of breaches,
@@ -362,24 +326,14 @@
           <span class="sval-lead"
             >Show website notifications from private windows</span
           >
-          <input
-            id="sval-private-notifications"
-            class="sval-switch"
-            type="checkbox"
-            role="switch"
-          />
+          <sval-switch id="sval-private-notifications"></sval-switch>
         </label>
         <label class="sval-switch-row">
           <span class="sval-lead"
             >Delete files downloaded in a private window when that window
             closes</span
           >
-          <input
-            id="sval-private-delete-downloads"
-            class="sval-switch"
-            type="checkbox"
-            role="switch"
-          />
+          <sval-switch id="sval-private-delete-downloads"></sval-switch>
         </label>
       </section>
     </section>
@@ -806,57 +760,48 @@
                 <label class="sval-step-label" for="sval-server-host"
                   >Server address</label
                 >
-                <input
+                <sval-field
                   id="sval-server-host"
-                  class="sval-field"
-                  type="text"
-                  required="required"
+                  required=""
                   spellcheck="false"
                   autocomplete="off"
                   placeholder="nas.local"
-                />
+                ></sval-field>
                 <label class="sval-step-label" for="sval-server-share"
                   >Share</label
                 >
-                <input
+                <sval-field
                   id="sval-server-share"
-                  class="sval-field"
-                  type="text"
-                  required="required"
+                  required=""
                   spellcheck="false"
                   autocomplete="off"
                   placeholder="Shared"
-                />
+                ></sval-field>
                 <label class="sval-step-label" for="sval-server-folder"
                   >Folder in the share (optional)</label
                 >
-                <input
+                <sval-field
                   id="sval-server-folder"
-                  class="sval-field"
-                  type="text"
                   spellcheck="false"
                   autocomplete="off"
                   placeholder="Sval"
-                />
+                ></sval-field>
                 <label class="sval-step-label" for="sval-server-user"
                   >Username</label
                 >
-                <input
+                <sval-field
                   id="sval-server-user"
-                  class="sval-field"
-                  type="text"
                   spellcheck="false"
                   autocomplete="off"
-                />
+                ></sval-field>
                 <label class="sval-step-label" for="sval-server-password"
                   >Password</label
                 >
-                <input
+                <sval-field
                   id="sval-server-password"
-                  class="sval-field"
                   type="password"
                   autocomplete="off"
-                />
+                ></sval-field>
                 <moz-message-bar
                   id="sval-smb-keychain"
                   class="sval-smb-note"
@@ -904,16 +849,14 @@
           <label class="sval-step-label" for="sval-device-name">
             Device name
           </label>
-          <input
+          <sval-field
             id="sval-device-name"
-            class="sval-code"
-            type="text"
-            size="32"
+            size="code"
             maxlength="64"
             spellcheck="false"
             autocomplete="off"
             aria-describedby="sval-device-name-detail"
-          />
+          ></sval-field>
           <p id="sval-device-name-detail" class="sval-meta">
             Other devices show the device name next to agent Workspaces.
           </p>
@@ -959,15 +902,14 @@
               <div class="sval-code-row">
                 <!-- Read-only rather than static text: focusable, selectable with
                      the keyboard, and read out as a value on request. -->
-                <input
+                <sval-field
                   id="sval-offer-code"
-                  class="sval-code"
-                  type="text"
-                  readonly="readonly"
-                  size="14"
+                  size="code"
+                  readonly=""
+                  autoselect=""
                   spellcheck="false"
                   aria-label="One-time code"
-                />
+                ></sval-field>
                 <sval-button id="sval-offer-copy">Copy</sval-button>
               </div>
               <!-- `role="timer"` is a live region whose implicit `aria-live` is
@@ -1055,12 +997,7 @@
              writes the same pref. -->
         <label class="sval-switch-row">
           <span class="sval-lead">Show Pins on the home page</span>
-          <input
-            id="sval-home-favorites"
-            class="sval-switch"
-            type="checkbox"
-            role="switch"
-          />
+          <sval-switch id="sval-home-favorites"></sval-switch>
         </label>
       </section>
     </section>
@@ -1095,14 +1032,14 @@
         <h2 id="sval-pins-heading">Pins</h2>
         <label class="sval-switch-row">
           <span class="sval-lead">Rows of pins to show</span>
-          <select id="sval-pins-lines" class="sval-agent-select">
+          <sval-select id="sval-pins-lines" class="sval-agent-select">
             <option value="1">1</option>
             <option value="2">2</option>
             <option value="3">3</option>
             <option value="4">4</option>
             <option value="6">6</option>
             <option value="8">8</option>
-          </select>
+          </sval-select>
         </label>
       </section>
     </section>
@@ -1118,72 +1055,47 @@
         <h2 id="sval-workspace-look-heading">Workspace appearance</h2>
         <!-- `SvalPanelToolbar.IN_PANEL_PREF`. -->
         <h3 id="sval-toolbar-heading">Toolbar</h3>
-        <div
+        <sval-choice
+          name="sval-toolbar"
+          look="cards"
           class="sval-pick-cards"
-          role="radiogroup"
           aria-labelledby="sval-toolbar-heading"
         >
-          <label class="sval-pick-card">
-            <input
-              type="radio"
-              name="sval-toolbar"
-              value="above"
-              aria-describedby="sval-toolbar-above-note"
-            />
-            <span class="sval-pick-words">
-              <span class="sval-pick-label">Above the page</span>
-              <span id="sval-toolbar-above-note" class="sval-pick-note"
-                >The address bar and its buttons sit in a row across the top of
-                the window.</span
-              >
-            </span>
-            <span
+          <sval-choice-option value="above"
+            >Above the page<span slot="description"
+              >The address bar and its buttons sit in a row across the top of
+              the window.</span
+            ><span
+              slot="preview"
               class="sval-pick-preview"
               data-toolbar="above"
               aria-hidden="true"
               ><span class="sval-pv-header"></span
-              ><span class="sval-pv-side"></span
-            ></span>
-          </label>
-          <label class="sval-pick-card">
-            <input
-              type="radio"
-              name="sval-toolbar"
-              value="panel"
-              aria-describedby="sval-toolbar-panel-note"
-            />
-            <span class="sval-pick-words">
-              <span class="sval-pick-label">In the Workspace panel</span>
-              <span id="sval-toolbar-panel-note" class="sval-pick-note"
-                >The address bar and its buttons sit at the top of the Workspace
-                panel, and the page runs from the top of the window to the
-                bottom.</span
-              >
-            </span>
-            <span
+              ><span class="sval-pv-side"></span></span
+          ></sval-choice-option>
+          <sval-choice-option value="panel"
+            >In the Workspace panel<span slot="description"
+              >The address bar and its buttons sit at the top of the Workspace
+              panel, and the page runs from the top of the window to the
+              bottom.</span
+            ><span
+              slot="preview"
               class="sval-pick-preview"
               data-toolbar="panel"
               aria-hidden="true"
               ><span class="sval-pv-side"
-                ><span class="sval-pv-rows"></span></span
-            ></span>
-          </label>
-        </div>
+                ><span class="sval-pv-rows"></span></span></span
+          ></sval-choice-option>
+        </sval-choice>
         <h3 id="sval-side-heading">Workspace panel side</h3>
-        <div
-          class="sval-segments"
-          role="radiogroup"
+        <sval-choice
+          name="sval-side"
+          look="segments"
           aria-labelledby="sval-side-heading"
         >
-          <label class="sval-segment">
-            <input type="radio" name="sval-side" value="left" />
-            <span>Left</span>
-          </label>
-          <label class="sval-segment">
-            <input type="radio" name="sval-side" value="right" />
-            <span>Right</span>
-          </label>
-        </div>
+          <sval-choice-option value="left">Left</sval-choice-option>
+          <sval-choice-option value="right">Right</sval-choice-option>
+        </sval-choice>
         <p
           id="sval-side-status"
           class="sval-status-line"
@@ -1206,14 +1118,11 @@
               the Workspace panel.</span
             >
           </span>
-          <input
+          <sval-switch
             id="sval-hover-preview"
-            class="sval-switch"
-            type="checkbox"
-            role="switch"
             aria-labelledby="sval-hover-preview-label"
             aria-describedby="sval-hover-preview-note"
-          />
+          ></sval-switch>
         </label>
         <!-- `SvalPanelReveal.REVEAL_PREF`. -->
         <label class="sval-switch-row">
@@ -1227,209 +1136,136 @@
               with the mouse while the Workspace panel is hidden.</span
             >
           </span>
-          <input
+          <sval-switch
             id="sval-panel-reveal"
-            class="sval-switch"
-            type="checkbox"
-            role="switch"
             aria-labelledby="sval-panel-reveal-label"
             aria-describedby="sval-panel-reveal-note"
-          />
+          ></sval-switch>
         </label>
         <h3 id="sval-switcher-heading">Workspace switcher</h3>
-        <div
+        <sval-choice
+          name="sval-switcher"
+          look="cards"
           class="sval-pick-cards"
-          role="radiogroup"
           aria-labelledby="sval-switcher-heading"
         >
-          <label class="sval-pick-card">
-            <input
-              type="radio"
-              name="sval-switcher"
-              value="menu"
-              aria-describedby="sval-switcher-menu-note"
-            />
-            <span class="sval-pick-words">
-              <span class="sval-pick-label">Menu</span>
-              <span id="sval-switcher-menu-note" class="sval-pick-note"
-                >A button above your tabs shows the Workspace you're in. Select
-                it to see a list of all your Workspaces.</span
-              >
-            </span>
-            <span
+          <sval-choice-option value="menu"
+            >Menu<span slot="description"
+              >A button above your tabs shows the Workspace you're in. Select it
+              to see a list of all your Workspaces.</span
+            ><span
+              slot="preview"
               class="sval-pick-preview"
               data-preview="menu"
               aria-hidden="true"
-            ></span>
-          </label>
-          <label class="sval-pick-card">
-            <input
-              type="radio"
-              name="sval-switcher"
-              value="strip"
-              aria-describedby="sval-switcher-strip-note"
-            />
-            <span class="sval-pick-words">
-              <span class="sval-pick-label">Strip</span>
-              <span id="sval-switcher-strip-note" class="sval-pick-note"
-                >Your Workspaces sit side by side in a row above your
-                tabs.</span
-              >
-            </span>
-            <span
+            ></span
+          ></sval-choice-option>
+          <sval-choice-option value="strip"
+            >Strip<span slot="description"
+              >Your Workspaces sit side by side in a row above your tabs.</span
+            ><span
+              slot="preview"
               class="sval-pick-preview"
               data-preview="strip"
               aria-hidden="true"
-            ></span>
-          </label>
-        </div>
+            ></span
+          ></sval-choice-option>
+        </sval-choice>
         <div id="sval-strip-options" class="sval-strip-options" hidden="">
           <h4 id="sval-strip-names-heading">The strip shows</h4>
-          <div
+          <sval-choice
+            name="sval-strip-names"
+            look="cards"
             class="sval-pick-cards"
-            role="radiogroup"
             aria-labelledby="sval-strip-names-heading"
           >
-            <label class="sval-pick-card">
-              <input type="radio" name="sval-strip-names" value="all" />
-              <span class="sval-pick-words">
-                <span class="sval-pick-label">Icons and names</span>
-              </span>
-              <span
+            <sval-choice-option value="all"
+              >Icons and names<span
+                slot="preview"
                 class="sval-pick-preview"
                 data-preview="all"
                 aria-hidden="true"
-              ></span>
-            </label>
-            <label class="sval-pick-card">
-              <input type="radio" name="sval-strip-names" value="current" />
-              <span class="sval-pick-words">
-                <span class="sval-pick-label"
-                  >Icons and the current Workspace's name</span
-                >
-              </span>
-              <span
+              ></span
+            ></sval-choice-option>
+            <sval-choice-option value="current"
+              >Icons and the current Workspace's name<span
+                slot="preview"
                 class="sval-pick-preview"
                 data-preview="current"
                 aria-hidden="true"
-              ></span>
-            </label>
-            <label class="sval-pick-card">
-              <input
-                type="radio"
-                name="sval-strip-names"
-                value="none"
-                aria-describedby="sval-strip-names-none-note"
-              />
-              <span class="sval-pick-words">
-                <span class="sval-pick-label">Icons only</span>
-                <span id="sval-strip-names-none-note" class="sval-pick-note"
-                  >Point at an icon to see its Workspace's name.</span
-                >
-              </span>
-              <span
+              ></span
+            ></sval-choice-option>
+            <sval-choice-option value="none"
+              >Icons only<span slot="description"
+                >Point at an icon to see its Workspace's name.</span
+              ><span
+                slot="preview"
                 class="sval-pick-preview"
                 data-preview="none"
                 aria-hidden="true"
-              ></span>
-            </label>
-          </div>
+              ></span
+            ></sval-choice-option>
+          </sval-choice>
           <div id="sval-strip-at-options" class="sval-strip-options">
             <h4 id="sval-strip-at-heading">Where names show</h4>
-            <div
+            <sval-choice
+              name="sval-strip-at"
+              look="cards"
               class="sval-pick-cards"
-              role="radiogroup"
               aria-labelledby="sval-strip-at-heading"
             >
-              <label class="sval-pick-card">
-                <input
-                  type="radio"
-                  name="sval-strip-at"
-                  value="below"
-                  aria-describedby="sval-strip-at-below-note"
-                />
-                <span class="sval-pick-words">
-                  <span class="sval-pick-label">Under the icon</span>
-                  <span id="sval-strip-at-below-note" class="sval-pick-note"
-                    >The strip is taller, and each name gets the same
-                    width.</span
-                  >
-                </span>
-                <span
+              <sval-choice-option value="below"
+                >Under the icon<span slot="description"
+                  >The strip is taller, and each name gets the same width.</span
+                ><span
+                  slot="preview"
                   class="sval-pick-preview"
                   data-preview="below"
                   aria-hidden="true"
-                ></span>
-              </label>
-              <label class="sval-pick-card">
-                <input
-                  type="radio"
-                  name="sval-strip-at"
-                  value="beside"
-                  aria-describedby="sval-strip-at-beside-note"
-                />
-                <span class="sval-pick-words">
-                  <span class="sval-pick-label">Next to the icon</span>
-                  <span id="sval-strip-at-beside-note" class="sval-pick-note"
-                    >The strip is shorter, and a short name takes less
-                    room.</span
-                  >
-                </span>
-                <span
+                ></span
+              ></sval-choice-option>
+              <sval-choice-option value="beside"
+                >Next to the icon<span slot="description"
+                  >The strip is shorter, and a short name takes less room.</span
+                ><span
+                  slot="preview"
                   class="sval-pick-preview"
                   data-preview="beside"
                   aria-hidden="true"
-                ></span>
-              </label>
-            </div>
+                ></span
+              ></sval-choice-option>
+            </sval-choice>
           </div>
           <h4 id="sval-strip-wheel-heading">Scrolling over the strip</h4>
-          <div
+          <sval-choice
+            name="sval-strip-wheel"
+            look="cards"
             class="sval-pick-cards"
-            role="radiogroup"
             aria-labelledby="sval-strip-wheel-heading"
           >
-            <label class="sval-pick-card">
-              <input
-                type="radio"
-                name="sval-strip-wheel"
-                value="slide"
-                aria-describedby="sval-strip-wheel-slide-note"
-              />
-              <span class="sval-pick-words">
-                <span class="sval-pick-label">Slides the strip</span>
-                <span id="sval-strip-wheel-slide-note" class="sval-pick-note"
-                  >Click a Workspace to go to it. The strip slides back when you
-                  move the pointer away.</span
-                >
-              </span>
-              <span
+            <sval-choice-option value="slide"
+              >Slides the strip<span slot="description"
+                >Click a Workspace to go to it. The strip slides back when you
+                move the pointer away.</span
+              ><span
+                slot="preview"
                 class="sval-pick-preview"
                 data-preview="slide"
                 aria-hidden="true"
-              ></span>
-            </label>
-            <label class="sval-pick-card">
-              <input
-                type="radio"
-                name="sval-strip-wheel"
-                value="switch"
-                aria-describedby="sval-strip-wheel-switch-note"
-              />
-              <span class="sval-pick-words">
-                <span class="sval-pick-label">Switches Workspaces</span>
-                <span id="sval-strip-wheel-switch-note" class="sval-pick-note"
-                  >Turning the mouse wheel moves to the next or previous
-                  Workspace, one at a time.</span
-                >
-              </span>
-              <span
+              ></span
+            ></sval-choice-option>
+            <sval-choice-option value="switch"
+              >Switches Workspaces<span slot="description"
+                >Turning the mouse wheel moves to the next or previous
+                Workspace, one at a time.</span
+              ><span
+                slot="preview"
                 class="sval-pick-preview"
                 data-preview="switch"
                 aria-hidden="true"
-              ></span>
-            </label>
-          </div>
+              ></span
+            ></sval-choice-option>
+          </sval-choice>
         </div>
       </section>
     </section>
@@ -1442,24 +1278,15 @@
         <p class="sval-agents-note">
           Choose how much of a page's address you see in the address bar.
         </p>
-        <div
-          class="sval-segments sval-track"
-          role="radiogroup"
+        <sval-choice
+          name="sval-urlbar-display"
+          look="segments"
           aria-labelledby="sval-urlbar-heading"
         >
-          <label class="sval-segment">
-            <input type="radio" name="sval-urlbar-display" value="domain" />
-            <span>Site name</span>
-          </label>
-          <label class="sval-segment">
-            <input type="radio" name="sval-urlbar-display" value="path" />
-            <span>Site and path</span>
-          </label>
-          <label class="sval-segment">
-            <input type="radio" name="sval-urlbar-display" value="full" />
-            <span>Full address</span>
-          </label>
-        </div>
+          <sval-choice-option value="domain">Site name</sval-choice-option>
+          <sval-choice-option value="path">Site and path</sval-choice-option>
+          <sval-choice-option value="full">Full address</sval-choice-option>
+        </sval-choice>
         <!-- An example page's address as the choice shows it
              (`SvalAppearanceSettings._initAppearance`). -->
         <div id="sval-urlbar-example" class="sval-urlbar-example">
@@ -1571,13 +1398,10 @@
         <h2 id="sval-release-candidates-heading">Release candidates</h2>
         <label class="sval-switch-row">
           <span class="sval-lead">Receive release candidate updates</span>
-          <input
+          <sval-switch
             id="sval-release-candidates"
-            class="sval-switch"
-            type="checkbox"
-            role="switch"
             aria-describedby="sval-release-candidates-note"
-          />
+          ></sval-switch>
         </label>
         <p id="sval-release-candidates-note" class="sval-status-line">
           Try each release before it ships. Regular releases still arrive either
@@ -1604,7 +1428,7 @@
             <p class="sval-lead">
               Choose how much Sval writes to the browser console.
             </p>
-            <select
+            <sval-select
               id="sval-loglevel"
               class="sval-agent-select"
               aria-labelledby="sval-loglevel-heading"
@@ -1615,7 +1439,7 @@
               <option value="Info">Info</option>
               <option value="Debug">Debug</option>
               <option value="All">Everything</option>
-            </select>
+            </sval-select>
           </section>
           <section class="sval-card" aria-labelledby="sval-advanced-heading">
             <h2 id="sval-advanced-heading">Advanced preferences</h2>
@@ -1659,33 +1483,18 @@
               <span class="sval-lead"
                 >Strip tracking parameters from the addresses you open</span
               >
-              <input
-                id="sval-query-stripping"
-                class="sval-switch"
-                type="checkbox"
-                role="switch"
-              />
+              <sval-switch id="sval-query-stripping"></sval-switch>
             </label>
             <label class="sval-switch-row">
               <span class="sval-lead">Block redirect tracking</span>
-              <input
-                id="sval-bounce-tracking"
-                class="sval-switch"
-                type="checkbox"
-                role="switch"
-              />
+              <sval-switch id="sval-bounce-tracking"></sval-switch>
             </label>
             <label class="sval-switch-row">
               <span class="sval-lead"
                 >Never send a page's full address to the next site you go
                 to</span
               >
-              <input
-                id="sval-referrer-trim"
-                class="sval-switch"
-                type="checkbox"
-                role="switch"
-              />
+              <sval-switch id="sval-referrer-trim"></sval-switch>
             </label>
           </section>
 
@@ -1698,12 +1507,7 @@
             <h2 id="sval-bookmarklets-heading">Bookmarklets</h2>
             <label class="sval-switch-row">
               <span class="sval-lead">Run bookmarklets from Favorites</span>
-              <input
-                id="sval-bookmarklets"
-                class="sval-switch"
-                type="checkbox"
-                role="switch"
-              />
+              <sval-switch id="sval-bookmarklets"></sval-switch>
             </label>
           </section>
           <setting-group groupid="certificates"></setting-group>
@@ -1727,15 +1531,15 @@
         </p>
         <!-- Filled from SvalPasswordManager.choices(), which knows what each
              platform offers. A choice applies from the button under it,
-             which says what it does: Gecko checks each radio an arrow key
-             passes, so a radio that applied would install every manager on
+             which says what it does: the arrow keys check each option they
+             pass, so a choice that applied would install every manager on
              the way to the one wanted. -->
-        <div
+        <sval-choice
           id="sval-password-manager"
-          class="sval-segments"
-          role="radiogroup"
+          name="sval-password-manager"
+          look="segments"
           aria-labelledby="sval-password-manager-heading"
-        ></div>
+        ></sval-choice>
         <div class="sval-code-row">
           <sval-button
             id="sval-password-manager-save"
@@ -1836,16 +1640,14 @@
               Kagi Session Link
             </label>
             <div class="sval-code-row">
-              <input
+              <sval-field
                 id="sval-kagi-link"
-                class="sval-field"
                 type="password"
-                size="32"
                 spellcheck="false"
                 autocomplete="off"
                 placeholder="https://kagi.com/search?token=…"
                 aria-describedby="sval-kagi-status"
-              />
+              ></sval-field>
               <sval-button id="sval-kagi-save" type="primary" submit="">
                 Save
               </sval-button>
@@ -1884,13 +1686,10 @@
             >
             <span id="sval-peek-note" class="sval-agents-note"></span>
           </span>
-          <input
+          <sval-switch
             id="sval-peek"
-            class="sval-switch"
-            type="checkbox"
-            role="switch"
             aria-describedby="sval-peek-note"
-          />
+          ></sval-switch>
         </label>
         <div id="sval-peek-idle-row" class="sval-links-row sval-links-idle">
           <span class="sval-fp-words">
@@ -1899,7 +1698,7 @@
             >
             <span id="sval-peek-idle-note" class="sval-agents-note"></span>
           </span>
-          <select
+          <sval-select
             id="sval-peek-idle"
             class="sval-agent-select sval-fp-select"
             aria-describedby="sval-peek-idle-note"
@@ -1909,7 +1708,7 @@
             <option value="1440">1 day</option>
             <option value="10080">1 week</option>
             <option value="0">Never</option>
-          </select>
+          </sval-select>
         </div>
       </section>
 
@@ -1923,26 +1722,18 @@
             <span id="sval-quick-peek-label" class="sval-links-label"></span>
             <span id="sval-quick-peek-note" class="sval-agents-note"></span>
           </span>
-          <input
+          <sval-switch
             id="sval-quick-peek"
-            class="sval-switch"
-            type="checkbox"
-            role="switch"
             aria-labelledby="sval-quick-peek-label"
             aria-describedby="sval-quick-peek-note"
-          />
+          ></sval-switch>
         </label>
         <!-- `SvalPinsModel.PINS_QUICK_PEEK_PREF`. -->
         <label class="sval-switch-row sval-links-row">
           <span class="sval-links-label"
             >Open links to other sites from a pin in a Quick Peek</span
           >
-          <input
-            id="sval-pins-quick-peek"
-            class="sval-switch"
-            type="checkbox"
-            role="switch"
-          />
+          <sval-switch id="sval-pins-quick-peek"></sval-switch>
         </label>
         <!-- Firefox's `browser.tabs.loadInBackground`, which the switch
              inverts. -->
@@ -1951,12 +1742,7 @@
             >When you open a link or media in a new tab, switch to it
             immediately</span
           >
-          <input
-            id="sval-switch-to-new-tabs"
-            class="sval-switch"
-            type="checkbox"
-            role="switch"
-          />
+          <sval-switch id="sval-switch-to-new-tabs"></sval-switch>
         </label>
       </section>
 
@@ -2031,14 +1817,11 @@
               tab in the Workspace.</span
             >
           </span>
-          <input
+          <sval-switch
             id="sval-ctrl-tab-recent"
-            class="sval-switch"
-            type="checkbox"
-            role="switch"
             aria-labelledby="sval-ctrl-tab-recent-label"
             aria-describedby="sval-ctrl-tab-recent-note"
-          />
+          ></sval-switch>
         </label>
         <!-- A sideways scroll over the panel (`SvalPanelSwitcher`). -->
         <label class="sval-switch-row">
@@ -2053,14 +1836,11 @@
               window by one Workspace.</span
             >
           </span>
-          <input
+          <sval-switch
             id="sval-swipe-workspaces"
-            class="sval-switch"
-            type="checkbox"
-            role="switch"
             aria-labelledby="sval-swipe-workspaces-label"
             aria-describedby="sval-swipe-workspaces-note"
-          />
+          ></sval-switch>
         </label>
       </div>
       <div id="sval-keys-list" class="sval-keys-list"></div>
@@ -2264,12 +2044,7 @@
           <span class="sval-lead">
             Let AI agents on this computer use Sval
           </span>
-          <input
-            id="sval-agents-enabled"
-            class="sval-switch"
-            type="checkbox"
-            role="switch"
-          />
+          <sval-switch id="sval-agents-enabled"></sval-switch>
         </label>
         <!-- Whether access is on and how many agents are paired, or why access
              is switched on with nothing listening. -->
@@ -2290,12 +2065,7 @@
             </span>
             <span id="sval-page-tools-note" class="sval-page-tools-note"></span>
           </label>
-          <input
-            id="sval-page-tools-enabled"
-            class="sval-switch"
-            type="checkbox"
-            role="switch"
-          />
+          <sval-switch id="sval-page-tools-enabled"></sval-switch>
         </div>
         <!-- "Be polite" on an agent's overlay holds the agent to this many
              actions a second on each site. The user can untick it there. -->
@@ -2307,36 +2077,29 @@
               at most this many actions per second on one site.
             </span>
           </label>
-          <input
+          <sval-field
             id="sval-agents-polite-rate"
-            class="sval-field sval-agents-rate"
+            class="sval-agents-rate"
             type="number"
             min="1"
             max="100"
             step="1"
-            aria-describedby="sval-agents-polite-rate-status"
-          />
+          ></sval-field>
         </div>
-        <p
-          id="sval-agents-polite-rate-status"
-          class="sval-status-line"
-          role="status"
-          aria-live="polite"
-        ></p>
         <!-- Agent-control spec §5.6: how long a call that reports progress
              waits for the user's answer to an alert. -->
         <div class="sval-page-tools-row">
           <label for="sval-agents-wait" class="sval-page-tools-words">
             <span class="sval-lead">How long agents wait for your answer</span>
           </label>
-          <select id="sval-agents-wait" class="sval-agent-select">
+          <sval-select id="sval-agents-wait" class="sval-agent-select">
             <option value="300">5 minutes</option>
             <option value="900">15 minutes</option>
             <option value="1800">30 minutes</option>
             <option value="3600">1 hour</option>
             <option value="14400">4 hours</option>
             <option value="43200">12 hours</option>
-          </select>
+          </sval-select>
         </div>
         <!-- How long an agent Workspace no session has used is
              kept before Sval deletes it. -->
@@ -2348,12 +2111,12 @@
               used it for this long.
             </span>
           </label>
-          <select id="sval-agents-retention" class="sval-agent-select">
+          <sval-select id="sval-agents-retention" class="sval-agent-select">
             <option value="7">After 7 days</option>
             <option value="30">After 30 days</option>
             <option value="90">After 90 days</option>
             <option value="0">Never</option>
-          </select>
+          </sval-select>
         </div>
       </section>
 
@@ -2396,14 +2159,15 @@
           configuration. Then restart the app.
         </p>
         <div class="sval-code-row">
-          <input
+          <sval-field
             id="sval-agent-clients-path"
             class="sval-agent-add-input"
-            type="text"
-            readonly="readonly"
+            size="compact"
+            mono=""
+            readonly=""
             spellcheck="false"
             aria-label="sval-mcp's path"
-          />
+          ></sval-field>
           <sval-button
             id="sval-agent-clients-copy-path"
             class="sval-agent-small"
@@ -2411,14 +2175,17 @@
             Copy
           </sval-button>
         </div>
-        <textarea
+        <sval-field
           id="sval-agent-clients-json"
           class="sval-agent-add-input"
+          multiline=""
+          size="compact"
+          mono=""
           rows="7"
-          readonly="readonly"
+          readonly=""
           spellcheck="false"
           aria-label="MCP configuration for Sval"
-        ></textarea>
+        ></sval-field>
         <div class="sval-code-row">
           <sval-button
             id="sval-agent-clients-copy-json"
@@ -2494,13 +2261,10 @@
               <span class="sval-lead">
                 Let WebDriver use your Workspaces' cookies
               </span>
-              <input
+              <sval-switch
                 id="sval-webdriver-cookies"
-                class="sval-switch"
-                type="checkbox"
-                role="switch"
                 aria-describedby="sval-webdriver-cookies-note"
-              />
+              ></sval-switch>
             </label>
             <p id="sval-webdriver-cookies-note" class="sval-agents-note">
               Normally, tabs that WebDriver opens get a Workspace and cookies of
@@ -2523,7 +2287,7 @@
           <!-- Shown when the agent has workspaces. Checked each time the
                dialog opens (`askToUnpair`). -->
           <label id="sval-unpair-workspaces">
-            <input id="sval-unpair-delete-workspaces" type="checkbox" />
+            <sval-checkbox id="sval-unpair-delete-workspaces"></sval-checkbox>
             <span id="sval-unpair-workspaces-label"></span>
           </label>
           <sval-button

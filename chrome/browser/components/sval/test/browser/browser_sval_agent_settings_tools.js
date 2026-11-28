@@ -174,12 +174,18 @@ add_task(async function the_switch_follows_agent_access() {
 add_task(async function the_agent_chooses_off_ask_or_on() {
   const { store, id } = await pairWithTools();
   const ui = await openEditor(id);
-  Assert.ok(ui.q('.sval-agent-page-tools input[value="ask"]').checked);
+  const tools = ui.q(".sval-agent-page-tools");
+  Assert.equal(tools.localName, "sval-choice", "the setting is a choice");
+  await choiceDrawn(tools);
+  Assert.equal(tools.value, "ask");
+  const named = await accessibleOf(fieldInner(tools));
+  Assert.equal(named.name, "Site tools for this agent");
 
-  ui.q('.sval-agent-page-tools input[value="on"]').click();
+  tools.focus();
+  EventUtils.synthesizeKey("KEY_ArrowRight", {}, tools.documentGlobal);
   await TestUtils.waitForCondition(
     () => store.policyOf(id).pageTools === "on",
-    "On is set"
+    "an arrow key sets On"
   );
   await TestUtils.waitForCondition(
     () => ui.row().querySelector(".sval-agent-meta").dataset.pageTools === "on",
@@ -191,13 +197,13 @@ add_task(async function the_agent_chooses_off_ask_or_on() {
     "a short list has no filter"
   );
 
-  ui.q('.sval-agent-page-tools input[value="off"]').click();
+  await pickChoice(ui.q(".sval-agent-page-tools"), "off");
   await TestUtils.waitForCondition(
     () => store.policyOf(id).pageTools === "off",
     "Off is set"
   );
   await TestUtils.waitForCondition(() => !ui.q(".sval-agent-tool-site"));
-  Assert.ok(ui.q('.sval-agent-page-tools input[value="off"]').checked);
+  Assert.equal(ui.q(".sval-agent-page-tools").value, "off");
   Assert.deepEqual(ui.sites(), ["github.com", "paypal.com"]);
   Assert.ok(!ui.q(".sval-agent-remembered"));
 
@@ -298,7 +304,7 @@ add_task(async function remembered_tools_are_listed_and_removed() {
   Assert.equal(names[1].dir, "auto");
   Assert.equal(names[1].title, '<img src="x" onerror="1">');
 
-  ui.q('.sval-agent-page-tools input[value="on"]').click();
+  await pickChoice(ui.q(".sval-agent-page-tools"), "on");
   await TestUtils.waitForCondition(
     () =>
       store.policyOf(id).pageTools === "on" &&
@@ -420,7 +426,7 @@ add_task(async function ask_on_a_tools_only_site_counts_what_it_forgets() {
 add_task(async function default_access_with_hidden_tools_offers_undo() {
   const { store, id } = await pairWithTools();
   const ui = await openEditor(id);
-  ui.q('.sval-agent-page-tools input[value="off"]').click();
+  await pickChoice(ui.q(".sval-agent-page-tools"), "off");
   await TestUtils.waitForCondition(() => !ui.q(".sval-agent-tool-site"));
 
   setValue(ui.page, ui.control("level", "github.com"), "");
@@ -459,7 +465,7 @@ add_task(async function a_removal_is_all_of_the_rule_or_none_of_it() {
   await store.setFilePermission(id, "uploads", "github.com", "deny");
   const before = store.policyOf(id);
   const ui = await openEditor(id);
-  ui.q('.sval-agent-page-tools input[value="off"]').click();
+  await pickChoice(ui.q(".sval-agent-page-tools"), "off");
   await TestUtils.waitForCondition(() => !ui.q(".sval-agent-tool-site"));
   const hidden = store.policyOf(id);
 

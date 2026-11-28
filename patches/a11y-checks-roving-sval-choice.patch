@@ -1,0 +1,22 @@
+Sval: the accessibility checks accept sval-choice's roving radios
+
+`isKeyboardFocusable` takes an element with a negative tabindex as one a
+keyboard user cannot reach, apart from the roving-tabindex widgets it
+names, moz-radio among them. Sval's sval-choice keeps its radios as
+moz-radio-group does: each in its option's shadow root, one in the tab
+order and the rest reached by the arrow keys. A radio in a
+sval-choice-option is accepted as a moz-radio's is.
+
+diff --git a/testing/mochitest/tests/SimpleTest/AccessibilityUtils.js b/testing/mochitest/tests/SimpleTest/AccessibilityUtils.js
+index 96f0ff31e8..2375bfdff4 100644
+--- a/testing/mochitest/tests/SimpleTest/AccessibilityUtils.js
++++ b/testing/mochitest/tests/SimpleTest/AccessibilityUtils.js
+@@ -789,6 +789,8 @@ this.AccessibilityUtils = (function () {
+           node.getRootNode().host?.localName === "moz-radio") ||
+         (role === Ci.nsIAccessibleRole.ROLE_RADIOBUTTON &&
+           node.getRootNode().host?.localName === "moz-visual-picker-item") ||
++        (role === Ci.nsIAccessibleRole.ROLE_RADIOBUTTON &&
++          node.getRootNode().host?.localName === "sval-choice-option") ||
+         // An ARIA tree keeps one treeitem in the tab order and reaches the
+         // rest with the arrow keys (https://www.w3.org/WAI/ARIA/apg/patterns/treeview/).
+         (role === Ci.nsIAccessibleRole.ROLE_OUTLINEITEM &&

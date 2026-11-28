@@ -1,0 +1,69 @@
+/* SPDX-License-Identifier: AGPL-3.0-only WITH AdditionRef-sval-app-store
+ * Copyright 2026 Ellm Tree, Inc. */
+
+/*
+ * `sval-link`'s look. Every value a surface may change is a
+ * `--sval-link-*` token, read with the colour roles (`sval-roles.css`) as
+ * the fallback.
+ *
+ *   --sval-link-ink           the `accent` look's ink (--sval-accent), and
+ *                             the `plain` look's under the pointer
+ *   --sval-link-plain-ink     the `plain` look's ink (--sval-ink)
+ *   --sval-link-font-family   (the surroundings')
+ *   --sval-link-font-size     (the surroundings')
+ *   --sval-link-font-weight   (600)
+ *   --sval-link-gap           between an icon and the words (4px)
+ *   --sval-link-underline-offset  (3px)
+ *   --sval-link-focus-outline (2px solid --sval-focus)
+ */
+/* stylelint-disable stylelint-plugin-mozilla/use-design-tokens */
+
+:host {
+  display: inline-flex;
+  min-width: 0;
+}
+
+:host([hidden]) {
+  display: none;
+}
+
+a {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sval-link-gap, 4px);
+  min-width: 0;
+  border-radius: 4px;
+  color: var(--sval-link-ink, var(--sval-accent));
+  font-family: var(--sval-link-font-family, inherit);
+  font-size: var(--sval-link-font-size, inherit);
+  font-weight: var(--sval-link-font-weight, 600);
+  text-decoration: none;
+  text-underline-offset: var(--sval-link-underline-offset, 3px);
+  cursor: pointer;
+  outline: none;
+
+  &:hover {
+    text-decoration: underline;
+  }
+
+  &:focus-visible {
+    outline: var(--sval-link-focus-outline, 2px solid var(--sval-focus));
+    outline-offset: 2px;
+    text-decoration: underline;
+  }
+}
+
+:host([look="plain"]) a {
+  color: var(--sval-link-plain-ink, var(--sval-ink));
+
+  &:is(:hover, :focus-visible) {
+    color: var(--sval-link-ink, var(--sval-accent));
+  }
+}
+
+@media (forced-colors) {
+  a,
+  :host([look="plain"]) a {
+    color: LinkText;
+  }
+}

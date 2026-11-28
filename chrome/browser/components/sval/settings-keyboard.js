@@ -279,8 +279,8 @@
         el.setAttribute("aria-describedby", `${name.id} ${shortcut.id}`);
         return el;
       };
-      const input = document.createElement("input");
-      input.className = "sval-field sval-keys-new";
+      const input = document.createElement("sval-field");
+      input.className = "sval-keys-new";
       input.readOnly = true;
       input.hidden = true;
       input.setAttribute("aria-label", `New shortcut for ${entry.title}`);
@@ -321,8 +321,8 @@
         el.setAttribute("aria-describedby", `${id}-name ${id}-key`);
         return el;
       };
-      const input = document.createElement("input");
-      input.className = "sval-field sval-keys-new";
+      const input = document.createElement("sval-field");
+      input.className = "sval-keys-new";
       input.readOnly = true;
       input.hidden = true;
       input.setAttribute("aria-label", `New click for ${entry.title}`);

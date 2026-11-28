@@ -922,9 +922,10 @@ const SvalFirstRunPage = {
       if (words.alwaysOn) {
         described.push(alwaysId);
       }
-      const group = this._element("div", {
+      const group = this._element("sval-choice", {
         class: "sval-fr-options",
-        role: "radiogroup",
+        name: `sval-fr-${step}`,
+        look: "cards",
         "aria-labelledby": headingId,
       });
       if (described.length) {
@@ -1001,10 +1002,10 @@ const SvalFirstRunPage = {
           class: "sval-fr-status sval-fr-error",
           role: "alert",
         });
-        const input = this._element("input", {
+        const input = this._element("sval-field", {
           id: inputId,
           class: "sval-fr-code",
-          type: "text",
+          size: "code",
           autocomplete: "off",
           spellcheck: "false",
           placeholder: STRINGS.codePlaceholder,
@@ -1048,9 +1049,11 @@ const SvalFirstRunPage = {
         });
         // A backup is thirteen groups of four, too long for one line of the
         // code field's type, so it wraps in a box of two.
-        const input = this._element("textarea", {
+        const input = this._element("sval-field", {
           id: inputId,
           class: "sval-fr-code sval-fr-backup-key",
+          size: "code",
+          multiline: "",
           rows: "2",
           autocomplete: "off",
           spellcheck: "false",
@@ -1498,31 +1501,28 @@ const SvalFirstRunPage = {
           card.text
         )
       );
-      const group = this._element("div", {
+      const group = this._element("sval-choice", {
         class: "sval-fr-segments",
-        role: "radiogroup",
+        name: `sval-fr-more-${setting}`,
+        look: "segments",
+        "data-setting": setting,
         "aria-labelledby": titleId,
         "aria-describedby": textId,
       });
       for (const value of choice.values) {
-        const label = this._element("label", { class: "sval-fr-segment" });
-        label.append(
-          this._element("input", {
-            type: "radio",
-            name: `sval-fr-more-${setting}`,
-            value: String(value),
-            "data-setting": setting,
-          }),
-          this._element("span", {}, card.options[String(value)])
+        group.append(
+          this._element(
+            "sval-choice-option",
+            { value: String(value) },
+            card.options[String(value)]
+          )
         );
-        group.append(label);
       }
       main.append(tile, cardWords, group);
       el.append(main);
       if (setting === "agents") {
         const check = this._element("label", { class: "sval-fr-check" });
-        const box = this._element("input", {
-          type: "checkbox",
+        const box = this._element("sval-checkbox", {
           class: "sval-fr-tools",
           "aria-describedby": "sval-fr-tools-detail",
         });
@@ -1716,11 +1716,10 @@ const SvalFirstRunPage = {
           { class: "sval-fr-label", for: id },
           words[name]
         ),
-        this._element("input", {
+        this._element("sval-field", {
           id,
           class: "sval-fr-input",
           name,
-          type: "text",
           spellcheck: "false",
           autocomplete: "off",
           ...attrs,
@@ -1793,9 +1792,9 @@ const SvalFirstRunPage = {
   },
 
   /**
-   * One radio, named by its label and described by its detail, so arrowing
-   * through a group says each choice's name first. The radio is a real one,
-   * so the group keeps the platform's arrow keys and announcements (spec §7).
+   * One option of a step's `sval-choice`, named by its label and described
+   * by its detail, so arrowing through the group says each choice's name
+   * first (spec §7).
    *
    * @param {string} step The step it belongs to.
    * @param {string|boolean} value The answer it stands for.
@@ -1804,62 +1803,58 @@ const SvalFirstRunPage = {
    * @param {string} [extra.detail] A few words more.
    * @param {string} [extra.icon] An image URL drawn before the name.
    * @param {string} [extra.glyph] A glyph drawn before the name instead.
-   * @returns {Element} the option's label.
+   * @returns {Element} the option.
    */
   _option(step, value, label, { detail, icon, glyph } = {}) {
-    const row = this._element("label", { class: "sval-fr-option" });
+    const option = this._element("sval-choice-option", {
+      class: "sval-fr-option",
+      value: String(value),
+    });
     if (glyph) {
-      const tile = this._element("span", { class: "sval-fr-tile" });
+      const tile = this._element("span", {
+        class: "sval-fr-tile",
+        slot: "icon",
+      });
       tile.append(this._glyph(glyph));
-      row.append(tile);
+      option.append(tile);
     } else if (icon !== undefined) {
-      const img = this._element("img", { alt: "", class: "sval-fr-icon" });
+      const img = this._element("img", {
+        alt: "",
+        class: "sval-fr-icon",
+        slot: "icon",
+      });
       if (icon) {
         img.setAttribute("src", icon);
       }
-      row.append(img);
+      option.append(img);
     }
-    const id = `sval-fr-option-${++this._options}`;
-    const words = this._element("span", { class: "sval-fr-option-words" });
-    words.append(
-      this._element(
-        "span",
-        { id: `${id}-label`, class: "sval-fr-option-label" },
-        label
-      )
-    );
-    const radio = this._element("input", {
-      type: "radio",
-      name: `sval-fr-${step}`,
-      value: String(value),
-      "aria-labelledby": `${id}-label`,
-    });
+    option.append(label);
     if (detail) {
-      words.append(
+      option.append(
         this._element(
           "span",
-          { id: `${id}-detail`, class: "sval-fr-option-detail" },
+          { class: "sval-fr-option-detail", slot: "description" },
           detail
         )
       );
-      radio.setAttribute("aria-describedby", `${id}-detail`);
     }
-    row.append(words, radio);
-    return row;
+    return option;
   },
 
   /**
-   * Kagi's row and its sign-in, drawn as one choice, so the sign-in shows
-   * under Kagi while Kagi is the one chosen. The sign-in sits beside the
-   * label, outside it, because a button inside a label would be its control.
+   * Kagi's option with its sign-in under its name, so the sign-in shows as
+   * part of Kagi's card. The sign-in goes in the option's `extra` slot,
+   * outside its label, because a button inside a label would be its
+   * control.
    *
-   * @param {Element} option Kagi's option label.
+   * @param {Element} option Kagi's option.
    * @returns {Element}
    */
   _withKagiSignIn(option) {
-    const block = this._element("div", { class: "sval-fr-option-block" });
-    block.append(option, this._in(".sval-fr-kagi", STEPS.search));
-    return block;
+    const signIn = this._in(".sval-fr-kagi", STEPS.search);
+    signIn.slot = "extra";
+    option.append(signIn);
+    return option;
   },
 
   /** Draws the search step's engines, in the order the opener gives. */
@@ -1870,7 +1865,7 @@ const SvalFirstRunPage = {
         return;
       }
       const words = STRINGS.steps.search;
-      const group = this._in('[role="radiogroup"]', STEPS.search);
+      const group = this._in("sval-choice", STEPS.search);
       for (const engine of engines) {
         try {
           const detail =
@@ -1999,9 +1994,7 @@ const SvalFirstRunPage = {
         break;
       }
       default:
-        target =
-          section.querySelector('input[type="radio"]:checked') ??
-          section.querySelector('input[type="radio"]');
+        target = section.querySelector("sval-choice");
     }
     return target ?? null;
   },
@@ -2016,8 +2009,9 @@ const SvalFirstRunPage = {
     }
     if (CHOICES[step]) {
       const current = this._valueOf(step);
-      for (const radio of section.querySelectorAll('input[type="radio"]')) {
-        radio.checked = radio.value === String(current);
+      const group = section.querySelector("sval-choice");
+      if (group) {
+        group.value = current === undefined ? null : String(current);
       }
     }
 
@@ -2128,10 +2122,10 @@ const SvalFirstRunPage = {
    * @param {Element} section The step's section.
    */
   _syncMore(section) {
-    for (const radio of section.querySelectorAll('input[type="radio"]')) {
-      const { field, read } = MORE[radio.dataset.setting];
+    for (const group of section.querySelectorAll("sval-choice")) {
+      const { field, read } = MORE[group.dataset.setting];
       const current = read ? read(this._answers) : this._answers[field];
-      radio.checked = radio.value === String(current);
+      group.value = String(current);
     }
     const side = MORE_GLYPHS.panelSide[this._answers.panelSide];
     section
@@ -2245,16 +2239,16 @@ const SvalFirstRunPage = {
    */
   _status(text, step = this._step, tone = "warn", said = "") {
     const status = this._in(".sval-fr-status", step);
-    status.textContent = text;
     status.dataset.said = text ? said : "";
     if (status.dataset.tone) {
       status.dataset.tone = tone;
     }
+    // On a code's step, what is wrong with the code shows on its field.
     if (step === STEPS.joinCode || step === STEPS.joinBackup) {
-      this._in(".sval-fr-code", step).setAttribute(
-        "aria-invalid",
-        String(!!text)
-      );
+      this._in(".sval-fr-code", step).error = text;
+      status.textContent = "";
+    } else {
+      status.textContent = text;
     }
   },
 
@@ -2292,10 +2286,8 @@ const SvalFirstRunPage = {
         // (`nsFocusManager::ScrollIntoView`), so a choice at the edge of a
         // scrolling list could stay half under the buttons. Its whole row
         // comes into view.
-        if (event.target.type === "radio") {
-          event.target.closest(".sval-fr-option")?.scrollIntoView({
-            block: "nearest",
-          });
+        if (event.target.localName === "sval-choice-option") {
+          event.target.scrollIntoView({ block: "nearest" });
         }
         break;
     }
@@ -2400,7 +2392,7 @@ const SvalFirstRunPage = {
       this._answers.agents = input.checked ? "tools" : "on";
       return;
     }
-    if (input.type !== "radio") {
+    if (input.localName !== "sval-choice") {
       return;
     }
     if (step === STEPS.more) {
@@ -2854,7 +2846,7 @@ const SvalFirstRunPage = {
     }
     this._clearFailedJoin();
     const panel = this._in(".sval-fr-smb", STEPS.joinFolder);
-    const field = name => panel.querySelector(`input[name="${name}"]`);
+    const field = name => panel.querySelector(`sval-field[name="${name}"]`);
     const current = parseSmbRoot(this._answers.folder);
     let server = current?.host ?? "";
     if (current && current.port !== 445) {
@@ -2874,7 +2866,7 @@ const SvalFirstRunPage = {
    */
   async _connectSmb() {
     const panel = this._in(".sval-fr-smb", STEPS.joinFolder);
-    const field = name => panel.querySelector(`input[name="${name}"]`);
+    const field = name => panel.querySelector(`sval-field[name="${name}"]`);
     const root = smbRoot({
       server: field("host").value,
       share: field("share").value,

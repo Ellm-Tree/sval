@@ -717,47 +717,19 @@
   padding: 4px 12px 12px;
 }
 
-/* The chosen segment takes the pressed look in the popup's colours, so it
- * reads by its contrast with the others (header signals spec §1). */
+/* A choice in the popup (`segments`): a track across it, the chosen
+ * segment taking the pressed look in the popup's colours, so it reads by
+ * its contrast with the others (header signals spec §1). */
 .sval-prot-segments {
-  display: flex;
-  padding: 2px;
-  border-radius: 999px;
-  box-shadow: inset 0 0 0 1px var(--sval-muted);
-}
-
-.sval-prot-segment {
-  position: relative;
-  display: flex;
-  flex: 1;
-  align-items: center;
-  justify-content: center;
-  height: 28px;
-  border-radius: 999px;
-  background: transparent;
-  color: var(--sval-text);
-  font-size: 13px;
-  font-weight: 500;
-
-  &:has(> .sval-prot-radio:checked) {
-    background-color: var(--sval-text);
-    color: var(--sval-prot-popup);
-    font-weight: 600;
-  }
-
-  &:has(> .sval-prot-radio:focus-visible) {
-    outline: 2px solid var(--sval-focus);
-    outline-offset: 2px;
-  }
-}
-
-/* The segment draws the radio; the radio keeps the focus and the keys. */
-.sval-prot-radio {
-  position: absolute;
-  inset: 0;
-  margin: 0;
-  appearance: none;
-  opacity: 0;
+  --sval-choice-track-width: 100%;
+  --sval-choice-track-edge: var(--sval-muted);
+  --sval-choice-segment-height: 28px;
+  --sval-choice-segment-font-size: 13px;
+  --sval-choice-segment-font-weight: 500;
+  --sval-choice-segment-on-fill: var(--sval-text);
+  --sval-choice-segment-on-ink: var(--sval-prot-popup);
+  --sval-choice-ink: var(--sval-text);
+  --sval-choice-font-size: 13px;
 }
 
 .sval-prot-pill:focus-visible,
@@ -1883,8 +1855,7 @@
 
 /* The pressed look under forced colours, as the header's (`sval-header.css`). */
 @media (forced-colors) {
-  .sval-site-pin[aria-pressed="true"],
-  .sval-prot-segment:has(> .sval-prot-radio:checked) {
+  .sval-site-pin[aria-pressed="true"] {
     background-color: Highlight;
     color: HighlightText;
   }
@@ -2137,20 +2108,34 @@
   color: var(--sval-muted);
 }
 
-/* The theme's choices, drawn as Settings › Appearance › Theme draws them
-   (`.setting-chooser-item`, `preferences.css`, which only Settings loads). */
-#sval-style-panel .setting-chooser-item {
-  flex: 1;
+/* The theme's choices: three cards side by side, each its picture over its
+   radio and name, in the popup's colours. */
+#sval-style-theme {
+  --sval-choice-columns: repeat(3, minmax(0, 1fr));
+  --sval-choice-gap: 8px;
+  --sval-choice-option-direction: column;
+  --sval-choice-align: center;
+  --sval-choice-option-gap: 6px;
+  --sval-choice-preview-order: -1;
+  --sval-choice-card-padding: 8px 6px;
+  --sval-choice-ink: var(--sval-text);
+  --sval-choice-font-size: 13px;
+  --sval-choice-card-border: var(--sval-border);
+  --sval-field-label-ink: var(--sval-text);
+  --sval-field-label-size: 13px;
+  --sval-field-label-weight: 600;
 
-  &::part(image) {
-    width: 54px;
-    box-shadow: var(--card-box-shadow);
-    margin-block-start: var(--space-medium);
-    border: var(--border-width) solid var(--border-color);
-    border-radius: var(--border-radius-small);
+  > sval-choice-option {
+    text-align: center;
   }
+}
 
-  &:dir(rtl)::part(image) {
+.sval-style-theme-image {
+  width: 54px;
+  border: 1px solid var(--sval-border);
+  border-radius: 4px;
+
+  &:dir(rtl) {
     transform: scaleX(-1);
   }
 }

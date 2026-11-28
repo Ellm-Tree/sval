@@ -617,7 +617,8 @@ add_task(async function the_webdriver_switch_is_advanced_and_per_device() {
   Assert.ok(toggle.checkVisibility(), "shown once Advanced opens");
   Assert.ok(!toggle.checked, "off by default");
   // A screen reader hears the warning with the switch.
-  const acc = await accessibleOf(toggle);
+  await fieldDrawn(toggle);
+  const acc = await accessibleOf(fieldInner(toggle));
   Assert.ok(
     acc.description.includes(
       ui

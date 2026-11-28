@@ -95,15 +95,15 @@ async function openTo(step) {
  * @param {string} answer `true` for Yes or `false` for No.
  */
 function choose(doc, answer) {
-  const input = shownSection(doc).querySelector(
-    `input[data-setting="defaultBrowser"][value="${answer}"]`
+  const option = shownSection(doc).querySelector(
+    `sval-choice[data-setting="defaultBrowser"] > sval-choice-option[value="${answer}"]`
   );
-  EventUtils.synthesizeMouseAtCenter(
-    input.closest("label").querySelector("span"),
-    {},
-    doc.defaultView
+  // The words are the option's label, which a press clicks the radio by.
+  clickLabel(option.shadowRoot.getElementById("label"), {});
+  Assert.ok(
+    choiceRadio(option).checked,
+    `${answer === "true" ? "Yes" : "No"} is chosen`
   );
-  Assert.ok(input.checked, `${answer === "true" ? "Yes" : "No"} is chosen`);
 }
 
 /**
@@ -147,10 +147,11 @@ add_task(async function no_never_asks_the_system() {
   const setDefault = ShellService.setDefaultBrowser;
   setDefault.resetHistory();
   const { doc, shown } = await openTo("more");
-  Assert.ok(
+  Assert.equal(
     shownSection(doc).querySelector(
-      'input[data-setting="defaultBrowser"][value="true"]'
-    ).checked,
+      'sval-choice[data-setting="defaultBrowser"]'
+    ).value,
+    "true",
     "Yes is preset"
   );
   choose(doc, "false");

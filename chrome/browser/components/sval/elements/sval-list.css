@@ -1,0 +1,20 @@
+/* SPDX-License-Identifier: AGPL-3.0-only WITH AdditionRef-sval-app-store
+ * Copyright 2026 Ellm Tree, Inc. */
+
+/*
+ * `sval-list`'s look: a column of rows. Every value a surface may change is
+ * a `--sval-list-*` token.
+ *
+ *   --sval-list-gap     between rows (0)
+ */
+
+:host {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sval-list-gap, 0);
+  min-width: 0;
+}
+
+:host([hidden]) {
+  display: none;
+}

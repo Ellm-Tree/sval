@@ -36,10 +36,43 @@ async function openExportPage(options) {
 }
 
 async function pick(doc, key) {
-  const radio = doc.querySelector(`.sval-ex-radio[value="${key}"]`);
+  const targets = doc.querySelector(".sval-ex-targets");
+  await choiceDrawn(targets);
+  const radio = choiceRadio(choiceOption(targets, key));
   await clickInDialog(radio, key);
   Assert.ok(radio.checked, `${key} is chosen`);
+  Assert.equal(targets.value, key, "and is the page's target");
 }
+
+/** The targets are a choice of cards, named by their heading. */
+add_task(async function the_targets_are_a_choice_of_cards() {
+  await withFreshPanel();
+  const { done, doc } = await openExportPage();
+  const targets = doc.querySelector(".sval-ex-targets");
+  await choiceDrawn(targets);
+  Assert.equal(targets.localName, "sval-choice");
+  Assert.equal(targets.look, "cards");
+  const group = await accessibleOf(fieldInner(targets));
+  Assert.equal(
+    group.name,
+    doc.getElementById("sval-ex-targets-label").textContent,
+    "named by its heading"
+  );
+  for (const option of targets.options) {
+    const acc = await accessibleOf(choiceRadio(option));
+    Assert.ok(acc.name.trim(), `${option.value} is named`);
+    Assert.ok(
+      option.querySelector('[slot="icon"]'),
+      `${option.value} shows its logo`
+    );
+  }
+  const before = targets.value;
+  targets.focus();
+  EventUtils.synthesizeKey("KEY_ArrowDown", {}, doc.defaultView);
+  Assert.notEqual(targets.value, before, "an arrow key moves the target");
+  doc.querySelector(".sval-ex-cancel").click();
+  await within(done, 10_000, "Cancel closing the page");
+});
 
 /**
  * The page offers the user's workspaces and never an agent's, shows History

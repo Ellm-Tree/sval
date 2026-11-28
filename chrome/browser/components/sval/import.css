@@ -148,14 +148,6 @@ html[data-sized] {
     display: none;
   }
 
-  input[type="radio"] {
-    flex: none;
-    width: 16px;
-    height: 16px;
-    margin: 0;
-    accent-color: var(--action-primary);
-  }
-
   button {
     appearance: none;
     min-height: 0;
@@ -496,6 +488,17 @@ html[data-sized] {
   --sval-field-select-height: 32px;
   --sval-field-select-fill: var(--surface-glass);
   --sval-field-select-font-size: 14px;
+  --sval-choice-ink: var(--text-strong);
+  --sval-choice-font-family: var(--sval-font);
+  --sval-choice-mark-border: var(--border-field);
+  --sval-choice-mark-fill: var(--surface-glass);
+  --sval-choice-mark-on: var(--action-primary);
+  --sval-choice-focus-outline: 2px solid var(--focus-ring);
+  --sval-choice-card-border: var(--border-subtle);
+  --sval-choice-card-radius: 14px;
+  --sval-choice-card-hover-border: var(--border-strong);
+  --sval-choice-card-on-border: var(--border-strong);
+  --sval-choice-card-on-fill: color-mix(in srgb, var(--action-primary) 9%, transparent);
 }
 
 .sval-im-window-name,
@@ -676,10 +679,12 @@ html[data-sized] {
   }
 }
 
+/* A bookmarks row's choice: its radios side by side, wrapping. */
 .sval-im-choices {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px 18px;
+  --sval-choice-columns: repeat(auto-fit, minmax(max-content, 150px));
+  --sval-choice-gap: 6px 18px;
+  --sval-choice-option-gap: 6px;
+  --sval-choice-ink: var(--text-body);
 }
 
 .sval-im-bookmarks-name {
@@ -1086,10 +1091,6 @@ html[data-sized] {
   .sval-im-source[data-ticked] {
     border-color: Highlight;
     background: Canvas;
-  }
-
-  .sval-im-picker input[type="radio"] {
-    accent-color: auto;
   }
 
   .sval-im-picker .sval-im-group[aria-pressed="true"],

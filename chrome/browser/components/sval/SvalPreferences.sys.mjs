@@ -15,6 +15,11 @@
  */
 
 import { SvalChromePages } from "moz-src:///browser/components/sval/SvalChromePages.sys.mjs";
+import { SvalMenu } from "moz-src:///browser/components/sval/SvalMenu.sys.mjs";
+import {
+  keepDropdownsInWindow,
+  PANEL_LIST_SHEET,
+} from "moz-src:///browser/components/sval/SvalPageStyle.sys.mjs";
 
 const ELEMENTS_URL = "chrome://browser/content/sval/elements/sval-elements.mjs";
 
@@ -79,6 +84,12 @@ function addPanes(doc) {
   for (const url of PANE_SCRIPTS) {
     Services.scriptloader.loadSubScript(url, doc.defaultView);
   }
+  // Firefox's own panes keep a few XUL menulists, whose lists Gecko draws
+  // in the page itself, in Sval's menu look as every dropdown's.
+  SvalMenu.loadSheet(doc.defaultView);
+  const utils = doc.defaultView.windowUtils;
+  utils.loadSheetUsingURIString(PANEL_LIST_SHEET, utils.USER_SHEET);
+  keepDropdownsInWindow(doc.defaultView);
 }
 
 export const SvalPreferences = {

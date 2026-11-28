@@ -174,17 +174,13 @@ function sameColor(a, b, tolerance = 3) {
 const WHITE_RGB = { r: 255, g: 255, b: 255 };
 
 /**
- * Picks a theme in the editor as a person clicks it: on the item's own
- * control, the radio its shadow root holds. `MozVisualPickerItem.handleClick`
- * dispatches the click again on the item's host, which has no accessible of
- * its own, so the a11y checks are told the host is not what was clicked.
+ * Picks a theme in the editor as a person clicks it: on the radio its
+ * option's shadow root holds.
  *
  * @param {"auto"|"light"|"dark"} value
  */
 async function pickTheme(value) {
-  const item = byId(`sval-style-theme-${value}`);
-  await item.updateComplete;
-  AccessibilityUtils.setEnv({ mustHaveAccessibleRule: false });
-  item.itemEl.click();
-  AccessibilityUtils.resetEnv();
+  const option = byId(`sval-style-theme-${value}`);
+  await fieldDrawn(option);
+  choiceRadio(option).click();
 }

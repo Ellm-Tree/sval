@@ -780,8 +780,8 @@ function encryptionOf(info) {
 }
 
 /**
- * A choice of one among a few, as a segmented row of native radios, which
- * give it one Tab stop and arrow keys that move the choice.
+ * A choice of one among a few, as a `sval-choice` track of segments, which
+ * keeps one Tab stop and moves the choice with the arrow keys.
  *
  * @param {Document} doc
  * @param {string} name The group's name, unique in the window.
@@ -792,32 +792,30 @@ function encryptionOf(info) {
  * @returns {Element}
  */
 export function segments(doc, name, label, choices, current, pick) {
-  const group = htmlElement(doc, "div", {
-    className: "sval-prot-segments",
-    attrs: { role: "radiogroup", "aria-label": label },
-  });
-  for (const { value, text, title } of choices) {
-    const radio = htmlElement(doc, "input", {
-      type: "radio",
-      className: "sval-prot-radio",
+  const group = htmlElement(
+    doc,
+    "sval-choice",
+    {
+      className: "sval-prot-segments",
       name: `sval-prot-${name}`,
-      id: `sval-prot-${name}-${value}`,
-      value,
-      checked: value === current,
-    });
-    radio.addEventListener("change", () => pick(value));
-    const seg = htmlElement(
-      doc,
-      "label",
-      { className: "sval-prot-segment", dataset: { value } },
-      radio,
-      text
-    );
-    if (title) {
-      seg.title = title;
-    }
-    group.append(seg);
-  }
+      look: "segments",
+      attrs: { "aria-label": label },
+    },
+    ...choices.map(({ value, text, title }) =>
+      htmlElement(
+        doc,
+        "sval-choice-option",
+        {
+          id: `sval-prot-${name}-${value}`,
+          value,
+          ...(title ? { title } : {}),
+        },
+        text
+      )
+    )
+  );
+  group.value = current;
+  group.addEventListener("change", () => pick(group.value));
   return group;
 }
 
@@ -1961,10 +1959,6 @@ export class ProtectionButton {
       ),
       toggle
     );
-  }
-
-  segments(name, label, choices, current, pick) {
-    return segments(this.doc, name, label, choices, current, pick);
   }
 
   /**

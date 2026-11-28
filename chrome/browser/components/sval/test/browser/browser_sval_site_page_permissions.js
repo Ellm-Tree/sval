@@ -48,7 +48,8 @@ add_task(async function a_subdomain_row_has_its_host_and_writes_only_it() {
   const select = () => ui.byKey(key(SUB, "camera"));
   await until(select, "the subdomain's camera row");
   const label = SitePermissions.getPermissionLabel("camera");
-  const name = select().getAttribute("label");
+  await fieldDrawn(select());
+  const { name } = await accessibleOf(fieldInner(select()));
   ok(
     name.includes(label) && name.includes("alerts.example.com"),
     "named for its permission and host"
@@ -76,7 +77,7 @@ add_task(async function a_subdomain_row_has_its_host_and_writes_only_it() {
     "the site's own address untouched"
   );
 
-  is(select().choices[0][0], "", "Default comes first");
+  is(select().options[0][0], "", "Default comes first");
   is(
     select().closest(".sval-site-row").dataset.byDefault,
     String(SitePermissions.UNKNOWN),
@@ -89,9 +90,7 @@ add_task(async function a_subdomain_row_has_its_host_and_writes_only_it() {
   );
   await until(() => !select(), "the cleared row leaving the card");
   ok(
-    !ui.doc.querySelector(
-      '[data-site-card="permissions"] button:not(.sval-choice-pill)'
-    ),
+    !ui.doc.querySelector('[data-site-card="permissions"] button'),
     "the rows have no clear button: Default clears"
   );
 });
@@ -122,14 +121,12 @@ add_task(async function the_cookie_row_writes_the_cookie_permission() {
   const select = () => ui.byKey(key(HOME, "cookie"));
   await until(select, "the cookie row");
   const rows = [
-    ...ui.doc.querySelectorAll(
-      '[data-site-card="permissions"] sval-choice-pill'
-    ),
+    ...ui.doc.querySelectorAll('[data-site-card="permissions"] sval-select'),
   ];
   is(rows.at(-1), select(), "the cookie row is last");
   is(select().value, "", "it reads Default");
   Assert.deepEqual(
-    select().choices.map(([value]) => value),
+    select().options.map(([value]) => value),
     [
       "",
       String(SitePermissions.ALLOW),

@@ -34,8 +34,7 @@ for (const helpers of [
  */
 async function submitBackup(doc, text) {
   const field = shownSection(doc).querySelector(".sval-fr-code");
-  field.value = text;
-  field.dispatchEvent(new doc.defaultView.Event("input", { bubbles: true }));
+  await typeInto(field, text);
   await settled(doc);
   button(doc, "continue").click();
 }
@@ -63,20 +62,29 @@ add_task(async function a_backup_key_brings_the_workspaces_back() {
     () => error.dataset.said === "mismatch",
     "a key that opens nothing here is refused"
   );
-  Assert.ok(error.textContent, "and the refusal is said under the field");
-  Assert.equal(field.getAttribute("aria-invalid"), "true", "on the field");
+  await fieldDrawn(field);
+  Assert.ok(
+    field.shadowRoot.getElementById("error").checkVisibility() && field.error,
+    "and the refusal is said under the field"
+  );
+  Assert.equal(
+    fieldInner(field).getAttribute("aria-invalid"),
+    "true",
+    "on the field"
+  );
   Assert.ok(!field.disabled, "which takes the key again");
   Assert.deepEqual(await workspacesInEngine(), [], "nothing was joined");
 
   await submitBackup(doc, SvalPanelModel.backupCode(keyBytes));
-  Assert.equal(error.textContent, "", "typing again clears the refusal");
+  Assert.equal(field.error, "", "typing again clears the refusal");
   await TestUtils.waitForCondition(
     () => section.dataset.join === "landed",
     "the backup opens the folder's workspaces",
     250,
     120
   );
-  Assert.equal(field.getAttribute("aria-invalid"), "false");
+  await fieldDrawn(field);
+  Assert.ok(!fieldInner(field).hasAttribute("aria-invalid"), "nor invalid");
 
   await continueToEnd(doc);
   await within(SvalPanel.started, 40_000, "the panel's startup");

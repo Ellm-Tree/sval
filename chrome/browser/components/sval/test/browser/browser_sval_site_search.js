@@ -126,7 +126,7 @@ add_task(async function a_permission_only_site_has_a_row_and_opens() {
 
   // The a11y check skips a node with no layout box yet.
   ui.doc.documentElement.getBoundingClientRect();
-  row().querySelector("a").click();
+  row().querySelector(".sval-sites-link").click();
   const page = await untilSitePage(ui.page, NOTIFY);
   const key = `site-perm:https://${NOTIFY}:desktop-notification`;
   await until(() => page.byKey(key), "the permission's row on the page");

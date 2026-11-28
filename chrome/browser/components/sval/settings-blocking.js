@@ -125,13 +125,10 @@
           snip: byId("sval-address-pin-snip"),
         },
       });
-      for (const radio of document.querySelectorAll(
-        'input[name="sval-blocking-level"]'
-      )) {
-        radio.addEventListener("change", () =>
-          this.chooseBlockingLevel(radio.value)
-        );
-      }
+      const level = byId("sval-blocking-level");
+      level.addEventListener("change", () =>
+        this.chooseBlockingLevel(level.value)
+      );
       this._els.blockingDialogCancel.addEventListener("click", () =>
         this._els.blockingDialog.close()
       );
@@ -559,9 +556,8 @@
       for (const entry of shown) {
         if (entry.category !== list?.dataset.category) {
           const id = `sval-blocking-category-${entry.category}`;
-          list = this._el("div", {
+          list = this._el("sval-list", {
             className: "sval-blocking-list",
-            role: "list",
             ariaLabelledby: id,
             dataset: { category: entry.category },
           });
@@ -737,10 +733,7 @@
 
       // Trusting asks first; withdrawing trust does not.
       if (entry.user) {
-        const trust = this._el("input", {
-          type: "checkbox",
-          className: "sval-switch",
-          role: "switch",
+        const trust = this._el("sval-switch", {
           checked: !!entry.trusted,
           ariaLabel: `Trust this list: ${name}`,
           dataset: { svalTrust: entry.id, svalKey: `trust:${entry.id}` },
@@ -769,10 +762,7 @@
 
       let control;
       if (custom) {
-        control = this._el("input", {
-          type: "checkbox",
-          className: "sval-switch",
-          role: "switch",
+        control = this._el("sval-switch", {
           checked: on,
           ariaLabel: name,
           dataset: { svalList: entry.id, svalKey: `list:${entry.id}` },
@@ -802,10 +792,9 @@
         );
       }
       const row = this._el(
-        "div",
+        "sval-row",
         {
-          className: "sval-fp-item sval-blocking-row",
-          role: "listitem",
+          className: "sval-blocking-row",
           dataset: { svalList: entry.id },
         },
         control,
@@ -851,8 +840,9 @@
     _blockingAddRow(catalog) {
       const bb = lazy.SvalBlocking;
       const adding = this._blockingView.adding;
-      const input = this._el("input", {
-        type: "text",
+      const input = this._el("sval-field", {
+        size: "compact",
+        mono: true,
         className: "sval-agent-add-input",
         id: "sval-blocking-add-input",
         placeholder: "https://example.org/list.txt",
@@ -860,7 +850,7 @@
         value: adding.text,
         dataset: { svalKey: "adding-list" },
       });
-      const category = this._el("select", {
+      const category = this._el("sval-select", {
         className: "sval-agent-select",
         ariaLabel: "What the list blocks",
         dataset: { svalKey: "adding-list-category" },
@@ -925,8 +915,10 @@
       const describe = () => {
         const { text, can, words } = reading();
         confirm.disabled = !can;
-        input.setAttribute("aria-invalid", String(!!text && !can));
-        preview.textContent = words;
+        // What keeps a typed address from being added shows on the field.
+        const wrong = !!text && !can;
+        input.error = wrong ? words : "";
+        preview.textContent = wrong ? "" : words;
       };
       const add = async () => {
         const { text, can } = reading();
@@ -1120,9 +1112,8 @@
         ...recent,
         ...domains.filter(d => !recent.includes(d)).sort(),
       ];
-      const list = this._el("div", {
+      const list = this._el("sval-list", {
         className: "sval-blocking-list",
-        role: "list",
         id: "sval-allowed-list",
       });
       for (const domain of order) {
@@ -1162,10 +1153,9 @@
         }
         list.append(
           this._el(
-            "div",
+            "sval-row",
             {
-              className: "sval-fp-item sval-blocking-row",
-              role: "listitem",
+              className: "sval-blocking-row",
               dataset: { svalDomain: domain },
             },
             cell,
@@ -1201,8 +1191,9 @@
      */
     _allowedAddRow(domains) {
       const bb = lazy.SvalBlocking;
-      const input = this._el("input", {
-        type: "text",
+      const input = this._el("sval-field", {
+        size: "compact",
+        mono: true,
         className: "sval-agent-add-input",
         id: "sval-allowed-add-input",
         placeholder: "cdn.example.com",
@@ -1236,7 +1227,7 @@
       const describe = () => {
         const text = input.value.trim();
         confirm.disabled = !text;
-        input.setAttribute("aria-invalid", "false");
+        input.error = "";
         preview.textContent = text
           ? "Sval never blocks requests to this domain or any address under it."
           : "Type a domain, or paste an address.";
@@ -1250,8 +1241,8 @@
         try {
           domain = await bb.addAllowedDomain(text);
         } catch {
-          input.setAttribute("aria-invalid", "true");
-          preview.textContent = "Enter a domain like cdn.example.com.";
+          input.error = "Enter a domain like cdn.example.com.";
+          preview.textContent = "";
           return;
         }
         const view = this._blockingView;

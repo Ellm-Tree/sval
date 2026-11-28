@@ -60,7 +60,9 @@ add_task(async function the_search_engine_has_one_control() {
     "the page has one default-engine control"
   );
   Assert.equal(
-    doc.querySelectorAll('input[type="radio"][name*="search"]').length,
+    doc.querySelectorAll(
+      ':is(input[type="radio"], sval-choice)[name*="search"]'
+    ).length,
     0,
     "and sval adds no second one"
   );
@@ -127,10 +129,11 @@ add_task(async function ad_blocking_is_first_in_privacy_and_protection() {
   );
   const first = paneOf(ui.page, "privacy").querySelector(".sval-card");
   Assert.equal(first?.id, "sval-blocking", "blocking is the first card");
-  const checked = first.querySelector(
-    'input[name="sval-blocking-level"]:checked'
-  );
+  const level = first.querySelector('sval-choice[name="sval-blocking-level"]');
+  await choiceDrawn(level);
+  const checked = level.selectedOption;
   Assert.equal(checked?.value, "strict", "it shows the level in force");
+  Assert.ok(choiceRadio(checked).checked, "its radio is checked");
   Assert.ok(checked.checkVisibility(), "where it can be seen");
 });
 
@@ -246,15 +249,19 @@ add_task(async function the_address_bar_display_is_a_setting() {
   await panelWithFolder(null);
   const ui = await openSettings();
   await showPane(ui.page, "paneAppearance");
-  const radio = value =>
-    ui.page.document.querySelector(
-      `input[name="sval-urlbar-display"][value="${value}"]`
+  const radio = value => {
+    const option = ui.page.document.querySelector(
+      `sval-choice[name="sval-urlbar-display"] > sval-choice-option[value="${value}"]`
     );
+    return option?.shadowRoot && choiceRadio(option);
+  };
   await TestUtils.waitForCondition(
     () => radio("domain")?.checkVisibility(),
     "Appearance shows the choice"
   );
-  let section = radio("domain").closest(".sval-pane-section");
+  let section = radio("domain")
+    .getRootNode()
+    .host.closest(".sval-pane-section");
   Assert.equal(
     section.previousElementSibling?.getAttribute("groupid"),
     "appearance",
@@ -303,7 +310,7 @@ add_task(async function the_launchers_sections_are_settings() {
   const rows = () =>
     [...list().querySelectorAll(".sval-launcher-section")].map(row => [
       row.dataset.section,
-      row.querySelector("select").value,
+      row.querySelector("sval-select").value,
     ]);
   await TestUtils.waitForCondition(
     () => list()?.checkVisibility() && rows().length === 5,
@@ -340,9 +347,8 @@ add_task(async function the_launchers_sections_are_settings() {
     "focus stays on History's control"
   );
 
-  const limit = list().querySelectorAll("select")[2];
-  limit.value = "1";
-  limit.dispatchEvent(new ui.page.Event("change"));
+  const limit = list().querySelectorAll("sval-select")[2];
+  await pickOption(limit, "1");
   Assert.equal(
     Services.prefs.getIntPref("browser.sval.launcher.limit.history"),
     1,
@@ -441,8 +447,7 @@ add_task(async function about_has_the_log_level_in_its_advanced() {
   summary().click();
   Assert.ok(select.checkVisibility(), "and shows once Advanced opens");
   Assert.equal(select.value, "Warn", "at Sval's default");
-  select.value = "Debug";
-  select.dispatchEvent(new ui.page.Event("change"));
+  await pickOption(select, "Debug");
   Assert.equal(Services.prefs.getStringPref("browser.sval.loglevel"), "Debug");
   Services.prefs.clearUserPref("browser.sval.loglevel");
   await TestUtils.waitForCondition(

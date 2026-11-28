@@ -55,8 +55,8 @@ const subOf = ui =>
  */
 const choicesOf = ui =>
   Array.from(
-    ui.doc.querySelectorAll("#sval-site-scope-select moz-option"),
-    option => option.getAttribute("label")
+    ui.doc.querySelectorAll("#sval-site-scope-select option"),
+    option => option.label
   );
 
 add_setup(function () {

@@ -66,13 +66,12 @@
             id="loginLabel"
             for="loginTextbox"
           ></label>
-          <input
+          <sval-field
             class="sval-dialog-input"
             id="loginTextbox"
-            type="text"
             dir="ltr"
             autocomplete="off"
-          />
+          ></sval-field>
         </div>
         <div class="sval-dialog-field" id="password1Container" hidden="hidden">
           <label
@@ -80,15 +79,15 @@
             id="password1Label"
             for="password1Textbox"
           ></label>
-          <input
+          <sval-field
             class="sval-dialog-input"
             id="password1Textbox"
             type="password"
             dir="ltr"
-          />
+          ></sval-field>
         </div>
         <label class="sval-dialog-check" id="checkboxContainer" hidden="hidden">
-          <input type="checkbox" id="checkbox" />
+          <sval-checkbox id="checkbox"></sval-checkbox>
           <span class="sval-dialog-check-label" id="checkboxLabel"></span>
         </label>
         <span id="infoIcon" hidden="hidden"></span>

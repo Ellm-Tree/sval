@@ -68,7 +68,7 @@ function rowOf(ui, name) {
  */
 function rowsOf(ui) {
   return [...ui.doc.querySelectorAll("#sval-sites-body .sval-sites-row")].map(
-    row => [row.dataset.site, row.getAttribute("aria-level")]
+    row => [row.dataset.site, row.getAttribute("level")]
   );
 }
 

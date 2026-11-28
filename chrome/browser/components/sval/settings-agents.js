@@ -130,7 +130,6 @@
         pageToolsEnabled: byId("sval-page-tools-enabled"),
         pageToolsNote: byId("sval-page-tools-note"),
         politeRate: byId("sval-agents-polite-rate"),
-        politeRateStatus: byId("sval-agents-polite-rate-status"),
         approvalWait: byId("sval-agents-wait"),
         retention: byId("sval-agents-retention"),
         unpairDialog: byId("sval-unpair-dialog"),
@@ -320,7 +319,7 @@
     /**
      * Copies a read-only field's text, or selects it when copying fails.
      *
-     * @param {HTMLInputElement|HTMLTextAreaElement} field
+     * @param {Element} field A `sval-field`.
      */
     _copyClientText(field) {
       try {
@@ -812,11 +811,8 @@
       const rate = Number(value);
       const field = this._els.politeRate;
       const valid = Number.isInteger(rate) && rate >= 1 && rate <= 100;
-      field.setAttribute("aria-invalid", String(!valid));
       // A value out of range stays in the field, with what to type instead.
-      this._els.politeRateStatus.textContent = valid
-        ? ""
-        : "Enter a whole number from 1 to 100.";
+      field.error = valid ? "" : "Enter a whole number from 1 to 100.";
       if (valid) {
         Services.prefs.setIntPref(lazy.POLITE_RATE_PREF, rate);
         field.value = lazy.politeRate();

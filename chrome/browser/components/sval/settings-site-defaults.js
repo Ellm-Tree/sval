@@ -62,19 +62,19 @@
 
   /**
    * One row of the site menu's Permissions: the permission's glyph and
-   * name, and its `sval-choice-pill`. `value` is the chosen state, as a
-   * string, and a pick fires `change` from this row, the element
-   * `setting-group` reads the value of.
+   * name, and its `sval-select`. `value` is the chosen state, as a string,
+   * and a pick fires `change` from this row, the element `setting-group`
+   * reads the value of.
    */
   class SvalPermissionDefault extends HTMLElement {
-    #pill = document.createElement("sval-choice-pill");
+    #select = document.createElement("sval-select");
 
     static get observedAttributes() {
       return ["disabled"];
     }
 
     connectedCallback() {
-      if (this.#pill.isConnected) {
+      if (this.#select.isConnected) {
         return;
       }
       const icon = document.createElement("span");
@@ -83,121 +83,41 @@
       const name = document.createElement("span");
       name.className = "sval-default-name";
       name.textContent = this.getAttribute("label");
-      this.#pill.setAttribute("label", this.getAttribute("label"));
-      this.#pill.addEventListener("change", event => {
+      this.#select.className = "sval-site-select";
+      this.#select.setAttribute("aria-label", this.getAttribute("label"));
+      this.#select.addEventListener("change", event => {
         event.stopPropagation();
         this.dispatchEvent(new Event("change", { bubbles: true }));
       });
-      this.append(icon, name, this.#pill);
+      this.append(icon, name, this.#select);
     }
 
     attributeChangedCallback() {
-      this.#pill.toggleAttribute("disabled", this.hasAttribute("disabled"));
+      this.#select.disabled = this.hasAttribute("disabled");
     }
 
     set choices(choices) {
-      this.#pill.choices = choices;
+      this.#select.options = choices;
     }
 
     get choices() {
-      return this.#pill.choices;
+      return this.#select.options;
     }
 
     set value(value) {
-      this.#pill.value = value;
+      this.#select.value = value;
     }
 
     get value() {
-      return this.#pill.value;
+      return this.#select.value;
     }
 
     focus(options) {
-      this.#pill.focus(options);
-    }
-  }
-
-  /**
-   * The site menu's choice of one among a few: a label over one track of
-   * segments, native radios that keep one Tab stop and the arrow keys.
-   * `value` is the checked choice, and a pick fires `change`.
-   */
-  class SvalSegmentsDefault extends HTMLElement {
-    /** @type {Array<[string, string]>} */
-    #choices = [];
-    #value = "";
-    #track = null;
-
-    connectedCallback() {
-      if (this.#track) {
-        return;
-      }
-      const label = document.createElement("span");
-      label.className = "sval-default-name";
-      label.id = `${this.id}-label`;
-      label.textContent = this.getAttribute("label");
-      this.#track = document.createElement("div");
-      this.#track.className = "sval-segments sval-track";
-      this.#track.setAttribute("role", "radiogroup");
-      this.#track.setAttribute("aria-labelledby", label.id);
-      this.append(label, this.#track);
-      this.#draw();
-    }
-
-    set choices(choices) {
-      this.#choices = choices;
-      this.#draw();
-    }
-
-    get choices() {
-      return this.#choices;
-    }
-
-    set value(value) {
-      this.#value = value;
-      for (const radio of this.#track?.querySelectorAll("input") ?? []) {
-        radio.checked = radio.value === value;
-      }
-    }
-
-    get value() {
-      return this.#value;
-    }
-
-    focus(options) {
-      this.#track?.querySelector("input:checked")?.focus(options);
-    }
-
-    #draw() {
-      if (!this.#track) {
-        return;
-      }
-      this.#track.replaceChildren(
-        ...this.#choices.map(([value, word]) => {
-          const radio = document.createElement("input");
-          radio.type = "radio";
-          radio.name = this.id;
-          radio.value = value;
-          radio.checked = value === this.#value;
-          radio.addEventListener("change", event => {
-            // `setting-group` reads the value of the element a change
-            // comes from, which is this one.
-            event.stopPropagation();
-            this.#value = value;
-            this.dispatchEvent(new Event("change", { bubbles: true }));
-          });
-          const text = document.createElement("span");
-          text.textContent = word;
-          const segment = document.createElement("label");
-          segment.className = "sval-segment";
-          segment.append(radio, text);
-          return segment;
-        })
-      );
+      this.#select.focus(options);
     }
   }
 
   customElements.define("sval-permission-default", SvalPermissionDefault);
-  customElements.define("sval-segments-default", SvalSegmentsDefault);
 
   /**
    * @param {string} type
@@ -286,7 +206,7 @@
           items: [
             {
               id: "svalSiteJavascript",
-              control: "moz-toggle",
+              control: "sval-switch",
               controlAttrs: {
                 label: "Run JavaScript on every site",
                 description:
@@ -295,11 +215,12 @@
             },
             {
               id: "svalSiteMedia",
-              control: "sval-segments-default",
-              controlAttrs: {
-                label: "Video and audio",
-                ".choices": lazy.MEDIA_CHOICES,
-              },
+              control: "sval-choice",
+              controlAttrs: { label: "Video and audio", look: "segments" },
+              options: lazy.MEDIA_CHOICES.map(([value, label]) => ({
+                value,
+                controlAttrs: { label },
+              })),
             },
             {
               id: "svalSitePermissionDefaults",

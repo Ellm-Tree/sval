@@ -69,6 +69,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
 const SIDEBAR_ID = "viewHistorySidebar";
 const HISTORY_ITEM_ID = "sidebar-switcher-history";
 const SHEET = "chrome://browser/content/sval/history-sidebar.css";
+const ELEMENTS_URL = "chrome://browser/content/sval/elements/sval-elements.mjs";
 export const CLEAR_BUTTON_ID = "sval-history-clear";
 export const DATE_COLUMN_ID = "date";
 export const WORKSPACE_COLUMN_ID = "sval-workspace";
@@ -826,10 +827,10 @@ export const SvalHistorySidebar = {
 
   /**
    * The switch between "This Workspace" and "All Workspaces" above the list,
-   * a radio group as the Downloads panel's is (`SvalDownloadsPanel`): arrow
-   * keys move between its two segments and choose as they move. Each window
-   * starts on its own workspace, and goes back to it when it comes to show
-   * another. The workspace column shows under All Workspaces alone.
+   * a `sval-choice` track as the Downloads panel's is (`SvalDownloadsPanel`):
+   * arrow keys move between its two segments and choose as they move. Each
+   * window starts on its own workspace, and goes back to it when it comes to
+   * show another. The workspace column shows under All Workspaces alone.
    *
    * @param {Window} win The browser window.
    * @param {Document} doc The sidebar's document.
@@ -851,47 +852,29 @@ export const SvalHistorySidebar = {
         doc.getElementById("search-box")?.value ?? ""
       );
     };
-    const group = doc.createElementNS("http://www.w3.org/1999/xhtml", "div");
+    // The sidebar is a document of its own, which registers Sval's elements
+    // for itself.
+    doc.defaultView.ChromeUtils.importESModule(ELEMENTS_URL, {
+      global: "current",
+    });
+    const HTML_NS = "http://www.w3.org/1999/xhtml";
+    const group = doc.createElementNS(HTML_NS, "sval-choice");
     group.id = SCOPE_SWITCH_ID;
-    group.setAttribute("role", "radiogroup");
+    group.setAttribute("look", "segments");
     group.setAttribute("aria-label", "Show history from");
-    const draw = () => {
-      for (const button of group.children) {
-        const on = button.dataset.all === String(all);
-        button.setAttribute("aria-checked", String(on));
-        button.tabIndex = on ? 0 : -1;
-      }
-    };
-    const choose = value => {
-      if (value === all) {
-        return;
-      }
-      all = value;
-      draw();
-      reload();
-    };
     for (const view of SCOPES) {
-      const button = doc.createElementNS(
-        "http://www.w3.org/1999/xhtml",
-        "button"
-      );
-      button.type = "button";
-      button.className = "sval-history-view";
-      button.setAttribute("role", "radio");
-      button.dataset.all = String(view.all);
-      button.textContent = view.label;
-      button.addEventListener("click", () => choose(view.all));
-      group.append(button);
+      const option = doc.createElementNS(HTML_NS, "sval-choice-option");
+      option.className = "sval-history-view";
+      option.value = String(view.all);
+      option.textContent = view.label;
+      group.append(option);
     }
-    group.addEventListener("keydown", event => {
-      if (
-        !["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(event.key)
-      ) {
-        return;
-      }
-      event.preventDefault();
-      choose(!all);
-      group.querySelector(`[data-all="${all}"]`)?.focus();
+    const draw = () => {
+      group.value = String(all);
+    };
+    group.addEventListener("change", () => {
+      all = group.value === "true";
+      reload();
     });
     draw();
     // A private window records no history, so it has no workspace's to show.

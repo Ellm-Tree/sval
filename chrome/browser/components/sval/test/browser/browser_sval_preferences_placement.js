@@ -32,7 +32,7 @@ add_task(async function sval_sections_sit_in_their_categories() {
   await panelWithFolder(null);
   const ui = await openSettings();
   for (const [category, control] of [
-    ["paneAppearance", 'input[name="sval-side"]'],
+    ["paneAppearance", 'sval-choice[name="sval-side"]'],
     ["panePrivacy", "#sval-blocking"],
   ]) {
     await showPane(ui.page, category);
@@ -202,8 +202,9 @@ add_task(async function moved_settings_sit_where_people_look() {
       : null;
     return d?.querySelector(".sval-ex-target") ? d : null;
   }, "the export page opens over the window");
-  Assert.ok(
-    exportPage.querySelector('.sval-ex-radio[value="sval"]').checked,
+  Assert.equal(
+    exportPage.querySelector(".sval-ex-targets").value,
+    "sval",
     "it exports the complete data"
   );
   exportPage.querySelector(".sval-ex-cancel").click();

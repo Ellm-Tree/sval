@@ -1,0 +1,22 @@
+Sval: Give Sval's option-holding controls their option tag in setting-control
+
+A setting-group config names a control's options by value and label and
+leaves their tag to setting-control, which knows it only for Firefox's
+own option-holding controls. Sval's settings draw their selects as
+sval-select, whose options are native option elements, Firefox's
+resolver choices for Secure DNS among them, and their radio groups as
+sval-choice, whose options are sval-choice-option elements.
+
+diff --git a/browser/components/preferences/widgets/setting-control/setting-control.mjs b/browser/components/preferences/widgets/setting-control/setting-control.mjs
+index 1f0830a045..e404a527e6 100644
+--- a/browser/components/preferences/widgets/setting-control/setting-control.mjs
++++ b/browser/components/preferences/widgets/setting-control/setting-control.mjs
+@@ -71,6 +71,8 @@ const KNOWN_OPTIONS = new Map([
+   ["moz-radio-group", literal`moz-radio`],
+   ["moz-select", literal`moz-option`],
+   ["moz-visual-picker", literal`moz-visual-picker-item`],
++  ["sval-select", literal`option`],
++  ["sval-choice", literal`sval-choice-option`],
+ ]);
+
+ /**

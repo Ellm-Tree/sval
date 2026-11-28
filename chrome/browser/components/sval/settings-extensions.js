@@ -214,8 +214,10 @@
           items: [
             {
               id: "svalExtensionUpdateWait",
-              control: "moz-input-number",
+              control: "sval-field",
               controlAttrs: {
+                type: "number",
+                min: "0",
                 label: "Days to wait before installing extension updates",
                 description:
                   "An extension can change hands or start doing harm through an update. Waiting gives Mozilla time to find a harmful update and turn it off before it reaches you. Set 0 to install updates right away.",
@@ -432,14 +434,11 @@
      * @param {object} addon
      * @param {string} key The switch's `data-sval-key`.
      * @param {string} [label] Its accessible name, when no label names it.
-     * @returns {HTMLInputElement}
+     * @returns {Element} A `sval-switch`.
      */
     _enabledSwitch(addon, key, label) {
       const { AddonManager } = lazy;
-      const input = this._ui._el("input", {
-        type: "checkbox",
-        className: "sval-switch",
-        role: "switch",
+      const input = this._ui._el("sval-switch", {
         checked: !addon.userDisabled,
         disabled: !can(
           addon,
@@ -950,10 +949,7 @@
         const allowed = perms.permissions.includes(
           PRIVATE_BROWSING.permissions[0]
         );
-        const input = ui._el("input", {
-          type: "checkbox",
-          className: "sval-switch",
-          role: "switch",
+        const input = ui._el("sval-switch", {
           checked: allowed,
           dataset: { svalKey: "page-private" },
         });
@@ -1055,10 +1051,7 @@
         addon.applyBackgroundUpdates == AddonManager.AUTOUPDATE_DEFAULT
           ? AddonManager.autoUpdateDefault
           : addon.applyBackgroundUpdates == AddonManager.AUTOUPDATE_ENABLE;
-      const input = ui._el("input", {
-        type: "checkbox",
-        className: "sval-switch",
-        role: "switch",
+      const input = ui._el("sval-switch", {
         checked: on,
         disabled: ui._privateWindow,
         dataset: { svalKey: "page-auto-update" },
@@ -1321,8 +1314,7 @@
       });
       for (const { id, name, emoji } of offered) {
         const on = scope.includes(id);
-        const box = ui._el("input", {
-          type: "checkbox",
+        const box = ui._el("sval-checkbox", {
           checked: on,
           // The last Workspace left can't be unchecked, so the scope never
           // names none.
@@ -1371,7 +1363,7 @@
     /**
      * A label that names `control`, for a row whose words are its label.
      *
-     * @param {HTMLInputElement} control
+     * @param {Element} control
      * @param {string} text
      * @returns {HTMLLabelElement}
      */
@@ -1439,10 +1431,7 @@
         ),
       ];
       optionalEntries.forEach(([perm, text, type], i) => {
-        const input = ui._el("input", {
-          type: "checkbox",
-          className: "sval-switch",
-          role: "switch",
+        const input = ui._el("sval-switch", {
           checked: lazy.Extension.isAllSitesPermission(perm)
             ? allSitesGranted
             : granted.permissions.includes(perm) ||
@@ -1601,8 +1590,9 @@
           remove.addEventListener("click", () => switchOff(site, offByDefault));
           listRow(site, remove);
         });
-        const entry = ui._el("input", {
-          type: "text",
+        const entry = ui._el("sval-field", {
+          size: "compact",
+          mono: true,
           className: "sval-agent-add-input",
           placeholder: "example.com",
           spellcheck: false,
@@ -1621,7 +1611,9 @@
         );
         const addSite = () => {
           const { site } = lazy.siteOfEntry(entry.value);
-          entry.toggleAttribute("aria-invalid", !site);
+          entry.error = site
+            ? ""
+            : "Enter a site like wikipedia.org, or paste an address.";
           if (site) {
             switchOff(site, !offByDefault);
           }
@@ -1827,8 +1819,8 @@
           },
           label
         );
-      const input = ui._el("input", {
-        className: "sval-field sval-keys-new",
+      const input = ui._el("sval-field", {
+        className: "sval-keys-new",
         readOnly: true,
         hidden: true,
         ariaLabel: `New shortcut for ${command.title}`,

@@ -1,0 +1,84 @@
+/* SPDX-License-Identifier: AGPL-3.0-only WITH AdditionRef-sval-app-store
+ * Copyright 2026 Ellm Tree, Inc. */
+
+/*
+ * `sval-row`'s look: its content in a line and its controls at the end.
+ * Every value a surface may change is a `--sval-row-*` token, so a list's
+ * padding and dividers are set once, on the list or on the rows of one
+ * level. The defaults draw a bare row.
+ *
+ *   --sval-row-direction      the content's direction (row)
+ *   --sval-row-wrap           whether its parts wrap (nowrap)
+ *   --sval-row-align          its alignment across that line (center)
+ *   --sval-row-justify        its parts' spread along it (normal)
+ *   --sval-row-gap            between its parts (12px)
+ *   --sval-row-min-height     (auto)
+ *   --sval-row-padding-block  (0)
+ *   --sval-row-padding-inline (0)
+ *   --sval-row-indent         added to the start padding of a row at
+ *                             `level="2"` (0)
+ *   --sval-row-margin-inline  how far the row reaches past its list's edges,
+ *                             as a negative margin (0)
+ *   --sval-row-divider        a line across the row's top, as a border
+ *                             (none)
+ *   --sval-row-border         a line around the row, as a border (none)
+ *   --sval-row-radius         (0)
+ *   --sval-row-fill           (transparent)
+ *   --sval-row-hover-fill     a `clickable` row's fill under the pointer
+ *                             (--sval-card-hover)
+ */
+/* stylelint-disable stylelint-plugin-mozilla/use-design-tokens */
+
+:host {
+  display: block;
+  min-width: 0;
+}
+
+:host([hidden]) {
+  display: none;
+}
+
+#row {
+  display: flex;
+  flex-direction: var(--sval-row-direction, row);
+  flex-wrap: var(--sval-row-wrap, nowrap);
+  align-items: var(--sval-row-align, center);
+  justify-content: var(--sval-row-justify, normal);
+  gap: var(--sval-row-gap, 12px);
+  box-sizing: border-box;
+  min-height: var(--sval-row-min-height, auto);
+  margin-inline: var(--sval-row-margin-inline, 0);
+  padding-block: var(--sval-row-padding-block, 0);
+  padding-inline: var(--sval-row-padding-inline, 0);
+  border: var(--sval-row-border, none);
+  border-block-start: var(--sval-row-divider, var(--sval-row-border, none));
+  border-radius: var(--sval-row-radius, 0);
+  background: var(--sval-row-fill, transparent);
+}
+
+:host([level="2"]) #row {
+  padding-inline-start: calc(var(--sval-row-padding-inline, 0px) + var(--sval-row-indent, 0px));
+}
+
+:host([clickable]) #row {
+  cursor: pointer;
+}
+
+:host([clickable]:hover) #row {
+  background: var(--sval-row-hover-fill, var(--sval-card-hover));
+}
+
+/* The content takes the room the controls leave. */
+slot:not([name])::slotted(*) {
+  min-width: 0;
+}
+
+slot[name="end"]::slotted(*) {
+  flex: none;
+}
+
+@media (forced-colors) {
+  #row {
+    border-color: CanvasText;
+  }
+}

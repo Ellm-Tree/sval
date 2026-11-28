@@ -48,41 +48,35 @@
     },
 
     /**
-     * One radio per manager this platform is offered, and "None of these",
+     * One option per manager this platform is offered, and "None of these",
      * with a button that applies the choice. Choosing installs an extension,
-     * so a radio only selects: arrowing through the group passes over every
-     * manager, and Gecko checks, and clicks, each radio it passes.
+     * so an option only selects: arrowing through the group passes over
+     * every manager, checking each option it passes.
      */
     _buildPasswordManagers() {
       const { SvalPasswordManager } = lazy;
+      const group = this._els.passwordManager;
       for (const key of SvalPasswordManager.choices()) {
-        const label = document.createElement("label");
-        label.className = "sval-segment";
-        const radio = document.createElement("input");
-        radio.type = "radio";
-        radio.name = "sval-password-manager";
-        radio.value = key;
-        radio.addEventListener("change", () => {
-          this._els.passwordManagerStatus.textContent = "";
-          this._describePasswordManagerSave();
-        });
-        const name = document.createElement("span");
-        name.textContent =
+        const option = document.createElement("sval-choice-option");
+        option.value = key;
+        option.textContent =
           SvalPasswordManager.managerFor(key)?.name ?? "None of these";
-        label.append(radio, name);
-        this._els.passwordManager.append(label);
+        group.append(option);
       }
+      group.addEventListener("change", () => {
+        this._els.passwordManagerStatus.textContent = "";
+        this._describePasswordManagerSave();
+      });
       this._els.passwordManagerSave.addEventListener("click", () => {
-        const chosen = this._els.passwordManager.querySelector("input:checked");
-        if (chosen) {
-          this.choosePasswordManager(chosen.value);
+        if (group.selectedOption) {
+          this.choosePasswordManager(group.value);
         }
       });
     },
 
     _describePasswordManager() {
-      // A choice being saved keeps its radio.
-      if (this._els.passwordManager.getAttribute("aria-busy") === "true") {
+      // A choice being saved stays chosen.
+      if (this._els.passwordManager.hasAttribute("data-saving")) {
         return;
       }
       this._selectRadio(
@@ -101,7 +95,7 @@
     _describePasswordManagerSave() {
       const { SvalPasswordManager } = lazy;
       const chosen =
-        this._els.passwordManager.querySelector("input:checked")?.value ??
+        this._els.passwordManager.selectedOption?.value ??
         SvalPasswordManager.NONE;
       const installs = !!SvalPasswordManager.managerFor(chosen);
       this._els.passwordManagerSave.dataset.action = installs
@@ -112,7 +106,7 @@
         installs ? "Add extension" : "Save"
       );
       this._els.passwordManagerSave.disabled =
-        this._els.passwordManager.getAttribute("aria-busy") === "true" ||
+        this._els.passwordManager.hasAttribute("data-saving") ||
         (chosen === SvalPasswordManager.NONE &&
           SvalPasswordManager.current() === SvalPasswordManager.NONE);
     },
@@ -127,7 +121,7 @@
       const { SvalPasswordManager } = lazy;
       const group = this._els.passwordManager;
       const status = this._els.passwordManagerStatus;
-      group.setAttribute("aria-busy", "true");
+      group.toggleAttribute("data-saving", true);
       this._describePasswordManagerSave();
       status.textContent = SvalPasswordManager.managerFor(key)
         ? "Adding its extension…"
@@ -144,7 +138,7 @@
         );
         said = "Couldn't change the password manager.";
       }
-      group.removeAttribute("aria-busy");
+      group.removeAttribute("data-saving");
       status.textContent = said;
       this._describePasswordManagerSave();
     },

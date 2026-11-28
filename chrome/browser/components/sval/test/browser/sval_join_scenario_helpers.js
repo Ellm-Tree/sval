@@ -129,9 +129,10 @@ async function continueToEnd(doc) {
   for (;;) {
     await settled(doc);
     const from = shownStep(doc);
-    const no = shownSection(doc).querySelector(
-      'input[data-setting="defaultBrowser"][value="false"]'
+    const option = shownSection(doc).querySelector(
+      'sval-choice[data-setting="defaultBrowser"] > sval-choice-option[value="false"]'
     );
+    const no = option && choiceRadio(option);
     if (no) {
       no.click();
       if (!no.checked) {

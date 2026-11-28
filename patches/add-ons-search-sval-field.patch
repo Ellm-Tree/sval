@@ -1,0 +1,61 @@
+Sval: Draw the add-ons page's search box as a sval-field
+
+The add-ons page is restyled as a Sval surface (SvalPageStyle), so a
+Firefox style on one of its controls is a bug. sval-field draws the
+search box with Sval's roles, its magnifier included, and search-addons
+gets the value and the Enter keypress it uses. Firefox's search button
+goes: it drew a second magnifier, and Enter in the field searches.
+
+diff --git a/toolkit/mozapps/extensions/content/components/search-addons.mjs b/toolkit/mozapps/extensions/content/components/search-addons.mjs
+index 8a4ae723c..317d8b7eb 100644
+--- a/toolkit/mozapps/extensions/content/components/search-addons.mjs
++++ b/toolkit/mozapps/extensions/content/components/search-addons.mjs
+@@ -3,6 +3,8 @@
+  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+ 
+ import { formatUTMParams, getBrowserElement } from "../aboutaddons-utils.mjs";
++// Sval: the search box is Sval's own field.
++import "chrome://browser/content/sval/elements/sval-field.mjs";
+ 
+ const lazy = {};
+ ChromeUtils.defineESModuleGetters(lazy, {
+@@ -12,36 +14,22 @@ ChromeUtils.defineESModuleGetters(lazy, {
+ class SearchAddons extends HTMLElement {
+   connectedCallback() {
+     if (this.childElementCount === 0) {
+-      this.input = document.createElement("moz-input-search");
++      this.input = document.createElement("sval-field");
++      this.input.setAttribute("type", "search");
+       this.input.setAttribute("maxlength", 100);
+       this.input.setAttribute("data-l10n-attrs", "placeholder");
+-      this.input.setAttribute("iconsrc", "");
+       document.l10n.setAttributes(this.input, "addons-heading-search-input");
+       this.append(this.input);
+-
+-      this.button = document.createElement("moz-button");
+-      this.button.setAttribute("type", "ghost");
+-      this.button.setAttribute(
+-        "iconsrc",
+-        "chrome://global/skin/icons/search-textbox.svg"
+-      );
+-      document.l10n.setAttributes(this.button, "addons-heading-search-button");
+-      this.append(this.button);
+     }
+     this.input.addEventListener("keypress", this);
+-    this.button.addEventListener("click", this);
+   }
+ 
+   disconnectedCallback() {
+     this.input.removeEventListener("keypress", this);
+-    this.button.removeEventListener("click", this);
+   }
+ 
+   handleEvent(e) {
+-    if (
+-      e.type == "click" ||
+-      (e.type === "keypress" && e.keyCode == KeyEvent.DOM_VK_RETURN)
+-    ) {
++    if (e.type === "keypress" && e.keyCode == KeyEvent.DOM_VK_RETURN) {
+       this.searchAddons(this.value);
+     }
+   }

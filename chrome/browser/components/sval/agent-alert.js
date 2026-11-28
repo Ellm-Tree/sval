@@ -62,22 +62,19 @@ const SvalAgentAlert = {
       document.getElementById("sval-aa-options-label").textContent = String(
         options.label ?? ""
       );
+      const choice = document.getElementById("sval-aa-choice");
+      const ids = new Map();
       for (const { id, label } of options.choices) {
-        const radio = document.createElement("input");
-        radio.type = "radio";
-        radio.name = "sval-aa-option";
-        radio.value = String(id);
-        radio.checked = id === options.value;
-        radio.addEventListener("change", () => {
-          args.option = id;
-        });
-        const words = document.createElement("span");
-        words.textContent = String(label);
-        const row = document.createElement("label");
-        row.className = "sval-dialog-check";
-        row.append(radio, words);
-        group.append(row);
+        const option = document.createElement("sval-choice-option");
+        option.value = String(id);
+        option.textContent = String(label);
+        ids.set(option.value, id);
+        choice.append(option);
       }
+      choice.value = String(options.value);
+      choice.addEventListener("change", () => {
+        args.option = ids.get(choice.value);
+      });
       group.hidden = false;
     }
     const closeMenu = this.showScopes(args);

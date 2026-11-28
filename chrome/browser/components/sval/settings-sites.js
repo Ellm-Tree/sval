@@ -244,8 +244,9 @@
     /** @returns {Element} The search field, the filter and Add site. */
     _siteTools() {
       const view = this._sitesView;
-      const search = this._el("input", {
+      const search = this._el("sval-field", {
         type: "search",
+        size: "compact",
         id: "sval-sites-search",
         className: "sval-agent-search",
         placeholder: "Find a site",
@@ -261,7 +262,7 @@
         list?.replaceWith(this._siteList(rules));
         this._placeSiteResults(rules);
       });
-      const filter = this._el("select", {
+      const filter = this._el("sval-select", {
         id: "sval-sites-filter",
         className: "sval-agent-select",
         dataset: { svalKey: "sites-filter" },
@@ -372,9 +373,8 @@
       const wrap = this._el("div", { className: "sval-sites-list" });
       // A plain list, as Firefox's own preference lists are
       // (`moz-box-group`): every row's controls are reached by Tab, and a
-      // host's `aria-level` tells assistive technology it sits under its
-      // site.
-      const list = this._el("ul", {
+      // host's level tells assistive technology it sits under its site.
+      const list = this._el("sval-list", {
         className: "sval-sites-rows",
         ariaLabel: "Your sites",
       });
@@ -445,9 +445,10 @@
      */
     _siteLink(site, key) {
       const link = this._el(
-        "a",
+        "sval-link",
         {
           className: "sval-sites-link",
+          look: "plain",
           href: `#svalSites-site?${new URLSearchParams({ host: site })}`,
           dataset: { svalKey: key },
         },
@@ -469,9 +470,10 @@
      */
     _hostLink(host, site, key) {
       const link = this._el(
-        "a",
+        "sval-link",
         {
           className: "sval-sites-link",
+          look: "plain",
           href: `#svalSites-site?${new URLSearchParams({ host: site, scope: host })}`,
           dataset: { svalKey: key },
         },
@@ -517,10 +519,11 @@
       const stored = site ? [] : this._siteStoredParts(name);
       const differs = differences.length || stored.length || !hosts;
       const row = this._el(
-        "li",
+        "sval-row",
         {
           className: "sval-sites-row",
-          ariaLevel: site ? "2" : "1",
+          level: site ? 2 : 1,
+          clickable: true,
           dataset: site ? { site: name, parent: site } : { site: name },
         },
         this._el(
@@ -578,7 +581,7 @@
       }
       row.append(cell, this._glyph("sc-next", "sval-sites-chevron"));
       row.addEventListener("click", event => {
-        if (!event.target.closest("button, sval-button, a")) {
+        if (!event.target.closest("button, sval-button, a, sval-link")) {
           link.click();
         }
       });
@@ -680,8 +683,9 @@
      */
     _siteAddRow() {
       const adding = this._sitesView.adding;
-      const input = this._el("input", {
-        type: "text",
+      const input = this._el("sval-field", {
+        size: "compact",
+        mono: true,
         className: "sval-agent-add-input",
         id: "sval-sites-add-input",
         placeholder: "ebay.co.uk",
@@ -718,18 +722,16 @@
       const describe = () => {
         const read = reading();
         confirm.disabled = !read.site;
-        input.setAttribute(
-          "aria-invalid",
-          String(read.error !== "empty" && !read.site)
-        );
-        let words;
+        input.error =
+          read.error !== "empty" && !read.site
+            ? "Enter a site like ebay.co.uk, or paste an address."
+            : "";
+        let words = "";
         if (read.error === "empty") {
           words = "Type a site, or paste an address.";
-        } else if (read.error) {
-          words = "Enter a site like ebay.co.uk, or paste an address.";
-        } else if (scopeOf(read).choice) {
+        } else if (!read.error && scopeOf(read).choice) {
           words = `Covers ${read.host} and every address under it. Everything else comes from ${read.site}.`;
-        } else {
+        } else if (!read.error) {
           words = `Covers ${read.site} and every address under it.`;
         }
         preview.textContent = words;
@@ -1013,10 +1015,7 @@
       });
       for (const exception of lazy.SvalFingerprinting.SITE_EXCEPTIONS) {
         const noteId = `${box.id}-${exception.id}`;
-        const input = this._el("input", {
-          type: "checkbox",
-          className: "sval-switch",
-          role: "switch",
+        const input = this._el("sval-switch", {
           checked: (rule.exceptions ?? []).includes(exception.id),
           ariaLabel: `${exception.label} on ${site}`,
           ariaDescribedby: noteId,

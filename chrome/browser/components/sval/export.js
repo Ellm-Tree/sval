@@ -53,9 +53,6 @@ const SvalExportPage = {
       $(".sval-ex-choices").hidden = complete;
       $(".sval-ex-complete").hidden = !complete;
       $(".sval-ex-history-row").hidden = target.format !== "safari";
-      for (const li of doc.querySelectorAll(".sval-ex-target")) {
-        li.toggleAttribute("data-ticked", li.dataset.key === state.target);
-      }
       exportButton.disabled = !complete && !chosen().any;
     };
     const chosen = () => {
@@ -76,17 +73,6 @@ const SvalExportPage = {
 
     const targets = $(".sval-ex-targets");
     for (const target of args.targets) {
-      const radio = make("input", {
-        type: "radio",
-        name: "target",
-        value: target.key,
-        className: "sval-ex-radio",
-        checked: target.key === state.target,
-      });
-      radio.addEventListener("change", () => {
-        state.target = target.key;
-        sync();
-      });
       const logo =
         target.key === "sval"
           ? make("img", {
@@ -95,20 +81,21 @@ const SvalExportPage = {
               alt: "",
             })
           : SvalImportPicker.logo(doc, target.key, "sval-im-logo");
-      const li = make(
-        "li",
-        { className: "sval-im-source sval-ex-target" },
+      logo.slot = "icon";
+      targets.append(
         make(
-          "label",
-          { className: "sval-im-source-head sval-im-source-label" },
-          radio,
+          "sval-choice-option",
+          { className: "sval-ex-target", value: target.key },
           logo,
-          make("span", { className: "sval-im-source-name" }, target.name)
+          target.name
         )
       );
-      li.dataset.key = target.key;
-      targets.append(li);
     }
+    targets.value = state.target;
+    targets.addEventListener("change", () => {
+      state.target = targets.value;
+      sync();
+    });
 
     const list = $(".sval-ex-workspaces");
     for (const workspace of args.workspaces) {

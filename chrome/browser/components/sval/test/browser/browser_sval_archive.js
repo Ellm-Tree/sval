@@ -322,9 +322,10 @@ add_task(async function another_devices_archived_tab_is_listed_and_restores() {
   Assert.ok(!cell("sval-archived-closed").endsWith("restored"));
 
   const search = doc.getElementById("search-box");
+  // The page's search, as the field runs it once typing pauses.
   const searchFor = text => {
     search.value = text;
-    search.dispatchEvent(new CustomEvent("MozInputSearch:search"));
+    doc.defaultView.searchHistory(text);
   };
   searchFor("nothing like it");
   Assert.equal(ours(), undefined, "a search that matches no title hides it");

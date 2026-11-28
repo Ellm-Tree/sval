@@ -273,7 +273,7 @@
       if (setting.choices) {
         const value = fp.choiceOf(setting);
         note = setting.choices.find(c => c.value === value).note;
-        control = this._el("select", {
+        control = this._el("sval-select", {
           className: "sval-agent-select sval-fp-select",
           ariaLabel: setting.label,
           ariaDescribedby: noteId,
@@ -360,10 +360,7 @@
      */
     _fpSwitch(setting, data, describedBy) {
       const fp = lazy.SvalFingerprinting;
-      const input = this._el("input", {
-        type: "checkbox",
-        className: "sval-switch",
-        role: "switch",
+      const input = this._el("sval-switch", {
         checked: fp.isOn(setting),
         ariaLabel: setting.label,
         ariaDescribedby: describedBy,

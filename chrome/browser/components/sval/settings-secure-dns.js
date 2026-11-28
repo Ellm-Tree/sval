@@ -64,7 +64,7 @@
           items: [
             {
               id: "svalSecureDnsChoice",
-              control: "moz-radio-group",
+              control: "sval-choice",
               controlAttrs: { "aria-label": "Secure DNS" },
               options: CHOICES.map(choice => ({
                 value: choice.value,
@@ -87,11 +87,14 @@
                 {
                   id: "dohProviderSelect",
                   l10nId: "preferences-doh-select-resolver-label",
-                  control: "moz-select",
+                  control: "sval-select",
+                  // Fluent sets on Sval's elements only the attributes
+                  // they name.
+                  controlAttrs: { "data-l10n-attrs": "label" },
                 },
                 {
                   id: "dohCustomProvider",
-                  control: "moz-input-text",
+                  control: "sval-field",
                   l10nId: "preferences-doh-custom-provider-label",
                 },
                 {

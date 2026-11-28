@@ -1,0 +1,28 @@
+Sval: Keep a chrome select's open list inside its window
+
+A select in a chrome document has no browser to constrain its open list
+to, so SelectParentHelper.open cleared the constraint and the list could
+open past the window's edges onto the screen. Sval's popups stay inside
+the window they belong to, so such a list is constrained to its window's
+inner area, as a page's select is to its browser.
+
+diff --git a/toolkit/actors/SelectParent.sys.mjs b/toolkit/actors/SelectParent.sys.mjs
+index 62ba121232..a99ea1463e 100644
+--- a/toolkit/actors/SelectParent.sys.mjs
++++ b/toolkit/actors/SelectParent.sys.mjs
+@@ -343,7 +343,14 @@ export var SelectParentHelper = {
+       browser.constrainPopup(menupopup);
+       browser.style.pointerEvents = "none";
+     } else {
+-      menupopup.setConstraintRect(new win.DOMRect(0, 0, 0, 0));
++      menupopup.setConstraintRect(
++        new win.DOMRect(
++          win.mozInnerScreenX,
++          win.mozInnerScreenY,
++          win.innerWidth,
++          win.innerHeight
++        )
++      );
+     }
+     menupopup.openPopupAtScreenRect(
+       AppConstants.platform == "macosx" ? "selection" : "after_start",

@@ -83,7 +83,7 @@ function choose(doc, mode) {
 }
 
 const entryOf = doc =>
-  sitesCard(doc)?.querySelector("input[data-sval-key='sites-entry']");
+  sitesCard(doc)?.querySelector("sval-field[data-sval-key='sites-entry']");
 
 add_task(async function test_every_site_shows_no_list() {
   await loadExtension();
@@ -145,8 +145,21 @@ add_task(async function test_extension_page_adds_site() {
   choose(doc, "except");
   await until(entryOf.bind(null, doc), "the field for a site showing");
   const entry = entryOf(doc);
-  entry.value = "www.example.org";
-  sitesCard(doc).querySelector("[data-sval-key='sites-add']").click();
+  const add = sitesCard(doc).querySelector("[data-sval-key='sites-add']");
+  await typeInto(entry, "not a site");
+  add.click();
+  await fieldDrawn(entry);
+  Assert.ok(
+    entry.shadowRoot.getElementById("error").checkVisibility(),
+    "something that is no site shows what to type"
+  );
+  Assert.equal(
+    fieldInner(entry).getAttribute("aria-invalid"),
+    "true",
+    "and marks the field"
+  );
+  await typeInto(entry, "www.example.org");
+  EventUtils.synthesizeKey("KEY_Enter", {}, page);
   await until(
     () => SvalExtensionSites.isOff(ID, "example.org"),
     "a typed address turning the extension off on its site"
@@ -166,7 +179,7 @@ add_task(async function test_site_page_lists_extensions() {
       `[data-site-card="extensions"] [data-extension-id="${ID}"]`
     );
   await until(row, "the extension listed on the site's page");
-  const toggle = row().querySelector("input.sval-switch");
+  const toggle = row().querySelector("sval-switch");
   Assert.ok(toggle.checked, "on by default");
   toggle.click();
   await until(
@@ -174,7 +187,7 @@ add_task(async function test_site_page_lists_extensions() {
     "the switch turning the extension off there"
   );
   await until(
-    () => !row().querySelector("input.sval-switch").checked,
+    () => !row().querySelector("sval-switch").checked,
     "and the switch showing off"
   );
 });

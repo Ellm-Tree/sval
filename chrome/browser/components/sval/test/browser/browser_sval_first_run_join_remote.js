@@ -108,13 +108,20 @@ add_task(async function a_join_names_an_smb_or_dropbox_folder() {
   smbButton.click();
   Assert.equal(section.dataset.connecting, "smb", "the SMB panel opens");
   Assert.ok(!smb.hidden, "and shows");
-  const field = name => smb.querySelector(`input[name="${name}"]`);
+  const field = name => smb.querySelector(`sval-field[name="${name}"]`);
   Assert.equal(doc.activeElement, field("host"), "focus is on the server");
-  field("host").value = "nas.local";
-  field("share").value = "Shared";
-  field("folder").value = "Sval";
-  field("user").value = "me";
-  field("password").value = "secret";
+  await typeInto(field("host"), "nas.local");
+  await typeInto(field("share"), "Shared");
+  await typeInto(field("folder"), "Sval");
+  await typeInto(field("user"), "me");
+  await typeInto(field("password"), "secret");
+  Assert.equal(
+    fieldInner(field("password")).type,
+    "password",
+    "the password is hidden as it is typed"
+  );
+  Assert.ok(await pressReveal(field("password")), "the eye shows it");
+  Assert.ok(!(await pressReveal(field("password"))), "and hides it again");
   smb.querySelector(".sval-fr-smb-connect").click();
   const smbRoot = SvalRemoteFolder.smbRoot({
     server: "nas.local",
@@ -140,6 +147,11 @@ add_task(async function a_join_names_an_smb_or_dropbox_folder() {
   Assert.equal(field("host").value, "nas.local", "the server is filled in");
   Assert.equal(field("password").value, "", "the password is not");
   Assert.equal(doc.activeElement, field("password"), "and takes focus");
+  Assert.equal(
+    field("password").shadowRoot.activeElement,
+    fieldInner(field("password")),
+    "in the field's own control"
+  );
   EventUtils.synthesizeKey("KEY_Escape", {}, doc.defaultView);
   Assert.ok(smb.hidden, "Escape closes the panel");
   Assert.equal(shownStep(doc), STEPS.joinFolder, "and keeps the step");

@@ -199,7 +199,22 @@ add_task(async function a_page_prompt_answers_with_its_field() {
     () => doc.activeElement === field,
     "the field has the focus"
   );
-  field.select();
+  Assert.equal(field.localName, "sval-field", "Sval's own field");
+  Assert.equal(
+    field.shadowRoot.activeElement,
+    fieldInner(field),
+    "whose control takes the typing"
+  );
+  Assert.deepEqual(
+    [field.selectionStart, field.selectionEnd],
+    [0, "Ada".length],
+    "with the default selected, so typing replaces it"
+  );
+  Assert.equal(
+    (await accessibleOf(fieldInner(field))).name,
+    "Your name?",
+    "and named by the message"
+  );
   EventUtils.sendString("Grace", doc.defaultView);
   EventUtils.synthesizeKey("KEY_Enter", {}, doc.defaultView);
   Assert.equal(
@@ -263,13 +278,51 @@ add_task(async function a_sign_in_asks_for_both_fields() {
       `${id} is named`
     );
   }
-  doc.getElementById("loginTextbox").value = "ada";
-  doc.getElementById("password1Textbox").value = "pass-marker";
+  const name = doc.getElementById("loginTextbox");
+  const password = doc.getElementById("password1Textbox");
+  await TestUtils.waitForCondition(
+    () => doc.activeElement === name,
+    "the name has the focus"
+  );
+  EventUtils.sendString("ada", doc.defaultView);
+  await typeInto(password, "pass-marker");
+  Assert.equal(
+    fieldInner(password).type,
+    "password",
+    "the password is hidden as it is typed"
+  );
+  Assert.ok(await pressReveal(password), "the eye shows it");
+  Assert.ok(!(await pressReveal(password)), "and hides it again");
   doc.querySelector("dialog").getButton("accept").click();
   const result = await within(asked, 10_000, "the sign-in's answer");
   Assert.ok(result.getProperty("ok"), "OK signs in");
   Assert.equal(result.getProperty("user"), "ada", "with the name");
   Assert.equal(result.getProperty("pass"), "pass-marker", "and the password");
+});
+
+add_task(async function a_question_with_a_box_ticks_it_with_sval_checkbox() {
+  const asked = Services.prompt.asyncConfirmCheck(
+    window.browsingContext,
+    Services.prompt.MODAL_TYPE_INTERNAL_WINDOW,
+    "Close tabs?",
+    "Close every tab in this window?",
+    "Ask me every time",
+    false
+  );
+  const { doc } = await openedSvalDialog();
+  const box = doc.getElementById("checkbox");
+  Assert.equal(box.localName, "sval-checkbox", "the box is Sval's checkbox");
+  Assert.ok(
+    BrowserTestUtils.isVisible(doc.getElementById("checkboxContainer")),
+    "and shows"
+  );
+  Assert.ok(!box.checked, "unticked, as asked");
+  clickLabel(doc.getElementById("checkboxLabel"));
+  await TestUtils.waitForCondition(() => box.checked, "its label ticks it");
+  doc.querySelector("dialog").getButton("accept").click();
+  const result = await within(asked, 10_000, "the question's answer");
+  Assert.ok(result.getProperty("ok"), "OK answers");
+  Assert.ok(result.getProperty("checked"), "with the box ticked");
 });
 
 /**

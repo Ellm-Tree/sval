@@ -40,9 +40,10 @@ async function advance(doc) {
       }
     }
   }
-  const no = section.querySelector(
-    'input[data-setting="defaultBrowser"][value="false"]'
+  const option = section.querySelector(
+    'sval-choice[data-setting="defaultBrowser"] > sval-choice-option[value="false"]'
   );
+  const no = option && choiceRadio(option);
   if (no) {
     no.click();
     Assert.ok(no.checked, "No is chosen for the default browser");
@@ -176,7 +177,9 @@ function kagiNotice(doc) {
  */
 async function firstRunSearch(doc, engine) {
   await TestUtils.waitForCondition(
-    () => shownSection(doc).querySelector(`input[value="${engine}"]`),
+    () =>
+      shownSection(doc).querySelector(`sval-choice-option[value="${engine}"]`)
+        ?.shadowRoot,
     "the engines are drawn"
   );
   pick(doc, engine);

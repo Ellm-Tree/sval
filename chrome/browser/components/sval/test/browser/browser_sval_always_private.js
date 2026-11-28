@@ -215,7 +215,7 @@ add_task(async function a_sites_card_choice_stays_private() {
       '[data-sval-key="site-protections"]'
     );
     Assert.ok(
-      protections.choices.find(([value]) => value === "fingerprinting")[2],
+      protections.options.find(([value]) => value === "fingerprinting")[2],
       "fingerprinting protection can't go off on its own"
     );
 

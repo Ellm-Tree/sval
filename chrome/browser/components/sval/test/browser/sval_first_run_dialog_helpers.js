@@ -103,12 +103,13 @@ async function untickImports(doc) {
  * @param {Document} doc The dialog's document.
  */
 function declineDefaultBrowser(doc) {
-  const no = shownSection(doc).querySelector(
-    'input[data-setting="defaultBrowser"][value="false"]'
+  const option = shownSection(doc).querySelector(
+    'sval-choice[data-setting="defaultBrowser"] > sval-choice-option[value="false"]'
   );
-  if (!no) {
+  if (!option) {
     return;
   }
+  const no = choiceRadio(option);
   no.click();
   Assert.ok(no.checked, "No is chosen for the default browser");
 }

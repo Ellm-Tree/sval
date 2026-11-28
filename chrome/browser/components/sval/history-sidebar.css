@@ -17,14 +17,20 @@
     --focus-outline-color: var(--sval-accent);
   }
 
-  /* A pill on a wash, as the address field and Settings' fields are. */
+  /* The search field (`sval-field`,
+   * history-sidebar-search-sval-field.patch): a pill on a wash, as the
+   * panel's search is. */
   #search-box {
-    --input-text-min-height: var(--size-item-large, 32px);
-    --input-text-border-radius: var(--border-radius-circle);
-    --input-text-border-color: transparent;
-    --input-text-background-color: var(--background-color-dimmed);
-    --input-text-color: inherit;
+    --sval-field-border: transparent;
+    --sval-field-fill: var(--background-color-dimmed);
+    --sval-field-ink: currentColor;
   }
+}
+
+/* The search field as tall as the rows, in the sidebar's type. */
+#search-box {
+  --sval-field-height: var(--size-item-large, 32px);
+  --sval-field-font-size: 1em;
 }
 
 #sidebar-search-container {
@@ -169,59 +175,36 @@
 /* "This Workspace" and "All Workspaces": two segments on a track, the chosen
  * one raised, as the Downloads panel's switch is (sval-downloads.css). */
 #sval-history-views {
-  display: grid;
-  /* Shares that shrink below their labels, so a narrow sidebar ends each
-     label in an ellipsis rather than widening the page past its edge. */
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-xxsmall);
   margin: 0 var(--space-small) var(--space-small);
-  padding: var(--space-xxsmall);
-  border-radius: var(--border-radius-circle);
-  background-color: var(--background-color-dimmed);
+  --sval-choice-track-width: 100%;
+  --sval-choice-track-padding: var(--space-xxsmall);
+  --sval-choice-track-fill: var(--background-color-dimmed);
+  --sval-choice-track-edge-width: 0;
+  --sval-choice-segment-gap: var(--space-xxsmall);
+  --sval-choice-segment-height: var(--size-item-medium);
+  --sval-choice-segment-padding-inline: var(--space-small);
+  --sval-choice-segment-font-weight: normal;
+  --sval-choice-segment-hover-fill: transparent;
+  --sval-choice-segment-on-fill: var(--background-color-box);
+  --sval-choice-segment-on-ink: var(--text-color);
+  --sval-choice-segment-on-weight: var(--font-weight-bold);
+  --sval-choice-segment-on-shadow: var(--box-shadow-level-1);
+  --sval-choice-ink: var(--text-color-deemphasized);
+  --sval-choice-font-size: inherit;
+  --sval-choice-focus-outline: var(--focus-outline-width) solid var(--focus-outline-color);
+  --sval-choice-focus-outline-offset: calc(-1 * var(--focus-outline-width));
 
   &[hidden] {
     display: none;
   }
 }
 
-.sval-history-view {
-  appearance: none;
-  min-height: var(--size-item-medium);
-  margin: 0;
-  padding-inline: var(--space-small);
+/* Shares that shrink below their labels, so a narrow sidebar ends each
+ * label in an ellipsis rather than widening the page past its edge. */
+.sval-history-view::part(label) {
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
-  border: 0;
-  border-radius: var(--border-radius-circle);
-  background-color: transparent;
-  color: var(--text-color-deemphasized);
-  font: inherit;
-  cursor: pointer;
-
-  &[aria-checked="true"] {
-    background-color: var(--background-color-box);
-    box-shadow: var(--box-shadow-level-1);
-    color: inherit;
-    font-weight: var(--font-weight-bold);
-  }
-
-  &:focus-visible {
-    outline: var(--focus-outline-width) solid var(--focus-outline-color);
-    outline-offset: calc(-1 * var(--focus-outline-width));
-  }
-}
-
-/* The system's own colours mark the chosen segment. */
-@media (prefers-contrast) or (forced-colors) {
-  .sval-history-view {
-    color: var(--button-text-color);
-
-    &[aria-checked="true"] {
-      background-color: var(--color-accent-primary-selected);
-      color: var(--text-color-accent-primary-selected);
-    }
-  }
 }
 
 /* The tabs Sval archived (idle-tab archive spec §7.3): the workspace each

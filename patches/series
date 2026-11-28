@@ -287,6 +287,7 @@ linux-desktop-id.patch
 native-messaging-manifests.patch
 apple-passwords-manifest.patch
 a11y-checks-roving-treeitem.patch
+a11y-checks-roving-sval-choice.patch
 app-name.patch
 windows-own-progids.patch
 mac-helper-identity.patch
@@ -485,3 +486,7 @@ remove-site-data-list.delete
 widevine-host-verification.patch
 popup-window-shape.patch
 settings-search-sval-field.patch
+add-ons-search-sval-field.patch
+history-sidebar-search-sval-field.patch
+setting-control-sval-options.patch
+select-dropdown-in-window.patch

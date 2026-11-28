@@ -34,7 +34,8 @@ const { makeTempDir, tempPath } = ChromeUtils.importESModule(
             restoreFixtureFavorites, rgbaOf, runCommandLine, useUpdateChannel,
             viewingAGroupedTab, writesSetup, chooseNewWorkspace, chooseNewGroup,
             nodeNamed, noOtherBrowsers, keyCopyIn, fieldInner, typeInto,
-            pickOption, fieldDrawn, clickLabel */
+            pickOption, fieldDrawn, clickLabel, pressReveal, choiceDrawn,
+            choiceRadio, choiceOption, pickChoice */
 
 const { SvalWindowWorkspace } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalWindowWorkspace.sys.mjs"
@@ -1492,10 +1493,10 @@ async function clickInDialog(el, what) {
     `${what} is shown and enabled`
   );
   const rect = el.getBoundingClientRect();
-  const hit = el.ownerDocument.elementFromPoint(
-    rect.left + rect.width / 2,
-    rect.top + rect.height / 2
-  );
+  // A control in a shadow root is hit in its own tree.
+  const hit = el
+    .getRootNode()
+    .elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
   Assert.ok(hit === el || el.contains(hit), `${what} is in front`);
   // Sent to the browser window over the page's frame, so the window's own
   // hit test finds the target.
@@ -3345,6 +3346,93 @@ function clickLabel(label, options = {}) {
   AccessibilityUtils.setEnv({ mustHaveAccessibleRule: false });
   EventUtils.synthesizeMouseAtCenter(label, options, label.documentGlobal);
   AccessibilityUtils.resetEnv();
+}
+
+/**
+ * Presses the eye of a password `sval-field`, the reveal button a chrome
+ * document's password field draws at its inline end
+ * (`TextControlElement::CreateButton`, drawn by `sval-field.css`), and
+ * resolves once the field shows or hides its text. The button is native
+ * anonymous content, so the press goes to its place in the field. Gecko
+ * keeps it out of the Tab order, so the accessibility checks' focusable
+ * rule is off for the one press.
+ *
+ * @param {Element} field A `sval-field` of type password.
+ * @returns {Promise<boolean>} Whether the field shows its text.
+ */
+async function pressReveal(field) {
+  await fieldDrawn(field);
+  const inner = fieldInner(field);
+  const before = inner.revealPassword;
+  const win = field.documentGlobal;
+  const style = win.getComputedStyle(inner);
+  const rect = inner.getBoundingClientRect();
+  // The eye is 16px wide, inside the end padding and border.
+  const x =
+    rect.width -
+    parseFloat(style.borderInlineEndWidth) -
+    parseFloat(style.paddingInlineEnd) -
+    8;
+  AccessibilityUtils.setEnv({ focusableRule: false });
+  EventUtils.synthesizeMouse(inner, x, rect.height / 2, {}, win);
+  AccessibilityUtils.resetEnv();
+  await TestUtils.waitForCondition(
+    () => inner.revealPassword !== before,
+    "the eye's press showing or hiding the password"
+  );
+  return inner.revealPassword;
+}
+
+/**
+ * Resolves once `choice` and each of its options have drawn.
+ *
+ * @param {Element} choice A `sval-choice`.
+ */
+async function choiceDrawn(choice) {
+  await fieldDrawn(choice);
+  for (const option of choice.options) {
+    await fieldDrawn(option);
+  }
+  await fieldDrawn(choice);
+}
+
+/**
+ * The native radio a `sval-choice-option` draws, which takes the focus, the
+ * keys, the click and the accessible state.
+ *
+ * @param {Element} option
+ * @returns {HTMLInputElement}
+ */
+function choiceRadio(option) {
+  return option.shadowRoot.querySelector("#radio");
+}
+
+/**
+ * The option of `choice` whose value is `value`.
+ *
+ * @param {Element} choice A `sval-choice`.
+ * @param {string} value
+ * @returns {Element}
+ */
+function choiceOption(choice, value) {
+  const option = choice.options.find(o => o.value === value);
+  Assert.ok(option, `${choice.id || "the choice"} offers ${value}`);
+  return option;
+}
+
+/**
+ * Chooses `value` in `choice` as a person's click on its option does.
+ *
+ * @param {Element} choice A `sval-choice`.
+ * @param {string} value
+ */
+async function pickChoice(choice, value) {
+  await choiceDrawn(choice);
+  const radio = choiceRadio(choiceOption(choice, value));
+  Assert.ok(radio.checkVisibility(), `${value}'s radio shows to be clicked`);
+  radio.scrollIntoView({ block: "nearest" });
+  EventUtils.synthesizeMouseAtCenter(radio, {}, choice.documentGlobal);
+  await choiceDrawn(choice);
 }
 
 /**

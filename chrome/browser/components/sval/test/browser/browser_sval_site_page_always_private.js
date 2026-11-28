@@ -127,7 +127,7 @@ add_task(async function the_permissions_card_shows_values_as_text() {
   const value = () => ui.byKey(`site-perm:https://alerts.${SITE}:camera`);
   await until(value, "the subdomain's camera row");
   const card = ui.doc.querySelector('[data-site-card="permissions"]');
-  ok(!card.querySelector("select, sval-choice-pill"), "no choices");
+  ok(!card.querySelector("select, sval-select"), "no choices");
   ok(!card.querySelector("button, sval-button"), "no ×");
   is(value().dataset.value, String(SitePermissions.ALLOW), "the value as text");
 });

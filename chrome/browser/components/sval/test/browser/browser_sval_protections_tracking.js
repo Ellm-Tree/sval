@@ -196,7 +196,7 @@ add_task(async function the_rest_is_in_privacy_and_protection() {
 
   const group = ui.pane.querySelector('setting-group[groupid="svalCookies"]');
   const cookies = await TestUtils.waitForCondition(
-    () => group.querySelector("moz-select#svalCookieBehavior"),
+    () => group.querySelector("sval-select#svalCookieBehavior"),
     "the cookie choice is drawn"
   );
   Assert.ok(

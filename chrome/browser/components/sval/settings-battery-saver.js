@@ -43,7 +43,7 @@
           items: [
             {
               id: SETTING_ID,
-              control: "moz-radio-group",
+              control: "sval-choice",
               controlAttrs: { label: "Turn on Battery Saver" },
               options: [
                 {
@@ -92,7 +92,7 @@
       await group.updateComplete;
       group.scrollIntoView();
       group
-        .querySelector(`#setting-control-${SETTING_ID} moz-radio-group`)
+        .querySelector(`#setting-control-${SETTING_ID} sval-choice`)
         ?.focus();
     },
   };

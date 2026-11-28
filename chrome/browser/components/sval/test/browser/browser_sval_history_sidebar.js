@@ -285,13 +285,24 @@ add_task(async function every_view_shows_when_each_page_was_visited() {
   }
   await viewBy(doc, "bysite");
   const search = doc.getElementById("search-box");
-  search.value = "History";
-  search.dispatchEvent(new CustomEvent("MozInputSearch:search"));
+  Assert.equal(search.localName, "sval-field", "the search is Sval's field");
+  Assert.equal(search.type, "search", "a search");
+  let before = tree.view;
+  await typeInto(search, "History");
+  await TestUtils.waitForCondition(
+    () => tree.view !== before,
+    "typing searches once it pauses"
+  );
   const { index } = await pageRow();
   Assert.ok(!date.hidden, "a search has the date column");
   Assert.notEqual(tree.view.getCellText(index, column()), "", "and says when");
-  search.value = "";
-  search.dispatchEvent(new CustomEvent("MozInputSearch:search"));
+  before = tree.view;
+  EventUtils.synthesizeKey("KEY_Escape", {}, doc.defaultView);
+  Assert.equal(search.value, "", "Escape empties the search");
+  await TestUtils.waitForCondition(
+    () => tree.view !== before,
+    "and lists every page again"
+  );
   await viewBy(doc, "byday");
   await hideHistory();
 });

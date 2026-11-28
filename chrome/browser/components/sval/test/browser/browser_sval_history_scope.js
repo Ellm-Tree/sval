@@ -143,19 +143,15 @@ function cellOf(tree, url, id) {
 }
 
 const segment = (doc, all) =>
-  doc.querySelector(`#${SCOPE_SWITCH_ID} [data-all="${all}"]`);
+  doc.querySelector(`#${SCOPE_SWITCH_ID} > sval-choice-option[value="${all}"]`);
 
 /**
- * Clicks the "All Workspaces" segment. The switch keeps a roving tabindex,
- * so the segment not chosen is reached with the arrow keys, which the
- * accessibility checks' tabindex rule does not know.
+ * Clicks the "All Workspaces" segment.
  *
  * @param {Document} doc
  */
 function showAll(doc) {
-  AccessibilityUtils.setEnv({ nonNegativeTabIndexRule: false });
   segment(doc, true).click();
-  AccessibilityUtils.resetEnv();
 }
 
 add_setup(async function () {
@@ -176,7 +172,15 @@ add_task(
     atTaskEnd(() => PlacesUtils.history.clear());
     const { doc, tree } = await showHistory();
 
-    Assert.equal(segment(doc, false).getAttribute("aria-checked"), "true");
+    const views = doc.getElementById(SCOPE_SWITCH_ID);
+    await choiceDrawn(views);
+    Assert.equal(views.look, "segments", "the switch is a track");
+    Assert.equal(
+      (await accessibleOf(fieldInner(views))).name,
+      "Show history from",
+      "named for what it chooses"
+    );
+    Assert.ok(segment(doc, false).checked, "on This Workspace");
     await TestUtils.waitForCondition(
       () => listed(tree).length === 2,
       "this workspace's pages and those of none"
@@ -195,7 +199,7 @@ add_task(
       "All Workspaces lists every page"
     );
     Assert.deepEqual(listed(tree), [HERE, THERE, BEFORE], "newest first");
-    Assert.equal(segment(doc, true).getAttribute("aria-checked"), "true");
+    Assert.ok(segment(doc, true).checked);
     Assert.ok(!column.element.hidden, "with the workspace column");
     await TestUtils.waitForCondition(
       () => cellOf(tree, THERE, WORKSPACE_COLUMN_ID) === "Research",
@@ -295,11 +299,7 @@ add_task(async function showing_another_workspace_lists_its_history() {
     () => listed(tree).length === 1 && listed(tree)[0] === THERE,
     "the window's other workspace lists its own"
   );
-  Assert.equal(
-    segment(doc, false).getAttribute("aria-checked"),
-    "true",
-    "back on This Workspace"
-  );
+  Assert.ok(segment(doc, false).checked, "back on This Workspace");
 });
 
 add_task(async function a_private_window_lists_every_page_with_no_switch() {

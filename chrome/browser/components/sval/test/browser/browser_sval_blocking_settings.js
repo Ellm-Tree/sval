@@ -80,7 +80,7 @@ async function openBlocking() {
  * @returns {HTMLInputElement} the level radio with that value.
  */
 const levelRadio = (ui, value) =>
-  ui.card.querySelector(`input[name="sval-blocking-level"][value="${value}"]`);
+  choiceRadio(choiceOption(ui.byId("sval-blocking-level"), value));
 
 /**
  * @param {object} ui From `openBlocking`.
@@ -89,16 +89,14 @@ const levelRadio = (ui, value) =>
 const listRows = ui => [
   ...ui
     .byId("sval-blocking-lists")
-    .querySelectorAll('[role="listitem"][data-sval-list]'),
+    .querySelectorAll("sval-list > sval-row[data-sval-list]"),
 ];
 
 add_task(async function levels_render_and_curated_lists_are_read_only() {
   await atBalanced();
   const ui = await openBlocking();
   Assert.deepEqual(
-    [...ui.card.querySelectorAll('input[name="sval-blocking-level"]')].map(
-      radio => radio.value
-    ),
+    ui.byId("sval-blocking-level").options.map(option => option.value),
     SvalBlocking.LEVELS,
     "every level has a radio"
   );
@@ -111,7 +109,7 @@ add_task(async function levels_render_and_curated_lists_are_read_only() {
     "the rows are Balanced's lists"
   );
   Assert.ok(
-    rows.every(row => !row.querySelector('input[role="switch"]')),
+    rows.every(row => !row.querySelector("sval-switch")),
     "and none can be switched"
   );
   Assert.ok(ui.byId("sval-blocking-customize"), "Customize lists is offered");
@@ -146,11 +144,11 @@ add_task(async function an_edit_under_balanced_switches_to_custom_with_undo() {
 
   // Every list Sval knows is drawn now, each with a switch.
   const first = lists.querySelector(
-    `input[role="switch"][data-sval-list="${balanced[0]}"]`
+    `sval-switch[data-sval-list="${balanced[0]}"]`
   );
   Assert.ok(first?.checked, "a Balanced list starts on");
   Assert.equal(
-    lists.querySelectorAll('input[role="switch"]').length,
+    lists.querySelectorAll("sval-switch").length,
     SvalBlocking.catalog().length,
     "every known list has a switch"
   );
@@ -423,7 +421,7 @@ add_task(async function the_keyboard_keeps_its_place_in_the_lists() {
   const switchOf = () =>
     ui
       .byId("sval-blocking-lists")
-      .querySelector(`input[role="switch"][data-sval-list="${id}"]`);
+      .querySelector(`sval-switch[data-sval-list="${id}"]`);
   switchOf().focus();
   EventUtils.synthesizeKey(" ", {}, ui.page);
   await TestUtils.waitForCondition(
@@ -440,7 +438,6 @@ add_task(async function the_keyboard_keeps_its_place_in_the_lists() {
 add_task(async function undo_hands_focus_to_the_level_it_restored() {
   await atBalanced();
   const ui = await openBlocking();
-  const doc = ui.page.document;
   await focusPage(ui);
   ui.byId("sval-blocking-customize").click();
   let undo;
@@ -455,7 +452,9 @@ add_task(async function undo_hands_focus_to_the_level_it_restored() {
     "Undo goes back to Balanced"
   );
   await TestUtils.waitForCondition(
-    () => doc.activeElement === levelRadio(ui, "balanced"),
+    () =>
+      levelRadio(ui, "balanced").getRootNode().activeElement ===
+      levelRadio(ui, "balanced"),
     "and focus goes to Balanced's radio"
   );
 });

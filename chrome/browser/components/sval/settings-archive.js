@@ -76,7 +76,7 @@
               items: [
                 {
                   id: "svalAutoArchiveAfter",
-                  control: "moz-select",
+                  control: "sval-select",
                   controlAttrs: { label: "After" },
                   options: ARCHIVE_TIMES.map(time => ({
                     value: time.value,
@@ -87,7 +87,7 @@
             },
             {
               id: "svalArchiveRetention",
-              control: "moz-select",
+              control: "sval-select",
               controlAttrs: { label: "Keep archived tabs for" },
               options: RETENTION_DAYS.map(days => ({
                 value: String(days),

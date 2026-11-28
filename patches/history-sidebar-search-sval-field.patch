@@ -1,0 +1,71 @@
+Sval: Draw the History sidebar's search box as a sval-field
+
+The History sidebar is a Sval surface (SvalHistorySidebar), so a Firefox
+style on one of its controls is a bug. sval-field draws the search box
+with Sval's roles, which the page loads for it. A sval-field fires input
+as each key lands, so the sidebar searches once typing pauses, as it did
+on moz-input-search's search event. The field takes no aria-controls: an
+ARIA attribute on the host would give it an accessible of its own.
+
+diff --git a/browser/components/places/content/historySidebar.js b/browser/components/places/content/historySidebar.js
+index 3fd5a8c75a..1597a76f0b 100644
+--- a/browser/components/places/content/historySidebar.js
++++ b/browser/components/places/content/historySidebar.js
+@@ -53,9 +53,14 @@ window.addEventListener("load", () => {
+   );
+ 
+   gSearchBox = document.getElementById("search-box");
+-  gSearchBox.addEventListener("MozInputSearch:search", () =>
+-    searchHistory(gSearchBox.value)
+-  );
++  // Sval: the search box is a sval-field, which fires input as each key
++  // lands. The list is searched once typing pauses, as moz-input-search
++  // waited to.
++  let searchTimer = null;
++  gSearchBox.addEventListener("input", () => {
++    clearTimeout(searchTimer);
++    searchTimer = setTimeout(() => searchHistory(gSearchBox.value), 500);
++  });
+ 
+   let viewButton = document.getElementById("viewButton");
+   gHistoryGrouping = viewButton.getAttribute("selectedsort");
+diff --git a/browser/components/places/content/historySidebar.xhtml b/browser/components/places/content/historySidebar.xhtml
+index 50b17ef785..cd2b8270f8 100644
+--- a/browser/components/places/content/historySidebar.xhtml
++++ b/browser/components/places/content/historySidebar.xhtml
+@@ -20,6 +20,10 @@
+   <script src="chrome://browser/content/contentTheme.js"/>
+   <script src="chrome://browser/content/places/places-tree.js"/>
+   <script src="chrome://global/content/editMenuOverlay.js"/>
++  <html:script
++    type="module"
++    src="chrome://browser/content/sval/elements/sval-field.mjs"
++  />
+ 
+   <linkset>
+     <html:link
+@@ -31,6 +35,10 @@
+       href="chrome://browser/content/usercontext/usercontext.css"
+     />
+     <html:link rel="stylesheet" href="chrome://global/skin/global.css" />
++    <html:link
++      rel="stylesheet"
++      href="chrome://browser/content/sval/sval-roles.css"
++    />
+     <html:link
+       rel="stylesheet"
+       href="chrome://browser/skin/places/tree-icons.css"
+@@ -57,10 +65,10 @@
+ #include bookmarksHistoryTooltip.inc.xhtml
+ 
+   <hbox id="sidebar-search-container">
+-    <html:moz-input-search id="search-box"
++    <html:sval-field id="search-box"
++        type="search"
+         data-l10n-id="places-history-search"
+-        data-l10n-attrs="placeholder"
+-        aria-controls="historyTree"/>
++        data-l10n-attrs="placeholder"/>
+     <button id="viewButton" style="min-width:0px !important;" type="menu"
+             data-l10n-id="places-view" selectedsort="day"
+             persist="selectedsort">

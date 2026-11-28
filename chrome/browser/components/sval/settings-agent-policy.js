@@ -290,31 +290,30 @@
       const id = agent.agentId;
       const current = lazy.defaultOf(policy);
 
-      const choices = this._el("div", { className: "sval-agent-defaults" });
-      for (const [value, { label }] of Object.entries(AGENT_LEVELS)) {
-        const radio = this._el("input", {
-          type: "radio",
+      const legendId = `sval-agent-default-legend-${id}`;
+      const choices = this._choice(
+        {
+          className: "sval-agent-defaults",
           name: `sval-agent-default-${id}`,
-          value,
-          checked: value === current,
-          dataset: { svalKey: `default:${id}:${value}` },
-        });
-        radio.addEventListener("change", () =>
-          this._changePolicy(store => store.setDefault(id, value))
-        );
-        choices.append(
+          ariaLabelledby: legendId,
+        },
+        Object.entries(AGENT_LEVELS).map(([value, { label }]) =>
           this._el(
-            "label",
-            { className: "sval-agent-default" },
-            radio,
+            "sval-choice-option",
+            { value, dataset: { svalKey: `default:${id}:${value}` } },
             this._el("span", {
+              slot: "icon",
               className: "sval-level-dot",
               dataset: { level: value },
             }),
-            this._el("span", {}, label)
+            label
           )
-        );
-      }
+        ),
+        current
+      );
+      choices.addEventListener("change", () =>
+        this._changePolicy(store => store.setDefault(id, choices.value))
+      );
       const { label, what } = AGENT_LEVELS[current];
       let unasked = "";
       if (current !== "blocked") {
@@ -325,7 +324,7 @@
       const defaults = this._el(
         "fieldset",
         { className: "sval-agent-fieldset", ariaDescribedby: noteId },
-        this._el("legend", {}, "Every site"),
+        this._el("legend", { id: legendId }, "Every site"),
         choices,
         this._el(
           "p",
@@ -361,7 +360,9 @@
           undo: null,
         };
         this._redrawAgents();
-        this._els.agentCards.querySelector(".sval-agent-adding input")?.focus();
+        this._els.agentCards
+          .querySelector(".sval-agent-adding sval-field")
+          ?.focus();
       });
 
       const rules = this._el(
@@ -444,31 +445,24 @@
      */
     _agentPageTools(id, policy) {
       const current = lazy.pageToolsSettingOf(policy);
-      const choices = this._el("div", {
-        className: "sval-agent-defaults sval-agent-page-tools",
-        role: "radiogroup",
-        ariaLabel: "Site tools for this agent",
-      });
-      for (const [value, { label }] of Object.entries(AGENT_PAGE_TOOLS)) {
-        const radio = this._el("input", {
-          type: "radio",
+      const choices = this._choice(
+        {
+          className: "sval-agent-defaults sval-agent-page-tools",
           name: `sval-agent-page-tools-${id}`,
-          value,
-          checked: value === current,
-          dataset: { svalKey: `page-tools:${id}:${value}` },
-        });
-        radio.addEventListener("change", () =>
-          this._changePolicy(store => store.setPageTools(id, value))
-        );
-        choices.append(
+          ariaLabel: "Site tools for this agent",
+        },
+        Object.entries(AGENT_PAGE_TOOLS).map(([value, { label }]) =>
           this._el(
-            "label",
-            { className: "sval-agent-default" },
-            radio,
-            this._el("span", {}, label)
+            "sval-choice-option",
+            { value, dataset: { svalKey: `page-tools:${id}:${value}` } },
+            label
           )
-        );
-      }
+        ),
+        current
+      );
+      choices.addEventListener("change", () =>
+        this._changePolicy(store => store.setPageTools(id, choices.value))
+      );
       const { label, what } = AGENT_PAGE_TOOLS[current];
       return this._el(
         "fieldset",
@@ -533,8 +527,9 @@
      */
     _ruleTools(id, policy) {
       const view = this._agentView;
-      const search = this._el("input", {
+      const search = this._el("sval-field", {
         type: "search",
+        size: "compact",
         className: "sval-agent-search",
         placeholder: "Find a site",
         ariaLabel: "Find a site rule",
@@ -552,7 +547,7 @@
           policy
         );
       });
-      const filter = this._el("select", {
+      const filter = this._el("sval-select", {
         className: "sval-agent-select",
         ariaLabel: "Show rules",
         dataset: { svalKey: `filt:${id}` },
@@ -643,9 +638,8 @@
           : matches.slice(0, AGENT_RULES_SHOWN);
 
       wrap.textContent = "";
-      const table = this._el("div", {
-        className: "sval-agent-table sval-rule-list",
-        role: "list",
+      const table = this._el("sval-list", {
+        className: "sval-rule-list",
         ariaLabel: "Sites with their own rules",
       });
       for (const [index, site] of shown.entries()) {
@@ -852,7 +846,7 @@
       );
       const tools = this._showsSiteTools(policy);
 
-      const access = this._el("select", {
+      const access = this._el("sval-select", {
         className: "sval-agent-select",
         ariaLabel: `Access for ${site}`,
         dataset: { svalKey: `level:${id}:${site}` },
@@ -1034,10 +1028,10 @@
       );
 
       return this._el(
-        "div",
+        "sval-row",
         {
           className: `sval-agent-rule${isNew ? " sval-agent-rule-new" : ""}`,
-          role: "listitem",
+          level: nested ? 2 : 1,
           dataset: nested ? { host: site } : {},
         },
         toggle,
@@ -1059,7 +1053,7 @@
     _toolSiteSelect(id, policy, site) {
       const value = ownToolSite(policy, site) ?? "";
       const blocked = lazy.levelFor(policy, site).level === "blocked";
-      const select = this._el("select", {
+      const select = this._el("sval-select", {
         className: "sval-agent-select sval-agent-tool-site",
         ariaLabel: `Site tools on ${site}`,
         disabled: blocked,
@@ -1231,7 +1225,7 @@
     _fileSelect(id, policy, site, kind, label) {
       const value = ownFilePermission(policy, kind, site) ?? "";
       const folders = kind === "uploads" ? ownUploadFolders(policy, site) : [];
-      const select = this._el("select", {
+      const select = this._el("sval-select", {
         className: "sval-agent-select sval-agent-file",
         ariaLabel: `${label} on ${site}`,
         title: folders.map(f => f.path).join("\n"),
@@ -1287,7 +1281,7 @@
       if (apps === "deny") {
         value = "deny";
       }
-      const select = this._el("select", {
+      const select = this._el("sval-select", {
         className: "sval-agent-select sval-agent-file",
         ariaLabel: `Apps on ${site}`,
         title: schemes.join("\n"),
@@ -1327,7 +1321,7 @@
         role: "list",
       });
       for (const scheme of schemes) {
-        const select = this._el("select", {
+        const select = this._el("sval-select", {
           className: "sval-agent-select sval-agent-file sval-agent-chip-select",
           ariaLabel: `${scheme} links from ${site}`,
           dataset: {
@@ -1479,8 +1473,9 @@
      */
     _addRow(id, policy, sites) {
       const adding = this._agentView.adding;
-      const input = this._el("input", {
-        type: "text",
+      const input = this._el("sval-field", {
+        size: "compact",
+        mono: true,
         className: "sval-agent-add-input",
         id: `sval-agent-add-input-${id}`,
         placeholder: "ebay.co.uk",
@@ -1488,7 +1483,7 @@
         value: adding.text,
         dataset: { svalKey: `adding:${id}` },
       });
-      const level = this._el("select", {
+      const level = this._el("sval-select", {
         className: "sval-agent-select",
         ariaLabel: "Level for the new site",
         dataset: { svalKey: `adding-level:${id}` },
@@ -1499,7 +1494,7 @@
         }
       }
       level.value = adding.level;
-      const scopeSelect = this._el("select", {
+      const scopeSelect = this._el("sval-select", {
         className: "sval-agent-select sval-agent-add-scope",
         ariaLabel: "Applies to",
         dataset: { svalKey: `adding-scope:${id}` },
@@ -1553,10 +1548,10 @@
             this._agentView.adding?.scope === "site" ? "site" : "host";
         }
         confirm.disabled = !can;
-        input.setAttribute(
-          "aria-invalid",
-          String(read.error !== "empty" && !can)
-        );
+        input.error =
+          read.error && read.error !== "empty"
+            ? "Enter a site like ebay.co.uk, or paste an address."
+            : "";
         preview.textContent = "";
         preview.dataset.tone =
           read.error && read.error !== "empty" ? "problem" : "";
@@ -1567,8 +1562,9 @@
           preview.dataset.reading = "empty";
           words = "Type a site, or paste an address from the agent's tab.";
         } else if (read.error) {
+          // The field shows what is wrong.
           preview.dataset.reading = "invalid";
-          words = "Enter a site like ebay.co.uk, or paste an address.";
+          words = "";
         } else if (exists) {
           preview.dataset.reading = "exists";
           const held = policy.sites?.[name];

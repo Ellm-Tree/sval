@@ -87,15 +87,17 @@ menupopup:not([sval-stem]) {
  * compositor's blur (`nsWindow::SetMicaBackdrop`), which fills the popup's
  * whole surface in a rectangle. Each backdrop covers the popup window's
  * whole area, so the room for a drawn shadow goes with the shadow. The
- * text keeps the colours the window solves for itself. A menulist's popup
- * belongs to its field and stays solid, and so does every menu on a
+ * text keeps the colours the window solves for itself. A dropdown's list
+ * is see-through as the window's other menus are. A web page's `<select>`
+ * whose author coloured its options stays solid in those colours
+ * (`[customoptionstyling]`, `SelectParent`), and so does every menu on a
  * Windows without the popups' backdrop (`WinUtils::MicaPopupsEnabled`). A
  * menu that grows from its button keeps its stem, and the backdrop takes
  * the stem's shape in place of the window's (`SvalStem`,
  * `nsIWidget::SetWindowShape`), with no edge or shadow drawn round it. */
 @media (not (forced-colors)) and ((-moz-platform: macos) or (-moz-platform: linux) or (-moz-windows-mica-popups)) {
   /* With an id's weight, over a menu's own shadow (the Workspace menu's). */
-  :root[data-sval-translucent] menupopup:not(menulist > menupopup, #sval-menu-weight) {
+  :root[data-sval-translucent] menupopup:not([customoptionstyling], #sval-menu-weight) {
     --panel-background-color: var(--sval-tint-accent);
     --sval-menu-bg: var(--sval-tint-accent);
     --sval-stem-edge: transparent;
@@ -118,7 +120,11 @@ menupopup:not([sval-stem]) {
 
 /* ------------------------------------------------------------ Sval's menus */
 
-menupopup[sval-menu] {
+/* A Sval menu, and every dropdown's open list: a XUL menulist's popup, and
+   an HTML `<select>`'s, which Gecko draws as `#ContentSelectDropdown` in
+   its top window (`SelectParent`), `sval-select` and `moz-select`
+   included. */
+:is(menupopup[sval-menu], menulist > menupopup) {
   --sval-menu-surface: var(--sval-menu-bg, var(--sval-raised));
   --sval-menu-text: var(--sval-menu-ink, var(--sval-ink-body));
   --sval-menu-border: var(--sval-menu-edge, var(--sval-border));
@@ -439,6 +445,58 @@ menupopup[sval-menu] {
       }
     }
   }
+}
+
+/* A dropdown's list marks its chosen row with a check, in a gutter every
+   row keeps so the words line up, as a macOS menu marks its checked item.
+   Gecko sets `selected` on the chosen row (`SelectParent`, `menulist`). */
+menulist > menupopup:not([needsgutter]) > :is(menuitem, menucaption) {
+  padding-inline-start: 0;
+
+  &::before {
+    content: "\2713";
+    display: inline-block;
+    vertical-align: middle;
+    line-height: 0;
+    visibility: hidden;
+    padding-inline: var(--space-xsmall, 4px);
+    font-weight: var(--font-weight-bold, 700);
+  }
+}
+
+menulist > menupopup > menuitem[selected="true"]::before {
+  visibility: inherit;
+}
+
+/* A select's list takes the window's scheme and a menu's type, as a Sval
+   menu does. `SelectParent` gives it the page's scheme inline and each row
+   the select's font, by rules of its own with an id's weight; a web page's
+   select whose author styled it keeps those (`[customoptionstyling]`). */
+#ContentSelectDropdown > menupopup:not([customoptionstyling]) {
+  color-scheme: inherit !important;
+
+  > :is(menuitem, menucaption):not([customoptionstyling]) {
+    font: inherit;
+  }
+}
+
+/* A select's rows take a Sval menu's padding. Windows' theme pads them, and
+   their words, by rules with an id's weight (`#ContentSelectDropdown` in
+   `global.css`), which outweigh the menu's own. */
+#ContentSelectDropdown > menupopup > :is(menuitem, menucaption) {
+  padding: var(--sval-menu-item-padding);
+
+  > .menu-text {
+    padding-block: 0;
+  }
+}
+
+:root[data-sval-ink="light"] #ContentSelectDropdown {
+  color-scheme: dark;
+}
+
+:root[data-sval-ink="dark"] #ContentSelectDropdown {
+  color-scheme: light;
 }
 
 /* A panel's look (`look: "panel"`), as the Workspace and Favorites menus

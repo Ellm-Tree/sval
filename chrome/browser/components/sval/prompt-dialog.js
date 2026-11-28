@@ -7,8 +7,8 @@
  * `CommonDialog` does the work for both: it reads the property bag the
  * opener passes, fills the parts this page names by the common dialog's
  * ids, sets the answer on the bag and notifies `common-dialog-loaded`, as
- * the common dialog does. This page gives it `sval-button`s and plain fields
- * in place of the XUL dialog's, and presses them as the XUL dialog does:
+ * the common dialog does. This page gives it Sval's buttons, fields and
+ * checkbox in place of the XUL dialog's, and presses them as the XUL dialog does:
  * Enter presses the default button, Escape answers as Cancel, and an
  * aborted box (`SubDialog.abort`) aborts the prompt.
  *
@@ -25,8 +25,14 @@
   // Defined before the parser makes the page's elements, so each is
   // upgraded as it is made: `CommonDialog` names each button through its
   // `label`, which an element not yet upgraded keeps as a plain property,
-  // and the card fits the box only once this script has filled it.
-  for (const tag of ["sval-dialog", "sval-button"]) {
+  // selects a field's text through the field, and the card fits the box
+  // only once this script has filled it.
+  for (const tag of [
+    "sval-dialog",
+    "sval-button",
+    "sval-field",
+    "sval-checkbox",
+  ]) {
     ChromeUtils.importESModule(
       `chrome://browser/content/sval/elements/${tag}.mjs`,
       { global: "current" }
@@ -276,6 +282,14 @@
     card.pending = labels;
 
     Dialog.onLoad(dialog);
+
+    // `CommonDialog.initTextbox` gives a field its first text through the
+    // `value` attribute, which a native field shows until it is typed in. A
+    // `sval-field` reads that attribute only when it first connects, so the
+    // text is set here, before the field is focused or read.
+    for (const field of [ui.loginTextbox, ui.password1Textbox]) {
+      field.value = field.defaultValue;
+    }
 
     // A text prompt and a password-only prompt name their field through the
     // message, as `CommonDialog` clears the label for.
