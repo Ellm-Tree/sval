@@ -906,7 +906,8 @@ function ringOf(d) {
  * draws the face in a material of its own; with the face in, face, neck
  * and body are one surface. A part has one radius for its four corners, so
  * the face is two parts: the face at its far corners' radius, and its half
- * on the stem's side square. A popover drawn solid has no shape.
+ * on the stem's side square. The backdrop is clipped to the ring, so the
+ * parts may reach past it. A popover drawn solid has no shape.
  *
  * @param {Element} popup
  * @param {boolean} glass Whether its window shows the system's backdrop.
@@ -959,6 +960,27 @@ function shapeWindow(
   if (radius > 0) {
     parts.push({
       ...box(turnRect({ ...face, top: face.top + radius }, side.map)),
+      radius: 0,
+    });
+  }
+  // The backdrop joins its parts in a curve of its own, which falls short
+  // of the outline's fillets, and is clipped to the outline. A band across
+  // the joint, as wide as the fillets reach, leaves the clip something to
+  // cut the fillets from.
+  const { fillets } = layout;
+  if (fillets.left || fillets.right) {
+    parts.push({
+      ...box(
+        turnRect(
+          {
+            left: layout.stem.left - fillets.left,
+            right: layout.stem.right + fillets.right,
+            top: layout.body.top - STEM_FILLET,
+            bottom: layout.body.top + STEM_FILLET,
+          },
+          side.map
+        )
+      ),
       radius: 0,
     });
   }

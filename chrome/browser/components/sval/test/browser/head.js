@@ -1920,49 +1920,31 @@ async function checkFaceInBackdrop(popup, what) {
     `${what}'s backdrop outline leaves no hole for the face`
   );
 
-  // The tint over the backdrop covers every part of it, and reaches past
-  // the parts only by the stem's fillets.
+  // The backdrop is clipped to the outline (`SvalShapedBackdropView`), so
+  // its parts may reach past the tint, and must lie under every point of
+  // it, the fillets included: a point the parts miss shows the page
+  // through the tint. A point a pixel from the tint's edge is left to the
+  // edge's anti-aliasing.
   const fill = popup.shadowRoot.querySelector('[part~="sval-stem-fill"]');
   const tinted = (x, y) => fill.isPointInFill(new DOMPoint(x, y));
+  const inside = (x, y) =>
+    tinted(x, y) &&
+    tinted(x - 1, y) &&
+    tinted(x + 1, y) &&
+    tinted(x, y - 1) &&
+    tinted(x, y + 1);
   const bare = [];
-  for (const part of shape.parts) {
-    for (let x = part.x + 0.5; x < part.x + part.width; x += 3) {
-      for (let y = part.y + 0.5; y < part.y + part.height; y += 3) {
-        if (inPart(part, x, y) && !tinted(x, y)) {
-          bare.push([Math.round(x), Math.round(y)]);
-        }
-      }
-    }
-  }
-  Assert.deepEqual(bare, [], `${what}'s tint covers its whole backdrop`);
-  const fillet = 12;
-  const beyond = [];
-  for (let x = 0.5; x < box.width; x += 3) {
-    for (let y = 0.5; y < box.height; y += 3) {
-      if (
-        tinted(x, y) &&
-        !shape.parts.some(part =>
-          inPart(
-            {
-              x: part.x - fillet,
-              y: part.y - fillet,
-              width: part.width + 2 * fillet,
-              height: part.height + 2 * fillet,
-              radius: part.radius + fillet,
-            },
-            x,
-            y
-          )
-        )
-      ) {
-        beyond.push([Math.round(x), Math.round(y)]);
+  for (let x = 0.5; x < box.width; x += 2) {
+    for (let y = 0.5; y < box.height; y += 2) {
+      if (inside(x, y) && !shape.parts.some(part => inPart(part, x, y))) {
+        bare.push([Math.round(x), Math.round(y)]);
       }
     }
   }
   Assert.deepEqual(
-    beyond,
+    bare.slice(0, 10),
     [],
-    `${what}'s tint reaches past its backdrop by no more than a fillet`
+    `${what}'s backdrop lies under its whole tint`
   );
 
   const copy = popup.shadowRoot.querySelector('[part~="sval-stem-face"]');

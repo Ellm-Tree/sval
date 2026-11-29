@@ -3,11 +3,33 @@
 
 #include "SvalPopupShape.h"
 
+#import <QuartzCore/QuartzCore.h>
+
 #include <vector>
 
 // Glass views this far apart or nearer flow into one shape
 // (NSGlassEffectContainerView.spacing), so a stem and its body join.
 static const CGFloat kJoinSpacing = 12.0;
+
+// The shape's rings filled even-odd, in a view `aHeight` points tall whose
+// origin is its bottom left.
+static CGPathRef CreateRingsPath(const nsIWidget::WindowShape& aShape,
+                                 CGFloat aScale, CGFloat aHeight) {
+  CGMutablePathRef path = CGPathCreateMutable();
+  for (const auto& ring : aShape.mRings) {
+    for (size_t i = 0; i < ring.Length(); i++) {
+      const CGFloat x = ring[i].x / aScale;
+      const CGFloat y = aHeight - ring[i].y / aScale;
+      if (i == 0) {
+        CGPathMoveToPoint(path, nullptr, x, y);
+      } else {
+        CGPathAddLineToPoint(path, nullptr, x, y);
+      }
+    }
+    CGPathCloseSubpath(path);
+  }
+  return path;
+}
 
 NSView* SvalShapedBackdropView(NSRect aFrame,
                                const nsIWidget::WindowShape& aShape,
@@ -22,6 +44,18 @@ NSView* SvalShapedBackdropView(NSRect aFrame,
       return nil;
     }
     NSView* wrapper = [[NSView alloc] initWithFrame:aFrame];
+    // The container joins its parts in a curve of its own, which the
+    // content's fill does not follow. Clipped to the rings, the glass
+    // takes the content's outline, where the parts reach past it.
+    if (!aShape.mRings.IsEmpty()) {
+      wrapper.wantsLayer = YES;
+      CAShapeLayer* mask = [CAShapeLayer layer];
+      CGPathRef path = CreateRingsPath(aShape, aScale, height);
+      mask.path = path;
+      CGPathRelease(path);
+      mask.fillRule = kCAFillRuleEvenOdd;
+      wrapper.layer.mask = mask;
+    }
     auto* container =
         [[NSGlassEffectContainerView alloc] initWithFrame:wrapper.bounds];
     container.spacing = kJoinSpacing;
