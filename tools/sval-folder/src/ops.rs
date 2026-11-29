@@ -665,7 +665,10 @@ impl Folder {
             .write(true)
             .create_new(true)
             .open(&temporary)
-            .and_then(|mut file| file.write_all(bytes))
+            // Synced before the rename, which a filesystem can commit ahead
+            // of the data: a power cut between the two leaves this device's
+            // own file empty.
+            .and_then(|mut file| file.write_all(bytes).and_then(|()| file.sync_all()))
             .and_then(|()| fs::rename(&temporary, &target));
         if let Err(err) = written {
             let _ = fs::remove_file(&temporary);
