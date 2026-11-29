@@ -110,6 +110,39 @@ function rgba(css) {
 }
 
 /**
+ * The fill a frosted box lays over what it keeps under it, read from its
+ * background image (`SvalDialogBox.paintTint`).
+ *
+ * @param {Element} box
+ * @returns {object} `InspectorUtils.colorToRGBA`'s reading.
+ */
+function frostFill(box) {
+  const image = getComputedStyle(box).backgroundImage;
+  return rgba(/rgba?\([^)]*\)/.exec(image)?.[0] ?? "transparent");
+}
+
+/**
+ * What a frosted box should wear for `look`: the blur material's colour
+ * solved over the window's scrim, which lies under the box.
+ *
+ * @param {object} look `SvalColor.windowLook`'s.
+ * @returns {object} `InspectorUtils.colorToRGBA`'s reading.
+ */
+function expectedFill(look) {
+  const { r, g, b, a } = rgba(
+    getComputedStyle(document.documentElement)
+      .getPropertyValue("--sval-scrim")
+      .trim()
+  );
+  return rgba(
+    SvalColor.fillOver(look.accentParts, {
+      rgb: [r / 255, g / 255, b / 255],
+      alpha: a,
+    })
+  );
+}
+
+/**
  * Asserts the dialog draws solid, as over an opaque window.
  *
  * @param {object} shown What {@link opened} gave.
@@ -164,14 +197,15 @@ add_task(async function a_dialog_over_a_see_through_window_is_frosted() {
     { scheme, more, seeThrough: "blur" }
   );
   Assert.deepEqual(
-    rgba(getComputedStyle(box).backgroundColor),
-    rgba(look.accent),
-    "and wears what the blur material's root wears"
+    frostFill(box),
+    expectedFill(look),
+    "and wears what the blur material's root wears, over the scrim"
   );
-  Assert.less(
+  Assert.less(frostFill(box).a, 1, "which lets the blur through");
+  Assert.equal(
     rgba(getComputedStyle(box).backgroundColor).a,
-    1,
-    "which lets the blur through"
+    0,
+    "over nothing of its own while the window keeps its scrim"
   );
   Assert.ok(dialog.hasAttribute("frosted"), "the card is frosted");
   for (const [el, what] of [
@@ -219,6 +253,68 @@ add_task(async function a_dialog_over_a_see_through_window_is_frosted() {
       `${token} is Lc ${lc.toFixed(1)} on the frosted card`
     );
   }
+  await closeIt(shown);
+});
+
+/**
+ * The box blurs only what WebRender draws in its own slice, and a page
+ * shares that slice only inside a stacking context, which a mask makes. The
+ * status panel's mask comes and goes with the panel, so while a dialog is
+ * open every page wears one of its own.
+ */
+add_task(async function the_page_wears_a_mask_while_a_dialog_is_open() {
+  await tintWindow(TRANSPARENCY);
+  const status = document.getElementById("statuspanel");
+  const hidden = status.hidden;
+  status.hidden = true;
+  atTaskEnd(() => {
+    status.hidden = hidden;
+  });
+  const page = gBrowser.selectedBrowser;
+  Assert.equal(
+    getComputedStyle(page).maskImage,
+    "none",
+    "with no dialog and no status panel the page wears no mask"
+  );
+  const shown = await opened();
+  Assert.notEqual(
+    getComputedStyle(page).maskImage,
+    "none",
+    "while the dialog is open the page wears one"
+  );
+  await closeIt(shown);
+  Assert.equal(
+    getComputedStyle(page).maskImage,
+    "none",
+    "and drops it when the dialog closes"
+  );
+});
+
+/**
+ * While a dialog tries a look on the window (`SvalPanel.previewColor`), the
+ * window drops the scrim under the dialog so it is seen as it will be, and
+ * the box keeps that scrim under its fill, which is solved over it.
+ */
+add_task(async function a_preview_keeps_the_scrim_under_the_box() {
+  await tintWindow(TRANSPARENCY);
+  const root = document.documentElement;
+  const shown = await opened();
+  const dialog = document.getElementById("window-modal-dialog");
+  const scrim = () =>
+    rgba(getComputedStyle(dialog, "::backdrop").backgroundColor);
+  const under = () => rgba(getComputedStyle(shown.box).backgroundColor);
+  Assert.greater(scrim().a, 0, "the window's scrim lies under the dialog");
+  Assert.equal(under().a, 0, "and the box keeps nothing of its own");
+
+  root.toggleAttribute("data-sval-color-preview", true);
+  atTaskEnd(() => root.removeAttribute("data-sval-color-preview"));
+  Assert.equal(scrim().a, 0, "a preview drops the window's scrim");
+  Assert.deepEqual(
+    under(),
+    rgba(getComputedStyle(root).getPropertyValue("--sval-scrim").trim()),
+    "and the box keeps it under its fill"
+  );
+  root.removeAttribute("data-sval-color-preview");
   await closeIt(shown);
 });
 
@@ -370,8 +466,8 @@ add_task(async function the_import_and_export_pages_follow_the_window() {
         }
       );
       Assert.deepEqual(
-        rgba(getComputedStyle(box).backgroundColor),
-        rgba(look.accent),
+        frostFill(box),
+        expectedFill(look),
         `${what}: in the blur material's colour`
       );
       checkPickerInks(doc, dialog, look.tint, `${what}, frosted`);

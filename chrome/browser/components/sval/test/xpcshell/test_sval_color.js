@@ -447,6 +447,61 @@ add_task(function a_blurred_window_paints_hud_over_the_blur() {
 });
 
 /**
+ * A frosted card's fill laid over a scrim leaves the backdrop the share the
+ * accent alone leaves it, and shows the accent's colour wherever a fill can
+ * reach it over the scrim; a light colour over a dark scrim would need a
+ * fill lighter than white, and is clamped. Over a scrim that hides more,
+ * the fill is clear.
+ */
+add_task(function a_fill_over_a_scrim_shows_what_the_accent_shows() {
+  const scrims = [
+    { rgb: [6 / 255, 10 / 255, 46 / 255], alpha: 0.32 },
+    { rgb: [0.5, 0.5, 0.5], alpha: 0.2 },
+  ];
+  for (const scrim of scrims) {
+    for (const scheme of SCHEMES) {
+      const look = SvalColor.windowLook(
+        { color: "blue", transparency: 0.65 },
+        { scheme, seeThrough: "blur" }
+      );
+      const accent = look.accentParts;
+      const fill = SvalColor.fillOver(accent, scrim);
+      const alpha = Number(fill.match(/\/ ([\d.]+)/)[1]);
+      const what = `${scheme} over ${JSON.stringify(scrim.rgb)}`;
+      Assert.less(
+        Math.abs((1 - alpha) * (1 - scrim.alpha) - (1 - accent.alpha)),
+        0.002,
+        `${what}: the backdrop shows the accent's share`
+      );
+      const rgb = rgbOf(fill);
+      rgb.forEach((v, i) => {
+        const reach =
+          (accent.alpha * accent.rgb[i] -
+            (1 - alpha) * scrim.alpha * scrim.rgb[i]) /
+          alpha;
+        if (reach < 0 || reach > 1) {
+          return;
+        }
+        const seen = v * alpha + scrim.rgb[i] * scrim.alpha * (1 - alpha);
+        Assert.less(
+          Math.abs(seen - accent.rgb[i] * accent.alpha),
+          1.5 / 255,
+          `${what}: channel ${i} adds the accent's colour`
+        );
+      });
+    }
+  }
+  Assert.equal(
+    SvalColor.fillOver(
+      { rgb: [1, 1, 1], alpha: 0.2 },
+      { rgb: [0, 0, 0], alpha: 0.5 }
+    ),
+    SvalColor.css([0, 0, 0], 0),
+    "a scrim that hides more than the accent leaves a clear fill"
+  );
+});
+
+/**
  * No colour is Sval's own window: drawn by Sval's own styles while solid,
  * and as Sval's own colour, like any other, while see-through. Custom starts
  * from it as it looks.

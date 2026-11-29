@@ -1,0 +1,23 @@
+# SPDX-License-Identifier: AGPL-3.0-only WITH AdditionRef-sval-app-store
+# Copyright 2026 Ellm Tree, Inc.
+
+# The frosted dialog's WebRender capture. A browser that draws through a GPU
+# process writes the capture from there, which its sandbox keeps from
+# writing files, so this manifest runs it unsandboxed. The prefs after the
+# first are every browser manifest's baseline, which browser.toml gives the
+# reasons for.
+[DEFAULT]
+prefs = [
+  "security.sandbox.gpu.level=0",
+  "browser.sval.batterySaver.mode=never",
+  "browser.chrome.disableRemoteControlCueForTests=true",
+  "browser.sval.firstRun.enabled=false",
+  "browser.sval.sync.background.enabled=false",
+  "services.settings.clock_skew_seconds=0",
+  "browser.crashReports.cleanupCheck.enabled=false",
+  "browser.search.suggest.enabled=false",
+  "security.dialog_enable_delay=0",
+]
+support-files = ["head.js"]
+
+["browser_sval_dialog_frosted_layers.js"]

@@ -274,6 +274,7 @@ DIRS += ["locales"]
 
 BROWSER_CHROME_MANIFESTS += [
     "test/browser/browser-agent-screenshot-video.toml",
+    "test/browser/browser-dialog-frosted-layers.toml",
     "test/browser/browser-first-run-closed.toml",
     "test/browser/browser-first-run-default-answer.toml",
     "test/browser/browser-first-run-default-browser.toml",

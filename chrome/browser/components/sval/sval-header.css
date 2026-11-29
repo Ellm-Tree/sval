@@ -360,6 +360,23 @@
   background-color: transparent;
 }
 
+/* A frosted card blurs only what WebRender draws in the card's own picture
+ * cache slice, and WebRender gives a tab's page a slice of its own unless a
+ * stacking context holds it (`SceneBuilder::add_tile_cache_barrier_if_needed`
+ * for a root iframe). A mask is such a stacking context
+ * (`nsDisplayMasksAndClipPaths::CreateWebRenderCommands`), so while a card
+ * can be frosted every page wears one that hides nothing. The status panel's
+ * mask, more specific, cuts its tab out instead. */
+:root[data-sval-see-through]:where(:has(#window-modal-dialog[open], .sval-feedback[frosted]:not([hidden]))) #tabbrowser-tabpanels browser {
+  mask-image: linear-gradient(#000 0 0);
+}
+
+/* A frosted box's fill is solved over the scrim, so the box keeps it under
+ * its fill while the window drops it (`SvalDialogBox.paintTint`). */
+:root[data-sval-color-preview] #window-modal-dialog {
+  --sval-frost-under: var(--sval-scrim);
+}
+
 /* The critical dialog's scrim (messages spec §9.3), whatever the window's
  * palette: the one dialog that means work is being lost. */
 #window-modal-dialog[data-sval-tone="critical"]::backdrop {

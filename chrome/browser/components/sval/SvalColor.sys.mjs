@@ -840,25 +840,51 @@ const BLUR_LAYER = {
 /**
  * The colour a see-through window's root wears: its colour at the share
  * `1 - t`, and on `blur` over the layer that stands in for a material
- * ({@link BLUR_LAYER}), as the one colour the two give together.
+ * ({@link BLUR_LAYER}), as the one colour the two give together, as its
+ * `rgb` and `alpha`.
  *
  * @param {number[]} tint
  * @param {number} t
  * @param {"light"|"dark"} side The window's ink side.
  * @param {"hud"|"acrylic"|"blur"} material
- * @returns {string}
+ * @returns {{rgb: number[], alpha: number}}
  */
 function accentOf(tint, t, side, material) {
   if (material !== "blur") {
-    return css(tint, 1 - t);
+    return { rgb: tint, alpha: 1 - t };
   }
   const { grey, alpha } = BLUR_LAYER[side === "light" ? "dark" : "light"];
   const under = alpha * t;
   const whole = 1 - t + under;
-  return css(
-    tint.map(v => (v * (1 - t) + grey * under) / whole),
-    whole
+  return {
+    rgb: tint.map(v => (v * (1 - t) + grey * under) / whole),
+    alpha: whole,
+  };
+}
+
+/**
+ * The fill that, laid over `under`, shows what `accent` alone shows over
+ * the same backdrop: the backdrop's share and the colour added to it. A
+ * frosted card's backdrop lies under a dialog's scrim, which the window it
+ * matches has not got. Where the scrim alone hides more of the backdrop
+ * than the accent would, the fill is clear; a colour the fill cannot reach
+ * over the scrim is clamped.
+ *
+ * @param {{rgb: number[], alpha: number}} accent A look's `accentParts`.
+ * @param {{rgb: number[], alpha: number}} under Gamma sRGB, 0..1.
+ * @returns {string}
+ */
+export function fillOver(accent, under) {
+  const share = 1 - accent.alpha;
+  const alpha = Math.max(0, 1 - share / (1 - under.alpha));
+  if (alpha === 0) {
+    return css([0, 0, 0], 0);
+  }
+  const rgb = accent.rgb.map(
+    (v, i) =>
+      (accent.alpha * v - (1 - alpha) * under.alpha * under.rgb[i]) / alpha
   );
+  return css(rgb, alpha);
 }
 
 /**
@@ -1091,7 +1117,8 @@ const lookCache = new Map();
  *   `rolesOf` solved on the colour the window shows (`tint`), with
  *   `transparency` (clamped to the colour's most), `accent` (the colour the
  *   root wears on a window that can see through, {@link accentOf}, or null
- *   for one that cannot), `material` (`context.seeThrough`), `block` (what a group's
+ *   for one that cannot), `accentParts` (that colour as `rgb` and `alpha`,
+ *   for {@link fillOver}), `material` (`context.seeThrough`), `block` (what a group's
  *   block steps from), and `home` (the home page's wash,
  *   {@link homeWashOf}).
  */
@@ -1125,7 +1152,7 @@ export function windowLook(
   const surfaceDark = side === "light";
   // A window that can see through wears its colour at the share the
   // transparency leaves, whole at none.
-  const accent = seeThrough ? accentOf(tint, t, side, seeThrough) : null;
+  const accentParts = seeThrough ? accentOf(tint, t, side, seeThrough) : null;
   look = {
     ...roles,
     cluster: t
@@ -1133,7 +1160,8 @@ export function windowLook(
       : roles.cluster,
     transparency: t,
     maxTransparency: max,
-    accent,
+    accent: accentParts && css(accentParts.rgb, accentParts.alpha),
+    accentParts,
     material: seeThrough,
     // A group's block steps from the lightness the window shows, so it
     // stands off what is round it.
@@ -1628,6 +1656,7 @@ export const SvalColor = Object.freeze({
   contrast,
   css,
   customFrom,
+  fillOver,
   groupBlock,
   groupBoundProperties,
   groupBounds,

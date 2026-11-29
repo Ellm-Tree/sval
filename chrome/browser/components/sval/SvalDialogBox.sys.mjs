@@ -15,11 +15,12 @@
  * `SubDialog` clones the box for each dialog and removes it when the dialog
  * closes, so nothing set on it outlives the page.
  *
- * Over a window that shows what is behind it, a card is frosted (decision
- * 0057): the box blurs the dimmed window under it and wears the colour the
- * window's root wears where only a blur lies behind it, the `blur`
- * material's (`SvalColor.windowLook`), and the card's text is solved on
- * what that shows. A critical card stays solid.
+ * Over a window that shows what is behind it, a card is frosted: the box
+ * blurs the dimmed window under it and wears the colour the window's root
+ * wears where only a blur lies behind it, the `blur` material's
+ * (`SvalColor.windowLook`), solved over the scrim so the card shows as much
+ * of what lies behind it as the window does, and the card's text is solved
+ * on what that shows. A critical card stays solid.
  */
 
 const lazy = {};
@@ -152,9 +153,39 @@ export function paintTint(
   const card = doc.querySelector("sval-dialog");
   card?.toggleAttribute("frosted", shown);
   box.style.backdropFilter = shown ? `blur(${FROST_BLUR}px)` : "none";
+  // The fill is solved over the scrim under the box, so the card shows as
+  // much of what lies behind it as the window shows of the desktop. The
+  // window drops its scrim while the Edit dialog tries a look on it, so the
+  // box keeps the scrim under its fill (`--sval-frost-under`,
+  // `sval-header.css`).
+  const fill = shown
+    ? lazy.SvalColor.fillOver(look.accentParts, scrimUnder(box))
+    : null;
+  box.style.backgroundImage = shown
+    ? `linear-gradient(${fill}, ${fill})`
+    : "none";
   box.style.backgroundColor = shown
-    ? look.accent
+    ? "var(--sval-frost-under, transparent)"
     : win.getComputedStyle(card ?? root).backgroundColor;
+}
+
+/**
+ * The scrim a modal box lies on: the window's `--sval-scrim` for a window's
+ * dialog, which the box keeps while the window drops it, or the overlay's
+ * colour for a tab's.
+ *
+ * @param {Element} box
+ * @returns {{rgb: number[], alpha: number}} Gamma sRGB, 0..1.
+ */
+function scrimUnder(box) {
+  const view = box.documentGlobal;
+  const color = box.closest("dialog")
+    ? view.getComputedStyle(box).getPropertyValue("--sval-scrim")
+    : view.getComputedStyle(box.parentElement).backgroundColor;
+  const { r, g, b, a } = view.InspectorUtils.colorToRGBA(
+    color || "transparent"
+  ) ?? { r: 0, g: 0, b: 0, a: 0 };
+  return { rgb: [r / 255, g / 255, b / 255], alpha: a };
 }
 
 /**
