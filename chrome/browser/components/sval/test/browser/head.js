@@ -2265,12 +2265,19 @@ async function pairInAlertAnywhere() {
  *   null.
  * @param {boolean} [options.isolated] Asks for an isolated workspace, which
  *   the user allows.
+ * @param {boolean} [options.polite] True keeps Be polite ticked. Otherwise
+ *   the user's tick is cleared once the agent pairs, through `setPolite` as
+ *   the overlay's tick clears it, because every action Be polite holds
+ *   waits a second per site. Every page a test opens comes from the
+ *   harness's own server. A task about Be polite's pace passes true, and
+ *   unpairing puts the tick back.
  * @returns {Promise<object>}
  */
 async function agentSetup({
   sites = {},
   openWindow = true,
   isolated = false,
+  polite = false,
 } = {}) {
   const { SvalAgents } = ChromeUtils.importESModule(
     "moz-src:///browser/components/sval/SvalAgents.sys.mjs"
@@ -2358,6 +2365,11 @@ async function agentSetup({
       paired: { agent_id: agentId },
     },
   } = await client.waitFor(f => f.ctl?.paired);
+  if (!polite) {
+    ChromeUtils.importESModule(
+      "moz-src:///browser/components/sval/SvalAgentPolite.sys.mjs"
+    ).setPolite(agentId, false);
+  }
   const store = SvalAgents.store;
   const [{ workspaceId: ws }] = store
     .agents()

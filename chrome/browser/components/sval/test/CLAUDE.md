@@ -17,7 +17,10 @@ unmigrated files and only shrinks.
   File counts and file names are internal, so a test leaves them alone.
 - **Test Sval with its defaults.** Never push a pref or stub a setting to
   make the asserted outcome reachable. Only a test of a pref's own choice
-  sets that pref.
+  sets that pref. Be polite is the one exception: `agentSetup` unticks it
+  as a user would, since every page comes from the harness's own server
+  and each held action costs a second. A test of Be polite's pace passes
+  `polite: true`.
 - **One test waits out each real timer.** Other tests reach the timer's
   end state another real way, and no test shortens the timer with a pref.
 - **Test a setting on both paths:** already on when a window opens, and

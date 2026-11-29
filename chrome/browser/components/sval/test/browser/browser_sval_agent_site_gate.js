@@ -260,6 +260,7 @@ add_task(async function a_back_to_a_site_blocked_since_is_refused() {
 add_task(async function an_input_that_waited_meets_the_site_as_it_is_now() {
   const { tabs, agent, store, call } = await agentSetup({
     sites: { "example.com": "full" },
+    polite: true,
   });
   const { tab } = await call("open_tab", { url: PAGE });
   const { browser } = await tabs.tabIn(agent, tab);

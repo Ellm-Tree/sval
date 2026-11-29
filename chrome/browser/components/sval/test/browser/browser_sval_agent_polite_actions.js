@@ -45,7 +45,7 @@ const SITES = { "example.com": "full", "example.org": "full" };
  * @returns {Promise<object>} `agentSetup`'s.
  */
 function agentTools(sites = SITES) {
-  return agentSetup({ sites });
+  return agentSetup({ sites, polite: true });
 }
 
 /**

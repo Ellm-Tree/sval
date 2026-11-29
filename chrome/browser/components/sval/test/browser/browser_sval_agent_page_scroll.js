@@ -19,9 +19,6 @@ const { SvalAgents } = ChromeUtils.importESModule(
 const { QUIET_MS } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalAgentWrites.sys.mjs"
 );
-const { politeRules } = ChromeUtils.importESModule(
-  "moz-src:///browser/components/sval/SvalAgentPolite.sys.mjs"
-);
 
 add_setup(async function () {
   await within(SvalPanel.started, 10_000, "the panel's startup");
@@ -92,7 +89,7 @@ add_task(async function scrolling_is_gated_like_any_other_input() {
  * runs from that answer, so what the page sends then is still the scroll's.
  */
 add_task(async function a_scroll_the_page_sees_late_is_gated_too() {
-  const { call, win, tab, browser, agent } = await dialogsSetup({
+  const { call, win, tab, browser } = await dialogsSetup({
     level: "ask-before-writes",
   });
   await writesWhenScrolled(browser);
@@ -104,10 +101,9 @@ add_task(async function a_scroll_the_page_sees_late_is_gated_too() {
   );
   const sent = performance.now();
   const scrolled = call("scroll_page", { tab, direction: "down" });
-  // The scroll may wait its turn on the site (Be polite) before it goes.
   await timePassed(
     sent,
-    politeRules(agent.agentId).interval_ms + 3 * QUIET_MS,
+    3 * QUIET_MS,
     "the page's tick comes later than the window's quiet time"
   );
   await SpecialPowers.spawn(browser, [], () =>

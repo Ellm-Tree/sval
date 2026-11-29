@@ -334,6 +334,7 @@ add_task(async function a_window_that_ends_up_the_users_is_not_marked() {
 add_task(async function the_overlay_carries_be_polite_for_the_user() {
   const { win, call, agent } = await agentSetup({
     sites: { "example.com": "full" },
+    polite: true,
   });
   const { agentId } = agent;
   atTaskEnd(() => setPolite(agentId, true));
