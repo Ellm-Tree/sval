@@ -178,6 +178,12 @@ add_task(async function a_download_is_listed_in_its_own_workspace() {
   const { win } = await secondWindow("Research");
   await pageDownloads(win, "there.txt");
 
+  // The new window opened in front of this one. Where Windows finds a
+  // window covered, Gecko ticks its refresh driver on a throttled timer
+  // (`InactiveRefreshDriverTimer`), and an accessible is made only on a
+  // refresh, so the panel is opened once this window is in front, as a
+  // user's is.
+  await within(SimpleTest.promiseFocus(window), 10_000, "this window's focus");
   await openDownloads();
   const views = document.getElementById("sval-downloads-views");
   await choiceDrawn(views);
