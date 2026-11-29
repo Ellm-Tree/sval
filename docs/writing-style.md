@@ -52,7 +52,7 @@ friend.
 - **Say exactly what you mean.** No internal names, pref names or jargon a
   user wouldn't know.
 - **Name the thing every time.** No "it", "its", "they", "them", "their",
-  "that", "these", "those", "here", "there" or "one" standing in for a
+  "whose", "that", "these", "those", "here", "there" or "one" standing in for a
   device, folder, Workspace, site, setting or code. "This" is allowed only
   directly before its noun, for the object on screen: "this Workspace".
   Don't chain possessives either: "the pin's saved page's address" is two
@@ -123,6 +123,10 @@ friend.
   "Snip, the scissors button, removes" does no work, so write "The
   scissors button snips". A paragraph stopped every few words
   is tiring to read.
+- **Don't stack clauses on commas.** A sentence carries one main idea and
+  at most one clause beside it. When a sentence strings three or four
+  clauses together with commas, rewrite it from scratch with connectives,
+  because swapping each comma for a period only turns it into a choppy run.
 - **Keep a sentence to 30 words or fewer**, with no semicolon.
 - **Cut words that add nothing:** "simply", "just", "actually", "really",
   "in order to", "please note that".
@@ -327,6 +331,11 @@ people using Sval will notice.
   buttons, visual polish and fixes to rare cases stay out, as do test
   fixes, CI, refactors and internal names. Group Firefox's security fixes
   into one entry.
+- **Keep each entry to about 20 words** that say what changed and the one
+  place to find the change. A new feature's limits, conditions and steps
+  belong on the feature's docs page, so an entry reads like "Pointing at a
+  tab in the Workspace now shows a preview of the tab's page, which you can
+  turn off in Settings › Appearance."
 
 | Instead of | Write |
 |---|---|

@@ -132,6 +132,49 @@ The sections below are the project's working rules. Code comments cite them as
     second-guesses it. Don't build a mechanism to enforce a rule nobody stated.
     If the existing answer looks wrong, raise it.
 
+### Design rules
+
+- **The workspace tree is the one source of truth** for which Workspace a
+  tab is in, who owns a tab and what a window shows. No module keeps a
+  derived record of the tree's answers or acts before the tree has
+  answered. Code that changes the tree writes the tree first and acts once
+  the write lands. When the write fails, the same code refuses, undoes its
+  own action or retries through the existing pass. A synchronous reader may
+  hold one snapshot of the tree that a single place replaces, and keeps
+  nothing per item.
+- **A change to several pieces of state is one write:** one store call
+  that writes the whole record, one engine batch, or a candidate built aside
+  and swapped in once it is confirmed. A sequence of writes that needs a
+  hand-written undo, a half-done state, a retry clock or a cleanup sweep at
+  the next start is a design bug, and so is the test that injects a failure
+  halfway through to exercise it.
+- **Code for a state Sval's design rules out is deleted.** Before rating a
+  path as a risk, trace whether its state can occur.
+- **What the user deletes is gone** from every copy Sval holds, the
+  engine's state included. Sval never stores a deleted item, such as a list
+  of deleted addresses, to keep the item from coming back. Sval purges the
+  copy that brings it back.
+- **The same input gives the same UI.** A control or gesture behaves the
+  same way every time, and never shows, hides or swaps what it does on a
+  condition the user can't see, such as a tab count. A branch like that in
+  Firefox's code is removed.
+- **An action opens its input at once.** A button named for an action
+  opens one modal that holds the input with a one-line explanation beside
+  it. A flow has steps only where each step is a separate input.
+- **No text explains what the user can see.** Sval adds no footer, hint or
+  spoken announcement about a visual effect, such as how text looks in Dark
+  Mode. An accessibility label names the thing and leaves its look out.
+- **Every popup stays inside the Sval window.** Dialogs, popovers, menus
+  and panels are capped to the window's content bounds and scroll inside
+  them. `SvalPopover`, `SvalMenu` and `SvalDialogBox` enforce the cap, so
+  every new popup goes through one of them. The new popup's test checks
+  that the popup lies inside a small window.
+- **A text field opens ready to type.** An action that opens a text field
+  focuses the field with its text selected. On the desktop, `sval-field`'s
+  `focus()` selects the text. On the iPhone, a sheet or form sets its
+  `@FocusState` when it appears and adds `.selectsAllWhenEditing(text)`
+  (`Theme.swift`).
+
 ### Comments
 
 A comment earns its line: without it, a reader of this file would get

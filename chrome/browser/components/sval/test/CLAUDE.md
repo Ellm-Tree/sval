@@ -6,6 +6,34 @@ Run every test through
 the rules that name one of its rules; its `lib/baseline.mjs` lists
 unmigrated files and only shrinks.
 
+## What a test is for
+
+- **Name the behavior a test guards** before changing the test, and ask
+  whether Sval should have that behavior. A test that exercises a retry, an
+  undo path or the cleanup of a leftover state points at a design bug. Fix
+  the design, then delete that retry, undo or cleanup code with its tests
+  (`CONTRIBUTING.md`, "Design rules").
+- **Assert what the user sees:** the outcome a user would notice in Sval.
+  File counts and file names are internal, so a test leaves them alone.
+- **Test Sval with its defaults.** Never push a pref or stub a setting to
+  make the asserted outcome reachable. Only a test of a pref's own choice
+  sets that pref.
+- **One test waits out each real timer.** Other tests reach the timer's
+  end state another real way, and no test shortens the timer with a pref.
+- **Test a setting on both paths:** already on when a window opens, and
+  turned on in an open window. Check the console for errors at startup
+  with the setting on. Code that runs at window mount can't assume
+  `gBrowser` or other globals set up later in the window's startup.
+- **A look test asserts a visual bug,** such as a gap, the wrong rounding
+  for the platform, or Firefox's padding, font or fill showing through.
+  The test checks that the property is set and compares lengths within 2
+  pixels, because each platform and display scale rounds to device pixels
+  in its own way. When one platform differs by less than a pixel, widen
+  the test's tolerance and leave the product alone.
+- **Suspect the test as much as the product.** When a test fails or
+  flakes, look for wrong waits, assumed state, order dependence, a test
+  that passes with the feature broken, duplicates and repeated timer waits.
+
 ## Running
 
 - **One test run at a time across every worktree**, enforced by a lock in the
@@ -49,6 +77,10 @@ unmigrated files and only shrinks.
   file imports it). Wait for the thing itself, never for time
   (`sval/unbounded-wait`, `sval/timer-wait`, `sval/frame-wait`,
   `sval/tick-loop`).
+- **A hang guard stands alone.** Bound each step with its own `within`,
+  sized to that step plus a small margin. An outer `waitForCondition` whose
+  async condition can hang guards nothing, since the guard relies on the
+  step it guards.
 - **A cleanup bounds its waits too.** The harness runs a file's
   `registerCleanupFunction` functions after its time limit has stopped
   (`test_finish` in `testing/mochitest/browser-test.js`), so a cleanup that
