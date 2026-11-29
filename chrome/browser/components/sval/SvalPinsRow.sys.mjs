@@ -1774,17 +1774,27 @@ export class SvalPinsRow {
         released.push({ tab, was: { ...was } });
       }
     }
+    const store = lazy.SvalFavoritesStore.readyInstance;
     let entry = null;
+    let moved = false;
     try {
-      entry =
-        (await lazy.SvalFavoritesStore.readyInstance?.moveToFavorites(
-          pin.guid
-        )) ?? null;
+      entry = (await store?.moveToFavorites(pin.guid)) ?? null;
+      moved = !!store;
     } finally {
-      // Released, each page is a tab no node describes until it is filed.
-      const observer = this.#panel.observer;
-      for (const { tab } of released.toReversed()) {
-        await observer?.fileTab(tab, { atTop: true });
+      if (moved) {
+        // Released, each page is a tab no node describes until it is filed.
+        const observer = this.#panel.observer;
+        for (const { tab } of released.toReversed()) {
+          await observer?.fileTab(tab, { atTop: true });
+        }
+      } else {
+        // The pin stayed in the row, so its pages stay its pages.
+        for (const { tab, was } of released) {
+          if (!tab.closing) {
+            this.#pages.take(tab, was, was);
+            lazy.SvalPins.tellPage(tab);
+          }
+        }
       }
     }
     const name =
