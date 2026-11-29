@@ -117,13 +117,6 @@ pub enum Location {
     Dropbox { path: String },
 }
 
-/// Whether `root` names a remote folder: it starts with one of the forms
-/// [`Location`] reads. A root that does is never a local path, on any
-/// platform.
-pub fn is_remote_root(root: &str) -> bool {
-    root.starts_with("smb://") || root.starts_with("dropbox:")
-}
-
 /// Each `/`-separated segment of `path` percent-decoded, rejoined with `/`,
 /// or None when a segment is empty, `.` or `..`, or decodes to a `/`, a
 /// backslash or a NUL.
@@ -334,11 +327,8 @@ mod tests {
 
     #[test]
     fn a_remote_root_is_never_a_local_one() {
-        assert!(is_remote_root("smb://host/share"));
-        assert!(is_remote_root("dropbox:/"));
-        assert!(!is_remote_root("/Volumes/share"));
-        assert!(!is_remote_root("C:\\Users\\me"));
         assert!(!crate::paths::is_root("smb://host/share"));
+        assert!(!crate::paths::is_root("dropbox:/"));
     }
 
     #[test]
