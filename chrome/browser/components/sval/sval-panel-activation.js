@@ -210,7 +210,9 @@ Object.assign(SvalPanel, {
    *
    * A tab still in its window closes as any tab does, which removes its
    * node. A window's last tab stays: closing it would close the window, or
-   * open a new blank tab in its place. A switch of workspace takes the tab
+   * open a new blank tab in its place. Last is counted among the tabs on
+   * screen, as `gBrowser.removeTab` counts it, because the window also
+   * holds the hidden tabs of the workspaces it showed before. A switch of workspace takes the tab
    * out of the window and leaves its node in the workspace left
    * (`SvalTabObserver.releaseTabsOutside`), so the node is removed instead.
    *
@@ -220,7 +222,7 @@ Object.assign(SvalPanel, {
   async _closeLeftTab(tab, id) {
     const gBrowser = tab.documentGlobal?.gBrowser;
     if (gBrowser?.tabs.includes(tab)) {
-      if (gBrowser.tabs.length > 1) {
+      if (gBrowser.visibleTabs.some(other => other !== tab)) {
         gBrowser.removeTab(tab);
       }
       return;

@@ -210,6 +210,72 @@ add_task(async function shift_enter_on_another_workspaces_tab() {
 });
 
 /**
+ * The empty tab a row is picked in stays when it is the only tab on screen,
+ * so the window stays open, though it also holds the hidden tabs of the
+ * workspace it showed before.
+ */
+add_task(async function shift_enter_from_a_windows_only_tab_keeps_the_window() {
+  const { engine, observer, notes } = await withTwoWorkspaces();
+  const empty = await engine.mutate({
+    kind: "addWorkspace",
+    name: "Empty",
+    id: crypto.randomUUID(),
+    now: Date.now(),
+  });
+  leftWhenTheTaskEnds([empty]);
+  await SvalPanel.refresh();
+  await within(
+    SvalWindowWorkspace.of(window).switchTo(empty),
+    10_000,
+    "the switch to Empty"
+  );
+  await within(observer.settled(), 10_000, "observer settling");
+  const [only] = gBrowser.visibleTabs;
+  Assert.equal(gBrowser.visibleTabs.length, 1, "Empty shows one tab");
+  Assert.ok(only.isEmpty, "an empty one");
+  Assert.ok(
+    gBrowser.tabs.some(tab => tab.hidden),
+    "and the window holds Work's tabs, hidden"
+  );
+
+  // The pick goes to the tab without waiting for it, so the test waits for
+  // the panel's own call to end before it looks at what was left.
+  const goToTab = SvalPanel.goToTab;
+  let went;
+  SvalPanel.goToTab = function (...args) {
+    went = goToTab.apply(this, args);
+    return went;
+  };
+  atTaskEnd(() => {
+    SvalPanel.goToTab = goToTab;
+  });
+
+  const [row] = (await rowsFor(window, "notes")).filter(
+    r => r.result.payload.svalNodeId === notes
+  );
+  Assert.ok(row, "the tab has a row");
+  select(row);
+  const opening = within(
+    BrowserTestUtils.domWindowOpenedAndLoaded(),
+    20_000,
+    "the new window's opening"
+  );
+  EventUtils.synthesizeKey("KEY_Enter", { shiftKey: true }, window);
+  const win = await openedWindow(opening);
+  await TestUtils.waitForCondition(() => went, "the pick goes to the tab");
+  Assert.ok(await within(went, 10_000, "going to the tab"), "it went");
+  await TestUtils.waitForCondition(
+    () => taggedId(win.gBrowser.selectedTab) === notes,
+    "the new window shows the tab"
+  );
+  Assert.ok(!window.closed, "this window stays open");
+  Assert.ok(
+    gBrowser.tabs.includes(only) && !only.closing,
+    "with its empty tab"
+  );
+});
+
+/**
  * A tab of this window's workspace offers no new window, and Shift+Enter
  * on it goes to it here.
  */
