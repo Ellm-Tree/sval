@@ -22,15 +22,46 @@ function rgbOf(value) {
     .map(v => Number(v) / 255);
 }
 
+// What a window material shows over a black wallpaper and a white one, as
+// measured on macOS 26 for `hud`, by the material's appearance.
+const MATERIAL_ENDS = {
+  dark: [18 / 255, 171.5 / 255],
+  light: [113 / 255, 246 / 255],
+};
+
+/**
+ * The header's button pill as it shows: the look's wash over the window's
+ * colour, and on a see-through window over that colour at the share its
+ * transparency leaves, over each end of what the material shows. In gamma
+ * sRGB, as CSS composites.
+ *
+ * @param {object} look `SvalColor.windowLook`'s answer.
+ * @param {number[]} solidTint The window's colour, solid.
+ * @returns {number[][]}
+ */
+function pillsOf(look, solidTint) {
+  const { rgb, alpha } = look.cluster;
+  const t = look.transparency;
+  const ends = t
+    ? MATERIAL_ENDS[look.side === "light" ? "dark" : "light"]
+    : [0];
+  return ends.map(g =>
+    solidTint
+      .map(v => (1 - t) * v + t * g)
+      .map((v, i) => (1 - alpha) * v + alpha * rgb[i])
+  );
+}
+
 /**
  * Every ink of a window look against the surface it is drawn on, at that
  * surface's worst backdrop: the failures, as text.
  *
  * @param {object} look `SvalColor.windowLook`'s answer.
  * @param {boolean} more
+ * @param {number[]} solidTint The window's colour, solid.
  * @returns {string[]}
  */
-function failuresOf(look, more) {
+function failuresOf(look, more, solidTint) {
   const R = SvalColor.requirements(more);
   const { window, field, secondary, popup, selected, selectedHover } =
     look.surfaces;
@@ -46,6 +77,14 @@ function failuresOf(look, more) {
     ["address bar", look.fieldInk, field, R.body],
     ["address bar muted", look.fieldMuted, field, R.muted],
     ["button", look.secondaryInk, secondary, R.body],
+    // A header toggle that is on fills with the strong ink, and is told from
+    // off by that fill against its button pill alone.
+    ...pillsOf(look, solidTint).map(pill => [
+      "on toggle against its pill",
+      look.strong,
+      pill,
+      R.line,
+    ]),
   ];
   const out = [];
   for (const [name, ink, surface, req] of checks) {
@@ -55,6 +94,16 @@ function failuresOf(look, more) {
     }
   }
   return out;
+}
+
+/**
+ * @param {string|object} color
+ * @param {string} scheme
+ * @param {boolean} more
+ * @returns {number[]} the colour a solid window of `color` shows.
+ */
+function solidOf(color, scheme, more) {
+  return SvalColor.windowLook({ color }, { scheme, more }).tint;
 }
 
 /**
@@ -73,23 +122,25 @@ function transparenciesOf(color, scheme, more) {
 
 /**
  * Every preset's window, in both appearances, with and without more
- * contrast, solid and as see-through as it may be: each text meets its
- * target at the surface's worst backdrop.
+ * contrast, on each material and solid, and as see-through as it may be:
+ * each text meets its target at the surface's worst backdrop.
  */
 add_task(function every_preset_meets_its_targets() {
   for (const more of [false, true]) {
     for (const scheme of SCHEMES) {
       for (const color of SvalColor.PRESETS) {
-        for (const transparency of transparenciesOf(color, scheme, more)) {
-          const look = SvalColor.windowLook(
-            { color, transparency },
-            { scheme, more, seeThrough: "hud" }
-          );
-          Assert.deepEqual(
-            failuresOf(look, more),
-            [],
-            `${color} in ${scheme}${more ? ", more contrast" : ""} at ${Math.round(transparency * 100)}%`
-          );
+        for (const seeThrough of [null, "hud", "acrylic", "blur"]) {
+          for (const transparency of transparenciesOf(color, scheme, more)) {
+            const look = SvalColor.windowLook(
+              { color, transparency },
+              { scheme, more, seeThrough }
+            );
+            Assert.deepEqual(
+              failuresOf(look, more, solidOf(color, scheme, more)),
+              [],
+              `${color} in ${scheme}${more ? ", more contrast" : ""} on ${seeThrough} at ${Math.round(look.transparency * 100)}%`
+            );
+          }
         }
       }
     }
@@ -226,7 +277,11 @@ add_task(function custom_colours_meet_their_targets() {
                   { color, transparency },
                   { scheme, more, seeThrough: "hud" }
                 );
-                const failures = failuresOf(look, more);
+                const failures = failuresOf(
+                  look,
+                  more,
+                  solidOf(color, scheme, more)
+                );
                 if (failures.length) {
                   failed.push(
                     `${JSON.stringify(color)} in ${scheme} at ${transparency.toFixed(2)}: ${failures.join(", ")}`

@@ -228,6 +228,9 @@ const BLACK = [0, 0, 0];
 const MIDNIGHT = hexToRgb("#060a2e");
 // `--sval-palette-blue` (`sval-tokens.css`), the fill of what is on.
 const ACTION = hexToRgb("#1f6bff");
+// The most of its wash a button pill lays over a light window and over a
+// dark one ({@link rolesOf}).
+const CLUSTER_WASH = { light: 0.5, dark: 0.1 };
 
 // The ink side for a surface: the side whose purest ink meets req, and when
 // both or neither do, the one APCA rates higher; and whether either meets it.
@@ -799,6 +802,14 @@ export function transparencyOf(stored) {
 //
 // `blur` is the compositor's blur alone, with no material of its own, and
 // Sval paints `hud` over it ({@link BLUR_LAYER}), so it has `hud`'s middle.
+// The ends of what each window material shows, over a black wallpaper and
+// a white one, as measured for `hud` (above); `acrylic` and `blur` carry
+// `hud`'s.
+const MATERIAL_RANGE = {
+  dark: [18 / 255, 171.5 / 255],
+  light: [113 / 255, 246 / 255],
+};
+
 const MATERIAL_MID = {
   hud: { dark: 94.75 / 255, light: 179.5 / 255 },
   acrylic: { dark: 94.75 / 255, light: 179.5 / 255 },
@@ -925,6 +936,42 @@ function apparentOf(tint, t, side, more, material) {
 }
 
 /**
+ * The header's button pills (`sval-header.css`): a wash over the window, of
+ * the strong ink on a dark window and of white on a light one. A toggle
+ * that is on fills with the strong ink (`--sval-on-bg`) and is told from
+ * off by that fill alone (WCAG 1.4.11), so the wash eases off from its most
+ * until the fill stands apart from the pill. A see-through window shows its
+ * colour over what the material shows, so the pill is measured over each
+ * end of the material's range ({@link MATERIAL_RANGE}).
+ *
+ * @param {number[]} tint The window's colour, solid.
+ * @param {number[]} strong
+ * @param {boolean} dark Whether the window takes light ink.
+ * @param {{w: number, lc: number}} req
+ * @param {number} [t] The window's transparency.
+ * @returns {{rgb: number[], alpha: number}}
+ */
+function clusterOf(tint, strong, dark, req, t = 0) {
+  const rgb = dark ? strong : WHITE;
+  const roots = (t ? MATERIAL_RANGE[dark ? "dark" : "light"] : [0]).map(g =>
+    tint.map(v => (1 - t) * v + t * g)
+  );
+  const apart = a =>
+    roots.every(root =>
+      meets(
+        strong,
+        solid(quantize(root.map((v, i) => (1 - a) * v + a * rgb[i]))),
+        req
+      )
+    );
+  let alpha = dark ? CLUSTER_WASH.dark : CLUSTER_WASH.light;
+  while (alpha > 0 && !apart(alpha)) {
+    alpha = round(alpha - 0.01, 2);
+  }
+  return { rgb, alpha: Math.max(0, alpha) };
+}
+
+/**
  * Every colour drawn on a surface of `tint`: Design's card set, the window's and the address bar's
  * inks, and what a group's block is measured from. The ink takes `side`
  * when given, else the side the surface gives.
@@ -934,6 +981,8 @@ function apparentOf(tint, t, side, more, material) {
  * - `field` and `fieldInk`: the address bar and the dialog's fields.
  * - `secondary` and `secondaryInk`: the dialog's secondary buttons.
  * - `focus`: a focus ring, 3:1 on the surface.
+ * - `cluster`: the header's button pills, a wash `{rgb, alpha}` over the
+ *   surface.
  *
  * @param {number[]} tint
  * @param {boolean} more
@@ -988,6 +1037,7 @@ function rolesOf(tint, more, side) {
   for (let i = 1; i <= 100 && !apart(switchOn); i++) {
     switchOn = quantize(oklch(aL + (dark ? i : -i) / 100, aC, ah));
   }
+  const cluster = clusterOf(tint, strong, dark, R.line);
   const tc = Math.min(C, 0.02);
   const mc = Math.min(C, 0.05);
   const fieldSide = sideFor(FS, R.body);
@@ -1008,6 +1058,7 @@ function rolesOf(tint, more, side) {
     selected,
     selectedHover,
     switchOn,
+    cluster,
     focus: scoreOf(focusRgb, S).w >= 3 ? focusRgb : strong,
     surfaces: {
       window: S,
@@ -1077,6 +1128,9 @@ export function windowLook(
   const accent = seeThrough ? accentOf(tint, t, side, seeThrough) : null;
   look = {
     ...roles,
+    cluster: t
+      ? clusterOf(tint, roles.strong, surfaceDark, requirements(more).line, t)
+      : roles.cluster,
     transparency: t,
     maxTransparency: max,
     accent,
@@ -1185,6 +1239,7 @@ export function windowProperties(look) {
     "--sval-tint-selected": css(look.selected),
     "--sval-tint-selected-hover": css(look.selectedHover),
     "--sval-tint-switch-on": css(look.switchOn),
+    "--sval-tint-cluster": css(look.cluster.rgb, look.cluster.alpha),
     "--sval-tint-l": String(+look.block.l.toFixed(4)),
     // A group's block lets through half of what the window does, so it reads
     // as tinted glass and keeps its colour; its text is solved on the solid
