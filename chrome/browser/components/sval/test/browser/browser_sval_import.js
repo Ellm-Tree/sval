@@ -346,7 +346,7 @@ add_task(async function a_reader_meeting_corrupt_data_says_couldnt_read() {
     "with the failure as its context"
   );
   formParts(form).cancel.click();
-  Assert.ok(form.hidden, "Cancel closes it");
+  Assert.ok(await feedbackClosed(), "Cancel closes it");
 });
 
 /**

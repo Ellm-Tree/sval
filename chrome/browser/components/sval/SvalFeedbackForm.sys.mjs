@@ -8,12 +8,10 @@
  * it and keep the draft (the message, the email, the ticks and the context)
  * in this process until Sval quits; Cancel drops the draft.
  *
- * The popover is drawn in the window's own document, over the page. The tab
- * that covers the button, the stem from it and the box are the header
- * popovers' one shape (`SvalStem`), growing sideways from the tab. The box
- * is Sval's dialog card (`sval-dialog`), its answers `sval-button`s, and
- * over a window that shows what is behind it the card is frosted as a
- * dialog's is (`SvalDialogBox.frostLook`).
+ * It is one of Sval's popovers (`SvalPopover`), growing sideways from the
+ * button with the popovers' stem (`SvalStem`) and wearing their fill, edge
+ * and backdrop. Its body is Sval's dialog card (`sval-dialog`), its answers
+ * `sval-button`s.
  *
  * The report is `SvalFeedback`'s: built once as the form opens, viewed and
  * posted as built (spec §4).
@@ -21,19 +19,13 @@
 
 import { htmlElement } from "moz-src:///browser/components/sval/SvalDom.sys.mjs";
 import { iconURL } from "moz-src:///browser/components/sval/SvalIcons.sys.mjs";
-import {
-  STEM_FILLET,
-  SvalStem,
-} from "moz-src:///browser/components/sval/SvalStem.sys.mjs";
+import { SvalPopover } from "moz-src:///browser/components/sval/SvalPopover.sys.mjs";
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
   BrowserWindowTracker: "resource:///modules/BrowserWindowTracker.sys.mjs",
   DownloadUtils: "resource://gre/modules/DownloadUtils.sys.mjs",
-  FROST_BLUR: "moz-src:///browser/components/sval/SvalDialogBox.sys.mjs",
-  frostLook: "moz-src:///browser/components/sval/SvalDialogBox.sys.mjs",
   MIN_DESCRIPTION: "moz-src:///browser/components/sval/SvalFeedback.sys.mjs",
-  SvalColor: "moz-src:///browser/components/sval/SvalColor.sys.mjs",
   SvalFeedback: "moz-src:///browser/components/sval/SvalFeedback.sys.mjs",
   crashTime: "moz-src:///browser/components/sval/SvalFeedback.sys.mjs",
   SvalLog: "moz-src:///browser/components/sval/SvalLog.sys.mjs",
@@ -48,17 +40,10 @@ export const SEND_REPORT_LABEL = "Send Report…";
 export const REPORT_SENT_LABEL = "Report Sent";
 
 const POPOVER_CLASS = "sval-feedback";
+/** The popover's id, which tests and `sval-feedback.css` find it by. */
+export const FEEDBACK_PANEL_ID = "sval-feedback-panel";
 export const HELP_MENU_ITEM_ID = "sval-help-send-feedback";
 const HELP_COMMAND_ID = "Sval:SendFeedback";
-
-/** How far the tab reaches past the button on its outer side (to-code). */
-const TAB_REACH = 4;
-/** The tab's least height, which the 28px button and its reach make. */
-const TAB_HEIGHT = 36;
-/** Between the panel's edge and the popover's. */
-const POPOVER_GAP = 8;
-/** The least room the popover keeps from the window's far edge. */
-const EDGE_ROOM = 12;
 
 const PRIVACY_NOTE =
   "Sval sends only what's listed here. Sval's server doesn't keep your IP " +
@@ -213,35 +198,20 @@ class FeedbackForm {
     this.sending = null;
     /** Resolves the open that showed the form, with whether it sent. */
     this.settle = null;
-    this.listening = null;
     /** Whether View shows a part in place of the list. */
     this.viewing = false;
-    /** The custom properties {@link frost} set on the popover. */
-    this.frostProperties = [];
+    /** Whether the form held the focus as its popover began to hide. */
+    this.hadFocus = false;
     this.build();
   }
 
   get open() {
-    return !this.root.hidden;
+    return this.popover.isOpen();
   }
 
   build() {
     const { doc } = this;
     const root = htmlElement(doc, "div", { className: POPOVER_CLASS });
-    root.hidden = true;
-    // The tab over the button, its stem and the box are one shape
-    // (`SvalStem`), which `place` draws.
-    root.setAttribute("sval-stem-doc", "");
-    root.setAttribute("role", "dialog");
-    root.setAttribute("aria-labelledby", "sval-feedback-title");
-
-    // The button's icon, drawn again over the tab that covers it.
-    const tab = htmlElement(doc, "div", { className: "sval-feedback-tab" });
-    tab.setAttribute("aria-hidden", "true");
-    // Frosted, what lies under the whole shape is blurred through this
-    // layer, which `place` clips to the shape.
-    const frost = htmlElement(doc, "div", { className: "sval-feedback-frost" });
-    frost.setAttribute("aria-hidden", "true");
 
     const box = htmlElement(doc, "sval-dialog", {
       className: "sval-feedback-box",
@@ -382,9 +352,33 @@ class FeedbackForm {
     );
 
     box.append(title, context, grid, sent, failure, cancel, send, close);
-    root.append(frost, tab, box);
+    root.append(box);
     root.addEventListener("keydown", event => this.onKey(event));
-    doc.body.append(root);
+    this.popover = SvalPopover.create(doc, {
+      name: FEEDBACK_PANEL_ID,
+      labelledBy: "sval-feedback-title",
+      // The card keeps the room inside its edge.
+      className: "panel-no-padding",
+      // An arrow panel's default flip shrinks a popover that reaches past
+      // the screen (`nsMenuPopupFrame::FlipOrResize`), cutting off its
+      // content; a slide moves it whole (`nsMenuPopupFrame::SlideOrResize`).
+      attributes: { flip: "slide", orient: "vertical" },
+      stem: {},
+      onShown: () => {
+        if (this.state === "form" || this.state === "failed") {
+          this.els.message.focus();
+        }
+      },
+      onHidden: () => this.closed(),
+    });
+    this.popover.popup.append(root);
+    // The popup moves the focus out of itself as it hides, before
+    // `popuphidden`, so whether the form held it is read here.
+    this.popover.popup.addEventListener("popuphiding", event => {
+      if (event.target === this.popover.popup) {
+        this.hadFocus = root.contains(doc.activeElement);
+      }
+    });
     // Until the card first draws, its shadow root has no slots, so nothing
     // in it is laid out or can take the focus `show` gives the message in
     // this same task. Lit would draw it on a later microtask.
@@ -392,7 +386,6 @@ class FeedbackForm {
 
     this.root = root;
     this.els = {
-      frost,
       box,
       context,
       message,
@@ -432,13 +425,10 @@ class FeedbackForm {
       }
       this.els.message.value = draft.message;
       this.els.email.value = draft.email;
-      this.frost();
-      this.root.hidden = false;
-      this.listen();
+      this.openFrom(buttonIn(this.win));
     } else if (context && draft) {
       draft.context = context;
     }
-    this.place();
     // Built as the form opens (spec §4), and again when a Send Report…
     // brings another context to an open form. A send under way or done
     // keeps the report it posted.
@@ -450,40 +440,29 @@ class FeedbackForm {
       this.collect();
     }
     this.draw();
-    if (this.state === "form" || this.state === "failed") {
+    if (wasOpen && (this.state === "form" || this.state === "failed")) {
       this.els.message.focus();
     }
     return settled;
   }
 
   /**
-   * Frosts the card over a window that shows what is behind it, as a
-   * dialog's card is frosted (`SvalDialogBox.frostLook`): the tab and the
-   * card blur what lies under them, the shape wears the look's colour, and
-   * the text and fields take the colours solved on it (`sval-feedback.css`).
-   * Over any other window the shape wears the window's popover colour.
+   * Opens the popover out of `anchor`, on the side of it away from the
+   * window's edge the panel stands at, its foot level with the button's.
+   *
+   * @param {Element} anchor The footer's feedback button.
    */
-  frost() {
-    const { root } = this;
-    for (const name of this.frostProperties) {
-      root.style.removeProperty(name);
-    }
-    this.frostProperties = [];
-    const look = lazy.frostLook(this.win);
-    root.toggleAttribute("frosted", !!look);
-    this.els.box.toggleAttribute("frosted", !!look);
-    if (!look) {
-      return;
-    }
-    const properties = {
-      ...lazy.SvalColor.windowProperties(look),
-      "--sval-feedback-frost": look.accent,
-      "--sval-feedback-blur": `${lazy.FROST_BLUR}px`,
-    };
-    for (const [name, value] of Object.entries(properties)) {
-      root.style.setProperty(name, value);
-      this.frostProperties.push(name);
-    }
+  openFrom(anchor) {
+    const { popup } = this.popover;
+    const container = this.doc.getElementById("sval-panel-container");
+    const panel = container.getBoundingClientRect();
+    const width = this.doc.documentElement.getBoundingClientRect().width;
+    const right = panel.left + panel.width / 2 > width / 2;
+    popup.setAttribute("sval-stem-side", right ? "left" : "right");
+    this.popover.openFrom(
+      anchor,
+      right ? "bottomleft bottomright" : "bottomright bottomleft"
+    );
   }
 
   /** Back to an empty form, once a report has been sent. */
@@ -971,12 +950,17 @@ class FeedbackForm {
 
   /** Closes the form; the draft stays (spec §2). */
   close() {
-    if (!this.open) {
-      return;
+    if (this.open) {
+      this.popover.close();
     }
+  }
+
+  /**
+   * After the popover hides, however it was closed: by Close or Cancel, Esc,
+   * a press outside it or its button.
+   */
+  closed() {
     this.keep();
-    const hadFocus = this.root.contains(this.doc.activeElement);
-    this.unlisten();
     if (this.viewing) {
       this.back();
     }
@@ -985,8 +969,7 @@ class FeedbackForm {
     if (this.state === "sent") {
       this.reset();
     }
-    this.root.hidden = true;
-    if (hadFocus) {
+    if (this.hadFocus) {
       buttonIn(this.win)?.focus();
     }
     // A send under way goes on, and its answer is what the form shows when
@@ -997,134 +980,19 @@ class FeedbackForm {
     }
   }
 
+  /**
+   * Esc while View shows a part goes back to the list. Otherwise it closes
+   * the popover, as Esc closes any popup.
+   *
+   * @param {KeyboardEvent} event
+   */
   onKey(event) {
-    if (event.key !== "Escape" || event.defaultPrevented) {
+    if (event.key !== "Escape" || event.defaultPrevented || !this.viewing) {
       return;
     }
     event.preventDefault();
     event.stopPropagation();
-    if (this.viewing) {
-      this.back();
-    } else {
-      this.close();
-    }
-  }
-
-  /**
-   * While open: a press outside the popover closes it, and the window's size
-   * or the panel's width moving places it again. A press on a page arrives
-   * here as one on its `<browser>` (`PresShell::HandleEvent` dispatches in
-   * the parent before forwarding to the content process).
-   */
-  listen() {
-    const { win } = this;
-    const controller = new AbortController();
-    this.listening = controller;
-    const { signal } = controller;
-    win.addEventListener(
-      "mousedown",
-      event => {
-        const { target } = event;
-        if (this.root.contains(target) || buttonIn(win)?.contains(target)) {
-          return;
-        }
-        this.close();
-      },
-      { capture: true, signal }
-    );
-    win.addEventListener("resize", () => this.place(), { signal });
-    // The panel moves the button and the box's edge, and the box's own size
-    // moves the shape's.
-    const observer = new win.ResizeObserver(() => this.place());
-    const container = this.doc.getElementById("sval-panel-container");
-    if (container) {
-      observer.observe(container);
-    }
-    observer.observe(this.els.box);
-    signal.addEventListener("abort", () => observer.disconnect());
-  }
-
-  unlisten() {
-    this.listening?.abort();
-    this.listening = null;
-  }
-
-  /**
-   * Places the popover beside the panel, its tab over the button (to-code,
-   * Button): the tab is centred on the button and reaches at least 4px past
-   * it, the box starts 8px past the panel's edge and at least a fillet's
-   * room past the tab, so the stem between them always curves
-   * (`SvalStem`), and the box's foot is the tab's. The button is larger in
-   * the narrowest panel (`sval-panel.css`).
-   */
-  place() {
-    const anchor = buttonIn(this.win);
-    const container = this.doc.getElementById("sval-panel-container");
-    if (!anchor || !container) {
-      return;
-    }
-    const b = anchor.getBoundingClientRect();
-    const panel = container.getBoundingClientRect();
-    // The viewport to the fraction of a pixel, where `innerWidth` and
-    // `innerHeight` round, so the tab lands on the button exactly.
-    const view = this.doc.documentElement.getBoundingClientRect();
-    const width = view.width;
-    const right = panel.left + panel.width / 2 > width / 2;
-    const size = Math.max(TAB_HEIGHT, b.width + 2 * TAB_REACH);
-    const half = size / 2;
-    const centre = b.left + b.width / 2;
-    const tabBottom = b.top + b.height / 2 + half;
-    const style = this.root.style;
-    style.setProperty("--sval-feedback-bottom", `${view.height - tabBottom}px`);
-    style.setProperty("--sval-feedback-tab", `${size}px`);
-    if (right) {
-      const tabStart = width - (centre + half);
-      const boxEdge =
-        width - Math.min(panel.left - POPOVER_GAP, centre - half - STEM_FILLET);
-      style.setProperty("--sval-feedback-start", `${tabStart}px`);
-      style.setProperty("--sval-feedback-reach", `${boxEdge - tabStart}px`);
-      style.setProperty(
-        "--sval-feedback-room",
-        `${width - boxEdge - EDGE_ROOM}px`
-      );
-    } else {
-      const tabStart = centre - half;
-      const boxEdge = Math.max(
-        panel.right + POPOVER_GAP,
-        centre + half + STEM_FILLET
-      );
-      style.setProperty("--sval-feedback-start", `${tabStart}px`);
-      style.setProperty("--sval-feedback-reach", `${boxEdge - tabStart}px`);
-      style.setProperty(
-        "--sval-feedback-room",
-        `${width - boxEdge - EDGE_ROOM}px`
-      );
-    }
-    this.root.dataset.side = right ? "right" : "left";
-    // The tab: a pill centred over the button, whose stem grows sideways to
-    // the box.
-    SvalStem.drawIn(this.root, {
-      face: {
-        left: centre - half,
-        right: centre + half,
-        top: tabBottom - size,
-        bottom: tabBottom,
-      },
-      faceRadii: right
-        ? { tl: 0, tr: half, br: half, bl: 0 }
-        : { tl: half, tr: 0, br: 0, bl: half },
-      content: this.els.box,
-      side: right ? "left" : "right",
-    });
-    // The blur takes the shape's own path, and lies under its fill, which
-    // `SvalStem` puts first in the popover.
-    const { frost } = this.els;
-    const path = this.root.querySelector(":scope > .sval-stem-outline path");
-    const d = this.root.hasAttribute("sval-stem") && path?.getAttribute("d");
-    frost.style.clipPath = d ? `path("${d}")` : "";
-    if (this.root.firstElementChild !== frost) {
-      this.root.prepend(frost);
-    }
+    this.back();
   }
 }
 

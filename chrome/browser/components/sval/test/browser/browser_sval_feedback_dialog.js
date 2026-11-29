@@ -8,16 +8,13 @@
 
 /**
  * The Send Feedback form's card is Sval's dialog card (`sval-dialog`), its
- * answers and its rows' View `sval-button`s, and over a window that shows
- * what is behind it the card is frosted as a dialog's is
- * (`SvalDialogBox.frostLook`): the whole shape, the tab, the stem and the
- * card, blurs what lies under it, the shape wears the `blur` material's
- * colour, and the text is solved on it. Over a window at no transparency, or while the system
- * reduces transparency, the card is solid.
+ * answers and its rows' View `sval-button`s, in one of Sval's popovers
+ * (`SvalPopover`), which grows from the footer's button with the popovers'
+ * stem and, over a window that shows what is behind it, wears their look
+ * (`checkSeeThroughLook`).
  *
  * The window shows what is behind it as it does on macOS, whatever the
- * platform the test runs on. Headless Gecko draws no backdrop filter in any
- * snapshot, so the blur is read from computed style.
+ * platform the test runs on.
  */
 
 Services.scriptloader.loadSubScript(
@@ -74,7 +71,7 @@ async function tintWindow(transparency) {
 /**
  * Opens the form from the footer's button and waits for its report.
  *
- * @returns {Promise<{form: Element, card: Element, outline: Element}>}
+ * @returns {Promise<{form: Element, card: Element, panel: Element}>}
  */
 async function openForm() {
   await appDataInTemp();
@@ -84,7 +81,7 @@ async function openForm() {
   return {
     form,
     card: form.querySelector(".sval-feedback-box"),
-    outline: form.querySelector(":scope > .sval-stem-outline"),
+    panel: document.getElementById("sval-feedback-panel"),
   };
 }
 
@@ -94,34 +91,6 @@ async function openForm() {
  */
 function rgba(css) {
   return InspectorUtils.colorToRGBA(css);
-}
-
-/**
- * Asserts the card draws solid, in the window's popover colour.
- *
- * @param {object} shown What {@link openForm} gave.
- * @param {Element} shown.form
- * @param {Element} shown.card
- * @param {Element} shown.outline
- * @param {string} what
- */
-function assertSolid({ form, card, outline }, what) {
-  Assert.ok(!form.hasAttribute("frosted"), `${what}: the popover is solid`);
-  Assert.ok(!card.hasAttribute("frosted"), `${what}: and so is the card`);
-  Assert.ok(
-    !BrowserTestUtils.isVisible(form.querySelector(".sval-feedback-frost")),
-    `${what}: nothing blurs what lies under it`
-  );
-  Assert.equal(
-    getComputedStyle(card).backdropFilter,
-    "none",
-    `${what}: nor does the card`
-  );
-  Assert.equal(
-    rgba(getComputedStyle(outline).fill).a,
-    1,
-    `${what}: the shape is opaque`
-  );
 }
 
 add_task(async function the_form_is_a_dialog_card_with_sval_buttons() {
@@ -168,7 +137,7 @@ add_task(async function the_form_is_a_dialog_card_with_sval_buttons() {
   );
 
   cancel.click();
-  Assert.ok(form.hidden, "Cancel closes the form");
+  Assert.ok(await feedbackClosed(), "Cancel closes the form");
 });
 
 add_task(async function send_is_busy_while_the_report_goes() {
@@ -208,134 +177,25 @@ add_task(async function send_is_busy_while_the_report_goes() {
   parts.close.click();
 });
 
-add_task(async function over_a_see_through_window_the_card_is_frosted() {
+add_task(async function the_form_is_one_of_svals_popovers() {
   await tintWindow(TRANSPARENCY);
-  Assert.ok(
-    document.documentElement.hasAttribute("data-sval-see-through"),
-    "the window shows what is behind it"
-  );
-  const { form, card, outline } = await openForm();
-  Assert.ok(form.hasAttribute("frosted"), "the popover is frosted");
-  Assert.ok(card.hasAttribute("frosted"), "and so is its card");
-  const frost = form.querySelector(".sval-feedback-frost");
-  Assert.ok(BrowserTestUtils.isVisible(frost), "a layer frosts the shape");
+  watchWindowShapes(window);
+  const { panel } = await openForm();
+  Assert.ok(panel.hasAttribute("sval-popover"), "the form is a popover");
   Assert.equal(
-    getComputedStyle(frost).backdropFilter,
-    "blur(24px)",
-    "blurring what lies under it"
+    panel.getAttribute("sval-stem-side"),
+    "right",
+    "growing from the right of the button in a panel at the window's left"
   );
-  Assert.ok(
-    outline.querySelector("path").getAttribute("d") &&
-      getComputedStyle(frost).clipPath.startsWith("path("),
-    "clipped to the shape's path"
+  await checkSeeThroughLook(
+    panel,
+    getComputedStyle(document.documentElement)
+      .getPropertyValue("--sval-tint-accent")
+      .trim(),
+    "the feedback form"
   );
-  const layer = frost.getBoundingClientRect();
-  for (const [el, name] of [
-    [form.querySelector(".sval-feedback-tab"), "the tab"],
-    [card, "the card"],
-  ]) {
-    const r = el.getBoundingClientRect();
-    Assert.ok(
-      r.left >= layer.left - 0.5 &&
-        r.right <= layer.right + 0.5 &&
-        r.top >= layer.top - 0.5 &&
-        r.bottom <= layer.bottom + 0.5,
-      `which spans ${name}, and the stem between them`
-    );
-  }
-  Assert.ok(
-    frost.compareDocumentPosition(outline) & Node.DOCUMENT_POSITION_FOLLOWING,
-    "under the shape's fill"
-  );
-  Assert.equal(
-    getComputedStyle(card).backdropFilter,
-    "none",
-    "the card blurs nothing again over the layer"
-  );
-  Assert.equal(
-    getComputedStyle(form).filter,
-    "none",
-    "with no filter over them to stop the blur"
-  );
-  const look = SvalColor.windowLook(
-    { color: COLOR, transparency: TRANSPARENCY },
-    {
-      scheme: matchMedia("(prefers-color-scheme: dark)").matches
-        ? "dark"
-        : "light",
-      more: matchMedia("(prefers-contrast: more)").matches,
-      seeThrough: "blur",
-    }
-  );
-  Assert.deepEqual(
-    rgba(getComputedStyle(outline).fill),
-    rgba(look.accent),
-    "the shape wears what the blur material's root wears"
-  );
-  Assert.less(
-    rgba(getComputedStyle(outline).fill).a,
-    1,
-    "which lets the blur through"
-  );
-  Assert.equal(
-    rgba(getComputedStyle(card).backgroundColor).a,
-    0,
-    "the card itself is clear"
-  );
-
-  const targets = SvalColor.requirements(
-    matchMedia("(prefers-contrast: more)").matches
-  );
-  for (const [token, kind] of [
-    ["--sval-dialog-text", "body"],
-    ["--sval-dialog-body", "body"],
-    ["--sval-dialog-muted", "muted"],
-  ]) {
-    const probe = document.createElement("div");
-    probe.style.color = `var(${token})`;
-    card.append(probe);
-    const { r, g, b } = rgba(getComputedStyle(probe).color);
-    probe.remove();
-    const { w, lc } = SvalColor.contrast(
-      [r / 255, g / 255, b / 255],
-      look.tint
-    );
-    Assert.greaterOrEqual(
-      Math.round(w * 100) / 100,
-      targets[kind].w,
-      `${token} is ${w.toFixed(2)}:1 on the frosted card`
-    );
-    Assert.greaterOrEqual(
-      Math.round(Math.abs(lc)),
-      targets[kind].lc,
-      `${token} is Lc ${lc.toFixed(1)} on the frosted card`
-    );
-  }
-
   EventUtils.synthesizeKey("KEY_Escape", {}, window);
-  Assert.ok(form.hidden, "Esc closes the frosted form");
-});
-
-add_task(async function a_window_at_no_transparency_keeps_the_card_solid() {
-  await tintWindow(0);
-  const shown = await openForm();
-  assertSolid(shown, "no transparency");
-  formParts(shown.form).cancel.click();
-});
-
-add_task(async function reduced_transparency_keeps_the_card_solid() {
-  await SpecialPowers.pushPrefEnv({
-    set: [["ui.prefersReducedTransparency", 1]],
-  });
-  atTaskEnd(() => SpecialPowers.popPrefEnv());
-  await TestUtils.waitForCondition(
-    () => matchMedia("(prefers-reduced-transparency: reduce)").matches,
-    "the system reduces transparency"
-  );
-  await tintWindow(TRANSPARENCY);
-  const shown = await openForm();
-  assertSolid(shown, "reduced transparency");
-  formParts(shown.form).cancel.click();
+  Assert.ok(await feedbackClosed(), "Esc closes it");
 });
 
 /**
@@ -445,18 +305,15 @@ async function checkFields(form, what) {
   );
 }
 
-add_task(async function the_fields_draw_in_the_forms_colours_when_solid() {
-  await tintWindow(0);
-  const { form } = await openForm();
-  Assert.ok(!form.hasAttribute("frosted"), "the popover is solid");
-  await checkFields(form, "tinted");
-  formParts(form).cancel.click();
-});
-
-add_task(async function the_fields_draw_in_the_frosted_colours() {
-  await tintWindow(TRANSPARENCY);
-  const { form } = await openForm();
-  Assert.ok(form.hasAttribute("frosted"), "the popover is frosted");
-  await checkFields(form, "frosted");
-  formParts(form).cancel.click();
+add_task(async function the_fields_draw_in_the_forms_colours() {
+  for (const [transparency, what] of [
+    [0, "solid"],
+    [TRANSPARENCY, "see-through"],
+  ]) {
+    await tintWindow(transparency);
+    const { form } = await openForm();
+    await checkFields(form, what);
+    formParts(form).cancel.click();
+    await feedbackClosed();
+  }
 });

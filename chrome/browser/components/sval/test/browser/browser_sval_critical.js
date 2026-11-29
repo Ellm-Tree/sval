@@ -307,7 +307,7 @@ add_task(async function send_report_opens_the_form_in_its_place() {
   );
 
   EventUtils.synthesizeKey("KEY_Escape", {}, window);
-  Assert.ok(form.hidden, "Esc closes the form");
+  Assert.ok(await feedbackClosed(), "Esc closes the form");
   const { indicator, syncLabel } = SvalPanel._els;
   Assert.equal(indicator.dataset.severity, "critical", "the footer has it");
   Assert.equal(

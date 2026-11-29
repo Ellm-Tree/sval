@@ -54,21 +54,7 @@ add_task(async function the_button_opens_the_form() {
       !about.querySelector(".sval-feedback-tick"),
     "the build and system row is always sent"
   );
-  const box = form.querySelector(".sval-feedback-box").getBoundingClientRect();
-  const panel = document
-    .getElementById("sval-panel-container")
-    .getBoundingClientRect();
-  const tab = form.querySelector(".sval-feedback-tab").getBoundingClientRect();
-  Assert.greaterOrEqual(
-    Math.round(box.left - panel.right),
-    8,
-    "the popover sits at least 8px past the panel"
-  );
-  Assert.greaterOrEqual(
-    Math.round(box.left - tab.right),
-    12,
-    "and a fillet's room past the tab"
-  );
+  checkGrowsFromButton("left");
 
   const { email } = formParts(form);
   for (const [field, multiline] of [
@@ -97,7 +83,7 @@ add_task(async function the_button_opens_the_form() {
   Assert.ok(!send.disabled, "10 characters can");
 
   button.click();
-  Assert.ok(form.hidden, "the button again closes it");
+  Assert.ok(await feedbackClosed(), "the button again closes it");
 });
 
 add_task(async function esc_keeps_the_draft_and_cancel_drops_it() {
@@ -112,7 +98,7 @@ add_task(async function esc_keeps_the_draft_and_cancel_drops_it() {
   const part = tick.closest(".sval-feedback-row").dataset.part;
 
   EventUtils.synthesizeKey("KEY_Escape", {}, window);
-  Assert.ok(form.hidden, "Esc closes the form");
+  Assert.ok(await feedbackClosed(), "Esc closes the form");
   Assert.equal(
     document.activeElement,
     feedbackButton(),
@@ -133,7 +119,7 @@ add_task(async function esc_keeps_the_draft_and_cancel_drops_it() {
   );
 
   formParts(form).cancel.click();
-  Assert.ok(form.hidden, "Cancel closes it");
+  Assert.ok(await feedbackClosed(), "Cancel closes it");
   feedbackButton().click();
   form = await feedbackShown();
   Assert.equal(formParts(form).message.value, "", "and drops the draft");
@@ -160,7 +146,7 @@ add_task(async function a_send_shows_its_reference() {
   );
   Assert.equal(document.activeElement, parts.close, "Close is focused");
   parts.close.click();
-  Assert.ok(form.hidden, "Close closes it");
+  Assert.ok(await feedbackClosed(), "Close closes it");
 
   feedbackButton().click();
   await feedbackShown();
@@ -236,7 +222,9 @@ add_task(async function a_report_that_cannot_be_built_says_so_and_retries() {
   });
   feedbackButton().click();
   await TestUtils.waitForCondition(
-    () => feedbackForm()?.querySelector(".sval-feedback-failure:not([hidden])"),
+    () =>
+      feedbackOpen() &&
+      feedbackForm().querySelector(".sval-feedback-failure:not([hidden])"),
     "the form shows the failure"
   );
   const form = feedbackForm();
@@ -330,13 +318,37 @@ add_task(async function about_dialogs_link_opens_the_form() {
 });
 
 /**
+ * Checks the open form's popover grows from the footer's button with its
+ * stem, on the side away from the window's edge the panel stands at
+ * (`side`), its body past the button.
+ *
+ * @param {string} side The panel's side, `left` or `right`.
+ */
+function checkGrowsFromButton(side) {
+  const popup = document.getElementById("sval-feedback-panel");
+  const away = side == "left" ? "right" : "left";
+  Assert.equal(
+    popup.getAttribute("sval-stem-side"),
+    away,
+    `the popover grows from the button's ${away} side`
+  );
+  const button = feedbackButton().getBoundingClientRect();
+  const left = window.mozInnerScreenX + button.left;
+  const right = window.mozInnerScreenX + button.right;
+  const body = popup.getOuterScreenRect();
+  Assert.ok(
+    side == "left" ? body.right > right : body.left < left,
+    `and its body stands past the button on the ${away}`
+  );
+}
+
+/**
  * Opens the form from the column's button with the toolbar in the panel and
- * the panel on `side`, and checks the tab covers the button and the stem
- * meets the box with room for its curve or none (`SvalStem`).
+ * the panel on `side`, and checks it grows from the button on the other side.
  *
  * @param {string} side
  */
-async function checkTabOverColumnButton(side) {
+async function checkGrowsFromColumnButton(side) {
   await appDataInTemp();
   atTaskEnd(() => discardFeedbackDraft());
   await SpecialPowers.pushPrefEnv({
@@ -365,31 +377,14 @@ async function checkTabOverColumnButton(side) {
     "the button in the column"
   );
   button.click();
-  const form = await feedbackShown();
-  const b = button.getBoundingClientRect();
-  const tab = form.querySelector(".sval-feedback-tab").getBoundingClientRect();
-  const box = form.querySelector(".sval-feedback-box").getBoundingClientRect();
-  const middle = r => [(r.left + r.right) / 2, (r.top + r.bottom) / 2];
-  const [bx, by] = middle(b);
-  const [tx, ty] = middle(tab);
-  Assert.less(
-    Math.abs(tx - bx) + Math.abs(ty - by),
-    0.5,
-    `the tab stands over the button's middle on the ${side}`
-  );
-  Assert.greaterOrEqual(tab.width, b.width, "and covers it");
-  const neck = side == "left" ? box.left - tab.right : tab.left - box.right;
-  Assert.greaterOrEqual(
-    neck,
-    12,
-    `the box stands a fillet's room from the tab on the ${side}: ${neck}px`
-  );
+  await feedbackShown();
+  checkGrowsFromButton(side);
 }
 
-add_task(async function the_tab_covers_the_columns_button_on_the_left() {
-  await checkTabOverColumnButton("left");
+add_task(async function it_grows_from_the_columns_button_on_the_left() {
+  await checkGrowsFromColumnButton("left");
 });
 
-add_task(async function the_tab_covers_the_columns_button_on_the_right() {
-  await checkTabOverColumnButton("right");
+add_task(async function it_grows_from_the_columns_button_on_the_right() {
+  await checkGrowsFromColumnButton("right");
 });

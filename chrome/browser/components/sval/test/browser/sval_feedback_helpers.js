@@ -13,7 +13,7 @@
  * with `loadSubScript` into its own scope.
  */
 
-/* exported appDataInTemp, feedbackForm, feedbackButton, feedbackShown, formParts, feedbackServer, discardFeedbackDraft */
+/* exported appDataInTemp, feedbackForm, feedbackPanel, feedbackOpen, feedbackButton, feedbackShown, feedbackClosed, formParts, feedbackServer, discardFeedbackDraft */
 
 const { HttpServer } = ChromeUtils.importESModule(
   "resource://testing-common/httpd.sys.mjs"
@@ -46,6 +46,37 @@ function feedbackForm(win = window) {
   return win.document.querySelector(".sval-feedback");
 }
 
+/**
+ * @param {Window} [win]
+ * @returns {Element|null} the form's popover (`SvalPopover`).
+ */
+function feedbackPanel(win = window) {
+  return win.document.getElementById("sval-feedback-panel");
+}
+
+/**
+ * @param {Window} [win]
+ * @returns {boolean} whether the form's popover shows.
+ */
+function feedbackOpen(win = window) {
+  return feedbackPanel(win)?.state === "open";
+}
+
+/**
+ * Waits for the form's popover to close, which a popup does on a later
+ * turn than the press that closes it.
+ *
+ * @param {Window} [win]
+ * @returns {Promise<boolean>} true once it is closed.
+ */
+async function feedbackClosed(win = window) {
+  await TestUtils.waitForCondition(
+    () => (feedbackPanel(win)?.state ?? "closed") === "closed",
+    "the feedback form closes"
+  );
+  return true;
+}
+
 function feedbackButton(win = window) {
   return win.document.querySelector(".sval-feedback-button");
 }
@@ -62,7 +93,9 @@ async function feedbackShown(win = window) {
   await TestUtils.waitForCondition(
     () => {
       const form = feedbackForm(win);
-      return form && !form.hidden && form.querySelector(".sval-feedback-row");
+      return (
+        form && feedbackOpen(win) && form.querySelector(".sval-feedback-row")
+      );
     },
     "the feedback form shows its report",
     100,
@@ -131,9 +164,9 @@ async function feedbackServer() {
  * @param {Window} [win]
  */
 async function discardFeedbackDraft(win = window) {
-  const form = feedbackForm(win);
-  if (!form || form.hidden) {
+  if (!feedbackOpen(win)) {
     feedbackButton(win).click();
   }
   formParts(await feedbackShown(win)).cancel.click();
+  await feedbackClosed(win);
 }

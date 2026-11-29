@@ -33,42 +33,6 @@ const THEME_ATTRIBUTES = ["data-sval-agent", "privatebrowsingmode"];
 export const FROST_BLUR = 24;
 
 /**
- * The look a frosted card wears over the browser window `win`: the colour
- * the `blur` material's root wears at the window's transparency
- * (`SvalColor.windowLook`), or null when a card over the window is solid,
- * because the window draws its colour solid or at no transparency. The
- * Send Feedback form's card, drawn in the window's own document, frosts by
- * it (`SvalFeedbackForm`).
- *
- * @param {Window} win A browser window.
- * @returns {object|null}
- */
-export function frostLook(win) {
-  const panel = win.SvalPanel;
-  const root = win.document.documentElement;
-  const transparency = panel?.windowLook?.transparency ?? 0;
-  if (
-    !root.hasAttribute("data-sval-tint") ||
-    !root.hasAttribute("data-sval-see-through") ||
-    !panel.seeThrough() ||
-    transparency <= 0
-  ) {
-    return null;
-  }
-  const look = lazy.SvalColor.windowLook(
-    { color: panel.windowColor, transparency },
-    {
-      scheme: win.matchMedia("(prefers-color-scheme: dark)").matches
-        ? "dark"
-        : "light",
-      more: win.matchMedia("(prefers-contrast: more)").matches,
-      seeThrough: "blur",
-    }
-  );
-  return (look?.transparency ?? 0) > 0 ? look : null;
-}
-
-/**
  * What each page's window showed as the page opened: its colour and
  * transparency, the material it can see through, if any
  * (`SvalColor.windowLook`), whether the page's card frosts over that

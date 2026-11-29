@@ -4,30 +4,12 @@
 @import url("chrome://browser/content/sval/sval-icons.css");
 
 /*
- * The Send Feedback popover (`SvalFeedbackForm`, feedback spec §2, §4, §5):
- * a tab over the footer's feedback button, a stem from it to the box, and
- * the box, which grows upward from the tab's foot. `SvalStem` draws the
- * three as one shape (`sval-stem.css`). The tab and the shape take no
- * pointer, so the button under the tab still closes the popover.
- *
- * The box is Sval's dialog card (`sval-dialog`) with `sval-button`s for its
+ * The Send Feedback popover's body (`SvalFeedbackForm`, feedback spec §2,
+ * §4, §5). The popover is one of Sval's popovers (`sval-popover.css`), which
+ * draws its fill, edge, stem and backdrop. Its body is Sval's dialog card
+ * (`sval-dialog`), clear over the popover's fill, with `sval-button`s for its
  * answers, in the dialog's tokens, set here from the window's popover
- * colours, as `sval-dialog.css` sets them for a dialog's page. Over a
- * window that shows what is behind it, the popover is `frosted`
- * (`SvalFeedbackForm.frost`): it carries the colours `SvalColor` solves for
- * the `blur` material's look as the `--sval-tint-*` properties, the shape
- * wears `--sval-feedback-frost`, and a layer clipped to the shape, the tab,
- * the stem and the card as one, blurs what lies under it by
- * `--sval-feedback-blur`. A filter makes an element the root its
- * descendants' backdrop filters read from, so the frosted popover drops the
- * shape's shadow filter, which would leave the layer nothing to blur.
- *
- * `SvalFeedbackForm.place` sets, in px: `--sval-feedback-tab` the tab's
- * size, `--sval-feedback-start` from the window's edge on the panel's side
- * to the tab's outer end,
- * `--sval-feedback-reach` from there to the box, `--sval-feedback-bottom`
- * from the window's foot to the tab's, and `--sval-feedback-room` the width
- * the box may take.
+ * colours, as `sval-dialog.css` sets them for a dialog's page.
  */
 
 /* stylelint-disable stylelint-plugin-mozilla/use-design-tokens */
@@ -38,7 +20,7 @@
 
   /* The dialog's tokens (`sval-dialog.css`), from the window's popover
      colours, which a tinted window's `--sval-tint-*` solve. */
-  --sval-dialog-card: var(--panel-background-color);
+  --sval-dialog-card: transparent;
   --sval-dialog-text: var(--sval-text);
   --sval-dialog-body: var(--sval-tint-body, var(--sval-text));
   --sval-dialog-muted: var(--sval-muted);
@@ -66,62 +48,9 @@
   --sval-button-primary-shadow: 0 6px 20px color-mix(in srgb, var(--sval-action) 35%, transparent);
   --sval-button-disabled-shadow: none;
 
-  position: fixed;
-  bottom: var(--sval-feedback-bottom);
-  left: var(--sval-feedback-start);
-  z-index: 2147483646;
-  pointer-events: none;
   color: var(--sval-text);
   font-family: var(--sval-font);
   font-size: 14px;
-  -moz-window-dragging: no-drag;
-
-  &[hidden] {
-    display: none;
-  }
-
-  &[data-side="right"] {
-    left: auto;
-    right: var(--sval-feedback-start);
-  }
-}
-
-/* Frosted: the text and fields take the colours solved on the frosted look,
-   as `sval-header.css` maps a tinted window's. */
-.sval-feedback[frosted] {
-  --sval-text: var(--sval-tint-strong);
-  --sval-muted: var(--sval-tint-muted);
-  --sval-focus: var(--sval-tint-focus);
-  --sval-pill-bg: var(--sval-tint-field);
-  --sval-dialog-card: var(--sval-feedback-frost);
-  filter: none;
-
-  > .sval-stem-outline {
-    fill: var(--sval-feedback-frost);
-  }
-
-  > .sval-feedback-frost {
-    display: block;
-  }
-
-  /* With no shape drawn, the card frosts alone. */
-  &:not([sval-stem="placed"]) > .sval-feedback-box {
-    backdrop-filter: blur(var(--sval-feedback-blur));
-    background: var(--sval-feedback-frost);
-  }
-}
-
-.sval-feedback-frost {
-  display: none;
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  pointer-events: none;
-  backdrop-filter: blur(var(--sval-feedback-blur));
-}
-
-.sval-feedback:not([sval-stem="placed"]) > .sval-feedback-frost {
-  display: none;
 }
 
 @media not (forced-colors) {
@@ -145,49 +74,12 @@
   }
 }
 
-.sval-feedback-tab {
-  position: absolute;
-  bottom: 0;
-  left: 0;
-  width: var(--sval-feedback-tab);
-  height: var(--sval-feedback-tab);
-
-  /* The button's icon, drawn again over the tab that covers it, in the
-     middle of both. */
-  &::before {
-    content: "";
-    position: absolute;
-    inset: 0;
-    background: var(--sval-icon-feedback) center / 18px no-repeat;
-    -moz-context-properties: fill;
-    fill: var(--sval-text);
-  }
-
-  [data-side="right"] > & {
-    left: auto;
-    right: 0;
-  }
-}
-
-/* The card, square on the corner its stem leaves from. The shape draws its
-   fill and edge (`sval-stem.css`). */
+/* The card, clear over the popover's fill. */
 .sval-feedback-box {
-  position: relative;
   width: 840px;
   min-width: 0;
-  max-width: var(--sval-feedback-room);
-  max-height: calc(100vh - 24px);
-  margin-left: var(--sval-feedback-reach);
   border: 0;
-  border-radius: 20px 20px 20px 0;
-  pointer-events: auto;
   overflow: hidden;
-
-  [data-side="right"] > & {
-    margin-left: 0;
-    margin-right: var(--sval-feedback-reach);
-    border-radius: 20px 20px 0 20px;
-  }
 
   [data-state="sent"] > & {
     width: 420px;
