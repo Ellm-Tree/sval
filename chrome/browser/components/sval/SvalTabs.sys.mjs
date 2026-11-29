@@ -1716,6 +1716,8 @@ class SvalTabObserver {
   #newId;
   #now;
   #newTabParent;
+  /** Ids of the tabs `closeNodes` is closing, whose nodes are already gone. */
+  #deletedClosing = new Set();
   #syncDocument;
   /** `attach`'s `keep`, read once, by `start`. */
   #keepAtAttach;
@@ -2904,9 +2906,30 @@ class SvalTabObserver {
    * @returns {string[]} the ids whose tabs were closed.
    */
   closeNodes(ids, nodes) {
+    const list = [...ids];
+    const tabs = list.map(id => this.tabFor(id));
+    // Firefox keeps the latest `max_tabs_undo` closed tabs, so a tab opened
+    // only to be closed before those would be dropped from the list as soon
+    // as it joined, at the cost of a tab each.
+    let room = Services.prefs.getIntPref(
+      "browser.sessionstore.max_tabs_undo",
+      0
+    );
+    const reopenable = new Set();
+    for (let index = list.length - 1; index >= 0 && room > 0; index--) {
+      const node = nodes?.[list[index]];
+      if (tabs[index] || (node?.kind === TAB && node.content?.url)) {
+        room--;
+        if (!tabs[index]) {
+          reopenable.add(list[index]);
+        }
+      }
+    }
     const closed = [];
-    for (const id of ids) {
-      const tab = this.tabFor(id) ?? this.#openToClose(nodes, id);
+    for (const [index, id] of list.entries()) {
+      const tab =
+        tabs[index] ??
+        (reopenable.has(id) ? this.#openToClose(nodes, id) : null);
       if (!tab) {
         continue;
       }
@@ -2918,6 +2941,7 @@ class SvalTabObserver {
         tab,
         workspaceOfNode(nodes ?? {}, id) ?? this.#workspaceId
       );
+      this.#deletedClosing.add(id);
       this.#adapter.close(this.#window, tab);
       closed.push(id);
     }
@@ -4652,6 +4676,11 @@ class SvalTabObserver {
    */
   async #removeClosed(id) {
     try {
+      // Its node went in the caller's own delete (`closeNodes`), so there is
+      // nothing to look up, and a burst of such closes reads the tree once.
+      if (this.#deletedClosing.delete(id)) {
+        return;
+      }
       if (id && (await this.#removeNode(id))) {
         this.#removedUnread = true;
       }

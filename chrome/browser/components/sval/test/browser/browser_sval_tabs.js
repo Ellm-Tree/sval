@@ -530,6 +530,60 @@ add_task(async function a_deleted_groups_tabs_close_and_can_come_back() {
 });
 
 /**
+ * Deleting more never-opened tabs than Firefox's recently-closed list keeps
+ * opens a tab to close for no more of them than it keeps, which are the last
+ * ones closed.
+ */
+add_task(async function a_large_delete_opens_no_tab_it_cannot_hand_back() {
+  const { engine } = await ourWorkspace();
+  const max = Services.prefs.getIntPref("browser.sessionstore.max_tabs_undo");
+  const elsewhere = await engine.mutate({
+    kind: "addWorkspace",
+    name: "Unopened",
+    id: crypto.randomUUID(),
+    now: Date.now(),
+  });
+  const ids = [];
+  for (let i = 0; i < max + 5; i++) {
+    ids.push(
+      await engine.mutate({
+        kind: "addTab",
+        parent: elsewhere,
+        name: `Unopened ${i}`,
+        url: `https://example.com/unopened/${i}`,
+        id: crypto.randomUUID(),
+        now: Date.now(),
+      })
+    );
+  }
+  let opened = 0;
+  const count = () => opened++;
+  gBrowser.tabContainer.addEventListener("TabOpen", count);
+  atTaskEnd(() => {
+    gBrowser.tabContainer.removeEventListener("TabOpen", count);
+    // A full list would hide the next task's close: its count could not grow.
+    while (SessionStore.getClosedTabCountForWindow(window)) {
+      SessionStore.forgetClosedTab(window, 0);
+    }
+  });
+
+  const before = await nodes(engine);
+  await SvalTabs.removeNodes(engine, null, before, [elsewhere]);
+  Assert.deepEqual(
+    SvalPanel.observer.closeNodes(ids, before),
+    ids.slice(-max),
+    "the last ones closed had a tab to close"
+  );
+  await settled();
+  Assert.equal(opened, max, "and no other tab was opened");
+  await TestUtils.waitForCondition(
+    () => SessionStore.getClosedTabCountForWindow(window) === max,
+    "Firefox keeps as many closed tabs as it can"
+  );
+  Assert.ok(!(elsewhere in (await nodes(engine))), "and the workspace is gone");
+});
+
+/**
  * A tab the user closes from a group, handed back by Firefox's
  * recently-closed list, goes back into that group: the closed tab Firefox
  * keeps carries where its node sat.
