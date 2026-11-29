@@ -36,6 +36,62 @@ add_task(async function settings_cross_the_shared_folder_in_one_step() {
   Assert.deepEqual(await bob.settings(SETTINGS), { k: true });
 });
 
+add_task(
+  async function a_step_that_cannot_publish_still_hands_on_what_it_read() {
+    // Another device's setting is read and merged, then this device's own
+    // file fails to publish. The settings document holds the merge, so its
+    // listener hears of it with the pass that follows.
+    const a = await device("ss-unpublished");
+    const bob = new SvalEngine({
+      root: await makeTempDir("sval-ss-unpublished-b-local"),
+      sharedRoot: a.shared,
+      keyBytes: a.keyBytes,
+      deviceId: crypto.getRandomValues(new Uint8Array(16)),
+    });
+    registerCleanupFunction(() => bob.terminate());
+    await bob.addDocument(SETTINGS);
+    await bob.mutate({
+      kind: "setSetting",
+      document: SETTINGS,
+      key: "k",
+      valueJson: "true",
+      now: 1000,
+    });
+    const published = await bob.sync(WORKSPACE, 2000, { shared: "wait" });
+    Assert.equal(published.shared, "reached", "bob's setting is in the folder");
+
+    const alice = a.make();
+    await alice.addDocument(SETTINGS);
+    const heard = [];
+    alice.addDocumentListener(SETTINGS, report =>
+      heard.push(...(report.changedIds ?? []))
+    );
+    const realRun = SvalSharedFolder._run;
+    let refused = 0;
+    SvalSharedFolder._run = function (request, ...rest) {
+      if (request.op === "writeFiles") {
+        refused++;
+        return Promise.resolve({ reachable: false, reason: "timeout" });
+      }
+      return realRun.call(this, request, ...rest);
+    };
+    let report;
+    try {
+      report = await alice.sync(WORKSPACE, 3000, { shared: "wait" });
+    } finally {
+      SvalSharedFolder._run = realRun;
+    }
+    Assert.equal(refused, 1, "alice's publish was refused");
+    Assert.notEqual(report.shared, "reached", "so the step did not reach");
+    Assert.deepEqual(
+      await alice.settings(SETTINGS),
+      { k: true },
+      "alice holds bob's setting"
+    );
+    Assert.ok(heard.length, "and the settings listener heard of it");
+  }
+);
+
 add_task(async function background_steps_carry_settings_too() {
   // A busy tree must not starve the settings document: one step, every
   // document, one helper (settings-sync spec §4.1).

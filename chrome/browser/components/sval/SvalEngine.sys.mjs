@@ -2054,18 +2054,6 @@ export class SvalEngine extends SvalWorkerClient {
         harmedByClock: merged.harmedByClock ?? [],
       });
     }
-    for (const [name, { merged, peersMerged }] of outcomes) {
-      if (
-        this.#extraDocuments.has(name) &&
-        (peersMerged || merged.changedIds?.length || merged.removedIds?.length)
-      ) {
-        this.#sharedArrivals.set(name, {
-          peersMerged,
-          changedIds: merged.changedIds ?? [],
-          removedIds: merged.removedIds ?? [],
-        });
-      }
-    }
     const own = outcomes.get(workspace);
     const again = await this.#localPasses(workspace, now);
     return {
@@ -2133,6 +2121,20 @@ export class SvalEngine extends SvalWorkerClient {
     const peersMerged = listed.entries.filter(
       entry => entry.name !== layout.mine
     ).length;
+    // Kept as soon as the worker has merged, since the document holds the
+    // merge from then on: a step that stops before it publishes, out of reach
+    // or moved to another folder, still hands these on with the profile pass
+    // that follows, and the pass after finds nothing new to report.
+    if (
+      this.#extraDocuments.has(name) &&
+      (peersMerged || merged.changedIds?.length || merged.removedIds?.length)
+    ) {
+      this.#sharedArrivals.set(name, {
+        peersMerged,
+        changedIds: merged.changedIds ?? [],
+        removedIds: merged.removedIds ?? [],
+      });
+    }
     const ownEntry = listed.unreadable.find(file => file.name === layout.mine);
     const ownUnread = ownEntry
       ? !NOT_SET_ASIDE.has(ownEntry.reason)
