@@ -18,6 +18,77 @@ Services.scriptloader.loadSubScript(
 );
 
 /**
+ * A tab opened from a grouped tab goes in the group. When another device has
+ * deleted that group and the panel has not redrawn since, the new tab is filed
+ * in the workspace itself and stays open.
+ */
+add_task(async function a_new_tab_stays_when_a_peer_deleted_its_group() {
+  const { engine, observer } = SvalPanel;
+  const workspace = SvalWindowWorkspace.of(window).id;
+  const group = await engine.mutate({
+    kind: "addGroup",
+    parent: workspace,
+    name: "Reading",
+    id: crypto.randomUUID(),
+    now: Date.now(),
+  });
+  const viewed = await within(
+    BrowserTestUtils.openNewForegroundTab(gBrowser, PAGE2),
+    10_000,
+    "a page opening"
+  );
+  await within(observer.settled(), 10_000, "the observer settling");
+  const viewedId = observer.nodeIdFor(viewed);
+  await engine.mutate({
+    kind: "moveNode",
+    id: viewedId,
+    newParent: group,
+    before: null,
+    after: null,
+    now: Date.now(),
+  });
+  await SvalPanel.refresh();
+  Assert.equal(await SvalPanel._newTabParent(), group, "a new tab goes in it");
+
+  // The peer's delete, merged without the panel redrawing.
+  await engine.mutate({
+    kind: "moveNode",
+    id: viewedId,
+    newParent: workspace,
+    before: null,
+    after: null,
+    now: Date.now(),
+  });
+  await engine.mutate({ kind: "remove", id: group });
+  Assert.equal(
+    await SvalPanel._newTabParent(),
+    group,
+    "the panel still names the group"
+  );
+
+  const tab = await within(
+    BrowserTestUtils.openNewForegroundTab(gBrowser, PAGE),
+    10_000,
+    "a new tab opening"
+  );
+  atTaskEnd(async () => {
+    for (const each of [tab, viewed]) {
+      if (gBrowser.tabs.includes(each)) {
+        await BrowserTestUtils.removeTab(each);
+      }
+    }
+    await within(observer.settled(), 10_000, "the observer settling");
+    await SvalPanel.refresh();
+  });
+  Assert.equal(
+    (await filedAt(tab)).parent,
+    workspace,
+    "the new tab is filed in the workspace"
+  );
+  Assert.ok(gBrowser.tabs.includes(tab) && !tab.closing, "and stays open");
+});
+
+/**
  * A peer deleting the workspace this window was showing changes what the panel
  * draws. An observer left naming the deleted workspace files every stray tab
  * under a parent that does not exist, which leaves the tab in limbo.

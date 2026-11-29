@@ -4572,20 +4572,33 @@ class SvalTabObserver {
     // child, which is where the engine puts a tab given no neighbours. One
     // opened in the middle, from a link say, is filed between its
     // neighbours in the same add.
-    const { before, after } = this.#neighbours(tab, parent);
-    // The add counts as done once it is read back, so from the moment it is
-    // tagged until the latest tree holds it the node is `adding`, and no
-    // window reads it as missing in between.
-    const added = this.#engine
-      .mutate({
+    const add = into => {
+      const { before, after } = this.#neighbours(tab, into);
+      return this.#engine.mutate({
         kind: "addTab",
-        parent,
+        parent: into,
         name: this.#adapter.name(tab),
         url: this.#adapter.openingUrl(tab),
         id,
         ...(this.#adapter.isInCall?.(tab) ? { local: true } : {}),
         ...(after ? { before, after } : {}),
         now: this.#now(),
+      });
+    };
+    // The add counts as done once it is read back, so from the moment it is
+    // tagged until the latest tree holds it the node is `adding`, and no
+    // window reads it as missing in between.
+    const added = add(parent)
+      .catch(err => {
+        // The parent was read from a tree a pass can have replaced since,
+        // merging a peer's delete of the group. The tab then goes where a
+        // tab with no group goes, the workspace itself. Tagged and missing
+        // from the tree, it would be closed as an orphan.
+        if (err?.code !== "no_such_parent" || parent === this.#workspaceId) {
+          throw err;
+        }
+        parent = this.#workspaceId;
+        return add(parent);
       })
       .then(() => this.#readTree());
     adding.set(id, added);
