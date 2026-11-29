@@ -491,7 +491,7 @@ add_task(async function the_site_menu_turns_javascript_off_for_the_site() {
     await openMenu();
     try {
       const toggle = byId("sval-site-js");
-      Assert.equal(toggle.getAttribute("aria-checked"), "true");
+      Assert.ok(toggle.checked, "JavaScript is on");
       const reloaded = BrowserTestUtils.browserLoaded(browser);
       toggle.click();
       await within(reloaded, 10_000, "the reload turning JavaScript off");
@@ -514,7 +514,7 @@ add_task(async function the_site_menu_keeps_the_sites_links_in_the_tab() {
     await openMenu();
     try {
       const toggle = byId("sval-site-keep-links");
-      Assert.equal(toggle.getAttribute("aria-checked"), "false");
+      Assert.ok(!toggle.checked, "the site's links open as it asks");
       toggle.click();
       Assert.ok(SvalKeepLinks.onFor(SITE), "saved for the site");
       Assert.equal(
@@ -522,11 +522,7 @@ add_task(async function the_site_menu_keeps_the_sites_links_in_the_tab() {
         SITE,
         "and the open tab keeps its links without a reload"
       );
-      Assert.equal(
-        byId("sval-site-keep-links").getAttribute("aria-checked"),
-        "true",
-        "the switch shows it on"
-      );
+      Assert.ok(byId("sval-site-keep-links").checked, "the switch shows it on");
     } finally {
       await closeMenu();
     }

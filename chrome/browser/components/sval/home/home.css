@@ -1088,49 +1088,22 @@ main {
   cursor: pointer;
 }
 
+/* The off track's edge is the knob's colour, so the control's bounds show
+   as clearly as its knob. `sval-switch.css` draws it in system colours
+   under forced colours. */
 .fav-switch-track {
-  position: relative;
-  width: 32px;
-  height: 18px;
-  padding: 0;
-  /* The off track's edge is the thumb's colour, so the control's bounds
-     show as clearly as its thumb. */
-  border: 1px solid var(--home-ink-muted);
-  border-radius: var(--radius-pill);
-  background: transparent;
-  cursor: pointer;
-  transition: background-color var(--dur-fast) var(--ease-orbit);
-}
-
-.fav-switch-track::after {
-  content: "";
-  position: absolute;
-  inset-block-start: 2px;
-  inset-inline-start: 2px;
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  background: var(--home-ink-muted);
-  transition: transform var(--dur-fast) var(--ease-orbit);
-}
-
-.fav-switch-track[aria-checked="true"] {
-  border-color: transparent;
-  background: var(--home-switch-on);
-}
-
-.fav-switch-track[aria-checked="true"]::after {
-  background: #ffffff;
-  transform: translateX(14px);
-}
-
-.fav-switch-track:dir(rtl)[aria-checked="true"]::after {
-  transform: translateX(-14px);
-}
-
-.fav-switch-track:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
+  --sval-field-switch-width: 32px;
+  --sval-field-switch-height: 18px;
+  --sval-field-switch-knob: 6px;
+  --sval-field-switch-track: transparent;
+  --sval-field-switch-ring: inset 0 0 0 1px var(--home-ink-muted);
+  --sval-field-switch-knob-off: var(--home-ink-muted);
+  --sval-field-switch-on: var(--home-switch-on);
+  --sval-field-switch-knob-on: #ffffff;
+  --sval-field-focus-outline: 2px solid var(--focus-ring);
+  --sval-field-focus-outline-offset: 2px;
+  --sval-dur: var(--dur-fast);
+  --sval-ease: var(--ease-orbit);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1138,10 +1111,11 @@ main {
   .search button,
   .suggestions .result,
   .fav-well,
-  .fav-chevron,
-  .fav-switch-track,
-  .fav-switch-track::after {
+  .fav-chevron {
     transition: none;
+  }
+  .fav-switch-track {
+    --sval-dur: 0s;
   }
   .fav-tile:hover .fav-well {
     transform: none;
@@ -1189,7 +1163,7 @@ main {
     backdrop-filter: none;
   }
   .fav-tile:focus-visible,
-  :is(.fav-back, .fav-open-all, .fav-switch-track):focus-visible {
+  :is(.fav-back, .fav-open-all):focus-visible {
     outline-color: Highlight;
   }
   .fav-drop {
@@ -1198,27 +1172,6 @@ main {
   }
   .fav-panel {
     box-shadow: none;
-  }
-  /* The thumb and the on track are backgrounds, which forced colours
-     would paint as Canvas; the switch draws itself in system colours so on
-     and off stay apart. */
-  .fav-switch-track,
-  .fav-switch-track::after {
-    forced-color-adjust: none;
-  }
-  .fav-switch-track {
-    border-color: ButtonText;
-    background: Canvas;
-  }
-  .fav-switch-track::after {
-    background: ButtonText;
-  }
-  .fav-switch-track[aria-checked="true"] {
-    border-color: SelectedItem;
-    background: SelectedItem;
-  }
-  .fav-switch-track[aria-checked="true"]::after {
-    background: SelectedItemText;
   }
 }
 

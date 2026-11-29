@@ -572,14 +572,11 @@ add_task(async function the_main_switch_writes_the_allow_list_and_reloads() {
     Assert.deepEqual(SvalSiteProtections.ruleFor(SITE), { protections: "off" });
     Assert.equal(panel.state, "open", "the panel stays open over the reload");
     await TestUtils.waitForCondition(
-      () =>
-        panel.querySelector("#sval-prot-main")?.getAttribute("aria-checked") ===
-        "false",
+      () => panel.querySelector("#sval-prot-main")?.checked === false,
       "the panel shows the new state"
     );
-    Assert.equal(
-      panel.querySelector("#sval-prot-fp").getAttribute("aria-disabled"),
-      "true",
+    Assert.ok(
+      panel.querySelector("#sval-prot-fp").isLocked,
       "fingerprinting is inert while protections are off"
     );
     Assert.equal(
@@ -942,14 +939,11 @@ add_task(async function a_private_window_cannot_turn_fingerprinting_off() {
   );
   const panel = await openPanel(win);
   const fp = panel.querySelector("#sval-prot-fp");
-  Assert.equal(
-    fp.getAttribute("aria-disabled"),
-    "true",
-    "the switch is inert in a private window"
-  );
+  Assert.ok(fp.isLocked, "the switch is inert in a private window");
   Assert.equal(fp.dataset.reason, "private", "and says why");
+  await fieldDrawn(fp);
   Assert.ok(
-    fp.ariaDescribedByElements[0]?.checkVisibility(),
+    fieldInner(fp).ariaDescribedByElements[0]?.checkVisibility(),
     "under it, as its description"
   );
   await within(
@@ -967,18 +961,15 @@ add_task(async function an_address_says_why_fingerprinting_stays_on() {
     async () => {
       const panel = await openPanel();
       const fp = panel.querySelector("#sval-prot-fp");
-      Assert.equal(
-        fp.getAttribute("aria-disabled"),
-        "true",
-        "the switch is inert on an address"
-      );
+      Assert.ok(fp.isLocked, "the switch is inert on an address");
       Assert.equal(fp.dataset.reason, "unwritable", "for an address");
+      await fieldDrawn(fp);
       Assert.ok(
-        fp.ariaDescribedByElements[0]?.checkVisibility(),
+        fieldInner(fp).ariaDescribedByElements[0]?.checkVisibility(),
         "and says why under it"
       );
       Assert.ok(
-        !panel.querySelector("#sval-prot-main").hasAttribute("aria-disabled"),
+        !panel.querySelector("#sval-prot-main").isLocked,
         "turning every protection off still works"
       );
       await closePanel();

@@ -47,8 +47,8 @@ const SINGLE_LINE_TYPES = new Set([
  * `<label for>` naming the host, or a label around it, focuses it and
  * clicks it. The native control has no label of its own in the shadow root,
  * so it takes the host's labels as its `aria-labelledby`. `aria-label`,
- * `aria-labelledby`, `aria-describedby` and `aria-invalid` move to the
- * native control, because an ARIA attribute gives the host an accessible of
+ * `aria-labelledby`, `aria-describedby`, `aria-controls` and `aria-invalid`
+ * move to the native control, because an ARIA attribute gives the host an accessible of
  * its own (`MustBeAccessible` in `nsAccessibilityService.cpp`); the id
  * lists resolve in the host's tree, as `sval-button`'s do.
  *
@@ -87,6 +87,7 @@ export class SvalFormControl extends MozLitElement {
     ariaLabel: { type: String, mapped: true },
     ariaLabelledBy: { type: String, mapped: true },
     ariaDescribedBy: { type: String, mapped: true },
+    ariaControls: { type: String, mapped: true },
     ariaInvalid: { type: String, mapped: true },
   };
 
@@ -231,13 +232,33 @@ export class SvalFormControl extends MozLitElement {
   }
 
   /**
+   * Hands the element's form its value, and outside a form holds none. The
+   * session store saves every form-associated element holding a value as
+   * what the user typed (`CollectFormAssociatedCustomElement` in
+   * `SessionStoreUtils.cpp`), and Sval keeps a tab with typed work loaded
+   * (`SvalFirefox.hasFormData`), so a switch on a page would pin its tab.
+   *
+   * @param {?string} value
+   */
+  #handValue(value) {
+    this.#internals.setFormValue(this.#internals.form ? value : null);
+  }
+
+  /** A form the element joins after its first draw takes its value now. */
+  formAssociatedCallback() {
+    if (this.hasUpdated) {
+      this.syncForm();
+    }
+  }
+
+  /**
    * Hands the form the element's value and the native control's validity.
    * The native control is the anchor the form's validation message points
    * at.
    */
   syncForm() {
     const control = this.nativeControl;
-    this.#internals.setFormValue(this.formValue());
+    this.#handValue(this.formValue());
     if (!control || control.validity.valid) {
       this.#internals.setValidity({});
       return;
@@ -259,7 +280,7 @@ export class SvalFormControl extends MozLitElement {
    * @param {?{flags: object, message: string, anchor: ?HTMLElement}} invalid
    */
   setFormState(value, invalid) {
-    this.#internals.setFormValue(value);
+    this.#handValue(value);
     if (invalid) {
       this.#internals.setValidity(
         invalid.flags,
@@ -382,6 +403,8 @@ export class SvalFormControl extends MozLitElement {
       this.error ? this.renderRoot.getElementById("error") : null,
     ].filter(Boolean);
     control.ariaDescribedByElements = described.length ? described : null;
+    const controlled = this.#elementsFor(this.ariaControls);
+    control.ariaControlsElements = controlled?.length ? controlled : null;
     control.ariaInvalid = this.error ? "true" : (this.ariaInvalid ?? null);
     this.syncForm();
   }

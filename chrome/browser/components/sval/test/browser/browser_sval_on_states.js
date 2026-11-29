@@ -200,8 +200,10 @@ add_task(async function the_site_menus_pins_segments_and_switch() {
         ].map(selector =>
           menu.querySelector(selector).shadowRoot.getElementById("option")
         );
-        const toggle = menu.querySelector(".sval-prot-switch");
-        is(toggle.getAttribute("aria-checked"), "true", "JavaScript is on");
+        const host = menu.querySelector(".sval-prot-switch");
+        ok(host.checked, "JavaScript is on");
+        await fieldDrawn(host);
+        const toggle = fieldInner(host);
         await settled([pinned, unpinned, chosen, other, toggle]);
         readable(
           getComputedStyle(pinned).color,
@@ -227,7 +229,7 @@ add_task(async function the_site_menus_pins_segments_and_switch() {
         // behind it.
         apart(
           paintedOnPopup(toggle, menu),
-          paintedOnPopup(toggle.parentElement, menu),
+          paintedOnPopup(host.parentElement, menu),
           `${theme}, the switch`
         );
       } finally {

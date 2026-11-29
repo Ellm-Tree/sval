@@ -268,6 +268,20 @@
     /** The reads of stored data the page asked for that have not ended. */
     _siteDataReading: 0,
 
+    /** The counts `_countSite` began that have not ended. */
+    _siteCounting: 0,
+
+    /**
+     * Marks the site page `data-busy` while a read of stored data or a count
+     * it began is unanswered, since each redraws cards as it answers.
+     */
+    _markSiteBusy() {
+      this._siteEls?.page.toggleAttribute(
+        "data-busy",
+        this._siteDataReading > 0 || this._siteCounting > 0
+      );
+    },
+
     /**
      * The reads of stored data the page asked for that have ended, which
      * dates a count: one begun before the last read ended may predate its
@@ -1157,6 +1171,18 @@
      * @param {string} site
      */
     async _countSite(site) {
+      this._siteCounting++;
+      this._markSiteBusy();
+      try {
+        await this._countSiteNow(site);
+      } finally {
+        this._siteCounting--;
+        this._markSiteBusy();
+      }
+    },
+
+    /** @param {string} site */
+    async _countSiteNow(site) {
       const ticket = ++this._siteCounts;
       const at = this._siteDataReads;
       let counts;
@@ -2063,6 +2089,7 @@
     _readSiteData() {
       const data = lazy.SvalSiteData;
       this._siteDataReading++;
+      this._markSiteBusy();
       // A read rejects only once Gecko can make no quota manager actor
       // (`QuotaManagerService::EnsureBackgroundActor`), as it shuts down, so
       // the page keeps its last answer.
@@ -2097,6 +2124,7 @@
       if (site && this._blockingView.forget?.site === site) {
         this._countSite(site);
       }
+      this._markSiteBusy();
     },
 
     /** Stops the slow-read timer, if it runs. */

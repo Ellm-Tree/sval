@@ -16,6 +16,10 @@ import { SvalFormControl } from "chrome://browser/content/sval/elements/sval-for
  * - `checked`: checked to begin with, and on a form's reset.
  * - `mixed`: some of what it stands for is on. A click clears it.
  * - `value`: what the form holds while it is checked (`on`).
+ * - `aria-disabled="true"`: drawn as disabled and toggled by nothing, while
+ *   it stays in the tab order, so a keyboard user still reaches it and the
+ *   description that says why. It moves to the checkbox, as `aria-label`
+ *   does, and is set and cleared through the `ariaDisabled` property.
  *
  * `checked` is the state, and setting it fires nothing. A user's click,
  * Space, or a click on a label of the element toggles it and fires `input`
@@ -29,6 +33,7 @@ export class SvalCheckable extends SvalFormControl {
     checked: { type: Boolean, attribute: false },
     mixed: { type: Boolean, reflect: true },
     value: { type: String },
+    ariaDisabled: { type: String, mapped: true },
   };
 
   static queries = {
@@ -68,6 +73,13 @@ export class SvalCheckable extends SvalFormControl {
     return this.inputEl;
   }
 
+  /** Whether `aria-disabled` keeps it in the tab order and unchanged. */
+  get isLocked() {
+    // `MozLitElement` moves a mapped attribute's value from
+    // `ariaDisabledAttribute` to `ariaDisabled` as it draws.
+    return (this.ariaDisabled ?? this.ariaDisabledAttribute) === "true";
+  }
+
   /** Clicks the checkbox, as a click on a native checkbox does. */
   click() {
     if (this.isConnected) {
@@ -75,6 +87,19 @@ export class SvalCheckable extends SvalFormControl {
     }
     if (!this.isDisabled) {
       this.inputEl?.click();
+    }
+  }
+
+  /**
+   * A cancelled click puts a checkbox back as it was and fires neither
+   * `input` nor `change` (`HTMLInputElement::PostHandleEvent`), which is
+   * how a locked one keeps its state against a click, Space and its labels.
+   *
+   * @param {MouseEvent} event
+   */
+  #onClick(event) {
+    if (this.isLocked) {
+      event.preventDefault();
     }
   }
 
@@ -132,10 +157,12 @@ export class SvalCheckable extends SvalFormControl {
       part="control"
       type="checkbox"
       role=${ifDefined(this.roleAttribute())}
+      aria-disabled=${ifDefined(this.isLocked ? "true" : undefined)}
       .checked=${live(this.checked)}
       .indeterminate=${this.mixed}
       ?disabled=${this.isDisabled}
       ?required=${this.required}
+      @click=${this.#onClick}
       @change=${this.#onChange}
     />`;
   }

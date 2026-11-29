@@ -182,11 +182,7 @@ add_task(async function a_private_window_cannot_change_a_stored_exception() {
     doc.getElementById("sval-prot-conn").click();
     const toggle = doc.getElementById("sval-prot-https-only");
     Assert.ok(toggle, "the switch is shown");
-    Assert.equal(
-      toggle.getAttribute("aria-disabled"),
-      "true",
-      "and cannot be used"
-    );
+    Assert.ok(toggle.isLocked, "and cannot be used");
     Assert.equal(toggle.dataset.reason, "private", "because of the window");
     toggle.click();
     Assert.ok(

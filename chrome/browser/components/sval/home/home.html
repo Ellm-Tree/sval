@@ -25,6 +25,10 @@
       src="chrome://browser/content/sval/home/favorites.js"
     ></script>
     <script defer src="chrome://browser/content/sval/home/glow.js"></script>
+    <script
+      type="module"
+      src="chrome://browser/content/sval/elements/sval-switch.mjs"
+    ></script>
   </head>
   <body>
     <main>
@@ -127,13 +131,11 @@
     </main>
     <footer class="fav-switch">
       <label for="fav-switch">Show Pins</label>
-      <button
+      <sval-switch
         id="fav-switch"
         class="fav-switch-track"
-        type="button"
-        role="switch"
-        aria-checked="true"
-      ></button>
+        checked
+      ></sval-switch>
     </footer>
   </body>
 </html>

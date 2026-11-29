@@ -8,7 +8,8 @@
  * `elements/sval-checkbox.mjs`) behave as a native checkbox: a click, Space,
  * or a click on a label toggles them and fires `input` then `change`;
  * `checked` set from code fires nothing; `mixed` shows until a click clears
- * it; disabled ones take neither focus nor clicks; their form reads, resets
+ * it; disabled ones take neither focus nor clicks, and locked ones
+ * (`aria-disabled`) take the focus and no click; their form reads, resets
  * and validates them, and Enter submits it as from a native checkbox. The
  * switch is a switch and the checkbox a checkbox to assistive technology.
  * The browser window registers both (`SvalWindow.mount`).
@@ -180,6 +181,70 @@ for (const [tag, role] of [
     before.focus();
     EventUtils.synthesizeKey("KEY_Tab");
     Assert.notEqual(document.activeElement, el, "Tab passes it by");
+  });
+
+  add_task(async function a_locked_one_takes_focus_and_keeps_its_state() {
+    const note = make("span", { id: `probe-why-${tag}` }, "Locked here");
+    const before = make(tag, { "aria-label": "Before" });
+    const el = make(tag, {
+      checked: "",
+      "aria-disabled": "true",
+      "aria-label": "Locked",
+      "aria-describedby": note.id,
+    });
+    const label = make("label", { for: `probe-locked-${tag}` }, "Locked too");
+    const labelled = make(tag, {
+      id: `probe-locked-${tag}`,
+      "aria-disabled": "true",
+    });
+    stage(before, el, note, label, labelled);
+    await fieldDrawn(el);
+    await fieldDrawn(labelled);
+    const seen = eventsOf(el);
+    Assert.ok(el.isLocked, `${tag} is locked`);
+    Assert.ok(!el.hasAttribute("aria-disabled"), "its host carries no ARIA");
+    Assert.ok(!fieldInner(el).disabled, "its checkbox stays enabled");
+
+    const acc = await accessibleOf(fieldInner(el));
+    const state = {};
+    acc.getState(state, {});
+    Assert.ok(
+      state.value & Ci.nsIAccessibleStates.STATE_UNAVAILABLE,
+      "it reads as unavailable"
+    );
+    Assert.ok(
+      state.value & Ci.nsIAccessibleStates.STATE_FOCUSABLE,
+      "and focusable"
+    );
+    Assert.ok(state.value & Ci.nsIAccessibleStates.STATE_CHECKED, "and on");
+    Assert.equal(acc.description, "Locked here", "its note describes it");
+
+    before.focus();
+    EventUtils.synthesizeKey("KEY_Tab");
+    Assert.equal(document.activeElement, el, "Tab reaches it");
+    // Space, the presses and click() land on a control the accessibility
+    // API reports as unavailable, which is the state under test, and one
+    // press on a label.
+    AccessibilityUtils.setEnv({
+      mustBeEnabled: false,
+      mustHaveAccessibleRule: false,
+    });
+    EventUtils.synthesizeKey(" ");
+    EventUtils.synthesizeMouseAtCenter(fieldInner(el), {});
+    EventUtils.synthesizeMouseAtCenter(label, {});
+    el.click();
+    AccessibilityUtils.resetEnv();
+    await fieldDrawn(el);
+    Assert.ok(el.checked && fieldInner(el).checked, "nothing turns it off");
+    Assert.ok(!labelled.checked, "nor its label's click on");
+    Assert.deepEqual(seen, [], "nor fires");
+
+    el.ariaDisabled = null;
+    await fieldDrawn(el);
+    Assert.ok(!fieldInner(el).hasAttribute("aria-disabled"), "unlocked");
+    el.click();
+    Assert.ok(!el.checked, "it toggles again");
+    Assert.deepEqual(seen, ["input", "change"]);
   });
 
   add_task(async function its_form_reads_resets_and_validates_it() {

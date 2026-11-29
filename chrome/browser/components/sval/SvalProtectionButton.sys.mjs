@@ -1907,26 +1907,20 @@ export class ProtectionButton {
     const line = htmlElement(
       doc,
       "span",
-      { className: "sval-prot-sub" },
+      { className: "sval-prot-sub", id: "sval-prot-https-only-note" },
       words
     );
-    const toggle = htmlElement(doc, "button", {
-      type: "button",
+    const toggle = htmlElement(doc, "sval-switch", {
       className: "sval-prot-switch",
       id: "sval-prot-https-only",
       dataset: { reason: locked ? "private" : "" },
       attrs: {
-        role: "switch",
-        "aria-checked": "false",
         "aria-label": "HTTPS-Only on this site",
+        "aria-describedby": line.id,
         ...(locked ? { "aria-disabled": "true" } : {}),
       },
     });
-    toggle.ariaDescribedByElements = [line];
-    toggle.addEventListener("click", () => {
-      if (locked) {
-        return;
-      }
+    toggle.addEventListener("change", () => {
       const principal = this.httpPrincipal();
       if (saved) {
         SvalSiteProtections.setInsecure(principal.host, false);
@@ -2120,27 +2114,21 @@ export class ProtectionButton {
       const line = htmlElement(
         doc,
         "span",
-        { className: "sval-prot-sub" },
+        { className: "sval-prot-sub", id: `${id}-note` },
         sub
       );
-      const toggle = htmlElement(doc, "button", {
-        type: "button",
+      const toggle = htmlElement(doc, "sval-switch", {
         className: "sval-prot-switch",
         id,
+        checked: on,
         dataset: { reason: why },
         attrs: {
-          role: "switch",
-          "aria-checked": String(on),
           "aria-label": label,
+          "aria-describedby": line.id,
           ...(disabled ? { "aria-disabled": "true" } : {}),
         },
       });
-      toggle.ariaDescribedByElements = [line];
-      toggle.addEventListener("click", () => {
-        if (!disabled) {
-          act();
-        }
-      });
+      toggle.addEventListener("change", act);
       return htmlElement(
         doc,
         "div",

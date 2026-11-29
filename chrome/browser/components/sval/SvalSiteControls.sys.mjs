@@ -2716,23 +2716,18 @@ class SiteControls {
     const { doc, win } = this;
     const at = this.scopeAt(media);
     const on = SvalJavascript.enabledFor(at);
-    const toggle = htmlElement(doc, "button", {
-      type: "button",
+    const toggle = htmlElement(doc, "sval-switch", {
       className: "sval-prot-switch",
       id: "sval-site-js",
+      checked: on,
       attrs: {
-        role: "switch",
-        "aria-checked": String(on),
         "aria-label": media.scope.choice
           ? `JavaScript on ${scopePhrase(media.scope, at)}`
           : "JavaScript on this site",
         ...(media.isPrivate ? { "aria-disabled": "true" } : {}),
       },
     });
-    toggle.addEventListener("click", () => {
-      if (media.isPrivate) {
-        return;
-      }
+    toggle.addEventListener("change", () => {
       SvalJavascript.setEnabled(at, !on);
       win.gBrowser.selectedBrowser.reload();
       this.update();
@@ -2785,21 +2780,16 @@ class SiteControls {
     const { doc } = this;
     const at = this.scopeAt(media);
     const on = SvalKeepLinks.onFor(at);
-    const toggle = htmlElement(doc, "button", {
-      type: "button",
+    const toggle = htmlElement(doc, "sval-switch", {
       className: "sval-prot-switch",
       id: "sval-site-keep-links",
+      checked: on,
       attrs: {
-        role: "switch",
-        "aria-checked": String(on),
         "aria-label": "Keep links in this tab",
         ...(media.isPrivate ? { "aria-disabled": "true" } : {}),
       },
     });
-    toggle.addEventListener("click", () => {
-      if (media.isPrivate) {
-        return;
-      }
+    toggle.addEventListener("change", () => {
       SvalKeepLinks.setOn(at, !on);
       this.update();
     });

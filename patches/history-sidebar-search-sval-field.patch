@@ -4,8 +4,8 @@ The History sidebar is a Sval surface (SvalHistorySidebar), so a Firefox
 style on one of its controls is a bug. sval-field draws the search box
 with Sval's roles, which the page loads for it. A sval-field fires input
 as each key lands, so the sidebar searches once typing pauses, as it did
-on moz-input-search's search event. The field takes no aria-controls: an
-ARIA attribute on the host would give it an accessible of its own.
+on moz-input-search's search event. Its aria-controls names the history
+tree, and sval-field hands that to its inner field.
 
 diff --git a/browser/components/places/content/historySidebar.js b/browser/components/places/content/historySidebar.js
 index 3fd5a8c75a..1597a76f0b 100644
@@ -55,17 +55,16 @@ index 50b17ef785..cd2b8270f8 100644
      <html:link
        rel="stylesheet"
        href="chrome://browser/skin/places/tree-icons.css"
-@@ -57,10 +65,10 @@
+@@ -57,10 +65,11 @@
  #include bookmarksHistoryTooltip.inc.xhtml
- 
+
    <hbox id="sidebar-search-container">
 -    <html:moz-input-search id="search-box"
 +    <html:sval-field id="search-box"
 +        type="search"
          data-l10n-id="places-history-search"
--        data-l10n-attrs="placeholder"
--        aria-controls="historyTree"/>
-+        data-l10n-attrs="placeholder"/>
+         data-l10n-attrs="placeholder"
+         aria-controls="historyTree"/>
      <button id="viewButton" style="min-width:0px !important;" type="menu"
              data-l10n-id="places-view" selectedsort="day"
              persist="selectedsort">

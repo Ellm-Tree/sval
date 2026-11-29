@@ -26,7 +26,6 @@
   /* Ink on `--sval-action`, and the on switch's knob. */
   --sval-prot-on-action: #ffffff;
   --sval-prot-knob-on: #ffffff;
-  --sval-prot-knob-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
   /* A wrong connection's colours, used by the button, the connection line,
    * its card and the certificate view, and nowhere else. */
   --sval-prot-http: #ffc53d;
@@ -145,7 +144,6 @@
      * it is ButtonFace. */
     --sval-prot-on-action: ButtonFace;
     --sval-prot-knob-on: ButtonFace;
-    --sval-prot-knob-shadow: none;
     /* With no colour, the shield's "!", the word beside it and the card's
      * border carry the meaning. */
     --sval-prot-http: CanvasText;
@@ -856,7 +854,7 @@
 
   /* The line under a switch that can't be used may say why, so it keeps
    * its contrast. */
-  &[data-disabled="true"] :is(.sval-prot-switch, .sval-prot-switch-label) {
+  &[data-disabled="true"] .sval-prot-switch-label {
     opacity: 0.45;
   }
 }
@@ -872,53 +870,26 @@
   font-weight: 500;
 }
 
+/* Off is an outline with a small knob, so on and off differ by the track's
+ * fill against a see-through popup and by the knob's place and size. */
 .sval-prot-switch {
-  display: flex;
+  --sval-field-switch-width: 38px;
+  --sval-field-switch-height: 22px;
+  --sval-field-switch-knob: 9px;
+  --sval-field-switch-knob-off-radius: 7px;
+  --sval-field-switch-track: transparent;
+  --sval-field-switch-ring: inset 0 0 0 1.5px var(--sval-muted);
+  --sval-field-switch-knob-off: var(--sval-muted);
+  --sval-field-switch-on: var(--sval-action);
+  --sval-field-switch-knob-on: var(--sval-prot-knob-on);
+  --sval-field-disabled-opacity: 0.45;
+
   flex: none;
-  width: 38px;
-  height: 22px;
-  box-sizing: border-box;
-  padding: 2px !important;
-  border-radius: 999px;
-  /* Off is an outline with a small knob, so on and off differ by the
-   * track's fill against the popup and by the knob's place and size. */
-  background-color: transparent;
-  box-shadow: inset 0 0 0 1.5px var(--sval-muted);
-  align-items: center;
-  justify-content: flex-start;
 
-  &::after {
-    content: "";
-    width: 14px;
-    height: 14px;
-    margin-inline-start: 2px;
-    border-radius: 50%;
-    background-color: var(--sval-muted);
-  }
-
-  &[aria-checked="true"] {
-    background-color: var(--sval-action);
-    box-shadow: none;
-
-    /* A Workspace's colour has the fill solved to stand off its popups
-       (`SvalColor.windowLook`). */
-    :root[data-sval-tint] & {
-      background-color: var(--sval-tint-switch-on);
-    }
-    justify-content: flex-end;
-
-    &::after {
-      width: 18px;
-      height: 18px;
-      margin-inline-start: 0;
-      background-color: var(--sval-prot-knob-on);
-      box-shadow: var(--sval-prot-knob-shadow);
-    }
-  }
-
-  &:focus-visible {
-    outline: 2px solid var(--sval-focus);
-    outline-offset: 2px;
+  /* A Workspace's colour has the fill solved to stand off its popups
+     (`SvalColor.windowLook`). */
+  :root[data-sval-tint] & {
+    --sval-field-switch-on: var(--sval-tint-switch-on);
   }
 }
 

@@ -140,8 +140,11 @@ add_task(async function a_switch_keeps_the_focus_over_its_reload() {
       .closest(".sval-prot-switch-row")
       .querySelector(".sval-prot-sub");
     Assert.ok(line.textContent, "the switch has a line under it");
+    await fieldDrawn(main);
+    const acc = await accessibleOf(fieldInner(main));
+    Assert.equal(acc.role, Ci.nsIAccessibleRole.ROLE_SWITCH, "it is a switch");
     Assert.equal(
-      (await accessibleOf(main)).description,
+      acc.description,
       line.textContent,
       "the switch is described by the line under it"
     );
@@ -150,9 +153,7 @@ add_task(async function a_switch_keeps_the_focus_over_its_reload() {
     EventUtils.synthesizeKey(" ");
     await within(reloaded, 15_000, "the reload after protections off");
     await TestUtils.waitForCondition(
-      () =>
-        panel.querySelector("#sval-prot-main")?.getAttribute("aria-checked") ===
-        "false",
+      () => panel.querySelector("#sval-prot-main")?.checked === false,
       "the panel shows protections off"
     );
     Assert.equal(
@@ -161,7 +162,9 @@ add_task(async function a_switch_keeps_the_focus_over_its_reload() {
       "the focus is still on the switch"
     );
 
-    const fp = await accessibleOf(panel.querySelector("#sval-prot-fp"));
+    const fpSwitch = panel.querySelector("#sval-prot-fp");
+    await fieldDrawn(fpSwitch);
+    const fp = await accessibleOf(fieldInner(fpSwitch));
     Assert.ok(
       has(fp, Ci.nsIAccessibleStates.STATE_UNAVAILABLE),
       "fingerprinting reads as unavailable while protections are off"
@@ -195,15 +198,18 @@ add_task(async function an_off_switch_can_be_seen() {
       button().click();
       await within(shown, 5_000, "the protection panel's popupshown");
       const main = panelIn().querySelector("#sval-prot-main");
-      Assert.equal(main.getAttribute("aria-checked"), "false");
+      Assert.ok(!main.checked, "protections are off");
+      await fieldDrawn(main);
       const popup = getComputedStyle(panelIn()).getPropertyValue(
         "--panel-background-color"
       );
       // Off is an outline around a knob on the panel (header signals spec
-      // §1), so both are read against the panel.
-      const outline =
-        getComputedStyle(main).boxShadow.match(/rgba?\([^)]*\)/)?.[0];
-      const knob = getComputedStyle(main, "::after").backgroundColor;
+      // §1), so both are read against the panel. The knob is the first
+      // colour of the track's gradient.
+      const track = getComputedStyle(fieldInner(main));
+      const outline = track.boxShadow.match(/rgba?\([^)]*\)/)?.[0];
+      const knob = track.backgroundImage.match(/rgba?\([^)]*\)/)?.[0];
+      Assert.ok(knob, "the off track draws a knob");
       const theme = dark ? "dark" : "light";
       Assert.ok(outline, "the off track has an outline");
       Assert.greaterOrEqual(

@@ -150,6 +150,12 @@ add_task(async function sites_is_a_list_of_rows_and_links() {
   EventUtils.synthesizeMouseAtCenter(inner, {}, page);
   await until(() => ui.shown(), "the site's page");
   Assert.equal(ui.title(), SITE, "the link opens the site's page");
+  // The page redraws its data and Forget cards as the read of stored data
+  // and the count it began answer, which replaces their rows.
+  await until(
+    () => !ui.byId("sval-site-page").hasAttribute("data-busy"),
+    "the site's page reading what the site holds"
+  );
 
   // A site page's rows are rows of a card, not list items.
   const rows = [...ui.doc.querySelectorAll("#sval-site-cards .sval-site-row")];

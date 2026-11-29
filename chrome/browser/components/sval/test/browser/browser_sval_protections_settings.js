@@ -342,13 +342,35 @@ add_task(async function strict_reads_off_on_and_partly_on() {
   const labelOf = id => FP.ITEMS.find(item => item.id === id).label;
   const numbers = () => (status().match(/\d+/g) ?? []).map(Number);
 
-  Assert.equal(strict.getAttribute("role"), "checkbox");
-  Assert.equal(strict.getAttribute("aria-checked"), "false");
+  /** What a screen reader hears of Strict: checked, mixed or neither. */
+  const heard = async () => {
+    await fieldDrawn(strict);
+    const acc = await accessibleOf(fieldInner(strict));
+    const state = {};
+    acc.getState(state, {});
+    if (state.value & Ci.nsIAccessibleStates.STATE_MIXED) {
+      return "mixed";
+    }
+    return String(!!(state.value & Ci.nsIAccessibleStates.STATE_CHECKED));
+  };
+
+  Assert.equal(strict.localName, "sval-switch", "Strict is Sval's switch");
+  await fieldDrawn(strict);
+  const acc = await accessibleOf(fieldInner(strict));
+  Assert.equal(acc.role, Ci.nsIAccessibleRole.ROLE_SWITCH, "heard as one");
+  Assert.equal(
+    acc.name,
+    ui.byId("sval-fp-strict-title").textContent.trim(),
+    "named by its title"
+  );
+  Assert.equal(acc.description, status(), "described by its line");
+  Assert.equal(await heard(), "false");
   Assert.equal(line.dataset.state, "false", "the line says Strict is off");
   Assert.deepEqual(numbers(), [n], "of every strict item");
 
   strict.click();
-  Assert.equal(strict.getAttribute("aria-checked"), "true");
+  Assert.ok(strict.checked && !strict.mixed, "Strict is on");
+  Assert.equal(await heard(), "true");
   Assert.equal(line.dataset.state, "true", "the line says Strict is on");
   Assert.deepEqual(numbers(), [n], "every strict item");
   showEverything(ui);
@@ -357,7 +379,8 @@ add_task(async function strict_reads_off_on_and_partly_on() {
   }
 
   itemSwitch(ui, "tz").click();
-  Assert.equal(strict.getAttribute("aria-checked"), "mixed");
+  Assert.ok(strict.mixed && !strict.checked, "Strict is partly on");
+  Assert.equal(await heard(), "mixed", "and heard as mixed");
   Assert.equal(
     line.dataset.state,
     "mixed",
@@ -367,22 +390,22 @@ add_task(async function strict_reads_off_on_and_partly_on() {
   Assert.stringContains(status(), labelOf("tz"), "naming the one off");
 
   strict.click();
-  Assert.equal(
-    strict.getAttribute("aria-checked"),
-    "true",
+  Assert.ok(
+    strict.checked && !strict.mixed,
     "clicking while mixed turns every strict item on"
   );
+  Assert.equal(await heard(), "true");
   Assert.ok(itemSwitch(ui, "tz").checked, "the one that was off too");
 
   strict.click();
-  Assert.equal(strict.getAttribute("aria-checked"), "false");
+  Assert.ok(!strict.checked && !strict.mixed, "Strict is off");
   Assert.ok(!Services.prefs.prefHasUserValue(OVERRIDES), "all strict off");
   for (const name of PREFS) {
     Assert.ok(!Services.prefs.prefHasUserValue(name), `${name} at default`);
   }
 
   itemSwitch(ui, "fps").click();
-  Assert.equal(strict.getAttribute("aria-checked"), "mixed");
+  Assert.ok(strict.mixed, "one strict item on makes Strict mixed");
   Assert.deepEqual(numbers().slice(0, 2), [1, n], "how many of how many");
   Assert.stringContains(status(), labelOf("fps"), "naming the one on");
   itemSwitch(ui, "fps").click();
@@ -684,14 +707,16 @@ add_task(async function an_off_switch_has_3_to_1_contrast() {
         () => ui.page.matchMedia(`(prefers-color-scheme: ${scheme})`).matches,
         `the page is ${scheme}`
       );
-      const off = ui.byId("sval-fp-strict");
-      Assert.equal(off.getAttribute("aria-checked"), "false", "Strict is off");
+      const host = ui.byId("sval-fp-strict");
+      Assert.ok(!host.checked && !host.mixed, "Strict is off");
+      await fieldDrawn(host);
+      const off = fieldInner(host);
       // The track eases into the scheme's colour.
       await Promise.all(off.getAnimations().map(a => a.finished));
       const track = rgba(ui.page.getComputedStyle(off).backgroundColor);
       const card = over(
         rgba(
-          ui.page.getComputedStyle(off.closest(".sval-card")).backgroundColor
+          ui.page.getComputedStyle(host.closest(".sval-card")).backgroundColor
         ),
         resolved(ui.page, "var(--sval-page)")
       );

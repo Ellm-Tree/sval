@@ -3,14 +3,17 @@
 
 /*
  * `sval-switch`'s look: a track with a round knob, at the start while off,
- * at the end while on and halfway under `mixed`. Every value a surface may
+ * at the end while on and halfway under `mixed`, each end's knob centred
+ * half the track's height in from that end. Every value a surface may
  * change is a `--sval-field-switch-*` token, read with Settings' value as the
  * fallback, and the fallbacks read the colour roles (`sval-roles.css`).
  *
  *   --sval-field-switch-width        (44px)
  *   --sval-field-switch-height       (26px)
  *   --sval-field-switch-knob         the knob's radius (9px)
+ *   --sval-field-switch-knob-off-radius  the off knob's radius (the knob's)
  *   --sval-field-switch-track        the off track (--sval-control-edge)
+ *   --sval-field-switch-ring         the off track's edge, a box-shadow (none)
  *   --sval-field-switch-knob-off     the off knob (--sval-switch-knob-off)
  *   --sval-field-switch-on           the on track (--sval-action)
  *   --sval-field-switch-knob-on      the on knob (#ffffff)
@@ -20,6 +23,8 @@
  *   --sval-field-disabled-cursor     the pointer over a disabled one (default)
  *   --sval-field-focus-outline, --sval-field-focus-outline-offset,
  *   --sval-field-disabled-opacity: as `sval-field`'s.
+ *
+ * A locked switch (`aria-disabled`) is drawn as a disabled one.
  */
 /* stylelint-disable stylelint-plugin-mozilla/use-design-tokens */
 
@@ -34,25 +39,39 @@
 
 #control {
   --_knob: var(--sval-field-switch-knob, 9px);
+  --_knob-off: var(--sval-field-switch-knob-off-radius, var(--_knob));
+  --_height: var(--sval-field-switch-height, 26px);
   --_off: var(--sval-field-switch-track, var(--sval-control-edge));
   --_on: var(--sval-field-switch-on, var(--sval-action));
+  /* Where each end's knob is centred: the start while off, the end while
+     on, in the switch's own direction. */
+  --_off-at: calc(var(--_height) / 2);
+  --_on-at: calc(100% - var(--_height) / 2);
+  --_edge: 1px;
+
+  &:dir(rtl) {
+    --_off-at: calc(100% - var(--_height) / 2);
+    --_on-at: calc(var(--_height) / 2);
+    --_edge: -1px;
+  }
 
   appearance: none;
   flex: none;
   box-sizing: border-box;
   width: var(--sval-field-switch-width, 44px);
-  height: var(--sval-field-switch-height, 26px);
+  height: var(--_height);
   margin: var(--sval-field-switch-margin-block-start, 0) 0 0;
   padding: 0;
   border: 0;
   border-radius: 999px;
   background:
     radial-gradient(
-      circle at calc(var(--_knob) + 4px) 50%,
-      var(--sval-field-switch-knob-off, var(--sval-switch-knob-off)) var(--_knob),
-      transparent calc(var(--_knob) + 0.5px)
+      circle at var(--_off-at) 50%,
+      var(--sval-field-switch-knob-off, var(--sval-switch-knob-off)) var(--_knob-off),
+      transparent calc(var(--_knob-off) + 0.5px)
     ),
     var(--_off);
+  box-shadow: var(--sval-field-switch-ring, none);
   color: var(--sval-field-ink, var(--sval-ink));
   accent-color: var(--sval-field-accent, var(--sval-action));
   cursor: pointer;
@@ -61,18 +80,15 @@
 
   &:checked {
     background:
-      radial-gradient(
-        circle at calc(100% - var(--_knob) - 4px) 50%,
-        var(--sval-field-switch-knob-on, #ffffff) var(--_knob),
-        transparent calc(var(--_knob) + 0.5px)
-      ),
-      var(--_on);
+      radial-gradient(circle at var(--_on-at) 50%, var(--sval-field-switch-knob-on, #ffffff) var(--_knob), transparent calc(var(--_knob) + 0.5px)), var(--_on);
+    box-shadow: none;
   }
 
   &:indeterminate {
     background:
       radial-gradient(circle at 50% 50%, var(--sval-field-switch-knob-on, #ffffff) var(--_knob), transparent calc(var(--_knob) + 0.5px)),
       var(--sval-field-switch-mixed, color-mix(in srgb, var(--_on) 55%, var(--_off)));
+    box-shadow: none;
   }
 
   &:focus-visible {
@@ -80,7 +96,7 @@
     outline-offset: var(--sval-field-focus-outline-offset, 2px);
   }
 
-  &:disabled {
+  &:is(:disabled, [aria-disabled="true"]) {
     opacity: var(--sval-field-disabled-opacity, 0.5);
     cursor: var(--sval-field-disabled-cursor, default);
   }
@@ -88,30 +104,39 @@
 
 /* Forced colours drop the track's colour and the knob's gradient, which are
    all a switch is, so it draws them in system colours: an outlined track
-   with the knob in text colour, and filled with the highlight when on. */
+   with the knob in text colour, and filled with the highlight when on. The
+   knob sits a pixel further in and is a pixel smaller, inside the border. */
 @media (forced-colors) {
   #control {
     forced-color-adjust: none;
     border: 1px solid ButtonText;
-    background: radial-gradient(circle at 12px 50%, ButtonText 8px, transparent 8.5px), ButtonFace;
+    box-shadow: none;
+    background:
+      radial-gradient(circle at calc(var(--_off-at) - var(--_edge)) 50%, ButtonText calc(var(--_knob-off) - 1px), transparent calc(var(--_knob-off) - 0.5px)),
+      ButtonFace;
 
     &:checked {
       border-color: Highlight;
-      background: radial-gradient(circle at calc(100% - 12px) 50%, HighlightText 8px, transparent 8.5px), Highlight;
+      background:
+        radial-gradient(circle at calc(var(--_on-at) + var(--_edge)) 50%, HighlightText calc(var(--_knob) - 1px), transparent calc(var(--_knob) - 0.5px)),
+        Highlight;
     }
 
     &:indeterminate {
       border-color: Highlight;
-      background: radial-gradient(circle at 50% 50%, Highlight 8px, transparent 8.5px), ButtonFace;
+      background: radial-gradient(circle at 50% 50%, Highlight calc(var(--_knob) - 1px), transparent calc(var(--_knob) - 0.5px)), ButtonFace;
     }
 
-    &:disabled {
+    &:is(:disabled, [aria-disabled="true"]) {
       border-color: GrayText;
-      background: radial-gradient(circle at 12px 50%, GrayText 8px, transparent 8.5px), ButtonFace;
+      background:
+        radial-gradient(circle at calc(var(--_off-at) - var(--_edge)) 50%, GrayText calc(var(--_knob-off) - 1px), transparent calc(var(--_knob-off) - 0.5px)),
+        ButtonFace;
     }
 
-    &:checked:disabled {
-      background: radial-gradient(circle at calc(100% - 12px) 50%, GrayText 8px, transparent 8.5px), ButtonFace;
+    &:checked:is(:disabled, [aria-disabled="true"]) {
+      background:
+        radial-gradient(circle at calc(var(--_on-at) + var(--_edge)) 50%, GrayText calc(var(--_knob) - 1px), transparent calc(var(--_knob) - 0.5px)), ButtonFace;
     }
 
     &:focus-visible {

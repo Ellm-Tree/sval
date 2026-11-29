@@ -341,7 +341,11 @@ add_task(async function the_switch_hides_the_row_and_keeps_the_pins() {
   const tab = await homeTab(1);
 
   await BrowserTestUtils.synthesizeMouseAtCenter(
-    ".fav-switch-track",
+    // Run in a sandbox over the page's window, whose `document` this is.
+    () =>
+      document
+        .querySelector(".fav-switch-track")
+        .shadowRoot.querySelector("#control"),
     {},
     tab.linkedBrowser
   );
@@ -354,11 +358,12 @@ add_task(async function the_switch_hides_the_row_and_keeps_the_pins() {
       () => content.document.querySelector(".favorites").hidden,
       "the row is hidden"
     );
-    Assert.equal(
-      content.document
+    Assert.ok(
+      !content.document
         .querySelector(".fav-switch-track")
-        .getAttribute("aria-checked"),
-      "false"
+        .shadowRoot.querySelector("#control")
+        .matches(":checked"),
+      "the switch shows the row off"
     );
   });
   Assert.ok(store.isPinned(docs), "the pin is kept");
@@ -792,8 +797,9 @@ async function readOnEitherField(tab, where) {
           () => !empty.hidden,
           "the empty line shows"
         );
-        const track = doc.querySelector(".fav-switch-track");
-        track.focus({ focusVisible: true });
+        const host = doc.querySelector(".fav-switch-track");
+        host.focus({ focusVisible: true });
+        const track = host.shadowRoot.querySelector("#control");
         const style = content.getComputedStyle(track);
         // The track eases between colours; read the colour it settles on.
         await ContentTaskUtils.waitForCondition(
@@ -806,7 +812,7 @@ async function readOnEitherField(tab, where) {
           hint: content.getComputedStyle(empty).color,
           ring: style.outlineColor,
           on: style.backgroundColor,
-          checked: track.getAttribute("aria-checked"),
+          checked: track.matches(":checked"),
         };
       });
       const stops = await fieldStops(browser);
@@ -815,7 +821,7 @@ async function readOnEitherField(tab, where) {
         2,
         `${scheme}: the field is a gradient`
       );
-      Assert.equal(seen.checked, "true", "the switch is on");
+      Assert.ok(seen.checked, "the switch is on");
       for (const shown of fieldColours(stops)) {
         const at = `${where}, ${scheme} page: on ${JSON.stringify(shown)}`;
         Assert.greaterOrEqual(
@@ -853,15 +859,24 @@ add_task(async function the_switch_shows_its_state_in_forced_colours() {
         () => content.matchMedia("(forced-colors: active)").matches,
         "forced colours apply"
       );
-      return content.document
+      const control = content.document
         .querySelector(".fav-switch-track")
-        .getAttribute("aria-checked");
+        .shadowRoot.querySelector("#control");
+      return {
+        on: control.matches(":checked"),
+        track: content.getComputedStyle(control).backgroundColor,
+      };
     });
   try {
     context.forcedColorsOverride = "active";
-    Assert.equal(await read(), "true");
+    const on = await read();
+    Assert.ok(on.on, "the switch is on");
     await BrowserTestUtils.synthesizeMouseAtCenter(
-      ".fav-switch-track",
+      // Run in a sandbox over the page's window, whose `document` this is.
+      () =>
+        document
+          .querySelector(".fav-switch-track")
+          .shadowRoot.querySelector("#control"),
       {},
       browser
     );
@@ -869,10 +884,12 @@ add_task(async function the_switch_shows_its_state_in_forced_colours() {
       () => !Services.prefs.getBoolPref(HOME_FAVORITES_PREF, true),
       "the switch turned the row off"
     );
+    let off;
     await TestUtils.waitForCondition(
-      async () => (await read()) === "false",
+      async () => !(off = await read()).on,
       "the switch shows off"
     );
+    Assert.notEqual(off.track, on.track, "its track tells off from on");
   } finally {
     context.forcedColorsOverride = "none";
     Services.prefs.setBoolPref(HOME_FAVORITES_PREF, true);

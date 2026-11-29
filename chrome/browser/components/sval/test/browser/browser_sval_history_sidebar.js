@@ -308,6 +308,41 @@ add_task(async function every_view_shows_when_each_page_was_visited() {
 });
 
 /**
+ * A screen reader hears the search as the control of the history list, and
+ * the search's element itself adds nothing to what it hears.
+ */
+add_task(async function the_search_is_heard_controlling_the_list() {
+  const { doc, tree } = await showHistory();
+  const search = doc.getElementById("search-box");
+  await fieldDrawn(search);
+  Assert.ok(
+    !search.hasAttribute("aria-controls"),
+    "the attribute moves off the element"
+  );
+  const field = await accessibleOf(fieldInner(search));
+  const list = await accessibleOf(tree);
+  const controls = field.getRelationByType(
+    Ci.nsIAccessibleRelation.RELATION_CONTROLLER_FOR
+  );
+  Assert.equal(controls.targetsCount, 1, "the search controls one thing");
+  Assert.equal(controls.getTarget(0), list, "the history list");
+  const controlledBy = list.getRelationByType(
+    Ci.nsIAccessibleRelation.RELATION_CONTROLLED_BY
+  );
+  Assert.equal(
+    controlledBy.getTarget(0),
+    field,
+    "which is controlled by the search"
+  );
+  Assert.notEqual(
+    field.parent.DOMNode,
+    search,
+    "and the element has no accessible of its own around the field"
+  );
+  await hideHistory();
+});
+
+/**
  * A screen reader that reads the list as the sidebar loads, before Sval adds
  * its columns, still hears it as a table once they are there, cell by cell
  * under each shown column, in either view.

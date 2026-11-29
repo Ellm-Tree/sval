@@ -155,8 +155,8 @@ async function closePanel(win = window) {
 function fpSwitch(panel) {
   const fp = panel.querySelector("#sval-prot-fp");
   return {
-    on: fp.getAttribute("aria-checked") === "true",
-    disabled: fp.getAttribute("aria-disabled") === "true",
+    on: fp.checked,
+    disabled: fp.isLocked,
     reason: fp.dataset.reason,
     note: !!panel.querySelector(".sval-prot-compat"),
   };

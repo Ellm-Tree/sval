@@ -233,7 +233,7 @@
 
   function render() {
     document.documentElement.classList.toggle("has-favorites", enabled);
-    toggle.setAttribute("aria-checked", String(enabled));
+    toggle.checked = enabled;
     section.hidden = !enabled;
     empty.hidden = !enabled || !!tiles.length;
 
@@ -704,7 +704,9 @@
   });
 
   // The switch (spec §2): the row on or off, every pin kept.
-  toggle.addEventListener("click", () => ask("Enabled", { on: !enabled }));
+  toggle.addEventListener("change", () =>
+    ask("Enabled", { on: toggle.checked })
+  );
 
   ask("Init");
 })();

@@ -52,7 +52,7 @@
         signals: byId("sval-signals-list"),
         signalsAdvanced: byId("sval-signals-advanced-list"),
       });
-      this._els.fpStrict.addEventListener("click", () => this.toggleStrict());
+      this._els.fpStrict.addEventListener("change", () => this.toggleStrict());
       this._els.fpRestore.addEventListener("click", () =>
         this.restoreFingerprinting()
       );
@@ -115,7 +115,8 @@
       } else if (strict.on === strict.total) {
         checked = "true";
       }
-      this._els.fpStrict.setAttribute("aria-checked", checked);
+      this._els.fpStrict.checked = checked === "true";
+      this._els.fpStrict.mixed = checked === "mixed";
       this._els.fpStrictStatus.dataset.state = checked;
       this._els.fpStrictStatus.textContent = this._strictText(strict);
       this._els.fpRestore.disabled = fp.atDefaults();
