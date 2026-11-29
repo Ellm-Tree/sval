@@ -984,6 +984,33 @@ function shapeWindow(
       radius: 0,
     });
   }
+  // Where the stem has too little room for a fillet beside it, the outline
+  // takes the body's near corner on that side square or cut short, and the
+  // body's part, rounded, falls short of it. A square over that corner
+  // leaves the clip the corner to cut.
+  const { body } = layout;
+  const round = parts[0].radius;
+  for (const [end, from] of [
+    ["left", body.left],
+    ["right", body.right - round],
+  ]) {
+    if (!fillets[end] && round > 0) {
+      parts.push({
+        ...box(
+          turnRect(
+            {
+              left: from,
+              right: from + round,
+              top: body.top,
+              bottom: body.top + round,
+            },
+            side.map
+          )
+        ),
+        radius: 0,
+      });
+    }
+  }
   // macOS lays the backdrop's views out once, for the window's size as the
   // shape arrives (`SvalShapedBackdropView`), and a popup's window takes
   // its frame's size only at a later paint
