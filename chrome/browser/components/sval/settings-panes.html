@@ -704,10 +704,13 @@
                 </sval-button>
                 <span id="sval-dropbox-place" class="sval-dropbox-place"></span>
               </div>
+              <!-- `tabindex`: the folders are buttons, so the list takes no
+                   Tab stop of its own when it scrolls. -->
               <ul
                 id="sval-dropbox-folders"
                 class="sval-dropbox-folders"
                 aria-labelledby="sval-dropbox-place"
+                tabindex="-1"
               ></ul>
               <p
                 id="sval-dropbox-status"

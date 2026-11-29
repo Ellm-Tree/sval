@@ -165,6 +165,7 @@ async function checkInside(popup, what) {
     outer: popup.getOuterScreenRect(),
     box: popup.getBoundingClientRect(),
     margin: win.getComputedStyle(popup).margin,
+    anchorShows: popup.anchorNode?.checkVisibility() ?? null,
     window: [
       win.mozInnerScreenX,
       win.mozInnerScreenY,
@@ -498,12 +499,13 @@ add_task(async function a_long_menu_stays_inside() {
   }));
   const handle = SvalMenu.create(win.document, { items });
   atTaskEnd(() => handle.popup.remove());
-  // The toolbar shows Stop in Reload's place while a page loads, and a menu
-  // from a button that is not drawn has nowhere to grow from.
-  const reload = win.document.getElementById("reload-button");
+  // A menu from a button that is not drawn has nowhere to grow from, and
+  // Gecko places it from the window's own box. Back never leaves the toolbar
+  // for its », and nothing takes its place as a page loads.
+  const back = win.document.getElementById("back-button");
   await TestUtils.waitForCondition(
-    () => reload.checkVisibility(),
-    "the Reload button showing"
+    () => back.checkVisibility(),
+    "the Back button showing"
   );
   for (const look of ["solid", "see-through"]) {
     if (look === "see-through") {
@@ -514,7 +516,7 @@ add_task(async function a_long_menu_stays_inside() {
     }
     await whileOpen(
       handle.popup,
-      () => handle.openFrom(win.document.getElementById("reload-button")),
+      () => handle.openFrom(back),
       `a long menu from a button in a ${look} window`
     );
     await whileOpen(

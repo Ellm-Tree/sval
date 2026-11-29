@@ -1,0 +1,24 @@
+Sval: Clearing history with no thumbnails directory logs nothing
+
+PageThumbs wipes the profile's thumbnails directory on every
+history-cleared event and does not wait for the wipe or catch it. The
+worker's wipe lists the directory with IOUtils.getChildren, which
+rejects when the directory is absent, so a profile that holds none, as
+one whose directory was removed after its storage migration does, logs
+an uncaught error each time the user clears history. An absent
+directory holds no thumbnails, so the wipe has nothing to do.
+
+diff --git a/toolkit/components/thumbnails/PageThumbs.worker.js b/toolkit/components/thumbnails/PageThumbs.worker.js
+index 6e73ffb21c..1c3821bfa5 100644
+--- a/toolkit/components/thumbnails/PageThumbs.worker.js
++++ b/toolkit/components/thumbnails/PageThumbs.worker.js
+@@ -132,7 +132,8 @@ var Agent = {
+   },
+ 
+   async wipe(path) {
+-    let children = await IOUtils.getChildren(path);
++    // A profile with no thumbnails directory has nothing to wipe.
++    let children = await IOUtils.getChildren(path, { ignoreAbsent: true });
+     try {
+       await Promise.all(children.map(entry => IOUtils.remove(entry)));
+     } catch (ex) {

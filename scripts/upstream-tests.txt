@@ -54,7 +54,7 @@ browser/components/downloads/test/browser/browser_download_is_clickable.js  # co
 browser/components/downloads/test/browser/browser_download_opens_on_click.js  # covers downloads-per-workspace
 browser/components/downloads/test/browser/browser_download_opens_policy.js  # covers downloads-per-workspace
 browser/components/downloads/test/browser/browser_download_overwrite.js  # covers downloads-per-workspace
-browser/components/downloads/test/browser/browser_download_spam_protection.js  # covers downloads-per-workspace, download-spam-test-workspace-lists
+browser/components/downloads/test/browser/browser_download_spam_protection.js  # covers downloads-per-workspace, download-spam-test-workspace-lists, download-spam-test-cleanup
 browser/components/downloads/test/browser/browser_download_starts_in_tmp.js  # covers downloads-per-workspace
 browser/components/downloads/test/browser/browser_download_succeeds_with_inaccessible_tmp.js  # covers downloads-per-workspace
 browser/components/downloads/test/browser/browser_downloads_context_menu_always_open_similar_files.js  # covers downloads-per-workspace
@@ -108,7 +108,6 @@ browser/components/sessionstore/test/browser_588426.js  # covers tests-without-a
 browser/components/sessionstore/test/browser_595601-restore_hidden.js  # covers sessionstore-unsaved-pin-pages, sessionstore-abandoned-restore, mochitest-files-start-without-leftovers
 browser/components/sessionstore/test/browser_615394-SSWindowState_events_duplicateTab.js  # covers sessionstore-tab-values-restored, tests-without-closed-pages
 browser/components/sessionstore/test/browser_615394-SSWindowState_events_setTabState.js  # covers sessionstore-tab-values-restored, sessionstore-lazy-tab-uri
-browser/components/sessionstore/test/browser_615394-SSWindowState_events_undoCloseWindow.js  # covers sessionstore-tab-values-restored
 browser/components/sessionstore/test/browser_async_duplicate_tab.js  # covers sessionstore-tab-values-restored
 browser/components/sessionstore/test/browser_closedId.js  # covers sessionstore-tab-values-restored, sessionstore-unsaved-pin-pages, tests-without-closed-pages
 browser/components/sessionstore/test/browser_duplicate_history.js  # covers sessionstore-tab-values-restored

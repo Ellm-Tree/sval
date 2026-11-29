@@ -1,0 +1,62 @@
+Sval: browser_download_spam_protection.js cleans up after an early failure
+
+The task's cleanup names browserWin2 and newTab, which the task declares
+further down. A failure before the second window opens makes the
+cleanup throw a ReferenceError, which leaves the spam entry, the open
+panel, the finished download and the test tab behind, and the downloads
+tests after it fail on that state. The cleanup undoes only what the
+task did.
+
+diff --git a/browser/components/downloads/test/browser/browser_download_spam_protection.js b/browser/components/downloads/test/browser/browser_download_spam_protection.js
+index 20cb2fcd8f..5010fb8c2b 100644
+--- a/browser/components/downloads/test/browser/browser_download_spam_protection.js
++++ b/browser/components/downloads/test/browser/browser_download_spam_protection.js
+@@ -53,8 +53,15 @@ add_task(async function check_download_spam_ui() {
+   await task_resetState();
+ 
+   let browserWin = BrowserWindowTracker.getTopWindow();
++  // The task can fail before it opens the tab or the second window, and the
++  // cleanup must still undo what it did, or later downloads tests run with
++  // this task's spam entry, download and tab.
++  let newTab, browserWin2;
+   registerCleanupFunction(async () => {
+     for (let win of [browserWin, browserWin2]) {
++      if (!win) {
++        continue;
++      }
+       win.DownloadsPanel.hidePanel();
+       DownloadIntegration.downloadSpamProtection.removeDownloadSpamForWindow(
+         TEST_URI,
+@@ -63,8 +70,12 @@ add_task(async function check_download_spam_ui() {
+     }
+     let publicList = await Downloads.getList(Downloads.PUBLIC);
+     await publicList.removeFinished();
+-    BrowserTestUtils.removeTab(newTab);
+-    await BrowserTestUtils.closeWindow(browserWin2);
++    if (newTab) {
++      BrowserTestUtils.removeTab(newTab);
++    }
++    if (browserWin2) {
++      await BrowserTestUtils.closeWindow(browserWin2);
++    }
+   });
+   let observedBlockedDownloads = 0;
+   let gotAllBlockedDownloads = TestUtils.topicObserved(
+@@ -74,7 +85,7 @@ add_task(async function check_download_spam_ui() {
+     }
+   );
+ 
+-  let newTab = await BrowserTestUtils.openNewForegroundTab(
++  newTab = await BrowserTestUtils.openNewForegroundTab(
+     browserWin.gBrowser,
+     TEST_PATH + "test_spammy_page.html"
+   );
+@@ -147,7 +158,7 @@ add_task(async function check_download_spam_ui() {
+     "First window's download list should have one item - the download that wasn't blocked"
+   );
+ 
+-  let browserWin2 = await BrowserTestUtils.openNewBrowserWindow();
++  browserWin2 = await BrowserTestUtils.openNewBrowserWindow();
+   let observedBlockedDownloads2 = 0;
+   let gotAllBlockedDownloads2 = TestUtils.topicObserved(
+     "blocked-automatic-download",

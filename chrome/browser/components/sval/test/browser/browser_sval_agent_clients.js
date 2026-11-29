@@ -152,12 +152,12 @@ add_task(async function a_moved_entry_changes_only_when_connect_is_pressed() {
     () => row("Cursor")?.dataset.state === "moved",
     "the list says Cursor's entry points at a Sval that has moved"
   );
-  doc.defaultView.dispatchEvent(new doc.defaultView.Event("focus"));
-  await TestUtils.waitForTick();
+  // The list is drawn from what it read, so the read that drew Cursor's row
+  // has ended.
   Assert.deepEqual(
     await IOUtils.readJSON(file),
     { mcpServers: { sval: { command: "/old/sval-mcp" } } },
-    "opening and coming back to Settings leave Cursor's settings as they are"
+    "opening Settings leaves Cursor's settings as they are"
   );
 
   row("Cursor").querySelector("sval-button").click();

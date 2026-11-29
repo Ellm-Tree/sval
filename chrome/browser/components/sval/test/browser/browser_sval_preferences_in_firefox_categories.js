@@ -624,13 +624,25 @@ add_task(async function no_firefox_home_link_and_one_default_browser() {
   await BrowserTestUtils.withNewTab("about:preferences", async browser => {
     const win = browser.contentWindow;
     const doc = browser.contentDocument;
+    // Each pane's groups render after the pane shows, so a group of the
+    // same pane drawn first proves a missing one is left out.
+    const drawn = groupid =>
+      within(
+        TestUtils.waitForCondition(() =>
+          doc
+            .querySelector(`setting-group[groupid="${groupid}"]`)
+            ?.checkVisibility()
+        ),
+        10_000,
+        `the ${groupid} group showing`
+      );
     await showPane(win, "paneAppearance");
-    await TestUtils.waitForTick();
+    await drawn("appearance");
     const home = doc.getElementById("related-settings-home-link");
     Assert.ok(!home?.checkVisibility(), "no link to Firefox Home");
 
     await showPane(win, "paneHome");
-    await TestUtils.waitForTick();
+    await drawn("homepage");
     Assert.ok(
       !doc.querySelector('setting-group[groupid="defaultBrowserHome"]'),
       "General alone offers the default browser"

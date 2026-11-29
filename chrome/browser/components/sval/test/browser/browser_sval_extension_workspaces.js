@@ -287,3 +287,49 @@ add_task(async function test_window_mid_layout_builds_no_button() {
   // the error a button made in a window with no tabbrowser logs.
   Assert.strictEqual(midLayout, true, "the pass ran before the tabbrowser");
 });
+
+add_task(async function test_redraw_due_after_unload_draws_off() {
+  const extension = ExtensionTestUtils.loadExtension({
+    manifest: {
+      browser_specific_settings: { gecko: { id: ID } },
+      browser_action: { default_area: "menupanel" },
+    },
+    useAddonManager: "temporary",
+  });
+  await extension.startup();
+  let loaded = true;
+  atTaskEnd(async () => {
+    SvalExtensionWorkspaces.setAvailableIn(ID, null);
+    if (loaded) {
+      await extension.unload();
+    }
+  });
+  const { workspace } = await secondWindow();
+  SvalExtensionWorkspaces.setAvailableIn(ID, [workspace]);
+  const action = gUnifiedExtensions.browserActionFor(
+    WebExtensionPolicy.getByID(ID)
+  );
+  const button = action.widget
+    .forWindow(window)
+    .node.querySelector(".unified-extensions-item-action-button");
+  // A button's redraw waits for the window's next frame, which a window
+  // the system finds covered can hold past the extension's shutdown; the
+  // frame held here stands for that one.
+  const due = [];
+  const frame = window.requestAnimationFrame;
+  window.requestAnimationFrame = callback => due.push(callback);
+  try {
+    action.updateWindow(window);
+  } finally {
+    window.requestAnimationFrame = frame;
+  }
+  Assert.equal(due.length, 1, "the redraw waits for a frame");
+  await extension.unload();
+  loaded = false;
+  button.removeAttribute("tooltiptext");
+  due[0]();
+  Assert.ok(
+    button.getAttribute("tooltiptext"),
+    "the redraw still says the extension is off here"
+  );
+});

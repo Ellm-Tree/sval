@@ -7,10 +7,10 @@ item trigger nothing (isShownForTab), and its tooltip says so. Only a
 web page is on a site: an extension's own page is never held off.
 
 diff --git a/browser/components/extensions/parent/ext-browserAction.js b/browser/components/extensions/parent/ext-browserAction.js
-index b8cd2c219d..7f4033985d 100644
+index b8cd2c219d..4249388997 100644
 --- a/browser/components/extensions/parent/ext-browserAction.js
 +++ b/browser/components/extensions/parent/ext-browserAction.js
-@@ -847,6 +847,13 @@ this.browserAction = class extends ExtensionAPIPersistent {
+@@ -847,6 +847,19 @@ this.browserAction = class extends ExtensionAPIPersistent {
        hasPopup: !!tabData.popup,
      });
  
@@ -20,24 +20,27 @@ index b8cd2c219d..7f4033985d 100644
 +      node.documentGlobal.gBrowser.selectedTab
 +    );
 +    let svalOff = !!svalTab?.svalBlocked;
++    // Read before the frame: the extension can shut down before it comes.
++    let svalOffText =
++      svalOff &&
++      (svalTab.svalWorkspaceBlocked
++        ? `${this.extension.name} isn't available in this Workspace`
++        : `${this.extension.name} is turned off on ${svalTab.svalBlockedHost}`);
 +
      let callback = () => {
        // This is set on the node so that it looks good in the toolbar.
        node.toggleAttribute("attention", attention);
-@@ -857,7 +864,20 @@ this.browserAction = class extends ExtensionAPIPersistent {
+@@ -857,7 +870,17 @@ this.browserAction = class extends ExtensionAPIPersistent {
            ? "origin-controls-toolbar-button-quarantined"
            : "origin-controls-toolbar-button-permission-needed";
        }
 -      node.ownerDocument.l10n.setAttributes(button, msgId, { extensionTitle });
 +      if (svalOff) {
 +        // Sval's own words, while Fluent's attributes are off the button.
-+        let offText = svalTab.svalWorkspaceBlocked
-+          ? `${this.extension.name} isn't available in this Workspace`
-+          : `${this.extension.name} is turned off on ${svalTab.svalBlockedHost}`;
 +        button.removeAttribute("data-l10n-id");
 +        button.removeAttribute("data-l10n-args");
-+        button.setAttribute("label", offText);
-+        button.setAttribute("tooltiptext", offText);
++        button.setAttribute("label", svalOffText);
++        button.setAttribute("tooltiptext", svalOffText);
 +      } else {
 +        node.ownerDocument.l10n.setAttributes(button, msgId, {
 +          extensionTitle,
@@ -46,7 +49,7 @@ index b8cd2c219d..7f4033985d 100644
  
        button.querySelector(".unified-extensions-item-name").textContent =
          this.extension?.name;
-@@ -886,7 +906,8 @@ this.browserAction = class extends ExtensionAPIPersistent {
+@@ -886,7 +909,8 @@ this.browserAction = class extends ExtensionAPIPersistent {
          button.removeAttribute("badge");
        }
  

@@ -242,6 +242,24 @@ add_task(async function a_new_user_continues_through_every_screen() {
       `${acc.name}: described by its detail`
     );
   }
+  // At a window or text size the sheet cannot fit, the choices scroll, and
+  // Tab from the heading still lands on the choice made. The cap on the
+  // content's height stands in for that size on every platform.
+  const content = shownSection(doc).querySelector(".sval-fr-content");
+  content.style.maxHeight = "120px";
+  Assert.greater(
+    content.scrollHeight,
+    content.clientHeight,
+    "the choices scroll"
+  );
+  shownSection(doc).querySelector("h1").focus();
+  EventUtils.synthesizeKey("KEY_Tab", {}, win);
+  Assert.ok(
+    doc.activeElement.localName === "sval-choice-option" &&
+      doc.activeElement.checked,
+    "Tab from the heading of a scrolling step reaches the choice made"
+  );
+  content.style.maxHeight = "";
   // The keyboard: arrows move the choice, Enter on a choice continues, and
   // Enter on a focused button presses that button.
   EventUtils.synthesizeKey("KEY_ArrowDown", {}, win);

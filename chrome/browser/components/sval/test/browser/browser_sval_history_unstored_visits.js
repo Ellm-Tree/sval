@@ -156,3 +156,26 @@ add_task(async function a_visit_places_did_not_store_reaches_no_week() {
     await stopEngine(engine);
   }
 });
+
+/**
+ * Clearing history in a profile that holds no thumbnails directory rejects
+ * nothing: Firefox wipes the directory on every history clear
+ * (`PageThumbs.handlePlacesEvents`) without catching the wipe, and the
+ * directory is made only once, as the profile's thumbnail storage is set up.
+ */
+add_task(async function clearing_history_without_thumbnails_rejects_nothing() {
+  const thumbnails = PathUtils.join(PathUtils.localProfileDir, "thumbnails");
+  await IOUtils.remove(thumbnails, { recursive: true, ignoreAbsent: true });
+  await PlacesTestUtils.addVisits(STORED);
+  await PlacesUtils.history.clear();
+  // The clear's own wipe is not awaited by anything, so a wipe of the same
+  // absent directory is awaited here.
+  const { PageThumbsStorage } = ChromeUtils.importESModule(
+    "resource://gre/modules/PageThumbs.sys.mjs"
+  );
+  await within(PageThumbsStorage.wipe(), 10_000, "a second wipe");
+  Assert.ok(
+    !(await IOUtils.exists(thumbnails)),
+    "the profile still holds no thumbnails directory"
+  );
+});

@@ -257,6 +257,7 @@ geo-delegate-test-awaits-each-answer.patch
 cert-override-test-per-jar.patch
 hsts-test-per-jar.patch
 download-spam-test-workspace-lists.patch
+download-spam-test-cleanup.patch
 allowlist-principal-test-private-jars.patch
 sessionstore-test-windows-without-leftovers.patch
 url-classifier-test-windows-without-leftovers.patch
@@ -352,6 +353,7 @@ private-browsing-no-crash-dump.patch
 client-auth-choice-cleared-with-jar.patch
 qps-observe-prefs-before-reading.patch
 page-thumbs-closed-page-quiet.patch
+page-thumbs-wipe-absent.patch
 local-performance-recording.patch
 backport-bug-2038325-masked-svg-activity.patch
 backport-bug-2068559-offscreen-canvas-hidden.patch

@@ -361,8 +361,10 @@ final class WalkthroughTests: XCTestCase {
 
     /// A row dragged as the system drags anything: a press long enough to
     /// lift it and short of opening its menu, then a slow move, held over
-    /// the target before letting go.
-    private func drag(_ row: XCUIElement, to target: XCUICoordinate, marked: String? = nil) {
+    /// the target before letting go. A row with no menu takes a longer
+    /// `press`, as a finger holds still until the row lifts: the lift
+    /// waits on the app's main thread, and a move begun before it scrolls.
+    private func drag(_ row: XCUIElement, to target: XCUICoordinate, press: TimeInterval = 0.6, marked: String? = nil) {
         // Both ends are fixed on the app before the press. XCTest looks up
         // an element's coordinate again while it synthesizes the gesture,
         // after its wait for the app to idle, and the app answers each
@@ -378,12 +380,12 @@ final class WalkthroughTests: XCTestCase {
         // The drop's mark shows only while the finger is held, so its
         // screenshot is taken during the hold.
         if let marked, let dir = ProcessInfo.processInfo.environment["SVAL_SHOTS"] {
-            DispatchQueue.global().asyncAfter(deadline: .now() + 3) {
+            DispatchQueue.global().asyncAfter(deadline: .now() + press + 2.4) {
                 let url = URL(fileURLWithPath: dir).appendingPathComponent("mark-\(marked).png")
                 try? XCUIScreen.main.screenshot().pngRepresentation.write(to: url)
             }
         }
-        from.press(forDuration: 0.6, thenDragTo: to, withVelocity: .slow, thenHoldForDuration: marked == nil ? 1.0 : 2.5)
+        from.press(forDuration: press, thenDragTo: to, withVelocity: .slow, thenHoldForDuration: marked == nil ? 1.0 : 2.5)
         sleep(2)
     }
 
@@ -1034,26 +1036,29 @@ final class WalkthroughTests: XCTestCase {
         let card = { (name: String) in
             self.app.collectionViews.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch
         }
+        // Cards have no menu in Edit Tabs, so the press can outlast a
+        // main-thread stall of a second at the lift.
+        let press: TimeInterval = 1.5
         shot("grid-drag-before")
         let swift = card("Swift")
         // Swift's right side, which the straight drag from Wikipedia
         // reaches without crossing Swift's middle: once Swift showed its
         // halves, they would hold until the finger left Swift.
-        drag(card("Wikipedia"), to: swift.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.4)), marked: "grid-out")
+        drag(card("Wikipedia"), to: swift.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.4)), press: press, marked: "grid-out")
         shot("grid-drag-after")
         XCTAssertEqual(card("Wikipedia").frame.midY, card("Swift").frame.midY, accuracy: 4,
                        "the card left its group for Swift's row")
         // Let go in the group's box beside its last card: Swift joins the
         // group, at its end.
         let besideApple = card("Apple").coordinate(withNormalizedOffset: CGVector(dx: 1.5, dy: 0.5))
-        drag(card("Swift"), to: besideApple, marked: "grid-group-end")
+        drag(card("Swift"), to: besideApple, press: press, marked: "grid-group-end")
         shot("grid-drag-group-end")
         XCTAssertEqual(card("Swift").frame.midY, card("Apple").frame.midY, accuracy: 4, "Swift joined the group")
         XCTAssertGreaterThan(card("Swift").frame.midX, card("Apple").frame.midX, "after its last card")
         // Let go below every card: the group's card leaves it for the
         // Workspace's end.
         let below = card("Wikipedia").coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 1)).withOffset(CGVector(dx: 0, dy: 60))
-        drag(card("Apple"), to: below, marked: "grid-tail")
+        drag(card("Apple"), to: below, press: press, marked: "grid-tail")
         shot("grid-drag-tail")
         XCTAssertGreaterThan(card("Apple").frame.midX, card("Wikipedia").frame.midX, "the card landed after Wikipedia")
         XCTAssertEqual(card("Apple").frame.midY, card("Wikipedia").frame.midY, accuracy: 4, "in the Workspace's row")

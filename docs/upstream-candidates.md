@@ -286,6 +286,23 @@ Each entry gives:
   logged error when its teardown closed a tab the tab switcher was drawing.
 - **Upstream**: one bug, with the patch as it is. Not submitted.
 
+### Clearing history logs an error when the profile has no thumbnails directory
+
+- **Patch**: `patches/page-thumbs-wipe-absent.patch`
+- **Mozilla bug**: none filed.
+- **Defect**: `PageThumbs.handlePlacesEvents` calls `PageThumbsStorage.wipe()`
+  on every `history-cleared` event without awaiting or catching it. The
+  worker's `wipe` lists the directory with `IOUtils.getChildren`, which
+  rejects with `NS_ERROR_FILE_NOT_FOUND` when the directory is absent. The
+  storage migration makes the directory once, at the first window of a new
+  profile, so a profile whose directory was removed later logs an uncaught
+  error on each history clear. The fix passes `ignoreAbsent`, which the
+  migrator's own `getChildren` call already does.
+- **Evidence**: `browser_sval_workspace_windows_leaving.js` fails on the
+  uncaught rejection when the thumbnails directory is removed before its
+  history clear.
+- **Upstream**: one bug, with the patch as it is. Not submitted.
+
 ### A popup that closes unseen turns tab hover previews off for good
 
 - **Patch**: `patches/tab-hover-preview-stale-popups.patch`
@@ -2119,6 +2136,25 @@ Each entry gives:
   icon carries the extension's image.
 - **Upstream**: the patch reads `iconUrl` and wraps it in `url()`, as
   `_setExtensionAttributes` does for the menu's items.
+
+### The download spam test's cleanup throws when the test fails early
+
+- **Patch**: `patches/download-spam-test-cleanup.patch`
+- **Mozilla bug**: none filed.
+- **Defect**: in `browser_download_spam_protection.js`,
+  `check_download_spam_ui` registers a cleanup that names `newTab` and
+  `browserWin2` before the task declares them with `let`. A failure before
+  the second window opens makes the cleanup throw a `ReferenceError` on its
+  first line, so it leaves the first window's spam entry and open panel,
+  the finished download and the test tab behind.
+- **Evidence**: one failure of the task's first panel check on Linux took
+  down the eight downloads tests after it in the same run:
+  `browser_download_starts_in_tmp.js` saved into the spam test's folder,
+  `browser_downloads_panel_block.js` got spam verdicts, and the panel and
+  context menu tests timed out. With the patch, a forced failure of that
+  check fails the spam test alone, and the tests after it pass.
+- **Upstream**: the patch declares both before the cleanup and skips what
+  the task never made. Mozilla's tip has the same cleanup.
 
 ## Backports carried until the pin reaches them
 

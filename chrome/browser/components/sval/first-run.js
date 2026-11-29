@@ -910,7 +910,15 @@ const SvalFirstRunPage = {
       );
     }
 
-    const content = this._element("div", { class: "sval-fr-content" });
+    // Gecko makes a scrolling box a Tab stop of its own
+    // (`nsIFrame::IsFocusableDueToScrollFrame`) unless it has a tabindex.
+    // Every step's content holds a control, and focus on one scrolls this
+    // box from the keyboard (`PresShell::GetContentForScrolling`), so a
+    // step that scrolls costs no extra Tab before its first control.
+    const content = this._element("div", {
+      class: "sval-fr-content",
+      tabindex: "-1",
+    });
     const choice = CHOICES[step];
     if (choice) {
       // The group is named by the heading and described by the words the
@@ -1774,9 +1782,12 @@ const SvalFirstRunPage = {
         words.heading
       ),
       where,
+      // Its folders are buttons, so the list takes no Tab stop of its own
+      // when it scrolls, as the step's content takes none.
       this._element("ul", {
         class: "sval-fr-dropbox-folders",
         "aria-labelledby": "sval-fr-dropbox-place",
+        tabindex: "-1",
       }),
       this._element("p", {
         class: "sval-fr-dropbox-status",

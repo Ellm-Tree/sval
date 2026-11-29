@@ -4,7 +4,8 @@
 #
 # Checks lib/launch.sh's sign_dev_bundle on a stand-in bundle shaped like a
 # build's: the app and Sval's helpers take the dev ids and fixed executable
-# UUIDs, a helper outside app.sval keeps its id, and the result verifies.
+# UUIDs, a helper outside app.sval keeps its id, the build's stray files do
+# not stop the signing, and the result verifies.
 # macOS only. /usr/bin/true stands in for each executable because it is a
 # universal binary, so both slice layouts are rewritten.
 set -euo pipefail
@@ -49,6 +50,10 @@ bundle "$APP/Contents/MacOS/gpu-helper.app" app.sval.sval-gpu-helper "Sval GPU H
 bundle "$APP/Contents/MacOS/updater.app" app.sval.updater sval-update
 bundle "$APP/Contents/MacOS/callback_app.app" org.mozilla.TestAUSHelper callback_app
 touch "$APP/Contents/moz.build"
+# A compiled Gecko's stray test files, which codesign refuses as unsigned code.
+mkdir -p "$APP/Contents/MacOS/.app" "$APP/Contents/MacOS/gtest"
+touch "$APP/Contents/MacOS/gtest/.mkdir.done"
+cp /usr/bin/true "$APP/Contents/MacOS/gtest/libxul_correct_buildid.dylib"
 
 signed_id() {
   codesign -dv "$1" 2>&1 | sed -n 's/^Identifier=//p'

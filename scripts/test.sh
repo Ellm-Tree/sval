@@ -111,7 +111,13 @@ if python3 -c 'import fcntl' 2>/dev/null; then
     waiter=$!
     trap 'kill "$waiter" 2>/dev/null; exit 130' INT
     trap 'kill "$waiter" 2>/dev/null; exit 143' TERM
-    wait "$waiter"
+    # A waiter that exits without the lock, killed by anything but this
+    # script, leaves the other run holding it. This run then stops: it would
+    # otherwise run beside that one and remove its directory below.
+    if ! wait "$waiter"; then
+      echo "error: the wait for the test lock ended without it" >&2
+      exit 1
+    fi
     trap - INT TERM
   fi
   have_lock=1
