@@ -458,12 +458,18 @@ fn list_names(store: &mut (dyn Store + Send), path: &str, holding: Option<&str>)
     answer.insert("reachable".into(), true.into());
     answer.insert("names".into(), json!(names));
     if let Some(holding) = holding {
+        let looked: Vec<&Child> = listed
+            .iter()
+            .filter(|child| child.kind != Kind::Link)
+            .collect();
+        let paths: Vec<String> = looked
+            .iter()
+            .map(|child| join(&join(path, &child.name), holding))
+            .collect();
+        let paths: Vec<&str> = paths.iter().map(String::as_str).collect();
         let mut holders = Vec::new();
-        for child in &listed {
-            if child.kind == Kind::Link {
-                continue;
-            }
-            match store.kind(&join(&join(path, &child.name), holding)) {
+        for (child, kind) in looked.iter().zip(store.kinds(&paths)) {
+            match kind {
                 Ok(Some(_)) => holders.push(child.name.as_str()),
                 Ok(None) => {}
                 Err(err) => return failed(err),

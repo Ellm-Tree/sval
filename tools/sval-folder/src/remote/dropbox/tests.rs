@@ -8,7 +8,7 @@ use super::*;
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Write};
 use std::net::{TcpListener, TcpStream};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Condvar, Mutex};
 
 /// One request the server took.
 #[derive(Clone, Debug)]
@@ -327,6 +327,42 @@ fn a_kind_is_read_from_metadata() {
         server.to(LIST)[0].json(),
         json!({ "path": "", "limit": 1 }),
         "which has no metadata, so is listed"
+    );
+}
+
+#[test]
+fn kinds_are_looked_up_at_once() {
+    // Each lookup is answered only once three are waiting together, so
+    // lookups made one after another each time out and fail.
+    let waiting = Arc::new((Mutex::new(0), Condvar::new()));
+    let server = Server::start(move |request| {
+        (request.path == "/2/files/get_metadata").then(|| {
+            let (count, arrived) = &*waiting;
+            let mut count = count.lock().unwrap();
+            *count += 1;
+            arrived.notify_all();
+            let (count, timeout) = arrived
+                .wait_timeout_while(count, Duration::from_secs(5), |count| *count < 3)
+                .unwrap();
+            drop(count);
+            if timeout.timed_out() {
+                return status(500);
+            }
+            match request.json()["path"].as_str() {
+                Some("/Sval/b/me.json") => conflict("path/not_found/.."),
+                _ => ok(json!({ ".tag": "file", "name": "me.json" })),
+            }
+        })
+    });
+    let mut store = server.store("Sval");
+    assert_eq!(
+        store.kinds(&["a/me.json", "b/me.json", "c/me.json"]),
+        vec![Ok(Some(Kind::File)), Ok(None), Ok(Some(Kind::File))]
+    );
+    assert_eq!(
+        server.to("/oauth2/token").len(),
+        1,
+        "one token for them all"
     );
 }
 

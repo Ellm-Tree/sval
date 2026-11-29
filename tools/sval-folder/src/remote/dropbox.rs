@@ -226,6 +226,38 @@ fn download(
     Ok(bytes)
 }
 
+/// What is at `path`, from its metadata.
+fn metadata(
+    agent: &ureq::Agent,
+    ends: &Endpoints,
+    token: &str,
+    path: &str,
+) -> Result<Option<Kind>> {
+    let mut response = agent
+        .post(format!("{}get_metadata", ends.rpc))
+        .header("Authorization", format!("Bearer {token}"))
+        .header("Content-Type", "application/json")
+        .send(json!({ "path": path }).to_string())
+        .map_err(transport_error)?;
+    match response.status().as_u16() {
+        200 => Ok(kind_of(&read_json(&mut response)?)),
+        409 => match summary(&mut response) {
+            CallError::Api(s) if s.starts_with("path/not_found") => Ok(None),
+            other => Err(plain(other)),
+        },
+        status => Err(status_error(status)),
+    }
+}
+
+/// The kind a metadata entry names.
+fn kind_of(entry: &Value) -> Option<Kind> {
+    match str_of(entry, ".tag") {
+        "folder" => Some(Kind::Dir),
+        "file" => Some(Kind::File),
+        _ => None,
+    }
+}
+
 impl DropboxStore {
     pub fn new(refresh_token: &str, root: &str) -> Self {
         Self::at(Endpoints::dropbox(), refresh_token, root)
@@ -325,11 +357,7 @@ impl Store for DropboxStore {
             return Ok(Some(Kind::Dir));
         }
         match self.rpc("get_metadata", &json!({ "path": full })) {
-            Ok(entry) => Ok(match str_of(&entry, ".tag") {
-                "folder" => Some(Kind::Dir),
-                "file" => Some(Kind::File),
-                _ => None,
-            }),
+            Ok(entry) => Ok(kind_of(&entry)),
             Err(CallError::Api(s)) if s.starts_with("path/not_found") => Ok(None),
             Err(err) => Err(plain(err)),
         }
@@ -380,6 +408,31 @@ impl Store for DropboxStore {
                     .map(|(path, limit)| {
                         scope.spawn(move || download(agent, ends, token, path, *limit))
                     })
+                    .collect();
+                for thread in running {
+                    out.push(thread.join().unwrap_or(Err(RemoteError::Other)));
+                }
+            });
+        }
+        out
+    }
+
+    /// Each lookup is its own request, so they run as many at a time as
+    /// downloads do: one after another, a folder of many entries outlasts
+    /// the request's deadline.
+    fn kinds(&mut self, paths: &[&str]) -> Vec<Result<Option<Kind>>> {
+        let token = match self.token(false) {
+            Ok(token) => token,
+            Err(err) => return paths.iter().map(|_| Err(err.clone())).collect(),
+        };
+        let full: Vec<String> = paths.iter().map(|path| self.full(path)).collect();
+        let (agent, ends, token) = (&self.agent, &self.ends, token.as_str());
+        let mut out = Vec::with_capacity(full.len());
+        for chunk in full.chunks(PARALLEL_DOWNLOADS) {
+            std::thread::scope(|scope| {
+                let running: Vec<_> = chunk
+                    .iter()
+                    .map(|path| scope.spawn(move || metadata(agent, ends, token, path)))
                     .collect();
                 for thread in running {
                     out.push(thread.join().unwrap_or(Err(RemoteError::Other)));

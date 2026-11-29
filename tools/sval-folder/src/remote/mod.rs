@@ -81,6 +81,11 @@ pub trait Store {
     /// bytes, so the caller tells a file that grew from one that didn't
     /// without holding more than it allows. A store may read them at once.
     fn read_all(&mut self, paths: &[(&str, u64)]) -> Vec<Result<Vec<u8>>>;
+    /// What is at each of `paths`, in order. A store may look them up at
+    /// once.
+    fn kinds(&mut self, paths: &[&str]) -> Vec<Result<Option<Kind>>> {
+        paths.iter().map(|path| self.kind(path)).collect()
+    }
     /// Writes `bytes` at `path` so that no reader sees half of them, making
     /// the directories on the way.
     fn write(&mut self, path: &str, bytes: &[u8]) -> Result<()>;
