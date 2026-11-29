@@ -1795,15 +1795,28 @@ export function defaultSlot(nodes, parent, id) {
  * @returns {object|null} `{ id, newParent, before, after }`, or null.
  */
 export function moveIntoTarget(nodes, id, parent) {
-  if (
-    !nodes[id] ||
-    !CONTAINER_KINDS.has(nodes[parent]?.kind) ||
-    (nodes[id].placement?.parent ?? null) === parent ||
-    isWithin(nodes, parent, id)
-  ) {
+  if (!canMoveInto(nodes, id, parent)) {
     return null;
   }
   return { id, newParent: parent, ...defaultSlot(nodes, parent, id) };
+}
+
+/**
+ * Whether {@link moveIntoTarget} has a move for `id` into `parent`, without
+ * finding its slot, which sorts `parent`'s children.
+ *
+ * @param {object} nodes The document's `nodes` map.
+ * @param {string} id The node being moved.
+ * @param {string} parent The container it would go into.
+ * @returns {boolean}
+ */
+function canMoveInto(nodes, id, parent) {
+  return (
+    !!nodes[id] &&
+    CONTAINER_KINDS.has(nodes[parent]?.kind) &&
+    (nodes[id].placement?.parent ?? null) !== parent &&
+    !isWithin(nodes, parent, id)
+  );
 }
 
 /**
@@ -1856,7 +1869,7 @@ export function moveIntoTargets(nodes, ids, parent) {
     return [];
   }
   const moving = outermostIds(nodes, ids).filter(id =>
-    moveIntoTarget(nodes, id, parent)
+    canMoveInto(nodes, id, parent)
   );
   const set = new Set(moving);
   const staying = (childrenByParent(nodes).get(parent) ?? []).filter(
@@ -1908,7 +1921,13 @@ export function moveToGroupChoices(
   }
   const byParent = childrenByParent(nodes);
   const out = [];
-  const allows = parent => !!moveIntoTargets(nodes, ids, parent).length;
+  // What `moveIntoTargets` would allow, asked once per destination of a
+  // menu that can list hundreds, without building the moves.
+  const outermost = outermostIds(nodes, ids);
+  const allows = parent =>
+    CONTAINER_KINDS.has(nodes[parent]?.kind) &&
+    !ids.some(each => isWithin(nodes, parent, each)) &&
+    outermost.some(each => canMoveInto(nodes, each, parent));
   if (allows(root)) {
     out.push({ id: root, kind: WORKSPACE, depth: 0 });
   }
