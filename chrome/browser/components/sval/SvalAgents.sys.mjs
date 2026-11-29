@@ -756,14 +756,14 @@ async function listen() {
     server.asyncListen({
       QueryInterface: ChromeUtils.generateQI(["nsIServerSocketListener"]),
       onSocketAccepted(_server, transport) {
-        let unproven = 0;
-        for (const each of connections) {
-          unproven += each.inSession ? 0 : 1;
-        }
-        if (unproven >= MAX_UNPROVEN_CONNECTIONS) {
-          SvalLog.info("agent connection refused: too many before a handshake");
-          transport.close(Cr.NS_ERROR_ABORT);
-          return;
+        // At the cap, the oldest connection still short of its handshake
+        // makes way. Refusing the newest instead would let a local peer that
+        // reopens a few silent connections as each times out keep every
+        // agent out, where a handshake takes two round trips.
+        const unproven = [...connections].filter(each => !each.inSession);
+        if (unproven.length >= MAX_UNPROVEN_CONNECTIONS) {
+          SvalLog.info("agent connection closed: too many before a handshake");
+          unproven[0].close();
         }
         let connection;
         try {

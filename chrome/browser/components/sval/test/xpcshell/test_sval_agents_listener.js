@@ -702,8 +702,8 @@ add_task(
  * Peers that open connections and never finish a handshake hold at most
  * `MAX_UNPROVEN_CONNECTIONS` of the process's sockets, so another local user
  * cannot use the listener to leave the user's page loads waiting for one.
- * One more is closed at once, unanswered. Agents past their handshake do not
- * count, and a place freed by a handshake takes the next agent.
+ * One more closes the oldest of them, so silent connections cannot keep an
+ * agent out. Agents past their handshake do not count.
  */
 add_task(async function connections_without_a_handshake_are_capped() {
   await freshListener();
@@ -722,15 +722,10 @@ add_task(async function connections_without_a_handshake_are_capped() {
     unproven.push(await connect(SvalAgents.port));
   }
   opened.push(...unproven);
-  const extra = connectRaw(SvalAgents.port);
-  extra.sendFrame({ challenge: freshNonce() });
-  await extra.closed;
-  Assert.equal(extra.unread(), 0, "the connection past the cap gets nothing");
-
-  await ready(unproven[0]);
-  const next = await connect(SvalAgents.port);
-  await ready(next);
-  next.close();
+  const agent = await connect(SvalAgents.port);
+  await unproven[0].closed;
+  await ready(agent);
+  agent.close();
   for (const c of opened) {
     c.close();
   }
