@@ -6,15 +6,19 @@
 /**
  * What an agent's session makes of what the agent and sval-mcp say of
  * themselves (agent-control spec §3.2): labels, tasks, models, launches and
- * the tab list, read the way the session reads them. The session itself, on
+ * the tab list, read the way the session reads them, and the workspace a
+ * session lets go of when its connection closes. The session itself, on
  * Sval's listener, is in `browser_sval_agent_protocol.js` and
  * `browser_sval_agent_session_pairing.js`.
  */
 
-const { labelFrom, launchFrom, modelFrom, taskFrom } =
+const { SvalAgentSession, labelFrom, launchFrom, modelFrom, taskFrom } =
   ChromeUtils.importESModule(
     "moz-src:///browser/components/sval/SvalAgentSession.sys.mjs"
   );
+const { within } = ChromeUtils.importESModule(
+  "resource://testing-common/SvalTestWait.sys.mjs"
+);
 const { tabsIn } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalAgentTabs.sys.mjs"
 );
@@ -139,4 +143,44 @@ add_task(function a_launch_is_kept_only_when_sval_mcp_said_something_usable() {
       JSON.stringify(build)
     );
   }
+});
+
+add_task(async function a_connection_closed_mid_call_holds_no_workspace() {
+  const holders = new Map();
+  const { promise: checked, resolve: answer } = Promise.withResolvers();
+  const asked = Promise.withResolvers();
+  const session = new SvalAgentSession({
+    agent: { agentId: "agent", label: "Agent", isolated: false },
+    send: () => {},
+    deps: {
+      holders,
+      now: () => 0,
+      hasWorkspace: () => {
+        asked.resolve();
+        return checked;
+      },
+      store: {
+        agents: () => [{ agentId: "agent" }],
+        workspaceOf: () => ({ task: "", model: "" }),
+        touchWorkspace: async () => {},
+      },
+      tools: {
+        definitions: () => [],
+        call: (lent, _name, args) => lent.useWorkspace(args.id),
+      },
+    },
+  });
+  const call = session.handle({
+    mcp: {
+      jsonrpc: "2.0",
+      id: 1,
+      method: "tools/call",
+      params: { name: "use_workspace", arguments: { id: "ws" } },
+    },
+  });
+  await within(asked.promise, 5_000, "the workspace check");
+  session.close();
+  answer(true);
+  await within(call, 5_000, "the call");
+  Assert.ok(!holders.has("ws"), "the workspace is free for the next session");
 });

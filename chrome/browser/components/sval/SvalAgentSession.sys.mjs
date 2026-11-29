@@ -911,6 +911,12 @@ export class SvalAgentSession {
    * @param {{task: string, model: string}} entry
    */
   #hold(id, { task, model }) {
+    // A call can end after its connection closed. `close` has already let
+    // go of what the session held, so a hold made then would keep the
+    // workspace in use with no connection left to let it go.
+    if (this.#closed) {
+      return;
+    }
     this.#detach();
     this.#deps.holders.set(id, this);
     this.#agent = {
