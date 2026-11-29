@@ -1520,6 +1520,12 @@ impl Document {
     ///
     /// A no-op if `id` isn't a node here.
     pub fn remove(&mut self, id: NodeId) {
+        self.remove_all([id]);
+    }
+
+    /// [`Document::remove`] for each of `ids`, from one map of the
+    /// document's children.
+    pub fn remove_all(&mut self, ids: impl IntoIterator<Item = NodeId>) {
         let mut children: BTreeMap<NodeId, Vec<NodeId>> = BTreeMap::new();
         for (child, node) in &self.nodes {
             if let Some(parent) = node.placement.parent {
@@ -1527,7 +1533,7 @@ impl Document {
             }
         }
         // Each node is taken once, so a cycle a merge left is walked once.
-        let mut doomed = vec![id];
+        let mut doomed: Vec<NodeId> = ids.into_iter().collect();
         while let Some(next) = doomed.pop() {
             if self.nodes.remove(&next).is_some() {
                 doomed.extend(children.remove(&next).unwrap_or_default());

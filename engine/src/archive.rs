@@ -14,7 +14,7 @@
 //! then makes changes that cannot fail, so it changes both or neither.
 
 use crate::store::DeviceId;
-use crate::tree::{children, order_between};
+use crate::tree::{ChildIndex, children, order_between};
 use crate::types::{Archived, ArchivedSplit, Document, NodeId, NodeKind, Timestamp, archived_id};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -347,19 +347,36 @@ fn archive_units(
     // Neighbours archived in the same call will not be there to restore
     // beside, so each entry names the nearest sibling on each side that
     // stays.
+    //
+    // Found for every unit in one pass over each workspace's children: a
+    // sweep can archive thousands of tabs, and a search per unit through
+    // siblings that are all leaving would read each list once per unit.
     let leaving: BTreeSet<NodeId> = going.iter().map(|u| u.id).collect();
-    let neighbours = |unit: &Unit| {
-        let siblings = children(tree, unit.workspace);
-        let at = siblings.iter().position(|s| *s == unit.id).unwrap_or(0);
-        let staying = |s: &&NodeId| !leaving.contains(*s);
-        let before = siblings[..at].iter().rev().find(staying).copied();
-        let after = siblings[at + 1..].iter().find(staying).copied();
-        (before, after)
-    };
+    let index = ChildIndex::build(tree);
+    let mut neighbours: BTreeMap<NodeId, (Option<NodeId>, Option<NodeId>)> = BTreeMap::new();
+    let workspaces: BTreeSet<NodeId> = going.iter().map(|u| u.workspace).collect();
+    for workspace in workspaces {
+        let siblings = index.children(workspace);
+        let mut before = None;
+        for sibling in siblings {
+            if leaving.contains(sibling) {
+                neighbours.insert(*sibling, (before, None));
+            } else {
+                before = Some(*sibling);
+            }
+        }
+        let mut after = None;
+        for sibling in siblings.iter().rev() {
+            match neighbours.get_mut(sibling) {
+                Some(found) => found.1 = after,
+                None => after = Some(*sibling),
+            }
+        }
+    }
 
     let mut swept = Swept::default();
     for unit in going {
-        let (before, after) = neighbours(unit);
+        let (before, after) = neighbours.get(&unit.id).copied().unwrap_or((None, None));
         let workspace_name = tree
             .node(unit.workspace)
             .map(|n| n.content.name.clone())
@@ -399,9 +416,7 @@ fn archive_units(
             swept.tabs.push(*tab);
         }
     }
-    for unit in going {
-        tree.remove(unit.id);
-    }
+    tree.remove_all(going.iter().map(|unit| unit.id));
     swept
 }
 
