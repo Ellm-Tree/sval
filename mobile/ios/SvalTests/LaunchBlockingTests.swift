@@ -44,7 +44,10 @@ final class LaunchBlockingTests: XCTestCase {
         let page = makePage()
         var installed: [String] = []
         let committed = expectation(description: "the first document commits")
-        page.onLoad = {
+        // Held weakly: the page holds `onLoad`, so a strong hold keeps the
+        // page and its web content process alive for the rest of the run.
+        page.onLoad = { [weak page] in
+            guard let page else { return }
             installed = page.rules.installed(protected: page.protected).map(\.identifier)
             committed.fulfill()
         }

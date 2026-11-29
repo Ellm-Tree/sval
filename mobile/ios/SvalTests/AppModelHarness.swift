@@ -192,6 +192,7 @@ class AppModelTestCase: XCTestCase {
     var harness: AppHarness!
 
     override func setUp() async throws {
+        _ = StallWatch.started
         savedDefaults = UserDefaults.standard.persistentDomain(forName: domain)
         UserDefaults.standard.removePersistentDomain(forName: domain)
         let harness = try AppHarness(self)
