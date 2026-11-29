@@ -31,9 +31,10 @@
 # paths only: process command lines can carry tokens. "Merged" means the
 # branch's tip is reachable from the default branch but is not on that branch's
 # first-parent line: a branch just created from it, with no commit of its own,
-# is someone's new work and is kept. A squash-merged branch, or one whose
-# origin branch was deleted unmerged, is listed as manual, because only its
-# owner knows whether its commits are needed.
+# is someone's new work and is kept, as is a branch just created from a merged
+# branch's tip. A squash-merged branch, or one whose origin branch was deleted
+# unmerged, is listed as manual, because only its owner knows whether its
+# commits are needed.
 set -euo pipefail
 
 usage() {
@@ -148,7 +149,11 @@ classify_worktree() {
     if [[ -z "$head" ]]; then
       line keep "" "$(rel "$wt") (branch $branch not found)"
     elif git -C "$repo" merge-base --is-ancestor "$head" "$default"; then
-      if grep -qx "$head" "$TMP/first-parent"; then
+      # A branch whose reflog holds only its creation was started from a
+      # merged tip and has no commit of its own yet: new-worktree.sh starts
+      # this run as it adds one.
+      if grep -qx "$head" "$TMP/first-parent" ||
+        [[ "$(git -C "$repo" reflog --format=%H "refs/heads/$branch" -- 2>/dev/null | wc -l)" -eq 1 ]]; then
         line keep "" "$(rel "$wt") (branch $branch has no commits of its own)"
       else
         COUNT=$((COUNT + 1))
