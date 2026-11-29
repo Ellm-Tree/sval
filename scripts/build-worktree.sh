@@ -72,27 +72,33 @@ elif [[ "$WT" != "$MAIN" ]]; then
   # macOS, so the lock is taken through Python's fcntl on this shell's fd 8,
   # as scripts/test.sh takes its own.
   exec 8>"$COMMON/sval-upstream.lock"
-  python3 -I -c 'import fcntl; fcntl.flock(8, fcntl.LOCK_EX)'
-  if [[ ! -d "$SOURCE/.git" ]]; then
-    # Built beside its final path and moved into place, so a setup that
-    # stops partway leaves no half-made source for the next one.
-    rm -rf "$SOURCE.new"
-    mkdir -p "$SOURCE.new"
-    if [[ -d "$MAIN_SRC/.git" ]]; then
-      echo "==> Cloning $MAIN_SRC into $SOURCE"
-      find "$MAIN_SRC" -mindepth 1 -maxdepth 1 ! -name 'objdir-*' -exec \
-        "${clone[@]}" {} "$SOURCE.new/" \;
+  # Turning the exclusive lock into a shared one releases it first, and
+  # another setup on another pin can take it in between (flock(2)), so the
+  # pin is checked again under the shared lock.
+  while true; do
+    python3 -I -c 'import fcntl; fcntl.flock(8, fcntl.LOCK_EX)'
+    if [[ ! -d "$SOURCE/.git" ]]; then
+      # Built beside its final path and moved into place, so a setup that
+      # stops partway leaves no half-made source for the next one.
+      rm -rf "$SOURCE.new"
+      mkdir -p "$SOURCE.new"
+      if [[ -d "$MAIN_SRC/.git" ]]; then
+        echo "==> Cloning $MAIN_SRC into $SOURCE"
+        find "$MAIN_SRC" -mindepth 1 -maxdepth 1 ! -name 'objdir-*' -exec \
+          "${clone[@]}" {} "$SOURCE.new/" \;
+        trust_copied_index "$SOURCE.new"
+      else
+        skip_bootstrap=0
+      fi
+      "$WT/scripts/fetch-upstream.sh" "$SOURCE.new"
       trust_copied_index "$SOURCE.new"
-    else
-      skip_bootstrap=0
+      mv "$SOURCE.new" "$SOURCE"
+    elif [[ "$(git -C "$SOURCE" rev-parse HEAD)" != "$UPSTREAM_REF" ]]; then
+      "$WT/scripts/fetch-upstream.sh" "$SOURCE"
     fi
-    "$WT/scripts/fetch-upstream.sh" "$SOURCE.new"
-    trust_copied_index "$SOURCE.new"
-    mv "$SOURCE.new" "$SOURCE"
-  elif [[ "$(git -C "$SOURCE" rev-parse HEAD)" != "$UPSTREAM_REF" ]]; then
-    "$WT/scripts/fetch-upstream.sh" "$SOURCE"
-  fi
-  python3 -I -c 'import fcntl; fcntl.flock(8, fcntl.LOCK_SH)'
+    python3 -I -c 'import fcntl; fcntl.flock(8, fcntl.LOCK_SH)'
+    [[ "$(git -C "$SOURCE" rev-parse HEAD)" == "$UPSTREAM_REF" ]] && break
+  done
   echo "==> Cloning $SOURCE"
   mkdir -p "$WT/build/firefox"
   find "$SOURCE" -mindepth 1 -maxdepth 1 -exec "${clone[@]}" {} "$WT/build/firefox/" \;
