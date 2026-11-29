@@ -1108,6 +1108,7 @@ final class WalkthroughTests: XCTestCase {
         app.launch()
         let field = app.textFields["Pairing code"]
         XCTAssertTrue(field.waitForExistence(timeout: 30), "the pairing code step shows")
+        XCTAssertTrue(keyboardShown, "the pairing code field takes the keyboard")
         sleep(1)
         shot("code-empty")
         app.typeText("abcd")
