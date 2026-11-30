@@ -130,7 +130,7 @@ struct BrowserView: View {
             }
             ScrubLayer(session: scrubs, theme: theme, colors: BarColors(token: token, dark: scheme == .dark),
                        sideInset: sideInset, barHeight: barHeight)
-            SwipeHUDLayer(session: swipe, barHeight: barHeight)
+            SwipeHUDLayer(session: swipe, barHeight: barHeight, width: barFrame.width)
             if let id = mediaCard {
                 Color.clear
                     .contentShape(.rect)
@@ -620,6 +620,9 @@ struct BrowserView: View {
                 // nothing there (13b).
                 guard swipe.swipingTo == nil, !browser.privateInFront,
                       abs(drag.translation.width) > abs(drag.translation.height) else { return }
+                if !swipe.active {
+                    withAnimation(Self.badgeFade) { swipe.active = true }
+                }
                 swipe.offset = drag.translation.width
                 if let target = swipe.target(in: model) { browser.makeSwipePage(of: target.id) }
             }
@@ -631,6 +634,10 @@ struct BrowserView: View {
                 guard far, let target = swipe.target(in: model) else {
                     withAnimation(Motion.page(velocity: Motion.releaseVelocity(speed, from: swipe.offset, to: 0))) {
                         swipe.offset = 0
+                    } completion: {
+                        // A swipe begun as this one settled keeps its badge.
+                        guard swipe.offset == 0 else { return }
+                        withAnimation(Self.badgeFade) { swipe.active = false }
                     }
                     return
                 }
@@ -638,6 +645,7 @@ struct BrowserView: View {
                 guard !reduceMotion else {
                     swipe.offset = 0
                     browser.showWorkspace(target.id)
+                    withAnimation(Self.badgeFade) { swipe.active = false }
                     return
                 }
                 swipe.swipingTo = target
@@ -653,9 +661,14 @@ struct BrowserView: View {
                         swipe.offset = 0
                         swipe.swipingTo = nil
                     }
+                    // The badge, showing the Workspace now in front, fades
+                    // once the bar has settled.
+                    withAnimation(Self.badgeFade) { swipe.active = false }
                 }
             }
     }
+
+    private static let badgeFade = Animation.smooth(duration: 0.25)
 }
 
 /// The bar's Workspace swipe under way. The bar's offset, the next
@@ -670,6 +683,9 @@ final class BarSwipeSession {
     var swipingTo: OutlineRow?
     /// How many swipes have switched Workspace, which taps as each does.
     var swipes = 0
+    /// Whether the swipe's badge shows: from the swipe's first move until
+    /// the bar settles.
+    var active = false
 
     /// The Workspace the swipe would switch to, or the one a finished
     /// swipe is sliding to.
@@ -697,7 +713,17 @@ final class BarSwipeSession {
     /// switches: once past 30% of the bar's `width`, or a flick headed past
     /// 60% of it the same way.
     static func switches(offset: CGFloat, predicted: CGFloat, width: CGFloat) -> Bool {
-        abs(offset) > width * 0.3 || (abs(predicted) > width * 0.6 && predicted.sign == offset.sign)
+        abs(offset) > width * switchShare || (abs(predicted) > width * 0.6 && predicted.sign == offset.sign)
+    }
+
+    /// The share of the bar's width a swipe passes to switch when let go.
+    static let switchShare: CGFloat = 0.3
+
+    /// How far the badge has gone from this Workspace to the next, from 0
+    /// to 1: all the way at half the bar's width, about where a swipe
+    /// begun mid-bar meets the screen's edge.
+    static func badgeProgress(offset: CGFloat, width: CGFloat) -> CGFloat {
+        width > 0 ? min(abs(offset) / (width * 0.5), 1) : 0
     }
 }
 
@@ -754,20 +780,23 @@ private struct SwipingPage: ViewModifier {
     }
 }
 
-/// While the bar is swiped, the Workspace the swipe would switch to, just
-/// above the bar. The bar's measured height places it, so it keeps to the
-/// bar's top however the bar is laid out.
+/// While the bar is swiped, the swipe's badge just above the bar. The
+/// bar's measured height places it, so it keeps to the bar's top however
+/// the bar is laid out, and the bar's `width` is the swipe's full length.
 private struct SwipeHUDLayer: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let session: BarSwipeSession
     let barHeight: CGFloat
+    let width: CGFloat
 
     var body: some View {
-        if let target = session.target(in: model), abs(session.offset) > 12 {
-            let order = model.workspaceSections.swipes
-            WorkspaceSwipeHUD(
-                target: target, index: order.firstIndex { $0.id == target.id } ?? 0, count: order.count)
+        if session.active, let current = model.browser.workspaceId.flatMap(model.row) {
+            WorkspaceSwipeHUD(current: current, target: session.target(in: model),
+                              progress: BarSwipeSession.badgeProgress(offset: session.offset, width: width),
+                              leftward: session.offset < 0, order: model.workspaceSections.swipes)
                 .padding(.bottom, barHeight + Browser.overBarGap)
+                .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.9, anchor: .bottom)))
         }
     }
 }

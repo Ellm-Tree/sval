@@ -45,6 +45,15 @@ final class BarSwipeTests: XCTestCase {
         XCTAssertTrue(BarSwipeSession.switches(offset: -130, predicted: -130, width: 400))
     }
 
+    /// The badge has shown the next Workspace whole by half the bar's width.
+    func testTheBadgeArrivesAtHalfTheBar() {
+        XCTAssertEqual(BarSwipeSession.badgeProgress(offset: 0, width: 400), 0)
+        XCTAssertEqual(BarSwipeSession.badgeProgress(offset: -100, width: 400), 0.5)
+        XCTAssertEqual(BarSwipeSession.badgeProgress(offset: 200, width: 400), 1)
+        XCTAssertEqual(BarSwipeSession.badgeProgress(offset: -300, width: 400), 1)
+        XCTAssertEqual(BarSwipeSession.badgeProgress(offset: 50, width: 0), 0, "a bar not yet measured")
+    }
+
     func testAFlickSwitchesOnlyTheWayTheBarMoved() {
         XCTAssertTrue(BarSwipeSession.switches(offset: -40, predicted: -260, width: 400))
         XCTAssertFalse(BarSwipeSession.switches(offset: 40, predicted: -260, width: 400))

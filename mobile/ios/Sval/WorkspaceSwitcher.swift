@@ -4,34 +4,69 @@
 import SwiftUI
 import UIKit
 
-/// While the bar is swiped, the Workspace the swipe would switch to, with
-/// where it sits in the order, on glass in that Workspace's colour, as
-/// its bar sliding in is.
+/// While the bar is swiped, the Workspace in front, and the one the swipe
+/// would switch to sliding in after it as the bar does, with where the
+/// nearer one sits in the order, on glass in its colour.
 struct WorkspaceSwipeHUD: View {
     @Environment(AppModel.self) private var model
     @Environment(\.appearance) private var scheme
-    let target: OutlineRow
-    let index: Int
-    let count: Int
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    let current: OutlineRow
+    let target: OutlineRow?
+    /// How far the swipe has gone toward `target`, from 0 to 1.
+    let progress: CGFloat
+    /// Whether the swipe heads left, which brings `target` in from the right.
+    let leftward: Bool
+    let order: [OutlineRow]
+    /// The widest the card has been while it shows, so it keeps its size
+    /// as the Workspace it slides past leaves it.
+    @State private var widest: CGFloat = 0
 
     var body: some View {
-        let colors = BarColors(token: model.tint(of: target), dark: scheme == .dark)
+        let nearer = progress > 0.5 ? target ?? current : current
+        // The glass and dots pass from this Workspace's colours to the
+        // next's as the swipe goes.
+        let from = colors(of: current), to = target.map(colors(of:)) ?? from
+        let blend = { (a: Color, b: Color) in a.mix(with: b, by: Double(progress)) }
+        let shift = reduceMotion ? 0 : (leftward ? -widest : widest)
         VStack(spacing: 8) {
-            HStack(spacing: Space.rowGap) {
-                WorkspaceTile(workspace: target, size: 32)
-                Text(WorkspaceTile.name(target))
-                    .font(.system(.body, weight: .semibold))
-                    .foregroundStyle(colors.ink)
-                    .lineLimit(1)
+            ZStack {
+                label(current)
+                    .offset(x: shift * progress)
+                    .opacity(1 - progress)
+                if let target {
+                    label(target)
+                        .offset(x: -shift * (1 - progress))
+                        .opacity(progress)
+                }
             }
-            if count <= 12 {
-                PageDots(count: count, current: index, on: colors.ink, off: colors.muted.opacity(Dim.pageDot), height: 6)
+            if order.count <= 12 {
+                PageDots(count: order.count, current: order.firstIndex { $0.id == nearer.id } ?? 0,
+                         on: blend(from.ink, to.ink), off: blend(from.muted, to.muted).opacity(Dim.pageDot), height: 6)
+                    .animation(.smooth(duration: 0.25), value: nearer.id)
             }
         }
         .padding(.horizontal, Space.glassInset)
         .padding(.vertical, 12)
-        .glassEffect(workspaceGlass(colors.layer, interactive: false), in: .rect(cornerRadius: Radius.card))
+        .frame(minWidth: widest)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { widest = max(widest, $0) }
+        .clipShape(.rect(cornerRadius: Radius.card))
+        .glassEffect(workspaceGlass(blend(from.layer, to.layer), interactive: false), in: .rect(cornerRadius: Radius.card))
         .accessibilityHidden(true)
+    }
+
+    private func colors(of row: OutlineRow) -> BarColors {
+        BarColors(token: model.tint(of: row), dark: scheme == .dark)
+    }
+
+    private func label(_ row: OutlineRow) -> some View {
+        HStack(spacing: Space.rowGap) {
+            WorkspaceTile(workspace: row, size: 32)
+            Text(WorkspaceTile.name(row))
+                .font(.system(.body, weight: .semibold))
+                .foregroundStyle(colors(of: row).ink)
+                .lineLimit(1)
+        }
     }
 }
 
