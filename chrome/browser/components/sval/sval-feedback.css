@@ -32,7 +32,9 @@
   --sval-button-small-height: 0;
   --sval-button-min-width: 0;
   --sval-button-padding-inline: 18px;
-  --sval-button-border-width: 0;
+  --sval-button-border-width: 1px;
+  --sval-button-secondary-border: var(--sval-tint-line, var(--sval-border-strong));
+  --sval-button-secondary-hover-border: var(--sval-tint-line, var(--sval-border-strong));
   --sval-button-font-family: var(--sval-font);
   --sval-button-font-size: 14px;
   --sval-button-font-weight: 600;

@@ -273,9 +273,9 @@ add_task(async function the_dialog_starts_with_an_emoji_and_asks_a_name() {
   Assert.equal(node.content.name, "Errands", "the workspace has the name");
   Assert.ok(!node.appearance?.color, "no colour");
   Assert.equal(
-    node.appearance?.transparency,
-    SvalColor.DEFAULT_TRANSPARENCY,
-    "at the transparency the dialog started with, Sval's default"
+    node.appearance?.transparency ?? null,
+    null,
+    "and no transparency of its own, so it is Sval's default"
   );
   Assert.equal(
     node.appearance?.emoji,

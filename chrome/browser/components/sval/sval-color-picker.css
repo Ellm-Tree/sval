@@ -40,12 +40,16 @@
   color: var(--sval-cp-body);
 }
 
-/* Twelve columns: a Workspace's light row sits under its dark row's
- * presets, between No color and Custom color. */
+/* A group's swatches in one row of twelve. A Workspace's light row sits
+ * under its dark row's presets, behind Custom color under Sval Default. */
 .sval-nw-colors {
   display: grid;
   grid-template-columns: repeat(12, 28px);
   gap: 10px;
+}
+
+.sval-cp[data-kind="workspace"] .sval-nw-colors {
+  grid-template-columns: repeat(11, 28px);
 }
 
 .sval-nw-swatch {
@@ -72,7 +76,7 @@
   }
 }
 
-/* No color is drawn as an empty ring with a slash, so it reads as the
+/* Sval Default is drawn as an empty ring with a slash, so it reads as the
  * absence of a colour rather than as a very pale one. */
 .sval-nw-swatch[data-token=""] {
   background:
@@ -131,6 +135,15 @@
   gap: 20px;
 
   &[hidden] {
+    display: none;
+  }
+}
+
+/* A group's wheel has no sliders beside it, so it stands in the middle. */
+.sval-cp[data-kind="group"] .sval-cp-custom {
+  justify-content: center;
+
+  & .sval-cp-side {
     display: none;
   }
 }

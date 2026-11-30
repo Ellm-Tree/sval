@@ -492,10 +492,20 @@ add_task(function a_new_workspace_needs_only_a_name() {
       name: "Errands",
       color: null,
       emoji: "",
+      transparency: 0.4,
+    }),
+    { name: "Errands", color: null, emoji: null, transparency: 0.4 },
+    "a Workspace with no colour keeps how see-through it is"
+  );
+  Assert.deepEqual(
+    chosenContainer(true, {
+      name: "Errands",
+      color: null,
+      emoji: "",
       transparency: 0.3,
     }),
-    { name: "Errands", color: null, emoji: null, transparency: 0.3 },
-    "a Workspace with no colour keeps how see-through it is"
+    { name: "Errands", color: null, emoji: null, transparency: null },
+    "no colour at Sval's default transparency holds none"
   );
   Assert.deepEqual(
     chosenContainer(true, {

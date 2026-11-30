@@ -354,12 +354,13 @@ add_task(async function transparency_is_kept_and_shown_where_it_can_be() {
 });
 
 /**
- * No colour is Sval's own colour, see-through like any other where the
- * window can show what is behind it: the dialog offers Transparency with it,
- * the window shows through, and the Workspace keeps no colour and the
- * transparency.
+ * Sval Default is Sval's own colour at Sval's default transparency. Where the
+ * window can show what is behind it, moving Transparency off that picks
+ * Custom color, Sval's own colour at the new transparency. Choosing Sval
+ * Default again puts the default transparency back, and saving it leaves the
+ * Workspace holding neither.
  */
-add_task(async function no_colour_can_be_see_through() {
+add_task(async function sval_default_is_sval_own_window() {
   const seeThrough = SvalColor.seeThroughMaterial(
     AppConstants.platform,
     query => matchMedia(query).matches
@@ -373,14 +374,26 @@ add_task(async function no_colour_can_be_see_through() {
     await within(closed, 10_000, "the dialog closing");
     return;
   }
-  Assert.ok(!row.hidden, "No color offers Transparency");
+  Assert.ok(!row.hidden, "Sval Default offers Transparency");
+  const { scheme, more } = appearanceOf(doc.defaultView);
+  const chosenSlot = () =>
+    doc.querySelector(".sval-nw-swatch[aria-checked='true']").dataset.slot;
+  Assert.equal(chosenSlot(), "", "a Workspace with no colour is Sval Default");
   const root = document.documentElement;
   const transparency = sliderNamed(doc, "Transparency");
   transparency.focus();
   EventUtils.synthesizeKey("KEY_End", {}, doc.defaultView);
+  Assert.equal(chosenSlot(), "custom", "another transparency is Custom color");
+  Assert.ok(
+    SvalColor.sameColor(
+      SvalPanel.windowColor,
+      SvalColor.customFrom(null, scheme, more)
+    ),
+    "in Sval's own colour"
+  );
   Assert.ok(
     root.hasAttribute("data-sval-see-through"),
-    "the window shows through with no colour"
+    "the window shows through"
   );
   Assert.ok(
     root.hasAttribute("data-sval-translucent"),
@@ -393,16 +406,38 @@ add_task(async function no_colour_can_be_see_through() {
   );
   doc.querySelector(".sval-nw-create").click();
   await within(closed, 10_000, "the dialog closing");
-  const stored = await storedAppearance(engine, ids.workspace);
-  Assert.equal(stored.color ?? null, null, "the Workspace keeps no colour");
+  let stored = await storedAppearance(engine, ids.workspace);
   Assert.equal(
     stored.transparency,
     SvalColor.round(SvalColor.maxTransparency(), 2),
-    "and the transparency is written"
+    "the transparency is written"
   );
   Assert.ok(
     root.hasAttribute("data-sval-see-through"),
     "and the window keeps showing through"
+  );
+
+  const again = await openEdit(ids.workspace);
+  Assert.equal(
+    again.doc.querySelector(".sval-nw-swatch[aria-checked='true']").dataset
+      .slot,
+    "custom",
+    "it opens on Custom color"
+  );
+  clickSwatch(again.doc, "");
+  Assert.equal(
+    sliderNamed(again.doc, "Transparency").getAttribute("aria-valuetext"),
+    `${Math.round(SvalColor.DEFAULT_TRANSPARENCY * 100)}%`,
+    "Sval Default puts the default transparency back"
+  );
+  again.doc.querySelector(".sval-nw-create").click();
+  await within(again.closed, 10_000, "the dialog closing");
+  stored = await storedAppearance(engine, ids.workspace);
+  Assert.equal(stored.color ?? null, null, "the Workspace holds no colour");
+  Assert.equal(
+    stored.transparency ?? null,
+    null,
+    "and no transparency of its own"
   );
 });
 
@@ -424,8 +459,9 @@ add_task(async function reduced_transparency_hides_it_and_keeps_it() {
 
 /**
  * A group's dialog wears the block the group will have, fits its width, and
- * picks a custom colour on a wheel of every hue whose intensity the arrow
- * keys move, with no Shade and no Transparency.
+ * shows a wheel of every hue in its middle, whose intensity the arrow keys
+ * move and which picks Custom color when turned, with no Shade and no
+ * Transparency.
  */
 add_task(async function a_groups_dialog_wears_its_block() {
   const { ids } = await withFreshPanel();
@@ -458,9 +494,23 @@ add_task(async function a_groups_dialog_wears_its_block() {
     "the card is the group's block on this window"
   );
 
-  clickSwatch(doc, "custom");
   const wheel = doc.querySelector(".sval-cp-wheel");
-  Assert.ok(BrowserTestUtils.isVisible(wheel), "a group picks on a wheel");
+  Assert.ok(BrowserTestUtils.isVisible(wheel), "a group's wheel always shows");
+  const section = doc.querySelector(".sval-cp-custom").getBoundingClientRect();
+  const round = wheel.getBoundingClientRect();
+  Assert.less(
+    Math.abs(round.left + round.width / 2 - (section.left + section.width / 2)),
+    2,
+    "in the middle of the dialog"
+  );
+  const chosenSlot = () =>
+    doc.querySelector(".sval-nw-swatch[aria-checked='true']").dataset.slot;
+  wheel.focus();
+  EventUtils.synthesizeKey("KEY_ArrowLeft", {}, view);
+  Assert.equal(chosenSlot(), "custom", "turning it picks Custom color");
+  clickSwatch(doc, "orange");
+  Assert.equal(chosenSlot(), "orange", "and a preset picks itself again");
+  clickSwatch(doc, "custom");
   // The frame grows to the card a moment after it does.
   await TestUtils.waitForCondition(
     () => doc.documentElement.scrollWidth <= doc.documentElement.clientWidth,
@@ -553,7 +603,9 @@ add_task(async function each_preset_comes_dark_and_light() {
   const bySlot = slot => doc.querySelector(`[data-slot="${slot}"]`);
 
   Assert.equal(
-    doc.querySelectorAll('.sval-nw-swatch[data-row="2"]').length,
+    doc.querySelectorAll(
+      '.sval-nw-swatch[data-row="2"]:not([data-slot="custom"])'
+    ).length,
     SvalColor.PRESETS.length,
     "the light row holds a swatch under each preset"
   );
@@ -584,8 +636,8 @@ add_task(async function each_preset_comes_dark_and_light() {
     "and its swatch is the one chosen"
   );
   Assert.ok(
-    doc.querySelector(".sval-cp-custom").hidden,
-    "a preset's version opens no wheel"
+    !doc.querySelector(".sval-cp-custom").hidden,
+    "the wheel shows with a preset"
   );
   Assert.deepEqual(
     SvalColor.windowTint(chosen, "dark", more),
@@ -770,8 +822,60 @@ add_task(async function custom_starts_from_the_colour_on_show() {
   clickSwatch(doc, "custom");
   Assert.ok(
     SvalColor.sameColor(SvalPanel.windowColor, ownColor),
-    "after No color, Custom opens on Sval's own colour again"
+    "after Sval Default, Custom opens on Sval's own colour again"
   );
+
+  doc.querySelector(".sval-nw-cancel").click();
+  await within(closed, 10_000, "the dialog closing");
+});
+
+/**
+ * A Workspace's wheel, Shade and Transparency always show, set to the swatch
+ * chosen, and moving any of them picks Custom color, which sits under Sval
+ * Default.
+ */
+add_task(async function a_tweak_picks_custom_color() {
+  const { ids } = await withFreshPanel();
+  const { doc, closed } = await openEdit(ids.workspace);
+  const { scheme, more } = appearanceOf(doc.defaultView);
+  const custom = doc.querySelector('.sval-nw-swatch[data-slot="custom"]');
+  const own = doc.querySelector('.sval-nw-swatch[data-slot=""]');
+  Assert.deepEqual(
+    [custom.dataset.row, custom.dataset.col],
+    ["2", "0"],
+    "Custom color sits under Sval Default"
+  );
+  Assert.less(
+    Math.abs(
+      custom.getBoundingClientRect().left - own.getBoundingClientRect().left
+    ),
+    2,
+    "in its column"
+  );
+  const chosenSlot = () =>
+    doc.querySelector(".sval-nw-swatch[aria-checked='true']").dataset.slot;
+  const wheel = doc.querySelector(".sval-cp-wheel");
+  Assert.ok(BrowserTestUtils.isVisible(wheel), "the wheel shows");
+  Assert.ok(
+    BrowserTestUtils.isVisible(sliderNamed(doc, "Shade")),
+    "and Shade with it"
+  );
+
+  clickSwatch(doc, "blue");
+  const blue = SvalColor.customFrom("blue", scheme, more);
+  Assert.equal(
+    wheel.getAttribute("aria-valuenow"),
+    String(Math.round((blue.c / SvalColor.CHROMA_MAX) * 100)),
+    "a preset sets the wheel to its colour"
+  );
+  wheel.focus();
+  EventUtils.synthesizeKey("KEY_ArrowLeft", {}, doc.defaultView);
+  Assert.equal(chosenSlot(), "custom", "turning the wheel picks Custom color");
+
+  clickSwatch(doc, "blue");
+  sliderNamed(doc, "Shade").focus();
+  EventUtils.synthesizeKey("KEY_End", {}, doc.defaultView);
+  Assert.equal(chosenSlot(), "custom", "and so does moving Shade");
 
   doc.querySelector(".sval-nw-cancel").click();
   await within(closed, 10_000, "the dialog closing");

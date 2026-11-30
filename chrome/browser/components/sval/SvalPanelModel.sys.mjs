@@ -17,7 +17,10 @@
  */
 
 import { agentBrandOf } from "moz-src:///browser/components/sval/SvalAgentBrands.sys.mjs";
-import { colorOf } from "moz-src:///browser/components/sval/SvalColor.sys.mjs";
+import {
+  colorOf,
+  DEFAULT_TRANSPARENCY,
+} from "moz-src:///browser/components/sval/SvalColor.sys.mjs";
 import {
   isRemoteRoot,
   parseDropboxRoot,
@@ -1310,7 +1313,8 @@ export function randomWorkspaceEmoji(groups, random = Math.random) {
  * keeps a transparency, with no colour too: no colour is Sval's own, which
  * can be see-through like any other (`SvalColor.windowLook`). A chosen 0 is
  * kept, since a Workspace that holds none is Sval's default
- * (`SvalColor.transparencyOf`).
+ * (`SvalColor.transparencyOf`). No colour at that default holds none, so
+ * it stays Sval's own window.
  *
  * @param {boolean} ok Whether the dialog was accepted.
  * @param {{name: string, color: string|object|null, emoji: string,
@@ -1326,10 +1330,14 @@ export function chosenContainer(ok, answer, kind = "workspace") {
     return null;
   }
   const color = colorOf(answer.color, kind);
-  const transparency =
+  let transparency =
     kind === "workspace" && Number.isFinite(answer.transparency)
       ? Math.min(1, Math.max(0, answer.transparency))
       : null;
+  // No colour at Sval's default is Sval's own window, which holds nothing.
+  if (!color && transparency === DEFAULT_TRANSPARENCY) {
+    transparency = null;
+  }
   return {
     name,
     color,

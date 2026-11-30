@@ -44,8 +44,8 @@
   --sval-dialog-focus: var(--sval-palette-neon);
   --sval-dialog-well: rgb(var(--sval-palette-wash-dark) / 0.06);
   --sval-dialog-well-border: rgb(var(--sval-palette-wash-dark) / 0.1);
-  --sval-dialog-secondary: rgb(var(--sval-palette-wash-dark) / 0.1);
-  --sval-dialog-secondary-hover: rgb(var(--sval-palette-wash-dark) / 0.16);
+  --sval-dialog-secondary: rgb(var(--sval-palette-wash-dark) / 0.16);
+  --sval-dialog-secondary-hover: rgb(var(--sval-palette-wash-dark) / 0.22);
   --sval-dialog-secondary-ink: #ffffff;
   --sval-dialog-disabled: #4a4a4a;
   --sval-dialog-disabled-ink: #a3a3a3;
@@ -82,8 +82,8 @@
       --sval-dialog-focus: var(--sval-palette-blue);
       --sval-dialog-well: rgb(var(--sval-palette-wash-light) / 0.04);
       --sval-dialog-well-border: rgb(var(--sval-palette-wash-light) / 0.1);
-      --sval-dialog-secondary: rgb(var(--sval-palette-wash-light) / 0.07);
-      --sval-dialog-secondary-hover: rgb(var(--sval-palette-wash-light) / 0.12);
+      --sval-dialog-secondary: rgb(var(--sval-palette-wash-light) / 0.12);
+      --sval-dialog-secondary-hover: rgb(var(--sval-palette-wash-light) / 0.17);
       --sval-dialog-secondary-ink: var(--sval-palette-ink-950);
       --sval-dialog-disabled: #d6d6d6;
       --sval-dialog-disabled-ink: #858585;
@@ -454,16 +454,17 @@ fieldset.sval-dialog-well {
 /* ------------------------------------------------------------ the buttons */
 
 /* The dialog's `sval-button`s, on the root: first run's Workspace step draws
- * the dialog's fields and buttons outside a `sval-dialog`. Their border is
- * none, so its colour is the ink's, as a border left at its initial colour
- * is. A disabled button is opaque and neutral: a translucent fill takes on
- * the card's blue. */
+ * the dialog's fields and buttons outside a `sval-dialog`. A secondary
+ * button's border is the fields' line, 3:1 on the card, since its fill alone
+ * stands too little apart from a card of any colour. The others' border is
+ * clear, over their own fill. A disabled button is opaque and neutral: a
+ * translucent fill takes on the card's blue. */
 :root {
   --sval-button-height: 0;
   --sval-button-block-size: 40px;
   --sval-button-min-width: 0;
   --sval-button-padding-inline: 18px;
-  --sval-button-border-width: 0;
+  --sval-button-border-width: 1px;
   --sval-button-font-family: var(--sval-font);
   --sval-button-font-size: 14px;
   --sval-button-font-weight: 600;
@@ -472,21 +473,21 @@ fieldset.sval-dialog-well {
   --sval-button-focus: var(--sval-dialog-focus);
   --sval-button-secondary-fill: var(--sval-dialog-secondary);
   --sval-button-secondary-ink: var(--sval-dialog-secondary-ink);
-  --sval-button-secondary-border: currentColor;
+  --sval-button-secondary-border: var(--sval-dialog-field-border);
   --sval-button-secondary-hover-fill: var(--sval-dialog-secondary-hover);
-  --sval-button-secondary-hover-border: currentColor;
+  --sval-button-secondary-hover-border: var(--sval-dialog-field-border);
   --sval-button-primary-padding-inline: 20px;
   --sval-button-primary-fill: var(--sval-dialog-primary);
   --sval-button-primary-ink: #ffffff;
-  --sval-button-primary-border: currentColor;
+  --sval-button-primary-border: transparent;
   --sval-button-primary-shadow: 0 6px 20px color-mix(in srgb, var(--sval-dialog-primary) 35%, transparent);
   --sval-button-primary-hover-fill: var(--sval-dialog-primary-hover);
-  --sval-button-primary-hover-border: currentColor;
+  --sval-button-primary-hover-border: transparent;
   --sval-button-primary-press-fill: var(--sval-dialog-primary-hover);
   --sval-button-primary-press-idle-fill: var(--sval-dialog-primary);
   --sval-button-disabled-fill: var(--sval-dialog-disabled);
   --sval-button-disabled-ink: var(--sval-dialog-disabled-ink);
-  --sval-button-disabled-border: currentColor;
+  --sval-button-disabled-border: transparent;
   --sval-button-disabled-shadow: none;
   --sval-button-disabled-opacity: 1;
 }

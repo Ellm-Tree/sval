@@ -60,8 +60,8 @@
   --sval-dialog-field: rgba(6, 10, 46, 0.72);
   --sval-dialog-field-border: var(--sval-palette-ink-400);
   --sval-dialog-focus: var(--sval-palette-neon);
-  --sval-dialog-secondary: rgb(var(--sval-palette-wash-dark) / 0.1);
-  --sval-dialog-secondary-hover: rgb(var(--sval-palette-wash-dark) / 0.16);
+  --sval-dialog-secondary: rgb(var(--sval-palette-wash-dark) / 0.16);
+  --sval-dialog-secondary-hover: rgb(var(--sval-palette-wash-dark) / 0.22);
   --sval-dialog-secondary-ink: #ffffff;
   --sval-dialog-error: var(--sval-palette-red-invert);
   color-scheme: dark;

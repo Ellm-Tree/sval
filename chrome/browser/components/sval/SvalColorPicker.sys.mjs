@@ -287,6 +287,9 @@ export class SvalColorPicker {
     this.color = color;
     /** The colour the "+" swatch holds, kept while a preset is chosen. */
     this._custom = color && typeof color === "object" ? { ...color } : null;
+    if (kind === "group") {
+      this._custom = this._groupCustomFrom(color);
+    }
     /** The swatch last chosen, while the colour is still its colour. */
     this._slot = null;
     /** The custom colour's shade, and the custom colour it belongs to. */
@@ -296,6 +299,9 @@ export class SvalColorPicker {
     /** The transparency the colour arrived with, kept where it can't draw. */
     this._heldTransparency = this.transparency;
     this._wheelKey = "";
+    if (kind === "workspace") {
+      this._editable();
+    }
     this._build(labelId);
     this.refresh();
   }
@@ -327,25 +333,22 @@ export class SvalColorPicker {
     const { PRESETS, PRESET_LABELS } = SvalColor;
     if (this._kind === "group") {
       return [
-        { slot: "", label: "No color" },
+        { slot: "", label: "Sval Default" },
         ...PRESETS.map(name => ({ slot: name, label: PRESET_LABELS[name] })),
         { slot: "custom", label: "Custom color" },
       ].map((each, col) => ({ ...each, row: 1, col }));
     }
     return [
-      { slot: "", label: "No color", row: 1, col: 0 },
+      { slot: "", label: "Sval Default", row: 1, col: 0 },
       ...PRESETS.map((name, i) => ({
         slot: `dark:${name}`,
         label: `${PRESET_LABELS[name]}, dark`,
         row: 1,
         col: i + 1,
       })),
-      {
-        slot: "custom",
-        label: "Custom color",
-        row: 1,
-        col: PRESETS.length + 1,
-      },
+      // Under Sval Default, so the two that start from no preset stand
+      // together.
+      { slot: "custom", label: "Custom color", row: 2, col: 0 },
       ...PRESETS.map((name, i) =>
         name === "black"
           ? { slot: "light:white", label: "White", row: 2, col: i + 1 }
@@ -428,8 +431,7 @@ export class SvalColorPicker {
     );
     this._drag(this._wheel, (event, done) => this._wheelAt(event, done));
     this._wheel.addEventListener("keydown", event => this._onWheelKey(event));
-    // Shade, and Transparency while a custom colour is on show, stand to
-    // the wheel's right.
+    // A Workspace's Shade and Transparency stand to the wheel's right.
     this._side = el("div", { class: "sval-cp-side" });
     this._customBlock.append(this._wheel, this._side);
     this._shadeRow = null;
@@ -453,13 +455,9 @@ export class SvalColorPicker {
         },
         step: () => 0.05,
       });
+      this._side.append(this._transparencyRow.row);
     }
-    this._root.append(
-      head,
-      this._swatches,
-      this._customBlock,
-      ...(this._transparencyRow ? [this._transparencyRow.row] : [])
-    );
+    this._root.append(head, this._swatches, this._customBlock);
   }
 
   /**
@@ -613,6 +611,16 @@ export class SvalColorPicker {
    * @returns {string}
    */
   _chosenSlot() {
+    // A swatch picks its colour at Sval's default transparency, so any
+    // other is a custom colour.
+    if (
+      this._kind === "workspace" &&
+      this._ctx().seeThrough &&
+      Math.abs(this._storedTransparency() - SvalColor.DEFAULT_TRANSPARENCY) >
+        1e-9
+    ) {
+      return "custom";
+    }
     if (!this.color) {
       return "";
     }
@@ -637,20 +645,24 @@ export class SvalColorPicker {
 
   /**
    * The custom colour as editing it starts in this appearance: a Workspace
-   * colour picked in the other appearance, or none yet, is taken as it
-   * looks now.
+   * colour picked in the other appearance, or none yet, is taken as the
+   * chosen colour looks now.
    *
    * @returns {object}
    */
   _editable() {
     const { scheme, more } = this._ctx();
     if (this._kind === "group") {
-      return this._custom ?? { h: 262, c: 0.1 };
+      return this._custom;
     }
     if (this._custom?.mode === scheme) {
       return this._custom;
     }
-    this._custom = SvalColor.customFrom(this._custom ?? "blue", scheme, more);
+    this._custom = SvalColor.customFrom(
+      this._custom ?? this.color,
+      scheme,
+      more
+    );
     return this._custom;
   }
 
@@ -775,28 +787,36 @@ export class SvalColorPicker {
   _chooseSwatch(swatch) {
     const slot = swatch.dataset.slot;
     // Custom starts from the colour on show, so the person tweaks what
-    // they see. A Workspace with no colour shows Sval's own; a group with
-    // none starts from the custom colour kept, or Blue.
+    // they see. A Workspace with no colour shows Sval's own.
     const workspace = this._kind === "workspace";
-    if (
-      slot === "custom" &&
-      (!this._custom ||
-        ((workspace || this.color) && this._chosenSlot() !== "custom"))
-    ) {
+    if (workspace && slot === "custom" && this._chosenSlot() !== "custom") {
       const { scheme, more } = this._ctx();
-      this._custom = workspace
-        ? SvalColor.customFrom(this.color, scheme, more)
-        : this._groupCustomFrom(this.color ?? "blue");
+      this._custom = SvalColor.customFrom(this.color, scheme, more);
     }
     const color = this._slotColor(slot);
-    if (color && typeof color === "object" && slot !== "custom") {
-      // A preset's version for the other appearance is a custom colour,
-      // which "+" then edits.
-      this._custom = { ...color };
+    if (slot !== "custom") {
+      // The wheel, and a Workspace's Shade and Transparency, move to the
+      // swatch's colour, at Sval's default transparency, for the person to
+      // tweak from there.
+      if (workspace) {
+        const { scheme, more } = this._ctx();
+        this._custom = SvalColor.customFrom(color, scheme, more);
+        this._shade = null;
+      } else {
+        this._custom = this._groupCustomFrom(color, this._custom);
+      }
     }
     this._slot = slot;
-    const changed = !SvalColor.sameColor(color, this.color);
+    let changed = !SvalColor.sameColor(color, this.color);
     this.color = color;
+    if (
+      workspace &&
+      slot !== "custom" &&
+      this.transparency !== SvalColor.DEFAULT_TRANSPARENCY
+    ) {
+      this.transparency = SvalColor.DEFAULT_TRANSPARENCY;
+      changed = true;
+    }
     if (changed) {
       this._changed(true);
     } else {
@@ -805,12 +825,17 @@ export class SvalColorPicker {
   }
 
   /**
-   * A group's custom colour that starts from `color`.
+   * A group's custom colour that starts from `color`. No colour is the
+   * wheel's centre, at the hue the wheel last showed.
    *
-   * @param {string|object} color
+   * @param {string|object|null} color
+   * @param {{h: number}} [from] The wheel's colour before.
    * @returns {{h: number, c: number}}
    */
-  _groupCustomFrom(color) {
+  _groupCustomFrom(color, from = null) {
+    if (!color) {
+      return { h: from?.h ?? 262, c: 0 };
+    }
     if (typeof color === "object") {
       return { h: color.h, c: color.c };
     }
@@ -938,6 +963,11 @@ export class SvalColorPicker {
 
   _setTransparency(x, done) {
     this.transparency = SvalColor.round(x * this._max(), 2);
+    // A swatch's colour at another transparency is a custom colour.
+    if (this._slot !== "custom" && this._chosenSlot() === "custom") {
+      this.color = this._editable();
+      this._slot = "custom";
+    }
     this._changed(done);
   }
 
@@ -969,8 +999,8 @@ export class SvalColorPicker {
         swatch.style.setProperty("--sval-nw-fill", fillOf(color));
       }
     }
-    if (!this.color) {
-      this._name.textContent = "None";
+    if (chosen === "") {
+      this._name.textContent = "Sval Default";
     } else if (chosen === "custom") {
       this._name.textContent = "Custom";
     } else {
@@ -978,16 +1008,8 @@ export class SvalColorPicker {
         .querySelector(`[data-slot="${chosen}"]`)
         .getAttribute("aria-label");
     }
-    const custom = chosen === "custom";
-    this._customBlock.hidden = !custom;
-    if (custom) {
-      this._drawWheel();
-    }
+    this._drawWheel();
     if (this._transparencyRow) {
-      const home = custom ? this._side : this._root;
-      if (this._transparencyRow.row.parentNode !== home) {
-        home.append(this._transparencyRow.row);
-      }
       this._drawTransparency();
     }
   }
@@ -1006,8 +1028,8 @@ export class SvalColorPicker {
         "--sval-cp-glyph",
         SvalColor.isDarkSurface(fill, more) ? "#ffffff" : "#060a2e"
       );
-      swatch.setAttribute("aria-label", "Edit custom color");
-      swatch.setAttribute("title", "Edit custom color");
+      swatch.setAttribute("aria-label", "Custom color");
+      swatch.setAttribute("title", "Custom color");
       glyph.dataset.glyph = "pencil";
     } else {
       swatch.removeAttribute("data-color");

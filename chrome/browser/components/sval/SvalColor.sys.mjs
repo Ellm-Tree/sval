@@ -1027,7 +1027,7 @@ function rolesOf(tint, more, side) {
   const FS = solid(field);
   // The button steps away from the card, lighter on a dark card and darker
   // on a light one, and eases back toward the card until its text reads.
-  const away = dark ? 0.07 : -0.06;
+  const away = dark ? 0.12 : -0.1;
   let secondary = oklch(L + away, C, h);
   for (let f = 0.9; f > 0 && !anySide(solid(secondary), R.body); f -= 0.1) {
     secondary = oklch(L + away * f, C, h);

@@ -40,14 +40,14 @@ do.
   Each one gets a name and an emoji you choose, along with a color that tints
   the window and the home page.
 - **Workspace and group colors.** Pick one of ten colors in a dark or light
-  version, or make your own on a color wheel. If you pick the version that
+  version, or tweak any of the colors on the color wheel to make your own. If you pick the version that
   matches your computer's light or dark appearance, the color switches when
   your appearance does.
 - **See-through Workspaces.** Set a Workspace's Transparency to let your
   desktop show through the window and through the menus and popovers Sval
   opens in the window. Transparency works on a Mac, Windows 11, and Linux on
   Wayland with GNOME 51 or KDE Plasma 6.7 and later. Every new Workspace
-  starts with No color at 30% Transparency. Sval turns Transparency off while
+  starts with Sval Default, which is Sval's own color at 30% Transparency. Sval turns Transparency off while
   your system's reduce-transparency or high contrast setting is on.
 - **One Workspace per window.** Work and home can sit side by side in two
   windows without mixing. Use the switcher above your tabs to change a
