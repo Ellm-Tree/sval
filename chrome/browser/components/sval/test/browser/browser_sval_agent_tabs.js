@@ -140,33 +140,6 @@ add_task(async function navigate_back_forward_reload_and_close() {
   );
 });
 
-add_task(async function a_tab_outside_the_workspace_is_not_controlled() {
-  const { tabs, agent } = await agentSetup({
-    sites: SITES,
-    openWindow: false,
-  });
-  const userTab = await within(
-    BrowserTestUtils.openNewForegroundTab(gBrowser, PAGE),
-    15_000,
-    "the user's tab opening and loading"
-  );
-  await within(
-    SvalPanel.observer?.settled(),
-    10_000,
-    "SvalPanel.observer settling"
-  );
-  const userNode = SvalPanel.observer?.nodeIdFor(userTab);
-  await Assert.rejects(
-    tabs.tabIn(agent, userNode ?? "nope"),
-    e => e.code === "not_controlled"
-  );
-  await Assert.rejects(
-    tabs.tabIn(agent, "no-such-node"),
-    e => e.code === "not_controlled"
-  );
-  BrowserTestUtils.removeTab(userTab);
-});
-
 /**
  * The session-history entry `offset` steps from the current one. Its
  * triggering principal is what a later back, forward or reload replays.

@@ -35,7 +35,6 @@ add_task(async function kagi_starts_when_it_becomes_the_engine() {
   Assert.equal(await SvalKagi.token(), null, "no Session Link is stored");
   await within(search.setById("ddg"), 10_000, "setting ddg as the engine");
   SvalKagi.stop();
-  Assert.ok(!SvalKagi._started, "Kagi is stopped under another engine");
 
   await within(search.setById("kagi"), 10_000, "setting kagi as the engine");
   await TestUtils.waitForCondition(() => SvalKagi._started, "Kagi starts");

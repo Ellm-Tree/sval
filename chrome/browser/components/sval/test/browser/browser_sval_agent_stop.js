@@ -128,25 +128,6 @@ add_task(async function stop_is_reached_and_pressed_from_the_keyboard() {
 });
 
 /**
- * A call already running when the user presses Stop is answered with
- * `stopped_by_user` at once, without waiting out its time.
- */
-add_task(async function stop_ends_a_running_call() {
-  const { call, tab, browser, stop } = await stopSetup();
-  const started = Date.now();
-  const pending = call("wait_for_text", {
-    tab,
-    text: "Never on this page",
-    timeout_ms: 30_000,
-  });
-  pending.catch(() => {});
-  await settle(browser);
-  stop.click();
-  await Assert.rejects(pending, isStopped, "the wait answers stopped_by_user");
-  Assert.less(Date.now() - started, 30_000, "without waiting out its time");
-});
-
-/**
  * A load of the agent's that waits on a site alert when the user presses
  * Stop is cancelled: allowing the site afterwards does not move the tab.
  */

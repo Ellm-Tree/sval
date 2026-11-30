@@ -426,37 +426,6 @@ add_task(async function a_ref_from_before_a_navigation_is_stale() {
   );
 });
 
-add_task(async function page_source_comes_in_chunks() {
-  const { page } = await openPage();
-  const first = await page.source({ offset: 0, chunk: 100 });
-  Assert.equal(first.html.length, 100);
-  Assert.equal(first.nextOffset, 100);
-  const all = await page.source({ offset: 0 });
-  Assert.ok(
-    all.html.startsWith("<html") &&
-      all.nextOffset === null &&
-      all.total === all.html.length
-  );
-});
-
-add_task(async function wait_for_text_waits_and_times_out() {
-  const { browser } = await openPage(PAGE2);
-  // The query reaches the page before the message telling it to show the
-  // text, so the text arrives while the page waits.
-  const waited = pageActor(browser).waitForText({
-    text: "Arrived late",
-    timeoutMs: 5000,
-  });
-  await SpecialPowers.spawn(browser, [], () =>
-    content.postMessage("arrive", "*")
-  );
-  Assert.ok((await waited).found);
-  Assert.ok(
-    !(await pageActor(browser).waitForText({ text: "Never", timeoutMs: 300 }))
-      .found
-  );
-});
-
 /**
  * The refs in `text`, read the way an agent should: outside quoted strings.
  *

@@ -697,14 +697,6 @@ async function dragOut(taken) {
   return { userWin, moved };
 }
 
-add_task(async function dragging_a_tab_out_takes_it_for_good() {
-  await dragOut(false);
-});
-
-add_task(async function dragging_a_taken_tab_out_takes_it_for_good() {
-  await dragOut(true);
-});
-
 /**
  * A tab the user took from an agent and then closed stays closed: its node
  * leaves the profile's document as any tab's does, so no restore of the

@@ -73,7 +73,10 @@ add_task(async function a_held_grant_answers_nothing_until_the_hold_ends() {
   });
   const { doc } = await openedSvalDialog();
   const allow = doc.querySelector('sval-dialog [data-choice="allow"]');
+  const deny = doc.querySelector('sval-dialog [data-choice="deny"]');
+  Assert.ok(allow.disabled, "Allow starts disabled");
   await TestUtils.waitForCondition(() => allow.held, "Allow is held");
+  Assert.ok(!deny.disabled && !deny.held, "Deny can be chosen at once");
   const inner = allow.shadowRoot.querySelector("button");
   const state = {};
   (await accessibleOf(inner)).getState(state, {});
@@ -120,6 +123,8 @@ add_task(async function enter_never_pairs_while_pair_is_disabled() {
   const { doc, dialog } = await openedSvalDialog();
   const allow = doc.querySelector(".sval-ap-allow");
   Assert.ok(allow.disabled, "Pair starts disabled");
+  Assert.ok(!doc.querySelector(".sval-ap-deny").disabled, "Deny does not");
+  await TestUtils.waitForCondition(() => allow.held, "Pair is held");
   Assert.equal(
     doc.activeElement,
     dialog,

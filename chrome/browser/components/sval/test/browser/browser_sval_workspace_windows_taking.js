@@ -662,62 +662,9 @@ add_task(async function a_reopened_window_files_no_copy_of_a_shown_tab() {
 });
 
 /**
- * A new window when every workspace already has one gets a new, nameless
- * workspace of its own, which is what a new window is for.
- */
-add_task(async function a_new_window_with_every_workspace_open_gets_its_own() {
-  const { ids, engine } = await withSwitcherPanel({
-    tabUrl: TITLED_TAB_URL,
-  });
-  const [, second] = ids.workspaces;
-  const [home] = SvalTree.workspaceIds(SvalPanel.nodes);
-
-  // Every one of the user's workspaces in a window, the profile's own too.
-  const torn = await tearOff(second);
-  const tornHome = await tearOff(home);
-  let win;
-  try {
-    win = await within(
-      BrowserTestUtils.openNewBrowserWindow(),
-      20_000,
-      "a new window's opening"
-    );
-    await within(
-      win.SvalPanel.started,
-      20_000,
-      "the new window's panel starting"
-    );
-    const shown = SvalWindowWorkspace.of(win).id;
-    leftWhenTheTaskEnds([shown]);
-    Assert.ok(
-      shown && !ids.workspaces.includes(shown) && shown !== home,
-      "the new window shows a workspace of its own"
-    );
-    const nodes = JSON.parse(await treeJson(engine));
-    Assert.equal(nodes[shown]?.kind, "workspace", "a real one");
-    Assert.equal(nodes[shown].content.name, "", "with no name sval chose");
-  } finally {
-    if (win) {
-      await within(
-        BrowserTestUtils.closeWindow(win),
-        10_000,
-        "the test window closing"
-      );
-    }
-    for (const each of [tornHome, torn]) {
-      await within(
-        BrowserTestUtils.closeWindow(each),
-        10_000,
-        "the torn-off window closing"
-      );
-    }
-  }
-});
-
-/**
- * A new window with every one of the user's workspaces open never takes an
- * agent's workspace that has no window: it gets a new, nameless workspace of
- * the user's own, as when every workspace is open.
+ * A new window when every one of the user's workspaces already has one gets
+ * a new, nameless workspace of its own, which is what a new window is for.
+ * It never takes an agent's workspace that has no window.
  */
 add_task(async function a_new_window_never_takes_an_agents_workspace() {
   const { ids, engine } = await withSwitcherPanel({

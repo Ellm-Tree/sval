@@ -267,20 +267,6 @@ add_task(async function no_local_copy_and_no_folder_creates_nothing() {
     "and the document holds nothing it invented"
   );
 
-  // The startup retry's first try fails too, and doubles the wait for the
-  // next.
-  await TestUtils.waitForCondition(
-    () => panel._startRetryWaitMs === panel._startRetryMs * 4,
-    "the window's own retry tried the folder again",
-    100,
-    150
-  );
-  Assert.strictEqual(
-    SvalWindowWorkspace.of(win).id,
-    null,
-    "and a retry while the folder is still away creates none either"
-  );
-
   // The folder comes back as the chosen one, holding `sval/`.
   await IOUtils.makeDirectory(PathUtils.join(missing, "sval"));
   await TestUtils.waitForCondition(

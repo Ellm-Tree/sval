@@ -162,37 +162,6 @@ add_task(async function the_alert_follows_its_card_as_it_resizes() {
 });
 
 /**
- * Pairing grants an agent the user's signed-in sessions, so Pair waits out
- * Firefox's dialog delay as Sval's other agent alerts do, and a click meant
- * for something else cannot land on it. Deny can be chosen at once. Pair is
- * marked held meanwhile, which sweeps its fill across it.
- */
-add_task(async function allow_waits_out_the_dialog_delay() {
-  await SpecialPowers.pushPrefEnv({
-    set: [["security.dialog_enable_delay", 1000]],
-  });
-  atTaskEnd(() => SpecialPowers.popPrefEnv());
-  const answer = askToPair("Test Agent");
-  const doc = await dialogDocument();
-  const allow = doc.querySelector(".sval-ap-allow");
-  Assert.ok(allow.disabled, "Pair starts disabled");
-  Assert.ok(!doc.querySelector(".sval-ap-deny").disabled, "Deny does not");
-  await TestUtils.waitForCondition(
-    () => allow.held,
-    "Pair is held once the alert is in front"
-  );
-  allow.click();
-  Assert.ok(gDialogBox.isOpen, "a click on Pair does nothing yet");
-  await TestUtils.waitForCondition(() => !allow.disabled, "Pair enables");
-  Assert.ok(!allow.held, "and no longer held");
-  allow.click();
-  Assert.deepEqual(await answerOf(answer), {
-    action: "allow",
-    isolated: false,
-  });
-});
-
-/**
  * Beside the name the agent gave, the alert lists what Sval knows of it, so
  * the user can tell which agent asks.
  */
@@ -210,13 +179,6 @@ add_task(async function the_alert_lists_what_sval_knows_of_the_agent() {
     [...list.children].map(li => li.textContent),
     facts
   );
-  doc.querySelector(".sval-ap-deny").click();
-  Assert.deepEqual(await answerOf(answer), { action: "deny" });
-});
-
-add_task(async function deny_answers_deny() {
-  const answer = askToPair("Test Agent");
-  const doc = await dialogDocument();
   doc.querySelector(".sval-ap-deny").click();
   Assert.deepEqual(await answerOf(answer), { action: "deny" });
 });

@@ -23,6 +23,9 @@ unmigrated files and only shrinks.
   `polite: true`.
 - **One test waits out each real timer.** Other tests reach the timer's
   end state another real way, and no test shortens the timer with a pref.
+  The agent page deadline is the exception: a test of a page that never
+  answers shortens it with `setPageTimeoutForTests`, since each would
+  otherwise wait out 30 seconds.
 - **Test a setting on both paths:** already on when a window opens, and
   turned on in an open window. Check the console for errors at startup
   with the setting on. Code that runs at window mount can't assume
