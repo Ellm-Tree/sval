@@ -78,7 +78,7 @@ fn injected() -> Error {
 /// One device's folder. The files are a real [`MemoryStore`]; this adds what
 /// the world does to it during a pass: a fault on one call, and files a cloud
 /// client lands while the pass reads. A failed write leaves the file as it
-/// was, as [`store::LocalFolder`]'s rename does.
+/// was, as a host's write by rename does.
 struct Folder<'a> {
     files: &'a MemoryStore,
     own: &'a str,
