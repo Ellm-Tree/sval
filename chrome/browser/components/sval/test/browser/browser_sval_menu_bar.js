@@ -104,9 +104,8 @@ add_task(async function the_menus_stand_between_firefoxs() {
   }
 });
 
-// Firefox gives a build without MOZILLA_OFFICIAL, as every Sval build is,
-// a developer restart in `gBrowserInit._delayedStartup`, so the check runs
-// once that has.
+// Firefox adds the developer restart in `gBrowserInit._delayedStartup`, so
+// the check runs once that has.
 add_task(function file_offers_no_developer_restart() {
   Assert.ok(
     gBrowserInit.delayedStartupFinished,

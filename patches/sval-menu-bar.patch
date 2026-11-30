@@ -16,9 +16,9 @@ which `navigator.onLine` reads, and the document viewer's
 the History sidebar, renamed Show History, open the same sidebar.
 
 File's Restart (Developer) and its Accel+Alt+R key go with
-`DevelopmentHelpers` and its script. Firefox adds them to any build
-without MOZILLA_OFFICIAL, which Sval never sets, so every
-Sval would otherwise ship a local build's restart shortcut.
+`DevelopmentHelpers` and its script. Firefox adds them only to a build
+without MOZILLA_OFFICIAL, which no Sval build is, so the script is dead
+code in Sval.
 
 diff --git a/browser/actors/moz.build b/browser/actors/moz.build
 index 90365893ac..2e0b31de0a 100644

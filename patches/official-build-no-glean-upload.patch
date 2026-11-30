@@ -1,0 +1,21 @@
+Sval: Glean's uploader compiled out of official builds
+
+Gecko builds Glean without its uploader only when MOZILLA_OFFICIAL is
+unset, and Sval's builds set it. Sval sends no telemetry, so every build
+leaves the uploader out.
+
+diff --git a/toolkit/library/rust/gkrust-features.mozbuild b/toolkit/library/rust/gkrust-features.mozbuild
+index a3f1cc3573..a1742272eb 100644
+--- a/toolkit/library/rust/gkrust-features.mozbuild
++++ b/toolkit/library/rust/gkrust-features.mozbuild
+@@ -57,8 +57,8 @@ if CONFIG["MOZ_WEBRTC"]:
+ # We need to tell Glean it is being built with Gecko.
+ gkrust_features += ["glean_with_gecko"]
+ 
+-if not CONFIG["MOZILLA_OFFICIAL"]:
+-    gkrust_features += ["glean_disable_upload"]
++# Sval sends no telemetry, so Glean's uploader is compiled out of every build.
++gkrust_features += ["glean_disable_upload"]
+ 
+ if CONFIG["MOZ_ENABLE_DBUS"]:
+     gkrust_features += ["with_dbus"]

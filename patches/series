@@ -336,7 +336,6 @@ ctrl-tab-carousel.patch
 tab-hover-preview-anchor.patch
 tab-hover-preview-stale-popups.patch
 quick-peek-click.patch
-unsigned-addon-warnings-always-shown.patch
 sessionstore-settings-form-data.patch
 artifact-symbols-replace.patch
 mach-logs-capped.patch
@@ -487,7 +486,6 @@ sidebar-switcher-icon.patch
 prompt-sval-dialog.patch
 remove-site-data-list.patch
 remove-site-data-list.delete
-widevine-host-verification.patch
 popup-window-shape.patch
 settings-search-sval-field.patch
 add-ons-search-sval-field.patch
@@ -495,3 +493,5 @@ history-sidebar-search-sval-field.patch
 setting-control-sval-options.patch
 select-dropdown-in-window.patch
 sessionstore-forget-closed-holding.patch
+official-build-no-glean-upload.patch
+no-download-open-count.patch

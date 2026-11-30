@@ -18,6 +18,19 @@
 # Firefox is the default project; state it anyway so the file is self-documenting.
 ac_add_options --enable-project=browser
 
+# Every Sval build is an official build: Gecko leaves out what it keeps for
+# local developer builds, such as the stdout console, the developer restart and
+# the "Private Build" mark on the Windows executable, and on macOS it offers to
+# move an app run from its disk image into Applications
+# (`MacRunFromDmgUtils::MaybeInstallAndRelaunch`). The define also turns two
+# options on by default, which the lines below turn off: telemetry reporting,
+# and MOZ_INCLUDE_SOURCE_INFO, whose packaging step requires a source
+# repository URL that a build from Sval's checkout has none of
+# (`make_sourcestamp_file`).
+ac_add_options MOZILLA_OFFICIAL=1
+ac_add_options MOZ_TELEMETRY_REPORTING=
+ac_add_options MOZ_INCLUDE_SOURCE_INFO=
+
 # Sval branding. The directory is copied in by scripts/sync-files.sh.
 # Mozilla's trademark policy forbids Firefox branding.
 ac_add_options --with-branding=browser/branding/sval

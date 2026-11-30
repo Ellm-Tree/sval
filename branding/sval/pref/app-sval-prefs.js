@@ -611,9 +611,8 @@ pref("app.update.checkOnlyInstance.interval", 10000);
 sticky_pref("browser.sval.update.releaseCandidates", false);
 
 // Debugging the browser itself is off until a developer turns it on in
-// about:config or the DevTools settings. Sval never builds with
-// MOZILLA_OFFICIAL, so all.js would give every Sval the
-// defaults Mozilla keeps for local builds; these are release Firefox's.
+// about:config or the DevTools settings. These match an official build's
+// defaults, and Sval states them so that no change upstream turns them on.
 // devtools.chrome.enabled gives the Browser Console a command line that runs
 // with the browser's privileges and, with devtools.debugger.remote-enabled,
 // opens the Browser Toolbox (`DevToolsStartup._isRemoteDebuggingEnabled`).
@@ -622,26 +621,25 @@ sticky_pref("browser.sval.update.releaseCandidates", false);
 // Console's paste guard (`WebConsoleUtils.usageCount`), and so does a
 // devtools.selfxss.count of 5. At zero, the Web Console refuses a paste
 // until the user types "allow pasting" (`App.onPaste`).
-pref("devtools.chrome.enabled", false, sticky); // upstream: true
-pref("devtools.debugger.remote-enabled", false, sticky); // upstream: true
+pref("devtools.chrome.enabled", false, sticky);
+pref("devtools.debugger.remote-enabled", false, sticky);
 pref("devtools.selfxss.count", 0); // upstream: 5
 
-// The rest of all.js's and firefox.js's local-build conveniences, at release
-// Firefox's values for the same reason. dump() and chrome console calls stay
-// off stdout; the test harness's profile turns both on for its logs.
-// about:debugging lists no tabs or hidden add-ons, and about:profiling starts
-// from the web developer preset with no developer options. DevTools offers
-// its experimental-prefs button in any build without MOZILLA_OFFICIAL
-// (`command-button-experimental-prefs` in devtools/client/definitions.js),
-// and this switch keeps it hidden.
-pref("browser.dom.window.dump.enabled", false, sticky); // upstream: true
-pref("devtools.console.stdout.chrome", false, sticky); // upstream: true
-pref("devtools.aboutdebugging.local-tab-debugging", false); // upstream: true
-pref("devtools.aboutdebugging.showHiddenAddons", false); // upstream: true
-pref("devtools.performance.recording.preset", "web-developer"); // upstream: "firefox-platform"
-pref("devtools.performance.recording.preset.remote", "web-developer"); // upstream: "firefox-platform"
-pref("devtools.performance.aboutprofiling.has-developer-options", false); // upstream: true
-pref("devtools.command-button-experimental-prefs.enabled", false); // upstream: true
+// The rest of all.js's and firefox.js's local-build conveniences, stated at
+// an official build's values for the same reason. dump() and chrome console
+// calls stay off stdout; the test harness's profile turns both on for its
+// logs. about:debugging lists no tabs or hidden add-ons, and about:profiling
+// starts from the web developer preset with no developer options. DevTools'
+// experimental-prefs button stays hidden
+// (`command-button-experimental-prefs` in devtools/client/definitions.js).
+pref("browser.dom.window.dump.enabled", false, sticky);
+pref("devtools.console.stdout.chrome", false, sticky);
+pref("devtools.aboutdebugging.local-tab-debugging", false);
+pref("devtools.aboutdebugging.showHiddenAddons", false);
+pref("devtools.performance.recording.preset", "web-developer");
+pref("devtools.performance.recording.preset.remote", "web-developer");
+pref("devtools.performance.aboutprofiling.has-developer-options", false);
+pref("devtools.command-button-experimental-prefs.enabled", false);
 
 // Sval's workspace panel is the only place a tab is drawn, so Firefox's own tab
 // chrome is turned off. The strip itself is hidden through CustomizableUI at
