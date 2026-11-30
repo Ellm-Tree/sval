@@ -37,6 +37,28 @@ enum Keyboard {
     }
 }
 
+/// The responder that has the keyboard focus. UIKit offers no getter for
+/// it, and an action sent to no target starts at the first responder
+/// (`UIApplication.sendAction(_:to:from:for:)`), where every responder
+/// answers with itself.
+@MainActor
+enum FirstResponder {
+    fileprivate static weak var found: UIResponder?
+
+    /// The class of the responder that answered, or "none".
+    static var kind: String {
+        found = nil
+        UIApplication.shared.sendAction(#selector(UIResponder.svalReportFirstResponder), to: nil, from: nil, for: nil)
+        return found.map { String(describing: type(of: $0)) } ?? "none"
+    }
+}
+
+extension UIResponder {
+    @objc fileprivate func svalReportFirstResponder() {
+        FirstResponder.found = self
+    }
+}
+
 extension View {
     /// Puts a Hide Keyboard button over the keyboard ([`HidesKeyboard`]).
     func hidesKeyboard() -> some View {

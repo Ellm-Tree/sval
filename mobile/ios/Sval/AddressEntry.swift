@@ -64,6 +64,13 @@ struct AddressEntry: View {
                 original = text
             }
             focused = true
+            Diagnostics.log("launcher: opened, asking for the keyboard")
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
+            Diagnostics.log("launcher: the keyboard will show")
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
+            Diagnostics.log("launcher: the keyboard will hide")
         }
         .onChange(of: text) { old, new in complete(old, new) }
         .task(id: Search(query: query, generation: model.launcherIndex.generation, inPrivate: browser.inPrivate,
@@ -76,6 +83,7 @@ struct AddressEntry: View {
             await suggest()
         }
         .onChange(of: focused) { _, now in
+            Self.logFocus(now ? "took" : "lost")
             // Selected once the field has focus: a selection set before
             // that is replaced by the caret focus puts at the end.
             guard now, !original.isEmpty, text == original else { return }
@@ -498,6 +506,17 @@ struct AddressEntry: View {
         .foregroundStyle(colors.ink)
         .padding(.horizontal, 8)
         .padding(.vertical, 8)
+    }
+
+    /// Logs the field's focus changing, with the kind of view holding the
+    /// keyboard focus then and once UIKit has settled it, so a log shows
+    /// what took the focus from a Launcher that stays open. The kind is a
+    /// class name, which says nothing of the page.
+    private static func logFocus(_ change: String) {
+        Diagnostics.log("launcher: the field \(change) the focus, first responder \(FirstResponder.kind)")
+        Task { @MainActor in
+            Diagnostics.log("launcher: then first responder \(FirstResponder.kind)")
+        }
     }
 
     private func go() {
