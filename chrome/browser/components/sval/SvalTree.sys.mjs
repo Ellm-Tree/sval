@@ -128,6 +128,36 @@ export function displayName(node) {
 }
 
 /**
+ * A tab's Back and Forward lists as its node holds them, nearest page first.
+ * A trail counts only while it names the address the node holds: a build
+ * that predates trails carries one unread through a navigation
+ * (`Content::current_trail` in the engine).
+ *
+ * @param {object|undefined} node A node of the document.
+ * @returns {{back: object[], forward: object[]}} each page `{url, name}`.
+ */
+export function trailOfNode(node) {
+  const { url, trail } = node?.content ?? {};
+  return trail && url && trail.url === url
+    ? { back: trail.back ?? [], forward: trail.forward ?? [] }
+    : { back: [], forward: [] };
+}
+
+/**
+ * Whether two trails hold the same pages in the same order.
+ *
+ * @param {{back: object[], forward: object[]}} a
+ * @param {{back: object[], forward: object[]}} b
+ * @returns {boolean}
+ */
+export function sameTrail(a, b) {
+  const same = (x, y) =>
+    x.length === y.length &&
+    x.every((step, i) => step.url === y[i].url && step.name === y[i].name);
+  return same(a.back, b.back) && same(a.forward, b.forward);
+}
+
+/**
  * Whether `id` is `ancestor` or sits somewhere beneath it.
  *
  * What keeps a window's acts inside the workspace it is showing: a selection

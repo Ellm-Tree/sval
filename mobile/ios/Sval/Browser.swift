@@ -293,6 +293,7 @@ final class Browser {
     /// close only after the edit that removes it.
     func closePage(_ id: String) {
         pages.removeValue(forKey: id)?.close()
+        borrowed[id] = nil
     }
 
     /// Pins a tab: its page becomes the pin's, and it leaves the tree
@@ -612,9 +613,10 @@ final class Browser {
         var released = 0
         for id in ids where id != currentTabId && !shown.contains(id) {
             guard let page = pages[id], await !page.mustStay() else { continue }
+            Diagnostics.log("tabs: a page let go: \(why)")
             pages.removeValue(forKey: id)
             if let kept = page.keptState {
-                keepOffloaded(id, state: kept.state, address: kept.address, from: page)
+                keepOffloaded(id, state: kept.state, address: kept.address, pages: kept.pages, from: page)
             }
             page.close()
             media[id] = nil
@@ -628,9 +630,18 @@ final class Browser {
 
     /// Keeps the state of `id`'s page let go. A private tab's page is told
     /// by the session's ids or, once its tab has left them, by the page.
-    func keepOffloaded(_ id: String, state: Any, address: String?, from page: Page? = nil) {
+    /// `pages` are the addresses of the state's Back and Forward lists.
+    func keepOffloaded(_ id: String, state: Any, address: String?, pages: [String], from page: Page? = nil) {
         offloaded.keep(id, state: state, address: address, isTab: model.row(id)?.kind == .tab,
-                       isPrivate: model.isPrivate(id) || page?.isPrivate == true, savedPage: page?.savedPage)
+                       isPrivate: model.isPrivate(id) || page?.isPrivate == true, savedPage: page?.savedPage,
+                       pages: pages)
+    }
+
+    /// Tab `id`'s history as its live page holds it, or else as it was
+    /// kept when its page was let go.
+    func keptHistory(_ id: String) -> (state: Any, pages: [String])? {
+        if let kept = pages[id]?.keptState { return (kept.state, kept.pages) }
+        return offloaded.saved(id).map { ($0.state, $0.pages) }
     }
 
     /// Returns once every page state written so far is on disk.
@@ -649,7 +660,8 @@ final class Browser {
         let isPrivate = model.isPrivate(id) || page.isPrivate
         if isPrivate { return .isPrivate }
         guard let kept = page.keptState else { return .empty }
-        return offloaded.save(id, state: kept.state, address: kept.address, isTab: true, isPrivate: isPrivate)
+        return offloaded.save(id, state: kept.state, address: kept.address, isTab: true, isPrivate: isPrivate,
+                              pages: kept.pages)
             ? .written : .unchanged
     }
 
@@ -830,12 +842,54 @@ final class Browser {
         let row: OutlineRow
         let place: AppModel.Place?
         let workspace: String?
-        let state: Any?
+        let history: ClosedHistory
+    }
+
+    /// A closed tab's history: its page's state and the addresses of the
+    /// state's Back and Forward lists. Every copy of the entry, the Undo a
+    /// close shows among them, holds the one history, so a page deleted
+    /// from history leaves the entry wherever it is held.
+    final class ClosedHistory {
+        private(set) var state: Any?
+        private(set) var pages: [String]
+
+        init(_ kept: (state: Any, pages: [String])?) {
+            state = kept?.state
+            pages = kept?.pages ?? []
+        }
+
+        /// Whether the history or `current`, the address the tab showed,
+        /// holds a page `holds` accepts; one that does forgets its state.
+        func forget(holding holds: ([String]) -> Bool, current: String?) -> Bool {
+            guard holds(pages + [current].compactMap { $0 }) else { return false }
+            state = nil
+            pages = []
+            return true
+        }
     }
 
     /// The tabs closed here, newest first.
     private(set) var recentlyClosed: [ClosedTab] = []
     static let recentlyClosedLimit = 10
+
+    /// The splits closed here whose Undo may still reopen them, newest
+    /// first, as many as `recentlyClosedLimit`.
+    @ObservationIgnored private var closedSplits: [ClosedSplit] = []
+
+    /// Forgets each closed tab and closed split whose history, or the page
+    /// it showed, holds a page `holds` accepts, as the desktop forgets the
+    /// closed tabs that hold a page deleted from history. An Undo still
+    /// showing reopens the tab with no history. Returns how many went.
+    func forgetClosed(holding holds: ([String]) -> Bool) -> Int {
+        let held = recentlyClosed.filter { $0.history.forget(holding: holds, current: $0.row.url) }
+        recentlyClosed.removeAll { entry in held.contains { $0.id == entry.id } }
+        var splits = 0
+        for split in closedSplits {
+            let forgot = zip(split.histories, split.panes).map { $0.forget(holding: holds, current: $1.url) }
+            if forgot.contains(true) { splits += 1 }
+        }
+        return held.count + splits
+    }
 
     /// Closes a tab, keeping what reopens it. Returns the entry, or nil when
     /// the tab didn't close or was private: nothing reopens a private tab,
@@ -847,7 +901,7 @@ final class Browser {
         // session's ids.
         let entry = model.isPrivate(row.id) ? nil : ClosedTab(
             row: row, place: model.closedPlace(of: row), workspace: model.workspace(of: row.id),
-            state: pages[row.id]?.keptState?.state ?? offloaded.saved(row.id)?.state)
+            history: ClosedHistory(keptHistory(row.id)))
         guard await model.closeTab(row) else { return nil }
         offloaded.forget(row.id)
         if let entry, Self.openable(row) != nil {
@@ -860,9 +914,11 @@ final class Browser {
     /// A split closed on this phone: what reopens it, each pane with its
     /// page's history.
     struct ClosedSplit {
+        let id = UUID()
         let split: OutlineRow
         let panes: [OutlineRow]
-        let states: [Any?]
+        /// Each pane's history.
+        let histories: [ClosedHistory]
         let place: AppModel.Place?
         let workspace: String?
         let focused: Int
@@ -880,16 +936,19 @@ final class Browser {
         let focus = focusedPane(of: split.id, among: panes.map(\.id))
         let entry = ClosedSplit(
             split: split, panes: panes,
-            states: panes.map { pages[$0.id]?.keptState?.state ?? offloaded.saved($0.id)?.state },
+            histories: panes.map { ClosedHistory(keptHistory($0.id)) },
             place: model.place(of: split), workspace: model.workspace(of: split.id),
             focused: panes.firstIndex { $0.id == focus } ?? 0)
         guard await model.closeSplit(split) else { return nil }
+        closedSplits.insert(entry, at: 0)
+        closedSplits = Array(closedSplits.prefix(Self.recentlyClosedLimit))
         return entry
     }
 
     /// Opens a closed split again where it was, and brings its focused
     /// pane to the front.
     func reopenSplit(_ entry: ClosedSplit) async {
+        closedSplits.removeAll { $0.id == entry.id }
         let place = entry.place ?? entry.workspace.map { AppModel.Place(parent: $0, previous: nil) }
         guard let place, let ids = await model.reopenSplit(entry.split, panes: entry.panes, at: place, workspace: entry.workspace),
               !ids.isEmpty else {
@@ -897,7 +956,10 @@ final class Browser {
             return
         }
         for (index, id) in ids.enumerated() {
-            if let state = entry.states[index] { keepOffloaded(id, state: state, address: entry.panes[index].url) }
+            let history = entry.histories[index]
+            if let state = history.state {
+                keepOffloaded(id, state: state, address: entry.panes[index].url, pages: history.pages)
+            }
         }
         Diagnostics.log("splits: a closed split of \(ids.count) reopened")
         select(ids[min(entry.focused, ids.count - 1)])
@@ -914,10 +976,10 @@ final class Browser {
             Diagnostics.log("tabs: a closed tab could not reopen")
             return
         }
-        if let state = entry.state {
-            keepOffloaded(id, state: state, address: entry.row.url)
+        if let state = entry.history.state {
+            keepOffloaded(id, state: state, address: entry.row.url, pages: entry.history.pages)
         }
-        Diagnostics.log("tabs: a closed tab reopened, history \(entry.state == nil ? "lost" : "kept")")
+        Diagnostics.log("tabs: a closed tab reopened, history \(entry.history.state == nil ? "lost" : "kept")")
         select(id)
     }
 
@@ -1003,10 +1065,14 @@ final class Browser {
     func goForward() { step(1) }
 
     private func step(_ offset: Int) {
-        guard let view = pages[currentTabId ?? ""]?.view else { return }
-        pages[currentTabId ?? ""]?.lift([.hold])
+        guard let id = currentTabId, let view = pages[id]?.view else { return }
+        pages[id]?.lift([.hold])
         let list = view.backForwardList
         Diagnostics.log("nav: step \(offset) with \(list.backList.count) back, \(list.forwardList.count) forward")
+        if stepBorrowed(id, view, by: offset) {
+            refreshState()
+            return
+        }
         if offset < 0, view.canGoBack { view.goBack() }
         if offset > 0, view.canGoForward { view.goForward() }
     }
@@ -1102,6 +1168,12 @@ final class Browser {
     /// The tabs whose pages are being put back from their saved state,
     /// which is no visit.
     @ObservationIgnored var restoring: Set<String> = []
+    /// The Back and Forward pages each tab's page borrowed from its node
+    /// (`BorrowedTrail`).
+    @ObservationIgnored var borrowed: [String: BorrowedTrail] = [:]
+    /// The tabs whose pages are loading a borrowed page, a step through
+    /// history and no visit.
+    @ObservationIgnored var steppingBorrowed: Set<String> = []
     /// The visit each page last recorded, so its title can follow.
     @ObservationIgnored private var lastVisit: [String: (url: String, id: String, at: Date, title: String)] = [:]
 
@@ -1122,10 +1194,16 @@ final class Browser {
             Diagnostics.log("page states: a live tab's state written after it settled")
             #endif
         }
-        Task { await model.followNavigation(tabId: tabId, url: url, title: title, isPrivate: isPrivate) }
+        let view = pages[tabId]?.view
+        let stepped = view.map { notePageForTrail(tabId, $0, fromHistory: fromHistory) } ?? false
+        // A new page drops the borrowed forward pages, which no change of
+        // WebKit's own reports.
+        if tabId == currentTabId { refreshState() }
+        let trail = view.map { trail(of: tabId, $0) }
+        Task { await model.followNavigation(tabId: tabId, url: url, title: title, trail: trail, isPrivate: isPrivate) }
         // A private tab's pages are never history.
         guard !isPrivate else { return }
-        Task { await recordVisit(tabId: tabId, url: url, title: title, fromHistory: fromHistory) }
+        Task { await recordVisit(tabId: tabId, url: url, title: title, fromHistory: fromHistory || stepped) }
     }
 
     /// A page at a new address is a visit, as Places records one; the same
@@ -1152,8 +1230,8 @@ final class Browser {
 
     func refreshState() {
         let view = pages[currentTabId ?? ""]?.view
-        canGoBack = view?.canGoBack ?? false
-        canGoForward = view?.canGoForward ?? false
+        canGoBack = view.map { canStepBack(currentTabId ?? "", $0) } ?? false
+        canGoForward = view.map { canStepForward(currentTabId ?? "", $0) } ?? false
         loading = view?.isLoading ?? false
         progress = view?.estimatedProgress ?? 0
         let failure = pages[currentTabId ?? ""]?.failure

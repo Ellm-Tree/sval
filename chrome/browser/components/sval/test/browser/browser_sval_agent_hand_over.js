@@ -372,6 +372,36 @@ add_task(async function a_hand_over_can_include_the_users_history() {
   );
 });
 
+/**
+ * The Back pages a tab's node holds.
+ *
+ * @param {string} id The node's id.
+ * @returns {Promise<string[]>}
+ */
+async function trailBackOf(id) {
+  const content = (await treeNodes())[id]?.content;
+  const trail = content?.trail;
+  return trail && trail.url === content.url
+    ? (trail.back ?? []).map(step => step.url)
+    : [];
+}
+
+add_task(async function a_tab_handed_over_with_its_history_keeps_its_trail() {
+  const setup = await agentSetup({ sites: { "example.com": "full" } });
+  const id = await typedTabWithHistory();
+  await TestUtils.waitForCondition(
+    async () => (await trailBackOf(id)).includes(PAGE2),
+    "the node holds the tab's earlier page"
+  );
+  const { asked } = await handOver(setup, { id, checked: true });
+  Assert.deepEqual(asked, { state: "kept", history: true });
+  Assert.deepEqual(
+    await trailBackOf(id),
+    [PAGE2],
+    "the node keeps the tab's Back page"
+  );
+});
+
 add_task(async function a_hand_over_into_an_isolated_workspace_asks_once() {
   const setup = await agentSetup({
     sites: { "example.com": "full" },

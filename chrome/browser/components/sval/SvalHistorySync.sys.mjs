@@ -12,6 +12,10 @@ import {
 import { SvalSerialQueue } from "moz-src:///browser/components/sval/SvalSerialQueue.sys.mjs";
 import { SvalTitleHold } from "moz-src:///browser/components/sval/SvalTitleHold.sys.mjs";
 import {
+  sameTrail,
+  trailOfNode,
+} from "moz-src:///browser/components/sval/SvalTree.sys.mjs";
+import {
   SvalEngine,
   SvalProcessInstance,
 } from "moz-src:///browser/components/sval/SvalEngine.sys.mjs";
@@ -23,6 +27,8 @@ ChromeUtils.defineESModuleGetters(lazy, {
   PlacesSyncUtils: "resource://gre/modules/PlacesSyncUtils.sys.mjs",
   PlacesUtils: "resource://gre/modules/PlacesUtils.sys.mjs",
   PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
+  SvalSessionPages:
+    "moz-src:///browser/components/sval/SvalSessionPages.sys.mjs",
   SvalVisitWorkspaces:
     "moz-src:///browser/components/sval/SvalVisitWorkspaces.sys.mjs",
 });
@@ -188,6 +194,43 @@ const CLEAR_DIALOG_URL = "chrome://browser/content/sanitize_v2.xhtml";
 
 export const CLEAR_SCOPE_ID = "sval-history-scope";
 
+/** The line under the choice that says what a clear leaves elsewhere. */
+export const CLEAR_SCOPE_NOTE_ID = "sval-history-scope-note";
+
+/** Firefox's confirm for Forget About This Site. */
+const FORGET_DIALOG_URL =
+  "chrome://browser/content/places/clearDataForSite.xhtml";
+
+export const FORGET_NOTE_ID = "sval-forget-site-note";
+
+/**
+ * Adds to Forget About This Site's confirm, as it loads, what forgetting
+ * leaves on other devices. The site's visits go from every device
+ * (history-sync spec §4.2), and a visit another device has not published
+ * yet is out of reach.
+ *
+ * @param {Document} doc The dialog's document, its root just inserted.
+ */
+function addForgetNote(doc) {
+  doc.addEventListener(
+    "DOMContentLoaded",
+    () => {
+      const exceptions = doc.querySelector(
+        '[data-l10n-id="clear-data-for-site-exceptions"]'
+      );
+      if (!exceptions) {
+        return;
+      }
+      const note = doc.createElementNS("http://www.w3.org/1999/xhtml", "p");
+      note.id = FORGET_NOTE_ID;
+      note.textContent =
+        "Some of this site's history can stay on your other devices.";
+      exceptions.after(note);
+    },
+    { once: true }
+  );
+}
+
 /**
  * Adds the choice of whose history to clear to a Clear Recent History dialog
  * as it loads (history-sync spec §4.2): this device's, which is the default
@@ -219,7 +262,15 @@ function addClearScope(doc) {
         radio.setAttribute("label", label);
         group.append(radio);
       }
-      description.after(group);
+      // A clear of this device's history leaves the other devices' visits,
+      // and one of every device's removes the visits this device holds, so
+      // a visit another device has not published yet outlives either.
+      const note = doc.createXULElement("description");
+      note.id = CLEAR_SCOPE_NOTE_ID;
+      note.className = "sanitizeCheckboxDescription text-deemphasized";
+      note.textContent = "Some history can stay on your other devices.";
+      description.after(group, note);
+      group.setAttribute("aria-describedby", CLEAR_SCOPE_NOTE_ID);
       group.value = "device";
       // The dialog's preferences set the checkbox after this, so it is
       // followed as it changes, whoever changes it.
@@ -431,6 +482,9 @@ export class SvalHistorySync {
   /** Set while a history clear runs, whose removals it handles itself. */
   #clearing = false;
 
+  /** Takes deleted pages out of the tabs' own histories. */
+  #sessions;
+
   /**
    * Weeks in `unwritten` this session has tried to load, by a visit to them
    * or a pass over the index. Passes try each such week once a session, and
@@ -452,6 +506,8 @@ export class SvalHistorySync {
    *   seed's window and the ranges of deletions.
    * @param {number} [options.titleHoldMs] How long a page's title holds
    *   back the ones after it (`SvalTitleHold`); a test shortens it.
+   * @param {object} [options.sessions] `{ forget(urls) }`, which takes
+   *   deleted pages out of the tabs' own histories (`SvalSessionPages`).
    */
   constructor({
     engine,
@@ -461,6 +517,7 @@ export class SvalHistorySync {
     requestPass = () => engine.requestPass(),
     now = () => Date.now(),
     titleHoldMs,
+    sessions = lazy.SvalSessionPages,
   }) {
     this.#titleHold = new SvalTitleHold(url => {
       const title = this.#heldTitles.get(url);
@@ -473,6 +530,7 @@ export class SvalHistorySync {
     this.#canBegin = canBegin;
     this.#requestPass = requestPass;
     this.#now = now;
+    this.#sessions = sessions;
   }
 
   /**
@@ -1373,14 +1431,28 @@ export class SvalHistorySync {
   }
 
   /**
-   * Page URLs the user deleted: Delete Page and Forget About This Site. Every
-   * visit to them goes, from every device (history-sync spec §4.2).
+   * Page URLs Places let go of. Each goes from the tabs' own histories,
+   * whether the user deleted it here or a deletion from another device
+   * removed its last visit (`#removeFromPlaces`); a visit another device
+   * let go of past VISITS_PER_PAGE leaves its page in Places, and in the
+   * tabs. Those the user deleted, with Delete Page or Forget About This
+   * Site, lose every visit, from every device (history-sync spec §4.2).
    *
    * @param {string[]} urls
    */
   #onRemoved(urls) {
+    if (this.#clearing) {
+      return;
+    }
+    this.#sessions
+      .forget(urls)
+      .catch(err =>
+        SvalLog.warn(
+          `history: deleted pages stayed in the tabs: ${SvalLog.errorName(err)}`
+        )
+      );
     const theirs = urls.filter(url => !this.#removing.has(url));
-    if (this.#clearing || !theirs.length) {
+    if (!theirs.length) {
       return;
     }
     this.#queue.post(() => this.#queueDeletion({ urls: theirs }));
@@ -1405,7 +1477,48 @@ export class SvalHistorySync {
     this.#state.deletions.push({ ...deletion, done: [] });
     // At once: a clear on shutdown is the last thing this session does.
     await this.#storage.write(this.#state);
+    await this.#clearTrails(deletion);
     await this.#deletionStep(await this.#engine.shards(HISTORY_INDEX));
+  }
+
+  /**
+   * Carries a deletion into the tabs' Back and Forward lists in the
+   * workspace document, as Firefox's own clear empties each tab's session
+   * history (`purgeSessionHistory` in `browser-custom-element.mjs`). A
+   * deletion by URL drops those pages from every tab's trail. A clear drops
+   * the trails it covers whole, whatever its time range, because a trail
+   * records no times: this device's clear the trails read here (`trail.by`), a
+   * clear of every device's all of them.
+   *
+   * @param {object} deletion As {@link #queueDeletion} takes it.
+   */
+  async #clearTrails(deletion) {
+    const nodes = (await this.#engine.tree()).nodes ?? {};
+    const device = this.#engine.deviceIdHex;
+    const ops = [];
+    for (const [id, node] of Object.entries(nodes)) {
+      const trail = trailOfNode(node);
+      if (!trail.back.length && !trail.forward.length) {
+        continue;
+      }
+      let next = { back: [], forward: [] };
+      if (deletion.urls) {
+        const kept = steps =>
+          steps.filter(step => !deletion.urls.includes(step.url));
+        next = { back: kept(trail.back), forward: kept(trail.forward) };
+        if (sameTrail(next, trail)) {
+          continue;
+        }
+      } else if (deletion.scope !== "all" && node.content.trail.by !== device) {
+        continue;
+      }
+      const { name = "", url, icon = null, local = false } = node.content;
+      ops.push({ kind: "setContent", id, name, url, icon, local, ...next });
+    }
+    if (ops.length) {
+      await this.#engine.mutate({ kind: "batch", ops });
+      this.#requestPass();
+    }
   }
 
   /**
@@ -1549,7 +1662,8 @@ export class SvalHistorySync {
 
   /**
    * Adds the scope to Clear Recent History, and forgets a scope the dialog
-   * chose once its clear is done. Once for the process.
+   * chose once its clear is done; adds the note on other devices to Forget
+   * About This Site's confirm. Once for the process.
    */
   static watchClears() {
     if (watchingClears) {
@@ -1557,6 +1671,7 @@ export class SvalHistorySync {
     }
     watchingClears = true;
     SvalChromePages.on(url => url === CLEAR_DIALOG_URL, addClearScope);
+    SvalChromePages.on(url => url === FORGET_DIALOG_URL, addForgetNote);
     // A dialog that chose every device's history and then cleared none
     // leaves nothing behind for the next clear, such as one on shutdown.
     Services.obs.addObserver(() => {

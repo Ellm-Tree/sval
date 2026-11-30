@@ -56,6 +56,8 @@ extension AppModel {
         do {
             let count = try await syncer.deleteVisits(to: url)
             Diagnostics.log("history: deleted a page's \(count) visits")
+            await dropFromTrails(url)
+            browser.forgetPages([url])
             await refreshHistory()
             Task { await sync() }
         } catch {

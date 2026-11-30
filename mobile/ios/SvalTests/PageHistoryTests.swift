@@ -307,6 +307,16 @@ final class LocalServer: @unchecked Sendable {
     private static let busyScript =
         "<script>addEventListener('pagehide', () => { const t = Date.now(); while (Date.now() - t < \(busyFor)) {} })</script>"
 
+    /// A blank one-page PDF.
+    private static let pdf = [
+        "%PDF-1.4",
+        "1 0 obj <</Type /Catalog /Pages 2 0 R>> endobj",
+        "2 0 obj <</Type /Pages /Kids [3 0 R] /Count 1>> endobj",
+        "3 0 obj <</Type /Page /Parent 2 0 R /MediaBox [0 0 200 200]>> endobj",
+        "trailer <</Root 1 0 R /Size 4>>",
+        "%%EOF",
+    ].joined(separator: "\n")
+
     private static func serve(_ connection: NWConnection) {
         let queue = DispatchQueue(label: "app.sval.ios.tests.server.connection")
         connection.start(queue: queue)
@@ -314,11 +324,14 @@ final class LocalServer: @unchecked Sendable {
             let request = data.map { String(decoding: $0, as: UTF8.self) } ?? ""
             let path = request.split(separator: " ").dropFirst().first.map(String.init) ?? "/"
             let name = path.split(separator: "/").last.map(String.init) ?? "index"
-            // Tall, so the page has somewhere to scroll.
-            let body = "<!doctype html><meta name=viewport content='width=device-width'><title>\(name)</title>"
+            // Tall, so the page has somewhere to scroll. A name ending in
+            // ".pdf" is a one-page PDF, a page that runs no script.
+            let isPDF = name.hasSuffix(".pdf")
+            let body = isPDF ? pdf : "<!doctype html><meta name=viewport content='width=device-width'><title>\(name)</title>"
                 + "<body style='height:4000px'><p>\(name)</p></body>"
                 + (name.hasPrefix("busy") ? busyScript : "")
-            let head = "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: \(body.utf8.count)\r\n"
+            let type = isPDF ? "application/pdf" : "text/html; charset=utf-8"
+            let head = "HTTP/1.1 200 OK\r\nContent-Type: \(type)\r\nContent-Length: \(body.utf8.count)\r\n"
                 + "Cache-Control: no-store\r\nConnection: close\r\n\r\n"
             connection.send(content: Data((head + body).utf8), completion: .contentProcessed { _ in
                 connection.cancel()

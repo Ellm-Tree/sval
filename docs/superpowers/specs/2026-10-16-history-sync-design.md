@@ -186,6 +186,44 @@ from Places when the delete reaches them.
 A delete from a device that has expired some of the matching visits still
 deletes them from the documents, so it reaches devices that kept them.
 
+Every delete reaches the tabs' Back and Forward pages in the workspace
+document too (decision 2710), as Firefox's own clear empties each tab's
+session history (`purgeSessionHistory`). A delete by page drops that page
+from every tab's pages. A clear drops the pages whole, whatever its time
+range, since they record no times: this device's history the pages of the
+tabs this device read them from (`trail.by`), all devices' history every
+tab's.
+
+A tab's own history holds the pages too, and the next page the tab opens
+copies that history into its node's trail, so a deleted page leaves it on
+each device the delete reaches. Nothing records a deleted page to filter
+later. On the desktop, a page Places lets go of, deleted here or by a
+delete from another device that removes its last visit here, goes from the
+session history of every tab in every window (`SvalSessionPages`): the tab
+gets its state back without the page (`SessionStore.setTabState`), keeping
+the entry it shows, a loaded tab loads its page again at once, behind the
+selected tab too, and a lazy tab loads nothing. Pins' pages, Quick Peeks'
+tabs and Peeks' windows are tabs of browser windows, and go the same way.
+Each closed tab and
+closed window's tab holding the page is forgotten, as
+`onPurgeDomainData` forgets a site's. A visit another device let go of past
+the newest 20 leaves its page in Places and in the tabs. On the iPhone,
+WebKit takes no entry out of a list, so a tab whose list or borrowed pages
+hold the page gets a page made afresh at the page it shows, borrowing its
+node's trail less the deleted pages, and its saved state is discarded. A
+pin's page is made afresh at its page with its saved page, and a recently
+closed tab or closed split whose history or page holds the page is
+forgotten, its Undo reopening it with no history. A
+clear Firefox runs empties every tab's session history itself
+(`purgeSessionHistory`).
+
+A delete reaches only the visits the deleting device holds, so a visit
+another device has not published yet outlives it, and a clear of this
+device's history leaves the others' visits. Clear Recent History, Forget
+About This Site and the site page's Forget say that some history can stay
+on the other devices. The site page's Forget lists History among what goes
+from every device.
+
 ### 4.3 Device names in the UI
 
 - Settings has a "This device's name" field under "Your devices", filled

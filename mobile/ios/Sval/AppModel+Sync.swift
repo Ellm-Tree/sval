@@ -63,6 +63,10 @@ extension AppModel {
         }
         if let read { await keepTabsInFront(read.1) }
         await refreshRows(read)
+        // After the rows: a tab made afresh borrows its node's trail as the
+        // pass left it.
+        let deleted = await syncer.takeDeletedPages()
+        if !deleted.isEmpty { browser.forgetPages(deleted) }
         await keepOwnWorkspace()
         await refreshHistory()
     }

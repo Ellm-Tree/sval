@@ -61,10 +61,10 @@ extension Browser {
         let key = Self.pinKey(pin.guid, in: workspace)
         guard let page = pages[key], let url = page.view.url else { return nil }
         let front = currentTabId == key
-        let state = page.keptState?.state
+        let kept = page.keptState
         let first = model.children(of: workspace).first?.id
         guard let id = await model.addTab(to: workspace, url: url, before: first) else { return nil }
-        if let state { keepOffloaded(id, state: state, address: url.absoluteString) }
+        if let kept { keepOffloaded(id, state: kept.state, address: url.absoluteString, pages: kept.pages) }
         // The page stays in front only if it was: unpinning a pin behind
         // files its page as a tab and leaves the front alone.
         if front { select(id) }
@@ -91,12 +91,14 @@ extension Browser {
         guard let workspace = model.workspace(of: tab.id) else { return }
         let key = Self.pinKey(guid, in: workspace)
         if let page = pages[tab.id], let kept = page.keptState {
-            keepOffloaded(key, state: kept.state, address: kept.address, from: page)
+            keepOffloaded(key, state: kept.state, address: kept.address, pages: kept.pages, from: page)
         }
         frontTabs[workspace] = key
     }
 
-    func pinPage(_ key: String, _ pin: PinRow) -> Page {
+    /// Pin `pin`'s page under `key`: its own, or one made at the saved
+    /// address, or at `url` when given, its saved page `savedPage`.
+    func pinPage(_ key: String, _ pin: PinRow, at url: URL? = nil, savedPage: URL? = nil) -> Page {
         if let page = pages[key] { return page }
         let saved = pin.url.flatMap(URL.init(string:))
         let site = saved?.host().map { SiteRules.site(of: $0) ?? $0 } ?? ""
@@ -109,8 +111,11 @@ extension Browser {
             Task { await self.openNewTab(url, in: workspace) }
         }
         if let restored = offloaded.take(key) {
-            page.restore(restored.state, at: restored.address)
+            page.restore(restored.state, at: restored.address, pages: restored.pages)
             page.startsSaved(restored.savedPage ?? restored.address.flatMap(URL.init(string:)))
+        } else if let url {
+            page.load(url)
+            if let savedPage { page.startsSaved(savedPage) }
         } else if let saved {
             page.load(saved)
         }

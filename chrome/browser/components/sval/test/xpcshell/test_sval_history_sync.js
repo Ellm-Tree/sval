@@ -90,6 +90,7 @@ function devices({ clock = () => NOW } = {}) {
       keyBytes,
       deviceId: crypto.getRandomValues(new Uint8Array(16)),
     });
+    const sessions = new FakeSessions();
     const sync = new SvalHistorySync({
       engine,
       places: history,
@@ -97,10 +98,12 @@ function devices({ clock = () => NOW } = {}) {
       requestPass: () => {},
       now: clock,
       titleHoldMs,
+      sessions,
     });
     const device = {
       engine,
       history,
+      sessions,
       sync,
       pass: async () => {
         await within(sync.whenIdle(), 10_000, "sync going idle");
@@ -602,6 +605,174 @@ add_task(async function clearing_every_devices_history_clears_both() {
   Assert.deepEqual(b.history.visits, [], "so is B's");
 });
 
+/**
+ * A tab on `device` at `url`, with one page behind it at `back`.
+ *
+ * @param {object} device
+ * @param {string} url
+ * @param {string} back
+ * @returns {Promise<string>} the tab's id.
+ */
+async function tabWithTrail(device, url, back) {
+  const workspace = await device.engine.mutate({
+    kind: "addWorkspace",
+    name: "W",
+    id: crypto.randomUUID(),
+  });
+  const id = await device.engine.mutate({
+    kind: "addTab",
+    parent: workspace,
+    name: "T",
+    url,
+    id: crypto.randomUUID(),
+  });
+  await device.engine.mutate({
+    kind: "setContent",
+    id,
+    name: "T",
+    url,
+    back: [{ url: back, name: "B" }],
+  });
+  return id;
+}
+
+/**
+ * The addresses behind tab `id` in `device`'s tree.
+ *
+ * @param {object} device
+ * @param {string} id
+ * @returns {Promise<string[]>}
+ */
+async function backOf(device, id) {
+  const node = (await device.engine.tree()).nodes[id];
+  return (node.content.trail?.back ?? []).map(step => step.url);
+}
+
+add_task(async function a_clear_empties_the_trails_it_covers() {
+  const { make } = devices();
+  const a = await make();
+  const b = await make();
+  await a.sync.start();
+  await b.sync.start();
+  const ours = await tabWithTrail(
+    b,
+    "https://b.example/",
+    "https://b0.example/"
+  );
+  const theirs = await tabWithTrail(
+    a,
+    "https://a.example/",
+    "https://a0.example/"
+  );
+  await exchange(2, a, b);
+  Assert.deepEqual(await backOf(a, ours), ["https://b0.example/"]);
+  Assert.deepEqual(await backOf(b, theirs), ["https://a0.example/"]);
+  // A rename on A makes A the content's writer, and leaves the trail B's.
+  await a.engine.mutate({ kind: "rename", id: ours, name: "Renamed on A" });
+  await exchange(2, a, b);
+  Assert.equal(
+    (await b.engine.tree()).nodes[ours].content.name,
+    "Renamed on A"
+  );
+
+  SvalHistorySync.nextClearScope = "device";
+  await b.sync.clearHistory(null, async () => b.history.clearBetween(0, NOW));
+  await b.settle();
+  await exchange(2, b, a);
+  for (const device of [a, b]) {
+    Assert.deepEqual(await backOf(device, ours), [], "B's own trail is gone");
+    Assert.deepEqual(
+      await backOf(device, theirs),
+      ["https://a0.example/"],
+      "A's stays"
+    );
+  }
+
+  SvalHistorySync.nextClearScope = "all";
+  await b.sync.clearHistory(null, async () => b.history.clearBetween(0, NOW));
+  await b.settle();
+  await exchange(2, b, a);
+  for (const device of [a, b]) {
+    Assert.deepEqual(await backOf(device, theirs), [], "every trail is gone");
+  }
+});
+
+add_task(async function deleting_a_page_drops_it_from_every_trail() {
+  const { make } = devices();
+  const a = await make();
+  const b = await make();
+  await a.sync.start();
+  await b.sync.start();
+  const id = await tabWithTrail(a, "https://t.example/", "https://x.example/");
+  b.history.visit("https://x.example/", NOW - 1000);
+  await b.settle();
+  await exchange(2, a, b);
+  Assert.deepEqual(await backOf(b, id), ["https://x.example/"]);
+
+  b.history.deletePage("https://x.example/");
+  await b.settle();
+  await exchange(2, b, a);
+  for (const device of [a, b]) {
+    Assert.deepEqual(await backOf(device, id), [], "the page left the trail");
+  }
+});
+
+add_task(async function a_deleted_page_leaves_every_devices_tabs() {
+  const { make } = devices();
+  const a = await make();
+  const b = await make();
+  await a.sync.start();
+  await b.sync.start();
+  b.history.visit("https://x.example/", NOW - 1000);
+  b.history.visit("https://y.example/", NOW - 900);
+  await b.settle();
+  await exchange(2, b, a);
+  Assert.ok(a.history.has("https://x.example/"), "A holds B's visit");
+  Assert.deepEqual(a.sessions.forgotten, [], "nothing left A's tabs yet");
+
+  b.history.deletePage("https://x.example/");
+  await b.settle();
+  Assert.deepEqual(
+    b.sessions.forgotten,
+    [["https://x.example/"]],
+    "the page left the tabs where it was deleted"
+  );
+  await exchange(2, b, a);
+  Assert.ok(!a.history.has("https://x.example/"), "A's visit went");
+  Assert.deepEqual(
+    a.sessions.forgotten,
+    [["https://x.example/"]],
+    "the page left the tabs of the device the delete reached"
+  );
+});
+
+add_task(async function a_page_still_in_history_stays_in_the_tabs() {
+  const { make } = devices();
+  const a = await make();
+  const b = await make();
+  await a.sync.start();
+  await b.sync.start();
+  // A's own visit is older than the clear B makes of every device's last
+  // minute, and keeps the page in A's history.
+  a.history.visit("https://x.example/", NOW - 120_000);
+  b.history.visit("https://x.example/", NOW - 1000);
+  await exchange(2, a, b);
+
+  SvalHistorySync.nextClearScope = "all";
+  const from = NOW - 60_000;
+  await b.sync.clearHistory([from * 1000, NOW * 1000], async () =>
+    b.history.clearBetween(from, NOW)
+  );
+  await b.settle();
+  await exchange(2, b, a);
+  Assert.ok(
+    !a.history.has("https://x.example/", NOW - 1000),
+    "B's visit went from A"
+  );
+  Assert.ok(a.history.has("https://x.example/"), "A's own visit stays");
+  Assert.deepEqual(a.sessions.forgotten, [], "the page stays in A's tabs");
+});
+
 add_task(async function expiry_on_one_device_leaves_the_others_alone() {
   const { make } = devices();
   const a = await make();
@@ -1005,6 +1176,7 @@ add_task(async function a_week_that_would_not_load_loads_at_the_next_visit() {
       storage: memoryStorage(),
       requestPass: () => {},
       now: () => NOW,
+      sessions: new FakeSessions(),
     });
     await sync.start();
     const pass = async () => {
@@ -1097,6 +1269,7 @@ async function aWeekThatWillNotLoad({ week = weekOf(NOW) } = {}) {
       storage: state,
       requestPass: () => {},
       now: () => NOW,
+      sessions: new FakeSessions(),
     });
     const device = {
       engine,
@@ -1269,6 +1442,7 @@ add_task(async function a_visit_made_just_before_quitting_is_published_later() {
       }),
       requestPass: () => {},
       now: () => NOW,
+      sessions: new FakeSessions(),
     });
     await sync.start();
     const quit = () => {
@@ -1315,6 +1489,7 @@ add_task(async function a_visit_made_just_before_quitting_is_published_later() {
     storage: memoryStorage(),
     requestPass: () => {},
     now: () => NOW,
+    sessions: new FakeSessions(),
   });
   registerCleanupFunction(() => {
     other.stop();
@@ -1360,6 +1535,7 @@ add_task(async function a_saved_key_no_code_reads_is_dropped() {
     storage,
     requestPass: () => {},
     now: () => NOW,
+    sessions: new FakeSessions(),
   });
   registerCleanupFunction(() => {
     sync.stop();

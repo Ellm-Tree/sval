@@ -196,13 +196,17 @@
     certExceptions: "Certificate exceptions",
   };
 
-  /** The parts Forget removes from every device, through sync. */
+  /**
+   * The parts Forget removes from every device, through sync. History goes
+   * as each page's visits do (history-sync spec §4.2).
+   */
   const SYNCED_PARTS = new Set([
     "choices",
     "exceptions",
     "hiddenLines",
     "favorites",
     "archive",
+    "history",
   ]);
 
   /** Why a part was not forgotten: `SvalForgetSite` puts every failure down to the disk. */
@@ -2685,12 +2689,17 @@
           );
         }
       }
+      // A visit another device has not published yet is out of the
+      // forgetting device's reach, as it is out of a clear's.
+      const unsynced = counts.history
+        ? ` Some of ${view.site}'s history can stay on your other devices.`
+        : "";
       this._els.blockingDialogMore.replaceChildren(
         well,
         this._el(
           "p",
-          { className: "sval-forget-foot" },
-          "Sval removes the synced parts from your other devices too. You can't undo this."
+          { className: "sval-forget-foot", dataset: { unsynced: !!unsynced } },
+          `Sval removes the synced parts from your other devices too. You can't undo forgetting ${view.site}.${unsynced}`
         )
       );
       const confirm = this._els.blockingDialogConfirm;

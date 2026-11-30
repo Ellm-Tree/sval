@@ -254,6 +254,12 @@ do.
   Your Favorites, your history, and your settings sync too, from choices for
   each site to the blocking setup. History reaches other devices a little
   later than tabs do, and history you delete leaves the sync folder too.
+- **Back works on every device.** A tab opens on your other devices with up
+  to six of the tab's Back pages and six of the tab's Forward pages. Back
+  takes you where the tab came from, and clearing your history clears the
+  tab's Back and Forward pages too. A page you delete from your history
+  goes from every tab's Back and Forward pages on every device, and from the
+  closed tabs you can reopen on your computer.
 - **Tabs in use stay put.** A tab in a call stays off other devices until the
   call ends. A tab another device is showing stays open on the other device
   when you close the tab on this device.

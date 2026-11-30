@@ -174,6 +174,20 @@ class FakeHistory {
   }
 }
 
+/**
+ * The tabs' own histories, as `SvalHistorySync` reaches them
+ * (`SvalSessionPages`): `forgotten` holds each list of pages it was told
+ * to take out, in order.
+ */
+class FakeSessions {
+  constructor() {
+    this.forgotten = [];
+  }
+  async forget(urls) {
+    this.forgotten.push([...urls]);
+  }
+}
+
 function memoryStorage() {
   let saved = null;
   return {

@@ -288,9 +288,10 @@ extension Browser {
         }
         guard !page.playing, !page.inPictureInPicture, await !page.mustStay() else { return }
         if id == currentTabId && UIApplication.shared.applicationState != .background { return }
+        Diagnostics.log("tabs: a page let go for its media: \(why)")
         pages.removeValue(forKey: id)
         if let kept = page.keptState {
-            keepOffloaded(id, state: kept.state, address: kept.address, from: page)
+            keepOffloaded(id, state: kept.state, address: kept.address, pages: kept.pages, from: page)
         }
         page.close()
         media[id] = nil
@@ -328,18 +329,20 @@ extension Browser {
     }
 
     /// Makes `id`'s page again for the video and audio choice of where it
-    /// is, or of `url`, which it then loads, keeping its history. WebKit
-    /// fixes a page's playback rule when it is made.
-    func remake(_ id: String, loading url: URL?, why: String) {
+    /// is, or of `url`, which it then loads, keeping its history unless
+    /// `keepingHistory` is false. WebKit fixes a page's playback rule when
+    /// it is made.
+    func remake(_ id: String, loading url: URL?, why: String, keepingHistory: Bool = true) {
         guard let site = url ?? pages[id]?.view.url, let old = pages.removeValue(forKey: id) else { return }
-        let kept = old.keptState
+        Diagnostics.log("tabs: a page made again: \(why)")
+        let kept = keepingHistory ? old.keptState : nil
         old.close()
         media[id] = nil
         // The page's own privacy, fixed when it was made: the session's
         // ids no longer hold a tab that is closing.
         let page = makePage(id, address: nil, opens: nil, pin: false, at: site, privately: old.isPrivate)
         if let kept {
-            page.restore(kept.state, at: kept.address)
+            page.restore(kept.state, at: kept.address, pages: kept.pages)
             if url == nil { restoring.insert(id) }
         }
         if let url { page.load(url) }
@@ -448,6 +451,9 @@ extension Browser {
         if let page = pages[row.id] {
             return page
         }
+        // A page with no history of its own here starts from the node's
+        // Back and Forward lists.
+        if offloaded.saved(row.id) == nil { borrowTrail(row.id, from: row) }
         return makePage(row.id, address: row.url, opens: Self.openable(row), pin: false)
     }
 
@@ -502,6 +508,7 @@ extension Browser {
         }
         page.onLoad = { [weak self, weak page] in
             guard let self else { return }
+            if let view = page?.view { noteCommitForTrail(id, view) }
             downloads.forget(tab: id)
             mediaRefused[id] = nil
             askClosed.remove(id)
@@ -551,11 +558,11 @@ extension Browser {
         guard !pin else { return page }
         let saved = offloaded.take(id)
         if let saved, saved.address == address {
-            page.restore(saved.state, at: saved.address)
+            page.restore(saved.state, at: saved.address, pages: saved.pages)
             // Put back as it was: no new visit (`navigated`).
             restoring.insert(id)
         } else if let opens {
-            if let saved { page.restore(saved.state, at: saved.address) }
+            if let saved { page.restore(saved.state, at: saved.address, pages: saved.pages) }
             page.load(opens)
         }
         #if DEBUG

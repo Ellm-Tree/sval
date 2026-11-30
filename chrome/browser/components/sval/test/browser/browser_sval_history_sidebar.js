@@ -18,9 +18,10 @@ const { ARCHIVED_TREE_ID, CLEAR_BUTTON_ID, DATE_COLUMN_ID } =
   ChromeUtils.importESModule(
     "moz-src:///browser/components/sval/SvalHistorySidebar.sys.mjs"
   );
-const { SvalHistorySync, CLEAR_SCOPE_ID } = ChromeUtils.importESModule(
-  "moz-src:///browser/components/sval/SvalHistorySync.sys.mjs"
-);
+const { SvalHistorySync, CLEAR_SCOPE_ID, CLEAR_SCOPE_NOTE_ID, FORGET_NOTE_ID } =
+  ChromeUtils.importESModule(
+    "moz-src:///browser/components/sval/SvalHistorySync.sys.mjs"
+  );
 
 const SITE_PAGE = "https://example.com/history-a";
 
@@ -480,6 +481,13 @@ add_task(async function clearing_history_asks_whose_history() {
     ["device", "all"]
   );
   Assert.equal(group.value, "device", "this device's is the default");
+  const note = doc.getElementById(CLEAR_SCOPE_NOTE_ID);
+  Assert.equal(
+    note?.previousElementSibling,
+    group,
+    "a note under the choice says what a clear leaves on other devices"
+  );
+  Assert.equal(group.getAttribute("aria-describedby"), CLEAR_SCOPE_NOTE_ID);
   const history = doc.getElementById("browsingHistoryAndDownloads");
   // The choice follows the checkbox as it is observed to change.
   const toggle = async () => {
@@ -500,6 +508,29 @@ add_task(async function clearing_history_asks_whose_history() {
     "device",
     "a cancelled dialog leaves the next clear to this device"
   );
+});
+
+add_task(async function forgetting_a_site_says_what_other_devices_keep() {
+  SvalHistorySync.watchClears();
+  const url = "chrome://browser/content/places/clearDataForSite.xhtml";
+  const opened = BrowserTestUtils.promiseAlertDialogOpen(null, url, {
+    isSubDialog: true,
+  });
+  const closed = window.gDialogBox.open(url, {
+    host: "example.com",
+    hostOrBaseDomain: "example.com",
+  });
+  const dialog = await within(
+    opened,
+    10_000,
+    "Forget About This Site's confirm"
+  );
+  Assert.ok(
+    dialog.document.getElementById(FORGET_NOTE_ID),
+    "the confirm says what forgetting leaves on other devices"
+  );
+  dialog.document.querySelector("dialog").cancelDialog();
+  await within(closed, 10_000, "the confirm closing");
 });
 
 /**

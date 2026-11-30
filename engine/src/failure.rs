@@ -58,6 +58,8 @@ pub(crate) enum Reason {
     ShareNotPositive,
     SharesNotHundred,
     LocalWithoutUrl,
+    TrailWithoutUrl,
+    TrailTooLong,
     TtlNotFinite,
     ExpiryOutOfRange,
     #[cfg(any(feature = "wasm", test))]
@@ -100,6 +102,8 @@ impl Reason {
             Reason::ShareNotPositive => "share_not_positive",
             Reason::SharesNotHundred => "shares_not_hundred",
             Reason::LocalWithoutUrl => "local_without_url",
+            Reason::TrailWithoutUrl => "trail_without_url",
+            Reason::TrailTooLong => "trail_too_long",
             Reason::TtlNotFinite => "ttl_not_finite",
             Reason::ExpiryOutOfRange => "expiry_out_of_range",
             #[cfg(any(feature = "wasm", test))]
@@ -225,6 +229,8 @@ mod tests {
             ShareNotPositive,
             SharesNotHundred,
             LocalWithoutUrl,
+            TrailWithoutUrl,
+            TrailTooLong,
             TtlNotFinite,
             ExpiryOutOfRange,
             PathsFilesMismatch,

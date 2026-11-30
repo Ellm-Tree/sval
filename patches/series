@@ -492,3 +492,4 @@ add-ons-search-sval-field.patch
 history-sidebar-search-sval-field.patch
 setting-control-sval-options.patch
 select-dropdown-in-window.patch
+sessionstore-forget-closed-holding.patch

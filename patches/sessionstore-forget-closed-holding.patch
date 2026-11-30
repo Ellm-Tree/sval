@@ -1,0 +1,103 @@
+Sval: SessionStore forgets the closed tabs that hold a page
+
+A page deleted from history goes from the tabs and windows a user can
+reopen, as Forget About This Site takes a site from them. SessionStore
+keeps its closed tabs and closed windows to itself, and its public calls
+forget a closed window whole. onPurgeDomainData walks them for a site, so
+its walk takes the entries to match, and SessionStore.forgetClosedHolding
+runs it for any entries a caller names.
+
+The same delete rewrites each open tab holding the page with setTabState,
+which restores a loaded tab behind the selected one only once it is
+selected (restore_on_demand). Its options reach restoreTab, so the caller
+can restore such a tab at once (restoreImmediately), as duplicateTab can.
+
+diff --git a/browser/components/sessionstore/SessionStore.sys.mjs b/browser/components/sessionstore/SessionStore.sys.mjs
+index 36cc8e07f1..e1adaa7e61 100644
+--- a/browser/components/sessionstore/SessionStore.sys.mjs
++++ b/browser/components/sessionstore/SessionStore.sys.mjs
+@@ -327,8 +327,10 @@ export var SessionStore = {
+     return SessionStoreInternal.getTabState(aTab);
+   },
+ 
+-  setTabState: function ss_setTabState(aTab, aState) {
+-    SessionStoreInternal.setTabState(aTab, aState);
++  // Sval: aOptions as restoreTab takes them, for a caller that restores a
++  // loaded tab behind the selected one at once.
++  setTabState: function ss_setTabState(aTab, aState, aOptions) {
++    SessionStoreInternal.setTabState(aTab, aState, aOptions);
+   },
+ 
+   // Return whether a tab is restoring.
+@@ -654,6 +656,17 @@ export var SessionStore = {
+     return SessionStoreInternal.forgetClosedWindow(aIndex);
+   },
+ 
++  /**
++   * Sval: forgets every closed tab, and every tab of a closed window, whose
++   * history holds an entry `aMatches` accepts, as onPurgeDomainData does for
++   * a site.
++   *
++   * @param {Function} aMatches Takes a session history entry.
++   */
++  forgetClosedHolding(aMatches) {
++    SessionStoreInternal.forgetClosedHolding(aMatches);
++  },
++
+   getCustomWindowValue(aWindow, aKey) {
+     return SessionStoreInternal.getCustomWindowValue(aWindow, aKey);
+   },
+@@ -3191,6 +3204,10 @@ var SessionStoreInternal = {
+       }
+       return aEntry.children && aEntry.children.some(containsDomain, this);
+     }
++    this.forgetClosedHolding(containsDomain);
++  },
++
++  forgetClosedHolding(aMatches) {
+     // remove all closed tabs containing a reference to the given domain
+     for (let ix in this._windows) {
+       let closedTabsLists = [
+@@ -3200,7 +3217,7 @@ var SessionStoreInternal = {
+ 
+       for (let closedTabs of closedTabsLists) {
+         for (let i = closedTabs.length - 1; i >= 0; i--) {
+-          if (closedTabs[i].state.entries.some(containsDomain, this)) {
++          if (closedTabs[i].state.entries.some(aMatches)) {
+             closedTabs.splice(i, 1);
+             this._closedObjectsChanged = true;
+           }
+@@ -3219,13 +3236,13 @@ var SessionStoreInternal = {
+ 
+       for (let closedTabs of closedTabsLists) {
+         for (let i = closedTabs.length - 1; i >= 0; i--) {
+-          if (closedTabs[i].state.entries.some(containsDomain, this)) {
++          if (closedTabs[i].state.entries.some(aMatches)) {
+             closedTabs.splice(i, 1);
+           }
+         }
+       }
+       for (let j = openTabs.length - 1; j >= 0; j--) {
+-        if (openTabs[j].entries.some(containsDomain, this)) {
++        if (openTabs[j].entries.some(aMatches)) {
+           openTabs.splice(j, 1);
+           if (this._closedWindows[ix].selected > j) {
+             this._closedWindows[ix].selected--;
+@@ -4069,7 +4086,7 @@ var SessionStoreInternal = {
+     return JSON.stringify(tabState);
+   },
+ 
+-  setTabState(aTab, aState) {
++  setTabState(aTab, aState, aOptions = {}) {
+     // Remove the tab state from the cache.
+     // Note that we cannot simply replace the contents of the cache
+     // as |aState| can be an incomplete state that will be completed
+@@ -4111,7 +4128,7 @@ var SessionStoreInternal = {
+       this._windows[window.__SSi].tabs,
+       aTab._tPos
+     );
+-    this.restoreTab(aTab, tabState);
++    this.restoreTab(aTab, tabState, aOptions);
+ 
+     // Notify of changes to closed objects.
+     this._notifyOfClosedObjectsChange();

@@ -245,9 +245,24 @@ flag as `lifecycle.isolated` on the node, absent meaning `false`.
   url?:    string|null,   // absent or null clears it: a workspace or group has none
   icon?:   string|null,
   shares?: number[]|null, // a split's pane widths; absent or null clears them
-  local?:  boolean        // the address stays on this device (§3, addTab)
+  local?:  boolean,       // the address stays on this device (§3, addTab)
+  back?:   {url, name}[], // a tab's Back pages at `url`, nearest first
+  forward?: {url, name}[] // its Forward pages, as `back`
 }
 ```
+
+`back` and `forward` are a tab's trail (decision 2710), stored as
+`content.trail`: `{ url, by?, back?, forward? }`, where `url` is the address
+the lists were read at and `by` the device that read them. A write whose
+pages are all in the node's trail already keeps its `by`, so deleting a page
+leaves the rest the reader's; any other write records the writing device. A host reads a trail only while its `url` is the node's
+own, because a build that predates trails carries one unread through a
+navigation. Either list sent sets both, the one left out empty, and both
+empty removes the trail. Neither sent keeps the trail while `url` is the one
+the node holds and clears it when `url` changes, so `rename` and `setLocal`
+keep it. Each list holds at most six pages: more is refused with
+`trail_too_long`, a trail on anything but a tab with `not_a_tab`, and one
+with no `url` with `trail_without_url`, each an `invalid_argument`.
 
 `setContent` writes the **whole content group** — name, url, icon, a split's
 shares and the `local` mark — under one
@@ -639,9 +654,10 @@ the message. Every other code carries no `reason`. The reasons:
 | `visit_without_url` | a visit with an empty URL |
 | `shares_not_on_a_split`, `shares_count_mismatch`, `share_not_positive`, `shares_not_hundred` | split shares on a node that is not a split, one share per pane missing or extra, a share that is not a positive number, or shares that do not sum to 100 |
 | `local_without_url` | a `local` mark on a write with no address |
+| `trail_without_url`, `trail_too_long` | a tab's Back and Forward pages on a write with no address, or more than six pages either way (§3) |
 | `ttl_not_finite`, `expiry_out_of_range` | a pairing seal's `ttlMs` that is not finite, or one whose expiry passes `Number.MAX_SAFE_INTEGER` |
 | `paths_files_mismatch`, `file_not_bytes` | `sync`'s `paths` and `files` of different lengths, or a file that is not a `Uint8Array` |
-| `bad_auto_archive_choice`, `not_a_tab`, `not_archivable`, `agent_workspace`, `not_an_entry`, `wrong_id_count` | an idle-tab archive call the Archive refuses (§10) |
+| `bad_auto_archive_choice`, `not_a_tab`, `not_archivable`, `agent_workspace`, `not_an_entry`, `wrong_id_count` | an idle-tab archive call the Archive refuses (§10), or a trail on a node that is not a tab (§3) |
 | `no_tokens_requested` | a Kagi Privacy Pass token request for zero tokens (§12) |
 
 This holds for a

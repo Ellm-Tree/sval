@@ -95,6 +95,16 @@ final class PageStatesTests: XCTestCase {
         XCTAssertNil(PageStates(directory: directory).saved("tab"))
     }
 
+    /// A state keeps the addresses of its Back and Forward lists, on disk
+    /// too, for a page deleted from history to be found in it.
+    func testAStateKeepsItsPagesOnDisk() async {
+        let states = PageStates(directory: directory)
+        states.keep("tab", state: Data([1]), address: "b", isTab: true, isPrivate: false, pages: ["a", "c"])
+        await written(states)
+        XCTAssertEqual(states.saved("tab")?.pages, ["a", "c"])
+        XCTAssertEqual(PageStates(directory: directory).saved("tab")?.pages, ["a", "c"])
+    }
+
     func testAPinsStateStaysInMemory() async {
         let states = PageStates(directory: directory)
         states.keep(Browser.pinKey("guid", in: "workspace"), state: Data([1]), address: nil, isTab: false, isPrivate: false)

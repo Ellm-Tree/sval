@@ -161,19 +161,19 @@ add_task(async function the_confirm_lists_what_the_site_holds() {
           ["choices", "2"],
           ["exceptions", "1"],
           ["hiddenLines", "1"],
-        ],
-      ],
-      [
-        "this",
-        [
           ["history", "1"],
-          ["data", ""],
         ],
       ],
+      ["this", [["data", ""]]],
     ],
     "only the parts holding something, each in its group"
   );
   ok(ui.doc.querySelector(".sval-forget-foot"), "the foot line");
+  is(
+    ui.doc.querySelector(".sval-forget-foot").dataset.unsynced,
+    "true",
+    "which says what forgetting history leaves on other devices"
+  );
   is(forget.confirm().type, "danger", "in danger red");
   is(page.document.activeElement.id, "sval-blocking-dialog-cancel", "Cancel");
 

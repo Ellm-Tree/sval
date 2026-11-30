@@ -26,6 +26,7 @@ add_task(async function a_week_announced_just_before_quitting_reaches_a_peer() {
       places: history,
       storage,
       requestPass: () => {},
+      sessions: new FakeSessions(),
     });
     registerCleanupFunction(() => sync.stop());
     await sync.start();

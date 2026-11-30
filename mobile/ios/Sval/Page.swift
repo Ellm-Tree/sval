@@ -1114,11 +1114,12 @@ final class Page: NSObject, WKNavigationDelegate {
     }
 
     /// Puts back the state of a page let go (`WKWebView.interactionState`),
-    /// which loads its page. `address` is where that state is.
-    func restore(_ state: Any, at address: String?) {
+    /// which loads its page. `address` is where that state is, and `pages`
+    /// the addresses of its Back and Forward lists (`keptState`).
+    func restore(_ state: Any, at address: String?, pages: [String] = []) {
         if waitsForRules {
-            pendingRestore = (state, address)
-            waiting.append { [weak self] in self?.restore(state, at: address) }
+            pendingRestore = (state, address, pages)
+            waiting.append { [weak self] in self?.restore(state, at: address, pages: pages) }
             return
         }
         pendingRestore = nil
@@ -1142,17 +1143,26 @@ final class Page: NSObject, WKNavigationDelegate {
         return [list.currentItem, list.backItem, list.forwardItem].lazy.compactMap { $0 }.first { $0.url == url }
     }
 
-    /// The state a restore waits to put back, with its address.
-    private var pendingRestore: (state: Any, address: String?)?
+    /// The state a restore waits to put back, with its address and pages.
+    private var pendingRestore: (state: Any, address: String?, pages: [String])?
 
     /// The page's state to keep as it is let go or saved, with the address
-    /// it is at: the state it waits to restore, or nil while it has shown
-    /// nothing. The view's own state before then is an empty history,
-    /// which would replace the one the tab had.
-    var keptState: (state: Any, address: String?)? {
+    /// it is at and the addresses of its Back and Forward lists, which the
+    /// opaque state holds too: the state it waits to restore, or nil while
+    /// it has shown nothing. The view's own state before then is an empty
+    /// history, which would replace the one the tab had.
+    var keptState: (state: Any, address: String?, pages: [String])? {
         if let pendingRestore { return pendingRestore }
         guard view.backForwardList.currentItem != nil, let state = view.interactionState else { return nil }
-        return (state, view.url?.absoluteString)
+        return (state, view.url?.absoluteString, historyPages)
+    }
+
+    /// The addresses of the page's Back and Forward lists: the state's it
+    /// waits to restore, or WebKit's own.
+    var historyPages: [String] {
+        if let pendingRestore { return pendingRestore.pages }
+        let list = view.backForwardList
+        return (list.backList + list.forwardList).map(\.url.absoluteString)
     }
 
     /// Takes `blocker`'s rules. Until the blocker is `ready`, the page's

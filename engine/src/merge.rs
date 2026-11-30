@@ -1423,6 +1423,7 @@ mod tests {
             archived: None,
             shares: None,
             local: false,
+            trail: None,
             extra: Default::default(),
         };
         assert!(
@@ -1951,6 +1952,7 @@ mod tests {
             archived: None,
             shares: None,
             local: false,
+            trail: None,
             extra: Default::default(),
         };
         let b = Content {
@@ -1964,6 +1966,7 @@ mod tests {
             archived: None,
             shares: None,
             local: false,
+            trail: None,
             extra: Default::default(),
         };
 

@@ -182,6 +182,153 @@ add_task(async function a_node_becomes_a_real_lazy_tab_already_tagged() {
 });
 
 /**
+ * A node another device wrote with its trail opens with Back and Forward
+ * working, and a page of the trail no web page could open is left out of
+ * the tab's history.
+ */
+add_task(async function a_nodes_trail_restores_as_the_tabs_history() {
+  const { engine, addPeersTab } = await aShownWorkspace();
+  const id = await addPeersTab("Sign in", "https://example.com/?signin");
+  await engine.mutate({
+    kind: "setContent",
+    id,
+    name: "Sign in",
+    url: "https://example.com/?signin",
+    icon: null,
+    local: false,
+    back: [
+      { url: "https://example.org/?call", name: "Call" },
+      { url: "file:///etc/hosts", name: "Hosts" },
+      { url: "https://example.org/?lobby", name: "Lobby" },
+    ],
+    forward: [{ url: "https://example.com/?account", name: "Account" }],
+    now: Date.now(),
+  });
+
+  await restoreHere();
+  const tab = tabOf(id);
+  const loaded = BrowserTestUtils.browserLoaded(
+    tab.linkedBrowser,
+    false,
+    "https://example.com/?signin"
+  );
+  await selectTab(tab);
+  await within(loaded, 10_000, "the restored tab's load");
+
+  const history = tab.linkedBrowser.browsingContext.sessionHistory;
+  const urls = [];
+  for (let i = 0; i < history.count; i++) {
+    urls.push(history.getEntryAtIndex(i).URI.spec);
+  }
+  Assert.deepEqual(
+    urls,
+    [
+      "https://example.org/?lobby",
+      "https://example.org/?call",
+      "https://example.com/?signin",
+      "https://example.com/?account",
+    ],
+    "the trail's pages surround the node's, oldest first, the file left out"
+  );
+  is(history.index, 2, "the tab is at its node's page");
+
+  const back = BrowserTestUtils.waitForLocationChange(
+    gBrowser,
+    "https://example.org/?call"
+  );
+  gBrowser.goBack();
+  await within(back, 10_000, "going back to the trail's nearest page");
+});
+
+/**
+ * A tab opened with its node's trail and then taken to a new page writes the
+ * trail it came with behind the page it left, nearest first, six pages at
+ * most.
+ */
+add_task(async function a_restored_tab_writes_its_trail_behind_a_new_page() {
+  const { engine, addPeersTab } = await aShownWorkspace();
+  const here = "https://example.com/?trail-here";
+  const at = n => `https://example.org/?trail-${n}`;
+  const id = await addPeersTab("Here", here);
+  await engine.mutate({
+    kind: "setContent",
+    id,
+    name: "Here",
+    url: here,
+    icon: null,
+    local: false,
+    back: [1, 2, 3, 4, 5, 6].map(n => ({ url: at(n), name: `Page ${n}` })),
+    now: Date.now(),
+  });
+
+  await restoreHere();
+  const tab = tabOf(id);
+  const loaded = BrowserTestUtils.browserLoaded(tab.linkedBrowser, false, here);
+  await selectTab(tab);
+  await within(loaded, 10_000, "the restored tab's load");
+
+  const next = "https://example.com/?trail-next";
+  BrowserTestUtils.startLoadingURIString(tab.linkedBrowser, next);
+  await pageReady(tab.linkedBrowser, next);
+  let trail;
+  await TestUtils.waitForCondition(async () => {
+    await within(SvalPanel.observer.settled(), 10_000, "observer settling");
+    const content = (await nodes(engine))[id]?.content;
+    trail = content?.url === next ? content.trail : null;
+    return trail?.url === next;
+  }, "the node follows the tab to its new page");
+  Assert.deepEqual(
+    trail.back.map(step => step.url),
+    [here, at(1), at(2), at(3), at(4), at(5)],
+    "the page left, then the restored pages, six at most"
+  );
+  Assert.deepEqual(trail.forward ?? [], [], "and no page ahead");
+});
+
+/**
+ * A tab that stays on this device, as a tab in a call does, keeps a trail
+ * another device may have written, so the trail's pages open only where a
+ * web page could: the mark gives the tab's own address this device's
+ * authority and none of the trail's pages.
+ */
+add_task(async function a_local_tabs_trail_restores_as_another_devices() {
+  const { engine, addTab } = await aShownWorkspace();
+  const url = "https://example.com/?call";
+  const id = await addTab("Call", url, { local: true });
+  await engine.mutate({
+    kind: "setContent",
+    id,
+    name: "Call",
+    url,
+    icon: null,
+    local: true,
+    back: [
+      { url: "https://example.org/?lobby", name: "Lobby" },
+      { url: "file:///etc/hosts", name: "Hosts" },
+      { url: "about:config", name: "Config" },
+    ],
+    now: Date.now(),
+  });
+
+  await restoreHere();
+  const tab = tabOf(id);
+  const loaded = BrowserTestUtils.browserLoaded(tab.linkedBrowser, false, url);
+  await selectTab(tab);
+  await within(loaded, 10_000, "the restored tab's load");
+
+  const history = tab.linkedBrowser.browsingContext.sessionHistory;
+  const urls = [];
+  for (let i = 0; i < history.count; i++) {
+    urls.push(history.getEntryAtIndex(i).URI.spec);
+  }
+  Assert.deepEqual(
+    urls,
+    ["https://example.org/?lobby", url],
+    "the trail's local file and browser page are left out"
+  );
+});
+
+/**
  * The tree decides what a tab shows. A tab restored before it
  * loaded, whose node another device has since navigated, is pointed at the
  * node's address, still lazy. A tab that has loaded its page is left on it.

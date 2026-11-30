@@ -345,15 +345,40 @@ actor Syncer {
     private func merge(_ name: String, read: Read, key: Data) throws -> (SyncReport, (path: String, bytes: Data)?) {
         _ = try pass(name)
         history.merging(name)
+        let before = HistoryWeeks.isWeek(name) ? weekReads.visits(of: name, in: documents[name]!).visits : []
         let result = try documents[name]!.sync(
             key: key, deviceId: deviceId, workspace: name,
             files: read.files, now: clock.now(), shared: true)
         var report = try JSONDecoder().decode(SyncReport.self, from: Data(result.reportJson.utf8))
         clock.atLeast(report.ownWatermark)
         report.unreadable = read.unreadable
+        if !before.isEmpty { noteDeletedPages(name, before: before) }
         _ = try pass(name)
         guard let path = result.writePath, let bytes = result.writeBytes else { return (report, nil) }
         return (report, (path, bytes))
+    }
+
+    /// The pages another device's deletion took out of history here, since
+    /// `takeDeletedPages` last gave them.
+    private var deletedPages: Set<String> = []
+
+    /// Notes the pages whose visits in week `name` the merge just removed,
+    /// those another device deleted, that no week loaded holds a visit to
+    /// any more. A visit another device let go of past `visitsPerPage`
+    /// leaves its page in history.
+    private func noteDeletedPages(_ name: String, before: [Visit]) {
+        let after = Set(weekReads.visits(of: name, in: documents[name]!).visits.map(\.id))
+        let removed = Set(before.filter { !after.contains($0.id) }.map(\.url))
+        guard !removed.isEmpty else { return }
+        let held = Set(weeks().values.flatMap { $0.visits.map(\.url) })
+        deletedPages.formUnion(removed.subtracting(held))
+    }
+
+    /// The pages deleted on another device since the last call
+    /// (`noteDeletedPages`), each given once.
+    func takeDeletedPages() -> Set<String> {
+        defer { deletedPages = [] }
+        return deletedPages
     }
 
     /// A pass against this device's own copy, on its own disk.

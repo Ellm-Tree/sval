@@ -63,6 +63,8 @@ import {
   descendantIds,
   isUntouchedWorkspace,
   isWithin,
+  sameTrail,
+  trailOfNode,
   workspaceIds,
   workspaceOfNode,
 } from "moz-src:///browser/components/sval/SvalTree.sys.mjs";
@@ -135,6 +137,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
     "moz-src:///browser/components/sval/SvalWindowWorkspace.sys.mjs",
   isPeek: "moz-src:///browser/components/sval/SvalPeek.sys.mjs",
   REOPENED_DETAIL: "moz-src:///browser/components/sval/SvalPeek.sys.mjs",
+  SvalHistorySync: "moz-src:///browser/components/sval/SvalHistorySync.sys.mjs",
   SvalRestore: "moz-src:///browser/components/sval/SvalRestore.sys.mjs",
   SvalWebDriver: "moz-src:///browser/components/sval/SvalWebDriver.sys.mjs",
   SvalWorkspaceJar:
@@ -351,11 +354,68 @@ function pendingUrl(tab) {
 }
 
 /**
+ * The most pages a tab's trail holds each way, as the engine caps it
+ * (`TRAIL_MAX_STEPS`). Chrome syncs the same window
+ * (`kMaxSyncNavigationCount`).
+ */
+const TRAIL_MAX_STEPS = 6;
+
+/**
+ * `tab`'s Back and Forward lists as another device may open them, nearest
+ * page first: the pages within {@link TRAIL_MAX_STEPS} of the current one,
+ * less those whose address stays on this device (`syncableAddress`). A page
+ * in reader view is the article it shows, as the tab's own address is
+ * (`watchNavigation`).
+ *
+ * Both lists are empty while this device keeps no history, as Places keeps
+ * no visits then (`SvalHistorySync.historyStore`), so the write clears what
+ * the node held.
+ *
+ * @param {object} tab A Firefox tab.
+ * @returns {?{back: object[], forward: object[]}} each page `{url, name}`,
+ *   or null for a tab whose browser holds no session history to read.
+ */
+function trailOf(tab) {
+  const history = tab.linkedBrowser?.browsingContext?.sessionHistory;
+  if (!history) {
+    return null;
+  }
+  if (!lazy.SvalHistorySync.historyStore().enabled()) {
+    return { back: [], forward: [] };
+  }
+  const step = i => {
+    const entry = history.getEntryAtIndex(i);
+    const spec = entry.URI.spec;
+    const url = lazy.ReaderMode.getOriginalUrl(spec) ?? spec;
+    return syncableAddress(url) ? { url, name: entry.title || "" } : null;
+  };
+  const back = [];
+  for (
+    let i = history.index - 1;
+    i >= 0 && i >= history.index - TRAIL_MAX_STEPS;
+    i--
+  ) {
+    back.push(step(i));
+  }
+  const forward = [];
+  for (
+    let i = history.index + 1;
+    i < history.count && i <= history.index + TRAIL_MAX_STEPS;
+    i++
+  ) {
+    forward.push(step(i));
+  }
+  return { back: back.filter(Boolean), forward: forward.filter(Boolean) };
+}
+
+/**
  * How the observer reads and tags a real Firefox tab. Swappable as a whole so
  * the logic above it is testable without a browser window; production always
  * uses this one, and the browser-chrome test is what proves it.
  */
 const chromeTabAdapter = {
+  trailOf,
+
   /**
    * @param {object} tab A Firefox tab.
    * @returns {string|null} the tab's node id, or null when it carries none.
@@ -4885,7 +4945,7 @@ class SvalTabObserver {
     if (!id) {
       return;
     }
-    this.#committed.set(id, { url, name: title.trim() || undefined });
+    this.#committed.set(id, { url, name: title.trim() || undefined, tab });
     this.#titleHold.forget(id);
     this.#scheduleSync();
   }
@@ -4977,14 +5037,17 @@ class SvalTabObserver {
    *
    * @param {object} [options]
    * @param {boolean} [options.keepHeld] Leave held titles where they are.
-   * @returns {object[]} `{ id, url, name }` for each node a tab committed
-   *   for, either fact absent when nothing committed it.
+   * @returns {object[]} `{ id, url, name, trail }` for each node a tab
+   *   committed for, the first two absent when nothing committed them. The
+   *   trail is read here, so it is the tab's as of the flush, and is absent
+   *   for a tab with none to read (`trailOf`).
    */
   #takeChangedContent({ keepHeld = false } = {}) {
     const content = [];
-    for (const [id, { held, ...committed }] of this.#committed) {
+    for (const [id, { held, tab, ...committed }] of this.#committed) {
       if (!(keepHeld && held)) {
-        content.push({ id, ...committed });
+        const trail = tab && this.#adapter.trailOf?.(tab);
+        content.push({ id, ...committed, ...(trail ? { trail } : {}) });
         this.#committed.delete(id);
       }
     }
@@ -5036,7 +5099,7 @@ class SvalTabObserver {
   async #setContents(content) {
     const nodes = (await this.#engine.tree()).nodes ?? {};
     let changed = false;
-    for (const { id, url: committedUrl, name: title } of content) {
+    for (const { id, url: committedUrl, name: title, trail } of content) {
       const node = nodes[id];
       if (!node) {
         // The node went while the page was loading: the user closed the tab,
@@ -5046,7 +5109,11 @@ class SvalTabObserver {
       const held = node.content ?? {};
       const url = committedUrl ?? held.url ?? null;
       const name = title ?? (url === held.url ? (held.name ?? "") : "");
-      if (url === (held.url ?? null) && name === (held.name ?? "")) {
+      if (
+        url === (held.url ?? null) &&
+        name === (held.name ?? "") &&
+        (!trail || sameTrail(trail, trailOfNode(node)))
+      ) {
         continue;
       }
       try {
@@ -5057,6 +5124,7 @@ class SvalTabObserver {
           url,
           icon: held.icon ?? null,
           ...(this.#inCall(id) ? { local: true } : {}),
+          ...(trail && url ? trail : {}),
           now: this.#now(),
         });
       } catch (err) {

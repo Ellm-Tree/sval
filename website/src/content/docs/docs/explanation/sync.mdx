@@ -3,16 +3,18 @@ title: How sync works
 description: Sval syncs through a folder you choose, encrypted with a key only your devices have, and a one-time code brings that key to a new device.
 ---
 
-Sval syncs without an account. It syncs through any folder you choose. That
-can be a cloud folder like iCloud Drive, Dropbox, or OneDrive, a network
-drive, or a USB drive. Sval doesn't run a sync service.
+import Since from "../../../../components/docs/Since.astro";
+
+Sval syncs through any folder you choose, with no account and no sync
+service of Sval's. The folder can be in a cloud service such as iCloud Drive
+or Dropbox, or on a network drive or a USB drive of your own.
 
 ## The folder
 
-Each of your devices writes its changes to the folder. Each device also
-reads the other devices' changes from the folder. Whatever carries the
-folder between your devices carries your Workspaces too. That's your cloud
-service, your network, or you carrying the drive.
+Each of your devices writes changes to the folder and reads the other
+devices' changes from the folder. Whatever carries the folder between your
+devices carries your Workspaces too, whether your cloud service, your
+network, or you carrying the drive.
 
 Sval keeps its files in a folder called "sval" inside the folder you
 choose. Sval doesn't touch anything else in your folder.
@@ -48,9 +50,10 @@ See [Back up your sync key](/docs/how-to/sync/back-up-your-sync-key/).
 A new device can reach your folder, but it can't read the folder without
 the key. Adding a device is how the new device gets the key.
 
-One device shows a one-time code. Sval puts the key in the folder, locked
-with that code. You type the code on the other device. Sval on that device
-unlocks the key and starts syncing. The locked key then leaves the folder.
+One device shows a one-time code and puts the key in the folder, locked
+with the code. When you type the code on the new device, Sval unlocks the
+key on the new device and starts syncing, and the locked key leaves the
+folder.
 
 That's why both devices need the same folder before you start. It's also
 why the code can take a few minutes to reach the other device. The code
@@ -66,6 +69,19 @@ Favorites, history, and settings, which include your choices for each site
 and your blocking setup. New history goes to your sync folder at most once
 every 10 minutes, so it reaches your other devices later than your tabs do.
 History you delete leaves your sync folder at the next sync.
+
+<Since v="0.1.0-rc.11">
+
+A tab reaches your other devices with up to six of the tab's Back pages and
+six of the tab's Forward pages. Back takes you to the page that led to the
+tab's current one, and clearing your history clears the tab's Back and
+Forward pages too. A page you delete from your history goes from every tab's
+Back and Forward pages on every device, and from the closed tabs you can
+reopen on your computer. A visit another device hasn't synced yet stays on
+the other device when you delete or clear your history. Clearing This
+device's history leaves the visits your other devices made.
+
+</Since>
 
 Sval keeps a tab where you're using it when another device would take it
 from you:

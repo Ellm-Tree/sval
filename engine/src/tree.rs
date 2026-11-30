@@ -1015,6 +1015,7 @@ mod tests {
                 archived: None,
                 shares: None,
                 local: false,
+                trail: None,
                 extra: Default::default(),
             },
             content_at: 0,

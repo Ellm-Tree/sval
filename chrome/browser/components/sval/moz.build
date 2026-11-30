@@ -215,6 +215,7 @@ MOZ_SRC_FILES += [
     "SvalSecureDns.sys.mjs",
     "SvalSerialQueue.sys.mjs",
     "SvalSession.sys.mjs",
+    "SvalSessionPages.sys.mjs",
     "SvalSettingsRegistry.sys.mjs",
     "SvalSettingsSync.sys.mjs",
     "SvalSharedFolder.sys.mjs",

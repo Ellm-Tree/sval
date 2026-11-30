@@ -931,6 +931,7 @@ Object.assign(SvalPanel, {
       for (const nodeId of handOver.tabs) {
         this._modules.SvalAgentControl.markUserHistory(nodeId);
       }
+      first = [...first, ...this._trailClears(handOver.tabs)];
     }
     if (!targets.length || !(await this._applyMove(targets, { first }))) {
       return;
@@ -1327,6 +1328,38 @@ Object.assign(SvalPanel, {
     return outermostIds(nodes, [id].flat())
       .flatMap(each => [each, ...descendantIds(nodes, each)])
       .filter(each => nodes[each]?.kind === TAB);
+  },
+
+  /**
+   * The writes that empty the Back and Forward pages of `tabs`' nodes. A tab
+   * handed to an agent without the user's history comes back at its node's
+   * address alone, and a node's pages would restore that history.
+   *
+   * @param {string[]} tabs Tab node ids.
+   * @returns {object[]} `setContent` ops, one per node with pages.
+   */
+  _trailClears(tabs) {
+    const { trailOfNode } = this._modules.SvalTree;
+    const ops = [];
+    for (const id of tabs) {
+      const node = this._nodes[id];
+      const trail = node && trailOfNode(node);
+      if (!trail || (!trail.back.length && !trail.forward.length)) {
+        continue;
+      }
+      const { name = "", url, icon = null, local = false } = node.content;
+      ops.push({
+        kind: "setContent",
+        id,
+        name,
+        url,
+        icon,
+        local,
+        back: [],
+        forward: [],
+      });
+    }
+    return ops;
   },
 
   /**

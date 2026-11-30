@@ -109,6 +109,21 @@ pub struct OutlineRow {
     /// A split's pane widths, one percentage per pane in pane order
     /// (split-view spec §5.1); absent means equal widths.
     pub shares: Option<Vec<f64>>,
+    /// A tab's Back list, nearest page first, while it was read at `url`
+    /// (`Content::current_trail`).
+    #[uniffi(default)]
+    pub back: Vec<TrailStep>,
+    /// A tab's Forward list, as `back` is.
+    #[uniffi(default)]
+    pub forward: Vec<TrailStep>,
+}
+
+/// One page of a tab's Back or Forward list.
+#[derive(Clone, uniffi::Record)]
+#[cfg_attr(test, derive(Debug, PartialEq))]
+pub struct TrailStep {
+    pub url: String,
+    pub name: String,
 }
 
 /// One pin or pinned folder of [`SvalDocument::pins_all`].
@@ -664,7 +679,27 @@ fn outline_row(
             .map(|mark| mark.device.as_bytes().to_vec()),
         isolated: node.lifecycle.isolated,
         shares: node.content.shares.clone(),
+        back: trail_steps(node, |trail| &trail.back),
+        forward: trail_steps(node, |trail| &trail.forward),
     }
+}
+
+fn trail_steps(
+    node: &crate::types::Node,
+    list: impl Fn(&crate::types::Trail) -> &Vec<crate::types::Step>,
+) -> Vec<TrailStep> {
+    node.content
+        .current_trail()
+        .map(|trail| {
+            list(trail)
+                .iter()
+                .map(|step| TrailStep {
+                    url: step.url.clone(),
+                    name: step.name.clone(),
+                })
+                .collect()
+        })
+        .unwrap_or_default()
 }
 
 /// The directory in the shared folder that holds every file Sval keeps there
@@ -1432,6 +1467,38 @@ mod tests {
         let row = &desktop.outline()[0];
         assert_eq!(row.agent.as_deref(), Some("Claude Code"));
         assert_eq!(row.agent_device.as_deref(), Some(&DESKTOP[..]));
+    }
+
+    #[test]
+    fn a_tab_row_carries_its_trail_while_it_names_the_tabs_address() {
+        let desktop = SvalDocument::new();
+        let ops = r#"[{"kind":"addWorkspace","name":"W","id":"00000000-0000-0000-0000-000000000050"},
+                      {"kind":"addTab","parent":"00000000-0000-0000-0000-000000000050","name":"Sign in",
+                       "url":"https://accounts.example/","id":"00000000-0000-0000-0000-000000000051"},
+                      {"kind":"setContent","id":"00000000-0000-0000-0000-000000000051","name":"Sign in",
+                       "url":"https://accounts.example/",
+                       "back":[{"url":"https://meet.example/abc","name":"Call"}],
+                       "forward":[{"url":"https://accounts.example/done","name":"Done"}]}]"#;
+        desktop
+            .apply_batch(ops.into(), DESKTOP.to_vec(), 1_000.0)
+            .unwrap();
+        let row = &desktop.outline()[1];
+        let step = |url: &str, name: &str| TrailStep {
+            url: url.into(),
+            name: name.into(),
+        };
+        assert_eq!(row.back, vec![step("https://meet.example/abc", "Call")]);
+        assert_eq!(
+            row.forward,
+            vec![step("https://accounts.example/done", "Done")]
+        );
+
+        // A build that predates the trail carries it to another address.
+        let mut doc = desktop.doc().clone();
+        let tab = crate::ops::parse_id("00000000-0000-0000-0000-000000000051").unwrap();
+        doc.node_mut(tab).unwrap().content.url = Some("https://elsewhere.example/".into());
+        let row = &SvalDocument::holding(doc).outline()[1];
+        assert!(row.back.is_empty() && row.forward.is_empty());
     }
 
     /// A node of a kind a newer build wrote reaches the app under the name

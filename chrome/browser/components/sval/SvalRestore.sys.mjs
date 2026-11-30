@@ -22,8 +22,9 @@
  *
  * 2. *Sval materialises a tab from a node with `SessionStore.setTabState`*,
  *    the same public call `undoCloseTab` uses: create the tab with
- *    `createLazyBrowser`, then hand it a one-entry history. `restoreTab` puts
- *    a lazy tab in `TAB_LAZY_STATES` and restores it for real when its
+ *    `createLazyBrowser`, then hand it the node's page, with its trail
+ *    around it, as its history. `restoreTab` puts a lazy tab in
+ *    `TAB_LAZY_STATES` and restores it for real when its
  *    browser is inserted, which is when the user selects it, so restored tabs
  *    cost `<tab>` elements and no content processes. The node id travels in
  *    the state's `extData`, where `setCustomTabValue` keeps it, so the tab
@@ -39,6 +40,7 @@ import { SvalTabs } from "moz-src:///browser/components/sval/SvalTabs.sys.mjs";
 import {
   TAB,
   descendantIds,
+  trailOfNode,
 } from "moz-src:///browser/components/sval/SvalTree.sys.mjs";
 
 const lazy = {};
@@ -159,8 +161,30 @@ function restoreOf(node, userContextId) {
 }
 
 /**
- * The one-entry session state that restores a tree node's tab, or null for a
- * node whose tab may not restore (`restoreOf`).
+ * The session entry for one page of a node's trail, or null for a page no
+ * web page could open (`restoreOf`). A page is judged as another device's
+ * address whatever the node's `local` mark: the mark can come to a node
+ * after another device wrote its trail (`setLocal` keeps the trail), and
+ * this device's writer leaves its own unsyncable pages out of every trail.
+ *
+ * @param {{url: string, name: string}} step A page of a node's trail.
+ * @param {number} userContextId The jar of the node's workspace.
+ * @returns {?object}
+ */
+function stepEntry({ url, name }, userContextId) {
+  if (lazy.refusedAddress({ url, local: false })) {
+    return null;
+  }
+  const principal = restorePrincipal({ url, local: false }, userContextId);
+  return principal
+    ? { url, title: name || url, triggeringPrincipal_base64: principal }
+    : null;
+}
+
+/**
+ * The session state that restores a tree node's tab, its trail's pages
+ * around its own, or null for a node whose tab may not restore
+ * (`restoreOf`).
  *
  * @param {object} node A tab node from the document.
  * @param {string} id The node's id.
@@ -178,15 +202,21 @@ function tabState(node, id, userContextId, lastAccessed = null) {
     return null;
   }
   const { url, principal } = restore;
+  const { back, forward } = trailOfNode(node);
+  const steps = list =>
+    list.map(step => stepEntry(step, userContextId)).filter(Boolean);
+  const before = steps(back).reverse();
   return {
     entries: [
+      ...before,
       {
         url,
         title: node.content?.name || url,
         triggeringPrincipal_base64: principal,
       },
+      ...steps(forward),
     ],
-    index: 1,
+    index: before.length + 1,
     userContextId,
     ...(lastAccessed ? { lastAccessed } : {}),
     extData: { [SvalTabs.NODE_ID_KEY]: id },

@@ -387,6 +387,8 @@ run-if = ["os == 'mac'"]
 
 ["browser_sval_default_browser_prompt.js"]
 
+["browser_sval_deleted_page_leaves_tabs.js"]
+
 ["browser_sval_device_workspaces.js"]
 
 ["browser_sval_devtools_close.js"]
@@ -1030,6 +1032,8 @@ run-if = ["os == 'mac'"]
 ["browser_sval_tab_menu_favorite.js"]
 
 ["browser_sval_tab_move_state.js"]
+
+["browser_sval_tab_trail.js"]
 
 ["browser_sval_tabs.js"]
 

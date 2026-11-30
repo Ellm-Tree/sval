@@ -9,7 +9,7 @@
 
 use crate::failure::{Failure, Invalid, Reason};
 use crate::store::DeviceId;
-use crate::types::{Document, NodeId, NodeKind, Timestamp};
+use crate::types::{Document, NodeId, NodeKind, Step, TRAIL_MAX_STEPS, Timestamp};
 
 /// JS's `Number.MAX_SAFE_INTEGER` (`2^53 - 1`): the largest integer an `f64`
 /// represents exactly. A timestamp beyond it lost precision on the JS side,
@@ -454,6 +454,13 @@ pub(crate) enum Op {
         shares: Option<Vec<f64>>,
         #[serde(default, deserialize_with = "null_as_default")]
         local: bool,
+        /// A tab's Back and Forward lists at `url`, nearest page first. Left
+        /// out, the node keeps its trail while `url` is the one it holds
+        /// ([`Document::set_content`]).
+        #[serde(default)]
+        back: Option<Vec<Step>>,
+        #[serde(default)]
+        forward: Option<Vec<Step>>,
     },
     /// The `local` mark alone, address kept, for a node the host holds back
     /// for a reason other than its address. A change stamps
@@ -756,6 +763,8 @@ pub(crate) fn apply_op(
             icon,
             shares,
             local,
+            back,
+            forward,
         } => {
             let id = parse_id(&id)?;
             require_node(doc, id)?;
@@ -763,6 +772,11 @@ pub(crate) fn apply_op(
                 check_shares(doc, id, shares)?;
             }
             require_address_if_local(url.as_deref(), local)?;
+            let trail = (back.is_some() || forward.is_some())
+                .then(|| (back.unwrap_or_default(), forward.unwrap_or_default()));
+            if let Some((back, forward)) = &trail {
+                check_trail(doc, id, url.as_deref(), back, forward)?;
+            }
             // The mark follows the address: a write that sends
             // back the address the node holds keeps the node's mark, so one
             // another device wrote stays refused however it is re-sent.
@@ -771,6 +785,9 @@ pub(crate) fn apply_op(
                 _ => local,
             };
             doc.set_content(id, name, url, icon, shares, local, by, now);
+            if let Some((back, forward)) = trail {
+                doc.set_trail(id, back, forward, by);
+            }
             Ok(Applied::default())
         }
         Op::SetLocal { id, local } => {
@@ -955,6 +972,35 @@ fn check_shares(doc: &Document, id: NodeId, shares: &[f64]) -> Result<(), Failur
         return Err(Invalid::new(
             Reason::SharesNotHundred,
             format!("shares must sum to 100, got {total}"),
+        )
+        .into());
+    }
+    Ok(())
+}
+
+/// A trail goes on a tab with an address, and holds at most
+/// [`TRAIL_MAX_STEPS`] pages each way.
+fn check_trail(
+    doc: &Document,
+    id: NodeId,
+    url: Option<&str>,
+    back: &[Step],
+    forward: &[Step],
+) -> Result<(), Failure> {
+    if doc.node(id).is_none_or(|n| n.kind != NodeKind::Tab) {
+        return Err(Invalid::new(Reason::NotATab, format!("only a tab has a trail: {id}")).into());
+    }
+    if url.is_none() && !(back.is_empty() && forward.is_empty()) {
+        return Err(Invalid::new(
+            Reason::TrailWithoutUrl,
+            "only a tab with an address has a trail",
+        )
+        .into());
+    }
+    if back.len() > TRAIL_MAX_STEPS || forward.len() > TRAIL_MAX_STEPS {
+        return Err(Invalid::new(
+            Reason::TrailTooLong,
+            format!("a trail holds at most {TRAIL_MAX_STEPS} pages each way"),
         )
         .into());
     }
@@ -1726,6 +1772,150 @@ mod tests {
             "{err:?}"
         );
         assert!(!doc.node(parse_id(ws).unwrap()).unwrap().content.local);
+    }
+
+    #[test]
+    fn a_trail_follows_the_address_it_was_read_at() {
+        let device = [1; 16];
+        let ws = "00000000-0000-0000-0000-000000000001";
+        let tab = "00000000-0000-0000-0000-000000000002";
+        let mut doc = Document::new();
+        let ops = serde_json::json!([
+            { "kind": "addWorkspace", "name": "W", "id": ws },
+            { "kind": "addTab", "parent": ws, "name": "Call",
+              "url": "https://meet.example/abc", "id": tab },
+        ]);
+        apply_batch(&mut doc, &ops.to_string(), &device, 10.0).unwrap();
+        let tab_id = parse_id(tab).unwrap();
+        let trail_of = |doc: &Document| doc.node(tab_id).unwrap().content.trail.clone();
+
+        let navigate = serde_json::json!([{ "kind": "setContent", "id": tab,
+            "name": "Sign in", "url": "https://accounts.example/",
+            "back": [{ "url": "https://meet.example/abc", "name": "Call" }] }]);
+        apply_batch(&mut doc, &navigate.to_string(), &device, 20.0).unwrap();
+        let trail = trail_of(&doc).unwrap();
+        assert_eq!(trail.url, "https://accounts.example/");
+        assert_eq!(trail.back.len(), 1);
+        assert_eq!(trail.back[0].name, "Call");
+        assert!(trail.forward.is_empty());
+        assert_eq!(doc.node(tab_id).unwrap().content_at, 20);
+
+        let rename = serde_json::json!([{ "kind": "rename", "id": tab, "name": "Account" }]);
+        apply_batch(&mut doc, &rename.to_string(), &device, 30.0).unwrap();
+        assert_eq!(trail_of(&doc), Some(trail.clone()), "a rename keeps it");
+
+        let retitle = serde_json::json!([{ "kind": "setContent", "id": tab,
+            "name": "Signed in", "url": "https://accounts.example/" }]);
+        apply_batch(&mut doc, &retitle.to_string(), &device, 40.0).unwrap();
+        assert_eq!(
+            trail_of(&doc),
+            Some(trail),
+            "a write at the same address that sends none keeps it"
+        );
+
+        let elsewhere = serde_json::json!([{ "kind": "setContent", "id": tab,
+            "name": "Other", "url": "https://other.example/" }]);
+        apply_batch(&mut doc, &elsewhere.to_string(), &device, 50.0).unwrap();
+        assert_eq!(trail_of(&doc), None, "a new address with none clears it");
+
+        apply_batch(&mut doc, &navigate.to_string(), &device, 60.0).unwrap();
+        let cleared = serde_json::json!([{ "kind": "setContent", "id": tab,
+            "name": "Sign in", "url": "https://accounts.example/",
+            "back": [], "forward": [] }]);
+        apply_batch(&mut doc, &cleared.to_string(), &device, 70.0).unwrap();
+        assert_eq!(trail_of(&doc), None, "both lists empty clears it");
+    }
+
+    #[test]
+    fn a_trail_belongs_to_the_device_that_read_it() {
+        let (reader, other) = ([1; 16], [2; 16]);
+        let ws = "00000000-0000-0000-0000-000000000001";
+        let tab = "00000000-0000-0000-0000-000000000002";
+        let mut doc = Document::new();
+        let ops = serde_json::json!([
+            { "kind": "addWorkspace", "name": "W", "id": ws },
+            { "kind": "addTab", "parent": ws, "name": "T", "url": "https://t.example/", "id": tab },
+            { "kind": "setContent", "id": tab, "name": "T", "url": "https://t.example/",
+              "back": [{ "url": "https://a.example/", "name": "A" },
+                       { "url": "https://b.example/", "name": "B" }] },
+        ]);
+        apply_batch(&mut doc, &ops.to_string(), &reader, 10.0).unwrap();
+        let tab_id = parse_id(tab).unwrap();
+        let by = |doc: &Document| doc.node(tab_id).unwrap().content.trail.as_ref().unwrap().by;
+        assert_eq!(by(&doc), Some(DeviceId::from_bytes(reader)));
+
+        let rename = serde_json::json!([{ "kind": "rename", "id": tab, "name": "Renamed" }]);
+        apply_batch(&mut doc, &rename.to_string(), &other, 20.0).unwrap();
+        assert_eq!(
+            by(&doc),
+            Some(DeviceId::from_bytes(reader)),
+            "a rename keeps it"
+        );
+
+        let dropped = serde_json::json!([{ "kind": "setContent", "id": tab, "name": "Renamed",
+            "url": "https://t.example/", "back": [{ "url": "https://b.example/", "name": "B" }] }]);
+        apply_batch(&mut doc, &dropped.to_string(), &other, 30.0).unwrap();
+        assert_eq!(
+            by(&doc),
+            Some(DeviceId::from_bytes(reader)),
+            "a page deleted from it keeps the rest the reader's"
+        );
+
+        let read = serde_json::json!([{ "kind": "setContent", "id": tab, "name": "Renamed",
+            "url": "https://t.example/", "back": [{ "url": "https://c.example/", "name": "C" }] }]);
+        apply_batch(&mut doc, &read.to_string(), &other, 40.0).unwrap();
+        assert_eq!(
+            by(&doc),
+            Some(DeviceId::from_bytes(other)),
+            "a new page is the writer's"
+        );
+    }
+
+    #[test]
+    fn a_trail_is_refused_off_a_tab_without_an_address_or_past_its_cap() {
+        let device = [1; 16];
+        let ws = "00000000-0000-0000-0000-000000000001";
+        let tab = "00000000-0000-0000-0000-000000000002";
+        let mut doc = Document::new();
+        let ops = serde_json::json!([
+            { "kind": "addWorkspace", "name": "W", "id": ws },
+            { "kind": "addTab", "parent": ws, "name": "T", "url": "https://t.example/", "id": tab },
+        ]);
+        apply_batch(&mut doc, &ops.to_string(), &device, 10.0).unwrap();
+        let step = serde_json::json!({ "url": "https://s.example/", "name": "S" });
+        let full: Vec<_> = (0..TRAIL_MAX_STEPS).map(|_| step.clone()).collect();
+        let over: Vec<_> = (0..=TRAIL_MAX_STEPS).map(|_| step.clone()).collect();
+
+        let at_cap = serde_json::json!([{ "kind": "setContent", "id": tab, "name": "T",
+            "url": "https://t.example/", "back": full, "forward": full }]);
+        apply_batch(&mut doc, &at_cap.to_string(), &device, 20.0).unwrap();
+
+        let before = doc.to_json().unwrap();
+        for (op, reason) in [
+            (
+                serde_json::json!({ "kind": "setContent", "id": ws, "name": "W", "back": [step] }),
+                Reason::NotATab,
+            ),
+            (
+                serde_json::json!({ "kind": "setContent", "id": tab, "name": "T", "back": [step] }),
+                Reason::TrailWithoutUrl,
+            ),
+            (
+                serde_json::json!({ "kind": "setContent", "id": tab, "name": "T",
+                    "url": "https://t.example/", "back": over }),
+                Reason::TrailTooLong,
+            ),
+            (
+                serde_json::json!({ "kind": "setContent", "id": tab, "name": "T",
+                    "url": "https://t.example/", "forward": over }),
+                Reason::TrailTooLong,
+            ),
+        ] {
+            let batch = serde_json::json!([op]).to_string();
+            let err = apply_batch(&mut doc, &batch, &device, 30.0).unwrap_err();
+            assert_eq!(err.reason, Some(reason), "{op}: {err:?}");
+            assert_eq!(doc.to_json().unwrap(), before, "{op}");
+        }
     }
 
     #[test]

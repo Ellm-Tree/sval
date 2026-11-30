@@ -494,14 +494,44 @@ extension AppModel {
     /// Records where a tab's page went, so every device shows the tab at its
     /// new address and title. A title the page sets soon after its last
     /// is held back (`TitleHold`).
-    func followNavigation(tabId: String, url: URL, title: String, isPrivate pagePrivate: Bool) async {
+    func followNavigation(tabId: String, url: URL, title: String, trail: BorrowedTrail?,
+                          isPrivate pagePrivate: Bool) async {
         // A private page whose tab has left the session writes nowhere:
         // its address would otherwise go to the synced tree.
         if pagePrivate, !isPrivate(tabId) { return }
-        guard let row = row(tabId), ["http", "https"].contains(url.scheme ?? ""),
-              let name = Self.navigationName(row, url: url, title: title, holds: TitleHold.shared,
-                                             holdsBack: !isPrivate(tabId)) else { return }
-        await edit(Self.content(row, name: name, url: url.absoluteString))
+        guard let row = row(tabId), ["http", "https"].contains(url.scheme ?? "") else { return }
+        let address = url.absoluteString
+        let named = Self.navigationName(row, url: url, title: title, holds: TitleHold.shared,
+                                        holdsBack: !isPrivate(tabId))
+        // A step back or forward to a page of the same address and title
+        // still moves the lists.
+        let moved = trail.map { row.url != address || $0 != BorrowedTrail(back: row.back, forward: row.forward) }
+        guard let name = named ?? (moved == true ? row.name : nil) else { return }
+        var op = Self.content(row, name: name, url: address)
+        if let trail {
+            op["back"] = trail.back.map { ["url": $0.url, "name": $0.name] }
+            op["forward"] = trail.forward.map { ["url": $0.url, "name": $0.name] }
+        }
+        await edit(op)
+    }
+
+    /// Drops the page at `url` from every tab's Back and Forward lists, as a
+    /// page deleted from history goes from every device's
+    /// (`SvalHistorySync`'s `clearTrails` on the desktop).
+    func dropFromTrails(_ url: String) async {
+        let ops = rows.compactMap { row -> [String: Any]? in
+            guard let address = row.url,
+                  row.back.contains(where: { $0.url == url }) || row.forward.contains(where: { $0.url == url })
+            else { return nil }
+            let kept = { (steps: [TrailStep]) in
+                steps.filter { $0.url != url }.map { ["url": $0.url, "name": $0.name] }
+            }
+            var op = Self.content(row, name: row.name, url: address)
+            op["back"] = kept(row.back)
+            op["forward"] = kept(row.forward)
+            return op
+        }
+        if !ops.isEmpty { await edit(ops) }
     }
 
     /// The name tab `row` is written with now that its page is at `url`,

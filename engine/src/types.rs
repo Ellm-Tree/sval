@@ -346,8 +346,61 @@ pub struct Content {
     /// the profile copy.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub local: bool,
+    /// A tab's Back and Forward lists around its page, so another device
+    /// opens the tab with Back working. Content, because a navigation writes
+    /// it with the address it moves to. Absent on every other kind, and on a
+    /// tab with neither list.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub trail: Option<Trail>,
     #[serde(flatten)]
     pub extra: BTreeMap<String, serde_json::Value>,
+}
+
+/// The most pages a [`Trail`] holds each way. Every navigation rewrites the
+/// workspace document, so the cap bounds what each tab adds to it.
+pub const TRAIL_MAX_STEPS: usize = 6;
+
+/// A tab's Back and Forward lists, nearest page first.
+///
+/// `url` is the address the lists were read at. A build that predates the
+/// trail carries it in [`Content::extra`] through a navigation, so a trail
+/// counts only while `url` is the address its content holds
+/// ([`Content::current_trail`]).
+///
+/// `extra` holds fields a newer build wrote here, so they travel with the
+/// rest (rule 6).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Trail {
+    pub url: String,
+    /// The device whose tab the lists were read from, so a clear of that
+    /// device's history finds them whoever writes the content group next.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub by: Option<crate::store::DeviceId>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub back: Vec<Step>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub forward: Vec<Step>,
+    #[serde(flatten)]
+    pub extra: BTreeMap<String, serde_json::Value>,
+}
+
+/// One page of a [`Trail`]: its address and its title.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Step {
+    pub url: String,
+    #[serde(default)]
+    pub name: String,
+    #[serde(flatten)]
+    pub extra: BTreeMap<String, serde_json::Value>,
+}
+
+impl Content {
+    /// The trail, while it was read at the address this content holds.
+    pub fn current_trail(&self) -> Option<&Trail> {
+        self.trail
+            .as_ref()
+            .filter(|trail| self.url.as_deref() == Some(trail.url.as_str()))
+    }
 }
 
 /// The facts of one visit that its node id cannot be turned back into: when
@@ -1090,6 +1143,11 @@ impl Document {
     /// `extra` is carried over. It holds fields a newer build wrote to this
     /// group, which a host cannot name and must not drop.
     ///
+    /// The [`Content::trail`] follows the address: kept while `url` is the
+    /// one the node holds, and cleared when it changes, since a tab's Back
+    /// list belongs to the page it was read at. [`Self::set_trail`] writes
+    /// one.
+    ///
     /// As in [`Self::rename`], `placement` and `lifecycle` are left
     /// **byte-identical**, timestamps included, and it is a no-op if `id`
     /// isn't a node here.
@@ -1107,12 +1165,51 @@ impl Document {
     ) {
         if let Some(node) = self.node_mut(id) {
             node.content.name = name.into();
+            if node.content.url != url {
+                node.content.trail = None;
+            }
             node.content.url = url;
             node.content.icon = icon;
             node.content.shares = shares;
             node.content.local = local;
             node.content_at = now;
             node.content_by = Some(by);
+        }
+    }
+
+    /// Sets the [`Content::trail`] of `id` to `back` and `forward`, read at
+    /// the address the node holds, and leaves the stamp alone: the
+    /// [`Self::set_content`] it goes with stamps the group. Both empty
+    /// removes the trail. A no-op if `id` isn't a node here or holds no
+    /// address.
+    ///
+    /// `by` is recorded as the trail's [`Trail::by`], unless every page sent
+    /// is one the node's trail already holds: a page deleted from it keeps
+    /// the rest as the device that read them.
+    pub fn set_trail(
+        &mut self,
+        id: NodeId,
+        back: Vec<Step>,
+        forward: Vec<Step>,
+        by: crate::store::DeviceId,
+    ) {
+        if let Some(node) = self.node_mut(id) {
+            let held = node.content.current_trail();
+            let kept = |steps: &[Step], from: &[Step]| steps.iter().all(|step| from.contains(step));
+            let by = match held {
+                Some(held) if kept(&back, &held.back) && kept(&forward, &held.forward) => held.by,
+                _ => Some(by),
+            };
+            node.content.trail = match &node.content.url {
+                Some(url) if !(back.is_empty() && forward.is_empty()) => Some(Trail {
+                    url: url.clone(),
+                    by,
+                    back,
+                    forward,
+                    extra: BTreeMap::new(),
+                }),
+                _ => None,
+            };
         }
     }
 
@@ -1573,6 +1670,7 @@ pub(crate) mod test_support {
                 archived: None,
                 shares: None,
                 local: false,
+                trail: None,
                 extra: BTreeMap::new(),
             },
             content_at: 0,
@@ -1733,6 +1831,7 @@ pub(crate) mod test_support {
                     archived: None,
                     shares: None,
                     local: false,
+                    trail: None,
                     extra: BTreeMap::new(),
                 },
                 content_at: 0,
@@ -1786,6 +1885,7 @@ pub(crate) mod test_support {
                         archived: None,
                         shares: None,
                         local: false,
+                        trail: None,
                         extra: BTreeMap::new(),
                     },
                     content_at: 0,
@@ -1970,6 +2070,7 @@ pub(crate) mod test_support {
                             archived: None,
                             shares: None,
                             local: false,
+                            trail: None,
                             extra: BTreeMap::new(),
                         },
                         content_at: PUBLISHED_AT + 1,
@@ -2955,6 +3056,32 @@ mod tests {
         assert_eq!(
             doc.node(tab).unwrap().content.extra["from_a_newer_build"],
             serde_json::json!(true)
+        );
+    }
+
+    #[test]
+    fn a_trail_an_older_build_carried_to_another_address_does_not_count() {
+        // A build that predates the trail keeps it in `extra` when it
+        // navigates, so the content can name an address the trail was not
+        // read at.
+        let json = serde_json::json!({
+            "name": "Other",
+            "url": "https://other.example/",
+            "trail": {
+                "url": "https://accounts.example/",
+                "back": [{ "url": "https://meet.example/abc", "name": "Call", "from_a_newer_build": 1 }]
+            }
+        });
+        let content: Content = serde_json::from_value(json.clone()).unwrap();
+        assert!(content.trail.is_some());
+        assert_eq!(content.current_trail(), None);
+        assert_eq!(serde_json::to_value(&content).unwrap(), json, "round trip");
+
+        let mut at_its_address = content;
+        at_its_address.url = Some("https://accounts.example/".into());
+        assert_eq!(
+            at_its_address.current_trail().unwrap().back[0].url,
+            "https://meet.example/abc"
         );
     }
 

@@ -348,9 +348,12 @@ placement. A 34-inch monitor has room to leave open what a laptop folds away.
   somebody else's (§5.4). A host supplies it, exactly as it supplies ids and
   timestamps — the engine knows no identity of its own (§8.4).
 - `icon` is an optional emoji on workspaces and groups. Tabs use the site favicon.
-- **A tab's back and forward history stays on the device.** Session restore
-  keeps it while the tab's address matches its node (decision 0050). Syncing
-  it is designed and not built (§15).
+- **A tab's node carries six pages of its Back and Forward history** each
+  way, as `content.trail`, beside the address they were read at (decision
+  2710). A tab opening from its node takes them as its history. A tab already
+  showing a page keeps its own, which session restore keeps while the tab's
+  address matches its node (decision 0050). Clearing history clears them
+  (history-sync spec §4.2).
 - **Scroll position does not sync.** Explicitly decided.
 - **Form data does not sync.** Explicitly decided.
 
@@ -2418,7 +2421,6 @@ key and a lost device.
 This spec designs these, and no code provides them. Each names the section
 that designs it.
 
-- Syncing a tab's back and forward history (§5.1)
 - A virtualized panel that draws only the rows on screen (§10.4, §13 item 11)
 - Panel placement beyond left and right (§5.6)
 - Developer ID signing and notarisation on macOS, and the platform grants

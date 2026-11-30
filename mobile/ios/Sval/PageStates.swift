@@ -19,6 +19,10 @@ final class PageStates {
         let address: String?
         /// A pin's saved page as its page was let go (`Page.savedPage`).
         var savedPage: URL?
+        /// The addresses of the state's Back and Forward lists
+        /// (`Page.historyPages`), which WebKit's opaque state gives no
+        /// way to read.
+        var pages: [String] = []
     }
 
     /// The most tab states kept on disk, the oldest written going first:
@@ -43,24 +47,26 @@ final class PageStates {
 
     /// Keeps the state of a page let go for `id`, and on disk when it is a
     /// tab's that isn't private.
-    func keep(_ id: String, state: Any, address: String?, isTab: Bool, isPrivate: Bool, savedPage: URL? = nil) {
-        held[id] = Saved(state: state, address: address, savedPage: savedPage)
+    func keep(_ id: String, state: Any, address: String?, isTab: Bool, isPrivate: Bool, savedPage: URL? = nil,
+              pages: [String] = []) {
+        held[id] = Saved(state: state, address: address, savedPage: savedPage, pages: pages)
         guard let data = Self.onDisk(state, isTab: isTab, isPrivate: isPrivate) else {
             written[id] = nil
             disk.remove(id)
             return
         }
-        write(id, data, address: address)
+        write(id, data, address: address, pages: pages)
     }
 
     /// Writes the state of tab `id`'s live page, unless it is unchanged
     /// since its last write or kept off the disk. Returns whether it was
     /// written.
     @discardableResult
-    func save(_ id: String, state: Any, address: String?, isTab: Bool, isPrivate: Bool) -> Bool {
+    func save(_ id: String, state: Any, address: String?, isTab: Bool, isPrivate: Bool,
+              pages: [String] = []) -> Bool {
         guard let data = Self.onDisk(state, isTab: isTab, isPrivate: isPrivate),
               written[id] != Self.digest(data) else { return false }
-        write(id, data, address: address)
+        write(id, data, address: address, pages: pages)
         return true
     }
 
@@ -72,9 +78,9 @@ final class PageStates {
         return state as? Data
     }
 
-    private func write(_ id: String, _ data: Data, address: String?) {
+    private func write(_ id: String, _ data: Data, address: String?, pages: [String]) {
         written[id] = Self.digest(data)
-        disk.write(id, Disk.Stored(state: data, address: address))
+        disk.write(id, Disk.Stored(state: data, address: address, pages: pages))
     }
 
     private static func digest(_ data: Data) -> Int {
@@ -86,7 +92,7 @@ final class PageStates {
     /// The state kept for `id`, from memory or disk.
     func saved(_ id: String) -> Saved? {
         if let saved = held[id] { return saved }
-        return disk.read(id).map { Saved(state: $0.state, address: $0.address) }
+        return disk.read(id).map { Saved(state: $0.state, address: $0.address, pages: $0.pages ?? []) }
     }
 
     /// The state kept for `id`, for a page made for it. The memory's copy
@@ -141,6 +147,7 @@ private final class Disk: @unchecked Sendable {
     struct Stored: Codable {
         let state: Data
         let address: String?
+        var pages: [String]?
     }
 
     private let directory: URL
