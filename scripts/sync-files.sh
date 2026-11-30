@@ -34,23 +34,22 @@ echo "==> Syncing chrome files"
 # removed. Without that, a deleted or renamed file stays in the tree and keeps
 # being built, and a staged engine artifact that has since been removed keeps
 # the stub below from being written.
+#
+# The copy and the comparison each run as one process, because MSYS2 on
+# Windows takes tens of milliseconds to start each one: a process per file
+# made this step take minutes there. tar's -m gives each file the time of
+# the copy, as cp does, so the build sees every synced file as new.
 MANIFEST="$SRC/.sval-synced-files"
 copied="$(mktemp)"
 ( cd "$REPO_ROOT/chrome" && find . -type f ! -name '.gitkeep' -print ) |
-while IFS= read -r rel; do
-  rel="${rel#./}"
-  dest="$SRC/$rel"
-  mkdir -p "$(dirname "$dest")"
-  cp "$REPO_ROOT/chrome/$rel" "$dest"
-  echo "$rel" >> "$copied"
-done
+  sed 's|^\./||' | LC_ALL=C sort > "$copied"
+( cd "$REPO_ROOT/chrome" && tar -cf - -T - ) < "$copied" |
+  ( cd "$SRC" && tar -xmf - )
 if [[ -f "$MANIFEST" ]]; then
   while IFS= read -r rel; do
-    if ! grep -qxF -- "$rel" "$copied"; then
-      echo "    removing $rel (no longer in chrome/)"
-      rm -f "$SRC/$rel"
-    fi
-  done < "$MANIFEST"
+    echo "    removing $rel (no longer in chrome/)"
+    rm -f "$SRC/$rel"
+  done < <(LC_ALL=C sort "$MANIFEST" | LC_ALL=C comm -23 - "$copied")
 fi
 mv -f "$copied" "$MANIFEST"
 

@@ -36,8 +36,28 @@ git -C "$SRC" clean -fd -e 'objdir-*' -e mozconfig
 
 "$REPO_ROOT/scripts/sync-files.sh"
 
+# Runs the command before `--` in $SRC over the paths after it, 100 at a
+# time. MSYS2 on Windows takes tens of milliseconds to start each process,
+# so one per path made a long list take minutes there. Bash starts each batch
+# itself: xargs's own fork fails at random under MSYS2
+# ("child_info_fork::abort"). A hundred paths keep a command line well inside
+# the 32767 characters Windows allows a process.
+in_batches() {
+  local command=() i
+  while [[ "$1" != "--" ]]; do
+    command+=("$1")
+    shift
+  done
+  shift
+  local paths=("$@")
+  for ((i = 0; i < ${#paths[@]}; i += 100)); do
+    (cd "$SRC" && "${command[@]}" -- "${paths[@]:i:100}")
+  done
+}
+
 applied=0
 touched_files=()
+applied_patches=()
 while IFS= read -r line; do
   [[ -z "${line// }" || "$line" == \#* ]] && continue
   patch_file="$REPO_ROOT/patches/$line"
@@ -47,6 +67,7 @@ while IFS= read -r line; do
   fi
   if [[ "$line" == *.delete ]]; then
     echo "==> Deleting $line"
+    listed=()
     while IFS= read -r path; do
       [[ -z "${path// }" || "$path" == \#* ]] && continue
       if [[ ! -e "$SRC/$path" && ! -L "$SRC/$path" ]]; then
@@ -55,15 +76,31 @@ while IFS= read -r line; do
         echo "  update the list, or drop the line if the file is gone." >&2
         exit 1
       fi
-      rm -f "$SRC/$path"
-      # A directory left empty goes too, as `git apply` removes one when a
-      # patch deletes its last file.
-      dir="$(dirname "$path")"
-      while [[ "$dir" != "." ]] && rmdir "$SRC/$dir" 2>/dev/null; do
-        dir="$(dirname "$dir")"
-      done
-      touched_files+=("$path")
+      listed+=("$path")
     done < "$patch_file"
+    if [[ ${#listed[@]} -gt 0 ]]; then
+      in_batches rm -f -- "${listed[@]}"
+      # A directory left empty goes too, as `git apply` removes one when a
+      # patch deletes its last file. Every directory above a deleted file is
+      # tried, deepest first, so a parent is tried once its children are
+      # gone; rmdir leaves a directory that still holds anything, and goes
+      # on to the rest of its batch.
+      emptied=()
+      while IFS= read -r dir; do
+        emptied+=("$dir")
+      done < <(for path in "${listed[@]}"; do
+        dir="$path"
+        while [[ "$dir" == */* ]]; do
+          dir="${dir%/*}"
+          slashes="${dir//[^\/]/}"
+          printf '%d\t%s\n' "${#slashes}" "$dir"
+        done
+      done | LC_ALL=C sort -u | LC_ALL=C sort -t $'\t' -k1,1nr | cut -f2-)
+      if [[ ${#emptied[@]} -gt 0 ]]; then
+        in_batches rmdir -- "${emptied[@]}" 2>/dev/null || true
+      fi
+      touched_files+=("${listed[@]}")
+    fi
     applied=$((applied + 1))
     continue
   fi
@@ -96,14 +133,21 @@ while IFS= read -r line; do
     exit 1
   fi
   applied=$((applied + 1))
-  # The paths come from the "diff --git" headers because `git apply
-  # --numstat` needs them to exist relative to the current directory, and they
-  # are relative to $SRC. Collected across the series, they give the count of
-  # distinct Mozilla files, which patches share.
+  applied_patches+=("$patch_file")
+done < "$SERIES"
+
+# The paths come from the "diff --git" headers because `git apply
+# --numstat` needs them to exist relative to the current directory, and they
+# are relative to $SRC. Collected across the series, they give the count of
+# distinct Mozilla files, which patches share. sed reads them 100 patches at
+# a time, for the reasons `in_batches` gives.
+if [[ ${#applied_patches[@]} -gt 0 ]]; then
   while IFS= read -r path; do
     touched_files+=("$path")
-  done < <(sed -n 's|^diff --git a/\(.*\) b/.*|\1|p' "$patch_file")
-done < "$SERIES"
+  done < <(for ((i = 0; i < ${#applied_patches[@]}; i += 100)); do
+    sed -n 's|^diff --git a/\(.*\) b/.*|\1|p' "${applied_patches[@]:i:100}"
+  done)
+fi
 
 if [[ ${#touched_files[@]} -gt 0 ]]; then
   surface=$(printf '%s\n' "${touched_files[@]}" | sort -u | wc -l | tr -d ' ')
