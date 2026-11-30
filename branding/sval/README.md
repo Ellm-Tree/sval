@@ -36,7 +36,8 @@ differently on every run.
 
 It produces (see the script for the exact list):
 
-- PNGs: the toolbar and window icons (`default*.png`), the Windows Visual
+- PNGs: the toolbar and window icons (`default*.png`, 16 to 256 px, which the
+  Linux packages also install into the hicolor icon theme), the Windows Visual
   Elements tiles, the About-dialog logos, every `msix/Assets/*.png`, the
   iPhone app icon's three layers (`ios/*.png`),
   `content/about.png` and the DMG window background (`background.png`, 144 dpi)
@@ -62,7 +63,8 @@ It produces (see the script for the exact list):
   `.background` and `.VolumeIcon.icns`, which Finder shows when
   `AppleShowAllFiles` is on, sit inside it in the right-hand bleed, so no
   Finder setting produces a scrollbar
-- The SVGs shipped as SVG: `content/about-logo.svg`, `content/document_pdf.svg`,
+- The SVGs shipped as SVG: `default.svg` (the hicolor theme's scalable icon on
+  Linux), `content/about-logo.svg`, `content/document_pdf.svg`,
   `content/about-wordmark.svg` (the light-on-dark wordmark, for the About
   dialog's dark background) and `content/firefox-wordmark.svg` (the
   single-colour `context-fill` wordmark, which the new-tab and private-browsing

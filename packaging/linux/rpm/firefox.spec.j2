@@ -44,6 +44,8 @@ Source{{ loop.index + 2 }}:        {{ metadata.extension_id }}.xpi
 %{__install} -D -m 0644 %{buildroot}%{mozappdir}/browser/chrome/icons/default/default48.png %{buildroot}%{_datadir}/icons/hicolor/48x48/apps/%{name}.png
 %{__install} -D -m 0644 %{buildroot}%{mozappdir}/browser/chrome/icons/default/default64.png %{buildroot}%{_datadir}/icons/hicolor/64x64/apps/%{name}.png
 %{__install} -D -m 0644 %{buildroot}%{mozappdir}/browser/chrome/icons/default/default128.png %{buildroot}%{_datadir}/icons/hicolor/128x128/apps/%{name}.png
+%{__install} -D -m 0644 %{buildroot}%{mozappdir}/browser/chrome/icons/default/default256.png %{buildroot}%{_datadir}/icons/hicolor/256x256/apps/%{name}.png
+%{__install} -D -m 0644 %{buildroot}%{mozappdir}/browser/chrome/icons/default/default.svg %{buildroot}%{_datadir}/icons/hicolor/scalable/apps/%{name}.svg
 
 {% for codename, metadata in LANGUAGES.items() %}
 %package l10n-{{ codename }}
@@ -72,3 +74,5 @@ Supplements:   (%{name} = %{version}-%{release} and langpacks-{{ codename }})
 %{_datadir}/icons/hicolor/48x48/apps/%{name}.png
 %{_datadir}/icons/hicolor/64x64/apps/%{name}.png
 %{_datadir}/icons/hicolor/128x128/apps/%{name}.png
+%{_datadir}/icons/hicolor/256x256/apps/%{name}.png
+%{_datadir}/icons/hicolor/scalable/apps/%{name}.svg

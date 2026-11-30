@@ -51,6 +51,7 @@ path = [
   "branding/sval/*.icns",
   "branding/sval/*.ico",
   "branding/sval/*.png",
+  "branding/sval/default.svg",
   "branding/sval/content/*.png",
   "branding/sval/content/*.svg",
   "branding/sval/ios/*.png",

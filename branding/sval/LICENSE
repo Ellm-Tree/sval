@@ -30,6 +30,7 @@ one directory.
 - branding/sval/*.icns
 - branding/sval/*.ico
 - branding/sval/*.png
+- branding/sval/default.svg
 - branding/sval/*.sfx, the icon in its resources
 - branding/sval/content/*.png
 - branding/sval/content/*.svg

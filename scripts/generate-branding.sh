@@ -293,6 +293,7 @@ svg_png_targets = {
     "default48.png": "01-app-icon.svg",
     "default64.png": "01-app-icon.svg",
     "default128.png": "01-app-icon.svg",
+    "default256.png": "01-app-icon.svg",
     "VisualElements_150.png": "01-app-icon.svg",
     "VisualElements_70.png": "01-app-icon.svg",
     "content/about-logo.png": "01-app-icon.svg",
@@ -528,6 +529,9 @@ finally:
 # private-browsing page, light or dark by theme, which tint it through
 # -moz-context-properties: fill; the context-fill wordmark takes that tint.
 svg_copies = {
+    # The Linux packages install it as the hicolor theme's scalable icon,
+    # which desktops draw at any size.
+    "default.svg": "01-app-icon.svg",
     "content/about-logo.svg": "01-app-icon.svg",
     "content/document_pdf.svg": "06-document-pdf.svg",
     "content/about-wordmark.svg": "04-wordmark-light-on-dark.svg",

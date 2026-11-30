@@ -42,10 +42,13 @@ if CONFIG["MOZ_WIDGET_TOOLKIT"] == "windows":
         "VisualElements_70.png",
     ]
 elif CONFIG["MOZ_WIDGET_TOOLKIT"] == "gtk":
-    # GTK draws each window's icon from these.
+    # GTK draws each window's icon from the PNGs. The .deb and .rpm install
+    # all of them, default.svg included, into the hicolor icon theme.
     FINAL_TARGET_FILES.chrome.icons.default += [
+        "default.svg",
         "default128.png",
         "default16.png",
+        "default256.png",
         "default32.png",
         "default48.png",
         "default64.png",
