@@ -233,6 +233,15 @@ async function checkFields(form, what) {
   // A ticked box fills with the action colour; its edge shows unticked.
   tick.checked = false;
   await fieldDrawn(tick);
+  // A field under the pointer draws its hover edge, and the pointer rests
+  // wherever an earlier file left it, which can be over the form.
+  EventUtils.synthesizeMouseAtCenter(gBrowser.selectedBrowser, {
+    type: "mousemove",
+  });
+  Assert.ok(
+    [message, email, tick].every(el => !fieldInner(el).matches(":hover")),
+    `${what}: the pointer is off the fields`
+  );
   const at = (el, prop, locks = []) => {
     const inner = fieldInner(el);
     locks.forEach(l => InspectorUtils.addPseudoClassLock(inner, l));
