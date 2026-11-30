@@ -12,8 +12,8 @@
 //! document listed as unreadable would be one the browser sets aside.
 
 use super::{
-    listed_entry, unreachable, utf16_cmp, Listing, Op, Request, LASTING_PROBLEMS, MAX_ENTRIES,
-    MAX_FILE_BYTES, MAX_STEP_BYTES, MAX_TOTAL_BYTES, MAX_UNREADABLE_LISTED,
+    candidates, unreachable, utf16_cmp, Listed, Listing, Op, Request, MAX_ENTRIES, MAX_FILE_BYTES,
+    MAX_STEP_BYTES, MAX_TOTAL_BYTES,
 };
 use crate::errors::Failure;
 use crate::remote::{join, Child, Kind, Location, RemoteError, Store, Stores};
@@ -191,9 +191,8 @@ enum Plan {
     Read(Child),
 }
 
-/// Every file in the listing's directory whose name ends in its suffix,
-/// each copied raw into `into` and named there by number, as
-/// `Folder::read_listing` in `ops.rs` copies a local one.
+/// Every file in the listing's directory the listing names, as `Listed`
+/// answers it.
 fn read_listing(
     state: &mut RemoteState,
     location: &Location,
@@ -207,23 +206,7 @@ fn read_listing(
         Ok(listed) => listed,
         Err(err) => return Ok(failed(err)),
     };
-    let mut candidates: Vec<Child> = listed
-        .into_iter()
-        .filter(|child| {
-            listing
-                .suffix
-                .is_none_or(|suffix| suffix.is_empty() || child.name.ends_with(suffix))
-        })
-        .collect();
-    candidates.sort_by(|a, b| utf16_cmp(&a.name, &b.name));
-    // This device's file goes first, so a full listing never starves it.
-    if let Some(own) = candidates
-        .iter()
-        .position(|child| Some(child.name.as_str()) == listing.mine)
-    {
-        let entry = candidates.remove(own);
-        candidates.insert(0, entry);
-    }
+    let candidates = candidates(listed, listing, |child| child.name.as_str());
 
     // What each entry comes to, measured by the size the listing reports.
     let mut total = 0u64;
@@ -293,11 +276,9 @@ fn read_listing(
         return Ok(failed(err.clone()));
     }
 
-    let mut entries: Vec<(String, Value)> = Vec::new();
-    let mut copies = 0;
-    let mut unreadable = Vec::new();
+    let mut listed = Listed::new(listing, into);
     for plan in planned {
-        let (name, problem_or_bytes) = match plan {
+        let (name, bytes) = match plan {
             Plan::Problem(name, problem) => (name, Err(problem)),
             Plan::Read(child) => {
                 let path = join(listing.path, &child.name);
@@ -322,26 +303,11 @@ fn read_listing(
                 (child.name, checked)
             }
         };
-        match problem_or_bytes {
-            Ok(bytes) => {
-                let entry = listed_entry(listing, into, &mut copies, &name, &bytes)?;
-                entries.push((name, entry));
-            }
-            Err(problem) => {
-                // As `Folder::read_listing` reasons: this device's own file
-                // existing and not reading must never look like an absence.
-                if Some(name.as_str()) == listing.mine && !LASTING_PROBLEMS.contains(&problem) {
-                    return Ok(unreachable("own-file-unreadable", Some(problem)));
-                }
-                if unreadable.len() < MAX_UNREADABLE_LISTED {
-                    unreadable.push(json!({ "name": name, "reason": problem }));
-                }
-            }
+        if let Some(answer) = listed.add(name, bytes)? {
+            return Ok(answer);
         }
     }
-    entries.sort_by(|a, b| utf16_cmp(&a.0, &b.0));
-    let entries: Vec<Value> = entries.into_iter().map(|(_, entry)| entry).collect();
-    Ok(json!({ "reachable": true, "entries": entries, "unreadable": unreadable }))
+    Ok(listed.answer())
 }
 
 fn write(

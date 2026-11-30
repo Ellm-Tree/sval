@@ -178,27 +178,108 @@ fn held(listing: &Value) -> Option<BTreeMap<&str, &str>> {
     }
 }
 
-/// The answer's entry for `name`'s `bytes`. A file the browser already
-/// holds, by the same SHA-256, is answered without a copy: the browser
-/// reuses the bytes it has, which are the same bytes.
-fn listed_entry(
-    listing: &Listing,
-    into: &Path,
-    copies: &mut usize,
-    name: &str,
-    bytes: &[u8],
-) -> io::Result<Value> {
-    let sha256: String = Sha256::digest(bytes)
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
+/// The entries a listing reads out of `items`, a local or a remote folder's:
+/// those named with its suffix, in the browser's order, with this device's
+/// file first, so a full listing never starves it.
+fn candidates<T>(items: Vec<T>, listing: &Listing, name: impl Fn(&T) -> &str) -> Vec<T> {
+    let mut items: Vec<T> = items
+        .into_iter()
+        .filter(|item| {
+            listing
+                .suffix
+                .is_none_or(|suffix| suffix.is_empty() || name(item).ends_with(suffix))
+        })
         .collect();
-    if listing.held.get(name) == Some(&sha256.as_str()) {
-        return Ok(json!({ "name": name, "sha256": sha256, "unchanged": true }));
+    items.sort_by(|a, b| utf16_cmp(name(a), name(b)));
+    if let Some(own) = items
+        .iter()
+        .position(|item| Some(name(item)) == listing.mine)
+    {
+        let entry = items.remove(own);
+        items.insert(0, entry);
     }
-    let copy = copies.to_string();
-    *copies += 1;
-    fs::write(into.join(&copy), bytes)?;
-    Ok(json!({ "name": name, "copy": copy, "sha256": sha256 }))
+    items
+}
+
+/// A listing's answer, built up one candidate at a time.
+struct Listed<'a> {
+    listing: &'a Listing<'a>,
+    into: &'a Path,
+    entries: Vec<(String, Value)>,
+    copies: usize,
+    unreadable: Vec<Value>,
+}
+
+impl<'a> Listed<'a> {
+    fn new(listing: &'a Listing<'a>, into: &'a Path) -> Self {
+        Listed {
+            listing,
+            into,
+            entries: Vec::new(),
+            copies: 0,
+            unreadable: Vec::new(),
+        }
+    }
+
+    /// Adds `name`, read as `bytes` or kept from it by a problem. `Some` is
+    /// the whole listing's answer instead.
+    ///
+    /// This device's own file existing and not reading must never look like
+    /// an absence: the engine treats a missing own file as a first run and
+    /// overwrites it (`SvalSync.worker.mjs`, `#collect`). A problem that may
+    /// pass, such as a placeholder not yet downloaded, makes the folder
+    /// unreachable until it does. An entry that is a link, a directory, any
+    /// other non-file or too large stays so until someone removes it, so it
+    /// is listed, and the caller publishes nothing over it (`SvalEngine`,
+    /// `#mergeOne`).
+    fn add(
+        &mut self,
+        name: String,
+        bytes: Result<Vec<u8>, &'static str>,
+    ) -> io::Result<Option<Value>> {
+        match bytes {
+            Ok(bytes) => {
+                let entry = self.entry(&name, &bytes)?;
+                self.entries.push((name, entry));
+            }
+            Err(problem) => {
+                if Some(name.as_str()) == self.listing.mine && !LASTING_PROBLEMS.contains(&problem)
+                {
+                    return Ok(Some(unreachable("own-file-unreadable", Some(problem))));
+                }
+                if self.unreadable.len() < MAX_UNREADABLE_LISTED {
+                    self.unreadable
+                        .push(json!({ "name": name, "reason": problem }));
+                }
+            }
+        }
+        Ok(None)
+    }
+
+    /// The answer's entry for `name`'s `bytes`, each copied raw into `into`
+    /// and named there by number, so no name another machine chose becomes
+    /// a path on this one. A file the browser already holds, by the same
+    /// SHA-256, is answered without a copy: the browser reuses the bytes it
+    /// has, which are the same bytes.
+    fn entry(&mut self, name: &str, bytes: &[u8]) -> io::Result<Value> {
+        let sha256: String = Sha256::digest(bytes)
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect();
+        if self.listing.held.get(name) == Some(&sha256.as_str()) {
+            return Ok(json!({ "name": name, "sha256": sha256, "unchanged": true }));
+        }
+        let copy = self.copies.to_string();
+        self.copies += 1;
+        fs::write(self.into.join(&copy), bytes)?;
+        Ok(json!({ "name": name, "copy": copy, "sha256": sha256 }))
+    }
+
+    fn answer(mut self) -> Value {
+        self.entries.sort_by(|a, b| utf16_cmp(&a.0, &b.0));
+        let entries: Vec<Value> = self.entries.into_iter().map(|(_, entry)| entry).collect();
+        json!({ "reachable": true, "entries": entries, "unreadable": self.unreadable })
+    }
 }
 
 fn batch<'a, T>(
@@ -575,10 +656,9 @@ impl Folder {
         Ok(false)
     }
 
-    /// Every file in `target` whose name ends in the listing's suffix, each
-    /// copied raw into `into` and named there by number, so no name another
-    /// machine chose becomes a path on this one. `step`, for a `readDirs`, is
-    /// what it may still read, and the listing takes what it reads from it.
+    /// Every file in `target` the listing names, as `Listed` answers it.
+    /// `step`, for a `readDirs`, is what it may still read, and the listing
+    /// takes what it reads from it.
     fn read_listing(
         &self,
         target: &Path,
@@ -587,27 +667,8 @@ impl Folder {
         mut step: Option<&mut u64>,
     ) -> Result<Value, Failure> {
         let cap = listing.max_bytes;
-        let mut candidates: Vec<(String, PathBuf)> = children(target)?
-            .into_iter()
-            .filter(|(name, _)| {
-                listing
-                    .suffix
-                    .is_none_or(|suffix| suffix.is_empty() || name.ends_with(suffix))
-            })
-            .collect();
-        candidates.sort_by(|a, b| utf16_cmp(&a.0, &b.0));
-        // This device's file goes first, so a full listing never starves it.
-        if let Some(own) = candidates
-            .iter()
-            .position(|(name, _)| Some(name.as_str()) == listing.mine)
-        {
-            let entry = candidates.remove(own);
-            candidates.insert(0, entry);
-        }
-
-        let mut entries: Vec<(String, Value)> = Vec::new();
-        let mut copies = 0;
-        let mut unreadable = Vec::new();
+        let candidates = candidates(children(target)?, listing, |(name, _)| name.as_str());
+        let mut listed = Listed::new(listing, into);
         let mut total = 0u64;
         for (index, (name, child)) in candidates.into_iter().enumerate() {
             let read = if index >= MAX_ENTRIES {
@@ -620,37 +681,21 @@ impl Folder {
             };
             let bytes = match read {
                 Entry::StepFull => return Ok(unreachable("too-large", None)),
-                Entry::Problem(problem) => {
-                    // This device's own file existing and not reading must
-                    // never look like an absence: the engine treats a missing
-                    // own file as a first run and overwrites it
-                    // (`SvalSync.worker.mjs`, `#collect`). A problem that may
-                    // pass, such as a placeholder not yet downloaded, makes
-                    // the folder unreachable until it does. An entry that is
-                    // a link, a directory, any other non-file or too large stays so until someone
-                    // removes it, so it is listed, and the caller publishes
-                    // nothing over it (`SvalEngine`, `#mergeOne`).
-                    if Some(name.as_str()) == listing.mine && !LASTING_PROBLEMS.contains(&problem) {
-                        return Ok(unreachable("own-file-unreadable", Some(problem)));
+                Entry::Problem(problem) => Err(problem),
+                Entry::Bytes(bytes) => {
+                    let len = bytes.len() as u64;
+                    total += len;
+                    if let Some(left) = step.as_deref_mut() {
+                        *left -= len;
                     }
-                    if unreadable.len() < MAX_UNREADABLE_LISTED {
-                        unreadable.push(json!({ "name": name, "reason": problem }));
-                    }
-                    continue;
+                    Ok(bytes)
                 }
-                Entry::Bytes(bytes) => bytes,
             };
-            let len = bytes.len() as u64;
-            total += len;
-            if let Some(left) = step.as_deref_mut() {
-                *left -= len;
+            if let Some(answer) = listed.add(name, bytes)? {
+                return Ok(answer);
             }
-            let entry = listed_entry(listing, into, &mut copies, &name, &bytes)?;
-            entries.push((name, entry));
         }
-        entries.sort_by(|a, b| utf16_cmp(&a.0, &b.0));
-        let entries: Vec<Value> = entries.into_iter().map(|(_, entry)| entry).collect();
-        Ok(json!({ "reachable": true, "entries": entries, "unreadable": unreadable }))
+        Ok(listed.answer())
     }
 
     fn write(&self, root: &Path, path: &str, bytes: &[u8]) -> Result<Value, Failure> {
