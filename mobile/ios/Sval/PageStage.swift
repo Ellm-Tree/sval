@@ -93,3 +93,39 @@ final class PageStage: UIView {
         ])
     }
 }
+
+/// Holds the page a Workspace swipe slides in beside the page in front.
+/// The page stage takes the page from it once the swipe switches, in the
+/// same update, so the page moves across without loading again.
+struct IncomingPage: UIViewRepresentable {
+    let page: WKWebView?
+
+    func makeUIView(context: Context) -> IncomingHost {
+        let host = IncomingHost()
+        updateUIView(host, context: context)
+        return host
+    }
+
+    func updateUIView(_ host: IncomingHost, context: Context) {
+        for view in host.subviews where view !== page { view.removeFromSuperview() }
+        guard let page, page.superview !== host else { return }
+        page.translatesAutoresizingMaskIntoConstraints = false
+        page.isUserInteractionEnabled = false
+        page.accessibilityElementsHidden = true
+        host.addSubview(page)
+        NSLayoutConstraint.activate([
+            page.leadingAnchor.constraint(equalTo: host.leadingAnchor),
+            page.trailingAnchor.constraint(equalTo: host.trailingAnchor),
+            page.topAnchor.constraint(equalTo: host.topAnchor),
+            page.bottomAnchor.constraint(equalTo: host.bottomAnchor),
+        ])
+    }
+
+    static func dismantleUIView(_ host: IncomingHost, coordinator: ()) {
+        host.subviews.forEach { $0.removeFromSuperview() }
+    }
+}
+
+/// The view `IncomingPage` puts its page in, which `Browser.swipePage`
+/// tells apart from the stage and a split's panes.
+final class IncomingHost: UIView {}

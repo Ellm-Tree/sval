@@ -95,6 +95,7 @@ struct BrowserView: View {
             // The page runs to the screen's foot, under the bar's glass.
             page(theme)
                 .ignoresSafeArea(.container, edges: .bottom)
+                .modifier(SwipingPage(session: swipe))
                 .overlay {
                     // The page steps back while the strip is up.
                     Color.black.opacity(scrubs.isOpen ? 0.25 : 0)
@@ -620,6 +621,7 @@ struct BrowserView: View {
                 guard swipe.swipingTo == nil, !browser.privateInFront,
                       abs(drag.translation.width) > abs(drag.translation.height) else { return }
                 swipe.offset = drag.translation.width
+                if let target = swipe.target(in: model) { browser.makeSwipePage(of: target.id) }
             }
             .onEnded { drag in
                 guard swipe.swipingTo == nil else { return }
@@ -723,6 +725,32 @@ private struct SwipingBar<G: Gesture>: ViewModifier {
             }
             .modifier(BarSwipe(gesture: gesture, yields: yields, isEnabled: isEnabled))
             .sensoryFeedback(.selection, trigger: session.swipes)
+    }
+}
+
+/// The page following a Workspace swipe with the bar, and the next
+/// Workspace's page coming in beside it: its loaded page, or its colour
+/// where `Browser.swipePage` has none. Bar and page read the one offset,
+/// so they move and settle together.
+private struct SwipingPage: ViewModifier {
+    @Environment(AppModel.self) private var model
+    @Environment(\.appearance) private var scheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    let session: BarSwipeSession
+    @State private var width: CGFloat = 0
+
+    func body(content: Content) -> some View {
+        content
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+            .overlay {
+                if let target = session.target(in: model), !reduceMotion {
+                    IncomingPage(page: model.browser.swipePage(of: target.id))
+                        .background(Theme(scheme, tint: model.tint(of: target)).sheet)
+                        .ignoresSafeArea(.container, edges: .bottom)
+                        .offset(x: session.offset < 0 ? width : -width)
+                }
+            }
+            .offset(x: reduceMotion ? 0 : session.offset)
     }
 }
 

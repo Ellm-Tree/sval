@@ -110,6 +110,40 @@ final class AppModelTests: AppModelTestCase {
         XCTAssertTrue(model.browser.currentPage() === page)
     }
 
+    /// A swipe toward a Workspace makes the page it will show, and the
+    /// switch shows that same page.
+    func testASwipeLoadsThePageTheSwitchShows() async throws {
+        // A Workspace that arrives after launch, which launch can't have
+        // shown.
+        let model = try await launched(with: Desk())
+        let browser: Browser = model.browser
+        let desk = Desk()
+        try await peerMakes(desk)
+        await harness.pass()
+        XCTAssertEqual(browser.frontTab(of: desk.workspace), desk.tabs[0], "a Workspace never shown starts at its first tab")
+        XCTAssertFalse(browser.hasPage(desk.tabs[0]))
+        XCTAssertNil(browser.swipePage(of: desk.workspace))
+
+        browser.makeSwipePage(of: desk.workspace)
+        let page = try XCTUnwrap(browser.swipePage(of: desk.workspace))
+        browser.showWorkspace(desk.workspace, openingBar: false)
+        XCTAssertEqual(browser.currentTabId, desk.tabs[0])
+        XCTAssertTrue(browser.currentPage() === page, "the switch shows the page the swipe slid in")
+    }
+
+    /// A swipe back to a Workspace slides in the page it last had in front.
+    func testASwipeBackSlidesInTheLastFrontPage() async throws {
+        let desk = Desk()
+        let model = try await launched(with: desk)
+        let browser: Browser = model.browser
+        browser.select(desk.tabs[2])
+        let page = try XCTUnwrap(browser.currentPage())
+        browser.showWorkspace(try XCTUnwrap(model.ownWorkspace?.id))
+        XCTAssertEqual(browser.frontTab(of: desk.workspace), desk.tabs[2])
+        browser.makeSwipePage(of: desk.workspace)
+        XCTAssertTrue(browser.swipePage(of: desk.workspace) === page)
+    }
+
     /// A setting, a favorite and a pin made on another device reach the
     /// phone, and a pin shown in one Workspace alone shows only there.
     func testSettingsFavoritesAndPinsArrive() async throws {

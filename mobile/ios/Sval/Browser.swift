@@ -779,13 +779,8 @@ final class Browser {
     /// is false (`select`).
     func showWorkspace(_ id: String, openingBar: Bool = true) {
         guard id != workspaceId else { return }
-        if let front = frontTabs[id], pin(for: front) != nil {
-            select(front, openingBar: openingBar)
-            return
-        }
-        let tabs = model.tabs(in: id)
-        if let tab = frontTabs[id].flatMap({ front in tabs.first { $0.id == front } }) ?? tabs.first {
-            select(tab.id, openingBar: openingBar)
+        if let tab = frontTab(of: id) {
+            select(tab, openingBar: openingBar)
             return
         }
         if let previous = workspaceId {
@@ -796,6 +791,36 @@ final class Browser {
         workspaceId = id
         if openingBar { fold.open() } else { fold.endRun() }
         refreshState()
+    }
+
+    /// The tab or pin `showWorkspace` brings to the front of Workspace
+    /// `id`: the one it last had there, or its first tab.
+    func frontTab(of id: String) -> String? {
+        if let front = frontTabs[id], pin(for: front) != nil { return front }
+        let tabs = model.tabs(in: id)
+        return (frontTabs[id].flatMap { front in tabs.first { $0.id == front } } ?? tabs.first)?.id
+    }
+
+    /// Makes the page Workspace `id` would bring to the front, as
+    /// `makeShownPages` does, so a swipe toward it slides in a page that
+    /// is already loading. One the swipe leaves unshown goes at the next
+    /// `trimPages`, as the least recently in front.
+    func makeSwipePage(of id: String) {
+        guard let tab = frontTab(of: id), pages[tab] == nil, splitRun(of: tab) == nil else { return }
+        if let pin = pin(for: tab) {
+            _ = pinPage(tab, pin)
+        } else if let row = model.row(tab) {
+            _ = page(for: row)
+        }
+    }
+
+    /// The loaded page Workspace `id` would show, for a swipe to slide in.
+    /// A split shows panes of its own, and a page already in the window,
+    /// playing behind or in a pane, stays where it is.
+    func swipePage(of id: String) -> WKWebView? {
+        guard let tab = frontTab(of: id), splitRun(of: tab) == nil,
+              let page = pages[tab], !page.ended else { return nil }
+        return page.view.superview == nil || page.view.superview is IncomingHost ? page.view : nil
     }
 
     /// Opens `url` in the tab in front, or in a new tab when there is none.
