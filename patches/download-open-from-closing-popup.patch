@@ -1,0 +1,34 @@
+Sval: open a download from a popup in front while the popup is closing
+
+A popup that only downloads is closed on a timer once its download
+starts, and the download takes the popup's opener as its source
+(MaybeCloseWindowHelper). loadFileIn opens an auto-opened download in
+the background when its source tab is not selected, so a small file
+that finished while the popup was still selected opened behind the
+page the user was on.
+
+diff --git a/toolkit/components/downloads/DownloadUIHelper.sys.mjs b/toolkit/components/downloads/DownloadUIHelper.sys.mjs
+index 3d8f80c5a8..a6704e0e2b 100644
+--- a/toolkit/components/downloads/DownloadUIHelper.sys.mjs
++++ b/toolkit/components/downloads/DownloadUIHelper.sys.mjs
+@@ -123,10 +123,19 @@ export var DownloadUIHelper = {
+     // Handle both the case where the user switched to a different tab or
+     // the source tab was closed. Not having a browsingContextId means no source
+     // context (e.g. Save As).
++    // A popup that only downloads is closed on a timer once its download
++    // starts, and the download takes its opener as its source
++    // (MaybeCloseWindowHelper), so a small file can finish while that popup
++    // is still selected. Selecting it was no switch away from the source.
++    let selected = browserWin.gBrowser.selectedBrowser;
+     let inBackground =
+       openInBackgroundIfSwitchedBrowsingContext &&
+       !!browsingContextId &&
+-      openerBrowser != browserWin.gBrowser.selectedBrowser;
++      openerBrowser != selected &&
++      !(
++        browsingContext &&
++        selected.browsingContext?.opener?.top == browsingContext.top
++      );
+ 
+     browserWin.openTrustedLinkIn(fileURI.spec, openWhere, {
+       triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal(),

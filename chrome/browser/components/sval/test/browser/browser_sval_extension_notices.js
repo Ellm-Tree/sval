@@ -423,6 +423,18 @@ add_task(async function firefoxs_sideload_alert_keeps_its_action() {
     gBrowser.currentURI.spec.startsWith("about:preferences#svalExtensions"),
     "Firefox's prompt shows over Settings' Extensions"
   );
+  // Settings focuses its pane once its panes are in, and a page closed at
+  // the task's end before then would take the next task's focus.
+  await within(
+    TestUtils.waitForCondition(
+      () =>
+        gBrowser.selectedBrowser.contentDocument?.documentElement.dataset
+          .svalSettings === "ready",
+      "Sval's panes in Settings"
+    ),
+    10_000,
+    "Settings' panes"
+  );
   Assert.ok(
     (await AddonManager.getAddonByID(id)).seen,
     "the button runs Firefox's own action"

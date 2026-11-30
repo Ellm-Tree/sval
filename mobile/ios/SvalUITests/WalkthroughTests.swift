@@ -37,11 +37,30 @@ final class WalkthroughTests: XCTestCase {
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Edit Tabs'")).firstMatch.tap()
     }
 
-    /// Swipes a list up by coordinates. XCTest finds a list inside an
+    /// Drags a list up by coordinates. XCTest finds a list inside an
     /// iPad's popover no visible frame, and refuses to swipe the element.
+    /// The finger holds still before it lifts, so the list stops where the
+    /// finger does: a list still coasting from a flick takes the next tap
+    /// as a stop and selects nothing, and XCTest's wait for the app to
+    /// idle doesn't wait out the coast.
     private func swipeUp(_ list: XCUIElement) {
         list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8))
-            .press(forDuration: 0.05, thenDragTo: list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)))
+            .press(forDuration: 0.05, thenDragTo: list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)),
+                   withVelocity: .default, thenHoldForDuration: 0.3)
+    }
+
+    /// Drags `list` up until `element` lies wholly inside the list and
+    /// takes a tap. A row partly past the sheet's edge passes XCTest's hit
+    /// test, yet a tap there can land on the page behind and close the
+    /// sheet. How far a row lies depends on the simulator's row heights,
+    /// and a lazy list makes a row only once it nears the screen.
+    private func scroll(to element: XCUIElement, in list: XCUIElement,
+                        file: StaticString = #filePath, line: UInt = #line) {
+        for _ in 0..<6 {
+            if element.exists, element.isHittable, list.frame.contains(element.frame) { return }
+            swipeUp(list)
+        }
+        XCTFail("\(element) lies wholly inside the list", file: file, line: line)
     }
 
     private func waitForBar() {
@@ -266,30 +285,28 @@ final class WalkthroughTests: XCTestCase {
         waitForBar()
         let workspace = app.buttons.matching(NSPredicate(format: "label CONTAINS 'tabs' OR label CONTAINS '1 tab'")).firstMatch
         workspace.tap()
-        sleep(2)
-        app.buttons["Settings"].firstMatch.tap()
-        sleep(2)
-        // A tap on a row still below the sheet's edge lands on the page
-        // behind and closes the sheet, and the rows are taller on some
-        // simulators than others.
+        let settings = app.buttons["Settings"].firstMatch
+        waitUntil("the sheet's Settings takes a tap") { settings.isHittable }
+        settings.tap()
+        XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 10), "Settings opens")
         let licenses = app.buttons["Licenses"].firstMatch
-        for _ in 0..<3 where !licenses.isHittable {
-            swipeUp(app.collectionViews.firstMatch)
-            sleep(1)
-        }
+        scroll(to: licenses, in: app.collectionViews.firstMatch)
         licenses.tap()
         let notice = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Sval is made by Ellm Tree'")).firstMatch
         XCTAssertTrue(notice.waitForExistence(timeout: 10), "the list opens with Sval's notice")
         sleep(1)
         shot("licenses")
-        XCTAssertTrue(app.navigationBars["Licenses"].exists, "Licenses has the system's bar")
         // The page behind an iPad's popover has search fields of its own.
-        app.navigationBars["Licenses"].searchFields.firstMatch.tap()
+        let search = app.navigationBars["Licenses"].searchFields.firstMatch
+        XCTAssertTrue(search.waitForExistence(timeout: 5), "Licenses has the system's bar")
+        search.tap()
+        XCTAssertTrue(keyboardShown, "the search field takes the keyboard")
         app.typeText("seahash")
         let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'seahash'")).firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 5), "a search finds the component")
         sleep(1)
         shot("licenses-search")
+        waitUntil("the component's row takes a tap") { row.isHittable }
         row.tap()
         let text = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Permission is hereby granted'")).firstMatch
         XCTAssertTrue(text.waitForExistence(timeout: 5), "the component's page shows its license")

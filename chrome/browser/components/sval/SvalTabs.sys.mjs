@@ -2470,6 +2470,9 @@ class SvalTabObserver {
       await this.#flushSync();
     }
     await this.#queue.idle();
+    // Commits are shared by every window on the engine, so another window's
+    // flush may have taken this window's and still be writing them.
+    await Promise.allSettled(writingFor(this.#engine));
   }
 
   /**

@@ -1,0 +1,34 @@
+Sval: browser_490040.js waits for each restore from before it starts
+
+The test waited for the restored tab's load only once SSWindowRestored
+had fired, and SessionStore dispatches that a turn after it starts the
+tab's load (restoreWindowFeatures defers it with setTimeout). A load
+that finished within that turn was missed, and the test timed out. The
+restore can also put the tab in a new browser, so the wait listens on
+the window's tabs for SSTabRestored, which follows the load.
+
+diff --git a/browser/components/sessionstore/test/browser_490040.js b/browser/components/sessionstore/test/browser_490040.js
+index 30b73e668f..8d85043fcf 100644
+--- a/browser/components/sessionstore/test/browser_490040.js
++++ b/browser/components/sessionstore/test/browser_490040.js
+@@ -94,12 +94,15 @@ add_task(async function test_bug_490040() {
+     let curClosedWindowCount = ss.getClosedWindowCount();
+     let win = await BrowserTestUtils.openNewBrowserWindow();
+ 
++    // The restore starts the tab's load before SSWindowRestored, which
++    // waits a turn (restoreWindowFeatures), so the load can finish first.
++    // The wait starts before the restore, on the window's tabs, since the
++    // restore may put the tab in a new browser.
++    let restored =
++      state.windowState.windows[0].tabs.length &&
++      BrowserTestUtils.waitForEvent(win.gBrowser.tabContainer, "SSTabRestored");
+     await setWindowState(win, state.windowState, true);
+-    if (state.windowState.windows[0].tabs.length) {
+-      await BrowserTestUtils.browserLoaded(win.gBrowser.selectedBrowser, {
+-        wantLoad: () => true,
+-      });
+-    }
++    await restored;
+ 
+     await BrowserTestUtils.closeWindow(win);
+ 

@@ -2176,6 +2176,41 @@ Each entry gives:
 - **Upstream**: the patch declares both before the cleanup and skips what
   the task never made. Mozilla's tip has the same cleanup.
 
+### A download from a popup can open behind the page that opened the popup
+
+- **Patch**: `patches/download-open-from-closing-popup.patch`
+- **Mozilla bug**: none filed.
+- **Defect**: `MaybeCloseWindowHelper` closes a popup that only downloads
+  on a timer, and hands the download the popup's opener as its source.
+  `DownloadUIHelper.loadFileIn` opens a download that opens when done in
+  the background whenever its source is not the selected tab, so a small
+  file that finishes before the popup has closed opens behind the page.
+- **Evidence**: `browser_download_open_with_internal_handler.js` failed on
+  Linux CI with the test's own page selected and the PDF's tab open behind
+  it. Locally the popup closed about 300 ms before the file opened. A task
+  that calls `loadFileIn` while the popup is selected opens the file behind
+  without the patch and in front with it.
+- **Upstream**: the patch treats a selected tab the source opened as no
+  switch away from the source. Mozilla's tip has the same check.
+
+### The session restore test for empty windows can miss the load it waits for
+
+- **Patch**: `patches/sessionstore-test-490040-restore-wait.patch`
+- **Mozilla bug**: none filed. Bug 2001982 tracks the test's intermittent
+  timeouts without a diagnosis.
+- **Defect**: `browser_490040.js` starts waiting for the restored tab's
+  load once `setWindowState` has resolved on `SSWindowRestored`.
+  `restoreWindowFeatures` dispatches that a `setTimeout` turn after
+  `restoreWindow` has started the selected tab's load, so a load that ends
+  within that turn is missed and the test times out.
+- **Evidence**: on Linux CI the test timed out waiting in `browserLoaded`
+  on its third window. Timing each window's events locally put
+  `SSTabRestored`, which follows the load, 10 ms after `SSWindowRestored`.
+  A wait on the browser selected before the restore never resolved, since
+  the restore puts the tab in a new browser.
+- **Upstream**: the patch starts the wait before the restore, on the
+  window's tabs for `SSTabRestored`. Mozilla's tip has the same wait.
+
 ## Backports carried until the pin reaches them
 
 Mozilla has fixed these upstream. They stay listed only so the patch or pref is
