@@ -175,6 +175,7 @@ extension-popup-hidden-access-keys.patch
 mochitest-files-start-without-leftovers.patch
 mochitest-long-test-not-failed.patch
 mochitest-park-pointer.patch
+mochitest-skip-canvas-tracker.patch
 info-pages-allow-chrome-fonts.patch
 translations-learn-more-sval-support.patch
 policies-no-mozilla-docs-links.patch

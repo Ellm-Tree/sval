@@ -1,0 +1,30 @@
+Sval: browser-chrome skips the canvas buffer's expiration tracker
+
+Tester.ensureNoNewRepeatingTimers waits at each file's end until no
+repeating timer the file started is left. A 2D canvas drawn in the parent
+process, as Sval's Settings and Tab Switcher draw, keeps its buffer in
+CanvasManagerChild's ActiveResourceTracker, an nsExpirationTracker with a
+1 second period that cancels its timer once the buffer has gone unused
+for two to three periods. Every file that opens Settings waited those
+seconds out before the next file started. The tracker ends itself, as the
+ScrollFrameActivityTracker and PopupExpirationTracker the check already
+skips do.
+
+diff --git a/testing/mochitest/browser-test.js b/testing/mochitest/browser-test.js
+index e862ff93c3..64f756fe4b 100644
+--- a/testing/mochitest/browser-test.js
++++ b/testing/mochitest/browser-test.js
+@@ -755,6 +755,13 @@ Tester.prototype = {
+         continue;
+       }
+ 
++      // Ignore CanvasManagerChild, the expiration tracker of a parent-process
++      // 2D canvas's buffer. It cancels itself 2 to 3 seconds after the
++      // canvas's last draw, which the check would otherwise wait out.
++      if (name == "CanvasManagerChild") {
++        continue;
++      }
++
+       // Ignore ScrollFrameActivityTracker, it's a 4s timer which could begin
+       // shortly after the end of a test and cause failure. See bug 1878627.
+       if (name == "ScrollFrameActivityTracker") {

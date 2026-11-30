@@ -526,6 +526,26 @@ Each entry gives:
 - **Upstream**: one bug, with the patch as it is; `browser_console.js` can
   then drop its workaround. Not submitted.
 
+### Browser-chrome waits out a canvas buffer's expiry after each file
+
+- **Patch**: `patches/mochitest-skip-canvas-tracker.patch`
+- **Mozilla bug**: none filed.
+- **Defect**: `Tester.ensureNoNewRepeatingTimers`
+  (`testing/mochitest/browser-test.js`) waits at the end of each file until
+  no new repeating timer is left. A 2D canvas drawn in the parent process
+  registers its buffer with `CanvasManagerChild::GetActiveResourceTracker`,
+  an `nsExpirationTracker` with a 1 second period, three generations and
+  the timer name `CanvasManagerChild`. The tracker cancels its timer once
+  the buffer has gone unused for two to three periods, so each file whose
+  chrome drew a canvas sits idle for that long. The check already skips
+  `ScrollFrameActivityTracker` and `PopupExpirationTracker`, the other
+  trackers that end themselves.
+- **Evidence**: a file that opens Settings logs the `CanvasManagerChild`
+  timer on each of the check's polls for 2.4 seconds before it ends. With
+  the patch, `browser_sval_no_migration_wizard.js` takes 1.1 seconds in
+  place of 3.4, and passes.
+- **Upstream**: one bug, with the patch as it is. Not submitted.
+
 ### Native messaging reports a write to a host that stopped reading
 
 - **Patch**: `patches/native-messaging-closed-host.patch`
