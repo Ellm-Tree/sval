@@ -868,3 +868,57 @@ mod links {
         );
     }
 }
+
+/// The SHA-256s a listing answered, by name, as the browser sends them back.
+fn held_of(answer: &Value) -> Value {
+    answer["entries"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|entry| {
+            (
+                entry["name"].as_str().unwrap().to_owned(),
+                entry["sha256"].clone(),
+            )
+        })
+        .collect::<serde_json::Map<_, _>>()
+        .into()
+}
+
+#[test]
+fn a_file_the_browser_holds_is_answered_without_a_copy() {
+    let f = Fixture::new("held");
+    f.put("sval/ws/a.json", b"ay");
+    f.put("sval/ws/b.json", b"bee");
+    let list = json!({ "op": "readDir", "path": "sval/ws", "suffix": ".json" });
+    let first = f.ask(list.clone());
+    assert!(
+        first["entries"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|e| e["copy"].is_string()),
+        "a first listing copies every file"
+    );
+    let held = held_of(&first);
+    // Rewritten at the same size, as a sealed file is after a small edit.
+    f.put("sval/ws/b.json", b"bea");
+    let mut again = list;
+    again["held"] = held.clone();
+    let answer = f.ask(again);
+    let entries = answer["entries"].as_array().unwrap();
+    assert_eq!(
+        entries[0],
+        json!({ "name": "a.json", "sha256": held["a.json"], "unchanged": true }),
+        "a held file is named without a copy"
+    );
+    assert_ne!(
+        entries[1]["sha256"], held["b.json"],
+        "a changed file is hashed anew"
+    );
+    assert_eq!(
+        f.copies(&json!([entries[1]]), &f.files()),
+        vec![("b.json".to_owned(), b"bea".to_vec())],
+        "and copied"
+    );
+}

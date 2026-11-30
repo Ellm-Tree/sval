@@ -16,8 +16,10 @@ use crate::links::is_link;
 use crate::paths::{is_contained, is_root, join};
 use crate::remote::{auth_for, Location};
 use serde_json::{json, Map, Value};
+use sha2::{Digest, Sha256};
 use std::cell::RefCell;
 use std::cmp::Ordering;
+use std::collections::BTreeMap;
 use std::fs;
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
@@ -84,6 +86,8 @@ struct Listing<'a> {
     suffix: Option<&'a str>,
     mine: Option<&'a str>,
     max_bytes: u64,
+    /// The SHA-256, in hex, of each file the browser already holds by name.
+    held: BTreeMap<&'a str, &'a str>,
 }
 
 enum Op<'a> {
@@ -158,7 +162,43 @@ fn listing(value: &Value) -> Option<Listing<'_>> {
         suffix: optional_str(value, "suffix")?,
         mine: optional_str(value, "mine")?,
         max_bytes: file_cap(value)?,
+        held: held(value)?,
     })
+}
+
+/// `held` from a listing: absent, or an object of names to hex SHA-256s.
+fn held(listing: &Value) -> Option<BTreeMap<&str, &str>> {
+    match listing.get("held") {
+        None | Some(Value::Null) => Some(BTreeMap::new()),
+        Some(Value::Object(held)) => held
+            .iter()
+            .map(|(name, sha)| Some((name.as_str(), sha.as_str()?)))
+            .collect(),
+        Some(_) => None,
+    }
+}
+
+/// The answer's entry for `name`'s `bytes`. A file the browser already
+/// holds, by the same SHA-256, is answered without a copy: the browser
+/// reuses the bytes it has, which are the same bytes.
+fn listed_entry(
+    listing: &Listing,
+    into: &Path,
+    copies: &mut usize,
+    name: &str,
+    bytes: &[u8],
+) -> io::Result<Value> {
+    let sha256: String = Sha256::digest(bytes)
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
+    if listing.held.get(name) == Some(&sha256.as_str()) {
+        return Ok(json!({ "name": name, "sha256": sha256, "unchanged": true }));
+    }
+    let copy = copies.to_string();
+    *copies += 1;
+    fs::write(into.join(&copy), bytes)?;
+    Ok(json!({ "name": name, "copy": copy, "sha256": sha256 }))
 }
 
 fn batch<'a, T>(
@@ -565,7 +605,8 @@ impl Folder {
             candidates.insert(0, entry);
         }
 
-        let mut entries: Vec<(String, String)> = Vec::new();
+        let mut entries: Vec<(String, Value)> = Vec::new();
+        let mut copies = 0;
         let mut unreadable = Vec::new();
         let mut total = 0u64;
         for (index, (name, child)) in candidates.into_iter().enumerate() {
@@ -604,15 +645,11 @@ impl Folder {
             if let Some(left) = step.as_deref_mut() {
                 *left -= len;
             }
-            let copy = entries.len().to_string();
-            fs::write(into.join(&copy), &bytes)?;
-            entries.push((name, copy));
+            let entry = listed_entry(listing, into, &mut copies, &name, &bytes)?;
+            entries.push((name, entry));
         }
         entries.sort_by(|a, b| utf16_cmp(&a.0, &b.0));
-        let entries: Vec<Value> = entries
-            .into_iter()
-            .map(|(name, copy)| json!({ "name": name, "copy": copy }))
-            .collect();
+        let entries: Vec<Value> = entries.into_iter().map(|(_, entry)| entry).collect();
         Ok(json!({ "reachable": true, "entries": entries, "unreadable": unreadable }))
     }
 

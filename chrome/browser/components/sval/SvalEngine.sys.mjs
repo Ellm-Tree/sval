@@ -410,6 +410,13 @@ export class SvalEngine extends SvalWorkerClient {
    */
   #sharedArrivals = new Map();
 
+  /**
+   * The SHA-256 of each shared-folder file the worker holds from its last
+   * merge of each document, by document name and then file name. A step
+   * names them to the helper, which copies only the files that differ.
+   */
+  #sharedHeld = new Map();
+
   #sharedListeners = new Set();
 
   /**
@@ -1930,10 +1937,11 @@ export class SvalEngine extends SvalWorkerClient {
       root,
       requireTop,
       deadline,
-      dirs: layouts.map(({ prefix, suffix, mine }) => ({
+      dirs: layouts.map(({ prefix, suffix, mine }, index) => ({
         path: prefix,
         suffix,
         mine,
+        held: this.#sharedHeld.get(names[index]) ?? {},
       })),
       consume: async ({ dirs, first }) => {
         for (const [offset, listed] of dirs.entries()) {
@@ -2100,6 +2108,9 @@ export class SvalEngine extends SvalWorkerClient {
     const saw = this.#changes;
     step.saw ??= saw;
     this.#settingsRead.delete(name);
+    // Until the merge answers, no file of the document counts as held: a
+    // merge that fails leaves the worker holding what it held before.
+    this.#sharedHeld.delete(name);
     const merged = await this.post("mergeSnapshot", [
       {
         workspace: name,
@@ -2109,6 +2120,7 @@ export class SvalEngine extends SvalWorkerClient {
         archiveRetention: this.#retention.get(name)?.(),
         paths: listed.entries.map(entry => `${layout.prefix}/${entry.name}`),
         files: listed.entries.map(entry => entry.file),
+        sha256s: listed.entries.map(entry => entry.sha256),
         unreadable: listed.unreadable.map(file => ({
           path: `${layout.prefix}/${file.name}`,
           own: file.name === layout.mine,
@@ -2116,6 +2128,12 @@ export class SvalEngine extends SvalWorkerClient {
         })),
       },
     ]);
+    this.#sharedHeld.set(
+      name,
+      Object.fromEntries(
+        listed.entries.map(entry => [entry.name, entry.sha256])
+      )
+    );
     this.#heardPeerRemovals(merged.removedIds);
     SvalClock.atLeast(merged.ownWatermark ?? 0);
     const peersMerged = listed.entries.filter(
@@ -3082,6 +3100,8 @@ export class SvalEngine extends SvalWorkerClient {
    */
   terminate() {
     this.#terminated = true;
+    // A worker started after this holds no file.
+    this.#sharedHeld.clear();
     this.#stopFirstReading?.();
     clearTimeout(this.#passRequest);
     this.#passRequest = null;

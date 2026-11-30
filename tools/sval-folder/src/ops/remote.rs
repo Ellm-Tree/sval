@@ -12,8 +12,8 @@
 //! document listed as unreadable would be one the browser sets aside.
 
 use super::{
-    unreachable, utf16_cmp, Listing, Op, Request, LASTING_PROBLEMS, MAX_ENTRIES, MAX_FILE_BYTES,
-    MAX_STEP_BYTES, MAX_TOTAL_BYTES, MAX_UNREADABLE_LISTED,
+    listed_entry, unreachable, utf16_cmp, Listing, Op, Request, LASTING_PROBLEMS, MAX_ENTRIES,
+    MAX_FILE_BYTES, MAX_STEP_BYTES, MAX_TOTAL_BYTES, MAX_UNREADABLE_LISTED,
 };
 use crate::errors::Failure;
 use crate::remote::{join, Child, Kind, Location, RemoteError, Store, Stores};
@@ -293,7 +293,8 @@ fn read_listing(
         return Ok(failed(err.clone()));
     }
 
-    let mut entries: Vec<(String, String)> = Vec::new();
+    let mut entries: Vec<(String, Value)> = Vec::new();
+    let mut copies = 0;
     let mut unreadable = Vec::new();
     for plan in planned {
         let (name, problem_or_bytes) = match plan {
@@ -323,9 +324,8 @@ fn read_listing(
         };
         match problem_or_bytes {
             Ok(bytes) => {
-                let copy = entries.len().to_string();
-                fs::write(into.join(&copy), &bytes)?;
-                entries.push((name, copy));
+                let entry = listed_entry(listing, into, &mut copies, &name, &bytes)?;
+                entries.push((name, entry));
             }
             Err(problem) => {
                 // As `Folder::read_listing` reasons: this device's own file
@@ -340,10 +340,7 @@ fn read_listing(
         }
     }
     entries.sort_by(|a, b| utf16_cmp(&a.0, &b.0));
-    let entries: Vec<Value> = entries
-        .into_iter()
-        .map(|(name, copy)| json!({ "name": name, "copy": copy }))
-        .collect();
+    let entries: Vec<Value> = entries.into_iter().map(|(_, entry)| entry).collect();
     Ok(json!({ "reachable": true, "entries": entries, "unreadable": unreadable }))
 }
 

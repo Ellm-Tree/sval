@@ -351,6 +351,10 @@ requesttimeoutfactor = 2
 head = "shared_folder_head.js"
 requesttimeoutfactor = 2
 
+["test_sval_shared_folder_held.js"]
+head = "shared_folder_head.js"
+requesttimeoutfactor = 2
+
 ["test_sval_shared_folder_helper.js"]
 head = "shared_folder_head.js"
 requesttimeoutfactor = 2

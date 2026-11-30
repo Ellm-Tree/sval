@@ -305,21 +305,23 @@ async function removeRequestFiles(files) {
 const COPY_NAME = /^(0|[1-9][0-9]*)$/;
 
 /**
- * Whether each of `entries` names a file and its copy. An entry without a
- * usable name or copy fails the answer: left out, this device's own file
- * would read as absent.
+ * Whether each of `entries` names a file, its SHA-256, and its copy or that
+ * the browser holds it unchanged. An entry without them fails the answer:
+ * left out, this device's own file would read as absent.
  *
  * @param {*} entries
+ * @param {boolean} [held] Whether an entry may be one the browser holds.
  * @returns {boolean}
  */
-function usableEntries(entries) {
+function usableEntries(entries, held = false) {
   return (
     Array.isArray(entries) &&
     entries.every(
       entry =>
         typeof entry?.name === "string" &&
-        typeof entry.copy === "string" &&
-        COPY_NAME.test(entry.copy)
+        typeof entry.sha256 === "string" &&
+        ((typeof entry.copy === "string" && COPY_NAME.test(entry.copy)) ||
+          (held && entry.unchanged === true))
     )
   );
 }
@@ -1036,14 +1038,18 @@ export const SvalSharedFolder = {
     if (
       !Array.isArray(response.dirs) ||
       response.dirs.length !== count ||
-      !response.dirs.every(listed => usableEntries(listed?.entries))
+      !response.dirs.every(listed => usableEntries(listed?.entries, true))
     ) {
       return helperFailed();
     }
     const dirs = response.dirs.map((listed, index) => ({
       entries: listed.entries.map(entry => ({
         name: entry.name,
-        file: PathUtils.join(files, String(index), entry.copy),
+        sha256: entry.sha256,
+        // Null for a file the browser holds unchanged: the helper made no copy.
+        file: entry.unchanged
+          ? null
+          : PathUtils.join(files, String(index), entry.copy),
       })),
       unreadable: Array.isArray(listed.unreadable) ? listed.unreadable : [],
     }));

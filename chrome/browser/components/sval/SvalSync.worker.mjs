@@ -212,6 +212,13 @@ class SvalSyncWorker {
   #extra = new Map();
 
   /**
+   * The bytes of each shared-folder file the last merge of each document
+   * read, by document name and then path, with their SHA-256. The browser
+   * names a file this worker holds, and the helper then sends no copy of it.
+   */
+  #sharedCopies = new Map();
+
+  /**
    * Extra documents registered and then removed. A pass for one is refused:
    * left to `#docFor`, its name would be taken for the tree's.
    */
@@ -326,6 +333,7 @@ class SvalSyncWorker {
    */
   async removeDocument(documentName) {
     return this.#enqueue(() => {
+      this.#sharedCopies.delete(documentName);
       if (this.#extra.delete(documentName)) {
         this.#retired.add(documentName);
       }
@@ -406,8 +414,10 @@ class SvalSyncWorker {
    *
    * @param {object} options
    * @param {string[]} options.paths Engine-relative paths.
-   * @param {string[]} options.files Where the helper left a copy of each
-   *   path's bytes, on this machine.
+   * @param {Array<string|null>} options.files Where the helper left a copy
+   *   of each path's bytes, on this machine, or null for bytes this worker
+   *   holds from the document's last merge.
+   * @param {string[]} options.sha256s Each path's bytes' SHA-256, in hex.
    * @param {object[]} options.unreadable Files the helper could not read, as
    *   `{ path, own, reason }`.
    * @param {string} options.workspace The document name.
@@ -421,6 +431,7 @@ class SvalSyncWorker {
   async mergeSnapshot({
     paths,
     files,
+    sha256s,
     unreadable,
     workspace,
     keyBytes,
@@ -429,9 +440,25 @@ class SvalSyncWorker {
     archiveRetention,
   }) {
     return this.#enqueue(async () => {
+      const held = this.#sharedCopies.get(workspace);
+      const copied = await readCopies(files.filter(file => file !== null));
+      const read = files.map((file, index) => {
+        if (file !== null) {
+          return copied.shift();
+        }
+        // The helper sent no copy because the browser said this worker holds
+        // these bytes, by their SHA-256, from the last merge of the document.
+        const kept = held?.get(paths[index]);
+        if (kept?.sha256 !== sha256s[index]) {
+          throw new SvalError(
+            "sval: a file the helper did not copy is not held"
+          );
+        }
+        return kept.bytes;
+      });
       let write = null;
       const report = await this.#merge({
-        snapshot: { paths, files: await readCopies(files), unreadable },
+        snapshot: { paths, files: read, unreadable },
         workspace,
         keyBytes,
         deviceId,
@@ -443,6 +470,15 @@ class SvalSyncWorker {
         },
       });
       delete report.wrote;
+      this.#sharedCopies.set(
+        workspace,
+        new Map(
+          paths.map((path, index) => [
+            path,
+            { sha256: sha256s[index], bytes: read[index] },
+          ])
+        )
+      );
       return { ...report, write };
     });
   }

@@ -444,6 +444,7 @@ fn a_step_past_its_limit_is_too_large() {
         suffix: Some(".json"),
         mine: None,
         max_bytes: super::MAX_FILE_BYTES,
+        held: Default::default(),
     };
     let into = f.requests.join("step");
     fs::create_dir_all(&into).unwrap();
@@ -544,4 +545,39 @@ fn every_operation_works_against_a_real_smb_server() {
     wrong["auth"] = json!({ "password": "not it" });
     let refused = folder.answer(&wrong);
     assert_eq!(refused["error"], "SignInError", "{refused}");
+}
+
+/// The SHA-256s a listing answered, by name, as the browser sends them back.
+fn held_of(answer: &Value) -> Value {
+    answer["entries"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|entry| {
+            (
+                entry["name"].as_str().unwrap().to_owned(),
+                entry["sha256"].clone(),
+            )
+        })
+        .collect::<serde_json::Map<_, _>>()
+        .into()
+}
+
+#[test]
+fn a_remote_file_the_browser_holds_is_answered_without_a_copy() {
+    let f = Fixture::new("held");
+    f.remote().put("sval/ws/a.json", b"ay");
+    f.remote().put("sval/ws/b.json", b"bee");
+    let list = json!({ "op": "readDir", "path": "sval/ws", "suffix": ".json" });
+    let held = held_of(&f.ask(list.clone()));
+    f.remote().put("sval/ws/b.json", b"bea");
+    let mut again = list;
+    again["held"] = held.clone();
+    let entries = f.ask(again)["entries"].clone();
+    assert_eq!(
+        entries[0],
+        json!({ "name": "a.json", "sha256": held["a.json"], "unchanged": true })
+    );
+    assert!(entries[1]["copy"].is_string(), "a changed file is copied");
+    assert_ne!(entries[1]["sha256"], held["b.json"]);
 }
