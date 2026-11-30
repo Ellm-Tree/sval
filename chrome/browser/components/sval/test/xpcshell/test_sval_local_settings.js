@@ -260,6 +260,55 @@ add_task(async function takes_of_gone_tabs_are_dropped() {
 });
 
 /**
+ * What this device kept for a node that is gone, such as one another device
+ * deleted, is dropped: whether it was expanded, when it was last active, and
+ * a gone Workspace's selection and last pin.
+ */
+add_task(async function records_of_gone_nodes_are_dropped() {
+  const path = settingsFile("gone-nodes");
+  const settings = await SvalLocalSettings.open(path);
+  for (const id of ["ws", "gone-ws"]) {
+    settings.setSelection(id, "tab");
+    settings.setLastPin(id, "pin", 1000);
+  }
+  for (const id of ["group", "gone-group"]) {
+    settings.setCollapsed(id, false);
+    settings.setLastActive(id, 1000);
+  }
+  const nodes = { ws: {}, group: {}, tab: {} };
+  Assert.ok(settings.forgetGoneNodes(nodes), "gone nodes' records are dropped");
+  Assert.ok(
+    !settings.forgetGoneNodes(nodes),
+    "and there is nothing left to drop"
+  );
+  await settings.flush();
+
+  SvalLocalSettings.forgetCachedValues();
+  const reopened = await SvalLocalSettings.open(path);
+  Assert.ok(!reopened.isCollapsed("group"), "a kept group stays expanded");
+  Assert.equal(reopened.lastActive("group"), 1000, "with its last-active time");
+  Assert.equal(
+    reopened.selectionIn("ws"),
+    "tab",
+    "a kept Workspace's selection stays"
+  );
+  Assert.deepEqual(reopened.lastPin("ws"), { guid: "pin", when: 1000 });
+  Assert.ok(
+    reopened.isCollapsed("gone-group"),
+    "a gone group's expansion is dropped"
+  );
+  Assert.equal(reopened.lastActive("gone-group"), null, "and its time");
+  Assert.equal(
+    reopened.selectionIn("gone-ws"),
+    null,
+    "and a gone Workspace's selection"
+  );
+  Assert.equal(reopened.lastPin("gone-ws"), null, "and its last pin");
+
+  await IOUtils.remove(path, { ignoreAbsent: true });
+});
+
+/**
  * Placement and the storage root are plain per-device settings; both must
  * round-trip through a flush and reload exactly as written.
  */

@@ -485,12 +485,14 @@ Object.assign(SvalPanel, {
     });
     let wanted = restored?.wanted ?? null;
     // Once a session, as the tree is first restored: the settings would
-    // otherwise keep a mark for every agent tab ever closed.
-    if (
-      restored &&
-      this._modules.SvalAgentControl.forgetGoneTabs(this._nodes)
-    ) {
-      this._settings.saveSoon();
+    // otherwise keep a mark for every agent tab ever closed, and a record
+    // for every node another device deleted.
+    if (restored) {
+      const tabs = this._modules.SvalAgentControl.forgetGoneTabs(this._nodes);
+      const nodes = this._settings.forgetGoneNodes(this._nodes);
+      if (tabs || nodes) {
+        this._settings.saveSoon();
+      }
     }
     // A popup (`toolbar.visible` false, as `BrowserDOMWindow` tells them
     // apart) shows the one page that opened it, such as an agent's sign-in

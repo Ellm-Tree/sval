@@ -282,6 +282,33 @@ class SvalLocalSettingsStore {
   }
 
   /**
+   * Drops every record kept for a node `nodes` does not hold: what is
+   * expanded, when each node was last active, and the selection and last
+   * pin of each Workspace. A node deleted on another device is never deleted
+   * here, so nothing else forgets it.
+   *
+   * @param {object} nodes The document's `nodes` map.
+   * @returns {boolean} Whether anything was dropped.
+   */
+  forgetGoneNodes(nodes) {
+    let dropped = false;
+    for (const kept of [
+      this._expanded,
+      this._lastActive,
+      this._selections,
+      this._lastPins,
+    ]) {
+      for (const id of kept.keys()) {
+        if (!Object.hasOwn(nodes, id)) {
+          kept.delete(id);
+          dropped = true;
+        }
+      }
+    }
+    return dropped;
+  }
+
+  /**
    * @param {string|null} workspaceId
    * @returns {string|null} The node id last selected in that workspace, or
    *   null when nothing is.

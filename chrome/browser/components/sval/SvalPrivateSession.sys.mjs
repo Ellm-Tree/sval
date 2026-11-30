@@ -242,6 +242,19 @@ class SvalMemorySettings {
     this.#lastActive.delete(id);
   }
 
+  forgetGoneNodes(nodes) {
+    let dropped = false;
+    for (const kept of [this.#expanded, this.#lastActive, this.#selections]) {
+      for (const id of kept.keys()) {
+        if (!Object.hasOwn(nodes, id)) {
+          kept.delete(id);
+          dropped = true;
+        }
+      }
+    }
+    return dropped;
+  }
+
   // A private window shows no pins (pins spec §7), so nothing is recorded.
   lastPin() {
     return null;
