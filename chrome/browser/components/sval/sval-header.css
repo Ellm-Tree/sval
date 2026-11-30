@@ -367,7 +367,7 @@
  * (`nsDisplayMasksAndClipPaths::CreateWebRenderCommands`), so while a card
  * can be frosted every page wears one that hides nothing. The status panel's
  * mask, more specific, cuts its tab out instead. */
-:root[data-sval-see-through]:where(:has(#window-modal-dialog[open], .sval-feedback[frosted]:not([hidden]))) #tabbrowser-tabpanels browser {
+:root[data-sval-see-through]:where(:has(#window-modal-dialog[open])) #tabbrowser-tabpanels browser {
   mask-image: linear-gradient(#000 0 0);
 }
 
