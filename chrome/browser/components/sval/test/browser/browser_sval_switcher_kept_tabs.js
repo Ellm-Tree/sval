@@ -164,9 +164,11 @@ add_task(async function a_hung_page_does_not_hold_up_a_switch() {
   // The page's process is busy for longer than any switch takes, as a page
   // stuck in a script is. The switch's request for the page's state goes to
   // that process after this message, on the same channel, so the page cannot
-  // answer it until the script ends.
+  // answer it until the script ends. The switch waits for that answer for
+  // `dom.beforeunload_timeout_ms`, a second by default, so three seconds
+  // outlast the wait and the rest of the switch.
   const hung = SpecialPowers.spawn(tab.linkedBrowser, [], () => {
-    const until = Date.now() + 8_000;
+    const until = Date.now() + 3_000;
     while (Date.now() < until) {
       // Busy, as a page stuck in a script is.
     }
