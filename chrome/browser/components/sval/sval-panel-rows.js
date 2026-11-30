@@ -458,7 +458,7 @@
      */
     _nowPlaying() {
       return this._modules.SvalFirefox.nowPlayingOf(
-        Array.from(window.gBrowser.tabs)
+        Array.from(this._modules.SvalTabs.allTabs(window))
       );
     },
 
@@ -1229,7 +1229,7 @@
       }
       return this._modules.SvalRestore.opensHere(
         node,
-        window.gBrowser.defaultUserContextId ?? 0
+        this._modules.SvalTabs.defaultUserContextId(window) ?? 0
       );
     },
 
@@ -1244,7 +1244,7 @@
     _hiddenTabIds() {
       const { isHiddenForWorkspace } = this._modules.SvalFirefox;
       const ids = new Set();
-      for (const tab of window.gBrowser.tabs) {
+      for (const tab of this._modules.SvalTabs.allTabs(window)) {
         const id =
           tab.hidden &&
           !isHiddenForWorkspace(tab) &&

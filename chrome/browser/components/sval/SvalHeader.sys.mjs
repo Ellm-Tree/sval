@@ -98,6 +98,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
   launcherKeyText: "moz-src:///browser/components/sval/SvalLauncher.sys.mjs",
   copyCleanAddress: "moz-src:///browser/components/sval/SvalTabActions.sys.mjs",
   SvalPopover: "moz-src:///browser/components/sval/SvalPopover.sys.mjs",
+  SvalTabs: "moz-src:///browser/components/sval/SvalTabs.sys.mjs",
 });
 
 const HEADER_CSS = "chrome://browser/content/sval/sval-header.css";
@@ -420,7 +421,11 @@ export function settle(el) {
 function lift(el) {
   const win = el.documentGlobal;
   const own = el.getBoundingClientRect();
-  const page = win.gBrowser?.selectedBrowser
+  const page = (
+    lazy.SvalTabs.hasTabStrip(win)
+      ? lazy.SvalTabs.selectedBrowser(win)
+      : undefined
+  )
     ?.closest(".browserSidebarContainer")
     ?.getBoundingClientRect();
   let gutter = 0;
@@ -1057,7 +1062,7 @@ function describeJavascript(win) {
   if (!button) {
     return;
   }
-  const scope = scopeForURI(win.gBrowser.currentURI);
+  const scope = scopeForURI(lazy.SvalTabs.currentURI(win));
   if (!scope) {
     button.setAttribute("disabled", "true");
     button.removeAttribute("aria-disabled");
@@ -1143,12 +1148,12 @@ function mirror(win, source, attributes, update) {
  * @param {Window} win A browser window.
  */
 function toggleJavascript(win) {
-  const host = scopeForURI(win.gBrowser.currentURI)?.host;
+  const host = scopeForURI(lazy.SvalTabs.currentURI(win))?.host;
   if (!host || lazy.PrivateBrowsingUtils.isWindowPrivate(win)) {
     return;
   }
   SvalJavascript.setEnabled(host, !SvalJavascript.enabledFor(host));
-  win.gBrowser.selectedBrowser.reload();
+  lazy.SvalTabs.selectedBrowser(win).reload();
 }
 
 export const SvalHeader = {
@@ -1641,13 +1646,13 @@ export const SvalHeader = {
       ["checked"],
       item => item.getAttribute("checked") === "true"
     );
-    const { gBrowser, gURLBar } = win;
+    const { gURLBar } = win;
     // The cut a see-through window makes under the status panel's tab is the
     // label's width (`sval-header.css`, status panel). The panel moves to
     // each selected page, so the width goes on their common ancestor.
     const statusLabel = doc.getElementById("statuspanel-label");
     new win.ResizeObserver(([entry]) => {
-      gBrowser.tabpanels.style.setProperty(
+      lazy.SvalTabs.tabPanels(win).style.setProperty(
         "--sval-status-w",
         `${entry.borderBoxSize[0].inlineSize}px`
       );
@@ -1703,7 +1708,7 @@ export const SvalHeader = {
     });
     const showLabel = () => {
       const mode = Services.prefs.getStringPref(DISPLAY_PREF, "domain");
-      let uri = gBrowser.currentURI;
+      let uri = lazy.SvalTabs.currentURI(win);
       try {
         uri = Services.io.createExposableURI(uri);
       } catch {}
@@ -1740,10 +1745,10 @@ export const SvalHeader = {
         "nsISupportsWeakReference",
       ]),
     };
-    gBrowser.addProgressListener(listener);
+    lazy.SvalTabs.addProgressListener(win, listener);
     const lifetime = SvalScope.forWindow(win);
     lifetime.add(() => resized.disconnect());
-    lifetime.add(() => gBrowser.removeProgressListener(listener));
+    lifetime.add(() => lazy.SvalTabs.removeProgressListener(win, listener));
     lifetime.pref(DISPLAY_PREF, showLabel);
     // The rules as the policy holds them, which it does only once
     // `SvalJavascript` has applied the branch.

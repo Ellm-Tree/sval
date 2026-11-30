@@ -75,6 +75,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
   SvalPanelReveal: "moz-src:///browser/components/sval/SvalPanelReveal.sys.mjs",
   setTimeout: "resource://gre/modules/Timer.sys.mjs",
   clearTimeout: "resource://gre/modules/Timer.sys.mjs",
+  SvalTabs: "moz-src:///browser/components/sval/SvalTabs.sys.mjs",
 });
 
 /** A pin dragged along the row, or out of a pin folder's popover. */
@@ -333,7 +334,7 @@ export class SvalPinsRow {
     observe: (subject, topic, data) => {
       if (data === PINS_QUICK_PEEK_PREF) {
         // Each page holds the setting it was told; tell them again.
-        for (const tab of this.#window.gBrowser.tabs) {
+        for (const tab of lazy.SvalTabs.allTabs(this.#window)) {
           if (SvalPinPages.pageOfTab(tab)) {
             lazy.SvalPins.tellPage(tab);
           }
@@ -386,7 +387,7 @@ export class SvalPinsRow {
 
     this.#pages = SvalPinPages.for(win, {
       workspaceId: () => lazy.SvalWindowWorkspace.of(this.#window).id,
-      jar: () => win.gBrowser.defaultUserContextId ?? 0,
+      jar: () => lazy.SvalTabs.defaultUserContextId(win) ?? 0,
       onChange: () => this.#pagesChanged(),
       onViewed: (workspaceId, guid) =>
         this.#panel.notePinViewed(workspaceId, guid),

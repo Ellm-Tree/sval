@@ -14,6 +14,11 @@
 
 import { PrivateBrowsingUtils } from "resource://gre/modules/PrivateBrowsingUtils.sys.mjs";
 
+const lazy = {};
+ChromeUtils.defineESModuleGetters(lazy, {
+  SvalTabs: "moz-src:///browser/components/sval/SvalTabs.sys.mjs",
+});
+
 /**
  * @param {string} origin A process's origin, as `ChromeUtils.requestProcInfo`
  *   gives it: a site with its origin attributes' suffix, or "".
@@ -42,7 +47,11 @@ function sessionOfWindow(win) {
   if (!PrivateBrowsingUtils.isWindowPrivate(win)) {
     return null;
   }
-  return win.gBrowser?.defaultUserContextId ?? -1;
+  return (
+    (lazy.SvalTabs.hasTabStrip(win)
+      ? lazy.SvalTabs.defaultUserContextId(win)
+      : undefined) ?? -1
+  );
 }
 
 /**

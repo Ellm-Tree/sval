@@ -46,6 +46,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
   PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
   SvalFavoritesStore:
     "moz-src:///browser/components/sval/SvalFavoritesStore.sys.mjs",
+  SvalTabs: "moz-src:///browser/components/sval/SvalTabs.sys.mjs",
 });
 
 /** Notified when an icon is learned or the file has been read. */
@@ -308,17 +309,19 @@ export class SvalFavoriteIconStore {
    * @returns {{done: Function}} Call `done` once the open has been asked for.
    */
   watchOpen(win, url) {
-    if (!win?.gBrowser || lazy.PrivateBrowsingUtils.isWindowPrivate(win)) {
+    if (
+      !lazy.SvalTabs.hasTabStrip(win) ||
+      lazy.PrivateBrowsingUtils.isWindowPrivate(win)
+    ) {
       return { done() {} };
     }
-    const tabs = win.gBrowser.tabContainer;
     const opened = [];
     const onOpen = event => opened.push(event.target);
-    tabs.addEventListener("TabOpen", onOpen);
-    const selected = win.gBrowser.selectedTab;
+    lazy.SvalTabs.addTabListener(win, "TabOpen", onOpen);
+    const selected = lazy.SvalTabs.selectedTab(win);
     return {
       done: () => {
-        tabs.removeEventListener("TabOpen", onOpen);
+        lazy.SvalTabs.removeTabListener(win, "TabOpen", onOpen);
         const key = lazy.normalUrl(url);
         for (const tab of opened.length ? opened : [selected]) {
           this.#opened.set(tab, key);
@@ -338,7 +341,7 @@ export class SvalFavoriteIconStore {
     if (lazy.PrivateBrowsingUtils.isWindowPrivate(win)) {
       return;
     }
-    win.gBrowser.tabContainer.addEventListener("TabAttrModified", event => {
+    lazy.SvalTabs.addTabListener(win, "TabAttrModified", event => {
       if (event.detail?.changed?.includes("image")) {
         this.#iconSet(event.target, storeOf());
       }

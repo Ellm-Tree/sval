@@ -17,6 +17,11 @@ import {
   siteOf,
 } from "moz-src:///browser/components/sval/SvalSite.sys.mjs";
 
+const lazy = {};
+ChromeUtils.defineESModuleGetters(lazy, {
+  SvalTabs: "moz-src:///browser/components/sval/SvalTabs.sys.mjs",
+});
+
 /** Notified with the browser as subject and the tab's mode, "" when it ends. */
 export const MODE_TOPIC = "sval-element-picker-mode";
 
@@ -84,14 +89,14 @@ const watched = new WeakSet();
  */
 function watchNavigation(browser) {
   const win = browser.documentGlobal;
-  if (watched.has(win) || !win.gBrowser) {
+  if (watched.has(win) || !lazy.SvalTabs.hasTabStrip(win)) {
     return;
   }
   watched.add(win);
-  win.gBrowser.tabContainer.addEventListener("TabClose", event =>
+  lazy.SvalTabs.addTabListener(win, "TabClose", event =>
     SvalElementPicker.stop(event.target.linkedBrowser)
   );
-  win.gBrowser.addTabsProgressListener({
+  lazy.SvalTabs.addTabsProgressListener(win, {
     onLocationChange(navigated, webProgress, request, location, flags) {
       if (
         webProgress.isTopLevel &&

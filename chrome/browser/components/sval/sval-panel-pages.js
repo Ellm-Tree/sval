@@ -174,9 +174,10 @@
         this._modules.SvalPreferences.isPreferencesURL(
           tab.linkedBrowser?.currentURI?.spec ?? ""
         );
-      const existing = Array.from(window.gBrowser.tabs).find(isSettings);
+      const { SvalTabs } = this._modules;
+      const existing = Array.from(SvalTabs.allTabs(window)).find(isSettings);
       if (existing) {
-        window.gBrowser.selectedTab = existing;
+        SvalTabs.selectTab(window, existing);
         // `?.` on `SvalSettings` covers a page whose Sval panes have not arrived
         // yet; it opens at whatever its URL named.
         existing.linkedBrowser.contentWindow?.SvalSettings?.focusSection(
@@ -189,8 +190,11 @@
       )
         ? `svalSync-${section}`
         : "svalSync";
-      const tab = window.gBrowser.addTrustedTab(`${SVAL_SETTINGS_URL}#${pane}`);
-      window.gBrowser.selectedTab = tab;
+      const tab = SvalTabs.addTrustedTab(
+        window,
+        `${SVAL_SETTINGS_URL}#${pane}`
+      );
+      SvalTabs.selectTab(window, tab);
       return tab;
     },
   });

@@ -67,7 +67,10 @@ export const MAX_OPENER_DEPTH = 32;
  */
 function tabOf(browser) {
   try {
-    return browser?.documentGlobal?.gBrowser?.getTabForBrowser(browser) ?? null;
+    const win = browser?.documentGlobal;
+    return lazy.SvalTabs.hasTabStrip(win)
+      ? (lazy.SvalTabs.tabForBrowser(win, browser) ?? null)
+      : null;
   } catch {
     return null;
   }
@@ -331,7 +334,8 @@ function isPreloadedNewTab(browser) {
   } catch {}
   return (
     !!browser &&
-    browser.documentGlobal?.gBrowser?.preloadedBrowser === browser &&
+    lazy.SvalTabs.hasTabStrip(browser.documentGlobal) &&
+    lazy.SvalTabs.preloadedBrowser(browser.documentGlobal) === browser &&
     !tabOf(browser) &&
     !openerOf(bc)
   );
@@ -547,7 +551,10 @@ function closePlayers(browser) {
 /** Marks every tab of every window as the tree says. */
 function markAll() {
   for (const win of Services.wm.getEnumerator("navigator:browser")) {
-    for (const tab of win.gBrowser?.tabs ?? []) {
+    const tabs = lazy.SvalTabs.hasTabStrip(win)
+      ? lazy.SvalTabs.allTabs(win)
+      : [];
+    for (const tab of tabs) {
       mark(tab.linkedBrowser);
     }
   }
@@ -742,8 +749,8 @@ export function createTabRegistry({ isClosed, agentFor }) {
   function closeOpened(tab) {
     Promise.resolve().then(() => {
       try {
-        if (!tab.closing) {
-          tab.documentGlobal?.gBrowser?.removeTab(tab, {
+        if (!tab.closing && lazy.SvalTabs.hasTabStrip(tab.documentGlobal)) {
+          lazy.SvalTabs.removeTab(tab.documentGlobal, tab, {
             animate: false,
             skipPermitUnload: true,
           });
@@ -760,11 +767,10 @@ export function createTabRegistry({ isClosed, agentFor }) {
    * @param {Window} win
    */
   function hookWindow(win) {
-    const container = win?.gBrowser?.tabContainer;
-    if (isClosed() || !container || hooked.has(win)) {
+    if (isClosed() || !lazy.SvalTabs.hasTabStrip(win) || hooked.has(win)) {
       return;
     }
-    container.addEventListener("TabOpen", onTabOpen);
+    lazy.SvalTabs.addTabListener(win, "TabOpen", onTabOpen);
     win.addEventListener("unload", () => hooked.delete(win), { once: true });
     hooked.set(win, onTabOpen);
   }
@@ -784,7 +790,10 @@ export function createTabRegistry({ isClosed, agentFor }) {
   function onWindowBeforeShow(win) {
     hookWindow(win);
     const found = openerAgent(
-      win.gBrowser?.selectedTab?.linkedBrowser?.browsingContext
+      (lazy.SvalTabs.hasTabStrip(win)
+        ? lazy.SvalTabs.selectedTab(win)
+        : undefined
+      )?.linkedBrowser?.browsingContext
     );
     if (!found || !win.SvalPanel || win.SvalPanel.initialized) {
       return;
@@ -858,7 +867,9 @@ export function createTabRegistry({ isClosed, agentFor }) {
     /** Stops listening to every window, and answers for no tab again. */
     close() {
       for (const [win, handler] of hooked) {
-        win.gBrowser?.tabContainer.removeEventListener("TabOpen", handler);
+        if (lazy.SvalTabs.hasTabStrip(win)) {
+          lazy.SvalTabs.removeTabListener(win, "TabOpen", handler);
+        }
       }
       hooked.clear();
       for (const [workspaceId, claimant] of claims) {

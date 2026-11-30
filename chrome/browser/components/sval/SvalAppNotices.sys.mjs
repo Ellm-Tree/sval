@@ -34,6 +34,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
   ExtensionsUI: "resource:///modules/ExtensionsUI.sys.mjs",
   SvalExtensionsMenu:
     "moz-src:///browser/components/sval/SvalExtensionsMenu.sys.mjs",
+  SvalTabs: "moz-src:///browser/components/sval/SvalTabs.sys.mjs",
 });
 ChromeUtils.defineLazyGetter(
   lazy,
@@ -271,7 +272,7 @@ function extensionLines(win) {
       `addon-update:${update.addon.id}`,
       "webext-perms-update-menu-item",
       update.addon,
-      () => ExtensionsUI.showUpdate(win.gBrowser, update)
+      () => lazy.SvalTabs.showExtensionUpdate(win, update)
     );
   }
   for (const addon of ExtensionsUI.sideloaded) {
@@ -282,7 +283,7 @@ function extensionLines(win) {
       `addon-sideload:${addon.id}`,
       "webext-perms-sideload-menu-item",
       addon,
-      () => ExtensionsUI.showSideloaded(win.gBrowser, addon)
+      () => lazy.SvalTabs.showSideloadedExtension(win, addon)
     );
   }
   return lines;

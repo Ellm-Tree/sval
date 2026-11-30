@@ -29,6 +29,11 @@ import {
   keptPreview,
 } from "moz-src:///browser/components/sval/SvalTabSwitcher.sys.mjs";
 
+const lazy = {};
+ChromeUtils.defineESModuleGetters(lazy, {
+  SvalTabs: "moz-src:///browser/components/sval/SvalTabs.sys.mjs",
+});
+
 /** Firefox's switch for its tab hover preview, which Sval's Settings show. */
 export const HOVER_PREVIEW_PREF = "browser.tabs.hoverPreview.enabled";
 
@@ -61,7 +66,7 @@ export const SvalTabHoverPreview = {
     if (!container) {
       return;
     }
-    const tabContainer = () => win.gBrowser.tabContainer;
+    const previewPanel = () => lazy.SvalTabs.tabPreviewPanel(win);
     /** The row a preview is for, shown or waiting for the delay. */
     let current = null;
 
@@ -79,8 +84,8 @@ export const SvalTabHoverPreview = {
       if (current !== row || !enabled()) {
         return;
       }
-      tabContainer().ensureTabPreviewPanelLoaded();
-      tabContainer().previewPanel.activate(tab, sourceFor(row, thumbnail));
+      lazy.SvalTabs.ensureTabPreviewPanelLoaded(win);
+      previewPanel().activate(tab, sourceFor(row, thumbnail));
     };
 
     const keptPicture = tab => {
@@ -117,7 +122,7 @@ export const SvalTabHoverPreview = {
     const hide = ({ force = false } = {}) => {
       const row = current;
       current = null;
-      const panelSet = tabContainer().previewPanel;
+      const panelSet = previewPanel();
       if (!panelSet || !row) {
         return;
       }
@@ -129,9 +134,7 @@ export const SvalTabHoverPreview = {
     };
 
     const isOpen = () =>
-      ["open", "showing"].includes(
-        tabContainer().previewPanel?.tabPanel.panelElement.state
-      );
+      ["open", "showing"].includes(previewPanel()?.tabPanel.panelElement.state);
 
     // Firefox also hides the preview itself, on a tab switch among others
     // (`TabPanel.handleEvent`), and the row stays `current` under the
@@ -165,12 +168,12 @@ export const SvalTabHoverPreview = {
     // document. A preview anchored to the old one is placed with no anchor,
     // away from the row and over whatever is there, so it goes at once.
     new win.MutationObserver(() => {
-      const panel = tabContainer().previewPanel?.tabPanel.panelElement;
+      const panel = previewPanel()?.tabPanel.panelElement;
       const stranded =
         panel?.state === "open" && !panel.anchorNode?.isConnected;
       if (stranded || (current && !current.isConnected)) {
         current = null;
-        tabContainer().previewPanel?.deactivate(null, { force: true });
+        previewPanel()?.deactivate(null, { force: true });
       }
     }).observe(container, { childList: true, subtree: true });
     container.addEventListener("mousedown", () => hide({ force: true }), true);

@@ -111,7 +111,9 @@ export async function liveExemptions() {
     if (win.closed || lazy.PrivateBrowsingUtils.isWindowPrivate(win)) {
       continue;
     }
-    for (const tab of win.gBrowser?.tabs ?? []) {
+    for (const tab of lazy.SvalTabs.hasTabStrip(win)
+      ? lazy.SvalTabs.allTabs(win)
+      : []) {
       const id = lazy.SvalTabs.nodeIdOf(tab);
       if (!id || exempt.has(id)) {
         continue;

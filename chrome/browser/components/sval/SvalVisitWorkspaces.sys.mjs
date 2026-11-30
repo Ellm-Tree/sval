@@ -57,7 +57,9 @@ export function workspaceOfBrowser(browser) {
     return null;
   }
   const panel = win.SvalPanel;
-  const tab = win.gBrowser?.getTabForBrowser(browser);
+  const tab = lazy.SvalTabs.hasTabStrip(win)
+    ? lazy.SvalTabs.tabForBrowser(win, browser)
+    : undefined;
   if (!panel || !tab) {
     return null;
   }

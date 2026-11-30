@@ -89,4 +89,21 @@ export default [
       "sval/error-name": "error",
     },
   },
+  {
+    // SvalTabs is the one module that reaches tabbrowser. SvalPrivateJars
+    // reads a window's tabs itself: test_sval_private.js lets it import
+    // nothing that can write, and SvalTabs imports modules that do.
+    files: ["**/*.js", "**/*.mjs"],
+    ignores: [
+      `${HERE}/test/**`,
+      `${HERE}/sval_core.mjs`,
+      `${HERE}/SvalTabs.sys.mjs`,
+      `${HERE}/SvalPrivateJars.sys.mjs`,
+    ],
+    plugins: { sval },
+    rules: {
+      "sval/bare-gbrowser": "error",
+      "sval/stale-baseline": "warn",
+    },
+  },
 ];

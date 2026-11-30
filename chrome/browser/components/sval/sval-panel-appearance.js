@@ -439,6 +439,9 @@ Object.assign(SvalPanel, {
     } else {
       root.removeAttribute("titlepreface");
     }
-    window.gBrowser?.updateTitlebar();
+    const { SvalTabs } = this._modules;
+    if (SvalTabs.hasTabStrip(window)) {
+      SvalTabs.updateTitlebar(window);
+    }
   },
 });

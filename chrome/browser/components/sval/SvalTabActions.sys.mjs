@@ -11,6 +11,7 @@ const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
   PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
   SvalFirefox: "moz-src:///browser/components/sval/SvalFirefox.sys.mjs",
+  SvalTabs: "moz-src:///browser/components/sval/SvalTabs.sys.mjs",
 });
 
 /**
@@ -111,7 +112,7 @@ function copyAndConfirm(win, spec, doneId) {
  * @param {Window} win A browser window.
  */
 export function copyAddress(win) {
-  const uri = win.gBrowser.currentURI;
+  const uri = lazy.SvalTabs.currentURI(win);
   if (!uri?.spec) {
     return;
   }
@@ -129,7 +130,7 @@ export function copyAddress(win) {
  * @param {Window} win A browser window.
  */
 export function copyCleanAddress(win) {
-  const uri = win.gBrowser.currentURI;
+  const uri = lazy.SvalTabs.currentURI(win);
   if (!uri?.spec) {
     return;
   }
@@ -169,7 +170,9 @@ export function canUnload(tab) {
  */
 export function unloadTabs(win, tabs) {
   const loaded = tabs.filter(canUnload);
-  return loaded.length ? win.gBrowser.explicitUnloadTabs(loaded) : undefined;
+  return loaded.length
+    ? lazy.SvalTabs.explicitUnloadTabs(win, loaded)
+    : undefined;
 }
 
 /**

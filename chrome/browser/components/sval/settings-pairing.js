@@ -33,6 +33,7 @@
     folderProblem:
       "moz-src:///browser/components/sval/SvalSharedFolder.sys.mjs",
     openSvalDialog: "moz-src:///browser/components/sval/SvalDialog.sys.mjs",
+    SvalTabs: "moz-src:///browser/components/sval/SvalTabs.sys.mjs",
   });
   // `SvalPanelModel.sys.mjs` exports functions rather than one object of that
   // name, so it is imported as a namespace.
@@ -439,10 +440,10 @@
     _ownTab() {
       const chromeWindow = window.browsingContext?.topChromeWindow;
       const browser = window.docShell?.chromeEventHandler;
-      if (!chromeWindow?.gBrowser || !browser) {
+      if (!lazy.SvalTabs.hasTabStrip(chromeWindow) || !browser) {
         return null;
       }
-      return chromeWindow.gBrowser.getTabForBrowser(browser);
+      return lazy.SvalTabs.tabForBrowser(chromeWindow, browser);
     },
 
     /**

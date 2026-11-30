@@ -17,6 +17,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
   SvalLog: "moz-src:///browser/components/sval/SvalLog.sys.mjs",
   SvalRestore: "moz-src:///browser/components/sval/SvalRestore.sys.mjs",
   SvalSerialQueue: "moz-src:///browser/components/sval/SvalSerialQueue.sys.mjs",
+  SvalTabs: "moz-src:///browser/components/sval/SvalTabs.sys.mjs",
   WORKSPACE: "moz-src:///browser/components/sval/SvalTree.sys.mjs",
   closedWindowsDecided:
     "moz-src:///browser/components/sval/SvalPanelModel.sys.mjs",
@@ -909,7 +910,7 @@ export class SvalWindowWorkspace {
     if (!tab) {
       return;
     }
-    const selected = tab === win.gBrowser.selectedTab;
+    const selected = tab === lazy.SvalTabs.selectedTab(win);
     this.#switchQueue
       .run(async () => {
         const nodes = (await this.#host.engine.tree()).nodes ?? {};
@@ -921,13 +922,13 @@ export class SvalWindowWorkspace {
         // goes to, and a switch queued behind it has since selected another
         // tab: the window follows a selection only while it still stands.
         if (selected) {
-          if (tab === win.gBrowser.selectedTab) {
+          if (tab === lazy.SvalTabs.selectedTab(win)) {
             await this.#switchToOnce(workspace);
           }
         } else if (
           !tab.closing &&
           !tab.hidden &&
-          tab !== win.gBrowser.selectedTab
+          tab !== lazy.SvalTabs.selectedTab(win)
         ) {
           lazy.SvalFirefox.hideForWorkspace(win, tab);
         }

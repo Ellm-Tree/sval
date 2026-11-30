@@ -260,6 +260,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
   fullWindowShowing: "moz-src:///browser/components/sval/SvalAgentTabs.sys.mjs",
   windowForWorkspace:
     "moz-src:///browser/components/sval/SvalAgentTabs.sys.mjs",
+  SvalTabs: "moz-src:///browser/components/sval/SvalTabs.sys.mjs",
 });
 
 const MODIFY_REQUEST_TOPIC = "http-on-modify-request";
@@ -1062,7 +1063,9 @@ export function createAgentGate({
    */
   function forgetCachedPages(which) {
     for (const win of Services.wm.getEnumerator("navigator:browser")) {
-      for (const tab of win.gBrowser?.tabs ?? []) {
+      for (const tab of lazy.SvalTabs.hasTabStrip(win)
+        ? lazy.SvalTabs.allTabs(win)
+        : []) {
         if (!tab.linkedPanel) {
           continue;
         }

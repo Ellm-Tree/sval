@@ -18,6 +18,11 @@
 
 import { htmlElement } from "moz-src:///browser/components/sval/SvalDom.sys.mjs";
 
+const lazy = {};
+ChromeUtils.defineESModuleGetters(lazy, {
+  SvalTabs: "moz-src:///browser/components/sval/SvalTabs.sys.mjs",
+});
+
 /** @type {WeakMap<Window, Map<Element, () => (Element|null)>>} */
 const linesOf = new WeakMap();
 
@@ -91,10 +96,9 @@ function watch(win) {
   }
   lines = new Map();
   linesOf.set(win, lines);
-  const { gBrowser } = win;
-  gBrowser.addTabsProgressListener({
+  lazy.SvalTabs.addTabsProgressListener(win, {
     onProgressChange(browser, _wp, _req, _cs, _ms, current, max) {
-      const tab = gBrowser.getTabForBrowser(browser);
+      const tab = lazy.SvalTabs.tabForBrowser(win, browser);
       if (!max || !tab?.hasAttribute("busy")) {
         return;
       }
@@ -105,7 +109,7 @@ function watch(win) {
       drawFor(win, browser);
     },
   });
-  gBrowser.tabContainer.addEventListener("TabAttrModified", event => {
+  lazy.SvalTabs.addTabListener(win, "TabAttrModified", event => {
     if (!event.detail.changed.includes("busy")) {
       return;
     }
@@ -115,7 +119,7 @@ function watch(win) {
     }
     drawFor(win, browser);
   });
-  gBrowser.tabContainer.addEventListener("TabSelect", () => {
+  lazy.SvalTabs.addTabListener(win, "TabSelect", () => {
     for (const [line, tabOf] of lines) {
       draw(line, tabOf(), true);
     }
@@ -164,6 +168,6 @@ export const SvalLoadLine = {
     const line = this.create(win.document);
     line.id = "sval-load-line";
     container.append(line);
-    this.follow(win, line, () => win.gBrowser.selectedTab);
+    this.follow(win, line, () => lazy.SvalTabs.selectedTab(win));
   },
 };

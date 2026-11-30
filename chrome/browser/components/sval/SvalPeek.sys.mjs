@@ -453,7 +453,7 @@ function rememberPlace(win) {
  * @param {Window} win A Peek.
  */
 function keepClosedPage(win) {
-  const tab = win.gBrowser.selectedTab;
+  const tab = lazy.SvalTabs.selectedTab(win);
   if (
     handedOff.has(win) ||
     !tab?.linkedBrowser ||
@@ -858,15 +858,19 @@ export const REOPENED_DETAIL = "svalReopenedFromPeek";
  * @param {Element} tab A Peek's tab.
  */
 function reopenIn(target, tab) {
-  const userContextId = target.gBrowser.defaultUserContextId;
-  const reopened = target.gBrowser.addTab(tab.linkedBrowser.currentURI.spec, {
-    userContextId,
-    triggeringPrincipal: reopeningPrincipal(tab, userContextId),
-    forceAllowDataURI: true,
-    inBackground: false,
-    eventDetail: { [REOPENED_DETAIL]: true },
-  });
-  target.gBrowser.selectedTab = reopened;
+  const userContextId = lazy.SvalTabs.defaultUserContextId(target);
+  const reopened = lazy.SvalTabs.addTab(
+    target,
+    tab.linkedBrowser.currentURI.spec,
+    {
+      userContextId,
+      triggeringPrincipal: reopeningPrincipal(tab, userContextId),
+      forceAllowDataURI: true,
+      inBackground: false,
+      eventDetail: { [REOPENED_DETAIL]: true },
+    }
+  );
+  lazy.SvalTabs.selectTab(target, reopened);
 }
 
 /**
@@ -899,7 +903,7 @@ async function openInWorkspace(win, workspaceId, { newWindow = false } = {}) {
     renderOpenButton(win);
     return;
   }
-  const tab = win.gBrowser.selectedTab;
+  const tab = lazy.SvalTabs.selectedTab(win);
   const unshown = unshownAddress(tab);
   const reload =
     tab.userContextId !==
@@ -943,7 +947,7 @@ async function openInWorkspace(win, workspaceId, { newWindow = false } = {}) {
   } else {
     // The Peek closes with its last tab.
     handedOff.add(win);
-    target.gBrowser.adoptTab(tab, { selectTab: true });
+    lazy.SvalTabs.adoptTab(target, tab, { selectTab: true });
   }
 }
 
@@ -961,7 +965,7 @@ function openInHost(win) {
     renderOpenButton(win);
     return;
   }
-  const tab = win.gBrowser.selectedTab;
+  const tab = lazy.SvalTabs.selectedTab(win);
   const unshown = unshownAddress(tab);
   host.focus();
   lazy.SvalMacWindowOrder.bringForward(host);
@@ -973,7 +977,7 @@ function openInHost(win) {
     return;
   }
   handedOff.add(win);
-  host.gBrowser.adoptTab(tab, { selectTab: true });
+  lazy.SvalTabs.adoptTab(host, tab, { selectTab: true });
 }
 
 /**
@@ -1205,7 +1209,7 @@ function openSwitcher(win, { byKey = false } = {}) {
   const list = panel.querySelector(".sval-peek-switcher-list");
   list.textContent = "";
   for (const other of all) {
-    const tab = other.gBrowser.selectedTab;
+    const tab = lazy.SvalTabs.selectedTab(other);
     const row = htmlElement(doc, "div", {
       className: "sval-peek-switcher-row",
     });
@@ -1223,7 +1227,7 @@ function openSwitcher(win, { byKey = false } = {}) {
     });
     icon.alt = "";
     icon.src =
-      other.gBrowser.getIcon(tab) ||
+      lazy.SvalTabs.tabIcon(other, tab) ||
       "chrome://global/skin/icons/defaultFavicon.svg";
     const text = htmlElement(doc, "span", {
       className: "sval-peek-menu-text",
@@ -1606,7 +1610,7 @@ export const SvalPeek = {
   openEmpty(win) {
     this.init();
     const shared = Services.scriptSecurityManager.DEFAULT_USER_CONTEXT_ID;
-    const jar = win.gBrowser.defaultUserContextId ?? shared;
+    const jar = lazy.SvalTabs.defaultUserContextId(win) ?? shared;
     return openPeek({
       uri: Services.io.newURI(win.BROWSER_NEW_TAB_URL),
       triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal(),
@@ -1841,7 +1845,7 @@ export const SvalPeek = {
     const state = reopening.get(win);
     if (state) {
       reopening.delete(win);
-      lazy.SessionStore.setTabState(win.gBrowser.selectedTab, state);
+      lazy.SessionStore.setTabState(lazy.SvalTabs.selectedTab(win), state);
     }
     if (!opened.includes(win)) {
       opened.push(win);
@@ -1849,14 +1853,17 @@ export const SvalPeek = {
     // A tab opened here with no opener, by Cmd+T or the File menu, takes the
     // window's default jar (`workspace-jar-for-new-tabs.patch`), and goes on
     // to a Peek of its own in that jar: the page's.
-    win.gBrowser.defaultUserContextId = win.gBrowser.selectedTab.userContextId;
+    lazy.SvalTabs.setDefaultUserContextId(
+      win,
+      lazy.SvalTabs.selectedTab(win).userContextId
+    );
     // The jar the window took: the session's it was opened into, or its own
     // where that session had ended (`SvalPrivateJars.jarForWindow`).
     if (sessions.has(win)) {
-      sessions.set(win, win.gBrowser.defaultUserContextId);
+      sessions.set(win, lazy.SvalTabs.defaultUserContextId(win));
     }
     const session = sessionOf(win);
-    win.gBrowser.tabContainer.addEventListener("TabOpen", event => {
+    lazy.SvalTabs.addTabListener(win, "TabOpen", event => {
       const tab = event.target;
       // After `addTab` has started its load: the move swaps the tab's
       // browser into the new window, load and all.
@@ -1870,7 +1877,7 @@ export const SvalPeek = {
         if (session === null && lazy.SvalTabs.nodeIdOf(tab)) {
           const home = normalWindows()[0];
           if (home) {
-            home.gBrowser.adoptTab(tab, { selectTab: true });
+            lazy.SvalTabs.adoptTab(home, tab, { selectTab: true });
             home.focus();
             return;
           }

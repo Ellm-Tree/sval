@@ -404,7 +404,10 @@ export class AgentWindowMarking {
       this.#announcer?.remove();
       this.#announcer = null;
     }
-    for (const tab of this.#win.gBrowser?.tabs ?? []) {
+    const tabs = lazy.SvalTabs.hasTabStrip(this.#win)
+      ? lazy.SvalTabs.allTabs(this.#win)
+      : [];
+    for (const tab of tabs) {
       this.#render(tab);
     }
     this.#renderOverlay();
@@ -423,9 +426,8 @@ export class AgentWindowMarking {
       return;
     }
     this.#hooked = true;
-    const container = this.#win.gBrowser.tabContainer;
     for (const type of ["TabOpen", "TabSelect", "TabClose"]) {
-      container.addEventListener(type, this);
+      lazy.SvalTabs.addTabListener(this.#win, type, this);
     }
     // Captured at the window, so it runs before session store, which
     // restores the tab's page from its own `TabBrowserInserted` listener.
@@ -451,9 +453,10 @@ export class AgentWindowMarking {
       return;
     }
     this.#hooked = false;
-    const container = this.#win.gBrowser?.tabContainer;
-    for (const type of ["TabOpen", "TabSelect", "TabClose"]) {
-      container?.removeEventListener(type, this);
+    if (lazy.SvalTabs.hasTabStrip(this.#win)) {
+      for (const type of ["TabOpen", "TabSelect", "TabClose"]) {
+        lazy.SvalTabs.removeTabListener(this.#win, type, this);
+      }
     }
     this.#win.removeEventListener("TabBrowserInserted", this, true);
     this.#win.removeEventListener("TabSwitchDone", this);
@@ -473,7 +476,7 @@ export class AgentWindowMarking {
   }
 
   handleEvent(event) {
-    const gBrowser = this.#win.gBrowser;
+    const win = this.#win;
     switch (event.type) {
       case "TabOpen":
       case "TabBrowserInserted": {
@@ -496,12 +499,12 @@ export class AgentWindowMarking {
         this.#render(event.target);
         break;
       case "TabSwitchDone":
-        this.#render(gBrowser.selectedTab);
+        this.#render(lazy.SvalTabs.selectedTab(win));
         break;
       case "EndSwapDocShells":
         // A tab moved in from another window has its content, and with it
         // its `browserId`, only once the swap is done.
-        this.#render(gBrowser.getTabForBrowser(event.target));
+        this.#render(lazy.SvalTabs.tabForBrowser(win, event.target));
         break;
       case "TabClose":
         // Closed for good, not carried to another window. The workspace's
@@ -520,7 +523,7 @@ export class AgentWindowMarking {
         this.#onFocus(event.target);
         break;
       case "findbaropen": {
-        const tab = gBrowser.getTabForBrowser(event.target.browser);
+        const tab = lazy.SvalTabs.tabForBrowser(win, event.target.browser);
         if (tab?.linkedBrowser.hasAttribute(LAYER_ATTRIBUTE)) {
           event.target.close(true);
         }
@@ -534,7 +537,9 @@ export class AgentWindowMarking {
         // lets open over the window.
         if (
           (PAGE_POPUPS.has(event.target?.id) &&
-            gBrowser.selectedBrowser?.hasAttribute(LAYER_ATTRIBUTE)) ||
+            lazy.SvalTabs.selectedBrowser(win)?.hasAttribute(
+              LAYER_ATTRIBUTE
+            )) ||
           (this.#holds(event) &&
             !inMenuBar(event.target) &&
             !(
@@ -596,7 +601,7 @@ export class AgentWindowMarking {
   #onCommand(event) {
     const target = event.target;
     const command = target?.getAttribute?.("command") || target?.id;
-    const browser = this.#win.gBrowser.selectedBrowser;
+    const browser = lazy.SvalTabs.selectedBrowser(this.#win);
     if (
       NAVIGATION_COMMANDS.has(command) &&
       browser?.hasAttribute(LAYER_ATTRIBUTE)
@@ -638,7 +643,10 @@ export class AgentWindowMarking {
       if (subject?.ownerDocument === this.#win.document) {
         this.#activity.set(subject, String(data));
         this.#showActivity();
-        if (subject === this.#win.gBrowser?.selectedBrowser) {
+        if (
+          lazy.SvalTabs.hasTabStrip(this.#win) &&
+          subject === lazy.SvalTabs.selectedBrowser(this.#win)
+        ) {
           this.#pulseRing();
         }
       }
@@ -648,7 +656,10 @@ export class AgentWindowMarking {
       return;
     }
     const id = Number(data);
-    for (const tab of this.#win.gBrowser?.tabs ?? []) {
+    const tabs = lazy.SvalTabs.hasTabStrip(this.#win)
+      ? lazy.SvalTabs.allTabs(this.#win)
+      : [];
+    for (const tab of tabs) {
       // 0 is a workspace changing hands, which every tab follows.
       if (!id || contentIdOf(tab.linkedBrowser) === id) {
         this.#render(tab);
@@ -857,7 +868,11 @@ export class AgentWindowMarking {
       this.#win.gURLBar?.handleRevert();
     } catch {}
     const card = this.#card();
-    if (!card || !this.#up || this.#win.gBrowser.selectedBrowser !== browser) {
+    if (
+      !card ||
+      !this.#up ||
+      lazy.SvalTabs.selectedBrowser(this.#win) !== browser
+    ) {
       return;
     }
     card.removeAttribute("data-pulse");
@@ -897,11 +912,10 @@ export class AgentWindowMarking {
    */
   #emulateFocus() {
     const quickPeek = lazy.SvalQuickPeek.tabOf(this.#win);
-    const front =
-      quickPeek && !quickPeek.closing
-        ? quickPeek
-        : this.#win.gBrowser?.selectedTab;
-    for (const tab of this.#win.gBrowser?.tabs ?? []) {
+    const strip = lazy.SvalTabs.hasTabStrip(this.#win);
+    const selected = strip ? lazy.SvalTabs.selectedTab(this.#win) : undefined;
+    const front = quickPeek && !quickPeek.closing ? quickPeek : selected;
+    for (const tab of strip ? lazy.SvalTabs.allTabs(this.#win) : []) {
       this.#setFocusEmulated(
         tab,
         !!this.#label &&
@@ -911,13 +925,17 @@ export class AgentWindowMarking {
       );
     }
     this.#keepCompositing(
-      !!this.#win.gBrowser?.keepsPageShown(this.#win.gBrowser.selectedBrowser)
+      strip &&
+        lazy.SvalTabs.keepsPageShown(
+          this.#win,
+          lazy.SvalTabs.selectedBrowser(this.#win)
+        )
     );
     // A minimised or covered window keeps the page the agent holds shown, as
     // tabbrowser reads it from the layer attribute (`keepsPageShown`), and
     // it applies that to its pages only when told.
-    if (this.#win.document.hidden) {
-      this.#win.gBrowser?.pagesShownChanged();
+    if (strip && this.#win.document.hidden) {
+      lazy.SvalTabs.pagesShownChanged(this.#win);
     }
   }
 
@@ -1038,8 +1056,8 @@ export class AgentWindowMarking {
     if (!this.#opening.has(tab)) {
       this.#shadow(browser, true);
     }
-    if (this.#win.gBrowser.isFindBarInitialized(tab)) {
-      const findBar = this.#win.gBrowser.getCachedFindBar(tab);
+    if (lazy.SvalTabs.isFindBarInitialized(this.#win, tab)) {
+      const findBar = lazy.SvalTabs.cachedFindBar(this.#win, tab);
       if (!findBar.hidden) {
         findBar.close(true);
       }
@@ -1051,7 +1069,9 @@ export class AgentWindowMarking {
    * down while the user does or the window shows no agent's workspace.
    */
   #renderOverlay() {
-    const tab = this.#win.gBrowser?.selectedTab;
+    const tab = lazy.SvalTabs.hasTabStrip(this.#win)
+      ? lazy.SvalTabs.selectedTab(this.#win)
+      : undefined;
     const id = contentIdOf(tab?.linkedBrowser);
     const up = !!this.#label && !!tab && !this.#held();
     if (up) {
@@ -1243,7 +1263,9 @@ export class AgentWindowMarking {
 
   #showActivity() {
     const status = this.#overlay?.querySelector(".sval-agent-status");
-    const browser = this.#win.gBrowser?.selectedBrowser;
+    const browser = lazy.SvalTabs.hasTabStrip(this.#win)
+      ? lazy.SvalTabs.selectedBrowser(this.#win)
+      : undefined;
     if (status && browser) {
       // A stopped agent is doing nothing, whatever it last did.
       const doing = this.#stopped() ? "" : this.#activity.get(browser);
@@ -1398,7 +1420,7 @@ export class AgentWindowMarking {
       `You control this Workspace. Give Workspace back to ${this.#label} is above the page.`,
       "user"
     );
-    this.#win.gBrowser.selectedBrowser.focus();
+    lazy.SvalTabs.selectedBrowser(this.#win).focus();
   }
 
   /**

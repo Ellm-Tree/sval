@@ -24,6 +24,7 @@
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
   NODE_DRAG_TYPE: "moz-src:///browser/components/sval/SvalPanelModel.sys.mjs",
+  SvalTabs: "moz-src:///browser/components/sval/SvalTabs.sys.mjs",
 });
 
 /** Whether the hidden panel slides in at the window's edge. */
@@ -325,7 +326,7 @@ class Reveal {
     this.stopFollowing();
     // Focus left in a panel that slides out would be out of sight.
     if (this.container.contains(this.doc.activeElement)) {
-      this.win.gBrowser.selectedBrowser.focus();
+      lazy.SvalTabs.selectedBrowser(this.win).focus();
     }
     this.container.setAttribute("sval-reveal", "hidden");
     this.disarm();

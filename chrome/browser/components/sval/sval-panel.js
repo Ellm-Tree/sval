@@ -615,7 +615,7 @@ var SvalPanel = {
     }
     const show = container.hasAttribute("sval-collapsed");
     if (!show && container.contains(document.activeElement)) {
-      window.gBrowser.selectedBrowser.focus();
+      this._modules.SvalTabs.selectedBrowser(window).focus();
     }
     this.toggleVisible();
     if (show) {

@@ -967,7 +967,9 @@ Object.assign(SvalPanel, {
     }
     const { descendantIds, TAB } = this._modules.SvalTree;
     const keep = [current, ...descendantIds(this._nodes, current)];
-    const selected = observer.nodeIdFor(window.gBrowser.selectedTab);
+    const selected = observer.nodeIdFor(
+      this._modules.SvalTabs.selectedTab(window)
+    );
     if (selected && !keep.includes(selected)) {
       // Only a tab this window holds can be put on screen; a node of the
       // workspace with no tab here would leave the moved tab selected, and a

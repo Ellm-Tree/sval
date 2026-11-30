@@ -102,7 +102,7 @@ Object.assign(SvalPanel, {
   _fadeInWorkspace() {
     return [
       document.querySelector("#sval-panel-container > .sval-panel"),
-      window.gBrowser.tabbox,
+      this._modules.SvalTabs.tabBox(window),
     ].map(el =>
       el.animate([{ opacity: 0 }, { opacity: 1 }], {
         duration: 150,

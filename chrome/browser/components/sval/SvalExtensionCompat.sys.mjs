@@ -31,6 +31,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
   AddonManager: "resource://gre/modules/AddonManager.sys.mjs",
   BrowserWindowTracker: "resource:///modules/BrowserWindowTracker.sys.mjs",
   iconURL: "moz-src:///browser/components/sval/SvalIcons.sys.mjs",
+  SvalTabs: "moz-src:///browser/components/sval/SvalTabs.sys.mjs",
 });
 
 /**
@@ -116,7 +117,7 @@ function noticeRefused(install) {
     return;
   }
   const { PopupNotifications, gUnifiedExtensions } = win;
-  const browser = win.gBrowser.selectedBrowser;
+  const browser = lazy.SvalTabs.selectedBrowser(win);
   const progress = PopupNotifications.getNotification(
     "addon-progress",
     browser

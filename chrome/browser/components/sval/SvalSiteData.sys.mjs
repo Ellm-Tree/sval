@@ -25,6 +25,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
   siteForURI: "moz-src:///browser/components/sval/SvalSite.sys.mjs",
   siteOrigins: "moz-src:///browser/components/sval/SvalSite.sys.mjs",
   switcherItems: "moz-src:///browser/components/sval/SvalPanelModel.sys.mjs",
+  SvalTabs: "moz-src:///browser/components/sval/SvalTabs.sys.mjs",
 });
 
 /** What clearing a jar for a site removes, as `SiteDataManager.remove` does. */
@@ -92,7 +93,9 @@ function openPrincipalsOf(site, { userContextId, privateBrowsingId }) {
   const schemeless = Services.eTLD.getSchemelessSiteFromHost(site);
   const found = new Map();
   for (const win of Services.wm.getEnumerator("navigator:browser")) {
-    for (const tab of win.gBrowser?.tabs ?? []) {
+    for (const tab of lazy.SvalTabs.hasTabStrip(win)
+      ? lazy.SvalTabs.allTabs(win)
+      : []) {
       const top = tab.linkedBrowser?.browsingContext;
       for (const context of top?.getAllBrowsingContextsInSubtree() ?? []) {
         const principal = context.currentWindowGlobal?.documentPrincipal;

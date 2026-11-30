@@ -61,10 +61,11 @@ Object.assign(SvalPanel, {
       this._nodes,
       this._workspace.id
     );
-    if ((window.gBrowser.defaultUserContextId ?? 0) === jar) {
+    const { SvalTabs } = this._modules;
+    if ((SvalTabs.defaultUserContextId(window) ?? 0) === jar) {
       return false;
     }
-    window.gBrowser.defaultUserContextId = jar;
+    SvalTabs.setDefaultUserContextId(window, jar);
     return true;
   },
 
@@ -144,7 +145,11 @@ Object.assign(SvalPanel, {
     }
     this._workspace.takeKeptTabsLater();
     const { isHiddenForWorkspace } = this._modules.SvalFirefox;
-    if (window.gBrowser.tabs.some(tab => isHiddenForWorkspace(tab))) {
+    if (
+      this._modules.SvalTabs.allTabs(window).some(tab =>
+        isHiddenForWorkspace(tab)
+      )
+    ) {
       for (const other of this._workspace.shownElsewhere().values()) {
         this._modules.SvalWindowWorkspace.of(other).takeKeptTabs();
       }

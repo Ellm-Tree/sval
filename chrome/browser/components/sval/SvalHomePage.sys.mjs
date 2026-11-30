@@ -234,7 +234,12 @@ export const SvalHomePage = {
     }
     return lookIn(
       win,
-      lazy.SvalTabs.workspaceOfTab(win, win.gBrowser?.getTabForBrowser(browser))
+      lazy.SvalTabs.workspaceOfTab(
+        win,
+        lazy.SvalTabs.hasTabStrip(win)
+          ? lazy.SvalTabs.tabForBrowser(win, browser)
+          : undefined
+      )
     );
   },
 

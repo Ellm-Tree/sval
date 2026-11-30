@@ -240,7 +240,7 @@ const announced = new WeakSet();
  */
 const chromeRestoreAdapter = {
   tabsOf(window) {
-    return Array.from(window.gBrowser.tabs);
+    return Array.from(SvalTabs.allTabs(window));
   },
 
   nodeId(tab) {
@@ -275,7 +275,7 @@ const chromeRestoreAdapter = {
     if (!state) {
       return null;
     }
-    const tab = window.gBrowser.addTrustedTab(null, {
+    const tab = SvalTabs.addTrustedTab(window, null, {
       createLazyBrowser: true,
       skipAnimation: true,
       skipLoad: true,
@@ -337,7 +337,7 @@ const chromeRestoreAdapter = {
     );
     const opening = states.filter(Boolean);
     const tabs = opening.length
-      ? window.gBrowser.createTabsForSessionRestore(true, 0, opening, [])
+      ? SvalTabs.createTabsForSessionRestore(window, true, 0, opening, [])
       : [];
     let next = 0;
     return states.map(state => {
@@ -431,7 +431,7 @@ const chromeRestoreAdapter = {
   },
 
   removeTab(window, tab) {
-    window.gBrowser.removeTab(tab, { animate: false });
+    SvalTabs.removeTab(window, tab, { animate: false });
   },
 
   /**
@@ -443,7 +443,10 @@ const chromeRestoreAdapter = {
    * @param {object} tab A Firefox tab.
    */
   closeDuplicate(window, tab) {
-    window.gBrowser.removeTab(tab, { animate: false, skipSessionStore: true });
+    SvalTabs.removeTab(window, tab, {
+      animate: false,
+      skipSessionStore: true,
+    });
   },
 
   /**
@@ -456,10 +459,10 @@ const chromeRestoreAdapter = {
   keptElsewhere(window) {
     const kept = new Map();
     for (const other of Services.wm.getEnumerator("navigator:browser")) {
-      if (other === window || other.closed || !other.gBrowser) {
+      if (other === window || other.closed || !SvalTabs.hasTabStrip(other)) {
         continue;
       }
-      for (const tab of other.gBrowser.tabs) {
+      for (const tab of SvalTabs.allTabs(other)) {
         const id = SvalFirefox.isHiddenForWorkspace(tab) && this.nodeId(tab);
         if (id) {
           kept.set(id, tab);
@@ -474,7 +477,7 @@ const chromeRestoreAdapter = {
   },
 
   selectTab(window, tab) {
-    window.gBrowser.selectedTab = tab;
+    SvalTabs.selectTab(window, tab);
   },
 
   closedUnwatched(window) {
@@ -554,7 +557,7 @@ export const SvalRestore = {
   ) {
     const tab = this.open(window, node, id, userContextId, adapter);
     if (tab) {
-      window.gBrowser.selectedTab = tab;
+      SvalTabs.selectTab(window, tab);
     }
     return tab;
   },

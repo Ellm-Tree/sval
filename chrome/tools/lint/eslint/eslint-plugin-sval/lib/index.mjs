@@ -3,8 +3,8 @@
 
 /**
  * @file Sval's own lint rules: the teardown and waiting shapes that make
- * Sval's tests flaky, the hand-rolled queue, and an error's name logged
- * without `SvalLog.errorName`. Each turns a slow machine
+ * Sval's tests flaky, the hand-rolled queue, an error's name logged
+ * without `SvalLog.errorName`, and `gBrowser` reached outside `SvalTabs`. Each turns a slow machine
  * into a red run, or one test's leftovers into another test's failure.
  * `chrome/browser/components/sval/test/CLAUDE.md` gives each test rule's fix;
  * `browser/components/sval/.eslintrc.mjs` says which files each rule covers.
@@ -14,6 +14,7 @@ import baseline from "./baseline.mjs";
 import accessibleRead from "./rules/accessible-read.mjs";
 import addressWait from "./rules/address-wait.mjs";
 import { baselined, staleBaseline } from "./baselined.mjs";
+import bareGbrowser from "./rules/bare-gbrowser.mjs";
 import bareTerminate from "./rules/bare-terminate.mjs";
 import cleanupWait from "./rules/cleanup-wait.mjs";
 import errorName from "./rules/error-name.mjs";
@@ -34,6 +35,7 @@ import unboundedWait from "./rules/unbounded-wait.mjs";
 export const BASELINED_RULES = {
   "accessible-read": accessibleRead,
   "address-wait": addressWait,
+  "bare-gbrowser": bareGbrowser,
   "bare-terminate": bareTerminate,
   "cleanup-wait": cleanupWait,
   "frame-wait": frameWait,

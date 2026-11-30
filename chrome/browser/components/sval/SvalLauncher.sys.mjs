@@ -46,6 +46,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
   SvalPanelToolbar:
     "moz-src:///browser/components/sval/SvalPanelToolbar.sys.mjs",
   SvalSearchFlip: "moz-src:///browser/components/sval/SvalSearchFlip.sys.mjs",
+  SvalTabs: "moz-src:///browser/components/sval/SvalTabs.sys.mjs",
   UrlbarPrefs: "moz-src:///browser/components/urlbar/UrlbarPrefs.sys.mjs",
   describeError: "moz-src:///browser/components/sval/SvalLog.sys.mjs",
   LAUNCHER_KEY: "moz-src:///browser/components/sval/SvalKeys.sys.mjs",
@@ -103,7 +104,7 @@ function addressShown(win) {
       .map(part => label.querySelector(part).textContent)
       .join("");
   }
-  let uri = win.gBrowser.currentURI;
+  let uri = lazy.SvalTabs.currentURI(win);
   try {
     uri = Services.io.createExposableURI(uri);
   } catch {}
@@ -125,7 +126,7 @@ function addressShown(win) {
 function place(win) {
   const state = windows.get(win);
   const urlbar = win.gURLBar;
-  const area = win.gBrowser.tabbox.getBoundingClientRect();
+  const area = lazy.SvalTabs.tabBox(win).getBoundingClientRect();
   const width = Math.max(0, Math.min(CARD_WIDTH, area.width - 2 * CARD_MARGIN));
   urlbar.style.setProperty("--sval-launcher-width", `${width}px`);
   urlbar.style.setProperty(
@@ -363,10 +364,10 @@ function prepare(win) {
       "nsISupportsWeakReference",
     ]),
   };
-  win.gBrowser.addProgressListener(listener);
+  lazy.SvalTabs.addProgressListener(win, listener);
   win.addEventListener(
     "unload",
-    () => win.gBrowser.removeProgressListener(listener),
+    () => lazy.SvalTabs.removeProgressListener(win, listener),
     { once: true }
   );
   return state;
@@ -586,7 +587,7 @@ export const SvalLauncher = {
     if (focusPage) {
       urlbar.view.close();
       lazy.SvalSearchFlip.revert(win);
-      win.gBrowser.selectedBrowser.focus();
+      lazy.SvalTabs.selectedBrowser(win).focus();
     }
   },
 

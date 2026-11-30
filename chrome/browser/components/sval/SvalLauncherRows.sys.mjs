@@ -53,6 +53,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
     "moz-src:///browser/components/sval/SvalLauncherEnter.sys.mjs",
   SearchService: "moz-src:///toolkit/components/search/SearchService.sys.mjs",
   SvalPeek: "moz-src:///browser/components/sval/SvalPeek.sys.mjs",
+  SvalTabs: "moz-src:///browser/components/sval/SvalTabs.sys.mjs",
 });
 
 /** Each kind's hint: what Enter does there. */
@@ -139,7 +140,7 @@ function entersNewTab(win, result) {
       win,
       url,
       whereWith(win, result, {}),
-      win.gBrowser.selectedBrowser
+      lazy.SvalTabs.selectedBrowser(win)
     ) === "tab"
   );
 }

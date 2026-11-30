@@ -303,7 +303,10 @@ function openElsewhere(workspaceId) {
     ) {
       continue;
     }
-    for (const tab of win.gBrowser?.tabs ?? []) {
+    const tabs = lazy.SvalTabs.hasTabStrip(win)
+      ? lazy.SvalTabs.allTabs(win)
+      : [];
+    for (const tab of tabs) {
       const id = lazy.SessionStore.getCustomTabValue(
         tab,
         lazy.SvalTabs.NODE_ID_KEY
@@ -417,7 +420,7 @@ const pageChanged = () =>
  */
 function isUnsettled(browser) {
   try {
-    const tab = browser.documentGlobal.gBrowser.getTabForBrowser(browser);
+    const tab = lazy.SvalTabs.tabForBrowser(browser.documentGlobal, browser);
     return lazy.SvalTabs.isUnsettled(tab);
   } catch {
     return true;
@@ -430,7 +433,7 @@ function isUnsettled(browser) {
  */
 function nodeIdOf(browser) {
   try {
-    const tab = browser.documentGlobal.gBrowser.getTabForBrowser(browser);
+    const tab = lazy.SvalTabs.tabForBrowser(browser.documentGlobal, browser);
     return lazy.SvalTabs.nodeIdOf(tab);
   } catch {
     return null;
@@ -815,12 +818,14 @@ async function endLoadInFlight(browser, webProgress) {
  * @param {object} browser A `<browser>`.
  */
 export function workIn(browser) {
-  const gBrowser = browser.documentGlobal?.gBrowser;
-  const tab = gBrowser?.getTabForBrowser(browser);
+  const win = browser.documentGlobal;
+  const tab = lazy.SvalTabs.hasTabStrip(win)
+    ? lazy.SvalTabs.tabForBrowser(win, browser)
+    : undefined;
   // An open Quick Peek is shown over the selected tab, and selecting its own
   // hidden tab would close it (`SvalQuickPeek`, on `TabSelect`).
-  if (tab && !isQuickPeek(tab) && gBrowser.selectedTab !== tab) {
-    gBrowser.selectedTab = tab;
+  if (tab && !isQuickPeek(tab) && lazy.SvalTabs.selectedTab(win) !== tab) {
+    lazy.SvalTabs.selectTab(win, tab);
   }
 }
 
@@ -1184,7 +1189,7 @@ export function createAgentTabs({ engine, gate }) {
     );
     // Again after the last wait: the user can take the workspace during it.
     refuseIfWorkspaceHeld(workspaceId);
-    const tab = win.gBrowser.addWebTab("about:blank", {
+    const tab = lazy.SvalTabs.addWebTab(win, "about:blank", {
       triggeringPrincipal: Services.scriptSecurityManager.createNullPrincipal({
         userContextId,
       }),
@@ -1195,7 +1200,7 @@ export function createAgentTabs({ engine, gate }) {
     await observer.settled();
     const id = observer.nodeIdFor(tab);
     if (!id) {
-      win.gBrowser.removeTab(tab, { animate: false });
+      lazy.SvalTabs.removeTab(win, tab, { animate: false });
       SvalLog.warn(`agent tab was not filed in workspace ${workspaceId}`);
       throw noWindow();
     }
@@ -1338,7 +1343,7 @@ export function createAgentTabs({ engine, gate }) {
       return;
     }
     win.SvalPanel.observer?.keepOneTab([tabId], { blank: true });
-    win.gBrowser.removeTab(tab, { animate: false });
+    lazy.SvalTabs.removeTab(win, tab, { animate: false });
     await win.SvalPanel.observer?.settled();
   }
 

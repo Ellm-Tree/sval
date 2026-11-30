@@ -15,6 +15,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
   SessionStore: "resource:///modules/sessionstore/SessionStore.sys.mjs",
   TabStateCache: "resource:///modules/sessionstore/TabStateCache.sys.mjs",
   raceTimeout: "moz-src:///browser/components/sval/SvalTimeout.sys.mjs",
+  SvalTabs: "moz-src:///browser/components/sval/SvalTabs.sys.mjs",
   webrtcUI: "resource:///modules/webrtcUI.sys.mjs",
 });
 
@@ -227,7 +228,7 @@ export const SvalFirefox = {
    */
   async flushState(window, tab) {
     const flushed = await lazy.raceTimeout(
-      window.gBrowser.prepareDiscardBrowser(tab).then(() => true),
+      lazy.SvalTabs.prepareDiscardBrowser(window, tab).then(() => true),
       Services.prefs.getIntPref("dom.beforeunload_timeout_ms")
     );
     return flushed === true;
@@ -301,7 +302,7 @@ export const SvalFirefox = {
    */
   discard(window, tab) {
     try {
-      return window.gBrowser.discardBrowser(tab, false);
+      return lazy.SvalTabs.discardBrowser(window, tab, false);
     } catch {
       return false;
     }
@@ -317,7 +318,7 @@ export const SvalFirefox = {
    */
   mayDiscard(window, tab) {
     try {
-      return window.gBrowser._mayDiscardBrowser(tab, false);
+      return lazy.SvalTabs.mayDiscardBrowser(window, tab, false);
     } catch {
       return false;
     }
@@ -331,7 +332,7 @@ export const SvalFirefox = {
    * @param {object} tab A lazy tab.
    */
   insertBrowser(window, tab) {
-    window.gBrowser._insertBrowser(tab);
+    lazy.SvalTabs.insertBrowser(window, tab);
   },
 
   /**
@@ -345,7 +346,7 @@ export const SvalFirefox = {
    * @returns {boolean}
    */
   awaitsPageReply(window, event) {
-    return window.gBrowser._maybeRequestReplyFromRemoteContent(event);
+    return lazy.SvalTabs.requestPageReply(window, event);
   },
 
   /**
@@ -576,7 +577,7 @@ export const SvalFirefox = {
    * @param {object} tab A Firefox tab, not the selected one.
    */
   hideForWorkspace(window, tab) {
-    window.gBrowser.hideTab(tab, HIDDEN_BY_WORKSPACE);
+    lazy.SvalTabs.hideTab(window, tab, HIDDEN_BY_WORKSPACE);
   },
 
   /**
@@ -612,7 +613,7 @@ export const SvalFirefox = {
    * @param {object} tab A Firefox tab.
    */
   hideForDelete(window, tab) {
-    window.gBrowser.hideTab(tab, HIDDEN_BY_PENDING_DELETE);
+    lazy.SvalTabs.hideTab(window, tab, HIDDEN_BY_PENDING_DELETE);
   },
 
   /**
@@ -656,7 +657,7 @@ export const SvalFirefox = {
       return;
     }
     try {
-      window.gBrowser.discardBrowser(tab, true);
+      lazy.SvalTabs.discardBrowser(window, tab, true);
     } catch {}
   },
 
@@ -675,7 +676,7 @@ export const SvalFirefox = {
    * @param {object} tab A tab of another window.
    */
   adoptKept(window, tab) {
-    const moved = window.gBrowser.adoptTab(tab);
+    const moved = lazy.SvalTabs.adoptTab(window, tab);
     lazy.SessionStore.deleteCustomTabValue(moved, "hiddenBy");
   },
 
@@ -687,7 +688,7 @@ export const SvalFirefox = {
    * @param {object} tab A Firefox tab.
    */
   showForWorkspace(window, tab) {
-    window.gBrowser.showTab(tab);
+    lazy.SvalTabs.showTab(window, tab);
   },
 
   /**
@@ -700,7 +701,7 @@ export const SvalFirefox = {
    * @returns {object[][]}
    */
   splitsOf(window) {
-    return window.gBrowser.splitViews
+    return lazy.SvalTabs.splitViews(window)
       .map(split => split.tabs.filter(tab => !tab.closing))
       .filter(tabs => tabs.length);
   },
@@ -723,7 +724,7 @@ export const SvalFirefox = {
    * @param {object[]} tabs In pane order.
    */
   showSplit(window, tabs) {
-    window.gBrowser.addTabSplitView(tabs, {
+    lazy.SvalTabs.addTabSplitView(window, tabs, {
       insertBefore: tabs[0],
       metricsContext: MOVED_BY_SVAL,
     });
@@ -743,14 +744,13 @@ export const SvalFirefox = {
    *   is in no split.
    */
   addPickerPane(window) {
-    const { gBrowser } = window;
-    const split = gBrowser.selectedTab?.splitview;
+    const split = lazy.SvalTabs.selectedTab(window)?.splitview;
     if (!split) {
       return false;
     }
-    const picker = gBrowser.addTrustedTab("about:opentabs");
+    const picker = lazy.SvalTabs.addTrustedTab(window, "about:opentabs");
     split.addTabs([picker]);
-    gBrowser.selectedTab = picker;
+    lazy.SvalTabs.selectTab(window, picker);
     return true;
   },
 
@@ -768,12 +768,12 @@ export const SvalFirefox = {
     if (!split) {
       return;
     }
-    const { gBrowser } = window;
     for (const pane of split.tabs.toReversed()) {
-      gBrowser.handleTabMove(
+      lazy.SvalTabs.handleTabMove(
+        window,
         pane,
         () =>
-          gBrowser.tabContainer.insertBefore(pane, split.nextElementSibling),
+          lazy.SvalTabs.insertTabBefore(window, pane, split.nextElementSibling),
         MOVED_BY_SVAL
       );
     }
@@ -846,7 +846,7 @@ export const SvalFirefox = {
    * @returns {boolean}
    */
   isDraggingSplitter(window) {
-    return !!window.gBrowser.tabpanels.querySelector(
+    return !!lazy.SvalTabs.tabPanels(window).querySelector(
       ".split-view-splitter[state='dragging']"
     );
   },
@@ -861,7 +861,7 @@ export const SvalFirefox = {
    * @returns {Function} stops listening.
    */
   watchSplitters(window, onReleased) {
-    const { tabpanels } = window.gBrowser;
+    const tabpanels = lazy.SvalTabs.tabPanels(window);
     const listener = event => {
       if (event.target.classList?.contains("split-view-splitter")) {
         onReleased();
@@ -1011,7 +1011,7 @@ export const SvalFirefox = {
       return false;
     }
     state.urlbarFocused = false;
-    if (browser === window.gBrowser.selectedBrowser) {
+    if (browser === lazy.SvalTabs.selectedBrowser(window)) {
       browser.focus();
     }
     return true;

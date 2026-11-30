@@ -22,6 +22,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
   SvalLog: "moz-src:///browser/components/sval/SvalLog.sys.mjs",
   MENU_ID_ATTR: "moz-src:///browser/components/sval/SvalMenu.sys.mjs",
   SvalMenu: "moz-src:///browser/components/sval/SvalMenu.sys.mjs",
+  SvalTabs: "moz-src:///browser/components/sval/SvalTabs.sys.mjs",
   scopeOf: "moz-src:///browser/components/sval/SvalSite.sys.mjs",
   ScopeDropdown: "moz-src:///browser/components/sval/SvalScopeMenu.sys.mjs",
   keepsLine: "moz-src:///browser/components/sval/SvalScopeMenu.sys.mjs",
@@ -43,7 +44,7 @@ function scopeOfSelectedTab(win) {
   if (lazy.PrivateBrowsingUtils.isWindowPrivate(win)) {
     return null;
   }
-  return lazy.scopeOf(win.gBrowser.selectedBrowser.currentURI.spec);
+  return lazy.scopeOf(lazy.SvalTabs.selectedBrowser(win).currentURI.spec);
 }
 
 /**
@@ -489,7 +490,7 @@ export const SvalExtensionsMenu = {
         if (
           lazy.SvalExtensionSites.blockedInTab(
             policy.id,
-            win.gBrowser.selectedBrowser
+            lazy.SvalTabs.selectedBrowser(win)
           )
         ) {
           return;
@@ -528,7 +529,7 @@ export const SvalExtensionsMenu = {
     const at =
       scope && pickedSites.get(win) === scope.site ? scope.site : scope?.host;
     const site = scope && lazy.scopePhrase(scope, at);
-    const tab = win.gBrowser.selectedTab;
+    const tab = lazy.SvalTabs.selectedTab(win);
     view.querySelector(".sval-ext-scope-box")?.remove();
     const kept = [];
     let switches = 0;
@@ -553,7 +554,7 @@ export const SvalExtensionsMenu = {
       markOff(row, off);
       const can = capabilitiesOn(
         policy,
-        win.gBrowser.selectedBrowser.currentURI
+        lazy.SvalTabs.selectedBrowser(win).currentURI
       );
       showCapabilities(row, off ? [] : can, site);
       const toggle = win.document.createElement("moz-toggle");

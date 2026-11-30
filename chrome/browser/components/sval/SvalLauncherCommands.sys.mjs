@@ -91,6 +91,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
     "moz-src:///browser/components/sval/SvalSiteControls.sys.mjs",
   SvalSiteStylePanel:
     "moz-src:///browser/components/sval/SvalSiteStylePanel.sys.mjs",
+  SvalTabs: "moz-src:///browser/components/sval/SvalTabs.sys.mjs",
   UrlbarResult: "chrome://browser/content/urlbar/UrlbarResult.mjs",
   UrlbarTokenizer:
     "moz-src:///browser/components/urlbar/UrlbarTokenizer.sys.mjs",
@@ -140,7 +141,9 @@ export function userPanel(win) {
  * @returns {string|null} The tree node of the tab the window shows.
  */
 function selectedNode(win) {
-  return win.SvalPanel?.observer?.nodeIdFor(win.gBrowser.selectedTab) ?? null;
+  return (
+    win.SvalPanel?.observer?.nodeIdFor(lazy.SvalTabs.selectedTab(win)) ?? null
+  );
 }
 
 /**
@@ -173,7 +176,7 @@ function selectedSplit(win) {
  * @returns {object|null} The tab's `MozTabSplitViewWrapper`.
  */
 function shownSplit(win) {
-  return win.gBrowser.selectedTab?.splitview ?? null;
+  return lazy.SvalTabs.selectedTab(win)?.splitview ?? null;
 }
 
 /**
@@ -193,7 +196,7 @@ function doCommand(win, id) {
  * @returns {{host: string, on: boolean}|null}
  */
 function javascriptOf(win) {
-  const browser = win.gBrowser.selectedBrowser;
+  const browser = lazy.SvalTabs.selectedBrowser(win);
   if (lazy.PrivateBrowsingUtils.isBrowserPrivate(browser)) {
     return null;
   }
@@ -213,7 +216,7 @@ function setJavascript(win, on) {
     return;
   }
   lazy.SvalJavascript.setEnabled(js.host, on);
-  win.gBrowser.selectedBrowser.reload();
+  lazy.SvalTabs.selectedBrowser(win).reload();
   lazy.SvalSiteControls.forWindow(win)?.update();
 }
 
@@ -257,7 +260,7 @@ function firefoxAction(id, key, keyId = null, { ordinary = false } = {}) {
         { browserWindow: target }
       );
       if (options?.focusContent) {
-        target.gBrowser.selectedBrowser.focus();
+        lazy.SvalTabs.selectedBrowser(target).focus();
       }
     },
   };
@@ -460,7 +463,7 @@ export const COMMANDS = [
     icon: "copy",
     synonymsL10nId: "launcher-command-copy-address-synonyms",
     keyId: COPY_ADDRESS_KEY,
-    available: win => !!win.gBrowser.currentURI?.spec,
+    available: win => !!lazy.SvalTabs.currentURI(win)?.spec,
     run: win => lazy.copyAddress(win),
   },
   {
@@ -469,7 +472,7 @@ export const COMMANDS = [
     icon: "clean-address",
     synonymsL10nId: "launcher-command-copy-clean-address-synonyms",
     keyId: null,
-    available: win => !!win.gBrowser.currentURI?.spec,
+    available: win => !!lazy.SvalTabs.currentURI(win)?.spec,
     run: win => lazy.copyCleanAddress(win),
   },
   {
@@ -478,8 +481,8 @@ export const COMMANDS = [
     icon: "copy",
     synonymsL10nId: "launcher-command-copy-markdown-link-synonyms",
     keyId: null,
-    available: win => !!win.gBrowser.currentURI?.spec,
-    run: win => lazy.copyMarkdownLink(win.gBrowser.selectedTab),
+    available: win => !!lazy.SvalTabs.currentURI(win)?.spec,
+    run: win => lazy.copyMarkdownLink(lazy.SvalTabs.selectedTab(win)),
   },
   {
     id: "unload-tab",
@@ -490,8 +493,9 @@ export const COMMANDS = [
     // leave for another tab, and which Firefox's memory unloader never
     // takes (`TabUnloader`), so neither unloading nor keeping it applies.
     available: win =>
-      !lazy.SvalPeek.isPeek(win) && lazy.canUnload(win.gBrowser.selectedTab),
-    run: win => lazy.unloadTabs(win, [win.gBrowser.selectedTab]),
+      !lazy.SvalPeek.isPeek(win) &&
+      lazy.canUnload(lazy.SvalTabs.selectedTab(win)),
+    run: win => lazy.unloadTabs(win, [lazy.SvalTabs.selectedTab(win)]),
   },
   {
     id: "keep-tab-loaded",
@@ -500,8 +504,8 @@ export const COMMANDS = [
     keyId: null,
     available: win =>
       !lazy.SvalPeek.isPeek(win) &&
-      !lazy.isKeptLoaded(win.gBrowser.selectedTab),
-    run: win => lazy.setKeptLoaded(win.gBrowser.selectedTab, true),
+      !lazy.isKeptLoaded(lazy.SvalTabs.selectedTab(win)),
+    run: win => lazy.setKeptLoaded(lazy.SvalTabs.selectedTab(win), true),
   },
   {
     id: "let-tab-unload",
@@ -509,8 +513,9 @@ export const COMMANDS = [
     synonymsL10nId: "launcher-command-let-tab-unload-synonyms",
     keyId: null,
     available: win =>
-      !lazy.SvalPeek.isPeek(win) && lazy.isKeptLoaded(win.gBrowser.selectedTab),
-    run: win => lazy.setKeptLoaded(win.gBrowser.selectedTab, false),
+      !lazy.SvalPeek.isPeek(win) &&
+      lazy.isKeptLoaded(lazy.SvalTabs.selectedTab(win)),
+    run: win => lazy.setKeptLoaded(lazy.SvalTabs.selectedTab(win), false),
   },
   {
     id: "duplicate",
@@ -519,7 +524,7 @@ export const COMMANDS = [
     keyId: null,
     available: () => true,
     // The tab menu's Duplicate Tab (`context_duplicateTab`).
-    run: win => win.duplicateTabIn(win.gBrowser.selectedTab, "tab"),
+    run: win => win.duplicateTabIn(lazy.SvalTabs.selectedTab(win), "tab"),
   },
   {
     id: "archive",
@@ -564,7 +569,7 @@ export const COMMANDS = [
     icon: "media-off",
     synonymsL10nId: "launcher-command-mute-synonyms",
     keyId: "key_toggleMute",
-    available: win => !win.gBrowser.selectedTab.muted,
+    available: win => !lazy.SvalTabs.selectedTab(win).muted,
     run: win => doCommand(win, "cmd_toggleMute"),
   },
   {
@@ -573,7 +578,7 @@ export const COMMANDS = [
     icon: "media",
     synonymsL10nId: "launcher-command-unmute-synonyms",
     keyId: "key_toggleMute",
-    available: win => !!win.gBrowser.selectedTab.muted,
+    available: win => !!lazy.SvalTabs.selectedTab(win).muted,
     run: win => doCommand(win, "cmd_toggleMute"),
   },
   {
@@ -584,7 +589,7 @@ export const COMMANDS = [
     keyId: "key_toggleReaderMode",
     // Where the reader view button shows (`AboutReaderParent`).
     available: win => {
-      const browser = win.gBrowser.selectedBrowser;
+      const browser = lazy.SvalTabs.selectedBrowser(win);
       return (
         browser.isArticle || browser.currentURI.spec.startsWith("about:reader")
       );

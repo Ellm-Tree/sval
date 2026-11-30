@@ -5433,6 +5433,654 @@ export const SvalTabs = {
     return isUnsettled(chromeTabAdapter, tab);
   },
 
+  // The window's tab strip, one operation each. Every Sval module outside
+  // this file reaches tabbrowser through these (`sval/no-gbrowser`), and
+  // each answers what tabbrowser answers.
+
+  /**
+   * Whether `window` has a tab strip: false for a window that is no browser
+   * window, and for none.
+   *
+   * @param {?Window} window
+   * @returns {boolean}
+   */
+  hasTabStrip(window) {
+    return !!window?.gBrowser;
+  },
+
+  /**
+   * @param {Window} window A browser window.
+   * @returns {object} the tab the window shows (`gBrowser.selectedTab`).
+   */
+  selectedTab(window) {
+    return window.gBrowser.selectedTab;
+  },
+
+  /**
+   * Shows `tab` in its window (`gBrowser.selectedTab`).
+   *
+   * @param {Window} window A browser window.
+   * @param {object} tab One of its tabs.
+   */
+  selectTab(window, tab) {
+    window.gBrowser.selectedTab = tab;
+  },
+
+  /**
+   * @param {Window} window A browser window.
+   * @returns {Element} the selected tab's browser (`gBrowser.selectedBrowser`).
+   */
+  selectedBrowser(window) {
+    return window.gBrowser.selectedBrowser;
+  },
+
+  /**
+   * @param {Window} window A browser window.
+   * @returns {nsIURI} the selected browser's address (`gBrowser.currentURI`).
+   */
+  currentURI(window) {
+    return window.gBrowser.currentURI;
+  },
+
+  /**
+   * @param {Window} window A browser window.
+   * @returns {nsIPrincipal} the selected page's principal
+   *   (`gBrowser.contentPrincipal`).
+   */
+  contentPrincipal(window) {
+    return window.gBrowser.contentPrincipal;
+  },
+
+  /**
+   * @param {Window} window A browser window.
+   * @returns {object[]} every tab of the window in strip order, Quick Peeks
+   *   and pins' pages included (`gBrowser.tabs`).
+   */
+  allTabs(window) {
+    return window.gBrowser.tabs;
+  },
+
+  /**
+   * @param {Window} window A browser window.
+   * @returns {Element[]} every tab's browser (`gBrowser.browsers`).
+   */
+  browsers(window) {
+    return window.gBrowser.browsers;
+  },
+
+  /**
+   * @param {Window} window A browser window.
+   * @param {Element} browser
+   * @returns {?object} the tab showing `browser` (`gBrowser.getTabForBrowser`).
+   */
+  tabForBrowser(window, browser) {
+    return window.gBrowser.getTabForBrowser(browser);
+  },
+
+  /**
+   * Opens a tab (`gBrowser.addTab`).
+   *
+   * @param {Window} window A browser window.
+   * @param {string} url
+   * @param {object} [options] As `addTab` takes them.
+   * @returns {object} the tab.
+   */
+  addTab(window, url, options) {
+    return window.gBrowser.addTab(url, options);
+  },
+
+  /**
+   * Opens a tab with the system principal (`gBrowser.addTrustedTab`).
+   *
+   * @param {Window} window A browser window.
+   * @param {string} url
+   * @param {object} [options] As `addTrustedTab` takes them.
+   * @returns {object} the tab.
+   */
+  addTrustedTab(window, url, options) {
+    return window.gBrowser.addTrustedTab(url, options);
+  },
+
+  /**
+   * Closes a tab (`gBrowser.removeTab`).
+   *
+   * @param {Window} window A browser window.
+   * @param {object} tab One of its tabs.
+   * @param {object} [options] As `removeTab` takes them.
+   */
+  removeTab(window, tab, options) {
+    window.gBrowser.removeTab(tab, options);
+  },
+
+  /**
+   * Hides a tab from the strip (`gBrowser.hideTab`).
+   *
+   * @param {Window} window A browser window.
+   * @param {object} tab One of its tabs.
+   * @param {string} [source] What the session store records as hiding it.
+   */
+  hideTab(window, tab, source) {
+    window.gBrowser.hideTab(tab, source);
+  },
+
+  /**
+   * Shows a hidden tab in the strip (`gBrowser.showTab`).
+   *
+   * @param {Window} window A browser window.
+   * @param {object} tab One of its tabs.
+   */
+  showTab(window, tab) {
+    window.gBrowser.showTab(tab);
+  },
+
+  /**
+   * Moves `tab` to just after `target` (`gBrowser.moveTabAfter`).
+   *
+   * @param {Window} window A browser window.
+   * @param {object} tab One of its tabs.
+   * @param {object} target Another.
+   */
+  moveTabAfter(window, tab, target) {
+    window.gBrowser.moveTabAfter(tab, target);
+  },
+
+  /**
+   * Runs `move`, which moves `tab` in the strip, as a tab move with its
+   * `TabMove` (`gBrowser.handleTabMove`).
+   *
+   * @param {Window} window A browser window.
+   * @param {object} tab One of its tabs.
+   * @param {Function} move
+   * @param {object} metricsContext As `handleTabMove` takes it.
+   */
+  handleTabMove(window, tab, move, metricsContext) {
+    window.gBrowser.handleTabMove(tab, move, metricsContext);
+  },
+
+  /**
+   * Puts `tab` before `sibling` among the strip's children
+   * (`gBrowser.tabContainer`), for a {@link handleTabMove} callback.
+   *
+   * @param {Window} window A browser window.
+   * @param {object} tab One of its tabs.
+   * @param {?Element} sibling A child of the strip, or null for its end.
+   * @returns {object} the tab.
+   */
+  insertTabBefore(window, tab, sibling) {
+    return window.gBrowser.tabContainer.insertBefore(tab, sibling);
+  },
+
+  /**
+   * Moves a tab of another window into `window` (`gBrowser.adoptTab`).
+   *
+   * @param {Window} window A browser window.
+   * @param {object} tab Another window's tab.
+   * @param {object} [options] As `adoptTab` takes them.
+   * @returns {?object} the tab in `window`.
+   */
+  adoptTab(window, tab, options) {
+    return window.gBrowser.adoptTab(tab, options);
+  },
+
+  /**
+   * Releases a tab's content process (`gBrowser.discardBrowser`).
+   *
+   * @param {Window} window A browser window.
+   * @param {object} tab One of its tabs.
+   * @param {boolean} force Whether to release it whatever its page says.
+   * @returns {boolean} whether it was released.
+   */
+  discardBrowser(window, tab, force) {
+    return window.gBrowser.discardBrowser(tab, force);
+  },
+
+  /**
+   * Whether {@link discardBrowser} would release the tab
+   * (`gBrowser._mayDiscardBrowser`).
+   *
+   * @param {Window} window A browser window.
+   * @param {object} tab One of its tabs.
+   * @param {boolean} force
+   * @returns {boolean}
+   */
+  mayDiscardBrowser(window, tab, force) {
+    return window.gBrowser._mayDiscardBrowser(tab, force);
+  },
+
+  /**
+   * Brings the session store's copy of a tab's state up to date
+   * (`gBrowser.prepareDiscardBrowser`).
+   *
+   * @param {Window} window A browser window.
+   * @param {object} tab One of its tabs.
+   * @returns {Promise}
+   */
+  prepareDiscardBrowser(window, tab) {
+    return window.gBrowser.prepareDiscardBrowser(tab);
+  },
+
+  /**
+   * Inserts a lazy tab's browser (`gBrowser._insertBrowser`).
+   *
+   * @param {Window} window A browser window.
+   * @param {object} tab A lazy tab of it.
+   */
+  insertBrowser(window, tab) {
+    window.gBrowser._insertBrowser(tab);
+  },
+
+  /**
+   * Whether a key event goes to the page first
+   * (`gBrowser._maybeRequestReplyFromRemoteContent`).
+   *
+   * @param {Window} window A browser window.
+   * @param {KeyboardEvent} event
+   * @returns {boolean}
+   */
+  requestPageReply(window, event) {
+    return window.gBrowser._maybeRequestReplyFromRemoteContent(event);
+  },
+
+  /**
+   * @param {Window} window A browser window.
+   * @returns {Element[]} the window's splits (`gBrowser.splitViews`).
+   */
+  splitViews(window) {
+    return window.gBrowser.splitViews;
+  },
+
+  /**
+   * @param {Window} window A browser window.
+   * @returns {Element[]} the browsers of the selected tab's split
+   *   (`gBrowser.splitViewBrowsers`).
+   */
+  splitViewBrowsers(window) {
+    return window.gBrowser.splitViewBrowsers;
+  },
+
+  /**
+   * Shows `tabs` as one split (`gBrowser.addTabSplitView`).
+   *
+   * @param {Window} window A browser window.
+   * @param {object[]} tabs Its tabs, in pane order.
+   * @param {object} options As `addTabSplitView` takes them.
+   */
+  addTabSplitView(window, tabs, options) {
+    window.gBrowser.addTabSplitView(tabs, options);
+  },
+
+  /**
+   * @param {Window} window A browser window.
+   * @returns {Element} the element holding every tab's panel
+   *   (`gBrowser.tabpanels`), where a page's events bubble to.
+   */
+  tabPanels(window) {
+    return window.gBrowser.tabpanels;
+  },
+
+  /**
+   * Listens for an event of the window's tabs, such as `TabSelect`, at the
+   * strip they bubble to (`gBrowser.tabContainer`).
+   *
+   * @param {Window} window A browser window.
+   * @param {string} type
+   * @param {Function|object} listener
+   */
+  addTabListener(window, type, listener) {
+    window.gBrowser.tabContainer.addEventListener(type, listener);
+  },
+
+  /**
+   * Stops a listener {@link addTabListener} added.
+   *
+   * @param {Window} window A browser window.
+   * @param {string} type
+   * @param {Function|object} listener
+   */
+  removeTabListener(window, type, listener) {
+    window.gBrowser.tabContainer.removeEventListener(type, listener);
+  },
+
+  /**
+   * Listens for the progress of every tab's page
+   * (`gBrowser.addTabsProgressListener`).
+   *
+   * @param {Window} window A browser window.
+   * @param {object} listener
+   */
+  addTabsProgressListener(window, listener) {
+    window.gBrowser.addTabsProgressListener(listener);
+  },
+
+  /**
+   * Stops a listener {@link addTabsProgressListener} added.
+   *
+   * @param {Window} window A browser window.
+   * @param {object} listener
+   */
+  removeTabsProgressListener(window, listener) {
+    window.gBrowser.removeTabsProgressListener(listener);
+  },
+
+  /**
+   * @param {Window} window A browser window.
+   * @param {Element} browser
+   * @returns {object} the box of dialogs over `browser`'s tab
+   *   (`gBrowser.getTabDialogBox`).
+   */
+  tabDialogBox(window, browser) {
+    return window.gBrowser.getTabDialogBox(browser);
+  },
+
+  /**
+   * @param {Window} window A browser window.
+   * @param {object} tab One of its tabs.
+   * @returns {?string} the tab's icon (`gBrowser.getIcon`).
+   */
+  tabIcon(window, tab) {
+    return window.gBrowser.getIcon(tab);
+  },
+
+  /**
+   * @param {Window} window A browser window.
+   * @returns {?number} the jar a new tab opened with no opener takes
+   *   (`gBrowser.defaultUserContextId`).
+   */
+  defaultUserContextId(window) {
+    return window.gBrowser.defaultUserContextId;
+  },
+
+  /**
+   * Sets {@link defaultUserContextId}.
+   *
+   * @param {Window} window A browser window.
+   * @param {number} userContextId
+   */
+  setDefaultUserContextId(window, userContextId) {
+    window.gBrowser.defaultUserContextId = userContextId;
+  },
+
+  /**
+   * Records what a browser shares (`gBrowser.updateBrowserSharing`).
+   *
+   * @param {Window} window A browser window.
+   * @param {Element} browser
+   * @param {object} state As `updateBrowserSharing` takes it.
+   */
+  updateBrowserSharing(window, browser, state) {
+    window.gBrowser.updateBrowserSharing(browser, state);
+  },
+
+  /**
+   * Opens a tab with a null principal unless `options` names one
+   * (`gBrowser.addWebTab`).
+   *
+   * @param {Window} window A browser window.
+   * @param {string} url
+   * @param {object} [options] As `addWebTab` takes them.
+   * @returns {object} the tab.
+   */
+  addWebTab(window, url, options) {
+    return window.gBrowser.addWebTab(url, options);
+  },
+
+  /**
+   * Moves a tab in the strip (`gBrowser.moveTabTo`).
+   *
+   * @param {Window} window A browser window.
+   * @param {object} tab One of its tabs.
+   * @param {object} [options] As `moveTabTo` takes them.
+   */
+  moveTabTo(window, tab, options) {
+    window.gBrowser.moveTabTo(tab, options);
+  },
+
+  /**
+   * @param {Window} window A browser window.
+   * @param {object} tab Its selected tab.
+   * @param {object[]} [excluded] Tabs closing along with it.
+   * @returns {?object} the tab that closing `tab` would select
+   *   (`gBrowser._findTabToBlurTo`).
+   */
+  tabToBlurTo(window, tab, excluded) {
+    return window.gBrowser._findTabToBlurTo(tab, excluded);
+  },
+
+  /**
+   * Makes `successor` the tab selected when `tab` closes
+   * (`gBrowser.setSuccessor`).
+   *
+   * @param {Window} window A browser window.
+   * @param {object} tab One of its tabs.
+   * @param {?object} successor Another.
+   */
+  setSuccessor(window, tab, successor) {
+    window.gBrowser.setSuccessor(tab, successor);
+  },
+
+  /**
+   * @param {Window} window A browser window.
+   * @returns {nsIWebNavigation} the selected browser's navigation
+   *   (`gBrowser.webNavigation`).
+   */
+  webNavigation(window) {
+    return window.gBrowser.webNavigation;
+  },
+
+  /**
+   * @param {Window} window A browser window.
+   * @returns {?Element} the new tab page loaded ahead in no tab
+   *   (`gBrowser.preloadedBrowser`).
+   */
+  preloadedBrowser(window) {
+    return window.gBrowser.preloadedBrowser;
+  },
+
+  /**
+   * Listens for the progress of the selected tab's page
+   * (`gBrowser.addProgressListener`).
+   *
+   * @param {Window} window A browser window.
+   * @param {object} listener
+   */
+  addProgressListener(window, listener) {
+    window.gBrowser.addProgressListener(listener);
+  },
+
+  /**
+   * Stops a listener {@link addProgressListener} added.
+   *
+   * @param {Window} window A browser window.
+   * @param {object} listener
+   */
+  removeProgressListener(window, listener) {
+    window.gBrowser.removeProgressListener(listener);
+  },
+
+  /**
+   * @param {Window} window A browser window.
+   * @param {object} tab One of its tabs.
+   * @returns {boolean} whether the tab's find bar is made
+   *   (`gBrowser.isFindBarInitialized`).
+   */
+  isFindBarInitialized(window, tab) {
+    return window.gBrowser.isFindBarInitialized(tab);
+  },
+
+  /**
+   * @param {Window} window A browser window.
+   * @param {object} tab One of its tabs.
+   * @returns {?Element} the tab's find bar, if made
+   *   (`gBrowser.getCachedFindBar`).
+   */
+  cachedFindBar(window, tab) {
+    return window.gBrowser.getCachedFindBar(tab);
+  },
+
+  /**
+   * @param {Window} window A browser window.
+   * @param {?Element} browser
+   * @returns {boolean} whether `browser`'s page stays shown while the window
+   *   is hidden (`gBrowser.keepsPageShown`).
+   */
+  keepsPageShown(window, browser) {
+    return window.gBrowser.keepsPageShown(browser);
+  },
+
+  /**
+   * Applies the window's visibility to its pages again once
+   * {@link keepsPageShown} changes (`gBrowser.pagesShownChanged`).
+   *
+   * @param {Window} window A browser window.
+   */
+  pagesShownChanged(window) {
+    window.gBrowser.pagesShownChanged();
+  },
+
+  /**
+   * @param {Window} window A browser window.
+   * @returns {?Element} the split the window shows, if any
+   *   (`gBrowser.activeSplitView`).
+   */
+  activeSplitView(window) {
+    return window.gBrowser.activeSplitView;
+  },
+
+  /**
+   * @param {Window} window A browser window.
+   * @returns {Element} the box holding the strip's pages
+   *   (`gBrowser.tabbox`), the content area.
+   */
+  tabBox(window) {
+    return window.gBrowser.tabbox;
+  },
+
+  /**
+   * Unloads tabs as the user's Unload Tab does
+   * (`gBrowser.explicitUnloadTabs`).
+   *
+   * @param {Window} window A browser window.
+   * @param {object[]} tabs Its tabs.
+   * @returns {Promise<void>}
+   */
+  explicitUnloadTabs(window, tabs) {
+    return window.gBrowser.explicitUnloadTabs(tabs);
+  },
+
+  /**
+   * Reloads a tab as the user's Reload does (`gBrowser.reloadTab`).
+   *
+   * @param {Window} window A browser window.
+   * @param {object} tab One of its tabs.
+   */
+  reloadTab(window, tab) {
+    window.gBrowser.reloadTab(tab);
+  },
+
+  /**
+   * Readies a tab's page to be shown (`gBrowser.warmupTab`).
+   *
+   * @param {Window} window A browser window.
+   * @param {object} tab One of its tabs.
+   */
+  warmupTab(window, tab) {
+    window.gBrowser.warmupTab(tab);
+  },
+
+  /**
+   * @param {Window} window A browser window.
+   * @returns {object[]} the tabs the strip shows, hidden ones left out
+   *   (`gBrowser.visibleTabs`).
+   */
+  visibleTabs(window) {
+    return window.gBrowser.visibleTabs;
+  },
+
+  /**
+   * Makes the strip's tab preview panel
+   * (`gBrowser.tabContainer.ensureTabPreviewPanelLoaded`).
+   *
+   * @param {Window} window A browser window.
+   */
+  ensureTabPreviewPanelLoaded(window) {
+    window.gBrowser.tabContainer.ensureTabPreviewPanelLoaded();
+  },
+
+  /**
+   * @param {Window} window A browser window.
+   * @returns {?object} the strip's tab preview panel, if made
+   *   (`gBrowser.tabContainer.previewPanel`).
+   */
+  tabPreviewPanel(window) {
+    return window.gBrowser.tabContainer.previewPanel;
+  },
+
+  /**
+   * Sets the window's title from its selected tab again
+   * (`gBrowser.updateTitlebar`).
+   *
+   * @param {Window} window A browser window.
+   */
+  updateTitlebar(window) {
+    window.gBrowser.updateTitlebar();
+  },
+
+  /**
+   * Asks the user to grant an extension update's new permissions, over the
+   * window's tabs (`ExtensionsUI.showUpdate`).
+   *
+   * @param {Window} window A browser window.
+   * @param {object} update One of `ExtensionsUI.updates`.
+   */
+  showExtensionUpdate(window, update) {
+    const { ExtensionsUI } = ChromeUtils.importESModule(
+      "resource:///modules/ExtensionsUI.sys.mjs"
+    );
+    ExtensionsUI.showUpdate(window.gBrowser, update);
+  },
+
+  /**
+   * Asks the user to enable an extension installed outside Sval, over the
+   * window's tabs (`ExtensionsUI.showSideloaded`).
+   *
+   * @param {Window} window A browser window.
+   * @param {object} addon One of `ExtensionsUI.sideloaded`.
+   */
+  showSideloadedExtension(window, addon) {
+    const { ExtensionsUI } = ChromeUtils.importESModule(
+      "resource:///modules/ExtensionsUI.sys.mjs"
+    );
+    ExtensionsUI.showSideloaded(window.gBrowser, addon);
+  },
+
+  /**
+   * Opens a tab for each state the session store would restore, in one
+   * batch (`gBrowser.createTabsForSessionRestore`).
+   *
+   * @param {Window} window A browser window.
+   * @param {boolean} restoreTabsLazily Whether each tab loads only once
+   *   selected.
+   * @param {number} selectTab The 1-based index of the tab to select, or 0
+   *   for none.
+   * @param {object[]} tabDataList The tabs' session store states.
+   * @param {object[]} tabGroupDataList The tab groups' states.
+   * @returns {object[]} the tabs, in `tabDataList`'s order.
+   */
+  createTabsForSessionRestore(
+    window,
+    restoreTabsLazily,
+    selectTab,
+    tabDataList,
+    tabGroupDataList
+  ) {
+    return window.gBrowser.createTabsForSessionRestore(
+      restoreTabsLazily,
+      selectTab,
+      tabDataList,
+      tabGroupDataList
+    );
+  },
+
   /**
    * Mirrors one chrome window's tab strip into the synced tree.
    *

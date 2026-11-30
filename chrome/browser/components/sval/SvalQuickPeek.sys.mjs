@@ -59,6 +59,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
   SvalFirefox: "moz-src:///browser/components/sval/SvalFirefox.sys.mjs",
   loadOf: "moz-src:///browser/components/sval/SvalLinkClick.sys.mjs",
   SvalLoadLine: "moz-src:///browser/components/sval/SvalLoadLine.sys.mjs",
+  SvalTabs: "moz-src:///browser/components/sval/SvalTabs.sys.mjs",
 });
 // Named exports, read once a Quick Peek draws its shield.
 ChromeUtils.defineLazyGetter(lazy, "protection", () =>
@@ -232,12 +233,12 @@ class QuickPeek {
    */
   open(load) {
     const { win, owner } = this;
-    const { gBrowser, document: doc } = win;
+    const { document: doc } = win;
     this.href = load.href;
     const mark = event => markQuickPeek(event.target);
     win.addEventListener("TabOpen", mark, { capture: true });
     try {
-      this.tab = gBrowser.addTab(load.href, {
+      this.tab = lazy.SvalTabs.addTab(win, load.href, {
         inBackground: true,
         skipAnimation: true,
         userContextId: owner.userContextId,
@@ -262,7 +263,7 @@ class QuickPeek {
     if (!this.tab || !isQuickPeek(this.tab)) {
       return false;
     }
-    gBrowser.hideTab(this.tab);
+    lazy.SvalTabs.hideTab(win, this.tab);
 
     if (!styled.has(win)) {
       styled.add(win);
@@ -275,7 +276,7 @@ class QuickPeek {
     this.bar = this.makeBar();
     this.panel.prepend(this.bar);
     this.panel.classList.add("sval-quick-peek-panel");
-    gBrowser.tabpanels.setAttribute("sval-quick-peek", "true");
+    lazy.SvalTabs.tabPanels(win).setAttribute("sval-quick-peek", "true");
     this.activate();
     this.update();
     this.stopLine = lazy.SvalLoadLine.follow(
@@ -298,9 +299,9 @@ class QuickPeek {
       "TabRemotenessChange",
       "TabAttrModified",
     ]) {
-      gBrowser.tabContainer.addEventListener(type, this);
+      lazy.SvalTabs.addTabListener(win, type, this);
     }
-    gBrowser.addTabsProgressListener(this.progress);
+    lazy.SvalTabs.addTabsProgressListener(win, this.progress);
     this.tab.linkedBrowser.focus();
     return true;
   }
@@ -646,19 +647,22 @@ class QuickPeek {
     if (this.kept || !this.tab || this.tab.closing) {
       return;
     }
-    const { gBrowser } = this.win;
-    const focused = this.panel?.contains(this.win.document.activeElement);
-    gBrowser.removeTab(this.tab, {
+    const { win } = this;
+    const focused = this.panel?.contains(win.document.activeElement);
+    lazy.SvalTabs.removeTab(win, this.tab, {
       animate: false,
       skipSessionStore: true,
       skipPermitUnload,
       closeWindowWithLastTab: false,
     });
     if (focused && this.tab.closing) {
-      gBrowser.selectedBrowser.focus();
+      lazy.SvalTabs.selectedBrowser(win).focus();
       // A dialog the owner's page opened under the Quick Peek was kept from
       // taking the keyboard (quick-peek-dialog-waits-for-focus.patch).
-      gBrowser.getTabDialogBox(gBrowser.selectedBrowser).focus();
+      lazy.SvalTabs.tabDialogBox(
+        win,
+        lazy.SvalTabs.selectedBrowser(win)
+      ).focus();
     }
   }
 
@@ -682,7 +686,6 @@ class QuickPeek {
       return;
     }
     const { win, owner, tab } = this;
-    const { gBrowser } = win;
     const panel = win.SvalPanel;
     const observer = panel?.observer;
     if (!observer) {
@@ -690,16 +693,16 @@ class QuickPeek {
     }
     this.kept = true;
     this.teardown();
-    gBrowser.showTab(tab);
+    lazy.SvalTabs.showTab(win, tab);
     // A pin's page is in no place in the tree, so a page kept from it goes
     // where the user's own new tab goes, outside every group (pins spec §5).
     const fromPin = isPin(owner);
     if (!fromPin) {
-      gBrowser.moveTabAfter(tab, owner);
+      lazy.SvalTabs.moveTabAfter(win, tab, owner);
     }
     unmarkQuickPeek(tab);
     if (!split) {
-      gBrowser.selectedTab = tab;
+      lazy.SvalTabs.selectTab(win, tab);
     }
     const id = await observer.fileTab(
       tab,
@@ -718,8 +721,8 @@ class QuickPeek {
       SvalLog.warn("a kept Quick Peek stayed a tab: its split was not written");
     }
     // Into its split, unless the user has gone to another tab since.
-    if (!tab.closing && gBrowser.selectedTab === owner) {
-      gBrowser.selectedTab = tab;
+    if (!tab.closing && lazy.SvalTabs.selectedTab(win) === owner) {
+      lazy.SvalTabs.selectTab(win, tab);
     }
   }
 
@@ -730,7 +733,6 @@ class QuickPeek {
       return;
     }
     quickPeeks.delete(win);
-    const { gBrowser } = win;
     win.removeEventListener("keydown", this, { mozSystemGroup: true });
     win.removeEventListener("mousedown", this, true);
     win.removeEventListener("command", this, true);
@@ -742,10 +744,10 @@ class QuickPeek {
       "TabRemotenessChange",
       "TabAttrModified",
     ]) {
-      gBrowser.tabContainer.removeEventListener(type, this);
+      lazy.SvalTabs.removeTabListener(win, type, this);
     }
-    gBrowser.removeTabsProgressListener(this.progress);
-    gBrowser.tabpanels.removeAttribute("sval-quick-peek");
+    lazy.SvalTabs.removeTabsProgressListener(win, this.progress);
+    lazy.SvalTabs.tabPanels(win).removeAttribute("sval-quick-peek");
     this.stopLine?.();
     this.stopLine = null;
     this.bar?.remove();
@@ -766,16 +768,17 @@ export const SvalQuickPeek = {
    */
   canOpen(browser, { from = null } = {}) {
     const win = browser?.documentGlobal;
-    const gBrowser = win?.gBrowser;
-    const owner = gBrowser?.getTabForBrowser(browser);
+    const owner = lazy.SvalTabs.hasTabStrip(win)
+      ? lazy.SvalTabs.tabForBrowser(win, browser)
+      : undefined;
     return !(
       (!from && !Services.prefs.getBoolPref(QUICK_PEEK_PREF, true)) ||
       !owner ||
       isQuickPeek(owner) ||
       quickPeeks.has(win) ||
       !canQuickPeekIn(win) ||
-      (owner !== gBrowser.selectedTab &&
-        !gBrowser.splitViewBrowsers.includes(browser))
+      (owner !== lazy.SvalTabs.selectedTab(win) &&
+        !lazy.SvalTabs.splitViewBrowsers(win).includes(browser))
     );
   },
 
@@ -881,12 +884,11 @@ export const SvalQuickPeek = {
       return false;
     }
     const win = browser.documentGlobal;
-    const { gBrowser } = win;
-    const owner = gBrowser.getTabForBrowser(browser);
+    const owner = lazy.SvalTabs.tabForBrowser(win, browser);
     // A click in a pane makes it the one the toolbar drives
     // (`MozTabpanels`), so the Quick Peek is over it.
-    if (owner !== gBrowser.selectedTab) {
-      gBrowser.selectedTab = owner;
+    if (owner !== lazy.SvalTabs.selectedTab(win)) {
+      lazy.SvalTabs.selectTab(win, owner);
     }
     const quickPeek = new QuickPeek(win, owner, from);
     quickPeeks.set(win, quickPeek);
@@ -899,7 +901,7 @@ export const SvalQuickPeek = {
     }
     quickPeek.teardown();
     if (quickPeek.tab && !quickPeek.tab.closing) {
-      gBrowser.removeTab(quickPeek.tab, {
+      lazy.SvalTabs.removeTab(win, quickPeek.tab, {
         animate: false,
         skipSessionStore: true,
       });

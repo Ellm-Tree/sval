@@ -184,7 +184,7 @@ async function openWindowNow({ isPrivate, userContextId }, open) {
     // (`sessionstore-unsaved-windows.patch`). The session store tracks a
     // window from before its delayed startup, which `open` waits for.
     lazy.SessionStore.setCustomWindowValue(opened, lazy.UNSAVED_KEY, "1");
-    browser.documentGlobal.gBrowser.defaultUserContextId = workspaceJar;
+    lazy.SvalTabs.setDefaultUserContextId(browser.documentGlobal, workspaceJar);
     return browser;
   } catch (err) {
     if (opened && !opened.closed) {
@@ -406,7 +406,7 @@ export const SvalWebDriver = {
           )
       );
       const win = browser.documentGlobal;
-      return { window: win, tab: win.gBrowser.getTabForBrowser(browser) };
+      return { window: win, tab: lazy.SvalTabs.tabForBrowser(win, browser) };
     });
   },
 };

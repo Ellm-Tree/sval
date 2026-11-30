@@ -544,7 +544,7 @@ export class SvalTabSwitcher {
     if (prev?.isConnected) {
       Services.focus.setFocus(prev, Ci.nsIFocusManager.FLAG_NOSCROLL);
     } else {
-      this.#win.gBrowser.selectedBrowser.focus();
+      lazy.SvalTabs.selectedBrowser(this.#win).focus();
     }
   }
 
@@ -767,7 +767,7 @@ export class SvalTabSwitcher {
    * share of its width, as tall as the height left over the page allows.
    */
   #place() {
-    const area = this.#win.gBrowser.tabbox.getBoundingClientRect();
+    const area = lazy.SvalTabs.tabBox(this.#win).getBoundingClientRect();
     Object.assign(this.#root.style, {
       left: `${area.left}px`,
       top: `${area.top}px`,
@@ -1262,7 +1262,7 @@ export class SvalTabSwitcher {
       this.#target = this.#index;
       this.#animate();
       if (this.selectedTab) {
-        this.#win.gBrowser.warmupTab(this.selectedTab);
+        lazy.SvalTabs.warmupTab(this.#win, this.selectedTab);
       }
     }, SETTLE_MS);
   }

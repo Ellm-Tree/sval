@@ -2,9 +2,10 @@
  * Copyright 2026 Ellm Tree, Inc. */
 
 /**
- * @file The test files not yet migrated to the helpers in the browser tests'
- * head.js: for each, by path from the top of the tree, how many hits of each
- * baselined rule it still has.
+ * @file The files not yet migrated: tests to the helpers in the browser
+ * tests' head.js, and modules to `SvalTabs` (`bare-gbrowser`). For each, by
+ * path from the top of the tree, how many hits of each baselined rule it
+ * still has.
  *
  * It only shrinks. A file migrated loses its entry in the same pull request.
  * A rule fails a file with more hits than its entry allows, naming them all;

@@ -47,6 +47,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
   canUnload: "moz-src:///browser/components/sval/SvalTabActions.sys.mjs",
   isKeptLoaded: "moz-src:///browser/components/sval/SvalTabActions.sys.mjs",
   styleScopeOf: "moz-src:///browser/components/sval/SvalSiteStylePanel.sys.mjs",
+  SvalTabs: "moz-src:///browser/components/sval/SvalTabs.sys.mjs",
 });
 
 /**
@@ -720,7 +721,7 @@ export class SvalPanelRowMenu {
       return null;
     }
     const id = this.#view.observer?.nodeIdFor(
-      this.#window.gBrowser.selectedTab
+      lazy.SvalTabs.selectedTab(this.#window)
     );
     return id ? this.#view.rowFor(id) : null;
   }

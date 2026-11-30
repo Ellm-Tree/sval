@@ -761,7 +761,9 @@ const stopWaits = new Map();
 function contentIdsIn(workspaceId) {
   const ids = [];
   for (const win of Services.wm.getEnumerator("navigator:browser")) {
-    for (const browser of win.gBrowser?.browsers ?? []) {
+    for (const browser of lazy.SvalTabs.hasTabStrip(win)
+      ? lazy.SvalTabs.browsers(win)
+      : []) {
       const id = contentIdOf(browser);
       if (id && lazy.agentHomeOfId(id) === workspaceId) {
         ids.push(id);

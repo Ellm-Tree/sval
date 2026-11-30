@@ -21,6 +21,11 @@
 import { SvalPinPages } from "moz-src:///browser/components/sval/SvalPinPages.sys.mjs";
 import { isQuickPeek } from "moz-src:///browser/components/sval/SvalQuickPeekTab.sys.mjs";
 
+const lazy = {};
+ChromeUtils.defineESModuleGetters(lazy, {
+  SvalTabs: "moz-src:///browser/components/sval/SvalTabs.sys.mjs",
+});
+
 /**
  * @param {object} tab The selected tab, which is going.
  * @param {Set<object>} exclude Tabs going with it.
@@ -32,7 +37,7 @@ export function tabAfterClose(tab, exclude) {
   const pages = SvalPinPages.of(window)?.tabsOfShownWorkspace() ?? [];
   let best = null;
   let tied = false;
-  for (const candidate of [...window.gBrowser.visibleTabs, ...pages]) {
+  for (const candidate of [...lazy.SvalTabs.visibleTabs(window), ...pages]) {
     if (
       candidate === tab ||
       candidate.closing ||

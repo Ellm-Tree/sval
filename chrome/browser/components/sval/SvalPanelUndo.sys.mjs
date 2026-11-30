@@ -34,6 +34,11 @@ import {
 } from "moz-src:///browser/components/sval/SvalLog.sys.mjs";
 import { descendantIds } from "moz-src:///browser/components/sval/SvalTree.sys.mjs";
 
+const lazy = {};
+ChromeUtils.defineESModuleGetters(lazy, {
+  SvalTabs: "moz-src:///browser/components/sval/SvalTabs.sys.mjs",
+});
+
 const XHTML = "http://www.w3.org/1999/xhtml";
 
 /**
@@ -327,11 +332,11 @@ export class SvalPanelUndo {
     }
     this.#tabHiddenSinceLook = false;
     this.#heldAtLook = this.#held;
-    const { gBrowser } = this.#window;
+    const win = this.#window;
     const kept = this.#held?.tabs ?? [];
-    for (const tab of gBrowser.tabs) {
+    for (const tab of lazy.SvalTabs.allTabs(win)) {
       if (SvalFirefox.isHiddenForDelete(tab) && !kept.includes(tab)) {
-        gBrowser.showTab(tab);
+        lazy.SvalTabs.showTab(win, tab);
       }
     }
   }

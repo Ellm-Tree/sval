@@ -312,7 +312,7 @@ Object.assign(SvalPanel, {
     if (!tab) {
       return;
     }
-    window.gBrowser.selectedTab = tab;
+    this._modules.SvalTabs.selectTab(window, tab);
     this._modules.SvalSiteStylePanel.open(window, { focus: true });
   },
 

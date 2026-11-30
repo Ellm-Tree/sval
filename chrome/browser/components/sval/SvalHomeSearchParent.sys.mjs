@@ -54,6 +54,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
     "moz-src:///browser/components/sval/SvalLauncherEnter.sys.mjs",
   SvalLauncherSections:
     "moz-src:///browser/components/sval/SvalLauncherSections.sys.mjs",
+  SvalTabs: "moz-src:///browser/components/sval/SvalTabs.sys.mjs",
   UrlbarController:
     "moz-src:///browser/components/urlbar/UrlbarController.sys.mjs",
   UrlbarPrefs: "moz-src:///browser/components/urlbar/UrlbarPrefs.sys.mjs",
@@ -700,9 +701,9 @@ export class SvalHomeSearchParent extends JSWindowActorParent {
       browser.goBack();
       return;
     }
-    const tab = window.gBrowser.getTabForBrowser(browser);
+    const tab = lazy.SvalTabs.tabForBrowser(window, browser);
     if (tab) {
-      window.gBrowser.removeTab(tab, { closeWindowWithLastTab: false });
+      lazy.SvalTabs.removeTab(window, tab, { closeWindowWithLastTab: false });
     }
   }
 
@@ -835,7 +836,7 @@ export class SvalHomeSearchParent extends JSWindowActorParent {
           : lazy.SvalLauncherSections.maxResults(SAP_NAME),
       searchString: text,
       userContextId: parseInt(browser.getAttribute("usercontextid") || 0),
-      tabGroup: window.gBrowser.getTabForBrowser(browser)?.group?.id ?? null,
+      tabGroup: lazy.SvalTabs.tabForBrowser(window, browser)?.group?.id ?? null,
       currentPage: browser.currentURI.spec,
       prohibitRemoteResults:
         pasted === true &&
@@ -1000,7 +1001,11 @@ export class SvalHomeSearchParent extends JSWindowActorParent {
   /** @returns {boolean} Whether the page is the tab its window shows. */
   #shown() {
     const browser = this.#browser;
-    return !!browser && this.#window?.gBrowser.selectedBrowser === browser;
+    return (
+      !!browser &&
+      !!this.#window &&
+      lazy.SvalTabs.selectedBrowser(this.#window) === browser
+    );
   }
 
   /**
@@ -1697,7 +1702,7 @@ export class SvalHomeSearchParent extends JSWindowActorParent {
       }
     }
     controller.cancelQuery();
-    const tab = window.gBrowser.getTabForBrowser(browser);
+    const tab = lazy.SvalTabs.tabForBrowser(window, browser);
 
     // A command's row has no address: it runs whatever the modifiers, as the
     // address bar hands it to its provider (`UrlbarInput.pickResult`).
@@ -1785,7 +1790,7 @@ export class SvalHomeSearchParent extends JSWindowActorParent {
           : null
       );
       if (switched && tab?.isEmpty) {
-        window.gBrowser.removeTab(tab);
+        lazy.SvalTabs.removeTab(window, tab);
       }
       return;
     }

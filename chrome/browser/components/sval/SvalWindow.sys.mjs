@@ -211,7 +211,7 @@ function addPaneToSplitOnCommand(doc) {
   doc
     .getElementById("Browser:AddTabSplitView")
     ?.addEventListener("command", event => {
-      const split = win.gBrowser.selectedTab?.splitview;
+      const split = SvalTabs.selectedTab(win)?.splitview;
       if (!split) {
         return;
       }
@@ -252,7 +252,7 @@ function fitSplitViewMenu(doc) {
       return;
     }
     const { anchorNode } = menu;
-    const split = win.gBrowser.activeSplitView;
+    const split = SvalTabs.activeSplitView(win);
     pane = anchorNode?.closest("split-view-footer")
       ? (split?.tabs.find(tab =>
           doc.getElementById(tab.linkedPanel)?.contains(anchorNode)
@@ -269,7 +269,7 @@ function fitSplitViewMenu(doc) {
   });
   closeOne.addEventListener("command", () => {
     if (pane && !pane.closing) {
-      win.gBrowser.removeTab(pane);
+      SvalTabs.removeTab(win, pane);
     }
   });
 }
@@ -333,7 +333,7 @@ function addPanelToF6(win) {
         focused &&
         focused !== doc.documentElement &&
         focused.localName !== "browser";
-      if (event.shiftKey && focused === win.gBrowser.selectedBrowser) {
+      if (event.shiftKey && focused === SvalTabs.selectedBrowser(win)) {
         Services.focus.setFocus(row, Services.focus.FLAG_BYKEY);
       } else if (event.shiftKey && inPanel) {
         const urlbar = doc.getElementById(

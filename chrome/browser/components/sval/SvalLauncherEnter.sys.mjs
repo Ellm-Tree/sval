@@ -51,6 +51,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
     "moz-src:///browser/components/sval/SvalLauncherTabs.sys.mjs",
   SvalLog: "moz-src:///browser/components/sval/SvalLog.sys.mjs",
   SvalPinPages: "moz-src:///browser/components/sval/SvalPinPages.sys.mjs",
+  SvalTabs: "moz-src:///browser/components/sval/SvalTabs.sys.mjs",
   agentLabelOf: "moz-src:///browser/components/sval/SvalPanelModel.sys.mjs",
   describeError: "moz-src:///browser/components/sval/SvalLog.sys.mjs",
   siteOfPage: "moz-src:///browser/components/sval/SvalPins.sys.mjs",
@@ -86,7 +87,7 @@ function keysOf(event) {
  */
 function pageWhere({ alt, accel, shift }, win) {
   if (alt) {
-    const tab = win.gBrowser.selectedTab;
+    const tab = lazy.SvalTabs.selectedTab(win);
     if (tab.isEmpty) {
       return "current";
     }
@@ -109,7 +110,7 @@ function pageWhere({ alt, accel, shift }, win) {
  * @returns {boolean}
  */
 function leavesPinPage(win, url, browser) {
-  const tab = win.gBrowser.getTabForBrowser(browser);
+  const tab = lazy.SvalTabs.tabForBrowser(win, browser);
   const page = isPin(tab) ? lazy.SvalPinPages.pageOfTab(tab) : null;
   return !!page && leavesPin(url, lazy.siteOfPage(page));
 }
@@ -200,8 +201,8 @@ async function splitWithPage(win, viewed, tab) {
   if (id && !tab.closing && !(await splitBeside(win, viewed, id))) {
     lazy.SvalLog.warn("a page asked for in a split stayed a tab");
   }
-  if (!tab.closing && win.gBrowser.selectedTab === viewed) {
-    win.gBrowser.selectedTab = tab;
+  if (!tab.closing && lazy.SvalTabs.selectedTab(win) === viewed) {
+    lazy.SvalTabs.selectTab(win, tab);
   }
 }
 
@@ -280,14 +281,14 @@ export const SvalLauncherEnter = {
       win.openTrustedLinkIn(url, where, params);
       return;
     }
-    const viewed = win.gBrowser.selectedTab;
+    const viewed = lazy.SvalTabs.selectedTab(win);
     let tab = null;
     win.openTrustedLinkIn(url, "tab", {
       ...params,
       // Shown once it is a pane, so the page does not show alone first.
       inBackground: true,
       resolveOnNewTabCreated: browser => {
-        tab = win.gBrowser.getTabForBrowser(browser);
+        tab = lazy.SvalTabs.tabForBrowser(win, browser);
       },
     });
     if (tab) {
@@ -366,7 +367,7 @@ export const SvalLauncherEnter = {
       win,
       favorite.url,
       plain ? "current" : where,
-      win.gBrowser.selectedBrowser
+      lazy.SvalTabs.selectedBrowser(win)
     );
     lazy.SvalFavorites.open(
       win,

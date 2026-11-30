@@ -33,6 +33,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
     "moz-src:///browser/components/sval/SvalFavoriteIcons.sys.mjs",
   SvalFavoritesStore:
     "moz-src:///browser/components/sval/SvalFavoritesStore.sys.mjs",
+  SvalTabs: "moz-src:///browser/components/sval/SvalTabs.sys.mjs",
   describeKey: "moz-src:///browser/components/sval/SvalKeys.sys.mjs",
   isBookmarklet:
     "moz-src:///browser/components/sval/SvalFavoritesStore.sys.mjs",
@@ -388,7 +389,7 @@ export const SvalFavorites = {
     }
     const node = nodeOf(favorite);
     if (this.isBookmarklet(node.uri)) {
-      const { remoteType } = win.gBrowser.selectedBrowser;
+      const { remoteType } = lazy.SvalTabs.selectedBrowser(win);
       if (
         this.bookmarkletsRun() &&
         remoteType &&
@@ -427,7 +428,7 @@ export const SvalFavorites = {
    *   tab's menu; the selected tab's by default.
    * @returns {Promise<void>}
    */
-  async toggle(win, browser = win.gBrowser.selectedBrowser) {
+  async toggle(win, browser = lazy.SvalTabs.selectedBrowser(win)) {
     if (lazy.PrivateBrowsingUtils.isWindowPrivate(win)) {
       return;
     }
@@ -449,7 +450,7 @@ export const SvalFavorites = {
    * @param {Element} [browser] As {@link toggle} takes it.
    * @returns {boolean}
    */
-  isCurrentFavorite(win, browser = win.gBrowser.selectedBrowser) {
+  isCurrentFavorite(win, browser = lazy.SvalTabs.selectedBrowser(win)) {
     try {
       return !!lazy.SvalFavoritesStore.readyInstance?.isFavorite(
         pageOf(browser)
@@ -470,7 +471,7 @@ export const SvalFavorites = {
    * @param {Element} [browser] As {@link toggle} takes it.
    * @returns {Promise<void>}
    */
-  async addPage(win, browser = win.gBrowser.selectedBrowser) {
+  async addPage(win, browser = lazy.SvalTabs.selectedBrowser(win)) {
     if (lazy.PrivateBrowsingUtils.isWindowPrivate(win)) {
       return;
     }
@@ -677,8 +678,8 @@ export const SvalFavorites = {
       ]),
     };
     Services.obs.addObserver(observer, lazy.FAVORITES_CHANGED_TOPIC);
-    win.gBrowser.addProgressListener(progress);
-    win.gBrowser.tabContainer.addEventListener("TabSelect", update);
+    lazy.SvalTabs.addProgressListener(win, progress);
+    lazy.SvalTabs.addTabListener(win, "TabSelect", update);
     // Settings › Keyboard can remap the key while the window is open.
     for (const type of ["mouseover", "focus"]) {
       doc.getElementById(FAVORITE_BUTTON_ID)?.addEventListener(type, update);
@@ -687,7 +688,7 @@ export const SvalFavorites = {
       "unload",
       () => {
         Services.obs.removeObserver(observer, lazy.FAVORITES_CHANGED_TOPIC);
-        win.gBrowser.removeProgressListener(progress);
+        lazy.SvalTabs.removeProgressListener(win, progress);
       },
       { once: true }
     );

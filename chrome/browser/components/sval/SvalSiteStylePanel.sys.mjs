@@ -39,6 +39,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
   scopeForURI: "moz-src:///browser/components/sval/SvalSite.sys.mjs",
   SvalMenu: "moz-src:///browser/components/sval/SvalMenu.sys.mjs",
   SvalPopover: "moz-src:///browser/components/sval/SvalPopover.sys.mjs",
+  SvalTabs: "moz-src:///browser/components/sval/SvalTabs.sys.mjs",
 });
 
 /** How far in from the page's top and end corner the dialog opens. */
@@ -256,9 +257,7 @@ class StylePanel {
       }
     });
     this.panel = panel;
-    this.win.gBrowser.tabContainer.addEventListener("TabSelect", () =>
-      this.cancel()
-    );
+    lazy.SvalTabs.addTabListener(this.win, "TabSelect", () => this.cancel());
     // A closing window tears the panel down without its popuphidden
     // (`nsMenuPopupFrame::Destroy`).
     this.win.addEventListener("unload", () => this.observe(false), {
@@ -337,7 +336,7 @@ class StylePanel {
   /** @param {{focus?: boolean}} [options] */
   open({ focus = false } = {}) {
     const { win } = this;
-    const browser = win.gBrowser.selectedBrowser;
+    const browser = lazy.SvalTabs.selectedBrowser(win);
     const scope = styleScopeOf(browser);
     if (!scope) {
       return;
@@ -1039,10 +1038,10 @@ export const SvalSiteStylePanel = {
         }
       },
     };
-    win.gBrowser.addTabsProgressListener(progress);
+    lazy.SvalTabs.addTabsProgressListener(win, progress);
     win.addEventListener(
       "unload",
-      () => win.gBrowser.removeTabsProgressListener(progress),
+      () => lazy.SvalTabs.removeTabsProgressListener(win, progress),
       { once: true }
     );
     const anchor = doc.getElementById("context-take-screenshot");
@@ -1081,7 +1080,7 @@ export const SvalSiteStylePanel = {
    * @returns {boolean} Whether the selected tab's page can have a style.
    */
   offered(win) {
-    return !!styleScopeOf(win.gBrowser.selectedBrowser);
+    return !!styleScopeOf(lazy.SvalTabs.selectedBrowser(win));
   },
 
   /**

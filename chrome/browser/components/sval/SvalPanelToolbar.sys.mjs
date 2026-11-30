@@ -66,6 +66,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
   SvalLauncher: "moz-src:///browser/components/sval/SvalLauncher.sys.mjs",
   SvalLoadLine: "moz-src:///browser/components/sval/SvalLoadLine.sys.mjs",
   SvalPanelReveal: "moz-src:///browser/components/sval/SvalPanelReveal.sys.mjs",
+  SvalTabs: "moz-src:///browser/components/sval/SvalTabs.sys.mjs",
 });
 
 /** On the root while the toolbar is in the panel. */
@@ -1103,10 +1104,8 @@ class Placement {
     this.win.ToolbarKeyboardNavigator.addToolbar(corner);
     this.followToggleFocus(toggle);
     this.lifetime.add(
-      lazy.SvalLoadLine.follow(
-        this.win,
-        line,
-        () => this.win.gBrowser.selectedTab
+      lazy.SvalLoadLine.follow(this.win, line, () =>
+        lazy.SvalTabs.selectedTab(this.win)
       )
     );
     const cells = this.doc.querySelector(`#${lazy.LIVE_ID} .sval-live-cells`);

@@ -16,6 +16,7 @@ const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
   ReaderMode: "moz-src:///toolkit/components/reader/ReaderMode.sys.mjs",
   SessionStore: "resource:///modules/sessionstore/SessionStore.sys.mjs",
+  SvalTabs: "moz-src:///browser/components/sval/SvalTabs.sys.mjs",
 });
 
 /**
@@ -139,10 +140,10 @@ export const SvalSessionPages = {
     lazy.SessionStore.forgetClosedHolding(holds);
     const rewrites = [];
     for (const window of Services.wm.getEnumerator("navigator:browser")) {
-      if (window.closed || !window.gBrowser) {
+      if (window.closed || !lazy.SvalTabs.hasTabStrip(window)) {
         continue;
       }
-      for (const tab of window.gBrowser.tabs) {
+      for (const tab of lazy.SvalTabs.allTabs(window)) {
         rewrites.push(
           rewrite(window, tab, holds).catch(err => {
             SvalLog.warn(

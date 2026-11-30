@@ -13,6 +13,11 @@ import { SvalPinPages } from "moz-src:///browser/components/sval/SvalPinPages.sy
 import { PINS_QUICK_PEEK_PREF } from "moz-src:///browser/components/sval/SvalPinsModel.sys.mjs";
 import { siteOf } from "moz-src:///browser/components/sval/SvalSite.sys.mjs";
 
+const lazy = {};
+ChromeUtils.defineESModuleGetters(lazy, {
+  SvalTabs: "moz-src:///browser/components/sval/SvalTabs.sys.mjs",
+});
+
 const ACTOR = "SvalPin";
 
 let registered = false;
@@ -75,7 +80,10 @@ export const SvalPins = {
  */
 function tellDocument(wgp) {
   const browser = wgp.browsingContext?.top?.embedderElement;
-  const tab = browser?.documentGlobal?.gBrowser?.getTabForBrowser(browser);
+  const win = browser?.documentGlobal;
+  const tab = lazy.SvalTabs.hasTabStrip(win)
+    ? lazy.SvalTabs.tabForBrowser(win, browser)
+    : undefined;
   const page = tab ? SvalPinPages.pageOfTab(tab) : null;
   if (!page) {
     return;

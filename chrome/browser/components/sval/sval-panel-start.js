@@ -310,7 +310,7 @@ Object.assign(SvalPanel, {
     if (window.toolbar.visible) {
       return null;
     }
-    const bc = window.gBrowser.selectedBrowser?.browsingContext;
+    const bc = this._modules.SvalTabs.selectedBrowser(window)?.browsingContext;
     const opener = (bc?.crossGroupOpener ?? bc?.opener)?.top;
     return this._modules.workspaceOfBrowser(opener?.embedderElement) ?? null;
   },
@@ -332,7 +332,10 @@ Object.assign(SvalPanel, {
       return;
     }
     await this._pins?.refresh();
-    if (window.closed || window.gBrowser.selectedTab !== landed) {
+    if (
+      window.closed ||
+      this._modules.SvalTabs.selectedTab(window) !== landed
+    ) {
       return;
     }
     const pin = this._pins?.pinOf(guid);
@@ -531,7 +534,7 @@ Object.assign(SvalPanel, {
       // tree already in it, one dragged out of another window
       // (`replaceTabWithWindow`), keeps that tab on screen.
       const startupTab = !this._modules.SvalTabs.nodeIdOf(
-        window.gBrowser.selectedTab
+        this._modules.SvalTabs.selectedTab(window)
       );
       ({ wanted } = await SvalRestore.restore(window, {
         engine: this._engine,
@@ -562,7 +565,7 @@ Object.assign(SvalPanel, {
       // do, and the window showing that workspace, now or later, opens them.
       await this._observer?.releaseTabsOutside(wanted, { hold: false });
     }
-    const landed = window.gBrowser.selectedTab;
+    const landed = this._modules.SvalTabs.selectedTab(window);
     await this.refresh();
     if (pinGuid) {
       await this._landOnPin(pinGuid, landed);
@@ -679,7 +682,7 @@ Object.assign(SvalPanel, {
         onTabHiddenChanged: () => this.render(),
         onTabSoundChanged: () => this._paintSound(),
       });
-      const shown = this._observer.nodeIdFor(window.gBrowser.selectedTab);
+      const shown = this._observer.nodeIdFor(SvalTabs.selectedTab(window));
       if (shown) {
         await this.selection.select(shown);
       }
@@ -726,7 +729,7 @@ Object.assign(SvalPanel, {
     });
     // A tab restored at launch was selected before the observer existed, so no
     // `TabSelect` will report it. Read what the window shows now.
-    const shown = this._observer.nodeIdFor(window.gBrowser.selectedTab);
+    const shown = this._observer.nodeIdFor(SvalTabs.selectedTab(window));
     if (shown) {
       await this.selection.select(shown);
     }

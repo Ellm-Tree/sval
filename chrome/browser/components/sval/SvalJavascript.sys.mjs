@@ -40,6 +40,11 @@ import {
   siteOrigins,
 } from "moz-src:///browser/components/sval/SvalSite.sys.mjs";
 
+const lazy = {};
+ChromeUtils.defineESModuleGetters(lazy, {
+  SvalTabs: "moz-src:///browser/components/sval/SvalTabs.sys.mjs",
+});
+
 /** The branch each rule is a pref under, named for its site or host. */
 export const SITE_BRANCH = "browser.sval.javascript.site.";
 export const ENABLED_PREF = "javascript.enabled";
@@ -76,7 +81,9 @@ function isPublicSuffix(site) {
  */
 function forgetCachedPages() {
   for (const win of Services.wm.getEnumerator("navigator:browser")) {
-    for (const browser of win.gBrowser?.browsers ?? []) {
+    for (const browser of lazy.SvalTabs.hasTabStrip(win)
+      ? lazy.SvalTabs.browsers(win)
+      : []) {
       browser.browsingContext?.sessionHistory?.evictAllDocumentViewers();
     }
   }

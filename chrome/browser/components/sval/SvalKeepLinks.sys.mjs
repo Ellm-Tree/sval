@@ -27,6 +27,11 @@ import {
   scopeOf,
 } from "moz-src:///browser/components/sval/SvalSite.sys.mjs";
 
+const lazy = {};
+ChromeUtils.defineESModuleGetters(lazy, {
+  SvalTabs: "moz-src:///browser/components/sval/SvalTabs.sys.mjs",
+});
+
 /** The branch each rule is a pref under, named for its site or host. */
 export const SITE_BRANCH = "browser.sval.keepLinks.site.";
 
@@ -160,7 +165,9 @@ export const SvalKeepLinks = {
     watching = true;
     Services.prefs.addObserver(SITE_BRANCH, () => {
       for (const win of Services.wm.getEnumerator("navigator:browser")) {
-        for (const browser of win.gBrowser?.browsers ?? []) {
+        for (const browser of lazy.SvalTabs.hasTabStrip(win)
+          ? lazy.SvalTabs.browsers(win)
+          : []) {
           if (browser.browsingContext) {
             this.applyTo(browser.browsingContext, browser.currentURI);
           }

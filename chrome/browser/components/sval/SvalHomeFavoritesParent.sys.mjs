@@ -38,6 +38,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
     "moz-src:///browser/components/sval/SvalFavoritesMenu.sys.mjs",
   SvalLog: "moz-src:///browser/components/sval/SvalLog.sys.mjs",
   PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
+  SvalTabs: "moz-src:///browser/components/sval/SvalTabs.sys.mjs",
 });
 
 /**
@@ -261,11 +262,11 @@ export class SvalHomeFavoritesParent extends JSWindowActorParent {
       return false;
     }
     const browser = this.#browser;
-    const tab = win.gBrowser.getTabForBrowser(browser);
+    const tab = lazy.SvalTabs.tabForBrowser(win, browser);
     const untouched = !browser.canGoBack && !browser.canGoForward;
     row.select(pin);
     if (tab && untouched && !tab.closing) {
-      win.gBrowser.removeTab(tab);
+      lazy.SvalTabs.removeTab(win, tab);
     }
     return true;
   }

@@ -22,6 +22,11 @@
 import { SvalPinPages } from "moz-src:///browser/components/sval/SvalPinPages.sys.mjs";
 import { isQuickPeek } from "moz-src:///browser/components/sval/SvalQuickPeekTab.sys.mjs";
 
+const lazy = {};
+ChromeUtils.defineESModuleGetters(lazy, {
+  SvalTabs: "moz-src:///browser/components/sval/SvalTabs.sys.mjs",
+});
+
 /**
  * @param {object} tab A tab.
  * @returns {object|null} the tab Back on `tab` returns to, or null when Back
@@ -64,9 +69,9 @@ const TOOLTIP_TO_OPENER = "sval-navbar-tooltip-back-to-opener";
  */
 export function canGoBack(window) {
   watchOpeners(window);
-  const inHistory = window.gBrowser.webNavigation.canGoBack;
+  const inHistory = lazy.SvalTabs.webNavigation(window).canGoBack;
   const toOpener =
-    !inHistory && !!openerToReturnTo(window.gBrowser.selectedTab);
+    !inHistory && !!openerToReturnTo(lazy.SvalTabs.selectedTab(window));
   showTooltip(window, toOpener);
   return inHistory || toOpener;
 }
@@ -87,10 +92,9 @@ function watchOpeners(window) {
     return;
   }
   watching.add(window);
-  window.gBrowser.tabContainer.addEventListener("TabClose", event => {
-    const { gBrowser } = window;
-    if (event.target === gBrowser.selectedTab.openerTab) {
-      window.UpdateBackForwardCommands(gBrowser.webNavigation);
+  lazy.SvalTabs.addTabListener(window, "TabClose", event => {
+    if (event.target === lazy.SvalTabs.selectedTab(window).openerTab) {
+      window.UpdateBackForwardCommands(lazy.SvalTabs.webNavigation(window));
     }
   });
 }
@@ -131,10 +135,10 @@ export function backToOpener(tab) {
   if (!opener) {
     return false;
   }
-  const { gBrowser } = tab.documentGlobal;
+  const window = tab.documentGlobal;
   // A successor is the first tab `_findTabToBlurTo` picks, ahead of the
   // tab seen last (`SvalTabAfterClose`).
-  gBrowser.setSuccessor(tab, opener);
-  gBrowser.removeTab(tab);
+  lazy.SvalTabs.setSuccessor(window, tab, opener);
+  lazy.SvalTabs.removeTab(window, tab);
   return true;
 }

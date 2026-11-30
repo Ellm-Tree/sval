@@ -114,23 +114,23 @@ Object.assign(SvalPanel, {
    *   tab that was on screen when it was among them.
    */
   _hideTabsForDelete(ids) {
-    const { gBrowser } = window;
+    const { SvalTabs } = this._modules;
     const tabs = ids.map(id => this._observer?.tabFor(id)).filter(Boolean);
     if (!tabs.length) {
       return { tabs, home: null, selected: null };
     }
-    const selected = tabs.includes(gBrowser.selectedTab)
-      ? gBrowser.selectedTab
+    const selected = tabs.includes(SvalTabs.selectedTab(window))
+      ? SvalTabs.selectedTab(window)
       : null;
     let home = this._observer.keepOneTab(ids);
-    if (selected && gBrowser.selectedTab === selected) {
-      let next = gBrowser._findTabToBlurTo(selected, [...tabs]);
+    if (selected && SvalTabs.selectedTab(window) === selected) {
+      let next = SvalTabs.tabToBlurTo(window, selected, [...tabs]);
       if (!next) {
         home = this._observer.openUnfiledTab();
         next = home;
       }
-      if (next && gBrowser.selectedTab !== next) {
-        gBrowser.selectedTab = next;
+      if (next && SvalTabs.selectedTab(window) !== next) {
+        SvalTabs.selectTab(window, next);
       }
     }
     for (const tab of tabs) {
@@ -149,9 +149,11 @@ Object.assign(SvalPanel, {
   _tabsOfNodes(ids) {
     const wanted = new Set(ids);
     const tabs = [];
+    const { SvalTabs } = this._modules;
     for (const win of Services.wm.getEnumerator("navigator:browser")) {
-      for (const tab of win.gBrowser?.tabs ?? []) {
-        if (wanted.has(this._modules.SvalTabs.nodeIdOf(tab))) {
+      const strip = SvalTabs.hasTabStrip(win) ? SvalTabs.allTabs(win) : [];
+      for (const tab of strip) {
+        if (wanted.has(SvalTabs.nodeIdOf(tab))) {
           tabs.push(tab);
         }
       }
@@ -169,11 +171,11 @@ Object.assign(SvalPanel, {
    * @param {object} pending What {@link _deferRemoval} held back.
    */
   async _undoTreeRemoval(pending) {
-    const { gBrowser } = window;
+    const { SvalTabs } = this._modules;
     const { isHiddenForDelete } = this._modules.SvalFirefox;
     for (const tab of pending.tabs) {
       if (!tab.closing && isHiddenForDelete(tab)) {
-        gBrowser.showTab(tab);
+        SvalTabs.showTab(window, tab);
       }
     }
     await this.refresh();
@@ -181,11 +183,11 @@ Object.assign(SvalPanel, {
       this._refreshOtherWindows();
     }
     if (pending.selected && !pending.selected.closing) {
-      gBrowser.selectedTab = pending.selected;
+      SvalTabs.selectTab(window, pending.selected);
     }
     const { home } = pending;
     if (home && !home.closing && home.isEmpty) {
-      gBrowser.removeTab(home);
+      SvalTabs.removeTab(window, home);
     }
     const [id] = pending.tree.ids;
     if (pending.showing && this._treeNodes[id]) {
@@ -244,7 +246,7 @@ Object.assign(SvalPanel, {
       const { isHiddenForDelete } = this._modules.SvalFirefox;
       for (const tab of pending.tabs) {
         if (!tab.closing && isHiddenForDelete(tab)) {
-          window.gBrowser.showTab(tab);
+          this._modules.SvalTabs.showTab(window, tab);
         }
       }
       if (!pending.tree.keepContents) {

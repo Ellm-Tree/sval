@@ -40,6 +40,7 @@ const terminate = "add_task(async function a() {\n  engine.terminate();\n});\n";
 const queue = "let q;\nq = q.then(() => {});\n";
 const frame = "requestAnimationFrame(() => {});\n";
 const raw = 'TestUtils.waitForCondition(() => true, "x");\n';
+const tabs = "win.gBrowser.selectedTab;\n";
 
 const cases = [
   [
@@ -102,6 +103,25 @@ const cases = [
     "hand-rolled-queue in a test",
     `${SVAL}/test/xpcshell/test_sval_x.js`,
     queue,
+    [],
+  ],
+  [
+    "bare-gbrowser in a module",
+    `${SVAL}/SvalX.sys.mjs`,
+    tabs,
+    ["sval/bare-gbrowser"],
+  ],
+  ["bare-gbrowser in SvalTabs", `${SVAL}/SvalTabs.sys.mjs`, tabs, []],
+  [
+    "bare-gbrowser in SvalPrivateJars",
+    `${SVAL}/SvalPrivateJars.sys.mjs`,
+    tabs,
+    [],
+  ],
+  [
+    "bare-gbrowser in a test",
+    `${SVAL}/test/browser/browser_sval_x.js`,
+    tabs,
     [],
   ],
   [

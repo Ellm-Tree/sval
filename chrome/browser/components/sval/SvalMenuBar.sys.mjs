@@ -48,6 +48,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
   SvalSiteStylePanel:
     "moz-src:///browser/components/sval/SvalSiteStylePanel.sys.mjs",
   userPanel: "moz-src:///browser/components/sval/SvalLauncherCommands.sys.mjs",
+  SvalTabs: "moz-src:///browser/components/sval/SvalTabs.sys.mjs",
 });
 
 export const WORKSPACES_MENU_ID = "sval-workspaces-menu";
@@ -243,7 +244,10 @@ function mountTab(win, popup) {
     panel.rowMenu.syncBar(popup);
     const copyAddress = item("copyAddress");
     copyAddress.hidden = false;
-    copyAddress.toggleAttribute("disabled", !win.gBrowser.currentURI?.spec);
+    copyAddress.toggleAttribute(
+      "disabled",
+      !lazy.SvalTabs.currentURI(win)?.spec
+    );
     for (const { mode } of MODE_MENU_ITEMS) {
       const el = item(`mode:${mode}`);
       el.hidden = false;

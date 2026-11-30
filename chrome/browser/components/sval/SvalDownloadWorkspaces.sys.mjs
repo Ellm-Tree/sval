@@ -160,7 +160,9 @@ function startingWorkspace(download, { top, browser, win }) {
   if (panel) {
     return lazy.SvalTabs.workspaceOfTab(
       win,
-      win.gBrowser?.getTabForBrowser(browser)
+      lazy.SvalTabs.hasTabStrip(win)
+        ? lazy.SvalTabs.tabForBrowser(win, browser)
+        : undefined
     );
   }
   // A private window's workspace is its session's own, which no download
@@ -200,7 +202,11 @@ function startingSession(download, { top }) {
     private: true,
     allowPopups: true,
   });
-  return front?.gBrowser?.defaultUserContextId ?? null;
+  return (
+    (lazy.SvalTabs.hasTabStrip(front)
+      ? lazy.SvalTabs.defaultUserContextId(front)
+      : undefined) ?? null
+  );
 }
 
 /**

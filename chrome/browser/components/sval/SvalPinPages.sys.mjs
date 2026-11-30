@@ -44,6 +44,7 @@ import { setTimeout, clearTimeout } from "resource://gre/modules/Timer.sys.mjs";
 import {
   hiddenWorkspaceUnloadMs,
   PAGE_ANSWER_MS,
+  SvalTabs,
 } from "moz-src:///browser/components/sval/SvalTabs.sys.mjs";
 import {
   isPin,
@@ -115,9 +116,9 @@ export class SvalPinPages {
     this.#window = window;
     this.bind(options);
     for (const type of TAB_EVENTS) {
-      window.gBrowser.tabContainer.addEventListener(type, this);
+      SvalTabs.addTabListener(window, type, this);
     }
-    window.gBrowser.addTabsProgressListener(this.#progress);
+    SvalTabs.addTabsProgressListener(window, this.#progress);
     window.addEventListener("unload", () => this.stop(), { once: true });
     byWindow.set(window, this);
     this.#scheduleIdleSweep();
@@ -176,11 +177,12 @@ export class SvalPinPages {
   stop() {
     clearTimeout(this.#idleTimer);
     this.#idleTimer = null;
-    const { gBrowser } = this.#window;
-    for (const type of TAB_EVENTS) {
-      gBrowser?.tabContainer.removeEventListener(type, this);
+    if (SvalTabs.hasTabStrip(this.#window)) {
+      for (const type of TAB_EVENTS) {
+        SvalTabs.removeTabListener(this.#window, type, this);
+      }
+      SvalTabs.removeTabsProgressListener(this.#window, this.#progress);
     }
-    gBrowser?.removeTabsProgressListener(this.#progress);
     if (byWindow.get(this.#window) === this) {
       byWindow.delete(this.#window);
     }
@@ -213,7 +215,7 @@ export class SvalPinPages {
 
   /** @returns {string|null} the guid of the pin whose page is selected. */
   get selectedGuid() {
-    const tab = this.#window.gBrowser.selectedTab;
+    const tab = SvalTabs.selectedTab(this.#window);
     return isPin(tab) && this.#byTab.has(tab) ? pinGuidOf(tab) : null;
   }
 
@@ -279,7 +281,6 @@ export class SvalPinPages {
    * @returns {object|null} its tab.
    */
   select(pin) {
-    const { gBrowser } = this.#window;
     let page = this.#pages.get(this.#key(pin.guid));
     // A workspace isolated or shared since keeps its pages in no jar of its
     // own; the pin starts again in the jar its tabs use.
@@ -292,7 +293,7 @@ export class SvalPinPages {
       return null;
     }
     page.name = pin.name;
-    gBrowser.selectedTab = page.tab;
+    SvalTabs.selectTab(this.#window, page.tab);
     return page.tab;
   }
 
@@ -304,12 +305,11 @@ export class SvalPinPages {
    */
   #open(pin) {
     const win = this.#window;
-    const { gBrowser } = win;
     const mark = event => markPin(event.target, pin.guid);
     win.addEventListener("TabOpen", mark, { capture: true });
     let tab;
     try {
-      tab = gBrowser.addTrustedTab(pin.url, {
+      tab = SvalTabs.addTrustedTab(win, pin.url, {
         inBackground: true,
         skipAnimation: true,
         userContextId: this.#jar(),
@@ -323,7 +323,7 @@ export class SvalPinPages {
     if (!tab || !isPin(tab)) {
       return null;
     }
-    gBrowser.hideTab(tab);
+    SvalTabs.hideTab(win, tab);
     return this.#adopt(tab, pin, { fresh: true });
   }
 
@@ -381,7 +381,7 @@ export class SvalPinPages {
     page.savedPage = was ? was.savedPage : pin.url;
     page.touched = was ? was.touched : true;
     if (!tab.selected) {
-      this.#window.gBrowser.hideTab(tab);
+      SvalTabs.hideTab(this.#window, tab);
     }
     this.#onChange();
   }
@@ -401,11 +401,10 @@ export class SvalPinPages {
       return null;
     }
     this.#forget(page);
-    const { gBrowser } = this.#window;
-    gBrowser.moveTabTo(page.tab, { tabIndex: 0 });
+    SvalTabs.moveTabTo(this.#window, page.tab, { tabIndex: 0 });
     unmarkPin(page.tab);
     lazy.SvalPins.tellPage(page.tab);
-    gBrowser.showTab(page.tab);
+    SvalTabs.showTab(this.#window, page.tab);
     this.#onChange();
     return page.tab;
   }
@@ -620,7 +619,7 @@ export class SvalPinPages {
     this.#forget(page);
     const { tab } = page;
     if (!tab.closing) {
-      this.#window.gBrowser.removeTab(tab, {
+      SvalTabs.removeTab(this.#window, tab, {
         animate: false,
         skipSessionStore: true,
         closeWindowWithLastTab: false,
@@ -656,7 +655,7 @@ export class SvalPinPages {
 
   /** @param {Element} browser A browser whose page moved. */
   #moved(browser) {
-    const tab = this.#window.gBrowser.getTabForBrowser(browser);
+    const tab = SvalTabs.tabForBrowser(this.#window, browser);
     const page = tab && this.#byTab.get(tab);
     if (!page) {
       return;
@@ -684,7 +683,7 @@ export class SvalPinPages {
         // hidden (`hideTab`), so it is hidden as it is left.
         for (const page of this.#pages.values()) {
           if (!page.tab.selected && !page.tab.hidden && !page.tab.closing) {
-            this.#window.gBrowser.hideTab(page.tab);
+            SvalTabs.hideTab(this.#window, page.tab);
           }
         }
         this.#onChange();

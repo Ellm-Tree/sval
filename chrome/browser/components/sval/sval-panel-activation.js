@@ -113,7 +113,7 @@ Object.assign(SvalPanel, {
       window,
       node,
       row.id,
-      window.gBrowser.defaultUserContextId ?? 0
+      this._modules.SvalTabs.defaultUserContextId(window) ?? 0
     );
   },
 
@@ -220,10 +220,11 @@ Object.assign(SvalPanel, {
    * @param {string|null} id Its node, read before the window went anywhere.
    */
   async _closeLeftTab(tab, id) {
-    const gBrowser = tab.documentGlobal?.gBrowser;
-    if (gBrowser?.tabs.includes(tab)) {
-      if (gBrowser.visibleTabs.some(other => other !== tab)) {
-        gBrowser.removeTab(tab);
+    const { SvalTabs } = this._modules;
+    const win = tab.documentGlobal;
+    if (SvalTabs.hasTabStrip(win) && SvalTabs.allTabs(win).includes(tab)) {
+      if (SvalTabs.visibleTabs(win).some(other => other !== tab)) {
+        SvalTabs.removeTab(win, tab);
       }
       return;
     }
