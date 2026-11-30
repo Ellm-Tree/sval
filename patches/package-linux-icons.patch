@@ -1,0 +1,20 @@
+Sval: package the 256 px and scalable Linux icons
+
+The .deb and .rpm install every icon branding/sval/moz.build ships into
+the hicolor theme, and the package manifest copies only the files it
+names. Without these two lines rpmbuild fails on the missing 256 px icon
+and the .deb links to icons that are not there.
+
+diff --git a/browser/installer/package-manifest.in b/browser/installer/package-manifest.in
+index a82766e..52042d3 100644
+--- a/browser/installer/package-manifest.in
++++ b/browser/installer/package-manifest.in
+@@ -242,6 +242,8 @@
+ @RESPATH@/browser/chrome/icons/default/default48.png
+ @RESPATH@/browser/chrome/icons/default/default64.png
+ @RESPATH@/browser/chrome/icons/default/default128.png
++@RESPATH@/browser/chrome/icons/default/default256.png
++@RESPATH@/browser/chrome/icons/default/default.svg
+ #endif
+ 
+ ; [DevTools Startup Files]

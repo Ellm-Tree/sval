@@ -495,3 +495,4 @@ select-dropdown-in-window.patch
 sessionstore-forget-closed-holding.patch
 official-build-no-glean-upload.patch
 no-download-open-count.patch
+package-linux-icons.patch
