@@ -31,21 +31,22 @@
 #   SFX             Mozilla's installer stubs, their resources rewritten by
 #                   scripts/pe_resources.py
 #   ICNS            iconutil, from a generated .iconset
+#   Assets.car      Xcode's actool, from a generated layered .icon
 #   JPEG            sips, from the PNG master
 #   dsstore         the ds_store and mac_alias packages (the library dmgbuild
 #                   uses), installed into build/branding-venv, with the
 #                   background alias taken from a scratch HFS+ volume that
 #                   hdiutil creates and mounts under the DMG's volume name
-# iconutil, sips and hdiutil ship with macOS, so the generator needs a Mac.
+# iconutil, sips and hdiutil ship with macOS, and actool with Xcode, so the
+# generator needs a Mac with Xcode.
 #
-# The outputs are byte-for-byte reproducible: sval-art.js uses fixed seeds,
-# rsvg-convert and the PNG encoder are deterministic, and the dsstore's
-# volume and file dates are fixed. Shipped copies of the masters carry no
-# C2PA provenance metadata; the masters in src/masters keep theirs.
-#
-# Assets.car has no generator: it is a compiled asset catalog, and only
-# Xcode's actool writes one. Sval ships none, and
-# patches/no-mozilla-asset-catalog.patch stops the build copying it.
+# The outputs are byte-for-byte reproducible except Assets.car: sval-art.js
+# uses fixed seeds, rsvg-convert and the PNG encoder are deterministic, and
+# the dsstore's volume and file dates are fixed. actool stamps the catalog
+# with the time and random rendition names, and its flat renditions differ
+# in their pixels from run to run, so every run rewrites Assets.car. Shipped
+# copies of the masters carry no C2PA provenance metadata; the masters in
+# src/masters keep theirs.
 #
 # Usage: ./scripts/generate-branding.sh
 set -euo pipefail
@@ -64,6 +65,10 @@ for tool in iconutil sips hdiutil; do
     exit 1
   fi
 done
+if ! xcrun --find actool >/dev/null 2>&1; then
+  echo "error: actool not found — install Xcode" >&2
+  exit 1
+fi
 for tool in rsvg-convert node; do
   if ! command -v "$tool" >/dev/null; then
     echo "error: $tool not found — brew install librsvg node" >&2
@@ -76,7 +81,7 @@ done
 EDGE_FILE="$(mktemp)"
 trap 'rm -f "$EDGE_FILE"' EXIT
 SVAL="$SVAL" UPSTREAM="$UPSTREAM" EDGE_FILE="$EDGE_FILE" SCRIPTS="$REPO_ROOT/scripts" python3 <<'PY'
-import os, re, shutil, struct, subprocess, sys, tempfile, zlib
+import json, os, re, shutil, struct, subprocess, sys, tempfile, zlib
 
 sval = os.environ["SVAL"]
 upstream = os.environ["UPSTREAM"]
@@ -338,6 +343,32 @@ try:
     # 1024-point canvas iOS's icon format is drawn on.
     for layer in ("back", "globe", "letter"):
         write(f"ios/{layer}.png", rsvg(os.path.join(work, f"{layer}.svg"), 1024), f"1024x1024, the icon's {layer} layer")
+    # macOS 26 draws the same layered icon from Assets.car, the asset
+    # catalog Info.plist.in names as CFBundleIconName "AppIcon". The groups
+    # match the iPhone app's (mobile/ios/make-icons.sh), listed front to
+    # back. actool also writes the flat renditions macOS releases before 26
+    # draw, for every release from the app's LSMinimumSystemVersion.
+    icon = os.path.join(work, "AppIcon.icon")
+    os.makedirs(os.path.join(icon, "Assets"))
+    for layer in ("back", "globe", "letter"):
+        shutil.copy(os.path.join(sval, "ios", f"{layer}.png"), os.path.join(icon, "Assets"))
+    def group(layer, glass):
+        return {"layers": [{"glass": glass, "image-name": f"{layer}.png", "name": layer}],
+                "shadow": {"kind": "neutral" if glass else "none", "opacity": 0.5},
+                "translucency": {"enabled": False, "value": 0.5}}
+    with open(os.path.join(icon, "icon.json"), "w") as f:
+        json.dump({"groups": [group("letter", True), group("globe", True), group("back", False)],
+                   "supported-platforms": {"squares": ["macOS"]}}, f, indent=2)
+    plist = open(os.path.join(upstream, "..", "..", "app", "macbuild", "Contents", "Info.plist.in")).read()
+    min_macos = re.search(r"<key>LSMinimumSystemVersion</key>\s*<string>([\d.]+)</string>", plist).group(1)
+    car = os.path.join(work, "car")
+    os.makedirs(car)
+    subprocess.run(["xcrun", "actool", icon, "--compile", car, "--platform", "macosx",
+                    "--minimum-deployment-target", min_macos, "--app-icon", "AppIcon",
+                    "--output-partial-info-plist", os.path.join(work, "partial.plist")],
+                   check=True, capture_output=True)
+    write("Assets.car", open(os.path.join(car, "Assets.car"), "rb").read(),
+          f"actool, the layered icon, macOS {min_macos} and up")
     # The home and private-window pages draw the mark straight on their own
     # background, so they ship the unplated icons as SVG: the light variant on
     # the light home page, the dark one on the dark home page, and the private

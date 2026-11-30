@@ -25,6 +25,7 @@ and logo may be used.
 Paths are relative to the repository root. `*` matches any file name within
 one directory.
 
+- branding/sval/Assets.car
 - branding/sval/*.bmp
 - branding/sval/*.icns
 - branding/sval/*.ico

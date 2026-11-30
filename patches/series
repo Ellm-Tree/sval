@@ -23,7 +23,6 @@ sval-search-config.patch
 urlbar-at-word-space.patch
 urlbar-restrict-keyword-whole.patch
 opensearch-installed-host.patch
-no-mozilla-asset-catalog.patch
 package-sval-files.patch
 package-sval-mcp.patch
 package-sval-folder.patch

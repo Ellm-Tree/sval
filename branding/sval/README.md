@@ -2,8 +2,7 @@
 
 The art in this directory is Sval's final brand art, drawn from scratch.
 None of the art here is Mozilla's: `scripts/branding-inventory.sh` compares every file
-against every file in upstream's branding directories and passes. One piece is
-still missing, the macOS 26 layered icon (below).
+against every file in upstream's branding directories and passes.
 
 ## Sources
 
@@ -29,9 +28,11 @@ at the size of upstream's file of the same name, and fails if a raster master
 no longer matches. App-icon sizes follow the masters' tiers: 48 px and up from
 `01-app-icon.svg`, 32 px from `02-app-icon-small-32.svg`, 16 px from
 `02-app-icon-small-16.svg`. The 16 and 32 px `newtab` and `newwindow` glyphs
-render at 1:1. It needs macOS (`iconutil`, `sips`, `hdiutil`), `rsvg-convert`
-and `node`, and installs the `ds_store` and `mac_alias` Python packages into
-`build/branding-venv`. Its outputs are byte-for-byte reproducible.
+render at 1:1. It needs macOS (`iconutil`, `sips`, `hdiutil`), Xcode
+(`actool`), `rsvg-convert` and `node`, and installs the `ds_store` and
+`mac_alias` Python packages into `build/branding-venv`. Its outputs are
+byte-for-byte reproducible except `Assets.car`, which `actool` writes
+differently on every run.
 
 It produces (see the script for the exact list):
 
@@ -51,6 +52,8 @@ It produces (see the script for the exact list):
   installer's outer .exe, with Sval's app icon and names in their resources
   (`scripts/pe_resources.py`)
 - `stubinstaller/bgstub.jpg`, through `sips` at quality 90
+- `Assets.car`, the layered app icon macOS 26 draws, compiled by `actool`
+  from the iPhone icon's three layers (below)
 - `dsstore`, the DMG window's Finder layout. `background.png` is an
   840x560-point canvas with the composition in its top-left 720x440 points.
   `Sval.app` sits at (180, 220) and the `/Applications` link at (540, 220), at
@@ -83,19 +86,13 @@ These are edited by hand, because they are text rather than art:
 
 ## The macOS 26 layered icon
 
-Sval ships no `Assets.car`. That file is a compiled asset catalog holding the
-layered app icon macOS 26 draws, built in Apple's Icon Composer and compiled
-by Xcode's `actool`. It is item 15 in the brand brief's numbering, which
-`src/masters/` follows. `patches/no-mozilla-asset-catalog.patch`
-removes it from the bundle step in `browser/app/Makefile.in` and from
-`browser/installer/package-manifest.in`. With no catalog, macOS takes the icon
-from `CFBundleIconFile`, which is `firefox.icns`, and macOS 26 draws it inside
-the standard rounded-square plate.
-
-To ship it: build the `.icon` in Icon Composer from the layers `sval-art.js`
-draws (the night background and starfield, the moon, the rim light, the "S"
-with its shadow), compile it to `Assets.car`
-with Xcode, add the file here, and drop the patch.
+`Assets.car` is a compiled asset catalog holding the layered app icon macOS 26
+draws, item 15 in the brand brief's numbering. The generator writes an Icon
+Composer `.icon` from the layers in `ios/`, the same plate, globe and "S" the
+iPhone app's icon is built from, with the globe and the "S" as glass. Xcode's
+`actool` compiles it as `AppIcon`, the `CFBundleIconName` in Firefox's
+`Info.plist.in`. The catalog also holds flat renditions for macOS releases
+before 26, and `firefox.icns` stays the `CFBundleIconFile`.
 
 ## Licensing
 
