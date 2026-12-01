@@ -379,6 +379,10 @@ export const SvalExtensionsMenu = {
         }
       });
       popup.addEventListener("command", event => {
+        // The extensions menu closes on any command in a row's menu
+        // (`gUnifiedExtensions.onContextMenuCommand`), and these leave both
+        // open while the user ticks.
+        event.stopPropagation();
         const item = event.target;
         const command = item.getAttribute(lazy.MENU_ID_ATTR) ?? "";
         if (command.startsWith("showIn:")) {

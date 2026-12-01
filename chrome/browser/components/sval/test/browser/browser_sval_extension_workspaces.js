@@ -19,6 +19,10 @@ const { SvalExtensionWorkspaces } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalExtensionWorkspaces.sys.mjs"
 );
 
+const { SvalMenu } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/sval/SvalMenu.sys.mjs"
+);
+
 const ID = "workspaces@sval.invalid";
 const EXAMPLE_PAGE = `https://example.com/document-builder.sjs?html=${encodeURIComponent(
   "<p>page</p>"
@@ -255,6 +259,54 @@ add_task(async function test_pin_shows_in_its_workspaces() {
     null,
     "unpinning forgets the Workspaces"
   );
+});
+
+add_task(async function test_ticking_a_workspace_keeps_the_menus_open() {
+  await loadExtensions();
+  const { workspace } = await secondWindow();
+  gUnifiedExtensions.pinToToolbar(widgetIdOf(), true);
+
+  const panel = document.getElementById("unified-extensions-panel");
+  let shown = BrowserTestUtils.waitForPopupEvent(panel, "shown");
+  gUnifiedExtensions.openPanel();
+  await within(shown, 10_000, "the extensions menu opening");
+  atTaskEnd(async () => {
+    if (panel.state !== "closed") {
+      const hidden = BrowserTestUtils.waitForPopupEvent(panel, "hidden");
+      PanelMultiView.hidePopup(panel);
+      await within(hidden, 10_000, "the extensions menu closing");
+    }
+  });
+  const row = [...panel.querySelectorAll(".unified-extensions-item")].find(
+    each => each.id === widgetIdOf() || each.dataset.widgetId === widgetIdOf()
+  );
+  const menu = document.getElementById("unified-extensions-context-menu");
+  shown = BrowserTestUtils.waitForPopupEvent(menu, "shown");
+  EventUtils.synthesizeMouseAtCenter(
+    row.querySelector(".unified-extensions-item-menu-button"),
+    {}
+  );
+  await within(shown, 10_000, "the row's menu opening");
+  const showIn = menu.querySelector(":scope > .sval-extension-show-in");
+  Assert.ok(!showIn.hidden, "Pin to Toolbar in shows");
+  shown = BrowserTestUtils.waitForPopupEvent(showIn.menupopup, "shown");
+  showIn.openMenu(true);
+  await within(shown, 10_000, "Pin to Toolbar in opening");
+
+  const box = [...showIn.menupopup.children].find(
+    item => SvalMenu.dataOf(item) === workspace
+  );
+  showIn.menupopup.activateItem(box);
+  await TestUtils.waitForCondition(
+    () => !SvalExtensionWorkspaces.pinScope(ID)?.includes(workspace),
+    "the other Workspace is unticked"
+  );
+  Assert.equal(panel.state, "open", "the extensions menu stays open");
+  Assert.equal(menu.state, "open", "the row's menu stays open");
+  Assert.equal(showIn.menupopup.state, "open", "the submenu stays open");
+  const hidden = BrowserTestUtils.waitForPopupEvent(menu, "hidden");
+  menu.hidePopup();
+  await within(hidden, 10_000, "the row's menu closing");
 });
 
 add_task(async function test_window_mid_layout_builds_no_button() {
