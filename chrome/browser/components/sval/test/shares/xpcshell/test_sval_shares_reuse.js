@@ -59,7 +59,12 @@ for (const share of ["nfs", "smb"]) {
         Assert.ok((await a.markSharedRoot()).reachable, "the folder is chosen");
         await a.mutate({ kind: "addWorkspace", name: "A", now: 1000 });
         await a.sync(WORKSPACE, 2000);
-        Assert.equal((await b.sync(WORKSPACE, 2500)).shared, "reached");
+        const first = await b.sync(WORKSPACE, 2500);
+        Assert.equal(
+          first.shared,
+          "reached",
+          `the share answers (${first.sharedReason}: ${first.sharedCause})`
+        );
 
         await IOUtils.remove(PathUtils.join(shared, "sval"), {
           recursive: true,

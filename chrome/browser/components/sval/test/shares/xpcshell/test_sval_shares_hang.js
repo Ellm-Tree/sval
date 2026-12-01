@@ -132,7 +132,11 @@ async function hungShareNeverHoldsUpTheProfile(share) {
     Assert.ok((await engine.markSharedRoot()).reachable, "chosen");
     await engine.mutate({ kind: "addWorkspace", name: "Before", now: 1000 });
     const first = await engine.sync(WORKSPACE, 2000);
-    Assert.equal(first.shared, "reached", "the share answers to begin with");
+    Assert.equal(
+      first.shared,
+      "reached",
+      `the share answers to begin with (${first.sharedReason}: ${first.sharedCause})`
+    );
 
     // Set after the healthy first step, which gets the full limit because a
     // helper on a loaded runner can take longer than the short one to start.
@@ -203,7 +207,11 @@ async function hungShareNeverHoldsUpTheProfile(share) {
     // macOS's SMB client fails requests until it has reconnected.
     await Shares.settle();
     const back = await engine.sync(WORKSPACE, 7000);
-    Assert.equal(back.shared, "reached", "the next step reaches the share");
+    Assert.equal(
+      back.shared,
+      "reached",
+      `the next step reaches the share (${back.sharedReason}: ${back.sharedCause})`
+    );
     const reader = new SvalEngine({
       root: shared,
       keyBytes,

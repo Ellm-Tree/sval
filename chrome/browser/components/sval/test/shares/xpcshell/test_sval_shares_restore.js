@@ -64,7 +64,12 @@ for (const share of ["nfs", "smb"]) {
       try {
         Assert.ok((await a.markSharedRoot()).reachable, "the folder is chosen");
         await a.mutate({ kind: "addWorkspace", name: "A", now: 1000 });
-        Assert.equal((await a.sync(WORKSPACE, 2000)).shared, "reached");
+        const first = await a.sync(WORKSPACE, 2000);
+        Assert.equal(
+          first.shared,
+          "reached",
+          `the share answers (${first.sharedReason}: ${first.sharedCause})`
+        );
 
         await Shares.control("drop", share, 120);
         const id = await b.mutate({

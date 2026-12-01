@@ -383,6 +383,24 @@ fn exists(path: &Path) -> io::Result<bool> {
     }
 }
 
+/// Puts `file`'s data on the disk. On Apple systems `File::sync_all` is
+/// `fcntl(F_FULLFSYNC)`, which only HFS, FAT, UDF and APFS implement
+/// (`fcntl(2)`), so it can fail on any other volume, such as an SMB share.
+/// There `fsync` is the flush the filesystem offers.
+fn flush(file: &fs::File) -> io::Result<()> {
+    let synced = file.sync_all();
+    #[cfg(target_vendor = "apple")]
+    if synced.is_err() {
+        use std::os::fd::AsRawFd;
+        // SAFETY: the descriptor is `file`'s, open for this whole call.
+        return match unsafe { libc::fsync(file.as_raw_fd()) } {
+            0 => Ok(()),
+            _ => Err(io::Error::last_os_error()),
+        };
+    }
+    synced
+}
+
 /// Whether `err` is the system saying nothing is at the path: no such entry,
 /// or a component of the path that is not a directory.
 fn is_absent(err: &io::Error) -> bool {
@@ -750,7 +768,7 @@ impl Folder {
             // Synced before the rename, which a filesystem can commit ahead
             // of the data: a power cut between the two leaves this device's
             // own file empty.
-            .and_then(|mut file| file.write_all(bytes).and_then(|()| file.sync_all()))
+            .and_then(|mut file| file.write_all(bytes).and_then(|()| flush(&file)))
             .and_then(|()| fs::rename(&temporary, &target));
         if let Err(err) = written {
             let _ = fs::remove_file(&temporary);
