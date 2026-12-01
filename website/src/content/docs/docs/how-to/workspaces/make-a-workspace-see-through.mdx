@@ -4,8 +4,6 @@ description: Let your desktop show through the window around the page, in the Wo
 ---
 
 import Screenshot from "../../../../../components/Screenshot.astro";
-import Since from "../../../../../components/docs/Since.astro";
-import Until from "../../../../../components/docs/Until.astro";
 
 A see-through Workspace lets your desktop show through the whole window
 around the page, tinted with the Workspace's color. The page itself stays
@@ -29,19 +27,11 @@ see some of it around your Home Workspace's tabs.
   GNOME 51 and later or KDE Plasma 6.7 and later. On Windows 10, and on
   Linux desktops that can't blur what's behind a window, the window stays
   solid and the dialog has no Transparency.
-<Until v="0.1.0-rc.11">
-
-- A Workspace with **No color** can be see-through too, in Sval's own
-  window color.
-
-</Until>
-<Since v="0.1.0-rc.11">
 
 - Every circle, **Sval Default** included, starts at 30% Transparency.
   Moving **Transparency** changes the choice to **Custom color** in the
   color you started from.
 
-</Since>
 - The window keeps at least a third of its color, so the Workspace's color
   always shows. Sval picks text that reads on that color alone, so a very
   light or very dark window behind Sval's window can make the text harder
@@ -54,12 +44,8 @@ see some of it around your Home Workspace's tabs.
 - The New Workspace dialog has Transparency too, so you can set it when
   you make a Workspace.
 
-<Since v="0.1.0-rc.11">
-
 - Your desktop shows through Sval's menus and popovers in a see-through
   Workspace too, tinted with the Workspace's color.
-
-</Since>
 
 ## Related pages
 

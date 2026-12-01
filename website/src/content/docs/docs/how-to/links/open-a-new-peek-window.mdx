@@ -3,9 +3,6 @@ title: Open a new Peek window
 description: Open an empty Peek for something you won't keep, like a video call.
 ---
 
-import Since from "../../../../../components/docs/Since.astro";
-import Until from "../../../../../components/docs/Until.astro";
-
 A new Peek window is a small window that isn't part of any Workspace, though
 it's signed in as the Workspace you opened it from. When you close it,
 nothing is added to your Workspaces.
@@ -22,22 +19,11 @@ You can also choose **File › New Peek Window** in the menu bar.
 
 ## Details
 
-<Until v="0.1.0-rc.11">
-
-- The Peek uses the sign-ins of the Workspace whose window you opened it
-  from. If you open the Peek from a private window, it uses the sign-ins
-  of your shared Workspaces.
-
-</Until>
-
-<Since v="0.1.0-rc.11">
-
 - The Peek uses the sign-ins of the Workspace whose window you opened it
   from. A Peek you open from a private window is private, so it shares
   that window's sign-ins and saves nothing. The Peek closes when the
   private window does, and its page can become a tab only in that window.
 
-</Since>
 - A new Peek opens where you last closed one, at the same size.
 - After you close a Peek, its page stays in History.
 - To keep the page, open it in a Workspace. See

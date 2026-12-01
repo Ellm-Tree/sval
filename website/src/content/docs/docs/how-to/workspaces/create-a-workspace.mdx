@@ -4,8 +4,6 @@ description: Make a Workspace with its own name, color, and emoji, and start fil
 ---
 
 import Screenshot from "../../../../../components/Screenshot.astro";
-import Since from "../../../../../components/docs/Since.astro";
-import Until from "../../../../../components/docs/Until.astro";
 
 A Workspace holds its own tabs and groups. Each window shows one Workspace,
 and the Workspace's color tints the window and the home page.
@@ -30,16 +28,9 @@ The window goes to the new Workspace, which starts empty.
 
 - Sval gives a new Workspace a random emoji. To remove the emoji, select
   **Emoji**, then choose **No emoji**.
-<Until v="0.1.0-rc.11">
-
-- A new Workspace has **No color** until you pick one.
-
-</Until>
-<Since v="0.1.0-rc.11">
 
 - A new Workspace has **Sval Default** until you pick a color.
 
-</Since>
 - To give the Workspace its own cookies and sign-ins, check **Isolate this
   Workspace** before you select **Create**. See
   [Isolate a Workspace](/docs/how-to/workspaces/isolate-a-workspace/).

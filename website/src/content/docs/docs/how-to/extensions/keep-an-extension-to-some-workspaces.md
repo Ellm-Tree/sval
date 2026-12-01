@@ -1,7 +1,6 @@
 ---
 title: Keep an extension to some Workspaces
 description: Keep an extension away from your pages everywhere but the Workspaces you choose.
-since: 0.1.0-rc.11
 ---
 
 You can keep an extension to the Workspaces you choose. Anywhere else the

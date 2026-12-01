@@ -1,7 +1,6 @@
 ---
 title: Copy a clean address
 description: Copy a page's address without the tracking parameters that sites add to links.
-since: 0.1.0-rc.11
 ---
 
 Copy Clean Address copies the page's address without the tracking

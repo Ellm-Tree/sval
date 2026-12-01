@@ -4,8 +4,6 @@ description: What each extension control does, from the extensions menu to an ex
 ---
 
 import Screenshot from "../../../../components/Screenshot.astro";
-import Since from "../../../../components/docs/Since.astro";
-import Until from "../../../../components/docs/Until.astro";
 
 Sval runs Manifest V2 and Manifest V3 extensions from addons.mozilla.org.
 With the controls below, you install extensions, turn them on and off, and
@@ -47,8 +45,6 @@ chooses what the switches cover: that address alone, or
 In private windows, the menu doesn't show what an extension can do or the
 Run on switch.
 
-<Since v="0.1.0-rc.11">
-
 The menu leaves out an extension that you keep to other Workspaces.
 
 ### An extension's menu
@@ -61,8 +57,6 @@ select the menu button on the extension's row in the extensions menu.
   Workspace or none. This choice appears while the extension is pinned and can run in
   more than one Workspace, and closing the menu with every Workspace
   unchecked leaves your choice as it was.
-
-</Since>
 
 ### Notices in the extensions menu
 
@@ -99,18 +93,8 @@ The list shows every extension by name, with its description.
   time you turn it on.
 - **Install from file…** Sval installs an extension from a file on your
   computer.
-<Until v="0.1.0-rc.11">
-
-- **Open the full extensions page.** The add-ons page opens in the same
-  tab.
-
-</Until>
-
-<Since v="0.1.0-rc.11">
 
 - **Find more extensions.** addons.mozilla.org opens in a new tab.
-
-</Since>
 
 ### Installing from websites
 
@@ -123,28 +107,13 @@ The list shows every extension by name, with its description.
 
 Selecting an extension's name in Settings › Extensions opens its page.
 
-<Since v="0.1.0-rc.11">
-
 The top of the page shows the extension's description and then the author
 and version, the date the extension last updated on this device and the
 homepage.
 
-</Since>
-
 ### Extension
 
-<Until v="0.1.0-rc.11">
-
-- **On.** This switch turns the extension on or off. It also shows the
-  extension's version.
-
-</Until>
-
-<Since v="0.1.0-rc.11">
-
 - **On.** This switch turns the extension on or off.
-
-</Since>
 
 - **Run in private windows.** The extension runs in private windows, where
   it can see what you do. This shows **Never** for an extension that can't
@@ -152,15 +121,6 @@ homepage.
 - **Update waiting.** While Sval holds an update, this gives the update's
   version and the date Sval will install the update, and **Update now**
   installs the update straight away.
-<Until v="0.1.0-rc.11">
-
-- **Its own settings.** This shows while the extension is on, if the
-  extension has settings of its own. **Options** opens those settings in a
-  new tab.
-
-</Until>
-
-<Since v="0.1.0-rc.11">
 
 - **Run in these Workspaces.** Each of your Workspaces has a checkbox, and
   the extension reaches tabs only in the Workspaces you check. With every
@@ -183,29 +143,12 @@ settings. An extension whose settings open in a tab of their own gets an
 **Extension Settings** row with an **Open** button in the Extension card
 instead.
 
-</Since>
-
 ### Permissions
 
 The list says what the extension can do. It uses the words of the prompt
 you saw when you installed the extension. Each optional permission has a
 switch, marked **Optional**. When an extension asks for no permissions, the
 list says **It asks for no permissions**.
-
-<Until v="0.1.0-rc.11">
-
-### Sites where this extension is off
-
-- **A site.** Each site shows with its switch off. Turning the switch on
-  lets the extension run on that site again.
-- **Turn it off on a site.** This field takes a site's address. **Turn
-  off** turns the extension off on that site.
-
-Your switches sync to your other devices.
-
-</Until>
-
-<Since v="0.1.0-rc.11">
 
 ### Sites *extension name* runs on
 
@@ -223,10 +166,6 @@ in the field below onto the list.
 
 Your choices sync to your other devices.
 
-</Since>
-
-<Since v="0.1.0-rc.11">
-
 ### Keyboard shortcuts for this extension
 
 This card shows when the extension has commands, each with its shortcut.
@@ -237,28 +176,12 @@ This card shows when the extension has commands, each with its shortcut.
 - **Reset.** The command gets the extension's own shortcut back. This
   button shows only for a shortcut you've changed.
 
-</Since>
-
-<Until v="0.1.0-rc.11">
-
-### Remove
-
-- **Remove.** A dialog asks you to confirm. Then Sval deletes the
-  extension and its data from this device. When Sval can't remove an
-  extension, this card doesn't show.
-
-</Until>
-
-<Since v="0.1.0-rc.11">
-
 ### Removing the extension
 
 The **Remove** button at the bottom of the page carries the extension's
 name. Sval asks you to confirm, then deletes the extension and its data
 from this device. The button doesn't show for an extension Sval can't
 remove.
-
-</Since>
 
 ## Settings › Sites
 
@@ -269,19 +192,8 @@ can reach the site, each with a switch for that site.
 
 Each extension with shortcuts has its own group that lists its shortcuts.
 
-<Until v="0.1.0-rc.11">
-
-**Change in the extensions page** opens the page where you change those
-shortcuts.
-
-</Until>
-
-<Since v="0.1.0-rc.11">
-
 **Change** opens the extension's page at its Keyboard shortcuts for this
 extension card, where the shortcuts change.
-
-</Since>
 
 ## Extensions Sval doesn't install
 

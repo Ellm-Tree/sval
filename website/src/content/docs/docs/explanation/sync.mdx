@@ -3,8 +3,6 @@ title: How sync works
 description: Sval syncs through a folder you choose, encrypted with a key only your devices have, and a one-time code brings that key to a new device.
 ---
 
-import Since from "../../../../components/docs/Since.astro";
-
 Sval syncs through any folder you choose, with no account and no sync
 service of Sval's. The folder can be in a cloud service such as iCloud Drive
 or Dropbox, or on a network drive or a USB drive of your own.
@@ -70,8 +68,6 @@ and your blocking setup. New history goes to your sync folder at most once
 every 10 minutes, so it reaches your other devices later than your tabs do.
 History you delete leaves your sync folder at the next sync.
 
-<Since v="0.1.0-rc.11">
-
 A tab reaches your other devices with up to six of the tab's Back pages and
 six of the tab's Forward pages. Back takes you to the page that led to the
 tab's current one, and clearing your history clears the tab's Back and
@@ -80,8 +76,6 @@ Back and Forward pages on every device, and from the closed tabs you can
 reopen on your computer. A visit another device hasn't synced yet stays on
 the other device when you delete or clear your history. Clearing This
 device's history leaves the visits your other devices made.
-
-</Since>
 
 Sval keeps a tab where you're using it when another device would take it
 from you:

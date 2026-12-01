@@ -4,8 +4,6 @@ description: What the address bar and the Launcher show, the keys they answer, a
 ---
 
 import Screenshot from "../../../../components/Screenshot.astro";
-import Since from "../../../../components/docs/Since.astro";
-import Until from "../../../../components/docs/Until.astro";
 
 The Launcher is the address bar, opened over the page. What you type in
 the Launcher can go to a page, search the web, switch to an open tab in
@@ -19,13 +17,9 @@ page lists the same rows and answers the same keys.
 The address bar sits in the toolbar. While you're not typing, the address
 bar shows the page's address the way you chose in Settings › Appearance › Address bar.
 
-<Since v="0.1.0-rc.11">
-
 On the results page of a search you made, the address bar shows what you
 searched for. The link button at its end shows the page's address, and the
 search button there brings your search back.
-
-</Since>
 
 - The site name is shown without "www.". The rest of the address is
   dimmed.
@@ -51,30 +45,18 @@ Windows and Linux. In the menu bar, **File › Launcher…** opens it too.
 
 - Escape, or a click outside the Launcher, closes the Launcher and takes
   you back to the page.
-<Until v="0.1.0-rc.11">
-
-- With nothing typed, the Launcher lists your most recently used tabs
-  under Recent tabs.
-
-</Until>
-<Since v="0.1.0-rc.11">
 
 - With nothing typed, the Launcher lists your most recently used tabs
   under Recent tabs. The sites you visit most follow under Frequent sites,
   except any you already have open in a tab.
 
-</Since>
 - The field reads "Search, go to a tab, or run a command" until you type.
-
-<Since v="0.1.0-rc.11">
 
 - When you open the Launcher on a page, two buttons sit at the end of the
   field. **Copy Address** copies the page's whole address, and **Copy
   Clean Address** copies it without its tracking parameters.
 
 <Screenshot name="docs-launcher-copy" frame="rounded" maxWidth={600} alt="The Launcher opened on a Wikipedia page, with the Copy Address and Copy Clean Address buttons at the end of the field. Recent tabs and Frequent sites are listed below." />
-
-</Since>
 
 ## Sections
 
@@ -146,26 +128,13 @@ apply to the tab you're on are left out. The commands are:
   too. The first gives the tab a name of your own, and the second shows the
   page's title again.
 
-<Since v="0.1.0-rc.11">
-
 - **Copy clean address** is in the Tabs group too. It copies the page's
   address without its tracking parameters.
 
-</Since>
-
 - **Splits:** Split with…, Close Split, and Swap panes.
-<Until v="0.1.0-rc.11">
-
-- **The window:** Show or hide the Workspace panel.
-
-</Until>
-
-<Since v="0.1.0-rc.11">
 
 - **The window:** Show or hide the Workspace panel, Enter full screen, and
   Exit full screen.
-
-</Since>
 
 - **The site:** Privacy and Security, Site settings, Colorshift this site,
   Clear site data, and Block JavaScript or Allow JavaScript.
@@ -231,14 +200,9 @@ page in Reader View. On Windows the key is <kbd>F9</kbd>, and on Linux it's <kbd
 
 ## Narrow windows
 
-<Since v="0.1.0-rc.11">
-
 With the toolbar in the Workspace panel, the buttons that don't fit go
 into the **More tools** button in place of the » menu. See
 [Put the toolbar in the Workspace panel](/docs/how-to/tabs/put-the-toolbar-in-the-workspace-panel/).
-
-</Since>
-
 
 As you make a window narrower, the toolbar moves its buttons into the »
 menu one at a time. They go in this order: Split View, History, Downloads, Reader View,

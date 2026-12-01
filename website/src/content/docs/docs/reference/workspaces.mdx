@@ -4,8 +4,6 @@ description: What each Workspace control does, from the switcher above your tabs
 ---
 
 import Screenshot from "../../../../components/Screenshot.astro";
-import Since from "../../../../components/docs/Since.astro";
-import Until from "../../../../components/docs/Until.astro";
 
 Each Workspace keeps its own tabs and groups. A window shows one Workspace
 at a time. You make, change, and remove Workspaces with the controls below.
@@ -156,21 +154,6 @@ is the Workspace menu for the Workspace you're in.
 - **Name.** This field is required.
 - **Emoji.** The emoji picker opens. A new Workspace starts with a random
   emoji, and **No emoji** in the picker removes it.
-<Until v="0.1.0-rc.11">
-
-- **Color.** The top row runs from **No color** through the dark version
-  of each of the ten colors to **Custom color** at its end. The row below
-  holds the light versions, where White takes Black's place. If you pick
-  the version that matches your computer's light or dark appearance, the
-  color changes when the appearance does. The dialog takes on the color you
-  pick, as the window will.
-- **Custom color.** A color wheel opens under the circles. The direction
-  from the center sets the hue, and the distance from the center sets how
-  strong the color is. **Shade**, next to the wheel, sets how light or dark
-  the color is.
-
-</Until>
-<Since v="0.1.0-rc.11">
 
 - **Color.** The top row runs from **Sval Default** through the dark
   version of each of the ten colors. The row below starts with **Custom
@@ -184,7 +167,6 @@ is the Workspace menu for the Workspace you're in.
   sets how light or dark the color is. Moving the wheel, **Shade**, or
   **Transparency** changes the choice to **Custom color**.
 
-</Since>
 - **Transparency.** This lets your desktop show through the window around
   the page, and shows only on a computer where the window can be
   see-through. [Make a Workspace see-through](/docs/how-to/workspaces/make-a-workspace-see-through/)

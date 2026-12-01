@@ -1,7 +1,6 @@
 ---
 title: Use Battery Saver
 description: Make your laptop's battery last longer by having Sval draw fewer frames on a fast screen and do less in the background.
-since: 0.1.0-rc.11
 ---
 
 Battery Saver makes your battery last longer. While it's on, Sval draws

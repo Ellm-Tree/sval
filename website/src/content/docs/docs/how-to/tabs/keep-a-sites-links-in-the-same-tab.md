@@ -1,7 +1,6 @@
 ---
 title: Keep a site's links in the same tab
 description: Stop a site from opening its own pages in new tabs.
-since: 0.1.0-rc.11
 ---
 
 Keep links in this tab stops a site from opening its own pages in new tabs or

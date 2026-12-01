@@ -1,7 +1,6 @@
 ---
 title: Turn an extension on for only some sites
 description: Keep an extension off on every site, then turn it on for the sites you choose.
-since: 0.1.0-rc.11
 ---
 
 You can keep an extension off on every site and turn the extension on only

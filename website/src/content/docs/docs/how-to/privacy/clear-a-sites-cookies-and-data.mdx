@@ -3,9 +3,6 @@ title: Clear a site's cookies and data
 description: Sign out of a site by clearing its cookies and site data, in this tab's Workspace or in every Workspace.
 ---
 
-import Since from "../../../../../components/docs/Since.astro";
-import Until from "../../../../../components/docs/Until.astro";
-
 Clearing a site's cookies and site data signs you out of the site.
 
 A site keeps showing you an old version of your account, and signing out
@@ -33,22 +30,10 @@ The tab reloads, and you're signed out of the site.
   cookies, and so does a private window. Clearing one of them leaves the others as they
   are.
 
-<Until v="0.1.0-rc.11">
-
-- On the site's page, Cookies and site data lists each place that holds
-  data for the site, such as Shared Workspaces or an isolated Workspace.
-  Each place has its own **Clear** button.
-
-</Until>
-
-<Since v="0.1.0-rc.11">
-
 - On the site's page, Site data lists each place that holds data for the
   site, and each place has a **Clear** button. Every shared Workspace keeps
   the site's data in the shared cookie jar, and each isolated Workspace gets
   a separate row.
-
-</Since>
 
 - Clearing leaves the site's protections and your other choices for the
   site as they are, and

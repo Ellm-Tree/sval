@@ -4,8 +4,6 @@ description: What each part of the Workspace panel does, from the Favorites butt
 ---
 
 import Screenshot from "../../../../components/Screenshot.astro";
-import Since from "../../../../components/docs/Since.astro";
-import Until from "../../../../components/docs/Until.astro";
 
 Each Workspace keeps your tabs, groups, Splits, and pins. The Workspace
 panel shows them down one side of the window. This page goes through the
@@ -136,13 +134,9 @@ When you close the tab you're looking at, Sval shows the tab or pin in the
 same Workspace that you looked at before it. Close that tab too, and Sval
 goes back one more step through the tabs and pins you've looked at there.
 
-<Since v="0.1.0-rc.11">
-
 When a link opens a page in a new tab, Back closes the new tab and takes
 you to the tab or pin that holds the link. If you've followed links in the
 new tab, Back goes through those pages first.
-
-</Since>
 
 ## The Undo message
 
@@ -248,19 +242,9 @@ moves with it.
 - **Back to saved page.** The pin goes back to its saved page.
 - **Save current page as this pin.** From now on, the pin goes back to this
   page. Both entries are dimmed when you're on the saved page.
-<Until v="0.1.0-rc.11">
-
-- **Show in.** This picks the Workspaces that show the pin. **Select all** and
-  **Deselect all** are there too.
-
-</Until>
-
-<Since v="0.1.0-rc.11">
 
 - **Show the pin in.** This picks the Workspaces that show the pin.
   **Select all** and **Deselect all** are there too.
-
-</Since>
 
 - **Move to Pin Folder.** The submenu lists the pin folders in the pins
   row, and Move to Pin Folder shows only when the row has one.
@@ -273,32 +257,13 @@ moves with it.
 - **Delete.** Sval deletes the pin. You can undo this from the Undo
   message.
 
-<Until v="0.1.0-rc.11">
-
-A pin inside a pin folder has no Show in or Move to Favorites.
-
-</Until>
-
-<Since v="0.1.0-rc.11">
-
 A pin inside a pin folder has no **Show the pin in** or **Move to Favorites**.
 
-</Since>
-
 When you right-click a pin folder's tile, you get these:
-
-<Until v="0.1.0-rc.11">
-
-- **Show in.** This picks the Workspaces that show the folder and its pins.
-
-</Until>
-
-<Since v="0.1.0-rc.11">
 
 - **Show the folder in.** This picks the Workspaces that show the folder
   and its pins.
 
-</Since>
 - **Rename…** This changes the folder's name.
 - **Move Contents to Row.** The folder's pins go in the pins row where the
   folder was, and Sval deletes the folder.
@@ -327,16 +292,11 @@ The bar at the top of a Quick Peek shows the page's address. It also shows these
 
 ## Settings › Appearance › Workspace appearance
 
-<Since v="0.1.0-rc.11">
-
 - **Toolbar.** With **Above the page**, the address bar and its buttons
   sit in a row across the top of the window. This is the default. With
   **In the Workspace panel**, they sit at the top of the Workspace panel,
   and the page runs the full height of the window. See
   [Put the toolbar in the Workspace panel](/docs/how-to/tabs/put-the-toolbar-in-the-workspace-panel/).
-
-</Since>
-
 
 - **Workspace panel side.** Choose Left or Right to put the Workspace
   panel on that side of every window. Each device keeps its own choice.
