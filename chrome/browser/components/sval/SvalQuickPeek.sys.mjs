@@ -53,7 +53,7 @@ import {
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
-  copyText: "moz-src:///browser/components/sval/SvalTabActions.sys.mjs",
+  copyAndConfirm: "moz-src:///browser/components/sval/SvalTabActions.sys.mjs",
   E10SUtils: "resource://gre/modules/E10SUtils.sys.mjs",
   linkLoad: "moz-src:///browser/components/sval/SvalLinkClick.sys.mjs",
   SvalFirefox: "moz-src:///browser/components/sval/SvalFirefox.sys.mjs",
@@ -340,7 +340,7 @@ class QuickPeek {
     copy.append(
       htmlElement(doc, "span", { className: "sval-quick-peek-copy-icon" })
     );
-    copy.addEventListener("click", () => this.copyAddress());
+    copy.addEventListener("click", () => this.copyAddress(copy));
 
     const split = htmlElement(doc, "button", {
       className: "sval-quick-peek-split",
@@ -435,11 +435,19 @@ class QuickPeek {
 
   /**
    * Copies the page's address without the credentials in it, as Copy
-   * address copies a tab's (`SvalTabActions` `copyAddress`).
+   * address copies a tab's (`SvalTabActions` `copyAddress`), and confirms
+   * it in a hint on `button`.
+   *
+   * @param {Element} button The bar's copy button.
    */
-  copyAddress() {
+  copyAddress(button) {
     const uri = this.uri();
-    lazy.copyText(this.win, Services.io.createExposableURI(uri).spec);
+    lazy.copyAndConfirm(
+      this.win,
+      Services.io.createExposableURI(uri).spec,
+      "launcher-command-copy-address-done",
+      button
+    );
   }
 
   /** @returns {nsIURI} the page's address, or the link's until it commits. */

@@ -89,19 +89,24 @@ export function cleanAddressOf(uri) {
 }
 
 /**
- * Copies `uri`'s address, without the credentials in it
- * (`createExposableURI`), and confirms it with `doneId` in Firefox's
- * `ConfirmationHint` on the address bar, as Sval confirms a favorite
- * (`SvalFavorites`). With the header hidden, the hint opens where
- * `ConfirmationHint.show` puts it with no anchor.
+ * Copies `spec` and confirms it with `doneId` in Firefox's
+ * `ConfirmationHint`, as Sval confirms a favorite (`SvalFavorites`). The
+ * hint points at `anchor`, the address bar by default. With the anchor
+ * hidden, the hint opens where `ConfirmationHint.show` puts it with no
+ * anchor. The hint is an alert, so a screen reader reads its text.
  *
  * @param {Window} win A browser window.
  * @param {string} spec
  * @param {string} doneId The hint's string in `launcher.ftl`.
+ * @param {Element} [anchor]
  */
-function copyAndConfirm(win, spec, doneId) {
+export function copyAndConfirm(
+  win,
+  spec,
+  doneId,
+  anchor = win.document.getElementById("urlbar-container")
+) {
   copyText(win, spec);
-  const anchor = win.document.getElementById("urlbar-container");
   win.MozXULElement.insertFTLIfNeeded("sval/launcher.ftl");
   win.ConfirmationHint.show(anchor?.checkVisibility() ? anchor : null, doneId);
 }

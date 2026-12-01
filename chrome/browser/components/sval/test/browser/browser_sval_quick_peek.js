@@ -388,6 +388,49 @@ add_task(async function a_quick_peek_opened_as_its_tab_shows_stays_live() {
   await PlacesUtils.history.clear();
 });
 
+/**
+ * The bar's copy button puts the page's address on the clipboard and
+ * confirms it in a hint on the button. The Quick Peek stays open, and
+ * the hint leaves Escape to it.
+ */
+add_task(async function the_copy_button_confirms_on_the_button() {
+  const { tab } = await openLinks();
+  const quickPeek = await quickPeekAt(tab.linkedBrowser);
+  const copy = buttonOf(quickPeek, "copy");
+  const shown = BrowserTestUtils.waitForEvent(
+    window,
+    "popupshown",
+    false,
+    event => event.target.id === "confirmation-hint"
+  );
+  await within(
+    SimpleTest.promiseClipboardChange(QUICK_PEEKED, () => copy.click()),
+    10_000,
+    "the address on the clipboard"
+  );
+  await within(shown, 10_000, "the confirmation");
+  const hint = document.getElementById("confirmation-hint");
+  Assert.equal(hint.anchorNode, copy, "the hint points at the copy button");
+  Assert.equal(
+    hint.getAttribute("data-message-id"),
+    "launcher-command-copy-address-done",
+    "the hint says the address was copied"
+  );
+  Assert.equal(hint.getAttribute("role"), "alert", "a screen reader reads it");
+  Assert.equal(SvalQuickPeek.tabOf(window), quickPeek, "the Quick Peek stays");
+  EventUtils.synthesizeKey("KEY_Escape");
+  await untilClosed(
+    quickPeek,
+    "Escape with the hint open closes the Quick Peek"
+  );
+  if (hint.state !== "closed") {
+    const hidden = BrowserTestUtils.waitForPopupEvent(hint, "hidden");
+    hint.hidePopup();
+    await within(hidden, 10_000, "the confirmation closing");
+  }
+  await PlacesUtils.history.clear();
+});
+
 add_task(async function plain_and_accel_clicks_open_no_quick_peek() {
   const { tab } = await openLinks();
   const opened = within(

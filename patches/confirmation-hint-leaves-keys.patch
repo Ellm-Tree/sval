@@ -1,0 +1,21 @@
+Sval: a confirmation hint leaves the keyboard to the window
+
+The hint opens without focus and closes itself, but nsXULPopupManager hides
+an open panel on Escape and consumes the key. While the hint shows, Escape
+would close only the hint and never reach the Quick Peek or page the user
+pressed it for. With ignorekeys the hint takes no keys.
+
+diff --git a/browser/base/content/main-popupset.inc.xhtml b/browser/base/content/main-popupset.inc.xhtml
+index e1e8927360..e46d16e6ab 100644
+--- a/browser/base/content/main-popupset.inc.xhtml
++++ b/browser/base/content/main-popupset.inc.xhtml
+@@ -577,7 +577,8 @@
+            flip="slide"
+            position="bottomright topright"
+            tabspecific="true"
+-           noautofocus="true">
++           noautofocus="true"
++           ignorekeys="true">
+       <hbox id="confirmation-hint-checkmark-animation-container">
+        <image id="confirmation-hint-checkmark-image"/>
+       </hbox>
