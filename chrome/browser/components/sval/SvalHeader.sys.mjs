@@ -128,6 +128,7 @@ export const SET_AREAS = Object.freeze({
   address: "sval-set-address",
   site: "sval-set-site",
   page: "sval-set-page",
+  battery: "sval-set-battery",
   tools: "sval-set-tools",
   records: RECORDS_AREA,
 });
@@ -840,7 +841,8 @@ export const SET_WIDGETS = Object.freeze({
     SITE_MENU_BUTTON_ID,
   ],
   page: [TRANSLATE_BUTTON_ID, READER_BUTTON_ID, FAVORITE_BUTTON_ID],
-  tools: [SPLIT_BUTTON_ID, BATTERY_SAVER_BUTTON_ID, EXTENSIONS_BUTTON_ID],
+  battery: [BATTERY_SAVER_BUTTON_ID],
+  tools: [SPLIT_BUTTON_ID, EXTENSIONS_BUTTON_ID],
   records: RECORD_WIDGETS.filter(id => id !== PRIVATE_BADGE_ID),
 });
 
@@ -871,7 +873,8 @@ export const SET_OVERFLOW = Object.freeze({
   page: {
     leave: [READER_BUTTON_ID, FAVORITE_BUTTON_ID, TRANSLATE_BUTTON_ID],
   },
-  tools: { leave: [BATTERY_SAVER_BUTTON_ID, SPLIT_BUTTON_ID] },
+  battery: { leave: [BATTERY_SAVER_BUTTON_ID] },
+  tools: { leave: [SPLIT_BUTTON_ID] },
   records: { leave: [HISTORY_BUTTON_ID, "downloads-button"] },
 });
 

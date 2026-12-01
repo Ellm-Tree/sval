@@ -91,6 +91,7 @@ const TOP_SETS = [
   SETS.SITE,
   SETS.PAGE,
   SETS.OVERFLOW,
+  SETS.BATTERY,
   SETS.TOOLS,
 ];
 
@@ -124,6 +125,7 @@ const SET_LABELS = {
   [SETS.SITE]: "Site controls",
   [SETS.PAGE]: "Page",
   [SETS.OVERFLOW]: "More tools",
+  [SETS.BATTERY]: "Battery Saver",
   [SETS.TOOLS]: "Extensions",
   records: "Downloads and history",
 };

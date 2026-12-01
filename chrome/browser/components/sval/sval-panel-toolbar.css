@@ -93,8 +93,14 @@
     }
   }
 
+  /* Battery Saver's set holds its button alone, which shows only while
+     Battery Saver is on (`SvalBatterySaver`). */
+  > .sval-set[data-set="battery"]:not(:has(> .sval-set-target > :not([hidden]))) {
+    display: none;
+  }
+
   /* Sets outside the pill each draw one, as the header's clusters do. */
-  > .sval-set:is([data-set="tools"], [data-set="records"]) > .sval-set-target {
+  > .sval-set:is([data-set="battery"], [data-set="tools"], [data-set="records"]) > .sval-set-target {
     height: var(--sval-control-h);
     box-sizing: border-box;
     padding: 0 3px;

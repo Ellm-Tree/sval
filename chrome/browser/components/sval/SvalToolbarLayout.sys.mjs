@@ -19,6 +19,7 @@ export const SETS = Object.freeze({
   SITE: "site",
   PAGE: "page",
   OVERFLOW: "overflow",
+  BATTERY: "battery",
   TOOLS: "tools",
 });
 
@@ -54,8 +55,8 @@ const OVERFLOW_W = 36;
  * give up room in, last first (§3). Navigation stands in the window row
  * while both fit whole; below that it takes a row of its own, and Page
  * joins it there. Site controls, with Page while it is not with
- * Navigation, take a row; » and Tools take the row under it, or share
- * Site controls' row while all of them fit there whole.
+ * Navigation, take a row; », Battery Saver and Tools take the row under
+ * it, or share Site controls' row while all of them fit there whole.
  *
  * @param {boolean} navInWindowRow
  * @param {{[set: string]: number}} natural As `layout` takes it.
@@ -75,8 +76,8 @@ function rowsOf(navInWindowRow, natural, inner) {
     ? { sets: [SETS.SITE, SETS.PAGE], gives: [SETS.PAGE, SETS.SITE] }
     : { sets: [SETS.SITE], gives: [SETS.SITE] };
   const tools = {
-    sets: [SETS.OVERFLOW, SETS.TOOLS],
-    gives: [SETS.TOOLS],
+    sets: [SETS.OVERFLOW, SETS.BATTERY, SETS.TOOLS],
+    gives: [SETS.BATTERY, SETS.TOOLS],
   };
   const whole = sets => {
     const shown = sets.filter(set => set in natural);

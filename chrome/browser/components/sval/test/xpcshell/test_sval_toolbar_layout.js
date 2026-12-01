@@ -71,6 +71,9 @@ function measured(
   };
   if (more) {
     natural[SETS.OVERFLOW] = min[SETS.OVERFLOW] = pill(1);
+    // Battery Saver on: its button, which may leave, in a pill of its own.
+    natural[SETS.BATTERY] = pill(1);
+    min[SETS.BATTERY] = 0;
   }
   if (!page) {
     delete natural[SETS.PAGE];
@@ -329,4 +332,17 @@ add_task(function the_window_row_leads() {
     }
   });
   Assert.ok(true, "the window row is first");
+});
+
+add_task(function battery_saver_stands_apart_from_the_extensions() {
+  everyWidth(({ width, result }) => {
+    if (result.column) {
+      return;
+    }
+    const row = result.rows.find(r => r.includes(SETS.BATTERY));
+    if (row && row.indexOf(SETS.TOOLS) !== row.indexOf(SETS.BATTERY) + 1) {
+      Assert.ok(false, `[${row}] at ${width}px`);
+    }
+  });
+  Assert.ok(true, "Battery Saver's pill stands just before the extensions'");
 });
