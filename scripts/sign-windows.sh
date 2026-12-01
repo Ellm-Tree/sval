@@ -170,7 +170,10 @@ open(sys.argv[2], "wb").write(data[offset + 8 : offset + length])
 PY
 certs="$(openssl pkcs7 -inform DER -in "$work/updater.p7" -print_certs -noout)"
 name="$(sed -n 's/^!define CERTIFICATE_NAME *"\(.*\)"$/\1/p' "$defines")"
+# openssl quotes a name that holds a comma, as in CN = "Ellm Tree, Inc.", so
+# the quotes go before the match.
 signer_issuer="$(awk -v name="$name" '
+  { gsub(/"/, "") }
   /^subject=/ { leaf = index($0, "CN=" name) || index($0, "CN = " name) }
   /^issuer=/ && leaf { sub(/.*CN ?= ?/, ""); sub(/,.*/, ""); print; exit }
 ' <<<"$certs")"
