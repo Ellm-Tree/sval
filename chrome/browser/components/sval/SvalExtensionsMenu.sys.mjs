@@ -23,6 +23,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
   MENU_ID_ATTR: "moz-src:///browser/components/sval/SvalMenu.sys.mjs",
   SvalMenu: "moz-src:///browser/components/sval/SvalMenu.sys.mjs",
   SvalTabs: "moz-src:///browser/components/sval/SvalTabs.sys.mjs",
+  tidySeparators: "moz-src:///browser/components/sval/SvalMenu.sys.mjs",
   scopeOf: "moz-src:///browser/components/sval/SvalSite.sys.mjs",
   ScopeDropdown: "moz-src:///browser/components/sval/SvalScopeMenu.sys.mjs",
   keepsLine: "moz-src:///browser/components/sval/SvalScopeMenu.sys.mjs",
@@ -360,6 +361,11 @@ export const SvalExtensionsMenu = {
    * its toolbar button's, a "Show in" submenu after `after` while the
    * extension is pinned (spec §2.2), and hides it otherwise.
    *
+   * The menu's lines are tidied last: Firefox shows the extension's items
+   * and the line after Report Extension once it has the add-on
+   * (`ToolbarContextMenu.updateExtension`), after the menu was tidied as it
+   * opened.
+   *
    * @param {Element} menu The context menu's `menupopup`.
    * @param {?string} id The extension's id, if the menu is an extension's.
    * @param {?string} widgetId Its toolbar button's widget id.
@@ -407,22 +413,22 @@ export const SvalExtensionsMenu = {
       showIn.append(popup);
       after.after(showIn);
     }
-    if (!showIn) {
-      return;
+    if (showIn) {
+      const area =
+        widgetId && CustomizableUI.getPlacementOfWidget(widgetId)?.area;
+      const pinned = !!area && area !== CustomizableUI.AREA_ADDONS;
+      const offered = id
+        ? lazy.SvalExtensionWorkspaces.offered().filter(each =>
+            lazy.SvalExtensionWorkspaces.isAvailableIn(id, each.id)
+          )
+        : [];
+      // One Workspace leaves nothing to choose.
+      showIn.hidden = !id || !pinned || offered.length < 2;
+      if (id) {
+        showIn.dataset.extensionId = id;
+      }
     }
-    const area =
-      widgetId && CustomizableUI.getPlacementOfWidget(widgetId)?.area;
-    const pinned = !!area && area !== CustomizableUI.AREA_ADDONS;
-    const offered = id
-      ? lazy.SvalExtensionWorkspaces.offered().filter(each =>
-          lazy.SvalExtensionWorkspaces.isAvailableIn(id, each.id)
-        )
-      : [];
-    // One Workspace leaves nothing to choose.
-    showIn.hidden = !id || !pinned || offered.length < 2;
-    if (id) {
-      showIn.dataset.extensionId = id;
-    }
+    lazy.tidySeparators(menu);
   },
 
   /**

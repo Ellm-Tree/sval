@@ -6,9 +6,13 @@
 /* import-globals-from head.js */
 
 /**
- * The page menu shows one line between groups of items, whichever items
- * Sval hides or adds once Firefox has shown its own.
+ * The page menu and the toolbar's menu show one line between groups of
+ * items, whichever items Sval hides or adds once Firefox has shown its own.
  */
+
+const { makeWidgetId } = ChromeUtils.importESModule(
+  "resource://gre/modules/ExtensionCommon.sys.mjs"
+).ExtensionCommon;
 
 const LINKS_PAGE = ROOT + "sval_quick_peek_links.html";
 
@@ -22,6 +26,25 @@ function shownChildren(menu) {
   return [...menu.children].filter(
     child => !child.hidden && getComputedStyle(child).display !== "none"
   );
+}
+
+/**
+ * Checks that `menu` starts and ends with an item and never shows two lines
+ * together.
+ *
+ * @param {Element} menu
+ * @param {string} what Where the menu was opened, for the messages.
+ */
+function checkShownLines(menu, what) {
+  const items = shownChildren(menu);
+  const isLine = item => item.localName === "menuseparator";
+  Assert.ok(!isLine(items[0]), `the menu on ${what} starts with an item`);
+  Assert.ok(!isLine(items.at(-1)), `the menu on ${what} ends with an item`);
+  const doubled = items
+    .slice(1)
+    .filter((item, i) => isLine(item) && isLine(items[i]))
+    .map(item => item.id);
+  Assert.deepEqual(doubled, [], `no two lines together on ${what}`);
 }
 
 /**
@@ -40,15 +63,7 @@ async function checkLines(browser, selector) {
   );
   await within(shown, 10_000, `the menu on ${selector} showing`);
 
-  const items = shownChildren(menu);
-  const isLine = item => item.localName === "menuseparator";
-  Assert.ok(!isLine(items[0]), `the menu on ${selector} starts with an item`);
-  Assert.ok(!isLine(items.at(-1)), `the menu on ${selector} ends with an item`);
-  const doubled = items
-    .slice(1)
-    .filter((item, i) => isLine(item) && isLine(items[i]))
-    .map(item => item.id);
-  Assert.deepEqual(doubled, [], `no two lines together on ${selector}`);
+  checkShownLines(menu, selector);
 
   const hidden = BrowserTestUtils.waitForPopupEvent(menu, "hidden");
   menu.hidePopup();
@@ -60,5 +75,60 @@ add_task(async function one_line_between_groups() {
   const browser = tab.linkedBrowser;
   for (const selector of ["h1", "#link", "#mail"]) {
     await checkLines(browser, selector);
+  }
+});
+
+add_task(async function one_line_between_groups_on_an_extensions_button() {
+  const id = "lines@sval.invalid";
+  const extension = ExtensionTestUtils.loadExtension({
+    manifest: {
+      browser_specific_settings: { gecko: { id } },
+      browser_action: { default_area: "navbar" },
+    },
+    useAddonManager: "temporary",
+  });
+  await extension.startup();
+  const widgetId = `${makeWidgetId(id)}-browser-action`;
+  // The part of the button that runs its action, which a click reaches.
+  const actionButton = () =>
+    document
+      .getElementById(widgetId)
+      ?.querySelector(".unified-extensions-item-action-button");
+  atTaskEnd(async () => {
+    await extension.unload();
+    // Firefox keeps a removed extension's placement for its return.
+    CustomizableUI.removeWidgetFromArea(widgetId);
+  });
+  await within(
+    TestUtils.waitForCondition(
+      () => actionButton()?.getBoundingClientRect().width,
+      "the extension's button is drawn"
+    ),
+    10_000,
+    "the extension's button drawing"
+  );
+
+  const menu = document.getElementById("toolbar-context-menu");
+  const manage = menu.querySelector(".customize-context-manageExtension");
+  // The second opening finds the extension's items shown from the first,
+  // as a person's next right-click does.
+  for (const time of ["first", "second"]) {
+    const shown = BrowserTestUtils.waitForPopupEvent(menu, "shown");
+    const button = actionButton();
+    EventUtils.synthesizeMouseAtCenter(button, {
+      type: "contextmenu",
+      button: 2,
+    });
+    await within(shown, 10_000, `the extension's menu showing a ${time} time`);
+    // Firefox shows the extension's items once it has found the add-on.
+    await within(
+      TestUtils.waitForCondition(() => !manage.hidden, "Manage Extension"),
+      10_000,
+      "the extension's items showing"
+    );
+    checkShownLines(menu, `the extension's button, a ${time} time`);
+    const hidden = BrowserTestUtils.waitForPopupEvent(menu, "hidden");
+    menu.hidePopup();
+    await within(hidden, 10_000, "the extension's menu hiding");
   }
 });
