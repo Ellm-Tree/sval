@@ -134,7 +134,18 @@ const SET_LABELS = {
  */
 const BREAKOUT_WAIT_MS = 250;
 
-/** A Peek's own parts of its header, beside the address's row (`SvalPeek`). */
+/** In a window with no panel, the sets the header row's one pill holds. */
+const PILL_SETS = [
+  SETS.NAV,
+  SETS.BADGE,
+  SETS.SHIELD,
+  SETS.ADDRESS,
+  SETS.SITE,
+  SETS.PAGE,
+];
+const HEADER_PILL_ID = "sval-header-pill";
+
+/** A Peek's own parts of its header, beside the address's pill (`SvalPeek`). */
 const PEEK_PARTS = { before: "sval-peek-tag", after: "sval-peek-open" };
 
 /** @type {WeakMap<Window, Placement>} */
@@ -352,12 +363,35 @@ class Placement {
 
     if (this.container) {
       this.container.prepend(toolbar, this.records);
-    } else {
-      const host = doc.createXULElement("hbox");
-      host.id = HEADER_HOST_ID;
-      host.append(toolbar, this.records);
-      this.navBar.after(host);
+      return;
     }
+    this.buildHeaderRow();
+  }
+
+  /**
+   * A window with no panel lays the sets out as its header row has them
+   * with the toolbar above the page, so the setting leaves it looking the
+   * same: one pill from Navigation to the page's buttons, then the
+   * records. The panel's breaks, rows and lone circles have no place in it.
+   */
+  buildHeaderRow() {
+    const doc = this.doc;
+    const pill = doc.createXULElement("hbox");
+    pill.id = HEADER_PILL_ID;
+    for (const set of PILL_SETS) {
+      pill.append(this.sets[set]);
+    }
+    for (const el of Object.values(this.breaks)) {
+      el.remove();
+    }
+    this.breaks = {};
+    this.sets[SETS.WINDOW].after(pill);
+    pill.after(this.records);
+    const host = doc.createXULElement("hbox");
+    host.id = HEADER_HOST_ID;
+    host.append(this.toolbar);
+    this.navBar.after(host);
+    this.pill = pill;
   }
 
   /**
@@ -545,19 +579,22 @@ class Placement {
   }
 
   /**
-   * A Peek's own parts stand either side of the row holding its address,
-   * which is `#nav-bar`'s or the address set's.
+   * A Peek's tag stands before the address's pill, and its open button
+   * ends the row: in `#nav-bar` after its target, in the header row after
+   * the records.
    */
   placePeekParts() {
-    const target = this.inPanel
-      ? this.sets[SETS.ADDRESS].querySelector(":scope > .sval-set-target")
-      : this.doc.getElementById("nav-bar-customization-target");
     const before = this.doc.getElementById(PEEK_PARTS.before);
     const after = this.doc.getElementById(PEEK_PARTS.after);
-    if (target && before) {
-      target.before(before);
+    if (!before || !after || this.container) {
+      return;
     }
-    if (target && after) {
+    if (this.inPanel) {
+      this.pill.before(before);
+      this.records.after(after);
+    } else {
+      const target = this.doc.getElementById("nav-bar-customization-target");
+      target.before(before);
       target.after(after);
     }
   }

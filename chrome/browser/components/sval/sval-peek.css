@@ -75,11 +75,19 @@
    (`SvalDownloadWorkspaces`, `DownloadsButton` autohiding it), alone in the
    records' pill, so it closes the pill too. Its panel lists only the
    Peek's, so the switch between workspaces has nothing to switch. */
-:root[svalpeek] :is(#nav-bar, #sval-panel-toolbar, #sval-panel-records):not([downloadsbuttonshown]) #downloads-button {
+:root[svalpeek] #nav-bar:not([downloadsbuttonshown]) #downloads-button {
   display: none !important;
 }
 
-:root[svalpeek] :is(#nav-bar, #sval-panel-toolbar, #sval-panel-records) #downloads-button {
+/* In the header row the records draw their own pill, which shows with the
+   downloads button alone (`DownloadsButton.hide` sets its `hidden`). The
+   tools' pill holds nothing a Peek shows. */
+:root[svalpeek] #sval-panel-records:not(:has(#downloads-button:not([hidden]))),
+:root[svalpeek] #sval-toolbar-host #sval-set-tools {
+  display: none;
+}
+
+:root[svalpeek] #nav-bar #downloads-button {
   border-inline-end: 1px solid var(--sval-cluster-border);
   border-start-end-radius: 999px;
   border-end-end-radius: 999px;
@@ -123,7 +131,7 @@
 
 /* The pill reaches 3px past the favorite button (`--sval-dock-end-w`), so
    the button keeps that room before the open button's gap. */
-:root[svalpeek] :is(#nav-bar, #sval-panel-toolbar, #sval-panel-records) #sval-favorite-button {
+:root[svalpeek] #nav-bar #sval-favorite-button {
   margin-inline-end: 3px !important;
 }
 
@@ -137,7 +145,7 @@
     margin-inline-end: 0;
   }
 
-  :root[svalpeek] :is(#nav-bar, #sval-panel-toolbar, #sval-panel-records) {
+  :root[svalpeek] :is(#nav-bar, #sval-toolbar-host) {
     padding-inline-end: 0;
   }
 
@@ -147,7 +155,7 @@
 }
 
 @media (-moz-platform: macos) {
-  :root[svalpeek] :is(#nav-bar, #sval-panel-toolbar, #sval-panel-records) {
+  :root[svalpeek] :is(#nav-bar, #sval-toolbar-host) {
     padding-inline-start: 14px;
   }
 }
@@ -180,7 +188,10 @@
   align-items: center;
   gap: 6px;
   padding: 0 6px 0 4px;
+  /* With the row's 6px gap, 12px clear of the address's pill, so its
+     focus ring (2px, 2px out) never meets the tag. */
   margin: 0;
+  margin-inline-end: 6px;
   border-radius: 999px;
   border: 1px dashed var(--sval-peek-tag-border);
   background: transparent;
@@ -270,7 +281,9 @@
   flex: 0 1 auto;
   min-width: 0;
   align-self: center;
-  height: 32px;
+  /* As tall as the address's pill, and as clear of it as the tag. */
+  height: var(--sval-control-h);
+  margin-inline-start: 6px;
   display: flex;
   align-items: center;
   border-radius: 999px;
@@ -283,7 +296,7 @@
   }
 
   > button {
-    height: 32px;
+    height: var(--sval-control-h);
     margin: 0;
     border: 0;
     background: transparent;

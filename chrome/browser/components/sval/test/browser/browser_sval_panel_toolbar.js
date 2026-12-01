@@ -391,7 +391,29 @@ add_task(async function the_floating_launchers_address_clears_the_pills_end() {
   }
 });
 
-add_task(async function a_peek_keeps_its_address_and_its_own_parts() {
+/**
+ * Where each part of a Peek's header row stands, relative to the window.
+ *
+ * @param {Document} doc
+ * @returns {{[id: string]: DOMRect}}
+ */
+function peekRow(doc) {
+  const parts = {
+    tag: "#sval-peek-tag",
+    back: "#back-button > .toolbarbutton-icon",
+    address: "#urlbar",
+    favorite: "#sval-favorite-button > .toolbarbutton-icon",
+    open: "#sval-peek-open",
+  };
+  return Object.fromEntries(
+    Object.entries(parts).map(([name, sel]) => [
+      name,
+      doc.querySelector(sel).getBoundingClientRect(),
+    ])
+  );
+}
+
+add_task(async function a_peek_keeps_its_own_header_row() {
   await toolbarInPanel(true);
   const url = "https://example.com/browser/?panel-toolbar-peek";
   const opened = BrowserTestUtils.waitForNewWindow({ url });
@@ -406,32 +428,51 @@ add_task(async function a_peek_keeps_its_address_and_its_own_parts() {
     doc.getElementById("urlbar").checkVisibility(),
     "the Peek's address shows"
   );
-  const target = doc.getElementById("urlbar-container").parentNode;
+  // One pill from Back to the favorite button, between the tag and the
+  // open button, as the row stands with the toolbar above the page.
+  const pill = doc.getElementById("sval-header-pill");
+  for (const id of [
+    "back-button",
+    "urlbar-container",
+    "sval-favorite-button",
+  ]) {
+    Assert.ok(pill.contains(doc.getElementById(id)), `${id} is in the pill`);
+  }
   Assert.equal(
     doc.getElementById("sval-peek-tag").nextElementSibling,
-    target,
-    "the Peek's tag stands before the address's row"
+    pill,
+    "the Peek's tag stands before the pill"
   );
-  Assert.equal(
-    doc.getElementById("sval-peek-open").previousElementSibling,
-    target,
-    "and its open button after it"
-  );
-  // With no panel, the sets are the header row: one line, side by side.
-  const sets = [...doc.querySelectorAll("#sval-toolbar-host .sval-set")].filter(
-    set => set.checkVisibility()
-  );
-  Assert.greater(sets.length, 1, "the Peek shows several sets");
-  const middle = el => {
-    const { top, bottom } = el.getBoundingClientRect();
-    return (top + bottom) / 2;
-  };
-  for (const set of sets) {
-    Assert.less(
-      Math.abs(middle(set) - middle(sets[0])),
-      1,
-      `${set.id} stands in the header row`
+  // No set inside the pill draws a fill of its own over it.
+  for (const set of pill.querySelectorAll(
+    ":scope > .sval-set:is([data-set='nav'], [data-set='address']) > .sval-set-target"
+  )) {
+    Assert.equal(
+      peek.getComputedStyle(set).backgroundColor,
+      "rgba(0, 0, 0, 0)",
+      `${set.id} draws no pill of its own`
     );
+  }
+  const inPanel = peekRow(doc);
+
+  // Turned off with the Peek open, the setting leaves the row as it was.
+  await toolbarInPanel(false);
+  await TestUtils.waitForCondition(
+    () =>
+      doc
+        .getElementById("nav-bar-customization-target")
+        .contains(doc.getElementById("back-button")),
+    "the Peek's buttons returning to its header row"
+  );
+  const above = peekRow(doc);
+  for (const [id, rect] of Object.entries(above)) {
+    for (const side of ["left", "right", "top", "bottom"]) {
+      Assert.lessOrEqual(
+        Math.abs(rect[side] - inPanel[id][side]),
+        2,
+        `the ${id}'s ${side} edge stands where it does with the toolbar in the panel`
+      );
+    }
   }
 });
 
