@@ -194,6 +194,14 @@
      arriving or changing while the popover is open. */
   [sval-stem-anchor] {
     background-color: var(--panel-background-color) !important;
+    color: var(--panel-color) !important;
+  }
+
+  /* The face is one surface: what it holds draws no hover, pressed or open
+     look of its own, as a button's circle in a pill it stands alone in
+     would. */
+  [sval-stem-anchor] :is(.toolbarbutton-icon, .toolbarbutton-badge-stack, [sval-stem-face]) {
+    background: transparent !important;
   }
 
   /* A face its popover draws again over the system's backdrop gives up its
@@ -251,6 +259,10 @@
        stands inside its window by (`SvalStem`'s `keepInWindow`). */
     --sval-stem-shadow-reach: 0px;
     --sval-stem-hang: 0px;
+    /* How far the popover reaches past its anchor at each end across the
+       stem, the face's own reach past it included (`SvalStem`). */
+    --sval-stem-reach-start: calc(-1 * var(--sval-stem-shadow-room) - var(--sval-stem-hang) - var(--sval-stem-wide-start, 0px));
+    --sval-stem-reach-end: calc(-1 * var(--sval-stem-shadow-room) - var(--sval-stem-hang) - var(--sval-stem-wide-end, 0px));
     margin: calc(-1 * var(--sval-stem-shadow-room));
     -moz-window-input-region-margin: var(--sval-stem-shadow-room);
     --panel-border-color: transparent;
@@ -268,7 +280,8 @@
     &:not([sval-stem-side]),
     &[sval-stem-side="bottom"] {
       margin-top: calc(var(--sval-stem-near) + var(--sval-stem-top-trim, 0px));
-      margin-inline: calc(-1 * var(--sval-stem-shadow-room) - var(--sval-stem-hang));
+      margin-left: var(--sval-stem-reach-start);
+      margin-right: var(--sval-stem-reach-end);
 
       &::part(content) {
         margin-top: calc(var(--sval-stem-shadow-room) - var(--sval-stem-top-trim, 0px));
@@ -279,7 +292,8 @@
 
     &[sval-stem-side="top"] {
       margin-bottom: var(--sval-stem-near);
-      margin-inline: calc(-1 * var(--sval-stem-shadow-room) - var(--sval-stem-hang));
+      margin-left: var(--sval-stem-reach-start);
+      margin-right: var(--sval-stem-reach-end);
 
       &::part(content) {
         border-bottom-left-radius: var(--sval-stem-corner-start);
@@ -289,7 +303,8 @@
 
     &[sval-stem-side="right"] {
       margin-left: var(--sval-stem-near);
-      margin-block: calc(-1 * var(--sval-stem-shadow-room) - var(--sval-stem-hang));
+      margin-top: var(--sval-stem-reach-start);
+      margin-bottom: var(--sval-stem-reach-end);
 
       &::part(content) {
         border-top-left-radius: var(--sval-stem-corner-start);
@@ -299,7 +314,8 @@
 
     &[sval-stem-side="left"] {
       margin-right: var(--sval-stem-near);
-      margin-block: calc(-1 * var(--sval-stem-shadow-room) - var(--sval-stem-hang));
+      margin-top: var(--sval-stem-reach-start);
+      margin-bottom: var(--sval-stem-reach-end);
 
       &::part(content) {
         border-top-right-radius: var(--sval-stem-corner-start);

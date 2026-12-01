@@ -596,12 +596,17 @@ add_task(async function the_columns_circles_are_alike_and_centred() {
   await panelWidth(window, 48);
   // Each lone circle in the column: its ring, and the 28px circle its hover
   // washes, which holds its 16px glyph.
+  const shows = el => el.checkVisibility() && el.getBoundingClientRect().width;
   const circles = [
     ...document.querySelectorAll(
-      `#${PANEL_TOOLBAR_ID} [sval-stem-face] > :is(toolbarbutton, toolbaritem, #sval-protection-button)`
+      `#${PANEL_TOOLBAR_ID} :is(.sval-set-target, .sval-set) > :is(toolbarbutton, toolbaritem:not(#urlbar-container), #sval-protection-button)`
     ),
   ]
-    .filter(button => button.checkVisibility())
+    .filter(
+      button =>
+        shows(button) &&
+        [...button.parentElement.children].filter(shows).length === 1
+    )
     .map(button => {
       const ring = button.parentElement;
       const face =

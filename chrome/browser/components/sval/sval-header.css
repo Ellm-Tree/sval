@@ -445,7 +445,16 @@
   align-self: center;
 }
 
-#nav-bar :is(#sval-panel-button, #downloads-button, #sval-history-button, #sval-notices-button, #unified-extensions-button),
+#nav-bar
+  :is(
+    #sval-panel-button,
+    #split-view-button,
+    #sval-battery-saver-button,
+    #downloads-button,
+    #sval-history-button,
+    #sval-notices-button,
+    #unified-extensions-button
+  ),
 #nav-bar-customization-target > .unified-extensions-item {
   background-color: var(--sval-cluster-bg);
   border-block: 1px solid var(--sval-cluster-border);
@@ -461,8 +470,9 @@
   transition: background-color 160ms var(--sval-ease);
 }
 
-/* Left pill: the panel toggle alone. */
-#nav-bar #sval-panel-button {
+/* A pill of its own: the panel toggle, which is the left pill, the split
+   button and the Battery Saver button. */
+#nav-bar :is(#sval-panel-button, #split-view-button, #sval-battery-saver-button) {
   border-inline: 1px solid var(--sval-cluster-border);
   border-radius: 999px;
   position: relative;
@@ -2757,35 +2767,19 @@ split-view-footer {
   }
 }
 
-/* The split button: a pill of its own, as the panel toggle is. */
-#nav-bar #split-view-button {
+#nav-bar :is(#split-view-button, #sval-battery-saver-button) {
   align-self: center;
-  background-color: var(--sval-cluster-bg);
-  border: 1px solid var(--sval-cluster-border);
-  border-radius: 999px;
-  box-shadow: var(--sval-cluster-shadow);
-  padding: 1px 2px;
-  margin: 0;
   margin-inline-start: 8px !important;
+}
 
+#split-view-button {
   list-style-image: var(--sval-icon-split);
 }
 
-/* The Battery Saver button (`SvalBatterySaver`): a pill of its own, as the
-   split button is, shown while Battery Saver is on. Firefox's leaf draws its
-   disc in `context-fill` and the leaf in `context-stroke`, so the disc is
-   left out and the leaf takes the icon's colour. */
-#nav-bar #sval-battery-saver-button {
-  align-self: center;
-  background-color: var(--sval-cluster-bg);
-  border: 1px solid var(--sval-cluster-border);
-  border-radius: 999px;
-  box-shadow: var(--sval-cluster-shadow);
-  padding: 1px 2px;
-  margin: 0;
-  margin-inline-start: 8px !important;
-}
-
+/* The Battery Saver button (`SvalBatterySaver`), shown while Battery Saver
+   is on. Firefox's leaf draws its disc in `context-fill` and the leaf in
+   `context-stroke`, so the disc is left out and the leaf takes the icon's
+   colour. */
 #sval-battery-saver-button {
   list-style-image: url("chrome://browser/content/sval/battery-saver-leaf.svg");
 
@@ -2793,10 +2787,6 @@ split-view-footer {
     -moz-context-properties: fill, stroke;
     fill: transparent;
     stroke: var(--toolbarbutton-icon-fill);
-  }
-
-  &:is(:hover, [open]) > .toolbarbutton-icon {
-    background: var(--sval-wash);
   }
 }
 

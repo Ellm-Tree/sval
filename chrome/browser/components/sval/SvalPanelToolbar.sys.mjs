@@ -1000,20 +1000,6 @@ class Placement {
             [...target.children].some(
               node => !node.hidden && node.getAttribute("collapsed") !== "true"
             );
-      // A set showing one button is one circle, its pill, which a popover's
-      // stem grows from (`SvalStem`).
-      const pill = target ?? area;
-      const buttons = [...pill.children].filter(
-        node =>
-          !node.hidden &&
-          node.getAttribute("collapsed") !== "true" &&
-          node.localName !== "toolbartabstop"
-      );
-      // The address's pill holds the field, which grows no stem.
-      pill.toggleAttribute(
-        "sval-stem-face",
-        set !== SETS.ADDRESS && buttons.length === 1
-      );
       area.toggleAttribute(
         "sval-empty",
         !!drawn &&

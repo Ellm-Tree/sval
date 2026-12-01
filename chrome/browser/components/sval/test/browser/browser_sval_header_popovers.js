@@ -57,14 +57,11 @@ const TOLERANCE = 0.5 / window.devicePixelRatio + 1 / 60;
 
 /**
  * @param {Element} root The element the popover grows from.
- * @returns {Element} Its pill.
+ * @returns {Element} The face its open popover's stem grows from, which
+ *   `SvalStem` marks.
  */
 function faceOf(root) {
-  return (
-    root.querySelector(
-      ":scope > :is([sval-stem-face], .toolbarbutton-icon, .toolbarbutton-badge-stack)"
-    ) ?? root
-  );
+  return root.ownerDocument.querySelector("[sval-stem-anchor]") ?? root;
 }
 
 /**

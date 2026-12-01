@@ -550,18 +550,6 @@
   display: none;
 }
 
-/* Under its open panel's stem the button is the face the stem grows from,
-   in the panel's fill (`sval-stem.css`), and the shield takes the panel's
-   text colour. */
-@media not ((forced-colors) or ((-moz-platform: linux) and (not (-moz-gtk-csd-transparency-available)))) {
-  #sval-protection-button[sval-stem-anchor] {
-    &,
-    &:hover {
-      color: var(--sval-text);
-    }
-  }
-}
-
 /* ---------------------------------------------------------------- panel */
 
 #sval-protection-panel {

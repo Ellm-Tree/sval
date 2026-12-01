@@ -23,14 +23,14 @@
  * ({@link showFace}).
  * A popover whose button stands inside an element whose `sval-stem-beside`
  * names a width, while that element is no wider, opens beside the button,
- * on the side facing the window's middle, in place of its own. A pill
- * marked `sval-stem-face` that a button stands alone in is the face the
- * stem grows from, as is a button's own child marked `sval-stem-face`.
+ * on the side facing the window's middle, in place of its own.
  * The button it grows from is the toolbarbutton around its anchor, as
- * `panel.js` marks `[open]`, or the anchor itself; the face is that
- * button's icon or badge stack, or the whole button. The button carries
- * `sval-stem` and the face `sval-stem-anchor`, each naming the side, while
- * the stem is drawn.
+ * `panel.js` marks `[open]`, or the anchor itself. Its face, chosen as the
+ * popover opens ({@link faceOf}), is the pill the button stands alone in,
+ * whether the button draws it or a box around it does; else the button's
+ * circle. The button carries `sval-stem` and the face `sval-stem-anchor`,
+ * each naming the side, while the stem is drawn, and the face is then one
+ * surface in the popover's fill (`sval-stem.css`).
  *
  * An element in a window's own document draws the same shape around itself
  * through {@link SvalStem.drawIn}, from a face it gives.
@@ -72,6 +72,8 @@ const STEM_PROPERTIES = [
   "--sval-corner-left",
   "--sval-corner-right",
   "--sval-stem-drop",
+  "--sval-stem-wide-start",
+  "--sval-stem-wide-end",
   "--sval-stem-face-h",
   "--sval-stem-w",
   "--sval-stem-room",
@@ -493,21 +495,64 @@ function buttonOf(popup) {
 }
 
 /**
+ * @param {Element} el
+ * @returns {boolean} Whether `el` is drawn as a whole pill: every corner
+ *   rounded to half its height or more, as each stylesheet draws a pill.
+ */
+function isPill(el) {
+  const { height } = el.getBoundingClientRect();
+  if (!height) {
+    return false;
+  }
+  const style = el.documentGlobal.getComputedStyle(el);
+  return [
+    style.borderTopLeftRadius,
+    style.borderTopRightRadius,
+    style.borderBottomRightRadius,
+    style.borderBottomLeftRadius,
+  ].every(radius => parseFloat(radius) >= height / 2);
+}
+
+/**
+ * @param {Element} el
  * @param {Element} button
- * @returns {Element} The part of `button` drawn as a pill: the pill around
- *   it where the button stands alone in one, which marks itself
- *   `sval-stem-face`; else the child of a button that marks it
- *   `sval-stem-face`, a toolbarbutton's icon or badge stack, or the whole
- *   of any other button.
+ * @returns {boolean} Whether nothing shows in `el` beside `button`.
+ */
+function holdsOnly(el, button) {
+  return [...el.children].every(
+    child =>
+      child.contains(button) ||
+      !child.checkVisibility() ||
+      !child.getBoundingClientRect().width
+  );
+}
+
+/**
+ * The part of `button` its popover's stem grows from, read from what is
+ * drawn as the popover opens: the pill the button stands alone in, the
+ * button's own or a box's around it, up to the toolbar that holds it; else
+ * the button's circle, its child marked `sval-stem-face`, its icon or
+ * badge stack, or the whole of any other button.
+ *
+ * @param {Element} button
+ * @returns {Element}
  */
 function faceOf(button) {
-  const pill = button.parentElement;
+  for (let el = button; el; el = el.parentElement) {
+    if (el !== button && !holdsOnly(el, button)) {
+      break;
+    }
+    if (isPill(el)) {
+      return el;
+    }
+    if (el.localName === "toolbar") {
+      break;
+    }
+  }
   return (
-    (pill?.hasAttribute("sval-stem-face") ? pill : null) ??
     button.querySelector(
       ":scope > :is([sval-stem-face], .toolbarbutton-icon, .toolbarbutton-badge-stack)"
-    ) ??
-    button
+    ) ?? button
   );
 }
 
@@ -563,7 +608,7 @@ function unplace(popup) {
   ) ?? []) {
     path.removeAttribute("d");
   }
-  faceOf(popup._svalStemButton).removeAttribute("sval-stem-anchor");
+  popup._svalStemFace?.removeAttribute("sval-stem-anchor");
   popup.setAttribute("sval-stem", "");
   popup.removeAttribute("sval-stem-pending");
   clearShape(popup);
@@ -575,6 +620,8 @@ function detach(popup) {
   showFace(popup, null);
   const button = popup._svalStemButton;
   popup._svalStemButton = null;
+  popup._svalStemFace?.removeAttribute("sval-stem-anchor");
+  popup._svalStemFace = null;
   popup._svalStemMargins = null;
   popup._svalStemTab = null;
   popup._svalStemObserver?.disconnect();
@@ -587,10 +634,7 @@ function detach(popup) {
   ) ?? []) {
     path.removeAttribute("d");
   }
-  if (button) {
-    button.removeAttribute("sval-stem");
-    faceOf(button).removeAttribute("sval-stem-anchor");
-  }
+  button?.removeAttribute("sval-stem");
   popup.removeAttribute("sval-stem");
   popup.removeAttribute("sval-stem-pending");
   clearShape(popup);
@@ -1127,7 +1171,7 @@ function place(popup, traceOnly = false) {
     return false;
   }
   const win = button.documentGlobal;
-  const faceEl = faceOf(button);
+  const faceEl = popup._svalStemFace;
   const pill = faceEl.getBoundingClientRect();
   const face = {
     left: win.mozInnerScreenX + pill.left,
@@ -1466,6 +1510,7 @@ function onShowing(event) {
   const side = sideOf(popup);
   const across = side === "top" || side === "bottom";
   popup._svalStemButton = button;
+  popup._svalStemFace = faceEl;
   const drop = {
     bottom: face.bottom - anchor.bottom,
     top: anchor.top - face.top,
@@ -1473,6 +1518,15 @@ function onShowing(event) {
     left: anchor.left - face.left,
   }[side];
   popup.style.setProperty("--sval-stem-drop", `${Math.max(0, drop)}px`);
+  // Gecko lines the popover up with its anchor, which can be the circle
+  // inside the face, so it reaches past the anchor at each end by as much as
+  // the face does, and the face's edges and the content's meet as they do
+  // for a face that is its own anchor.
+  const [start, end] = across
+    ? [anchor.left - face.left, face.right - anchor.right]
+    : [anchor.top - face.top, face.bottom - anchor.bottom];
+  popup.style.setProperty("--sval-stem-wide-start", `${Math.max(0, start)}px`);
+  popup.style.setProperty("--sval-stem-wide-end", `${Math.max(0, end)}px`);
   popup.style.setProperty(
     "--sval-stem-face-h",
     `${across ? face.height : face.width}px`

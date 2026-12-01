@@ -1002,3 +1002,88 @@ add_task(async function a_set_brings_back_only_its_own_buttons() {
     }
   }
 });
+
+/**
+ * Opens the extensions menu and returns the face its stem grows from, and
+ * the look of the button's circle meanwhile, then closes it.
+ *
+ * @returns {Promise<{face: Element, circleFill: string}>}
+ */
+async function extensionsMenuFace() {
+  const button = document.getElementById(EXTENSIONS_BUTTON_ID);
+  await TestUtils.waitForCondition(
+    () => button.checkVisibility(),
+    "the extensions button showing"
+  );
+  const panel = gUnifiedExtensions.panel;
+  const shown = BrowserTestUtils.waitForPopupEvent(panel, "shown");
+  EventUtils.synthesizeMouseAtCenter(button, {});
+  await within(shown, 10_000, "the extensions menu opening");
+  const face = document.querySelector("[sval-stem-anchor]");
+  const circle = button.querySelector(".toolbarbutton-icon");
+  // The circle's hover look fades out (`sval-header.css`).
+  await within(
+    Promise.all(circle.getAnimations().map(a => a.finished)),
+    10_000,
+    "the circle's look settling"
+  );
+  const circleFill = getComputedStyle(circle).backgroundColor;
+  const hidden = BrowserTestUtils.waitForPopupEvent(panel, "hidden");
+  panel.hidePopup();
+  await within(hidden, 10_000, "the extensions menu closing");
+  return { face, circleFill };
+}
+
+add_task(async function a_lone_buttons_menu_grows_from_its_whole_pill() {
+  const button = document.getElementById(EXTENSIONS_BUTTON_ID);
+  const layouts = [
+    ["the header", false, null],
+    ["the panel's rows", true, 279],
+    ["the column", true, 48],
+  ];
+  for (const [name, inPanel, width] of layouts) {
+    await toolbarInPanel(inPanel);
+    if (width) {
+      SvalPanel._setPanelWidth(width);
+      atTaskEnd(() => SvalPanel._setPanelWidth(null));
+      await TestUtils.waitForCondition(
+        () =>
+          document
+            .getElementById(PANEL_TOOLBAR_ID)
+            .hasAttribute("sval-column") ===
+          (width === 48),
+        `the panel's ${name}`
+      );
+    }
+    const { face, circleFill } = await extensionsMenuFace();
+    Assert.ok(face?.contains(button), `in ${name}, the pill around it`);
+    Assert.equal(
+      Math.round(face.getBoundingClientRect().height),
+      36,
+      `in ${name}, the whole 36px pill`
+    );
+    Assert.equal(
+      circleFill,
+      "rgba(0, 0, 0, 0)",
+      `in ${name}, the circle inside draws nothing of its own`
+    );
+  }
+});
+
+add_task(async function a_shared_pills_button_grows_its_menu_from_its_circle() {
+  await toolbarInPanel(false);
+  const extension = ExtensionTestUtils.loadExtension({
+    manifest: {
+      browser_specific_settings: { gecko: { id: "shared@sval.test" } },
+      browser_action: { default_area: "navbar", default_title: "Shared" },
+    },
+    useAddonManager: "temporary",
+  });
+  await extension.startup();
+  atTaskEnd(() => extension.unload());
+  const { face } = await extensionsMenuFace();
+  Assert.ok(
+    face?.classList.contains("toolbarbutton-icon"),
+    "beside a pinned extension, the button's circle"
+  );
+});
