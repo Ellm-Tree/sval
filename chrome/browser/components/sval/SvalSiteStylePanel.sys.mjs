@@ -291,6 +291,7 @@ class StylePanel {
       // gives presses to (`nsCocoaWindow::SetInputRegion`).
       return (
         target === body ||
+        target === body?.firstElementChild ||
         (!!target.closest?.(".sval-style-head") &&
           !target.closest(".sval-scope, button"))
       );
@@ -460,19 +461,27 @@ class StylePanel {
     const at = this.scopeAt(scope);
     this.panel.dataset.scope = at;
     const values = { ...this.draft };
+    // The buttons stand below what scrolls. Drawn over it, they would need
+    // a fill of their own, which a see-through window's panel lays over
+    // its own fill, a shade apart.
     const body = htmlElement(
       doc,
       "div",
-      {
-        className: "sval-prot-body sval-site-menu sval-style",
-        // It scrolls, which would make it a stop of its own in the tab
-        // order, ahead of the controls the focus moves into as it opens.
-        tabIndex: -1,
-      },
-      ...this.head(scope, at),
-      this.colorSection(scope, values),
-      this.themeSection(scope, values),
-      this.fontSection(scope, values),
+      { className: "sval-prot-body sval-site-menu sval-style" },
+      htmlElement(
+        doc,
+        "div",
+        {
+          className: "sval-style-scroll",
+          // It scrolls, which would make it a stop of its own in the tab
+          // order, ahead of the controls the focus moves into as it opens.
+          tabIndex: -1,
+        },
+        ...this.head(scope, at),
+        this.colorSection(scope, values),
+        this.themeSection(scope, values),
+        this.fontSection(scope, values)
+      ),
       this.footer()
     );
     const focused = this.panel.querySelector(":focus")?.id;

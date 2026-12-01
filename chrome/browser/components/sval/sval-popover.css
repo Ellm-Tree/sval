@@ -175,5 +175,18 @@ panel[sval-popover][type="arrow"] {
     @media not (-moz-platform: macos) {
       --panel-border-radius: 0px;
     }
+
+    /* A popover with no stem keeps the window's own backdrop, which macOS
+       clips to a menu's corner (`GetMenuCornerRadius`, `nsCocoaWindow.mm`):
+       its content takes the same corner, or the backdrop cuts its own. */
+    @media (-moz-platform: macos) {
+      &:not([sval-stem]) {
+        --panel-border-radius: 6px;
+
+        @media (-moz-mac-tahoe-theme) {
+          --panel-border-radius: 12px;
+        }
+      }
+    }
   }
 }
