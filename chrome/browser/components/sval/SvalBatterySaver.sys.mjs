@@ -25,6 +25,7 @@
 import { SvalLog } from "moz-src:///browser/components/sval/SvalLog.sys.mjs";
 import { htmlElement } from "moz-src:///browser/components/sval/SvalDom.sys.mjs";
 import { SvalPopover } from "moz-src:///browser/components/sval/SvalPopover.sys.mjs";
+import { CustomizableUI } from "moz-src:///browser/components/customizableui/CustomizableUI.sys.mjs";
 
 export const MODE_PREF = "browser.sval.batterySaver.mode";
 
@@ -358,7 +359,8 @@ export const SvalBatterySaver = {
   },
 
   /**
-   * Opens the popover under the button, or closes it if it is open.
+   * Opens the popover under the button, or under » while the button is in
+   * its panel, or closes it if it is open.
    *
    * @param {Window} win
    * @param {object} [options]
@@ -376,7 +378,10 @@ export const SvalBatterySaver = {
       return;
     }
     handle.focusOff = focus;
-    handle.openFrom(button, "bottomright topright");
+    handle.openFrom(
+      CustomizableUI.getWidget(BUTTON_ID).forWindow(win).anchor,
+      "bottomright topright"
+    );
   },
 
   /**

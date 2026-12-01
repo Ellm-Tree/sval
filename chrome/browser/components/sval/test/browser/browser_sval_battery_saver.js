@@ -189,6 +189,69 @@ add_task(async function the_button_shows_while_on_and_turns_it_off() {
   Assert.ok(button.hidden, "and the button went");
 });
 
+add_task(async function the_button_opens_its_popover_from_more_tools() {
+  const battery = standInBattery(true);
+  await useMode("unplugged");
+  battery.plug(false);
+  const { IN_PANEL_PREF, SET_AREAS } = ChromeUtils.importESModule(
+    "moz-src:///browser/components/sval/SvalHeader.sys.mjs"
+  );
+  await within(SvalPanel.started, 10_000, "the panel's startup");
+  // Firefox marks Home as taken out of `#nav-bar` once it moves
+  // (`BrowserUsageTelemetry`), which the task puts back.
+  await SpecialPowers.pushPrefEnv({
+    set: [
+      [IN_PANEL_PREF, true],
+      ["browser.engagement.home-button.has-removed", false],
+    ],
+  });
+  atTaskEnd(() => SpecialPowers.popPrefEnv());
+  await TestUtils.waitForCondition(
+    () =>
+      Object.values(SET_AREAS).includes(
+        CustomizableUI.getPlacementOfWidget(BUTTON_ID)?.area
+      ),
+    "the button in the panel"
+  );
+  // The column keeps no button that may leave, so Battery Saver's is in
+  // the More tools menu.
+  SvalPanel._setPanelWidth(48);
+  atTaskEnd(() => SvalPanel._setPanelWidth(null));
+  const button = document.getElementById(BUTTON_ID);
+  await TestUtils.waitForCondition(
+    () => button.hasAttribute("overflowedItem"),
+    "the button in More tools"
+  );
+
+  const more = document.getElementById("sval-panel-overflow-button");
+  // The column draws » in a task of its own (`SvalPanelToolbar`'s `fit`).
+  await TestUtils.waitForCondition(
+    () =>
+      document
+        .getElementById("sval-panel-toolbar")
+        .hasAttribute("sval-column") && more.checkVisibility(),
+    "» showing in the column"
+  );
+  const list = document.getElementById("widget-overflow");
+  const listShown = BrowserTestUtils.waitForPopupEvent(list, "shown");
+  EventUtils.synthesizeMouseAtCenter(more, {});
+  await within(listShown, 10_000, "More tools opening");
+  const shown = BrowserTestUtils.waitForEvent(
+    document.getElementById("mainPopupSet"),
+    "popupshown",
+    false,
+    event => event.target.id === PANEL_ID
+  );
+  EventUtils.synthesizeMouseAtCenter(button, {});
+  await within(shown, 10_000, "the Battery Saver popover opening");
+  const panel = document.getElementById(PANEL_ID);
+  // More tools closes as its item is chosen, so the popover grows from ».
+  Assert.equal(panel.anchorNode, more, "it opens from »");
+  const hidden = BrowserTestUtils.waitForPopupEvent(panel, "hidden");
+  panel.hidePopup();
+  await within(hidden, 10_000, "the popover closing");
+});
+
 add_task(async function the_popover_links_to_the_setting() {
   const battery = standInBattery(false);
   await useMode("unplugged");
