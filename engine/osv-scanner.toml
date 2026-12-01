@@ -35,3 +35,14 @@ reason = "crypto-bigint 0.5 is the arithmetic of elliptic-curve's NIST curves. T
 [[IgnoredVulns]]
 id = "RUSTSEC-2026-0374"
 reason = "basic-toml is unmaintained. The lockfile holds it as askama's optional parser for uniffi's cli feature, which no engine feature enables, so it is never compiled."
+
+# curve25519-dalek 4.1.3 comes in through voprf, which privacypass's pinned
+# revision needs at 4.x. The advisory's bug is in the AVX-512 backend, which
+# 4.x selects only when built with a nightly compiler and run on an AVX-512
+# CPU. The engine builds with the stable toolchain rust-toolchain.toml pins,
+# for wasm32 and Apple arm64. The entry goes when privacypass accepts
+# curve25519-dalek 5.1.
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0620"
+reason = "The bug is in curve25519-dalek's AVX-512 backend, which 4.1.3 uses only when built with nightly Rust. The engine builds with stable Rust for wasm32 and Apple arm64, so it runs the serial backend."
