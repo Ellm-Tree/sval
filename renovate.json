@@ -109,6 +109,23 @@
         "minor"
       ],
       "automerge": false
+    },
+    {
+      "description": "A crate update changes the third-party notices Sval ships, and CI fails until they are regenerated, so each Rust branch rewrites them once its upgrades land.",
+      "matchManagers": [
+        "cargo"
+      ],
+      "postUpgradeTasks": {
+        "commands": [
+          "python3 scripts/generate-app-license.py",
+          "python3 scripts/generate-app-license.py --ios"
+        ],
+        "fileFilters": [
+          "chrome/browser/base/content/overrides/app-license.html",
+          "mobile/ios/Licenses.json"
+        ],
+        "executionMode": "branch"
+      }
     }
   ],
   "customManagers": [
