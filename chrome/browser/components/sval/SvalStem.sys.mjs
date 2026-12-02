@@ -1490,9 +1490,20 @@ function onShowing(event) {
     return;
   }
   const button = buttonOf(popup);
-  if (!button) {
-    return;
+  if (button) {
+    attach(popup, button);
   }
+}
+
+/**
+ * Joins `popup` to `button`: picks the face, makes room for the stem and
+ * marks both, as the popover opens or when what is drawn around an open
+ * one's button changes ({@link SvalStem.refit}).
+ *
+ * @param {Element} popup
+ * @param {Element} button
+ */
+function attach(popup, button) {
   detach(popup);
   const win = popup.documentGlobal;
   const faceEl = faceOf(button);
@@ -1546,8 +1557,9 @@ function onShowing(event) {
   if (!popup.hasAttribute("followanchor")) {
     popup.setAttribute("followanchor", "true");
   }
-  // Unseen until placed, so its first paint is where it stays.
-  if (outlineOf(popup)) {
+  // Unseen until placed, so its first paint is where it stays. An open
+  // popover that is joined again stays seen while it is placed again.
+  if (outlineOf(popup) && popup.state !== "open") {
     popup.setAttribute("sval-stem-pending", "");
   }
   button.setAttribute("sval-stem", side);
@@ -1701,6 +1713,26 @@ export const SvalStem = {
       },
       true
     );
+  },
+
+  /**
+   * Joins an open popover to its button again where the face it grows from
+   * is no longer the one {@link faceOf} reads, as when a button is added
+   * beside its button and the pill the button stood alone in takes it in.
+   *
+   * @param {Element} popup
+   */
+  refit(popup) {
+    const button = popup._svalStemButton;
+    if (
+      !button ||
+      popup.state !== "open" ||
+      faceOf(button) === popup._svalStemFace
+    ) {
+      return;
+    }
+    attach(popup, button);
+    place(popup);
   },
 
   /**

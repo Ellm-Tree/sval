@@ -469,8 +469,8 @@ do.
 - **Pin extensions from the extensions menu.** Pin an extension's button to
   the toolbar from the extensions menu, in the Workspaces you choose.
 - **Keep an extension to some Workspaces.** On an extension's page in
-  Settings, you choose the Workspaces the extension is available in.
-  Anywhere else, the extension can't read or change your tabs' pages, and
+  Settings, you choose the Workspaces the extension is available in, one
+  at a time or with Select all and Deselect all. Anywhere else, the extension can't read or change your tabs' pages, and
   you won't see its button or menu items.
 
 ## Agents

@@ -19,6 +19,10 @@ const { SvalExtensionWorkspaces } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalExtensionWorkspaces.sys.mjs"
 );
 
+const { Management } = ChromeUtils.importESModule(
+  "resource://gre/modules/Extension.sys.mjs"
+);
+
 const { SvalMenu } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalMenu.sys.mjs"
 );
@@ -258,6 +262,58 @@ add_task(async function test_pin_shows_in_its_workspaces() {
     SvalExtensionWorkspaces.pinScope(ID),
     null,
     "unpinning forgets the Workspaces"
+  );
+});
+
+add_task(async function test_turned_on_again_keeps_out_of_other_workspaces() {
+  await loadExtensions();
+  const { workspace } = await secondWindow();
+  gUnifiedExtensions.pinToToolbar(widgetIdOf(), true);
+  SvalExtensionWorkspaces.setAvailableIn(ID, [workspace]);
+  const node = () =>
+    CustomizableUI.getWidget(widgetIdOf()).forWindow(window).node;
+  await TestUtils.waitForCondition(
+    () => node()?.hasAttribute("sval-workspace-hidden"),
+    "the button leaves this Workspace's toolbar"
+  );
+
+  const addon = await AddonManager.getAddonByID(ID);
+  await within(addon.disable(), 10_000, "the extension turning off");
+  const started = new Promise(resolve => {
+    const ready = (kind, extension) => {
+      if (extension.id === ID) {
+        Management.off("ready", ready);
+        resolve();
+      }
+    };
+    Management.on("ready", ready);
+  });
+  await within(addon.enable(), 10_000, "the extension turning on");
+  await within(started, 10_000, "the extension starting again");
+  Assert.ok(
+    node()?.hasAttribute("sval-workspace-hidden"),
+    "turned on again, it stays off this Workspace's toolbar"
+  );
+});
+
+add_task(async function test_pill_leaves_out_a_hidden_button() {
+  await loadExtensions();
+  const { workspace } = await secondWindow();
+  const button = document.getElementById("unified-extensions-button");
+  const opensPill = () =>
+    parseFloat(getComputedStyle(button).borderStartStartRadius) > 0;
+  Assert.ok(opensPill(), "with nothing pinned, the button opens the pill");
+
+  gUnifiedExtensions.pinToToolbar(widgetIdOf(), true);
+  await TestUtils.waitForCondition(
+    () => !opensPill(),
+    "a pinned button opens the pill"
+  );
+
+  SvalExtensionWorkspaces.setAvailableIn(ID, [workspace]);
+  await TestUtils.waitForCondition(
+    opensPill,
+    "with that button hidden here, the extensions button opens it again"
   );
 });
 

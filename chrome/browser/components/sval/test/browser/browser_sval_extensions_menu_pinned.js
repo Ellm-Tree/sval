@@ -198,8 +198,13 @@ add_task(async function test_pin_button_pins_and_unpins() {
   await loadExtension();
   const panel = await openMenu();
   const pinOf = () => rowsOf(panel)[0]?.querySelector(".sval-extension-pin");
+  // The menu's stem grows from the pill the extensions button stands alone
+  // in, and from the button's circle once a pinned button shares the pill.
+  const button = document.getElementById("unified-extensions-button");
+  const face = () => document.querySelector("[sval-stem-anchor]");
   Assert.equal(rowsOf(panel).length, 1, "the extension has one row");
   Assert.equal(pinOf().getAttribute("aria-pressed"), "false", "unpinned");
+  Assert.equal(face(), button, "the menu grows from the button's pill");
   pinOf().click();
   await TestUtils.waitForCondition(
     () =>
@@ -212,6 +217,10 @@ add_task(async function test_pin_button_pins_and_unpins() {
     "its row in the menu showing it pinned"
   );
   Assert.equal(rowsOf(panel).length, 1, "with one row still");
+  Assert.ok(
+    face() !== button && button.contains(face()),
+    "the open menu grows from the button's circle in the shared pill"
+  );
   Assert.ok(
     !document
       .getElementById(widgetIdOf())
@@ -230,6 +239,7 @@ add_task(async function test_pin_button_pins_and_unpins() {
     () => pinOf()?.getAttribute("aria-pressed") === "false",
     "its row showing it unpinned"
   );
+  Assert.equal(face(), button, "and from the button's own pill again");
 });
 
 add_task(async function test_row_menu_button_is_more() {

@@ -917,7 +917,7 @@
       rows.push(
         ui._sitePageRow(
           "extension-enabled",
-          this._label(enabled, "On"),
+          this._label(enabled, "Run this extension"),
           "",
           enabled
         )
@@ -1291,8 +1291,9 @@
 
     /**
      * The Workspaces the extension is available in (extension Workspaces
-     * spec §1.9), checked in a list. Every one checked is every Workspace,
-     * a Workspace made later included.
+     * spec §1.9), checked in a list under Select all and Deselect all.
+     * Every one checked is every Workspace, a Workspace made later
+     * included, and none checked is none.
      *
      * @param {object} addon
      * @returns {?Element} None before any Workspace is known.
@@ -1306,6 +1307,22 @@
       }
       const ids = offered.map(each => each.id);
       const scope = scopes.availableIn(addon.id) ?? ids;
+      const boxes = [];
+      const apply = () => {
+        const next = boxes
+          .filter(box => box.checked)
+          .map(box => box.dataset.workspace);
+        lazy.SvalExtensionSites.changeAndReload(addon.id, () =>
+          scopes.setAvailableIn(
+            addon.id,
+            next.length === ids.length ? null : next
+          )
+        ).catch(err =>
+          lazy.SvalLog.warn(
+            `an extension's Workspaces did not apply: ${lazy.SvalLog.errorName(err)}`
+          )
+        );
+      };
       // The export dialog's list of Workspaces (`export.js`): a checkbox,
       // the Workspace's emoji and its name on each line.
       const list = ui._el("ul", {
@@ -1313,29 +1330,13 @@
         ariaLabel: "Run in these Workspaces",
       });
       for (const { id, name, emoji } of offered) {
-        const on = scope.includes(id);
         const box = ui._el("sval-checkbox", {
-          checked: on,
-          // The last Workspace left can't be unchecked, so the scope never
-          // names none.
-          disabled: ui._privateWindow || (on && scope.length === 1),
-          dataset: { svalKey: `page-workspace-${id}` },
+          checked: scope.includes(id),
+          disabled: ui._privateWindow,
+          dataset: { svalKey: `page-workspace-${id}`, workspace: id },
         });
-        box.addEventListener("change", () => {
-          const next = box.checked
-            ? [...scope, id]
-            : scope.filter(each => each !== id);
-          lazy.SvalExtensionSites.changeAndReload(addon.id, () =>
-            scopes.setAvailableIn(
-              addon.id,
-              next.length === ids.length ? null : next
-            )
-          ).catch(err =>
-            lazy.SvalLog.warn(
-              `an extension's Workspaces did not apply: ${lazy.SvalLog.errorName(err)}`
-            )
-          );
-        });
+        box.addEventListener("change", apply);
+        boxes.push(box);
         list.append(
           ui._el(
             "li",
@@ -1352,11 +1353,39 @@
           )
         );
       }
+      const all = (key, label, checked) => {
+        const button = ui._el(
+          "sval-button",
+          {
+            size: "small",
+            disabled: ui._privateWindow,
+            dataset: { svalKey: key },
+          },
+          label
+        );
+        button.addEventListener("click", () => {
+          for (const box of boxes) {
+            box.checked = checked;
+          }
+          apply();
+        });
+        return button;
+      };
       return ui._sitePageRow(
         "extension-workspaces",
         "Run in these Workspaces",
         `${addon.name} can read and change the pages in your tabs only in the Workspaces you check`,
-        list
+        ui._el(
+          "div",
+          { className: "sval-ext-workspaces" },
+          ui._el(
+            "div",
+            { className: "sval-ext-workspaces-all" },
+            all("page-workspaces-all", "Select all", true),
+            all("page-workspaces-none", "Deselect all", false)
+          ),
+          list
+        )
       );
     },
 

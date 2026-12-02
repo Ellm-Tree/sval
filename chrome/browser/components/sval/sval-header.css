@@ -787,9 +787,11 @@
 }
 
 /* The extensions' pill: pinned extensions, a divider, then the extensions
-   button, which opens the pill when no pinned extension is in the row. */
-#nav-bar-customization-target > .unified-extensions-item:not(.unified-extensions-item + .unified-extensions-item),
-#nav-bar:not(:has(#nav-bar-customization-target > .unified-extensions-item)) #unified-extensions-button {
+   button, which opens the pill when no pinned extension is in the row. A
+   button its Workspace hides (`[sval-workspace-hidden]`) is not in the
+   row. */
+#nav-bar-customization-target > .unified-extensions-item:not([sval-workspace-hidden]):not(.unified-extensions-item:not([sval-workspace-hidden]) ~ *),
+#nav-bar:not(:has(#nav-bar-customization-target > .unified-extensions-item:not([sval-workspace-hidden]))) #unified-extensions-button {
   border-inline-start: 1px solid var(--sval-cluster-border);
   border-start-start-radius: 999px;
   border-end-start-radius: 999px;
@@ -802,7 +804,7 @@
   border-end-end-radius: 999px;
 }
 
-#nav-bar:has(#nav-bar-customization-target > .unified-extensions-item) #unified-extensions-button {
+#nav-bar:has(#nav-bar-customization-target > .unified-extensions-item:not([sval-workspace-hidden])) #unified-extensions-button {
   background-image: linear-gradient(var(--sval-cluster-border), var(--sval-cluster-border));
   background-size: 1px 18px;
   background-position: left center;
@@ -810,7 +812,7 @@
   padding-inline-start: 4px;
 }
 
-#nav-bar:has(#nav-bar-customization-target > .unified-extensions-item) #unified-extensions-button:-moz-locale-dir(rtl) {
+#nav-bar:has(#nav-bar-customization-target > .unified-extensions-item:not([sval-workspace-hidden])) #unified-extensions-button:-moz-locale-dir(rtl) {
   background-position: right center;
 }
 

@@ -256,6 +256,75 @@ add_task(async function an_extensions_page_changes_what_it_may_do() {
   await extension.unload();
 });
 
+add_task(async function select_all_and_deselect_all_set_its_workspaces() {
+  const { SvalExtensionWorkspaces } = ChromeUtils.importESModule(
+    "moz-src:///browser/components/sval/SvalExtensionWorkspaces.sys.mjs"
+  );
+  const extension = await installExtension();
+  atTaskEnd(() => SvalExtensionWorkspaces.setAvailableIn(ID, null));
+  const win = await within(
+    BrowserTestUtils.openNewBrowserWindow(),
+    20_000,
+    "a second window opening"
+  );
+  await within(win.SvalPanel.started, 20_000, "its panel starting");
+  const other = SvalWindowWorkspace.of(win).id;
+  atTaskEnd(async () => {
+    if (SvalPanel.nodes[other]) {
+      await removeWorkspace(other);
+    }
+  });
+  const ui = await openExtensions();
+  await openExtensionPage(ui);
+  const cards = ui.byId("sval-extension-cards");
+  const boxes = () => [
+    ...cards.querySelectorAll(
+      '[data-row="extension-workspaces"] sval-checkbox'
+    ),
+  ];
+  const button = key => cards.querySelector(`[data-sval-key="${key}"]`);
+  Assert.greaterOrEqual(boxes().length, 2, "a box per Workspace");
+  Assert.ok(
+    boxes().every(box => box.checked),
+    "every Workspace to start"
+  );
+
+  button("page-workspaces-none").click();
+  Assert.ok(
+    boxes().every(box => !box.checked),
+    "Deselect all unchecks them"
+  );
+  await TestUtils.waitForCondition(
+    () => SvalExtensionWorkspaces.availableIn(ID)?.length === 0,
+    "and keeps the extension out of every Workspace"
+  );
+  Assert.ok(
+    !SvalExtensionWorkspaces.isAvailableIn(
+      ID,
+      SvalWindowWorkspace.of(window).id
+    ),
+    "this window's Workspace included"
+  );
+
+  const box = boxes().find(each => each.dataset.workspace === other);
+  box.click();
+  await TestUtils.waitForCondition(
+    () => SvalExtensionWorkspaces.availableIn(ID)?.join() === other,
+    "checking one keeps it to that Workspace"
+  );
+
+  button("page-workspaces-all").click();
+  await TestUtils.waitForCondition(
+    () => SvalExtensionWorkspaces.availableIn(ID) === null,
+    "Select all puts it in every Workspace"
+  );
+  await TestUtils.waitForCondition(
+    () => boxes().length && boxes().every(each => each.checked),
+    "and every box shows checked"
+  );
+  await extension.unload();
+});
+
 add_task(async function remove_asks_first() {
   await installRemovable();
   const ui = await openExtensions();

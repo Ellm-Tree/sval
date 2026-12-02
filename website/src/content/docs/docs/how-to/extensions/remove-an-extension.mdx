@@ -3,6 +3,9 @@ title: Remove an extension
 description: Delete an extension and its data from Sval, or turn it off and keep it.
 ---
 
+import Since from "../../../../../components/docs/Since.astro";
+import Until from "../../../../../components/docs/Until.astro";
+
 When you remove an extension, Sval deletes the extension and its data from
 this device. If you turn the extension off instead, Sval keeps it, ready to
 turn on again.
@@ -20,9 +23,21 @@ Sval says **Removed** and the extension's name.
 
 ## Details
 
+<Until v="0.1.0-rc.12">
+
 - To keep the extension but stop it from running, turn it off. Use the
   extension's switch in the Installed list, or turn off **On** on the
   extension's page.
+
+</Until>
+
+<Since v="0.1.0-rc.12">
+
+- To keep the extension but stop it from running, turn it off. Use the
+  extension's switch in the Installed list, or turn off **Run this
+  extension** on the extension's page.
+
+</Since>
 - Removing an extension on this device doesn't remove it on your other
   devices.
 - If Sval can't remove an extension, the extension's page has no Remove

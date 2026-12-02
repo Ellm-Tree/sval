@@ -5,9 +5,10 @@
  * The Workspaces each extension is available in, and the Workspaces its
  * pinned button shows in (extension Workspaces spec §1, §2). Each scope is a
  * synced pref per extension holding a JSON list of Workspace ids. No pref is
- * every Workspace. A Workspace the tree no longer holds counts for nothing,
- * and a scope left with none is every Workspace, as a pin's "Show in" is
- * (`showsIn`).
+ * every Workspace, and an empty list, which only the extension's own scope
+ * holds, is none. A Workspace the tree no longer holds counts for nothing,
+ * and a scope whose every Workspace is gone is every Workspace, as a pin's
+ * "Show in" is (`showsIn`).
  */
 
 import { CustomizableUI } from "moz-src:///browser/components/customizableui/CustomizableUI.sys.mjs";
@@ -16,6 +17,7 @@ const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
   BrowserWindowTracker: "resource:///modules/BrowserWindowTracker.sys.mjs",
   PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
+  SvalStem: "moz-src:///browser/components/sval/SvalStem.sys.mjs",
   SvalWindowWorkspace:
     "moz-src:///browser/components/sval/SvalWindowWorkspace.sys.mjs",
   homeOf: "moz-src:///browser/components/sval/SvalAgentTabRegistry.sys.mjs",
@@ -38,6 +40,13 @@ let started = false;
 export const WORKSPACE_MARK = "%";
 
 /**
+ * The entry of an extension available in no Workspace: it names a
+ * Workspace no tab is in, since a Workspace's id never holds "/", and a tab
+ * of no Workspace matches the bare mark.
+ */
+const NO_WORKSPACE = `${WORKSPACE_MARK}/`;
+
+/**
  * @param {string} pref
  * @returns {string[]|null} The ids the pref holds, or null for no pref or a
  *   value that is not a list of strings.
@@ -54,14 +63,30 @@ function readList(pref) {
 
 /**
  * @param {string} pref
- * @param {string[]|null} ids Null or empty clears the pref.
+ * @param {string[]|null} ids Null clears the pref, and so does an empty list
+ *   unless `keepEmpty`.
+ * @param {boolean} [keepEmpty]
  */
-function writeList(pref, ids) {
-  if (ids?.length) {
+function writeList(pref, ids, keepEmpty = false) {
+  if (ids && (ids.length || keepEmpty)) {
     Services.prefs.setStringPref(pref, JSON.stringify([...new Set(ids)]));
   } else {
     Services.prefs.clearUserPref(pref);
   }
+}
+
+/**
+ * The browser action's `id` is its toolbar button's widget id. Its `widget`
+ * is set only once `CustomizableUI.createWidget` returns, after the
+ * listeners have heard the button made and placed, so an extension turned
+ * on again has none while they run.
+ *
+ * @param {Window} win A browser window.
+ * @param {WebExtensionPolicy} policy
+ * @returns {?string} The widget id of the extension's toolbar button.
+ */
+function widgetIdOf(win, policy) {
+  return win?.gUnifiedExtensions?.browserActionFor(policy)?.id ?? null;
 }
 
 /**
@@ -72,9 +97,7 @@ function writeList(pref, ids) {
 function extensionOfWidget(widgetId) {
   const win = Services.wm.getMostRecentWindow("navigator:browser");
   for (const policy of WebExtensionPolicy.getActiveExtensions()) {
-    if (
-      win?.gUnifiedExtensions?.browserActionFor(policy)?.widget?.id === widgetId
-    ) {
+    if (widgetIdOf(win, policy) === widgetId) {
       return policy.id;
     }
   }
@@ -102,12 +125,12 @@ function userNodes() {
 /**
  * @param {string[]|null} scope
  * @returns {string[]|null} `scope` without the Workspaces the tree no longer
- *   holds, null for every Workspace. Before any tree is read, the scope as
- *   saved.
+ *   holds, null for every Workspace and empty for none. Before any tree is
+ *   read, the scope as saved.
  */
 function live(scope) {
   if (!scope?.length) {
-    return null;
+    return scope;
   }
   const nodes = userNodes();
   if (!nodes) {
@@ -174,7 +197,8 @@ export const SvalExtensionWorkspaces = {
 
   /**
    * Hides each extension's toolbar button in `win` that its scope or its
-   * pin's scope leaves out of the Workspace `win` shows (spec §1.5, §2.4).
+   * pin's scope leaves out of the Workspace `win` shows (spec §1.5, §2.4),
+   * and joins an open extensions menu to the pill as it then stands.
    * The placement stays CustomizableUI's, the same in every window, so the
    * button is hidden by an attribute of Sval's that CustomizableUI never
    * touches.
@@ -188,7 +212,7 @@ export const SvalExtensionWorkspaces = {
     }
     const ws = this.workspaceOfWindow(win);
     for (const policy of WebExtensionPolicy.getActiveExtensions()) {
-      const widgetId = extensions.browserActionFor(policy)?.widget?.id;
+      const widgetId = widgetIdOf(win, policy);
       const node =
         widgetId && CustomizableUI.getWidget(widgetId)?.forWindow(win)?.node;
       if (!node) {
@@ -200,6 +224,12 @@ export const SvalExtensionWorkspaces = {
         ? this.pinShowsIn(policy.id, ws)
         : this.isAvailableIn(policy.id, ws);
       node.toggleAttribute("sval-workspace-hidden", !shows);
+    }
+    // A button shown, hidden, pinned or unpinned beside the extensions
+    // button changes the pill its open menu's stem grows from.
+    const panel = extensions._panel;
+    if (panel?.state === "open") {
+      lazy.SvalStem.refit(panel);
     }
   },
 
@@ -254,7 +284,7 @@ export const SvalExtensionWorkspaces = {
   /**
    * @param {string} id An extension's id.
    * @returns {string[]|null} The Workspaces it is available in, null for
-   *   every Workspace.
+   *   every Workspace and empty for none.
    */
   availableIn(id) {
     return live(readList(AVAILABLE_BRANCH + id));
@@ -273,21 +303,25 @@ export const SvalExtensionWorkspaces = {
 
   /**
    * @param {string} id
-   * @param {string[]|null} scope Null for every Workspace.
+   * @param {string[]|null} scope Null for every Workspace, empty for none.
    */
   setAvailableIn(id, scope) {
-    writeList(AVAILABLE_BRANCH + id, scope);
+    writeList(AVAILABLE_BRANCH + id, scope, true);
   },
 
   /**
    * @param {string} id
    * @returns {string[]} The entries the extension's policy holds for its
    *   scope (`blockedSites`): one per Workspace it is available in, none
-   *   for every Workspace. Gecko refuses it in a tab whose Workspace has no
-   *   entry when there is one.
+   *   for every Workspace, `NO_WORKSPACE` for none. Gecko refuses it in a
+   *   tab whose Workspace has no entry when there is one.
    */
   policyEntries(id) {
-    return (this.availableIn(id) ?? []).map(ws => WORKSPACE_MARK + ws);
+    const scope = this.availableIn(id);
+    if (scope && !scope.length) {
+      return [NO_WORKSPACE];
+    }
+    return (scope ?? []).map(ws => WORKSPACE_MARK + ws);
   },
 
   /**
