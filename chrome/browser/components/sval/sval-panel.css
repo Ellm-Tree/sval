@@ -165,6 +165,37 @@
   display: none;
 }
 
+/* A popup with no address, such as an extension's prompt, keeps the row
+ * its window buttons sit in and shows its page's title there
+ * (`SvalWindow` `mountPopupTitle`). */
+#sval-popup-title {
+  display: none;
+}
+
+:root[chromehidden~="toolbar"][chromehidden~="location"] {
+  /* The row holds no controls, only the window buttons and the title. */
+  #nav-bar {
+    display: flex;
+    /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
+    min-height: 38px;
+  }
+
+  #nav-bar-customization-target {
+    display: none;
+  }
+
+  #sval-popup-title {
+    display: flex;
+    flex: 1;
+    align-self: center;
+    margin-inline: var(--space-small);
+    /* The address field's size (`.urlbar-input`). */
+    /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
+    font-size: 14px;
+    font-weight: var(--font-weight-semibold);
+  }
+}
+
 /* ---------------------------------------------------------------- panel */
 
 /* The line that closes a section of the panel: under New tab and New group,

@@ -472,6 +472,9 @@ do.
   Settings, you choose the Workspaces the extension is available in, one
   at a time or with Select all and Deselect all. Anywhere else, the extension can't read or change your tabs' pages, and
   you won't see its button or menu items.
+- **Extension windows.** When a password manager or another extension opens
+  a small window, the window takes the color of the window you're in and
+  stays out of your Workspaces.
 
 ## Agents
 

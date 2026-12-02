@@ -236,6 +236,10 @@ Object.assign(SvalPanel, {
     const handed =
       this._modules.SvalPanelModel.takeHandedWorkspace(window) ??
       this._openerWorkspace();
+    if (!handed && !window.toolbar.visible) {
+      this._startLoose();
+      return;
+    }
     if (handed) {
       this._workspace.remember(handed);
     }
@@ -313,6 +317,25 @@ Object.assign(SvalPanel, {
     const bc = this._modules.SvalTabs.selectedBrowser(window)?.browsingContext;
     const opener = (bc?.crossGroupOpener ?? bc?.opener)?.top;
     return this._modules.workspaceOfBrowser(opener?.embedderElement) ?? null;
+  },
+
+  /**
+   * Starts a popup no page of a Workspace opened, such as an extension's
+   * passkey or sign-in prompt (`windows.create` with `type: "popup"`). It
+   * belongs to no Workspace and files no tab: the extension closes it with
+   * `windows.remove`, and a closed window's tabs stay in its Workspace, so a
+   * filed tab would outlive the prompt. It wears the look of the window the
+   * user was in, the one `windows.create` places it from
+   * (`windowTracker.getTopNormalWindow`).
+   */
+  _startLoose() {
+    const parent = this._modules.BrowserWindowTracker.getTopWindow();
+    const workspace = parent && this._modules.SvalWindowWorkspace.of(parent).id;
+    if (!workspace) {
+      return;
+    }
+    const { color, transparency } = parent.SvalPanel.shownLookOf(workspace);
+    this._applyWindowTint(color, transparency);
   },
 
   /**

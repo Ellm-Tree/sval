@@ -323,6 +323,7 @@ no-undocumented-support-links.patch
 tab-permissions-survive-subframe-discard.patch
 view-menu-sval-card.patch
 tab-bar-visibility-count.patch
+popup-custom-titlebar.patch
 server-alert-error-pages.patch
 refresh-driver-inactive-timer-cap.patch
 site-style-color-engine.patch

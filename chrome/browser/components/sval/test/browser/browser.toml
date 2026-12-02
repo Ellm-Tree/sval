@@ -441,6 +441,8 @@ run-if = ["os == 'mac'"]
 
 ["browser_sval_extension_notices.js"]
 
+["browser_sval_extension_popup_window.js"]
+
 ["browser_sval_extension_sites_settings.js"]
 
 ["browser_sval_extension_update_wait.js"]

@@ -275,6 +275,29 @@ function fitSplitViewMenu(doc) {
 }
 
 /**
+ * Gives a popup with no address, such as an extension's prompt
+ * (`windows.create`), its page's title in the row its window buttons sit
+ * in, where a page's popup shows its address (`sval-panel.css`).
+ *
+ * @param {Window} win A browser window.
+ */
+function mountPopupTitle(win) {
+  if (win.toolbar.visible) {
+    return;
+  }
+  const doc = win.document;
+  const title = doc.createXULElement("label");
+  title.id = "sval-popup-title";
+  title.setAttribute("crop", "end");
+  doc.getElementById("nav-bar-customization-target").after(title);
+  win.addEventListener("TabAttrModified", event => {
+    if (event.target.selected) {
+      title.value = event.target.label;
+    }
+  });
+}
+
+/**
  * Puts the window's notification bars across the web view pane, under the
  * header and right of the panel, with Sval's stylesheet. Firefox keeps both
  * its boxes in `#notifications-toolbar`: the tab box's deck
@@ -423,6 +446,7 @@ export const SvalWindow = {
       SvalTabHoverPreview.mount(win);
     }
     mountNotificationBars(win);
+    mountPopupTitle(win);
 
     removeBookmarksToolbar(doc);
     bindSplitViewKey(doc);

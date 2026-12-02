@@ -1,0 +1,24 @@
+Sval: draw a popup's titlebar as every other window's
+
+A popup's titlebar is drawn by Sval in the Workspace's colour, with the
+window buttons in its address row. Firefox kept the system titlebar for
+a popup holding one tab, which shows the system's grey bar above a
+tinted window.
+
+diff --git a/browser/components/tabbrowser/content/tabbrowser.js b/browser/components/tabbrowser/content/tabbrowser.js
+index 420cc1ec44..4ebeb66510 100644
+--- a/browser/components/tabbrowser/content/tabbrowser.js
++++ b/browser/components/tabbrowser/content/tabbrowser.js
+@@ -10020,10 +10020,8 @@ var TabBarVisibility = {
+     let hideTabsToolbar =
+       (isSingleTabWindow && hasSingleTab) || hasVerticalTabs;
+ 
+-    // We only want a non-customized titlebar for popups. It should not be the
+-    // case, but if a popup window contains more than one tab we re-enable
+-    // titlebar customization and display tabs.
+-    CustomTitlebar.allowedBy("non-popup", !(isPopup && hasSingleTab));
++    // Sval: a popup draws its own titlebar in its Workspace's colour, as
++    // every other Sval window does.
+ 
+     // Update the browser chrome.
+ 
