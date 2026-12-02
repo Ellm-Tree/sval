@@ -42,7 +42,7 @@ struct RootView: View {
             BrowserView()
                 .fullScreenCover(isPresented: Binding(
                     get: { model.showsSetup },
-                    set: { if !$0 { model.settingUp = false } })) {
+                    set: { if !$0 { model.settingUp = false; model.offeringDefaultBrowser = false } })) {
                     FirstRunView()
                 }
         }

@@ -35,17 +35,26 @@ final class AppModel {
     var settingUp = false {
         // Only closing setup counts as offering it: a launch with a folder,
         // or the demo's, leaves a later launch without one its first run.
-        didSet { if oldValue, !settingUp { UserDefaults.standard.set(true, forKey: Self.offeredSetupKey) } }
+        didSet {
+            guard oldValue, !settingUp, !UserDefaults.standard.bool(forKey: Self.offeredSetupKey) else { return }
+            UserDefaults.standard.set(true, forKey: Self.offeredSetupKey)
+            offeringDefaultBrowser = true
+        }
     }
+    /// Whether first run's default browser step shows. It follows the first
+    /// setup alone, however that setup ends. iOS has no call that makes an
+    /// app the default browser, so the step opens Sval's page in Settings.
+    var offeringDefaultBrowser = false
     private static let offeredSetupKey = "offeredSetup"
     /// Setup asked for from Settings, which opens once the sheet Settings
     /// is in has gone: one presentation can't open over another.
     var setUpRequested = false
     /// Whether setup shows over the browser: while the user has it open, on
-    /// a folder chosen and not yet synced, and on the Workspaces arriving
-    /// after a join.
+    /// a folder chosen and not yet synced, on the Workspaces arriving
+    /// after a join, and on the default browser step that ends first run.
     var showsSetup: Bool {
-        welcoming || stage == .start || stage == .join || (settingUp && stage == .chooseFolder)
+        welcoming || offeringDefaultBrowser || stage == .start || stage == .join
+            || (settingUp && stage == .chooseFolder)
     }
     /// The tree as of the last refresh, with a box for each row.
     let treeStore = TreeStore()
@@ -199,6 +208,7 @@ final class AppModel {
             stage = source == nil ? .chooseFolder : (secrets.syncKey() == nil || keyUnconfirmed ? .join : .ready)
         }
         settingUp = stage == .chooseFolder && !UserDefaults.standard.bool(forKey: Self.offeredSetupKey)
+        offeringDefaultBrowser = LaunchOption.given("-svalOfferDefaultBrowser")
         browser = Browser(model: self, blocker: edges.blocker(), states: PageStates(directory: edges.pageStates))
         KagiPrivacyPass.shared.start()
         observers.append(NotificationCenter.default.addObserver(

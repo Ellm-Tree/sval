@@ -9,6 +9,7 @@ struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.appearance) private var scheme
     @Environment(\.sheetTint) private var sheetTint
+    @Environment(\.openURL) private var openURL
     /// Closes the sheet Settings was pushed onto.
     var onDone: (() -> Void)?
     @State private var leaving = false
@@ -76,6 +77,18 @@ struct SettingsView: View {
                 .listRowBackground(theme.cell)
                 Section {
                     Button("Clear Browsing Data…") { clearing = true }
+                }
+                .listRowBackground(theme.cell)
+                Section {
+                    // iOS lets only the user choose the default browser, on
+                    // Sval's page in Settings.
+                    Button("Open iOS Settings") {
+                        if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
+                    }
+                } header: {
+                    caption("Default Browser")
+                } footer: {
+                    footnote("In iOS Settings, tap Default Browser App, then Sval, so links you tap in other apps open in Sval.")
                 }
                 .listRowBackground(theme.cell)
                 if model.stage == .ready {

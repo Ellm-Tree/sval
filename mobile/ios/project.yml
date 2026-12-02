@@ -44,6 +44,13 @@ targets:
     dependencies:
       - framework: Generated/SvalEngine.xcframework
         embed: false
+    # iOS lists only an app holding this entitlement under Default Browser
+    # App. The App Store build takes its entitlements from the signing
+    # step's own list, so this covers builds Xcode signs.
+    entitlements:
+      path: Generated/Sval.entitlements
+      properties:
+        com.apple.developer.web-browser: true
     # Keys the build settings can't set. XcodeGen writes this file from here.
     info:
       path: Generated/Info.plist

@@ -26,11 +26,15 @@ struct FirstRunView: View {
             GeometryReader { geometry in
                 ScrollView {
                     Group {
-                        switch model.stage {
-                        case .chooseFolder: FolderSteps()
-                        case .start: StartStep()
-                        case .join: CodeStep()
-                        case .ready: ArrivalStep()
+                        if model.offeringDefaultBrowser, !model.welcoming {
+                            DefaultBrowserStep()
+                        } else {
+                            switch model.stage {
+                            case .chooseFolder: FolderSteps()
+                            case .start: StartStep()
+                            case .join: CodeStep()
+                            case .ready: ArrivalStep()
+                            }
                         }
                     }
                     .frame(minHeight: geometry.size.height)
@@ -957,6 +961,48 @@ private struct ArrivalStep: View {
         }
         .frame(minHeight: RowMetrics.chooser)
         .accessibilityElement(children: .combine)
+    }
+}
+
+// MARK: The default browser
+
+/// First run's last step. iOS lets only the user choose the default
+/// browser, in Settings › Apps › Sval › Default Browser App, so Open
+/// Settings takes them to Sval's page there.
+private struct DefaultBrowserStep: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.openURL) private var openURL
+
+    var body: some View {
+        VStack(spacing: 0) {
+            VStack(spacing: 28) {
+                Image("app-icon")
+                    .resizable()
+                    .frame(width: 112, height: 112)
+                    .clipShape(.rect(cornerRadius: 26))
+                    .shadow(color: Color(hex: Palette.neon, opacity: 0.35), radius: 30)
+                    .accessibilityHidden(true)
+                FirstRunStyle.headline("Make Sval your default browser.", size: 40)
+                    .multilineTextAlignment(.center)
+                    .accessibilityAddTraits(.isHeader)
+                Text("In iOS Settings, tap Default Browser App, then Sval, so links you tap in other apps open in Sval.")
+                    .font(.system(.body))
+                    .foregroundStyle(FirstRunStyle.lead)
+                    .multilineTextAlignment(.center)
+            }
+            .frame(maxHeight: .infinity)
+            VStack(spacing: 14) {
+                FirstRunStyle.primary("Open Settings") {
+                    model.offeringDefaultBrowser = false
+                    if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
+                }
+                Button("Not Now") { model.offeringDefaultBrowser = false }
+                    .foregroundStyle(FirstRunStyle.cyan)
+                    .frame(minHeight: RowMetrics.target)
+            }
+        }
+        .padding(.horizontal, 28)
+        .padding(.bottom, FirstRunStyle.side)
     }
 }
 

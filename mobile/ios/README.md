@@ -231,6 +231,8 @@ the scheme's arguments in Xcode.
 - `-svalDemo`: opens the demo, with its stand-in folder and sample
   Workspaces. `-svalDemoFresh` starts it over. `-svalDemoJoin` opens on
   setup's pairing code, and `-svalDemoStart` opens on starting a new sync.
+- `-svalOfferDefaultBrowser`: opens on first run's default browser step,
+  over the browser as it stands, folder and sync included.
 - `-svalPageDiagnostics`: logs each page's media, scripts, and Picture in
   Picture.
 - `-svalNoBlocking`: turns off ad and tracker blocking. Use it to tell

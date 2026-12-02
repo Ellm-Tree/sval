@@ -1001,6 +1001,26 @@ final class WalkthroughTests: XCTestCase {
         shot("setup-server")
     }
 
+    /// First run ends on the default browser step, however setup ends, and
+    /// the step shows on the first setup alone.
+    func testFirstRunOffersDefaultBrowser() {
+        app.terminate()
+        app.launchArguments = []
+        app.launch()
+        let notNow = app.buttons["Not Now"]
+        XCTAssertTrue(notNow.waitForExistence(timeout: 30), "setup's welcome shows")
+        notNow.tap()
+        XCTAssertTrue(app.buttons["Open Settings"].waitForExistence(timeout: 10), "the default browser step shows")
+        sleep(1)
+        shot("setup-default-browser")
+        app.buttons["Not Now"].tap()
+        waitForBar()
+        app.terminate()
+        app.launch()
+        waitForBar()
+        XCTAssertFalse(app.buttons["Open Settings"].exists, "a later launch skips the step")
+    }
+
     /// The ••• menu's List and Grid, and the grid in a Workspace with a
     /// group, after a tab has left the front and has a picture.
     func testGridLayout() {

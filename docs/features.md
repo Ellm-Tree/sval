@@ -238,6 +238,10 @@ do.
   another app on your iPhone could open that link.
 - **Rearrange tabs in the grid.** Hold and drag a card to move it, or drop it
   on another card to make a group or a Split.
+- **Default browser.** Links you tap in other apps open in Sval once you
+  make Sval your default browser. When you first set up Sval, or later from
+  Settings › Default Browser, a button opens Sval's page in iOS Settings,
+  where you tap Default Browser App, then Sval.
 
 ## Sync
 
