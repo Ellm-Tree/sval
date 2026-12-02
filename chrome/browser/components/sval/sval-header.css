@@ -551,6 +551,12 @@
     mask: radial-gradient(circle, transparent 12px, #000 12.5px);
   }
 
+  /* Firefox hides the glyph while the ring shows (`indicator.css`); the
+     ring's 24px hole holds it. */
+  &[progress]:not([notification]) > .toolbarbutton-badge-stack > #downloads-indicator-anchor > #downloads-indicator-icon {
+    visibility: visible;
+  }
+
   &[attention="success"] > .toolbarbutton-badge-stack {
     & > #downloads-indicator-anchor > #downloads-indicator-icon {
       fill: var(--sval-dl-accent);
