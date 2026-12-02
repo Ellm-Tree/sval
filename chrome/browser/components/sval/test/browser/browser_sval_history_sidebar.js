@@ -23,6 +23,10 @@ const { SvalHistorySync, CLEAR_SCOPE_ID, CLEAR_SCOPE_NOTE_ID, FORGET_NOTE_ID } =
     "moz-src:///browser/components/sval/SvalHistorySync.sys.mjs"
   );
 
+const { IN_PANEL_PREF } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/sval/SvalHeader.sys.mjs"
+);
+
 const SITE_PAGE = "https://example.com/history-a";
 
 /**
@@ -228,6 +232,35 @@ add_task(async function the_sidebar_opens_opposite_the_panel() {
   settings.placement = original;
   SvalPanel._applyPlacement();
   await hideHistory();
+});
+
+add_task(async function the_sidebar_starts_as_low_as_the_page() {
+  await within(SvalPanel.started, 10_000, "the panel's startup");
+  // Firefox marks Home as taken out of `#nav-bar` once it moves
+  // (`BrowserUsageTelemetry`), which the file puts back.
+  await SpecialPowers.pushPrefEnv({
+    set: [
+      [IN_PANEL_PREF, true],
+      ["browser.engagement.home-button.has-removed", false],
+    ],
+  });
+  await TestUtils.waitForCondition(
+    () => document.documentElement.hasAttribute("sval-toolbar-in-panel"),
+    "the toolbar moving into the panel"
+  );
+  await showHistory();
+  const page = gBrowser.selectedBrowser
+    .closest(".browserSidebarContainer")
+    .getBoundingClientRect();
+  const sidebar = SidebarController.browser.getBoundingClientRect();
+  Assert.greater(page.top, 0, "the page stands below the window's top");
+  Assert.lessOrEqual(
+    Math.abs(sidebar.top - page.top),
+    2,
+    "the sidebar's top meets the page's"
+  );
+  await hideHistory();
+  await SpecialPowers.popPrefEnv();
 });
 
 add_task(async function a_site_folder_shows_its_sites_icon() {

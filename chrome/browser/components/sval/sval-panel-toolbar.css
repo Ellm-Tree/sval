@@ -225,9 +225,16 @@
 }
 
 /* With no row above it, the page keeps the gap it keeps at its sides and
-   foot from the window's top edge (`sval-header.css`, page frame). */
-:root[sval-toolbar-in-panel] #browser:has(> #sval-panel-container > #sval-panel-toolbar) > #tabbrowser-tabbox {
-  --sval-frame-top: 6px;
+   foot from the window's top edge (`sval-header.css`, page frame), and the
+   sidebar beside it starts level with the page. */
+:root[sval-toolbar-in-panel] #browser:has(> #sval-panel-container > #sval-panel-toolbar) {
+  > #tabbrowser-tabbox {
+    --sval-frame-top: 6px;
+  }
+
+  > #sidebar-box {
+    padding-block-start: 6px;
+  }
 }
 
 /* The toolbar stands above `.sval-panel`, which paints the panel's fill, so
