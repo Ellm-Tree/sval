@@ -366,6 +366,17 @@ add_task(
       "all without switching"
     );
     await closeSwitcher(menu);
+
+    for (let opened = 0; opened < 2; opened++) {
+      const again = await openSwitcher();
+      const [reopened] = switcherEntries(again, [first]);
+      Assert.equal(
+        reopened.querySelectorAll(".sval-switcher-audio").length,
+        1,
+        "each opening shows the entry's one media button"
+      );
+      await closeSwitcher(again);
+    }
   }
 );
 

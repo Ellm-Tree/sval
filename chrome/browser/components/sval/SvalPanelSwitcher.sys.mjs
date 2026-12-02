@@ -420,15 +420,18 @@ export class SvalPanelSwitcher {
     SvalMenu.fill(menu, entries, { look: "panel" });
     for (const el of menu.querySelectorAll("menu[data-workspace-id]")) {
       // Pressed without picking the workspace (`#onSwitcherMouseUp`); the
-      // submenu's media entry is the keyboard's way to it.
-      const audio = this.#window.document.createElementNS(
-        "http://www.w3.org/1999/xhtml",
-        "button"
-      );
-      audio.className = "sval-switcher-audio";
-      audio.setAttribute("tabindex", "-1");
-      audio.setAttribute("aria-hidden", "true");
-      el.append(audio);
+      // submenu's media entry is the keyboard's way to it. `SvalMenu.fill`
+      // keeps an entry's element from the last fill, button included.
+      if (!el.querySelector(":scope > .sval-switcher-audio")) {
+        const audio = this.#window.document.createElementNS(
+          "http://www.w3.org/1999/xhtml",
+          "button"
+        );
+        audio.className = "sval-switcher-audio";
+        audio.setAttribute("tabindex", "-1");
+        audio.setAttribute("aria-hidden", "true");
+        el.append(audio);
+      }
       this.#paintEntrySound(el);
     }
   }
