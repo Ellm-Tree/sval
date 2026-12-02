@@ -193,6 +193,7 @@ export const SvalSettingsRegistry = Object.freeze({
       "browser.sval.pins.quickPeekLinks",
       "browser.sval.peek.enabled",
       "browser.sval.peek.idleCloseMinutes",
+      "browser.sval.peek.warnOnReload",
       "browser.sval.siteControls.toolbarButtons",
       "browser.sval.siteStyles",
       "browser.sval.tabs.archiveRetentionDays",

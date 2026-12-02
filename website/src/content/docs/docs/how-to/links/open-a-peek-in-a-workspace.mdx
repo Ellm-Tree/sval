@@ -4,6 +4,7 @@ description: Move the page a link from another app opened in a Peek into one of 
 ---
 
 import Screenshot from "../../../../../components/Screenshot.astro";
+import Since from "../../../../../components/docs/Since.astro";
 
 When Sval is your default browser, a link you open in another app, like
 Slack, Mail, or a terminal, opens in a Peek. A Peek is a small window that
@@ -73,6 +74,15 @@ Workspace.
   history and anything you typed into it. Select **Open** to go ahead.
 - **This page can't open in Work Workspace.** To move, the page would have to load
   again in that Workspace, and this page can't. The page stays in the Peek.
+
+<Since v="0.1.0-rc.12">
+
+- **To stop the Open in Work Workspace? question,** select **Do not remind
+  me about links reloading in Isolated Workspaces** before you select
+  **Open**. To see the question again, go to Settings › Links and turn on
+  **Warn before opening Peeks in Isolated Workspaces**.
+
+</Since>
 
 ## Related pages
 

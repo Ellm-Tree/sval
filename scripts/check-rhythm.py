@@ -156,8 +156,22 @@ def changed_lines(path, base):
     )
     if tracked.returncode:
         return None
+    # A renamed file is diffed against its old name, or every line of it
+    # would count as new.
+    names = [path.name]
+    renames = subprocess.run(
+        ["git", "-C", str(path.parent), "diff", "--name-status", "-M",
+         "--diff-filter=R", "--relative", base],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    for line in renames.stdout.splitlines():
+        _, old, new = line.split("\t")
+        if new == path.name:
+            names.append(old)
     diff = subprocess.run(
-        ["git", "-C", str(path.parent), "diff", "-U0", base, "--", path.name],
+        ["git", "-C", str(path.parent), "diff", "-U0", "-M", base, "--", *names],
         capture_output=True,
         text=True,
         check=True,

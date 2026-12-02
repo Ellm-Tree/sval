@@ -13,6 +13,8 @@ scripts/lint.sh runs it.
 
 import importlib.util
 import pathlib
+import subprocess
+import tempfile
 import unittest
 
 SCRIPT = pathlib.Path(__file__).resolve().parent / "check-rhythm.py"
@@ -82,6 +84,29 @@ class Rhythm(unittest.TestCase):
             "a moment ago, with its history and its place in the group.\n"
         )
         self.assertEqual(flagged(text), [])
+
+
+class ChangedLines(unittest.TestCase):
+    def test_a_renamed_file_counts_only_its_edits(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = pathlib.Path(tmp)
+
+            def git(*args):
+                subprocess.run(
+                    ["git", "-C", tmp, "-c", "user.name=t", "-c", "user.email=t@t",
+                     *args],
+                    check=True,
+                    capture_output=True,
+                )
+
+            git("init", "-q")
+            lines = [f"Line {n} of the page, long enough to stay one." for n in range(20)]
+            (repo / "page.md").write_text("\n".join(lines) + "\n")
+            git("add", ".")
+            git("commit", "-q", "-m", "page")
+            git("mv", "page.md", "page.mdx")
+            (repo / "page.mdx").write_text("\n".join(lines + ["A new line."]) + "\n")
+            self.assertEqual(check.changed_lines(repo / "page.mdx", "HEAD"), {21})
 
 
 if __name__ == "__main__":

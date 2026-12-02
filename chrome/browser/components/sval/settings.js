@@ -317,6 +317,7 @@
         ],
         ["sval-private-delete-downloads", "browser.download.deletePrivate"],
         ["sval-peek", lazy.SvalPeek.ENABLED_PREF],
+        ["sval-peek-warn-reload", lazy.SvalPeek.WARN_RELOAD_PREF],
         ["sval-quick-peek", lazy.QUICK_PEEK_PREF],
         ["sval-pins-quick-peek", lazy.PINS_QUICK_PEEK_PREF],
         ["sval-switch-to-new-tabs", "browser.tabs.loadInBackground", true],

@@ -3,7 +3,7 @@
 
 /**
  * Settings' Links pane (link routing spec §7): the Peek's idle close
- * time, the words under its switch and the Quick Peek's, and the routing rules
+ * time and its reload warning, the words under its switch and the Quick Peek's, and the routing rules
  * (`SvalLinkRules`), which the user adds, edits, reorders and deletes here
  * and nowhere else. The two switches are bound to their prefs by
  * `SvalSettings._bindPrefSwitches`, as every switch that is one pref is.
@@ -70,6 +70,8 @@
         idleRow: byId("sval-peek-idle-row"),
         idle: byId("sval-peek-idle"),
         idleNote: byId("sval-peek-idle-note"),
+        warnRow: byId("sval-peek-warn-reload-row"),
+        warn: byId("sval-peek-warn-reload"),
         quickPeekLabel: byId("sval-quick-peek-label"),
         quickPeekNote: byId("sval-quick-peek-note"),
         add: byId("sval-link-rules-add"),
@@ -129,6 +131,8 @@
       els.idle.value = String(minutes);
       els.idle.disabled = !peekOn;
       els.idleRow.classList.toggle("sval-links-off", !peekOn);
+      els.warn.disabled = !peekOn;
+      els.warnRow.classList.toggle("sval-links-off", !peekOn);
       els.idleNote.textContent = minutes
         ? "Sval closes a Peek you haven't used for this long. Its page stays in History."
         : "Peeks stay until you close them. They still close when Sval quits.";

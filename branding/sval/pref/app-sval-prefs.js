@@ -567,6 +567,9 @@ pref("browser.sval.panel.stripFolded", false);
 // synced.
 pref("browser.sval.peek.enabled", true);
 pref("browser.sval.peek.idleCloseMinutes", 360);
+// Whether a Peek asks before its page reloads with an isolated Workspace's
+// sign-ins to open there. Synced.
+pref("browser.sval.peek.warnOnReload", true);
 // Links from other apps that open straight in a workspace (link routing,
 // link routing spec §6): a JSON list of rules, the first match winning. Empty
 // is none. Synced.

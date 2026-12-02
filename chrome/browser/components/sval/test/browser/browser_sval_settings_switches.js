@@ -32,6 +32,7 @@ const SWITCHES = [
   ],
   ["sval-private-delete-downloads", "browser.download.deletePrivate"],
   ["sval-peek", "browser.sval.peek.enabled"],
+  ["sval-peek-warn-reload", "browser.sval.peek.warnOnReload"],
   ["sval-quick-peek", "browser.sval.quickPeek.enabled"],
   ["sval-pins-quick-peek", "browser.sval.pins.quickPeekLinks"],
   ["sval-switch-to-new-tabs", "browser.tabs.loadInBackground", true],

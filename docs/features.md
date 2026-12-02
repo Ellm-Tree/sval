@@ -207,7 +207,10 @@ do.
 - **Peeks.** A link from another app, like Slack or Mail, opens in a Peek: a
   small window outside your Workspaces. Read the page and close the Peek, or
   open the page as a tab in a Workspace. A Peek you don't use closes on its
-  own, and Settings › Links sets how soon or turns Peeks off.
+  own, and Settings › Links sets how soon or turns Peeks off. Opening a
+  Peek's page in an Isolated Workspace, or in any Workspace when the Peek is
+  signed in as another one, reloads the page, so Sval warns you first. Turn
+  the warning off with the checkbox in the warning or in Settings › Links.
 - **New Peek Window.** Press ⌥⌘N (Ctrl+Alt+N on Windows and Linux), or choose
   File › New Peek Window, to open an empty Peek for something you won't keep,
   like a video call. The Peek is signed in as the Workspace you opened it

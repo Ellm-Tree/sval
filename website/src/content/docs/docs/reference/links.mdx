@@ -3,6 +3,9 @@ title: Links
 description: What each control in Settings › Links and in a Peek does.
 ---
 
+import Since from "../../../../components/docs/Since.astro";
+import Until from "../../../../components/docs/Until.astro";
+
 Settings › Links decides where your links open. It covers links from other
 apps, links in pages, and Link Docking, which sends a site's links to a
 Workspace.
@@ -17,7 +20,22 @@ Workspace.
   the time you choose. The choices are 1 hour, 6 hours, 1 day, 1 week, and
   **Never**. It starts at 6 hours. This setting is dimmed while Peeks are off.
 
+<Since v="0.1.0-rc.12">
+
+- **Warn before opening Peeks in Isolated Workspaces.** Sval asks before a
+  Peek's page reloads to open in another Workspace, which happens when that
+  Workspace is isolated or the Peek is signed in as another Workspace. This
+  setting is on by default and dimmed while Peeks are off.
+
+All three settings sync to your other devices.
+
+</Since>
+
+<Until v="0.1.0-rc.12">
+
 Both settings sync to your other devices.
+
+</Until>
 
 ## Links in pages
 

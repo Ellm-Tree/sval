@@ -78,6 +78,8 @@ ChromeUtils.defineLazyGetter(lazy, "model", () =>
 
 export const ENABLED_PREF = "browser.sval.peek.enabled";
 export const IDLE_PREF = "browser.sval.peek.idleCloseMinutes";
+/** Whether a Peek asks before its page reloads to open in another jar. */
+export const WARN_RELOAD_PREF = "browser.sval.peek.warnOnReload";
 
 /** The idle close times Settings offers, in minutes; 0 is never. */
 export const IDLE_CHOICES = Object.freeze([60, 360, 1440, 10080, 0]);
@@ -922,13 +924,22 @@ async function openInWorkspace(win, workspaceId, { newWindow = false } = {}) {
       });
       return;
     }
-    const answer = await lazy.openSvalDialog(win, {
-      title: `Open in ${title}?`,
-      body: `${why}, so this page reloads with ${title}'s sign-ins, and you may need to sign in again. The page loses its back history and anything typed into it.`,
-      primary: "Open",
-    });
-    if (!answer.ok || win.closed) {
-      return;
+    if (Services.prefs.getBoolPref(WARN_RELOAD_PREF, true)) {
+      const answer = await lazy.openSvalDialog(win, {
+        title: `Open in ${title}?`,
+        body: `${why}, so this page reloads with ${title}'s sign-ins, and you may need to sign in again. The page loses its back history and anything typed into it.`,
+        checkbox: {
+          label:
+            "Do not remind me about links reloading in Isolated Workspaces",
+        },
+        primary: "Open",
+      });
+      if (!answer.ok || win.closed) {
+        return;
+      }
+      if (answer.checked) {
+        Services.prefs.setBoolPref(WARN_RELOAD_PREF, false);
+      }
     }
   }
   const target = await showWorkspace(workspaceId, found.nodes, { newWindow });
@@ -1469,6 +1480,7 @@ let initialized = false;
 export const SvalPeek = {
   ENABLED_PREF,
   IDLE_PREF,
+  WARN_RELOAD_PREF,
   IDLE_CHOICES,
   isPeek,
   destinationChoices,

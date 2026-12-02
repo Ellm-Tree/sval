@@ -9,7 +9,8 @@
  * A Peek's page opened in an isolated workspace loads its address
  * again in that workspace's jar, whatever kind of page it is (link
  * routing spec §4): a web page, Reader View, a file and an about: page. A page that
- * could not load again there is refused before the window switches.
+ * could not load again there is refused before the window switches. The
+ * question before the reload has a box that stops it being asked again.
  */
 
 const { workspaceTitle } = ChromeUtils.importESModule(
@@ -138,6 +139,10 @@ async function pickWork(win) {
 async function openInWork(win, id) {
   const question = await pickWork(win);
   Assert.ok(
+    !question.querySelector(".sval-dialog-check sval-checkbox").checked,
+    "it offers to stop reminding, unticked"
+  );
+  Assert.ok(
     question
       .getElementById("sval-dialog-title")
       .textContent.includes(workspaceTitle("Work")),
@@ -265,4 +270,48 @@ add_task(async function a_page_that_cannot_load_again_is_refused_first() {
     home,
     "the window did not switch"
   );
+});
+
+add_task(async function ticking_the_box_stops_the_question() {
+  await SpecialPowers.pushPrefEnv({
+    set: [["browser.sval.peek.warnOnReload", true]],
+  });
+  const id = await isolatedWorkspace();
+  const first = await peekShowing("https://example.org/browser/?quick-tick");
+  const question = await pickWork(first);
+  question.querySelector(".sval-dialog-check sval-checkbox").click();
+  const closed = BrowserTestUtils.domWindowClosed(first);
+  question.querySelector('sval-button[data-button="ok"]').click();
+  await within(closed, 10_000, "the Peek closing");
+  Assert.ok(
+    !Services.prefs.getBoolPref("browser.sval.peek.warnOnReload"),
+    "ticked, it stops reminding"
+  );
+  expectOpened(gBrowser.selectedTab);
+
+  const page = "https://example.org/browser/?quick-untold";
+  const second = await peekShowing(page);
+  // Work is the workspace used last, so the Peek's own button names it.
+  const open = second.document.getElementById("sval-peek-open-main");
+  await TestUtils.waitForCondition(
+    () => open.dataset.workspace === id,
+    "the Peek offers Work"
+  );
+  const gone = BrowserTestUtils.domWindowClosed(second);
+  open.click();
+  await within(gone, 10_000, "the Peek closing without asking");
+  Assert.ok(!second.gDialogBox?.isOpen, "with no question");
+  Assert.equal(
+    SvalWindowWorkspace.of(window).id,
+    id,
+    "the window switched to Work"
+  );
+  const tab = expectOpened(gBrowser.selectedTab);
+  await pageReady(tab.linkedBrowser, page);
+  Assert.equal(
+    tab.userContextId,
+    gBrowser.defaultUserContextId,
+    "in Work's jar"
+  );
+  await SpecialPowers.popPrefEnv();
 });
