@@ -65,10 +65,63 @@ function presetOf(step) {
 }
 
 /**
+ * @param {Element} element
+ * @returns {{top: number, left: number, right: number}} How far `element`
+ *   sits inside first run's card, measured from the card's border.
+ */
+function insetInCard(element) {
+  const card = element.closest("sval-dialog");
+  const box = card.getBoundingClientRect();
+  const rect = element.getBoundingClientRect();
+  return {
+    top: rect.top - box.top - card.clientTop,
+    left: rect.left - box.left - card.clientLeft,
+    right: box.right - card.clientLeft - rect.right,
+  };
+}
+
+/**
+ * Checks that `element` is inset by the card's own padding: 40px from the
+ * top, 32px from each side.
+ *
+ * @param {Element} element
+ * @param {string} what
+ * @param {object} [edges] The edges to check.
+ * @param {boolean} [edges.top]
+ */
+function checkPadded(element, what, { top = true } = {}) {
+  const inset = insetInCard(element);
+  if (top) {
+    Assert.lessOrEqual(Math.abs(inset.top - 40), 2, `${what} is 40px down`);
+  }
+  Assert.lessOrEqual(Math.abs(inset.left - 32), 2, `${what} is 32px in`);
+  Assert.lessOrEqual(
+    Math.abs(inset.right - 32),
+    2,
+    `${what} ends 32px from the right`
+  );
+}
+
+/**
+ * Checks that `element`, a band of night sky, runs to the card's top and
+ * sides.
+ *
+ * @param {Element} element
+ * @param {string} what
+ */
+function checkEdgeToEdge(element, what) {
+  const inset = insetInCard(element);
+  for (const edge of ["top", "left", "right"]) {
+    Assert.lessOrEqual(Math.abs(inset[edge]), 2, `${what} meets the ${edge}`);
+  }
+}
+
+/**
  * The checks every step after the introduction passes as it shows: the
- * dialog named by its heading, the progress bar at its place in the path,
- * its three buttons, and, for a step that is one choice, a group its
- * heading names with the default chosen and focused.
+ * dialog named by its heading, the header inside the card's padding, the
+ * progress bar at its place in the path, its three buttons, and, for a
+ * step that is one choice, a group its heading names with the default
+ * chosen and focused.
  *
  * @param {Document} doc
  * @param {string} step
@@ -84,6 +137,11 @@ async function checkStep(doc, step, answers, facts) {
     `${step}: the dialog is named by the step it shows`
   );
   const bar = section.querySelector('[role="progressbar"]');
+  checkPadded(bar, `${step}'s progress bar`);
+  checkPadded(heading, `${step}'s heading`, { top: false });
+  checkPadded(section.querySelector(".sval-fr-actions"), `${step}'s buttons`, {
+    top: false,
+  });
   Assert.equal(
     Number(bar.getAttribute("aria-valuenow")),
     shareOf(step, answers, facts),
@@ -129,6 +187,10 @@ add_task(async function a_new_user_continues_through_every_screen() {
 
   // The introduction.
   const intro = shownSection(doc);
+  checkEdgeToEdge(intro.querySelector(".sval-fr-heroes"), "the intro's sky");
+  checkPadded(intro.querySelector(".sval-fr-intro-text"), "the intro's text", {
+    top: false,
+  });
   const next = intro.querySelector(".sval-fr-next");
   const dots = [...intro.querySelectorAll(".sval-fr-dot")];
   const frame = () => Number(intro.dataset.frame);
@@ -350,6 +412,10 @@ add_task(async function a_new_user_continues_through_every_screen() {
 
   // The welcome.
   const welcome = shownSection(doc);
+  checkEdgeToEdge(
+    welcome.querySelector(".sval-fr-card-hero"),
+    "the welcome's sky"
+  );
   Assert.ok(
     !welcome.querySelector('[role="progressbar"]'),
     "the welcome shows no progress"

@@ -63,7 +63,6 @@
   border: 1px solid rgb(166 232 255 / 0.18);
   border-radius: 16px;
   overflow: hidden;
-  background: var(--toolbar-background-color);
   box-shadow: 0 18px 40px rgb(3 5 26 / 0.55);
 
   > #sval-panel-container {

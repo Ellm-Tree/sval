@@ -79,9 +79,11 @@ body {
 }
 
 /* First run's card (`sval-dialog`), one grid cell every step's section
- * shares. The box draws its shadow. */
+ * shares, inside the card's padding. The box draws its shadow. */
 .sval-fr {
-  --sval-dialog-padding: 0;
+  --sval-fr-pad-top: 40px;
+  --sval-fr-pad-inline: 32px;
+  --sval-dialog-padding: var(--sval-fr-pad-top) var(--sval-fr-pad-inline) 28px;
   --sval-dialog-gap: 0;
   --sval-dialog-shadow: 0 24px 64px rgba(3, 5, 26, 0.55);
   display: grid;
@@ -138,8 +140,7 @@ body {
   display: flex;
   flex: none;
   flex-direction: column;
-  gap: var(--space-xlarge);
-  padding: calc(var(--space-xxlarge) + var(--space-small)) 32px 0;
+  gap: 24px;
 }
 
 /* The share of the path done (2026-11-09 spec §2.5), with no count. */
@@ -166,7 +167,7 @@ body {
 
 /* Under the heading, 6px from it as the design has it. */
 .sval-fr-head > .sval-fr-body {
-  margin-block-start: calc(6px - var(--space-xlarge));
+  margin-block-start: -18px;
   color: var(--text-muted);
   font-size: 15px;
   line-height: 1.45;
@@ -196,6 +197,13 @@ body {
 }
 
 /* ---------------------------------------------------------------- introduction */
+
+/* The night sky runs to the card's edges. */
+.sval-fr-heroes,
+.sval-fr-card-hero {
+  margin-block-start: calc(-1 * var(--sval-fr-pad-top));
+  margin-inline: calc(-1 * var(--sval-fr-pad-inline));
+}
 
 .sval-fr-heroes {
   flex: none;
@@ -242,7 +250,7 @@ body {
   display: flex;
   flex-direction: column;
   gap: 10px;
-  padding: 28px 36px 0;
+  padding-block-start: 28px;
 
   > h1 {
     display: flex;
@@ -362,7 +370,7 @@ body {
   flex-direction: column;
   gap: 8px;
   min-height: 0;
-  padding: 14px 32px 2px;
+  padding-block: 14px 2px;
   overflow-y: auto;
   scrollbar-width: thin;
   scrollbar-color: var(--sval-scrollbar-thumb) transparent;
@@ -474,7 +482,7 @@ body {
 }
 
 .sval-fr-welcome > .sval-fr-actions {
-  padding-block: 12px 24px;
+  padding-block-start: 12px;
 }
 
 .sval-fr .sval-fr-actions > button.sval-fr-start {
@@ -500,7 +508,9 @@ body {
   flex-direction: column;
   min-height: 0;
   gap: 12px;
-  padding: 18px 32px 4px;
+  /* The inline 4px keeps a focused choice's ring inside the scrollport. */
+  margin-inline: -4px;
+  padding: 18px 4px 4px;
   overflow-y: auto;
   /* A choice scrolled into view keeps its focus ring, which reaches 4px
    * past the row, inside the list. */
@@ -1312,7 +1322,7 @@ section[data-join="landed"] .sval-fr-join::before {
   flex: none;
   align-items: center;
   gap: 10px;
-  padding: 16px 32px 28px;
+  padding-block-start: 16px;
 }
 
 .sval-fr-spacer {
