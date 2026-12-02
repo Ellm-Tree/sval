@@ -58,7 +58,7 @@ export const ICONS = Object.freeze({
   extensions: "header-icons/extensions.svg",
   notices: "icons/bell.svg",
   update: "icons/circle-arrow-up.svg",
-  feedback: "icons/message-circle.svg",
+  feedback: "icons/message-circle-exclamation-point.svg",
   command: "icons/square-terminal.svg",
 
   // A page's use of the camera, microphone and the rest, in the header.

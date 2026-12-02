@@ -42,7 +42,7 @@
   --sval-icon-extensions: url("chrome://browser/content/sval/header-icons/extensions.svg");
   --sval-icon-notices: url("chrome://browser/content/sval/icons/bell.svg");
   --sval-icon-update: url("chrome://browser/content/sval/icons/circle-arrow-up.svg");
-  --sval-icon-feedback: url("chrome://browser/content/sval/icons/message-circle.svg");
+  --sval-icon-feedback: url("chrome://browser/content/sval/icons/message-circle-exclamation-point.svg");
   --sval-icon-command: url("chrome://browser/content/sval/icons/square-terminal.svg");
   --sval-icon-camera: url("chrome://browser/content/sval/header-icons/camera.svg");
   --sval-icon-camera-off: url("chrome://browser/content/sval/header-icons/camera-off.svg");

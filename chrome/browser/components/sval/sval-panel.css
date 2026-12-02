@@ -3142,7 +3142,7 @@ browser[sval-agent-layer] {
   mask-image: var(--sval-i-play);
 }
 
-/* Send Feedback (`SvalFeedbackForm`): Lucide's message-circle in the panel's
+/* Send Feedback (`SvalFeedbackForm`): Lucide's message-circle-exclamation-point in the panel's
  * icon ink, at the row's end whether or not the indicator shows. The sizes
  * are the indicator's. */
 /* stylelint-disable stylelint-plugin-mozilla/use-design-tokens */

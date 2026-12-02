@@ -515,7 +515,7 @@ browser.jar:
     content/browser/sval/icons/key-round.svg (icons/key-round.svg)
     content/browser/sval/icons/keyboard.svg (icons/keyboard.svg)
     content/browser/sval/icons/loader-circle.svg (icons/loader-circle.svg)
-    content/browser/sval/icons/message-circle.svg (icons/message-circle.svg)
+    content/browser/sval/icons/message-circle-exclamation-point.svg (icons/message-circle-exclamation-point.svg)
     content/browser/sval/icons/panel-left-open.svg (icons/panel-left-open.svg)
     content/browser/sval/icons/panel-right-open.svg (icons/panel-right-open.svg)
     content/browser/sval/icons/shield-ban.svg (icons/shield-ban.svg)
