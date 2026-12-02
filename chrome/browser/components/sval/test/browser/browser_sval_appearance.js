@@ -400,8 +400,8 @@ add_task(async function the_switcher_edits_the_workspace() {
         ":scope > menuitem[data-sval-menu-id]:not([hidden])"
       ),
     ].map(item => item.getAttribute("data-sval-menu-id")),
-    ["edit", "isolateWorkspace", "deleteWorkspace"],
-    "a right-click offers Edit, Isolate and Delete"
+    ["newWorkspace", "edit", "isolateWorkspace", "deleteWorkspace"],
+    "a right-click offers New Workspace, Edit, Isolate and Delete"
   );
   await activate(menu, "edit");
   let opened = await within(answering, 10_000, "the Edit dialog");

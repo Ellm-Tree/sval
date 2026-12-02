@@ -1144,6 +1144,10 @@ export class SvalPanelSwitcher {
     this.#workspaceMenu = SvalMenu.create(this.#window.document, {
       name: "sval-workspace-context-menu",
       items: [
+        // First, so a new Workspace is one right-click and one choice away
+        // wherever a Workspace is shown.
+        { id: "newWorkspace", label: "New Workspace…" },
+        "separator",
         // A Workspace no window shows can have one of its own, as the
         // switcher menu's entries offer; `#onWorkspaceMenuShowing` shows it
         // on the strip.
@@ -1363,6 +1367,9 @@ export class SvalPanelSwitcher {
       id,
       this.#view.workspace.id
     );
+    // A window's tree in memory holds its one temporary Workspace, as the
+    // switcher's own New Workspace… refuses (`#onSwitcherCommand`).
+    this.#workspaceMenu.item("newWorkspace").hidden = !!this.#view.inMemory;
     // A Workspace has one window (spec §10.7). The switcher's menu offers
     // a new one in each entry's submenu, and the strip here.
     this.#workspaceMenu.item("openWorkspace").hidden =
@@ -1385,6 +1392,10 @@ export class SvalPanelSwitcher {
   #onWorkspaceMenuCommand(id, names) {
     if (id.startsWith("stripNames")) {
       Services.prefs.setStringPref(SvalPanelModel.STRIP_NAMES_PREF, names);
+      return;
+    }
+    if (id === "newWorkspace") {
+      this.#view.run("addWorkspace", null);
       return;
     }
     if (!this.#menuWorkspace) {

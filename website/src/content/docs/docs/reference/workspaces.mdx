@@ -4,6 +4,8 @@ description: What each Workspace control does, from the switcher above your tabs
 ---
 
 import Screenshot from "../../../../components/Screenshot.astro";
+import Since from "../../../../components/docs/Since.astro";
+import Until from "../../../../components/docs/Until.astro";
 
 Each Workspace keeps its own tabs and groups. A window shows one Workspace
 at a time. You make, change, and remove Workspaces with the controls below.
@@ -78,8 +80,9 @@ as the selected tab is, with a bar at its start.
   the strip that way.
 
 When you right-click a Workspace on the strip, the Workspace menu opens for
-it. For a Workspace that no window shows, the menu starts with **Open in New
-Window**. Under the Workspace's commands, the menu has items that show or
+it. For a Workspace that no window shows, the menu
+<Until v="0.1.0-rc.12">starts with **Open in New Window**.</Until><Since v="0.1.0-rc.12">has **Open in New Window** after **New Workspace…**.</Since>
+Under the Workspace's commands, the menu has items that show or
 hide the strip's names. The menu leaves them out when the strip is a column.
 
 In a narrow Workspace panel, the strip shows icons only, and pointing at an
@@ -127,6 +130,13 @@ right-click a Workspace, the Workspace menu opens for it.
 ## The Workspace menu
 
 <Screenshot name="docs-workspace-menu" frame="rounded" maxWidth={200} alt="The menu for the Work Workspace: Edit…, Isolate Workspace…, and Delete Workspace…" />
+
+<Since v="0.1.0-rc.12">
+
+- **New Workspace…** The New Workspace dialog opens. This entry is first
+  in the menu when you right-click the switcher or a Workspace.
+
+</Since>
 
 - **Stop Agent.** In an agent's Workspace, Sval stops the agent until you
   choose **Resume Agent**, which takes Stop Agent's place in the menu.

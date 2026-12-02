@@ -4,6 +4,7 @@ description: Make a Workspace with its own name, color, and emoji, and start fil
 ---
 
 import Screenshot from "../../../../../components/Screenshot.astro";
+import Since from "../../../../../components/docs/Since.astro";
 
 A Workspace holds its own tabs and groups. Each window shows one Workspace,
 and the Workspace's color tints the window and the home page.
@@ -36,6 +37,13 @@ The window goes to the new Workspace, which starts empty.
   [Isolate a Workspace](/docs/how-to/workspaces/isolate-a-workspace/).
 - Your Workspaces sync to your other devices, along with their tabs and
   groups.
+<Since v="0.1.0-rc.12">
+
+- You can also right-click the switcher or any Workspace, then choose
+  **New Workspace…**.
+
+</Since>
+
 - You can also make a Workspace while moving a tab. See
   [Move a tab to another Workspace](/docs/how-to/workspaces/move-a-tab-to-another-workspace/).
 - New Workspace has no keyboard shortcut until you give it one in

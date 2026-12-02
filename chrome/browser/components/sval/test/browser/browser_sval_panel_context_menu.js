@@ -596,9 +596,10 @@ add_task(async function each_switcher_entry_has_its_workspace_commands() {
 });
 
 /**
- * "New group" from the row menu and "New workspace…" from the switcher go
- * through the same dialogs as everywhere else, so an empty answer is a
- * refusal here too: no string Sval chose may reach the document by any path.
+ * "New group" from the row menu, and "New Workspace…" from the switcher and
+ * from the Workspace menu, go through the same dialogs as everywhere else,
+ * so an empty answer is a refusal here too: no string Sval chose may reach
+ * the document by any path.
  */
 add_task(async function new_group_and_new_workspace_refuse_an_empty_name() {
   const { engine, ids } = await withFreshPanel();
@@ -616,7 +617,6 @@ add_task(async function new_group_and_new_workspace_refuse_an_empty_name() {
       "the new group dialog asked"
     );
 
-    // The switcher's "New workspace…", the one place a workspace is made.
     const switcher = SvalPanel._els.switcherMenu;
     const shown = BrowserTestUtils.waitForPopupEvent(switcher, "shown");
     SvalPanel._els.switcher.click();
@@ -627,11 +627,27 @@ add_task(async function new_group_and_new_workspace_refuse_an_empty_name() {
       "new-workspace",
       "and so did the new workspace dialog"
     );
+
+    const workspaceMenu = await rightClickOpens(
+      SvalPanel._els.switcher,
+      SvalPanel._els.workspaceMenu
+    );
+    Assert.equal(
+      visibleMenuCommands(workspaceMenu)[0],
+      "newWorkspace",
+      "the Workspace menu starts with New Workspace…"
+    );
+    await activateMenuItem(workspaceMenu, "newWorkspace");
+    Assert.equal(
+      await answerContainerDialog(null),
+      "new-workspace",
+      "which asks with the same dialog"
+    );
     await within(SvalPanel.observer.settled(), 10_000, "the window settling");
     Assert.equal(
       Object.keys((await engine.tree()).nodes).length,
       before,
-      "a dismissed prompt from either entry point created nothing"
+      "a dismissed prompt from any entry point created nothing"
     );
   }
 });
