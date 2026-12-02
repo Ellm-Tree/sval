@@ -2143,8 +2143,10 @@ button.sval-notice-row {
    as messages spec §9.6 draws a result line: a 16px glyph, a 10px gap, the
    sentence at 14px/20px in text ink, and the buttons on a row beneath,
    indented 26px, which the glyph and the gap make. A warning sits in a
-   tinted well. */
+   tinted well. Each sits 8px from the panel's header, the list below and
+   the next notice. */
 .sval-extension-notice {
+  margin-block: 8px;
   --message-bar-icon-size: 16px;
   --message-bar-icon-background-color: transparent;
   --message-bar-container-gap: 10px;
@@ -2160,8 +2162,14 @@ button.sval-notice-row {
   }
 }
 
+.sval-extension-notice + .sval-extension-notice {
+  margin-block-start: 0;
+}
+
+/* Inline, so the bar's support link slot, which these notices leave empty,
+   shares the body's line instead of adding a blank one under the buttons. */
 .sval-extension-notice-body {
-  display: flex;
+  display: inline-flex;
   flex-direction: column;
   align-items: flex-start;
   gap: 8px;

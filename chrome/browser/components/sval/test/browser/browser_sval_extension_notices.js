@@ -195,6 +195,27 @@ async function badged(on, win = window) {
   );
 }
 
+/**
+ * Checks that a notice keeps 8px from what is around it, and as much room
+ * under its buttons as over its text.
+ *
+ * @param {Element} bar
+ */
+function checkSpacing(bar) {
+  const box = bar.getBoundingClientRect();
+  const around = bar.parentElement.getBoundingClientRect();
+  const body = bar
+    .querySelector(".sval-extension-notice-body")
+    .getBoundingClientRect();
+  Assert.equal(box.top - around.top, 8, "the notice sits 8px under the header");
+  Assert.equal(around.bottom - box.bottom, 8, "and 8px over the list");
+  Assert.lessOrEqual(
+    Math.abs(box.bottom - body.bottom - (body.top - box.top)),
+    2,
+    "with as much room under its buttons as over its text"
+  );
+}
+
 add_task(async function an_install_opens_the_panel_with_its_message() {
   const id = "pin@sval.invalid";
   const xpi = xpiFor(id, "Pin", {
@@ -243,6 +264,7 @@ add_task(async function an_install_opens_the_panel_with_its_message() {
   await shown;
   [bar] = await waitForBars(1, "a second install's message is shown");
   Assert.equal(barButtons(bar).length, 1, "with nothing left to pin");
+  checkSpacing(bar);
   barButtons(bar)[0].click();
   await waitForBars(0, "OK answers it");
   await closeExtensionsPanel();
