@@ -27,7 +27,11 @@ It renders every image the build ships from the masters with `rsvg-convert`,
 at the size of upstream's file of the same name, and fails if a raster master
 no longer matches. App-icon sizes follow the masters' tiers: 48 px and up from
 `01-app-icon.svg`, 32 px from `02-app-icon-small-32.svg`, 16 px from
-`02-app-icon-small-16.svg`. The 16 and 32 px `newtab` and `newwindow` glyphs
+`02-app-icon-small-16.svg`. The masters' plate is square. The generator
+rounds its corners for every app icon an OS draws as it is: the window
+icons, `default.svg`, the About logo, the `.ico` files and `firefox.icns`.
+`firefox.icns` also sits on Apple's 824-unit icon grid. The Start tiles keep
+the square plate, and macOS 26 masks `Assets.car` itself. The 16 and 32 px `newtab` and `newwindow` glyphs
 render at 1:1. It needs macOS (`iconutil`, `sips`, `hdiutil`), Xcode
 (`actool`), `rsvg-convert` and `node`, and installs the `ds_store` and
 `mac_alias` Python packages into `build/branding-venv`. Its outputs are

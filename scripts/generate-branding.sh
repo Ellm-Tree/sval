@@ -111,6 +111,34 @@ def app_icon(px, base="01-app-icon.svg"):
     return rsvg(master(f"02-app-icon-small-{px}.svg"), px)
 
 
+# Windows, Linux and macOS before 26 draw an icon file as it is, with no mask
+# of their own, so the app icon's plate gets its rounded corners here. The
+# radius is Apple's, 185.4 on the 824-unit body of its macOS icon grid. On
+# the grid the body sits 100 units in from each edge of the 1024 canvas, as
+# macOS expects of an icon file. Elsewhere the body fills the canvas, at the
+# same corner ratio.
+def rounded_svg(name, grid=False):
+    """A square master's SVG, clipped to the app icon's rounded plate."""
+    body = re.sub(r"^.*?<svg[^>]*>|</svg>\s*$", "",
+                  strip_metadata(open(master(name), encoding="utf-8").read()), flags=re.S)
+    inset, side = (100, 824) if grid else (0, 1024)
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">'
+            f'<clipPath id="sval-plate"><rect x="{inset}" y="{inset}" width="{side}" height="{side}"'
+            f' rx="{185.4 * side / 824:.1f}"/></clipPath><g clip-path="url(#sval-plate)">'
+            f'<g transform="translate({inset} {inset}) scale({side / 1024})">{body}</g></g></svg>')
+
+
+def rounded_icon(px, base="01-app-icon.svg", grid=False):
+    """The app icon at px pixels, from its size tier's master, rounded."""
+    name = base
+    if px < 48 and base == "01-app-icon.svg":
+        assert px in (16, 32), f"no app-icon master for {px} px"
+        name = f"02-app-icon-small-{px}.svg"
+    svg = rounded_svg(name, grid).encode("utf-8")
+    return subprocess.run(["rsvg-convert", "-w", str(px), "-h", str(px)], input=svg,
+                          check=True, capture_output=True).stdout
+
+
 def decode_png(data):
     """(width, height, top-down RGBA rows) of an 8-bit, non-interlaced RGBA
     or RGB PNG."""
@@ -310,10 +338,21 @@ svg_png_targets = {
     "content/about-logo-private.png": "03-app-icon-private.svg",
     "content/about-logo-private@2x.png": "03-app-icon-private.svg",
 }
+# The window icons and the About dialog's logo are the app icon itself, so
+# they take its rounded plate. The Start tiles keep the square plate, which
+# Windows draws as a tile.
+rounded_targets = {rel for rel in svg_png_targets
+                   if rel.startswith(("default", "content/about-logo"))}
 for rel, base in svg_png_targets.items():
     w, h = read_png_dims(os.path.join(upstream, rel))
     assert w == h, f"{rel}: expected a square tile"
-    write(rel, app_icon(w, base) if base == "01-app-icon.svg" else rsvg(master(base), w),
+    if rel in rounded_targets:
+        data = rounded_icon(w, base)
+    elif base == "01-app-icon.svg":
+        data = app_icon(w, base)
+    else:
+        data = rsvg(master(base), w)
+    write(rel, data,
           f"{w}x{h} from {base if w >= 48 else 'its size tier'}")
 
 w, h = read_png_dims(os.path.join(upstream, "msix/Assets/Document44x44.png"))
@@ -415,11 +454,11 @@ write("background.png", png_bytes(w, h, rows, ppm=5669), f"{w}x{h}, 144 dpi")
 # pbmode; browser/installer/windows/Makefile.in copies firefox64 for the stub
 # installer.
 ico_sources = {
-    "firefox": app_icon,
-    "firefox64": app_icon,
+    "firefox": rounded_icon,
+    "firefox64": rounded_icon,
     "document": lambda px: rsvg(master("05-document.svg"), px),
     "document_pdf": lambda px: rsvg(master("06-document-pdf.svg"), px),
-    "pbmode": lambda px: rsvg(master("03-app-icon-private.svg"), px),
+    "pbmode": lambda px: rounded_icon(px, "03-app-icon-private.svg"),
     "newtab": lambda px: rsvg(master(f"08-newtab-{px}.svg")),
     "newwindow": lambda px: rsvg(master(f"08-newwindow-{px}.svg")),
 }
@@ -459,7 +498,7 @@ for rel, name in (("wizHeader.bmp", "10-wizHeader.svg"),
 # keeps the frame list of the stub's own setup.ico.
 stub_dir = os.path.join(tree, "other-licenses", "7zstub", "firefox")
 stub_frames = read_ico_frames(os.path.join(stub_dir, "setup.ico"))
-stub_icon = ico_bytes(stub_frames, app_icon)
+stub_icon = ico_bytes(stub_frames, rounded_icon)
 stub_strings = {
     "CompanyName": "Ellm Tree, Inc.",
     "FileDescription": "Sval Installer",
@@ -489,7 +528,7 @@ try:
     # toolkit/moz.configure gives disk.icns to the DMG packager as the volume
     # icon. An .iconset holds the ten sizes iconutil packs, 16 to 1024 px.
     icns_sources = {
-        "firefox.icns": app_icon,
+        "firefox.icns": lambda px: rounded_icon(px, grid=True),
         "document.icns": lambda px: rsvg(master("05-document.svg"), px),
         "disk.icns": lambda px: rsvg(master("07-disk.svg"), px),
     }
@@ -538,7 +577,10 @@ svg_copies = {
     "content/firefox-wordmark.svg": "04-wordmark-context-fill.svg",
 }
 for rel, name in svg_copies.items():
-    text = strip_metadata(open(master(name), encoding="utf-8").read())
+    if name == "01-app-icon.svg":
+        text = rounded_svg(name)
+    else:
+        text = strip_metadata(open(master(name), encoding="utf-8").read())
     write(rel, text.encode("utf-8"), f"from {name}")
 # src/icon.svg is a copy of the app icon's master.
 shutil.copyfile(master("01-app-icon.svg"), os.path.join(sval, "src", "icon.svg"))
