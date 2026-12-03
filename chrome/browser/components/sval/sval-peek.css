@@ -276,7 +276,8 @@
 /* What the open button shows depends on the window's width: the sentence
    around the workspace's name goes first, then the name, leaving the tile,
    whose tooltip and label say the whole sentence. Once the address is at
-   its floor, the name ellipsises, the one part of the button that shrinks. */
+   its floor, the words ellipsise as one, the one part of the button that
+   shrinks. */
 #sval-peek-open {
   flex: 0 1 auto;
   min-width: 0;
@@ -346,16 +347,12 @@
   }
 }
 
-.sval-peek-open-name {
+.sval-peek-open-label {
+  flex: 0 1 auto;
   min-width: 0;
-  max-width: 120px;
+  max-width: 240px;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-
-.sval-peek-open-lead,
-.sval-peek-open-tail {
-  flex: none;
 }
 
 @media (max-width: 900px) {
@@ -368,13 +365,13 @@
 /* "Private Window" alone names no action, so a private Peek's button keeps
    "Open in" for as long as it shows the name. */
 @media (min-width: 761px) {
-  #sval-peek-open-main[data-private] > .sval-peek-open-lead {
+  #sval-peek-open-main[data-private] .sval-peek-open-lead {
     display: revert;
   }
 }
 
 @media (max-width: 760px) {
-  .sval-peek-open-name {
+  .sval-peek-open-label {
     display: none;
   }
 

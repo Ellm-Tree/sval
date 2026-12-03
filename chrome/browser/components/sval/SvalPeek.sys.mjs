@@ -1079,11 +1079,39 @@ function renderPrivateOpenButton(win) {
   main.title = PRIVATE_OPEN_TEXT;
   main.setAttribute("aria-label", PRIVATE_OPEN_TEXT);
   main.textContent = "";
+  main.append(tile(doc, {}), openLabel(doc, "Private Window"));
+}
+
+/**
+ * The open button's words, one element that ellipsises as a whole. The
+ * words around the name are their own spans so a narrow window can drop
+ * them (`sval-peek.css`), and each carries its own space so a dropped one
+ * leaves none behind.
+ *
+ * @param {Document} doc
+ * @param {string} name The destination's name.
+ * @param {boolean} [tail] Whether "Workspace" follows the name.
+ * @returns {Element}
+ */
+function openLabel(doc, name, tail = false) {
+  const label = htmlElement(doc, "span", {
+    className: "sval-peek-open-label",
+  });
   const lead = htmlElement(doc, "span", { className: "sval-peek-open-lead" });
-  lead.textContent = "Open in";
-  const name = htmlElement(doc, "span", { className: "sval-peek-open-name" });
-  name.textContent = "Private Window";
-  main.append(tile(doc, {}), lead, name);
+  lead.textContent = "Open in ";
+  const nameEl = htmlElement(doc, "span", {
+    className: "sval-peek-open-name",
+  });
+  nameEl.textContent = name;
+  label.append(lead, nameEl);
+  if (tail) {
+    const tailEl = htmlElement(doc, "span", {
+      className: "sval-peek-open-tail",
+    });
+    tailEl.textContent = " Workspace";
+    label.append(tailEl);
+  }
+  return label;
 }
 
 /**
@@ -1150,18 +1178,10 @@ async function renderOpenButton(win) {
   // (`sval-peek.css`); the whole sentence stays its name.
   main.setAttribute("aria-label", `Open in ${title}`);
   main.textContent = "";
-  const lead = htmlElement(doc, "span", { className: "sval-peek-open-lead" });
-  lead.textContent = "Open in";
-  const name = htmlElement(doc, "span", { className: "sval-peek-open-name" });
-  name.textContent = choice.name;
-  main.append(tile(doc, choice), lead, name);
-  if (title !== choice.name) {
-    const tail = htmlElement(doc, "span", {
-      className: "sval-peek-open-tail",
-    });
-    tail.textContent = "Workspace";
-    main.append(tail);
-  }
+  main.append(
+    tile(doc, choice),
+    openLabel(doc, choice.name, title !== choice.name)
+  );
   if (choice.isolated) {
     main.append(htmlElement(doc, "span", { className: "sval-peek-isolated" }));
   }

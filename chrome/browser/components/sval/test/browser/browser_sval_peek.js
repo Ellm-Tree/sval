@@ -642,8 +642,21 @@ async function resizeTo(win, width) {
 
 add_task(async function the_row_fits_at_every_width_down_to_the_minimum() {
   // The most the row holds: the tag with a count and its chevron, and the
-  // open button with its menu of other workspaces.
+  // open button with its menu of other workspaces, naming a long Workspace.
   const home = SvalWindowWorkspace.of(window).id;
+  const homeName = SvalPanel.nodes[home].content.name;
+  const rename = name =>
+    SvalPanel.engine.mutate({
+      kind: "rename",
+      id: home,
+      name,
+      now: Date.now(),
+    });
+  await rename("Quarterly planning and research notes");
+  atTaskEnd(async () => {
+    await rename(homeName);
+    await SvalPanel.refresh();
+  });
   const id = await SvalPanel.engine.mutate({
     kind: "addWorkspace",
     name: "Work",
@@ -682,9 +695,11 @@ add_task(async function the_row_fits_at_every_width_down_to_the_minimum() {
       main.clientWidth,
       `at ${width}px the open button shows all it holds`
     );
+    // A long name fills the row, so the button ends at the window's edge,
+    // which layout places a fraction of a device pixel either side.
     Assert.lessOrEqual(
       doc.getElementById("sval-peek-open").getBoundingClientRect().right,
-      win.innerWidth,
+      win.innerWidth + 1,
       `at ${width}px the open button is inside the window`
     );
   }
