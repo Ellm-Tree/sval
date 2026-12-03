@@ -456,9 +456,9 @@
  */
 /* stylelint-disable stylelint-plugin-mozilla/use-design-tokens */
 .sval-strip {
-  --sval-strip-tile: 28px;
-  --sval-strip-height: 36px;
-  --sval-strip-icon: 34px;
+  --sval-strip-tile: 34px;
+  --sval-strip-height: 42px;
+  --sval-strip-icon: 40px;
   --sval-strip-gap: 4px;
   /* The column's view: three items and the gaps between them. */
   --sval-strip-column: 108px;
@@ -479,14 +479,15 @@
   }
 
   &[data-layout="wide"] {
-    --sval-strip-tile: 30px;
-    --sval-strip-height: 44px;
-    --sval-strip-icon: 42px;
+    --sval-strip-tile: 38px;
+    --sval-strip-height: 52px;
+    --sval-strip-icon: 50px;
   }
 
   &[data-layout="wide"][data-at="below"]:not([data-names="none"]) {
-    --sval-strip-height: 58px;
-    --sval-strip-icon: 44px;
+    --sval-strip-tile: 58px;
+    --sval-strip-height: 86px;
+    --sval-strip-icon: 66px;
     --sval-strip-gap: 2px;
   }
 
@@ -709,8 +710,8 @@
     flex-direction: column;
     align-items: center;
     justify-content: flex-start;
-    gap: 4px;
-    padding: 5px 4px 0;
+    gap: 3px;
+    padding: 7px 4px 3px;
   }
 
   &:hover {
@@ -766,6 +767,8 @@
 /* At 72px and below the strip stands up into a column of icons, each item
    the column's width and an icon's height. */
 .sval-strip[data-layout="column"] {
+  --sval-strip-tile: 28px;
+
   .sval-strip-row {
     inset-inline: 0;
   }
@@ -864,8 +867,12 @@
     border-radius: 7px;
   }
 
+  .sval-strip[data-layout="wide"][data-at="below"]:not([data-names="none"]) .sval-strip-tile > & {
+    border-radius: 13px;
+  }
+
   background: var(--sval-strip-fill, var(--background-color-dimmed));
-  font-size: 20px;
+  font-size: calc(var(--sval-strip-tile) * 0.7);
   line-height: 1;
   opacity: 0.85;
 
@@ -881,8 +888,8 @@
      mark. */
   &:empty::before {
     content: "";
-    width: 18px;
-    height: 18px;
+    width: calc(var(--sval-strip-tile) * 0.62);
+    height: calc(var(--sval-strip-tile) * 0.62);
     background: currentColor;
     mask: var(--sval-i-ws) center / contain no-repeat;
   }

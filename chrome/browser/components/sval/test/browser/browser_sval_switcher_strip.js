@@ -455,7 +455,7 @@ add_task(async function names_beside_show_whole_up_to_a_cap() {
   const view = strip.querySelector(".sval-strip-view").clientWidth;
   Assert.lessOrEqual(
     itemOf(overlong).getBoundingClientRect().width,
-    Math.min(160, view - 2 * 42) + 0.5,
+    Math.min(160, view - 2 * 50) + 0.5,
     "a longer name stops at the cap"
   );
   Assert.ok(!nameFits(itemOf(overlong)), "and is cut short there");
@@ -485,7 +485,7 @@ add_task(async function names_below_sit_under_tiles_of_one_width() {
   atTaskEnd(() => SpecialPowers.popPrefEnv());
   await settled(strip);
   Assert.equal(width(first), 92, "the current Workspace named");
-  Assert.equal(width(third), 44, "the others icons");
+  Assert.equal(width(third), 66, "the others icons");
   Assert.equal(tile(third).top, tile(first).top, "their tiles in one line");
 });
 

@@ -57,12 +57,12 @@ const XHTML = "http://www.w3.org/1999/xhtml";
  * the items end up while their widths are still animating there.
  */
 const SIZES = {
-  narrow: { icon: 34, gap: 3 },
-  none: { icon: 42, gap: 3 },
-  "below-all": { icon: 44, gap: 2, below: 92 },
-  "below-current": { icon: 44, gap: 2, below: 92 },
-  "beside-all": { icon: 42, gap: 4, padding: 20, tile: 30, after: 8 },
-  "beside-current": { icon: 42, gap: 3, padding: 14, tile: 30, after: 8 },
+  narrow: { icon: 40, gap: 3 },
+  none: { icon: 50, gap: 3 },
+  "below-all": { icon: 66, gap: 2, below: 92 },
+  "below-current": { icon: 66, gap: 2, below: 92 },
+  "beside-all": { icon: 50, gap: 4, padding: 20, tile: 38, after: 8 },
+  "beside-current": { icon: 50, gap: 3, padding: 14, tile: 38, after: 8 },
 };
 const BESIDE_MAX = 160;
 const DIVIDER_WIDTH = 1;
