@@ -937,7 +937,7 @@ class SvalSyncWorker {
       this.#noteUntouchedWorkspaces();
     }
     // A file the engine would not open is no peer, so one that would not
-    // read is no problem either: a cloud client's conflict copy, say.
+    // read is no problem either: a .DS_Store, say.
     const unreadable = snapshot.unreadable.filter(file =>
       isDeviceFile(keyBytes, workspace, file.path)
     );

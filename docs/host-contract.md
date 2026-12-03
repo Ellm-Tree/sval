@@ -71,8 +71,8 @@ into JS.** Instead:
    files, now)` once, with parallel arrays: `paths[i]` names `files[i]`'s bytes.
    Every path is exactly what `list()` returned in step 2 — full sealed
    ciphertext, not decoded, not filtered further. The engine opens only the
-   device files among them (`<device>.json`) and passes over the rest: a
-   `.DS_Store`, a conflict copy. A host that could not read a file reports
+   device files among them (`<device>.json`, or a cloud client's copy such
+   as `<device> (1).json`) and passes over the rest, such as a `.DS_Store`. A host that could not read a file reports
    it only when `isDeviceFile(keyBytes, workspace, path)` says it is one.
 4. The call returns a `SyncOutcome`. If `writePath`/`writeBytes` are
    present, the host writes those bytes to that path, **atomically** (a

@@ -2180,12 +2180,12 @@ mod tests {
     /// The folder holds what cloud clients write beside a device's file, and
     /// none of it is a device's state.
     #[test]
-    fn only_a_devices_own_file_is_a_device_file() {
+    fn only_a_devices_file_or_its_copy_is_a_device_file() {
         let file = desktop_publish();
         let prefix = sync_prefix(KEY.to_vec(), "workspaces".into()).unwrap();
-        let conflict = file.path.replace(".json", " (1).json");
+        let copy = file.path.replace(".json", " (1).json");
+        assert!(is_device_file(KEY.to_vec(), "workspaces".into(), copy).unwrap());
         for path in [
-            conflict,
             format!("{prefix}/.DS_Store"),
             format!("{prefix} (1)/{}", file.path.rsplit('/').next().unwrap()),
         ] {

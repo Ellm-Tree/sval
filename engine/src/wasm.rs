@@ -791,7 +791,8 @@ mod binding_tests {
         );
         let own = device_path(&key_bytes, "ws-1", &DEVICE).unwrap();
         assert!(is_device_file(&key_bytes, "ws-1", &own).unwrap());
-        assert!(!is_device_file(&key_bytes, "ws-1", &own.replace(".json", " (1).json")).unwrap());
+        assert!(is_device_file(&key_bytes, "ws-1", &own.replace(".json", " (1).json")).unwrap());
+        assert!(!is_device_file(&key_bytes, "ws-1", &own.replace(".json", ".tmp")).unwrap());
     }
 
     #[test]

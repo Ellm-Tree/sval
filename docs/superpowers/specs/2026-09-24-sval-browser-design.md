@@ -1004,9 +1004,10 @@ who wrote it and when, rather than that being inferred from where it sits.
 
 **One file per device, per document.** Each device writes **only its own file** and
 reads everyone else's.
-Only a `<deviceId>.json` directly in the directory is a device's file; anything
-else a cloud client or the operating system leaves there is passed over
-(decision 0116).
+Only a `<deviceId>.json` directly in the directory is a device's file, under
+that name or a cloud client's copy of it, such as `<deviceId> (1).json`;
+anything else a cloud client or the operating system leaves there is passed
+over (decision 0116).
 
 This is the core trick. Cloud sync services cannot merge files — two devices
 writing one file produces `conflicted copy (2)` garbage. Per-device files make

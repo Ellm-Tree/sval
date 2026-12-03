@@ -92,7 +92,12 @@ pub struct FileProblem {
 /// A file being read in one [`sync_to`] pass.
 #[derive(Clone, Copy)]
 struct Source<'a> {
+    /// Where the file was read from.
     path: &'a str,
+    /// The device's own path, which its bytes are sealed to. A cloud client
+    /// may have moved them to another name in the same directory
+    /// (`store::device_of`).
+    sealed_for: &'a str,
     own: bool,
     /// The device the path names. The path is authenticated as associated
     /// data (spec §6.5), so this is who the file speaks for.
@@ -292,7 +297,7 @@ fn open_and_decode(
     source: Source,
     report: &mut SyncReport,
 ) -> Option<String> {
-    let plaintext = match crypto::open(key, source.path.as_bytes(), sealed) {
+    let plaintext = match crypto::open(key, source.sealed_for.as_bytes(), sealed) {
         Ok(bytes) => bytes,
         Err(err @ Error::SchemaTooNew { .. }) => {
             report.schema_too_new.push(source.problem(err));
@@ -584,6 +589,7 @@ pub fn sync_remembering<S: StorageProvider>(
     let own_path = store::device_path(key, workspace, device);
     let own = Source {
         path: &own_path,
+        sealed_for: &own_path,
         own: true,
         device,
     };
@@ -682,8 +688,10 @@ pub fn sync_remembering<S: StorageProvider>(
     let mut remembered_peers = copies.take_peers(target);
     let mut kept_peers = PeerCopies::new();
     for (path, writer) in store::peer_files(store, key, device, workspace)? {
+        let sealed_for = store::device_path(key, workspace, writer);
         let peer = Source {
             path: &path,
+            sealed_for: &sealed_for,
             own: false,
             device: writer,
         };
@@ -2037,8 +2045,79 @@ mod tests {
         assert!(kept.node(mine).unwrap().content_at <= at + 15);
     }
 
+    /// The bytes of the file `peer` writes for `theirs` at `at`.
+    fn peer_file_bytes(key: &Key, peer: DeviceId, theirs: &mut Document, at: Timestamp) -> Vec<u8> {
+        let store = MemoryStore::new();
+        sync(&store, key, peer, "ws-1", theirs, at).unwrap();
+        store.read(&store::device_path(key, "ws-1", peer)).unwrap()
+    }
+
     #[test]
-    fn what_a_cloud_client_leaves_in_the_folder_is_no_error_and_no_peer() {
+    fn a_peers_file_under_a_cloud_clients_copy_name_is_read() {
+        let key = crate::types::test_support::test_key();
+        let (me, peer) = (DeviceId::new(), DeviceId::new());
+        let mut theirs = base_doc();
+        let tab = theirs.add_tab(
+            ws_of(&theirs),
+            "theirs",
+            "https://e.example",
+            crate::types::test_support::test_id(),
+            peer,
+            100,
+        );
+        let bytes = peer_file_bytes(&key, peer, &mut theirs, 200);
+        let store = MemoryStore::new();
+        let peer_path = store::device_path(&key, "ws-1", peer);
+        store
+            .write(&peer_path.replace(".json", "(1).json"), &bytes)
+            .unwrap();
+
+        let mut doc = base_doc();
+        let report = sync(&store, &key, me, "ws-1", &mut doc, 300).unwrap();
+
+        assert!(report.errors.is_empty(), "{:?}", report.errors);
+        assert!(doc.node(tab).is_some());
+        assert_eq!(doc.seen.get(&peer), Some(&200));
+    }
+
+    #[test]
+    fn a_peers_close_holds_under_whichever_name_its_newer_file_has() {
+        let key = crate::types::test_support::test_key();
+        let (me, peer) = (DeviceId::new(), DeviceId::new());
+        let mut theirs = base_doc();
+        let tab = theirs.add_tab(
+            ws_of(&theirs),
+            "theirs",
+            "https://e.example",
+            crate::types::test_support::test_id(),
+            peer,
+            100,
+        );
+        let older = peer_file_bytes(&key, peer, &mut theirs, 200);
+        theirs.remove(tab);
+        let newer = peer_file_bytes(&key, peer, &mut theirs, 400);
+        let peer_path = store::device_path(&key, "ws-1", peer);
+        let copy_path = peer_path.replace(".json", " (1).json");
+
+        for (at_name, at_copy) in [(&older, &newer), (&newer, &older)] {
+            let store = MemoryStore::new();
+            store.write(&peer_path, &older).unwrap();
+            let mut doc = base_doc();
+            sync(&store, &key, me, "ws-1", &mut doc, 300).unwrap();
+            assert!(doc.node(tab).is_some());
+
+            store.write(&peer_path, at_name).unwrap();
+            store.write(&copy_path, at_copy).unwrap();
+            let report = sync(&store, &key, me, "ws-1", &mut doc, 500).unwrap();
+
+            assert!(report.errors.is_empty(), "{:?}", report.errors);
+            assert!(doc.node(tab).is_none(), "the peer closed it");
+            assert_eq!(doc.seen.get(&peer), Some(&400));
+        }
+    }
+
+    #[test]
+    fn what_a_cloud_client_leaves_in_the_folder_is_no_error() {
         let store = MemoryStore::new();
         let key = crate::types::test_support::test_key();
         let (me, peer) = (DeviceId::new(), DeviceId::new());
@@ -2056,8 +2135,9 @@ mod tests {
         let (dir, _) = peer_path.rsplit_once('/').unwrap();
         let copy = store.read(&peer_path).unwrap();
         // A conflict copy of the directory and of the peer's file, both
-        // holding the peer's bytes, which are bound to the peer's own path
-        // and so open nowhere else, and Finder's metadata.
+        // holding the peer's bytes, and Finder's metadata. The bytes are
+        // sealed to the peer's own path, so the directory's copy opens
+        // nowhere.
         store
             .write(&format!("{dir} (1)/{peer}.json"), &copy)
             .unwrap();

@@ -560,11 +560,12 @@ add_task(async function one_corrupt_peer_does_not_stop_the_others() {
 });
 
 /**
- * What a cloud client or the operating system leaves in the shared folder is
- * not a peer, and a pass reports none of it: a conflict copy of a peer's file,
- * one that would not even read, Finder's metadata.
+ * A cloud client's copy of a peer's file is that peer's, and merges. What
+ * else a cloud client or the operating system leaves in the shared folder is
+ * no peer, and a pass reports none of it: a placeholder that would not even
+ * read, Finder's metadata.
  */
-add_task(async function what_a_cloud_client_leaves_is_not_reported() {
+add_task(async function a_cloud_copy_merges_and_leftovers_are_not_reported() {
   const root = await makeTempDir("sval-cloud-leftovers");
   const keyBytes = crypto.getRandomValues(new Uint8Array(32));
   const publisher = new SvalEngine({
@@ -585,13 +586,13 @@ add_task(async function what_a_cloud_client_leaves_is_not_reported() {
     const dir = PathUtils.parent(own);
     const name = PathUtils.filename(own).replace(/\.json$/, "");
     await IOUtils.copy(own, PathUtils.join(dir, `${name} (1).json`));
-    // A conflict copy that will not read, as a directory will not.
-    await IOUtils.makeDirectory(PathUtils.join(dir, `${name} (2).json`));
+    // A placeholder that will not read, as a directory will not.
+    await IOUtils.makeDirectory(PathUtils.join(dir, `.${name}.json.icloud`));
     await IOUtils.writeUTF8(PathUtils.join(dir, ".DS_Store"), "Bud1");
 
     const report = await reader.sync(WORKSPACE);
 
-    Assert.equal(report.merged, 1, "the real peer merged");
+    Assert.equal(report.merged, 2, "the peer's file and its copy merged");
     Assert.deepEqual(report.errors, [], "nothing would not open");
     Assert.deepEqual(report.unreadable, [], "nothing would not read");
   } finally {

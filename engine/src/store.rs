@@ -168,22 +168,56 @@ pub(crate) fn load_document<S: StorageProvider>(
 }
 
 /// The device whose file `path` is in the directory `dir`, if it names one:
-/// a `<device>.json` directly inside it, the name [`device_path`] gives.
+/// a `<device>.json` directly inside it, the name [`device_path`] gives, or
+/// that name with a cloud client's copy suffix before `.json`.
 ///
-/// The folder is the user's, and cloud clients write into it: a conflict
-/// copy of a directory beside it (`<hashed> (1)/`), a `.DS_Store`, a
-/// conflict copy of a file (`<device> (1).json`). None of those is a peer's
-/// state, so none is opened. A file with a device's name that will not open
-/// is a peer's state that this key cannot read, and `sync` reports it.
+/// Sval names every file in the folder and never puts parentheses in a
+/// name, so `<device> (1).json`, `<device>(1)(2).json` and
+/// `<device> (conflicted copy).json` are that device's file under a name a
+/// cloud client gave it. iCloud for Windows can leave a device's only
+/// current file under such a name. The bytes stay sealed to the device's own
+/// path, so a copy opens only if that device wrote it.
+///
+/// Everything else the folder holds is passed over: a conflict copy of a
+/// directory beside it (`<hashed> (1)/`), a `.DS_Store`. A file with a
+/// device's name that will not open is a peer's state that this key cannot
+/// read, and `sync` reports it.
 pub(crate) fn device_of(dir: &str, path: &str) -> Option<DeviceId> {
-    path.strip_prefix(dir)
-        .and_then(|rest| rest.strip_prefix('/'))
-        .and_then(|name| name.strip_suffix(".json"))
-        .and_then(DeviceId::from_hex)
+    let name = path
+        .strip_prefix(dir)?
+        .strip_prefix('/')?
+        .strip_suffix(".json")?;
+    let (hex, suffix) = name.split_at_checked(DEVICE_HEX_LEN)?;
+    is_copy_suffix(suffix).then(|| DeviceId::from_hex(hex))?
+}
+
+/// The length of a device id's hex spelling in a file name.
+const DEVICE_HEX_LEN: usize = 32;
+
+/// Whether `suffix` is nothing, or only parenthesised groups, each after
+/// optional spaces: what a cloud client appends to a name it copies.
+fn is_copy_suffix(mut suffix: &str) -> bool {
+    loop {
+        suffix = suffix.trim_start_matches(' ');
+        if suffix.is_empty() {
+            return true;
+        }
+        let Some(rest) = suffix.strip_prefix('(') else {
+            return false;
+        };
+        let Some((inside, rest)) = rest.split_once(')') else {
+            return false;
+        };
+        if inside.contains(['(', '/']) {
+            return false;
+        }
+        suffix = rest;
+    }
 }
 
 /// Lists every other device's file for `workspace`, with the device each
-/// one's name gives. Only device files count (`device_of`). The listing names
+/// one's name gives, which may list one device under more than one name.
+/// Only device files count (`device_of`). The listing names
 /// the directory with its separator, so a sibling whose name merely starts
 /// with the same characters is not inside it.
 pub fn peer_files<S: StorageProvider>(
@@ -288,6 +322,31 @@ mod tests {
     }
 
     #[test]
+    fn a_cloud_clients_copy_names_its_device_and_nothing_else_does() {
+        let dev = DeviceId::new();
+        let dir = "sval/ws/abc";
+        let named = |suffix: &str| device_of(dir, &format!("{dir}/{dev}{suffix}.json"));
+        for suffix in [
+            "",
+            "(1)",
+            " (1)",
+            "(1)(2)(2)",
+            " (2) (3)",
+            " (Mac's conflicted copy 2026-12-02)",
+        ] {
+            assert_eq!(named(suffix), Some(dev), "{suffix:?}");
+        }
+        for suffix in [
+            " 1", "-DESKTOP", " (1", "(1)x", "((1)", "((1))", " (1)) ", " (a/b)",
+        ] {
+            assert_eq!(named(suffix), None, "{suffix:?}");
+        }
+        assert_eq!(device_of(dir, &format!("{dir} (1)/{dev}.json")), None);
+        assert_eq!(device_of(dir, &format!("{dir}/x/{dev}.json")), None);
+        assert_eq!(device_of(dir, &format!("{dir}/{dev}.json.tmp")), None);
+    }
+
+    #[test]
     fn peers_are_listed_and_the_writers_own_file_is_excluded() {
         let store = MemoryStore::new();
         let key = crate::types::test_support::test_key();
@@ -340,7 +399,8 @@ mod tests {
     }
 
     /// What a cloud client leaves in and beside a document's directory, with
-    /// one real peer among it, and the peers `me` finds there.
+    /// one real peer and a copy of its file among it, and the peers `me`
+    /// finds there.
     fn peers_among_what_a_cloud_client_writes<S: StorageProvider>(
         store: &S,
     ) -> Vec<(String, DeviceId)> {
@@ -357,12 +417,13 @@ mod tests {
         store
             .write(&format!("{dir}-DESKTOP/{peer}.json"), b"x")
             .unwrap();
-        // Finder's metadata, a conflict copy of a peer's file, and a folder
-        // a client made inside the directory.
+        // Finder's metadata, a copy of a peer's file and of this device's
+        // own, and a folder a client made inside the directory.
         store.write(&format!("{dir}/.DS_Store"), b"x").unwrap();
         store
             .write(&format!("{dir}/{peer} (1).json"), b"x")
             .unwrap();
+        store.write(&format!("{dir}/{me} (1).json"), b"x").unwrap();
         store
             .write(&format!("{dir}/old/{peer}.json"), b"x")
             .unwrap();
@@ -370,10 +431,11 @@ mod tests {
     }
 
     #[test]
-    fn only_a_peers_own_file_is_a_peer_whatever_else_the_folder_holds() {
+    fn only_a_peers_files_are_a_peer_whatever_else_the_folder_holds() {
         let key = Key::from_bytes(&[7u8; 32]).unwrap();
         let peer = DeviceId::from_bytes([2; 16]);
-        let expected = vec![(device_path(&key, "ws-1", peer), peer)];
+        let path = device_path(&key, "ws-1", peer);
+        let expected = vec![(path.replace(".json", " (1).json"), peer), (path, peer)];
         assert_eq!(
             peers_among_what_a_cloud_client_writes(&MemoryStore::new()),
             expected
