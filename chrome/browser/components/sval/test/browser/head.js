@@ -1734,9 +1734,9 @@ const shownWindowShape = new WeakMap();
 
 /**
  * Keeps the shape each popup in `win` gives its window's backdrop
- * (`XULPopupElement.setWindowShape`) until the task ends, and the shape it
- * held as it showed, for {@link checkFaceInBackdrop}, which no API reads
- * back.
+ * (`XULPopupElement.setWindowShape`) until the task ends, for
+ * {@link checkFaceInBackdrop}, and what it held as it showed, for a test of
+ * when a popover shows. No API reads either back.
  *
  * @param {Window} win
  */
@@ -1825,27 +1825,36 @@ async function checkFaceInBackdrop(popup, what) {
     () => !popup.hasAttribute("sval-stem-pending"),
     `${what} shows`
   );
-  const shown = shownWindowShape.get(popup);
-  Assert.ok(shown, `${what} was seen to show`);
-  const { given } = shown;
-  const shape = given?.shape;
-  Assert.ok(shape?.parts?.length, `${what}'s backdrop shape was seen`);
   // macOS lays the backdrop out once for the window's size when the shape
   // arrives (`SvalShapedBackdropView`), and a popup's window takes its
   // frame's size only at a later paint
   // (`nsMenuPopupFrame::SchedulePendingWidgetMoveResize`). A popover that
-  // grows once shown is shaped again a frame after its window takes the
-  // new size, so the shape is checked as the popover shows.
-  Assert.ok(
-    Math.abs(shown.width - shown.frame.width) <= 1 &&
-      Math.abs(shown.height - shown.frame.height) <= 1,
-    `${what} shows once its window has its frame's size (${shown.width}x${shown.height}, ${shown.frame.width}x${shown.frame.height})`
+  // grows once shown, as Send Feedback does when its report arrives, is
+  // shaped again a frame after its window takes the new size. The shape is
+  // checked against the popover where it stands, so the checks wait for the
+  // window to have its frame's size and the shape to be given for that
+  // size. Whether a popover shows at its full size is
+  // `browser_sval_popover.js`'s to check: one that grows as slowly as a
+  // report is collected can show before it does (`SETTLE_FRAMES`).
+  const closeTo = (a, b) => Math.abs(a - b) <= 1;
+  const atRest = () => {
+    const given = lastWindowShape.get(popup);
+    const { width, height } = popup.getOuterScreenRect();
+    const frame = popup.getBoundingClientRect();
+    return (
+      given &&
+      closeTo(width, frame.width) &&
+      closeTo(height, frame.height) &&
+      closeTo(given.width, width) &&
+      closeTo(given.height, height)
+    );
+  };
+  await TestUtils.waitForCondition(
+    atRest,
+    `${what}'s backdrop is shaped for its window at its frame's size`
   );
-  Assert.ok(
-    Math.abs(given.width - shown.width) <= 1 &&
-      Math.abs(given.height - shown.height) <= 1,
-    `${what}'s backdrop was shaped for its window as it shows (${given.width}x${given.height}, ${shown.width}x${shown.height})`
-  );
+  const shape = lastWindowShape.get(popup).shape;
+  Assert.ok(shape?.parts?.length, `${what}'s backdrop shape was seen`);
   const box = popup.getOuterScreenRect();
   const pill = face.getBoundingClientRect();
   const onScreen = {
@@ -1960,12 +1969,11 @@ async function checkFaceInBackdrop(popup, what) {
   );
   const frame = popup.getBoundingClientRect();
   const drawn = copy.getBoundingClientRect();
-  const near = (a, b) => Math.abs(a - b) <= 1;
   Assert.ok(
-    near(box.left + drawn.left - frame.left, onScreen.left) &&
-      near(box.top + drawn.top - frame.top, onScreen.top) &&
-      near(drawn.width, pill.width) &&
-      near(drawn.height, pill.height),
+    closeTo(box.left + drawn.left - frame.left, onScreen.left) &&
+      closeTo(box.top + drawn.top - frame.top, onScreen.top) &&
+      closeTo(drawn.width, pill.width) &&
+      closeTo(drawn.height, pill.height),
     `${what}'s copy stands where its face does on the screen`
   );
   const seen = color => InspectorUtils.colorToRGBA(color).a > 0;
