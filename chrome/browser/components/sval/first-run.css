@@ -1313,6 +1313,14 @@ section[data-join="landed"] .sval-fr-join::before {
     height: 16px;
     fill: var(--text-body);
   }
+
+  /* A folder's name has no length limit, and ends in an ellipsis inside
+     its row. */
+  > .sval-fr-dropbox-folder-name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
 }
 
 /* ---------------------------------------------------------------- footer */

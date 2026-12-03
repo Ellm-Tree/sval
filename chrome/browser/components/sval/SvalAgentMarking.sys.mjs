@@ -1039,7 +1039,7 @@ export class AgentWindowMarking {
 
     bar ??= this.#makeBar(container, stack);
     this.#setText(
-      bar.querySelector(".sval-agent-give"),
+      bar.querySelector(".sval-agent-give-text"),
       `Give Workspace back to ${this.#label}`
     );
 
@@ -1473,6 +1473,7 @@ export class AgentWindowMarking {
     text.textContent = "You control this Workspace.";
     bar.setAttribute("aria-labelledby", text.id);
     const give = this.#html("button", "sval-agent-give");
+    give.append(this.#html("span", "sval-agent-give-text"));
     give.addEventListener("click", () => this.giveBack());
     bar.append(this.#robot(), text, give);
     container.insertBefore(bar, stack);

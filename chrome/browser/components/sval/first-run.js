@@ -3026,7 +3026,12 @@ const SvalFirstRunPage = {
     for (const name of answer.folders) {
       const open = this._button("dropbox-folder", "");
       open.dataset.name = name;
-      open.append(this._glyph("folder"), name);
+      const label = this._element(
+        "span",
+        { class: "sval-fr-dropbox-folder-name" },
+        name
+      );
+      open.append(this._glyph("folder"), label);
       const row = this._element("li");
       row.append(open);
       list.append(row);

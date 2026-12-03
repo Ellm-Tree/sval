@@ -268,6 +268,7 @@
   /* A group's name shows in full, and the title gives way to it. */
   > .sval-chip {
     flex: none;
+    max-width: none;
   }
 }
 

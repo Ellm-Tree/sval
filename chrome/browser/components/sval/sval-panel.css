@@ -2803,10 +2803,13 @@ browser[sval-agent-layer] {
   min-width: 0;
 }
 
+/* The agent's name has no length limit, so in a narrow pane the button
+   gives way and its words end in an ellipsis inside it. */
 .sval-agent-give {
   display: flex;
   align-items: center;
-  flex: none;
+  flex: 0 1 auto;
+  min-width: 0;
   height: 32px;
   padding: 0 16px;
   border: none;
@@ -2833,6 +2836,13 @@ browser[sval-agent-layer] {
 
   @media (prefers-reduced-motion: reduce) {
     transition: none;
+  }
+
+  > .sval-agent-give-text {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 }
 /* stylelint-enable stylelint-plugin-mozilla/use-design-tokens */

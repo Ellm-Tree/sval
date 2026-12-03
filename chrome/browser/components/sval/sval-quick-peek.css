@@ -100,10 +100,14 @@
   }
 }
 
-/* "From Gmail" (pins spec §12.6): a label at the start of the bar. */
+/* "From Gmail" (pins spec §12.6): a label at the start of the bar. A pin's
+   name has no length limit, so the name ellipsises and the label gives
+   way with the address, keeping the bar's buttons inside the card. */
 .sval-quick-peek-from {
   display: flex;
-  flex: none;
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
   align-items: center;
   gap: 6px;
   height: 32px;
@@ -114,6 +118,7 @@
   white-space: nowrap;
 
   > .sval-quick-peek-from-icon {
+    flex: none;
     width: 16px;
     height: 16px;
   }
@@ -123,6 +128,9 @@
   }
 
   > .sval-quick-peek-from-name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
     font-weight: 600;
   }
 }
