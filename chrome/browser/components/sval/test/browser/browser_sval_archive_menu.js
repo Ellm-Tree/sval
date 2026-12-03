@@ -350,13 +350,20 @@ add_task(async function neither_is_offered_in_an_agents_workspace() {
     () => win.SvalPanel._rowElementFor(tab),
     "the agent's tab has a row"
   );
-  // The row menu is filled as it is about to show, by a `popupshowing` that
-  // does not bubble, as the menu bar's test fills its menus: an agent's
-  // window opens behind the user's, and the menu never shows there in a
-  // headless run.
-  win.SvalPanel.rowMenu.open(win.SvalPanel._rowFor(tab));
-  const menu = win.SvalPanel._els.contextMenu;
-  menu.dispatchEvent(new win.Event("popupshowing"));
+  // The overlay holds every menu in the window while the agent controls
+  // its workspace (`SvalAgentMarking`), so the user takes control first.
+  const take = await TestUtils.waitForCondition(
+    () =>
+      BrowserTestUtils.isVisible(
+        win.document.querySelector(".sval-agent-overlay .sval-agent-take")
+      ) && win.document.querySelector(".sval-agent-overlay .sval-agent-take"),
+    "the overlay offers Take control"
+  );
+  take.click();
+  const menu = await rightClickOpens(
+    win.SvalPanel._rowElementFor(tab),
+    win.SvalPanel._els.contextMenu
+  );
   Assert.ok(
     !menuItem({ popup: menu }, "close").hidden,
     "the menu is filled for the agent's tab"
@@ -366,6 +373,9 @@ add_task(async function neither_is_offered_in_an_agents_workspace() {
     menuItem({ popup: menu }, "neverArchive").hidden,
     "and no Never archive"
   );
+  const hidden = BrowserTestUtils.waitForPopupEvent(menu, "hidden");
+  menu.hidePopup();
+  await within(hidden, 10_000, "the menu hiding");
   await within(BrowserTestUtils.closeWindow(win), 10_000, "its closing");
 });
 
