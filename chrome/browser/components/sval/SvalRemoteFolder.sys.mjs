@@ -255,6 +255,32 @@ export function remoteParent(root) {
   });
 }
 
+/**
+ * The root of `segments` below `root`'s folder, as `PathUtils.join` gives a
+ * path's. `remoteParent` and `remoteFilename` take it apart again.
+ *
+ * @param {string} root
+ * @param {...string} segments
+ * @returns {string|null} null when `root` is not a remote root.
+ */
+export function remoteJoin(root, ...segments) {
+  const dropbox = parseDropboxRoot(root);
+  if (dropbox) {
+    return dropboxRoot([dropbox.folder, ...segments].join("/"));
+  }
+  const smb = parseSmbRoot(root);
+  if (!smb) {
+    return null;
+  }
+  const server = smb.port === 445 ? smb.host : `${smb.host}:${smb.port}`;
+  return smbRoot({
+    server,
+    share: smb.share,
+    folder: [smb.folder, ...segments].join("/"),
+    username: smb.username,
+  });
+}
+
 async function readSignIns() {
   if (!signIns) {
     const bytes = await lazy.SvalSecretStore.read(SIGN_INS_SECRET);
@@ -299,6 +325,7 @@ export const SvalRemoteFolder = {
   remoteFolderPlace,
   remoteFilename,
   remoteParent,
+  remoteJoin,
 
   /**
    * The sign-in a request for `root` carries, or null for a local root or

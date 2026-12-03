@@ -251,6 +251,10 @@ requesttimeoutfactor = 2
 
 ["test_sval_pairing_look.js"]
 
+["test_sval_pairing_remote.js"]
+head = "pairing_head.js"
+requesttimeoutfactor = 2
+
 ["test_sval_panel_appearance.js"]
 head = "panel_model_head.js"
 

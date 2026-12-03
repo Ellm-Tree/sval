@@ -23,6 +23,12 @@ import {
   SHARED_STEP_TIMEOUT_MS,
   folderProblem,
 } from "moz-src:///browser/components/sval/SvalSharedFolder.sys.mjs";
+import {
+  isRemoteRoot,
+  remoteFilename,
+  remoteJoin,
+  remoteParent,
+} from "moz-src:///browser/components/sval/SvalRemoteFolder.sys.mjs";
 import { clearTimeout, setTimeout } from "resource://gre/modules/Timer.sys.mjs";
 
 const lazy = {};
@@ -125,8 +131,28 @@ async function withEngine(work) {
   }
 }
 
-function pairDir(root) {
-  return PathUtils.join(root, ...PAIR_DIR_SEGMENTS);
+/**
+ * The offer `name` in `root`'s pairing folder. A remote root is a URL that
+ * `PathUtils` refuses, so its offers' paths are remote roots too.
+ *
+ * @param {string} root The user's storage folder.
+ * @param {string} name The offer's filename.
+ * @returns {string}
+ */
+function offerPathIn(root, name) {
+  return isRemoteRoot(root)
+    ? remoteJoin(root, ...PAIR_DIR_SEGMENTS, name)
+    : PathUtils.join(root, ...PAIR_DIR_SEGMENTS, name);
+}
+
+/**
+ * An offer's filename, as `offerPathIn` named it.
+ *
+ * @param {string} path An offer's path.
+ * @returns {string}
+ */
+function offerName(path) {
+  return isRemoteRoot(path) ? remoteFilename(path) : PathUtils.filename(path);
 }
 
 /**
@@ -149,11 +175,12 @@ function deadline() {
  * The storage folder an offer lives in. An offer's path is always
  * `<root>/sval/pair/<file>`, because `offer` builds it that way.
  *
- * @param {string} path An offer's absolute path.
+ * @param {string} path The offer's path, as `offer` gave it.
  * @returns {string}
  */
 function rootOf(path) {
-  return PathUtils.parent(PathUtils.parent(PathUtils.parent(path)));
+  const parent = isRemoteRoot(path) ? remoteParent : PathUtils.parent;
+  return parent(parent(parent(path)));
 }
 
 /**
@@ -174,7 +201,7 @@ function unavailable(result) {
 /**
  * Lists the pairing folder through the helper, once.
  *
- * @param {string} root Absolute path of the user's storage folder.
+ * @param {string} root The user's storage folder: a path or a remote root.
  * @param {object} [options]
  * @param {string|null} [options.requireTop] A directory below `root` that must
  *   exist for the folder to count as mounted, or null.
@@ -221,7 +248,7 @@ function randomFilename() {
  * `SvalPairing.claim`'s candidates, tried in turn.
  *
  * @param {object} eng The pairing engine.
- * @param {string} root Absolute path of the user's storage folder.
+ * @param {string} root The user's storage folder: a path or a remote root.
  * @param {object[]} entries The offers the helper read.
  * @param {string} code The code the user typed.
  * @param {number} now Milliseconds since the epoch.
@@ -232,7 +259,7 @@ async function tryOffers(eng, root, entries, code, now) {
 
   // A file the helper could not read is not a candidate (`read.unreadable`).
   for (const entry of entries) {
-    const path = PathUtils.join(pairDir(root), entry.name);
+    const path = offerPathIn(root, entry.name);
     const bytes = bytesOf(entry);
 
     let expiresAt;
@@ -276,7 +303,7 @@ export const SvalPairing = {
   /**
    * Writes a sealed offer of `keyBytes` into `root`'s pairing folder.
    *
-   * @param {string} root Absolute path of the user's storage folder.
+   * @param {string} root The user's storage folder: a path or a remote root.
    * @param {Uint8Array} keyBytes The 32-byte document key to hand off.
    * @param {number} [now] Milliseconds since the epoch.
    * @returns {Promise<object>} `{ code, path, expiresAt }`. Rejects, with
@@ -305,7 +332,7 @@ export const SvalPairing = {
     if (!result.reachable) {
       throw unavailable(result);
     }
-    const target = PathUtils.join(pairDir(root), name);
+    const target = offerPathIn(root, name);
 
     return { code, path: target, expiresAt: now + PAIRING_TTL_MS };
   },
@@ -334,7 +361,7 @@ export const SvalPairing = {
    * withdrawn stays openable for the length of one adoption: a second or two
    * against a 60-bit code behind Argon2id.
    *
-   * @param {string} root Absolute path of the user's storage folder.
+   * @param {string} root The user's storage folder: a path or a remote root.
    * @param {string} code The code, as the user typed it.
    * @param {number} [now] Milliseconds since the epoch.
    * @returns {Promise<object>} One of:
@@ -366,12 +393,12 @@ export const SvalPairing = {
    * it held, once that key is persisted, and by the device that made it when
    * the user cancels.
    *
-   * @param {string} path Absolute path of the offer file.
+   * @param {string} path The offer's path, as `offer` gave it.
    */
   async withdraw(path) {
     const result = await SvalSharedFolder.remove({
       root: rootOf(path),
-      path: `${PAIR_PATH}/${PathUtils.filename(path)}`,
+      path: `${PAIR_PATH}/${offerName(path)}`,
       requireTop: PAIR_DIR_SEGMENTS[0],
       deadline: deadline(),
     });
@@ -387,7 +414,7 @@ export const SvalPairing = {
    * `earlier` settles.
    *
    * @param {Promise} earlier A `withdraw` of the same offer.
-   * @param {string} path Absolute path of the offer file.
+   * @param {string} path The offer's path, as `offer` gave it.
    */
   async withdrawUnlessDone(earlier, path) {
     try {
@@ -409,11 +436,11 @@ export const SvalPairing = {
    * offer creates `sval/pair/`, and Sval removes offers but never that
    * directory, so a folder holding it is the one the offer went into.
    *
-   * @param {string} path An offer's absolute path.
+   * @param {string} path The offer's path, as `offer` gave it.
    * @returns {Promise<boolean|null>}
    */
   async stillOffered(path) {
-    const name = PathUtils.filename(path);
+    const name = offerName(path);
     const read = await listOffers(rootOf(path), { requireTop: PAIR_PATH });
     if (!read.reachable) {
       return null;
@@ -435,7 +462,7 @@ export const SvalPairing = {
    * of, and only `pairingExpiresAt` deciding a file is stale is grounds to
    * remove it.
    *
-   * @param {string} root Absolute path of the user's storage folder.
+   * @param {string} root The user's storage folder: a path or a remote root.
    * @param {number} [now] Milliseconds since the epoch.
    */
   async sweep(root, now = Date.now()) {

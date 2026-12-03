@@ -113,6 +113,30 @@ add_task(function a_dropbox_folder_is_named_from_its_root() {
   Assert.equal(SvalRemoteFolder.parseDropboxRoot("/Users/me/Dropbox"), null);
 });
 
+add_task(function a_folder_below_is_joined_and_taken_apart_again() {
+  const inDropbox = SvalRemoteFolder.remoteJoin(
+    SvalRemoteFolder.dropboxRoot("Apps/Sval Sync"),
+    "sval",
+    "pair"
+  );
+  Assert.equal(inDropbox, "dropbox:/Apps/Sval%20Sync/sval/pair");
+  Assert.equal(SvalRemoteFolder.remoteFilename(inDropbox), "pair");
+  Assert.equal(
+    SvalRemoteFolder.remoteParent(SvalRemoteFolder.remoteParent(inDropbox)),
+    "dropbox:/Apps/Sval%20Sync"
+  );
+
+  const atTop = SvalRemoteFolder.remoteJoin("dropbox:/", "sval");
+  Assert.equal(atTop, "dropbox:/sval");
+  Assert.equal(SvalRemoteFolder.remoteParent(atTop), "dropbox:/");
+
+  const onShare = SvalRemoteFolder.remoteJoin("smb://u@nas:4450/s", "sval");
+  Assert.equal(onShare, "smb://u@nas:4450/s/sval");
+  Assert.equal(SvalRemoteFolder.remoteParent(onShare), "smb://u@nas:4450/s");
+
+  Assert.equal(SvalRemoteFolder.remoteJoin("/Users/me/Dropbox", "sval"), null);
+});
+
 add_task(function a_refused_sign_in_is_its_own_problem() {
   Assert.equal(folderProblem("io-error", "SignInError"), "sign-in");
   Assert.equal(folderProblem("io-error", "NetworkError"), "offline");
