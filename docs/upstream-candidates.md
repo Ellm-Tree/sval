@@ -1296,6 +1296,32 @@ Each entry gives:
   xpcshell case in `browser/components/topsites/test/unit/test_top_sites.js`.
   Not submitted.
 
+### An extension's startup throws in a process that no longer holds its data
+
+- **Patch**: `patches/extension-startup-without-data.patch`
+- **Mozilla bug**: related to
+  [bug 1642012](https://bugzilla.mozilla.org/show_bug.cgi?id=1642012),
+  which describes the parent-process case.
+- **Defect**: `Extension.runManifest` flushes the extension's shared data,
+  then broadcasts `Extension:Startup` with the extension's id.
+  `ExtensionManager.initExtension` reads the data back with `getData` and
+  passes it to `initExtensionPolicy`, which throws reading `extension.id`
+  when the data is missing. Two processes can be missing it. A content
+  process marked dead (`ContentParent::MarkAsDead`) leaves
+  `AllProcesses(eLive)`, so `WritableSharedMap::BroadcastChanges` stops
+  sending it updates, but its message manager still gets broadcasts until
+  its channel closes. And the parent process handles its own copy of the
+  broadcast a turn later, after an extension that shut down meanwhile has
+  deleted its data. The fix returns when there is no data: such a process
+  has nothing to start.
+- **Evidence**: `browser_sval_extension_workspaces.js`, and other files that
+  start an extension just after closing a window, failed on Windows with
+  "can't access property "id", extension is null" from
+  `ExtensionProcessScript.sys.mjs`. `browser_sval_extension_startup_gone.js`
+  fails without the patch.
+- **Upstream**: one bug, with the patch and an xpcshell case that sends
+  `Extension:Startup` for an id with no shared data. Not submitted.
+
 ## Worked around in Sval's code, Mozilla's code unchanged
 
 ### A page asking to stay is discarded when it answers late

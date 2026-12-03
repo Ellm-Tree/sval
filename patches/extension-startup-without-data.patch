@@ -1,0 +1,32 @@
+Sval: An extension's startup is skipped where its data is gone
+
+`Extension:Startup` carries only the extension's id, and the handler reads
+the extension's data from shared data. A process can get the message after
+its copy of shared data has lost the extension. The parent handles its own
+copy of the broadcast a turn later, after an extension that shut down
+meanwhile deleted its data (bug 1642012). A content process marked dead
+leaves `AllProcesses(eLive)`, so shared data updates stop reaching it, but
+its message manager still gets broadcasts until the channel closes.
+`initExtensionPolicy` then reads `extension.id` of null and the error is
+logged. A process without the data has nothing to start, so the handler
+returns.
+
+diff --git a/toolkit/components/extensions/ExtensionProcessScript.sys.mjs b/toolkit/components/extensions/ExtensionProcessScript.sys.mjs
+index bd7e7507bb..e97172191d 100644
+--- a/toolkit/components/extensions/ExtensionProcessScript.sys.mjs
++++ b/toolkit/components/extensions/ExtensionProcessScript.sys.mjs
+@@ -216,6 +216,14 @@ ExtensionManager = {
+   initExtension(data) {
+     if (typeof data === "string") {
+       data = getData({ id: data });
++      // Sval: a process can get the startup after its copy of the shared
++      // data has lost the extension: the parent's own copy of the broadcast
++      // runs a turn late, and a content process marked dead gets no more
++      // shared data updates but still gets broadcasts. With no data there is
++      // nothing to start.
++      if (!data) {
++        return;
++      }
+     }
+     let policy = this.initExtensionPolicy(data);
+ 
