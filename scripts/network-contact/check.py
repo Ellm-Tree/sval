@@ -660,23 +660,30 @@ def collect_switches(port, profile):
         sys.exit(f"network-contact: Marionette answered for {actual}, not {profile}")
     m.js('openPreferences("paneGeneral"); setTimeout(arguments[0], 5000);', 15000)
     found = set()
-    # The panes are the nav's buttons as Sval leaves them, its own included
-    # and Firefox's emptied ones removed (`arrangeNav` in settings-pane.js).
-    # gotoPref settles once the pane has shown, and shows the default pane in
-    # place of one it cannot show, so a pane that did not show fails the
-    # collection rather than leaving its switches out.
+    # The panes are the nav's links, one per category of `PANES` in
+    # settings-panes-config.mjs. `SvalSettingsPage.ready` settles once every
+    # section is drawn and bound. gotoPref settles once the category has
+    # shown, and shows General in place of a name it cannot resolve, so a
+    # pane that did not show fails the collection rather than leaving its
+    # switches out.
     panes = m.js(
-        "arguments[0]([...gBrowser.selectedBrowser.contentDocument"
-        ".querySelectorAll('moz-page-nav-button[view]')]"
-        ".filter(b => b.checkVisibility()).map(b => b.getAttribute('view')))"
+        "let done = arguments[0];"
+        "let w = gBrowser.selectedBrowser.contentWindow;"
+        "w.SvalSettingsPage.ready.then(() => done([...w.document"
+        ".querySelectorAll('#sval-settings-nav [data-pane]')]"
+        ".filter(a => a.checkVisibility()).map(a => a.dataset.pane)),"
+        " e => done({ error: String(e) }));",
+        15000,
     )
+    if isinstance(panes, dict):
+        sys.exit(f"network-contact: settings did not load: {panes['error']}")
     if not panes:
         sys.exit("network-contact: settings showed no panes")
     for pane in panes:
         shown = m.js(
             "let done = arguments[0]; let pane = %s;"
             "let w = gBrowser.selectedBrowser.contentWindow;"
-            "w.gotoPref(pane).then(() => done({ shown: w.gLastCategory.category,"
+            "w.gotoPref(pane).then(() => done({ shown: w.SvalSettingsPage.shown,"
             " prefs: w.Preferences.getAll().filter(p => p.type == 'bool').map(p => p.id) }),"
             " e => done({ error: String(e) }));" % json.dumps(pane),
             15000,
