@@ -7,6 +7,7 @@
 /* import-globals-from head.js */
 /* import-globals-from sval_switcher_helpers.js */
 /* import-globals-from sval_preferences_helpers.js */
+/* import-globals-from sval_archive_helpers.js */
 
 /**
  * Archiving idle tabs (idle-tab archive spec): off until Settings turns it
@@ -28,17 +29,17 @@ Services.scriptloader.loadSubScript(
   getRootDirectory(gTestPath) + "sval_preferences_helpers.js",
   this
 );
+Services.scriptloader.loadSubScript(
+  getRootDirectory(gTestPath) + "sval_archive_helpers.js",
+  this
+);
 
-const { AUTO_ARCHIVE_PREF, SvalArchive, RETENTION_PREF } =
-  ChromeUtils.importESModule(
-    "moz-src:///browser/components/sval/SvalArchive.sys.mjs"
-  );
-const { ARCHIVED_TREE_ID, ARCHIVED_VIEW_ID, ARCHIVE_MENU_ID } =
-  ChromeUtils.importESModule(
-    "moz-src:///browser/components/sval/SvalHistorySidebar.sys.mjs"
-  );
-
-const WEEK_AHEAD_MS = 8 * 24 * 60 * 60 * 1000;
+const { AUTO_ARCHIVE_PREF, RETENTION_PREF } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/sval/SvalArchive.sys.mjs"
+);
+const { ARCHIVED_VIEW_ID } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/sval/SvalHistorySidebar.sys.mjs"
+);
 
 add_setup(function the_choice_is_put_back() {
   registerCleanupFunction(async () => {
@@ -51,35 +52,7 @@ add_setup(function the_choice_is_put_back() {
 });
 
 /**
- * This window's archive over `fixture`'s engine, as the panel starts it.
- *
- * @param {object} fixture `withSwitcherTabs`'s.
- * @param {object} [options] As `SvalArchive` takes them.
- * @returns {Promise<SvalArchive>}
- */
-async function archiveFor(fixture, options = {}) {
-  await SvalArchive.stopShared();
-  return SvalArchive.startFor(fixture.engine, {
-    canBegin: () => true,
-    settings: fixture.settings,
-    requestPass: () => {},
-    ...options,
-  });
-}
-
-/**
- * A pass, and the sweep it starts.
- *
- * @param {SvalEngine} engine
- * @param {SvalArchive} archive
- */
-async function passAndSweep(engine, archive) {
-  await engine.sync(SYNC_DOCUMENT, Date.now());
-  await within(archive.whenIdle(), 10_000, "archive going idle");
-}
-
-/**
- * Turns on Archive idle tabs in Settings › Workspaces, as a person does.
+ * Turns on Archive idle tabs in Settings › Workspaces & Tabs, as a person does.
  *
  * @returns {Promise<object>} what the group shows: `{ after, keep }`.
  */
@@ -212,31 +185,6 @@ add_task(
     await quiet(engine, observer);
   }
 );
-
-/**
- * Opens the History sidebar from the History menu's Archive, and waits for
- * the archived view to list `count` rows.
- *
- * @param {number} count
- * @returns {Promise<object>} `{ doc, tree }`.
- */
-async function showArchivedTabs(count) {
-  document.getElementById(ARCHIVE_MENU_ID).doCommand();
-  let tree;
-  await TestUtils.waitForCondition(() => {
-    tree =
-      SidebarController.browser.contentDocument?.getElementById(
-        ARCHIVED_TREE_ID
-      );
-    return (
-      tree &&
-      !tree.hidden &&
-      tree.view?.rowCount === count &&
-      !document.getElementById("sidebar-box").hasAttribute("sval-overlay")
-    );
-  }, `the archived view lists ${count}, slid in`);
-  return { doc: SidebarController.browser.contentDocument, tree };
-}
 
 add_task(async function another_devices_archived_tab_is_listed_and_restores() {
   // The Archive keeps what earlier tasks archived, under the same tab

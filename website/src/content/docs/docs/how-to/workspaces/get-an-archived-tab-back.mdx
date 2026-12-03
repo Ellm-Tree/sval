@@ -1,12 +1,26 @@
 ---
 title: Get an archived tab back
-description: Find a tab Sval archived for being idle and put it back in its Workspace.
+description: Find a tab Sval archived and put the tab back in its Workspace.
 ---
 
 import Screenshot from "../../../../../components/Screenshot.astro";
+import Since from "../../../../../components/docs/Since.astro";
+import Until from "../../../../../components/docs/Until.astro";
+
+<Until v="0.1.0-rc.12">
 
 When Archive idle tabs puts a tab away, Sval keeps the tab in History,
 under Archived tabs. Select the tab there to put it back in its Workspace.
+
+</Until>
+
+<Since v="0.1.0-rc.12">
+
+Every tab Sval archives goes to History › Archived tabs, whether you chose
+Archive tab or the tab went idle. Selecting the tab there puts the tab back
+in the Workspace the tab came from.
+
+</Since>
 
 You remember reading a Roon support page last week, and the tab is gone
 from your Home Workspace.
@@ -19,9 +33,21 @@ from your Home Workspace.
 4. Optional: type part of the page's title or address in the search box.
 5. Select the tab's row.
 
+<Until v="0.1.0-rc.12">
+
 The tab opens in the Workspace it came from, between the same tabs as
 before. If a window shows that Workspace, the tab opens there. If not, the
 window you're in switches to that Workspace.
+
+</Until>
+
+<Since v="0.1.0-rc.12">
+
+The tab opens in the Workspace it came from, in the same group and between
+the same tabs as before. If a window shows that Workspace, the tab opens
+there. If not, the window you're in switches to that Workspace.
+
+</Since>
 
 <Screenshot name="docs-archived-tabs" alt="The History sidebar on Archived tabs: The Verge from Work, and Portugal – Wikipedia and CNN Travel from Home, each with when it was archived" />
 
@@ -31,10 +57,32 @@ window you're in switches to that Workspace.
   Workspace the tab came from, and when Sval archived the tab.
 - A tab you've put back stays in the list, dimmed, until the tab expires.
   If you select the tab again, Sval opens another copy.
+
+<Until v="0.1.0-rc.12">
+
 - If the tabs on either side of it are gone, the tab goes at the end of its
   Workspace. If its Workspace is gone, the tab goes at the end of the
   Workspace you're in.
+
+</Until>
+
+<Since v="0.1.0-rc.12">
+
+- When the tabs on either side are gone, the tab goes at the end of its
+  group, or of its Workspace when there's no group to go back to. If the
+  Workspace is gone too, the tab goes at the end of the Workspace you're in.
+
+</Since>
+
 - A Split comes back whole, whichever tab in the Split you select.
+
+<Since v="0.1.0-rc.12">
+
+- The row for a Peek's page names Peek where a tab's row names the tab's
+  Workspace, and selecting the row opens the page in a new Peek.
+
+</Since>
+
 - The list is the same on all your devices. A tab archived on one device
   can be put back on another.
 - In the menu bar, choose **History › Archive** to open the same list.
@@ -44,3 +92,9 @@ window you're in switches to that Workspace.
 
 - [Turn on Archive idle tabs](/docs/how-to/workspaces/turn-on-archive-idle-tabs/)
 - [Workspace settings and controls](/docs/reference/workspaces/)
+
+<Since v="0.1.0-rc.12">
+
+- [Archive a tab now](/docs/how-to/workspaces/archive-a-tab-now/)
+
+</Since>

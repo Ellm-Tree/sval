@@ -58,7 +58,7 @@ export const PANES = [
   },
   {
     id: "workspaces",
-    title: "Workspaces",
+    title: "Workspaces & Tabs",
     icon: "workspaces",
     names: ["home", "svalWorkspaces"],
     sections: [

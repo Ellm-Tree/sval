@@ -1653,8 +1653,63 @@ export function outermostIds(nodes, ids) {
  * selection (spec §10.5). Its other entries act on one row.
  */
 export const SELECTION_COMMANDS = Object.freeze(
-  new Set(["close", "moveToGroup", "groupSelection", "moveToWorkspace"])
+  new Set([
+    "close",
+    "moveToGroup",
+    "groupSelection",
+    "moveToWorkspace",
+    "archive",
+    "neverArchive",
+  ])
 );
+
+/**
+ * The tabs a tab's menu's Archive and Never archive act on (archive
+ * controls spec §6): the row's tab, or every row of the selection it is one
+ * of, at any depth.
+ *
+ * @param {object} nodes The document's `nodes` map.
+ * @param {string} id The row the menu is for.
+ * @param {string[]|null} several The selection it is one of, if any.
+ * @returns {string[]|null} the tabs, or null when a row of them is no tab,
+ *   which neither entry is offered for.
+ */
+export function archiveTabs(nodes, id, several) {
+  const ids = several ?? [id];
+  return ids.every(each => nodes[each]?.kind === TAB) ? ids : null;
+}
+
+/**
+ * What Archive takes, which names its entry (archive controls spec §6):
+ * `split` for the panes of one split, as a pane takes its whole split,
+ * `tabs` for more than one tab or split, and `tab` for one tab.
+ *
+ * @param {object} nodes The document's `nodes` map.
+ * @param {string[]} ids As {@link archiveTabs} gives them.
+ * @returns {"tab"|"split"|"tabs"}
+ */
+export function archiveTakes(nodes, ids) {
+  const units = new Set(
+    ids.map(id => (isPane(nodes, id) ? nodes[id].placement.parent : id))
+  );
+  if (units.size > 1) {
+    return "tabs";
+  }
+  return isPane(nodes, ids[0]) ? "split" : "tab";
+}
+
+/**
+ * Whether Never archive is checked for `ids`: every one carries the mark
+ * (archive controls spec §5), so choosing it clears the mark on all of
+ * them, and otherwise sets it on all.
+ *
+ * @param {object} nodes The document's `nodes` map.
+ * @param {string[]} ids As {@link archiveTabs} gives them.
+ * @returns {boolean}
+ */
+export function neverArchived(nodes, ids) {
+  return ids.every(id => nodes[id]?.lifecycle?.never_archive === true);
+}
 
 /**
  * The row type-ahead lands on, by the ARIA tree pattern: the next row after
@@ -2594,6 +2649,10 @@ export function mergeTarget(nodes, id, overId) {
  * a group's Unload unloads every tab inside it that this window holds. A tab
  * can be kept loaded, a check item that shows whether it is.
  *
+ * A tab can be archived at once, and set to Never archive, a check item
+ * (archive controls spec §6). Neither is offered where nothing is archived:
+ * an agent's workspace and a window with one temporary workspace.
+ *
  * A tab offers "Split View", which opens Firefox's picker beside it. A pane
  * of a split (split-view spec §6.3) offers its tab's entries, whose moves
  * move the whole split, then the split's own, and Close All.
@@ -2612,13 +2671,15 @@ export function mergeTarget(nodes, id, overId) {
  *   one temporary workspace, a private window's or WebDriver's.
  * @param {boolean} [options.pane] Whether the row is a pane of a split row.
  * @param {boolean} [options.several] Whether the menu is for a selection.
+ * @param {boolean} [options.agent] Whether the row is in an agent's
+ *   workspace.
  * @returns {string[]} command names, each already handled by
  *   `SvalPanel.run`; the separators are named too, so the panel shows them
  *   by the same list.
  */
 export function contextMenuItems(
   kind,
-  { temporary = false, pane = false, several = false } = {}
+  { temporary = false, pane = false, several = false, agent = false } = {}
 ) {
   const offered = new Set(baseContextMenuItems(kind));
   if (several && offered.has("moveToGroup")) {
@@ -2649,6 +2710,10 @@ export function contextMenuItems(
   // delete the one, has no other to move a row to, shows no pins (pins spec
   // §7), files nothing in Favorites (`SvalFavorites.toggle`), saves no
   // site style (`styleScopeOf`) and names no tab.
+  if (temporary || agent) {
+    offered.delete("archive");
+    offered.delete("neverArchive");
+  }
   if (temporary) {
     for (const command of [
       "rename",
@@ -2701,6 +2766,7 @@ const CONTEXT_MENU_BLOCKS = [
   ["createSplitSeparator", ["createSplit", "addToSplit"]],
   ["loadSeparator", ["unload", "keepLoaded", "media"]],
   ["closeSeparator", ["close", "deleteGroup", "deleteWorkspace"]],
+  ["archiveSeparator", ["archive", "neverArchive"]],
   [
     "splitSeparator",
     [
@@ -2734,6 +2800,8 @@ function baseContextMenuItems(kind) {
         "keepLoaded",
         "media",
         "close",
+        "archive",
+        "neverArchive",
       ];
     case GROUP:
       return [

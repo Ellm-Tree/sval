@@ -26,10 +26,14 @@ import {
 import {
   SELECTION_COMMANDS,
   addToSplitChoices,
+  agentLabelOf,
+  archiveTabs,
+  archiveTakes,
   contextMenuItems,
   groupSelectionTarget,
   moveTarget,
   moveToGroupChoices,
+  neverArchived,
   splitHasRoom,
   splitTabs,
 } from "moz-src:///browser/components/sval/SvalPanelModel.sys.mjs";
@@ -42,12 +46,20 @@ import {
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
+  SvalArchive: "moz-src:///browser/components/sval/SvalArchive.sys.mjs",
   SvalFavorites: "moz-src:///browser/components/sval/SvalFavorites.sys.mjs",
   SvalFirefox: "moz-src:///browser/components/sval/SvalFirefox.sys.mjs",
   canUnload: "moz-src:///browser/components/sval/SvalTabActions.sys.mjs",
   isKeptLoaded: "moz-src:///browser/components/sval/SvalTabActions.sys.mjs",
   styleScopeOf: "moz-src:///browser/components/sval/SvalSiteStylePanel.sys.mjs",
   SvalTabs: "moz-src:///browser/components/sval/SvalTabs.sys.mjs",
+});
+
+/** Archive's label, by what it takes (`SvalPanelModel.archiveTakes`). */
+const ARCHIVE_LABELS = Object.freeze({
+  tab: "Archive tab",
+  split: "Archive Split",
+  tabs: "Archive tabs",
 });
 
 /**
@@ -74,6 +86,9 @@ const TAB_MENU_LABELS = {
   movePaneLeft: "Move Pane Left",
   movePaneRight: "Move Pane Right",
   renameSplit: "Rename Split…",
+  archiveSeparator: "",
+  archive: ARCHIVE_LABELS.tab,
+  neverArchive: "Never archive",
 };
 
 /**
@@ -111,6 +126,9 @@ const TAB_MENU_LABELS = {
  * @property {Function} newGroupWith Makes a group of nodes.
  * @property {Function} joinSplit Adds a tab to a split.
  * @property {Function} moveToWorkspace Moves nodes to a Workspace.
+ * @property {(ids: string[]) => Promise} archive Archives tabs now.
+ * @property {(ids: string[], on: boolean) => Promise} setNeverArchive Sets
+ *   or clears tabs' Never archive.
  */
 
 /** One window's row menu. */
@@ -246,6 +264,10 @@ export class SvalPanelRowMenu {
       item("close", "Close", keys.delete),
       item("deleteGroup", "Delete group…", keys.delete),
       item("deleteWorkspace", "Delete Workspace…"),
+      separator("archiveSeparator"),
+      // Labelled for what it takes on every `popupshowing` (`#syncArchive`).
+      item("archive", ARCHIVE_LABELS.tab),
+      checkItem("neverArchive", "Never archive"),
       separator("splitSeparator"),
       item("addTabToSplit", "Add Tab to Split", splitKey),
       item("separate", "Separate", { id: "key_separateTabSplitView" }),
@@ -308,6 +330,7 @@ export class SvalPanelRowMenu {
             temporary: !!this.#view.inMemory,
             pane: !!row.split,
             several: !!several,
+            agent: !!agentLabelOf(this.#view.nodes, this.#view.workspace.id),
           })
         : []
     );
@@ -328,6 +351,7 @@ export class SvalPanelRowMenu {
     if (clearLabel && !clearLabel.hidden) {
       clearLabel.hidden = !this.#view.nodes[row?.id]?.appearance?.label;
     }
+    this.#syncArchive(menu, row, several);
     if (several) {
       this.#syncSelection(menu, several);
       return;
@@ -348,6 +372,34 @@ export class SvalPanelRowMenu {
     } else if (row?.kind === TAB) {
       this.#fillAddToSplit(menu, row);
     }
+  }
+
+  /**
+   * Fits Archive and Never archive to the tabs they act on
+   * (`SvalPanelModel.archiveTabs`): hidden for a selection holding anything
+   * but tabs, Archive labelled for what it takes, and Never archive checked
+   * when every tab carries the mark. Archive waits for the Archive to load.
+   *
+   * @param {Element} menu
+   * @param {object|null} row
+   * @param {string[]|null} several The selection the menu acts on.
+   */
+  #syncArchive(menu, row, several) {
+    const archive = itemOf(menu, "archive");
+    const never = itemOf(menu, "neverArchive");
+    if (!archive || archive.hidden) {
+      return;
+    }
+    const ids = archiveTabs(this.#view.nodes, row.id, several);
+    archive.hidden = never.hidden = !ids;
+    if (!ids) {
+      return;
+    }
+    const takes = archiveTakes(this.#view.nodes, ids);
+    archive.setAttribute("label", ARCHIVE_LABELS[takes]);
+    archive.dataset.takes = takes;
+    archive.toggleAttribute("disabled", !lazy.SvalArchive.instance?.ready);
+    never.toggleAttribute("checked", neverArchived(this.#view.nodes, ids));
   }
 
   /**
@@ -649,6 +701,23 @@ export class SvalPanelRowMenu {
     if (id.startsWith("moveWorkspace:")) {
       this.#view.guard("moveToWorkspace", () =>
         this.#view.moveToWorkspace(moving, data)
+      );
+      return;
+    }
+    // On the tabs the menu was fitted to, so what it does is what its label
+    // and check said.
+    if (id === "archive" || id === "neverArchive") {
+      const tabs = archiveTabs(this.#view.nodes, row.id, several);
+      if (!tabs) {
+        return;
+      }
+      this.#view.guard(id, () =>
+        id === "archive"
+          ? this.#view.archive(tabs)
+          : this.#view.setNeverArchive(
+              tabs,
+              !neverArchived(this.#view.nodes, tabs)
+            )
       );
       return;
     }

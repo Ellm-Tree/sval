@@ -419,6 +419,24 @@ add_task(async function with_the_peek_off_a_link_joins_no_group() {
 });
 
 add_task(async function an_idle_peek_closes_even_across_a_sleep() {
+  const { SvalArchive } = ChromeUtils.importESModule(
+    "moz-src:///browser/components/sval/SvalArchive.sys.mjs"
+  );
+  // An idle Peek's page moves to the Archive, which closes it only once
+  // the Archive has its page.
+  const archive = await within(
+    SvalArchive.startFor(SvalPanel.engine),
+    10_000,
+    "the profile's Archive"
+  );
+  const before = new Set((await archive.entries()).map(entry => entry.id));
+  atTaskEnd(() =>
+    within(
+      archive.forget(entry => !before.has(entry.id)),
+      10_000,
+      "the Peek's entry forgotten"
+    )
+  );
   const win = await linkFromAnotherApp(QUICK_PAGE);
   await SimpleTest.promiseFocus(window);
   const closed = BrowserTestUtils.domWindowClosed(win);
@@ -431,6 +449,12 @@ add_task(async function an_idle_peek_closes_even_across_a_sleep() {
   });
   Services.obs.notifyObservers(null, "wake_notification");
   await within(closed, 10_000, "the idle Peek closing");
+  Assert.ok(
+    (await archive.entries()).some(
+      entry => !before.has(entry.id) && entry.url === QUICK_PAGE
+    ),
+    "its page is in the Archive"
+  );
 });
 
 add_task(async function an_isolated_workspace_asks_then_opens_in_its_jar() {

@@ -5,6 +5,7 @@ description: Move the page a link from another app opened in a Peek into one of 
 
 import Screenshot from "../../../../../components/Screenshot.astro";
 import Since from "../../../../../components/docs/Since.astro";
+import Until from "../../../../../components/docs/Until.astro";
 
 When Sval is your default browser, a link you open in another app, like
 Slack, Mail, or a terminal, opens in a Peek. A Peek is a small window that
@@ -60,9 +61,23 @@ Workspace.
 
 - In a Peek, the Launcher opens your tabs, Settings, Downloads, History,
   and Extensions in your main window.
+
+<Until v="0.1.0-rc.12">
+
 - A Peek you don't use closes after 6 hours. Its page stays in History.
   To change the time, or turn Peeks off, see
   [Turn Peeks off or change when they close](/docs/how-to/links/change-how-peeks-close/).
+
+</Until>
+
+<Since v="0.1.0-rc.12">
+
+- When you don't use a Peek for 6 hours, Sval closes the Peek and moves its
+  page to History › Archived tabs. To change the time, or turn Peeks off, see
+  [Turn Peeks off or change when they close](/docs/how-to/links/change-how-peeks-close/).
+
+</Since>
+
 - Sval doesn't save Peeks. When you quit Sval, your Peeks close and don't
   come back when Sval starts again.
 

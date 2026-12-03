@@ -274,6 +274,8 @@ Agent Workspaces have no Archive idle tabs choice.
 
 </Until>
 
+<Until v="0.1.0-rc.12">
+
 ## Settings › Workspaces › Idle tabs
 
 - **Archive idle tabs.** Sval moves tabs you haven't used for a while out
@@ -288,6 +290,37 @@ These settings sync to your other devices. If you choose something other
 than Use Default for a Workspace in the Edit Workspace dialog, that choice
 takes the place of After for that Workspace.
 
+</Until>
+
+<Since v="0.1.0-rc.12">
+
+## Settings › Workspaces & Tabs › Idle tabs
+
+- **Archive idle tabs in Workspaces.** Sval moves tabs you haven't used for
+  a while out of their Workspace and into History, under Archived tabs.
+  Sval leaves alone the tabs in groups and Splits, and any tab set to Never
+  archive. This setting is off by default.
+- **After.** This sets how long a tab can go unused: 12 Hours, 24 Hours,
+  7 Days, or 30 Days. It starts at 7 Days.
+- **Also archive tabs in groups and splits.** Sval archives idle tabs in
+  groups too, and archives a Split once every tab in the Split is idle. A
+  group stays in the Workspace after its last tab goes. This setting is off
+  by default and dimmed while Archive idle tabs in Workspaces is off.
+- **Archive idle Peeks.** Sval closes a Peek you haven't used for a while
+  and moves the Peek's page to History, under Archived tabs. This setting
+  is on by default.
+- **After.** This sets how long a Peek can go unused: 1 hour, 6 hours,
+  1 day, or 1 week. The menu starts at 6 hours and is dimmed while Archive
+  idle Peeks is off.
+- **Keep archived tabs for.** This sets how long History keeps an archived
+  tab: 7, 30, or 90 days. It starts at 30 days.
+
+These settings sync to your other devices. Any choice other than Use
+Default in a Workspace's Edit Workspace dialog takes the place of the After
+menu under Archive idle tabs in Workspaces.
+
+</Since>
+
 ## A tab's menu in the Workspace
 
 - **Move to Workspace.** The submenu lists your other Workspaces, then
@@ -296,9 +329,31 @@ takes the place of After for that Workspace.
   out of an isolated Workspace. Sval also asks before you move tabs into
   an Agent Workspace.
 
+<Since v="0.1.0-rc.12">
+
+- **Archive tab.** The tab moves to History › Archived tabs right away
+  from wherever the tab is in the Workspace. On a tab in a Split, the item
+  reads **Archive Split** and archives the whole Split. The item reads
+  **Archive tabs** when you've selected several tabs.
+- **Never archive.** Archive idle tabs leaves the tab in the Workspace. The
+  item is checked while the tab is set to Never archive. With several tabs
+  selected, the item is checked when every selected tab is set to Never
+  archive.
+
+An Agent Workspace and a private window have neither item.
+
+</Since>
+
 ## History › Archived tabs
 
 In the History sidebar, **View › Archived tabs** lists the tabs Sval
 archived, newest first. Each row shows the page, the Workspace the tab came
 from, and when Sval archived the tab. Selecting a row puts the tab back in
 its Workspace. A tab you've put back stays in the list, dimmed.
+
+<Since v="0.1.0-rc.12">
+
+A page from a Peek shows Peek where a tab shows its Workspace, and
+selecting the page's row opens the page in a new Peek.
+
+</Since>

@@ -215,6 +215,8 @@ struct JsSweep {
     last_active: BTreeMap<String, f64>,
     #[serde(default)]
     exempt: Vec<String>,
+    #[serde(default)]
+    groups_and_splits: bool,
 }
 
 /// Runs [`crate::archive::archive_idle`] on `tree` and `archive` for the
@@ -247,6 +249,7 @@ pub(crate) fn run_archive_idle(
             default: &sweep.default,
             last_active: &last_active,
             exempt: &exempt,
+            groups_and_splits: sweep.groups_and_splits,
         },
         by,
         now,
@@ -261,21 +264,82 @@ fn swept_json(swept: &crate::archive::Swept) -> String {
         .to_string()
 }
 
-/// Runs [`crate::archive::archive_now`] on `tree` and `archive` for tab
-/// `id`, and answers `{ tabs, entries }`, as a sweep does.
+/// Runs [`crate::archive::archive_now`] on `tree` and `archive` for tabs
+/// `ids`, and answers `{ tabs, entries }`, as a sweep does.
 #[cfg(any(feature = "wasm", test))]
 pub(crate) fn run_archive_now(
     tree: &mut Document,
     archive: &mut Document,
-    id: &str,
+    ids: &[String],
     device_id: &[u8],
     now: f64,
 ) -> Result<String, Failure> {
-    let id = parse_id(id)?;
+    let ids = ids
+        .iter()
+        .map(|id| parse_id(id))
+        .collect::<Result<Vec<_>, _>>()?;
     let by = parse_device_id(device_id)?;
     let now = parse_timestamp(now)?;
-    let swept = crate::archive::archive_now(tree, archive, id, by, now)?;
+    let swept = crate::archive::archive_now(tree, archive, &ids, by, now)?;
     Ok(swept_json(&swept))
+}
+
+/// A Peek's page, as a host hands it to `archivePeek` (archive controls
+/// spec §4).
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[cfg(any(feature = "wasm", test))]
+struct JsPeek {
+    tab: String,
+    title: String,
+    url: String,
+    #[serde(default)]
+    icon: Option<String>,
+    #[serde(default)]
+    jar: Option<String>,
+    #[serde(default)]
+    local: bool,
+}
+
+/// Runs [`crate::archive::add_peek`] on `archive` for the Peek page
+/// `peek_json` describes, and answers the entry's id.
+#[cfg(any(feature = "wasm", test))]
+pub(crate) fn run_archive_peek(
+    archive: &mut Document,
+    peek_json: &str,
+    device_id: &[u8],
+    now: f64,
+) -> Result<String, Failure> {
+    let given: JsPeek = serde_json::from_str(peek_json).map_err(|err| {
+        Invalid::new(Reason::BadArchivedPeek, format!("not a Peek's page: {err}"))
+    })?;
+    let by = parse_device_id(device_id)?;
+    let now = parse_timestamp(now)?;
+    let peek = crate::archive::Peek {
+        tab: parse_id(&given.tab)?,
+        title: given.title,
+        url: given.url,
+        icon: given.icon,
+        jar: given.jar.as_deref().map(parse_id).transpose()?,
+        local: given.local,
+    };
+    let entry = crate::archive::add_peek(archive, &peek, by, now)?;
+    Ok(entry.to_string())
+}
+
+/// Runs [`crate::archive::mark_restored`] on `archive` for entry `entry`.
+#[cfg(any(feature = "wasm", test))]
+pub(crate) fn run_mark_restored(
+    archive: &mut Document,
+    entry: &str,
+    device_id: &[u8],
+    now: f64,
+) -> Result<(), Failure> {
+    let entry = parse_id(entry)?;
+    let by = parse_device_id(device_id)?;
+    let now = parse_timestamp(now)?;
+    crate::archive::mark_restored(archive, entry, by, now)?;
+    Ok(())
 }
 
 /// A tab another browser archived, as a host hands it to `importArchived`
@@ -918,7 +982,7 @@ mod archive_bindings_tests {
         let (mut tree, mut archive) = (tree(), Document::new());
 
         let answer: serde_json::Value = serde_json::from_str(
-            &run_archive_now(&mut tree, &mut archive, &uid(11), &DEVICE, DAY).unwrap(),
+            &run_archive_now(&mut tree, &mut archive, &[uid(11)], &DEVICE, DAY).unwrap(),
         )
         .unwrap();
 
@@ -1055,6 +1119,143 @@ mod archive_bindings_tests {
         let tab = serde_json::json!([{ "kind": "setAutoArchive", "id": uid(10), "choice": null }]);
         let err = apply_batch(&mut doc, &tab.to_string(), &DEVICE, 6.0 * DAY).unwrap_err();
         assert_eq!(err.reason, Some(Reason::NotAWorkspace), "{err:?}");
+    }
+
+    #[test]
+    fn a_grouped_tab_a_split_and_a_peek_round_trip_as_json() {
+        let (mut tree, mut archive) = (tree(), Document::new());
+        let ops = serde_json::json!([
+            { "kind": "addGroup", "parent": uid(1), "name": "G", "id": uid(20) },
+            { "kind": "addTab", "parent": uid(20), "name": "In", "url": "https://in.example/", "id": uid(21) },
+            { "kind": "addSplit", "parent": uid(1), "id": uid(50) },
+            { "kind": "addTab", "parent": uid(50), "name": "L", "url": "https://l.example/", "id": uid(51) },
+            { "kind": "addTab", "parent": uid(50), "name": "R", "url": "https://r.example/", "id": uid(52) },
+        ]);
+        apply_batch(&mut tree, &ops.to_string(), &DEVICE, 1.0).unwrap();
+        let sweep = serde_json::json!({ "default": "24h", "groupsAndSplits": true,
+            "exempt": [uid(10), uid(11), uid(51)] });
+        let swept: serde_json::Value = serde_json::from_str(
+            &run_archive_idle(
+                &mut tree,
+                &mut archive,
+                &sweep.to_string(),
+                &DEVICE,
+                2.0 * DAY,
+            )
+            .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(swept["tabs"], serde_json::json!([uid(21)]));
+
+        let swept: serde_json::Value = serde_json::from_str(
+            &run_archive_now(
+                &mut tree,
+                &mut archive,
+                &[uid(52), uid(51)],
+                &DEVICE,
+                3.0 * DAY,
+            )
+            .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(swept["tabs"], serde_json::json!([uid(51), uid(52)]));
+
+        let peek = serde_json::json!({ "tab": uid(40), "title": "P", "url": "https://p.example/",
+            "icon": null, "jar": uid(1), "local": false });
+        let entry = run_archive_peek(&mut archive, &peek.to_string(), &DEVICE, 4.0 * DAY).unwrap();
+        assert_eq!(
+            entry,
+            crate::types::archived_id(uuid::Uuid::from_u128(40)).to_string()
+        );
+
+        let listed: serde_json::Value =
+            serde_json::from_str(&archived_json(&archive, 5 * DAY_MS).unwrap()).unwrap();
+        let rows = listed.as_array().unwrap();
+        assert_eq!(rows.len(), 4);
+        let peek_row = &rows[0];
+        assert_eq!(peek_row["id"], entry);
+        assert_eq!(peek_row["workspace"], uuid::Uuid::nil().to_string());
+        assert_eq!(peek_row["workspaceName"], "Peek");
+        assert_eq!(peek_row["peek"], serde_json::json!({ "jar": uid(1) }));
+        assert_eq!(peek_row["group"], serde_json::Value::Null);
+        assert_eq!(peek_row["restoreIds"], 0);
+        assert_eq!(rows[1]["split"], uid(50));
+        assert_eq!(rows[1]["peek"], serde_json::Value::Null);
+        assert_eq!(rows[3]["title"], "In");
+        assert_eq!(rows[3]["group"], uid(20));
+
+        let refused = run_restore(
+            &mut tree,
+            &mut archive,
+            &entry,
+            &uid(1),
+            &[uid(90)],
+            &DEVICE,
+            5.0 * DAY,
+        )
+        .unwrap_err();
+        assert_eq!(
+            (refused.code, refused.reason),
+            ("invalid_argument", Some(Reason::PeekEntry))
+        );
+        run_mark_restored(&mut archive, &entry, &DEVICE, 5.0 * DAY).unwrap();
+        let listed: serde_json::Value =
+            serde_json::from_str(&archived_json(&archive, 5 * DAY_MS).unwrap()).unwrap();
+        assert_eq!(listed[0]["restored"], true);
+
+        let again = run_archive_peek(&mut archive, &peek.to_string(), &DEVICE, 6.0 * DAY);
+        assert_eq!(again.unwrap_err().code, "id_in_use");
+        let unknown = serde_json::json!({ "tab": uid(41), "title": "", "url": "https://u.example/",
+            "workspace": uid(1) });
+        let err =
+            run_archive_peek(&mut archive, &unknown.to_string(), &DEVICE, 6.0 * DAY).unwrap_err();
+        assert_eq!(err.reason, Some(Reason::BadArchivedPeek), "{err:?}");
+    }
+
+    #[test]
+    fn archiving_a_list_now_refuses_an_agents_tab_and_changes_nothing() {
+        let (mut tree, mut archive) = (tree(), Document::new());
+        let ops = serde_json::json!([
+            { "kind": "addAgentWorkspace", "name": "A", "agentLabel": "Claude", "id": uid(30) },
+            { "kind": "addTab", "parent": uid(30), "name": "a", "url": "https://a.example/", "id": uid(31) },
+        ]);
+        apply_batch(&mut tree, &ops.to_string(), &DEVICE, 1.0).unwrap();
+        let before = (tree.to_json().unwrap(), archive.to_json().unwrap());
+        let err = run_archive_now(&mut tree, &mut archive, &[uid(10), uid(31)], &DEVICE, DAY)
+            .unwrap_err();
+        assert_eq!(err.reason, Some(Reason::AgentWorkspace), "{err:?}");
+        let err =
+            run_archive_now(&mut tree, &mut archive, &[uid(10), uid(1)], &DEVICE, DAY).unwrap_err();
+        assert_eq!(err.reason, Some(Reason::NotATab), "{err:?}");
+        assert_eq!(
+            (tree.to_json().unwrap(), archive.to_json().unwrap()),
+            before
+        );
+    }
+
+    #[test]
+    fn never_archive_goes_through_a_batch_and_refuses_a_non_tab() {
+        let mut doc = tree();
+        let on = serde_json::json!([{ "kind": "setNeverArchive", "ids": [uid(10), uid(11)], "on": true }]);
+        apply_batch(&mut doc, &on.to_string(), &DEVICE, 2.0).unwrap();
+        for n in [10, 11] {
+            let tab = doc.node(uuid::Uuid::from_u128(n)).unwrap();
+            assert!(tab.lifecycle.never_archive, "{n}");
+        }
+        let off = serde_json::json!([{ "kind": "setNeverArchive", "ids": [uid(11)], "on": false }]);
+        apply_batch(&mut doc, &off.to_string(), &DEVICE, 3.0).unwrap();
+        assert!(
+            !doc.node(uuid::Uuid::from_u128(11))
+                .unwrap()
+                .lifecycle
+                .never_archive
+        );
+
+        let before = doc.to_json().unwrap();
+        let bad = serde_json::json!([{ "kind": "setNeverArchive", "ids": [uid(11), uid(1)], "on": true }]);
+        let err = apply_batch(&mut doc, &bad.to_string(), &DEVICE, 4.0).unwrap_err();
+        assert_eq!(err.reason, Some(Reason::NotATab), "{err:?}");
+        assert_eq!(doc.to_json().unwrap(), before);
     }
 
     #[test]

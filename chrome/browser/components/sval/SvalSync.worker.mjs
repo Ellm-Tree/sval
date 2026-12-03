@@ -1144,6 +1144,30 @@ class SvalSyncWorker {
   }
 
   /**
+   * Sets Never archive on every tab of `ids`, or clears it (archive controls
+   * spec §5), as one write.
+   *
+   * @param {string[]} ids Tabs' node ids.
+   * @param {boolean} on Whether to set the mark.
+   * @param {Uint8Array} deviceId This device's 16 bytes.
+   * @param {number} now Milliseconds since the epoch.
+   * @returns {Promise<void>}
+   */
+  async setNeverArchive(ids, on, deviceId, now) {
+    return this.#enqueue(() => {
+      try {
+        const op = JSON.stringify({ kind: "setNeverArchive", ids, on });
+        this.#doc.apply(op, deviceId, now);
+      } catch (err) {
+        throw new SvalError(
+          `sval: setNeverArchive failed: ${describe(err)}`,
+          err
+        );
+      }
+    });
+  }
+
+  /**
    * The sweep (idle-tab archive spec §4.2), as one queued step that swaps
    * the tree and the Archive only once the Archive is written (spec §6.3).
    * It runs on copies of both; the Archive's copy is written to this
@@ -1154,7 +1178,8 @@ class SvalSyncWorker {
    *
    * @param {object} options
    * @param {string} options.archive The Archive's document name.
-   * @param {object} options.sweep `{ default, lastActive, exempt }`.
+   * @param {object} options.sweep `{ default, lastActive, exempt,
+   *   groupsAndSplits }`.
    * @param {string} options.root Absolute path of the profile's storage.
    * @param {Uint8Array} options.keyBytes The profile's 32-byte key.
    * @param {Uint8Array} options.deviceId This device's 16 bytes.
@@ -1174,13 +1199,13 @@ class SvalSyncWorker {
   }
 
   /**
-   * Archives tab `id` now, with its split when it is a pane (launcher spec
-   * §4), as {@link archiveIdle} archives: on copies, swapped in once the
-   * Archive is written.
+   * Archives the tabs of `ids` now, each with its split when it is a pane
+   * (archive controls spec §6), as one write, as {@link archiveIdle}
+   * archives: on copies, swapped in once the Archive is written.
    *
    * @param {object} options
    * @param {string} options.archive The Archive's document name.
-   * @param {string} options.id A tab's node id.
+   * @param {string[]} options.ids Tabs' node ids.
    * @param {string} options.root Absolute path of the profile's storage.
    * @param {Uint8Array} options.keyBytes The profile's 32-byte key.
    * @param {Uint8Array} options.deviceId This device's 16 bytes.
@@ -1188,9 +1213,9 @@ class SvalSyncWorker {
    * @param {number} [options.archiveRetention] As {@link sync} takes it.
    * @returns {Promise<object>} `{ tabs, entries }`, as the engine answers.
    */
-  async archiveNow({ archive, id, ...written }) {
+  async archiveNow({ archive, ids, ...written }) {
     return this.#archiveWith(archive, written, (tree, entries) =>
-      tree.archiveNow(entries, id, written.deviceId, written.now)
+      tree.archiveNow(entries, ids, written.deviceId, written.now)
     );
   }
 
@@ -1212,39 +1237,21 @@ class SvalSyncWorker {
    * @returns {Promise<string[]>} the entries' ids.
    */
   async importArchived({ archive, entries, ...written }) {
-    const { root, keyBytes, deviceId, now, archiveRetention } = written;
-    return this.#enqueue(async () => {
-      const held = this.#registered(archive);
-      let copy = null;
-      try {
-        copy = SvalDocument.loadJson(held.toJson());
+    return this.#onArchiveCopy(
+      archive,
+      written,
+      "importing archived tabs",
+      copy => {
         const ids = JSON.parse(
-          copy.importArchived(JSON.stringify(entries), deviceId, now)
+          copy.importArchived(
+            JSON.stringify(entries),
+            written.deviceId,
+            written.now
+          )
         );
-        if (ids.length) {
-          await this.#syncOnce({
-            root,
-            workspace: archive,
-            keyBytes,
-            deviceId,
-            now,
-            archiveRetention,
-            doc: copy,
-          });
-          this.#extra.set(archive, copy);
-          held.free();
-          copy = null;
-        }
-        return ids;
-      } catch (err) {
-        throw new SvalError(
-          `sval: importing archived tabs failed: ${describe(err)}`,
-          err
-        );
-      } finally {
-        copy?.free();
+        return { result: ids, changed: !!ids.length };
       }
-    });
+    );
   }
 
   /**
@@ -1264,20 +1271,98 @@ class SvalSyncWorker {
    * @returns {Promise<string[]>} the ids of the entries removed.
    */
   async forgetArchived({ archive, ids, ...written }) {
+    return this.#onArchiveCopy(
+      archive,
+      written,
+      "forgetting archived tabs",
+      copy => {
+        const entries = new Set(
+          JSON.parse(copy.archived(written.now)).map(entry => entry.id)
+        );
+        const removed = ids.filter(id => entries.has(id));
+        for (const id of removed) {
+          copy.remove(id);
+        }
+        return { result: removed, changed: !!removed.length };
+      }
+    );
+  }
+
+  /**
+   * Adds an entry to the Archive `archive` for a Peek's page (archive
+   * controls spec §4), written as {@link importArchived} writes its copy.
+   *
+   * @param {object} options
+   * @param {string} options.archive The Archive's document name.
+   * @param {object} options.peek `{ tab, title, url, icon, jar, local }`, as
+   *   the engine's `archivePeek` takes it.
+   * @param {string} options.root Absolute path of the profile's storage.
+   * @param {Uint8Array} options.keyBytes The profile's 32-byte key.
+   * @param {Uint8Array} options.deviceId This device's 16 bytes.
+   * @param {number} options.now Milliseconds since the epoch.
+   * @param {number} [options.archiveRetention] As {@link sync} takes it.
+   * @returns {Promise<string>} the entry's id.
+   */
+  async archivePeek({ archive, peek, ...written }) {
+    return this.#onArchiveCopy(archive, written, "archiving a Peek", copy => ({
+      result: copy.archivePeek(
+        JSON.stringify(peek),
+        written.deviceId,
+        written.now
+      ),
+      changed: true,
+    }));
+  }
+
+  /**
+   * Marks entry `entry` of the Archive `archive` restored, for a Peek's
+   * entry the host opened itself, written as {@link importArchived} writes
+   * its copy.
+   *
+   * @param {object} options
+   * @param {string} options.archive The Archive's document name.
+   * @param {string} options.entry The entry's id.
+   * @param {string} options.root Absolute path of the profile's storage.
+   * @param {Uint8Array} options.keyBytes The profile's 32-byte key.
+   * @param {Uint8Array} options.deviceId This device's 16 bytes.
+   * @param {number} options.now Milliseconds since the epoch.
+   * @param {number} [options.archiveRetention] As {@link sync} takes it.
+   * @returns {Promise<void>}
+   */
+  async markRestored({ archive, entry, ...written }) {
+    await this.#onArchiveCopy(
+      archive,
+      written,
+      "marking an entry restored",
+      copy => {
+        copy.markRestored(entry, written.deviceId, written.now);
+        return { result: undefined, changed: true };
+      }
+    );
+  }
+
+  /**
+   * Runs `step` on a copy of the Archive `archive`, and when it changed the
+   * copy, writes the copy to this device's file before it takes the
+   * Archive's place, so the profile never holds less than the Archive
+   * answered.
+   *
+   * @param {string} archive The Archive's document name.
+   * @param {object} written `{ root, keyBytes, deviceId, now,
+   *   archiveRetention }`, as {@link archiveIdle} takes them.
+   * @param {string} what What the step does, for its error.
+   * @param {(copy: object) => { result: *, changed: boolean }} step
+   * @returns {Promise<*>} the step's `result`.
+   */
+  async #onArchiveCopy(archive, written, what, step) {
     const { root, keyBytes, deviceId, now, archiveRetention } = written;
     return this.#enqueue(async () => {
       const held = this.#registered(archive);
       let copy = null;
       try {
         copy = SvalDocument.loadJson(held.toJson());
-        const entries = new Set(
-          JSON.parse(copy.archived(now)).map(entry => entry.id)
-        );
-        const removed = ids.filter(id => entries.has(id));
-        for (const id of removed) {
-          copy.remove(id);
-        }
-        if (removed.length) {
+        const { result, changed } = step(copy);
+        if (changed) {
           await this.#syncOnce({
             root,
             workspace: archive,
@@ -1291,12 +1376,9 @@ class SvalSyncWorker {
           held.free();
           copy = null;
         }
-        return removed;
+        return result;
       } catch (err) {
-        throw new SvalError(
-          `sval: forgetting archived tabs failed: ${describe(err)}`,
-          err
-        );
+        throw new SvalError(`sval: ${what} failed: ${describe(err)}`, err);
       } finally {
         copy?.free();
       }

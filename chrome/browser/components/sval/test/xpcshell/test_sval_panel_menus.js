@@ -42,11 +42,15 @@ add_task(function context_menu_items_depend_on_row_kind() {
       "media",
       "closeSeparator",
       "close",
+      "archiveSeparator",
+      "archive",
+      "neverArchive",
     ],
     "a tab is a leaf: a new tab beside it, rename and its undoing, the moves, Pin and Pin " +
       "to This Workspace, Add to Favorites, copy as a Markdown link, style " +
       "its site, a " +
-      "split beside it or one to join, unload, keep loaded, the media button'sentry, and close, " +
+      "split beside it or one to join, unload, keep loaded, the media button'sentry, close, " +
+      "then Archive and Never archive, " +
       "each block of like entries after a separator, and no colour or " +
       "emoji, which would need a row wide enough to show them"
   );
@@ -107,7 +111,24 @@ add_task(function context_menu_items_depend_on_row_kind() {
       "close",
     ],
     "a private window's tab keeps its blocks without what that window " +
-      "lacks, a name of the user's included"
+      "lacks, a name of the user's included, and the Archive"
+  );
+  for (const options of [{ agent: true }, { agent: true, several: true }]) {
+    Assert.ok(
+      !contextMenuItems(TAB, options).some(item =>
+        ["archiveSeparator", "archive", "neverArchive"].includes(item)
+      ),
+      "an agent's tab is never archived, so its menu offers neither entry"
+    );
+  }
+  Assert.deepEqual(
+    contextMenuItems(TAB, { several: true }).slice(-3),
+    ["archiveSeparator", "archive", "neverArchive"],
+    "a selection of tabs is archived and marked together"
+  );
+  Assert.ok(
+    contextMenuItems(TAB, { pane: true }).includes("archive"),
+    "a pane archives its split"
   );
   Assert.deepEqual(
     contextMenuItems(WORKSPACE, { temporary: true }),
@@ -324,5 +345,72 @@ add_task(function the_close_count_is_tabs_and_not_every_node() {
     descendantGroupCount(nodes, "g-a"),
     0,
     "a group holding only tabs has no groups in it"
+  );
+});
+
+/**
+ * Archive and Never archive act on the row's tab or on every row of its
+ * selection, at any depth, and on nothing when a row of it is no tab
+ * (archive controls spec §6). Archive is named for what it takes, and Never
+ * archive is checked only when every tab carries the mark.
+ */
+add_task(function archive_entries_fit_the_tabs_they_act_on() {
+  const { archiveTabs, archiveTakes, neverArchived } = SvalPanelModel;
+  const { TAB, GROUP, SPLIT, WORKSPACE } = SvalTree;
+  const node = (kind, parent, extra = {}) => ({
+    kind,
+    placement: { parent },
+    ...extra,
+  });
+  const marked = { lifecycle: { never_archive: true } };
+  const nodes = {
+    ws: node(WORKSPACE, null),
+    loose: node(TAB, "ws", marked),
+    group: node(GROUP, "ws"),
+    grouped: node(TAB, "group"),
+    deeper: node(GROUP, "group"),
+    deep: node(TAB, "deeper", marked),
+    split: node(SPLIT, "group"),
+    left: node(TAB, "split"),
+    right: node(TAB, "split", marked),
+  };
+
+  Assert.deepEqual(archiveTabs(nodes, "grouped", null), ["grouped"]);
+  Assert.deepEqual(
+    archiveTabs(nodes, "loose", ["loose", "deep", "left"]),
+    ["loose", "deep", "left"],
+    "a selection of tabs at any depth"
+  );
+  Assert.equal(
+    archiveTabs(nodes, "loose", ["loose", "group"]),
+    null,
+    "a selection holding a group offers neither"
+  );
+  Assert.equal(archiveTabs(nodes, "group", null), null, "nor does a group");
+
+  Assert.equal(archiveTakes(nodes, ["loose"]), "tab");
+  Assert.equal(archiveTakes(nodes, ["deep"]), "tab", "a tab in a group");
+  Assert.equal(archiveTakes(nodes, ["right"]), "split", "a pane, its split");
+  Assert.equal(
+    archiveTakes(nodes, ["left", "right"]),
+    "split",
+    "both panes of one split are one split"
+  );
+  Assert.equal(archiveTakes(nodes, ["loose", "grouped"]), "tabs");
+  Assert.equal(
+    archiveTakes(nodes, ["loose", "left"]),
+    "tabs",
+    "a tab and a split are more than one"
+  );
+
+  Assert.ok(neverArchived(nodes, ["loose"]), "a marked tab is checked");
+  Assert.ok(!neverArchived(nodes, ["grouped"]), "an unmarked one is clear");
+  Assert.ok(
+    neverArchived(nodes, ["loose", "deep", "right"]),
+    "a selection all marked is checked"
+  );
+  Assert.ok(
+    !neverArchived(nodes, ["loose", "grouped"]),
+    "a mixed selection is clear, so choosing it marks them all"
   );
 });

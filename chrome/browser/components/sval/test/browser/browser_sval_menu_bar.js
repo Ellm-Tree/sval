@@ -281,6 +281,9 @@ add_task(async function tab_acts_on_the_selected_tab() {
       "createSplit",
       "addToSplit",
       "-",
+      "archive",
+      "neverArchive",
+      "-",
       "sval-menu-element-picker",
       "sval-menu-snip",
       "sval-menu-site-style",
@@ -373,6 +376,53 @@ add_task(async function tab_takes_a_screenshot() {
   showing("sval-tab-menu-popup");
   Assert.ok(item.hidden, "the item hides where screenshots are turned off");
   await SpecialPowers.popPrefEnv();
+});
+
+/**
+ * The Tab menu's Archive and Never archive are the row menu's, named and
+ * checked alike for the tab on screen.
+ */
+add_task(async function tab_archives_and_marks_the_selected_tab() {
+  const tab = await aTab();
+  const id = taggedId(tab);
+  const popup = showing("sval-tab-menu-popup");
+  const archive = menuItem({ popup }, "archive");
+  const never = menuItem({ popup }, "neverArchive");
+  Assert.equal(archive.dataset.takes, "tab", "Archive is named for a tab");
+  Assert.ok(!never.hasAttribute("checked"), "Never archive is clear");
+
+  const rowMenu = await rightClickOpens(
+    SvalPanel._rowElementFor(id),
+    SvalPanel._els.contextMenu
+  );
+  Assert.equal(
+    menuItem({ popup: rowMenu }, "archive").getAttribute("label"),
+    archive.getAttribute("label"),
+    "with the row menu's label"
+  );
+  const hidden = BrowserTestUtils.waitForPopupEvent(rowMenu, "hidden");
+  rowMenu.hidePopup();
+  await within(hidden, 10_000, "the row menu hiding");
+
+  // The menu reads the panel's copy of the tree, which its next redraw
+  // brings up to the engine's.
+  const marked = async () => {
+    const holds = nodes => nodes[id]?.lifecycle?.never_archive === true;
+    const inTree = holds((await SvalPanel.engine.tree()).nodes);
+    return inTree === holds(SvalPanel.nodes) ? inTree : undefined;
+  };
+  never.doCommand();
+  await TestUtils.waitForCondition(
+    async () => (await marked()) === true,
+    "Never archive marks the tab"
+  );
+  showing("sval-tab-menu-popup");
+  Assert.ok(never.hasAttribute("checked"), "and then shows checked");
+  never.doCommand();
+  await TestUtils.waitForCondition(
+    async () => (await marked()) === false,
+    "choosing it again clears the mark"
+  );
 });
 
 /**

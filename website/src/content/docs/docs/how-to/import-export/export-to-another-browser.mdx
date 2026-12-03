@@ -3,6 +3,9 @@ title: Export to another browser
 description: Save your Workspaces and Favorites as a file the browser you're moving to can import.
 ---
 
+import Since from "../../../../../components/docs/Since.astro";
+import Until from "../../../../../components/docs/Until.astro";
+
 Sval can save your Workspaces and Favorites as a file that your next
 browser can import. Each Workspace becomes a folder of bookmarks. Your
 Favorites go to the new browser's favorites bar.
@@ -12,7 +15,18 @@ there too.
 
 ## Steps
 
+<Until v="0.1.0-rc.12">
+
 1. Open Settings › Workspaces.
+
+</Until>
+
+<Since v="0.1.0-rc.12">
+
+1. Open Settings › Workspaces & Tabs.
+
+</Since>
+
 2. Under Import and export, select **Export data**.
 3. Under The browser you're moving to, choose the browser.
 4. Under What to export, uncheck any Workspace you want to leave out.

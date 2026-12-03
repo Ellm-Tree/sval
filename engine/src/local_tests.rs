@@ -364,10 +364,10 @@ fn a_local_tab_archives_to_a_local_entry_and_restores_to_a_local_tab() {
     tree.add_tab(uid(WS), "Web", "https://web.example/", uid(11), dev_a(), 1);
     let mut archive = Document::new();
 
-    let local = archive_now(&mut tree, &mut archive, uid(10), dev_a(), 10)
+    let local = archive_now(&mut tree, &mut archive, &[uid(10)], dev_a(), 10)
         .unwrap()
         .entries[0];
-    let synced = archive_now(&mut tree, &mut archive, uid(11), dev_a(), 10)
+    let synced = archive_now(&mut tree, &mut archive, &[uid(11)], dev_a(), 10)
         .unwrap()
         .entries[0];
     assert!(archive.node(local).unwrap().content.local);
@@ -410,7 +410,7 @@ fn a_shared_pass_expires_local_entries_too() {
     tree.add_tab(uid(WS), "Notes", "file:///notes.html", uid(10), dev_a(), 1);
     tree.node_mut(uid(10)).unwrap().content.local = true;
     let mut archive = Document::new();
-    let entry = archive_now(&mut tree, &mut archive, uid(10), dev_a(), 10)
+    let entry = archive_now(&mut tree, &mut archive, &[uid(10)], dev_a(), 10)
         .unwrap()
         .entries[0];
 

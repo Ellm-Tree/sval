@@ -3,6 +3,9 @@ title: Import a bookmarks file
 description: Import bookmarks from an HTML file any browser exports, or the export file Arc makes.
 ---
 
+import Since from "../../../../../components/docs/Since.astro";
+import Until from "../../../../../components/docs/Until.astro";
+
 Every browser can export its bookmarks as an HTML file, and Sval can import
 that file. Sval also reads the file Arc makes when you export your
 data, so you can bring your Spaces over without Arc installed.
@@ -12,7 +15,18 @@ kept the file Arc exported.
 
 ## Steps
 
+<Until v="0.1.0-rc.12">
+
 1. Open Settings › Workspaces.
+
+</Until>
+
+<Since v="0.1.0-rc.12">
+
+1. Open Settings › Workspaces & Tabs.
+
+</Since>
+
 2. Under Import and export, select **Import data**.
 3. Select **Import a bookmarks file…**.
 4. Choose the HTML file, or Arc's `Arc Data Export.md`.

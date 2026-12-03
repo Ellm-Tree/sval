@@ -60,6 +60,7 @@ support-files = [
   "sval_agent_upload_helpers.js",
   "sval_background_helpers.js",
   "sval_answer_dialog_helpers.js",
+  "sval_archive_helpers.js",
   "sval_blocking_helpers.js",
   "sval_capture_page.html",
   "sval_call_page.html",
@@ -309,6 +310,12 @@ run-if = ["os == 'mac'"]
 ["browser_sval_appearance.js"]
 
 ["browser_sval_archive.js"]
+
+["browser_sval_archive_groups_and_splits.js"]
+
+["browser_sval_archive_menu.js"]
+
+["browser_sval_archive_settings.js"]
 
 ["browser_sval_back_after_address_bar_load.js"]
 
@@ -740,6 +747,8 @@ run-if = ["os == 'win'", "os == 'mac'"]
 ["browser_sval_panel_undo.js"]
 
 ["browser_sval_peek.js"]
+
+["browser_sval_peek_archive.js"]
 
 ["browser_sval_peek_downloads.js"]
 

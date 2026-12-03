@@ -631,6 +631,9 @@ pub(crate) enum Op {
     /// the global one (idle-tab archive spec §5). Lifecycle only, as
     /// isolation is.
     SetAutoArchive { id: String, choice: Option<String> },
+    /// Sets or clears Never archive on tabs (archive controls spec §5).
+    /// Lifecycle only. Any id that is not a tab refuses the whole operation.
+    SetNeverArchive { ids: Vec<String>, on: bool },
     /// A tab was selected: it is touched when its touch is an hour old or
     /// more (idle-tab archive spec §4.1).
     MarkUsed { id: String },
@@ -994,6 +997,14 @@ pub(crate) fn apply_op(
         Op::SetAutoArchive { id, choice } => {
             let id = parse_id(&id)?;
             crate::archive::set_auto_archive(doc, id, choice.as_deref(), by, now)?;
+            Ok(Applied::default())
+        }
+        Op::SetNeverArchive { ids, on } => {
+            let ids = ids
+                .iter()
+                .map(|id| parse_id(id))
+                .collect::<Result<Vec<_>, _>>()?;
+            crate::archive::set_never_archive(doc, &ids, on, by, now)?;
             Ok(Applied::default())
         }
         Op::MarkUsed { id } => {

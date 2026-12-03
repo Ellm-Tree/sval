@@ -15,7 +15,9 @@
 
 use crate::store::DeviceId;
 use crate::tree::{ChildIndex, children, order_between};
-use crate::types::{Archived, ArchivedSplit, Document, NodeId, NodeKind, Timestamp, archived_id};
+use crate::types::{
+    Archived, ArchivedPeek, ArchivedSplit, Document, NodeId, NodeKind, Timestamp, archived_id,
+};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// The choices for archiving idle tabs, globally and per workspace
@@ -36,8 +38,8 @@ pub enum ArchiveError {
     NoSuchNode(NodeId),
     #[error("not a tab: {0}")]
     NotATab(NodeId),
-    /// A tab the sweep never archives: one in a group, or a pane of a split
-    /// that holds anything but tabs.
+    /// A tab outside every workspace, or a pane of a split that holds
+    /// anything but tabs.
     #[error("this tab is never archived: {0}")]
     NotArchivable(NodeId),
     #[error("not a workspace: {0}")]
@@ -46,6 +48,10 @@ pub enum ArchiveError {
     AgentWorkspace(NodeId),
     #[error("not an Archive entry: {0}")]
     NotAnEntry(NodeId),
+    /// A Peek's entry, which a restore never puts in the tree: the host
+    /// opens a Peek and marks the entry restored.
+    #[error("a Peek's entry opens a Peek, and never goes in the tree: {0}")]
+    PeekEntry(NodeId),
     #[error("no workspace to restore into: {0}")]
     NoWorkspace(NodeId),
     #[error("this restore takes {needed} ids, and was given {given}")]
@@ -150,6 +156,33 @@ pub fn set_auto_archive(
     Ok(())
 }
 
+/// Sets or clears Never archive on every tab of `ids` (archive controls spec
+/// §5), in one call. Stamps the lifecycle group only, carrying the rest of
+/// it over. Any id that is not a tab refuses the call before anything
+/// changes.
+pub fn set_never_archive(
+    tree: &mut Document,
+    ids: &[NodeId],
+    on: bool,
+    by: DeviceId,
+    now: Timestamp,
+) -> Result<(), ArchiveError> {
+    for id in ids {
+        let node = tree.node(*id).ok_or(ArchiveError::NoSuchNode(*id))?;
+        if node.kind != NodeKind::Tab {
+            return Err(ArchiveError::NotATab(*id));
+        }
+    }
+    for id in ids {
+        if let Some(node) = tree.node_mut(*id) {
+            node.lifecycle.never_archive = on;
+            node.lifecycle_at = now;
+            node.lifecycle_by = Some(by);
+        }
+    }
+    Ok(())
+}
+
 /// What a sweep needs from the host (idle-tab archive spec §4.2).
 pub struct Sweep<'a> {
     /// The global choice, one of [`CHOICES`].
@@ -160,6 +193,9 @@ pub struct Sweep<'a> {
     /// audio, in picture-in-picture or a call, using camera or mic, or
     /// holding form data (idle-tab archive spec §4.3).
     pub exempt: &'a BTreeSet<NodeId>,
+    /// Whether tabs in groups and splits are archived too (archive controls
+    /// spec §3). Without it only a workspace's loose top-level tabs are.
+    pub groups_and_splits: bool,
 }
 
 /// What a sweep did: the tabs it removed from the tree, and the entries it
@@ -170,11 +206,14 @@ pub struct Swept {
     pub entries: Vec<NodeId>,
 }
 
-/// One tab or split at a workspace's top level, as the sweep judges it.
+/// One tab or split, as the sweep judges it and as it leaves the tree.
 struct Unit {
     /// The tab, or the split.
     id: NodeId,
     workspace: NodeId,
+    /// The workspace or group that holds it, under which its neighbours are
+    /// found.
+    parent: NodeId,
     /// The tab alone, or the split's panes in order.
     tabs: Vec<NodeId>,
     split: bool,
@@ -211,55 +250,93 @@ fn workspace_period(tree: &Document, ws: NodeId, default: Option<Timestamp>) -> 
 }
 
 /// Every unit of the tree the sweep may archive, before the host's
-/// exemptions and the clock are applied, with the period its workspace
-/// archives after.
-fn units(tree: &Document, default: Option<Timestamp>) -> Vec<(Unit, Timestamp)> {
-    let index = crate::tree::ChildIndex::build(tree);
+/// exemptions, the marks and the clock are applied, with the period its
+/// workspace archives after.
+fn units(
+    tree: &Document,
+    default: Option<Timestamp>,
+    groups_and_splits: bool,
+) -> Vec<(Unit, Timestamp)> {
+    let index = ChildIndex::build(tree);
     let mut found = Vec::new();
     for (ws, _) in tree.workspaces() {
         let Some(period) = workspace_period(tree, *ws, default) else {
             continue;
         };
-        found.extend(
-            units_in(tree, &index, *ws)
-                .into_iter()
-                .map(|unit| (unit, period)),
-        );
+        let mut in_ws = Vec::new();
+        units_in(tree, &index, *ws, *ws, groups_and_splits, &mut in_ws);
+        found.extend(in_ws.into_iter().map(|unit| (unit, period)));
     }
     found
 }
 
-/// The units of workspace `ws`. Only a workspace's direct children are
-/// units, so a tab in a group, at any depth, is never one. A split is a unit
-/// only when it holds tabs and nothing else.
-fn units_in(tree: &Document, index: &crate::tree::ChildIndex, ws: NodeId) -> Vec<Unit> {
-    let mut found = Vec::new();
-    for id in index.children(ws) {
+/// The units under `parent`, in workspace `ws`, in tree order (archive
+/// controls spec §3). Without `groups_and_splits` they are the loose tabs
+/// directly under it. With it they are every tab and split, groups searched
+/// at any depth.
+fn units_in(
+    tree: &Document,
+    index: &ChildIndex,
+    ws: NodeId,
+    parent: NodeId,
+    groups_and_splits: bool,
+    found: &mut Vec<Unit>,
+) {
+    for id in index.children(parent) {
         let Some(node) = tree.node(*id) else {
             continue;
         };
-        let (tabs, split) = match node.kind {
-            NodeKind::Tab => (vec![*id], false),
-            NodeKind::Split => {
-                let panes = index.children(*id).to_vec();
-                let all_tabs = panes
-                    .iter()
-                    .all(|p| tree.node(*p).is_some_and(|n| n.kind == NodeKind::Tab));
-                if panes.is_empty() || !all_tabs {
-                    continue;
+        match node.kind {
+            NodeKind::Tab => found.push(Unit {
+                id: *id,
+                workspace: ws,
+                parent,
+                tabs: vec![*id],
+                split: false,
+            }),
+            NodeKind::Split if groups_and_splits => {
+                if let Some(panes) = split_panes(tree, index, *id) {
+                    found.push(Unit {
+                        id: *id,
+                        workspace: ws,
+                        parent,
+                        tabs: panes,
+                        split: true,
+                    });
                 }
-                (panes, true)
             }
-            _ => continue,
-        };
-        found.push(Unit {
-            id: *id,
-            workspace: ws,
-            tabs,
-            split,
-        });
+            NodeKind::Group if groups_and_splits => {
+                units_in(tree, index, ws, *id, groups_and_splits, found);
+            }
+            _ => {}
+        }
     }
-    found
+}
+
+/// Split `split`'s panes in order, or `None` when it holds nothing or
+/// anything but tabs, which is never archived.
+fn split_panes(tree: &Document, index: &ChildIndex, split: NodeId) -> Option<Vec<NodeId>> {
+    let panes = index.children(split).to_vec();
+    let all_tabs = panes
+        .iter()
+        .all(|p| tree.node(*p).is_some_and(|n| n.kind == NodeKind::Tab));
+    (!panes.is_empty() && all_tabs).then_some(panes)
+}
+
+/// The workspace `id` is in, through any number of groups, or `None` when
+/// a chain of groups does not end at one.
+fn workspace_of(tree: &Document, id: NodeId) -> Option<NodeId> {
+    let mut at = id;
+    // Bounded by the node count, so a parent cycle a merge left cannot loop.
+    for _ in 0..=tree.nodes.len() {
+        let node = tree.node(at)?;
+        match node.kind {
+            NodeKind::Workspace => return Some(at),
+            NodeKind::Group => at = node.placement.parent?,
+            _ => return None,
+        }
+    }
+    None
 }
 
 /// Archives every unit of `tree` nobody has used for its workspace's period
@@ -267,9 +344,10 @@ fn units_in(tree: &Document, index: &crate::tree::ChildIndex, ws: NodeId) -> Vec
 /// unit leaves the tree. One call, so the tree it judges is the tree it
 /// changes.
 ///
-/// A unit is skipped when any node in it is exempt, or was used within the
-/// period. The global choice is checked before anything changes, and nothing
-/// after that check can fail, so a refusal changes neither document.
+/// A unit is skipped when any node in it is exempt, was used within the
+/// period, or carries Never archive. The global choice is checked before
+/// anything changes, and nothing after that check can fail, so a refusal
+/// changes neither document.
 ///
 /// A host persists `archive` before `tree` (idle-tab archive spec §6.3), so
 /// a file without the tab always has a file with its entry beside it.
@@ -281,8 +359,14 @@ pub fn archive_idle(
     now: Timestamp,
 ) -> Result<Swept, ArchiveError> {
     let default = period(sweep.default)?;
-    let idle: Vec<Unit> = units(tree, default)
+    let idle: Vec<Unit> = units(tree, default, sweep.groups_and_splits)
         .into_iter()
+        .filter(|(unit, _)| {
+            !unit
+                .tabs
+                .iter()
+                .any(|tab| tree.node(*tab).is_some_and(|n| n.lifecycle.never_archive))
+        })
         .filter(|(unit, period)| {
             let split = unit.split.then_some(unit.id);
             let mut nodes = split.into_iter().chain(unit.tabs.iter().copied());
@@ -296,43 +380,62 @@ pub fn archive_idle(
     Ok(archive_units(tree, archive, &idle, by, now))
 }
 
-/// Archives tab `id` now, whatever its workspace's period and whether it is
-/// in use: the user asked (launcher spec §4). A pane takes its split with it,
-/// as the sweep archives a split whole. Only what the sweep could archive is
-/// archived, so a tab in a group, a split holding anything but tabs, and an
-/// agent's tab are refused, and a refusal changes neither document.
+/// Archives the unit of every tab of `ids` now, in one call, whatever its
+/// workspace's period, whether it is in use and whether it carries Never
+/// archive: the user asked (archive controls spec §6). A tab in a group at
+/// any depth is archived, and a pane takes its split with it. A unit two
+/// ids share, such as two panes of one split, is archived once.
+///
+/// Every id is checked first: one that is not a tab, is in an agent's
+/// workspace, is outside every workspace, or is a pane of a split holding
+/// anything but tabs refuses the call, and a refusal changes neither
+/// document.
 pub fn archive_now(
     tree: &mut Document,
     archive: &mut Document,
-    id: NodeId,
+    ids: &[NodeId],
     by: DeviceId,
     now: Timestamp,
 ) -> Result<Swept, ArchiveError> {
-    let node = tree.node(id).ok_or(ArchiveError::NoSuchNode(id))?;
-    if node.kind != NodeKind::Tab {
-        return Err(ArchiveError::NotATab(id));
+    let index = ChildIndex::build(tree);
+    let mut going: Vec<Unit> = Vec::new();
+    for id in ids {
+        let node = tree.node(*id).ok_or(ArchiveError::NoSuchNode(*id))?;
+        if node.kind != NodeKind::Tab {
+            return Err(ArchiveError::NotATab(*id));
+        }
+        let parent = node
+            .placement
+            .parent
+            .ok_or(ArchiveError::NotArchivable(*id))?;
+        let in_split = tree.node(parent).is_some_and(|p| p.kind == NodeKind::Split);
+        let (unit_id, holder, tabs) = if in_split {
+            let panes =
+                split_panes(tree, &index, parent).ok_or(ArchiveError::NotArchivable(*id))?;
+            let holder = tree
+                .node(parent)
+                .and_then(|p| p.placement.parent)
+                .ok_or(ArchiveError::NotArchivable(*id))?;
+            (parent, holder, panes)
+        } else {
+            (*id, parent, vec![*id])
+        };
+        let ws = workspace_of(tree, holder).ok_or(ArchiveError::NotArchivable(*id))?;
+        if tree.node(ws).is_some_and(|n| n.agent.is_some()) {
+            return Err(ArchiveError::AgentWorkspace(ws));
+        }
+        if going.iter().any(|unit| unit.id == unit_id) {
+            continue;
+        }
+        going.push(Unit {
+            id: unit_id,
+            workspace: ws,
+            parent: holder,
+            tabs,
+            split: in_split,
+        });
     }
-    let mut parent = node.placement.parent;
-    if let Some(split) = parent
-        .and_then(|p| tree.node(p))
-        .filter(|p| p.kind == NodeKind::Split)
-    {
-        parent = split.placement.parent;
-    }
-    let ws = parent
-        .filter(|ws| {
-            tree.node(*ws)
-                .is_some_and(|n| n.kind == NodeKind::Workspace)
-        })
-        .ok_or(ArchiveError::NotArchivable(id))?;
-    if tree.node(ws).is_some_and(|n| n.agent.is_some()) {
-        return Err(ArchiveError::AgentWorkspace(ws));
-    }
-    let unit = units_in(tree, &crate::tree::ChildIndex::build(tree), ws)
-        .into_iter()
-        .find(|unit| unit.tabs.contains(&id))
-        .ok_or(ArchiveError::NotArchivable(id))?;
-    Ok(archive_units(tree, archive, &[unit], by, now))
+    Ok(archive_units(tree, archive, &going, by, now))
 }
 
 /// Gives each tab of `going` an entry in `archive` and takes each unit out
@@ -348,15 +451,15 @@ fn archive_units(
     // beside, so each entry names the nearest sibling on each side that
     // stays.
     //
-    // Found for every unit in one pass over each workspace's children: a
+    // Found for every unit in one pass over each parent's children: a
     // sweep can archive thousands of tabs, and a search per unit through
     // siblings that are all leaving would read each list once per unit.
     let leaving: BTreeSet<NodeId> = going.iter().map(|u| u.id).collect();
     let index = ChildIndex::build(tree);
     let mut neighbours: BTreeMap<NodeId, (Option<NodeId>, Option<NodeId>)> = BTreeMap::new();
-    let workspaces: BTreeSet<NodeId> = going.iter().map(|u| u.workspace).collect();
-    for workspace in workspaces {
-        let siblings = index.children(workspace);
+    let parents: BTreeSet<NodeId> = going.iter().map(|u| u.parent).collect();
+    for parent in parents {
+        let siblings = index.children(parent);
         let mut before = None;
         for sibling in siblings {
             if leaving.contains(sibling) {
@@ -396,6 +499,8 @@ fn archive_units(
                     pane: pane as u32,
                     extra: BTreeMap::new(),
                 }),
+                group: (unit.parent != unit.workspace).then_some(unit.parent),
+                peek: None,
                 closed_at: now,
                 device: by,
                 extra: BTreeMap::new(),
@@ -464,6 +569,8 @@ pub fn add_imported(
                 before: None,
                 after: None,
                 split: None,
+                group: None,
+                peek: None,
                 closed_at: no_later_than(entry.closed_at, now),
                 device: by,
                 extra: BTreeMap::new(),
@@ -478,6 +585,90 @@ pub fn add_imported(
             )
         })
         .collect())
+}
+
+/// A Peek's page, as archiving the Peek brings it into the Archive (archive
+/// controls spec §4, §7).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Peek {
+    /// An id the host mints for the Peek's page. No tree ever holds it, and
+    /// the entry's id derives from it.
+    pub tab: NodeId,
+    pub title: String,
+    pub url: String,
+    pub icon: Option<String>,
+    /// The workspace whose cookie jar the Peek used, `None` for the shared
+    /// jar.
+    pub jar: Option<NodeId>,
+    /// Whether the page's address may not leave this device, as the host
+    /// sets it on any write that carries an address.
+    pub local: bool,
+}
+
+/// The name an entry for a Peek gives as its workspace's, which the Archive
+/// shows in its Workspace column (archive controls spec §4).
+pub const PEEK_WORKSPACE_NAME: &str = "Peek";
+
+/// Adds an entry to `archive` for the Peek page `peek` (archive controls
+/// spec §4), closed `now` by `by`, and answers its id. The tree is not
+/// touched: a Peek has no tab in it. The entry's workspace is the nil id. A
+/// tab whose entry the Archive already holds is refused with
+/// [`ArchiveError::IdInUse`], as an import refuses one.
+pub fn add_peek(
+    archive: &mut Document,
+    peek: &Peek,
+    by: DeviceId,
+    now: Timestamp,
+) -> Result<NodeId, ArchiveError> {
+    if archive.node(archived_id(peek.tab)).is_some() {
+        return Err(ArchiveError::IdInUse(peek.tab));
+    }
+    let record = Archived {
+        tab: peek.tab,
+        workspace: NodeId::nil(),
+        workspace_name: PEEK_WORKSPACE_NAME.to_string(),
+        before: None,
+        after: None,
+        split: None,
+        group: None,
+        peek: Some(ArchivedPeek {
+            jar: peek.jar,
+            extra: BTreeMap::new(),
+        }),
+        closed_at: now,
+        device: by,
+        extra: BTreeMap::new(),
+    };
+    let entry = archive.add_archived(
+        peek.title.clone(),
+        Some(peek.url.clone()),
+        peek.icon.clone(),
+        record,
+        by,
+        now,
+    );
+    if let Some(node) = archive.node_mut(entry) {
+        node.content.local = peek.local;
+    }
+    Ok(entry)
+}
+
+/// Marks Archive entry `entry` restored, and changes nothing else (archive
+/// controls spec §4). A host calls it once it has opened a Peek's entry
+/// itself, since [`restore`] never takes one.
+pub fn mark_restored(
+    archive: &mut Document,
+    entry: NodeId,
+    by: DeviceId,
+    now: Timestamp,
+) -> Result<(), ArchiveError> {
+    entry_record(archive, entry)?;
+    if let Some(node) = archive.node_mut(entry) {
+        node.lifecycle.restored = true;
+        node.lifecycle_at = now;
+        node.lifecycle_by = Some(by);
+    }
+    Ok(())
 }
 
 /// What a restored tab is given from its entry.
@@ -523,9 +714,13 @@ fn members(archive: &Document, entry: NodeId, record: &Archived) -> Vec<NodeId> 
 }
 
 /// How many ids a restore of `entry` takes: one per tab it opens, and one
-/// more for the split when it opens a split.
+/// more for the split when it opens a split. A Peek's entry takes none,
+/// since [`restore`] refuses it.
 pub fn ids_needed(archive: &Document, entry: NodeId) -> Result<usize, ArchiveError> {
     let record = entry_record(archive, entry)?;
+    if record.peek.is_some() {
+        return Ok(0);
+    }
     let tabs = members(archive, entry, record).len();
     Ok(if tabs > 1 { tabs + 1 } else { 1 })
 }
@@ -547,10 +742,15 @@ fn entry_record(archive: &Document, entry: NodeId) -> Result<&Archived, ArchiveE
 /// how many). New ids never meet the delete that archived the tab, so the
 /// restore and that delete both stand on every device.
 ///
-/// The tab goes back into its workspace, right after the sibling it sorted
-/// after, or right before the one it sorted before, whichever is still
-/// there, and at the end of the workspace with neither. With its workspace
-/// gone it goes at the end of `current`.
+/// The tab goes back into its group while that is still a group in its
+/// workspace, or into its workspace when it had no group (archive controls
+/// spec §4). There it goes right after the sibling it sorted after, or right
+/// before the one it sorted before, whichever is still there, and at the
+/// end with neither. With its group gone it goes at the end of its
+/// workspace's top level, and with its workspace gone at the end of
+/// `current`.
+///
+/// A Peek's entry is refused: it opens a Peek, never a tab.
 ///
 /// Everything is checked before anything changes, so a refusal changes
 /// neither document.
@@ -564,6 +764,9 @@ pub fn restore(
     now: Timestamp,
 ) -> Result<Restored, ArchiveError> {
     let record = entry_record(archive, entry)?.clone();
+    if record.peek.is_some() {
+        return Err(ArchiveError::PeekEntry(entry));
+    }
     let members = members(archive, entry, &record);
     let split = members.len() > 1;
     let needed = if split { members.len() + 1 } else { 1 };
@@ -594,11 +797,18 @@ pub fn restore(
         return Err(ArchiveError::NoWorkspace(current));
     };
 
-    let siblings = children(tree, workspace);
+    // Its neighbours are siblings under the parent it left, so they place it
+    // only when it goes back under that parent.
+    let (parent, neighbours) = match record.group {
+        Some(group) if home && is_group_in(tree, group, workspace) => (group, true),
+        Some(_) => (workspace, false),
+        None => (workspace, home),
+    };
+    let siblings = children(tree, parent);
     let place = |id: Option<NodeId>| id.and_then(|id| siblings.iter().position(|s| *s == id));
     let (before, after) = match (
-        home.then(|| place(record.before)).flatten(),
-        home.then(|| place(record.after)).flatten(),
+        neighbours.then(|| place(record.before)).flatten(),
+        neighbours.then(|| place(record.after)).flatten(),
     ) {
         (Some(b), _) => (Some(siblings[b]), siblings.get(b + 1).copied()),
         (None, Some(a)) => (a.checked_sub(1).map(|p| siblings[p]), Some(siblings[a])),
@@ -619,13 +829,13 @@ pub fn restore(
 
     let (holder, tab_ids, split_id) = if split {
         let split_id = ids[0];
-        tree.add_split(workspace, "", split_id, by, now);
+        tree.add_split(parent, "", split_id, by, now);
         if let Some(node) = tree.node_mut(split_id) {
             node.placement.order = order.clone();
         }
         (split_id, &ids[1..], Some(split_id))
     } else {
-        (workspace, ids, None)
+        (parent, ids, None)
     };
     for (page, id) in pages.into_iter().zip(tab_ids) {
         tree.add_tab(
@@ -656,6 +866,12 @@ pub fn restore(
         split: split_id,
         workspace,
     })
+}
+
+/// Whether `group` is a group in workspace `ws`, at any depth.
+fn is_group_in(tree: &Document, group: NodeId, ws: NodeId) -> bool {
+    tree.node(group).is_some_and(|n| n.kind == NodeKind::Group)
+        && workspace_of(tree, group) == Some(ws)
 }
 
 /// Drops every entry of `archive` closed at least `retention` before `now`,

@@ -8,9 +8,9 @@
 
 /**
  * Settings' selects that are one pref each show the pref when the pane
- * opens, and a pick in each writes it: the rows of pins, how long a Peek
- * waits before it closes, how long an agent's alert waits, how long an
- * unused agent Workspace is kept, and where fingerprinting protection runs.
+ * opens, and a pick in each writes it: the rows of pins, how long an
+ * agent's alert waits, how long an unused agent Workspace is kept, and where
+ * fingerprinting protection runs.
  */
 
 Services.scriptloader.loadSubScript(
@@ -28,14 +28,6 @@ const SELECTS = [
     pick: "2",
     pref: "browser.sval.pins.lines",
     read: () => String(Services.prefs.getIntPref("browser.sval.pins.lines")),
-  },
-  {
-    id: "sval-peek-idle",
-    pane: "links",
-    pick: "1440",
-    pref: "browser.sval.peek.idleCloseMinutes",
-    read: () =>
-      String(Services.prefs.getIntPref("browser.sval.peek.idleCloseMinutes")),
   },
   {
     id: "sval-agents-wait",

@@ -1033,6 +1033,7 @@ mod tests {
                 home_order: None,
                 pin_scope: None,
                 auto_archive: None,
+                never_archive: false,
                 restored: false,
                 extra: Default::default(),
             },

@@ -422,9 +422,10 @@ The kinds are `addWorkspace`, `addAgentWorkspace`, `addDeviceWorkspace`,
 `moveWorkspace`, `rename`, `setContent`, `setLocal`, `setAppearance`,
 `setLabel`, `touch`, `setSetting`, `seedSetting`, `addFavorite`,
 `setPinScope`, `movePinsToRoot`, `removeKeepingChildren`, `addVisit`,
-`setVisitTitle`, `touchShard`, `setAutoArchive`, `markUsed` and `remove`,
-each alone or in a batch. An add names its own id, so a later operation can
-name the node an earlier one added. A batch never holds a batch.
+`setVisitTitle`, `touchShard`, `setAutoArchive`, `setNeverArchive`,
+`markUsed` and `remove`, each alone or in a batch. An add names its own
+id, so a later operation can name the node an earlier one added. A batch
+never holds a batch.
 
 The operations apply in order. If any is refused, the document is left exactly
 as it was, every stamp and watermark included, and the call throws that
@@ -652,14 +653,14 @@ the message. Every other code carries no `reason`. The reasons:
 | `bad_shard_name` | a history shard name not of the form `history-YYYY-Www` |
 | `empty_setting_key`, `setting_not_json` | a setting with no key, or a value that is not JSON |
 | `bad_favorite_kind`, `bad_favorite_guid` | a Favorites node kind other than favorite, folder or separator, or a guid that is not twelve URL-safe characters |
-| `bad_sweep`, `bad_archived_tabs`, `bad_batch` | JSON that is not an idle-tab sweep, a list of archived tabs, or an operation or a batch of them |
+| `bad_sweep`, `bad_archived_tabs`, `bad_archived_peek`, `bad_batch` | JSON that is not an idle-tab sweep, a list of archived tabs, a Peek's page, or an operation or a batch of them |
 | `visit_without_url` | a visit with an empty URL |
 | `shares_not_on_a_split`, `shares_count_mismatch`, `share_not_positive`, `shares_not_hundred` | split shares on a node that is not a split, one share per pane missing or extra, a share that is not a positive number, or shares that do not sum to 100 |
 | `local_without_url` | a `local` mark on a write with no address |
 | `trail_without_url`, `trail_too_long` | a tab's Back and Forward pages on a write with no address, or more than six pages either way (§3) |
 | `ttl_not_finite`, `expiry_out_of_range` | a pairing seal's `ttlMs` that is not finite, or one whose expiry passes `Number.MAX_SAFE_INTEGER` |
 | `paths_files_mismatch`, `file_not_bytes` | `sync`'s `paths` and `files` of different lengths, or a file that is not a `Uint8Array` |
-| `bad_auto_archive_choice`, `not_a_tab`, `not_archivable`, `agent_workspace`, `not_an_entry`, `wrong_id_count` | an idle-tab archive call the Archive refuses (§10), or a trail on a node that is not a tab (§3) |
+| `bad_auto_archive_choice`, `not_a_tab`, `not_archivable`, `agent_workspace`, `not_an_entry`, `peek_entry`, `wrong_id_count` | an idle-tab archive call the Archive refuses (§10), or a trail on a node that is not a tab (§3) |
 | `no_tokens_requested` | a Kagi Privacy Pass token request for zero tokens (§12) |
 
 This holds for a
@@ -860,18 +861,34 @@ which must be a different object.
   `lifecycle.auto_archive`, absent meaning the global choice. A node that is
   not a workspace, an agent's workspace and an unknown choice throw
   `invalid_argument`.
+- `{ kind: "setNeverArchive", ids, on }` sets Never archive on every tab of
+  `ids` with `on: true`, or clears it with `false` (archive controls spec
+  §5). It stamps only each tab's lifecycle group. A host reads it as
+  `lifecycle.never_archive`, absent meaning `false`. Any id that is not a
+  tab throws `invalid_argument` (`not_a_tab`), and a missing one
+  `no_such_node`; either changes nothing.
 - `archiveIdle(archive, sweepJson, deviceId, now)` is the sweep.
-  `sweepJson` is `{ default, lastActive: { tabId: ms }, exempt: [id] }`:
-  the global choice, this device's `lastActive` (decision 0024), and the tabs
-  the host's live checks exempt. It answers `{ tabs, entries }`: the tabs it
-  removed from the tree, and the entries it added. Both documents change, or
-  neither. **The host persists the Archive before the tree** (spec §6.3).
-- `archiveNow(archive, id, deviceId, now)` archives tab `id` at once,
-  whatever its workspace's choice and whether it is in use (launcher spec
-  §4). A pane takes its split with it. It answers and persists as
-  `archiveIdle` does. A tab in a group, a split holding anything but tabs
-  and anything that is not a tab throw `invalid_argument`, an agent's tab
-  too, and a missing node `no_such_node`.
+  `sweepJson` is `{ default, lastActive: { tabId: ms }, exempt: [id],
+  groupsAndSplits? }`: the global choice, this device's `lastActive`
+  (decision 0024), the tabs the host's live checks exempt, and the
+  `browser.sval.tabs.archiveGroupsAndSplits` pref, `false` when left out.
+  Without `groupsAndSplits` only a workspace's loose top-level tabs are
+  archived. With it every tab is, at any depth, a split whole and only when
+  every pane is idle, and a group stays when its tabs leave, empty or not.
+  A tab or split holding a tab with Never archive is skipped either way. It
+  answers `{ tabs, entries }`: the tabs it removed from the tree, and the
+  entries it added. Both documents change, or neither. **The host persists
+  the Archive before the tree** (spec §6.3).
+- `archiveNow(archive, ids, deviceId, now)` archives the tabs of `ids`, an
+  array of id strings, at once, as one write (archive controls spec §6):
+  whatever their workspace's choice, whether they are in use and whether
+  they carry Never archive, in a group or not. A pane takes its split with
+  it, and a split two of `ids` name is archived once. It answers and
+  persists as `archiveIdle` does, `tabs` in the order `ids` first reaches
+  them. Anything that is not a tab, an agent's tab, a tab outside every
+  workspace and a pane of a split holding anything but tabs throw
+  `invalid_argument`, and a missing node `no_such_node`; any of them
+  archives nothing.
 - `importArchived(entriesJson, deviceId, now)`, on the Archive, adds an
   entry for each tab another browser archived (idle-tab archive spec §7.6).
   `entriesJson` is `[{ tab, title, url, workspace, workspaceName, closedAt
@@ -881,19 +898,43 @@ which must be a different object.
   list names twice, throws `id_in_use`, and an unknown field
   `invalid_argument`; either adds nothing. The host persists the Archive
   before it holds the result, as for `archiveIdle`.
+- `archivePeek(peekJson, deviceId, now)`, on the Archive, adds an entry for
+  a Peek's page and touches no tree (archive controls spec §4). `peekJson`
+  is `{ tab, title, url, icon?, jar?, local? }`: `tab` is a fresh id the
+  host mints, which no tree holds, `jar` the workspace whose cookie jar the
+  Peek used, left out or `null` for the shared jar, and `local` the address
+  mark a host sets on any write that carries an address. It answers the
+  entry's id, as a plain string. The entry's `workspace` is the nil id and
+  its `workspaceName` is `"Peek"`. A tab whose entry the Archive holds
+  throws `id_in_use`, and an unknown field `invalid_argument`
+  (`bad_archived_peek`); either adds nothing.
+- `markRestored(entry, deviceId, now)`, on the Archive, marks `entry`
+  restored and changes nothing else. A host calls it after it opens a
+  Peek's entry itself. Anything but an entry throws `invalid_argument`.
 - `archived(now)`, on the Archive, returns `[{ id, url, title, icon,
-  workspace, workspaceName, closedAt, device, restored, split, pane,
-  restoreIds, local }]`, newest first. `closedAt` is no later than `now` (decision
-  0135). `split` and `pane` are a pane's split id and place, null for a tab.
+  workspace, workspaceName, closedAt, device, restored, split, pane, group,
+  peek, restoreIds, local }]`, newest first. `closedAt` is no later than
+  `now` (decision 0135). `split` and `pane` are a pane's split id and place,
+  null for a tab. `group` is the id of the group the tab or its split was
+  in, null at a workspace's top level. `peek` is `{ jar }` for a Peek's
+  entry, `jar` null for the shared jar, and null for every other entry. A
+  Peek's entry has `restoreIds` 0.
 - `restore(archive, entry, current, ids, deviceId, now)` restores `entry`
-  as a new tab, or with the rest of its split as a new split, in its
-  workspace or, with that gone, in `current`. `ids` are the new nodes' ids:
-  the split's first when there is one, then the tabs in pane order, as many
-  as the entry's `restoreIds`. It answers `{ tabs, split, workspace }` and
-  marks each entry restored. Both documents change, or neither. A wrong
-  number of ids or an id the tree holds throws `invalid_argument` or
-  `id_in_use`, an unknown entry `invalid_argument`, and a missing `current`
-  `no_such_parent`.
+  as a new tab, or with the rest of its split as a new split. It goes into
+  the entry's `group` while that is still a group in the entry's workspace,
+  between the same neighbours where they still exist and at the group's end
+  without them. With the group gone it goes at the end of the workspace's
+  top level, and with no group recorded into the workspace, between its
+  neighbours. With the workspace gone it goes at the end of `current`.
+  `ids` are the new nodes' ids: the split's first when there is one, then
+  the tabs in pane order, as many as the entry's `restoreIds`. It answers
+  `{ tabs, split, workspace }` and marks each entry restored. Both
+  documents change, or neither. A restored tab carries no Never archive. A
+  wrong number of ids or an id the tree holds throws `invalid_argument` or
+  `id_in_use`, an unknown entry `invalid_argument`, a Peek's entry
+  `invalid_argument` (`peek_entry`), and a missing `current`
+  `no_such_parent`. A host opens a Peek's entry itself and calls
+  `markRestored`.
 - `sync(..., now, archiveRetention)` on the Archive drops every entry
   closed at least `archiveRetention` milliseconds before `now`, after the
   merge and before the write decision, so an entry this device has expired

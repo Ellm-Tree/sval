@@ -47,6 +47,8 @@ ChromeUtils.defineESModuleGetters(lazy, {
     "moz-src:///browser/components/sval/SvalWindowWorkspace.sys.mjs",
   BrowserWindowTracker: "resource:///modules/BrowserWindowTracker.sys.mjs",
   PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
+  SvalArchive: "moz-src:///browser/components/sval/SvalArchive.sys.mjs",
+  pageInUse: "moz-src:///browser/components/sval/SvalArchive.sys.mjs",
   SessionHistory: "resource://gre/modules/sessionstore/SessionHistory.sys.mjs",
   SessionStore: "resource:///modules/sessionstore/SessionStore.sys.mjs",
   SvalDownloadWorkspaces:
@@ -77,11 +79,11 @@ ChromeUtils.defineLazyGetter(lazy, "model", () =>
 );
 
 export const ENABLED_PREF = "browser.sval.peek.enabled";
-export const IDLE_PREF = "browser.sval.peek.idleCloseMinutes";
+export const IDLE_PREF = "browser.sval.peek.autoArchiveMinutes";
 /** Whether a Peek asks before its page reloads to open in another jar. */
 export const WARN_RELOAD_PREF = "browser.sval.peek.warnOnReload";
 
-/** The idle close times Settings offers, in minutes; 0 is never. */
+/** The idle times Settings offers, in minutes; 0 is never. */
 export const IDLE_CHOICES = Object.freeze([60, 360, 1440, 10080, 0]);
 
 /** What `SvalSettingsSync` lets a synced value of the idle time be. */
@@ -162,6 +164,14 @@ const asked = new WeakMap();
 
 /** @type {WeakMap<Window, number>} each window's pending idle check. */
 const idleTimers = new WeakMap();
+
+/**
+ * Peeks whose page is going to the Archive, or went, so no second check
+ * writes it again.
+ *
+ * @type {WeakSet<Window>}
+ */
+const archiving = new WeakSet();
 
 /**
  * The private session each private Peek is in, as its jar
@@ -310,7 +320,7 @@ export function dropPlace(area, size, point) {
 }
 
 /**
- * How the idle close time reads in the Peek tag's tooltip.
+ * How the idle time reads in the Peek tag's tooltip.
  *
  * @param {number} minutes
  * @returns {string}
@@ -1356,7 +1366,7 @@ function openSwitcher(win, { byKey = false } = {}) {
 function renderTags() {
   const minutes = Services.prefs.getIntPref(IDLE_PREF, 360);
   const idle = minutes
-    ? ` It closes if you don't use it for ${idleText(minutes)}.`
+    ? `, and Sval moves the Peek to History › Archived tabs if you don't use the Peek for ${idleText(minutes)}`
     : "";
   const privateIdle = minutes
     ? `, or if you don't use the Peek for ${idleText(minutes)}`
@@ -1379,36 +1389,117 @@ function renderTags() {
     tag.tabIndex = several ? 0 : -1;
     tag.title = isPrivate
       ? `This private Peek closes when you close the private window you opened it from${privateIdle}.`
-      : `This Peek isn't in a Workspace.${idle}`;
+      : `This Peek isn't in a Workspace${idle}.`;
   }
 }
 
 /**
- * Closes `win` once it has gone the idle close time without focus, checking
- * again when the time is up. A window that has focus is not idle. A timer
- * may not count a computer's sleep, so each wake checks again too
- * ({@link SvalPeek.init}).
+ * Archives `win` once it has gone the idle time without focus, checking
+ * again when the time is up (archive controls spec §7). A window that has
+ * focus is not idle. A timer may not count a computer's sleep, so each wake
+ * checks again too ({@link SvalPeek.init}).
  *
  * @param {Window} win A Peek.
+ * @returns {Promise<void>|undefined} while a Peek past its idle time is
+ *   being archived, settled once it is or once it is kept.
  */
 function checkIdle(win) {
   win.clearTimeout(idleTimers.get(win));
   idleTimers.delete(win);
   const minutes = Services.prefs.getIntPref(IDLE_PREF, 360);
   const since = lastFocused.get(win);
-  if (win.closed || !minutes || since === undefined) {
-    return;
+  if (win.closed || archiving.has(win) || !minutes || since === undefined) {
+    return undefined;
   }
   const left = since + minutes * 60000 - SvalPeek._now();
-  if (left <= 0) {
+  if (left > 0) {
+    checkAgainIn(win, left);
+    return undefined;
+  }
+  const tab = lazy.SvalTabs.selectedTab(win);
+  // A private Peek keeps nothing, and a Peek that never loaded a page has
+  // nothing to keep.
+  if (
+    sessionOf(win) !== null ||
+    !tab?.linkedBrowser ||
+    win.isBlankPageURL(tab.linkedBrowser.currentURI.spec)
+  ) {
     win.close();
+    return undefined;
+  }
+  archiving.add(win);
+  return archiveIdle(win, tab, minutes)
+    .catch(err => {
+      lazy.SvalLog.warn(
+        `an idle Peek was not archived: ${lazy.SvalLog.errorName(err)}`
+      );
+      return minutes * 60000;
+    })
+    .then(again => {
+      if (again !== null) {
+        archiving.delete(win);
+        checkAgainIn(win, again);
+      }
+    });
+}
+
+/**
+ * Checks `win` again after `ms`.
+ *
+ * @param {Window} win A Peek.
+ * @param {number} ms
+ */
+function checkAgainIn(win, ms) {
+  if (win.closed) {
     return;
   }
   // `setTimeout` holds at most a signed 32-bit delay.
   idleTimers.set(
     win,
-    win.setTimeout(() => checkIdle(win), Math.min(left, 2 ** 31 - 1))
+    win.setTimeout(() => checkIdle(win), Math.min(ms, 2 ** 31 - 1))
   );
+}
+
+/**
+ * Writes idle `win`'s page to the Archive, then closes it once the write has
+ * landed. A page in use, as a tab's would keep it in its workspace
+ * (`SvalArchive.pageInUse`), keeps the Peek open until its next idle time.
+ *
+ * @param {Window} win A Peek past its idle time.
+ * @param {object} tab Its tab.
+ * @param {number} minutes The idle time.
+ * @returns {Promise<?number>} null once the Peek is archived, else the
+ *   milliseconds until it is checked again: at once when the user came back
+ *   to it while its page was asked.
+ */
+async function archiveIdle(win, tab, minutes) {
+  if (await lazy.pageInUse(win, tab)) {
+    return minutes * 60000;
+  }
+  const since = lastFocused.get(win);
+  if (
+    win.closed ||
+    since === undefined ||
+    since + minutes * 60000 > SvalPeek._now()
+  ) {
+    return 0;
+  }
+  const archive = lazy.SvalArchive.instance;
+  if (!archive?.ready) {
+    throw Object.assign(new Error("sval: the Archive is not loaded"), {
+      name: "ArchiveNotReady",
+    });
+  }
+  const browser = tab.linkedBrowser;
+  await archive.archivePeek({
+    title: tab.label,
+    url: browser.currentURI.spec,
+    icon: lazy.SvalTabs.tabIcon(win, tab) ?? null,
+    jar:
+      lazy.SvalWorkspaceJar.identityOf(tab.userContextId)?.workspaceId ?? null,
+  });
+  win.close();
+  return null;
 }
 
 function checkAllIdle() {
@@ -1558,13 +1649,24 @@ export const SvalPeek = {
   },
 
   /**
-   * The clock idle closes are timed by, which a test of a computer's sleep
+   * The clock a Peek's idle time is timed by, which a test of a computer's sleep
    * moves.
    *
    * @returns {number}
    */
   _now() {
     return Date.now();
+  },
+
+  /**
+   * Checks `win`'s idle time as a wake does, for a test that waits for what
+   * the check decided.
+   *
+   * @param {Window} win A Peek.
+   * @returns {Promise<void>|undefined} as `checkIdle` answers.
+   */
+  _checkIdle(win) {
+    return checkIdle(win);
   },
 
   /**
@@ -1656,16 +1758,21 @@ export const SvalPeek = {
   },
 
   /**
-   * Opens a page from another app in a Peek of its own.
+   * Opens a page from another app in a Peek of its own, or an archived
+   * Peek's page (`SvalArchive.restore`).
    *
    * @param {nsIURI} uri
    * @param {object} [options]
    * @param {nsIPrincipal} [options.triggeringPrincipal]
+   * @param {number} [options.userContextId] The jar it loads in, the shared
+   *   one unless given.
+   * @param {boolean} [options.fromExternal] Whether the page is a link from
+   *   another app.
    * @returns {Window}
    */
-  open(uri, { triggeringPrincipal } = {}) {
+  open(uri, { triggeringPrincipal, userContextId, fromExternal } = {}) {
     this.init();
-    return openPeek({ uri, triggeringPrincipal });
+    return openPeek({ uri, triggeringPrincipal, userContextId, fromExternal });
   },
 
   /**

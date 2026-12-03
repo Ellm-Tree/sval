@@ -426,11 +426,8 @@ pub struct Visit {
 }
 
 /// Where an archived tab was and when it went, so a restore can put it back
-/// (idle-tab archive spec §3.1). Inside [`Content`], written once when the
-/// tab is archived.
-///
-/// No group is recorded: a tab in a group is never archived (idle-tab
-/// archive spec §4.3).
+/// (idle-tab archive spec §3.1, archive controls spec §4). Inside
+/// [`Content`], written once when the tab is archived.
 ///
 /// `extra` holds fields a newer build wrote here, so they travel with the
 /// rest (rule 6).
@@ -441,8 +438,9 @@ pub struct Archived {
     pub workspace: NodeId,
     #[serde(default)]
     pub workspace_name: String,
-    /// The sibling the tab sorted after, and the one it sorted before. A
-    /// pane names its split's neighbours.
+    /// The sibling the tab sorted after, and the one it sorted before,
+    /// under the same parent: [`Archived::group`] when there is one. A pane
+    /// names its split's neighbours.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub before: Option<NodeId>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -450,6 +448,14 @@ pub struct Archived {
     /// The split a pane was in. Absent for a tab.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub split: Option<ArchivedSplit>,
+    /// The group the tab, or its split, was in. Absent at a workspace's top
+    /// level.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub group: Option<NodeId>,
+    /// Present for a Peek's page, which had no tab in the tree. Its
+    /// `workspace` is the nil id.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub peek: Option<ArchivedPeek>,
     /// When the tab was archived.
     pub closed_at: Timestamp,
     pub device: crate::store::DeviceId,
@@ -463,6 +469,16 @@ pub struct Archived {
 pub struct ArchivedSplit {
     pub id: NodeId,
     pub pane: u32,
+    #[serde(flatten)]
+    pub extra: BTreeMap<String, serde_json::Value>,
+}
+
+/// An archived Peek's cookie jar: the workspace whose jar it used, absent for
+/// the shared jar (archive controls spec §4).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ArchivedPeek {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub jar: Option<NodeId>,
     #[serde(flatten)]
     pub extra: BTreeMap<String, serde_json::Value>,
 }
@@ -528,6 +544,11 @@ pub struct Lifecycle {
     /// by its own timestamp and never competes with a rename.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub auto_archive: Option<String>,
+    /// A tab the sweep never archives (archive controls spec §5).
+    /// Lifecycle, so it merges by its own timestamp, and a peer's mark the
+    /// sweeping device had not seen brings an archived tab back.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub never_archive: bool,
     /// An Archive entry a device has restored (idle-tab archive spec §3.1).
     /// The one write to an entry after it is added.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -1688,6 +1709,7 @@ pub(crate) mod test_support {
                 home_order: None,
                 pin_scope: None,
                 auto_archive: None,
+                never_archive: false,
                 restored: false,
                 extra: BTreeMap::new(),
             },
@@ -1849,6 +1871,7 @@ pub(crate) mod test_support {
                     home_order: None,
                     pin_scope: None,
                     auto_archive: None,
+                    never_archive: false,
                     restored: false,
                     extra: BTreeMap::new(),
                 },
@@ -1903,6 +1926,7 @@ pub(crate) mod test_support {
                         home_order: None,
                         pin_scope: None,
                         auto_archive: None,
+                        never_archive: false,
                         restored: false,
                         extra: BTreeMap::new(),
                     },
@@ -2088,6 +2112,7 @@ pub(crate) mod test_support {
                             home_order: None,
                             pin_scope: None,
                             auto_archive: None,
+                            never_archive: false,
                             restored: false,
                             extra: BTreeMap::new(),
                         },

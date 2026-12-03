@@ -155,10 +155,22 @@ struct JsArchived {
     restored: bool,
     split: Option<String>,
     pane: Option<u32>,
+    /// The group it was in, absent at a workspace's top level.
+    group: Option<String>,
+    /// Present for a Peek's page.
+    peek: Option<JsArchivedPeek>,
     /// How many ids `restore` takes for this entry.
     restore_ids: usize,
     /// Whether its address stays on this device.
     local: bool,
+}
+
+/// An archived Peek's cookie jar, as a host reads it.
+#[derive(Serialize)]
+#[cfg(any(feature = "wasm", test))]
+struct JsArchivedPeek {
+    /// The workspace whose jar it used, null for the shared jar.
+    jar: Option<String>,
 }
 
 /// Every entry in the Archive, newest first, a split's panes in their order.
@@ -186,6 +198,10 @@ pub(crate) fn archived_json(doc: &Document, now: Timestamp) -> Result<String, Fa
             restored: n.lifecycle.restored,
             split: record.split.as_ref().map(|s| s.id.to_string()),
             pane: record.split.as_ref().map(|s| s.pane),
+            group: record.group.map(|g| g.to_string()),
+            peek: record.peek.as_ref().map(|p| JsArchivedPeek {
+                jar: p.jar.map(|j| j.to_string()),
+            }),
             restore_ids: crate::archive::ids_needed(doc, *id)?,
             local: n.content.local,
         });

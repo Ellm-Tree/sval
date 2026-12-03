@@ -2780,12 +2780,26 @@ export class SvalEngine extends SvalWorkerClient {
   }
 
   /**
+   * Sets Never archive on every tab of `ids`, or clears it (archive
+   * controls spec §5), as one write.
+   *
+   * @param {string[]} ids Tabs' node ids.
+   * @param {boolean} on Whether to set the mark.
+   * @param {number} [now] Milliseconds since the epoch.
+   * @returns {Promise<void>}
+   */
+  async setNeverArchive(ids, on, now = SvalClock.now()) {
+    await this.post("setNeverArchive", [ids, on, this.#deviceId, now]);
+    this.#changed();
+  }
+
+  /**
    * The sweep over the tree and the Archive document `name` (idle-tab
    * archive spec §4.2), which writes the Archive to the profile before
    * either document changes (spec §6.3).
    *
    * @param {string} name The Archive's document name.
-   * @param {object} sweep `{ default, lastActive, exempt }`.
+   * @param {object} sweep `{ default, lastActive, exempt, groupsAndSplits }`.
    * @param {number} [now] Milliseconds since the epoch.
    * @returns {Promise<object>} `{ tabs, entries }`: the tabs it removed, and
    *   the entries it added.
@@ -2809,20 +2823,20 @@ export class SvalEngine extends SvalWorkerClient {
   }
 
   /**
-   * Archives tab `id` into the Archive document `name` now, with its split
-   * when it is a pane (launcher spec §4), writing the Archive first as the
-   * sweep does.
+   * Archives the tabs of `ids` into the Archive document `name` now, each
+   * with its split when it is a pane, as one write (archive controls spec
+   * §6), writing the Archive first as the sweep does.
    *
    * @param {string} name The Archive's document name.
-   * @param {string} id A tab's node id.
+   * @param {string[]} ids Tabs' node ids.
    * @param {number} [now] Milliseconds since the epoch.
    * @returns {Promise<object>} `{ tabs, entries }`, as {@link archiveIdle}.
    */
-  async archiveNow(name, id, now = SvalClock.now()) {
+  async archiveNow(name, ids, now = SvalClock.now()) {
     const swept = await this.post("archiveNow", [
       {
         archive: name,
-        id,
+        ids,
         root: this.#root,
         keyBytes: this.#localKey,
         deviceId: this.#deviceId,
@@ -2877,6 +2891,57 @@ export class SvalEngine extends SvalWorkerClient {
       {
         archive: name,
         ids,
+        root: this.#root,
+        keyBytes: this.#localKey,
+        deviceId: this.#deviceId,
+        now,
+        archiveRetention: this.#retention.get(name)?.(),
+      },
+    ]);
+  }
+
+  /**
+   * Adds an entry to the Archive document `name` for a Peek's page (archive
+   * controls spec §4), writing the Archive before it changes, as
+   * {@link importArchived} does. The address is this device's own, so it
+   * carries the `local` mark every write of an address does.
+   *
+   * @param {string} name The Archive's document name.
+   * @param {object} peek `{ tab, title, url, icon, jar }`: `tab` a fresh id,
+   *   `jar` the workspace whose cookie jar the Peek used, or null for the
+   *   shared jar.
+   * @param {number} [now] Milliseconds since the epoch.
+   * @returns {Promise<string>} the entry's id.
+   */
+  async archivePeek(name, peek, now = SvalClock.now()) {
+    return this.post("archivePeek", [
+      {
+        archive: name,
+        peek: { ...peek, local: !syncableAddress(peek.url) },
+        root: this.#root,
+        keyBytes: this.#localKey,
+        deviceId: this.#deviceId,
+        now,
+        archiveRetention: this.#retention.get(name)?.(),
+      },
+    ]);
+  }
+
+  /**
+   * Marks Archive entry `entry` of document `name` restored, for a Peek's
+   * entry the host opened itself, writing the Archive before it changes, as
+   * {@link importArchived} does.
+   *
+   * @param {string} name The Archive's document name.
+   * @param {string} entry The entry's id.
+   * @param {number} [now] Milliseconds since the epoch.
+   * @returns {Promise<void>}
+   */
+  async markRestored(name, entry, now = SvalClock.now()) {
+    await this.post("markRestored", [
+      {
+        archive: name,
+        entry,
         root: this.#root,
         keyBytes: this.#localKey,
         deviceId: this.#deviceId,

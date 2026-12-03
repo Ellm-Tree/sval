@@ -16,9 +16,16 @@ Workspace.
   opens in a Peek. A Peek is a small window that isn't part of any
   Workspace. This setting is on by default. When it's off, links from
   other apps open as a new tab in the frontmost window.
+
+<Until v="0.1.0-rc.12">
+
 - **Close an idle Peek after.** Sval closes a Peek you haven't used for
   the time you choose. The choices are 1 hour, 6 hours, 1 day, 1 week, and
   **Never**. It starts at 6 hours. This setting is dimmed while Peeks are off.
+
+Both settings sync to your other devices.
+
+</Until>
 
 <Since v="0.1.0-rc.12">
 
@@ -27,15 +34,11 @@ Workspace.
   Workspace is isolated or the Peek is signed in as another Workspace. This
   setting is on by default and dimmed while Peeks are off.
 
-All three settings sync to your other devices.
+Both settings sync to your other devices. **Archive idle Peeks** in
+[Settings › Workspaces & Tabs › Idle tabs](/docs/reference/workspaces/#settings--workspaces--tabs--idle-tabs)
+sets how long an idle Peek stays open.
 
 </Since>
-
-<Until v="0.1.0-rc.12">
-
-Both settings sync to your other devices.
-
-</Until>
 
 ## Links in pages
 
@@ -99,10 +102,25 @@ that matches wins. A line under the heading says whether the rules sync.
 
 ## A Peek
 
+<Until v="0.1.0-rc.12">
+
 - **Peek.** This button sits before the address bar and counts the Peeks
   you have open, and pointing to it tells you when the Peek closes. When you
   have more than one Peek, the button opens a list where you can switch to a
   Peek, close one, or select **Close all peeks**.
+
+</Until>
+
+<Since v="0.1.0-rc.12">
+
+- **Peek.** This button sits before the address bar and counts the Peeks
+  you have open. Pointing to the button tells you when Sval moves the Peek
+  to History › Archived tabs. When you have more than one Peek, the button
+  opens a list where you can switch to a Peek, close one, or select
+  **Close all peeks**.
+
+</Since>
+
 - The button after the address bar moves the page into the Workspace of
   the window you used last. The page becomes a tab at the end of that
   Workspace's list, and the Peek closes. When no window shows that

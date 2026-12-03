@@ -7,7 +7,7 @@
 /* import-globals-from sval_preferences_helpers.js */
 
 /**
- * Settings › Workspaces' home page group (spec §10.8): what new windows and
+ * Settings › Workspaces & Tabs' home page group (spec §10.8): what new windows and
  * new tabs show, Restore Defaults, and the custom home page's subpane with
  * its address field, Use Current Pages and Use Favorite…. Each control is
  * shown and sets the pref it stands for. Firefox Home's own switches are

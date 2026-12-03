@@ -3,7 +3,7 @@
 
 /**
  * The strip: the Workspace switcher that shows every Workspace in a row, in
- * place of the switcher button, when Settings › Workspaces picks it
+ * place of the switcher button, when Settings › Workspaces & Tabs picks it
  * (`SvalPanelModel.SWITCHER_PREF`). It lists what the switcher's menu lists,
  * in the same order, and goes to a Workspace through the same switch, both
  * of which the panel hands over (`PanelView`).

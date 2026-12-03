@@ -181,7 +181,8 @@ function thinScrollbar(tree) {
  * the Places tree, shown in its place while the view is chosen. It is a
  * plain `nsITreeView` over `SvalArchive.entries()`, newest first, which the
  * sidebar's search filters by title and address. A row shows the page, the
- * workspace it was archived from, and when, dimmed once it was restored.
+ * workspace it was archived from, or "Peek" for a Peek's page (archive
+ * controls spec §4), and when, dimmed once it was restored.
  *
  * @param {Window} win The browser window.
  * @param {Document} doc The sidebar's document.
@@ -330,9 +331,10 @@ function archivedView(win, doc, places) {
     if (!entry || entry.refused || !archive?.ready) {
       return;
     }
+    // A Peek's entry opens a Peek of its own, which comes to the front.
     archive
       .restore(entry.id, lazy.SvalWindowWorkspace.of(win).id)
-      .then(restored => showRestored(win, restored))
+      .then(restored => restored.peek || showRestored(win, restored))
       .catch(err =>
         SvalLog.error(`history: a restore failed: ${SvalLog.errorName(err)}`)
       );

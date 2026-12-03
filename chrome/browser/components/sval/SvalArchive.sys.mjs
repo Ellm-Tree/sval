@@ -12,8 +12,15 @@
  * the sweep on the profile's tree, after a pass that reached the shared
  * folder or, with none, after any pass, at most every 30 minutes (spec
  * §7.1); it hands the engine the tabs only a live window can say are in use
- * (spec §4.3). A private window's tree is never swept: it is not this
+ * (spec §4.3), and whether tabs in groups and splits go too (archive
+ * controls spec §3). A private window's tree is never swept: it is not this
  * engine's.
+ *
+ * The user archives tabs by hand from a tab's menu and the Launcher, and
+ * marks tabs Never archive, which the sweep passes over (archive controls
+ * spec §5, §6). An idle Peek's page goes to the Archive too (`SvalPeek`,
+ * archive controls spec §7), as an entry with no tab in the tree, and
+ * restoring one opens a new Peek.
  *
  * **Addresses and titles are never logged** (Sval `CONTRIBUTING.md` rule 10).
  */
@@ -33,9 +40,13 @@ ChromeUtils.defineESModuleGetters(lazy, {
   SvalFirefox: "moz-src:///browser/components/sval/SvalFirefox.sys.mjs",
   SvalLocalSettings:
     "moz-src:///browser/components/sval/SvalLocalSettings.sys.mjs",
+  SvalPeek: "moz-src:///browser/components/sval/SvalPeek.sys.mjs",
+  SvalRestore: "moz-src:///browser/components/sval/SvalRestore.sys.mjs",
   SvalSettingsRegistry:
     "moz-src:///browser/components/sval/SvalSettingsRegistry.sys.mjs",
   SvalTabs: "moz-src:///browser/components/sval/SvalTabs.sys.mjs",
+  SvalWorkspaceJar:
+    "moz-src:///browser/components/sval/SvalWorkspaceJar.sys.mjs",
   PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
 });
 
@@ -50,6 +61,13 @@ export const AUTO_ARCHIVE_PREF = "browser.sval.tabs.autoArchive";
 
 /** How many days an entry is kept, synced (spec §5). */
 export const RETENTION_PREF = "browser.sval.tabs.archiveRetentionDays";
+
+/**
+ * Whether the sweep takes tabs in groups and splits, synced (archive
+ * controls spec §2, §3).
+ */
+export const GROUPS_AND_SPLITS_PREF =
+  "browser.sval.tabs.archiveGroupsAndSplits";
 
 export const NEVER = "never";
 
@@ -71,11 +89,14 @@ const DEFAULT_RETENTION_DAYS = 30;
 
 const CHOICES = new Set([...ARCHIVE_TIMES.map(t => t.value), NEVER]);
 
-/** What `SvalSettingsSync` lets a synced value of either pref be. */
+/** What `SvalSettingsSync` lets a synced value of each pref be. */
 export const SYNC_RULES = Object.freeze({
   [AUTO_ARCHIVE_PREF]: Object.freeze({ accepts: value => CHOICES.has(value) }),
   [RETENTION_PREF]: Object.freeze({
     accepts: value => RETENTION_DAYS.includes(value),
+  }),
+  [GROUPS_AND_SPLITS_PREF]: Object.freeze({
+    accepts: value => typeof value === "boolean",
   }),
 });
 
@@ -96,12 +117,36 @@ const SWEEP_EVERY_MS = 30 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
+ * Whether only `tab`'s live page says it is in use (spec §4.3): it is
+ * playing audio or kept loaded, in picture-in-picture or a call, or holds
+ * form data, asked as `SvalTabs`' discard asks it, after a flush. A page
+ * whose process did not answer the flush in time may hold work, so it is in
+ * use too. A Peek's page is asked the same (archive controls spec §7).
+ *
+ * @param {Window} win The window `tab` is in.
+ * @param {object} tab A Firefox tab.
+ * @returns {Promise<boolean>}
+ */
+export async function pageInUse(win, tab) {
+  if (tab.soundPlaying || tab.undiscardable) {
+    return true;
+  }
+  // A lazy tab holds no page, and no form data.
+  if (lazy.SvalFirefox.isLazy(tab)) {
+    return false;
+  }
+  return (
+    lazy.SvalFirefox.isInPictureInPictureOrCall(tab) ||
+    (tab.linkedBrowser?.isRemoteBrowser &&
+      !(await lazy.SvalFirefox.flushState(win, tab))) ||
+    lazy.SvalFirefox.hasFormData(tab)
+  );
+}
+
+/**
  * The tabs only a live window can say are in use (spec §4.3): the tab each
- * normal window shows, which keeps its whole split with it, a tab playing
- * audio or kept loaded, one in picture-in-picture or a call, and a page with
- * form data, asked
- * as `SvalTabs`' discard asks it, after a flush. A page whose process did not
- * answer the flush in time may hold work, so it is kept too.
+ * normal window shows, which keeps its whole split with it, and each tab
+ * {@link pageInUse} answers true for.
  *
  * @returns {Promise<string[]>} their node ids.
  */
@@ -118,20 +163,7 @@ export async function liveExemptions() {
       if (!id || exempt.has(id)) {
         continue;
       }
-      if (tab.selected || tab.soundPlaying || tab.undiscardable) {
-        exempt.add(id);
-        continue;
-      }
-      // A lazy tab holds no page, and no form data.
-      if (lazy.SvalFirefox.isLazy(tab)) {
-        continue;
-      }
-      if (
-        lazy.SvalFirefox.isInPictureInPictureOrCall(tab) ||
-        (tab.linkedBrowser?.isRemoteBrowser &&
-          !(await lazy.SvalFirefox.flushState(win, tab))) ||
-        lazy.SvalFirefox.hasFormData(tab)
-      ) {
+      if (tab.selected || (await pageInUse(win, tab))) {
         exempt.add(id);
       }
     }
@@ -315,11 +347,15 @@ export class SvalArchive {
   /**
    * Restores entry `entry` as a new tab, or with the rest of its split as a
    * new split, in its workspace or, with that gone, in `current`, and marks
-   * it restored (spec §2).
+   * it restored (spec §2). A Peek's entry opens a new Peek on its page
+   * instead, in the cookie jar of the workspace it was in while that
+   * workspace is still there, else in the shared jar, and is marked
+   * restored once the Peek is open (archive controls spec §4).
    *
    * @param {string} entry The entry's id.
    * @param {string} current The workspace the window asking shows.
-   * @returns {Promise<object>} `{ tabs, split, workspace }`.
+   * @returns {Promise<object>} `{ tabs, split, workspace }`, or `{ peek }`,
+   *   the Peek's window, for a Peek's entry.
    */
   restore(entry, current) {
     return this.#queue.run(async () => {
@@ -335,6 +371,9 @@ export class SvalArchive {
           { code: "refused_entry" }
         );
       }
+      if (row.peek) {
+        return this.#restorePeek(row);
+      }
       const ids = Array.from({ length: row.restoreIds }, () =>
         crypto.randomUUID()
       );
@@ -347,6 +386,41 @@ export class SvalArchive {
       this.#requestPass();
       return restored;
     });
+  }
+
+  /**
+   * Opens a Peek's entry `row` in a new Peek, and marks it restored.
+   *
+   * @param {object} row An entry, as {@link entries} lists it.
+   * @returns {Promise<{peek: Window}>}
+   */
+  async #restorePeek(row) {
+    const { nodes = {} } = await this.#engine.tree();
+    const userContextId = lazy.SvalWorkspaceJar.userContextIdFor(
+      nodes,
+      row.peek.jar
+    );
+    // The entry may be another device's, so its address loads as a tree
+    // tab's would, never with the browser's own principal.
+    const triggeringPrincipal = lazy.SvalRestore.principalOf(
+      row,
+      userContextId
+    );
+    if (!triggeringPrincipal) {
+      throw Object.assign(
+        new Error("sval: no web page could open that entry's address"),
+        { code: "refused_entry" }
+      );
+    }
+    const peek = lazy.SvalPeek.open(Services.io.newURI(row.url), {
+      triggeringPrincipal,
+      userContextId,
+      fromExternal: false,
+    });
+    await this.#engine.markRestored(ARCHIVE_DOCUMENT, row.id, this.#now());
+    this.#notify();
+    this.#requestPass();
+    return { peek };
   }
 
   /**
@@ -365,6 +439,7 @@ export class SvalArchive {
         default: this.#prefs.getStringPref(AUTO_ARCHIVE_PREF, NEVER),
         lastActive: this.#settings.lastActiveTimes(),
         exempt: await this.#exempt(),
+        groupsAndSplits: this.#prefs.getBoolPref(GROUPS_AND_SPLITS_PREF, false),
       },
       this.#now()
     );
@@ -376,25 +451,67 @@ export class SvalArchive {
   }
 
   /**
-   * Archives tab `id` now, whatever its workspace's choice and whether it is
-   * in use: the Launcher's Archive command (launcher spec §4). A pane takes
-   * its split with it, as a sweep keeps a split whole. Queued behind any
-   * sweep or restore.
+   * Archives the tabs of `ids` now, as one write, whatever their
+   * workspace's choice, whether they are in use and whether they carry
+   * Never archive: a tab's menu's Archive tab and the Launcher's Archive
+   * command (archive controls spec §6). A pane takes its split with it, as
+   * a sweep keeps a split whole. Queued behind any sweep or restore.
    *
-   * @param {string} id A tab's node id: one at a workspace's top level or a
-   *   pane of a split there, in no agent's workspace. The engine refuses
-   *   anything else.
+   * @param {string[]} ids Tabs' node ids, at any depth, in no agent's
+   *   workspace. The engine refuses the whole list when any is anything
+   *   else.
    * @returns {Promise<object>} `{ tabs, entries }`.
    */
-  archiveNow(id) {
+  archiveNow(ids) {
     return this.#queue.run(async () => {
       const swept = await this.#engine.archiveNow(
         ARCHIVE_DOCUMENT,
-        id,
+        ids,
         this.#now()
       );
       this.#afterArchiving(swept);
       return swept;
+    });
+  }
+
+  /**
+   * Sets Never archive on every tab of `ids`, or clears it on all of them,
+   * as one write (archive controls spec §5). The sweep passes over a tab
+   * that carries it.
+   *
+   * @param {string[]} ids Tabs' node ids. The engine refuses the whole list
+   *   when any is not a tab.
+   * @param {boolean} on Whether to set the mark.
+   * @returns {Promise<void>}
+   */
+  async setNeverArchive(ids, on) {
+    await this.#engine.setNeverArchive(ids, on, this.#now());
+    this.#requestPass();
+  }
+
+  /**
+   * Adds an entry for a Peek's page (archive controls spec §4, §7), queued
+   * behind any sweep or restore. The Peek has no tab in the tree, so the
+   * entry is under a fresh tab id.
+   *
+   * @param {object} peek
+   * @param {string} peek.title The page's title.
+   * @param {string} peek.url The page's address.
+   * @param {?string} [peek.icon] The page's icon.
+   * @param {?string} [peek.jar] The workspace whose cookie jar the Peek
+   *   used, or null for the shared jar.
+   * @returns {Promise<string>} the entry's id.
+   */
+  archivePeek({ title, url, icon = null, jar = null }) {
+    return this.#queue.run(async () => {
+      const id = await this.#engine.archivePeek(
+        ARCHIVE_DOCUMENT,
+        { tab: crypto.randomUUID(), title, url, icon, jar },
+        this.#now()
+      );
+      this.#notify();
+      this.#requestPass();
+      return id;
     });
   }
 

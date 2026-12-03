@@ -5,8 +5,8 @@
 //! expiry, and how the Archive and the tree converge across devices.
 
 use crate::archive::{
-    ArchiveError, HOUR, Imported, Sweep, add_imported, archive_idle, archive_now, expire,
-    mark_used, period, restore, set_auto_archive,
+    ArchiveError, HOUR, Imported, Peek, Sweep, add_imported, add_peek, archive_idle, archive_now,
+    expire, mark_restored, mark_used, period, restore, set_auto_archive, set_never_archive,
 };
 use crate::crypto::Key;
 use crate::store::{DeviceId, MemoryStore};
@@ -46,11 +46,24 @@ fn sweep_at<'a>(
         default,
         last_active,
         exempt,
+        groups_and_splits: false,
+    }
+}
+
+/// [`sweep_at`] with groups and splits archived too.
+fn sweep_all_at<'a>(
+    default: &'a str,
+    last_active: &'a BTreeMap<NodeId, Timestamp>,
+    exempt: &'a BTreeSet<NodeId>,
+) -> Sweep<'a> {
+    Sweep {
+        groups_and_splits: true,
+        ..sweep_at(default, last_active, exempt)
     }
 }
 
 /// A sweep with the global choice `default`, no `lastActive` and no
-/// exemptions.
+/// exemptions, archiving only loose tabs.
 fn sweep(
     tree: &mut Document,
     archive: &mut Document,
@@ -62,6 +75,25 @@ fn sweep(
         tree,
         archive,
         &sweep_at(default, &none, &empty),
+        dev_a(),
+        now,
+    )
+    .unwrap()
+    .tabs
+}
+
+/// [`sweep`] with groups and splits archived too.
+fn sweep_all(
+    tree: &mut Document,
+    archive: &mut Document,
+    default: &str,
+    now: Timestamp,
+) -> Vec<NodeId> {
+    let (none, empty) = (BTreeMap::new(), BTreeSet::new());
+    archive_idle(
+        tree,
+        archive,
+        &sweep_all_at(default, &none, &empty),
         dev_a(),
         now,
     )
@@ -284,7 +316,7 @@ fn a_split_is_archived_whole_and_only_when_every_pane_is_idle() {
     let swept = archive_idle(
         &mut tree,
         &mut archive,
-        &sweep_at("7d", &last_active, &exempt),
+        &sweep_all_at("7d", &last_active, &exempt),
         dev_a(),
         30 * DAY,
     )
@@ -292,7 +324,7 @@ fn a_split_is_archived_whole_and_only_when_every_pane_is_idle() {
     assert_eq!(swept.tabs, vec![uid(10)], "one pane in use keeps the split");
     assert!(tree.node(uid(50)).is_some());
 
-    let swept = sweep(&mut tree, &mut archive, "7d", 40 * DAY);
+    let swept = sweep_all(&mut tree, &mut archive, "7d", 40 * DAY);
     assert_eq!(swept, vec![uid(51), uid(52)]);
     assert!(
         tree.node(uid(50)).is_none(),
@@ -663,7 +695,7 @@ fn a_restore_without_its_neighbours_or_workspace_goes_at_the_end() {
 #[test]
 fn a_split_restores_as_a_split_in_pane_order() {
     let (mut tree, mut archive) = (tree_with_split(), Document::new());
-    sweep(&mut tree, &mut archive, "7d", 30 * DAY);
+    sweep_all(&mut tree, &mut archive, "7d", 30 * DAY);
     assert_eq!(
         crate::archive::ids_needed(&archive, archived_id(uid(52))),
         Ok(3)
@@ -856,7 +888,7 @@ fn a_restore_never_fights_the_original_delete() {
 fn an_entry_round_trips_through_an_older_build() {
     let (mut tree, mut archive) = (tree_with_split(), Document::new());
     set_auto_archive(&mut tree, uid(WS), Some("7d"), dev_a(), 2).unwrap();
-    sweep(&mut tree, &mut archive, "7d", 30 * DAY);
+    sweep_all(&mut tree, &mut archive, "7d", 30 * DAY);
     restore(
         &mut tree,
         &mut archive,
@@ -973,7 +1005,7 @@ fn archiving_a_tab_again_keeps_what_a_newer_build_wrote_to_its_entry() {
 #[test]
 fn a_split_restore_takes_only_the_panes_one_sweep_archived() {
     let (mut tree, mut archive) = (tree_with_split(), Document::new());
-    sweep(&mut tree, &mut archive, "7d", 30 * DAY);
+    sweep_all(&mut tree, &mut archive, "7d", 30 * DAY);
     // An entry an earlier archiving of the same split left.
     let mut stale = archive
         .node(archived_id(uid(51)))
@@ -1007,7 +1039,7 @@ fn a_split_a_peer_archived_without_seeing_a_pane_used_comes_back_whole() {
     mark_used(&mut b_tree, uid(51), dev_b(), 10 * DAY).unwrap();
     pass(&store, &key, dev_b(), TREE, &mut b_tree, 10 * DAY);
     let mut a_archive = Document::new();
-    assert!(sweep(&mut a_tree, &mut a_archive, "7d", 10 * DAY + 1).contains(&uid(51)));
+    assert!(sweep_all(&mut a_tree, &mut a_archive, "7d", 10 * DAY + 1).contains(&uid(51)));
 
     pass(&store, &key, dev_a(), TREE, &mut a_tree, 10 * DAY + 2);
     pass(&store, &key, dev_b(), TREE, &mut b_tree, 10 * DAY + 3);
@@ -1025,7 +1057,7 @@ fn a_split_a_peer_archived_without_seeing_a_pane_used_comes_back_whole() {
 fn archive_now_takes_a_tab_in_use_under_never_and_restore_puts_it_back() {
     let (mut tree, mut archive) = (tree_with_tabs(), Document::new());
     set_auto_archive(&mut tree, uid(WS), Some("never"), dev_a(), 1).unwrap();
-    let swept = archive_now(&mut tree, &mut archive, uid(11), dev_a(), 5).unwrap();
+    let swept = archive_now(&mut tree, &mut archive, &[uid(11)], dev_a(), 5).unwrap();
     assert_eq!(swept.tabs, vec![uid(11)]);
     assert_eq!(swept.entries, vec![archived_id(uid(11))]);
     assert!(tree.node(uid(11)).is_none(), "the tab left the tree");
@@ -1059,7 +1091,7 @@ fn archive_now_takes_a_tab_in_use_under_never_and_restore_puts_it_back() {
 #[test]
 fn archive_now_on_a_pane_takes_its_split_whole() {
     let (mut tree, mut archive) = (tree_with_split(), Document::new());
-    let swept = archive_now(&mut tree, &mut archive, uid(52), dev_a(), 5).unwrap();
+    let swept = archive_now(&mut tree, &mut archive, &[uid(52)], dev_a(), 5).unwrap();
     assert_eq!(swept.tabs, vec![uid(51), uid(52)]);
     assert!(
         tree.node(uid(50)).is_none(),
@@ -1069,17 +1101,9 @@ fn archive_now_on_a_pane_takes_its_split_whole() {
 }
 
 #[test]
-fn archive_now_refuses_what_the_sweep_never_archives_and_changes_nothing() {
+fn archive_now_refuses_an_agents_tab_and_a_non_tab_and_changes_nothing() {
     let mut tree = tree_with_tabs();
     tree.add_group(uid(WS), "G", None, uid(20), dev_a(), 1);
-    tree.add_tab(
-        uid(20),
-        "in group",
-        "https://g.example/",
-        uid(21),
-        dev_a(),
-        1,
-    );
     tree.add_agent_workspace("Agent", "Claude", uid(30), dev_a(), 1);
     tree.add_tab(
         uid(30),
@@ -1092,14 +1116,14 @@ fn archive_now_refuses_what_the_sweep_never_archives_and_changes_nothing() {
     let mut archive = Document::new();
     let (t, a) = (tree.to_json().unwrap(), archive.to_json().unwrap());
 
+    // Each refusal follows a tab that would be archived, which stays.
     for (id, refusal) in [
-        (uid(21), ArchiveError::NotArchivable(uid(21))),
         (uid(20), ArchiveError::NotATab(uid(20))),
         (uid(31), ArchiveError::AgentWorkspace(uid(30))),
         (uid(77), ArchiveError::NoSuchNode(uid(77))),
     ] {
         assert_eq!(
-            archive_now(&mut tree, &mut archive, id, dev_a(), 5),
+            archive_now(&mut tree, &mut archive, &[uid(10), id], dev_a(), 5),
             Err(refusal)
         );
     }
@@ -1252,7 +1276,7 @@ fn each_refusal_has_the_code_the_host_contract_names() {
 fn a_split_of_three_panes_takes_an_id_for_each_and_one_for_itself() {
     let (mut tree, mut archive) = (tree_with_split(), Document::new());
     tree.add_tab(uid(50), "Third", "https://3.example/", uid(53), dev_a(), 1);
-    sweep(&mut tree, &mut archive, "7d", 30 * DAY);
+    sweep_all(&mut tree, &mut archive, "7d", 30 * DAY);
 
     assert_eq!(
         crate::archive::ids_needed(&archive, archived_id(uid(53))),
@@ -1270,7 +1294,7 @@ fn a_split_holding_anything_but_tabs_or_nothing_is_never_archived() {
     tree.add_group(uid(60), "Odd", None, uid(62), dev_a(), 1);
     let mut archive = Document::new();
 
-    let swept = sweep(&mut tree, &mut archive, "7d", 30 * DAY);
+    let swept = sweep_all(&mut tree, &mut archive, "7d", 30 * DAY);
 
     assert!(swept.is_empty(), "{swept:?}");
     assert!(tree.node(uid(50)).is_some() && tree.node(uid(61)).is_some());
@@ -1346,4 +1370,451 @@ fn a_tab_restores_between_the_neighbours_it_left() {
         children(&tree, uid(WS)),
         vec![uid(10), uid(90), uid(13), uid(11)]
     );
+}
+
+/// Workspace `W` holding tab 10; group 20 of tabs 21 and 22, group 23 of tab
+/// 24, and split 25 of panes 26 and 27; split 50 of panes 51 and 52; and tab
+/// 11, all opened at time 1.
+fn tree_with_groups() -> Document {
+    let mut doc = Document::new();
+    doc.add_workspace("W", None, uid(WS), dev_a(), 1);
+    let tab = |doc: &mut Document, parent: u128, n: u128| {
+        doc.add_tab(
+            uid(parent),
+            format!("T{n}"),
+            format!("https://{n}.example/"),
+            uid(n),
+            dev_a(),
+            1,
+        );
+    };
+    tab(&mut doc, WS, 10);
+    doc.add_group(uid(WS), "G", None, uid(20), dev_a(), 1);
+    tab(&mut doc, 20, 21);
+    tab(&mut doc, 20, 22);
+    doc.add_group(uid(20), "Inner", None, uid(23), dev_a(), 1);
+    tab(&mut doc, 23, 24);
+    doc.add_split(uid(20), "", uid(25), dev_a(), 1);
+    tab(&mut doc, 25, 26);
+    tab(&mut doc, 25, 27);
+    doc.add_split(uid(WS), "", uid(50), dev_a(), 1);
+    tab(&mut doc, 50, 51);
+    tab(&mut doc, 50, 52);
+    tab(&mut doc, WS, 11);
+    doc
+}
+
+/// The Archive record of tab `n`'s entry.
+fn record_of(archive: &Document, n: u128) -> crate::types::Archived {
+    archive
+        .node(archived_id(uid(n)))
+        .and_then(|node| node.content.archived.clone())
+        .unwrap()
+}
+
+#[test]
+fn without_groups_and_splits_only_loose_tabs_are_archived() {
+    let (mut tree, mut archive) = (tree_with_groups(), Document::new());
+    let swept = sweep(&mut tree, &mut archive, "7d", 30 * DAY);
+    assert_eq!(swept, vec![uid(10), uid(11)]);
+    for kept in [20, 21, 22, 23, 24, 25, 26, 27, 50, 51, 52] {
+        assert!(tree.node(uid(kept)).is_some(), "{kept} must stay");
+    }
+}
+
+#[test]
+fn with_groups_and_splits_every_idle_tab_goes_and_its_groups_stay() {
+    let (mut tree, mut archive) = (tree_with_groups(), Document::new());
+    let (mut last_active, exempt) = (BTreeMap::new(), BTreeSet::new());
+    last_active.insert(uid(52), 29 * DAY);
+    let swept = archive_idle(
+        &mut tree,
+        &mut archive,
+        &sweep_all_at("7d", &last_active, &exempt),
+        dev_a(),
+        30 * DAY,
+    )
+    .unwrap();
+
+    assert_eq!(
+        swept.tabs,
+        [10, 21, 22, 24, 26, 27, 11].map(uid).to_vec(),
+        "split 50 has a pane in use"
+    );
+    assert_eq!(children(&tree, uid(50)), vec![uid(51), uid(52)]);
+    assert_eq!(tree.node(uid(25)), None, "the split in a group left whole");
+    for group in [20, 23] {
+        assert_eq!(
+            tree.node(uid(group)).map(|n| n.kind.clone()),
+            Some(NodeKind::Group),
+            "group {group} stays"
+        );
+    }
+    assert_eq!(children(&tree, uid(20)), vec![uid(23)]);
+    assert!(children(&tree, uid(23)).is_empty());
+
+    assert_eq!(record_of(&archive, 10).group, None);
+    assert_eq!(record_of(&archive, 21).group, Some(uid(20)));
+    assert_eq!(record_of(&archive, 24).group, Some(uid(23)));
+    let pane = record_of(&archive, 27);
+    assert_eq!(pane.group, Some(uid(20)));
+    assert_eq!(pane.split.map(|s| (s.id, s.pane)), Some((uid(25), 1)));
+    assert_eq!(
+        (pane.before, pane.after),
+        (Some(uid(23)), None),
+        "a pane names its split's neighbours in the group"
+    );
+}
+
+#[test]
+fn a_marked_tab_is_never_swept_in_either_mode() {
+    let mut tree = tree_with_groups();
+    set_never_archive(&mut tree, &[uid(10), uid(21), uid(26)], true, dev_a(), 1).unwrap();
+    let mut archive = Document::new();
+    let off = sweep(&mut tree, &mut archive, "7d", 30 * DAY);
+    assert_eq!(off, vec![uid(11)], "a marked loose tab stays");
+    let on = sweep_all(&mut tree, &mut archive, "7d", 30 * DAY);
+    assert_eq!(on, [22, 24, 51, 52].map(uid).to_vec());
+    for kept in [10, 21, 25, 26, 27] {
+        assert!(tree.node(uid(kept)).is_some(), "{kept} must stay");
+    }
+}
+
+#[test]
+fn clearing_the_mark_lets_the_next_sweep_archive_the_tab() {
+    let (mut tree, mut archive) = (tree_with_tabs(), Document::new());
+    set_never_archive(&mut tree, &[uid(10)], true, dev_a(), 1).unwrap();
+    assert!(!sweep(&mut tree, &mut archive, "7d", 30 * DAY).contains(&uid(10)));
+    set_never_archive(&mut tree, &[uid(10)], false, dev_a(), 30 * DAY).unwrap();
+    assert_eq!(
+        sweep(&mut tree, &mut archive, "7d", 30 * DAY + 1),
+        vec![uid(10)]
+    );
+}
+
+#[test]
+fn the_mark_stamps_only_lifecycle_and_refuses_a_non_tab_changing_nothing() {
+    let mut tree = tree_with_groups();
+    tree.node_mut(uid(10)).unwrap().lifecycle.pinned = true;
+    let before = tree.node(uid(10)).unwrap().clone();
+    set_never_archive(&mut tree, &[uid(10), uid(11)], true, dev_b(), 9).unwrap();
+    let after = tree.node(uid(10)).unwrap();
+    assert!(after.lifecycle.never_archive && after.lifecycle.pinned);
+    assert_eq!((after.lifecycle_at, after.lifecycle_by), (9, Some(dev_b())));
+    assert_eq!(
+        (&after.content, &after.placement, after.touched_at),
+        (&before.content, &before.placement, before.touched_at)
+    );
+    assert!(tree.node(uid(11)).unwrap().lifecycle.never_archive);
+
+    let unchanged = tree.to_json().unwrap();
+    for (ids, refusal) in [
+        (vec![uid(22), uid(20)], ArchiveError::NotATab(uid(20))),
+        (vec![uid(22), uid(25)], ArchiveError::NotATab(uid(25))),
+        (vec![uid(22), uid(WS)], ArchiveError::NotATab(uid(WS))),
+        (vec![uid(22), uid(77)], ArchiveError::NoSuchNode(uid(77))),
+    ] {
+        assert_eq!(
+            set_never_archive(&mut tree, &ids, true, dev_a(), 10),
+            Err(refusal)
+        );
+    }
+    assert_eq!(tree.to_json().unwrap(), unchanged);
+}
+
+#[test]
+fn the_mark_survives_a_merge_with_a_peer_that_never_saw_it() {
+    let b = tree_with_tabs();
+    let mut a = b.clone();
+    set_never_archive(&mut a, &[uid(10)], true, dev_a(), 5).unwrap();
+    // `read_both_ways` merges in both orders and asserts they agree.
+    let merged = read_both_ways(&a, &b);
+    assert!(merged.node(uid(10)).unwrap().lifecycle.never_archive);
+    let merged = read_both_ways(&b, &a);
+    assert!(merged.node(uid(10)).unwrap().lifecycle.never_archive);
+}
+
+#[test]
+fn a_mark_set_on_another_device_brings_back_a_tab_archived_without_seeing_it() {
+    let (store, key) = (MemoryStore::new(), crate::types::test_support::test_key());
+    let mut a_tree = tree_with_tabs();
+    pass(&store, &key, dev_a(), TREE, &mut a_tree, 2);
+    let mut b_tree = Document::new();
+    pass(&store, &key, dev_b(), TREE, &mut b_tree, 3);
+
+    // B marks tab 11; A, which has not read B's file since, archives it.
+    set_never_archive(&mut b_tree, &[uid(11)], true, dev_b(), 10 * DAY).unwrap();
+    pass(&store, &key, dev_b(), TREE, &mut b_tree, 10 * DAY);
+    let mut a_archive = Document::new();
+    assert!(sweep(&mut a_tree, &mut a_archive, "7d", 10 * DAY + 1).contains(&uid(11)));
+
+    pass(&store, &key, dev_a(), TREE, &mut a_tree, 10 * DAY + 2);
+    pass(&store, &key, dev_b(), TREE, &mut b_tree, 10 * DAY + 3);
+    for tree in [&a_tree, &b_tree] {
+        let tab = tree
+            .node(uid(11))
+            .expect("the mark wins over the stale archive");
+        assert!(tab.lifecycle.never_archive);
+        assert!(
+            tree.node(uid(10)).is_none(),
+            "an unmarked tab stays archived"
+        );
+    }
+}
+
+/// Workspace `W` holding tab 10 and group 20 of tabs 21, 22 and 23, with 22
+/// archived from between 21 and 23.
+fn tree_with_a_grouped_entry() -> (Document, Document) {
+    let mut tree = Document::new();
+    tree.add_workspace("W", None, uid(WS), dev_a(), 1);
+    tree.add_tab(uid(WS), "T10", "https://10.example/", uid(10), dev_a(), 1);
+    tree.add_group(uid(WS), "G", None, uid(20), dev_a(), 1);
+    for n in 21..=23 {
+        tree.add_tab(
+            uid(20),
+            format!("T{n}"),
+            format!("https://{n}.example/"),
+            uid(n),
+            dev_a(),
+            1,
+        );
+    }
+    let mut archive = Document::new();
+    archive_now(&mut tree, &mut archive, &[uid(22)], dev_a(), 5).unwrap();
+    let record = record_of(&archive, 22);
+    assert_eq!(
+        (record.group, record.before, record.after),
+        (Some(uid(20)), Some(uid(21)), Some(uid(23)))
+    );
+    (tree, archive)
+}
+
+fn restore_22(tree: &mut Document, archive: &mut Document, current: u128) -> NodeId {
+    restore(
+        tree,
+        archive,
+        archived_id(uid(22)),
+        uid(current),
+        &[uid(90)],
+        dev_a(),
+        6,
+    )
+    .unwrap()
+    .workspace
+}
+
+#[test]
+fn a_grouped_tab_restores_into_its_group_between_its_neighbours() {
+    let (mut tree, mut archive) = tree_with_a_grouped_entry();
+    tree.add_tab(uid(20), "T24", "https://24.example/", uid(24), dev_a(), 5);
+    restore_22(&mut tree, &mut archive, WS);
+    assert_eq!(children(&tree, uid(20)), [21, 90, 23, 24].map(uid).to_vec());
+}
+
+#[test]
+fn a_grouped_tab_without_its_neighbours_restores_at_its_groups_end() {
+    let (mut tree, mut archive) = tree_with_a_grouped_entry();
+    tree.remove(uid(21));
+    tree.remove(uid(23));
+    tree.add_tab(uid(20), "T24", "https://24.example/", uid(24), dev_a(), 5);
+    tree.add_tab(uid(20), "T25", "https://25.example/", uid(25), dev_a(), 5);
+    restore_22(&mut tree, &mut archive, WS);
+    assert_eq!(children(&tree, uid(20)), [24, 25, 90].map(uid).to_vec());
+}
+
+#[test]
+fn a_tab_whose_group_is_gone_restores_at_its_workspaces_end() {
+    let (mut tree, mut archive) = tree_with_a_grouped_entry();
+    // Its old neighbour now sits at the top level; it places nothing there.
+    crate::tree::move_node(&mut tree, uid(21), uid(WS), None, Some(uid(10)), dev_a(), 5).unwrap();
+    tree.remove(uid(20));
+    tree.add_tab(uid(WS), "T11", "https://11.example/", uid(11), dev_a(), 5);
+    assert_eq!(restore_22(&mut tree, &mut archive, WS), uid(WS));
+    assert_eq!(children(&tree, uid(WS)), [21, 10, 11, 90].map(uid).to_vec());
+}
+
+#[test]
+fn a_tab_whose_group_moved_to_another_workspace_restores_at_its_workspaces_end() {
+    let (mut tree, mut archive) = tree_with_a_grouped_entry();
+    tree.add_workspace("Other", None, uid(2), dev_a(), 5);
+    crate::tree::move_node(&mut tree, uid(20), uid(2), None, None, dev_a(), 5).unwrap();
+    assert_eq!(restore_22(&mut tree, &mut archive, WS), uid(WS));
+    assert_eq!(children(&tree, uid(WS)), [10, 90].map(uid).to_vec());
+    assert_eq!(children(&tree, uid(20)), [21, 23].map(uid).to_vec());
+}
+
+#[test]
+fn a_grouped_tab_whose_workspace_is_gone_restores_in_the_current_one() {
+    let (mut tree, mut archive) = tree_with_a_grouped_entry();
+    tree.add_workspace("Now", None, uid(2), dev_a(), 5);
+    tree.add_tab(uid(2), "here", "https://h.example/", uid(3), dev_a(), 5);
+    tree.remove(uid(WS));
+    assert_eq!(restore_22(&mut tree, &mut archive, 2), uid(2));
+    assert_eq!(children(&tree, uid(2)), vec![uid(3), uid(90)]);
+}
+
+#[test]
+fn a_split_in_a_group_restores_into_its_group() {
+    let (mut tree, mut archive) = (tree_with_groups(), Document::new());
+    archive_now(&mut tree, &mut archive, &[uid(26)], dev_a(), 5).unwrap();
+    let done = restore(
+        &mut tree,
+        &mut archive,
+        archived_id(uid(26)),
+        uid(WS),
+        &[uid(80), uid(81), uid(82)],
+        dev_a(),
+        6,
+    )
+    .unwrap();
+    assert_eq!(done.split, Some(uid(80)));
+    assert_eq!(children(&tree, uid(20)), [21, 22, 23, 80].map(uid).to_vec());
+    assert_eq!(children(&tree, uid(80)), vec![uid(81), uid(82)]);
+}
+
+#[test]
+fn archive_now_takes_every_unit_of_a_list_in_one_call() {
+    let (mut tree, mut archive) = (tree_with_groups(), Document::new());
+    set_never_archive(&mut tree, &[uid(24)], true, dev_a(), 1).unwrap();
+    let swept = archive_now(
+        &mut tree,
+        &mut archive,
+        &[uid(21), uid(52), uid(24), uid(51), uid(21)],
+        dev_a(),
+        5,
+    )
+    .unwrap();
+
+    assert_eq!(
+        swept.tabs,
+        [21, 51, 52, 24].map(uid).to_vec(),
+        "a tab in a group, a pane's whole split once, and a marked tab"
+    );
+    assert_eq!(
+        swept.entries,
+        [21, 51, 52, 24].map(|n| archived_id(uid(n))).to_vec()
+    );
+    assert_eq!(archive.nodes.len(), 4);
+    for gone in [21, 24, 50, 51, 52] {
+        assert!(tree.node(uid(gone)).is_none(), "{gone} left");
+    }
+    assert_eq!(record_of(&archive, 21).group, Some(uid(20)));
+    assert_eq!(record_of(&archive, 24).group, Some(uid(23)));
+    assert_eq!(record_of(&archive, 51).group, None);
+    let restored = restore(
+        &mut tree,
+        &mut archive,
+        archived_id(uid(24)),
+        uid(WS),
+        &[uid(90)],
+        dev_a(),
+        6,
+    )
+    .unwrap();
+    assert!(
+        !tree.node(restored.tabs[0]).unwrap().lifecycle.never_archive,
+        "a restored tab is a new tab, without the mark"
+    );
+}
+
+/// A Peek page minted as tab `n`, in workspace `jar`'s cookie jar.
+fn peek(n: u128, jar: Option<u128>) -> Peek {
+    Peek {
+        tab: uid(n),
+        title: format!("P{n}"),
+        url: format!("https://{n}.example/"),
+        icon: Some("data:icon".into()),
+        jar: jar.map(uid),
+        local: false,
+    }
+}
+
+#[test]
+fn a_peeks_entry_names_no_workspace_and_its_jar() {
+    let mut archive = Document::new();
+    let entry = add_peek(&mut archive, &peek(40, Some(2)), dev_a(), 5).unwrap();
+    assert_eq!(entry, archived_id(uid(40)));
+    let node = archive.node(entry).unwrap();
+    assert_eq!(node.kind, NodeKind::Archived);
+    assert_eq!(
+        (node.content.name.as_str(), node.content.url.as_deref()),
+        ("P40", Some("https://40.example/"))
+    );
+    assert_eq!(node.content.icon.as_deref(), Some("data:icon"));
+    let record = record_of(&archive, 40);
+    assert_eq!(record.workspace, NodeId::nil());
+    assert_eq!(record.workspace_name, "Peek");
+    assert_eq!(record.peek.and_then(|p| p.jar), Some(uid(2)));
+    assert_eq!((record.closed_at, record.device), (5, dev_a()));
+    assert_eq!(crate::archive::ids_needed(&archive, entry), Ok(0));
+
+    let shared = add_peek(&mut archive, &peek(41, None), dev_a(), 5).unwrap();
+    let record = record_of(&archive, 41);
+    assert_eq!(record.peek.map(|p| p.jar), Some(None));
+    assert_ne!(shared, entry);
+
+    let before = archive.to_json().unwrap();
+    assert_eq!(
+        add_peek(&mut archive, &peek(40, None), dev_a(), 6),
+        Err(ArchiveError::IdInUse(uid(40)))
+    );
+    assert_eq!(archive.to_json().unwrap(), before);
+}
+
+#[test]
+fn a_peeks_entry_is_marked_restored_and_never_restored_into_the_tree() {
+    let (mut tree, mut archive) = (tree_with_tabs(), Document::new());
+    let entry = add_peek(&mut archive, &peek(40, None), dev_a(), 5).unwrap();
+    let unchanged =
+        |tree: &Document, archive: &Document| (tree.to_json().unwrap(), archive.to_json().unwrap());
+    let before = unchanged(&tree, &archive);
+    assert_eq!(
+        restore(
+            &mut tree,
+            &mut archive,
+            entry,
+            uid(WS),
+            &[uid(90)],
+            dev_a(),
+            6
+        ),
+        Err(ArchiveError::PeekEntry(entry))
+    );
+    assert_eq!(unchanged(&tree, &archive), before);
+
+    let tree_before = tree.to_json().unwrap();
+    mark_restored(&mut archive, entry, dev_b(), 7).unwrap();
+    let node = archive.node(entry).unwrap();
+    assert!(node.lifecycle.restored);
+    assert_eq!((node.lifecycle_at, node.lifecycle_by), (7, Some(dev_b())));
+    assert_eq!(tree.to_json().unwrap(), tree_before);
+    assert_eq!(
+        mark_restored(&mut archive, uid(10), dev_b(), 7),
+        Err(ArchiveError::NotAnEntry(uid(10)))
+    );
+}
+
+#[test]
+fn a_peeks_entry_expires_like_any_entry() {
+    let mut archive = Document::new();
+    let entry = add_peek(&mut archive, &peek(40, None), dev_a(), DAY).unwrap();
+    assert!(expire(&mut archive, 30 * DAY, 31 * DAY - 1).is_empty());
+    assert_eq!(expire(&mut archive, 30 * DAY, 31 * DAY), vec![entry]);
+}
+
+#[test]
+fn a_peek_and_a_group_round_trip_through_a_build_that_lacks_them() {
+    let (mut tree, mut archive) = (tree_with_groups(), Document::new());
+    archive_now(&mut tree, &mut archive, &[uid(21)], dev_a(), 5).unwrap();
+    add_peek(&mut archive, &peek(40, Some(2)), dev_a(), 5).unwrap();
+    let json = archive.to_json().unwrap();
+    let older = json
+        .replace("\"group\"", "\"newer-group\"")
+        .replace("\"peek\"", "\"newer-peek\"");
+    assert_eq!(older.matches("newer-group").count(), 1);
+    assert_eq!(older.matches("newer-peek").count(), 1);
+    let read = Document::from_json(&older).unwrap();
+    assert_eq!(record_of(&read, 21).group, None, "unknown, so held aside");
+    let as_value = |text: &str| serde_json::from_str::<serde_json::Value>(text).unwrap();
+    assert_eq!(as_value(&read.to_json().unwrap()), as_value(&older));
 }

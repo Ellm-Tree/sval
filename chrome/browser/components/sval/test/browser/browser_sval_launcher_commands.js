@@ -647,6 +647,46 @@ add_task(async function archive_puts_the_tab_in_the_archive() {
 });
 
 /**
+ * Archive takes a tab in a group as it takes a loose one, and its entry
+ * names the group it goes back into.
+ */
+add_task(async function archive_puts_a_grouped_tab_in_the_archive() {
+  const { engine } = pinsFixture;
+  const archive = await within(
+    SvalArchive.startFor(engine),
+    10_000,
+    "the profile's Archive"
+  );
+  const { id } = await aTab();
+  const group = await engine.mutate({
+    kind: "addGroup",
+    parent: SvalWindowWorkspace.of(window).id,
+    name: "Reading",
+    id: crypto.randomUUID(),
+    now: Date.now(),
+  });
+  atTaskEnd(async () => {
+    if ((await engine.tree()).nodes?.[group]) {
+      await engine.mutate({ kind: "remove", id: group, now: Date.now() });
+    }
+  });
+  await engine.mutate({
+    kind: "moveNode",
+    id,
+    newParent: group,
+    now: Date.now(),
+  });
+  await SvalPanel.refresh();
+  enterOn(commandRow(await rowsFor("archive"), "archive"));
+  await TestUtils.waitForCondition(async () => {
+    await within(archive.whenIdle(), 10_000, "archive going idle");
+    return !(await engine.tree()).nodes?.[id];
+  }, "the tab leaves its group");
+  const entry = (await archive.entries()).find(e => e.url === PAGE);
+  Assert.equal(entry?.group, group, "and its entry names the group");
+});
+
+/**
  * Pin this tab pins it; Move this pin to Favorites is then listed. Such a row
  * picked after the pin went another way does nothing, and the address bar
  * closes.

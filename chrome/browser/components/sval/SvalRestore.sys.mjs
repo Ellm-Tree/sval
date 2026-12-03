@@ -533,6 +533,22 @@ export const SvalRestore = {
   },
 
   /**
+   * The principal an address loads with when Sval reopens it outside the
+   * tree, as an Archive entry's Peek does, judged as a tree tab's address
+   * is ({@link restorePrincipal}).
+   *
+   * @param {object} content
+   * @param {string} content.url The address.
+   * @param {boolean} [content.local] Its `local` mark.
+   * @param {number} userContextId The jar it opens in.
+   * @returns {?nsIPrincipal} null for an address no web page could open.
+   */
+  principalOf(content, userContextId) {
+    const serialized = restorePrincipal(content, userContextId);
+    return serialized ? lazy.E10SUtils.deserializePrincipal(serialized) : null;
+  },
+
+  /**
    * Opens a tab for one node, lazily, and shows it.
    *
    * This is §10.4's materialisation, the same call restoration makes: a node

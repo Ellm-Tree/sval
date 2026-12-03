@@ -445,6 +445,9 @@ add_task(function a_panes_keys_and_menu_are_its_splits() {
     items.slice(items.indexOf("close")),
     [
       "close",
+      "archiveSeparator",
+      "archive",
+      "neverArchive",
       "splitSeparator",
       "addTabToSplit",
       "separate",
@@ -454,7 +457,7 @@ add_task(function a_panes_keys_and_menu_are_its_splits() {
       "closeSplitSeparator",
       "closeSplit",
     ],
-    "a pane's menu is its tab's, then its split's, then Close All"
+    "a pane's menu is its tab's, Archive, then its split's, then Close All"
   );
   Assert.ok(
     !items.includes("createSplit") && !items.includes("addToSplit"),

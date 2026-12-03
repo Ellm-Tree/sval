@@ -4,6 +4,8 @@ description: Select several rows in the Workspace, then close them, move them, g
 ---
 
 import Screenshot from "../../../../../components/Screenshot.astro";
+import Since from "../../../../../components/docs/Since.astro";
+import Until from "../../../../../components/docs/Until.astro";
 
 You can select several rows in the Workspace and act on all of them at once.
 
@@ -18,8 +20,21 @@ four of them.
    want. To select every row in a range, click the first row, then
    Shift-click the last.
 2. Right-click one of the selected rows.
+
+<Until v="0.1.0-rc.12">
+
 3. Choose what to do with the selected rows: **Close**, **Move to group**,
    **New group with selection**, or **Move to Workspace**.
+
+</Until>
+
+<Since v="0.1.0-rc.12">
+
+3. Choose what to do with the selected rows: **Close**, **Move to group**,
+   **New group with selection**, **Move to Workspace**, **Archive tabs**, or
+   **Never archive**.
+
+</Since>
 
 ## Details
 
@@ -30,6 +45,15 @@ four of them.
   in the same order. A dragged selection never makes a group or a Split.
 - **Close** works only when every selected row is a tab. To remove a group,
   use **Delete group…** on the group.
+
+<Since v="0.1.0-rc.12">
+
+- **Archive tabs** and **Never archive** show only when every selected row
+  is a tab. See [Archive a tab now](/docs/how-to/workspaces/archive-a-tab-now/)
+  and [Keep a tab from being archived](/docs/how-to/workspaces/keep-a-tab-from-being-archived/).
+
+</Since>
+
 - When you close several tabs, **Undo** shows at the bottom of the Workspace panel for
   8 seconds.
 - While several rows are selected, the other entries in the menu, such as

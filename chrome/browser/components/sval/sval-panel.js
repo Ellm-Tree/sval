@@ -250,6 +250,8 @@ var SvalPanel = {
         joinSplit: (split, id) => panel._joinSplit(split, id),
         moveToWorkspace: (moving, workspace) =>
           panel.moveToWorkspace(moving, workspace),
+        archive: ids => panel._archive(ids),
+        setNeverArchive: (ids, on) => panel._setNeverArchive(ids, on),
       });
     }
     return this._rowMenu;
@@ -690,6 +692,7 @@ var SvalPanel = {
         AUTO_ARCHIVE_PREF:
           "moz-src:///browser/components/sval/SvalArchive.sys.mjs",
         NEVER: "moz-src:///browser/components/sval/SvalArchive.sys.mjs",
+        SvalArchive: "moz-src:///browser/components/sval/SvalArchive.sys.mjs",
         choiceLabel: "moz-src:///browser/components/sval/SvalArchive.sys.mjs",
         SvalClock: "moz-src:///browser/components/sval/SvalClock.sys.mjs",
         SvalColor: "moz-src:///browser/components/sval/SvalColor.sys.mjs",

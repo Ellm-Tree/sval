@@ -51,6 +51,8 @@ pub(crate) enum Reason {
     BadSweep,
     #[cfg(any(feature = "wasm", test))]
     BadArchivedTabs,
+    #[cfg(any(feature = "wasm", test))]
+    BadArchivedPeek,
     BadBatch,
     VisitWithoutUrl,
     SharesNotOnASplit,
@@ -71,6 +73,7 @@ pub(crate) enum Reason {
     NotArchivable,
     AgentWorkspace,
     NotAnEntry,
+    PeekEntry,
     WrongIdCount,
     NoTokensRequested,
 }
@@ -95,6 +98,8 @@ impl Reason {
             Reason::BadSweep => "bad_sweep",
             #[cfg(any(feature = "wasm", test))]
             Reason::BadArchivedTabs => "bad_archived_tabs",
+            #[cfg(any(feature = "wasm", test))]
+            Reason::BadArchivedPeek => "bad_archived_peek",
             Reason::BadBatch => "bad_batch",
             Reason::VisitWithoutUrl => "visit_without_url",
             Reason::SharesNotOnASplit => "shares_not_on_a_split",
@@ -115,6 +120,7 @@ impl Reason {
             Reason::NotArchivable => "not_archivable",
             Reason::AgentWorkspace => "agent_workspace",
             Reason::NotAnEntry => "not_an_entry",
+            Reason::PeekEntry => "peek_entry",
             Reason::WrongIdCount => "wrong_id_count",
             Reason::NoTokensRequested => "no_tokens_requested",
         }
@@ -170,6 +176,7 @@ impl From<crate::archive::ArchiveError> for Failure {
             A::NotAWorkspace(_) => Reason::NotAWorkspace,
             A::AgentWorkspace(_) => Reason::AgentWorkspace,
             A::NotAnEntry(_) => Reason::NotAnEntry,
+            A::PeekEntry(_) => Reason::PeekEntry,
             A::WrongIdCount { .. } => Reason::WrongIdCount,
             A::NoSuchNode(_) | A::NoWorkspace(_) | A::IdInUse(_) => {
                 return Failure::coded(err.code(), err.to_string());
@@ -222,6 +229,7 @@ mod tests {
             BadFavoriteGuid,
             BadSweep,
             BadArchivedTabs,
+            BadArchivedPeek,
             BadBatch,
             VisitWithoutUrl,
             SharesNotOnASplit,
@@ -240,6 +248,7 @@ mod tests {
             NotArchivable,
             AgentWorkspace,
             NotAnEntry,
+            PeekEntry,
             WrongIdCount,
             NoTokensRequested,
         ] {
@@ -265,6 +274,7 @@ mod tests {
             (A::NotAWorkspace(id), Reason::NotAWorkspace),
             (A::AgentWorkspace(id), Reason::AgentWorkspace),
             (A::NotAnEntry(id), Reason::NotAnEntry),
+            (A::PeekEntry(id), Reason::PeekEntry),
             (
                 A::WrongIdCount {
                     needed: 2,

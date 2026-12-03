@@ -4,12 +4,29 @@ description: Choose how long an unused Peek stays open, or open links from other
 ---
 
 import Screenshot from "../../../../../components/Screenshot.astro";
+import Since from "../../../../../components/docs/Since.astro";
+import Until from "../../../../../components/docs/Until.astro";
+
+<Until v="0.1.0-rc.12">
 
 A Peek you don't use closes after 6 hours. You can choose another time, keep
 Peeks until you close them, or turn Peeks off.
 
+</Until>
+
+<Since v="0.1.0-rc.12">
+
+When you don't use a Peek for 6 hours, Sval closes the Peek and moves its
+page to History › Archived tabs, so you can open the page again later. You
+can choose another time, keep Peeks open until you close them, or turn
+Peeks off.
+
+</Since>
+
 You leave a Peek with a recipe open on your second screen all day, and you
 don't want it to close while you cook.
+
+<Until v="0.1.0-rc.12">
 
 <Screenshot name="docs-links-from-other-apps" frame="rounded" maxWidth={600} alt="Settings › Links › Links from other apps, with Open links from other apps in a Peek turned on and Close an idle Peek after set to 6 hours" />
 
@@ -20,6 +37,21 @@ don't want it to close while you cook.
 
 You can choose 1 hour, 6 hours, 1 day, or 1 week. Choose **Never** to keep
 a Peek open until you close it.
+
+</Until>
+
+<Since v="0.1.0-rc.12">
+
+## Change when a Peek closes
+
+1. Open Settings › Workspaces & Tabs.
+2. Under Idle tabs, turn on **Archive idle Peeks**.
+3. Under **Archive idle Peeks**, choose a time in **After**.
+
+To keep every Peek open until you close the Peek yourself, turn off
+**Archive idle Peeks**.
+
+</Since>
 
 ## Turn Peeks off
 
@@ -33,7 +65,28 @@ window.
 
 - A Peek counts as used while you're in its window. The time keeps
   counting while your computer sleeps.
+
+<Until v="0.1.0-rc.12">
+
 - When a Peek closes by itself, its page stays in History.
+
+</Until>
+
+<Since v="0.1.0-rc.12">
+
+- In Archived tabs, the row for a Peek's page names Peek where a tab's row
+  names the tab's Workspace, and selecting the row opens the page in a new
+  Peek.
+- Sval keeps a Peek open while its page is playing sound, in
+  Picture-in-Picture or a call, or holding text you typed. Sval then waits
+  the time you chose in **After** before checking the Peek again.
+- A private Peek closes after the time you chose too, and leaves nothing in
+  Archived tabs.
+- When you close a Peek yourself, its page stays in History but doesn't go
+  to Archived tabs.
+
+</Since>
+
 - Whatever time you choose, Peeks still close when Sval quits.
 - Both settings sync to your other devices.
 - Link Docking's rules apply whether Peeks are on or off.
@@ -43,3 +96,10 @@ window.
 
 - [Keep a page from a Peek in a Workspace](/docs/how-to/links/open-a-peek-in-a-workspace/)
 - [Links settings and controls](/docs/reference/links/)
+
+<Since v="0.1.0-rc.12">
+
+- [Get an archived tab back](/docs/how-to/workspaces/get-an-archived-tab-back/)
+- [Workspace settings and controls](/docs/reference/workspaces/)
+
+</Since>

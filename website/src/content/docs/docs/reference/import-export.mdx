@@ -1,13 +1,26 @@
 ---
 title: Import and export
-description: What each control in Settings › Workspaces › Import and export, the import dialog, and the export dialog does.
+description: What each control does in Settings' Import and export section, the import dialog, and the export dialog.
 ---
+
+import Since from "../../../../components/docs/Since.astro";
+import Until from "../../../../components/docs/Until.astro";
 
 Import brings your tabs, bookmarks, and history from another browser into
 Sval. Export saves your Workspaces and Favorites for another browser. It
 can also save everything Sval keeps, as plain JSON.
 
+<Until v="0.1.0-rc.12">
+
 ## Settings › Workspaces › Import and export
+
+</Until>
+
+<Since v="0.1.0-rc.12">
+
+## Settings › Workspaces & Tabs › Import and export
+
+</Since>
 
 - **Import data.** The import dialog opens.
 - **Export data.** The export dialog opens.
@@ -53,9 +66,8 @@ last starts checked.
   Access on your Mac.
 - **Import.** Sval imports what's checked. **Cancel** closes the dialog.
 
-While the import runs, the dialog shows each browser's progress. When the
-import ends, the dialog says what arrived, with **Done** to close it. A
-browser that failed gets its own line, with **Try Again**,
+The dialog shows each browser's progress while the import runs and then
+says what arrived. A browser that failed gets its own line with **Try Again**,
 **Import Bookmarks File…**, or **Send Report…**.
 
 When you first set up Sval, the Import from another browser step offers

@@ -594,6 +594,33 @@ Object.assign(SvalPanel, {
   },
 
   /**
+   * Archive tab on a tab's menu (archive controls spec §6): the tabs go to
+   * the Archive at once, as one write, a pane with its whole split. Each
+   * window takes out its tabs for them once the pass the Archive asks for
+   * has run (`SvalTabObserver.closeOrphanTabs`).
+   *
+   * @param {string[]} ids Tabs' node ids.
+   * @returns {Promise<void>}
+   */
+  async _archive(ids) {
+    await this._modules.SvalArchive.instance.archiveNow(ids);
+    await this.refresh();
+  },
+
+  /**
+   * Never archive on a tab's menu (archive controls spec §5): sets the mark
+   * on every tab of `ids`, or clears it on all of them.
+   *
+   * @param {string[]} ids Tabs' node ids.
+   * @param {boolean} on Whether to set the mark.
+   * @returns {Promise<void>}
+   */
+  async _setNeverArchive(ids, on) {
+    await this._modules.SvalArchive.instance.setNeverArchive(ids, on);
+    await this.refresh();
+  },
+
+  /**
    * @param {string[]} ids Selected rows.
    * @returns {boolean} whether Close can close them: every one is a tab.
    */

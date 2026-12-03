@@ -33,7 +33,6 @@
   const lazy = {};
   ChromeUtils.defineESModuleGetters(lazy, {
     ENABLED_PREF: "moz-src:///browser/components/sval/SvalPeek.sys.mjs",
-    IDLE_PREF: "moz-src:///browser/components/sval/SvalPeek.sys.mjs",
     WARN_RELOAD_PREF: "moz-src:///browser/components/sval/SvalPeek.sys.mjs",
     PINS_QUICK_PEEK_PREF:
       "moz-src:///browser/components/sval/SvalPinsModel.sys.mjs",
@@ -116,18 +115,6 @@
               : "Links from other apps open as a new tab in the frontmost window."
           ),
       });
-      prefSetting("svalPeekIdle", lazy.IDLE_PREF, {
-        type: "int",
-        get: minutes => String(minutes),
-        set: minutes => Number(minutes),
-        getControlConfig: config =>
-          describedAs(
-            config,
-            Services.prefs.getIntPref(lazy.IDLE_PREF, 360)
-              ? "Sval closes a Peek you haven't used for this long, and the Peek's page stays in History."
-              : "A Peek stays open until you close the Peek or quit Sval."
-          ),
-      });
       prefSetting("svalPeekWarnReload", lazy.WARN_RELOAD_PREF);
       prefSetting("svalQuickPeek", lazy.QUICK_PEEK_PREF, {
         // The click is the Keyboard shortcuts category's to choose.
@@ -150,8 +137,7 @@
           headingLevel: 2,
           controlAttrs: {
             label: "Links from other apps",
-            searchkeywords:
-              "peek external links idle close warn reload isolated",
+            searchkeywords: "peek external links warn reload isolated",
           },
           items: [
             {
@@ -161,24 +147,6 @@
                 label: "Open links from other apps in a Peek",
               },
               items: [
-                {
-                  id: "svalPeekIdle",
-                  control: "sval-select",
-                  controlAttrs: {
-                    id: "sval-peek-idle",
-                    label: "Close an idle Peek after",
-                  },
-                  options: [
-                    ["60", "1 hour"],
-                    ["360", "6 hours"],
-                    ["1440", "1 day"],
-                    ["10080", "1 week"],
-                    ["0", "Never"],
-                  ].map(([value, label]) => ({
-                    value,
-                    controlAttrs: { label },
-                  })),
-                },
                 {
                   id: "svalPeekWarnReload",
                   controlAttrs: {

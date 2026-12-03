@@ -530,11 +530,13 @@ pref("browser.sval.panel.revealAtEdge", true);
 // The header's controls drawn at the Workspace panel's top, with no header
 // above the page (SvalPanelToolbar). Device-local, as the panel's side is.
 pref("browser.sval.toolbar.inPanel", false);
-// Archiving idle tabs (idle-tab archive spec §5), both synced: how long a
+// Archiving idle tabs (idle-tab archive spec §5), all synced: how long a
 // tab goes unused before Sval archives it, one of 12h, 24h, 7d, 30d and
-// never; and how many days the Archive keeps it, 7, 30 or 90.
+// never; how many days the Archive keeps it, 7, 30 or 90; and whether the
+// sweep takes tabs in groups and splits too (archive controls spec §3).
 pref("browser.sval.tabs.autoArchive", "never");
 pref("browser.sval.tabs.archiveRetentionDays", 30);
+pref("browser.sval.tabs.archiveGroupsAndSplits", false);
 // Whether a click on a link in a page opens it in a Quick Peek over the tab
 // (SvalQuickPeek), synced, and the click's modifiers, kept on the device as the
 // user's keys are: "alt", "accel,alt" or "alt,shift".
@@ -562,11 +564,11 @@ pref("browser.sval.panel.stripNamesAt", "below");
 pref("browser.sval.panel.stripWheel", "slide");
 pref("browser.sval.panel.stripFolded", false);
 // A link from another app opens in a Peek of its own, in no
-// workspace (link routing spec §4), which closes once it has gone this many
-// minutes without focus: one of 60, 360, 1440, 10080, or 0 for never. Both
-// synced.
+// workspace (link routing spec §4), which goes to the Archive once it has
+// gone this many minutes without focus (archive controls spec §7): one of
+// 60, 360, 1440, 10080, or 0 for never. Both synced.
 pref("browser.sval.peek.enabled", true);
-pref("browser.sval.peek.idleCloseMinutes", 360);
+pref("browser.sval.peek.autoArchiveMinutes", 360);
 // Whether a Peek asks before its page reloads with an isolated Workspace's
 // sign-ins to open there. Synced.
 pref("browser.sval.peek.warnOnReload", true);

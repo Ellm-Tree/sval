@@ -55,8 +55,8 @@
 use crate::crypto::Key;
 use crate::failure::{Failure, Invalid, Reason};
 use crate::host::{
-    group_code_for_display, own_device_path, run_archive_idle, run_archive_now,
-    run_import_archived, run_restore, run_sync_to, seal_pairing_core,
+    group_code_for_display, own_device_path, run_archive_idle, run_archive_now, run_archive_peek,
+    run_import_archived, run_mark_restored, run_restore, run_sync_to, seal_pairing_core,
 };
 use crate::ops::{apply_json, parse_device_id, parse_favorite_guid, parse_timestamp, remove};
 use crate::sync::{FileCopies, Target};
@@ -281,7 +281,8 @@ impl SvalDocument {
 
     /// The sweep (idle-tab archive spec §4.2), on this document as the tree
     /// and `archive` as the Archive, which must be another document.
-    /// `sweep_json` is `{ default, lastActive: { id: ms }, exempt: [id] }`.
+    /// `sweep_json` is `{ default, lastActive: { id: ms }, exempt: [id],
+    /// groupsAndSplits }`.
     /// Answers `{ tabs, entries }`: the tabs it removed and the entries it
     /// added. Both documents change together or neither does.
     #[wasm_bindgen(js_name = archiveIdle)]
@@ -295,18 +296,19 @@ impl SvalDocument {
         run_archive_idle(&mut self.0, &mut archive.0, sweep_json, device_id, now).map_err(to_js_err)
     }
 
-    /// Archives tab `id` of this document into `archive` now, with its split
-    /// when it is a pane (launcher spec §4). Answers `{ tabs, entries }`, as
-    /// `archiveIdle` does. Both documents change together or neither does.
+    /// Archives each tab of `ids` of this document into `archive` now, a
+    /// pane with its whole split (archive controls spec §6). Answers `{ tabs,
+    /// entries }`, as `archiveIdle` does. Both documents change together or
+    /// neither does.
     #[wasm_bindgen(js_name = archiveNow)]
     pub fn archive_now(
         &mut self,
         archive: &mut SvalDocument,
-        id: &str,
+        ids: Vec<String>,
         device_id: &[u8],
         now: f64,
     ) -> Result<String, JsValue> {
-        run_archive_now(&mut self.0, &mut archive.0, id, device_id, now).map_err(to_js_err)
+        run_archive_now(&mut self.0, &mut archive.0, &ids, device_id, now).map_err(to_js_err)
     }
 
     /// Restores Archive entry `entry` from `archive` into this document, as
@@ -353,10 +355,36 @@ impl SvalDocument {
         run_import_archived(&mut self.0, entries_json, device_id, now).map_err(to_js_err)
     }
 
+    /// Adds an entry to this Archive document for a Peek's page (archive
+    /// controls spec §4). `peek_json` is `{ tab, title, url, icon, jar,
+    /// local }`, `tab` an id the host mints. Answers the entry's id. A tab
+    /// whose entry is already here throws `id_in_use` and adds nothing.
+    #[wasm_bindgen(js_name = archivePeek)]
+    pub fn archive_peek(
+        &mut self,
+        peek_json: &str,
+        device_id: &[u8],
+        now: f64,
+    ) -> Result<String, JsValue> {
+        run_archive_peek(&mut self.0, peek_json, device_id, now).map_err(to_js_err)
+    }
+
+    /// Marks entry `entry` of this Archive document restored, and changes
+    /// nothing else: the host opened a Peek's entry itself.
+    #[wasm_bindgen(js_name = markRestored)]
+    pub fn mark_restored(
+        &mut self,
+        entry: &str,
+        device_id: &[u8],
+        now: f64,
+    ) -> Result<(), JsValue> {
+        run_mark_restored(&mut self.0, entry, device_id, now).map_err(to_js_err)
+    }
+
     /// Every entry in this Archive document as a JSON array, newest first:
     /// `[{ id, url, title, icon, workspace, workspaceName, closedAt, device,
-    /// restored, split, pane, restoreIds }]`. `closedAt` is no later than
-    /// `now`.
+    /// restored, split, pane, group, peek, restoreIds, local }]`. `closedAt`
+    /// is no later than `now`.
     pub fn archived(&self, now: f64) -> Result<String, JsValue> {
         let now = parse_timestamp(now).map_err(to_js_err)?;
         archived_json(&self.0, now).map_err(to_js_err)
@@ -864,7 +892,7 @@ mod binding_tests {
 
         let now: serde_json::Value = serde_json::from_str(
             &tree
-                .archive_now(&mut archive, &id(11), &DEVICE, 2.0 * HOUR)
+                .archive_now(&mut archive, vec![id(11)], &DEVICE, 2.0 * HOUR)
                 .unwrap(),
         )
         .unwrap();
@@ -915,6 +943,24 @@ mod binding_tests {
                 .node(uuid::Uuid::parse_str(&ids[0]).unwrap())
                 .is_some()
         );
+
+        let never = json!({ "kind": "setNeverArchive", "ids": [id(20)], "on": true });
+        apply(&mut tree, never, 27.0 * HOUR);
+        assert!(node(&tree, 20).unwrap().lifecycle.never_archive);
+
+        let tree_before = tree.0.to_json().unwrap();
+        let peek = json!({ "tab": id(40), "title": "P", "url": "https://p.example/" });
+        let entry = archive
+            .archive_peek(&peek.to_string(), &DEVICE, 28.0 * HOUR)
+            .unwrap();
+        assert_eq!(
+            entry,
+            crate::types::archived_id(uuid::Uuid::from_u128(40)).to_string()
+        );
+        archive.mark_restored(&entry, &DEVICE, 29.0 * HOUR).unwrap();
+        let entry = uuid::Uuid::parse_str(&entry).unwrap();
+        assert!(archive.0.node(entry).unwrap().lifecycle.restored);
+        assert_eq!(tree.0.to_json().unwrap(), tree_before);
     }
 
     #[test]

@@ -40,7 +40,6 @@ import {
 } from "moz-src:///browser/components/sval/SvalPanelModel.sys.mjs";
 import {
   TAB,
-  WORKSPACE,
   childrenByParent,
   displayName,
 } from "moz-src:///browser/components/sval/SvalTree.sys.mjs";
@@ -531,28 +530,20 @@ export const COMMANDS = [
     l10nId: "launcher-command-archive",
     synonymsL10nId: "launcher-command-archive-synonyms",
     keyId: null,
-    // What the sweep could archive (idle-tab archive spec §4.3): a tab at a
-    // workspace's top level, or a pane of a split there, in the user's own
-    // workspace. The engine refuses the rest.
+    // Any tab of the user's own workspace, in a group or not, as the row
+    // menu's Archive tab (archive controls spec §6).
     available: win => {
       const panel = userPanel(win);
       const id = selectedNode(win);
-      if (
-        !panel ||
-        !id ||
-        agentWorkspace(win) ||
-        !lazy.SvalArchive.instance?.ready
-      ) {
-        return false;
-      }
-      const nodes = panel.nodes;
-      const parent = nodes[id]?.placement?.parent;
-      const holder = isPane(nodes, id)
-        ? nodes[parent]?.placement?.parent
-        : parent;
-      return nodes[holder]?.kind === WORKSPACE;
+      return (
+        !!panel &&
+        !!id &&
+        panel.nodes[id]?.kind === TAB &&
+        !agentWorkspace(win) &&
+        !!lazy.SvalArchive.instance?.ready
+      );
     },
-    run: win => lazy.SvalArchive.instance.archiveNow(selectedNode(win)),
+    run: win => lazy.SvalArchive.instance.archiveNow([selectedNode(win)]),
   },
   {
     id: "reopen-tab",

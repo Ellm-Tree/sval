@@ -4,6 +4,8 @@ description: Bring your open tabs, bookmarks, and history from Chrome, Safari, A
 ---
 
 import Screenshot from "../../../../../components/Screenshot.astro";
+import Since from "../../../../../components/docs/Since.astro";
+import Until from "../../../../../components/docs/Until.astro";
 
 Sval can bring over the open tabs, bookmarks, and history from the other
 browsers on this computer. Each profile, Space, or Tab Group becomes a
@@ -16,7 +18,18 @@ want both in Sval, each as its own Workspace.
 
 ## Steps
 
+<Until v="0.1.0-rc.12">
+
 1. Open Settings › Workspaces.
+
+</Until>
+
+<Since v="0.1.0-rc.12">
+
+1. Open Settings › Workspaces & Tabs.
+
+</Since>
+
 2. Under Import and export, select **Import data**.
 3. Check each browser you want to import from.
 4. Optional: under each browser, uncheck what you don't want, or rename a

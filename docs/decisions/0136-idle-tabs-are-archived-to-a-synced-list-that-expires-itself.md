@@ -19,8 +19,15 @@ to life on every sync
 ## Decision
 
 - An idle tab is archived: removed from the tree, and an entry added to the
-  Archive, in one engine call. Only tabs Sval archives go there. A tab the
+  Archive, in one engine call. The Archive holds the tabs the sweep archives,
+  the tabs the user archives with Archive tab, and idle Peeks. A tab the
   user closes is deleted as 0013 says.
+- The sweep leaves tabs in groups and splits alone unless the user turns on
+  a setting for them, and never archives a tab the user marked Never
+  archive. A loose tab is the one the user has not filed anywhere, so it is
+  the one that piles up unseen. A tab the user filed in a group or a split
+  was placed there on purpose, and archiving it by default would take
+  away what the user expected to stay.
 - The Archive is its own synced document, `archive`, apart from the tree. Its
   entries are nodes of an `archived` kind with no parent.
 - Entries are only added. The one later write is a restored mark, in the
@@ -46,4 +53,7 @@ to life on every sync
   Archive until it expires. The same touch beats a close by the user on
   another device that had not seen it: a use is real work, and 0017 keeps it.
 - The engine gains the `archived` kind, `Content::archived`,
-  `Lifecycle::restored` and `Lifecycle::auto_archive`.
+  `Lifecycle::restored`, `Lifecycle::auto_archive` and
+  `Lifecycle::never_archive`.
+- The Never archive mark is a lifecycle write on the tab, so a peer that
+  sweeps without having seen it loses its delete (0017), as with a touch.

@@ -62,9 +62,23 @@ set by dragging. The row shows only when there are pins.
 - Right-clicking the row next to the pins shows **New Pin Folder…**. It
   asks for a name, then adds an empty pin folder at the end of the row.
 
+
+<Until v="0.1.0-rc.12">
+
 - Settings › Workspaces › Pins sets how many lines of tiles show. When
   there are more pins than fit, the last tile reads "+" and the number of
   pins left over. Selecting that tile opens those pins.
+
+</Until>
+
+<Since v="0.1.0-rc.12">
+
+- Settings › Workspaces & Tabs › Pins sets how many lines of tiles show.
+  When there are more pins than fit, the last tile reads "+" and the number
+  of pins left over, and selecting the tile opens the rest.
+
+</Since>
+
 - While you drag a tab and the row has no pins, the empty space reads
   **Drop to pin**.
 
@@ -219,9 +233,30 @@ narrower. Double-clicking the edge puts back the default width.
   **Play Media**, **Mute**, or **Unmute** when that's what it does.
 - **Close.** The tab closes.
 
+<Until v="0.1.0-rc.12">
+
 When you've selected several rows, only **Close**, **Move to group**,
 **New group with selection**, and **Move to Workspace** work. The others
 are dimmed.
+
+</Until>
+
+<Since v="0.1.0-rc.12">
+
+- **Archive tab.** The tab moves to History › Archived tabs right away. On
+  a tab in a Split the item reads **Archive Split** and archives the whole
+  Split, and with several tabs selected the item reads **Archive tabs**.
+- **Never archive.** Archive idle tabs leaves the tab in the Workspace. The
+  item is checked while the tab is set to Never archive.
+
+When you've selected several rows, the menu dims every item except
+**Close**, **Move to group**, **New group with selection**, **Move to
+Workspace**, **Archive tabs**, and **Never archive**. The six items act on
+every selected row at once. The menu leaves out **Archive tabs** and
+**Never archive** whenever the selection holds a group or anything else
+that isn't a tab.
+
+</Since>
 
 ## A group's menu
 
@@ -354,7 +389,17 @@ The bar at the top of a Quick Peek shows the page's address. It also shows these
   or from a strip. [Workspaces](/docs/reference/workspaces/) lists each
   choice.
 
+<Until v="0.1.0-rc.12">
+
 ## Settings › Workspaces › Pins
+
+</Until>
+
+<Since v="0.1.0-rc.12">
+
+## Settings › Workspaces & Tabs › Pins
+
+</Since>
 
 - **Rows of pins to show.** This sets how many lines of pins show: 1, 2, 3,
   4, 6, or 8. It starts at 4.

@@ -44,7 +44,7 @@ do.
   shows only the settings that match, grouped by category, and opens any
   Advanced section that holds a match.
 - **Your home page.** You choose what new windows and new tabs open in
-  Settings › Workspaces › Home page. To have new windows open pages of your own,
+  Settings › Workspaces & Tabs › Home page. To have new windows open pages of your own,
   set New windows to Pages you choose, then add the pages in Pages for new
   windows.
 - **Settings your organization manages.** When your organization's policy
@@ -96,11 +96,17 @@ do.
   like any other Workspace.
 - **Archive idle tabs (if you want).** Turn on Archive idle tabs in Settings ›
   Workspaces › Idle tabs, or for one Workspace in its Edit Workspace dialog.
-  Sval then moves tabs you haven't used in a while to History › Archived tabs,
-  and one click puts a tab back where it was. Sval never archives the tab
-  you're looking at. Sval also leaves alone a tab that's in a group, playing
+  Sval then moves tabs you haven't used in a while to History › Archived tabs.
+  One click puts a tab back where the tab was, in the same group.
+  Sval leaves tabs in groups and Splits alone unless you also check Also
+  archive tabs in groups and splits in Settings › Workspaces & Tabs › Idle tabs.
+  Sval never archives the tab you're looking at or a tab you set to Never
+  archive in the tab's menu. Sval also leaves alone a tab that's playing
   sound, in Picture-in-Picture or a call, set to Keep Awake, or holding text
-  you typed.
+  you typed. To archive tabs right away, choose Archive tab in the tab's
+  menu, or select several tabs and choose Archive tabs. A Peek's page goes to
+  Archived tabs too when you don't use the Peek, and selecting the entry
+  opens the page in a Peek again.
 - **Light or dark themes.** Choose Automatic, Light, or Dark in Settings ›
   Appearance › Theme. Websites that support both follow your choice.
 
@@ -245,8 +251,9 @@ do.
 
 - **Peeks.** A link from another app, like Slack or Mail, opens in a Peek: a
   small window outside your Workspaces. Read the page and close the Peek, or
-  open the page as a tab in a Workspace. A Peek you don't use closes on its
-  own, and Settings › Links sets how soon or turns Peeks off. Opening a
+  open the page as a tab in a Workspace. A Peek you don't use moves to
+  History › Archived tabs on its own, and Settings › Links sets how soon or
+  turns Peeks off. Opening a
   Peek's page in an Isolated Workspace, or in any Workspace when the Peek is
   signed in as another one, reloads the page, so Sval warns you first. Turn
   the warning off with the checkbox in the warning or in Settings › Links.

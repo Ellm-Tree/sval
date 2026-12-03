@@ -3,10 +3,12 @@
 
 "use strict";
 
-// Archiving idle tabs (idle-tab archive spec): two devices on one folder,
-// each with its own archive over its own engine, swept as a pass ends. The
-// global choice is the pref Settings writes. No window is open, so no tab is
-// on screen.
+// Archiving idle tabs (idle-tab archive spec, archive controls spec): two
+// devices on one folder, each with its own archive over its own engine,
+// swept as a pass ends. The global choice and Also archive tabs in groups
+// and splits are the prefs Settings writes. No window is open, so no tab is
+// on screen. For every way a tab leaves, a task shows it leaving when it
+// should and one shows what keeps it.
 
 const { makeTempDir, tempPath } = ChromeUtils.importESModule(
   "resource://testing-common/SvalTestTemp.sys.mjs"
@@ -15,8 +17,12 @@ const { makeTempDir, tempPath } = ChromeUtils.importESModule(
 const { SvalEngine } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalEngine.sys.mjs"
 );
-const { AUTO_ARCHIVE_PREF, SvalArchive } = ChromeUtils.importESModule(
-  "moz-src:///browser/components/sval/SvalArchive.sys.mjs"
+const { AUTO_ARCHIVE_PREF, GROUPS_AND_SPLITS_PREF, SYNC_RULES, SvalArchive } =
+  ChromeUtils.importESModule(
+    "moz-src:///browser/components/sval/SvalArchive.sys.mjs"
+  );
+const { SvalSettingsRegistry } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/sval/SvalSettingsRegistry.sys.mjs"
 );
 const { SvalLocalSettings } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalLocalSettings.sys.mjs"
@@ -85,6 +91,48 @@ function archiveAfterSevenDays() {
   registerCleanupFunction(() =>
     Services.prefs.clearUserPref(AUTO_ARCHIVE_PREF)
   );
+}
+
+/**
+ * Turns on Also archive tabs in groups and splits as Settings' checkbox
+ * does, for this task.
+ */
+function archiveGroupsAndSplits() {
+  Services.prefs.setBoolPref(GROUPS_AND_SPLITS_PREF, true);
+  registerCleanupFunction(() =>
+    Services.prefs.clearUserPref(GROUPS_AND_SPLITS_PREF)
+  );
+}
+
+/** The id an entry with no workspace names: a Peek's. */
+const NIL_ID = "00000000-0000-0000-0000-000000000000";
+
+/**
+ * A split of two tabs under `parent`, written in one batch at `now`.
+ *
+ * @param {object} device As `devices` makes it.
+ * @param {string} parent A workspace or group.
+ * @param {number} now
+ * @returns {Promise<{split: string, panes: string[]}>}
+ */
+async function addSplit(device, parent, now) {
+  const split = crypto.randomUUID();
+  const panes = [crypto.randomUUID(), crypto.randomUUID()];
+  await device.engine.mutate({
+    kind: "batch",
+    now,
+    ops: [
+      { kind: "addSplit", parent, id: split },
+      ...panes.map((id, i) => ({
+        kind: "addTab",
+        parent: split,
+        id,
+        name: `Pane ${i}`,
+        url: `https://pane${i}.example/`,
+      })),
+    ],
+  });
+  return { split, panes };
 }
 
 /**
@@ -225,8 +273,34 @@ add_task(async function a_restored_tab_goes_back_between_its_neighbours() {
   );
 });
 
+add_task(async function an_idle_split_stays_while_groups_and_splits_are_off() {
+  archiveAfterSevenDays();
+  const laptop = await devices()();
+  const home = await laptop.add({ kind: "addWorkspace", name: "Home" });
+  const loose = await laptop.add(
+    { kind: "addTab", parent: home, name: "Loose", url: "https://l.example/" },
+    LONG_AGO
+  );
+  const { split, panes } = await addSplit(laptop, home, LONG_AGO);
+  await laptop.pass();
+
+  const nodes = await laptop.nodes();
+  Assert.ok(!(loose in nodes), "the idle loose tab beside it left");
+  Assert.deepEqual(
+    [split, ...panes].filter(id => id in nodes),
+    [split, ...panes],
+    "the idle split and both its panes stay"
+  );
+  Assert.deepEqual(
+    (await laptop.archive.entries()).map(entry => entry.title),
+    ["Loose"],
+    "and only the loose tab is in the Archive"
+  );
+});
+
 add_task(async function a_split_is_archived_whole_and_restored_as_a_split() {
   archiveAfterSevenDays();
+  archiveGroupsAndSplits();
   const laptop = await devices()();
   const home = await laptop.add({ kind: "addWorkspace", name: "Home" });
   const kept = await laptop.add({
@@ -294,7 +368,7 @@ add_task(async function archive_now_takes_a_tab_in_use_and_lists_it() {
     name: "Reading",
     url: "https://reading.example/",
   });
-  const swept = await laptop.archive.archiveNow(tab);
+  const swept = await laptop.archive.archiveNow([tab]);
 
   Assert.deepEqual(swept.tabs, [tab]);
   Assert.ok(!(tab in (await laptop.nodes())), "the tab left the tree");
@@ -304,25 +378,156 @@ add_task(async function archive_now_takes_a_tab_in_use_and_lists_it() {
   Assert.equal(entry.workspaceName, "Home");
 });
 
-add_task(async function archive_now_refuses_a_tab_in_a_group() {
-  const device = devices();
-  const laptop = await device();
+add_task(
+  async function archive_now_takes_a_grouped_tab_and_restores_it_there() {
+    const laptop = await devices()();
+    const home = await laptop.add({ kind: "addWorkspace", name: "Home" });
+    const group = await laptop.add({
+      kind: "addGroup",
+      parent: home,
+      name: "Trip",
+    });
+    const inner = await laptop.add({
+      kind: "addGroup",
+      parent: group,
+      name: "Hotels",
+    });
+    const tab = (parent, name) =>
+      laptop.add({
+        kind: "addTab",
+        parent,
+        name,
+        url: `https://${name.toLowerCase()}.example/`,
+      });
+    const before = await tab(inner, "Before");
+    const flights = await tab(inner, "Flights");
+    const after = await tab(inner, "After");
+    const swept = await laptop.archive.archiveNow([flights]);
+    Assert.deepEqual(swept.tabs, [flights], "a tab in a nested group goes");
+    Assert.deepEqual(
+      childrenOf(await laptop.nodes(), inner),
+      [before, after],
+      "and leaves its group"
+    );
+    const [entry] = await laptop.archive.entries();
+    Assert.equal(entry.group, inner, "its entry names the group it was in");
+
+    const restored = await laptop.archive.restore(entry.id, home);
+    Assert.deepEqual(
+      childrenOf(await laptop.nodes(), inner),
+      [before, restored.tabs[0], after],
+      "a restore puts it back in the group, between its neighbours"
+    );
+
+    // With the group gone, the next restore goes to the workspace's end.
+    await laptop.archive.archiveNow([restored.tabs[0]]);
+    await laptop.engine.mutate({ kind: "remove", id: group, now: Date.now() });
+    const [again] = (await laptop.archive.entries()).filter(e => !e.restored);
+    const back = await laptop.archive.restore(again.id, home);
+    Assert.deepEqual(
+      childrenOf(await laptop.nodes(), home),
+      [back.tabs[0]],
+      "with its group deleted it lands at the workspace's top level"
+    );
+  }
+);
+
+add_task(async function archive_now_takes_several_tabs_and_splits_at_once() {
+  const laptop = await devices()();
   const home = await laptop.add({ kind: "addWorkspace", name: "Home" });
-  const group = await laptop.add({
-    kind: "addGroup",
+  const group = await laptop.add({ kind: "addGroup", parent: home, name: "G" });
+  const loose = await laptop.add({
+    kind: "addTab",
     parent: home,
-    name: "Trip",
+    name: "Loose",
+    url: "https://loose.example/",
   });
-  const tab = await laptop.add({
+  const grouped = await laptop.add({
     kind: "addTab",
     parent: group,
-    name: "Flights",
-    url: "https://flights.example/",
+    name: "Grouped",
+    url: "https://grouped.example/",
   });
-  await Assert.rejects(laptop.archive.archiveNow(tab), /never archived/);
-  Assert.ok(tab in (await laptop.nodes()), "the tab stays");
-  Assert.deepEqual(await laptop.archive.entries(), []);
+  const { split, panes } = await addSplit(laptop, group, Date.now());
+  const kept = await laptop.add({
+    kind: "addTab",
+    parent: home,
+    name: "Kept",
+    url: "https://kept.example/",
+  });
+
+  // Both panes of one split, named one after the other, archive it once.
+  const swept = await laptop.archive.archiveNow([
+    loose,
+    grouped,
+    panes[1],
+    panes[0],
+  ]);
+  Assert.equal(swept.tabs.length, 4, "every tab named, each pane once");
+  const nodes = await laptop.nodes();
+  Assert.deepEqual(
+    [loose, grouped, split, ...panes].filter(id => id in nodes),
+    [],
+    "they all left the tree, the split with its panes"
+  );
+  Assert.ok(kept in nodes, "a tab nobody named stays");
+  Assert.ok(group in nodes, "and the emptied group stays");
+  Assert.deepEqual(
+    (await laptop.archive.entries()).map(e => e.title).sort(),
+    ["Grouped", "Loose", "Pane 0", "Pane 1"],
+    "each has its entry"
+  );
 });
+
+add_task(async function archive_now_with_one_pane_takes_its_whole_split() {
+  const laptop = await devices()();
+  const home = await laptop.add({ kind: "addWorkspace", name: "Home" });
+  const { split, panes } = await addSplit(laptop, home, Date.now());
+  const swept = await laptop.archive.archiveNow([panes[0]]);
+  Assert.deepEqual(swept.tabs.sort(), [...panes].sort(), "both panes go");
+  Assert.ok(!(split in (await laptop.nodes())), "with the split");
+});
+
+add_task(
+  async function archive_now_refuses_an_agents_tab_and_changes_nothing() {
+    const laptop = await devices()();
+    const home = await laptop.add({ kind: "addWorkspace", name: "Home" });
+    const mine = await laptop.add({
+      kind: "addTab",
+      parent: home,
+      name: "Mine",
+      url: "https://mine.example/",
+    });
+    const agents = await laptop.add({
+      kind: "addAgentWorkspace",
+      name: "Agent",
+      agentLabel: "Helper",
+    });
+    const agentTab = await laptop.add({
+      kind: "addTab",
+      parent: agents,
+      name: "Agent's",
+      url: "https://a.example/",
+    });
+    await Assert.rejects(
+      laptop.archive.archiveNow([mine, agentTab]),
+      /an agent's workspace is never archived/,
+      "a list naming an agent's tab is refused"
+    );
+    await Assert.rejects(
+      laptop.archive.archiveNow([home]),
+      /not a tab/,
+      "and so is one naming a workspace"
+    );
+    const nodes = await laptop.nodes();
+    Assert.ok(mine in nodes && agentTab in nodes, "both tabs stay");
+    Assert.deepEqual(
+      await laptop.archive.entries(),
+      [],
+      "nothing was archived"
+    );
+  }
+);
 
 add_task(async function imported_tabs_are_listed_restored_and_synced() {
   const device = devices();
@@ -458,5 +663,310 @@ add_task(async function an_import_waits_for_the_archive_to_open() {
   Assert.deepEqual(
     (await archive.entries()).map(e => e.url),
     ["https://later.example/"]
+  );
+});
+
+add_task(async function groups_and_splits_on_takes_idle_tabs_at_any_depth() {
+  archiveAfterSevenDays();
+  archiveGroupsAndSplits();
+  const laptop = await devices()();
+  const home = await laptop.add({ kind: "addWorkspace", name: "Home" });
+  const group = await laptop.add(
+    { kind: "addGroup", parent: home, name: "Trip" },
+    LONG_AGO
+  );
+  const inner = await laptop.add(
+    { kind: "addGroup", parent: group, name: "Hotels" },
+    LONG_AGO
+  );
+  const tab = (parent, name, now) =>
+    laptop.add(
+      {
+        kind: "addTab",
+        parent,
+        name,
+        url: `https://${name.toLowerCase()}.example/`,
+      },
+      now
+    );
+  const grouped = await tab(group, "Grouped", LONG_AGO);
+  const nested = await tab(inner, "Nested", LONG_AGO);
+  const fresh = await tab(group, "Fresh");
+  const { split, panes } = await addSplit(laptop, inner, LONG_AGO);
+  await laptop.pass();
+
+  const nodes = await laptop.nodes();
+  Assert.ok(!(grouped in nodes), "an idle tab in a group left");
+  Assert.ok(!(nested in nodes), "and one in a nested group");
+  Assert.ok(
+    ![split, ...panes].some(id => id in nodes),
+    "and an idle split in a group, whole"
+  );
+  Assert.ok(fresh in nodes, "a tab opened today stays");
+  Assert.ok(inner in nodes, "the emptied nested group stays");
+  Assert.deepEqual(childrenOf(nodes, inner), [], "empty");
+  Assert.ok(group in nodes, "and so does its group");
+  const entries = await laptop.archive.entries();
+  Assert.deepEqual(
+    entries.map(e => [e.title, e.group === null ? null : e.group]).sort(),
+    [
+      ["Grouped", group],
+      ["Nested", inner],
+      ["Pane 0", inner],
+      ["Pane 1", inner],
+    ],
+    "each entry names the group it was in"
+  );
+});
+
+add_task(async function a_split_with_one_pane_in_use_stays_whole() {
+  archiveAfterSevenDays();
+  archiveGroupsAndSplits();
+  const device = devices();
+  let panes = [];
+  // A window keeps one pane, as the pane it shows.
+  const laptop = await device({ exempt: async () => [panes[1]] });
+  const home = await laptop.add({ kind: "addWorkspace", name: "Home" });
+  let split;
+  ({ split, panes } = await addSplit(laptop, home, LONG_AGO));
+  await laptop.pass();
+  const nodes = await laptop.nodes();
+  Assert.deepEqual(
+    [split, ...panes].filter(id => id in nodes),
+    [split, ...panes],
+    "the split and both panes stay"
+  );
+  Assert.deepEqual(await laptop.archive.entries(), []);
+});
+
+add_task(async function the_live_checks_keep_a_grouped_tab_with_groups_on() {
+  archiveAfterSevenDays();
+  archiveGroupsAndSplits();
+  const device = devices();
+  let playing = null;
+  const laptop = await device({ exempt: async () => [playing] });
+  const home = await laptop.add({ kind: "addWorkspace", name: "Home" });
+  const group = await laptop.add({ kind: "addGroup", parent: home, name: "G" });
+  playing = await laptop.add(
+    {
+      kind: "addTab",
+      parent: group,
+      name: "Playing",
+      url: "https://playing.example/",
+    },
+    LONG_AGO
+  );
+  await laptop.pass();
+  Assert.ok(playing in (await laptop.nodes()), "a tab a window keeps stays");
+  Assert.deepEqual(await laptop.archive.entries(), []);
+});
+
+add_task(async function never_archive_keeps_a_tab_from_the_sweep() {
+  archiveAfterSevenDays();
+  const laptop = await devices()();
+  const home = await laptop.add({ kind: "addWorkspace", name: "Home" });
+  const marked = await laptop.add(
+    { kind: "addTab", parent: home, name: "Marked", url: "https://m.example/" },
+    LONG_AGO
+  );
+  const unmarked = await laptop.add(
+    { kind: "addTab", parent: home, name: "Plain", url: "https://p.example/" },
+    LONG_AGO
+  );
+  await laptop.archive.setNeverArchive([marked], true);
+  Assert.equal(
+    (await laptop.nodes())[marked].lifecycle?.never_archive,
+    true,
+    "the tab carries the mark"
+  );
+  await laptop.pass();
+  let nodes = await laptop.nodes();
+  Assert.ok(marked in nodes, "the marked idle tab stays");
+  Assert.ok(!(unmarked in nodes), "the unmarked one beside it left");
+
+  // Clearing the mark lets the next sweep take it.
+  await laptop.archive.setNeverArchive([marked], false);
+  Assert.ok(
+    !(await laptop.nodes())[marked].lifecycle?.never_archive,
+    "the mark is cleared"
+  );
+  await laptop.archive.sweep();
+  nodes = await laptop.nodes();
+  Assert.ok(!(marked in nodes), "and the next sweep archives the tab");
+});
+
+add_task(async function never_archive_keeps_grouped_tabs_and_splits() {
+  archiveAfterSevenDays();
+  archiveGroupsAndSplits();
+  const laptop = await devices()();
+  const home = await laptop.add({ kind: "addWorkspace", name: "Home" });
+  const group = await laptop.add(
+    { kind: "addGroup", parent: home, name: "G" },
+    LONG_AGO
+  );
+  const marked = await laptop.add(
+    {
+      kind: "addTab",
+      parent: group,
+      name: "Marked",
+      url: "https://m.example/",
+    },
+    LONG_AGO
+  );
+  const { split, panes } = await addSplit(laptop, home, LONG_AGO);
+  await laptop.archive.setNeverArchive([marked, panes[0]], true);
+  await laptop.pass();
+  const nodes = await laptop.nodes();
+  Assert.ok(marked in nodes, "a marked tab in a group stays");
+  Assert.deepEqual(
+    [split, ...panes].filter(id => id in nodes),
+    [split, ...panes],
+    "a split with one marked pane stays whole"
+  );
+  Assert.deepEqual(await laptop.archive.entries(), []);
+});
+
+add_task(async function archive_now_takes_a_tab_set_to_never_archive() {
+  const laptop = await devices()();
+  const home = await laptop.add({ kind: "addWorkspace", name: "Home" });
+  const marked = await laptop.add({
+    kind: "addTab",
+    parent: home,
+    name: "Marked",
+    url: "https://m.example/",
+  });
+  await laptop.archive.setNeverArchive([marked], true);
+  const swept = await laptop.archive.archiveNow([marked]);
+  Assert.deepEqual(swept.tabs, [marked], "archiving by hand still takes it");
+  const [entry] = await laptop.archive.entries();
+  const restored = await laptop.archive.restore(entry.id, home);
+  Assert.ok(
+    !(await laptop.nodes())[restored.tabs[0]].lifecycle?.never_archive,
+    "the restored tab carries no mark"
+  );
+});
+
+add_task(async function never_archive_refuses_a_group_and_changes_nothing() {
+  const laptop = await devices()();
+  const home = await laptop.add({ kind: "addWorkspace", name: "Home" });
+  const group = await laptop.add({ kind: "addGroup", parent: home, name: "G" });
+  const tab = await laptop.add({
+    kind: "addTab",
+    parent: home,
+    name: "Tab",
+    url: "https://t.example/",
+  });
+  await Assert.rejects(
+    laptop.archive.setNeverArchive([tab, group], true),
+    /not a tab/,
+    "a list naming a group is refused"
+  );
+  Assert.ok(
+    !(await laptop.nodes())[tab].lifecycle?.never_archive,
+    "and the tab named beside it is not marked"
+  );
+});
+
+add_task(async function never_archive_reaches_the_other_device() {
+  archiveAfterSevenDays();
+  const device = devices();
+  const laptop = await device();
+  const home = await laptop.add({ kind: "addWorkspace", name: "Home" });
+  const marked = await laptop.add(
+    { kind: "addTab", parent: home, name: "Marked", url: "https://m.example/" },
+    LONG_AGO
+  );
+  await laptop.archive.setNeverArchive([marked], true);
+  await laptop.pass();
+  const desktop = await device();
+  await desktop.pass();
+  Assert.equal(
+    (await desktop.nodes())[marked]?.lifecycle?.never_archive,
+    true,
+    "the other device's tree has the mark"
+  );
+  Assert.ok(
+    marked in (await desktop.nodes()),
+    "and its sweep keeps the tab too"
+  );
+});
+
+add_task(async function a_peeks_page_is_listed_under_peek_on_every_device() {
+  const device = devices();
+  const laptop = await device();
+  const isolated = await laptop.add({ kind: "addWorkspace", name: "Work" });
+  const shared = await laptop.archive.archivePeek({
+    title: "Shared page",
+    url: "https://shared.example/",
+    icon: "https://shared.example/icon.png",
+  });
+  const jarred = await laptop.archive.archivePeek({
+    title: "Work page",
+    url: "https://work.example/",
+    jar: isolated,
+  });
+  const byId = async archive =>
+    Object.fromEntries((await archive.entries()).map(e => [e.id, e]));
+  let entries = await byId(laptop.archive);
+  Assert.deepEqual(
+    [shared, jarred].map(id => [
+      entries[id].title,
+      entries[id].workspace,
+      entries[id].workspaceName,
+      entries[id].peek,
+      entries[id].restoreIds,
+      entries[id].restored,
+    ]),
+    [
+      ["Shared page", NIL_ID, "Peek", { jar: null }, 0, false],
+      ["Work page", NIL_ID, "Peek", { jar: isolated }, 0, false],
+    ],
+    "each is listed under Peek, with the jar its Peek used"
+  );
+  Assert.equal(entries[shared].icon, "https://shared.example/icon.png");
+  Assert.deepEqual(
+    Object.keys(await laptop.nodes()).filter(id => id !== isolated),
+    [],
+    "and nothing was written to the tree"
+  );
+
+  await laptop.pass();
+  const desktop = await device();
+  await desktop.pass();
+  entries = await byId(desktop.archive);
+  Assert.equal(entries[shared]?.workspaceName, "Peek", "the other device too");
+  Assert.ok(!entries[shared].refused, "and may open it");
+});
+
+add_task(async function a_peeks_page_at_a_file_stays_on_its_device() {
+  const device = devices();
+  const laptop = await device();
+  const id = await laptop.archive.archivePeek({
+    title: "Notes",
+    url: "file:///Users/me/notes.html",
+  });
+  Assert.ok(
+    !(await laptop.archive.entries()).find(e => e.id === id).refused,
+    "this device opens its own file again"
+  );
+  await laptop.pass();
+  const desktop = await device();
+  await desktop.pass();
+  const there = (await desktop.archive.entries()).find(e => e.id === id);
+  Assert.ok(!there || there.refused, "the other device never opens it");
+});
+
+add_task(function groups_and_splits_syncs_as_a_setting() {
+  Assert.ok(
+    SvalSettingsRegistry.SYNCED_PREFS.includes(GROUPS_AND_SPLITS_PREF),
+    "the pref syncs"
+  );
+  const rule = SYNC_RULES[GROUPS_AND_SPLITS_PREF];
+  Assert.ok(rule.accepts(true) && rule.accepts(false), "as a bool");
+  Assert.ok(!rule.accepts("yes") && !rule.accepts(1), "and as nothing else");
+  Assert.equal(
+    Services.prefs.getDefaultBranch("").getBoolPref(GROUPS_AND_SPLITS_PREF),
+    false,
+    "off by default"
   );
 });
