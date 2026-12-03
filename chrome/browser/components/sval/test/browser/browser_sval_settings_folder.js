@@ -54,36 +54,62 @@ async function aFolderDenied() {
 }
 
 /**
- * The footer's Choose another folder… does what the Sync card's does: it
- * opens the Change dialog in Settings › Sync.
+ * The footer's indicator opens Settings › Sync and devices, where the Sync
+ * card says the same state and holds its fix.
  */
-add_task(async function choose_another_folder_opens_the_change_dialog() {
+add_task(async function the_indicator_opens_the_sync_card() {
   await within(SvalPanel.started, 40_000, "the panel's startup");
   await panelOnAFolder("notice", { shared: true });
   // The panel brings an open settings tab forward instead of opening another,
   // so an earlier task's tab would answer the click and open nothing new.
   await SvalSettingsTestUtils.closeAll();
   await aFolderDenied();
-  const choose = SvalPanel._els.syncActions.querySelector(
-    '[data-command="changeLocation"]'
-  );
-  Assert.ok(choose?.textContent, "the button is there");
   const opened = BrowserTestUtils.waitForNewTab(gBrowser, url =>
     SvalSettingsTestUtils.isSettingsURL(url)
   );
-  choose.click();
+  SvalPanel._els.indicator.click();
   const tab = await within(opened, 10_000, "the folder's tab");
   registerCleanupFunction(() => BrowserTestUtils.removeTab(tab));
   Assert.equal(
     tab.linkedBrowser.currentURI.spec,
-    SvalSettingsTestUtils.address("sync", "change"),
-    "the page opens on the storage section"
+    SvalSettingsTestUtils.address("sync"),
+    "the page opens on Sync and devices"
   );
   await TestUtils.waitForCondition(
     () =>
-      tab.linkedBrowser.contentDocument?.getElementById("sval-location-dialog")
-        ?.open,
-    "with the Change dialog open, as the Sync card's Change… opens it"
+      tab.linkedBrowser.contentDocument?.getElementById("sval-storage")?.dataset
+        .state === "folder-denied",
+    "with the Sync card in the footer's state"
+  );
+});
+
+/**
+ * A settings tab already open and selected on another category answers the
+ * indicator's click: it shows Sync and devices, with the caret in the page.
+ */
+add_task(async function the_indicator_brings_an_open_page_to_the_sync_card() {
+  await within(SvalPanel.started, 40_000, "the panel's startup");
+  await panelOnAFolder("open-page", { shared: true });
+  await SvalSettingsTestUtils.closeAll();
+  const page = await SvalSettingsTestUtils.openAt("general");
+  await aFolderDenied();
+  const { indicator } = SvalPanel._els;
+  indicator.focus();
+  Assert.ok(!page.document.hasFocus(), "the caret is on the indicator");
+  indicator.click();
+  await TestUtils.waitForCondition(
+    () => page.shownPane === "sync",
+    "the page shows Sync and devices"
+  );
+  Assert.equal(gBrowser.selectedTab, page.tab, "in the tab already open");
+  await TestUtils.waitForCondition(
+    () => page.document.hasFocus(),
+    "with the caret in the page"
+  );
+  Assert.equal(
+    page.document.getElementById("sval-storage").dataset.state,
+    "folder-denied",
+    "and the Sync card in the footer's state"
   );
 });
 
@@ -110,7 +136,7 @@ add_task(async function the_storage_section_follows_the_folder_while_open() {
     shared: "background",
   });
   await TestUtils.waitForCondition(
-    () => SvalPanel.syncState.failedSteps === 1,
+    () => SvalPanel.syncState.unreachableSince !== null,
     "the step that found the folder missing"
   );
   Assert.equal(SvalPanel.syncState.folderCause, "missing");

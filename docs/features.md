@@ -330,10 +330,18 @@ do.
   keeps the sync key locked with an item in the Keychain, Windows Credential
   Manager or keyring. When that item is missing or belongs to another copy of
   Sval, Settings says Sval can't unlock the saved sync key.
+- **The sync indicator.** When sync needs you, the indicator at the bottom
+  of the Workspace panel says **Sync stopped**, **Can't reach sync folder**,
+  or **Check your devices**. Selecting it opens Settings › Sync and devices,
+  which names the problem and offers the fix. The indicator names a missing
+  folder straight away, and waits 30 minutes before saying Sval can't reach
+  a folder that is there. When another device's clock is set ahead, the
+  indicator says so once the device's changes have been replacing this
+  computer's for 30 minutes.
 - **A sync folder that goes missing.** When the sync folder's drive isn't
-  connected or the folder moves, the sync indicator and Settings say **Can't
-  find** and the folder's name straight away. Under the folder's name, Sval
-  says how long ago Sval last synced and offers **Sync now**.
+  connected or the folder moves, Settings straight away shows **Can't
+  find** with the folder's name and when Sval last synced, and offers
+  **Sync now**.
 - **Back up your sync key.** Sval offers to back up the sync key when Sval
   makes the key. If you lose every device, set up Sval on a new device.
   Choose "I use Sval on another device", then the sync folder, then "Restore

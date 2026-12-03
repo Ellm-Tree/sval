@@ -253,7 +253,7 @@ add_task(async function a_pass_asked_for_here_still_reports_in_the_panel() {
   await IOUtils.write(file, bytes);
 
   const ui = await openSvalSettings();
-  const { indicator, syncActions } = SvalPanel._els;
+  const { indicator } = SvalPanel._els;
   await within(SvalSharedFolder._whenIdle(), 45_000, "the helper's exit");
   await syncFromSettings(ui);
   Assert.equal(
@@ -262,9 +262,10 @@ add_task(async function a_pass_asked_for_here_still_reports_in_the_panel() {
     "a peer on a newer build asks for an update in the panel's indicator"
   );
   Assert.equal(indicator.dataset.severity, "warning", "as a warning");
-  Assert.ok(
-    syncActions.querySelector('[data-command="checkForUpdate"]'),
-    "with the button that checks for one"
+  Assert.equal(
+    indicator.dataset.command,
+    "openSyncSettings",
+    "which opens Settings › Sync"
   );
 });
 

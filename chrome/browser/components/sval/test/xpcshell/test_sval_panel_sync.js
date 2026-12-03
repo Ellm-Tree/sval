@@ -45,36 +45,50 @@ add_task(function the_last_synced_time_can_say_never() {
 });
 
 /**
- * A folder that is there and does not answer shows on the second failed
- * step in a row, a missing one on the first, and a failure someone waited
- * on at once (messages spec §3).
+ * A folder that is there and does not answer shows after thirty minutes, a
+ * missing one at once, and a failure someone waited on at once (messages
+ * spec §3).
  */
-add_task(function an_outage_shows_when_it_repeats() {
-  const { showsFolderNotice } = SvalPanelModel;
+add_task(function an_outage_shows_once_it_lasts() {
+  const { showsFolderNotice, FOLDER_NOTICE_AFTER_MS } = SvalPanelModel;
+  const now = 1_700_000_000_000;
+  const away = now - FOLDER_NOTICE_AFTER_MS;
   Assert.ok(
-    !showsFolderNotice({ problem: null, failures: 0 }),
+    !showsFolderNotice({ problem: null, since: null }, now),
     "not while the folder answers"
   );
   Assert.ok(
-    !showsFolderNotice({ problem: "offline", failures: 1 }),
-    "not after one blip"
+    !showsFolderNotice({ problem: "offline", since: away + 1 }, now),
+    "not before thirty minutes"
   );
   Assert.ok(
-    showsFolderNotice({ problem: "offline", failures: 2 }),
-    "from the second failure on"
+    showsFolderNotice({ problem: "offline", since: away }, now),
+    "from thirty minutes on"
   );
   Assert.ok(
-    showsFolderNotice({ problem: "gone", failures: 1 }),
+    showsFolderNotice({ problem: "gone", since: now }, now),
     "a missing folder at once"
   );
   Assert.ok(
-    showsFolderNotice({ problem: "offline", failures: 1, asked: true }),
+    showsFolderNotice({ problem: "offline", since: now, asked: true }, now),
     "and a failure someone waited on"
   );
   Assert.ok(
-    !showsFolderNotice({ problem: "own-file", failures: 0 }),
+    !showsFolderNotice({ problem: "own-file", since: null }, now),
     "never a folder that answered"
   );
+});
+
+/**
+ * A wait someone watches, as Add a device's look for a code, says the folder
+ * is away at the second look in a row, and a missing folder at the first.
+ */
+add_task(function a_watched_wait_says_an_outage_at_the_second_look() {
+  const { showsWaitNotice } = SvalPanelModel;
+  Assert.ok(!showsWaitNotice({ problem: null, failures: 0 }));
+  Assert.ok(!showsWaitNotice({ problem: "offline", failures: 1 }), "a blip");
+  Assert.ok(showsWaitNotice({ problem: "offline", failures: 2 }), "an outage");
+  Assert.ok(showsWaitNotice({ problem: "gone", failures: 1 }), "missing");
 });
 
 add_task(function a_typed_code_is_normalized_or_refused() {

@@ -675,11 +675,10 @@
       const named = lazy.SvalPanelModel.friendlyFolderName(
         this._sharedRoot() ?? ""
       );
-      // A folder that does not answer is said as the sync indicator says it,
-      // and the look goes on, so the dialog moves on once
-      // the folder is back.
+      // A folder that does not answer is said, and the look goes on, so the
+      // dialog moves on once the folder is back.
       if (
-        lazy.SvalPanelModel.showsFolderNotice({
+        lazy.SvalPanelModel.showsWaitNotice({
           problem: answer.problem ?? null,
           failures: answer.failures ?? 0,
         })

@@ -56,7 +56,7 @@ const {
   friendlyFolderName,
   cloudServiceOf,
   randomWorkspaceEmoji,
-  showsFolderNotice,
+  showsWaitNotice,
 } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalPanelModel.sys.mjs"
 );
@@ -3411,10 +3411,9 @@ const SvalFirstRunPage = {
       return;
     }
     if (answer.status === "waiting") {
-      // A folder that does not answer is said as the sync indicator says it.
-      // The look goes on, and the line goes back to waiting
-      // once the folder answers.
-      const unreachable = showsFolderNotice({
+      // A folder that does not answer is said. The look goes on, and the
+      // line goes back to waiting once the folder answers.
+      const unreachable = showsWaitNotice({
         problem: answer.problem ?? null,
         failures: answer.failures ?? 0,
       });

@@ -75,6 +75,55 @@ add_task(function a_wake_adds_the_time_the_system_slept() {
   Assert.equal(clock.now(), 1_120_000);
 });
 
+add_task(function a_stamp_before_the_wake_is_told_keeps_the_sleep() {
+  const { at, clock } = sources({ skew: 0 });
+  Assert.equal(clock.now(), 1_000_000);
+  clock.sleep();
+  // Asleep for an hour, which the monotonic clock did not count, then a
+  // stamp taken before the wake is told.
+  at.wall += 3_600_000;
+  at.mono += 5;
+  Assert.equal(clock.now(), 1_000_005, "the sleep is not yet counted");
+  at.wall += 10;
+  at.mono += 10;
+  clock.wake();
+  Assert.equal(clock.now(), 4_600_010, "the wake counts the whole hour");
+});
+
+add_task(function a_second_sleep_before_a_wake_measures_from_the_first() {
+  const { at, clock } = sources({ skew: 0 });
+  Assert.equal(clock.now(), 1_000_000);
+  clock.sleep();
+  at.wall += 600_000;
+  at.mono += 5;
+  // A dark wake that stamps, then sleeps again.
+  clock.now();
+  clock.sleep();
+  at.wall += 600_000;
+  at.mono += 5;
+  clock.wake();
+  Assert.equal(clock.now(), 2_200_000);
+});
+
+add_task(function every_poll_takes_its_reading_again() {
+  const at = { wall: 1_000_000, mono: 0, skew: 0 };
+  const clock = new CorrectedClock({
+    wall: () => at.wall,
+    monotonic: () => at.mono,
+    skewSeconds: () => at.skew,
+  });
+  Assert.equal(clock.now(), 1_000_000);
+  // A sleep the wake never told, so corrected time fell behind.
+  at.wall += 3_600_000;
+  at.mono += 5;
+  Assert.equal(clock.now(), 1_000_005, "behind by the sleep");
+  // The next poll measures the same skew, which no pref observer hears.
+  clock.readingChanged();
+  at.wall += 10;
+  at.mono += 10;
+  Assert.equal(clock.now(), 4_600_010, "back on the corrected wall clock");
+});
+
 add_task(function stamps_only_move_forward() {
   const { at, clock } = sources({ skew: 0 });
   const first = clock.now();

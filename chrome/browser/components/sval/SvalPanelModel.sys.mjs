@@ -3080,8 +3080,7 @@ const KEY_STORE_ITEM = {
 
 /**
  * The line Settings shows after joining another device, Set Up Sync Again or
- * a restore from a backup, and the one button that acts on it (messages spec §7). The
- * key store's button is the indicator's (spec §3, `keyStoreRetryLabel`).
+ * a restore from a backup, and the one button that acts on it (messages spec §7).
  *
  * Here because the settings page and the panel both say it, and a page script
  * cannot import from a chrome window's script.
@@ -3500,12 +3499,20 @@ function cloudFolder(parts) {
 }
 
 /**
- * How many shared steps in a row must fail to reach a folder that is there
- * before the footer's indicator says the folder is unreachable (spec §3).
- * One failed reach is a blip, which the engine retries within seconds
- * (`SvalEngine.SHARED_RETRY_MS`), and a second is an outage.
+ * How long a folder that is there must go unreached before the footer's
+ * indicator says so (spec §3): thirty minutes. A cloud folder's client
+ * refuses or stalls a read for minutes at a time in ordinary use, and every
+ * change waits safely on this device meanwhile, so a shorter outage is
+ * nothing the user needs to act on.
  */
-export const FOLDER_UNAVAILABLE_AFTER_STEPS = 2;
+export const FOLDER_NOTICE_AFTER_MS = 30 * 60 * 1000;
+
+/**
+ * How long devices' clocks set ahead must keep costing this device changes
+ * before the indicator says so: thirty minutes, as for an unreached folder.
+ * A clock that is corrected stops the cost within minutes.
+ */
+export const CLOCK_HARM_NOTICE_AFTER_MS = 30 * 60 * 1000;
 
 /**
  * The helper's reasons for a chosen path that is not a folder at all
@@ -3517,20 +3524,60 @@ const FOLDER_MISSING_CAUSES = new Set(["missing", "not-a-directory"]);
  * Whether the indicator shows what the folder last answered. A folder that
  * is not there shows at once: a retry finds the same until someone connects
  * the drive or chooses the folder again. A pass someone waited on shows its
- * answer at once too, because they asked.
+ * answer at once too, because they asked. Any other answer shows once the
+ * folder has gone unreached for {@link FOLDER_NOTICE_AFTER_MS}.
  *
  * @param {object} folder As `syncIndicator`'s `folder`.
  * @param {string|null} folder.problem
- * @param {number} [folder.failures] Steps in a row that did not reach it.
+ * @param {number|null} [folder.since] When the first step in a row that did
+ *   not reach it ran, in milliseconds since the epoch.
  * @param {boolean} [folder.asked] A pass someone waited on did not reach it.
+ * @param {number} now Milliseconds since the epoch.
  * @returns {boolean}
  */
-export function showsFolderNotice({ problem, failures = 0, asked = false }) {
+export function showsFolderNotice(
+  { problem, since = null, asked = false },
+  now
+) {
+  if (problem === null || since === null) {
+    return false;
+  }
+  return asked || problem === "gone" || now - since >= FOLDER_NOTICE_AFTER_MS;
+}
+
+/**
+ * Whether a step someone is watching wait on the folder, as Add a device's
+ * look for a code, says the folder is away. A folder that is not there shows
+ * at once; any other answer shows at the second look in a row, since one
+ * failed look is a blip the next look a few seconds on clears.
+ *
+ * @param {object} wait
+ * @param {string|null} wait.problem As `folderProblem` names it.
+ * @param {number} [wait.failures] Looks in a row that did not reach it.
+ * @returns {boolean}
+ */
+export function showsWaitNotice({ problem, failures = 0 }) {
   if (problem === null || failures < 1) {
     return false;
   }
+  return problem === "gone" || failures >= 2;
+}
+
+/**
+ * Whether the indicator says devices' clocks set ahead are costing this
+ * device changes: they have done so for {@link CLOCK_HARM_NOTICE_AFTER_MS}
+ * without a gap that long between two costs.
+ *
+ * @param {{ first: number, last: number }|null} harm When the cost was
+ *   first and last seen, as `SvalSyncState.clockHarm` holds it.
+ * @param {number} now Milliseconds since the epoch.
+ * @returns {boolean}
+ */
+export function showsClockHarm(harm, now) {
   return (
-    asked || problem === "gone" || failures >= FOLDER_UNAVAILABLE_AFTER_STEPS
+    !!harm &&
+    now - harm.last < CLOCK_HARM_NOTICE_AFTER_MS &&
+    harm.last - harm.first >= CLOCK_HARM_NOTICE_AFTER_MS
   );
 }
 
@@ -3600,20 +3647,10 @@ function capitalized(text) {
   return text[0].toUpperCase() + text.slice(1);
 }
 
-/** The key store's detail sentence on each platform (spec §3). */
-const KEY_ACCESS_DETAIL = {
-  macosx:
-    "Sval needs Keychain access to sync. Choose Always Allow when macOS asks.",
-  win:
-    "Sval can't reach Windows Credential Manager. Try again, or restart " +
-    "this PC.",
-  linux: "Sval needs the keyring to sync. Unlock the keyring when asked.",
-};
-
 /**
  * The label of the button that reads the sync key from the key store again,
- * on the indicator and on a result line. Windows offers no access to allow,
- * so there it tries again.
+ * on a result line. Windows offers no access to allow, so there it tries
+ * again.
  *
  * @param {string} platform `AppConstants.platform`.
  * @returns {string}
@@ -3629,26 +3666,24 @@ const UNSAVED_WINDOW_DETAIL = {
 };
 
 /**
- * What devices whose clocks are set ahead are costing the user, and how to
- * stop it.
+ * Settings' title and step for devices whose clocks set ahead cost this
+ * device changes.
  *
  * @param {Array<string|null>} names As `syncIndicator`'s `harmedByClock`.
- * @param {string} platform `AppConstants.platform`.
- * @returns {string}
+ * @returns {{ title: string, detail: string }}
  */
-function clockHarmDetail(names, platform) {
-  const mine = `this ${computerNoun(platform)}`;
-  if (names.length === 1) {
-    const who = names[0] ?? "A device";
-    const fix = names[0]
-      ? `Set the correct time on ${names[0]}.`
-      : "Set the correct time on the device.";
-    return `${who}'s clock is set ahead. Changes from ${names[0] ?? "the device"} are replacing changes from ${mine}, and closed tabs can come back. ${fix}`;
+function clockHarmText(names) {
+  if (names.length === 1 && names[0]) {
+    return {
+      title: `${names[0]}'s clock is ahead`,
+      detail: `On ${names[0]}, set the correct time.`,
+    };
   }
-  const who = names.every(Boolean)
-    ? new Intl.ListFormat("en-US", { type: "conjunction" }).format(names)
-    : "Some devices";
-  return `${who} have clocks set ahead. Changes from the devices are replacing changes from ${mine}, and closed tabs can come back. Set the correct time on each device.`;
+  return {
+    title: "Check your devices' clocks",
+    detail:
+      "On each of your devices, check that the clock shows the correct time.",
+  };
 }
 
 /**
@@ -3672,56 +3707,19 @@ function newerSchemaDetail(names, platform) {
   return `${who} ${many ? "are" : "is"} running a newer version of Sval. ${capitalized(mine)} can't read Workspaces from the newer version. ${fix}`;
 }
 
-function indicator(
-  state,
-  severity,
-  icon,
-  label,
-  tooltip,
-  detail,
-  actions = []
-) {
-  return {
-    state,
-    severity,
-    icon,
-    label,
-    tooltip,
-    detail,
-    actions,
-    dismissible: false,
-    detailShown: false,
-  };
-}
-
 /**
- * A state of the folder's, which says its name in the label and when it last
- * synced under the label, in the footer as on Settings › Sync.
- *
  * @param {string} state
  * @param {string} severity
  * @param {string} icon
- * @param {string} label
- * @param {string|null} synced `lastSyncedLabel`'s answer.
- * @param {object[]} actions
+ * @param {string} title What Settings › Sync heads the state with.
+ * @param {string} tooltip
+ * @param {string} [detail] Settings' sentence under the title, where the
+ *   page takes it from here.
  * @returns {object}
  */
-function folderIndicator(state, severity, icon, label, synced, actions) {
-  const shown = indicator(
-    state,
-    severity,
-    icon,
-    label,
-    synced ? `${label}. ${synced}.` : label,
-    synced ?? "",
-    actions
-  );
-  shown.detailShown = !!synced;
-  return shown;
+function indicator(state, severity, icon, title, tooltip, detail = "") {
+  return { state, severity, icon, title, tooltip, detail };
 }
-
-/** The act that runs a pass and shows what it found. */
-const SYNC_NOW = Object.freeze({ label: "Sync now", command: "syncNow" });
 
 /**
  * The one name of the act that takes a sync key from another device's code,
@@ -3732,11 +3730,9 @@ const ENTER_CODE = "Enter code…";
 /** A device with a sync folder and no sync key yet. */
 const JOINING_TITLE = "Waiting for the sync key";
 
-/** Another key's Workspaces in the sync folder. */
-const UNPAIRED_TITLE = "Another device is using the sync folder";
-
 /**
- * What a device whose title is {@link UNPAIRED_TITLE} does about it.
+ * What a device whose title is "Another device is using" the folder does
+ * about it.
  *
  * @param {string} computer `this Mac`, as {@link computerNoun} names it.
  * @returns {string}
@@ -3750,27 +3746,62 @@ function unpairedDetail(computer) {
 }
 
 /**
+ * The footer's label for each state that needs the user, by the state's
+ * name. The footer has room for a few words: the label names the kind of
+ * problem, and Settings › Sync, which the indicator's click opens, says the
+ * rest and holds the fix.
+ */
+const FOOTER_LABELS = {
+  "key-sealed": "Sync stopped",
+  "key-gone": "Sync stopped",
+  joining: "Sync stopped",
+  "key-unreadable": "Sync stopped",
+  "newer-schema": "Sync stopped",
+  "too-large": "Sync stopped",
+  "folder-missing": "Can't reach sync folder",
+  "folder-gone": "Can't reach sync folder",
+  "folder-denied": "Can't reach sync folder",
+  "folder-sign-in": "Can't reach sync folder",
+  offline: "Can't reach sync folder",
+  "offline-never-synced": "Can't reach sync folder",
+  "helper-failed": "Can't reach sync folder",
+  "unpaired-device": "Check your devices",
+  "clock-harm": "Check your devices",
+};
+
+/** The footer's button that puts away another key's Workspaces. */
+const DISMISS_OTHERS = Object.freeze({
+  label: "✕",
+  command: "dismissOtherWorkspaces",
+});
+
+/**
+ * The helper's reasons for a step that never asked the folder anything:
+ * the helper failed, or its turn never came.
+ */
+const HELPER_CAUSES = new Set(["helper-failed", "busy"]);
+
+/**
  * The footer's one sync indicator (spec §3), or null when the footer row is
  * absent. The rules run in order and the first that holds wins, which is spec
  * §3's severity order: critical, error, warning, offline, syncing, synced.
  * A private or automated window ranks just under critical, because nothing in
  * it syncs.
  *
- * A state with no detail sentence in spec §3 has an empty `detail` and its
- * label as the tooltip. The indicator's click opens Settings › Sync, or
- * reopens the dialog when `severity` is `"critical"`, which has no actions.
- * `dismissible` marks the action that dismisses the state, here
- * `dismissOtherWorkspaces`. `detailShown` marks a state whose detail the
- * footer shows under its label (spec §3).
+ * A state the user acts on shows a short `label` naming its kind, and the
+ * indicator itself is its way to the fix: its click opens Settings › Sync,
+ * whose words for the state are `title` and `detail`, or reopens the dialog
+ * when `severity` is `"critical"`. `dismissible` marks the last action as
+ * the one that dismisses the state.
  *
  * @param {object} state
  * @param {"normal"|"private"|"automated"} state.window
  * @param {boolean} state.sharing A sync folder is chosen.
  * @param {boolean} state.firstPassDone
- * @param {{ problem: string|null, cause?: string|null, failures?: number,
+ * @param {{ problem: string|null, cause?: string|null, since?: number|null,
  *   asked?: boolean }} state.folder What the folder last answered, as
  *   `SvalSyncState` holds it: the reason from `folderProblem`, the helper's
- *   own reason, the steps in a row that did not reach the folder, and
+ *   own reason, when the steps that did not reach the folder began, and
  *   whether a pass someone waited on did not reach it.
  * @param {number|null} state.lastSynced
  * @param {string|null} state.keyState One of `SvalIdentity.SYNC_KEY_STATES`,
@@ -3788,43 +3819,73 @@ function unpairedDetail(computer) {
  * @param {boolean} [state.newerSchemaOwn] This device's own stored file is
  *   too new for this build.
  * @param {Array<string|null>} [state.harmedByClock] The names of the
- *   devices whose clocks set ahead cost this device something, one entry
- *   each, null for one whose name has not arrived.
+ *   devices whose clocks set ahead have cost this device changes for long
+ *   enough to say so ({@link showsClockHarm}), one entry each, null for one
+ *   whose name has not arrived.
  * @param {boolean} [state.hasReading] Whether this device has a time
  *   reading. Without one, its own clock may be the wrong one, so no device
  *   is blamed.
  * @param {{ title: string }|null} state.critical
  * @param {number} state.now Milliseconds since the epoch.
- * @returns {object|null} `{ state, severity, icon, label, tooltip, detail,
- *   actions, dismissible, detailShown }`, where `state` names the rule
- *   that held.
+ * @returns {object|null} `{ state, severity, icon, label, title, tooltip,
+ *   detail, actions, dismissible }`, where `state` names the rule that held.
  */
-export function syncIndicator({
-  window: windowKind,
-  sharing,
-  firstPassDone,
-  folder,
-  lastSynced,
-  keyState,
-  keySealed = false,
-  platform,
-  unpairedDevice,
-  folderName = null,
-  newerSchema = [],
-  newerSchemaOwn = false,
-  harmedByClock = [],
-  hasReading = true,
-  critical,
-  now,
-}) {
+export function syncIndicator(state) {
+  const shown = decideIndicator(state);
+  if (!shown) {
+    return null;
+  }
+  const label = FOOTER_LABELS[shown.state];
+  if (!label) {
+    return {
+      ...shown,
+      label: shown.state === "critical" ? shown.title : "",
+      actions: [],
+      dismissible: false,
+    };
+  }
+  const dismissible = shown.state === "unpaired-device";
+  return {
+    ...shown,
+    label,
+    tooltip: label,
+    actions: dismissible ? [DISMISS_OTHERS] : [],
+    dismissible,
+  };
+}
+
+/**
+ * {@link syncIndicator}'s state, with Settings' words for it.
+ *
+ * @param {object} input As {@link syncIndicator} takes.
+ * @returns {object|null}
+ */
+function decideIndicator(input) {
+  const {
+    window: windowKind,
+    sharing,
+    firstPassDone,
+    folder,
+    lastSynced,
+    keyState,
+    keySealed = false,
+    platform,
+    unpairedDevice,
+    folderName = null,
+    newerSchema = [],
+    newerSchemaOwn = false,
+    harmedByClock = [],
+    hasReading = true,
+    critical,
+    now,
+  } = input;
   if (critical) {
     return indicator(
       "critical",
       "critical",
       "moon-error",
       critical.title,
-      critical.title,
-      ""
+      critical.title
     );
   }
   if (windowKind !== "normal") {
@@ -3833,7 +3894,6 @@ export function syncIndicator({
       "off",
       "moon-off",
       "",
-      UNSAVED_WINDOW_DETAIL[windowKind],
       UNSAVED_WINDOW_DETAIL[windowKind]
     );
   }
@@ -3842,198 +3902,87 @@ export function syncIndicator({
   }
 
   const problem = folder?.problem ?? null;
-  const waited = showsFolderNotice({ ...folder, problem });
-  // The folder's own name, as Settings › Sync names it, so the footer and
-  // the page say one thing.
+  const waited = showsFolderNotice({ ...folder, problem }, now);
+  // The folder's own name, as Settings › Sync names it.
   const named = folderName ?? "the sync folder";
-  const synced = lastSyncedLabel(lastSynced, now);
-  // The Sync card's buttons for the same states, which the footer's run on
-  // the card.
-  const choose = [
-    { label: "Choose another folder…", command: "changeLocation" },
-  ];
   const computer = `this ${computerNoun(platform)}`;
+  const shown = (state, severity, title, detail) =>
+    indicator(state, severity, `moon-${severity}`, title, title, detail);
 
   if ((keyState === "missing" || keyState === "different") && keySealed) {
-    const detail = keySealedSentence(platform);
-    return indicator(
-      "key-sealed",
-      "error",
-      "moon-error",
-      "Sync is off",
-      detail,
-      detail
-    );
+    return shown("key-sealed", "error", "Sync is off");
   }
   if (keyState === "missing" || keyState === "different") {
-    const detail = `Sync is off on ${computer}.`;
-    return indicator(
-      "key-gone",
-      "error",
-      "moon-error",
-      "Sync is off",
-      detail,
-      detail,
-      [{ label: ENTER_CODE, command: "pairAgain" }]
-    );
+    return shown("key-gone", "error", "Sync is off");
   }
   // A folder chosen to join other devices with, by first run's join step or
   // as an occupied folder in Settings, and no key yet. No shared step runs,
   // so no pass can say anything about the folder.
   if (keyState === "none") {
-    const detail = `${capitalized(computer)} needs the sync key.`;
-    return indicator(
-      "joining",
-      "warning",
-      "moon-warning",
-      JOINING_TITLE,
-      detail,
-      detail,
-      [{ label: ENTER_CODE, command: "pairAgain" }]
-    );
+    return shown("joining", "warning", JOINING_TITLE);
   }
   if (problem === "too-large") {
-    const detail =
-      "The sync folder is too large to sync. Choose a different folder.";
-    return indicator(
-      "too-large",
-      "error",
-      "moon-error",
-      "Sync stopped",
-      detail,
-      detail,
-      [{ label: "Settings", command: "openStorageSettings" }]
-    );
+    return shown("too-large", "error", "Sync stopped");
   }
   if (problem === "gone" && waited) {
     // A path that is not there, as a drive unplugged or a folder moved
     // leaves, apart from a folder that is there without Sval's files: only
     // the second can be set up again.
     const missing = FOLDER_MISSING_CAUSES.has(folder?.cause);
-    return folderIndicator(
+    return shown(
       missing ? "folder-missing" : "folder-gone",
       "warning",
-      "moon-warning",
-      missing
-        ? `Can't find ${named}`
-        : `Sval's files are missing from ${named}`,
-      synced,
-      missing
-        ? [SYNC_NOW, { label: "Change…", command: "changeLocation" }]
-        : [{ label: "Choose folder…", command: "chooseInUse" }, SYNC_NOW]
+      missing ? `Can't find ${named}` : `Sval's files are missing from ${named}`
     );
   }
   if (problem === "denied") {
-    return indicator(
-      "folder-denied",
-      "warning",
-      "moon-warning",
-      "Can't access sync folder",
-      "Can't access sync folder",
-      "",
-      choose
-    );
+    return shown("folder-denied", "warning", "Can't access sync folder");
   }
   if (problem === "sign-in") {
-    return indicator(
-      "folder-sign-in",
-      "warning",
-      "moon-warning",
-      "Can't sign in to sync folder",
-      "Can't sign in to sync folder",
-      "",
-      [{ label: "Settings", command: "openStorageSettings" }]
-    );
+    return shown("folder-sign-in", "warning", "Can't sign in to sync folder");
   }
   if (unpairedDevice) {
-    const shown = indicator(
+    return shown(
       "unpaired-device",
       "warning",
-      "moon-warning",
-      UNPAIRED_TITLE,
-      unpairedDetail(computer),
-      unpairedDetail(computer),
-      [
-        { label: ENTER_CODE, command: "pairAgain" },
-        { label: "✕", command: "dismissOtherWorkspaces" },
-      ]
+      "Another device is using the sync folder",
+      unpairedDetail(computer)
     );
-    shown.dismissible = true;
-    shown.detailShown = true;
-    return shown;
   }
   if (newerSchema.length || newerSchemaOwn) {
-    const detail = newerSchema.length
-      ? newerSchemaDetail(newerSchema, platform)
-      : `A newer Sval saved the Workspaces on ${computer}. Update Sval on ` +
-        `${computer} to keep syncing.`;
-    // The detail names the devices, which the footer's one-line label has no
-    // room for.
-    const shown = indicator(
+    return shown(
       "newer-schema",
       "warning",
-      "moon-warning",
       newerSchema.length
         ? "Can't sync with another device"
         : `Can't sync ${computer}`,
-      detail,
-      detail,
-      [{ label: "Check for Updates…", command: "checkForUpdate" }]
+      newerSchema.length
+        ? newerSchemaDetail(newerSchema, platform)
+        : `A newer Sval saved the Workspaces on ${computer}. Update Sval on ` +
+            `${computer} to keep syncing.`
     );
-    shown.detailShown = true;
-    return shown;
   }
   if (hasReading && harmedByClock.length) {
-    const shown = indicator(
-      "clock-harm",
-      "warning",
-      "moon-warning",
-      "A device's clock is set ahead",
-      clockHarmDetail(harmedByClock, platform),
-      clockHarmDetail(harmedByClock, platform)
-    );
-    shown.detailShown = true;
-    return shown;
+    const { title, detail } = clockHarmText(harmedByClock);
+    return shown("clock-harm", "warning", title, detail);
   }
   if (keyState === "unreadable") {
-    const detail = KEY_ACCESS_DETAIL[platform] ?? KEY_ACCESS_DETAIL.linux;
-    return indicator(
-      "key-unreadable",
-      "warning",
-      "moon-warning",
-      "Sync needs access",
-      detail,
-      detail,
-      [
-        {
-          label: keyStoreRetryLabel(platform),
-          command: "retrySyncKey",
-        },
-      ]
-    );
+    return shown("key-unreadable", "warning", "Sync needs access");
   }
   if (problem === "offline" && waited) {
-    return folderIndicator(
-      lastSynced === null ? "offline-never-synced" : "offline",
-      "offline",
-      "moon-offline",
-      `Can't reach ${named}`,
-      synced,
-      [{ label: "Try again", command: "syncNow" }]
-    );
+    let state = lastSynced === null ? "offline-never-synced" : "offline";
+    let title = `Can't reach ${named}`;
+    if (HELPER_CAUSES.has(folder?.cause)) {
+      state = "helper-failed";
+      title = "Sval's sync helper isn't responding";
+    }
+    return indicator(state, "offline", "moon-offline", title, title);
   }
   if (!firstPassDone) {
-    return indicator(
-      "syncing",
-      "syncing",
-      "moon-syncing",
-      "",
-      "Syncing…",
-      "Syncing…"
-    );
+    return indicator("syncing", "syncing", "moon-syncing", "", "Syncing…");
   }
   const text = lastSyncedText(lastSynced, now);
-  return indicator("synced", "synced", "moon", "", text, text);
+  return indicator("synced", "synced", "moon", "", text);
 }
 
 /** Settings' title for the key store's state, on each platform. */
@@ -4162,7 +4111,7 @@ function pageFor(input) {
       state: "critical",
       tone: "problem",
       icon: shown.icon,
-      title: shown.label,
+      title: shown.title,
       primary: { label: "Show details", command: "showCritical" },
     };
   }
@@ -4238,7 +4187,7 @@ function pageFor(input) {
       const stay = `Your Workspaces stay on ${computer}.`;
       Object.assign(page, {
         tone: "waiting",
-        title: shown.label,
+        title: shown.title,
         detail:
           shown.state === "offline"
             ? `${lastSyncedSentence}${stay} ` +
@@ -4249,10 +4198,21 @@ function pageFor(input) {
       });
       break;
     }
+    case "helper-failed":
+      Object.assign(page, {
+        tone: "waiting",
+        title: shown.title,
+        detail:
+          `${lastSyncedSentence}Your Workspaces stay on ${computer} while ` +
+          "Sval keeps trying.",
+        reveal: false,
+        primary: act("Try again", "syncNow"),
+      });
+      break;
     case "folder-missing":
       Object.assign(page, {
         tone: "problem",
-        title: shown.label,
+        title: shown.title,
         detail:
           lastSyncedSentence +
           `Connect the drive that holds ${name}, or select Change… to ` +
@@ -4264,7 +4224,7 @@ function pageFor(input) {
     case "folder-gone":
       Object.assign(page, {
         tone: "problem",
-        title: shown.label,
+        title: shown.title,
         detail:
           `${lastSyncedSentence}If you moved ${name}, choose the folder in ` +
           `the new place. Otherwise, set up ${name} again.`,
@@ -4372,7 +4332,7 @@ function pageFor(input) {
     case "newer-schema":
       Object.assign(page, {
         tone: "problem",
-        title: shown.label,
+        title: shown.title,
         detail: shown.detail,
         primary: act("Check for updates…", "checkForUpdate"),
         secondary: [syncNow],
@@ -4381,7 +4341,7 @@ function pageFor(input) {
     case "clock-harm":
       Object.assign(page, {
         tone: "problem",
-        title: shown.label,
+        title: shown.title,
         detail: shown.detail,
         primary: syncNow,
       });

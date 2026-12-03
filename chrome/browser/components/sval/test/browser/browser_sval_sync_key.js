@@ -51,18 +51,16 @@ function secretsFile() {
 }
 
 /**
- * The sync row a window's panel draws: the indicator, its label and the
- * buttons its state offers.
+ * The sync row a window's panel draws: the indicator and its label.
  *
  * @param {Window} win
- * @returns {{indicator: Element, syncLabel: Element, syncActions: Element}}
+ * @returns {{indicator: Element, syncLabel: Element}}
  */
 function syncRowOf(win) {
   const doc = win.document;
   return {
     indicator: doc.querySelector(".sval-sync-indicator"),
     syncLabel: doc.querySelector(".sval-sync-label"),
-    syncActions: doc.querySelector(".sval-sync-actions"),
   };
 }
 
@@ -146,12 +144,13 @@ add_task(async function a_missing_key_is_named_and_pairing_restores_it() {
   const { win, panel, ourKey, peer, storedKey } = await startingWithoutTheKey();
   Assert.ok(panel.engine, "sval started");
   Assert.ok(SvalWindowWorkspace.of(win).id, "on a workspace of its own");
-  const { indicator, syncActions } = syncRowOf(win);
+  const { indicator } = syncRowOf(win);
   Assert.equal(indicator.dataset.severity, "error", "the indicator errs");
   Assert.equal(indicator.dataset.state, "key-gone", "and says syncing is off");
-  Assert.ok(
-    syncActions.querySelector('[data-command="pairAgain"]'),
-    "and offers the way back"
+  Assert.equal(
+    indicator.dataset.command,
+    "openSyncSettings",
+    "and opens the way back"
   );
   Assert.ok(
     !(peer.id in panel.nodes),
@@ -163,9 +162,10 @@ add_task(async function a_missing_key_is_named_and_pairing_restores_it() {
   Assert.equal(result.outcome, "adopted", "pairing restored the key");
   Assert.equal(shownReason(result), "joined", "and says so");
   Assert.ok(peer.id in panel.nodes, "showing what the other device has");
-  Assert.ok(
-    !syncActions.querySelector('[data-command="pairAgain"]'),
-    "and the indicator's button is gone"
+  Assert.notEqual(
+    indicator.dataset.state,
+    "key-gone",
+    "and the indicator no longer says sync is off"
   );
   SvalIdentity.forgetCachedValues();
   Assert.deepEqual(
@@ -198,11 +198,12 @@ add_task(async function a_missing_key_never_calls_a_folder_unreachable() {
   Assert.ok(!again.unreachable, "making it again calls it unreachable neither");
   Assert.equal(again.message, null, "and has no line about the folder");
 
-  const { indicator, syncActions } = syncRowOf(win);
+  const { indicator } = syncRowOf(win);
   Assert.equal(indicator.dataset.state, "key-gone", "sync is off");
-  Assert.ok(
-    syncActions.querySelector('[data-command="pairAgain"]'),
-    "with the way back"
+  Assert.equal(
+    indicator.dataset.command,
+    "openSyncSettings",
+    "which opens the way back"
   );
 });
 
@@ -352,21 +353,24 @@ add_task(async function an_unreadable_key_is_tried_again_without_a_restart() {
   const { win, panel, peer } = await startingWithoutTheKey({
     refusing: true,
   });
-  const { indicator, syncActions } = syncRowOf(win);
+  const { indicator } = syncRowOf(win);
   Assert.equal(
     indicator.dataset.state,
     "key-unreadable",
     "the indicator says sync needs access while the store refuses"
   );
-  const retry = syncActions.querySelector('[data-command="retrySyncKey"]');
-  Assert.ok(retry, "and the panel offers to try again");
+  Assert.equal(
+    indicator.dataset.command,
+    "openSyncSettings",
+    "which opens Settings › Sync"
+  );
   Assert.ok(!(peer.id in panel.nodes), "nothing is read meanwhile");
 
   delete SvalSecretStore._store().failing.asyncGetRecoveryPhrase;
   // One helper at a time: a request still running from before would answer
   // Try again's shared step "busy", and the step waits for the next poll.
   await within(SvalSharedFolder._whenIdle(), 45_000, "the helper's exit");
-  retry.click();
+  panel.run("retrySyncKey");
   await TestUtils.waitForCondition(
     () => peer.id in panel.nodes,
     "Try again brought the folder in"

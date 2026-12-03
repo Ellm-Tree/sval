@@ -364,7 +364,7 @@ function indicatorFor(report, now) {
     window: "normal",
     sharing: true,
     firstPassDone: true,
-    folder: { problem: report.sharedReason, failures: 0 },
+    folder: { problem: report.sharedReason, since: null },
     lastSynced: now,
     keyState: "present",
     platform: AppConstants.platform,

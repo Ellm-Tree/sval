@@ -1105,7 +1105,7 @@
     async _sendReport(button, text) {
       const shown = profilePanel()?.syncIndicator();
       const state = shown
-        ? [shown.severity, shown.label].filter(Boolean).join(", ")
+        ? [shown.severity, shown.title].filter(Boolean).join(", ")
         : lazy.SvalPanelModel.ON_THIS_DEVICE_ONLY;
       await lazy.SvalFeedbackForm.report(
         button,

@@ -3513,10 +3513,9 @@ browser[sval-agent-layer] {
 /*
  * The sync indicator (messages spec §3, §9.1, §9.2): a pill holding the
  * moon in a 24px slot and, when the state has one, its label, then the
- * buttons the state asks for at the row's end, wrapping to a row of their
- * own when the label's row is full. A state whose detail the footer shows
- * (spec §3) puts the detail and then its buttons on lines of their own,
- * each starting under the label. The icons use `context-fill`, which
+ * dismiss button a state may have at the row's end. The row stays one line:
+ * the label shortens with an ellipsis, and the tooltip holds it whole. The
+ * icons use `context-fill`, which
  * resolves only in an image painted with `-moz-context-properties`, so the
  * moon and badges are background images filled with the ink.
  */
@@ -3530,7 +3529,7 @@ browser[sval-agent-layer] {
   flex: 1;
   min-width: 0;
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   gap: 7px;
 
@@ -3571,7 +3570,7 @@ browser[sval-agent-layer] {
 
 .sval-sync-indicator {
   appearance: none;
-  flex: none;
+  flex: 0 1 auto;
   min-width: 28px;
   max-width: 100%;
   height: 28px;
@@ -3588,7 +3587,6 @@ browser[sval-agent-layer] {
   font-size: 13px;
   line-height: 16px;
   font-weight: 500;
-  cursor: pointer;
 
   &:has(> .sval-sync-label:not(:empty)) {
     padding: 0 10px 0 3px;
@@ -3706,32 +3704,11 @@ browser[sval-agent-layer] {
 .sval-sync-actions {
   flex: none;
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   gap: 7px;
   margin-inline-start: auto;
 
   &:empty {
-    display: none;
-  }
-}
-
-/* The label's offset in the pill: its start padding, the moon's slot and
- * the label's margin. */
-.sval-sync-detail,
-.sval-sync-row:has(> .sval-sync-detail:not([hidden])) > .sval-sync-actions {
-  flex: 0 0 100%;
-  box-sizing: border-box;
-  margin: 0;
-  padding-inline-start: calc(3px + 24px + 7px);
-}
-
-.sval-sync-detail {
-  font-size: 12px;
-  line-height: 16px;
-  color: color-mix(in srgb, currentColor 80%, transparent);
-
-  &[hidden] {
     display: none;
   }
 }
@@ -3947,7 +3924,6 @@ browser[sval-agent-layer] {
   .sval-switcher::after,
   .sval-favorites::after,
   .sval-sync-label,
-  .sval-sync-detail,
   .sval-sync-actions {
     display: none;
   }

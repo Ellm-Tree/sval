@@ -4157,19 +4157,19 @@ function assertOnlyPageControls(ui, { primary, secondary = [], shown }) {
 }
 
 /**
- * Counts the folder outage in progress as the steps in a row the footer
- * waits for before it shows one, as a step retried in the
- * background would, and has every window and page redraw for it.
+ * Dates the folder outage in progress back to when the footer shows one, as
+ * the background steps of a long outage would, and has every window and
+ * page redraw for it.
  */
 function outageRepeats() {
-  const { FOLDER_UNAVAILABLE_AFTER_STEPS } = ChromeUtils.importESModule(
+  const { FOLDER_NOTICE_AFTER_MS } = ChromeUtils.importESModule(
     "moz-src:///browser/components/sval/SvalPanelModel.sys.mjs"
   );
   const state = SvalPanel.syncState;
-  Assert.greater(state.failedSteps, 0, "the folder is away");
-  state.failedSteps = Math.max(
-    state.failedSteps,
-    FOLDER_UNAVAILABLE_AFTER_STEPS
+  Assert.notEqual(state.unreachableSince, null, "the folder is away");
+  state.unreachableSince = Math.min(
+    state.unreachableSince,
+    Date.now() - FOLDER_NOTICE_AFTER_MS
   );
   SvalPanel._drawSyncState();
 }

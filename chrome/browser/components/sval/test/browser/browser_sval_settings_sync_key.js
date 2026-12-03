@@ -458,9 +458,10 @@ add_task(async function another_keys_workspaces_found_later_are_offered() {
     "unpaired-device",
     "the indicator says so"
   );
-  Assert.ok(
-    syncActions.querySelector('[data-command="pairAgain"]'),
-    "with the way to sync with them"
+  Assert.equal(
+    indicator.dataset.command,
+    "openSyncSettings",
+    "and opens Settings › Sync"
   );
 
   syncActions.querySelector('[data-command="dismissOtherWorkspaces"]').click();
@@ -840,7 +841,7 @@ add_task(async function send_report_opens_the_form_from_settings() {
   const indicator = failed.SvalPanel.syncIndicator();
   Assert.ok(
     indicator &&
-      [indicator.severity, indicator.label]
+      [indicator.severity, indicator.title]
         .filter(Boolean)
         .every(part => parts.context.textContent.includes(part)),
     "the form has the sync state as its context"

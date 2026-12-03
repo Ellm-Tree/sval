@@ -6,6 +6,9 @@
 const { SvalSyncState } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalSyncState.sys.mjs"
 );
+const SvalPanelModel = ChromeUtils.importESModule(
+  "moz-src:///browser/components/sval/SvalPanelModel.sys.mjs"
+);
 
 /**
  * What `SvalSyncState` asks of an engine: its three kinds of listener, which
@@ -66,21 +69,23 @@ function away(failures, more = {}) {
   };
 }
 
-add_task(function an_outage_counts_the_steps_in_a_row() {
+add_task(function an_outage_keeps_when_it_began() {
   const engine = engineStub();
   const state = SvalSyncState.of(engine);
+  const before = Date.now();
   engine.step(away(1, { sharedReason: "gone", sharedCause: "missing" }));
-  Assert.equal(state.failedSteps, 1, "the outage began");
+  const began = state.unreachableSince;
+  Assert.greaterOrEqual(began, before, "the outage began");
   Assert.equal(state.folderProblem, "gone");
   Assert.equal(state.folderCause, "missing", "with the helper's reason");
   engine.step(away(2, { sharedReason: "gone", sharedCause: "missing" }));
-  Assert.equal(state.failedSteps, 2, "and goes on");
+  Assert.equal(state.unreachableSince, began, "and goes on from then");
 
   engine.step({ shared: "unknown", sharedRan: true });
   Assert.equal(state.folderState, "unreachable", "no answer changes nothing");
 
   engine.step({ shared: "reached", sharedRan: true, sharedFailures: 0 });
-  Assert.equal(state.failedSteps, 0, "an answer ends it");
+  Assert.equal(state.unreachableSince, null, "an answer ends it");
   Assert.equal(state.folderProblem, null);
   Assert.equal(state.folderCause, null);
 });
@@ -95,7 +100,7 @@ add_task(function a_step_someone_waited_on_answers_at_once() {
   engine.step(away(2));
   engine.pass(away(2));
   Assert.ok(state.failureAsked, "a pass someone waited on is an answer");
-  Assert.equal(state.failedSteps, 2, "each step counted once");
+  Assert.notEqual(state.unreachableSince, null, "the outage goes on");
 
   engine.step({ shared: "reached", sharedRan: true, sharedFailures: 0 });
   Assert.ok(!state.failureAsked, "until the folder answers");
@@ -106,7 +111,7 @@ add_task(function an_unreadable_own_file_is_no_outage() {
   const state = SvalSyncState.of(engine);
   engine.pass(away(0, { sharedReason: "own-file" }));
   Assert.equal(state.folderState, "unreachable");
-  Assert.equal(state.failedSteps, 0, "the folder answered");
+  Assert.equal(state.unreachableSince, null, "the folder answered");
   Assert.ok(!state.failureAsked, "so nothing is asked about");
 });
 
@@ -208,7 +213,7 @@ add_task(function a_state_made_between_steps_takes_the_engines_answer() {
   engine.pass(away(2, { sharedRan: false, sharedReason: "gone" }));
   Assert.equal(state.folderState, "unreachable");
   Assert.equal(state.folderProblem, "gone");
-  Assert.equal(state.failedSteps, 2, "and how long the outage is");
+  Assert.notEqual(state.unreachableSince, null, "and that an outage is on");
   Assert.ok(!state.failureAsked, "which nobody waited on");
 });
 
@@ -224,6 +229,49 @@ add_task(function leaving_the_folder_forgets_its_answer() {
   engine.pass({ shared: "none", sharedRan: false });
   Assert.equal(state.folderState, "none", "as a pass with no folder does");
   Assert.equal(state.lastSynced, null);
+});
+
+/**
+ * Clock costs make one run until thirty minutes pass without one, and a
+ * pass with no step of its own adds nothing.
+ */
+add_task(function clock_costs_make_a_run() {
+  const engine = engineStub();
+  const state = SvalSyncState.of(engine);
+  const cost = devices => ({
+    shared: "reached",
+    sharedRan: true,
+    harmedByClock: devices,
+  });
+  engine.step(cost([]));
+  Assert.equal(state.clockHarm, null, "no cost, no run");
+  engine.step(cost(["aa"]));
+  const run = state.clockHarm;
+  Assert.deepEqual(run.devices, ["aa"], "a cost starts one");
+  Assert.equal(run.first, run.last);
+  engine.step(cost([]));
+  Assert.deepEqual(
+    state.clockHarm,
+    run,
+    "a step that merged nothing ends none"
+  );
+  engine.pass({ shared: "reached", sharedRan: false, harmedByClock: ["bb"] });
+  Assert.deepEqual(state.clockHarm.devices, ["aa"], "nor adds a pass's");
+  engine.step(cost(["bb", "aa"]));
+  Assert.deepEqual(state.clockHarm.devices, ["aa", "bb"], "each device once");
+  Assert.equal(state.clockHarm.first, run.first, "from the first cost");
+
+  state.clockHarm = {
+    ...state.clockHarm,
+    first: 0,
+    last: Date.now() - SvalPanelModel.CLOCK_HARM_NOTICE_AFTER_MS,
+  };
+  engine.step(cost([]));
+  Assert.equal(state.clockHarm, null, "thirty minutes with none end it");
+  state.leftFolder();
+  engine.step(cost(["cc"]));
+  state.leftFolder();
+  Assert.equal(state.clockHarm, null, "and so does leaving the folder");
 });
 
 add_task(function a_pass_that_saves_ends_a_failure() {

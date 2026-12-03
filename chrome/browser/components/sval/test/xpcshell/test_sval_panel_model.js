@@ -46,13 +46,16 @@ add_task(function a_save_failure_is_said_when_it_repeats() {
 
 const NOW = 1_700_000_000_000;
 
+/** When an outage the footer says began: long enough ago to show. */
+const AWAY = NOW - SvalPanelModel.FOLDER_NOTICE_AFTER_MS;
+
 // A healthy, shared, normal window. A task overrides what it is about.
 function indicatorFor(overrides = {}) {
   return SvalPanelModel.syncIndicator({
     window: "normal",
     sharing: true,
     firstPassDone: true,
-    folder: { problem: null, failures: 0 },
+    folder: { problem: null, since: null },
     lastSynced: NOW - 5000,
     keyState: "present",
     platform: "macosx",
@@ -76,17 +79,49 @@ const FOLDER_NAME = "Folder Test";
  * @returns {object}
  */
 function shape(got) {
-  const { state, severity, icon, label, tooltip, detail, actions } = got;
+  const { state, severity, icon, label, tooltip, actions } = got;
   return {
     state,
     severity,
     icon,
-    said: { label: !!label, tooltip: !!tooltip, detail: !!detail },
+    said: { label: !!label, tooltip: !!tooltip },
     commands: actions.map(action => action.command),
   };
 }
 
 const LONG_AGO = NOW - 10 * 60 * 1000;
+
+/**
+ * A state that needs the user shows one of three labels and no button of its
+ * own: the indicator's click opens Settings › Sync, where the state is said
+ * in full.
+ *
+ * @param {object} got An indicator from syncIndicator.
+ * @param {string} state
+ * @param {string} severity
+ * @param {object} [options]
+ * @param {boolean} [options.dismissible]
+ */
+function assertFooterProblem(
+  got,
+  state,
+  severity,
+  { dismissible = false } = {}
+) {
+  Assert.deepEqual(
+    shape(got),
+    {
+      state,
+      severity,
+      icon: `moon-${severity}`,
+      said: { label: true, tooltip: true },
+      commands: dismissible ? ["dismissOtherWorkspaces"] : [],
+    },
+    state
+  );
+  Assert.equal(got.tooltip, got.label, `${state}: the tooltip is the label`);
+  Assert.equal(got.dismissible, dismissible, `${state}: dismissible`);
+}
 
 add_task(function no_folder_draws_nothing() {
   Assert.equal(indicatorFor({ sharing: false }), null);
@@ -98,7 +133,7 @@ add_task(function synced() {
     state: "synced",
     severity: "synced",
     icon: "moon",
-    said: { label: false, tooltip: true, detail: true },
+    said: { label: false, tooltip: true },
     commands: [],
   });
   Assert.equal(
@@ -106,87 +141,106 @@ add_task(function synced() {
     SvalPanelModel.lastSyncedText(NOW - 5000, NOW),
     "the tooltip is how long ago the last sync was"
   );
-  Assert.equal(got.detail, got.tooltip);
 });
 
 add_task(function first_pass_syncs() {
-  const got = indicatorFor({ firstPassDone: false });
-  Assert.deepEqual(shape(got), {
+  Assert.deepEqual(shape(indicatorFor({ firstPassDone: false })), {
     state: "syncing",
     severity: "syncing",
     icon: "moon-syncing",
-    said: { label: false, tooltip: true, detail: true },
+    said: { label: false, tooltip: true },
     commands: [],
   });
-  Assert.equal(got.detail, got.tooltip);
+});
+
+/**
+ * Every problem the footer shows is one of three kinds: the label names the
+ * kind, and three labels cover every state.
+ */
+add_task(function problems_fall_in_three_kinds() {
+  const kinds = {
+    "Sync stopped": [
+      { keyState: "missing", keySealed: true },
+      { keyState: "missing" },
+      { keyState: "none" },
+      { keyState: "unreadable" },
+      { newerSchema: ["iPhone"] },
+      { newerSchemaOwn: true },
+      { folder: { problem: "too-large", since: NOW } },
+    ],
+    "Can't reach sync folder": [
+      { folder: { problem: "gone", cause: "missing", since: NOW } },
+      { folder: { problem: "gone", cause: "no-sval-dir", since: NOW } },
+      { folder: { problem: "denied", since: NOW } },
+      { folder: { problem: "sign-in", since: NOW } },
+      { folder: { problem: "offline", since: AWAY } },
+      { folder: { problem: "offline", since: AWAY }, lastSynced: null },
+      {
+        folder: { problem: "offline", cause: "helper-failed", since: AWAY },
+      },
+    ],
+    "Check your devices": [
+      { unpairedDevice: true },
+      { harmedByClock: ["iPhone"] },
+    ],
+  };
+  const labels = new Set();
+  for (const [kind, states] of Object.entries(kinds)) {
+    const shown = new Set();
+    for (const overrides of states) {
+      const got = indicatorFor(overrides);
+      shown.add(got.label);
+      labels.add(got.label);
+      Assert.ok(got.title, `${got.state}: Settings has a title for it`);
+    }
+    Assert.equal(shown.size, 1, `${kind}: one label`);
+  }
+  Assert.equal(labels.size, 3, "three labels in all");
 });
 
 add_task(function folder_offline() {
   const got = indicatorFor({
-    folder: { problem: "offline", failures: 2 },
+    folder: { problem: "offline", since: AWAY },
     lastSynced: LONG_AGO,
   });
-  Assert.deepEqual(shape(got), {
-    state: "offline",
-    severity: "offline",
-    icon: "moon-offline",
-    said: { label: true, tooltip: true, detail: true },
-    commands: ["syncNow"],
-  });
-  Assert.stringContains(got.label, FOLDER_NAME, "the label names the folder");
+  assertFooterProblem(got, "offline", "offline");
   Assert.equal(
-    got.detail,
-    SvalPanelModel.lastSyncedLabel(LONG_AGO, NOW),
-    "and the line under it says how long ago the last sync was"
+    indicatorFor({
+      folder: { problem: "offline", since: AWAY },
+      lastSynced: null,
+    }).state,
+    "offline-never-synced"
   );
-  Assert.ok(got.detailShown, "in the footer");
-});
-
-add_task(function offline_before_any_sync_says_so() {
-  const got = indicatorFor({
-    folder: { problem: "offline", failures: 2 },
-    lastSynced: null,
-  });
-  Assert.equal(got.severity, "offline");
-  Assert.equal(got.state, "offline-never-synced");
-  Assert.equal(
-    got.label,
-    indicatorFor({ folder: { problem: "offline", failures: 2 } }).label,
-    "the label is the offline one"
-  );
-  Assert.equal(got.detail, "", "with no time, since there has been no sync");
-  Assert.ok(!got.detailShown);
 });
 
 /**
- * One step that fails to reach a folder that is there is a blip, and the
- * second in a row shows.
+ * A folder that is there and doesn't answer shows once it has gone unreached
+ * for thirty minutes.
  */
-add_task(function offline_shows_on_the_second_failed_step() {
-  const { FOLDER_UNAVAILABLE_AFTER_STEPS } = SvalPanelModel;
-  Assert.equal(FOLDER_UNAVAILABLE_AFTER_STEPS, 2);
-  const once = { problem: "offline", failures: 1 };
+add_task(function offline_shows_after_thirty_minutes() {
+  const { FOLDER_NOTICE_AFTER_MS } = SvalPanelModel;
+  Assert.equal(FOLDER_NOTICE_AFTER_MS, 30 * 60 * 1000);
+  const soon = { problem: "offline", since: NOW - FOLDER_NOTICE_AFTER_MS + 1 };
   Assert.equal(
-    indicatorFor({ folder: once }).severity,
+    indicatorFor({ folder: soon }).severity,
     "synced",
-    "one failed step is not shown"
+    "a shorter outage is not shown"
   );
   Assert.equal(
-    indicatorFor({ folder: once, firstPassDone: false }).severity,
+    indicatorFor({ folder: soon, firstPassDone: false }).severity,
     "syncing",
     "nor on the first pass"
   );
-  const twice = indicatorFor({
-    folder: { problem: "offline", failures: 2 },
-    lastSynced: 42,
-  });
-  Assert.equal(twice.severity, "offline", "the second is");
-  Assert.equal(twice.state, "offline");
+  Assert.equal(
+    indicatorFor({ folder: { problem: "offline", since: AWAY } }).state,
+    "offline",
+    "thirty minutes is"
+  );
 });
 
 add_task(function a_pass_someone_waited_on_shows_at_once() {
   const got = indicatorFor({
-    folder: { problem: "offline", failures: 1, asked: true },
+    folder: { problem: "offline", since: NOW, asked: true },
   });
   Assert.equal(
     got.state,
@@ -198,70 +252,59 @@ add_task(function a_pass_someone_waited_on_shows_at_once() {
 /** A missing folder is no blip: a retry finds the same. */
 add_task(function a_missing_folder_shows_on_the_first_step() {
   const got = indicatorFor({
-    folder: { problem: "gone", cause: "missing", failures: 1 },
+    folder: { problem: "gone", cause: "missing", since: NOW },
     firstPassDone: false,
   });
-  Assert.deepEqual(shape(got), {
-    state: "folder-missing",
-    severity: "warning",
-    icon: "moon-warning",
-    said: { label: true, tooltip: true, detail: true },
-    commands: ["syncNow", "changeLocation"],
-  });
-  Assert.stringContains(got.label, FOLDER_NAME, "the label names the folder");
-  Assert.equal(
-    got.detail,
-    SvalPanelModel.lastSyncedLabel(NOW - 5000, NOW),
-    "and says when it last synced"
-  );
-  Assert.ok(got.detailShown, "under the label");
+  assertFooterProblem(got, "folder-missing", "warning");
   Assert.equal(
     indicatorFor({
-      folder: { problem: "gone", cause: "missing", failures: 1 },
-      lastSynced: null,
-    }).detail,
-    "",
-    "a folder never synced gives no time"
-  );
-  Assert.equal(
-    indicatorFor({
-      folder: { problem: "gone", cause: "not-a-directory", failures: 1 },
+      folder: { problem: "gone", cause: "not-a-directory", since: NOW },
     }).state,
     "folder-missing",
     "as is a path that is no folder"
   );
   Assert.equal(
-    indicatorFor({ folder: { problem: "gone", cause: null, failures: 0 } })
+    indicatorFor({ folder: { problem: "gone", cause: null, since: null } })
       .state,
     "synced",
     "and a folder that answers shows nothing"
   );
-});
-
-add_task(function folder_gone() {
-  const got = indicatorFor({
-    folder: { problem: "gone", cause: "no-sval-dir", failures: 1 },
-  });
-  Assert.deepEqual(shape(got), {
-    state: "folder-gone",
-    severity: "warning",
-    icon: "moon-warning",
-    said: { label: true, tooltip: true, detail: true },
-    commands: ["chooseInUse", "syncNow"],
-  });
-  Assert.stringContains(got.label, FOLDER_NAME, "the label names the folder");
-  Assert.ok(got.detailShown, "with when it last synced under the label");
+  assertFooterProblem(
+    indicatorFor({
+      folder: { problem: "gone", cause: "no-sval-dir", since: NOW },
+    }),
+    "folder-gone",
+    "warning"
+  );
 });
 
 /**
- * One state, one wording: the footer's label for a folder's state is the
- * Sync card's title, with the same last-synced line.
+ * A helper that failed, or whose turn never came, asked the folder nothing,
+ * so Settings says so in place of the folder being unreachable.
+ */
+add_task(function a_helper_failure_is_its_own_state() {
+  for (const cause of ["helper-failed", "busy"]) {
+    const got = indicatorFor({
+      folder: { problem: "offline", cause, since: AWAY },
+    });
+    assertFooterProblem(got, "helper-failed", "offline");
+    Assert.notEqual(
+      got.title,
+      indicatorFor({ folder: { problem: "offline", since: AWAY } }).title,
+      `${cause}: Settings says something else`
+    );
+  }
+});
+
+/**
+ * One state, one wording: the Sync card's title for a folder's state is the
+ * indicator's title.
  */
 add_task(function the_footer_and_the_page_say_one_thing() {
   for (const folder of [
-    { problem: "gone", cause: "missing", failures: 1 },
-    { problem: "gone", cause: "no-sval-dir", failures: 1 },
-    { problem: "offline", failures: 2 },
+    { problem: "gone", cause: "missing", since: NOW },
+    { problem: "gone", cause: "no-sval-dir", since: NOW },
+    { problem: "offline", since: AWAY },
   ]) {
     const footer = indicatorFor({
       folder,
@@ -269,58 +312,32 @@ add_task(function the_footer_and_the_page_say_one_thing() {
     });
     const page = pageFor({ folder });
     Assert.equal(page.state, footer.state, footer.state);
-    Assert.equal(page.title, footer.label, `${footer.state}: one wording`);
-    Assert.stringContains(
-      page.detail,
-      footer.detail,
-      `${footer.state}: one last-synced line`
-    );
+    Assert.equal(page.title, footer.title, `${footer.state}: one wording`);
   }
 });
 
 add_task(function folder_denied_shows_at_once() {
-  const got = indicatorFor({ folder: { problem: "denied", failures: 1 } });
-  Assert.deepEqual(shape(got), {
-    state: "folder-denied",
-    severity: "warning",
-    icon: "moon-warning",
-    said: { label: true, tooltip: true, detail: false },
-    commands: ["changeLocation"],
-  });
-  Assert.equal(got.tooltip, got.label);
+  assertFooterProblem(
+    indicatorFor({ folder: { problem: "denied", since: NOW } }),
+    "folder-denied",
+    "warning"
+  );
 });
 
 add_task(function unpaired_device() {
-  const got = indicatorFor({ unpairedDevice: true });
-  Assert.deepEqual(shape(got), {
-    state: "unpaired-device",
-    severity: "warning",
-    icon: "moon-warning",
-    said: { label: true, tooltip: true, detail: true },
-    commands: ["pairAgain", "dismissOtherWorkspaces"],
-  });
-  Assert.equal(got.detail, got.tooltip);
-  Assert.ok(got.dismissible);
-  Assert.ok(!indicatorFor().dismissible, "only the unpaired state dismisses");
-  Assert.ok(got.detailShown, "the footer shows its detail");
-  Assert.ok(
-    !indicatorFor({ keyState: "missing" }).detailShown,
-    "and another state's stays in its tooltip"
+  assertFooterProblem(
+    indicatorFor({ unpairedDevice: true }),
+    "unpaired-device",
+    "warning",
+    { dismissible: true }
   );
+  Assert.ok(!indicatorFor().dismissible, "only the unpaired state dismisses");
 });
 
 add_task(function newer_schema() {
   const got = indicatorFor({ newerSchema: ["iPhone"] });
-  Assert.deepEqual(shape(got), {
-    state: "newer-schema",
-    severity: "warning",
-    icon: "moon-warning",
-    said: { label: true, tooltip: true, detail: true },
-    commands: ["checkForUpdate"],
-  });
-  Assert.equal(got.detail, got.tooltip);
-  Assert.ok(got.detail.includes("iPhone"), "the detail names the device");
-  Assert.ok(got.detailShown, "the footer shows its detail");
+  assertFooterProblem(got, "newer-schema", "warning");
+  Assert.ok(got.detail.includes("iPhone"), "Settings names the device");
   Assert.ok(
     !indicatorFor({ newerSchema: [null] }).detail.includes("null"),
     "a device with no name yet is described"
@@ -347,21 +364,12 @@ add_task(function a_clock_that_cost_something_warns_with_a_reading() {
     harmedByClock: ["Work Laptop"],
     hasReading: true,
   });
-  Assert.deepEqual(shape(got), {
-    state: "clock-harm",
-    severity: "warning",
-    icon: "moon-warning",
-    said: { label: true, tooltip: true, detail: true },
-    commands: [],
-  });
-  Assert.ok(got.detailShown, "the footer shows its detail");
-  Assert.ok(got.detail.includes("Work Laptop"), "naming the device");
+  assertFooterProblem(got, "clock-harm", "warning");
+  Assert.ok(got.detail.includes("Work Laptop"), "Settings names the device");
   for (const names of [[null], ["A", "B"], ["A", null]]) {
-    Assert.equal(
-      indicatorFor({ harmedByClock: names }).state,
-      "clock-harm",
-      `${names.length} devices`
-    );
+    const each = indicatorFor({ harmedByClock: names });
+    Assert.equal(each.state, "clock-harm", `${names.length} devices`);
+    Assert.ok(!each.detail.includes("null"), "an unnamed device is described");
   }
   Assert.equal(
     indicatorFor({ harmedByClock: ["Work Laptop"], hasReading: false }).state,
@@ -370,106 +378,50 @@ add_task(function a_clock_that_cost_something_warns_with_a_reading() {
   );
 });
 
-add_task(function key_access_wording_follows_the_platform() {
-  const got = {};
-  for (const platform of ["macosx", "linux", "win"]) {
-    got[platform] = indicatorFor({ keyState: "unreadable", platform });
-    Assert.deepEqual(
-      shape(got[platform]),
-      {
-        state: "key-unreadable",
-        severity: "warning",
-        icon: "moon-warning",
-        said: { label: true, tooltip: true, detail: true },
-        commands: ["retrySyncKey"],
-      },
-      platform
-    );
-  }
-  const details = Object.values(got).map(each => each.detail);
-  Assert.equal(new Set(details).size, 3, "each platform has its own detail");
-  Assert.equal(
-    got.linux.actions[0].label,
-    got.macosx.actions[0].label,
-    "macOS and Linux offer the same button"
-  );
-  Assert.notEqual(
-    got.win.actions[0].label,
-    got.macosx.actions[0].label,
-    "Windows, with no access to allow, offers another"
-  );
-
-  const unknown = indicatorFor({ keyState: "unreadable", platform: "freebsd" });
-  Assert.equal(
-    unknown.tooltip,
-    got.linux.tooltip,
-    "a platform with no wording of its own gets the Linux sentence"
-  );
-  Assert.deepEqual(
-    unknown.actions,
-    got.linux.actions,
-    "and the button that is not Windows's"
-  );
-});
-
-add_task(function folder_too_large() {
-  const got = indicatorFor({ folder: { problem: "too-large", failures: 1 } });
-  Assert.deepEqual(shape(got), {
-    state: "too-large",
-    severity: "error",
-    icon: "moon-error",
-    said: { label: true, tooltip: true, detail: true },
-    commands: ["openStorageSettings"],
-  });
-  Assert.equal(got.detail, got.tooltip);
-});
-
-add_task(function sync_key_gone() {
-  for (const keyState of ["missing", "different"]) {
-    const got = indicatorFor({ keyState });
-    Assert.deepEqual(
-      shape(got),
-      {
-        state: "key-gone",
-        severity: "error",
-        icon: "moon-error",
-        said: { label: true, tooltip: true, detail: true },
-        commands: ["pairAgain"],
-      },
-      keyState
-    );
-    Assert.equal(got.detail, got.tooltip, keyState);
-  }
-});
-
-add_task(function sync_key_store_refusing_keys() {
-  const got = indicatorFor({ keyState: "missing", keySealed: true });
-  Assert.deepEqual(shape(got), {
-    state: "key-sealed",
-    severity: "error",
-    icon: "moon-error",
-    said: { label: true, tooltip: true, detail: true },
-    commands: [],
-  });
-  const line = SvalPanelModel.pairingLine(
-    { adopted: false, failure: "key-sealed" },
-    "macosx",
-    "Setup"
-  );
-  Assert.deepEqual(lineShape(line), {
-    status: "error",
-    reason: "key-sealed",
-    said: true,
-    command: null,
-  });
+/**
+ * Clocks set ahead show once they have cost this device changes for thirty
+ * minutes, and a run of costs ends after thirty minutes without one.
+ */
+add_task(function a_clock_cost_shows_once_it_lasts() {
+  const { showsClockHarm, CLOCK_HARM_NOTICE_AFTER_MS: LIMIT } = SvalPanelModel;
+  Assert.equal(LIMIT, 30 * 60 * 1000);
+  Assert.ok(!showsClockHarm(null, NOW), "no run");
   Assert.ok(
-    line.text.endsWith(got.detail),
-    "the line says what the indicator says"
+    !showsClockHarm({ first: NOW - LIMIT + 1, last: NOW }, NOW),
+    "a shorter run"
+  );
+  Assert.ok(showsClockHarm({ first: NOW - LIMIT, last: NOW }, NOW), "a run");
+  Assert.ok(
+    !showsClockHarm({ first: NOW - 2 * LIMIT, last: NOW - LIMIT }, NOW),
+    "a run that ended"
+  );
+});
+
+add_task(function key_states_show_sync_stopped() {
+  for (const platform of ["macosx", "linux", "win", "freebsd"]) {
+    assertFooterProblem(
+      indicatorFor({ keyState: "unreadable", platform }),
+      "key-unreadable",
+      "warning"
+    );
+  }
+  for (const keyState of ["missing", "different"]) {
+    assertFooterProblem(indicatorFor({ keyState }), "key-gone", "error");
+  }
+  assertFooterProblem(
+    indicatorFor({ keyState: "missing", keySealed: true }),
+    "key-sealed",
+    "error"
+  );
+  assertFooterProblem(
+    indicatorFor({ folder: { problem: "too-large", since: NOW } }),
+    "too-large",
+    "error"
   );
 });
 
 add_task(function windows_that_do_not_sync() {
-  const details = new Set();
+  const tooltips = new Set();
   for (const window of ["private", "automated"]) {
     for (const sharing of [true, false]) {
       const got = indicatorFor({ window, sharing });
@@ -479,16 +431,15 @@ add_task(function windows_that_do_not_sync() {
           state: `${window}-window`,
           severity: "off",
           icon: "moon-off",
-          said: { label: false, tooltip: true, detail: true },
+          said: { label: false, tooltip: true },
           commands: [],
         },
         `${window}, sharing ${sharing}`
       );
-      Assert.equal(got.detail, got.tooltip, `${window}, sharing ${sharing}`);
-      details.add(got.detail);
+      tooltips.add(got.tooltip);
     }
   }
-  Assert.equal(details.size, 2, "each kind of window has its own detail");
+  Assert.equal(tooltips.size, 2, "each kind of window has its own tooltip");
 });
 
 /**
@@ -496,14 +447,7 @@ add_task(function windows_that_do_not_sync() {
  * anything about the folder, so the indicator says what will.
  */
 add_task(function a_folder_with_no_key_waits_for_one() {
-  const got = indicatorFor({ keyState: "none" });
-  Assert.deepEqual(shape(got), {
-    state: "joining",
-    severity: "warning",
-    icon: "moon-warning",
-    said: { label: true, tooltip: true, detail: true },
-    commands: ["pairAgain"],
-  });
+  assertFooterProblem(indicatorFor({ keyState: "none" }), "joining", "warning");
   Assert.equal(
     indicatorFor({ keyState: "missing" }).state,
     "key-gone",
@@ -514,11 +458,6 @@ add_task(function a_folder_with_no_key_waits_for_one() {
     null,
     "and with no folder there is nothing to wait for"
   );
-  Assert.equal(
-    indicatorFor({ keyState: "missing" }).actions[0].label,
-    got.actions[0].label,
-    "both name the act that takes a code the same"
-  );
 });
 
 add_task(function critical_dialog_dismissed() {
@@ -528,7 +467,7 @@ add_task(function critical_dialog_dismissed() {
     state: "critical",
     severity: "critical",
     icon: "moon-error",
-    said: { label: true, tooltip: true, detail: false },
+    said: { label: true, tooltip: true },
     commands: [],
   });
   Assert.equal(got.label, title, "the label is the dialog's title");
@@ -536,7 +475,7 @@ add_task(function critical_dialog_dismissed() {
 });
 
 add_task(function the_most_severe_wins() {
-  const offline = { problem: "offline", failures: 2 };
+  const offline = { problem: "offline", since: AWAY };
   const got = indicatorFor({ keyState: "missing", folder: offline });
   Assert.equal(got.severity, "error");
   Assert.equal(got.state, "key-gone");
@@ -564,7 +503,7 @@ add_task(function the_most_severe_wins() {
   const critical = { title: "critical dialog title" };
   for (const more of [
     { keyState: "missing" },
-    { folder: { problem: "too-large", failures: 1 } },
+    { folder: { problem: "too-large", since: NOW } },
     { window: "private" },
     { sharing: false },
   ]) {
@@ -639,16 +578,17 @@ add_task(function pairing_line_for_each_failure() {
       { status: "error", reason: "key-store", said: true, command: "tryAgain" },
       platform
     );
-    Assert.equal(
-      keyStore[platform].action.label,
-      indicatorFor({ keyState: "unreadable", platform }).actions[0].label,
-      `${platform}: the button is the indicator's`
-    );
   }
   Assert.equal(
     new Set(Object.values(keyStore).map(line => line.text)).size,
     3,
     "each platform names its own key store"
+  );
+
+  Assert.deepEqual(
+    lineShape(pairingLine({ adopted: false, failure: "key-sealed" }, "macosx")),
+    { status: "error", reason: "key-sealed", said: true, command: null },
+    "a key the key store refused"
   );
 
   for (const verb of ["Setup", "Restore"]) {
@@ -698,7 +638,7 @@ function pageFor(indicator = {}, page = {}) {
       window: "normal",
       sharing: true,
       firstPassDone: true,
-      folder: { problem: null, failures: 0 },
+      folder: { problem: null, since: null },
       lastSynced: NOW - 5000,
       keyState: "present",
       platform: "macosx",
@@ -748,7 +688,7 @@ function pageShape(got) {
 }
 
 const ADVANCED = ["addDevice", "advanced"];
-const LONG_OFFLINE = { problem: "offline", failures: 2 };
+const LONG_OFFLINE = { problem: "offline", since: AWAY };
 
 add_task(function sync_page_with_no_folder_offers_the_ways_to_sync() {
   for (const got of [
@@ -844,13 +784,13 @@ add_task(function sync_now_answers_in_every_state() {
   Assert.equal(pageFor({ lastSynced: NOW }).state, "synced", "synced");
   Assert.equal(
     pageFor({
-      folder: { problem: "gone", cause: "missing", failures: 1, asked: true },
+      folder: { problem: "gone", cause: "missing", since: NOW, asked: true },
     }).state,
     "folder-missing",
     "missing"
   );
   Assert.equal(
-    pageFor({ folder: { problem: "offline", failures: 1, asked: true } }).state,
+    pageFor({ folder: { problem: "offline", since: NOW, asked: true } }).state,
     "offline",
     "unreachable"
   );
@@ -858,7 +798,7 @@ add_task(function sync_now_answers_in_every_state() {
 
 add_task(function sync_page_offline_waits_as_the_footer_does() {
   Assert.equal(
-    pageFor({ folder: { problem: "offline", failures: 1 } }).state,
+    pageFor({ folder: { problem: "offline", since: NOW } }).state,
     "synced",
     "a blip says nothing, as the footer says nothing"
   );
@@ -893,11 +833,30 @@ add_task(function sync_page_offline_waits_as_the_footer_does() {
   Assert.equal(titles.size, 3, "each way says what it can't reach");
 });
 
+add_task(function sync_page_helper_failure() {
+  Assert.deepEqual(
+    pageShape(
+      pageFor({
+        folder: { problem: "offline", cause: "helper-failed", since: AWAY },
+      })
+    ),
+    {
+      state: "helper-failed",
+      tone: "waiting",
+      said: { title: true, detail: true },
+      via: "folder",
+      shows: ["change", "stop", ...ADVANCED],
+      primary: "syncNow",
+      secondary: [],
+    }
+  );
+});
+
 add_task(function sync_page_folder_problems() {
   Assert.deepEqual(
     pageShape(
       pageFor({
-        folder: { problem: "gone", cause: "no-sval-dir", failures: 1 },
+        folder: { problem: "gone", cause: "no-sval-dir", since: NOW },
       })
     ),
     {
@@ -911,7 +870,7 @@ add_task(function sync_page_folder_problems() {
     }
   );
   const missing = {
-    folder: { problem: "gone", cause: "missing", failures: 1 },
+    folder: { problem: "gone", cause: "missing", since: NOW },
     lastSynced: NOW - 2 * 60 * 60 * 1000,
   };
   Assert.deepEqual(
@@ -939,7 +898,7 @@ add_task(function sync_page_folder_problems() {
     "a folder never synced says no time"
   );
   Assert.deepEqual(
-    pageShape(pageFor({ folder: { problem: "denied", failures: 1 } })),
+    pageShape(pageFor({ folder: { problem: "denied", since: NOW } })),
     {
       state: "folder-denied",
       tone: "problem",
@@ -951,7 +910,7 @@ add_task(function sync_page_folder_problems() {
     }
   );
   Assert.deepEqual(
-    pageShape(pageFor({ folder: { problem: "too-large", failures: 1 } })),
+    pageShape(pageFor({ folder: { problem: "too-large", since: NOW } })),
     {
       state: "too-large",
       tone: "problem",
@@ -965,7 +924,7 @@ add_task(function sync_page_folder_problems() {
 });
 
 add_task(function sync_page_sign_in_is_fixed_where_it_is_kept() {
-  const signIn = { folder: { problem: "sign-in", failures: 1 } };
+  const signIn = { folder: { problem: "sign-in", since: NOW } };
   Assert.deepEqual(pageShape(pageFor(signIn, { sharedRoot: SMB_ROOT })), {
     state: "folder-sign-in",
     tone: "problem",

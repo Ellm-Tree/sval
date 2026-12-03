@@ -235,14 +235,10 @@ add_task(async function a_gone_key_offers_only_the_ways_back() {
     SvalIdentity.SYNC_KEY_STATES.missing
   );
 
-  // The footer's Enter code… opens the page at the same act.
+  // The footer's indicator opens the page, which offers Enter code….
   const shown = SvalPanel.syncIndicator();
   Assert.equal(shown.state, "key-gone");
-  Assert.deepEqual(
-    shown.actions.map(action => action.command),
-    ["pairAgain"],
-    "the footer offers to enter a code"
-  );
+  Assert.deepEqual(shown.actions, [], "the footer has no button of its own");
   const ui = await openSettings("claim");
   await TestUtils.waitForCondition(
     () => ui.view.isShown("sync"),
@@ -253,11 +249,11 @@ add_task(async function a_gone_key_offers_only_the_ways_back() {
     ui.page.document.querySelector('#sval-sync-buttons [type="primary"]');
   Assert.equal(ui.byId("sval-storage").dataset.state, "key-gone");
   Assert.equal(
-    primary()?.textContent,
-    shown.actions[0].label,
-    "the page's way back has the footer's name"
+    primary()?.dataset.command,
+    "enterCode",
+    "the page's way back is Enter code…"
   );
-  // The footer's button opens Enter code's dialog at once, with the field
+  // The page opened at Enter code opens its dialog at once, with the field
   // ready: Sval finds no copy of the key in the folder to join with first.
   const win = ui.page.browsingContext.topChromeWindow;
   let asked = await svalDialogAsking(win, "enter-code");

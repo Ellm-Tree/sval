@@ -966,7 +966,7 @@ var SvalPanel = {
     });
 
     const footer = make("div", { class: "sval-panel-footer sval-edge-below" });
-    // The sync indicator (spec §3) and the buttons its state asks for.
+    // The sync indicator (spec §3) and the dismiss button a state may have.
     // `drawIndicator` fills it, and hides the row with no folder chosen.
     const syncRow = make("div", { class: "sval-sync-row" });
     syncRow.hidden = true;
@@ -983,11 +983,8 @@ var SvalPanel = {
       make("span", { class: "sval-sync-icon", "aria-hidden": "true" }),
       syncLabel
     );
-    // The detail a state shows under its label (`detailShown`).
-    const syncDetail = make("p", { class: "sval-sync-detail" });
-    syncDetail.hidden = true;
     const syncActions = make("span", { class: "sval-sync-actions" });
-    syncRow.append(indicator, syncDetail, syncActions);
+    syncRow.append(indicator, syncActions);
     // Send Feedback (feedback spec §2), across from the indicator and on its
     // own when no folder is chosen.
     const feedback = make("button", {
@@ -1129,7 +1126,6 @@ var SvalPanel = {
       syncRow,
       indicator,
       syncLabel,
-      syncDetail,
       syncActions,
       pins,
     };

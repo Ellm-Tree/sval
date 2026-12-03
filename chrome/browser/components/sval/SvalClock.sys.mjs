@@ -33,6 +33,16 @@ export const SERVER_BACKOFF_PREF = "services.settings.server.backoff";
 /** `NS_WIDGET_WAKE_OBSERVER_TOPIC` (widget/nsIWidget.h). */
 export const WAKE_TOPIC = "wake_notification";
 
+/** `NS_WIDGET_SLEEP_OBSERVER_TOPIC` (widget/nsIWidget.h). */
+export const SLEEP_TOPIC = "sleep_notification";
+
+/**
+ * What `remote-settings.sys.mjs` tells after every poll that succeeded,
+ * having written {@link SKEW_PREF} first. A pref observer hears only a value
+ * that changed, so a poll measuring the same skew is heard here alone.
+ */
+export const POLL_END_TOPIC = "remote-settings:changes-poll-end";
+
 /**
  * The topics that say the network came back, with the data each carries
  * then: `NS_NETWORK_LINK_TOPIC` with `NS_NETWORK_LINK_DATA_UP`
@@ -89,7 +99,9 @@ function readSkew() {
  * the monotonic clock within {@link FOLLOWED_DRIFT_MS} is followed. `ChromeUtils.now` is Gecko's
  * `TimeStamp`, which may not advance while the system sleeps (`TimeStamp.h`),
  * so {@link CorrectedClock#wake} adds the time the wall clock says passed
- * beyond what the monotonic clock counted.
+ * beyond what the monotonic clock counted since {@link CorrectedClock#sleep}.
+ * A stamp can be taken after the system resumes and before the wake is told,
+ * so the clocks read then are no measure of the sleep.
  *
  * Every answer of {@link CorrectedClock#now} is later than the one before,
  * as Syncthing's version counters are (`lib/protocol/vector.go`): a new
@@ -110,6 +122,8 @@ export class CorrectedClock {
   /** `{ wall, mono }` at the last time either clock was read. */
   #seen = null;
   #last = 0;
+  /** `{ wall, mono }` at the first sleep since the last wake, or null. */
+  #asleep = null;
   #hadReading;
   #firstReadingListeners = new Set();
 
@@ -234,17 +248,29 @@ export class CorrectedClock {
   }
 
   /**
+   * Notes both clocks as the system goes to sleep, for {@link wake}. A
+   * second sleep before a wake, as a dark wake between two leaves, keeps
+   * the first: the wake measures from it.
+   */
+  sleep() {
+    this.#asleep ??= { wall: this.#wall(), mono: this.#monotonic() };
+  }
+
+  /**
    * Adds the time the system slept to the anchor: what the wall clock says
-   * passed since the last reading beyond what the monotonic clock counted.
-   * A wall clock set back in that time adds nothing.
+   * passed since {@link sleep}, or else since the clocks were last read,
+   * beyond what the monotonic clock counted. A wall clock set back in that
+   * time adds nothing.
    */
   wake() {
-    if (!this.#anchor || !this.#seen) {
+    const since = this.#asleep ?? this.#seen;
+    this.#asleep = null;
+    if (!this.#anchor || !since) {
       return;
     }
     const wall = this.#wall();
     const mono = this.#monotonic();
-    const slept = wall - this.#seen.wall - (mono - this.#seen.mono);
+    const slept = wall - since.wall - (mono - since.mono);
     if (slept > 0) {
       this.#anchor.at += slept;
     }
@@ -401,6 +427,14 @@ const observer = {
       }
       return;
     }
+    if (topic === POLL_END_TOPIC) {
+      clock.readingChanged();
+      return;
+    }
+    if (topic === SLEEP_TOPIC) {
+      clock.sleep();
+      return;
+    }
     if (topic === WAKE_TOPIC) {
       clock.wake();
       retry?.nudge();
@@ -415,6 +449,8 @@ const observer = {
 // From the module's load, so no reading or wake goes unseen.
 Services.prefs.addObserver(SKEW_PREF, observer);
 Services.obs.addObserver(observer, WAKE_TOPIC);
+Services.obs.addObserver(observer, SLEEP_TOPIC);
+Services.obs.addObserver(observer, POLL_END_TOPIC);
 
 /** The process's clock for synced data. */
 export const SvalClock = {

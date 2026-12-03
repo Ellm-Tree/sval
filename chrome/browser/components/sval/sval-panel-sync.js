@@ -392,6 +392,7 @@ Object.assign(SvalPanel, {
     const { AppConstants } = this._modules;
     const shared = this._inMemory ? null : this.sharedRootSetting();
     const sync = this.syncState;
+    const now = Date.now();
     let kind = "normal";
     if (this._inMemory) {
       kind = this._isPrivate ? "private" : "automated";
@@ -406,7 +407,7 @@ Object.assign(SvalPanel, {
       folder: {
         problem: sync.folderProblem,
         cause: sync.folderCause,
-        failures: sync.failedSteps,
+        since: sync.unreachableSince,
         asked: sync.failureAsked,
       },
       lastSynced: sync.lastSynced,
@@ -431,12 +432,17 @@ Object.assign(SvalPanel, {
         ),
       ].map(device => this._modules.SvalDeviceNames.nameOf(device)),
       newerSchemaOwn: !!sync.lastPass?.schemaTooNew?.some(file => file.own),
-      harmedByClock: [...new Set(sync.lastPass?.harmedByClock ?? [])].map(
-        device => this._modules.SvalDeviceNames.nameOf(device)
-      ),
+      harmedByClock: this._modules.SvalPanelModel.showsClockHarm(
+        sync.clockHarm,
+        now
+      )
+        ? sync.clockHarm.devices.map(device =>
+            this._modules.SvalDeviceNames.nameOf(device)
+          )
+        : [],
       hasReading: this._modules.SvalClock.hasReading,
       critical: this._modules.SvalCritical.current(window),
-      now: Date.now(),
+      now,
     };
   },
 
@@ -467,8 +473,7 @@ Object.assign(SvalPanel, {
       return;
     }
     this._shownIndicator = key;
-    const { syncRow, indicator, syncLabel, syncDetail, syncActions } =
-      this._els;
+    const { syncRow, indicator, syncLabel, syncActions } = this._els;
     if (syncRow.hidden === !!state) {
       syncRow.hidden = !state;
     }
@@ -494,13 +499,6 @@ Object.assign(SvalPanel, {
     );
     if (syncLabel.textContent !== state.label) {
       syncLabel.textContent = state.label;
-    }
-    const detail = state.detailShown ? state.detail : "";
-    if (syncDetail.textContent !== detail) {
-      syncDetail.textContent = detail;
-    }
-    if (syncDetail.hidden === !!detail) {
-      syncDetail.hidden = !detail;
     }
     const actionsKey = JSON.stringify([state.actions, state.dismissible]);
     if (this._shownIndicatorActions === actionsKey) {

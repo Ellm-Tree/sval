@@ -51,7 +51,7 @@ for (const share of ["nfs", "smb"]) {
         `the indicator says so at once: ${JSON.stringify({
           severity: indicator.dataset.severity,
           problem: SvalPanel.syncState.folderProblem,
-          failures: SvalPanel.syncState.failedSteps,
+          since: SvalPanel.syncState.unreachableSince,
         })}`
       );
       Assert.deepEqual(

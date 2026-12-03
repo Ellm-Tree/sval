@@ -2,14 +2,15 @@
  * Copyright 2026 Ellm Tree, Inc. */
 
 import { SvalIdentity } from "moz-src:///browser/components/sval/SvalIdentity.sys.mjs";
+import { CLOCK_HARM_NOTICE_AFTER_MS } from "moz-src:///browser/components/sval/SvalPanelModel.sys.mjs";
 
 /** Each engine's state. */
 const states = new WeakMap();
 
 /**
  * What an engine's passes have found: the last report, what the shared
- * folder answered and how many steps in a row it has not answered, when it
- * last synced, whether this device's copy is saving,
+ * folder answered and since when it has not answered, when it last synced,
+ * what devices' clocks set ahead have cost it, whether this device's copy is saving,
  * the state of the sync key the engine shares under, and another key's
  * workspaces found in the folder.
  *
@@ -43,10 +44,21 @@ export class SvalSyncState {
   folderCause = null;
 
   /**
-   * How many shared steps in a row have not reached the folder, as the
-   * engine counts them (`sharedFailures`). 0 while the folder answers.
+   * When this state first heard of the run of shared steps that did not
+   * reach the folder, in milliseconds since the epoch, or null while the
+   * folder answers.
    */
-  failedSteps = 0;
+  unreachableSince = null;
+
+  /**
+   * The shared steps in which devices' clocks set ahead cost this device
+   * changes, as one run that a gap of `CLOCK_HARM_NOTICE_AFTER_MS` without
+   * a cost ends: `{ first, last, devices }`, the times of its first and
+   * latest cost and the hex ids of the devices, or null with no run. A cost
+   * comes only from a step that merged a change, so the steps between two
+   * costs say nothing about whether the clock was put right.
+   */
+  clockHarm = null;
 
   /**
    * Whether a pass someone waited on (`SvalPanel.syncWithFolder`) found the
@@ -236,8 +248,9 @@ export class SvalSyncState {
     this.folderState = "none";
     this.folderProblem = null;
     this.folderCause = null;
-    this.failedSteps = 0;
+    this.unreachableSince = null;
     this.failureAsked = false;
+    this.clockHarm = null;
   }
 
   /**
@@ -270,14 +283,15 @@ export class SvalSyncState {
         report.shared === "unreachable" ||
         report.shared === "too-large")
     ) {
-      this.#took(report);
+      this.#took(report, now);
     }
     // A pass that ran no shared step, or whose step has not yet got an answer
     // from the folder, says nothing new about it.
     if (!report.sharedRan || report.shared === "unknown") {
       return;
     }
-    this.#took(report);
+    this.#took(report, now);
+    this.#costs(report.harmedByClock ?? [], now);
     if (report.shared === "unreachable") {
       // A pass that could not read this device's own file heard from the
       // folder, and Sval recovers that file (messages spec §8.2).
@@ -298,11 +312,40 @@ export class SvalSyncState {
    * Takes what `report` says the folder last answered.
    *
    * @param {object} report A `SvalEngine.sync()` result.
+   * @param {number} now Milliseconds since the epoch.
    */
-  #took(report) {
+  #took(report, now) {
     this.folderState = report.shared;
     this.folderProblem = report.sharedReason ?? null;
     this.folderCause = report.sharedCause ?? null;
-    this.failedSteps = report.sharedFailures ?? 0;
+    // The engine counts the steps in a row that did not reach the folder,
+    // and counts none for a folder that answered with a fault of its own.
+    this.unreachableSince =
+      report.sharedFailures > 0 ? (this.unreachableSince ?? now) : null;
+  }
+
+  /**
+   * Adds a shared step's clock costs to {@link clockHarm}.
+   *
+   * @param {string[]} devices The hex ids of the devices whose clocks set
+   *   ahead cost this step changes.
+   * @param {number} now Milliseconds since the epoch.
+   */
+  #costs(devices, now) {
+    const run = this.clockHarm;
+    const ended = !run || now - run.last >= CLOCK_HARM_NOTICE_AFTER_MS;
+    if (!devices.length) {
+      if (ended) {
+        this.clockHarm = null;
+      }
+      return;
+    }
+    this.clockHarm = ended
+      ? { first: now, last: now, devices: [...new Set(devices)] }
+      : {
+          first: run.first,
+          last: now,
+          devices: [...new Set([...run.devices, ...devices])],
+        };
   }
 }

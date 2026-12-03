@@ -178,6 +178,10 @@
       const existing = Array.from(SvalTabs.allTabs(window)).find(isSettings);
       if (existing) {
         SvalTabs.selectTab(window, existing);
+        // Selecting the tab already selected moves no focus, and the page
+        // redraws its Sync card on focus, so without this a press from the
+        // footer leaves the page as it was.
+        existing.linkedBrowser.focus();
         const page = existing.linkedBrowser.contentWindow;
         page?.SvalSettingsPage?.ready.then(() =>
           page.SvalDevicesSettings.focusSection(section)

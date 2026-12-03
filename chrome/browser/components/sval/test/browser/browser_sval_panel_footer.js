@@ -121,9 +121,8 @@ async function windowFindingAnotherKey() {
  * @returns {object}
  */
 function indicatorParts(win = window) {
-  const { syncRow, indicator, syncLabel, syncDetail, syncActions } =
-    win.SvalPanel._els;
-  return { syncRow, indicator, syncLabel, syncDetail, syncActions };
+  const { syncRow, indicator, syncLabel, syncActions } = win.SvalPanel._els;
+  return { syncRow, indicator, syncLabel, syncActions };
 }
 
 /**
@@ -189,12 +188,12 @@ add_task(async function synced_shows_the_moon_alone() {
 /**
  * Spec §3: a folder that is not there shows at once, and
  * one that answers again is synced at once. A folder that is there and does
- * not answer waits for a second failed step, which is the model's
- * (`offline_shows_on_the_second_failed_step` in `test_sval_panel_model.js`).
+ * not answer waits thirty minutes, which is the model's
+ * (`offline_shows_after_thirty_minutes` in `test_sval_panel_model.js`).
  */
 add_task(async function a_missing_folder_shows_at_once() {
   const { shared } = await panelSharing();
-  const { indicator, syncDetail } = indicatorParts();
+  const { indicator } = indicatorParts();
   Assert.equal(indicator.dataset.severity, "synced", "it starts synced");
 
   const away = `${shared}-away`;
@@ -220,15 +219,10 @@ add_task(async function a_missing_folder_shows_at_once() {
     "and says the folder is missing at once"
   );
   Assert.equal(indicator.dataset.severity, "warning");
-  assertFolderFooter(["syncNow", "changeLocation"]);
-  Assert.ok(
-    BrowserTestUtils.isVisible(syncDetail),
-    "with when the folder last synced under the label"
-  );
+  assertProblemFooter();
 
-  // The footer's Sync now asks the folder again and shows its answer.
   await IOUtils.move(away, shared);
-  footerButton("syncNow").click();
+  await SvalPanel.syncWithFolder();
   await TestUtils.waitForCondition(
     () => indicator.dataset.severity === "synced",
     "a folder that answers again is synced at once"
@@ -236,39 +230,36 @@ add_task(async function a_missing_folder_shows_at_once() {
 });
 
 /**
- * The footer says a folder's state in the Sync card's words: the folder's
- * name, the same last-synced line, and the card's buttons.
+ * The footer shows a state that needs the user as a short label on one
+ * line, with no button of its own: the indicator opens Settings › Sync,
+ * where the Sync card is in the same state.
  *
- * @param {string[]} commands The footer's buttons, in order.
+ * @param {Window} [win]
  */
-function assertFolderFooter(commands) {
-  const { indicator, syncLabel } = indicatorParts();
+function assertProblemFooter(win = window) {
+  const { indicator, syncLabel, syncActions } = indicatorParts(win);
   const page = SvalPanelModel.syncPage({
-    indicator: SvalPanel.indicatorState(),
+    indicator: win.SvalPanel.indicatorState(),
     privateOnly: false,
-    sharedRoot: SvalPanel.sharedRootSetting(),
+    sharedRoot: win.SvalPanel.sharedRootSetting(),
     backupSaved: true,
     keyInProfile: false,
   });
   Assert.equal(page.state, indicator.dataset.state, "the page's state");
-  Assert.equal(syncLabel.textContent, page.title, "in the page's words");
-  Assert.deepEqual(
-    [...indicatorParts().syncActions.querySelectorAll("button")].map(
-      button => button.dataset.command
-    ),
-    commands,
-    "with the page's buttons"
+  Assert.ok(syncLabel.textContent, "a label");
+  Assert.equal(indicator.title, syncLabel.textContent, "its tooltip");
+  Assert.equal(
+    syncActions.querySelectorAll(".sval-sync-action").length,
+    0,
+    "and no button of its own"
   );
-}
-
-/**
- * @param {string} command
- * @returns {Element} The footer's button that runs `command`.
- */
-function footerButton(command) {
-  return indicatorParts().syncActions.querySelector(
-    `button[data-command="${command}"]`
+  Assert.equal(
+    indicator.dataset.command,
+    "openSyncSettings",
+    "the indicator opens Settings › Sync"
   );
+  const { height } = indicator.getBoundingClientRect();
+  Assert.lessOrEqual(height, 30, "on one line");
 }
 
 /** A folder that is there without Sval's files says so, by name, at once. */
@@ -277,14 +268,14 @@ add_task(async function a_folder_without_svals_files_shows_at_once() {
   await IOUtils.remove(PathUtils.join(shared, "sval"), { recursive: true });
   Assert.equal(await SvalPanel.syncWithFolder(), "unreachable");
   Assert.equal(indicatorParts().indicator.dataset.state, "folder-gone");
-  assertFolderFooter(["chooseInUse", "syncNow"]);
+  assertProblemFooter();
 });
 
 /**
  * A folder that is there and does not answer shows once a pass someone
- * waited on finds it so, with Try again, as the Sync card offers.
+ * waited on finds it so.
  */
-add_task(async function an_unreachable_folder_offers_try_again() {
+add_task(async function an_unreachable_folder_shows_when_asked() {
   await panelSharing();
   const { SvalSharedFolder } = ChromeUtils.importESModule(
     "moz-src:///browser/components/sval/SvalSharedFolder.sys.mjs"
@@ -300,13 +291,13 @@ add_task(async function an_unreachable_folder_offers_try_again() {
   });
   Assert.equal(await SvalPanel.syncWithFolder(), "unreachable");
   Assert.equal(indicatorParts().indicator.dataset.state, "offline");
-  assertFolderFooter(["syncNow"]);
+  assertProblemFooter();
 
   SvalSharedFolder._run = run;
-  footerButton("syncNow").click();
+  await SvalPanel.syncWithFolder();
   await TestUtils.waitForCondition(
     () => indicatorParts().indicator.dataset.severity === "synced",
-    "Try again finds the folder back"
+    "a pass finds the folder back"
   );
 });
 
@@ -335,7 +326,7 @@ add_task(async function an_unreadable_own_file_starts_no_outage() {
     "unreachable",
     "the read was refused"
   );
-  Assert.equal(SvalPanel.syncState.failedSteps, 0, "no outage starts");
+  Assert.equal(SvalPanel.syncState.unreachableSince, null, "no outage starts");
   Assert.equal(
     indicatorParts().indicator.dataset.severity,
     "synced",
@@ -344,10 +335,10 @@ add_task(async function an_unreadable_own_file_starts_no_outage() {
 });
 
 /**
- * Spec §3: a state the user must act on carries its button. A key store
- * that will not answer gets its own, which reads the key again.
+ * Spec §3: a state the user must act on shows its label in the footer, as a
+ * key store that will not answer does.
  */
-add_task(async function a_warning_shows_its_button() {
+add_task(async function a_warning_shows_its_label() {
   await panelSharing();
   const store = SvalSecretStore._store();
   const { present } = SvalIdentity.SYNC_KEY_STATES;
@@ -365,7 +356,7 @@ add_task(async function a_warning_shows_its_button() {
     "the store would not answer"
   );
 
-  const { indicator, syncLabel, syncActions } = indicatorParts();
+  const { indicator, syncLabel } = indicatorParts();
   Assert.equal(indicator.dataset.severity, "warning", "a warning");
   Assert.equal(indicator.dataset.icon, "moon-warning", "with its badge");
   Assert.equal(indicator.dataset.state, "key-unreadable", "the key store's");
@@ -374,32 +365,11 @@ add_task(async function a_warning_shows_its_button() {
     ["status", "polite"],
     "in a polite status region, so a screen reader hears it appear"
   );
-  const shown = SvalPanelModel.syncIndicator({
-    ...SvalPanel.indicatorState(),
-    platform: AppConstants.platform,
-  });
-  Assert.equal(
-    indicator.title,
-    shown.tooltip,
-    "the tooltip is the one for this platform's key store"
-  );
-  const buttons = [...syncActions.children];
-  Assert.deepEqual(
-    buttons.map(button => [
-      button.className,
-      button.dataset.command,
-      button.textContent,
-    ]),
-    [["sval-sync-action", "retrySyncKey", shown.actions[0].label]],
-    "one button, which reads the key"
-  );
+  assertProblemFooter();
 
   delete store.failing.asyncGetRecoveryPhrase;
-  buttons[0].click();
-  await TestUtils.waitForCondition(
-    () => SvalPanel.syncState.keyState === present,
-    "the button reads the key again"
-  );
+  await within(SvalPanel.run("retrySyncKey"), 30_000, "the key read again");
+  Assert.equal(SvalPanel.syncState.keyState, present, "the key is read");
   await TestUtils.waitForCondition(
     () => indicator.dataset.severity === "synced",
     "and the warning is gone"
@@ -407,9 +377,10 @@ add_task(async function a_warning_shows_its_button() {
 });
 
 /**
- * A pass in which a device's clock set ahead replaced this
- * device's values is a warning naming that device, with its detail under
- * the label, and the next pass that finds none puts the moon back.
+ * A device's clock set ahead that replaced this device's values says
+ * nothing at first. Once its costs have gone on for thirty minutes, the
+ * indicator warns, Settings names the device, and thirty minutes without a
+ * cost puts the moon back.
  */
 add_task(async function a_device_with_its_clock_ahead_is_named() {
   const { shared, ids } = await panelSharing();
@@ -447,72 +418,72 @@ add_task(async function a_device_with_its_clock_ahead_is_named() {
   await peer.sync(SvalTree.SYNC_DOCUMENT, ahead, { shared: "wait" });
 
   Assert.equal(await SvalPanel.syncWithFolder(), "reached", "a step merges it");
-  const { indicator, syncDetail } = indicatorParts();
+  const { indicator } = indicatorParts();
+  const run = SvalPanel.syncState.clockHarm;
+  Assert.deepEqual(run?.devices, [peer.deviceIdHex], "the cost is noted");
+  Assert.equal(indicator.dataset.state, "synced", "and nothing shows yet");
+
+  // The costs have gone on for as long as the indicator waits.
+  const { CLOCK_HARM_NOTICE_AFTER_MS } = SvalPanelModel;
+  SvalPanel.syncState.clockHarm = {
+    ...run,
+    first: run.last - CLOCK_HARM_NOTICE_AFTER_MS,
+  };
+  SvalPanel._drawSyncState();
   Assert.equal(indicator.dataset.state, "clock-harm", "the clock's state");
   Assert.equal(indicator.dataset.severity, "warning", "a warning");
   Assert.equal(indicator.dataset.icon, "moon-warning", "with its badge");
-  Assert.ok(BrowserTestUtils.isVisible(syncDetail), "its detail shows");
+  assertProblemFooter();
   await TestUtils.waitForCondition(
-    () => syncDetail.textContent.includes("Work Laptop"),
-    "naming the device"
+    () => SvalPanel.syncIndicator().detail.includes("Work Laptop"),
+    "Settings names the device"
   );
 
+  // Thirty minutes with no cost end the run.
+  SvalPanel.syncState.clockHarm = {
+    ...run,
+    first: run.last - 2 * CLOCK_HARM_NOTICE_AFTER_MS,
+    last: run.last - CLOCK_HARM_NOTICE_AFTER_MS,
+  };
   Assert.equal(await SvalPanel.syncWithFolder(), "reached", "the next step");
-  Assert.equal(indicator.dataset.state, "synced", "gone with the next pass");
+  Assert.equal(indicator.dataset.state, "synced", "the moon is back");
 });
 
 /**
  * Spec §3: another device in the folder that is not paired is a warning with
- * Enter Code… and a dismiss button, and dismissing it puts the moon back.
- * The footer shows its detail under the label, with the buttons under the
- * detail, and the feedback button stays on the label's line.
+ * a dismiss button, and dismissing it puts the moon back. The
+ * indicator's row holds the feedback button and nothing else of the
+ * footer's.
  */
 add_task(async function the_unpaired_line_dismisses() {
   const win = await windowFindingAnotherKey();
-  const { syncRow, indicator, syncLabel, syncDetail, syncActions } =
-    indicatorParts(win);
+  const { syncRow, indicator, syncLabel, syncActions } = indicatorParts(win);
   Assert.equal(indicator.dataset.severity, "warning", "a warning");
-  Assert.ok(!syncDetail.hidden, "its detail shows in the footer");
+  assertProblemFooter(win);
   const box = el => el.getBoundingClientRect();
-  const labelStart = box(syncLabel).left;
-  Assert.greaterOrEqual(
-    box(syncDetail).top,
-    box(indicator).bottom,
-    "the detail is under the label's line"
-  );
-  Assert.greaterOrEqual(
-    box(syncActions).top,
-    box(syncDetail).bottom,
-    "the buttons are under the detail"
-  );
-  const range = win.document.createRange();
-  range.selectNodeContents(syncDetail);
-  Assert.less(
-    Math.abs(range.getBoundingClientRect().left - labelStart),
-    1,
-    "the detail starts under the label"
-  );
-  Assert.less(
-    Math.abs(box(syncActions.firstElementChild).left - labelStart),
-    1,
-    "and so do the buttons"
-  );
   const feedback = win.SvalPanel._els.footer.querySelector(
     ".sval-feedback-button"
   );
-  Assert.equal(
-    box(feedback).top,
-    box(indicator).top,
-    "the feedback button stays on the label's line"
+  Assert.less(
+    Math.abs(box(feedback).top - box(indicator).top),
+    2,
+    "the feedback button is on the label's line"
   );
   Assert.lessOrEqual(
     box(syncRow).right,
     box(feedback).left,
-    "clear of the detail and the buttons"
+    "clear of the label and the buttons"
   );
-  Assert.ok(indicator.title, "its tooltip");
-  const pair = syncActions.querySelector(".sval-sync-action");
-  Assert.equal(pair.dataset.command, "pairAgain", "a button that pairs");
+  for (const other of win.SvalPanel._els.footer.children) {
+    if (other === syncRow || other === feedback || other.hidden) {
+      continue;
+    }
+    const them = box(other);
+    Assert.ok(
+      them.bottom <= box(syncRow).top || them.top >= box(syncRow).bottom,
+      `${other.className} has a row of its own`
+    );
+  }
   const dismiss = syncActions.querySelector(".sval-sync-dismiss");
   Assert.ok(dismiss.getAttribute("aria-label"), "a dismiss, named");
   Assert.equal(
@@ -533,7 +504,6 @@ add_task(async function the_unpaired_line_dismisses() {
     "the directory is dismissed"
   );
   Assert.equal(syncLabel.textContent, "", "with no label");
-  Assert.ok(syncDetail.hidden, "no detail");
   Assert.equal(syncActions.childElementCount, 0, "and no buttons");
 });
 
