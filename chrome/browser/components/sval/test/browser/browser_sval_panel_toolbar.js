@@ -392,12 +392,29 @@ add_task(async function the_floating_launchers_address_clears_the_pills_end() {
 });
 
 /**
- * Where each part of a Peek's header row stands, relative to the window.
+ * Where each part of a Peek's header row stands, relative to the window,
+ * once the address field has caught up with its place in the row.
+ *
+ * The field breaks out of the row and takes its container's width from a
+ * ResizeObserver a frame or more later (`UrlbarInput`, `--urlbar-width`),
+ * starting over each time the row moves it, so until then its box holds
+ * the width from before.
  *
  * @param {Document} doc
- * @returns {{[id: string]: DOMRect}}
+ * @returns {Promise<{[id: string]: DOMRect}>}
  */
-function peekRow(doc) {
+async function peekRow(doc) {
+  const field = doc.getElementById("urlbar");
+  const place = doc.getElementById("urlbar-container");
+  await TestUtils.waitForCondition(
+    () =>
+      field.hasAttribute("breakout") &&
+      Math.abs(
+        field.getBoundingClientRect().width -
+          place.getBoundingClientRect().width
+      ) <= 1,
+    "the Peek's address taking its place's width"
+  );
   const parts = {
     tag: "#sval-peek-tag",
     back: "#back-button > .toolbarbutton-icon",
@@ -453,7 +470,7 @@ add_task(async function a_peek_keeps_its_own_header_row() {
       `${set.id} draws no pill of its own`
     );
   }
-  const inPanel = peekRow(doc);
+  const inPanel = await peekRow(doc);
 
   // Turned off with the Peek open, the setting leaves the row as it was.
   await toolbarInPanel(false);
@@ -464,7 +481,7 @@ add_task(async function a_peek_keeps_its_own_header_row() {
         .contains(doc.getElementById("back-button")),
     "the Peek's buttons returning to its header row"
   );
-  const above = peekRow(doc);
+  const above = await peekRow(doc);
   for (const [id, rect] of Object.entries(above)) {
     for (const side of ["left", "right", "top", "bottom"]) {
       Assert.lessOrEqual(
