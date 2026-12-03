@@ -1,0 +1,51 @@
+/* SPDX-License-Identifier: AGPL-3.0-only WITH AdditionRef-sval-app-store
+ * Copyright 2026 Ellm Tree, Inc. */
+
+/*
+ * Sval's list picker (`list-picker.js`), on Sval's dialog card: the search
+ * field over a list that scrolls inside the card, each item a row as a
+ * dropdown's are, the one Enter picks tinted.
+ */
+/* stylelint-disable stylelint-plugin-mozilla/use-design-tokens */
+
+.sval-lp-list {
+  display: flex;
+  flex-direction: column;
+  height: 320px;
+  margin-block-start: 12px;
+  padding: 4px;
+  overflow-y: auto;
+  border: 1px solid var(--sval-dialog-well-border);
+  border-radius: 12px;
+  background: var(--sval-dialog-well);
+
+  &:focus-visible {
+    outline: 2px solid var(--sval-dialog-focus);
+    outline-offset: 2px;
+  }
+}
+
+.sval-lp-item {
+  flex: none;
+  padding: 8px 12px;
+  border-radius: 8px;
+  color: var(--sval-dialog-body);
+  font-size: 14px;
+  cursor: pointer;
+
+  &:hover,
+  &[aria-selected="true"] {
+    background: var(--sval-dialog-secondary);
+    color: var(--sval-dialog-text);
+  }
+
+  &[hidden] {
+    display: none;
+  }
+}
+
+.sval-lp-none {
+  margin: 12px 0 0;
+  color: var(--sval-dialog-muted);
+  font-size: 14px;
+}

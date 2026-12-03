@@ -20,10 +20,10 @@ Services.scriptloader.loadSubScript(
   this
 );
 
-const { UrlbarTestUtils } = ChromeUtils.importESModule(
-  "resource://testing-common/UrlbarTestUtils.sys.mjs"
+const { SvalLauncherTestUtils } = ChromeUtils.importESModule(
+  "resource://testing-common/SvalLauncherTestUtils.sys.mjs"
 );
-UrlbarTestUtils.init(this);
+SvalLauncherTestUtils.init(this);
 const { UrlbarProviderOpenTabs } = ChromeUtils.importESModule(
   "moz-src:///browser/components/urlbar/UrlbarProviderOpenTabs.sys.mjs"
 );
@@ -33,7 +33,7 @@ add_setup(failOnConsoleErrors);
 add_setup(async function () {
   await PlacesUtils.history.clear();
   registerCleanupFunction(async () => {
-    await UrlbarTestUtils.promisePopupClose(window);
+    await SvalLauncherTestUtils.close(window);
     gURLBar.handleRevert();
     await PlacesUtils.history.clear();
   });
@@ -84,18 +84,16 @@ async function workAndHome() {
  *
  * @param {string} value
  * @param {Window} [win]
- * @returns {Promise<object[]>} `{ result, element }` per row.
+ * @returns {Promise<object[]>} the rows, as `SvalLauncherTestUtils.rows`
+ *   reads them.
  */
 async function rowsFor(value, win = window) {
   await within(
-    UrlbarTestUtils.promiseAutocompleteResultPopup({ window: win, value }),
+    SvalLauncherTestUtils.search(win, value),
     10_000,
     "the address bar's results"
   );
-  const rows = [];
-  for (let i = 0; i < UrlbarTestUtils.getResultCount(win); i++) {
-    rows.push(await UrlbarTestUtils.getDetailsOfResultAt(win, i));
-  }
+  const rows = await SvalLauncherTestUtils.rows(win);
   return rows;
 }
 
@@ -112,13 +110,11 @@ async function rowsFor(value, win = window) {
  * @returns {Promise<void>}
  */
 async function untilRowSays(row, { name, hint }) {
-  const option = row.element.row.querySelector(".urlbarView-row-inner");
-  const verb = row.element.row.querySelector(".sval-launcher-hint-verb");
   await TestUtils.waitForCondition(
     () =>
       name
-        ? name.every(part => option.getAttribute("aria-label")?.includes(part))
-        : verb && document.l10n.getAttributes(verb).id === hint,
+        ? name.every(part => row.accessibleName?.includes(part))
+        : row.hintVerb?.id === hint,
     `the row says "${name ?? hint}"`
   );
 }
@@ -145,16 +141,12 @@ add_task(async function enter_goes_to_a_tab_in_another_workspace() {
 
   const rows = await rowsFor("ca");
   const [first, top] = rows;
-  Assert.ok(first.result.heuristic, "the first row is the one Enter takes");
-  Assert.equal(
-    first.result.type,
-    UrlbarUtils.RESULT_TYPE.SEARCH,
-    "and searches for what was typed"
-  );
-  Assert.ok(!top.result.heuristic, "the tab is the next row");
-  Assert.equal(top.result.type, UrlbarUtils.RESULT_TYPE.TAB_SWITCH);
-  Assert.equal(top.result.payload.svalNodeId, calendar, "it is Calendar");
-  Assert.equal(top.result.payload.title, "Calendar");
+  Assert.ok(first.takesEnter, "the first row is the one Enter takes");
+  Assert.equal(first.kind, "search", "and searches for what was typed");
+  Assert.ok(!top.takesEnter, "the tab is the next row");
+  Assert.equal(top.kind, "tab");
+  Assert.equal(top.nodeId, calendar, "it is Calendar");
+  Assert.equal(top.title, "Calendar");
   await untilRowSays(top, { name: ["Calendar", "Home"] });
 
   EventUtils.synthesizeKey("KEY_ArrowDown");
@@ -187,24 +179,12 @@ add_task(async function a_typed_address_is_visited_over_an_open_tab() {
 
   const rows = await rowsFor("example.com");
   const [first, next] = rows;
-  Assert.ok(first.result.heuristic, "the first row is the one Enter takes");
-  Assert.equal(
-    first.result.type,
-    UrlbarUtils.RESULT_TYPE.URL,
-    "and visits what was typed"
-  );
-  Assert.equal(
-    URL.parse(first.result.payload.url)?.host,
-    "example.com",
-    "the address typed"
-  );
-  Assert.equal(
-    next.result.type,
-    UrlbarUtils.RESULT_TYPE.TAB_SWITCH,
-    "the open tabs on that site follow it"
-  );
+  Assert.ok(first.takesEnter, "the first row is the one Enter takes");
+  Assert.equal(first.kind, "url", "and visits what was typed");
+  Assert.equal(URL.parse(first.url)?.host, "example.com", "the address typed");
+  Assert.equal(next.kind, "tab", "the open tabs on that site follow it");
   Assert.ok(
-    rows.some(r => r.result.payload.svalNodeId === calendar),
+    rows.some(r => r.nodeId === calendar),
     "Calendar among them"
   );
 
@@ -247,9 +227,9 @@ add_task(async function a_workspace_another_window_shows_is_brought_forward() {
     window.focus();
     await untilFocused(window, "this window has the focus");
     const rows = await rowsFor("ca");
-    const forPage = rows.filter(r => r.result.payload.url === CALENDAR);
+    const forPage = rows.filter(r => r.url === CALENDAR);
     Assert.deepEqual(
-      forPage.map(r => r.result.payload.svalNodeId),
+      forPage.map(r => r.nodeId),
       [calendar],
       "the page shows once, as Sval's row"
     );
@@ -281,20 +261,20 @@ add_task(async function the_open_tabs_setting_turns_the_rows_off() {
   const { calendar } = await workAndHome();
   let rows = await rowsFor("ca");
   Assert.ok(
-    rows.some(r => r.result.payload.svalNodeId === calendar),
+    rows.some(r => r.nodeId === calendar),
     "listed while Open tabs is checked"
   );
-  await UrlbarTestUtils.promisePopupClose(window);
+  await SvalLauncherTestUtils.close(window);
 
   await SpecialPowers.pushPrefEnv({
     set: [["browser.urlbar.suggest.openpage", false]],
   });
   rows = await rowsFor("ca");
   Assert.ok(
-    !rows.some(r => r.result.payload.svalNodeId),
+    !rows.some(r => r.nodeId),
     "no open tab is listed once it is unchecked"
   );
-  await UrlbarTestUtils.promisePopupClose(window);
+  await SvalLauncherTestUtils.close(window);
   gURLBar.handleRevert();
   await SpecialPowers.popPrefEnv();
 });
@@ -331,7 +311,7 @@ add_task(async function an_agents_tab_goes_to_the_agents_window() {
     window.focus();
     await untilFocused(window, "this window has the focus");
     const [, top] = await rowsFor("atl");
-    Assert.equal(top.result.payload.svalNodeId, atlas, "the agent's tab");
+    Assert.equal(top.nodeId, atlas, "the agent's tab");
     await untilRowSays(top, { name: ["Atlas", "Test Agent"] });
     EventUtils.synthesizeKey("KEY_ArrowDown");
     EventUtils.synthesizeKey("KEY_Enter");
@@ -404,14 +384,10 @@ add_task(async function a_private_window_lists_only_its_own_tabs() {
     await selectTab(first);
 
     const rows = await rowsFor("ca", win);
-    const ids = rows.map(r => r.result.payload.svalNodeId).filter(Boolean);
+    const ids = rows.map(r => r.nodeId).filter(Boolean);
     Assert.ok(!ids.includes(calendar), "no tab of another window's tree");
     Assert.equal(ids[0], id, "its own tab is listed");
-    Assert.equal(
-      rows[1].result.payload.svalNodeId,
-      id,
-      "right after the search"
-    );
+    Assert.equal(rows[1].nodeId, id, "right after the search");
     EventUtils.synthesizeKey("KEY_ArrowDown", {}, win);
     await untilRowSays(rows[1], { hint: "launcher-hint-switch-tab" });
 
@@ -510,16 +486,14 @@ add_task(async function one_page_in_two_workspaces_is_two_rows() {
     now: Date.now(),
   });
   await SvalPanel.refresh();
-  const rows = (await rowsFor("ca")).filter(
-    r => r.result.payload.url === CALENDAR
-  );
+  const rows = (await rowsFor("ca")).filter(r => r.url === CALENDAR);
   Assert.deepEqual(
-    rows.map(r => r.result.payload.svalNodeId),
+    rows.map(r => r.nodeId),
     [workCalendar, calendar],
     "two rows, this workspace's first"
   );
   await untilRowSays(rows[0], { name: ["Calendar", "Work"] });
   await untilRowSays(rows[1], { name: ["Calendar", "Home"] });
-  await UrlbarTestUtils.promisePopupClose(window);
+  await SvalLauncherTestUtils.close(window);
   gURLBar.handleRevert();
 });

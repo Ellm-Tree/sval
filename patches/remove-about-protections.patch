@@ -323,50 +323,6 @@ index bc8e5bd316..8fda0c02c0 100644
  Preferences.addSetting({
    id: "etpBannerEl",
  });
-diff --git a/browser/components/preferences/tests/etp/browser_etp_status.js b/browser/components/preferences/tests/etp/browser_etp_status.js
-index 0e6b25a6ba..1e7e6de486 100644
---- a/browser/components/preferences/tests/etp/browser_etp_status.js
-+++ b/browser/components/preferences/tests/etp/browser_etp_status.js
-@@ -74,39 +74,3 @@ add_task(async function test_status_categories() {
- 
-   gBrowser.removeCurrentTab();
- });
--
--// Test that the protections dashboard link in the ETP status section opens the about:protections page.
--add_task(async function test_protections_dashboard_link() {
--  await openPreferencesViaOpenPreferencesAPI("privacy", { leaveOpen: true });
--  let doc = gBrowser.contentDocument;
--
--  let protectionsDashboardLink = doc.getElementById("protectionsDashboardLink");
--
--  Assert.ok(
--    BrowserTestUtils.isVisible(protectionsDashboardLink),
--    "Protections dashboard link is visible."
--  );
--
--  let linkPromise = BrowserTestUtils.waitForNewTab(
--    gBrowser,
--    "about:protections"
--  );
--  protectionsDashboardLink.scrollIntoView();
--  await BrowserTestUtils.synthesizeMouseAtCenter(
--    "#protectionsDashboardLink",
--    {},
--    gBrowser.selectedBrowser
--  );
--  let tab = await linkPromise;
--
--  Assert.equal(
--    tab.linkedBrowser.currentURI.spec,
--    "about:protections",
--    "Protections dashboard link opened the about:protections page."
--  );
--
--  // about:protections tab.
--  BrowserTestUtils.removeTab(tab);
--  // Preferences tab.
--  gBrowser.removeCurrentTab();
--});
 diff --git a/browser/components/protections/moz.build b/browser/components/protections/moz.build
 index 0989e17e3e..9b1c6e3428 100644
 --- a/browser/components/protections/moz.build

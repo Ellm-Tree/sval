@@ -22,10 +22,10 @@ Services.scriptloader.loadSubScript(
   this
 );
 
-const { UrlbarTestUtils } = ChromeUtils.importESModule(
-  "resource://testing-common/UrlbarTestUtils.sys.mjs"
+const { SvalLauncherTestUtils } = ChromeUtils.importESModule(
+  "resource://testing-common/SvalLauncherTestUtils.sys.mjs"
 );
-UrlbarTestUtils.init(this);
+SvalLauncherTestUtils.init(this);
 const { SearchTestUtils } = ChromeUtils.importESModule(
   "resource://testing-common/SearchTestUtils.sys.mjs"
 );
@@ -50,7 +50,7 @@ add_setup(async function () {
   registerCleanupFunction(async () => {
     // Firefox records the first split it shows, as its own tests clear.
     Services.prefs.clearUserPref("browser.tabs.splitview.hasUsed");
-    await UrlbarTestUtils.promisePopupClose(window);
+    await SvalLauncherTestUtils.close(window);
     gURLBar.handleRevert();
     await PlacesUtils.history.clear();
   });
@@ -130,18 +130,16 @@ async function openTab(observer, shown, title) {
  * Types `value` into the address bar and waits for its rows.
  *
  * @param {string} value
- * @returns {Promise<object[]>} `{ result, element }` per row.
+ * @returns {Promise<object[]>} the rows, as `SvalLauncherTestUtils.rows`
+ *   reads them.
  */
 async function rowsFor(value) {
   await within(
-    UrlbarTestUtils.promiseAutocompleteResultPopup({ window, value }),
+    SvalLauncherTestUtils.search(window, value),
     10_000,
     "the address bar's results"
   );
-  const rows = [];
-  for (let i = 0; i < UrlbarTestUtils.getResultCount(window); i++) {
-    rows.push(await UrlbarTestUtils.getDetailsOfResultAt(window, i));
-  }
+  const rows = await SvalLauncherTestUtils.rows(window);
   return rows;
 }
 
@@ -152,9 +150,9 @@ async function rowsFor(value) {
  * @param {string} url
  */
 function selectRowFor(rows, url) {
-  const index = rows.findIndex(r => r.result.payload.url === url);
+  const index = rows.findIndex(r => r.url === url);
   Assert.greater(index, 0, "the page has a row below the first");
-  while (UrlbarTestUtils.getSelectedRowIndex(window) !== index) {
+  while (SvalLauncherTestUtils.selectedIndex(window) !== index) {
     EventUtils.synthesizeKey("KEY_ArrowDown");
   }
 }
@@ -239,7 +237,7 @@ add_task(async function accel_enter_does_not_complete_to_www() {
     { setAsDefault: true }
   );
   const [top] = await rowsFor("example");
-  Assert.equal(top.result.type, UrlbarUtils.RESULT_TYPE.SEARCH, "a search");
+  Assert.equal(top.kind, "search", "a search");
   const loaded = BrowserTestUtils.browserLoaded(shown.linkedBrowser);
   EventUtils.synthesizeKey("KEY_Enter", { accelKey: true });
   await within(loaded, 10_000, "this tab loading");
@@ -333,9 +331,8 @@ add_task(async function a_held_modifier_leaves_the_row_switching() {
   const [, top] = await rowsFor("ca");
   EventUtils.synthesizeKey("KEY_ArrowDown");
   // What Enter does on the selected row (`SvalLauncherRows`).
-  const hint = top.element.row.querySelector(".sval-launcher-hint-verb");
   const switching = () => {
-    const { id, args } = document.l10n.getAttributes(hint);
+    const { id, args } = top.hintVerb;
     return id === "launcher-hint-switch-to" && args?.workspace === "Home";
   };
   await TestUtils.waitForCondition(switching, "the row says it switches");
@@ -344,7 +341,7 @@ add_task(async function a_held_modifier_leaves_the_row_switching() {
     EventUtils.synthesizeKey(key, { type: "keydown" });
     try {
       Assert.ok(
-        BrowserTestUtils.isVisible(hint) && switching(),
+        top.hintVerbVisible && switching(),
         `with ${key} held, the row still says Switch to Home`
       );
     } finally {
@@ -352,7 +349,7 @@ add_task(async function a_held_modifier_leaves_the_row_switching() {
     }
   }
   await within(
-    UrlbarTestUtils.promisePopupClose(window),
+    SvalLauncherTestUtils.close(window),
     10_000,
     "the results closing"
   );
@@ -375,11 +372,7 @@ add_task(async function modifiers_on_an_open_tab_switch_or_split() {
     const windows = browserWindows();
 
     const [, top] = await rowsFor("ca");
-    Assert.equal(
-      top.result.payload.svalNodeId,
-      calendar,
-      "Calendar follows the search"
-    );
+    Assert.equal(top.nodeId, calendar, "Calendar follows the search");
     EventUtils.synthesizeKey("KEY_ArrowDown");
     EventUtils.synthesizeKey("KEY_Enter", modifiers);
     await TestUtils.waitForCondition(
@@ -400,11 +393,7 @@ add_task(async function modifiers_on_an_open_tab_switch_or_split() {
   const { observer, shown, shownId } = opened;
   const { id: calendar } = await openTab(observer, shown, "Calendar");
   const [, top] = await rowsFor("ca");
-  Assert.equal(
-    top.result.payload.svalNodeId,
-    calendar,
-    "Calendar follows the search"
-  );
+  Assert.equal(top.nodeId, calendar, "Calendar follows the search");
   EventUtils.synthesizeKey("KEY_ArrowDown");
   EventUtils.synthesizeKey("KEY_Enter", { altKey: true });
   // The window shows the split before it goes to Calendar
@@ -422,11 +411,7 @@ add_task(async function modifiers_on_an_open_tab_switch_or_split() {
   const fixture = await workAndHome();
   const journal = await addTab(fixture.engine, fixture.home, "Journal");
   const [, first] = await rowsFor("jo");
-  Assert.equal(
-    first.result.payload.svalNodeId,
-    journal,
-    "Journal follows the search"
-  );
+  Assert.equal(first.nodeId, journal, "Journal follows the search");
   EventUtils.synthesizeKey("KEY_ArrowDown");
   EventUtils.synthesizeKey("KEY_Enter", { altKey: true });
   await TestUtils.waitForCondition(
@@ -460,11 +445,7 @@ add_task(async function alt_enter_brings_a_tab_from_another_window() {
     window.focus();
     await untilFocused(window, "this window has the focus");
     const [, top] = await rowsFor("ca");
-    Assert.equal(
-      top.result.payload.svalNodeId,
-      calendar,
-      "Calendar follows the search"
-    );
+    Assert.equal(top.nodeId, calendar, "Calendar follows the search");
     EventUtils.synthesizeKey("KEY_ArrowDown");
     EventUtils.synthesizeKey("KEY_Enter", { altKey: true });
     await TestUtils.waitForCondition(
@@ -528,20 +509,16 @@ add_task(async function on_a_pin_the_row_says_it_opens_a_tab() {
   Assert.ok(isPin(gBrowser.selectedTab), "the pin's page shows");
 
   const [top] = await rowsFor(ORG_PAGE);
-  Assert.equal(top.result.payload.url, ORG_PAGE, "the address is first");
-  const verb = top.element.row.querySelector(".sval-launcher-hint-verb");
+  Assert.equal(top.url, ORG_PAGE, "the address is first");
   await TestUtils.waitForCondition(
-    () => document.l10n.getAttributes(verb).id === "launcher-hint-open-new-tab",
+    () => top.hintVerb.id === "launcher-hint-open-new-tab",
     "the row says Enter opens a new tab"
   );
-  const line = gURLBar.querySelector(".sval-launcher-foot");
   await TestUtils.waitForCondition(
-    () => line.children.length,
+    () => SvalLauncherTestUtils.foot(window).count,
     "the line under the rows"
   );
-  const offered = [...line.querySelectorAll("[data-l10n-id]")].map(el =>
-    el.getAttribute("data-l10n-id")
-  );
+  const offered = SvalLauncherTestUtils.foot(window).ids;
   Assert.ok(
     !offered.includes("launcher-foot-new-tab"),
     "the line offers no other new tab"
@@ -551,7 +528,7 @@ add_task(async function on_a_pin_the_row_says_it_opens_a_tab() {
     "and still a new window"
   );
   await within(
-    UrlbarTestUtils.promisePopupClose(window),
+    SvalLauncherTestUtils.close(window),
     10_000,
     "the results closing"
   );
@@ -666,9 +643,9 @@ add_task(async function modifiers_on_a_command_just_run_it() {
   for (const modifiers of [{ shiftKey: true }, { altKey: true }]) {
     const windows = browserWindows();
     const rows = await rowsFor("duplicate tab");
-    const row = rows.find(r => r.result.payload.commandId === "duplicate");
+    const row = rows.find(r => r.commandId === "duplicate");
     Assert.ok(row, "Duplicate tab is listed");
-    while (UrlbarTestUtils.getSelectedRowIndex(window) !== rows.indexOf(row)) {
+    while (SvalLauncherTestUtils.selectedIndex(window) !== rows.indexOf(row)) {
       EventUtils.synthesizeKey("KEY_ArrowDown");
     }
     const opened = BrowserTestUtils.waitForNewTab(gBrowser, page, true);

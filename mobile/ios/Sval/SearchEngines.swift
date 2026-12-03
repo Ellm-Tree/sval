@@ -22,7 +22,7 @@ extension SearchEngine {
             suggestions: SearchEngine.Address(base: "https://kagisuggest.com/api/autosuggest", term: "q", params: [])),
         "google": SearchEngine.Engine(
             search: SearchEngine.Address(base: "https://www.google.com/search", term: "q", params: []),
-            suggestions: SearchEngine.Address(base: "https://www.google.com/complete/search", term: "q", params: [("client", "firefox")])),
+            suggestions: SearchEngine.Address(base: "https://www.google.com/complete/search", term: "q", params: [("client", "firefox"), ("channel", "fen")])),
         "bing": SearchEngine.Engine(
             search: SearchEngine.Address(base: "https://www.bing.com/search", term: "q", params: []),
             suggestions: SearchEngine.Address(base: "https://www.bing.com/osjson.aspx", term: "query", params: [])),

@@ -17,10 +17,10 @@
  * (spec §10.9).
  */
 
-const { UrlbarTestUtils } = ChromeUtils.importESModule(
-  "resource://testing-common/UrlbarTestUtils.sys.mjs"
+const { SvalLauncherTestUtils } = ChromeUtils.importESModule(
+  "resource://testing-common/SvalLauncherTestUtils.sys.mjs"
 );
-UrlbarTestUtils.init(this);
+SvalLauncherTestUtils.init(this);
 const { SearchService } = ChromeUtils.importESModule(
   "moz-src:///toolkit/components/search/SearchService.sys.mjs"
 );
@@ -53,7 +53,7 @@ add_setup(failOnConsoleErrors);
 add_setup(async function () {
   await PlacesUtils.history.clear();
   registerCleanupFunction(async () => {
-    await UrlbarTestUtils.promisePopupClose(window);
+    await SvalLauncherTestUtils.close(window);
     gURLBar.handleRevert();
     await PlacesUtils.history.clear();
   });
@@ -114,7 +114,7 @@ async function openLauncher() {
  */
 async function type(text) {
   for (const key of text) {
-    const answered = UrlbarTestUtils.promiseSearchComplete(window);
+    const answered = SvalLauncherTestUtils.answered(window);
     EventUtils.synthesizeKey(key === " " ? " " : key);
     await within(answered, 10_000, `the list answering "${key}"`);
   }
@@ -127,7 +127,7 @@ async function type(text) {
  * @returns {Element|null} the chip's name.
  */
 function chip() {
-  const title = gURLBar.querySelector(".searchmode-switcher-title");
+  const title = SvalLauncherTestUtils.engineTitle(window);
   return title?.checkVisibility() ? title : null;
 }
 
@@ -220,10 +220,7 @@ add_task(async function a_keyword_typed_with_its_query_searches_too() {
   await pageTab();
   await openLauncher();
   await within(
-    UrlbarTestUtils.promiseAutocompleteResultPopup({
-      window,
-      value: "@gh sval",
-    }),
+    SvalLauncherTestUtils.search(window, "@gh sval"),
     10_000,
     "the list for a pasted search"
   );
@@ -255,7 +252,7 @@ add_task(async function space_after_an_at_word_picks_what_tab_picks() {
       EventUtils.synthesizeKey(key === "Space" ? " " : "KEY_Tab");
       await assertSearchingWith(engineName, "");
       gURLBar.searchMode = null;
-      await UrlbarTestUtils.promisePopupClose(window);
+      await SvalLauncherTestUtils.close(window);
       gURLBar.handleRevert();
     }
   }
@@ -336,22 +333,17 @@ add_task(async function an_at_sign_lists_each_engine_by_its_short_keyword() {
   await openLauncher();
   await type("@");
   const rows = new Map();
-  for (let i = 0; i < UrlbarTestUtils.getResultCount(window); i++) {
-    const details = await UrlbarTestUtils.getDetailsOfResultAt(window, i);
-    if (details.searchParams?.engine) {
-      rows.set(details.searchParams.engine, details);
+  for (const row of await SvalLauncherTestUtils.rows(window)) {
+    if (row.engine) {
+      rows.set(row.engine, row);
     }
   }
   for (const [name, keyword] of Object.entries(KEYWORDS)) {
     const row = rows.get(name);
-    Assert.ok(row?.element.row.checkVisibility(), `${name} has a row`);
+    Assert.ok(row?.visible, `${name} has a row`);
+    Assert.equal(row?.keyword, keyword, `${name}'s row names it by ${keyword}`);
     Assert.equal(
-      row?.result.payload.keyword,
-      keyword,
-      `${name}'s row names it by ${keyword}`
-    );
-    Assert.equal(
-      row?.displayed.title.split(" ")[0].replace(",", ""),
+      row?.shownTitle.split(" ")[0].replace(",", ""),
       keyword,
       `${name}'s row shows ${keyword} first`
     );
@@ -364,7 +356,7 @@ add_task(async function backspace_and_escape_leave_search_mode() {
   await type("@maps ");
   await assertSearchingWith("OpenStreetMap", "");
 
-  const left = UrlbarTestUtils.promiseSearchComplete(window);
+  const left = SvalLauncherTestUtils.answered(window);
   EventUtils.synthesizeKey("KEY_Backspace");
   await within(left, 10_000, "the list after Backspace");
   Assert.equal(gURLBar.searchMode, null, "Backspace leaves search mode");
@@ -391,26 +383,17 @@ add_task(async function a_keyword_set_in_settings_works_without_an_at() {
     15_000,
     "Settings › Search and Launcher"
   );
-  const doc = tab.linkedBrowser.contentDocument;
   // Sval's panes go in after the page loads and move Firefox's rows down,
   // so a click aimed before they are in lands on whatever took the Edit
   // button's place (`settings-pane.js`).
-  await TestUtils.waitForCondition(
-    () => doc.documentElement?.dataset.svalSettings === "ready",
-    "about:preferences loaded with Sval's panes",
-    100,
-    100
-  );
+  const view = await SvalSettingsTestUtils.ready(tab);
   const row = await TestUtils.waitForCondition(
-    () =>
-      [...doc.querySelectorAll("#engineList moz-box-item")].find(
-        item => item.label === "YouTube"
-      ),
+    () => view.rows("engineList").find(item => item.label === "YouTube"),
     "YouTube's row in the engine list"
   );
   Assert.ok(row.checkVisibility(), "the engine list shows");
   Assert.equal(
-    row.description.split(", ")[0],
+    view.rowWords(row).description.split(", ")[0],
     "@yt",
     "the row shows YouTube's short keyword"
   );
@@ -424,7 +407,7 @@ add_task(async function a_keyword_set_in_settings_works_without_an_at() {
       event.detail.dialog._frame.contentWindow.location.href ===
       "chrome://browser/content/search/addEngine.xhtml"
   );
-  const edit = row.querySelector("moz-button");
+  const edit = view.byId(`editEngine-${youtube.id}`);
   edit.scrollIntoView();
   EventUtils.synthesizeMouseAtCenter(edit, {}, settingsWin);
   const { detail } = await within(opened, 10_000, "the edit dialog");
@@ -440,7 +423,7 @@ add_task(async function a_keyword_set_in_settings_works_without_an_at() {
   );
   EventUtils.synthesizeMouseAtCenter(accept, {}, dialogDoc.defaultView);
   await TestUtils.waitForCondition(
-    () => row.description.split(", ")[0] === "tube",
+    () => view.rowWords(row).description.split(", ")[0] === "tube",
     "the row shows the new keyword"
   );
   BrowserTestUtils.removeTab(tab);

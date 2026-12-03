@@ -76,7 +76,7 @@ function threeRows() {
  * @returns {Promise<object>} The Sites list's parts, with Sites showing.
  */
 async function openSites() {
-  const { page } = await openAt("about:preferences#svalSites");
+  const { page } = await openAt(SvalSettingsTestUtils.address("sites"));
   const ui = partsOf(page);
   await until(ui.sitesShown, "the Sites card showing");
   const search = ui.byId("sval-sites-search");
@@ -91,7 +91,7 @@ async function openSites() {
     /** The count line's numbers: the rows shown, then every row. */
     counted: () =>
       ui.byId("sval-sites-found").textContent.match(/\d+/g)?.map(Number),
-    nomatch: () => ui.doc.querySelector("#sval-sites-body .sval-agent-nomatch"),
+    nomatch: () => ui.doc.querySelector("#sval-sites-body .sval-empty"),
   };
 }
 

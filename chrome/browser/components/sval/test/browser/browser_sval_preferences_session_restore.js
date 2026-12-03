@@ -19,7 +19,7 @@ const { TabStateFlusher } = ChromeUtils.importESModule(
 
 /** Sval's switch for opening links in a Quick Peek, on by default. */
 const PREF = "browser.sval.quickPeek.enabled";
-const URL = "about:preferences#svalLinks";
+const URL = SvalSettingsTestUtils.address("links");
 
 add_setup(async function () {
   await within(SvalPanel.started, 10_000, "the panel starting");
@@ -32,12 +32,7 @@ add_setup(async function () {
  */
 async function settingsShown(tab) {
   await pageReady(tab.linkedBrowser, URL);
-  await TestUtils.waitForCondition(
-    () =>
-      tab.linkedBrowser.contentDocument?.documentElement.dataset
-        .svalSettings === "ready",
-    "Sval's panes in Settings"
-  );
+  await SvalSettingsTestUtils.ready(tab);
 }
 
 add_task(

@@ -16,10 +16,10 @@ Services.scriptloader.loadSubScript(
   this
 );
 
-const { UrlbarTestUtils } = ChromeUtils.importESModule(
-  "resource://testing-common/UrlbarTestUtils.sys.mjs"
+const { SvalLauncherTestUtils } = ChromeUtils.importESModule(
+  "resource://testing-common/SvalLauncherTestUtils.sys.mjs"
 );
-UrlbarTestUtils.init(this);
+SvalLauncherTestUtils.init(this);
 const { CustomKeys } = ChromeUtils.importESModule(
   "moz-src:///browser/components/customkeys/CustomKeys.sys.mjs"
 );
@@ -49,7 +49,7 @@ add_setup(failOnConsoleErrors);
 add_setup(function () {
   registerCleanupFunction(async () => {
     CustomKeys.resetAll();
-    await UrlbarTestUtils.promisePopupClose(window);
+    await SvalLauncherTestUtils.close(window);
     gURLBar.handleRevert();
   });
 });
@@ -226,22 +226,19 @@ add_task(async function the_launcher_opens_the_editor() {
   const tab = await openPage(STYLE_PAGE);
   await menuReady();
   await within(
-    UrlbarTestUtils.promiseAutocompleteResultPopup({
-      window,
-      value: "Colorshift this site",
-    }),
+    SvalLauncherTestUtils.search(window, "Colorshift this site"),
     10_000,
     "the address bar's results"
   );
   let index = -1;
-  for (let i = 0; i < UrlbarTestUtils.getResultCount(window); i++) {
-    const row = await UrlbarTestUtils.getDetailsOfResultAt(window, i);
-    if (row.result.payload.commandId === "style-site") {
+  for (let i = 0; i < SvalLauncherTestUtils.rowCount(window); i++) {
+    const row = await SvalLauncherTestUtils.row(window, i);
+    if (row.commandId === "style-site") {
       index = i;
     }
   }
   Assert.greater(index, -1, "the Launcher lists the command");
-  while (UrlbarTestUtils.getSelectedRowIndex(window) !== index) {
+  while (SvalLauncherTestUtils.selectedIndex(window) !== index) {
     EventUtils.synthesizeKey("KEY_ArrowDown");
   }
   const shown = editorShown();

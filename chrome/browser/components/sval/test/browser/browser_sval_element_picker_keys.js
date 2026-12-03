@@ -179,7 +179,7 @@ add_task(async function both_commands_are_listed_with_no_key() {
     );
   }
   const ui = await openPane(
-    "svalKeyboard",
+    "keyboard",
     ({ byId }) => byId("sval-keys-list")?.querySelector(".sval-keys-row"),
     "the shortcuts listed"
   );

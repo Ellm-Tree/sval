@@ -162,7 +162,6 @@ browser.jar:
 % override chrome://browser/skin/trustpanel-graphic-enabled.svg chrome://browser/content/sval/illustrations/trustpanel-shield-check.svg
 % override chrome://browser/skin/trustpanel-graphic-disabled.svg chrome://browser/content/sval/illustrations/trustpanel-shield-x.svg
 % override chrome://browser/skin/trustpanel-graphic-warning.svg chrome://browser/content/sval/illustrations/trustpanel-shield-alert.svg
-% override chrome://browser/skin/preferences/fox-ai.svg chrome://browser/content/sval/illustrations/sparkles.svg
 % override chrome://browser/content/firefoxview/history-empty.svg chrome://browser/content/sval/illustrations/history.svg
 % override chrome://devtools/skin/images/fox-smiling.svg chrome://branding/content/about-logo.svg
 % override chrome://devtools/skin/images/aboutdebugging-firefox-logo.svg chrome://browser/content/sval/sval-glyph.svg
@@ -203,6 +202,7 @@ browser.jar:
     content/browser/sval/sval-stem.css         (sval-stem.css)
     content/browser/sval/sval-launcher.css     (sval-launcher.css)
     content/browser/sval/sval-launcher-rows.css (sval-launcher-rows.css)
+    content/browser/sval/SvalLauncherView.mjs (SvalLauncherView.mjs)
     content/browser/sval/sval-protection.css   (sval-protection.css)
     content/browser/sval/sval-scope.css        (sval-scope.css)
     content/browser/sval/sval-tab-switcher.css (sval-tab-switcher.css)
@@ -268,6 +268,7 @@ browser.jar:
     content/browser/sval/pages/opentabs-shadow.css (pages/opentabs-shadow.css)
     content/browser/sval/pages/panel-list-menu.css (pages/panel-list-menu.css)
     content/browser/sval/pages/update-history.css (pages/update-history.css)
+    content/browser/sval/pages/webauthn.css (pages/webauthn.css)
     content/browser/sval/pages/update-elevation.css (pages/update-elevation.css)
     content/browser/sval/pages/reader.css     (pages/reader.css)
     content/browser/sval/pages/support.css    (pages/support.css)
@@ -370,6 +371,9 @@ browser.jar:
     content/browser/sval/backup-key.xhtml     (backup-key.xhtml)
     content/browser/sval/backup-key.css       (backup-key.css)
     content/browser/sval/backup-key.js        (backup-key.js)
+    content/browser/sval/list-picker.xhtml (list-picker.xhtml)
+    content/browser/sval/list-picker.js (list-picker.js)
+    content/browser/sval/list-picker.css (list-picker.css)
     content/browser/sval/new-workspace.xhtml  (new-workspace.xhtml)
     content/browser/sval/new-workspace.css    (new-workspace.css)
     content/browser/sval/new-workspace.js     (new-workspace.js)
@@ -415,7 +419,18 @@ browser.jar:
     content/browser/sval/SvalDocumentOps.mjs   (SvalDocumentOps.mjs)
     content/browser/sval/SvalWorkerHost.mjs    (SvalWorkerHost.mjs)
     content/browser/sval/settings-panes.html  (settings-panes.html)
-    content/browser/sval/settings-pane.js     (settings-pane.js)
+# Settings is Sval's own page, at the address `about:preferences` and
+# `about:settings` both load (`AboutRedirector.cpp`'s `kRedirMap`).
+    content/browser/preferences/preferences.xhtml (settings/settings.xhtml)
+    content/browser/sval/settings/settings-page.mjs (settings/settings-page.mjs)
+    content/browser/sval/settings/settings-page.css (settings/settings-page.css)
+    content/browser/sval/settings/settings-panes-config.mjs (settings/settings-panes-config.mjs)
+    content/browser/sval/settings/settings-sections.mjs (settings/settings-sections.mjs)
+    content/browser/sval/settings/settings-text.mjs (settings/settings-text.mjs)
+    content/browser/sval/settings/sval-settings-section.mjs (settings/sval-settings-section.mjs)
+    content/browser/sval/settings/sval-setting.mjs (settings/sval-setting.mjs)
+    content/browser/sval/settings/sval-advanced.mjs (settings/sval-advanced.mjs)
+    content/browser/sval/settings/sval-advanced.css (settings/sval-advanced.css)
     content/browser/sval/settings-secure-dns.js (settings-secure-dns.js)
     content/browser/sval/settings-cookies.js  (settings-cookies.js)
     content/browser/sval/settings-site-defaults.js (settings-site-defaults.js)
@@ -452,11 +467,12 @@ browser.jar:
     content/browser/sval/elements/sval-row.css (elements/sval-row.css)
     content/browser/sval/elements/sval-link.mjs (elements/sval-link.mjs)
     content/browser/sval/elements/sval-link.css (elements/sval-link.css)
+    content/browser/sval/elements/sval-launcher.mjs (elements/sval-launcher.mjs)
+    content/browser/sval/elements/sval-launcher-view.css (elements/sval-launcher-view.css)
     content/browser/sval/settings-helpers.js  (settings-helpers.js)
-    content/browser/sval/settings.js          (settings.js)
     content/browser/sval/settings-ui.js       (settings-ui.js)
     content/browser/sval/settings-storage.js  (settings-storage.js)
-    content/browser/sval/settings-sync-status.js (settings-sync-status.js)
+    content/browser/sval/settings-devices.js  (settings-devices.js)
     content/browser/sval/settings-pairing.js  (settings-pairing.js)
     content/browser/sval/settings-site-page.js (settings-site-page.js)
     content/browser/sval/settings-passwords.js (settings-passwords.js)
@@ -549,6 +565,7 @@ browser.jar:
     content/browser/sval/icons/external-link.svg (icons/external-link.svg)
     content/browser/sval/icons/link.svg (icons/link.svg)
     content/browser/sval/icons/sun.svg (icons/sun.svg)
+    content/browser/sval/icons/sun-moon.svg (icons/sun-moon.svg)
     content/browser/sval/icons/moon.svg (icons/moon.svg)
     content/browser/sval/icons/spell-check.svg (icons/spell-check.svg)
     content/browser/sval/icons/plug.svg (icons/plug.svg)
@@ -587,7 +604,6 @@ browser.jar:
     content/browser/sval/illustrations/history.svg (illustrations/history.svg)
     content/browser/sval/illustrations/puzzle.svg (illustrations/puzzle.svg)
     content/browser/sval/illustrations/shield-alert.svg (illustrations/shield-alert.svg)
-    content/browser/sval/illustrations/sparkles.svg (illustrations/sparkles.svg)
     content/browser/sval/illustrations/trustpanel-shield-alert.svg (illustrations/trustpanel-shield-alert.svg)
     content/browser/sval/illustrations/trustpanel-shield-check.svg (illustrations/trustpanel-shield-check.svg)
     content/browser/sval/illustrations/trustpanel-shield-x.svg (illustrations/trustpanel-shield-x.svg)

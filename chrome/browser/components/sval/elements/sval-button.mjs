@@ -1,17 +1,24 @@
 /* SPDX-License-Identifier: AGPL-3.0-only WITH AdditionRef-sval-app-store
  * Copyright 2026 Ellm Tree, Inc. */
 
-import { html, ifDefined } from "chrome://global/content/vendor/lit.all.mjs";
+import {
+  html,
+  ifDefined,
+  nothing,
+} from "chrome://global/content/vendor/lit.all.mjs";
 import { MozLitElement } from "chrome://global/content/lit-utils.mjs";
 
 /**
- * Sval's button: a pill with a label, in one of four types. A real `<button>`
+ * Sval's button: a pill with a label, in one of four types, or a round
+ * button holding its icon alone. A real `<button>`
  * in the shadow root takes the focus (`delegatesFocus`), the keys and the
  * accessible role, so it behaves as a native button does. `sval-button.css`
  * draws it from the `--sval-button-*` tokens a surface sets.
  *
  * Attributes:
- * - `type`: `primary`, `secondary` (the default), `danger` or `quiet`.
+ * - `type`: `primary`, `secondary` (the default), `danger` or `quiet`; or
+ *   `icon`, the quiet look as a circle as wide as it is tall, holding its
+ *   `icon` alone and named by its `aria-label`.
  * - `size`: `default` or `small`.
  * - `disabled`: as a native button's.
  * - `held`: disabled while its own fill sweeps across it over
@@ -29,6 +36,9 @@ import { MozLitElement } from "chrome://global/content/lit-utils.mjs";
  *   modifier, set on the inner button. Where the platform underlines access
  *   keys (`ui.key.menuAccessKey`, as `moz-label` reads it), its first
  *   letter in `label` is underlined.
+ *
+ * {@link showDone} says for a moment that a press worked, as Copy reads
+ * Copied, with `done` set while it does.
  *
  * `aria-expanded` and `aria-pressed` stay on the element, where code and
  * sheets read them, and the inner button carries them too. `aria-label`,
@@ -50,6 +60,8 @@ export class SvalButton extends MozLitElement {
     disabled: { type: Boolean, reflect: true },
     held: { type: Boolean, reflect: true },
     busy: { type: Boolean, reflect: true },
+    done: { type: Boolean, reflect: true },
+    doneLabel: { type: String, state: true },
     submit: { type: Boolean, reflect: true },
     icon: { type: String },
     label: { type: String },
@@ -272,6 +284,39 @@ export class SvalButton extends MozLitElement {
       >${label.slice(at + accessKey.length)}`;
   }
 
+  /** How long {@link showDone} shows its words, in milliseconds. */
+  static DONE_TIME = 1500;
+
+  #doneTimer = null;
+
+  /**
+   * Says the press worked: the label reads `words`, as Copy reads Copied,
+   * for {@link DONE_TIME}, and then the button's own label again.
+   *
+   * @param {string} words
+   */
+  showDone(words) {
+    const win = this.documentGlobal;
+    this.doneLabel = words;
+    this.done = true;
+    win.clearTimeout(this.#doneTimer);
+    this.#doneTimer = win.setTimeout(() => {
+      this.#doneTimer = null;
+      this.done = false;
+      this.doneLabel = null;
+    }, SvalButton.DONE_TIME);
+  }
+
+  disconnectedCallback() {
+    super.disconnectedCallback();
+    if (this.#doneTimer !== null) {
+      this.documentGlobal?.clearTimeout(this.#doneTimer);
+      this.#doneTimer = null;
+      this.done = false;
+      this.doneLabel = null;
+    }
+  }
+
   render() {
     let lead = null;
     if (this.busy) {
@@ -297,9 +342,17 @@ export class SvalButton extends MozLitElement {
         @click=${this.#onClick}
       >
         ${lead}
+        ${this.doneLabel
+          ? html`<span class="label">${this.doneLabel}</span>`
+          : nothing}
         ${this.label
-          ? html`<span class="label">${this.#labelText()}</span>`
-          : html`<slot @slotchange=${this.#onSlotChange}></slot>`}
+          ? html`<span class="label" ?hidden=${!!this.doneLabel}
+              >${this.#labelText()}</span
+            >`
+          : html`<slot
+              ?hidden=${!!this.doneLabel}
+              @slotchange=${this.#onSlotChange}
+            ></slot>`}
       </button>
     `;
   }

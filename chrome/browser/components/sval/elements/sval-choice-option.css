@@ -25,6 +25,9 @@
  *                                 (row) or stacked (column)
  *   --sval-choice-preview-order   the preview's place among them: 0 after
  *                                 the words, -1 before the radio (0)
+ *   --sval-choice-option-wrap     whether they wrap (nowrap)
+ *   --sval-choice-preview-basis   the preview's share of the line (auto);
+ *                                 100% puts it on a line of its own
  *   --sval-choice-focus-outline   (2px solid --sval-focus)
  *   --sval-choice-focus-outline-offset (2px)
  *   --sval-choice-disabled-opacity (0.5)
@@ -91,6 +94,7 @@
   display: flex;
   flex: 1;
   flex-direction: var(--sval-choice-option-direction, row);
+  flex-wrap: var(--sval-choice-option-wrap, nowrap);
   align-items: var(--sval-choice-align, center);
   gap: var(--sval-choice-option-gap, 8px);
   min-width: 0;
@@ -128,6 +132,7 @@
 
 ::slotted([slot="preview"]) {
   order: var(--sval-choice-preview-order, 0);
+  flex-basis: var(--sval-choice-preview-basis, auto);
 }
 
 #radio {

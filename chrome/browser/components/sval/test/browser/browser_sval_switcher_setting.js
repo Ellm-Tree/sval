@@ -33,12 +33,18 @@ add_task(async function the_switcher_is_chosen_in_appearance() {
     return option?.shadowRoot && choiceRadio(option);
   };
   const ui = await openPane(
-    "paneAppearance",
+    "appearance",
     opened => radio(opened, "sval-switcher", "menu")?.checkVisibility(),
     "Appearance showing the switcher's choice"
   );
   atTaskEnd(() => Services.prefs.clearUserPref(SWITCHER_PREF));
-  const options = ui.byId("sval-strip-options");
+  // The strip's choices, each a row of its own.
+  const options = {
+    checkVisibility: () =>
+      ["svalStripNames", "svalStripAt", "svalStripWheel"].some(id =>
+        ui.view.setting(id)?.checkVisibility()
+      ),
+  };
   Assert.ok(radio(ui, "sval-switcher", "menu").checked, "the menu by default");
   Assert.ok(!options.checkVisibility(), "and the strip's choices hidden");
 
@@ -73,7 +79,9 @@ add_task(async function the_switcher_is_chosen_in_appearance() {
     "the strip putting names beside their icons"
   );
 
-  const at = ui.byId("sval-strip-at-options");
+  const at = {
+    checkVisibility: () => !!ui.view.setting("svalStripAt")?.checkVisibility(),
+  };
   Assert.ok(at.checkVisibility(), "where names sit shows with names");
   radio(ui, "sval-strip-names", "none").click();
   await TestUtils.waitForCondition(

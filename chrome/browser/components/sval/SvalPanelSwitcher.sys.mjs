@@ -1426,7 +1426,7 @@ export class SvalPanelSwitcher {
       if (agent) {
         this.#view.els.switcherMenu.hidePopup();
         this.#window.openPreferences(
-          `paneSvalAgents-agent?${new URLSearchParams({ id: agent.agentId })}`
+          `agents-agent?${new URLSearchParams({ id: agent.agentId })}`
         );
       }
       return;

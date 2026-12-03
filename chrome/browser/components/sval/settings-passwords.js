@@ -3,17 +3,17 @@
 
 /**
  * The Password manager and Security keys cards in Privacy and protection,
- * and the import and export windows the page opens. Choosing a password
- * manager calls `SvalPasswordManager`, the module first run calls, so the
- * answer is applied one way however it was reached.
+ * as `SvalPasswordsSettings`. Choosing a password manager calls
+ * `SvalPasswordManager`, the module first run calls, so the answer is
+ * applied one way however it was reached.
  *
- * `SvalPreferences` loads this as a classic script after `settings.js`; it
- * adds its methods to `SvalSettings`.
+ * `settings-page.mjs` loads this as a classic script into Settings.
  */
 
 "use strict";
 
 {
+  const ui = window.SvalSettingsUI;
   const lazy = {};
   ChromeUtils.defineESModuleGetters(lazy, {
     SvalLog: "moz-src:///browser/components/sval/SvalLog.sys.mjs",
@@ -22,19 +22,22 @@
   });
 
   const SvalPasswordsSettings = {
+    /** The cards' elements, found by `init`. */
+    _els: null,
+
     /**
-     * Finds and wires the Password manager and Security keys cards.
-     *
-     * @param {Function} byId Finds one of the page's elements by id.
+     * Finds and wires the Password manager and Security keys cards, and
+     * draws the manager first run chose.
      */
-    _initPasswords(byId) {
-      Object.assign(this._els, {
+    init() {
+      const byId = id => document.getElementById(id);
+      this._els = {
         passwordManager: byId("sval-password-manager"),
         passwordManagerStatus: byId("sval-password-manager-status"),
         passwordManagerSave: byId("sval-password-manager-save"),
         securityKeys: byId("sval-security-keys"),
         securityKeysOpen: byId("sval-security-keys-open"),
-      });
+      };
       this._buildPasswordManagers();
       this._els.securityKeys.hidden = !(
         "@mozilla.org/network/protocol/about;1?what=webauthn" in Cc
@@ -45,6 +48,10 @@
           "tab"
         )
       );
+      this._describePasswordManager();
+      // First run's answer can change in another window, and coming back to
+      // the tab is when the page shows it.
+      window.addEventListener("focus", () => this._describePasswordManager());
     },
 
     /**
@@ -56,15 +63,17 @@
     _buildPasswordManagers() {
       const { SvalPasswordManager } = lazy;
       const group = this._els.passwordManager;
-      for (const key of SvalPasswordManager.choices()) {
-        const option = document.createElement("sval-choice-option");
-        option.value = key;
-        option.textContent =
-          SvalPasswordManager.managerFor(key)?.name ?? "None of these";
-        group.append(option);
-      }
+      group.append(
+        ...SvalPasswordManager.choices().map(key =>
+          ui._el(
+            "sval-choice-option",
+            { value: key },
+            SvalPasswordManager.managerFor(key)?.name ?? "None of these"
+          )
+        )
+      );
       group.addEventListener("change", () => {
-        this._els.passwordManagerStatus.textContent = "";
+        ui._say(this._els.passwordManagerStatus, "");
         this._describePasswordManagerSave();
       });
       this._els.passwordManagerSave.addEventListener("click", () => {
@@ -79,7 +88,7 @@
       if (this._els.passwordManager.hasAttribute("data-saving")) {
         return;
       }
-      this._selectRadio(
+      ui._selectRadio(
         "sval-password-manager",
         lazy.SvalPasswordManager.current()
       );
@@ -101,7 +110,7 @@
       this._els.passwordManagerSave.dataset.action = installs
         ? "install"
         : "save";
-      this._setText(
+      ui._setText(
         this._els.passwordManagerSave,
         installs ? "Add extension" : "Save"
       );
@@ -123,9 +132,12 @@
       const status = this._els.passwordManagerStatus;
       group.toggleAttribute("data-saving", true);
       this._describePasswordManagerSave();
-      status.textContent = SvalPasswordManager.managerFor(key)
-        ? "Adding its extension…"
-        : "";
+      ui._say(
+        status,
+        SvalPasswordManager.managerFor(key)
+          ? "Adding the password manager's extension…"
+          : ""
+      );
       let said;
       try {
         const result = await SvalPasswordManager.choose(key);
@@ -139,35 +151,10 @@
         said = "Couldn't change the password manager.";
       }
       group.removeAttribute("data-saving");
-      status.textContent = said;
+      ui._say(status, said);
       this._describePasswordManagerSave();
-    },
-
-    /**
-     * Opens the import page over this tab's own window (import spec §5). The
-     * panel of that window runs the import, so its tabs land where the user
-     * is looking.
-     */
-    async openImport() {
-      const panel =
-        window.browsingContext.topChromeWindow?.SvalPanel ??
-        (await this._startedPanel());
-      await panel?.openImport();
-    },
-
-    /**
-     * Opens the export page over this tab's own window (export spec §4), as
-     * {@link openImport} opens import.
-     *
-     * @param {object} [options] As `SvalPanel.openExport` takes them.
-     */
-    async openExport(options) {
-      const panel =
-        window.browsingContext.topChromeWindow?.SvalPanel ??
-        (await this._startedPanel());
-      await panel?.openExport(options);
     },
   };
 
-  Object.assign(window.SvalSettings, SvalPasswordsSettings);
+  window.SvalPasswordsSettings = SvalPasswordsSettings;
 }

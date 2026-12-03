@@ -1,9 +1,4 @@
-Sval: The address bar floats as the Launcher, and its placeholder is Sval's
-
-⌘L floats the address bar over the page, and a pick returns it to the
-toolbar (`SvalLauncher`). The view tells its listeners it has closed, but
-not whether a row was picked, which is what tells a pick from a query that
-found no rows; `close` passes its `elementPicked` along.
+Sval: The address bar's placeholder is the Launcher's
 
 The address bar's placeholder says what the Launcher finds (launcher spec
 §8), where Firefox's names the search engine. Firefox writes
@@ -46,21 +41,6 @@ index 29c3f6e9f6..ee3b8d737b 100644
      let l10nId;
      if (lazy.UrlbarPrefs.get("keyword.enabled")) {
        l10nId = engineName
-diff --git a/browser/components/urlbar/content/UrlbarView.mjs b/browser/components/urlbar/content/UrlbarView.mjs
-index 029765cb52..e7104f69ee 100644
---- a/browser/components/urlbar/content/UrlbarView.mjs
-+++ b/browser/components/urlbar/content/UrlbarView.mjs
-@@ -573,7 +573,9 @@ export class UrlbarView {
-     this.window.removeEventListener("resize", this);
-     this.window.removeEventListener("blur", this);
- 
--    this.controller.notify(this.controller.NOTIFICATIONS.VIEW_CLOSE);
-+    this.controller.notify(this.controller.NOTIFICATIONS.VIEW_CLOSE, {
-+      elementPicked,
-+    });
- 
-     // Revoke icon blob URLs that were created while the view was open.
-     if (this.#blobUrlsByResultUrl) {
 diff --git a/browser/components/urlbar/tests/UrlbarTestUtils.sys.mjs b/browser/components/urlbar/tests/UrlbarTestUtils.sys.mjs
 index cdc47fea1a..e067f795a6 100644
 --- a/browser/components/urlbar/tests/UrlbarTestUtils.sys.mjs

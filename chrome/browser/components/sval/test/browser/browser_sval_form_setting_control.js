@@ -7,12 +7,12 @@
 /* import-globals-from sval_preferences_helpers.js */
 
 /**
- * Firefox's `setting-group` draws Sval's form elements as its controls: it
- * hands each its setting's value (`SettingControl.updated` sets `checked` or
- * `value`), and a user's change reaches the setting through the element's
- * `change` (`SettingGroup.onChange`), with the label and description the
- * config gives drawn by the element and naming its control. A setting
- * changed elsewhere shows in the element, and a locked one disables it.
+ * A section of Settings drawn from a config (`sval-settings-section`) draws
+ * Sval's form elements as its controls: each shows its setting's value, and
+ * a user's change reaches the setting through the element's `change`, with
+ * the label and description the config gives drawn by the setting's row and
+ * naming its control. A setting changed elsewhere shows in the element, and
+ * a locked one disables it.
  */
 
 Services.scriptloader.loadSubScript(
@@ -30,7 +30,7 @@ const GROUP_ID = "svalProbeFormControls";
  */
 async function groupOfControls() {
   const ui = await openSettings();
-  await showPane(ui.page, "svalSync");
+  await ui.view.show("sync");
   const { Preferences } = ui.page;
   const store = {
     on: false,
@@ -55,8 +55,8 @@ async function groupOfControls() {
     });
   }
   const doc = ui.page.document;
-  const group = doc.createElement("setting-group");
-  group.setAttribute("groupid", GROUP_ID);
+  const group = doc.createElement("sval-settings-section");
+  group.groupId = GROUP_ID;
   group.getSetting = Preferences.getSetting.bind(Preferences);
   group.config = {
     controlAttrs: { label: "Probe" },
@@ -97,11 +97,11 @@ async function groupOfControls() {
       },
     ],
   };
-  paneOf(ui.page, "svalSync").prepend(group);
+  ui.view.paneElement("sync").prepend(group);
   atTaskEnd(() => group.remove());
   await within(group.updateComplete, 5_000, "the group drawing");
   group.scrollIntoView();
-  const controls = [...group.querySelectorAll("setting-control")];
+  const controls = [...group.querySelectorAll("sval-setting")];
   for (const control of controls) {
     await within(control.updateComplete, 5_000, "a control drawing");
   }
@@ -118,7 +118,15 @@ async function groupOfControls() {
   return { ui, store, group, toggle, select, field, choice, Preferences };
 }
 
-add_task(async function a_choice_is_a_setting_groups_radio_group() {
+/**
+ * @param {Element} control
+ * @returns {Element} The label its setting's row draws.
+ */
+function rowLabel(control) {
+  return control.closest("sval-setting").querySelector(".sval-setting-label");
+}
+
+add_task(async function a_choice_is_a_sections_radio_group() {
   const { store, choice, Preferences } = await groupOfControls();
   Assert.deepEqual(
     choice.options.map(option => option.localName),
@@ -127,7 +135,7 @@ add_task(async function a_choice_is_a_setting_groups_radio_group() {
   );
   Assert.equal(choice.value, "left", "the choice shows its setting");
   Assert.ok(choiceRadio(choiceOption(choice, "left")).checked);
-  Assert.ok(!("checked" in choice), "with no checked for setting-control");
+  Assert.ok(!("checked" in choice), "with no checked of its own");
 
   await pickChoice(choice, "right");
   Assert.equal(store.side, "right", "a click sets the setting");
@@ -182,8 +190,8 @@ add_task(async function the_config_labels_and_describes_its_control() {
     [select, "Wait"],
     [field, "Rate"],
   ]) {
-    const label = el.shadowRoot.getElementById("label");
-    Assert.ok(label.checkVisibility(), `${el.localName} draws its label`);
+    const label = rowLabel(el);
+    Assert.ok(label.checkVisibility(), `${el.localName}'s row draws its label`);
     const acc = await accessibleOf(fieldInner(el));
     Assert.equal(acc.name, name, "which names its control");
   }
@@ -194,11 +202,7 @@ add_task(async function the_config_labels_and_describes_its_control() {
     "the description describes it"
   );
   const page = toggle.documentGlobal;
-  EventUtils.synthesizeMouseAtCenter(
-    toggle.shadowRoot.getElementById("label"),
-    {},
-    page
-  );
+  EventUtils.synthesizeMouseAtCenter(rowLabel(toggle), {}, page);
   Assert.ok(toggle.checked, "a click on the drawn label toggles the switch");
 });
 

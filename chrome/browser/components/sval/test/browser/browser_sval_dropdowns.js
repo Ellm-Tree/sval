@@ -12,10 +12,11 @@
  * its chosen row marked by a check, see-through in a see-through window
  * and solid with Sval's drawn shadow in an opaque one, and inside the
  * window. An HTML `<select>`'s list is `#ContentSelectDropdown` in the top
- * window (`SelectParent`): `sval-select` and `moz-select` in Settings, its
- * site page and Sites' defaults, a Sval dialog's, and a web page's. A XUL
- * menulist's list is drawn in its own document, as Firefox's own panes in
- * Settings draw theirs.
+ * window (`SelectParent`): `sval-select` in Settings, its site page and
+ * Sites' defaults, a Sval dialog's, and a web page's. A XUL menulist's list
+ * is drawn in its own document, as Firefox's own panes in Settings draw
+ * theirs, and so is the list of a `sval-select` whose choices carry icons,
+ * as Settings' default engine's.
  */
 
 Services.scriptloader.loadSubScript(
@@ -313,91 +314,30 @@ async function checkSelects(selects) {
 add_task(async function the_default_engines_list_is_a_sval_menu() {
   await panelWithFolder(null);
   const ui = await openSettings();
-  const page = ui.page;
-  await showPane(page, "search");
-  // Its options carry the engines' icons, so `moz-select` opens a
-  // `panel-list` of its own in place of a native select's list.
-  const engine = await TestUtils.waitForCondition(
-    () =>
-      page.document.querySelector(
-        'setting-pane[data-category="paneSearch"] moz-select#defaultEngineNormal'
-      ),
-    "the default search engine's moz-select"
+  await ui.view.show("search");
+  // Its options carry the engines' icons, which a native select's list
+  // draws none of, so `sval-select` opens a Sval dropdown of its own.
+  const engine = await ui.view.settingDrawn("defaultEngineNormal");
+  Assert.equal(ui.view.paneOf(engine), "search", "in Search");
+  Assert.equal(engine.localName, "sval-select", "the engine's sval-select");
+  await TestUtils.waitForCondition(
+    () => engine.hasIcons,
+    "its choices carry the engines' icons"
   );
-  await within(engine.updateComplete, 5_000, "the moz-select drawing");
-  Assert.ok(engine.usePanelList, "it lists the engines in a panel-list");
-  // A panel-list draws on the page's opaque surface, so it matches a solid
-  // Sval menu.
+  // The list is a popup of the page, on the page's opaque surface, so it
+  // matches a solid Sval menu.
   windowLook(0);
   const reference = await menuLook(document, gURLBar.inputField);
-  const list = engine.shadowRoot.querySelector("panel-list");
-  const trigger = engine.shadowRoot.querySelector(".panel-trigger");
-  trigger.scrollIntoView({ block: "center" });
-  const shown = BrowserTestUtils.waitForEvent(list, "shown");
-  EventUtils.synthesizeMouseAtCenter(trigger, {}, page);
-  await within(shown, 10_000, "the engines' list showing");
-  const cs = el => page.getComputedStyle(el);
-  checkLook(
-    {
-      "border-top-left-radius": cs(list).borderTopLeftRadius,
-      "padding-top": cs(list).paddingTop,
-    },
-    {
-      "border-top-left-radius": reference.content["border-top-left-radius"],
-      "padding-top": reference.content["padding-top"],
-    },
-    "its surface is a Sval menu's"
-  );
-  const items = [...list.querySelectorAll("panel-item")];
-  Assert.greater(items.length, 1, "it lists the engines");
-  const buttonOf = item => item.shadowRoot.querySelector('[part~="button"]');
-  const other = items.find(item => !item.hasAttribute("selected"));
-  checkLook(
-    {
-      "border-top-left-radius": cs(other).borderTopLeftRadius,
-      "padding-top": cs(buttonOf(other)).paddingTop,
-    },
-    {
-      "border-top-left-radius": reference.item["border-top-left-radius"],
-      "padding-top": reference.item["padding-top"],
-    },
-    "a row is a Sval menu row"
-  );
-  Assert.equal(cs(other).overflow, "clip", "and clips its fill to its corner");
+  const popup = await ui.view.openList("defaultEngineNormal");
+  atTaskEnd(() => popup.hidePopup());
   Assert.equal(
-    InspectorUtils.colorToRGBA(cs(other).backgroundColor).a,
-    0,
-    "a row draws no band of its own"
+    popup.parentElement.localName,
+    "menulist",
+    "its list is a dropdown's"
   );
-  InspectorUtils.addPseudoClassLock(buttonOf(other), ":hover");
-  Assert.equal(
-    cs(buttonOf(other)).backgroundColor,
-    reference.hover["background-color"],
-    "a row under the pointer lights as a Sval menu's does"
-  );
-  InspectorUtils.removePseudoClassLock(buttonOf(other), ":hover");
-  const chosen = items.find(item => item.hasAttribute("selected"));
-  Assert.equal(
-    InspectorUtils.colorToRGBA(cs(chosen).backgroundColor).a,
-    0,
-    "the chosen row is no flat band"
-  );
-  Assert.equal(
-    page.getComputedStyle(chosen, "::after").content,
-    '"✓"',
-    "and is checked"
-  );
-  const box = list.getBoundingClientRect();
-  Assert.ok(
-    box.left >= 0 &&
-      box.top >= 0 &&
-      box.right <= page.innerWidth &&
-      box.bottom <= page.innerHeight,
-    "the list is inside the page, so inside the window"
-  );
-  const hidden = BrowserTestUtils.waitForEvent(list, "hidden");
-  EventUtils.synthesizeKey("KEY_Escape", {}, page);
-  await within(hidden, 10_000, "the list hiding");
+  checkList(popup, reference, "the engines' list");
+  checkSurface(popup, null, "the engines' list");
+  await closeList(popup);
 });
 
 add_task(async function settings_selects_open_a_sval_menu() {
@@ -406,10 +346,8 @@ add_task(async function settings_selects_open_a_sval_menu() {
   const doc = ui.page.document;
   const lines = doc.getElementById("sval-pins-lines");
   // The pane that holds it, with any Advanced around it open.
-  const category = lines.closest("[data-category]").dataset.category;
-  const name = category.replace(/^pane/, "");
-  await showPane(ui.page, name[0].toLowerCase() + name.slice(1));
-  ui.settings._openAdvanced(lines);
+  await ui.view.show(ui.view.paneOf(lines));
+  ui.page.SvalSettingsUI._openAdvanced(lines);
   await fieldDrawn(lines);
   Assert.ok(lines.checkVisibility(), "the pins' select shows");
   await checkSelects([
@@ -420,7 +358,7 @@ add_task(async function settings_selects_open_a_sval_menu() {
 add_task(async function sites_selects_open_a_sval_menu() {
   await panelWithFolder(null);
   const ui = await openSettings();
-  await showPane(ui.page, "svalSites");
+  await ui.view.show("sites");
   const camera = await TestUtils.waitForCondition(
     () =>
       ui.page.document.querySelector(
@@ -440,8 +378,8 @@ add_task(async function a_site_pages_select_opens_a_sval_menu() {
   atTaskEnd(() => clearPrefBranches(SITE_BRANCH));
   await panelWithFolder(null);
   const ui = await openSettings();
-  await showPane(ui.page, "svalSites");
-  ui.page.SvalSettings.showSite("sval-dropdowns-test.com");
+  await ui.view.show("sites");
+  ui.page.SvalSitePageSettings.showSite("sval-dropdowns-test.com");
   const media = await TestUtils.waitForCondition(
     () =>
       ui.page.document
@@ -517,7 +455,7 @@ add_task(async function a_web_pages_select_opens_a_sval_menu() {
 
 add_task(async function a_menulist_in_settings_opens_a_sval_menu() {
   const ui = await openSettings();
-  await showPane(ui.page, "svalSync");
+  await ui.view.show("sync");
   const doc = ui.page.document;
   // A XUL menulist, as Firefox's own panes keep, drawn in the page.
   const list = doc.createXULElement("menulist");
@@ -534,7 +472,7 @@ add_task(async function a_menulist_in_settings_opens_a_sval_menu() {
     popup.append(item);
   }
   list.append(popup);
-  paneOf(ui.page, "svalSync").querySelector(".sval-card").prepend(list);
+  ui.view.paneElement("sync").querySelector(".sval-card").prepend(list);
   atTaskEnd(() => list.remove());
   list.value = "b";
   const reference = await menuLook(doc, list);

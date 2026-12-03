@@ -12,10 +12,10 @@
 const { stateOf } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalProtectionButton.sys.mjs"
 );
-const { UrlbarTestUtils } = ChromeUtils.importESModule(
-  "resource://testing-common/UrlbarTestUtils.sys.mjs"
+const { SvalLauncherTestUtils } = ChromeUtils.importESModule(
+  "resource://testing-common/SvalLauncherTestUtils.sys.mjs"
 );
-UrlbarTestUtils.init(this);
+SvalLauncherTestUtils.init(this);
 const { SearchTestUtils } = ChromeUtils.importESModule(
   "resource://testing-common/SearchTestUtils.sys.mjs"
 );
@@ -97,10 +97,8 @@ add_task(async function shield_stays_on_a_results_page() {
     url.startsWith(RESULTS_BASE)
   );
   gURLBar.focus();
-  await UrlbarTestUtils.promiseAutocompleteResultPopup({
-    window,
+  await SvalLauncherTestUtils.search(window, "hello", {
     waitForFocus,
-    value: "hello",
     fireInputEvent: true,
   });
   EventUtils.synthesizeKey("KEY_Enter");
@@ -141,7 +139,7 @@ add_task(async function shield_stays_on_a_results_page() {
     "other words end the persisted search"
   );
   ok(!BrowserTestUtils.isVisible(button()), "the shield goes while typing");
-  await UrlbarTestUtils.promisePopupClose(window, () => gURLBar.blur());
+  await SvalLauncherTestUtils.close(window, () => gURLBar.blur());
   ok(
     !gURLBar.hasAttribute("breakout-extend"),
     "the bar is back in the toolbar"
@@ -177,10 +175,8 @@ async function searchInNewTab() {
     url.startsWith(RESULTS_BASE)
   );
   gURLBar.focus();
-  await UrlbarTestUtils.promiseAutocompleteResultPopup({
-    window,
+  await SvalLauncherTestUtils.search(window, "foof", {
     waitForFocus,
-    value: "foof",
     fireInputEvent: true,
   });
   EventUtils.synthesizeKey("KEY_Enter");
@@ -202,7 +198,7 @@ async function searchInNewTab() {
  * Opens the Launcher, with Open Location's key or command.
  */
 async function openLauncher() {
-  const shown = UrlbarTestUtils.promisePopupOpen(window, () =>
+  const shown = SvalLauncherTestUtils.opened(window, () =>
     document.getElementById("Browser:OpenLocation").doCommand()
   );
   await within(shown, 10_000, "the Launcher's list");
@@ -325,7 +321,7 @@ add_task(async function the_results_page_shows_its_engines_icon() {
     gURLBar.handleRevert();
     BrowserTestUtils.removeTab(tab);
   });
-  const engine = gURLBar.querySelector(".searchmode-switcher");
+  const engine = SvalLauncherTestUtils.engineButton(window);
   await within(
     TestUtils.waitForCondition(() =>
       engine.getAttribute("iconsrc")?.startsWith("data:")
@@ -366,8 +362,8 @@ add_task(async function the_panels_engine_button_opens_the_picker() {
     gURLBar.handleRevert();
     BrowserTestUtils.removeTab(tab);
   });
-  const engine = gURLBar.querySelector(".searchmode-switcher");
-  const picker = gURLBar.querySelector(".searchmode-switcher-panel");
+  const engine = SvalLauncherTestUtils.engineButton(window);
+  const picker = SvalLauncherTestUtils.enginePopup(window);
   const shown = BrowserTestUtils.waitForPopupEvent(picker, "shown");
   EventUtils.synthesizeMouseAtCenter(engine, {});
   await within(shown, 5_000, "the engine picker");

@@ -22,6 +22,10 @@ const { IN_PANEL_PREF, PANEL_TOOLBAR_ID, RECORDS_AREA } =
   ChromeUtils.importESModule(
     "moz-src:///browser/components/sval/SvalHeader.sys.mjs"
   );
+const { SvalLauncherTestUtils } = ChromeUtils.importESModule(
+  "resource://testing-common/SvalLauncherTestUtils.sys.mjs"
+);
+SvalLauncherTestUtils.init(this);
 
 add_setup(() => failOnConsoleErrors());
 
@@ -615,7 +619,7 @@ add_task(async function the_columns_circles_are_alike_and_centred() {
         ) ?? button;
       return { name: button.id, ring, face };
     });
-  const glass = gURLBar.querySelector(".searchmode-switcher");
+  const glass = SvalLauncherTestUtils.engineButton(window);
   circles.push({
     name: "the address's glass",
     ring: document.getElementById("urlbar-container"),

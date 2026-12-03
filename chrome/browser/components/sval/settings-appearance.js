@@ -2,17 +2,20 @@
  * Copyright 2026 Ellm Tree, Inc. */
 
 /**
- * Sval's cards for how Sval looks and lists: Appearance's panel side and
- * address bar and Workspace switcher, Search and Launcher's Launcher
- * sections (launcher spec §5), and Workspaces' pins row line limit.
+ * Settings' sections for how Sval looks and lists: Appearance's Workspace
+ * appearance, Address bar and Pinned to the address bar, Workspaces' Pins,
+ * all drawn by `sval-settings-section`, and Search and Launcher's Launcher
+ * sections (launcher spec §5), a list this script draws.
  *
- * `SvalPreferences` loads this as a classic script after `settings.js`; it
- * adds its methods to `SvalSettings`.
+ * `settings-page.mjs` loads this as a classic script into Settings.
  */
 
 "use strict";
 
 {
+  const { prefSetting, profilePanel } = window.SvalSettingsHelpers;
+  const ui = window.SvalSettingsUI;
+
   const lazy = {};
   ChromeUtils.defineESModuleGetters(lazy, {
     DISPLAY_PREF: "moz-src:///browser/components/sval/SvalHeader.sys.mjs",
@@ -25,6 +28,7 @@
     LAUNCHER_PREFS:
       "moz-src:///browser/components/sval/SvalLauncherPrefs.sys.mjs",
     PINS_LINES_PREF: "moz-src:///browser/components/sval/SvalPinsModel.sys.mjs",
+    REVEAL_PREF: "moz-src:///browser/components/sval/SvalPanelReveal.sys.mjs",
     STRIP_NAMES: "moz-src:///browser/components/sval/SvalPanelModel.sys.mjs",
     STRIP_NAMES_PREF:
       "moz-src:///browser/components/sval/SvalPanelModel.sys.mjs",
@@ -40,6 +44,8 @@
     SECTION_LIMIT_PREFS:
       "moz-src:///browser/components/sval/SvalLauncherPrefs.sys.mjs",
     SvalLog: "moz-src:///browser/components/sval/SvalLog.sys.mjs",
+    SvalSiteControls:
+      "moz-src:///browser/components/sval/SvalSiteControls.sys.mjs",
     describeError: "moz-src:///browser/components/sval/SvalLog.sys.mjs",
     launcherLimit:
       "moz-src:///browser/components/sval/SvalLauncherPrefs.sys.mjs",
@@ -77,62 +83,439 @@
     rows: 5,
   };
 
-  /** The page the address bar card shows an example of. */
+  /** The page the address bar section shows an example of. */
   const EXAMPLE_ADDRESS =
     "https://www.allrecipes.com/recipe/10813/best-chocolate-chip-cookies/?servings=24#reviews";
 
+  /** The setting of the panel's side, which the panel keeps. */
+  const SIDE = "svalPanelPlacement";
+
+  /** The site controls' buttons the Pinned card offers, with their words. */
+  const ADDRESS_PINS = [
+    {
+      key: "javascript",
+      label: "JavaScript button",
+      description:
+        "Turns JavaScript on or off for the site you're on, then reloads the tab.",
+    },
+    {
+      key: "remove",
+      label: "Remove from this site button",
+      description:
+        "Removes something from a site every time you visit, as a rule in My filters.",
+    },
+    {
+      key: "snip",
+      label: "Snip button",
+      description: "Removes something from the open page until you reload.",
+    },
+  ];
+
+  /**
+   * One option of a choice in the cards look, with its picture.
+   *
+   * @param {string} value
+   * @param {string} label
+   * @param {?string} description
+   * @param {Element} picture Its picture, a `slot="preview"` element.
+   * @returns {object} The option's config.
+   */
+  function cardOption(value, label, description, picture) {
+    return {
+      value,
+      controlAttrs: description ? { label, description } : { label },
+      preview: picture,
+    };
+  }
+
+  /**
+   * A choice's picture, which `_buildSwitcherPreview` draws into when it
+   * holds a switcher's choice.
+   *
+   * @param {object} dataset What tells it apart for the sheet.
+   * @param {...Element} children
+   * @returns {Element}
+   */
+  function preview(dataset, ...children) {
+    return ui._el(
+      "span",
+      {
+        slot: "preview",
+        className: "sval-pick-preview",
+        ariaHidden: "true",
+        dataset,
+      },
+      ...children
+    );
+  }
+
+  /**
+   * @param {Array<[string, string]>} pairs Each option's value and label.
+   * @returns {object[]} The options' configs.
+   */
+  const plainOptions = pairs =>
+    pairs.map(([value, label]) => ({ value, controlAttrs: { label } }));
+
   const SvalAppearanceSettings = {
+    /** The switcher choices' pictures, drawn by `init`. */
+    _previews: [],
+
+    /** Whether a move of the panel to the other side is under way. */
+    _moving: false,
+
+    /** The Workspace appearance section's status line. */
+    _sideStatus: null,
+
+    register() {
+      const { Preferences, SettingGroupManager, SvalSettingsPage } = window;
+
+      prefSetting("svalPinsLines", lazy.PINS_LINES_PREF, {
+        type: "int",
+        get: lines => String(lines),
+        set: lines => Number(lines),
+      });
+      prefSetting("svalToolbarPlace", lazy.IN_PANEL_PREF, {
+        get: inPanel => (inPanel ? "panel" : "above"),
+        set: where => where === "panel",
+      });
+      Preferences.addSetting({
+        id: SIDE,
+        // The panel keeps its side, per profile, and moves it in every
+        // window (`SvalPanel.placePanel`), which first run applies its own
+        // answer through.
+        get: () => profilePanel()?.settings?.placement ?? null,
+        set: side => {
+          this.choosePanelSide(side);
+        },
+        disabled: () => this._moving || !profilePanel()?.settings?.placement,
+      });
+      prefSetting("svalPanelReveal", lazy.REVEAL_PREF, {
+        deps: ["svalToolbarPlace"],
+        // With the toolbar in the panel, the edge is also the mouse's way
+        // to the toolbar while the panel is hidden.
+        getControlConfig: (config, { svalToolbarPlace }) =>
+          svalToolbarPlace.value === "panel"
+            ? {
+                ...config,
+                controlAttrs: {
+                  ...config.controlAttrs,
+                  description:
+                    "Holding the pointer at the edge is also how you reach the toolbar with the mouse while the Workspace panel is hidden.",
+                },
+              }
+            : config,
+      });
+      const choiceOf = (id, pref, values, more = {}) =>
+        prefSetting(id, pref, {
+          type: "string",
+          get: value => (values.includes(value) ? value : values[0]),
+          ...more,
+        });
+      choiceOf("svalSwitcher", lazy.SWITCHER_PREF, lazy.SWITCHER_KINDS);
+      // The strip's choices show only while the strip is chosen, and where
+      // names sit only while the strip shows names.
+      const onStrip = ({ svalSwitcher }) => svalSwitcher.value === "strip";
+      choiceOf("svalStripNames", lazy.STRIP_NAMES_PREF, lazy.STRIP_NAMES, {
+        deps: ["svalSwitcher"],
+        visible: onStrip,
+      });
+      choiceOf("svalStripAt", lazy.STRIP_NAMES_AT_PREF, lazy.STRIP_NAMES_AT, {
+        deps: ["svalSwitcher", "svalStripNames"],
+        visible: deps => onStrip(deps) && deps.svalStripNames.value !== "none",
+      });
+      choiceOf("svalStripWheel", lazy.STRIP_WHEEL_PREF, lazy.STRIP_WHEELS, {
+        deps: ["svalSwitcher"],
+        visible: onStrip,
+      });
+      prefSetting("svalUrlbarDisplay", lazy.DISPLAY_PREF, { type: "string" });
+      for (const { key } of ADDRESS_PINS) {
+        const pref = lazy.SvalSiteControls.PINS_PREF;
+        // The site menu's pin buttons write the same pref.
+        Preferences.addSetting({
+          id: `svalAddressPin-${key}`,
+          get: () => lazy.SvalSiteControls.pins().includes(key),
+          set: pinned => lazy.SvalSiteControls.setPinned(key, pinned),
+          visible: () => !Services.prefs.prefIsLocked(pref),
+          setup: emitChange => {
+            Services.prefs.addObserver(pref, emitChange);
+            return () => Services.prefs.removeObserver(pref, emitChange);
+          },
+        });
+      }
+
+      const switcherPreviews = [
+        "menu",
+        "strip",
+        "all",
+        "current",
+        "none",
+        "below",
+        "beside",
+        "slide",
+        "switch",
+      ].map(kind => [kind, preview({ preview: kind })]);
+      this._previews = switcherPreviews.map(([, box]) => box);
+      const pictureOf = new Map(switcherPreviews);
+      this._sideStatus = ui._statusLine({ id: "sval-side-status" });
+      Preferences.addSetting({ id: "svalPanelSideStatus" });
+      const el = (className, ...children) =>
+        ui._el("span", { className }, ...children);
+
+      SettingGroupManager.registerGroups({
+        // Pins (pins spec §4): how many rows of them the panel shows.
+        svalPins: {
+          headingLevel: 2,
+          controlAttrs: { label: "Pins", searchkeywords: "pins rows lines" },
+          items: [
+            {
+              id: "svalPinsLines",
+              control: "sval-select",
+              controlAttrs: {
+                id: "sval-pins-lines",
+                label: "Rows of pins to show",
+              },
+              options: plainOptions(
+                ["1", "2", "3", "4", "6", "8"].map(n => [n, n])
+              ),
+            },
+          ],
+        },
+        // How the Workspace panel looks and behaves: where the toolbar and
+        // the panel sit, its tab previews, the hidden panel's edge, and the
+        // Workspace switcher at its top. Each choice applies as it is made.
+        svalPanelSide: {
+          headingLevel: 2,
+          controlAttrs: {
+            label: "Workspace panel",
+            searchkeywords:
+              "panel side left right toolbar switcher strip preview edge",
+          },
+          items: [
+            {
+              id: "svalToolbarPlace",
+              control: "sval-choice",
+              controlAttrs: {
+                name: "sval-toolbar",
+                look: "cards",
+                class: "sval-pick-cards",
+                label: "Toolbar",
+              },
+              options: [
+                cardOption(
+                  "above",
+                  "Above the page",
+                  null,
+                  preview(
+                    { toolbar: "above" },
+                    el("sval-pv-header"),
+                    el("sval-pv-side")
+                  )
+                ),
+                cardOption(
+                  "panel",
+                  "In the Workspace panel",
+                  null,
+                  preview(
+                    { toolbar: "panel" },
+                    el("sval-pv-side", el("sval-pv-rows"))
+                  )
+                ),
+              ],
+            },
+            {
+              id: SIDE,
+              control: "sval-choice",
+              controlAttrs: {
+                name: "sval-side",
+                look: "segments",
+                label: "Side",
+              },
+              options: plainOptions([
+                ["left", "Left"],
+                ["right", "Right"],
+              ]),
+            },
+            {
+              id: "svalPanelSideStatus",
+              control: "sval-part",
+              part: this._sideStatus,
+            },
+            {
+              id: "tabHoverPreview",
+              controlAttrs: {
+                id: "sval-hover-preview",
+                label: "Show a preview when you point at a tab",
+                description:
+                  "The preview also shows when you move to a tab with the keyboard.",
+              },
+            },
+            {
+              id: "svalPanelReveal",
+              controlAttrs: {
+                id: "sval-panel-reveal",
+                label:
+                  "Show the hidden Workspace panel when you hold the pointer at the edge of the window",
+              },
+            },
+            {
+              id: "svalSwitcher",
+              control: "sval-choice",
+              controlAttrs: {
+                name: "sval-switcher",
+                look: "cards",
+                class: "sval-pick-cards",
+                label: "Workspace switcher",
+              },
+              options: [
+                cardOption("menu", "Menu", null, pictureOf.get("menu")),
+                cardOption("strip", "Strip", null, pictureOf.get("strip")),
+              ],
+            },
+            {
+              id: "svalStripNames",
+              control: "sval-choice",
+              controlAttrs: {
+                name: "sval-strip-names",
+                look: "cards",
+                class: "sval-pick-cards",
+                label: "Names in the strip",
+              },
+              options: [
+                cardOption(
+                  "all",
+                  "Every Workspace",
+                  null,
+                  pictureOf.get("all")
+                ),
+                cardOption(
+                  "current",
+                  "Only the current Workspace",
+                  null,
+                  pictureOf.get("current")
+                ),
+                cardOption(
+                  "none",
+                  "None",
+                  "Point at a Workspace's icon to see the Workspace's name.",
+                  pictureOf.get("none")
+                ),
+              ],
+            },
+            {
+              id: "svalStripAt",
+              control: "sval-choice",
+              controlAttrs: {
+                name: "sval-strip-at",
+                look: "cards",
+                class: "sval-pick-cards",
+                label: "Name position",
+              },
+              options: [
+                cardOption(
+                  "below",
+                  "Under the icon",
+                  null,
+                  pictureOf.get("below")
+                ),
+                cardOption(
+                  "beside",
+                  "Next to the icon",
+                  null,
+                  pictureOf.get("beside")
+                ),
+              ],
+            },
+            {
+              id: "svalStripWheel",
+              control: "sval-choice",
+              controlAttrs: {
+                name: "sval-strip-wheel",
+                look: "cards",
+                class: "sval-pick-cards",
+                label: "Scrolling over the strip",
+              },
+              options: [
+                cardOption(
+                  "slide",
+                  "Slides the strip",
+                  null,
+                  pictureOf.get("slide")
+                ),
+                cardOption(
+                  "switch",
+                  "Switches Workspaces",
+                  null,
+                  pictureOf.get("switch")
+                ),
+              ],
+            },
+          ],
+        },
+        // How the address bar shows where you are, after Theme. Whether a
+        // results page shows its search words there is Firefox's own
+        // setting, from the search engine's config, which
+        // `settings-sections.mjs` registers after this script registers.
+        svalAddressBar: {
+          headingLevel: 2,
+          controlAttrs: {
+            label: "Address bar",
+            searchkeywords: "address url domain path full search terms",
+          },
+          // Read once the page draws, when that config is there.
+          get items() {
+            return (this._items ??= [
+              {
+                id: "svalUrlbarDisplay",
+                control: "sval-choice",
+                controlAttrs: {
+                  name: "sval-urlbar-display",
+                  look: "segments",
+                  label: "Address shown",
+                },
+                options: plainOptions([
+                  ["domain", "Site name"],
+                  ["path", "Site and path"],
+                  ["full", "Full address"],
+                ]),
+              },
+              SvalSettingsPage.partItem(
+                "svalUrlbarExample",
+                "svalUrlbarExample"
+              ),
+              ...SettingGroupManager.get("svalAddressBarSearchTerms").items,
+            ]);
+          },
+        },
+        // The site controls' pinnable buttons (`SvalSiteControls`): the
+        // same pref as the site menu's pin buttons.
+        svalAddressPins: {
+          headingLevel: 2,
+          controlAttrs: {
+            label: "Pinned to the address bar",
+            description:
+              "Pinned buttons show in the address bar on every site, and you can also pin a button from the site menu.",
+            searchkeywords: "pin toolbar buttons javascript snip remove",
+          },
+          items: ADDRESS_PINS.map(({ key, label, description }) => ({
+            id: `svalAddressPin-${key}`,
+            controlAttrs: { id: `sval-address-pin-${key}`, label, description },
+          })),
+        },
+      });
+    },
+
     /**
-     * Finds and wires the Panel side, Pins and Launcher sections cards.
+     * Draws what the sections' settings don't: the address bar's example,
+     * the switcher choices' pictures and the Launcher's sections.
      *
-     * @param {Function} byId Finds one of the page's elements by id.
      * @param {SvalScope} lifetime Ends as the page goes.
      */
-    _initAppearance(byId, lifetime) {
-      Object.assign(this._els, {
-        sideStatus: byId("sval-side-status"),
-      });
-      this._onChoice("sval-side", side => this.choosePanelSide(side));
-      // What the address bar shows, which about:config can move too.
-      const example = byId("sval-urlbar-example");
-      const [exampleHost, exampleTail] = example.children;
-      let exampleChunks = [];
-      const fitExample = () =>
-        lazy.fitAddress(
-          { label: example, tail: exampleTail, key: null },
-          exampleChunks
-        );
-      new ResizeObserver(fitExample).observe(example);
-      const showDisplay = () => {
-        const mode = Services.prefs.getStringPref(lazy.DISPLAY_PREF, "domain");
-        this._selectRadio("sval-urlbar-display", mode);
-        const uri = Services.io.newURI(EXAMPLE_ADDRESS);
-        exampleHost.textContent = lazy.displayDomain(uri);
-        exampleChunks =
-          mode === "domain"
-            ? []
-            : lazy.tailChunks(lazy.addressTail(uri, EXAMPLE_ADDRESS, mode));
-        fitExample();
-      };
-      this._onChoice("sval-urlbar-display", mode =>
-        Services.prefs.setStringPref(lazy.DISPLAY_PREF, mode)
-      );
-      showDisplay();
-      lifetime.pref(lazy.DISPLAY_PREF, showDisplay);
-      // The pins row's line limit, which settings sync can move too.
-      const pinsLines = document.getElementById("sval-pins-lines");
-      const showPinsLines = () => {
-        pinsLines.value = String(
-          Services.prefs.getIntPref(lazy.PINS_LINES_PREF, 4)
-        );
-      };
-      pinsLines.addEventListener("change", () =>
-        Services.prefs.setIntPref(lazy.PINS_LINES_PREF, Number(pinsLines.value))
-      );
-      showPinsLines();
-      lifetime.pref(lazy.PINS_LINES_PREF, showPinsLines);
-      this._initToolbar(lifetime);
-      this._initSwitcher(lifetime);
+    init(lifetime) {
+      this._initExample(lifetime);
+      this._drawSwitcherPreviews(lifetime);
+      // The panel's side changes in the panel or another window, and the
+      // panel may start after the page: coming back is when to read it.
+      window.addEventListener("focus", () => this.describePanelSide());
       // The Launcher's sections, which settings sync can move too.
       const drawSections = () =>
         this._drawLauncherSections().catch(err =>
@@ -147,61 +530,33 @@
     },
 
     /**
-     * Wires where the toolbar sits: above the page, or in the Workspace
-     * panel. With it in the panel, the edge's switch says it is also the
-     * mouse's way to the toolbar.
+     * An example page's address as the address bar shows it, which follows
+     * the choice and the example's width.
      *
-     * @param {SvalScope} lifetime Ends as the page goes.
+     * @param {SvalScope} lifetime
      */
-    _initToolbar(lifetime) {
-      const note = document.getElementById("sval-panel-reveal-note");
-      const show = () => {
-        const inPanel = Services.prefs.getBoolPref(lazy.IN_PANEL_PREF, false);
-        this._selectRadio("sval-toolbar", inPanel ? "panel" : "above");
-        note.hidden = !inPanel;
-      };
-      this._onChoice("sval-toolbar", where =>
-        Services.prefs.setBoolPref(lazy.IN_PANEL_PREF, where === "panel")
-      );
-      show();
-      lifetime.pref(lazy.IN_PANEL_PREF, show);
-    },
-
-    /**
-     * Wires the Workspace switcher card: which switcher the panel shows, and
-     * for the strip what it shows, where names sit and what the wheel does
-     * over it. The strip's groups show only while Strip is chosen, and where
-     * names sit only while the strip shows names. Each choice applies as it
-     * is checked, and every window follows the pref.
-     *
-     * @param {SvalScope} lifetime Ends as the page goes.
-     */
-    _initSwitcher(lifetime) {
-      const groups = [
-        ["sval-switcher", lazy.SWITCHER_PREF, lazy.SWITCHER_KINDS],
-        ["sval-strip-names", lazy.STRIP_NAMES_PREF, lazy.STRIP_NAMES],
-        ["sval-strip-at", lazy.STRIP_NAMES_AT_PREF, lazy.STRIP_NAMES_AT],
-        ["sval-strip-wheel", lazy.STRIP_WHEEL_PREF, lazy.STRIP_WHEELS],
-      ];
-      const options = document.getElementById("sval-strip-options");
-      const atOptions = document.getElementById("sval-strip-at-options");
-      for (const [name, pref, values] of groups) {
-        const show = () => {
-          const value = Services.prefs.getStringPref(pref, values[0]);
-          this._selectRadio(name, values.includes(value) ? value : values[0]);
-          if (pref === lazy.SWITCHER_PREF) {
-            options.hidden = value !== "strip";
-          } else if (pref === lazy.STRIP_NAMES_PREF) {
-            atOptions.hidden = value === "none";
-          }
-        };
-        this._onChoice(name, value =>
-          Services.prefs.setStringPref(pref, value)
+    _initExample(lifetime) {
+      const example = document.getElementById("sval-urlbar-example");
+      const [exampleHost, exampleTail] = example.children;
+      let exampleChunks = [];
+      const fitExample = () =>
+        lazy.fitAddress(
+          { label: example, tail: exampleTail, key: null },
+          exampleChunks
         );
-        show();
-        lifetime.pref(pref, show);
-      }
-      this._drawSwitcherPreviews();
+      new ResizeObserver(fitExample).observe(example);
+      const showDisplay = () => {
+        const mode = Services.prefs.getStringPref(lazy.DISPLAY_PREF, "domain");
+        const uri = Services.io.newURI(EXAMPLE_ADDRESS);
+        exampleHost.textContent = lazy.displayDomain(uri);
+        exampleChunks =
+          mode === "domain"
+            ? []
+            : lazy.tailChunks(lazy.addressTail(uri, EXAMPLE_ADDRESS, mode));
+        fitExample();
+      };
+      showDisplay();
+      lifetime.pref(lazy.DISPLAY_PREF, showDisplay);
     },
 
     /**
@@ -210,17 +565,16 @@
      * sliding from one Workspace to the next in each way it shows names, and
      * the wheel sliding the strip or stepping along it. Under reduced motion
      * each shows one still step.
+     *
+     * @param {SvalScope} lifetime
      */
-    _drawSwitcherPreviews() {
-      const previews = Array.from(
-        document.querySelectorAll(".sval-pick-preview[data-preview]"),
-        box => ({ box, draw: this._buildSwitcherPreview(box) })
-      );
+    _drawSwitcherPreviews(lifetime) {
+      const draws = this._previews.map(box => this._buildSwitcherPreview(box));
       const still = window.matchMedia("(prefers-reduced-motion: reduce)");
       let step = 1;
       let timer = null;
       const draw = () => {
-        for (const { draw: drawOne } of previews) {
+        for (const drawOne of draws) {
           drawOne(step);
         }
       };
@@ -237,6 +591,7 @@
         }
       };
       still.addEventListener("change", follow);
+      lifetime.add(() => window.clearInterval(timer));
       follow();
     },
 
@@ -250,8 +605,7 @@
     _buildSwitcherPreview(box) {
       const kind = box.dataset.preview;
       const make = (className, parent) => {
-        const el = document.createElement("span");
-        el.className = className;
+        const el = ui._el("span", { className });
         parent.append(el);
         return el;
       };
@@ -350,25 +704,25 @@
       };
     },
 
-    _describePanelSide() {
-      const placement = this.panel?.settings?.placement ?? null;
-      this._selectRadio("sval-side", placement);
-      this._disableRadios("sval-side", !placement);
+    /** Draws the panel's side again from the panel. */
+    describePanelSide() {
+      window.Preferences.getSetting(SIDE)?.onChange();
     },
 
     /**
-     * Moves the panel in every window through the panel's `_placePanel`, which
-     * first run applies its own answer through.
+     * Moves the panel in every window through the panel's `placePanel`,
+     * which first run applies its own answer through.
      *
      * @param {string} side `left` or `right`.
      */
     async choosePanelSide(side) {
-      const panel = this.panel;
+      const panel = profilePanel();
       if (!panel) {
-        this._describePanelSide();
+        this.describePanelSide();
         return;
       }
-      this._disableRadios("sval-side", true);
+      this._moving = true;
+      this.describePanelSide();
       let said = "";
       try {
         await panel.placePanel(side);
@@ -378,8 +732,9 @@
         );
         said = "Couldn't move the Workspace panel.";
       }
-      this._els.sideStatus.textContent = said;
-      this._describePanelSide();
+      this._moving = false;
+      ui._say(this._sideStatus, said);
+      this.describePanelSide();
     },
 
     /**
@@ -398,64 +753,51 @@
         key => !shown.includes(key)
       );
       // A section's name is its heading in the address bar.
-      const headings = await document.l10n.formatMessages(
-        [...shown, ...left].map(key => ({ id: `launcher-section-${key}` }))
-      );
+      const [headings, none] = await Promise.all([
+        document.l10n.formatMessages(
+          [...shown, ...left].map(key => ({ id: `launcher-section-${key}` }))
+        ),
+        document.l10n.formatValue("launcher-settings-none"),
+      ]);
       const names = new Map(
         [...shown, ...left].map((key, i) => [
           key,
           headings[i]?.attributes?.find(a => a.name === "label")?.value ?? "",
         ])
       );
-      const focused = document.activeElement?.closest?.(
-        "#sval-launcher-sections [data-key]"
-      );
-      const refocus = focused && {
-        key: focused.dataset.key,
-        role: focused.dataset.role,
-      };
       const writeOrder = next =>
         Services.prefs.setCharPref(lazy.LAUNCHER_PREFS.order, next.join(","));
       const button = (key, role, l10nId, write) => {
-        const el = document.createElement("sval-button");
-        el.className = "sval-agent-small";
-        el.dataset.key = key;
-        el.dataset.role = role;
+        const el = ui._el("sval-button", {
+          size: "small",
+          slot: "end",
+          dataset: { key, role, svalKey: `${key}-${role}` },
+        });
         document.l10n.setAttributes(el, l10nId, { section: names.get(key) });
         el.addEventListener("click", write);
         return el;
       };
-      const rowFor = key => {
-        const row = document.createElement("li");
-        row.className = "sval-launcher-section";
-        row.dataset.section = key;
-        const name = document.createElement("span");
-        name.className = "sval-lead";
-        name.textContent = names.get(key);
-        row.append(name);
-        return row;
-      };
+      const rowFor = (key, ...end) =>
+        ui._el(
+          "sval-row",
+          { className: "sval-launcher-section", dataset: { section: key } },
+          ui._el("span", { className: "sval-lead" }, names.get(key)),
+          ...end
+        );
       const listed = shown.map((key, i) => {
-        const row = rowFor(key);
-        const limit = document.createElement("sval-select");
-        limit.className = "sval-agent-select";
-        limit.dataset.key = key;
-        limit.dataset.role = "limit";
+        const value = lazy.launcherLimit(lazy.SECTION_LIMIT_PREFS[key]);
+        const limit = ui._el("sval-select", {
+          slot: "end",
+          dataset: { key, role: "limit", svalKey: `${key}-limit` },
+        });
+        limit.options = Array.from(
+          { length: Math.max(10, value) + 1 },
+          (_, n) => [String(n), n === 0 ? none : String(n)]
+        );
+        limit.value = String(value);
         document.l10n.setAttributes(limit, "launcher-settings-rows", {
           section: names.get(key),
         });
-        const value = lazy.launcherLimit(lazy.SECTION_LIMIT_PREFS[key]);
-        for (let n = 0; n <= Math.max(10, value); n++) {
-          const option = document.createElement("option");
-          option.value = String(n);
-          if (n === 0) {
-            document.l10n.setAttributes(option, "launcher-settings-none");
-          } else {
-            option.textContent = String(n);
-          }
-          limit.append(option);
-        }
-        limit.value = String(value);
         limit.addEventListener("change", () =>
           Services.prefs.setIntPref(
             lazy.SECTION_LIMIT_PREFS[key],
@@ -471,7 +813,8 @@
           el.disabled = !shown[i + by];
           return el;
         };
-        row.append(
+        return rowFor(
+          key,
           limit,
           move("up", "launcher-settings-move-up", -1),
           move("down", "launcher-settings-move-down", 1),
@@ -479,34 +822,33 @@
             writeOrder(shown.filter(k => k !== key))
           )
         );
-        return row;
       });
       const hidden = left.map(key => {
-        const row = rowFor(key);
-        row.toggleAttribute("data-not-shown", true);
-        const note = document.createElement("span");
-        note.className = "sval-status-line";
+        const note = ui._el("span", { className: "sval-note", slot: "end" });
         document.l10n.setAttributes(note, "launcher-settings-not-shown");
-        row.append(
+        const row = rowFor(
+          key,
           note,
           button(key, "show", "launcher-settings-show", () =>
             writeOrder([...shown, key])
           )
         );
+        row.toggleAttribute("data-not-shown", true);
         return row;
       });
-      list.replaceChildren(...listed, ...hidden);
-      if (refocus) {
-        const again = list.querySelector(
-          `[data-key="${refocus.key}"][data-role="${refocus.role}"]`
-        );
-        (again && !again.disabled
-          ? again
-          : list.querySelector(`[data-key="${refocus.key}"]`)
-        )?.focus();
-      }
+      // A control a move takes away, or turns off, leaves the keyboard on
+      // its section's first control.
+      const focused = document.activeElement?.closest?.("[data-key]");
+      const fallback = focused
+        ? ["limit", "show"].map(role => `${focused.dataset.key}-${role}`)
+        : null;
+      ui._keepFocus(
+        list,
+        () => list.replaceChildren(...listed, ...hidden),
+        fallback
+      );
     },
   };
 
-  Object.assign(window.SvalSettings, SvalAppearanceSettings);
+  window.SvalAppearanceSettings = SvalAppearanceSettings;
 }

@@ -8,7 +8,7 @@
 
 /**
  * Settings' own fields of Firefox's are Sval's: the search box is a search
- * `sval-field` (`settings-search-sval-field.patch`) that searches as typed,
+ * `sval-field` (`settings.xhtml`) that searches as typed,
  * empties with its clear button and takes the focus with its text selected
  * from Find in Settings; the home page's address field is a `sval-field`
  * that adds the address it holds. No rule of Firefox's sheets reaches
@@ -66,7 +66,7 @@ function assertNoFirefoxSheet(el, what) {
 
 add_task(async function settings_search_is_a_sval_field() {
   const ui = await openSettings();
-  const input = ui.byId("searchInput");
+  const input = ui.view.searchField;
   await fieldDrawn(input);
   Assert.equal(input.localName, "sval-field", "the search box is a sval-field");
   Assert.equal(input.type, "search", "of the search kind");
@@ -74,32 +74,21 @@ add_task(async function settings_search_is_a_sval_field() {
   Assert.ok(input.placeholder, "Fluent gives it its placeholder");
   assertNoFirefoxSheet(input, "the search box");
 
-  const done = query =>
-    BrowserTestUtils.waitForEvent(
-      ui.page,
-      "PreferencesSearchCompleted",
-      false,
-      event => event.detail == query
-    );
-  let searched = done("cookies");
+  let searched = ui.view.searched("cookies");
   await typeInto(input, "cookies");
-  await within(searched, 10_000, "the search for cookies");
-  Assert.equal(
-    ui.page.gLastCategory.category,
-    "paneSearchResults",
-    "typing searches Settings"
-  );
+  await searched;
+  Assert.ok(ui.view.showsSearchResults, "typing searches Settings");
 
   const clear = input.shadowRoot.getElementById("clear");
   await fieldDrawn(input);
   Assert.ok(clear.checkVisibility(), "the clear button shows");
-  searched = done("");
+  searched = ui.view.searched("");
   // The clear button stays out of the Tab order, because Escape empties a
   // search from the keyboard.
   AccessibilityUtils.setEnv({ focusableRule: false });
   EventUtils.synthesizeMouseAtCenter(clear, {}, ui.page);
   AccessibilityUtils.resetEnv();
-  await within(searched, 10_000, "the search emptied");
+  await searched;
   Assert.equal(input.value, "", "its press empties the search");
   Assert.equal(
     ui.page.document.activeElement,
@@ -109,7 +98,7 @@ add_task(async function settings_search_is_a_sval_field() {
 
   await typeInto(input, "home");
   input.blur();
-  ui.page.document.getElementById("focusSearch1").doCommand();
+  ui.view.findInSettings();
   Assert.equal(
     ui.page.document.activeElement,
     input,
@@ -127,7 +116,7 @@ add_task(async function the_home_page_address_is_a_sval_field() {
     set: [["browser.startup.homepage", "about:home"]],
   });
   const ui = await openSettings();
-  await showPane(ui.page, "customHomepage");
+  await ui.view.show("homepage");
   const field = await TestUtils.waitForCondition(
     () => ui.byId("customHomepageAddUrlInput"),
     "the home page's address field"

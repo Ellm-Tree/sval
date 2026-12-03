@@ -1,0 +1,943 @@
+Sval: Remove Firefox's settings page
+
+Settings is Sval's own page (spec §10.8), packaged at the address
+about:preferences and about:settings load, and it draws the sections of
+Firefox's it keeps from Firefox's setting configs. Firefox's page goes
+whole: preferences.xhtml with its panes' scripts and markup, its search,
+the setting-pane, setting-group and setting-control widgets it drew
+sections with, the configs and dialogs only it opened (containers, More
+from Mozilla, passwords and autofill, translations, languages, the
+bookmark picker), the sheets, images and Fluent files only it loaded,
+and its tests. The configs Sval's page imports stay, with the widgets
+they name and the dialogs a section Sval draws opens. The dialogs only
+a section Sval leaves out opens go too: Choose What to Sync and device
+pairing, which need a Firefox account Sval locks off, and the site
+permissions list, which Sites replaces.
+
+The kept files stop naming the deleted ones: the type imports and a doc
+link to the deleted widgets and page script, the pairing dialog's rules
+in preferences.css, and the inline-style and image allowlists' entries
+for the deleted dialogs and the site data dialog remove-site-data-list
+deleted.
+
+diff --git a/.prettierignore b/.prettierignore
+index c33824ee9f..40f72a2104 100644
+--- a/.prettierignore
++++ b/.prettierignore
+@@ -21,7 +21,6 @@ toolkit/components/extensions/types/ext-tabs-base.d.ts
+ !toolkit/content/tests/widgets/*.xhtml
+ !toolkit/content/tests/widgets/*.html
+ !toolkit/content/tests/chrome/test_preferencesBindings_setting.html
+-!browser/components/preferences/tests/chrome/*.html
+ 
+ # This should be re-enabled in bug 1827456.
+ js/src/builtin/**/*.*
+@@ -75,7 +74,6 @@ browser/components/places/content/bookmarksSidebar.xhtml
+ browser/components/places/content/historySidebar.xhtml
+ browser/components/places/content/places.xhtml
+ browser/components/preferences/dialogs/siteDataRemoveSelected.xhtml
+-browser/components/preferences/preferences.xhtml
+ browser/components/sessionstore/content/aboutSessionRestore.xhtml
+ browser/components/shell/content/setDesktopBackground.xhtml
+ security/manager/pki/resources/content/exceptionDialog.xhtml
+diff --git a/accessible/moz.build b/accessible/moz.build
+index 68dbc3c5d4..cff01e314c 100644
+--- a/accessible/moz.build
++++ b/accessible/moz.build
+@@ -51,7 +51,6 @@ BROWSER_CHROME_MANIFESTS += [
+     "tests/browser/scroll/browser.toml",
+     "tests/browser/selectable/browser.toml",
+     "tests/browser/states/browser.toml",
+-    "tests/browser/telemetry/browser.toml",
+     "tests/browser/text/browser.toml",
+     "tests/browser/tree/browser.toml",
+     "tests/browser/treeupdate/browser.toml",
+diff --git a/browser/base/content/test/static/browser_all_files_referenced.js b/browser/base/content/test/static/browser_all_files_referenced.js
+index 32a805e7a6..9ddd58c805 100644
+--- a/browser/base/content/test/static/browser_all_files_referenced.js
++++ b/browser/base/content/test/static/browser_all_files_referenced.js
+@@ -140,12 +140,6 @@ var allowlist = [
+   // extensions/pref/autoconfig/src/nsReadConfig.cpp
+   { file: "resource://gre/defaults/autoconfig/prefcalls.js" },
+ 
+-  // browser/components/preferences/moreFromMozilla.js
+-  // These files URLs are constructed programatically at run time.
+-  {
+-    file: "chrome://browser/content/preferences/more-from-mozilla-qr-code-simple.svg",
+-  },
+-
+   { file: "resource://gre/greprefs.js" },
+ 
+   // toolkit/mozapps/extensions/AddonContentPolicy.cpp
+diff --git a/browser/components/preferences/config/SettingGroupManager.mjs b/browser/components/preferences/config/SettingGroupManager.mjs
+index 258e55c546..9883a74fa2 100644
+--- a/browser/components/preferences/config/SettingGroupManager.mjs
++++ b/browser/components/preferences/config/SettingGroupManager.mjs
+@@ -2,8 +2,6 @@
+  * License, v. 2.0. If a copy of the MPL was not distributed with this file,
+  * You can obtain one at http://mozilla.org/MPL/2.0/. */
+ 
+-/** @import {SettingGroupConfig} from "chrome://browser/content/preferences/widgets/setting-group.mjs" */
+-
+ export const SettingGroupManager = {
+   /** @type {Map<string, SettingGroupConfig>} */
+   _data: new Map(),
+diff --git a/browser/components/preferences/config/search.mjs b/browser/components/preferences/config/search.mjs
+index 57fa8c2460..f08c8a7ab7 100644
+--- a/browser/components/preferences/config/search.mjs
++++ b/browser/components/preferences/config/search.mjs
+@@ -25,7 +25,6 @@ const lazy = XPCOMUtils.declareLazy({
+ 
+ /**
+  * @import { SearchEngine } from "moz-src:///toolkit/components/search/SearchEngine.sys.mjs"
+- * @import { SettingControlConfig } from "chrome://browser/content/preferences/widgets/setting-control.mjs"
+  */
+ 
+ Preferences.addAll([
+diff --git a/browser/components/preferences/dialogs/jar.mn b/browser/components/preferences/dialogs/jar.mn
+index 728b253f1f..8a82c3eb41 100644
+--- a/browser/components/preferences/dialogs/jar.mn
++++ b/browser/components/preferences/dialogs/jar.mn
+@@ -5,8 +5,6 @@
+ browser.jar:
+    content/browser/preferences/dialogs/applicationManager.xhtml
+    content/browser/preferences/dialogs/applicationManager.js
+-   content/browser/preferences/dialogs/browserLanguages.xhtml
+-   content/browser/preferences/dialogs/browserLanguages.js
+    content/browser/preferences/dialogs/colors.css
+    content/browser/preferences/dialogs/colors.xhtml
+    content/browser/preferences/dialogs/colors.js
+@@ -16,20 +14,8 @@ browser.jar:
+    content/browser/preferences/dialogs/dohExceptions.js
+    content/browser/preferences/dialogs/fonts.xhtml
+    content/browser/preferences/dialogs/fonts.js
+-   content/browser/preferences/dialogs/handlers.css
+-   content/browser/preferences/dialogs/languages.xhtml
+-   content/browser/preferences/dialogs/languages.js
+    content/browser/preferences/dialogs/permissions.xhtml
+-   content/browser/preferences/dialogs/sitePermissions.xhtml
+-   content/browser/preferences/dialogs/sitePermissions.js
+    content/browser/preferences/dialogs/sitePermissions.css
+-   content/browser/preferences/dialogs/containers.xhtml
+-   content/browser/preferences/dialogs/containers.js
+    content/browser/preferences/dialogs/permissions.js
+-   content/browser/preferences/dialogs/selectBookmark.xhtml
+-   content/browser/preferences/dialogs/selectBookmark.js
+ *  content/browser/preferences/dialogs/siteDataRemoveSelected.xhtml
+    content/browser/preferences/dialogs/siteDataRemoveSelected.js
+-   content/browser/preferences/dialogs/syncChooseWhatToSync.xhtml
+-   content/browser/preferences/dialogs/syncChooseWhatToSync.js
+-   content/browser/preferences/dialogs/translations.xhtml
+diff --git a/browser/components/preferences/extensionControlled.js b/browser/components/preferences/extensionControlled.js
+index 235a625edf..b3a6914551 100644
+--- a/browser/components/preferences/extensionControlled.js
++++ b/browser/components/preferences/extensionControlled.js
+@@ -2,8 +2,6 @@
+    - License, v. 2.0. If a copy of the MPL was not distributed with this file,
+    - You can obtain one at http://mozilla.org/MPL/2.0/. */
+ 
+-/* import-globals-from preferences.js */
+-
+ "use strict";
+ 
+ var { XPCOMUtils } = ChromeUtils.importESModule(
+diff --git a/browser/components/preferences/jar.mn b/browser/components/preferences/jar.mn
+index e26e0aa1e2..3172065820 100644
+--- a/browser/components/preferences/jar.mn
++++ b/browser/components/preferences/jar.mn
+@@ -3,21 +3,7 @@
+ # file, You can obtain one at http://mozilla.org/MPL/2.0/.
+ 
+ browser.jar:
+-   content/browser/preferences/preferences.js
+    content/browser/preferences/extensionControlled.js
+-*  content/browser/preferences/preferences.xhtml
+-
+-   content/browser/preferences/main.js
+-   content/browser/preferences/translations.js
+-   content/browser/preferences/home.js
+-   content/browser/preferences/search.js
+-   content/browser/preferences/privacy.js
+-   content/browser/preferences/sync.js
+-   content/browser/preferences/moreFromMozilla.js
+-   content/browser/preferences/fxaPairDevice.xhtml
+-   content/browser/preferences/fxaPairDevice.js
+-   content/browser/preferences/findInPage.js
+-   content/browser/preferences/more-from-mozilla-qr-code-simple.svg
+    content/browser/preferences/browser-layout-horizontal.svg
+    content/browser/preferences/browser-layout-vertical.svg
+    content/browser/preferences/web-appearance-dark.svg
+@@ -26,14 +12,10 @@ browser.jar:
+    content/browser/preferences/etp-advanced-banner.svg
+    content/browser/preferences/spell-check-promo.svg
+    content/browser/preferences/config/about-firefox.mjs                 (config/about-firefox.mjs)
+-   content/browser/preferences/config/containers.mjs                    (config/containers.mjs)
+    content/browser/preferences/config/account-sync.mjs                  (config/account-sync.mjs)
+    content/browser/preferences/config/accessibility.mjs                 (config/accessibility.mjs)
+    content/browser/preferences/config/appearance.mjs                    (config/appearance.mjs)
+-   content/browser/preferences/config/moreFromMozilla.mjs               (config/moreFromMozilla.mjs)
+    content/browser/preferences/config/downloads.mjs                     (config/downloads.mjs)
+-   content/browser/preferences/config/passwords-autofill.mjs            (config/passwords-autofill.mjs)
+-   content/browser/preferences/config/block-ai-confirmation-dialog.css  (config/block-ai-confirmation-dialog.css)
+    content/browser/preferences/config/home-startup.mjs                  (config/home-startup.mjs)
+    content/browser/preferences/config/languages.mjs                     (config/languages.mjs)
+    content/browser/preferences/config/permissions-data.mjs              (config/permissions-data.mjs)
+@@ -41,28 +23,12 @@ browser.jar:
+    content/browser/preferences/config/privacy.mjs                       (config/privacy.mjs)
+    content/browser/preferences/config/LegacyPaneMappings.mjs            (config/LegacyPaneMappings.mjs)
+    content/browser/preferences/config/search.mjs                        (config/search.mjs)
+-   content/browser/preferences/config/translations.mjs                  (config/translations.mjs)
+    content/browser/preferences/config/SettingGroupManager.mjs           (config/SettingGroupManager.mjs)
+-   content/browser/preferences/config/SettingPaneManager.mjs            (config/SettingPaneManager.mjs)
+    content/browser/preferences/widgets/browser-language-restart-message.mjs          (widgets/browser-language-restart-message/browser-language-restart-message.mjs)
+    content/browser/preferences/widgets/browser-language-restart-message.css          (widgets/browser-language-restart-message/browser-language-restart-message.css)
+    content/browser/preferences/widgets/dialog-button.mjs                (widgets/dialog-button/dialog-button.mjs)
+    content/browser/preferences/widgets/placeholder-message.mjs          (widgets/placeholder-message/placeholder-message.mjs)
+    content/browser/preferences/widgets/placeholder-message.css          (widgets/placeholder-message/placeholder-message.css)
+-   content/browser/preferences/widgets/nav-notice.mjs                   (widgets/nav-notice/nav-notice.mjs)
+-   content/browser/preferences/widgets/nav-notice.css                   (widgets/nav-notice/nav-notice.css)
+-   content/browser/preferences/widgets/setting-control.css              (widgets/setting-control/setting-control.css)
+-   content/browser/preferences/widgets/setting-control.mjs              (widgets/setting-control/setting-control.mjs)
+-   content/browser/preferences/widgets/setting-group.mjs                (widgets/setting-group/setting-group.mjs)
+-   content/browser/preferences/widgets/setting-group.css                (widgets/setting-group/setting-group.css)
+-   content/browser/preferences/widgets/setting-element.mjs              (widgets/setting-element/setting-element.mjs)
+-   content/browser/preferences/widgets/setting-pane.mjs                 (widgets/setting-pane/setting-pane.mjs)
+-   content/browser/preferences/widgets/setting-pane.css                 (widgets/setting-pane/setting-pane.css)
+-   content/browser/preferences/widgets/security-privacy-card.mjs        (widgets/security-privacy/security-privacy-card/security-privacy-card.mjs)
+-   content/browser/preferences/widgets/security-privacy-card.css        (widgets/security-privacy/security-privacy-card/security-privacy-card.css)
+-   content/browser/preferences/widgets/sync-device-name.mjs          (widgets/sync-device-name/sync-device-name.mjs)
+-   content/browser/preferences/widgets/sync-engines-list.mjs          (widgets/sync-engine-list/sync-engines-list.mjs)
+-   content/browser/preferences/widgets/sync-engines-list.css          (widgets/sync-engine-list/sync-engines-list.css)
+    content/browser/preferences/widgets/update-information.mjs          (widgets/update-information/update-information.mjs)
+    content/browser/preferences/widgets/update-information.css          (widgets/update-information/update-information.css)
+    content/browser/preferences/widgets/update-state.mjs          (widgets/update-state/update-state.mjs)
+diff --git a/browser/components/preferences/moz.build b/browser/components/preferences/moz.build
+index b37405d70d..4c1260cd7b 100644
+--- a/browser/components/preferences/moz.build
++++ b/browser/components/preferences/moz.build
+@@ -4,55 +4,6 @@
+ 
+ DIRS += ["dialogs"]
+ 
+-BROWSER_CHROME_MANIFESTS += [
+-    "tests/applications/browser-srd.toml",
+-    "tests/applications/browser.toml",
+-    "tests/browser-srd.toml",
+-    "tests/browser.toml",
+-    "tests/credentials/browser-srd.toml",
+-    "tests/credentials/browser.toml",
+-    "tests/downloads/browser-srd.toml",
+-    "tests/downloads/browser.toml",
+-    "tests/etp/browser-srd.toml",
+-    "tests/etp/browser.toml",
+-    "tests/home/browser-srd.toml",
+-    "tests/home/browser.toml",
+-    "tests/languages/browser-srd.toml",
+-    "tests/languages/browser.toml",
+-    "tests/moreFromMozilla/browser-srd.toml",
+-    "tests/moreFromMozilla/browser.toml",
+-    "tests/networking/browser-srd.toml",
+-    "tests/networking/browser.toml",
+-    "tests/performance/browser-srd.toml",
+-    "tests/performance/browser.toml",
+-    "tests/permissions/browser-srd.toml",
+-    "tests/permissions/browser.toml",
+-    "tests/privacy/browser-srd.toml",
+-    "tests/privacy/browser.toml",
+-    "tests/search/browser-srd.toml",
+-    "tests/search/browser.toml",
+-    "tests/searchResults/browser-srd.toml",
+-    "tests/searchResults/browser.toml",
+-    "tests/security/browser-srd.toml",
+-    "tests/security/browser.toml",
+-    "tests/siteData/browser-srd.toml",
+-    "tests/siteData/browser.toml",
+-    "tests/sync/browser-srd.toml",
+-    "tests/sync/browser.toml",
+-    "tests/telemetry/browser-srd.toml",
+-    "tests/telemetry/browser.toml",
+-]
+-MOCHITEST_CHROME_MANIFESTS += ["tests/chrome/chrome.toml"]
+-
+-for var in ("MOZ_APP_NAME", "MOZ_MACBUNDLE_NAME"):
+-    DEFINES[var] = CONFIG[var]
+-
+-if CONFIG["MOZ_WIDGET_TOOLKIT"] in ("windows", "gtk", "cocoa"):
+-    DEFINES["HAVE_SHELL_SERVICE"] = 1
+-
+-if CONFIG["MOZ_UPDATE_AGENT"]:
+-    DEFINES["MOZ_UPDATE_AGENT"] = True
+-
+ JAR_MANIFESTS += ["jar.mn"]
+ 
+ with Files("**"):
+diff --git a/browser/themes/shared/jar.inc.mn b/browser/themes/shared/jar.inc.mn
+index bbe43e3eac..71d9bca428 100644
+--- a/browser/themes/shared/jar.inc.mn
++++ b/browser/themes/shared/jar.inc.mn
+@@ -132,24 +132,16 @@
+ 
+   skin/classic/browser/preferences/android-menu.svg            (../shared/preferences/android-menu.svg)
+   skin/classic/browser/preferences/category-general.svg        (../shared/preferences/category-general.svg)
+-  skin/classic/browser/preferences/category-accessibility.svg  (../shared/preferences/category-accessibility.svg)
+   skin/classic/browser/preferences/category-privacy-security.svg    (../shared/preferences/category-privacy-security.svg)
+   skin/classic/browser/preferences/category-search.svg         (../shared/preferences/category-search.svg)
+-  skin/classic/browser/preferences/category-sync.svg           (../shared/preferences/category-sync.svg)
+-  skin/classic/browser/preferences/containers-dialog.css       (../shared/preferences/containers-dialog.css)
+-  skin/classic/browser/preferences/dialog.css                  (../shared/preferences/dialog.css)
+-  skin/classic/browser/preferences/fox-ai.svg                  (../shared/preferences/fox-ai.svg)
+-  skin/classic/browser/preferences/fxaPairDevice.css           (../shared/preferences/fxaPairDevice.css)
+   skin/classic/browser/preferences/ios-menu.svg                (../shared/preferences/ios-menu.svg)
+   skin/classic/browser/preferences/monitor-logo.svg            (../shared/preferences/monitor-logo.svg)
+   skin/classic/browser/preferences/mozilla-logo.svg            (../shared/preferences/mozilla-logo.svg)
+   skin/classic/browser/preferences/preferences.css             (../shared/preferences/preferences.css)
+   skin/classic/browser/preferences/applications.css            (../shared/preferences/applications.css)
+-  skin/classic/browser/preferences/privacy.css                 (../shared/preferences/privacy.css)
+   skin/classic/browser/preferences/relay-logo.svg              (../shared/preferences/relay-logo.svg)
+   skin/classic/browser/preferences/search-arrow-indicator.svg  (../shared/preferences/search-arrow-indicator.svg)
+   skin/classic/browser/preferences/vpn-logo.svg                (../shared/preferences/vpn-logo.svg)
+-  skin/classic/browser/preferences/search.css                  (../shared/preferences/search.css)
+   skin/classic/browser/preferences/siteDataSettings.css        (../shared/preferences/siteDataSettings.css)
+   skin/classic/browser/translations/panel.css                  (../shared/translations/panel.css)
+   skin/classic/browser/fxa/fxa-spinner.svg                     (../shared/fxa/fxa-spinner.svg)
+@@ -158,8 +150,6 @@
+   skin/classic/browser/fxa/send-to-device.svg                  (../shared/fxa/send-to-device.svg)
+   skin/classic/browser/preferences/solo-ai-logo.svg            (../shared/preferences/solo-ai-logo.svg)
+   skin/classic/browser/preferences/mdn-logo.svg                (../shared/preferences/mdn-logo.svg)
+-  skin/classic/browser/preferences/thunderbird-color-16.svg    (../shared/preferences/thunderbird-color-16.svg)
+-  skin/classic/browser/preferences/mozilla-16.svg              (../shared/preferences/mozilla-16.svg)
+ 
+   skin/classic/browser/fxa/avatar.svg                          (../shared/fxa/avatar.svg)
+   skin/classic/browser/fxa/avatar-color.svg                    (../shared/fxa/avatar-color.svg)
+@@ -204,8 +194,6 @@
+   skin/classic/browser/import.svg                     (../shared/icons/import.svg)
+   skin/classic/browser/library.svg                    (../shared/icons/library.svg)
+   skin/classic/browser/login.svg                      (../shared/icons/login.svg)
+-  skin/classic/browser/logo-android.svg               (../shared/icons/logo-android.svg)
+-  skin/classic/browser/logo-ios.svg                   (../shared/icons/logo-ios.svg)
+   skin/classic/browser/mail.svg                       (../shared/icons/mail.svg)
+   skin/classic/browser/menu.svg                       (../shared/icons/menu.svg)
+   skin/classic/browser/menu-badged.svg                (../shared/icons/menu-badged.svg)
+diff --git a/browser/themes/shared/preferences/preferences.css b/browser/themes/shared/preferences/preferences.css
+index 940799a382..6e591d8392 100644
+--- a/browser/themes/shared/preferences/preferences.css
++++ b/browser/themes/shared/preferences/preferences.css
+@@ -661,20 +661,6 @@ html|dialog,
+   user-select: none;
+ }
+ 
+-.fxaPairDeviceIcon {
+-  background-image: url("chrome://browser/content/logos/fxa-logo.svg");
+-  background-position: center center;
+-  background-repeat: no-repeat;
+-  position: relative;
+-  height: 80px;
+-  padding-top: 42px;
+-  margin-top: -40px;
+-}
+-
+-.fxaPairDeviceIcon .close-icon {
+-  margin-top: 10px;
+-}
+-
+ .close-icon {
+   border: none;
+   background-color: transparent; /* override common.css, but keep hover/active states */
+diff --git a/dom/security/nsContentSecurityUtils.cpp b/dom/security/nsContentSecurityUtils.cpp
+index 78c37466bc..605c47762e 100644
+--- a/dom/security/nsContentSecurityUtils.cpp
++++ b/dom/security/nsContentSecurityUtils.cpp
+@@ -1267,20 +1267,11 @@ static nsLiteralCString sStyleSrcUnsafeInlineAllowList[] = {
+     "chrome://browser/content/places/interactionsViewer.html"_ns,
+     "chrome://browser/content/places/places.xhtml"_ns,
+     "chrome://browser/content/preferences/dialogs/applicationManager.xhtml"_ns,
+-    "chrome://browser/content/preferences/dialogs/browserLanguages.xhtml"_ns,
+     "chrome://browser/content/preferences/dialogs/colors.xhtml"_ns,
+     "chrome://browser/content/preferences/dialogs/connection.xhtml"_ns,
+-    "chrome://browser/content/preferences/dialogs/containers.xhtml"_ns,
+     "chrome://browser/content/preferences/dialogs/dohExceptions.xhtml"_ns,
+     "chrome://browser/content/preferences/dialogs/fonts.xhtml"_ns,
+-    "chrome://browser/content/preferences/dialogs/languages.xhtml"_ns,
+     "chrome://browser/content/preferences/dialogs/permissions.xhtml"_ns,
+-    "chrome://browser/content/preferences/dialogs/selectBookmark.xhtml"_ns,
+-    "chrome://browser/content/preferences/dialogs/siteDataSettings.xhtml"_ns,
+-    "chrome://browser/content/preferences/dialogs/sitePermissions.xhtml"_ns,
+-    "chrome://browser/content/preferences/dialogs/syncChooseWhatToSync.xhtml"_ns,
+-    "chrome://browser/content/preferences/dialogs/translations.xhtml"_ns,
+-    "chrome://browser/content/preferences/fxaPairDevice.xhtml"_ns,
+     "chrome://browser/content/safeMode.xhtml"_ns,
+     "chrome://browser/content/sanitize_v2.xhtml"_ns,
+     "chrome://browser/content/search/addEngine.xhtml"_ns,
+@@ -1344,7 +1335,6 @@ static nsLiteralCString sImgSrcDataBlobAllowList[] = {
+     "chrome://browser/content/places/bookmarksSidebar.xhtml"_ns,
+     "chrome://browser/content/places/places.xhtml"_ns,
+     "chrome://browser/content/preferences/dialogs/permissions.xhtml"_ns,
+-    "chrome://browser/content/preferences/fxaPairDevice.xhtml"_ns,
+     "chrome://browser/content/screenshots/screenshots-preview.html"_ns,
+     "chrome://browser/content/sidebar/sidebar-bookmarks.html"_ns,
+     "chrome://browser/content/sidebar/sidebar-customize.html"_ns,
+diff --git a/eslint-file-globals.config.mjs b/eslint-file-globals.config.mjs
+index 05069e0a96..e19aad8b50 100644
+--- a/eslint-file-globals.config.mjs
++++ b/eslint-file-globals.config.mjs
+@@ -476,9 +476,6 @@ export default [
+   {
+     name: "globals-webextensions",
+     files: [
+-      "browser/components/preferences/tests/browser_contentblocking_categories.js",
+-      "browser/components/preferences/tests/browser_contentblocking.js",
+-      "browser/components/preferences/tests/browser_extension_controlled.js",
+       "devtools/client/responsive/test/browser/browser_ext_messaging.js",
+       "dom/fetch/tests/test_ext_response_constructor.html",
+       "mobile/android/android-components/components/browser/icons/src/main/assets/extensions/browser-icons/icons.js",
+diff --git a/eslint-rollouts.config.mjs b/eslint-rollouts.config.mjs
+index 39a7dcd00f..b540a28de0 100644
+--- a/eslint-rollouts.config.mjs
++++ b/eslint-rollouts.config.mjs
+@@ -732,20 +732,6 @@ export default [
+       "browser/components/originattributes/test/browser/file_thirdPartyChild.iframe.html",
+       "browser/components/originattributes/test/browser/file_thirdPartyChild.worker.js",
+       "browser/components/originattributes/test/browser/head.js",
+-      "browser/components/preferences/tests/applications/browser_filetype_dialog.js",
+-      "browser/components/preferences/tests/browser_extension_controlled.js",
+-      "browser/components/preferences/tests/credentials/browser_site_login_exceptions.js",
+-      "browser/components/preferences/tests/etp/browser_contentblocking.js",
+-      "browser/components/preferences/tests/etp/browser_cookie_exceptions_addRemove.js",
+-      "browser/components/preferences/tests/etp/browser_cookies_exceptions.js",
+-      "browser/components/preferences/tests/home/browser_homepages_use_bookmark.js",
+-      "browser/components/preferences/tests/networking/browser_https_only_exceptions.js",
+-      "browser/components/preferences/tests/permissions/browser_permissions_checkPermissionsWereAdded.js",
+-      "browser/components/preferences/tests/permissions/browser_permissions_dialog.js",
+-      "browser/components/preferences/tests/permissions/browser_permissions_dialog_default_perm.js",
+-      "browser/components/preferences/tests/siteData/browser_siteData2.js",
+-      "browser/components/preferences/tests/siteData/browser_siteData3.js",
+-      "browser/components/preferences/tests/siteData/browser_siteData_multi_select.js",
+       "browser/components/privatebrowsing/test/browser/browser_privatebrowsing_DownloadLastDirWithCPS.js",
+       "browser/components/privatebrowsing/test/browser/browser_privatebrowsing_about_nimbus.js",
+       "browser/components/privatebrowsing/test/browser/browser_privatebrowsing_about_nimbus_messaging.js",
+diff --git a/eslint-test-paths.config.mjs b/eslint-test-paths.config.mjs
+index f47b294c65..3deff98d6d 100644
+--- a/eslint-test-paths.config.mjs
++++ b/eslint-test-paths.config.mjs
+@@ -125,7 +125,6 @@ const extraBrowserTestPaths = [
+   "browser/base/content/test/webrtc/",
+   "browser/base/content/test/zoom/",
+   "browser/components/customizableui/test/",
+-  "browser/components/preferences/tests/",
+   "browser/components/safebrowsing/content/test/",
+   "browser/components/sessionstore/test/",
+   "browser/components/shell/test/",
+diff --git a/stylelint-rollouts.config.js b/stylelint-rollouts.config.js
+index de24cc7186..dba9d3d453 100644
+--- a/stylelint-rollouts.config.js
++++ b/stylelint-rollouts.config.js
+@@ -27,10 +27,7 @@ module.exports = [
+       "browser/components/places/content/clearDataForSite.css",
+       "browser/components/places/metadataViewer/interactionsViewer.css",
+       "browser/components/preferences/dialogs/sitePermissions.css",
+-      "browser/components/preferences/widgets/nav-notice/nav-notice.css",
+       "browser/components/preferences/widgets/placeholder-message/placeholder-message.css",
+-      "browser/components/preferences/widgets/security-privacy/security-privacy-card/security-privacy-card.css",
+-      "browser/components/preferences/widgets/sync-engine-list/sync-engines-list.css",
+       "browser/components/screenshots/overlay/overlay.css",
+       "browser/components/screenshots/screenshots-buttons.css",
+       "browser/components/screenshots/screenshots-preview.css",
+@@ -79,13 +76,8 @@ module.exports = [
+       "browser/themes/shared/places/sidebar.css",
+       "browser/themes/shared/places/tree-icons.css",
+       "browser/themes/shared/preferences/applications.css",
+-      "browser/themes/shared/preferences/containers-dialog.css",
+       "browser/themes/shared/preferences/containers.css",
+-      "browser/themes/shared/preferences/dialog.css",
+-      "browser/themes/shared/preferences/fxaPairDevice.css",
+       "browser/themes/shared/preferences/preferences.css",
+-      "browser/themes/shared/preferences/privacy.css",
+-      "browser/themes/shared/preferences/search.css",
+       "browser/themes/shared/preferences/siteDataSettings.css",
+       "browser/themes/shared/privatebrowsing/aboutPrivateBrowsing.css",
+       "browser/themes/shared/sanitizeDialog_v2.css",
+diff --git a/toolkit/content/preferences/AsyncSetting.mjs b/toolkit/content/preferences/AsyncSetting.mjs
+index a7231374e0..53452215c2 100644
+--- a/toolkit/content/preferences/AsyncSetting.mjs
++++ b/toolkit/content/preferences/AsyncSetting.mjs
+@@ -6,7 +6,6 @@ const { EventEmitter } = ChromeUtils.importESModule(
+   "resource://gre/modules/EventEmitter.sys.mjs"
+ );
+ 
+-/** @import { SettingControlConfig } from "chrome://browser/content/preferences/widgets/setting-control.mjs" */
+ /** @import { SettingConfig, SettingValue } from "./Setting.mjs" */
+ 
+ /**
+diff --git a/toolkit/content/preferences/Setting.mjs b/toolkit/content/preferences/Setting.mjs
+index 823d54ee37..d684b76482 100644
+--- a/toolkit/content/preferences/Setting.mjs
++++ b/toolkit/content/preferences/Setting.mjs
+@@ -10,7 +10,6 @@ import { Preferences } from "chrome://global/content/preferences/Preferences.mjs
+ 
+ /**
+  * @import { type Preference } from "chrome://global/content/preferences/Preference.mjs"
+- * @import { SettingControlConfig } from "chrome://browser/content/preferences/widgets/setting-control.mjs"
+  * @import { ExtensionSettingsStore } from "resource://gre/modules/ExtensionSettingsStore.sys.mjs"
+  * @import { AddonManager } from "resource://gre/modules/AddonManager.sys.mjs"
+  * @import { Management } from "resource://gre/modules/Extension.sys.mjs"
+@@ -153,8 +152,7 @@ import { Preferences } from "chrome://global/content/preferences/Preferences.mjs
+  *    ensure the UI stays in sync if possible.
+  * @property {SettingDisabledCallback} [disabled] - A function to determine if a setting should be disabled
+  * @property {SettingOnUserClickCallback} [onUserClick] - A function that will be called when a setting has been
+- *    clicked, the element name must be included in the CLICK_HANDLERS array
+- *    in {@link file://./../../browser/components/preferences/widgets/setting-group/setting-group.mjs}. This should be
++ *    clicked. This should be
+  *    used for controls that aren't regular form controls but instead perform an action when clicked, like a button or link.
+  * @property {SettingOnMessageBarDismissCallback} [onMessageBarDismiss] - A function that will be called when a message bar has been
+  *    dismissed. This should be used for moz-message-bar to override the default behavior.
+diff --git a/toolkit/content/tests/widgets/test_moz_box_group.html b/toolkit/content/tests/widgets/test_moz_box_group.html
+index c01e7a90b7..289979f988 100644
+--- a/toolkit/content/tests/widgets/test_moz_box_group.html
++++ b/toolkit/content/tests/widgets/test_moz_box_group.html
+@@ -5,10 +5,6 @@
+     <title>MozBoxGroup Tests</title>
+     <script src="chrome://mochikit/content/tests/SimpleTest/SimpleTest.js"></script>
+     <script src="chrome://mochikit/content/tests/SimpleTest/EventUtils.js"></script>
+-    <script
+-      type="module"
+-      src="chrome://browser/content/preferences/widgets/setting-control.mjs"
+-    ></script>
+     <link
+       rel="stylesheet"
+       href="chrome://mochikit/content/tests/SimpleTest/test.css"
+@@ -1154,136 +1150,6 @@
+         );
+       });
+ 
+-      add_task(async function testMozBoxItemSettingControlKeyboardNavigation() {
+-        const mockSetting = {
+-          value: true,
+-          on() {},
+-          off() {},
+-          userChange() {},
+-          getControlConfig: c => c,
+-          controllingExtensionInfo: {},
+-          visible: true,
+-        };
+-
+-        const disabledSetting = {
+-          value: false,
+-          disabled: true,
+-          on() {},
+-          off() {},
+-          userChange() {},
+-          getControlConfig: c => c,
+-          controllingExtensionInfo: {},
+-          visible: true,
+-        };
+-
+-        const settingConfig = {
+-          id: "test-toggle-setting",
+-          control: "moz-toggle",
+-          label: "Test Toggle",
+-        };
+-
+-        const disabledSettingConfig = {
+-          id: "test-disabled-setting",
+-          control: "moz-toggle",
+-          label: "Disabled Toggle",
+-        };
+-
+-        let settingControlTemplate = html`<moz-box-group>
+-          <moz-box-item label="item with setting control">
+-            <moz-button
+-              class="first-button"
+-              slot="actions-start"
+-              iconsrc="chrome://global/skin/icons/more.svg"
+-            ></moz-button>
+-            <setting-control
+-              slot="actions"
+-              class="test-setting-control"
+-              .config=${settingConfig}
+-              .setting=${mockSetting}
+-            ></setting-control>
+-            <setting-control
+-              slot="actions"
+-              class="disabled-setting-control"
+-              .config=${disabledSettingConfig}
+-              .setting=${disabledSetting}
+-            ></setting-control>
+-            <moz-button
+-              class="second-button"
+-              slot="actions"
+-              iconsrc="chrome://global/skin/icons/more.svg"
+-            ></moz-button>
+-          </moz-box-item>
+-        </moz-box-group>`;
+-        let {
+-          children: [boxGroup],
+-        } = await testHelpers.renderTemplate(settingControlTemplate);
+-        let boxItem = boxGroup.querySelector("moz-box-item");
+-        await boxItem.updateComplete;
+-
+-        let firstButton = boxItem.querySelector(".first-button");
+-        let settingControl = boxItem.querySelector(".test-setting-control");
+-        let disabledSettingControl = boxItem.querySelector(
+-          ".disabled-setting-control"
+-        );
+-        let secondButton = boxItem.querySelector(".second-button");
+-
+-        await settingControl.updateComplete;
+-        await disabledSettingControl.updateComplete;
+-
+-        // Get the actual toggle element inside the setting-control
+-        // Note: setting-control delegates focus to its inner toggle element
+-        let toggle = settingControl.querySelector("moz-toggle");
+-        ok(toggle, "Toggle element exists inside setting-control.");
+-
+-        ok(
+-          disabledSettingControl.disabled,
+-          "Disabled setting-control reports disabled."
+-        );
+-
+-        firstButton.focus();
+-        is(
+-          document.activeElement,
+-          firstButton,
+-          "First button is focused initially."
+-        );
+-
+-        await keyboardNavigate("right", boxGroup);
+-        ok(
+-          settingControl.contains(document.activeElement),
+-          "Focus moves into setting-control after right arrow."
+-        );
+-        is(
+-          document.activeElement,
+-          toggle,
+-          "The toggle inside setting-control is the activeElement."
+-        );
+-
+-        await keyboardNavigate("right", boxGroup);
+-        is(
+-          document.activeElement,
+-          secondButton,
+-          "Focus skips disabled setting-control and moves to second button."
+-        );
+-
+-        await keyboardNavigate("left", boxGroup);
+-        ok(
+-          settingControl.contains(document.activeElement),
+-          "Focus moves back into setting-control, skipping disabled one."
+-        );
+-        is(
+-          document.activeElement,
+-          toggle,
+-          "The toggle inside setting-control is the activeElement."
+-        );
+-
+-        await keyboardNavigate("left", boxGroup);
+-        is(
+-          document.activeElement,
+-          firstButton,
+-          "Focus moves back to first button after left arrow."
+-        );
+-      });
+-
+       add_task(async function testSlottedPanelListClosesOnScroll() {
+         let template = html`
+           <moz-box-group style="--box-group-max-height: 80px">
+diff --git a/toolkit/content/widgets/moz-box-group/moz-box-group.stories.mjs b/toolkit/content/widgets/moz-box-group/moz-box-group.stories.mjs
+index aee36673ce..a69399bc6c 100644
+--- a/toolkit/content/widgets/moz-box-group/moz-box-group.stories.mjs
++++ b/toolkit/content/widgets/moz-box-group/moz-box-group.stories.mjs
+@@ -4,8 +4,6 @@
+ 
+ import { html, ifDefined } from "../vendor/lit.all.mjs";
+ import { GROUP_TYPES } from "./moz-box-group.mjs";
+-// eslint-disable-next-line mozilla/no-browser-refs-in-toolkit
+-import "chrome://browser/content/preferences/widgets/setting-control.mjs";
+ 
+ export default {
+   title: "UI Widgets/Box Group",
+@@ -227,143 +225,6 @@ const handleReorderEvent = event => {
+   group.updateItems();
+ };
+ 
+-// Example with all child elements wrapped in setting-control/setting-group,
+-// which is the most common use case in Firefox preferences.
+-function wrappedTemplate({ type, hasHeader, hasFooter }) {
+-  return html`<setting-control
+-    .config=${getConfig({ type, hasHeader, hasFooter })}
+-    .setting=${DEFAULT_SETTING}
+-    .getSetting=${getSetting}
+-  ></setting-control>`;
+-}
+-
+-const getConfig = ({ type, hasHeader, hasFooter }) => ({
+-  id: "exampleWrapped",
+-  control: "moz-box-group",
+-  controlAttrs: {
+-    type,
+-  },
+-  items: [
+-    ...(hasHeader
+-      ? [
+-          {
+-            id: "header",
+-            control: "moz-box-item",
+-            l10nId: "moz-box-item-header",
+-            slot: "header",
+-          },
+-        ]
+-      : []),
+-    {
+-      id: "item1",
+-      control: "moz-box-item",
+-      l10nId: "moz-box-item",
+-      options: [
+-        {
+-          id: "slotted-button",
+-          control: "moz-button",
+-          l10nId: "moz-box-edit-action",
+-          iconSrc: "chrome://global/skin/icons/edit-outline.svg",
+-          controlAttrs: {
+-            type: "ghost",
+-            slot: "actions",
+-          },
+-        },
+-        {
+-          id: "slotted-toggle",
+-          control: "moz-toggle",
+-          l10nId: "moz-box-toggle-action",
+-          controlAttrs: {
+-            slot: "actions",
+-          },
+-        },
+-        {
+-          id: "slotted-icon-button",
+-          control: "moz-button",
+-          l10nId: "moz-box-more-action",
+-          iconSrc: "chrome://global/skin/icons/more.svg",
+-          controlAttrs: {
+-            slot: "actions",
+-          },
+-        },
+-      ],
+-    },
+-    {
+-      id: "link1",
+-      control: "moz-box-link",
+-      l10nId: "moz-box-link",
+-    },
+-    {
+-      id: "button1",
+-      control: "moz-box-button",
+-      l10nId: "moz-box-button-1",
+-    },
+-    {
+-      id: "item2",
+-      control: "moz-box-item",
+-      l10nId: "moz-box-item",
+-      options: [
+-        {
+-          id: "slotted-button-start",
+-          control: "moz-button",
+-          l10nId: "moz-box-edit-action",
+-          iconSrc: "chrome://global/skin/icons/edit-outline.svg",
+-          controlAttrs: {
+-            type: "ghost",
+-            slot: "actions-start",
+-          },
+-        },
+-        {
+-          id: "slotted-icon-button-start",
+-          control: "moz-button",
+-          l10nId: "moz-box-more-action",
+-          iconSrc: "chrome://global/skin/icons/more.svg",
+-          controlAttrs: {
+-            slot: "actions-start",
+-          },
+-        },
+-      ],
+-    },
+-    {
+-      id: "button2",
+-      control: "moz-box-button",
+-      l10nId: "moz-box-button-2",
+-    },
+-    ...(hasFooter
+-      ? [
+-          {
+-            id: "footer",
+-            control: "moz-box-button",
+-            l10nId: "moz-box-button-footer",
+-            slot: "footer",
+-          },
+-        ]
+-      : []),
+-  ],
+-});
+-
+-const DEFAULT_SETTING = {
+-  value: 1,
+-  on() {},
+-  off() {},
+-  userChange() {},
+-  getControlConfig: c => c,
+-  controllingExtensionInfo: {},
+-  visible: true,
+-};
+-
+-function getSetting() {
+-  return {
+-    value: true,
+-    on() {},
+-    off() {},
+-    userChange() {},
+-    visible: () => true,
+-    getControlConfig: c => c,
+-    controllingExtensionInfo: {},
+-  };
+-}
+-
+ const standardTemplateHtml = ({ scrollable }) => html`
+   <style>
+     moz-box-group {
+@@ -381,13 +242,10 @@ const Template = ({
+   hasHeader,
+   hasFooter,
+   scrollable,
+-  wrapped,
+   hasStatic,
+ }) => html`
+   ${standardTemplateHtml({ scrollable })}
+-  ${wrapped
+-    ? wrappedTemplate({ type, hasHeader, hasFooter })
+-    : basicTemplate({ type, hasHeader, hasFooter, hasStatic })}
++  ${basicTemplate({ type, hasHeader, hasFooter, hasStatic })}
+ `;
+ 
+ const ReorderableTemplate = ({
+@@ -407,7 +265,6 @@ Default.args = {
+   hasHeader: false,
+   hasFooter: false,
+   scrollable: false,
+-  wrapped: false,
+   hasStatic: false,
+ };
+ 
+@@ -443,9 +300,3 @@ Scrollable.args = {
+   ...ListWithHeaderAndFooter.args,
+   scrollable: true,
+ };
+-
+-export const Wrapped = Template.bind({});
+-Wrapped.args = {
+-  ...ListWithHeaderAndFooter.args,
+-  wrapped: true,
+-};
+diff --git a/toolkit/themes/shared/desktop-jar.inc.mn b/toolkit/themes/shared/desktop-jar.inc.mn
+index 7571eb6066..9e381d3306 100644
+--- a/toolkit/themes/shared/desktop-jar.inc.mn
++++ b/toolkit/themes/shared/desktop-jar.inc.mn
+@@ -100,7 +100,6 @@
+   skin/classic/global/icons/mdn.svg                        (../../shared/icons/mdn.svg)
+   skin/classic/global/icons/move-16.svg                    (../../shared/icons/move-16.svg)
+   skin/classic/global/icons/newsfeed.svg                   (../../shared/icons/newsfeed.svg)
+-  skin/classic/global/icons/organizational-unit.svg        (../../shared/icons/organizational-unit.svg)
+   skin/classic/global/icons/page-portrait.svg              (../../shared/icons/page-portrait.svg)
+   skin/classic/global/icons/page-landscape.svg             (../../shared/icons/page-landscape.svg)
+   skin/classic/global/icons/pdf.svg                        (../../shared/icons/pdf.svg)
+@@ -144,8 +143,6 @@
+   skin/classic/global/icons/warning-fill-12.svg            (../../shared/icons/warning-fill-12.svg)
+   skin/classic/global/illustrations/about-license.svg      (../../shared/illustrations/about-license.svg)
+   skin/classic/global/illustrations/security-error.svg     (../../shared/illustrations/security-error.svg)
+-  skin/classic/global/illustrations/shield-check.svg       (../../shared/illustrations/shield-check.svg)
+-  skin/classic/global/illustrations/shield-alert.svg       (../../shared/illustrations/shield-alert.svg)
+   skin/classic/global/illustrations/no-connection.svg      (../../shared/illustrations/no-connection.svg)
+   skin/classic/global/illustrations/kit-concerned.svg      (../../shared/illustrations/kit-concerned.svg)
+   skin/classic/global/illustrations/kit-happy.svg	   (../../shared/illustrations/kit-happy.svg)
+diff --git a/tools/@types/generated/lib.gecko.modules.d.ts b/tools/@types/generated/lib.gecko.modules.d.ts
+index af24216d16..21b480e959 100644
+--- a/tools/@types/generated/lib.gecko.modules.d.ts
++++ b/tools/@types/generated/lib.gecko.modules.d.ts
+@@ -17,7 +17,6 @@ export interface Modules {
+   "chrome://browser/content/nsContextMenu.sys.mjs": typeof import("chrome://browser/content/nsContextMenu.sys.mjs"),
+   "chrome://browser/content/preferences/config/LegacyPaneMappings.mjs": typeof import("chrome://browser/content/preferences/config/LegacyPaneMappings.mjs"),
+   "chrome://browser/content/preferences/config/SettingGroupManager.mjs": typeof import("chrome://browser/content/preferences/config/SettingGroupManager.mjs"),
+-  "chrome://browser/content/preferences/config/SettingPaneManager.mjs": typeof import("chrome://browser/content/preferences/config/SettingPaneManager.mjs"),
+   "chrome://browser/content/preferences/config/about-firefox.mjs": typeof import("chrome://browser/content/preferences/config/about-firefox.mjs"),
+   "chrome://browser/content/preferences/config/accessibility.mjs": typeof import("chrome://browser/content/preferences/config/accessibility.mjs"),
+   "chrome://browser/content/preferences/config/account-sync.mjs": typeof import("chrome://browser/content/preferences/config/account-sync.mjs"),
+@@ -25,7 +24,6 @@ export interface Modules {
+   "chrome://browser/content/preferences/config/downloads.mjs": typeof import("chrome://browser/content/preferences/config/downloads.mjs"),
+   "chrome://browser/content/preferences/config/home-startup.mjs": typeof import("chrome://browser/content/preferences/config/home-startup.mjs"),
+   "chrome://browser/content/preferences/config/languages.mjs": typeof import("chrome://browser/content/preferences/config/languages.mjs"),
+-  "chrome://browser/content/preferences/config/passwords-autofill.mjs": typeof import("chrome://browser/content/preferences/config/passwords-autofill.mjs"),
+   "chrome://browser/content/preferences/config/privacy.mjs": typeof import("chrome://browser/content/preferences/config/privacy.mjs"),
+   "chrome://browser/content/preferences/config/search.mjs": typeof import("chrome://browser/content/preferences/config/search.mjs"),
+   "chrome://browser/content/preferences/config/tabs-browsing.mjs": typeof import("chrome://browser/content/preferences/config/tabs-browsing.mjs"),
+diff --git a/tools/@types/generated/tspaths.json b/tools/@types/generated/tspaths.json
+index 4035117115..cfb48c6714 100644
+--- a/tools/@types/generated/tspaths.json
++++ b/tools/@types/generated/tspaths.json
+@@ -151,9 +151,6 @@
+       "chrome://browser/content/preferences/config/SettingGroupManager.mjs": [
+         "../../../browser/components/preferences/config/SettingGroupManager.mjs"
+       ],
+-      "chrome://browser/content/preferences/config/SettingPaneManager.mjs": [
+-        "../../../browser/components/preferences/config/SettingPaneManager.mjs"
+-      ],
+       "chrome://browser/content/preferences/config/about-firefox.mjs": [
+         "../../../browser/components/preferences/config/about-firefox.mjs"
+       ],
+@@ -175,9 +172,6 @@
+       "chrome://browser/content/preferences/config/languages.mjs": [
+         "../../../browser/components/preferences/config/languages.mjs"
+       ],
+-      "chrome://browser/content/preferences/config/passwords-autofill.mjs": [
+-        "../../../browser/components/preferences/config/passwords-autofill.mjs"
+-      ],
+       "chrome://browser/content/preferences/config/permissions-data.mjs": [
+         "../../../browser/components/preferences/config/permissions-data.mjs"
+       ],
+@@ -193,30 +187,9 @@
+       "chrome://browser/content/preferences/widgets/dialog-button.mjs": [
+         "../../../browser/components/preferences/widgets/dialog-button/dialog-button.mjs"
+       ],
+-      "chrome://browser/content/preferences/widgets/nav-notice.mjs": [
+-        "../../../browser/components/preferences/widgets/nav-notice/nav-notice.mjs"
+-      ],
+       "chrome://browser/content/preferences/widgets/placeholder-message.mjs": [
+         "../../../browser/components/preferences/widgets/placeholder-message/placeholder-message.mjs"
+       ],
+-      "chrome://browser/content/preferences/widgets/setting-control.mjs": [
+-        "../../../browser/components/preferences/widgets/setting-control/setting-control.mjs"
+-      ],
+-      "chrome://browser/content/preferences/widgets/setting-element.mjs": [
+-        "../../../browser/components/preferences/widgets/setting-element/setting-element.mjs"
+-      ],
+-      "chrome://browser/content/preferences/widgets/setting-group.mjs": [
+-        "../../../browser/components/preferences/widgets/setting-group/setting-group.mjs"
+-      ],
+-      "chrome://browser/content/preferences/widgets/setting-pane.mjs": [
+-        "../../../browser/components/preferences/widgets/setting-pane/setting-pane.mjs"
+-      ],
+-      "chrome://browser/content/preferences/widgets/sync-device-name.mjs": [
+-        "../../../browser/components/preferences/widgets/sync-device-name/sync-device-name.mjs"
+-      ],
+-      "chrome://browser/content/preferences/widgets/sync-engines-list.mjs": [
+-        "../../../browser/components/preferences/widgets/sync-engine-list/sync-engines-list.mjs"
+-      ],
+       "chrome://browser/content/preferences/widgets/update-information.mjs": [
+         "../../../browser/components/preferences/widgets/update-information/update-information.mjs"
+       ],
+diff --git a/tools/lint/rejected-words.yml b/tools/lint/rejected-words.yml
+index dd18a3a423..c67453d0fd 100644
+--- a/tools/lint/rejected-words.yml
++++ b/tools/lint/rejected-words.yml
+@@ -54,8 +54,6 @@ avoid-blacklist-and-whitelist:
+         - browser/components/migration/ChromeProfileMigrator.sys.mjs
+         - browser/components/preferences/config/privacy.mjs
+         - browser/components/preferences/config/permissions-data.mjs
+-        - browser/components/preferences/privacy.inc.xhtml
+-        - browser/components/preferences/privacy.js
+         - browser/components/resistfingerprinting/test/mochitest/test_bug1354633_media_error.html
+         - browser/components/safebrowsing/content/test/browser_whitelisted.js
+         - browser/components/sessionstore/test/browser_crashedTabs.js

@@ -3,6 +3,9 @@ title: Hide the Workspace panel
 description: Hide the Workspace panel to give the page the whole window, and show it again.
 ---
 
+import Since from "../../../../../components/docs/Since.astro";
+import Until from "../../../../../components/docs/Until.astro";
+
 You can hide the Workspace panel and give the page the whole width of the window.
 
 You're reading a long Codeberg diff and want every column of it on screen.
@@ -44,9 +47,21 @@ To keep the Workspace panel showing, press <kbd>⌃Z</kbd>
   the page's top corner shows the Workspace panel again. See
   [Put the toolbar in the Workspace panel](/docs/how-to/tabs/put-the-toolbar-in-the-workspace-panel/).
 
+<Since v="0.1.0-rc.12">
+
+- To stop the Workspace panel sliding in at the edge, go to
+  Settings › Appearance › Workspace panel. Turn off **Show the hidden
+  Workspace panel when you hold the pointer at the edge of the window**.
+
+</Since>
+
+<Until v="0.1.0-rc.12">
+
 - To stop the Workspace panel sliding in at the edge, go to
   Settings › Appearance › Workspace appearance. Turn off **Show the hidden
   Workspace panel when you hold the pointer at the edge of the window**.
+
+</Until>
 
 ## Related pages
 

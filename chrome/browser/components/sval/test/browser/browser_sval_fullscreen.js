@@ -12,10 +12,10 @@
  * leave full screen, and so do the Launcher's commands.
  */
 
-const { UrlbarTestUtils } = ChromeUtils.importESModule(
-  "resource://testing-common/UrlbarTestUtils.sys.mjs"
+const { SvalLauncherTestUtils } = ChromeUtils.importESModule(
+  "resource://testing-common/SvalLauncherTestUtils.sys.mjs"
 );
-UrlbarTestUtils.init(this);
+SvalLauncherTestUtils.init(this);
 const { keyOf, shortcutText } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalKeys.sys.mjs"
 );
@@ -96,7 +96,7 @@ function menuBarIn(overlap) {
 add_setup(function () {
   registerCleanupFunction(async () => {
     await within(
-      UrlbarTestUtils.promisePopupClose(window),
+      SvalLauncherTestUtils.close(window),
       10_000,
       "the address bar closes"
     );
@@ -208,33 +208,24 @@ add_task(async function test_launcher_full_screen_commands() {
   ];
   for (const { id, icon, hidden, on } of steps) {
     await within(
-      UrlbarTestUtils.promiseAutocompleteResultPopup({
-        window,
-        value: "full screen",
-      }),
+      SvalLauncherTestUtils.search(window, "full screen"),
       10_000,
       "the address bar's results"
     );
-    const rows = [];
-    for (let i = 0; i < UrlbarTestUtils.getResultCount(window); i++) {
-      rows.push({
-        ...(await UrlbarTestUtils.getDetailsOfResultAt(window, i)),
-        i,
-      });
-    }
-    const row = rows.find(r => r.result.payload.commandId === id);
+    const rows = await SvalLauncherTestUtils.rows(window);
+    const row = rows.find(r => r.commandId === id);
     Assert.ok(row, `${id} is listed`);
     Assert.ok(
-      !rows.some(r => r.result.payload.commandId === hidden),
+      !rows.some(r => r.commandId === hidden),
       `${hidden} is not listed`
     );
-    Assert.equal(row.result.payload.icon, icon, `${id} has its icon`);
-    Assert.equal(row.result.payload.shortcut, key, `${id} shows the key`);
+    Assert.equal(row.icon, icon, `${id} has its icon`);
+    Assert.equal(row.shortcut, key, `${id} shows the key`);
 
     await setFullScreen(on, () => {
       for (
-        let left = UrlbarTestUtils.getResultCount(window);
-        left && UrlbarTestUtils.getSelectedRowIndex(window) !== row.i;
+        let left = SvalLauncherTestUtils.rowCount(window);
+        left && SvalLauncherTestUtils.selectedIndex(window) !== row.index;
         left--
       ) {
         EventUtils.synthesizeKey("KEY_ArrowDown");
@@ -356,14 +347,11 @@ add_task(async function test_escape_stops_a_load_first() {
 add_task(async function test_escape_closes_the_address_bar_first() {
   await setFullScreen(true);
   await within(
-    UrlbarTestUtils.promiseAutocompleteResultPopup({
-      window,
-      value: "full screen",
-    }),
+    SvalLauncherTestUtils.search(window, "full screen"),
     10_000,
     "the address bar's results"
   );
-  const closed = UrlbarTestUtils.promisePopupClose(window, () =>
+  const closed = SvalLauncherTestUtils.close(window, () =>
     EventUtils.synthesizeKey("KEY_Escape")
   );
   await within(closed, 10_000, "Escape closes the address bar's list");

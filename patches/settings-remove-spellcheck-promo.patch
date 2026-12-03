@@ -1,0 +1,39 @@
+Sval: Spell check has no "How to use spell checking" banner
+
+Settings' Spell check holds the switch and the dictionaries link. The
+banner restates how a text field's context menu works, which Settings
+does not explain.
+
+diff --git a/browser/components/preferences/config/languages.mjs b/browser/components/preferences/config/languages.mjs
+index fe339e6ec5..16a339d894 100644
+--- a/browser/components/preferences/config/languages.mjs
++++ b/browser/components/preferences/config/languages.mjs
+@@ -829,10 +829,6 @@ Preferences.addSetting({
+   id: "downloadDictionaries",
+ });
+ 
+-Preferences.addSetting({
+-  id: "spellCheckPromo",
+-});
+-
+ Preferences.addSetting({
+   id: "translationsManageButton",
+   deps: ["aiControlDefault", "aiControlTranslations"],
+@@ -970,17 +966,6 @@ SettingGroupManager.registerGroups({
+           ),
+         },
+       },
+-      {
+-        id: "spellCheckPromo",
+-        l10nId: "spellcheck-promo",
+-        control: "moz-promo",
+-        controlAttrs: {
+-          imagesrc:
+-            "chrome://browser/content/preferences/spell-check-promo.svg",
+-          imagewidth: "large",
+-          imagedisplay: "cover",
+-        },
+-      },
+     ],
+   },
+ });

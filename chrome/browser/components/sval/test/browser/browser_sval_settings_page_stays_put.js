@@ -19,14 +19,14 @@ Services.scriptloader.loadSubScript(
   this
 );
 
-for (const category of ["privacy", "svalSites", "svalAgents", "svalKeyboard"]) {
+for (const category of ["privacy", "sites", "agents", "keyboard"]) {
   add_task(async function the_page_around_the_pane_cannot_scroll() {
-    const { page } = await openPane(
+    const { view } = await openPane(
       category,
-      ({ page: p }) => paneOf(p, category)?.checkVisibility(),
+      ({ view: v }) => v.isShown(category),
       `the ${category} pane`
     );
-    const body = page.document.getElementById("preferences-body");
+    const body = view.frame;
     Assert.equal(
       body.scrollTopMax,
       0,

@@ -1,0 +1,56 @@
+Sval: Files and applications choose with Sval's select
+
+Each file type's action was Firefox's select, whose list is Firefox's.
+It is Sval's select, as every other choice in Settings, whose list is
+Sval's, with each action's icon. Its choices are options carrying the
+icon in `icon`.
+
+diff --git a/browser/components/preferences/config/downloads.mjs b/browser/components/preferences/config/downloads.mjs
+index 3e0c761244..51a1c5ffd8 100644
+--- a/browser/components/preferences/config/downloads.mjs
++++ b/browser/components/preferences/config/downloads.mjs
+@@ -958,8 +958,9 @@ export class ApplicationListItem {
+     let typeDescription = this.handlerInfoWrapper.typeDescription;
+     await setLocalizedLabel(this.node, typeDescription);
+ 
++    // Sval: Settings' own select, whose list is Sval's.
+     this.actionsMenu = /** @type {MozSelect} */ (
+-      document.createElement("moz-select")
++      document.createElement("sval-select")
+     );
+     this.actionsMenu.slot = "actions";
+     this.actionsMenu.classList.add("actionsMenu");
+@@ -995,13 +996,13 @@ export class ApplicationListItem {
+     l10nIdArgs = {},
+   }) {
+     const option = /** @type {ApplicationFileHandlerItemActionsMenuOption} */ (
+-      document.createElement("moz-option")
++      document.createElement("option")
+     );
+     value = value ? value : this.actionsMenuOptionCount++ + "";
+     option.setAttribute("value", value);
+     document.l10n.setAttributes(option, l10nId, l10nIdArgs);
+     if (iconSrc) {
+-      option.setAttribute("iconsrc", iconSrc);
++      option.setAttribute("icon", iconSrc);
+     }
+     const action =
+       handlerActionNumber || handlerActionNumber === 0
+@@ -1598,7 +1599,7 @@ const ApplicationsHandler = (function () {
+       try {
+         var handlerInfo = handlerItem.handlerInfoWrapper;
+         const selectedOption = handlerItem.actionsMenu.querySelector(
+-          `moz-option[value="${handlerItem.actionsMenu.value}"]`
++          `option[value="${handlerItem.actionsMenu.value}"]`
+         );
+         let action = parseInt(selectedOption.getAttribute("action"));
+ 
+@@ -1672,7 +1673,7 @@ const ApplicationsHandler = (function () {
+ 
+             let actionsMenu = handlerItem.actionsMenu;
+             for (const [idx, menuItem] of [
+-              ...actionsMenu.querySelectorAll("moz-option"),
++              ...actionsMenu.querySelectorAll("option"),
+             ].entries()) {
+               if (
+                 menuItem.handlerApp &&

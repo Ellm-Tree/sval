@@ -13,7 +13,8 @@
 
 /* exported PAGE_URL, until, change, partsOf, untilSitePage, openAt */
 
-const PAGE_URL = site => `about:preferences#svalSites-site?host=${site}`;
+const PAGE_URL = site =>
+  SvalSettingsTestUtils.address("sites", `site?host=${site}`);
 
 /**
  * @param {Function} check
@@ -65,7 +66,8 @@ async function untilSitePage(page, site) {
  * Opens a settings tab at `url` and waits for Sval's panes.
  *
  * @param {string} url
- * @returns {Promise<{tab: Element, page: Window}>}
+ * @returns {Promise<object>} `{ tab, page, view }`, `view` being
+ *   `SvalSettingsTestUtils`' page and `page` its window.
  */
 async function openAt(url) {
   const tab = await within(
@@ -78,10 +80,6 @@ async function openAt(url) {
       BrowserTestUtils.removeTab(tab);
     }
   });
-  const page = tab.linkedBrowser.contentWindow;
-  await until(
-    () => page.document?.documentElement?.dataset.svalSettings === "ready",
-    "Sval's panes loading"
-  );
-  return { tab, page };
+  const view = await SvalSettingsTestUtils.ready(tab);
+  return { tab, page: view.window, view };
 }

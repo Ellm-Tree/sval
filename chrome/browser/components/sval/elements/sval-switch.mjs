@@ -26,7 +26,10 @@ import { SvalFormControl } from "chrome://browser/content/sval/elements/sval-for
  * and `change`, as a native checkbox does.
  */
 export class SvalCheckable extends SvalFormControl {
-  /** `setting-control` reads the element's state from this property. */
+  /**
+   * `sval-setting` reads and sets the element's state through this
+   * property, as it does Firefox's checkbox's.
+   */
   static activatedProperty = "checked";
 
   static properties = {
@@ -53,17 +56,45 @@ export class SvalCheckable extends SvalFormControl {
   static #documents = new WeakSet();
 
   /**
-   * A label's click reaches the element itself (`HTMLLabelElement` dispatches
-   * it to its labelled control), and so does a press on the element outside
-   * its checkbox. Each toggles the checkbox, as a click on a native
-   * checkbox's label does. The document hears them: a click listener on the
-   * element would make it a clickable box of its own to assistive
-   * technology, beside its checkbox.
+   * A click on a label of the element, and a press on the element outside
+   * its checkbox, toggle the checkbox, as a click on a native checkbox's
+   * label does. The document hears them: a click listener on the element
+   * would make it a clickable box of its own to assistive technology,
+   * beside its checkbox.
+   *
+   * A label's own activation dispatches a click to the element itself
+   * (`HTMLLabelElement::PostHandleEvent`), which assistive technology knows
+   * only as a container. The label's click is cancelled, which stops that
+   * activation, and does what the activation does to the checkbox instead:
+   * nothing after a drag that selected its text or with a modifier key held,
+   * and otherwise focus on the first click and the click itself.
    *
    * @param {MouseEvent} event
    */
   static #onDocumentClick(event) {
     const el = event.composedPath()[0];
+    if (el.localName === "label" && el.control instanceof SvalCheckable) {
+      event.preventDefault();
+      const control = el.control;
+      const selection = el.ownerDocument.getSelection();
+      if (
+        control.isDisabled ||
+        event.shiftKey ||
+        event.ctrlKey ||
+        event.altKey ||
+        event.metaKey ||
+        (selection &&
+          !selection.isCollapsed &&
+          selection.containsNode(el, true))
+      ) {
+        return;
+      }
+      if (event.detail <= 1) {
+        control.focus();
+      }
+      control.click();
+      return;
+    }
     if (el instanceof SvalCheckable && !el.isDisabled) {
       el.click();
     }

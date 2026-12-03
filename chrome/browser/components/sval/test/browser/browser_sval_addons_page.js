@@ -44,7 +44,7 @@ async function settingsReady(browser) {
   await TestUtils.waitForCondition(
     () =>
       browser.currentURI?.spec.startsWith("about:preferences") &&
-      browser.contentWindow?.SvalSettings?._els,
+      browser.contentWindow?.SvalStorageSettings?._els,
     "Settings shows Sval's panes"
   );
   return browser.contentWindow;
@@ -65,28 +65,22 @@ add_task(function only_the_restyled_pages_take_sheets() {
 });
 
 add_task(function add_ons_views_have_places_in_settings() {
-  Assert.equal(settingsPaneFor(undefined), "paneSvalExtensions");
-  Assert.equal(
-    settingsPaneFor("addons://list/extension"),
-    "paneSvalExtensions"
-  );
-  Assert.equal(settingsPaneFor("addons://discover/"), "paneSvalExtensions");
+  Assert.equal(settingsPaneFor(undefined), "extensions");
+  Assert.equal(settingsPaneFor("addons://list/extension"), "extensions");
+  Assert.equal(settingsPaneFor("addons://discover/"), "extensions");
   Assert.equal(
     settingsPaneFor("addons://detail/a%40b"),
-    "paneSvalExtensions-extension?id=a%40b"
+    "extensions-extension?id=a%40b"
   );
   Assert.equal(
     settingsPaneFor("addons://detail/a%40b/preferences"),
-    "paneSvalExtensions-extension?id=a%40b&card=settings"
+    "extensions-extension?id=a%40b&card=settings"
   );
   Assert.equal(
     settingsPaneFor("addons://shortcuts/a%40b"),
-    "paneSvalExtensions-extension?id=a%40b&card=shortcuts"
+    "extensions-extension?id=a%40b&card=shortcuts"
   );
-  Assert.equal(
-    settingsPaneFor("addons://shortcuts/shortcuts"),
-    "paneSvalKeyboard"
-  );
+  Assert.equal(settingsPaneFor("addons://shortcuts/shortcuts"), "keyboard");
   Assert.equal(
     settingsPaneFor("addons://list/dictionary"),
     null,

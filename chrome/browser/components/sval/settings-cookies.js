@@ -3,7 +3,7 @@
 
 /**
  * Cookies and site data in Privacy and protection, drawn by
- * Firefox's `setting-group` like the rest of its settings: which cookies sites
+ * `sval-settings-section` like the rest of Settings: which cookies sites
  * may set, then Firefox's own controls for the data they keep, from
  * `config/privacy.mjs`'s `cookiesAndSiteData2` group (`siteDataSize`,
  * `clearSiteDataButton`, `deleteOnClose`), so they keep Firefox's
@@ -13,8 +13,8 @@
  * `SvalTrackingSettings`' `sval-cookies`, written as Sval writes every
  * tracking pref (`settings-tracking.js`).
  *
- * `SvalPreferences` loads this as a classic script into the preferences page;
- * `settings-pane.js` calls `register` once the page's own settings exist.
+ * `settings-page.mjs` loads this as a classic script into Settings and calls
+ * `register` once Firefox's settings exist.
  */
 
 "use strict";
@@ -72,7 +72,7 @@
         set: value => {
           const option = OPTIONS.find(o => o.value === value);
           if (option) {
-            window.SvalSettings._writeTracking(
+            window.SvalPrivacySettings.writeTracking(
               Object.entries({ ...option.prefs, ...option.also })
             );
           }

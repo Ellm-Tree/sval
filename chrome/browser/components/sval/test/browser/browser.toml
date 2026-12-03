@@ -71,6 +71,7 @@ support-files = [
   "sval_restore_counter.sjs",
   "sval_switcher_page.sjs",
   "sval_launcher_home_helpers.js",
+  "sval_launcher_rich_suggestions.sjs",
   "sval_launcher_suggestions.sjs",
   "sval_accept_language.sjs",
   "sval_element_picker.html",
@@ -411,6 +412,8 @@ run-if = ["os == 'mac'"]
 
 ["browser_sval_dialog_sheets.js"]
 
+["browser_sval_dictionaries.js"]
+
 ["browser_sval_downloads_workspaces.js"]
 
 ["browser_sval_dropdowns.js"]
@@ -606,6 +609,8 @@ run-if = ["os == 'win'", "os == 'mac'"]
 
 ["browser_sval_launcher_copy_address.js"]
 
+["browser_sval_launcher_engine_suggestions.js"]
+
 ["browser_sval_launcher_enter.js"]
 
 ["browser_sval_launcher_float.js"]
@@ -613,6 +618,8 @@ run-if = ["os == 'win'", "os == 'mac'"]
 ["browser_sval_launcher_home.js"]
 
 ["browser_sval_launcher_home_keys.js"]
+
+["browser_sval_launcher_list.js"]
 
 ["browser_sval_launcher_new_window.js"]
 
@@ -629,6 +636,8 @@ run-if = ["os == 'win'", "os == 'mac'"]
 ["browser_sval_link_routing.js"]
 
 ["browser_sval_list.js"]
+
+["browser_sval_list_reorder.js"]
 
 ["browser_sval_live_fill.js"]
 
@@ -883,17 +892,29 @@ run-if = ["os == 'mac'"]
 
 ["browser_sval_select.js"]
 
+["browser_sval_select_icons.js"]
+
 ["browser_sval_selection_windows.js"]
 
 ["browser_sval_settings.js"]
+
+["browser_sval_settings_application_manager.js"]
 
 ["browser_sval_settings_choices.js"]
 
 ["browser_sval_settings_closed_while_loading.js"]
 
+["browser_sval_settings_colors_dialog.js"]
+
+["browser_sval_settings_dialog_in_window.js"]
+
 ["browser_sval_settings_dialogs.js"]
 
 ["browser_sval_settings_element_picker.js"]
+
+["browser_sval_settings_engine_select.js"]
+
+["browser_sval_settings_exceptions_dialog.js"]
 
 ["browser_sval_settings_fields.js"]
 
@@ -903,7 +924,13 @@ run-if = ["os == 'mac'"]
 
 ["browser_sval_settings_lists.js"]
 
+["browser_sval_settings_markup.js"]
+
+["browser_sval_settings_narrow.js"]
+
 ["browser_sval_settings_page_stays_put.js"]
+
+["browser_sval_settings_reorder.js"]
 
 ["browser_sval_settings_search_field.js"]
 

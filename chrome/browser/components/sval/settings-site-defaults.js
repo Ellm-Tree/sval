@@ -2,8 +2,8 @@
  * Copyright 2026 Ellm Tree, Inc. */
 
 /**
- * The defaults at the top of Sites, drawn by Firefox's
- * `setting-group` like the rest of its settings, in the site menu's
+ * The defaults at the top of Sites, drawn by
+ * `sval-settings-section` like the rest of Settings, in the site menu's
  * controls (`SvalSiteControls`): what a site gets until it has a choice of
  * its own. JavaScript is Gecko's `javascript.enabled`, which
  * `SvalJavascript`'s site rules depart from; video and audio is the media
@@ -15,8 +15,8 @@
  * pausing notifications and `enabledLNA`, which shows the local network
  * permissions where Firefox does.
  *
- * `SvalPreferences` loads this as a classic script into the preferences page;
- * `settings-pane.js` calls `register` once the page's own settings exist.
+ * `settings-page.mjs` loads this as a classic script into Settings and calls
+ * `register` once Firefox's settings exist.
  */
 
 "use strict";
@@ -63,11 +63,13 @@
   /**
    * One row of the site menu's Permissions: the permission's glyph and
    * name, and its `sval-select`. `value` is the chosen state, as a string,
-   * and a pick fires `change` from this row, the element `setting-group`
+   * and a pick fires `change` from this row, the element `sval-setting`
    * reads the value of.
    */
   class SvalPermissionDefault extends HTMLElement {
-    #select = document.createElement("sval-select");
+    #select = window.SvalSettingsUI._el("sval-select", {
+      className: "sval-site-select",
+    });
 
     static get observedAttributes() {
       return ["disabled"];
@@ -77,19 +79,18 @@
       if (this.#select.isConnected) {
         return;
       }
-      const icon = document.createElement("span");
-      icon.className = `sval-glyph sval-glyph-${this.getAttribute("icon")} sval-site-perm-icon`;
-      icon.setAttribute("aria-hidden", "true");
-      const name = document.createElement("span");
-      name.className = "sval-default-name";
-      name.textContent = this.getAttribute("label");
-      this.#select.className = "sval-site-select";
-      this.#select.setAttribute("aria-label", this.getAttribute("label"));
+      const ui = window.SvalSettingsUI;
+      const label = this.getAttribute("label");
+      this.#select.setAttribute("aria-label", label);
       this.#select.addEventListener("change", event => {
         event.stopPropagation();
         this.dispatchEvent(new Event("change", { bubbles: true }));
       });
-      this.append(icon, name, this.#select);
+      this.append(
+        ui._glyph(this.getAttribute("icon"), "sval-site-perm-icon"),
+        ui._el("span", { className: "sval-default-name" }, label),
+        this.#select
+      );
     }
 
     attributeChangedCallback() {
@@ -199,7 +200,7 @@
           controlAttrs: {
             label: "Defaults",
             description:
-              "Every site gets these settings until you make a choice for it. You'll find a site's own choices on its page.",
+              "A site follows these defaults until you make a choice for the site.",
             searchkeywords:
               "permissions javascript autoplay video audio camera microphone location notifications pop-ups popups",
           },

@@ -133,6 +133,7 @@ export const ICONS = Object.freeze({
   card: "icons/id-card.svg",
   drag: "icons/grip-vertical.svg",
   search: "icons/search.svg",
+  sval: "sval-glyph.svg",
 
   // First run's choices.
   "new-sync": "icons/user-plus.svg",
@@ -174,6 +175,8 @@ export const ICONS = Object.freeze({
   link: "icons/link.svg",
   light: "icons/sun.svg",
   dark: "icons/moon.svg",
+  // Light or dark as the system is.
+  "theme-auto": "icons/sun-moon.svg",
   spellcheck: "icons/spell-check.svg",
   plugins: "icons/plug.svg",
   policies: "icons/file-check.svg",

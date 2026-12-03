@@ -24,10 +24,22 @@
  *   --sval-field-disabled-opacity: as `sval-field`'s.
  *   --sval-field-disabled-cursor        the pointer over a disabled one
  *                                       (default)
+ *   --sval-field-select-icon-size       a choice's icon, in a select whose
+ *                                       choices carry icons (16px)
+ *   --sval-field-select-icon-gap        between the icon and the label (8px)
+ *   --sval-field-select-chevron-size    the chevron at the end that marks it
+ *                                       as a list to open (14px)
  */
 /* stylelint-disable stylelint-plugin-mozilla/use-design-tokens */
 
+@import url("chrome://browser/content/sval/sval-icons.css");
+
+/* Every select shows a chevron at its end, so it reads as a list to open,
+   whatever its size or fill. */
 #control {
+  --_pad: var(--sval-field-select-padding-inline, 12px);
+  --_chevron: var(--sval-field-select-chevron-size, 14px);
+
   appearance: none;
   box-sizing: border-box;
   width: var(--sval-field-select-width, 100%);
@@ -37,11 +49,14 @@
   height: var(--sval-field-select-block-size, auto);
   margin: 0;
   padding-block: 0;
-  padding-inline: var(--sval-field-select-padding-inline, 12px);
+  padding-inline: var(--_pad) calc(var(--_pad) + var(--_chevron) + 6px);
   border: var(--sval-field-border-width, 1px) solid var(--sval-field-border, var(--sval-control-edge));
   border-radius: var(--sval-field-select-radius, var(--sval-field-radius, 999px));
-  background: var(--sval-field-select-fill, var(--sval-field-fill, var(--sval-sunken)));
+  background: var(--sval-icon-expand) no-repeat right var(--_pad) center / var(--_chevron) var(--_chevron);
+  background-color: var(--sval-field-select-fill, var(--sval-field-fill, var(--sval-sunken)));
   box-shadow: none;
+  -moz-context-properties: fill;
+  fill: currentColor;
   color: var(--sval-field-select-ink, var(--sval-field-ink, var(--sval-ink)));
   accent-color: var(--sval-field-accent, var(--sval-action));
   font: inherit;
@@ -70,12 +85,40 @@
     opacity: var(--sval-field-disabled-opacity, 0.5);
     cursor: var(--sval-field-disabled-cursor, default);
   }
+
+  &:dir(rtl) {
+    background-position: left var(--_pad) center;
+  }
+}
+
+/* A select whose choices carry icons draws a button: the chosen choice's
+   icon and label in a line. */
+button#control {
+  display: flex;
+  align-items: center;
+  gap: var(--sval-field-select-icon-gap, 8px);
+
+  > .icon {
+    flex: none;
+    width: var(--sval-field-select-icon-size, 16px);
+    height: var(--sval-field-select-icon-size, 16px);
+    -moz-context-properties: fill;
+    fill: currentColor;
+  }
+
+  > .label {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
 }
 
 @media (forced-colors) {
   #control {
     border-color: ButtonText;
-    background: ButtonFace;
+    background-color: ButtonFace;
     color: ButtonText;
 
     &:hover:not(:disabled),

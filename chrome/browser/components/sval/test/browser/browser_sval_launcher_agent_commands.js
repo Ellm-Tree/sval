@@ -22,10 +22,10 @@ Services.scriptloader.loadSubScript(
   this
 );
 
-const { UrlbarTestUtils } = ChromeUtils.importESModule(
-  "resource://testing-common/UrlbarTestUtils.sys.mjs"
+const { SvalLauncherTestUtils } = ChromeUtils.importESModule(
+  "resource://testing-common/SvalLauncherTestUtils.sys.mjs"
 );
-UrlbarTestUtils.init(this);
+SvalLauncherTestUtils.init(this);
 const { SvalAgents } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalAgents.sys.mjs"
 );
@@ -44,15 +44,15 @@ add_setup(async function () {
  */
 async function commandsFor(win, value) {
   await within(
-    UrlbarTestUtils.promiseAutocompleteResultPopup({ window: win, value }),
+    SvalLauncherTestUtils.search(win, value),
     10_000,
     "the address bar's results"
   );
   const rows = [];
-  for (let i = 0; i < UrlbarTestUtils.getResultCount(win); i++) {
-    const { result } = await UrlbarTestUtils.getDetailsOfResultAt(win, i);
-    if (result.payload.commandId) {
-      rows.push({ i, commandId: result.payload.commandId });
+  for (let i = 0; i < SvalLauncherTestUtils.rowCount(win); i++) {
+    const row = await SvalLauncherTestUtils.row(win, i);
+    if (row.commandId) {
+      rows.push({ i, commandId: row.commandId });
     }
   }
   return rows;
@@ -69,8 +69,8 @@ function enterOn(win, rows, id) {
   const row = rows.find(r => r.commandId === id);
   Assert.ok(row, `${id} is listed`);
   for (
-    let left = UrlbarTestUtils.getResultCount(win);
-    left && UrlbarTestUtils.getSelectedRowIndex(win) !== row.i;
+    let left = SvalLauncherTestUtils.rowCount(win);
+    left && SvalLauncherTestUtils.selectedIndex(win) !== row.i;
     left--
   ) {
     EventUtils.synthesizeKey("KEY_ArrowDown", {}, win);
@@ -118,7 +118,7 @@ add_task(async function an_agents_window_offers_no_move() {
     ),
     "Split with… is listed"
   );
-  await UrlbarTestUtils.promisePopupClose(win);
+  await SvalLauncherTestUtils.close(win);
   await giveBackFrom(win, win.gBrowser.selectedBrowser);
 });
 
@@ -127,18 +127,16 @@ add_task(async function an_agents_window_offers_no_move() {
  *
  * @param {Window} win
  * @param {string} value
- * @returns {Promise<object[]>} `{ result, element }` per row.
+ * @returns {Promise<object[]>} the rows, as `SvalLauncherTestUtils.rows`
+ *   reads them.
  */
 async function rowsIn(win, value) {
   await within(
-    UrlbarTestUtils.promiseAutocompleteResultPopup({ window: win, value }),
+    SvalLauncherTestUtils.search(win, value),
     10_000,
     "the address bar's results"
   );
-  const rows = [];
-  for (let i = 0; i < UrlbarTestUtils.getResultCount(win); i++) {
-    rows.push(await UrlbarTestUtils.getDetailsOfResultAt(win, i));
-  }
+  const rows = await SvalLauncherTestUtils.rows(win);
   return rows;
 }
 
@@ -149,14 +147,11 @@ async function rowsIn(win, value) {
  * @returns {Promise<string[]>}
  */
 async function footItems(win) {
-  const line = win.gURLBar.querySelector(".sval-launcher-foot");
   await TestUtils.waitForCondition(
-    () => line.children.length,
+    () => SvalLauncherTestUtils.foot(win).count,
     "the line's items"
   );
-  return [...line.querySelectorAll("[data-l10n-id]")].map(
-    el => el.dataset.l10nId
-  );
+  return SvalLauncherTestUtils.foot(win).ids;
 }
 
 /**
@@ -187,11 +182,7 @@ add_task(async function alt_enter_on_a_users_tab_goes_to_it() {
   await within(SimpleTest.promiseFocus(win), 10_000, "the agent's window");
   await takeControlOf(win, browser);
   const [, top] = await rowsIn(win, "second");
-  Assert.equal(
-    top.result.payload.svalNodeId,
-    id,
-    "the user's tab follows the search"
-  );
+  Assert.equal(top.nodeId, id, "the user's tab follows the search");
   EventUtils.synthesizeKey("KEY_ArrowDown", {}, win);
   Assert.ok(
     !(await footItems(win)).some(item =>
@@ -240,11 +231,11 @@ add_task(async function go_to_a_workspace_is_the_switchers() {
     "the switcher lists Trips"
   );
   const rows = await rowsIn(win, "go to trips");
-  const row = rows.find(r => r.result.payload.commandId === "go-to-workspace");
-  Assert.equal(row?.result.payload.choiceId, trips, "Go to Trips is listed");
+  const row = rows.find(r => r.commandId === "go-to-workspace");
+  Assert.equal(row?.choiceId, trips, "Go to Trips is listed");
   for (
-    let left = UrlbarTestUtils.getResultCount(win);
-    left && UrlbarTestUtils.getSelectedRowIndex(win) !== rows.indexOf(row);
+    let left = SvalLauncherTestUtils.rowCount(win);
+    left && SvalLauncherTestUtils.selectedIndex(win) !== rows.indexOf(row);
     left--
   ) {
     EventUtils.synthesizeKey("KEY_ArrowDown", {}, win);

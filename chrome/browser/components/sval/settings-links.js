@@ -2,30 +2,41 @@
  * Copyright 2026 Ellm Tree, Inc. */
 
 /**
- * Settings' Links pane (link routing spec §7): the Peek's idle close
- * time and its reload warning, the words under its switch and the Quick Peek's, and the routing rules
- * (`SvalLinkRules`), which the user adds, edits, reorders and deletes here
- * and nowhere else. The two switches are bound to their prefs by
- * `SvalSettings._bindPrefSwitches`, as every switch that is one pref is.
+ * Settings' Links category (link routing spec §7), drawn by
+ * `sval-settings-section`: links from other apps and the Peek they open in,
+ * links in pages and the Quick Peek, and Link Docking, whose rules
+ * (`SvalLinkRules`) the user adds, edits, reorders and deletes here and
+ * nowhere else. The rules are Sval's own part of that section, which this
+ * script draws.
  *
  * The workspaces a rule may name are the ones a Peek offers
  * (`SvalPeek.destinationChoices`), read from the profile's panel each
- * time the pane draws, so a workspace deleted or renamed elsewhere shows as
+ * time the rules draw, so a workspace deleted or renamed elsewhere shows as
  * such when the page is next looked at. Which rule a rule above always
  * matches first is worked out as it draws, so the marks follow every
  * reorder and edit; no rule is ever removed for one.
  *
- * `SvalPreferences` loads this as a classic script into the preferences page;
- * `settings-pane.js` calls `init` once the panes' markup is in place. It
- * draws with `SvalSettings`' own helpers, so its rows, add row and status
- * line behave as the Sites list's do.
+ * `settings-page.mjs` loads this as a classic script into Settings. It
+ * draws with `SvalSettingsUI`, so its rows, add row and status line behave
+ * as the Sites list's do.
  */
 
 "use strict";
 
 {
+  const { prefSetting, profilePanel } = window.SvalSettingsHelpers;
+  const { SvalRow } = ChromeUtils.importESModule(
+    "chrome://browser/content/sval/elements/sval-list.mjs",
+    { global: "current" }
+  );
+
   const lazy = {};
   ChromeUtils.defineESModuleGetters(lazy, {
+    ENABLED_PREF: "moz-src:///browser/components/sval/SvalPeek.sys.mjs",
+    IDLE_PREF: "moz-src:///browser/components/sval/SvalPeek.sys.mjs",
+    WARN_RELOAD_PREF: "moz-src:///browser/components/sval/SvalPeek.sys.mjs",
+    PINS_QUICK_PEEK_PREF:
+      "moz-src:///browser/components/sval/SvalPinsModel.sys.mjs",
     QUICK_PEEK_CLICK_PREF:
       "moz-src:///browser/components/sval/SvalQuickPeek.sys.mjs",
     QUICK_PEEK_PREF: "moz-src:///browser/components/sval/SvalQuickPeek.sys.mjs",
@@ -35,20 +46,50 @@
     SvalLinkRules: "moz-src:///browser/components/sval/SvalLinkRules.sys.mjs",
     SvalLog: "moz-src:///browser/components/sval/SvalLog.sys.mjs",
     SvalPeek: "moz-src:///browser/components/sval/SvalPeek.sys.mjs",
-    SvalScope: "moz-src:///browser/components/sval/SvalScope.sys.mjs",
     workspaceTitle: "moz-src:///browser/components/sval/SvalPeek.sys.mjs",
   });
 
   const ISOLATED_TEXT =
     "Isolated: sites here can't see sign-ins from other Workspaces";
 
-  /** @returns {object} the page's `SvalSettings`, whose helpers draw here. */
-  const ui = () => window.SvalSettings;
+  /** @returns {object} The shared parts every section draws with. */
+  const ui = () => window.SvalSettingsUI;
+
+  /**
+   * `config` with `description` as the line under its label, and `label`
+   * as its label when given.
+   *
+   * @param {object} config
+   * @param {string} description
+   * @param {?string} [label]
+   * @returns {object}
+   */
+  const describedAs = (config, description, label = null) => ({
+    ...config,
+    controlAttrs: {
+      ...config.controlAttrs,
+      description,
+      ...(label ? { label } : {}),
+    },
+  });
+
+  /**
+   * Has `emitChange` run whenever `pref` changes, as a setting's `setup`
+   * does, and returns what stops it.
+   *
+   * @param {string} pref
+   * @param {function(): void} emitChange
+   * @returns {function(): void}
+   */
+  function observe(pref, emitChange) {
+    Services.prefs.addObserver(pref, emitChange);
+    return () => Services.prefs.removeObserver(pref, emitChange);
+  }
 
   const SvalLinksSettings = {
     /**
-     * The rules card's view: the rule being added or edited, as typed, the
-     * last change's words with its Undo, and the row being dragged.
+     * The rules' view: the rule being added or edited, as typed, the last
+     * change's words with its Undo, and the row being dragged.
      */
     _view: {
       adding: null,
@@ -63,26 +104,146 @@
     /** True while this page writes the rules, which redraws on its own. */
     _writing: false,
 
-    init() {
+    register() {
+      const { SettingGroupManager, SvalSettingsPage } = window;
+      const peekOn = () => Services.prefs.getBoolPref(lazy.ENABLED_PREF, true);
+      prefSetting("svalPeek", lazy.ENABLED_PREF, {
+        getControlConfig: config =>
+          describedAs(
+            config,
+            peekOn()
+              ? "A Peek opens in a small window over the app and isn't part of any Workspace. To keep the page, open the page in a Workspace."
+              : "Links from other apps open as a new tab in the frontmost window."
+          ),
+      });
+      prefSetting("svalPeekIdle", lazy.IDLE_PREF, {
+        type: "int",
+        get: minutes => String(minutes),
+        set: minutes => Number(minutes),
+        getControlConfig: config =>
+          describedAs(
+            config,
+            Services.prefs.getIntPref(lazy.IDLE_PREF, 360)
+              ? "Sval closes a Peek you haven't used for this long, and the Peek's page stays in History."
+              : "A Peek stays open until you close the Peek or quit Sval."
+          ),
+      });
+      prefSetting("svalPeekWarnReload", lazy.WARN_RELOAD_PREF);
+      prefSetting("svalQuickPeek", lazy.QUICK_PEEK_PREF, {
+        // The click is the Keyboard shortcuts category's to choose.
+        setup: emitChange => observe(lazy.QUICK_PEEK_CLICK_PREF, emitChange),
+        getControlConfig: (config, _deps, setting) => {
+          const click = lazy.clickText(lazy.quickPeekClick());
+          return describedAs(
+            config,
+            setting.value
+              ? "The link opens over the current tab, with the tab's sign-ins. To change the click, go to Settings › Keyboard shortcuts."
+              : `When this switch is off, ${click} works the way it does without Sval.`,
+            `Open a link in a Quick Peek with ${click}`
+          );
+        },
+      });
+      prefSetting("svalPinsQuickPeek", lazy.PINS_QUICK_PEEK_PREF);
+
+      SettingGroupManager.registerGroups({
+        svalLinksApps: {
+          headingLevel: 2,
+          controlAttrs: {
+            label: "Links from other apps",
+            searchkeywords:
+              "peek external links idle close warn reload isolated",
+          },
+          items: [
+            {
+              id: "svalPeek",
+              controlAttrs: {
+                id: "sval-peek",
+                label: "Open links from other apps in a Peek",
+              },
+              items: [
+                {
+                  id: "svalPeekIdle",
+                  control: "sval-select",
+                  controlAttrs: {
+                    id: "sval-peek-idle",
+                    label: "Close an idle Peek after",
+                  },
+                  options: [
+                    ["60", "1 hour"],
+                    ["360", "6 hours"],
+                    ["1440", "1 day"],
+                    ["10080", "1 week"],
+                    ["0", "Never"],
+                  ].map(([value, label]) => ({
+                    value,
+                    controlAttrs: { label },
+                  })),
+                },
+                {
+                  id: "svalPeekWarnReload",
+                  controlAttrs: {
+                    id: "sval-peek-warn-reload",
+                    label: "Warn before opening Peeks in Isolated Workspaces",
+                  },
+                },
+              ],
+            },
+          ],
+        },
+        svalLinksInPages: {
+          headingLevel: 2,
+          controlAttrs: {
+            label: "Links in pages",
+            searchkeywords: "quick peek pins new tab background focus",
+          },
+          items: [
+            { id: "svalQuickPeek", controlAttrs: { id: "sval-quick-peek" } },
+            {
+              id: "svalPinsQuickPeek",
+              controlAttrs: {
+                id: "sval-pins-quick-peek",
+                label: "Open links to other sites from a pin in a Quick Peek",
+              },
+            },
+            // Firefox's own setting, over `browser.tabs.loadInBackground`,
+            // which it inverts.
+            {
+              id: "switchToNewTabs",
+              controlAttrs: {
+                id: "sval-switch-to-new-tabs",
+                label:
+                  "When you open a link or media in a new tab, switch to the new tab",
+              },
+            },
+          ],
+        },
+        svalLinkRules: {
+          headingLevel: 2,
+          controlAttrs: {
+            label: "Link Docking",
+            description:
+              "When a link from another app matches a rule, the link skips the Peek and opens as a new tab in the Workspace the first matching rule names.",
+            searchkeywords: "rules routing dock workspace",
+          },
+          items: [
+            SvalSettingsPage.partItem("svalLinkRules", "svalLinkRulesList"),
+          ],
+        },
+      });
+    },
+
+    /**
+     * Wires the rules once the page has drawn.
+     *
+     * @param {SvalScope} lifetime Ends as the page goes.
+     */
+    init(lifetime) {
       const byId = id => document.getElementById(id);
       this._els = {
-        peekNote: byId("sval-peek-note"),
-        idleRow: byId("sval-peek-idle-row"),
-        idle: byId("sval-peek-idle"),
-        idleNote: byId("sval-peek-idle-note"),
-        warnRow: byId("sval-peek-warn-reload-row"),
-        warn: byId("sval-peek-warn-reload"),
-        quickPeekLabel: byId("sval-quick-peek-label"),
-        quickPeekNote: byId("sval-quick-peek-note"),
         add: byId("sval-link-rules-add"),
-        sync: byId("sval-link-rules-sync"),
         body: byId("sval-link-rules-body"),
         status: byId("sval-link-rules-status"),
       };
-      const peek = lazy.SvalPeek;
-      this._els.idle.addEventListener("change", () =>
-        Services.prefs.setIntPref(peek.IDLE_PREF, Number(this._els.idle.value))
-      );
       this._els.add.addEventListener("click", () => {
         this._view = {
           ...this._view,
@@ -96,15 +257,8 @@
           undo: null,
         };
         this.drawRules();
-        this._els.body.querySelector(".sval-agent-add-input")?.focus();
+        this._els.body.querySelector(".sval-add-input")?.focus();
       });
-
-      const lifetime = lazy.SvalScope.forWindow(window);
-      const switches = () => this.drawSwitches();
-      lifetime.pref(peek.ENABLED_PREF, switches);
-      lifetime.pref(peek.IDLE_PREF, switches);
-      lifetime.pref(lazy.QUICK_PEEK_PREF, switches);
-      lifetime.pref(lazy.QUICK_PEEK_CLICK_PREF, switches);
       // A sync can move the rules while the page is on screen. A change made
       // here redraws once it is written, with focus where it belongs.
       lifetime.pref(lazy.SvalLinkRules.RULES_PREF, () => {
@@ -115,35 +269,7 @@
       // Workspaces are deleted and renamed in a browser window, so coming
       // back to this one is when they may have changed.
       window.addEventListener("focus", () => this.drawRules());
-      this.drawSwitches();
       this.drawRules();
-    },
-
-    /** The words under each switch, the idle time, and the Quick Peek's click. */
-    drawSwitches() {
-      const peek = lazy.SvalPeek;
-      const els = this._els;
-      const peekOn = Services.prefs.getBoolPref(peek.ENABLED_PREF, true);
-      els.peekNote.textContent = peekOn
-        ? "A Peek opens in a small window over the app and isn't part of any Workspace. To keep the page, open it in a Workspace."
-        : "Links from other apps open as a new tab in the frontmost window.";
-      const minutes = Services.prefs.getIntPref(peek.IDLE_PREF, 360);
-      els.idle.value = String(minutes);
-      els.idle.disabled = !peekOn;
-      els.idleRow.classList.toggle("sval-links-off", !peekOn);
-      els.warn.disabled = !peekOn;
-      els.warnRow.classList.toggle("sval-links-off", !peekOn);
-      els.idleNote.textContent = minutes
-        ? "Sval closes a Peek you haven't used for this long. Its page stays in History."
-        : "Peeks stay until you close them. They still close when Sval quits.";
-      const click = lazy.clickText(lazy.quickPeekClick());
-      els.quickPeekLabel.textContent = `Open a link in a Quick Peek with ${click}`;
-      els.quickPeekNote.textContent = Services.prefs.getBoolPref(
-        lazy.QUICK_PEEK_PREF,
-        true
-      )
-        ? "The link opens over the current tab, with the tab's sign-ins. To use another click, go to Settings › Keyboard shortcuts."
-        : `When this switch is off, ${click} works the way it does without Sval.`;
     },
 
     /**
@@ -151,23 +277,23 @@
      *   panel, as a Peek offers them.
      */
     _choices() {
-      const nodes = ui().panel?.nodes;
+      const nodes = profilePanel()?.nodes;
       return nodes ? lazy.SvalPeek.destinationChoices(nodes) : [];
     },
 
     /**
-     * Redraws the rules card, keeping the keyboard's place in it.
+     * Redraws the rules, keeping the keyboard's place in them.
      *
      * @param {?(string|string[])} [next] Where focus goes when the redraw
-     *   takes away the control that had it (`SvalSettings._keepFocus`).
-     * @param {boolean} [take] As for `SvalSettings._keepFocus`.
+     *   takes away the control that had it (`SvalSettingsUI._keepFocus`).
+     * @param {boolean} [take] As for `SvalSettingsUI._keepFocus`.
      */
     drawRules(next = null, take = false) {
       if (this._view.drag !== null) {
         return;
       }
       ui()._keepFocus(
-        this._els.body.closest(".sval-card"),
+        this._els.body.closest("sval-settings-section"),
         () => this._drawRules(),
         next,
         take
@@ -181,10 +307,6 @@
       const choices = this._choices();
       const byId = new Map(choices.map(choice => [choice.id, choice]));
       els.add.disabled = !!view.adding;
-      els.sync.textContent =
-        ui().panel?.syncState.folderState === "none"
-          ? "Sync is off, so rules stay on this device."
-          : "Rules sync to all your devices.";
 
       // The rule being edited is found by what it is, since a sync or a
       // reorder can move it; one that is gone takes its form with it.
@@ -195,17 +317,19 @@
         view.editing = null;
       }
 
-      const body = els.body;
-      body.textContent = "";
-      if (view.adding) {
-        body.append(this._form(rules, byId, view.adding, rules.length, true));
-      }
-      if (!rules.length && !view.adding) {
-        body.append(this._empty());
-      }
-      if (rules.length) {
-        body.append(this._table(rules, byId));
-      }
+      els.body.replaceChildren(
+        ...[
+          view.adding &&
+            this._form(rules, byId, view.adding, rules.length, true),
+          !rules.length &&
+            !view.adding &&
+            ui()._emptyState(
+              "No rules yet",
+              "Add a rule to dock a site's links from other apps in a Workspace."
+            ),
+          rules.length && this._list(rules, byId),
+        ].filter(Boolean)
+      );
 
       const undo = view.undo;
       ui()._say(
@@ -253,14 +377,6 @@
       return `${what}:${rule.kind}:${rule.value}`;
     },
 
-    /** @returns {Element} Settings' empty block, for rules. */
-    _empty() {
-      return ui()._emptyState(
-        "No rules yet",
-        "Add one to dock a site's links from other apps in a Workspace."
-      );
-    },
-
     /**
      * A workspace's tile, as the Peek draws it: its icon, or the
      * workspace glyph, on its colour, read from a browser window, where the
@@ -290,44 +406,27 @@
 
     /**
      * The rules, in order, one row each: its place, what it matches, its
-     * workspace, and what to do with it.
+     * workspace, and what to do with it. The rule being edited is its form,
+     * in its place.
      *
      * @param {object[]} rules
      * @param {Map<string, object>} byId The workspaces a rule may name.
      * @returns {Element}
      */
-    _table(rules, byId) {
-      const el = (...args) => ui()._el(...args);
-      const table = el("div", {
-        className: "sval-agent-table sval-links-table",
-        role: "table",
+    _list(rules, byId) {
+      const list = ui()._el("sval-list", {
+        className: "sval-links-rules",
         ariaLabel: "Rules, in order",
       });
-      table.append(
-        el(
-          "div",
-          { className: "sval-links-rule sval-agent-rule-head", role: "row" },
-          el("span"),
-          el("span", { role: "columnheader" }, "#"),
-          el("span", { role: "columnheader" }, "Match"),
-          el("span"),
-          el("span", { role: "columnheader" }, "Opens in"),
-          el("span")
-        )
-      );
       const ids = new Set(byId.keys());
       const rows = [];
       rules.forEach((rule, at) => {
         if (this._key("edit", rule) === this._view.editing?.key) {
-          table.append(
-            el(
-              "div",
-              { role: "row" },
-              el(
-                "div",
-                { role: "cell" },
-                this._form(rules, byId, this._view.editing, at, false)
-              )
+          list.append(
+            ui()._el(
+              "sval-row",
+              { className: "sval-links-editing" },
+              this._form(rules, byId, this._view.editing, at, false)
             )
           );
           rows.push(null);
@@ -335,9 +434,25 @@
         }
         const row = this._row(rules, at, byId, ids, rows);
         rows.push(row);
-        table.append(row);
+        list.append(row);
       });
-      return table;
+      return list;
+    },
+
+    /**
+     * A small button that is its icon alone, named by `label`.
+     *
+     * @param {string} icon
+     * @param {string} label
+     * @param {string} key Its `data-sval-key`.
+     * @param {object} [more] As `_el` takes them.
+     * @returns {Element}
+     */
+    _iconButton(icon, label, key, more = {}) {
+      return ui()._iconButton(icon, label, {
+        dataset: { svalKey: key },
+        ...more,
+      });
     },
 
     /**
@@ -359,23 +474,14 @@
       const choice = byId.get(rule.workspace);
       const by = choice ? lr.coveredBy(rules, at, ids) : -1;
 
-      const row = el("div", {
-        className: "sval-links-rule",
-        role: "row",
-        draggable: true,
-      });
-      row.classList.toggle("sval-links-covered", by >= 0);
-
-      const grip = el(
-        "button",
+      const grip = this._iconButton(
+        "drag",
+        `Move rule ${n}, ${rule.value}`,
+        this._key("grip", rule),
         {
-          type: "button",
           className: "sval-links-grip",
-          ariaLabel: `Move rule ${n}, ${rule.value}`,
-          title: "Drag to reorder, or focus and press Up or Down",
-          dataset: { svalKey: this._key("grip", rule) },
-        },
-        ui()._glyph("grip-vertical")
+          title: SvalRow.GRIP_TITLE,
+        }
       );
       grip.addEventListener("keydown", event => {
         const step = { ArrowUp: -1, ArrowDown: 1 }[event.key];
@@ -389,11 +495,7 @@
 
       const value = el("span", { className: "sval-agent-site" }, rule.value);
       value.title = rule.value;
-      const what = el(
-        "span",
-        { className: "sval-links-value", role: "cell" },
-        value
-      );
+      const what = el("span", { className: "sval-links-value" }, value);
       if (by >= 0) {
         const mark = el(
           "span",
@@ -417,7 +519,6 @@
 
       const where = el("span", {
         className: "sval-links-workspace",
-        role: "cell",
         dataset: { workspace: choice?.id ?? "" },
       });
       if (choice) {
@@ -438,20 +539,17 @@
           );
         }
       } else {
-        const peekOn = Services.prefs.getBoolPref(
-          lazy.SvalPeek.ENABLED_PREF,
-          true
-        );
+        const peekOn = Services.prefs.getBoolPref(lazy.ENABLED_PREF, true);
         where.classList.add("sval-links-none");
         where.append(
           el("span", { className: "sval-links-tile-none", ariaHidden: "true" }),
           el(
             "span",
-            { className: "sval-fp-words" },
+            { className: "sval-agent-words" },
             el("span", { className: "sval-links-none-title" }, "No Workspace"),
             el(
               "span",
-              { className: "sval-agents-note" },
+              { className: "sval-note" },
               `Its Workspace was deleted. Choose another, or links open ${
                 peekOn ? "in a Peek" : "as a new tab in the frontmost window"
               }.`
@@ -460,16 +558,11 @@
         );
       }
 
-      const edit = el(
-        "button",
-        {
-          type: "button",
-          className: "sval-agent-remove",
-          ariaLabel: `Edit rule ${n}`,
-          title: "Edit rule",
-          dataset: { svalKey: this._key("edit", rule) },
-        },
-        ui()._glyph("pencil")
+      const edit = this._iconButton(
+        "edit",
+        `Edit rule ${n}`,
+        this._key("edit", rule),
+        { slot: "end", title: "Edit rule" }
       );
       edit.addEventListener("click", () => {
         this._view = {
@@ -485,18 +578,13 @@
           undo: null,
         };
         this.drawRules();
-        this._els.body.querySelector(".sval-agent-add-input")?.focus();
+        this._els.body.querySelector(".sval-add-input")?.focus();
       });
-      const remove = el(
-        "button",
-        {
-          type: "button",
-          className: "sval-agent-remove",
-          ariaLabel: `Delete rule ${n}`,
-          title: "Delete rule",
-          dataset: { svalKey: this._key("remove", rule) },
-        },
-        ui()._glyph("x")
+      const remove = this._iconButton(
+        "close",
+        `Delete rule ${n}`,
+        this._key("remove", rule),
+        { slot: "end", title: "Delete rule" }
       );
       remove.addEventListener("click", () => {
         const list = lr.rules();
@@ -510,23 +598,22 @@
         this._write(list, "rule-undo");
       });
 
-      row.append(
-        el("span", { role: "cell" }, grip),
-        el("span", { className: "sval-links-number", role: "cell" }, String(n)),
+      const row = el(
+        "sval-row",
+        { className: "sval-links-rule", draggable: true },
+        grip,
+        el("span", { className: "sval-links-number" }, String(n)),
         el(
           "span",
-          { className: "sval-links-kind", role: "cell" },
+          { className: "sval-links-kind" },
           rule.kind === lr.SITE ? "Site" : "Address contains"
         ),
         what,
         where,
-        el(
-          "span",
-          { className: "sval-links-actions", role: "cell" },
-          edit,
-          remove
-        )
+        edit,
+        remove
       );
+      row.classList.toggle("sval-links-covered", by >= 0);
       this._dragging(row, rule);
       return row;
     },
@@ -638,247 +725,218 @@
       const lr = lazy.SvalLinkRules;
       const el = (...args) => ui()._el(...args);
       const which = isAdd ? "adding" : "editing";
-      const prefix = isAdd ? "add-rule" : "edit-rule";
+      // Apart from the Add rule button's `add-rule`, so the keyboard's place
+      // in the row is found again after a redraw.
+      const prefix = isAdd ? "adding-rule" : "editing-rule";
 
       const kind = el("sval-select", {
-        className: "sval-agent-select",
         ariaLabel: "Match by",
         dataset: { svalKey: `${prefix}-kind` },
       });
-      kind.append(
-        el("option", { value: lr.SITE }, "Site"),
-        el("option", { value: lr.CONTAINS }, "Address contains")
-      );
+      kind.options = [
+        [lr.SITE, "Site"],
+        [lr.CONTAINS, "Address contains"],
+      ];
       kind.value = draft.kind;
-      const input = el("sval-field", {
-        size: "compact",
-        mono: true,
-        className: "sval-agent-add-input",
-        spellcheck: false,
-        value: draft.text,
-        dataset: { svalKey: `${prefix}-text` },
-      });
       const workspace = el("sval-select", {
-        className: "sval-agent-select sval-links-workspace-select",
+        className: "sval-links-workspace-select",
         ariaLabel: "Workspace",
         dataset: { svalKey: `${prefix}-workspace` },
       });
-      if (!draft.workspace) {
-        workspace.append(
-          el(
-            "option",
-            { value: "", disabled: true, selected: true },
-            "Choose a Workspace"
-          )
-        );
-      }
-      for (const choice of byId.values()) {
-        workspace.append(
-          el(
-            "option",
-            { value: choice.id },
-            `${lazy.workspaceTitle(choice.name)}${
-              choice.isolated ? " (isolated)" : ""
-            }`
-          )
-        );
-      }
+      workspace.options = [
+        ...(draft.workspace ? [] : [["", "Choose a Workspace", true]]),
+        ...[...byId.values()].map(choice => [
+          choice.id,
+          `${lazy.workspaceTitle(choice.name)}${
+            choice.isolated ? " (isolated)" : ""
+          }`,
+        ]),
+      ];
       workspace.value = draft.workspace;
-      const save = el(
-        "sval-button",
-        {
-          type: "primary",
-          className: "sval-agent-small",
-          dataset: { svalKey: `${prefix}-save` },
-        },
-        isAdd ? "Add" : "Save"
-      );
-      const cancel = el(
-        "sval-button",
-        {
-          className: "sval-agent-small",
-          dataset: { svalKey: `${prefix}-cancel` },
-        },
-        "Cancel"
-      );
-      const preview = el("div", {
-        className: "sval-agent-preview",
-        ariaLive: "polite",
-      });
-      const warning = el("div", { className: "sval-links-warning" });
       const ids = new Set(byId.keys());
 
-      let saving = null;
-      const describe = () => {
+      /**
+       * The rule `text` makes with the selects' choices, and what the row
+       * says of it.
+       *
+       * @param {string} text
+       * @returns {{saving: ?object, error: string, words: string}}
+       */
+      const judge = text => {
         const site = kind.value === lr.SITE;
-        input.placeholder = site
-          ? "Site, like notion.so"
-          : "Part of an address, like github.com/acme";
-        input.setAttribute("aria-label", site ? "Site" : "Address contains");
-        const text = input.value.trim();
-        const value = lr.ruleValue(kind.value, text);
-        const others = rules.filter((_, i) => isAdd || i !== at);
-        saving = null;
-        warning.textContent = "";
-        preview.dataset.tone = "quiet";
-        input.error = "";
-        if (!text) {
-          preview.textContent = site
-            ? "Type a site, like notion.so, or paste an address."
-            : "Type part of an address, like github.com/acme.";
-        } else if (!value) {
-          input.error = site
-            ? "Enter a site like notion.so, or paste an address."
-            : "Use at least 3 characters, with no spaces.";
-          preview.textContent = "";
-          preview.dataset.tone = "problem";
-        } else if (
-          others.some(rule => rule.kind === kind.value && rule.value === value)
-        ) {
-          const same = rules.findIndex(
-            (rule, i) =>
-              (isAdd || i !== at) &&
-              rule.kind === kind.value &&
-              rule.value === value
-          );
-          preview.textContent = `Rule ${same + 1} is already for ${lr.describe(
-            rules[same]
-          )}.`;
-          preview.dataset.tone = "problem";
-        } else if (!byId.has(workspace.value)) {
-          preview.textContent = "Choose a Workspace.";
-        } else {
-          const choice = byId.get(workspace.value);
-          saving = { kind: kind.value, value, workspace: workspace.value };
-          preview.dataset.tone = "";
-          preview.textContent = `${
+        const typed = text.trim();
+        const value = lr.ruleValue(kind.value, typed);
+        if (!typed) {
+          return {
+            saving: null,
+            error: "",
+            words: site
+              ? "Type a site, like notion.so, or paste an address."
+              : "Type part of an address, like github.com/acme.",
+          };
+        }
+        if (!value) {
+          return {
+            saving: null,
+            error: site
+              ? "Enter a site like notion.so, or paste an address."
+              : "Use at least 3 characters, with no spaces.",
+            words: "",
+          };
+        }
+        const same = rules.findIndex(
+          (rule, i) =>
+            (isAdd || i !== at) &&
+            rule.kind === kind.value &&
+            rule.value === value
+        );
+        if (same >= 0) {
+          return {
+            saving: null,
+            error: `Rule ${same + 1} is already for ${lr.describe(
+              rules[same]
+            )}.`,
+            words: "",
+          };
+        }
+        const choice = byId.get(workspace.value);
+        if (!choice) {
+          return { saving: null, error: "", words: "Choose a Workspace." };
+        }
+        const saving = { kind: kind.value, value, workspace: workspace.value };
+        const parts = [
+          `${
             site
               ? `Links from other apps to ${value} and its subdomains`
               : `Links from other apps whose address contains "${value}"`
           } dock in ${lazy.workspaceTitle(choice.name)}${
             choice.isolated ? ", which is isolated." : "."
-          }`;
-          const above = rules
-            .slice(0, at)
-            .findIndex(
-              rule =>
-                ids.has(rule.workspace) && lr.alwaysMatchesFirst(rule, saving)
-            );
-          const below = [];
-          rules.forEach((rule, i) => {
-            if (
-              i >= at &&
-              (isAdd || i !== at) &&
-              lr.alwaysMatchesFirst(saving, rule) &&
-              lr.coveredBy(rules, i, ids) < 0
-            ) {
-              below.push(i + 1);
-            }
-          });
-          const parts = [];
-          if (above >= 0) {
-            parts.push(
-              `Rule ${above + 1}, ${lr.describe(
-                rules[above]
-              )}, always matches first, so this rule would never apply. You can still save it, then drag it above rule ${
-                above + 1
-              }.`
-            );
+          }`,
+        ];
+        const above = rules
+          .slice(0, at)
+          .findIndex(
+            rule =>
+              ids.has(rule.workspace) && lr.alwaysMatchesFirst(rule, saving)
+          );
+        const below = [];
+        rules.forEach((rule, i) => {
+          if (
+            i >= at &&
+            (isAdd || i !== at) &&
+            lr.alwaysMatchesFirst(saving, rule) &&
+            lr.coveredBy(rules, i, ids) < 0
+          ) {
+            below.push(i + 1);
           }
-          if (below.length) {
-            parts.push(
-              `${
-                below.length === 1
-                  ? `Rule ${below[0]}`
-                  : `Rules ${below.join(" and ")}`
-              } would never apply after this.`
-            );
-          }
-          if (parts.length) {
-            warning.append(
-              ui()._glyph("triangle-alert"),
-              el("span", {}, parts.join(" "))
-            );
-          }
+        });
+        if (above >= 0) {
+          parts.push(
+            `Rule ${above + 1}, ${lr.describe(
+              rules[above]
+            )}, always matches first, so this rule would never apply. You can still save it, then drag it above rule ${
+              above + 1
+            }.`
+          );
         }
-        save.disabled = !saving;
+        if (below.length) {
+          parts.push(
+            `${
+              below.length === 1
+                ? `Rule ${below[0]}`
+                : `Rules ${below.join(" and ")}`
+            } would never apply after this.`
+          );
+        }
+        return { saving, error: "", words: parts.join(" ") };
+      };
+
+      const keep = text => {
         this._view[which] = {
           ...this._view[which],
           kind: kind.value,
-          text: input.value,
+          text,
           workspace: workspace.value,
         };
       };
-      const done = () => {
-        if (!saving) {
-          return;
-        }
-        const list = lr.rules();
-        const place = isAdd
-          ? list.length
-          : list.findIndex(rule => this._key("edit", rule) === draft.key);
-        if (place < 0) {
+      const row = ui()._addRow({
+        id: `sval-${prefix}`,
+        key: prefix,
+        label: "Site or part of an address",
+        name: isAdd ? "Add a rule" : `Edit rule ${at + 1}`,
+        placeholder: "notion.so",
+        text: draft.text,
+        inputs: [kind, workspace],
+        read: text => {
+          const { saving, error, words } = judge(text);
+          return { can: !!saving, error, words };
+        },
+        onInput: keep,
+        onAdd: text => {
+          const { saving } = judge(text);
+          if (!saving) {
+            return;
+          }
+          const list = lr.rules();
+          const place = isAdd
+            ? list.length
+            : list.findIndex(rule => this._key("edit", rule) === draft.key);
+          if (place < 0) {
+            this._view = { ...this._view, [which]: null };
+            this.drawRules("add-rule", true);
+            return;
+          }
+          list[place] = saving;
+          this._view = {
+            ...this._view,
+            [which]: null,
+            msg: isAdd
+              ? `Added rule ${list.length}.`
+              : `Rule ${place + 1} saved.`,
+            undo: null,
+          };
+          this._write(list, [this._key("edit", saving), "add-rule"]);
+        },
+        onCancel: () => {
           this._view = { ...this._view, [which]: null };
-          this.drawRules("add-rule", true);
-          return;
-        }
-        list[place] = saving;
-        this._view = {
-          ...this._view,
-          [which]: null,
-          msg: isAdd
-            ? `Added rule ${list.length}.`
-            : `Rule ${place + 1} saved.`,
-          undo: null,
-        };
-        this._write(list, [this._key("edit", saving), "add-rule"]);
+          this.drawRules(
+            isAdd ? "add-rule" : this._key("edit", rules[at]),
+            true
+          );
+        },
+      });
+      row.dataset.form = which;
+      const field = row.querySelector(".sval-add-input");
+      const describeKind = () => {
+        field.placeholder =
+          kind.value === lr.SITE ? "notion.so" : "github.com/acme";
       };
-      const stop = () => {
-        this._view = { ...this._view, [which]: null };
-        this.drawRules(isAdd ? "add-rule" : this._key("edit", rules[at]), true);
-      };
-      for (const control of [kind, input, workspace]) {
-        control.addEventListener(
-          control === input ? "input" : "change",
-          describe
-        );
-      }
-      for (const control of [kind, input, workspace]) {
-        control.addEventListener("keydown", event => {
-          if (event.key === "Enter" && control === input) {
-            event.preventDefault();
-            done();
-          } else if (event.key === "Escape") {
+      for (const select of [kind, workspace]) {
+        select.addEventListener("change", () => {
+          describeKind();
+          keep(field.value);
+          row.describe();
+        });
+        // Escape in a select leaves the row, as it does from the field.
+        select.addEventListener("keydown", event => {
+          if (event.key === "Escape") {
             event.preventDefault();
             event.stopPropagation();
-            stop();
+            this._view = { ...this._view, [which]: null };
+            this.drawRules(
+              isAdd ? "add-rule" : this._key("edit", rules[at]),
+              true
+            );
           }
         });
       }
-      save.addEventListener("click", done);
-      cancel.addEventListener("click", stop);
-      describe();
-      return el(
-        "div",
-        {
-          className: "sval-agent-adding sval-links-adding",
-          role: "group",
-          ariaLabel: isAdd ? "Add a rule" : `Edit rule ${at + 1}`,
-          dataset: { form: which },
-        },
-        el(
-          "div",
-          { className: "sval-agent-adding-row" },
-          kind,
-          input,
-          ui()._glyph("forward", "sval-links-arrow"),
-          workspace,
-          save,
-          cancel
-        ),
-        preview,
-        warning
-      );
+      describeKind();
+      if (!isAdd) {
+        // The row saves the rule it edits in its place.
+        row.querySelector(`[data-sval-key="${prefix}-add"]`).textContent =
+          "Save";
+      }
+      return row;
     },
   };
 

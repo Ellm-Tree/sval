@@ -43,14 +43,13 @@ add_task(async function the_search_engine_has_one_control() {
   await SearchService.setDefault(kagiEngine, SearchService.CHANGE_REASON.USER);
   await panelWithFolder(null);
   const ui = await openSettings();
-  await showPane(ui.page, "search");
-  const engineControl = () =>
-    ui.page.document.querySelector(
-      'setting-pane[data-category="paneSearch"] #defaultEngineNormal'
-    );
+  await ui.view.show("search");
+  const engineControl = () => ui.view.setting("defaultEngineNormal");
   await TestUtils.waitForCondition(
-    () => engineControl()?.panelList && !engineControl().closest("[hidden]"),
-    "the Search category shows Firefox's engine control"
+    () =>
+      engineControl()?.checkVisibility() &&
+      ui.view.paneOf(engineControl()) === "search",
+    "the Search category shows the engine control"
   );
 
   const doc = ui.page.document;
@@ -66,18 +65,16 @@ add_task(async function the_search_engine_has_one_control() {
     0,
     "and sval adds no second one"
   );
-  const navViews = [...doc.querySelectorAll("#categories moz-page-nav-button")]
-    .filter(button => !button.hidden)
-    .map(button => button.getAttribute("view") ?? "");
   Assert.equal(
-    navViews.filter(view => /search/i.test(view)).length,
+    ui.view.nav().filter(entry => /search/i.test(entry.pane)).length,
     1,
     "one category is about search"
   );
 
   const kagi = doc.getElementById("sval-kagi-card");
-  Assert.ok(
-    kagi.closest('setting-pane[data-category="paneSearch"]'),
+  Assert.equal(
+    ui.view.paneOf(kagi),
+    "search",
     "Kagi's card is in the Search category"
   );
   await TestUtils.waitForCondition(
@@ -85,21 +82,14 @@ add_task(async function the_search_engine_has_one_control() {
     "and showing there"
   );
 
-  const control = engineControl();
   const other = (await SearchService.getVisibleEngines()).find(
     engine => engine.id !== kagiEngine.id
-  );
-  const shown = BrowserTestUtils.waitForEvent(control.panelList, "shown");
-  EventUtils.synthesizeMouseAtCenter(control.inputEl, {}, ui.page);
-  await within(shown, 5_000, "the search engine list's shown");
-  const item = [...control.panelList.children].find(
-    option => option.textContent.trim() === other.name
   );
   const changed = TestUtils.topicObserved(
     "browser-search-engine-modified",
     (_subject, data) => data === "engine-default"
   );
-  EventUtils.synthesizeMouseAtCenter(item, {}, ui.page);
+  await ui.view.choose("defaultEngineNormal", other.name);
   await within(changed, 10_000, "the default search engine changing");
   Assert.equal(
     (await SearchService.getDefault()).id,
@@ -122,13 +112,17 @@ add_task(async function ad_blocking_is_first_in_privacy_and_protection() {
   });
   await panelWithFolder(null);
   const ui = await openSettings();
-  await showPane(ui.page, "privacy");
+  await ui.view.show("privacy");
   await TestUtils.waitForCondition(
-    () => ui.byId("sval-blocking")?.checkVisibility(),
+    () => ui.view.section("svalBlocking")?.checkVisibility(),
     "Privacy and protection is showing"
   );
-  const first = paneOf(ui.page, "privacy").querySelector(".sval-card");
-  Assert.equal(first?.id, "sval-blocking", "blocking is the first card");
+  const first = ui.view.paneElement("privacy").querySelector(".sval-card");
+  Assert.equal(
+    ui.view.sectionOf(first),
+    "svalBlocking",
+    "blocking is the first card"
+  );
   const level = first.querySelector('sval-choice[name="sval-blocking-level"]');
   await choiceDrawn(level);
   const checked = level.selectedOption;
@@ -144,16 +138,21 @@ add_task(async function ad_blocking_is_first_in_privacy_and_protection() {
 add_task(async function bookmarklets_are_an_advanced_setting() {
   await panelWithFolder(null);
   const ui = await openSettings();
-  await showPane(ui.page, "privacy");
+  await ui.view.show("privacy");
   const advanced = () => ui.byId("sval-privacy-advanced");
   await TestUtils.waitForCondition(
-    () => advanced()?.querySelector("summary").checkVisibility(),
+    () => advanced() && ui.view.summaryOf(advanced()).checkVisibility(),
     "Privacy and protection shows its Advanced"
   );
   const bookmarklets = ui.byId("sval-bookmarklets");
-  Assert.equal(bookmarklets.closest(".sval-card").id, "sval-bookmarklets-card");
+  Assert.equal(ui.view.sectionOf(bookmarklets), "svalBookmarklets");
+  Assert.equal(
+    ui.view.advancedOf(bookmarklets),
+    advanced(),
+    "in the category's Advanced"
+  );
   Assert.ok(!bookmarklets.checkVisibility(), "the switch is advanced");
-  advanced().querySelector("summary").click();
+  ui.view.summaryOf(advanced()).click();
   Assert.ok(bookmarklets.checkVisibility(), "and shows once Advanced opens");
   Assert.ok(bookmarklets.checked, "on by default");
   bookmarklets.click();
@@ -177,15 +176,14 @@ add_task(async function private_window_notifications_are_a_setting() {
   const PREF = "dom.webnotifications.privateBrowsing.enabled";
   await panelWithFolder(null);
   const ui = await openSettings();
-  await showPane(ui.page, "privacy");
+  await ui.view.show("privacy");
   const toggle = () => ui.byId("sval-private-notifications");
   await TestUtils.waitForCondition(
     () => toggle()?.checkVisibility(),
     "Privacy and protection shows the private windows switch"
   );
-  const pane = paneOf(ui.page, "privacy");
   const card = toggle().closest(".sval-card");
-  const history = pane.querySelector('setting-group[groupid="history2"]');
+  const history = ui.view.section("history2");
   Assert.ok(
     history.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING,
     "the card comes after History"
@@ -215,15 +213,15 @@ add_task(async function deleting_private_downloads_is_a_setting() {
   const CHOSEN = "browser.download.deletePrivate.chosen";
   await panelWithFolder(null);
   const ui = await openSettings();
-  await showPane(ui.page, "privacy");
+  await ui.view.show("privacy");
   const toggle = () => ui.byId("sval-private-delete-downloads");
   await TestUtils.waitForCondition(
     () => toggle()?.checkVisibility(),
     "Privacy and protection shows the switch"
   );
   Assert.equal(
-    toggle().closest(".sval-card").id,
-    "sval-private-windows",
+    ui.view.sectionOf(toggle()),
+    "svalPrivateWindows",
     "in the Private windows card"
   );
   Assert.ok(!toggle().checked, "off by default");
@@ -248,7 +246,7 @@ add_task(async function deleting_private_downloads_is_a_setting() {
 add_task(async function the_address_bar_display_is_a_setting() {
   await panelWithFolder(null);
   const ui = await openSettings();
-  await showPane(ui.page, "paneAppearance");
+  await ui.view.show("appearance");
   const radio = value => {
     const option = ui.page.document.querySelector(
       `sval-choice[name="sval-urlbar-display"] > sval-choice-option[value="${value}"]`
@@ -259,11 +257,10 @@ add_task(async function the_address_bar_display_is_a_setting() {
     () => radio("domain")?.checkVisibility(),
     "Appearance shows the choice"
   );
-  let section = radio("domain")
-    .getRootNode()
-    .host.closest(".sval-pane-section");
+  const sections = ui.view.sectionIds("appearance");
+  const own = ui.view.sectionOf(radio("domain").getRootNode().host);
   Assert.equal(
-    section.previousElementSibling?.getAttribute("groupid"),
+    sections[sections.indexOf(own) - 1],
     "appearance",
     "after Theme"
   );
@@ -305,7 +302,7 @@ add_task(async function the_launchers_sections_are_settings() {
     }
   });
   const ui = await openSettings();
-  await showPane(ui.page, "paneSearch");
+  await ui.view.show("search");
   const list = () => ui.byId("sval-launcher-sections");
   const rows = () =>
     [...list().querySelectorAll(".sval-launcher-section")].map(row => [
@@ -377,7 +374,7 @@ add_task(async function the_launchers_sections_are_settings() {
   );
   Assert.equal(
     ui.page.document.l10n.getAttributes(
-      row("commands").querySelector(".sval-status-line")
+      row("commands").querySelector(".sval-note")
     ).id,
     "launcher-settings-not-shown",
     "in words"
@@ -407,15 +404,15 @@ add_task(async function release_candidates_is_a_setting_in_about() {
   );
   await panelWithFolder(null);
   const ui = await openSettings();
-  await showPane(ui.page, "paneAbout");
+  await ui.view.show("about");
   const toggle = () => ui.byId("sval-release-candidates");
   await TestUtils.waitForCondition(
     () => toggle()?.checkVisibility(),
     "About shows the switch"
   );
-  const section = toggle().closest(".sval-pane-section");
+  const sections = ui.view.sectionIds("about");
   Assert.equal(
-    section.previousElementSibling?.getAttribute("groupid"),
+    sections[sections.indexOf(ui.view.sectionOf(toggle())) - 1],
     "updates",
     "after Firefox's update settings"
   );
@@ -435,9 +432,11 @@ add_task(async function release_candidates_is_a_setting_in_about() {
 add_task(async function about_has_the_log_level_in_its_advanced() {
   await panelWithFolder(null);
   const ui = await openSettings();
-  await showPane(ui.page, "paneAbout");
-  const summary = () =>
-    ui.byId("sval-about-advanced")?.querySelector("summary");
+  await ui.view.show("about");
+  const summary = () => {
+    const advanced = ui.view.advanced("about");
+    return advanced && ui.view.summaryOf(advanced);
+  };
   await TestUtils.waitForCondition(
     () => summary()?.checkVisibility(),
     "About shows its Advanced"
@@ -497,7 +496,7 @@ add_task(async function the_home_page_takes_favorites() {
     set: [["browser.startup.homepage", "about:home"]],
   });
   const ui = await openSettings();
-  await showPane(ui.page, "customHomepage");
+  await ui.view.show("homepage");
   const button = () => ui.byId("customHomepageReplaceWithBookmarksButton");
   await TestUtils.waitForCondition(() => button(), "the home page's page");
 
@@ -565,17 +564,19 @@ add_task(async function the_home_page_takes_favorites() {
 add_task(async function about_config_is_in_abouts_advanced() {
   await panelWithFolder(null);
   const ui = await openSettings();
-  await showPane(ui.page, "paneAbout");
-  const summary = () =>
-    ui.byId("sval-about-advanced")?.querySelector("summary");
+  await ui.view.show("about");
+  const summary = () => {
+    const advanced = ui.view.advanced("about");
+    return advanced && ui.view.summaryOf(advanced);
+  };
   await TestUtils.waitForCondition(
     () => summary()?.checkVisibility(),
     "About shows its Advanced"
   );
   const button = ui.byId("sval-advanced-open");
   Assert.equal(
-    button.closest("setting-pane")?.dataset.category,
-    "paneAbout",
+    ui.view.paneOf(button),
+    "about",
     "the way to about:config is in About"
   );
   Assert.ok(!button.checkVisibility(), "in its Advanced");
@@ -595,25 +596,20 @@ add_task(async function about_config_is_in_abouts_advanced() {
 add_task(async function about_links_to_the_privacy_policy() {
   await panelWithFolder(null);
   const ui = await openSettings();
-  await showPane(ui.page, "paneAbout");
+  await ui.view.show("about");
   const link = () => ui.byId("supportPrivacy");
   await TestUtils.waitForCondition(
     () => link()?.checkVisibility(),
     "About shows the privacy link"
   );
+  Assert.equal(ui.view.sectionOf(link()), "support", "in the support links");
+  const { href, newTab } = ui.view.link("supportPrivacy");
   Assert.equal(
-    link().closest("setting-group")?.getAttribute("groupid"),
-    "support",
-    "in the support links"
-  );
-  await link().updateComplete;
-  const anchor = link().shadowRoot.querySelector("a");
-  Assert.equal(
-    anchor.href,
+    href,
     "https://sval.app/privacy/",
     "it leads to the privacy policy"
   );
-  Assert.equal(anchor.target, "_blank", "in a new tab");
+  Assert.ok(newTab, "in a new tab");
 });
 
 /**
@@ -622,29 +618,26 @@ add_task(async function about_links_to_the_privacy_policy() {
  */
 add_task(async function no_firefox_home_link_and_one_default_browser() {
   await BrowserTestUtils.withNewTab("about:preferences", async browser => {
-    const win = browser.contentWindow;
-    const doc = browser.contentDocument;
+    const view = await SvalSettingsTestUtils.ready(
+      gBrowser.getTabForBrowser(browser)
+    );
     // Each pane's groups render after the pane shows, so a group of the
     // same pane drawn first proves a missing one is left out.
-    const drawn = groupid =>
+    const drawn = id =>
       within(
-        TestUtils.waitForCondition(() =>
-          doc
-            .querySelector(`setting-group[groupid="${groupid}"]`)
-            ?.checkVisibility()
-        ),
+        TestUtils.waitForCondition(() => view.section(id)?.checkVisibility()),
         10_000,
-        `the ${groupid} group showing`
+        `the ${id} group showing`
       );
-    await showPane(win, "paneAppearance");
+    await view.show("appearance");
     await drawn("appearance");
-    const home = doc.getElementById("related-settings-home-link");
+    const home = view.byId("related-settings-home-link");
     Assert.ok(!home?.checkVisibility(), "no link to Firefox Home");
 
-    await showPane(win, "paneHome");
-    await drawn("homepage");
+    await view.show("workspaces");
+    await drawn("svalHomepage");
     Assert.ok(
-      !doc.querySelector('setting-group[groupid="defaultBrowserHome"]'),
+      !view.section("defaultBrowserHome"),
       "General alone offers the default browser"
     );
   });
@@ -657,16 +650,15 @@ add_task(async function no_firefox_home_link_and_one_default_browser() {
 add_task(async function copy_copies_the_text_you_select() {
   await panelWithFolder(null);
   const ui = await openSettings();
-  await showPane(ui.page, "paneAppearance");
-  const doc = ui.page.document;
-  const text = doc.querySelector('[data-sval-pane="svalAddressBar"] h2');
+  await ui.view.show("appearance");
+  const text = ui.view.section("svalAddressBar").querySelector("h2");
   await TestUtils.waitForCondition(
     () => text?.checkVisibility(),
     "Appearance shows its cards"
   );
   // A person scrolls to text below the window's bottom before clicking it.
   text.scrollIntoView({ block: "center", behavior: "instant" });
-  doc.getElementById("searchInput").focus();
+  ui.view.searchField.focus();
   // A click on text selects it; the text is no control, which the a11y
   // checks require of whatever a click lands on.
   AccessibilityUtils.setEnv({ mustHaveAccessibleRule: false });

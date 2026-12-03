@@ -10,9 +10,8 @@
  * and describes itself to the
  * accessibility API, dims the page, and closes on Escape and on Cancel.
  * What each confirmation's other answer does is its own pane's test's:
- * `browser_sval_blocking_settings.js`, `browser_sval_site_page_data.js`,
- * `browser_sval_settings_folder.js`, `browser_sval_extensions_settings.js`
- * and `browser_sval_agent_settings.js`.
+ * `browser_sval_blocking_settings.js`, `browser_sval_site_page_data.js` and
+ * `browser_sval_settings_folder.js`.
  */
 
 /* import-globals-from head.js */
@@ -22,17 +21,8 @@
  * width and the control it opens on.
  */
 const DIALOGS = [
-  ["sval-blocking-dialog", "privacy", 480, "sval-blocking-dialog-cancel"],
-  ["sval-stop-dialog", "svalSync", 480, "sval-stop-dialog-cancel"],
-  ["sval-server-dialog", "svalSync", 480, "sval-server-host"],
-  ["sval-dropbox-dialog", "svalSync", 480, "sval-dropbox-up"],
-  [
-    "sval-extension-dialog",
-    "svalExtensions",
-    480,
-    "sval-extension-dialog-cancel",
-  ],
-  ["sval-unpair-dialog", "svalAgents", 480, "sval-unpair-cancel"],
+  ["sval-server-dialog", "sync", 480, "sval-server-host"],
+  ["sval-dropbox-dialog", "sync", 480, "sval-dropbox-up"],
 ];
 
 /**
@@ -45,12 +35,12 @@ const DIALOGS = [
  */
 async function show(ui, dialog) {
   const [, category] = DIALOGS.find(([id]) => id === dialog.id);
-  await showPane(ui.page, category);
+  await ui.view.show(category);
   if (dialog.id === "sval-server-dialog") {
     // Its opener fills the fields and focuses the first one to fill.
-    ui.settings.chooseServerFolder();
+    ui.page.SvalStorageSettings.chooseServerFolder();
   } else {
-    dialog.showModal();
+    ui.page.SvalSettingsUI._openModal(dialog);
   }
   const card = dialog.querySelector("sval-dialog");
   await within(card.updateComplete, 5_000, "the card drawing");
@@ -123,8 +113,16 @@ add_task(async function a_delete_confirmation_shows_its_danger_tile() {
   await within(SvalPanel.started, 40_000, "the panel's startup");
   const ui = await openSvalSettings();
   const doc = ui.page.document;
-  const dialog = doc.getElementById("sval-blocking-dialog");
-  const card = await show(ui, dialog);
+  await ui.view.show("privacy");
+  // A confirmation as the page asks one (`_confirm`).
+  ui.page.SvalSettingsUI._confirm({
+    title: "Switch?",
+    ok: "Switch",
+    state: "plain",
+  });
+  const dialog = await ui.view.confirmation("plain");
+  const card = dialog.querySelector("sval-dialog");
+  await within(card.updateComplete, 5_000, "the card drawing");
   const tile = card.shadowRoot.querySelector('[part~="icon"]');
   Assert.ok(!tile.checkVisibility(), "a confirmation of a level has no tile");
   card.icon = "trash";

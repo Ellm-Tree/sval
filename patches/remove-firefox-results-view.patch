@@ -1,0 +1,253 @@
+Sval: Remove Firefox's address bar results view
+
+The address bar draws its results with SvalLauncherView, so Firefox's
+view goes with what only it loaded: UrlbarView.mjs, the one-off buttons
+it built (UrlbarSearchOneOffs), its sheets (view.css, view-nova.css,
+view-proton.css, dynamic-results.css), and the images only those sheets
+drew: the sports, in-flight progress, weather and 12px pin icons. The
+two Firefox Suggest tests that assert those images go with their
+support files. The view tokens stay, since searchbar.css and the theme
+variable map read them. The kept files stop naming the deleted ones: the
+jar and build entries, the type imports, the type paths and the
+stylelint rollout list.
+
+diff --git a/browser/components/search/SearchOneOffs.sys.mjs b/browser/components/search/SearchOneOffs.sys.mjs
+index ca79f060e2..0a2f6e41d6 100644
+--- a/browser/components/search/SearchOneOffs.sys.mjs
++++ b/browser/components/search/SearchOneOffs.sys.mjs
+@@ -36,9 +36,8 @@ ChromeUtils.defineESModuleGetters(lazy, {
+ 
+ /**
+  * Defines the search one-off button elements. These are displayed at the bottom
+- * of the address bar and search bar. The address bar buttons are a subclass in
+- * browser/components/urlbar/UrlbarSearchOneOffs.sys.mjs. If you are adding a new
+- * subclass, see "Methods for subclasses to override" below.
++ * of the search bar. If you are adding a new subclass, see "Methods for
++ * subclasses to override" below.
+  */
+ export class SearchOneOffs {
+   constructor(container) {
+diff --git a/browser/components/urlbar/UrlbarController.sys.mjs b/browser/components/urlbar/UrlbarController.sys.mjs
+index 3da82c1ffc..11ac289beb 100644
+--- a/browser/components/urlbar/UrlbarController.sys.mjs
++++ b/browser/components/urlbar/UrlbarController.sys.mjs
+@@ -7,7 +7,7 @@ import { AppConstants } from "resource://gre/modules/AppConstants.sys.mjs";
+ /**
+  * @import {BrowserSearchTelemetry} from "moz-src:///browser/components/search/BrowserSearchTelemetry.sys.mjs"
+  * @import {ProvidersManager} from "moz-src:///browser/components/urlbar/UrlbarProvidersManager.sys.mjs"
+- * @import {UrlbarView} from "chrome://browser/content/urlbar/UrlbarView.mjs"
++ * @import {SvalLauncherView} from "chrome://browser/content/sval/SvalLauncherView.mjs"
+  * @import {WindowMode} from "moz-src:///browser/components/urlbar/content/UrlbarInput.mjs"
+  */
+ 
+@@ -120,8 +120,8 @@ export class UrlbarController {
+   /**
+    * Hooks up the controller with a view.
+    *
+-   * @param {UrlbarView} view
+-   *   The UrlbarView instance associated with this controller.
++   * @param {SvalLauncherView} view
++   *   The view associated with this controller.
+    */
+   setView(view) {
+     this.view = view;
+diff --git a/browser/components/urlbar/content/UrlbarInput.mjs b/browser/components/urlbar/content/UrlbarInput.mjs
+index 4a2920ce8f..2786e617b4 100644
+--- a/browser/components/urlbar/content/UrlbarInput.mjs
++++ b/browser/components/urlbar/content/UrlbarInput.mjs
+@@ -16,7 +16,7 @@ import { SvalLauncherView } from "chrome://browser/content/sval/SvalLauncherView
+ import { UrlbarShared } from "chrome://browser/content/urlbar/UrlbarShared.mjs";
+ 
+ /**
+- * @import { UrlbarSearchOneOffs } from "moz-src:///browser/components/urlbar/UrlbarSearchOneOffs.sys.mjs"
++ * @import { SearchOneOffs } from "moz-src:///browser/components/search/SearchOneOffs.sys.mjs"
+  * @import { SearchEngine } from "moz-src:///toolkit/components/search/SearchEngine.sys.mjs"
+  * @import { SuggestBackendMerino } from "moz-src:///browser/components/urlbar/private/SuggestBackendMerino.sys.mjs"
+  */
+@@ -6507,7 +6507,7 @@ class AddSearchEngineHelper {
+    * The one-off search buttons in the urlbar.
+    * This will be null for the search bar.
+    *
+-   * @type {?UrlbarSearchOneOffs}
++   * @type {?SearchOneOffs}
+    */
+   shortcutButtons;
+ 
+diff --git a/browser/components/urlbar/jar.mn b/browser/components/urlbar/jar.mn
+index da14fd19b1..3e24bf8885 100644
+--- a/browser/components/urlbar/jar.mn
++++ b/browser/components/urlbar/jar.mn
+@@ -5,7 +5,6 @@
+ browser.jar:
+         content/browser/urlbar/UrlbarEventBufferer.mjs     (content/UrlbarEventBufferer.mjs)
+         content/browser/urlbar/UrlbarInput.mjs             (content/UrlbarInput.mjs)
+-        content/browser/urlbar/UrlbarView.mjs              (content/UrlbarView.mjs)
+         content/browser/urlbar/UrlbarResult.mjs            (content/UrlbarResult.mjs)
+         content/browser/urlbar/UrlbarShared.mjs         (content/UrlbarShared.mjs)
+         content/browser/urlbar/SearchModeSwitcher.mjs      (content/SearchModeSwitcher.mjs)
+diff --git a/browser/components/urlbar/moz.build b/browser/components/urlbar/moz.build
+index 0f26e00cd3..691deafe9b 100644
+--- a/browser/components/urlbar/moz.build
++++ b/browser/components/urlbar/moz.build
+@@ -49,7 +49,6 @@ MOZ_SRC_FILES += [
+     "UrlbarProviderTokenAliasEngines.sys.mjs",
+     "UrlbarProviderTopSites.sys.mjs",
+     "UrlbarProviderUnitConversion.sys.mjs",
+-    "UrlbarSearchOneOffs.sys.mjs",
+     "UrlbarSearchTermsPersistence.sys.mjs",
+     "UrlbarSearchUtils.sys.mjs",
+     "UrlbarTokenizer.sys.mjs",
+diff --git a/browser/components/urlbar/tests/quicksuggest/browser/browser.toml b/browser/components/urlbar/tests/quicksuggest/browser/browser.toml
+index bf9b3d1688..6689cd5be4 100644
+--- a/browser/components/urlbar/tests/quicksuggest/browser/browser.toml
++++ b/browser/components/urlbar/tests/quicksuggest/browser/browser.toml
+@@ -39,20 +39,12 @@ tags = "search-telemetry"
+ ["browser_quicksuggest_ping_merinoAndNullValues.js"]
+ tags = "search-telemetry"
+ 
+-["browser_quicksuggest_realtime_flight_status.js"]
+-
+ ["browser_quicksuggest_realtime_market.js"]
+ 
+ ["browser_quicksuggest_realtime_optin.js"]
+ 
+ ["browser_quicksuggest_realtime_yelp.js"]
+ 
+-["browser_quicksuggest_sports.js"]
+-support-files = [
+-  "moz.png",
+-  "moz-flipped.png",
+-]
+-
+ ["browser_quicksuggest_yelp.js"]
+ 
+ ["browser_telemetry_environment.js"]
+diff --git a/browser/components/urlbar/tsconfig.json b/browser/components/urlbar/tsconfig.json
+index ec37f40a63..2b7115a937 100644
+--- a/browser/components/urlbar/tsconfig.json
++++ b/browser/components/urlbar/tsconfig.json
+@@ -2,7 +2,6 @@
+   "include": ["**/*.mjs", "types/*.ts"],
+   "exclude": [
+     "content/UrlbarInput.mjs",
+-    "content/UrlbarView.mjs",
+     "UrlbarProviderGlobalActions.sys.mjs",
+     "private/SuggestBackendRust.sys.mjs",
+     "tests/UrlbarTestUtils.sys.mjs"
+diff --git a/browser/themes/shared/jar.inc.mn b/browser/themes/shared/jar.inc.mn
+index 71d9bca428..575f9f3187 100644
+--- a/browser/themes/shared/jar.inc.mn
++++ b/browser/themes/shared/jar.inc.mn
+@@ -26,31 +26,14 @@
+   skin/classic/browser/sidebar.css                             (../shared/sidebar.css)
+   skin/classic/browser/toolbarbuttons.css                      (../shared/toolbarbuttons.css)
+   skin/classic/browser/toolbarbutton-icons.css                 (../shared/toolbarbutton-icons.css)
+-  skin/classic/browser/urlbar/dynamic-results.css              (../shared/urlbar/dynamic-results.css)
+   skin/classic/browser/urlbar/flight-airline.svg               (../shared/urlbar/icons/flight-airline.svg)
+-  skin/classic/browser/urlbar/flight-inflight-progress-0.svg   (../shared/urlbar/icons/flight-inflight-progress-0.svg)
+-  skin/classic/browser/urlbar/flight-inflight-progress-1.svg   (../shared/urlbar/icons/flight-inflight-progress-1.svg)
+-  skin/classic/browser/urlbar/flight-inflight-progress-2.svg   (../shared/urlbar/icons/flight-inflight-progress-2.svg)
+-  skin/classic/browser/urlbar/flight-inflight-progress-3.svg   (../shared/urlbar/icons/flight-inflight-progress-3.svg)
+-  skin/classic/browser/urlbar/flight-inflight-progress-4.svg   (../shared/urlbar/icons/flight-inflight-progress-4.svg)
+   skin/classic/browser/urlbar/market-down.svg                  (../shared/urlbar/icons/market-down.svg)
+   skin/classic/browser/urlbar/market-unchanged.svg             (../shared/urlbar/icons/market-unchanged.svg)
+   skin/classic/browser/urlbar/market-up.svg                    (../shared/urlbar/icons/market-up.svg)
+-  skin/classic/browser/urlbar/sports-american-football.svg     (../shared/urlbar/icons/sports-american-football.svg)
+-  skin/classic/browser/urlbar/sports-baseball.svg              (../shared/urlbar/icons/sports-baseball.svg)
+-  skin/classic/browser/urlbar/sports-basketball.svg            (../shared/urlbar/icons/sports-basketball.svg)
+-  skin/classic/browser/urlbar/sports-cricket.svg               (../shared/urlbar/icons/sports-cricket.svg)
+-  skin/classic/browser/urlbar/sports-golf.svg                  (../shared/urlbar/icons/sports-golf.svg)
+-  skin/classic/browser/urlbar/sports-hockey.svg                (../shared/urlbar/icons/sports-hockey.svg)
+-  skin/classic/browser/urlbar/sports-racing.svg                (../shared/urlbar/icons/sports-racing.svg)
+-  skin/classic/browser/urlbar/sports-soccer.svg                (../shared/urlbar/icons/sports-soccer.svg)
+   skin/classic/browser/urlbar/urlbar.tokens.css                (../shared/urlbar/urlbar.tokens.css)
+   skin/classic/browser/urlbar/urlbarview.tokens.css            (../shared/urlbar/urlbarview.tokens.css)
+   skin/classic/browser/urlbar/tokens.css                       (../shared/urlbar/tokens.css)
+   skin/classic/browser/urlbar/variables.css                    (../shared/urlbar/variables.css)
+-  skin/classic/browser/urlbar/view.css                         (../shared/urlbar/view.css)
+-  skin/classic/browser/urlbar/view-nova.css                    (../shared/urlbar/view-nova.css)
+-  skin/classic/browser/urlbar/view-proton.css                  (../shared/urlbar/view-proton.css)
+   skin/classic/browser/urlbar-searchbar.css                    (../shared/urlbar-searchbar.css)
+   skin/classic/browser/webRTC-indicator.css                    (../shared/webRTC-indicator.css)
+   skin/classic/browser/webRTC-menubar-indicator.css            (../shared/webRTC-menubar-indicator.css)
+@@ -200,7 +183,6 @@
+   skin/classic/browser/new-tab.svg                    (../shared/icons/new-tab.svg)
+   skin/classic/browser/notification-fill-12.svg       (../shared/icons/notification-fill-12.svg)
+   skin/classic/browser/open.svg                       (../shared/icons/open.svg)
+-  skin/classic/browser/pin-12.svg                     (../shared/icons/pin-12.svg)
+   skin/classic/browser/pin.svg                        (../shared/icons/pin.svg)
+   skin/classic/browser/privateBrowsing.svg            (../shared/icons/privateBrowsing.svg)
+   skin/classic/browser/qrcode.svg                     (../shared/icons/qrcode.svg)
+@@ -283,31 +265,6 @@
+   skin/classic/browser/privatebrowsing/pbm-logo.svg            (../shared/privatebrowsing/pbm-logo.svg)
+ 
+ 
+-  skin/classic/browser/weather/sunny.svg                       (../shared/weather/sunny.svg)
+-  skin/classic/browser/weather/mostly-sunny.svg                (../shared/weather/mostly-sunny.svg)
+-  skin/classic/browser/weather/partly-sunny.svg                (../shared/weather/partly-sunny.svg)
+-  skin/classic/browser/weather/hazy-sunshine.svg               (../shared/weather/hazy-sunshine.svg)
+-  skin/classic/browser/weather/cloudy.svg                      (../shared/weather/cloudy.svg)
+-  skin/classic/browser/weather/fog.svg                         (../shared/weather/fog.svg)
+-  skin/classic/browser/weather/showers.svg                     (../shared/weather/showers.svg)
+-  skin/classic/browser/weather/mostly-cloudy-with-showers.svg  (../shared/weather/mostly-cloudy-with-showers.svg)
+-  skin/classic/browser/weather/thunderstorms.svg               (../shared/weather/thunderstorms.svg)
+-  skin/classic/browser/weather/mostly-cloudy-with-thunderstorms.svg (../shared/weather/mostly-cloudy-with-thunderstorms.svg)
+-  skin/classic/browser/weather/rain.svg                        (../shared/weather/rain.svg)
+-  skin/classic/browser/weather/flurries.svg                    (../shared/weather/flurries.svg)
+-  skin/classic/browser/weather/partly-sunny-with-flurries.svg  (../shared/weather/partly-sunny-with-flurries.svg)
+-  skin/classic/browser/weather/snow.svg                        (../shared/weather/snow.svg)
+-  skin/classic/browser/weather/ice.svg                         (../shared/weather/ice.svg)
+-  skin/classic/browser/weather/freezing-rain.svg               (../shared/weather/freezing-rain.svg)
+-  skin/classic/browser/weather/hot.svg                         (../shared/weather/hot.svg)
+-  skin/classic/browser/weather/windy.svg                       (../shared/weather/windy.svg)
+-  skin/classic/browser/weather/night-clear.svg                 (../shared/weather/night-clear.svg)
+-  skin/classic/browser/weather/night-mostly-clear.svg          (../shared/weather/night-mostly-clear.svg)
+-  skin/classic/browser/weather/night-hazy-moonlight.svg        (../shared/weather/night-hazy-moonlight.svg)
+-  skin/classic/browser/weather/night-partly-cloudy-with-showers.svg (../shared/weather/night-partly-cloudy-with-showers.svg)
+-  skin/classic/browser/weather/night-partly-cloudy-with-thunderstorms.svg (../shared/weather/night-partly-cloudy-with-thunderstorms.svg)
+-  skin/classic/browser/weather/night-mostly-cloudy-with-flurries.svg (../shared/weather/night-mostly-cloudy-with-flurries.svg)
+-
+   skin/classic/browser/illustrations/market-opt-in.svg         (../shared/illustrations/market-opt-in.svg)
+   skin/classic/browser/illustrations/tab-groups.svg            (../shared/illustrations/tab-groups.svg)
+   skin/classic/browser/illustrations/yelpRealtime-opt-in.svg   (../shared/illustrations/yelpRealtime-opt-in.svg)
+diff --git a/stylelint-rollouts.config.js b/stylelint-rollouts.config.js
+index dba9d3d453..ae94b5e20e 100644
+--- a/stylelint-rollouts.config.js
++++ b/stylelint-rollouts.config.js
+@@ -93,10 +93,6 @@ module.exports = [
+       "browser/themes/shared/toolbarbutton-icons.css",
+       "browser/themes/shared/toolbarbuttons.css",
+       "browser/themes/shared/translations/panel.css",
+-      "browser/themes/shared/urlbar/dynamic-results.css",
+-      "browser/themes/shared/urlbar/view.css",
+-      "browser/themes/shared/urlbar/view-nova.css",
+-      "browser/themes/shared/urlbar/view-proton.css",
+       "browser/themes/shared/urlbar-searchbar.css",
+       "browser/themes/shared/webRTC-indicator.css",
+       "browser/themes/windows/browser.css",
+diff --git a/tools/@types/generated/lib.gecko.modules.d.ts b/tools/@types/generated/lib.gecko.modules.d.ts
+index 21b480e959..5ec43ae587 100644
+--- a/tools/@types/generated/lib.gecko.modules.d.ts
++++ b/tools/@types/generated/lib.gecko.modules.d.ts
+@@ -382,7 +382,6 @@ export interface Modules {
+   "moz-src:///browser/components/urlbar/UrlbarProviderTopSites.sys.mjs": typeof import("moz-src:///browser/components/urlbar/UrlbarProviderTopSites.sys.mjs"),
+   "moz-src:///browser/components/urlbar/UrlbarProviderUnitConversion.sys.mjs": typeof import("moz-src:///browser/components/urlbar/UrlbarProviderUnitConversion.sys.mjs"),
+   "moz-src:///browser/components/urlbar/UrlbarProvidersManager.sys.mjs": typeof import("moz-src:///browser/components/urlbar/UrlbarProvidersManager.sys.mjs"),
+-  "moz-src:///browser/components/urlbar/UrlbarSearchOneOffs.sys.mjs": typeof import("moz-src:///browser/components/urlbar/UrlbarSearchOneOffs.sys.mjs"),
+   "moz-src:///browser/components/urlbar/UrlbarSearchTermsPersistence.sys.mjs": typeof import("moz-src:///browser/components/urlbar/UrlbarSearchTermsPersistence.sys.mjs"),
+   "moz-src:///browser/components/urlbar/UrlbarSearchUtils.sys.mjs": typeof import("moz-src:///browser/components/urlbar/UrlbarSearchUtils.sys.mjs"),
+   "moz-src:///browser/components/urlbar/UrlbarTokenizer.sys.mjs": typeof import("moz-src:///browser/components/urlbar/UrlbarTokenizer.sys.mjs"),
+diff --git a/tools/@types/generated/tspaths.json b/tools/@types/generated/tspaths.json
+index cfb48c6714..2abb19b22b 100644
+--- a/tools/@types/generated/tspaths.json
++++ b/tools/@types/generated/tspaths.json
+@@ -256,9 +256,6 @@
+       "chrome://browser/content/urlbar/UrlbarShared.mjs": [
+         "../../../browser/components/urlbar/content/UrlbarShared.mjs"
+       ],
+-      "chrome://browser/content/urlbar/UrlbarView.mjs": [
+-        "../../../browser/components/urlbar/content/UrlbarView.mjs"
+-      ],
+       "chrome://browser/content/webrtc/webrtc-preview.mjs": [
+         "../../../browser/components/webrtc/content/webrtc-preview/webrtc-preview.mjs"
+       ],

@@ -4,6 +4,8 @@ description: Let an AI app on your computer, like Claude Code or Cursor, browse 
 ---
 
 import Screenshot from "../../../../../components/Screenshot.astro";
+import Since from "../../../../../components/docs/Since.astro";
+import Until from "../../../../../components/docs/Until.astro";
 
 Sval has no AI of its own. An AI app on your computer can use Sval to
 browse for you. To set that up, you turn on agent access, connect the app,
@@ -88,8 +90,19 @@ the file path shown under Other apps. To copy that path, select **Copy**.
 - **Agent access couldn't start.** The status line under the switch says
   why. Either Sval can't read its list of paired agents, or Sval can't make
   its agents folder private.
+<Since v="0.1.0-rc.12">
+
+- **No AI agent can connect to Sval.** Agent access is off, so the app
+  can't reach Sval. Turn on **Let AI agents on this computer use Sval**.
+
+</Since>
+
+<Until v="0.1.0-rc.12">
+
 - **Off. No AI agent can connect to Sval.** Agent access is off, so the app
   can't reach Sval. Turn on **Let AI agents on this computer use Sval**.
+
+</Until>
 
 ## Related pages
 

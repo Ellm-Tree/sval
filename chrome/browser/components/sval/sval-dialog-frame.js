@@ -12,10 +12,11 @@
 
 {
   const start = () => {
-    const { fitFrame } = ChromeUtils.importESModule(
+    const { fitFrame, fitPageOnGrowth } = ChromeUtils.importESModule(
       "moz-src:///browser/components/sval/SvalDialogBox.sys.mjs"
     );
     fitFrame(document);
+    fitPageOnGrowth(document);
   };
 
   if (document.readyState === "loading") {

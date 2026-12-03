@@ -2,7 +2,7 @@
  * Copyright 2026 Ellm Tree, Inc. */
 
 /**
- * The address bar's rows in fixed sections (launcher spec §5, §6).
+ * The address bar's rows in sections (launcher spec §5, §6).
  *
  * The muxer places each row by its group, and the groups' layout comes from
  * `UrlbarPrefs`' `makeDefaultResultGroups` alone, with no pref for it.
@@ -10,12 +10,13 @@
  * SvalLauncherSections.resultGroups}, which keeps its top area and lists
  * after it the sections in the order of `browser.sval.launcher.order`, each
  * capped at its limit. The top area (spec §5) is Firefox's row Enter takes:
- * the search for what was typed, or the visit when it is an address. When
- * an open tab matches strongly, Open tabs follows it there (spec §3). Then
- * come the extensions' rows and the pages picked before for what is typed
- * (input history), under Firefox's own cap. History and Search suggestions are Firefox's general and
- * suggestions groups, input history aside. Headings come from the section a
- * row's group is in.
+ * the search for what was typed, or the visit when it is an address, then
+ * the extensions' rows and the pages picked before for what is typed (input
+ * history), under Firefox's own cap. History and Search suggestions are
+ * Firefox's general and suggestions groups, input history aside. Headings
+ * come from the section a row's group is in. Once the muxer has filled the
+ * sections, {@link SvalLauncherSections.ranked} moves up the sections whose
+ * best row matches more closely.
  *
  * The limits hold while something is typed outside a search mode. With
  * nothing typed, in a search mode, after a restriction character, with `@`
@@ -55,8 +56,11 @@ ChromeUtils.defineESModuleGetters(lazy, {
   RECENT_TABS_GROUP:
     "moz-src:///browser/components/sval/SvalLauncherTabs.sys.mjs",
   TABS_GROUP: "moz-src:///browser/components/sval/SvalLauncherTabs.sys.mjs",
-  TABS_TOP_GROUP: "moz-src:///browser/components/sval/SvalLauncherTabs.sys.mjs",
   UrlbarPrefs: "moz-src:///browser/components/urlbar/UrlbarPrefs.sys.mjs",
+  fold: "moz-src:///browser/components/sval/SvalFavoritesProvider.sys.mjs",
+  matchesStrongly:
+    "moz-src:///browser/components/sval/SvalLauncherTabs.sys.mjs",
+  siteOf: "moz-src:///browser/components/sval/SvalSite.sys.mjs",
 });
 
 /** The address bar's providers manager, which Home's field shares. */
@@ -110,6 +114,36 @@ function sectionOf(node, group, section = null) {
   return undefined;
 }
 
+/**
+ * How closely a row matches what was typed (launcher spec §5), closest
+ * lowest:
+ *
+ * - 0: the text is the row's title, its site (`siteOf`) or its host without
+ *   `www.`, or a command's name or one of its synonyms.
+ * - 1: a strong match, as an open tab's (`matchesStrongly`).
+ * - 2: any other match.
+ *
+ * @param {UrlbarResult} result
+ * @param {string} text What was typed, trimmed and folded.
+ * @returns {number}
+ */
+function closenessOf(result, text) {
+  const { payload } = result;
+  const url = payload.url ?? "";
+  const titles = [
+    payload.title || payload.suggestion || "",
+    ...(payload.synonyms ?? []),
+  ].filter(Boolean);
+  const host = (URL.parse(url)?.host ?? "").toLowerCase();
+  if (
+    titles.some(title => lazy.fold(title).trim() === text) ||
+    (host && (host.replace(/^www\./, "") === text || lazy.siteOf(url) === text))
+  ) {
+    return 0;
+  }
+  return titles.some(title => lazy.matchesStrongly(text, title, url)) ? 1 : 2;
+}
+
 export const SvalLauncherSections = {
   /**
    * What `UrlbarPrefs.getResultGroups` adds to its cache key, so a layout is
@@ -131,7 +165,10 @@ export const SvalLauncherSections = {
 
   /**
    * The address bar's layout: Firefox's top area, Recent tabs and Frequent
-   * sites for the empty address bar, then the sections in their order.
+   * sites for the empty address bar, then the sections in their order. The
+   * empty address bar's recent searches are in Firefox's suggestions group,
+   * which lists them after the frequent sites, since nothing else is
+   * queried then (`launcher-frequent-sites.patch`).
    *
    * @param {object} firefox What `makeDefaultResultGroups` made: the
    *   heuristic group, the extensions' group, then a group of suggestions
@@ -174,7 +211,6 @@ export const SvalLauncherSections = {
     return {
       children: [
         heuristic,
-        { group: lazy.TABS_TOP_GROUP },
         ...top,
         inputHistory,
         { group: lazy.RECENT_TABS_GROUP, maxResultCount: lazy.RECENT_TABS },
@@ -206,7 +242,7 @@ export const SvalLauncherSections = {
   },
 
   /**
-   * The heading above a row, for `UrlbarView`'s `#rowLabel` and Home's
+   * The heading above a row, for `SvalLauncherView`'s `#rowLabel` and Home's
    * field: the row's own, as Sval's rows name theirs, else its section's,
    * and null in the top area. Undefined where Firefox's own labels apply:
    * outside the address bar, and for Firefox's rows while nothing is typed.
@@ -222,8 +258,12 @@ export const SvalLauncherSections = {
     if (result.rowLabel) {
       return result.rowLabel;
     }
-    if (UrlbarUtils.getResultGroup(result) === lazy.FREQUENT_SITES_GROUP) {
+    const group = UrlbarUtils.getResultGroup(result);
+    if (group === lazy.FREQUENT_SITES_GROUP) {
       return { id: "launcher-section-frequent-sites" };
+    }
+    if (group === UrlbarUtils.RESULT_GROUP.RECENT_SEARCH) {
+      return { id: "launcher-section-recent-searches" };
     }
     if (!queryContext.trimmedSearchString) {
       return undefined;
@@ -232,7 +272,7 @@ export const SvalLauncherSections = {
       return null;
     }
     const root = lazy.UrlbarPrefs.getResultGroups({ context: queryContext });
-    const key = sectionOf(root, UrlbarUtils.getResultGroup(result));
+    const key = sectionOf(root, group);
     return key ? { id: HEADINGS[key] } : null;
   },
 
@@ -288,5 +328,52 @@ export const SvalLauncherSections = {
       }
     }
     return [...first, ...rest];
+  },
+
+  /**
+   * The muxer's sorted results with the sections ranked (spec §5): a
+   * section whose closest row matches more closely ({@link closenessOf})
+   * comes first, and sections that match as closely keep the order of
+   * `browser.sval.launcher.order`. The top area stays first, and each
+   * section keeps its rows and their order. Only a query whose sections
+   * are capped is ranked, so a search mode or a command's choices list in
+   * the layout's order.
+   *
+   * @param {object} context The query context.
+   * @param {UrlbarResult[]} results As the muxer filled the layout's groups,
+   *   before it places the rows with a suggested index of their own.
+   * @returns {UrlbarResult[]}
+   */
+  ranked(context, results) {
+    if (context.sapName !== SAP_NAME || !limited(context)) {
+      return results;
+    }
+    const text = lazy.fold(context.trimmedSearchString);
+    const root = lazy.UrlbarPrefs.getResultGroups({ context });
+    const top = [];
+    // In the layout's order, which is the order setting's.
+    const sections = new Map();
+    for (const result of results) {
+      const key = result.heuristic
+        ? null
+        : sectionOf(root, UrlbarUtils.getResultGroup(result));
+      if (!key) {
+        top.push(result);
+        continue;
+      }
+      const section = sections.get(key) ?? { rows: [], closeness: Infinity };
+      section.rows.push(result);
+      section.closeness = Math.min(
+        section.closeness,
+        closenessOf(result, text)
+      );
+      sections.set(key, section);
+    }
+    return [
+      ...top,
+      ...[...sections.values()]
+        .sort((a, b) => a.closeness - b.closeness)
+        .flatMap(section => section.rows),
+    ];
   },
 };

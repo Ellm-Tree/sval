@@ -1,0 +1,51 @@
+Sval: Settings' items and selects fit a narrow window
+
+A moz-box-item lays its words and its actions out on one line, and a
+moz-select's button is as wide as its choice's name, so in a narrow
+window Settings' list of file types ran past its card and scrolled the
+page sideways. An item wraps its actions under its words, which keep
+room to be read, and a select narrower than its choice's name shortens
+the name.
+
+diff --git a/toolkit/content/widgets/moz-box-item/moz-box-item.css b/toolkit/content/widgets/moz-box-item/moz-box-item.css
+index e0d2258977..8eedbdcbf0 100644
+--- a/toolkit/content/widgets/moz-box-item/moz-box-item.css
++++ b/toolkit/content/widgets/moz-box-item/moz-box-item.css
+@@ -68,6 +68,23 @@ slot[name="actions-start"] {
+   flex: 1 1 auto;
+ }
+ 
++/* Sval: an item too narrow for its words and its actions side by side
++   wraps the actions under the words, which keep room to be read. */
++.box-container,
++slot[name="actions"] {
++  flex-wrap: wrap;
++}
++
++.box-content {
++  flex-basis: 8em;
++  min-width: 0;
++}
++
++.box-content ~ .actions {
++  margin-inline-start: auto;
++  max-width: 100%;
++}
++
+ .handle {
+   width: var(--button-size-icon);
+   height: var(--button-size-icon);
+diff --git a/toolkit/content/widgets/moz-select/moz-select.css b/toolkit/content/widgets/moz-select/moz-select.css
+index e49e5b809d..4a3033cb7e 100644
+--- a/toolkit/content/widgets/moz-select/moz-select.css
++++ b/toolkit/content/widgets/moz-select/moz-select.css
+@@ -62,6 +62,9 @@
+ .panel-trigger-text {
+   white-space: nowrap;
+   overflow: hidden;
++  /* Sval: a select narrower than its choice's name shortens the name. */
++  min-width: 0;
++  text-overflow: ellipsis;
+ }
+ 
+ panel-item[icon]::part(button) {

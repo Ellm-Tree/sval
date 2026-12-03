@@ -143,6 +143,7 @@ const SvalBackupSheet = {
       .getService(Ci.nsIClipboardHelper)
       .copyString(this._code, null, Ci.nsIClipboardHelper.Sensitive);
     this._args.saved = true;
+    this._els.copy.showDone("Copied");
     this._els.status.dataset.state = "copied";
     this._els.status.textContent =
       "Sval copied the sync key. Paste the sync key into a secure note in " +

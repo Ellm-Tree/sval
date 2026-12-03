@@ -9,10 +9,12 @@
 
 /**
  * With nothing typed, the Launcher lists the most recently used tabs under
- * Recent tabs, then the user's top sites under Frequent sites (launcher spec
- * §5), which the topsites module answers in its order. A site open in a tab
- * of any workspace is left out of Frequent sites, and the home page's empty
- * field lists the same rows.
+ * Recent tabs, then the user's top sites under Frequent sites, which the
+ * topsites module answers in its order, then the user's recent searches
+ * under Recent searches (launcher spec §5). A site open in a tab of any
+ * workspace is left out of Frequent sites, ⇧Delete removes a recent search,
+ * Settings' Recent searches switch shows and hides them, and the home page's
+ * empty field lists the same rows.
  */
 
 Services.scriptloader.loadSubScript(
@@ -24,10 +26,10 @@ Services.scriptloader.loadSubScript(
   this
 );
 
-const { UrlbarTestUtils } = ChromeUtils.importESModule(
-  "resource://testing-common/UrlbarTestUtils.sys.mjs"
+const { SvalLauncherTestUtils } = ChromeUtils.importESModule(
+  "resource://testing-common/SvalLauncherTestUtils.sys.mjs"
 );
-UrlbarTestUtils.init(this);
+SvalLauncherTestUtils.init(this);
 const { PlacesTestUtils } = ChromeUtils.importESModule(
   "resource://testing-common/PlacesTestUtils.sys.mjs"
 );
@@ -37,16 +39,65 @@ const { TopSites } = ChromeUtils.importESModule(
 const { FREQUENT_SITES, RECENT_TABS } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalLauncherTabs.sys.mjs"
 );
+const { FormHistory } = ChromeUtils.importESModule(
+  "resource://gre/modules/FormHistory.sys.mjs"
+);
+const { DEFAULT_FORM_HISTORY_PARAM } = ChromeUtils.importESModule(
+  "moz-src:///toolkit/components/search/SearchSuggestionController.sys.mjs"
+);
+const { SearchService } = ChromeUtils.importESModule(
+  "moz-src:///toolkit/components/search/SearchService.sys.mjs"
+);
 
 const RECENT_HEADING = "launcher-section-recent-tabs";
 const FREQUENT_HEADING = "launcher-section-frequent-sites";
+const SEARCHES_HEADING = "launcher-section-recent-searches";
+/** How many recent searches the empty address bar lists. */
+const RECENT_SEARCHES = UrlbarPrefs.get("recentsearches.maxResults");
+
+/**
+ * Forgets every search the address bar remembers, which an earlier file's
+ * searches leave behind.
+ *
+ * @returns {Promise<void>}
+ */
+function forgetSearches() {
+  return FormHistory.update({
+    op: "remove",
+    fieldname: DEFAULT_FORM_HISTORY_PARAM,
+  });
+}
+
+/**
+ * Remembers `values` as searches made with the default engine, the first
+ * most recently, as the address bar remembers a search it makes
+ * (`UrlbarUtils.addToFormHistory`); forgotten when the task ends.
+ *
+ * @param {string[]} values
+ */
+async function searchedFor(values) {
+  const { name } = await SearchService.getDefault();
+  // Form history keeps times in microseconds.
+  const now = Date.now() * 1000;
+  await FormHistory.update(
+    values.map((value, i) => ({
+      op: "add",
+      fieldname: DEFAULT_FORM_HISTORY_PARAM,
+      value,
+      source: name,
+      lastUsed: now - i * 1000,
+    }))
+  );
+  atTaskEnd(forgetSearches);
+}
 
 add_setup(failOnConsoleErrors);
 add_setup(pinsSetup);
 add_setup(async function () {
   await PlacesUtils.history.clear();
+  await forgetSearches();
   registerCleanupFunction(async () => {
-    await UrlbarTestUtils.promisePopupClose(window);
+    await SvalLauncherTestUtils.close(window);
     gURLBar.handleRevert();
     await PlacesUtils.history.clear();
   });
@@ -148,35 +199,27 @@ async function recentWorkTabs(count) {
  * The address bar's rows with nothing typed, once the view has the words of
  * their headings.
  *
- * @returns {Promise<object[]>} `{ url, nodeId, providerName, heading }` per
- *   row, `heading` the Fluent id of the heading above it or null.
+ * @returns {Promise<object[]>} `{ url, nodeId, suggestion, providerName,
+ *   heading }` per row, `heading` the Fluent id of the heading above it or
+ *   null.
  */
 async function emptyQueryRows() {
   await within(
-    UrlbarTestUtils.promiseAutocompleteResultPopup({ window, value: "" }),
+    SvalLauncherTestUtils.search(window, ""),
     10_000,
     "the address bar's results"
   );
-  const details = [];
-  for (let i = 0; i < UrlbarTestUtils.getResultCount(window); i++) {
-    details.push(await UrlbarTestUtils.getDetailsOfResultAt(window, i));
-  }
+  const rows = await SvalLauncherTestUtils.rows(window);
   await TestUtils.waitForCondition(
-    () =>
-      details.every(
-        d =>
-          !d.element.row.hasAttribute("data-l10n-id") ||
-          d.element.row.hasAttribute("label")
-      ),
+    () => rows.every(r => r.headingId === null || r.heading !== null),
     "the headings have their words"
   );
-  return details.map(({ result, element }) => ({
-    url: result.payload.url,
-    nodeId: result.payload.svalNodeId ?? null,
-    providerName: result.providerName,
-    heading: element.row.hasAttribute("label")
-      ? element.row.getAttribute("data-l10n-id")
-      : null,
+  return rows.map(r => ({
+    url: r.url,
+    nodeId: r.nodeId ?? null,
+    suggestion: r.suggestion ?? null,
+    providerName: r.provider,
+    heading: r.section,
   }));
 }
 
@@ -279,32 +322,167 @@ add_task(async function a_site_made_frequent_later_joins_the_launcher() {
   await PlacesUtils.history.clear();
 });
 
+/**
+ * The searches the user made last with the default engine follow the
+ * frequent sites, newest first, as many as Recent searches lists. ⇧Delete
+ * forgets one, and it does not come back.
+ */
+add_task(async function recent_searches_follow_the_frequent_sites() {
+  await onlyThisTab();
+  const sites = await visitSites(1);
+  const searches = Array.from(
+    { length: RECENT_SEARCHES + 1 },
+    (_, n) => `sval recent search ${n}`
+  );
+  await searchedFor(searches);
+
+  const rows = await emptyQueryRows();
+  Assert.deepEqual(
+    rows.map(r => [r.providerName, r.url ?? r.suggestion]),
+    [
+      ["UrlbarProviderTopSites", sites[0]],
+      ...searches
+        .slice(0, RECENT_SEARCHES)
+        .map(value => ["UrlbarProviderRecentSearches", value]),
+    ],
+    "the frequent site, then the newest searches, as many as the list holds"
+  );
+  Assert.deepEqual(
+    rows.map(r => r.heading),
+    [
+      FREQUENT_HEADING,
+      SEARCHES_HEADING,
+      ...Array(RECENT_SEARCHES - 1).fill(null),
+    ],
+    "the searches under Recent searches"
+  );
+
+  const isGone = r => r.suggestion === searches[0];
+  const index = SvalLauncherTestUtils.shownRows(window).findIndex(isGone);
+  SvalLauncherTestUtils.select(window, index);
+  EventUtils.synthesizeKey("KEY_Delete", { shiftKey: true });
+  await TestUtils.waitForCondition(
+    () => !SvalLauncherTestUtils.shownRows(window).some(isGone),
+    "⇧Delete takes the search's row away"
+  );
+  await TestUtils.waitForCondition(
+    async () =>
+      !(await FormHistory.count({
+        fieldname: DEFAULT_FORM_HISTORY_PARAM,
+        value: searches[0],
+      })),
+    "and forgets the search"
+  );
+  await closeUrlbarWithItems();
+
+  const again = await emptyQueryRows();
+  Assert.deepEqual(
+    again
+      .filter(r => r.providerName === "UrlbarProviderRecentSearches")
+      .map(r => r.suggestion),
+    searches.slice(1),
+    "reopening lists the other searches, without the one forgotten"
+  );
+  await closeUrlbarWithItems();
+  await PlacesUtils.history.clear();
+});
+
+/**
+ * Turns Recent searches in Settings › Search and Launcher › Launcher
+ * suggestions on or off, as a person does, and closes Settings.
+ *
+ * @param {boolean} on
+ */
+async function recentSearchesInSettings(on) {
+  // In a tab of its own. Settings opened by its address loads in the
+  // selected tab when that tab is empty, and closing it would then close
+  // this window's last tab.
+  const view = await SvalSettingsTestUtils.open();
+  await view.show("search");
+  const control = await view.settingDrawn("enableRecentSearches");
+  Assert.equal(
+    view.sectionOf(control),
+    "svalAddressBarSuggestions",
+    "Recent searches is in Launcher suggestions"
+  );
+  Assert.equal(control.localName, "sval-switch", "as a switch");
+  Assert.notEqual(control.checked, on, "the switch is the other way");
+  control.scrollIntoView({ block: "center" });
+  EventUtils.synthesizeMouseAtCenter(control, {}, view.window);
+  await TestUtils.waitForCondition(
+    () => UrlbarPrefs.get("suggest.recentsearches") === on,
+    `the switch turns Recent searches ${on ? "on" : "off"}`
+  );
+  await SvalSettingsTestUtils.closeAll();
+}
+
+/**
+ * Settings' Recent searches switch shows and hides the empty Launcher's
+ * Recent searches section.
+ */
+add_task(async function the_recent_searches_switch_shows_and_hides_them() {
+  registerCleanupFunction(() =>
+    Services.prefs.clearUserPref("browser.urlbar.suggest.recentsearches")
+  );
+  await onlyThisTab();
+  await searchedFor(["sval switch search 0", "sval switch search 1"]);
+  const searchRows = rows =>
+    rows.filter(r => r.providerName === "UrlbarProviderRecentSearches");
+
+  await recentSearchesInSettings(false);
+  Assert.deepEqual(
+    searchRows(await emptyQueryRows()),
+    [],
+    "turned off, the Launcher lists no recent search"
+  );
+  await closeUrlbarWithItems();
+
+  await recentSearchesInSettings(true);
+  const shown = searchRows(await emptyQueryRows());
+  Assert.deepEqual(
+    shown.map(r => r.suggestion),
+    ["sval switch search 0", "sval switch search 1"],
+    "turned on, it lists the searches"
+  );
+  Assert.equal(shown[0].heading, SEARCHES_HEADING, "under Recent searches");
+  await closeUrlbarWithItems();
+});
+
 add_task(async function the_home_field_lists_the_same_groups() {
   await onlyThisTab();
   await visitSites(2);
   await recentWorkTabs(2);
+  await searchedFor(["sval home search"]);
   const { tab } = await homeTab();
   const browser = tab.linkedBrowser;
 
   await within(
-    UrlbarTestUtils.promisePopupOpen(window, () =>
+    SvalLauncherTestUtils.opened(window, () =>
       EventUtils.synthesizeMouseAtCenter(gURLBar.inputField, {})
     ),
     10_000,
     "a click opens the address bar's view"
   );
-  await UrlbarTestUtils.promiseSearchComplete(window);
+  await SvalLauncherTestUtils.answered(window);
   const urlbar = await closeUrlbarWithItems();
   const heading = id =>
     `## ${fluentText("sval/launcher.ftl", id, { attribute: "label" })}`;
   Assert.deepEqual(
     urlbar.filter(item => item.startsWith("## ")),
-    [heading(RECENT_HEADING), heading(FREQUENT_HEADING)],
-    "the address bar lists Recent tabs, then Frequent sites"
+    [
+      heading(RECENT_HEADING),
+      heading(FREQUENT_HEADING),
+      heading(SEARCHES_HEADING),
+    ],
+    "the address bar lists Recent tabs, Frequent sites, then Recent searches"
   );
   Assert.ok(
     urlbar.some(item => item.includes("sval-frequent-0.test")),
     "with the top site"
+  );
+  Assert.ok(
+    urlbar.some(item => item.includes("sval home search")),
+    "and the search"
   );
 
   await BrowserTestUtils.synthesizeMouseAtCenter(".search input", {}, browser);

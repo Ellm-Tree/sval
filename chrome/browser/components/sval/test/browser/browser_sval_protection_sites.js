@@ -37,29 +37,15 @@ function reset() {
 }
 
 async function openSites() {
-  for (const tab of [...gBrowser.tabs]) {
-    if (tab.linkedBrowser.currentURI?.spec.startsWith("about:preferences")) {
-      BrowserTestUtils.removeTab(tab);
-    }
-  }
-  const tab = expectOpened(SvalPanel.openSettingsPage());
-  await TestUtils.waitForCondition(
-    () => tab.linkedBrowser.contentWindow?.SvalSettings?._els,
-    "about:preferences loaded with Sval's panes"
-  );
-  registerCleanupFunction(() => {
-    if (tab.parentNode) {
-      BrowserTestUtils.removeTab(tab);
-    }
-  });
-  const page = tab.linkedBrowser.contentWindow;
-  await showPane(page, "svalSites");
-  const byId = id => page.document.getElementById(id);
+  await SvalSettingsTestUtils.closeAll();
+  const view = await SvalSettingsTestUtils.open();
+  await view.show("sites");
+  const byId = id => view.byId(id);
   await TestUtils.waitForCondition(
     () => byId("sval-sites")?.checkVisibility(),
     "the Sites card is showing"
   );
-  return { page, byId, tab };
+  return { page: view.window, byId, tab: view.tab, view };
 }
 
 function rowFor(ui, site) {
@@ -83,7 +69,7 @@ add_setup(function () {
  *   the defaults file's grants included.
  */
 function listed(ui) {
-  return ui.page.SvalSettings._siteRules().size;
+  return ui.page.SvalSitesSettings._siteRules().size;
 }
 
 /**
@@ -157,9 +143,9 @@ add_task(async function a_row_opens_the_sites_page() {
     "a press anywhere in the row opens the site's page"
   );
   Assert.equal(
-    ui.byId("sval-site-crumbs").querySelector("a").dataset.crumb,
-    "sites",
-    "under the Sites breadcrumb"
+    ui.byId("sval-site-back").ariaLabel,
+    "Back to Sites",
+    "with a way back to Sites"
   );
   ui.byId("sval-site-back").click();
   await TestUtils.waitForCondition(
@@ -179,13 +165,13 @@ add_task(async function add_site_opens_its_page_at_the_defaults() {
   const input = ui.byId("sval-sites-add-input");
   await assertShownLabel(input);
   Assert.ok(
-    !ui.byId("sval-sites").querySelector(".sval-agent-adding select"),
+    !ui.byId("sval-sites").querySelector(".sval-add-row sval-select"),
     "the add row asks for the address alone"
   );
   input.value = "https://www.example.co.uk/some/page";
   input.dispatchEvent(new Event("input"));
   Assert.stringContains(
-    ui.byId("sval-sites-add-preview").textContent,
+    ui.byId("sval-sites-add-input-preview").textContent,
     "example.co.uk",
     "the preview names the site the address is cut to"
   );
@@ -218,7 +204,7 @@ add_task(async function add_site_opens_its_page_at_the_defaults() {
     "a site with a choice is listed"
   );
   Assert.ok(
-    !ui.byId("sval-sites").querySelector(".sval-agent-adding"),
+    !ui.byId("sval-sites").querySelector(".sval-add-row"),
     "and the add row is closed"
   );
 });
@@ -248,7 +234,7 @@ add_task(async function an_address_that_is_no_site_opens_nothing() {
     new ui.page.KeyboardEvent("keydown", { key: "Escape", bubbles: true })
   );
   Assert.ok(
-    !ui.byId("sval-sites").querySelector(".sval-agent-adding"),
+    !ui.byId("sval-sites").querySelector(".sval-add-row"),
     "Escape closes the row"
   );
   Assert.ok(!ui.byId("sval-site-page").checkVisibility());
@@ -299,6 +285,10 @@ add_task(async function search_and_filter_narrow_the_list() {
     !ui.byId("sval-sites-heading").textContent.match(/\d/),
     "the heading carries no count"
   );
+  Assert.ok(
+    !ui.byId("sval-sites-sync"),
+    "and no line in the card explains syncing"
+  );
   const total = listed(ui);
   // The count line's numbers: the rows shown, then every row.
   const counts = () => found.textContent.match(/\d+/g)?.map(Number);
@@ -326,13 +316,10 @@ add_task(async function the_media_default_sits_above_the_list() {
   reset();
   SvalSiteProtections.setMedia("beta.test", "block");
   const ui = await openSites();
-  const media = await TestUtils.waitForCondition(
-    () =>
-      ui.page.document.querySelector(
-        'setting-group[groupid="svalSiteDefaults"] sval-choice#svalSiteMedia'
-      ),
-    "the media default is drawn"
-  );
+  const media = await TestUtils.waitForCondition(() => {
+    const choice = ui.view.setting("svalSiteMedia");
+    return choice && ui.view.sectionOf(choice) === "svalSiteDefaults" && choice;
+  }, "the media default is drawn");
   await choiceDrawn(media);
   Assert.ok(
     media.compareDocumentPosition(ui.byId("sval-sites")) &
@@ -369,11 +356,7 @@ add_task(async function the_media_default_sits_above_the_list() {
 
 add_task(async function manage_sites_opens_the_card_filtered() {
   reset();
-  for (const tab of [...gBrowser.tabs]) {
-    if (tab.linkedBrowser.currentURI?.spec.startsWith("about:preferences")) {
-      BrowserTestUtils.removeTab(tab);
-    }
-  }
+  await SvalSettingsTestUtils.closeAll();
   SvalSiteProtections.setProtections("example.com", "off");
   SvalSiteProtections.setProtections("example.net", "off");
   await BrowserTestUtils.withNewTab("https://example.com/", async () => {
@@ -383,7 +366,7 @@ add_task(async function manage_sites_opens_the_card_filtered() {
     button.click();
     await within(shown, 5_000, "the protection panel's popupshown");
     const opened = BrowserTestUtils.waitForNewTab(gBrowser, url =>
-      url.startsWith("about:preferences")
+      SvalSettingsTestUtils.isSettingsURL(url)
     );
     panel.querySelector(".sval-prot-manage").click();
     const tab = await within(
@@ -431,9 +414,9 @@ add_task(async function firefoxs_permission_rows_are_gone() {
   const ui = await openSites();
   await TestUtils.waitForCondition(
     () =>
-      ui.page.document.querySelector(
-        'setting-group[groupid="svalSiteDefaults"] sval-permission-default'
-      ),
+      ui.view
+        .section("svalSiteDefaults")
+        ?.querySelector("sval-permission-default"),
     "the defaults are drawn"
   );
   for (const id of [
@@ -444,10 +427,7 @@ add_task(async function firefoxs_permission_rows_are_gone() {
   ]) {
     Assert.ok(!ui.page.document.getElementById(id), `no ${id}`);
   }
-  Assert.ok(
-    !ui.page.document.querySelector('setting-group[groupid="permissions"]'),
-    "nor Firefox's permissions group"
-  );
+  Assert.ok(!ui.view.section("permissions"), "nor Firefox's permissions group");
 });
 
 /**
@@ -471,7 +451,7 @@ add_task(async function the_keyboard_keeps_its_place_in_the_sites() {
   resetButton.focus();
   EventUtils.synthesizeKey("KEY_Enter", {}, ui.page);
   Assert.ok(!rowFor(ui, "example.net"), "the row goes");
-  const undo = ui.byId("sval-sites-status").querySelector("button");
+  const undo = ui.byId("sval-sites-status").querySelector("sval-button");
   Assert.equal(doc.activeElement, undo, "focus is on Undo");
   EventUtils.synthesizeKey("KEY_Enter", {}, ui.page);
   Assert.equal(
@@ -508,7 +488,7 @@ add_task(async function a_colorshift_style_is_a_choice_of_its_site() {
   Assert.equal(styleAt("example.net"), null, "Reset takes the style");
   Assert.ok(!rowFor(ui, "example.net"), "and the row goes");
 
-  ui.byId("sval-sites-status").querySelector("button").click();
+  ui.byId("sval-sites-status").querySelector("sval-button").click();
   Assert.deepEqual(
     styleAt("example.net"),
     { theme: "dark" },
@@ -544,46 +524,46 @@ add_task(async function reset_confirms_only_when_it_deletes_lines() {
   );
   SvalSiteProtections.setProtections("example.com", "off");
   const ui = await openSites();
-  const dialog = ui.byId("sval-blocking-dialog");
   // The numbers a part of the confirm carries.
-  const counts = id => ui.byId(id).textContent.match(/\d+/g)?.map(Number);
+  const counts = el => el.textContent.match(/\d+/g)?.map(Number);
 
   rowFor(ui, "example.net").querySelector(".sval-sites-reset").click();
-  Assert.ok(dialog.open, "lines to delete: the confirm opens");
-  Assert.equal(
-    dialog.dataset.confirm,
-    "reset-with-exceptions",
-    "it resets the site's choices and its exceptions"
+  let dialog = await ui.view.confirmation("reset-with-exceptions");
+  Assert.ok(
+    dialog,
+    "lines to delete: the confirm resets the site's choices and its exceptions"
   );
   Assert.stringContains(
-    ui.byId("sval-blocking-dialog-title").textContent,
+    dialog.querySelector('[slot="title"]').textContent,
     "example.net",
     "the title names the site"
   );
-  Assert.deepEqual(counts("sval-blocking-dialog-body"), [2], "two rules");
+  Assert.deepEqual(
+    counts(dialog.querySelector('[slot="body"]')),
+    [2],
+    "two rules"
+  );
   const keep = dialog.querySelector(".sval-reset-keep");
   Assert.ok(keep, "the keep well");
   Assert.ok(keep.querySelector(".sval-glyph-check"), "with its tick");
-  Assert.deepEqual(counts("sval-blocking-dialog-confirm"), [2]);
-  // The dialog's close event, which takes the well, comes in a task of its
-  // own after `close()`.
-  const closed = BrowserTestUtils.waitForEvent(dialog, "close");
-  ui.byId("sval-blocking-dialog-cancel").click();
-  Assert.ok(!dialog.open, "Cancel closes it");
-  await within(closed, 10_000, "the confirm's close event");
-  Assert.ok(!dialog.querySelector(".sval-reset-keep"), "taking the well");
+  Assert.deepEqual(counts(dialog.querySelector('[data-button="ok"]')), [2]);
+  await ui.view.answer("cancel", "reset-with-exceptions");
+  Assert.ok(!dialog.isConnected, "Cancel closes it, taking the well");
 
   rowFor(ui, "example.org").querySelector(".sval-sites-reset").click();
+  dialog = await ui.view.confirmation("reset");
+  Assert.ok(dialog, "no exceptions: no clause for them");
   Assert.equal(
-    dialog.dataset.confirm,
-    "reset",
-    "no exceptions: no clause for them"
+    counts(dialog.querySelector('[slot="body"]')),
+    undefined,
+    "one rule, which the body names without a count"
   );
-  Assert.deepEqual(counts("sval-blocking-dialog-body"), [1], "one rule");
-  Assert.deepEqual(counts("sval-blocking-dialog-confirm"), [1]);
-  ui.byId("sval-blocking-dialog-confirm").click();
-  Assert.ok(!dialog.open, "confirming closes it");
-  Assert.equal(SvalSiteProtections.mediaFor("example.org"), "ask", "reset");
+  Assert.deepEqual(counts(dialog.querySelector('[data-button="ok"]')), [1]);
+  await ui.view.answer("ok", "reset");
+  await TestUtils.waitForCondition(
+    () => SvalSiteProtections.mediaFor("example.org") === "ask",
+    "confirming resets the site"
+  );
   Assert.ok(
     !SvalBlocking.myFilters.includes("example.org##"),
     "its line deleted"
@@ -594,6 +574,9 @@ add_task(async function reset_confirms_only_when_it_deletes_lines() {
   );
 
   rowFor(ui, "example.com").querySelector(".sval-sites-reset").click();
-  Assert.ok(!dialog.open, "no lines: no confirm");
+  Assert.ok(
+    !ui.page.document.querySelector("dialog.sval-confirm[open]"),
+    "no lines: no confirm"
+  );
   Assert.deepEqual(SvalSiteProtections.ruleFor("example.com"), {}, "reset");
 });

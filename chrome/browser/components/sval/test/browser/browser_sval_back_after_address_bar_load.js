@@ -9,10 +9,10 @@
 // when the old page's content process is running a script at Enter, whether
 // the new page loads in another process or in the same one.
 
-const { UrlbarTestUtils } = ChromeUtils.importESModule(
-  "resource://testing-common/UrlbarTestUtils.sys.mjs"
+const { SvalLauncherTestUtils } = ChromeUtils.importESModule(
+  "resource://testing-common/SvalLauncherTestUtils.sys.mjs"
 );
-UrlbarTestUtils.init(this);
+SvalLauncherTestUtils.init(this);
 
 const PATH = getRootDirectory(gTestPath).replace(
   "chrome://mochitests/content",
@@ -51,10 +51,7 @@ async function loadFromAddressBarAndGoBack(target, { busy }) {
     });
   }
   const loaded = BrowserTestUtils.browserLoaded(browser, false, target);
-  await UrlbarTestUtils.promiseAutocompleteResultPopup({
-    window,
-    value: target,
-  });
+  await SvalLauncherTestUtils.search(window, target);
   EventUtils.synthesizeKey("KEY_Enter");
   await within(loaded, 10_000, `${target} to load`);
 

@@ -371,21 +371,9 @@ add_task(async function settings_never_binds_to_a_private_window() {
   const win = await openPrivate();
   try {
     const tab = win.SvalPanel.openSettingsPage();
-    // about:preferences finishes `gotoPref` after its own scripts run, and a
-    // window closed before then leaves that navigation to throw.
-    const initialized = BrowserTestUtils.waitForEvent(
-      tab.linkedBrowser,
-      "Initialized",
-      true
-    );
-    await within(initialized, 15_000, "the settings page initializing");
-    await TestUtils.waitForCondition(
-      () => tab.linkedBrowser.contentWindow?.SvalSettings?._els,
-      "the settings page started"
-    );
-    const page = tab.linkedBrowser.contentWindow;
+    const page = (await SvalSettingsTestUtils.ready(tab)).window;
     Assert.equal(
-      page.SvalSettings.panel,
+      page.SvalSettingsHelpers.profilePanel(),
       SvalPanel,
       "the page's panel is the profile's"
     );

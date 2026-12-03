@@ -216,7 +216,7 @@ add_task(async function a_missing_key_never_calls_a_folder_unreachable() {
 async function settingsIn(win) {
   const tab = expectOpened(win.SvalPanel.openSettingsPage());
   await TestUtils.waitForCondition(
-    () => tab.linkedBrowser.contentWindow?.SvalSettings?._page,
+    () => tab.linkedBrowser.contentWindow?.SvalStorageSettings?._page,
     "the settings page draws its Sync card"
   );
   return { tab, page: tab.linkedBrowser.contentWindow };
@@ -229,7 +229,7 @@ async function settingsIn(win) {
  * @returns {object} `{ state, commands }`.
  */
 function syncCardOf(page) {
-  page.SvalSettings._drawSyncPage();
+  page.SvalStorageSettings._drawSyncPage();
   const doc = page.document;
   return {
     state: doc.getElementById("sval-storage").dataset.state,
@@ -298,7 +298,7 @@ add_task(async function a_key_the_store_refuses_is_the_cards_one_state() {
   await within(SvalSharedFolder._whenIdle(), 45_000, "the helper's exit");
 
   const { tab, page } = await settingsIn(win);
-  await page.SvalSettings._useFolder(panel, empty);
+  await page.SvalStorageSettings._useFolder(panel, empty);
   Assert.equal(await storedKey(), null, "no key was saved");
   Assert.deepEqual(
     asArray(await IOUtils.read(secrets)),

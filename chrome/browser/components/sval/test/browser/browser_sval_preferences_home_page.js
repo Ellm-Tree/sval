@@ -33,8 +33,8 @@ add_setup(async function () {
 });
 
 /**
- * Picks `value` in the select `id`, as a person's pick reaches the setting
- * (`setting-group`'s change handler).
+ * Picks `value` in the select `id`, as a person's pick reaches the setting:
+ * a `change` that bubbles to the section.
  *
  * @param {object} ui {@link openSettings}'s answer.
  * @param {string} id
@@ -51,27 +51,26 @@ function pick(ui, id, value) {
  *
  * @param {object} ui {@link openSettings}'s answer.
  * @param {string} id
- * @returns {Element|undefined}
+ * @returns {?Element}
  */
 function control(ui, id) {
-  return ui.byId(`setting-control-${id}`)?.controlEl;
+  return ui.view.setting(id);
 }
 
 const homePage = () => Services.prefs.getStringPref("browser.startup.homepage");
 
 add_task(async function the_home_page_group_sets_new_windows_and_tabs() {
   const ui = await openPane(
-    "home",
+    "workspaces",
     u => control(u, "homepageRestoreDefaults")?.checkVisibility(),
     "the home page group"
   );
-  const doc = ui.page.document;
   Assert.ok(
-    doc.querySelector('setting-group[groupid="homepage"]').checkVisibility(),
+    ui.view.section("svalHomepage").checkVisibility(),
     "the home page group shows"
   );
   Assert.ok(
-    !doc.querySelector('setting-group[groupid="home"]'),
+    !ui.view.section("home"),
     "and no group of Firefox Home's switches"
   );
   for (const id of ["homepageNewWindows", "homepageNewTabs"]) {
@@ -98,6 +97,12 @@ add_task(async function the_home_page_group_sets_new_windows_and_tabs() {
     () => control(ui, "homepageGoToCustomHomepageUrlPanel")?.checkVisibility(),
     "a custom home page offers its subpane"
   );
+  const title = ui.view.paneTitle("homepage").textContent.trim();
+  Assert.stringContains(
+    ui.view.byId("sval-setting-homepageGoToCustomHomepageUrlPanel").textContent,
+    title,
+    "its button names the page it opens"
+  );
 
   await TestUtils.waitForCondition(
     () => !control(ui, "homepageRestoreDefaults").disabled,
@@ -115,10 +120,15 @@ add_task(async function the_home_page_group_sets_new_windows_and_tabs() {
 add_task(async function the_custom_home_page_subpane_sets_its_pages() {
   const tab = await openPage(OPEN_PAGE);
   const ui = await openSettings();
-  await showPane(ui.page, "customHomepage");
+  await ui.view.show("homepage");
   await TestUtils.waitForCondition(
     () => control(ui, "customHomepageAddAddressButton")?.checkVisibility(),
     "the custom home page's subpane"
+  );
+  Assert.equal(
+    (await ui.view.sectionHeading("svalCustomHomepage")).label,
+    ui.view.paneTitle("homepage").textContent.trim(),
+    "the card names what it holds as the page does"
   );
   for (const id of [
     "customHomepageAddUrlInput",

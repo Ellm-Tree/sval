@@ -12,10 +12,10 @@
 const { PlacesTestUtils } = ChromeUtils.importESModule(
   "resource://testing-common/PlacesTestUtils.sys.mjs"
 );
-const { UrlbarTestUtils } = ChromeUtils.importESModule(
-  "resource://testing-common/UrlbarTestUtils.sys.mjs"
+const { SvalLauncherTestUtils } = ChromeUtils.importESModule(
+  "resource://testing-common/SvalLauncherTestUtils.sys.mjs"
 );
-UrlbarTestUtils.init(this);
+SvalLauncherTestUtils.init(this);
 const { SearchService } = ChromeUtils.importESModule(
   "moz-src:///toolkit/components/search/SearchService.sys.mjs"
 );
@@ -322,7 +322,7 @@ async function typeInHomeField(browser, text) {
  */
 async function urlbarItems(text) {
   await within(
-    UrlbarTestUtils.promiseAutocompleteResultPopup({ window, value: text }),
+    SvalLauncherTestUtils.search(window, text),
     10_000,
     "the address bar's results"
   );
@@ -337,34 +337,22 @@ async function urlbarItems(text) {
  */
 async function closeUrlbarWithItems() {
   const items = [];
-  for (let i = 0; i < UrlbarTestUtils.getResultCount(window); i++) {
-    const { element, result } = await UrlbarTestUtils.getDetailsOfResultAt(
-      window,
-      i
-    );
-    const row = element.row;
-    const label = row.getAttribute("label");
-    if (label) {
-      items.push(`## ${label}`);
+  for (const row of await SvalLauncherTestUtils.rows(window)) {
+    if (row.heading) {
+      items.push(`## ${row.heading}`);
     }
-    const kinds = {
-      [UrlbarUtils.RESULT_TYPE.SEARCH]: "search",
-      [UrlbarUtils.RESULT_TYPE.TAB_SWITCH]: "tab",
-    };
-    const kind = kinds[result.type] ?? "url";
+    const kind = ["search", "tab"].includes(row.kind) ? row.kind : "url";
     items.push(
       [
-        row.hasAttribute("selected") ? ">" : " ",
+        row.selected ? ">" : " ",
         kind,
-        row.querySelector(".urlbarView-title").textContent,
-        result.heuristic
-          ? ""
-          : (row.querySelector(".urlbarView-url")?.textContent ?? ""),
+        row.shownTitle,
+        row.takesEnter ? "" : (row.shownUrl ?? ""),
       ].join(" ")
     );
   }
   await within(
-    UrlbarTestUtils.promisePopupClose(window),
+    SvalLauncherTestUtils.close(window),
     10_000,
     "the address bar's results closing"
   );
@@ -417,13 +405,13 @@ add_task(async function a_click_lists_what_a_click_on_the_address_bar_lists() {
   const tab = await openPage("about:home");
   const browser = tab.linkedBrowser;
   await within(
-    UrlbarTestUtils.promisePopupOpen(window, () =>
+    SvalLauncherTestUtils.opened(window, () =>
       EventUtils.synthesizeMouseAtCenter(gURLBar.inputField, {})
     ),
     10_000,
     "a click opens the address bar's view"
   );
-  await UrlbarTestUtils.promiseSearchComplete(window);
+  await SvalLauncherTestUtils.answered(window);
   const urlbar = await closeUrlbarWithItems();
   Assert.equal(
     urlbar[0],

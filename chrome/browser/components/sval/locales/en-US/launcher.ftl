@@ -23,6 +23,11 @@ launcher-section-recent-tabs =
 launcher-section-frequent-sites =
     .label = Frequent sites
 
+# The heading above the user's recent searches, which the address bar lists
+# under the frequent sites while nothing is typed.
+launcher-section-recent-searches =
+    .label = Recent searches
+
 # An open tab's row as a screen reader names and describes it.
 # Variables:
 #   $title (String) - the tab's title.

@@ -1,0 +1,104 @@
+Sval: The address bar's results are the Launcher's own list
+
+The address bar builds `SvalLauncherView`, which draws its results with
+Sval's elements and answers what `UrlbarInput`, `UrlbarController` and the
+providers ask of `input.view` (launcher spec §5, §7, §8). Its markup is
+Sval's elements in place of the view's divs, and the one-offs' slot goes
+with Firefox's view, since the address bar has its search-mode switcher
+in their place (`scotchBonnet.disableOneOffs`). The window stops loading
+the view's sheets.
+
+A row's parts are drawn in its own shadow root, where a provider's row
+cannot be read by selector from the row picked, so unit conversion copies
+the answer its result carries, which is the text its row shows.
+
+diff --git a/browser/components/urlbar/UrlbarProviderUnitConversion.sys.mjs b/browser/components/urlbar/UrlbarProviderUnitConversion.sys.mjs
+index 3527cd83f7..ca90fda069 100644
+--- a/browser/components/urlbar/UrlbarProviderUnitConversion.sys.mjs
++++ b/browser/components/urlbar/UrlbarProviderUnitConversion.sys.mjs
+@@ -156,10 +156,6 @@ export class UrlbarProviderUnitConversion extends UrlbarProvider {
+   }
+ 
+   onEngagement(queryContext, controller, details) {
+-    let { element } = details;
+-    const { textContent } = element.querySelector(
+-      ".urlbarView-dynamic-unitConversion-output"
+-    );
+-    lazy.ClipboardHelper.copyString(textContent);
++    lazy.ClipboardHelper.copyString(details.result.payload.output);
+   }
+ }
+diff --git a/browser/components/urlbar/content/UrlbarInput.mjs b/browser/components/urlbar/content/UrlbarInput.mjs
+index 6b6f88bbae..e59f3b28a8 100644
+--- a/browser/components/urlbar/content/UrlbarInput.mjs
++++ b/browser/components/urlbar/content/UrlbarInput.mjs
+@@ -12,7 +12,7 @@ const { AppConstants } = ChromeUtils.importESModule(
+ 
+ import { SearchModeSwitcher } from "chrome://browser/content/urlbar/SearchModeSwitcher.mjs";
+ import { UrlbarEventBufferer } from "chrome://browser/content/urlbar/UrlbarEventBufferer.mjs";
+-import { UrlbarView } from "chrome://browser/content/urlbar/UrlbarView.mjs";
++import { SvalLauncherView } from "chrome://browser/content/sval/SvalLauncherView.mjs";
+ import { UrlbarShared } from "chrome://browser/content/urlbar/UrlbarShared.mjs";
+ 
+ /**
+@@ -169,19 +169,12 @@ ${
+                data-l10n-id="urlbar-go-button2"/>
+         <html:moz-urlbar-slot name="page-actions" />
+       </html:div>
+-      <html:div class="urlbarView"
+-            role="group"
++      <html:sval-launcher-view role="group"
+             tooltip="aHTMLTooltip">
+-        <html:div class="urlbarView-body-outer">
+-          <html:div class="urlbarView-body-inner">
+-            <html:div class="urlbarView-results"
+-                      role="listbox"/>
+-          </html:div>
+-        </html:div>
++        <html:sval-launcher-list role="listbox"/>
+         <menupopup class="urlbarView-result-menu"
+                    consumeoutsideclicks="false"/>
+-        <html:moz-urlbar-slot name="search-one-offs" />
+-   </html:div>`;
++   </html:sval-launcher-view>`;
+   }
+ 
+   /** @type {DocumentFragment} */
+@@ -346,14 +339,14 @@ ${
+       this.#populateSlots();
+     }
+ 
+-    this.panel = this.querySelector(".urlbarView");
++    this.panel = this.querySelector("sval-launcher-view");
+     this._inputContainer = this.querySelector(".urlbar-input-container");
+     this.inputField = /** @type {HTMLInputElement} */ (
+       this.querySelector(".urlbar-input")
+     );
+ 
+     let resultListboxId = this.#sapName + "-results";
+-    this.querySelector(".urlbarView-results").id = resultListboxId;
++    this.querySelector("sval-launcher-list").id = resultListboxId;
+     this.inputField.setAttribute("aria-controls", resultListboxId);
+ 
+     if (this.#isAddressbar) {
+@@ -370,7 +363,7 @@ ${
+     }
+ 
+     this.controller = new lazy.UrlbarController({ input: this });
+-    this.view = new UrlbarView(this);
++    this.view = new SvalLauncherView(this);
+     this.searchModeSwitcher = new SearchModeSwitcher(this);
+ 
+     let searchModeSwitcherDescription = this.querySelector(
+diff --git a/browser/themes/shared/browser-shared.css b/browser/themes/shared/browser-shared.css
+index 238acc089b..e3deb9591b 100644
+--- a/browser/themes/shared/browser-shared.css
++++ b/browser/themes/shared/browser-shared.css
+@@ -20,7 +20,6 @@
+ @import url("chrome://browser/skin/menupanel.css");
+ @import url("chrome://browser/skin/urlbar/tokens.css");
+ @import url("chrome://browser/skin/urlbar/variables.css");
+-@import url("chrome://browser/skin/urlbar/view.css");
+ @import url("chrome://browser/skin/urlbar-searchbar.css");
+ @import url("chrome://browser/skin/identity-block/identity-block.css");
+ @import url("chrome://browser/skin/notification-icons.css");

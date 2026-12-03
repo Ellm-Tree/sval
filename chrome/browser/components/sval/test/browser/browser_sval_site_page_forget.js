@@ -91,8 +91,16 @@ function forgetOf(ui) {
   return {
     card,
     button: () => ui.byKey("site-forget"),
-    dialog: () => ui.byId("sval-blocking-dialog"),
-    confirm: () => ui.byId("sval-blocking-dialog-confirm"),
+    dialog: () =>
+      ui.doc.querySelector('dialog.sval-confirm[data-state="forget"]'),
+    confirm: () =>
+      ui.doc.querySelector(
+        'dialog.sval-confirm[data-state="forget"] [data-button="ok"]'
+      ),
+    cancel: () =>
+      ui.doc.querySelector(
+        'dialog.sval-confirm[data-state="forget"] [data-button="cancel"]'
+      ),
     /**
      * The confirm's list: each group's devices, then its rows, each as its
      * part and its figure: "counting" while it waits, else the figure's
@@ -130,7 +138,7 @@ async function openConfirm({ counted = true } = {}) {
     "Forget… live"
   );
   forget.button().click();
-  await until(() => forget.dialog().open, "the confirm opening");
+  await until(() => forget.dialog()?.open, "the confirm opening");
   await until(() => forget.listed().length, "the confirm listing");
   if (counted) {
     // The confirm reads stored data again as it opens, and Forget does
@@ -151,7 +159,7 @@ add_task(async function the_confirm_lists_what_the_site_holds() {
     "Forget… has its icon"
   );
   is(forget.dialog().getAttribute("role"), "alertdialog", "an alert dialog");
-  is(forget.dialog().dataset.confirm, "forget", "to forget the site");
+  ok(forget.dialog(), "to forget the site");
   Assert.deepEqual(
     forget.listed(),
     [
@@ -175,10 +183,13 @@ add_task(async function the_confirm_lists_what_the_site_holds() {
     "which says what forgetting history leaves on other devices"
   );
   is(forget.confirm().type, "danger", "in danger red");
-  is(page.document.activeElement.id, "sval-blocking-dialog-cancel", "Cancel");
+  await until(
+    () => page.document.activeElement === forget.cancel(),
+    "focus on Cancel"
+  );
 
-  ui.byId("sval-blocking-dialog-cancel").click();
-  ok(!forget.dialog().open, "Cancel closes it");
+  forget.cancel().click();
+  ok(!forget.dialog()?.open, "Cancel closes it");
   is(SvalSiteProtections.ruleFor(SITE).protections, "off", "and keeps all");
   await until(
     () => !ui.doc.querySelector(".sval-forget-group"),
@@ -190,7 +201,7 @@ add_task(async function forgetting_leaves_nothing_held() {
   await holdSome();
   const { page, ui, forget } = await openConfirm();
   forget.confirm().click();
-  ok(!forget.dialog().open, "confirming closes it");
+  ok(!forget.dialog()?.open, "confirming closes it");
   await until(
     () => ui.byId("sval-site-status").textContent,
     "the announcement"
@@ -257,11 +268,11 @@ add_task(async function a_failed_part_says_so_and_retries_alone() {
   atTaskEnd(() => SvalTestDeny.allow(storage));
 
   forget.confirm().click();
-  const alert = ui.byId("sval-site-alert");
-  await until(() => !alert.hidden, "the failure note");
-  is(alert.getAttribute("role"), "alert", "an alert");
+  const alert = () => ui.byId("sval-site-alert");
+  await until(() => !alert().hidden, "the failure note");
+  is(alert().getAttribute("role"), "alert", "an alert");
   Assert.deepEqual(
-    [...alert.querySelectorAll(".sval-site-alert-line")].map(line => [
+    [...alert().querySelectorAll(".sval-site-alert-line")].map(line => [
       line.dataset.part,
       !!line.querySelector(".sval-site-alert-reason"),
     ]),
@@ -271,13 +282,13 @@ add_task(async function a_failed_part_says_so_and_retries_alone() {
   is(SvalSiteProtections.ruleFor(SITE).protections, undefined, "the rest went");
   is(
     page.document.activeElement,
-    alert.querySelector("sval-button"),
+    alert().querySelector("sval-button"),
     "focus on Try again"
   );
 
   await SvalTestDeny.allow(storage);
-  alert.querySelector("sval-button").click();
-  await until(() => alert.hidden, "the note going once it worked");
+  alert().querySelector("sval-button").click();
+  await until(() => alert().hidden, "the note going once it worked");
   is(page.document.activeElement, ui.byId("sval-site-title"), "focus on h1");
   await until(
     () => ui.byId("sval-site-status").textContent,
@@ -311,7 +322,7 @@ add_task(async function forget_waits_while_one_runs() {
     () => ui.byId("sval-site-status").textContent,
     "the announcement"
   );
-  ok(!forget.dialog().open, "and the press opened no second confirm");
+  ok(!forget.dialog()?.open, "and the press opened no second confirm");
 });
 
 /**
@@ -348,7 +359,7 @@ add_task(async function data_stored_after_a_read_shows() {
     "Forget… live"
   );
   forget.button().click();
-  await until(() => forget.dialog().open, "the confirm opening");
+  await until(() => forget.dialog()?.open, "the confirm opening");
   await until(
     () => thisDeviceOf(forget).get("data") === "",
     "the confirm counting the cookie"
@@ -376,7 +387,7 @@ add_task(async function an_unlisted_permission_is_held() {
   );
   ok(ui.byId("sval-site-nothing").hidden, "the page holds something");
   forget.button().click();
-  await until(() => forget.dialog().open, "the confirm opening");
+  await until(() => forget.dialog()?.open, "the confirm opening");
   await until(
     () => thisDeviceOf(forget).get("permissions") === "1",
     "the confirm counting it"
@@ -414,7 +425,7 @@ add_task(async function a_container_only_site_is_held() {
     "though the data card lists no container"
   );
   forget.button().click();
-  await until(() => forget.dialog().open, "the confirm opening");
+  await until(() => forget.dialog()?.open, "the confirm opening");
   await until(
     () => thisDeviceOf(forget).get("data") === "",
     "the confirm counting it"

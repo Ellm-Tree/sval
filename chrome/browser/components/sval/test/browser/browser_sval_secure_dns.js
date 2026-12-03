@@ -67,19 +67,16 @@ add_setup(async function () {
  * @returns {Promise<object>} `{ page, tab, group, control }`.
  */
 async function openCard() {
-  let group;
-  const control = id => group?.querySelector(`#setting-control-${id}`);
   const ui = await openPane(
     "privacy",
-    ({ page }) => {
-      group = page.document.querySelector(
-        '[data-sval-pane="svalSecureDns"] setting-group[groupid="svalSecureDns"]'
-      );
-      return control("svalSecureDnsChoice")?.checkVisibility();
-    },
+    ({ view }) => view.setting("svalSecureDnsChoice")?.checkVisibility(),
     "the Secure DNS card is showing"
   );
-  return { ...ui, group, control };
+  return {
+    ...ui,
+    group: ui.view.section("svalSecureDns"),
+    control: id => ui.view.setting(id),
+  };
 }
 
 /**
@@ -87,10 +84,7 @@ async function openCard() {
  * @param {string} value
  */
 async function pick(ui, value) {
-  await pickChoice(
-    ui.control("svalSecureDnsChoice").querySelector("sval-choice"),
-    value
-  );
+  await pickChoice(ui.control("svalSecureDnsChoice"), value);
   const mode = SvalSecureDns.modeOf(value);
   await TestUtils.waitForCondition(
     () => Services.prefs.getIntPref(MODE_PREF) === mode,
@@ -129,8 +123,8 @@ add_task(function the_default_is_the_networks_dns() {
 add_task(async function each_choice_writes_its_mode_and_shows_the_resolver() {
   clearAll();
   const ui = await openCard();
-  const choice = ui.control("svalSecureDnsChoice").querySelector("sval-choice");
-  Assert.ok(choice, "the choice is Sval's");
+  const choice = ui.control("svalSecureDnsChoice");
+  Assert.equal(choice.localName, "sval-choice", "the choice is Sval's");
   await choiceDrawn(choice);
   const radios = choice.options;
   Assert.deepEqual(
@@ -154,7 +148,7 @@ add_task(async function each_choice_writes_its_mode_and_shows_the_resolver() {
     () => resolverShown(ui),
     "the resolver shows for encrypted DNS"
   );
-  const select = ui.group.querySelector("sval-select#dohProviderSelect");
+  const select = ui.control("dohProviderSelect");
   await fieldDrawn(select);
   Assert.equal(select.value, QUAD9, "Quad9 is pre-selected");
   Assert.deepEqual(
@@ -170,8 +164,9 @@ add_task(async function each_choice_writes_its_mode_and_shows_the_resolver() {
   );
   const acc = await accessibleOf(fieldInner(select));
   Assert.ok(acc.name, "and the select is named by its label");
-  Assert.ok(
-    ui.group.querySelector("moz-box-button#dohExceptionsButton"),
+  Assert.equal(
+    ui.view.sectionOf(ui.control("dohExceptionsButton")),
+    "svalSecureDns",
     "the internal names sit with the resolver"
   );
 
@@ -193,7 +188,7 @@ add_task(async function a_resolver_choice_writes_its_url() {
   const ui = await openCard();
   await pick(ui, "fallback");
   await TestUtils.waitForCondition(() => resolverShown(ui), "resolver shown");
-  const select = ui.group.querySelector("sval-select#dohProviderSelect");
+  const select = ui.control("dohProviderSelect");
   await pickOption(select, CLOUDFLARE);
   await TestUtils.waitForCondition(
     () => Services.prefs.getStringPref(URI_PREF) === CLOUDFLARE,
@@ -212,7 +207,7 @@ add_task(async function mozillas_cloudflare_url_shows_as_cloudflare() {
   const ui = await openCard();
   await pick(ui, "fallback");
   await TestUtils.waitForCondition(() => resolverShown(ui), "resolver shown");
-  const select = ui.group.querySelector("sval-select#dohProviderSelect");
+  const select = ui.control("dohProviderSelect");
   await TestUtils.waitForCondition(
     () => select.value === CLOUDFLARE,
     "the select names Cloudflare"
@@ -230,7 +225,7 @@ add_task(async function internal_names_are_saved() {
   const ui = await openCard();
   await pick(ui, "fallback");
   await TestUtils.waitForCondition(() => resolverShown(ui), "resolver shown");
-  ui.group.querySelector("moz-box-button#dohExceptionsButton").click();
+  ui.control("dohExceptionsButton").click();
   let dialog;
   await TestUtils.waitForCondition(() => {
     dialog = ui.page.gSubDialog._topDialog?._frame?.contentWindow;
@@ -276,26 +271,18 @@ add_task(function ech_follows_encrypted_dns() {
 add_task(async function privacy_and_protection_has_no_doh_group() {
   clearAll();
   const ui = await openCard();
-  await showPane(ui.page, "privacy");
-  await TestUtils.waitForCondition(
-    () =>
-      ui.page.document.querySelector(
-        '[data-category="panePrivacy"] setting-group[groupid="httpsOnly"]'
-      ),
-    "Privacy and protection drew its groups"
-  );
+  await ui.view.show("privacy");
+  await TestUtils.waitForCondition(() => {
+    const https = ui.view.section("httpsOnly");
+    return https && ui.view.paneOf(https) === "privacy";
+  }, "Privacy and protection drew its groups");
   Assert.ok(
-    !ui.page.document.querySelector('setting-group[groupid="dnsOverHttps"]'),
+    !ui.view.section("dnsOverHttps"),
     "Firefox's DoH group is not in Privacy and protection"
   );
-  Assert.ok(
-    !ui.page.document.querySelector(
-      'setting-group[groupid="dnsOverHttpsAdvanced"]'
-    ),
-    "nor its advanced group"
-  );
+  Assert.ok(!ui.view.section("dnsOverHttpsAdvanced"), "nor its advanced group");
 
-  await showPane(ui.page, "privacy-doh");
+  await ui.view.show("privacy", "doh");
   await TestUtils.waitForCondition(
     () => ui.group.checkVisibility(),
     "Firefox's DoH address lands on the Secure DNS card"

@@ -2,13 +2,15 @@
  * Copyright 2026 Ellm Tree, Inc. */
 
 /**
- * Privacy and protection's Fingerprinting and Privacy signals cards: the
- * groups and settings `SvalFingerprinting` describes, Strict, and Restore
- * with its Undo. The settings are Gecko prefs, so a change made elsewhere
- * redraws them.
+ * Privacy and protection's Fingerprinting and Privacy signals sections,
+ * declared as `svalFingerprinting` and `svalSignals`: a setting for each of
+ * the settings `SvalFingerprinting` describes, the fingerprinting choice
+ * `SvalPrivacySettings` adds, Strict, and Restore with its Undo. Each
+ * group's own switches are in the Fingerprinting section's Advanced, under
+ * the group's name, since Strict and Restore set them too. The settings are
+ * Gecko prefs, so a change made elsewhere redraws them.
  *
- * `SvalPreferences` loads this as a classic script after `settings.js`; it
- * adds its methods to `SvalSettings`.
+ * `settings-page.mjs` loads this as a classic script into Settings.
  */
 
 "use strict";
@@ -23,408 +25,380 @@
     )
   );
 
-  const SvalFingerprintingSettings = {
-    /**
-     * What the fingerprinting card shows that is not a pref: which groups are
-     * open, and the last Restore with what its Undo puts back.
-     */
-    _fpView: {
-      open: new Set(),
-      msg: "",
-      undo: null,
-    },
+  /** What the section shows that is not a pref: the last Restore and its Undo. */
+  const view = { msg: "", undo: null };
 
-    /**
-     * Finds and wires the Fingerprinting and Privacy signals cards.
-     *
-     * @param {Function} byId Finds one of the page's elements by id.
-     * @param {SvalScope} lifetime Ends as the page goes.
-     */
-    _initFingerprinting(byId, lifetime) {
-      Object.assign(this._els, {
-        fpStrict: byId("sval-fp-strict"),
-        fpStrictStatus: byId("sval-fp-strict-status"),
-        fpRestore: byId("sval-fp-restore"),
-        fpMessage: byId("sval-fp-message"),
-        fpGroups: byId("sval-fp-groups"),
-        fpItems: byId("sval-fp-items"),
-        fpAdvancedChanged: byId("sval-fp-advanced-changed"),
-        signals: byId("sval-signals-list"),
-        signalsAdvanced: byId("sval-signals-advanced-list"),
-      });
-      this._els.fpStrict.addEventListener("change", () => this.toggleStrict());
-      this._els.fpRestore.addEventListener("click", () =>
-        this.restoreFingerprinting()
-      );
-      // The fingerprinting settings are prefs, which settings sync and
-      // about:config can move while this page is on screen.
-      // A change from elsewhere makes the last Restore's Undo stale.
-      const fingerprintingPref = () => {
-        if (!this._fpWriting) {
-          this._fpChanged();
-        }
-        this._describeFingerprinting();
-      };
-      for (const name of lazy.SvalFingerprinting.PREFS) {
-        lifetime.pref(name, fingerprintingPref);
-      }
-    },
+  /** Set while this page writes the prefs, so their observer can tell. */
+  let writing = false;
 
-    /**
-     * @param {object[]} items
-     * @returns {string} Their labels, joined with "and".
-     */
-    _fpNames(items) {
-      return items.map(i => i.label).join(" and ");
-    },
+  /**
+   * Runs `write`, which changes fingerprinting prefs on this page's behalf.
+   *
+   * @param {Function} write
+   */
+  function fpWrite(write) {
+    writing = true;
+    try {
+      write();
+    } finally {
+      writing = false;
+    }
+  }
 
-    /**
-     * @param {object} state `SvalFingerprinting.strictState()`.
-     * @returns {string} What Strict's status line says.
-     */
-    _strictText(state) {
-      const { on, total, onItems, offItems } = state;
-      if (!on) {
-        return `Off. Turn this on to use all ${total} strict items. They protect you more, and more sites may break.`;
-      }
-      if (on === total) {
-        return `On. All ${total} strict items are on. Some sites may break.`;
-      }
-      const words = [`Partly on: ${on} of ${total} strict items.`];
-      if (offItems.length <= 2) {
-        words.push(
-          `${this._fpNames(offItems)} ${offItems.length === 1 ? "is" : "are"} off.`
-        );
-      } else if (onItems.length <= 2) {
-        words.push(
-          `Only ${this._fpNames(onItems)} ${onItems.length === 1 ? "is" : "are"} on.`
-        );
-      }
-      words.push("Turn this on to use them all.");
-      return words.join(" ");
-    },
+  /** A change made here or elsewhere supersedes the last Restore's Undo. */
+  function fpChanged() {
+    view.msg = "";
+    view.undo = null;
+    drawMessage();
+  }
 
-    /** Redraws the fingerprinting card from the prefs. */
-    _describeFingerprinting() {
-      const fp = lazy.SvalFingerprinting;
-      const view = this._fpView;
-      const strict = fp.strictState();
-      let checked = "mixed";
-      if (!strict.on) {
-        checked = "false";
-      } else if (strict.on === strict.total) {
-        checked = "true";
-      }
-      this._els.fpStrict.checked = checked === "true";
-      this._els.fpStrict.mixed = checked === "mixed";
-      this._els.fpStrictStatus.dataset.state = checked;
-      this._els.fpStrictStatus.textContent = this._strictText(strict);
-      this._els.fpRestore.disabled = fp.atDefaults();
+  /** What each setting's `setup` gave, run on any fingerprinting pref. */
+  const watchers = new Set();
 
-      this._say(
-        this._els.fpMessage,
-        view.msg,
-        view.undo ? () => this.undoFingerprinting() : null,
-        "fp-undo"
-      );
-
-      this._drawFingerprintingGroups();
-
-      // A change inside the closed Advanced would otherwise not show.
-      this._setText(
-        this._els.fpAdvancedChanged,
-        fp.ITEMS.some(fp.isChanged) ? "Some differ from Sval's defaults" : ""
-      );
-    },
-
-    /**
-     * Draws the groups: each group's shown settings in the card, and in its
-     * Advanced each group's switches behind a disclosure button. The focused
-     * control is found again by its `data-sval-key` after the redraw, as in
-     * the agents list.
-     */
-    _drawFingerprintingGroups() {
-      const fp = lazy.SvalFingerprinting;
-      const view = this._fpView;
-      const { fpGroups, fpItems } = this._els;
-      const active = document.activeElement;
-      const key =
-        fpGroups.contains(active) || fpItems.contains(active)
-          ? active.dataset.svalKey
-          : null;
-
-      fpGroups.textContent = "";
-      fpItems.textContent = "";
-      for (const group of fp.GROUPS) {
-        if (group.card) {
-          continue;
-        }
-        if (group.shown.length) {
-          fpGroups.append(
-            this._el(
-              "div",
-              {
-                className: "sval-fp-group",
-                dataset: { svalGroup: group.id },
-              },
-              this._el("h3", {}, group.name),
-              ...group.shown.map(setting => this._fpShownRow(setting))
-            )
-          );
-        }
-        if (!group.items.length) {
-          continue;
-        }
-        const open = view.open.has(group.id);
-        const on = group.items.filter(fp.isOn).length;
-        const changed = group.items.filter(fp.isChanged).length;
-        const toggle = this._el(
-          "button",
-          {
-            type: "button",
-            className: "sval-fp-group-toggle",
-            ariaExpanded: String(open),
-            dataset: { svalKey: `group:${group.id}` },
-          },
-          this._el("span", { className: "sval-fp-group-name" }, group.name),
-          this._el(
-            "span",
-            { className: "sval-fp-group-summary" },
-            `${on} of ${group.items.length} on${
-              changed ? ` · ${changed} changed` : ""
-            }`
-          ),
-          this._glyph("chevron-down", "sval-agent-chevron")
-        );
-        toggle.addEventListener("click", () => {
-          if (view.open.has(group.id)) {
-            view.open.delete(group.id);
-          } else {
-            view.open.add(group.id);
-          }
-          this._describeFingerprinting();
-        });
-        const row = this._el(
-          "div",
-          { className: "sval-fp-group", dataset: { svalGroup: group.id } },
-          toggle
-        );
-        if (open) {
-          const box = this._el("div", {
-            className: "sval-fp-advanced",
-            role: "group",
-            ariaLabel: `Advanced: ${group.name}`,
-          });
-          for (const item of group.items) {
-            box.append(this._fpItemRow(item));
-          }
-          row.append(box);
-        }
-        fpItems.append(row);
-      }
-
-      if (key) {
-        const sel = `[data-sval-key="${CSS.escape(key)}"]`;
-        (fpGroups.querySelector(sel) ?? fpItems.querySelector(sel))?.focus();
-      }
-      this._drawSignals();
-    },
-
-    /**
-     * Draws the Privacy signals card: the shown settings of the group whose
-     * `card` it is, and in the card's Advanced the ones it marks.
-     */
-    _drawSignals() {
-      const { signals, signalsAdvanced } = this._els;
-      const active = document.activeElement;
-      const key =
-        signals.contains(active) || signalsAdvanced.contains(active)
-          ? active.dataset.svalKey
-          : null;
-      const group = lazy.SvalFingerprinting.GROUPS.find(
-        g => g.card === "signals"
-      );
-      signals.replaceChildren(
-        ...group.shown
-          .filter(setting => !setting.advanced)
-          .map(setting => this._fpShownRow(setting))
-      );
-      signalsAdvanced.replaceChildren(
-        ...group.shown
-          .filter(setting => setting.advanced)
-          .map(setting => this._fpShownRow(setting))
-      );
-      if (key) {
-        const sel = `[data-sval-key="${CSS.escape(key)}"]`;
-        (
-          signals.querySelector(sel) ?? signalsAdvanced.querySelector(sel)
-        )?.focus();
-      }
-    },
-
-    /**
-     * @param {object} setting A shown setting: a switch, or a select.
-     * @returns {Element}
-     */
-    _fpShownRow(setting) {
-      const fp = lazy.SvalFingerprinting;
-      const noteId = `sval-fp-setting-note-${setting.id}`;
-      let control;
-      let note = setting.note;
-      if (setting.choices) {
-        const value = fp.choiceOf(setting);
-        note = setting.choices.find(c => c.value === value).note;
-        control = this._el("sval-select", {
-          className: "sval-agent-select sval-fp-select",
-          ariaLabel: setting.label,
-          ariaDescribedby: noteId,
-          dataset: {
-            svalSetting: setting.id,
-            svalKey: `setting:${setting.id}`,
-          },
-        });
-        for (const choice of setting.choices) {
-          control.append(
-            this._el("option", { value: choice.value }, choice.label)
-          );
-        }
-        control.value = value;
-        control.addEventListener("change", () => {
-          this._fpChanged();
-          this._fpWrite(() => fp.choose(setting, control.value));
-        });
-      } else {
-        control = this._fpSwitch(setting, "svalSetting", noteId);
-      }
-      return this._el(
-        "div",
-        { className: "sval-fp-row" },
-        this._el(
-          "span",
-          { className: "sval-fp-words" },
-          this._el("span", { className: "sval-fp-label" }, setting.label),
-          this._el("span", { className: "sval-agents-note", id: noteId }, note)
-        ),
-        control
-      );
-    },
-
-    /**
-     * @param {object} item An advanced switch.
-     * @returns {Element}
-     */
-    _fpItemRow(item) {
-      const fp = lazy.SvalFingerprinting;
-      const changedId = `sval-fp-item-changed-${item.id}`;
-      const noteId = `sval-fp-item-note-${item.id}`;
-      const described = [noteId];
-      const head = this._el(
-        "span",
-        { className: "sval-fp-item-head" },
-        this._el("span", { className: "sval-fp-label" }, item.label)
-      );
-      if (fp.isChanged(item)) {
-        head.append(
-          this._el(
-            "span",
-            { className: "sval-fp-changed", id: changedId },
-            "Changed"
-          )
-        );
-        described.unshift(changedId);
-      }
-      const note = this._el(
-        "span",
-        {
-          className: "sval-agents-note sval-fp-note",
-          id: noteId,
-          dataset: { warn: String(!!item.warn) },
-        },
-        this._el("span", {}, item.note)
-      );
-      if (item.warn) {
-        note.prepend(this._glyph("triangle-alert", "sval-fp-warn"));
-      }
-      return this._el(
-        "div",
-        { className: "sval-fp-item" },
-        this._el("span", { className: "sval-fp-words" }, head, note),
-        this._fpSwitch(item, "svalItem", described.join(" "))
-      );
-    },
-
-    /**
-     * @param {object} setting A switch from `SvalFingerprinting.GROUPS`.
-     * @param {string} data The dataset name that carries its id.
-     * @param {string} describedBy The ids of what it says about itself.
-     * @returns {Element}
-     */
-    _fpSwitch(setting, data, describedBy) {
-      const fp = lazy.SvalFingerprinting;
-      const input = this._el("sval-switch", {
-        checked: fp.isOn(setting),
-        ariaLabel: setting.label,
-        ariaDescribedby: describedBy,
-        dataset: { [data]: setting.id, svalKey: `switch:${setting.id}` },
-      });
-      input.addEventListener("change", () => {
-        this._fpChanged();
-        this._fpWrite(() =>
-          fp.setSwitches(new Map([[setting, input.checked]]))
-        );
-      });
-      return input;
-    },
-
-    /** Set while this page writes the prefs, so the observer can tell. */
-    _fpWriting: false,
-
-    /**
-     * Runs `write`, which changes fingerprinting prefs on this page's behalf,
-     * then redraws.
-     *
-     * @param {Function} write
-     */
-    _fpWrite(write) {
-      this._fpWriting = true;
-      try {
-        write();
-      } finally {
-        this._fpWriting = false;
-      }
-      this._describeFingerprinting();
-    },
-
-    /** A change made here supersedes the last Restore and its Undo. */
-    _fpChanged() {
-      this._fpView.msg = "";
-      this._fpView.undo = null;
-    },
-
-    /** Strict: every strict item on, or, when all are on, every one off. */
-    toggleStrict() {
-      const { on, total } = lazy.SvalFingerprinting.strictState();
-      this._fpChanged();
-      this._fpWrite(() => lazy.SvalFingerprinting.setStrict(on !== total));
-    },
-
-    /**
-     * Every fingerprinting setting back to Sval's default, with no
-     * confirmation: the status line's Undo puts back what was there.
-     */
-    restoreFingerprinting() {
-      const fp = lazy.SvalFingerprinting;
-      this._fpView.msg = "Restored Sval's defaults.";
-      this._fpView.undo = fp.snapshot();
-      this._fpWrite(() => fp.restoreDefaults());
-    },
-
-    undoFingerprinting() {
-      const saved = this._fpView.undo;
-      this._fpChanged();
-      this._fpWrite(() => saved && lazy.SvalFingerprinting.restore(saved));
-    },
+  const onPref = () => {
+    for (const emitChange of [...watchers]) {
+      emitChange();
+    }
   };
 
-  Object.assign(window.SvalSettings, SvalFingerprintingSettings);
+  /**
+   * Has `emitChange` run whenever a fingerprinting pref changes, as a
+   * setting's `setup` does. Every setting shares one observer per pref,
+   * since many settings read the same overrides pref.
+   *
+   * @param {function(): void} emitChange
+   * @returns {function(): void} What stops it.
+   */
+  function watchPrefs(emitChange) {
+    if (!watchers.size) {
+      for (const name of lazy.SvalFingerprinting.PREFS) {
+        Services.prefs.addObserver(name, onPref);
+      }
+    }
+    watchers.add(emitChange);
+    return () => {
+      watchers.delete(emitChange);
+      if (!watchers.size) {
+        for (const name of lazy.SvalFingerprinting.PREFS) {
+          Services.prefs.removeObserver(name, onPref);
+        }
+      }
+    };
+  }
+
+  /** @param {object} setting From `SvalFingerprinting.GROUPS`. */
+  const settingOf = setting => `svalFp-${setting.id}`;
+
+  /**
+   * @param {object} config A row's config.
+   * @param {string} description
+   * @returns {object} The config, with `description` as its line.
+   */
+  const describedAs = (config, description) => ({
+    ...config,
+    controlAttrs: { ...config.controlAttrs, description },
+  });
+
+  /**
+   * Adds the setting for one of `SvalFingerprinting`'s: a switch, or a
+   * choice, whose line says what the chosen option does. An advanced
+   * switch's line says when it differs from Sval's default.
+   *
+   * @param {object} setting
+   * @param {boolean} item Whether it is one of a group's advanced switches.
+   */
+  function addFpSetting(setting, item) {
+    const fp = lazy.SvalFingerprinting;
+    let describe = null;
+    if (setting.choices) {
+      describe = config =>
+        describedAs(
+          config,
+          setting.choices.find(choice => choice.value === fp.choiceOf(setting))
+            ?.note
+        );
+    } else if (item) {
+      describe = config =>
+        describedAs(
+          config,
+          fp.isChanged(setting)
+            ? `This switch differs from Sval's default. ${setting.note}`
+            : setting.note
+        );
+    }
+    window.Preferences.addSetting({
+      id: settingOf(setting),
+      get: () => (setting.choices ? fp.choiceOf(setting) : fp.isOn(setting)),
+      set: value =>
+        fpWrite(() =>
+          setting.choices
+            ? fp.choose(setting, value)
+            : fp.setSwitches(new Map([[setting, value]]))
+        ),
+      onUserChange: fpChanged,
+      setup: watchPrefs,
+      ...(describe ? { getControlConfig: describe } : {}),
+    });
+  }
+
+  /**
+   * The config of a shown setting's row: a switch, or a select whose line
+   * says what the chosen option does.
+   *
+   * @param {object} setting
+   * @param {object} [more] More of the row's config, such as `advanced`.
+   * @returns {object}
+   */
+  function shownItem(setting, more = {}) {
+    const controlAttrs = {
+      label: setting.label,
+      "data-sval-setting": setting.id,
+    };
+    if (!setting.choices) {
+      return {
+        id: settingOf(setting),
+        controlAttrs: { ...controlAttrs, description: setting.note },
+        ...more,
+      };
+    }
+    return {
+      id: settingOf(setting),
+      control: "sval-select",
+      controlAttrs,
+      options: setting.choices.map(choice => ({
+        value: choice.value,
+        controlAttrs: { label: choice.label },
+      })),
+      ...more,
+    };
+  }
+
+  /**
+   * @param {object[]} items
+   * @returns {string} Their labels, joined with "and".
+   */
+  const namesOf = items => items.map(i => i.label).join(" and ");
+
+  /**
+   * @param {object} state `SvalFingerprinting.strictState()`.
+   * @returns {string} What Strict's line says.
+   */
+  function strictText(state) {
+    const { on, total, onItems, offItems } = state;
+    if (!on) {
+      return `Turns on all ${total} strict settings, which protect you more and can break more sites.`;
+    }
+    if (on === total) {
+      return `All ${total} strict settings are on, and some sites can break.`;
+    }
+    const words = [`${on} of ${total} strict settings are on.`];
+    if (offItems.length <= 2) {
+      words.push(
+        `${namesOf(offItems)} ${offItems.length === 1 ? "is" : "are"} off.`
+      );
+    } else if (onItems.length <= 2) {
+      words.push(
+        `Only ${namesOf(onItems)} ${onItems.length === 1 ? "is" : "are"} on.`
+      );
+    }
+    words.push("Turn the switch on to use every strict setting.");
+    return words.join(" ");
+  }
+
+  /** The section's status line, once the page has drawn it. */
+  let message = null;
+
+  /** The Fingerprinting section's Advanced, once the page has drawn it. */
+  let advanced = null;
+
+  /**
+   * Puts the last Restore and its Undo in the status line, and says on the
+   * closed Advanced whether anything in it differs from Sval's defaults.
+   */
+  function drawMessage() {
+    if (!message) {
+      return;
+    }
+    const fp = lazy.SvalFingerprinting;
+    window.SvalSettingsUI._say(
+      message,
+      view.msg,
+      view.undo
+        ? () => {
+            const saved = view.undo;
+            fpChanged();
+            fpWrite(() => fp.restore(saved));
+          }
+        : null,
+      "fp-undo"
+    );
+    if (advanced) {
+      advanced.note = fp.ITEMS.some(fp.isChanged)
+        ? "Some settings differ from Sval's defaults"
+        : "";
+    }
+  }
+
+  window.SvalFingerprintingSettings = {
+    register() {
+      const { Preferences, SettingGroupManager, SvalSettingsPage } = window;
+      if (Preferences.getSetting("svalFpStrict")) {
+        return;
+      }
+      const fp = lazy.SvalFingerprinting;
+      const groups = fp.GROUPS.filter(group => !group.card);
+      const signals = fp.GROUPS.find(group => group.card === "signals");
+      for (const group of fp.GROUPS) {
+        for (const setting of group.shown) {
+          addFpSetting(setting, false);
+        }
+        for (const setting of group.items) {
+          addFpSetting(setting, true);
+        }
+        Preferences.addSetting({ id: `svalFpGroup-${group.id}` });
+      }
+
+      // On while every strict item is on, and mixed while some are; a press
+      // turns every one on, or, with every one on, every one off.
+      Preferences.addSetting({
+        id: "svalFpStrict",
+        get: () => {
+          const { on, total } = fp.strictState();
+          return on === total;
+        },
+        set: () => {
+          const { on, total } = fp.strictState();
+          fpWrite(() => fp.setStrict(on !== total));
+        },
+        onUserChange: fpChanged,
+        setup: watchPrefs,
+        getControlConfig: config => {
+          const state = fp.strictState();
+          let checked = "mixed";
+          if (!state.on) {
+            checked = "false";
+          } else if (state.on === state.total) {
+            checked = "true";
+          }
+          return {
+            ...config,
+            controlAttrs: {
+              ...config.controlAttrs,
+              description: strictText(state),
+              ".mixed": checked === "mixed",
+              "data-state": checked,
+            },
+          };
+        },
+      });
+      // Every fingerprinting setting back to Sval's default, with no
+      // confirmation: the status line's Undo puts back what was there.
+      Preferences.addSetting({
+        id: "svalFpRestore",
+        disabled: () => fp.atDefaults(),
+        onUserClick: () => {
+          view.msg = "Restored Sval's defaults.";
+          view.undo = fp.snapshot();
+          fpWrite(() => fp.restoreDefaults());
+          drawMessage();
+        },
+        setup: watchPrefs,
+      });
+
+      SettingGroupManager.registerGroups({
+        svalFingerprinting: {
+          headingLevel: 2,
+          controlAttrs: {
+            label: "Fingerprinting",
+            description:
+              "Sval's defaults make you look like other Sval users and rarely break sites.",
+            searchkeywords: "fingerprinting rfp canvas webgl strict",
+          },
+          items: [
+            {
+              id: window.SvalPrivacySettings.FP_WINDOWS,
+              control: "sval-select",
+              controlAttrs: {
+                id: "sval-fp-windows",
+                label: "Fingerprinting protection",
+              },
+              options: [
+                ["all", "In every window"],
+                ["private", "Only in private windows"],
+                ["off", "Off"],
+              ].map(([value, label]) => ({ value, controlAttrs: { label } })),
+            },
+            {
+              id: "svalFpStrict",
+              controlAttrs: {
+                id: "sval-fp-strict",
+                label: "Strict fingerprinting protection",
+              },
+            },
+            {
+              id: "svalFpRestore",
+              control: "sval-button",
+              controlAttrs: {
+                id: "sval-fp-restore",
+                label: "Restore Sval's defaults",
+              },
+            },
+            SvalSettingsPage.partItem("svalFpMessage", "svalFpMessage"),
+            ...groups.flatMap(group => group.shown.map(s => shownItem(s))),
+            ...groups
+              .filter(group => group.items.length)
+              .map(group => ({
+                id: `svalFpGroup-${group.id}`,
+                control: "moz-fieldset",
+                advanced: true,
+                controlAttrs: { label: group.name },
+                items: group.items.map(item => ({
+                  id: settingOf(item),
+                  controlAttrs: {
+                    label: item.label,
+                    "data-sval-item": item.id,
+                  },
+                })),
+              })),
+          ],
+        },
+        // What Sval tells sites: a group of `SvalFingerprinting`'s in a
+        // section of its own.
+        svalSignals: {
+          headingLevel: 2,
+          controlAttrs: {
+            label: "Privacy signals",
+            searchkeywords: "gpc global privacy control do not track dnt",
+          },
+          items: signals.shown.map(setting =>
+            shownItem(setting, setting.advanced ? { advanced: true } : {})
+          ),
+        },
+      });
+    },
+
+    /** @param {SvalScope} scope Ends as the page goes. */
+    init(scope) {
+      message = document.getElementById("sval-fp-message");
+      advanced = document.querySelector(
+        'sval-settings-section[group-id="svalFingerprinting"] > section > sval-advanced'
+      );
+      // The prefs settings sync and about:config can move while the page is
+      // on screen. A change from elsewhere makes the last Restore's Undo
+      // stale.
+      for (const name of lazy.SvalFingerprinting.PREFS) {
+        scope.pref(name, () => {
+          if (!writing) {
+            fpChanged();
+          }
+          drawMessage();
+        });
+      }
+      scope.add(() => {
+        message = null;
+        advanced = null;
+      });
+      drawMessage();
+    },
+  };
 }

@@ -35,10 +35,10 @@ const { FLOATING, SvalLauncher } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalLauncher.sys.mjs"
 );
 
-const { UrlbarTestUtils } = ChromeUtils.importESModule(
-  "resource://testing-common/UrlbarTestUtils.sys.mjs"
+const { SvalLauncherTestUtils } = ChromeUtils.importESModule(
+  "resource://testing-common/SvalLauncherTestUtils.sys.mjs"
 );
-UrlbarTestUtils.init(this);
+SvalLauncherTestUtils.init(this);
 
 add_setup(() => failOnConsoleErrors());
 
@@ -363,7 +363,7 @@ add_task(async function the_floating_launchers_address_clears_the_pills_end() {
       () => gURLBar.hasAttribute("breakout"),
       "the field breaking out of its row"
     );
-    const shown = UrlbarTestUtils.promisePopupOpen(window, () =>
+    const shown = SvalLauncherTestUtils.opened(window, () =>
       document.getElementById("Browser:OpenLocation").doCommand()
     );
     await within(shown, 10_000, "the Launcher's list");

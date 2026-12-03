@@ -50,7 +50,7 @@ export const SAVER_PREFS = {
 };
 
 /** The Settings section Battery Saver's choice is in. */
-const SETTINGS_PANE = "paneSync-batterySaver";
+const SETTINGS_PANE = "general-batterySaver";
 
 /**
  * @param {string} mode {@link MODE_PREF}'s value.

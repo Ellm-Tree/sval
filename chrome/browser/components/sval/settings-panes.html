@@ -3,422 +3,146 @@
    - Copyright 2026 Ellm Tree, Inc. -->
 
 <!--
-  Sval's settings panes (spec §10.8). `settings-pane.js` moves each
-  `data-sval-pane` section into the matching category container it made in
-  `about:preferences`, and `settings.js` and each pane's `settings-*.js` run
-  them. This file is markup only: it is never loaded as a page.
+  Sval's sections of Settings that are drawn from markup (spec §10.8).
+  `settings-page.mjs` puts each `data-sval-pane` section where
+  `settings-panes-config.mjs` names it, and each section's
+  `settings-*.js` runs them. This file is markup only: it is never
+  loaded as a page.
 
   Copy is short and specific: a heading, at most one line under it, and the
   control. What a control does is its label.
 -->
 <html>
   <body>
-    <!-- Privacy and protection is Firefox's Privacy and security category,
-         renamed. Each of these sections joins it beside
-         Firefox's groups, where `settings-pane.js`' SECTIONS puts it. The
-         blocking card is `SvalBlocking`'s; the fingerprinting controls are
-         Gecko prefs, through `SvalFingerprinting` (protections spec §1.5
-         and §3.3). -->
-    <section data-sval-pane="svalBlocking" class="sval-settings">
-      <section
-        id="sval-blocking"
-        class="sval-card"
-        aria-labelledby="sval-blocking-heading"
+    <!-- The Ad and tracker blocking section's parts, which the section
+         `settings-blocking.js` declares holds as rows: the level, the lists,
+         the allowed domains and, in its Advanced, My filters. -->
+    <div data-sval-part="svalBlockingLevel" class="sval-blocking-level">
+      <span id="sval-blocking-level-label" class="sval-lead">Level</span>
+      <sval-choice
+        id="sval-blocking-level"
+        name="sval-blocking-level"
+        look="segments"
+        aria-labelledby="sval-blocking-level-label"
+        aria-describedby="sval-blocking-level-desc"
       >
-        <h2 id="sval-blocking-heading">Ad and tracker blocking</h2>
-        <p class="sval-agents-note">
-          Sval blocks ads and trackers with filter lists. Changes take effect
-          the next time a page loads.
-        </p>
-        <div class="sval-blocking-level">
-          <span id="sval-blocking-level-label" class="sval-lead">Level</span>
-          <sval-choice
-            id="sval-blocking-level"
-            name="sval-blocking-level"
-            look="segments"
-            aria-labelledby="sval-blocking-level-label"
-            aria-describedby="sval-blocking-level-desc"
-          >
-            <sval-choice-option value="off" data-sval-key="level:off"
-              >No Blocking</sval-choice-option
-            >
-            <sval-choice-option value="balanced" data-sval-key="level:balanced"
-              >Balanced Blocking</sval-choice-option
-            >
-            <sval-choice-option value="strict" data-sval-key="level:strict"
-              >Strict Blocking</sval-choice-option
-            >
-            <sval-choice-option value="custom" data-sval-key="level:custom"
-              >Custom</sval-choice-option
-            >
-          </sval-choice>
-          <p id="sval-blocking-level-desc" class="sval-agents-note"></p>
-        </div>
-        <div id="sval-blocking-lists" class="sval-blocking-section"></div>
-        <p id="sval-blocking-status" class="sval-agents-done" role="status"></p>
-        <div id="sval-allowed" class="sval-blocking-section"></div>
-        <p id="sval-allowed-status" class="sval-agents-done" role="status"></p>
-        <!-- What the lists above may do, and the user's own list beside
-             them, so they stay in the card they change. -->
-        <details id="sval-blocking-advanced" class="sval-advanced">
-          <summary class="sval-advanced-summary">
-            <span class="sval-advanced-label">Advanced</span>
-            <span
-              class="sval-glyph sval-glyph-chevron-down"
-              aria-hidden="true"
-            ></span>
-          </summary>
-          <div class="sval-advanced-body">
-            <!-- The user's own rules (`SvalBlocking`), one more list beside the
-             level's. Trusting them with trusted scriptlets asks first, as
-             trusting an added list does. -->
-            <div id="sval-my-filters" class="sval-blocking-section">
-              <div class="sval-blocking-head">
-                <h3>My filters</h3>
-              </div>
-              <p id="sval-my-filters-note" class="sval-agents-note"></p>
-              <sval-field
-                id="sval-my-filters-text"
-                class="sval-agent-add-input"
-                multiline=""
-                size="compact"
-                mono=""
-                rows="6"
-                spellcheck="false"
-                aria-label="My filters"
-                placeholder="One rule per line, like ||ads.example.com^ or example.com##.banner"
-              ></sval-field>
-              <div class="sval-code-row">
-                <sval-button
-                  id="sval-my-filters-save"
-                  class="sval-agent-small"
-                  type="primary"
-                >
-                  Save
-                </sval-button>
-              </div>
-              <p
-                id="sval-my-filters-status"
-                class="sval-status-line"
-                role="status"
-                aria-live="polite"
-              ></p>
-              <label class="sval-switch-row">
-                <span class="sval-lead"
-                  >Let My filters use trusted scriptlets</span
-                >
-                <sval-switch id="sval-my-filters-trusted"></sval-switch>
-              </label>
-            </div>
-            <!-- Page rules (`SvalPageRules`): on by default, off here. -->
-            <label class="sval-switch-row">
-              <span class="sval-lead"
-                >Hide page elements and apply site fixes from the lists</span
-              >
-              <sval-switch id="sval-page-rules"></sval-switch>
-            </label>
-            <!-- Trusted scriptlets (`SvalBlocking`): on by default, off here. -->
-            <label class="sval-switch-row">
-              <span class="sval-lead"
-                >Use trusted scriptlets from uBlock Origin's lists and the lists
-                you trust</span
-              >
-              <sval-switch id="sval-trusted-scriptlets"></sval-switch>
-            </label>
-          </div>
-        </details>
-      </section>
+        <sval-choice-option value="off" data-sval-key="level:off"
+          >No Blocking</sval-choice-option
+        >
+        <sval-choice-option value="balanced" data-sval-key="level:balanced"
+          >Balanced Blocking</sval-choice-option
+        >
+        <sval-choice-option value="strict" data-sval-key="level:strict"
+          >Strict Blocking</sval-choice-option
+        >
+        <sval-choice-option value="custom" data-sval-key="level:custom"
+          >Custom</sval-choice-option
+        >
+      </sval-choice>
+      <p id="sval-blocking-level-desc" class="sval-note"></p>
+    </div>
+    <div data-sval-part="svalBlockingLists" class="sval-blocking-section">
+      <div id="sval-blocking-lists" class="sval-blocking-section"></div>
+      <p
+        id="sval-blocking-status"
+        class="sval-status-line"
+        role="status"
+        aria-live="polite"
+      ></p>
+    </div>
+    <div data-sval-part="svalAllowedDomains" class="sval-blocking-section">
+      <div id="sval-allowed" class="sval-blocking-section"></div>
+      <p
+        id="sval-allowed-status"
+        class="sval-status-line"
+        role="status"
+        aria-live="polite"
+      ></p>
+    </div>
+    <!-- The user's own rules (`SvalBlocking`), one more list beside the
+         level's. -->
+    <div
+      data-sval-part="svalMyFilters"
+      id="sval-my-filters"
+      class="sval-blocking-section"
+    >
+      <div class="sval-blocking-head">
+        <h3>My filters</h3>
+      </div>
+      <p id="sval-my-filters-note" class="sval-note"></p>
+      <sval-field
+        id="sval-my-filters-text"
+        class="sval-add-input"
+        multiline=""
+        size="compact"
+        mono=""
+        rows="6"
+        spellcheck="false"
+        aria-label="My filters"
+        placeholder="One rule per line, like ||ads.example.com^ or example.com##.banner"
+      ></sval-field>
+      <div class="sval-code-row">
+        <sval-button id="sval-my-filters-save" size="small" type="primary">
+          Save
+        </sval-button>
+      </div>
+      <p
+        id="sval-my-filters-status"
+        class="sval-status-line"
+        role="status"
+        aria-live="polite"
+      ></p>
+    </div>
 
-      <!-- Leaving Custom for a curated level replaces the custom set, and
-           trusting a list hands its publisher every site, so both confirm,
-           as unpairing does. So do resetting a site that has hidden
-           elements, which deletes its lines from My filters, forgetting a
-           site, and clearing a site's data everywhere, which signs the person
-           out; those show the tile, and the first two a well under the body.
-           The button between Cancel and the confirmation shows only when
-           allowing a synced trusted list, to allow it untrusted. -->
-      <dialog
-        id="sval-blocking-dialog"
-        aria-labelledby="sval-blocking-dialog-title"
-        aria-describedby="sval-blocking-dialog-body sval-blocking-dialog-more"
-      >
-        <sval-dialog id="sval-blocking-dialog-card">
-          <h2 slot="title" id="sval-blocking-dialog-title"></h2>
-          <p slot="body" id="sval-blocking-dialog-body"></p>
-          <div id="sval-blocking-dialog-more" hidden="hidden"></div>
-          <sval-button
-            slot="actions"
-            id="sval-blocking-dialog-cancel"
-            data-button="cancel"
-            autofocus="autofocus"
-          >
-            Cancel
-          </sval-button>
-          <sval-button
-            slot="actions"
-            id="sval-blocking-dialog-alt"
-            data-button="alt"
-            hidden="hidden"
-          ></sval-button>
-          <sval-button
-            slot="actions"
-            id="sval-blocking-dialog-confirm"
-            data-button="ok"
-            type="primary"
-          ></sval-button>
-        </sval-dialog>
-      </dialog>
-    </section>
-
-    <!-- Cookies and site data, drawn by Firefox's `setting-group` from the
+    <!-- Cookies and site data, drawn by `sval-settings-section` from the
          config `settings-cookies.js` registers. -->
     <section data-sval-pane="svalCookies" class="sval-settings">
-      <setting-group groupid="svalCookies"></setting-group>
+      <sval-settings-section group-id="svalCookies"></sval-settings-section>
     </section>
 
-    <section data-sval-pane="svalFingerprinting" class="sval-settings">
-      <section
-        id="sval-fp"
-        class="sval-card sval-fp-card"
-        aria-labelledby="sval-fp-heading"
-      >
-        <h2 id="sval-fp-heading">Fingerprinting</h2>
-        <p class="sval-agents-note">
-          These settings control what sites can learn about your browser and
-          device. Sval's defaults make you look like other Sval users and rarely
-          break sites. Changes take effect the next time a page loads.
-        </p>
-        <!-- Firefox's own switches for fingerprinting protection, as
-             `SvalTrackingSettings` writes them. -->
-        <label class="sval-switch-row">
-          <span class="sval-lead">Fingerprinting protection</span>
-          <sval-select id="sval-fp-windows" class="sval-agent-select">
-            <option value="all">In every window</option>
-            <option value="private">Only in private windows</option>
-            <option value="off">Off</option>
-          </sval-select>
-        </label>
-
-        <div class="sval-fp-strict">
-          <label for="sval-fp-strict" class="sval-fp-strict-words">
-            <span id="sval-fp-strict-title" class="sval-fp-strict-title"
-              >Strict fingerprinting protection</span
-            >
-            <span
-              id="sval-fp-strict-status"
-              class="sval-fp-strict-status"
-            ></span>
-          </label>
-          <!-- Mixed while some strict items are on. -->
-          <sval-switch
-            id="sval-fp-strict"
-            aria-labelledby="sval-fp-strict-title"
-            aria-describedby="sval-fp-strict-status"
-          ></sval-switch>
-        </div>
-
-        <div class="sval-fp-toolbar">
-          <span class="sval-fp-spacer"></span>
-          <sval-button id="sval-fp-restore">
-            Restore Sval's defaults
-          </sval-button>
-        </div>
-
-        <p id="sval-fp-message" class="sval-agents-done" role="status"></p>
-
-        <div id="sval-fp-groups" class="sval-fp-groups"></div>
-
-        <!-- Each group's own switches, which Strict and Restore above set
-             too, so they stay in this card. -->
-        <details id="sval-fp-advanced" class="sval-advanced">
-          <summary class="sval-advanced-summary">
-            <span class="sval-advanced-label">Advanced</span>
-            <span
-              id="sval-fp-advanced-changed"
-              class="sval-advanced-note"
-            ></span>
-            <span
-              class="sval-glyph sval-glyph-chevron-down"
-              aria-hidden="true"
-            ></span>
-          </summary>
-          <div
-            id="sval-fp-items"
-            class="sval-advanced-body sval-fp-groups"
-          ></div>
-        </details>
-      </section>
-    </section>
-
-    <section data-sval-pane="svalSignals" class="sval-settings">
-      <!-- What Sval tells sites: a group of `SvalFingerprinting`'s, drawn by
-           `settings-fingerprinting.js` in a card of its own. -->
-      <section
-        id="sval-signals"
-        class="sval-card"
-        aria-labelledby="sval-signals-heading"
-      >
-        <h2 id="sval-signals-heading">Privacy signals</h2>
-        <div id="sval-signals-list" class="sval-fp-groups"></div>
-        <details id="sval-signals-advanced" class="sval-advanced">
-          <summary class="sval-advanced-summary">
-            <span class="sval-advanced-label">Advanced</span>
-            <span
-              class="sval-glyph sval-glyph-chevron-down"
-              aria-hidden="true"
-            ></span>
-          </summary>
-          <div
-            id="sval-signals-advanced-list"
-            class="sval-advanced-body sval-fp-groups"
-          ></div>
-        </details>
-      </section>
-    </section>
+    <!-- The Fingerprinting section's status line, a part of the section
+         `settings-fingerprinting.js` declares, under Restore. -->
+    <div data-sval-part="svalFpMessage">
+      <p
+        id="sval-fp-message"
+        class="sval-status-line"
+        role="status"
+        aria-live="polite"
+      ></p>
+    </div>
 
     <section data-sval-pane="svalSecureDns" class="sval-settings">
-      <!-- Secure DNS, drawn by Firefox's `setting-group` from the config
+      <!-- Secure DNS, drawn by `sval-settings-section` from the config
            `settings-secure-dns.js` registers. One choice for every site. -->
-      <setting-group groupid="svalSecureDns"></setting-group>
-    </section>
-
-    <section data-sval-pane="svalBreaches" class="sval-settings">
-      <!-- Breach warnings: the protection panel's breach card. -->
-      <section
-        id="sval-breaches"
-        class="sval-card"
-        aria-labelledby="sval-breaches-heading"
-      >
-        <h2 id="sval-breaches-heading">Data breach warnings</h2>
-        <label class="sval-switch-row">
-          <span class="sval-lead"
-            >Warn about sites with a data breach in the last year</span
-          >
-          <sval-switch
-            id="sval-breach-warnings"
-            aria-describedby="sval-breaches-note"
-          ></sval-switch>
-        </label>
-        <p id="sval-breaches-note" class="sval-agents-note">
-          Sval checks sites against Have I Been Pwned's list of breaches,
-          downloaded from Mozilla. When this is off, Sval doesn't download the
-          list.
-        </p>
-      </section>
-    </section>
-
-    <!-- Gecko's `dom.webnotifications.privateBrowsing.enabled`, which Sval
-         ships off: a notification is shown by the system, outside the private
-         window. -->
-    <section data-sval-pane="svalPrivateWindows" class="sval-settings">
-      <section
-        id="sval-private-windows"
-        class="sval-card"
-        aria-labelledby="sval-private-windows-heading"
-      >
-        <h2 id="sval-private-windows-heading">Private windows</h2>
-        <label class="sval-switch-row">
-          <span class="sval-lead"
-            >Show website notifications from private windows</span
-          >
-          <sval-switch id="sval-private-notifications"></sval-switch>
-        </label>
-        <label class="sval-switch-row">
-          <span class="sval-lead"
-            >Delete files downloaded in a private window when that window
-            closes</span
-          >
-          <sval-switch id="sval-private-delete-downloads"></sval-switch>
-        </label>
-      </section>
+      <sval-settings-section group-id="svalSecureDns"></sval-settings-section>
     </section>
 
     <!-- Sites: the defaults every site gets, then every site
          with a choice, each leading to its own page. -->
-    <section data-sval-pane="svalSites" class="sval-settings">
-      <header class="sval-pane-head">
-        <h1 class="sval-pane-title" tabindex="-1">Sites</h1>
-      </header>
-
-      <!-- A site's page (site page spec), drawn by `settings-site-page.js`.
-           While it shows, the pane's other contents are hidden. -->
+    <!-- A site's page (site page spec), drawn by `settings-site-page.js`,
+         which puts its head first. While it shows, the category's other
+         sections are hidden. -->
+    <section data-sval-pane="svalSitePage" class="sval-settings">
       <section
         id="sval-site-page"
         class="sval-site-page"
         aria-labelledby="sval-site-title"
         hidden="hidden"
       >
-        <div class="sval-site-nav">
-          <button
-            id="sval-site-back"
-            class="sval-site-back"
-            type="button"
-            aria-label="Back to Sites"
-            title="Back to Sites"
-          >
-            <span
-              class="sval-glyph sval-glyph-sc-back"
-              aria-hidden="true"
-            ></span>
-          </button>
-          <nav
-            id="sval-site-crumbs"
-            class="sval-site-crumbs"
-            aria-label="Breadcrumb"
-          >
-            <a href="#svalSites" data-crumb="sites">Sites</a>
-            <span aria-hidden="true">›</span>
-          </nav>
-        </div>
-        <header class="sval-site-head">
-          <span id="sval-site-icon" class="sval-site-icon"></span>
-          <h1 id="sval-site-title" class="sval-site-title" tabindex="-1"></h1>
-          <!-- Holds Add a host while the page has no "Choices for" select
-               (host-scoped rules spec §5). -->
-          <moz-button
-            id="sval-site-more"
-            class="sval-site-more"
-            type="icon ghost"
-            iconsrc="chrome://global/skin/icons/more.svg"
-            aria-label="More for this site"
-            title="More"
-            aria-haspopup="menu"
-            hidden="hidden"
-          ></moz-button>
-          <panel-list id="sval-site-more-menu">
-            <panel-item id="sval-site-add-host">Add an address…</panel-item>
-          </panel-list>
-        </header>
         <div id="sval-site-scope" class="sval-site-scope" hidden="hidden"></div>
         <p id="sval-site-nothing" class="sval-site-nothing" hidden="hidden"></p>
-        <div
-          id="sval-site-note"
-          class="sval-site-note"
-          role="note"
-          hidden="hidden"
-        >
-          <p class="sval-site-note-title">
-            Changes here last until this private window closes
-          </p>
-          <p>
-            You can change only Protections and Video and audio. Everything else
-            is read-only.
-          </p>
-        </div>
-        <div
-          id="sval-site-alert"
-          class="sval-site-alert"
-          role="alert"
-          hidden="hidden"
-        ></div>
+        <div id="sval-site-notices"></div>
         <div id="sval-site-cards" class="sval-site-cards"></div>
-        <p id="sval-site-status" class="sval-visually-hidden" role="status"></p>
+        <p
+          id="sval-site-status"
+          class="sval-status-line sval-visually-hidden"
+          role="status"
+          aria-live="polite"
+        ></p>
       </section>
+    </section>
 
-      <!-- Drawn by Firefox's `setting-group` from the config
-           `settings-site-defaults.js` registers. -->
-      <setting-group groupid="svalSiteDefaults"></setting-group>
-
+    <section data-sval-pane="svalSites" class="sval-settings">
       <!-- One row per site with a choice: in `SvalSiteProtections`, a
            JavaScript rule, a permission or a line in My filters
            (protections spec §2.3 and §4.3), with a row under it for each
@@ -431,36 +155,32 @@
         aria-labelledby="sval-sites-heading"
       >
         <h2 id="sval-sites-heading">Your sites</h2>
-        <p id="sval-sites-sync" class="sval-agents-note">
-          These are your choices for each site, including the ones you made with
-          the protection button in the address bar. They sync to all your
-          devices.
-        </p>
+        <div id="sval-sites-private"></div>
         <div id="sval-sites-tools"></div>
         <p
           id="sval-sites-found"
-          class="sval-agents-note sval-sites-found"
+          class="sval-status-line sval-sites-found"
           role="status"
+          aria-live="polite"
         ></p>
         <div id="sval-sites-body"></div>
-        <p id="sval-sites-status" class="sval-agents-done" role="status"></p>
+        <p
+          id="sval-sites-status"
+          class="sval-status-line"
+          role="status"
+          aria-live="polite"
+        ></p>
       </section>
     </section>
 
     <section data-sval-pane="svalSync" class="sval-settings">
-      <!-- `tabindex="-1"` so the page can land here without putting the caret
-           in a control. A negative index makes a focus target that Tab skips. -->
-      <h1 id="sval-settings-heading" class="sval-pane-title" tabindex="-1">
-        Sync and devices
-      </h1>
-
       <!-- This device's sync: its state, the folder it syncs through, and
            what can be done about either, all drawn from one
            `SvalPanelModel.syncPage` (messages spec §3). The folder is
            device-local: it never syncs, because it cannot sync through the
            thing it configures (spec §5.6). The choice itself belongs to the
            panel, which owns the engine. Every button carries the
-           `data-command` `SvalSettings.runSyncCommand` runs. -->
+           `data-command` `SvalStorageSettings.runSyncCommand` runs. -->
       <section
         class="sval-card"
         id="sval-storage"
@@ -592,7 +312,7 @@
           class="sval-backup-missing"
           hidden="hidden"
         >
-          <p class="sval-meta">You haven't saved a backup of your sync key.</p>
+          <p class="sval-note">You haven't saved a backup of your sync key.</p>
           <sval-button data-command="saveBackup">Save a backup…</sval-button>
         </div>
 
@@ -609,35 +329,6 @@
             class="sval-result-actions"
           ></div>
         </div>
-
-        <!-- Stopping always confirms, as removing an extension does. -->
-        <dialog
-          id="sval-stop-dialog"
-          aria-labelledby="sval-stop-dialog-title"
-          aria-describedby="sval-stop-dialog-body"
-        >
-          <sval-dialog>
-            <!-- Named for the folder in use (`SvalPanelModel.syncPage`). -->
-            <h2 slot="title" id="sval-stop-dialog-title"></h2>
-            <p slot="body" id="sval-stop-dialog-body"></p>
-            <sval-button
-              slot="actions"
-              id="sval-stop-dialog-cancel"
-              data-button="cancel"
-              autofocus="autofocus"
-            >
-              Cancel
-            </sval-button>
-            <sval-button
-              slot="actions"
-              id="sval-stop-dialog-confirm"
-              data-button="ok"
-              type="danger"
-            >
-              Stop syncing
-            </sval-button>
-          </sval-dialog>
-        </dialog>
 
         <!-- Change…: the three ways to sync. The way in use opens filled in
              with the folder in use. -->
@@ -706,23 +397,28 @@
               </div>
               <!-- `tabindex`: the folders are buttons, so the list takes no
                    Tab stop of its own when it scrolls. -->
-              <ul
+              <sval-list
                 id="sval-dropbox-folders"
                 class="sval-dropbox-folders"
                 aria-labelledby="sval-dropbox-place"
                 tabindex="-1"
-              ></ul>
+              ></sval-list>
+              <div id="sval-dropbox-empty"></div>
               <p
                 id="sval-dropbox-status"
-                class="sval-dropbox-status"
+                class="sval-status-line"
                 role="status"
+                aria-live="polite"
               ></p>
-              <moz-message-bar
+              <div
                 id="sval-dropbox-keychain"
-                class="sval-smb-note"
-                type="warning"
+                class="sval-notice"
+                data-tone="warn"
+                role="alert"
                 hidden="hidden"
-              ></moz-message-bar>
+              >
+                <p class="sval-keychain-note"></p>
+              </div>
             </div>
             <sval-button
               slot="actions"
@@ -755,7 +451,7 @@
                 Connect to an SMB server
               </h2>
               <div class="sval-smb-fields">
-                <label class="sval-step-label" for="sval-server-host"
+                <label class="sval-field-label" for="sval-server-host"
                   >Server address</label
                 >
                 <sval-field
@@ -765,7 +461,7 @@
                   autocomplete="off"
                   placeholder="nas.local"
                 ></sval-field>
-                <label class="sval-step-label" for="sval-server-share"
+                <label class="sval-field-label" for="sval-server-share"
                   >Share</label
                 >
                 <sval-field
@@ -775,7 +471,7 @@
                   autocomplete="off"
                   placeholder="Shared"
                 ></sval-field>
-                <label class="sval-step-label" for="sval-server-folder"
+                <label class="sval-field-label" for="sval-server-folder"
                   >Folder in the share (optional)</label
                 >
                 <sval-field
@@ -784,7 +480,7 @@
                   autocomplete="off"
                   placeholder="Sval"
                 ></sval-field>
-                <label class="sval-step-label" for="sval-server-user"
+                <label class="sval-field-label" for="sval-server-user"
                   >Username</label
                 >
                 <sval-field
@@ -792,7 +488,7 @@
                   spellcheck="false"
                   autocomplete="off"
                 ></sval-field>
-                <label class="sval-step-label" for="sval-server-password"
+                <label class="sval-field-label" for="sval-server-password"
                   >Password</label
                 >
                 <sval-field
@@ -800,12 +496,15 @@
                   type="password"
                   autocomplete="off"
                 ></sval-field>
-                <moz-message-bar
+                <div
                   id="sval-smb-keychain"
-                  class="sval-smb-note"
-                  type="warning"
+                  class="sval-notice"
+                  data-tone="warn"
+                  role="alert"
                   hidden="hidden"
-                ></moz-message-bar>
+                >
+                  <p class="sval-keychain-note"></p>
+                </div>
               </div>
               <sval-button
                 slot="actions"
@@ -814,10 +513,11 @@
               >
                 Cancel
               </sval-button>
+              <!-- No `data-button`: the dialog closes from the form's
+                   submit, once the server's address reads as one. -->
               <sval-button
                 slot="actions"
                 id="sval-server-connect"
-                data-button="ok"
                 type="primary"
                 submit="submit"
               >
@@ -827,692 +527,159 @@
           </form>
         </dialog>
       </section>
+    </section>
 
-      <!--
-        This device's name, the other devices', and giving another device the
-        key to the folder (spec §6.7) as a guided flow, one step at a time.
-        `data-path` on the wrapper says whether Add a device shows: "" none,
-        "offer" its steps; `data-step` on each step says which one.
-      -->
-      <div id="sval-devices" class="sval-devices" data-path="">
-        <section
-          id="sval-this-device"
-          class="sval-card"
-          aria-labelledby="sval-devices-heading"
-        >
-          <h2 id="sval-devices-heading">Devices</h2>
-          <!-- Other devices show the name beside the agent workspaces that
-               came from this one. Device-local, and published by this
-               device alone. -->
-          <label class="sval-step-label" for="sval-device-name">
-            Device name
-          </label>
-          <sval-field
-            id="sval-device-name"
-            size="code"
-            maxlength="64"
-            spellcheck="false"
-            autocomplete="off"
-            aria-describedby="sval-device-name-detail"
-          ></sval-field>
-          <p id="sval-device-name-detail" class="sval-meta">
-            Other devices show the device name next to agent Workspaces.
-          </p>
+    <!-- The Devices section's own parts (`settings-devices.js` declares
+         the section). The names every other device publishes (history-sync
+         spec §3.1), under the section's Other devices heading. -->
+    <div data-sval-part="svalOtherDevicesList">
+      <sval-list
+        id="sval-device-list"
+        class="sval-device-list"
+        aria-labelledby="sval-setting-svalOtherDevices-label"
+      ></sval-list>
+      <div id="sval-device-empty"></div>
+    </div>
 
-          <!-- The names every device publishes (history-sync spec §3.1). -->
-          <div id="sval-device-others" class="sval-card-group" hidden="hidden">
-            <h3 id="sval-device-others-heading" class="sval-step-label">
-              Other devices
-            </h3>
-            <ul
-              id="sval-device-list"
-              class="sval-device-list"
-              aria-labelledby="sval-device-others-heading"
-            ></ul>
-          </div>
-
-          <!-- Offered on a device that syncs: only it holds a key to give. -->
-          <div id="sval-pairing-start" class="sval-card-group" hidden="hidden">
-            <p id="sval-offer-folder" class="sval-lead"></p>
-            <div class="sval-actions">
-              <sval-button
-                id="sval-pairing-open"
-                aria-expanded="false"
-                aria-controls="sval-path-offer-steps"
-              >
-                Add a device…
-              </sval-button>
-            </div>
-          </div>
-
-          <!-- This device offers its key: the code, at once. -->
-          <div
-            id="sval-path-offer-steps"
-            class="sval-card-group sval-flow"
-            role="group"
-            hidden="hidden"
-            aria-labelledby="sval-offer-heading"
+    <!--
+      Giving another device the key to the folder (spec §6.7), as a guided
+      flow, one step at a time. `data-path` says whether Add a device shows:
+      "" none, "offer" its steps.
+    -->
+    <div
+      id="sval-devices"
+      class="sval-devices"
+      data-path=""
+      data-sval-part="svalAddDevice"
+    >
+      <!-- Offered on a device that syncs: only it holds a key to give. -->
+      <div id="sval-pairing-start" class="sval-card-group" hidden="hidden">
+        <p id="sval-offer-folder" class="sval-lead"></p>
+        <div class="sval-actions">
+          <sval-button
+            id="sval-pairing-open"
+            aria-expanded="false"
+            aria-controls="sval-path-offer-steps"
           >
-            <h3 id="sval-offer-heading">Add a device</h3>
-
-            <div id="sval-offer-live" hidden="hidden">
-              <p id="sval-offer-where" class="sval-lead"></p>
-              <div class="sval-code-row">
-                <!-- Read-only rather than static text: focusable, selectable with
-                     the keyboard, and read out as a value on request. -->
-                <sval-field
-                  id="sval-offer-code"
-                  size="code"
-                  readonly=""
-                  autoselect=""
-                  spellcheck="false"
-                  aria-label="One-time code"
-                ></sval-field>
-                <sval-button id="sval-offer-copy">Copy</sval-button>
-              </div>
-              <!-- `role="timer"` is a live region whose implicit `aria-live` is
-                   `off`: readable on demand, never announced each second. -->
-              <p
-                id="sval-offer-countdown"
-                class="sval-meta"
-                role="timer"
-                aria-live="off"
-              ></p>
-              <p class="sval-meta">
-                The code can take a few minutes to reach the new device. Keep
-                Settings open until the new device is syncing.
-              </p>
-              <p class="sval-warning">
-                Anyone with the code and the sync folder can read and change
-                your Workspaces.
-              </p>
-              <div class="sval-actions">
-                <sval-button id="sval-offer-withdraw">
-                  Cancel code
-                </sval-button>
-              </div>
-            </div>
-          </div>
-          <!-- Outside Add a device's code, so a code that was used, expired
-               or could not be shown is still said once the code is gone. -->
-          <p
-            id="sval-offer-status"
-            class="sval-status-line"
-            role="status"
-            aria-live="polite"
-          ></p>
-        </section>
+            Add a device…
+          </sval-button>
+        </div>
       </div>
 
-      <!-- The category's advanced settings: what a sync key that works can
-           do (key-storage spec, "Backup and recovery" and "Starting over
-           with a new sync key"). Shown on a device that syncs. -->
-      <details
-        id="sval-sync-advanced"
-        class="sval-advanced sval-advanced-card"
+      <!-- This device offers its key: the code, at once. -->
+      <div
+        id="sval-path-offer-steps"
+        class="sval-card-group sval-flow"
+        role="group"
         hidden="hidden"
+        aria-labelledby="sval-offer-heading"
       >
-        <summary class="sval-advanced-summary">
-          <span class="sval-advanced-label">Advanced</span>
-          <span
-            class="sval-glyph sval-glyph-chevron-down"
-            aria-hidden="true"
-          ></span>
-        </summary>
-        <div class="sval-advanced-body">
-          <section
-            id="sval-key"
-            class="sval-card-group"
-            aria-labelledby="sval-key-heading"
-          >
-            <h3 id="sval-key-heading">Sync key</h3>
-            <div class="sval-actions">
-              <sval-button id="sval-backup-save" data-command="saveBackup">
-                Save a backup…
-              </sval-button>
-              <sval-button id="sval-set-up-again" data-command="startOver">
-                Start over with a new sync key…
-              </sval-button>
-            </div>
-            <!-- Shown on a machine with no keyring, where the sync key is kept
-                 in the profile (key-storage spec, "What each system store
-                 does to sval"). -->
-            <p id="sval-storage-keyring" class="sval-meta" hidden="hidden">
-              This computer has no keyring. Sval keeps the sync key in the Sval
-              profile.
-            </p>
-          </section>
-        </div>
-      </details>
-    </section>
+        <h3 id="sval-offer-heading">Add a device</h3>
 
-    <!-- Joins Firefox's Home category, Workspaces, after its home page
-         group. -->
-    <section data-sval-pane="svalHomeFavorites" class="sval-settings">
-      <section class="sval-card" aria-labelledby="sval-home-heading">
-        <h2 id="sval-home-heading">Home page</h2>
-        <!-- `SvalHomePage.HOME_FAVORITES_PREF`; the home page's own switch
-             writes the same pref. -->
-        <label class="sval-switch-row">
-          <span class="sval-lead">Show Pins on the home page</span>
-          <sval-switch id="sval-home-favorites"></sval-switch>
-        </label>
+        <div id="sval-offer-live" hidden="hidden">
+          <p id="sval-offer-where" class="sval-lead"></p>
+          <div class="sval-code-row">
+            <!-- Read-only rather than static text: focusable, selectable with
+                     the keyboard, and read out as a value on request. -->
+            <sval-field
+              id="sval-offer-code"
+              size="code"
+              readonly=""
+              autoselect=""
+              spellcheck="false"
+              aria-label="One-time code"
+            ></sval-field>
+            <sval-button id="sval-offer-copy">Copy</sval-button>
+          </div>
+          <!-- `role="timer"` is a live region whose implicit `aria-live` is
+                   `off`: readable on demand, never announced each second. -->
+          <p
+            id="sval-offer-countdown"
+            class="sval-note"
+            role="timer"
+            aria-live="off"
+          ></p>
+          <p class="sval-note">
+            The code can take a few minutes to reach the new device. Keep
+            Settings open until the new device is syncing.
+          </p>
+          <div class="sval-notice" data-tone="warn" role="alert">
+            <p>
+              Anyone with the code and the sync folder can read and change your
+              Workspaces.
+            </p>
+          </div>
+          <div class="sval-actions">
+            <sval-button id="sval-offer-withdraw"> Cancel code </sval-button>
+          </div>
+        </div>
+      </div>
+      <!-- Outside Add a device's code, so a code that was used, expired
+               or could not be shown is still said once the code is gone. -->
+      <p
+        id="sval-offer-status"
+        class="sval-status-line"
+        role="status"
+        aria-live="polite"
+      ></p>
+    </div>
+
+    <!-- In Sync and devices' Advanced: what a sync key that works can do
+         (key-storage spec, "Backup and recovery" and "Starting over with a
+         new sync key"). The Advanced shows on a device that syncs. -->
+    <section data-sval-pane="svalSyncKey" class="sval-settings">
+      <section
+        id="sval-key"
+        class="sval-card"
+        aria-labelledby="sval-key-heading"
+      >
+        <h2 id="sval-key-heading">Sync key</h2>
+        <div class="sval-actions">
+          <sval-button id="sval-backup-save" data-command="saveBackup">
+            Save a backup…
+          </sval-button>
+          <sval-button id="sval-set-up-again" data-command="startOver">
+            Start over with a new sync key…
+          </sval-button>
+        </div>
+        <!-- Shown on a machine with no keyring, where the sync key is kept
+             in the profile (key-storage spec, "What each system store does
+             to sval"). -->
+        <p id="sval-storage-keyring" class="sval-note" hidden="hidden">
+          This computer has no keyring. Sval keeps the sync key in the Sval
+          profile.
+        </p>
       </section>
     </section>
 
-    <!-- Joins Firefox's Home category, Workspaces, before pins: archiving
-         idle tabs, drawn by Firefox's `setting-group` from the
+    <!-- Workspaces' archiving of idle tabs, drawn by `sval-settings-section` from the
          config `settings-archive.js` registers. -->
     <section data-sval-pane="svalTabArchive" class="sval-settings">
-      <setting-group groupid="svalTabArchive"></setting-group>
+      <sval-settings-section group-id="svalTabArchive"></sval-settings-section>
     </section>
 
-    <!-- Joins Firefox's General category after its default-browser group,
-         drawn by Firefox's `setting-group` from the config
+    <!-- General's warnings, drawn by `sval-settings-section` from the config
          `settings-warnings.js` registers. -->
     <section data-sval-pane="svalWarnings" class="sval-settings">
-      <setting-group groupid="svalWarnings"></setting-group>
+      <sval-settings-section group-id="svalWarnings"></sval-settings-section>
     </section>
 
-    <!-- Joins Firefox's General category after Warnings, drawn by Firefox's
-         `setting-group` from the config `settings-battery-saver.js`
+    <!-- General's Battery Saver, drawn by `sval-settings-section` from the config `settings-battery-saver.js`
          registers. -->
     <section data-sval-pane="svalBatterySaver" class="sval-settings">
-      <setting-group groupid="svalBatterySaver"></setting-group>
+      <sval-settings-section
+        group-id="svalBatterySaver"
+      ></sval-settings-section>
     </section>
 
-    <!-- Joins Firefox's Home category, Workspaces, before its import and
-         export group: pins belong to a workspace. -->
-    <section data-sval-pane="svalPins" class="sval-settings">
-      <!-- Pins (pins spec §4): how many lines of them the panel shows,
-           `SvalPinsModel`'s pref. -->
-      <section class="sval-card" aria-labelledby="sval-pins-heading">
-        <h2 id="sval-pins-heading">Pins</h2>
-        <label class="sval-switch-row">
-          <span class="sval-lead">Rows of pins to show</span>
-          <sval-select id="sval-pins-lines" class="sval-agent-select">
-            <option value="1">1</option>
-            <option value="2">2</option>
-            <option value="3">3</option>
-            <option value="4">4</option>
-            <option value="6">6</option>
-            <option value="8">8</option>
-          </sval-select>
-        </label>
-      </section>
-    </section>
-
-    <!-- Joins Firefox's own Appearance category, at its top: one card for
-         how the Workspace panel looks and behaves. Where it sits, its tab
-         previews, the hidden panel's edge, and the Workspace switcher at its
-         top (`SvalPanelModel.SWITCHER_PREF` and the strip's prefs, whose
-         previews `SvalAppearanceSettings._initSwitcher` draws). Each choice
-         applies as it is made. -->
-    <section data-sval-pane="svalPanelSide" class="sval-settings">
-      <section class="sval-card" aria-labelledby="sval-workspace-look-heading">
-        <h2 id="sval-workspace-look-heading">Workspace appearance</h2>
-        <!-- `SvalPanelToolbar.IN_PANEL_PREF`. -->
-        <h3 id="sval-toolbar-heading">Toolbar</h3>
-        <sval-choice
-          name="sval-toolbar"
-          look="cards"
-          class="sval-pick-cards"
-          aria-labelledby="sval-toolbar-heading"
-        >
-          <sval-choice-option value="above"
-            >Above the page<span slot="description"
-              >The address bar and its buttons sit in a row across the top of
-              the window.</span
-            ><span
-              slot="preview"
-              class="sval-pick-preview"
-              data-toolbar="above"
-              aria-hidden="true"
-              ><span class="sval-pv-header"></span
-              ><span class="sval-pv-side"></span></span
-          ></sval-choice-option>
-          <sval-choice-option value="panel"
-            >In the Workspace panel<span slot="description"
-              >The address bar and its buttons sit at the top of the Workspace
-              panel, and the page runs from the top of the window to the
-              bottom.</span
-            ><span
-              slot="preview"
-              class="sval-pick-preview"
-              data-toolbar="panel"
-              aria-hidden="true"
-              ><span class="sval-pv-side"
-                ><span class="sval-pv-rows"></span></span></span
-          ></sval-choice-option>
-        </sval-choice>
-        <h3 id="sval-side-heading">Workspace panel side</h3>
-        <sval-choice
-          name="sval-side"
-          look="segments"
-          aria-labelledby="sval-side-heading"
-        >
-          <sval-choice-option value="left">Left</sval-choice-option>
-          <sval-choice-option value="right">Right</sval-choice-option>
-        </sval-choice>
-        <p
-          id="sval-side-status"
-          class="sval-status-line"
-          role="status"
-          aria-live="polite"
-        ></p>
-        <h3 id="sval-panel-more-heading">
-          Tab previews and the hidden Workspace panel
-        </h3>
-        <!-- Firefox's tab hover preview, beside a tab's row
-             (`SvalTabHoverPreview`). -->
-        <label class="sval-switch-row">
-          <span class="sval-fp-words">
-            <span id="sval-hover-preview-label" class="sval-links-label"
-              >Show a preview when you point at a tab</span
-            >
-            <span id="sval-hover-preview-note" class="sval-agents-note"
-              >When you point at a tab, or move to it with the keyboard, Sval
-              shows the tab's title, its site, and a picture of its page next to
-              the Workspace panel.</span
-            >
-          </span>
-          <sval-switch
-            id="sval-hover-preview"
-            aria-labelledby="sval-hover-preview-label"
-            aria-describedby="sval-hover-preview-note"
-          ></sval-switch>
-        </label>
-        <!-- `SvalPanelReveal.REVEAL_PREF`. -->
-        <label class="sval-switch-row">
-          <span class="sval-fp-words">
-            <span id="sval-panel-reveal-label" class="sval-links-label"
-              >Show the hidden Workspace panel when you hold the pointer at the
-              edge of the window</span
-            >
-            <span id="sval-panel-reveal-note" class="sval-agents-note" hidden=""
-              >Holding the pointer at the edge is also how you reach the toolbar
-              with the mouse while the Workspace panel is hidden.</span
-            >
-          </span>
-          <sval-switch
-            id="sval-panel-reveal"
-            aria-labelledby="sval-panel-reveal-label"
-            aria-describedby="sval-panel-reveal-note"
-          ></sval-switch>
-        </label>
-        <h3 id="sval-switcher-heading">Workspace switcher</h3>
-        <sval-choice
-          name="sval-switcher"
-          look="cards"
-          class="sval-pick-cards"
-          aria-labelledby="sval-switcher-heading"
-        >
-          <sval-choice-option value="menu"
-            >Menu<span slot="description"
-              >A button above your tabs shows the Workspace you're in. Select it
-              to see a list of all your Workspaces.</span
-            ><span
-              slot="preview"
-              class="sval-pick-preview"
-              data-preview="menu"
-              aria-hidden="true"
-            ></span
-          ></sval-choice-option>
-          <sval-choice-option value="strip"
-            >Strip<span slot="description"
-              >Your Workspaces sit side by side in a row above your tabs.</span
-            ><span
-              slot="preview"
-              class="sval-pick-preview"
-              data-preview="strip"
-              aria-hidden="true"
-            ></span
-          ></sval-choice-option>
-        </sval-choice>
-        <div id="sval-strip-options" class="sval-strip-options" hidden="">
-          <h4 id="sval-strip-names-heading">The strip shows</h4>
-          <sval-choice
-            name="sval-strip-names"
-            look="cards"
-            class="sval-pick-cards"
-            aria-labelledby="sval-strip-names-heading"
-          >
-            <sval-choice-option value="all"
-              >Icons and names<span
-                slot="preview"
-                class="sval-pick-preview"
-                data-preview="all"
-                aria-hidden="true"
-              ></span
-            ></sval-choice-option>
-            <sval-choice-option value="current"
-              >Icons and the current Workspace's name<span
-                slot="preview"
-                class="sval-pick-preview"
-                data-preview="current"
-                aria-hidden="true"
-              ></span
-            ></sval-choice-option>
-            <sval-choice-option value="none"
-              >Icons only<span slot="description"
-                >Point at an icon to see its Workspace's name.</span
-              ><span
-                slot="preview"
-                class="sval-pick-preview"
-                data-preview="none"
-                aria-hidden="true"
-              ></span
-            ></sval-choice-option>
-          </sval-choice>
-          <div id="sval-strip-at-options" class="sval-strip-options">
-            <h4 id="sval-strip-at-heading">Where names show</h4>
-            <sval-choice
-              name="sval-strip-at"
-              look="cards"
-              class="sval-pick-cards"
-              aria-labelledby="sval-strip-at-heading"
-            >
-              <sval-choice-option value="below"
-                >Under the icon<span slot="description"
-                  >The strip is taller, and each name gets the same width.</span
-                ><span
-                  slot="preview"
-                  class="sval-pick-preview"
-                  data-preview="below"
-                  aria-hidden="true"
-                ></span
-              ></sval-choice-option>
-              <sval-choice-option value="beside"
-                >Next to the icon<span slot="description"
-                  >The strip is shorter, and a short name takes less room.</span
-                ><span
-                  slot="preview"
-                  class="sval-pick-preview"
-                  data-preview="beside"
-                  aria-hidden="true"
-                ></span
-              ></sval-choice-option>
-            </sval-choice>
-          </div>
-          <h4 id="sval-strip-wheel-heading">Scrolling over the strip</h4>
-          <sval-choice
-            name="sval-strip-wheel"
-            look="cards"
-            class="sval-pick-cards"
-            aria-labelledby="sval-strip-wheel-heading"
-          >
-            <sval-choice-option value="slide"
-              >Slides the strip<span slot="description"
-                >Click a Workspace to go to it. The strip slides back when you
-                move the pointer away.</span
-              ><span
-                slot="preview"
-                class="sval-pick-preview"
-                data-preview="slide"
-                aria-hidden="true"
-              ></span
-            ></sval-choice-option>
-            <sval-choice-option value="switch"
-              >Switches Workspaces<span slot="description"
-                >Turning the mouse wheel moves to the next or previous
-                Workspace, one at a time.</span
-              ><span
-                slot="preview"
-                class="sval-pick-preview"
-                data-preview="switch"
-                aria-hidden="true"
-              ></span
-            ></sval-choice-option>
-          </sval-choice>
-        </div>
-      </section>
-    </section>
-
-    <!-- Joins Firefox's own Appearance category, after Theme:
-         how the address bar shows where you are. -->
-    <section data-sval-pane="svalAddressBar" class="sval-settings">
-      <section class="sval-card" aria-labelledby="sval-urlbar-heading">
-        <h2 id="sval-urlbar-heading">Address bar</h2>
-        <p class="sval-agents-note">
-          Choose how much of a page's address you see in the address bar.
-        </p>
-        <sval-choice
-          name="sval-urlbar-display"
-          look="segments"
-          aria-labelledby="sval-urlbar-heading"
-        >
-          <sval-choice-option value="domain">Site name</sval-choice-option>
-          <sval-choice-option value="path">Site and path</sval-choice-option>
-          <sval-choice-option value="full">Full address</sval-choice-option>
-        </sval-choice>
-        <!-- An example page's address as the choice shows it
-             (`SvalAppearanceSettings._initAppearance`). -->
-        <div id="sval-urlbar-example" class="sval-urlbar-example">
-          <span class="sval-urlbar-host"></span
-          ><span class="sval-urlbar-tail"></span>
-        </div>
-      </section>
-      <!-- The site controls' pinnable buttons (`SvalSiteControls`): the same
-           pref as the site menu's pin buttons, and the same pin button. -->
-      <section
-        id="sval-address-pins"
-        class="sval-card"
-        aria-labelledby="sval-address-pins-heading"
-      >
-        <h2 id="sval-address-pins-heading">Pinned to the address bar</h2>
-        <p class="sval-agents-note">
-          Pinned buttons show on every site. You can also pin them from the site
-          menu.
-        </p>
-        <div class="sval-switch-row sval-address-pin">
-          <span class="sval-agent-tile"
-            ><span
-              class="sval-glyph sval-glyph-javascript"
-              aria-hidden="true"
-            ></span
-          ></span>
-          <span class="sval-agent-words">
-            <span class="sval-agent-label">JavaScript</span>
-            <span class="sval-agents-note"
-              >Turns JavaScript on or off for the site you're on, then reloads
-              the tab.</span
-            >
-          </span>
-          <button
-            id="sval-address-pin-javascript"
-            class="sval-address-pin-button"
-            type="button"
-            aria-pressed="false"
-            aria-label="Pin JavaScript to the address bar"
-          >
-            <span class="sval-glyph sval-glyph-pin" aria-hidden="true"></span>
-          </button>
-        </div>
-        <div class="sval-switch-row sval-address-pin">
-          <span class="sval-agent-tile"
-            ><span
-              class="sval-glyph sval-glyph-eraser"
-              aria-hidden="true"
-            ></span
-          ></span>
-          <span class="sval-agent-words">
-            <span class="sval-agent-label">Remove from this site</span>
-            <span class="sval-agents-note"
-              >Removes something from a site every time you visit, as a rule in
-              My filters.</span
-            >
-          </span>
-          <button
-            id="sval-address-pin-remove"
-            class="sval-address-pin-button"
-            type="button"
-            aria-pressed="false"
-            aria-label="Pin Remove from this site to the address bar"
-          >
-            <span class="sval-glyph sval-glyph-pin" aria-hidden="true"></span>
-          </button>
-        </div>
-        <div class="sval-switch-row sval-address-pin">
-          <span class="sval-agent-tile"
-            ><span
-              class="sval-glyph sval-glyph-scissors"
-              aria-hidden="true"
-            ></span
-          ></span>
-          <span class="sval-agent-words">
-            <span class="sval-agent-label">Snip</span>
-            <span class="sval-agents-note"
-              >Removes something from the open page until you reload.</span
-            >
-          </span>
-          <button
-            id="sval-address-pin-snip"
-            class="sval-address-pin-button"
-            type="button"
-            aria-pressed="false"
-            aria-label="Pin Snip to the address bar"
-          >
-            <span class="sval-glyph sval-glyph-pin" aria-hidden="true"></span>
-          </button>
-        </div>
-      </section>
-    </section>
-
-    <!-- Joins Firefox's own Appearance category, over the accessibility
-         groups it takes in, so that a person looking for Accessibility finds
-         them. -->
-    <section data-sval-pane="svalAccessibility" class="sval-settings">
-      <h2 class="sval-section-title">Accessibility</h2>
-    </section>
-
-    <!-- Joins Firefox's own About category, after its update settings: which
-         feed the updater reads. -->
-    <section data-sval-pane="svalUpdates" class="sval-settings">
-      <section
-        id="sval-release-candidates-card"
-        class="sval-card"
-        aria-labelledby="sval-release-candidates-heading"
-      >
-        <h2 id="sval-release-candidates-heading">Release candidates</h2>
-        <label class="sval-switch-row">
-          <span class="sval-lead">Receive release candidate updates</span>
-          <sval-switch
-            id="sval-release-candidates"
-            aria-describedby="sval-release-candidates-note"
-          ></sval-switch>
-        </label>
-        <p id="sval-release-candidates-note" class="sval-status-line">
-          Try each release before it ships. Regular releases still arrive either
-          way.
-        </p>
-      </section>
-    </section>
-
-    <!-- Joins the end of Firefox's own About category: its advanced
-         settings, how much sval writes to the browser console (`SvalLog`)
-         and about:config. -->
-    <section data-sval-pane="svalDiagnostics" class="sval-settings">
-      <details id="sval-about-advanced" class="sval-advanced">
-        <summary class="sval-advanced-summary">
-          <span class="sval-advanced-label">Advanced</span>
-          <span
-            class="sval-glyph sval-glyph-chevron-down"
-            aria-hidden="true"
-          ></span>
-        </summary>
-        <div class="sval-advanced-body">
-          <section class="sval-card" aria-labelledby="sval-loglevel-heading">
-            <h2 id="sval-loglevel-heading">Diagnostics log level</h2>
-            <p class="sval-lead">
-              Choose how much Sval writes to the browser console.
-            </p>
-            <sval-select
-              id="sval-loglevel"
-              class="sval-agent-select"
-              aria-labelledby="sval-loglevel-heading"
-            >
-              <option value="Off">Off</option>
-              <option value="Error">Errors</option>
-              <option value="Warn">Warnings</option>
-              <option value="Info">Info</option>
-              <option value="Debug">Debug</option>
-              <option value="All">Everything</option>
-            </sval-select>
-          </section>
-          <section class="sval-card" aria-labelledby="sval-advanced-heading">
-            <h2 id="sval-advanced-heading">Advanced preferences</h2>
-            <p class="sval-lead">
-              The about:config page lists every preference Sval reads, including
-              the ones these settings don't show. A wrong value can stop Sval
-              from working as it should.
-            </p>
-            <sval-button id="sval-advanced-open">
-              Open about:config
-            </sval-button>
-          </section>
-        </div>
-      </details>
-    </section>
-
-    <!-- Joins the end of Privacy and protection: its advanced settings.
-         Firefox's certificate and proxy groups are drawn by Firefox's
-         `setting-group` from Firefox's own configs. -->
-    <section data-sval-pane="svalPrivacyAdvanced" class="sval-settings">
-      <details id="sval-privacy-advanced" class="sval-advanced">
-        <summary class="sval-advanced-summary">
-          <span class="sval-advanced-label">Advanced</span>
-          <span
-            class="sval-glyph sval-glyph-chevron-down"
-            aria-hidden="true"
-          ></span>
-        </summary>
-        <div class="sval-advanced-body">
-          <!-- Firefox's tracking protection prefs (protections spec §3.3:
-               Sval's cards replace Enhanced Tracking Protection's pages, and
-               nothing they reached is lost). `settings-tracking.js` reads and
-               writes them from `SvalTrackingSettings`' `SWITCHES`. -->
-          <section
-            id="sval-tracking-more"
-            class="sval-card"
-            aria-labelledby="sval-tracking-more-heading"
-          >
-            <h2 id="sval-tracking-more-heading">More tracking protection</h2>
-            <label class="sval-switch-row">
-              <span class="sval-lead"
-                >Strip tracking parameters from the addresses you open</span
-              >
-              <sval-switch id="sval-query-stripping"></sval-switch>
-            </label>
-            <label class="sval-switch-row">
-              <span class="sval-lead">Block redirect tracking</span>
-              <sval-switch id="sval-bounce-tracking"></sval-switch>
-            </label>
-            <label class="sval-switch-row">
-              <span class="sval-lead"
-                >Never send a page's full address to the next site you go
-                to</span
-              >
-              <sval-switch id="sval-referrer-trim"></sval-switch>
-            </label>
-          </section>
-
-          <!-- `SvalFavorites.BOOKMARKLETS_PREF`. -->
-          <section
-            id="sval-bookmarklets-card"
-            class="sval-card"
-            aria-labelledby="sval-bookmarklets-heading"
-          >
-            <h2 id="sval-bookmarklets-heading">Bookmarklets</h2>
-            <label class="sval-switch-row">
-              <span class="sval-lead">Run bookmarklets from Favorites</span>
-              <sval-switch id="sval-bookmarklets"></sval-switch>
-            </label>
-          </section>
-          <setting-group groupid="certificates"></setting-group>
-          <setting-group groupid="networkProxy"></setting-group>
-        </div>
-      </details>
-    </section>
+    <!-- Appearance's Address bar section (`settings-appearance.js`
+         declares it): an example page's address as the choice shows it. -->
+    <div data-sval-part="svalUrlbarExample">
+      <div id="sval-urlbar-example" class="sval-urlbar-example">
+        <span class="sval-urlbar-host"></span
+        ><span class="sval-urlbar-tail"></span>
+      </div>
+    </div>
 
     <!-- Joins Privacy and protection before its history: Sval keeps no
          passwords, so choosing the manager that does is a
@@ -1535,7 +702,7 @@
         <sval-choice
           id="sval-password-manager"
           name="sval-password-manager"
-          look="segments"
+          look="list"
           aria-labelledby="sval-password-manager-heading"
         ></sval-choice>
         <div class="sval-code-row">
@@ -1573,8 +740,8 @@
       </section>
     </section>
 
-    <!-- Joins Firefox's own Search category, which Sval names Search and
-         Launcher, after its search suggestions. -->
+    <!-- Search and Launcher's Launcher sections, after its search
+         suggestions. -->
     <section data-sval-pane="svalLauncher" class="sval-settings">
       <!-- The Launcher's sections (launcher spec §5): their order and how
            many rows each lists, `SvalLauncherPrefs`' prefs, drawn by
@@ -1589,16 +756,16 @@
           class="sval-lead"
           data-l10n-id="launcher-settings-note"
         ></p>
-        <ol
+        <sval-list
           id="sval-launcher-sections"
           class="sval-launcher-sections"
+          aria-labelledby="sval-launcher-heading"
           aria-describedby="sval-launcher-note"
-        ></ol>
+        ></sval-list>
       </section>
     </section>
 
-    <!-- Joins Firefox's own Search category, which holds the engine
-         choice: it is about the engine, and one topic has one category.
+    <!-- Search and Launcher's Kagi card, beside the engine choice: it is about the engine, and one topic has one category.
          `settings-kagi.js` shows the card while Kagi is the default engine
          or private windows' engine, or while a Session Link is saved. -->
     <section data-sval-pane="svalKagi" class="sval-settings">
@@ -1634,7 +801,7 @@
             search in private windows.
           </p>
           <form id="sval-kagi-form">
-            <label class="sval-step-label" for="sval-kagi-link">
+            <label class="sval-field-label" for="sval-kagi-link">
               Kagi Session Link
             </label>
             <div class="sval-code-row">
@@ -1665,190 +832,44 @@
       </section>
     </section>
 
-    <!-- Links (link routing spec §7): where a link from another app opens,
-         the Quick Peek, whether a new tab takes focus, and the rules that send
-         links to a workspace.
-         `settings.js` binds the switches to their prefs;
-         `settings-links.js` draws the rest. -->
-    <section data-sval-pane="svalLinks" class="sval-settings">
-      <header class="sval-pane-head">
-        <h1 class="sval-pane-title" tabindex="-1">Links</h1>
-      </header>
-
-      <section class="sval-card" aria-labelledby="sval-links-apps-heading">
-        <h2 id="sval-links-apps-heading">Links from other apps</h2>
-        <label class="sval-switch-row sval-links-row">
-          <span class="sval-fp-words">
-            <span class="sval-links-label"
-              >Open links from other apps in a Peek</span
-            >
-            <span id="sval-peek-note" class="sval-agents-note"></span>
-          </span>
-          <sval-switch
-            id="sval-peek"
-            aria-describedby="sval-peek-note"
-          ></sval-switch>
-        </label>
-        <div id="sval-peek-idle-row" class="sval-links-row sval-links-idle">
-          <span class="sval-fp-words">
-            <label for="sval-peek-idle" class="sval-links-label"
-              >Close an idle Peek after</label
-            >
-            <span id="sval-peek-idle-note" class="sval-agents-note"></span>
-          </span>
-          <sval-select
-            id="sval-peek-idle"
-            class="sval-agent-select sval-fp-select"
-            aria-describedby="sval-peek-idle-note"
-          >
-            <option value="60">1 hour</option>
-            <option value="360">6 hours</option>
-            <option value="1440">1 day</option>
-            <option value="10080">1 week</option>
-            <option value="0">Never</option>
-          </sval-select>
-        </div>
-        <label
-          id="sval-peek-warn-reload-row"
-          class="sval-switch-row sval-links-row"
+    <!-- Links' Link Docking section (`settings-links.js` declares it):
+         the rules that send links from other apps to a Workspace (link
+         routing spec §7), which `settings-links.js` draws. -->
+    <div data-sval-part="svalLinkRulesList" class="sval-link-rules">
+      <div class="sval-list-tools">
+        <sval-button
+          id="sval-link-rules-add"
+          class="sval-links-add"
+          data-sval-key="add-rule"
         >
-          <span class="sval-links-label"
-            >Warn before opening Peeks in Isolated Workspaces</span
-          >
-          <sval-switch id="sval-peek-warn-reload"></sval-switch>
-        </label>
-      </section>
-
-      <section
-        class="sval-card"
-        aria-labelledby="sval-links-quick-peek-heading"
-      >
-        <h2 id="sval-links-quick-peek-heading">Links in pages</h2>
-        <label class="sval-switch-row sval-links-row">
-          <span class="sval-fp-words">
-            <span id="sval-quick-peek-label" class="sval-links-label"></span>
-            <span id="sval-quick-peek-note" class="sval-agents-note"></span>
-          </span>
-          <sval-switch
-            id="sval-quick-peek"
-            aria-labelledby="sval-quick-peek-label"
-            aria-describedby="sval-quick-peek-note"
-          ></sval-switch>
-        </label>
-        <!-- `SvalPinsModel.PINS_QUICK_PEEK_PREF`. -->
-        <label class="sval-switch-row sval-links-row">
-          <span class="sval-links-label"
-            >Open links to other sites from a pin in a Quick Peek</span
-          >
-          <sval-switch id="sval-pins-quick-peek"></sval-switch>
-        </label>
-        <!-- Firefox's `browser.tabs.loadInBackground`, which the switch
-             inverts. -->
-        <label class="sval-switch-row sval-links-row">
-          <span class="sval-links-label"
-            >When you open a link or media in a new tab, switch to it
-            immediately</span
-          >
-          <sval-switch id="sval-switch-to-new-tabs"></sval-switch>
-        </label>
-      </section>
-
-      <section
-        id="sval-link-rules"
-        class="sval-card"
-        aria-labelledby="sval-link-rules-heading"
-      >
-        <div class="sval-blocking-head">
-          <h2 id="sval-link-rules-heading">Link Docking</h2>
-          <span class="sval-fp-spacer"></span>
-          <sval-button
-            id="sval-link-rules-add"
-            class="sval-agent-small sval-links-add"
-            data-sval-key="add-rule"
-          >
-            <span class="sval-glyph sval-glyph-plus" aria-hidden="true"></span
-            >Add rule
-          </sval-button>
-        </div>
-        <p class="sval-agents-note">
-          Links from other apps that match a rule dock in the rule's Workspace
-          as a new tab, without a Peek. The first matching rule wins.
-        </p>
-        <p class="sval-agents-note sval-links-sync">
-          <span
-            class="sval-glyph sval-glyph-folder-sync"
-            aria-hidden="true"
-          ></span>
-          <span id="sval-link-rules-sync"></span>
-        </p>
-        <div id="sval-link-rules-body"></div>
-        <p
-          id="sval-link-rules-status"
-          class="sval-agents-done"
-          role="status"
-        ></p>
-      </section>
-    </section>
+          Add rule
+        </sval-button>
+      </div>
+      <div id="sval-link-rules-body"></div>
+      <p
+        id="sval-link-rules-status"
+        class="sval-status-line"
+        role="status"
+        aria-live="polite"
+      ></p>
+    </div>
 
     <!-- Keyboard shortcuts: Sval's keys and Firefox's, in Sval's words
          (`SvalShortcuts`). `settings-keyboard.js` draws the list as the pane
          first shows. -->
     <section data-sval-pane="svalKeyboard" class="sval-settings">
-      <header class="sval-pane-head">
-        <h1 class="sval-pane-title" tabindex="-1">Keyboard shortcuts</h1>
-      </header>
-      <p class="sval-lead sval-keys-lead">
-        You can change any shortcut that has a Change button.
-      </p>
-      <!-- `settings-keyboard.js` puts these in the Workspace panel's group
-           as it draws the list. -->
+      <!-- The switches of the Workspace panel's group (`svalKeyboardPanel`),
+           which `settings-keyboard.js` puts in that group as it draws the
+           list. -->
       <div
         id="sval-keys-panel-switches"
         class="sval-keys-switches"
         hidden="hidden"
       >
-        <!-- Firefox's Ctrl+Tab order (`ctrlTab`): by use, or by place in the
-             panel. -->
-        <label class="sval-switch-row sval-keys-ctrl-tab">
-          <span class="sval-fp-words">
-            <!-- `settings-keyboard.js` writes the key as this platform draws
-                 it (`SvalShortcuts.shortcutText`). -->
-            <span id="sval-ctrl-tab-recent-label" class="sval-links-label"
-              ><span class="sval-ctrl-tab-key">Ctrl+Tab</span> switches to
-              recently used tabs</span
-            >
-            <span id="sval-ctrl-tab-recent-note" class="sval-agents-note"
-              >Keep holding the first key and press Tab again to go further
-              back. When this is off,
-              <span class="sval-ctrl-tab-key">Ctrl+Tab</span> goes to the next
-              tab in the Workspace.</span
-            >
-          </span>
-          <sval-switch
-            id="sval-ctrl-tab-recent"
-            aria-labelledby="sval-ctrl-tab-recent-label"
-            aria-describedby="sval-ctrl-tab-recent-note"
-          ></sval-switch>
-        </label>
-        <!-- A sideways scroll over the panel (`SvalPanelSwitcher`). -->
-        <label class="sval-switch-row">
-          <span class="sval-fp-words">
-            <span id="sval-swipe-workspaces-label" class="sval-links-label"
-              >Swipe sideways over the Workspace panel to switch
-              Workspaces</span
-            >
-            <span id="sval-swipe-workspaces-note" class="sval-agents-note"
-              >Swipe left or right with two fingers, or scroll sideways with
-              your mouse. Hold Shift to use the main wheel. Each swipe moves the
-              window by one Workspace.</span
-            >
-          </span>
-          <sval-switch
-            id="sval-swipe-workspaces"
-            aria-labelledby="sval-swipe-workspaces-label"
-            aria-describedby="sval-swipe-workspaces-note"
-          ></sval-switch>
-        </label>
+        <sval-settings-section
+          group-id="svalKeyboardPanel"
+          bare=""
+        ></sval-settings-section>
       </div>
       <div id="sval-keys-list" class="sval-keys-list"></div>
       <div class="sval-keys-foot">
@@ -1871,46 +892,16 @@
       </div>
     </section>
 
-    <!-- Extensions, drawn by `settings-extensions.js` from
-         the add-on manager. An extension's page takes the site page's form
-         and styles, and hides the category's list while it shows. -->
-    <section data-sval-pane="svalExtensions" class="sval-settings">
-      <header class="sval-pane-head">
-        <h1 class="sval-pane-title" tabindex="-1">Extensions</h1>
-      </header>
-
+    <!-- Extensions, drawn by `settings-extensions.js` from the add-on
+         manager. An extension's page takes the site page's form and styles,
+         and hides the category's other sections while it shows. -->
+    <section data-sval-pane="svalExtensionPage" class="sval-settings">
       <section
         id="sval-extension-page"
         class="sval-site-page"
         aria-labelledby="sval-extension-title"
         hidden="hidden"
       >
-        <div class="sval-site-nav">
-          <button
-            id="sval-extension-back"
-            class="sval-site-back"
-            type="button"
-            aria-label="Back to Extensions"
-            title="Back to Extensions"
-          >
-            <span
-              class="sval-glyph sval-glyph-sc-back"
-              aria-hidden="true"
-            ></span>
-          </button>
-          <nav class="sval-site-crumbs" aria-label="Breadcrumb">
-            <a id="sval-extension-crumb" href="#svalExtensions">Extensions</a>
-            <span aria-hidden="true">›</span>
-          </nav>
-        </div>
-        <header class="sval-site-head">
-          <span id="sval-extension-icon" class="sval-site-icon"></span>
-          <h1
-            id="sval-extension-title"
-            class="sval-site-title"
-            tabindex="-1"
-          ></h1>
-        </header>
         <p id="sval-extension-description" class="sval-site-nothing"></p>
         <!-- Who made the extension, its version, when it last changed and
              its homepage (`_drawFacts`). -->
@@ -1921,254 +912,76 @@
         ></dl>
         <div id="sval-extension-cards" class="sval-site-cards"></div>
       </section>
+    </section>
 
-      <!-- How long a background check holds an extension update
-           (SvalUpdateDelay), drawn by Firefox's `setting-group` from the
-           config `settings-extensions.js` registers. -->
-      <setting-group groupid="svalExtensionUpdates"></setting-group>
-
+    <!-- The installed extensions. The empty state and the status line are
+         `settings-extensions.js`'s. -->
+    <section data-sval-pane="svalExtensions" class="sval-settings">
       <section
         id="sval-extensions"
         class="sval-card sval-agents-card"
         aria-labelledby="sval-extensions-heading"
       >
         <h2 id="sval-extensions-heading">Installed</h2>
-        <div id="sval-extensions-empty" class="sval-empty" hidden="hidden">
-          <p class="sval-empty-title">No extensions yet</p>
-          <p class="sval-agents-note">
-            An extension shows up here once you install it.
-          </p>
-        </div>
-        <p
-          id="sval-extensions-message"
-          class="sval-agents-done"
-          role="status"
-          aria-live="polite"
-        ></p>
-        <div id="sval-extensions-list" class="sval-agents-list"></div>
+        <sval-list
+          id="sval-extensions-list"
+          aria-labelledby="sval-extensions-heading"
+        ></sval-list>
         <div class="sval-extensions-foot">
           <sval-button id="sval-extensions-install">
             Install from file…
           </sval-button>
-          <button id="sval-extensions-find" class="sval-link" type="button">
-            Find more extensions
-          </button>
+          <sval-link id="sval-extensions-find">Find more extensions</sval-link>
         </div>
       </section>
-
-      <!-- Which sites may offer to install an extension: Firefox's own
-           settings, drawn by Firefox's `setting-group` from the config
-           `settings-extensions.js` registers. -->
-      <setting-group groupid="svalExtensionInstall"></setting-group>
-
-      <!-- Removing always confirms, as unpairing an agent does. -->
-      <dialog
-        id="sval-extension-dialog"
-        aria-labelledby="sval-extension-dialog-title"
-        aria-describedby="sval-extension-dialog-body"
-      >
-        <sval-dialog>
-          <h2 slot="title" id="sval-extension-dialog-title"></h2>
-          <p slot="body" id="sval-extension-dialog-body"></p>
-          <sval-button
-            slot="actions"
-            id="sval-extension-dialog-cancel"
-            data-button="cancel"
-            autofocus="autofocus"
-          >
-            Cancel
-          </sval-button>
-          <sval-button
-            slot="actions"
-            id="sval-extension-dialog-confirm"
-            data-button="ok"
-            type="danger"
-          >
-            Remove
-          </sval-button>
-        </sval-dialog>
-      </dialog>
     </section>
 
-    <section data-sval-pane="svalAgents" class="sval-settings">
-      <header class="sval-pane-head">
-        <h1 class="sval-pane-title">Agents</h1>
-      </header>
-
-      <!-- A paired agent's page, in the site page's form: its permissions
-           (agent-control spec §5.2), drawn by `settings-agent-policy.js`.
-           While it shows, the pane's other contents are hidden. -->
+    <!-- A paired agent's page, in the site page's form: its permissions
+         (agent-control spec §5.2), drawn by `settings-agent-policy.js`.
+         While it shows, the category's other sections are hidden. -->
+    <section data-sval-pane="svalAgentPage" class="sval-settings">
       <section
         id="sval-agent-page"
         class="sval-site-page"
         aria-labelledby="sval-agent-title"
         hidden="hidden"
       >
-        <div class="sval-site-nav">
-          <button
-            id="sval-agent-back"
-            class="sval-site-back"
-            type="button"
-            aria-label="Back to Agents"
-            title="Back to Agents"
-          >
-            <span
-              class="sval-glyph sval-glyph-sc-back"
-              aria-hidden="true"
-            ></span>
-          </button>
-          <nav class="sval-site-crumbs" aria-label="Breadcrumb">
-            <a id="sval-agent-crumb" href="#svalAgents">Agents</a>
-            <span aria-hidden="true">›</span>
-          </nav>
-        </div>
-        <header class="sval-site-head">
-          <span class="sval-site-icon sval-agent-tile"
-            ><img id="sval-agent-mark" alt=""
-          /></span>
-          <div class="sval-agent-head-words">
-            <h1
-              id="sval-agent-title"
-              class="sval-site-title"
-              tabindex="-1"
-            ></h1>
-            <p id="sval-agent-meta" class="sval-site-nothing"></p>
-          </div>
-        </header>
-        <p
-          id="sval-agent-page-said"
-          class="sval-visually-hidden"
-          role="status"
-        ></p>
+        <p id="sval-agent-meta" class="sval-note"></p>
         <div id="sval-agent-cards" class="sval-site-cards"></div>
       </section>
+    </section>
 
-      <!-- Agent-control spec §7.2: off by default, and while it is off nothing
-           listens. -->
-      <section class="sval-card" aria-labelledby="sval-agents-heading">
-        <h2 id="sval-agents-heading">Agent access</h2>
-        <label class="sval-switch-row">
-          <span class="sval-lead">
-            Let AI agents on this computer use Sval
-          </span>
-          <sval-switch id="sval-agents-enabled"></sval-switch>
-        </label>
-        <!-- Whether access is on and how many agents are paired, or why access
-             is switched on with nothing listening. -->
-        <p
-          id="sval-agents-status"
-          class="sval-status-line sval-agents-status"
-          role="status"
-          aria-live="polite"
-        ></p>
-        <!-- Site-tools spec §4.1, layer A. It can be changed only while agent
-             access is on, and keeps its value while access is off. -->
-        <div id="sval-page-tools-row" class="sval-page-tools-row">
-          <label for="sval-page-tools-enabled" class="sval-page-tools-words">
-            <span class="sval-lead">Let sites offer tools to agents</span>
-            <span class="sval-agents-note">
-              Sites can offer AI agents their own actions, like search or add to
-              cart.
-            </span>
-            <span id="sval-page-tools-note" class="sval-page-tools-note"></span>
-          </label>
-          <sval-switch id="sval-page-tools-enabled"></sval-switch>
-        </div>
-        <!-- "Be polite" on an agent's overlay holds the agent to this many
-             actions a second on each site. The user can untick it there. -->
-        <div class="sval-page-tools-row">
-          <label for="sval-agents-polite-rate" class="sval-page-tools-words">
-            <span class="sval-lead">Speed limit for polite agents</span>
-            <span class="sval-agents-note">
-              While Be polite is checked on an agent's overlay, the agent takes
-              at most this many actions per second on one site.
-            </span>
-          </label>
-          <sval-field
-            id="sval-agents-polite-rate"
-            class="sval-agents-rate"
-            type="number"
-            min="1"
-            max="100"
-            step="1"
-          ></sval-field>
-        </div>
-        <!-- Agent-control spec §5.6: how long a call that reports progress
-             waits for the user's answer to an alert. -->
-        <div class="sval-page-tools-row">
-          <label for="sval-agents-wait" class="sval-page-tools-words">
-            <span class="sval-lead">How long agents wait for your answer</span>
-          </label>
-          <sval-select id="sval-agents-wait" class="sval-agent-select">
-            <option value="300">5 minutes</option>
-            <option value="900">15 minutes</option>
-            <option value="1800">30 minutes</option>
-            <option value="3600">1 hour</option>
-            <option value="14400">4 hours</option>
-            <option value="43200">12 hours</option>
-          </sval-select>
-        </div>
-        <!-- How long an agent Workspace no session has used is
-             kept before Sval deletes it. -->
-        <div class="sval-page-tools-row">
-          <label for="sval-agents-retention" class="sval-page-tools-words">
-            <span class="sval-lead">Delete unused agent Workspaces</span>
-            <span class="sval-agents-note">
-              Sval deletes an agent's Workspace and its tabs once no session has
-              used it for this long.
-            </span>
-          </label>
-          <sval-select id="sval-agents-retention" class="sval-agent-select">
-            <option value="7">After 7 days</option>
-            <option value="30">After 30 days</option>
-            <option value="90">After 90 days</option>
-            <option value="0">Never</option>
-          </sval-select>
-        </div>
-      </section>
+    <!-- Agent access's status line (`svalAgentAccess`), which
+         `settings-agents.js` fills. -->
+    <div data-sval-part="svalAgentsStatus"></div>
 
-      <!-- Filled by `settings-agents.js` from SvalAgentClients: the clients Sval can
-           add itself to, and for any other, the shim's path and JSON to copy
-           (sval-mcp-ships-with-sval spec §5). -->
+    <!-- Filled by `settings-agents.js` from SvalAgentClients: the clients
+         Sval can add itself to, and for any other, the shim's path and JSON
+         to copy (sval-mcp-ships-with-sval spec §5). -->
+    <section data-sval-pane="svalAgentClients" class="sval-settings">
       <section
         id="sval-agent-clients"
         class="sval-card"
         aria-labelledby="sval-agent-clients-heading"
       >
         <h2 id="sval-agent-clients-heading">Connect an AI app</h2>
-        <p class="sval-agents-note">
-          Connect adds Sval to the app's settings. Then restart the app. It can
-          use Sval while agent access is on.
+        <p class="sval-note">
+          Connect adds Sval to an app's settings, so the app can use Sval while
+          agent access is on.
         </p>
-        <p
-          id="sval-agent-clients-gnome"
-          class="sval-agents-note"
-          hidden="hidden"
-        >
-          GNOME brings every new window to the front, so when an AI app starts
-          Sval, Sval opens over the window you're in. To keep it behind, run
-          <code
-            >gsettings set org.gnome.desktop.wm.preferences focus-new-windows
-            strict</code
-          >.
-        </p>
-        <p
-          id="sval-agent-clients-message"
-          class="sval-agents-done"
-          role="status"
-          aria-live="polite"
-        ></p>
-        <div id="sval-agent-clients-list"></div>
+        <sval-list
+          id="sval-agent-clients-list"
+          aria-labelledby="sval-agent-clients-heading"
+        ></sval-list>
         <h3>Other apps</h3>
-        <p class="sval-agents-note">
-          Any app that runs local MCP servers can use Sval. Add a server named
-          sval with this file as its command, or paste the JSON into the app's
-          configuration. Then restart the app.
+        <p class="sval-note">
+          In another app that runs local MCP servers, add a server named sval
+          that runs this file, or paste this JSON into the app's configuration.
         </p>
         <div class="sval-code-row">
           <sval-field
             id="sval-agent-clients-path"
-            class="sval-agent-add-input"
+            class="sval-add-input"
             size="compact"
             mono=""
             readonly=""
@@ -2184,7 +997,7 @@
         </div>
         <sval-field
           id="sval-agent-clients-json"
-          class="sval-agent-add-input"
+          class="sval-add-input"
           multiline=""
           size="compact"
           mono=""
@@ -2202,119 +1015,30 @@
           </sval-button>
         </div>
       </section>
+    </section>
 
-      <!-- Filled by `settings-agents.js` from the open listener's store. While access
-           is off no store is open, so the list is hidden and the card says
-           why; pairings and policies stay on disk. -->
+    <!-- Filled by `settings-agents.js` from the open listener's store. While
+         access is off no store is open, so the list is hidden and the card
+         says why; pairings and policies stay on disk. -->
+    <section data-sval-pane="svalAgentsPaired" class="sval-settings">
       <section
         id="sval-agents-paired"
         class="sval-card sval-agents-card"
         aria-labelledby="sval-agents-paired-heading"
       >
         <h2 id="sval-agents-paired-heading">Paired agents</h2>
-        <p id="sval-agents-off" class="sval-agents-note" hidden="hidden">
+        <p id="sval-agents-off" class="sval-note" hidden="hidden">
           Agent access is off. Turn it on to see and change your paired agents.
           Sval keeps their pairings and permissions.
         </p>
         <p id="sval-agents-loading" class="sval-agents-loading" hidden="hidden">
           Loading agents…
         </p>
-        <div id="sval-agents-empty" class="sval-empty" hidden="hidden">
-          <p class="sval-empty-title">No agents paired yet</p>
-          <p class="sval-agents-note">
-            Agents appear here once they pair with Sval.
-          </p>
-        </div>
-        <p
-          id="sval-agents-message"
-          class="sval-agents-done"
-          role="status"
-          aria-live="polite"
-        ></p>
-        <p
-          id="sval-agents-found"
-          class="sval-visually-hidden"
-          role="status"
-        ></p>
-        <p
-          id="sval-agents-said"
-          class="sval-visually-hidden"
-          role="status"
-          aria-live="polite"
-        ></p>
-        <div id="sval-agents-list" class="sval-agents-list"></div>
+        <sval-list
+          id="sval-agents-list"
+          aria-labelledby="sval-agents-paired-heading"
+        ></sval-list>
       </section>
-
-      <!-- The category's advanced settings, collapsed, at its foot. -->
-      <details id="sval-agents-advanced" class="sval-advanced">
-        <summary class="sval-advanced-summary">
-          <span class="sval-advanced-label">Advanced</span>
-          <span
-            class="sval-glyph sval-glyph-chevron-down"
-            aria-hidden="true"
-          ></span>
-        </summary>
-        <div class="sval-advanced-body">
-          <!-- What a WebDriver client opens gets a workspace and cookie jar of its
-               own (`SvalWebDriver`). This device's alone: it is a pref no sync
-               list names. -->
-          <section
-            id="sval-webdriver"
-            class="sval-card"
-            aria-labelledby="sval-webdriver-heading"
-          >
-            <h2 id="sval-webdriver-heading">WebDriver</h2>
-            <label class="sval-switch-row">
-              <span class="sval-lead">
-                Let WebDriver use your Workspaces' cookies
-              </span>
-              <sval-switch
-                id="sval-webdriver-cookies"
-                aria-describedby="sval-webdriver-cookies-note"
-              ></sval-switch>
-            </label>
-            <p id="sval-webdriver-cookies-note" class="sval-agents-note">
-              Normally, tabs that WebDriver opens get a Workspace and cookies of
-              their own. If you turn this on, scripts get your logins.
-            </p>
-          </section>
-        </div>
-      </details>
-
-      <!-- Unpairing always confirms. `showModal` makes it modal; Esc and a
-           click on the dimmed page cancel. -->
-      <dialog
-        id="sval-unpair-dialog"
-        aria-labelledby="sval-unpair-title"
-        aria-describedby="sval-unpair-body"
-      >
-        <sval-dialog>
-          <h2 slot="title" id="sval-unpair-title"></h2>
-          <p slot="body" id="sval-unpair-body"></p>
-          <!-- Shown when the agent has workspaces. Checked each time the
-               dialog opens (`askToUnpair`). -->
-          <label id="sval-unpair-workspaces">
-            <sval-checkbox id="sval-unpair-delete-workspaces"></sval-checkbox>
-            <span id="sval-unpair-workspaces-label"></span>
-          </label>
-          <sval-button
-            slot="actions"
-            id="sval-unpair-cancel"
-            data-button="cancel"
-            autofocus="autofocus"
-          >
-            Cancel
-          </sval-button>
-          <sval-button
-            slot="actions"
-            id="sval-unpair-confirm"
-            data-button="ok"
-            type="danger"
-          >
-            Unpair
-          </sval-button>
-        </sval-dialog>
-      </dialog>
     </section>
   </body>
 </html>

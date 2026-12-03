@@ -1,0 +1,652 @@
+/* SPDX-License-Identifier: AGPL-3.0-only WITH AdditionRef-sval-app-store
+ * Copyright 2026 Ellm Tree, Inc. */
+
+/*
+ * The Launcher's list (`elements/sval-launcher.mjs`), as each of its
+ * elements draws itself in its shadow root: the card's body and the line
+ * under it, the listbox, a section and its heading, a row's frame and its
+ * buttons, and an option's parts. `sval-launcher-rows.css` draws the parts
+ * the Launcher's three hosts share, and the `--sval-launcher-*` palette is
+ * the window's (`sval-launcher.css`). A row's state that its parts follow,
+ * such as `type` or `selected`, is on the option as well as on the row
+ * (`SvalLauncherView`).
+ */
+/* stylelint-disable stylelint-plugin-mozilla/use-design-tokens */
+
+/* ---------------------------------------------------------------- card */
+
+:host([hidden]) {
+  display: none;
+}
+
+:host(sval-launcher-view) {
+  display: block;
+  position: relative;
+  overflow: clip;
+  text-shadow: none;
+  font-family: var(--sval-font);
+  -moz-window-dragging: no-drag;
+}
+
+:host(sval-launcher-view:not([open])) {
+  display: none;
+}
+
+/* The list reaches its gutter past the card's edges, which clip it, so a
+   row's hover area meets the card's. */
+.body {
+  display: flex;
+  flex-direction: column;
+  width: calc(100% + 0.25rem);
+  margin-inline: -0.125rem;
+}
+
+/* ---------------------------------------------------------------- list */
+
+/* The list scrolls inside the card, under a fixed field and foot. */
+:host(sval-launcher-list) {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: var(--sval-launcher-list-max);
+  overflow-y: auto;
+  padding: 6px;
+  white-space: nowrap;
+  scrollbar-width: thin;
+  scrollbar-color: var(--sval-scrollbar-thumb) transparent;
+}
+
+/* ---------------------------------------------------------------- section */
+
+/* A section: its heading, 11px uppercase, over its first row. */
+:host(sval-launcher-section) {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  position: relative;
+  margin-block-start: 32px;
+}
+
+:host(sval-launcher-section)::before {
+  content: attr(label);
+  display: block;
+  position: absolute;
+  inset-inline-start: 0;
+  top: -20px;
+  margin-inline-start: 14px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 14px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--sval-launcher-muted);
+  pointer-events: none;
+}
+
+/* ---------------------------------------------------------------- row */
+
+:host(sval-launcher-row) {
+  display: flex;
+  align-items: center;
+  position: relative;
+  border-radius: 14px;
+  background-clip: padding-box;
+  color: var(--sval-launcher-muted);
+  fill: currentColor;
+  fill-opacity: 0.72;
+  transition: background-color var(--sval-launcher-dur) var(--sval-launcher-ease);
+}
+
+@media (prefers-color-scheme: dark) or (prefers-contrast) {
+  :host(sval-launcher-row) {
+    fill-opacity: 1;
+  }
+}
+
+:host(sval-launcher-row[hidden]) {
+  display: none;
+}
+
+:host(sval-launcher-row:not([type="tip"], [type="dynamic"])) {
+  min-height: 40px;
+}
+
+:host(sval-launcher-row[row-selectable]:not([selected]):hover) {
+  background-color: var(--sval-launcher-hover);
+}
+
+/* You are here: a wash, a 4px bar inset 8px, and a semibold title. Keyboard
+   moves change the selection at once; the pointer's hover eases. */
+:host(sval-launcher-row[selected]) {
+  background-color: var(--sval-launcher-selected);
+  transition: none;
+}
+
+:host(sval-launcher-row[selected])::after {
+  content: "";
+  position: absolute;
+  inset-block: 8px;
+  inset-inline-start: 0;
+  width: 4px;
+  border-radius: 2px;
+  background-color: var(--sval-launcher-accent);
+}
+
+/* "New workspace…", after a divider. */
+:host(sval-launcher-row[sval-new]) {
+  margin-block-start: 7px;
+}
+
+:host(sval-launcher-row[sval-new])::before {
+  content: "";
+  position: absolute;
+  inset-inline: 14px;
+  top: -5px;
+  height: 1px;
+  background-color: var(--sval-launcher-divider);
+}
+
+/* A tip: a band between dividers, with its button at the end. */
+:host(sval-launcher-row[type="tip"]) {
+  padding-block: 18px;
+  border-radius: 0;
+}
+
+/* ---------------------------------------------------------------- buttons */
+
+::slotted(sval-launcher-option) {
+  flex: 1 1 0%;
+}
+
+::slotted(.urlbarView-button) {
+  display: inline-block;
+  min-width: 24px;
+  min-height: 24px;
+  margin-inline: 4px;
+  border-radius: 9999px;
+  background-size: 16px;
+  background-position: center;
+  background-repeat: no-repeat;
+  -moz-context-properties: fill, fill-opacity;
+}
+
+::slotted(.urlbarView-button + .urlbarView-button) {
+  margin-inline-start: 0;
+}
+
+::slotted(.urlbarView-button[selected]) {
+  outline: 2px solid var(--sval-launcher-accent);
+  outline-offset: 1px;
+}
+
+::slotted(.urlbarView-button:is(:hover, [open])) {
+  color: var(--sval-launcher-text);
+  background-color: var(--sval-launcher-cap-ring);
+}
+
+::slotted(.urlbarView-button-result-menu) {
+  background-image: url("chrome://global/skin/icons/more.svg");
+  background-color: rgba(207, 207, 216, 0.33);
+}
+
+@media (prefers-color-scheme: dark) {
+  ::slotted(.urlbarView-button-result-menu) {
+    background-color: rgba(0, 0, 0, 0.33);
+  }
+}
+
+/* The menu's button shows on the row the pointer or the keys are on. */
+:host(sval-launcher-row:not(:hover, [selected], [descendant-selected])) ::slotted(.urlbarView-button-result-menu:not([open]):empty) {
+  display: none;
+}
+
+/* A tip's own buttons, with words. */
+::slotted(.urlbarView-button:not(:empty):not(.urlbarView-button-result-menu)) {
+  flex-shrink: 0;
+  min-width: 6em;
+  min-height: 16px;
+  margin: 4px;
+  padding: 0.5em 1em;
+  border-radius: 8px;
+  background-color: var(--sval-launcher-cap-fill);
+  font-size: 0.93em;
+  font-weight: 600;
+  text-align: center;
+}
+
+::slotted(.urlbarView-button:not(:empty):not(.urlbarView-button-result-menu)[primary]),
+::slotted(.urlbarView-button:not(:empty):not(.urlbarView-button-result-menu)[selected]) {
+  color: var(--sval-launcher-on-accent, #ffffff);
+  background-color: var(--sval-launcher-accent);
+}
+
+/* ---------------------------------------------------------------- option */
+
+:host(sval-launcher-option) {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: start;
+  gap: 12px;
+  min-width: 0;
+  min-height: 40px;
+  overflow: hidden;
+  padding-block: 0;
+  padding-inline: 14px 10px;
+}
+
+:host(sval-launcher-option[aria-disabled="true"]) {
+  opacity: 0.55;
+}
+
+/* The title, then its secondary text, which gives way first; the row's own
+   parts sit at its end. */
+.urlbarView-no-wrap {
+  display: inline-flex;
+  flex: 0 1 auto;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: start;
+  gap: 12px;
+  min-width: 0;
+}
+
+.urlbarView-favicon {
+  flex-shrink: 0;
+  align-self: center;
+  width: 16px;
+  height: 16px;
+  margin-inline: 0;
+  object-fit: contain;
+  color: var(--sval-launcher-icon);
+  -moz-context-properties: fill, stroke;
+  fill: currentColor;
+  stroke: currentColor;
+}
+
+/* The left slot of a row with no favicon of its own: the icon its
+   `sval-icon` names (`SvalLauncherRows`). */
+:host([sval-icon]) .urlbarView-favicon {
+  content: var(--sval-row-icon);
+}
+
+/* A workspace among a command's choices: its tint, ringed in its ink. */
+:host([sval-swatch]:not([sval-icon])) .urlbarView-favicon {
+  content: linear-gradient(transparent, transparent);
+  border-radius: 4px;
+  background-color: var(--sval-launcher-tint, var(--sval-launcher-cap-fill));
+  box-shadow: inset 0 0 0 1.5px var(--sval-launcher-ink, var(--sval-launcher-cap-ring));
+}
+
+:host([tail-suggestion]) .urlbarView-favicon {
+  visibility: hidden;
+}
+
+/* A badge on the favicon's end corner: an open Favorite's star. Sval's
+   marks stand for it on every other row. */
+.urlbarView-type-icon {
+  position: absolute;
+  align-self: center;
+  width: 12px;
+  height: 12px;
+  margin-top: 16px;
+  margin-inline-start: 10px;
+  background-repeat: no-repeat;
+  background-size: contain;
+  -moz-context-properties: fill, stroke;
+  stroke: white;
+}
+
+@media (prefers-color-scheme: dark) {
+  .urlbarView-type-icon {
+    stroke: rgb(66, 65, 77);
+  }
+}
+
+:host([type="switchtab"][sval-favorite]) .urlbarView-type-icon {
+  background-image: url("chrome://browser/skin/bookmark-12.svg");
+  fill: var(--sval-launcher-accent);
+}
+
+:host([sval-mark]) .urlbarView-type-icon {
+  display: none;
+}
+
+.urlbarView-tail-prefix {
+  display: none;
+  justify-content: flex-end;
+  white-space: pre;
+
+  > .urlbarView-tail-prefix-string {
+    visibility: hidden;
+  }
+
+  > .urlbarView-tail-prefix-char {
+    position: absolute;
+  }
+}
+
+:host([tail-suggestion]) .urlbarView-tail-prefix {
+  display: inline-flex;
+}
+
+.urlbarView-title {
+  flex: 0 1 auto;
+  overflow: hidden;
+  white-space: nowrap;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--sval-launcher-text);
+}
+
+:host([selected]) .urlbarView-title {
+  font-weight: 600;
+}
+
+.urlbarView-tags {
+  display: flex;
+  overflow: hidden;
+  font-size: 0.85em;
+  line-height: 1.4;
+}
+
+.urlbarView-tag {
+  padding: 0 4px;
+  margin-inline-start: 0.4em;
+  border: 1px solid color-mix(in srgb, currentColor 30%, transparent);
+  border-radius: 4px;
+}
+
+.urlbarView-title-separator {
+  display: none;
+}
+
+.urlbarView-action,
+.urlbarView-url {
+  flex: 0 100 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  margin-inline-start: 0;
+  padding-inline-start: 0;
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--sval-launcher-muted);
+}
+
+.urlbarView-url {
+  line-height: 1.4;
+}
+
+.urlbarView-overflowable[overflow],
+.urlbarView-url[overflow] {
+  mask-image: linear-gradient(to left, transparent, black 2em);
+}
+
+.urlbarView-overflowable[overflow]:not(.urlbarView-title[is-url]):-moz-locale-dir(rtl) {
+  mask-image: linear-gradient(to right, transparent, black 2em);
+}
+
+.urlbarView-title[is-url]:-moz-locale-dir(rtl),
+.urlbarView-url:-moz-locale-dir(rtl) {
+  direction: ltr;
+  text-align: right;
+}
+
+:host(:not([has-action], [has-url])) .urlbarView-action,
+:host(:not([has-url])) .urlbarView-url,
+:host([type="search"]:not([selected])) .urlbarView-action,
+:host([sval-tab]) :is(.urlbarView-action, .urlbarView-switchToTab) {
+  display: none;
+}
+
+/* Firefox's own row for an open tab, as a private window lists a pin's
+   page: its chiclet, the tab's icon in its start padding. */
+:host([type="switchtab"][has-action]) .urlbarView-action {
+  flex: none;
+  margin-block: -2px;
+  padding: 4px 8px;
+  border: 1px solid var(--sval-launcher-divider);
+  border-radius: 8px;
+  -moz-context-properties: fill, fill-opacity;
+}
+
+:host([type="switchtab"][has-action]) .urlbarView-switchToTab {
+  padding-inline-start: 24px;
+  background: var(--sval-icon-switch-tab) no-repeat 4px center / 16px;
+}
+
+:host([type="switchtab"]) .urlbarView-url {
+  visibility: collapse;
+}
+
+/* ---------------------------------------------------------------- rich */
+
+/* A row with a body: a tip, and an engine's suggestion with its image,
+   which is a card of its own below. */
+:host([rich-suggestion]:not([type="rich-search"])) .urlbarView-favicon {
+  flex: 0 0 28px;
+  width: 28px;
+  height: 28px;
+
+  &[icon-size="16"] {
+    flex-basis: 16px;
+    width: 16px;
+    height: 16px;
+  }
+
+  &[icon-size="24"] {
+    flex-basis: 24px;
+    width: 24px;
+    height: 24px;
+  }
+
+  &[icon-size="32"] {
+    flex-basis: 32px;
+    width: 32px;
+    height: 32px;
+  }
+}
+
+.urlbarView-row-body {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.urlbarView-row-body-top,
+.urlbarView-row-body-top-no-wrap {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: baseline;
+}
+
+.urlbarView-row-body-top-no-wrap {
+  flex-shrink: 0;
+  min-width: 0;
+  max-width: 70%;
+}
+
+.urlbarView-row-body-description,
+.urlbarView-row-body-bottom {
+  font-size: 0.85em;
+  white-space: normal;
+}
+
+.urlbarView-row-body-description {
+  max-width: 80ch;
+}
+
+.urlbarView-row-body-description:not(:empty) + .urlbarView-row-body-bottom:not(:empty) {
+  margin-block-start: 1em;
+}
+
+:host([rich-suggestion]:not([selected], [type="rich-search"])) :is(.urlbarView-row-body-description, .urlbarView-row-body-bottom) {
+  color: color-mix(in srgb, currentColor 73%, transparent);
+}
+
+:host([type="tip"]) {
+  margin-inline-end: 1.8em;
+
+  .urlbarView-row-body-top-no-wrap {
+    flex-shrink: unset;
+    max-width: none;
+
+    > .urlbarView-title {
+      white-space: normal;
+    }
+
+    > :not(.urlbarView-title) {
+      display: none;
+    }
+  }
+
+  .urlbarView-row-body-top > .urlbarView-url {
+    display: none;
+  }
+
+  .urlbarView-row-body-description:not(:empty) {
+    padding-block: 4px;
+  }
+}
+
+/* An engine's suggestion with its picture, as a card: the picture, then
+   the name over its description. The engine's pictures come in every
+   shape, a portrait's, a book cover's or a wide logo's, so each sits
+   whole on a tile of its own. */
+:host([type="rich-search"]) {
+  min-height: 64px;
+}
+
+:host([type="rich-search"]) .urlbarView-favicon {
+  flex: 0 0 48px;
+  width: 48px;
+  height: 48px;
+  border-radius: 8px;
+  background-color: var(--sval-launcher-cap-fill);
+  object-fit: contain;
+}
+
+:host([type="rich-search"]) .urlbarView-row-body-description {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--sval-launcher-muted);
+}
+
+/* ---------------------------------------------------------------- templates */
+
+/* A command's name takes the room before its parts, and its tag and key
+   sit with them at the end. */
+.urlbarView-dynamic-svalCommand-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.urlbarView-dynamic-svalCommand-tag {
+  flex: none;
+  font-size: 12px;
+}
+
+.urlbarView-dynamic-svalCommand-shortcut:not([hidden]) {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  height: 20px;
+  min-width: 20px;
+  padding: 0 6px;
+  border-radius: 6px;
+  background-color: var(--sval-launcher-cap-fill);
+  box-shadow: inset 0 0 0 1px var(--sval-launcher-cap-ring);
+  color: var(--sval-launcher-cap-ink);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 20px;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+/* The calculator's and unit conversion's answer, with what Enter does. */
+.urlbarView-dynamic-calculator-action,
+.urlbarView-dynamic-unitConversion-action {
+  font-size: 0.85em;
+  font-weight: normal;
+
+  &::before {
+    content: "\2014";
+    margin: 0 0.6em;
+    opacity: 0.6;
+  }
+}
+
+:host(:not([selected])) :is(.urlbarView-dynamic-calculator-action, .urlbarView-dynamic-unitConversion-action) {
+  visibility: collapse;
+}
+
+/* ---------------------------------------------------------------- Sval's parts */
+
+.sval-launcher-end {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  margin-inline-start: auto;
+  padding-inline-start: 12px;
+}
+
+:host([selected]) .sval-launcher-hint {
+  display: inline-flex;
+}
+
+/* ---------------------------------------------------------------- access */
+
+@media (forced-colors) {
+  :host(sval-launcher-row[row-selectable]:not([selected]):hover) {
+    outline: 0;
+    box-shadow: inset 0 0 0 1px CanvasText;
+  }
+
+  :host(sval-launcher-row[selected]) {
+    background-color: Highlight;
+    color: HighlightText;
+  }
+
+  :host(sval-launcher-row[selected])::after {
+    background-color: HighlightText;
+  }
+
+  :host([selected]) :is(.urlbarView-title, .urlbarView-url, .urlbarView-action, .urlbarView-row-body-description, .urlbarView-dynamic-svalCommand-tag) {
+    color: HighlightText;
+  }
+
+  .urlbarView-dynamic-svalCommand-shortcut {
+    background-color: Canvas;
+    box-shadow: inset 0 0 0 1px CanvasText;
+    color: CanvasText;
+  }
+
+  /* On the selected row every ink is the highlight's. */
+  :host([selected]) {
+    :is(.sval-keycap, .urlbarView-dynamic-svalCommand-shortcut, .sval-chip) {
+      background-color: Highlight;
+      box-shadow: inset 0 0 0 1px HighlightText;
+      color: HighlightText;
+    }
+
+    :is(.sval-mark, .sval-chip-glyph) {
+      background-color: HighlightText;
+    }
+
+    .sval-launcher-hint {
+      color: HighlightText;
+    }
+  }
+}

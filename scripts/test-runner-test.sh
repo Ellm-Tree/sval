@@ -26,6 +26,7 @@ if ! python3 -c 'import fcntl' 2>/dev/null; then
 fi
 
 work="$(mktemp -d)"
+holder=""
 
 # Every process a stopped run started is remembered by its PID and start time,
 # in one file per run, and only a process that matches both is stopped: a PID
@@ -84,6 +85,7 @@ describe() {
 }
 
 cleanup() {
+  [[ -n "$holder" ]] && kill "$holder" 2>/dev/null
   stop_survivors "$work"/started.*
   # A killed run cannot remove its temporary directory.
   local dir
@@ -93,6 +95,42 @@ cleanup() {
   rm -rf "$work"
 }
 trap cleanup EXIT
+
+# test.sh, once it holds its lock, removes every finished run's temporary
+# directory: each `sval-test-run.*` in the user's temporary folder. The fake
+# repository's test.sh holds a lock of its own, so beside a real run in any
+# worktree it would remove that run's profile from under it. This holds the
+# real lock while the fake runs go. A Python process holds it, so no process
+# a fake run starts inherits it, and it lets go once this script is gone.
+# The lock's path is test.sh's own. Where it cannot be opened, as in a CI
+# job whose tree still belongs to another user, test.sh cannot open it
+# either, so no real run holds it and there is nothing to wait for.
+real_lock="$(cd "$(dirname "$SCRIPT")/.." && cd "$(git rev-parse --git-common-dir 2>/dev/null)" && pwd -P)/sval-test.lock"
+if : 2>/dev/null >>"$real_lock"; then
+  python3 -c '
+import fcntl, os, sys, time
+parent = os.getppid()
+f = open(sys.argv[1], "a")
+try:
+    fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+except OSError:
+    print("test-runner-test: waiting for the test run that holds the lock", file=sys.stderr, flush=True)
+    fcntl.flock(f, fcntl.LOCK_EX)
+open(sys.argv[2], "w").write("held")
+while os.getppid() == parent:
+    time.sleep(0.5)
+' "$real_lock" "$work/held" &
+  holder=$!
+  # Stopped by cleanup; the shell need not report it.
+  disown "$holder"
+  until [[ -s "$work/held" ]]; do
+    if ! kill -0 "$holder" 2>/dev/null; then
+      echo "test-runner-test: could not take the test lock" >&2
+      exit 1
+    fi
+    sleep 0.1
+  done
+fi
 
 repo="$work/repo"
 mkdir -p "$repo/scripts" "$repo/build/firefox"

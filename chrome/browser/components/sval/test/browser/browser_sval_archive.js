@@ -86,19 +86,12 @@ async function passAndSweep(engine, archive) {
 async function turnOnInSettings() {
   // From the default, whatever an earlier task chose.
   Services.prefs.clearUserPref(AUTO_ARCHIVE_PREF);
-  let group;
-  const control = id =>
-    group?.querySelector(`#setting-control-${id}`)?.controlEl;
-  await openPane(
-    "paneHome",
-    ({ page }) => {
-      group = page.document.querySelector(
-        'setting-group[groupid="svalTabArchive"]'
-      );
-      return control("svalAutoArchive")?.checkVisibility();
-    },
+  const { view } = await openPane(
+    "workspaces",
+    ({ view: v }) => v.setting("svalAutoArchive")?.checkVisibility(),
     "Idle tabs is showing in Workspaces"
   );
+  const control = id => view.setting(id);
   Assert.ok(
     control("svalAutoArchiveAfter").disabled,
     "the time waits for the box"
@@ -116,7 +109,7 @@ async function turnOnInSettings() {
     after: control("svalAutoArchiveAfter").value,
     keep: control("svalArchiveRetention").value,
   };
-  closeSettings();
+  await SvalSettingsTestUtils.closeAll();
   return shown;
 }
 

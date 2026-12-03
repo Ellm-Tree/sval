@@ -8,7 +8,7 @@
 
 /**
  * Settings' choices of one among a few are `sval-choice` groups: each is
- * drawn in its look, named by its heading, shows its pref, writes the pref
+ * drawn in its look, named by its label, shows its pref, writes the pref
  * on a click and on each arrow key, as the radios it replaces did, and
  * follows a change made elsewhere. The page has no native radio of its own
  * left in these cards.
@@ -32,21 +32,21 @@ const { DISPLAY_PREF, IN_PANEL_PREF } = ChromeUtils.importESModule(
 );
 
 /**
- * Each pref-backed choice: its name, the pane it is in, its look, its
- * heading, its pref and the values it offers in order.
+ * Each pref-backed choice: its name, its look, its setting, whose label
+ * names it, its pref and the values it offers in order.
  */
 const CHOICES = [
   {
     name: "sval-urlbar-display",
     look: "segments",
-    heading: "sval-urlbar-heading",
+    setting: "svalUrlbarDisplay",
     pref: DISPLAY_PREF,
     values: ["domain", "path", "full"],
   },
   {
     name: "sval-toolbar",
     look: "cards",
-    heading: "sval-toolbar-heading",
+    setting: "svalToolbarPlace",
     pref: IN_PANEL_PREF,
     values: ["above", "panel"],
     toPref: value => value === "panel",
@@ -54,28 +54,28 @@ const CHOICES = [
   {
     name: "sval-switcher",
     look: "cards",
-    heading: "sval-switcher-heading",
+    setting: "svalSwitcher",
     pref: SWITCHER_PREF,
     values: ["menu", "strip"],
   },
   {
     name: "sval-strip-names",
     look: "cards",
-    heading: "sval-strip-names-heading",
+    setting: "svalStripNames",
     pref: STRIP_NAMES_PREF,
     values: ["all", "current", "none"],
   },
   {
     name: "sval-strip-at",
     look: "cards",
-    heading: "sval-strip-at-heading",
+    setting: "svalStripAt",
     pref: STRIP_NAMES_AT_PREF,
     values: ["below", "beside"],
   },
   {
     name: "sval-strip-wheel",
     look: "cards",
-    heading: "sval-strip-wheel-heading",
+    setting: "svalStripWheel",
     pref: WHEEL_PREF,
     values: ["slide", "switch"],
   },
@@ -113,7 +113,7 @@ async function appearance() {
     ],
   });
   const ui = await openPane(
-    "paneAppearance",
+    "appearance",
     opened =>
       opened.page.document
         .querySelector('sval-choice[name="sval-strip-wheel"]')
@@ -140,19 +140,16 @@ add_task(async function each_choice_is_a_named_group_in_its_look() {
     Assert.equal(acc.role, Ci.nsIAccessibleRole.ROLE_RADIO_GROUP);
     Assert.equal(
       acc.name,
-      ui.byId(choice.heading).textContent.trim(),
-      "named by its heading"
+      ui.view.settingLabel(choice.setting).textContent.trim(),
+      "named by its label"
     );
     // Every pref but the switcher's is at its default, the first value.
     const shown = choice.pref === SWITCHER_PREF ? "strip" : choice.values[0];
     Assert.equal(group.value, shown, "showing its pref");
   }
-  for (const card of ["sval-urlbar-heading", "sval-switcher-heading"]) {
+  for (const section of ["svalAddressBar", "svalPanelSide"]) {
     Assert.equal(
-      ui
-        .byId(card)
-        .closest(".sval-card")
-        .querySelectorAll('input[type="radio"]').length,
+      ui.view.section(section).querySelectorAll('input[type="radio"]').length,
       0,
       "no native radio is left in the card"
     );

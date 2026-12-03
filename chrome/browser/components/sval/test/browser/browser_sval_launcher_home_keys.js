@@ -24,10 +24,10 @@ Services.scriptloader.loadSubScript(
   this
 );
 
-const { UrlbarTestUtils } = ChromeUtils.importESModule(
-  "resource://testing-common/UrlbarTestUtils.sys.mjs"
+const { SvalLauncherTestUtils } = ChromeUtils.importESModule(
+  "resource://testing-common/SvalLauncherTestUtils.sys.mjs"
 );
-UrlbarTestUtils.init(this);
+SvalLauncherTestUtils.init(this);
 const { PlacesTestUtils } = ChromeUtils.importESModule(
   "resource://testing-common/PlacesTestUtils.sys.mjs"
 );
@@ -37,7 +37,7 @@ add_setup(pinsSetup);
 add_setup(async function () {
   await PlacesUtils.history.clear();
   registerCleanupFunction(async () => {
-    await UrlbarTestUtils.promisePopupClose(window);
+    await SvalLauncherTestUtils.close(window);
     gURLBar.handleRevert();
     await PlacesUtils.history.clear();
   });
@@ -68,7 +68,7 @@ async function mothPages(count) {
  */
 async function typeInUrlbar(text) {
   await within(
-    UrlbarTestUtils.promiseAutocompleteResultPopup({ window, value: text }),
+    SvalLauncherTestUtils.search(window, text),
     10_000,
     "the address bar's results"
   );
@@ -124,11 +124,9 @@ async function arrowToTitle(browser, text) {
  */
 async function urlbarArrowToTitle(text) {
   for (let left = 30; left; left--) {
-    const row = UrlbarTestUtils.getSelectedRow(window);
+    const row = SvalLauncherTestUtils.selectedRow(window);
     const title =
-      row?.result?.type == UrlbarUtils.RESULT_TYPE.DYNAMIC
-        ? dynamicTexts(row).title
-        : row?.querySelector(".urlbarView-title")?.textContent;
+      row?.kind == "dynamic" ? row.partTexts.title : row?.shownTitle;
     if (title?.includes(text)) {
       return;
     }
@@ -249,7 +247,7 @@ add_task(async function shift_delete_removes_a_history_row_alike() {
 
   await typeInUrlbar("moth page");
   await urlbarArrowToTitle("Moth page 0");
-  const at = UrlbarTestUtils.getSelectedRowIndex(window);
+  const at = SvalLauncherTestUtils.selectedIndex(window);
   const removed = PlacesTestUtils.waitForNotification("page-removed");
   EventUtils.synthesizeKey("KEY_Delete", { shiftKey: true });
   await within(removed, 10_000, "the address bar removes the page");
@@ -261,9 +259,9 @@ add_task(async function shift_delete_removes_a_history_row_alike() {
     async () => !(await urlbarItems()).some(i => i.includes("Moth page 0")),
     "and from the address bar's list"
   );
-  const count = UrlbarTestUtils.getResultCount(window);
+  const count = SvalLauncherTestUtils.rowCount(window);
   Assert.equal(
-    UrlbarTestUtils.getSelectedRowIndex(window),
+    SvalLauncherTestUtils.selectedIndex(window),
     Math.min(at, count - 1),
     "the selection stays at its place"
   );
@@ -334,7 +332,7 @@ add_task(async function the_keys_move_through_the_rows_alike() {
   const urlbar = [];
   for (const [key, mods] of keys) {
     EventUtils.synthesizeKey(key, mods);
-    urlbar.push(UrlbarTestUtils.getSelectedRowIndex(window));
+    urlbar.push(SvalLauncherTestUtils.selectedIndex(window));
   }
   info(`address bar: ${urlbar}`);
   await closeUrlbarWithItems();
@@ -382,11 +380,7 @@ add_task(async function typing_autofills_alike() {
   const browser = tab.linkedBrowser;
 
   await within(
-    UrlbarTestUtils.promiseAutocompleteResultPopup({
-      window,
-      value: "exa",
-      fireInputEvent: true,
-    }),
+    SvalLauncherTestUtils.search(window, "exa", { fireInputEvent: true }),
     10_000,
     "the address bar's results"
   );
@@ -427,11 +421,9 @@ add_task(async function a_rows_menu_lists_and_acts_alike() {
 
   await typeInUrlbar("moth page");
   const urlbar = await urlbarItems();
-  const urlbarMenus = [];
-  for (let i = 0; i < UrlbarTestUtils.getResultCount(window); i++) {
-    const { element } = await UrlbarTestUtils.getDetailsOfResultAt(window, i);
-    urlbarMenus.push(!!element.row.querySelector(".urlbarView-button-menu"));
-  }
+  const urlbarMenus = (await SvalLauncherTestUtils.rows(window)).map(
+    row => row.hasMenu
+  );
   info(JSON.stringify(urlbarMenus));
   Assert.ok(urlbarMenus.includes(true), "the address bar's rows have menus");
   await closeUrlbarWithItems();
@@ -488,13 +480,9 @@ add_task(async function a_rows_menu_lists_and_acts_alike() {
  * @returns {Promise<string[]>}
  */
 async function switcherItems() {
-  const popup = await UrlbarTestUtils.openSearchModeSwitcher(window);
-  const items = [...popup.querySelectorAll("panel-item")].map(
-    item =>
-      item.dataset.engineName ??
-      (item.dataset.restrict ? `@${item.dataset.restrict}` : "settings")
-  );
-  const hidden = UrlbarTestUtils.searchModeSwitcherPopupClosed(window);
+  const popup = await SvalLauncherTestUtils.openEngineMenu(window);
+  const items = SvalLauncherTestUtils.engineMenuItems(popup);
+  const hidden = SvalLauncherTestUtils.engineMenuClosed(window);
   popup.hide(null, { force: true });
   await within(hidden, 10_000, "the address bar's engine menu closes");
   return items;
@@ -508,13 +496,13 @@ async function switcherItems() {
  */
 async function homeEngineMenu(open) {
   const shown = BrowserTestUtils.waitForEvent(document, "shown", false, event =>
-    event.target.matches?.(".searchmode-switcher-panel-list")
+    SvalLauncherTestUtils.isEngineMenu(event.target)
   );
   await open();
   const { target: list } = await within(shown, 10_000, "Home's engine list");
   Assert.notEqual(
     list,
-    UrlbarTestUtils.searchModeSwitcherPopup(window),
+    SvalLauncherTestUtils.engineMenu(window),
     "Home's own list"
   );
   return list;
@@ -560,13 +548,12 @@ add_task(async function the_engine_menu_lists_and_picks_alike() {
   const first = await homeEngineMenu(() =>
     BrowserTestUtils.synthesizeMouseAtCenter(".engine-button", {}, browser)
   );
-  const firstEngine = first.querySelector("panel-item[data-engine-name]");
+  const [firstEngine] = SvalLauncherTestUtils.engineItems(first);
   const firstHidden = BrowserTestUtils.waitForEvent(first, "hidden");
-  EventUtils.synthesizeMouseAtCenter(firstEngine, {});
+  EventUtils.synthesizeMouseAtCenter(firstEngine.item, {});
   await within(firstHidden, 10_000, "the engine list closes");
   await TestUtils.waitForCondition(
-    async () =>
-      (await homeList(browser)).chip === firstEngine.dataset.engineName,
+    async () => (await homeList(browser)).chip === firstEngine.name,
     "an empty field's button names the engine"
   );
   await BrowserTestUtils.synthesizeMouseAtCenter(".engine-close", {}, browser);
@@ -580,14 +567,10 @@ add_task(async function the_engine_menu_lists_and_picks_alike() {
     BrowserTestUtils.synthesizeMouseAtCenter(".engine-button", {}, browser)
   );
   Assert.ok(
-    list.parentElement.matches(".searchmode-switcher-panel.toolbar-menupopup"),
+    SvalLauncherTestUtils.inEnginePopup(list),
     "in the address bar's panel"
   );
-  const items = [...list.querySelectorAll("panel-item")].map(
-    item =>
-      item.dataset.engineName ??
-      (item.dataset.restrict ? `@${item.dataset.restrict}` : "settings")
-  );
+  const items = SvalLauncherTestUtils.engineMenuItems(list);
   Assert.deepEqual(items, expected, "the address bar's items, in its order");
   Assert.ok(
     await SpecialPowers.spawn(
@@ -601,10 +584,8 @@ add_task(async function the_engine_menu_lists_and_picks_alike() {
     "the button says its list is open"
   );
 
-  const engine = [...list.querySelectorAll("panel-item[data-engine-name]")].at(
-    -1
-  );
-  const engineName = engine.dataset.engineName;
+  const { item: engine, name: engineName } =
+    SvalLauncherTestUtils.engineItems(list).at(-1);
   const hidden = BrowserTestUtils.waitForEvent(list, "hidden");
   // The list opens above the field with the room there is and scrolls the
   // rest (`setAlign` in panel-list.mjs), and a press past its edge closes it.

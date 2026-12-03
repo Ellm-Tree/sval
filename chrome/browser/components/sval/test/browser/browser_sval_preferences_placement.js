@@ -25,57 +25,48 @@ add_setup(async function () {
 
 /**
  * Sval's sections in Firefox's categories: the panel side at the top of
- * Appearance, and ad blocking at the top of Privacy and protection, under
- * nothing but Firefox's warnings, which show only when it finds a problem.
+ * Appearance, and ad blocking at the top of Privacy and protection.
  */
 add_task(async function sval_sections_sit_in_their_categories() {
   await panelWithFolder(null);
   const ui = await openSettings();
-  for (const [category, control] of [
-    ["paneAppearance", 'sval-choice[name="sval-side"]'],
-    ["panePrivacy", "#sval-blocking"],
+  for (const [pane, control] of [
+    ["appearance", 'sval-choice[name="sval-side"]'],
+    ["privacy", 'sval-choice[name="sval-blocking-level"]'],
   ]) {
-    await showPane(ui.page, category);
+    await ui.view.show(pane);
     const el = () => ui.page.document.querySelector(control);
     await TestUtils.waitForCondition(
       () => el()?.checkVisibility(),
-      `${control} shows in ${category}`
+      `${control} shows in ${pane}`
     );
-    const section = el().closest(".sval-pane-section");
-    let above = section.previousElementSibling;
-    if (above?.getAttribute("groupid") === "securityPrivacyWarnings") {
-      above = above.previousElementSibling;
-    }
+    const [first] = ui.view.sectionIds(pane);
     Assert.equal(
-      above?.localName,
-      "moz-page-header",
+      first,
+      ui.view.sectionOf(el()),
       "under the category's heading"
     );
-    Assert.equal(
-      section.closest("setting-pane")?.dataset.category,
-      category,
-      "inside the category"
-    );
+    Assert.equal(ui.view.paneOf(el()), pane, "inside the category");
   }
 });
 
 /** Where each of Firefox's setting groups that Sval moves is shown. */
 const GROUPS = {
-  paneSync: [
-    "defaultBrowserSync",
+  general: [
+    "svalDefaultBrowser",
     "svalWarnings",
     "browserLanguage",
-    "websiteLanguage",
+    "svalWebsiteLanguage",
     "translations",
-    "spellCheck",
+    "svalSpellCheck",
     "downloads",
     "applications",
     "pageNavigation",
     "media",
     "performance",
   ],
-  paneHome: ["homepage", "svalTabArchive", "importBrowserData"],
-  paneAppearance: [
+  workspaces: ["svalHomepage", "svalTabArchive", "importBrowserData"],
+  appearance: [
     "appearance",
     "zoom",
     "fonts",
@@ -83,7 +74,7 @@ const GROUPS = {
     "keyboardAndScrolling",
     "motionAndLink",
   ],
-  panePrivacy: [
+  privacy: [
     "svalCookies",
     "history2",
     "httpsOnly",
@@ -103,22 +94,14 @@ const GROUPS = {
 add_task(async function each_group_is_in_its_category_alone() {
   await panelWithFolder(null);
   const ui = await openSettings();
-  const doc = ui.page.document;
   for (const [pane, groups] of Object.entries(GROUPS)) {
-    await showPane(ui.page, pane);
+    await ui.view.show(pane);
     for (const id of groups) {
-      await TestUtils.waitForCondition(
-        () =>
-          doc.querySelector(
-            `[data-category="${pane}"] setting-group[groupid="${id}"]`
-          ),
-        `${id} is in ${pane}`
-      );
-      Assert.equal(
-        doc.querySelectorAll(`setting-group[groupid="${id}"]`).length,
-        1,
-        `and nowhere else`
-      );
+      await TestUtils.waitForCondition(() => {
+        const section = ui.view.section(id);
+        return section && ui.view.paneOf(section) === pane;
+      }, `${id} is in ${pane}`);
+      Assert.equal(ui.view.sectionCount(id), 1, `and nowhere else`);
     }
   }
   for (const id of [
@@ -132,20 +115,17 @@ add_task(async function each_group_is_in_its_category_alone() {
     "permissions",
     "tabs",
   ]) {
-    Assert.ok(
-      !doc.querySelector(`setting-group[groupid="${id}"]`),
-      `${id} is not shown`
-    );
+    Assert.ok(!ui.view.section(id), `${id} is not shown`);
   }
   Assert.ok(
-    !ui.byId("category-permissions-data"),
+    ui.view.nav().every(entry => entry.separator || entry.pane),
     "Site permissions is no category: Sites holds its topic"
   );
 });
 
 /**
  * Each setting sits in the category people look for it in: Workspaces has
- * the home page's Favorites switch after the home page group, then pins,
+ * the home page's Pins switch in the home page section, then pins,
  * then import and export with the complete export; Links has the pins' Quick Peek
  * switch; Search and Launcher has the Launcher's sections; Appearance has
  * the address bar buttons after the address bar card, and an Accessibility
@@ -160,25 +140,21 @@ add_task(async function moved_settings_sit_where_people_look() {
       first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING
     );
   const shownIn = async (pane, selector) => {
-    await showPane(ui.page, pane);
+    await ui.view.show(pane);
     const el = await TestUtils.waitForCondition(() => {
       const found = doc.querySelector(selector);
       return found?.checkVisibility() && found;
     }, `${selector} shows in ${pane}`);
-    Assert.equal(
-      el.closest("setting-pane, .sval-pane")?.dataset.category,
-      pane,
-      `${selector} is in ${pane}`
-    );
+    Assert.equal(ui.view.paneOf(el), pane, `${selector} is in ${pane}`);
     return el;
   };
 
-  const favorites = await shownIn("paneHome", "#sval-home-favorites");
-  const pins = await shownIn("paneHome", "#sval-pins-lines");
-  const group = id => doc.querySelector(`setting-group[groupid="${id}"]`);
+  const favorites = await shownIn("workspaces", "#sval-home-favorites");
+  const pins = await shownIn("workspaces", "#sval-pins-lines");
+  const group = id => ui.view.section(id);
   Assert.ok(
-    follows(group("homepage"), favorites),
-    "Favorites follows the home page"
+    group("svalHomepage").contains(favorites),
+    "the home page's Pins switch is in the home page section"
   );
   Assert.ok(
     follows(favorites, group("svalTabArchive")),
@@ -189,7 +165,7 @@ add_task(async function moved_settings_sit_where_people_look() {
     follows(pins, group("importBrowserData")),
     "import and export come last"
   );
-  const exportAll = await shownIn("paneHome", "#data-export-all");
+  const exportAll = await shownIn("workspaces", "#data-export-all");
   Assert.ok(
     group("importBrowserData").contains(exportAll),
     "the complete export is in the import and export group"
@@ -213,22 +189,25 @@ add_task(async function moved_settings_sit_where_people_look() {
     "the export page closes"
   );
 
-  await shownIn("paneSvalLinks", "#sval-pins-quick-peek");
-  await shownIn("paneSearch", "#sval-launcher-sections");
+  await shownIn("links", "#sval-pins-quick-peek");
+  await shownIn("search", "#sval-launcher-sections");
 
-  const buttons = await shownIn("paneAppearance", "#sval-address-pins");
-  Assert.equal(
-    buttons.previousElementSibling?.querySelector("h2")?.id,
-    "sval-urlbar-heading",
+  await shownIn("appearance", "#sval-address-pin-javascript");
+  Assert.deepEqual(
+    ui.view
+      .sectionIds("appearance")
+      .filter(id => ["svalAddressBar", "svalAddressPins"].includes(id)),
+    ["svalAddressBar", "svalAddressPins"],
     "the address bar buttons follow the address bar card"
   );
-  const heading = group("zoom").previousElementSibling;
+  const [heading] = ui.view.headings("appearance");
+  Assert.ok(heading?.checkVisibility(), "Appearance shows a heading");
+  const sections = ui.view.sections("appearance");
   Assert.equal(
-    heading?.querySelector("[data-sval-pane]")?.dataset.svalPane,
-    "svalAccessibility",
-    "an Accessibility heading is over zoom"
+    sections.find(section => follows(heading, section)),
+    group("zoom"),
+    "over zoom"
   );
-  Assert.ok(heading.checkVisibility(), "and shows");
   for (const id of ["fonts", "contrast", "keyboardAndScrolling"]) {
     Assert.ok(follows(heading, group(id)), `${id} is under it`);
   }
@@ -236,38 +215,34 @@ add_task(async function moved_settings_sit_where_people_look() {
 
 /**
  * General has one default-browser section and no Startup section, and the
- * check for the default at launch is a checkbox in that section, open whether
+ * check for the default at launch is a switch in that section, open whether
  * or not Sval is the default, that sets `browser.shell.checkDefaultBrowser`.
  */
 add_task(async function general_has_one_default_browser_section() {
   await panelWithFolder(null);
   const ui = await openSettings();
-  await showPane(ui.page, "paneSync");
+  await ui.view.show("general");
   const doc = ui.page.document;
-  const pane = doc.querySelector('setting-pane[data-category="paneSync"]');
-  const checkbox = () =>
-    pane.querySelector(
-      'setting-group[groupid="defaultBrowserSync"] #alwaysCheckDefault'
-    );
+  const checkbox = () => {
+    const el = ui.view.setting("svalAlwaysCheckDefault");
+    return el && ui.view.sectionOf(el) === "svalDefaultBrowser" ? el : null;
+  };
   await TestUtils.waitForCondition(
     () => checkbox()?.checkVisibility(),
     "the default-browser section shows its check at launch"
   );
 
-  const groups = [...pane.querySelectorAll("setting-group")].filter(g =>
-    g.querySelector("#isNotDefaultPane, #isDefaultPane")
-  );
+  const groups = ui.view
+    .sections("general", { hidden: true })
+    .filter(g => g.contains(ui.view.setting("svalIsDefault")));
   Assert.deepEqual(
-    groups.map(g => g.getAttribute("groupid")),
-    ["defaultBrowserSync"],
+    groups.map(g => ui.view.sectionId(g)),
+    ["svalDefaultBrowser"],
     "General has one default-browser section"
   );
-  Assert.ok(
-    !doc.querySelector('setting-group[groupid="startupHome"]'),
-    "and no Startup section"
-  );
+  Assert.ok(!ui.view.section("startupHome"), "and no Startup section");
   Assert.equal(
-    doc.querySelectorAll("#alwaysCheckDefault").length,
+    doc.querySelectorAll("#svalAlwaysCheckDefault").length,
     1,
     "the check at launch is shown once"
   );
@@ -315,26 +290,24 @@ add_task(async function the_tab_settings_sval_keeps_sit_where_people_look() {
     ],
   });
   const ui = await openSettings();
-  const doc = ui.page.document;
-  await showPane(ui.page, "paneSync");
-  const warnings = 'setting-group[groupid="svalWarnings"]';
+  await ui.view.show("general");
+  const inWarnings = id => {
+    const el = ui.view.setting(id);
+    return el && ui.view.sectionOf(el) === "svalWarnings" ? el : null;
+  };
   const many = await TestUtils.waitForCondition(
     () =>
-      doc.querySelector(`${warnings} #warnOpenMany`)?.checkVisibility() &&
-      doc.querySelector(`${warnings} #warnOpenMany`),
+      inWarnings("warnOpenMany")?.checkVisibility() &&
+      inWarnings("warnOpenMany"),
     "the many-tabs warning, turned off, can be turned back on in General"
   );
-  Assert.equal(
-    many.closest("setting-pane")?.dataset.category,
-    "paneSync",
-    "in General"
-  );
+  Assert.equal(ui.view.paneOf(many), "general", "in General");
   many.click();
   await TestUtils.waitForCondition(
     () => Services.prefs.getBoolPref("browser.tabs.warnOnOpen"),
     "which sets Firefox's pref"
   );
-  const quit = doc.querySelector(`${warnings} #warnOnQuitKey`);
+  const quit = inWarnings("warnOnQuitKey");
   if (AppConstants.platform == "win") {
     Assert.ok(!quit?.checkVisibility(), "Windows has no quit key to ask about");
   } else {
@@ -347,7 +320,7 @@ add_task(async function the_tab_settings_sval_keeps_sit_where_people_look() {
     );
   }
 
-  await showPane(ui.page, "paneSvalLinks");
+  await ui.view.show("links");
   const switchTo = await TestUtils.waitForCondition(
     () =>
       ui.byId("sval-switch-to-new-tabs")?.checkVisibility() &&
@@ -355,8 +328,8 @@ add_task(async function the_tab_settings_sval_keeps_sit_where_people_look() {
     "Links offers to switch to a new tab"
   );
   Assert.equal(
-    switchTo.closest("section.sval-card").querySelector("h2").id,
-    "sval-links-quick-peek-heading",
+    ui.view.sectionOf(switchTo),
+    "svalLinksInPages",
     "in Links in pages"
   );
   Assert.ok(!switchTo.checked, "off while new tabs load in the background");

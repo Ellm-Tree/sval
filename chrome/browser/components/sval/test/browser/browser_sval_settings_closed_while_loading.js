@@ -6,8 +6,8 @@
 /**
  * Settings closed while it loads leaves no script of its own running.
  *
- * `main.js`, a classic script in the page's body, imports its config modules
- * with `ChromeUtils.importESModule(…, { global: "current" })`. While any of
+ * `settings-page.mjs` imports Firefox's config modules with
+ * `ChromeUtils.importESModule(…, { global: "current" })` as the page mounts. While any of
  * the page's `<script type="module">` is still being fetched, that import
  * waits in a nested event loop (`GetModuleLoaderForCurrentGlobal`), and
  * everything else the main thread does runs inside it. A page that goes away
@@ -16,8 +16,8 @@
  * could never quit: `AppShutdownConfirmed` waits for the main thread to come
  * back out of the loop.
  *
- * Once the page has unloaded, the rest of `main.js` and the pane modules it
- * was still importing register no Setting: each one's `setup()` adds pref and
+ * Once the page has unloaded, the rest of `settings-page.mjs` and the config
+ * modules it was still importing register no Setting: each one's `setup()` adds pref and
  * observer-service observers that `Preferences.onUnload` has already passed
  * by, so nothing would remove them.
  */
@@ -66,8 +66,9 @@ add_task(async function settings_closed_while_it_loads_lets_go() {
   );
   info(`closing ${closedFromInside ? "from inside a page script" : "loaded"}`);
   const win = tab.linkedBrowser.contentWindow;
-  // `Preferences.onUnload` runs from the listener `preferencesBindings.js`
-  // added first, so this one counts the settings it tore down.
+  // `Preferences.onUnload` runs from the listener `Preferences.mjs` added as
+  // it loaded, before this one, so this one counts the settings it tore
+  // down.
   let settingsAtUnload;
   win.addEventListener(
     "unload",

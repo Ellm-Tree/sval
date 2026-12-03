@@ -1,0 +1,71 @@
+/* SPDX-License-Identifier: AGPL-3.0-only WITH AdditionRef-sval-app-store
+ * Copyright 2026 Ellm Tree, Inc. */
+
+/*
+ * about:webauthn, the security keys page Settings opens: its section list
+ * down the side, as Settings' nav, and each section a card in a column as
+ * wide as Settings' categories.
+ */
+/* stylelint-disable stylelint-plugin-mozilla/use-design-tokens */
+
+@import url("chrome://browser/content/sval/pages/info.css");
+
+/* Settings' layout: the nav at the page's start margin, then the column of
+   cards at Settings' width, their tops in line. `common.css` drops the
+   nav 70px for a search field this page has none of, by a rule on
+   `#categories:not(moz-page-nav)`, which this one matches to outweigh. */
+body {
+  box-sizing: border-box;
+  align-items: flex-start;
+  gap: 32px;
+  padding: 40px;
+}
+
+#categories:not(moz-page-nav) {
+  flex: none;
+  width: 228px;
+  margin: 0;
+  padding: 0;
+}
+
+#main-content {
+  display: flex;
+  flex: 0 1 600px;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+#ctap-listen-div {
+  padding: 0;
+
+  &:has(#ctap-listen-result:empty) {
+    display: none;
+  }
+}
+
+#ctap-listen-result {
+  height: auto;
+  padding: 12px 16px;
+  border-radius: 12px;
+  font-size: 14px;
+}
+
+@media not ((forced-colors) or (prefers-contrast)) {
+  .tabcontent {
+    padding: 24px;
+    border: 1px solid var(--sval-border);
+    border-radius: 20px;
+    background-color: var(--sval-card);
+    box-shadow: var(--sval-shadow);
+  }
+}
+
+.categoryTitle {
+  margin: 0 0 12px;
+}
+
+#info-text-div {
+  padding: 0;
+  color: var(--sval-ink-body);
+}

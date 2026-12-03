@@ -90,9 +90,9 @@ async function openEditor(id) {
       [...editor().querySelectorAll(".sval-agent-site")].map(
         s => s.textContent
       ),
-    message: () => editor().querySelector(".sval-agents-done")?.textContent,
-    said: () => editor().querySelector(".sval-agents-done")?.dataset.said,
-    undo: () => q(`.sval-agents-done [data-sval-key="undo:${id}"]`),
+    message: () => editor() && byId("sval-agent-said").textContent,
+    said: () => editor() && byId("sval-agent-said").dataset.state,
+    undo: () => q(`#sval-agent-said [data-sval-key="undo:${id}"]`),
   };
 }
 
@@ -121,7 +121,10 @@ add_task(async function the_switch_follows_agent_access() {
   Assert.ok(!ui.q(".sval-agent-page-tools"), "no per-agent choice");
   Assert.ok(!ui.q(".sval-agent-tool-site"), "no Site tools column");
   Assert.ok(!ui.q(".sval-agent-remembered"), "no remembered tools");
-  Assert.ok(!ui.q('option[value="tools"]'), "no tools filter");
+  Assert.ok(
+    !ui.byId("sval-agent-rules-filter")?.options.some(([v]) => v === "tools"),
+    "no tools filter"
+  );
   Assert.deepEqual(
     ui.sites(),
     ["github.com", "paypal.com"],
@@ -130,11 +133,14 @@ add_task(async function the_switch_follows_agent_access() {
   const meta = () => ui.row().querySelector(".sval-agent-meta").dataset;
   Assert.equal(meta().rules, "2", "the summary counts what shows");
   Assert.equal(meta().pageTools, "", "and has no tools");
-  ui.q(".sval-page-tools-hint button").click();
-  Assert.equal(
-    ui.page.document.activeElement,
-    toggle,
+  ui.q(".sval-page-tools-hint sval-link").click();
+  await TestUtils.waitForCondition(
+    () => ui.page.document.activeElement === toggle,
     "Go to the switch moves focus to it"
+  );
+  Assert.ok(
+    !ui.page.history.state?.svalOpened,
+    "leaving the agent's page by Back, so no Back step returns to it"
   );
 
   toggle.click();
@@ -147,6 +153,11 @@ add_task(async function the_switch_follows_agent_access() {
   Assert.equal(meta().rules, "3");
   Assert.equal(meta().pageTools, "ask");
 
+  const line = () =>
+    ui.page.document.querySelector(
+      "#sval-setting-svalPageTools .sval-setting-description"
+    )?.textContent;
+  const lineWhileOn = line();
   atTaskEnd(() => Services.prefs.setBoolPref(SvalAgents.PREF, true));
   Services.prefs.setBoolPref(SvalAgents.PREF, false);
   await TestUtils.waitForCondition(
@@ -154,12 +165,11 @@ add_task(async function the_switch_follows_agent_access() {
     "the switch is locked while access is off"
   );
   Assert.ok(toggle.checked, "at its kept value");
-  Assert.notEqual(
-    ui.byId("sval-page-tools-note").textContent,
-    "",
-    "the note says how to change it"
+  await TestUtils.waitForCondition(
+    () => line() !== lineWhileOn,
+    "the line under it says how to change it"
   );
-  ui.page.SvalSettings.setPageTools(false);
+  toggle.click();
   Assert.ok(
     Services.prefs.getBoolPref(SvalAgents.PAGE_TOOLS_PREF),
     "it can't be changed while access is off"
@@ -167,7 +177,10 @@ add_task(async function the_switch_follows_agent_access() {
   Services.prefs.setBoolPref(SvalAgents.PREF, true);
   await TestUtils.waitForCondition(() => SvalAgents.store, "access is open");
   await TestUtils.waitForCondition(() => !toggle.disabled, "unlocked");
-  Assert.equal(ui.byId("sval-page-tools-note").textContent, "", "no note");
+  await TestUtils.waitForCondition(
+    () => line() === lineWhileOn,
+    "and the line is as it was"
+  );
   Assert.ok(SvalAgents.store.policyOf(id), "the agent was kept");
 });
 
@@ -192,10 +205,7 @@ add_task(async function the_agent_chooses_off_ask_or_on() {
     "the summary follows"
   );
 
-  Assert.ok(
-    !ui.q(`[data-sval-key="filt:${id}"]`),
-    "a short list has no filter"
-  );
+  Assert.ok(!ui.byId("sval-agent-rules-filter"), "a short list has no filter");
 
   await pickChoice(ui.q(".sval-agent-page-tools"), "off");
   await TestUtils.waitForCondition(
@@ -279,7 +289,7 @@ add_task(async function remembered_tools_are_listed_and_removed() {
     "both remembered tools are listed"
   );
   Assert.ok(
-    box("github.com").querySelector(".sval-agents-note"),
+    box("github.com").querySelector(".sval-note"),
     "under Ask a remembered tool still asks"
   );
   Assert.ok(
@@ -288,7 +298,7 @@ add_task(async function remembered_tools_are_listed_and_removed() {
   );
 
   Assert.equal(
-    box("ocado.com").querySelectorAll(".sval-agents-note").length,
+    box("ocado.com").querySelectorAll(".sval-note").length,
     1,
     "with nothing remembered, the None line stands alone"
   );
@@ -308,7 +318,7 @@ add_task(async function remembered_tools_are_listed_and_removed() {
   await TestUtils.waitForCondition(
     () =>
       store.policyOf(id).pageTools === "on" &&
-      !box("github.com").querySelector(".sval-agents-note"),
+      !box("github.com").querySelector(".sval-note"),
     "under On there is no caveat"
   );
 
@@ -321,7 +331,10 @@ add_task(async function remembered_tools_are_listed_and_removed() {
     () => ui.said() === "forgot-tool" && ui.message().includes("search_code"),
     "the removal is said"
   );
-  Assert.ok(!ui.q(".sval-agents-done button"), "with no Undo");
+  Assert.ok(
+    !ui.byId("sval-agent-said").querySelector("sval-button"),
+    "with no Undo"
+  );
 
   setValue(ui.page, ui.control("page-tool-site", "github.com"), "");
   await TestUtils.waitForCondition(
@@ -419,7 +432,10 @@ add_task(async function ask_on_a_tools_only_site_counts_what_it_forgets() {
     () => ui.said() === "forgot-tools" && ui.message().includes("1"),
     "as Allowed to Ask does on any site"
   );
-  Assert.ok(!ui.q(".sval-agents-done button"), "with no Undo");
+  Assert.ok(
+    !ui.byId("sval-agent-said").querySelector("sval-button"),
+    "with no Undo"
+  );
   Assert.ok(!ui.sites().includes("ocado.com"), "and the row is gone");
 });
 

@@ -20,10 +20,10 @@ Services.scriptloader.loadSubScript(
   this
 );
 
-const { UrlbarTestUtils } = ChromeUtils.importESModule(
-  "resource://testing-common/UrlbarTestUtils.sys.mjs"
+const { SvalLauncherTestUtils } = ChromeUtils.importESModule(
+  "resource://testing-common/SvalLauncherTestUtils.sys.mjs"
 );
-UrlbarTestUtils.init(this);
+SvalLauncherTestUtils.init(this);
 const { CustomKeys } = ChromeUtils.importESModule(
   "moz-src:///browser/components/customkeys/CustomKeys.sys.mjs"
 );
@@ -41,7 +41,7 @@ add_setup(async function () {
   await PlacesUtils.history.clear();
   registerCleanupFunction(async () => {
     CustomKeys.resetAll();
-    await UrlbarTestUtils.promisePopupClose(window);
+    await SvalLauncherTestUtils.close(window);
     gURLBar.handleRevert();
     await PlacesUtils.history.clear();
   });
@@ -62,11 +62,12 @@ const WORKSPACE_AND_AGENT_COMMANDS = new Set([
  *
  * @param {string} value
  * @param {Window} [win]
- * @returns {Promise<object[]>} `{ result, element }` per row.
+ * @returns {Promise<object[]>} the rows, as `SvalLauncherTestUtils.rows`
+ *   reads them.
  */
 async function rowsFor(value, win = window) {
   await within(
-    UrlbarTestUtils.promiseAutocompleteResultPopup({ window: win, value }),
+    SvalLauncherTestUtils.search(win, value),
     10_000,
     "the address bar's results"
   );
@@ -78,10 +79,7 @@ async function rowsFor(value, win = window) {
  * @returns {Promise<object[]>} the rows the address bar shows now.
  */
 async function visibleRows(win = window) {
-  const rows = [];
-  for (let i = 0; i < UrlbarTestUtils.getResultCount(win); i++) {
-    rows.push({ ...(await UrlbarTestUtils.getDetailsOfResultAt(win, i)), i });
-  }
+  const rows = await SvalLauncherTestUtils.rows(win);
   return rows;
 }
 
@@ -91,7 +89,7 @@ async function visibleRows(win = window) {
  * @returns {object|undefined} The row of command `id`.
  */
 function commandRow(rows, id) {
-  return rows.find(r => r.result.payload.commandId === id);
+  return rows.find(r => r.commandId === id);
 }
 
 /**
@@ -102,15 +100,15 @@ function commandRow(rows, id) {
  */
 function enterOn(row, win = window) {
   for (
-    let left = UrlbarTestUtils.getResultCount(win);
-    left && UrlbarTestUtils.getSelectedRowIndex(win) !== row.i;
+    let left = SvalLauncherTestUtils.rowCount(win);
+    left && SvalLauncherTestUtils.selectedIndex(win) !== row.index;
     left--
   ) {
     EventUtils.synthesizeKey("KEY_ArrowDown", {}, win);
   }
   Assert.equal(
-    UrlbarTestUtils.getSelectedRowIndex(win),
-    row.i,
+    SvalLauncherTestUtils.selectedIndex(win),
+    row.index,
     "the arrow keys reach the row"
   );
   EventUtils.synthesizeKey("KEY_Enter", {}, win);
@@ -178,22 +176,17 @@ add_task(async function a_command_row_shows_its_key_as_it_is_now() {
   const el = document.getElementById(PANEL_TOGGLE_KEY);
   let row = commandRow(await rowsFor("panel"), "toggle-panel");
   Assert.ok(row, "Show or hide the panel is listed");
-  const keycap = () =>
-    row.element.row.querySelector(".urlbarView-dynamic-svalCommand-shortcut");
-  const inner = () => row.element.row.querySelector(".urlbarView-row-inner");
   await TestUtils.waitForCondition(
-    () => keycap().textContent === shortcutText(keyOf(el)),
+    () => row.commandKey.text === shortcutText(keyOf(el)),
     "the row shows the panel's key"
   );
   Assert.equal(
-    inner().getAttribute("aria-keyshortcuts"),
+    row.keyShortcuts,
     ariaShortcut(keyOf(el)),
     "and names it to assistive technology"
   );
   await TestUtils.waitForCondition(
-    () =>
-      row.element.row.getAttribute("data-l10n-id") ===
-      "launcher-section-commands",
+    () => row.headingId === "launcher-section-commands",
     "under the Commands heading"
   );
 
@@ -202,20 +195,17 @@ add_task(async function a_command_row_shows_its_key_as_it_is_now() {
   CustomKeys.changeKey(PANEL_TOGGLE_KEY, changed);
   row = commandRow(await rowsFor("panel"), "toggle-panel");
   await TestUtils.waitForCondition(
-    () => keycap().textContent === shortcutText(changed),
+    () => row.commandKey.text === shortcutText(changed),
     "the row shows the key the user gave it"
   );
-  Assert.equal(
-    inner().getAttribute("aria-keyshortcuts"),
-    ariaShortcut(changed)
-  );
+  Assert.equal(row.keyShortcuts, ariaShortcut(changed));
   CustomKeys.resetKey(PANEL_TOGGLE_KEY);
 
   row = commandRow(await rowsFor("new wor"), "new-workspace");
   Assert.ok(row, "New workspace is listed");
-  Assert.equal(row.result.payload.shortcut, null, "with no key");
-  Assert.ok(keycap().hidden, "and no keycap");
-  Assert.ok(!inner().hasAttribute("aria-keyshortcuts"));
+  Assert.equal(row.shortcut, null, "with no key");
+  Assert.ok(row.commandKey.hidden, "and no keycap");
+  Assert.equal(row.keyShortcuts, null);
 });
 
 /**
@@ -244,8 +234,8 @@ add_task(async function new_workspace_runs_from_its_row() {
   });
 
   const row = commandRow(await rowsFor("go to home"), "go-to-workspace");
-  Assert.equal(row?.result.payload.choiceId, home, "each workspace has a row");
-  Assert.ok(row.result.payload.title.includes("Home"), "named for it");
+  Assert.equal(row?.choiceId, home, "each workspace has a row");
+  Assert.ok(row.title.includes("Home"), "named for it");
   enterOn(row);
   await TestUtils.waitForCondition(
     () => SvalWindowWorkspace.of(window).id === home,
@@ -289,11 +279,11 @@ add_task(async function move_lists_the_workspaces_then_moves_the_tab() {
     () => document.getElementById("sval-launcher-chip"),
     "the command shows as a chip"
   );
-  Assert.ok(gURLBar.view.isOpen, "the address bar stays open");
+  Assert.ok(SvalLauncherTestUtils.isOpen(window), "the address bar stays open");
   Assert.equal(gURLBar.value, "", "with the field empty");
   Assert.equal(
     document.getElementById("sval-launcher-chip-label").textContent,
-    move.result.payload.title,
+    move.title,
     "the chip is the command's"
   );
   await TestUtils.waitForCondition(
@@ -307,30 +297,29 @@ add_task(async function move_lists_the_workspaces_then_moves_the_tab() {
   await TestUtils.waitForCondition(async () => {
     rows = await visibleRows();
     return (
-      rows.at(-1)?.result.payload.isNew &&
-      rows.some(r => r.result.payload.choiceId === work) &&
-      UrlbarTestUtils.getSelectedRowIndex(window) >= 0
+      rows.at(-1)?.isNewChoice &&
+      rows.some(r => r.choiceId === work) &&
+      SvalLauncherTestUtils.selectedIndex(window) >= 0
     );
   }, "the choices are listed, one selected");
   Assert.deepEqual(
     rows
-      .map(r => r.result.payload.choiceId)
+      .map(r => r.choiceId)
       .filter(choice => [home, work, "new-workspace"].includes(choice)),
     [home, work, "new-workspace"],
     "the workspaces, then a new one"
   );
   Assert.ok(
-    rows.every(r => r.result.providerName === "SvalLauncherCommands"),
+    rows.every(r => r.provider === "SvalLauncherCommands"),
     "and nothing else"
   );
-  const current = rows.find(r => r.result.payload.choiceId === home);
-  Assert.ok(current.result.payload.current, "this workspace is Current");
-  const inner = current.element.row.querySelector(".urlbarView-row-inner");
-  Assert.equal(inner.getAttribute("aria-disabled"), "true");
-  Assert.ok(!inner.hasAttribute("selectable"), "Current cannot be chosen");
+  const current = rows.find(r => r.choiceId === home);
+  Assert.ok(current.isCurrentChoice, "this workspace is Current");
+  Assert.ok(current.disabled, "it says it is disabled");
+  Assert.ok(!current.selectable, "Current cannot be chosen");
   Assert.equal(
-    UrlbarTestUtils.getSelectedRowIndex(window),
-    rows.findIndex(r => !r.result.payload.current),
+    SvalLauncherTestUtils.selectedIndex(window),
+    rows.findIndex(r => !r.isCurrentChoice),
     "the first workspace that can be chosen is selected"
   );
 
@@ -338,25 +327,25 @@ add_task(async function move_lists_the_workspaces_then_moves_the_tab() {
   await TestUtils.waitForCondition(async () => {
     rows = await visibleRows();
     return (
-      rows.at(-1)?.result.payload.isNew &&
-      rows.at(-1).result.payload.title.includes("wo") &&
-      !rows.some(r => r.result.payload.choiceId === home) &&
-      UrlbarTestUtils.getSelectedRowIndex(window) === 0
+      rows.at(-1)?.isNewChoice &&
+      rows.at(-1).title.includes("wo") &&
+      !rows.some(r => r.choiceId === home) &&
+      SvalLauncherTestUtils.selectedIndex(window) === 0
     );
   }, "typing filters, and names the new workspace");
   Assert.deepEqual(
     rows
-      .map(r => r.result.payload.choiceId)
+      .map(r => r.choiceId)
       .filter(choice => [work, "new-workspace"].includes(choice)),
     [work, "new-workspace"]
   );
 
-  enterOn(rows.find(r => r.result.payload.choiceId === work));
+  enterOn(rows.find(r => r.choiceId === work));
   await TestUtils.waitForCondition(async () => {
     const all = (await SvalPanel.engine.tree()).nodes ?? {};
     return all[id]?.placement.parent === work;
   }, "the tab moved to Work");
-  Assert.ok(!gURLBar.view.isOpen, "the address bar closed");
+  Assert.ok(!SvalLauncherTestUtils.isOpen(window), "the address bar closed");
   Assert.ok(!document.getElementById("sval-launcher-chip"), "with no chip");
   Assert.equal(SvalWindowWorkspace.of(window).id, home, "the window stayed");
 });
@@ -379,15 +368,15 @@ add_task(async function back_and_escape_from_the_choices() {
     () =>
       !document.getElementById("sval-launcher-chip") &&
       gURLBar.value === "move" &&
-      gURLBar.view.selectedResult?.payload.commandId === "move-tab",
+      SvalLauncherTestUtils.selectedRow(window)?.commandId === "move-tab",
     "Backspace goes back, to the command's row"
   );
-  const selected = await UrlbarTestUtils.getDetailsOfResultAt(
+  const selected = await SvalLauncherTestUtils.row(
     window,
-    UrlbarTestUtils.getSelectedRowIndex(window)
+    SvalLauncherTestUtils.selectedIndex(window)
   );
   Assert.ok(selected, "a row is selected");
-  Assert.equal(selected.result.payload.commandId, "move-tab", "on its row");
+  Assert.equal(selected.commandId, "move-tab", "on its row");
   await TestUtils.waitForCondition(
     () => gURLBar.inputField.placeholder === placeholder,
     "the placeholder is the address bar's again"
@@ -409,7 +398,7 @@ add_task(async function back_and_escape_from_the_choices() {
   await TestUtils.waitForCondition(
     () =>
       !document.getElementById("sval-launcher-chip") &&
-      gURLBar.view.selectedResult?.payload.commandId === "move-tab",
+      SvalLauncherTestUtils.selectedRow(window)?.commandId === "move-tab",
     "the chip's Back goes back"
   );
 
@@ -421,15 +410,15 @@ add_task(async function back_and_escape_from_the_choices() {
   EventUtils.synthesizeKey("KEY_Escape");
   await TestUtils.waitForCondition(
     () =>
-      gURLBar.view.isOpen &&
+      SvalLauncherTestUtils.isOpen(window) &&
       !document.getElementById("sval-launcher-chip") &&
-      gURLBar.view.selectedResult?.payload.commandId === "move-tab",
+      SvalLauncherTestUtils.selectedRow(window)?.commandId === "move-tab",
     "Escape steps back to the first list"
   );
   await gURLBar.lastQueryContextPromise;
   EventUtils.synthesizeKey("KEY_Escape");
   await TestUtils.waitForCondition(
-    () => !gURLBar.view.isOpen,
+    () => !SvalLauncherTestUtils.isOpen(window),
     "Escape there closes the address bar"
   );
 });
@@ -475,7 +464,7 @@ add_task(async function enter_before_the_choices_arrive_picks_the_first() {
     ),
     "nothing was searched for"
   );
-  Assert.ok(!gURLBar.view.isOpen, "the address bar closed");
+  Assert.ok(!SvalLauncherTestUtils.isOpen(window), "the address bar closed");
 });
 
 /**
@@ -521,7 +510,10 @@ add_task(async function an_input_method_filters_the_choices() {
   compose("し");
   compose("しご");
   compose("仕事");
-  Assert.ok(gURLBar.view.isOpen, "the choices stay open while composing");
+  Assert.ok(
+    SvalLauncherTestUtils.isOpen(window),
+    "the choices stay open while composing"
+  );
   Assert.ok(
     document.getElementById("sval-launcher-chip"),
     "with the command's chip"
@@ -529,7 +521,7 @@ add_task(async function an_input_method_filters_the_choices() {
   let rows;
   await TestUtils.waitForCondition(async () => {
     rows = await visibleRows();
-    return rows[0]?.result.payload.choiceId === shigoto && rows.length === 2;
+    return rows[0]?.choiceId === shigoto && rows.length === 2;
   }, "the composed text filters the choices");
 
   EventUtils.synthesizeComposition({
@@ -541,12 +533,12 @@ add_task(async function an_input_method_filters_the_choices() {
     rows = await visibleRows();
     return (
       rows.length === 2 &&
-      rows[0].result.payload.choiceId === shigoto &&
-      UrlbarTestUtils.getSelectedRowIndex(window) === 0
+      rows[0].choiceId === shigoto &&
+      SvalLauncherTestUtils.selectedIndex(window) === 0
     );
   }, "the confirmed text lists 仕事, selected");
   Assert.deepEqual(
-    rows.map(r => r.result.payload.choiceId),
+    rows.map(r => r.choiceId),
     [shigoto, "new-workspace"]
   );
 
@@ -555,7 +547,7 @@ add_task(async function an_input_method_filters_the_choices() {
     const all = (await SvalPanel.engine.tree()).nodes ?? {};
     return all[id]?.placement.parent === shigoto;
   }, "the tab moved to 仕事");
-  Assert.ok(!gURLBar.view.isOpen, "the address bar closed");
+  Assert.ok(!SvalLauncherTestUtils.isOpen(window), "the address bar closed");
 });
 
 /** Close split is listed only for a tab in a split, and Enter separates it. */
@@ -570,7 +562,7 @@ add_task(async function close_split_is_listed_only_in_a_split() {
     !commandRow(await rowsFor("close split"), "close-split"),
     "no Close split without a split"
   );
-  await UrlbarTestUtils.promisePopupClose(window);
+  await SvalLauncherTestUtils.close(window);
 
   Assert.ok(await SvalPanel.splitBeside(b.id, a.id), "a split is made");
   await TestUtils.waitForCondition(
@@ -600,7 +592,7 @@ add_task(
       !commandRow(await rowsFor("remove this tab"), "remove-tab-name"),
       "no Remove name on a tab with no name"
     );
-    await UrlbarTestUtils.promisePopupClose(window);
+    await SvalLauncherTestUtils.close(window);
 
     enterOn(commandRow(await rowsFor("rename this tab"), "rename-tab"));
     await TestUtils.waitForCondition(
@@ -681,10 +673,13 @@ add_task(async function a_stale_unpin_does_nothing_and_closes() {
     () => !selectedPinGuid(),
     "moved to Favorites from elsewhere"
   );
-  Assert.ok(gURLBar.view.isOpen, "the stale row is still shown");
+  Assert.ok(
+    SvalLauncherTestUtils.isOpen(window),
+    "the stale row is still shown"
+  );
   enterOn(row);
   await TestUtils.waitForCondition(
-    () => !gURLBar.view.isOpen,
+    () => !SvalLauncherTestUtils.isOpen(window),
     "the address bar closes"
   );
   Assert.ok(!selectedPinGuid(), "nothing was pinned again");
@@ -712,7 +707,7 @@ add_task(async function a_private_window_has_no_workspace_or_agent_commands() {
       "agent",
     ]) {
       const listed = (await rowsFor(text, win))
-        .map(r => r.result.payload.commandId)
+        .map(r => r.commandId)
         .filter(id => WORKSPACE_AND_AGENT_COMMANDS.has(id));
       Assert.deepEqual(listed, [], `none for "${text}"`);
     }
@@ -738,13 +733,10 @@ add_task(async function firefoxs_quick_action_buttons_never_show() {
   await aTab();
   const rows = await rowsFor("downloads");
   Assert.ok(
-    !rows.some(r => r.result.providerName === "UrlbarProviderGlobalActions"),
+    !rows.some(r => r.provider === "UrlbarProviderGlobalActions"),
     "no row of buttons"
   );
-  Assert.ok(
-    !gURLBar.view.panel.querySelector(".urlbarView-action-btn"),
-    "and no button"
-  );
+  Assert.ok(!SvalLauncherTestUtils.showsActionButtons(window), "and no button");
   const opened = BrowserTestUtils.waitForNewTab(gBrowser, "about:downloads");
   enterOn(commandRow(rows, "downloads"));
   const tab = await within(opened, 10_000, "Downloads opening");

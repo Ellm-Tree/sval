@@ -1739,21 +1739,6 @@ index c9a4ddeb65..694c7b6df4 100644
      ],
    },
  });
-diff --git a/browser/components/preferences/preferences.js b/browser/components/preferences/preferences.js
-index 3c0bf4aa93..fbebbe29b8 100644
---- a/browser/components/preferences/preferences.js
-+++ b/browser/components/preferences/preferences.js
-@@ -420,8 +420,8 @@ const CONFIG_PANES = Object.freeze({
-     l10nId: "tabs-browsing-section",
-     // Sval: General shows page navigation, media and performance (Sval spec
-     // §10.8), and no category the rest. General and Links show the settings
--    // of the tabs group Sval keeps, the workspace panel is Sval's browser
--    // layout, and Sval shows no recommendations as the user browses.
-+    // of the tabs group Sval keeps, and the workspace panel is Sval's browser
-+    // layout.
-     groupIds: [],
-     iconSrc: "chrome://global/skin/icons/cursor-arrow.svg",
-     module: "chrome://browser/content/preferences/config/tabs-browsing.mjs",
 diff --git a/browser/components/preferences/tests/experimental_features/browser-srd.toml b/browser/components/preferences/tests/experimental_features/browser-srd.toml
 index ab6c9dabde..af22ef17b8 100644
 --- a/browser/components/preferences/tests/experimental_features/browser-srd.toml

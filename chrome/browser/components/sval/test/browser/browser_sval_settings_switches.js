@@ -7,10 +7,9 @@
 /* import-globals-from sval_preferences_helpers.js */
 
 /**
- * Settings' switches that are one boolean pref each
- * (`SvalSettings._bindPrefSwitches`): each shows its pref, a press writes
+ * Settings' switches that are one boolean pref each: each shows its pref, a press writes
  * it, a change made elsewhere shows, an inverted one is on while its pref is
- * off, and a locked pref's switch is disabled.
+ * off, and a locked pref takes its control away.
  */
 
 Services.scriptloader.loadSubScript(
@@ -50,10 +49,8 @@ const SWITCHES = [
  * @returns {Promise<boolean>} Whether the switch shows on this platform.
  */
 async function reveal(ui, toggle) {
-  const category = toggle.closest("[data-category]").dataset.category;
-  const name = category.replace(/^pane/, "");
-  await showPane(ui.page, name[0].toLowerCase() + name.slice(1));
-  ui.settings._openAdvanced(toggle);
+  await ui.view.show(ui.view.paneOf(toggle));
+  ui.page.SvalSettingsUI._openAdvanced(toggle);
   await fieldDrawn(toggle);
   toggle.scrollIntoView({ block: "center" });
   return toggle.checkVisibility();
@@ -71,6 +68,10 @@ add_task(async function a_press_writes_the_pref_and_a_change_shows() {
   const ui = await openSettings();
   for (const [id, pref, inverted = false] of SWITCHES) {
     const toggle = ui.byId(id);
+    if (!toggle) {
+      info(`${id} is not offered on this platform`);
+      continue;
+    }
     Assert.equal(toggle.localName, "sval-switch", `${id} is a switch`);
     if (!(await reveal(ui, toggle))) {
       info(`${id} is not offered on this platform`);
@@ -105,21 +106,29 @@ add_task(async function a_press_writes_the_pref_and_a_change_shows() {
   }
 });
 
-add_task(async function a_locked_pref_disables_its_switch() {
-  const [id, pref] = SWITCHES.find(([each]) => each === "sval-breach-warnings");
-  const value = on(pref);
-  Services.prefs.lockPref(pref);
-  registerCleanupFunction(() => Services.prefs.unlockPref(pref));
-  const ui = await openSettings();
-  const toggle = ui.byId(id);
-  await reveal(ui, toggle);
-  Assert.ok(
-    fieldInner(toggle).disabled,
-    "the locked pref's switch is disabled"
-  );
-  AccessibilityUtils.setEnv({ mustBeEnabled: false, focusableRule: false });
-  EventUtils.synthesizeMouseAtCenter(fieldInner(toggle), {}, ui.page);
-  AccessibilityUtils.resetEnv();
-  Assert.equal(on(pref), value, "and a press writes nothing");
-  Services.prefs.unlockPref(pref);
+/**
+ * A setting whose pref is locked is a feature taken away, so its control
+ * leaves the page, whether it is a switch or a select: no locked pref stays
+ * one a press or a pick could change.
+ */
+add_task(async function a_locked_pref_takes_its_control_away() {
+  for (const [id, pref, setting] of [
+    [
+      "sval-breach-warnings",
+      "browser.sval.breachWarnings",
+      "svalBreachWarnings",
+    ],
+    ["sval-loglevel", "browser.sval.loglevel", "svalLogLevel"],
+  ]) {
+    Services.prefs.lockPref(pref);
+    registerCleanupFunction(() => Services.prefs.unlockPref(pref));
+    const ui = await openSettings();
+    Assert.ok(!ui.byId(id), `${id} is not drawn while ${pref} is locked`);
+    Assert.ok(
+      !ui.view.setting(setting)?.checkVisibility(),
+      "and nothing stands in its place"
+    );
+    Services.prefs.unlockPref(pref);
+    BrowserTestUtils.removeTab(ui.tab);
+  }
 });

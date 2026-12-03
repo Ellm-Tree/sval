@@ -19,16 +19,16 @@ Services.scriptloader.loadSubScript(
   this
 );
 
-const { UrlbarTestUtils } = ChromeUtils.importESModule(
-  "resource://testing-common/UrlbarTestUtils.sys.mjs"
+const { SvalLauncherTestUtils } = ChromeUtils.importESModule(
+  "resource://testing-common/SvalLauncherTestUtils.sys.mjs"
 );
-UrlbarTestUtils.init(this);
+SvalLauncherTestUtils.init(this);
 
 add_setup(failOnConsoleErrors);
 add_setup(pinsSetup);
 add_setup(() =>
   registerCleanupFunction(async () => {
-    await UrlbarTestUtils.promisePopupClose(window);
+    await SvalLauncherTestUtils.close(window);
     gURLBar.handleRevert();
   })
 );
@@ -174,14 +174,14 @@ add_task(async function the_launcher_runs_both_on_the_selected_tab() {
 
   const command = async (value, id) => {
     await within(
-      UrlbarTestUtils.promiseAutocompleteResultPopup({ window, value }),
+      SvalLauncherTestUtils.search(window, value),
       10_000,
       "the address bar's results"
     );
-    for (let i = 0; i < UrlbarTestUtils.getResultCount(window); i++) {
-      const { result } = await UrlbarTestUtils.getDetailsOfResultAt(window, i);
-      if (result.payload.commandId === id) {
-        UrlbarTestUtils.setSelectedRowIndex(window, i);
+    for (let i = 0; i < SvalLauncherTestUtils.rowCount(window); i++) {
+      const row = await SvalLauncherTestUtils.row(window, i);
+      if (row.commandId === id) {
+        SvalLauncherTestUtils.select(window, i);
         EventUtils.synthesizeKey("KEY_Enter");
         return;
       }

@@ -43,7 +43,7 @@ export const FROST_BLUR = 24;
  *
  * @type {WeakMap<Document, {color: string|object|null,
  *   transparency: number, seeThrough: string|null, frosted: boolean,
- *   frostShown: boolean, properties: string[]}>}
+ *   frostShown: boolean, sheet: ?CSSStyleSheet}>}
  */
 const windows = new WeakMap();
 
@@ -56,7 +56,7 @@ function stateOf(doc) {
       seeThrough: null,
       frosted: false,
       frostShown: false,
-      properties: [],
+      sheet: null,
     };
     windows.set(doc, state);
   }
@@ -105,10 +105,17 @@ export function paintTint(
   const state = stateOf(doc);
   const win = doc.defaultView;
   const root = doc.documentElement;
-  for (const name of state.properties) {
-    root.style.removeProperty(name);
+  // The solved colours live in a sheet the page adopts. Fluent rewrites the
+  // root's `style` attribute of a dialog whose window string sets `.style`,
+  // such as Firefox's Exceptions dialog, and would drop them from there.
+  // `[data-sval-tint]` ranks the rule above `sval-dialog.css`'s plain
+  // `:root` palette, and no other rule sets these properties on a tinted
+  // root.
+  if (!state.sheet) {
+    state.sheet = new win.CSSStyleSheet();
+    doc.adoptedStyleSheets = [...doc.adoptedStyleSheets, state.sheet];
   }
-  state.properties = [];
+  state.sheet.replaceSync("");
   const scheme = win.matchMedia("(prefers-color-scheme: dark)").matches
     ? "dark"
     : "light";
@@ -128,12 +135,12 @@ export function paintTint(
           }
         );
   if (look) {
-    for (const [name, value] of Object.entries(
+    const properties = Object.entries(
       lazy.SvalColor.windowProperties(look)
-    )) {
-      root.style.setProperty(name, value);
-      state.properties.push(name);
-    }
+    ).map(([name, value]) => `${name}: ${value};`);
+    state.sheet.replaceSync(
+      `:root[data-sval-tint] { ${properties.join(" ")} }`
+    );
     root.setAttribute("data-sval-tint", "true");
     root.setAttribute("data-sval-ink", look.side);
   } else {
@@ -253,6 +260,102 @@ function track(card) {
       win.resizeBy(0, delta);
     }
   }).observe(card);
+}
+
+/**
+ * Measures one of Firefox's dialogs again whenever it holds more than its
+ * box was sized for. `SubDialog` measures the page when the page's load
+ * event reaches the box's frame, where its capturing listener hears it
+ * before the page's own load listeners run, and so before they fill the
+ * page or set `document.mozSubdialogReady` for a step that does. A dialog
+ * that fills itself then, or later from an asynchronous lookup, would push
+ * its buttons below the box, or its controls past the box's side, as the
+ * Fonts dialog's lists widen once they hold the system's fonts. The page is
+ * measured again once its load listeners and that step have run, and
+ * whenever one of the dialog's parts grows past the height `SubDialog`
+ * keeps (`--subdialog-inner-height`), and the frame widens whenever the
+ * dialog's content reaches past it (`widen`).
+ * Measuring moves focus to the dialog's default
+ * (`SubDialogManager._onDialogOpen`), so the focus the user had is put back.
+ * Called before the page's load event, after the page's scripts have added
+ * their load listeners, so this one runs after theirs.
+ *
+ * @param {Document} doc
+ */
+export function fitPageOnGrowth(doc) {
+  const win = doc.defaultView;
+  const overlay = win.frameElement?.closest(".dialogOverlay");
+  if (!overlay) {
+    return;
+  }
+  const fit = dialog => {
+    const kept = parseFloat(
+      overlay.style.getPropertyValue("--subdialog-inner-height")
+    );
+    const page = doc.body || doc.documentElement;
+    const focused = doc.activeElement;
+    if (kept && page.scrollHeight > kept) {
+      win.resizeDialog?.();
+    }
+    widen(win, dialog);
+    if (focused && focused !== doc.documentElement && focused !== doc.body) {
+      focused.focus();
+    }
+  };
+  win.addEventListener(
+    "load",
+    async () => {
+      await doc.mozSubdialogReady;
+      const dialog = doc.querySelector("dialog") ?? doc.documentElement;
+      fit(dialog);
+      // A control that widens, as a list does once it holds its choices,
+      // changes no part's size: the part keeps the frame's width and the
+      // control runs past it. So every element is watched.
+      const observer = new win.ResizeObserver(() => fit(dialog));
+      for (const el of [...dialog.children, ...dialog.querySelectorAll("*")]) {
+        observer.observe(el);
+      }
+    },
+    { once: true }
+  );
+}
+
+/**
+ * The controls whose width is their own, which a dialog measured before
+ * they filled can leave running past its frame. A tree or a box takes the
+ * frame's width and widens with it, so it never counts.
+ */
+const OWN_WIDTH = "menulist, button, input, select, textarea, checkbox, radio";
+
+/**
+ * Widens the frame of one of Firefox's dialogs, and its box, while a
+ * control (`OWN_WIDTH`) reaches past the frame, by as much as the control
+ * and the dialog's padding need. `SubDialog.resizeHorizontally` sizes the
+ * frame to the page's `scrollWidth` once, at load, and `resizeBy`, which
+ * `SubDialog` replaces, moves only the height.
+ *
+ * @param {Window} win The dialog's window.
+ * @param {Element} dialog
+ */
+function widen(win, dialog) {
+  let right = 0;
+  for (const el of dialog.querySelectorAll(OWN_WIDTH)) {
+    right = Math.max(right, el.getBoundingClientRect().right);
+  }
+  const padding =
+    parseFloat(win.getComputedStyle(dialog).paddingInlineEnd) || 0;
+  const delta = Math.ceil(right + padding - win.innerWidth);
+  if (delta <= 0) {
+    return;
+  }
+  const frame = win.frameElement;
+  const box = frame.closest(".dialogBox");
+  frame.style.width = `${frame.getBoundingClientRect().width + delta}px`;
+  if (box) {
+    const least =
+      parseFloat(box.documentGlobal.getComputedStyle(box).minWidth) || 0;
+    box.style.minWidth = `${Math.max(least, box.getBoundingClientRect().width) + delta}px`;
+  }
 }
 
 /**

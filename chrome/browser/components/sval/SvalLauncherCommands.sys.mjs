@@ -272,15 +272,15 @@ function firefoxAction(id, key, keyId = null, { ordinary = false } = {}) {
  * settings, one of the agent commands.
  */
 const SETTINGS_PANES = [
-  { id: "general", pane: "paneSync" },
-  { id: "workspaces", pane: "paneHome" },
-  { id: "links", pane: "paneSvalLinks" },
-  { id: "sync", pane: "paneSvalSync" },
-  { id: "appearance", pane: "paneAppearance" },
-  { id: "search", pane: "paneSearch" },
-  { id: "privacy", pane: "panePrivacy" },
-  { id: "sites", pane: "paneSvalSites" },
-  { id: "keyboard", pane: "paneSvalKeyboard" },
+  { id: "general", pane: "general" },
+  { id: "workspaces", pane: "workspaces" },
+  { id: "links", pane: "links" },
+  { id: "sync", pane: "devices" },
+  { id: "appearance", pane: "appearance" },
+  { id: "search", pane: "search" },
+  { id: "privacy", pane: "privacy" },
+  { id: "sites", pane: "sites" },
+  { id: "keyboard", pane: "keyboard" },
 ];
 
 /**
@@ -780,7 +780,7 @@ export const COMMANDS = [
     synonymsL10nId: "launcher-command-agent-settings-synonyms",
     keyId: null,
     available: win => !!userPanel(win),
-    run: win => win.openPreferences("paneSvalAgents"),
+    run: win => win.openPreferences("agents"),
   },
 
   // Settings.
@@ -911,7 +911,7 @@ async function wordingOf(commands) {
  *
  * @param {Window} win
  * @param {string[]} words
- * @returns {Promise<object[]>} `[{command, title, choice}]`.
+ * @returns {Promise<object[]>} `[{command, title, synonyms, choice}]`.
  */
 async function commandRows(win, words) {
   if (!words.length) {
@@ -923,6 +923,10 @@ async function commandRows(win, words) {
   const rows = [];
   for (const command of live) {
     const { name, synonyms } = wording.get(command.id);
+    const others = synonyms
+      .split(",")
+      .map(word => word.trim())
+      .filter(Boolean);
     if (command.each) {
       const items = command.each(win);
       const titles = await lazy.l10n.formatValues(
@@ -930,13 +934,18 @@ async function commandRows(win, words) {
       );
       items.forEach((item, i) => {
         if (matches(words, [titles[i], synonyms])) {
-          rows.push({ command, title: titles[i], choice: item });
+          rows.push({
+            command,
+            title: titles[i],
+            synonyms: others,
+            choice: item,
+          });
         }
       });
       continue;
     }
     if (matches(words, [name, synonyms])) {
-      rows.push({ command, title: name, choice: null });
+      rows.push({ command, title: name, synonyms: others, choice: null });
     }
   }
   return rows.slice(0, lazy.launcherLimit(lazy.LAUNCHER_PREFS.limitCommands));
@@ -1104,7 +1113,7 @@ function enter(input, command, title) {
     ) {
       // By element, as Tab moves, so the arrows pass over the workspace the
       // tab is in, which cannot be chosen: by row, as the arrows move
-      // (`UrlbarView.selectBy`), a row with nothing to select clears the
+      // (`SvalLauncherView.selectBy`), a row with nothing to select clears the
       // selection and the next arrow lands on it again.
       input.controller.userSelectionBehavior = "arrow";
       view.selectBy(1, {
@@ -1231,7 +1240,7 @@ function goBack(input) {
  * @returns {UrlbarResult}
  */
 function resultFor(queryContext, row, { win, inChoices }) {
-  const { command, title, choice } = row;
+  const { command, title, synonyms = [], choice } = row;
   const key = inChoices ? null : keyFor(win, command.keyId);
   const tokens = (queryContext.tokens ?? []).filter(
     t => !lazy.UrlbarTokenizer.isRestrictionToken(t)
@@ -1258,6 +1267,9 @@ function resultFor(queryContext, row, { win, inChoices }) {
       // A tab's address, for its favicon (`SvalLauncherRows`).
       choiceUrl: choice?.url ?? null,
       title,
+      // The other words the command is found by, which rank its section
+      // (`SvalLauncherSections.ranked`).
+      synonyms,
       highlights: UrlbarUtils.getTokenMatches(
         tokens,
         title,

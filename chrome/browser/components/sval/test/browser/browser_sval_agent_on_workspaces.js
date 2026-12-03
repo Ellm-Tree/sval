@@ -20,10 +20,10 @@ Services.scriptloader.loadSubScript(
   this
 );
 
-const { UrlbarTestUtils } = ChromeUtils.importESModule(
-  "resource://testing-common/UrlbarTestUtils.sys.mjs"
+const { SvalLauncherTestUtils } = ChromeUtils.importESModule(
+  "resource://testing-common/SvalLauncherTestUtils.sys.mjs"
 );
-UrlbarTestUtils.init(this);
+SvalLauncherTestUtils.init(this);
 
 add_setup(failOnConsoleErrors);
 
@@ -181,10 +181,7 @@ add_task(async function a_new_window_loads_what_is_typed_in_it() {
   Assert.ok(workspace, "the new window shows a workspace");
   const page = titledRed("Typed");
   await within(
-    UrlbarTestUtils.promiseAutocompleteResultPopup({
-      window: win,
-      value: page,
-    }),
+    SvalLauncherTestUtils.search(win, page),
     10_000,
     "the address bar's results"
   );

@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: AGPL-3.0-only WITH AdditionRef-sval-app-store
+   - Copyright 2026 Ellm Tree, Inc. -->
+
+<!DOCTYPE html>
+
+<!--
+  Sval's dialog for picking one item of a long list, such as a language to
+  add: a search field over the list, shown in the browser window's modal
+  dialog. `list-picker.js` fills it from what its opener passes.
+-->
+
+<html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src chrome:; object-src 'none'"
+    />
+    <meta name="color-scheme" content="light dark" />
+    <title></title>
+    <link
+      rel="stylesheet"
+      href="chrome://browser/content/sval/sval-dialog.css"
+    />
+    <link
+      rel="stylesheet"
+      href="chrome://browser/content/sval/list-picker.css"
+    />
+    <script
+      type="module"
+      src="chrome://browser/content/sval/elements/sval-elements.mjs"
+    ></script>
+    <script src="chrome://browser/content/sval/list-picker.js"></script>
+  </head>
+
+  <body>
+    <form class="sval-lp">
+      <!-- Solid: a list of words over a frosted card reads the page's
+           words under it as well as its own. -->
+      <sval-dialog role="dialog" aria-labelledby="sval-lp-title" solid="">
+        <h1 slot="title" class="sval-dialog-title" id="sval-lp-title"></h1>
+        <sval-field
+          id="sval-lp-search"
+          type="search"
+          aria-controls="sval-lp-list"
+        ></sval-field>
+        <div
+          id="sval-lp-list"
+          class="sval-lp-list"
+          role="listbox"
+          tabindex="0"
+          aria-labelledby="sval-lp-title"
+        ></div>
+        <p id="sval-lp-none" class="sval-lp-none" hidden="hidden"></p>
+        <sval-button slot="actions" class="sval-lp-cancel" data-button="cancel">
+          Cancel
+        </sval-button>
+      </sval-dialog>
+    </form>
+  </body>
+</html>

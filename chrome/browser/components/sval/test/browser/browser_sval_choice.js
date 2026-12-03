@@ -370,10 +370,7 @@ add_task(async function assistive_technology_reads_a_radio_group() {
     }),
     make("sval-choice-option", { value: "c" }, "Plain")
   );
-  const drawnLabel = choiceOf({ label: "Media", description: "On sites" }, [
-    "on",
-    "off",
-  ]);
+  const drawnLabel = choiceOf({ label: "Media" }, ["on", "off"]);
   stage(heading, choice, drawnLabel);
   await choiceDrawn(choice);
   await choiceDrawn(drawnLabel);
@@ -397,7 +394,6 @@ add_task(async function assistive_technology_reads_a_radio_group() {
   }
   const drawn = await accessibleOf(fieldInner(drawnLabel));
   Assert.equal(drawn.name, "Media", "a drawn label names the group");
-  Assert.equal(drawn.description, "On sites", "and its line describes it");
 });
 
 add_task(async function options_added_later_join_the_group() {

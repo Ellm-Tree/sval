@@ -40,6 +40,7 @@
  *   --sval-field-padding-block       a multiline field's (8px)
  *   --sval-field-line-height         a multiline field's (1.5)
  *   --sval-field-resize              a multiline field's (vertical)
+ *   --sval-field-multiline-radius    a multiline field's corners (12px)
  *
  * Hover: --sval-field-hover-border, the edge under the pointer while the
  *   field takes typing (--sval-control-hover-edge).
@@ -248,6 +249,12 @@
 
 :host([type="search"][size="compact"]) .box {
   --_padding-inline: var(--sval-field-compact-padding-inline, 12px);
+}
+
+/* A multiline field's corners are a field's, at every size: a pill's would
+   cut into its lines. */
+:host([multiline]) textarea#control {
+  --_radius: var(--sval-field-multiline-radius, 12px);
 }
 
 /* A textarea fills the element's height, as one flexed or sized does. */

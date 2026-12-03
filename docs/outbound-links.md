@@ -77,13 +77,13 @@ goes wherever it still surfaces.
 
 | Surface | Disposition |
 |---|---|
-| Settings > Tabs: interaction fieldset (Ctrl+Tab order, tab previews, tab-group suggestions, drag to group, taskbar previews) | Hidden (`settings-hide-firefox-tabs.patch`), each pref locked off |
+| Settings > Tabs: interaction fieldset (Ctrl+Tab order, tab previews, tab-group suggestions, drag to group, taskbar previews) | Not in Settings, which doesn't draw Firefox's Tabs group; each pref locked off |
 | Settings > Tabs: confirm before closing multiple tabs | `browser.tabs.warnOnClose` locked off; closing a window keeps its workspace |
 | Settings > Tabs: opening links, switching to new tabs, quit warning | Kept: they govern what Sval still does |
 | Settings > Tabs: containers | Removed: isolation is per workspace (isolated workspaces spec §9) |
-| Settings > Appearance: "Customize browser layout" link | Hidden (`settings-hide-firefox-tabs.patch`): it opens the browser layout group, which the locks below hide |
+| Settings > Appearance: "Customize browser layout" link | Not in Settings, which doesn't draw Firefox's related settings links |
 | Settings > Browser layout (horizontal or vertical tabs, show sidebar) | `sidebar.verticalTabs` and `sidebar.revamp` locked off, so the group hides |
-| Settings > Startup "Open previous windows and tabs" | Hidden (`settings-hide-firefox-tabs.patch`): Firefox's session restore would reopen the tabs Sval restores |
+| Settings > Startup "Open previous windows and tabs" | Removed (`remove-firefox-settings-page.patch`): Firefox's session restore would reopen the tabs Sval restores |
 | Vertical tabs, revamped sidebar, its Customize panel and open-tabs panel | `sidebar.verticalTabs`, `sidebar.revamp` locked off |
 | Tab groups, smart tab groups, hover previews | Off (`app-sval-prefs.js`) |
 | Split view | Kept, at upstream's default: the link menu's "Open Link in Split View", the address bar's split menu, each pane's footer and the `about:opentabs` picker work, and Sval keeps each split in its tree; the strip's own entry points are unreachable with the strip |

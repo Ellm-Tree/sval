@@ -19,10 +19,10 @@ ChromeUtils.defineESModuleGetters(this, {
   ResetProfile: "resource://gre/modules/ResetProfile.sys.mjs",
 });
 
-const { UrlbarTestUtils } = ChromeUtils.importESModule(
-  "resource://testing-common/UrlbarTestUtils.sys.mjs"
+const { SvalLauncherTestUtils } = ChromeUtils.importESModule(
+  "resource://testing-common/SvalLauncherTestUtils.sys.mjs"
 );
-UrlbarTestUtils.init(this);
+SvalLauncherTestUtils.init(this);
 
 add_task(function a_reset_is_not_supported() {
   Assert.ok(!ResetProfile.resetSupported(), "Sval supports no reset");
@@ -75,18 +75,14 @@ add_task(async function the_address_bar_offers_no_refresh() {
     "the refresh quick action does not show"
   );
   await BrowserTestUtils.withNewTab("about:blank", async () => {
-    await UrlbarTestUtils.promiseAutocompleteResultPopup({
-      window,
-      value: "refresh firefox",
-    });
-    for (let i = 0; i < UrlbarTestUtils.getResultCount(window); i++) {
-      const { result } = await UrlbarTestUtils.getDetailsOfResultAt(window, i);
+    await SvalLauncherTestUtils.search(window, "refresh firefox");
+    for (const row of await SvalLauncherTestUtils.rows(window)) {
       Assert.notEqual(
-        result.payload.type,
+        row.tipType,
         "intervention_refresh",
         "no result offers a refresh"
       );
     }
-    await UrlbarTestUtils.promisePopupClose(window);
+    await SvalLauncherTestUtils.close(window);
   });
 });

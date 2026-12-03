@@ -14,7 +14,7 @@ installed things with permissions.
 ## Decision
 
 Extensions is a category of Sval's Settings, before Agents, added as Sval's
-other categories are ([0082](0082-sval-settings-are-categories-of-about-preferences.md)),
+other categories are ([0082](0082-settings-is-svals-own-page.md)),
 and it is where extensions are managed. It lists each extension about:addons'
 list shows, with an on/off switch. An extension's page, in the site page's
 form, turns it on or off, sets whether it runs in private windows and updates

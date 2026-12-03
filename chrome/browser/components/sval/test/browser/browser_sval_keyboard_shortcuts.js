@@ -230,7 +230,7 @@ add_task(function the_panel_keys_listed_are_the_panel_keys() {
 /** Waits for the pane's list and returns its rows as `{ title, shortcut, id }`. */
 async function openKeyboardPane() {
   const ui = await openPane(
-    "svalKeyboard",
+    "keyboard",
     ({ byId }) => byId("sval-keys-list")?.querySelector(".sval-keys-row"),
     "the shortcuts listed"
   );
@@ -251,7 +251,7 @@ async function openKeyboardPane() {
 add_task(async function the_pane_lists_sval_and_firefox_keys_in_sval_words() {
   const { ui, rows } = await openKeyboardPane();
   Assert.ok(
-    ui.byId("category-svalKeyboard"),
+    ui.view.nav().some(entry => entry.pane === "keyboard"),
     "Settings' navigation has Keyboard shortcuts"
   );
   const listed = rows();
@@ -331,9 +331,10 @@ add_task(async function the_pane_switches_ctrl_tab_order() {
   const toggle = ui.byId("sval-ctrl-tab-recent");
   assertInPanelGroup(toggle);
   const key = AppConstants.platform === "macosx" ? "⌃Tab" : "Ctrl+Tab";
-  for (const el of ui.page.document.querySelectorAll(".sval-ctrl-tab-key")) {
-    Assert.equal(el.textContent, key, "it names the key as this platform does");
-  }
+  Assert.ok(
+    ui.view.settingLabel("svalCtrlTabRecent").textContent.startsWith(key),
+    "it names the key as this platform does"
+  );
   Assert.ok(toggle.checked, "Ctrl+Tab goes by use to begin with");
   toggle.click();
   registerCleanupFunction(() => Services.prefs.clearUserPref(PREF));
@@ -547,5 +548,44 @@ add_task(async function cancel_ends_a_change() {
     ShortcutUtils.prettifyShortcut(key),
     original,
     "and no key was assigned"
+  );
+});
+
+/**
+ * Reset all shortcuts asks first, in Settings' own confirmation, and Cancel
+ * keeps a key the user changed.
+ */
+add_task(async function reset_all_asks_first() {
+  // Reset all also puts back the Quick Peek's click, which turns Quick Peek
+  // on.
+  atTaskEnd(() =>
+    Services.prefs.clearUserPref("browser.sval.quickPeek.enabled")
+  );
+  const { ui, rows } = await openKeyboardPane();
+  const { row } = rows().find(r => r.id === PANEL_TOGGLE_KEY);
+  const key = document.getElementById(PANEL_TOGGLE_KEY);
+  row.querySelector('[data-action="change"]').click();
+  await captureIs(ui, true);
+  const isMac = AppConstants.platform === "macosx";
+  EventUtils.synthesizeKey(
+    "K",
+    { altKey: true, shiftKey: true, ctrlKey: !isMac, metaKey: isMac },
+    ui.page
+  );
+  await TestUtils.waitForCondition(
+    () => key.getAttribute("key") === "K",
+    "the key is changed"
+  );
+  await captureIs(ui, false);
+
+  ui.byId("sval-keys-reset-all").click();
+  await ui.view.answer("cancel", "reset-shortcuts");
+  Assert.equal(key.getAttribute("key"), "K", "Cancel keeps the changed key");
+
+  ui.byId("sval-keys-reset-all").click();
+  await ui.view.answer("ok", "reset-shortcuts");
+  await TestUtils.waitForCondition(
+    () => key.getAttribute("data-l10n-id") === "toggle-sidebar-shortcut",
+    "Reset all puts Firefox's key back"
   );
 });

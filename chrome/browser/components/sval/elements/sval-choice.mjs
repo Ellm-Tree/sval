@@ -5,21 +5,22 @@ import {
   html,
   ifDefined,
   live,
-  nothing,
 } from "chrome://global/content/vendor/lit.all.mjs";
 import { MozLitElement } from "chrome://global/content/lit-utils.mjs";
 import { SvalFormControl } from "chrome://browser/content/sval/elements/sval-form-control.mjs";
 
 /** The looks a choice is drawn in (`sval-choice.css`). */
-const LOOKS = new Set(["segments", "cards", "list"]);
+const LOOKS = new Set(["segments", "cards", "tiles", "list"]);
 
 /**
  * Sval's choice of one among a few: a radio group of `sval-choice-option`
- * children, drawn in one of three looks.
+ * children, drawn in one of four looks.
  *
  * - `segments`: one track of equal segments, the chosen one filled.
  * - `cards`: a bordered card per option, with its radio, its label, a line
  *   on what it does and a picture of it.
+ * - `tiles`: the cards side by side, each with its picture over its radio
+ *   and label.
  * - `list`: a radio and its label per row.
  *
  * Each option holds a native radio in its own shadow root, which takes the
@@ -32,12 +33,10 @@ const LOOKS = new Set(["segments", "cards", "list"]);
  *
  * `value` is the chosen option's value. Setting it fires nothing, and a
  * value no option holds leaves every option unchosen. A user's pick fires
- * `input` and `change` from the group. The group exposes no `checked`:
- * `setting-control` sets `checked` before `value` on a control that has
- * one (`SettingControl.updated`).
+ * `input` and `change` from the group.
  *
  * Attributes, besides `SvalFormControl`'s:
- * - `look`: `segments`, `cards` or `list` (the default).
+ * - `look`: `segments`, `cards`, `tiles` or `list` (the default).
  * - `value`: the first choice, unless an option is `checked`.
  */
 export class SvalChoice extends SvalFormControl {
@@ -128,7 +127,7 @@ export class SvalChoice extends SvalFormControl {
     }
     // The options show through the group's slot, so the group draws as it
     // connects: a redraw that builds a choice and focuses one of its
-    // options in the same task, as `SvalSettings._keepFocus` does, finds
+    // options in the same task, as `SvalSettingsUI._keepFocus` does, finds
     // it laid out.
     this.requestUpdate();
     this.performUpdate();
@@ -199,7 +198,8 @@ export class SvalChoice extends SvalFormControl {
     for (const option of this.options) {
       option.checked =
         this.#value !== undefined && option.value === this.#value;
-      option.look = look;
+      // A tile is a card laid out by the group's tokens.
+      option.look = look === "tiles" ? "cards" : look;
       option.groupDisabled = disabled;
       option.tabStop = option === tabStop;
     }
@@ -286,14 +286,7 @@ export class SvalChoice extends SvalFormControl {
     // here, as a group is not labelable, so the group names itself by the
     // label's id in `updated`.
     super.labelTemplate();
-    return html`<span class="words">
-      <span id="label" part="label">${this.label}</span>
-      ${this.description
-        ? html`<span id="description" part="description"
-            >${this.description}</span
-          >`
-        : nothing}
-    </span>`;
+    return html`<span id="label" part="label">${this.label}</span>`;
   }
 
   controlTemplate() {
@@ -327,8 +320,6 @@ export class SvalChoiceOption extends MozLitElement {
     label: { type: String },
     description: { type: String },
     disabled: { type: Boolean, reflect: true },
-    // `setting-control` hides an option through its `hidden` property.
-    hidden: { type: Boolean, reflect: true },
     look: { type: String, reflect: true },
     described: { type: Boolean, state: true },
     checked: { type: Boolean, attribute: false },

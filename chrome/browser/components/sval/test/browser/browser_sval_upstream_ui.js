@@ -127,18 +127,22 @@ add_task(async function settings_offer_no_firefox_tab_settings() {
   await BrowserTestUtils.withNewTab(
     { gBrowser, url: "about:preferences#home" },
     async browser => {
-      const win = browser.contentWindow;
+      const view = await SvalSettingsTestUtils.ready(
+        gBrowser.getTabForBrowser(browser)
+      );
+      Assert.ok(
+        !view.offers("browserRestoreSession"),
+        "Firefox's restore choice is not shown"
+      );
       for (const id of [
-        "browserRestoreSession",
         "tabsInteraction",
         "browserLayoutRadioGroup",
         "warnCloseMultiple",
         "linkTargeting",
         "openAppLinksNextToActiveTab",
       ]) {
-        const setting = win.Preferences.getSetting(id);
-        Assert.ok(setting, `${id} is a setting`);
-        Assert.ok(!setting.visible, `${id} is not shown`);
+        Assert.ok(view.holds(id), `${id} is a setting`);
+        Assert.ok(!view.setting(id)?.checkVisibility(), `${id} is not shown`);
       }
     }
   );
@@ -202,11 +206,17 @@ add_task(async function firefox_containers_are_unreachable() {
   await BrowserTestUtils.withNewTab(
     { gBrowser, url: "about:preferences#general" },
     async browser => {
-      const setting = browser.contentWindow.Preferences.getSetting(
-        "browserContainersbox"
+      const view = await SvalSettingsTestUtils.ready(
+        gBrowser.getTabForBrowser(browser)
       );
-      Assert.ok(setting, "the containers setting exists");
-      Assert.ok(!setting.visible, "settings offer no containers");
+      Assert.ok(
+        view.holds("browserContainersbox"),
+        "the containers setting exists"
+      );
+      Assert.ok(
+        !view.offers("browserContainersbox"),
+        "settings offer no containers"
+      );
     }
   );
 

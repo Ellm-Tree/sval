@@ -435,6 +435,14 @@ export const SvalMenu = {
    * @param {boolean} [options.transient] Removes the menu once it hides.
    * @param {"panel"} [options.look] A panel's look, as the Workspace and
    *   Favorites menus wear, in place of a menu's (`sval-menu.css`).
+   * @param {boolean} [options.list] A dropdown's list in place of a menu:
+   *   the popup of a `menulist` that shows nothing but the popup, as
+   *   `SelectParent` draws an HTML select's. Gecko keys it as a select's
+   *   list: typed letters move through the items' labels without choosing
+   *   one, where a menu's letter chooses the one item it alone begins
+   *   (`XULMenuParentElement::FindMenuWithShortcut`), and assistive
+   *   technology reads it as a combobox's list of options. A dropdown's
+   *   look marks the item a menulist holds `selected` with a check.
    * @returns {{popup: Element, openAt: Function, openFrom: Function,
    *   close: Function, item: Function}}
    */
@@ -451,10 +459,18 @@ export const SvalMenu = {
       className,
       transient = false,
       look = "",
+      list = false,
     } = {}
   ) {
     this.loadSheet(doc.defaultView);
     const popup = popupElement(doc, look);
+    // What goes in the popupset: the popup, or the menulist holding it.
+    let holder = popup;
+    if (list) {
+      holder = doc.createXULElement("menulist");
+      holder.setAttribute("popuponly", "true");
+      holder.append(popup);
+    }
     if (name) {
       doc.getElementById(name)?.remove();
       popup.id = name;
@@ -533,18 +549,28 @@ export const SvalMenu = {
       }
       onHidden?.(event, handle);
       if (transient) {
-        popup.remove();
+        holder.remove();
       }
     });
     if (onCommand) {
       popup.addEventListener("command", event => {
+        // On Windows, Gecko fires a menulist's command for each item the
+        // keyboard moves to while the list stays open
+        // (`XULMenuParentElement::SetActiveMenuChild`). An item a user
+        // picks hides the list before its command runs
+        // (`nsXULPopupManager::HideOpenMenusBeforeExecutingMenu`), so a
+        // list's command counts only once the list is no longer open, and
+        // the keys move through it alike on every platform.
+        if (list && popup.state === "open") {
+          return;
+        }
         const el = event.target.closest?.(`[${MENU_ID_ATTR}]`);
         if (el && popup.contains(el)) {
           onCommand(el.getAttribute(MENU_ID_ATTR), itemData.get(el), event);
         }
       });
     }
-    popupSetOf(doc).append(popup);
+    popupSetOf(doc).append(holder);
     return handle;
   },
 
@@ -553,32 +579,67 @@ export const SvalMenu = {
    * `current`'s checked, and gives the value chosen, or null once it closes
    * with none.
    *
+   * With `list`, the choices are a dropdown's list (`create`'s `list`) at
+   * least as wide as `anchor`, its keyboard on `current`'s item as it
+   * opens, as a select's list opens on its chosen option.
+   *
    * @param {Element} anchor
    * @param {Array<{value: *, id?: string, label?: string, l10n?: object,
-   *   disabled?: boolean}>} choices Each choice's id is its value as a
-   *   string unless it names one.
+   *   icon?: string, disabled?: boolean}>} choices Each choice's id is its
+   *   value as a string unless it names one.
    * @param {*} current
    * @param {object} [options]
    * @param {string} [options.name] The popup's id.
    * @param {string} [options.position] An `openPopup` position.
+   * @param {boolean} [options.list] A dropdown's list in place of a menu.
+   * @param {(popup: Element) => void} [options.onShown] Runs once it shows.
    * @returns {Promise<*>}
    */
-  choose(anchor, choices, current, { name, position = "after_end" } = {}) {
+  choose(
+    anchor,
+    choices,
+    current,
+    { name, position = "after_end", list = false, onShown } = {}
+  ) {
     // A choice resolves as its command runs, before the menu hides, as a
     // menu item's command listener would run.
     return new Promise(resolve => {
+      const idOf = choice => choice.id ?? String(choice.value);
+      const chosen = choices.find(choice => choice.value === current);
       const handle = this.create(anchor.ownerDocument, {
         name,
+        list,
         transient: true,
         items: choices.map(choice => ({
           ...choice,
-          id: choice.id ?? String(choice.value),
-          type: "radio",
-          checked: choice.value === current,
+          id: idOf(choice),
+          ...(list
+            ? {
+                attributes: {
+                  ...choice.attributes,
+                  selected: choice === chosen ? "true" : null,
+                },
+              }
+            : { type: "radio", checked: choice.value === current }),
           data: choice.value,
         })),
         onCommand: (id, value) => resolve(value),
         onHidden: () => resolve(null),
+      });
+      const { popup } = handle;
+      if (list) {
+        popup.style.minWidth = `${anchor.getBoundingClientRect().width}px`;
+      }
+      popup.addEventListener("popupshown", event => {
+        if (event.target !== popup) {
+          return;
+        }
+        // Set once it shows, after the menulist's own `popupshowing`,
+        // which clears the keyboard's item.
+        if (list && chosen) {
+          popup.parentElement.activeChild = handle.item(idOf(chosen));
+        }
+        onShown?.(popup);
       });
       handle.openFrom(anchor, position);
     });

@@ -87,7 +87,6 @@ browser/components/extensions/test/browser/browser_ext_tabs_capture_blur.js  # c
 browser/components/extensions/test/browser/browser_ext_windows_events.js  # covers ext-tab-tracker-closed-window
 browser/components/places/tests/browser/browser_bookmark_titles.js  # covers sval-menu-bar
 browser/components/places/tests/browser/browser_library_search.js  # covers history-sidebar-hooks
-browser/components/preferences/tests/chrome/test_setting_group.html  # covers settings-hide-removed-features
 browser/components/privatebrowsing/test/browser/browser_privatebrowsing_DownloadLastDirWithCPS.js  # covers private-window-sessions
 browser/components/privatebrowsing/test/browser/browser_privatebrowsing_downloadLastDir.js  # covers private-window-sessions
 browser/components/privatebrowsing/test/browser/browser_privatebrowsing_downloadLastDir_c.js  # covers private-window-sessions

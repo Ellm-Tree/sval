@@ -74,7 +74,7 @@ add_task(async function sites_is_a_list_of_rows_and_links() {
   SvalJavascript.setEnabled(SITE, false);
   SvalJavascript.setEnabled(OTHER, false);
   SvalSiteProtections.setMedia(HOST, "allow");
-  const { page } = await openAt("about:preferences#svalSites");
+  const { page } = await openAt(SvalSettingsTestUtils.address("sites"));
   const ui = partsOf(page);
   await until(ui.sitesShown, "the Sites list showing");
   const row = name =>
@@ -122,7 +122,7 @@ add_task(async function sites_is_a_list_of_rows_and_links() {
   );
   const host = boxStyle(row(HOST));
   Assert.equal(host.minHeight, "44px", "a host's row is shorter");
-  Assert.equal(host.paddingLeft, "34px", "and set in under its site");
+  Assert.equal(host.paddingLeft, "36px", "and set in under its site");
   Assert.equal(
     host.borderTopColor,
     role(list, "border-subtle"),
@@ -185,7 +185,7 @@ add_task(async function sites_is_a_list_of_rows_and_links() {
 
 add_task(async function blocking_lists_are_lists_of_rows() {
   const ui = await openSettings();
-  await showPane(ui.page, "privacy");
+  await ui.view.show("privacy");
   const lists = await TestUtils.waitForCondition(
     () =>
       ui.page.document.querySelectorAll(

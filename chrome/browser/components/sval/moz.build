@@ -343,6 +343,12 @@ TESTING_JS_MODULES += ["test/SvalTestAgentClient.sys.mjs"]
 # The state every browser-chrome file starts from, kept for the whole run.
 TESTING_JS_MODULES += ["test/SvalTestSlate.sys.mjs"]
 
+# The Launcher's list as the browser tests drive and read it.
+TESTING_JS_MODULES += ["test/SvalLauncherTestUtils.sys.mjs"]
+
+# Settings as the browser tests drive and read it.
+TESTING_JS_MODULES += ["test/SvalSettingsTestUtils.sys.mjs"]
+
 # What the browser-chrome harness removes before every file, Mozilla's
 # included: the workspaces earlier files left.
 TESTING_JS_MODULES += ["test/SvalTestLeftovers.sys.mjs"]

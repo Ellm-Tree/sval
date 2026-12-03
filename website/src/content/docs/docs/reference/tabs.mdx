@@ -4,6 +4,8 @@ description: What each part of the Workspace panel does, from the Favorites butt
 ---
 
 import Screenshot from "../../../../components/Screenshot.astro";
+import Since from "../../../../components/docs/Since.astro";
+import Until from "../../../../components/docs/Until.astro";
 
 Each Workspace keeps your tabs, groups, Splits, and pins. The Workspace
 panel shows them down one side of the window. This page goes through the
@@ -290,6 +292,23 @@ The bar at the top of a Quick Peek shows the page's address. It also shows these
   From a pin, the page goes at the end of the Workspace, outside any group.
 - The close button closes the Quick Peek, as Escape does.
 
+<Since v="0.1.0-rc.12">
+
+## Settings › Appearance › Workspace panel
+
+- **Toolbar.** With **Above the page**, which is the default, the address
+  bar and its buttons sit in a row across the top of the window. With
+  **In the Workspace panel**, the address bar and its buttons sit at the top
+  of the Workspace panel, and the page runs the full height of the window. See
+  [Put the toolbar in the Workspace panel](/docs/how-to/tabs/put-the-toolbar-in-the-workspace-panel/).
+
+- **Side.** Left or Right puts the Workspace panel on that side of every
+  window, and each device keeps its own choice.
+
+</Since>
+
+<Until v="0.1.0-rc.12">
+
 ## Settings › Appearance › Workspace appearance
 
 - **Toolbar.** With **Above the page**, the address bar and its buttons
@@ -300,6 +319,9 @@ The bar at the top of a Quick Peek shows the page's address. It also shows these
 
 - **Workspace panel side.** Choose Left or Right to put the Workspace
   panel on that side of every window. Each device keeps its own choice.
+
+</Until>
+
 - **Show a preview when you point at a tab.** While this is on, a tab's
   preview shows next to the Workspace panel. The switch is on by default.
 - **Show the hidden Workspace panel when you hold the pointer at the edge

@@ -1,0 +1,43 @@
+Sval: General's downloads leave out deleting private windows' downloads
+
+Privacy and protection's Private windows card holds the switch for
+browser.download.deletePrivate, where the other private window settings
+are. One setting has one place in Settings, so the download group's copy
+of it goes, with the settings only that copy read.
+
+diff --git a/browser/components/preferences/config/downloads.mjs b/browser/components/preferences/config/downloads.mjs
+index 3082cc3111..a611fe12c9 100644
+--- a/browser/components/preferences/config/downloads.mjs
++++ b/browser/components/preferences/config/downloads.mjs
+@@ -384,20 +384,6 @@ Preferences.addSetting({
+   pref: "browser.download.always_ask_before_handling_new_types",
+ });
+ 
+-Preferences.addSetting({
+-  id: "enableDeletePrivate",
+-  pref: "browser.download.enableDeletePrivate",
+-});
+-Preferences.addSetting({
+-  id: "deletePrivate",
+-  pref: "browser.download.deletePrivate",
+-  deps: ["enableDeletePrivate"],
+-  visible: ({ enableDeletePrivate }) => enableDeletePrivate.value,
+-  onUserChange() {
+-    Services.prefs.setBoolPref("browser.download.deletePrivate.chosen", true);
+-  },
+-});
+-
+ const ICON_URL_APP =
+   AppConstants.platform == "linux"
+     ? "moz-icon://dummy.exe?size=16"
+@@ -1838,10 +1824,6 @@ SettingGroupManager.registerGroups({
+         id: "alwaysAsk",
+         l10nId: "download-always-ask-where2",
+       },
+-      {
+-        id: "deletePrivate",
+-        l10nId: "download-private-browsing-delete2",
+-      },
+     ],
+   },
+   applications: {

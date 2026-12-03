@@ -25,10 +25,10 @@ Services.scriptloader.loadSubScript(
   this
 );
 
-const { UrlbarTestUtils } = ChromeUtils.importESModule(
-  "resource://testing-common/UrlbarTestUtils.sys.mjs"
+const { SvalLauncherTestUtils } = ChromeUtils.importESModule(
+  "resource://testing-common/SvalLauncherTestUtils.sys.mjs"
 );
-UrlbarTestUtils.init(this);
+SvalLauncherTestUtils.init(this);
 const { PlacesTestUtils } = ChromeUtils.importESModule(
   "resource://testing-common/PlacesTestUtils.sys.mjs"
 );
@@ -66,7 +66,7 @@ add_setup(pinsSetup);
 add_setup(async function () {
   await PlacesUtils.history.clear();
   registerCleanupFunction(async () => {
-    await UrlbarTestUtils.promisePopupClose(window);
+    await SvalLauncherTestUtils.close(window);
     gURLBar.handleRevert();
     await PlacesUtils.history.clear();
   });
@@ -107,8 +107,8 @@ async function arrowToCommand(browser, id) {
 /**
  * The same text in the address bar and in the field lists the same rows in
  * the same order, under the same headings: the search as the row Enter
- * takes, then the open tabs it matches strongly, pins and Favorites with
- * their marks, the command, and history.
+ * takes, then the open tabs it matches, pins and Favorites with their
+ * marks, the command, and history.
  */
 add_task(async function the_field_lists_the_address_bars_rows() {
   const { work } = pinsFixture;
@@ -138,7 +138,7 @@ add_task(async function the_field_lists_the_address_bars_rows() {
   const browser = tab.linkedBrowser;
 
   await within(
-    UrlbarTestUtils.promiseAutocompleteResultPopup({ window, value: "mo" }),
+    SvalLauncherTestUtils.search(window, "mo"),
     10_000,
     "the address bar's results"
   );
@@ -275,13 +275,13 @@ add_task(async function an_empty_field_lists_the_same_recent_tabs() {
   const browser = tab.linkedBrowser;
 
   await within(
-    UrlbarTestUtils.promisePopupOpen(window, () =>
+    SvalLauncherTestUtils.opened(window, () =>
       EventUtils.synthesizeMouseAtCenter(gURLBar.inputField, {})
     ),
     10_000,
     "a click opens the address bar's view"
   );
-  await UrlbarTestUtils.promiseSearchComplete(window);
+  await SvalLauncherTestUtils.answered(window);
   const urlbar = await closeUrlbarWithItems();
   Assert.equal(
     urlbar[0],
@@ -640,7 +640,7 @@ add_task(async function only_the_users_pick_of_the_latest_rows_opens() {
 async function enterIn(where, browser, url, keys) {
   if (where === "address bar") {
     await within(
-      UrlbarTestUtils.promiseAutocompleteResultPopup({ window, value: url }),
+      SvalLauncherTestUtils.search(window, url),
       10_000,
       "the address bar's results"
     );

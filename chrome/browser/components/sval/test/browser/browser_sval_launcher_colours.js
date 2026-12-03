@@ -25,10 +25,10 @@ Services.scriptloader.loadSubScript(
   this
 );
 
-const { UrlbarTestUtils } = ChromeUtils.importESModule(
-  "resource://testing-common/UrlbarTestUtils.sys.mjs"
+const { SvalLauncherTestUtils } = ChromeUtils.importESModule(
+  "resource://testing-common/SvalLauncherTestUtils.sys.mjs"
 );
-UrlbarTestUtils.init(this);
+SvalLauncherTestUtils.init(this);
 const { SvalFirefox } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalFirefox.sys.mjs"
 );
@@ -44,7 +44,7 @@ add_setup(pinsSetup);
 add_setup(function () {
   registerCleanupFunction(async () => {
     await within(
-      UrlbarTestUtils.promisePopupClose(window),
+      SvalLauncherTestUtils.close(window),
       10_000,
       "the address bar's view closing"
     );
@@ -115,9 +115,7 @@ function expectedCard(token) {
  * @returns {{card: object}}
  */
 function urlbarLook() {
-  const card = gURLBar.hasAttribute("sval-launcher-floating")
-    ? gURLBar
-    : gURLBar.view.panel;
+  const card = SvalLauncherTestUtils.card(window);
   return {
     card: InspectorUtils.colorToRGBA(getComputedStyle(card).backgroundColor),
   };
@@ -132,7 +130,7 @@ add_task(async function the_address_bar_wears_its_workspaces_colours() {
   const untinted = painted("var(--sval-palette-ink-850)");
 
   await within(
-    UrlbarTestUtils.promiseAutocompleteResultPopup({ window, value: "sval" }),
+    SvalLauncherTestUtils.search(window, "sval"),
     10_000,
     "the address bar's view"
   );
@@ -147,11 +145,7 @@ add_task(async function the_address_bar_wears_its_workspaces_colours() {
     expectedCard("orange"),
     "a colour changed while it is open repaints the card"
   );
-  await within(
-    UrlbarTestUtils.promisePopupClose(window),
-    10_000,
-    "the view closing"
-  );
+  await within(SvalLauncherTestUtils.close(window), 10_000, "the view closing");
   gURLBar.handleRevert();
 
   // ⌘L's float, after the window switches to the purple workspace.
@@ -163,7 +157,7 @@ add_task(async function the_address_bar_wears_its_workspaces_colours() {
     () => SvalPanel.windowColor === "purple",
     "the window wears purple"
   );
-  const searched = UrlbarTestUtils.promiseSearchComplete(window);
+  const searched = SvalLauncherTestUtils.answered(window);
   document.getElementById("Browser:OpenLocation").doCommand();
   await within(searched, 10_000, "the float's rows");
   Assert.ok(

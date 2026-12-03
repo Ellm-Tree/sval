@@ -102,15 +102,38 @@ td.integer {
   /* The section lists of about:networking, about:webauthn and the like:
      `common.css` draws each as a button with the primary button's border,
      which Sval's tokens make the action colour. They take the look of
-     Settings' own nav instead. */
+     Settings' own nav instead (`settings-page.css`): a rounded row, tinted
+     with a bar at its start while it is the one showing. */
   #categories > .category {
-    border-color: transparent;
-    border-radius: 999px;
+    position: relative;
+    min-height: 34px;
+    margin-inline: 0;
+    padding-inline: 12px;
+    border: none;
+    border-radius: var(--border-radius-medium);
+    background-color: transparent;
+    color: var(--sval-ink-body);
+    font-size: 14px;
+
+    &:hover {
+      background-color: var(--sval-hover-tint);
+    }
   }
 
   #categories > :is(.category[selected], .category.selected) {
     background-color: var(--sval-hover-tint);
     color: var(--sval-accent);
+    font-weight: 600;
+
+    &::after {
+      content: "";
+      position: absolute;
+      inset-block: 0;
+      inset-inline-start: 0;
+      width: 4px;
+      border-radius: 4px;
+      background: var(--sval-accent);
+    }
   }
 
   .action-box {

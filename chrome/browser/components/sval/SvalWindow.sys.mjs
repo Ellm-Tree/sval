@@ -459,7 +459,7 @@ export const SvalWindow = {
     SvalEmailMenu.mount(win);
     SvalFullScreen.mount(win);
     // The address bar's view words Sval's rows from the window's own
-    // localization (`UrlbarView`'s `L10nCache` on `document.l10n`).
+    // localization (`SvalLauncherView`'s `L10nCache` on `document.l10n`).
     win.MozXULElement.insertFTLIfNeeded(LAUNCHER_FTL);
     SvalHistorySidebar.mount(win);
     SvalHeader.mount(win);

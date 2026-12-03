@@ -10,10 +10,10 @@
  * window, it stays where it was typed.
  */
 
-const { UrlbarTestUtils } = ChromeUtils.importESModule(
-  "resource://testing-common/UrlbarTestUtils.sys.mjs"
+const { SvalLauncherTestUtils } = ChromeUtils.importESModule(
+  "resource://testing-common/SvalLauncherTestUtils.sys.mjs"
 );
-UrlbarTestUtils.init(this);
+SvalLauncherTestUtils.init(this);
 
 const PRIVATE_PAGE = "about:privatebrowsing";
 
@@ -26,10 +26,7 @@ const PRIVATE_PAGE = "about:privatebrowsing";
  */
 async function typeAddress(win, address) {
   await within(
-    UrlbarTestUtils.promiseAutocompleteResultPopup({
-      window: win,
-      value: address,
-    }),
+    SvalLauncherTestUtils.search(win, address),
     10_000,
     "the address bar's results"
   );

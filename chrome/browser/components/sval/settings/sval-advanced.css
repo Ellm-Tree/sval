@@ -1,0 +1,97 @@
+/* SPDX-License-Identifier: AGPL-3.0-only WITH AdditionRef-sval-app-store
+ * Copyright 2026 Ellm Tree, Inc. */
+
+/* `sval-advanced`: Settings' Advanced disclosure. */
+/* stylelint-disable stylelint-plugin-mozilla/use-design-tokens */
+
+:host {
+  display: block;
+}
+
+:host([hidden]) {
+  display: none;
+}
+
+summary {
+  display: flex;
+  align-items: center;
+  gap: var(--space-small);
+  color: var(--sval-ink);
+  font-size: var(--settings-text-size);
+  font-weight: 600;
+  cursor: pointer;
+  list-style: none;
+
+  &::-webkit-details-marker {
+    display: none;
+  }
+
+  &:focus-visible {
+    outline: var(--focus-outline);
+    outline-offset: var(--focus-outline-offset);
+  }
+}
+
+.label {
+  flex: 1;
+}
+
+.note {
+  color: var(--sval-ink-muted);
+  font-size: var(--settings-note-size);
+  font-weight: 400;
+}
+
+.chevron {
+  flex: none;
+  width: var(--icon-size);
+  height: var(--icon-size);
+  background: var(--sval-icon-expand) center / contain no-repeat;
+  -moz-context-properties: fill;
+  fill: currentColor;
+}
+
+details[open] .chevron {
+  transform: rotate(180deg);
+}
+
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--settings-row-gap);
+}
+
+/* At a card's foot, under a rule. */
+:host(:not([kind="category"])) {
+  border-block-start: 1px solid var(--sval-border-subtle);
+
+  summary {
+    margin-inline: calc(-1 * var(--space-small));
+    padding: var(--space-medium) var(--space-small) var(--space-xsmall);
+    border-radius: var(--border-radius-medium);
+  }
+
+  .body {
+    padding-block-start: var(--space-small);
+  }
+}
+
+/* At a category's foot: one card, the summary at its head and the
+   sections it holds inside it, each under a rule (`settings-page.css`). */
+:host([kind="category"]) {
+  padding-inline: var(--card-padding-inline);
+  border: 1px solid var(--sval-border);
+  border-radius: var(--settings-card-radius);
+  background: var(--sval-card);
+  box-shadow: var(--sval-shadow);
+
+  summary {
+    padding-block: var(--space-large);
+  }
+
+  /* Each section it holds brings a card's padding above and below it
+     (`settings-page.css`), the last one's the card's foot. */
+  .body {
+    gap: 0;
+  }
+}

@@ -1,13 +1,13 @@
 Sval: remove the Learn more links that have no page on Sval's site
 
-app.support.baseURL is Sval's support address, and Firefox's UI appends a
-support article's slug to it. Sval's site has a page for some of those
+app.support.baseURL is Sval's support address, and Firefox's UI appends
+a support article's slug to it. Sval's site has a page for some of those
 slugs; these links name one it has none for, so they would open a page
 that does not exist. Each link goes, and the setting, notice, panel or
-error page around it stays: Picture-in-Picture, spell checking and
-Windows single sign-on in settings, the decoder and speech-dispatcher
-notices, the add-on permissions policy banner, the data loss prevention
-panel, and the certificate time errors and site-not-found error pages.
+error page around it stays: Picture-in-Picture and spell checking in
+settings, the decoder and speech-dispatcher notices, the add-on
+permissions policy banner, the data loss prevention panel, and the
+certificate time errors and site-not-found error pages.
 
 With no time-errors link left, the bundled offline copy of that article,
 which NetErrorParent shows when the article's address fails to load, has
@@ -107,18 +107,6 @@ index 7dd8ff65d5..fe339e6ec5 100644
        },
        {
          id: "downloadDictionaries",
-diff --git a/browser/components/preferences/config/passwords-autofill.mjs b/browser/components/preferences/config/passwords-autofill.mjs
-index f381110b25..691d4ac655 100644
---- a/browser/components/preferences/config/passwords-autofill.mjs
-+++ b/browser/components/preferences/config/passwords-autofill.mjs
-@@ -729,7 +729,6 @@ SettingGroupManager.registerGroups({
-       {
-         id: "allowWindowSSO",
-         l10nId: "forms-windows-sso",
--        supportPage: "windows-sso",
-       },
-       {
-         id: "manageSavedPasswords",
 diff --git a/browser/components/preferences/config/tabs-browsing.mjs b/browser/components/preferences/config/tabs-browsing.mjs
 index ccdff4f8e3..cad7886454 100644
 --- a/browser/components/preferences/config/tabs-browsing.mjs

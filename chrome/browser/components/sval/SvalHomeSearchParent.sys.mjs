@@ -145,9 +145,6 @@ const SEARCH_MODE_ENTRIES = Object.freeze({
   UrlbarProviderTabToSearch: "tabtosearch",
 });
 
-/** What the address bar lists in the actions' search mode (`UrlbarInput`). */
-const UNLIMITED_MAX_RESULTS = 99;
-
 /** The sap whose providers, and so whose settings, the page shares. */
 const SAP_NAME = "urlbar";
 
@@ -302,17 +299,16 @@ function searchModeWords(mode) {
 /** The icon of an engine that has none (`SearchModeSwitcher`). */
 const SEARCH_GLASS = "chrome://global/skin/icons/search-glass.svg";
 
-/** The view's own menu commands (`UrlbarView`'s `RESULT_MENU_COMMANDS`). */
+/** The view's own menu commands (`SvalLauncherView`'s `RESULT_MENU_COMMANDS`). */
 const MENU = Object.freeze({
   DISMISS: "dismiss",
-  HELP: "help",
   MANAGE: "manage",
 });
 
 /**
- * The commands of a row's menu, as `UrlbarView#getResultMenuCommands` lists
- * them: its provider's own, else dismissing a blockable row, its help page
- * and managing Firefox Suggest.
+ * The commands of a row's menu, as `SvalLauncherView#getResultMenuCommands` lists
+ * them: its provider's own, else dismissing a blockable row and managing
+ * Firefox Suggest.
  *
  * @param {object} manager The controller's providers manager.
  * @param {UrlbarResult} result
@@ -333,12 +329,6 @@ function menuCommandsFor(manager, result, isPrivate) {
       l10n: result.payload.blockL10n || {
         id: "urlbar-result-menu-dismiss-suggestion",
       },
-    });
-  }
-  if (result.payload.helpUrl) {
-    commands.push({
-      name: MENU.HELP,
-      l10n: result.payload.helpL10n || { id: "urlbar-result-menu-learn-more" },
     });
   }
   if (result.payload.isManageable) {
@@ -435,7 +425,7 @@ function pageIcon(icon) {
 
 /**
  * What kind of row a result is and what the page draws of it, as
- * `UrlbarView#updateRow` decides for its own rows: what the field takes
+ * `SvalLauncherView#updateRow` decides for its own rows: what the field takes
  * while it is selected, its action, a title or button worded by message,
  * its own icon, and the parts a provider draws for it.
  *
@@ -458,7 +448,7 @@ function rowShape(result, index, context, drawn) {
   let dynamic = null;
   if (payload.providesSearchMode) {
     // A keyword offer, which enters its search mode
-    // (`UrlbarView#setResultTitle`).
+    // (`SvalLauncherView#setResultTitle`).
     kind = "searchmode";
     fill = payload.keyword ?? "";
     if (result.type == RESULT_TYPE.RESTRICT) {
@@ -524,7 +514,7 @@ function rowShape(result, index, context, drawn) {
         }
         break;
       case RESULT_TYPE.TIP:
-        // Its button is what Enter and a click take (`UrlbarView`'s tip
+        // Its button is what Enter and a click take (`SvalLauncherView`'s tip
         // rows).
         kind = "tip";
         fill = context.searchString;
@@ -555,7 +545,7 @@ function rowShape(result, index, context, drawn) {
 }
 
 /**
- * The heading of a row's section, as `UrlbarView#rowLabel` gives it.
+ * The heading of a row's section, as `SvalLauncherView#rowLabel` gives it.
  *
  * @param {UrlbarResult} result
  * @param {UrlbarQueryContext} context
@@ -576,9 +566,6 @@ function rowLabelFor(result, context) {
     result.payload.engine || lazy.SearchService.defaultEngine?.name;
   if (result.payload.trending) {
     return { id: "urlbar-group-trending", args: { engine } };
-  }
-  if (result.providerName == "UrlbarProviderRecentSearches") {
-    return { id: "urlbar-group-recent-searches" };
   }
   if (result.providerName == "UrlbarProviderQuickSuggest") {
     return result.isBestMatch ? null : { id: "urlbar-group-firefox-suggest" };
@@ -830,10 +817,7 @@ export class SvalHomeSearchParent extends JSWindowActorParent {
       allowAutofill: !providers && allowAutofill === true,
       isPrivate: this.#isPrivate,
       sapName: SAP_NAME,
-      maxResults:
-        mode?.source == lazy.UrlbarUtils.RESULT_SOURCE.ACTIONS
-          ? UNLIMITED_MAX_RESULTS
-          : lazy.SvalLauncherSections.maxResults(SAP_NAME),
+      maxResults: lazy.SvalLauncherSections.maxResults(SAP_NAME),
       searchString: text,
       userContextId: parseInt(browser.getAttribute("usercontextid") || 0),
       tabGroup: lazy.SvalTabs.tabForBrowser(window, browser)?.group?.id ?? null,
@@ -1057,7 +1041,7 @@ export class SvalHomeSearchParent extends JSWindowActorParent {
 
   /**
    * The rows the page draws, each labelled and worded as the address bar's
-   * view words it (`UrlbarView#updateRow`, `UrlbarView#rowLabel`), with
+   * view words it (`SvalLauncherView#updateRow`, `SvalLauncherView#rowLabel`), with
    * what Sval's rows carry there: an open tab's node and workspace, a pin's
    * or Favorite's mark, a command's key, and what each row teaches
    * (`SvalLauncherRows`).
@@ -1084,7 +1068,7 @@ export class SvalHomeSearchParent extends JSWindowActorParent {
     // What each row teaches, by the row.
     const teachings = [];
     // The suggestions label shows only once some other row has come before
-    // them (`UrlbarView#updateRowLabel`).
+    // them (`SvalLauncherView#updateRowLabel`).
     let onlyHeuristicOrSuggestions = true;
     // The rows a provider draws are made from its template first, which
     // may wait on the provider.
@@ -1146,8 +1130,12 @@ export class SvalHomeSearchParent extends JSWindowActorParent {
             })
           : {};
       const isSuggestion = kind == "search" && payload.suggestion;
+      // The empty field's recent searches have a heading of their own
+      // (`SvalLauncherView#finish`).
+      const isRecentSearch =
+        result.providerName == "UrlbarProviderRecentSearches";
       let label = null;
-      if (!(isSuggestion && onlyHeuristicOrSuggestions)) {
+      if (!(isSuggestion && !isRecentSearch && onlyHeuristicOrSuggestions)) {
         label = rowLabelFor(result, context);
       }
       if (result.hideRowLabel) {
@@ -1156,7 +1144,7 @@ export class SvalHomeSearchParent extends JSWindowActorParent {
       onlyHeuristicOrSuggestions &&= result.heuristic || !!isSuggestion;
       // The marks the address bar's view draws: a pin's, and the star of a
       // Favorite's row, which its open tab's row wears too
-      // (`favorites-open-tab-star.patch`).
+      // (`SvalLauncherView`).
       let mark = null;
       if (result.group === lazy.PINS_GROUP) {
         mark = "pin";
@@ -1340,7 +1328,7 @@ export class SvalHomeSearchParent extends JSWindowActorParent {
 
   /**
    * Opens a row's menu, as the address bar's view opens it on its menu
-   * button (`UrlbarView.openResultMenu`), under the page's button, in the
+   * button (`SvalLauncherView.openResultMenu`), under the page's button, in the
    * browser window. A command picked there acts as the address bar's do
    * (`UrlbarInput#pickMenuResult`), and the page hears "MenuClosed" when it
    * closes, with whether the list should close too.
@@ -1383,8 +1371,8 @@ export class SvalHomeSearchParent extends JSWindowActorParent {
       name: "sval-home-result-menu",
       transient: true,
       items: itemsOf(commands),
-      onCommand: (itemId, name, event) => {
-        picked = this.#pickMenuCommand(result, name, event);
+      onCommand: (itemId, name) => {
+        picked = this.#pickMenuCommand(result, name);
       },
       onHidden: () => {
         if (this.#menu === handle.popup) {
@@ -1619,16 +1607,15 @@ export class SvalHomeSearchParent extends JSWindowActorParent {
 
   /**
    * Does what a row's menu command does in the address bar
-   * (`UrlbarInput#pickMenuResult`): the provider hears of it, Manage opens
-   * the address bar's settings, and Help opens its page in a new tab.
+   * (`UrlbarInput#pickMenuResult`): the provider hears of it, and Manage
+   * opens the address bar's settings.
    *
    * @param {UrlbarResult} result
    * @param {string} command
-   * @param {Event} event
    * @returns {boolean} Whether the list closes, as the address bar's view
    *   does for a command that opens something.
    */
-  #pickMenuCommand(result, command, event) {
+  #pickMenuCommand(result, command) {
     const window = this.#window;
     this.#engage(result, {
       selType: command,
@@ -1639,19 +1626,7 @@ export class SvalHomeSearchParent extends JSWindowActorParent {
       window.openPreferences("search-locationBar");
       return true;
     }
-    if (command != MENU.HELP || !result.payload.helpUrl) {
-      return false;
-    }
-    let where = window.gURLBar._whereToOpen(event);
-    if (where == "current") {
-      where = "tab";
-    }
-    lazy.SvalLauncherEnter.open(window, result.payload.helpUrl, where, {
-      allowInheritPrincipal: false,
-      private: this.#isPrivate,
-      targetBrowser: this.#browser,
-    });
-    return true;
+    return false;
   }
 
   /**

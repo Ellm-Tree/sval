@@ -24,13 +24,7 @@ Services.scriptloader.loadSubScript(
   this
 );
 
-const CATEGORIES = [
-  "svalSync",
-  "svalLinks",
-  "svalSites",
-  "svalExtensions",
-  "svalAgents",
-];
+const CATEGORIES = ["sync", "links", "sites", "extensions", "agents"];
 
 add_setup(async function () {
   await within(SvalPanel.started, 10_000, "the panel starting");
@@ -40,81 +34,62 @@ add_task(async function sval_categories_are_in_the_preferences_nav() {
   await panelWithFolder(null);
   const ui = await openSettings();
   Assert.ok(
-    ui.tab.linkedBrowser.currentURI.spec.startsWith("about:preferences"),
-    "settings is about:preferences"
+    SvalSettingsTestUtils.isSettingsURL(ui.tab.linkedBrowser.currentURI.spec),
+    "settings is the settings page"
   );
-  const nav = ui.byId("categories");
-  const buttons = CATEGORIES.map(id => ui.byId(`category-${id}`));
-  for (const [i, button] of buttons.entries()) {
-    Assert.ok(button, `${CATEGORIES[i]} is in the nav`);
-    Assert.equal(button.parentNode, nav, "as one of its categories");
+  const nav = ui.view.nav().map(entry => entry.pane);
+  for (const pane of CATEGORIES) {
+    Assert.ok(nav.includes(pane), `${pane} is in the nav`);
   }
 
-  for (const id of CATEGORIES) {
-    await showPane(ui.page, id);
+  for (const pane of CATEGORIES) {
+    await ui.view.show(pane);
     await TestUtils.waitForCondition(
-      () => !paneOf(ui.page, id).hidden,
-      `${id} shows its pane`
+      () => ui.view.isShown(pane),
+      `${pane} shows its pane`
     );
-    Assert.ok(
-      paneOf(ui.page, id).querySelector(".sval-pane-title"),
-      "with its title"
-    );
-    for (const other of CATEGORIES.filter(o => o !== id)) {
-      Assert.ok(paneOf(ui.page, other).hidden, `and hides ${other}`);
+    Assert.ok(ui.view.paneTitle(pane), "with its title");
+    for (const other of CATEGORIES.filter(o => o !== pane)) {
+      Assert.ok(!ui.view.isShown(other), `and hides ${other}`);
     }
-    Assert.ok(
-      ui.byId("category-general") &&
-        ui.page.document.querySelector('[data-category="paneGeneral"]')
-          ?.hidden !== false,
-      "and Firefox's General pane"
-    );
+    Assert.equal(ui.view.shownPane, pane, "and every other category");
   }
 });
 
 add_task(async function a_plain_open_lands_on_svals_sync_category() {
-  closeSettings();
+  await SvalSettingsTestUtils.closeAll();
   await panelWithFolder(null);
-  const tab = expectOpened(SvalPanel.openSettingsPage());
-  registerCleanupFunction(() => {
-    if (tab.parentNode) {
-      BrowserTestUtils.removeTab(tab);
-    }
-  });
-  await TestUtils.waitForCondition(
-    () => tab.linkedBrowser.contentWindow?.SvalSettings?._els,
-    "settings opened"
+  const view = await SvalSettingsTestUtils.open();
+  Assert.equal(
+    view.tab.linkedBrowser.currentURI.spec,
+    SvalSettingsTestUtils.address("sync")
   );
-  const page = tab.linkedBrowser.contentWindow;
-  Assert.equal(tab.linkedBrowser.currentURI.spec, "about:preferences#svalSync");
   await TestUtils.waitForCondition(
-    () => !paneOf(page, "svalSync").hidden,
+    () => view.isShown("sync"),
     "at Sval's Sync category"
   );
   await TestUtils.waitForCondition(
-    () =>
-      page.document.activeElement ===
-      page.document.getElementById("sval-settings-heading"),
+    () => view.document.activeElement === view.paneTitle("sync"),
     "with the caret on the pane's title"
   );
 });
 
 /**
- * The nav, top to bottom, by button id: the categories a person sees, then
- * About after a separator.
+ * The nav, top to bottom: the categories a person sees, then About after a
+ * separator.
  */
 const NAV = [
-  "category-sync",
-  "category-home",
-  "category-svalLinks",
-  "category-svalSync",
-  "category-appearance",
-  "category-search",
-  "category-privacy",
-  "category-svalSites",
-  "category-svalExtensions",
-  "category-svalAgents",
-  "category-svalKeyboard",
+  "general",
+  "workspaces",
+  "links",
+  "sync",
+  "appearance",
+  "search",
+  "privacy",
+  "sites",
+  "extensions",
+  "agents",
+  "keyboard",
 ];
 
 /**
@@ -124,64 +99,26 @@ const NAV = [
 add_task(async function the_nav_is_in_order() {
   await panelWithFolder(null);
   const ui = await openSettings();
-  const shown = [
-    ...ui.byId("categories").querySelectorAll(":scope > *"),
-  ].filter(
-    el =>
-      !el.hidden &&
-      !el.classList.contains("hidden-category") &&
-      el.getAttribute("slot") !== "secondary-nav"
-  );
-  const ids = shown.map(el => el.id);
+  const nav = ui.view.nav();
   Assert.deepEqual(
-    ids.slice(0, NAV.length),
-    NAV,
-    "the categories come first, in order"
-  );
-  Assert.deepEqual(
-    ids.slice(-2),
-    ["nav-separator", "category-about-firefox"],
-    "About is last, after the separator"
+    nav.map(entry => (entry.separator ? "separator" : entry.pane)),
+    [...NAV, "separator", "about"],
+    "the categories in order, then About after one separator, and no other"
   );
   Assert.ok(
-    ui.byId("category-svalSync").textContent.trim(),
+    nav.find(entry => entry.pane === "sync").label,
     "Sync and devices is named"
-  );
-  for (const gone of [
-    "category-svalDevices",
-    "category-svalAds",
-    "category-svalWorkspaces",
-    "category-passwords-autofill",
-    "category-downloads",
-    "category-tabs-browsing",
-    "category-accessibility",
-    "category-languages",
-  ]) {
-    Assert.ok(!ui.byId(gone), `${gone} is not in the nav`);
-  }
-  Assert.equal(
-    ui.page.document.querySelectorAll("#categories hr").length,
-    1,
-    "one separator"
   );
 });
 
 add_task(async function every_nav_category_opens() {
   await panelWithFolder(null);
   const ui = await openSettings();
-  const views = [
-    ...ui.page.document.querySelectorAll("#categories moz-page-nav-button"),
-  ]
-    .filter(button => !button.hidden && button.getAttribute("view"))
-    .map(button => button.getAttribute("view"));
-  for (const view of views) {
-    await showPane(ui.page, view);
+  for (const { pane } of ui.view.nav().filter(entry => !entry.separator)) {
+    await ui.view.show(pane);
     await TestUtils.waitForCondition(
-      () =>
-        [
-          ...ui.page.document.querySelectorAll(`[data-category="${view}"]`),
-        ].some(element => !element.hidden),
-      `${view} shows its pane`
+      () => ui.view.isShown(pane),
+      `${pane} shows its pane`
     );
   }
 });
@@ -194,47 +131,31 @@ add_task(async function old_addresses_land_where_their_topic_is() {
   await panelWithFolder(await makeTempDir("sval-shared"));
   const ui = await openSettings();
   const landings = [
-    ["svalDevices", "paneSvalSync"],
-    ["svalDevices-offer", "paneSvalSync"],
-    ["svalDevices-claim", "paneSvalSync"],
-    ["svalAds", "panePrivacy"],
-    ["svalProtections", "panePrivacy"],
-    ["svalProtections-secureDns", "panePrivacy"],
-    ["svalProtections-sites", "paneSvalSites"],
-    ["permissionsData", "paneSvalSites"],
-    ["privacy-permissions", "paneSvalSites"],
-    ["svalWorkspaces", "paneHome"],
-    ["tabsBrowsing", "paneHome"],
-    ["languages", "paneSync"],
-    ["downloads", "paneSync"],
-    ["accessibility", "paneAppearance"],
-    ["privacy-trackingprotection", "panePrivacy"],
-    ["passwordsAutofill", "panePrivacy"],
-    ["privacy-logins", "panePrivacy"],
+    ["svalDevices", "sync"],
+    ["svalDevices-offer", "sync"],
+    ["svalDevices-claim", "sync"],
+    ["svalAds", "privacy"],
+    ["svalProtections", "privacy"],
+    ["svalProtections-secureDns", "privacy"],
+    ["svalProtections-sites", "sites"],
+    ["permissionsData", "sites"],
+    ["privacy-permissions", "sites"],
+    ["svalWorkspaces", "workspaces"],
+    ["tabsBrowsing", "workspaces"],
+    ["languages", "general"],
+    ["downloads", "general"],
+    ["accessibility", "appearance"],
+    ["privacy-trackingprotection", "privacy"],
+    ["passwordsAutofill", "privacy"],
+    ["privacy-logins", "privacy"],
   ];
   for (const [address, pane] of landings) {
-    await showPane(ui.page, "paneSearch");
+    await ui.view.show("search");
     await TestUtils.waitForCondition(
-      () => ui.page.history.state?.category === "search",
+      () => ui.view.shownPane === "search",
       "away first"
     );
-    // The page goes to the address on its hashchange, which comes on a later
-    // task (`onHashChange` in preferences.js).
-    const shown = BrowserTestUtils.waitForEvent(
-      ui.page.document,
-      "paneshown",
-      false,
-      event => event.detail.category === pane
-    );
-    ui.page.location.hash = address;
-    await within(shown, 10_000, `#${address} going to ${pane}`);
-    await TestUtils.waitForCondition(
-      () =>
-        [
-          ...ui.page.document.querySelectorAll(`[data-category="${pane}"]`),
-        ].some(el => !el.hidden),
-      `#${address} shows ${pane}`
-    );
+    await ui.view.visit(address, pane);
     // With no code to enter in this state, the address it named puts the
     // caret on the Sync card's way forward.
     if (address === "svalDevices-claim") {
@@ -253,16 +174,16 @@ add_task(async function old_addresses_land_where_their_topic_is() {
 add_task(async function a_site_pages_old_address_opens_it_in_sites() {
   await panelWithFolder(null);
   const ui = await openSettings();
-  await showPane(ui.page, "paneSearch");
-  ui.page.location.hash = "svalProtections-site?host=example.com";
+  await ui.view.show("search");
+  await ui.view.visit("svalProtections-site?host=example.com", "sites");
   await TestUtils.waitForCondition(
     () => ui.byId("sval-site-page").checkVisibility(),
     "the site's page shows"
   );
   Assert.equal(ui.byId("sval-site-title").textContent, "example.com");
   Assert.equal(
-    ui.page.location.hash,
-    "#svalSites-site?host=example.com",
+    ui.view.address,
+    SvalSettingsTestUtils.address("sites", "site?host=example.com"),
     "at its address in Sites"
   );
 });
@@ -281,63 +202,42 @@ add_task(async function advanced_is_a_disclosure_at_each_foot() {
     "no page-wide Show advanced"
   );
 
-  await showPane(ui.page, "privacy");
+  await ui.view.show("privacy");
   await TestUtils.waitForCondition(
-    () => ui.byId("sval-blocking").checkVisibility(),
+    () => ui.view.section("svalBlocking").checkVisibility(),
     "Privacy and protection is showing"
   );
-  const advancedName = doc
-    .querySelector("details.sval-advanced .sval-advanced-label")
-    .textContent.trim();
+  const advancedName = ui.view.advancedName(doc.querySelector("sval-advanced"));
   Assert.ok(advancedName, "an Advanced is named");
-  for (const details of doc.querySelectorAll("details.sval-advanced")) {
-    Assert.ok(!details.open, `#${details.id} is closed at first`);
-    const summary = details.firstElementChild;
-    Assert.equal(summary.localName, "summary", `#${details.id} has a summary`);
+  for (const advanced of doc.querySelectorAll("sval-advanced")) {
+    const name = advanced.id || ui.view.sectionOf(advanced);
+    Assert.ok(!advanced.open, `${name} is closed at first`);
     Assert.equal(
-      summary.querySelector(".sval-advanced-label")?.textContent.trim(),
+      ui.view.advancedName(advanced),
       advancedName,
-      `#${details.id} is named Advanced, as every other is`
+      `${name} is named Advanced, as every other is`
     );
-    const holder = details.parentElement.closest(".sval-card, .sval-settings");
     Assert.equal(
-      [...holder.children].filter(el => el.localName !== "dialog").at(-1),
-      details,
-      `#${details.id} is at the foot of what holds it`
+      [...advanced.parentElement.children]
+        .filter(el => el.localName !== "dialog")
+        .at(-1),
+      advanced,
+      `${name} is at the foot of what holds it`
     );
   }
 
-  const blocking = ui.byId("sval-blocking-advanced");
-  const summary = blocking.querySelector("summary");
+  const blocking = ui.view.advancedOf(ui.byId("sval-my-filters"));
+  const summary = ui.view.summaryOf(blocking);
   const filters = ui.byId("sval-my-filters");
   Assert.ok(!filters.checkVisibility(), "what it holds is out of sight");
   await within(SimpleTest.promiseFocus(ui.page), 10_000, "the page's focus");
   summary.focus();
   EventUtils.synthesizeKey("KEY_Enter", {}, ui.page);
-  Assert.ok(blocking.open, "Enter opens it");
+  await TestUtils.waitForCondition(() => blocking.open, "Enter opens it");
   Assert.ok(filters.checkVisibility(), "and shows what it holds");
   EventUtils.synthesizeKey(" ", {}, ui.page);
   await TestUtils.waitForCondition(() => !blocking.open, "Space closes it");
 });
-
-/**
- * Types `query` into settings search and waits for its results.
- *
- * @param {object} ui From `openSettings`.
- * @param {string} query The search text.
- */
-async function searchSettings(ui, query) {
-  const input = ui.page.document.getElementById("searchInput");
-  const done = BrowserTestUtils.waitForEvent(
-    ui.page,
-    "PreferencesSearchCompleted",
-    false,
-    event => event.detail == query
-  );
-  input.value = query;
-  input.dispatchEvent(new ui.page.Event("input"));
-  await within(done, 10_000, "the settings search completing");
-}
 
 /**
  * Settings search finds a moved group under its new category, and finds an
@@ -346,22 +246,15 @@ async function searchSettings(ui, query) {
 add_task(async function search_finds_moved_and_advanced_settings() {
   await panelWithFolder(null);
   const ui = await openSettings();
-  const doc = ui.page.document;
-  const search = query => searchSettings(ui, query);
+  const search = query => ui.view.search(query);
 
   await search("zoom text only");
-  const zoom = doc.querySelector('setting-group[groupid="zoom"]');
+  const zoom = ui.view.section("zoom");
   Assert.ok(zoom.checkVisibility(), "a moved group is found");
-  Assert.equal(
-    zoom.closest("setting-pane").dataset.category,
-    "paneAppearance",
-    "under its new category"
-  );
+  Assert.equal(ui.view.paneOf(zoom), "appearance", "under its new category");
 
   await search("certificates");
-  const certificates = doc.querySelector(
-    'setting-group[groupid="certificates"]'
-  );
+  const certificates = ui.view.section("certificates");
   Assert.ok(certificates.checkVisibility(), "an advanced group is found");
   Assert.ok(
     ui.byId("sval-privacy-advanced").open,
@@ -374,30 +267,29 @@ add_task(async function search_finds_moved_and_advanced_settings() {
     "and an advanced card of Sval's"
   );
 
-  await showPane(ui.page, "panePrivacy");
+  await ui.view.show("privacy");
+  const advanced = ui.byId("sval-privacy-advanced");
   await TestUtils.waitForCondition(
-    () => ui.byId("sval-privacy-advanced")?.closest("setting-pane"),
+    () => ui.view.paneElement("privacy").contains(advanced),
     "Privacy and security's Advanced in place"
   );
   Assert.equal(
-    certificates.closest("details"),
-    ui.byId("sval-privacy-advanced"),
+    ui.view.advancedOf(certificates),
+    advanced,
     "Firefox's certificates group is in Privacy and security's Advanced"
   );
-  const groups = [
-    ...doc.querySelectorAll(
-      '[data-category="panePrivacy"] setting-group:not(details setting-group)'
-    ),
-  ];
+  const groups = ui.view
+    .sections("privacy", { hidden: true })
+    .filter(section => !advanced.contains(section));
   Assert.ok(
     groups.every(
       group =>
-        group.compareDocumentPosition(ui.byId("sval-privacy-advanced")) &
+        group.compareDocumentPosition(advanced) &
         Node.DOCUMENT_POSITION_FOLLOWING
     ),
     "after every other group in the category"
   );
-  ui.byId("sval-privacy-advanced").open = false;
+  advanced.open = false;
   Assert.ok(!certificates.checkVisibility(), "and closing it hides it");
 });
 
@@ -409,23 +301,16 @@ add_task(async function search_finds_moved_and_advanced_settings() {
 add_task(async function search_finds_nothing_no_category_shows() {
   await panelWithFolder(null);
   const ui = await openSettings();
-  const doc = ui.page.document;
   for (const query of [
     "vertical tabs",
     "browser layout",
     "recommend extensions",
     "recommend features",
   ]) {
-    await searchSettings(ui, query);
-    Assert.ok(
-      doc.getElementById("no-results-message").checkVisibility(),
-      `"${query}" finds nothing`
-    );
+    await ui.view.search(query);
+    Assert.ok(ui.view.foundNothing, `"${query}" finds nothing`);
   }
   for (const id of ["browserLayout", "recommendations"]) {
-    Assert.ok(
-      !doc.querySelector(`setting-group[groupid="${id}"]`),
-      `no category has ${id}`
-    );
+    Assert.ok(!ui.view.section(id), `no category has ${id}`);
   }
 });

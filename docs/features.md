@@ -34,6 +34,29 @@ do.
   is the same on every device you sync. If Arc gave you a card, your Arc
   years carry over.
 
+## Settings
+
+- **One page for every setting.** Settings lists its categories down the
+  side of the page, and every setting you turn on or off has a switch. When
+  you select a site or an extension or an agent, a page about the one you
+  selected takes the category's place.
+- **Find a setting.** Type in the Find in Settings field, and Settings
+  shows only the settings that match, grouped by category, and opens any
+  Advanced section that holds a match.
+- **Your home page.** You choose what new windows and new tabs open in
+  Settings › Workspaces › Home page. To have new windows open pages of your own,
+  set New windows to Pages you choose, then add the pages in Pages for new
+  windows.
+- **Settings your organization manages.** When your organization's policy
+  locks a setting, Settings leaves that setting out.
+- **Languages for websites.** Sval asks websites for pages in the languages
+  listed in Settings › General › Website language. To add a language,
+  select Add language and search for the language you want, and Sval puts
+  the new language at the top of the list.
+- **Your dictionaries.** You'll find the dictionaries you installed under
+  Settings › General › Spell check, and you can uninstall a dictionary with
+  the remove button next to the dictionary's name.
+
 ## Workspaces
 
 - **Workspaces.** Workspaces keep your projects apart, like work and home.
@@ -54,7 +77,7 @@ do.
   window's Workspace, or Shift-click a Workspace to open it in a new window.
   To move a tab to another window, drag it into that window's Workspace.
 - **Choose your Workspace switcher.** In Settings › Appearance › Workspace
-  appearance, choose Menu or Strip. The strip shows every Workspace in a row
+  panel, choose Menu or Strip. The strip shows every Workspace in a row
   above your tabs, and you can hide it or choose which names it shows.
 - **Put Workspaces in order.** Drag a Workspace up or down in the switcher's
   list, or along the strip. The new order syncs to your other devices.
@@ -89,9 +112,9 @@ do.
 - **Hide the Workspace panel.** Press ⌃Z (Ctrl+Alt+Z on Windows and Linux) to
   give the page the whole window. Hold the pointer at the window's edge on the
   Workspace panel's side, and the Workspace panel slides back over the page.
-- **Put the toolbar in the Workspace panel.** Choose In the Workspace panel in
-  Settings › Appearance › Workspace appearance to move the address bar and its
-  buttons to the top of the Workspace panel. The page then gets the window's
+- **Put the toolbar in the Workspace panel.** In Settings › Appearance ›
+  Workspace panel, set Toolbar to In the Workspace panel to move the address
+  bar and its buttons to the top of the Workspace panel. The page then gets the window's
   full height.
 - **Select several rows.** ⌘-click (Ctrl-click on Windows and Linux) rows to
   select them, or Shift-click to select every row in between. You can then
@@ -167,10 +190,15 @@ do.
 
 - **The Launcher.** Press ⌘L (Ctrl+L) to open the Launcher. As you type, it
   lists matching open tabs from every Workspace, pins and Favorites, Sval's
-  commands, history, and search suggestions. You can reorder the sections and
-  choose how many results each shows in Settings › Search and Launcher. With
+  commands, history, and search suggestions. The section with the closest
+  match comes right after the first row, so typing the whole name of a
+  Favorite or a command brings that section up. Settings › Search and
+  Launcher lets you choose the order of sections that match equally well
+  and how many results each shows. With
   nothing typed, the Launcher and the home page's search field list your
-  recent tabs and the sites you visit most.
+  recent tabs, the sites you visit most, and your recent searches. To
+  stop listing your searches, turn off Recent searches in Settings ›
+  Search and Launcher.
 - **Commands.** Type a few letters like "new wor" or "split" to run one of
   Sval's commands. Commands can manage your Workspaces and the tabs and Splits
   in them, your agents and site settings, and Sval itself, from opening
@@ -185,7 +213,9 @@ do.
   view.
 - **Your search on its results page.** On the results page of a search you
   made, the address bar shows what you searched for. The link button at its
-  end shows the page's address.
+  end shows the page's address. To see the address instead, go to Settings ›
+  Appearance › Address bar and turn off Show search terms in the address bar
+  on results pages.
 - **One search everywhere.** The search field on the home page, the address
   bar, and the Launcher all work the same way, whichever you start from.
 - **Search with another engine once.** Select your default engine's icon at
@@ -473,8 +503,8 @@ do.
 - **Pin extensions from the extensions menu.** Pin an extension's button to
   the toolbar from the extensions menu, in the Workspaces you choose.
 - **Keep an extension to some Workspaces.** On an extension's page in
-  Settings, you choose the Workspaces the extension is available in, one
-  at a time or with Select all and Deselect all. Anywhere else, the extension can't read or change your tabs' pages, and
+  Settings, you choose the Workspaces the extension is available in.
+  Anywhere else, the extension can't read or change your tabs' pages, and
   you won't see its button or menu items.
 - **Extension windows.** When a password manager or another extension opens
   a small window, the window takes the color of the window you're in and

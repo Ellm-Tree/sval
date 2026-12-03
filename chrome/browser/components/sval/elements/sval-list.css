@@ -5,16 +5,50 @@
  * `sval-list`'s look: a column of rows. Every value a surface may change is
  * a `--sval-list-*` token.
  *
- *   --sval-list-gap     between rows (0)
+ *   --sval-list-gap        between rows (0)
+ *   --sval-list-drop-ink   the line where a dragged row lands (--sval-accent)
  */
+/* stylelint-disable stylelint-plugin-mozilla/use-design-tokens */
 
 :host {
   display: flex;
   flex-direction: column;
   gap: var(--sval-list-gap, 0);
   min-width: 0;
+  /* The drop line is placed against the list. */
+  position: relative;
 }
 
 :host([hidden]) {
   display: none;
+}
+
+#drop {
+  position: absolute;
+  inset-inline: 0;
+  height: 2px;
+  margin-block-start: -1px;
+  border-radius: 1px;
+  background: var(--sval-list-drop-ink, var(--sval-accent));
+  pointer-events: none;
+
+  &[hidden] {
+    display: none;
+  }
+}
+
+/* The status is read, never shown. */
+#status {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@media (forced-colors) {
+  #drop {
+    background: Highlight;
+  }
 }

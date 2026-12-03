@@ -121,12 +121,18 @@ ENGINES = [
     ),
     # Google's suggestion service answers only when told a response format;
     # client=firefox selects the OpenSearch one. It is not a partner code.
+    # channel=fen adds `google:suggestdetail`, the images, descriptions and
+    # tails of rich and tail suggestions, as Mozilla's own config asks.
     engine(
         "google",
         "Google",
         ["g", "google"],
         url("https://www.google.com/search", "q"),
-        url("https://www.google.com/complete/search", "q", {"client": "firefox"}),
+        url(
+            "https://www.google.com/complete/search",
+            "q",
+            {"client": "firefox", "channel": "fen"},
+        ),
     ),
     engine(
         "bing",

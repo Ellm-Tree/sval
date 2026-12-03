@@ -2,16 +2,18 @@
  * Copyright 2026 Ellm Tree, Inc. */
 
 /**
- * Sval's cards in About: release candidates, and in About's Advanced the
+ * About Sval's sections drawn from configs: release candidates, after
+ * Firefox's update settings, and in the category's Advanced, the
  * diagnostics log level and the way to about:config.
  *
- * `SvalPreferences` loads this as a classic script after `settings.js`; it
- * adds its methods to `SvalSettings`.
+ * `settings-page.mjs` loads this as a classic script into Settings.
  */
 
 "use strict";
 
 {
+  const { prefSetting } = window.SvalSettingsHelpers;
+
   const lazy = {};
   ChromeUtils.defineESModuleGetters(lazy, {
     AppConstants: "resource://gre/modules/AppConstants.sys.mjs",
@@ -19,53 +21,108 @@
     UpdateUtils: "resource://gre/modules/UpdateUtils.sys.mjs",
   });
 
-  const SvalAdvancedSettings = {
-    /**
-     * Finds and wires the Advanced preferences, Release candidates and Diagnostics cards.
-     *
-     * @param {Function} byId Finds one of the page's elements by id.
-     * @param {SvalScope} lifetime Ends as the page goes.
-     */
-    _initAdvanced(byId, lifetime) {
-      Object.assign(this._els, {
-        advancedOpen: byId("sval-advanced-open"),
-        releaseCandidatesCard: byId("sval-release-candidates-card"),
-        logLevel: byId("sval-loglevel"),
-      });
-      this._els.advancedOpen.addEventListener("click", () =>
-        window.browsingContext.topChromeWindow?.openTrustedLinkIn(
-          "about:config",
-          "tab"
-        )
-      );
-      this._els.logLevel.addEventListener("change", () =>
-        Services.prefs.setStringPref(
-          lazy.SVAL_LOG_LEVEL_PREF,
-          this._els.logLevel.value
-        )
-      );
-      // The log level moves from about:config.
-      lifetime.pref(lazy.SVAL_LOG_LEVEL_PREF, () => this._describeDisplay());
-    },
+  /**
+   * Release candidates: on, the updater reads the beta feed, which carries
+   * every candidate and every release (update-release-candidates.patch).
+   */
+  const RELEASE_CANDIDATES_PREF = "browser.sval.update.releaseCandidates";
 
-    /**
-     * The diagnostics log level, and whether the release candidates card
-     * shows: only where Sval updates itself on the release channel, the
-     * condition Firefox's own update settings show on
-     * (`UpdatesHelpers.showUpdatesSettings`). A .deb or .rpm updates through
-     * its package manager, and a development build never updates.
-     */
-    _describeDisplay() {
-      this._els.logLevel.value = Services.prefs.getStringPref(
-        lazy.SVAL_LOG_LEVEL_PREF
-      );
-      this._els.releaseCandidatesCard.hidden = !(
-        lazy.AppConstants.MOZ_UPDATER &&
-        !Services.sysinfo.getProperty("isPackagedApp") &&
-        lazy.UpdateUtils.UpdateChannel === "release"
-      );
+  /** How much `SvalLog` writes, with each level's name. */
+  const LOG_LEVELS = [
+    ["Off", "Off"],
+    ["Error", "Errors"],
+    ["Warn", "Warnings"],
+    ["Info", "Info"],
+    ["Debug", "Debug"],
+    ["All", "Everything"],
+  ];
+
+  window.SvalAboutSettings = {
+    register() {
+      const { Preferences, SettingGroupManager } = window;
+      // Only where Sval updates itself on the release channel, the
+      // condition Firefox's own update settings show on
+      // (`UpdatesHelpers.showUpdatesSettings`). A .deb or .rpm updates
+      // through its package manager, and a development build never updates.
+      prefSetting("svalReleaseCandidates", RELEASE_CANDIDATES_PREF, {
+        visible: () =>
+          lazy.AppConstants.MOZ_UPDATER &&
+          !Services.sysinfo.getProperty("isPackagedApp") &&
+          lazy.UpdateUtils.UpdateChannel === "release",
+      });
+      prefSetting("svalLogLevel", lazy.SVAL_LOG_LEVEL_PREF, {
+        type: "string",
+      });
+      if (!Preferences.getSetting("svalAboutConfig")) {
+        Preferences.addSetting({
+          id: "svalAboutConfig",
+          onUserClick: () =>
+            window.browsingContext.topChromeWindow?.openTrustedLinkIn(
+              "about:config",
+              "tab"
+            ),
+        });
+      }
+
+      SettingGroupManager.registerGroups({
+        svalUpdates: {
+          headingLevel: 2,
+          controlAttrs: {
+            label: "Release candidates",
+            searchkeywords: "release candidate beta updates",
+          },
+          items: [
+            {
+              id: "svalReleaseCandidates",
+              controlAttrs: {
+                id: "sval-release-candidates",
+                label: "Receive release candidate updates",
+                description:
+                  "Try each release before the release ships. Regular releases still arrive either way.",
+              },
+            },
+          ],
+        },
+        svalLogLevel: {
+          headingLevel: 2,
+          controlAttrs: {
+            label: "Diagnostics log level",
+            searchkeywords: "log console debug diagnostics",
+          },
+          items: [
+            {
+              id: "svalLogLevel",
+              control: "sval-select",
+              controlAttrs: {
+                id: "sval-loglevel",
+                label: "Choose how much Sval writes to the Browser Console",
+              },
+              options: LOG_LEVELS.map(([value, label]) => ({
+                value,
+                controlAttrs: { label },
+              })),
+            },
+          ],
+        },
+        svalAboutConfig: {
+          headingLevel: 2,
+          controlAttrs: {
+            label: "Advanced preferences",
+            description: "A wrong value in about:config can break Sval.",
+            searchkeywords: "about:config preferences",
+          },
+          items: [
+            {
+              id: "svalAboutConfig",
+              control: "sval-button",
+              controlAttrs: {
+                id: "sval-advanced-open",
+                label: "Open about:config",
+              },
+            },
+          ],
+        },
+      });
     },
   };
-
-  Object.assign(window.SvalSettings, SvalAdvancedSettings);
 }

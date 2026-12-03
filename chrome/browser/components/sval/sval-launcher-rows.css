@@ -5,12 +5,13 @@
 
 /*
  * The Launcher's rows as its three hosts draw them alike: the float and the
- * address bar in place (`sval-launcher.css`) and Home's field (`home.css`).
- * The parts are `SvalLauncherRows`' and the page's: a workspace's or an
- * agent's chip, a pin's or Favorite's mark, key caps, the selected row's
- * Enter hint and the line under the list. The values are the Launcher's
- * design's, from the palette in `sval-tokens.css`; each host imports this
- * after that palette and Sval's tab-group palette (`sval-palette.css`).
+ * address bar in place (`SvalLauncherView`, whose elements draw these parts
+ * in their shadow roots) and Home's field (`home.css`). The parts are
+ * `SvalLauncherRows`' and the page's: a workspace's or an agent's chip, a
+ * pin's or Favorite's mark, key caps, the selected row's Enter hint and the
+ * line under the list. The values are the Launcher's design's, from the
+ * palette in `sval-tokens.css`; each host imports this after that palette
+ * and Sval's tab-group palette (`sval-palette.css`).
  *
  * Every colour is the dark value on a dark surface and the light value on a
  * light one, by the host's `--sval-surface-dark` (1 or 0, `sval-tokens.css`):
@@ -44,10 +45,8 @@
 
 /* ---------------------------------------------------------------- key caps */
 
-/* One cap per combination ("⌘⇧↵", "Ctrl+Shift+Enter"). A command row's key
-   is the provider's own element (`SvalLauncherCommands`); Home's is `.key`. */
+/* One cap per combination ("⌘⇧↵", "Ctrl+Shift+Enter"). Home's is `.key`. */
 .sval-keycap,
-.urlbarView-dynamic-svalCommand-shortcut:not([hidden]),
 .suggestions .key {
   display: inline-flex;
   flex: none;
@@ -211,7 +210,6 @@
   }
 
   .sval-keycap,
-  .urlbarView-dynamic-svalCommand-shortcut,
   .suggestions .key,
   .sval-chip,
   .sval-chip[data-agent] {
@@ -223,8 +221,8 @@
   }
 
   /* On the selected row every ink is the highlight's. */
-  :is(.urlbarView-row[selected], .suggestions .result[aria-selected="true"]) {
-    :is(.sval-keycap, .urlbarView-dynamic-svalCommand-shortcut, .key, .sval-chip) {
+  .suggestions .result[aria-selected="true"] {
+    :is(.sval-keycap, .key, .sval-chip) {
       background-color: Highlight;
       box-shadow: inset 0 0 0 1px HighlightText;
       color: HighlightText;

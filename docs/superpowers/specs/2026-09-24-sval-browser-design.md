@@ -1170,7 +1170,7 @@ and says so in Settings.
 **A locked or missing sync key stops only syncing.** Sval starts, shows this
 device's workspaces from the profile, and the sync indicator says why it is
 not syncing. A locked store offers to try again. A missing or different key
-offers "Sync with another device". Sval never mints a replacement on its own.
+offers "Enter code…". Sval never mints a replacement on its own.
 
 **The key can come back without another device.**
 
@@ -1904,12 +1904,14 @@ torn-off window is identifiable from the Dock and from ⌘` alone.
 
 **The panel is a tab surface.** Anything configurable lives in Settings.
 
-**Sval's settings are categories of `about:preferences`**, so settings are one
-place ([0082](../../decisions/0082-sval-settings-are-categories-of-about-preferences.md)).
-The nav, in order:
+**Settings is Sval's own page**, at `about:preferences` and `about:settings`,
+so settings are one place
+([0082](../../decisions/0082-settings-is-svals-own-page.md)). Sval's `jar.mn` serves its page at the chrome
+address Firefox's page had, which both addresses load. The nav, in order:
 
 - **General**: the default browser, the warnings before quitting and before
-  opening many tabs, languages, downloads, media and performance.
+  opening many tabs, Battery Saver, languages, spell check, downloads, files
+  and applications, page navigation, media and performance.
 - **Workspaces** (Firefox's Home): the home page and whether it shows
   Favorites, archiving idle tabs, pins, and import and export, the complete
   export included.
@@ -1918,8 +1920,8 @@ The nav, in order:
   new window opens a tab, from a page or from another app, and Sval offers
   no choice of it, because a new window takes another workspace (§10.7).
 - **Sync and devices**: a Sync card (the folder, its sync status and Sync
-  now), a Your devices card (this device's name and syncing another device),
-  then an Advanced holding the sync key.
+  now), a Devices card (this device's name, the other devices and Add a
+  device), then an Advanced holding the sync key.
 - **Appearance**: the panel's side, the theme, the address bar and its
   buttons, then Firefox's accessibility groups (zoom, fonts, contrast,
   keyboard and scrolling, motion) under an Accessibility heading.
@@ -1944,8 +1946,9 @@ The nav, in order:
   [1659](../../decisions/1659-extension-site-switch.md)).
 - **Agents** (agent access), each paired agent's permissions on a page of its
   own, then **Keyboard shortcuts**.
-- **About**, after a separator, whose Advanced holds the diagnostics log
-  level and the way to `about:config`.
+- **About**, after a separator: updates and release candidates, the support
+  links, and an Advanced holding the diagnostics log level and the way to
+  `about:config`.
 
 A setting sits where a person looks for its topic, whichever of Firefox's
 categories held it.
@@ -1958,11 +1961,13 @@ settings sync observes. Kagi's card sits there, after it, while Kagi is the
 default engine or private windows' engine, or while a Session Link is saved:
 signed out it offers first run's sign-in, and signed in it says how private
 windows sign in, with the Session Link field for a plan without Privacy Pass.
-They are added files, not a patch: a
-`document-element-inserted` observer loads Sval's script into the page before
-the page's own scripts run, and that script adds each category's nav button
-and pane through `preferences.js`' own `register_module` before `init_all`
-reads the URL. The panes' markup is a separate file Sval owns. A settings tab
+The page's categories and their sections are data, and one component draws
+every section whose settings come from a config, Sval's or Firefox's, in
+Sval's controls; the Firefox settings Sval keeps come from Firefox's own
+config modules, whose data the page reads. An address names a category and
+a part of it, such as a site's page (`#sites-site?host=…`), and the names
+Firefox's page and Sval's earlier page gave categories still open them. A
+settings tab
 is filed in its workspace like any other tab (§10.4). The cog brings forward
 the settings tab already open in the window, at the category asked for, and
 opens one only when there is none.
@@ -2002,22 +2007,22 @@ radios only select, because the arrow keys check each radio they pass, and its
 button says what it does ("Add extension").
 
 **There is one folder, and another device needs a code to read it.** The Sync
-card is the folder and what it is doing; the Your devices card says "Your sync
-folder is encrypted. Another device needs a one-time code to read it." beside
-one button, "Sync with another device". The page never says "pair": Agents
-uses the word for an agent's access.
+card is the folder and what it is doing, drawn from one sync state
+(`SvalPanelModel.syncPage`, the footer's own): one status and one primary
+action for the state. A device whose folder holds Workspaces it has no key
+for is offered "Enter code…", which takes the one-time code another device
+shows, and "Restore from a backup…". The Devices card holds this device's
+name and the other devices' names, and on a device that is syncing it offers
+"Add a device…". The page never says "pair": Agents uses the word for an
+agent's access.
 
-**Syncing another device is a guided flow.** The button first asks which
-device shows the code: "This device shows a code" (this device offers its
-key, and the other types it) or "The other device shows a code" (this device
-claims one, and you type it here). Only that path's steps show, one at a time.
-Offering: confirm the sync folder, then show the code with its countdown, the
-slow-provider note and the warning. Claiming: start the code on the other
-device, then type it. A path with a live code or a claim still looking cannot
-be left by Back; "Cancel code" and "Stop" are the way out. Without a sync
-folder, the devices card says "Choose a sync folder first." with a button that
-takes the caret to the Sync card. The flow is presentation only: §6.7's
-mechanism and its three outcomes are unchanged.
+**Adding a device shows its code at once.** "Add a device…" opens, in the
+Devices card, the code with its countdown and Copy, the sync folder both
+devices need, the slow-provider note and the warning, and "Cancel code" takes
+the code back. The other device types the code through its own "Enter code…".
+Only a device whose key works offers Add a device, since only it holds a key
+to give. The flow is presentation only: §6.7's mechanism and its three
+outcomes are unchanged.
 
 **One scrollbar.** Every Sval scroller (Settings, the workspace panel's
 tree, the popovers, the dialogs and pages Sval draws) has a thin scrollbar

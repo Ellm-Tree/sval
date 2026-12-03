@@ -47,7 +47,7 @@ add_setup(function () {
  * @returns {Promise<{page: Window, ui: object}>} Settings at the Sites list.
  */
 async function openSites() {
-  const { page } = await openAt("about:preferences#svalSites");
+  const { page } = await openAt(SvalSettingsTestUtils.address("sites"));
   const ui = partsOf(page);
   await until(ui.sitesShown, "the Sites list showing");
   return { page, ui };
@@ -193,10 +193,12 @@ add_task(async function a_sites_reset_leaves_its_hosts_choices() {
   await until(() => rowOf(ui, HOST), "the host's row");
   rowOf(ui, SITE).querySelector(".sval-sites-reset").click();
   await until(
-    () => ui.byId("sval-blocking-dialog").open,
+    () => ui.doc.querySelector('dialog.sval-confirm[open][data-state="reset"]'),
     "the confirm for the site's line"
   );
-  ui.byId("sval-blocking-dialog-confirm").click();
+  ui.doc
+    .querySelector('dialog.sval-confirm[data-state="reset"] [data-button="ok"]')
+    .click();
   await until(
     () => rowOf(ui, SITE)?.querySelector(".sval-sites-summary").dataset.own,
     "the site keeping a row for its host, with nothing of its own"
@@ -258,7 +260,10 @@ add_task(async function the_hosts_scope_survives_a_reload() {
   tab.linkedBrowser.reload();
   await within(loaded, 15_000, "the settings tab reloading");
   const again = tab.linkedBrowser.contentWindow;
-  await until(() => again.SvalSettings?._els, "Sval's panes loading again");
+  await until(
+    () => again.SvalStorageSettings?._els,
+    "Sval's panes loading again"
+  );
   ui = await untilSitePage(again, SITE);
   await until(() => scopeSelect(ui)?.value === HOST, "the host's scope again");
 });
@@ -324,6 +329,10 @@ add_task(async function forget_names_the_hosts() {
     () => ui.doc.querySelector('.sval-forget-row[data-part="hosts"]'),
     "the confirm listing the host choices"
   );
-  ui.byId("sval-blocking-dialog-cancel").click();
+  ui.doc
+    .querySelector(
+      'dialog.sval-confirm[data-state="forget"] [data-button="cancel"]'
+    )
+    .click();
   is(SvalJavascript.rules().get(HOST), "block", "Cancel keeps them");
 });

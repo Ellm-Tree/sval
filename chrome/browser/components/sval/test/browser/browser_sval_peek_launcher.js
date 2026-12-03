@@ -9,10 +9,10 @@
  * from the floating Launcher, as Accel+L opens it.
  */
 
-const { UrlbarTestUtils } = ChromeUtils.importESModule(
-  "resource://testing-common/UrlbarTestUtils.sys.mjs"
+const { SvalLauncherTestUtils } = ChromeUtils.importESModule(
+  "resource://testing-common/SvalLauncherTestUtils.sys.mjs"
 );
-UrlbarTestUtils.init(this);
+SvalLauncherTestUtils.init(this);
 const { SvalPeek } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalPeek.sys.mjs"
 );
@@ -51,7 +51,8 @@ async function aPeek() {
  *
  * @param {Window} win
  * @param {string} value
- * @returns {Promise<object[]>} `{ result, i }` per row.
+ * @returns {Promise<object[]>} the rows, as `SvalLauncherTestUtils.rows`
+ *   reads them.
  */
 async function launcherRows(win, value) {
   EventUtils.synthesizeKey("l", { accelKey: true }, win);
@@ -61,21 +62,12 @@ async function launcherRows(win, value) {
   );
   EventUtils.sendString(value, win);
   await within(
-    UrlbarTestUtils.promiseSearchComplete(win),
+    SvalLauncherTestUtils.answered(win),
     10_000,
     "the Launcher's rows"
   );
   return within(
-    (async () => {
-      const rows = [];
-      for (let i = 0; i < UrlbarTestUtils.getResultCount(win); i++) {
-        rows.push({
-          ...(await UrlbarTestUtils.getDetailsOfResultAt(win, i)),
-          i,
-        });
-      }
-      return rows;
-    })(),
+    SvalLauncherTestUtils.rows(win),
     10_000,
     "the Launcher's rows read"
   );
@@ -92,11 +84,11 @@ async function runFromLauncher(win, id) {
   const command = COMMANDS.find(c => c.id === id);
   const name = await win.document.l10n.formatValue(command.l10nId);
   const rows = await launcherRows(win, name);
-  const row = rows.find(r => r.result.payload.commandId === id);
+  const row = rows.find(r => r.commandId === id);
   Assert.ok(row, `${id} is listed`);
   for (
     let left = rows.length;
-    left && UrlbarTestUtils.getSelectedRowIndex(win) !== row.i;
+    left && SvalLauncherTestUtils.selectedIndex(win) !== row.index;
     left--
   ) {
     EventUtils.synthesizeKey("KEY_ArrowDown", {}, win);
@@ -163,16 +155,11 @@ async function shownInOrdinaryWindow(url, what) {
  * @returns {Promise<string[]>} the l10n ids of the line under the rows.
  */
 async function footItems(win) {
-  const line = win.gURLBar.querySelector(".sval-launcher-foot");
-  await TestUtils.waitForCondition(
-    () =>
-      line.children.length &&
-      [...line.querySelectorAll("[data-l10n-id]")].every(el => el.textContent),
-    "the line's words"
-  );
-  return [...line.querySelectorAll("[data-l10n-id]")].map(el =>
-    el.getAttribute("data-l10n-id")
-  );
+  await TestUtils.waitForCondition(() => {
+    const foot = SvalLauncherTestUtils.foot(win);
+    return foot.count && foot.hasWords;
+  }, "the line's words");
+  return SvalLauncherTestUtils.foot(win).ids;
 }
 
 add_task(async function a_peeks_line_offers_a_new_peek_and_no_split() {
@@ -192,7 +179,7 @@ add_task(async function a_peek_lists_no_unloading_commands() {
   const win = await aPeek();
   for (const text of ["unload", "keep loaded"]) {
     const listed = (await launcherRows(win, text))
-      .map(r => r.result.payload.commandId)
+      .map(r => r.commandId)
       .filter(id =>
         ["unload-tab", "keep-tab-loaded", "let-tab-unload"].includes(id)
       );
@@ -213,7 +200,7 @@ add_task(async function settings_from_a_peek_open_in_the_ordinary_window() {
   const win = await aPeek();
   await runFromLauncher(win, "settings-sites");
   await shownInOrdinaryWindow(
-    "about:preferences#svalSites",
+    SvalSettingsTestUtils.address("sites"),
     "Sites settings in the ordinary window, in front"
   );
   Assert.equal(win.gBrowser.tabs.length, 1, "the Peek keeps its one page");
@@ -260,7 +247,7 @@ add_task(async function a_command_runs_from_the_floating_launcher() {
   );
   // The tasks before leave the window just raised over a closing Peek, and
   // the Launcher's view closes when its field or window loses focus
-  // (`UrlbarInput._on_blur`, `UrlbarView.on_blur`).
+  // (`UrlbarInput._on_blur`, `SvalLauncherView.handleEvent`).
   await switchDone(window);
   await within(SimpleTest.promiseFocus(window), 10_000, "the window's focus");
   await runFromLauncher(window, "mute");
@@ -298,9 +285,9 @@ add_task(async function a_peeks_empty_launcher_lists_recent_tabs() {
   const win = await aPeek();
 
   const rows = await launcherRows(win, "");
-  const row = rows.find(r => r.result.payload.svalNodeId === id);
+  const row = rows.find(r => r.nodeId === id);
   Assert.ok(row, "the ordinary window's recent tab is listed");
-  while (UrlbarTestUtils.getSelectedRowIndex(win) !== row.i) {
+  while (SvalLauncherTestUtils.selectedIndex(win) !== row.index) {
     EventUtils.synthesizeKey("KEY_ArrowDown", {}, win);
   }
   EventUtils.synthesizeKey("KEY_Enter", {}, win);
@@ -328,9 +315,7 @@ add_task(async function a_peek_lists_a_command_again_after_running_it() {
     () => !win.gURLBar.hasAttribute("sval-launcher-floating"),
     "the Launcher closed"
   );
-  const ids = (await launcherRows(win, "privacy")).map(
-    r => r.result.payload.commandId
-  );
+  const ids = (await launcherRows(win, "privacy")).map(r => r.commandId);
   Assert.ok(ids.includes("site-privacy"), "Privacy and Security is listed");
   EventUtils.synthesizeKey("KEY_Escape", {}, win);
 });
@@ -354,9 +339,7 @@ add_task(async function a_peeks_firefox_actions_follow_its_own_page() {
   atTaskEnd(() => toolbox.destroy());
 
   const win = await aPeek();
-  const ids = (await launcherRows(win, "inspect")).map(
-    r => r.result.payload.commandId
-  );
+  const ids = (await launcherRows(win, "inspect")).map(r => r.commandId);
   Assert.ok(ids.includes("inspect"), "Inspect is listed in the Peek");
   EventUtils.synthesizeKey("KEY_Escape", {}, win);
 });
@@ -379,9 +362,12 @@ add_task(async function a_peeks_site_settings_open_from_the_launcher() {
 add_task(
   async function settings_asked_for_in_a_peek_open_in_the_ordinary_window() {
     const win = await aPeek();
-    win.openPreferences("paneSvalSites");
+    win.openPreferences(SvalSettingsTestUtils.PANES.sites);
     await within(
-      committed(() => gBrowser.selectedBrowser, "about:preferences#svalSites"),
+      committed(
+        () => gBrowser.selectedBrowser,
+        SvalSettingsTestUtils.address("sites")
+      ),
       10_000,
       "Sites settings in the ordinary window"
     );

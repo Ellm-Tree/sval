@@ -254,7 +254,8 @@ add_task(async function a_dropbox_folder_is_chosen_after_signing_in() {
 
   const ui = await openSvalSettings();
   const byId = id => ui.page.document.getElementById(id);
-  const rows = () => byId("sval-dropbox-folders").querySelectorAll("button");
+  const rows = () =>
+    byId("sval-dropbox-folders").querySelectorAll(".sval-dropbox-folder");
   byId("sval-storage-dropbox").click();
   await TestUtils.waitForCondition(
     () => rows().length === 2,
@@ -406,7 +407,9 @@ add_task(async function a_token_dropbox_no_longer_takes_is_replaced() {
   const byId = id => ui.page.document.getElementById(id);
   byId("sval-storage-dropbox").click();
   await TestUtils.waitForCondition(
-    () => byId("sval-dropbox-folders").querySelectorAll("button").length === 1,
+    () =>
+      byId("sval-dropbox-folders").querySelectorAll(".sval-dropbox-folder")
+        .length === 1,
     "the folders are listed after signing in again"
   );
   Assert.deepEqual(
@@ -508,7 +511,7 @@ add_task(async function choosing_a_folder_with_no_engine_says_so() {
   try {
     Assert.strictEqual(other.SvalPanel.engine, null, "its startup failed");
     Assert.equal(
-      ui.settings.panel,
+      ui.page.SvalSettingsHelpers.profilePanel(),
       other.SvalPanel,
       "and the page asks its panel"
     );
@@ -525,7 +528,7 @@ add_task(async function choosing_a_folder_with_no_engine_says_so() {
       "and the setting is unchanged: a stored root nothing has published to " +
         "is a folder the user has been told holds their workspaces and does not"
     );
-    ui.settings._drawSyncPage();
+    ui.page.SvalStorageSettings._drawSyncPage();
     Assert.ok(
       ui.els.storageStatus.textContent,
       "and the sentence survives the page redrawing around it"
@@ -565,7 +568,7 @@ add_task(async function the_storage_section_announces_only_its_outcome() {
     "the line that reports an outcome is"
   );
 
-  ui.settings._drawSyncPage();
+  ui.page.SvalStorageSettings._drawSyncPage();
   Assert.equal(ui.state, "no-folder");
   Assert.ok(
     BrowserTestUtils.isVisible(ui.els.storageChoose),
@@ -612,12 +615,12 @@ add_task(async function settings_reaches_sval_through_the_profile() {
       "both windows are on the profile's one engine"
     );
     Assert.equal(
-      ui.settings.panel,
+      ui.page.SvalSettingsHelpers.profilePanel(),
       other.SvalPanel,
       "the page asks the panel that is running, not the window it is in"
     );
 
-    ui.settings._drawSyncPage();
+    ui.page.SvalStorageSettings._drawSyncPage();
     Assert.equal(
       ui.state,
       "no-folder",
@@ -686,13 +689,13 @@ add_task(async function opening_settings_plainly_lands_on_the_page() {
 
   // With no folder there is no code to enter, so the caret goes to the way
   // forward the state offers.
-  ui.settings.focusSection("claim");
+  ui.page.SvalDevicesSettings.focusSection("claim");
   await TestUtils.waitForCondition(
     () => ui.page.document.activeElement === ui.els.storageChoose,
     "and a named section still takes the caret"
   );
 
-  ui.settings.focusSection("");
+  ui.page.SvalDevicesSettings.focusSection("");
   await TestUtils.waitForCondition(
     () => ui.page.document.activeElement === ui.els.heading,
     "while opening settings plainly again lands on the page"

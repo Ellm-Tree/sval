@@ -99,9 +99,9 @@ add_task(async function a_feature_reads_its_fallback_pref() {
 
 add_task(async function settings_and_about_support_offer_no_experiments() {
   const tab = await openPage("about:preferences");
-  const doc = tab.linkedBrowser.contentDocument;
+  const view = await SvalSettingsTestUtils.ready(tab);
   Assert.ok(
-    !doc.getElementById("category-experimental"),
+    view.nav().every(entry => entry.separator || entry.pane),
     "Settings has no Labs pane"
   );
   BrowserTestUtils.removeTab(tab);

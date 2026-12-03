@@ -27,12 +27,12 @@ async function openEngineList() {
     15_000,
     "Settings › Search and Launcher"
   );
-  const doc = tab.linkedBrowser.contentDocument;
+  const view = await SvalSettingsTestUtils.ready(tab);
   await TestUtils.waitForCondition(
-    () => doc.querySelector("#engineList moz-box-item"),
+    () => view.rows("engineList").length,
     "the engine list"
   );
-  return { tab, doc };
+  return { tab, doc: view.document };
 }
 
 /**

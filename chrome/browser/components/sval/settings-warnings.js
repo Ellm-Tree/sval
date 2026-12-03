@@ -7,13 +7,13 @@
  * Tabs group, which no category of Sval's lists (spec §10.8), with Firefox's
  * words and its rules for when each shows: the quit key's where the window
  * has a quit key and the platform is not Windows, the many-tabs warning once
- * the user has turned it off in its dialog (`TransientPrefs`). `main.js`
- * imports `tabs-browsing.mjs`, which adds both settings, on every load of the
- * page. A group with no control showing hides itself
- * (`SettingGroup.handleVisibilityChange`).
+ * the user has turned it off in its dialog (`TransientPrefs`).
+ * `settings-page.mjs` imports `tabs-browsing.mjs`, which adds both settings,
+ * on every load of the page. A section with no row showing hides itself
+ * (`sval-settings-section`).
  *
- * `SvalPreferences` loads this as a classic script into the preferences page;
- * `settings-pane.js` calls `register` once the page's own settings exist.
+ * `settings-page.mjs` loads this as a classic script into Settings and calls
+ * `register` once Firefox's settings exist.
  */
 
 "use strict";

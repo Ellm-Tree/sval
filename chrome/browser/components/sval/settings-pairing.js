@@ -13,13 +13,17 @@
  * and renders `SvalPanelModel.pairingLine` of its answer, the line first run
  * shows too (messages spec §7).
  *
- * `SvalPreferences` loads this as a classic script after `settings.js`; it
- * adds its methods to `SvalSettings`.
+ * `settings-page.mjs` loads this as a classic script into Settings, where it
+ * is `SvalPairingSettings`, before the Sync card's script, which draws
+ * Add a device's button and asks this one what pairing is under way.
  */
 
 "use strict";
 
 {
+  const { isPrivateOnly, profilePanel, startedPanel } =
+    window.SvalSettingsHelpers;
+  const ui = window.SvalSettingsUI;
   const lazy = {};
   ChromeUtils.defineESModuleGetters(lazy, {
     AppConstants: "resource://gre/modules/AppConstants.sys.mjs",
@@ -60,6 +64,15 @@
   }
 
   const SvalPairingSettings = {
+    /** Add a device's elements, found by `init`. */
+    _els: null,
+
+    /**
+     * Set once the page is going away, so no answer that arrives later
+     * writes into it.
+     */
+    _gone: false,
+
     /** The live offer, `{ code, path, expiresAt }`, or null. */
     _offer: null,
 
@@ -109,14 +122,16 @@
     _sweep: Promise.resolve(),
 
     /**
-     * Finds and wires the Your devices card and its flow.
+     * Finds and wires Add a device's flow in the Devices section, and
+     * clears the offers other devices left in the folder.
      *
-     * @param {Function} byId Finds one of the page's elements by id.
+     * @param {SvalScope} lifetime Ends as the page goes.
      */
-    _initPairing(byId) {
+    init(lifetime) {
+      const byId = id => document.getElementById(id);
       this._claims = new lazy.SvalPairingLook();
       this._offerCheckTicks = lazy.CLAIM_POLL_MS / SVAL_COUNTDOWN_TICK_MS;
-      Object.assign(this._els, {
+      this._els = {
         devices: byId("sval-devices"),
         pairingStart: byId("sval-pairing-start"),
         pairingOpen: byId("sval-pairing-open"),
@@ -129,7 +144,7 @@
         offerCountdown: byId("sval-offer-countdown"),
         offerWithdraw: byId("sval-offer-withdraw"),
         offerStatus: byId("sval-offer-status"),
-      });
+      };
       // Add a device… shows the code at once: the one thing the other device
       // needs from this one.
       this._els.pairingOpen.addEventListener("click", () => {
@@ -143,6 +158,16 @@
         await this.withdrawOffer("");
         this.choosePath("");
       });
+      // Nothing this page starts may outlive it: a claim that is still
+      // waiting holds a timer, and a listener writing into a document that
+      // has gone away is an error on every pass, forever.
+      lifetime.add(() => {
+        this._gone = true;
+        this._claims.stop();
+        this._stopCountdown();
+      });
+      this.choosePath(this._els.devices.dataset.path || "");
+      this._sweepOffers();
     },
 
     /**
@@ -168,21 +193,21 @@
      * @returns {string|null} the shared folder, or null.
      */
     _sharedRoot() {
-      return this.panel?.sharedRootSetting() ?? null;
+      return profilePanel()?.sharedRootSetting() ?? null;
     },
 
     /** Names the sync folder where Add a device says what both devices need. */
     _describeFolder() {
       const root = this._sharedRoot();
       const named = root ? lazy.SvalPanelModel.friendlyFolderName(root) : "";
-      this._setText(
+      ui._setText(
         this._els.offerFolder,
         root
           ? `Sval shows a code for the new device. Both devices must sync ` +
               `with ${named}.`
           : ""
       );
-      this._setText(
+      ui._setText(
         this._els.offerWhere,
         "On the new device, go to Settings › Sync and devices › Enter code…, " +
           "then type the code."
@@ -197,7 +222,7 @@
      * @returns {string|null} the shared folder, or null.
      */
     _requireSharedRoot() {
-      this._drawSyncPage();
+      window.SvalStorageSettings._drawSyncPage();
       return this._sharedRoot();
     },
 
@@ -241,10 +266,12 @@
      * that joined closes it, and the Sync card says so.
      */
     async enterCode() {
-      if (this._privateOnly || this._codeDialog) {
+      if (isPrivateOnly() || this._codeDialog) {
         return;
       }
-      const found = await this.panel?.joinWithKeyInFolder().catch(() => null);
+      const found = await profilePanel()
+        ?.joinWithKeyInFolder()
+        .catch(() => null);
       if (found?.adopted) {
         this._claimLanded({
           status: "success",
@@ -293,12 +320,12 @@
         this._codeDialog = null;
         // A dialog closed while Sval was still looking stops the look.
         this._claims.stop();
-        this._drawSyncPage();
+        window.SvalStorageSettings._drawSyncPage();
       }
     },
 
     async beginOffer() {
-      if (this._privateOnly) {
+      if (isPrivateOnly()) {
         return;
       }
       const root = this._requireSharedRoot();
@@ -307,15 +334,14 @@
       }
 
       this._els.pairingOpen.disabled = true;
-      this._els.offerStatus.textContent = "Making the code…";
-      this._els.offerStatus.dataset.said = "making";
+      this._sayOffer("making", "Making the code…");
       // Add a device shows only on a device whose key works; one that went
       // since the page drew it is redrawn, which withdraws the flow.
       const sync = await lazy.SvalIdentity.syncKey().catch(() => null);
       if (sync?.state !== lazy.SvalIdentity.SYNC_KEY_STATES.present) {
         this._els.pairingOpen.disabled = false;
         this.choosePath("");
-        this._drawSyncPage();
+        window.SvalStorageSettings._drawSyncPage();
         return;
       }
       // A pairing the user starts here replaces the one first run left
@@ -329,8 +355,7 @@
         this._els.pairingOpen.disabled = false;
         this.choosePath("");
         const problem = lazy.folderProblem(err?.reason);
-        this._els.offerStatus.dataset.said = `folder-${problem}`;
-        this._els.offerStatus.textContent = offerFailureText(err?.reason);
+        this._sayOffer(`folder-${problem}`, offerFailureText(err?.reason));
         return;
       }
       this._els.pairingOpen.disabled = false;
@@ -352,8 +377,7 @@
       this._countdown = setInterval(() => this._tick(), this._countdownTickMs);
       // One announcement for the one thing that happened, rather than letting
       // the countdown say it once a second.
-      this._els.offerStatus.dataset.said = "ready";
-      this._els.offerStatus.textContent = "The code works for an hour.";
+      this._sayOffer("ready", "The code works for an hour.");
       this._els.offerCode.focus();
       this._els.offerCode.select();
     },
@@ -513,8 +537,7 @@
       this._els.offerCode.value = "";
       this._els.offerCountdown.textContent = "";
       this.choosePath("");
-      this._els.offerStatus.dataset.said = "used";
-      this._els.offerStatus.textContent = "The new device used the code.";
+      this._sayOffer("used", "The new device used the code.");
     },
 
     _stopCountdown() {
@@ -529,9 +552,9 @@
      * before there was one.
      *
      * @param {string} message What the status line says afterwards.
-     * @param {string} [said] The status line's `data-said`, naming it.
+     * @param {string} [state] The status line's `data-state`, naming it.
      */
-    async withdrawOffer(message, said = "") {
+    async withdrawOffer(message, state = "") {
       this._stopCountdown();
       const offer = this._offer;
       this._offer = null;
@@ -539,18 +562,31 @@
       this._els.offerCode.value = "";
       this._els.offerCountdown.textContent = "";
       this.choosePath("");
-      this._els.offerStatus.dataset.said = said;
-      this._els.offerStatus.textContent = message;
+      this._sayOffer(state, message);
 
       if (offer) {
         try {
           await this._withdraw(offer);
         } catch (err) {
-          this._els.offerStatus.dataset.said = "not-withdrawn";
-          this._els.offerStatus.textContent =
-            "Sval couldn't cancel the code. The code expires within the hour.";
+          this._sayOffer(
+            "not-withdrawn",
+            "Sval couldn't cancel the code. The code expires within the hour."
+          );
         }
       }
+    },
+
+    /**
+     * Says what became of Add a device's code in its status line, which
+     * stays once the code has gone.
+     *
+     * @param {string} state What was said, as the line's `data-state`, for
+     *   a reader that tells the lines apart without their words.
+     * @param {string} words
+     */
+    _sayOffer(state, words) {
+      this._els.offerStatus.dataset.state = state;
+      ui._say(this._els.offerStatus, words);
     },
 
     _copyCode() {
@@ -566,15 +602,15 @@
         lazy.SvalLog.warn(
           `copying the pairing code failed: ${lazy.SvalLog.errorName(err)}`
         );
-        this._els.offerStatus.dataset.said = "not-copied";
-        this._els.offerStatus.textContent =
-          "Sval couldn't copy the code. The code is selected.";
+        this._sayOffer(
+          "not-copied",
+          "Sval couldn't copy the code. The code is selected."
+        );
         this._els.offerCode.focus();
         this._els.offerCode.select();
         return;
       }
-      this._els.offerStatus.dataset.said = "copied";
-      this._els.offerStatus.textContent = "Sval copied the code.";
+      this._els.offerCopy.showDone("Copied");
     },
 
     /**
@@ -591,7 +627,7 @@
         return;
       }
       lazy.SvalFirstRun.stopPairing();
-      delete this._els.storageSection.dataset.joinOutcome;
+      delete window.SvalStorageSettings._els.storageSection.dataset.joinOutcome;
       dialog.setButton("ok", { disabled: true });
       dialog.update({ state: "looking", warning: "Looking for the code…" });
       this._claims.start(
@@ -696,7 +732,7 @@
         { adopted: false },
         lazy.AppConstants.platform
       );
-      const panel = await this._startedPanel();
+      const panel = await startedPanel();
       if (!panel) {
         // No window of this profile is running Sval: it stopped between the
         // code being typed and the offer turning up, which the claim loop can
@@ -731,7 +767,8 @@
       // finish leaves the offer in the folder. Which half of the join
       // happened is the card's `data-join-outcome`, for a reader that tells
       // them apart without the words.
-      this._els.storageSection.dataset.joinOutcome = result.outcome;
+      window.SvalStorageSettings._els.storageSection.dataset.joinOutcome =
+        result.outcome;
       this._stopLooking(dialog, line.reason, line.text);
     },
 
@@ -743,10 +780,10 @@
      * @param {string} [outcome] The join's, as `SvalPanel.adoptKey` names it.
      */
     _claimLanded(line, outcome = "adopted") {
-      this._showStorageReport({ line });
-      this._els.storageStatus.dataset.outcome = outcome;
+      window.SvalStorageSettings._showStorageReport({ line });
+      window.SvalStorageSettings._els.storageStatus.dataset.outcome = outcome;
     },
   };
 
-  Object.assign(window.SvalSettings, SvalPairingSettings);
+  window.SvalPairingSettings = SvalPairingSettings;
 }

@@ -4,6 +4,8 @@ description: What the address bar and the Launcher show, the keys they answer, a
 ---
 
 import Screenshot from "../../../../components/Screenshot.astro";
+import Since from "../../../../components/docs/Since.astro";
+import Until from "../../../../components/docs/Until.astro";
 
 The Launcher is the address bar, opened over the page. What you type in
 the Launcher can go to a page, search the web, switch to an open tab in
@@ -46,9 +48,23 @@ Windows and Linux. In the menu bar, **File › Launcher…** opens it too.
 - Escape, or a click outside the Launcher, closes the Launcher and takes
   you back to the page.
 
+<Until v="0.1.0-rc.12">
+
 - With nothing typed, the Launcher lists your most recently used tabs
   under Recent tabs. The sites you visit most follow under Frequent sites,
   except any you already have open in a tab.
+
+</Until>
+<Since v="0.1.0-rc.12">
+
+- With nothing typed, the Launcher lists your most recently used tabs
+  under Recent tabs. The sites you visit most follow under Frequent sites,
+  except any you already have open in a tab. Your last 5 searches with your
+  default search engine from the past 3 days come last, under Recent
+  searches. To stop listing them, turn off **Recent searches** in
+  Settings › Search and Launcher.
+
+</Since>
 
 - The field reads "Search, go to a tab, or run a command" until you type.
 
@@ -63,9 +79,23 @@ Windows and Linux. In the menu bar, **File › Launcher…** opens it too.
 As you type, the Launcher lists what matches, in sections. The first row
 is what Enter opens: a search for what you typed, or the site when you
 type an address or Sval completes one. An open tab is never the first row.
+
+<Until v="0.1.0-rc.12">
+
 When what you typed starts a word in an open tab's title, or starts the
 tab's domain, Open tabs comes right after the first row. Otherwise the
 sections come in this order until you change it:
+
+</Until>
+<Since v="0.1.0-rc.12">
+
+The Launcher orders the sections after the first row by how closely each
+section's best row matches what you typed. A whole title, site, or command
+name that equals what you typed matches most closely, and next comes a
+title word or a domain that begins with what you typed. Sections that
+match equally closely come in this order until you change it:
+
+</Since>
 
 - **Open tabs.** This section lists up to 4 open tabs from every
   Workspace. A tab in another Workspace shows that Workspace's emoji and
@@ -96,9 +126,21 @@ row. It also says what each key does there.
   window.
 - **Split:** <kbd>⌥Enter</kbd> (<kbd>Alt+Enter</kbd>) opens the page next to this tab in a
   Split. On an open tab, it reads **Split with this tab**.
+<Until v="0.1.0-rc.12">
+
 - **Remove:** <kbd>⇧⌫</kbd> (<kbd>Shift+Delete</kbd> on Windows and
   Linux) removes a History or Search suggestions row, so the row stops
   showing.
+
+</Until>
+<Since v="0.1.0-rc.12">
+
+- **Remove:** <kbd>⇧⌫</kbd> (<kbd>Shift+Delete</kbd> on Windows and
+  Linux) removes a History, Search suggestions, or Recent searches row, so
+  the row stops showing.
+
+</Since>
+
 - **Runs it from anywhere** names the command's own shortcut. **No
   shortcut** means the command has none.
 - **Opens a list** marks a command that asks you to choose something next.
@@ -191,6 +233,14 @@ that fits. These settings sync to your other devices.
 - **Full address.** You see the whole address after the site name.
 
 An example under the choices shows how each one looks.
+
+<Since v="0.1.0-rc.12">
+
+- **Show search terms in the address bar on results pages.** While this
+  is on, a search engine's results page shows your search words in the
+  address bar in place of its address. The switch is on by default.
+
+</Since>
 
 ## Reader View
 

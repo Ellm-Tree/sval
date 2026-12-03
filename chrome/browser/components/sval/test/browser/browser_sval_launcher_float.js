@@ -14,17 +14,17 @@
  * page.
  */
 
-const { UrlbarTestUtils } = ChromeUtils.importESModule(
-  "resource://testing-common/UrlbarTestUtils.sys.mjs"
+const { SvalLauncherTestUtils } = ChromeUtils.importESModule(
+  "resource://testing-common/SvalLauncherTestUtils.sys.mjs"
 );
-UrlbarTestUtils.init(this);
+SvalLauncherTestUtils.init(this);
 
 add_setup(failOnConsoleErrors);
 
 add_setup(async function () {
   await PlacesUtils.history.clear();
   registerCleanupFunction(async () => {
-    await UrlbarTestUtils.promisePopupClose(window);
+    await SvalLauncherTestUtils.close(window);
     gURLBar.handleRevert();
     await PlacesUtils.history.clear();
   });
@@ -76,7 +76,7 @@ function pressLauncherKey() {
  * Floats the Launcher with its key and waits for its list.
  */
 async function floatIt() {
-  const shown = UrlbarTestUtils.promisePopupOpen(window, pressLauncherKey);
+  const shown = SvalLauncherTestUtils.opened(window, pressLauncherKey);
   await within(shown, 10_000, "the Launcher's list");
   await untilFloating(true, "the address bar floats");
 }
@@ -141,7 +141,7 @@ add_task(async function the_launcher_key_floats_the_address_bar() {
     EventUtils.synthesizeKey("KEY_Escape");
     await untilFloating(false, "Escape returns the address bar");
     assertBackInTheToolbar();
-    Assert.ok(!gURLBar.view.isOpen, "the list is closed");
+    Assert.ok(!SvalLauncherTestUtils.isOpen(window), "the list is closed");
     Assert.equal(gURLBar.value, shown, "the field shows the address again");
   } finally {
     BrowserTestUtils.removeTab(tab);
@@ -151,7 +151,7 @@ add_task(async function the_launcher_key_floats_the_address_bar() {
 add_task(async function open_location_floats_the_address_bar() {
   const tab = await pageTab();
   try {
-    const shown = UrlbarTestUtils.promisePopupOpen(window, () =>
+    const shown = SvalLauncherTestUtils.opened(window, () =>
       document.getElementById("Browser:OpenLocation").doCommand()
     );
     await within(shown, 10_000, "the Launcher's list");
@@ -161,7 +161,7 @@ add_task(async function open_location_floats_the_address_bar() {
 
     if (AppConstants.platform !== "macosx") {
       gBrowser.selectedBrowser.focus();
-      const altD = UrlbarTestUtils.promisePopupOpen(window, () =>
+      const altD = SvalLauncherTestUtils.opened(window, () =>
         EventUtils.synthesizeKey("d", { altKey: true })
       );
       await within(altD, 10_000, "the Launcher's list");
@@ -217,7 +217,7 @@ add_task(
       await within(answered, 10_000, "Keep Tabs Hidden answering it");
 
       gBrowser.selectedBrowser.focus();
-      const altD = UrlbarTestUtils.promisePopupOpen(window, () =>
+      const altD = SvalLauncherTestUtils.opened(window, () =>
         EventUtils.synthesizeKey("d", { altKey: true })
       );
       await within(altD, 10_000, "the Launcher's list");
@@ -238,7 +238,7 @@ add_task(async function a_click_and_f6_open_it_in_place() {
     EventUtils.synthesizeMouseAtCenter(gURLBar.inputField, {});
     await TestUtils.waitForCondition(() => gURLBar.focused, "focused");
     Assert.ok(!floating(), "a click opens it in place");
-    await UrlbarTestUtils.promisePopupClose(window, () =>
+    await SvalLauncherTestUtils.close(window, () =>
       EventUtils.synthesizeKey("KEY_Escape")
     );
     gBrowser.selectedBrowser.focus();
@@ -393,16 +393,16 @@ add_task(async function escape_steps_back_then_closes() {
       "it is the address bar's combobox"
     );
     EventUtils.sendString("move this tab");
-    await UrlbarTestUtils.promiseSearchComplete(window);
+    await SvalLauncherTestUtils.answered(window);
     let at = -1;
-    for (let i = 0; i < UrlbarTestUtils.getResultCount(window); i++) {
-      const { result } = await UrlbarTestUtils.getDetailsOfResultAt(window, i);
-      if (result.payload.commandId === "move-tab") {
+    for (let i = 0; i < SvalLauncherTestUtils.rowCount(window); i++) {
+      const row = await SvalLauncherTestUtils.row(window, i);
+      if (row.commandId === "move-tab") {
         at = i;
       }
     }
     Assert.greaterOrEqual(at, 0, "Move this tab to… is listed");
-    UrlbarTestUtils.setSelectedRowIndex(window, at);
+    SvalLauncherTestUtils.select(window, at);
     EventUtils.synthesizeKey("KEY_Enter");
     await TestUtils.waitForCondition(
       () => document.getElementById("sval-launcher-chip"),
@@ -444,8 +444,8 @@ add_task(async function the_engine_button_keeps_the_float() {
   try {
     await floatIt();
     EventUtils.sendString("sval");
-    await UrlbarTestUtils.promiseSearchComplete(window);
-    const button = gURLBar.querySelector(".searchmode-switcher");
+    await SvalLauncherTestUtils.answered(window);
+    const button = SvalLauncherTestUtils.engineButton(window);
     EventUtils.synthesizeKey("KEY_Tab", { shiftKey: true });
     await TestUtils.waitForCondition(
       () => document.activeElement === button,
@@ -453,15 +453,15 @@ add_task(async function the_engine_button_keeps_the_float() {
     );
     Assert.ok(staysFloating(), "the float stays on the engine button");
 
-    const popup = UrlbarTestUtils.searchModeSwitcherPopup(window);
+    const popup = SvalLauncherTestUtils.engineMenu(window);
     const shown = BrowserTestUtils.waitForEvent(popup, "shown");
     EventUtils.synthesizeKey("KEY_ArrowDown");
     await within(shown, 10_000, "the engine menu");
     Assert.ok(staysFloating(), "the float stays while its menu shows");
 
-    const item = popup.querySelector(".searchmode-switcher-installed");
-    const engineName = item.dataset.engineName;
-    const hidden = UrlbarTestUtils.searchModeSwitcherPopupClosed(window);
+    const { item, name: engineName } =
+      SvalLauncherTestUtils.installedEngine(popup);
+    const hidden = SvalLauncherTestUtils.engineMenuClosed(window);
     item.click();
     await within(hidden, 10_000, "the engine menu closes");
     await TestUtils.waitForCondition(
@@ -492,9 +492,9 @@ add_task(async function a_click_on_the_engine_button_keeps_the_float() {
   try {
     await floatIt();
     EventUtils.sendString("sval");
-    await UrlbarTestUtils.promiseSearchComplete(window);
-    const button = gURLBar.querySelector(".searchmode-switcher");
-    const popup = UrlbarTestUtils.searchModeSwitcherPopup(window);
+    await SvalLauncherTestUtils.answered(window);
+    const button = SvalLauncherTestUtils.engineButton(window);
+    const popup = SvalLauncherTestUtils.engineMenu(window);
 
     let shown = BrowserTestUtils.waitForEvent(popup, "shown");
     EventUtils.synthesizeMouseAtCenter(button, {});
@@ -507,7 +507,7 @@ add_task(async function a_click_on_the_engine_button_keeps_the_float() {
       "the page's protections are the toolbar's, not the Launcher's"
     );
 
-    let hidden = UrlbarTestUtils.searchModeSwitcherPopupClosed(window);
+    let hidden = SvalLauncherTestUtils.engineMenuClosed(window);
     EventUtils.synthesizeKey("KEY_Escape");
     await within(hidden, 10_000, "the engine menu closes");
     await TestUtils.waitForCondition(
@@ -519,9 +519,9 @@ add_task(async function a_click_on_the_engine_button_keeps_the_float() {
     shown = BrowserTestUtils.waitForEvent(popup, "shown");
     EventUtils.synthesizeMouseAtCenter(button, {});
     await within(shown, 10_000, "the engine menu again");
-    const item = popup.querySelector(".searchmode-switcher-installed");
-    const engineName = item.dataset.engineName;
-    hidden = UrlbarTestUtils.searchModeSwitcherPopupClosed(window);
+    const { item, name: engineName } =
+      SvalLauncherTestUtils.installedEngine(popup);
+    hidden = SvalLauncherTestUtils.engineMenuClosed(window);
     EventUtils.synthesizeMouseAtCenter(item, {});
     await within(hidden, 10_000, "the engine menu closes on the pick");
     await TestUtils.waitForCondition(

@@ -329,8 +329,8 @@ function prepare(win) {
     });
   });
   urlbar.controller.addListener({
-    // `launcher-float.patch` says whether a row was picked; a view that
-    // closes for want of rows leaves the float open to type into.
+    // The list says whether a row was picked (`SvalLauncherView.close`); one
+    // that closes for want of rows leaves the float open to type into.
     onViewClose: ({ elementPicked = false } = {}) => {
       if (!elementPicked || !urlbar.hasAttribute(FLOATING)) {
         return;
@@ -510,7 +510,7 @@ export const SvalLauncher = {
    * @param {object} options
    * @param {boolean} options.floating
    * @param {Event} options.event The command that opens it, which the view
-   *   opens for (`UrlbarView.autoOpen`).
+   *   opens for (`SvalLauncherView.autoOpen`).
    */
   open(win, { floating, event }) {
     const urlbar = win.gURLBar;

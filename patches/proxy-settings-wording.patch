@@ -1,0 +1,19 @@
+Sval: Configure proxy's line says what a wrong setting does
+
+The line under Configure proxy read "Changing these settings may cause
+connections issues", with a typo and no word on what goes wrong. It
+says that a wrong proxy setting stops the browser loading pages.
+
+diff --git a/browser/locales/en-US/browser/preferences/preferences.ftl b/browser/locales/en-US/browser/preferences/preferences.ftl
+index f184b89568..eefcfb4d23 100644
+--- a/browser/locales/en-US/browser/preferences/preferences.ftl
++++ b/browser/locales/en-US/browser/preferences/preferences.ftl
+@@ -587,7 +587,7 @@ network-proxy-group2 =
+ 
+ network-proxy-connection-settings2 =
+     .label = Configure proxy
+-    .description = Changing these settings may cause connections issues
++    .description = A wrong proxy setting stops { -brand-short-name } from loading pages.
+     .accesskey = p
+ 
+ ## Home Section

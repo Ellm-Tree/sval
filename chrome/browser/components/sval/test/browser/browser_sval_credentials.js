@@ -28,7 +28,9 @@ add_task(async function settings_offer_no_passwords_addresses_or_cards() {
   await BrowserTestUtils.withNewTab(
     { gBrowser, url: "about:preferences#privacy" },
     async browser => {
-      const win = browser.contentWindow;
+      const view = await SvalSettingsTestUtils.ready(
+        gBrowser.getTabForBrowser(browser)
+      );
       for (const id of [
         "managePasswordExceptions",
         "fillUsernameAndPasswords",
@@ -46,7 +48,7 @@ add_task(async function settings_offer_no_passwords_addresses_or_cards() {
         "savePasswords",
         "relayIntegration",
       ]) {
-        Assert.ok(!win.Preferences.getSetting(id), `${id} is not a setting`);
+        Assert.ok(!view.holds(id), `${id} is not a setting`);
       }
     }
   );
@@ -89,14 +91,17 @@ add_task(async function password_settings_offer_the_password_manager_choice() {
   await BrowserTestUtils.withNewTab(
     { gBrowser, url: "about:preferences#passwordsAutofill" },
     async browser => {
-      const doc = browser.contentDocument;
-      const group = await TestUtils.waitForCondition(
-        () =>
-          doc.querySelector(
-            'setting-pane[data-category="panePrivacy"] #sval-password-manager'
-          ),
-        "the old Passwords and autofill address shows the password manager in Privacy and protection"
+      const view = await SvalSettingsTestUtils.ready(
+        gBrowser.getTabForBrowser(browser)
       );
+      const group = await TestUtils.waitForCondition(() => {
+        const choice = view.byId("sval-password-manager");
+        return (
+          choice?.checkVisibility() &&
+          view.paneOf(choice) === "privacy" &&
+          choice
+        );
+      }, "the old Passwords and autofill address shows the password manager in Privacy and protection");
       Assert.ok(
         group.checkVisibility(),
         "showing there, inside the category's own pane"
@@ -105,6 +110,14 @@ add_task(async function password_settings_offer_the_password_manager_choice() {
         group.options.map(option => option.value),
         SvalPasswordManager.choices(),
         "one choice per manager, and none"
+      );
+      // More choices than a track of segments holds, some of two words.
+      Assert.equal(group.look, "list", "as a list of radios");
+      const tops = group.options.map(o => o.getBoundingClientRect().top);
+      Assert.equal(
+        new Set(tops).size,
+        tops.length,
+        "each choice on a line of its own"
       );
       Assert.equal(
         group.value,

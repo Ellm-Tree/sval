@@ -10,27 +10,29 @@ diff --git a/browser/components/preferences/config/account-sync.mjs b/browser/co
 index 8613c73..36afb0f 100644
 --- a/browser/components/preferences/config/account-sync.mjs
 +++ b/browser/components/preferences/config/account-sync.mjs
-@@ -676,6 +676,19 @@ Preferences.addSetting({
-     window.SvalSettings.openImport();
+@@ -676,6 +676,21 @@ Preferences.addSetting({
+     window.browsingContext.topChromeWindow.SvalPanel.openImport();
    },
  });
 +// Sval: export sits beside import (export spec §4).
 +Preferences.addSetting({
 +  id: "data-export",
 +  onUserClick() {
-+    window.SvalSettings.openExport();
++    window.browsingContext.topChromeWindow.SvalPanel.openExport();
 +  },
 +});
 +Preferences.addSetting({
 +  id: "data-export-all",
 +  onUserClick() {
-+    window.SvalSettings.openExport({ target: "sval" });
++    window.browsingContext.topChromeWindow.SvalPanel.openExport({
++      target: "sval",
++    });
 +  },
 +});
  
  // Profiles section
  
-@@ -1044,6 +1057,16 @@ SettingGroupManager.registerGroups({
+@@ -1044,6 +1059,16 @@ SettingGroupManager.registerGroups({
          l10nId: "preferences-data-migration-button",
          control: "moz-box-button",
        },

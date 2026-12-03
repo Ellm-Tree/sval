@@ -54,10 +54,7 @@ const subOf = ui =>
  * @returns {string[]} The labels of the "Choices for" list.
  */
 const choicesOf = ui =>
-  Array.from(
-    ui.doc.querySelectorAll("#sval-site-scope-select option"),
-    option => option.label
-  );
+  (ui.byId("sval-site-scope-select")?.options ?? []).map(([, label]) => label);
 
 add_setup(function () {
   registerCleanupFunction(() => Services.prefs.clearUserPref(STYLES_PREF));
@@ -111,11 +108,11 @@ add_task(async function a_host_shows_its_own_style_or_its_sites() {
   const ui = await untilSitePage(page, SITE);
   await until(() => stateOf(ui) === "none", "the site itself having none");
   const labels = choicesOf(ui);
+  ok(labels.includes(HOST), "a host whose only choice is a style is listed");
   ok(
-    labels.some(label => label.startsWith(HOST) && label !== HOST),
-    "a host whose only choice is a style is listed, with its count"
+    labels.every(label => !label.includes("\u00b7")),
+    "each by its name alone"
   );
-  ok(!labels[0].includes("\u00b7"), "the site counts no style of its own");
 
   change(ui.byId("sval-site-scope-select"), HOST);
   await until(() => stateOf(ui) === "own", "the host's own style");

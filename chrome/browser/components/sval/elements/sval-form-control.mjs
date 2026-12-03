@@ -47,10 +47,16 @@ const SINGLE_LINE_TYPES = new Set([
  * `<label for>` naming the host, or a label around it, focuses it and
  * clicks it. The native control has no label of its own in the shadow root,
  * so it takes the host's labels as its `aria-labelledby`. `aria-label`,
- * `aria-labelledby`, `aria-describedby`, `aria-controls` and `aria-invalid`
- * move to the native control, because an ARIA attribute gives the host an accessible of
- * its own (`MustBeAccessible` in `nsAccessibilityService.cpp`); the id
- * lists resolve in the host's tree, as `sval-button`'s do.
+ * `aria-labelledby`, `aria-describedby`, `aria-controls`,
+ * `aria-activedescendant` and `aria-invalid` move to the native control,
+ * because an ARIA attribute gives the host an accessible of its own
+ * (`MustBeAccessible` in `nsAccessibilityService.cpp`); the ids resolve in
+ * the host's tree, as `sval-button`'s do. The native control takes them as
+ * elements: an id in its attribute would resolve in the shadow root
+ * (`Element::GetAttrAssociatedElementInternal`), and an element set
+ * explicitly may be in the host's tree. The mapped attribute stays set once
+ * given, so the active descendant is cleared through its property,
+ * `ariaActiveDescendant`.
  *
  * Attributes every one takes:
  * - `name`, `disabled`, `required`: as a native control's. A disabled
@@ -58,9 +64,8 @@ const SINGLE_LINE_TYPES = new Set([
  * - `error`: text drawn under the control, which marks it invalid and
  *   describes it to assistive technology. It does not block a submit, so a
  *   form can be sent again after the error a submit brought.
- * - `label`, `description`: a label and a line under it, drawn by the
- *   element itself, for a container that renders the element alone, as
- *   Firefox's `setting-control` does.
+ * - `label`: a label drawn by the element itself, for a surface that draws
+ *   no row around it, as the site style panel's Theme choice.
  *
  * A subclass renders its control with `controlTemplate()`, names it with
  * `get nativeControl()`, and calls `commit()` once a user's change is
@@ -80,7 +85,6 @@ export class SvalFormControl extends MozLitElement {
     required: { type: Boolean, reflect: true },
     error: { type: String },
     label: { type: String },
-    description: { type: String },
     labelsChanged: { type: Number, state: true },
     // `MozLitElement` names a mapped property's attribute itself, from the
     // property's name: `ariaLabelledBy` maps `aria-labelledby`.
@@ -88,6 +92,7 @@ export class SvalFormControl extends MozLitElement {
     ariaLabelledBy: { type: String, mapped: true },
     ariaDescribedBy: { type: String, mapped: true },
     ariaControls: { type: String, mapped: true },
+    ariaActiveDescendant: { type: String, mapped: true },
     ariaInvalid: { type: String, mapped: true },
   };
 
@@ -106,9 +111,8 @@ export class SvalFormControl extends MozLitElement {
   }
 
   /**
-   * The native control in the shadow root. `control` itself is left to
-   * Firefox's `setting-control`, which names itself as the control of the
-   * element it draws (`SettingControl.getCommonPropertyMapping`).
+   * The native control in the shadow root. `control` is left free for the
+   * `sval-setting` row that draws the element, which names itself there.
    *
    * @returns {HTMLElement}
    */
@@ -399,12 +403,15 @@ export class SvalFormControl extends MozLitElement {
     control.ariaLabel = this.ariaLabel ?? null;
     const described = [
       ...(this.#elementsFor(this.ariaDescribedBy) ?? []),
-      this.renderRoot.getElementById("description"),
       this.error ? this.renderRoot.getElementById("error") : null,
     ].filter(Boolean);
     control.ariaDescribedByElements = described.length ? described : null;
     const controlled = this.#elementsFor(this.ariaControls);
     control.ariaControlsElements = controlled?.length ? controlled : null;
+    const active = this.#elementsFor(this.ariaActiveDescendant)?.[0] ?? null;
+    if (control.ariaActiveDescendantElement !== active) {
+      control.ariaActiveDescendantElement = active;
+    }
     control.ariaInvalid = this.error ? "true" : (this.ariaInvalid ?? null);
     this.syncForm();
   }
@@ -421,14 +428,9 @@ export class SvalFormControl extends MozLitElement {
       this.#internals.states.delete("labelled");
       return nothing;
     }
-    return html`<span class="words">
-      <label id="label" part="label" for="control">${this.label}</label>
-      ${this.description
-        ? html`<span id="description" part="description"
-            >${this.description}</span
-          >`
-        : nothing}
-    </span>`;
+    return html`<label id="label" part="label" for="control"
+      >${this.label}</label
+    >`;
   }
 
   render() {

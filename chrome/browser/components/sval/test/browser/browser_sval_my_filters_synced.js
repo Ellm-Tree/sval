@@ -122,17 +122,18 @@ function untilTrustedRuns(runs) {
   );
 }
 /**
- * Opens settings at Privacy and protection with the blocking card's Advanced open.
+ * Opens settings at Privacy and protection with the blocking section's
+ * Advanced open.
  *
  * @returns {Promise<object>} the tab, the page and `byId`.
  */
 async function openBlocking() {
   const ui = await openPane(
     "privacy",
-    ({ byId }) => byId("sval-blocking")?.checkVisibility(),
-    "the blocking card is showing"
+    ({ view }) => view.section("svalBlocking")?.checkVisibility(),
+    "the blocking section is showing"
   );
-  ui.byId("sval-blocking-advanced").open = true;
+  ui.view.advancedOf(ui.byId("sval-my-filters")).open = true;
   return ui;
 }
 
@@ -213,18 +214,20 @@ add_task(async function rules_another_device_writes_wait_for_trust_here() {
     "and settings says why"
   );
   toggle.click();
-  const dialog = ui.byId("sval-blocking-dialog");
-  await TestUtils.waitForCondition(() => dialog.open, "the dialog opens");
+  const dialog = await ui.view.confirmation("trust");
 
   // Another device changes them while the question is open.
   await apply(lineAdded("! changed again"));
-  ui.byId("sval-blocking-dialog-confirm").click();
+  dialog.querySelector('[data-button="ok"]').click();
   ok(dialog.open, "a yes to rules that changed since asks again");
-  is(dialog.dataset.confirm, "trust-changed", "and says why");
+  is(dialog.dataset.state, "trust-changed", "and says why");
   ok(!SvalBlocking.myFiltersTrusted, "trusting nothing yet");
 
-  ui.byId("sval-blocking-dialog-confirm").click();
-  ok(SvalBlocking.myFiltersTrusted, "the second yes trusts the rules shown");
+  await ui.view.answer("ok", "trust-changed");
+  await TestUtils.waitForCondition(
+    () => SvalBlocking.myFiltersTrusted,
+    "the second yes trusts the rules shown"
+  );
   BrowserTestUtils.removeTab(ui.tab);
   await untilTrustedRuns(true);
 });

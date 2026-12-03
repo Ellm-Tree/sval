@@ -10,9 +10,9 @@
  * Each scene is Sval's own component, drawn with its own stylesheets from
  * the markup its scripts make, and fed the canned content first run hands
  * in, so the scenes change when the components do. The panel's rows are
- * built as `sval-panel-rows.js` builds them, the Launcher's as `UrlbarView`
- * lays out the address bar's rows and `SvalLauncherRows` finishes them, and
- * the protection panel by `SvalProtectionButton` itself. A scene is a
+ * built as `sval-panel-rows.js` builds them, the Launcher's with the
+ * elements `SvalLauncherView` lays out the address bar's rows with, and the
+ * protection panel by `SvalProtectionButton` itself. A scene is a
  * document of its own (`first-run-intro.xhtml`), because those stylesheets
  * are the browser window's.
  *
@@ -495,7 +495,9 @@ const SvalFirstRunIntro = (() => {
   // ---------------------------------------------------------- the Launcher
 
   /**
-   * A row of the address bar's view, as `UrlbarView` lays one out.
+   * A row of the address bar's list, as `SvalLauncherView` lays one out: the
+   * row's frame, and its option with its parts in its shadow root. The
+   * row's state is on both, as the list sets it.
    *
    * @param {Document} doc
    * @param {object} row
@@ -506,33 +508,33 @@ const SvalFirstRunIntro = (() => {
    * @param {Node[]} row.title What the title holds, highlights included.
    * @param {Node[]} [row.url] What its address holds.
    * @param {object} [row.action] The action's Fluent id and arguments.
-   * @param {string} [row.label] The section heading drawn above the row.
-   * @returns {Element}
+   * @returns {Element} the row, its title and address as `title` and `url`.
    */
   function viewRow(doc, row) {
-    const item = make(doc, "div", {
-      class: "urlbarView-row",
-      role: "presentation",
+    const state = {
       type: row.type,
-      "row-selectable": true,
       "has-url": !!row.url,
       "has-action": !!row.action,
+    };
+    const item = make(doc, "sval-launcher-row", {
+      ...state,
+      role: "presentation",
+      "row-selectable": true,
     });
-    if (row.label) {
-      item.setAttribute("data-l10n-id", row.label);
-      item.setAttribute("data-l10n-attrs", "label");
-    }
-    const inner = make(doc, "span", {
-      class: "urlbarView-row-inner",
+    const option = make(doc, "sval-launcher-option", {
+      ...state,
       role: "option",
+      selectable: true,
     });
     const icon = make(doc, "img", { class: "urlbarView-favicon" });
     if (row.icon.startsWith("chrome:")) {
       icon.setAttribute("src", row.icon);
     } else {
-      icon.dataset.favicon = row.icon;
+      favicon(doc, row.icon).then(url => icon.setAttribute("src", url));
     }
-    const title = make(
+    // `titlePart` because an element's own `title` is its title attribute,
+    // which would turn the span into a string.
+    item.titlePart = make(
       doc,
       "span",
       { class: "urlbarView-title urlbarView-overflowable", dir: "auto" },
@@ -542,27 +544,52 @@ const SvalFirstRunIntro = (() => {
     if (row.action) {
       doc.l10n.setAttributes(action, row.action.id, row.action.args);
     }
-    inner.append(
+    item.url = make(
+      doc,
+      "span",
+      { class: "urlbarView-url" },
+      ...(row.url ?? [])
+    );
+    option.shadowRoot.append(
       make(
         doc,
         "span",
         { class: "urlbarView-no-wrap" },
         icon,
         make(doc, "span", { class: "urlbarView-type-icon" }),
-        title,
+        item.titlePart,
         make(doc, "span", { class: "urlbarView-tags urlbarView-overflowable" }),
         make(doc, "span", { class: "urlbarView-title-separator" }),
         action
       ),
-      make(doc, "span", { class: "urlbarView-url" }, ...(row.url ?? []))
+      item.url
     );
-    item.append(inner);
+    item.option = option;
+    item.append(option);
     return item;
   }
 
   /**
+   * A section of the list: a group named by its heading, over `rows`.
+   *
+   * @param {Document} doc
+   * @param {string} heading The heading's Fluent id.
+   * @param {Element[]} rows
+   * @returns {Element}
+   */
+  function viewSection(doc, heading, rows) {
+    const section = make(doc, "sval-launcher-section", {
+      role: "group",
+      "data-l10n-id": heading,
+      "data-l10n-attrs": "label",
+    });
+    section.append(...rows);
+    return section;
+  }
+
+  /**
    * `text` with the parts the urlbar highlights for `query` in bold, as
-   * `UrlbarView` writes a title or address.
+   * `SvalLauncherView` writes a title or address.
    *
    * @param {Document} doc
    * @param {string} text
@@ -585,18 +612,18 @@ const SvalFirstRunIntro = (() => {
   }
 
   /**
-   * Selects a row as `UrlbarView#selectElement` does: the row and the part
-   * of it that is selectable.
+   * Selects a row as `SvalLauncherView#selectElement` does: the row and its
+   * option.
    *
    * @param {Element} item
    */
   function select(item) {
     item.setAttribute("selected", "");
-    item.querySelector(".urlbarView-row-inner").setAttribute("selected", "");
+    item.option.setAttribute("selected", "");
   }
 
   /**
-   * The parts `SvalLauncherRows` adds at a row's end: its Workspace chip,
+   * The parts `SvalLauncherView` adds at a row's end: its Workspace chip,
    * and the hint the selected row shows with Enter's cap.
    *
    * @param {Document} doc
@@ -608,6 +635,7 @@ const SvalFirstRunIntro = (() => {
    */
   function finishRow(doc, item, { kind, hint, chip = null }) {
     item.setAttribute("sval-kind", kind);
+    item.option.setAttribute("sval-kind", kind);
     const end = make(doc, "span", {
       class: "sval-launcher-end",
       "aria-hidden": "true",
@@ -626,7 +654,7 @@ const SvalFirstRunIntro = (() => {
         make(doc, "kbd", { class: "sval-keycap" }, keycap("VK_RETURN"))
       )
     );
-    item.querySelector(".urlbarView-row-inner").append(end);
+    item.option.shadowRoot.append(end);
   }
 
   /**
@@ -699,17 +727,13 @@ const SvalFirstRunIntro = (() => {
       box,
       make(doc, "img", { class: "urlbar-icon urlbar-go-button" })
     );
-    const results = make(doc, "div", {
-      class: "urlbarView-results",
-      role: "listbox",
-    });
-    // One line under the list for each of its states, drawn once.
-    const footLine = () =>
-      make(doc, "div", {
-        class: "sval-launcher-foot",
-        "aria-hidden": "true",
-      });
-    const foots = { list: footLine(), offer: footLine(), site: footLine() };
+    const results = make(doc, "sval-launcher-list", { role: "listbox" });
+    const view = make(
+      doc,
+      "sval-launcher-view",
+      { role: "group", open: true },
+      results
+    );
     const urlbar = make(
       doc,
       "div",
@@ -724,25 +748,17 @@ const SvalFirstRunIntro = (() => {
       },
       make(doc, "div", { class: "urlbar-background" }),
       container,
-      make(
-        doc,
-        "div",
-        { class: "urlbarView", role: "group" },
-        make(
-          doc,
-          "div",
-          { class: "urlbarView-body-outer" },
-          make(
-            doc,
-            "div",
-            { class: "urlbarView-body-inner" },
-            results,
-            ...Object.values(foots)
-          )
-        )
-      )
+      view
     );
     doc.body.append(make(doc, "div", { class: "sval-fr-launcher" }, urlbar));
+    // One line under the list for each of its states, drawn once, in the
+    // list's own line.
+    const footLine = () => {
+      const line = make(doc, "div", { style: "display: contents" });
+      view.foot.append(line);
+      return line;
+    };
+    const foots = { list: footLine(), offer: footLine(), site: footLine() };
 
     const { HIGHLIGHT } = UrlbarUtils;
     // Every row and every foot is made once and given its favicon before
@@ -768,8 +784,8 @@ const SvalFirstRunIntro = (() => {
       }
       return item;
     };
-    const titleOf = item => item.querySelector(".urlbarView-title");
-    const urlOf = item => item.querySelector(".urlbarView-url");
+    const titleOf = item => item.titlePart;
+    const urlOf = item => item.url;
 
     const { tab } = words;
     const top = viewRow(doc, {
@@ -777,9 +793,9 @@ const SvalFirstRunIntro = (() => {
       icon: tab.title,
       title: [],
       url: [],
-      label: "launcher-section-tabs",
     });
     top.setAttribute("sval-tab", "");
+    top.option.setAttribute("sval-tab", "");
     finishRow(doc, top, {
       kind: "tab",
       chip: {
@@ -794,13 +810,12 @@ const SvalFirstRunIntro = (() => {
       },
     });
     const webSearch = searchRow(words.engine, true);
-    const historyRows = words.history.map((page, index) => {
+    const historyRows = words.history.map(page => {
       const item = viewRow(doc, {
         type: "history",
         icon: page.title,
         title: [],
         url: [],
-        label: index ? null : "launcher-section-history",
       });
       finishRow(doc, item, {
         kind: "history",
@@ -808,12 +823,11 @@ const SvalFirstRunIntro = (() => {
       });
       return item;
     });
-    const suggestionRows = words.suggestions.map((suggestion, index) => {
+    const suggestionRows = words.suggestions.map(() => {
       const item = viewRow(doc, {
         type: "search",
         icon: SEARCH_ICON,
         title: [],
-        label: index ? null : "launcher-section-suggestions",
       });
       finishRow(doc, item, {
         kind: "suggestion",
@@ -822,6 +836,11 @@ const SvalFirstRunIntro = (() => {
       return item;
     });
     const listRows = [webSearch, top, ...historyRows, ...suggestionRows];
+    const sections = [
+      viewSection(doc, "launcher-section-tabs", [top]),
+      viewSection(doc, "launcher-section-history", historyRows),
+      viewSection(doc, "launcher-section-suggestions", suggestionRows),
+    ];
 
     // The `@` keyword's row, which offers its engine.
     const offerRow = viewRow(doc, {
@@ -845,10 +864,16 @@ const SvalFirstRunIntro = (() => {
     // once, as it connects, and none shows a frame without its words.
     const allRows = [...listRows, offerRow, siteRow];
     for (const item of allRows) {
-      fillFavicons(item);
       item.style.display = "none";
     }
-    results.append(...allRows);
+    results.append(webSearch, ...sections, offerRow, siteRow);
+    // Each option's parts are translated in its own root, as the list
+    // connects it.
+    for (const item of allRows) {
+      const root = item.option.shadowRoot;
+      doc.l10n.connectRoot(root);
+      doc.l10n.translateFragment(root).catch(console.error);
+    }
 
     drawFoot(foots.list, footFor({ foot: placesFoot() }, { choosing: false }));
     drawFoot(foots.offer, footFor({ foot: [] }, { choosing: false }));
@@ -872,6 +897,9 @@ const SvalFirstRunIntro = (() => {
       }
       for (const item of allRows) {
         item.style.display = modes[mode].includes(item) ? "" : "none";
+      }
+      for (const section of sections) {
+        section.hidden = mode !== "list";
       }
       for (const [name, line] of Object.entries(foots)) {
         line.style.display = name === mode ? "" : "none";

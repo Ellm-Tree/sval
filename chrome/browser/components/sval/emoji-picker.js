@@ -20,7 +20,7 @@
  * ARIA grid: each group a row group, its emoji laid out in rows of
  * `COLUMNS` cells, so a screen reader says where in it the user is. Rows
  * are regrouped from the emoji on show after each search. A classic script
- * in a chrome document, like `settings.js`, so the modules come through
+ * in a chrome document, like `settings-ui.js`, so the modules come through
  * `ChromeUtils`.
  */
 

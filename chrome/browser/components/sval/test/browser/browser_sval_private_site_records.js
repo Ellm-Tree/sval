@@ -47,12 +47,7 @@ async function openSettingsIn(win, url) {
     15_000,
     "the settings tab opening"
   );
-  const page = tab.linkedBrowser.contentWindow;
-  await until(
-    () => page.document?.documentElement?.dataset.svalSettings === "ready",
-    "Sval's panes loading"
-  );
-  return page;
+  return (await SvalSettingsTestUtils.ready(tab)).window;
 }
 
 /** @returns {string[]} Every pref set this session whose name or value names SITE. */
@@ -92,12 +87,9 @@ add_task(async function a_private_windows_site_page_leaves_no_record() {
       `[data-site-card="extensions"] [data-extension-id="${ID}"]`
     );
   await until(row, "the extension listed on the site's page");
-  ok(!row().querySelector("input"), "with no switch to change");
-  is(
-    row().querySelector(".sval-site-value").dataset.value,
-    "on",
-    "showing it on"
-  );
+  const toggle = row().querySelector("sval-switch");
+  ok(toggle.disabled, "with a switch that can't be changed");
+  ok(toggle.checked, "showing it on");
 
   // What the page does offer changes the window's choices alone.
   change(ui.byKey("site-protections"), "off");
@@ -107,7 +99,9 @@ add_task(async function a_private_windows_site_page_leaves_no_record() {
   await within(BrowserTestUtils.closeWindow(win), 10_000, "the window closing");
   closed = true;
 
-  const { page } = await openAt("about:preferences#svalSites-sites");
+  const { page } = await openAt(
+    SvalSettingsTestUtils.address("sites", "sites")
+  );
   const sites = partsOf(page);
   await until(sites.sitesShown, "Settings › Sites showing");
   ok(
@@ -129,7 +123,10 @@ add_task(async function a_private_windows_extension_page_takes_no_site() {
   );
   const page = await openSettingsIn(
     win,
-    `about:preferences#svalExtensions-extension?id=${encodeURIComponent(ID)}`
+    SvalSettingsTestUtils.address(
+      "extensions",
+      `extension?id=${encodeURIComponent(ID)}`
+    )
   );
   const card = () =>
     page.document.querySelector('[data-extension-card="sites"]');

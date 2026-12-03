@@ -24,8 +24,6 @@ const { SearchService } = ChromeUtils.importESModule(
 );
 /* import-globals-from ../../sval-panel.js */
 
-const SETTINGS_URL = "about:preferences";
-
 /**
  * Makes `engine` the default search engine until the task ends, and puts
  * Kagi's observers back as they were: making Kagi the engine starts them.
@@ -425,20 +423,17 @@ add_task(async function settings_stores_and_clears_the_kagi_token() {
  * is already open instead of opening another, and an open one still shows what
  * an earlier task left.
  *
- * @param {string} category `search`, for Kagi's sign-in.
+ * @param {string} category A name from `SvalSettingsTestUtils.PANES`:
+ *   `search`, for Kagi's sign-in.
  * @param {object} [options]
  * @param {boolean} [options.shown] Whether to wait for the Kagi card.
  * @returns {Promise<object>} `openSvalSettings`'s result.
  */
 async function freshSettingsPage(category, { shown = true } = {}) {
-  for (const tab of [...gBrowser.tabs]) {
-    if (tab.linkedBrowser.currentURI?.spec.startsWith(SETTINGS_URL)) {
-      BrowserTestUtils.removeTab(tab);
-    }
-  }
+  await SvalSettingsTestUtils.closeAll();
   const ui = await openSvalSettings();
   // A control in a hidden category takes no keyboard focus.
-  await showPane(ui.page, category);
+  await ui.view.show(category);
   await TestUtils.waitForCondition(
     () =>
       ui.page.document

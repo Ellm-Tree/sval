@@ -19,10 +19,10 @@ Services.scriptloader.loadSubScript(
   this
 );
 
-const { UrlbarTestUtils } = ChromeUtils.importESModule(
-  "resource://testing-common/UrlbarTestUtils.sys.mjs"
+const { SvalLauncherTestUtils } = ChromeUtils.importESModule(
+  "resource://testing-common/SvalLauncherTestUtils.sys.mjs"
 );
-UrlbarTestUtils.init(this);
+SvalLauncherTestUtils.init(this);
 const { ancestorIds } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalTree.sys.mjs"
 );
@@ -31,7 +31,7 @@ add_setup(failOnConsoleErrors);
 add_setup(async function () {
   await PlacesUtils.history.clear();
   registerCleanupFunction(async () => {
-    await UrlbarTestUtils.promisePopupClose(window);
+    await SvalLauncherTestUtils.close(window);
     gURLBar.handleRevert();
     await PlacesUtils.history.clear();
   });
@@ -77,7 +77,7 @@ const PICKS = [
 async function listPage(surface, browser) {
   if (surface === "address bar") {
     await within(
-      UrlbarTestUtils.promiseAutocompleteResultPopup({ window, value: PAGE }),
+      SvalLauncherTestUtils.search(window, PAGE),
       10_000,
       "the address bar's rows"
     );
@@ -86,7 +86,7 @@ async function listPage(surface, browser) {
   if (surface === "Launcher") {
     browser.focus();
     await within(
-      UrlbarTestUtils.promisePopupOpen(window, () =>
+      SvalLauncherTestUtils.opened(window, () =>
         EventUtils.synthesizeKey("l", { accelKey: true })
       ),
       10_000,
@@ -96,7 +96,7 @@ async function listPage(surface, browser) {
       () => gURLBar.hasAttribute("sval-launcher-floating"),
       "the address bar floats"
     );
-    const searched = UrlbarTestUtils.promiseSearchComplete(window);
+    const searched = SvalLauncherTestUtils.answered(window);
     EventUtils.sendString(PAGE);
     await within(searched, 10_000, "the Launcher's rows");
     return;
@@ -134,8 +134,7 @@ async function pickFirstRow(surface, browser, pick) {
     EventUtils.synthesizeKey("KEY_Enter", pick.key);
     return;
   }
-  const row = await UrlbarTestUtils.waitForAutocompleteResultAt(window, 0);
-  EventUtils.synthesizeMouseAtCenter(row, pick.click);
+  await SvalLauncherTestUtils.pick(window, 0, pick.click);
 }
 
 /**
@@ -229,7 +228,7 @@ async function whereItLands(surface, pick) {
       "the new window closing"
     );
   }
-  await UrlbarTestUtils.promisePopupClose(window);
+  await SvalLauncherTestUtils.close(window);
   gURLBar.handleRevert();
   if (gBrowser.tabs.includes(tab)) {
     BrowserTestUtils.removeTab(tab);

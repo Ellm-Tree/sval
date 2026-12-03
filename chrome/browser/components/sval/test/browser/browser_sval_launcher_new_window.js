@@ -20,17 +20,17 @@ Services.scriptloader.loadSubScript(
   this
 );
 
-const { UrlbarTestUtils } = ChromeUtils.importESModule(
-  "resource://testing-common/UrlbarTestUtils.sys.mjs"
+const { SvalLauncherTestUtils } = ChromeUtils.importESModule(
+  "resource://testing-common/SvalLauncherTestUtils.sys.mjs"
 );
-UrlbarTestUtils.init(this);
+SvalLauncherTestUtils.init(this);
 
 add_setup(failOnConsoleErrors);
 
 add_setup(async function () {
   registerCleanupFunction(async () => {
     for (const win of Services.wm.getEnumerator("navigator:browser")) {
-      await UrlbarTestUtils.promisePopupClose(win);
+      await SvalLauncherTestUtils.close(win);
       win.gURLBar.handleRevert();
     }
   });
@@ -41,18 +41,16 @@ add_setup(async function () {
  *
  * @param {Window} win
  * @param {string} value
- * @returns {Promise<object[]>} `{ result, element, i }` per row.
+ * @returns {Promise<object[]>} the rows, as `SvalLauncherTestUtils.rows`
+ *   reads them.
  */
 async function rowsFor(win, value) {
   await within(
-    UrlbarTestUtils.promiseAutocompleteResultPopup({ window: win, value }),
+    SvalLauncherTestUtils.search(win, value),
     10_000,
     "the address bar's results"
   );
-  const rows = [];
-  for (let i = 0; i < UrlbarTestUtils.getResultCount(win); i++) {
-    rows.push({ ...(await UrlbarTestUtils.getDetailsOfResultAt(win, i)), i });
-  }
+  const rows = await SvalLauncherTestUtils.rows(win);
   return rows;
 }
 
@@ -64,15 +62,15 @@ async function rowsFor(win, value) {
  */
 function select(row, win = window) {
   for (
-    let left = UrlbarTestUtils.getResultCount(win);
-    left && UrlbarTestUtils.getSelectedRowIndex(win) !== row.i;
+    let left = SvalLauncherTestUtils.rowCount(win);
+    left && SvalLauncherTestUtils.selectedIndex(win) !== row.index;
     left--
   ) {
     EventUtils.synthesizeKey("KEY_ArrowDown", {}, win);
   }
   Assert.equal(
-    UrlbarTestUtils.getSelectedRowIndex(win),
-    row.i,
+    SvalLauncherTestUtils.selectedIndex(win),
+    row.index,
     "the row is selected"
   );
 }
@@ -84,16 +82,11 @@ function select(row, win = window) {
  * @returns {Promise<string[]>}
  */
 async function footItems(win) {
-  const line = win.gURLBar.querySelector(".sval-launcher-foot");
-  await TestUtils.waitForCondition(
-    () =>
-      line.children.length &&
-      [...line.querySelectorAll("[data-l10n-id]")].every(el => el.textContent),
-    "the line's words"
-  );
-  return [...line.querySelectorAll("[data-l10n-id]")].map(el =>
-    el.getAttribute("data-l10n-id")
-  );
+  await TestUtils.waitForCondition(() => {
+    const foot = SvalLauncherTestUtils.foot(win);
+    return foot.count && foot.hasWords;
+  }, "the line's words");
+  return SvalLauncherTestUtils.foot(win).ids;
 }
 
 /**
@@ -152,7 +145,7 @@ add_task(async function shift_enter_on_another_workspaces_tab() {
   const shown = taggedId(gBrowser.selectedTab);
 
   const [row] = (await rowsFor(window, "notes")).filter(
-    r => r.result.payload.svalNodeId === notes
+    r => r.nodeId === notes
   );
   Assert.ok(row, "the tab has a row");
   select(row);
@@ -188,7 +181,7 @@ add_task(async function shift_enter_on_another_workspaces_tab() {
   await untilFocused(window, "this window has the focus");
   const windows = [...Services.wm.getEnumerator("navigator:browser")].length;
   const [again] = (await rowsFor(window, "notes")).filter(
-    r => r.result.payload.svalNodeId === notes
+    r => r.nodeId === notes
   );
   select(again);
   EventUtils.synthesizeKey(
@@ -251,7 +244,7 @@ add_task(async function shift_enter_from_a_windows_only_tab_keeps_the_window() {
   });
 
   const [row] = (await rowsFor(window, "notes")).filter(
-    r => r.result.payload.svalNodeId === notes
+    r => r.nodeId === notes
   );
   Assert.ok(row, "the tab has a row");
   select(row);
@@ -288,7 +281,7 @@ add_task(async function shift_enter_on_a_tab_here_goes_to_it() {
     "an empty tab opening"
   );
   const [row] = (await rowsFor(window, "tab in 1")).filter(
-    r => r.result.payload.svalNodeId === here
+    r => r.nodeId === here
   );
   Assert.ok(row, "the tab has a row");
   select(row);
@@ -318,9 +311,7 @@ add_task(async function shift_enter_on_a_tab_here_goes_to_it() {
 add_task(async function shift_enter_on_go_to_opens_a_window() {
   const { work, home } = await withTwoWorkspaces();
   const [row] = (await rowsFor(window, "go to home")).filter(
-    r =>
-      r.result.payload.commandId === "go-to-workspace" &&
-      r.result.payload.choiceId === home
+    r => r.commandId === "go-to-workspace" && r.choiceId === home
   );
   Assert.ok(row, "Home has a Go to row");
   select(row);

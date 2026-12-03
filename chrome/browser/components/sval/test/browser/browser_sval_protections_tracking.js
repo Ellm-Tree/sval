@@ -50,39 +50,18 @@ keepPrefs(
 /**
  * Opens settings on Privacy and protection, with its Advanced closed.
  *
- * @returns {Promise<object>} `openSettings`' result, with `pane` and `doc`.
+ * @returns {Promise<object>} `openSettings`' result, with `doc`.
  */
 async function openProtections() {
   await panelWithFolder(null);
   const ui = await openSettings();
-  await showPane(ui.page, "privacy");
+  await ui.view.show("privacy");
   await TestUtils.waitForCondition(
-    () => ui.byId("sval-fp")?.checkVisibility(),
+    () => ui.view.section("svalFingerprinting")?.checkVisibility(),
     "Privacy and protection is showing"
   );
   ui.page.document.getElementById("sval-privacy-advanced").open = false;
-  return {
-    ...ui,
-    doc: ui.page.document,
-    pane: paneOf(ui.page, "privacy"),
-  };
-}
-
-/**
- * @param {object} ui From `openProtections`.
- * @param {string} query
- */
-async function search(ui, query) {
-  const input = ui.doc.getElementById("searchInput");
-  const done = BrowserTestUtils.waitForEvent(
-    ui.page,
-    "PreferencesSearchCompleted",
-    false,
-    event => event.detail == query
-  );
-  input.value = query;
-  input.dispatchEvent(new ui.page.Event("input"));
-  await within(done, 10_000, `the search for "${query}"`);
+  return { ...ui, doc: ui.page.document };
 }
 
 /** Every setting group of Enhanced Tracking Protection's, by id. */
@@ -96,21 +75,15 @@ const ETP_GROUPS = [
 ];
 
 /**
- * @param {Document} doc
- * @returns {Element[]} Enhanced Tracking Protection's groups, pages and
- *   status card in `doc`.
+ * @param {object} ui From `openProtections`.
+ * @returns {Element[]} Enhanced Tracking Protection's sections and status
+ *   card on the page.
  */
-function etpSurfaces(doc) {
+function etpSurfaces(ui) {
   return [
-    ...doc.querySelectorAll(
-      [
-        ...ETP_GROUPS.map(id => `setting-group[groupid="${id}"]`),
-        'setting-pane[data-category="paneEtp"]',
-        'setting-pane[data-category="paneEtpCustomize"]',
-        "security-privacy-card",
-      ].join(",")
-    ),
-  ];
+    ...ETP_GROUPS.map(id => ui.view.section(id)),
+    ui.doc.querySelector("security-privacy-card"),
+  ].filter(Boolean);
 }
 
 /**
@@ -120,28 +93,24 @@ function etpSurfaces(doc) {
 add_task(async function tracking_protection_is_gone() {
   const ui = await openProtections();
   await TestUtils.waitForCondition(
-    () => ui.doc.querySelector('setting-group[groupid="history2"]'),
+    () => ui.view.section("history2"),
     "Firefox's groups are drawn"
   );
-  Assert.deepEqual(etpSurfaces(ui.doc), [], "none in Privacy and protection");
+  Assert.deepEqual(etpSurfaces(ui), [], "none in Privacy and protection");
 
-  await search(ui, "enhanced tracking protection");
-  Assert.deepEqual(etpSurfaces(ui.doc), [], "search finds none");
+  await ui.view.search("enhanced tracking protection");
+  Assert.deepEqual(etpSurfaces(ui), [], "search finds none");
   Assert.ok(
-    !ui.byId("sval-tracking-more").checkVisibility(),
+    !ui.view.section("svalMoreTracking").checkVisibility(),
     "and does not take its name for Sval's tracking settings"
   );
 
-  await search(ui, "tracking parameters");
-  const card = ui.byId("sval-tracking-more");
+  await ui.view.search("tracking parameters");
+  const card = ui.view.section("svalMoreTracking");
   Assert.ok(card.checkVisibility(), "sval's tracking settings are found");
-  Assert.equal(
-    card.closest("[data-category]").dataset.category,
-    "panePrivacy",
-    "under Privacy and protection"
-  );
-  Assert.deepEqual(etpSurfaces(ui.doc), [], "and nothing of its");
-  await showPane(ui.page, "privacy");
+  Assert.equal(ui.view.paneOf(card), "privacy", "under Privacy and protection");
+  Assert.deepEqual(etpSurfaces(ui), [], "and nothing of its");
+  await ui.view.show("privacy");
 });
 
 /**
@@ -155,10 +124,10 @@ add_task(async function tracking_protection_is_gone() {
 add_task(async function the_rest_is_in_privacy_and_protection() {
   clearSwitchPrefs();
   const ui = await openProtections();
-  const more = ui.byId("sval-tracking-more");
+  const more = ui.view.section("svalMoreTracking");
   Assert.ok(!more.checkVisibility(), "the tracking settings are advanced");
   const advanced = ui.byId("sval-privacy-advanced");
-  advanced.querySelector("summary").click();
+  ui.view.summaryOf(advanced).click();
   Assert.ok(more.checkVisibility(), "opening it shows them");
 
   for (const id of [
@@ -182,9 +151,9 @@ add_task(async function the_rest_is_in_privacy_and_protection() {
   };
   const fp = ui.byId("sval-fp-windows");
   Assert.equal(
-    fp.closest(".sval-card"),
-    ui.byId("sval-fp"),
-    "fingerprinting protection's windows are in the Fingerprinting card"
+    ui.view.sectionOf(fp),
+    "svalFingerprinting",
+    "fingerprinting protection's windows are in the Fingerprinting section"
   );
   Assert.equal(fp.value, "all", "fingerprinting protection in every window");
   choose(fp, "private");
@@ -194,7 +163,7 @@ add_task(async function the_rest_is_in_privacy_and_protection() {
     "private windows only"
   );
 
-  const group = ui.pane.querySelector('setting-group[groupid="svalCookies"]');
+  const group = ui.view.section("svalCookies");
   const cookies = await TestUtils.waitForCondition(
     () => group.querySelector("sval-select#svalCookieBehavior"),
     "the cookie choice is drawn"
@@ -210,7 +179,7 @@ add_task(async function the_rest_is_in_privacy_and_protection() {
     "and no cookie exceptions or site data list: Sites holds both"
   );
   Assert.ok(
-    !ui.pane.querySelector('setting-group[groupid="cookiesAndSiteData2"]'),
+    !ui.view.section("cookiesAndSiteData2"),
     "and none of Firefox's own group beside it"
   );
   Assert.equal(
@@ -301,19 +270,15 @@ add_task(async function its_addresses_land_on_the_tracking_settings() {
     "svalProtections-tracking",
   ]) {
     ui.byId("sval-privacy-advanced").open = false;
-    await showPane(ui.page, "paneSearch");
+    await ui.view.show("search");
     await TestUtils.waitForCondition(
-      () => ui.page.history.state?.category === "search",
+      () => ui.view.shownPane === "search",
       "away first"
     );
-    ui.page.location.hash = address;
+    await ui.view.visit(address, "privacy");
     await TestUtils.waitForCondition(
-      () => ui.byId("sval-tracking-more").checkVisibility(),
+      () => ui.view.section("svalMoreTracking").checkVisibility(),
       `#${address} shows the tracking settings`
-    );
-    Assert.ok(
-      !paneOf(ui.page, "privacy").hidden,
-      `#${address} is Privacy and protection`
     );
   }
 });

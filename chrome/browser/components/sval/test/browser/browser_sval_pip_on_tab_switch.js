@@ -93,20 +93,16 @@ add_task(async function leaving_a_workspace_takes_its_video_into_a_window() {
 
 add_task(async function the_settings_switch_turns_it_off() {
   keepPrefs(SWITCHING_PREF);
-  let group;
-  const control = () =>
-    group?.querySelector(
-      "#setting-control-pictureInPictureEnableWhenSwitchingTabs"
-    );
-  await openPane(
-    "paneSync",
-    ({ page }) => {
-      group = page.document.querySelector('setting-group[groupid="media"]');
-      return control()?.controlEl?.checkVisibility();
+  const id = "pictureInPictureEnableWhenSwitchingTabs";
+  const { view } = await openPane(
+    "general",
+    ({ view: v }) => {
+      const control = v.setting(id);
+      return control?.checkVisibility() && v.sectionOf(control) === "media";
     },
     "the switch showing in General's Media group"
   );
-  const input = control().controlEl;
+  const input = view.setting(id);
   Assert.ok(input.checked, "the switch is on");
   Assert.ok(!input.disabled, "and can be turned off");
   input.click();
@@ -114,7 +110,7 @@ add_task(async function the_settings_switch_turns_it_off() {
     () => !Services.prefs.getBoolPref(SWITCHING_PREF),
     "the switch turning the pref off"
   );
-  closeSettings();
+  await SvalSettingsTestUtils.closeAll();
 
   allowMediaOn(VIDEO_PAGE);
   const first = gBrowser.selectedTab;

@@ -1,0 +1,49 @@
+Sval: the accessibility checks accept an option of any field-controlled listbox
+
+`isKeyboardFocusableOption` accepts a clicked option only inside the
+address bar's results, found by their `.urlbarView-results` class. Any
+listbox in the ARIA combobox pattern works the same way: the field keeps
+the focus, names the listbox in `aria-controls` and moves through its
+options with `aria-activedescendant`. Sval's Launcher list is one, so a
+click on its rows failed as "Node is not focusable via the accessibility
+API". An option whose listbox a field names in `aria-controls` is
+accepted, the address bar's results included.
+
+diff --git a/testing/mochitest/tests/SimpleTest/AccessibilityUtils.js b/testing/mochitest/tests/SimpleTest/AccessibilityUtils.js
+index 2375bfdff4..dd0a567fb5 100644
+--- a/testing/mochitest/tests/SimpleTest/AccessibilityUtils.js
++++ b/testing/mochitest/tests/SimpleTest/AccessibilityUtils.js
+@@ -353,22 +353,25 @@ this.AccessibilityUtils = (function () {
+   }
+
+   /**
+-   * Determine if an accessible is a keyboard focusable option within a listbox.
+-   * We use it in the Url bar results - these controls are't keyboard focusable
+-   * in the usual way. Instead, focus is managed by JS code which sets tabindex
+-   * on a single option at a time. Thus, we need to special case the focusable
+-   * check for these option items.
++   * Determine if an accessible is a keyboard focusable option within a listbox
++   * that a field controls, such as the Url bar results. These options aren't
++   * keyboard focusable in the usual way. Instead, the field keeps the focus and
++   * names the selected option with aria-activedescendant. Thus, we need to
++   * special case the focusable check for these option items.
+    */
+   function isKeyboardFocusableOption(accessible) {
+     const node = accessible.DOMNode;
+     if (!node || !node.documentGlobal) {
+       return false;
+     }
+-    const urlbarListbox = node.closest(".urlbarView-results");
+-    if (!urlbarListbox || urlbarListbox.getAttribute("role") != "listbox") {
++    const listbox = node.closest('[role="listbox"]');
++    if (!listbox?.id || node.getAttribute("role") != "option") {
+       return false;
+     }
+-    return node.getAttribute("role") == "option";
++    return [...node.ownerDocument.querySelectorAll("[aria-controls]")].some(
++      field =>
++        field.getAttribute("aria-controls").split(/\s+/).includes(listbox.id)
++    );
+   }
+
+   /**

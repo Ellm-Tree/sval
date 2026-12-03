@@ -2,29 +2,40 @@
  * Copyright 2026 Ellm Tree, Inc. */
 
 /**
- * What every settings pane draws with: the element builder, icons, empty
- * lists, Advanced disclosures, field labels, status lines with an Undo,
- * choices, table cells, and the redraw that keeps the keyboard's place.
+ * The parts every section of Settings drawn by script is built from, so a
+ * kind of thing is drawn one way everywhere: the element builder, icons, an
+ * empty list, a notice, a status line with an Undo, a confirmation, an
+ * Advanced, an add row, a list's search and filter with its "N of M", field
+ * labels, choices, and the redraw that keeps the keyboard's place.
  *
- * `SvalPreferences` loads this as a classic script after `settings.js`; it
- * adds its methods to `SvalSettings`, and `settings-links.js` draws with
- * them too.
+ * `settings-page.mjs` loads this as a classic script before every section's
+ * script, which takes it as `window.SvalSettingsUI`.
  */
 
 "use strict";
 
 {
+  const lazy = {};
+  ChromeUtils.defineESModuleGetters(lazy, {
+    iconURL: "moz-src:///browser/components/sval/SvalIcons.sys.mjs",
+  });
+
+  /** How many confirmations the page has asked, for each one's ids. */
+  let confirmCount = 0;
+
   const SvalSettingsUI = {
     /**
      * @param {string} tag
-     * @param {object} [props] Properties to set, and `dataset`. `role` and
-     *   `aria…` names are set as attributes: `ariaLabel` as `aria-label`.
-     * @param {...(Node|string)} children
+     * @param {object} [props] Properties to set, `dataset`, and `attrs` to
+     *   set as attributes. `role` and `aria…` names are set as attributes:
+     *   `ariaLabel` as `aria-label`.
+     * @param {...(Node|string|null|false)} children Null and false are left
+     *   out.
      * @returns {Element}
      */
     _el(tag, props = {}, ...children) {
       const el = document.createElement(tag);
-      const { dataset, ...rest } = props;
+      const { dataset, attrs, ...rest } = props;
       for (const [name, value] of Object.entries(rest)) {
         if (name === "role" || name.startsWith("aria")) {
           el.setAttribute(
@@ -35,8 +46,11 @@
           el[name] = value;
         }
       }
+      for (const [name, value] of Object.entries(attrs ?? {})) {
+        el.setAttribute(name, value);
+      }
       Object.assign(el.dataset, dataset ?? {});
-      el.append(...children);
+      el.append(...children.filter(child => child != null && child !== false));
       return el;
     },
 
@@ -71,23 +85,457 @@
         "div",
         { className: "sval-empty" },
         this._el("p", { className: "sval-empty-title" }, title),
-        this._el("p", { className: "sval-agents-note" }, note)
+        this._el("p", { className: "sval-note" }, note)
       );
     },
 
     /**
-     * Opens every Advanced disclosure that holds `el`, so that it shows.
+     * A notice in a card: a tinted box holding a title and lines, or lines
+     * alone. The one way Settings sets a note, a warning or an error apart
+     * from the card around it.
+     *
+     * @param {"note"|"warn"|"error"} tone
+     * @param {object} words
+     * @param {string} [words.title]
+     * @param {...(Node|string)} lines
+     * @returns {Element}
+     */
+    _notice(tone, { title } = {}, ...lines) {
+      return this._el(
+        "div",
+        {
+          className: "sval-notice",
+          role: tone === "note" ? "note" : "alert",
+          dataset: { tone },
+        },
+        title ? this._el("p", { className: "sval-notice-title" }, title) : null,
+        ...lines.map(line =>
+          typeof line === "string" ? this._el("p", {}, line) : line
+        )
+      );
+    },
+
+    /**
+     * A card's status line: where what a change did is said, with its Undo,
+     * through `_say`.
+     *
+     * @param {object} [props] As `_el` takes them, such as its `id`.
+     * @returns {Element}
+     */
+    _statusLine(props = {}) {
+      return this._el("p", {
+        className: "sval-status-line",
+        role: "status",
+        ariaLive: "polite",
+        ...props,
+      });
+    },
+
+    /**
+     * An Advanced disclosure holding `children` (`sval-advanced`).
+     *
+     * @param {object} [props] As `_el` takes them: `note`, `label`, `id`.
+     * @param {...Node} children
+     * @returns {Element}
+     */
+    _advanced(props = {}, ...children) {
+      return this._el("sval-advanced", props, ...children);
+    },
+
+    /**
+     * Opens every Advanced that holds `el`, so that it shows.
      *
      * @param {Element} el
      */
     _openAdvanced(el) {
-      for (
-        let details = el.closest("details.sval-advanced");
-        details;
-        details = details.parentElement.closest("details.sval-advanced")
-      ) {
-        details.open = true;
+      customElements.get("sval-advanced").reveal(el);
+    },
+
+    /**
+     * Shows `dialog`, one of the page's own modal dialogs, and settles with
+     * the `data-button` of the answer that closed it, "" for Escape. A click
+     * on the dimmed page around it does nothing, as around a window's dialog
+     * (`gDialogBox`), so a stray click never answers or throws away what was
+     * typed. A press of an answer marked `data-button` closes it with that
+     * answer, unless the press's own listener calls `preventDefault`.
+     *
+     * Every dialog is the body's, outside the categories, so it shows
+     * whichever category asked.
+     *
+     * @param {HTMLDialogElement} dialog
+     * @returns {Promise<string>}
+     */
+    _openModal(dialog) {
+      if (dialog.parentElement !== document.body) {
+        document.body.append(dialog);
       }
+      return new Promise(resolve => {
+        const onClick = event => {
+          const answer = event.target.closest?.("[data-button]");
+          if (
+            answer &&
+            dialog.contains(answer) &&
+            !answer.disabled &&
+            !event.defaultPrevented
+          ) {
+            dialog.close(answer.dataset.button);
+          }
+        };
+        dialog.addEventListener("click", onClick);
+        dialog.addEventListener(
+          "close",
+          () => {
+            dialog.removeEventListener("click", onClick);
+            resolve(dialog.returnValue);
+          },
+          { once: true }
+        );
+        dialog.returnValue = "";
+        // The card marks the answer that takes the focus as it draws, for
+        // `showModal` to focus, so a card drawn for this asking opens once
+        // it has drawn.
+        const card = dialog.querySelector("sval-dialog");
+        if (!card || card.hasUpdated) {
+          dialog.showModal();
+          return;
+        }
+        card.updateComplete.then(() => {
+          if (dialog.isConnected && !dialog.open) {
+            dialog.showModal();
+          }
+        });
+      });
+    },
+
+    /**
+     * Asks to confirm one action in a modal dialog, and settles with the
+     * answer. Cancel has the focus in a danger dialog, so a stray Enter does
+     * nothing that cannot be undone.
+     *
+     * @param {object} ask
+     * @param {string} ask.title A question or a verb phrase.
+     * @param {string} [ask.body] One sentence saying what happens.
+     * @param {string} ask.ok The confirming button's label: a verb.
+     * @param {"default"|"danger"} [ask.tone]
+     * @param {string} [ask.icon] The head's tile (`sval-dialog`'s `icon`).
+     * @param {string} [ask.state] Which case the dialog asks, as its
+     *   `data-state`, for a reader that tells cases apart without reading
+     *   their wording.
+     * @param {?Node} [ask.details] A well under the body.
+     * @param {?string} [ask.extra] A third answer's label, before the
+     *   confirming one.
+     * @param {?{label: string, checked?: boolean}} [ask.checkbox]
+     * @param {?function(Element): boolean} [ask.hold] Sees each press of
+     *   the confirming answer, given the dialog, and returns whether the
+     *   dialog stays open: a question whose figures are still coming, or
+     *   whose subject changed while it was open, does.
+     * @returns {Promise<{ok: boolean, extra: boolean, checked: boolean}>}
+     *   The answer. Its `dialog` is the dialog, which shows until it
+     *   settles, for a question that changes while it is open.
+     */
+    _confirm({
+      title,
+      body = "",
+      ok,
+      tone = "default",
+      icon,
+      state,
+      details = null,
+      extra = null,
+      checkbox = null,
+      hold = null,
+    }) {
+      const id = `sval-confirm-${++confirmCount}`;
+      const box = checkbox
+        ? this._el("sval-checkbox", {
+            id: `${id}-check`,
+            checked: !!checkbox.checked,
+          })
+        : null;
+      const button = (answer, label, type) =>
+        this._el(
+          "sval-button",
+          {
+            slot: "actions",
+            id: `${id}-${answer}`,
+            dataset: { button: answer },
+            ...(type ? { type } : {}),
+          },
+          label
+        );
+      const card = this._el(
+        "sval-dialog",
+        { tone, ...(icon ? { icon } : {}) },
+        this._el("h2", { slot: "title", id: `${id}-title` }, title),
+        body ? this._el("p", { slot: "body", id: `${id}-body` }, body) : null,
+        details
+          ? this._el(
+              "div",
+              { className: "sval-well", id: `${id}-details` },
+              details
+            )
+          : null,
+        box
+          ? this._el(
+              "label",
+              { className: "sval-checkbox-row" },
+              box,
+              this._el("span", {}, checkbox.label)
+            )
+          : null,
+        button("cancel", "Cancel"),
+        extra ? button("extra", extra) : null,
+        button("ok", ok, tone === "danger" ? "danger" : "primary")
+      );
+      const dialog = this._el(
+        "dialog",
+        {
+          className: "sval-confirm",
+          id,
+          ariaLabelledby: `${id}-title`,
+          dataset: state ? { state } : {},
+        },
+        card
+      );
+      if (body || details) {
+        dialog.setAttribute(
+          "aria-describedby",
+          [body && `${id}-body`, details && `${id}-details`]
+            .filter(Boolean)
+            .join(" ")
+        );
+      }
+      // A question whose answer can't be undone is an alert.
+      if (tone === "danger") {
+        dialog.setAttribute("role", "alertdialog");
+      }
+      if (hold) {
+        // Before `_openModal`'s listener on the dialog, which closes it
+        // unless the press is cancelled.
+        dialog
+          .querySelector('[data-button="ok"]')
+          .addEventListener("click", event => {
+            if (hold(dialog)) {
+              event.preventDefault();
+            }
+          });
+      }
+      const asked = this._openModal(dialog).then(answer => {
+        dialog.remove();
+        return {
+          ok: answer === "ok",
+          extra: answer === "extra",
+          checked: !!box?.checked,
+        };
+      });
+      asked.dialog = dialog;
+      return asked;
+    },
+
+    /**
+     * A button that is its icon alone, such as a row's Remove, named for
+     * what it does and saying so on hover too.
+     *
+     * @param {string} icon Its name in `SvalIcons`.
+     * @param {string} label What it does, with what: "Remove example.com".
+     * @param {object} [props] As `_el` takes them, such as `dataset`.
+     * @returns {Element}
+     */
+    _iconButton(icon, label, props = {}) {
+      return this._el("sval-button", {
+        type: "icon",
+        size: "small",
+        icon: lazy.iconURL(icon),
+        ariaLabel: label,
+        title: label,
+        ...props,
+      });
+    },
+
+    /**
+     * The row that adds an item to a list: a field under its label, any
+     * other inputs the item needs, Add and Cancel, and a line under the row
+     * saying what Add will do. Enter adds and Escape cancels, from the
+     * field.
+     *
+     * @param {object} row
+     * @param {string} row.id The field's id.
+     * @param {string} row.key What the row's controls' `data-sval-key`s
+     *   start with, for `_keepFocus`.
+     * @param {string} row.label The field's label.
+     * @param {string} row.name The row's accessible name: "Add a site".
+     * @param {string} [row.placeholder]
+     * @param {string} [row.text] What the field holds.
+     * @param {boolean} [row.mono] Whether the field's text is code.
+     * @param {Element[]} [row.inputs] Other inputs, after the field.
+     * @param {function(string): {can: boolean, error?: string, words?: string}} row.read
+     *   Whether `text` can be added: `error` shows on the field, `words`
+     *   under the row.
+     * @param {function(string): void} [row.onInput] Keeps the field's text.
+     * @param {function(string): void} row.onAdd
+     * @param {function(): void} row.onCancel
+     * @returns {Element} The row. Its `describe()` reads the field again,
+     *   for an input in `inputs` that changes what Add does.
+     */
+    _addRow({
+      id,
+      key,
+      label,
+      name,
+      placeholder = "",
+      text = "",
+      mono = true,
+      inputs = [],
+      read,
+      onInput,
+      onAdd,
+      onCancel,
+    }) {
+      const input = this._el("sval-field", {
+        size: "compact",
+        mono,
+        className: "sval-add-input",
+        id,
+        placeholder,
+        spellcheck: false,
+        value: text,
+        dataset: { svalKey: key },
+      });
+      const add = this._el(
+        "sval-button",
+        {
+          type: "primary",
+          size: "small",
+          dataset: { svalKey: `${key}-add` },
+        },
+        "Add"
+      );
+      const cancel = this._el(
+        "sval-button",
+        { size: "small", dataset: { svalKey: `${key}-cancel` } },
+        "Cancel"
+      );
+      const preview = this._el("p", {
+        className: "sval-note",
+        id: `${id}-preview`,
+        ariaLive: "polite",
+      });
+      input.setAttribute("aria-describedby", preview.id);
+      const describe = () => {
+        const { can, error = "", words = "" } = read(input.value);
+        add.disabled = !can;
+        input.error = error;
+        preview.textContent = error ? "" : words;
+      };
+      const submit = () => {
+        if (read(input.value).can) {
+          onAdd(input.value.trim());
+        }
+      };
+      input.addEventListener("input", () => {
+        onInput?.(input.value);
+        describe();
+      });
+      input.addEventListener("keydown", event => {
+        if (event.key === "Enter") {
+          event.preventDefault();
+          submit();
+        } else if (event.key === "Escape") {
+          event.preventDefault();
+          event.stopPropagation();
+          onCancel();
+        }
+      });
+      add.addEventListener("click", submit);
+      cancel.addEventListener("click", () => onCancel());
+      const row = this._el(
+        "div",
+        { className: "sval-add-row", role: "group", ariaLabel: name },
+        this._fieldLabel(input, label),
+        this._el(
+          "div",
+          { className: "sval-add-row-controls" },
+          input,
+          ...inputs,
+          add,
+          cancel
+        ),
+        preview
+      );
+      row.describe = describe;
+      describe();
+      return row;
+    },
+
+    /**
+     * A list's tools: its search field, a filter, and a button, such as
+     * Add, in one row over the list.
+     *
+     * @param {object} tools
+     * @param {{id: string, label: string, value: string, onInput: function(string): void}} tools.search
+     *   The search field: `label` is its placeholder and name ("Find a
+     *   site").
+     * @param {{id: string, label: string, options: Array<[string, string]>, value: string, onChange: function(string): void}} [tools.filter]
+     *   The filter: `label` is its visible label, `options` each value and
+     *   label.
+     * @param {?Element} [tools.button]
+     * @returns {Element}
+     */
+    _listTools({ search, filter, button = null }) {
+      const field = this._el("sval-field", {
+        type: "search",
+        size: "compact",
+        id: search.id,
+        className: "sval-list-search",
+        placeholder: search.label,
+        ariaLabel: search.label,
+        spellcheck: false,
+        value: search.value,
+        dataset: { svalKey: search.id },
+      });
+      field.addEventListener("input", () => search.onInput(field.value));
+      let select = null;
+      if (filter) {
+        select = this._el("sval-select", {
+          id: filter.id,
+          dataset: { svalKey: filter.id },
+        });
+        select.options = filter.options;
+        select.value = filter.value;
+        select.addEventListener("change", () => filter.onChange(select.value));
+      }
+      return this._el(
+        "div",
+        { className: "sval-list-tools" },
+        field,
+        select
+          ? this._el(
+              "span",
+              { className: "sval-list-filter" },
+              this._el("label", { htmlFor: select.id }, filter.label),
+              select
+            )
+          : null,
+        button
+      );
+    },
+
+    /**
+     * Says how many of a list's items show, as "N of M", in `line` while a
+     * search or a filter narrows the list, and nothing otherwise (spec
+     * §10.8, "Like interactions look alike"). The line is a status line, so
+     * a screen reader speaks the count as it changes.
+     *
+     * @param {Element} line A permanent `role="status"` element under the
+     *   list's tools.
+     * @param {number} shown
+     * @param {number} total
+     * @param {boolean} narrowed
+     */
+    _found(line, shown, total, narrowed) {
+      this._say(line, narrowed ? `${shown} of ${total}` : "");
+      line.dataset.shown = narrowed ? shown : "";
+      line.dataset.total = narrowed ? total : "";
     },
 
     /**
@@ -100,7 +548,7 @@
     _fieldLabel(input, text) {
       return this._el(
         "label",
-        { className: "sval-step-label", htmlFor: input.id },
+        { className: "sval-field-label", htmlFor: input.id },
         text
       );
     },
@@ -153,10 +601,10 @@
         if (words && onUndo) {
           line.append(
             this._el(
-              "button",
+              "sval-button",
               {
-                type: "button",
-                className: "sval-link",
+                type: "quiet",
+                size: "small",
                 dataset: { svalKey: key },
               },
               "Undo"
@@ -164,7 +612,7 @@
           );
         }
       }
-      const undo = line.querySelector("button");
+      const undo = line.querySelector("sval-button");
       if (undo) {
         undo.onclick = onUndo;
       }
@@ -266,31 +714,68 @@
     },
 
     /**
-     * The visually hidden header over a table's row buttons, so every row
-     * has a cell under a header.
+     * The head of a category, or of a page a category shows in place of its
+     * own contents, such as a site's: Back to the category, for a page, then
+     * the title wearing its picture, so every page has one head. `_showSubPage` hides the category's head while the
+     * page shows.
      *
-     * @returns {Element}
+     * @param {object} head
+     * @param {string} head.id What its parts' ids start with: Back is
+     *   `${id}-back` and the title `${id}-title`.
+     * @param {string} [head.back] The category's title, which Back names,
+     *   for a page of a category's.
+     * @param {function(): void} head.onBack
+     * @param {string} [head.title]
+     * @param {string} [head.icon] The title's picture's address; the
+     *   title's `--sval-pane-icon` holds it.
+     * @returns {Element} The head. Its title is where focus lands as the
+     *   page opens, and Tab skips it.
      */
-    _actionsHeader() {
+    _subPageHead({ id, back = "", onBack, title = "", icon = "" }) {
+      let backButton = null;
+      if (back) {
+        backButton = this._iconButton("back", `Back to ${back}`, {
+          className: "sval-settings-back",
+          id: `${id}-back`,
+          size: "default",
+        });
+        backButton.addEventListener("click", () => onBack());
+      }
+      const heading = this._el(
+        "h1",
+        { className: "sval-pane-title", id: `${id}-title`, tabIndex: -1 },
+        title
+      );
+      if (icon) {
+        heading.style.setProperty("--sval-pane-icon", `url("${icon}")`);
+      }
       return this._el(
-        "span",
-        { role: "columnheader", className: "sval-visually-hidden" },
-        "Actions"
+        "header",
+        {
+          className: back
+            ? "sval-pane-head sval-sub-page-head"
+            : "sval-pane-head",
+        },
+        backButton,
+        heading
       );
     },
 
     /**
-     * @param {?Element} button A row's action.
-     * @returns {Element} the cell that holds it.
+     * Shows or hides `page`, which a `_subPageHead` heads, in place of its
+     * category's contents. While it shows, the category's own head is
+     * hidden (`data-sub-page`).
+     *
+     * @param {Element} page
+     * @param {boolean} shown
      */
-    _actionCell(button) {
-      return this._el(
-        "span",
-        { className: "sval-agent-action-cell", role: "cell" },
-        ...(button ? [button] : [])
-      );
+    _showSubPage(page, shown) {
+      page.hidden = !shown;
+      page
+        .closest(".sval-settings-pane")
+        ?.toggleAttribute("data-sub-page", shown);
     },
   };
 
-  Object.assign(window.SvalSettings, SvalSettingsUI);
+  window.SvalSettingsUI = SvalSettingsUI;
 }

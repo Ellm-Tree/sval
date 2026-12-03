@@ -447,6 +447,12 @@ menupopup:not([sval-stem]) {
   }
 }
 
+/* An item draws its label a second time, for the highlighted words some of
+   Firefox's lists show, and only a `highlightable` item shows that copy. */
+:is(menupopup[sval-menu], menulist > menupopup) > menuitem:not([highlightable]) > .menu-highlightable-text {
+  display: none;
+}
+
 /* A dropdown's list marks its chosen row with a check, in a gutter every
    row keeps so the words line up, as a macOS menu marks its checked item.
    Gecko sets `selected` on the chosen row (`SelectParent`, `menulist`). */

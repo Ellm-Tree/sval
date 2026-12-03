@@ -389,7 +389,13 @@ export const SvalExtensionSites = {
     Services.prefs.addObserver(lazy.AVAILABLE_BRANCH, applyAll);
     // A Workspace gone from the tree leaves the scopes that named it.
     lazy.onTree(applyAll);
-    lazy.Management.on("ready", (_kind, extension) => apply(extension.policy));
+    // A dictionary announces itself ready too (`Dictionary.startup`), and
+    // has no policy: it runs on no site.
+    lazy.Management.on("ready", (_kind, extension) => {
+      if (extension.policy) {
+        apply(extension.policy);
+      }
+    });
     applyAll();
   },
 };

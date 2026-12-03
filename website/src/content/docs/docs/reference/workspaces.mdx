@@ -32,9 +32,21 @@ window's title starts with the Workspace's emoji and name.
 
 ## The strip
 
+<Since v="0.1.0-rc.12">
+
+If you choose Strip in Settings › Appearance › Workspace panel, the strip
+takes the place of the switcher's button.
+
+</Since>
+
+<Until v="0.1.0-rc.12">
+
 If you choose Strip in Settings › Appearance › Workspace appearance, the
-strip takes the place of the switcher's button. It shows all your
-Workspaces in a row, in the list's order. The Workspace you're in is marked
+strip takes the place of the switcher's button.
+
+</Until>
+
+The strip shows all your Workspaces in a row, in the list's order. The Workspace you're in is marked
 as the selected tab is, with a bar at its start.
 
 - **The Workspaces row.** This row sits above the strip and ends in a
@@ -51,9 +63,21 @@ as the selected tab is, with a bar at its start.
   to the Workspace before or after the current one. Home and End switch to
   the first and the last. Enter or Space opens the list of Workspaces.
 
+<Since v="0.1.0-rc.12">
+
+- **The mouse wheel.** The wheel slides the strip or switches Workspaces,
+  whichever you chose in Settings › Appearance › Workspace panel ›
+  Scrolling over the strip.
+
+</Since>
+
+<Until v="0.1.0-rc.12">
+
 - **The mouse wheel.** The wheel slides the strip, or switches Workspaces,
   as Scrolling over the strip, in Settings › Appearance › Workspace
   appearance, says.
+
+</Until>
 
 - **The dots.** These show under the strip when your Workspaces don't fit
   in it. The long dot is the Workspace you're in. When the dots don't fit, a line takes their place, with a mark where the Workspace you're in is.
@@ -201,6 +225,32 @@ emoji, and color.
 
 Agent Workspaces have no Archive idle tabs choice.
 
+<Since v="0.1.0-rc.12">
+
+## Settings › Appearance › Workspace panel › Workspace switcher
+
+- **Menu.** The switcher is a button that names the Workspace you're in,
+  and selecting the button opens the list of Workspaces. Menu is the
+  default.
+- **Strip.** The strip shows all your Workspaces in a row.
+- **Names in the strip.** The strip names Every Workspace, Only the
+  current Workspace, or None of them as you choose, and Settings shows
+  this choice only while Strip is chosen. With None you point at a
+  Workspace's icon to see the Workspace's name.
+- **Name position.** Under the icon makes the strip taller and gives each
+  name the same width, while Next to the icon makes the strip shorter so a
+  short name takes less room. Settings shows this choice only while the
+  strip shows names.
+- **Scrolling over the strip.** With Slides the strip, the mouse wheel
+  moves the strip without switching Workspaces, and the strip slides back
+  when you move the pointer away. With Switches Workspaces, the wheel moves
+  the window one Workspace at a time and stops at your first and last
+  Workspace. Settings shows this choice only while Strip is chosen.
+
+</Since>
+
+<Until v="0.1.0-rc.12">
+
 ## Settings › Appearance › Workspace appearance › Workspace switcher
 
 - **Menu.** The switcher is a button that names the Workspace you're in.
@@ -221,6 +271,8 @@ Agent Workspaces have no Archive idle tabs choice.
   away. With Switches Workspaces, the wheel moves the window one Workspace
   at a time and stops at your first and last Workspace. Settings shows this
   choice only while Strip is chosen.
+
+</Until>
 
 ## Settings › Workspaces › Idle tabs
 

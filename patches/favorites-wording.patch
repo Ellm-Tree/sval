@@ -1,11 +1,11 @@
 Sval: the address bar and its settings say "favorites", not "bookmarks"
 
 Sval calls its bookmark library Favorites (import spec §6), and the
-address bar's search in it is one of the places a person meets the name: the
-search mode and its button, the result that starts one, and the setting that
-turns those suggestions on. So are the home page settings' buttons that take
-the home pages from them, and the dialog they open. Fluent has no override
-for one message of a resource, so the en-US values are changed here; the
+address bar's search in it is one of the places a person meets the name:
+the search mode and its button, the result that starts one, and the
+setting that turns those suggestions on. So are the home page settings'
+buttons that take the home pages from them. Fluent has no override for
+one message of a resource, so the en-US values are changed here; the
 message ids stay.
 
 diff --git a/browser/locales/en-US/browser/browser.ftl b/browser/locales/en-US/browser/browser.ftl
@@ -98,12 +98,3 @@ index aafc2b168c..70dc0b7c5c 100644
  
  ## Firefox Home content
  
-diff --git a/browser/locales/en-US/browser/preferences/selectBookmark.ftl b/browser/locales/en-US/browser/preferences/selectBookmark.ftl
---- a/browser/locales/en-US/browser/preferences/selectBookmark.ftl
-+++ b/browser/locales/en-US/browser/preferences/selectBookmark.ftl
-@@ -6,4 +6,4 @@ select-bookmark-window2 =
-     .title = Set Home Page
-     .style = min-width: 32em;
- 
--select-bookmark-desc = Choose a Bookmark to be your Home Page. If you choose a folder, the Bookmarks in that folder will be opened in Tabs.
-+select-bookmark-desc = Choose a Favorite to be your Home Page. If you choose a folder, the Favorites in that folder will be opened in Tabs.

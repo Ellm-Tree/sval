@@ -260,29 +260,6 @@ index b13057a6ff..e21827ce0b 100644
  with Files("**"):
      BUG_COMPONENT = ("Firefox", "Messaging System")
  
-diff --git a/browser/components/preferences/config/passwords-autofill.mjs b/browser/components/preferences/config/passwords-autofill.mjs
-index f1601bc1a9..e09d21c9fe 100644
---- a/browser/components/preferences/config/passwords-autofill.mjs
-+++ b/browser/components/preferences/config/passwords-autofill.mjs
-@@ -15,18 +15,8 @@ Preferences.addAll([
- 
-   // Passwords
-   { id: "signon.rememberSignons", type: "bool" },
--  { id: "signon.firefoxRelay.feature", type: "string" },
- ]);
- 
--Preferences.addSetting({
--  id: "savePasswords",
--  pref: "signon.rememberSignons",
--  controllingExtensionInfo: {
--    storeId: "services.passwordSavingEnabled",
--    l10nId: "extension-controlling-password-saving",
--  },
--});
--
- Preferences.addSetting({
-   id: "allowWindowSSO",
-   pref: "network.http.windows-sso.enabled",
 diff --git a/browser/components/preferences/config/privacy.mjs b/browser/components/preferences/config/privacy.mjs
 index d5b429c4f1..bc8e5bd316 100644
 --- a/browser/components/preferences/config/privacy.mjs
@@ -345,41 +322,6 @@ index d5b429c4f1..bc8e5bd316 100644
  Preferences.addSetting({
    id: "dntHeaderEnabled",
    pref: "privacy.donottrackheader.enabled",
-diff --git a/browser/components/preferences/privacy.js b/browser/components/preferences/privacy.js
-index e572f7b9f7..d9b1a4ae76 100644
---- a/browser/components/preferences/privacy.js
-+++ b/browser/components/preferences/privacy.js
-@@ -14,8 +14,8 @@ const { PRIVACY_SEGMENTATION_PREF } = ChromeUtils.importESModule(
-   "chrome://browser/content/preferences/config/permissions-data.mjs",
-   { global: "current" }
- );
--// Adds this pane's Windows sign-on setting, and the password-saving setting
--// privacy.mjs's settings read, so it loads first.
-+// Adds this pane's Windows sign-on setting, and the password-saving pref
-+// privacy.mjs's warnings read, so it loads first.
- ChromeUtils.importESModule(
-   "chrome://browser/content/preferences/config/passwords-autofill.mjs",
-   { global: "current" }
-diff --git a/browser/components/preferences/tests/privacy/browser_privacy_gpc.js b/browser/components/preferences/tests/privacy/browser_privacy_gpc.js
-index 79b9afafe9..ecb616a087 100644
---- a/browser/components/preferences/tests/privacy/browser_privacy_gpc.js
-+++ b/browser/components/preferences/tests/privacy/browser_privacy_gpc.js
-@@ -8,7 +8,6 @@
- const FEATURE_PREF = "privacy.globalprivacycontrol.functionality.enabled";
- const MODE_PREF = "privacy.globalprivacycontrol.enabled";
- const DNT_PREF = "privacy.donottrackheader.enabled";
--const RELAY_PREF = "signon.firefoxRelay.feature";
- 
- const SECTION_ID = "nonTechnicalPrivacyGroup";
- const GPC_CHECKBOX_ID = "gpcEnabled";
-@@ -29,7 +28,6 @@ add_task(async function test_section_hidden_when_feature_flag_disabled() {
-     set: [
-       [FEATURE_PREF, false],
-       [MODE_PREF, false],
--      [RELAY_PREF, undefined],
-     ],
-   });
- 
 diff --git a/browser/locales/en-US/browser/browser.ftl b/browser/locales/en-US/browser/browser.ftl
 index dde88c4239..55f57222d5 100644
 --- a/browser/locales/en-US/browser/browser.ftl

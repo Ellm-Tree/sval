@@ -49,6 +49,14 @@
   --sval-result-error-tint: rgba(196, 47, 58, 0.08);
   --sval-border-subtle: rgb(var(--sval-palette-wash-light) / 0.08);
   --sval-card-hover: #ffffff;
+  /* Settings' page and cards: a dark page a step lighter than a dark
+     window's frame, so the tab stands apart from the window around it,
+     with cards of the shade they take over the night page elsewhere. The
+     dark card is a wash over the page, so the dark values mix that wash
+     into the night page. */
+  --sval-settings-page: var(--sval-palette-ink-50);
+  --sval-settings-card: #ffffff;
+  --sval-settings-card-hover: #ffffff;
   --sval-raised: #ffffff;
   --sval-glass: rgba(245, 249, 255, 0.82);
   --sval-fixed: #1e8c3a;
@@ -94,6 +102,9 @@
     --sval-result-error-tint: rgba(255, 138, 144, 0.12);
     --sval-border-subtle: rgb(var(--sval-palette-wash-dark) / 0.1);
     --sval-card-hover: rgb(var(--sval-palette-wash-light) / 0.44);
+    --sval-settings-page: var(--sval-palette-ink-700);
+    --sval-settings-card: color-mix(in srgb, rgb(var(--sval-palette-wash-light)) 28%, var(--sval-palette-ink-850));
+    --sval-settings-card-hover: color-mix(in srgb, rgb(var(--sval-palette-wash-light)) 44%, var(--sval-palette-ink-850));
     --sval-raised: var(--sval-palette-ink-850);
     --sval-glass: rgba(6, 10, 46, 0.72);
     --sval-fixed: #4fcf6a;

@@ -54,7 +54,6 @@ add_task(async function the_settings_nav_opens_the_card() {
     () => button()?.querySelector("svg")?.checkVisibility(),
     "the nav shows the card"
   );
-  Assert.equal(button().slot, "secondary-nav", "with the nav's footer links");
   Assert.ok(
     !ui.byId("sval-card-button").checkVisibility(),
     "its icon waits for a narrow nav"
@@ -86,7 +85,7 @@ add_task(async function the_settings_nav_opens_the_card() {
  * of more than one device pixel to the CSS pixel each repaint would grow it.
  */
 add_task(async function settings_draws_the_card_once_styled() {
-  closeSettings();
+  await SvalSettingsTestUtils.closeAll();
   ChromeUtils.clearResourceCache({ types: ["stylesheet"], target: "chrome" });
   let layout = null;
   const watch = doc => {

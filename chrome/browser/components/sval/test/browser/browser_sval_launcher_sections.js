@@ -8,14 +8,15 @@
 /* import-globals-from sval_switcher_helpers.js */
 
 /**
- * The address bar's rows in fixed sections (launcher spec §5): after the row
+ * The address bar's rows in sections (launcher spec §5): after the row
  * Enter takes, which is always what was typed, Open tabs, Pins and
  * Favorites, Commands, History and Search suggestions, each under its
- * heading and within its limit. An open tab that matches strongly moves
- * Open tabs up, right after the first row. A page shows once, in the first
- * section it qualifies for, and a pin's open tab is its pin's row. With
- * nothing typed the list is the most recently used tabs of every workspace,
- * then the frequent sites.
+ * heading and within its limit. A section whose best row matches more
+ * closely comes first, and sections that match as closely keep the order
+ * setting's order. A page shows once, in the first section it qualifies
+ * for, and a pin's open tab is its pin's row. With nothing typed the list
+ * is the most recently used tabs of every workspace, then the frequent
+ * sites.
  * ⇧Delete removes a history row. Enter pressed before the slow rows arrive
  * searches, and a late row never moves the open tab's.
  */
@@ -25,10 +26,10 @@ Services.scriptloader.loadSubScript(
   this
 );
 
-const { UrlbarTestUtils } = ChromeUtils.importESModule(
-  "resource://testing-common/UrlbarTestUtils.sys.mjs"
+const { SvalLauncherTestUtils } = ChromeUtils.importESModule(
+  "resource://testing-common/SvalLauncherTestUtils.sys.mjs"
 );
-UrlbarTestUtils.init(this);
+SvalLauncherTestUtils.init(this);
 const { PlacesTestUtils } = ChromeUtils.importESModule(
   "resource://testing-common/PlacesTestUtils.sys.mjs"
 );
@@ -58,7 +59,7 @@ add_setup(async function () {
   await PlacesUtils.history.clear();
   ({ store } = await favoritesFixture());
   registerCleanupFunction(async () => {
-    await UrlbarTestUtils.promisePopupClose(window);
+    await SvalLauncherTestUtils.close(window);
     gURLBar.handleRevert();
     await PlacesUtils.history.clear();
   });
@@ -143,39 +144,26 @@ async function favorites(entries, pinned = []) {
  * done, each with the l10n id of the heading drawn above it, or null.
  *
  * @param {string} value
- * @returns {Promise<object[]>} `{ result, element, heading }` per row.
+ * @returns {Promise<object[]>} the rows, each with its `section`.
  */
 async function rowsFor(value) {
   await within(
-    UrlbarTestUtils.promiseAutocompleteResultPopup({ window, value }),
+    SvalLauncherTestUtils.search(window, value),
     10_000,
     "the address bar's results"
   );
-  const rows = [];
-  for (let i = 0; i < UrlbarTestUtils.getResultCount(window); i++) {
-    rows.push(await UrlbarTestUtils.getDetailsOfResultAt(window, i));
-  }
+  const rows = await SvalLauncherTestUtils.rows(window);
   // The view fills in a heading's words after it draws the row.
   await TestUtils.waitForCondition(
-    () =>
-      rows.every(
-        r =>
-          !r.element.row.hasAttribute("data-l10n-id") ||
-          r.element.row.hasAttribute("label")
-      ),
+    () => rows.every(r => r.headingId === null || r.heading !== null),
     "the headings have their words"
   );
-  return rows.map(r => ({
-    ...r,
-    heading: r.element.row.hasAttribute("label")
-      ? r.element.row.getAttribute("data-l10n-id")
-      : null,
-  }));
+  return rows;
 }
 
 async function close() {
   await within(
-    UrlbarTestUtils.promisePopupClose(window),
+    SvalLauncherTestUtils.close(window),
     10_000,
     "the address bar's results closing"
   );
@@ -191,8 +179,8 @@ async function close() {
 function sections(rows) {
   const out = [];
   for (const row of rows.slice(1)) {
-    if (row.heading) {
-      out.push({ heading: row.heading, rows: [] });
+    if (row.section) {
+      out.push({ heading: row.section, rows: [] });
     }
     out.at(-1)?.rows.push(row);
   }
@@ -256,9 +244,9 @@ add_task(async function the_sections_come_in_order_within_their_limits() {
   );
 
   const rows = await rowsFor("private window");
-  Assert.ok(rows[0].result.heuristic, "the row Enter takes comes first");
-  Assert.equal(rows[0].result.type, UrlbarUtils.RESULT_TYPE.SEARCH);
-  Assert.equal(rows[0].heading, null, "under no heading");
+  Assert.ok(rows[0].takesEnter, "the row Enter takes comes first");
+  Assert.equal(rows[0].kind, "search");
+  Assert.equal(rows[0].section, null, "under no heading");
   const shown = sections(rows);
   Assert.deepEqual(
     shown.map(s => s.heading),
@@ -276,32 +264,28 @@ add_task(async function the_sections_come_in_order_within_their_limits() {
   );
   Assert.equal(tabs.length, 4, "four open tabs");
   Assert.ok(
-    tabs.every(r => r.result.payload.svalNodeId),
+    tabs.every(r => r.nodeId),
     "each one of the tree's tabs"
   );
   Assert.equal(pinsAndFavorites.length, 3, "three pins and Favorites");
-  Assert.equal(pinsAndFavorites[0].result.payload.url, pin.url, "pin first");
+  Assert.equal(pinsAndFavorites[0].url, pin.url, "pin first");
   Assert.ok(
-    pinsAndFavorites
-      .slice(1)
-      .every(r => /private-window-favorite/.test(r.result.payload.url)),
+    pinsAndFavorites.slice(1).every(r => /private-window-favorite/.test(r.url)),
     "then Favorites"
   );
   Assert.deepEqual(
-    commands.map(r => r.result.payload.commandId),
+    commands.map(r => r.commandId),
     ["private-window"],
     "the New private window command"
   );
   Assert.equal(history.length, 5, "five history rows");
   Assert.ok(
-    history.every(r => /private-window-history/.test(r.result.payload.url)),
+    history.every(r => /private-window-history/.test(r.url)),
     "all from history"
   );
   Assert.equal(suggestions.length, 3, "three suggestions");
   Assert.ok(
-    suggestions.every(r =>
-      r.result.payload.suggestion?.startsWith("private window ")
-    ),
+    suggestions.every(r => r.suggestion?.startsWith("private window ")),
     "all the engine's"
   );
   await close();
@@ -314,13 +298,13 @@ add_task(async function the_sections_come_in_order_within_their_limits() {
  * it, one the order leaves out is not shown, and a limit is kept.
  */
 add_task(async function the_order_and_limits_are_settings() {
-  // Each word starts a word of the titles, the whole text none, so no tab
-  // matches strongly and Open tabs keeps its place in the order.
+  // Each word starts a word of the titles, the whole text none, so every
+  // row matches as loosely and the sections follow the order.
   await workAndHome([1, 2, 3, 4].map(n => `Tab ${n} lantern`));
   await PlacesTestUtils.addVisits(
     [1, 2, 3].map(n => ({
       uri: `https://example.com/lantern-history-${n}`,
-      title: `Lantern tab history ${n}`,
+      title: `Tab lantern history ${n}`,
     }))
   );
   await SpecialPowers.pushPrefEnv({
@@ -345,6 +329,75 @@ add_task(async function the_order_and_limits_are_settings() {
 });
 
 /**
+ * A section whose best row matches more closely comes first: a Favorite
+ * whose title is what was typed above a tab whose address alone matches,
+ * and a command typed in full above tabs and history whose titles start
+ * with it. Sections that match as closely keep the order setting's order.
+ */
+add_task(async function sections_rank_by_their_closest_row() {
+  const { engine, home } = await workAndHome(["Duplicate tab report"]);
+  await engine.mutate({
+    kind: "addTab",
+    parent: home,
+    name: "Field notes",
+    url: "https://example.com/wombat-notes",
+    id: crypto.randomUUID(),
+    now: Date.now(),
+  });
+  await SvalPanel.refresh();
+  await favorites([
+    { title: "Wombat", url: "https://example.com/sval-wombat-favorite" },
+  ]);
+  const exact = sections(await rowsFor("wombat"));
+  Assert.deepEqual(
+    exact.map(s => s.heading),
+    ["launcher-section-favorites", "launcher-section-tabs"],
+    "the Favorite named what was typed comes before the open tab"
+  );
+  await close();
+
+  await PlacesTestUtils.addVisits([
+    {
+      uri: "https://example.com/sval-duplicate-tab-notes",
+      title: "Duplicate tab notes",
+    },
+  ]);
+  const command = sections(await rowsFor("duplicate tab"));
+  Assert.deepEqual(
+    command.map(s => s.heading),
+    [
+      "launcher-section-commands",
+      "launcher-section-tabs",
+      "launcher-section-history",
+    ],
+    "the command typed in full first, then the others in their order"
+  );
+  Assert.deepEqual(
+    command[0].rows.map(r => r.commandId),
+    ["duplicate"],
+    "Duplicate tab"
+  );
+  await close();
+
+  await SpecialPowers.pushPrefEnv({
+    set: [["browser.sval.launcher.order", "history,commands,tabs"]],
+  });
+  const reordered = sections(await rowsFor("duplicate tab"));
+  Assert.deepEqual(
+    reordered.map(s => s.heading),
+    [
+      "launcher-section-commands",
+      "launcher-section-history",
+      "launcher-section-tabs",
+    ],
+    "the command still first, then History and Open tabs in the new order"
+  );
+  await close();
+  await SpecialPowers.popPrefEnv();
+  await PlacesUtils.history.clear();
+});
+
+/**
  * A page open as a tab, a Favorite and in history shows once, as its tab.
  */
 add_task(async function a_page_shows_once_as_its_tab() {
@@ -354,9 +407,9 @@ add_task(async function a_page_shows_once_as_its_tab() {
   await PlacesTestUtils.addVisits([{ uri: url, title: "Quokka board" }]);
 
   const rows = await rowsFor("quokka");
-  const forPage = rows.filter(r => r.result.payload.url === url);
+  const forPage = rows.filter(r => r.url === url);
   Assert.deepEqual(
-    forPage.map(r => r.result.payload.svalNodeId),
+    forPage.map(r => r.nodeId),
     [tabs[0]],
     "one row, the open tab's"
   );
@@ -383,18 +436,14 @@ add_task(async function a_pins_open_tab_is_its_pin_row() {
   const tabsBefore = gBrowser.tabs.length;
 
   const rows = await rowsFor("pinned");
-  const forPage = rows.filter(r => r.result.payload.url === url);
+  const forPage = rows.filter(r => r.url === url);
   Assert.equal(forPage.length, 1, "one row for the pin's page");
-  Assert.equal(
-    forPage[0].result.type,
-    UrlbarUtils.RESULT_TYPE.URL,
-    "the pin's own row"
-  );
-  Assert.ok(!forPage[0].result.heuristic, "below the row Enter takes");
-  Assert.equal(forPage[0].heading, "launcher-section-favorites");
+  Assert.equal(forPage[0].kind, "url", "the pin's own row");
+  Assert.ok(!forPage[0].takesEnter, "below the row Enter takes");
+  Assert.equal(forPage[0].section, "launcher-section-favorites");
 
   while (
-    UrlbarTestUtils.getSelectedRowIndex(window) !== rows.indexOf(forPage[0])
+    SvalLauncherTestUtils.selectedIndex(window) !== rows.indexOf(forPage[0])
   ) {
     EventUtils.synthesizeKey("KEY_ArrowDown");
   }
@@ -432,32 +481,29 @@ add_task(async function the_empty_launcher_lists_recent_tabs() {
   const shownId = observer.nodeIdFor(gBrowser.selectedTab);
 
   // Any frequent sites follow the tabs (browser_sval_launcher_top_sites.js).
-  const rows = (await rowsFor("")).filter(r => r.result.payload.svalNodeId);
+  const rows = (await rowsFor("")).filter(r => r.nodeId);
   Assert.deepEqual(
-    rows.map(r => r.result.payload.svalNodeId),
+    rows.map(r => r.nodeId),
     order.slice(0, 5),
     "five tabs, the most recently used first"
   );
-  Assert.ok(
-    !rows.some(r => r.result.payload.svalNodeId === shownId),
-    "without the tab on screen"
-  );
+  Assert.ok(!rows.some(r => r.nodeId === shownId), "without the tab on screen");
   Assert.equal(
-    rows[0].heading,
+    rows[0].section,
     "launcher-section-recent-tabs",
     "under Recent tabs"
   );
   Assert.ok(
-    rows.slice(1).every(r => !r.heading),
+    rows.slice(1).every(r => !r.section),
     "one heading for the list"
   );
   Assert.equal(
-    UrlbarTestUtils.getSelectedRowIndex(window),
+    SvalLauncherTestUtils.selectedIndex(window),
     -1,
     "nothing selected"
   );
   Assert.deepEqual(
-    rows.map(r => r.result.payload.svalWorkspaceName),
+    rows.map(r => r.workspaceName),
     ["Home", "Home", "Work", "Home", "Home"],
     "each named with its workspace"
   );
@@ -477,14 +523,14 @@ add_task(async function shift_delete_removes_a_history_row() {
   await PlacesTestUtils.addVisits([{ uri: page, title: "Zebra crossing" }]);
 
   const shiftDelete = predicate => {
-    const index = gURLBar.view.visibleResults.findIndex(predicate);
+    const index = SvalLauncherTestUtils.shownRows(window).findIndex(predicate);
     Assert.greater(index, 0, "the row is listed");
-    gURLBar.view.selectedRowIndex = index;
+    SvalLauncherTestUtils.select(window, index);
     EventUtils.synthesizeKey("KEY_Delete", { shiftKey: true });
   };
-  const isTab = r => r.payload.svalNodeId && !r.heuristic;
-  const isFavorite = r => r.payload.url === favorite;
-  const isPage = r => r.payload.url === page;
+  const isTab = r => r.nodeId && !r.takesEnter;
+  const isFavorite = r => r.url === favorite;
+  const isPage = r => r.url === page;
 
   const rows = await rowsFor("zebra");
   shiftDelete(isTab);
@@ -495,19 +541,22 @@ add_task(async function shift_delete_removes_a_history_row() {
   shiftDelete(isPage);
   await within(removed, 10_000, "the page leaving history");
   await TestUtils.waitForCondition(
-    () => !gURLBar.view.visibleResults.some(isPage),
+    () => !SvalLauncherTestUtils.shownRows(window).some(isPage),
     "its row goes"
   );
   Assert.equal(
-    UrlbarTestUtils.getResultCount(window),
+    SvalLauncherTestUtils.rowCount(window),
     rows.length - 1,
     "only that row goes"
   );
   Assert.ok(
-    gURLBar.view.visibleResults.some(isTab),
+    SvalLauncherTestUtils.shownRows(window).some(isTab),
     "the open tab's row stays"
   );
-  Assert.ok(gURLBar.view.visibleResults.some(isFavorite), "and the Favorite's");
+  Assert.ok(
+    SvalLauncherTestUtils.shownRows(window).some(isFavorite),
+    "and the Favorite's"
+  );
   const nodes = (await engine.tree()).nodes;
   Assert.ok(
     tabs.every(id => nodes[id]),
@@ -518,7 +567,7 @@ add_task(async function shift_delete_removes_a_history_row() {
 
   const again = await rowsFor("zebra");
   Assert.ok(
-    !again.some(r => r.result.payload.url === page),
+    !again.some(r => r.url === page),
     "retyping does not bring it back"
   );
   await close();
@@ -534,7 +583,7 @@ add_task(async function an_early_enter_searches() {
   await withSuggestions();
   const here = gBrowser.selectedTab;
   const late = Promise.withResolvers();
-  const provider = new UrlbarTestUtils.TestProvider({
+  const provider = new SvalLauncherTestUtils.TestProvider({
     results: [
       new UrlbarResult({
         type: UrlbarUtils.RESULT_TYPE.URL,
@@ -579,7 +628,7 @@ add_task(async function a_late_row_does_not_move_the_first() {
   const { tabs } = await workAndHome(["Calendar"]);
   const [calendar] = tabs;
   const late = Promise.withResolvers();
-  const provider = new UrlbarTestUtils.TestProvider({
+  const provider = new SvalLauncherTestUtils.TestProvider({
     results: [
       new UrlbarResult({
         type: UrlbarUtils.RESULT_TYPE.URL,
@@ -601,24 +650,24 @@ add_task(async function a_late_row_does_not_move_the_first() {
   // The query is not done while the slow provider waits, so the rows are
   // read from the view as they show.
   await TestUtils.waitForCondition(
-    () => gURLBar.view.visibleResults[1]?.payload.svalNodeId === calendar,
+    () => SvalLauncherTestUtils.shownRows(window)[1]?.nodeId === calendar,
     "Calendar shows after the first row"
   );
   late.resolve();
   await TestUtils.waitForCondition(
     () =>
-      gURLBar.view.visibleResults.some(
-        r => r.payload.url === "https://example.com/sval-calendar-history"
+      SvalLauncherTestUtils.shownRows(window).some(
+        r => r.url === "https://example.com/sval-calendar-history"
       ),
     "the late row arrives"
   );
   Assert.equal(
-    gURLBar.view.visibleResults[1].payload.svalNodeId,
+    SvalLauncherTestUtils.shownRows(window)[1].nodeId,
     calendar,
     "Calendar stays there"
   );
   Assert.equal(
-    UrlbarTestUtils.getSelectedRowIndex(window),
+    SvalLauncherTestUtils.selectedIndex(window),
     0,
     "and the first row stays selected"
   );
@@ -627,8 +676,7 @@ add_task(async function a_late_row_does_not_move_the_first() {
 
 /**
  * The site that fills in is the row Enter takes even when an open tab
- * matches the same letters strongly, and Open tabs follows it, above the
- * sections.
+ * matches the same letters strongly, and Open tabs follows it.
  */
 add_task(async function the_open_tabs_follow_the_autofilled_site() {
   const { tabs } = await workAndHome(["Calendar"]);
@@ -645,17 +693,17 @@ add_task(async function the_open_tabs_follow_the_autofilled_site() {
     .getService(Ci.nsIObserver)
     .wrappedJSObject.recalculateAnyOutdatedFrecencies();
   const rows = await rowsFor("ca");
-  Assert.equal(rows[0].result.payload.url, site, "the site first");
-  Assert.ok(rows[0].result.heuristic, "as the row Enter takes");
-  Assert.ok(rows[0].result.autofill, "filled in");
-  Assert.equal(rows[1].result.payload.svalNodeId, tabs[0], "then the tab");
-  Assert.equal(rows[1].heading, "launcher-section-tabs", "under Open tabs");
+  Assert.equal(rows[0].url, site, "the site first");
+  Assert.ok(rows[0].takesEnter, "as the row Enter takes");
+  Assert.ok(rows[0].fillsIn, "filled in");
+  Assert.equal(rows[1].nodeId, tabs[0], "then the tab");
+  Assert.equal(rows[1].section, "launcher-section-tabs", "under Open tabs");
   Assert.equal(
-    rows.filter(r => r.result.payload.url === site).length,
+    rows.filter(r => r.url === site).length,
     1,
     "the site is not listed again in History"
   );
-  Assert.equal(UrlbarTestUtils.getSelectedRowIndex(window), 0, "selected");
+  Assert.equal(SvalLauncherTestUtils.selectedIndex(window), 0, "selected");
   await close();
   await PlacesUtils.history.clear();
 });
@@ -673,22 +721,18 @@ add_task(async function a_page_picked_before_is_in_the_top_area() {
   ]);
   await UrlbarUtils.addToInputHistory(picked, "otter");
   const rows = await rowsFor("otter");
-  const at = rows.findIndex(r => r.result.payload.url === picked);
+  const at = rows.findIndex(r => r.url === picked);
   Assert.equal(
-    rows[at]?.result.providerName,
+    rows[at]?.provider,
     "UrlbarProviderInputHistory",
     "the picked page is listed from input history"
   );
-  const firstHeading = rows.findIndex(r => r.heading);
+  const firstHeading = rows.findIndex(r => r.section);
   Assert.less(at, firstHeading, "above the sections");
-  Assert.ok(!rows[at].heading, "under no heading");
+  Assert.ok(!rows[at].section, "under no heading");
+  Assert.equal(rows.filter(r => r.url === picked).length, 1, "and only there");
   Assert.equal(
-    rows.filter(r => r.result.payload.url === picked).length,
-    1,
-    "and only there"
-  );
-  Assert.equal(
-    rows[firstHeading].heading,
+    rows[firstHeading].section,
     "launcher-section-history",
     "History follows"
   );
@@ -712,7 +756,7 @@ add_task(async function an_open_pin_is_listed_after_percent() {
   await selectTab(shown);
   const rows = await rowsFor("% pinned");
   Assert.ok(
-    rows.some(r => r.result.payload.url === url),
+    rows.some(r => r.url === url),
     "the pin's page is listed"
   );
   await close();
@@ -732,34 +776,10 @@ add_task(async function percent_alone_lists_every_open_tab() {
     ([id, n]) => n.kind === "tab" && n.content?.url && id !== shownId
   );
   const rows = await rowsFor("% ");
-  const listed = rows.filter(r => r.result.payload.svalNodeId);
+  const listed = rows.filter(r => r.nodeId);
   Assert.equal(listed.length, others.length, "every other tab is listed");
   Assert.greater(listed.length, 6, "more than the empty address bar's five");
-  Assert.equal(listed[0].heading, "launcher-section-tabs", "under Open tabs");
-  await close();
-});
-
-/**
- * A bookmark keyword typed whole is the row Enter takes, as Firefox ranks a
- * keyword above autofill, and an open tab matching the same letters
- * strongly follows it under Open tabs.
- */
-add_task(async function a_keyword_outranks_an_open_tab() {
-  const { tabs } = await workAndHome(["Calendar"]);
-  const url = "https://example.com/sval-keyword-calendar";
-  await PlacesUtils.keywords.insert({ keyword: "cal", url });
-  atTaskEnd(() => PlacesUtils.keywords.remove("cal"));
-  const rows = await rowsFor("cal");
-  Assert.equal(rows[0].result.type, UrlbarUtils.RESULT_TYPE.KEYWORD);
-  Assert.equal(rows[0].result.payload.url, url, "the keyword is first");
-  Assert.ok(rows[0].result.heuristic, "as the row Enter takes");
-  const [open] = sections(rows);
-  Assert.equal(open?.heading, "launcher-section-tabs", "Open tabs follows");
-  Assert.deepEqual(
-    open?.rows.map(r => r.result.payload.svalNodeId),
-    [tabs[0]],
-    "Calendar is listed there"
-  );
+  Assert.equal(listed[0].section, "launcher-section-tabs", "under Open tabs");
   await close();
 });
 
@@ -774,15 +794,13 @@ add_task(async function the_typed_search_shows_once() {
   await echo("on");
   atTaskEnd(() => echo("off"));
   const rows = await rowsFor("ca");
-  Assert.equal(rows[1].result.payload.svalNodeId, tabs[0], "the tab second");
+  Assert.equal(rows[1].nodeId, tabs[0], "the tab second");
   const typed = rows.filter(
-    r =>
-      r.result.type === UrlbarUtils.RESULT_TYPE.SEARCH &&
-      (r.result.payload.suggestion ?? r.result.payload.query) === "ca"
+    r => r.kind === "search" && (r.suggestion ?? r.query) === "ca"
   );
   Assert.equal(typed.length, 1, "one row searches for “ca”");
   Assert.ok(
-    rows.some(r => r.result.payload.suggestion === "ca alpha"),
+    rows.some(r => r.suggestion === "ca alpha"),
     "beside the engine's other suggestions"
   );
   await close();

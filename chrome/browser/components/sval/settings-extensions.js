@@ -4,7 +4,7 @@
 /**
  * Settings' Extensions category: the installed extensions,
  * each with its on/off switch, and an extension's page at
- * `about:preferences#svalExtensions-extension?id=<id>`, which holds what
+ * `about:preferences#extensions-extension?id=<id>`, which holds what
  * about:addons' detail view shows: the extension's own settings page, its
  * shortcuts, its updates and what it is. `&card=<key>` scrolls the page to
  * one card. Every way into about:addons lands here
@@ -16,15 +16,14 @@
  * the page redraws from the add-on manager's and `ExtensionPermissions`'
  * notifications, so it shows what about:addons shows.
  *
- * An extension's page follows the site page's address handling
- * (`settings-site-page.js`): `gotoPref` hands `extension?id=…` to the
- * category, then rewrites the hash, so the page writes its address back,
- * and follows `hashchange` for the browser's Back.
+ * An extension's page is a part of the Extensions category
+ * (`SvalSettingsPage.registerParts`), as a site's page is of Sites.
  */
 
 "use strict";
 
 {
+  const { inPrivateWindow } = window.SvalSettingsHelpers;
   const lazy = {};
   ChromeUtils.defineESModuleGetters(lazy, {
     AddonManager: "resource://gre/modules/AddonManager.sys.mjs",
@@ -35,7 +34,6 @@
       "resource://gre/modules/ExtensionShortcuts.sys.mjs",
     ShortcutUtils: "resource://gre/modules/ShortcutUtils.sys.mjs",
     SvalLog: "moz-src:///browser/components/sval/SvalLog.sys.mjs",
-    SvalScope: "moz-src:///browser/components/sval/SvalScope.sys.mjs",
     SvalUpdateDelay:
       "moz-src:///browser/components/sval/SvalUpdateDelay.sys.mjs",
     SvalExtensionSites:
@@ -55,9 +53,12 @@
       "moz-src:///browser/components/sval/SvalUpdateDelay.sys.mjs"
     );
 
-  const CATEGORY = "svalExtensions";
+  const CATEGORY = "extensions";
   const SUBCATEGORY = "extension?";
-  const KEYBOARD_PANE = "paneSvalKeyboard";
+  const KEYBOARD_PANE = "keyboard";
+
+  /** The confirmation that asks to remove an extension, by its `data-state`. */
+  const REMOVE_STATE = "remove-extension";
 
   /** about:addons' `PRIVATE_BROWSING_PERMS` (`addon-card.mjs`). */
   const PRIVATE_BROWSING = {
@@ -136,9 +137,6 @@
     /** The extension whose page shows, or null. */
     _shown: null,
 
-    /** The address before `showExtension`, while `gotoPref` runs. */
-    _from: null,
-
     /** Bumped by each draw, so an older one that finishes later is dropped. */
     _drawn: 0,
 
@@ -146,11 +144,17 @@
     _keysShown: false,
 
     get _ui() {
-      return window.SvalSettings;
+      return window.SvalSettingsUI;
     },
 
     /** The group of Firefox's settings for sites that install extensions. */
     INSTALL_GROUP_ID: "svalExtensionInstall",
+
+    /** Declares Extensions' sections drawn from configs. */
+    register() {
+      this._registerUpdates();
+      this._registerInstall();
+    },
 
     /**
      * Registers the group that asks before a site installs an extension:
@@ -158,7 +162,7 @@
      * `config/permissions-data.mjs`. Firefox's Site permissions category holds
      * them, and Sval's nav leaves it out.
      */
-    registerInstall() {
+    _registerInstall() {
       const { SettingGroupManager } = window;
       SettingGroupManager.registerGroups({
         [this.INSTALL_GROUP_ID]: {
@@ -185,7 +189,7 @@
     UPDATES_GROUP_ID: "svalExtensionUpdates",
 
     /** Registers the update wait (SvalUpdateDelay). */
-    registerUpdates() {
+    _registerUpdates() {
       const { Preferences, SettingGroupManager } = window;
       if (Preferences.getSetting("svalExtensionUpdateWait")) {
         return;
@@ -214,13 +218,12 @@
           items: [
             {
               id: "svalExtensionUpdateWait",
-              control: "sval-field",
+              control: "moz-input-number",
               controlAttrs: {
-                type: "number",
                 min: "0",
                 label: "Days to wait before installing extension updates",
                 description:
-                  "An extension can change hands or start doing harm through an update. Waiting gives Mozilla time to find a harmful update and turn it off before it reaches you. Set 0 to install updates right away.",
+                  "Waiting gives Mozilla time to turn off a harmful update before the update reaches you.",
               },
             },
           ],
@@ -249,88 +252,65 @@
     /** Extensions whose last Update now failed, by id. */
     _updateFailed: new Set(),
 
-    /** Once the panes' markup is in place. */
-    init() {
+    /**
+     * Wires Extensions once the page has drawn.
+     *
+     * @param {SvalScope} lifetime Ends as the page goes.
+     */
+    init(lifetime) {
+      const ui = this._ui;
       const byId = id => document.getElementById(id);
       this._els = {
-        pane: byId("sval-extensions").closest("[data-sval-pane]"),
         list: byId("sval-extensions-list"),
-        empty: byId("sval-extensions-empty"),
-        message: byId("sval-extensions-message"),
+        empty: ui._emptyState(
+          "No extensions yet",
+          "Extensions you install show in this list."
+        ),
+        message: ui._statusLine({ id: "sval-extensions-message" }),
         page: byId("sval-extension-page"),
-        back: byId("sval-extension-back"),
-        crumb: byId("sval-extension-crumb"),
-        icon: byId("sval-extension-icon"),
-        title: byId("sval-extension-title"),
         description: byId("sval-extension-description"),
         facts: byId("sval-extension-facts"),
         cards: byId("sval-extension-cards"),
-        status: byId("sval-extension-status"),
-        dialog: byId("sval-extension-dialog"),
-        dialogTitle: byId("sval-extension-dialog-title"),
-        dialogBody: byId("sval-extension-dialog-body"),
-        dialogCancel: byId("sval-extension-dialog-cancel"),
-        dialogConfirm: byId("sval-extension-dialog-confirm"),
         keys: byId("sval-keys-extensions"),
         keysList: byId("sval-keys-extensions-list"),
       };
+      this._els.empty.id = "sval-extensions-empty";
+      this._els.empty.hidden = true;
+      this._els.list.before(this._els.empty, this._els.message);
       document.l10n.addResourceIds(["toolkit/about/aboutAddons.ftl"]);
 
       byId("sval-extensions-install").addEventListener("click", () =>
         this.installFromFile()
       );
-      byId("sval-extensions-find").addEventListener("click", () =>
-        window.browsingContext.topChromeWindow.openTrustedLinkIn(
-          Services.urlFormatter.formatURLPref("extensions.getAddons.link.url"),
-          "tab"
-        )
+      const find = byId("sval-extensions-find");
+      find.href = Services.urlFormatter.formatURLPref(
+        "extensions.getAddons.link.url"
       );
-
-      this._els.back.addEventListener("click", () => this._backToList());
-      this._els.crumb.addEventListener("click", event => {
+      find.addEventListener("click", event => {
         event.preventDefault();
-        this._backToList();
-      });
-      this._els.dialogCancel.addEventListener("click", () =>
-        this._els.dialog.close()
-      );
-      this._els.dialogConfirm.addEventListener("click", () =>
-        this._confirmRemove().catch(err =>
-          lazy.SvalLog.warn(
-            `an extension was not removed: ${lazy.SvalLog.errorName(err)}`
-          )
-        )
-      );
-      // A click on the dialog itself is a click on the dimmed page around it.
-      this._els.dialog.addEventListener("click", event => {
-        if (event.target === this._els.dialog) {
-          this._els.dialog.close();
-        }
+        window.browsingContext.topChromeWindow.openTrustedLinkIn(
+          find.href,
+          "tab"
+        );
       });
 
-      window.addEventListener("hashchange", event => {
-        if (this._shown && !isPageHash(new URL(event.newURL).hash)) {
-          this._showList(this._leavePage());
-        }
+      const head = ui._subPageHead({
+        id: "sval-extension",
+        back: "Extensions",
+        onBack: () => this._backToList(),
       });
-      document.addEventListener("paneshown", event => {
-        if (
-          event.detail.category !==
-            window.SvalSettingsHelpers.paneName(CATEGORY) ||
-          !event.detail.subcategory?.startsWith(SUBCATEGORY)
-        ) {
-          this._leavePage();
-        }
-        if (event.detail.category === KEYBOARD_PANE) {
+      this._els.page.prepend(head);
+      this._els.title = head.querySelector("h1");
+
+      window.SvalSettingsPage.registerParts(CATEGORY, {
+        show: part => this.showSubcategory(part),
+        hide: () => this._leavePage(),
+      });
+      // Keyboard shortcuts lists extensions' shortcuts once it first shows.
+      document.addEventListener("sval-settings-shown", event => {
+        if (event.detail.pane === KEYBOARD_PANE && !this._keysShown) {
           this._keysShown = true;
           this.draw();
-        }
-      });
-      // The category's button pressed while a page shows asks for the
-      // category already current, which `gotoPref` ignores.
-      byId(`category-${CATEGORY}`)?.addEventListener("change-view", () => {
-        if (this._shown) {
-          this._showList(this._leavePage());
         }
       });
 
@@ -349,7 +329,6 @@
           redraw();
         }
       };
-      const lifetime = new lazy.SvalScope();
       lazy.AddonManager.addAddonListener(listener);
       lifetime.add(() => lazy.AddonManager.removeAddonListener(listener));
       lazy.ExtensionPermissions.addListener(permissions);
@@ -357,14 +336,7 @@
       lifetime.pref(lazy.SITE_BRANCH, redraw);
       lifetime.pref(lazy.DEFAULT_BRANCH, redraw);
       lifetime.pref(lazy.AVAILABLE_BRANCH, redraw);
-      window.addEventListener("pagehide", () => lifetime.end());
 
-      if (
-        document.querySelector(`.sval-pane[data-category="${KEYBOARD_PANE}"]`)
-          ?.hidden === false
-      ) {
-        this._keysShown = true;
-      }
       this.draw();
     },
 
@@ -463,14 +435,16 @@
 
     /**
      * @param {object} addon
-     * @returns {Element} The extension's row in the list.
+     * @returns {Element} The extension's row in the list, which opens its
+     *   page.
      */
     _row(addon) {
       const ui = this._ui;
       const link = ui._el(
-        "a",
+        "sval-link",
         {
           className: "sval-sites-link sval-extension-link",
+          look: "plain",
           href: `#${CATEGORY}-${subcategoryOf(addon.id)}`,
           dataset: { svalKey: `extension:${addon.id}` },
         },
@@ -480,40 +454,43 @@
         event.preventDefault();
         this.showExtension(addon.id);
       });
+      const toggle = this._enabledSwitch(
+        addon,
+        `enabled:${addon.id}`,
+        addon.name
+      );
+      toggle.slot = "end";
       const row = ui._el(
-        "div",
+        "sval-row",
         {
-          className: "sval-agent sval-extension",
+          className: "sval-extension",
+          clickable: true,
           dataset: { extensionId: addon.id },
         },
         ui._el(
-          "div",
-          { className: "sval-agent-head" },
-          ui._el(
-            "span",
-            { className: "sval-agent-tile sval-extension-tile" },
-            this._icon(addon, 18)
-          ),
-          ui._el(
-            "span",
-            { className: "sval-agent-words" },
-            link,
-            ...(addon.description
-              ? [
-                  ui._el(
-                    "span",
-                    { className: "sval-agents-note sval-extension-line" },
-                    addon.description
-                  ),
-                ]
-              : [])
-          ),
-          this._enabledSwitch(addon, `enabled:${addon.id}`, addon.name)
-        )
+          "span",
+          { className: "sval-agent-tile sval-extension-tile" },
+          this._icon(addon, 18)
+        ),
+        ui._el(
+          "span",
+          { className: "sval-agent-words" },
+          link,
+          addon.description
+            ? ui._el(
+                "span",
+                { className: "sval-note sval-extension-line" },
+                addon.description
+              )
+            : null
+        ),
+        toggle
       );
-      // The row opens the page, apart from its switch.
+      // The row opens the page, apart from its link, which opens it itself,
+      // and its switch. A click in the switch reaches here retargeted to the
+      // `sval-switch`, its checkbox being in its shadow root.
       row.addEventListener("click", event => {
-        if (!event.target.closest("input, a")) {
+        if (!event.target.closest("a, sval-switch")) {
           this.showExtension(addon.id);
         }
       });
@@ -684,23 +661,20 @@
       if (this._shown === id) {
         return;
       }
-      const from = location.href;
-      this._from = from;
-      window.gotoPref(`${CATEGORY}-${subcategoryOf(id)}`).finally(() => {
-        if (this._from === from) {
-          this._from = null;
-        }
-      });
+      window.SvalSettingsPage.open(CATEGORY, subcategoryOf(id));
     },
 
     /**
-     * Opens the page `gotoPref` was asked for, after it rewrote the hash.
-     * Any other subcategory, or an extension the category doesn't list,
-     * shows the list.
+     * Opens the extension's page the address names. Any other part, or an
+     * extension the category doesn't list, shows the list.
      *
-     * @param {string} subcategory `extension?id=…`.
+     * @param {?string} subcategory `extension?id=…`, or null.
      */
     showSubcategory(subcategory) {
+      if (!subcategory) {
+        this._showList(this._leavePage());
+        return;
+      }
       this._open(subcategory).catch(err =>
         lazy.SvalLog.warn(
           `an extension's page did not open: ${lazy.SvalLog.errorName(err)}`
@@ -709,8 +683,6 @@
     },
 
     async _open(subcategory) {
-      const from = this._from;
-      this._from = null;
       const id = subcategory.startsWith(SUBCATEGORY)
         ? new URLSearchParams(subcategory.slice(SUBCATEGORY.length)).get("id")
         : null;
@@ -721,22 +693,12 @@
       }
       const hash = `#${CATEGORY}-${subcategoryOf(id)}`;
       if (location.hash !== hash) {
-        // `gotoPref` leaves the address alone when the category is already
-        // showing; then the page is a step of its own for Back.
-        if (from !== null && from === location.href) {
-          history.pushState(
-            { ...history.state, svalExtensionPage: true },
-            "",
-            hash
-          );
-        } else {
-          history.replaceState(history.state, "", hash);
-        }
+        history.replaceState(history.state, "", hash);
       }
       this._shown = id;
       const els = this._els;
       els.page.hidden = false;
-      els.pane.dataset.sitePage = "";
+      els.page.closest(".sval-settings-pane").dataset.subPage = "";
       document.querySelector("title").removeAttribute("data-l10n-id");
       document.title = `${addon.name} · Settings`;
       this._drawHead(addon);
@@ -751,10 +713,7 @@
         : null;
       if (title) {
         // An extension that asks for its settings gets them shown.
-        const details = title.closest("details");
-        if (details) {
-          details.open = true;
-        }
+        this._openOptions(title.closest("section"));
         title.tabIndex = -1;
         title.focus({ preventScroll: true });
         title.closest("section").scrollIntoView({ block: "start" });
@@ -806,10 +765,12 @@
       this._stopEditing(false);
       els.cards.replaceChildren();
       els.page.hidden = true;
-      delete els.pane.dataset.sitePage;
-      if (els.dialog.open) {
-        els.dialog.close();
-      }
+      delete els.page.closest(".sval-settings-pane").dataset.subPage;
+      document
+        .querySelector(
+          `dialog.sval-confirm[data-state="${REMOVE_STATE}"][open]`
+        )
+        ?.close();
       if (isPageHash(location.hash)) {
         history.replaceState(history.state, "", `#${CATEGORY}`);
       }
@@ -826,11 +787,7 @@
      * to the list.
      */
     _backToList() {
-      if (history.state?.svalExtensionPage) {
-        history.back();
-        return;
-      }
-      this._showList(this._leavePage());
+      window.SvalSettingsPage.back(CATEGORY);
     },
 
     /**
@@ -845,7 +802,9 @@
           els.list.querySelector(
             `[data-extension-id="${CSS.escape(id)}"] .sval-extension-link`
           )) ||
-        els.pane.querySelector(".sval-pane-title")
+        els.page
+          .closest(".sval-settings-pane")
+          .querySelector(".sval-pane-title")
       )?.focus();
     },
 
@@ -858,9 +817,7 @@
       const src =
         lazy.AddonManager.getPreferredIconURL(addon, 22, window) ||
         GENERIC_ICON;
-      if (els.icon.firstChild?.getAttribute("src") !== src) {
-        els.icon.replaceChildren(this._icon(addon, 22));
-      }
+      els.title.style.setProperty("--sval-pane-icon", `url("${src}")`);
       this._drawFacts(addon);
     },
 
@@ -915,9 +872,9 @@
       const rows = [];
       const enabled = this._enabledSwitch(addon, "page-enabled");
       rows.push(
-        ui._sitePageRow(
+        window.SvalSitePageSettings._sitePageRow(
           "extension-enabled",
-          this._label(enabled, "Run this extension"),
+          this._rowLabel(enabled, "Run this extension"),
           "",
           enabled
         )
@@ -926,22 +883,28 @@
       const { AddonManager } = lazy;
       if (addon.incognito === "not_allowed") {
         rows.push(
-          ui._sitePageRow(
+          window.SvalSitePageSettings._sitePageRow(
             "extension-private",
             "Run in private windows",
             "This extension can't run in private windows",
-            ui._sitePageValue("extension-private", "Never")
+            window.SvalSitePageSettings._sitePageValue(
+              "extension-private",
+              "Never"
+            )
           )
         );
       } else if (
         !can(addon, AddonManager.PERM_CAN_CHANGE_PRIVATEBROWSING_ACCESS)
       ) {
         rows.push(
-          ui._sitePageRow(
+          window.SvalSitePageSettings._sitePageRow(
             "extension-private",
             "Run in private windows",
             `${addon.name} needs to run in private windows`,
-            ui._sitePageValue("extension-private", "Always")
+            window.SvalSitePageSettings._sitePageValue(
+              "extension-private",
+              "Always"
+            )
           )
         );
       } else {
@@ -961,9 +924,9 @@
           )
         );
         rows.push(
-          ui._sitePageRow(
+          window.SvalSitePageSettings._sitePageRow(
             "extension-private",
-            this._label(input, "Run in private windows"),
+            this._rowLabel(input, "Run in private windows"),
             `${addon.name} can see what you do in private windows`,
             input
           )
@@ -995,7 +958,7 @@
           dateStyle: "medium",
         }).format(waiting.installsOn);
         const failed = this._updateFailed.has(addon.id);
-        const row = ui._sitePageRow(
+        const row = window.SvalSitePageSettings._sitePageRow(
           "extension-update-waiting",
           "Update waiting",
           failed
@@ -1023,7 +986,12 @@
         );
         button.addEventListener("click", () => this.openOptions(addon));
         rows.push(
-          ui._sitePageRow("extension-options", "Extension Settings", "", button)
+          window.SvalSitePageSettings._sitePageRow(
+            "extension-options",
+            "Extension Settings",
+            "",
+            button
+          )
         );
       }
       if (can(addon, AddonManager.PERM_CAN_UPGRADE)) {
@@ -1053,7 +1021,7 @@
           : addon.applyBackgroundUpdates == AddonManager.AUTOUPDATE_ENABLE;
       const input = ui._el("sval-switch", {
         checked: on,
-        disabled: ui._privateWindow,
+        disabled: inPrivateWindow(),
         dataset: { svalKey: "page-auto-update" },
       });
       input.addEventListener("change", () => {
@@ -1061,9 +1029,9 @@
           ? AddonManager.AUTOUPDATE_ENABLE
           : AddonManager.AUTOUPDATE_DISABLE;
       });
-      return ui._sitePageRow(
+      return window.SvalSitePageSettings._sitePageRow(
         "extension-auto-update",
-        this._label(input, "Update this extension automatically"),
+        this._rowLabel(input, "Update this extension automatically"),
         "",
         input
       );
@@ -1114,7 +1082,7 @@
           )
           .finally(() => this.draw());
       });
-      const row = ui._sitePageRow(
+      const row = window.SvalSitePageSettings._sitePageRow(
         "extension-check-updates",
         "Look for a newer version of this extension",
         sub,
@@ -1154,69 +1122,74 @@
       ) {
         return this._options.card;
       }
-      // Settings' collapsed disclosure (`.sval-advanced`), whose body loads
-      // the extension's page the first time it opens.
-      const body = ui._el("div", {
-        className: "sval-advanced-body sval-extension-options",
+      // Settings' collapsed disclosure, whose body loads the extension's
+      // page the first time it opens.
+      const advanced = ui._advanced({
+        label: "Show settings",
+        className: "sval-extension-options",
       });
-      const details = ui._el(
-        "details",
-        { className: "sval-advanced" },
-        ui._el(
-          "summary",
-          { className: "sval-advanced-summary" },
-          ui._el(
-            "span",
-            {
-              className: "sval-advanced-label sval-site-card-title",
-              id: "sval-extension-settings-title",
-            },
-            "Extension Settings"
-          ),
-          ui._glyph("chevron-down")
-        ),
-        body
-      );
-      const card = ui._el(
-        "section",
-        {
-          className: "sval-card sval-site-card sval-extension-options-card",
-          ariaLabelledby: "sval-extension-settings-title",
-          dataset: { extensionCard: "settings" },
-        },
-        details
-      );
-      this._options = { id: addon.id, instance, card };
-      if (ui._privateWindow && addon.incognito === "not_allowed") {
-        body.append(
+      const card = this._card("settings", "Extension Settings", advanced);
+      card.classList.add("sval-extension-options-card");
+      if (inPrivateWindow() && addon.incognito === "not_allowed") {
+        this._options = { id: addon.id, instance, card, addon: null };
+        advanced.append(
           ui._el(
             "p",
-            { className: "sval-agents-note" },
+            { className: "sval-note" },
             `${addon.name} can't run in private windows, so the extension's settings show only when you open Settings in a window that isn't private.`
           )
         );
         return card;
       }
-      details.addEventListener("toggle", () => {
-        if (!details.open || body.firstChild) {
-          return;
-        }
-        // about:addons' own element for an extension's options page, which
-        // loads the page in the extension's process and sizes itself to it.
-        import("chrome://mozapps/content/extensions/components/inline-options-browser.mjs")
-          .then(() => {
-            const options = document.createElement("inline-options-browser");
-            options.setAddon(addon);
-            body.append(options);
-            return options.render();
-          })
-          .catch(err =>
-            lazy.SvalLog.warn(
-              `an extension's settings did not load: ${lazy.SvalLog.errorName(err)}`
-            )
-          );
-      });
+      this._options = { id: addon.id, instance, card, addon };
+      advanced.addEventListener("toggle", () => this._loadOptions());
       return card;
+    },
+
+    /**
+     * Opens the extension's settings when `card` is the card that holds
+     * them.
+     *
+     * @param {?Element} card
+     */
+    _openOptions(card) {
+      if (!card || this._options?.card !== card) {
+        return;
+      }
+      card.querySelector("sval-advanced").open = true;
+      this._loadOptions();
+    },
+
+    /**
+     * Loads the extension's own settings page into its card once the card
+     * is open: about:addons' element for an extension's options page, which
+     * loads the page in the extension's process and sizes itself to it.
+     */
+    _loadOptions() {
+      const { card, addon } = this._options ?? {};
+      const advanced = card?.querySelector("sval-advanced");
+      if (
+        !addon ||
+        !advanced.open ||
+        advanced.querySelector("inline-options-browser")
+      ) {
+        return;
+      }
+      import("chrome://mozapps/content/extensions/components/inline-options-browser.mjs")
+        .then(() => {
+          if (advanced.querySelector("inline-options-browser")) {
+            return null;
+          }
+          const options = this._ui._el("inline-options-browser");
+          options.setAddon(addon);
+          advanced.append(options);
+          return options.render();
+        })
+        .catch(err =>
+          lazy.SvalLog.warn(
+            `an extension's settings did not load: ${lazy.SvalLog.errorName(err)}`
+          )
+        );
     },
 
     /**
@@ -1255,10 +1228,9 @@
       const homepage = this._webURL(addon.homepageURL);
       if (homepage) {
         const link = ui._el(
-          "a",
+          "sval-link",
           {
-            className: "sval-link",
-            href: homepage,
+            attrs: { href: homepage },
             dataset: { svalKey: "page-homepage" },
           },
           new URL(homepage).host
@@ -1291,9 +1263,9 @@
 
     /**
      * The Workspaces the extension is available in (extension Workspaces
-     * spec §1.9), checked in a list under Select all and Deselect all.
-     * Every one checked is every Workspace, a Workspace made later
-     * included, and none checked is none.
+     * spec §1.9), a switch for each under Turn all on and Turn all off.
+     * Every one on is every Workspace, a Workspace made later included,
+     * and none on is none.
      *
      * @param {object} addon
      * @returns {?Element} None before any Workspace is known.
@@ -1307,11 +1279,11 @@
       }
       const ids = offered.map(each => each.id);
       const scope = scopes.availableIn(addon.id) ?? ids;
-      const boxes = [];
+      const toggles = [];
       const apply = () => {
-        const next = boxes
-          .filter(box => box.checked)
-          .map(box => box.dataset.workspace);
+        const next = toggles
+          .filter(toggle => toggle.checked)
+          .map(toggle => toggle.dataset.workspace);
         lazy.SvalExtensionSites.changeAndReload(addon.id, () =>
           scopes.setAvailableIn(
             addon.id,
@@ -1323,33 +1295,29 @@
           )
         );
       };
-      // The export dialog's list of Workspaces (`export.js`): a checkbox,
-      // the Workspace's emoji and its name on each line.
-      const list = ui._el("ul", {
-        className: "sval-im-windows",
+      const list = ui._el("sval-list", {
+        className: "sval-extension-workspaces",
         ariaLabel: "Run in these Workspaces",
       });
       for (const { id, name, emoji } of offered) {
-        const box = ui._el("sval-checkbox", {
+        const toggle = ui._el("sval-switch", {
+          slot: "end",
           checked: scope.includes(id),
-          disabled: ui._privateWindow,
+          ariaLabel: name,
+          disabled: inPrivateWindow(),
           dataset: { svalKey: `page-workspace-${id}`, workspace: id },
         });
-        box.addEventListener("change", apply);
-        boxes.push(box);
+        toggle.addEventListener("change", apply);
+        toggles.push(toggle);
         list.append(
           ui._el(
-            "li",
-            { className: "sval-im-window" },
-            ui._el(
-              "label",
-              { className: "sval-im-check" },
-              box,
-              ...(emoji
-                ? [ui._el("span", { className: "sval-im-emoji" }, emoji)]
-                : []),
-              name
-            )
+            "sval-row",
+            { dataset: { workspace: id } },
+            emoji
+              ? ui._el("span", { className: "sval-im-emoji" }, emoji)
+              : null,
+            ui._el("span", {}, name),
+            toggle
           )
         );
       }
@@ -1358,31 +1326,31 @@
           "sval-button",
           {
             size: "small",
-            disabled: ui._privateWindow,
+            disabled: inPrivateWindow(),
             dataset: { svalKey: key },
           },
           label
         );
         button.addEventListener("click", () => {
-          for (const box of boxes) {
-            box.checked = checked;
+          for (const toggle of toggles) {
+            toggle.checked = checked;
           }
           apply();
         });
         return button;
       };
-      return ui._sitePageRow(
+      return window.SvalSitePageSettings._sitePageRow(
         "extension-workspaces",
         "Run in these Workspaces",
-        `${addon.name} can read and change the pages in your tabs only in the Workspaces you check`,
+        `${addon.name} can read and change the pages in your tabs only in the Workspaces you turn on`,
         ui._el(
           "div",
           { className: "sval-ext-workspaces" },
           ui._el(
             "div",
             { className: "sval-ext-workspaces-all" },
-            all("page-workspaces-all", "Select all", true),
-            all("page-workspaces-none", "Deselect all", false)
+            all("page-workspaces-all", "Turn all on", true),
+            all("page-workspaces-none", "Turn all off", false)
           ),
           list
         )
@@ -1390,19 +1358,17 @@
     },
 
     /**
-     * A label that names `control`, for a row whose words are its label.
+     * The label that names `control`, as a page row's words.
      *
-     * @param {Element} control
+     * @param {Element} control Its `data-sval-key` gives its id.
      * @param {string} text
      * @returns {HTMLLabelElement}
      */
-    _label(control, text) {
+    _rowLabel(control, text) {
       control.id = `sval-extension-${control.dataset.svalKey}`;
-      return this._ui._el(
-        "label",
-        { className: "sval-site-row-label", htmlFor: control.id },
-        text
-      );
+      const label = this._ui._fieldLabel(control, text);
+      label.classList.add("sval-site-row-label");
+      return label;
     },
 
     /**
@@ -1439,9 +1405,12 @@
       if (lines.length) {
         rows.push(
           ui._el(
-            "ul",
-            { className: "sval-extension-permissions" },
-            ...lines.map(line => ui._el("li", {}, line))
+            "sval-list",
+            {
+              className: "sval-extension-permissions",
+              ariaLabelledby: "sval-extension-permissions-title",
+            },
+            ...lines.map(line => ui._el("sval-row", {}, line))
           )
         );
       }
@@ -1477,9 +1446,9 @@
           )
         );
         rows.push(
-          ui._sitePageRow(
+          window.SvalSitePageSettings._sitePageRow(
             `extension-optional-${i}`,
-            this._label(input, text),
+            this._rowLabel(input, text),
             "Optional",
             input
           )
@@ -1488,10 +1457,9 @@
 
       if (!rows.length) {
         rows.push(
-          ui._el(
-            "p",
-            { className: "sval-agents-note" },
-            "It asks for no permissions"
+          ui._emptyState(
+            "No permissions",
+            `${addon.name} asks for no permissions.`
           )
         );
       }
@@ -1529,35 +1497,25 @@
         ["only", "Only these sites"],
       ];
       const title = `Sites ${addon.name} runs on`;
-      const list = ui._el("div", {
+      const list = ui._el("sval-list", {
         className: "sval-blocking-list",
-        role: "list",
+        ariaLabel: title,
       });
-      const listRow = (site, remove) => {
-        const row = ui._el(
-          "div",
-          {
-            className: "sval-fp-item sval-blocking-row",
-            role: "listitem",
-            dataset: { extensionSite: site },
-          },
+      const listRow = (site, remove) =>
+        list.append(
           ui._el(
-            "span",
-            { className: "sval-fp-words" },
-            ui._el("span", { className: "sval-agent-site", title: site }, site)
+            "sval-row",
+            { dataset: { extensionSite: site } },
+            ui._el("span", { className: "sval-agent-site", title: site }, site),
+            remove
           )
         );
-        if (remove) {
-          row.append(remove);
-        }
-        list.append(row);
-      };
-      if (ui._privateWindow) {
+      if (inPrivateWindow()) {
         named.forEach(site => listRow(site, null));
         return this._card(
           "sites",
           title,
-          ui._sitePageValue(
+          window.SvalSitePageSettings._sitePageValue(
             "extension-sites-mode",
             choices.find(([value]) => value === mode)[1],
             mode
@@ -1565,7 +1523,7 @@
           ...(mode === "every" ? [] : [list]),
           ui._el(
             "p",
-            { className: "sval-agents-note" },
+            { className: "sval-note" },
             "You can't change these sites in a private window."
           )
         );
@@ -1579,7 +1537,7 @@
           .setOff(addon.id, site, off)
           .then(() => sites.reloadSite(site))
           .catch(warn);
-      const choice = ui._sitePageSelect(
+      const choice = window.SvalSitePageSettings._sitePageSelect(
         "extension-sites-mode",
         choices,
         mode,
@@ -1603,26 +1561,18 @@
       const rows = [choice];
       if (mode !== "every") {
         named.forEach((site, i) => {
-          // Settings' remove button for an entry in a list (Allowed sites in
-          // `settings-blocking.js`).
-          const remove = ui._el(
-            "button",
-            {
-              type: "button",
-              className: "sval-agent-remove",
-              ariaLabel: `Remove ${site}`,
-              title: "Remove",
-              dataset: { svalKey: `sites-remove-${i}` },
-            },
-            ui._glyph("x")
-          );
+          const remove = ui._iconButton("close", `Remove ${site}`, {
+            slot: "end",
+            className: "sval-agent-remove",
+            dataset: { svalKey: `sites-remove-${i}` },
+          });
           remove.addEventListener("click", () => switchOff(site, offByDefault));
           listRow(site, remove);
         });
         const entry = ui._el("sval-field", {
           size: "compact",
           mono: true,
-          className: "sval-agent-add-input",
+          className: "sval-add-input",
           placeholder: "example.com",
           spellcheck: false,
           ariaLabel:
@@ -1691,7 +1641,7 @@
         },
         ui._el(
           "p",
-          { className: "sval-agents-note" },
+          { className: "sval-note" },
           `Removing ${addon.name} deletes the extension and its data from this device.`
         ),
         button
@@ -1699,30 +1649,31 @@
     },
 
     /**
-     * Asks, in the modal dialog, whether to remove `addon`. Cancel has the
-     * focus.
+     * Asks whether to remove `addon`, and removes it at once on a yes.
      *
      * @param {object} addon
      */
-    askToRemove(addon) {
-      const els = this._els;
-      this._removing = addon;
-      els.dialogTitle.textContent = `Remove ${addon.name}?`;
-      els.dialogBody.textContent = `Sval deletes ${addon.name} and its data from this device.`;
-      els.dialog.showModal();
-      els.dialogCancel.focus();
-    },
-
-    /** Removes the extension the dialog asked about, at once. */
-    async _confirmRemove() {
-      const addon = this._removing;
-      this._removing = null;
-      this._els.dialog.close();
-      if (!addon) {
+    async askToRemove(addon) {
+      const ui = this._ui;
+      const { ok } = await ui._confirm({
+        title: `Remove ${addon.name}?`,
+        body: `Sval deletes ${addon.name} and its data from this device.`,
+        ok: "Remove",
+        tone: "danger",
+        state: REMOVE_STATE,
+      });
+      if (!ok) {
         return;
       }
-      await addon.uninstall();
-      this._els.message.textContent = `Removed ${addon.name}.`;
+      try {
+        await addon.uninstall();
+      } catch (err) {
+        lazy.SvalLog.warn(
+          `an extension was not removed: ${lazy.SvalLog.errorName(err)}`
+        );
+        return;
+      }
+      ui._say(this._els.message, `Removed ${addon.name}.`);
       if (this._shown === addon.id) {
         this._backToList();
       }
@@ -1764,43 +1715,32 @@
 
     /**
      * A table of commands and their shortcuts, as the Keyboard shortcuts
-     * category draws Firefox's.
+     * category draws Firefox's (`SvalKeyboardSettings.table`).
      *
-     * @param {string} headingId
+     * @param {string} headingId The id of the heading that names it, which
+     *   its rows' ids start with.
      * @param {object[]} commands `_commands`' answer.
      * @param {?object} addon The extension whose shortcuts the table
      *   changes, or null for a table that only shows them.
      * @returns {Element}
      */
     _commandTable(headingId, commands, addon) {
-      const ui = this._ui;
-      return ui._el(
-        "table",
-        { className: "sval-keys-table", ariaLabelledby: headingId },
-        ui._el(
-          "tbody",
-          {},
-          ...commands.map((command, i) => {
-            const id = `${headingId}-${i}`;
-            const row = ui._el(
-              "tr",
-              {
-                className: `sval-keys-row${command.shortcut ? "" : " sval-keys-unassigned"}`,
-              },
-              ui._el("th", { scope: "row", id: `${id}-name` }, command.title),
-              ui._el(
-                "td",
-                { className: "sval-keys-shortcut", id: `${id}-key` },
-                command.shortcut ? shortcutText(command.shortcut) : "None"
-              ),
-              ui._el("td", { className: "sval-keys-actions" })
-            );
-            if (addon && !ui._privateWindow) {
-              this._editableRow(row, id, addon, command);
-            }
-            return row;
-          })
-        )
+      const keys = window.SvalKeyboardSettings;
+      return keys.table(
+        headingId,
+        commands.map((command, i) => {
+          const id = `${headingId}-${i}`;
+          const row = keys.row(
+            id,
+            command.title,
+            command.shortcut ? shortcutText(command.shortcut) : "None"
+          );
+          row.classList.toggle("sval-keys-unassigned", !command.shortcut);
+          if (addon && !inPrivateWindow()) {
+            this._editableRow(row, id, addon, command);
+          }
+          return row;
+        })
       );
     },
 
@@ -1816,13 +1756,12 @@
       if (!commands) {
         return null;
       }
-      const headingId = "sval-extension-shortcuts-title";
-      const card = this._card(
+      // `_card` names its heading by its key.
+      return this._card(
         "shortcuts",
         "Keyboard shortcuts for this extension",
-        this._commandTable(`${headingId}-rows`, commands, addon)
+        this._commandTable("sval-extension-shortcuts-title", commands, addon)
       );
-      return card;
     },
 
     /** The row whose shortcut is being changed, or null. */
@@ -1838,78 +1777,50 @@
      * @param {object} command One of `_commands`' answers.
      */
     _editableRow(row, id, addon, command) {
-      const ui = this._ui;
-      const button = (action, label) =>
-        ui._el(
-          "sval-button",
-          {
-            dataset: { action },
-            ariaDescribedby: `${id}-name ${id}-key`,
-          },
-          label
-        );
-      const input = ui._el("sval-field", {
-        className: "sval-keys-new",
-        readOnly: true,
-        hidden: true,
+      const input = window.SvalKeyboardSettings.buttons(row, id, {
         ariaLabel: `New shortcut for ${command.title}`,
         placeholder: "Press the new shortcut",
       });
-      const change = button("change", "Change");
-      const cancel = button("cancel", "Cancel");
-      cancel.hidden = true;
-      const clear = button("clear", "Clear");
-      clear.hidden = !command.shortcut;
-      const reset = button("reset", "Reset");
-      reset.hidden = command.shortcut === command.default;
+      const action = name => row.querySelector(`[data-action="${name}"]`);
+      action("clear").hidden = !command.shortcut;
+      action("reset").hidden = command.shortcut === command.default;
       const warn = err =>
         lazy.SvalLog.warn(
           `an extension's shortcut was not changed: ${lazy.SvalLog.errorName(err)}`
         );
       const shortcuts = () =>
         WebExtensionPolicy.getByID(addon.id)?.extension?.shortcuts;
-      change.addEventListener("click", () => {
+      action("change").addEventListener("click", () => {
         this._stopEditing(false);
         this._editing = row;
         row.classList.add("sval-keys-editing");
-        change.hidden = true;
-        cancel.hidden = false;
+        action("change").hidden = true;
+        action("cancel").hidden = false;
         input.hidden = false;
         input.value = "";
         input.focus();
       });
       // Pressing Cancel would take the focus from the field, whose focusout
       // ends the change and hides Cancel before its click.
-      cancel.addEventListener("mousedown", event => event.preventDefault());
-      cancel.addEventListener("click", () => this._stopEditing(true));
+      action("cancel").addEventListener("mousedown", event =>
+        event.preventDefault()
+      );
+      action("cancel").addEventListener("click", () => this._stopEditing(true));
       input.addEventListener("focusout", () => this._stopEditing(false));
       input.addEventListener("keydown", event =>
         this._onShortcutKey(event, addon, command).catch(warn)
       );
-      clear.addEventListener("click", () =>
+      action("clear").addEventListener("click", () =>
         shortcuts()
           ?.updateCommand({ name: command.name, shortcut: "" })
           .then(() => this.draw(), warn)
       );
-      reset.addEventListener("click", () =>
+      action("reset").addEventListener("click", () =>
         shortcuts()
           ?.resetCommand(command.name)
           .then(() => this.draw(), warn)
       );
       row.dataset.command = command.name;
-      row
-        .querySelector(".sval-keys-actions")
-        .append(
-          ui._el(
-            "div",
-            { className: "sval-keys-buttons" },
-            change,
-            input,
-            cancel,
-            clear,
-            reset
-          )
-        );
     },
 
     /**
@@ -2038,7 +1949,10 @@
           "Change"
         );
         change.addEventListener("click", () =>
-          window.gotoPref(`${CATEGORY}-${subcategoryOf(addon.id, "shortcuts")}`)
+          window.SvalSettingsPage.open(
+            CATEGORY,
+            subcategoryOf(addon.id, "shortcuts")
+          )
         );
         cards.push(
           ui._el(
@@ -2054,7 +1968,7 @@
               ui._el("h2", { id: headingId }, addon.name),
               change
             ),
-            this._commandTable(`${headingId}-rows`, commands, null)
+            this._commandTable(headingId, commands, null)
           )
         );
       }

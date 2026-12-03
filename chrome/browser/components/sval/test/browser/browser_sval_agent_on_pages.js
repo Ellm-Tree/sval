@@ -20,10 +20,10 @@ Services.scriptloader.loadSubScript(
   this
 );
 
-const { UrlbarTestUtils } = ChromeUtils.importESModule(
-  "resource://testing-common/UrlbarTestUtils.sys.mjs"
+const { SvalLauncherTestUtils } = ChromeUtils.importESModule(
+  "resource://testing-common/SvalLauncherTestUtils.sys.mjs"
 );
-UrlbarTestUtils.init(this);
+SvalLauncherTestUtils.init(this);
 
 add_setup(failOnConsoleErrors);
 
@@ -32,7 +32,7 @@ add_setup(async function () {
   await agentAccessOn(registerCleanupFunction);
   await PlacesUtils.history.clear();
   registerCleanupFunction(async () => {
-    await UrlbarTestUtils.promisePopupClose(window);
+    await SvalLauncherTestUtils.close(window);
     gURLBar.handleRevert();
     await PlacesUtils.history.clear();
   });
@@ -120,7 +120,7 @@ add_task(async function an_address_typed_in_the_address_bar_loads() {
   const tab = await openPage(titledRed("Before"));
   const here = titledRed("Typed here");
   await within(
-    UrlbarTestUtils.promiseAutocompleteResultPopup({ window, value: here }),
+    SvalLauncherTestUtils.search(window, here),
     10_000,
     "the address bar's results"
   );
@@ -131,10 +131,7 @@ add_task(async function an_address_typed_in_the_address_bar_loads() {
 
   const elsewhere = titledRed("Typed elsewhere");
   await within(
-    UrlbarTestUtils.promiseAutocompleteResultPopup({
-      window,
-      value: elsewhere,
-    }),
+    SvalLauncherTestUtils.search(window, elsewhere),
     10_000,
     "the address bar's results"
   );
@@ -151,7 +148,7 @@ add_task(async function an_address_typed_in_the_launcher_loads() {
   await within(SimpleTest.promiseFocus(window), 10_000, "the window's focus");
   gBrowser.selectedBrowser.focus();
   await within(
-    UrlbarTestUtils.promisePopupOpen(window, () =>
+    SvalLauncherTestUtils.opened(window, () =>
       EventUtils.synthesizeKey("l", { accelKey: true })
     ),
     10_000,
@@ -164,7 +161,7 @@ add_task(async function an_address_typed_in_the_launcher_loads() {
   const page = titledRed("Launched");
   EventUtils.sendString(page);
   await within(
-    UrlbarTestUtils.promiseSearchComplete(window),
+    SvalLauncherTestUtils.answered(window),
     10_000,
     "the Launcher's results"
   );

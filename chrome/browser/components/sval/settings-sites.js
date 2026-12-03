@@ -4,20 +4,24 @@
 /**
  * The Sites category's list: every site with a choice, in
  * `SvalSiteProtections`, a JavaScript rule of its own, a permission, an
- * extension switch or a line in My filters, each row saying what differs from the defaults, with
- * search, a filter, Add site and a reset per site. A row leads to the site's
- * own page (`settings-site-page.js`), where its choices are made.
+ * extension switch or a line in My filters, each row saying what differs
+ * from the defaults, with search, a filter, Add site and a reset per site. A
+ * row leads to the site's own page (`settings-site-page.js`), where its
+ * choices are made.
  *
- * `SvalPreferences` loads this as a classic script after `settings.js`; it
- * adds its methods to `SvalSettings`.
+ * `settings-page.mjs` loads this as a classic script into Settings, where it
+ * is `SvalSitesSettings`.
  */
 
 "use strict";
 
 {
-  const { counted } = window.SvalSettingsHelpers;
+  const ui = window.SvalSettingsUI;
+  const { counted, currentSiteSession, inPrivateWindow } =
+    window.SvalSettingsHelpers;
   const lazy = {};
   ChromeUtils.defineESModuleGetters(lazy, {
+    BLOCKING_TOPIC: "moz-src:///browser/components/sval/SvalBlocking.sys.mjs",
     MEDIA_CHOICES:
       "moz-src:///browser/components/sval/SvalSiteProtections.sys.mjs",
     permissionPhrase:
@@ -68,6 +72,12 @@
   ];
 
   const SvalSitesSettings = {
+    /** The Sites card's elements, found by `init`. */
+    _els: null,
+
+    /** My filters as the list last read them, for the Removed elements rows. */
+    _sitesFilters: null,
+
     /**
      * The Sites card's view: its search and filter, whether the add row is
      * open and what it holds, how many rows show, and the last change with
@@ -83,19 +93,19 @@
     },
 
     /**
-     * Finds and wires the Sites card.
+     * Finds, wires and draws the Sites card.
      *
-     * @param {Function} byId Finds one of the page's elements by id.
      * @param {SvalScope} lifetime Ends as the page goes.
      */
-    _initSites(byId, lifetime) {
-      Object.assign(this._els, {
-        sitesSync: byId("sval-sites-sync"),
+    init(lifetime) {
+      const byId = id => document.getElementById(id);
+      this._els = {
+        sitesPrivate: byId("sval-sites-private"),
         sitesTools: byId("sval-sites-tools"),
         sitesBody: byId("sval-sites-body"),
         sitesStatus: byId("sval-sites-status"),
         sitesFound: byId("sval-sites-found"),
-      });
+      };
       // The site choices move from the protection button, the JavaScript
       // button and from sync. These are the prefs the list reads.
       const sitesPref = () => this._describeSites();
@@ -114,33 +124,41 @@
           sitesPref();
         }
       });
+      // Sites with hidden elements are the sites My filters names.
+      lifetime.topic(lazy.BLOCKING_TOPIC, () => {
+        if (lazy.SvalBlocking.myFilters !== this._sitesFilters) {
+          this._describeSites();
+        }
+      });
+      this._describeSites();
     },
 
     /**
      * The Sites list: one row per site with a choice, saying what differs
      * from the defaults, each leading to the site's page, where the choices
      * are made. In a private window it shows that window's choices
-     * (`_siteSession`), as the protection button does there.
+     * (`currentSiteSession`), as the protection button does there.
      *
      * @param {?(string|string[])} [next] Where focus goes when the redraw
      *   takes away the control that had it (`_keepFocus`).
      * @param {boolean} [take] As for `_keepFocus`.
      */
     _describeSites(next = null, take = false) {
-      const sync = this._els.sitesSync;
-      sync.textContent =
-        "Your sites lists every site Sval keeps a choice, setting, or data for. Your choices sync to all your devices.";
-      if (this._privateWindow) {
-        sync.textContent =
-          "These are your choices for each site in this window, including the ones you made with the protection button in the address bar. They last until you close this window and never sync.";
-      } else if (this.panel && this.panel.syncState.folderState === "none") {
-        sync.textContent =
-          "Your sites lists every site Sval keeps a choice, setting, or data for. Sync is off, so your choices stay on this device.";
+      // A private window's choices are its own, and go with it.
+      if (inPrivateWindow() && !this._els.sitesPrivate.firstChild) {
+        this._els.sitesPrivate.append(
+          ui._notice(
+            "note",
+            {},
+            "Sval keeps this private window's choices for each site until you close the window."
+          )
+        );
       }
 
       const rules = this._siteRules();
-      this._storedDrawn = this._storedKey();
-      this._keepFocus(
+      window.SvalSitePageSettings._storedDrawn =
+        window.SvalSitePageSettings._storedKey();
+      ui._keepFocus(
         this._els.sitesBody.closest(".sval-card"),
         () => this._drawSites(rules),
         next,
@@ -158,7 +176,7 @@
      */
     _siteRules() {
       this._sitesFilters = lazy.SvalBlocking.myFilters;
-      const reading = lazy.SvalSiteChoices.read(this._siteSession);
+      const reading = lazy.SvalSiteChoices.read(currentSiteSession());
       const all = new Map();
       for (const name of reading.names()) {
         const { site } = lazy.siteOfEntry(name);
@@ -171,7 +189,7 @@
       }
       // And every site something is stored for on this device, choice or
       // none: its cookies, its data, its zoom (`_storedSites`).
-      for (const site of this._storedSites()) {
+      for (const site of window.SvalSitePageSettings._storedSites()) {
         if (!all.has(site)) {
           all.set(site, reading.at(site));
         }
@@ -215,9 +233,9 @@
 
       if (!rules.size) {
         body.append(
-          this._emptyState(
+          ui._emptyState(
             "No sites yet",
-            this._privateWindow
+            inPrivateWindow()
               ? "A site is listed once you make a choice for the site in this window."
               : "A site is listed once you make a choice for the site, or once Sval keeps the site's zoom level, spelling language, upload folder, cookies, or other data on this device."
           )
@@ -225,17 +243,20 @@
       } else {
         body.append(this._siteList(rules));
       }
-      this._placeSiteResults(rules);
+      window.SvalSitePageSettings._placeSiteResults(rules);
 
       const undo = view.undo;
-      this._say(
+      ui._say(
         this._els.sitesStatus,
         view.msg,
         undo &&
           (() => {
             this._sitesView = { ...this._sitesView, msg: "", undo: null };
-            lazy.SvalSiteChoices.restore(undo, this._siteSession);
-            this._describeSites([`site-link:${undo.name}`, "sites-search"]);
+            lazy.SvalSiteChoices.restore(undo, currentSiteSession());
+            this._describeSites([
+              `site-link:${undo.name}`,
+              "sval-sites-search",
+            ]);
           }),
         "sites-undo"
       );
@@ -244,77 +265,48 @@
     /** @returns {Element} The search field, the filter and Add site. */
     _siteTools() {
       const view = this._sitesView;
-      const search = this._el("sval-field", {
-        type: "search",
-        size: "compact",
-        id: "sval-sites-search",
-        className: "sval-agent-search",
-        placeholder: "Find a site",
-        ariaLabel: "Find a site",
-        spellcheck: false,
-        value: view.q,
-        dataset: { svalKey: "sites-search" },
-      });
-      search.addEventListener("input", () => {
-        this._sitesView.q = search.value;
-        const rules = this._siteRules();
-        const list = this._els.sitesBody.querySelector(".sval-sites-list");
-        list?.replaceWith(this._siteList(rules));
-        this._placeSiteResults(rules);
-      });
-      const filter = this._el("sval-select", {
-        id: "sval-sites-filter",
-        className: "sval-agent-select",
-        dataset: { svalKey: "sites-filter" },
-      });
-      for (const [value, text] of [
-        ...SITE_FILTERS,
-        ...lazy.MEDIA_CHOICES.map(([choice, words]) => [
-          choice,
-          `Video and audio: ${words}`,
-        ]),
-      ]) {
-        filter.append(this._el("option", { value }, text));
-      }
-      filter.value = view.filt;
-      filter.addEventListener("change", () => {
-        this._sitesView.filt = filter.value;
-        this._describeSites();
-      });
-      const add = this._el(
+      const add = ui._el(
         "sval-button",
-        {
-          className: "sval-agent-small",
-          dataset: { svalKey: "add-site" },
-        },
+        { size: "small", dataset: { svalKey: "add-site" } },
         "Add site"
       );
       add.addEventListener("click", () => {
         this._sitesView.adding = { text: "" };
         this._describeSites();
-        this._els.sitesBody.querySelector(".sval-agent-add-input")?.focus();
+        this._els.sitesBody.querySelector(".sval-add-input")?.focus();
       });
-      return this._el(
-        "div",
-        { className: "sval-agent-tools" },
-        this._el(
-          "span",
-          { className: "sval-agent-search-box" },
-          this._glyph("search"),
-          search
-        ),
-        this._el(
-          "span",
-          { className: "sval-sites-filter" },
-          this._el(
-            "label",
-            { className: "sval-sites-filter-label", htmlFor: filter.id },
-            "Show"
-          ),
-          filter
-        ),
-        add
-      );
+      return ui._listTools({
+        search: {
+          id: "sval-sites-search",
+          label: "Find a site",
+          value: view.q,
+          // Only the list redraws, so the field keeps its caret.
+          onInput: text => {
+            this._sitesView.q = text;
+            const rules = this._siteRules();
+            const list = this._els.sitesBody.querySelector(".sval-sites-list");
+            list?.replaceWith(this._siteList(rules));
+            window.SvalSitePageSettings._placeSiteResults(rules);
+          },
+        },
+        filter: {
+          id: "sval-sites-filter",
+          label: "Show",
+          options: [
+            ...SITE_FILTERS,
+            ...lazy.MEDIA_CHOICES.map(([choice, words]) => [
+              choice,
+              `Video and audio: ${words}`,
+            ]),
+          ],
+          value: view.filt,
+          onChange: value => {
+            this._sitesView.filt = value;
+            this._describeSites();
+          },
+        },
+        button: add,
+      });
     },
 
     /**
@@ -370,11 +362,11 @@
       const shown =
         filtering || view.showAll ? matches : matches.slice(0, SITES_SHOWN);
 
-      const wrap = this._el("div", { className: "sval-sites-list" });
+      const wrap = ui._el("div", { className: "sval-sites-list" });
       // A plain list, as Firefox's own preference lists are
       // (`moz-box-group`): every row's controls are reached by Tab, and a
       // host's level tells assistive technology it sits under its site.
-      const list = this._el("sval-list", {
+      const list = ui._el("sval-list", {
         className: "sval-sites-rows",
         ariaLabel: "Your sites",
       });
@@ -389,40 +381,35 @@
       }
       wrap.append(list);
       if (!matches.length) {
-        const clear = this._el(
-          "button",
+        const clear = ui._el(
+          "sval-button",
           {
-            type: "button",
-            className: "sval-link",
+            type: "quiet",
+            size: "small",
             dataset: { svalKey: "sites-clear" },
           },
-          "Clear"
+          "Show all sites"
         );
         clear.addEventListener("click", () => {
           this._sitesView = { ...this._sitesView, q: "", filt: "all" };
-          this._describeSites("sites-search");
+          this._describeSites("sval-sites-search");
         });
-        wrap.append(
-          this._el(
-            "div",
-            { className: "sval-agent-nomatch" },
-            this._el(
-              "span",
-              {},
-              q
-                ? `No sites match "${view.q.trim()}".`
-                : "No sites of this kind."
-            ),
-            clear
-          )
+        const empty = ui._emptyState(
+          q ? `No sites match "${view.q.trim()}"` : "No sites of this kind",
+          q
+            ? "Check the spelling, or try another word."
+            : "Choose another kind of site to show."
         );
+        empty.append(clear);
+        wrap.append(empty);
       }
       if (matches.length > shown.length) {
-        const more = this._el(
-          "button",
+        const more = ui._el(
+          "sval-button",
           {
-            type: "button",
-            className: "sval-link sval-agent-more",
+            type: "quiet",
+            size: "small",
+            className: "sval-agent-more",
             dataset: { svalKey: "sites-more" },
           },
           `Show ${matches.length - shown.length} more`
@@ -431,7 +418,7 @@
         const first = matches[shown.length];
         more.addEventListener("click", () => {
           this._sitesView.showAll = true;
-          this._describeSites([`site-link:${first}`, "sites-search"]);
+          this._describeSites([`site-link:${first}`, "sval-sites-search"]);
         });
         wrap.append(more);
       }
@@ -444,19 +431,19 @@
      * @returns {Element} The site's name, leading to its page.
      */
     _siteLink(site, key) {
-      const link = this._el(
+      const link = ui._el(
         "sval-link",
         {
           className: "sval-sites-link",
           look: "plain",
-          href: `#svalSites-site?${new URLSearchParams({ host: site })}`,
+          href: `#sites-site?${new URLSearchParams({ host: site })}`,
           dataset: { svalKey: key },
         },
-        this._el("span", { className: "sval-agent-site", title: site }, site)
+        ui._el("span", { className: "sval-agent-site", title: site }, site)
       );
       link.addEventListener("click", event => {
         event.preventDefault();
-        this.showSite(site);
+        window.SvalSitePageSettings.showSite(site);
       });
       return link;
     },
@@ -469,24 +456,24 @@
      *   its site's page at the host's scope.
      */
     _hostLink(host, site, key) {
-      const link = this._el(
+      const link = ui._el(
         "sval-link",
         {
           className: "sval-sites-link",
           look: "plain",
-          href: `#svalSites-site?${new URLSearchParams({ host: site, scope: host })}`,
+          href: `#sites-site?${new URLSearchParams({ host: site, scope: host })}`,
           dataset: { svalKey: key },
         },
-        this._el(
+        ui._el(
           "span",
           { className: "sval-agent-site", title: host },
           host.slice(0, -site.length - 1),
-          this._el("span", { className: "sval-sites-host-site" }, `.${site}`)
+          ui._el("span", { className: "sval-sites-host-site" }, `.${site}`)
         )
       );
       link.addEventListener("click", event => {
         event.preventDefault();
-        this.showSite(site, { scope: host });
+        window.SvalSitePageSettings.showSite(site, { scope: host });
       });
       return link;
     },
@@ -508,7 +495,7 @@
      * @returns {Element}
      */
     _siteRow(name, own, { site = null, hosts = 0 }) {
-      const isPrivate = this._privateWindow;
+      const isPrivate = inPrivateWindow();
       const summaryId = `sval-sites-summary-${name}`;
       const differences = this._siteDifferences(name, own);
       const link = site
@@ -516,9 +503,11 @@
         : this._siteLink(name, `site-link:${name}`);
       link.setAttribute("aria-describedby", summaryId);
       // What a site stores is its own; a host's row says only its choices.
-      const stored = site ? [] : this._siteStoredParts(name);
+      const stored = site
+        ? []
+        : window.SvalSitePageSettings._siteStoredParts(name);
       const differs = differences.length || stored.length || !hosts;
-      const row = this._el(
+      const row = ui._el(
         "sval-row",
         {
           className: "sval-sites-row",
@@ -526,14 +515,14 @@
           clickable: true,
           dataset: site ? { site: name, parent: site } : { site: name },
         },
-        this._el(
+        ui._el(
           "span",
           { className: "sval-agent-words" },
           link,
-          this._el(
+          ui._el(
             "span",
             {
-              className: "sval-agents-note sval-sites-summary",
+              className: "sval-note sval-sites-summary",
               id: summaryId,
               dataset: {
                 differs: differences.map(([key]) => key).join(" "),
@@ -541,7 +530,7 @@
                 ...(differs ? {} : { own: "none" }),
               },
             },
-            this._siteRowWords(differences, stored) ||
+            window.SvalSitePageSettings._siteRowWords(differences, stored) ||
               `Choices only for addresses on ${name}`
           )
         )
@@ -550,9 +539,9 @@
       // there and are not reset from it.
       const resettable = lazy.SvalSiteChoices.resettable(
         own,
-        this._siteSession
+        currentSiteSession()
       );
-      const cell = this._el("span", { className: "sval-sites-reset-cell" });
+      const cell = ui._el("span", { className: "sval-sites-reset-cell" });
       if (resettable) {
         let title = `Puts ${name} back to the defaults. Cookies and logins stay.`;
         if (site) {
@@ -560,10 +549,11 @@
         } else if (hosts) {
           title = `Puts ${name} back to the defaults. Addresses on ${name} keep their choices. Cookies and logins stay.`;
         }
-        const reset = this._el(
+        const reset = ui._el(
           "sval-button",
           {
-            className: "sval-agent-small sval-sites-reset",
+            size: "small",
+            className: "sval-sites-reset",
             ariaLabel: `Reset ${name}`,
             title,
             dataset: { svalKey: `remove-site:${name}` },
@@ -579,7 +569,7 @@
         });
         cell.append(reset);
       }
-      row.append(cell, this._glyph("sc-next", "sval-sites-chevron"));
+      row.append(cell, ui._glyph("sc-next", "sval-sites-chevron"));
       row.addEventListener("click", event => {
         if (!event.target.closest("button, sval-button, a, sval-link")) {
           link.click();
@@ -682,110 +672,53 @@
      * @returns {Element}
      */
     _siteAddRow() {
-      const adding = this._sitesView.adding;
-      const input = this._el("sval-field", {
-        size: "compact",
-        mono: true,
-        className: "sval-agent-add-input",
-        id: "sval-sites-add-input",
-        placeholder: "ebay.co.uk",
-        spellcheck: false,
-        value: adding.text,
-        dataset: { svalKey: "adding-site" },
-      });
-      const confirm = this._el(
-        "sval-button",
-        {
-          type: "primary",
-          className: "sval-agent-small",
-          dataset: { svalKey: "adding-site-add" },
-        },
-        "Add"
-      );
-      const cancel = this._el(
-        "sval-button",
-        {
-          className: "sval-agent-small",
-          dataset: { svalKey: "adding-site-cancel" },
-        },
-        "Cancel"
-      );
-      const preview = this._el("div", {
-        className: "sval-agent-preview",
-        id: "sval-sites-add-preview",
-        ariaLive: "polite",
-      });
-      input.setAttribute("aria-describedby", preview.id);
-      const reading = () =>
-        lazy.siteOfEntry(this._sitesView.adding?.text ?? "");
       const scopeOf = read => lazy.scopeOfHost(read.host);
-      const describe = () => {
-        const read = reading();
-        confirm.disabled = !read.site;
-        input.error =
-          read.error !== "empty" && !read.site
-            ? "Enter a site like ebay.co.uk, or paste an address."
-            : "";
-        let words = "";
-        if (read.error === "empty") {
-          words = "Type a site, or paste an address.";
-        } else if (!read.error && scopeOf(read).choice) {
-          words = `Covers ${read.host} and every address under it. Everything else comes from ${read.site}.`;
-        } else if (!read.error) {
-          words = `Covers ${read.site} and every address under it.`;
-        }
-        preview.textContent = words;
-      };
-      const add = () => {
-        const read = reading();
-        if (!read.site) {
-          return;
-        }
-        this._sitesView = { ...this._sitesView, adding: null };
-        this._describeSites();
-        // A host with a choice of its own opens at its scope on its site's
-        // page (host-scoped rules spec §5).
-        const scope = scopeOf(read);
-        this.showSite(read.site, scope.choice ? { scope: scope.host } : {});
-      };
-      const close = () => {
-        this._sitesView.adding = null;
-        this._describeSites("add-site", true);
-      };
-      input.addEventListener("input", () => {
-        this._sitesView.adding = { text: input.value };
-        describe();
-      });
-      input.addEventListener("keydown", event => {
-        if (event.key === "Enter") {
-          event.preventDefault();
-          add();
-        } else if (event.key === "Escape") {
-          event.preventDefault();
-          event.stopPropagation();
-          close();
-        }
-      });
-      confirm.addEventListener("click", add);
-      cancel.addEventListener("click", close);
-      describe();
-      return this._el(
-        "div",
-        {
-          className: "sval-agent-adding",
-          role: "group",
-          ariaLabel: "Add a site",
+      return ui._addRow({
+        id: "sval-sites-add-input",
+        key: "adding-site",
+        label: "Site or address",
+        name: "Add a site",
+        placeholder: "ebay.co.uk",
+        text: this._sitesView.adding.text,
+        read: text => {
+          const read = lazy.siteOfEntry(text);
+          if (read.error === "empty") {
+            return { can: false, words: "Type a site, or paste an address." };
+          }
+          if (!read.site) {
+            return {
+              can: false,
+              error: "Enter a site like ebay.co.uk, or paste an address.",
+            };
+          }
+          return {
+            can: true,
+            words:
+              !read.error && scopeOf(read).choice
+                ? `Choices for ${read.host} cover every address under ${read.host}. Other choices come from ${read.site}.`
+                : `Choices for ${read.site} cover every address under ${read.site}.`,
+          };
         },
-        this._fieldLabel(input, "Site or address"),
-        this._el(
-          "div",
-          { className: "sval-agent-adding-row" },
-          input,
-          confirm,
-          cancel
-        ),
-        preview
-      );
+        onInput: text => {
+          this._sitesView.adding = { text };
+        },
+        onAdd: text => {
+          const read = lazy.siteOfEntry(text);
+          this._sitesView = { ...this._sitesView, adding: null };
+          this._describeSites();
+          // A host with a choice of its own opens at its scope on its site's
+          // page (host-scoped rules spec §5).
+          const scope = scopeOf(read);
+          window.SvalSitePageSettings.showSite(
+            read.site,
+            scope.choice ? { scope: scope.host } : {}
+          );
+        },
+        onCancel: () => {
+          this._sitesView.adding = null;
+          this._describeSites("add-site", true);
+        },
+      });
     },
 
     /**
@@ -799,10 +732,10 @@
      * @returns {Element}
      */
     _hiddenRow(site, entry, at, showAgain) {
-      const words = this._el(
+      const words = ui._el(
         "span",
         { className: "sval-sites-hidden-words-col" },
-        this._el(
+        ui._el(
           "span",
           { className: "sval-sites-hidden-rule", title: entry.line },
           entry.shown
@@ -810,23 +743,24 @@
       );
       if (entry.kind === "network") {
         words.append(
-          this._el(
+          ui._el(
             "span",
-            { className: "sval-agents-note sval-sites-hidden-sub" },
+            { className: "sval-note sval-sites-hidden-sub" },
             "Stops a download"
           )
         );
       }
-      const row = this._el(
-        "div",
+      const row = ui._el(
+        "sval-row",
         { className: "sval-sites-hidden-row", dataset: { kind: entry.kind } },
         words
       );
-      if (!this._privateWindow) {
-        const show = this._el(
+      if (!inPrivateWindow()) {
+        const show = ui._el(
           "sval-button",
           {
-            className: "sval-agent-small sval-sites-hidden-show",
+            size: "small",
+            className: "sval-sites-hidden-show",
             ariaLabel: `Show ${entry.shown} again`,
             dataset: { svalKey: `hidden-show:${site}:${at}` },
           },
@@ -840,16 +774,18 @@
 
     /**
      * @param {Function} open
-     * @returns {Element} The link to My filters.
+     * @returns {Element} The link to My filters, in Privacy and protection.
      */
     _hiddenOpenLink(open) {
-      const link = this._el(
-        "button",
-        { type: "button", className: "sval-link sval-sites-hidden-open" },
-        "Open in My filters",
-        this._glyph("external-link")
+      const link = ui._el(
+        "sval-link",
+        { className: "sval-sites-hidden-open", href: "#privacy" },
+        "Open in My filters"
       );
-      link.addEventListener("click", open);
+      link.addEventListener("click", event => {
+        event.preventDefault();
+        open();
+      });
       return link;
     },
 
@@ -892,9 +828,9 @@
      * @param {string} [line] A line to select, if the field holds it.
      */
     async _openMyFilters(line) {
-      await window.gotoPref("privacy");
-      const field = this._els.myFiltersText;
-      this._openAdvanced(field);
+      await window.SvalSettingsPage.go("privacy");
+      const field = window.SvalBlockingSettings._els.myFiltersText;
+      ui._openAdvanced(field);
       field.scrollIntoView();
       field.focus();
       const start = line ? `\n${field.value}\n`.indexOf(`\n${line}\n`) : -1;
@@ -904,13 +840,13 @@
     },
 
     /**
-     * Opens the confirmation for resetting a site that has lines in My
-     * filters (site page design 8b); with none, resets it at once.
+     * Asks before resetting a site that has lines in My filters (site page
+     * design 8b), and resets it, lines and all, on a yes; with none, resets
+     * it at once.
      *
      * @param {string} site
      */
-    _askResetSite(site) {
-      const els = this._els;
+    async _askResetSite(site) {
       const count = lazy.linesForScope(
         lazy.SvalBlocking.myFilters,
         site
@@ -920,46 +856,30 @@
         return;
       }
       const exceptions =
-        lazy.SvalSiteProtections.rules(this._siteSession).get(site)?.exceptions
-          ?.length ?? 0;
-      this._blockingView.reset = site;
-      els.blockingDialog.dataset.confirm = exceptions
-        ? "reset-with-exceptions"
-        : "reset";
-      els.blockingDialog.setAttribute("role", "alertdialog");
-      els.blockingDialogCard.icon = "trash";
-      els.blockingDialogCard.tone = "danger";
-      els.blockingDialogTitle.textContent = `Reset ${site}?`;
-      els.blockingDialogBody.textContent =
-        (exceptions
-          ? "Its choices and its fingerprinting exceptions go"
-          : "Its choices go") +
-        " back to the defaults, and " +
-        (count === 1
-          ? "its 1 removed-element rule is"
-          : `its ${count} removed-element rules are`) +
-        " deleted from My filters.";
-      els.blockingDialogMore.replaceChildren(
-        this._el(
+        lazy.SvalSiteProtections.rules(currentSiteSession()).get(site)
+          ?.exceptions?.length ?? 0;
+      const { answer } = window.SvalBlockingSettings._ask({
+        title: `Reset ${site}?`,
+        body:
+          `${site}'s choices ` +
+          (exceptions ? "and fingerprinting exceptions " : "") +
+          `go back to the defaults, and Sval deletes ${site}'s ` +
+          (count === 1
+            ? "removed-element rule"
+            : `${count} removed-element rules`) +
+          " from My filters.",
+        ok: `Reset and delete ${counted(count, "rule")}`,
+        tone: "danger",
+        icon: "trash",
+        state: exceptions ? "reset-with-exceptions" : "reset",
+        details: ui._el(
           "p",
           { className: "sval-reset-keep" },
-          this._glyph("check"),
+          ui._glyph("check"),
           "Cookies, logins and site data stay. You stay signed in."
-        )
-      );
-      els.blockingDialogMore.hidden = false;
-      els.blockingDialogConfirm.textContent = `Reset and delete ${counted(count, "rule")}`;
-      els.blockingDialogConfirm.type = "danger";
-      this._showBlockingDialog(els.sitesBody);
-      els.blockingDialogCancel.focus();
-    },
-
-    /** Resets the site the confirmation asked about, lines and all. */
-    confirmResetSite() {
-      const site = this._blockingView.reset;
-      this._blockingView.reset = null;
-      this._els.blockingDialog.close();
-      if (!site) {
+        ),
+      });
+      if (!(await answer).ok) {
         return;
       }
       const removed = lazy.linesForScope(
@@ -987,71 +907,13 @@
      *   Undo cannot bring back, so there is no Undo.
      */
     _resetChoices(site, deletedLines = false) {
-      const before = lazy.SvalSiteChoices.reset(site, this._siteSession);
+      const before = lazy.SvalSiteChoices.reset(site, currentSiteSession());
       this._sitesView = {
         ...this._sitesView,
         msg: `Reset ${site}.`,
         undo: deletedLines ? null : before,
       };
-      this._describeSites(["sites-undo", "sites-search"], true);
-    },
-
-    /**
-     * A site's fingerprinting exceptions, one switch each.
-     *
-     * @param {string} site
-     * @param {object} rule
-     * @param {string} id The box's id.
-     * @returns {Element}
-     */
-    _siteExceptions(site, rule, id) {
-      const sp = lazy.SvalSiteProtections;
-      const box = this._el("div", {
-        id,
-        className: "sval-fp-advanced sval-sites-exceptions-box",
-        role: "group",
-        ariaLabel: `Fingerprinting exceptions for ${site}`,
-        dataset: { exceptionsFor: site },
-      });
-      for (const exception of lazy.SvalFingerprinting.SITE_EXCEPTIONS) {
-        const noteId = `${box.id}-${exception.id}`;
-        const input = this._el("sval-switch", {
-          checked: (rule.exceptions ?? []).includes(exception.id),
-          ariaLabel: `${exception.label} on ${site}`,
-          ariaDescribedby: noteId,
-          dataset: {
-            exception: exception.id,
-            svalKey: `exception:${site}:${exception.id}`,
-          },
-        });
-        input.addEventListener("change", () => {
-          const ids = new Set(sp.exceptionsFor(site));
-          if (input.checked) {
-            ids.add(exception.id);
-          } else {
-            ids.delete(exception.id);
-          }
-          sp.setExceptions(site, [...ids]);
-        });
-        box.append(
-          this._el(
-            "div",
-            { className: "sval-fp-item" },
-            this._el(
-              "span",
-              { className: "sval-fp-words" },
-              this._el("span", { className: "sval-fp-label" }, exception.label),
-              this._el(
-                "span",
-                { className: "sval-agents-note", id: noteId },
-                exception.note
-              )
-            ),
-            input
-          )
-        );
-      }
-      return box;
+      this._describeSites(["sites-undo", "sval-sites-search"], true);
     },
 
     /**
@@ -1064,7 +926,7 @@
       return SITE_PROTECTIONS.map(([value, text]) => [
         value,
         text,
-        (value === "fingerprinting" || value === "full") && this._privateWindow,
+        (value === "fingerprinting" || value === "full") && inPrivateWindow(),
       ]);
     },
 
@@ -1072,11 +934,7 @@
      * Shows the Sites card, filtered to the site the protection button's
      * "Manage sites" named, if any.
      */
-    showSites() {
-      if (!this._els) {
-        this._pending = { pane: "svalSites", section: "sites" };
-        return;
-      }
+    async showSites() {
       const site = lazy.SvalSiteProtections.manageFilter;
       lazy.SvalSiteProtections.manageFilter = null;
       if (site) {
@@ -1087,8 +945,8 @@
           adding: null,
         };
       }
-      this._leaveSitePage();
-      window.gotoPref("svalSites");
+      window.SvalSitePageSettings._leaveSitePage();
+      await window.SvalSettingsPage.go("sites");
       this._describeSites();
       document.getElementById("sval-sites").scrollIntoView();
       // The search holds the site the user came to manage.
@@ -1096,5 +954,5 @@
     },
   };
 
-  Object.assign(window.SvalSettings, SvalSitesSettings);
+  window.SvalSitesSettings = SvalSitesSettings;
 }

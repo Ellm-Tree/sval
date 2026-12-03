@@ -24,14 +24,14 @@ Services.scriptloader.loadSubScript(
 const SELECTS = [
   {
     id: "sval-pins-lines",
-    pane: "paneHome",
+    pane: "workspaces",
     pick: "2",
     pref: "browser.sval.pins.lines",
     read: () => String(Services.prefs.getIntPref("browser.sval.pins.lines")),
   },
   {
     id: "sval-peek-idle",
-    pane: "paneSvalLinks",
+    pane: "links",
     pick: "1440",
     pref: "browser.sval.peek.idleCloseMinutes",
     read: () =>
@@ -39,7 +39,7 @@ const SELECTS = [
   },
   {
     id: "sval-agents-wait",
-    pane: "paneSvalAgents",
+    pane: "agents",
     pick: "1800",
     pref: "browser.sval.agents.approvalWaitSeconds",
     read: () =>
@@ -49,7 +49,7 @@ const SELECTS = [
   },
   {
     id: "sval-agents-retention",
-    pane: "paneSvalAgents",
+    pane: "agents",
     pick: "90",
     pref: "browser.sval.agents.workspaceRetentionDays",
     // Sval ships no value: 30 days until the user picks.
@@ -63,7 +63,7 @@ const SELECTS = [
   },
   {
     id: "sval-fp-windows",
-    pane: "panePrivacy",
+    pane: "privacy",
     pick: "off",
     prefs: [
       "privacy.fingerprintingProtection",
@@ -106,10 +106,10 @@ add_task(async function each_select_shows_and_writes_its_pref() {
   });
   const ui = await openSettings();
   for (const { id, pane, pick, read } of SELECTS) {
-    await showPane(ui.page, pane[4].toLowerCase() + pane.slice(5));
+    await ui.view.show(pane);
     const select = ui.byId(id);
     Assert.equal(select.localName, "sval-select", `${id} is a sval-select`);
-    ui.settings._openAdvanced(select);
+    ui.page.SvalSettingsUI._openAdvanced(select);
     await fieldDrawn(select);
     Assert.equal(select.value, read(), `${id} shows its setting`);
     Assert.equal(fieldInner(select).value, read(), "and draws it");

@@ -71,10 +71,7 @@ add_task(async function the_address_opens_the_page_and_survives_reload() {
     "the address keeps the host"
   );
   ok(ui.byId("sval-site-back").checkVisibility(), "with a way back");
-  ok(
-    ui.byId("sval-site-back").getAttribute("aria-label"),
-    "named for where it goes"
-  );
+  ok(ui.byId("sval-site-back").ariaLabel, "named for where it goes");
   await until(
     () => ui.byId("sval-site-nothing")?.checkVisibility(),
     "the line for a site Sval holds nothing for"
@@ -89,7 +86,10 @@ add_task(async function the_address_opens_the_page_and_survives_reload() {
   tab.linkedBrowser.reload();
   await within(loaded, 15_000, "the settings tab reloading");
   const again = tab.linkedBrowser.contentWindow;
-  await until(() => again.SvalSettings?._els, "Sval's panes loading again");
+  await until(
+    () => again.SvalStorageSettings?._els,
+    "Sval's panes loading again"
+  );
   ui = await untilSitePage(again, EMPTY);
   Assert.stringContains(again.document.title, EMPTY, "the title after reload");
 });
@@ -109,20 +109,26 @@ add_task(async function nothing_held_follows_a_choice_made_here() {
 
 add_task(async function the_nav_sites_button_leaves_the_page() {
   reset();
-  const { page } = await openAt(PAGE_URL(SITE));
+  const { page, view } = await openAt(PAGE_URL(SITE));
   const ui = await untilSitePage(page, SITE);
-  const crumbs = [...ui.byId("sval-site-crumbs").querySelectorAll("a")];
+  const heads = [
+    ...ui.doc.querySelectorAll("#sval-pane-sites .sval-pane-head"),
+  ].filter(head => head.checkVisibility());
   Assert.deepEqual(
-    crumbs.map(a => a.dataset.crumb),
-    ["sites"],
-    "the breadcrumb is Sites › the site"
+    heads.map(head => head.querySelector("h1").id),
+    ["sval-site-title"],
+    "the page has one head, the site's, in place of Sites'"
   );
-  ui.byId("category-svalSites").buttonEl.click();
+  view.clickNav("sites");
   await until(
     () => ui.sitesShown() && !ui.shown(),
     "the nav's Sites showing the list"
   );
-  is(page.location.hash, "#svalSites", "the address is Sites'");
+  is(
+    view.address,
+    SvalSettingsTestUtils.address("sites"),
+    "the address is Sites'"
+  );
 });
 
 add_task(async function a_site_with_a_choice_holds_something() {
@@ -131,10 +137,10 @@ add_task(async function a_site_with_a_choice_holds_something() {
   const { page } = await openAt(PAGE_URL(SITE));
   const ui = await untilSitePage(page, SITE);
   await until(
-    () => page.SvalSettings._sitePage.held !== null,
+    () => page.SvalSitePageSettings._sitePage.held !== null,
     "the site's holdings counted"
   );
-  ok(page.SvalSettings._sitePage.held, "a choice is something held");
+  ok(page.SvalSitePageSettings._sitePage.held, "a choice is something held");
   ok(!ui.byId("sval-site-nothing").checkVisibility(), "no Nothing held line");
 });
 
@@ -198,10 +204,9 @@ add_task(async function the_cards_write_the_stores() {
     "turning it back off removing the rule"
   );
 
-  ui.byKey("site-exceptions").click();
   await until(
     () => ui.doc.querySelector("#sval-site-page [data-exception]"),
-    "the fingerprinting exceptions opening"
+    "the fingerprinting exceptions showing"
   );
   const first = ui.doc.querySelector("#sval-site-page [data-exception]");
   first.click();
@@ -216,7 +221,7 @@ add_task(async function the_sites_card_link_opens_the_page_and_back_returns() {
   reset();
   SvalSiteProtections.setProtections(SITE, "off");
   SvalSiteProtections.setProtections("example.net", "off");
-  const { page } = await openAt("about:preferences#svalSites");
+  const { page } = await openAt(SvalSettingsTestUtils.address("sites"));
   const ui = partsOf(page);
   await until(ui.sitesShown, "the Sites card showing");
   const sitesTitle = page.document.title;
@@ -237,7 +242,11 @@ add_task(async function the_sites_card_link_opens_the_page_and_back_returns() {
   ui.byId("sval-site-back").click();
   await until(() => ui.sitesShown() && !ui.shown(), "back on the Sites card");
   is(ui.byId("sval-sites-search").value, "example.c", "the search is kept");
-  is(page.location.hash, "#svalSites", "the address is Sites'");
+  is(
+    page.location.hash,
+    new URL(SvalSettingsTestUtils.address("sites")).hash,
+    "the address is Sites'"
+  );
   await until(
     () => page.document.title === sitesTitle,
     "the title being Settings' again"
@@ -251,14 +260,6 @@ add_task(async function the_sites_card_link_opens_the_page_and_back_returns() {
     "the browser's Back returning to the card"
   );
   is(ui.byId("sval-sites-search").value, "example.c", "the search still kept");
-
-  link().click();
-  await untilSitePage(page, SITE);
-  ui.doc.querySelector('#sval-site-crumbs [data-crumb="sites"]').click();
-  await until(
-    () => ui.sitesShown() && !ui.shown(),
-    "the breadcrumb returning to the card"
-  );
 });
 
 add_task(async function a_host_that_is_no_site_lands_on_the_sites_card() {
@@ -275,7 +276,7 @@ add_task(async function a_host_that_is_no_site_lands_on_the_sites_card() {
 add_task(async function the_sites_row_reset_says_what_stays() {
   reset();
   SvalSiteProtections.setProtections(SITE, "off");
-  const { page } = await openAt("about:preferences#svalSites");
+  const { page } = await openAt(SvalSettingsTestUtils.address("sites"));
   const ui = partsOf(page);
   const button = () =>
     ui.doc.querySelector(
@@ -303,7 +304,7 @@ add_task(async function manage_in_settings_opens_the_page() {
     await within(shown, 5_000, "the site menu's popupshown");
     document.getElementById("sval-site-hidden-toggle").click();
     const opened = BrowserTestUtils.waitForNewTab(gBrowser, url =>
-      url.startsWith("about:preferences")
+      SvalSettingsTestUtils.isSettingsURL(url)
     );
     document.getElementById("sval-site-hidden-manage").click();
     const tab = await within(opened, 15_000, "the settings tab opening");
@@ -313,7 +314,7 @@ add_task(async function manage_in_settings_opens_the_page() {
       }
     });
     const page = tab.linkedBrowser.contentWindow;
-    await until(() => page.SvalSettings?._els, "Sval's panes loading");
+    await until(() => page.SvalStorageSettings?._els, "Sval's panes loading");
     await untilSitePage(page, "example.net");
   });
 });

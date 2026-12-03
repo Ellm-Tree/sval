@@ -60,7 +60,7 @@ const PROPS = [
  * @returns {Promise<Element[]>}
  */
 async function samples(ui) {
-  await showPane(ui.page, "svalSync");
+  await ui.view.show("sync");
   const doc = ui.page.document;
   const box = doc.createElement("div");
   box.className = "sval-actions";
@@ -95,7 +95,7 @@ async function samples(ui) {
     return el;
   });
   box.append(...els);
-  paneOf(ui.page, "svalSync").querySelector(".sval-card").append(box);
+  ui.view.paneElement("sync").querySelector(".sval-card").append(box);
   atTaskEnd(() => box.remove());
   for (const el of els) {
     await fieldDrawn(el);

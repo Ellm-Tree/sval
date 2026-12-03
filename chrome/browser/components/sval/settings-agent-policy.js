@@ -2,14 +2,15 @@
  * Copyright 2026 Ellm Tree, Inc. */
 
 /**
- * A paired agent's row in the Agents pane, which leads to its page, and the
- * permissions editor that page holds (agent-control spec §5.2): the default level, the site rules with their
- * file, app and upload settings, site tools (site-tools spec §4.1) and
- * remembered tools, and the add row. Every change is a call to the
- * agent store through `_changePolicy`, with an Undo where one is offered.
+ * A paired agent's row in the Agents category, which leads to its page, and
+ * the permissions editor that page holds (agent-control spec §5.2): the
+ * default level, the site rules with their file, app and upload settings,
+ * site tools (site-tools spec §4.1) and remembered tools, and the add row.
+ * Every change is a call to the agent store through `_changePolicy`, with an
+ * Undo where one is offered.
  *
- * `SvalPreferences` loads this as a classic script after `settings.js`; it
- * adds its methods to `SvalSettings`.
+ * `settings-page.mjs` loads this as a classic script after
+ * `settings-agents.js`; it adds its methods to `SvalAgentsSettings`.
  */
 
 "use strict";
@@ -27,6 +28,7 @@
     defaultOf: "moz-src:///browser/components/sval/SvalAgentPolicy.sys.mjs",
     filePermissionOf:
       "moz-src:///browser/components/sval/SvalAgentPolicy.sys.mjs",
+    iconURL: "moz-src:///browser/components/sval/SvalIcons.sys.mjs",
     levelFor: "moz-src:///browser/components/sval/SvalAgentPolicy.sys.mjs",
     PlacesUtils: "resource://gre/modules/PlacesUtils.sys.mjs",
     PAGE_TOOL_SITE_ANSWERS:
@@ -107,6 +109,11 @@
     },
   };
 
+  /** The levels a site rule can hold, as a select's options. */
+  const RULE_LEVELS = Object.entries(AGENT_LEVELS)
+    .filter(([level]) => level !== "ask")
+    .map(([level, { label }]) => [level, label]);
+
   /**
    * What each setting for an agent's site tools is called, and what it does
    * (site-tools spec §4.1, layer B).
@@ -149,25 +156,36 @@
     },
 
     /**
+     * A small button that removes one item from a list, named for it.
+     *
+     * @param {string} name Its accessible name.
+     * @param {string} key Its `data-sval-key`.
+     * @param {string} className
+     * @returns {Element}
+     */
+    _removeButton(name, key, className) {
+      return this._iconButton("close", name, {
+        className,
+        dataset: { svalKey: key },
+      });
+    },
+
+    /**
      * @param {object} agent `store.agents()`'s entry.
      * @param {object|null} policy
      * @param {object} workspaces From `_agentWorkspaces`.
      * @returns {Element}
      */
     _agentRow(agent, policy, workspaces) {
-      const rules = this._ruleSites(policy).length;
-      const tools = this._pageToolsOn()
-        ? ` · Site tools: ${
-            AGENT_PAGE_TOOLS[lazy.pageToolsSettingOf(policy)].label
-          }`
-        : "";
+      const rules = this._ruleSites(policy);
+      const tools = this._pageToolsOn() ? lazy.pageToolsSettingOf(policy) : "";
 
       const meta = this._el("span", {
         className: "sval-agent-meta",
         dataset: {
           level: lazy.defaultOf(policy),
-          rules,
-          pageTools: tools && lazy.pageToolsSettingOf(policy),
+          rules: rules.length,
+          pageTools: tools,
         },
       });
       const held = agent.workspaces.filter(w => workspaces[w.workspaceId]);
@@ -176,7 +194,7 @@
           this._el(
             "span",
             { className: "sval-agent-ws" },
-            counted(held.length, "Workspace")
+            `${counted(held.length, "Workspace")}.`
           )
         );
       }
@@ -184,17 +202,23 @@
         this._el(
           "span",
           {},
-          `Other sites: ${AGENT_LEVELS[lazy.defaultOf(policy)].label} · ${
-            rules ? counted(rules, "site rule") : "no site rules"
-          }${tools}`
+          [
+            rules.length
+              ? `This agent has ${counted(rules.length, "site rule")}.`
+              : "This agent has no site rules.",
+            tools
+              ? `Other sites are set to ${AGENT_LEVELS[lazy.defaultOf(policy)].label}, and Site tools to ${AGENT_PAGE_TOOLS[tools].label}.`
+              : `Other sites are set to ${AGENT_LEVELS[lazy.defaultOf(policy)].label}.`,
+          ].join(" ")
         )
       );
 
       const open = this._el(
-        "a",
+        "sval-link",
         {
           className: "sval-agent-open",
-          href: `#svalAgents-${this._agentSubcategory(agent.agentId)}`,
+          look: "plain",
+          href: `#agents-${this._agentSubcategory(agent.agentId)}`,
           ariaLabel: `Permissions for ${agent.label}`,
           dataset: { svalKey: `open:${agent.agentId}`, agentId: agent.agentId },
         },
@@ -207,9 +231,9 @@
       });
 
       const unpair = this._el(
-        "button",
+        "sval-button",
         {
-          type: "button",
+          size: "small",
           className: "sval-agent-unpair",
           ariaLabel: `Unpair ${agent.label}`,
           dataset: { svalKey: `unpair:${agent.agentId}` },
@@ -218,31 +242,30 @@
       );
       unpair.addEventListener("click", () => this.askToUnpair(agent));
 
-      const row = this._el(
-        "div",
+      return this._el(
+        "sval-row",
         { className: "sval-agent" },
         this._el(
-          "div",
-          { className: "sval-agent-head" },
-          this._el(
-            "span",
-            { className: "sval-agent-tile" },
-            this._el("img", {
-              src: lazy.agentMarkURL(lazy.agentBrandOf(agent.label)),
-              alt: "",
-            })
-          ),
-          this._el(
-            "span",
-            { className: "sval-agent-words" },
-            this._el("span", { className: "sval-agent-label" }, agent.label),
-            meta
-          ),
+          "span",
+          { className: "sval-agent-tile" },
+          this._el("img", {
+            src: lazy.agentMarkURL(lazy.agentBrandOf(agent.label)),
+            alt: "",
+          })
+        ),
+        this._el(
+          "span",
+          { className: "sval-agent-words" },
+          this._el("span", { className: "sval-agent-label" }, agent.label),
+          meta
+        ),
+        this._el(
+          "span",
+          { slot: "end", className: "sval-agent-row-end" },
           open,
           unpair
         )
       );
-      return row;
     },
 
     /**
@@ -279,6 +302,35 @@
     },
 
     /**
+     * A select of an agent's levels with each level's dot beside it, the
+     * one drawing every level choice in the editor has.
+     *
+     * @param {object} props As `_el` takes them.
+     * @param {Array<[string, string]>} options
+     * @param {string} value
+     * @param {string} dot The level the dot shows.
+     * @returns {{box: Element, select: Element}}
+     */
+    _levelSelect(props, options, value, dot) {
+      const select = this._el("sval-select", {
+        className: "sval-agent-select",
+        options,
+        value,
+        ...props,
+      });
+      const box = this._el(
+        "span",
+        { className: "sval-agent-access" },
+        this._el("span", {
+          className: "sval-level-dot",
+          dataset: { level: dot },
+        }),
+        select
+      );
+      return { box, select };
+    },
+
+    /**
      * The open agent's permissions: its default, then its site rules.
      *
      * @param {object} agent
@@ -291,28 +343,23 @@
       const current = lazy.defaultOf(policy);
 
       const legendId = `sval-agent-default-legend-${id}`;
-      const choices = this._choice(
+      const noteId = `sval-agent-default-note-${id}`;
+      const { box, select: level } = this._levelSelect(
         {
-          className: "sval-agent-defaults",
-          name: `sval-agent-default-${id}`,
+          className: "sval-agent-select sval-agent-defaults",
           ariaLabelledby: legendId,
+          ariaDescribedby: noteId,
+          dataset: { svalKey: `default:${id}` },
         },
-        Object.entries(AGENT_LEVELS).map(([value, { label }]) =>
-          this._el(
-            "sval-choice-option",
-            { value, dataset: { svalKey: `default:${id}:${value}` } },
-            this._el("span", {
-              slot: "icon",
-              className: "sval-level-dot",
-              dataset: { level: value },
-            }),
-            label
-          )
-        ),
+        Object.entries(AGENT_LEVELS).map(([value, { label }]) => [
+          value,
+          label,
+        ]),
+        current,
         current
       );
-      choices.addEventListener("change", () =>
-        this._changePolicy(store => store.setDefault(id, choices.value))
+      level.addEventListener("change", () =>
+        this._changePolicy(store => store.setDefault(id, level.value))
       );
       const { label, what } = AGENT_LEVELS[current];
       let unasked = "";
@@ -320,15 +367,14 @@
         unasked =
           " Sval doesn't ask before the agent opens a site, except a service on this computer or a device on your local network.";
       }
-      const noteId = `sval-agent-default-note-${id}`;
       const defaults = this._el(
         "fieldset",
-        { className: "sval-agent-fieldset", ariaDescribedby: noteId },
+        { className: "sval-agent-fieldset" },
         this._el("legend", { id: legendId }, "Every site"),
-        choices,
+        box,
         this._el(
           "p",
-          { className: "sval-agents-note", id: noteId },
+          { className: "sval-note", id: noteId },
           `${label}: ${what}${current === "ask" ? "" : unasked} A site with its own rule below follows that rule for each setting the rule changes.`
         )
       );
@@ -339,14 +385,14 @@
       }
       const sites = this._ruleSites(policy);
       const add = this._el(
-        "button",
+        "sval-button",
         {
-          type: "button",
           className: "sval-agent-add",
+          size: "small",
+          icon: lazy.iconURL("add"),
           disabled: !!view.adding,
           dataset: { svalKey: `add:${id}` },
         },
-        this._glyph("plus"),
         "Add site"
       );
       add.addEventListener("click", () => {
@@ -360,9 +406,7 @@
           undo: null,
         };
         this._redrawAgents();
-        this._els.agentCards
-          .querySelector(".sval-agent-adding sval-field")
-          ?.focus();
+        this._els.agentCards.querySelector(".sval-add-row sval-field")?.focus();
       });
 
       const rules = this._el(
@@ -372,29 +416,24 @@
           "div",
           { className: "sval-agent-rules-head" },
           this._el("h3", {}, "Sites with their own rules"),
-          this._el(
-            "span",
-            { className: "sval-agents-note" },
-            sites.length ? String(sites.length) : ""
-          ),
           add
         )
       );
       if (view.adding) {
-        rules.append(this._addRow(id, policy, sites));
+        rules.append(...this._ruleAddRow(id, policy, sites));
       }
       if (sites.length) {
         // A short list is read whole, so it needs no search, and a search
         // left from a longer list would hide rules with no way to clear it.
         if (sites.length > AGENT_RULES_SHOWN) {
-          rules.append(this._ruleTools(id, policy));
+          rules.append(this._ruleTools(id, policy), this._els.agentFound);
         } else {
           view.q = "";
           view.filt = "all";
         }
-        const table = this._el("div", { className: "sval-agent-table-wrap" });
-        this._fillRules(table, id, policy);
-        rules.append(table);
+        const wrap = this._el("div", { className: "sval-agent-table-wrap" });
+        this._fillRules(wrap, id, policy);
+        rules.append(wrap);
       } else if (!view.adding) {
         rules.append(
           this._emptyState(
@@ -403,27 +442,15 @@
           )
         );
       }
-      if (view.msg) {
-        const line = this._el(
-          "p",
-          { className: "sval-agents-done", dataset: { said: view.said } },
-          this._el("span", {}, view.msg)
-        );
-        if (view.undo) {
-          const undo = this._el(
-            "button",
-            {
-              type: "button",
-              className: "sval-link",
-              dataset: { svalKey: `undo:${id}` },
-            },
-            "Undo"
-          );
-          undo.addEventListener("click", () => this._undoRemove(id));
-          line.append(undo);
-        }
-        rules.append(line);
-      }
+      const said = this._els.agentSaid;
+      said.dataset.state = view.msg ? view.said : "";
+      this._say(
+        said,
+        view.msg,
+        view.msg && view.undo ? () => this._undoRemove(id) : null,
+        `undo:${id}`
+      );
+      rules.append(said);
 
       return this._el(
         "div",
@@ -447,7 +474,7 @@
       const current = lazy.pageToolsSettingOf(policy);
       const choices = this._choice(
         {
-          className: "sval-agent-defaults sval-agent-page-tools",
+          className: "sval-agent-page-tools",
           name: `sval-agent-page-tools-${id}`,
           ariaLabel: "Site tools for this agent",
         },
@@ -471,7 +498,7 @@
         choices,
         this._el(
           "p",
-          { className: "sval-agents-note" },
+          { className: "sval-note" },
           `${label}: ${what}${current === "off" ? "" : " A site's own rule below can allow or block that site's tools."}`
         )
       );
@@ -486,19 +513,18 @@
      */
     _pageToolsHint(id) {
       const go = this._el(
-        "button",
-        {
-          type: "button",
-          className: "sval-link",
-          dataset: { svalKey: `go-tools:${id}` },
-        },
+        "sval-link",
+        { href: "#agents", dataset: { svalKey: `go-tools:${id}` } },
         "Go to the switch"
       );
-      // The switch is in the category's own cards, which the agent's page
-      // hides.
-      go.addEventListener("click", () => {
-        this._leaveAgentPage();
-        this._els.pageToolsEnabled.focus();
+      // The switch is in the category's own sections, which the agent's page
+      // hides. Leaving the page is Back, so the page's entry leaves the
+      // history with it.
+      go.addEventListener("click", event => {
+        event.preventDefault();
+        this._afterLeave = () =>
+          document.getElementById("sval-page-tools-enabled")?.focus();
+        this._backToAgents();
       });
       return this._el(
         "div",
@@ -527,59 +553,38 @@
      */
     _ruleTools(id, policy) {
       const view = this._agentView;
-      const search = this._el("sval-field", {
-        type: "search",
-        size: "compact",
-        className: "sval-agent-search",
-        placeholder: "Find a site",
-        ariaLabel: "Find a site rule",
-        spellcheck: false,
-        value: view.q,
-        dataset: { svalKey: `q:${id}` },
+      return this._listTools({
+        search: {
+          id: "sval-agent-rules-search",
+          label: "Find a site rule",
+          value: view.q,
+          onInput: text => {
+            this._agentView.q = text;
+            this._fillRules(
+              this._els.agentCards.querySelector(".sval-agent-table-wrap"),
+              id,
+              policy
+            );
+          },
+        },
+        filter: {
+          id: "sval-agent-rules-filter",
+          label: "Show",
+          options: [
+            ["all", "All rules"],
+            ...RULE_LEVELS,
+            ["files", "With a file, console, or app rule"],
+            ...(this._showsSiteTools(policy)
+              ? [["tools", "Site tools allowed"]]
+              : []),
+          ],
+          value: view.filt,
+          onChange: value => {
+            this._agentView.filt = value;
+            this._redrawAgents();
+          },
+        },
       });
-      search.addEventListener("input", () => {
-        this._agentView.q = search.value;
-        this._fillRules(
-          search
-            .closest(".sval-agent-rules")
-            .querySelector(".sval-agent-table-wrap"),
-          id,
-          policy
-        );
-      });
-      const filter = this._el("sval-select", {
-        className: "sval-agent-select",
-        ariaLabel: "Show rules",
-        dataset: { svalKey: `filt:${id}` },
-      });
-      for (const [value, text] of [
-        ["all", "All rules"],
-        ...Object.entries(AGENT_LEVELS)
-          .filter(([level]) => level !== "ask")
-          .map(([level, { label }]) => [level, label]),
-        ["files", "With a file, console, or app rule"],
-        ...(this._showsSiteTools(policy)
-          ? [["tools", "Site tools allowed"]]
-          : []),
-      ]) {
-        filter.append(this._el("option", { value }, text));
-      }
-      filter.value = view.filt;
-      filter.addEventListener("change", () => {
-        this._agentView.filt = filter.value;
-        this._redrawAgents();
-      });
-      return this._el(
-        "div",
-        { className: "sval-agent-tools" },
-        this._el(
-          "span",
-          { className: "sval-agent-search-box" },
-          this._glyph("search"),
-          search
-        ),
-        filter
-      );
     },
 
     /**
@@ -625,26 +630,24 @@
         site => (!q || site.includes(q)) && kept(site)
       );
       const filtering = !!q || view.filt !== "all";
-      let found = "";
-      if (filtering) {
-        found = matches.length
-          ? `${counted(matches.length, "rule")} found.`
-          : `No rules match${q ? ` "${view.q.trim()}"` : ""}.`;
-      }
-      this._say(this._els.agentsFound, found);
+      this._found(
+        this._els.agentFound,
+        matches.length,
+        ordered.length,
+        filtering
+      );
       const shown =
         filtering || view.showAll
           ? matches
           : matches.slice(0, AGENT_RULES_SHOWN);
 
-      wrap.textContent = "";
-      const table = this._el("sval-list", {
+      const list = this._el("sval-list", {
         className: "sval-rule-list",
         ariaLabel: "Sites with their own rules",
       });
       for (const [index, site] of shown.entries()) {
         const parent = under(site);
-        table.append(
+        list.append(
           this._ruleRow(
             id,
             policy,
@@ -654,14 +657,14 @@
           )
         );
       }
-      wrap.append(table);
+      wrap.replaceChildren(list);
 
       if (!matches.length) {
         const clear = this._el(
-          "button",
+          "sval-button",
           {
-            type: "button",
-            className: "sval-link",
+            type: "quiet",
+            size: "small",
             dataset: { svalKey: `clear:${id}` },
           },
           "Clear"
@@ -687,10 +690,11 @@
       }
       if (matches.length > shown.length) {
         const more = this._el(
-          "button",
+          "sval-button",
           {
-            type: "button",
-            className: "sval-link sval-agent-more",
+            className: "sval-agent-more",
+            type: "quiet",
+            size: "small",
             dataset: { svalKey: `more:${id}` },
           },
           `Show ${matches.length - shown.length} more`
@@ -705,7 +709,7 @@
 
     /**
      * What a site's rule changes from Every site, in sentences, for its
-     * closed row.
+     * row.
      *
      * @param {object} policy
      * @param {string} site
@@ -776,8 +780,8 @@
     },
 
     /**
-     * A labelled setting in an open rule: its name and what it decides,
-     * beside its control.
+     * A labelled setting in a rule: its name and what it decides, beside
+     * its control.
      *
      * @param {string} name
      * @param {string} what
@@ -792,7 +796,7 @@
           "span",
           { className: "sval-agent-setting-words" },
           this._el("span", { className: "sval-agent-setting-name" }, name),
-          this._el("span", { className: "sval-agents-note" }, what)
+          this._el("span", { className: "sval-note" }, what)
         ),
         control
       );
@@ -825,17 +829,17 @@
     },
 
     /**
-     * One site's rule: a row naming the site and what its rule changes,
-     * which opens in place to every setting the rule holds. A closed row's
-     * settings are drawn too, hidden, so each control keeps one place in
-     * the page whether its row is open or not.
+     * One site's rule: a row naming the site and what its rule changes, and
+     * under it every setting the rule holds, in a disclosure. A row's
+     * settings are drawn whether its disclosure is open or not, so each
+     * control keeps one place in the page.
      *
      * @param {string} id The agent's id.
      * @param {object} policy
      * @param {string} site
      * @param {boolean} isNew Whether the site was added since the page opened.
      * @param {boolean} [nested] Whether the row is a host's, listed under
-     *   its site's row.
+     *   its site's.
      * @returns {Element}
      */
     _ruleRow(id, policy, site, isNew, nested = false) {
@@ -846,24 +850,21 @@
       );
       const tools = this._showsSiteTools(policy);
 
-      const access = this._el("sval-select", {
-        className: "sval-agent-select",
-        ariaLabel: `Access for ${site}`,
-        dataset: { svalKey: `level:${id}:${site}` },
-      });
-      access.append(
-        this._el(
-          "option",
-          { value: "" },
-          `Same as every site (${AGENT_LEVELS[lazy.defaultOf(policy)].label})`
-        )
+      const { box: accessBox, select: access } = this._levelSelect(
+        {
+          ariaLabel: `Access for ${site}`,
+          dataset: { svalKey: `level:${id}:${site}` },
+        },
+        [
+          [
+            "",
+            `Same as every site (${AGENT_LEVELS[lazy.defaultOf(policy)].label})`,
+          ],
+          ...RULE_LEVELS,
+        ],
+        level,
+        level || lazy.defaultOf(policy)
       );
-      for (const [value, { label }] of Object.entries(AGENT_LEVELS)) {
-        if (value !== "ask") {
-          access.append(this._el("option", { value }, label));
-        }
-      }
-      access.value = level;
       // A site-tools setting keeps the site's rule while it shows, so Same
       // as every site never takes it with the level.
       const toolsSetting = tools && ownToolSite(policy, site);
@@ -895,58 +896,40 @@
             )
           )
         : this._el("span", { className: "sval-agent-site", title: site }, site);
-      const heading = this._el(
-        "span",
-        { className: "sval-agent-site-line" },
-        name
-      );
-      if (isNew) {
-        heading.append(
-          this._el("span", { className: "sval-agent-new" }, "Just added")
-        );
-      }
-      const words = this._el(
-        "span",
-        { className: "sval-agent-site-cell" },
-        heading,
-        this._el(
-          "span",
-          { className: "sval-agents-note sval-agent-summary" },
-          this._ruleSummary(policy, site)
-        )
-      );
-
       const tile = this._el(
         "span",
         { className: "sval-agent-site-icon" },
         this._glyph("globe")
       );
       this._findRuleIcon(site, tile);
-
-      const open = view.expanded === site;
-      const bodyId = `sval-agent-rule-${id}-${site}`;
-      const toggle = this._el(
-        "button",
-        {
-          type: "button",
-          className: "sval-agent-rule-toggle",
-          ariaExpanded: String(open),
-          ariaControls: bodyId,
-          dataset: { svalKey: `rule:${id}:${site}` },
-        },
+      const head = this._el(
+        "div",
+        { className: "sval-agent-rule-line" },
         tile,
-        words,
-        this._glyph("chevron-down", "sval-agent-chevron")
+        this._el(
+          "span",
+          { className: "sval-agent-site-cell" },
+          this._el(
+            "span",
+            { className: "sval-agent-site-line" },
+            name,
+            isNew
+              ? this._el("span", { className: "sval-agent-new" }, "Just added")
+              : null
+          ),
+          this._el(
+            "span",
+            { className: "sval-note sval-agent-summary" },
+            this._ruleSummary(policy, site)
+          )
+        )
       );
-      toggle.addEventListener("click", () => {
-        this._agentView.expanded = open ? null : site;
-        this._redrawAgents();
-      });
 
       const remove = this._el(
         "sval-button",
         {
-          className: "sval-agent-small sval-rule-remove",
+          className: "sval-rule-remove",
+          size: "small",
           ariaLabel: `Remove rule for ${site}`,
           dataset: { svalKey: `remove:${id}:${site}` },
         },
@@ -958,23 +941,13 @@
         "div",
         {
           className: "sval-agent-rule-body",
-          id: bodyId,
-          hidden: !open,
           role: "group",
           ariaLabel: `Rule for ${site}`,
         },
         this._ruleSetting(
           "Access",
           "What the agent can do on the site.",
-          this._el(
-            "span",
-            { className: "sval-agent-access" },
-            this._el("span", {
-              className: "sval-level-dot",
-              dataset: { level: level || lazy.defaultOf(policy) },
-            }),
-            access
-          )
+          accessBox
         ),
         this._ruleSetting(
           "Downloads",
@@ -1027,6 +1000,20 @@
         this._el("div", { className: "sval-agent-rule-actions" }, remove)
       );
 
+      // Each change draws the editor afresh, so the rules a user opened are
+      // kept, to be drawn open again.
+      const settings = this._advanced(
+        { label: "Change rule", open: view.expanded.has(site) },
+        body
+      );
+      settings.addEventListener("toggle", () => {
+        if (settings.open) {
+          view.expanded.add(site);
+        } else {
+          view.expanded.delete(site);
+        }
+      });
+
       return this._el(
         "sval-row",
         {
@@ -1034,16 +1021,16 @@
           level: nested ? 2 : 1,
           dataset: nested ? { host: site } : {},
         },
-        toggle,
-        body
+        head,
+        settings
       );
     },
 
     /**
      * Whether a site may offer its tools to the agent: Ask, Allowed or
-     * Blocked (site-tools spec §4.1, layer C). A site whose access is Blocked,
-     * by its rule or the agent's default, never loads, so its tools setting
-     * has nothing to act on and can't be changed.
+     * Blocked (site-tools spec §4.1, layer C). A site whose access is
+     * Blocked, by its rule or the agent's default, never loads, so its tools
+     * setting has nothing to act on and can't be changed.
      *
      * @param {string} id The agent's id.
      * @param {object} policy
@@ -1060,16 +1047,14 @@
         title: blocked
           ? `${site} is Blocked, so it never loads and can't offer tools.`
           : "",
-        dataset: { svalKey: `page-tool-site:${id}:${site}`, value },
+        options: [
+          ["", "Ask"],
+          ["allow", "Allowed"],
+          ["deny", "Blocked"],
+        ],
+        value,
+        dataset: { svalKey: `page-tool-site:${id}:${site}` },
       });
-      for (const [option, text] of [
-        ["", "Ask"],
-        ["allow", "Allowed"],
-        ["deny", "Blocked"],
-      ]) {
-        select.append(this._el("option", { value: option }, text));
-      }
-      select.value = value;
       select.addEventListener("change", () => {
         const next = select.value;
         const others =
@@ -1122,6 +1107,43 @@
     },
 
     /**
+     * A sunken box in a rule: its title, any lines under it, and a list.
+     *
+     * @param {string} title
+     * @param {string} name The box's accessible name.
+     * @param {...?Element} children
+     * @returns {Element}
+     */
+    _ruleBox(title, name, ...children) {
+      return this._el(
+        "div",
+        {
+          className: "sval-agent-remembered",
+          role: "group",
+          ariaLabel: name,
+        },
+        this._el("span", { className: "sval-agent-remembered-title" }, title),
+        ...children
+      );
+    },
+
+    /**
+     * A list of a rule's items, each a row whose `name` is the site's own
+     * text, so it is only ever text.
+     *
+     * @param {string} name The list's accessible name.
+     * @param {Element[]} rows
+     * @returns {Element}
+     */
+    _chipList(name, rows) {
+      return this._el(
+        "sval-list",
+        { className: "sval-agent-chips", ariaLabel: name },
+        ...rows
+      );
+    },
+
+    /**
      * The tools remembered on an allowed site, each with Remove. A name comes
      * from the page, so it is only ever text, and `dir="auto"` lets a
      * right-to-left name read in its own direction.
@@ -1133,83 +1155,59 @@
      */
     _rememberedTools(id, policy, site) {
       const names = this._grantsOn(policy, site);
-      const box = this._el(
-        "div",
-        {
-          className: "sval-agent-remembered",
-          role: "group",
-          ariaLabel: `Remembered tools on ${site}`,
-        },
-        this._el(
-          "span",
-          { className: "sval-agent-remembered-title" },
-          names.length
-            ? `Remembered tools · ${names.length}`
-            : "Remembered tools"
-        )
-      );
+      const name = `Remembered tools on ${site}`;
       if (!names.length) {
-        box.append(
+        return this._ruleBox(
+          "Remembered tools",
+          name,
           this._el(
             "span",
-            { className: "sval-agents-note" },
+            { className: "sval-note" },
             "None yet. Sval remembers a tool when you choose Always allow in its prompt. The prompt appears while this agent's Site tools setting is On."
           )
         );
-        return box;
       }
-      // Under Ask every call asks (site-tools spec §4.3).
-      if (lazy.pageToolsSettingOf(policy) === "ask") {
-        box.append(
-          this._el(
-            "span",
-            { className: "sval-agents-note" },
-            "Sval uses these only while this agent's Site tools setting is On."
-          )
-        );
-      }
-      const list = this._el("div", {
-        className: "sval-agent-chips",
-        role: "list",
-      });
-      for (const name of names) {
-        const remove = this._el(
-          "button",
-          {
-            type: "button",
-            className: "sval-agent-chip-remove",
-            ariaLabel: `Remove ${name} from ${site}`,
-            title: "Remove",
-            dataset: { svalKey: `revoke:${id}:${site}:${name}` },
-          },
-          this._glyph("x")
+      const rows = names.map(tool => {
+        const remove = this._removeButton(
+          `Remove ${tool} from ${site}`,
+          `revoke:${id}:${site}:${tool}`,
+          "sval-agent-chip-remove"
         );
         remove.addEventListener("click", () => {
           this._agentView = {
             ...this._agentView,
-            msg: `Forgot ${name} on ${site}. Sval asks next time.`,
+            msg: `Forgot ${tool} on ${site}. Sval asks next time.`,
             said: "forgot-tool",
             undo: null,
           };
-          this._changePolicy(store => store.revokePageTool(id, site, name), {
+          this._changePolicy(store => store.revokePageTool(id, site, tool), {
             keepMessage: true,
           });
         });
-        list.append(
+        return this._el(
+          "sval-row",
+          { className: "sval-agent-chip" },
           this._el(
             "span",
-            { className: "sval-agent-chip", role: "listitem" },
-            this._el(
-              "span",
-              { className: "sval-agent-chip-name", dir: "auto", title: name },
-              name
-            ),
-            remove
-          )
+            { className: "sval-agent-chip-name", dir: "auto", title: tool },
+            tool
+          ),
+          remove
         );
-      }
-      box.append(list);
-      return box;
+      });
+      return this._ruleBox(
+        "Remembered tools",
+        name,
+        // Under Ask every call asks (site-tools spec §4.3).
+        lazy.pageToolsSettingOf(policy) === "ask"
+          ? this._el(
+              "span",
+              { className: "sval-note" },
+              "Sval uses remembered tools only while this agent's Site tools setting is On."
+            )
+          : null,
+        this._chipList(name, rows)
+      );
     },
 
     /**
@@ -1219,18 +1217,12 @@
      * @param {object} policy
      * @param {string} site
      * @param {"downloads"|"uploads"|"console"} kind
-     * @param {string} label The column's name.
+     * @param {string} label The setting's name.
      * @returns {Element}
      */
     _fileSelect(id, policy, site, kind, label) {
       const value = ownFilePermission(policy, kind, site) ?? "";
       const folders = kind === "uploads" ? ownUploadFolders(policy, site) : [];
-      const select = this._el("sval-select", {
-        className: "sval-agent-select sval-agent-file",
-        ariaLabel: `${label} on ${site}`,
-        title: folders.map(f => f.path).join("\n"),
-        dataset: { svalKey: `${kind}:${id}:${site}`, value },
-      });
       // Uploads are allowed only from the folders of files the user saw in
       // an upload alert (agent-control spec §5.2), so Allow is offered here
       // only to show such a grant.
@@ -1248,10 +1240,14 @@
                 : []),
               ["deny", "Deny"],
             ];
-      for (const [option, text] of options) {
-        select.append(this._el("option", { value: option }, text));
-      }
-      select.value = value;
+      const select = this._el("sval-select", {
+        className: "sval-agent-select sval-agent-file",
+        ariaLabel: `${label} on ${site}`,
+        title: folders.map(f => f.path).join("\n"),
+        options,
+        value,
+        dataset: { svalKey: `${kind}:${id}:${site}` },
+      });
       select.addEventListener("change", () => {
         const next = select.value;
         this._changePolicy(store =>
@@ -1285,18 +1281,16 @@
         className: "sval-agent-select sval-agent-file",
         ariaLabel: `Apps on ${site}`,
         title: schemes.join("\n"),
-        dataset: { svalKey: `apps:${id}:${site}`, value },
+        options: [
+          ["", "Ask"],
+          ...(schemes.length
+            ? [["schemes", counted(schemes.length, "app")]]
+            : []),
+          ["deny", "Deny"],
+        ],
+        value,
+        dataset: { svalKey: `apps:${id}:${site}` },
       });
-      for (const [option, text] of [
-        ["", "Ask"],
-        ...(schemes.length
-          ? [["schemes", counted(schemes.length, "app")]]
-          : []),
-        ["deny", "Deny"],
-      ]) {
-        select.append(this._el("option", { value: option }, text));
-      }
-      select.value = value;
       select.addEventListener("change", () => {
         const next = select.value;
         this._changePolicy(store => store.setApps(id, site, next || null));
@@ -1315,59 +1309,38 @@
      * @returns {Element}
      */
     _siteApps(id, site, apps) {
-      const schemes = Object.keys(apps).sort();
-      const list = this._el("div", {
-        className: "sval-agent-chips",
-        role: "list",
-      });
-      for (const scheme of schemes) {
-        const select = this._el("sval-select", {
-          className: "sval-agent-select sval-agent-file sval-agent-chip-select",
-          ariaLabel: `${scheme} links from ${site}`,
-          dataset: {
-            svalKey: `app:${id}:${site}:${scheme}`,
+      const rows = Object.keys(apps)
+        .sort()
+        .map(scheme => {
+          const select = this._el("sval-select", {
+            className:
+              "sval-agent-select sval-agent-file sval-agent-chip-select",
+            ariaLabel: `${scheme} links from ${site}`,
+            options: APP_ANSWERS,
             value: apps[scheme],
-          },
-        });
-        for (const [option, text] of APP_ANSWERS) {
-          select.append(this._el("option", { value: option }, text));
-        }
-        select.value = apps[scheme];
-        select.addEventListener("change", () => {
-          const next = select.value;
-          this._changePolicy(store =>
-            next
-              ? store.setAppPermission(id, site, scheme, next)
-              : store.removeAppPermission(id, site, scheme)
-          );
-        });
-        list.append(
-          this._el(
-            "span",
-            { className: "sval-agent-chip", role: "listitem" },
+            dataset: { svalKey: `app:${id}:${site}:${scheme}` },
+          });
+          select.addEventListener("change", () => {
+            const next = select.value;
+            this._changePolicy(store =>
+              next
+                ? store.setAppPermission(id, site, scheme, next)
+                : store.removeAppPermission(id, site, scheme)
+            );
+          });
+          return this._el(
+            "sval-row",
+            { className: "sval-agent-chip" },
             this._el(
               "span",
               { className: "sval-agent-chip-name", title: scheme },
               scheme
             ),
             select
-          )
-        );
-      }
-      return this._el(
-        "div",
-        {
-          className: "sval-agent-remembered",
-          role: "group",
-          ariaLabel: `Apps on ${site}`,
-        },
-        this._el(
-          "span",
-          { className: "sval-agent-remembered-title" },
-          `Apps · ${schemes.length}`
-        ),
-        list
-      );
+          );
+        });
+      const name = `Apps on ${site}`;
+      return this._ruleBox("Apps", name, this._chipList(name, rows));
     },
 
     /**
@@ -1381,152 +1354,119 @@
      * @returns {Element}
      */
     _uploadFolders(id, policy, site) {
-      const folders = ownUploadFolders(policy, site);
-      const list = this._el("div", {
-        className: "sval-agent-chips",
-        role: "list",
-      });
-      for (const { path, subfolders } of folders) {
-        const remove = this._el(
-          "button",
-          {
-            type: "button",
-            className: "sval-agent-chip-remove",
-            ariaLabel: `Remove ${path} from ${site}`,
-            title: "Remove",
-            dataset: { svalKey: `folder-remove:${id}:${site}:${path}` },
-          },
-          this._glyph("x")
-        );
-        remove.addEventListener("click", () =>
-          this._changePolicy(store =>
-            store.changeUploadFolder(id, site, path, "remove")
-          )
-        );
-        const chip = this._el(
-          "span",
-          {
-            className: "sval-agent-chip",
-            role: "listitem",
-            dataset: { subfolders },
-          },
-          this._el(
-            "span",
-            { className: "sval-agent-chip-name", dir: "auto", title: path },
-            path
-          ),
-          this._el(
-            "span",
-            { className: "sval-agents-note sval-agent-chip-note" },
-            subfolders ? "and folders inside" : "this folder only"
-          )
-        );
-        if (subfolders) {
-          const narrow = this._el(
-            "button",
-            {
-              type: "button",
-              className: "sval-link sval-agent-chip-action",
-              ariaLabel: `Allow only files directly in ${path}`,
-              dataset: { svalKey: `folder-narrow:${id}:${site}:${path}` },
-            },
-            "This folder only"
+      const rows = ownUploadFolders(policy, site).map(
+        ({ path, subfolders }) => {
+          const remove = this._removeButton(
+            `Remove ${path} from ${site}`,
+            `folder-remove:${id}:${site}:${path}`,
+            "sval-agent-chip-remove"
           );
-          narrow.addEventListener("click", () =>
+          remove.addEventListener("click", () =>
             this._changePolicy(store =>
-              store.changeUploadFolder(id, site, path, "narrow")
+              store.changeUploadFolder(id, site, path, "remove")
             )
           );
-          chip.append(narrow);
+          let narrow = null;
+          if (subfolders) {
+            narrow = this._el(
+              "sval-button",
+              {
+                className: "sval-agent-chip-action",
+                type: "quiet",
+                size: "small",
+                ariaLabel: `Allow only files directly in ${path}`,
+                dataset: { svalKey: `folder-narrow:${id}:${site}:${path}` },
+              },
+              "This folder only"
+            );
+            narrow.addEventListener("click", () =>
+              this._changePolicy(store =>
+                store.changeUploadFolder(id, site, path, "narrow")
+              )
+            );
+          }
+          return this._el(
+            "sval-row",
+            { className: "sval-agent-chip", dataset: { subfolders } },
+            this._el(
+              "span",
+              { className: "sval-agent-chip-name", dir: "auto", title: path },
+              path
+            ),
+            this._el(
+              "span",
+              { className: "sval-note sval-agent-chip-note" },
+              subfolders ? "and folders inside" : "this folder only"
+            ),
+            narrow,
+            remove
+          );
         }
-        chip.append(remove);
-        list.append(chip);
-      }
-      return this._el(
-        "div",
-        {
-          className: "sval-agent-remembered",
-          role: "group",
-          ariaLabel: `Upload folders on ${site}`,
-        },
-        this._el(
-          "span",
-          { className: "sval-agent-remembered-title" },
-          `Upload folders · ${folders.length}`
-        ),
-        list
       );
+      const name = `Upload folders on ${site}`;
+      return this._ruleBox("Upload folders", name, this._chipList(name, rows));
     },
 
     /**
-     * The row that adds a site rule: what the user types is read as a site
-     * (`siteOfEntry`), and the line under it says what the rule will cover.
-     * A host that offers a choice of scope (`scopeOfHost`) shows a select of
-     * the host and its whole site, starting at the host (host-scoped rules
-     * spec §3). Typing redraws only that line, the select and the Add
-     * button.
+     * The row that adds a site rule (`_addRow`): what the user types is read
+     * as a site (`siteOfEntry`), and the line under it says what the rule
+     * will cover. A host that offers a choice of scope (`scopeOfHost`) shows
+     * a select of the host and its whole site, starting at the host
+     * (host-scoped rules spec §3). A site that has a rule already offers a
+     * way to show it. The row's `data-reading` and `data-site` say what it
+     * read.
      *
      * @param {string} id The agent's id.
      * @param {object} policy
      * @param {string[]} sites The sites the policy has a rule for.
-     * @returns {Element}
+     * @returns {Element[]} The row, and the way to a rule it names.
      */
-    _addRow(id, policy, sites) {
+    _ruleAddRow(id, policy, sites) {
       const adding = this._agentView.adding;
-      const input = this._el("sval-field", {
-        size: "compact",
-        mono: true,
-        className: "sval-agent-add-input",
-        id: `sval-agent-add-input-${id}`,
-        placeholder: "ebay.co.uk",
-        spellcheck: false,
-        value: adding.text,
-        dataset: { svalKey: `adding:${id}` },
-      });
       const level = this._el("sval-select", {
         className: "sval-agent-select",
         ariaLabel: "Level for the new site",
+        options: RULE_LEVELS,
+        value: adding.level,
         dataset: { svalKey: `adding-level:${id}` },
       });
-      for (const [value, { label }] of Object.entries(AGENT_LEVELS)) {
-        if (value !== "ask") {
-          level.append(this._el("option", { value }, label));
-        }
-      }
-      level.value = adding.level;
+      level.addEventListener("change", () => {
+        this._agentView.adding = {
+          ...this._agentView.adding,
+          level: level.value,
+        };
+      });
       const scopeSelect = this._el("sval-select", {
         className: "sval-agent-select sval-agent-add-scope",
         ariaLabel: "Applies to",
         dataset: { svalKey: `adding-scope:${id}` },
       });
-      const confirm = this._el(
+      // The rule the typed site already has, shown under the row.
+      let named = null;
+      const show = this._el(
         "sval-button",
         {
-          type: "primary",
-          className: "sval-agent-small",
-          dataset: { svalKey: `adding-add:${id}` },
+          type: "quiet",
+          size: "small",
+          hidden: true,
+          dataset: { svalKey: `show:${id}` },
         },
-        "Add"
+        "Show the rule"
       );
-      const cancel = this._el(
-        "sval-button",
-        {
-          className: "sval-agent-small",
-          dataset: { svalKey: `adding-cancel:${id}` },
-        },
-        "Cancel"
-      );
-      const preview = this._el("div", {
-        className: "sval-agent-preview",
-        id: `sval-agent-add-preview-${id}`,
-        ariaLive: "polite",
+      show.addEventListener("click", () => {
+        this._agentView = {
+          ...this._agentView,
+          adding: null,
+          q: named ?? "",
+          filt: "all",
+        };
+        this._redrawAgents();
       });
-      input.setAttribute("aria-describedby", preview.id);
 
       // The name the rule is saved under: the host, or its site where the
       // host offers no choice or the select picks the site.
-      const reading = () => {
-        const read = lazy.siteOfEntry(this._agentView.adding?.text ?? "");
+      const reading = text => {
+        const read = lazy.siteOfEntry(text);
         const scope = read.host ? lazy.scopeOfHost(read.host) : null;
         const choice = !!scope?.choice;
         const name =
@@ -1534,51 +1474,44 @@
             ? scope.host
             : (read.site ?? null);
         const exists = !!name && sites.includes(name);
-        return { read, scope, choice, name, exists, can: !!name && !exists };
+        return { read, scope, choice, name, exists };
       };
-      const describe = () => {
-        const { read, scope, choice, name, exists, can } = reading();
+      let row = null;
+      const describe = text => {
+        const { read, scope, choice, name, exists } = reading(text);
         scopeSelect.hidden = !choice;
         if (choice) {
-          scopeSelect.replaceChildren(
-            this._el("option", { value: "host" }, scope.host),
-            this._el("option", { value: "site" }, `All of ${scope.site}`)
-          );
+          scopeSelect.options = [
+            ["host", scope.host],
+            ["site", `All of ${scope.site}`],
+          ];
           scopeSelect.value =
             this._agentView.adding?.scope === "site" ? "site" : "host";
         }
-        confirm.disabled = !can;
-        input.error =
-          read.error && read.error !== "empty"
-            ? "Enter a site like ebay.co.uk, or paste an address."
-            : "";
-        preview.textContent = "";
-        preview.dataset.tone =
-          read.error && read.error !== "empty" ? "problem" : "";
-        preview.dataset.site = name ?? "";
-        let words;
+        named = exists ? name : null;
+        show.hidden = !exists;
+        let state;
+        let words = "";
         if (read.error === "empty") {
-          preview.dataset.tone = "quiet";
-          preview.dataset.reading = "empty";
+          state = "empty";
           words = "Type a site, or paste an address from the agent's tab.";
         } else if (read.error) {
           // The field shows what is wrong.
-          preview.dataset.reading = "invalid";
-          words = "";
+          state = "invalid";
         } else if (exists) {
-          preview.dataset.reading = "exists";
+          state = "exists";
           const held = policy.sites?.[name];
           words = `${name} already has a rule${
             held ? `: ${AGENT_LEVELS[held].label}.` : "."
           }`;
         } else if (name !== read.site) {
-          preview.dataset.reading = "host";
+          state = "host";
           words = `The rule covers ${name} and every address under it.`;
         } else if (read.suffix) {
-          preview.dataset.reading = "suffix";
+          state = "suffix";
           words = `The rule covers only ${read.site}. Each site under it, like example.${read.site}, has its own rules.`;
         } else {
-          preview.dataset.reading = "site";
+          state = "site";
           const part =
             read.host !== read.site
               ? `${read.host} is part of ${read.site}. `
@@ -1593,111 +1526,67 @@
             choice ? `, unless an address has its own rule` : ""
           }.`;
         }
-        preview.append(this._el("span", {}, words));
-        if (exists) {
-          const show = this._el(
-            "button",
-            {
-              type: "button",
-              className: "sval-link",
-              dataset: { svalKey: `show:${id}` },
-            },
-            "Show it"
-          );
-          show.addEventListener("click", () => {
-            this._agentView = {
-              ...this._agentView,
-              adding: null,
-              q: name,
-              filt: "all",
-            };
-            this._redrawAgents();
-          });
-          preview.append(show);
+        if (row) {
+          row.dataset.reading = state;
+          row.dataset.site = name ?? "";
         }
-      };
-      const add = () => {
-        const { name, can } = reading();
-        if (!can) {
-          return;
-        }
-        const chosen = level.value;
-        const recent = this._agentView.recent;
-        recent.set(id, [
-          name,
-          ...(recent.get(id) ?? []).filter(s => s !== name),
-        ]);
-        this._agentView = {
-          ...this._agentView,
-          adding: null,
-          q: "",
-          filt: "all",
-          msg: `Added ${name}.`,
-          said: "added",
-          undo: null,
+        return {
+          can: !!name && !exists,
+          error:
+            read.error && read.error !== "empty"
+              ? "Enter a site like ebay.co.uk, or paste an address."
+              : "",
+          words,
         };
-        this._changePolicy(store => store.setSiteLevel(id, name, chosen), {
-          keepMessage: true,
-        });
       };
-      const close = () => {
-        this._agentView = { ...this._agentView, adding: null };
-        this._redrawAgents();
-      };
-
-      input.addEventListener("input", () => {
-        this._agentView.adding = {
-          ...this._agentView.adding,
-          text: input.value,
-        };
-        describe();
-      });
-      input.addEventListener("keydown", event => {
-        if (event.key === "Enter") {
-          event.preventDefault();
-          add();
-        } else if (event.key === "Escape") {
-          event.preventDefault();
-          event.stopPropagation();
-          close();
-        }
-      });
-      level.addEventListener("change", () => {
-        this._agentView.adding = {
-          ...this._agentView.adding,
-          level: level.value,
-        };
-      });
       scopeSelect.addEventListener("change", () => {
         this._agentView.adding = {
           ...this._agentView.adding,
           scope: scopeSelect.value,
         };
-        describe();
+        row.describe();
       });
-      confirm.addEventListener("click", add);
-      cancel.addEventListener("click", close);
-      describe();
 
-      return this._el(
-        "div",
-        {
-          className: "sval-agent-adding",
-          role: "group",
-          ariaLabel: "Add a site rule",
+      row = this._addRow({
+        id: `sval-agent-add-input-${id}`,
+        key: `adding:${id}`,
+        label: "Site or address",
+        name: "Add a site rule",
+        placeholder: "ebay.co.uk",
+        text: adding.text,
+        inputs: [scopeSelect, level],
+        read: describe,
+        onInput: text => {
+          this._agentView.adding = { ...this._agentView.adding, text };
         },
-        this._fieldLabel(input, "Site or address"),
-        this._el(
-          "div",
-          { className: "sval-agent-adding-row" },
-          input,
-          scopeSelect,
-          level,
-          confirm,
-          cancel
-        ),
-        preview
-      );
+        onAdd: text => {
+          const { name } = reading(text);
+          const recent = this._agentView.recent;
+          recent.set(id, [
+            name,
+            ...(recent.get(id) ?? []).filter(s => s !== name),
+          ]);
+          this._agentView = {
+            ...this._agentView,
+            adding: null,
+            q: "",
+            filt: "all",
+            msg: `Added ${name}.`,
+            said: "added",
+            undo: null,
+          };
+          this._changePolicy(
+            store => store.setSiteLevel(id, name, level.value),
+            { keepMessage: true }
+          );
+        },
+        onCancel: () => {
+          this._agentView = { ...this._agentView, adding: null };
+          this._redrawAgents();
+        },
+      });
+      row.describe();
+      return [row, show];
     },
 
     /**
@@ -1785,5 +1674,5 @@
     },
   };
 
-  Object.assign(window.SvalSettings, SvalAgentPolicySettings);
+  Object.assign(window.SvalAgentsSettings, SvalAgentPolicySettings);
 }

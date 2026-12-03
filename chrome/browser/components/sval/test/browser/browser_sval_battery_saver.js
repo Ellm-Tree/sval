@@ -268,28 +268,21 @@ add_task(async function the_popover_links_to_the_setting() {
     .getElementById(PANEL_ID)
     .querySelector('[data-action="settings"]')
     .click();
-  const settingsTab = () =>
-    [...gBrowser.tabs].find(t =>
-      t.linkedBrowser.currentURI?.spec.startsWith("about:preferences")
-    );
-  await TestUtils.waitForCondition(
-    () => settingsTab()?.linkedBrowser.contentWindow?.SvalSettings?._els,
-    "Settings opens with Sval's panes"
+  const tab = expectOpened(
+    await TestUtils.waitForCondition(
+      () =>
+        [...gBrowser.tabs].find(t =>
+          SvalSettingsTestUtils.isSettingsURL(t.linkedBrowser.currentURI?.spec)
+        ),
+      "Settings opens"
+    )
   );
-  const tab = expectOpened(settingsTab());
-  const page = tab.linkedBrowser.contentWindow;
-  await TestUtils.waitForCondition(
-    () =>
-      page.document
-        .querySelector(
-          '[data-category="paneSync"] setting-group[groupid="svalBatterySaver"]'
-        )
-        ?.checkVisibility(),
-    "General shows Battery Saver"
-  );
-  const choice = page.document.querySelector(
-    "#setting-control-svalBatterySaverMode sval-choice"
-  );
+  const view = await SvalSettingsTestUtils.ready(tab);
+  await TestUtils.waitForCondition(() => {
+    const section = view.section("svalBatterySaver");
+    return section?.checkVisibility() && view.paneOf(section) === "general";
+  }, "General shows Battery Saver");
+  const choice = view.setting("svalBatterySaverMode");
   await TestUtils.waitForCondition(
     () => choice?.value === "unplugged",
     "the choice reads the mode"
@@ -306,7 +299,7 @@ add_task(async function the_popover_links_to_the_setting() {
   );
   const acc = await accessibleOf(fieldInner(choice));
   Assert.equal(acc.name, "Turn on Battery Saver", "the group is named");
-  EventUtils.synthesizeKey("KEY_ArrowDown", {}, page);
+  EventUtils.synthesizeKey("KEY_ArrowDown", {}, view.window);
   Assert.equal(
     Services.prefs.getStringPref(MODE_PREF),
     "always",

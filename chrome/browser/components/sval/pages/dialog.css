@@ -87,6 +87,53 @@
   richlistbox {
     padding: 8px 12px;
   }
+
+  /* A text field wears Sval's field. `in-content/common.css` fills one with
+     `--background-color-box`, which is clear in a dialog, and clears its
+     edge while it has focus, so a focused field, such as the address in the
+     Exceptions dialogs, has nothing drawn. */
+  input:is([type="email"], [type="number"], [type="password"], [type="search"], [type="tel"], [type="text"], [type="url"]) {
+    box-sizing: border-box;
+    min-height: var(--sval-field-height);
+    padding-inline: var(--sval-field-padding-inline);
+    border: 1px solid var(--sval-field-border);
+    border-radius: 999px;
+    background-color: var(--sval-field-fill);
+    color: var(--sval-field-ink);
+    font-size: var(--sval-field-font-size);
+
+    &::placeholder {
+      color: var(--sval-field-placeholder);
+    }
+
+    &:focus {
+      border-color: var(--sval-field-focus-border);
+      outline: none;
+      box-shadow: var(--sval-field-focus-shadow);
+    }
+  }
+}
+
+/* A dialog's content fills the card and keeps 4px of room for a focus ring
+   at its edge. `SubDialog.resizeVertically` marks the content `doScroll`
+   when the dialog is taller than the window, and it then scrolls inside the
+   card. A dialog that lays out in a `.contentPane` gets the same. A tree
+   takes its height from its rows, which it draws itself, so one with no
+   height of its own would show no rows. */
+.contentPane,
+dialog::part(content-box) {
+  flex: 1;
+  padding: 4px;
+}
+
+.contentPane.doScroll,
+dialog.doScroll::part(content-box) {
+  overflow-y: auto;
+  contain: size;
+}
+
+tree {
+  min-height: 15em;
 }
 
 :root[dialogroot],
@@ -107,8 +154,7 @@ dialog::part(dialog-button) {
 /* The card's type, padding and title, as `sval-dialog.css` sets them on
    Sval's own card. The dialog's box draws no title bar, so the window's
    title heads the card. The `<dialog>` stays clear: an opaque one covers the
-   root's rounded edge. Its content box keeps the 4px Firefox gives it for
-   focus rings (`preferences/dialog.css`), which the padding here makes up. */
+   root's rounded edge. */
 :root[dialogroot] {
   font-size: 14px;
   line-height: 1.5;
@@ -120,7 +166,10 @@ dialog::part(dialog-button) {
     color: var(--sval-dialog-text);
   }
 
-  > dialog {
+  /* The `:is()` gives the rule an id's weight, so a dialog's own rule on
+     its id, such as certManager.css's `#certmanager { padding: 0 }`, keeps
+     no part of the dialog from the card's inset. */
+  > dialog:is(dialog, #sval-dialog-inset) {
     padding: 4px 20px 20px;
     background: none;
   }

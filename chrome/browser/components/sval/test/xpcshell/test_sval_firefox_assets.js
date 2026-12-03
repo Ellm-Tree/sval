@@ -24,7 +24,6 @@ const OVERRIDES = {
   "chrome://browser/skin/trustpanel-graphic-enabled.svg": `${SVAL}illustrations/trustpanel-shield-check.svg`,
   "chrome://browser/skin/trustpanel-graphic-disabled.svg": `${SVAL}illustrations/trustpanel-shield-x.svg`,
   "chrome://browser/skin/trustpanel-graphic-warning.svg": `${SVAL}illustrations/trustpanel-shield-alert.svg`,
-  "chrome://browser/skin/preferences/fox-ai.svg": `${SVAL}illustrations/sparkles.svg`,
   "chrome://mozapps/skin/extensions/line.svg": `${SVAL}firefox-icons/badge-check-16x16.svg`,
   "chrome://browser/content/firefoxview/history-empty.svg": `${SVAL}illustrations/history.svg`,
   "chrome://global/skin/illustrations/kit-concerned.svg": APP_ICON,

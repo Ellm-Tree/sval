@@ -1,0 +1,44 @@
+Sval: a tab's dialog fits the page it opens over
+
+SubDialog.resizeVertically lets a dialog's frame grow to the window's
+height before its content scrolls. A dialog opened over a tab, as
+Settings opens Firefox's dialogs, stands over the tab's page, which the
+window's chrome makes shorter, so a dialog taller than the page ran past
+its bottom with its buttons out of sight. For a tab's dialog stack, the
+room is the stack's height inside the overlay's padding.
+
+diff --git a/toolkit/modules/SubDialog.sys.mjs b/toolkit/modules/SubDialog.sys.mjs
+index 706fa57c84..52fe5c89e1 100644
+--- a/toolkit/modules/SubDialog.sys.mjs
++++ b/toolkit/modules/SubDialog.sys.mjs
+@@ -629,7 +629,21 @@ SubDialog.prototype = {
+     // Now check if the frame height we calculated is possible at this window size,
+     // accounting for titlebar, padding/border and some spacing.
+     let frameOverhead = frameSizeDifference + titleBarHeight;
+-    let maxHeight = this._window.innerHeight - frameOverhead;
++    // Sval: a tab's dialog stack covers the tab's page (`TabDialogBox`),
++    // which is shorter than the window, so its room is the stack's, inside
++    // the overlay's padding.
++    let room = this._window.innerHeight;
++    let stack = this._overlay.parentElement;
++    if (stack?.classList.contains("tab-prompt-dialog") && stack.clientHeight) {
++      let overlayStyle = this._window.getComputedStyle(this._overlay);
++      room = Math.min(
++        room,
++        stack.clientHeight -
++          parseFloat(overlayStyle.paddingTop) -
++          parseFloat(overlayStyle.paddingBottom)
++      );
++    }
++    let maxHeight = room - frameOverhead;
+     // Do this with a frame height in pixels...
+     if (!frameHeight.endsWith("px")) {
+       console.error(
+@@ -662,6 +676,7 @@ SubDialog.prototype = {
+     this._overlay.style.setProperty("--subdialog-inner-height", frameHeight);
+     this._frame.style.height = `min(
+       calc(100vh - ${frameOverhead}px),
++      ${room - frameOverhead}px,
+       var(--subdialog-inner-height, ${frameHeight})
+     )`;
+     this._box.style.minHeight = `calc(

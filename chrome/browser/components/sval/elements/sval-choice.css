@@ -10,7 +10,8 @@
  *   --sval-choice-gap             between options in `cards` (6px) and
  *                                 `list` (8px)
  *   --sval-choice-columns         the columns of `cards` and `list`
- *                                 (one, as wide as the group)
+ *                                 (one, as wide as the group), and of
+ *                                 `tiles` (as many as fit, at least 7em)
  *   --sval-choice-track-width     the `segments` track's width (as wide as
  *                                 its segments, which are as wide as the
  *                                 widest)
@@ -37,6 +38,19 @@
 
 :host([look="cards"]) #control {
   gap: var(--sval-choice-gap, 6px);
+}
+
+/* Cards side by side, each with its picture on a line of its own over
+   its radio and label. */
+:host([look="tiles"]) {
+  --sval-choice-option-wrap: wrap;
+  --sval-choice-preview-order: -1;
+  --sval-choice-preview-basis: 100%;
+  --sval-choice-align: center;
+}
+
+:host([look="tiles"]) #control {
+  grid-template-columns: var(--sval-choice-columns, repeat(auto-fit, minmax(min(100%, 7em), 1fr)));
 }
 
 /* One track of equal segments. */

@@ -53,7 +53,7 @@ function holdUpdate() {
 
 async function openExtensionPage() {
   const ui = await openPane(
-    "svalExtensions",
+    "extensions",
     ({ byId }) =>
       byId("sval-extensions-list").querySelector(`[data-extension-id="${ID}"]`),
     "the extension is listed"
@@ -77,15 +77,16 @@ add_task(async function test_wait_setting_writes_pref() {
   await SpecialPowers.pushPrefEnv({ set: [[WAIT_PREF, 7]] });
   atTaskEnd(() => SpecialPowers.popPrefEnv());
   const ui = await openPane(
-    "svalExtensions",
-    ({ page }) =>
-      page.document.querySelector(
-        'setting-group[groupid="svalExtensionUpdates"] sval-field'
-      ),
+    "extensions",
+    ({ view }) => view.setting("svalExtensionUpdateWait"),
     "the update wait shows"
   );
-  const field = ui.page.document.querySelector(
-    'setting-group[groupid="svalExtensionUpdates"] sval-field'
+  const field = ui.view.setting("svalExtensionUpdateWait");
+  Assert.equal(field.localName, "sval-field", "a field of Sval's");
+  Assert.equal(
+    ui.view.sectionOf(field),
+    "svalExtensionUpdates",
+    "in the update settings"
   );
   await fieldDrawn(field);
   Assert.equal(field.value, "7", "the field shows the set days");
@@ -93,7 +94,7 @@ add_task(async function test_wait_setting_writes_pref() {
   const acc = await accessibleOf(fieldInner(field));
   Assert.equal(
     acc.name,
-    field.shadowRoot.getElementById("label").textContent,
+    ui.view.settingLabel("svalExtensionUpdateWait").textContent,
     "which its label names"
   );
   await typeInto(field, "3");

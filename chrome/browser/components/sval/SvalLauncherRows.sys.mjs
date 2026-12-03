@@ -13,17 +13,10 @@
  * Where a modifier takes a row is `SvalLauncherEnter.whereFor`'s answer, so
  * the line never offers a split where Enter would open a tab.
  *
- * The address bar's view draws its rows itself, so `launcher-rows.patch`
- * hands them here once it has laid them out ({@link
- * SvalLauncherRows.updateRows}) and when the selection moves ({@link
- * SvalLauncherRows.updateSelection}). Home's page draws the same parts from
- * what `SvalHomeSearchParent` sends it. `sval-launcher-rows.css` styles the
- * parts in both.
- *
- * The view's rows are flat children of its listbox, with a heading drawn on
- * the first row of a section. For a screen reader the section is a group
- * named by that heading: the first row is the group, and it owns the
- * options of the rows under the same heading (`aria-owns`).
+ * The address bar's list (`SvalLauncherView`) draws a row's parts from
+ * {@link describeRow} and the line under it from {@link footFor}, and Home's
+ * page draws the same parts from what `SvalHomeSearchParent` sends it.
+ * `sval-launcher-rows.css` styles the parts in both.
  */
 
 import { AppConstants } from "resource://gre/modules/AppConstants.sys.mjs";
@@ -39,16 +32,12 @@ import { htmlElement } from "moz-src:///browser/components/sval/SvalDom.sys.mjs"
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
   SvalColor: "moz-src:///browser/components/sval/SvalColor.sys.mjs",
-  SvalLog: "moz-src:///browser/components/sval/SvalLog.sys.mjs",
-  describeError: "moz-src:///browser/components/sval/SvalLog.sys.mjs",
   COMMANDS_PROVIDER:
     "moz-src:///browser/components/sval/SvalLauncherCommands.sys.mjs",
   FAVORITES_PROVIDER:
     "moz-src:///browser/components/sval/SvalFavoritesProvider.sys.mjs",
   PINS_GROUP:
     "moz-src:///browser/components/sval/SvalFavoritesProvider.sys.mjs",
-  SvalLauncherCommands:
-    "moz-src:///browser/components/sval/SvalLauncherCommands.sys.mjs",
   SvalLauncherEnter:
     "moz-src:///browser/components/sval/SvalLauncherEnter.sys.mjs",
   SearchService: "moz-src:///toolkit/components/search/SearchService.sys.mjs",
@@ -411,7 +400,7 @@ export function meaningIds(described) {
     .map(item => item.l10nId);
 }
 
-// ------------------------------------------------------------ the view
+// ------------------------------------------------------------ the parts
 
 /**
  * Draws one item of the foot, or a chip's or hint's key cap, into `parent`.
@@ -456,139 +445,6 @@ export function drawFoot(line, items) {
   line.replaceChildren();
   for (const item of items) {
     appendFootItem(line, item);
-  }
-}
-
-/**
- * The rows' parts drawn here, by row, with the result they were drawn for.
- *
- * @type {WeakMap<Element, {result: object, end: Element}>}
- */
-const drawn = new WeakMap();
-
-/**
- * The parts a row of the view shows at its end: its chip, mark and hint,
- * and how its option is named, for the row's result.
- *
- * @param {Element} item A `.urlbarView-row`.
- * @param {Window} win
- */
-function drawRow(item, win) {
-  const { result } = item;
-  const inner = item._content;
-  const known = drawn.get(item);
-  if (known?.result === result && inner?.contains(known.end)) {
-    return;
-  }
-  known?.end.remove();
-  const doc = item.ownerDocument;
-  const described = describeRow(result, win);
-  item.toggleAttribute("sval-tab", !!result.payload.svalNodeId);
-  for (const name of ["sval-kind", "sval-icon", "sval-swatch"]) {
-    item.removeAttribute(name);
-  }
-  item.style.removeProperty("--sval-row-icon");
-  paintColor(item, null);
-  if (result.type !== UrlbarUtils.RESULT_TYPE.DYNAMIC) {
-    for (const name of [
-      "aria-description",
-      "aria-keyshortcuts",
-      "aria-label",
-      "data-l10n-id",
-      "data-l10n-args",
-    ]) {
-      inner.removeAttribute(name);
-    }
-  }
-  if (!described) {
-    drawn.delete(item);
-    return;
-  }
-  item.setAttribute("sval-kind", described.kind);
-  if (described.icon) {
-    item.setAttribute("sval-icon", described.icon);
-    item.style.setProperty(
-      "--sval-row-icon",
-      `var(--sval-icon-${described.icon})`
-    );
-  }
-  if (described.swatch !== null) {
-    item.setAttribute("sval-swatch", "");
-    if (described.swatch) {
-      paintColor(item, described.swatch);
-    }
-  }
-  if (described.kind === "split-choice") {
-    // The tab's favicon, found as its row in the panel finds it.
-    win.SvalPanel?.fillTabIcon(
-      item.querySelector(".urlbarView-favicon"),
-      result.payload.choiceId,
-      result.payload.choiceUrl
-    );
-  }
-
-  const end = htmlElement(doc, "span", { className: "sval-launcher-end" });
-  end.setAttribute("aria-hidden", "true");
-  if (described.chip) {
-    end.append(chipElement(doc, described.chip));
-  }
-  if (described.mark) {
-    const mark = htmlElement(doc, "span", { className: "sval-mark" });
-    mark.dataset.mark = described.mark;
-    end.append(mark);
-  }
-  const hint = htmlElement(doc, "span", { className: "sval-launcher-hint" });
-  const verb = htmlElement(doc, "span", {
-    className: "sval-launcher-hint-verb",
-  });
-  doc.l10n.setAttributes(verb, described.hint.id, described.hint.args);
-  const cap = htmlElement(doc, "kbd", { className: "sval-keycap" });
-  cap.textContent = keycap(ENTER);
-  hint.append(verb, cap);
-  end.append(hint);
-  inner.append(end);
-  drawn.set(item, { result, end });
-
-  if (result.type !== UrlbarUtils.RESULT_TYPE.DYNAMIC) {
-    nameRow(item, result, described).catch(err =>
-      lazy.SvalLog.error(`naming a row failed: ${lazy.describeError(err)}`)
-    );
-  }
-}
-
-/**
- * Names a row's option for a screen reader ({@link accessOf}): an open tab
- * with its workspace (launcher spec §7), and every row with the keys the
- * foot shows for it, once their words are in, if the row still shows the
- * same result. A command's row names its own key (`SvalLauncherCommands`).
- *
- * @param {Element} item
- * @param {UrlbarResult} result
- * @param {object} described
- */
-async function nameRow(item, result, described) {
-  const doc = item.ownerDocument;
-  const ids = meaningIds(described);
-  const meanings = ids.length
-    ? await doc.l10n.formatValues(ids.map(id => ({ id })))
-    : [];
-  if (drawn.get(item)?.result !== result) {
-    return;
-  }
-  const inner = item._content;
-  const { keyshortcuts, description } = accessOf(described, meanings);
-  if (keyshortcuts) {
-    inner.setAttribute("aria-keyshortcuts", keyshortcuts);
-  }
-  if (described.name) {
-    // Fluent writes the description too: it takes away an attribute it may
-    // write that a translation leaves out (`L10nOverlays`).
-    doc.l10n.setAttributes(inner, described.name.id, {
-      ...described.name.args,
-      description: description ?? "",
-    });
-  } else if (description) {
-    inner.setAttribute("aria-description", description);
   }
 }
 
@@ -654,147 +510,3 @@ export function chipElement(doc, chip) {
   el.append(name);
   return el;
 }
-
-/**
- * Exposes each section as a group named by its heading: the row that shows
- * the heading is the group, and owns the options of the rows after it up to
- * the next heading. Rows before the first heading, the top area, are in no
- * group.
- *
- * @param {Element} rows The view's `.urlbarView-results`.
- */
-function groupRows(rows) {
-  let group = null;
-  const close = () => {
-    if (group) {
-      group.row.setAttribute("aria-owns", group.owned.join(" "));
-    }
-  };
-  for (const item of rows.children) {
-    const visible =
-      !item.hasAttribute("hidden") && item.style.display !== "none";
-    const label = item._content?.querySelector(
-      ":scope > .urlbarView-group-aria-label"
-    );
-    if (visible && label) {
-      close();
-      // Hidden, so the first option does not say the heading again.
-      label.setAttribute("aria-hidden", "true");
-      item.setAttribute("role", "group");
-      nameGroup(item);
-      group = { row: item, owned: [] };
-      continue;
-    }
-    item.setAttribute("role", "presentation");
-    item.removeAttribute("aria-label");
-    item.removeAttribute("aria-owns");
-    if (visible && group && item._content?.id) {
-      group.owned.push(item._content.id);
-    }
-  }
-  close();
-}
-
-/** The rows whose heading's words this module follows. */
-const headed = new WeakSet();
-
-/**
- * Names a section's group by its heading's words, which the view writes
- * into the row's `label` once they are translated (`UrlbarView`'s
- * `L10nCache`), maybe after the row is laid out. Gecko names nothing by an
- * `aria-labelledby` that points at the view's hidden `aria-label` span.
- *
- * @param {Element} item A row that is a group.
- */
-function nameGroup(item) {
-  const copy = () => {
-    const words = item.getAttribute("label");
-    if (
-      item.getAttribute("role") === "group" &&
-      words &&
-      item.getAttribute("aria-label") !== words
-    ) {
-      item.setAttribute("aria-label", words);
-    }
-  };
-  copy();
-  if (!headed.has(item)) {
-    headed.add(item);
-    // Fluent, translating the row's heading, takes away an `aria-label` its
-    // message does not hold (`L10nOverlays`), so the name is written again.
-    new item.documentGlobal.MutationObserver(copy).observe(item, {
-      attributes: true,
-      attributeFilter: ["label", "aria-label"],
-    });
-  }
-}
-
-/**
- * The line under the view's rows, made after `.urlbarView-results`, outside
- * the part that scrolls.
- *
- * @param {Element} rows
- * @returns {Element}
- */
-function footOf(rows) {
-  let line = rows.parentNode.querySelector(":scope > .sval-launcher-foot");
-  if (!line) {
-    line = htmlElement(rows.ownerDocument, "div", {
-      className: "sval-launcher-foot",
-    });
-    line.setAttribute("aria-hidden", "true");
-    rows.after(line);
-  }
-  return line;
-}
-
-export const SvalLauncherRows = {
-  /**
-   * After the address bar's view lays out its rows
-   * (`UrlbarView#updateIndices`): each row's parts and name, and the
-   * sections' groups. Home's and the search bar's fields keep theirs.
-   *
-   * @param {object} input The view's `UrlbarInput`.
-   * @param {Element} rows The view's `.urlbarView-results`.
-   */
-  updateRows(input, rows) {
-    if (input.sapName !== "urlbar") {
-      return;
-    }
-    for (const item of rows.children) {
-      if (item.result) {
-        drawRow(item, input.window);
-      }
-    }
-    groupRows(rows);
-    this.updateSelection(input, rows);
-  },
-
-  /**
-   * After the selection moves in the address bar's view
-   * (`UrlbarView#selectElement`): the line under the rows follows it, and
-   * the selected row scrolls into the list's view, which scrolls when its
-   * rows outgrow it (`sval-launcher-rows.css`).
-   *
-   * @param {object} input
-   * @param {Element} rows
-   */
-  updateSelection(input, rows) {
-    if (input.sapName !== "urlbar") {
-      return;
-    }
-    const selected = rows.querySelector(
-      ":scope > .urlbarView-row:is([selected], [descendant-selected])"
-    );
-    const described = selected?.result
-      ? describeRow(selected.result, input.window)
-      : null;
-    drawFoot(
-      footOf(rows),
-      footFor(described, {
-        choosing: !!lazy.SvalLauncherCommands.providersFor(input),
-      })
-    );
-    selected?.scrollIntoView({ block: "nearest" });
-  },
-};

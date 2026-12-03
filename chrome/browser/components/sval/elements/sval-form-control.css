@@ -3,8 +3,8 @@
 
 /*
  * What Sval's form elements (`sval-form-control.mjs`) share: the host's box,
- * the label and description an element draws for itself, and the error
- * line under its control. Every value a surface may change is a
+ * the label an element draws for itself, and the error line under its
+ * control. Every value a surface may change is a
  * `--sval-field-*` token, read with the colour roles (`sval-roles.css`) as
  * the fallback.
  *
@@ -12,8 +12,6 @@
  *   --sval-field-label-ink      a drawn label's ink (--sval-ink)
  *   --sval-field-label-size     its size (the surroundings')
  *   --sval-field-label-weight   its weight (the surroundings')
- *   --sval-field-description-ink   the line under it (--sval-ink-muted)
- *   --sval-field-description-size  its size (the surroundings')
  *   --sval-field-error-ink      the error's ink (--sval-problem)
  *   --sval-field-error-size     its size (13px)
  */
@@ -35,8 +33,8 @@
   display: contents;
 }
 
-/* Drawn with its own label, as `setting-control` renders it, the element
-   takes its row's whole width: the label and its line, then the control. */
+/* Drawn with its own label, the element takes its row's whole width: the
+   label, then the control. */
 :host(:state(labelled)) {
   display: flex;
 }
@@ -48,25 +46,13 @@
   gap: 4px;
 }
 
-.words {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-
 #label {
   color: var(--sval-field-label-ink, var(--sval-ink));
   font-size: var(--sval-field-label-size, inherit);
   font-weight: var(--sval-field-label-weight, inherit);
 }
 
-#description {
-  color: var(--sval-field-description-ink, var(--sval-ink-muted));
-  font-size: var(--sval-field-description-size, inherit);
-}
-
-:host(:is([disabled], :disabled)) .words {
+:host(:is([disabled], :disabled)) #label {
   opacity: var(--sval-field-disabled-opacity, 0.5);
 }
 
@@ -85,15 +71,11 @@
     color: CanvasText;
   }
 
-  #description {
-    color: CanvasText;
-  }
-
   #error {
     color: CanvasText;
   }
 
-  :host(:is([disabled], :disabled)) .words {
+  :host(:is([disabled], :disabled)) #label {
     color: GrayText;
   }
 }

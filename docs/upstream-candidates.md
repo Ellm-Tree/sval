@@ -1800,8 +1800,10 @@ Each entry gives:
 
 ### The address bar builds its one-offs while they are turned off
 
-- **Patch**: `patches/remove-unused-firefox-chrome.patch` (the `UrlbarView`
-  and `UrlbarValueFormatter` hunks)
+- **Patch**: none. Sval deletes `UrlbarView` with
+  `patches/remove-firefox-results-view.delete`, and its own view has no
+  one-offs, which `patches/remove-unused-firefox-chrome.patch` lets
+  `UrlbarValueFormatter` read as null.
 - **Mozilla bug**: none filed.
 - **Defect**: `UrlbarView.oneOffSearchButtons` constructs `UrlbarSearchOneOffs`
   on first read even while `scotchBonnet.disableOneOffs` holds, which
@@ -1900,6 +1902,23 @@ Each entry gives:
   `a_tab_the_user_goes_to_is_marked_used` with `--enable-a11y-checks` fails
   on a click on a panel row that is not the tree's tab stop.
 - **Upstream**: a few lines in the check with a mochitest of a roving tree;
+  not submitted.
+
+### The accessibility checks know only the address bar's combobox listbox
+
+- **Patch**: `patches/a11y-checks-controlled-listbox-option.patch`
+- **Mozilla bug**: none filed.
+- **Defect**: `isKeyboardFocusableOption` in
+  `testing/mochitest/tests/SimpleTest/AccessibilityUtils.js` accepts a click
+  on an option only inside `.urlbarView-results`. Every listbox in the ARIA
+  combobox pattern keeps the focus in its field, which names the listbox in
+  `aria-controls` and moves through its options with `aria-activedescendant`,
+  so a click on an option of any other such listbox fails as "Node is not
+  focusable via the accessibility API".
+- **Evidence**: `browser_sval_search_opens_alike.js`
+  `a_pick_lands_in_the_same_place_from_every_surface` with
+  `--enable-a11y-checks` fails on a click on a Launcher row.
+- **Upstream**: the check reads `aria-controls` in place of the class;
   not submitted.
 
 ### A load the parent starts can keep the page it leaves out of the back-forward cache
@@ -2210,6 +2229,75 @@ Each entry gives:
   the restore puts the tab in a new browser.
 - **Upstream**: the patch starts the wait before the restore, on the
   window's tabs for `SSTabRestored`. Mozilla's tip has the same wait.
+
+### A subdialog is measured before its own load listeners run
+
+- **Patch**: none. Sval measures the dialog again
+  (`SvalDialogBox.fitPageOnGrowth`, from `sval-dialog-frame.js`).
+- **Mozilla bug**: none filed.
+- **Defect**: `SubDialog._addDialogEventListeners` listens for `load` on
+  the frame in the capture phase, so the dialog document's load event
+  reaches `SubDialog._onLoad` before the dialog's own `window` load
+  listeners run. A dialog that sets `document.mozSubdialogReady` there,
+  as `permissions.js` and `applicationManager.js` do, has not set it
+  yet, so `_onLoad` measures the page and resolves
+  `_dialogReady` before the dialog has filled itself.
+- **Evidence**: `_onLoad` ran with the dialog document as the event's
+  target, in the capture phase, with `mozSubdialogReady` unset. The
+  Exceptions dialog opened 604 px tall with 667 px of content, and its
+  Save Changes button lay below the box.
+  `browser_sval_settings_exceptions_dialog.js` checks that the box holds
+  the dialog once it has filled itself.
+- **Upstream**: listen for the frame's own `load` in the target phase, or
+  wait for the dialog's load listeners before measuring.
+
+### A tab's subdialog can grow past the page it opens over
+
+- **Patch**: `subdialog-fits-tab-area.patch`.
+- **Mozilla bug**: none filed.
+- **Defect**: `SubDialog.resizeVertically` caps a dialog's frame at the
+  window's `innerHeight`, and its frame height at `100vh`, both the
+  window's. A dialog opened in a tab's dialog box stands over the tab's
+  page, which the toolbars make shorter than the window, so a dialog
+  taller than the page and shorter than the window is neither marked
+  `doScroll` nor capped, and runs past the page's bottom.
+- **Evidence**: Connection Settings, opened over Settings' tab in a
+  window 900 px tall, measured 897 px against a page 836 px tall. Its box
+  ended at 973 px, and its OK and Cancel buttons were out of sight.
+  `browser_sval_settings_dialog_in_window.js` checks that the box lies
+  on the page in a short window.
+- **Upstream**: measure a tab's dialog against its dialog stack, which
+  covers the tab's page, in place of the window.
+
+### moz-box-item and moz-select overflow a narrow container
+
+- **Patch**: `widgets-wrap-when-narrow.patch`.
+- **Mozilla bug**: none filed.
+- **Defect**: `moz-box-item`'s `.box-container` is a one-line flex row,
+  and `moz-select`'s `.panel-trigger-text` keeps its content's width as
+  its minimum, so an item whose words and actions don't fit its container
+  overflows it, and a page of such items scrolls sideways (WCAG 2.2
+  1.4.10).
+- **Evidence**: Settings' file types list, at a page 208 px wide, ran
+  past its card by up to 103 px and scrolled the page sideways by 95 px.
+- **Upstream**: let the box wrap its actions under its content, and let
+  the trigger's text shrink with an ellipsis.
+
+### The Colors dialog shows system colours in place of its prefs
+
+- **Patch**: `colors-dialog-shows-prefs.patch`.
+- **Mozilla bug**: none filed.
+- **Defect**: `Preference.isElementEditable` names no `moz-input-color`,
+  so `setElementValue` never sets the Colors dialog's swatches, which keep
+  the `value` their markup gives them: `CanvasText`, `Canvas`, `LinkText`
+  and `VisitedText`. The dialog shows the system's colours while Custom
+  contrast draws pages in `browser.display.*`.
+- **Evidence**: with `browser.display.background_color` at its default
+  `#FFFFFF`, the dialog's background swatch read `Canvas`, dark in a dark
+  appearance, while pages drew white.
+  `browser_sval_settings_colors_dialog.js` checks each swatch against its
+  pref.
+- **Upstream**: name `moz-input-color` in `isElementEditable`.
 
 ## Backports carried until the pin reaches them
 

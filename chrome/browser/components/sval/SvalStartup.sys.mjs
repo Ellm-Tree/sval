@@ -25,7 +25,6 @@ import { SvalLauncherCommands } from "moz-src:///browser/components/sval/SvalLau
 import { SvalLauncherTabs } from "moz-src:///browser/components/sval/SvalLauncherTabs.sys.mjs";
 import { SvalPageStyle } from "moz-src:///browser/components/sval/SvalPageStyle.sys.mjs";
 import { SvalPins } from "moz-src:///browser/components/sval/SvalPins.sys.mjs";
-import { SvalPreferences } from "moz-src:///browser/components/sval/SvalPreferences.sys.mjs";
 import { SvalReleaseCandidates } from "moz-src:///browser/components/sval/SvalReleaseCandidates.sys.mjs";
 import { SvalSiteProtections } from "moz-src:///browser/components/sval/SvalSiteProtections.sys.mjs";
 import { startConsoleCapture } from "moz-src:///browser/components/sval/SvalLog.sys.mjs";
@@ -40,7 +39,6 @@ export const SvalStartup = {
     // whenever something first uses storage. This asks for the same removal
     // before any window opens.
     Services.qms.clearStoragesForPrivateBrowsing();
-    SvalPreferences.watch();
     // A device publishes nothing to the shared folder before its first time
     // reading, so it asks for one now.
     SvalClock.start();

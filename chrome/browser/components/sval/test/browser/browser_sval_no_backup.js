@@ -44,23 +44,17 @@ add_task(function no_backup_pref_has_a_default() {
 add_task(async function settings_shows_no_backup_section() {
   await BrowserTestUtils.withNewTab("about:preferences", async browser => {
     await pageReady(browser, "about:preferences");
-    await TestUtils.waitForCondition(
-      () => browser.contentWindow?.SvalSettings?._els,
-      "Settings shows Sval's panes"
+    const view = await SvalSettingsTestUtils.ready(
+      gBrowser.getTabForBrowser(browser)
     );
-    const settings = browser.contentWindow;
-    await showPane(settings, "paneSync");
-    const doc = settings.document;
+    await view.show("general");
     await TestUtils.waitForCondition(
-      () => doc.querySelector('setting-group[groupid="downloads"]'),
+      () => view.section("downloads"),
       "General builds its groups"
     );
+    Assert.ok(!view.section("backup"), "General has no Backup group");
     Assert.ok(
-      !doc.querySelector('setting-group[groupid="backup"]'),
-      "General has no Backup group"
-    );
-    Assert.ok(
-      !doc.querySelector("backup-settings"),
+      !view.document.querySelector("backup-settings"),
       "no backup control is built"
     );
   });

@@ -22,8 +22,6 @@ const { SvalTestDeny } = ChromeUtils.importESModule(
 
 /* import-globals-from ../../sval-panel.js */
 
-const SETTINGS_URL = "about:preferences";
-
 const MockFilePicker = SpecialPowers.MockFilePicker;
 
 add_setup(async function () {
@@ -64,24 +62,21 @@ add_task(async function choose_another_folder_opens_the_change_dialog() {
   await panelOnAFolder("notice", { shared: true });
   // The panel brings an open settings tab forward instead of opening another,
   // so an earlier task's tab would answer the click and open nothing new.
-  for (const tab of Array.from(gBrowser.tabs)) {
-    if (tab.linkedBrowser?.currentURI?.spec.startsWith(SETTINGS_URL)) {
-      BrowserTestUtils.removeTab(tab);
-    }
-  }
+  await SvalSettingsTestUtils.closeAll();
   await aFolderDenied();
   const choose = SvalPanel._els.syncActions.querySelector(
     '[data-command="changeLocation"]'
   );
   Assert.ok(choose?.textContent, "the button is there");
   const opened = BrowserTestUtils.waitForNewTab(gBrowser, url =>
-    url.startsWith(SETTINGS_URL)
+    SvalSettingsTestUtils.isSettingsURL(url)
   );
   choose.click();
   const tab = await within(opened, 10_000, "the folder's tab");
   registerCleanupFunction(() => BrowserTestUtils.removeTab(tab));
-  Assert.ok(
-    tab.linkedBrowser.currentURI.spec.endsWith("#svalSync-change"),
+  Assert.equal(
+    tab.linkedBrowser.currentURI.spec,
+    SvalSettingsTestUtils.address("sync", "change"),
     "the page opens on the storage section"
   );
   await TestUtils.waitForCondition(
@@ -181,21 +176,20 @@ add_task(async function stop_syncing_keeps_the_workspaces() {
   await within(SvalPanel.started, 40_000, "the panel's startup");
   const device = await panelOnAFolder("stop", { shared: true });
   const ui = await openSvalSettings();
-  ui.settings._drawSyncPage();
+  ui.page.SvalStorageSettings._drawSyncPage();
   Assert.ok(!ui.els.storageStop.hidden, "Stop using this folder is offered");
 
-  const doc = ui.page.document;
   const chosen = device.settings.sharedFolder;
   ui.els.storageStop.click();
-  Assert.ok(doc.getElementById("sval-stop-dialog").open, "Sval asks first");
-  doc.getElementById("sval-stop-dialog-cancel").click();
+  Assert.ok(await ui.view.confirmation("stop"), "Sval asks first");
+  await ui.view.answer("cancel", "stop");
   Assert.equal(
     device.settings.sharedFolder,
     chosen,
     "and Cancel keeps syncing"
   );
   ui.els.storageStop.click();
-  doc.getElementById("sval-stop-dialog-confirm").click();
+  await ui.view.answer("ok", "stop");
   await TestUtils.waitForCondition(
     () => ui.els.storageStop.hidden,
     "the page redrew once syncing stopped"

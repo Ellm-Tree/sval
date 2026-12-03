@@ -68,10 +68,10 @@ async function atBalanced() {
 async function openBlocking() {
   const ui = await openPane(
     "privacy",
-    ({ byId }) => byId("sval-blocking")?.checkVisibility(),
-    "the blocking card is showing"
+    ({ view }) => view.section("svalBlocking")?.checkVisibility(),
+    "the blocking section is showing"
   );
-  return { ...ui, card: ui.byId("sval-blocking") };
+  return { ...ui, card: ui.view.section("svalBlocking") };
 }
 
 /**
@@ -109,8 +109,11 @@ add_task(async function levels_render_and_curated_lists_are_read_only() {
     "the rows are Balanced's lists"
   );
   Assert.ok(
-    rows.every(row => !row.querySelector("sval-switch")),
-    "and none can be switched"
+    rows.every(row => {
+      const toggle = row.querySelector("sval-switch");
+      return toggle.checked && toggle.disabled;
+    }),
+    "each shows on, and none can be switched"
   );
   Assert.ok(ui.byId("sval-blocking-customize"), "Customize lists is offered");
 });
@@ -187,28 +190,23 @@ add_task(async function leaving_custom_for_strict_confirms() {
   await atBalanced();
   await SvalBlocking.customize();
   const ui = await openBlocking();
-  const dialog = ui.byId("sval-blocking-dialog");
 
   levelRadio(ui, "strict").click();
-  await TestUtils.waitForCondition(() => dialog.open, "the dialog opens");
-  Assert.equal(
-    dialog.dataset.confirm,
-    "level:strict",
-    "it asks to switch to Strict"
+  Assert.ok(
+    await ui.view.confirmation("leave-custom"),
+    "it asks before leaving Custom"
   );
   Assert.equal(SvalBlocking.level, "custom", "nothing changes before it");
 
-  await closeDialog(
-    dialog,
-    () => ui.byId("sval-blocking-dialog-cancel").click(),
-    "Cancel closes it"
-  );
+  await ui.view.answer("cancel", "leave-custom");
   Assert.equal(SvalBlocking.level, "custom", "and keeps Custom");
-  Assert.ok(levelRadio(ui, "custom").checked, "with its radio");
+  await TestUtils.waitForCondition(
+    () => levelRadio(ui, "custom").checked,
+    "with its radio"
+  );
 
   levelRadio(ui, "strict").click();
-  await TestUtils.waitForCondition(() => dialog.open, "the dialog opens again");
-  ui.byId("sval-blocking-dialog-confirm").click();
+  await ui.view.answer("ok", "leave-custom");
   await TestUtils.waitForCondition(
     () => SvalBlocking.level === "strict",
     "confirming switches to Strict"
@@ -225,7 +223,7 @@ add_task(async function an_allowed_domain_is_kept() {
   const ui = await openBlocking();
   const allowed = ui.byId("sval-allowed");
   allowed.querySelector('[data-sval-key="add-domain"]').click();
-  const input = allowed.querySelector(".sval-agent-add-input");
+  const input = allowed.querySelector(".sval-add-input");
   Assert.ok(input, "the add row opens");
   input.value = "cdn.example.com";
   input.dispatchEvent(new ui.page.Event("input"));
@@ -251,13 +249,13 @@ add_task(async function each_add_row_labels_its_field() {
   const rows = [
     ["privacy", "sval-blocking-lists", "add-list"],
     ["privacy", "sval-allowed", "add-domain"],
-    ["svalSites", "sval-sites", "add-site"],
+    ["sites", "sval-sites", "add-site"],
   ];
   for (const [category, id, button] of rows) {
-    await showPane(ui.page, category);
+    await ui.view.show(category);
     ui.byId(id).querySelector(`[data-sval-key="${button}"]`).click();
     const input = await TestUtils.waitForCondition(
-      () => ui.byId(id).querySelector(".sval-agent-add-input"),
+      () => ui.byId(id).querySelector(".sval-add-input"),
       `${button} opens its row`
     );
     input.value = "a";
@@ -296,8 +294,8 @@ add_task(async function the_page_rules_switch_is_advanced_and_sets_the_pref() {
   });
   const ui = await openBlocking();
   const toggle = ui.byId("sval-page-rules");
-  ok(!toggle.checkVisibility(), "tucked away in the card's Advanced");
-  ui.byId("sval-blocking-advanced").querySelector("summary").click();
+  ok(!toggle.checkVisibility(), "tucked away in the section's Advanced");
+  ui.view.summaryOf(ui.view.advancedOf(toggle)).click();
   ok(toggle.checkVisibility(), "shown once Advanced opens");
   ok(toggle.checked, "on by default");
   toggle.click();
@@ -334,8 +332,6 @@ add_task(async function allowing_a_synced_trusted_list_says_it_is_trusted() {
   SvalBlocking.flush();
   const listed = id => SvalBlocking.catalog().find(list => list.id == id);
   const ui = await openBlocking();
-  const dialog = ui.byId("sval-blocking-dialog");
-  const alt = ui.byId("sval-blocking-dialog-alt");
   const allow = id =>
     ui
       .byId("sval-blocking-lists")
@@ -343,27 +339,16 @@ add_task(async function allowing_a_synced_trusted_list_says_it_is_trusted() {
 
   await TestUtils.waitForCondition(() => allow(kept), "Allow is offered");
   allow(kept).click();
-  await TestUtils.waitForCondition(() => dialog.open, "the dialog opens");
-  Assert.equal(dialog.dataset.confirm, "allow", "it asks to allow and trust");
-  Assert.ok(alt.checkVisibility(), "and offers to allow it untrusted");
-  await closeDialog(
-    dialog,
-    () => ui.byId("sval-blocking-dialog-cancel").click(),
-    "Cancel closes it"
+  const dialog = await ui.view.confirmation("allow");
+  Assert.ok(
+    dialog.querySelector('[data-button="extra"]').checkVisibility(),
+    "it asks to allow and trust, and offers to allow it untrusted"
   );
+  await ui.view.answer("cancel", "allow");
   Assert.ok(!SvalBlockingLists.isConfirmed(urls[0]), "leaving it waiting");
-  await TestUtils.waitForCondition(
-    () => !alt.checkVisibility(),
-    "and Allow untrusted goes"
-  );
 
   allow(kept).click();
-  await TestUtils.waitForCondition(() => dialog.open, "the dialog opens again");
-  await closeDialog(
-    dialog,
-    () => ui.byId("sval-blocking-dialog-confirm").click(),
-    "confirming closes it"
-  );
+  await ui.view.answer("ok", "allow");
   await TestUtils.waitForCondition(
     () => SvalBlockingLists.isConfirmed(urls[0]),
     "confirming allows the list"
@@ -371,8 +356,7 @@ add_task(async function allowing_a_synced_trusted_list_says_it_is_trusted() {
   Assert.ok(listed(kept).trusted, "and keeps it trusted");
 
   allow(declined).click();
-  await TestUtils.waitForCondition(() => dialog.open, "the dialog opens");
-  alt.click();
+  await ui.view.answer("extra", "allow");
   await TestUtils.waitForCondition(
     () => SvalBlockingLists.isConfirmed(urls[1]),
     "Allow untrusted allows the list"
@@ -381,7 +365,10 @@ add_task(async function allowing_a_synced_trusted_list_says_it_is_trusted() {
     () => !listed(declined).trusted,
     "without its trust"
   );
-  Assert.ok(!dialog.open, "and closes the dialog");
+  Assert.ok(
+    !ui.page.document.querySelector("dialog.sval-confirm[open]"),
+    "and closes the dialog"
+  );
   SvalBlocking.flush();
 });
 
@@ -442,7 +429,7 @@ add_task(async function undo_hands_focus_to_the_level_it_restored() {
   ui.byId("sval-blocking-customize").click();
   let undo;
   await TestUtils.waitForCondition(
-    () => (undo = ui.byId("sval-blocking-status").querySelector("button")),
+    () => (undo = ui.byId("sval-blocking-status").querySelector("sval-button")),
     "Undo is offered"
   );
   undo.focus();
@@ -487,7 +474,7 @@ add_task(async function removing_a_domain_hands_focus_to_undo_and_back() {
     "the domain is removed"
   );
   await TestUtils.waitForCondition(
-    () => doc.activeElement === status.querySelector("button"),
+    () => doc.activeElement === status.querySelector("sval-button"),
     "focus is on Undo"
   );
   Assert.ok(
@@ -517,12 +504,12 @@ add_task(async function the_add_rows_fit_twice_the_text_size() {
   for (const [category, id, button] of [
     ["privacy", "sval-blocking-lists", "add-list"],
     ["privacy", "sval-allowed", "add-domain"],
-    ["svalSites", "sval-sites", "add-site"],
+    ["sites", "sval-sites", "add-site"],
   ]) {
-    await showPane(ui.page, category);
+    await ui.view.show(category);
     ui.byId(id).querySelector(`[data-sval-key="${button}"]`).click();
     const row = await TestUtils.waitForCondition(
-      () => ui.byId(id).querySelector(".sval-agent-adding"),
+      () => ui.byId(id).querySelector(".sval-add-row"),
       `${button} opens its row`
     );
     assertRowFits(row, button);

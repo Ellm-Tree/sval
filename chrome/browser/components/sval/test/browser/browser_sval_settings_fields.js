@@ -36,8 +36,8 @@ async function showsError(field) {
 
 add_task(async function connect_waits_for_the_servers_required_fields() {
   const ui = await openSettings();
-  await showPane(ui.page, "svalSync");
-  ui.settings.chooseServerFolder();
+  await ui.view.show("sync");
+  ui.page.SvalStorageSettings.chooseServerFolder();
   const dialog = ui.byId("sval-server-dialog");
   Assert.ok(dialog.open, "the SMB dialog asks");
   const host = ui.byId("sval-server-host");
@@ -74,7 +74,7 @@ add_task(async function connect_waits_for_the_servers_required_fields() {
 add_task(async function the_device_name_is_kept_on_enter() {
   await SpecialPowers.pushPrefEnv({ set: [["browser.sval.device.name", ""]] });
   const ui = await openSettings();
-  await showPane(ui.page, "svalSync");
+  await ui.view.show("sync");
   const name = ui.byId("sval-device-name");
   name.scrollIntoView();
   await typeInto(name, "Desk  Mac");
@@ -93,9 +93,9 @@ add_task(async function the_device_name_is_kept_on_enter() {
 
 add_task(async function a_refused_domain_says_so_on_its_field() {
   const ui = await openSettings();
-  await showPane(ui.page, "privacy");
+  await ui.view.show("privacy");
   const allowed = ui.byId("sval-allowed");
-  ui.settings._openAdvanced(allowed);
+  ui.page.SvalSettingsUI._openAdvanced(allowed);
   allowed.querySelector('[data-sval-key="add-domain"]').click();
   const field = allowed.querySelector("sval-field");
   await typeInto(field, "not a domain");
@@ -108,9 +108,9 @@ add_task(async function a_refused_domain_says_so_on_its_field() {
 
 add_task(async function a_list_address_that_is_not_https_says_so() {
   const ui = await openSettings();
-  await showPane(ui.page, "privacy");
+  await ui.view.show("privacy");
   const lists = ui.byId("sval-blocking-lists");
-  ui.settings._openAdvanced(lists);
+  ui.page.SvalSettingsUI._openAdvanced(lists);
   await TestUtils.waitForCondition(
     () => lists.querySelector('[data-sval-key="add-list"]'),
     "the lists drawn"
@@ -130,7 +130,7 @@ add_task(async function a_list_address_that_is_not_https_says_so() {
 
 add_task(async function a_link_rule_that_matches_nothing_says_so() {
   const ui = await openSettings();
-  await showPane(ui.page, "svalLinks");
+  await ui.view.show("links");
   ui.byId("sval-link-rules-add").click();
   const form = ui
     .byId("sval-link-rules-body")

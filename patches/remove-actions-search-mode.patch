@@ -1,0 +1,137 @@
+Sval: Remove the address bar's Actions search mode
+
+The engine menu, "@" and ">" offered an Actions search mode that listed
+Firefox's quick actions as buttons. Sval's commands are rows of the
+Launcher's own list, and its search modes are its engines and the user's
+tabs, Favorites and history, so the mode, its provider's registration
+and its words go. UrlbarProviderActionsSearchMode.sys.mjs stays in the
+tree unregistered, since taking it out of moz.build moves the Gecko key.
+
+diff --git a/browser/components/urlbar/UrlbarProvidersManager.sys.mjs b/browser/components/urlbar/UrlbarProvidersManager.sys.mjs
+index 49721d0ebe..abd6413e89 100644
+--- a/browser/components/urlbar/UrlbarProvidersManager.sys.mjs
++++ b/browser/components/urlbar/UrlbarProvidersManager.sys.mjs
+@@ -45,12 +45,6 @@ var localProviderModules = [
+       "moz-src:///browser/components/urlbar/UrlbarProviderAboutPages.sys.mjs",
+     supportedSAPs: ["urlbar"],
+   },
+-  {
+-    name: "UrlbarProviderActionsSearchMode",
+-    module:
+-      "moz-src:///browser/components/urlbar/UrlbarProviderActionsSearchMode.sys.mjs",
+-    supportedSAPs: ["urlbar"],
+-  },
+   {
+     name: "UrlbarProviderGlobalActions",
+     module:
+diff --git a/browser/components/urlbar/UrlbarUtils.sys.mjs b/browser/components/urlbar/UrlbarUtils.sys.mjs
+index 05ccbbcca7..7c20f0e3d5 100644
+--- a/browser/components/urlbar/UrlbarUtils.sys.mjs
++++ b/browser/components/urlbar/UrlbarUtils.sys.mjs
+@@ -305,14 +305,6 @@ export var UrlbarUtils = {
+         telemetryLabel: "history",
+         uiLabel: "urlbar-searchmode-history3",
+       },
+-      {
+-        source: this.RESULT_SOURCE.ACTIONS,
+-        restrict: lazy.UrlbarShared.RESTRICT_TOKENS.ACTION,
+-        icon: "chrome://browser/skin/quickactions.svg",
+-        pref: "shortcuts.actions",
+-        telemetryLabel: "actions",
+-        uiLabel: "urlbar-searchmode-actions3",
+-      },
+     ]);
+   },
+ 
+diff --git a/browser/components/urlbar/content/UrlbarInput.mjs b/browser/components/urlbar/content/UrlbarInput.mjs
+index e59f3b28a8..4a2920ce8f 100644
+--- a/browser/components/urlbar/content/UrlbarInput.mjs
++++ b/browser/components/urlbar/content/UrlbarInput.mjs
+@@ -4889,7 +4889,6 @@ ${
+         );
+       } else if (source) {
+         const messageIDs = {
+-          actions: "urlbar-placeholder-search-mode-other-actions",
+           bookmarks: "urlbar-placeholder-search-mode-other-bookmarks",
+           engine: "urlbar-placeholder-search-mode-other-engine",
+           history: "urlbar-placeholder-search-mode-other-history",
+diff --git a/browser/components/urlbar/content/UrlbarShared.mjs b/browser/components/urlbar/content/UrlbarShared.mjs
+index f27dde7a61..5583b4cb06 100644
+--- a/browser/components/urlbar/content/UrlbarShared.mjs
++++ b/browser/components/urlbar/content/UrlbarShared.mjs
+@@ -8,11 +8,6 @@
+  * state or use content only globals like `window`.
+  */
+ 
+-const lazy = {};
+-ChromeUtils.defineESModuleGetters(lazy, {
+-  UrlbarPrefs: "moz-src:///browser/components/urlbar/UrlbarPrefs.sys.mjs",
+-});
+-
+ export const UrlbarShared = {
+   TOKEN_TYPE: Object.freeze({
+     TEXT: 1,
+@@ -59,16 +54,12 @@ export const UrlbarShared = {
+    */
+   get SEARCH_MODE_RESTRICT() {
+     /** @type {Values<typeof UrlbarShared.RESTRICT_TOKENS>[]} */
+-    const keys = [
++    return new Set([
+       this.RESTRICT_TOKENS.HISTORY,
+       this.RESTRICT_TOKENS.BOOKMARK,
+       this.RESTRICT_TOKENS.OPENPAGE,
+       this.RESTRICT_TOKENS.SEARCH,
+-    ];
+-    if (lazy.UrlbarPrefs.get("scotchBonnet.enableOverride")) {
+-      keys.push(this.RESTRICT_TOKENS.ACTION);
+-    }
+-    return new Set(keys);
++    ]);
+   },
+ 
+   /**
+diff --git a/browser/components/urlbar/content/enUS-searchFeatures.ftl b/browser/components/urlbar/content/enUS-searchFeatures.ftl
+index cd544c434b..8e61e8c5d4 100644
+--- a/browser/components/urlbar/content/enUS-searchFeatures.ftl
++++ b/browser/components/urlbar/content/enUS-searchFeatures.ftl
+@@ -203,7 +203,6 @@ urlbar-firefox-suggest-contextual-opt-in-dismiss = Not now
+ urlbar-search-mode-bookmarks-en = Bookmarks
+ urlbar-search-mode-tabs-en = Tabs
+ urlbar-search-mode-history-en = History
+-urlbar-search-mode-actions-en = Actions
+ 
+ ## These strings are used for Yelp realtime suggestions in the urlbar.
+ ## Yelp realtime suggestions shows shops, places information etc nearby.
+diff --git a/browser/locales/en-US/browser/browser.ftl b/browser/locales/en-US/browser/browser.ftl
+index 6ffc4425da..57cb579c92 100644
+--- a/browser/locales/en-US/browser/browser.ftl
++++ b/browser/locales/en-US/browser/browser.ftl
+@@ -132,7 +132,6 @@ urlbar-tabtosearch-onboard = Select this shortcut to find what you need faster.
+ urlbar-search-mode-bookmarks = Favorites
+ urlbar-search-mode-tabs = Tabs
+ urlbar-search-mode-history = History
+-urlbar-search-mode-actions = Actions
+ 
+ ##
+ 
+@@ -550,11 +549,6 @@ urlbar-placeholder-search-mode-other-tabs =
+   .placeholder = Enter search terms
+   .aria-label = Search tabs
+ 
+-# This placeholder is used when searching quick actions.
+-urlbar-placeholder-search-mode-other-actions =
+-  .placeholder = Enter search terms
+-  .aria-label = Search actions
+-
+ # Variables
+ #  $name (String): the name of the user's default search engine
+ urlbar-placeholder-with-name =
+@@ -843,8 +837,6 @@ urlbar-searchmode-tabs3 = Tabs
+     .accesskey = T
+ urlbar-searchmode-history3 = History
+     .accesskey = H
+-urlbar-searchmode-actions3 = Actions
+-    .accesskey = A
+ urlbar-searchmode-exit-button2 =
+     .title = Close
+ urlbar-searchmode-default2 =

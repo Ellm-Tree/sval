@@ -1,0 +1,68 @@
+Sval: Remove the calculator's hidden game
+
+An answer of 150 showed a button that opened a game of snake over the
+address bar. Sval does not ship it.
+
+diff --git a/browser/components/urlbar/UrlbarProviderCalculator.sys.mjs b/browser/components/urlbar/UrlbarProviderCalculator.sys.mjs
+index 188533ca8c..b128323bad 100644
+--- a/browser/components/urlbar/UrlbarProviderCalculator.sys.mjs
++++ b/browser/components/urlbar/UrlbarProviderCalculator.sys.mjs
+@@ -47,18 +47,6 @@ const VIEW_TEMPLATE = {
+           tag: "img",
+           attributes: { class: "urlbarView-favicon" },
+         },
+-        {
+-          name: "tail150",
+-          tag: "img",
+-          attributes: {
+-            class: "urlbarView-dynamic-calculator-tail150",
+-            role: "button",
+-            "aria-hidden": "true",
+-            "keyboard-inaccessible": "true",
+-            "data-command": "tail150",
+-            src: "chrome://branding/content/icon48.png",
+-          },
+-        },
+         {
+           name: "input",
+           tag: "strong",
+@@ -87,10 +75,6 @@ const FULL_NUMBER_MIN_THRESHOLD = 10 ** -5;
+  * they have currently typed so they can navigate directly.
+  */
+ export class UrlbarProviderCalculator extends UrlbarProvider {
+-  // Caching the sapName is safe because each supported SAP has its own instance
+-  // of this provider.
+-  #sapName;
+-
+   /**
+    * @returns {Values<typeof UrlbarUtils.PROVIDER_TYPE>}
+    */
+@@ -121,7 +105,6 @@ export class UrlbarProviderCalculator extends UrlbarProvider {
+    *   Callback invoked by the provider to add a new result.
+    */
+   async startQuery(queryContext, addCallback) {
+-    this.#sapName = queryContext.sapName;
+     try {
+       // Calculator will throw when given an invalid expression, therefore
+       // addCallback will never be called.
+@@ -169,20 +152,10 @@ export class UrlbarProviderCalculator extends UrlbarProvider {
+       action: {
+         l10n: { id: "urlbar-result-action-copy-to-clipboard" },
+       },
+-      tail150: {
+-        style: {
+-          display: value === "150" && this.#sapName === "urlbar" ? "" : "none",
+-        },
+-      },
+     };
+   }
+ 
+   onEngagement(queryContext, controller, details) {
+-    if (details.selType === "tail150") {
+-      controller.input.view.startTail150();
+-      return;
+-    }
+-
+     const { result } = details;
+     const input = this.getViewUpdate(result).input;
+     let localizedResult;

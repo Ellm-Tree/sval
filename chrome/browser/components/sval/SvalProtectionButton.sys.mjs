@@ -54,7 +54,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
 });
 
 const PROTECTION_CSS = "chrome://browser/content/sval/sval-protection.css";
-const SETTINGS_URL = "about:preferences#svalSites-sites";
+const SETTINGS_URL = "about:preferences#sites-sites";
 /** Have I Been Pwned's breach list, as Firefox's site panel reads it. */
 const BREACH_COLLECTION = "fxmonitor-breaches";
 /**
@@ -2252,7 +2252,7 @@ export class ProtectionButton {
    */
   manageSites(site) {
     SvalSiteProtections.manageFilter = site;
-    this.openSettings(SETTINGS_URL, page => page.SvalSettings.showSites());
+    this.openSettings(SETTINGS_URL, page => page.SvalSitesSettings.showSites());
   }
 
   /**
@@ -2268,15 +2268,14 @@ export class ProtectionButton {
     const query = new URLSearchParams(
       section ? { host: site, section } : { host: site }
     );
-    this.openSettings(`about:preferences#svalSites-site?${query}`, page =>
-      page.SvalSettings.showSite(site, { section })
+    this.openSettings(`about:preferences#sites-site?${query}`, page =>
+      page.SvalSitePageSettings.showSite(site, { section })
     );
   }
 
   /**
    * Opens `url` in a new settings tab, or, where this window has a settings
-   * tab whose Sval settings have loaded, selects it and hands its page to
-   * `show`.
+   * tab, selects it and hands its page to `show` once the page is ready.
    *
    * @param {string} url
    * @param {function(Window): void} show
@@ -2291,8 +2290,8 @@ export class ProtectionButton {
     if (existing) {
       lazy.SvalTabs.selectTab(win, existing);
       const page = existing.linkedBrowser.contentWindow;
-      if (page?.SvalSettings) {
-        show(page);
+      if (page?.SvalSettingsPage) {
+        page.SvalSettingsPage.ready.then(() => show(page));
         return;
       }
     }

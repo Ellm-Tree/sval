@@ -26,13 +26,14 @@
 "use strict";
 
 {
-  const PANE = "paneSvalKeyboard";
+  const { prefSetting } = window.SvalSettingsHelpers;
+  const ui = window.SvalSettingsUI;
+  const PANE = "keyboard";
   const lazy = {};
   ChromeUtils.defineESModuleGetters(lazy, {
     AppConstants: "resource://gre/modules/AppConstants.sys.mjs",
     BrowserUtils: "resource://gre/modules/BrowserUtils.sys.mjs",
     arrange: "moz-src:///browser/components/sval/SvalShortcuts.sys.mjs",
-    SvalScope: "moz-src:///browser/components/sval/SvalScope.sys.mjs",
     clickModifiers: "moz-src:///browser/components/sval/SvalQuickPeek.sys.mjs",
     clickText: "moz-src:///browser/components/sval/SvalKeys.sys.mjs",
     QUICK_PEEK_CLICK_PREF:
@@ -44,6 +45,8 @@
     quickPeekClickText:
       "moz-src:///browser/components/sval/SvalShortcuts.sys.mjs",
     shortcutText: "moz-src:///browser/components/sval/SvalKeys.sys.mjs",
+    SWIPE_WORKSPACES_PREF:
+      "moz-src:///browser/components/sval/SvalKeys.sys.mjs",
     SvalLog: "moz-src:///browser/components/sval/SvalLog.sys.mjs",
   });
 
@@ -75,20 +78,54 @@
     },
 
     /**
-     * Once the panes' markup is in place. The pane may be showing already,
-     * when the page opened on it.
+     * Declares the switches the Workspace panel's group holds
+     * (`svalKeyboardPanel`), which the list puts in that group as it draws.
      */
-    init() {
-      document.l10n.addResourceIds(["browser/customkeys.ftl"]);
-      // Ctrl+Tab is Firefox's `ctrlTab`, which no `<key>` names, so the list
-      // does not draw it.
+    register() {
+      // Firefox's Ctrl+Tab order (`ctrlTab`): by use, or by place in the
+      // panel. `ctrlTab` is no `<key>`, so the list does not draw it, and
+      // the switch spells it as this platform does.
       const ctrlTab = lazy.shortcutText({
         modifiers: "control",
         keycode: "VK_TAB",
       });
-      for (const el of document.querySelectorAll(".sval-ctrl-tab-key")) {
-        el.textContent = ctrlTab;
-      }
+      prefSetting("svalCtrlTabRecent", "browser.ctrlTab.sortByRecentlyUsed");
+      // A sideways scroll over the panel (`SvalPanelSwitcher`).
+      prefSetting("svalSwipeWorkspaces", lazy.SWIPE_WORKSPACES_PREF);
+      window.SettingGroupManager.registerGroups({
+        svalKeyboardPanel: {
+          items: [
+            {
+              id: "svalCtrlTabRecent",
+              controlAttrs: {
+                id: "sval-ctrl-tab-recent",
+                label: `${ctrlTab} switches to recently used tabs`,
+                description: `Keep holding the first key and press Tab again to go further back. When this is off, ${ctrlTab} goes to the next tab in the Workspace.`,
+              },
+            },
+            {
+              id: "svalSwipeWorkspaces",
+              controlAttrs: {
+                id: "sval-swipe-workspaces",
+                label:
+                  "Swipe sideways over the Workspace panel to switch Workspaces",
+                description:
+                  "Swipe left or right with two fingers or scroll sideways with your mouse, and each swipe moves the window by one Workspace. To use the mouse's main wheel, hold Shift as you scroll.",
+              },
+            },
+          ],
+        },
+      });
+    },
+
+    /**
+     * Wires Keyboard shortcuts once the page has drawn. The category may be
+     * showing already, when the page opened on it.
+     *
+     * @param {SvalScope} lifetime Ends as the page goes.
+     */
+    init(lifetime) {
+      document.l10n.addResourceIds(["browser/customkeys.ftl"]);
       const drawOnce = () => {
         if (this._drawn) {
           return;
@@ -100,17 +137,11 @@
           )
         );
       };
-      document.addEventListener("paneshown", event => {
-        if (event.detail.category === PANE) {
+      document.addEventListener("sval-settings-shown", event => {
+        if (event.detail.pane === PANE) {
           drawOnce();
         }
       });
-      if (
-        document.querySelector(`.sval-pane[data-category="${PANE}"]`)
-          ?.hidden === false
-      ) {
-        drawOnce();
-      }
       document
         .getElementById("sval-keys-reset-all")
         .addEventListener("click", () =>
@@ -150,7 +181,6 @@
           this._updateClick(row);
         }
       };
-      const lifetime = lazy.SvalScope.forWindow(window);
       lifetime.pref(lazy.QUICK_PEEK_PREF, redrawClick);
       lifetime.pref(lazy.QUICK_PEEK_CLICK_PREF, redrawClick);
     },
@@ -217,33 +247,123 @@
         group => group.title === lazy.PANEL_GROUP
       );
       const groups = await this._translated(arranged);
-      const list = this._list;
       const switches = document.getElementById("sval-keys-panel-switches");
       const sections = groups.map((group, g) => {
-        const section = document.createElement("section");
-        section.className = "sval-card sval-keys-group";
-        const heading = document.createElement("h2");
-        heading.id = `sval-keys-group-${g}`;
-        heading.textContent = group.title;
-        section.setAttribute("aria-labelledby", heading.id);
-        const table = document.createElement("table");
-        table.className = "sval-keys-table";
-        table.setAttribute("aria-labelledby", heading.id);
-        const body = document.createElement("tbody");
-        group.entries.forEach((entry, i) =>
-          body.append(this._row(entry, `sval-keys-${g}-${i}`))
-        );
-        table.append(body);
-        section.append(heading);
+        const headingId = `sval-keys-group-${g}`;
         // The switches move with each drawing, so a redrawn list keeps them.
         if (g === panelGroup) {
-          section.append(switches);
           switches.hidden = false;
         }
-        section.append(table);
-        return section;
+        return ui._el(
+          "section",
+          { className: "sval-card sval-keys-group", ariaLabelledby: headingId },
+          ui._el("h2", { id: headingId }, group.title),
+          g === panelGroup ? switches : null,
+          this.table(
+            headingId,
+            group.entries.map((entry, i) =>
+              this._row(entry, `sval-keys-${g}-${i}`)
+            )
+          )
+        );
       });
-      list.replaceChildren(...sections);
+      this._list.replaceChildren(...sections);
+    },
+
+    /**
+     * A table of shortcuts, one row a command, under column headers a
+     * screen reader reads: the command, its shortcut and its buttons.
+     * Extensions' commands are drawn in it too (`settings-extensions.js`).
+     *
+     * @param {string} labelledBy The id of the heading that names it.
+     * @param {Element[]} rows Its rows, from {@link row}.
+     * @returns {Element}
+     */
+    table(labelledBy, rows) {
+      const header = text =>
+        ui._el("th", { scope: "col", className: "sval-visually-hidden" }, text);
+      return ui._el(
+        "table",
+        { className: "sval-keys-table", ariaLabelledby: labelledBy },
+        ui._el(
+          "thead",
+          {},
+          ui._el(
+            "tr",
+            {},
+            header("Command"),
+            header("Shortcut"),
+            header("Actions")
+          )
+        ),
+        ui._el("tbody", {}, ...rows)
+      );
+    },
+
+    /**
+     * One command's row: its name, its shortcut, and a cell for its
+     * buttons, which describe themselves by the name and the shortcut.
+     *
+     * @param {string} id The row's id, which its cells' ids start with.
+     * @param {string} title
+     * @param {string} [shortcut] Its shortcut as the row shows it.
+     * @returns {Element} the `<tr>`.
+     */
+    row(id, title, shortcut = "") {
+      const cell = ui._el("td", {
+        className: "sval-keys-shortcut",
+        id: `${id}-key`,
+      });
+      this._showShortcut(cell, shortcut);
+      return ui._el(
+        "tr",
+        { className: "sval-keys-row" },
+        ui._el("th", { scope: "row", id: `${id}-name` }, title),
+        cell,
+        ui._el("td", { className: "sval-keys-actions" })
+      );
+    },
+
+    /**
+     * Change, the field that takes the new shortcut, Cancel, Clear and
+     * Reset, in a row's last cell.
+     *
+     * @param {Element} row From {@link row}.
+     * @param {string} id The row's id.
+     * @param {object} field The field's `ariaLabel` and `placeholder`.
+     * @returns {Element} the field.
+     */
+    buttons(row, id, field) {
+      const button = (action, label) =>
+        ui._el(
+          "sval-button",
+          { dataset: { action }, ariaDescribedby: `${id}-name ${id}-key` },
+          label
+        );
+      const input = ui._el("sval-field", {
+        className: "sval-keys-new",
+        readOnly: true,
+        hidden: true,
+        ...field,
+      });
+      // The capture takes every key, so Escape or Tab, or Cancel, ends a
+      // change (`_onCaptured`).
+      const cancel = button("cancel", "Cancel");
+      cancel.hidden = true;
+      row
+        .querySelector(".sval-keys-actions")
+        .append(
+          ui._el(
+            "div",
+            { className: "sval-keys-buttons" },
+            button("change", "Change"),
+            input,
+            cancel,
+            button("clear", "Clear"),
+            button("reset", "Reset")
+          )
+        );
+      return input;
     },
 
     /**
@@ -252,53 +372,22 @@
      * @returns {Element} the `<tr>`.
      */
     _row(entry, id) {
-      const row = document.createElement("tr");
-      row.className = "sval-keys-row";
-      const name = document.createElement("th");
-      name.scope = "row";
-      name.id = `${id}-name`;
-      name.textContent = entry.title;
-      const shortcut = document.createElement("td");
-      shortcut.id = `${id}-key`;
-      shortcut.className = "sval-keys-shortcut";
-      const actions = document.createElement("td");
-      actions.className = "sval-keys-actions";
-      row.append(name, shortcut, actions);
+      const row = this.row(id, entry.title);
       if (entry.quickPeekClick) {
         return this._clickRow(row, entry, id);
       }
       if (!entry.remappable) {
-        this._showShortcut(shortcut, entry.shortcut);
+        this._showShortcut(
+          row.querySelector(".sval-keys-shortcut"),
+          entry.shortcut
+        );
         return row;
       }
       row.dataset.id = entry.id;
-      const button = (action, label) => {
-        const el = document.createElement("sval-button");
-        el.dataset.action = action;
-        el.textContent = label;
-        el.setAttribute("aria-describedby", `${name.id} ${shortcut.id}`);
-        return el;
-      };
-      const input = document.createElement("sval-field");
-      input.className = "sval-keys-new";
-      input.readOnly = true;
-      input.hidden = true;
-      input.setAttribute("aria-label", `New shortcut for ${entry.title}`);
-      input.placeholder = "Press the new key";
-      // The capture takes every key, so Escape or Tab, or this, ends a change
-      // (`_onCaptured`).
-      const cancel = button("cancel", "Cancel");
-      cancel.hidden = true;
-      const buttons = document.createElement("div");
-      buttons.className = "sval-keys-buttons";
-      buttons.append(
-        button("change", "Change"),
-        input,
-        cancel,
-        button("clear", "Clear"),
-        button("reset", "Reset")
-      );
-      actions.append(buttons);
+      this.buttons(row, id, {
+        ariaLabel: `New shortcut for ${entry.title}`,
+        placeholder: "Press the new key",
+      });
       this._update(row, entry);
       return row;
     },
@@ -314,19 +403,10 @@
      */
     _clickRow(row, entry, id) {
       row.classList.add("sval-keys-quick-peek");
-      const button = (action, label) => {
-        const el = document.createElement("sval-button");
-        el.dataset.action = action;
-        el.textContent = label;
-        el.setAttribute("aria-describedby", `${id}-name ${id}-key`);
-        return el;
-      };
-      const input = document.createElement("sval-field");
-      input.className = "sval-keys-new";
-      input.readOnly = true;
-      input.hidden = true;
-      input.setAttribute("aria-label", `New click for ${entry.title}`);
-      input.placeholder = "Hold the keys and click here";
+      const input = this.buttons(row, id, {
+        ariaLabel: `New click for ${entry.title}`,
+        placeholder: "Hold the keys and click here",
+      });
       input.addEventListener("mousedown", event =>
         this._onClickCaptured(event)
       );
@@ -334,18 +414,6 @@
       input.addEventListener("contextmenu", event => event.preventDefault());
       input.addEventListener("keydown", event => this._onClickKey(event));
       input.addEventListener("keyup", event => this._onClickKey(event));
-      const cancel = button("cancel", "Cancel");
-      cancel.hidden = true;
-      const buttons = document.createElement("div");
-      buttons.className = "sval-keys-buttons";
-      buttons.append(
-        button("change", "Change"),
-        input,
-        cancel,
-        button("clear", "Clear"),
-        button("reset", "Reset")
-      );
-      row.querySelector(".sval-keys-actions").append(buttons);
       this._updateClick(row);
       return row;
     },
@@ -559,13 +627,11 @@
      * @param {string} text
      */
     _showShortcut(cell, text) {
-      cell.replaceChildren();
-      text.split(/(?<=\+)/).forEach((part, i) => {
-        if (i) {
-          cell.append(document.createElement("wbr"));
-        }
-        cell.append(part);
-      });
+      cell.replaceChildren(
+        ...text
+          .split(/(?<=\+)/)
+          .flatMap((part, i) => (i ? [ui._el("wbr"), part] : [part]))
+      );
     },
 
     /**
@@ -676,11 +742,13 @@
         return true;
       }
       const name = other.querySelector("th").textContent;
-      if (
-        !window.confirm(
-          `${shortcut} is already the shortcut for "${name}". Use it here instead?`
-        )
-      ) {
+      const { ok } = await ui._confirm({
+        title: `Move ${shortcut} to ${row.querySelector("th").textContent}?`,
+        body: `${shortcut} is the shortcut for ${name}, which will have no shortcut.`,
+        ok: "Move shortcut",
+        state: "shortcut-taken",
+      });
+      if (!ok) {
         return false;
       }
       this._update(
@@ -737,7 +805,14 @@
     },
 
     async _resetAll() {
-      if (!window.confirm("Reset every shortcut to Sval's default?")) {
+      const { ok } = await ui._confirm({
+        title: "Reset every shortcut?",
+        body: "Every shortcut you changed goes back to Sval's default.",
+        ok: "Reset all",
+        tone: "danger",
+        state: "reset-shortcuts",
+      });
+      if (!ok) {
         return;
       }
       await this.actor.sendQuery("CustomKeys:ResetAll");

@@ -43,17 +43,15 @@ export function settingsPaneFor(view) {
   const [, kind = "", param = "", sub = ""] =
     /^addons:\/\/([^/]*)\/?([^/]*)\/?(.*)$/.exec(view ?? "") ?? [];
   const extension = (id, card) =>
-    `paneSvalExtensions-extension?${new URLSearchParams(card ? { id, card } : { id })}`;
+    `extensions-extension?${new URLSearchParams(card ? { id, card } : { id })}`;
   switch (kind) {
     case "":
     case "discover":
     case "updates":
     case "search":
-      return "paneSvalExtensions";
+      return "extensions";
     case "list":
-      return ["extension", "theme"].includes(param)
-        ? "paneSvalExtensions"
-        : null;
+      return ["extension", "theme"].includes(param) ? "extensions" : null;
     case "detail":
       return extension(
         decodeURIComponent(param),
@@ -61,7 +59,7 @@ export function settingsPaneFor(view) {
       );
     case "shortcuts":
       return param === "shortcuts"
-        ? "paneSvalKeyboard"
+        ? "keyboard"
         : extension(decodeURIComponent(param), "shortcuts");
   }
   return null;

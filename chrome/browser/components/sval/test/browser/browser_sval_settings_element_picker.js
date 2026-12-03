@@ -55,7 +55,7 @@ function reset(lines = []) {
 /** Opens the Sites card, drawn. */
 function openSites() {
   return openPane(
-    "svalSites",
+    "sites",
     ({ byId }) => byId("sval-sites")?.checkVisibility(),
     "the Sites card is showing"
   );
@@ -76,10 +76,6 @@ function summaryOf(ui, site) {
   return rowOf(ui, site).querySelector(".sval-sites-summary").dataset.differs;
 }
 
-function words(element) {
-  return element.textContent.replace(/\s+/g, " ").trim();
-}
-
 function change(select, value) {
   select.value = value;
   select.dispatchEvent(new Event("change", { bubbles: true }));
@@ -88,56 +84,44 @@ function change(select, value) {
 /**
  * @param {object} ui From `openSites`.
  * @param {string} site
- * @returns {Promise<void>} once the confirm is open for the site's Reset.
+ * @returns {Promise<Element>} the confirm, once it is open for the site's
+ *   Reset.
  */
 async function askToReset(ui, site) {
   rowOf(ui, site).querySelector(".sval-sites-reset").click();
-  await until(
-    () => ui.byId("sval-blocking-dialog").open,
-    "the confirm opening"
-  );
+  return ui.view.confirmation("reset");
 }
 
 add_task(async function the_pinned_card_follows_the_pins() {
   reset();
   const ui = await openPane(
-    "paneAppearance",
+    "appearance",
     ({ byId }) => byId("sval-address-pin-snip")?.checkVisibility(),
     "Appearance's Pinned to the address bar card"
   );
   const javascript = ui.byId("sval-address-pin-javascript");
   const snip = ui.byId("sval-address-pin-snip");
   const picker = ui.byId("sval-address-pin-remove");
-  const pressed = pin => pin.getAttribute("aria-pressed") === "true";
-  const card = snip.closest(".sval-card");
-  is(
-    card.querySelector("h2").id,
-    "sval-address-pins-heading",
+  const pressed = pin => pin.checked;
+  Assert.ok(
+    (await ui.view.sectionHeading("svalAddressPins")).label,
     "the card is titled"
   );
-  ok(words(card.querySelector(".sval-agents-note")), "it says where they show");
   Assert.deepEqual(
-    [...card.querySelectorAll(".sval-address-pin [aria-pressed]")].map(
-      pin => pin.id
-    ),
+    ui.view.settingIds("svalAddressPins"),
     [
-      "sval-address-pin-javascript",
-      "sval-address-pin-remove",
-      "sval-address-pin-snip",
+      "svalAddressPin-javascript",
+      "svalAddressPin-remove",
+      "svalAddressPin-snip",
     ],
     "JavaScript, Remove from this site, then Snip"
   );
-  ok(
-    words(snip.closest(".sval-address-pin").querySelector(".sval-agents-note")),
-    "Snip says what it does"
-  );
+  for (const pin of [javascript, picker, snip]) {
+    Assert.equal(pin.localName, "sval-switch", `${pin.id} is a switch`);
+  }
   ok(pressed(javascript), "JavaScript is pinned by default");
   ok(pressed(snip), "so is Snip");
   ok(!pressed(picker), "Remove from this site is not");
-  ok(
-    picker.title && snip.title && picker.title != snip.title,
-    "an unpinned pin and a pinned one each say what a press does"
-  );
 
   picker.click();
   Assert.deepEqual(
@@ -210,8 +194,8 @@ add_task(async function the_filter_has_hidden_elements() {
   const ui = await openSites();
   ok(rowOf(ui, SITE) && rowOf(ui, OTHER), "both rows show");
   const filter = ui.byId("sval-sites-filter");
-  const option = filter.querySelector('option[value="hidden"]');
-  ok(option.textContent, "the filter offers removed elements");
+  const option = filter.options.find(([value]) => value === "hidden");
+  ok(option?.[1], "the filter offers removed elements");
   change(filter, "hidden");
   await until(() => !rowOf(ui, OTHER), "the filter narrowing the list");
   ok(rowOf(ui, SITE), "to sites with lines");
@@ -226,27 +210,25 @@ add_task(async function the_row_x_confirms_before_deleting_lines() {
   reset([HIDE, OTHER_LINE, NETWORK]);
   SvalSiteProtections.setProtections(SITE, "off");
   const ui = await openSites();
-  const dialog = ui.byId("sval-blocking-dialog");
-  ok(!dialog.hasAttribute("role"), "the shared dialog has no role at rest");
-  await askToReset(ui, SITE);
-  is(dialog.getAttribute("role"), "alertdialog", "the confirm has one");
-  is(dialog.dataset.confirm, "reset", "it asks to reset the site");
+  const dialog = await askToReset(ui, SITE);
+  is(dialog.getAttribute("role"), "alertdialog", "the confirm is an alert");
   Assert.stringContains(
-    ui.byId("sval-blocking-dialog-title").textContent,
+    dialog.querySelector('[slot="title"]').textContent,
     SITE,
     "naming it"
   );
   Assert.stringContains(
-    ui.byId("sval-blocking-dialog-body").textContent,
+    dialog.querySelector('[slot="body"]').textContent,
     "2",
     "and how many rules go"
   );
-  const confirm = ui.byId("sval-blocking-dialog-confirm");
+  const confirm = dialog.querySelector('[data-button="ok"]');
   Assert.stringContains(confirm.textContent, "2", "the confirm counts them");
   is(confirm.type, "danger", "the confirm is the danger button");
-  is(
-    ui.page.document.activeElement,
-    ui.byId("sval-blocking-dialog-cancel"),
+  await until(
+    () =>
+      ui.page.document.activeElement ===
+      dialog.querySelector('[data-button="cancel"]'),
     "focus starts on Cancel"
   );
 
@@ -260,11 +242,7 @@ add_task(async function the_row_x_confirms_before_deleting_lines() {
   }
   ok(dialog.open, "the scrim does nothing");
 
-  await closeDialog(
-    dialog,
-    () => ui.byId("sval-blocking-dialog-cancel").click(),
-    "Cancel closing the confirm"
-  );
+  await ui.view.answer("cancel", "reset");
   is(SvalSiteProtections.protectionsFor(SITE), "off", "the choice stays");
   is(
     SvalBlocking.myFilters,
@@ -274,27 +252,25 @@ add_task(async function the_row_x_confirms_before_deleting_lines() {
   ok(rowOf(ui, SITE), "the row stays");
 
   await askToReset(ui, SITE);
-  await closeDialog(dialog, () => confirm.click(), "the confirm closing");
-  is(SvalSiteProtections.protectionsFor(SITE), "on", "the choices go");
+  await ui.view.answer("ok", "reset");
+  await until(
+    () => SvalSiteProtections.protectionsFor(SITE) === "on",
+    "the choices go"
+  );
   is(SvalBlocking.myFilters, OTHER_LINE, "with both lines, and no others");
   await until(() => !rowOf(ui, SITE), "the row going");
-  ok(!dialog.hasAttribute("role"), "and gives the role back");
-  is(confirm.type, "primary", "the dialog's other uses get their button back");
-  const card = ui.byId("sval-blocking-dialog-card");
-  ok(!card.icon && card.tone === "default", "and lose the tile");
 });
 
 add_task(async function one_line_reads_in_the_singular() {
   reset([HIDE]);
   const ui = await openSites();
-  await askToReset(ui, SITE);
-  const confirm = ui.byId("sval-blocking-dialog-confirm");
+  const dialog = await askToReset(ui, SITE);
   ok(
-    confirm.textContent.includes("1") &&
-      ui.byId("sval-blocking-dialog-body").textContent.includes("1"),
-    "the confirm and its body count the one rule"
+    dialog.querySelector('[data-button="ok"]').textContent.includes("1") &&
+      !/\d/.test(dialog.querySelector('[slot="body"]').textContent),
+    "the confirm counts the one rule, and its body names it without a count"
   );
-  ui.byId("sval-blocking-dialog-confirm").click();
+  await ui.view.answer("ok", "reset");
   await until(() => !rowOf(ui, SITE), "the row going");
   is(SvalBlocking.myFilters, "");
 });
@@ -304,12 +280,15 @@ add_task(async function the_row_x_with_no_lines_resets_at_once() {
   SvalSiteProtections.setProtections(SITE, "off");
   const ui = await openSites();
   rowOf(ui, SITE).querySelector(".sval-sites-reset").click();
-  ok(!ui.byId("sval-blocking-dialog").open, "nothing is asked");
+  ok(
+    !ui.page.document.querySelector("dialog.sval-confirm[open]"),
+    "nothing is asked"
+  );
   is(SvalSiteProtections.protectionsFor(SITE), "on", "the choice went");
   ok(!rowOf(ui, SITE), "and the row");
   is(SvalBlocking.myFilters, OTHER_LINE, "My filters is as it was");
   ok(
-    ui.byId("sval-sites-status").querySelector("button"),
+    ui.byId("sval-sites-status").querySelector("sval-button"),
     "with Undo, as before"
   );
 });
@@ -318,7 +297,7 @@ add_task(async function manage_sites_arrives_filtered() {
   reset([HIDE, NETWORK, OTHER_LINE]);
   SvalSiteProtections.setProtections("example.com", "off");
   const ui = await openSettings();
-  await showPane(ui.page, "svalSites");
+  await ui.view.show("sites");
   await BrowserTestUtils.withNewTab("https://example.net/", async () => {
     SvalProtectionButton.forWindow(window).manageSites(SITE);
     await until(

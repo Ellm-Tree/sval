@@ -2,22 +2,29 @@
  * Copyright 2026 Ellm Tree, Inc. */
 
 /**
- * Firefox's tracking prefs in Privacy and protection, as the switches and
- * selects `SvalTrackingSettings` lists, each drawn from the prefs it writes:
- * the switches in More tracking protection, under Advanced, and the
- * fingerprinting select in the Fingerprinting card. The cookie choice is
- * Cookies and site data's (`settings-cookies.js`), which writes through
- * `_writeTracking`.
+ * Privacy and protection's sections drawn from configs: data breach
+ * warnings, private windows, and, in the category's Advanced, more tracking
+ * protection and bookmarklets. Firefox's tracking prefs are drawn as the
+ * switches and selects `SvalTrackingSettings` lists, each read from and
+ * written to the prefs it stands for: the switches in More tracking
+ * protection, and the fingerprinting choice, which the Fingerprinting
+ * section holds. The cookie choice is Cookies and site data's
+ * (`settings-cookies.js`), which writes through {@link writeTracking}.
  *
- * `SvalPreferences` loads this as a classic script after `settings.js`; it
- * adds its methods to `SvalSettings`.
+ * `settings-page.mjs` loads this as a classic script into Settings.
  */
 
 "use strict";
 
 {
+  const { prefSetting } = window.SvalSettingsHelpers;
+
   const lazy = {};
   ChromeUtils.defineESModuleGetters(lazy, {
+    BOOKMARKLETS_PREF:
+      "moz-src:///browser/components/sval/SvalFavorites.sys.mjs",
+    BREACH_WARNINGS_PREF:
+      "moz-src:///browser/components/sval/SvalProtectionButton.sys.mjs",
     ContentBlockingPrefs:
       "moz-src:///browser/components/protections/ContentBlockingPrefs.sys.mjs",
     SvalTrackingSettings:
@@ -71,67 +78,217 @@
     lazy.ContentBlockingPrefs.matchCBCategory();
   }
 
-  /** The selects this file draws: every choice but the cookie one. */
-  const SELECTS = () =>
-    lazy.SvalTrackingSettings.CHOICES.filter(
-      ([id]) => id !== lazy.SvalTrackingSettings.COOKIE_CHOICE
-    );
-
-  const SvalTrackingSettingsPane = {
-    _writeTracking: writeTracking,
-
-    /**
-     * Finds and wires the tracking switches and selects.
-     *
-     * @param {Function} byId Finds one of the page's elements by id.
-     * @param {SvalScope} lifetime Ends as the page goes.
-     */
-    _initTracking(byId, lifetime) {
-      for (const [id, prefs] of lazy.SvalTrackingSettings.SWITCHES) {
-        const input = byId(id);
-        input.addEventListener("change", () => {
-          // Each write redraws the switch from the prefs, so the choice is
-          // read once, before the first.
-          const index = input.checked ? 0 : 1;
-          writeTracking(
-            Object.entries(prefs).map(([name, values]) => [name, values[index]])
-          );
-        });
+  /**
+   * Has `emitChange` run whenever one of `names` changes, and returns what
+   * stops it, as a setting's `setup` does.
+   *
+   * @param {string[]} names
+   * @param {function(): void} emitChange
+   * @returns {function(): void}
+   */
+  function observePrefs(names, emitChange) {
+    for (const name of names) {
+      Services.prefs.addObserver(name, emitChange);
+    }
+    return () => {
+      for (const name of names) {
+        Services.prefs.removeObserver(name, emitChange);
       }
-      for (const [id, options] of SELECTS()) {
-        const select = byId(id);
-        select.addEventListener("change", () => {
-          const chosen = options.find(([value]) => value === select.value);
-          if (chosen) {
-            const [, prefs, also] = chosen;
-            writeTracking(Object.entries({ ...prefs, ...also }));
-          }
-        });
-      }
-      // Firefox's tracking prefs move from about:config.
-      const trackingPref = () => this._describeTracking();
-      for (const name of lazy.SvalTrackingSettings.PREFS) {
-        lifetime.pref(name, trackingPref);
-      }
-    },
+    };
+  }
 
-    /** The tracking switches and selects, each from the prefs it writes. */
-    _describeTracking() {
-      for (const [id, prefs] of lazy.SvalTrackingSettings.SWITCHES) {
-        document.getElementById(id).checked = Object.entries(prefs).every(
-          ([name, [on]]) => readPref(name) === on
+  /**
+   * Adds setting `id` for one of `SvalTrackingSettings`' switches, on while
+   * every pref it writes reads on. The pref that is locked hides it, as a
+   * locked pref hides any setting.
+   *
+   * @param {string} id
+   * @param {{[pref: string]: Array}} prefs Each pref, with its value on and
+   *   off.
+   */
+  function addTrackingSwitch(id, prefs) {
+    const names = Object.keys(prefs);
+    window.Preferences.addSetting({
+      id,
+      get: () =>
+        Object.entries(prefs).every(([name, [on]]) => readPref(name) === on),
+      set: on => {
+        const index = on ? 0 : 1;
+        writeTracking(
+          Object.entries(prefs).map(([name, values]) => [name, values[index]])
         );
-      }
-      for (const [id, options] of SELECTS()) {
-        const shown = options.find(([, prefs]) =>
+      },
+      visible: () => !names.some(name => Services.prefs.prefIsLocked(name)),
+      setup: emitChange => observePrefs(names, emitChange),
+    });
+  }
+
+  /**
+   * Adds setting `id` for one of `SvalTrackingSettings`' choices: the option
+   * whose prefs all read as it gives them, written with what goes with it.
+   *
+   * @param {string} id
+   * @param {Array} options As `SvalTrackingSettings.CHOICES` gives them.
+   */
+  function addTrackingChoice(id, options) {
+    const names = [
+      ...new Set(
+        options.flatMap(([, prefs, also]) => [
+          ...Object.keys(prefs),
+          ...Object.keys(also),
+        ])
+      ),
+    ];
+    window.Preferences.addSetting({
+      id,
+      get: () =>
+        options.find(([, prefs]) =>
           Object.entries(prefs).every(
             ([name, value]) => readPref(name) === value
           )
-        );
-        document.getElementById(id).value = shown?.[0] ?? "";
+        )?.[0] ?? "",
+      set: value => {
+        const chosen = options.find(([option]) => option === value);
+        if (chosen) {
+          const [, prefs, also] = chosen;
+          writeTracking(Object.entries({ ...prefs, ...also }));
+        }
+      },
+      visible: () => !names.some(name => Services.prefs.prefIsLocked(name)),
+      setup: emitChange => observePrefs(names, emitChange),
+    });
+  }
+
+  /** What each of `SvalTrackingSettings`' switches is called. */
+  const SWITCH_LABELS = new Map([
+    [
+      "sval-query-stripping",
+      "Strip tracking parameters from the addresses you open",
+    ],
+    ["sval-bounce-tracking", "Block redirect tracking"],
+    [
+      "sval-referrer-trim",
+      "Never send a page's full address to the next site you go to",
+    ],
+  ]);
+
+  /**
+   * The setting of the fingerprinting choice, which the Fingerprinting
+   * section (`settings-fingerprinting.js`) holds.
+   */
+  const FP_WINDOWS = "svalFingerprintingWindows";
+
+  window.SvalPrivacySettings = {
+    FP_WINDOWS,
+    writeTracking,
+
+    register() {
+      const { SettingGroupManager } = window;
+      const { SWITCHES, CHOICES } = lazy.SvalTrackingSettings;
+      const settingOf = id => `sval-tracking-${id}`;
+      for (const [id, prefs] of SWITCHES) {
+        addTrackingSwitch(settingOf(id), prefs);
       }
+      addTrackingChoice(FP_WINDOWS, new Map(CHOICES).get("sval-fp-windows"));
+
+      prefSetting("svalBreachWarnings", lazy.BREACH_WARNINGS_PREF);
+      prefSetting(
+        "svalPrivateNotifications",
+        "dom.webnotifications.privateBrowsing.enabled"
+      );
+      prefSetting(
+        "svalPrivateDeleteDownloads",
+        "browser.download.deletePrivate",
+        {
+          // The Downloads panel of a private window asks this once, until the
+          // user has answered here or there (`PrivateDownloadsSubview.choose`).
+          onUserChange: () =>
+            Services.prefs.setBoolPref(
+              "browser.download.deletePrivate.chosen",
+              true
+            ),
+        }
+      );
+      prefSetting("svalBookmarklets", lazy.BOOKMARKLETS_PREF);
+
+      SettingGroupManager.registerGroups({
+        svalBreaches: {
+          headingLevel: 2,
+          controlAttrs: {
+            label: "Data breach warnings",
+            searchkeywords: "breach pwned leak",
+          },
+          items: [
+            {
+              id: "svalBreachWarnings",
+              controlAttrs: {
+                id: "sval-breach-warnings",
+                label: "Warn about sites with a data breach in the last year",
+                description:
+                  "Sval checks sites against Have I Been Pwned's list of breaches, which Sval downloads from Mozilla only while this warning is on.",
+              },
+            },
+          ],
+        },
+        // Gecko's `dom.webnotifications.privateBrowsing.enabled`, which Sval
+        // ships off: a notification is shown by the system, outside the
+        // private window.
+        svalPrivateWindows: {
+          headingLevel: 2,
+          controlAttrs: {
+            label: "Private windows",
+            searchkeywords: "private notifications downloads",
+          },
+          items: [
+            {
+              id: "svalPrivateNotifications",
+              controlAttrs: {
+                id: "sval-private-notifications",
+                label: "Show website notifications from private windows",
+              },
+            },
+            {
+              id: "svalPrivateDeleteDownloads",
+              controlAttrs: {
+                id: "sval-private-delete-downloads",
+                label:
+                  "Delete files downloaded in a private window when the window closes",
+              },
+            },
+          ],
+        },
+        // Firefox's tracking protection prefs that Enhanced Tracking
+        // Protection's pages reached, which Sval's sections replace
+        // (protections spec §3.3).
+        svalMoreTracking: {
+          headingLevel: 2,
+          subcategory: "tracking",
+          controlAttrs: {
+            label: "More tracking protection",
+            searchkeywords: "tracking query parameters redirect referrer",
+          },
+          items: SWITCHES.map(([id]) => ({
+            id: settingOf(id),
+            controlAttrs: { id, label: SWITCH_LABELS.get(id) },
+          })),
+        },
+        svalBookmarklets: {
+          headingLevel: 2,
+          controlAttrs: {
+            label: "Bookmarklets",
+            searchkeywords: "bookmarklet javascript favorites",
+          },
+          items: [
+            {
+              id: "svalBookmarklets",
+              controlAttrs: {
+                id: "sval-bookmarklets",
+                label: "Run bookmarklets from Favorites",
+              },
+            },
+          ],
+        },
+      });
     },
   };
-
-  Object.assign(window.SvalSettings, SvalTrackingSettingsPane);
 }

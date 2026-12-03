@@ -119,13 +119,11 @@
  * cards light text is drawn on. */
   :root[data-sval-ink="light"] {
     color-scheme: dark;
-    --sval-surface-dark: 1;
     --sval-dialog-error: #ffd0d3;
   }
 
   :root[data-sval-ink="dark"] {
     color-scheme: light;
-    --sval-surface-dark: 0;
     --sval-dialog-border: rgb(var(--sval-palette-wash-light) / 0.14);
     --sval-dialog-shadow: 0 40px 100px rgb(var(--sval-palette-wash-light) / 0.28), 0 12px 32px rgb(var(--sval-palette-wash-light) / 0.14);
     --sval-dialog-icon-bg: rgb(var(--sval-palette-wash-light) / 0.08);

@@ -42,8 +42,8 @@ add_setup(async function a_machine_with_only_cursor() {
  * @returns {Promise<{doc: Document, row: Function}>}
  */
 async function openClients() {
-  const { page } = await openSvalSettings();
-  await showPane(page, "svalAgents");
+  const { page, view } = await openSvalSettings();
+  await view.show("agents");
   const doc = page.document;
   const list = doc.getElementById("sval-agent-clients-list");
   await TestUtils.waitForCondition(
@@ -52,7 +52,7 @@ async function openClients() {
   );
   const row = label =>
     [...list.children].find(
-      r => r.querySelector(".sval-lead")?.textContent === label
+      r => r.querySelector(".sval-agent-label")?.textContent === label
     );
   return { doc, row, list };
 }
@@ -73,7 +73,7 @@ add_task(async function an_app_on_the_machine_connects_and_disconnects() {
   row("Cursor").querySelector("sval-button").click();
   await TestUtils.waitForCondition(
     () =>
-      message.dataset.said === "connected" &&
+      message.dataset.state === "connected" &&
       message.textContent.includes("Cursor"),
     "connecting says to restart the app"
   );
@@ -89,7 +89,7 @@ add_task(async function an_app_on_the_machine_connects_and_disconnects() {
   row("Cursor").querySelector("sval-button").click();
   await TestUtils.waitForCondition(
     () =>
-      message.dataset.said === "disconnected" &&
+      message.dataset.state === "disconnected" &&
       message.textContent.includes("Cursor"),
     "disconnecting says so"
   );
@@ -103,11 +103,19 @@ add_task(async function any_other_app_gets_the_path_and_json_to_copy() {
     JSON.parse(doc.getElementById("sval-agent-clients-json").value),
     { mcpServers: { sval: { command: shimPath() } } }
   );
-  doc.getElementById("sval-agent-clients-copy-path").click();
-  Assert.equal(
-    doc.getElementById("sval-agent-clients-message").dataset.said,
-    "copied"
-  );
+  for (const [button, field] of [
+    ["sval-agent-clients-copy-path", "sval-agent-clients-path"],
+    ["sval-agent-clients-copy-json", "sval-agent-clients-json"],
+  ]) {
+    const copy = doc.getElementById(button);
+    const text = doc.getElementById(field).value;
+    await within(
+      SimpleTest.promiseClipboardChange(text, () => copy.click()),
+      5_000,
+      `${button} copying`
+    );
+    Assert.ok(copy.done, `${button} says it copied`);
+  }
 });
 
 add_task(async function gnome_on_wayland_is_told_how_to_keep_sval_behind() {
@@ -163,7 +171,7 @@ add_task(async function a_moved_entry_changes_only_when_connect_is_pressed() {
   row("Cursor").querySelector("sval-button").click();
   await TestUtils.waitForCondition(
     () =>
-      doc.getElementById("sval-agent-clients-message").dataset.said ===
+      doc.getElementById("sval-agent-clients-message").dataset.state ===
       "connected",
     "Connect says to restart the app"
   );
@@ -197,7 +205,7 @@ add_task(async function a_broken_entry_changes_only_when_fix_is_pressed() {
   row("Cursor").querySelector("sval-button").click();
   await TestUtils.waitForCondition(
     () =>
-      doc.getElementById("sval-agent-clients-message").dataset.said ===
+      doc.getElementById("sval-agent-clients-message").dataset.state ===
       "connected",
     "Fix says to restart the app"
   );

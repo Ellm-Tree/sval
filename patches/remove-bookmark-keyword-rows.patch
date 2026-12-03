@@ -1,0 +1,25 @@
+Sval: Remove bookmark keyword rows from the address bar
+
+A Places bookmark's keyword, typed before a search, listed a row that
+loaded the bookmark with the search filled in. Sval keeps Favorites, not
+bookmarks, and never gives one a keyword, so the provider of those rows
+is not registered. UrlbarProviderBookmarkKeywords.sys.mjs stays in the
+tree, since taking it out of moz.build moves the Gecko key.
+
+diff --git a/browser/components/urlbar/UrlbarProvidersManager.sys.mjs b/browser/components/urlbar/UrlbarProvidersManager.sys.mjs
+index 49721d0ebe..3d3f33a652 100644
+--- a/browser/components/urlbar/UrlbarProvidersManager.sys.mjs
++++ b/browser/components/urlbar/UrlbarProvidersManager.sys.mjs
+@@ -63,12 +57,6 @@ var localProviderModules = [
+       "moz-src:///browser/components/urlbar/UrlbarProviderAutofill.sys.mjs",
+     supportedSAPs: ["urlbar"],
+   },
+-  {
+-    name: "UrlbarProviderBookmarkKeywords",
+-    module:
+-      "moz-src:///browser/components/urlbar/UrlbarProviderBookmarkKeywords.sys.mjs",
+-    supportedSAPs: ["urlbar"],
+-  },
+   {
+     name: "UrlbarProviderCalculator",
+     module:

@@ -13,16 +13,7 @@
  * its own scope.
  */
 
-/* exported panelWithFolder, openSettings, openPane, closeSettings, paneOf, assertShownLabel, atTwiceTheText, assertPaneFits, assertRowFits */
-
-/** Closes every settings tab, so a task starts from a page of its own. */
-function closeSettings() {
-  for (const tab of [...gBrowser.tabs]) {
-    if (tab.linkedBrowser.currentURI?.spec.startsWith("about:preferences")) {
-      BrowserTestUtils.removeTab(tab);
-    }
-  }
-}
+/* exported panelWithFolder, openSettings, openPane, assertShownLabel, atTwiceTheText, assertPaneFits, assertRowFits */
 
 /**
  * Makes `path` the window's shared folder, chosen as Settings' Change… does
@@ -64,69 +55,38 @@ async function panelWithFolder(path) {
 }
 
 /**
- * Opens settings the way the panel does and waits for Sval's panes.
+ * Opens settings afresh, the way the panel does, and waits for Sval's panes.
  *
  * @param {string} [section]
- * @returns {Promise<object>} `{ tab, page, settings, byId }`.
+ * @returns {Promise<object>} `{ tab, page, view, byId }`, `view`
+ *   being `SvalSettingsTestUtils`' page and `page` its window.
  */
 async function openSettings(section) {
-  closeSettings();
-  const tab = expectOpened(SvalPanel.openSettingsPage(section));
-  // The page marks itself ready once Sval's panes are in and bound
-  // (`settings-pane.js`). The step loads a new tab's whole settings page,
-  // its panes' markup and their stylesheet, so it is bounded as a page's
-  // load is (`pageReady`).
-  await TestUtils.waitForCondition(
-    () =>
-      tab.linkedBrowser.contentDocument?.documentElement?.dataset
-        .svalSettings === "ready",
-    "about:preferences loaded with Sval's panes",
-    100,
-    100
-  );
-  registerCleanupFunction(() => {
-    if (tab.parentNode) {
-      BrowserTestUtils.removeTab(tab);
-    }
-  });
-  const page = tab.linkedBrowser.contentWindow;
+  await SvalSettingsTestUtils.closeAll();
+  const view = await SvalSettingsTestUtils.open({ section });
+  const page = view.window;
   return {
-    tab,
+    tab: view.tab,
     page,
-    settings: page.SvalSettings,
-    byId: id => page.document.getElementById(id),
+    view,
+    byId: id => view.byId(id),
   };
 }
 
 /**
- * Opens settings afresh on `category` and waits until `ready` holds.
+ * Opens settings afresh on `pane` and waits until `ready` holds.
  *
- * @param {string} category A friendly name, such as `privacy`.
- * @param {Function} ready Given the page's `{ page, byId }`; true once the
+ * @param {string} pane A name from `SvalSettingsTestUtils.PANES`.
+ * @param {Function} ready Given {@link openSettings}' answer; true once the
  *   part under test is drawn.
  * @param {string} what What `ready` waits for.
  * @returns {Promise<object>} as {@link openSettings}.
  */
-async function openPane(category, ready, what) {
+async function openPane(pane, ready, what) {
   const ui = await openSettings();
-  await showPane(ui.page, category);
+  await ui.view.show(pane);
   await TestUtils.waitForCondition(() => ready(ui), what);
   return ui;
-}
-
-/**
- * The container `preferences.js` shows for `category`: Sval's own, or
- * Firefox's `setting-pane`, which holds Sval's sections in it once shown.
- *
- * @param {Window} page
- * @param {string} category A friendly name, such as `svalSync` or `privacy`.
- * @returns {Element}
- */
-function paneOf(page, category) {
-  const name = `pane${category[0].toUpperCase()}${category.slice(1)}`;
-  return page.document.querySelector(
-    `.sval-pane[data-category="${name}"]:not(.sval-pane-section), setting-pane[data-category="${name}"]`
-  );
 }
 
 /**
@@ -165,7 +125,7 @@ function atTwiceTheText(ui) {
  * @param {string} what The category.
  */
 function assertPaneFits(ui, what) {
-  const main = ui.page.document.querySelector(".main-content");
+  const main = ui.view.scroller;
   Assert.lessOrEqual(
     main.scrollWidth,
     main.clientWidth,

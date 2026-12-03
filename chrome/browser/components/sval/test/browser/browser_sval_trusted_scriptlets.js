@@ -106,8 +106,8 @@ async function ranInPrivateWindow() {
 async function openBlocking() {
   return openPane(
     "privacy",
-    ({ byId }) => byId("sval-blocking")?.checkVisibility(),
-    "the blocking card is showing"
+    ({ view }) => view.section("svalBlocking")?.checkVisibility(),
+    "the blocking section is showing"
   );
 }
 
@@ -213,7 +213,6 @@ add_task(async function trust_from_another_device_waits_for_this_one() {
 
 add_task(async function trusting_an_added_list_confirms_first() {
   const ui = await openBlocking();
-  const dialog = ui.byId("sval-blocking-dialog");
   const trustSwitch = () =>
     ui
       .byId("sval-blocking-lists")
@@ -221,24 +220,22 @@ add_task(async function trusting_an_added_list_confirms_first() {
   ok(!trustSwitch().checked, "an added list starts untrusted");
 
   trustSwitch().click();
-  await TestUtils.waitForCondition(() => dialog.open, "the dialog opens");
-  is(dialog.dataset.confirm, "trust", "it says what the publisher could do");
-  ok(!trustSwitch().checked, "the switch waits for the answer");
-  await closeDialog(
-    dialog,
-    () => ui.byId("sval-blocking-dialog-cancel").click(),
-    "Cancel closes it"
+  const dialog = await ui.view.confirmation("trust");
+  Assert.ok(
+    dialog.querySelector('[slot="body"]').textContent,
+    "it says what the publisher could do"
   );
+  ok(!trustSwitch().checked, "the switch waits for the answer");
+  await ui.view.answer("cancel", "trust");
   ok(
     !SvalBlocking.catalog().find(list => list.id == userId).trusted,
     "and leaves the list untrusted"
   );
 
   trustSwitch().click();
-  await TestUtils.waitForCondition(() => dialog.open, "the dialog opens again");
-  ui.byId("sval-blocking-dialog-confirm").click();
-  ok(
-    SvalBlocking.catalog().find(list => list.id == userId).trusted,
+  await ui.view.answer("ok", "trust");
+  await TestUtils.waitForCondition(
+    () => SvalBlocking.catalog().find(list => list.id == userId).trusted,
     "confirming trusts the list"
   );
   await TestUtils.waitForCondition(
@@ -296,8 +293,8 @@ add_task(async function trust_withdrawn_anywhere_is_asked_again_here() {
 add_task(async function the_switch_off_trusts_no_list() {
   const ui = await openBlocking();
   const toggle = ui.byId("sval-trusted-scriptlets");
-  ok(!toggle.checkVisibility(), "tucked away in the card's Advanced");
-  ui.byId("sval-blocking-advanced").querySelector("summary").click();
+  ok(!toggle.checkVisibility(), "tucked away in the section's Advanced");
+  ui.view.summaryOf(ui.view.advancedOf(toggle)).click();
   ok(toggle.checkVisibility(), "shown once Advanced opens");
   ok(toggle.checked, "on by default");
   toggle.click();

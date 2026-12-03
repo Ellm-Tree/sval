@@ -13,10 +13,10 @@
  * package, and nothing Sval shows leads to them.
  */
 
-const { UrlbarTestUtils } = ChromeUtils.importESModule(
-  "resource://testing-common/UrlbarTestUtils.sys.mjs"
+const { SvalLauncherTestUtils } = ChromeUtils.importESModule(
+  "resource://testing-common/SvalLauncherTestUtils.sys.mjs"
 );
-UrlbarTestUtils.init(this);
+SvalLauncherTestUtils.init(this);
 
 const ABOUT_NAMES = [
   "about:logins",
@@ -146,24 +146,16 @@ add_task(async function the_address_bar_offers_none_of_them() {
   await BrowserTestUtils.withNewTab("about:blank", async () => {
     for (const url of ["about:telemetry", "about:glean", "about:unloads"]) {
       const typed = url.slice(0, -2);
-      await UrlbarTestUtils.promiseAutocompleteResultPopup({
-        window,
-        value: typed,
-      });
-      const offered = [];
-      for (let i = 0; i < UrlbarTestUtils.getResultCount(window); i++) {
-        const { url: result } = await UrlbarTestUtils.getDetailsOfResultAt(
-          window,
-          i
-        );
-        offered.push(result);
-      }
+      await SvalLauncherTestUtils.search(window, typed);
+      const offered = (await SvalLauncherTestUtils.rows(window)).map(
+        row => row.opens
+      );
       Assert.ok(
         !offered.includes(url),
         `typing ${typed} offers no ${url} (${offered.join(", ")})`
       );
       Assert.equal(gURLBar.value, typed, `${typed} is not completed to ${url}`);
-      await UrlbarTestUtils.promisePopupClose(window);
+      await SvalLauncherTestUtils.close(window);
     }
   });
 });

@@ -35,7 +35,7 @@ const exists = page =>
 async function settingsReady(browser) {
   await pageReady(browser, browser.currentURI.spec);
   await TestUtils.waitForCondition(
-    () => browser.contentWindow?.SvalSettings?._els,
+    () => browser.contentWindow?.SvalStorageSettings?._els,
     "Settings shows Sval's panes"
   );
   return browser.contentWindow;
@@ -127,9 +127,9 @@ add_task(async function settings_says_when_an_organization_manages_sval() {
   );
   await BrowserTestUtils.withNewTab("about:preferences", async browser => {
     const win = await settingsReady(browser);
-    const notice = win.document.getElementById("policies-container-content");
+    const notice = win.document.getElementById("sval-settings-policies");
     await TestUtils.waitForCondition(
-      () => !notice.hidden,
+      () => notice?.checkVisibility(),
       "Settings shows the policies notice"
     );
     Assert.greater(

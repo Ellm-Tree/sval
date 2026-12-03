@@ -21,10 +21,10 @@ Services.scriptloader.loadSubScript(
   this
 );
 
-const { UrlbarTestUtils } = ChromeUtils.importESModule(
-  "resource://testing-common/UrlbarTestUtils.sys.mjs"
+const { SvalLauncherTestUtils } = ChromeUtils.importESModule(
+  "resource://testing-common/SvalLauncherTestUtils.sys.mjs"
 );
-UrlbarTestUtils.init(this);
+SvalLauncherTestUtils.init(this);
 const { PlacesTestUtils } = ChromeUtils.importESModule(
   "resource://testing-common/PlacesTestUtils.sys.mjs"
 );
@@ -34,7 +34,7 @@ add_setup(failOnConsoleErrors);
 add_setup(async function () {
   await PlacesUtils.history.clear();
   registerCleanupFunction(async () => {
-    await UrlbarTestUtils.promisePopupClose(window);
+    await SvalLauncherTestUtils.close(window);
     gURLBar.handleRevert();
     await PlacesUtils.history.clear();
   });
@@ -92,44 +92,19 @@ async function workAndHome() {
  *
  * @param {string} value
  * @param {Window} [win]
- * @returns {Promise<Element[]>} the `.urlbarView-row`s shown.
+ * @returns {Promise<object[]>} the rows shown.
  */
 async function shownRows(value, win = window) {
   await within(
-    UrlbarTestUtils.promiseAutocompleteResultPopup({ window: win, value }),
+    SvalLauncherTestUtils.search(win, value),
     10_000,
     "the address bar's results"
   );
-  const rows = () =>
-    [...win.gURLBar.querySelectorAll(".urlbarView-row")].filter(
-      row => row.result && !row.hasAttribute("hidden")
-    );
   await TestUtils.waitForCondition(
-    () =>
-      rows().every(
-        row =>
-          ![
-            ...row.querySelectorAll(
-              ".sval-launcher-hint-verb, .urlbarView-group-aria-label"
-            ),
-          ].some(
-            el =>
-              !(el.textContent || el.getAttribute("aria-label")) &&
-              (el.hasAttribute("data-l10n-id") ||
-                el.classList.contains("urlbarView-group-aria-label"))
-          ) &&
-          (!row._content.hasAttribute("data-l10n-id") ||
-            row._content.hasAttribute("aria-label")) &&
-          // A page's, a search's or a tree tab's row names its keys.
-          (row.result.type === UrlbarUtils.RESULT_TYPE.DYNAMIC ||
-            !row.hasAttribute("sval-kind") ||
-            (row.getAttribute("sval-kind") === "tab" &&
-              !row.result.payload.svalNodeId) ||
-            row._content.hasAttribute("aria-description"))
-      ),
+    () => SvalLauncherTestUtils.shownRows(win).every(row => row.hasItsWords),
     "the rows have their words"
   );
-  return rows();
+  return SvalLauncherTestUtils.shownRows(win);
 }
 
 /**
@@ -140,20 +115,13 @@ async function shownRows(value, win = window) {
  * @returns {Promise<string[]>}
  */
 async function footItems(win = window) {
-  const line = win.gURLBar.querySelector(".sval-launcher-foot");
-  await TestUtils.waitForCondition(
-    () =>
-      line.children.length &&
-      [...line.querySelectorAll("[data-l10n-id]")].every(el => el.textContent),
-    "the line's words"
-  );
-  Assert.equal(line.getAttribute("aria-hidden"), "true", "rows say it");
-  const word = el => el.getAttribute("data-l10n-id") ?? el.textContent;
-  return [...line.children].map(item =>
-    [...item.children].length
-      ? [...item.children].map(word).join(" ")
-      : word(item)
-  );
+  await TestUtils.waitForCondition(() => {
+    const foot = SvalLauncherTestUtils.foot(win);
+    return foot.count && foot.hasWords;
+  }, "the line's words");
+  const foot = SvalLauncherTestUtils.foot(win);
+  Assert.ok(foot.hiddenFromScreenReaders, "rows say it");
+  return foot.items;
 }
 
 /**
@@ -184,11 +152,11 @@ function meaningsOf(...ids) {
  * An open tab's row's name, as the l10n id and the title and Workspace it
  * is given.
  *
- * @param {Element} option The row's content, which carries its name.
+ * @param {object} row
  * @returns {{id: string, title: string, workspace: string}}
  */
-function tabName(option) {
-  const { id, args } = document.l10n.getAttributes(option);
+function tabName(row) {
+  const { id, args } = row.accessibleNameL10n;
   return { id, title: args?.title, workspace: args?.workspace };
 }
 
@@ -219,23 +187,14 @@ function enterWith(modifiers) {
 add_task(async function an_open_tab_names_its_workspace() {
   const { calendar } = await workAndHome();
   const rows = await shownRows("cal");
-  const tab = rows.find(r => r.result.payload.svalNodeId === calendar);
+  const tab = rows.find(r => r.nodeId === calendar);
   Assert.ok(tab, "Calendar is listed");
-  const chip = tab.querySelector(".sval-chip");
-  Assert.equal(
-    chip?.querySelector(".sval-chip-name").textContent,
-    "Home",
-    "a chip names its workspace"
-  );
-  Assert.equal(
-    chip.querySelector(".sval-chip-emoji")?.textContent,
-    "🏠",
-    "with its emoji"
-  );
-  Assert.equal(chip.dataset.color, "green", "in the workspace's colour");
-  const option = tab._content;
+  const { chip } = tab;
+  Assert.equal(chip?.name, "Home", "a chip names its workspace");
+  Assert.equal(chip.emoji, "🏠", "with its emoji");
+  Assert.equal(chip.color, "green", "in the workspace's colour");
   Assert.deepEqual(
-    tabName(option),
+    tabName(tab),
     {
       id: "launcher-result-tab-name",
       title: "Calendar",
@@ -243,11 +202,9 @@ add_task(async function an_open_tab_names_its_workspace() {
     },
     "its name says its workspace"
   );
-  const address = tab.result.getDisplayableValueAndHighlights("url", {
-    isURL: true,
-  }).value;
+  const { address } = tab;
   Assert.equal(
-    option.getAttribute("aria-description"),
+    tab.description,
     new Intl.ListFormat(Services.locale.appLocalesAsBCP47, {
       type: "unit",
     }).format([
@@ -258,27 +215,21 @@ add_task(async function an_open_tab_names_its_workspace() {
     "its address and its key's meaning are its description"
   );
   Assert.equal(
-    option.getAttribute("aria-keyshortcuts"),
+    tab.keyShortcuts,
     "Shift+Enter Alt+Enter",
     "its keys a screen reader hears"
   );
 
   // The row Enter takes is the search for what was typed, selected.
   const close = "Esc launcher-foot-close";
-  const search = rows.find(r => r.hasAttribute("selected"));
+  const search = rows.find(r => r.selected);
   Assert.equal(search, rows[0], "the first row is selected");
-  Assert.equal(search.result.type, UrlbarUtils.RESULT_TYPE.SEARCH);
+  Assert.equal(search.kind, "search");
   await TestUtils.waitForCondition(
-    () => search.querySelector(".sval-launcher-hint").textContent.length > 1,
+    () => search.hint.text.length > 1,
     "the search's hint"
   );
-  Assert.equal(
-    document.l10n.getAttributes(
-      search.querySelector(".sval-launcher-hint-verb")
-    ).id,
-    "launcher-hint-search",
-    "Enter searches"
-  );
+  Assert.equal(search.hintVerb.id, "launcher-hint-search", "Enter searches");
   Assert.deepEqual(
     await footItems(),
     [
@@ -293,24 +244,17 @@ add_task(async function an_open_tab_names_its_workspace() {
   // The tab follows it, and once selected says what Enter does there.
   Assert.equal(rows[1], tab, "Calendar is the next row");
   EventUtils.synthesizeKey("KEY_ArrowDown");
-  Assert.ok(tab.hasAttribute("selected"), "Calendar is selected");
-  const hint = tab.querySelector(".sval-launcher-hint");
-  Assert.ok(hint.checkVisibility(), "the selected row shows its hint");
+  Assert.ok(tab.selected, "Calendar is selected");
+  const { hint } = tab;
+  Assert.ok(hint.shown, "the selected row shows its hint");
   Assert.deepEqual(
-    document.l10n.getAttributes(hint.querySelector(".sval-launcher-hint-verb")),
+    hint.verb,
     { id: "launcher-hint-switch-to", args: { workspace: "Home" } },
     "Enter switches to Home"
   );
-  Assert.equal(
-    hint.querySelector(".sval-keycap").textContent,
-    enterWith(""),
-    "on Enter"
-  );
+  Assert.equal(hint.keycap, enterWith(""), "on Enter");
   for (const other of rows.filter(r => r !== tab)) {
-    Assert.ok(
-      !other.querySelector(".sval-launcher-hint")?.checkVisibility(),
-      "no other row shows one"
-    );
+    Assert.ok(!other.hint?.shown, "no other row shows one");
   }
   Assert.deepEqual(
     await footItems(),
@@ -338,10 +282,10 @@ add_task(async function a_tab_of_a_custom_coloured_workspace_is_listed() {
   });
   await SvalPanel.refresh();
   const rows = await shownRows("cal");
-  const tab = rows.find(r => r.result.payload.svalNodeId === calendar);
+  const tab = rows.find(r => r.nodeId === calendar);
   Assert.ok(tab, "Calendar is listed");
   Assert.equal(
-    tab.querySelector(".sval-chip")?.dataset.color,
+    tab.chip?.color,
     "custom",
     "its chip takes the workspace's own colour"
   );
@@ -350,11 +294,11 @@ add_task(async function a_tab_of_a_custom_coloured_workspace_is_listed() {
 add_task(async function a_tab_here_has_no_chip() {
   const { cartography } = await workAndHome();
   const rows = await shownRows("cart");
-  const tab = rows.find(r => r.result.payload.svalNodeId === cartography);
+  const tab = rows.find(r => r.nodeId === cartography);
   Assert.ok(tab, "Cartography is listed");
-  Assert.ok(!tab.querySelector(".sval-chip"), "no chip");
+  Assert.ok(!tab.chip, "no chip");
   Assert.deepEqual(
-    tabName(tab._content),
+    tabName(tab),
     {
       id: "launcher-result-tab-name",
       title: "Cartography",
@@ -362,11 +306,9 @@ add_task(async function a_tab_here_has_no_chip() {
     },
     "its name still says its workspace"
   );
-  UrlbarTestUtils.setSelectedRowIndex(window, rows.indexOf(tab));
+  SvalLauncherTestUtils.select(window, rows.indexOf(tab));
   await TestUtils.waitForCondition(
-    () =>
-      document.l10n.getAttributes(tab.querySelector(".sval-launcher-hint-verb"))
-        .id === "launcher-hint-switch-tab",
+    () => tab.hintVerb.id === "launcher-hint-switch-tab",
     "Enter switches to the tab"
   );
 });
@@ -394,15 +336,15 @@ add_task(async function an_agents_tab_names_the_agent() {
   await SvalPanel.refresh();
   try {
     const rows = await shownRows("atl");
-    const tab = rows.find(r => r.result.payload.svalNodeId === atlas);
-    const name = tab._content.getAttribute("aria-label");
+    const tab = rows.find(r => r.nodeId === atlas);
+    const name = tab.accessibleName;
     Assert.ok(
       name.includes("Atlas") && name.includes("Test Agent"),
       "its name says the agent's workspace"
     );
-    const chip = tab.querySelector(".sval-chip");
-    Assert.ok(chip.hasAttribute("data-agent"), "the agent's chip");
-    Assert.equal(chip.textContent, "Test Agent");
+    const { chip } = tab;
+    Assert.ok(chip.agent, "the agent's chip");
+    Assert.equal(chip.text, "Test Agent");
   } finally {
     await engine.mutate({ kind: "remove", id: agentWs, now: Date.now() });
     await SvalPanel.refresh();
@@ -417,41 +359,31 @@ add_task(async function an_agents_tab_names_the_agent() {
 add_task(async function sections_are_groups_named_by_their_headings() {
   await workAndHome();
   const rows = await shownRows("ca");
-  const headed = rows.filter(r => r.hasAttribute("label"));
+  const headed = rows.filter(r => r.heading !== null);
   Assert.ok(headed.length, "a section shows");
   for (const row of headed) {
-    Assert.equal(row.getAttribute("role"), "group", "a group");
-    Assert.equal(
-      row.getAttribute("aria-label"),
-      row.getAttribute("label"),
-      "named by its heading"
-    );
-    Assert.equal(
-      row
-        .querySelector(".urlbarView-group-aria-label")
-        .getAttribute("aria-hidden"),
-      "true",
-      "said once"
-    );
+    Assert.equal(row.role, "group", "a group");
+    Assert.equal(row.groupName, row.heading, "named by its heading");
+    Assert.ok(row.headingSaidOnce, "said once");
     const at = rows.indexOf(row);
-    const next = rows.findIndex((r, i) => i > at && r.hasAttribute("label"));
+    const next = rows.findIndex((r, i) => i > at && r.heading !== null);
     const inSection = rows.slice(at + 1, next < 0 ? undefined : next);
     Assert.deepEqual(
-      row.getAttribute("aria-owns").split(" ").filter(Boolean),
-      inSection.map(r => r._content.id),
+      row.groupOwns,
+      inSection.map(r => r.optionId),
       "it holds the section's other rows"
     );
   }
   // As the accessibility tree has it.
-  const group = await accessibleOf(headed[0]);
+  const group = await accessibleOf(headed[0].accessibleNode);
   await TestUtils.waitForCondition(
-    () => group.name === headed[0].getAttribute("label"),
+    () => group.name === headed[0].heading,
     "the section's group, named"
   );
   Assert.equal(group.role, Ci.nsIAccessibleRole.ROLE_GROUPING, "a grouping");
   const first = rows.indexOf(headed[0]);
   for (const row of rows.slice(0, first)) {
-    Assert.notEqual(row.getAttribute("role"), "group", "the top area");
+    Assert.notEqual(row.role, "group", "the top area");
   }
 });
 
@@ -467,20 +399,15 @@ add_task(async function a_commands_line_teaches_its_key() {
   const close = "Esc launcher-foot-close";
   const select = async (value, commandId) => {
     const rows = await shownRows(value);
-    const at = rows.findIndex(r => r.result.payload.commandId === commandId);
+    const at = rows.findIndex(r => r.commandId === commandId);
     Assert.greaterOrEqual(at, 0, `${commandId} is listed`);
-    UrlbarTestUtils.setSelectedRowIndex(window, at);
+    SvalLauncherTestUtils.select(window, at);
     return rows[at];
   };
 
   const history = await select("history", "history");
   const key = shortcutText(keyOf(document.getElementById("key_gotoHistory")));
-  Assert.equal(
-    history.querySelector(".urlbarView-dynamic-svalCommand-shortcut")
-      .textContent,
-    key,
-    "the row shows its key"
-  );
+  Assert.equal(history.commandKey.text, key, "the row shows its key");
   Assert.deepEqual(await footItems(), [
     `${key} launcher-foot-runs-anywhere`,
     close,
@@ -521,48 +448,26 @@ add_task(async function each_row_names_its_keys() {
   });
   try {
     const rows = await shownRows("mosaic");
-    const option = row => row._content;
-    const search = rows.find(
-      r => r.result.type === UrlbarUtils.RESULT_TYPE.SEARCH
-    );
-    Assert.equal(
-      option(search).getAttribute("aria-keyshortcuts"),
-      opens.join(" ")
-    );
+    const search = rows.find(r => r.kind === "search");
+    Assert.equal(search.keyShortcuts, opens.join(" "));
     const opening = [
       "launcher-foot-new-tab",
       "launcher-foot-new-window",
       "launcher-foot-split",
     ];
+    Assert.equal(search.description, meaningsOf(...opening), "a search's keys");
+    const history = rows.find(r => r.url === "https://example.net/sval-mosaic");
+    Assert.equal(history.keyShortcuts, [...opens, remove].join(" "));
     Assert.equal(
-      option(search).getAttribute("aria-description"),
-      meaningsOf(...opening),
-      "a search's keys"
-    );
-    const history = rows.find(
-      r => r.result.payload.url === "https://example.net/sval-mosaic"
-    );
-    Assert.equal(
-      option(history).getAttribute("aria-keyshortcuts"),
-      [...opens, remove].join(" ")
-    );
-    Assert.equal(
-      option(history).getAttribute("aria-description"),
+      history.description,
       meaningsOf(...opening, "launcher-foot-remove"),
       "a history page's keys"
     );
 
     const page = (await shownRows("example.org/sval-typed"))[0];
-    Assert.equal(page.result.type, UrlbarUtils.RESULT_TYPE.URL, "a page");
-    Assert.equal(
-      option(page).getAttribute("aria-keyshortcuts"),
-      opens.join(" ")
-    );
-    Assert.equal(
-      option(page).getAttribute("aria-description"),
-      meaningsOf(...opening),
-      "a page's keys"
-    );
+    Assert.equal(page.kind, "url", "a page");
+    Assert.equal(page.keyShortcuts, opens.join(" "));
+    Assert.equal(page.description, meaningsOf(...opening), "a page's keys");
   } finally {
     BrowserTestUtils.removeTab(tab);
     await PlacesUtils.history.clear();
@@ -576,14 +481,14 @@ add_task(async function each_row_names_its_keys() {
 add_task(async function a_choice_list_says_escape_steps_back() {
   await workAndHome();
   const rows = await shownRows("move this tab");
-  const at = rows.findIndex(r => r.result.payload.commandId === "move-tab");
-  UrlbarTestUtils.setSelectedRowIndex(window, at);
+  const at = rows.findIndex(r => r.commandId === "move-tab");
+  SvalLauncherTestUtils.select(window, at);
   EventUtils.synthesizeKey("KEY_Enter");
   await TestUtils.waitForCondition(
     () => document.getElementById("sval-launcher-chip"),
     "the choices show"
   );
-  await UrlbarTestUtils.promiseSearchComplete(window);
+  await SvalLauncherTestUtils.answered(window);
   const back = AppConstants.platform === "macosx" ? "⌫" : "Backspace";
   Assert.deepEqual(
     await footItems(),
@@ -595,7 +500,7 @@ add_task(async function a_choice_list_says_escape_steps_back() {
     () => !document.getElementById("sval-launcher-chip"),
     "Escape steps back"
   );
-  await UrlbarTestUtils.promiseSearchComplete(window);
+  await SvalLauncherTestUtils.answered(window);
   Assert.equal(
     (await footItems()).at(-1),
     "Esc launcher-foot-close",
@@ -631,20 +536,19 @@ add_task(async function a_split_choice_shows_the_tabs_favicon() {
   await SvalPanel.refresh();
 
   const rows = await shownRows("split with");
-  const at = rows.findIndex(r => r.result.payload.commandId === "split-with");
-  UrlbarTestUtils.setSelectedRowIndex(window, at);
+  const at = rows.findIndex(r => r.commandId === "split-with");
+  SvalLauncherTestUtils.select(window, at);
   EventUtils.synthesizeKey("KEY_Enter");
   await TestUtils.waitForCondition(
     () => document.getElementById("sval-launcher-chip"),
     "the choices show"
   );
-  await UrlbarTestUtils.promiseSearchComplete(window);
-  const icon = () =>
-    [...gURLBar.querySelectorAll(".urlbarView-row")]
-      .find(row => row.result?.payload.choiceId === atlas)
-      ?.querySelector(".urlbarView-favicon");
+  await SvalLauncherTestUtils.answered(window);
   await TestUtils.waitForCondition(
-    () => icon()?.hasAttribute("src"),
+    () =>
+      SvalLauncherTestUtils.shownRows(window).find(
+        row => row.choiceId === atlas
+      )?.iconHasImage,
     "Atlas's row takes its cached favicon"
   );
   EventUtils.synthesizeKey("KEY_Escape");
@@ -659,12 +563,7 @@ add_task(async function a_command_shows_its_own_icon() {
     "moz-src:///browser/components/sval/SvalIcons.sys.mjs"
   );
   await workAndHome();
-  const drawn = (rows, id) =>
-    getComputedStyle(
-      rows
-        .find(r => r.result.payload.commandId === id)
-        .querySelector(".urlbarView-favicon")
-    ).content;
+  const drawn = (rows, id) => rows.find(r => r.commandId === id).iconDrawn;
 
   Assert.equal(
     drawn(await shownRows("split with"), "split-with"),
@@ -676,5 +575,5 @@ add_task(async function a_command_shows_its_own_icon() {
     `url("${iconURL("command")}")`,
     "a command with no icon of its own shows the command icon"
   );
-  await UrlbarTestUtils.promisePopupClose(window);
+  await SvalLauncherTestUtils.close(window);
 });

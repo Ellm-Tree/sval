@@ -10,7 +10,7 @@
  *
  * - `SvalFavorites` answers each query with the favorites that match it,
  *   each a URL result whose source is `RESULT_SOURCE.BOOKMARKS`, so the row
- *   wears the star (`UrlbarView`'s `type="bookmark"`), `*` and the Favorites
+ *   wears the star (`SvalLauncherView`'s `type="bookmark"`), `*` and the Favorites
  *   search mode reach it, and the muxer drops the history row of the same
  *   address in its favour. A favorite with history also comes from
  *   `UrlbarProviderPlaces` and `UrlbarProviderInputHistory`, and from
@@ -706,8 +706,8 @@ export const SvalFavoritesProvider = {
    * What a page whose address is a favorite is named in the address bar: the
    * favorite's name, "" for a favorite without one, or null when no favorite
    * has the address. Firefox's providers ask it where they look a page up
-   * in `moz_bookmarks` (`favorites-history-rows.patch`), and the view asks
-   * it of a switch-to-tab row (`favorites-open-tab-star.patch`), so a
+   * in `moz_bookmarks` (`favorites-history-rows.patch`), and the address
+   * bar's list asks it of a switch-to-tab row (`SvalLauncherView`), so a
    * favorite's row wears the star as a bookmarked page's does.
    *
    * @param {string} url

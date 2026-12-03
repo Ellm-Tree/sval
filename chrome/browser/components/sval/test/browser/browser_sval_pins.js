@@ -412,55 +412,50 @@ add_task(async function moving_an_open_pin_to_favorites_makes_its_page_a_tab() {
  * selected, that Enter switches to it.
  */
 add_task(async function an_open_pins_address_bar_row_is_the_pin() {
-  const { UrlbarTestUtils } = ChromeUtils.importESModule(
-    "resource://testing-common/UrlbarTestUtils.sys.mjs"
+  const { SvalLauncherTestUtils } = ChromeUtils.importESModule(
+    "resource://testing-common/SvalLauncherTestUtils.sys.mjs"
   );
-  UrlbarTestUtils.init(this);
+  SvalLauncherTestUtils.init(this);
   const { tab } = await aTab();
   const guid = await pinFavorite(LINKS_PAGE, "Links");
   await clickTile(guid, LINKS_PAGE);
   await selectTab(tab);
   await within(
-    UrlbarTestUtils.promiseAutocompleteResultPopup({ window, value: "sval_" }),
+    SvalLauncherTestUtils.search(window, "sval_"),
     10_000,
     "the address bar's results"
   );
   const rowOf = async url => {
-    for (let i = 0; i < UrlbarTestUtils.getResultCount(window); i++) {
-      const details = await UrlbarTestUtils.getDetailsOfResultAt(window, i);
-      if (details.result.payload.url === url && !details.result.heuristic) {
-        return details;
+    for (let i = 0; i < SvalLauncherTestUtils.rowCount(window); i++) {
+      const row = await SvalLauncherTestUtils.row(window, i);
+      if (row.url === url && !row.takesEnter) {
+        return row;
       }
     }
     return null;
   };
   const pin = await rowOf(LINKS_PAGE);
-  Assert.equal(
-    pin?.result.type,
-    UrlbarUtils.RESULT_TYPE.URL,
-    "the pin's page is offered as the pin"
-  );
+  Assert.equal(pin?.kind, "url", "the pin's page is offered as the pin");
   // Its mark at the row's end (`SvalLauncherRows`).
-  const mark = pin.element.row.querySelector(".sval-mark");
-  Assert.equal(mark?.dataset.mark, "pin", "with the pin's mark");
-  Assert.greater(mark.getBoundingClientRect().width, 0, "drawn");
+  const { mark } = pin;
+  Assert.equal(mark?.kind, "pin", "with the pin's mark");
+  Assert.greater(mark.width, 0, "drawn");
   // Its keys, as a screen reader hears them (`SvalLauncherRows`).
   const { ariaShortcut } = ChromeUtils.importESModule(
     "moz-src:///browser/components/sval/SvalKeys.sys.mjs"
   );
-  const option = pin.element.row.querySelector(".urlbarView-row-inner");
   await TestUtils.waitForCondition(
-    () => option.hasAttribute("aria-description"),
+    () => pin.description !== null,
     "the pin's row names its keys"
   );
   Assert.equal(
-    option.getAttribute("aria-keyshortcuts"),
+    pin.keyShortcuts,
     ["shift", "accel,shift"]
       .map(modifiers => ariaShortcut({ keycode: "VK_RETURN", modifiers }))
       .join(" ")
   );
   Assert.equal(
-    option.getAttribute("aria-description"),
+    pin.description,
     new Intl.ListFormat(Services.locale.appLocalesAsBCP47, {
       type: "unit",
     }).format(
@@ -487,29 +482,22 @@ add_task(async function an_open_pins_address_bar_row_is_the_pin() {
   );
   await selectTab(tab);
   await within(
-    UrlbarTestUtils.promiseAutocompleteResultPopup({ window, value: "sval_" }),
+    SvalLauncherTestUtils.search(window, "sval_"),
     10_000,
     "the address bar's results again"
   );
   const plain = await rowOf(PAGE2);
-  Assert.equal(plain?.result.type, UrlbarUtils.RESULT_TYPE.TAB_SWITCH);
-  Assert.ok(
-    !plain.element.row.querySelector(".sval-mark"),
-    "an ordinary tab's row has no mark"
-  );
+  Assert.equal(plain?.kind, "tab");
+  Assert.ok(!plain.mark, "an ordinary tab's row has no mark");
 
   // Selected, the tab's row says that Enter switches to it.
-  gURLBar.view.selectedRowIndex = Array.from(
-    { length: UrlbarTestUtils.getResultCount(window) },
-    (_, i) => UrlbarTestUtils.getRowAt(window, i)
-  ).indexOf(plain.element.row);
-  const verb = plain.element.row.querySelector(".sval-launcher-hint-verb");
+  SvalLauncherTestUtils.select(window, plain.index);
   await TestUtils.waitForCondition(
-    () => document.l10n.getAttributes(verb).id === "launcher-hint-switch-tab",
+    () => plain.hintVerb.id === "launcher-hint-switch-tab",
     "the tab's row says it switches"
   );
   await within(
-    UrlbarTestUtils.promisePopupClose(window),
+    SvalLauncherTestUtils.close(window),
     10_000,
     "the results closing"
   );

@@ -63,8 +63,8 @@ add_task(async function skip_setup_makes_one_workspace_and_asks_once() {
   Assert.ok(!gDialogBox.isOpen, "Set up sync closes first run");
   Assert.equal(gBrowser.selectedTab, settings, "and Settings is the tab shown");
   Assert.equal(
-    settings.linkedBrowser.currentURI.ref,
-    "svalSync",
+    settings.linkedBrowser.currentURI.spec,
+    SvalSettingsTestUtils.address("sync"),
     "at Sync and devices"
   );
   await within(SvalPanel.started, 40_000, "the panel's startup");

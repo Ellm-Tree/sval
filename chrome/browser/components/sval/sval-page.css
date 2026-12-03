@@ -19,6 +19,15 @@
   font-family: var(--sval-font);
 }
 
+/* A page's menus and dropdown lists take its face, as a browser window's
+   do (`sval-type.css`): `sval-menu.css` and Mozilla's `menu.css` give a
+   menu the platform's menu font with the `font` shorthand, which an
+   important family outranks while the size and weight stay the
+   platform's. */
+menupopup {
+  font-family: var(--sval-font) !important;
+}
+
 /*
  * Firefox's design tokens (toolkit/themes/shared/design-system), set to Sval's
  * values. Firefox declares them in cascade layers, so these unlayered values

@@ -71,7 +71,7 @@ add_task(async function the_folder_field_shows_changes_and_reveals() {
       "sval-storage-stop",
       "sval-backup-missing",
       "sval-pairing-start",
-      "sval-sync-advanced",
+      "sval-devices-advanced",
     ].filter(
       id => id !== "sval-backup-missing" || !SvalPanel.settings.backupSaved
     ),
@@ -79,7 +79,7 @@ add_task(async function the_folder_field_shows_changes_and_reveals() {
 
   // Revealing opens the system's file manager, outside the browser.
   const revealed = [];
-  ui.settings._reveal = path => revealed.push(path);
+  ui.page.SvalStorageSettings._reveal = path => revealed.push(path);
   ui.byId("sval-folder-reveal").click();
   Assert.deepEqual(revealed, [icloud], "reveal shows the folder");
 
@@ -124,7 +124,7 @@ add_task(async function the_sync_readout_says_one_state() {
   Assert.equal(state.dataset.state, "syncing", "pressing Sync now syncs");
   Assert.ok(syncNow().disabled, "and holds the button while it does");
   await TestUtils.waitForCondition(
-    () => !ui.settings._syncOutcome,
+    () => !ui.page.SvalStorageSettings._syncOutcome,
     "the pass came back"
   );
   Assert.equal(state.dataset.state, "synced", "then says it synced");
@@ -183,7 +183,7 @@ add_task(async function an_unreadable_own_file_shows_no_fault() {
     .querySelector('#sval-sync-buttons sval-button[data-command="syncNow"]')
     .click();
   await TestUtils.waitForCondition(
-    () => !ui.settings._syncOutcome,
+    () => !ui.page.SvalStorageSettings._syncOutcome,
     "the pass came back"
   );
   Assert.equal(
@@ -245,10 +245,10 @@ add_task(async function a_gone_key_offers_only_the_ways_back() {
   );
   const ui = await openSettings("claim");
   await TestUtils.waitForCondition(
-    () => !paneOf(ui.page, "svalSync").hidden,
+    () => ui.view.isShown("sync"),
     "the Sync and devices pane is showing"
   );
-  ui.settings._drawSyncPage();
+  ui.page.SvalStorageSettings._drawSyncPage();
   const primary = () =>
     ui.page.document.querySelector('#sval-sync-buttons [type="primary"]');
   Assert.equal(ui.byId("sval-storage").dataset.state, "key-gone");
@@ -322,7 +322,7 @@ add_task(async function a_missing_folder_is_said_once() {
     .querySelector('#sval-sync-buttons sval-button[data-command="syncNow"]')
     .click();
   await TestUtils.waitForCondition(
-    () => !ui.settings._syncOutcome,
+    () => !ui.page.SvalStorageSettings._syncOutcome,
     "the pass came back"
   );
   Assert.equal(SvalPanel.syncState.folderProblem, "gone", "the folder is gone");
@@ -340,7 +340,7 @@ add_task(async function a_missing_folder_is_said_once() {
       "sval-storage-change",
       "sval-storage-stop",
       "sval-pairing-start",
-      "sval-sync-advanced",
+      "sval-devices-advanced",
       ...(SvalPanel.settings.backupSaved ? [] : ["sval-backup-missing"]),
     ],
   });
@@ -410,11 +410,11 @@ add_task(async function an_unreachable_folder_offers_to_try_again() {
         "sval-storage-change",
         "sval-storage-stop",
         "sval-pairing-start",
-        "sval-sync-advanced",
+        "sval-devices-advanced",
         ...(SvalPanel.settings.backupSaved ? [] : ["sval-backup-missing"]),
       ],
     });
-    closeSettings();
+    await SvalSettingsTestUtils.closeAll();
   }
 });
 
@@ -440,7 +440,7 @@ add_task(async function a_folder_too_large_offers_another() {
       "sval-folder-reveal",
       "sval-storage-stop",
       "sval-pairing-start",
-      "sval-sync-advanced",
+      "sval-devices-advanced",
       ...(SvalPanel.settings.backupSaved ? [] : ["sval-backup-missing"]),
     ],
   });
@@ -449,9 +449,9 @@ add_task(async function a_folder_too_large_offers_another() {
 add_task(async function the_device_flow_shows_only_the_chosen_path() {
   await panelWithFolder(await makeTempDir("sval-shared"));
   const ui = await openSettings();
-  await showPane(ui.page, "svalSync");
+  await ui.view.show("sync");
   await TestUtils.waitForCondition(
-    () => !paneOf(ui.page, "svalSync").hidden,
+    () => ui.view.isShown("sync"),
     "the Sync and devices pane is showing"
   );
   const open = ui.byId("sval-pairing-open");
@@ -465,7 +465,11 @@ add_task(async function the_device_flow_shows_only_the_chosen_path() {
   open.click();
   Assert.ok(visible(offer), "Add a device… opens in the devices card");
   Assert.equal(open.getAttribute("aria-expanded"), "true");
-  Assert.ok(ui.byId("sval-this-device").contains(offer), "in the devices card");
+  Assert.equal(
+    ui.view.sectionOf(offer),
+    "svalYourDevices",
+    "in the devices card"
+  );
   Assert.ok(!visible(open), "in place of the button that opened it");
   await TestUtils.waitForCondition(
     () => visible(ui.byId("sval-offer-live")),
@@ -500,9 +504,9 @@ add_task(async function the_sync_card_holds_the_folder_and_its_state() {
     SvalIdentity.SYNC_KEY_STATES.present
   );
   const ui = await openSettings();
-  await showPane(ui.page, "svalSync");
+  await ui.view.show("sync");
   await TestUtils.waitForCondition(
-    () => !paneOf(ui.page, "svalSync").hidden,
+    () => ui.view.isShown("sync"),
     "the Sync and devices pane is showing"
   );
   const card = ui.byId("sval-storage");
@@ -518,19 +522,18 @@ add_task(async function the_sync_card_holds_the_folder_and_its_state() {
     Assert.ok(el.checkVisibility(), `and shows it`);
   }
 
-  const advanced = ui.byId("sval-sync-advanced");
+  const advanced = ui.byId("sval-devices-advanced");
   Assert.ok(!advanced.hidden, "a device that syncs has its key's actions");
   Assert.ok(advanced.contains(ui.byId("sval-key")), "the key is in Advanced");
   Assert.ok(!advanced.open, "which starts closed");
   Assert.ok(!ui.byId("sval-backup-save").checkVisibility(), "so it is tucked");
-  advanced.querySelector("summary").click();
+  ui.view.summaryOf(advanced).click();
   Assert.ok(ui.byId("sval-backup-save").checkVisibility(), "until opened");
 
-  // Opened, Advanced is one card: the summary and the key's actions inside
-  // one box, with no card of their own.
+  // Opened, Advanced holds the key's card: its actions sit inside it.
   const outer = advanced.getBoundingClientRect();
   for (const el of [
-    advanced.querySelector("summary"),
+    ui.view.summaryOf(advanced),
     ui.byId("sval-backup-save"),
     ui.byId("sval-set-up-again"),
   ]) {
@@ -540,9 +543,10 @@ add_task(async function the_sync_card_holds_the_folder_and_its_state() {
       `${el.id || "the summary"} sits inside Advanced's card`
     );
   }
-  Assert.ok(
-    !advanced.querySelector(".sval-card"),
-    "which holds no card of its own"
+  Assert.deepEqual(
+    ui.view.sectionIds(advanced),
+    ["svalSyncKey"],
+    "which holds the sync key's card alone"
   );
   Assert.equal(
     ui.byId("sval-set-up-again").className,
@@ -560,7 +564,7 @@ add_task(async function without_a_folder_the_page_offers_only_a_folder() {
   await panelWithFolder(null);
   const ui = await openSettings("offer");
   await TestUtils.waitForCondition(
-    () => !paneOf(ui.page, "svalSync").hidden,
+    () => ui.view.isShown("sync"),
     "the Sync and devices pane is showing"
   );
   Assert.equal(ui.byId("sval-storage").dataset.state, "no-folder");
@@ -581,15 +585,15 @@ add_task(async function agent_access_is_the_pref() {
   });
   await panelWithFolder(null);
   const ui = await openSettings();
-  await showPane(ui.page, "svalAgents");
+  await ui.view.show("agents");
   await TestUtils.waitForCondition(
-    () => !paneOf(ui.page, "svalAgents").hidden,
+    () => ui.view.isShown("agents"),
     "the Agents pane is showing"
   );
   const toggle = ui.byId("sval-agents-enabled");
   Assert.ok(!toggle.checked, "off by default");
   Services.prefs.setBoolPref("browser.sval.agents.enabled", true);
-  Assert.ok(toggle.checked, "follows the pref");
+  await TestUtils.waitForCondition(() => toggle.checked, "follows the pref");
   toggle.click();
   Assert.ok(
     !Services.prefs.getBoolPref("browser.sval.agents.enabled"),
@@ -606,14 +610,14 @@ add_task(async function the_webdriver_switch_is_advanced_and_per_device() {
   await SpecialPowers.pushPrefEnv({ clear: [[pref]] });
   await panelWithFolder(null);
   const ui = await openSettings();
-  await showPane(ui.page, "svalAgents");
+  await ui.view.show("agents");
   await TestUtils.waitForCondition(
-    () => !paneOf(ui.page, "svalAgents").hidden,
+    () => ui.view.isShown("agents"),
     "the Agents pane is showing"
   );
   const toggle = ui.byId("sval-webdriver-cookies");
   Assert.ok(!toggle.checkVisibility(), "tucked away in Agents' Advanced");
-  ui.byId("sval-agents-advanced").querySelector("summary").click();
+  ui.view.summaryOf(ui.byId("sval-agents-advanced")).click();
   Assert.ok(toggle.checkVisibility(), "shown once Advanced opens");
   Assert.ok(!toggle.checked, "off by default");
   // A screen reader hears the warning with the switch.
@@ -621,8 +625,10 @@ add_task(async function the_webdriver_switch_is_advanced_and_per_device() {
   const acc = await accessibleOf(fieldInner(toggle));
   Assert.ok(
     acc.description.includes(
-      ui
-        .byId("sval-webdriver-cookies-note")
+      ui.page.document
+        .querySelector(
+          "#sval-setting-svalWebDriverCookies .sval-setting-description"
+        )
         .textContent.replace(/\s+/g, " ")
         .trim()
     ),
@@ -631,7 +637,10 @@ add_task(async function the_webdriver_switch_is_advanced_and_per_device() {
   toggle.click();
   Assert.ok(Services.prefs.getBoolPref(pref), "turning it on sets the pref");
   Services.prefs.setBoolPref(pref, false);
-  Assert.ok(!toggle.checked, "and it follows the pref");
+  await TestUtils.waitForCondition(
+    () => !toggle.checked,
+    "and it follows the pref"
+  );
 
   const { SvalSettingsRegistry } = ChromeUtils.importESModule(
     "moz-src:///browser/components/sval/SvalSettingsRegistry.sys.mjs"
@@ -667,9 +676,9 @@ add_task(async function agent_access_says_why_it_could_not_start() {
 
   await panelWithFolder(null);
   const ui = await openSettings();
-  await showPane(ui.page, "svalAgents");
+  await ui.view.show("agents");
   await TestUtils.waitForCondition(
-    () => !paneOf(ui.page, "svalAgents").hidden,
+    () => ui.view.isShown("agents"),
     "the Agents pane is showing"
   );
   const status = ui.byId("sval-agents-status");

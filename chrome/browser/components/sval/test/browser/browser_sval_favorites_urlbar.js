@@ -13,10 +13,10 @@
  * field lists them as the address bar does.
  */
 
-const { UrlbarTestUtils } = ChromeUtils.importESModule(
-  "resource://testing-common/UrlbarTestUtils.sys.mjs"
+const { SvalLauncherTestUtils } = ChromeUtils.importESModule(
+  "resource://testing-common/SvalLauncherTestUtils.sys.mjs"
 );
-UrlbarTestUtils.init(this);
+SvalLauncherTestUtils.init(this);
 const { PlacesTestUtils } = ChromeUtils.importESModule(
   "resource://testing-common/PlacesTestUtils.sys.mjs"
 );
@@ -42,7 +42,7 @@ add_setup(async function () {
     { title: "Bookmarklet", url: "javascript:void(0)" },
   ]);
   registerCleanupFunction(async () => {
-    await UrlbarTestUtils.promisePopupClose(window);
+    await SvalLauncherTestUtils.close(window);
     gURLBar.handleRevert();
     await PlacesUtils.history.clear();
   });
@@ -52,46 +52,27 @@ add_setup(async function () {
  * Types `value` into the address bar and answers its rows.
  *
  * @param {string} value
- * @returns {Promise<object[]>} `{ url, source, type, providerName, title,
- *   heuristic, starred, element }` per row.
+ * @returns {Promise<object[]>} the rows.
  */
 async function rowsFor(value) {
   await within(
-    UrlbarTestUtils.promiseAutocompleteResultPopup({ window, value }),
+    SvalLauncherTestUtils.search(window, value),
     10_000,
     "the address bar's results"
   );
-  const rows = [];
-  for (let i = 0; i < UrlbarTestUtils.getResultCount(window); i++) {
-    const { result, element } = await UrlbarTestUtils.getDetailsOfResultAt(
-      window,
-      i
-    );
-    rows.push({
-      url: result.payload.url,
-      source: result.source,
-      type: result.type,
-      providerName: result.providerName,
-      title: result.payload.title,
-      heuristic: result.heuristic,
-      autofill: result.autofill,
-      starred: element.row.getAttribute("type") === "bookmark",
-    });
-  }
-  return rows;
+  return SvalLauncherTestUtils.rows(window);
 }
 
 async function close() {
   await within(
-    UrlbarTestUtils.promisePopupClose(window),
+    SvalLauncherTestUtils.close(window),
     10_000,
     "the address bar's results closing"
   );
   gURLBar.handleRevert();
 }
 
-const favoriteRows = rows =>
-  rows.filter(r => r.source === UrlbarUtils.RESULT_SOURCE.BOOKMARKS);
+const favoriteRows = rows => rows.filter(r => r.source === "favorites");
 
 add_task(async function a_favorite_is_found_by_name_and_by_address() {
   for (const typed of ["quokka", "mail", "sval-mailbox"]) {
@@ -137,7 +118,7 @@ add_task(async function the_star_restricts_to_favorites() {
   ]);
   const rows = await rowsFor("* morning");
   Assert.deepEqual(
-    rows.filter(r => !r.heuristic).map(r => r.url),
+    rows.filter(r => !r.takesEnter).map(r => r.url),
     [NEWS],
     "only the favorite, not the page in history"
   );
@@ -147,52 +128,46 @@ add_task(async function the_star_restricts_to_favorites() {
 });
 
 add_task(async function the_favorites_search_mode_lists_them() {
-  const results = async () => {
-    const out = [];
-    for (let i = 0; i < UrlbarTestUtils.getResultCount(window); i++) {
-      out.push((await UrlbarTestUtils.getDetailsOfResultAt(window, i)).result);
-    }
-    return out;
-  };
+  const results = () => SvalLauncherTestUtils.rows(window);
   // `*` and a space enter the Favorites search mode, with nothing typed.
   await within(
-    UrlbarTestUtils.promiseAutocompleteResultPopup({ window, value: "* " }),
+    SvalLauncherTestUtils.search(window, "* "),
     10_000,
     "the address bar opening"
   );
-  await UrlbarTestUtils.assertSearchMode(window, {
+  await SvalLauncherTestUtils.assertSearchMode(window, {
     source: UrlbarUtils.RESULT_SOURCE.BOOKMARKS,
     entry: "typed",
     restrictType: "symbol",
   });
   const all = await results();
   Assert.deepEqual(
-    all.map(r => r.payload.url).sort(),
+    all.map(r => r.url).sort(),
     [DEEP, MAIL, NEVER, NEWS].sort(),
     "empty, it lists every favorite but the bookmarklet"
   );
   Assert.ok(
-    all.every(r => r.source === UrlbarUtils.RESULT_SOURCE.BOOKMARKS),
+    all.every(r => r.source === "favorites"),
     "all of them as favorites"
   );
 
   await within(
-    UrlbarTestUtils.promiseAutocompleteResultPopup({ window, value: "weekly" }),
+    SvalLauncherTestUtils.search(window, "weekly"),
     10_000,
     "the results for what was typed"
   );
   Assert.deepEqual(
-    (await results()).filter(r => !r.heuristic).map(r => r.payload.url),
+    (await results()).filter(r => !r.takesEnter).map(r => r.url),
     [DEEP],
     "typed, it lists the favorites that match"
   );
-  await UrlbarTestUtils.exitSearchMode(window);
+  await SvalLauncherTestUtils.exitSearchMode(window);
   await close();
 });
 
 add_task(async function a_never_visited_favorite_fills_in() {
   let rows = await rowsFor("sval-nev");
-  Assert.equal(rows[0].providerName, "SvalFavoritesAutofill", "it fills in");
+  Assert.equal(rows[0].provider, "SvalFavoritesAutofill", "it fills in");
   Assert.equal(rows[0].url, NEVER, "the favorite's origin");
   Assert.equal(gURLBar.value, "sval-never.example.net/", "in the field");
   Assert.equal(gURLBar.selectionStart, "sval-nev".length, "what was typed");
@@ -200,7 +175,7 @@ add_task(async function a_never_visited_favorite_fills_in() {
   await close();
 
   rows = await rowsFor("sval-deep.example.net/rep");
-  Assert.equal(rows[0].providerName, "SvalFavoritesAutofill", "an address");
+  Assert.equal(rows[0].provider, "SvalFavoritesAutofill", "an address");
   Assert.equal(
     gURLBar.value,
     "sval-deep.example.net/reports/",
@@ -236,7 +211,7 @@ add_task(async function the_most_visited_favorite_fills_in() {
       const rows = await rowsFor(typed);
       Assert.equal(gURLBar.value, filled, `${typed} fills ${filled}`);
       Assert.equal(
-        rows[0].providerName,
+        rows[0].provider,
         "SvalFavoritesAutofill",
         "from the favorites"
       );
@@ -265,7 +240,7 @@ add_task(async function firefoxs_own_autofill_wins_every_time() {
   // Sval's fill reaches the group after Firefox's, which the group keeps.
   for (let i = 0; i < 5; i++) {
     const rows = await rowsFor("sval-both.example.net/sval-f");
-    Assert.equal(rows[0].providerName, "UrlbarProviderAutofill", "Firefox's");
+    Assert.equal(rows[0].provider, "UrlbarProviderAutofill", "Firefox's");
     Assert.equal(
       gURLBar.value,
       "sval-both.example.net/sval-firefox/",
@@ -280,9 +255,9 @@ add_task(async function firefoxs_own_autofill_wins_every_time() {
 add_task(async function a_visited_favorite_shows_once() {
   await PlacesTestUtils.addVisits([{ uri: NEWS, title: "Morning Paper" }]);
   const rows = await rowsFor("paper");
-  const news = rows.filter(r => r.url === NEWS && !r.heuristic);
+  const news = rows.filter(r => r.url === NEWS && !r.takesEnter);
   Assert.equal(news.length, 1, "one row for the page");
-  Assert.equal(news[0].source, UrlbarUtils.RESULT_SOURCE.BOOKMARKS, "starred");
+  Assert.equal(news[0].source, "favorites", "starred");
   await close();
   await PlacesUtils.history.clear();
 });
@@ -297,7 +272,7 @@ add_task(async function a_favorite_found_in_history_wears_the_star() {
   await UrlbarUtils.addToInputHistory(page, "glim");
   for (const typed of ["glim", "glimmer"]) {
     const rows = await rowsFor(typed);
-    const found = rows.filter(r => r.url === page && !r.heuristic);
+    const found = rows.filter(r => r.url === page && !r.takesEnter);
     Assert.equal(found.length, 1, `"${typed}" offers the page once`);
     Assert.ok(found[0].starred, `"${typed}": with the star`);
     Assert.equal(found[0].title, "My Mail", `"${typed}": by its name`);
@@ -324,13 +299,9 @@ add_task(async function an_open_favorite_offers_its_tab() {
   );
   await BrowserTestUtils.withNewTab("about:blank", async () => {
     const rows = await rowsFor("sval_agent_page");
-    const forPage = rows.filter(r => r.url === page && !r.heuristic);
+    const forPage = rows.filter(r => r.url === page && !r.takesEnter);
     Assert.equal(forPage.length, 1, "one row for the open favorite");
-    Assert.equal(
-      forPage[0].type,
-      UrlbarUtils.RESULT_TYPE.TAB_SWITCH,
-      "and it switches to the tab"
-    );
+    Assert.equal(forPage[0].kind, "tab", "and it switches to the tab");
     await close();
   });
   BrowserTestUtils.removeTab(background);
@@ -368,7 +339,7 @@ add_task(async function the_favorites_setting_hides_them() {
   await close();
   rows = await rowsFor("sval-nev");
   Assert.notEqual(
-    rows[0].providerName,
+    rows[0].provider,
     "SvalFavoritesAutofill",
     "and none fills in"
   );

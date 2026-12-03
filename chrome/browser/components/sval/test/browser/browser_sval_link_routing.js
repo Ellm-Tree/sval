@@ -131,7 +131,7 @@ async function peekFor() {
  */
 function openLinks() {
   return openPane(
-    "svalLinks",
+    "links",
     ({ byId }) => byId("sval-link-rules-body")?.isConnected,
     "the Links pane"
   );
@@ -143,9 +143,7 @@ function openLinks() {
  */
 function ruleRows(ui) {
   return [
-    ...ui
-      .byId("sval-link-rules-body")
-      .querySelectorAll(".sval-links-rule:not(.sval-agent-rule-head)"),
+    ...ui.byId("sval-link-rules-body").querySelectorAll(".sval-links-rule"),
   ];
 }
 
@@ -168,14 +166,19 @@ add_task(
     const form = byId("sval-link-rules-body").querySelector(
       '[data-form="adding"]'
     );
-    const input = form.querySelector(".sval-agent-add-input");
+    const input = form.querySelector(".sval-add-input");
     input.focus();
     EventUtils.sendString("https://www.example.com/some/page", page);
-    const select = form.querySelector('[data-sval-key="add-rule-workspace"]');
+    const select = form.querySelector(
+      '[data-sval-key="adding-rule-workspace"]'
+    );
     select.value = work;
     select.dispatchEvent(new page.Event("change"));
-    const preview = form.querySelector(".sval-agent-preview");
-    Assert.equal(preview.dataset.tone, "", "the rule can be saved");
+    const preview = form.querySelector("#sval-adding-rule-preview");
+    Assert.ok(
+      !form.querySelector('[data-sval-key="adding-rule-add"]').disabled,
+      "the rule can be saved"
+    );
     Assert.ok(
       preview.textContent.includes("example.com") &&
         preview.textContent.includes("Work"),
@@ -197,7 +200,7 @@ add_task(
     );
     const status = byId("sval-link-rules-status");
     Assert.deepEqual(
-      [status.textContent.match(/\d+/g), !!status.querySelector("button")],
+      [status.textContent.match(/\d+/g), !!status.querySelector("sval-button")],
       [["1"], false],
       "the status line says rule 1 was added"
     );
@@ -317,10 +320,10 @@ add_task(async function deleting_a_rule_can_be_undone() {
     "example.com",
     "the status line names the deleted rule"
   );
-  Assert.ok(status.querySelector("button"), "and offers Undo");
+  Assert.ok(status.querySelector("sval-button"), "and offers Undo");
   await peekFor();
 
-  status.querySelector("button").click();
+  status.querySelector("sval-button").click();
   Assert.deepEqual(
     ruleRows(ui).map(row => row.querySelector(".sval-agent-site").textContent),
     ["example.com", "example.org"],
@@ -350,14 +353,14 @@ add_task(async function editing_a_rule_changes_where_its_links_open() {
     .byId("sval-link-rules-body")
     .querySelector('[data-form="editing"]');
   Assert.equal(
-    form.querySelector(".sval-agent-add-input").value,
+    form.querySelector(".sval-add-input").value,
     "example.com",
     "the form follows its rule"
   );
-  const select = form.querySelector('[data-sval-key="edit-rule-workspace"]');
+  const select = form.querySelector('[data-sval-key="editing-rule-workspace"]');
   select.value = work;
   select.dispatchEvent(new ui.page.Event("change"));
-  form.querySelector('[data-sval-key="edit-rule-save"]').click();
+  form.querySelector('[data-sval-key="editing-rule-add"]').click();
   const rows = ruleRows(ui);
   Assert.deepEqual(
     rows.map(row => row.querySelector(".sval-agent-site").textContent),

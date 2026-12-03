@@ -139,7 +139,7 @@ add_task(async function a_malformed_code_is_refused_before_any_argon2_work() {
     asked,
     "Cancel closes the dialog"
   );
-  Assert.ok(!ui.settings._claims.looking, "and stops the look");
+  Assert.ok(!ui.page.SvalPairingSettings._claims.looking, "and stops the look");
   BrowserTestUtils.removeTab(ui.tab);
 });
 
@@ -176,6 +176,6 @@ add_task(async function waiting_is_never_rendered_as_a_wrong_code() {
     80
   );
   Assert.ok(!asked.ok.disabled, "and Sval stops looking");
-  Assert.ok(!ui.settings._claims.looking);
+  Assert.ok(!ui.page.SvalPairingSettings._claims.looking);
   BrowserTestUtils.removeTab(ui.tab);
 });

@@ -1,0 +1,636 @@
+/* SPDX-License-Identifier: AGPL-3.0-only WITH AdditionRef-sval-app-store
+ * Copyright 2026 Ellm Tree, Inc. */
+
+/*
+ * Settings (`settings.xhtml`): the page's layout, its nav and search, a
+ * category's title, and the sections and rows `sval-settings-section` and
+ * `sval-setting` draw. `settings.css` styles Sval's sections drawn from
+ * markup, whose cards these sections share.
+ */
+/* stylelint-disable stylelint-plugin-mozilla/use-design-tokens */
+
+@import url("chrome://browser/content/sval/settings.css");
+
+:root {
+  /* Firefox's space tokens are rems, and Firefox's root font size is 15px
+     (`--font-size-root`), which draws each of the design's steps a
+     fifteenth short. Settings sets them in the design's pixels, for its own
+     rules and the elements of Firefox's it draws. */
+  --space-xxsmall: 2px;
+  --space-xsmall: 4px;
+  --space-small: 8px;
+  --space-medium: 12px;
+  --space-large: 16px;
+  --space-xlarge: 24px;
+  --space-xxlarge: 32px;
+  /* The page's margin before the nav. */
+  --settings-page-gutter: 40px;
+  --card-padding-inline: var(--space-xlarge);
+  --card-padding-block: var(--card-padding-inline);
+  --settings-nav-width: 228px;
+  --settings-pane-width: 600px;
+  /* The room a row's words keep beside its controls. Where the controls
+     leave less, they wrap onto a line of their own under the words. */
+  --settings-text-min: 6em;
+  --sval-row-wrap: wrap;
+  height: 100%;
+  user-select: text;
+}
+
+body {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  background: var(--sval-page);
+}
+
+h1,
+h2,
+h3,
+p {
+  margin: 0;
+}
+
+#sval-settings-layout {
+  display: flex;
+  height: 100%;
+}
+
+/* ------------------------------------------------------------------ nav */
+
+#sval-settings-nav {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-large);
+  box-sizing: border-box;
+  width: calc(var(--settings-nav-width) + var(--settings-page-gutter));
+  height: 100%;
+  padding-block: var(--page-space-block-start) var(--space-large);
+  padding-inline: var(--settings-page-gutter) var(--space-small);
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+  scrollbar-color: var(--sval-scrollbar-thumb) transparent;
+}
+
+.sval-settings-brand {
+  display: flex;
+  align-items: center;
+  gap: var(--space-small);
+  min-height: var(--button-min-height);
+  color: var(--sval-ink);
+  font-size: 22px;
+  font-weight: var(--sval-heading-weight);
+  letter-spacing: var(--sval-heading-tracking);
+
+  &::before {
+    content: "";
+    flex: none;
+    width: 24px;
+    height: 24px;
+    background: url("chrome://branding/content/about-logo.svg") center / contain no-repeat;
+  }
+}
+
+.sval-settings-nav-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xxsmall);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sval-settings-nav-item {
+  display: flex;
+  align-items: center;
+  gap: var(--settings-row-gap);
+  min-height: 34px;
+  padding-inline: var(--space-medium);
+  border-radius: var(--border-radius-medium);
+  color: var(--sval-ink-body);
+  font-size: var(--settings-text-size);
+  text-decoration: none;
+
+  &::before {
+    content: "";
+    flex: none;
+    width: var(--icon-size);
+    height: var(--icon-size);
+    background: var(--sval-nav-icon) center / contain no-repeat;
+    -moz-context-properties: fill;
+    fill: currentColor;
+  }
+
+  &:hover {
+    background: var(--sval-hover-tint);
+  }
+
+  &:focus-visible {
+    outline: var(--focus-outline);
+    outline-offset: var(--focus-outline-inset);
+  }
+
+  &[aria-current] {
+    position: relative;
+    background: var(--sval-hover-tint);
+    color: var(--sval-accent);
+    font-weight: 600;
+
+    &::after {
+      content: "";
+      position: absolute;
+      inset-block: 0;
+      inset-inline-start: 0;
+      width: 4px;
+      border-radius: 4px;
+      background: var(--sval-accent);
+    }
+  }
+}
+
+.sval-settings-nav-separator {
+  margin-block: var(--space-small);
+  border-block-start: 1px solid var(--sval-border);
+}
+
+#sval-settings-policies {
+  font-size: var(--settings-note-size);
+}
+
+#sval-card-button {
+  display: none;
+  appearance: none;
+  border: none;
+  background: none;
+  cursor: pointer;
+}
+
+/* The user's card at the foot of the nav, as wide as the nav, short of its
+   scrollbar. */
+#sval-nav-card {
+  appearance: none;
+  display: block;
+  flex: none;
+  width: calc(100% - 10px);
+  margin: var(--space-large) 0 var(--space-small);
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  cursor: pointer;
+  /* The card's shadow spills past the nav's sides, which would scroll it
+     sideways; below the card it shows. */
+  overflow-x: clip;
+
+  &[hidden] {
+    display: none;
+  }
+
+  &:focus-visible {
+    outline: var(--focus-outline);
+    outline-offset: 4px;
+  }
+
+  /* The drawing is 270 by 400 with the 210 by 340 card 30 in from each
+     side, scaled to the nav's width with its room for a shadow. */
+  .sval-mcard {
+    width: 100%;
+    height: auto;
+    aspect-ratio: 210 / 340;
+  }
+
+  .sval-mcard-art {
+    top: calc(-30 / 340 * 100%);
+    left: calc(-30 / 210 * 100%);
+    width: calc(270 / 210 * 100%);
+    height: calc(400 / 340 * 100%);
+  }
+
+  .sval-mcard-tilt,
+  .sval-mcard-stock,
+  .sval-mcard-glare {
+    border-radius: calc(14 / 210 * 100%) / calc(14 / 340 * 100%);
+  }
+}
+
+/* A narrow window keeps the nav to its icons, each named by its title. */
+@media (max-width: 950px) {
+  #sval-settings-nav {
+    width: auto;
+    padding-inline: var(--space-medium) var(--space-small);
+  }
+
+  .sval-settings-brand,
+  .sval-settings-nav-label,
+  #sval-settings-policies,
+  #sval-nav-card {
+    display: none;
+  }
+
+  #sval-card-button {
+    display: flex;
+  }
+
+  .sval-settings-nav-item {
+    justify-content: center;
+    padding-inline: var(--space-small);
+  }
+}
+
+/* A page too narrow for the nav beside the categories puts the nav's
+   icons in a row over them, so the categories take the page's width. */
+@media (max-width: 360px) {
+  #sval-settings-layout {
+    flex-direction: column;
+  }
+
+  #sval-settings-nav {
+    flex-direction: row;
+    align-items: center;
+    width: auto;
+    height: auto;
+    padding: var(--space-small) var(--space-medium) 0;
+    overflow-x: auto;
+    overflow-y: hidden;
+  }
+
+  .sval-settings-nav-list {
+    flex-direction: row;
+  }
+
+  .sval-settings-nav-separator {
+    margin-block: 0;
+    margin-inline: var(--space-xsmall);
+    border-block-start: none;
+    border-inline-start: 1px solid var(--sval-border);
+  }
+
+  #sval-settings-layout > #sval-settings-main {
+    min-height: 0;
+    padding-inline: var(--space-small);
+  }
+
+  :root {
+    --card-padding-inline: var(--space-medium);
+  }
+
+  moz-box-item {
+    --box-padding: var(--space-small);
+  }
+}
+
+/* --------------------------------------------------------- main column */
+
+/* The page's one scroller. It contains its absolutely positioned
+   descendants, such as `.sval-visually-hidden` text. */
+#sval-settings-main {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  overflow-y: auto;
+  padding-inline: var(--space-xxlarge);
+  scrollbar-width: thin;
+  scrollbar-color: var(--sval-scrollbar-thumb) transparent;
+  scroll-padding-top: 100px;
+
+  @media (max-width: 950px) {
+    padding-inline: var(--space-medium);
+  }
+}
+
+#sval-settings-search,
+#sval-settings-panes {
+  box-sizing: border-box;
+  width: min(100%, var(--settings-pane-width));
+}
+
+#sval-settings-search {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  padding-block: var(--page-space-block-start) var(--space-small);
+  background: var(--sval-page);
+
+  > sval-field {
+    width: 100%;
+  }
+}
+
+#sval-settings-panes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xlarge);
+  padding-block: var(--space-small) calc(2 * var(--space-xlarge));
+}
+
+.sval-settings-pane {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-large);
+
+  &[hidden] {
+    display: none;
+  }
+}
+
+.sval-settings-sections {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xlarge);
+
+  > .sval-settings {
+    margin-block-end: 0;
+  }
+
+  /* A section of Sval's markup showing nothing takes no place in the
+     column. A section holding only dialogs shows nothing until one opens. */
+  > .sval-settings:not(:has(> :not([hidden], dialog), dialog[open])) {
+    display: none;
+  }
+}
+
+.sval-setting-preview {
+  width: 54px;
+  height: 42px;
+  -moz-context-properties: fill, stroke;
+  fill: currentColor;
+  stroke: currentColor;
+}
+
+/* A category's title wears the category's icon. */
+.sval-pane-title {
+  color: var(--sval-ink);
+  font-size: var(--sval-heading-size);
+  font-weight: var(--sval-heading-weight);
+  letter-spacing: var(--sval-heading-tracking);
+  display: flex;
+  align-items: center;
+  gap: var(--space-small);
+  min-height: var(--button-min-height);
+
+  &::before {
+    content: "";
+    flex: none;
+    width: var(--icon-size);
+    height: var(--icon-size);
+    background: var(--sval-pane-icon) center / contain no-repeat;
+    -moz-context-properties: fill;
+    fill: currentColor;
+  }
+
+  &:focus {
+    outline: none;
+  }
+}
+
+.sval-pane-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-small);
+}
+
+/* A heading over several sections. */
+.sval-settings-heading {
+  margin-block-start: var(--space-small);
+  color: var(--sval-ink);
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+/* While searching, every category with a match shows under its title, and
+   what does not match leaves. A category's own page is not part of it. */
+#sval-settings-panes[data-searching] {
+  [data-search-miss],
+  .sval-settings-heading {
+    display: none;
+  }
+
+  .sval-site-page {
+    display: none;
+  }
+}
+
+/* ------------------------------------------------------------ sections */
+
+sval-settings-section {
+  display: block;
+
+  &[hidden] {
+    display: none;
+  }
+}
+
+/* A section's rows alone, inside a card of Sval's markup. */
+.sval-settings-rows {
+  display: flex;
+  flex-direction: column;
+  gap: var(--settings-row-gap);
+}
+
+/* ---------------------------------------------------------------- rows */
+
+sval-setting {
+  display: block;
+
+  &[hidden] {
+    display: none;
+  }
+}
+
+.sval-setting-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--settings-row-gap);
+  min-height: 32px;
+
+  /* A column's one line takes the row's width, which several lines, each
+     as wide as its own content, would not. */
+  &[data-place="below"] {
+    flex-direction: column;
+    flex-wrap: nowrap;
+    align-items: stretch;
+    gap: var(--space-small);
+  }
+
+  &:is([data-place="action"], [data-place="own"], [data-place="list"]) {
+    align-items: flex-start;
+    flex-direction: column;
+    flex-wrap: nowrap;
+  }
+
+  &:is([data-place="box"], [data-place="item"]) > .sval-setting-control {
+    flex: 1;
+  }
+
+  &[data-place="list"] > * {
+    align-self: stretch;
+  }
+
+  /* One of Firefox's own controls takes the row's width, as Firefox's
+     setting rows give it, a button aside. */
+  &[data-place="own"] > .sval-setting-control:not(moz-button, dialog-button) {
+    align-self: stretch;
+  }
+
+  > .sval-setting-control:is(sval-select, sval-field[type="number"]) {
+    flex: none;
+    max-width: 50%;
+  }
+}
+
+/* The words take the row's room and keep their least width along it, as
+   a `min-width`: in a column a flex basis would set their height. */
+.sval-setting-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-xxsmall);
+  min-width: min(var(--settings-text-min), 100%);
+}
+
+/* The label over a control that takes the row's width names it as a
+   title does. */
+[data-place="below"] > .sval-setting-text > .sval-setting-label {
+  color: var(--sval-ink);
+  font-weight: 600;
+}
+
+.sval-setting-support {
+  font-size: var(--settings-note-size);
+}
+
+/* Settings nested under a row, indented under it. */
+.sval-setting-nested {
+  display: flex;
+  flex-direction: column;
+  gap: var(--settings-row-gap);
+  margin-block-start: var(--space-medium);
+  padding-inline-start: var(--space-xlarge);
+}
+
+sval-choice-option > .sval-setting-nested {
+  margin-block-start: var(--space-small);
+}
+
+.sval-setting-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--settings-row-gap);
+}
+
+/* A row a press on which opens something, and a list's rows: bordered, as
+   Sval's lists of choices are. */
+.sval-setting-box,
+.sval-setting-list {
+  --sval-row-padding-block: var(--space-medium);
+  --sval-row-padding-inline: var(--space-large);
+  --sval-row-min-height: 48px;
+  --sval-row-border: 1px solid var(--sval-border);
+  --sval-row-radius: 12px;
+}
+
+.sval-setting-list {
+  border: 1px solid var(--sval-border);
+  border-radius: var(--settings-well-radius);
+
+  /* The list draws the border around its rows and a divider between two,
+     whether a row is the list's own or a setting's. */
+  sval-row {
+    --sval-row-border: none;
+    --sval-row-radius: 0;
+  }
+
+  > :is(sval-row, sval-setting) + sval-row,
+  > :is(sval-row, sval-setting) + sval-setting > .sval-setting-row > sval-row {
+    --sval-row-divider: 1px solid var(--sval-border-subtle);
+  }
+
+  > sval-setting > .sval-setting-row > .sval-setting-control {
+    flex: 1;
+    align-self: stretch;
+  }
+}
+
+/* Firefox's own items in a list, such as Files and applications' file
+   types, are the list's rows: no edge or corners of their own, and a
+   divider between two, as the list's own rows have. */
+.sval-setting-list > moz-box-item {
+  --box-border: none;
+  --box-border-radius: 0;
+}
+
+.sval-setting-list > moz-box-item + moz-box-item {
+  --box-border-block-start: 1px solid var(--sval-border-subtle);
+}
+
+sval-row.sval-setting-box[clickable] {
+  --sval-row-hover-fill: var(--sval-card-hover);
+}
+
+/* A row's controls stay at its end, on its line or on one of their own,
+   and wrap among themselves where even that line is too short. */
+sval-row > [slot="end"] {
+  margin-inline-start: auto;
+}
+
+/* Firefox's own items wrap their actions the same way, and an action
+   such as a select narrows to the item's width. */
+moz-box-item > [slot="actions"],
+moz-box-item > [slot="actions"] > * {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.sval-setting-row-end {
+  display: flex;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: var(--space-small);
+  min-width: 0;
+  max-width: 100%;
+}
+
+.sval-setting-row-end > sval-setting > .sval-setting-row {
+  min-height: 0;
+}
+
+.sval-setting-icon {
+  width: var(--icon-size);
+  height: var(--icon-size);
+  -moz-context-properties: fill;
+  fill: currentColor;
+}
+
+/* A page of a category's, such as a site's, hides the category's title. */
+.sval-settings-pane[data-sub-page] > .sval-pane-head {
+  display: none;
+}
+
+#sval-settings-no-results[hidden] {
+  display: none;
+}
+
+/* A section in a category's Advanced is a part of the Advanced's card: it
+   draws no card of its own, and a rule sets it off from the one above,
+   with a card's padding above and below the rule. */
+sval-advanced[kind="category"] .sval-card:not(.sval-card .sval-card) {
+  padding-inline: 0;
+  padding-block: var(--card-padding-block);
+  border: none;
+  border-block-start: 1px solid var(--sval-border-subtle);
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+
+/* An Advanced holding nothing that shows takes no place. */
+sval-advanced:not(:has(> :not([hidden]))) {
+  display: none;
+}

@@ -7,20 +7,28 @@
  * up, restoring and replacing the sync key. Every change is the panel's
  * (`chooseSharedFolder`, `useFolderAgain`, `setUpSyncAgain`,
  * `restoreFromBackup`), and the report it answers with is shown word for
- * word: which folders are involved is known there and nowhere else.
+ * word: which folders are involved is known there and nowhere else. Sync
+ * now, and the result lines (messages spec §9.6) the card writes with what
+ * their one button does, are here too.
  *
- * `SvalPreferences` loads this as a classic script after `settings.js`; it
- * adds its methods to `SvalSettings`.
+ * `settings-page.mjs` loads this as a classic script into Settings, where it
+ * is `SvalStorageSettings`, after Add a device's script, whose button and
+ * words the Sync card's state draws.
  */
 
 "use strict";
 
 {
+  const { isPrivateOnly, profilePanel } = window.SvalSettingsHelpers;
+  const ui = window.SvalSettingsUI;
   const lazy = {};
   ChromeUtils.defineESModuleGetters(lazy, {
     AppConstants: "resource://gre/modules/AppConstants.sys.mjs",
     FileUtils: "resource://gre/modules/FileUtils.sys.mjs",
+    iconURL: "moz-src:///browser/components/sval/SvalIcons.sys.mjs",
     SvalDropbox: "moz-src:///browser/components/sval/SvalDropbox.sys.mjs",
+    SvalFeedbackForm:
+      "moz-src:///browser/components/sval/SvalFeedbackForm.sys.mjs",
     SvalLog: "moz-src:///browser/components/sval/SvalLog.sys.mjs",
     SvalRemoteFolder:
       "moz-src:///browser/components/sval/SvalRemoteFolder.sys.mjs",
@@ -28,6 +36,8 @@
       "moz-src:///browser/components/sval/SvalSecretStore.sys.mjs",
     SvalSharedFolder:
       "moz-src:///browser/components/sval/SvalSharedFolder.sys.mjs",
+    SvalSyncState: "moz-src:///browser/components/sval/SvalSyncState.sys.mjs",
+    describeError: "moz-src:///browser/components/sval/SvalLog.sys.mjs",
     openSvalDialog: "moz-src:///browser/components/sval/SvalDialog.sys.mjs",
   });
 
@@ -87,15 +97,31 @@
     _dropbox: null,
 
     /**
-     * Finds and wires the Sync card and the Sync key card.
-     *
-     * @param {Function} byId Finds one of the page's elements by id.
+     * `"syncing"` while a Sync now pressed here runs, else null. The page's
+     * state says the rest, as the footer does.
      */
-    _initStorage(byId) {
-      Object.assign(this._els, {
+    _syncOutcome: null,
+
+    /** The Sync card's buttons as drawn, as JSON; see `_drawSyncPage`. */
+    _shownSyncActions: null,
+
+    /** The cards' elements, found by `init`. */
+    _els: null,
+
+    /**
+     * Finds and wires the Sync card and the Sync key card, draws them, and
+     * redraws them whenever the panel's sync state moves.
+     *
+     * @param {SvalScope} lifetime Ends as the page goes.
+     */
+    init(lifetime) {
+      const byId = id => document.getElementById(id);
+      this._els = {
         storageKeyring: byId("sval-storage-keyring"),
         smbKeychain: byId("sval-smb-keychain"),
-        syncAdvanced: byId("sval-sync-advanced"),
+        syncKey: byId("sval-key"),
+        // The category's Advanced, which holds the Sync key card alone.
+        devicesAdvanced: byId("sval-devices-advanced"),
         syncState: byId("sval-sync-state"),
         syncStatus: byId("sval-sync-status"),
         syncLast: byId("sval-sync-last"),
@@ -107,17 +133,12 @@
         setUpAgain: byId("sval-set-up-again"),
         storageChoose: byId("sval-storage-choose"),
         storageStop: byId("sval-storage-stop"),
-        stopTitle: byId("sval-stop-dialog-title"),
-        stopBody: byId("sval-stop-dialog-body"),
         storageStatus: byId("sval-storage-status"),
         storageResultActions: byId("sval-storage-result-actions"),
         folderField: byId("sval-folder-field"),
         folderName: byId("sval-folder-name"),
         folderPath: byId("sval-folder-path"),
         folderReveal: byId("sval-folder-reveal"),
-        stopDialog: byId("sval-stop-dialog"),
-        stopCancel: byId("sval-stop-dialog-cancel"),
-        stopConfirm: byId("sval-stop-dialog-confirm"),
         storageSection: byId("sval-storage"),
         serverDialog: byId("sval-server-dialog"),
         serverForm: byId("sval-server-form"),
@@ -126,30 +147,35 @@
         serverFolder: byId("sval-server-folder"),
         serverUser: byId("sval-server-user"),
         serverPassword: byId("sval-server-password"),
-        serverCancel: byId("sval-server-cancel"),
         storageDropbox: byId("sval-storage-dropbox"),
         dropboxDialog: byId("sval-dropbox-dialog"),
         dropboxUp: byId("sval-dropbox-up"),
         dropboxPlace: byId("sval-dropbox-place"),
         dropboxFolders: byId("sval-dropbox-folders"),
+        dropboxEmpty: byId("sval-dropbox-empty"),
         dropboxStatus: byId("sval-dropbox-status"),
         dropboxKeychain: byId("sval-dropbox-keychain"),
-        dropboxCancel: byId("sval-dropbox-cancel"),
         dropboxUse: byId("sval-dropbox-use"),
         storageWorking: byId("sval-storage-working"),
         storageWorkingText: byId("sval-storage-working-text"),
-      });
+      };
       this._els.folderReveal.textContent = revealLabel();
       // The Keychain asks as the sign-in is saved, so the dialog says so
       // first.
       const keychainNote =
         `When macOS asks whether Sval can access ` +
         `“${lazy.SvalSecretStore.userLabel()}”, choose Always Allow.`;
-      this._els.smbKeychain.message = keychainNote;
-      this._els.dropboxKeychain.message = keychainNote;
-      // Every control the page state offers runs through one place. The Sync
-      // card holds its dialogs, so one listener there hears them too.
-      for (const holder of [this._els.storageSection, this._els.syncAdvanced]) {
+      for (const notice of [this._els.smbKeychain, this._els.dropboxKeychain]) {
+        notice.querySelector(".sval-keychain-note").textContent = keychainNote;
+      }
+      // Every control the page state offers runs through one place. A
+      // dialog is the body's once it opens (`_openModal`), so the Change…
+      // dialog listens for itself.
+      for (const holder of [
+        this._els.storageSection,
+        this._els.syncKey,
+        this._els.locationDialog,
+      ]) {
         holder.addEventListener("click", event => {
           const command =
             event.target.closest("[data-command]")?.dataset.command;
@@ -158,36 +184,62 @@
           }
         });
       }
-      byId("sval-location-dialog-cancel").addEventListener("click", () =>
-        this._els.locationDialog.close()
-      );
       this._els.dropboxUp.addEventListener("click", () => {
         const folder = this._dropbox?.folder ?? "";
         this._browseDropbox(folder.split("/").slice(0, -1).join("/"));
       });
-      this._els.dropboxCancel.addEventListener("click", () =>
-        this._els.dropboxDialog.close()
-      );
       this._els.dropboxDialog.addEventListener("close", () => {
         this._dropbox = null;
       });
+      // Its `data-button` closes the dialog; the folder is kept here first,
+      // while the browser's state is still there to read.
       this._els.dropboxUse.addEventListener("click", () =>
         this._useDropboxFolder()
-      );
-      this._els.serverCancel.addEventListener("click", () =>
-        this._els.serverDialog.close()
       );
       this._els.serverForm.addEventListener("submit", event => {
         event.preventDefault();
         this._connectServerFolder();
       });
-      this._els.stopCancel.addEventListener("click", () =>
-        this._els.stopDialog.close()
+      // The panel's own signal, so a pass this page did not ask for still
+      // moves the page: spec §6.4 keeps the last-synced time in view.
+      lifetime.topic(lazy.SvalPanelModel.SYNC_STATE_TOPIC, () =>
+        this._drawSyncPage()
       );
-      this._els.stopConfirm.addEventListener("click", () => {
-        this._els.stopDialog.close();
-        this.stopSyncing();
+      // A change the passes do not bring, such as a key put right in another
+      // window.
+      lifetime.topic(lazy.SvalSyncState.CHANGED_TOPIC, () =>
+        this._drawSyncPage()
+      );
+      // Coming back to the tab is the moment the folder may have changed
+      // under the page, and the key's store with it: no observer follows
+      // either.
+      const redraw = () => {
+        this._drawSyncPage();
+        this._readKeyStore();
+      };
+      window.addEventListener("focus", redraw);
+      redraw();
+    },
+
+    /**
+     * Stop syncing…: always confirms first, in the words `syncPage` gives
+     * for the folder in use.
+     */
+    async _confirmStop() {
+      const stop = this._page?.stop;
+      if (!stop || isPrivateOnly()) {
+        return;
+      }
+      const { ok } = await ui._confirm({
+        title: stop.title,
+        body: stop.body,
+        ok: "Stop syncing",
+        tone: "danger",
+        state: "stop",
       });
+      if (ok) {
+        await this.stopSyncing();
+      }
     },
 
     /**
@@ -200,16 +252,18 @@
      * gone or back.
      */
     _drawSyncPage() {
-      const panel = this.panel;
+      const panel = profilePanel();
       const els = this._els;
       const page = lazy.SvalPanelModel.syncPage({
         indicator: panel ? panel.indicatorState() : null,
-        privateOnly: this._privateOnly,
+        privateOnly: isPrivateOnly(),
         sharedRoot: panel?.sharedRootSetting() ?? null,
         backupSaved: !!panel?.settings?.backupSaved,
         keyInProfile: this._keyInProfile,
         working: this._working,
-        pairing: !!this._offer || !!this._claims?.looking,
+        pairing:
+          !!window.SvalPairingSettings._offer ||
+          !!window.SvalPairingSettings._claims?.looking,
         outcome: this._syncOutcome,
       });
       this._page = page;
@@ -236,11 +290,11 @@
       // Unchanged text is left alone: this redraws on every pass the panel's
       // poll runs, and assigning `textContent` replaces the text node whether
       // or not the words moved, which costs a paint.
-      this._setText(els.syncStatus, page.title);
-      this._setText(els.syncLast, page.detail);
+      ui._setText(els.syncStatus, page.title);
+      ui._setText(els.syncLast, page.detail);
 
       els.storageWorking.hidden = page.working === null;
-      this._setText(els.storageWorkingText, page.working ?? "");
+      ui._setText(els.storageWorkingText, page.working ?? "");
       els.storageSection.toggleAttribute("aria-busy", page.working !== null);
 
       els.locationChoices.hidden = !page.choices;
@@ -252,8 +306,8 @@
       }
       els.folderField.hidden = !page.location;
       if (page.location) {
-        this._setText(els.folderName, page.location.name);
-        this._setText(els.folderPath, page.location.place);
+        ui._setText(els.folderName, page.location.name);
+        ui._setText(els.folderPath, page.location.place);
         els.folderField.title = page.location.place;
         els.folderField.dataset.via = page.location.via;
       }
@@ -263,9 +317,7 @@
       els.storageStop.hidden = !page.stop;
       els.storageStop.disabled = page.locked;
       if (page.stop) {
-        this._setText(els.storageStop, page.stop.label);
-        this._setText(els.stopTitle, page.stop.title);
-        this._setText(els.stopBody, page.stop.body);
+        ui._setText(els.storageStop, page.stop.label);
       }
       els.backupMissing.hidden = !page.backupNote;
 
@@ -274,24 +326,29 @@
       if (this._shownSyncActions !== actionsKey) {
         this._shownSyncActions = actionsKey;
         els.syncButtons.replaceChildren(
-          ...actions.map((action, index) => {
-            const button = document.createElement("sval-button");
-            if (index === 0 && action === page.primary) {
-              button.type = "primary";
-            }
-            button.dataset.command = action.command;
-            button.textContent = action.label;
-            button.disabled = !!action.disabled || page.working !== null;
-            button.busy = !!action.busy;
-            return button;
-          })
+          ...actions.map((action, index) =>
+            ui._el(
+              "sval-button",
+              {
+                ...(index === 0 && action === page.primary
+                  ? { type: "primary" }
+                  : {}),
+                disabled: !!action.disabled || page.working !== null,
+                busy: !!action.busy,
+                dataset: { command: action.command },
+              },
+              action.label
+            )
+          )
         );
       }
 
-      els.pairingStart.hidden = !page.addDevice;
-      els.syncAdvanced.hidden = !page.advanced;
+      window.SvalPairingSettings._els.pairingStart.hidden = !page.addDevice;
+      if (els.devicesAdvanced) {
+        els.devicesAdvanced.hidden = !page.advanced;
+      }
       els.storageKeyring.hidden = !page.keyringNote;
-      this._describeFolder();
+      window.SvalPairingSettings._describeFolder();
     },
 
     /**
@@ -316,7 +373,8 @@
             { smb: "chooseSmb", dropbox: "chooseDropbox" }[via] ?? "chooseLocal"
           );
         case "changeLocation":
-          this._els.locationDialog.showModal();
+          // A choice in it runs its command, which closes it.
+          ui._openModal(this._els.locationDialog);
           return undefined;
         case "reveal":
           return this.revealFolder();
@@ -325,7 +383,7 @@
         case "syncNow":
           return this.syncNow();
         case "enterCode":
-          return this.enterCode();
+          return window.SvalPairingSettings.enterCode();
         case "restore":
           return this.askForBackup();
         case "startOver":
@@ -333,9 +391,7 @@
         case "saveBackup":
           return this.saveBackup();
         case "stop":
-          this._els.stopDialog.showModal();
-          this._els.stopCancel.focus();
-          return undefined;
+          return this._confirmStop();
       }
       // The panel's own commands, as the footer runs them.
       const panelCommand = {
@@ -345,7 +401,7 @@
         showCritical: "reopenCritical",
       }[command];
       if (panelCommand) {
-        await this.panel?.run(panelCommand, null);
+        await profilePanel()?.run(panelCommand, null);
         this._drawSyncPage();
       }
       return undefined;
@@ -371,7 +427,7 @@
 
     /** Shows the sync key's backup, through the panel that owns the key. */
     async saveBackup() {
-      await this.panel?.offerBackup();
+      await profilePanel()?.offerBackup();
       this._drawSyncPage();
     },
 
@@ -380,7 +436,7 @@
      * spec §7). A user who declined the confirmation is told nothing.
      */
     async setUpSyncAgain() {
-      const panel = this.panel;
+      const panel = profilePanel();
       if (!panel) {
         return;
       }
@@ -423,7 +479,7 @@
      */
     async askForBackup() {
       const name = this._page?.location?.name;
-      if (!this.panel || !name) {
+      if (!profilePanel() || !name) {
         return;
       }
       await lazy.openSvalDialog(window.browsingContext.topChromeWindow, {
@@ -455,7 +511,7 @@
      *   `onButton`).
      */
     async _restoreIn(dialog) {
-      const panel = this.panel;
+      const panel = profilePanel();
       if (!panel) {
         return;
       }
@@ -548,10 +604,10 @@
      * there and nowhere else.
      */
     async chooseFolder() {
-      if (this._privateOnly) {
+      if (isPrivateOnly()) {
         return;
       }
-      const panel = this.panel;
+      const panel = profilePanel();
       if (!panel) {
         this._drawSyncPage();
         return;
@@ -586,12 +642,12 @@
      * in with the folder in use when it is one.
      */
     chooseServerFolder() {
-      if (this._privateOnly) {
+      if (isPrivateOnly()) {
         return;
       }
       const els = this._els;
       const current = lazy.SvalRemoteFolder.parseSmbRoot(
-        this.panel?.sharedRootSetting() ?? null
+        profilePanel()?.sharedRootSetting() ?? null
       );
       let server = current?.host ?? "";
       if (current && current.port !== 445) {
@@ -602,7 +658,9 @@
       els.serverFolder.value = current?.folder ?? "";
       els.serverUser.value = current?.username ?? "";
       els.serverPassword.value = "";
-      els.serverDialog.showModal();
+      // Connect closes it through the form's submit, once the address
+      // reads as a server's (`_connectServerFolder`).
+      ui._openModal(els.serverDialog);
       (current ? els.serverPassword : els.serverHost).focus();
     },
 
@@ -612,7 +670,7 @@
      */
     async _connectServerFolder() {
       const els = this._els;
-      const panel = this.panel;
+      const panel = profilePanel();
       const root = lazy.SvalRemoteFolder.smbRoot({
         server: els.serverHost.value,
         share: els.serverShare.value,
@@ -648,10 +706,10 @@
      * is, or signs in to Dropbox first and opens it at the Dropbox's root.
      */
     async chooseDropboxFolder() {
-      if (this._privateOnly || !this.panel) {
+      if (isPrivateOnly() || !profilePanel()) {
         return;
       }
-      const chosen = this.panel.sharedRootSetting();
+      const chosen = profilePanel().sharedRootSetting();
       const current = lazy.SvalRemoteFolder.parseDropboxRoot(chosen);
       const kept = current
         ? await lazy.SvalRemoteFolder.authFor(chosen).catch(() => null)
@@ -664,7 +722,7 @@
         }
       }
       this._dropbox = { token, folder: current?.folder ?? "" };
-      this._els.dropboxDialog.showModal();
+      ui._openModal(this._els.dropboxDialog);
       await this._browseDropbox(this._dropbox.folder);
     },
 
@@ -712,7 +770,9 @@
       els.dropboxUp.disabled = !folder;
       els.dropboxUse.disabled = true;
       els.dropboxFolders.replaceChildren();
-      els.dropboxStatus.textContent = "Loading folders…";
+      els.dropboxFolders.hidden = false;
+      els.dropboxEmpty.replaceChildren();
+      ui._say(els.dropboxStatus, "Loading folders…");
       const list = () =>
         lazy.SvalSharedFolder.listFolders({
           root,
@@ -734,30 +794,41 @@
         return;
       }
       if (!answer.reachable) {
-        els.dropboxStatus.textContent =
+        ui._say(
+          els.dropboxStatus,
           answer.error === "SignInError"
             ? "Dropbox didn't accept Sval's sign-in."
-            : "Sval can't reach Dropbox. Check your internet connection.";
+            : "Sval can't reach Dropbox. Check your internet connection."
+        );
         return;
       }
-      els.dropboxStatus.textContent = answer.folders.length
-        ? ""
-        : "No folders inside.";
-      for (const name of answer.folders) {
-        const row = document.createElement("li");
-        const open = document.createElement("button");
-        open.type = "button";
-        open.className = "sval-dropbox-folder";
-        const icon = document.createElement("span");
-        icon.className = "sval-icon sval-icon-folder";
-        icon.setAttribute("aria-hidden", "true");
-        open.append(icon, name);
-        open.addEventListener("click", () =>
-          this._browseDropbox(folder ? `${folder}/${name}` : name)
+      ui._say(els.dropboxStatus, "");
+      els.dropboxFolders.hidden = !answer.folders.length;
+      if (!answer.folders.length) {
+        els.dropboxEmpty.replaceChildren(
+          ui._emptyState(
+            "This folder has no folders",
+            "Folders you make in Dropbox show in this list."
+          )
         );
-        row.append(open);
-        els.dropboxFolders.append(row);
       }
+      els.dropboxFolders.replaceChildren(
+        ...answer.folders.map(name => {
+          const open = ui._el(
+            "sval-button",
+            {
+              type: "quiet",
+              className: "sval-dropbox-folder",
+              icon: lazy.iconURL("folder"),
+            },
+            name
+          );
+          open.addEventListener("click", () =>
+            this._browseDropbox(folder ? `${folder}/${name}` : name)
+          );
+          return ui._el("sval-row", {}, open);
+        })
+      );
       els.dropboxUse.disabled = false;
     },
 
@@ -767,7 +838,7 @@
      */
     async _useDropboxFolder() {
       const state = this._dropbox;
-      const panel = this.panel;
+      const panel = profilePanel();
       if (!state || !panel) {
         return;
       }
@@ -854,7 +925,7 @@
      * what the downloads panel's "Show in Finder" calls.
      */
     revealFolder() {
-      const path = this.panel?.sharedRootSetting();
+      const path = profilePanel()?.sharedRootSetting();
       if (!path) {
         return;
       }
@@ -877,10 +948,10 @@
 
     /** Asks the panel to publish into the chosen folder again. */
     async useFolderAgain() {
-      if (this._privateOnly) {
+      if (isPrivateOnly()) {
         return;
       }
-      const panel = this.panel;
+      const panel = profilePanel();
       if (!panel) {
         this._drawSyncPage();
         return;
@@ -893,10 +964,10 @@
 
     /** Stops sharing. Every workspace stays on this device. */
     async stopSyncing() {
-      if (this._privateOnly) {
+      if (isPrivateOnly()) {
         return;
       }
-      const panel = this.panel;
+      const panel = profilePanel();
       if (!panel) {
         this._drawSyncPage();
         return;
@@ -907,7 +978,142 @@
       this._syncOutcome = null;
       this._showStorageReport(report);
     },
+
+    /**
+     * Asks the panel for one sync pass.
+     *
+     * **The pass is the panel's, and so is what it found at the folder.** A
+     * pass that came back hands the card to the panel's state, which decides
+     * whether the folder's state is shown and when (messages spec §3). The
+     * page says itself only that the pass is running, or that it failed.
+     */
+    async syncNow() {
+      if (isPrivateOnly()) {
+        return;
+      }
+      const panel = profilePanel();
+      if (!panel) {
+        // Nothing in this profile holds the engine a pass needs, so the page
+        // redraws rather than reporting a refusal.
+        this._drawSyncPage();
+        return;
+      }
+
+      this._syncOutcome = "syncing";
+      this._drawSyncPage();
+
+      let failed = false;
+      try {
+        // Waits for the shared folder, whatever the interval: someone pressing
+        // the button asked what the folder says now.
+        failed = (await panel.syncWithFolder()) === null;
+      } catch (err) {
+        failed = true;
+        lazy.SvalLog.error(
+          `a sync pass asked for in settings failed: ${lazy.describeError(err)}`
+        );
+      }
+      this._syncOutcome = null;
+      this._showStorageReport(
+        failed
+          ? {
+              line: {
+                status: "error",
+                reason: "sync-failed",
+                text: "Sval couldn't sync.",
+                action: null,
+              },
+            }
+          : { message: null }
+      );
+    },
+
+    /**
+     * Says a result line (messages spec §9.6) in the status line `textEl`,
+     * and puts its one button in `actionsEl`; with no `line`, says `text`
+     * and clears the button. The line's `data-status` and `data-reason` name
+     * which result it is.
+     *
+     * @param {Element} textEl A status line (`_statusLine`).
+     * @param {Element} actionsEl The `.sval-result-actions` after it, in
+     *   the same `.sval-result`.
+     * @param {object|null} line `{ status, reason, text, action }`, as
+     *   `SvalPanelModel.pairingLine` answers.
+     * @param {object} [options]
+     * @param {string} [options.text] The plain status, when `line` is null.
+     * @param {Function} [options.retry] What the line's Try Again or Allow
+     *   Access runs: the act whose result the line is.
+     */
+    _showResult(textEl, actionsEl, line, { text = "", retry = null } = {}) {
+      ui._say(textEl, line ? line.text : text);
+      if (line) {
+        textEl.dataset.status = line.status;
+      } else {
+        delete textEl.dataset.status;
+      }
+      textEl.dataset.reason = line?.reason ?? "";
+      const action = line?.action;
+      if (!action) {
+        actionsEl.replaceChildren();
+        return;
+      }
+      const button = ui._el(
+        "sval-button",
+        { dataset: { command: action.command } },
+        action.label
+      );
+      button.addEventListener("click", () =>
+        this._runResultAction(action.command, button, retry, line.text)
+      );
+      actionsEl.replaceChildren(button);
+    },
+
+    /**
+     * Acts on a result line's button.
+     *
+     * @param {string} command One of `pairingLine`'s commands, or
+     *   `"offerCode"`.
+     * @param {Element} button The button pressed.
+     * @param {Function|null} retry What `"tryAgain"` runs.
+     * @param {string} text The line the button is on.
+     */
+    async _runResultAction(command, button, retry, text) {
+      switch (command) {
+        case "tryAgain":
+          retry?.();
+          return;
+        case "chooseSharedFolder":
+          window.SvalDevicesSettings.focusSection("storage");
+          this.chooseFolder();
+          return;
+        case "offerCode":
+          window.SvalPairingSettings.choosePath("offer");
+          window.SvalPairingSettings.beginOffer();
+          return;
+        case "sendReport":
+          await this._sendReport(button, text);
+      }
+    },
+
+    /**
+     * Send Report…: the feedback form, with the failure and the sync
+     * indicator's state as its context (feedback spec §2).
+     *
+     * @param {Element} button
+     * @param {string} text The failure's line.
+     */
+    async _sendReport(button, text) {
+      const shown = profilePanel()?.syncIndicator();
+      const state = shown
+        ? [shown.severity, shown.label].filter(Boolean).join(", ")
+        : lazy.SvalPanelModel.ON_THIS_DEVICE_ONLY;
+      await lazy.SvalFeedbackForm.report(
+        button,
+        window.browsingContext.topChromeWindow,
+        `${text} Sync: ${state}.`
+      );
+    },
   };
 
-  Object.assign(window.SvalSettings, SvalStorageSettings);
+  window.SvalStorageSettings = SvalStorageSettings;
 }

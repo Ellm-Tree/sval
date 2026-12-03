@@ -61,18 +61,17 @@ add_setup(async function () {
 async function openSites() {
   await panelWithFolder(null);
   const ui = await openPane(
-    "svalSites",
-    ({ page }) =>
-      page.document.querySelector(
-        'setting-group[groupid="svalSiteDefaults"] sval-permission-default'
-      ) && page.document.getElementById("sval-sites")?.checkVisibility(),
+    "sites",
+    ({ view }) =>
+      view
+        .section("svalSiteDefaults")
+        ?.querySelector("sval-permission-default") &&
+      view.byId("sval-sites")?.checkVisibility(),
     "Sites is showing with its defaults"
   );
   return {
     ...ui,
-    group: ui.page.document.querySelector(
-      'setting-group[groupid="svalSiteDefaults"]'
-    ),
+    group: ui.view.section("svalSiteDefaults"),
     row: site =>
       ui.page.document.querySelector(`#sval-sites-body [data-site="${site}"]`),
   };
@@ -101,16 +100,17 @@ async function pick(row, value) {
 add_task(async function sites_holds_the_defaults_then_the_list() {
   reset();
   const ui = await openSites();
-  const nav = [...ui.byId("categories").children].map(el => el.id);
+  const nav = ui.view.nav();
+  const sites = nav.findIndex(entry => entry.pane === "sites");
   Assert.equal(
-    nav.indexOf("category-svalSites"),
-    nav.indexOf("category-privacy") + 1,
+    sites,
+    nav.findIndex(entry => entry.pane === "privacy") + 1,
     "Sites follows Privacy and protection in the nav"
   );
-  const named = ui.byId("category-svalSites").textContent.trim();
+  const named = nav[sites].label;
   Assert.ok(named, "the nav names the category");
   Assert.equal(
-    paneOf(ui.page, "svalSites").querySelector(".sval-pane-title").textContent,
+    ui.view.paneTitle("sites").textContent,
     named,
     "and the pane's title is the nav's name"
   );
@@ -119,13 +119,6 @@ add_task(async function sites_holds_the_defaults_then_the_list() {
       Node.DOCUMENT_POSITION_FOLLOWING,
     "the defaults are above the list"
   );
-  const controls = [
-    ...ui.group.querySelectorAll(
-      "moz-checkbox, sval-switch, sval-choice, sval-permission-default"
-    ),
-  ]
-    .filter(el => el.checkVisibility())
-    .map(el => el.id);
   for (const id of [
     "svalSiteJavascript",
     "svalSiteMedia",
@@ -136,7 +129,12 @@ add_task(async function sites_holds_the_defaults_then_the_list() {
     "svalSiteDefault-xr",
     "svalSiteDefault-popup",
   ]) {
-    Assert.ok(controls.includes(id), `the defaults offer ${id}`);
+    const control = ui.view.setting(id);
+    Assert.ok(
+      control?.checkVisibility() &&
+        ui.view.sectionOf(control) === "svalSiteDefaults",
+      `the defaults offer ${id}`
+    );
   }
   Assert.ok(
     !ui.byId("sval-js") && !ui.byId("sval-js-sites"),
@@ -226,7 +224,7 @@ add_task(async function the_javascript_default_and_a_sites_rule() {
   Assert.equal(acc.role, Ci.nsIAccessibleRole.ROLE_SWITCH, "a switch");
   Assert.equal(
     acc.name,
-    js.shadowRoot.getElementById("label").textContent,
+    ui.view.settingLabel("svalSiteJavascript").textContent,
     "named by its label"
   );
   Assert.ok(acc.description, "and described");
@@ -278,7 +276,7 @@ add_task(async function reset_takes_javascript_and_permissions_with_undo() {
     Services.perms.UNKNOWN_ACTION,
     "and the permission"
   );
-  ui.byId("sval-sites-status").querySelector("button").click();
+  ui.byId("sval-sites-status").querySelector("sval-button").click();
   await TestUtils.waitForCondition(() => ui.row(SITE), "Undo brings it back");
   Assert.equal(SvalJavascript.rules().get(SITE), "block");
   Assert.equal(
@@ -374,7 +372,7 @@ add_task(async function every_control_on_a_sites_page_is_labelled() {
   );
   // The Forget card is drawn again once the site's holdings are counted.
   await TestUtils.waitForCondition(
-    () => ui.page.SvalSettings._sitePage.held !== null,
+    () => ui.page.SvalSitePageSettings._sitePage.held !== null,
     "the site's holdings counted"
   );
   const cards = ui.byId("sval-site-cards");

@@ -21,10 +21,10 @@ Services.scriptloader.loadSubScript(
   this
 );
 
-const { UrlbarTestUtils } = ChromeUtils.importESModule(
-  "resource://testing-common/UrlbarTestUtils.sys.mjs"
+const { SvalLauncherTestUtils } = ChromeUtils.importESModule(
+  "resource://testing-common/SvalLauncherTestUtils.sys.mjs"
 );
-UrlbarTestUtils.init(this);
+SvalLauncherTestUtils.init(this);
 
 add_setup(failOnConsoleErrors);
 
@@ -34,7 +34,7 @@ add_setup(async function () {
     // Firefox records the first split it shows, as its own tests clear.
     Services.prefs.clearUserPref("browser.tabs.splitview.hasUsed");
     for (const win of Services.wm.getEnumerator("navigator:browser")) {
-      await UrlbarTestUtils.promisePopupClose(win);
+      await SvalLauncherTestUtils.close(win);
       win.gURLBar.handleRevert();
     }
     await PlacesUtils.history.clear();
@@ -103,18 +103,16 @@ async function withAgentWindow() {
  *
  * @param {Window} win
  * @param {string} value
- * @returns {Promise<object[]>} `{ result, element }` per row.
+ * @returns {Promise<object[]>} the rows, as `SvalLauncherTestUtils.rows`
+ *   reads them.
  */
 async function rowsFor(win, value) {
   await within(
-    UrlbarTestUtils.promiseAutocompleteResultPopup({ window: win, value }),
+    SvalLauncherTestUtils.search(win, value),
     10_000,
     "the address bar's results"
   );
-  const rows = [];
-  for (let i = 0; i < UrlbarTestUtils.getResultCount(win); i++) {
-    rows.push(await UrlbarTestUtils.getDetailsOfResultAt(win, i));
-  }
+  const rows = await SvalLauncherTestUtils.rows(win);
   return rows;
 }
 
@@ -125,16 +123,11 @@ async function rowsFor(win, value) {
  * @returns {Promise<string[]>}
  */
 async function footItems(win) {
-  const line = win.gURLBar.querySelector(".sval-launcher-foot");
-  await TestUtils.waitForCondition(
-    () =>
-      line.children.length &&
-      [...line.querySelectorAll("[data-l10n-id]")].every(el => el.textContent),
-    "the line's words"
-  );
-  return [...line.querySelectorAll("[data-l10n-id]")].map(el =>
-    el.getAttribute("data-l10n-id")
-  );
+  await TestUtils.waitForCondition(() => {
+    const foot = SvalLauncherTestUtils.foot(win);
+    return foot.count && foot.hasWords;
+  }, "the line's words");
+  return SvalLauncherTestUtils.foot(win).ids;
 }
 
 /**
@@ -182,7 +175,7 @@ add_task(async function alt_enter_on_an_agents_tab_goes_to_it() {
   window.focus();
   await untilFocused(window, "this window has the focus");
   const [, top] = await rowsFor(window, "atl");
-  Assert.equal(top.result.payload.svalNodeId, atlas, "the agent's tab");
+  Assert.equal(top.nodeId, atlas, "the agent's tab");
   EventUtils.synthesizeKey("KEY_ArrowDown", {}, window);
   Assert.ok(
     !(await footItems(window)).some(id => id.startsWith("launcher-foot-split")),
@@ -223,11 +216,7 @@ add_task(async function alt_enter_into_another_jar_asks_first() {
   const shownId = taggedId(gBrowser.selectedTab);
 
   const [, top] = await rowsFor(window, "ca");
-  Assert.equal(
-    top.result.payload.svalNodeId,
-    calendar,
-    "Calendar follows the search"
-  );
+  Assert.equal(top.nodeId, calendar, "Calendar follows the search");
   EventUtils.synthesizeKey("KEY_ArrowDown");
   EventUtils.synthesizeKey("KEY_Enter", { altKey: true });
   const title = await within(answerDialog(false), 10_000, "Alt+Enter asking");

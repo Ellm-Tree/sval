@@ -41,7 +41,7 @@ add_setup(function () {
 });
 
 async function openSites() {
-  const { page } = await openAt("about:preferences#svalSites");
+  const { page } = await openAt(SvalSettingsTestUtils.address("sites"));
   const ui = partsOf(page);
   await until(ui.sitesShown, "the Sites list showing");
   return ui;
@@ -135,5 +135,50 @@ add_task(async function forget_counts_switches_with_the_synced_choices() {
     "2",
     "the site's switch and its address's"
   );
-  ui.byId("sval-blocking-dialog-cancel").click();
+  ui.doc
+    .querySelector(
+      'dialog.sval-confirm[data-state="forget"] [data-button="cancel"]'
+    )
+    .click();
+});
+
+/**
+ * A keyboard user keeps their place on a site's page while the extensions
+ * card redraws: the switch they turned is found again by its key, so focus
+ * stays on it.
+ */
+add_task(async function an_extension_switch_keeps_focus_as_its_card_redraws() {
+  reset();
+  const id = "sval-switch-focus@sval.invalid";
+  const extension = ExtensionTestUtils.loadExtension({
+    manifest: {
+      name: "Switch focus test extension",
+      browser_specific_settings: { gecko: { id } },
+      permissions: ["<all_urls>"],
+    },
+    useAddonManager: "temporary",
+  });
+  await extension.startup();
+  atTaskEnd(() => extension.unload());
+
+  const { page } = await openAt(PAGE_URL(SITE));
+  const ui = await untilSitePage(page, SITE);
+  const toggle = () =>
+    ui.doc.querySelector(
+      `[data-site-card="extensions"] [data-extension-id="${id}"] sval-switch`
+    );
+  await until(toggle, "the extension's switch on the site's page");
+  const first = toggle();
+  await within(SimpleTest.promiseFocus(page), 10_000, "the page's focus");
+  first.focus();
+  EventUtils.synthesizeKey(" ", {}, page);
+  await until(
+    () => SvalExtensionSites.isOff(id, SITE),
+    "Space turning the extension off on the site"
+  );
+  await until(
+    () => toggle() !== first && !toggle().checked,
+    "the card redrawn with the switch off"
+  );
+  is(ui.doc.activeElement, toggle(), "focus stays on the switch");
 });

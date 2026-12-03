@@ -101,7 +101,10 @@ export const SvalSearchConfig = {
           suggestions: {
             base: "https://www.google.com/complete/search",
             searchTermParamName: "q",
-            params: [{ name: "client", value: "firefox" }],
+            params: [
+              { name: "client", value: "firefox" },
+              { name: "channel", value: "fen" },
+            ],
           },
         },
       },

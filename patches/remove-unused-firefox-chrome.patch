@@ -11,9 +11,9 @@ FirefoxViewHandler reaches its button only from about:firefoxview, which
 Sval does not build; CustomizableUI.buildArea skips a placed widget with no
 node; BrowserPageActions.placeActionInUrlbar returns when an action's markup
 node is missing; the categories box finds categories by name; the rest are
-read by CSS alone. The star's other readers skip it where it is null.
-UrlbarView builds no one-offs while scotchBonnet.disableOneOffs holds,
-which is Firefox's default.
+read by CSS alone. The star's other readers skip it where it is null,
+and the address bar's view has no one-offs, which UrlbarValueFormatter
+reads as null too.
 
 diff --git a/browser/base/content/browser-places.js b/browser/base/content/browser-places.js
 index 6531738de0..80a7f50942 100644
@@ -167,22 +167,6 @@ index 53ca0cf5b1..b13413c6f5 100644
              <html:span class="searchmode-switcher-title" />
              <html:button class="searchmode-switcher-close toolbarbutton-icon close-button"
                           data-l10n-id="urlbar-searchmode-exit-button2"
-diff --git a/browser/components/urlbar/content/UrlbarView.mjs b/browser/components/urlbar/content/UrlbarView.mjs
-index 293cd3a680..11b1f9ba82 100644
---- a/browser/components/urlbar/content/UrlbarView.mjs
-+++ b/browser/components/urlbar/content/UrlbarView.mjs
-@@ -100,7 +100,10 @@ export class UrlbarView {
-   }
- 
-   get oneOffSearchButtons() {
--    if (this.input.sapName != "urlbar") {
-+    if (
-+      this.input.sapName != "urlbar" ||
-+      lazy.UrlbarPrefs.getScotchBonnetPref("scotchBonnet.disableOneOffs")
-+    ) {
-       return null;
-     }
-     if (!this.#oneOffSearchButtons) {
 diff --git a/toolkit/content/aboutSupport.js b/toolkit/content/aboutSupport.js
 index 58de33cd7d..3d913633c7 100644
 --- a/toolkit/content/aboutSupport.js

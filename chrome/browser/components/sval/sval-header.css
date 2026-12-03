@@ -3250,6 +3250,14 @@ screenshots-buttons {
   padding: 16px;
 }
 
+/* Firefox's dialogs that Settings opens over its tab (`gSubDialog.open`)
+ * are resizable unless their features say otherwise, where a window's box
+ * opens with `resizable=no` (`gDialogBox._open`). A box is a card in
+ * Sval's dialog frame, with no grip. */
+.dialogStack > .dialogOverlay > .dialogBox[resizable="true"] {
+  resize: none;
+}
+
 /* A page's prompt takes the page's measured height as its row
  * (`SubDialog`'s `limitheight`), and the box draws the card's 1px edge
  * (`SvalDialogBox`) inside that row, so the row holds the edge too, and

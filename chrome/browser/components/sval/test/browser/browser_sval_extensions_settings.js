@@ -103,7 +103,7 @@ async function installRemovable() {
  */
 async function openExtensions() {
   const ui = await openPane(
-    "svalExtensions",
+    "extensions",
     ({ byId }) =>
       byId("sval-extensions-list").querySelector(`[data-extension-id="${ID}"]`),
     "the extension is listed"
@@ -134,7 +134,7 @@ add_task(async function the_list_shows_and_switches_an_extension() {
   const extension = await installExtension();
   const ui = await openExtensions();
   Assert.ok(
-    ui.byId("addonsButton").hidden,
+    !ui.byId("addonsButton")?.checkVisibility(),
     "Firefox's footer link to add-ons is hidden"
   );
   const row = ui.row();
@@ -155,7 +155,13 @@ add_task(async function the_list_shows_and_switches_an_extension() {
 
   const toggle = row.querySelector("sval-switch");
   Assert.ok(toggle.checked, "the switch is on");
+  const hash = ui.page.location.hash;
   toggle.click();
+  Assert.equal(
+    ui.page.location.hash,
+    hash,
+    "pressing the switch leaves the extension's page closed"
+  );
   const addon = await AddonManager.getAddonByID(ID);
   await TestUtils.waitForCondition(
     () => addon.userDisabled && !ui.row().querySelector("sval-switch").checked,
@@ -180,17 +186,19 @@ add_task(async function an_extensions_page_changes_what_it_may_do() {
   const ui = await openExtensions();
   await openExtensionPage(ui);
 
-  Assert.ok(
-    ui.tab.linkedBrowser.currentURI.spec.endsWith(
-      `#svalExtensions-extension?id=${encodeURIComponent(ID)}`
+  Assert.equal(
+    ui.tab.linkedBrowser.currentURI.spec,
+    SvalSettingsTestUtils.address(
+      "extensions",
+      `extension?id=${encodeURIComponent(ID)}`
     ),
     "the page has an address of its own"
   );
   Assert.equal(ui.byId("sval-extension-title").textContent, NAME);
   Assert.equal(
-    ui.byId("sval-extension-crumb").getAttribute("href"),
-    "#svalExtensions",
-    "its breadcrumb leads to Extensions"
+    ui.byId("sval-extension-back").ariaLabel,
+    "Back to Extensions",
+    "its Back leads to Extensions"
   );
   Assert.ok(!ui.byId("sval-extensions").checkVisibility(), "the list hides");
 
@@ -213,7 +221,7 @@ add_task(async function an_extensions_page_changes_what_it_may_do() {
 
   const permissions = ui.byId("sval-extension-cards");
   Assert.ok(
-    permissions.querySelector(".sval-extension-permissions li"),
+    permissions.querySelector(".sval-extension-permissions sval-row"),
     "its permissions are listed in words"
   );
   const optional = permissions.querySelector("#sval-extension-page-optional-0");
@@ -227,16 +235,13 @@ add_task(async function an_extensions_page_changes_what_it_may_do() {
 
   const settingsCard = () =>
     permissions.querySelector('[data-extension-card="settings"]');
-  Assert.ok(
-    !settingsCard().querySelector("details").open,
-    "the extension's own settings start collapsed"
-  );
+  const settings = () => settingsCard().querySelector("sval-advanced");
+  Assert.ok(!settings().open, "the extension's own settings start collapsed");
   // The extension's reload above replaces the card, collapsed again, so
   // each check opens the card as it is and finds its page.
   await TestUtils.waitForCondition(
     () =>
-      (settingsCard().querySelector("details").open ||
-        !settingsCard().querySelector("summary").click()) &&
+      (settings().open || !ui.view.summaryOf(settings()).click()) &&
       permissions
         .querySelector(
           '[data-extension-card="settings"] inline-options-browser browser'
@@ -278,9 +283,7 @@ add_task(async function select_all_and_deselect_all_set_its_workspaces() {
   await openExtensionPage(ui);
   const cards = ui.byId("sval-extension-cards");
   const boxes = () => [
-    ...cards.querySelectorAll(
-      '[data-row="extension-workspaces"] sval-checkbox'
-    ),
+    ...cards.querySelectorAll('[data-row="extension-workspaces"] sval-switch'),
   ];
   const button = key => cards.querySelector(`[data-sval-key="${key}"]`);
   Assert.greaterOrEqual(boxes().length, 2, "a box per Workspace");
@@ -329,20 +332,18 @@ add_task(async function remove_asks_first() {
   await installRemovable();
   const ui = await openExtensions();
   await openExtensionPage(ui);
-  const dialog = ui.byId("sval-extension-dialog");
   const remove = () =>
     ui
       .byId("sval-extension-cards")
       .querySelector('[data-sval-key="page-remove"]');
 
   remove().click();
-  Assert.ok(dialog.open, "Remove asks first");
-  ui.byId("sval-extension-dialog-cancel").click();
-  Assert.ok(!dialog.open, "Cancel closes the dialog");
-  Assert.ok(await AddonManager.getAddonByID(ID), "and keeps the extension");
+  await ui.view.confirmation("remove-extension");
+  await ui.view.answer("cancel", "remove-extension");
+  Assert.ok(await AddonManager.getAddonByID(ID), "Cancel keeps the extension");
 
   remove().click();
-  ui.byId("sval-extension-dialog-confirm").click();
+  await ui.view.answer("ok", "remove-extension");
   await TestUtils.waitForCondition(
     async () => !(await AddonManager.getAddonByID(ID)),
     "Remove removes it"
@@ -366,7 +367,7 @@ add_task(async function remove_asks_first() {
 add_task(async function extensions_shortcuts_are_in_keyboard_shortcuts() {
   const extension = await installExtension();
   const ui = await openExtensions();
-  await showPane(ui.page, "svalKeyboard");
+  await ui.view.show("keyboard");
   const card = await TestUtils.waitForCondition(
     () =>
       ui
@@ -376,6 +377,12 @@ add_task(async function extensions_shortcuts_are_in_keyboard_shortcuts() {
   );
   Assert.ok(ui.byId("sval-keys-extensions").checkVisibility(), "and shown");
   Assert.equal(card.querySelector("h2").textContent, NAME, "under its name");
+  const table = card.querySelector("table");
+  Assert.equal(
+    (await accessibleOf(table)).name,
+    NAME,
+    "the table is named by its card's heading"
+  );
   const row = card.querySelector(".sval-keys-row");
   Assert.equal(row.querySelector("th").textContent, "Do nothing");
   Assert.ok(
@@ -395,10 +402,18 @@ add_task(async function extensions_shortcuts_are_in_keyboard_shortcuts() {
         ),
     "Change leads to the extension's own shortcuts"
   );
+  const heading = editable
+    .closest("section")
+    .querySelector(".sval-site-card-title");
   Assert.equal(
     ui.page.document.activeElement,
-    editable.closest("section").querySelector(".sval-site-card-title"),
+    heading,
     "with the focus on that card"
+  );
+  Assert.equal(
+    (await accessibleOf(editable.closest("table"))).name,
+    heading.textContent,
+    "whose heading names its table"
   );
   const commands = WebExtensionPolicy.getByID(ID).extension.shortcuts;
   editable.querySelector('[data-action="clear"]').click();
@@ -458,18 +473,8 @@ add_task(async function extensions_shortcuts_are_in_keyboard_shortcuts() {
 add_task(async function search_finds_the_extensions_category() {
   await panelWithFolder(null);
   const ui = await openSettings();
-  const input = ui.byId("searchInput");
-  const query = "install from file";
-  const done = BrowserTestUtils.waitForEvent(
-    ui.page,
-    "PreferencesSearchCompleted",
-    false,
-    event => event.detail == query
-  );
-  input.value = query;
-  input.dispatchEvent(new ui.page.Event("input"));
-  await within(done, 10_000, "the settings search completing");
-  const pane = paneOf(ui.page, "svalExtensions");
+  await ui.view.search("install from file");
+  const pane = ui.view.paneElement("extensions");
   Assert.ok(
     !pane.hidden && !pane.classList.contains("visually-hidden"),
     "the Extensions category is found"

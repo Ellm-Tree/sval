@@ -1,0 +1,69 @@
+<?xml version="1.0"?>
+<!-- SPDX-License-Identifier: AGPL-3.0-only WITH AdditionRef-sval-app-store
+   - Copyright 2026 Ellm Tree, Inc. -->
+
+<!DOCTYPE html>
+
+<!-- Sval's Settings (spec §10.8). `about:preferences` and `about:settings`
+   - load this page: `jar.mn` serves it at the chrome address Firefox's page
+   - had, which both addresses map to. `settings-page.mjs` draws the nav and
+   - every category from `settings-panes-config.mjs`. -->
+<html xmlns="http://www.w3.org/1999/xhtml" id="sval-settings" role="document">
+  <head>
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src chrome:; img-src chrome: moz-icon: moz-remote-image: https: blob: data:; style-src chrome: data: 'unsafe-inline'; object-src 'none'"
+    />
+    <meta name="color-scheme" content="light dark" />
+    <title data-l10n-id="settings-page-title"></title>
+    <link rel="icon" href="chrome://global/skin/icons/settings.svg" />
+
+    <link rel="stylesheet" href="chrome://global/skin/in-content/common.css" />
+    <link
+      rel="stylesheet"
+      href="chrome://browser/content/sval/settings/settings-page.css"
+    />
+
+    <!-- The words of the sections of Firefox's that Settings keeps. -->
+    <link rel="localization" href="branding/brand.ftl" />
+    <link rel="localization" href="browser/browser.ftl" />
+    <link rel="localization" href="browser/preferences/preferences.ftl" />
+    <link rel="localization" href="browser/preferences/fonts.ftl" />
+    <link rel="localization" href="toolkit/branding/brandings.ftl" />
+    <link rel="localization" href="browser/aboutDialog.ftl" />
+    <link rel="localization" href="browser/search.ftl" />
+    <link rel="localization" href="browser/preferences/clearSiteData.ftl" />
+    <link rel="localization" href="browser/preferences/connection.ftl" />
+    <link rel="localization" href="browser/preferences/languages.ftl" />
+    <link rel="localization" href="browser/preferences/permissions.ftl" />
+    <link rel="localization" href="browser/preferences/siteDataSettings.ftl" />
+    <link rel="localization" href="browser/sanitize.ftl" />
+    <link rel="localization" href="browser/translations.ftl" />
+    <link rel="localization" href="preview/enUS-searchFeatures.ftl" />
+    <link rel="localization" href="security/certificates/certManager.ftl" />
+    <link rel="localization" href="security/certificates/deviceManager.ftl" />
+    <link rel="localization" href="toolkit/updates/history.ftl" />
+
+    <script src="chrome://browser/content/utilityOverlay.js"></script>
+    <script
+      type="module"
+      src="chrome://browser/content/sval/settings/settings-page.mjs"
+    ></script>
+  </head>
+  <body>
+    <div id="sval-settings-layout">
+      <nav id="sval-settings-nav" aria-label="Settings"></nav>
+      <div id="sval-settings-main">
+        <div id="sval-settings-search">
+          <sval-field
+            id="sval-settings-search-field"
+            type="search"
+            placeholder="Find in Settings"
+            aria-label="Find in Settings"
+          ></sval-field>
+        </div>
+        <main id="sval-settings-panes"></main>
+      </div>
+    </div>
+  </body>
+</html>

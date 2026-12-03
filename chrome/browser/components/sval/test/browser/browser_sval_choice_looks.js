@@ -60,7 +60,7 @@ const LOOKS = ["segments", "cards", "list"];
  * @returns {Promise<Element[]>}
  */
 async function samples(ui) {
-  await showPane(ui.page, "svalSync");
+  await ui.view.show("sync");
   const doc = ui.page.document;
   const box = doc.createElement("div");
   // A choice fades between its colours; read without the fade, a scheme's
@@ -86,7 +86,7 @@ async function samples(ui) {
     return choice;
   });
   box.append(...choices);
-  paneOf(ui.page, "svalSync").querySelector(".sval-card").append(box);
+  ui.view.paneElement("sync").querySelector(".sval-card").append(box);
   atTaskEnd(() => box.remove());
   for (const choice of choices) {
     await choiceDrawn(choice);

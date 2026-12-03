@@ -4,10 +4,10 @@
 /**
  * General's Battery Saver: when `SvalBatterySaver` turns on, as one radio
  * group over its mode pref. The header's Battery Saver popover links here,
- * as `paneSync-batterySaver`, which `settings-pane.js` hands to {@link show}.
+ * as `general-batterySaver`, which {@link show} shows.
  *
- * `SvalPreferences` loads this as a classic script into the preferences page;
- * `settings-pane.js` calls `register` once the page's own settings exist.
+ * `settings-page.mjs` loads this as a classic script into Settings and calls
+ * `register` once Firefox's settings exist.
  */
 
 "use strict";
@@ -59,41 +59,30 @@
       });
     },
 
-    /**
-     * Whether the group is configured, and a `show` asked for before it was.
-     * `preferences.js` shows the section the address names as the page
-     * starts, which can be before the panes' markup arrives.
-     */
-    _ready: false,
-    _showPending: false,
-
-    /** After `initSettingGroup` configures the group: runs a waiting `show`. */
-    async ready() {
-      this._ready = true;
-      if (this._showPending) {
-        this._showPending = false;
-        await this.show();
-      }
+    /** Shows General's parts an address names: Battery Saver. */
+    init() {
+      window.SvalSettingsPage.registerParts("general", {
+        show: async part => {
+          if (part !== "batterySaver") {
+            return false;
+          }
+          await this.show();
+          return true;
+        },
+      });
     },
 
-    /** Scrolls to the group and puts the caret on its choice. */
+    /** Scrolls to the section and puts the caret on its choice. */
     async show() {
-      if (!this._ready) {
-        this._showPending = true;
-        return;
-      }
-      const group = document.querySelector(
-        `setting-group[groupid="${GROUP_ID}"]`
+      const section = document.querySelector(
+        `sval-settings-section[group-id="${GROUP_ID}"]`
       );
-      if (!group) {
+      if (!section) {
         return;
       }
-      // Firefox's setting-group draws its controls after it is configured.
-      await group.updateComplete;
-      group.scrollIntoView();
-      group
-        .querySelector(`#setting-control-${SETTING_ID} sval-choice`)
-        ?.focus();
+      await section.updateComplete;
+      section.scrollIntoView();
+      section.querySelector(`#sval-setting-${SETTING_ID} sval-choice`)?.focus();
     },
   };
 }

@@ -3,7 +3,7 @@
 
 /**
  * The Secure DNS card in Privacy and protection, drawn by
- * Firefox's `setting-group` like the rest of its settings. The choice is
+ * `sval-settings-section` like the rest of Settings. The choice is
  * `SvalSecureDns`'s, which the protection button's panel also offers. The
  * resolver, its status, the custom URL and the names that skip encrypted DNS
  * are Firefox's own DoH settings from `config/privacy.mjs`
@@ -17,8 +17,8 @@
  * reads the URL through `SvalSecureDns.canonicalURL`, so Mozilla's
  * Cloudflare URL reads as Cloudflare.
  *
- * `SvalPreferences` loads this as a classic script into the preferences page;
- * `settings-pane.js` calls `register` once the page's own settings exist.
+ * `settings-page.mjs` loads this as a classic script into Settings and calls
+ * `register` once Firefox's settings exist.
  */
 
 "use strict";
@@ -32,6 +32,37 @@
 
   window.SvalSecureDnsSettings = {
     GROUP_ID,
+
+    /**
+     * Has an address that names the card (`privacy-secureDns`) show it, as
+     * the protection button's panel sends the user there.
+     */
+    init() {
+      window.SvalSettingsPage.registerParts("privacy", {
+        show: async part => {
+          if (part !== "secureDns") {
+            return false;
+          }
+          await this.showSecureDns();
+          return true;
+        },
+      });
+    },
+
+    /** Shows the card with the caret on its choice. */
+    async showSecureDns() {
+      const section = document.querySelector(
+        `sval-settings-section[group-id="${GROUP_ID}"]`
+      );
+      if (!section) {
+        return;
+      }
+      await section.updateComplete;
+      section.scrollIntoView();
+      section
+        .querySelector("#sval-setting-svalSecureDnsChoice sval-choice")
+        ?.focus();
+    },
 
     register() {
       const { Preferences, SettingGroupManager } = window;
@@ -58,7 +89,7 @@
           controlAttrs: {
             label: "Secure DNS",
             description:
-              "This setting controls how Sval looks up the sites you visit. It applies to every site and syncs to all your devices.",
+              "This setting controls how Sval looks up every site you visit.",
             searchkeywords: "dns doh trr dns over https resolver ech",
           },
           items: [

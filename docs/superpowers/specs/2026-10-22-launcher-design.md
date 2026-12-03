@@ -56,9 +56,9 @@ each of these.
 | **Shift+Enter opens a new tab. ⌘⇧Enter (Ctrl+Shift+Enter) opens a new window. ⌥Enter (Alt+Enter) opens beside this tab in a split.** | Firefox uses Shift+Enter for a new window and ⌥Enter for a new tab; Sval moves them. ⌥ for a split matches the panel's Alt-click on a second tab (split view spec). |
 | **⌘Enter does not complete `example` to `www.example.com`.** `browser.urlbar.ctrlCanonizesURLs` is off. | Firefox checks that before the other modifiers, so it would swallow ⌘⇧Enter. History autofill covers what it did. |
 | **The Launcher teaches its keys.** Every row makes clear what Enter does on it and what its modifiers do, and each command row shows its key. | Hidden modes are why @tabs goes unused. SigmaOS's shortcut hints teach the keys. |
-| **Rows come in a fixed order** (§5), under one flexible top area. | Fixed places let hands learn the list. Arc's blended list made two-letter switching depend on ranking luck. |
+| **Sections rank by their closest row** (§5), in three fixed tiers, under one flexible top area. Sections that match as closely keep a set order. | A tier is a rule the user can predict: typing a thing's whole name brings its section up. Within a tier, fixed places let hands learn the list, where Arc's blended list made two-letter switching depend on ranking luck. |
 | **The top area works as Firefox's address bar does:** the row Enter takes, then recents and strong matches. | Users know it. |
-| **The first row is always what was typed:** the web search, or the visit when it is an address, as Firefox's address bar decides. An open tab never takes it. When an open tab matches strongly, Open tabs follows that row, each tab labelled with its workspace. | Enter must always do what was typed: "google" searches and "google.com" goes to google.com, even with a Google tab open. Making the open tab Enter's row left no way to search or visit. The open tab stays one ↓ away. |
+| **The first row is always what was typed:** the web search, or the visit when it is an address, as Firefox's address bar decides. An open tab never takes it. When an open tab matches strongly, Open tabs follows that row unless another section matches more closely, each tab labelled with its workspace. | Enter must always do what was typed: "google" searches and "google.com" goes to google.com, even with a Google tab open. Making the open tab Enter's row left no way to search or visit. The open tab stays one ↓ away. |
 | **Every tab in the panel's tree counts as open,** loaded or not, in every workspace. Archived tabs do not; they come back through history. | The panel lists them as open, so the Launcher must too. The Archive is a separate list (idle-tab archive spec). |
 | **Modifiers on a row that is not a page:** on an open tab, ⌥Enter splits this tab with it and other modifiers switch as Enter does; on a pin or Favorite, Shift+Enter and ⌘⇧Enter open its address in a new tab or window; on a command, modifiers do nothing extra. | A modifier must never duplicate an open tab. Firefox turns a modified Enter on a switch-to-tab row into a new tab; Sval does not. |
 | **What floats:** ⌘L (Ctrl+L), and the menu's Open Location, including when the field is already focused in place. F6 and a click do not. Alt+D, Firefox's second key for the address bar on Windows and Linux, runs the same command, so it floats too; Sval does not show it. | ⌘L is the Launcher's key on every platform. Alt+D is the address-bar key in Chrome, Edge and Firefox on Windows, so taking it away would break a habit. F6 cycles address bar, panel and page (`SvalShortcuts`); floating there would break the cycle. |
@@ -116,13 +116,22 @@ first list, and Escape again closes.
 
 1. **The row Enter takes:** the autofilled site, the address typed, or the
    web search, as Firefox decides. Never an open tab.
-2. **Open tabs, when one matches strongly,** on a word start of its title
-   or the start of its host ("ca" → Calendar, "gi" → GitHub): the section
-   moves up here, strong matches first.
-3. **Recents and strong matches,** as Firefox's address bar shows them.
+2. **Recents and strong matches,** as Firefox's address bar shows them.
 
-**Then fixed sections, always in this order,** each with a heading and each
-shown only when it has rows:
+**Then the sections,** each with a heading and each shown only when it has
+rows, ranked by how closely their best shown row matches the text typed,
+trimmed and case-folded:
+
+1. **Exact:** the text is the row's title, its site (`siteOf`) or its host
+   without `www.`, or a command's name or one of its synonyms.
+2. **Word start:** the open-tab strong match, a word start of the title or
+   the start of the host ("ca" → Calendar, "gi" → GitHub).
+3. **Anywhere else** the row matches.
+
+A section in a closer tier comes first. Sections in one tier keep the order
+below, which the order setting changes. Rows keep their order within a
+section, and an open tab that matches strongly leads Open tabs. The ranking
+reads only the rows shown, so the same rows give the same order:
 
 | Section | At most | Order within |
 |---|---|---|
@@ -141,12 +150,13 @@ a history row, and a pin's open tab is a pin row.
 |---|---|---|
 | Recent tabs | 5 | The most recently used tabs across every workspace, as a ⌃Tab list would, labelled by workspace |
 | Frequent sites | 5 | Firefox's top sites (`TopSites.getSites`), in its order, leaving out any site (`siteOf`) the tree holds open as a tab in any workspace |
+| Recent searches | 5 | Firefox's recent searches with the default engine (`UrlbarProviderRecentSearches`), newest first, from the last 3 days or since the default engine last changed |
 
-These two limits are fixed; no setting changes them.
+These limits are fixed; no setting changes them.
 
-**Removing a row:** ⇧Delete removes a history row or a suggestion, as in
-Firefox. Open tabs, pins, Favorites and commands cannot be removed
-there.
+**Removing a row:** ⇧Delete removes a history row, a suggestion or a recent
+search, as in Firefox. Open tabs, pins, Favorites and commands cannot be
+removed there.
 
 The section limits and the order are settings (decision 0126),
 `browser.sval.launcher.order` and `browser.sval.launcher.limit.*`,
@@ -254,9 +264,12 @@ Each asserts what a user sees, on Sval's real defaults.
 - Typing "new wor" lists New workspace with its key; Enter makes a
   workspace. A key the user changed shows as changed.
 - Rename workspace opens the Edit workspace sheet.
-- Sections appear in the fixed order, within their limits, and a page shows
-  in one section only.
-- An empty Launcher lists recent tabs from every workspace.
+- Sections appear in the set order when they match as closely, within their
+  limits, and a page shows in one section only. A Favorite whose title is
+  the text comes before an open tab that matches loosely, and a command
+  typed in full comes first.
+- An empty Launcher lists recent tabs from every workspace, then frequent
+  sites, then recent searches; ⇧Delete forgets a recent search.
 - ⇧Delete removes a history row and it does not come back.
 - Home's field shows the same rows for the same text.
 - In a private window: only that window's tabs, no workspace commands.

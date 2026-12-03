@@ -9,7 +9,7 @@
  * (`selectBookmark.xhtml`) did, which reads Places. The button's setting
  * hands its press here, from its `onUserClick`.
  *
- * `SvalPreferences` loads this as a classic script into the preferences page.
+ * `settings-page.mjs` loads this as a classic script into Settings.
  */
 
 "use strict";

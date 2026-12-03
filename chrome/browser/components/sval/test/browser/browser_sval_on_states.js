@@ -246,23 +246,20 @@ add_task(async function settings_pins() {
   for (const dark of [false, true]) {
     await inTheme(window, dark);
     const ui = await openPane(
-      "paneAppearance",
+      "appearance",
       ({ byId }) => byId("sval-address-pin-snip")?.checkVisibility(),
       "Appearance's Pinned to the address bar card"
     );
-    const pinned = ui.byId("sval-address-pin-javascript");
+    // A pin is a switch: an off one is an outline on the card, so what is
+    // behind it is what an on one's track stands apart from.
+    const pinned = fieldInner(ui.byId("sval-address-pin-javascript"));
     const unpinned = ui.byId("sval-address-pin-remove");
-    await settled([pinned, unpinned]);
-    readable(
-      getComputedStyle(pinned).color,
-      paintedColour(pinned),
-      `${dark ? "dark" : "light"}, Settings' pin`
-    );
+    await settled([pinned, fieldInner(unpinned)]);
     apart(
       paintedColour(pinned),
-      paintedColour(unpinned),
+      paintedColour(unpinned.parentElement),
       `${dark ? "dark" : "light"}, Settings' pin`
     );
-    closeSettings();
+    await SvalSettingsTestUtils.closeAll();
   }
 });

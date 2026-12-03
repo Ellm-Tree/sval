@@ -18,10 +18,10 @@
 const COLLECT = getRootDirectory(gTestPath) + "sval_icon_audit_collect.js";
 Services.scriptloader.loadSubScript(COLLECT, this);
 
-const { UrlbarTestUtils } = ChromeUtils.importESModule(
-  "resource://testing-common/UrlbarTestUtils.sys.mjs"
+const { SvalLauncherTestUtils } = ChromeUtils.importESModule(
+  "resource://testing-common/SvalLauncherTestUtils.sys.mjs"
 );
-UrlbarTestUtils.init(this);
+SvalLauncherTestUtils.init(this);
 
 const SITE = "https://example.com/browser/";
 
@@ -112,12 +112,12 @@ add_task(async function the_window_on_a_site() {
 add_task(async function the_launcher_with_rows() {
   await openPage(SITE);
   await within(
-    UrlbarTestUtils.promiseAutocompleteResultPopup({ window, value: "exam" }),
+    SvalLauncherTestUtils.search(window, "exam"),
     10_000,
     "the Launcher's rows"
   );
-  record("launcher", drawnImages(gURLBar.view.panel));
-  await UrlbarTestUtils.promisePopupClose(window);
+  record("launcher", drawnImages(SvalLauncherTestUtils.listElement(window)));
+  await SvalLauncherTestUtils.close(window);
 });
 
 add_task(async function the_header_s_panels() {
@@ -306,25 +306,13 @@ add_task(async function firefox_s_pages() {
   }
 });
 
-/**
- * Settings panes Sval takes out of reach: Containers
- * (`browser_sval_upstream_ui.js`).
- */
-const REMOVED_PANES = ["paneContainers"];
-
+/** Every category the settings nav offers. */
 add_task(async function every_settings_pane() {
   const tab = await openPage("about:preferences");
-  const win = tab.linkedBrowser.contentWindow;
-  const views = [
-    ...win.document.querySelectorAll("moz-page-nav-button[view]"),
-  ].map(button => button.getAttribute("view"));
-  for (const view of views.filter(v => !REMOVED_PANES.includes(v))) {
-    if (win.gLastCategory.category !== view) {
-      const shown = BrowserTestUtils.waitForEvent(win.document, "paneshown");
-      win.gotoPref(view);
-      await within(shown, 5_000, `${view} showing`);
-    }
-    record(`settings ${view}`, drawnImages(win.document));
+  const view = await SvalSettingsTestUtils.ready(tab);
+  for (const { pane } of view.nav().filter(entry => entry.pane)) {
+    await view.show(pane);
+    record(`settings ${pane}`, drawnImages(view.document));
   }
 });
 

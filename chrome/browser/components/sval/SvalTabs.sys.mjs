@@ -5475,6 +5475,27 @@ export const SvalTabs = {
   },
 
   /**
+   * Sets what the address bar shows for the selected tab until its page
+   * commits (`gBrowser.userTypedValue`).
+   *
+   * @param {Window} window A browser window.
+   * @param {string|null} value
+   */
+  setUserTypedValue(window, value) {
+    window.gBrowser.userTypedValue = value;
+  },
+
+  /**
+   * @param {Window} window A browser window.
+   * @param {string} id A tab group's id.
+   * @returns {?Element} the window's tab group with that id
+   *   (`gBrowser.getTabGroupById`).
+   */
+  tabGroupById(window, id) {
+    return window.gBrowser.getTabGroupById(id);
+  },
+
+  /**
    * @param {Window} window A browser window.
    * @returns {nsIURI} the selected browser's address (`gBrowser.currentURI`).
    */

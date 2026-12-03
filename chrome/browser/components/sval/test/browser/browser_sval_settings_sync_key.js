@@ -54,7 +54,7 @@ add_task(async function storage_says_when_the_sync_key_is_in_the_profile() {
   const ui = await openSvalSettings("storage");
   const line = ui.page.document.getElementById("sval-storage-keyring");
 
-  await ui.settings._readKeyStore();
+  await ui.page.SvalStorageSettings._readKeyStore();
   Assert.ok(line.hidden, "a machine with a keyring is told nothing");
 
   const realPath = SvalSecretStore.path;
@@ -65,12 +65,12 @@ add_task(async function storage_says_when_the_sync_key_is_in_the_profile() {
       label: "sval secrets test",
       secrets: {},
     });
-    await ui.settings._readKeyStore();
+    await ui.page.SvalStorageSettings._readKeyStore();
     Assert.ok(!line.hidden, "one with no keyring is told where the key is");
   } finally {
     await IOUtils.remove(SvalSecretStore.path, { ignoreAbsent: true });
     SvalSecretStore.path = realPath;
-    await ui.settings._readKeyStore();
+    await ui.page.SvalStorageSettings._readKeyStore();
   }
 });
 
@@ -105,7 +105,7 @@ add_task(async function the_keychain_line_names_the_item_sval_stores() {
   const ui = await openSvalSettings("storage");
   const line = ui.page.document.getElementById("sval-smb-keychain");
   Assert.ok(
-    line.message.includes(`“${labels[0]}”`),
+    line.textContent.includes(`“${labels[0]}”`),
     "Settings names the item the system store holds"
   );
 });
@@ -330,7 +330,7 @@ add_task(async function a_folder_with_sval_workspaces_mints_no_key() {
   );
 
   const ui = await openSvalSettings();
-  ui.settings._drawSyncPage();
+  ui.page.SvalStorageSettings._drawSyncPage();
   Assert.equal(ui.state, "joining", "the page says what the footer does");
   assertOnlyPageControls(ui, {
     primary: "enterCode",
@@ -378,7 +378,7 @@ add_task(async function a_folder_with_sval_workspaces_mints_no_key() {
     "and sync reaches the folder"
   );
   const after = await openSvalSettings();
-  after.settings._drawSyncPage();
+  after.page.SvalStorageSettings._drawSyncPage();
   Assert.equal(after.state, "synced", "the Sync card shows the folder syncing");
   Assert.ok(
     !after.els.syncButtons.querySelector('[data-command="enterCode"]'),
@@ -553,7 +553,7 @@ add_task(async function a_peers_document_under_this_key_is_not_another_keys() {
 async function setUpAgainFromSettings(ui, answer) {
   const byId = id => ui.page.document.getElementById(id);
   await within(SvalSharedFolder._whenIdle(), 45_000, "the helper's exit");
-  const pressed = ui.settings.setUpSyncAgain();
+  const pressed = ui.page.SvalStorageSettings.setUpSyncAgain();
   if (answer) {
     await answerSvalDialog(window, answer);
   }
@@ -622,7 +622,7 @@ add_task(async function set_up_sync_again_says_how_it_went() {
   const status = byId("sval-storage-status");
   const actions = byId("sval-storage-result-actions");
   Assert.ok(
-    !byId("sval-sync-advanced").hidden && !byId("sval-set-up-again").hidden,
+    !byId("sval-devices-advanced").hidden && !byId("sval-set-up-again").hidden,
     "Start over is offered under Advanced"
   );
 
@@ -762,7 +762,7 @@ add_task(async function a_restore_says_how_it_went() {
   const ui = await openSvalSettings();
   const chrome = ui.page.browsingContext.topChromeWindow;
   const status = ui.els.storageStatus;
-  ui.settings._drawSyncPage();
+  ui.page.SvalStorageSettings._drawSyncPage();
   Assert.equal(ui.state, "joining");
   ui.command("restore").click();
   const asked = await svalDialogAsking(chrome, "restore");
@@ -823,7 +823,11 @@ add_task(async function send_report_opens_the_form_from_settings() {
   atTaskEnd(() => discardFeedbackDraft());
   const ui = await openSvalSettings();
   const failed = await aWindowThatFailedToStart();
-  Assert.equal(ui.settings.panel, failed.SvalPanel, "the page asks it");
+  Assert.equal(
+    ui.page.SvalSettingsHelpers.profilePanel(),
+    failed.SvalPanel,
+    "the page asks it"
+  );
   const byId = id => ui.page.document.getElementById(id);
   const actions = byId("sval-storage-result-actions");
   await setUpAgainFromSettings(ui, null);

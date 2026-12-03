@@ -22,9 +22,10 @@ const { SvalExtensionSites } = ChromeUtils.importESModule(
 );
 
 const ID = "sites-settings@sval.invalid";
-const EXTENSION_PAGE = `about:preferences#svalExtensions-extension?id=${encodeURIComponent(
-  ID
-)}`;
+const EXTENSION_PAGE = SvalSettingsTestUtils.address(
+  "extensions",
+  `extension?id=${encodeURIComponent(ID)}`
+);
 
 async function loadExtension() {
   const extension = ExtensionTestUtils.loadExtension({
@@ -62,7 +63,7 @@ add_task(async function test_extension_page_lists_sites_off() {
   const row = () =>
     sitesCard(doc).querySelector('[data-extension-site="example.com"]');
   Assert.ok(row(), "the site it is off on is listed");
-  row().querySelector("button.sval-agent-remove").click();
+  row().querySelector(".sval-agent-remove").click();
   await until(
     () => !SvalExtensionSites.isOff(ID, "example.com"),
     "removing the site turning the extension on there"

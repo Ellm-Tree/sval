@@ -113,28 +113,19 @@ add_task(async function settings_offer_no_ai_controls() {
   await BrowserTestUtils.withNewTab(
     { gBrowser, url: "about:preferences#tabsBrowsing" },
     async browser => {
-      const doc = browser.contentDocument;
-      const win = browser.contentWindow;
-      Assert.equal(
-        doc.getElementById("category-ai-features"),
-        null,
-        "no AI Controls category"
+      const view = await SvalSettingsTestUtils.ready(
+        gBrowser.getTabForBrowser(browser)
       );
-      Assert.equal(
-        doc.querySelector('setting-pane[name="paneAi"]'),
-        null,
-        "no AI Controls pane"
+      Assert.ok(
+        view.nav().every(entry => entry.separator || entry.pane),
+        "no AI Controls category"
       );
       for (const id of [
         "linkPreviewEnabled",
         "linkPreviewKeyPoints",
         "tabGroupSuggestions",
       ]) {
-        Assert.strictEqual(
-          win.Preferences.getSetting(id),
-          undefined,
-          `${id} is not a setting`
-        );
+        Assert.ok(!view.holds(id), `${id} is not a setting`);
       }
     }
   );

@@ -4,8 +4,8 @@
 "use strict";
 
 /* import-globals-from head.js */
-/* The file that loads this one imports `UrlbarTestUtils`. */
-/* global UrlbarTestUtils */
+/* The file that loads this one imports `SvalLauncherTestUtils`. */
+/* global SvalLauncherTestUtils */
 
 /**
  * What the Launcher's tests on Home's field share: a home tab in the tree,
@@ -130,79 +130,37 @@ function homeList(browser) {
 }
 
 /**
- * The texts of a row a provider draws, as Home's field draws them: each
- * named part's text but its action's, in order, then the action's.
- *
- * @param {Element} row
- * @returns {{title: string, action: string}}
- */
-function dynamicTexts(row) {
-  const title = [];
-  let action = "";
-  for (const part of row.querySelectorAll("[name]")) {
-    if (part.querySelector("[name]") || !part.checkVisibility()) {
-      continue;
-    }
-    const text = part.textContent;
-    if (!text) {
-      continue;
-    }
-    if (part.getAttribute("name") == "action") {
-      action = text;
-    } else {
-      title.push(text);
-    }
-  }
-  return { title: title.join(" "), action };
-}
-
-/**
  * The open address bar view's rows, as {@link homeList} lists the page's.
  *
  * @returns {Promise<string[]>}
  */
 async function urlbarItems() {
   const items = [];
-  for (let i = 0; i < UrlbarTestUtils.getResultCount(window); i++) {
-    const { element, result } = await UrlbarTestUtils.getDetailsOfResultAt(
-      window,
-      i
-    );
-    const row = element.row;
-    const label = row.getAttribute("label");
-    if (label) {
-      items.push(`## ${label}`);
+  for (const row of await SvalLauncherTestUtils.rows(window)) {
+    if (row.heading) {
+      items.push(`## ${row.heading}`);
     }
-    const { DYNAMIC, SEARCH, TAB_SWITCH, TIP } = UrlbarUtils.RESULT_TYPE;
-    let kind =
-      { [SEARCH]: "search", [TAB_SWITCH]: "tab", [TIP]: "tip" }[result.type] ??
-      "url";
-    if (result.type == DYNAMIC) {
-      kind =
-        result.providerName == "SvalLauncherCommands" ? "command" : "dynamic";
+    let kind = { search: "search", tab: "tab", tip: "tip" }[row.kind] ?? "url";
+    if (row.kind == "dynamic") {
+      kind = row.provider == "SvalLauncherCommands" ? "command" : "dynamic";
     }
-    if (result.payload.providesSearchMode) {
+    if (row.offersSearchMode) {
       kind = "searchmode";
     }
-    const drawn = kind == "dynamic" ? dynamicTexts(row) : null;
+    const drawn = kind == "dynamic" ? row.partTexts : null;
     items.push(
       [
-        row.hasAttribute("selected") ||
-        row.querySelector("[selected]:not(.urlbarView-button-menu)")
-          ? ">"
-          : " ",
+        row.holdsSelection ? ">" : " ",
         kind,
-        drawn?.title ?? row.querySelector(".urlbarView-title").textContent,
-        result.heuristic || kind == "searchmode" || kind == "tip"
+        drawn?.title ?? row.shownTitle,
+        row.takesEnter || kind == "searchmode" || kind == "tip"
           ? ""
-          : (row.querySelector(".urlbarView-url")?.textContent ?? ""),
-        result.payload.svalNodeId ??
-          result.payload.commandId ??
-          (kind == "tip"
-            ? row.querySelector(".urlbarView-button-0")?.textContent
-            : drawn?.action) ??
+          : (row.shownUrl ?? ""),
+        row.nodeId ??
+          row.commandId ??
+          (kind == "tip" ? row.tipButtonText : drawn?.action) ??
           "",
-        row.querySelector(".sval-chip")?.textContent ?? "",
+        row.chip?.text ?? "",
       ].join(" | ")
     );
   }
@@ -218,7 +176,7 @@ async function urlbarItems() {
 async function closeUrlbarWithItems() {
   const items = await urlbarItems();
   await within(
-    UrlbarTestUtils.promisePopupClose(window),
+    SvalLauncherTestUtils.close(window),
     10_000,
     "the address bar's results closing"
   );

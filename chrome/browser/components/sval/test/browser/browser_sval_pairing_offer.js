@@ -34,7 +34,7 @@ add_task(async function closing_the_page_withdraws_the_offer() {
   const ui = await openSettingsPage("offer");
 
   await showACode(ui);
-  const path = ui.settings._offer.path;
+  const path = ui.page.SvalPairingSettings._offer.path;
   Assert.ok(
     await IOUtils.exists(path),
     `the offer is in ${us.root} while the page is open`
@@ -78,15 +78,15 @@ add_task(async function an_offer_into_a_folder_without_sval_writes_nothing() {
   const ui = await openSettingsPage("offer");
   ui.els.pairingOpen.click();
   await TestUtils.waitForCondition(
-    () => ui.els.offerStatus.dataset.said?.startsWith("folder-"),
+    () => ui.els.offerStatus.dataset.state?.startsWith("folder-"),
     "the page said something about the offer"
   );
   Assert.equal(
-    ui.els.offerStatus.dataset.said,
+    ui.els.offerStatus.dataset.state,
     "folder-gone",
     "it cannot find the folder"
   );
-  Assert.equal(ui.settings._offer, null, "no offer was made");
+  Assert.equal(ui.page.SvalPairingSettings._offer, null, "no offer was made");
   Assert.equal(ui.els.offerCode.value, "", "and no code is shown");
   Assert.ok(
     !(await IOUtils.exists(PathUtils.join(us.root, "sval"))),
@@ -112,7 +112,7 @@ add_task(async function the_offering_page_says_when_its_code_has_been_used() {
   const us = await thisDevice("used");
   const ui = await openSettingsPage("offer");
   await showACode(ui);
-  const path = ui.settings._offer.path;
+  const path = ui.page.SvalPairingSettings._offer.path;
 
   // What the other device does at the end of a successful adoption, behind
   // Sval's own folder work.
@@ -121,13 +121,21 @@ add_task(async function the_offering_page_says_when_its_code_has_been_used() {
   await within(other, 20_000, "the other request");
 
   await TestUtils.waitForCondition(
-    () => ui.els.offerStatus.dataset.said === "used",
+    () => ui.els.offerStatus.dataset.state === "used",
     "the page says the code has been used",
     250,
     80
   );
-  Assert.equal(ui.settings._offer, null, "the page holds no offer");
-  Assert.equal(ui.settings._countdown, null, "and the countdown stopped");
+  Assert.equal(
+    ui.page.SvalPairingSettings._offer,
+    null,
+    "the page holds no offer"
+  );
+  Assert.equal(
+    ui.page.SvalPairingSettings._countdown,
+    null,
+    "and the countdown stopped"
+  );
   Assert.equal(ui.els.offerCode.value, "", "and no code is on screen");
   Assert.ok(
     BrowserTestUtils.isVisible(ui.els.pairingOpen) &&

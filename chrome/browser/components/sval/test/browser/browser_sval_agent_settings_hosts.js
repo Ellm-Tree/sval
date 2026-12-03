@@ -60,10 +60,10 @@ add_task(async function the_add_row_saves_a_host_or_its_site() {
   const ui = await openEditor();
   const editor = ui.editor;
   editor().querySelector(".sval-agent-add").click();
-  const input = editor().querySelector(".sval-agent-add-input");
+  const input = editor().querySelector(".sval-add-input");
   const scope = () =>
     editor().querySelector(`[data-sval-key="adding-scope:${id}"]`);
-  const preview = () => editor().querySelector(".sval-agent-preview");
+  const reading = () => editor().querySelector(".sval-add-row").dataset;
   const enter = () =>
     input.dispatchEvent(
       new ui.page.KeyboardEvent("keydown", { key: "Enter", bubbles: true })
@@ -77,7 +77,7 @@ add_task(async function the_add_row_saves_a_host_or_its_site() {
   setValue(ui.page, input, "https://nas.example.org/dash", "input");
   Assert.ok(scope().checkVisibility(), "a host under its site offers one");
   Assert.equal(scope().value, "host", "starting at the host");
-  Assert.equal(preview().dataset.site, "nas.example.org");
+  Assert.equal(reading().site, "nas.example.org");
   enter();
   await TestUtils.waitForCondition(
     () => store.policyOf(id).sites["nas.example.org"] === "ask-before-writes",
@@ -89,10 +89,10 @@ add_task(async function the_add_row_saves_a_host_or_its_site() {
   );
 
   editor().querySelector(".sval-agent-add").click();
-  const again = editor().querySelector(".sval-agent-add-input");
+  const again = editor().querySelector(".sval-add-input");
   setValue(ui.page, again, "git.example.org", "input");
   setValue(ui.page, scope(), "site");
-  Assert.equal(preview().dataset.site, "example.org");
+  Assert.equal(reading().site, "example.org");
   setValue(
     ui.page,
     editor().querySelector(`[data-sval-key="adding-level:${id}"]`),
@@ -160,7 +160,7 @@ add_task(async function a_host_rule_is_listed_under_its_site() {
   );
   const undo = await TestUtils.waitForCondition(
     () =>
-      editor().querySelector(`.sval-agents-done [data-sval-key="undo:${id}"]`),
+      editor().querySelector(`#sval-agent-said [data-sval-key="undo:${id}"]`),
     "Undo is offered"
   );
   undo.click();

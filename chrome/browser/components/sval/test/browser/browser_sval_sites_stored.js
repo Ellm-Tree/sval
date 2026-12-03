@@ -175,7 +175,7 @@ async function oneOfEach() {
 }
 
 async function openSites() {
-  const { page } = await openAt("about:preferences#svalSites");
+  const { page } = await openAt(SvalSettingsTestUtils.address("sites"));
   const ui = partsOf(page);
   await until(ui.sitesShown, "the Sites list showing");
   return { ui, page };
@@ -304,9 +304,12 @@ add_task(async function a_cleared_site_leaves_the_list() {
     "Clear everywhere offered"
   );
   everywhere.click();
-  const dialog = ui.byId("sval-blocking-dialog");
-  await until(() => dialog.open, "the confirm opening");
-  ui.byId("sval-blocking-dialog-confirm").click();
+  const yes = () =>
+    ui.doc.querySelector(
+      'dialog.sval-confirm[open][data-state="clear-everywhere"] [data-button="ok"]'
+    );
+  await until(yes, "the confirm opening");
+  yes().click();
   await until(
     () => !Services.cookies.getCookiesFromHost(COOKIES, {}).length,
     "the site's cookies going"
@@ -338,7 +341,7 @@ add_task(async function the_list_stays_quick_with_thousands_of_sites() {
     "the long list drawn"
   );
   const started = performance.now();
-  page.SvalSettings._describeSites();
+  page.SvalSitesSettings._describeSites();
   const took = performance.now() - started;
   info(
     `the Sites list drew ${sites.length} stored sites in ${took.toFixed(1)} ms`

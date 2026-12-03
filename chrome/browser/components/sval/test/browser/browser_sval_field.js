@@ -330,7 +330,7 @@ add_task(async function a_required_field_left_empty_stops_a_submit() {
   // as Settings, and in no chrome window, where a native field's form
   // submits too.
   const ui = await openSettings();
-  await showPane(ui.page, "svalSync");
+  await ui.view.show("sync");
   const doc = ui.page.document;
   const code = doc.createElement("sval-field");
   code.setAttribute("required", "");
@@ -345,7 +345,7 @@ add_task(async function a_required_field_left_empty_stops_a_submit() {
     event.preventDefault();
     submits.count++;
   });
-  paneOf(ui.page, "svalSync").querySelector(".sval-card").append(form);
+  ui.view.paneElement("sync").querySelector(".sval-card").append(form);
   atTaskEnd(() => form.remove());
   await fieldDrawn(code);
 

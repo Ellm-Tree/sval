@@ -129,7 +129,7 @@ button {
   --_disabled-fill: var(--sval-button-danger-disabled-fill, var(--sval-button-disabled-fill, var(--_fill)));
 }
 
-:host([type="quiet"]) button {
+:host(:is([type="quiet"], [type="icon"])) button {
   --_fill: var(--sval-button-quiet-fill, transparent);
   --_ink: var(--sval-button-quiet-ink, var(--sval-ink-muted));
   --_border: var(--sval-button-quiet-border, transparent);
@@ -141,6 +141,19 @@ button {
   --_press-idle-fill: var(--sval-button-quiet-press-idle-fill, var(--_fill));
   --_padding-inline: var(--sval-button-quiet-padding-inline, var(--sval-button-padding-inline, 16px));
   --_disabled-fill: var(--sval-button-quiet-disabled-fill, var(--sval-button-disabled-fill, var(--_fill)));
+}
+
+/* `icon`: the icon alone, centred in a circle as wide as it is tall. */
+:host([type="icon"]) button {
+  display: inline-grid;
+  place-items: center;
+  --sval-button-padding-inline-start: 0;
+  --sval-button-padding-inline-end: 0;
+  width: var(--_height, var(--sval-button-height, 34px));
+}
+
+:host([type="icon"]) .icon {
+  margin-inline-end: 0;
 }
 
 :host([size="small"]) button {

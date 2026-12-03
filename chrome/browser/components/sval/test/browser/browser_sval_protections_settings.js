@@ -92,26 +92,34 @@ async function openProtections() {
     ({ byId }) => byId("sval-fp-strict")?.checkVisibility(),
     "the Fingerprinting card is showing"
   );
-  return { ...ui, pane: paneOf(ui.page, "privacy") };
+  return { ...ui, pane: ui.view.paneElement("privacy") };
 }
 
 /**
- * Opens the fingerprinting and signals cards' Advanced, and every group.
+ * Opens the fingerprinting and signals sections' Advanced.
  *
  * @param {object} ui From `openProtections`.
  */
 function showEverything(ui) {
-  ui.byId("sval-fp-advanced").open = true;
-  ui.byId("sval-signals-advanced").open = true;
-  for (const toggle of ui.pane.querySelectorAll(".sval-fp-group-toggle")) {
-    if (toggle.getAttribute("aria-expanded") !== "true") {
-      toggle.click();
-    }
+  for (const id of ["svalFingerprinting", "svalSignals"]) {
+    ui.view.section(id).querySelector("sval-advanced").open = true;
   }
 }
 
 const itemSwitch = (ui, id) =>
   ui.pane.querySelector(`sval-switch[data-sval-item="${id}"]`);
+
+/**
+ * @param {object} ui From `openProtections`.
+ * @returns {Promise<void>} once the Fingerprinting section has drawn what
+ *   its settings read now.
+ */
+const fpDrawn = ui =>
+  within(
+    ui.view.section("svalFingerprinting").updateComplete,
+    5_000,
+    "the Fingerprinting section drawing"
+  );
 
 /**
  * Privacy and protection is one category, in the order a person reads it:
@@ -120,67 +128,64 @@ const itemSwitch = (ui, id) =>
 add_task(async function privacy_and_protection_holds_its_topics_in_order() {
   const ui = await openProtections();
   Assert.ok(
-    !ui.byId("category-svalProtections"),
+    ui.view.nav().every(entry => entry.separator || entry.pane),
     "Protections is no category of its own"
   );
   await TestUtils.waitForCondition(
     () =>
-      ui.pane.querySelector('setting-group[groupid="history2"]') &&
+      ui.view.section("history2") &&
       ui.byId("sval-privacy-advanced")?.checkVisibility(),
     "the category's groups are drawn"
   );
-  // The topics a person sees, outside Advanced: each card, and each group of
-  // Firefox's or Sval's.
-  const topics = [
-    ...ui.pane.querySelectorAll(
-      'setting-group[groupid], .sval-card, details[id="sval-privacy-advanced"]'
-    ),
-  ]
-    .filter(
-      el =>
-        el.checkVisibility() &&
-        !el.parentElement.closest(".sval-card, details, setting-group")
-    )
-    .map(
-      el =>
-        el.getAttribute("groupid") ||
-        el.id ||
-        el.getAttribute("aria-labelledby")
+  // The topics a person sees, outside Advanced: each section, and each card
+  // in a section of Sval's.
+  const topics = ui.view.sections("privacy").flatMap(section => {
+    const cards = [...section.querySelectorAll(".sval-card")].filter(
+      card =>
+        card.checkVisibility() &&
+        !card.parentElement.closest(".sval-card, sval-advanced") &&
+        !card.closest("sval-settings-section")
     );
-  // Firefox's warnings head the category whenever it finds a problem.
-  if (topics[0] === "securityPrivacyWarnings") {
-    topics.shift();
-  }
+    return cards.length
+      ? cards.map(card => card.id || card.getAttribute("aria-labelledby"))
+      : [ui.view.sectionId(section)];
+  });
   Assert.deepEqual(
     topics,
     [
-      "sval-blocking",
+      "svalBlocking",
       "svalCookies",
-      "sval-fp",
-      "sval-signals",
+      "svalFingerprinting",
+      "svalSignals",
       "httpsOnly",
       "svalSecureDns",
-      "sval-breaches",
+      "svalBreaches",
       "browsingProtection",
       "sval-password-manager-heading",
       ...(ui.byId("sval-security-keys").hidden ? [] : ["sval-security-keys"]),
       "history2",
-      "sval-private-windows",
-      "sval-privacy-advanced",
+      "svalPrivateWindows",
     ],
-    "blocking, cookies, fingerprinting, signals, HTTPS-Only and Secure DNS, breach warnings and browsing protection, passwords, history, private windows, then Advanced"
+    "blocking, cookies, fingerprinting, signals, HTTPS-Only and Secure DNS, breach warnings and browsing protection, passwords, history, private windows"
+  );
+  Assert.equal(
+    ui.view.paneElement("privacy").querySelector(".sval-settings-sections")
+      .lastElementChild,
+    ui.view.advanced("privacy"),
+    "then Advanced"
   );
   const advanced = ui.byId("sval-privacy-advanced");
-  Assert.deepEqual(
-    [...advanced.querySelectorAll(".sval-card, setting-group")].map(
-      el => el.id || el.getAttribute("groupid")
+  const inAdvanced = [
+    ...[...advanced.querySelectorAll(".sval-card")].filter(
+      card => !card.closest("sval-settings-section")
     ),
-    [
-      "sval-tracking-more",
-      "sval-bookmarklets-card",
-      "certificates",
-      "networkProxy",
-    ],
+    ...ui.view.sections(advanced, { hidden: true }),
+  ].sort((a, b) =>
+    a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1
+  );
+  Assert.deepEqual(
+    inAdvanced.map(el => el.id || ui.view.sectionId(el)),
+    ["svalMoreTracking", "svalBookmarklets", "certificates", "networkProxy"],
     "Advanced holds more tracking protection, bookmarklets, certificates and the proxy"
   );
 });
@@ -294,8 +299,8 @@ add_task(async function shown_settings_write_their_prefs() {
 
   const gpc = setting("gpc");
   Assert.ok(
-    ui.byId("sval-signals").contains(gpc),
-    "GPC is in the Privacy signals card"
+    ui.view.section("svalSignals").contains(gpc),
+    "GPC is in the Privacy signals section"
   );
   Assert.ok(gpc.checked, "GPC starts on");
   gpc.click();
@@ -336,8 +341,8 @@ add_task(async function strict_reads_off_on_and_partly_on() {
   clearAll();
   const ui = await openProtections();
   const strict = ui.byId("sval-fp-strict");
-  const line = ui.byId("sval-fp-strict-status");
-  const status = () => line.textContent;
+  const line = () => ui.byId("sval-setting-svalFpStrict-description");
+  const status = () => line().textContent;
   const n = STRICT.length;
   const labelOf = id => FP.ITEMS.find(item => item.id === id).label;
   const numbers = () => (status().match(/\d+/g) ?? []).map(Number);
@@ -360,18 +365,19 @@ add_task(async function strict_reads_off_on_and_partly_on() {
   Assert.equal(acc.role, Ci.nsIAccessibleRole.ROLE_SWITCH, "heard as one");
   Assert.equal(
     acc.name,
-    ui.byId("sval-fp-strict-title").textContent.trim(),
+    ui.view.settingLabel("svalFpStrict").textContent.trim(),
     "named by its title"
   );
   Assert.equal(acc.description, status(), "described by its line");
   Assert.equal(await heard(), "false");
-  Assert.equal(line.dataset.state, "false", "the line says Strict is off");
+  Assert.equal(strict.dataset.state, "false", "the line says Strict is off");
   Assert.deepEqual(numbers(), [n], "of every strict item");
 
   strict.click();
   Assert.ok(strict.checked && !strict.mixed, "Strict is on");
+  await fpDrawn(ui);
   Assert.equal(await heard(), "true");
-  Assert.equal(line.dataset.state, "true", "the line says Strict is on");
+  Assert.equal(strict.dataset.state, "true", "the line says Strict is on");
   Assert.deepEqual(numbers(), [n], "every strict item");
   showEverything(ui);
   for (const id of STRICT) {
@@ -379,10 +385,11 @@ add_task(async function strict_reads_off_on_and_partly_on() {
   }
 
   itemSwitch(ui, "tz").click();
+  await fpDrawn(ui);
   Assert.ok(strict.mixed && !strict.checked, "Strict is partly on");
   Assert.equal(await heard(), "mixed", "and heard as mixed");
   Assert.equal(
-    line.dataset.state,
+    strict.dataset.state,
     "mixed",
     "the line says Strict is partly on"
   );
@@ -390,6 +397,7 @@ add_task(async function strict_reads_off_on_and_partly_on() {
   Assert.stringContains(status(), labelOf("tz"), "naming the one off");
 
   strict.click();
+  await fpDrawn(ui);
   Assert.ok(
     strict.checked && !strict.mixed,
     "clicking while mixed turns every strict item on"
@@ -398,6 +406,7 @@ add_task(async function strict_reads_off_on_and_partly_on() {
   Assert.ok(itemSwitch(ui, "tz").checked, "the one that was off too");
 
   strict.click();
+  await fpDrawn(ui);
   Assert.ok(!strict.checked && !strict.mixed, "Strict is off");
   Assert.ok(!Services.prefs.prefHasUserValue(OVERRIDES), "all strict off");
   for (const name of PREFS) {
@@ -405,6 +414,7 @@ add_task(async function strict_reads_off_on_and_partly_on() {
   }
 
   itemSwitch(ui, "fps").click();
+  await fpDrawn(ui);
   Assert.ok(strict.mixed, "one strict item on makes Strict mixed");
   Assert.deepEqual(numbers().slice(0, 2), [1, n], "how many of how many");
   Assert.stringContains(status(), labelOf("fps"), "naming the one on");
@@ -421,6 +431,7 @@ add_task(async function restore_resets_and_undo_puts_it_back() {
   itemSwitch(ui, "canvas-noise").click();
   itemSwitch(ui, "kb").click();
   ui.pane.querySelector('[data-sval-setting="gpc"]').click();
+  await fpDrawn(ui);
   Assert.ok(!restore.disabled, "Restore is offered once something changed");
   const before = new Map(PREFS.map(name => [name, prefValue(name)]));
 
@@ -428,20 +439,22 @@ add_task(async function restore_resets_and_undo_puts_it_back() {
   for (const name of PREFS) {
     Assert.ok(!Services.prefs.prefHasUserValue(name), `${name} restored`);
   }
+  await fpDrawn(ui);
   Assert.ok(restore.disabled, "Restore is disabled again");
   const message = ui.byId("sval-fp-message");
-  const undo = message.querySelector("button");
+  const undo = message.querySelector("sval-button");
   Assert.equal(undo.dataset.svalKey, "fp-undo", "with its Undo");
 
   undo.click();
   for (const name of PREFS) {
     Assert.equal(prefValue(name), before.get(name), `${name} is back`);
   }
+  await fpDrawn(ui);
   Assert.ok(!itemSwitch(ui, "canvas-noise").checked, "the switch shows it");
   Assert.equal(message.textContent, "", "the status line clears");
 
   ui.byId("sval-fp-restore").click();
-  Assert.ok(message.querySelector("button"), "Undo is offered again");
+  Assert.ok(message.querySelector("sval-button"), "Undo is offered again");
   Services.prefs.setBoolPref("privacy.globalprivacycontrol.enabled", false);
   Assert.equal(
     message.textContent,
@@ -454,44 +467,64 @@ add_task(async function restore_resets_and_undo_puts_it_back() {
 add_task(async function fingerprinting_advanced_is_the_cards_own_disclosure() {
   clearAll();
   const ui = await openProtections();
-  const details = ui.byId("sval-fp-advanced");
+  const section = ui.view.section("svalFingerprinting");
+  const graphics = ui.byId("sval-setting-svalFpGroup-graphics");
+  Assert.ok(graphics, "an advanced-only group is in the section");
+  const details = ui.view.advancedOf(graphics);
   Assert.equal(
-    details.parentElement,
-    ui.byId("sval-fp"),
-    "the card holds its Advanced"
+    details.closest("sval-settings-section"),
+    section,
+    "the section holds its Advanced"
   );
-  Assert.equal(details, ui.byId("sval-fp").lastElementChild, "at its foot");
+  Assert.equal(
+    details,
+    section.querySelector(".sval-card").lastElementChild,
+    "at its foot"
+  );
   Assert.ok(!details.open, "closed at first");
-  const graphics = ui.pane.querySelector(
-    '#sval-fp-items [data-sval-key="group:graphics"]'
-  );
-  Assert.ok(graphics, "an advanced-only group is in it");
   Assert.ok(!graphics.checkVisibility(), "out of sight while it is closed");
-  Assert.equal(
-    ui.byId("sval-fp-advanced-changed").textContent,
-    "",
-    "nothing in it is changed"
-  );
+  Assert.equal(details.note, "", "nothing in it is changed");
 
   Services.prefs.setStringPref(
     OVERRIDES,
     Services.prefs.getStringPref(OVERRIDES) + ",-JSMathFdlibm"
   );
   await TestUtils.waitForCondition(
-    () => ui.byId("sval-fp-advanced-changed").textContent,
+    () => details.note,
     "a pref change from elsewhere shows on the closed Advanced"
   );
-  Assert.ok(!ui.byId("sval-fp-restore").disabled, "and Restore is offered");
-
-  details.querySelector("summary").click();
-  Assert.ok(
-    ui.pane
-      .querySelector('#sval-fp-items [data-sval-key="group:graphics"]')
-      .checkVisibility(),
-    "opening it shows the groups"
+  await TestUtils.waitForCondition(
+    () => !ui.byId("sval-fp-restore").disabled,
+    "and Restore is offered"
   );
+
+  ui.view.summaryOf(details).click();
+  Assert.ok(graphics.checkVisibility(), "opening it shows the groups");
   clearAll();
 });
+
+/**
+ * Settings search finds a switch in a group of the Fingerprinting
+ * section's Advanced while the Advanced is closed, and opens it so the
+ * switch shows.
+ */
+add_task(
+  async function search_finds_and_opens_an_advanced_fingerprinting_switch() {
+    clearAll();
+    const ui = await openProtections();
+    const label = FP.ITEMS.find(item => item.id === "tz").label;
+    const details = ui.view.advancedOf(itemSwitch(ui, "tz"));
+    Assert.ok(!details.open, "the Advanced starts closed");
+
+    await ui.view.search(label);
+    Assert.ok(!ui.view.foundNothing, `the search finds "${label}"`);
+    Assert.ok(details.open, "and opens the Advanced holding it");
+    Assert.ok(itemSwitch(ui, "tz").checkVisibility(), "so its switch shows");
+
+    await ui.view.search("");
+    clearAll();
+  }
+);
 
 add_task(async function report_my_real_core_count_reaches_the_page() {
   clearAll();
@@ -600,14 +633,14 @@ add_task(async function privacy_signals_hold_gpc_and_dnt() {
     "one Global Privacy Control"
   );
   await TestUtils.waitForCondition(
-    () => doc.querySelector('setting-group[groupid="history2"]'),
+    () => ui.view.section("history2"),
     "Firefox's groups are drawn"
   );
   Assert.ok(!doc.getElementById("gpcEnabled"), "and none of Firefox's");
 
   const dnt = () => ui.pane.querySelector('[data-sval-setting="dnt"]');
   await TestUtils.waitForCondition(
-    () => ui.byId("sval-signals").checkVisibility() && dnt(),
+    () => ui.view.section("svalSignals").checkVisibility() && dnt(),
     "Privacy signals is showing"
   );
   Assert.ok(!dnt().checkVisibility(), "Do Not Track is advanced");
@@ -628,16 +661,16 @@ add_task(async function privacy_signals_hold_gpc_and_dnt() {
 
 add_task(async function each_strict_says_what_it_is_strict_about() {
   const ui = await openProtections();
-  const fingerprinting = ui.pane
-    .querySelector(".sval-fp-strict-title")
+  const fingerprinting = ui.view
+    .settingLabel("svalFpStrict")
     .textContent.trim();
-  const blocking = ui.byId("sval-blocking-heading").textContent.trim();
+  const blocking = (await ui.view.sectionHeading("svalBlocking")).label;
   Assert.ok(
     fingerprinting && blocking && fingerprinting != blocking,
     "the two cards' titles each name their own Strict"
   );
   Assert.ok(
-    !ui.page.document.querySelector('setting-group[groupid="etpStatus"]'),
+    !ui.view.section("etpStatus"),
     "and tracking protection has no Strict of its own"
   );
 });

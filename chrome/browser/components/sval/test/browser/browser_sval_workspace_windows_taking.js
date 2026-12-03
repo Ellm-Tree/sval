@@ -919,7 +919,12 @@ add_task(
     );
     Assert.equal(
       page.location.hash,
-      `#svalAgents-agent?id=${encodeURIComponent(agentId)}`,
+      new URL(
+        SvalSettingsTestUtils.address(
+          "agents",
+          `agent?id=${encodeURIComponent(agentId)}`
+        )
+      ).hash,
       "the page is the agent that owns the workspace"
     );
   }

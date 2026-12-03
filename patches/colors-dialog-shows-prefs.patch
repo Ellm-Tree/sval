@@ -1,0 +1,24 @@
+Sval: the Colors dialog shows the colours Custom contrast uses
+
+`Preference.setElementValue` sets only the elements
+`isElementEditable` names, and it names no `moz-input-color`, so the
+Colors dialog showed each swatch's fallback, a system colour such as
+`Canvas`, in place of the pref it edits. In a dark appearance the
+dialog showed a dark background while Custom contrast drew pages in
+`browser.display.background_color`, white by default. With
+`moz-input-color` named, the dialog shows the colours pages get.
+
+diff --git a/toolkit/content/preferences/Preference.mjs b/toolkit/content/preferences/Preference.mjs
+index 826adba5e4..cf8228d0ff 100644
+--- a/toolkit/content/preferences/Preference.mjs
++++ b/toolkit/content/preferences/Preference.mjs
+@@ -225,6 +225,9 @@ export class Preference extends EventEmitter {
+       case "menulist":
+       case "moz-toggle":
+       case "moz-checkbox":
++      // Sval: the Colors dialog's colours, which otherwise show the
++      // system's colours in place of the prefs they set.
++      case "moz-input-color":
+         return true;
+     }
+     return false;

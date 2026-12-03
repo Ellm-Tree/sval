@@ -245,38 +245,6 @@ index f8bc7f475b..86da30cbf3 100644
            "test", // for tests only
          ],
        },
-diff --git a/browser/components/urlbar/content/UrlbarView.mjs b/browser/components/urlbar/content/UrlbarView.mjs
-index 857958165f..d31820ac29 100644
---- a/browser/components/urlbar/content/UrlbarView.mjs
-+++ b/browser/components/urlbar/content/UrlbarView.mjs
-@@ -866,14 +866,10 @@ export class UrlbarView {
-       });
- 
-       // Show the one-off search buttons unless any of the following are true:
--      //  * The first result is a search tip
--      //  * The search string is empty
-       //  * The search string starts with an `@` or a search restriction
-       //    character
-       this.oneOffSearchButtons?.enable(
--        (firstResult.providerName != "UrlbarProviderSearchTips" ||
--          queryContext.trimmedSearchString) &&
--          queryContext.trimmedSearchString[0] != "@" &&
-+        queryContext.trimmedSearchString[0] != "@" &&
-           (queryContext.trimmedSearchString[0] !=
-             UrlbarShared.RESTRICT_TOKENS.SEARCH ||
-             queryContext.trimmedSearchString.length != 1)
-@@ -2159,10 +2155,7 @@ export class UrlbarView {
-       // and the focus goes straight to the tip button.)
-       item.addEventListener("focus", () => this.input.focus(), true);
- 
--      if (
--        result.providerName == "UrlbarProviderSearchTips" ||
--        result.payload.type == "dismissalAcknowledgment"
--      ) {
-+      if (result.payload.type == "dismissalAcknowledgment") {
-         // For a11y, we treat search tips as alerts. We use ariaNotify
-         // instead of role="alert" because role="alert" will only fire an alert
-         // event when the alert (or something inside it) is the root of an
 diff --git a/browser/components/urlbar/moz.build b/browser/components/urlbar/moz.build
 index 18035d2049..0f26e00cd3 100644
 --- a/browser/components/urlbar/moz.build

@@ -226,8 +226,8 @@ function anotherRequest(root) {
  * @returns {Promise<object>} `svalDialogAsking`'s result.
  */
 async function codeDialog(ui) {
-  if (!ui.settings._codeDialog) {
-    ui.settings.enterCode();
+  if (!ui.page.SvalPairingSettings._codeDialog) {
+    ui.page.SvalPairingSettings.enterCode();
   }
   const win = ui.page.browsingContext.topChromeWindow;
   const asked = await svalDialogAsking(win, "enter-code");

@@ -103,7 +103,7 @@ async function openLinks() {
  */
 async function openClickRow() {
   const ui = await openPane(
-    "svalKeyboard",
+    "keyboard",
     ({ byId }) =>
       byId("sval-keys-list")?.querySelector(".sval-keys-quick-peek"),
     "the click's row"

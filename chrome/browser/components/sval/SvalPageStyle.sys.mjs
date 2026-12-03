@@ -35,8 +35,8 @@ export const PAGE_SHEET = "chrome://browser/content/sval/sval-page.css";
 
 /**
  * The user sheet that draws Firefox's `panel-list`, the list a `moz-select`
- * with icons opens, in Sval's menu look. Every styled page and dialog, and
- * Settings, takes it.
+ * with icons opens, in Sval's menu look. Every styled page and dialog
+ * takes it.
  */
 export const PANEL_LIST_SHEET =
   "chrome://browser/content/sval/pages/panel-list-menu.css";
@@ -117,7 +117,7 @@ export const PAGES = new Map([
   ["about:third-party", INFO_SHEET],
   ["about:translations", INFO_SHEET],
   ["about:url-classifier", INFO_SHEET],
-  ["about:webauthn", INFO_SHEET],
+  ["about:webauthn", `${PAGES_DIR}/webauthn.css`],
   ["about:webrtc", INFO_SHEET],
   ["about:windows-messages", INFO_SHEET],
 ]);

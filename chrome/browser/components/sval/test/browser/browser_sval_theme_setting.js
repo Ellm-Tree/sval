@@ -67,7 +67,7 @@ add_task(async function the_theme_setting_sets_the_window_and_home() {
   await panelWithFolder(null);
   const home = await openHome();
   const ui = await openSettings();
-  await showPane(ui.page, "paneAppearance");
+  await ui.view.show("appearance");
   const choice = value => ui.byId(`preferences-web-appearance-choice-${value}`);
   await TestUtils.waitForCondition(
     () => choice("light")?.checkVisibility(),
@@ -76,28 +76,22 @@ add_task(async function the_theme_setting_sets_the_window_and_home() {
 
   const systemDark = () =>
     window.matchMedia("(-moz-system-dark-theme)").matches;
-  // A user clicks the item's own control, the radio its shadow root holds.
-  // `MozVisualPickerItem.handleClick` dispatches the click again on the
-  // item's host, which has no accessible of its own, so the a11y checks are
-  // told the host is not what was clicked.
-  const pick = value => {
-    AccessibilityUtils.setEnv({ mustHaveAccessibleRule: false });
-    choice(value).itemEl.click();
-    AccessibilityUtils.resetEnv();
+  const pick = async value => {
+    await pickChoice(choice(value).group, value);
     Assert.ok(choice(value).checked, `${value} is chosen`);
   };
 
   // Each choice holds against a system in the other scheme.
-  pick(systemDark() ? "light" : "dark");
+  await pick(systemDark() ? "light" : "dark");
   await untilScheme(
     home,
     systemDark() ? "light" : "dark",
     "against the system"
   );
-  pick(systemDark() ? "dark" : "light");
+  await pick(systemDark() ? "dark" : "light");
   await untilScheme(home, systemDark() ? "dark" : "light", "with the system");
 
-  pick("auto");
+  await pick("auto");
   for (const dark of [!systemDark(), systemDark()]) {
     await SpecialPowers.pushPrefEnv({
       set: [["ui.systemUsesDarkTheme", dark ? 1 : 0]],

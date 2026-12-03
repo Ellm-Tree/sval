@@ -146,7 +146,7 @@ add_task(async function a_row_per_jar_and_clearing_one() {
     "a jar of cookies alone has no size"
   );
   ok(
-    !data.card().querySelector(".sval-site-card-count"),
+    !data.card().querySelector(".sval-site-card-head .sval-site-row-sub"),
     "no total when it is nothing"
   );
 
@@ -159,37 +159,30 @@ add_task(async function a_row_per_jar_and_clearing_one() {
 
 add_task(async function clear_everywhere_confirms_first() {
   const jar = await twoJars();
-  const { page } = await openAt(PAGE_URL(SITE));
+  const { page, view } = await openAt(PAGE_URL(SITE));
   const ui = await untilSitePage(page, SITE);
   const data = cardOf(ui);
   await until(() => data.rows().length === 2, "both jars listed");
-  const dialog = ui.byId("sval-blocking-dialog");
 
   data.everywhere().click();
-  ok(dialog.open, "the confirm opens");
+  const dialog = await view.confirmation("clear-everywhere");
   is(dialog.getAttribute("role"), "alertdialog", "as an alert dialog");
-  is(dialog.dataset.confirm, "clear-everywhere", "to clear everywhere");
-  const card = ui.byId("sval-blocking-dialog-card");
+  const card = dialog.querySelector("sval-dialog");
   is(card.icon, "cookie", "the cookie tile");
   is(card.tone, "danger", "in the danger tone");
+  const cancel = dialog.querySelector('[data-button="cancel"]');
   is(
-    ui.byId("sval-blocking-dialog-confirm").type,
+    dialog.querySelector('[data-button="ok"]').type,
     "danger",
     "the button warns"
   );
-  is(page.document.activeElement.id, "sval-blocking-dialog-cancel", "Cancel");
+  await until(() => page.document.activeElement === cancel, "focus on Cancel");
 
-  ui.byId("sval-blocking-dialog-cancel").click();
-  ok(!dialog.open, "Cancel closes it");
+  await view.answer("cancel", "clear-everywhere");
   is(cookiesIn(0) + cookiesIn(jar), 2, "and clears nothing");
-  await until(
-    () => !card.icon && card.tone === "default",
-    "the tile taken off for the other confirms"
-  );
 
   data.everywhere().click();
-  ui.byId("sval-blocking-dialog-confirm").click();
-  ok(!dialog.open, "confirming closes it");
+  await view.answer("ok", "clear-everywhere");
   await until(
     () => data.card()?.querySelector(".sval-empty"),
     "the empty line"
@@ -230,7 +223,7 @@ add_task(async function the_card_has_no_links_to_firefox_dialogs() {
   const data = cardOf(ui);
   await until(() => data.rows().length === 2, "both jars listed");
   Assert.equal(
-    data.card().querySelectorAll(".sval-link").length,
+    data.card().querySelectorAll("sval-link").length,
     0,
     "no Manage data or Manage exceptions: Sites lists the sites storing data, and this page sets the site's cookies"
   );
@@ -326,8 +319,8 @@ add_task(async function the_shared_jar_has_a_row_of_its_own() {
     "the jar's stored data has a size"
   );
   ok(
-    data.card().querySelector(".sval-site-card-count"),
-    "and the card a total"
+    data.card().querySelector(".sval-site-card-head .sval-site-row-sub"),
+    "and the card a total, under its heading"
   );
   const everywhere = data.everywhere();
   Assert.equal(

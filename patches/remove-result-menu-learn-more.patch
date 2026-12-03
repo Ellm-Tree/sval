@@ -1,0 +1,103 @@
+Sval: Remove Learn more from the address bar's row menus
+
+A history row's, a search's and a suggestion's menu held Learn more,
+which opened Mozilla's help page about the address bar. The menu keeps
+Remove from history.
+
+diff --git a/browser/components/urlbar/UrlbarProviderAutofill.sys.mjs b/browser/components/urlbar/UrlbarProviderAutofill.sys.mjs
+index 3a2673dd4f..4a6528b170 100644
+--- a/browser/components/urlbar/UrlbarProviderAutofill.sys.mjs
++++ b/browser/components/urlbar/UrlbarProviderAutofill.sys.mjs
+@@ -1232,9 +1232,6 @@ export class UrlbarProviderAutofill extends UrlbarProvider {
+         icon: UrlbarUtils.getIconForUrl(originUrl),
+         isBlockable: true,
+         blockL10n: { id: "urlbar-result-menu-remove-from-history" },
+-        helpUrl:
+-          Services.urlFormatter.formatURLPref("app.support.baseURL") +
+-          "awesome-bar-result-menu",
+         isAutofillFallback: true,
+       },
+     });
+diff --git a/browser/components/urlbar/UrlbarProviderInputHistory.sys.mjs b/browser/components/urlbar/UrlbarProviderInputHistory.sys.mjs
+index c0084b5c42..7649e0c290 100644
+--- a/browser/components/urlbar/UrlbarProviderInputHistory.sys.mjs
++++ b/browser/components/urlbar/UrlbarProviderInputHistory.sys.mjs
+@@ -190,10 +190,6 @@ export class UrlbarProviderInputHistory extends UrlbarProvider {
+           blockL10n: isBlockable
+             ? { id: "urlbar-result-menu-remove-from-history" }
+             : undefined,
+-          helpUrl: isBlockable
+-            ? Services.urlFormatter.formatURLPref("app.support.baseURL") +
+-              "awesome-bar-result-menu"
+-            : undefined,
+           lastVisit,
+         },
+         highlights: {
+diff --git a/browser/components/urlbar/UrlbarProviderPlaces.sys.mjs b/browser/components/urlbar/UrlbarProviderPlaces.sys.mjs
+index d2150de7d1..4a5d1834a2 100644
+--- a/browser/components/urlbar/UrlbarProviderPlaces.sys.mjs
++++ b/browser/components/urlbar/UrlbarProviderPlaces.sys.mjs
+@@ -324,9 +324,6 @@ function makeUrlbarResult(queryContext, info) {
+             engine: action.params.engineName,
+             isBlockable: true,
+             blockL10n: { id: "urlbar-result-menu-remove-from-history" },
+-            helpUrl:
+-              Services.urlFormatter.formatURLPref("app.support.baseURL") +
+-              "awesome-bar-result-menu",
+             suggestion: action.params.searchSuggestion,
+             title: action.params.searchSuggestion,
+             lowerCaseSuggestion:
+@@ -370,7 +367,6 @@ function makeUrlbarResult(queryContext, info) {
+   let title = info.title;
+   let isBlockable;
+   let blockL10n;
+-  let helpUrl;
+ 
+   // The legacy autocomplete result may return "bookmark", "bookmark-tag" or
+   // "tag". In the last case it should not be considered a bookmark, but an
+@@ -381,9 +377,6 @@ function makeUrlbarResult(queryContext, info) {
+     source = UrlbarUtils.RESULT_SOURCE.HISTORY;
+     isBlockable = true;
+     blockL10n = { id: "urlbar-result-menu-remove-from-history" };
+-    helpUrl =
+-      Services.urlFormatter.formatURLPref("app.support.baseURL") +
+-      "awesome-bar-result-menu";
+   }
+ 
+   // If the style indicates that the result is tagged, then the tags are
+@@ -419,7 +412,6 @@ function makeUrlbarResult(queryContext, info) {
+       tags,
+       isBlockable,
+       blockL10n,
+-      helpUrl,
+       lastVisit: info.lastVisit,
+       frecency: info.frecency,
+     },
+diff --git a/browser/components/urlbar/UrlbarProviderRecentSearches.sys.mjs b/browser/components/urlbar/UrlbarProviderRecentSearches.sys.mjs
+index 7893910c97..9d79791f0a 100644
+--- a/browser/components/urlbar/UrlbarProviderRecentSearches.sys.mjs
++++ b/browser/components/urlbar/UrlbarProviderRecentSearches.sys.mjs
+@@ -155,9 +155,6 @@ export class UrlbarProviderRecentSearches extends UrlbarProvider {
+           title: result.value,
+           isBlockable: true,
+           blockL10n: { id: "urlbar-result-menu-remove-from-history" },
+-          helpUrl:
+-            Services.urlFormatter.formatURLPref("app.support.baseURL") +
+-            "awesome-bar-result-menu",
+         },
+       });
+       addCallback(this, res);
+diff --git a/browser/components/urlbar/UrlbarProviderSearchSuggestions.sys.mjs b/browser/components/urlbar/UrlbarProviderSearchSuggestions.sys.mjs
+index b0b14e1469..05ba155f12 100644
+--- a/browser/components/urlbar/UrlbarProviderSearchSuggestions.sys.mjs
++++ b/browser/components/urlbar/UrlbarProviderSearchSuggestions.sys.mjs
+@@ -688,9 +688,6 @@ function makeFormHistoryResult(queryContext, engine, entry) {
+       lowerCaseSuggestion: entry.value.toLocaleLowerCase(),
+       isBlockable: true,
+       blockL10n: { id: "urlbar-result-menu-remove-from-history" },
+-      helpUrl:
+-        Services.urlFormatter.formatURLPref("app.support.baseURL") +
+-        "awesome-bar-result-menu",
+     },
+     highlights: {
+       suggestion: UrlbarUtils.HIGHLIGHT.SUGGESTED,

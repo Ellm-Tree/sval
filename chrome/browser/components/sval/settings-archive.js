@@ -3,13 +3,13 @@
 
 /**
  * Archiving idle tabs in Workspaces (idle-tab archive spec §5), drawn by
- * Firefox's `setting-group` like the rest of its settings. Both are synced
+ * `sval-settings-section` like the rest of Settings. Both are synced
  * prefs (`SvalArchive`): checking the box chooses 7 days, and how long the
  * Archive keeps a tab is always offered, because a workspace's own choice can
  * archive while the box is clear.
  *
- * `SvalPreferences` loads this as a classic script into the preferences page;
- * `settings-pane.js` calls `register` once the page's own settings exist.
+ * `settings-page.mjs` loads this as a classic script into Settings and calls
+ * `register` once Firefox's settings exist.
  */
 
 "use strict";

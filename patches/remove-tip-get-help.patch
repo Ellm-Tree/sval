@@ -1,0 +1,74 @@
+Sval: Remove Get help from the address bar's tips
+
+A tip's menu held Get help, which opened Mozilla's help page about the
+tip. The tip keeps its own button, and its row has no menu.
+
+diff --git a/browser/components/urlbar/UrlbarProviderInterventions.sys.mjs b/browser/components/urlbar/UrlbarProviderInterventions.sys.mjs
+index 74de806aa0..63bca819c9 100644
+--- a/browser/components/urlbar/UrlbarProviderInterventions.sys.mjs
++++ b/browser/components/urlbar/UrlbarProviderInterventions.sys.mjs
+@@ -384,43 +384,36 @@ export class QueryScorer {
+  * @returns {object} Properties to include in the payload
+  */
+ function getPayloadForTip(tip) {
+-  const baseURL = Services.urlFormatter.formatURLPref("app.support.baseURL");
+   switch (tip) {
+     case TIPS.CLEAR:
+       return {
+         titleL10n: { id: "intervention-clear-data" },
+         buttons: [{ l10n: { id: "intervention-clear-data-confirm" } }],
+-        helpUrl: baseURL + "delete-browsing-search-download-history-firefox",
+       };
+     case TIPS.REFRESH:
+       return {
+         titleL10n: { id: "intervention-refresh-profile" },
+         buttons: [{ l10n: { id: "intervention-refresh-profile-confirm" } }],
+-        helpUrl: baseURL + "refresh-firefox-reset-add-ons-and-settings",
+       };
+     case TIPS.UPDATE_ASK:
+       return {
+         titleL10n: { id: "intervention-update-ask" },
+         buttons: [{ l10n: { id: "intervention-update-ask-confirm" } }],
+-        helpUrl: baseURL + "update-firefox-latest-release",
+       };
+     case TIPS.UPDATE_REFRESH:
+       return {
+         titleL10n: { id: "intervention-update-refresh" },
+         buttons: [{ l10n: { id: "intervention-update-refresh-confirm" } }],
+-        helpUrl: baseURL + "refresh-firefox-reset-add-ons-and-settings",
+       };
+     case TIPS.UPDATE_RESTART:
+       return {
+         titleL10n: { id: "intervention-update-restart" },
+         buttons: [{ l10n: { id: "intervention-update-restart-confirm" } }],
+-        helpUrl: baseURL + "update-firefox-latest-release",
+       };
+     case TIPS.UPDATE_WEB:
+       return {
+         titleL10n: { id: "intervention-update-web" },
+         buttons: [{ l10n: { id: "intervention-update-web-confirm" } }],
+-        helpUrl: baseURL + "update-firefox-latest-release",
+       };
+     default:
+       throw new Error("Unknown TIP type.");
+@@ -648,9 +641,6 @@ export class UrlbarProviderInterventions extends UrlbarProvider {
+         ...getPayloadForTip(this.currentTip),
+         type: this.currentTip,
+         icon: UrlbarUtils.ICON.TIP,
+-        helpL10n: {
+-          id: "urlbar-result-menu-tip-get-help",
+-        },
+       },
+     });
+     addCallback(this, result);
+@@ -696,9 +686,7 @@ export class UrlbarProviderInterventions extends UrlbarProvider {
+ 
+   onEngagement(queryContext, controller, details) {
+     // `selType` is "tip" when the tip's main button is picked. Ignore clicks on
+-    // the help command ("help"), which is handled by UrlbarInput since we
+-    // set `helpUrl` on the result payload. Currently there aren't any other
+-    // buttons or commands but this will ignore clicks on them too.
++    // any other button or command.
+     if (details.selType == "tip") {
+       this.#pickResult(details.result, controller.browserWindow);
+     }

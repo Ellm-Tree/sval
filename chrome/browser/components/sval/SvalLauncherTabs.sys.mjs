@@ -20,8 +20,8 @@
  *
  * An open tab is never the row Enter takes: what was typed is searched for,
  * or visited when it is an address, as Firefox's address bar does (launcher
- * spec §3). When a tab matches strongly, Open tabs moves up to follow that
- * row (`SvalLauncherSections` places its group).
+ * spec §3). Tabs that match strongly lead the section, and the section's
+ * place among the others is `SvalLauncherSections.ranked`'s.
  *
  * Picking a row goes through the panel's own select (`SvalPanel.goToTab`,
  * called from `launcher-enter.patch`), which changes workspace in the one
@@ -88,9 +88,6 @@ ChromeUtils.defineESModuleGetters(lazy, {
 /** The Open tabs section's group, which the address bar's layout names. */
 export const TABS_GROUP = "sval-tabs";
 
-/** The group of the Open tabs rows when one matches strongly. */
-export const TABS_TOP_GROUP = "sval-tabs-top";
-
 /** The group of the tabs listed while nothing is typed. */
 export const RECENT_TABS_GROUP = "sval-recent-tabs";
 
@@ -140,6 +137,24 @@ function candidates(nodes, { currentWorkspaceId, onlyCurrent, exclude }) {
 }
 
 /**
+ * Whether `whole`, the folded text typed, matches a row strongly: it starts
+ * a word of `title`, or starts the host of `url`, with or without `www.`.
+ *
+ * @param {string} whole
+ * @param {string} title
+ * @param {string} url
+ * @returns {boolean}
+ */
+export function matchesStrongly(whole, title, url) {
+  const host = (URL.parse(url)?.host ?? "").toLowerCase();
+  return (
+    onBoundary(whole, title) ||
+    host.startsWith(whole) ||
+    host.replace(/^www\./, "").startsWith(whole)
+  );
+}
+
+/**
  * The tree's open tabs that match what was typed (launcher spec §5).
  *
  * Every word typed has to start a word of the tab's title or address, as the
@@ -159,8 +174,8 @@ function candidates(nodes, { currentWorkspaceId, onlyCurrent, exclude }) {
  *   tabs, as in a private window (launcher spec §6).
  * @param {string|null} [options.exclude] The tab the window shows.
  * @returns {Array<{nodeId: string, workspaceId: string, title: string,
- *   url: string, strong: boolean}>} `strong` when the text starts a word of
- *   the title, or starts the host.
+ *   url: string, strong: boolean}>} `strong` as {@link matchesStrongly}
+ *   answers for the whole text.
  */
 export function matchTabs(
   nodes,
@@ -188,12 +203,7 @@ export function matchTabs(
     if (!words.every(w => onBoundary(w, tab.title) || onBoundary(w, address))) {
       continue;
     }
-    const host = (URL.parse(tab.url)?.host ?? "").toLowerCase();
-    const strong =
-      onBoundary(whole, tab.title) ||
-      host.startsWith(whole) ||
-      host.replace(/^www\./, "").startsWith(whole);
-    found.push({ ...tab, strong });
+    found.push({ ...tab, strong: matchesStrongly(whole, tab.title, tab.url) });
   }
   return ranked(found, { currentWorkspaceId, lastActive }).slice(0, limit);
 }
@@ -259,7 +269,7 @@ function ranked(tabs, { currentWorkspaceId, lastActive }) {
  * read. Made once per query from the tree as it is then, and dropped with
  * the context.
  *
- * @type {WeakMap<object, {query: object, rows: object[], strong: boolean,
+ * @type {WeakMap<object, {query: object, rows: object[],
  *   currentWorkspaceId: string|null, recent: boolean, pages: Set<string>,
  *   sites: Set<string>|null}>} `sites` is made from `pages` when a top site
  *   first asks for it, since a typed query has none.
@@ -339,7 +349,6 @@ function lookUp(queryContext, query, win) {
   // Nothing typed in a mode of its own, such as the Tabs search mode, asks
   // for every tab.
   const recent = !text && !inMode;
-  const strong = !inMode && all.some(row => row.strong);
   let rows;
   if (text) {
     // A strong match leads, so the limit never cuts it off.
@@ -364,7 +373,6 @@ function lookUp(queryContext, query, win) {
   const entry = {
     query,
     rows: rows.map(row => ({ ...row, ...workspaceOfRow(row.workspaceId) })),
-    strong,
     currentWorkspaceId: options.currentWorkspaceId,
     recent,
     pages,
@@ -459,7 +467,7 @@ export class SvalLauncherTabsProvider extends UrlbarProvider {
                 rowLabel: { id: "launcher-section-recent-tabs" },
               }
             : {
-                group: entry.strong ? TABS_TOP_GROUP : TABS_GROUP,
+                group: TABS_GROUP,
                 rowLabel: { id: "launcher-section-tabs" },
               }
         )

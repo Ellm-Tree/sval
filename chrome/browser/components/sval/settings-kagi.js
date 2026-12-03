@@ -10,13 +10,15 @@
  * private windows sign in, and offers the Session Link field when the plan
  * lacks Privacy Pass. The link is saved and cleared through `SvalKagi`.
  *
- * `SvalPreferences` loads this as a classic script after `settings.js`; it
- * adds its methods to `SvalSettings`.
+ * `settings-page.mjs` loads this as a classic script into Settings, where it
+ * is `SvalKagiSettings`.
  */
 
 "use strict";
 
 {
+  const { profilePanel } = window.SvalSettingsHelpers;
+  const ui = window.SvalSettingsUI;
   const lazy = {};
   ChromeUtils.defineESModuleGetters(lazy, {
     SearchService: "moz-src:///toolkit/components/search/SearchService.sys.mjs",
@@ -32,6 +34,15 @@
   const ENGINE_CHANGES = new Set(["engine-default", "engine-default-private"]);
 
   const SvalKagiSettings = {
+    /** The card's elements, found by `init`. */
+    _els: null,
+
+    /**
+     * Set once the page is going away, so no answer that arrives later
+     * writes into it.
+     */
+    _gone: false,
+
     /** Whether Kagi is the default engine or private windows' engine. */
     _kagiIsEngine: false,
 
@@ -44,11 +55,11 @@
     /**
      * Finds and wires the Kagi card, and follows the engine and the sign-in.
      *
-     * @param {Function} byId Finds one of the page's elements by id.
      * @param {SvalScope} lifetime Ends as the page goes.
      */
-    _initKagi(byId, lifetime) {
-      Object.assign(this._els, {
+    init(lifetime) {
+      const byId = id => document.getElementById(id);
+      this._els = {
         kagiCard: byId("sval-kagi-card"),
         kagiAccount: byId("sval-kagi-account"),
         kagiSignIn: byId("sval-kagi-sign-in"),
@@ -60,7 +71,7 @@
         kagiStatus: byId("sval-kagi-status"),
         kagiPrivacyPass: byId("sval-kagi-privacy-pass"),
         kagiCheckAgain: byId("sval-kagi-check-again"),
-      });
+      };
       this._els.kagiForm.addEventListener("submit", event => {
         event.preventDefault();
         this.saveKagiToken();
@@ -87,12 +98,26 @@
           this._drawKagi();
         }
       });
-      this._unwatchPrivacyPass = lazy.SvalKagiPrivacyPass.addListener(() => {
+      const unwatch = lazy.SvalKagiPrivacyPass.addListener(() => {
         if (!this._gone) {
           this._drawKagi();
         }
       });
+      lifetime.add(() => {
+        this._gone = true;
+        unwatch();
+      });
       this._readKagiEngine();
+      // The Session Link sits in the secret store, which no observer
+      // follows, so the page reads it again as the user comes back.
+      const describe = () =>
+        this._describeKagi().catch(err =>
+          lazy.SvalLog.warn(
+            `reading the Kagi token failed: ${lazy.SvalLog.errorName(err)}`
+          )
+        );
+      describe();
+      window.addEventListener("focus", describe);
     },
 
     /** Learns whether Kagi is either default engine, and redraws. */
@@ -129,7 +154,7 @@
       }
       this._kagiLinkStored = stored;
       this._els.kagiStatus.dataset.state = stored ? "saved" : "not-set";
-      this._els.kagiStatus.textContent = stored ? "Saved." : "Not set.";
+      ui._say(this._els.kagiStatus, stored ? "Saved." : "Not set.");
       this._drawKagi();
     },
 
@@ -144,14 +169,14 @@
       this._kagiSignedIn = signedIn;
       els.kagiCard.hidden = !this._kagiIsEngine && !linkStored;
       els.kagiAccount.dataset.state = signedIn ? "signed-in" : "";
-      els.kagiAccount.textContent = signedIn ? "Signed in to Kagi." : "";
+      ui._say(els.kagiAccount, signedIn ? "Signed in to Kagi." : "");
       els.kagiAccount.hidden = !signedIn;
       els.kagiSignIn.hidden = signedIn;
 
       const state = lazy.SvalKagiPrivacyPass.state();
       const said = signedIn || linkStored ? this._privateLine(state) : "";
       els.kagiPrivacyPass.dataset.state = said ? state : "";
-      els.kagiPrivacyPass.textContent = said;
+      ui._say(els.kagiPrivacyPass, said);
       els.kagiPrivacyPass.hidden = !said;
       els.kagiCheckAgain.hidden = !signedIn || state !== "unsupported";
       els.kagiSessionLink.hidden =
@@ -201,15 +226,17 @@
      * window closes.
      */
     async signInToKagi() {
-      const panel = this.panel;
+      const panel = profilePanel();
       if (!panel) {
         lazy.SvalLog.warn("Kagi's sign-in did not open: no panel is running");
         return;
       }
       this._els.kagiSignIn.disabled = true;
       this._els.kagiAccount.dataset.state = "opened";
-      this._els.kagiAccount.textContent =
-        "Sign in to Kagi in the window that opened.";
+      ui._say(
+        this._els.kagiAccount,
+        "Sign in to Kagi in the window that opened."
+      );
       this._els.kagiAccount.hidden = false;
       try {
         await panel.signInToKagi(lazy.SvalKagi.SIGNIN_URL, {
@@ -275,7 +302,7 @@
         : "";
       if (refused) {
         this._els.kagiStatus.dataset.state = "refused";
-        this._els.kagiStatus.textContent = "";
+        ui._say(this._els.kagiStatus, "");
         this._els.kagiLink.focus();
         return;
       }
@@ -298,5 +325,5 @@
     },
   };
 
-  Object.assign(window.SvalSettings, SvalKagiSettings);
+  window.SvalKagiSettings = SvalKagiSettings;
 }

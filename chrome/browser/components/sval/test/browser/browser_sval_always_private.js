@@ -121,17 +121,8 @@ add_task(async function settings_says_nothing_is_saved() {
   await within(SvalPanel.started, 10_000, "the panel starting");
   const tab = SvalPanel.openSettingsPage();
   try {
-    await within(
-      TestUtils.waitForCondition(
-        () =>
-          tab.linkedBrowser.contentWindow?.document.documentElement?.dataset
-            .svalSettings === "ready",
-        "the settings page started"
-      ),
-      10_000,
-      "the settings page started"
-    );
-    const page = tab.linkedBrowser.contentWindow;
+    const view = await SvalSettingsTestUtils.ready(tab);
+    const page = view.window;
     Assert.equal(
       page.document.getElementById("sval-storage").dataset.state,
       "private-only",
@@ -144,12 +135,39 @@ add_task(async function settings_says_nothing_is_saved() {
     ]) {
       Assert.ok(page.document.getElementById(id).disabled, `${id} is off`);
     }
+    // Nothing in the category acts: not the device's name, not a field or
+    // a switch in its sections or their dialogs.
+    const name = await view.settingDrawn("svalDeviceName");
+    Assert.equal(name.id, "sval-device-name", "the device name is drawn");
+    const controls = [
+      ...view
+        .paneElement("sync")
+        .querySelectorAll(
+          "button, input, sval-button, sval-field, sval-switch, sval-select, sval-choice"
+        ),
+      ...["sval-server-dialog", "sval-dropbox-dialog", "sval-location-dialog"]
+        .map(id => page.document.getElementById(id))
+        .flatMap(dialog => [
+          ...dialog.querySelectorAll("sval-field, sval-button, button"),
+        ]),
+    ];
+    Assert.ok(controls.includes(name), "the device name is among them");
+    for (const control of controls) {
+      Assert.ok(
+        control.disabled,
+        `${control.id || control.localName} is off in private-only mode`
+      );
+    }
     Assert.equal(
       page.document.getElementById("sval-sync-buttons").childElementCount,
       0,
       "and nothing offers a pass"
     );
-    Assert.equal(page.SvalSettings.panel, null, "and there is no saved panel");
+    Assert.equal(
+      page.SvalSettingsHelpers.profilePanel(),
+      null,
+      "and there is no saved panel"
+    );
   } finally {
     BrowserTestUtils.removeTab(tab);
   }
@@ -167,18 +185,9 @@ add_task(async function a_sites_card_choice_stays_private() {
   SvalSiteProtections.setMedia("example.org", "allow", session);
   const tab = SvalPanel.openSettingsPage();
   try {
-    await within(
-      TestUtils.waitForCondition(
-        () =>
-          tab.linkedBrowser.contentWindow?.document.documentElement?.dataset
-            .svalSettings === "ready",
-        "the settings page started"
-      ),
-      10_000,
-      "the settings page started"
-    );
-    const page = tab.linkedBrowser.contentWindow;
-    await showPane(page, "svalSites");
+    const view = await SvalSettingsTestUtils.ready(tab);
+    const page = view.window;
+    await view.show("sites");
     const row = () =>
       page.document.querySelector('#sval-sites-body [data-site="example.org"]');
     await TestUtils.waitForCondition(
@@ -205,12 +214,19 @@ add_task(async function a_sites_card_choice_stays_private() {
         "example.org",
       "the site's page"
     );
-    const exceptions = page.document.querySelector(
-      '[data-sval-key="site-exceptions"]'
+    const exceptions = [
+      ...page.document.querySelectorAll("#sval-site-page [data-exception]"),
+    ];
+    Assert.ok(
+      exceptions.length && exceptions.every(toggle => toggle.disabled),
+      "exceptions are off in private windows"
     );
-    Assert.ok(exceptions.disabled, "exceptions are off in private windows");
-    Assert.equal(exceptions.dataset.why, "private", "and say why");
-    Assert.ok(exceptions.title, "in a tooltip");
+    const head = page.document.getElementById("sval-site-exceptions");
+    Assert.equal(head.dataset.why, "private", "and say why");
+    Assert.ok(
+      head.querySelector(".sval-site-row-sub").textContent,
+      "in the line under their heading"
+    );
     const protections = page.document.querySelector(
       '[data-sval-key="site-protections"]'
     );
@@ -277,18 +293,9 @@ add_task(async function the_sites_card_lists_hidden_elements_read_only() {
   SvalSiteProtections.setMedia("example.org", "allow", session);
   const tab = SvalPanel.openSettingsPage();
   try {
-    await within(
-      TestUtils.waitForCondition(
-        () =>
-          tab.linkedBrowser.contentWindow?.document.documentElement?.dataset
-            .svalSettings === "ready",
-        "the settings page started"
-      ),
-      10_000,
-      "the settings page started"
-    );
-    const page = tab.linkedBrowser.contentWindow;
-    await showPane(page, "svalSites");
+    const view = await SvalSettingsTestUtils.ready(tab);
+    const page = view.window;
+    await view.show("sites");
     const row = site =>
       page.document.querySelector(`#sval-sites-body [data-site="${site}"]`);
     await within(
@@ -335,7 +342,7 @@ add_task(async function the_sites_card_lists_hidden_elements_read_only() {
     );
     row("example.org").querySelector(".sval-sites-reset").click();
     Assert.ok(
-      !page.document.getElementById("sval-blocking-dialog").open,
+      !page.document.querySelector("dialog.sval-confirm[open]"),
       "Reset asks nothing"
     );
     Assert.deepEqual(
@@ -368,18 +375,9 @@ add_task(async function a_colorshift_style_lists_no_site_there() {
   SvalSiteProtections.setMedia("example.org", "allow", session);
   const tab = SvalPanel.openSettingsPage();
   try {
-    await within(
-      TestUtils.waitForCondition(
-        () =>
-          tab.linkedBrowser.contentWindow?.document.documentElement?.dataset
-            .svalSettings === "ready",
-        "the settings page started"
-      ),
-      10_000,
-      "the settings page started"
-    );
-    const page = tab.linkedBrowser.contentWindow;
-    await showPane(page, "svalSites");
+    const view = await SvalSettingsTestUtils.ready(tab);
+    const page = view.window;
+    await view.show("sites");
     const row = site =>
       page.document.querySelector(`#sval-sites-body [data-site="${site}"]`);
     await within(
@@ -414,21 +412,12 @@ add_task(async function the_site_page_edits_the_windows_own_choices() {
   const session = gBrowser.defaultUserContextId;
   const tab = SvalPanel.openSettingsPage();
   try {
-    await within(
-      TestUtils.waitForCondition(
-        () =>
-          tab.linkedBrowser.contentWindow?.document.documentElement?.dataset
-            .svalSettings === "ready",
-        "the settings page started"
-      ),
-      10_000,
-      "the settings page started"
-    );
-    const page = tab.linkedBrowser.contentWindow;
+    const view = await SvalSettingsTestUtils.ready(tab);
+    const page = view.window;
     const byId = id => page.document.getElementById(id);
     const byKey = key =>
       page.document.querySelector(`[data-sval-key="${key}"]`);
-    page.SvalSettings.showSite("example.org");
+    page.SvalSitePageSettings.showSite("example.org");
     await within(
       TestUtils.waitForCondition(
         () => byId("sval-site-page")?.checkVisibility(),

@@ -36,7 +36,6 @@ const { SvalScriptlets } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalScriptlets.sys.mjs"
 );
 
-const MY_FILTERS = "sval-my-filters";
 const DIR = "https://example.net/browser/browser/components/sval/test/browser/";
 const RULES_PAGE = `${DIR}sval_page_rules.html`;
 const SCRIPTLETS_PAGE = `${DIR}sval_scriptlets.html`;
@@ -126,17 +125,18 @@ async function inPrivateWindow(url, read) {
 }
 
 /**
- * Opens settings at Privacy and protection with the blocking card's Advanced open.
+ * Opens settings at Privacy and protection with the blocking section's
+ * Advanced open.
  *
  * @returns {Promise<object>} the tab, the page and `byId`.
  */
 async function openBlocking() {
   const ui = await openPane(
     "privacy",
-    ({ byId }) => byId("sval-blocking")?.checkVisibility(),
-    "the blocking card is showing"
+    ({ view }) => view.section("svalBlocking")?.checkVisibility(),
+    "the blocking section is showing"
   );
-  ui.byId("sval-blocking-advanced").open = true;
+  ui.view.advancedOf(ui.byId("sval-my-filters")).open = true;
   return ui;
 }
 
@@ -225,7 +225,7 @@ add_task(async function saved_rules_block_and_hide() {
   await adBlocked(true);
   is(SvalBlocking.myFilters, `${BLOCK}\n${HIDE}\n`, "Save stores the rules");
   ok(save.disabled, "and leaves nothing to save");
-  ui.byId("sval-blocking-advanced").open = false;
+  ui.view.advancedOf(ui.byId("sval-my-filters")).open = false;
   ok(
     !ui.byId("sval-my-filters").checkVisibility(),
     "tucked away when Advanced closes"
@@ -266,25 +266,24 @@ add_task(async function a_trusted_scriptlet_runs_once_trusted() {
   );
 
   const ui = await openBlocking();
-  const dialog = ui.byId("sval-blocking-dialog");
   const toggle = ui.byId("sval-my-filters-trusted");
   ok(!toggle.checked, "my filters start untrusted");
   toggle.click();
-  await TestUtils.waitForCondition(() => dialog.open, "the dialog opens");
-  is(dialog.dataset.list, MY_FILTERS, "it names my filters");
-  is(dialog.dataset.confirm, "trust", "in the words trusting a list uses");
-  ok(!toggle.checked, "the switch waits for the answer");
-  await closeDialog(
-    dialog,
-    () => ui.byId("sval-blocking-dialog-cancel").click(),
-    "Cancel closes it"
+  const dialog = await ui.view.confirmation("trust");
+  Assert.ok(dialog, "it asks first, as trusting a list does");
+  await TestUtils.waitForCondition(
+    () => !toggle.checked,
+    "the switch waits for the answer"
   );
+  await ui.view.answer("cancel", "trust");
   ok(!SvalBlocking.myFiltersTrusted, "and leaves them untrusted");
 
   toggle.click();
-  await TestUtils.waitForCondition(() => dialog.open, "the dialog opens again");
-  ui.byId("sval-blocking-dialog-confirm").click();
-  ok(SvalBlocking.myFiltersTrusted, "confirming trusts them");
+  await ui.view.answer("ok", "trust");
+  await TestUtils.waitForCondition(
+    () => SvalBlocking.myFiltersTrusted,
+    "confirming trusts them"
+  );
   await TestUtils.waitForCondition(() => toggle.checked, "the switch shows it");
   BrowserTestUtils.removeTab(ui.tab);
   await untilEachLoad(

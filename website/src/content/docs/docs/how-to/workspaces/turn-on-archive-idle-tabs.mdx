@@ -4,6 +4,8 @@ description: Have Sval put away tabs you haven't used in a while, for every Work
 ---
 
 import Screenshot from "../../../../../components/Screenshot.astro";
+import Since from "../../../../../components/docs/Since.astro";
+import Until from "../../../../../components/docs/Until.astro";
 
 When Archive idle tabs is on, Sval moves tabs you haven't used for a set
 time out of their Workspace and into History, under Archived tabs. You can
@@ -16,9 +18,21 @@ to. You want the old ones gone without closing each one yourself.
 
 ## Turn it on for every Workspace
 
+<Since v="0.1.0-rc.12">
+
+1. Open Settings › Workspaces.
+2. Under Idle tabs, turn on **Archive idle tabs**.
+3. In **After**, choose how long a tab can go unused.
+
+</Since>
+
+<Until v="0.1.0-rc.12">
+
 1. Open Settings › Workspaces.
 2. Under Idle tabs, check **Archive idle tabs**.
 3. In **After**, choose how long a tab can go unused.
+
+</Until>
 
 ## Choose a different time for one Workspace
 

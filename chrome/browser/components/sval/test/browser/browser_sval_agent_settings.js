@@ -251,7 +251,7 @@ add_task(async function a_level_is_edited_in_place() {
 
   const link = () => ui.row("Claude Code").querySelector(".sval-agent-open");
   Assert.ok(
-    link().getAttribute("aria-label").includes("Claude Code"),
+    link().ariaLabel.includes("Claude Code"),
     "each agent's Permissions is named for it"
   );
   const editor = ui.editor;
@@ -270,12 +270,15 @@ add_task(async function a_level_is_edited_in_place() {
   await ui.open("Claude Code");
 
   const level = editor().querySelector(".sval-agent-defaults");
-  Assert.equal(level.localName, "sval-choice", "the levels are a choice");
-  Assert.equal(level.look, "segments", "drawn as a track");
-  await choiceDrawn(level);
+  Assert.equal(
+    level.localName,
+    "sval-select",
+    "the levels are a select, as a rule's are"
+  );
+  await fieldDrawn(level);
   const named = await accessibleOf(fieldInner(level));
   Assert.equal(named.name, "Every site", "named by its legend");
-  await pickChoice(level, "full");
+  setValue(ui.page, level, "full");
   await TestUtils.waitForCondition(
     () => store.policyOf(claude).default === "full",
     "the default is set"
@@ -404,7 +407,7 @@ add_task(async function a_site_is_added_and_removed_with_undo() {
   const editor = ui.editor;
 
   editor().querySelector(".sval-agent-add").click();
-  const input = editor().querySelector(".sval-agent-add-input");
+  const input = editor().querySelector(".sval-add-input");
   Assert.equal(ui.page.document.activeElement, input, "the field has focus");
   const [label] = input.labels;
   Assert.ok(label?.checkVisibility(), "the field has a shown label");
@@ -418,28 +421,27 @@ add_task(async function a_site_is_added_and_removed_with_undo() {
     "ask-before-writes",
     "under Ask on first visit the level starts at Ask before writes"
   );
-  const preview = () => editor().querySelector(".sval-agent-preview");
+  const reading = () => editor().querySelector(".sval-add-row").dataset;
   const add = () =>
-    editor().querySelector('.sval-agent-adding sval-button[type="primary"]');
+    editor().querySelector('.sval-add-row sval-button[type="primary"]');
+  const show = () => editor().querySelector(`[data-sval-key="show:${claude}"]`);
 
   setValue(ui.page, input, "www.amazon.co.uk", "input");
   Assert.ok(add().disabled, "a site with a rule cannot be added twice");
-  Assert.equal(preview().dataset.reading, "exists", "the rule is named");
-  Assert.equal(preview().dataset.site, "amazon.co.uk");
-  Assert.ok(
-    preview().querySelector(`[data-sval-key="show:${claude}"]`),
-    "with a way to show it"
-  );
+  Assert.equal(reading().reading, "exists", "the rule is named");
+  Assert.equal(reading().site, "amazon.co.uk");
+  Assert.ok(show().checkVisibility(), "with a way to show it");
 
   setValue(ui.page, input, "github.io", "input");
   Assert.ok(!add().disabled, "a host that is itself a suffix is a site");
-  Assert.equal(preview().dataset.reading, "suffix", "covering only itself");
-  Assert.equal(preview().dataset.site, "github.io");
+  Assert.equal(reading().reading, "suffix", "covering only itself");
+  Assert.equal(reading().site, "github.io");
+  Assert.ok(!show().checkVisibility(), "and no rule to show");
 
   setValue(ui.page, input, "https://www.ocado.com/basket?id=4471", "input");
   Assert.ok(!add().disabled);
-  Assert.equal(preview().dataset.reading, "site", "the address is a site's");
-  Assert.equal(preview().dataset.site, "ocado.com", "read as its site");
+  Assert.equal(reading().reading, "site", "the address is a site's");
+  Assert.equal(reading().site, "ocado.com", "read as its site");
   input.dispatchEvent(
     new ui.page.KeyboardEvent("keydown", { key: "Enter", bubbles: true })
   );
@@ -459,7 +461,7 @@ add_task(async function a_site_is_added_and_removed_with_undo() {
     "ocado.com"
   );
   Assert.ok(pinned.querySelector(".sval-agent-new"), "marked as just added");
-  Assert.ok(!editor().querySelector(".sval-agent-adding"), "the row closes");
+  Assert.ok(!editor().querySelector(".sval-add-row"), "the row closes");
 
   await store.setFilePermission(claude, "downloads", "amazon.co.uk", "deny");
   await TestUtils.waitForCondition(
@@ -482,10 +484,10 @@ add_task(async function a_site_is_added_and_removed_with_undo() {
   const undo = await TestUtils.waitForCondition(
     () =>
       editor()
-        .querySelector(".sval-agents-done")
+        .querySelector("#sval-agent-said")
         ?.textContent.includes("amazon.co.uk") &&
       editor().querySelector(
-        `.sval-agents-done [data-sval-key="undo:${claude}"]`
+        `#sval-agent-said [data-sval-key="undo:${claude}"]`
       ),
     "the removal is said, with Undo"
   );
@@ -501,7 +503,7 @@ add_task(async function a_site_is_added_and_removed_with_undo() {
 
 /**
  * An agent's permissions are a page of its own, as a site's and an
- * extension's are: an address of its own, a breadcrumb back to Agents, the
+ * extension's are: an address of its own, a Back to Agents, the
  * browser's Back, and Unpair, which takes the page with the agent.
  */
 add_task(async function an_agents_page_is_a_page_of_its_own() {
@@ -511,18 +513,17 @@ add_task(async function an_agents_page_is_a_page_of_its_own() {
   await ui.open("Claude Code");
   Assert.equal(
     ui.page.location.hash,
-    `#svalAgents-agent?id=${encodeURIComponent(claude)}`,
+    new URL(
+      SvalSettingsTestUtils.address(
+        "agents",
+        `agent?id=${encodeURIComponent(claude)}`
+      )
+    ).hash,
     "the page has an address"
   );
   Assert.ok(
     ui.page.document.title.includes("Claude Code"),
     "the title names the agent"
-  );
-  const crumbs = ui.byId("sval-agent-page").querySelector(".sval-site-crumbs");
-  Assert.deepEqual(
-    [...crumbs.querySelectorAll("a")],
-    [ui.byId("sval-agent-crumb")],
-    "the breadcrumb is Agents › the agent"
   );
   Assert.equal(
     ui.page.document.activeElement,
@@ -535,7 +536,10 @@ add_task(async function an_agents_page_is_a_page_of_its_own() {
     () => !ui.byId("sval-agent-page").checkVisibility(),
     "the browser's Back leaves the page"
   );
-  Assert.equal(ui.page.location.hash, "#svalAgents");
+  Assert.equal(
+    ui.page.location.hash,
+    new URL(SvalSettingsTestUtils.address("agents")).hash
+  );
   Assert.equal(
     ui.page.document.activeElement,
     ui.row("Claude Code").querySelector(".sval-agent-open"),
@@ -543,17 +547,17 @@ add_task(async function an_agents_page_is_a_page_of_its_own() {
   );
 
   await ui.open("Claude Code");
-  ui.byId("sval-agent-crumb").click();
+  ui.byId("sval-agent-back").click();
   await TestUtils.waitForCondition(
     () => ui.byId("sval-agents-paired").checkVisibility(),
-    "the breadcrumb returns to the list"
+    "Back returns to the list"
   );
 
   await ui.open("Codex");
   ui.byId("sval-agent-cards")
     .querySelector('[data-sval-key^="page-unpair:"]')
     .click();
-  ui.byId("sval-unpair-confirm").click();
+  await ui.view.answer("ok", "unpair");
   await TestUtils.waitForCondition(
     () =>
       !ui.row("Codex") &&
@@ -576,7 +580,7 @@ add_task(async function the_add_row_fits_twice_the_text_size() {
   await ui.open("Claude Code");
   ui.editor().querySelector(".sval-agent-add").click();
   const row = await TestUtils.waitForCondition(
-    () => ui.editor().querySelector(".sval-agent-adding"),
+    () => ui.editor().querySelector(".sval-add-row"),
     "the add row opens"
   );
   assertRowFits(row, "Add site");
@@ -605,27 +609,26 @@ add_task(async function the_rules_are_searched_and_shown_eight_at_first() {
   more.click();
   Assert.equal(shown(), 12);
 
-  setValue(
-    ui.page,
-    editor().querySelector(".sval-agent-search"),
-    "s1",
-    "input"
-  );
+  setValue(ui.page, ui.byId("sval-agent-rules-search"), "s1", "input");
   Assert.equal(shown(), 2, "a search shows every match");
-  setValue(
-    ui.page,
-    editor().querySelector(".sval-agent-search"),
-    "nothing",
-    "input"
+  // The count is the page's own status line, so a screen reader speaks it
+  // while the agent's page hides the category's other sections.
+  const found = ui.byId("sval-agent-rules-found");
+  Assert.ok(
+    ui.byId("sval-agent-page").contains(found) && found.checkVisibility(),
+    "the count is said on the agent's page"
   );
+  Assert.equal(found.getAttribute("role"), "status", "as it changes");
+  Assert.deepEqual(
+    [found.dataset.shown, found.dataset.total],
+    ["2", "12"],
+    "two of the twelve rules"
+  );
+  setValue(ui.page, ui.byId("sval-agent-rules-search"), "nothing", "input");
   const nomatch = editor().querySelector(".sval-agent-nomatch");
   Assert.ok(nomatch.textContent.includes("nothing"), "no match is said");
   nomatch.querySelector(`[data-sval-key="clear:${claude}"]`).click();
-  setValue(
-    ui.page,
-    editor().querySelector(`[data-sval-key="filt:${claude}"]`),
-    "blocked"
-  );
+  setValue(ui.page, ui.byId("sval-agent-rules-filter"), "blocked");
   Assert.equal(shown(), 6, "the filter narrows to one level");
 });
 
@@ -634,27 +637,26 @@ add_task(async function unpair_confirms_and_closes_the_agent() {
   const ui = await openAgents();
   await TestUtils.waitForCondition(() => ui.row("Codex"), "listed");
   ui.row("Codex").querySelector(".sval-agent-unpair").click();
-  const dialog = ui.byId("sval-unpair-dialog");
-  Assert.ok(dialog.open, "Unpair asks first");
+  const dialog = await ui.view.confirmation("unpair");
   Assert.ok(
-    ui.byId("sval-unpair-title").textContent.includes("Codex"),
-    "it names the agent"
+    dialog.querySelector('[slot="title"]').textContent.includes("Codex"),
+    "Unpair asks first, naming the agent"
   );
-  Assert.equal(
-    ui.page.document.activeElement,
-    ui.byId("sval-unpair-cancel"),
+  await TestUtils.waitForCondition(
+    () =>
+      ui.page.document.activeElement ===
+      dialog.querySelector('[data-button="cancel"]'),
     "Cancel has the focus"
   );
-  ui.byId("sval-unpair-cancel").click();
-  Assert.ok(!dialog.open);
+  await ui.view.answer("cancel", "unpair");
   Assert.ok(store.policyOf(codex), "Cancel keeps the agent");
 
   ui.row("Codex").querySelector(".sval-agent-unpair").click();
   Assert.ok(
-    ui.byId("sval-unpair-workspaces").hidden,
+    !(await ui.view.confirmation("unpair")).querySelector("sval-checkbox"),
     "an agent with no workspace left offers to delete none"
   );
-  ui.byId("sval-unpair-confirm").click();
+  await ui.view.answer("ok", "unpair");
   await TestUtils.waitForCondition(() => !ui.row("Codex"), "the row goes");
   Assert.equal(store.policyOf(codex), null, "its record and policy are gone");
   Assert.ok(
@@ -695,17 +697,20 @@ add_task(async function unpair_deletes_the_agents_workspaces_when_checked() {
   const nodes = async () => (await SvalPanel.engine.tree()).nodes;
 
   ui.row("Deleted").querySelector(".sval-agent-unpair").click();
-  Assert.ok(!ui.byId("sval-unpair-workspaces").hidden, "it offers");
-  Assert.ok(ui.byId("sval-unpair-delete-workspaces").checked, "checked");
-  ui.byId("sval-unpair-confirm").click();
+  const box = (await ui.view.confirmation("unpair")).querySelector(
+    "sval-checkbox"
+  );
+  Assert.ok(box?.checkVisibility(), "it offers");
+  Assert.ok(box.checked, "checked");
+  await ui.view.answer("ok", "unpair");
   await TestUtils.waitForCondition(
     async () => !(deleted in (await nodes())),
     "its workspace goes with it"
   );
 
   ui.row("Kept").querySelector(".sval-agent-unpair").click();
-  ui.byId("sval-unpair-delete-workspaces").click();
-  ui.byId("sval-unpair-confirm").click();
+  (await ui.view.confirmation("unpair")).querySelector("sval-checkbox").click();
+  await ui.view.answer("ok", "unpair");
   await TestUtils.waitForCondition(() => !ui.row("Kept"), "unpaired");
   Assert.ok(kept in (await nodes()), "unchecked, the workspace stays");
 });

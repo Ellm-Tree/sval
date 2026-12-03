@@ -12,8 +12,8 @@
 
 {
   /**
-   * Sval's settings (spec §10.8): Sval's own categories in `about:preferences`,
-   * which `SvalPreferences` puts there and the app menu's Settings opens. The
+   * Sval's settings (spec §10.8): Sval's own page at `about:preferences`,
+   * which the app menu's Settings opens. The
    * panel's notices open the category they concern, and pairing's two halves are
    * steps of the Sync and devices category.
    *
@@ -178,18 +178,17 @@
       const existing = Array.from(SvalTabs.allTabs(window)).find(isSettings);
       if (existing) {
         SvalTabs.selectTab(window, existing);
-        // `?.` on `SvalSettings` covers a page whose Sval panes have not arrived
-        // yet; it opens at whatever its URL named.
-        existing.linkedBrowser.contentWindow?.SvalSettings?.focusSection(
-          section
+        const page = existing.linkedBrowser.contentWindow;
+        page?.SvalSettingsPage?.ready.then(() =>
+          page.SvalDevicesSettings.focusSection(section)
         );
         return existing;
       }
       const pane = ["offer", "claim", "storage", "change", "choose"].includes(
         section
       )
-        ? `svalSync-${section}`
-        : "svalSync";
+        ? `devices-${section}`
+        : "devices";
       const tab = SvalTabs.addTrustedTab(
         window,
         `${SVAL_SETTINGS_URL}#${pane}`

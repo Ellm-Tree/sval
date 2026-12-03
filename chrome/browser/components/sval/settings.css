@@ -2,10 +2,10 @@
  * Copyright 2026 Ellm Tree, Inc. */
 
 /*
- * about:preferences, every page of it. `settings-pane.js` links this sheet
- * into that page alone, so it styles the whole document: Sval's categories
- * and sections through Sval's own classes, and Firefox's categories, nav and
- * search box through the design tokens `sval-page.css` sets.
+ * Sval's sections of Settings drawn from markup (`settings-panes.html`),
+ * and the cards every section shares. `settings/settings-page.css` imports
+ * it, and Firefox's elements some sections hold take Sval's look through
+ * the design tokens `sval-page.css` sets.
  */
 /* stylelint-disable stylelint-plugin-mozilla/use-design-tokens */
 
@@ -14,35 +14,41 @@
 @import url("chrome://browser/content/sval/card/card.css");
 @import url("chrome://browser/content/sval/sval-icons.css");
 
-@namespace html url("http://www.w3.org/1999/xhtml");
-
-/* `xul.css` gives every XUL element `-moz-user-focus: ignore`, and the page's
-   HTML inherits it from the XUL boxes around it. A click on that HTML then
-   leaves the focus where it was (`EventStateManager::PostHandleEvent`), so
-   Copy copies from the focused search box instead of the selection the click
-   made. */
-html|* {
-  -moz-user-focus: normal;
-}
-
 :root {
+  /* Settings' own shades of the page and its cards (`sval-roles.css`). */
+  --sval-page: var(--sval-settings-page);
+  --sval-card: var(--sval-settings-card);
+  --sval-card-hover: var(--sval-settings-card-hover);
   /* The site page's own colours (site page design, "Tokens"). */
   --settings-warn: #9a6700;
   --settings-warn-bg: rgba(154, 103, 0, 0.07);
   --settings-warn-border: rgba(154, 103, 0, 0.3);
   --settings-note-bg: rgba(31, 107, 255, 0.06);
   --settings-note-border: rgba(31, 107, 255, 0.24);
-  --danger-outline-ink: var(--sval-result-error);
+  /* The page's one colour for a problem, an error or a refusal, and its
+     tint. */
+  --settings-danger: var(--sval-result-error);
+  --settings-danger-tint: var(--sval-result-error-tint);
+  --danger-outline-ink: var(--settings-danger);
   --danger-outline-border: rgba(196, 47, 58, 0.45);
   --skeleton: rgb(var(--sval-palette-wash-light) / 0.08);
   --keep-icon: var(--sval-fixed);
   /* The page's one type scale. Card titles, then text, labels and
      subheadings at the size of Firefox's own control labels, then notes,
-     then small print and uppercase eyebrows. */
+     then small print and uppercase eyebrows, all at one line height. */
   --settings-heading-size: 18px;
   --settings-text-size: 15px;
   --settings-note-size: 13px;
   --settings-small-size: 12px;
+  --settings-line-height: 1.5;
+  /* The page's one set of shapes and gaps: a card's corners, a well's and
+     a notice's, and the gap between a card's rows. */
+  --settings-card-radius: 20px;
+  --settings-well-radius: 12px;
+  --settings-row-gap: var(--space-medium);
+  /* What a control that can't be used now looks like: the opacity Sval's
+     elements take when disabled (`sval-button.css`, `sval-field.css`). */
+  --settings-disabled-opacity: 0.5;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -54,13 +60,6 @@ html|* {
     --settings-note-border: rgba(92, 242, 255, 0.26);
     --danger-outline-border: rgba(255, 138, 144, 0.5);
     --skeleton: rgb(var(--sval-palette-wash-dark) / 0.1);
-    /* Settings' page is a step lighter than a dark window's frame, so the
-       tab stands apart from the window around it. The cards keep the shade
-       they take over the night page elsewhere: the dark card is a wash
-       over the page, so these mix that wash into the night page here. */
-    --sval-page: var(--sval-palette-ink-700);
-    --sval-card: color-mix(in srgb, rgb(var(--sval-palette-wash-light)) 28%, var(--sval-palette-ink-850));
-    --sval-card-hover: color-mix(in srgb, rgb(var(--sval-palette-wash-light)) 44%, var(--sval-palette-ink-850));
   }
 }
 
@@ -79,252 +78,34 @@ html|* {
   }
 }
 
-#mainPrefPane .subcategory > h1 {
-  color: var(--sval-ink);
-  letter-spacing: var(--sval-heading-tracking);
-  font-size: var(--sval-heading-size);
-}
-
-#mainPrefPane groupbox > label > h2,
-#mainPrefPane groupbox > h2 {
-  color: var(--sval-ink);
-}
-
-@media not ((forced-colors) or (prefers-contrast)) {
-  #mainPrefPane menulist,
-  #mainPrefPane select {
-    border-radius: 8px;
-    background-color: var(--sval-glass);
-  }
-}
-
 .sval-settings {
   display: flex;
   flex-direction: column;
   gap: var(--space-xlarge);
-  margin-block-end: 32px;
 }
 
-/* A section inside one of Firefox's categories takes that category's spacing
-   between groups. */
-.sval-pane-section .sval-settings {
-  margin-block-end: 0;
-}
-
-/* Once it has moved among the category's groups, which their pane spaces
-   with a gap, it drops the margin Firefox gives a top-level container. */
-:not(#mainPrefPane) > .sval-pane-section {
-  margin-block-end: 0;
-}
-
-/* Inside one of Firefox's categories, a section is an item of the
-   category's column (`setting-pane.css`), so one showing nothing would take
-   a slot and double the column's gap. A dialog shows on its own, so a
-   section holding only dialogs shows nothing until one opens. */
-setting-pane .sval-pane-section:not(:has(> .sval-settings > :not([hidden], dialog), dialog[open])) {
-  display: none;
-}
-
-.sval-pane h1,
-.sval-pane h2,
-.sval-pane h3,
-.sval-pane p {
+:is(.sval-pane, dialog) :is(h1, h2, h3, h4, p) {
   margin: 0;
 }
 
-/* Laid out as Firefox's `moz-page-header` lays out its heading: the
-   category's icon, then the title, at least a button's height, so a pane's
-   first card starts at the same height in every category. */
-.sval-pane-title {
-  color: var(--sval-ink);
-  font-size: var(--sval-heading-size);
-  font-weight: var(--sval-heading-weight);
-  letter-spacing: var(--sval-heading-tracking);
-  display: flex;
-  align-items: center;
-  gap: var(--space-small);
-  min-height: var(--button-min-height);
-
-  &::before {
-    content: "";
-    flex: none;
-    width: var(--icon-size);
-    height: var(--icon-size);
-    background-color: currentColor;
-    mask: var(--sval-pane-icon) center / contain no-repeat;
-  }
-}
-
-.sval-pane-title:focus {
-  outline: none;
-}
-
-/* A heading over several of Firefox's setting groups, whose own headings
-   are its subsections. */
-.sval-pane h2.sval-section-title {
-  color: var(--sval-ink);
-  font-size: 22px;
-  font-weight: 600;
-  letter-spacing: -0.01em;
-}
-
-/* A pane's title. */
-.sval-pane-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-}
-
-/* Advanced: a collapsed disclosure holding a category's advanced settings,
-   at the category's foot, or a card's, at the card's foot. The category's
-   summary is a card of its own, and the cards it holds follow it. */
-.sval-advanced > .sval-advanced-summary {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  color: var(--sval-ink);
-  font-size: var(--settings-text-size);
-  font-weight: 600;
-  cursor: pointer;
-  list-style: none;
-}
-
-.sval-advanced-label {
-  flex: 1;
-}
-
-.sval-advanced-note {
-  color: var(--sval-ink-muted);
-  font-size: var(--settings-note-size);
-  font-weight: 400;
-}
-
-.sval-advanced[open] > .sval-advanced-summary > .sval-glyph-chevron-down {
-  transform: rotate(180deg);
-}
-
-.sval-advanced-summary:focus-visible {
-  outline: 2px solid var(--sval-accent);
-  outline-offset: 2px;
-}
-
-.sval-advanced > .sval-advanced-body {
-  display: flex;
-  flex-direction: column;
-}
-
-.sval-settings > .sval-advanced > .sval-advanced-summary {
-  padding: 16px var(--card-padding-inline);
-  border: 1px solid var(--sval-border);
-  border-radius: 20px;
-  background: var(--sval-card);
-  box-shadow: var(--sval-shadow);
-}
-
-.sval-settings > .sval-advanced > .sval-advanced-body {
-  gap: var(--space-xlarge);
-  margin-block-start: var(--space-xlarge);
-}
-
-/* A category's Advanced drawn as one card: the summary is the card's head
-   and the settings it holds sit inside the same card. */
-.sval-settings > .sval-advanced-card {
-  border: 1px solid var(--sval-border);
-  border-radius: 20px;
-  background: var(--sval-card);
-  box-shadow: var(--sval-shadow);
-}
-
-.sval-settings > .sval-advanced-card > .sval-advanced-summary {
-  border: none;
-  background: none;
-  box-shadow: none;
-}
-
-.sval-settings > .sval-advanced-card > .sval-advanced-body {
-  gap: 12px;
-  margin-block-start: 0;
-  padding: 16px var(--card-padding-inline) var(--card-padding-block);
-  border-block-start: 1px solid var(--sval-border-subtle);
-}
-
-.sval-advanced-card h3 {
-  color: var(--sval-ink);
-  font-size: var(--settings-text-size);
-  font-weight: 600;
-}
-
-.sval-card .sval-advanced {
-  border-block-start: 1px solid var(--sval-border-subtle);
-}
-
-.sval-card .sval-advanced > .sval-advanced-summary {
-  margin-inline: -8px;
-  padding: 12px 8px 4px;
-  border-radius: 10px;
-}
-
-.sval-card .sval-advanced > .sval-advanced-body {
-  gap: 12px;
-  padding-block-start: 8px;
-}
-
-/* Every empty list: a title, and a line on how something gets there. */
-.sval-empty {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding-block: 8px;
-}
-
-.sval-pane .sval-empty-title {
-  color: var(--sval-ink);
-  font-size: var(--settings-text-size);
-  font-weight: 600;
-}
-
-/* The device card is the pane's own, spaced with its other cards. */
-.sval-devices {
-  display: contents;
-}
-
-/* The device flow takes the place of the button that opens it, in the
-   same card. */
-.sval-devices:not([data-path=""]) #sval-pairing-start {
+/* What is hidden takes no place, whatever display its own rule gives it. */
+:is(.sval-pane, dialog) [hidden] {
   display: none;
 }
 
-/* The page's one scroller (`common-shared.css`). It contains its absolutely
-   positioned descendants, such as `.sval-visually-hidden` text. Otherwise
-   they overflow `#preferences-body`, whose `overflow: hidden` still lets
-   `scrollIntoView` scroll it (`scrollAndHighlight` in preferences.js),
-   shifting the whole page. */
-.main-content {
-  position: relative;
-  scrollbar-width: thin;
-  scrollbar-color: var(--sval-scrollbar-thumb) transparent;
-}
-
-/* `.pane-container` (preferences.css) is `min(100%, 600px)` wide with a 1px
-   start margin, so in less than 601px of room it is 1px wider than
-   `.main-content` and every category scrolls sideways. */
-.pane-container {
-  width: min(100% - 1px, 600px);
-}
-
-/* A card takes its width from the pane, never from its content:
-   `.pane-container` grows to its min-content width, and a field's own
-   width (its `size`) at large text would make the pane wider than the
-   window. Inside, rows wrap and fields shrink. */
+/* A card takes its width from the pane, never from its content: a
+   field's own width (its `size`) at large text would make the pane wider
+   than the window. Inside, rows wrap and fields shrink. Every section of
+   settings is one (`sval-settings-section`), and so is each card of Sval's
+   markup. */
 .sval-card {
   contain: inline-size;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: var(--settings-row-gap);
   padding: var(--card-padding-block) var(--card-padding-inline);
   border: 1px solid var(--sval-border);
-  border-radius: 20px;
+  border-radius: var(--settings-card-radius);
   background: var(--sval-card);
   box-shadow: var(--sval-shadow);
 }
@@ -338,15 +119,10 @@ setting-pane .sval-pane-section:not(:has(> .sval-settings > :not([hidden], dialo
 .sval-card-group {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: var(--settings-row-gap);
 }
 
-.sval-card[hidden],
-.sval-step[hidden],
-.sval-pane [hidden] {
-  display: none;
-}
-
+/* A card's title. */
 .sval-card h2 {
   /* The trim Firefox's card headings take (`.text-box-trim-start`), so a
      card's title sits as far from its edge as theirs. */
@@ -357,32 +133,44 @@ setting-pane .sval-pane-section:not(:has(> .sval-settings > :not([hidden], dialo
   letter-spacing: -0.01em;
 }
 
-.sval-card h3 {
-  color: var(--sval-ink);
-  font-size: var(--settings-text-size);
-  font-weight: 600;
+/* A heading inside a card, an item's title, and a field's label: one look
+   for the name of a thing in a card. */
+:is(.sval-card, dialog) :is(h3, h4),
+.sval-setting-group-label,
+.sval-empty-title,
+.sval-field-label,
+.sval-field-label {
+  display: block;
 }
 
-.sval-card h4 {
-  color: var(--sval-ink);
+/* A row's own words, which say what its control does. */
+.sval-lead,
+.sval-setting-label {
+  color: var(--sval-ink-body);
   font-size: var(--settings-text-size);
-  font-weight: 600;
+  line-height: var(--settings-line-height);
 }
 
-.sval-lead {
-  font-size: var(--settings-text-size);
-  line-height: 1.5;
+/* A line under a heading, a row or a list: what it does, a state, or the
+   result of the last change. */
+.sval-note,
+.sval-status-line,
+.sval-setting-description,
+.sval-settings-section-description {
+  color: var(--sval-ink-muted);
+  font-size: var(--settings-note-size);
+  line-height: var(--settings-line-height);
 }
 
 .sval-lead:empty:not([role="status"]),
 .sval-status-line:empty:not([role="status"]),
-.sval-meta:empty {
+.sval-note:empty {
   display: none;
 }
 
 /* An empty live region stays in the accessibility tree, out of sight and
    out of the layout, so the words it is given later are announced. */
-.sval-pane [role="status"]:empty {
+:is(.sval-pane, dialog) [role="status"]:empty {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -394,66 +182,135 @@ setting-pane .sval-pane-section:not(:has(> .sval-settings > :not([hidden], dialo
   white-space: nowrap;
 }
 
-.sval-meta {
-  color: var(--sval-ink-muted);
-  font-size: var(--settings-note-size);
-  line-height: 1.5;
+/* Every empty list: a title, and a line on how something gets there. */
+.sval-empty {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xxsmall);
+  padding-block: var(--space-small);
 }
 
-.sval-warning {
-  padding: 8px 14px;
-  border-radius: 10px;
-  background: var(--sval-problem-tint);
+/* A notice in a card: a note, a warning or an error set apart in a tinted
+   box (`SvalSettingsUI._notice`, and `sval-setting`'s notices). */
+.sval-notice {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xxsmall);
+  padding: var(--space-small) var(--space-medium);
+  border: 1px solid var(--settings-note-border);
+  border-radius: var(--settings-well-radius);
+  background: var(--settings-note-bg);
   color: var(--sval-ink-body);
   font-size: var(--settings-note-size);
-  line-height: 1.5;
+  line-height: var(--settings-line-height);
+
+  &:is([data-tone="warn"], [data-tone="error"]) {
+    border-color: var(--settings-warn-border);
+    background: var(--settings-warn-bg);
+  }
+
+  &[data-tone="error"] {
+    color: var(--settings-danger);
+  }
 }
 
-.sval-status-line {
-  color: var(--sval-ink-muted);
+.sval-notice-title {
+  color: var(--sval-ink);
+  font-weight: 600;
+}
+
+/* A well: a sunken box holding a part of a card, such as an add row or a
+   confirmation's details. */
+.sval-well,
+.sval-add-row {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-small);
+  padding: var(--space-medium);
+  border: 1px solid var(--sval-border);
+  border-radius: var(--settings-well-radius);
+  background: var(--sval-sunken);
+}
+
+/* The row that adds an item to a list (`SvalSettingsUI._addRow`). At large
+   text the field keeps room to type, and the other inputs and the buttons
+   wrap under it. */
+.sval-add-row > .sval-field-label {
   font-size: var(--settings-note-size);
-  line-height: 1.5;
+}
+
+.sval-add-row-controls,
+.sval-list-tools,
+.sval-actions,
+.sval-code-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-small);
+}
+
+:is(.sval-pane, dialog) sval-field:is(.sval-add-input, .sval-list-search) {
+  flex: 1;
+  min-width: min(100%, 12em);
+}
+
+.sval-list-filter {
+  display: flex;
+  align-items: center;
+  gap: var(--space-small);
+  color: var(--sval-ink-body);
+  font-size: var(--settings-note-size);
+}
+
+/* A checkbox and its words, as a confirmation offers it. */
+.sval-checkbox-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-small);
+  color: var(--sval-ink-body);
+  font-size: var(--settings-note-size);
+}
+
+/* An uppercase eyebrow over a group of rows. */
+.sval-eyebrow {
+  color: var(--sval-ink-muted);
+  font-size: var(--settings-small-size);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
 }
 
 /* Buttons are `sval-button`s, whose own sheet draws Settings' pills. The
  * page's in-content sheets give every native button a least size of their
  * own (`html|button` in each platform's `common.css`, `button` in
  * `common-shared.css`); Sval's native buttons size themselves. */
-.sval-pane button {
+:is(.sval-pane, dialog) button {
   min-width: 0;
   min-height: 0;
 }
 
-.sval-actions,
-.sval-code-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
-
-.sval-pane button:disabled,
-.sval-pane input:disabled {
-  opacity: 0.5;
+/* The page's one disabled look, and one focus ring. */
+:is(.sval-pane, dialog) :is(button, input):disabled,
+sval-row[disabled] {
+  opacity: var(--settings-disabled-opacity);
   cursor: default;
 }
 
-.sval-pane button:focus-visible,
-.sval-pane input:focus-visible {
-  outline: 2px solid var(--sval-focus);
-  outline-offset: 2px;
+:is(.sval-pane, dialog) :is(button, input, summary, a):focus-visible {
+  outline: var(--focus-outline);
+  outline-offset: var(--focus-outline-offset);
+}
+
+/* The device flow takes the place of the button that opens it. */
+.sval-devices:not([data-path=""]) #sval-pairing-start {
+  display: none;
 }
 
 /* Fields are `sval-field`'s pills. A code is as wide as its characters: a
    pairing code's twelve and its dashes, a sync key's forty. */
 
-#sval-offer-code,
-#sval-claim-code {
+#sval-offer-code {
   --sval-field-width: calc(14 * (1ch + 0.12em) + 34px);
-}
-
-#sval-restore-code {
-  --sval-field-width: calc(40 * (1ch + 0.12em) + 34px);
 }
 
 #sval-kagi-link {
@@ -465,8 +322,8 @@ setting-pane .sval-pane-section:not(:has(> .sval-settings > :not([hidden], dialo
 .sval-folder-field {
   display: flex;
   align-items: center;
-  gap: 14px;
-  padding: 12px 16px;
+  gap: var(--space-large);
+  padding: var(--space-medium) var(--space-large);
   border: 1px solid var(--sval-border);
   border-radius: 14px;
   background: var(--sval-sunken);
@@ -476,7 +333,7 @@ setting-pane .sval-pane-section:not(:has(> .sval-settings > :not([hidden], dialo
   display: flex;
   flex: 1;
   flex-direction: column;
-  gap: 2px;
+  gap: var(--space-xxsmall);
   min-width: 0;
 }
 
@@ -493,7 +350,7 @@ setting-pane .sval-pane-section:not(:has(> .sval-settings > :not([hidden], dialo
 /* A folder whose state says Sval can't use it right now. */
 #sval-storage:is([data-state="folder-gone"], [data-state="folder-denied"], [data-state="key-gone"], [data-state="key-sealed"]) .sval-folder-field {
   border-style: dashed;
-  border-color: var(--sval-problem);
+  border-color: var(--settings-danger);
 }
 
 .sval-backup-missing {
@@ -501,17 +358,7 @@ setting-pane .sval-pane-section:not(:has(> .sval-settings > :not([hidden], dialo
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 8px 16px;
-}
-
-.sval-backup-missing[hidden] {
-  display: none;
-}
-
-.sval-device-list {
-  margin: 0;
-  padding-inline-start: 20px;
-  color: var(--sval-ink);
+  gap: var(--space-small) var(--space-large);
 }
 
 .sval-folder-name {
@@ -545,7 +392,7 @@ setting-pane .sval-pane-section:not(:has(> .sval-settings > :not([hidden], dialo
 
 #sval-storage:is([data-state="folder-gone"], [data-state="folder-denied"], [data-state="key-gone"], [data-state="key-sealed"]) .sval-icon-folder {
   background-image: var(--sval-icon-error);
-  color: var(--sval-problem);
+  color: var(--settings-danger);
 }
 
 /* The Sync card's state as one row: the footer's icon, the title and its
@@ -556,7 +403,7 @@ setting-pane .sval-pane-section:not(:has(> .sval-settings > :not([hidden], dialo
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 12px;
+  gap: var(--space-medium);
   min-height: 40px;
 }
 
@@ -564,7 +411,7 @@ setting-pane .sval-pane-section:not(:has(> .sval-settings > :not([hidden], dialo
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-small);
   margin-inline-start: auto;
 }
 
@@ -645,18 +492,18 @@ setting-pane .sval-pane-section:not(:has(> .sval-settings > :not([hidden], dialo
 }
 
 .sval-sync-state[data-icon="moon-warning"] .sval-sync-icon::after {
-  background-color: var(--sval-problem);
+  background-color: var(--settings-danger);
   background-image: var(--sval-icon-sync-warning);
 }
 
 .sval-sync-state[data-icon="moon-error"] .sval-sync-icon::after {
-  background-color: var(--sval-problem);
+  background-color: var(--settings-danger);
   background-image: var(--sval-icon-sync-error);
 }
 
 .sval-sync-state[data-state="problem"] .sval-sync-icon {
-  background-color: var(--sval-problem-tint);
-  color: var(--sval-problem);
+  background-color: var(--settings-danger-tint);
+  color: var(--settings-danger);
 }
 
 .sval-sync-state[data-state="idle"] .sval-sync-icon {
@@ -673,7 +520,7 @@ setting-pane .sval-pane-section:not(:has(> .sval-settings > :not([hidden], dialo
   display: flex;
   flex: 1 1 12em;
   flex-direction: column;
-  gap: 2px;
+  gap: var(--space-xxsmall);
   min-width: 0;
   animation: sval-arrive var(--sval-dur) var(--sval-ease);
 }
@@ -685,7 +532,7 @@ setting-pane .sval-pane-section:not(:has(> .sval-settings > :not([hidden], dialo
 }
 
 .sval-sync-state[data-state="problem"] .sval-sync-label {
-  color: var(--sval-problem);
+  color: var(--settings-danger);
 }
 
 /* With nothing to report, the last-synced words are the readout. */
@@ -714,7 +561,7 @@ setting-pane .sval-pane-section:not(:has(> .sval-settings > :not([hidden], dialo
 
 .sval-status-line[data-status] {
   display: flex;
-  gap: 10px;
+  gap: var(--space-medium);
   margin: 0;
   color: var(--sval-ink);
   font-size: var(--settings-note-size);
@@ -726,7 +573,7 @@ setting-pane .sval-pane-section:not(:has(> .sval-settings > :not([hidden], dialo
   flex: none;
   width: 16px;
   height: 16px;
-  margin-block-start: 2px;
+  margin-block-start: var(--space-xxsmall);
   background: center / contain no-repeat;
   -moz-context-properties: fill;
   fill: currentColor;
@@ -739,15 +586,15 @@ setting-pane .sval-pane-section:not(:has(> .sval-settings > :not([hidden], dialo
 
 .sval-status-line[data-status="error"]::before {
   background-image: var(--sval-icon-error);
-  color: var(--sval-result-error);
+  color: var(--settings-danger);
 }
 
 .sval-result-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
-  margin-block-start: 8px;
-  padding-inline-start: 26px;
+  gap: var(--space-small);
+  margin-block-start: var(--space-small);
+  padding-inline-start: var(--space-xlarge);
 }
 
 .sval-result-actions:empty {
@@ -763,9 +610,9 @@ setting-pane .sval-pane-section:not(:has(> .sval-settings > :not([hidden], dialo
 }
 
 .sval-result:has(> .sval-status-line[data-status="error"]):has(> .sval-result-actions:not(:empty)) {
-  padding: 10px 12px;
+  padding: var(--space-medium) var(--space-medium);
   border-radius: 10px;
-  background: var(--sval-result-error-tint);
+  background: var(--settings-danger-tint);
 }
 
 @keyframes sval-spin {
@@ -789,7 +636,7 @@ sval-choice {
   --sval-choice-label-size: var(--settings-text-size);
   --sval-choice-description-size: var(--settings-note-size);
   --sval-choice-segment-height: var(--sval-button-height);
-  --sval-choice-segment-padding-inline: 16px;
+  --sval-choice-segment-padding-inline: var(--space-large);
   --sval-choice-segment-font-size: var(--sval-button-font-size);
   --sval-choice-segment-font-weight: var(--sval-button-font-weight);
 }
@@ -806,15 +653,15 @@ sval-choice {
    rules spec §5), behind a fainter divider. */
 .sval-sites-rows {
   --sval-row-min-height: 52px;
-  --sval-row-padding-block: 8px;
-  --sval-row-padding-inline: 12px;
-  --sval-row-margin-inline: -12px;
+  --sval-row-padding-block: var(--space-small);
+  --sval-row-padding-inline: var(--space-medium);
+  --sval-row-margin-inline: calc(-1 * var(--space-medium));
   --sval-row-divider: 1px solid var(--sval-border);
   --sval-row-hover-fill: var(--sval-card-hover);
 
   > sval-row[level="2"] {
     --sval-row-min-height: 44px;
-    --sval-row-indent: 22px;
+    --sval-row-indent: var(--space-xlarge);
     --sval-row-divider: 1px solid var(--sval-border-subtle);
   }
 
@@ -828,7 +675,7 @@ sval-choice {
    `.sval-agent-rule` is also the Links table's row, whose grid and hover
    these rows leave. */
 .sval-rule-list {
-  --sval-list-gap: 6px;
+  --sval-list-gap: var(--space-small);
 
   > .sval-agent-rule {
     display: block;
@@ -848,8 +695,8 @@ sval-choice {
 
 /* Blocking's lists and allowed domains: a divider between rows. */
 .sval-blocking-list {
-  --sval-row-gap: 16px;
-  --sval-row-padding-block: 8px;
+  --sval-row-gap: var(--space-large);
+  --sval-row-padding-block: var(--space-small);
 
   > sval-row + sval-row {
     --sval-row-divider: 1px solid var(--sval-border-subtle);
@@ -860,41 +707,30 @@ sval-choice {
    divider between two rows and under the card's heading. The first row's
    top and the last row's foot meet the card's own padding. */
 .sval-site-row {
-  --sval-row-gap: 16px;
-  --sval-row-padding-block: 12px;
+  --sval-row-gap: var(--space-large);
+  --sval-row-padding-block: var(--space-medium);
 
-  &:not(.sval-site-row + *, :is(.sval-site-card-head, .sval-site-data-head) + *) {
-    --sval-row-padding-block: 0 12px;
+  &:not(.sval-site-row + *, :is(.sval-site-card-head, .sval-site-data-head, .sval-site-exceptions-head) + *) {
+    --sval-row-padding-block: 0 var(--space-medium);
   }
 
   &:not(:has(+ .sval-site-row)) {
-    --sval-row-padding-block: 12px 0;
+    --sval-row-padding-block: var(--space-medium) 0;
   }
 
-  &:not(.sval-site-row + *, :is(.sval-site-card-head, .sval-site-data-head) + *):not(:has(+ .sval-site-row)) {
+  &:not(.sval-site-row + *, :is(.sval-site-card-head, .sval-site-data-head, .sval-site-exceptions-head) + *):not(:has(+ .sval-site-row)) {
     --sval-row-padding-block: 0;
   }
 }
 
 .sval-site-row + .sval-site-row,
-:is(.sval-site-card-head, .sval-site-data-head) + .sval-site-row {
+:is(.sval-site-card-head, .sval-site-data-head, .sval-site-exceptions-head) + .sval-site-row {
   --sval-row-divider: 1px solid var(--sval-border-subtle);
-}
-
-.sval-strip-options {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-
-  > h4 {
-    margin-block-start: 8px;
-    font-size: var(--settings-text-size);
-  }
 }
 
 .sval-pick-cards {
   --sval-choice-mark-margin-block-start: 1px;
-  --sval-choice-focus-outline: 2px solid var(--sval-accent);
+  --sval-choice-focus-outline: var(--focus-outline);
 }
 
 /* Where the toolbar sits, drawn still: a window with the header across its
@@ -1178,7 +1014,7 @@ sval-choice {
   display: flex;
   align-items: center;
   min-height: 40px;
-  padding: 0 16px;
+  padding: 0 var(--space-large);
   overflow: hidden;
   border: 1px solid var(--sval-border);
   border-radius: 999px;
@@ -1200,17 +1036,17 @@ sval-choice {
 .sval-choices {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: var(--space-medium);
 }
 
-.sval-pane button.sval-choice {
+:is(.sval-pane, dialog) button.sval-choice {
   appearance: none;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 4px;
+  gap: var(--space-xsmall);
   margin: 0;
-  padding: 16px 20px;
+  padding: var(--space-large) var(--space-xlarge);
   border: 1px solid var(--sval-border-strong);
   border-radius: 16px;
   background: var(--sval-sunken);
@@ -1225,11 +1061,11 @@ sval-choice {
 }
 
 /* The state's one primary choice. */
-.sval-pane button.sval-choice[data-tone="primary"] {
+:is(.sval-pane, dialog) button.sval-choice[data-tone="primary"] {
   border-color: var(--sval-accent);
 }
 
-.sval-pane button.sval-choice:is(:hover, :hover:active):not(:disabled) {
+:is(.sval-pane, dialog) button.sval-choice:is(:hover, :hover:active):not(:disabled) {
   border-color: var(--sval-accent);
   background: var(--sval-hover-tint);
   color: var(--sval-ink);
@@ -1240,79 +1076,13 @@ sval-choice {
   font-weight: 600;
 }
 
-.sval-choice-detail {
-  color: var(--sval-ink-muted);
-  font-size: var(--settings-note-size);
-}
-
-.sval-flow-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.sval-pane button.sval-back {
-  appearance: none;
-  margin: 0;
-  padding: 4px 0;
-  border: none;
-  border-radius: 999px;
-  background: transparent;
-  color: var(--sval-accent);
-  font: inherit;
-  font-size: 14px;
-  font-weight: 500;
-  cursor: pointer;
-
-  &:hover:active:not(:disabled) {
-    background: transparent;
-    color: var(--sval-accent);
-  }
-}
-
-.sval-pane button.sval-back::before {
-  content: "‹ ";
-}
-
-.sval-progress {
-  color: var(--sval-ink-muted);
-  font-size: var(--settings-note-size);
-}
-
-.sval-step {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  animation: sval-arrive var(--sval-dur) var(--sval-ease);
-}
-
-.sval-step-label {
-  display: block;
-  margin-block-end: 8px;
-  color: var(--sval-ink);
-  font-size: var(--settings-text-size);
-  font-weight: 600;
-}
-
 /* The Launcher's sections, in order: each one's name, its limit and the
    buttons that move it. */
-.sval-launcher-sections {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
 /* A row wraps, so at a large text size its controls go under its name and
    the pane keeps to the window's width (WCAG 2.2 1.4.10). */
 .sval-launcher-section {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
+  --sval-row-wrap: wrap;
+  --sval-row-gap: var(--space-small);
 
   > .sval-lead {
     flex: 1 1 auto;
@@ -1326,61 +1096,8 @@ sval-choice {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  gap: var(--space-large);
   cursor: pointer;
-}
-
-/* Whether sites may offer tools: a second switch under agent access, locked
-   at its value while access is off. */
-
-.sval-page-tools-row {
-  display: flex;
-  align-items: flex-start;
-  gap: 16px;
-  margin-block-start: 4px;
-  padding-block-start: 14px;
-  border-block-start: 1px solid var(--sval-border-subtle);
-}
-
-.sval-page-tools-words {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  gap: 4px;
-  min-width: 0;
-  cursor: pointer;
-}
-
-.sval-page-tools-note {
-  color: var(--sval-ink-body);
-  font-size: var(--settings-note-size);
-  line-height: 1.45;
-}
-
-.sval-page-tools-note:empty {
-  display: none;
-}
-
-.sval-page-tools-row sval-switch {
-  --sval-field-switch-margin-block-start: 1px;
-}
-
-.sval-pane sval-field.sval-agents-rate {
-  --sval-field-width: 6em;
-
-  margin-block-start: 1px;
-}
-
-.sval-page-tools-locked {
-  opacity: 0.5;
-}
-
-.sval-page-tools-locked .sval-page-tools-words {
-  cursor: not-allowed;
-}
-
-.sval-page-tools-locked sval-switch {
-  --sval-field-disabled-cursor: not-allowed;
 }
 
 /* Agents: the status line, the paired agents, and the open agent's
@@ -1389,8 +1106,7 @@ sval-choice {
 /* Icons drawn in the element's own colour, as `.sval-icon` draws them. */
 .sval-glyph,
 .sval-agents-status::before,
-.sval-agents-loading::before,
-.sval-agents-done::before {
+.sval-agents-loading::before {
   flex: none;
   width: 14px;
   height: 14px;
@@ -1401,10 +1117,6 @@ sval-choice {
 
 .sval-glyph-laptop {
   --sval-glyph-icon: var(--sval-icon-device);
-}
-
-.sval-glyph-chevron-down {
-  --sval-glyph-icon: var(--sval-icon-expand);
 }
 
 .sval-glyph-eraser {
@@ -1447,10 +1159,6 @@ sval-choice {
   --sval-glyph-icon: var(--sval-icon-error);
 }
 
-.sval-glyph-circle-check {
-  --sval-glyph-icon: var(--sval-icon-success);
-}
-
 .sval-glyph-triangle-alert {
   --sval-glyph-icon: var(--sval-icon-warning);
 }
@@ -1458,7 +1166,7 @@ sval-choice {
 .sval-agents-status {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-small);
   font-size: var(--settings-note-size);
 }
 
@@ -1475,35 +1183,29 @@ sval-choice {
 
 .sval-agents-status[data-state="problem"]::before {
   --sval-glyph-icon: var(--sval-icon-error);
-  fill: var(--sval-problem);
+  fill: var(--settings-danger);
 }
 
 .sval-agents-card {
   gap: 0;
-  padding-block-end: calc(var(--card-padding-block) - 8px);
+  padding-block-end: calc(var(--card-padding-block) - var(--space-small));
 }
 
 .sval-agents-card h2 {
-  margin-block-end: 8px;
-}
-
-.sval-agents-note {
-  color: var(--sval-ink-muted);
-  font-size: var(--settings-note-size);
-  line-height: 1.45;
+  margin-block-end: var(--space-small);
 }
 
 #sval-agents-off {
-  margin-block-end: 10px;
+  margin-block-end: var(--space-medium);
   font-size: var(--settings-note-size);
-  line-height: 1.5;
+  line-height: var(--settings-line-height);
 }
 
 .sval-agents-loading {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 8px 0 14px;
+  gap: var(--space-medium);
+  padding: var(--space-small) 0 var(--space-large);
   color: var(--sval-ink-muted);
   font-size: var(--settings-note-size);
 }
@@ -1517,38 +1219,20 @@ sval-choice {
   animation: sval-spin 900ms linear infinite;
 }
 
-.sval-agents-done {
+/* The paired agents, the AI apps and the extensions: a row each, a
+   divider between two. */
+:is(#sval-agents-list, #sval-agent-clients-list, #sval-extensions-list) {
+  --sval-row-padding-block: var(--space-large);
+
+  > sval-row + sval-row {
+    --sval-row-divider: 1px solid var(--sval-border-subtle);
+  }
+}
+
+.sval-agent-row-end {
   display: flex;
   align-items: center;
-  gap: 10px;
-  color: var(--sval-ink-body);
-  font-size: var(--settings-note-size);
-}
-
-#sval-agents-message {
-  gap: 8px;
-  margin-block-end: 8px;
-}
-
-.sval-agents-done::before {
-  content: "";
-  --sval-glyph-icon: var(--sval-icon-success);
-  fill: var(--sval-fixed);
-}
-
-.sval-agents-done:empty:not([role="status"]) {
-  display: none;
-}
-
-.sval-agent {
-  border-block-start: 1px solid var(--sval-border-subtle);
-}
-
-.sval-agent-head {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 14px 0;
+  gap: var(--space-small);
 }
 
 .sval-agent-tile {
@@ -1576,28 +1260,11 @@ sval-choice {
   fill: var(--sval-ink);
 }
 
-/* The agent's page names it with its Workspaces under the name, both lined
-   up beside the mark. */
-.sval-agent-head-words {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-
-.sval-agent-head-words > .sval-site-nothing {
-  margin: 0;
-}
-
-.sval-agent-head-words > .sval-site-nothing[hidden] {
-  display: none;
-}
-
 .sval-agent-words {
   display: flex;
   flex: 1;
   flex-direction: column;
-  gap: 3px;
+  gap: var(--space-xsmall);
   min-width: 0;
 }
 
@@ -1611,23 +1278,18 @@ sval-choice {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 4px 10px;
+  gap: var(--space-xsmall) var(--space-medium);
   color: var(--sval-ink-muted);
   font-size: var(--settings-note-size);
-}
-
-.sval-agent-launch {
-  overflow-wrap: anywhere;
 }
 
 .sval-agent-ws {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-small);
   color: var(--sval-ink-body);
 }
 
-.sval-agent-ws-dot,
 .sval-level-dot {
   flex: none;
   width: 8px;
@@ -1636,59 +1298,34 @@ sval-choice {
   background: var(--sval-ink-muted);
 }
 
-.sval-pane a.sval-agent-open,
-.sval-pane button.sval-agent-unpair,
-.sval-pane button.sval-agent-add {
-  appearance: none;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
+/* An agent's row leads to its page, as a site's name leads to its. */
+.sval-agent-open::part(link) {
+  gap: var(--space-small);
   height: var(--sval-button-height);
-  margin: 0;
-  padding: 0 14px;
+  padding-inline: var(--space-large) var(--space-medium);
   border: 1px solid var(--sval-border);
   border-radius: 999px;
-  background: transparent;
   color: var(--sval-ink);
-  font: inherit;
   font-size: var(--sval-button-font-size);
   font-weight: var(--sval-button-font-weight);
-  cursor: pointer;
-}
-
-/* An agent's row leads to its page, as a site's name leads to its. */
-.sval-pane a.sval-agent-open {
-  padding-inline: 14px 10px;
   text-decoration: none;
 }
 
-.sval-pane a.sval-agent-open:is(:hover, :focus-visible),
-.sval-pane button.sval-agent-add:hover:not(:disabled) {
+.sval-agent-open::part(link):is(:hover, :focus-visible) {
   background: var(--sval-card-hover);
-}
-
-.sval-pane button.sval-agent-unpair {
-  border-color: var(--sval-problem);
-  color: var(--sval-problem);
-}
-
-.sval-pane button.sval-agent-unpair:is(:hover, :hover:active:not(:disabled)) {
-  border-color: var(--sval-problem);
-  background: color-mix(in srgb, var(--sval-problem) 14%, transparent);
-  color: var(--sval-problem);
 }
 
 .sval-agent-editor {
   display: flex;
   flex-direction: column;
-  gap: 22px;
-  margin: 0 0 16px 48px;
+  gap: var(--space-xlarge);
+  margin: 0 0 var(--space-large) calc(2 * var(--space-xlarge));
 }
 
 .sval-agent-fieldset {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--space-small);
   min-width: 0;
   margin: 0;
   padding: 0;
@@ -1696,20 +1333,11 @@ sval-choice {
 }
 
 .sval-agent-fieldset legend {
-  margin-block-end: 8px;
+  margin-block-end: var(--space-small);
   padding: 0;
   color: var(--sval-ink);
   font-size: var(--settings-text-size);
   font-weight: 600;
-}
-
-/* An agent's levels: a track across the card, each level's dot beside its
-   name, a long name wrapping inside its segment. */
-.sval-agent-defaults {
-  --sval-choice-track-width: 100%;
-  --sval-choice-segment-padding-inline: 8px;
-  --sval-choice-option-gap: 8px;
-  --sval-choice-line-height: 1.2;
 }
 
 .sval-agent-page-tools {
@@ -1720,10 +1348,10 @@ sval-choice {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px 10px;
+  gap: var(--space-small) var(--space-medium);
   color: var(--sval-ink-muted);
   font-size: var(--settings-note-size);
-  line-height: 1.45;
+  line-height: var(--settings-line-height);
 }
 
 .sval-page-tools-hint-title {
@@ -1736,7 +1364,7 @@ sval-choice {
 }
 
 .sval-level-dot[data-level="blocked"] {
-  background: var(--sval-problem);
+  background: var(--settings-danger);
 }
 
 .sval-level-dot[data-level="ask-before-writes"] {
@@ -1754,13 +1382,13 @@ sval-choice {
 .sval-agent-rules {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: var(--space-medium);
 }
 
 .sval-agent-rules-head {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--space-medium);
 }
 
 .sval-card .sval-agent-rules-head h3 {
@@ -1769,116 +1397,9 @@ sval-choice {
   font-weight: 600;
 }
 
-.sval-pane button.sval-agent-add {
-  height: 32px;
-  margin-inline-start: auto;
-  padding-inline: 10px 14px;
-  border-color: var(--sval-border-strong);
-}
-
-.sval-pane button.sval-agent-add:disabled {
-  opacity: 0.45;
-}
-
-/* Pressed, it keeps its hover's look over the in-content sheet's. */
-.sval-pane button.sval-agent-add:hover:active:not(:disabled) {
-  border-color: var(--sval-border-strong);
-  background: var(--sval-card-hover);
-  color: var(--sval-ink);
-}
-
-.sval-agent-adding {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 12px;
-  border: 1px solid var(--sval-border);
-  border-radius: 12px;
-  background: var(--sval-sunken);
-}
-
-.sval-agent-adding > .sval-step-label {
-  margin-block-end: 0;
-  font-size: var(--settings-note-size);
-}
-
-/* At large text the field keeps room to type, and the choices and buttons
-   wrap under it. */
-.sval-agent-adding-row,
-.sval-agent-tools {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
-
-.sval-pane .sval-agent-adding-row > .sval-agent-add-input,
-.sval-agent-tools > .sval-agent-search-box {
-  min-width: min(100%, 12em);
-}
-
-/* A compact field (`sval-field size="compact"`) takes the room its row
-   leaves. */
-.sval-pane sval-field.sval-agent-add-input {
-  flex: 1;
-  min-width: 0;
-}
-
 .sval-pane .sval-agent-small {
   --sval-button-secondary-border: var(--sval-border);
   --sval-button-primary-border: transparent;
-  --sval-button-disabled-opacity: 0.45;
-}
-
-.sval-agent-preview {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 20px;
-  color: var(--sval-ink-body);
-  font-size: var(--settings-note-size);
-  line-height: 1.4;
-}
-
-.sval-agent-preview[data-tone="quiet"] {
-  color: var(--sval-ink-muted);
-}
-
-.sval-agent-preview[data-tone="problem"] {
-  color: var(--sval-problem);
-}
-
-.sval-agent-search-box {
-  position: relative;
-  display: flex;
-  flex: 1;
-  min-width: 0;
-}
-
-.sval-agent-search-box .sval-glyph {
-  position: absolute;
-  inset-inline-start: 10px;
-  top: 9px;
-  color: var(--sval-ink-muted);
-}
-
-/* The magnifier sits in the field's start padding. */
-.sval-pane sval-field.sval-agent-search {
-  --sval-field-compact-height: 32px;
-  --sval-field-padding-inline-start: 30px;
-
-  flex: 1;
-  min-width: 0;
-}
-
-.sval-agent-tools sval-select {
-  --sval-field-select-height: 32px;
-}
-
-.sval-agent-table {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
 }
 
 /* Settings is narrower than the design's frame, so the columns are too, and
@@ -1887,17 +1408,12 @@ sval-choice {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 116px 72px 72px 72px 72px 30px;
   align-items: center;
-  gap: 8px;
-  padding: 6px 10px;
+  gap: var(--space-small);
+  padding: var(--space-small) var(--space-medium);
   border-radius: 10px;
 }
 
-/* The Site tools column takes its room from Access. */
-.sval-agent-table-tools .sval-agent-rule {
-  grid-template-columns: minmax(0, 1fr) 104px 72px 72px 72px 72px 84px 30px;
-}
-
-.sval-agent-rule:hover:not(.sval-agent-rule-head) {
+.sval-agent-rule:hover {
   background: var(--sval-card-hover);
 }
 
@@ -1905,17 +1421,10 @@ sval-choice {
   background: color-mix(in srgb, var(--sval-action) 12%, transparent);
 }
 
-.sval-agent-rule-head {
-  padding-block: 0 4px;
-  color: var(--sval-ink-muted);
-  font-size: 12px;
-  font-weight: 600;
-}
-
 .sval-agent-site-cell {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: var(--space-xxsmall);
   min-width: 0;
 }
 
@@ -1923,7 +1432,7 @@ sval-choice {
   overflow: hidden;
   color: var(--sval-ink);
   font-family: var(--sval-mono);
-  font-size: 13px;
+  font-size: var(--settings-note-size);
   font-weight: 500;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1931,12 +1440,12 @@ sval-choice {
 
 .sval-agent-new {
   color: var(--sval-accent);
-  font-size: 12px;
+  font-size: var(--settings-small-size);
 }
 
 /* A host's rule under its site's (host-scoped rules spec §3). */
 .sval-agent-rule[data-host] > .sval-agent-site-cell {
-  padding-inline-start: 22px;
+  padding-inline-start: var(--space-xlarge);
 }
 
 .sval-agent-site-parent {
@@ -1946,12 +1455,12 @@ sval-choice {
 .sval-agent-access {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-small);
 }
 
 .sval-agent-rule sval-select {
   --sval-field-select-block-size: 30px;
-  --sval-field-select-padding-inline: 6px;
+  --sval-field-select-padding-inline: var(--space-small);
 }
 
 .sval-agent-access sval-select {
@@ -1964,49 +1473,20 @@ sval-select:is(.sval-agent-file, .sval-agent-tool-site)[data-value=""] {
 }
 
 sval-select:is(.sval-agent-file, .sval-agent-tool-site)[data-value="deny"] {
-  --sval-field-select-ink: var(--sval-problem);
+  --sval-field-select-ink: var(--settings-danger);
 }
 
 sval-select.sval-agent-tool-site {
   --sval-field-disabled-cursor: not-allowed;
 }
 
-.sval-pane button.sval-agent-rule-toggle {
-  appearance: none;
+/* A rule's site, with what its rule changes, over its settings. */
+.sval-agent-rule-line {
   display: flex;
   align-items: center;
-  gap: 12px;
-  width: 100%;
+  gap: var(--space-medium);
   min-width: 0;
-  margin: 0;
-  padding: 10px 12px;
-  border: 0;
-  border-radius: 12px;
-  background: transparent;
-  color: var(--sval-ink-body);
-  font: inherit;
-  font-size: var(--settings-text-size);
-  text-align: start;
-  cursor: pointer;
-}
-
-.sval-pane button.sval-agent-rule-toggle:is(:hover, :hover:active:not(:disabled)) {
-  background: var(--sval-card-hover);
-  color: var(--sval-ink-body);
-}
-
-.sval-agent-rule-toggle[aria-expanded="true"] {
-  border-end-start-radius: 0;
-  border-end-end-radius: 0;
-}
-
-.sval-agent-rule-toggle[aria-expanded="true"] .sval-agent-chevron {
-  transform: rotate(180deg);
-}
-
-.sval-agent-rule-toggle .sval-agent-chevron {
-  flex: none;
-  color: var(--sval-ink-muted);
+  padding: var(--space-medium) var(--space-medium);
 }
 
 .sval-agent-site-icon {
@@ -2015,7 +1495,7 @@ sval-select.sval-agent-tool-site {
   place-items: center;
   width: 28px;
   height: 28px;
-  border-radius: 8px;
+  border-radius: var(--border-radius-medium);
   background: var(--sval-card);
   color: var(--sval-ink-muted);
 }
@@ -2032,24 +1512,24 @@ sval-select.sval-agent-tool-site {
 .sval-agent-site-line {
   display: flex;
   align-items: baseline;
-  gap: 8px;
+  gap: var(--space-small);
   min-width: 0;
 }
 
 .sval-agent-summary {
   font-size: var(--settings-note-size);
-  line-height: 1.4;
+  line-height: var(--settings-line-height);
+}
+
+.sval-agent-rule > sval-advanced {
+  margin: 0 var(--space-medium) var(--space-small);
 }
 
 .sval-agent-rule-body {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  padding: 4px 12px 12px 52px;
-}
-
-.sval-agent-rule-body[hidden] {
-  display: none;
+  gap: var(--space-xsmall);
+  padding-inline-start: var(--settings-page-gutter);
 }
 
 .sval-agent-setting {
@@ -2057,8 +1537,8 @@ sval-select.sval-agent-tool-site {
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 6px 16px;
-  padding-block: 8px;
+  gap: var(--space-small) var(--space-large);
+  padding-block: var(--space-small);
   border-block-start: 1px solid var(--sval-border-subtle);
 }
 
@@ -2070,7 +1550,7 @@ sval-select.sval-agent-tool-site {
   display: flex;
   flex: 1 1 220px;
   flex-direction: column;
-  gap: 2px;
+  gap: var(--space-xxsmall);
   min-width: 0;
 }
 
@@ -2080,9 +1560,9 @@ sval-select.sval-agent-tool-site {
   font-weight: 600;
 }
 
-.sval-agent-setting-words .sval-agents-note {
+.sval-agent-setting-words .sval-note {
   font-size: var(--settings-note-size);
-  line-height: 1.4;
+  line-height: var(--settings-line-height);
 }
 
 .sval-agent-setting sval-select {
@@ -2097,22 +1577,22 @@ sval-select.sval-agent-tool-site {
 }
 
 .sval-agent-rule-body .sval-agent-remembered {
-  margin: 0 0 8px;
+  margin: 0 0 var(--space-small);
 }
 
 .sval-agent-rule-actions {
   display: flex;
   justify-content: flex-end;
-  padding-block-start: 8px;
+  padding-block-start: var(--space-small);
 }
 
 /* An allowed site's remembered tools, in a sunken box under its row. */
 .sval-agent-remembered {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  margin: 0 10px 8px;
-  padding: 10px 12px;
+  gap: var(--space-small);
+  margin: 0 var(--space-medium) var(--space-small);
+  padding: var(--space-medium) var(--space-medium);
   border: 1px solid var(--sval-border-subtle);
   border-radius: 10px;
   background: var(--sval-sunken);
@@ -2120,24 +1600,27 @@ sval-select.sval-agent-tool-site {
 
 .sval-agent-remembered-title {
   color: var(--sval-ink-muted);
-  font-size: 12px;
+  font-size: var(--settings-small-size);
   font-weight: 600;
 }
 
 .sval-agent-chips {
   display: flex;
+  flex-direction: row;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: var(--space-small);
 }
 
 .sval-agent-chip {
+  --sval-row-gap: var(--space-xxsmall);
+
   display: inline-flex;
   align-items: center;
-  gap: 2px;
+  gap: var(--space-xxsmall);
   box-sizing: border-box;
   max-width: 100%;
   height: 28px;
-  padding: 0 2px 0 10px;
+  padding: 0 var(--space-xxsmall) 0 var(--space-medium);
   border: 1px solid var(--sval-border);
   border-radius: 999px;
   background: var(--sval-card);
@@ -2149,124 +1632,41 @@ sval-select.sval-agent-tool-site {
   max-width: 260px;
   color: var(--sval-ink);
   font-family: var(--sval-mono);
-  font-size: 12px;
+  font-size: var(--settings-small-size);
   font-weight: 500;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.sval-pane button.sval-agent-chip-remove {
-  appearance: none;
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 24px;
-  height: 24px;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  border-radius: 50%;
-  background: transparent;
-  color: var(--sval-ink-muted);
-  cursor: pointer;
-}
-
-.sval-pane button.sval-agent-chip-remove:is(:hover, :hover:active:not(:disabled)) {
-  background: var(--sval-card-hover);
-  color: var(--sval-ink-muted);
-}
-
 /* A chip's own control: an app's answer, an upload folder's scope. */
 .sval-agent-chip .sval-agent-chip-select {
   --sval-field-select-block-size: 24px;
-  --sval-field-select-padding-inline: 4px;
-  --sval-field-select-font-size: 12px;
+  --sval-field-select-padding-inline: var(--space-xsmall);
+  --sval-field-select-font-size: var(--settings-small-size);
 
-  margin-inline-start: 6px;
+  margin-inline-start: var(--space-small);
 }
 
 .sval-agent-chip-note {
-  margin-inline-start: 8px;
-  font-size: 12px;
+  margin-inline-start: var(--space-small);
+  font-size: var(--settings-small-size);
   white-space: nowrap;
-}
-
-.sval-pane button.sval-agent-chip-action {
-  margin-inline-start: 8px;
-  font-size: 12px;
-  white-space: nowrap;
-}
-
-.sval-agent-chip-remove .sval-glyph {
-  width: 12px;
-  height: 12px;
-}
-
-.sval-pane button.sval-agent-remove {
-  appearance: none;
-  display: grid;
-  place-items: center;
-  width: 30px;
-  min-width: 0;
-  height: 30px;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  border-radius: 8px;
-  background: transparent;
-  color: var(--sval-ink-muted);
-  cursor: pointer;
-}
-
-.sval-pane button.sval-agent-remove:is(:hover, :hover:active:not(:disabled)) {
-  background: var(--sval-card);
-  color: var(--sval-ink-muted);
-}
-
-.sval-agent-remove .sval-glyph {
-  width: 15px;
-  height: 15px;
-}
-
-.sval-agent-action-cell {
-  display: flex;
 }
 
 .sval-agent-nomatch {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 6px 10px;
+  gap: var(--space-medium);
+  padding: var(--space-small) var(--space-medium);
   color: var(--sval-ink-muted);
   font-size: var(--settings-note-size);
-}
-
-.sval-pane button.sval-link {
-  appearance: none;
-  /* 24px tall, the smallest target WCAG 2.5.8 allows. */
-  min-height: 24px;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  border-radius: 999px;
-  background: none;
-  color: var(--sval-accent);
-  font: inherit;
-  font-size: var(--settings-note-size);
-  font-weight: 600;
-  cursor: pointer;
-
-  &:hover:active:not(:disabled) {
-    background: none;
-    color: var(--sval-accent);
-  }
 }
 
 .sval-pane button.sval-agent-more {
   align-self: flex-start;
   height: 30px;
-  padding: 0 10px;
-  border-radius: 8px;
+  padding: 0 var(--space-medium);
+  border-radius: var(--border-radius-medium);
 }
 
 .sval-pane button.sval-agent-more:hover {
@@ -2279,7 +1679,7 @@ sval-select.sval-agent-tool-site {
 dialog:has(sval-dialog) {
   box-sizing: border-box;
   max-width: calc(100vw - 32px);
-  margin: 56px auto auto;
+  margin: calc(var(--space-xxlarge) + var(--space-xlarge)) auto auto;
   padding: 0;
   border: none;
   background: transparent;
@@ -2296,74 +1696,29 @@ dialog:has(sval-dialog)::backdrop {
   background: var(--sval-modal-dim);
 }
 
-/* Firefox's dialogs (`SubDialog`) are cards in Sval's dialog frame, as in a
-   browser window's box, whose template has no title bar and no frame
-   margin. `SvalDialogBox.fitFrame` gives the box the card's fill, corners
-   and shadow, so the card must fill it: a title bar or a
-   margin left in the box shows the page through. */
-@media not ((forced-colors) or (prefers-contrast)) {
-  .dialogBox {
-    border: none;
-  }
-
-  /* `gSubDialog.open` makes a box resizable by default, where a window's
-     box opens with `resizable=no` (`gDialogBox._open`). */
-  .dialogBox[resizable="true"] {
-    resize: none;
-  }
-
-  .dialogTitleBar {
-    display: none;
-  }
-
-  .dialogFrame {
-    margin: 0;
-  }
-
-  .dialogOverlay[topmost="true"] {
-    background-color: var(--sval-modal-dim);
-  }
-}
-
-/* Unpair's "Delete its Workspaces" row. */
-#sval-unpair-workspaces {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  font-size: 15px;
-
-  &[hidden] {
-    display: none;
-  }
-}
-
 /* The SMB dialog's fields, one column the width of the dialog. */
-.sval-pane .sval-smb-fields {
+dialog .sval-smb-fields {
   display: flex;
   flex-direction: column;
 
-  > .sval-step-label {
-    margin-block: 14px 6px;
+  > .sval-field-label {
+    margin-block: var(--space-large) var(--space-small);
 
     &:first-child {
       margin-block-start: 0;
     }
   }
-}
 
-.sval-pane .sval-smb-note {
-  margin-block-start: 20px;
-
-  &[hidden] {
-    display: none;
+  > .sval-notice {
+    margin-block-start: var(--space-xlarge);
   }
 }
 
 .sval-pane .sval-storage-working {
   display: flex;
   align-items: center;
-  gap: 10px;
-  margin: 12px 0 0;
+  gap: var(--space-medium);
+  margin: var(--space-medium) 0 0;
   color: var(--sval-ink);
   font-size: var(--settings-note-size);
 
@@ -2376,37 +1731,37 @@ dialog:has(sval-dialog)::backdrop {
    run. */
 .sval-pane sval-button:has(> .sval-button-brand) {
   --sval-button-display: inline-flex;
-  --sval-button-gap: 8px;
+  --sval-button-gap: var(--space-small);
 }
 
-.sval-pane .sval-choice-title:has(> .sval-button-brand) {
+:is(.sval-pane, dialog) .sval-choice-title:has(> .sval-button-brand) {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-small);
 }
 
-.sval-pane .sval-button-brand {
+:is(.sval-pane, dialog) .sval-button-brand {
   width: 16px;
   height: 16px;
 }
 
 /* The Dropbox folder browser: where it is, then the folders there, one per
    row. */
-.sval-pane .sval-dropbox-browser {
+dialog .sval-dropbox-browser {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: var(--space-medium);
   min-width: min(420px, 80vw);
 }
 
-.sval-pane .sval-dropbox-where {
+dialog .sval-dropbox-where {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: var(--space-medium);
   min-width: 0;
 }
 
-.sval-pane .sval-dropbox-place {
+dialog .sval-dropbox-place {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -2414,49 +1769,13 @@ dialog:has(sval-dialog)::backdrop {
   color: var(--sval-ink-muted);
 }
 
-.sval-pane .sval-dropbox-folders {
-  margin: 0;
-  padding: 4px;
-  list-style: none;
+dialog .sval-dropbox-folders {
   height: 240px;
   overflow-y: auto;
   border: 1px solid var(--sval-border);
-  border-radius: 8px;
-}
+  border-radius: var(--border-radius-medium);
 
-.sval-pane .sval-dropbox-folder {
-  appearance: none;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  box-sizing: border-box;
-  width: 100%;
-  min-height: 32px;
-  padding: 0 10px;
-  border: none;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--sval-ink);
-  font: inherit;
-  text-align: start;
-  cursor: pointer;
-
-  &:hover {
-    background: var(--sval-hover-tint);
-  }
-
-  > .sval-icon {
-    width: 16px;
-    height: 16px;
-  }
-}
-
-.sval-pane .sval-dropbox-status {
-  margin: 0;
-  color: var(--sval-ink-muted);
-  font-size: var(--settings-small-size);
-
-  &:empty {
+  &[hidden] {
     display: none;
   }
 }
@@ -2468,208 +1787,7 @@ dialog:has(sval-dialog)::backdrop {
   }
 }
 
-/* Protections: the fingerprinting card. */
-
-.sval-fp-card {
-  gap: 14px;
-  padding-block-end: calc(var(--card-padding-block) - 12px);
-}
-
-.sval-fp-strict {
-  display: flex;
-  align-items: flex-start;
-  gap: 16px;
-}
-
-.sval-fp-strict-words {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  gap: 4px;
-  min-width: 0;
-  cursor: pointer;
-}
-
-.sval-fp-strict-title {
-  color: var(--sval-ink);
-  font-size: var(--settings-text-size);
-  font-weight: 600;
-}
-
-.sval-fp-strict-status {
-  color: var(--sval-ink-body);
-  font-size: var(--settings-note-size);
-  line-height: 1.45;
-}
-
-.sval-fp-strict-status[data-state="false"] {
-  color: var(--sval-ink-muted);
-}
-
-.sval-fp-toolbar {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding-block-start: 12px;
-  border-block-start: 1px solid var(--sval-border-subtle);
-  font-size: var(--settings-note-size);
-}
-
-.sval-fp-toolbar label {
-  cursor: pointer;
-}
-
-.sval-fp-spacer {
-  flex: 1;
-}
-
-.sval-fp-group {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding: 12px 0;
-  border-block-start: 1px solid var(--sval-border-subtle);
-}
-
-.sval-card .sval-fp-group h3 {
-  font-size: var(--settings-text-size);
-  font-weight: 600;
-}
-
-.sval-pane button.sval-fp-group-toggle {
-  appearance: none;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin: -4px -8px;
-  padding: 6px 8px;
-  border: 0;
-  border-radius: 10px;
-  background: transparent;
-  color: var(--sval-ink-body);
-  font: inherit;
-  font-size: var(--settings-text-size);
-  text-align: start;
-  cursor: pointer;
-}
-
-.sval-pane button.sval-fp-group-toggle:is(:hover, :hover:active:not(:disabled)) {
-  background: var(--sval-card-hover);
-  color: var(--sval-ink-body);
-}
-
-.sval-fp-group-toggle[aria-expanded="true"] .sval-agent-chevron {
-  transform: rotate(180deg);
-}
-
-.sval-fp-group-name {
-  color: var(--sval-ink);
-  font-size: var(--settings-text-size);
-  font-weight: 600;
-}
-
-.sval-fp-group-summary {
-  flex: 1;
-  color: var(--sval-ink-muted);
-  font-size: var(--settings-note-size);
-}
-
-.sval-fp-row,
-.sval-fp-item {
-  display: flex;
-  align-items: flex-start;
-  gap: 16px;
-}
-
-.sval-fp-words {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-
-.sval-fp-label {
-  color: var(--sval-ink-body);
-  font-size: var(--settings-text-size);
-}
-
-.sval-pane sval-select.sval-fp-select {
-  --sval-field-select-height: 32px;
-
-  flex: none;
-  width: 180px;
-}
-
-.sval-fp-advanced {
-  display: flex;
-  flex-direction: column;
-  padding: 4px 14px;
-  border: 1px solid var(--sval-border-subtle);
-  border-radius: 12px;
-  background: var(--sval-sunken);
-}
-
-.sval-fp-item {
-  padding: 10px 0;
-}
-
-.sval-fp-item + .sval-fp-item {
-  border-block-start: 1px solid var(--sval-border-subtle);
-}
-
-.sval-fp-item .sval-fp-label {
-  color: var(--sval-ink);
-}
-
-.sval-fp-item-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 8px;
-}
-
-.sval-fp-changed {
-  color: var(--sval-ink-muted);
-  font-size: var(--settings-small-size);
-}
-
-.sval-fp-note {
-  display: flex;
-  align-items: flex-start;
-  gap: 6px;
-}
-
-.sval-fp-note[data-warn="true"] {
-  color: var(--sval-ink-body);
-}
-
-.sval-glyph.sval-fp-warn {
-  margin-block-start: 2px;
-  fill: var(--sval-security);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .sval-pane *,
-  .sval-pane *::before {
-    transition: none !important;
-    animation: none !important;
-  }
-}
-
 /* ---------------------------------------------------------------- sites */
-
-/* The filter beside the search, with its visible label. */
-.sval-sites-filter {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.sval-sites-filter-label {
-  color: var(--sval-ink-muted);
-  font-size: var(--settings-note-size);
-}
 
 /* How many rows match, while the list is narrowed. The status line stays in
    the page, empty, so a screen reader speaks each change. */
@@ -2677,7 +1795,7 @@ dialog:has(sval-dialog)::backdrop {
   margin: 0;
 
   &:not(:empty) {
-    margin-block: 8px 0;
+    margin-block: var(--space-small) 0;
   }
 }
 
@@ -2713,7 +1831,7 @@ dialog:has(sval-dialog)::backdrop {
 .sval-sites-hidden-row {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: var(--space-medium);
   box-sizing: border-box;
   align-self: stretch;
   min-height: 44px;
@@ -2750,8 +1868,8 @@ dialog:has(sval-dialog)::backdrop {
 .sval-sites-hidden-open {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  margin-top: 6px;
+  gap: var(--space-small);
+  margin-top: var(--space-small);
 }
 
 .sval-sites-hidden-open .sval-glyph {
@@ -2759,79 +1877,12 @@ dialog:has(sval-dialog)::backdrop {
   height: 13px;
 }
 
-.sval-address-pin {
-  gap: 12px;
-}
-
-/* The site menu's pin button (`sval-protection.css`, `.sval-site-pin`), so
-   pinning looks the same wherever it is done. Under `:root`, so each state
-   here outranks the in-content sheet's rule for a native button in it
-   (`common-shared.css`). */
-:root .sval-address-pin-button {
-  --sval-pin-ink: var(--sval-ink);
-  --sval-pin-hover: var(--sval-border);
-  appearance: none;
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 32px;
-  min-width: 0;
-  height: 32px;
-  min-height: 0;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  border-radius: 999px;
-  background: transparent;
-  color: var(--sval-pin-ink);
-
-  & > .sval-glyph {
-    width: 16px;
-    height: 16px;
-  }
-
-  &[aria-pressed="true"] {
-    --sval-pin-ink: var(--sval-page);
-    --sval-pin-hover: color-mix(in srgb, var(--sval-ink) 86%, var(--sval-page));
-    background-color: var(--sval-ink);
-
-    & > .sval-glyph {
-      --sval-glyph-icon: var(--sval-icon-pinned);
-    }
-  }
-
-  &:is(:hover, :hover:active):not(:disabled) {
-    background-color: var(--sval-pin-hover);
-    color: var(--sval-pin-ink);
-  }
-
-  &:focus-visible {
-    outline: 2px solid var(--sval-focus);
-    outline-offset: 2px;
-  }
-
-  @media (forced-colors) {
-    --sval-pin-ink: ButtonText;
-
-    &[aria-pressed="true"] {
-      --sval-pin-ink: HighlightText;
-      background-color: Highlight;
-    }
-  }
-}
-
-/* A site's fingerprinting exceptions, on its page, in the fingerprinting
-   card's advanced box. */
-.sval-sites-exceptions-box {
-  margin: 2px 10px 8px;
-}
-
 /* Ad and tracker blocking: the level, the lists, the allowed domains. */
 
 .sval-blocking-level {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--space-small);
   min-width: 0;
   margin: 0;
   padding: 0;
@@ -2841,19 +1892,19 @@ dialog:has(sval-dialog)::backdrop {
 .sval-blocking-section {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: var(--space-medium);
 }
 
 #sval-allowed,
 #sval-my-filters {
-  padding-block-start: 16px;
+  padding-block-start: var(--space-large);
   border-block-start: 1px solid var(--sval-border-subtle);
 }
 
 .sval-blocking-head {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--space-medium);
 }
 
 .sval-card .sval-blocking-head h3 {
@@ -2868,12 +1919,7 @@ dialog:has(sval-dialog)::backdrop {
 
 .sval-card .sval-blocking-category {
   margin: 0;
-  padding: 10px 0 4px;
-  color: var(--sval-ink-muted);
-  font-size: var(--settings-small-size);
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  padding: var(--space-medium) 0 var(--space-xsmall);
 }
 
 .sval-blocking-source {
@@ -2882,36 +1928,48 @@ dialog:has(sval-dialog)::backdrop {
   white-space: nowrap;
 }
 
-.sval-blocking-on {
-  display: flex;
-  justify-content: center;
-  width: 40px;
-  color: var(--sval-fixed);
-}
-
-.sval-blocking-on .sval-glyph {
-  width: 16px;
-  height: 16px;
-}
-
 .sval-blocking-trouble {
   display: flex;
   align-items: flex-start;
-  gap: 6px;
-  color: var(--sval-problem);
+  gap: var(--space-small);
+  color: var(--settings-danger);
   font-size: var(--settings-note-size);
-  line-height: 1.4;
+  line-height: var(--settings-line-height);
 }
 
 .sval-blocking-trouble .sval-glyph {
-  margin-block-start: 2px;
+  margin-block-start: var(--space-xxsmall);
 }
 
 .sval-blocking-ro {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px 10px;
+  gap: var(--space-small) var(--space-medium);
+}
+
+/* A list's row in the blocking section: its name and what it says about
+   itself, beside its switch. */
+.sval-blocking-words {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-xxsmall);
+  min-width: 0;
+}
+
+.sval-blocking-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-xsmall) var(--space-small);
+  color: var(--sval-ink);
+  font-size: var(--settings-text-size);
+}
+
+/* A list's Add, at the end of its heading's row. */
+.sval-blocking-head > sval-button {
+  margin-inline-start: auto;
 }
 
 /* Keyboard shortcuts: one card per group, a row per shortcut. */
@@ -2924,8 +1982,8 @@ dialog:has(sval-dialog)::backdrop {
 .sval-keys-switches:not([hidden]) {
   display: flex;
   flex-direction: column;
-  gap: 16px;
-  margin-block-end: 16px;
+  gap: var(--space-large);
+  margin-block-end: var(--space-large);
 }
 
 .sval-keys-table {
@@ -2934,7 +1992,7 @@ dialog:has(sval-dialog)::backdrop {
 }
 
 .sval-keys-row > * {
-  padding: 8px 0;
+  padding: var(--space-small) 0;
   border-top: 1px solid var(--sval-border);
   vertical-align: middle;
 }
@@ -2950,7 +2008,7 @@ dialog:has(sval-dialog)::backdrop {
 }
 
 .sval-keys-shortcut {
-  padding-inline: 16px;
+  padding-inline: var(--space-large);
   font-variant-numeric: tabular-nums;
 }
 
@@ -2963,11 +2021,75 @@ dialog:has(sval-dialog)::backdrop {
 .sval-keys-buttons {
   display: flex;
   justify-content: flex-end;
-  gap: 8px;
+  gap: var(--space-small);
 }
 
 .sval-keys-foot {
-  margin-block-start: 16px;
+  margin-block-start: var(--space-large);
+}
+
+/* A card too narrow for a shortcut's three cells side by side puts the
+   shortcut under its name, with the buttons beside both. */
+.sval-keys-group {
+  container-type: inline-size;
+}
+
+@container (width < 440px) {
+  .sval-keys-table,
+  .sval-keys-table > :is(thead, tbody),
+  .sval-keys-table > thead > tr {
+    display: block;
+  }
+
+  .sval-keys-buttons {
+    flex-wrap: wrap;
+  }
+
+  .sval-keys-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) fit-content(50%);
+    column-gap: var(--space-medium);
+    align-items: center;
+    border-top: 1px solid var(--sval-border);
+
+    &:first-child {
+      border-top: none;
+    }
+
+    > * {
+      border-top: none;
+    }
+
+    > th {
+      grid-area: 1 / 1;
+      padding-block-end: 0;
+    }
+
+    > .sval-keys-shortcut {
+      grid-area: 2 / 1;
+      padding-block-start: var(--space-xxsmall);
+      padding-inline: 0;
+    }
+
+    > .sval-keys-actions {
+      grid-area: 1 / 2 / 3;
+    }
+  }
+}
+
+@container (width < 260px) {
+  .sval-keys-row {
+    grid-template-columns: minmax(0, 1fr);
+
+    > .sval-keys-actions {
+      grid-area: 3 / 1;
+      padding-block-start: var(--space-xsmall);
+    }
+  }
+
+  .sval-keys-buttons {
+    justify-content: flex-start;
+  }
 }
 
 /* Links (link routing spec §7): the Peek, the Quick Peek and the rules. */
@@ -2976,76 +2098,31 @@ dialog:has(sval-dialog)::backdrop {
   --sval-glyph-icon: var(--sval-icon-links);
 }
 
-.sval-glyph-grip-vertical {
-  --sval-glyph-icon: var(--sval-icon-drag);
-}
-
-.sval-glyph-pencil {
-  --sval-glyph-icon: var(--sval-icon-edit);
-}
-
-.sval-glyph-forward {
-  --sval-glyph-icon: var(--sval-icon-forward);
-}
-
 .sval-glyph-folder-sync {
   --sval-glyph-icon: var(--sval-icon-folder-sync);
 }
 
-.sval-links-row {
-  align-items: flex-start;
-}
-
-.sval-links-label {
-  color: var(--sval-ink-body);
-  font-size: var(--settings-text-size);
-}
-
-.sval-links-idle {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  padding-block-start: 12px;
-  border-block-start: 1px solid var(--sval-border-subtle);
-}
-
-.sval-links-off {
-  opacity: 0.45;
-}
-
 .sval-pane .sval-links-add {
   --sval-button-display: inline-flex;
-  --sval-button-gap: 6px;
-  --sval-button-padding-inline-start: 10px;
+  --sval-button-gap: var(--space-small);
+  --sval-button-padding-inline-start: var(--space-medium);
 }
 
-.sval-links-sync {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-
-  > .sval-glyph {
-    margin-block-start: 2px;
-  }
-}
-
-/* The design's columns where the card has room for them; in Settings'
+/* The design's columns where the list has room for them; in Settings'
    narrower card each row takes two lines, its workspace under what it
-   matches. */
-.sval-links-table {
+   matches. The row's controls are `sval-row`'s, laid out in its row. */
+.sval-links-rules {
   container-type: inline-size;
 }
 
 .sval-links-rule {
-  display: grid;
-  grid-template-columns: 24px 20px 116px minmax(0, 1fr) 210px 64px;
-  grid-template-areas: "grip number kind value workspace actions";
-  align-items: center;
-  gap: 10px;
-  box-sizing: border-box;
-  min-height: 44px;
-  padding: 6px 10px 6px 4px;
-  border-radius: 10px;
+  &::part(row) {
+    display: grid;
+    grid-template-columns: 30px 20px 116px minmax(0, 1fr) 210px auto auto;
+    grid-template-areas: "grip number kind value workspace edit remove";
+    align-items: center;
+    gap: var(--space-medium);
+  }
 
   > :nth-child(1) {
     grid-area: grip;
@@ -3068,30 +2145,25 @@ dialog:has(sval-dialog)::backdrop {
   }
 
   > :nth-child(6) {
-    grid-area: actions;
+    grid-area: edit;
+  }
+
+  > :nth-child(7) {
+    grid-area: remove;
   }
 }
 
 @container (max-width: 700px) {
-  .sval-links-rule {
-    grid-template-columns: 24px 20px 116px minmax(0, 1fr) 64px;
+  .sval-links-rule::part(row) {
+    grid-template-columns: 30px 20px 116px minmax(0, 1fr) auto auto;
     grid-template-areas:
-      "grip number kind value actions"
-      ". . workspace workspace .";
-    row-gap: 4px;
-  }
-
-  .sval-links-rule.sval-agent-rule-head > :nth-child(5) {
-    display: none;
+      "grip number kind value edit remove"
+      ". . workspace workspace . .";
+    row-gap: var(--space-xsmall);
   }
 }
 
-.sval-links-rule.sval-agent-rule-head {
-  min-height: 0;
-  padding: 0 10px 4px 4px;
-}
-
-.sval-links-rule:hover:not(.sval-agent-rule-head) {
+.sval-links-rule:hover {
   background: var(--sval-card-hover);
 }
 
@@ -3111,55 +2183,37 @@ dialog:has(sval-dialog)::backdrop {
   opacity: 0.4;
 }
 
-.sval-pane button.sval-links-grip {
-  appearance: none;
-  display: grid;
-  place-items: center;
-  width: 24px;
-  height: 30px;
-  min-width: 0;
-  min-height: 0;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--sval-ink-muted);
+.sval-links-grip {
   cursor: grab;
-
-  &:hover:active:not(:disabled) {
-    background: transparent;
-    color: var(--sval-ink-muted);
-  }
 }
 
 .sval-links-number {
   color: var(--sval-ink-muted);
   font-family: var(--sval-mono);
-  font-size: 13px;
+  font-size: var(--settings-note-size);
   font-weight: 600;
   text-align: end;
 }
 
 .sval-links-kind {
   color: var(--sval-ink-body);
-  font-size: 13px;
+  font-size: var(--settings-note-size);
 }
 
 .sval-links-value {
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: var(--space-xsmall);
   min-width: 0;
 }
 
 .sval-links-mark {
   display: flex;
   align-items: flex-start;
-  gap: 6px;
+  gap: var(--space-small);
   color: var(--sval-ink-body);
   font-size: 12.5px;
-  line-height: 1.35;
+  line-height: var(--settings-line-height);
   cursor: default;
 
   > .sval-glyph {
@@ -3178,7 +2232,7 @@ dialog:has(sval-dialog)::backdrop {
 .sval-links-workspace {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-small);
   min-width: 0;
 }
 
@@ -3186,7 +2240,7 @@ dialog:has(sval-dialog)::backdrop {
   min-width: 0;
   overflow: hidden;
   color: var(--sval-ink);
-  font-size: 13px;
+  font-size: var(--settings-note-size);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -3232,19 +2286,19 @@ dialog:has(sval-dialog)::backdrop {
   box-sizing: border-box;
   width: 20px;
   height: 20px;
-  border: 1.5px dashed var(--sval-problem);
+  border: 1.5px dashed var(--settings-danger);
   border-radius: 4px;
 }
 
 .sval-links-none-title {
-  color: var(--sval-problem);
-  font-size: 13px;
+  color: var(--settings-danger);
+  font-size: var(--settings-note-size);
   font-weight: 600;
 }
 
-.sval-links-none .sval-agents-note {
+.sval-links-none .sval-note {
   font-size: var(--settings-note-size);
-  line-height: 1.35;
+  line-height: var(--settings-line-height);
 }
 
 /* A rule a rule above always matches first. */
@@ -3260,47 +2314,16 @@ dialog:has(sval-dialog)::backdrop {
   }
 }
 
-.sval-links-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 4px;
-}
-
-.sval-links-adding {
-  margin-block: 2px;
-}
-
 .sval-pane sval-select.sval-links-workspace-select {
   width: 200px;
 }
 
-.sval-links-arrow {
-  color: var(--sval-ink-muted);
-}
+/* A site's page (site page design, "Page layout"), and an extension's and
+   an agent's in its form. While a page of a category's shows, its script
+   sets the category's `data-sub-page`, and every other section of the
+   category is hidden, its Advanced included. A search shows every match. */
 
-.sval-links-warning {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  color: var(--sval-ink-body);
-  font-size: 13px;
-  line-height: 1.4;
-
-  &:empty {
-    display: none;
-  }
-
-  > .sval-glyph {
-    margin-block-start: 2px;
-    color: var(--sval-security);
-  }
-}
-
-/* A site's page (site page design, "Page layout"), and an extension's in its
-   form. While one shows, its pane's own contents are hidden; dialogs stay,
-   since the page opens them. */
-
-.sval-settings[data-site-page] > :not(.sval-site-page, dialog) {
+#sval-settings-panes:not([data-searching]) > .sval-settings-pane[data-sub-page] > .sval-settings-sections > :not(:has(> .sval-site-page:not([hidden]))) {
   display: none;
 }
 
@@ -3308,100 +2331,6 @@ dialog:has(sval-dialog)::backdrop {
   display: flex;
   flex-direction: column;
   gap: var(--space-xlarge);
-}
-
-.sval-site-nav,
-.sval-site-head,
-.sval-site-crumbs {
-  display: flex;
-  align-items: center;
-  min-width: 0;
-}
-
-.sval-site-nav {
-  gap: 12px;
-}
-
-.sval-site-crumbs {
-  gap: 6px;
-  color: var(--sval-ink-muted);
-  font-size: 13px;
-
-  > a {
-    color: var(--sval-ink-muted);
-    text-decoration: none;
-  }
-
-  > a:is(:hover, :focus-visible) {
-    color: var(--sval-accent);
-    text-decoration: underline;
-    text-underline-offset: 3px;
-  }
-}
-
-.sval-pane button.sval-site-back {
-  appearance: none;
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  box-sizing: border-box;
-  width: 32px;
-  min-width: 32px;
-  height: 32px;
-  min-height: 32px;
-  margin: 0;
-  padding: 0;
-  border: 1px solid var(--sval-border);
-  border-radius: 50%;
-  background: none;
-  color: var(--sval-ink);
-
-  &:hover,
-  &:hover:active:not(:disabled) {
-    border-color: var(--sval-border);
-    background: var(--sval-card-hover);
-    color: var(--sval-ink);
-  }
-
-  > .sval-glyph {
-    width: 16px;
-    height: 16px;
-  }
-}
-
-.sval-site-head {
-  gap: 14px;
-}
-
-.sval-site-icon {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  box-sizing: border-box;
-  width: 44px;
-  height: 44px;
-  border: 1px solid var(--sval-border-subtle);
-  border-radius: 12px;
-  background: var(--sval-card-hover);
-  color: var(--sval-ink-muted);
-
-  > img,
-  > .sval-glyph {
-    width: 22px;
-    height: 22px;
-  }
-}
-
-.sval-pane h1.sval-site-title {
-  overflow: hidden;
-  min-width: 0;
-  color: var(--sval-ink);
-  font-size: var(--sval-heading-size);
-  font-weight: var(--sval-heading-weight);
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .sval-pane moz-button.sval-site-more {
@@ -3413,7 +2342,7 @@ dialog:has(sval-dialog)::backdrop {
 .sval-site-scope:not([hidden]) {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: var(--space-medium);
   max-width: 820px;
 }
 
@@ -3421,7 +2350,7 @@ dialog:has(sval-dialog)::backdrop {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px 12px;
+  gap: var(--space-small) var(--space-medium);
 }
 
 .sval-site-scope-label {
@@ -3444,39 +2373,29 @@ dialog:has(sval-dialog)::backdrop {
 .sval-site-whole {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--space-xsmall);
   max-width: 820px;
-  padding-block-start: 8px;
+  padding-block-start: var(--space-small);
   border-block-start: 1px solid var(--sval-border);
 }
 
 .sval-pane h2.sval-site-whole-title {
-  margin: 8px 0 0;
-  color: var(--sval-ink-muted);
-  font-size: var(--settings-small-size);
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  margin: var(--space-small) 0 0;
 }
 
 .sval-pane .sval-site-whole-note {
   margin: 0;
   color: var(--sval-ink-body);
-  font-size: 13px;
-  line-height: 1.45;
+  font-size: var(--settings-note-size);
+  line-height: var(--settings-line-height);
 }
 
 .sval-pane .sval-site-hidden-foot {
   margin: 0;
-  padding-block-start: 10px;
+  padding-block-start: var(--space-medium);
   border-block-start: 1px solid var(--sval-border-subtle);
   color: var(--sval-ink-muted);
-  font-size: 13px;
-}
-
-/* At a host's scope, what it inherits reads as a default does. */
-.sval-pane .sval-site-exceptions[data-default] {
-  --sval-button-secondary-ink: var(--sval-ink-muted);
+  font-size: var(--settings-note-size);
 }
 
 .sval-site-row[data-default] .sval-site-row-label {
@@ -3486,25 +2405,6 @@ dialog:has(sval-dialog)::backdrop {
 .sval-site-nothing {
   color: var(--sval-ink-muted);
   font-size: var(--settings-note-size);
-}
-
-.sval-site-note:not([hidden]) {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  max-width: 820px;
-  padding: 14px 18px;
-  border: 1px solid var(--settings-note-border);
-  border-radius: 14px;
-  background: var(--settings-note-bg);
-  color: var(--sval-ink-body);
-  font-size: 13px;
-}
-
-.sval-pane .sval-site-note-title {
-  color: var(--sval-ink);
-  font-size: var(--settings-text-size);
-  font-weight: 600;
 }
 
 .sval-site-cards {
@@ -3524,7 +2424,7 @@ dialog:has(sval-dialog)::backdrop {
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;
-  gap: 2px;
+  gap: var(--space-xxsmall);
   min-width: 0;
 }
 
@@ -3546,9 +2446,14 @@ dialog:has(sval-dialog)::backdrop {
    a permission's row and the media choice's track. */
 sval-permission-default {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
+  gap: var(--space-medium);
   min-height: 40px;
+
+  > .sval-site-select {
+    margin-inline-start: auto;
+  }
 }
 
 #svalSiteMedia {
@@ -3560,19 +2465,18 @@ sval-permission-default {
 
 .sval-default-name {
   flex: 1;
-  min-width: 0;
+  min-width: min(var(--settings-text-min), 100%);
   color: var(--sval-ink);
   font-size: var(--settings-text-size);
   font-weight: 500;
 }
 
 /* The Workspaces an extension is available in (`settings-extensions.js`),
-   as the export dialog lists Workspaces (`import.css`), under the row's
-   words. */
+   under the row's words, with Turn all on and Turn all off above them. */
 .sval-site-row:has(> .sval-ext-workspaces) {
   --sval-row-direction: column;
   --sval-row-align: flex-start;
-  --sval-row-gap: 8px;
+  --sval-row-gap: var(--space-small);
 }
 
 .sval-ext-workspaces {
@@ -3589,7 +2493,7 @@ sval-permission-default {
 .sval-im-windows {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--space-small);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -3598,7 +2502,7 @@ sval-permission-default {
 .sval-im-check {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-small);
   color: var(--sval-ink);
   font-size: 14px;
   cursor: pointer;
@@ -3607,14 +2511,8 @@ sval-permission-default {
 .sval-im-emoji {
   flex: none;
   width: 20px;
-  font-size: 15px;
+  font-size: var(--settings-text-size);
   text-align: center;
-}
-
-/* A select Firefox's `setting-group` draws for Sval's settings is as wide
-   as the group's own selects. */
-setting-control > sval-select {
-  --sval-field-select-width: 300px;
 }
 
 /* A site's choice in a row of its page and in Sites' defaults: a compact
@@ -3623,41 +2521,34 @@ setting-control > sval-select {
   flex: none;
   --sval-field-select-width: auto;
   --sval-field-select-height: 28px;
-  --sval-field-select-padding-inline: 12px;
+  --sval-field-select-padding-inline: var(--space-medium);
   --sval-field-select-radius: 999px;
   --sval-field-select-fill: color-mix(in srgb, var(--sval-ink) 10%, transparent);
-  --sval-field-select-font-size: 13px;
+  --sval-field-select-font-size: var(--settings-note-size);
   --sval-field-select-font-weight: 600;
 }
 
 .sval-site-value {
   flex: none;
   color: var(--sval-ink);
-  font-size: 13px;
+  font-size: var(--settings-note-size);
   font-weight: 600;
-}
-
-.sval-pane .sval-site-exceptions {
-  --sval-button-gap: 6px;
-  flex: none;
-
-  &[data-none="true"] {
-    --sval-button-secondary-ink: var(--sval-ink-muted);
-  }
-
-  > .sval-glyph {
-    transition: transform var(--sval-dur) var(--sval-ease);
-  }
-
-  &[aria-expanded="true"] > .sval-glyph {
-    transform: rotate(90deg);
-  }
 }
 
 .sval-site-card-head {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: var(--space-xxsmall);
+}
+
+/* The fingerprinting exceptions' heading, over their switches, set off from
+   the row above it as two rows are. */
+.sval-site-exceptions-head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xxsmall);
+  padding-block-start: var(--space-medium);
+  border-block-start: 1px solid var(--sval-border-subtle);
 }
 
 .sval-site-data-head {
@@ -3665,33 +2556,23 @@ setting-control > sval-select {
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 8px 16px;
+  gap: var(--space-small) var(--space-large);
 }
 
 /* Clear everywhere, under the jars' rows. */
 .sval-site-data-foot {
   display: flex;
   justify-content: flex-end;
-  margin-block-start: 12px;
+  margin-block-start: var(--space-medium);
 }
 
 .sval-pane .sval-site-data-everywhere {
   --sval-button-height: 32px;
-  --sval-button-soft-disabled-opacity: 0.45;
   flex: none;
 }
 
-.sval-site-data-head .sval-site-card-count {
-  font-variant-numeric: tabular-nums;
-}
-
-:is(.sval-site-card-head, .sval-site-data-head) + .sval-site-row {
-  margin-block-start: 12px;
-}
-
-.sval-site-card-count {
-  color: var(--sval-ink-muted);
-  font-weight: 500;
+:is(.sval-site-card-head, .sval-site-data-head, .sval-site-exceptions-head) + .sval-site-row {
+  margin-block-start: var(--space-medium);
 }
 
 .sval-site-perm-icon {
@@ -3712,12 +2593,12 @@ setting-control > sval-select {
   display: flex;
   flex: none;
   align-items: center;
-  gap: 12px;
+  gap: var(--space-medium);
 }
 
 .sval-site-data-size {
   color: var(--sval-ink-body);
-  font-size: 13px;
+  font-size: var(--settings-note-size);
   font-variant-numeric: tabular-nums;
 }
 
@@ -3730,7 +2611,7 @@ setting-control > sval-select {
 .sval-site-data-failed {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-small);
   color: var(--settings-warn);
   font-weight: 600;
 
@@ -3744,8 +2625,8 @@ setting-control > sval-select {
 .sval-site-data-status {
   display: flex;
   align-items: center;
-  gap: 8px;
-  margin: 12px 0 0;
+  gap: var(--space-small);
+  margin: var(--space-medium) 0 0;
   color: var(--sval-ink);
   font-size: var(--settings-note-size);
   font-weight: 500;
@@ -3774,54 +2655,29 @@ setting-control > sval-select {
   }
 }
 
-#sval-blocking-dialog[data-confirm="clear-everywhere"] > sval-dialog {
+.sval-forget-group + .sval-forget-group {
+  margin-block-start: var(--space-medium);
+  border-block-start: 1px solid var(--sval-border-subtle);
+}
+
+dialog.sval-confirm[data-state="clear-everywhere"] > sval-dialog {
   --sval-dialog-width: 420px;
 }
 
-#sval-blocking-dialog[data-confirm="forget"] > sval-dialog {
+dialog.sval-confirm[data-state="forget"] > sval-dialog {
   --sval-dialog-width: 440px;
-}
-
-/* What 8a lists and 8b keeps, under the confirm's body. */
-#sval-blocking-dialog-more:not([hidden]) {
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
-}
-
-.sval-forget-well {
-  padding: 4px 14px;
-  border: 1px solid var(--sval-border-subtle);
-  border-radius: 14px;
-  background: var(--sval-sunken);
-}
-
-.sval-forget-group + .sval-forget-group {
-  margin-block-start: 12px;
-  border-block-start: 1px solid var(--sval-border-subtle);
 }
 
 .sval-pane .sval-forget-subhead {
   margin: 0;
-  padding: 8px 0 4px;
-  color: var(--sval-ink-muted);
-  font-size: var(--settings-small-size);
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-}
-
-.sval-forget-rows {
-  margin: 0;
-  padding: 0;
-  list-style: none;
+  padding: var(--space-small) 0 var(--space-xsmall);
 }
 
 .sval-forget-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: var(--space-medium);
   min-height: 32px;
   color: var(--sval-ink-body);
   font-size: 13.5px;
@@ -3845,19 +2701,15 @@ setting-control > sval-select {
 .sval-pane .sval-forget-foot {
   margin: 0;
   color: var(--sval-ink-muted);
-  font-size: 13px;
-}
-
-.sval-pane sval-button[type="danger"] {
-  --sval-button-soft-disabled-opacity: 0.45;
+  font-size: var(--settings-note-size);
 }
 
 .sval-pane .sval-reset-keep {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-small);
   margin: 0;
-  padding: 12px 14px;
+  padding: var(--space-medium) var(--space-large);
   border: 1px solid var(--sval-border-subtle);
   border-radius: 14px;
   background: var(--sval-sunken);
@@ -3878,10 +2730,9 @@ setting-control > sval-select {
 
 .sval-pane .sval-site-forget {
   --sval-button-height: 36px;
-  --sval-button-gap: 6px;
+  --sval-button-gap: var(--space-small);
   --sval-button-secondary-border: var(--danger-outline-border);
   --sval-button-secondary-ink: var(--danger-outline-ink);
-  --sval-button-soft-disabled-opacity: 0.45;
   flex: none;
 
   > .sval-glyph {
@@ -3890,57 +2741,10 @@ setting-control > sval-select {
   }
 }
 
-/* A site with nothing to forget, whose Forget is disabled. */
-.sval-site-forget-none .sval-site-forget {
-  --sval-button-disabled-opacity: 0.45;
-}
-
-/* What a Forget left, above the cards. */
-.sval-site-alert:not([hidden]) {
-  display: flex;
-  align-items: flex-start;
-  gap: 12px;
-  max-width: 820px;
-  padding: 14px 18px;
-  border: 1px solid var(--settings-warn-border);
-  border-radius: 14px;
-  background: var(--settings-warn-bg);
-  color: var(--sval-ink-body);
-  font-size: 13px;
-
-  > .sval-glyph {
-    width: 16px;
-    height: 16px;
-    margin-block-start: 1px;
-    color: var(--settings-warn);
-  }
-}
-
-.sval-site-alert-words {
-  display: flex;
-  flex: 1 1 auto;
-  flex-direction: column;
-  gap: 6px;
-  min-width: 0;
-}
-
-.sval-pane .sval-site-alert-title {
-  margin: 0;
-  color: var(--settings-warn);
-  font-size: var(--settings-text-size);
-  font-weight: 600;
-}
-
-.sval-site-alert-lines {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
 .sval-site-alert-line {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px 10px;
+  gap: var(--space-xsmall) var(--space-medium);
 
   > :first-child {
     color: var(--sval-ink);
@@ -3955,7 +2759,7 @@ setting-control > sval-select {
 :is(.sval-site-perm-name, .sval-site-data-name, .sval-site-named) {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-small);
   min-width: 0;
 }
 
@@ -3964,12 +2768,12 @@ setting-control > sval-select {
   overflow: hidden;
   box-sizing: border-box;
   height: 20px;
-  padding: 0 7px;
+  padding: 0 var(--space-small);
   border: 1px solid var(--sval-border);
   border-radius: 6px;
   color: var(--sval-ink-muted);
   font-family: var(--sval-mono);
-  font-size: 12px;
+  font-size: var(--settings-small-size);
   font-weight: 500;
   line-height: 18px;
   text-overflow: ellipsis;
@@ -3979,7 +2783,7 @@ setting-control > sval-select {
 .sval-site-hidden-list {
   display: flex;
   flex-direction: column;
-  margin-block-start: 8px;
+  margin-block-start: var(--space-small);
 }
 
 /* The site menu's glyphs are drawn for a mask, in black, so they take the
@@ -4042,7 +2846,7 @@ setting-control > sval-select {
   .sval-site-row:not(:has(> .sval-site-select)) {
     --sval-row-direction: column;
     --sval-row-align: flex-start;
-    --sval-row-gap: 8px;
+    --sval-row-gap: var(--space-small);
   }
 
   .sval-site-row-sub {
@@ -4054,7 +2858,7 @@ setting-control > sval-select {
 .sval-sites-link {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--space-xsmall);
   min-width: 0;
   color: var(--sval-ink);
   font-size: var(--settings-text-size);
@@ -4135,17 +2939,15 @@ setting-control > sval-select {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px 16px;
-  padding-block-start: 12px;
+  gap: var(--space-small) var(--space-large);
+  padding-block-start: var(--space-medium);
   border-block-start: 1px solid var(--sval-border-subtle);
 }
 
 .sval-extension-permissions {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  margin: 12px 0 0;
-  padding-inline-start: 20px;
+  --sval-list-gap: var(--space-small);
+
+  margin: var(--space-medium) 0 0;
   color: var(--sval-ink-body);
   font-size: var(--settings-note-size);
 }
@@ -4153,7 +2955,7 @@ setting-control > sval-select {
 .sval-keys-extensions:not([hidden]) {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: var(--space-large);
 }
 
 /* An extension's card in Keyboard shortcuts: its name, and the button to
@@ -4163,7 +2965,7 @@ setting-control > sval-select {
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 8px 16px;
+  gap: var(--space-small) var(--space-large);
 }
 
 /* An extension's facts under its description: each name over its value,
@@ -4171,13 +2973,13 @@ setting-control > sval-select {
 .sval-extension-facts:not([hidden]) {
   display: flex;
   flex-wrap: wrap;
-  gap: 12px 32px;
+  gap: var(--space-medium) var(--space-xxlarge);
   margin: 0;
 
   > .sval-extension-fact {
     display: flex;
     flex-direction: column;
-    gap: 2px;
+    gap: var(--space-xxsmall);
     min-width: 0;
   }
 
@@ -4193,29 +2995,19 @@ setting-control > sval-select {
   }
 }
 
-/* The Extension Settings card is its disclosure alone, so the summary is
-   the card's title and takes no rule above it. */
-.sval-card.sval-extension-options-card > .sval-advanced {
-  border-block-start: none;
-
-  > .sval-advanced-summary {
-    padding-block: 0;
-  }
-}
-
 /* The extension's own settings page, in about:addons' frame for it
    (`.addon-inline-options` in `aboutaddons.css`), which sets its height to
    the page's. The least height is that rule's, which leaves room for the
    page's prompts, and its grid is that rule's, for the reason it gives. */
 .sval-extension-options {
-  margin-block-start: 12px;
+  margin-block-start: var(--space-medium);
 
   & browser {
     display: grid;
     width: 100%;
     min-height: 250px;
     background-color: Canvas;
-    border-radius: 8px;
+    border-radius: var(--border-radius-medium);
   }
 }
 
@@ -4223,66 +3015,24 @@ setting-control > sval-select {
 .sval-site-entry {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-small);
 }
 
-/* The user's card at the foot of the nav: the card itself, as wide as the
-   nav, while the nav shows labels, and the card icon once `moz-page-nav`
-   narrows to icons at its own 950px breakpoint. */
-#sval-nav-card {
-  appearance: none;
-  display: block;
-  /* Short of the nav's width, at its start, so the card clears the nav's
-     scrollbar. */
-  justify-self: start;
-  width: calc(100% - 10px);
-  margin: 32px 0 8px;
-  padding: 0;
-  border: 0;
-  border-radius: 10px;
-  background: none;
-  cursor: pointer;
-  /* The card's shadow spills past the nav's sides, which would scroll it
-     sideways; below the card it shows. */
-  overflow-x: clip;
-
-  &:focus-visible {
-    outline: var(--focus-outline);
-    outline-offset: 4px;
-  }
-
-  /* At `moz-page-nav`'s own breakpoint the nav narrows to icons, and the
-     card gives way to its icon. A window too short for it scrolls the nav
-     down to it. */
-  @media (max-width: 950px) {
-    display: none;
-  }
-
-  /* The card as wide as the nav, its drawing and its room for a shadow
-     scaled with it: the drawing is 270 by 400 with the 210 by 340 card 30
-     in from each side. */
-  .sval-mcard {
-    width: 100%;
-    height: auto;
-    aspect-ratio: 210 / 340;
-  }
-
-  .sval-mcard-art {
-    top: calc(-30 / 340 * 100%);
-    left: calc(-30 / 210 * 100%);
-    width: calc(270 / 210 * 100%);
-    height: calc(400 / 340 * 100%);
-  }
-
-  .sval-mcard-tilt,
-  .sval-mcard-stock,
-  .sval-mcard-glare {
-    border-radius: calc(14 / 210 * 100%) / calc(14 / 340 * 100%);
-  }
-}
-
-#sval-card-button {
-  @media (min-width: 951px) {
-    display: none;
+/* Under reduced motion nothing here moves: the sync readout, the previews,
+   the choices and the spinners. Last in the sheet, so it wins over each
+   rule that sets the motion. */
+@media (prefers-reduced-motion: reduce) {
+  .sval-sync-icon,
+  .sval-sync-state[data-icon="moon-syncing"] .sval-sync-icon::after,
+  .sval-sync-words,
+  .sval-pv-strip,
+  .sval-pv-tile,
+  .sval-pv-dot,
+  .sval-pv-wheel,
+  :is(.sval-pane, dialog) button.sval-choice,
+  .sval-agents-loading::before,
+  .sval-site-spinner {
+    transition: none;
+    animation: none;
   }
 }

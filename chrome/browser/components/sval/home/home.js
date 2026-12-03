@@ -32,7 +32,7 @@
  * The field takes typing itself. Nothing here hands focus or text to the
  * address bar. It opens its list as the address bar opens its view: on a
  * click, and with nothing typed, on the query for an empty field, which the
- * address bar's providers answer with top sites (`UrlbarView.autoOpen`).
+ * address bar's providers answer with top sites (`SvalLauncherView.autoOpen`).
  */
 
 const form = document.querySelector(".search");
@@ -80,7 +80,7 @@ let selected = -1;
 // The line under the list while no row is selected.
 let idleFoot = [];
 // Whether the arrows pass through no row at either end of the list, as the
-// address bar's do when it has no heuristic (`UrlbarView.selectBy`).
+// address bar's do when it has no heuristic (`SvalLauncherView.selectBy`).
 let allowEmptySelection = true;
 // Whether the Up and Down arrows move the caret before they open the list
 // (`UrlbarController.keyEventMovesCaret`), and Ctrl+N and Ctrl+P move
@@ -617,7 +617,7 @@ function showResults(data) {
   emacsKeys = !!data.emacsKeys;
   menuLabel = data.menuLabel ?? "";
   // A row removed from this query's list leaves the selection where it was,
-  // as the address bar's view keeps it (`UrlbarView.onQueryResultRemoved`).
+  // as the address bar's view keeps it (`SvalLauncherView.onQueryResultRemoved`).
   const removedAt = dismissed?.id === data.id ? dismissed.at : -1;
   dismissed = null;
   const sameQuery = shownId === data.id;
@@ -811,7 +811,7 @@ function select(index, { fill = true, menu = false } = {}) {
 }
 
 /**
- * Moves the selection as the address bar's view does (`UrlbarView.selectBy`):
+ * Moves the selection as the address bar's view does (`SvalLauncherView.selectBy`):
  * from none to the first row, or the last going up; at the end, to none
  * where the list has no heuristic, else round to the other end; otherwise by
  * `amount` rows, stopping at the end. Tab moves through each row's menu

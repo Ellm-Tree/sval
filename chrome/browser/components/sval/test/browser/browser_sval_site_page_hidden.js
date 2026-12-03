@@ -138,7 +138,7 @@ add_task(async function the_hidden_section_lands_on_the_card() {
     scroller.getBoundingClientRect().top -
     padding;
   Assert.greater(below(), 1, "the card starts below the top");
-  page.SvalSettings.showSite(SITE, { section: "hidden" });
+  page.SvalSitePageSettings.showSite(SITE, { section: "hidden" });
   // Whether the card can reach the top depends on the window's height: in a
   // short page it goes as far as the scroller lets it.
   await until(

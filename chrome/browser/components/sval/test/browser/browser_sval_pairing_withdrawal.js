@@ -38,12 +38,12 @@ add_task(async function closing_the_page_retries_a_withdrawal_that_failed() {
   const us = await thisDevice("close-retry");
   const ui = await openSettingsPage("offer");
   await showACode(ui);
-  const path = ui.settings._offer.path;
+  const path = ui.page.SvalPairingSettings._offer.path;
 
   const bringBack = await folderAway(us.root);
   ui.els.offerWithdraw.click();
   await TestUtils.waitForCondition(
-    () => ui.els.offerStatus.dataset.said === "not-withdrawn",
+    () => ui.els.offerStatus.dataset.state === "not-withdrawn",
     "the page says the withdrawal failed"
   );
   await bringBack();
@@ -65,12 +65,16 @@ add_task(async function moving_the_offering_page_keeps_its_offer() {
   await thisDevice("move-page");
   const ui = await openSettingsPage("offer");
   await showACode(ui);
-  const offer = ui.settings._offer;
+  const offer = ui.page.SvalPairingSettings._offer;
 
   const opened = BrowserTestUtils.waitForNewWindow();
   gBrowser.replaceTabWithWindow(ui.tab);
   const win = await within(opened, 10_000, "the moved page's window");
-  Assert.equal(ui.settings._offer, offer, "the page still holds its offer");
+  Assert.equal(
+    ui.page.SvalPairingSettings._offer,
+    offer,
+    "the page still holds its offer"
+  );
   Assert.ok(await IOUtils.exists(offer.path), "and it is still in the folder");
 
   await within(

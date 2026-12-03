@@ -24,7 +24,8 @@ const { makeTempDir, tempPath } = ChromeUtils.importESModule(
             stopFixture, expectOpened, expectWorkspaceTabs,
             keepPrefs, panelOnAFolder, openSvalSettings,
             syncFromSettings, closeSvalSettings, contrastRatio, drawnIds,
-            favoritesFor, favoritesFixture, withException, showPane, panelIn,
+            favoritesFor, favoritesFixture, withException, panelIn,
+            SvalSettingsTestUtils,
             asPage, videoProbe, canvasProbe, nodes, taggedId, randomBytes,
             failOnConsoleErrors, drawnBehind, paintedOver, switchDone,
             selectTab, accessibleOf, translated, fluentText, committed,
@@ -43,6 +44,10 @@ const { SvalWindowWorkspace } = ChromeUtils.importESModule(
 const { within, explained, waitForCondition } = ChromeUtils.importESModule(
   "resource://testing-common/SvalTestWait.sys.mjs"
 );
+const { SvalSettingsTestUtils } = ChromeUtils.importESModule(
+  "resource://testing-common/SvalSettingsTestUtils.sys.mjs"
+);
+SvalSettingsTestUtils.init(this, window);
 
 /*
  * Every wait in a browser test ends on time (`waitForCondition` in
@@ -3773,23 +3778,6 @@ function canvasProbe() {
 }
 
 /**
- * Shows the about:preferences pane `category` in `page`, and resolves once
- * it is shown: `gotoPref` waits for the pane's localization before it
- * reveals the pane (`gotoPref` in preferences.js).
- *
- * @param {Window} page The about:preferences window.
- * @param {string} category A pane, or a pane and subcategory.
- * @returns {Promise<void>}
- */
-function showPane(page, category) {
-  return within(
-    page.gotoPref(category),
-    10_000,
-    `the ${category} pane showing`
-  );
-}
-
-/**
  * The contrast ratio between two CSS colours, from 1 to 21, as WCAG 2.2
  * defines it. Text a person has to read needs 4.5 (success criterion 1.4.3).
  *
@@ -4015,38 +4003,21 @@ async function keyCopyIn(root, what) {
  * @param {string} [section] `"offer"`, `"claim"` or `"storage"`: which part
  *   of the page gets focus, as the panel's own call names it. None is the
  *   default.
- * @returns {Promise<object>} `{ tab, page, settings, els }`.
+ * @returns {Promise<object>} `{ tab, page, view, els }`, `view`
+ *   being `SvalSettingsTestUtils`' page.
  */
 async function openSvalSettings(section) {
-  const tab = expectOpened(SvalPanel.openSettingsPage(section));
-  await TestUtils.waitForCondition(
-    () =>
-      tab.linkedBrowser.currentURI?.spec.startsWith("about:preferences") &&
-      tab.linkedBrowser.contentWindow?.SvalSettings?._els,
-    "settings loaded in a tab with Sval's panes"
-  );
-  const page = tab.linkedBrowser.contentWindow;
-  // about:preferences sets up its other panes from an idle callback
-  // (`gSearchResultsPane.initializeCategories` in findInPage.js), and the
-  // Home pane's settings read the most recent browser window as they are set
-  // up. A window the task opens before then has no `gBrowser` yet, and the
-  // pane's setting groups are never registered. `categoriesInitialized` is
-  // set as the panes' synchronous set-up begins, so once it reads true here
-  // that set-up has run.
-  if (!page.gSearchResultsPane.categoriesInitialized) {
-    await within(
-      TestUtils.topicObserved(
-        "preferences-MaybeCategoriesInitializedSLOW",
-        subject => subject === page
-      ),
-      10_000,
-      "the settings page setting up its panes"
-    );
-  }
-  // A page that has just started sweeps the pairing folder (`SvalSettings.init`),
+  const view = await SvalSettingsTestUtils.open({ section });
+  const { tab } = view;
+  const page = view.window;
+  // A page that has just started sweeps the pairing folder (`SvalPairingSettings.init`),
   // and a task's next request would meet that helper and read the folder as
   // busy. The sweep's last request can answer before its helper exits.
-  await within(page.SvalSettings._sweep, 10_000, "the page's pairing sweep");
+  await within(
+    page.SvalPairingSettings._sweep,
+    10_000,
+    "the page's pairing sweep"
+  );
   await within(
     ChromeUtils.importESModule(
       "moz-src:///browser/components/sval/SvalSharedFolder.sys.mjs"
@@ -4062,7 +4033,7 @@ async function openSvalSettings(section) {
   return {
     tab,
     page,
-    settings: page.SvalSettings,
+    view,
     els: {
       storage: byId("sval-storage"),
       storageChoose: byId("sval-storage-choose"),
@@ -4077,7 +4048,7 @@ async function openSvalSettings(section) {
       syncState: byId("sval-sync-state"),
       syncLast: byId("sval-sync-last"),
       syncStatus: byId("sval-sync-status"),
-      heading: byId("sval-settings-heading"),
+      heading: view.paneTitle("sync"),
       // The Sync card draws its buttons for the state it is in, so these
       // are found as they are asked for.
       get syncNow() {
@@ -4107,7 +4078,7 @@ const SYNC_PAGE_PARTS = [
   "sval-storage-working",
   "sval-pairing-start",
   "sval-path-offer-steps",
-  "sval-sync-advanced",
+  "sval-devices-advanced",
 ];
 
 /**
@@ -4124,7 +4095,7 @@ const SYNC_PAGE_PARTS = [
  */
 function assertOnlyPageControls(ui, { primary, secondary = [], shown }) {
   const doc = ui.page.document;
-  const settings = ui.page.SvalSettings;
+  const settings = ui.page.SvalStorageSettings;
   const state = doc.getElementById("sval-storage").dataset.state;
   const status = doc.getElementById("sval-storage-status");
   Assert.deepEqual(
@@ -4209,7 +4180,7 @@ async function syncFromSettings(ui) {
   );
   ui.els.syncNow.click();
   await TestUtils.waitForCondition(
-    () => !ui.settings._syncOutcome,
+    () => !ui.page.SvalStorageSettings._syncOutcome,
     "the pass the page asked for came back"
   );
 }
@@ -4221,7 +4192,7 @@ async function syncFromSettings(ui) {
  * @returns {Promise<void>} Settles once the tab is gone.
  */
 function closeSvalSettings(ui) {
-  return BrowserTestUtils.removeTab(ui.tab);
+  return ui.view.close();
 }
 
 /** The update channel this file found, which `useUpdateChannel` restores. */

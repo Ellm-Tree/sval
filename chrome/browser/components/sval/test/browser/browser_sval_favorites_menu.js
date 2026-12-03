@@ -1377,26 +1377,25 @@ add_task(function view_toolbars_lists_nothing_so_does_not_show() {
 /** Import, in Workspaces alone, says it brings favorites. */
 add_task(async function import_says_it_brings_favorites() {
   await BrowserTestUtils.withNewTab("about:preferences", async browser => {
-    const win = browser.contentWindow;
-    const doc = browser.contentDocument;
-    const text = el =>
-      `${el?.getAttribute("label")} ${el?.getAttribute("description")}`;
-
-    await showPane(win, "paneSync");
-    await showPane(win, "paneHome");
-    const migration = await TestUtils.waitForCondition(() =>
-      doc.querySelector(
-        '[data-category="paneHome"] ' +
-          'setting-group[groupid="importBrowserData"] moz-fieldset'
-      )
+    const view = await SvalSettingsTestUtils.ready(
+      gBrowser.getTabForBrowser(browser)
     );
-    await doc.l10n.translateFragment(migration);
+    const doc = view.document;
+
+    await view.show("general");
+    await view.show("workspaces");
+    await TestUtils.waitForCondition(() => {
+      const section = view.section("importBrowserData");
+      return section && view.paneOf(section) === "workspaces";
+    }, "Workspaces draws import");
+    const { label, description } =
+      await view.sectionHeading("importBrowserData");
     Assert.ok(
-      text(migration).includes("tabs, favorites and history"),
+      `${label} ${description}`.includes("tabs, favorites and history"),
       "import says what sval imports"
     );
     Assert.equal(
-      doc.querySelectorAll('setting-group[groupid="importBrowserData"]').length,
+      view.sectionCount("importBrowserData"),
       1,
       "Workspaces alone offers import"
     );

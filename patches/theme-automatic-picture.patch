@@ -1,0 +1,52 @@
+Sval: Theme's Automatic has a picture of its own
+
+The Automatic choice showed the picture of whichever theme the system
+used, so it looked the same as Light or Dark, and changed with the
+system. It shows a sun and moon, Sval's icon for light or dark as the
+system is.
+
+diff --git a/browser/components/preferences/config/appearance.mjs b/browser/components/preferences/config/appearance.mjs
+index 6a2a200d7f..1540605dcf 100644
+--- a/browser/components/preferences/config/appearance.mjs
++++ b/browser/components/preferences/config/appearance.mjs
+@@ -7,6 +7,11 @@ import { SettingGroupManager } from "chrome://browser/content/preferences/config
+ 
+ const FORCED_COLORS_QUERY = matchMedia("(forced-colors)");
+ 
++// Sval: Automatic has a picture of its own.
++const { iconURL } = ChromeUtils.importESModule(
++  "moz-src:///browser/components/sval/SvalIcons.sys.mjs"
++);
++
+ Preferences.addAll([
+   { id: "layout.css.prefers-color-scheme.content-override", type: "int" },
+ ]);
+@@ -42,18 +47,6 @@ Preferences.addSetting(
+     set(val) {
+       return this.themeNames.indexOf(val);
+     },
+-    getControlConfig(config) {
+-      // Set the auto theme image to the light/dark that matches.
+-      let systemThemeIndex = Services.appinfo
+-        .contentThemeDerivedColorSchemeIsDark
+-        ? 2
+-        : 1;
+-      config.options[0].controlAttrs = {
+-        ...config.options[0].controlAttrs,
+-        imagesrc: config.options[systemThemeIndex].controlAttrs.imagesrc,
+-      };
+-      return config;
+-    },
+   })
+ );
+ 
+@@ -118,8 +111,7 @@ SettingGroupManager.registerGroups({
+             controlAttrs: {
+               id: "preferences-web-appearance-choice-auto",
+               class: "setting-chooser-item",
+-              imagesrc:
+-                "chrome://browser/content/preferences/web-appearance-light.svg",
++              imagesrc: iconURL("theme-auto"),
+             },
+           },
+           {
