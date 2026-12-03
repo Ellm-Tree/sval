@@ -156,6 +156,7 @@ MOZ_SRC_FILES += [
     "SvalLocalSettings.sys.mjs",
     "SvalLog.sys.mjs",
     "SvalMacWindowOrder.sys.mjs",
+    "SvalMediaLog.sys.mjs",
     "SvalMenu.sys.mjs",
     "SvalMenuBar.sys.mjs",
     "SvalMirror.sys.mjs",

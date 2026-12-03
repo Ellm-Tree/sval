@@ -518,3 +518,4 @@ remove-firefox-results-view.patch
 remove-firefox-results-view.delete
 webrtc-sharing-menu-in-view.patch
 extension-startup-without-data.patch
+webrtc-request-log.patch

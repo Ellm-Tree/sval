@@ -666,6 +666,8 @@ run-if = ["os == 'win'", "os == 'mac'"]
 
 ["browser_sval_media_gate_tab.js"]
 
+["browser_sval_media_log.js"]
+
 ["browser_sval_media_press.js"]
 
 ["browser_sval_media_prompt.js"]

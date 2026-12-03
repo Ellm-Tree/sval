@@ -197,19 +197,32 @@ add_task(async function warnings_and_errors_are_kept_in_the_profile() {
   });
   Services.prefs.clearUserPref(SVAL_LOG_LEVEL_PREF);
   const kept = text.trimEnd().split("\n");
-  Assert.equal(kept.length, 2, `two lines are kept: ${text}`);
+  Assert.equal(kept.length, 3, `three lines are kept: ${text}`);
   Assert.ok(
-    /^\d{4}-\d\d-\d\dT[\d:.]+Z warn sval: a peer file would not parse$/.test(
-      kept[0]
-    ),
-    `the warning, when it was logged: ${kept[0]}`
+    /^\d{4}-\d\d-\d\dT[\d:.]+Z info sval: a key adopted$/.test(kept[0]),
+    `the info line, when it was logged, and no debug line: ${kept[0]}`
   );
   Assert.ok(
-    kept[1].endsWith(
+    kept[1].endsWith(" warn sval: a peer file would not parse"),
+    `the warning: ${kept[1]}`
+  );
+  Assert.ok(
+    kept[2].endsWith(
       " error sval: the panel failed to start: TypeError: x is null"
     ),
-    `and the error as the console printed it: ${kept[1]}`
+    `and the error as the console printed it: ${kept[2]}`
   );
+});
+
+add_task(async function info_is_kept_only_when_the_level_lets_it_through() {
+  Services.prefs.setStringPref(SVAL_LOG_LEVEL_PREF, "Warn");
+  const { text } = await keptInFile(() => {
+    SvalLog.info("a key adopted");
+    SvalLog.warn("kept");
+  });
+  Services.prefs.clearUserPref(SVAL_LOG_LEVEL_PREF);
+  Assert.ok(!text.includes("a key adopted"), `no info line at Warn: ${text}`);
+  Assert.stringContains(text, "warn sval: kept");
 });
 
 add_task(async function warnings_are_kept_whatever_the_console_shows() {

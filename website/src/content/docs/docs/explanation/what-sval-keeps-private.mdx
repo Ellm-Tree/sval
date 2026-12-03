@@ -3,6 +3,9 @@ title: What Sval keeps private
 description: What Sval keeps on your computer, every service it contacts and why, and what it does against tracking and fingerprinting.
 ---
 
+import Since from "../../../../components/docs/Since.astro";
+import Until from "../../../../components/docs/Until.astro";
+
 Sval sends no usage data. It contacts only the services named on this
 page. A test launches a fresh install of Sval and records every connection
 Sval makes. The test fails on any host that isn't on Sval's list.
@@ -43,9 +46,22 @@ in Settings › Privacy and protection.
 
 ## What Sval writes about itself
 
+<Until v="0.1.0-rc.12">
+
 - **The log.** Sval writes warnings and errors to `sval-log.txt` in its data
   folder. The log never includes a Workspace, group, or tab name, a URL, or
   a secret.
+
+</Until>
+<Since v="0.1.0-rc.12">
+
+- **The log.** Sval writes warnings and errors to `sval-log.txt` in its data
+  folder. With the Diagnostics log level set to Info or a more detailed
+  level, the log also keeps the cameras and microphones each site asked for
+  and got. The log never includes a Workspace, group, or tab name, a URL, or
+  a secret. The log can name your audio and video devices.
+
+</Since>
 
 - **Crash reports.** A crash report leaves your computer only when you check
   the box to send it. It goes to Sval's feedback server, which stores no IP

@@ -642,8 +642,12 @@ of them. Websites can't take over Sval's shortcuts.
 ## Troubleshooting and data collection
 
 - **A log that leaves out your browsing.** Sval writes warnings and errors to
-  `sval-log.txt` in its data folder. The log never includes your Workspace and
-  tab names, the addresses you visit, or a secret.
+  `sval-log.txt` in its data folder. With the Diagnostics log level set to
+  Info or a more detailed level, the log also keeps the cameras and
+  microphones each site asked for and got. A release candidate of Sval sets
+  the level to Info until you choose another level. The log never includes
+  your Workspace and tab names, the addresses you visit, or a secret. The log
+  can name your audio and video devices.
 - **Send Feedback.** Click the chat button at the bottom of the Workspace
   panel, or choose Help › Send Feedback…, to open a form. It lists everything
   the report would include, and you can view or uncheck each part. Nothing in

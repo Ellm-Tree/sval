@@ -14,7 +14,9 @@
  * **Quiet by default.** {@link SVAL_LOG_LEVEL_PREF} ships as `"Warn"`, so
  * someone who never opens a console sees nothing Sval did not already have to
  * say. `Info` and `Debug` exist for the person following a sync problem, and
- * cost nothing until they ask for them.
+ * cost nothing until they ask for them. A release candidate runs at `"Info"`
+ * (`SvalReleaseCandidates`), because its problems are found by people whose
+ * logs are read later.
  *
  * **What each level means in Sval**, and the call sites are held to it:
  *
@@ -29,7 +31,7 @@
  *
  * **What Sval keeps or sends never says what the user is browsing**.
  * A warning or an error reaches both the console and
- * {@link SVAL_LOG_FILE}, and the file's scrubbing ({@link forTheFile})
+ * {@link SVAL_LOG_FILE}, an info line does when the level lets it through, and the file's scrubbing ({@link forTheFile})
  * replaces paths, URLs and hosts but cannot recognise a name, so a call site
  * at any level interpolates no
  * workspace, group or tab name, no URL, no document key, no pairing code, no
@@ -92,8 +94,10 @@ export const SVAL_LOG_FILE_OLD = "sval-log-old.txt";
 const SVAL_LOG_FILE_CAP = 256 * 1024;
 
 /**
- * The warnings and errors Sval has printed, kept on disk so that a failure is
- * still there to read after the console that showed it is gone.
+ * The warnings and errors Sval has printed, and its info lines while the level
+ * lets them through, kept on disk so that a failure is still there to read
+ * after the console that showed it is gone. Debug lines stay out: they come
+ * every pass, and would push a session's history out of the capped file.
  *
  * Firefox's persistent logging, `LogManager` and its `FlushableStorageAppender`
  * (`toolkit/modules/LogManager.sys.mjs`), serves `Log.sys.mjs` loggers rather
@@ -134,7 +138,7 @@ const svalLogFile = {
   blocking: false,
 
   /**
-   * @param {string} level `"warn"` or `"error"`.
+   * @param {string} level `"info"`, `"warn"` or `"error"`.
    * @param {Iterable} args What was logged.
    * @param {string} [mark] What the line says after its level: Sval's prefix,
    *   or `"console"` for a line {@link consoleCapture} took from browser code.
@@ -234,6 +238,9 @@ export const SvalLog = Object.freeze({
   },
   info(...args) {
     svalConsole.info(...args);
+    if (svalConsole.shouldLog("Info")) {
+      svalLogFile.record("info", args);
+    }
   },
   debug(...args) {
     svalConsole.debug(...args);

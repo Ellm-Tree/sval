@@ -1,0 +1,77 @@
+Sval: log each camera, microphone and speaker request and its answer
+
+A device a call did not offer cannot be traced after the fact without a
+record of what the request listed and what answered it, a saved
+permission or the prompt. WebRTCParent hands each request and each
+answer to SvalMediaLog, which logs them.
+
+diff --git a/browser/actors/WebRTCParent.sys.mjs b/browser/actors/WebRTCParent.sys.mjs
+index 16d02a05e6..937220062b 100644
+--- a/browser/actors/WebRTCParent.sys.mjs
++++ b/browser/actors/WebRTCParent.sys.mjs
+@@ -9,6 +9,7 @@ const lazy = {};
+ ChromeUtils.defineESModuleGetters(lazy, {
+   PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
+   SitePermissions: "resource:///modules/SitePermissions.sys.mjs",
++  SvalMediaLog: "moz-src:///browser/components/sval/SvalMediaLog.sys.mjs",
+   webrtcUI: "resource:///modules/webrtcUI.sys.mjs",
+ });
+ 
+@@ -96,6 +97,7 @@ export class WebRTCParent extends JSWindowActorParent {
+         data.isThirdPartyOrigin = isThirdPartyOrigin;
+ 
+         data.origin = this.manager.topWindowContext.documentPrincipal.origin;
++        lazy.SvalMediaLog.request(this, data);
+ 
+         let browser = this.getBrowser();
+         if (browser.fxrPermissionPrompt) {
+@@ -166,6 +168,7 @@ export class WebRTCParent extends JSWindowActorParent {
+   }
+ 
+   denyRequest(aRequest) {
++    lazy.SvalMediaLog.blocked(this, aRequest);
+     this.sendAsyncMessage("webrtc:Deny", {
+       callID: aRequest.callID,
+       windowID: aRequest.windowID,
+@@ -179,6 +182,7 @@ export class WebRTCParent extends JSWindowActorParent {
+   // allowed the browser access in OS settings.
+   //
+   denyRequestNoPermission(aRequest) {
++    lazy.SvalMediaLog.blocked(this, aRequest, true);
+     this.sendAsyncMessage("webrtc:Deny", {
+       callID: aRequest.callID,
+       windowID: aRequest.windowID,
+@@ -386,6 +390,12 @@ export class WebRTCParent extends JSWindowActorParent {
+       ) {
+         return false;
+       }
++      lazy.SvalMediaLog.allowed(
++        this,
++        aRequest,
++        [device.deviceIndex],
++        "saved permission"
++      );
+       this.sendAsyncMessage("webrtc:Allow", {
+         callID,
+         windowID,
+@@ -488,6 +498,12 @@ export class WebRTCParent extends JSWindowActorParent {
+     this.checkOSPermission(!!camera, !!microphone, false).then(
+       havePermission => {
+         if (havePermission) {
++          lazy.SvalMediaLog.allowed(
++            this,
++            aRequest,
++            devices,
++            "saved permission"
++          );
+           this.sendAsyncMessage("webrtc:Allow", { callID, windowID, devices });
+         } else {
+           this.denyRequestNoPermission(aRequest);
+@@ -1278,6 +1294,7 @@ function prompt(aActor, aBrowser, aRequest) {
+           return;
+         }
+ 
++        lazy.SvalMediaLog.allowed(aActor, aRequest, allowedDevices, "prompt");
+         aActor.sendAsyncMessage("webrtc:Allow", {
+           callID: aRequest.callID,
+           windowID: aRequest.windowID,
