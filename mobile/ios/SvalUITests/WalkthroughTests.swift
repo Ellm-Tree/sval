@@ -389,22 +389,29 @@ final class WalkthroughTests: XCTestCase {
         sleep(2)
     }
 
-    func testFold() {
+    /// Dragging a page up folds the bar into its pill, and a tap on the
+    /// pill opens it again. The page is the test's own (`LocalPage`): the
+    /// demo's tab loads from the network, and a page still loading, or
+    /// short, scrolls too little to fold the bar.
+    func testFold() throws {
+        let local = try LocalPage.start()
+        defer { local.stop() }
         waitForBar()
-        let page = app.webViews.firstMatch
-        XCTAssertTrue(page.waitForExistence(timeout: 10), "a page shows")
-        if page.exists {
-            sleep(3)
-            // A 300pt drag, past the fold's start and short of the page's
-            // end, where the bar opens again.
-            let from = page.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6))
-            from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 0, dy: -300)))
-            sleep(2)
-            shot("folded")
-            app.buttons["Show the toolbar"].firstMatch.tap()
-            sleep(1)
-            shot("unfolded")
-        }
+        app.buttons["New Tab"].firstMatch.tap()
+        XCTAssertTrue(keyboardShown, "New Tab's Launcher takes the keyboard")
+        app.typeText(local.address + "\n")
+        XCTAssertTrue(app.webViews.staticTexts[LocalPage.top].waitForExistence(timeout: 30), "the tall page loads")
+        // A 300pt drag, past the fold's start and short of the page's
+        // end, where the bar opens again.
+        let from = app.webViews.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6))
+        from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 0, dy: -300)))
+        let pill = app.buttons["Show the toolbar"].firstMatch
+        XCTAssertTrue(pill.waitForExistence(timeout: 5), "the drag folds the bar into its pill")
+        shot("folded")
+        pill.tap()
+        XCTAssertTrue(pill.waitForNonExistence(timeout: 5), "a tap on the pill opens the bar")
+        XCTAssertTrue(app.buttons["New Tab"].firstMatch.exists, "the open bar shows New Tab")
+        shot("unfolded")
     }
 
     func testLauncherSuggestions() {
