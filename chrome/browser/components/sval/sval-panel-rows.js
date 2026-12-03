@@ -27,6 +27,22 @@
   const PICKER_URL = "about:opentabs";
 
   /**
+   * A media time as a player shows it: "1:05", or "1:02:05" past an hour.
+   *
+   * @param {number} seconds
+   * @returns {string}
+   */
+  const mediaClock = seconds => {
+    const whole = Math.max(0, Math.floor(seconds || 0));
+    const hours = Math.floor(whole / 3600);
+    const minutes = Math.floor((whole % 3600) / 60);
+    const secs = String(whole % 60).padStart(2, "0");
+    return hours
+      ? `${hours}:${String(minutes).padStart(2, "0")}:${secs}`
+      : `${minutes}:${secs}`;
+  };
+
+  /**
    * What a row says of a tab Sval will not open on this device
    * (`SvalRestore.opensHere`), in its tooltip and its description.
    */
@@ -463,62 +479,252 @@
     },
 
     /**
-     * Draws the footer's media controls for {@link _nowPlaying}, or hides
-     * them while no tab has media.
+     * Draws the footer's now-playing card for {@link _nowPlaying}. It hides
+     * while no tab has media, while that tab is the one this window shows,
+     * and while its media plays in Picture-in-Picture or fullscreen, which
+     * carry controls of their own.
      */
     _paintMediaBar() {
       const bar = this._els?.mediaBar;
       if (!bar) {
         return;
       }
-      const { SvalFirefox } = this._modules;
+      const { SvalFirefox, SvalTabs } = this._modules;
       const tab = this._nowPlaying();
-      bar.hidden = !tab;
-      if (!tab) {
+      const shown =
+        !!tab &&
+        tab !== SvalTabs.selectedTab(window) &&
+        !SvalFirefox.inPictureInPictureOrFullscreen(tab);
+      bar.hidden = !shown;
+      this._mediaTab = shown ? tab : null;
+      if (!shown) {
+        this._stopMediaClock();
         return;
       }
-      const [previous, back, toggle, forward, next] = bar.children;
+      const [tabButton, , controls] = bar.children;
+      const [icon, text] = tabButton.children;
+      const [favicon] = icon.children;
+      const [title, place] = text.children;
+      const name = SvalFirefox.mediaNameOf(tab);
+      title.textContent = name;
+      place.textContent = this._mediaPlace(tab);
+      // The frame's size (`sval-panel.css`, `.sval-media-icon`).
+      let art = SvalFirefox.artworkOf(
+        tab,
+        Math.ceil(40 * window.devicePixelRatio)
+      );
+      if (art?.artwork && art.src === this._mediaArtRefusedSrc) {
+        art = tab.image ? { src: tab.image, artwork: false } : null;
+      }
+      if (art) {
+        favicon.setAttribute("src", art.src);
+      } else {
+        favicon.removeAttribute("src");
+      }
+      // A tab's icon is drawn at icon size, where a page's artwork fills
+      // the frame.
+      icon.toggleAttribute("data-art", !!art?.artwork);
+      tabButton.title = "Go to Tab";
+      tabButton.setAttribute(
+        "aria-label",
+        `Go to Tab: ${name}, ${place.textContent}`
+      );
+
+      const [previous, toggle, next] = controls.children;
       const action = SvalFirefox.mediaActionOf([tab]);
       bar.setAttribute("data-media", action);
       toggle.title = this._mediaTooltip([tab]);
       toggle.setAttribute("aria-label", action === "pause" ? "Pause" : "Play");
-      for (const [button, label] of [
-        [previous, "Previous Track"],
-        [back, "Back 10 Seconds"],
-        [forward, "Forward 10 Seconds"],
-        [next, "Next Track"],
+      for (const [button, label, key] of [
+        [previous, "Previous Track", "previoustrack"],
+        [next, "Next Track", "nexttrack"],
       ]) {
         button.title = label;
         button.setAttribute("aria-label", label);
+        button.disabled = !SvalFirefox.supports(tab, key);
       }
-      // A page that has no tracks has no use for their buttons.
-      previous.hidden = !SvalFirefox.hasTrack(tab, "previous");
-      next.hidden = !SvalFirefox.hasTrack(tab, "next");
+      this._paintMediaPosition();
     },
 
     /**
-     * Runs one of the footer's media controls on {@link _nowPlaying}.
-     *
-     * @param {string} command One of the footer's media commands.
+     * Shows the card's tab icon in place of artwork that failed to load.
      */
-    _runMediaBar(command) {
-      const tab = this._nowPlaying();
+    _mediaArtRefused() {
+      const icon = this._els?.mediaBar?.querySelector(".sval-media-icon");
+      const tab = this._mediaTab;
+      if (!icon?.hasAttribute("data-art") || !tab) {
+        return;
+      }
+      const [favicon] = icon.children;
+      this._mediaArtRefusedSrc = favicon.getAttribute("src");
+      icon.removeAttribute("data-art");
+      if (tab.image) {
+        favicon.setAttribute("src", tab.image);
+      } else {
+        favicon.removeAttribute("src");
+      }
+    },
+
+    /**
+     * Where the card's media plays: its Workspace, named as the switcher
+     * names it, when that is not the one this window shows, or else its
+     * site.
+     *
+     * @param {object} tab
+     * @returns {string}
+     */
+    _mediaPlace(tab) {
+      const { SvalPanelModel, SvalTabs, SvalWorkspaceEntries, siteOf } =
+        this._modules;
+      const workspace = SvalTabs.workspaceOfTab(window, tab);
+      if (workspace && workspace !== this._workspace?.id) {
+        const item = SvalPanelModel.switcherItemOf(
+          this._nodes ?? {},
+          workspace,
+          this._workspace?.id ?? null
+        );
+        if (item) {
+          return `In ${SvalWorkspaceEntries.switcherItemLabel(item)}`;
+        }
+      }
+      const uri = tab.linkedBrowser?.currentURI;
+      if (!uri) {
+        return "";
+      }
+      try {
+        return siteOf(uri.spec) ?? uri.host;
+      } catch {
+        return "";
+      }
+    },
+
+    /**
+     * Draws the card's position and length, and while the media plays,
+     * draws them again each second. The scrubber hides for media of no
+     * known length, such as a live stream, and is disabled for a page that
+     * cannot jump to a time (`supportedKeys`).
+     */
+    _paintMediaPosition() {
+      this._stopMediaClock();
+      const tab = this._mediaTab;
       if (!tab) {
         return;
       }
       const { SvalFirefox } = this._modules;
+      const [, position] = this._els.mediaBar.children;
+      const [time, scrubber, length] = position.children;
+      const state = SvalFirefox.positionOf(tab);
+      const known =
+        !!state && Number.isFinite(state.duration) && state.duration > 0;
+      position.hidden = !known;
+      if (!known) {
+        return;
+      }
+      const at = Math.min(Math.max(state.position, 0), state.duration);
+      scrubber.max = String(state.duration);
+      scrubber.disabled = !SvalFirefox.supports(tab, "seekto");
+      if (!this._mediaScrubbing) {
+        scrubber.value = String(at);
+        time.textContent = mediaClock(at);
+      }
+      length.textContent = mediaClock(state.duration);
+      scrubber.setAttribute(
+        "aria-valuetext",
+        `${mediaClock(Number(scrubber.value))} of ${mediaClock(state.duration)}`
+      );
+      if (SvalFirefox.mediaActionOf([tab]) === "pause") {
+        this._mediaClock = window.setTimeout(() => {
+          this._mediaClock = null;
+          this._paintMediaPosition();
+        }, 1000);
+      }
+    },
+
+    /** Stops {@link _paintMediaPosition}'s each-second redraw. */
+    _stopMediaClock() {
+      if (this._mediaClock) {
+        window.clearTimeout(this._mediaClock);
+        this._mediaClock = null;
+      }
+    },
+
+    /**
+     * Follows the card's scrubber: the time under it while it is dragged,
+     * and on release, the media moved there.
+     *
+     * @param {boolean} released Whether the drag has ended (`change`).
+     */
+    _scrubMedia(released) {
+      const tab = this._mediaTab;
+      if (!tab) {
+        return;
+      }
+      const [, position] = this._els.mediaBar.children;
+      const [time, scrubber] = position.children;
+      const seconds = Number(scrubber.value);
+      time.textContent = mediaClock(seconds);
+      this._mediaScrubbing = !released;
+      if (released) {
+        this._logMediaPress("mediaSeek", tab, "seekto");
+        this._modules.SvalFirefox.seekTo(tab, seconds);
+      }
+    },
+
+    /**
+     * Logs a press of one of the card's controls: which, for which tab,
+     * and whether its page offers the key the control sends.
+     *
+     * @param {string} command
+     * @param {object} tab
+     * @param {?string} key The `MediaControlKey` the control sends.
+     */
+    _logMediaPress(command, tab, key) {
+      const { SvalFirefox, SvalLog } = this._modules;
+      const id = this._observer?.nodeIdFor(tab) ?? "none";
+      const offered = key ? SvalFirefox.supports(tab, key) : "n/a";
+      SvalLog.debug(
+        `media ${command} for tab ${id}, page offers it: ${offered}`
+      );
+    },
+
+    /**
+     * Runs one of the card's controls on {@link _nowPlaying}.
+     *
+     * @param {string} command One of the card's commands.
+     */
+    _runMediaBar(command) {
+      const tab = this._nowPlaying();
+      if (!tab) {
+        return undefined;
+      }
+      const { SvalFirefox } = this._modules;
       switch (command) {
+        case "mediaGoToTab": {
+          this._logMediaPress(command, tab, null);
+          const id = this._observer?.nodeIdFor(tab);
+          if (id) {
+            return this.goToTab(id);
+          }
+          this._modules.SvalTabs.selectTab(window, tab);
+          return undefined;
+        }
         case "mediaToggle":
+          this._logMediaPress(command, tab, "playpause");
           SvalFirefox.actOnMedia([tab]);
-          break;
+          return undefined;
+        case "mediaStop":
+          this._logMediaPress(command, tab, "stop");
+          SvalFirefox.stopMedia(tab);
+          this._paintMediaBar();
+          return undefined;
         case "mediaPrevious":
+          this._logMediaPress(command, tab, "previoustrack");
           SvalFirefox.track(tab, "previous");
-          break;
-        case "mediaNext":
-          SvalFirefox.track(tab, "next");
-          break;
+          return undefined;
         default:
-          SvalFirefox.seek(tab, command === "mediaBack" ? "back" : "forward");
+          this._logMediaPress(command, tab, "nexttrack");
+          SvalFirefox.track(tab, "next");
+          return undefined;
       }
     },
 

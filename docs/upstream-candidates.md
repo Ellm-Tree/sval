@@ -2230,6 +2230,46 @@ Each entry gives:
 - **Upstream**: the patch starts the wait before the restore, on the
   window's tabs for `SSTabRestored`. Mozilla's tip has the same wait.
 
+### Closing a background tab's Picture-in-Picture player toggles it again
+
+- **Patch**: `patches/pip-back-to-tab-stays.patch`
+- **Mozilla bug**: none filed.
+- **Defect**: with
+  `media.videocontrols.picture-in-picture.enable-when-switching-tabs.enabled`
+  on, a player closed while its video's tab is not selected, as by
+  Shift-clicking Close, hands the page back hidden. The page sends
+  `PictureInPicture:VideoTabHidden`, and `PictureInPictureParent` answers
+  with `PictureInPicture:AutoToggle` as though the user had just left the
+  tab. The page then opens a new player for the still-playing video, or,
+  racing the close, asks to close the old one and logs "AbortError: Actor
+  'PictureInPicture' destroyed before query 'PictureInPicture:Close' was
+  resolved".
+- **Evidence**: Shift-clicking Close on a background tab's player logged
+  the AbortError. A trace in `closePictureInPicture` showed it called
+  with reason "AutoPip" from `autoToggle`, answering `VideoTabHidden`, as
+  the player shut. One run left a new player open into the next test.
+- **Upstream**: the patch has `closeSinglePipWindow` note a browser whose
+  tab is not selected, and the `VideoTabHidden` handler skip that
+  browser's next notice. Selecting the tab clears the note.
+
+### A moz-remote-image: picture loads as the browser, not as a page
+
+- **Patch**: `patches/remote-image-for-page.patch`
+- **Mozilla bug**: Bug 1999930 tracks using a content principal for these
+  fetches.
+- **Defect**: `ContentChild::RecvDecodeImage` fetches the picture with the
+  system principal, so the request carries its host's own unpartitioned
+  cookies and skips the page's content security policy and tracking
+  protection. A chrome page that shows a picture a web page named, such
+  as a Media Session's artwork, has the browser make that request for
+  the page.
+- **Evidence**: the call passes `nsContentUtils::GetSystemPrincipal()`
+  with a TODO naming the bug. With the patch, artwork from a page whose
+  policy is `img-src 'none'` fails to load.
+- **Upstream**: a moz-remote-image: address may carry `innerWindowId`.
+  The parent decodes in that page's process, and the child loads the
+  picture with the page's document as the load's node.
+
 ### A subdialog is measured before its own load listeners run
 
 - **Patch**: none. Sval measures the dialog again

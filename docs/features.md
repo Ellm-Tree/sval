@@ -171,11 +171,14 @@ do.
   and slows background tabs, and it puts Workspaces you've left to sleep
   sooner. You choose when Battery Saver turns on in Settings › General.
 - **Pause what's playing.** A pause button shows next to any tab, group, or
-  Workspace that's playing sound. The controls at the bottom of the Workspace
-  panel play and pause whatever played last and skip through it.
+  Workspace that's playing sound. The Now Playing card at the bottom of the
+  Workspace panel shows the artwork of whatever played last with buttons to
+  pause or stop the media and skip between tracks.
 - **Keep watching in Picture-in-Picture.** Switch away from a playing video,
   and the video keeps playing in a Picture-in-Picture window until you come
-  back, unless you turn that off in Settings › General.
+  back, unless you turn that off in Settings › General. Minimize in the
+  Picture-in-Picture window closes the window, and the video keeps playing
+  in the video's own tab.
 - **Downloads and History per Workspace.** Downloads and History show the
   current Workspace's items, or everything.
 - **Private windows.** Press ⇧⌘N (Ctrl+Shift+N). Each private window is its

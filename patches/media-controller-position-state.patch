@@ -1,0 +1,103 @@
+Sval: let chrome read a media controller's position and its Picture-in-Picture state
+
+The Workspace panel's media player shows a scrubber with the time played
+and the length, and hides while the media is in Picture-in-Picture or
+fullscreen. positionstatechange reports the position only as it changes,
+so a player that opens on media already playing has no position to show:
+getPositionState gives the position now. isBeingUsedInPIPModeOrFullscreen
+exposes the controller's own answer, and
+pictureinpictureorfullscreenchange says when it changes.
+
+diff --git a/dom/chrome-webidl/MediaController.webidl b/dom/chrome-webidl/MediaController.webidl
+index 790bc66a31..9b4996823f 100644
+--- a/dom/chrome-webidl/MediaController.webidl
++++ b/dom/chrome-webidl/MediaController.webidl
+@@ -28,6 +28,13 @@ enum MediaControlKey {
+  * would only have one media controller, which can be accessed from the
+  * canonical browsing context.
+  */
++// Where the controlled media is, as `positionstatechange` reports it.
++dictionary MediaControllerPositionState {
++  required double duration;
++  required double playbackRate;
++  required double position;
++};
++
+ [Exposed=Window, ChromeOnly]
+ interface MediaController : EventTarget {
+   readonly attribute unsigned long long id;
+@@ -36,6 +43,9 @@ interface MediaController : EventTarget {
+   readonly attribute boolean isPlaying;
+   readonly attribute boolean isAnyMediaBeingControlled;
+   readonly attribute MediaSessionPlaybackState playbackState;
++  // Whether the media is in Picture-in-Picture or fullscreen. The controller
++  // dispatches `pictureinpictureorfullscreenchange` when this changes.
++  readonly attribute boolean isBeingUsedInPIPModeOrFullscreen;
+ 
+   // The effective audio-session type the tab is currently claiming. Chrome
+   // consumers can use this to apply tab/application level audio-focus
+@@ -46,6 +56,12 @@ interface MediaController : EventTarget {
+   [Throws]
+   MediaMetadataInit getMetadata();
+ 
++  // The position now, which `positionstatechange` reports only as it
++  // changes. Throws while the controller is inactive or no media has
++  // reported a position.
++  [Throws]
++  MediaControllerPositionState getPositionState();
++
+   [Frozen, Cached, Pure]
+   readonly attribute sequence<MediaControlKey> supportedKeys;
+ 
+diff --git a/dom/media/mediacontrol/MediaController.cpp b/dom/media/mediacontrol/MediaController.cpp
+index dbb07eb748..b102164dc2 100644
+--- a/dom/media/mediacontrol/MediaController.cpp
++++ b/dom/media/mediacontrol/MediaController.cpp
+@@ -50,6 +50,18 @@ void MediaController::GetSupportedKeys(
+   }
+ }
+ 
++void MediaController::GetPositionState(MediaControllerPositionState& aState,
++                                       ErrorResult& aRv) {
++  Maybe<PositionState> state = GetCurrentPositionState();
++  if (!IsActive() || mShutdown || !state) {
++    aRv.Throw(NS_ERROR_NOT_AVAILABLE);
++    return;
++  }
++  aState.mDuration = state->mDuration;
++  aState.mPlaybackRate = state->mPlaybackRate;
++  aState.mPosition = state->CurrentPlaybackPosition();
++}
++
+ void MediaController::GetMetadata(MediaMetadataInit& aMetadata,
+                                   ErrorResult& aRv) {
+   if (!IsActive() || mShutdown) {
+@@ -454,6 +466,7 @@ void MediaController::SetIsInPictureInPictureMode(
+   ForceToBecomeMainControllerIfNeeded();
+   UpdateDeactivationTimerIfNeeded();
+   mPictureInPictureModeChangedEvent.Notify(mIsInPictureInPictureMode);
++  DispatchAsyncEvent(u"pictureinpictureorfullscreenchange"_ns);
+ }
+ 
+ void MediaController::NotifyMediaFullScreenState(uint64_t aBrowsingContextId,
+@@ -465,6 +478,7 @@ void MediaController::NotifyMediaFullScreenState(uint64_t aBrowsingContextId,
+   mIsInFullScreenMode = aIsInFullScreen;
+   ForceToBecomeMainControllerIfNeeded();
+   mFullScreenChangedEvent.Notify(mIsInFullScreenMode);
++  DispatchAsyncEvent(u"pictureinpictureorfullscreenchange"_ns);
+ }
+ 
+ bool MediaController::IsMainController() const {
+diff --git a/dom/media/mediacontrol/MediaController.h b/dom/media/mediacontrol/MediaController.h
+index a172ecc68e..99b1cb0ca7 100644
+--- a/dom/media/mediacontrol/MediaController.h
++++ b/dom/media/mediacontrol/MediaController.h
+@@ -94,6 +94,8 @@ class MediaController final : public DOMEventTargetHelper,
+                        JS::Handle<JSObject*> aGivenProto) override;
+   void GetSupportedKeys(nsTArray<MediaControlKey>& aRetVal) const;
+   void GetMetadata(MediaMetadataInit& aMetadata, ErrorResult& aRv);
++  void GetPositionState(MediaControllerPositionState& aState,
++                        ErrorResult& aRv);
+   IMPL_EVENT_HANDLER(activated);
+   IMPL_EVENT_HANDLER(deactivated);
+   IMPL_EVENT_HANDLER(audiblechange);

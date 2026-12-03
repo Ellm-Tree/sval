@@ -825,13 +825,13 @@ add_task(
     Assert.deepEqual(
       [...footer.children],
       [
+        SvalPanel._els.mediaBar,
         SvalPanel._els.favorites.parentElement,
         syncRow,
-        SvalPanel._els.mediaBar,
         footer.querySelector(".sval-feedback-button"),
       ],
-      "the footer holds Favorites, the sync indicator, the media controls " +
-        "feedback button"
+      "the footer holds the now-playing card, Favorites, the sync " +
+        "indicator and the feedback button"
     );
     Assert.equal(
       SvalPanel._els.root.querySelector('[data-command="openSettings"]'),

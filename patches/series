@@ -308,7 +308,7 @@ remove-firefox-taskbar-tabs.delete
 quick-peek-popup-notifications.patch
 quick-peek-dialog-waits-for-focus.patch
 page-actions-in-extensions-menu.patch
-pip-toggle-top-corner.patch
+pip-toggle-label.patch
 videocontrols-measure-on-init.patch
 webrtc-prompt-always-allow.patch
 content-classifier-page-rules-only.patch
@@ -511,6 +511,9 @@ official-build-no-glean-upload.patch
 no-download-open-count.patch
 package-linux-icons.patch
 confirmation-hint-leaves-keys.patch
+media-controller-position-state.patch
+pip-back-to-tab-stays.patch
+remote-image-for-page.patch
 remove-firefox-results-view.patch
 remove-firefox-results-view.delete
 webrtc-sharing-menu-in-view.patch

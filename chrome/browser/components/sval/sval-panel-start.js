@@ -698,7 +698,11 @@ Object.assign(SvalPanel, {
         onFlush: () => {},
         newTabParent: () => this._newTabParent(),
         onTreeChanged: nodes => this.refresh(nodes),
-        onTabSelected: id => this.selection.select(id),
+        onTabSelected: id => {
+          this.selection.select(id);
+          // The now-playing card hides while its tab is the one shown.
+          this._paintMediaBar();
+        },
         onTabIconChanged: id => this._paintTabIcon(id),
         onTabLoadChanged: id => this._paintTabLoaded(id),
         onTitleHeld: id => this._paintTabName(id),
@@ -738,7 +742,11 @@ Object.assign(SvalPanel, {
       // The selection is the tab the user is viewing, so it follows the
       // browser's own tab selection rather than only the panel's clicks: a
       // workspace switch shows a tab without anyone clicking its row.
-      onTabSelected: id => this.selection.select(id),
+      onTabSelected: id => {
+        this.selection.select(id);
+        // The now-playing card hides while its tab is the one shown.
+        this._paintMediaBar();
+      },
       // A favicon arrives after the page does, and redrawing every row for it
       // would take focus from whichever one the user is on.
       onTabIconChanged: id => this._paintTabIcon(id),

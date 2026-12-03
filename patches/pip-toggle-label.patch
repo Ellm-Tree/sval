@@ -1,28 +1,15 @@
-Sval: put the Picture-in-Picture toggle in the video's top corner
-
-The toggle sat at 70% of the video's height less 40px, on its right edge,
-which reads as a control floating at no particular place on the video.
-It sits in the corner instead, as far from the top as from the side
-(--pip-toggle-distanceFromVideoEdge). A site's own toggle policy
-(PictureInPictureToggleChild's policy attribute) still places it.
+Sval: label the compact Picture-in-Picture toggle on hover
 
 Once the toggle is the compact icon (has-used), nothing on it says what it
 does. Hovered or focused, it shows its label in a pill that grows from the
-icon, the first-time card's label without its explainer.
+icon, the first-time card's label without its explainer. It keeps its
+place on the video's right edge, below the top corner where players draw
+their own buttons.
 
 diff --git a/toolkit/themes/shared/media/pipToggle.css b/toolkit/themes/shared/media/pipToggle.css
 index bd09de68b9..e49f99ff22 100644
 --- a/toolkit/themes/shared/media/pipToggle.css
 +++ b/toolkit/themes/shared/media/pipToggle.css
-@@ -27,7 +27,7 @@
-   color: inherit;
-   border: none;
-   text-align: unset;
--  top: calc(70% - 40px);
-+  top: var(--pip-toggle-distanceFromVideoEdge);
-   opacity: 0;
-   padding-inline: 0;
-   transition: opacity 200ms;
 @@ -397,3 +397,50 @@
  .pip-wrapper.experiment:not([policy="hidden"]):focus-visible > .pip-expanded {
    box-shadow: 0 0 10px rgba(0, 96, 223, 0.9);

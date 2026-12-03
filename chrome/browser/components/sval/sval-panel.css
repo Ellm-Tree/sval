@@ -206,7 +206,7 @@
    * the panel. */
   --sval-i-pause: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect x='3.5' y='2.5' width='3' height='11' rx='1' fill='black'/%3E%3Crect x='9.5' y='2.5' width='3' height='11' rx='1' fill='black'/%3E%3C/svg%3E");
   --sval-i-skip-back: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect x='2.5' y='3' width='2' height='10' rx='1' fill='black'/%3E%3Cpath d='M13.5 3.8v8.4a.8.8 0 0 1-1.2.7L5.6 8.7a.8.8 0 0 1 0-1.4l6.7-4.2a.8.8 0 0 1 1.2.7z' fill='black'/%3E%3C/svg%3E");
-  --sval-i-seek-back: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M8 4.2v7.6a.7.7 0 0 1-1.1.6L1.6 8.6a.7.7 0 0 1 0-1.2l5.3-3.8A.7.7 0 0 1 8 4.2zM15 4.2v7.6a.7.7 0 0 1-1.1.6L8.6 8.6a.7.7 0 0 1 0-1.2l5.3-3.8a.7.7 0 0 1 1.1.6z' fill='black'/%3E%3C/svg%3E");
+  --sval-i-stop: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect x='3' y='3' width='10' height='10' rx='1.5' fill='black'/%3E%3C/svg%3E");
   --sval-i-play: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4.5 2.8v10.4a.8.8 0 0 0 1.2.7l8.4-5.2a.8.8 0 0 0 0-1.4L5.7 2.1a.8.8 0 0 0-1.2.7z' fill='black'/%3E%3C/svg%3E");
   --sval-i-speaker: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M11 4.7 6 9H2v6h4l5 4.3z'/%3E%3Cpath d='M16 9a5 5 0 0 1 0 6M19.4 5.6a9 9 0 0 1 0 12.8'/%3E%3C/svg%3E"); /* = sval-pins.css's speaker */
   --sval-i-speaker-muted: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M11 4.7 6 9H2v6h4l5 4.3z'/%3E%3Cpath d='m22 9-6 6M16 9l6 6'/%3E%3C/svg%3E");
@@ -3054,10 +3054,12 @@ browser[sval-agent-layer] {
   padding-block: var(--space-small);
   padding-inline: var(--sval-panel-start) var(--sval-panel-end);
   border-top: var(--border-width) solid var(--sval-hairline);
+  /* The now-playing card sizes itself to the footer's width. */
+  container: sval-footer / inline-size;
 
-  /* Favorites take the footer's first line, the rest the line under it.
-     The line is the footer's width: what it holds shrinks, never past the
-     panel's edge. */
+  /* The now-playing card and Favorites each take a line of the footer's
+     own, the rest the line under them. The line is the footer's width:
+     what it holds shrinks, never past the panel's edge. */
   > .sval-favorites-bar {
     flex: 1 0 100%;
     min-width: 0;
@@ -3065,54 +3067,182 @@ browser[sval-agent-layer] {
   }
 }
 
-/* While media plays, the footer is three columns, so the media controls sit
- * in its middle whatever the sync row beside them holds, shown or hidden. */
-.sval-panel-footer:has(> .sval-media-bar:not([hidden])) {
-  display: grid;
-  grid-template-columns: 1fr auto 1fr;
-
-  > .sval-favorites-bar {
-    grid-column: 1 / -1;
-  }
-
-  > .sval-sync-row {
-    grid-column: 1;
-  }
-
-  > .sval-media-bar {
-    grid-column: 2;
-  }
-
-  > .sval-feedback-button {
-    grid-column: 3;
-    justify-self: end;
-  }
-}
-
-/* Back, Play/Pause and Forward: a cluster drawn as the header's are
- * (sval-header.css), an outlined pill of round buttons with the toolbar's
- * washes. */
+/* The now-playing card takes a line of the footer's own, above Favorites:
+ * its tab and title, where the media is, and its controls, as the iPhone's
+ * Now Playing capsule shows them. It wears the header's pill wash, a tint
+ * of the window's colour solved to stand off it (`SvalColor`, cluster). */
+/* stylelint-disable stylelint-plugin-mozilla/use-design-tokens */
 .sval-media-bar {
+  flex: 1 0 100%;
+  box-sizing: border-box;
   display: flex;
-  align-items: center;
-  padding: var(--space-xxsmall);
-  /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
+  flex-direction: column;
+  gap: var(--space-xsmall);
+  min-width: 0;
+  padding: var(--space-small);
   border: var(--border-width) solid var(--sval-cluster-border);
-  border-radius: var(--border-radius-circle);
+  border-radius: var(--border-radius-large);
+  background: var(--sval-cluster-bg);
 
   &[hidden] {
     display: none;
   }
 }
 
-.sval-media-control {
+/* The tab: its icon with a speaker at the corner, its media's title and
+ * where it plays. A press goes to the tab. */
+.sval-media-tab {
   appearance: none;
+  display: flex;
+  align-items: center;
+  gap: var(--space-small);
+  min-width: 0;
+  margin: 0;
+  padding: var(--space-xxsmall);
+  border: none;
+  border-radius: var(--border-radius-medium);
+  background: transparent;
+  color: inherit;
+  text-align: start;
+
+  &:hover {
+    background-color: var(--sval-wash);
+  }
+
+  &:focus-visible {
+    outline: var(--focus-outline-width) solid var(--focus-outline-color);
+    outline-offset: calc(-1 * var(--focus-outline-width));
+  }
+}
+
+.sval-media-icon {
+  position: relative;
+  flex: none;
   display: grid;
   place-items: center;
-  /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
-  width: 28px;
-  /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
-  height: 28px;
+  width: 40px;
+  height: 40px;
+}
+
+.sval-media-favicon {
+  display: block;
+  width: 24px;
+  height: 24px;
+  border-radius: var(--border-radius-small);
+
+  .sval-media-icon[data-art] > & {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    border-radius: var(--border-radius-medium);
+  }
+
+  &:not([src]) {
+    visibility: hidden;
+  }
+}
+
+.sval-media-badge {
+  position: absolute;
+  inset-block-end: -4px;
+  inset-inline-end: -4px;
+  display: grid;
+  place-items: center;
+  width: 14px;
+  height: 14px;
+  border-radius: var(--border-radius-circle);
+  background: var(--sidebar-background-color);
+  box-shadow: 0 0 0 1px var(--sval-cluster-border);
+
+  &::before {
+    content: "";
+    width: 10px;
+    height: 10px;
+    background: var(--sval-accent);
+    mask: var(--sval-i-speaker) center / contain no-repeat;
+  }
+}
+
+/* On a tab's icon, which sits inside the frame, the speaker keeps to the
+ * icon's corner. */
+.sval-media-icon:not([data-art]) > .sval-media-badge {
+  inset-block-end: 4px;
+  inset-inline-end: 4px;
+}
+
+.sval-media-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.sval-media-title,
+.sval-media-place {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.sval-media-title {
+  font-weight: var(--font-weight-bold);
+}
+
+.sval-media-place {
+  font-size: var(--font-size-small);
+  opacity: var(--opacity-deemphasized);
+}
+
+/* The time played, the scrubber and the length. */
+.sval-media-position {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xsmall);
+  font-size: var(--font-size-small);
+  font-variant-numeric: tabular-nums;
+
+  &[hidden] {
+    display: none;
+  }
+}
+
+.sval-media-time {
+  flex: none;
+  opacity: var(--opacity-deemphasized);
+}
+
+.sval-media-scrubber {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  accent-color: var(--sval-accent);
+}
+
+/* Previous, Play/Pause and Next, centred under the scrubber, Play/Pause
+ * the largest, and Stop at the row's end. The first column matches Stop's,
+ * so the three stay centred on the card. */
+.sval-media-controls {
+  display: grid;
+  grid-template-columns: 36px 1fr auto auto auto 1fr 36px;
+  align-items: center;
+  column-gap: var(--space-xsmall);
+
+  > [data-command="mediaPrevious"] {
+    grid-column: 3;
+  }
+
+  > [data-command="mediaStop"] {
+    grid-column: 7;
+  }
+}
+
+.sval-media-control {
+  --sval-media-glyph: 20px;
+  appearance: none;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
   padding: 0;
   border: none;
   border-radius: var(--border-radius-circle);
@@ -3120,13 +3250,11 @@ browser[sval-agent-layer] {
   color: var(--toolbar-text-color, inherit);
 
   /* The header's washes (sval-header.css), which no design token carries. */
-  &:hover {
-    /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
+  &:hover:not(:disabled) {
     background-color: var(--sval-wash);
   }
 
-  &:hover:active {
-    /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
+  &:hover:active:not(:disabled) {
     background-color: var(--sval-wash-strong);
   }
 
@@ -3135,19 +3263,29 @@ browser[sval-agent-layer] {
     outline-offset: calc(-1 * var(--focus-outline-width));
   }
 
+  &:disabled {
+    opacity: var(--button-opacity-disabled);
+  }
+
   &::before {
     content: "";
-    width: var(--size-item-xsmall);
-    height: var(--size-item-xsmall);
+    width: var(--sval-media-glyph);
+    height: var(--sval-media-glyph);
     background: currentColor;
+  }
+
+  &[data-command="mediaToggle"] {
+    --sval-media-glyph: 28px;
+    width: 48px;
+    height: 48px;
+  }
+
+  &[data-command="mediaStop"]::before {
+    mask: var(--sval-i-stop) center / contain no-repeat;
   }
 
   &[data-command="mediaToggle"]::before {
     mask: var(--sval-i-pause) center / contain no-repeat;
-  }
-
-  &[hidden] {
-    display: none;
   }
 
   &[data-command="mediaPrevious"]::before {
@@ -3158,20 +3296,75 @@ browser[sval-agent-layer] {
     mask: var(--sval-i-skip-back) center / contain no-repeat;
     transform: scaleX(-1);
   }
-
-  &[data-command="mediaBack"]::before {
-    mask: var(--sval-i-seek-back) center / contain no-repeat;
-  }
-
-  &[data-command="mediaForward"]::before {
-    mask: var(--sval-i-seek-back) center / contain no-repeat;
-    transform: scaleX(-1);
-  }
 }
 
-.sval-media-bar[data-media="play"] > [data-command="mediaToggle"]::before {
+.sval-media-bar[data-media="play"] [data-command="mediaToggle"]::before {
   mask-image: var(--sval-i-play);
 }
+
+/* A narrower card drops what no longer fits, in stages: Stop, which needs
+ * a column on each side of the three it centres; then its tab and the
+ * position, leaving the three; then their size; then Previous and Next,
+ * leaving Play/Pause, whose tooltip names what plays. */
+@container sval-footer (width < 236px) {
+  .sval-media-control[data-command="mediaStop"] {
+    display: none;
+  }
+
+  .sval-media-controls {
+    grid-template-columns: 1fr auto auto auto 1fr;
+
+    > [data-command="mediaPrevious"] {
+      grid-column: 2;
+    }
+  }
+}
+
+@container sval-footer (width < 160px) {
+  .sval-media-bar {
+    padding: var(--space-xsmall);
+  }
+
+  .sval-media-tab,
+  .sval-media-position {
+    display: none;
+  }
+
+  .sval-media-controls {
+    display: flex;
+    justify-content: center;
+  }
+}
+
+@container sval-footer (width < 140px) {
+  .sval-media-control {
+    --sval-media-glyph: 14px;
+    width: 28px;
+    height: 28px;
+
+    &[data-command="mediaToggle"] {
+      --sval-media-glyph: 20px;
+      width: 36px;
+      height: 36px;
+    }
+  }
+}
+
+@container sval-footer (width < 110px) {
+  .sval-media-control:is([data-command="mediaPrevious"], [data-command="mediaNext"]) {
+    display: none;
+  }
+
+  .sval-media-control[data-command="mediaToggle"] {
+    --sval-media-glyph: 16px;
+    width: 28px;
+    max-width: 100%;
+    height: auto;
+    aspect-ratio: 1;
+  }
+}
+
+/* stylelint-enable stylelint-plugin-mozilla/use-design-tokens */
 
 /* Send Feedback (`SvalFeedbackForm`): Lucide's message-circle-exclamation-point in the panel's
  * icon ink, at the row's end whether or not the indicator shows. The sizes
@@ -3691,9 +3884,10 @@ browser[sval-agent-layer] {
     flex-wrap: nowrap;
     align-items: center;
 
-    /* Its own height: a basis of the footer's whole length would size the
-     * footer by Favorites alone, and push the rest out of the window. */
-    > .sval-favorites-bar {
+    /* Their own height: a basis of the footer's whole length would size
+     * the footer by one of them alone, and push the rest out of the
+     * window. */
+    > :is(.sval-favorites-bar, .sval-media-bar) {
       flex: none;
     }
   }

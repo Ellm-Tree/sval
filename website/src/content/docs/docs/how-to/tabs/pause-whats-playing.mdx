@@ -3,9 +3,14 @@ title: Pause what's playing
 description: Pause or mute a tab, a group, or a Workspace, and use the media controls at the bottom of the Workspace panel.
 ---
 
-While a tab plays sound, a pause button shows on the tab's row. The
-media controls at the bottom of the Workspace panel act on whatever played
-last in the window.
+import Since from "../../../../../components/docs/Since.astro";
+import Until from "../../../../../components/docs/Until.astro";
+
+While a tab plays sound, a pause button shows on the tab's row.
+<Until v="0.1.0-rc.12">The media controls at the bottom of the Workspace
+panel act on whatever played last in the window.</Until><Since v="0.1.0-rc.12">The
+Now Playing card at the bottom of the Workspace panel acts on whatever played
+last in the window.</Since>
 
 A video started playing somewhere in your tabs, and you want it quiet.
 
@@ -19,6 +24,8 @@ You can also use the tab's menu. Right-click the row, or focus the row and
 press <kbd>Shift+F10</kbd>. Then choose **Pause Media**. While the tab is
 paused, the menu item reads **Play Media**.
 
+<Until v="0.1.0-rc.12">
+
 ## Use the media controls
 
 While anything in the window has media, controls show at the bottom of the
@@ -31,6 +38,30 @@ Workspace panel:
 The controls act on whatever played last in this window, in any of the
 window's Workspaces.
 
+</Until>
+
+<Since v="0.1.0-rc.12">
+
+## Use the Now Playing card
+
+While a tab you're not looking at plays media, the Now Playing card shows at
+the bottom of the Workspace panel, above Favorites. The card shows whatever
+played last in any of the window's Workspaces, with the site's artwork, or
+the tab's icon when the site has none, and the title.
+
+- Select the title to go to the tab.
+- Drag the bar to move through the track or video.
+- Use **Previous Track**, play and pause, and **Next Track**. A button
+  the site doesn't offer is dimmed.
+- Select **Stop** to stop the media and close the card. The card comes
+  back when the tab plays again.
+
+In a narrow Workspace panel, the card shows fewer controls, down to the
+play and pause button alone, and pointing to the button shows what's
+playing.
+
+</Since>
+
 ## Stop videos moving into Picture-in-Picture
 
 When you switch to another tab or Workspace while a video plays, the video
@@ -40,6 +71,13 @@ and the window closes.
 1. Go to Settings › General.
 2. Under Media, turn off **Keep playing videos in Picture-in-Picture when
    switching tabs**.
+
+<Since v="0.1.0-rc.12">
+
+In the Picture-in-Picture window, select **Minimize** to close the window
+without switching tabs. The video keeps playing in the video's own tab.
+
+</Since>
 
 ## Details
 

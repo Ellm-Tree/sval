@@ -57,6 +57,36 @@ add_task(async function leaving_a_tab_takes_its_video_into_a_window() {
   await returnClosesPlayer(player, () => selectTab(tab));
 });
 
+add_task(async function minimize_leaves_the_tab_shown_as_it_is() {
+  allowMediaOn(VIDEO_PAGE);
+  const first = gBrowser.selectedTab;
+  const tab = await openPage(VIDEO_PAGE);
+  Assert.equal(await startVideo(tab.linkedBrowser), "playing");
+  const player = await leaveOpensPlayer(tab.linkedBrowser, () =>
+    selectTab(first)
+  );
+
+  const closed = BrowserTestUtils.domWindowClosed(player);
+  EventUtils.synthesizeMouseAtCenter(
+    player.document.getElementById("unpip"),
+    {},
+    player
+  );
+  await within(closed, 10_000, "Minimize closing the window");
+  Assert.equal(gBrowser.selectedTab, first, "the tab shown stays shown");
+  Assert.ok(
+    await SpecialPowers.spawn(tab.linkedBrowser, [], async () => {
+      const video = content.document.getElementById("sval-pip-video");
+      await ContentTaskUtils.waitForCondition(
+        () => !video.isCloningElementVisually,
+        "the video back in its page"
+      );
+      return !video.paused;
+    }),
+    "and the video plays on in its own tab"
+  );
+});
+
 add_task(async function leaving_a_workspace_takes_its_video_into_a_window() {
   const { ids, observer } = await withSwitcherTabs();
   const [home, away] = ids.workspaces;

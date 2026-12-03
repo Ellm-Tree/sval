@@ -1,0 +1,179 @@
+Sval: load a moz-remote-image: picture as the page that named it
+
+ContentChild::RecvDecodeImage fetched every moz-remote-image: picture
+with the system principal: the request carried its host's own
+unpartitioned cookies and passed the checks a page's loads meet, its
+content security policy and tracking protection among them. A chrome
+page that shows a picture a web page named, as a Media Session's
+artwork, would have the browser make that request for the page.
+
+A moz-remote-image: address may name the page with innerWindowId. The
+parent then decodes in that page's process, and the child loads the
+picture with the page's document as the load's node, as the page's own
+image would load. Without it, the load is as before.
+
+diff --git a/dom/ipc/ContentChild.cpp b/dom/ipc/ContentChild.cpp
+index ed3624ec0a..ab57391d82 100644
+--- a/dom/ipc/ContentChild.cpp
++++ b/dom/ipc/ContentChild.cpp
+@@ -1437,11 +1437,40 @@ mozilla::ipc::IPCResult ContentChild::RecvRequestMemoryReport(
+ 
+ mozilla::ipc::IPCResult ContentChild::RecvDecodeImage(
+     NotNull<nsIURI*> aURI, const ImageIntSize& aSize,
+-    const ColorScheme& aColorScheme, DecodeImageResolver&& aResolver) {
++    const ColorScheme& aColorScheme, const uint64_t& aInnerWindowId,
++    DecodeImageResolver&& aResolver) {
+   auto size = aSize.ToUnknownSize();
+-  // TODO(Bug 1999930): Investigate using  a content-principal for
+-  // moz-remote-image: requests
+-  image::FetchDecodedImage(aURI, size, nsContentUtils::GetSystemPrincipal())
++  RefPtr<image::FetchDecodedImagePromise> fetched;
++  if (aInnerWindowId) {
++    // Sval: an image a page named loads as the page's own image would, with
++    // its document as the load's node, so the page's cookies, content
++    // policies and tracking protection apply to it.
++    RefPtr<WindowGlobalChild> window =
++        WindowGlobalChild::GetByInnerWindowId(aInnerWindowId);
++    nsGlobalWindowInner* inner = window ? window->GetWindowGlobal() : nullptr;
++    RefPtr<Document> doc = inner ? inner->GetExtantDoc() : nullptr;
++    nsCOMPtr<nsIChannel> channel;
++    nsresult rv = NS_ERROR_NOT_AVAILABLE;
++    if (doc) {
++      nsCOMPtr<nsILoadGroup> loadGroup = doc->GetDocumentLoadGroup();
++      rv = NS_NewChannel(
++          getter_AddRefs(channel), aURI, doc,
++          nsILoadInfo::SEC_ALLOW_CROSS_ORIGIN_INHERITS_SEC_CONTEXT,
++          nsIContentPolicy::TYPE_INTERNAL_IMAGE,
++          /* aPerformanceStorage */ nullptr, loadGroup);
++    }
++    if (NS_FAILED(rv)) {
++      aResolver(std::tuple<nsresult, mozilla::Maybe<IPCImage>>(rv, Nothing()));
++      return IPC_OK();
++    }
++    fetched = image::FetchDecodedImage(aURI, channel, size);
++  } else {
++    // TODO(Bug 1999930): Investigate using  a content-principal for
++    // moz-remote-image: requests
++    fetched = image::FetchDecodedImage(aURI, size,
++                                       nsContentUtils::GetSystemPrincipal());
++  }
++  fetched
+       ->Then(
+           GetCurrentSerialEventTarget(), __func__,
+           [size, aColorScheme,
+diff --git a/dom/ipc/ContentChild.h b/dom/ipc/ContentChild.h
+index 7787a6d8a6..52c305796f 100644
+--- a/dom/ipc/ContentChild.h
++++ b/dom/ipc/ContentChild.h
+@@ -493,6 +493,7 @@ class ContentChild final : public PContentChild,
+   mozilla::ipc::IPCResult RecvDecodeImage(NotNull<nsIURI*> aURI,
+                                           const ImageIntSize& aSize,
+                                           const ColorScheme& aColoScheme,
++                                          const uint64_t& aInnerWindowId,
+                                           DecodeImageResolver&& aResolver);
+ 
+ #if defined(XP_WIN)
+diff --git a/dom/ipc/PContent.ipdl b/dom/ipc/PContent.ipdl
+index d8042031d2..d71dc5bb3a 100644
+--- a/dom/ipc/PContent.ipdl
++++ b/dom/ipc/PContent.ipdl
+@@ -620,7 +620,8 @@ child:
+                               FileDescriptor? DMDFile)
+         returns (uint32_t aGeneration);
+ 
+-    async DecodeImage(nsIURI aURI, ImageIntSize aSize, ColorScheme aColorScheme) returns (nsresult rv, IPCImage? image);
++    // Sval: aInnerWindowId names the page the image is loaded for, or is 0.
++    async DecodeImage(nsIURI aURI, ImageIntSize aSize, ColorScheme aColorScheme, uint64_t aInnerWindowId) returns (nsresult rv, IPCImage? image);
+ 
+ #if defined(XP_WIN)
+     /**
+diff --git a/image/remote/RemoteImageProtocolHandler.cpp b/image/remote/RemoteImageProtocolHandler.cpp
+index 444daab7c9..9efcca5475 100644
+--- a/image/remote/RemoteImageProtocolHandler.cpp
++++ b/image/remote/RemoteImageProtocolHandler.cpp
+@@ -17,6 +17,7 @@
+ #include "nsURLHelper.h"
+ #include "mozilla/dom/ContentParent.h"
+ #include "mozilla/dom/ContentProcessManager.h"
++#include "mozilla/dom/WindowGlobalParent.h"
+ #include "mozilla/dom/ipc/IdType.h"
+ #include "mozilla/gfx/2D.h"
+ #include "mozilla/SVGImageContext.h"
+@@ -93,6 +94,7 @@ static nsresult EncodeImage(const dom::IPCImage& aImage,
+ static void AsyncReEncodeImage(nsIURI* aRemoteURI, ImageIntSize aSize,
+                                const Maybe<ContentParentId> aContentParentId,
+                                ColorScheme aColorScheme,
++                               uint64_t aInnerWindowId,
+                                nsIAsyncOutputStream* aOutputStream) {
+   UniqueContentParentKeepAlive cp =
+       GetLaunchingContentParentForDecode(aContentParentId);
+@@ -104,10 +106,10 @@ static void AsyncReEncodeImage(nsIURI* aRemoteURI, ImageIntSize aSize,
+   cp->WaitForLaunchAsync()
+       ->Then(
+           GetCurrentSerialEventTarget(), __func__,
+-          [remoteURI = nsCOMPtr{aRemoteURI}, aSize,
+-           aColorScheme](UniqueContentParentKeepAlive&& aCp) {
++          [remoteURI = nsCOMPtr{aRemoteURI}, aSize, aColorScheme,
++           aInnerWindowId](UniqueContentParentKeepAlive&& aCp) {
+             return aCp->SendDecodeImage(WrapNotNull(remoteURI), aSize,
+-                                        aColorScheme);
++                                        aColorScheme, aInnerWindowId);
+           },
+           [](nsresult aError) {
+             return ContentParent::DecodeImagePromise::CreateAndReject(
+@@ -152,7 +154,8 @@ static void AsyncReEncodeImage(nsIURI* aRemoteURI, ImageIntSize aSize,
+ // Parse out the relevant parts of the moz-remote-image URL
+ static nsresult ParseURI(nsIURI* aURI, nsIURI** aRemoteURI, ImageIntSize* aSize,
+                          Maybe<ContentParentId>& aContentParentId,
+-                         ColorScheme* aColorScheme) {
++                         ColorScheme* aColorScheme,
++                         uint64_t* aInnerWindowId) {
+   MOZ_ASSERT(aURI->SchemeIs("moz-remote-image"));
+ 
+   nsAutoCString query;
+@@ -187,6 +190,13 @@ static nsresult ParseURI(nsIURI* aURI, nsIURI** aRemoteURI, ImageIntSize* aSize,
+             return false;
+           }
+           aContentParentId = Some(ContentParentId(uint64_t(id)));
++        } else if (aName.EqualsLiteral("innerWindowId")) {
++          // Sval: the page the image is loaded for (RecvDecodeImage).
++          int64_t id = aValue.ToInteger64(&rv);
++          if (NS_FAILED(rv) || id <= 0) {
++            return false;
++          }
++          *aInnerWindowId = uint64_t(id);
+         } else if (aName.EqualsLiteral("colorScheme")) {
+           if (aValue.EqualsLiteral("light")) {
+             *aColorScheme = ColorScheme::Light;
+@@ -221,8 +231,20 @@ NS_IMETHODIMP RemoteImageProtocolHandler::NewChannel(nsIURI* aURI,
+   ImageIntSize size;
+   Maybe<ContentParentId> contentParentId;
+   ColorScheme colorScheme = ColorScheme::Light;
++  uint64_t innerWindowId = 0;
+   MOZ_TRY(ParseURI(aURI, getter_AddRefs(remoteURI), &size, contentParentId,
+-                   &colorScheme));
++                   &colorScheme, &innerWindowId));
++
++  // Sval: an image loaded for a page is fetched in the page's own process.
++  if (innerWindowId) {
++    RefPtr<dom::WindowGlobalParent> window =
++        dom::WindowGlobalParent::GetByInnerWindowId(innerWindowId);
++    dom::ContentParent* cp = window ? window->GetContentParent() : nullptr;
++    if (!cp) {
++      return NS_ERROR_NOT_AVAILABLE;
++    }
++    contentParentId = Some(cp->ChildID());
++  }
+ 
+   nsCOMPtr<nsIAsyncInputStream> pipeIn;
+   nsCOMPtr<nsIAsyncOutputStream> pipeOut;
+@@ -234,7 +256,8 @@ NS_IMETHODIMP RemoteImageProtocolHandler::NewChannel(nsIURI* aURI,
+       /* aContentType */ nsLiteralCString(IMAGE_PNG),
+       /* aContentCharset */ ""_ns, aLoadInfo));
+ 
+-  AsyncReEncodeImage(remoteURI, size, contentParentId, colorScheme, pipeOut);
++  AsyncReEncodeImage(remoteURI, size, contentParentId, colorScheme,
++                     innerWindowId, pipeOut);
+ 
+   channel.forget(aOutChannel);
+   return NS_OK;

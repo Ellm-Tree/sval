@@ -184,11 +184,11 @@ Object.assign(SvalPanel, {
     const offRow = {
       undo: () => this.undo.take(),
       dismissUndo: () => this.undo.dismiss({ refocus: true }),
+      mediaGoToTab: () => this._runMediaBar(command),
       mediaPrevious: () => this._runMediaBar(command),
-      mediaBack: () => this._runMediaBar(command),
       mediaToggle: () => this._runMediaBar(command),
-      mediaForward: () => this._runMediaBar(command),
       mediaNext: () => this._runMediaBar(command),
+      mediaStop: () => this._runMediaBar(command),
     }[command];
     if (offRow) {
       return offRow();

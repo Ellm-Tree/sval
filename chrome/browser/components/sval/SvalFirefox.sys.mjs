@@ -12,6 +12,7 @@
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
+  getMozRemoteImageURL: "moz-src:///toolkit/modules/FaviconUtils.sys.mjs",
   SessionStore: "resource:///modules/sessionstore/SessionStore.sys.mjs",
   TabStateCache: "resource:///modules/sessionstore/TabStateCache.sys.mjs",
   raceTimeout: "moz-src:///browser/components/sval/SvalTimeout.sys.mjs",
@@ -65,8 +66,12 @@ const controllerTabs = new WeakMap();
  */
 const lastHeard = new WeakMap();
 
-/** How far the footer's back and forward seek. */
-const SKIP_SECONDS = 10;
+/**
+ * `MediaController` -> "stopping" from Stop until its page stops playing,
+ * then "stopped" until it plays again: the footer's controls pass over a
+ * tab the user stopped.
+ */
+const stopped = new WeakMap();
 
 /**
  * The page's `MediaController` for `tab` (`browsingContext.mediaController`,
@@ -87,6 +92,12 @@ function controllerOf(tab) {
       if (controller.isAudible) {
         lastHeard.set(controller, Date.now());
       }
+      const stop = stopped.get(controller);
+      if (stop === "stopping" && !controller.isPlaying) {
+        stopped.set(controller, "stopped");
+      } else if (stop === "stopped" && controller.isPlaying) {
+        stopped.delete(controller);
+      }
       const owner = controllerTabs.get(controller);
       if (owner?.isConnected && !owner.closing) {
         owner.dispatchEvent(
@@ -103,6 +114,9 @@ function controllerOf(tab) {
       "playbackstatechange",
       "metadatachange",
       "supportedkeyschange",
+      "positionstatechange",
+      // Dispatched by media-controller-position-state.patch.
+      "pictureinpictureorfullscreenchange",
     ]) {
       controller.addEventListener(type, changed);
     }
@@ -116,14 +130,14 @@ function controllerOf(tab) {
 
 /**
  * What one tab's media button offers: "pause" while its page's controlled
- * media is audible, "play" while that media is paused, "unmute" while the
- * tab is muted, "mute" while it makes sound no controller holds, such as Web
- * Audio, and null otherwise.
+ * media plays, "play" while that media is paused, "unmute" while the tab is
+ * muted, "mute" while it makes sound no controller holds, such as Web Audio,
+ * and null otherwise.
  *
- * Audible is read rather than `isPlaying`: `MediaStatusManager` takes a page's
- * declared Media Session state over what its media does
- * (`UpdateActualPlaybackState`), and a page can go on declaring "playing" for
- * seconds after its video paused. `isAudible` follows the media itself.
+ * Playing is `isPlaying`, the state the page's own player shows: a page's
+ * declared Media Session state when it declares one
+ * (`MediaStatusManager::UpdateActualPlaybackState`), so the button agrees
+ * with the page's play button.
  *
  * @param {object} tab A Firefox tab.
  * @returns {"pause"|"play"|"mute"|"unmute"|null}
@@ -131,7 +145,7 @@ function controllerOf(tab) {
 function mediaOfTab(tab) {
   const controller = controllerOf(tab);
   if (controller?.isActive) {
-    return controller.isAudible ? "pause" : "play";
+    return controller.isPlaying ? "pause" : "play";
   }
   if (tab.muted) {
     return "unmute";
@@ -404,7 +418,7 @@ export const SvalFirefox = {
   /**
    * What the media button standing for `tabs` offers (spec §10.7), the same
    * for one tab as for a group or a workspace: "pause" while any of their
-   * media is audible, then "play" while any is paused, then "mute" for sound
+   * media plays, then "play" while any is paused, then "mute" for sound
    * with nothing to pause, then "unmute".
    *
    * @param {object[]} tabs Firefox tabs.
@@ -463,8 +477,9 @@ export const SvalFirefox = {
 
   /**
    * The tab whose media the footer's controls act on: of `tabs` whose page
-   * holds media it has played with sound, one that is audible, or else the
-   * one heard last. A page counts as holding media (`isActive`) before it
+   * holds media it has played with sound, one that is playing, or else the
+   * one heard last, passing over one stopped until it plays again. A page
+   * counts as holding media (`isActive`) before it
    * plays any, as a video site's does as it loads, so one never heard is
    * passed over, and so is a tab that is closing.
    *
@@ -481,12 +496,13 @@ export const SvalFirefox = {
       const controller = controllerOf(tab);
       if (
         !controller?.isActive ||
+        stopped.has(controller) ||
         !(controller.isAudible || lastHeard.has(controller))
       ) {
         continue;
       }
       const key = [
-        controller.isAudible ? 1 : 0,
+        controller.isPlaying ? 1 : 0,
         lastHeard.get(controller) ?? 0,
       ];
       if (
@@ -502,15 +518,85 @@ export const SvalFirefox = {
   },
 
   /**
-   * Whether the page in `tab` offers the previous or next track
-   * (`supportedKeys`), as a playlist does.
+   * The picture for what `tab` plays: the largest of its page's Media
+   * Session artwork, such as an album's cover, or else the tab's icon.
+   * Gecko gives media without artwork its own default icon as a `file:`
+   * address (`MediaStatusManager::FillMissingTitleAndArtworkIfNeeded`),
+   * which the tab's icon replaces; a `blob:` address belongs to the page's
+   * process alone.
+   *
+   * A page's image is another site's data, so the window never decodes it:
+   * `moz-remote-image:` loads and decodes it in the page's own process, as
+   * the page's own image load (remote-image-for-page.patch), with the
+   * page's cookies, content policies and tracking protection, and hands
+   * back a PNG at the frame's size. A tab's icon is a local address
+   * (`gBrowser.setIcon` refuses a remote one).
+   *
+   * @param {object} tab A Firefox tab.
+   * @param {number} size The frame's size in device pixels.
+   * @returns {?{src: string, artwork: boolean}} the address, and whether it
+   *   is the page's artwork.
+   */
+  artworkOf(tab, size) {
+    const controller = controllerOf(tab);
+    let best = null;
+    let bestSize = -1;
+    if (controller?.isActive) {
+      let artwork = [];
+      try {
+        ({ artwork } = controller.getMetadata());
+      } catch {}
+      for (const { src, sizes } of artwork) {
+        if (!/^(https?|data):/.test(src)) {
+          continue;
+        }
+        const largest = Math.max(
+          0,
+          ...(sizes ?? "").split(/\s+/).map(each => parseInt(each, 10) || 0)
+        );
+        if (largest > bestSize) {
+          best = src;
+          bestSize = largest;
+        }
+      }
+    }
+    const page =
+      tab.linkedBrowser?.browsingContext?.currentWindowGlobal?.innerWindowId;
+    if (best && page) {
+      return {
+        src: lazy.getMozRemoteImageURL(best, { size, innerWindowId: page }),
+        artwork: true,
+      };
+    }
+    return tab.image ? { src: tab.image, artwork: false } : null;
+  },
+
+  /**
+   * Stops `tab`'s media (`MediaController.stop`): its page's Media Session
+   * "stop" handler when it has one, or else its media pause and leave media
+   * control. The footer's controls pass over it until it plays again.
    *
    * @param {object} tab A tab {@link nowPlayingOf} chose.
-   * @param {"previous"|"next"} which
+   */
+  stopMedia(tab) {
+    const controller = controllerOf(tab);
+    if (!controller) {
+      return;
+    }
+    stopped.set(controller, controller.isPlaying ? "stopping" : "stopped");
+    controller.stop();
+  },
+
+  /**
+   * Whether the page in `tab` offers `key` (`supportedKeys`): a playlist
+   * offers "previoustrack" and "nexttrack", and a player that can jump to
+   * a time offers "seekto".
+   *
+   * @param {object} tab A tab {@link nowPlayingOf} chose.
+   * @param {string} key A `MediaControlKey`.
    * @returns {boolean}
    */
-  hasTrack(tab, which) {
-    const key = which === "previous" ? "previoustrack" : "nexttrack";
+  supports(tab, key) {
     return !!controllerOf(tab)?.supportedKeys.includes(key);
   },
 
@@ -530,19 +616,43 @@ export const SvalFirefox = {
   },
 
   /**
-   * Seeks `tab`'s media {@link SKIP_SECONDS} back or forward, which Gecko
-   * does for any media the page has no handler of its own for.
+   * Moves `tab`'s media to `seconds` from its start.
    *
    * @param {object} tab A tab {@link nowPlayingOf} chose.
-   * @param {"back"|"forward"} direction
+   * @param {number} seconds
    */
-  seek(tab, direction) {
-    const controller = controllerOf(tab);
-    if (direction === "back") {
-      controller?.seekBackward(SKIP_SECONDS);
-    } else {
-      controller?.seekForward(SKIP_SECONDS);
+  seekTo(tab, seconds) {
+    controllerOf(tab)?.seekTo(seconds);
+  },
+
+  /**
+   * Where `tab`'s media is now, from the page's Media Session position or
+   * the media's own (`MediaController.getPositionState`,
+   * media-controller-position-state.patch).
+   *
+   * @param {object} tab A Firefox tab.
+   * @returns {?{duration: number, position: number, playbackRate: number}}
+   *   null while the media has reported no position.
+   */
+  positionOf(tab) {
+    try {
+      return controllerOf(tab)?.getPositionState() ?? null;
+    } catch {
+      return null;
     }
+  },
+
+  /**
+   * Whether `tab`'s media plays in Picture-in-Picture or fullscreen, where
+   * it carries its own controls
+   * (`MediaController.isBeingUsedInPIPModeOrFullscreen`,
+   * media-controller-position-state.patch).
+   *
+   * @param {object} tab A Firefox tab.
+   * @returns {boolean}
+   */
+  inPictureInPictureOrFullscreen(tab) {
+    return !!controllerOf(tab)?.isBeingUsedInPIPModeOrFullscreen;
   },
 
   /**

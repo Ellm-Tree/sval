@@ -1,0 +1,96 @@
+Sval: Minimize returns the video to its tab without showing the tab
+
+The player's #unpip button, Back to Tab, selected the video's tab and
+focused its window as it closed the player. Picture-in-Picture opens on
+its own when a playing video's tab is left, and the button is how a user
+who wants the video kept playing behind sends it back. Named Minimize,
+it closes the player, leaving the video playing in its tab and the
+window on the tab the user chose.
+
+A player closed while its tab is behind hands the page back hidden, and
+the page reports that as PictureInPicture:VideoTabHidden. Taken as the
+user leaving the tab, it toggled Picture-in-Picture again: it opened a
+new player for the video, or, racing the close, asked to close the one
+going away and logged an AbortError. The parent ignores that one notice
+for such a browser, until the tab is next selected.
+
+diff --git a/toolkit/components/pictureinpicture/PictureInPicture.sys.mjs b/toolkit/components/pictureinpicture/PictureInPicture.sys.mjs
+index 2a8f12c78d..ce1ce79bfd 100644
+--- a/toolkit/components/pictureinpicture/PictureInPicture.sys.mjs
++++ b/toolkit/components/pictureinpicture/PictureInPicture.sys.mjs
+@@ -103,6 +103,11 @@ export class PictureInPictureToggleParent extends JSWindowActorParent {
+         if (browser.documentGlobal.gBrowser.selectedBrowser == browser) {
+           break;
+         }
++        // Sval: a player closed while its tab is behind hands the page back
++        // hidden, which is not the user leaving the tab.
++        if (PictureInPicture.weakReleasedBehind.delete(browser)) {
++          break;
++        }
+         let actor = browsingContext.currentWindowGlobal.getActor(
+           "PictureInPictureLauncher"
+         );
+@@ -230,6 +235,10 @@ export var PictureInPicture = {
+   // Maps auto pip browser to PictureInPictureParent actor
+   weakAutoPipBrowserToParent: new WeakMap(),
+ 
++  // Sval: browsers whose player closed while their tab was behind, until
++  // the hidden notice that close causes or the tab's next selection.
++  weakReleasedBehind: new WeakSet(),
++
+   /**
+    * Returns the player window if one exists and if it hasn't yet been closed.
+    *
+@@ -360,6 +369,7 @@ export var PictureInPicture = {
+    */
+   unpipAutoPipBrowser(event) {
+     let browser = event.target.linkedBrowser;
++    this.weakReleasedBehind.delete(browser);
+     if (this.weakAutoPipBrowserToParent.has(browser)) {
+       this.closeSinglePipWindow({
+         reason: "Foregrounded",
+@@ -530,6 +540,13 @@ export var PictureInPicture = {
+     if (!win) {
+       return;
+     }
++    const browser = this.weakWinToBrowser.get(win);
++    if (
++      browser &&
++      browser.documentGlobal?.gBrowser?.selectedBrowser !== browser
++    ) {
++      this.weakReleasedBehind.add(browser);
++    }
+     this.removePiPBrowserFromWeakMap(this.weakWinToBrowser.get(win));
+     this.weakAutoPipBrowserToParent.delete(this.weakWinToBrowser.get(win));
+ 
+diff --git a/toolkit/components/pictureinpicture/content/player.js b/toolkit/components/pictureinpicture/content/player.js
+index 282a718093..9e848fcf39 100644
+--- a/toolkit/components/pictureinpicture/content/player.js
++++ b/toolkit/components/pictureinpicture/content/player.js
+@@ -749,7 +749,10 @@ let Player = {
+       }
+ 
+       case "unpip": {
+-        PictureInPicture.focusTabAndClosePip(window, this.actor);
++        PictureInPicture.closeSinglePipWindow({
++          reason: "Unpip",
++          actorRef: this.actor,
++        });
+         break;
+       }
+ 
+diff --git a/toolkit/locales/en-US/toolkit/pictureinpicture/pictureinpicture.ftl b/toolkit/locales/en-US/toolkit/pictureinpicture/pictureinpicture.ftl
+index f6ff7e4548..7561d3159c 100644
+--- a/toolkit/locales/en-US/toolkit/pictureinpicture/pictureinpicture.ftl
++++ b/toolkit/locales/en-US/toolkit/pictureinpicture/pictureinpicture.ftl
+@@ -27,8 +27,8 @@ pictureinpicture-unmute-btn =
+   .tooltip = Unmute ({ $shortcut })
+ 
+ pictureinpicture-unpip-btn =
+-  .aria-label = Send back to tab
+-  .tooltip = Back to tab
++  .aria-label = Minimize
++  .tooltip = Minimize
+ 
+ pictureinpicture-close-btn =
+   .aria-label = Close

@@ -777,6 +777,7 @@ var SvalPanel = {
         SvalSettingsSync:
           "moz-src:///browser/components/sval/SvalSettingsSync.sys.mjs",
         SvalTabs: "moz-src:///browser/components/sval/SvalTabs.sys.mjs",
+        siteOf: "moz-src:///browser/components/sval/SvalSite.sys.mjs",
         SvalWindowWorkspace:
           "moz-src:///browser/components/sval/SvalWindowWorkspace.sys.mjs",
         workspaceOfBrowser:
@@ -992,26 +993,72 @@ var SvalPanel = {
       title: "Send Feedback",
       "aria-label": "Send Feedback",
     });
-    // The window's now-playing controls (spec §10.7), in the footer's
-    // middle, drawn by `_paintMediaBar` and hidden while nothing has media.
+    // The window's now-playing card (spec §10.7), across the top of the
+    // footer, drawn by `_paintMediaBar` and hidden while nothing plays
+    // elsewhere. Its tab, with a speaker on its art, goes to the tab; Stop,
+    // at the controls' end, ends the media and puts the card away.
     const mediaBar = make("div", {
       class: "sval-media-bar",
       role: "group",
-      "aria-label": "Media",
+      "aria-label": "Now Playing",
     });
     mediaBar.hidden = true;
-    for (const command of [
-      "mediaPrevious",
-      "mediaBack",
-      "mediaToggle",
-      "mediaForward",
-      "mediaNext",
-    ]) {
-      mediaBar.append(
+    const mediaTab = make("button", {
+      class: "sval-media-tab",
+      "data-command": "mediaGoToTab",
+    });
+    const mediaIcon = make("span", {
+      class: "sval-media-icon",
+      "aria-hidden": "true",
+    });
+    mediaIcon.append(
+      make("img", { class: "sval-media-favicon", alt: "" }),
+      make("span", { class: "sval-media-badge" })
+    );
+    // Artwork that fails to load, as one the page's rules refuse, gives way
+    // to the tab's icon.
+    mediaIcon.firstChild.addEventListener("error", () =>
+      this._mediaArtRefused()
+    );
+    const mediaText = make("span", { class: "sval-media-text" });
+    mediaText.append(
+      make("span", { class: "sval-media-title" }),
+      make("span", { class: "sval-media-place" })
+    );
+    mediaTab.append(mediaIcon, mediaText);
+    // Where the media is, and its length; dragging the scrubber moves it
+    // there on release (`_scrubMedia`).
+    const mediaPosition = make("div", { class: "sval-media-position" });
+    const mediaScrubber = make("input", {
+      class: "sval-media-scrubber",
+      type: "range",
+      min: "0",
+      step: "any",
+      "aria-label": "Position",
+    });
+    mediaScrubber.addEventListener("input", () => this._scrubMedia(false));
+    mediaScrubber.addEventListener("change", () => this._scrubMedia(true));
+    mediaPosition.append(
+      make("span", { class: "sval-media-time" }),
+      mediaScrubber,
+      make("span", { class: "sval-media-time" })
+    );
+    const mediaControls = make("div", { class: "sval-media-controls" });
+    for (const command of ["mediaPrevious", "mediaToggle", "mediaNext"]) {
+      mediaControls.append(
         make("button", { class: "sval-media-control", "data-command": command })
       );
     }
-    footer.append(favoritesBar, syncRow, mediaBar, feedback);
+    mediaControls.append(
+      make("button", {
+        class: "sval-media-control",
+        "data-command": "mediaStop",
+        title: "Stop",
+        "aria-label": "Stop",
+      })
+    );
+    mediaBar.append(mediaTab, mediaPosition, mediaControls);
+    footer.append(mediaBar, favoritesBar, syncRow, feedback);
 
     const undoRegion = this._buildUndoRegion(make);
     root.append(header, tree, undoRegion, footer);

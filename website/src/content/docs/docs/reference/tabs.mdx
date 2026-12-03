@@ -153,11 +153,32 @@ it has focus.
 
 ## The media controls
 
+<Until v="0.1.0-rc.12">
+
 While a tab in the window has media, controls show at the bottom of the
 Workspace panel for whatever played last, in any of the window's Workspaces. They are
 **Previous Track**, **Back 10 Seconds**, play and pause,
 **Forward 10 Seconds**, and **Next Track**. The track buttons show only on
 sites that have tracks.
+
+</Until>
+
+<Since v="0.1.0-rc.12">
+
+The Now Playing card sits above Favorites at the bottom of the Workspace
+panel while a tab you're not looking at plays media. The card shows whatever
+played last in any of the window's Workspaces, with the site's artwork or
+the tab's icon, the title, and a position bar you can drag.
+
+- **Previous Track.** The site plays the previous track.
+- **Play** or **Pause.** The media plays or pauses.
+- **Next Track.** The site plays the next track.
+- **Stop.** The media stops, and the card closes until the tab plays again.
+
+A button the site doesn't offer is dimmed. In a narrow Workspace panel, the
+card shows fewer controls, down to play and pause alone.
+
+</Since>
 
 ## The Workspace panel's edge
 
