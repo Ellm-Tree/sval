@@ -91,6 +91,20 @@ async function samples(ui) {
   for (const choice of choices) {
     await choiceDrawn(choice);
   }
+  // The pointer stays where an earlier file left it, and an option drawn
+  // under it is hovered. Each look is read at rest, and a task that reads
+  // a hovered one locks `:hover` itself.
+  EventUtils.synthesizeMouse(
+    doc.documentElement,
+    1,
+    1,
+    { type: "mousemove" },
+    ui.page
+  );
+  await TestUtils.waitForCondition(
+    () => !choices.some(choice => choice.matches(":hover")),
+    "the pointer off the choices"
+  );
   return choices;
 }
 
