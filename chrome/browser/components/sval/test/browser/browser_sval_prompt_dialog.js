@@ -317,6 +317,12 @@ add_task(async function a_question_with_a_box_ticks_it_with_sval_checkbox() {
     "and shows"
   );
   Assert.ok(!box.checked, "unticked, as asked");
+  Assert.equal(
+    doc.getElementById("checkboxContainer").textContent.trim(),
+    "Ask me every time",
+    "its words show once"
+  );
+  Assert.ok(!box.label, "and the checkbox draws no label of its own");
   clickLabel(doc.getElementById("checkboxLabel"));
   await TestUtils.waitForCondition(() => box.checked, "its label ticks it");
   doc.querySelector("dialog").getButton("accept").click();

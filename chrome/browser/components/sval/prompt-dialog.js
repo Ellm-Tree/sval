@@ -181,15 +181,20 @@
 
     const checkbox = byId("checkbox");
     // `CommonDialog.setLabelForNode` names a control through its `label`, as
-    // a XUL checkbox takes one.
-    Object.defineProperty(checkbox, "label", {
-      set(text) {
+    // a XUL checkbox takes one. `sval-checkbox` draws its own `label` beside
+    // the box, so `CommonDialog` gets a stand-in that puts the words in the
+    // dialog's own label and passes `checked` to the checkbox.
+    const checkboxForDialog = {
+      set label(text) {
         byId("checkboxLabel").textContent = String(text);
       },
-      get() {
-        return byId("checkboxLabel").textContent;
+      get checked() {
+        return checkbox.checked;
       },
-    });
+      set checked(value) {
+        checkbox.checked = value;
+      },
+    };
 
     const asker = askerOf(args);
     const origin = byId("titleText");
@@ -219,7 +224,7 @@
       infoBody,
       infoTitle: byId("infoTitle"),
       infoIcon: byId("infoIcon"),
-      checkbox,
+      checkbox: checkboxForDialog,
       checkboxContainer: byId("checkboxContainer"),
       button3: buttons[3],
       button2: buttons[2],
