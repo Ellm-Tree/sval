@@ -167,34 +167,41 @@ p {
   cursor: pointer;
 }
 
-/* The user's card at the foot of the nav, as wide as the nav, short of its
-   scrollbar. */
+/* The user's card at the foot of the nav. Its padding holds the card's
+   shadow, 24px wide and reaching 36px below, and the few pixels a tilt
+   toward the pointer adds. It clips what it holds, so a tilt never
+   changes how far the nav scrolls, and its corners are square so the clip
+   follows the padding. It reaches into the nav's gutter so the card lines
+   up with the items above. */
 #sval-nav-card {
+  --sval-nav-card-reach: 34px;
   appearance: none;
   display: block;
   flex: none;
-  width: calc(100% - 10px);
-  margin: var(--space-large) 0 var(--space-small);
-  padding: 0;
+  width: calc(100% + var(--sval-nav-card-reach));
+  margin: 0 0 0 calc(-1 * var(--sval-nav-card-reach));
+  padding: 28px 30px 44px;
   border: 0;
-  border-radius: 10px;
+  border-radius: 0;
   background: none;
   cursor: pointer;
-  /* The card's shadow spills past the nav's sides, which would scroll it
-     sideways; below the card it shows. */
-  overflow-x: clip;
+  overflow: clip;
 
   &[hidden] {
     display: none;
   }
 
   &:focus-visible {
+    outline: none;
+  }
+
+  &:focus-visible .sval-mcard-tilt {
     outline: var(--focus-outline);
     outline-offset: 4px;
   }
 
   /* The drawing is 270 by 400 with the 210 by 340 card 30 in from each
-     side, scaled to the nav's width with its room for a shadow. */
+     side, placed about the card at the card's scale. */
   .sval-mcard {
     width: 100%;
     height: auto;
