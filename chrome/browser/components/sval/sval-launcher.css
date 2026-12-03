@@ -217,10 +217,14 @@
   }
 }
 
-/* A command that picks, as a chip at the field's start, with its Back. */
+/* A command that picks, as a chip at the field's start, with its Back. In
+   a narrow card the chip takes at most half the field's row and its title
+   ellipsises, leaving the field room to type in. */
 #sval-launcher-chip {
   display: flex;
-  flex: none;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 50%;
   align-items: center;
   gap: 6px;
   box-sizing: border-box;
@@ -236,7 +240,14 @@
   animation: sval-launcher-chip-in 120ms var(--sval-launcher-ease);
 }
 
+#sval-launcher-chip-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 #sval-launcher-chip-back {
+  flex: none;
   appearance: none;
   display: grid;
   place-items: center;

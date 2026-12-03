@@ -20,7 +20,7 @@
 .sval-scope-button {
   appearance: none;
   box-sizing: border-box;
-  max-width: calc(100% + 8px);
+  max-width: 100%;
   margin: 0;
   border: 0;
   background: transparent;
@@ -38,6 +38,8 @@
  * at any character. */
 .sval-scope[data-look="title"] > .sval-scope-button {
   display: inline-block;
+  /* The 8px the negative margin pulls it out by. */
+  max-width: calc(100% + 8px);
   min-height: 32px;
   margin-inline-start: -8px;
   padding: 3px 6px 3px 8px;
