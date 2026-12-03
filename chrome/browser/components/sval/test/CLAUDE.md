@@ -131,9 +131,12 @@ unmigrated files and only shrinks.
   browser-chrome file starts from Known Good state, which the browser tests'
   `head.js` makes before the file's own setup: one window with one tab, the
   profile's startup prefs, `SvalPanel` with its own methods on the profile's
-  engine, that engine holding the profile's startup document, and one tab
-  observer (`SvalTestSlate.sys.mjs` keeps the recording). The engine's files
-  in the profile are put back with its document, and the manifests turn off
+  engine, that engine holding the profile's startup document, one tab
+  observer (`SvalTestSlate.sys.mjs` keeps the recording), and the pointer
+  outside every window, so nothing is `:hover`. A task that reads a look
+  `:hover` changes locks it (`InspectorUtils.addPseudoClassLock`) or moves
+  the pointer itself, and never assumes where the pointer is. The engine's
+  files in the profile are put back with its document, and the manifests turn off
   the passes Sval runs on its own (`browser.sval.sync.background.enabled`), so
   the document moves only when a test acts; a task about those passes turns
   the pref on itself. Anything more a file or task relies on, it makes itself

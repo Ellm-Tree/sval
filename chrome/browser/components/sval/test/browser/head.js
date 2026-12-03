@@ -428,7 +428,9 @@ async function noOtherBrowsers() {
  *   drawn, or reopened as a tab when the window's workspace is shown, and
  *   the engine's files in the profile as they were, so no pass merges one
  *   back in;
- * - one tab observer, attached to the window over that engine.
+ * - one tab observer, attached to the window over that engine;
+ * - the pointer outside every browser window, so nothing is `:hover`
+ *   (`parkPointer`).
  *
  * A method is a property whose function is named for its key: a stub
  * assigned to the property has no name, and a bound copy is named
@@ -838,18 +840,70 @@ async function noOtherBrowsers() {
     }
   }
 
+  /**
+   * Every document `doc` holds in this process, `doc` first. A page in a
+   * content process keeps its own `:hover`, out of reach here.
+   *
+   * @param {Document} doc
+   * @yields {Document}
+   */
+  function* documentsIn(doc) {
+    yield doc;
+    for (const frame of doc.querySelectorAll("browser, iframe")) {
+      const inner = frame.browsingContext?.docShell?.domWindow?.document;
+      if (inner) {
+        yield* documentsIn(inner);
+      }
+    }
+  }
+
+  /**
+   * Takes the pointer out of every browser window, as the platform reports
+   * a pointer leaving a window, and waits until nothing in them is
+   * `:hover`. Many files read looks that `:hover` changes, and the pointer
+   * otherwise rests wherever the file before left it, over whatever is
+   * drawn there now.
+   *
+   * `mousecancel` is the top-level window's exit
+   * (`eMouseExitFromWidget`, `ePlatformTopLevel`, in
+   * `nsContentUtils::SynthesizeMouseEvent`). The window's documents and
+   * the pages in them drop `:hover` (`EventStateManager::NotifyMouseOut`),
+   * a page in a content process with them, and the window forgets where
+   * the pointer was (`PresShell::RecordPointerLocation`), so no reflow
+   * sends a move that hovers something again. The event is the widget's
+   * own: the system's cursor stays where it is, and no window is raised,
+   * moved or focused.
+   */
+  async function parkPointer() {
+    for (const win of browserWindows()) {
+      if (win.closed) {
+        continue;
+      }
+      EventUtils.synthesizeMouseAtPoint(0, 0, { type: "mousecancel" }, win);
+      await TestUtils.waitForCondition(
+        () =>
+          [...documentsIn(win.document)].every(
+            doc => !doc.querySelector(":hover")
+          ),
+        "nothing under the pointer once it has left the window"
+      );
+    }
+  }
+
   add_setup(async function makeKnownGoodState() {
     if (!SvalTestSlate.baseline) {
       await record();
-      return;
+    } else {
+      await makeKnownGood(true);
     }
-    await makeKnownGood(true);
+    await parkPointer();
   });
   registerCleanupFunction(() =>
     registerCleanupFunction(async () => {
       if (SvalTestSlate.baseline) {
         await makeKnownGood();
       }
+      await parkPointer();
     })
   );
 }
