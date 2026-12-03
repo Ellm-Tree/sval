@@ -690,7 +690,7 @@ private struct CodeStep: View {
                 .accessibilityAddTraits(.isHeader)
             Text(backup
                  ? "Type the 52-character key you saved when you set up sync. Spaces and dashes don't matter."
-                 : "On a computer, open Settings › Sync and devices › Sync with another device › This device shows a code. On an iPhone or iPad, open Settings › Sync with Another Device.")
+                 : "On a computer, open Settings › Sync and devices › Devices › Add a device… This will show a code.")
                 .font(.system(.subheadline))
                 .foregroundStyle(FirstRunStyle.lead)
                 .padding(.horizontal, FirstRunStyle.textInset)

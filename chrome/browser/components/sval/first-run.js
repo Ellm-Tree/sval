@@ -354,7 +354,7 @@ const STRINGS = Object.freeze({
       heading: "Type the code from your other device",
       body:
         "On your other device, open Settings › Sync and devices › " +
-        "Sync with another device › This device shows a code.",
+        "Devices › Add a device… This will show a code.",
     },
     joinBackup: {
       heading: "Type your backup key",

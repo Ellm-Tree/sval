@@ -6,7 +6,7 @@ import UniformTypeIdentifiers
 
 /// Settings › Sync with Another Device: this iPhone shows a code, and the
 /// other device types it to take the sync key (spec §6.7), as the desktop's
-/// "This device shows a code".
+/// Add a device.
 struct PairingSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
@@ -43,7 +43,7 @@ struct PairingSheet: View {
                         } header: {
                             SectionCaption("Type this code on the other device", color: theme.muted)
                         } footer: {
-                            Text("On a computer, open Settings › Sync and devices › Sync with another device, then choose \"The other device shows a code\". On an iPhone or iPad, choose this folder when you first set up Sval. The code works until \(offer.expiresAt, style: .time).")
+                            Text("On a computer, select Enter code… in Settings › Sync and devices. On an iPhone or iPad, choose this folder when you first set up Sval. The code works until \(offer.expiresAt, style: .time).")
                         }
                     } else if let failure {
                         Section { Text(failure) }

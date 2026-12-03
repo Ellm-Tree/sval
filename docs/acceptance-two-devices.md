@@ -50,12 +50,12 @@ and nowhere to find one. The page says so rather than appearing to work.
 2. `SVAL_DEV_PROFILE=$B ./scripts/run.sh`, and do the same in B. B now has its own
    workspace under its own key, in the same folder — this is the case pairing has
    to survive, not a clean slate.
-3. On **A**, in **Sync and devices**, press **Sync with another device**,
-   choose **This device shows a code**, and press **Show code**. Write down the twelve characters,
+3. On **A**, in **Sync and devices** › **Devices**, press **Add a device…**.
+   Write down the twelve characters,
    shown in three groups of four like `K7Q4-8MTZ-3RJW` — and leave that tab
    open.
-4. On **B**, in **Sync and devices**, press **Sync with another device**,
-   choose **The other device shows a code**, press **Next**, type A's code and press **Join**. Case does not
+4. On **B**, in **Sync and devices**, press **Enter code…**, type A's code
+   and press **Enter code**. Case does not
    matter and the dashes are optional.
 
 **Expect:** B says *"Joined. Your devices are syncing."* B's panel shows A's
