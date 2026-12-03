@@ -358,13 +358,22 @@ struct BrowserBar: View {
     /// count at its corner, and sideways its name beside. It opens the
     /// Workspace sheet, or the private one.
     private func workspaceButton(size: CGFloat, named: Bool = false, scale k: Double = 1) -> some View {
-        Button {
-            if !heldForScrub { actions.workspace() }
-        } label: {
-            workspaceLabel(size: size, named: named, scale: k)
-        }
-        .contextMenu {
-            if isPrivateSession { privateMenu }
+        Group {
+            // The private session's long press is its menu, which opens
+            // from the button's frame as New Tab's does.
+            if isPrivateSession {
+                Menu { privateMenu } label: {
+                    workspaceLabel(size: size, named: named, scale: k)
+                } primaryAction: {
+                    actions.workspace()
+                }
+            } else {
+                Button {
+                    if !heldForScrub { actions.workspace() }
+                } label: {
+                    workspaceLabel(size: size, named: named, scale: k)
+                }
+            }
         }
         .modifier(WorkspaceButtonAnchor(publishes: horizontalSize == .regular && verticalSize == .regular))
         .accessibilityLabel(isPrivateSession
@@ -410,20 +419,23 @@ struct BrowserBar: View {
         WorkspaceMark(workspace: workspace, isPrivate: isPrivateSession, size: size)
     }
 
+    /// New Tab, whose long press offers a new tab of either kind (13a2).
+    /// The menu opens from the button's frame, which fills its capsule, so
+    /// it rises from the capsule's glass that the bar draws around it.
     private func newTabButton(size: CGFloat, frame: CGFloat) -> some View {
-        Button(action: actions.newTab) {
+        Menu {
+            Button("New Tab", systemImage: "plus", action: actions.newTab)
+            NewPrivateTabButton { actions.privateSession(true) }
+        } label: {
             Image(systemName: "plus")
                 .font(.system(size: size - 2, weight: .medium))
                 .frame(width: frame, height: frame)
                 .contentShape(.circle)
+        } primaryAction: {
+            actions.newTab()
         }
         .accessibilityLabel("New Tab")
         .accessibilityShowsLargeContentViewer()
-        // A long press offers a new tab of either kind (13a2).
-        .contextMenu {
-            Button("New Tab", systemImage: "plus", action: actions.newTab)
-            NewPrivateTabButton { actions.privateSession(true) }
-        }
     }
 
     /// The empty address's words. An iPhone's address capsule fits only
