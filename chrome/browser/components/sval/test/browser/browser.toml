@@ -1027,6 +1027,8 @@ run-if = ["os == 'mac'"]
 
 ["browser_sval_tab_copies.js"]
 
+["browser_sval_tab_drag_out.js"]
+
 ["browser_sval_tab_hover_preview.js"]
 
 ["browser_sval_tab_icons.js"]

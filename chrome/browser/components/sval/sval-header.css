@@ -2573,8 +2573,11 @@ button.sval-notice-row {
  * top edge and a stronger edge; the others carry Firefox's footer, restyled
  * as a bar along their foot. Shown splits only: Firefox keeps `[splitview]`
  * on the tab panels while another tab is selected, with no pane active.
+ * A tab dragged over the page draws its panes with the same edges
+ * (`sval-tab-drag.css`).
  */
-#tabbrowser-tabpanels {
+#tabbrowser-tabpanels,
+.sval-page-drop {
   --sval-pane-edge: light-dark(rgb(var(--sval-palette-wash-light) / 0.08), rgb(var(--sval-palette-wash-dark) / 0.1));
   --sval-pane-edge-active: light-dark(rgb(var(--sval-palette-wash-light) / 0.14), rgb(var(--sval-palette-wash-dark) / 0.18));
   --sval-pane-divider: light-dark(rgb(var(--sval-palette-wash-light) / 0.28), rgb(var(--sval-palette-wash-dark) / 0.34));

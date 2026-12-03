@@ -39,6 +39,7 @@ import {
   SPLIT,
   TAB,
 } from "moz-src:///browser/components/sval/SvalTree.sys.mjs";
+import { SvalTabDragOut } from "moz-src:///browser/components/sval/SvalTabDragOut.sys.mjs";
 
 const XHTML = "http://www.w3.org/1999/xhtml";
 
@@ -118,6 +119,12 @@ export class SvalPanelDrag {
   #drag = null;
 
   /**
+   * The drag of one tab from this tree, followed off it onto the page and
+   * out of the window (`SvalTabDragOut`), or null.
+   */
+  #out = null;
+
+  /**
    * A merge waiting on its name prompt, so both rows keep their outline while
    * the user decides.
    */
@@ -176,18 +183,34 @@ export class SvalPanelDrag {
       return;
     }
     const id = row.panes ? row.split : row.id;
-    const image = this.#imageFor(row, element);
-    if (image) {
-      event.dataTransfer.setDragImage(image, 12, image.offsetHeight / 2);
-      this.#window.requestAnimationFrame(() => image.remove());
+    const several = this.#view.selection.around(row);
+    const kind = dragKind(this.#view.nodes, id);
+    // A tab or a split's page alone also goes to the page or out of the
+    // window, and shows itself as `SvalTabDragOut`'s card.
+    this.#out?.end();
+    this.#out =
+      !several && (kind === "tab" || kind === "page")
+        ? SvalTabDragOut.start(this.#window, id)
+        : null;
+    if (this.#out) {
+      const { image, x, y } = this.#out.dragImage;
+      event.dataTransfer.setDragImage(image, x, y);
+      // The card lands itself: macOS would first slide a refused drag's
+      // image back to where it started (`nsDragSession::InvokeDragSessionImpl`).
+      event.dataTransfer.mozShowFailAnimation = false;
+    } else {
+      const image = this.#imageFor(row, element);
+      if (image) {
+        event.dataTransfer.setDragImage(image, 12, image.offsetHeight / 2);
+        this.#window.requestAnimationFrame(() => image.remove());
+      }
     }
     event.dataTransfer.setData(NODE_DRAG_TYPE, id);
     event.dataTransfer.effectAllowed = "move";
     // On the row itself rather than the tree: a sync can redraw the tree
     // mid-drag, and `dragend` is dispatched to the element the drag began on,
     // which by then is no longer inside it.
-    element.addEventListener("dragend", () => this.end(), { once: true });
-    const several = this.#view.selection.around(row);
+    element.addEventListener("dragend", ev => this.end(ev), { once: true });
     this.#drag = {
       id,
       row: row.id,
@@ -651,9 +674,15 @@ export class SvalPanelDrag {
 
   /**
    * Ends a drag, dropped or not. Escape, a drop outside the tree and a drop
-   * the tree refused all arrive here through `dragend`, with nothing written.
+   * the tree refused all arrive here through `dragend`, with nothing written
+   * to the tree here: a tab's drag that ended outside every window goes to a
+   * Peek (`SvalTabDragOut.end`).
+   *
+   * @param {DragEvent} [event] The `dragend`.
    */
-  end() {
+  end(event) {
+    this.#out?.end(event);
+    this.#out = null;
     const drag = this.#drag;
     if (!drag) {
       return;

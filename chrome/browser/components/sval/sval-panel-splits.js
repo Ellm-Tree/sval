@@ -87,18 +87,23 @@ Object.assign(SvalPanel, {
    * split as its rightmost pane while the split has room, and the two make a
    * new split, `viewed` on the left, otherwise. The window then shows the
    * split the tree holds (split-view spec §6.1). An Alt-click on a row, and
-   * a Quick Peek's "Open in Split" (`SvalQuickPeek`).
+   * a Quick Peek's "Open in Split" (`SvalQuickPeek`) and a tab dropped on
+   * the page (`SvalTabDragOut`), which puts it where it was dropped.
    *
    * @param {string|null} viewed A tab's id.
    * @param {string} id A tab's id.
+   * @param {object} [options]
+   * @param {number} [options.at] Where `id` goes, counting panes from the
+   *   left (`altClickSplitOps`).
    * @returns {Promise<boolean>} whether the split was written.
    */
-  async splitBeside(viewed, id) {
+  async splitBeside(viewed, id, { at = Infinity } = {}) {
     const ops = this._modules.SvalPanelModel.altClickSplitOps(
       this._nodes,
       viewed,
       id,
-      () => crypto.randomUUID()
+      () => crypto.randomUUID(),
+      { at }
     );
     if (!ops) {
       return false;

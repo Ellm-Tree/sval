@@ -363,6 +363,56 @@ add_task(async function an_alt_click_splits_two_tabs_or_joins_a_split() {
   );
 });
 
+add_task(async function a_drop_puts_the_tab_at_the_place_it_names() {
+  const { engine, tabs, workspace } = await workspaceWith(4);
+  const mint = () => crypto.randomUUID();
+  const first = { at: 0 };
+  let nodes = (await engine.tree()).nodes;
+  await engine.mutate({
+    kind: "batch",
+    ops: SvalPanelModel.altClickSplitOps(nodes, tabs[1], tabs[3], mint, first),
+    now: 2000,
+  });
+  nodes = (await engine.tree()).nodes;
+  const split = nodes[tabs[1]].placement.parent;
+  Assert.deepEqual(
+    SvalTree.childrenByParent(nodes).get(split),
+    [tabs[3], tabs[1]],
+    "the dropped tab on the left of a new split"
+  );
+  Assert.deepEqual(
+    SvalTree.childrenByParent(nodes).get(workspace),
+    [tabs[0], split, tabs[2]],
+    "at the viewed tab's place"
+  );
+
+  await engine.mutate({
+    kind: "batch",
+    ops: SvalPanelModel.altClickSplitOps(nodes, tabs[1], tabs[2], mint, first),
+    now: 3000,
+  });
+  nodes = (await engine.tree()).nodes;
+  Assert.deepEqual(
+    SvalTree.childrenByParent(nodes).get(split),
+    [tabs[2], tabs[3], tabs[1]],
+    "and as the leftmost pane of the viewed tab's split"
+  );
+
+  await engine.mutate({
+    kind: "batch",
+    ops: SvalPanelModel.altClickSplitOps(nodes, tabs[1], tabs[0], mint, {
+      at: 1,
+    }),
+    now: 4000,
+  });
+  nodes = (await engine.tree()).nodes;
+  Assert.deepEqual(
+    SvalTree.childrenByParent(nodes).get(split),
+    [tabs[2], tabs[0], tabs[3], tabs[1]],
+    "or between two of its panes"
+  );
+});
+
 add_task(function a_panes_keys_and_menu_are_its_splits() {
   let pane = { id: "p", kind: "tab", split: "s", depth: 1 };
   pane = { ...pane, posinset: 2, setsize: 3 };

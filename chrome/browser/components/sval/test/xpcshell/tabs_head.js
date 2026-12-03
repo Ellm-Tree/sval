@@ -173,6 +173,9 @@ const fakeAdapter = {
     Assert.equal(typeof id, "string", "a node id is stored as a string");
     tab.values.set(SvalTabs.NODE_ID_KEY, id);
   },
+  clearNodeId(tab) {
+    tab.values.delete(SvalTabs.NODE_ID_KEY);
+  },
   name(tab) {
     return tab.label;
   },

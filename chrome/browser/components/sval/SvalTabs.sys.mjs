@@ -2889,7 +2889,7 @@ class SvalTabObserver {
   unfile(tab) {
     const id = filedIds.get(tab) ?? this.#adapter.nodeId(tab);
     filedIds.delete(tab);
-    this.#adapter.clearNodeId?.(tab);
+    this.#adapter.clearNodeId(tab);
     tabIdsChanged();
     return this.#queue.run(() => (id ? this.#remove(id) : undefined));
   }
@@ -6187,6 +6187,7 @@ export const SvalTabs = {
         ...adapter,
         nodeId: tab => nodeIds.get(tab),
         setNodeId: (tab, id) => nodeIds.set(tab, id),
+        clearNodeId: tab => nodeIds.delete(tab),
       };
       options = { ...options, adapter };
     }

@@ -235,6 +235,7 @@ MOZ_SRC_FILES += [
     "SvalSyncState.sys.mjs",
     "SvalTabActions.sys.mjs",
     "SvalTabAfterClose.sys.mjs",
+    "SvalTabDragOut.sys.mjs",
     "SvalTabHoverPreview.sys.mjs",
     "SvalTabs.sys.mjs",
     "SvalTabSwitcher.sys.mjs",

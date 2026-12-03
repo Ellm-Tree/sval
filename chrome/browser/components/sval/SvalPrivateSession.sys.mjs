@@ -506,6 +506,11 @@ export class SvalMemorySession {
             current.nodeIds.set(tab.permanentKey, id);
           }
         },
+        delete(tab) {
+          if (tab.permanentKey) {
+            current.nodeIds.delete(tab.permanentKey);
+          }
+        },
       },
     };
   }

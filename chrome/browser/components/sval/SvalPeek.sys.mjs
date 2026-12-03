@@ -111,6 +111,12 @@ const APP_ICON = "chrome://branding/content/about-logo.svg";
 const CASCADE_STEP = 28;
 
 /**
+ * How far below a dropped Peek's top edge the pointer holds it: on its
+ * header, as a window is held by its title bar.
+ */
+const DROP_GRIP_Y = 20;
+
+/**
  * Where xulStore keeps the size and place of the Peek closed last,
  * apart from the main window's own (`persist`, which {@link
  * SvalPeek.mount} removes).
@@ -277,6 +283,30 @@ export function nextPlace(area, newest, remembered = null) {
     return first;
   }
   return { ...first, left, top };
+}
+
+/**
+ * Where a Peek opens for a tab dropped outside every window (`openTab`):
+ * the size {@link nextPlace} gives, placed so the pointer at `point` holds
+ * the window at `grip`, its top edge's middle, and kept on `area`.
+ *
+ * @param {{left: number, top: number, width: number, height: number}} area
+ *   The available area of the screen under the pointer.
+ * @param {{width: number, height: number}} size
+ * @param {{x: number, y: number}} point The pointer, in screen pixels.
+ * @returns {{left: number, top: number, width: number, height: number}}
+ */
+export function dropPlace(area, size, point) {
+  const width = Math.min(size.width, area.width);
+  const height = Math.min(size.height, area.height);
+  const clamp = (value, start, length, span) =>
+    Math.round(Math.min(Math.max(value, start), start + length - span));
+  return {
+    left: clamp(point.x - width / 2, area.left, area.width, width),
+    top: clamp(point.y - DROP_GRIP_Y, area.top, area.height, height),
+    width,
+    height,
+  };
 }
 
 /**
@@ -494,7 +524,8 @@ function filterClosedPages(keep) {
 
 /**
  * Opens a Peek, in front and focused, for a page from another app,
- * a tab a Peek's page opened, or New Peek's page.
+ * a tab a Peek's page opened, New Peek's page, or a tab dragged out of a
+ * window.
  *
  * @param {object} what
  * @param {nsIURI} [what.uri] The page to load, none for a reopened page.
@@ -506,6 +537,8 @@ function filterClosedPages(keep) {
  *   app, which Firefox loads as one (`gBrowserInit._handleURIToLoad`).
  * @param {?number} [what.session] The private session the Peek is in, as its
  *   jar, which is then the jar `uri` loads in. None for a normal Peek.
+ * @param {object} [what.place] Where the Peek goes, instead of the next
+ *   place in the cascade.
  * @returns {Window}
  */
 function openPeek({
@@ -515,21 +548,24 @@ function openPeek({
   userContextId = Services.scriptSecurityManager.DEFAULT_USER_CONTEXT_ID,
   fromExternal = !tab,
   session = null,
+  place: given = null,
 }) {
   const all = openPeeks();
   const newest = all.at(-1) ?? null;
-  const place = nextPlace(
-    availableArea(newest),
-    newest && asked.get(newest),
-    rememberedPlace()
-  );
+  const place =
+    given ??
+    nextPlace(
+      availableArea(newest),
+      newest && asked.get(newest),
+      rememberedPlace()
+    );
   const options = Cc["@mozilla.org/hash-property-bag;1"].createInstance(
     Ci.nsIWritablePropertyBag2
   );
   options.setPropertyAsBool(PEEK_ATTRIBUTE, true);
   options.setPropertyAsBool("fromExternal", fromExternal);
   for (const [key, value] of Object.entries(place)) {
-    options.setPropertyAsInt32(`${PEEK_ATTRIBUTE}.${key}`, value);
+    options.setPropertyAsInt32(`${PEEK_ATTRIBUTE}.${key}`, Math.round(value));
   }
   const args = Cc["@mozilla.org/array;1"].createInstance(Ci.nsIMutableArray);
   if (tab) {
@@ -574,6 +610,31 @@ function openPeek({
   asked.set(win, place);
   lastFocused.set(win, SvalPeek._now());
   return win;
+}
+
+/**
+ * The available area of the screen under `x`, `y`, in `win`'s screen
+ * pixels, as Firefox's own tab drag measures the screen it drops a window
+ * on (`handle_dragend` in `drag-and-drop.js`).
+ *
+ * @param {Window} win
+ * @param {number} x
+ * @param {number} y
+ * @returns {{left: number, top: number, width: number, height: number}}
+ */
+function areaAt(win, x, y) {
+  const scale = win.devicePixelRatio / win.desktopToDeviceScale;
+  const screen = Cc["@mozilla.org/gfx/screenmanager;1"]
+    .getService(Ci.nsIScreenManager)
+    .screenForRect(x * scale, y * scale, 1, 1);
+  const [left, top, width, height] = [{}, {}, {}, {}];
+  screen.GetAvailRectDisplayPix(left, top, width, height);
+  return {
+    left: left.value / scale,
+    top: top.value / scale,
+    width: width.value / scale,
+    height: height.value / scale,
+  };
 }
 
 /**
@@ -1605,6 +1666,56 @@ export const SvalPeek = {
   open(uri, { triggeringPrincipal } = {}) {
     this.init();
     return openPeek({ uri, triggeringPrincipal });
+  },
+
+  /**
+   * The available area of the screen under `x`, `y`, in `win`'s screen
+   * pixels, where a Peek for a tab let go there opens.
+   *
+   * @param {Window} win
+   * @param {number} x
+   * @param {number} y
+   * @returns {{left: number, top: number, width: number, height: number}}
+   */
+  screenArea(win, x, y) {
+    return areaAt(win, x, y);
+  },
+
+  /**
+   * Where a Peek for a tab let go at `x`, `y` opens (`SvalTabDragOut`): at
+   * a Peek's size, held at the pointer by its top edge's middle.
+   *
+   * @param {Window} win The window the tab leaves.
+   * @param {number} x The pointer, in `win`'s screen pixels.
+   * @param {number} y
+   * @returns {{left: number, top: number, width: number, height: number}}
+   *   the inside of the window, in `win`'s screen pixels.
+   */
+  dropPlace(win, x, y) {
+    const area = areaAt(win, x, y);
+    return dropPlace(area, nextPlace(area, null, rememberedPlace()), { x, y });
+  },
+
+  /**
+   * Moves `tab`, already out of the tree, into a Peek of its own at
+   * `place`, as {@link dropPlace} gives it. The page moves as it is, in its
+   * jar, so it stays signed in. A private window's tab goes to a private
+   * Peek in that window's session.
+   *
+   * @param {Element} tab A tab of `win`.
+   * @param {Window} win The window it leaves.
+   * @param {object} place
+   * @returns {Window}
+   */
+  openTab(tab, win, place) {
+    this.init();
+    return openPeek({
+      tab,
+      session: lazy.PrivateBrowsingUtils.isWindowPrivate(win)
+        ? lazy.SvalTabs.defaultUserContextId(win)
+        : null,
+      place,
+    });
   },
 
   /**

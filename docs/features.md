@@ -116,8 +116,9 @@ do.
   Favorites sync along with your Workspaces and groups.
 - **Split View.** Show up to four tabs side by side in a Split. To split, use
   a link's or a tab's menu, or Alt-click (Option-click on a Mac) a second
-  tab. Splits keep their sizes after a restart and sync to your other
-  devices.
+  tab. To put a tab next to the page you're viewing, or between two panes
+  of a Split, drag the tab from the Workspace onto the page. Splits keep
+  their sizes after a restart and sync to your other devices.
 - **Quick Peek.** ⌥-click (Alt+click on Windows and Linux) a link, or choose
   Open Link in Quick Peek, to see the link over the page. Close the Quick
   Peek with Escape, or keep it as a tab or a Split. Settings › Links turns
@@ -211,6 +212,9 @@ do.
   Peek's page in an Isolated Workspace, or in any Workspace when the Peek is
   signed in as another one, reloads the page, so Sval warns you first. Turn
   the warning off with the checkbox in the warning or in Settings › Links.
+- **Move a tab into a Peek.** Drop a tab from the Workspace anywhere outside
+  Sval's windows, and the tab opens in a Peek at that spot. The tab leaves
+  the Workspace, and the page stays signed in without reloading.
 - **New Peek Window.** Press ⌥⌘N (Ctrl+Alt+N on Windows and Linux), or choose
   File › New Peek Window, to open an empty Peek for something you won't keep,
   like a video call. The Peek is signed in as the Workspace you opened it

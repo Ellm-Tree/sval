@@ -1,0 +1,301 @@
+/* SPDX-License-Identifier: AGPL-3.0-only WITH AdditionRef-sval-app-store
+ * Copyright 2026 Ellm Tree, Inc. */
+
+/*
+ * A tab dragged from the Workspace panel (`SvalTabDragOut`): its card in the
+ * drag popup, the layer over the pages that takes the drag, the room the
+ * pages give up for a drop and the empty pane that marks it. The pages sit
+ * as the page frame lays them (`sval-header.css`): rounded 8px, 6px apart.
+ */
+/* stylelint-disable stylelint-plugin-mozilla/use-design-tokens */
+
+/* The popup draws nothing of its own: the card is the image. It keeps one
+   size, the open card's and its margin, so it never resizes mid-drag, and
+   takes no pointer events, so the drag's events reach what is under it
+   (`nsMenuPopupFrame`'s input region). */
+.sval-drag-popup {
+  appearance: none;
+  background: transparent;
+  pointer-events: none;
+  -moz-window-shadow: none;
+  --panel-background-color: transparent;
+  --panel-border-color: transparent;
+  --panel-box-shadow: none;
+  --panel-padding: var(--sval-drag-margin, 24px);
+
+  &::part(content) {
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-end;
+    width: calc(260px + 2 * var(--sval-drag-margin, 24px));
+    height: calc(182px + 2 * var(--sval-drag-margin, 24px));
+    overflow: visible;
+  }
+}
+
+.sval-drag-card {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: 260px;
+  border-radius: 12px;
+  overflow: clip;
+  background: var(--sval-popup-bg, var(--toolbar-background-color));
+  box-shadow:
+    0 0 0 1px light-dark(rgb(0 0 0 / 0.08), rgb(255 255 255 / 0.12)),
+    0 14px 36px rgb(3 5 26 / 0.45);
+  color: var(--toolbar-text-color);
+  font: 13px var(--sval-font);
+  pointer-events: none;
+  transition:
+    width 260ms cubic-bezier(0.34, 1.56, 0.64, 1),
+    border-radius 200ms ease-out;
+
+  /* Over the panel it is the row it came from. */
+  &[data-look="row"] {
+    width: var(--sval-drag-row-width, 220px);
+    border-radius: 8px;
+    box-shadow: 0 6px 18px rgb(3 5 26 / 0.35);
+
+    > .sval-drag-card-picture {
+      height: 0;
+    }
+  }
+
+  /* Off the panel it pops open, up from its title, to show the page. */
+  &[data-look="card"] {
+    animation: sval-drag-card-pop 320ms cubic-bezier(0.34, 1.56, 0.64, 1);
+    transform-origin: 50% 100%;
+
+    > .sval-drag-card-picture {
+      height: 146px;
+    }
+  }
+
+  /* Landing in a pane or a Peek, it is the page: the page's corners and
+     the drop's accent edge. */
+  &[data-look="pane"] {
+    border-radius: 8px;
+    box-shadow: inset 0 0 0 2px var(--sval-accent);
+
+    > .sval-drag-card-picture {
+      flex: 1;
+      height: auto;
+    }
+
+    > .sval-drag-card-title {
+      display: none;
+    }
+  }
+}
+
+/* Growing into a Peek, it is the Peek's window: its header, then its page.
+   No edge, since the window draws its own. */
+.sval-drag-card[data-look="window"] {
+  border-radius: 10px;
+  box-shadow: 0 18px 48px rgb(3 5 26 / 0.45);
+
+  > .sval-drag-card-bar {
+    display: block;
+    height: var(--sval-drag-bar, 44px);
+  }
+
+  > .sval-drag-card-picture {
+    flex: 1;
+    height: auto;
+  }
+
+  > .sval-drag-card-title {
+    display: none;
+  }
+}
+
+/* A Peek's header colour (`sval-peek.css`), which this window's own
+   toolbar, a Workspace's colour, may not share. */
+.sval-drag-card-bar {
+  display: none;
+  flex: none;
+  background: light-dark(var(--sval-palette-frame-light), var(--sval-palette-ink-950));
+}
+
+@keyframes sval-drag-card-pop {
+  0% {
+    transform: scale(0.86) rotate(0deg);
+  }
+  55% {
+    transform: scale(1.07) rotate(-2deg);
+  }
+  100% {
+    transform: none;
+  }
+}
+
+.sval-drag-card-picture {
+  flex: none;
+  min-height: 0;
+  background-color: light-dark(white, rgb(28 27 34));
+  background-position: top center;
+  background-repeat: no-repeat;
+  background-size: cover;
+  transition: height 260ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.sval-drag-card-title {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  box-sizing: border-box;
+  height: 36px;
+  padding-inline: 12px;
+  overflow: hidden;
+
+  > img {
+    width: 16px;
+    height: 16px;
+    flex: none;
+  }
+
+  > span {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+}
+
+/* A card landing in its pane, its Peek or its row: placed where it lands
+   and flown there by a transform. */
+.sval-drag-card-flying {
+  position: absolute;
+  transform-origin: 0 0;
+  transition: none;
+  animation: none;
+  will-change: transform;
+}
+
+.sval-drag-landing {
+  position: fixed;
+  inset: 0;
+  z-index: 2147483000;
+  pointer-events: none;
+}
+
+/* The page a tab moved into a Peek showed, kept on screen until the Peek
+   shows. */
+.sval-page-cover {
+  position: absolute;
+  overflow: clip;
+  border-radius: 8px;
+  background: white;
+
+  > canvas {
+    display: block;
+    width: 100%;
+  }
+}
+
+/* The popup a card grows into a Peek in, over the screen it opens on. */
+.sval-peek-grow {
+  --panel-padding: 0;
+
+  &::part(content) {
+    position: relative;
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+}
+
+.sval-page-drop {
+  position: fixed;
+  z-index: 2147483000;
+  box-sizing: border-box;
+  transition: opacity 120ms ease-out;
+
+  &[data-fading] {
+    opacity: 0;
+  }
+}
+
+/* The empty pane a drop fills: the accent's edge and a wash of it. */
+.sval-page-drop-target {
+  position: absolute;
+  box-sizing: border-box;
+  border-radius: 8px;
+  border: 2px solid var(--sval-accent);
+  background: color-mix(in srgb, var(--sval-accent) 14%, transparent);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--sval-accent) 22%, transparent);
+  animation: sval-drop-target-in 160ms cubic-bezier(0.34, 1.56, 0.64, 1);
+
+  &[hidden] {
+    display: none;
+  }
+}
+
+@keyframes sval-drop-target-in {
+  from {
+    opacity: 0;
+    transform: scale(0.94);
+  }
+}
+
+/* The room the pages give up for the new pane: a page on its own narrows
+   from that side, and a split's panes share what is left. The pages are
+   laid out again at that size, and move both ways. */
+#tabbrowser-tabpanels:not(:has(> .split-view-panel-active)) > .browserSidebarContainer.deck-selected {
+  transition:
+    left 180ms cubic-bezier(0.16, 1, 0.3, 1),
+    right 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+#tabbrowser-tabpanels[splitview] {
+  transition:
+    padding-left 180ms cubic-bezier(0.16, 1, 0.3, 1),
+    padding-right 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+:root:not([inDOMFullscreen], [inFullscreen])
+  #tabbrowser-tabpanels[sval-drop-room="left"]:not([sval-drop-split]):not(:has(> .split-view-panel-active))
+  > .browserSidebarContainer.deck-selected {
+  left: calc(6px + var(--sval-drop-room));
+}
+
+:root:not([inDOMFullscreen], [inFullscreen])
+  #tabbrowser-tabpanels[sval-drop-room="right"]:not([sval-drop-split]):not(:has(> .split-view-panel-active))
+  > .browserSidebarContainer.deck-selected {
+  right: calc(6px + var(--sval-drop-room));
+}
+
+:root:not([inDOMFullscreen]) #tabbrowser-tabpanels[splitview][sval-drop-split][sval-drop-room="left"]:has(> .split-view-panel-active) {
+  padding-left: calc(6px + var(--sval-drop-room));
+}
+
+:root:not([inDOMFullscreen]) #tabbrowser-tabpanels[splitview][sval-drop-split][sval-drop-room="right"]:has(> .split-view-panel-active) {
+  padding-right: calc(6px + var(--sval-drop-room));
+}
+
+#tabbrowser-tabpanels[splitview] > .split-view-panel {
+  transition: margin-inline-start 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+:root:not([inDOMFullscreen]) #tabbrowser-tabpanels[splitview][sval-drop-split][sval-drop-room="between"] {
+  &[sval-drop-at="1"] > .split-view-panel-active[column="1"],
+  &[sval-drop-at="2"] > .split-view-panel-active[column="2"],
+  &[sval-drop-at="3"] > .split-view-panel-active[column="3"] {
+    margin-inline-start: var(--sval-drop-room);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sval-drag-card,
+  .sval-drag-card-picture,
+  .sval-page-drop,
+  .sval-page-drop-target,
+  #tabbrowser-tabpanels,
+  #tabbrowser-tabpanels > .browserSidebarContainer,
+  #tabbrowser-tabpanels > .split-view-panel {
+    transition: none;
+    animation: none;
+  }
+}

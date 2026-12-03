@@ -379,10 +379,14 @@ export function splitHasRoom(nodes, split) {
  * @param {object} nodes The document's `nodes` map.
  * @param {string} split The split it joins.
  * @param {string} tab The tab that joins it.
+ * @param {object} [options]
+ * @param {number} [options.at] The place it joins at, counting panes from
+ *   the left: 0 for the leftmost, as a drop on the page chooses. Last by
+ *   default.
  * @returns {object[]|null} the batch's operations, or null when `tab` is no
  *   tab, is in `split` already, or `split` has no room.
  */
-export function joinSplitOps(nodes, split, tab) {
+export function joinSplitOps(nodes, split, tab, { at = Infinity } = {}) {
   if (
     nodes[tab]?.kind !== TAB ||
     nodes[tab].placement?.parent === split ||
@@ -390,13 +394,15 @@ export function joinSplitOps(nodes, split, tab) {
   ) {
     return null;
   }
+  const panes = splitTabs(nodes, split);
+  const index = Math.max(0, Math.min(at, panes.length));
   return [
     {
       kind: "moveNode",
       id: tab,
       newParent: split,
-      before: splitTabs(nodes, split).at(-1) ?? null,
-      after: null,
+      before: panes[index - 1] ?? null,
+      after: panes[index] ?? null,
     },
     ...resetWidthsOps(nodes, split),
     ...splitShapeOps(nodes, [tab]),
@@ -452,11 +458,21 @@ export function addToSplitChoices(nodes, tab, root) {
  * @param {string|null} selected The tab the user is viewing.
  * @param {string} clicked The tab Alt-clicked.
  * @param {Function} newId Mints the id of a split the click makes.
+ * @param {object} [options]
+ * @param {number} [options.at] Where `clicked` goes, counting panes from the
+ *   left, as a drop on the page chooses: that place in `selected`'s split,
+ *   or in a new split 0 for left of `selected`. Last by default.
  * @returns {object[]|null} the batch's operations, or null when the two are
  *   not two tabs that can be split: the same tab, not tabs, or `clicked`
  *   already a pane.
  */
-export function altClickSplitOps(nodes, selected, clicked, newId) {
+export function altClickSplitOps(
+  nodes,
+  selected,
+  clicked,
+  newId,
+  { at = Infinity } = {}
+) {
   if (
     !selected ||
     selected === clicked ||
@@ -470,7 +486,7 @@ export function altClickSplitOps(nodes, selected, clicked, newId) {
   let place;
   if (isPane(nodes, selected)) {
     const split = nodes[selected].placement.parent;
-    const join = joinSplitOps(nodes, split, clicked);
+    const join = joinSplitOps(nodes, split, clicked, { at });
     if (join) {
       return join;
     }
@@ -491,20 +507,21 @@ export function altClickSplitOps(nodes, selected, clicked, newId) {
     };
   }
   const id = newId();
+  const [left, right] = at <= 0 ? [clicked, selected] : [selected, clicked];
   return [
     { kind: "addSplit", id, ...place },
     {
       kind: "moveNode",
-      id: selected,
+      id: left,
       newParent: id,
       before: null,
       after: null,
     },
     {
       kind: "moveNode",
-      id: clicked,
+      id: right,
       newParent: id,
-      before: selected,
+      before: left,
       after: null,
     },
     ...splitShapeOps(nodes, [selected, clicked]),

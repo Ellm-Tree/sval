@@ -550,6 +550,140 @@ add_task(async function alt_click_splits_and_then_adds_a_pane() {
   );
 });
 
+/**
+ * A tab's row dragged onto the page, driven by dispatched `DragEvent`s
+ * carrying one `DataTransfer`, as a real session hands the same one to each
+ * event of a drag.
+ */
+class PageDrag {
+  constructor(id) {
+    this.dataTransfer = new DataTransfer();
+    this.source = SvalPanel._rowElementFor(id);
+    this.#send("dragstart", this.source, 0.5);
+  }
+
+  /** @returns {Element} the layer over the page that takes the drag. */
+  get layer() {
+    return document.querySelector(".sval-page-drop");
+  }
+
+  #send(type, element, fraction) {
+    const rect = element.getBoundingClientRect();
+    const clientX = rect.left + rect.width * fraction;
+    const clientY = rect.top + rect.height / 2;
+    const event = new DragEvent(type, {
+      bubbles: true,
+      cancelable: true,
+      clientX,
+      clientY,
+      screenX: window.mozInnerScreenX + clientX,
+      screenY: window.mozInnerScreenY + clientY,
+      dataTransfer: this.dataTransfer,
+    });
+    element.dispatchEvent(event);
+    return event;
+  }
+
+  /**
+   * @param {number} fraction How far across the page, 0 to 1.
+   * @returns {DragEvent} the `dragover`, so a test can ask if it was taken.
+   */
+  over(fraction) {
+    return this.#send("dragover", this.layer, fraction);
+  }
+
+  drop(fraction) {
+    return this.#send("drop", this.layer, fraction);
+  }
+
+  end() {
+    this.#send("dragend", this.source, 0.5);
+  }
+}
+
+add_task(async function a_tab_dropped_on_the_page_splits_where_it_lands() {
+  const { tabs, ids } = await openTabs(4);
+  await within(
+    BrowserTestUtils.switchTab(gBrowser, tabs[0]),
+    10_000,
+    "the tab switch"
+  );
+
+  let drag = new PageDrag(ids[1]);
+  Assert.ok(drag.layer, "a layer covers the page while a tab is dragged");
+  Assert.ok(drag.over(0.75).defaultPrevented, "the page takes the tab");
+  const target = drag.layer.querySelector(".sval-page-drop-target");
+  Assert.ok(!target.hidden, "an empty pane marks the drop");
+  Assert.equal(target.dataset.side, "right", "on the right half");
+  Assert.equal(
+    gBrowser.tabpanels.getAttribute("sval-drop-room"),
+    "right",
+    "where the page gives up room"
+  );
+  drag.drop(0.75);
+  drag.end();
+  await untilSplits([[ids[0], ids[1]]], "the dropped tab on the right");
+  Assert.equal(gBrowser.selectedTab, tabs[0], "the viewed tab stays viewed");
+  await TestUtils.waitForCondition(
+    () => !document.querySelector(".sval-page-drop"),
+    "the layer goes once the split shows"
+  );
+
+  drag = new PageDrag(ids[2]);
+  Assert.ok(drag.over(0.25).defaultPrevented, "the page takes the next tab");
+  drag.drop(0.25);
+  drag.end();
+  await untilSplits([[ids[2], ids[0], ids[1]]], "it joins on the left");
+  await TestUtils.waitForCondition(
+    () => panesOnScreen().length === 3,
+    "three pages on screen"
+  );
+  await TestUtils.waitForCondition(
+    () => !document.querySelector(".sval-page-drop"),
+    "the layer goes once the split shows"
+  );
+
+  drag = new PageDrag(ids[3]);
+  Assert.ok(drag.over(0.4).defaultPrevented, "the split takes a fourth tab");
+  Assert.equal(
+    drag.layer.querySelector(".sval-page-drop-target").dataset.side,
+    "between",
+    "between the two panes nearest the pointer"
+  );
+  drag.drop(0.4);
+  drag.end();
+  await untilSplits([[ids[2], ids[3], ids[0], ids[1]]], "it joins there");
+  await TestUtils.waitForCondition(
+    () => !document.querySelector(".sval-page-drop"),
+    "the layer goes once the split shows"
+  );
+  Assert.ok(
+    !gBrowser.tabpanels.hasAttribute("sval-drop-room"),
+    "and the Split lays its panes out itself"
+  );
+});
+
+add_task(async function the_tab_on_screen_is_not_dropped_on_its_own_page() {
+  const { tabs, ids } = await openTabs(1);
+  Assert.equal(gBrowser.selectedTab, tabs[0], "the tab is on screen");
+  const drag = new PageDrag(ids[0]);
+  Assert.ok(!drag.over(0.75).defaultPrevented, "the page refuses it");
+  Assert.ok(
+    drag.layer.querySelector(".sval-page-drop-target").hidden,
+    "and marks no drop"
+  );
+  Assert.ok(
+    !gBrowser.tabpanels.hasAttribute("sval-drop-room"),
+    "and the page keeps its room"
+  );
+  drag.end();
+  Assert.ok(
+    !document.querySelector(".sval-page-drop"),
+    "the layer goes with the drag"
+  );
+  Assert.deepEqual(treeSplits(await settledNodes()), [], "nothing is split");
+});
+
 add_task(async function a_drop_on_a_split_rows_edge_goes_before_or_after_it() {
   const { ids: loose } = await openTabs(1);
   const { ids, split } = await shownSplit(2);

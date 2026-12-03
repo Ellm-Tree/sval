@@ -3,6 +3,8 @@ title: Open a new Peek window
 description: Open an empty Peek for something you won't keep, like a video call.
 ---
 
+import Since from "../../../../../components/docs/Since.astro";
+
 A new Peek window is a small window that isn't part of any Workspace, though
 it's signed in as the Workspace you opened it from. When you close it,
 nothing is added to your Workspaces.
@@ -16,6 +18,17 @@ Workspace afterward.
 2. Type an address or a search in the address bar.
 
 You can also choose **File › New Peek Window** in the menu bar.
+
+<Since v="0.1.0-rc.12">
+
+## Move a tab into a Peek
+
+1. In the Workspace, drag a tab's row outside Sval's windows, such as onto the desktop.
+
+The tab leaves the Workspace and opens in a Peek where you dropped the row,
+and the page stays signed in without reloading.
+
+</Since>
 
 ## Details
 
