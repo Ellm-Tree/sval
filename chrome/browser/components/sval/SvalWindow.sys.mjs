@@ -27,6 +27,7 @@ import { SvalPanelToolbar } from "moz-src:///browser/components/sval/SvalPanelTo
 import { SvalQuickPeek } from "moz-src:///browser/components/sval/SvalQuickPeek.sys.mjs";
 import { SvalRestore } from "moz-src:///browser/components/sval/SvalRestore.sys.mjs";
 import { SvalPeek } from "moz-src:///browser/components/sval/SvalPeek.sys.mjs";
+import { SvalPagePopup } from "moz-src:///browser/components/sval/SvalPagePopup.sys.mjs";
 import { SvalProfiler } from "moz-src:///browser/components/sval/SvalProfiler.sys.mjs";
 import { SvalShortcuts } from "moz-src:///browser/components/sval/SvalShortcuts.sys.mjs";
 import { SvalMenuBar } from "moz-src:///browser/components/sval/SvalMenuBar.sys.mjs";
@@ -447,6 +448,7 @@ export const SvalWindow = {
     }
     mountNotificationBars(win);
     mountPopupTitle(win);
+    SvalPagePopup.mount(win);
 
     removeBookmarksToolbar(doc);
     bindSplitViewKey(doc);
@@ -510,6 +512,7 @@ export const SvalWindow = {
         win.SvalPanel.started.then(() => SvalPanelToolbar.startWindow(win));
       }
       SvalHeader.startWindow(win);
+      SvalPagePopup.startWindow(win);
     };
     Services.obs.addObserver(started, "browser-delayed-startup-finished");
   },

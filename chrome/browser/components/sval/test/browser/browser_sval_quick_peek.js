@@ -220,12 +220,12 @@ add_task(async function an_alt_click_shows_the_link_over_the_tab() {
   const card = cardOf(quickPeek);
   Assert.ok(BrowserTestUtils.isVisible(card), "the Quick Peek is on screen");
   Assert.equal(
-    card.querySelector(".sval-quick-peek-host").textContent,
+    card.querySelector(".sval-page-host").textContent,
     "example.com",
     "its bar shows the page's address"
   );
   Assert.ok(
-    BrowserTestUtils.isVisible(card.querySelector(".sval-quick-peek-shield")),
+    BrowserTestUtils.isVisible(card.querySelector(".sval-page-shield")),
     "with the protection shield"
   );
   Assert.equal(

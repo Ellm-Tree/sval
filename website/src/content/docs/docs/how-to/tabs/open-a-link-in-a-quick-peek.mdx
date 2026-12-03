@@ -4,6 +4,8 @@ description: Open a link in a Quick Peek on top of the page, then close it, or k
 ---
 
 import Screenshot from "../../../../../components/Screenshot.astro";
+import Since from "../../../../../components/docs/Since.astro";
+import Until from "../../../../../components/docs/Until.astro";
 
 A Quick Peek opens a link on top of the page you're reading, without adding
 a tab. Close the Quick Peek to go back, or keep the page if you want it.
@@ -40,7 +42,21 @@ In the bar at the top of the Quick Peek:
 ## Details
 
 - The Quick Peek uses the sign-ins of the tab it opened from.
+
+<Until v="0.1.0-rc.12">
+
 - The bar shows the page's address.
+
+</Until>
+
+<Since v="0.1.0-rc.12">
+
+- The bar shows the page's address next to the Privacy and Security
+  button, which you can select to check the page's connection and
+  protections.
+
+</Since>
+
 - Clicking outside the Quick Peek or on its close button also closes it. So
   does switching to another tab, or the tab underneath going to another
   page.

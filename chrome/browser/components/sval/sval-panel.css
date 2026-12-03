@@ -165,15 +165,18 @@
   display: none;
 }
 
-/* A popup with no address, such as an extension's prompt, keeps the row
- * its window buttons sit in and shows its page's title there
- * (`SvalWindow` `mountPopupTitle`). */
-#sval-popup-title {
+/* A popup keeps the row its window buttons sit in. One with no address,
+ * such as an extension's prompt, shows its page's title there
+ * (`SvalWindow` `mountPopupTitle`), and a page's popup its page's address
+ * (`SvalPagePopup`). */
+#sval-popup-title,
+#sval-popup-address {
   display: none;
 }
 
-:root[chromehidden~="toolbar"][chromehidden~="location"] {
-  /* The row holds no controls, only the window buttons and the title. */
+:root[chromehidden~="toolbar"] {
+  /* The row holds no toolbar, only the window buttons and the title or
+     the address. */
   #nav-bar {
     display: flex;
     /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
@@ -183,7 +186,31 @@
   #nav-bar-customization-target {
     display: none;
   }
+}
 
+:root[chromehidden~="toolbar"]:not([chromehidden~="location"]) #sval-popup-address {
+  display: flex;
+  flex: 1;
+  margin-inline: var(--space-small);
+  /* The Quick Peek bar's text (`sval-quick-peek.css`). */
+  /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
+  font: 13px var(--sval-font);
+}
+
+/* The page's loading line (`sval-header.css`) along the row's foot, as
+   along the Quick Peek bar's. */
+:root[chromehidden~="toolbar"]:not([chromehidden~="location"]) {
+  #nav-bar {
+    position: relative;
+  }
+
+  #sval-popup-load-line {
+    bottom: 0;
+    inset-inline: var(--space-medium);
+  }
+}
+
+:root[chromehidden~="toolbar"][chromehidden~="location"] {
   #sval-popup-title {
     display: flex;
     flex: 1;

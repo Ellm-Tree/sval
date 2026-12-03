@@ -192,8 +192,8 @@ add_task(async function a_quick_peeks_bar_keeps_a_long_hosts_end_in_view() {
     `${longOrigin}/quick-peeked/a/path/long/enough/to/be/cut`
   );
   let card = document.getElementById(quickPeek.linkedPanel);
-  let url = card.querySelector(".sval-quick-peek-url");
-  let host = card.querySelector(".sval-quick-peek-host");
+  let url = card.querySelector(".sval-page-url");
+  let host = card.querySelector(".sval-page-host");
   await TestUtils.waitForCondition(
     () => host.textContent.startsWith(LONG_HOST),
     "the bar shows the long host"
@@ -203,8 +203,8 @@ add_task(async function a_quick_peeks_bar_keeps_a_long_hosts_end_in_view() {
 
   quickPeek = await quickPeekAt(browser, "#short", SHORT);
   card = document.getElementById(quickPeek.linkedPanel);
-  url = card.querySelector(".sval-quick-peek-url");
-  host = card.querySelector(".sval-quick-peek-host");
+  url = card.querySelector(".sval-page-url");
+  host = card.querySelector(".sval-page-host");
   await TestUtils.waitForCondition(
     () => host.textContent === "example.com",
     "the bar shows a short host"

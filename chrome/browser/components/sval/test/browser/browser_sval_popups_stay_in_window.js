@@ -206,12 +206,28 @@ async function checkInside(popup, what) {
   );
   const content = popup.shadowRoot.querySelector('[part~="content"]');
   const style = win.getComputedStyle(content);
+  // The corners beside a placed stem round only as far as the room the stem
+  // leaves them, which is none where the popover slides to the window's
+  // edge under its button (`SvalStem`'s `place`).
+  const stemSide =
+    popup.getAttribute("sval-stem") === "placed"
+      ? (popup.getAttribute("sval-stem-side") ?? "bottom")
+      : null;
+  const besideStem = {
+    bottom: ["borderTopLeftRadius", "borderTopRightRadius"],
+    top: ["borderBottomLeftRadius", "borderBottomRightRadius"],
+    right: ["borderTopLeftRadius", "borderBottomLeftRadius"],
+    left: ["borderTopRightRadius", "borderBottomRightRadius"],
+  };
   for (const corner of [
     "borderTopLeftRadius",
     "borderTopRightRadius",
     "borderBottomLeftRadius",
     "borderBottomRightRadius",
   ]) {
+    if (besideStem[stemSide]?.includes(corner)) {
+      continue;
+    }
     // A stem's side follows the stem (`sval-stem.css`), so the corners
     // need not match.
     if (!systemCorners(popup)) {
@@ -465,6 +481,43 @@ add_task(async function sval_popovers_stay_inside() {
   );
   await checkInside(colorshift.popup, "Colorshift");
   await closePopover(colorshift);
+});
+
+add_task(async function a_page_popups_protection_panel_stays_inside() {
+  const tab = await within(
+    BrowserTestUtils.openNewForegroundTab(gBrowser, "https://example.com/"),
+    10_000,
+    "a page opening"
+  );
+  atTaskEnd(() => BrowserTestUtils.removeTab(tab));
+  // A sign-in's size, smaller than the panel's natural height.
+  const opened = BrowserTestUtils.waitForNewWindow({
+    url: "https://example.com/?sign-in",
+  });
+  await SpecialPowers.spawn(tab.linkedBrowser, [], () => {
+    content.window.open(
+      "https://example.com/?sign-in",
+      "",
+      "popup,width=380,height=360"
+    );
+  });
+  const popup = await within(opened, 10_000, "a page's popup");
+  atTaskEnd(() =>
+    within(BrowserTestUtils.closeWindow(popup), 10_000, "the popup closing")
+  );
+  await windowStill(popup);
+  const shield = popup.document.querySelector(
+    "#sval-popup-address > .sval-page-shield"
+  );
+  await TestUtils.waitForCondition(
+    () => shield.checkVisibility(),
+    "the popup's shield shows"
+  );
+  await whileOpen(
+    SvalProtectionButton.forWindow(popup).popover.popup,
+    () => shield.click(),
+    "a page popup's protection panel"
+  );
 });
 
 add_task(async function a_popover_at_the_far_corner_stays_inside() {

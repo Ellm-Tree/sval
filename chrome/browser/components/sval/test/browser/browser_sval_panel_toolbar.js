@@ -208,7 +208,7 @@ add_task(async function a_window_opened_with_the_setting_on_has_its_toolbar() {
   );
 });
 
-add_task(async function a_popup_keeps_its_address_in_its_header() {
+add_task(async function a_popup_keeps_its_address_row() {
   await toolbarInPanel(true);
   const tab = await within(
     BrowserTestUtils.openNewForegroundTab(gBrowser, "https://example.com/"),
@@ -225,6 +225,18 @@ add_task(async function a_popup_keeps_its_address_in_its_header() {
     within(BrowserTestUtils.closeWindow(popup), 10_000, "the popup closing")
   );
   assertHosted(popup.document, false);
+  // A page's popup shows its row of window buttons and address
+  // (`SvalPagePopup`), with no toolbar wherever the setting puts it.
+  Assert.ok(
+    popup.document.getElementById("sval-popup-address").checkVisibility(),
+    "the popup shows its address row"
+  );
+  Assert.ok(
+    !popup.document
+      .getElementById("sval-toolbar-host")
+      .checkVisibility({ visibilityProperty: true }),
+    "and no toolbar"
+  );
 });
 
 /**

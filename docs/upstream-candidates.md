@@ -178,6 +178,24 @@ Each entry gives:
   address, cancels its first load at `http-on-modify-request`, and reads
   `userTypedValue`. Not submitted.
 
+### Page Info's Security tab shows the selected page's connection
+
+- **Patch**: `patches/page-info-security-of-its-page.patch`
+- **Mozilla bug**: none filed.
+- **Defect**: `BrowserCommands.pageInfo` takes the browser Page Info
+  describes, and `loadPageInfo` reads that browser for every tab, but
+  `security._getSecurityInfo` reads `window.opener.gBrowser.securityUI`,
+  the selected page's. Page Info opened for a page the window does not
+  select shows another page's certificate and encryption on its Security
+  tab. The fix reads the security UI of the browser that embeds the
+  browsing context Page Info describes.
+- **Evidence**: `browser_sval_quick_peek_protection.js` opens the
+  protection panel for a Quick Peek's page, whose More information opens
+  Page Info for that page.
+- **Upstream**: file a bug with a browser test that opens Page Info for a
+  background tab's browser on another site and reads its Security tab.
+  Not submitted.
+
 ### Allowing two kinds of embed on a page blocks one again
 
 - **Patches**: `patches/smartblock-embed-shim-state.patch` and

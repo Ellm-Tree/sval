@@ -52,6 +52,7 @@ import {
   rowsMinWidth,
 } from "moz-src:///browser/components/sval/SvalToolbarLayout.sys.mjs";
 import { SvalScope } from "moz-src:///browser/components/sval/SvalScope.sys.mjs";
+import { isPagePopup } from "moz-src:///browser/components/sval/SvalPagePopup.sys.mjs";
 import { FLIP_ID } from "moz-src:///browser/components/sval/SvalSearchFlip.sys.mjs";
 
 export { IN_PANEL_PREF };
@@ -522,6 +523,12 @@ class Placement {
   }
 
   follow() {
+    // A page's popup shows no toolbar: its row holds the window buttons and
+    // the page's address in `#nav-bar` (`SvalPagePopup`), wherever the
+    // setting puts the toolbar.
+    if (isPagePopup(this.win)) {
+      return;
+    }
     const apply = () =>
       this.place(Services.prefs.getBoolPref(IN_PANEL_PREF, false));
     this.lifetime.pref(IN_PANEL_PREF, apply);

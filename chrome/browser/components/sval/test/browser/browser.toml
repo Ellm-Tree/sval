@@ -720,6 +720,8 @@ run-if = ["os == 'win'", "os == 'mac'"]
 
 ["browser_sval_page_font.js"]
 
+["browser_sval_page_popup.js"]
+
 ["browser_sval_page_rules.js"]
 
 ["browser_sval_panel.js"]
@@ -870,6 +872,8 @@ run-if = ["os == 'mac'"]
 ["browser_sval_quick_peek_menu.js"]
 
 ["browser_sval_quick_peek_prompts.js"]
+
+["browser_sval_quick_peek_protection.js"]
 
 ["browser_sval_reader_button.js"]
 

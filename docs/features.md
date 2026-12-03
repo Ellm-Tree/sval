@@ -156,7 +156,12 @@ do.
 - **Quick Peek.** ⌥-click (Alt+click on Windows and Linux) a link, or choose
   Open Link in Quick Peek, to see the link over the page. Close the Quick
   Peek with Escape, or keep it as a tab or a Split. Settings › Links turns
-  Quick Peek off.
+  Quick Peek off. Select the Privacy and Security button in the Quick
+  Peek's bar to check the page's connection and protections.
+- **Sign-in windows.** When you choose a button like Continue with Google,
+  the small window the site opens shows the page's address next to the
+  Privacy and Security button. Select the Privacy and Security button to
+  check the page's connection and protections.
 - **Email an address on a page.** Select an email address that isn't a
   link, right-click it, and choose Email followed by the address. A new
   message to that address opens in the app or site you've chosen for email.

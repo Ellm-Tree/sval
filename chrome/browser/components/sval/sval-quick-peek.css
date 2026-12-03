@@ -135,67 +135,6 @@
   }
 }
 
-/* Text with no field around it: the Quick Peek shows its page's address and
-   offers no way to enter another (Quick Peek spec §5). */
-.sval-quick-peek-address {
-  display: flex;
-  flex: 0 1 auto;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-  padding-inline: 6px 0;
-}
-
-/* The shield draws each look in the header's way (header signals spec §1):
-   its glyph in the icon's ink, a connection's tone aside. */
-.sval-quick-peek-shield {
-  margin-inline-end: 2px;
-  color: var(--sval-prot-icon);
-
-  &[hidden] {
-    display: none;
-  }
-
-  &[data-tone="http"] {
-    color: var(--sval-prot-http);
-  }
-
-  &[data-tone="exc"] {
-    color: var(--sval-prot-exc);
-  }
-
-  &[data-tone="err"] {
-    color: var(--sval-prot-err);
-  }
-}
-
-.sval-quick-peek-url {
-  display: flex;
-  align-items: baseline;
-  flex: 1;
-  min-width: 0;
-  white-space: nowrap;
-}
-
-/* The host keeps its end in view as the address bar's does
-   (`.sval-urlbar-host` in sval-header.css), and the rest of the address
-   gives up its room first. */
-.sval-quick-peek-host {
-  flex-shrink: 0;
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  direction: rtl;
-  font-weight: 600;
-}
-
-.sval-quick-peek-rest {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  color: var(--sval-muted);
-}
-
 .sval-quick-peek-split {
   gap: 6px;
   padding: 0 14px 0 10px;

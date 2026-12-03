@@ -207,6 +207,7 @@ browser.jar:
     content/browser/sval/sval-scope.css        (sval-scope.css)
     content/browser/sval/sval-tab-switcher.css (sval-tab-switcher.css)
     content/browser/sval/sval-quick-peek.css   (sval-quick-peek.css)
+    content/browser/sval/sval-page-address.css (sval-page-address.css)
     content/browser/sval/sval-tab-drag.css     (sval-tab-drag.css)
     content/browser/sval/sval-pins.css         (sval-pins.css)
     content/browser/sval/sval-element-picker.css (sval-element-picker.css)

@@ -163,6 +163,8 @@ MOZ_SRC_FILES += [
     "SvalMyFilters.sys.mjs",
     "SvalNewWorkspace.sys.mjs",
     "SvalNoticesButton.sys.mjs",
+    "SvalPageAddress.sys.mjs",
+    "SvalPagePopup.sys.mjs",
     "SvalPageRules.sys.mjs",
     "SvalPageRulesChild.sys.mjs",
     "SvalPageRulesParent.sys.mjs",

@@ -836,6 +836,15 @@ export class ProtectionButton {
      * or null when the focus was elsewhere.
      */
     this.returnFocusTo = null;
+    /**
+     * The page the panel is open for when it is not the selected one, such
+     * as a Quick Peek's, or null.
+     *
+     * @type {Element|null}
+     */
+    this.page = null;
+    /** What the panel grew from when it is not the button, or null. */
+    this.anchor = null;
     /** "main", or "connection" while the certificate view shows. */
     this.view = "main";
     /**
@@ -933,14 +942,17 @@ export class ProtectionButton {
       onHidden: () => {
         this.view = "main";
         this.picked = null;
+        const from = this.anchor ?? button;
+        this.page = null;
+        this.anchor = null;
         const tab = this.returnFocusTo;
         this.returnFocusTo = null;
         if (
           tab === lazy.SvalTabs.selectedTab(win) &&
           !doc.commandDispatcher.focusedElement &&
-          !button.hidden
+          from.checkVisibility()
         ) {
-          button.focus();
+          from.focus();
         }
       },
     });
@@ -981,14 +993,14 @@ export class ProtectionButton {
       onStateChange: (browser, webProgress, request, flags) =>
         this.onStateChange(browser, webProgress, request, flags),
       onContentBlockingEvent: browser => {
-        if (browser === lazy.SvalTabs.selectedBrowser(win)) {
+        if (this.shows(browser)) {
           this.update();
         }
       },
       // `gBrowser` calls the window's own listeners first, so
       // `gIdentityHandler` holds the new state by the time this runs.
       onSecurityChange: browser => {
-        if (browser === lazy.SvalTabs.selectedBrowser(win)) {
+        if (this.shows(browser)) {
           this.update();
         }
       },
@@ -1014,7 +1026,8 @@ export class ProtectionButton {
         }
         if (
           recounting ||
-          browserId !== lazy.SvalTabs.selectedBrowser(win).browserId
+          (browserId !== lazy.SvalTabs.selectedBrowser(win).browserId &&
+            browserId !== this.page?.browserId)
         ) {
           return;
         }
@@ -1106,9 +1119,26 @@ export class ProtectionButton {
     if (browser.contentPrincipal?.isContentPrincipal) {
       SvalSiteProtections.coverOrigin(browser.contentPrincipal);
     }
-    if (browser === lazy.SvalTabs.selectedBrowser(this.win)) {
+    if (this.shows(browser)) {
       this.update();
     }
+  }
+
+  /**
+   * @param {Element} browser
+   * @returns {boolean} whether the button or the open panel draws `browser`'s
+   *   page.
+   */
+  shows(browser) {
+    return (
+      browser === lazy.SvalTabs.selectedBrowser(this.win) ||
+      browser === this.page
+    );
+  }
+
+  /** @returns {Element} the page the panel is for. */
+  pageBrowser() {
+    return this.page ?? lazy.SvalTabs.selectedBrowser(this.win);
   }
 
   /**
@@ -1126,12 +1156,31 @@ export class ProtectionButton {
       return;
     }
     button.hidden = !state;
-    if (!state) {
-      if (this.panel.state !== "closed") {
-        this.panel.hidePopup();
-      }
+    if (state) {
+      this.drawButton(state);
+    }
+    if (this.panel.state === "closed") {
       return;
     }
+    const shown = this.page ? stateOf(this.win, this.page) : state;
+    if (!shown) {
+      this.panel.hidePopup();
+      return;
+    }
+    if (counts && this.view !== "main") {
+      return;
+    }
+    const rows = counts && this.panel.querySelector(".sval-prot-rows");
+    if (rows) {
+      rows.replaceWith(this.rows(shown));
+    } else {
+      this.render(shown);
+    }
+  }
+
+  /** @param {object} state The selected page's, from `stateOf`. */
+  drawButton(state) {
+    const button = this.button;
     button.dataset.look = state.look;
     button.dataset.tone = state.connection.tone ?? "";
     button.dataset.connection = state.connection.kind;
@@ -1156,39 +1205,57 @@ export class ProtectionButton {
     const name = nameOf(state);
     button.setAttribute("aria-label", name);
     button.setAttribute("title", name);
-    if (this.panel.state === "closed") {
-      return;
-    }
-    if (counts && this.view !== "main") {
-      return;
-    }
-    const rows = counts && this.panel.querySelector(".sval-prot-rows");
-    if (rows) {
-      rows.replaceWith(this.rows(state));
-    } else {
-      this.render(state);
-    }
   }
 
   /**
+   * Opens the panel for the selected page from the button, or for another
+   * page from another anchor: the address a Quick Peek or a page's popup
+   * shows (`SvalPageAddress`).
+   *
    * @param {object} [options]
    * @param {boolean} [options.focus] Whether the panel takes the focus once
    *   it shows.
+   * @param {Element} [options.browser] The page, the selected one by
+   *   default.
+   * @param {Element} [options.anchor] What the panel grows from, the button
+   *   by default.
    */
-  open({ focus = false } = {}) {
-    const state = stateOf(this.win);
+  open({ focus = false, browser = null, anchor = null } = {}) {
+    const page =
+      browser && browser !== lazy.SvalTabs.selectedBrowser(this.win)
+        ? browser
+        : null;
+    const state = stateOf(this.win, page ?? undefined);
     if (!state) {
       return;
     }
-    this.render(state);
     if (this.popover.isOpen()) {
+      if (page === this.page) {
+        this.render(state);
+      }
       return;
     }
-    this.popover.openFrom(this.button, "bottomleft topleft", { focus });
+    this.page = page;
+    this.anchor = anchor;
+    this.render(state);
+    this.popover.openFrom(anchor ?? this.button, "bottomleft topleft", {
+      focus,
+    });
   }
 
   close() {
     this.popover.close();
+  }
+
+  /**
+   * Closes the panel if it is open for `browser`'s page.
+   *
+   * @param {Element} browser
+   */
+  closeFor(browser) {
+    if (this.page === browser) {
+      this.close();
+    }
   }
 
   /**
@@ -1364,7 +1431,7 @@ export class ProtectionButton {
       current: this.scopeAt(state),
       onPick: name => {
         this.picked = name;
-        const now = stateOf(this.win);
+        const now = stateOf(this.win, this.pageBrowser());
         if (now) {
           this.render(now);
         }
@@ -1621,9 +1688,8 @@ export class ProtectionButton {
   }
 
   /**
-   * The certificate view, drawn from what `gIdentityHandler` holds for the
-   * page: the certificate the connection presented and how it is
-   * encrypted.
+   * The certificate view, drawn from the page's security state: the
+   * certificate the connection presented and how it is encrypted.
    *
    * @param {object} state From `stateOf`.
    */
@@ -1662,7 +1728,10 @@ export class ProtectionButton {
       )
     );
 
-    const cert = id._secInfo?.serverCert ?? null;
+    // What `gIdentityHandler` reads for the selected page, read from the
+    // page's own browser so another page's is its own.
+    const secInfo = state.browser.securityUI?.secInfo ?? null;
+    const cert = secInfo?.serverCert ?? null;
     const [title, sub] = {
       secure: [
         "Connection secure",
@@ -1749,7 +1818,7 @@ export class ProtectionButton {
               .join(" · ")
       );
       detail("validity", "Valid", validityOf(cert));
-      detail("encryption", "Encryption", encryptionOf(id._secInfo));
+      detail("encryption", "Encryption", encryptionOf(secInfo));
     } else {
       detail("verified", "Verified as", "Not verified", true);
       detail("encryption", "Encryption", "None", true);
@@ -1758,13 +1827,13 @@ export class ProtectionButton {
 
     if (
       id._isHttpsOnlyModeActive(state.isPrivate) &&
-      id._getHttpsOnlyPermission() > 0
+      this.httpsOnlyPermission(state.browser) > 0
     ) {
-      body.append(this.httpsOnlySwitch(state.isPrivate));
-      const host = this.httpPrincipal().host;
+      body.append(this.httpsOnlySwitch(state));
+      const host = this.httpPrincipal(state.browser).host;
       if (
         !state.isPrivate &&
-        id._getHttpsOnlyPermission() === 2 &&
+        this.httpsOnlyPermission(state.browser) === 2 &&
         SvalSiteProtections.canChooseFor(host)
       ) {
         body.append(this.httpsOnlyAlways(host));
@@ -1783,7 +1852,7 @@ export class ProtectionButton {
       );
       remove.addEventListener("click", () => {
         this.close();
-        id.removeCertException();
+        this.removeCertException(state.browser);
       });
       body.append(
         htmlElement(
@@ -1820,7 +1889,14 @@ export class ProtectionButton {
     );
     more.addEventListener("click", () => {
       this.close();
-      win.displaySecurityInfo();
+      // Firefox's `displaySecurityInfo`, for the panel's page.
+      win.BrowserCommands.pageInfo(
+        state.browser.currentURI.spec,
+        "securityTab",
+        null,
+        null,
+        state.browser
+      );
     });
     body.append(
       htmlElement(doc, "div", { className: "sval-prot-clear" }, more)
@@ -1829,20 +1905,83 @@ export class ProtectionButton {
   }
 
   /**
-   * @returns {nsIPrincipal} The http origin of the tab's page, which holds
+   * @param {Element} browser
+   * @returns {nsIPrincipal} The http origin of the page, which holds
    *   HTTPS-Only Mode's exception: HTTPS-Only checks it before it upgrades a
    *   load.
    */
-  httpPrincipal() {
-    const { win } = this;
-    let uri = lazy.SvalTabs.currentURI(win);
+  httpPrincipal(browser) {
+    let uri = browser.currentURI;
     if (uri instanceof Ci.nsINestedURI) {
       uri = uri.QueryInterface(Ci.nsINestedURI).innermostURI;
     }
     return Services.scriptSecurityManager.createContentPrincipal(
       uri.mutate().setScheme("http").finalize(),
-      lazy.SvalTabs.contentPrincipal(win).originAttributes
+      browser.contentPrincipal.originAttributes
     );
+  }
+
+  /**
+   * The page's exception from HTTPS-Only Mode, as `gIdentityHandler`'s
+   * `_getHttpsOnlyPermission` numbers it: 0 for none, 1 for one with no end,
+   * 2 for one until quit. The handler reads the selected page alone, so
+   * another page's is read from the permission the handler reads.
+   *
+   * @param {Element} browser
+   * @returns {number}
+   */
+  httpsOnlyPermission(browser) {
+    const { win } = this;
+    if (browser === lazy.SvalTabs.selectedBrowser(win)) {
+      return win.gIdentityHandler._getHttpsOnlyPermission();
+    }
+    const { state } = lazy.SitePermissions.getForPrincipal(
+      this.httpPrincipal(browser),
+      HTTPS_ONLY_PERMISSION
+    );
+    const { LOAD_INSECURE_ALLOW, LOAD_INSECURE_ALLOW_SESSION } =
+      Ci.nsIHttpsOnlyModePermission;
+    return (
+      { [LOAD_INSECURE_ALLOW]: 1, [LOAD_INSECURE_ALLOW_SESSION]: 2 }[state] ?? 0
+    );
+  }
+
+  /**
+   * Reloads the page past the cache and the proxy, as Firefox's reload with
+   * Shift does (`BrowserCommands.reloadSkipCache`, which reloads the
+   * selected page).
+   *
+   * @param {Element} browser
+   */
+  reloadSkipCache(browser) {
+    const { win } = this;
+    if (browser === lazy.SvalTabs.selectedBrowser(win)) {
+      win.BrowserCommands.reloadSkipCache();
+    } else {
+      browser.reloadWithFlags(win.kSkipCacheFlags);
+    }
+  }
+
+  /**
+   * Removes the certificate exception the person made for the page's site
+   * and reloads it, as `gIdentityHandler.removeCertException` does for the
+   * selected page.
+   *
+   * @param {Element} browser
+   */
+  removeCertException(browser) {
+    const { win } = this;
+    if (browser === lazy.SvalTabs.selectedBrowser(win)) {
+      win.gIdentityHandler.removeCertException();
+      return;
+    }
+    const uri = browser.currentURI;
+    win.gIdentityHandler._overrideService.clearValidityOverride(
+      uri.host,
+      uri.port > 0 ? uri.port : 443,
+      browser.contentPrincipal.originAttributes
+    );
+    this.reloadSkipCache(browser);
   }
 
   /**
@@ -1887,15 +2026,17 @@ export class ProtectionButton {
    * window's page has the normal windows' own, and a private window, which
    * changes nothing Sval keeps, shows the switch and cannot use it.
    *
-   * @param {boolean} isPrivate Whether the window is private.
+   * @param {object} state From `stateOf`.
    * @returns {Element}
    */
-  httpsOnlySwitch(isPrivate) {
-    const { doc, win } = this;
-    const saved = SvalSiteProtections.insecureFor(this.httpPrincipal().host);
+  httpsOnlySwitch(state) {
+    const { doc } = this;
+    const { browser, isPrivate } = state;
+    const saved = SvalSiteProtections.insecureFor(
+      this.httpPrincipal(browser).host
+    );
     const locked =
-      isPrivate &&
-      (saved || win.gIdentityHandler._getHttpsOnlyPermission() === 1);
+      isPrivate && (saved || this.httpsOnlyPermission(browser) === 1);
     let words =
       "Off because you made an exception. Turn on to try HTTPS first. Reloads the tab.";
     if (locked) {
@@ -1922,7 +2063,7 @@ export class ProtectionButton {
       },
     });
     toggle.addEventListener("change", () => {
-      const principal = this.httpPrincipal();
+      const principal = this.httpPrincipal(browser);
       if (saved) {
         SvalSiteProtections.setInsecure(principal.host, false);
       }
@@ -1931,7 +2072,7 @@ export class ProtectionButton {
         HTTPS_ONLY_PERMISSION
       );
       this.close();
-      win.BrowserCommands.reloadSkipCache();
+      this.reloadSkipCache(browser);
     });
     return htmlElement(
       doc,

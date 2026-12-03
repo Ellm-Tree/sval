@@ -46,6 +46,7 @@ import {
 } from "moz-src:///browser/components/sval/SvalQuickPeekTab.sys.mjs";
 import { isPin } from "moz-src:///browser/components/sval/SvalPinTab.sys.mjs";
 import { htmlElement } from "moz-src:///browser/components/sval/SvalDom.sys.mjs";
+import { PageAddress } from "moz-src:///browser/components/sval/SvalPageAddress.sys.mjs";
 import {
   ariaShortcut,
   keycap,
@@ -61,11 +62,13 @@ ChromeUtils.defineESModuleGetters(lazy, {
   SvalLoadLine: "moz-src:///browser/components/sval/SvalLoadLine.sys.mjs",
   SvalTabs: "moz-src:///browser/components/sval/SvalTabs.sys.mjs",
 });
-// Named exports, read once a Quick Peek draws its shield.
-ChromeUtils.defineLazyGetter(lazy, "protection", () =>
-  ChromeUtils.importESModule(
-    "moz-src:///browser/components/sval/SvalProtectionButton.sys.mjs"
-  )
+ChromeUtils.defineLazyGetter(
+  lazy,
+  "SvalProtectionButton",
+  () =>
+    ChromeUtils.importESModule(
+      "moz-src:///browser/components/sval/SvalProtectionButton.sys.mjs"
+    ).SvalProtectionButton
 );
 
 /**
@@ -178,22 +181,6 @@ function webBrowserOf(wgp) {
 }
 
 /**
- * The page's address as the bar shows it: its host, then the rest, unescaped
- * for reading, as the address bar unescapes it.
- *
- * @param {nsIURI} uri
- * @returns {{host: string, rest: string}}
- */
-function addressOf(uri) {
-  const forReading = text => Services.textToSubURI.unEscapeURIForUI(text);
-  if (uri.schemeIs("http") || uri.schemeIs("https")) {
-    const path = uri.pathQueryRef === "/" ? "" : uri.pathQueryRef;
-    return { host: uri.displayHostPort, rest: forReading(path) };
-  }
-  return { host: "", rest: forReading(uri.displaySpec) };
-}
-
-/**
  * One window's open Quick Peek.
  */
 class QuickPeek {
@@ -210,6 +197,8 @@ class QuickPeek {
     this.tab = null;
     this.panel = null;
     this.bar = null;
+    /** The bar's address and shield. */
+    this.address = null;
     /** Whether keeping it has begun, after which nothing closes it. */
     this.kept = false;
     /** The address asked for, shown until the page has one. */
@@ -313,24 +302,7 @@ class QuickPeek {
     bar.setAttribute("role", "toolbar");
     bar.setAttribute("aria-label", "Quick Peek");
 
-    const address = htmlElement(doc, "div", {
-      className: "sval-quick-peek-address",
-    });
-    const shield = htmlElement(doc, "span", {
-      className: "sval-prot-glyph sval-quick-peek-shield",
-    });
-    shield.setAttribute("aria-hidden", "true");
-    const url = htmlElement(doc, "span", { className: "sval-quick-peek-url" });
-    url.append(
-      htmlElement(
-        doc,
-        "span",
-        { className: "sval-quick-peek-host" },
-        htmlElement(doc, "bdi", { dir: "ltr" })
-      ),
-      htmlElement(doc, "span", { className: "sval-quick-peek-rest" })
-    );
-    address.append(shield, url);
+    this.address = new PageAddress(this.win, () => this.tab.linkedBrowser);
 
     const copy = htmlElement(doc, "button", {
       className: "sval-quick-peek-copy",
@@ -374,7 +346,7 @@ class QuickPeek {
     const loading = lazy.SvalLoadLine.create(doc);
     loading.classList.add("sval-quick-peek-loading");
 
-    bar.append(address, copy, split, asTab, close, loading);
+    bar.append(this.address.element, copy, split, asTab, close, loading);
     if (this.from) {
       // A label, not a button: the pin stays selected under the dim.
       const chip = htmlElement(doc, "span", {
@@ -471,25 +443,11 @@ class QuickPeek {
 
   /** Draws the address and the shield. */
   update() {
-    const { win, tab, bar } = this;
+    const { bar } = this;
     if (!bar) {
       return;
     }
-    const browser = tab.linkedBrowser;
-    const { host, rest } = addressOf(this.uri());
-    bar.querySelector(".sval-quick-peek-host > bdi").textContent = host;
-    bar.querySelector(".sval-quick-peek-rest").textContent = rest;
-    bar.querySelector(".sval-quick-peek-address").title = host + rest;
-
-    const shield = bar.querySelector(".sval-quick-peek-shield");
-    const { stateOf, shieldOf } = lazy.protection;
-    const state = stateOf(win, browser);
-    shield.hidden = !state;
-    if (state) {
-      shield.dataset.icon = shieldOf(state);
-      shield.dataset.look = state.look;
-      shield.dataset.tone = state.connection.tone ?? "";
-    }
+    this.address.update(this.uri());
     this.updateSplit(bar.querySelector(".sval-quick-peek-split"));
   }
 
@@ -758,6 +716,13 @@ class QuickPeek {
     lazy.SvalTabs.tabPanels(win).removeAttribute("sval-quick-peek");
     this.stopLine?.();
     this.stopLine = null;
+    // The protection panel open for the page goes with the bar it grew from.
+    if (this.tab) {
+      lazy.SvalProtectionButton.forWindow(win)?.closeFor(
+        this.tab.linkedBrowser
+      );
+    }
+    this.address = null;
     this.bar?.remove();
     this.bar = null;
     this.panel?.classList.remove("sval-quick-peek-panel");

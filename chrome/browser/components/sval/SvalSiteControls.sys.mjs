@@ -121,6 +121,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
     "moz-src:///browser/components/customizableui/CustomizableUI.sys.mjs",
   SvalPanelToolbar:
     "moz-src:///browser/components/sval/SvalPanelToolbar.sys.mjs",
+  POPUP_ADDRESS_ID: "moz-src:///browser/components/sval/SvalPagePopup.sys.mjs",
   SvalPrivateJars: "moz-src:///browser/components/sval/SvalPrivateJars.sys.mjs",
   SvalMenu: "moz-src:///browser/components/sval/SvalMenu.sys.mjs",
   SvalPopover: "moz-src:///browser/components/sval/SvalPopover.sys.mjs",
@@ -3371,9 +3372,14 @@ export const SvalSiteControls = {
     // address field lacks, then to its remote-control icon, which passes a
     // plain `checkVisibility()` while collapsed. A prompt anchored to an
     // element with no box closes as it opens, again and again. The shield
-    // stands where the padlock did.
-    const shield = win.document.getElementById(PROTECTION_BUTTON_ID);
-    return drawn(shield) ? shield : answer;
+    // stands where the padlock did, and in a page's popup, whose address
+    // field is hidden, the shield of the address it shows (`SvalPagePopup`).
+    const shield = [
+      ...win.document.querySelectorAll(
+        `#${PROTECTION_BUTTON_ID}, #${lazy.POPUP_ADDRESS_ID} > .sval-page-shield`
+      ),
+    ].find(drawn);
+    return shield ?? answer;
   },
 
   /** @param {Window} win */

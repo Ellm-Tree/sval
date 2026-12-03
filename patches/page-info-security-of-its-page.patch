@@ -1,0 +1,24 @@
+Sval: show Page Info's Security tab for the page it was opened for
+
+Page Info takes the browser it describes (`BrowserCommands.pageInfo`),
+and every tab but Security reads that browser. Security read the
+window's selected page, so Page Info opened for a page the window does
+not select, such as a Quick Peek's, showed another page's connection.
+
+diff --git a/browser/base/content/pageinfo/security.js b/browser/base/content/pageinfo/security.js
+index f76bbc419a..f23cd55204 100644
+--- a/browser/base/content/pageinfo/security.js
++++ b/browser/base/content/pageinfo/security.js
+@@ -47,7 +47,11 @@ var security = {
+       return null;
+     }
+ 
+-    var ui = security._getSecurityUI();
++    // Sval: the page Page Info was opened for, which need not be the
++    // window's selected one.
++    var ui =
++      browsingContext?.top.embedderElement?.securityUI ??
++      security._getSecurityUI();
+     if (!ui) {
+       return null;
+     }

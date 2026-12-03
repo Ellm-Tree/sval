@@ -1,0 +1,95 @@
+/* SPDX-License-Identifier: AGPL-3.0-only WITH AdditionRef-sval-app-store
+ * Copyright 2026 Ellm Tree, Inc. */
+
+/*
+ * A page's address as the Quick Peek's bar and a page's popup show it
+ * (`SvalPageAddress`): text with no field around it, which offers no way to
+ * enter another address (Quick Peek spec §5). The shield's glyph is the
+ * protection button's (`.sval-prot-glyph`, `sval-protection.css`).
+ */
+/* stylelint-disable stylelint-plugin-mozilla/use-design-tokens */
+
+.sval-page-address {
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding-inline: 2px 0;
+  user-select: none;
+}
+
+/* The shield draws each look in the header's way (header signals spec §1):
+   its glyph in the icon's ink, a connection's tone aside. */
+.sval-page-shield {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--sval-prot-icon);
+  cursor: default;
+  /* A button in a titlebar row takes the click, where the row drags the
+     window. */
+  -moz-window-dragging: no-drag;
+
+  &[hidden] {
+    display: none;
+  }
+
+  &:hover,
+  &[open] {
+    background: var(--sval-wash);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--sval-focus);
+    outline-offset: 1px;
+  }
+
+  &[data-tone="http"] {
+    color: var(--sval-prot-http);
+  }
+
+  &[data-tone="exc"] {
+    color: var(--sval-prot-exc);
+  }
+
+  &[data-tone="err"] {
+    color: var(--sval-prot-err);
+  }
+}
+
+.sval-page-url {
+  display: flex;
+  align-items: baseline;
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+/* The host keeps its end in view as the address bar's does
+   (`.sval-urlbar-host` in sval-header.css), and the rest of the address
+   gives up its room first. */
+.sval-page-host {
+  flex-shrink: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  direction: rtl;
+  font-weight: 600;
+}
+
+.sval-page-rest {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--sval-muted);
+}
