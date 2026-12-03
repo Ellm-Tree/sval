@@ -331,8 +331,10 @@ read-modify-write obligation `setContent` places on a host.
 - on a workspace, a custom colour `{h, c, l, mode}`: OKLCH hue `0 <= h <
   360`, chroma `0 <= c <= 0.4`, lightness `0 <= l <= 1`, and `mode`, `"dark"`
   or `"light"`, the appearance it was picked in.
-- on a group, a custom colour `{h, c}`, in the same ranges. The window sets a
-  group's lightness.
+- on a group, a custom colour `{h, c}`, in the same ranges, to which the
+  window gives a lightness; `{h, c, l}`, with a lightness of its own; or
+  `{h, c, l, to}`, where `to` is a second `{h, c, l}` the group's block runs
+  to.
 
 A custom colour has exactly those keys. Its numbers are stored as decimals
 (`200` is stored as `200.0`). `transparency` is a number from 0 to 1, taken

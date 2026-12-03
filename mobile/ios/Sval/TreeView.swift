@@ -229,6 +229,8 @@ struct TreeView: UIViewRepresentable {
             view.prefetchDataSource = self
             view.dragInteractionEnabled = true
             self.view = view
+            BlockExtents.space = view
+            BlockExtents.provider = { [weak self] group in self?.groupExtent(group) }
             if parent.layout == .list {
                 view.contentInset.top = 7
                 let row = UICollectionView.CellRegistration<UICollectionViewListCell, String> { [weak self] cell, _, id in
@@ -387,7 +389,7 @@ struct TreeView: UIViewRepresentable {
                 layout.supplementaryContentInsetsReference = .none
             }
             if !section.layers.isEmpty {
-                let kind = GridBox.kind(section.layers, theme: theme)
+                let kind = GridBox.kind(section.layers, groups: section.groups, theme: theme)
                 if !registered.contains(kind) {
                     registered.insert(kind)
                     view?.collectionViewLayout.register(GridBox.self, forDecorationViewOfKind: kind)
@@ -930,6 +932,30 @@ struct TreeView: UIViewRepresentable {
 // MARK: The list
 
 extension TreeView.Coordinator {
+    /// Where `group`'s whole block lies in the list's or grid's content:
+    /// the union of its pieces in every section it spans, from the layout's
+    /// own frames, which a gradient over the block spans.
+    fileprivate func groupExtent(_ group: String) -> CGRect? {
+        guard let view, let state else { return nil }
+        var extent: CGRect?
+        for (index, section) in sections.enumerated() {
+            guard let level = section.groups.firstIndex(of: group) else { continue }
+            let kind = isList
+                ? ListBox.kind(section.layers, groups: section.groups, dimmed: state.dimmed, theme: theme)
+                : GridBox.kind(section.layers, groups: section.groups, theme: theme)
+            guard let box = view.collectionViewLayout.layoutAttributesForDecorationView(
+                ofKind: kind, at: IndexPath(item: 0, section: index)) else { continue }
+            let pieces = isList ? [] : GridBox.pieces(section.layers, size: box.size)
+            let inside = isList
+                ? ListBox.frame(level: level, of: ListBox.layers(ofKind: kind), size: box.size)
+                : pieces.indices.contains(level) ? pieces[level].frame : nil
+            guard let inside else { continue }
+            let piece = inside.offsetBy(dx: box.frame.minX, dy: box.frame.minY)
+            extent = extent.map { $0.union(piece) } ?? piece
+        }
+        return extent
+    }
+
     /// A list section: the system's plain list, with its separators only
     /// between two tab or split rows, the room above a coloured group and
     /// below it, and the section's coloured blocks behind its rows.

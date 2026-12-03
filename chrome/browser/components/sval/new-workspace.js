@@ -66,6 +66,26 @@ const SvalNewWorkspace = {
 
   start() {
     this._args = window.arguments?.[0] ?? {};
+    // A group's colour section draws a sample of its block with the
+    // window's panel rows, which take the panel's stylesheet and Firefox's
+    // design tokens it is written in.
+    const panel = this._args.tintsWindow
+      ? null
+      : (window.browsingContext.topChromeWindow?.SvalPanel ?? null);
+    if (panel) {
+      for (const href of [
+        "chrome://global/skin/design-system/tokens-platform.css",
+        "chrome://browser/content/sval/sval-panel.css",
+      ]) {
+        const link = document.createElementNS(
+          "http://www.w3.org/1999/xhtml",
+          "link"
+        );
+        link.rel = "stylesheet";
+        link.href = href;
+        document.head.prepend(link);
+      }
+    }
     const title = document.getElementById("sval-nw-title");
     title.after(...SvalWorkspaceForm.fields(document));
     this._els = {
@@ -129,6 +149,7 @@ const SvalNewWorkspace = {
         }
       },
       onPickEmoji: () => this._finish("pickEmoji"),
+      panel,
     });
     // The card reads the window's colour as it fits the box (`fitFrame`),
     // and the choice is painted over that.
@@ -147,23 +168,17 @@ const SvalNewWorkspace = {
   },
 
   /**
-   * Paints the card in what the choice will look like: for a workspace the
-   * window it will get, opaque, with the colours drawn on it, as a dialog
-   * over a tinted window is painted (`SvalDialogBox.paintTint`); for a group
-   * its block on the window under the dialog, or the window's own colour
-   * with none chosen.
+   * Paints a Workspace's card in the window it will get, opaque, with the
+   * colours drawn on it, as a dialog over a tinted window is painted
+   * (`SvalDialogBox.paintTint`). A group's card keeps the window's look,
+   * as every dialog in the window does: its picker draws the group's block.
    */
   _syncTint() {
     if (this._args.tintsWindow) {
       paintTint(document, this._form.color, {
         transparency: this._form.transparency,
       });
-      return;
     }
-    paintTint(document, undefined, {
-      group: this._form.color,
-      on: this._args.blockSurface,
-    });
   },
 
   /**

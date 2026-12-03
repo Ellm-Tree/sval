@@ -29,13 +29,13 @@ add_task(function every_preset_is_named_and_drawable() {
 
 /**
  * A custom colour is drawable in its own kind's shape, and a group reads a
- * Workspace's shape as its hue and chroma.
+ * Workspace's shape as its hue, chroma and lightness.
  */
 add_task(function a_custom_colour_is_drawable_in_its_shape() {
   const { colorOf } = SvalColor;
   const custom = { h: 40, c: 0.18, l: 0.6, mode: "light" };
   Assert.deepEqual(colorOf(custom, "workspace"), custom);
-  Assert.deepEqual(colorOf(custom, "group"), { h: 40, c: 0.18 });
+  Assert.deepEqual(colorOf(custom, "group"), { h: 40, c: 0.18, l: 0.6 });
   Assert.strictEqual(
     colorOf({ h: 40, c: 0.18 }, "workspace"),
     null,

@@ -79,10 +79,10 @@ export function isFrosted(doc) {
 
 /**
  * Gives the page `doc` a Workspace's colour, solved opaque in the page's
- * appearance and contrast, or for a group's dialog the group's block on the
- * window under it; or the window's colour, or none. On a window that can
- * see through, the card is the colour the window shows at `transparency`
- * (`SvalColor.windowLook`), so it matches the window round it. A frosted
+ * appearance and contrast, or the window's colour, or none. On a window
+ * that can see through, the card is the colour the window shows at
+ * `transparency` (`SvalColor.windowLook`), so it matches the window round
+ * it. A frosted
  * card's box takes the colour the `blur` material's root wears at that
  * transparency, and its text is solved on what that shows.
  *
@@ -90,17 +90,13 @@ export function isFrosted(doc) {
  * @param {string|object|null} [color] A Workspace colour; the window's
  *   when absent.
  * @param {object} [options]
- * @param {string|object|null} [options.group] A group colour to wear as its
- *   block.
- * @param {object} [options.on] The window that block sits on
- *   (`SvalColor.groupBlock`).
  * @param {number} [options.transparency] The Workspace's; the window's when
  *   absent.
  */
 export function paintTint(
   doc,
   color = stateOf(doc).color,
-  { group = null, on = null, transparency = stateOf(doc).transparency } = {}
+  { transparency = stateOf(doc).transparency } = {}
 ) {
   const state = stateOf(doc);
   const win = doc.defaultView;
@@ -120,20 +116,14 @@ export function paintTint(
     ? "dark"
     : "light";
   const more = win.matchMedia("(prefers-contrast: more)").matches;
-  const look =
-    group && on
-      ? lazy.SvalColor.surfaceLook(
-          lazy.SvalColor.groupBlock(group, on, 1, { more }),
-          more
-        )
-      : lazy.SvalColor.windowLook(
-          { color, transparency },
-          {
-            scheme,
-            more,
-            seeThrough: state.frosted ? "blur" : state.seeThrough,
-          }
-        );
+  const look = lazy.SvalColor.windowLook(
+    { color, transparency },
+    {
+      scheme,
+      more,
+      seeThrough: state.frosted ? "blur" : state.seeThrough,
+    }
+  );
   if (look) {
     const properties = Object.entries(
       lazy.SvalColor.windowProperties(look)
@@ -235,31 +225,63 @@ function shapeDialogBox(card) {
 }
 
 /**
- * Asks for the card's height whenever it differs from the frame's.
- * `SubDialog.resizeVertically` sizes the frame to the page once, at load,
- * and the box keeps that as its `min-height`, so a card that grows or
- * shrinks after that, such as a line that rewraps, would be clipped or leave
- * a band under it. `SubDialog` replaces the page's `resizeBy` with one that
- * moves the frame and the box together. The frame is the smaller of the
- * window's room and the height `SubDialog` keeps in the overlay's
- * `--subdialog-inner-height`, which `resizeBy` moves, so the card is
- * measured against that height: a card that opened taller than the window
- * and then shrinks would otherwise leave the kept height above the card.
+ * The gap `sval-header.css` keeps between a modal box and the edges of the
+ * area it opens over, in CSS pixels: the least the box's top margin clamps
+ * to, and the room left under it.
+ */
+const BOX_GAP = 16;
+
+/**
+ * Asks for the card's height whenever it differs from the frame's, up to
+ * the room the window has. `SubDialog.resizeVertically` sizes the frame to
+ * the page once, at load, and the box keeps that as its `min-height`, so a
+ * card that grows or shrinks after that, such as a line that rewraps, would
+ * be clipped or leave a band under it. `SubDialog` replaces the page's
+ * `resizeBy` with one that moves the frame and the box together. The frame
+ * is the smaller of the window's room and the height `SubDialog` keeps in
+ * the overlay's `--subdialog-inner-height`, which `resizeBy` moves, so the
+ * card is measured against that height: a card that opened taller than the
+ * window and then shrinks would otherwise leave the kept height above the
+ * card.
+ *
+ * `SubDialog` caps the frame at the window's height less the box's own
+ * edges, which leaves out the gap round the box, and its `resizeBy` grows
+ * the box's `min-height` with no cap. So the frame asks for no more than
+ * the window holds once the gap above and below the box is taken, the box's
+ * `min-height` is set to that frame and its edges, and a card taller than
+ * that scrolls inside the frame. The window's own resize asks again.
  *
  * @param {Element} card
  */
 function track(card) {
   const win = card.documentGlobal;
-  const overlay = win.frameElement.closest(".dialogOverlay");
-  new win.ResizeObserver(() => {
+  const frame = win.frameElement;
+  const outer = frame.documentGlobal;
+  const box = frame.closest(".dialogBox");
+  const overlay = frame.closest(".dialogOverlay");
+  const fit = () => {
     const kept =
       parseFloat(overlay?.style.getPropertyValue("--subdialog-inner-height")) ||
       win.innerHeight;
-    const delta = Math.ceil(card.getBoundingClientRect().height) - kept;
+    // The box's borders and the frame's margins, as `SubDialog` counts them.
+    const edges =
+      2 * parseFloat(outer.getComputedStyle(box).borderTopWidth) +
+      2 * parseFloat(outer.getComputedStyle(frame).marginTop);
+    const room = Math.floor(outer.innerHeight - 2 * BOX_GAP - edges);
+    const height = Math.min(
+      Math.ceil(card.getBoundingClientRect().height),
+      room
+    );
+    const delta = height - kept;
     if (delta) {
       win.resizeBy(0, delta);
     }
-  }).observe(card);
+    box.style.minHeight = `${height + edges}px`;
+  };
+  new win.ResizeObserver(fit).observe(card);
+  const stop = new win.AbortController();
+  outer.addEventListener("resize", fit, { signal: stop.signal });
+  win.addEventListener("unload", () => stop.abort(), { once: true });
 }
 
 /**

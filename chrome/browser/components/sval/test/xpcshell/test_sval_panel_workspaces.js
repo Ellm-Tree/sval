@@ -525,11 +525,11 @@ add_task(function a_new_workspace_needs_only_a_name() {
     ),
     {
       name: "Errands",
-      color: { h: 290, c: 0.12 },
+      color: { h: 290, c: 0.12, l: 0.36 },
       emoji: null,
       transparency: null,
     },
-    "a group keeps the hue and intensity, and no transparency"
+    "a group keeps the hue, intensity and shade, and no transparency"
   );
   Assert.strictEqual(
     chosenContainer(true, { name: "   ", color: "green", emoji: "🐟" }),

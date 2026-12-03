@@ -504,9 +504,19 @@ enum GroupBlock {
     /// reads dark or light and steps blocks `blockDir`. `selected` is the
     /// row in front, which the desktop lifts further and deepens.
     static func color(_ tint: WorkspaceTint, dark: Bool, surface: Double, blockDir: Double = 1, selected: Bool = false) -> Color {
+        Color(hex: fill(tint, dark: dark, surface: surface, blockDir: blockDir, selected: selected)[0])
+    }
+
+    /// The block's fill: its one colour, or for a block of its own
+    /// lightness with a second colour the stops of its gradient
+    /// (`DesktopColor.ownBlock`), the same on every surface.
+    static func fill(_ tint: WorkspaceTint, dark: Bool, surface: Double, blockDir: Double = 1,
+                     selected: Bool = false) -> [UInt32] {
+        if let own = DesktopColor.ownBlock(tint.rawValue) { return selected ? own.selected : own.rest }
         let hex = DesktopColor.groupBlock(tint.rawValue, surface: surface, surfaceDark: dark, dir: blockDir,
                                           step: selected ? (dark ? 1.5 : 2.3) : 1, selected: selected)
-        return hex.map { Color(hex: $0) } ?? .gray
+        // A colour this build can't draw is grey.
+        return [hex ?? 0x808080]
     }
 }
 

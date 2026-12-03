@@ -26,6 +26,10 @@ Object.assign(SvalPanel, {
     "lmax",
     "text",
     "muted",
+    "fill",
+    "fill-hover",
+    "fill-selected",
+    "backing",
   ],
 
   /**
@@ -80,6 +84,18 @@ Object.assign(SvalPanel, {
    * this window (`SvalColor.groupBounds`), and the text solved on that block
    * (`SvalColor.groupInk`).
    *
+   * A colour of its own lightness (`SvalColor.ownBlock`) gives its fills at
+   * rest, hovered and selected instead, its text solved on them, and its
+   * rail's and folder's ink as both of its marks, since it is drawn the same
+   * on any window. Its `-backing`, and `data-sval-backed` on the element
+   * for its own accent, put the text on a solid backing where no one ink
+   * reads across the block. A two-colour fill is one layer sized to
+   * `--sval-gradient-h` and moved up by `--sval-gradient-y`, which the
+   * panel sets to the whole block's height and the element's place in it,
+   * so the rows draw one gradient between them ({@link _placeGradients}).
+   * Every other colour sets its fills `initial`, so
+   * a card never takes the fill of the row it is drawn in.
+   *
    * `data-sval-color` is what the stylesheet keys on: the preset's name, or
    * `custom`. A node with no colour, or one this build cannot draw (which
    * `SvalColor.colorOf` has already turned into null), draws with no accent.
@@ -93,12 +109,34 @@ Object.assign(SvalPanel, {
    */
   applyAccent(element, color, prefix = "--sval-accent", on = null) {
     const { SvalColor } = this._modules;
-    let set = {};
-    if (color) {
+    const more = this._moreContrast();
+    let set = {
+      [`${prefix}-fill`]: "initial",
+      [`${prefix}-fill-hover`]: "initial",
+      [`${prefix}-fill-selected`]: "initial",
+    };
+    let backed = false;
+    if (SvalColor.hasOwnLightness(color)) {
+      const block = SvalColor.ownBlock(color, more);
+      backed = block.backed;
+      const layer = color.to
+        ? " 0 calc(-1 * var(--sval-gradient-y, 0px)) / 100% var(--sval-gradient-h, 100%) no-repeat"
+        : "";
+      set = {
+        [prefix]: block.mark,
+        [`${prefix}-invert`]: block.mark,
+        [`${prefix}-text`]: block.text,
+        [`${prefix}-muted`]: block.muted,
+        [`${prefix}-fill`]: block.rest + layer,
+        [`${prefix}-fill-hover`]: block.hover + layer,
+        [`${prefix}-fill-selected`]: block.selected + layer,
+        ...(block.backing ? { [`${prefix}-backing`]: block.backing } : {}),
+      };
+    } else if (color) {
       const surface = on ?? this.windowBlockSurface();
-      const more = this._moreContrast();
       const { text, muted } = SvalColor.groupInk(color, surface, more);
       set = {
+        ...set,
         ...SvalColor.groupProperties(color, prefix),
         ...SvalColor.groupBoundProperties(color, surface, more, prefix),
         [`${prefix}-text`]: text,
@@ -116,6 +154,7 @@ Object.assign(SvalPanel, {
     if (prefix !== "--sval-accent") {
       return;
     }
+    element.toggleAttribute("data-sval-backed", backed);
     if (color) {
       element.setAttribute(
         "data-sval-color",
@@ -300,6 +339,41 @@ Object.assign(SvalPanel, {
     return this._modules.SvalColor.untintedSurface(
       alwaysDark ? "dark" : this._scheme()
     );
+  },
+
+  /**
+   * The window a sample of a group's block is drawn for, as this window's
+   * panel shows it (`SvalColorPicker`): the share of the window's colour a
+   * block lets through (`--sval-tint-alpha`), and the window the block
+   * steps from ({@link windowBlockSurface}).
+   *
+   * @returns {{alpha: number, on: object}}
+   */
+  blockWindow() {
+    const look = this.windowLook;
+    return {
+      alpha: look ? 1 - look.transparency / 2 : 1,
+      on: this.windowBlockSurface(),
+    };
+  },
+
+  /**
+   * The window a row's innermost card sits on, for {@link applyAccent}: the
+   * outermost block when that has a lightness of its own, so the card steps
+   * off it and its text is solved there, else null for this window.
+   *
+   * @param {Array<{color: string|object}>} chain A row's coloured groups,
+   *   outermost first (`SvalPanelModel.rows`).
+   * @param {number} [level] How many cards deep, the innermost's when absent.
+   * @returns {{l: number, surfaceDark: boolean, dir: number}|null}
+   */
+  cardSurface(chain, level = chain.length - 1) {
+    const { SvalColor } = this._modules;
+    const outermost = chain[0]?.color;
+    if (level < 1 || !SvalColor.hasOwnLightness(outermost)) {
+      return null;
+    }
+    return SvalColor.ownSurface(outermost, this._moreContrast(), level);
   },
 
   /**

@@ -291,6 +291,7 @@
         // panel on every mutation.
         this._rowElementFor(this._focusedId)?.focus();
       }
+      this._fitGradients();
       // The pins that show follow the workspace and its document.
       this._pins?.render();
       this.drawIndicator();
@@ -936,7 +937,12 @@
         folder.setAttribute("aria-hidden", "true");
         el.append(folder);
       }
-      this.applyAccent(el, row.tint);
+      this.applyAccent(
+        el,
+        row.tint,
+        "--sval-accent",
+        this.cardSurface(row.chain)
+      );
       // `data-sval-fill` is what the stylesheet fills on: the row that carries the
       // colour is the group's header, and the rows under it wear a derivative.
       if (row.tint) {
@@ -1035,7 +1041,12 @@
         el.setAttribute("title", row.name);
       }
       this._markBlocks(el, row);
-      this.applyAccent(el, row.tint);
+      this.applyAccent(
+        el,
+        row.tint,
+        "--sval-accent",
+        this.cardSurface(row.chain)
+      );
       if (row.tint) {
         el.setAttribute("data-sval-fill", "inherited");
       }
@@ -1256,6 +1267,7 @@
       if (outermost && ends?.has(outermost.id)) {
         el.setAttribute("data-sval-group-end", "");
       }
+      this._markGradient(el, outermost);
       if (!inner.length) {
         return;
       }
@@ -1276,7 +1288,20 @@
         surface.setAttribute("aria-hidden", "true");
         surface.style.setProperty("--sval-s-level", String(index + 1));
         surface.style.setProperty("--sval-s-depth", String(block.depth));
-        this.applyAccent(surface, block.color);
+        // A card in a block of its own lightness steps off that block, on
+        // its side, and is as solid as the block.
+        const on = this.cardSurface(row.chain, index + 1);
+        if (on) {
+          surface.style.setProperty("--sval-on-l", String(on.l));
+          surface.style.setProperty(
+            "--sval-surface-dark",
+            on.surfaceDark ? "1" : "0"
+          );
+          surface.style.setProperty("--sval-block-dir", String(on.dir));
+          surface.style.setProperty("--sval-tint-alpha", "1");
+        }
+        this.applyAccent(surface, block.color, "--sval-accent", on);
+        this._markGradient(surface, block);
         if (block.id === row.id) {
           surface.setAttribute("data-start", "");
           el.setAttribute("data-sval-nested-start", "");
@@ -1290,6 +1315,67 @@
         }
         el.append(surface);
       });
+    },
+
+    /**
+     * Names on `el` the block whose two-colour fill it draws, for
+     * {@link _placeGradients}.
+     *
+     * @param {Element} el A row, or a card drawn in one.
+     * @param {{id: string, color: string|object}} [block] The coloured group
+     *   whose fill `el` draws.
+     */
+    _markGradient(el, block) {
+      const { hasOwnLightness } = this._modules.SvalColor;
+      if (block && hasOwnLightness(block.color) && block.color.to) {
+        el.setAttribute("data-sval-gradient", block.id);
+      }
+    },
+
+    /**
+     * Watches the rows that draw a two-colour fill, and lays each block's
+     * gradient across all of them ({@link _placeGradients}). A row grows or
+     * shrinks without a new draw, as a split's does and as a row does while
+     * it opens or leaves, so a `ResizeObserver` places them again.
+     */
+    _fitGradients() {
+      const tree = this._els.tree;
+      this._gradientEls = [...tree.querySelectorAll("[data-sval-gradient]")];
+      this._gradientWatch ??= new ResizeObserver(() => this._placeGradients());
+      this._gradientWatch.disconnect();
+      for (const el of this._gradientEls) {
+        this._gradientWatch.observe(el.closest(".sval-row") ?? el);
+      }
+      if (this._gradientEls.length) {
+        this._placeGradients();
+      }
+    },
+
+    /**
+     * Sizes each two-colour fill to the whole of its block and moves it up
+     * by the element's place in the block, so a block's rows and cards draw
+     * one gradient between them, its corners the block's own.
+     */
+    _placeGradients() {
+      const blocks = new Map();
+      for (const el of this._gradientEls ?? []) {
+        if (!el.isConnected) {
+          continue;
+        }
+        const id = el.getAttribute("data-sval-gradient");
+        const rect = el.getBoundingClientRect();
+        const block = blocks.get(id) ?? { els: [], top: rect.top, bottom: 0 };
+        block.els.push([el, rect.top]);
+        block.top = Math.min(block.top, rect.top);
+        block.bottom = Math.max(block.bottom, rect.bottom);
+        blocks.set(id, block);
+      }
+      for (const { els, top, bottom } of blocks.values()) {
+        for (const [el, at] of els) {
+          el.style.setProperty("--sval-gradient-y", `${at - top}px`);
+          el.style.setProperty("--sval-gradient-h", `${bottom - top}px`);
+        }
+      }
     },
 
     /**

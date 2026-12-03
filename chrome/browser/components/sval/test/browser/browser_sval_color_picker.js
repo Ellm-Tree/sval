@@ -13,8 +13,9 @@
  * Cancel and Escape put its colour back, and Save keeps the choice in one
  * write. A custom colour and a transparency are stored as the engine keeps
  * them, the window's text reads on what is chosen, and a group's dialog
- * wears the block the group will have. A Workspace's presets come dark and
- * light, and a custom colour is picked on a wheel and a Shade.
+ * keeps the window's look and shows the group's block in a sample. A
+ * Workspace's presets come dark and light, and a custom colour is picked on
+ * a wheel and a Shade.
  */
 
 Services.scriptloader.loadSubScript(
@@ -24,6 +25,9 @@ Services.scriptloader.loadSubScript(
 
 const { SvalColor } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalColor.sys.mjs"
+);
+const { endHue } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/sval/SvalColorPicker.sys.mjs"
 );
 
 /**
@@ -458,56 +462,53 @@ add_task(async function reduced_transparency_hides_it_and_keeps_it() {
 });
 
 /**
- * A group's dialog wears the block the group will have, fits its width, and
- * shows a wheel of every hue in its middle, whose intensity the arrow keys
- * move and which picks Custom color when turned, with no Shade and no
- * Transparency.
+ * A group's dialog looks like the window's other dialogs whatever colour is
+ * chosen, and shows a sample of the group's rows above the swatches for
+ * every colour, no colour included, drawn as the panel draws them. It fits
+ * its width, and shows a wheel of every hue, whose intensity the arrow keys
+ * move and which picks Custom color when turned, with Shade beside it and
+ * no Transparency.
  */
-add_task(async function a_groups_dialog_wears_its_block() {
-  const { ids } = await withFreshPanel();
+add_task(async function a_groups_dialog_shows_its_block_in_a_sample() {
+  const { engine, ids } = await withFreshPanel();
+  const workspace = await openEdit(ids.workspace);
+  const cardOf = doc =>
+    doc.defaultView.getComputedStyle(doc.querySelector("sval-dialog"));
+  const windows = cardOf(workspace.doc).backgroundColor;
+  workspace.doc.querySelector(".sval-nw-cancel").click();
+  await within(workspace.closed, 10_000, "the Workspace's dialog closing");
+
   const { doc, closed } = await openEdit(ids.groupA);
   const view = doc.defaultView;
-  const card = () =>
-    view.getComputedStyle(doc.querySelector("sval-dialog")).backgroundColor;
-  const painted = colour => {
-    const probe = doc.body.appendChild(doc.createElement("div"));
-    probe.style.backgroundColor = colour;
-    const value = view.getComputedStyle(probe).backgroundColor;
-    probe.remove();
-    return value;
-  };
-  const { scheme } = appearanceOf(view);
+  const card = () => cardOf(doc).backgroundColor;
+  Assert.equal(card(), windows, "the card is the window's dialog");
   Assert.equal(
     doc.querySelectorAll(".sval-nw-swatch").length,
     SvalColor.PRESETS.length + 2,
     "a group's presets are one row"
   );
-  clickSwatch(doc, "orange");
-  Assert.equal(
-    card(),
-    painted(
-      SvalColor.swatchOf("orange", "group", {
-        scheme,
-        on: SvalPanel.windowBlockSurface(),
-      })
-    ),
-    "the card is the group's block on this window"
+  const sample = doc.querySelector(".sval-cp-sample");
+  const header = sample.querySelector(".sval-row");
+  Assert.ok(BrowserTestUtils.isVisible(sample), "a sample shows");
+  Assert.ok(
+    sample.compareDocumentPosition(doc.querySelector(".sval-nw-colors")) &
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    "above the swatches"
   );
+  Assert.ok(!header.hasAttribute("data-sval-fill"), "with no colour, no block");
+  clickSwatch(doc, "orange");
+  Assert.ok(header.hasAttribute("data-sval-fill"), "a preset draws its block");
+  Assert.equal(card(), windows, "and the card stays the window's");
+  const orange = view.getComputedStyle(header).backgroundColor;
 
   const wheel = doc.querySelector(".sval-cp-wheel");
   Assert.ok(BrowserTestUtils.isVisible(wheel), "a group's wheel always shows");
-  const section = doc.querySelector(".sval-cp-custom").getBoundingClientRect();
-  const round = wheel.getBoundingClientRect();
-  Assert.less(
-    Math.abs(round.left + round.width / 2 - (section.left + section.width / 2)),
-    2,
-    "in the middle of the dialog"
-  );
   const chosenSlot = () =>
     doc.querySelector(".sval-nw-swatch[aria-checked='true']").dataset.slot;
   wheel.focus();
   EventUtils.synthesizeKey("KEY_ArrowLeft", {}, view);
   Assert.equal(chosenSlot(), "custom", "turning it picks Custom color");
+  Assert.equal(card(), windows, "the card stays the window's for it too");
   clickSwatch(doc, "orange");
   Assert.equal(chosenSlot(), "orange", "and a preset picks itself again");
   clickSwatch(doc, "custom");
@@ -534,7 +535,11 @@ add_task(async function a_groups_dialog_wears_its_block() {
     180,
     `the wheel holds every hue: ${hues.map(Math.round).join(", ")}`
   );
-  Assert.ok(!sliderNamed(doc, "Shade"), "a group has no Shade");
+  Assert.ok(
+    BrowserTestUtils.isVisible(sliderNamed(doc, "Shade")),
+    "a group has a Shade"
+  );
+  const fill = () => view.getComputedStyle(header).backgroundColor;
   wheel.focus();
   for (let i = 0; i < 10; i++) {
     EventUtils.synthesizeKey("KEY_ArrowDown", { shiftKey: true }, view);
@@ -544,7 +549,7 @@ add_task(async function a_groups_dialog_wears_its_block() {
     "0",
     "down to no intensity"
   );
-  const grey = card();
+  const grey = fill();
   for (let i = 0; i < 10; i++) {
     EventUtils.synthesizeKey("KEY_ArrowUp", { shiftKey: true }, view);
   }
@@ -553,10 +558,28 @@ add_task(async function a_groups_dialog_wears_its_block() {
     "100",
     "and up to its most"
   );
-  Assert.notEqual(card(), grey, "and the block follows it");
+  Assert.notEqual(fill(), grey, "and the sample follows it");
   Assert.ok(!sliderNamed(doc, "Transparency"), "a group has no transparency");
-  doc.querySelector(".sval-nw-cancel").click();
+
+  clickSwatch(doc, "orange");
+  doc.querySelector(".sval-nw-create").click();
   await within(closed, 10_000, "the dialog closing");
+  await SvalPanel.refresh();
+  Assert.equal(
+    (await storedAppearance(engine, ids.groupA)).color,
+    "orange",
+    "Save keeps the preset"
+  );
+  const rgba = color => {
+    const { r, g, b, a } = InspectorUtils.colorToRGBA(color);
+    return [r, g, b, a * 255];
+  };
+  const row = getComputedStyle(SvalPanel._rowElementFor(ids.groupA));
+  Assert.lessOrEqual(
+    apart(rgba(row.backgroundColor), rgba(orange)),
+    1,
+    `and the group's row is the sample's: ${row.backgroundColor}, ${orange}`
+  );
 });
 
 /**
@@ -945,4 +968,380 @@ add_task(async function the_home_page_follows_each_colour() {
   await choose("another preset", doc => clickSwatch(doc, "purple"));
   await choose("a dark custom colour", doc => shadeTo(doc, "KEY_Home"));
   BrowserTestUtils.removeTab(tab);
+});
+
+/**
+ * @param {Element} el
+ * @returns {string} The colour `el` fills with.
+ */
+function fillOf(el) {
+  return getComputedStyle(el).backgroundColor;
+}
+
+/**
+ * @param {string} color A computed CSS colour.
+ * @returns {number} Its OKLCH lightness.
+ */
+function lightnessOf(color) {
+  const { r, g, b } = InspectorUtils.colorToRGBA(color);
+  return SvalColor.toOklch([r / 255, g / 255, b / 255])[0];
+}
+
+/**
+ * A group's custom colour has a lightness of its own: Custom starts from
+ * the lightness the group's block shows, and Shade runs over every
+ * lightness its text allows, the text turning over once. The End well adds
+ * a second colour the wheel then edits, and its remove control takes it
+ * away. The sample shows the block and the name as typed, Save keeps both
+ * colours, and the group's rows wear them, the text reading on both ends.
+ */
+add_task(async function a_groups_shade_and_wells_pick_its_colours() {
+  const { engine, ids } = await withFreshPanel();
+  const { doc, closed } = await openEdit(ids.groupA);
+  const view = doc.defaultView;
+  const { more } = appearanceOf(view);
+  clickSwatch(doc, "yellow");
+  clickSwatch(doc, "custom");
+  const start = doc.querySelector('.sval-cp-well[data-well="start"]');
+  const end = doc.querySelector('.sval-cp-well[data-well="end"]');
+  const startFill = () => fillOf(start.querySelector(".sval-cp-well-fill"));
+  const endFill = () => fillOf(end.querySelector(".sval-cp-well-fill"));
+  const block = SvalColor.groupBlock(
+    "yellow",
+    SvalPanel.windowBlockSurface(),
+    1,
+    { more }
+  );
+  Assert.less(
+    Math.abs(lightnessOf(startFill()) - SvalColor.toOklch(block)[0]),
+    0.01,
+    "Custom starts at the lightness of the block"
+  );
+
+  const sample = doc.querySelector(".sval-cp-sample .sval-row");
+  const ink = () =>
+    lightnessOf(
+      view.getComputedStyle(sample.querySelector(".sval-row-name")).color
+    );
+  const shade = sliderNamed(doc, "Shade");
+  Assert.ok(BrowserTestUtils.isVisible(shade), "a group has a Shade");
+  shade.focus();
+  EventUtils.synthesizeKey("KEY_Home", {}, view);
+  Assert.equal(shade.getAttribute("aria-valuenow"), "0", "at the darkest");
+  let flips = 0;
+  let light = ink() > 0.5;
+  Assert.ok(light, "the darkest shade has light text");
+  for (
+    let i = 0;
+    i < 400 && shade.getAttribute("aria-valuenow") !== "100";
+    i++
+  ) {
+    EventUtils.synthesizeKey("KEY_ArrowRight", {}, view);
+    if (ink() > 0.5 !== light) {
+      flips++;
+      light = !light;
+    }
+  }
+  Assert.equal(shade.getAttribute("aria-valuenow"), "100", "to the lightest");
+  Assert.equal(flips, 1, "the text turns over once");
+  Assert.ok(!light, "to dark text");
+
+  const add = doc.querySelector(".sval-cp-add-end");
+  const remove = doc.querySelector(".sval-cp-remove-end");
+  const wells = doc.querySelector(".sval-cp-well-group");
+  const label = doc.getElementById(wells.getAttribute("aria-labelledby"));
+  Assert.ok(BrowserTestUtils.isVisible(label), "the wells are labelled");
+  Assert.ok(
+    label.compareDocumentPosition(start) & Node.DOCUMENT_POSITION_FOLLOWING,
+    "before them"
+  );
+  Assert.equal(start.getAttribute("aria-checked"), "true", "Start is edited");
+  Assert.ok(!BrowserTestUtils.isVisible(end), "with no end colour");
+  Assert.ok(!BrowserTestUtils.isVisible(remove), "and nothing to remove");
+  const wheel = doc.querySelector(".sval-cp-wheel");
+  const box = el => el.getBoundingClientRect();
+  const round = box(wheel);
+  const segments = box(doc.querySelector(".sval-cp-segments"));
+  const shadeBox = box(shade);
+  Assert.greaterOrEqual(
+    segments.left,
+    round.right,
+    "Gradient is beside the wheel"
+  );
+  Assert.less(Math.abs(segments.left - box(label).left), 2, "under its label");
+  Assert.less(
+    Math.abs(box(label).left - box(shade.parentElement).left),
+    2,
+    "as Shade's is"
+  );
+  Assert.lessOrEqual(segments.bottom, shadeBox.top, "over Shade");
+  Assert.less(Math.abs(segments.width - shadeBox.width), 2, "as wide");
+  const column = box(label.closest(".sval-cp-side"));
+  Assert.less(
+    Math.abs(column.top + column.height / 2 - (round.top + round.height / 2)),
+    2,
+    "the column is centred on the wheel"
+  );
+  Assert.less(
+    Math.abs(box(doc.querySelector(".sval-cp-custom")).bottom - round.bottom),
+    2,
+    "and nothing sits under the wheel"
+  );
+  const hueOf = () =>
+    Number(/hue (\d+)/.exec(wheel.getAttribute("aria-valuetext"))[1]);
+  const startHue = hueOf();
+  const draw = endHue.next;
+  atTaskEnd(() => (endHue.next = draw));
+  endHue.next = () => 0.5;
+  add.click();
+  Assert.ok(BrowserTestUtils.isVisible(end), "Add end color adds End");
+  Assert.ok(!BrowserTestUtils.isVisible(add), "and goes");
+  Assert.notEqual(endFill(), startFill(), "End is a colour of its own");
+  const apartBy = Math.abs(((hueOf() - startHue + 540) % 360) - 180);
+  Assert.greaterOrEqual(apartBy, 60, `round the wheel from Start: ${apartBy}`);
+  Assert.less(Math.abs(apartBy - 180), 2, "where the draw puts it");
+  Assert.less(
+    Math.abs(lightnessOf(endFill()) - lightnessOf(startFill())),
+    0.005,
+    "at Start's lightness"
+  );
+  Assert.equal(end.getAttribute("aria-checked"), "true", "and is edited");
+  const alphaOf = el =>
+    InspectorUtils.colorToRGBA(view.getComputedStyle(el).backgroundColor).a;
+  Assert.notEqual(alphaOf(end), 0, "a filled segment");
+  Assert.equal(alphaOf(start), 0, "beside a clear one");
+  const x = box(remove);
+  const endBox = box(end);
+  Assert.greaterOrEqual(x.left, endBox.left, "the remove button sits in End");
+  Assert.lessOrEqual(x.right, endBox.right + 1, "inside it");
+  Assert.less(endBox.right - x.right, 8, "at its end");
+  const first = startFill();
+  wheel.focus();
+  for (let i = 0; i < 12; i++) {
+    EventUtils.synthesizeKey("KEY_ArrowLeft", { shiftKey: true }, view);
+  }
+  Assert.equal(startFill(), first, "the wheel leaves Start alone");
+  Assert.notEqual(endFill(), first, "and turns End");
+  Assert.ok(
+    view.getComputedStyle(sample).backgroundImage.includes("gradient"),
+    "the sample runs from one to the other"
+  );
+  end.focus();
+  EventUtils.synthesizeKey("KEY_ArrowLeft", {}, view);
+  Assert.equal(doc.activeElement, start, "the arrow keys move between wells");
+  Assert.equal(start.getAttribute("aria-checked"), "true", "and choose one");
+
+  remove.click();
+  Assert.ok(!BrowserTestUtils.isVisible(end), "Remove end color takes it");
+  Assert.equal(
+    view.getComputedStyle(sample).backgroundImage,
+    "none",
+    "and the sample is one colour"
+  );
+  add.click();
+  wheel.focus();
+  for (let i = 0; i < 4; i++) {
+    EventUtils.synthesizeKey("KEY_ArrowLeft", { shiftKey: true }, view);
+  }
+
+  const name = doc.querySelector(".sval-nw-name");
+  name.focus();
+  name.select();
+  EventUtils.sendString("Sunny", view);
+  Assert.equal(
+    sample.querySelector(".sval-row-name").textContent,
+    "Sunny",
+    "the sample carries the name as typed"
+  );
+
+  doc.querySelector(".sval-nw-create").click();
+  await within(closed, 10_000, "the dialog closing");
+  await SvalPanel.refresh();
+  const { color } = await storedAppearance(engine, ids.groupA);
+  Assert.ok(
+    color.l !== undefined && color.to?.l !== undefined,
+    `Save keeps both colours with their lightness: ${JSON.stringify(color)}`
+  );
+  Assert.notEqual(color.to.h, color.h, "two colours");
+  const row = SvalPanel._rowElementFor(ids.groupA);
+  Assert.ok(
+    getComputedStyle(row).backgroundImage.includes("gradient"),
+    "the group's rows wear them"
+  );
+  if (!row.hasAttribute("data-sval-backed")) {
+    const text = getComputedStyle(row.querySelector(".sval-row-name")).color;
+    for (const each of [color, color.to]) {
+      const fill = SvalColor.css(SvalColor.oklch(each.l, each.c, each.h));
+      const { w } = paintedContrast(text, fill);
+      Assert.greaterOrEqual(w, 4.5, `the text reads on each end: ${w}`);
+    }
+  }
+});
+
+/**
+ * An End added to a grey Start, which looks the same at every hue, takes a
+ * colour of its own at Start's lightness.
+ */
+add_task(async function a_grey_start_gives_its_end_a_colour() {
+  const { ids } = await withFreshPanel();
+  const { doc, closed } = await openEdit(ids.groupA);
+  const view = doc.defaultView;
+  clickSwatch(doc, "custom");
+  const wheel = doc.querySelector(".sval-cp-wheel");
+  wheel.focus();
+  for (let i = 0; i < 20; i++) {
+    EventUtils.synthesizeKey("KEY_ArrowDown", { shiftKey: true }, view);
+  }
+  Assert.equal(wheel.getAttribute("aria-valuenow"), "0", "a grey Start");
+  const well = which =>
+    doc.querySelector(`.sval-cp-well[data-well="${which}"] .sval-cp-well-fill`);
+  const oklchOf = el => {
+    const { r, g, b } = InspectorUtils.colorToRGBA(fillOf(el));
+    return SvalColor.toOklch([r / 255, g / 255, b / 255]);
+  };
+  const draw = endHue.next;
+  atTaskEnd(() => (endHue.next = draw));
+  endHue.next = () => 0.25;
+  doc.querySelector(".sval-cp-add-end").click();
+  const [startL] = oklchOf(well("start"));
+  const [l, c, h] = oklchOf(well("end"));
+  Assert.less(Math.abs(l - startL), 0.005, "End keeps Start's lightness");
+  Assert.less(
+    Math.abs(c - Math.min(0.12, SvalColor.maxChroma(l, h))),
+    0.01,
+    `and takes a colour: ${c}`
+  );
+  doc.querySelector(".sval-nw-cancel").click();
+  await within(closed, 10_000, "the dialog closing");
+});
+
+/**
+ * A block no one ink reads on puts its rows' text on a solid backing that
+ * the text reads on, and a block that reads shows none.
+ */
+add_task(async function a_block_no_ink_reads_on_backs_its_text() {
+  const { engine, ids } = await withFreshPanel();
+  const paint = color =>
+    engine.mutate({
+      kind: "setAppearance",
+      id: ids.groupA,
+      color,
+      emoji: null,
+      now: Date.now(),
+    });
+  await paint({ h: 95, c: 0.17, l: 0.92 });
+  await SvalPanel.refresh();
+  let row = SvalPanel._rowElementFor(ids.groupA);
+  Assert.ok(!row.hasAttribute("data-sval-backed"), "a yellow that reads");
+  Assert.equal(
+    getComputedStyle(row.querySelector(".sval-row-name")).backgroundColor,
+    "rgba(0, 0, 0, 0)",
+    "has no backing"
+  );
+  await paint({ h: 350, c: 0.2, l: 0.9, to: { h: 130, c: 0.2, l: 0.3 } });
+  await SvalPanel.refresh();
+  row = SvalPanel._rowElementFor(ids.groupA);
+  Assert.ok(row.hasAttribute("data-sval-backed"), "pink to dark green");
+  for (const id of [ids.groupA, ids.tab2]) {
+    const name = SvalPanel._rowElementFor(id).querySelector(".sval-row-name");
+    const style = getComputedStyle(name);
+    const { w, lc } = paintedContrast(style.color, style.backgroundColor);
+    Assert.greaterOrEqual(w, 4.5, `its text reads on its backing: ${w}`);
+    Assert.greaterOrEqual(Math.abs(lc), 60, `at Lc ${lc}`);
+  }
+});
+
+/**
+ * @param {number} x
+ * @param {number} y
+ * @returns {number[]} The window's colour at CSS pixel (`x`, `y`), 0..255.
+ */
+function pixelAt(x, y) {
+  const canvas = document.createElementNS(
+    "http://www.w3.org/1999/xhtml",
+    "canvas"
+  );
+  canvas.width = 1;
+  canvas.height = 1;
+  const context = canvas.getContext("2d");
+  context.drawWindow(window, Math.floor(x), Math.floor(y), 1, 1, "white");
+  return [...context.getImageData(0, 0, 1, 1).data.slice(0, 3)];
+}
+
+/**
+ * @param {number[]} a
+ * @param {number[]} b
+ * @returns {number} The most one channel of `a` and `b` differ by.
+ */
+function apart(a, b) {
+  return Math.max(...a.map((v, i) => Math.abs(v - b[i])));
+}
+
+/**
+ * A two-colour group draws one gradient across its whole block, corner to
+ * corner: where one row meets the next, the row above and the row below
+ * show the same colour, and the block's first corner and its last differ.
+ */
+add_task(async function a_gradient_runs_across_the_whole_block() {
+  const { engine, ids } = await withFreshPanel();
+  await engine.mutate({
+    kind: "setAppearance",
+    id: ids.groupA,
+    color: { h: 350, c: 0.15, l: 0.8, to: { h: 150, c: 0.15, l: 0.85 } },
+    emoji: null,
+    now: Date.now(),
+  });
+  await SvalPanel.refresh();
+  // The first tab is the one shown, whose row is lighter.
+  const [header, two, three] = [ids.groupA, ids.tab2, ids.tab3].map(id =>
+    SvalPanel._rowElementFor(id).getBoundingClientRect()
+  );
+  const x = header.right - 4;
+  const up = pixelAt(x, two.bottom - 1);
+  const down = pixelAt(x, three.top);
+  Assert.lessOrEqual(
+    apart(up, down),
+    8,
+    `the rows meet in one colour: ${up} and ${down}`
+  );
+  const first = pixelAt(header.left + 16, header.top + 4);
+  const last = pixelAt(three.right - 16, three.bottom - 4);
+  Assert.greater(apart(first, last), 40, `corner to corner: ${first}, ${last}`);
+});
+
+/**
+ * In a small window the group's dialog, sample and wells included, stays
+ * inside the window, and what does not fit scrolls.
+ */
+add_task(async function a_groups_dialog_stays_inside_a_small_window() {
+  const { ids } = await withFreshPanel();
+  const { outerWidth, outerHeight } = window;
+  atTaskEnd(async () => {
+    const back = BrowserTestUtils.waitForEvent(window, "resize");
+    window.resizeTo(outerWidth, outerHeight);
+    await within(back, 10_000, "the window growing back");
+  });
+  const resized = BrowserTestUtils.waitForEvent(window, "resize");
+  window.resizeTo(900, 420);
+  await within(resized, 10_000, "the window shrinking");
+  const { doc, closed } = await openEdit(ids.groupA);
+  clickSwatch(doc, "custom");
+  doc.querySelector(".sval-cp-add-end").click();
+  const box = doc.defaultView.frameElement.closest(".dialogBox");
+  const rect = () => box.getBoundingClientRect();
+  await TestUtils.waitForCondition(() => {
+    const r = rect();
+    return r.bottom <= window.innerHeight + 1 && r.top >= -1;
+  }, "the dialog lies inside the window");
+  Assert.lessOrEqual(rect().right, window.innerWidth + 1, "inside its width");
+  Assert.greaterOrEqual(rect().left, -1, "on both sides");
+  const page = doc.scrollingElement;
+  Assert.greater(page.scrollHeight, page.clientHeight, "what does not fit");
+  page.scrollTop = page.scrollHeight;
+  const cancel = doc.querySelector(".sval-nw-cancel");
+  const scrolls =
+    cancel.getBoundingClientRect().bottom <= page.clientHeight + 1;
+  Assert.ok(scrolls, "scrolls into the frame");
+  cancel.click();
+  await within(closed, 10_000, "the dialog closing");
 });

@@ -138,6 +138,20 @@ enum DesktopColor {
       const i = nearestIndex(Ls, l);
       return { band, frac: Ls.length > 1 ? 1 - i / (Ls.length - 1) : 0 };
     }
+    function phoneOwnBlock(color, more) {
+      if (!hasOwnLightness(color)) {
+        return null;
+      }
+      const b = ownBlock(color, more);
+      const stops = fill => {
+        const ends = [...fill.matchAll(/rgb\\((\\d+) (\\d+) (\\d+)\\)/g)].map(m => [m[1] / 255, m[2] / 255, m[3] / 255]);
+        return gradientSamples(ends);
+      };
+      return {
+        rest: stops(b.rest), selected: stops(b.selected),
+        text: b.text, muted: b.muted, mark: b.mark, backing: b.backing,
+      };
+    }
     function phoneLightnessOf(h, c, band, frac, more) {
       const b = bands(h, c, more);
       const Ls = b[band].length ? b[band] : b[band === "pale" ? "deep" : "pale"];
@@ -205,6 +219,50 @@ enum DesktopColor {
         groups[json] = group
         refused.remove("group|" + json)
         return group
+    }
+
+    /// A group's block of its own lightness, drawn the same on every
+    /// window (`ownBlock`): its fills, each one colour or the stops of its
+    /// gradient from the top of the leading edge to the bottom of the
+    /// trailing one, sampled in OKLab as the desktop draws it; its text,
+    /// muted text and marks; and, when no text reads on the whole block,
+    /// the backing the text and marks sit on.
+    struct OwnBlock: Equatable {
+        let rest: [UInt32]
+        let selected: [UInt32]
+        let text: UInt32
+        let muted: UInt32
+        let mark: UInt32
+        let backing: UInt32?
+    }
+
+    nonisolated(unsafe) private static var owns: [String: OwnBlock?] = [:]
+
+    /// The block of group colour `stored` when it has a lightness of its
+    /// own (`hasOwnLightness`), or nil for a preset or a colour that steps
+    /// from its window.
+    static func ownBlock(_ stored: String) -> OwnBlock? {
+        guard stored.hasPrefix("{") else { return nil }
+        lock.lock()
+        defer { lock.unlock() }
+        let more = contrast.more
+        let key = "\(stored)|\(more)"
+        if let own = owns[key] { return own }
+        guard let context, let color = filtered(stored, kind: "group", in: context),
+              let value = context.objectForKeyedSubscript("phoneOwnBlock")?.call(withArguments: [color, more])
+        else { return nil }
+        func stops(_ name: String) -> [UInt32] {
+            (value.forProperty(name)?.toArray() as? [[NSNumber]] ?? []).map { rgbHex($0.map(\.doubleValue)) }
+        }
+        var own: OwnBlock?
+        let rest = stops("rest"), selected = stops("selected")
+        if value.isObject, !rest.isEmpty, !selected.isEmpty, let text = rgb(value.forProperty("text")?.toString()),
+           let muted = rgb(value.forProperty("muted")?.toString()), let mark = rgb(value.forProperty("mark")?.toString()) {
+            let backing = value.forProperty("backing").flatMap { $0.isString ? rgb($0.toString()) : nil }
+            own = OwnBlock(rest: rest, selected: selected, text: text, muted: muted, mark: mark, backing: backing)
+        }
+        owns[key] = own
+        return own
     }
 
     nonisolated(unsafe) private static var blocks: [String: UInt32] = [:]
@@ -445,30 +503,45 @@ enum DesktopColor {
         channels.prefix(3).reduce(0) { ($0 << 8) | UInt32((min(1, max(0, $1)) * 255).rounded()) }
     }
 
-    /// A custom colour, as the picker edits it: a Workspace's `l` and
-    /// `mode` are nil for a group's.
+    /// A custom colour, as the picker edits it. A Workspace's has `l` and
+    /// `mode`. A group's has `l` when it is drawn at a lightness of its own,
+    /// and then may fade into `to`; one without `l` steps from its window.
     struct Custom: Equatable {
         var h: Double
         var c: Double
         var l: Double?
         var mode: String?
+        /// A group's second colour, which its block fades into.
+        var to: End?
+
+        /// A gradient's second colour.
+        struct End: Equatable {
+            var h: Double
+            var c: Double
+            var l: Double
+        }
 
         /// The colour as the tree stores it, rounded as the
         /// desktop's picker rounds it. A hue that rounds up to 360 is 0: the
         /// engine refuses 360.
         var json: String {
-            let hue = ((h * 10).rounded() / 10).truncatingRemainder(dividingBy: 360)
-            var value: [String: Any] = ["h": hue, "c": (c * 1000).rounded() / 1000]
-            if let l, let mode {
-                value["l"] = (l * 1000).rounded() / 1000
-                value["mode"] = mode
+            func hue(_ h: Double) -> Double { ((h * 10).rounded() / 10).truncatingRemainder(dividingBy: 360) }
+            func thousandths(_ v: Double) -> Double { (v * 1000).rounded() / 1000 }
+            var value: [String: Any] = ["h": hue(h), "c": thousandths(c)]
+            if let l {
+                value["l"] = thousandths(l)
+                if let mode {
+                    value["mode"] = mode
+                } else if let to {
+                    value["to"] = ["h": hue(to.h), "c": thousandths(to.c), "l": thousandths(to.l)]
+                }
             }
             let data = (try? JSONSerialization.data(withJSONObject: value, options: .sortedKeys)) ?? Data()
             return String(decoding: data, as: UTF8.self)
         }
 
-        init(h: Double, c: Double, l: Double? = nil, mode: String? = nil) {
-            self.h = h; self.c = c; self.l = l; self.mode = mode
+        init(h: Double, c: Double, l: Double? = nil, mode: String? = nil, to: End? = nil) {
+            self.h = h; self.c = c; self.l = l; self.mode = mode; self.to = to
         }
 
         /// A stored custom colour, or nil for a preset or none.
@@ -477,8 +550,58 @@ enum DesktopColor {
                   let value = try? JSONSerialization.jsonObject(with: Data(stored.utf8)) as? [String: Any],
                   let h = (value["h"] as? NSNumber)?.doubleValue, let c = (value["c"] as? NSNumber)?.doubleValue
             else { return nil }
-            self.init(h: h, c: c, l: (value["l"] as? NSNumber)?.doubleValue, mode: value["mode"] as? String)
+            var to: End?
+            if let end = value["to"] as? [String: Any], let h = (end["h"] as? NSNumber)?.doubleValue,
+               let c = (end["c"] as? NSNumber)?.doubleValue, let l = (end["l"] as? NSNumber)?.doubleValue {
+                to = End(h: h, c: c, l: l)
+            }
+            self.init(h: h, c: c, l: (value["l"] as? NSNumber)?.doubleValue, mode: value["mode"] as? String, to: to)
         }
+    }
+
+    /// Which of a group's two colours the picker edits.
+    enum GradientEnd: Hashable {
+        case start, end
+    }
+
+    /// Where an added end colour's hue falls in the arc it may take, in
+    /// 0..<1 (`gradientEnd`). A test replaces it to fix the hue.
+    nonisolated(unsafe) static var endDraw: () -> Double = { Double.random(in: 0..<1) }
+
+    /// A group's custom colour that starts from `stored`, as its block
+    /// shows on `on` (`groupCustomFrom`): one of its own lightness as it
+    /// is, any other at the lightness, hue and chroma its block shows.
+    static func groupCustomFrom(_ stored: String?, on: Surface) -> Custom? {
+        lock.lock()
+        defer { lock.unlock() }
+        guard let context else { return nil }
+        let color: Any = stored.flatMap { filtered($0, kind: "group", in: context) } ?? NSNull()
+        guard let value = context.objectForKeyedSubscript("groupCustomFrom")?
+                  .call(withArguments: [color, on.js, contrast.more]),
+              value.isObject
+        else { return nil }
+        return Custom(jsonString(value, in: context))
+    }
+
+    /// The end colour a group's gradient takes when it is added to `start`
+    /// (`gradientEnd`), at the hue `draw` places in the arc it may take.
+    static func gradientEnd(from start: Custom, draw: Double) -> Custom.End? {
+        guard let l = start.l else { return nil }
+        lock.lock()
+        defer { lock.unlock() }
+        guard let value = context?.objectForKeyedSubscript("gradientEnd")?
+                  .call(withArguments: [["h": start.h, "c": start.c, "l": l], draw]),
+              let object = value.toDictionary(),
+              let h = (object["h"] as? NSNumber)?.doubleValue, let c = (object["c"] as? NSNumber)?.doubleValue,
+              let l = (object["l"] as? NSNumber)?.doubleValue
+        else { return nil }
+        return Custom.End(h: h, c: c, l: l)
+    }
+
+    /// A JavaScript value as JSON. Called with `lock` held.
+    private static func jsonString(_ value: JSValue, in context: JSContext) -> String? {
+        context.objectForKeyedSubscript("JSON")?.objectForKeyedSubscript("stringify")?
+            .call(withArguments: [value])?.toString()
     }
 
     /// The most chroma the picker offers (`CHROMA_MAX`).

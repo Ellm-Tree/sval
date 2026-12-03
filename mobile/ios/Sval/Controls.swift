@@ -145,6 +145,8 @@ struct RowAccessory: View {
     let title: String
     let ink: Color
     let accent: Color
+    /// The backing × sits on in a backed group's block.
+    var backing: Color? = nil
     let onMute: () -> Void
     let onClose: () -> Void
 
@@ -154,6 +156,7 @@ struct RowAccessory: View {
                 Image(systemName: muted ? "speaker.slash.fill" : "speaker.wave.2.fill")
                     .font(.system(size: 15))
                     .foregroundStyle(accent)
+                    .backed(backing)
                     .frame(width: RowMetrics.target, height: RowMetrics.target)
                     .contentShape(.rect)
             }
@@ -164,6 +167,7 @@ struct RowAccessory: View {
                 Image(systemName: "xmark")
                     .font(Glyph.mark)
                     .foregroundStyle(ink)
+                    .backed(backing)
                     .frame(width: RowMetrics.target, height: RowMetrics.target)
                     .contentShape(.rect)
             }

@@ -13,9 +13,9 @@ import UniformTypeIdentifiers
 final class GridBox: UICollectionReusableView {
     static var theme: Theme?
 
-    static func kind(_ layers: [GroupLayer], theme: Theme) -> String {
-        "box|" + layers.map { "\($0.tint ?? "-"):\($0.top ? 1 : 0):\($0.bottom ? 1 : 0)" }.joined(separator: ",")
-            + "|\(theme.dark ? 1 : 0):\(theme.sheetLightness):\(theme.blockDir)"
+    static func kind(_ layers: [GroupLayer], groups: [String] = [], theme: Theme) -> String {
+        "box|" + layers.map { "\(BoxKind.escape($0.tint)):\($0.top ? 1 : 0):\($0.bottom ? 1 : 0)" }.joined(separator: ",")
+            + "|" + BoxKind.groups(groups) + "|\(theme.dark ? 1 : 0):\(theme.sheetLightness):\(theme.blockDir)"
     }
 
     /// One group's box in a section `size` big: its frame, its corner, and
@@ -66,11 +66,15 @@ final class GridBox: UICollectionReusableView {
         let spec = kind?.split(separator: "|").dropFirst().first ?? ""
         return spec.split(separator: ",").map { part in
             let bits = part.split(separator: ":")
-            return GroupLayer(tint: bits[0] == "-" ? nil : String(bits[0]), top: bits[1] == "1", bottom: bits[2] == "1")
+            return GroupLayer(tint: BoxKind.unescape(bits[0]), top: bits[1] == "1", bottom: bits[2] == "1")
         }
     }
 
     private var layers: [GroupLayer] = []
+    private var groups: [String?] = []
+    /// A box of its own lightness's fill, one colour or its part of the
+    /// group's gradient, under the shape layers, which take no gradient.
+    private var blocks: [BlockFillView] = []
     /// Each box's fill and, for a coloured box, its outline: shape layers,
     /// which keep the drawn paths exactly (a closed box's capsule and an
     /// outline open at one end are shapes a layer's own corner and border
@@ -84,40 +88,58 @@ final class GridBox: UICollectionReusableView {
         backgroundColor = .clear
         isUserInteractionEnabled = false
         layers = Self.layers(ofKind: attributes.representedElementKind)
+        groups = BoxKind.groups(ofKind: attributes.representedElementKind)
         let pieces = Self.pieces(layers, size: attributes.size)
         while fills.count < pieces.count {
+            let block = BlockFillView()
+            block.layer.cornerCurve = .continuous
             let fill = ShapeView()
             let ring = ShapeView()
             fill.shape.fillColor = nil
             ring.shape.fillColor = nil
             ring.shape.lineWidth = 1.5
+            addSubview(block)
             addSubview(fill)
             addSubview(ring)
+            blocks.append(block)
             fills.append(fill)
             rings.append(ring)
         }
         while fills.count > pieces.count {
+            blocks.removeLast().removeFromSuperview()
             fills.removeLast().removeFromSuperview()
             rings.removeLast().removeFromSuperview()
         }
         // Each box's outline is over its own fill and under the boxes
         // inside it, as the boxes were drawn.
-        for (fill, ring) in zip(fills, rings) {
+        for (block, (fill, ring)) in zip(blocks, zip(fills, rings)) {
+            bringSubviewToFront(block)
             bringSubviewToFront(fill)
             bringSubviewToFront(ring)
         }
+        var owners = Set<String>()
         if let theme = Self.theme {
             for (index, piece) in pieces.enumerated() {
                 let tint = piece.tint.flatMap(WorkspaceTint.init(rawValue:))
-                let fill = tint.map {
+                let own = tint.flatMap { DesktopColor.ownBlock($0.rawValue) }
+                let group = groups.indices.contains(index) ? groups[index] : nil
+                if let own {
+                    blocks[index].paint(own.rest, group: group)
+                    if let group { owners.insert(group) }
+                } else {
+                    blocks[index].paint([], group: nil)
+                }
+                let fill = own != nil ? nil : tint.map {
                     UIColor(GroupBlock.color($0, dark: theme.dark, surface: theme.sheetLightness, blockDir: theme.blockDir,
                                              selected: false))
                 } ?? UIColor.white.withAlphaComponent(theme.dark ? 0.07 : 0.5)
-                fills[index].shape.fillColor = fill.cgColor
-                rings[index].shape.strokeColor = tint.map { UIColor($0.swatch(dark: theme.dark)).cgColor }
+                fills[index].shape.fillColor = fill?.cgColor
+                rings[index].shape.strokeColor = own.map { UIColor(Color(hex: $0.mark)).cgColor }
+                    ?? tint.map { UIColor($0.swatch(dark: theme.dark)).cgColor }
             }
         }
         place(pieces, size: attributes.size)
+        BlockExtents.refit(owners)
     }
 
     override func layoutSubviews() {
@@ -129,6 +151,9 @@ final class GridBox: UICollectionReusableView {
         let frame = CGRect(origin: .zero, size: size)
         for (index, piece) in pieces.enumerated() where fills[index].placed != piece {
             fills[index].placed = piece
+            blocks[index].frame = piece.frame
+            blocks[index].layer.cornerRadius = piece.radius
+            blocks[index].layer.maskedCorners = .rounding(top: piece.top, bottom: piece.bottom)
             fills[index].frame = frame
             rings[index].frame = frame
             fills[index].shape.path = piece.fill.cgPath

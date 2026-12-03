@@ -796,3 +796,203 @@ add_task(function a_groups_text_meets_its_target_on_its_block() {
   }
   Assert.deepEqual(failed.slice(0, 10), [], "every group's text reads");
 });
+
+/**
+ * The colours a fill `SvalColor.ownBlock` wrote shows: its colour, or a
+ * gradient's two ends and the OKLab middle between them, in gamma sRGB.
+ *
+ * @param {string} fill
+ * @returns {number[][]}
+ */
+function shownBy(fill) {
+  const stops = fill.match(/rgb\([^)]*\)/g).map(rgbOf);
+  if (stops.length < 2) {
+    return stops;
+  }
+  const lab = rgb => {
+    const [L, C, h] = SvalColor.toOklch(rgb);
+    return [
+      L,
+      C * Math.cos((h * Math.PI) / 180),
+      C * Math.sin((h * Math.PI) / 180),
+    ];
+  };
+  const [a, b] = stops.map(lab);
+  const [L, A, B] = a.map((v, i) => (v + b[i]) / 2);
+  const mid = SvalColor.oklch(
+    L,
+    Math.hypot(A, B),
+    ((Math.atan2(B, A) * 180) / Math.PI + 360) % 360
+  );
+  return [...stops, mid];
+}
+
+/**
+ * A group colour of its own lightness, and one running to a second colour,
+ * pass the filter whole; a damaged lightness or end colour reads as no
+ * colour, and a group's hue and chroma alone stay as they were.
+ */
+add_task(function a_groups_own_lightness_and_end_colour_pass_the_filter() {
+  const { colorOf } = SvalColor;
+  Assert.deepEqual(colorOf({ h: 40, c: 0.1 }, "group"), { h: 40, c: 0.1 });
+  Assert.deepEqual(colorOf({ h: 40, c: 0.1, l: 0.8, x: 1 }, "group"), {
+    h: 40,
+    c: 0.1,
+    l: 0.8,
+  });
+  Assert.deepEqual(
+    colorOf({ h: 40, c: 0.1, l: 0.8, to: { h: 200, c: 0.2, l: 0.3 } }, "group"),
+    { h: 40, c: 0.1, l: 0.8, to: { h: 200, c: 0.2, l: 0.3 } }
+  );
+  Assert.equal(colorOf({ h: 40, c: 0.1, l: 1.5 }, "group"), null);
+  Assert.equal(
+    colorOf({ h: 40, c: 0.1, l: 0.5, to: { h: 40, c: 0.1 } }, "group"),
+    null
+  );
+  Assert.equal(colorOf({ h: 40, c: 0.1, l: 0.5, to: "red" }, "group"), null);
+  Assert.ok(
+    !SvalColor.sameColor(
+      { h: 40, c: 0.1, l: 0.8 },
+      { h: 40, c: 0.1, l: 0.8, to: { h: 40, c: 0.1, l: 0.2 } }
+    ),
+    "a second colour makes another choice"
+  );
+  Assert.notEqual(
+    SvalColor.colorKey({ h: 40, c: 0.1, l: 0.8 }),
+    SvalColor.colorKey({ h: 40, c: 0.1, l: 0.8, to: { h: 40, c: 0.1, l: 0.2 } })
+  );
+  Assert.ok(SvalColor.hasOwnLightness({ h: 40, c: 0.1, l: 0.8 }));
+  Assert.ok(!SvalColor.hasOwnLightness({ h: 40, c: 0.1 }));
+  Assert.ok(
+    !SvalColor.hasOwnLightness({ h: 40, c: 0.1, l: 0.8, mode: "dark" })
+  );
+});
+
+/**
+ * A block of its own lightness is drawn the same in both appearances, and
+ * its chip is that block, never a Workspace's window.
+ */
+add_task(function a_block_of_its_own_lightness_is_the_same_on_every_window() {
+  const color = { h: 95, c: 0.18, l: 0.9 };
+  for (const more of [false, true]) {
+    const face = SvalColor.css(SvalColor.ownBlock(color, more).face);
+    const chips = SCHEMES.map(
+      scheme => SvalColor.chipOf(color, { scheme, more }).fill
+    );
+    Assert.deepEqual(chips, [face, face], "the chip is the block");
+  }
+});
+
+/**
+ * A group's block of its own lightness, a colour or a gradient, reads: its
+ * text meets the body target and its muted text the muted one over both
+ * ends and the middle at rest, hovered and selected, and its marks meet
+ * the lines' target. Where no ink does, its text sits on a backing that
+ * meets them instead.
+ */
+add_task(function a_block_of_its_own_lightness_reads_or_is_backed() {
+  const failed = [];
+  const colors = [];
+  for (let h = 0; h < 360; h += 45) {
+    for (const c of [0, 0.08, 0.2]) {
+      const Ls = SvalColor.allowedLs(h, c, false);
+      for (let i = 0; i < Ls.length; i += 12) {
+        colors.push({ h, c, l: Ls[i] });
+      }
+    }
+  }
+  const singles = colors.length;
+  for (let i = 0; i < singles; i += 5) {
+    colors.push({ ...colors[i], to: { ...colors[(i * 7 + 3) % singles] } });
+  }
+  colors.push({ h: 350, c: 0.2, l: 0.72, to: { h: 130, c: 0.2, l: 0.85 } });
+  for (const more of [false, true]) {
+    const R = SvalColor.requirements(more);
+    for (const color of colors) {
+      const block = SvalColor.ownBlock(color, more);
+      const text = rgbOf(block.text);
+      const muted = rgbOf(block.muted);
+      const mark = rgbOf(block.mark);
+      const under = block.backed
+        ? [rgbOf(block.backing)]
+        : [block.rest, block.hover, block.selected].flatMap(shownBy);
+      for (const surface of under) {
+        const where = JSON.stringify({ color, more, surface });
+        if (!testing.meets(text, surface, R.body)) {
+          failed.push(`text: ${where}`);
+        }
+        if (!testing.meets(muted, surface, R.muted)) {
+          failed.push(`muted: ${where}`);
+        }
+        if (!testing.meets(mark, surface, R.line)) {
+          failed.push(`mark: ${where}`);
+        }
+      }
+      if (!color.to && !more && block.backed) {
+        failed.push(`backed: ${JSON.stringify(color)}`);
+      }
+    }
+  }
+  Assert.deepEqual(failed.slice(0, 10), [], "every block's text reads");
+});
+
+/**
+ * A gradient no one ink reads on is backed, and so is a lightness the
+ * raised targets rule out, while the same lightness at Sval's own targets
+ * is not.
+ */
+add_task(function a_block_no_ink_reads_on_is_backed() {
+  const wild = { h: 100, c: 0.2, l: 0.95, to: { h: 300, c: 0.2, l: 0.25 } };
+  for (const more of [false, true]) {
+    const block = SvalColor.ownBlock(wild, more);
+    Assert.ok(block.backed, `a light-to-dark gradient is backed, more ${more}`);
+    Assert.ok(block.backing, "with a backing");
+  }
+  const h = 262;
+  const c = 0.1;
+  const normal = SvalColor.allowedLs(h, c, false);
+  const raised = new Set(SvalColor.allowedLs(h, c, true));
+  const l = normal.find(L => !raised.has(L));
+  Assert.notStrictEqual(
+    l,
+    undefined,
+    "a lightness only Sval's own targets allow"
+  );
+  Assert.ok(!SvalColor.ownBlock({ h, c, l }, false).backed);
+  Assert.ok(SvalColor.ownBlock({ h, c, l }, true).backed);
+});
+
+/**
+ * A preset group nested in a block of its own lightness steps off that
+ * block, and its text meets its targets there from rest to selected.
+ */
+add_task(function a_group_nested_in_a_block_of_its_own_lightness_reads() {
+  const failed = [];
+  const outers = [
+    { h: 95, c: 0.18, l: 0.92 },
+    { h: 300, c: 0.15, l: 0.3 },
+    { h: 30, c: 0.2, l: 0.7, to: { h: 60, c: 0.2, l: 0.75 } },
+  ];
+  for (const more of [false, true]) {
+    const R = SvalColor.requirements(more);
+    for (const outer of outers) {
+      for (const level of [1, 2]) {
+        const on = SvalColor.ownSurface(outer, more, level);
+        const steps = on.surfaceDark ? [1, 1.25, 1.5] : [1, 1.45, 2.3];
+        for (const color of SvalColor.PRESETS) {
+          const ink = SvalColor.groupInk(color, on, more);
+          for (const step of steps) {
+            const block = SvalColor.groupBlock(color, on, step, {
+              more,
+              selected: step === steps.at(-1),
+            });
+            if (!testing.meets(rgbOf(ink.text), block, R.body)) {
+              failed.push(JSON.stringify({ outer, level, color, step, more }));
+            }
+          }
+        }
+      }
+    }
+  }
+  Assert.deepEqual(failed.slice(0, 10), [], "every nested group's text reads");
+});

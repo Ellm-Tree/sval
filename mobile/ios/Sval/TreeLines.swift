@@ -15,6 +15,8 @@ struct TreeLine: Equatable {
     /// first, nil for a plain group. A row's text and its front card take
     /// the innermost colour.
     var tints: [String?] = []
+    /// In the list, the ids of those groups, in the same order.
+    var groups: [String] = []
 }
 
 /// One coloured or plain group around a section, and whether the section
@@ -95,11 +97,13 @@ enum TreeLines {
         }
         var at = 0
         let tints = list ? chain.map(\.color) : []
+        let groups = list ? chain.map(\.id) : []
         func section(_ lines: [TreeLine]) -> TreeSection {
             defer { at += 1 }
             var lines = lines
             if list, at == 0, let header {
-                lines.insert(TreeLine(id: header.id, depth: depth - 1, panes: nil, group: header, tints: tints), at: 0)
+                lines.insert(TreeLine(id: header.id, depth: depth - 1, panes: nil, group: header, tints: tints,
+                                      groups: groups), at: 0)
             }
             return TreeSection(id: "\(parentId)#\(at)", container: parentId, depth: depth, groups: chain.map(\.id),
                                header: at == 0 ? header : nil, lines: lines,
@@ -114,7 +118,9 @@ enum TreeLines {
                     out += build(index, run[0].id, depth: depth + 1, chain: chain + [run[0]], collapsed: collapsed,
                                  list: list)
                 } else if list {
-                    out.append(section(run.flatMap { rowLines($0, index: index, depth: depth, tints: tints) }))
+                    out.append(section(run.flatMap {
+                        rowLines($0, index: index, depth: depth, tints: tints, groups: groups)
+                    }))
                 } else {
                     out.append(section(run.compactMap { line($0, index: index, depth: depth) }))
                 }
@@ -160,15 +166,19 @@ enum TreeLines {
     /// The list's lines for `row`: as `line`, with a split of more than
     /// four tabs as one line per run of four (`splitRuns`), the first under
     /// the split's id, and a run of one as its tab.
-    private static func rowLines(_ row: OutlineRow, index: OutlineIndex, depth: Int, tints: [String?]) -> [TreeLine] {
+    private static func rowLines(_ row: OutlineRow, index: OutlineIndex, depth: Int, tints: [String?],
+                                 groups: [String]) -> [TreeLine] {
         guard row.kind == .split else {
-            return line(row, index: index, depth: depth).map { [TreeLine(id: $0.id, depth: depth, panes: nil, tints: tints)] } ?? []
+            return line(row, index: index, depth: depth).map {
+                [TreeLine(id: $0.id, depth: depth, panes: nil, tints: tints, groups: groups)]
+            } ?? []
         }
         let panes = index.children(of: row.id).filter { $0.kind == .tab }
         return splitRuns(panes).enumerated().map { at, run in
             run.count == 1
-                ? TreeLine(id: run[0].id, depth: depth, panes: nil, tints: tints)
-                : TreeLine(id: at == 0 ? row.id : "\(row.id)#\(at)", depth: depth, panes: run.map(\.id), tints: tints)
+                ? TreeLine(id: run[0].id, depth: depth, panes: nil, tints: tints, groups: groups)
+                : TreeLine(id: at == 0 ? row.id : "\(row.id)#\(at)", depth: depth, panes: run.map(\.id), tints: tints,
+                           groups: groups)
         }
     }
 

@@ -3,7 +3,8 @@
 
 /*
  * The colour section (`SvalColorPicker`): the swatches, a custom colour's
- * wheel and a Workspace's Shade, and a Workspace's Transparency. Its colours
+ * wheel and Shade, a Workspace's Transparency, and a group's sample and
+ * Gradient control. Its colours
  * are its host's card's, which `SvalColor` solves: `--sval-cp-strong` the
  * title's, `-body` and `-muted` the text's, `-line` the rings', `-focus` the
  * focus ring's. A dialog's page gives them its dialog colours
@@ -72,8 +73,13 @@
   color: var(--sval-cp-muted);
 
   &[data-color] {
-    background-color: var(--sval-nw-fill);
+    background: var(--sval-nw-fill);
   }
+}
+
+/* Where a group's gradient runs to (`SvalColor.ownBlock`). */
+.sval-cp:dir(rtl) {
+  --sval-inline-end: left;
 }
 
 /* Sval Default is drawn as an empty ring with a slash, so it reads as the
@@ -139,11 +145,173 @@
   }
 }
 
-/* A group's wheel has no sliders beside it, so it stands in the middle. */
+/* A group's custom colour: the wheel, with Gradient over Shade in one
+ * column beside it, centred on the wheel. */
 .sval-cp[data-kind="group"] .sval-cp-custom {
-  justify-content: center;
+  flex-direction: column;
+  align-items: stretch;
+}
 
-  & .sval-cp-side {
+.sval-cp-pick {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+}
+
+/* The sample is the panel's own rows (`sval-panel.css`), set straight on
+ * the card and as wide as the section. Its two rows are one block, so a
+ * two-colour fill runs across both (`SvalPanel.applyAccent`). */
+.sval-cp-sample {
+  --sval-panel-start: 0px;
+  --sval-panel-end: 0px;
+  flex: none;
+  /* The panel's own fill and text are the sidebar's; the card's show. */
+  background: transparent;
+  color: var(--sval-cp-strong);
+  pointer-events: none;
+
+  > .sval-row {
+    --sval-gradient-h: calc(2 * var(--sval-row-h));
+  }
+
+  > .sval-row + .sval-row {
+    --sval-gradient-y: var(--sval-row-h);
+  }
+}
+
+/* ------------------------------------------------------------ gradient */
+
+/* The Gradient row: Start and End as one segmented control the column's
+ * width, under its label as Shade's track is. The radio group is laid out
+ * by the control's grid, so the remove button can sit at the end of the End
+ * segment while staying a button of its own. */
+.sval-cp-row > .sval-cp-segments {
+  grid-column: 1 / -1;
+}
+
+.sval-cp-segments {
+  --sval-cp-segment-on: color-mix(in srgb, var(--sval-cp-strong) 16%, transparent);
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  box-sizing: border-box;
+  height: 32px;
+  padding: 2px;
+  border-radius: 999px;
+  box-shadow: inset 0 0 0 1px var(--sval-cp-line);
+}
+
+.sval-cp-well-group {
+  display: contents;
+}
+
+.sval-cp-segment {
+  grid-row: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 0;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--sval-cp-body);
+  font: inherit;
+  font-size: 13px;
+  white-space: nowrap;
+
+  &[hidden] {
+    display: none;
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--sval-cp-focus);
+    outline-offset: 1px;
+  }
+}
+
+.sval-cp-well[data-well="start"] {
+  grid-column: 1;
+}
+
+.sval-cp-well[data-well="end"],
+.sval-cp-add-end {
+  grid-column: 2;
+}
+
+/* The End segment leaves room at its end for the remove button. */
+.sval-cp-well[data-well="end"] {
+  padding-inline-end: 28px;
+}
+
+.sval-cp-well[aria-checked="true"] {
+  background: var(--sval-cp-segment-on);
+  color: var(--sval-cp-strong);
+}
+
+.sval-cp-well-fill {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 999px;
+  box-shadow: var(--sval-cp-shadow-ring);
+  background: var(--sval-cp-well-fill);
+}
+
+.sval-cp-add-end {
+  color: var(--sval-cp-muted);
+
+  &:hover {
+    color: var(--sval-cp-body);
+  }
+}
+
+.sval-cp-add-glyph {
+  width: 10px;
+  height: 10px;
+  background: currentColor;
+  mask: center / contain no-repeat url("chrome://browser/content/sval/color-plus.svg");
+}
+
+.sval-cp-remove-end {
+  grid-row: 1;
+  grid-column: 2;
+  justify-self: end;
+  align-self: center;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  margin-block: 0;
+  margin-inline: 0 4px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--sval-cp-muted);
+
+  &::before {
+    content: "";
+    width: 10px;
+    height: 10px;
+    background: currentColor;
+    mask: center / contain no-repeat
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 2.5l7 7M9.5 2.5l-7 7' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round'/%3E%3C/svg%3E");
+  }
+
+  &:hover {
+    color: var(--sval-cp-strong);
+    background: var(--sval-cp-segment-on);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--sval-cp-focus);
+    outline-offset: 1px;
+  }
+
+  &[hidden] {
     display: none;
   }
 }
@@ -319,8 +487,15 @@
 @media (forced-colors) {
   .sval-nw-swatch[data-color],
   .sval-cp-wheel,
-  .sval-cp-track {
+  .sval-cp-track,
+  .sval-cp-well-fill {
     forced-color-adjust: none;
     box-shadow: inset 0 0 0 1.5px ButtonText;
+  }
+
+  /* The selected segment's fill is dropped, so a ring marks it. */
+  .sval-cp-well[aria-checked="true"] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
   }
 }

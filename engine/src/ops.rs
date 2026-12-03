@@ -59,9 +59,14 @@ const COLOR_TOKENS: [&str; 10] = [
 /// and the appearance it was picked in.
 const WORKSPACE_COLOR_KEYS: [&str; 4] = ["c", "h", "l", "mode"];
 
-/// The keys of a group's custom colour: OKLCH hue and chroma. Its window sets
-/// its lightness.
-const GROUP_COLOR_KEYS: [&str; 2] = ["c", "h"];
+/// The shapes of a group's custom colour, by their keys: OKLCH hue and
+/// chroma, to which its window gives a lightness; those and a lightness of
+/// its own; or those three and `to`, a second colour of the same three keys
+/// its block runs to.
+const GROUP_COLOR_KEYS: [&[&str]; 3] = [&["c", "h"], &["c", "h", "l"], &["c", "h", "l", "to"]];
+
+/// The keys of the second colour a group's block runs to.
+const GROUP_END_KEYS: [&str; 3] = ["c", "h", "l"];
 
 /// The largest chroma a custom colour may carry, past the most any sRGB
 /// colour reaches in OKLCH.
@@ -109,52 +114,120 @@ fn parse_color(
             )));
         }
     };
-    let keys: &[&str] = match kind {
-        NodeKind::Workspace => &WORKSPACE_COLOR_KEYS,
-        NodeKind::Group => &GROUP_COLOR_KEYS,
-        _ => {
-            return Err(bad(format!(
-                "only a workspace or a group takes a custom colour: this is a {kind:?}"
-            )));
-        }
-    };
-    if !fields.keys().map(String::as_str).eq(keys.iter().copied()) {
-        let got: Vec<&str> = fields.keys().map(String::as_str).collect();
-        return Err(bad(format!(
-            "a {kind:?}'s custom colour takes exactly the keys {}: got {}",
-            keys.join(", "),
+    match kind {
+        NodeKind::Workspace => parse_workspace_color(&fields),
+        NodeKind::Group => parse_group_color(&fields),
+        _ => Err(bad(format!(
+            "only a workspace or a group takes a custom colour: this is a {kind:?}"
+        ))),
+    }
+}
+
+/// Refuses `fields` unless its keys are exactly one of `shapes`.
+fn has_keys(
+    fields: &serde_json::Map<String, serde_json::Value>,
+    shapes: &[&[&str]],
+    what: &str,
+) -> Result<(), Invalid> {
+    if shapes
+        .iter()
+        .any(|keys| fields.keys().map(String::as_str).eq(keys.iter().copied()))
+    {
+        return Ok(());
+    }
+    let got: Vec<&str> = fields.keys().map(String::as_str).collect();
+    let expected: Vec<String> = shapes.iter().map(|keys| keys.join(", ")).collect();
+    Err(Invalid::new(
+        Reason::BadColor,
+        format!(
+            "{what} takes exactly the keys {}: got {}",
+            expected.join(" or "),
             got.join(", ")
-        )));
-    }
-    let number = |key: &str, max: f64, max_included: bool| -> Result<f64, Invalid> {
-        let value = &fields[key];
-        match value.as_f64() {
-            Some(n) if n >= 0.0 && (n < max || max_included && n == max) => Ok(n),
-            _ => {
-                let close = if max_included { "]" } else { ")" };
-                Err(bad(format!(
+        ),
+    ))
+}
+
+/// A custom colour's number at `key`, in `[0, max)`, or `[0, max]` when
+/// `max_included`.
+fn color_number(
+    fields: &serde_json::Map<String, serde_json::Value>,
+    key: &str,
+    max: f64,
+    max_included: bool,
+) -> Result<f64, Invalid> {
+    let value = &fields[key];
+    match value.as_f64() {
+        Some(n) if n >= 0.0 && (n < max || max_included && n == max) => Ok(n),
+        _ => {
+            let close = if max_included { "]" } else { ")" };
+            Err(Invalid::new(
+                Reason::BadColor,
+                format!(
                     "a custom colour's {key} must be a number in [0, {max}{close}: got {value}"
-                )))
-            }
+                ),
+            ))
         }
-    };
-    let h = number("h", 360.0, false)?;
-    let c = number("c", MAX_CHROMA, true)?;
-    if *kind == NodeKind::Group {
-        return Ok(Some(serde_json::json!({ "h": h, "c": c })));
     }
-    let l = number("l", 1.0, true)?;
+}
+
+/// A workspace's custom colour, rebuilt from its parsed values.
+fn parse_workspace_color(
+    fields: &serde_json::Map<String, serde_json::Value>,
+) -> Result<Option<serde_json::Value>, Invalid> {
+    has_keys(
+        fields,
+        &[&WORKSPACE_COLOR_KEYS],
+        "a Workspace's custom colour",
+    )?;
+    let h = color_number(fields, "h", 360.0, false)?;
+    let c = color_number(fields, "c", MAX_CHROMA, true)?;
+    let l = color_number(fields, "l", 1.0, true)?;
     let mode = match fields["mode"].as_str() {
         Some(mode @ ("dark" | "light")) => mode,
         _ => {
-            return Err(bad(format!(
-                "a custom colour's mode must be \"dark\" or \"light\": got {}",
-                fields["mode"]
-            )));
+            return Err(Invalid::new(
+                Reason::BadColor,
+                format!(
+                    "a custom colour's mode must be \"dark\" or \"light\": got {}",
+                    fields["mode"]
+                ),
+            ));
         }
     };
     Ok(Some(
         serde_json::json!({ "h": h, "c": c, "l": l, "mode": mode }),
+    ))
+}
+
+/// A group's custom colour, rebuilt from its parsed values, its second
+/// colour included.
+fn parse_group_color(
+    fields: &serde_json::Map<String, serde_json::Value>,
+) -> Result<Option<serde_json::Value>, Invalid> {
+    has_keys(fields, &GROUP_COLOR_KEYS, "a Group's custom colour")?;
+    let h = color_number(fields, "h", 360.0, false)?;
+    let c = color_number(fields, "c", MAX_CHROMA, true)?;
+    if !fields.contains_key("l") {
+        return Ok(Some(serde_json::json!({ "h": h, "c": c })));
+    }
+    let l = color_number(fields, "l", 1.0, true)?;
+    let Some(to) = fields.get("to") else {
+        return Ok(Some(serde_json::json!({ "h": h, "c": c, "l": l })));
+    };
+    let Some(end) = to.as_object() else {
+        return Err(Invalid::new(
+            Reason::BadColor,
+            format!("a Group's second colour is an object: got {to}"),
+        ));
+    };
+    has_keys(end, &[&GROUP_END_KEYS], "a Group's second colour")?;
+    let to = serde_json::json!({
+        "h": color_number(end, "h", 360.0, false)?,
+        "c": color_number(end, "c", MAX_CHROMA, true)?,
+        "l": color_number(end, "l", 1.0, true)?,
+    });
+    Ok(Some(
+        serde_json::json!({ "h": h, "c": c, "l": l, "to": to }),
     ))
 }
 
@@ -1374,6 +1447,24 @@ mod tests {
     }
 
     #[test]
+    fn a_group_takes_a_lightness_of_its_own_and_a_second_colour() {
+        let mut doc = painted_tree();
+        let own = json!({ "h": 98.0, "c": 0.17, "l": 0.92 });
+        paint(&mut doc, &ALICE, 2.0, uid(2), own.clone(), json!(null)).unwrap();
+        assert_eq!(doc.node(uid(2)).unwrap().appearance.color, Some(own));
+        let gradient = json!({
+            "h": 350, "c": 0.15, "l": 0.8, "to": { "h": 130, "c": 0.2, "l": 1 }
+        });
+        paint(&mut doc, &ALICE, 3.0, uid(2), gradient, json!(null)).unwrap();
+        assert_eq!(
+            doc.node(uid(2)).unwrap().appearance.color,
+            Some(json!({
+                "h": 350.0, "c": 0.15, "l": 0.8, "to": { "h": 130.0, "c": 0.2, "l": 1.0 }
+            }))
+        );
+    }
+
+    #[test]
     fn a_custom_colour_takes_every_value_at_the_edges_of_its_ranges() {
         for (h, c, l, mode) in [(0.0, 0.0, 0.0, "light"), (359.999, MAX_CHROMA, 1.0, "dark")] {
             let mut doc = painted_tree();
@@ -1383,6 +1474,10 @@ mod tests {
             let group = json!({ "h": h, "c": c });
             paint(&mut doc, &ALICE, 2.0, uid(2), group.clone(), json!(null)).unwrap();
             assert_eq!(doc.node(uid(2)).unwrap().appearance.color, Some(group));
+            let end = json!({ "h": h, "c": c, "l": l });
+            let gradient = json!({ "h": h, "c": c, "l": l, "to": end });
+            paint(&mut doc, &ALICE, 3.0, uid(2), gradient.clone(), json!(null)).unwrap();
+            assert_eq!(doc.node(uid(2)).unwrap().appearance.color, Some(gradient));
         }
     }
 
@@ -1434,6 +1529,15 @@ mod tests {
             json!({ "h": 10, "c": 0.5 }),
             json!({ "h": 10 }),
             json!({ "h": 10, "c": 0.1, "x": 0 }),
+            json!({ "h": 10, "c": 0.1, "l": 1.01 }),
+            json!({ "h": 10, "c": 0.1, "l": null }),
+            json!({ "h": 10, "c": 0.1, "to": { "h": 10, "c": 0.1, "l": 0.5 } }),
+            json!({ "h": 10, "c": 0.1, "l": 0.5, "to": "blue" }),
+            json!({ "h": 10, "c": 0.1, "l": 0.5, "to": { "h": 10, "c": 0.1 } }),
+            json!({ "h": 10, "c": 0.1, "l": 0.5, "to": { "h": 360, "c": 0.1, "l": 0.5 } }),
+            json!({ "h": 10, "c": 0.1, "l": 0.5, "to": { "h": 10, "c": 0.5, "l": 0.5 } }),
+            json!({ "h": 10, "c": 0.1, "l": 0.5, "to": { "h": 10, "c": 0.1, "l": -0.1 } }),
+            json!({ "h": 10, "c": 0.1, "l": 0.5, "to": { "h": 10, "c": 0.1, "l": 0.5, "x": 0 } }),
             workspace_color(),
         ] {
             assert_refused(uid(2), color, json!(null));

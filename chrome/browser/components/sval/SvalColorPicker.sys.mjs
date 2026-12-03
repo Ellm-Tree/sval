@@ -14,8 +14,12 @@
  * meet its target on, dark to light, so every colour the wheel and Shade
  * reach passes, and the text changes side where Shade crosses from the deep
  * colours to the pale ones. A group's presets are one row, and its custom
- * colour is a hue and an intensity on the same wheel: its window sets its
- * lightness.
+ * colour is picked on the same wheel and Shade, as a block of its own
+ * lightness. It may run to a second colour: the Gradient row's Start and
+ * End segments, over Shade beside the wheel, say which of the two the
+ * wheel and Shade edit. A live sample of the group's block on its window stands above the
+ * swatches for every colour, drawn by the panel's own rows
+ * (`SvalPanel.applyAccent`), since the dialog keeps the window's look.
  *
  * Pure DOM: the host's document makes the elements, so the picker draws in a
  * dialog's page and in the browser window alike.
@@ -134,6 +138,14 @@ function shadesOf(h, c, more) {
     }));
   return [...place("deep", b.deep), ...place("pale", b.pale)];
 }
+
+/**
+ * Where an added end colour's hue falls in the arc it may take: `next()`
+ * gives a number in [0, 1). A test replaces `next` to fix the hue.
+ */
+export const endHue = {
+  next: () => Math.random(),
+};
 
 /**
  * Timings of each drag on the wheel or a slider, for comparing how fast
@@ -266,6 +278,12 @@ export class SvalColorPicker {
    * @param {string} [options.labelId] The id the section's label takes.
    * @param {Function} [options.onChange] Called with `{color, transparency,
    *   done}` on each change; `done` is false while a drag goes on.
+   * @param {object} [options.preview] For a group, what draws the sample of
+   *   its block: `paint(row, color)` gives a row its accent as the panel's
+   *   rows take it, `name()` is the group's name as the sample shows it,
+   *   `tab` a tab's, and `window` `{alpha, on}` the window the block is
+   *   drawn for: the share of its colour a block lets through, and its
+   *   block surface (`SvalPanel.blockWindow`). No sample without it.
    */
   constructor(
     root,
@@ -276,6 +294,7 @@ export class SvalColorPicker {
       context,
       labelId = "sval-nw-color-label",
       onChange = () => {},
+      preview = null,
     }
   ) {
     this._root = root;
@@ -283,6 +302,9 @@ export class SvalColorPicker {
     this._kind = kind;
     this._context = context;
     this._onChange = onChange;
+    this._preview = kind === "group" ? preview : null;
+    /** Which of a group's two colours the wheel and Shade edit. */
+    this._well = "start";
     /** @type {string|object|null} The chosen colour. */
     this.color = color;
     /** The colour the "+" swatch holds, kept while a preset is chosen. */
@@ -299,9 +321,7 @@ export class SvalColorPicker {
     /** The transparency the colour arrived with, kept where it can't draw. */
     this._heldTransparency = this.transparency;
     this._wheelKey = "";
-    if (kind === "workspace") {
-      this._editable();
-    }
+    this._editable();
     this._build(labelId);
     this.refresh();
   }
@@ -364,6 +384,7 @@ export class SvalColorPicker {
 
   _build(labelId) {
     const el = (...args) => this._el(...args);
+    this._labelId = labelId;
     this._root.classList.add("sval-cp");
     this._root.dataset.kind = this._kind;
     this._name = el("span", {
@@ -431,18 +452,23 @@ export class SvalColorPicker {
     );
     this._drag(this._wheel, (event, done) => this._wheelAt(event, done));
     this._wheel.addEventListener("keydown", event => this._onWheelKey(event));
-    // A Workspace's Shade and Transparency stand to the wheel's right.
+    // Shade, and a Workspace's Transparency, stand to the wheel's right.
     this._side = el("div", { class: "sval-cp-side" });
-    this._customBlock.append(this._wheel, this._side);
-    this._shadeRow = null;
-    if (this._kind === "workspace") {
-      this._shadeRow = this._slider("Shade", {
-        set: (x, done) => this._setShade(x, done),
-        get: () =>
-          this._shadeAt().index / Math.max(1, this._shadeAt().count - 1),
-        step: () => 1 / Math.max(1, this._shadeAt().count - 1),
-      });
+    this._shadeRow = this._slider("Shade", {
+      set: (x, done) => this._setShade(x, done),
+      get: () => this._shadeAt().index / Math.max(1, this._shadeAt().count - 1),
+      step: () => 1 / Math.max(1, this._shadeAt().count - 1),
+    });
+    if (this._kind === "group") {
+      // Gradient, then Shade, in the column beside the wheel.
+      this._sample = this._buildSample();
+      this._side.append(this._buildWells(), this._shadeRow.row);
+      this._customBlock.append(
+        el("div", { class: "sval-cp-pick" }, this._wheel, this._side)
+      );
+    } else {
       this._side.append(this._shadeRow.row);
+      this._customBlock.append(this._wheel, this._side);
     }
 
     this._transparencyRow = null;
@@ -457,7 +483,167 @@ export class SvalColorPicker {
       });
       this._side.append(this._transparencyRow.row);
     }
-    this._root.append(head, this._swatches, this._customBlock);
+    // A group's sample stands under the section's label, above the
+    // swatches, for every colour.
+    this._root.append(
+      head,
+      ...(this._sample ? [this._sample.frame] : []),
+      this._swatches,
+      this._customBlock
+    );
+  }
+
+  /**
+   * The sample of a group's block: its header and one tab under it, as the
+   * panel's rows draw them for the window the block sits on. Hidden from
+   * assistive technology, which reads the chosen colour's name.
+   *
+   * @returns {{frame: Element, rows: Element[], name: Element}|null}
+   */
+  _buildSample() {
+    if (!this._preview) {
+      return null;
+    }
+    const el = (...args) => this._el(...args);
+    const { alpha, on } = this._preview.window;
+    const frame = el("div", {
+      class: "sval-cp-sample sval-panel",
+      "aria-hidden": "true",
+    });
+    // Set through the CSSOM: a dialog's page forbids style attributes.
+    frame.style.setProperty("--sval-tint-alpha", String(alpha));
+    frame.style.setProperty("--sval-tint-l", String(on.l));
+    frame.style.setProperty("--sval-surface-dark", on.surfaceDark ? "1" : "0");
+    frame.style.setProperty("--sval-block-dir", String(on.dir));
+    frame.style.colorScheme = on.surfaceDark ? "dark" : "light";
+    const name = el("span", { class: "sval-row-name" });
+    const header = el(
+      "div",
+      {
+        class: "sval-row",
+        "data-kind": "group",
+        "aria-expanded": "true",
+        "aria-level": "1",
+      },
+      el("span", { class: "sval-twisty" }),
+      el("span", { class: "sval-row-folder" }),
+      name
+    );
+    header.style.setProperty("--sval-row-depth", "0");
+    const tab = el(
+      "div",
+      {
+        class: "sval-row",
+        "data-kind": "tab",
+        "data-loaded": "true",
+        "aria-level": "2",
+        "data-sval-group-end": "",
+      },
+      el("span", { class: "sval-twisty", hidden: "hidden" }),
+      el("img", { class: "sval-row-icon", alt: "" }),
+      el("span", { class: "sval-row-name" }, this._preview.tab)
+    );
+    tab.style.setProperty("--sval-row-depth", "1");
+    frame.append(header, tab);
+    return { frame, rows: [header, tab], name };
+  }
+
+  /**
+   * The Gradient row: its label over one segmented control whose Start and
+   * End segments say which of a group's colours the wheel and Shade edit.
+   * Before an end colour is added its segment is the control that adds one,
+   * and once added the End segment holds the control that removes it. The
+   * two segments are a radio group; adding and removing are buttons of
+   * their own, so each is reached and named apart.
+   *
+   * @returns {Element}
+   */
+  _buildWells() {
+    const el = (...args) => this._el(...args);
+    const well = (which, label) => {
+      const button = el(
+        "button",
+        {
+          class: "sval-cp-segment sval-cp-well",
+          type: "button",
+          role: "radio",
+          "aria-checked": "false",
+          "aria-label": `${label} color`,
+          "data-well": which,
+        },
+        el("span", { class: "sval-cp-well-fill", "aria-hidden": "true" }),
+        el(
+          "span",
+          { class: "sval-cp-well-label", "aria-hidden": "true" },
+          label
+        )
+      );
+      button.addEventListener("click", () => this._chooseWell(which));
+      return button;
+    };
+    this._wells = {
+      start: well("start", "Start"),
+      end: well("end", "End"),
+    };
+    const labelId = `${this._labelId}-gradient`;
+    const label = el(
+      "span",
+      { class: "sval-cp-label", id: labelId },
+      "Gradient"
+    );
+    this._wellGroup = el(
+      "div",
+      {
+        class: "sval-cp-well-group",
+        role: "radiogroup",
+        "aria-labelledby": labelId,
+      },
+      this._wells.start,
+      this._wells.end
+    );
+    this._wellGroup.addEventListener("keydown", event => {
+      const by = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[
+        event.key
+      ];
+      if (!by || !this._custom?.to) {
+        return;
+      }
+      event.preventDefault();
+      const next = this._well === "start" ? "end" : "start";
+      this._chooseWell(next);
+      this._wells[next].focus();
+    });
+    this._addEnd = el(
+      "button",
+      {
+        class: "sval-cp-segment sval-cp-add-end",
+        type: "button",
+        "aria-label": "Add end color",
+        title: "Add end color",
+      },
+      el("span", { class: "sval-cp-add-glyph", "aria-hidden": "true" }),
+      el("span", { class: "sval-cp-well-label", "aria-hidden": "true" }, "End")
+    );
+    this._addEnd.addEventListener("click", () => this._setEnd(true));
+    this._removeEnd = el("button", {
+      class: "sval-cp-remove-end",
+      type: "button",
+      "aria-label": "Remove end color",
+      title: "Remove end color",
+    });
+    this._removeEnd.addEventListener("click", () => this._setEnd(false));
+    return el(
+      "div",
+      { class: "sval-cp-row sval-cp-gradient" },
+      label,
+      el(
+        "div",
+        { class: "sval-cp-segments" },
+        this._wellGroup,
+        this._addEnd,
+        this._removeEnd
+      )
+    );
   }
 
   /**
@@ -646,14 +832,17 @@ export class SvalColorPicker {
   /**
    * The custom colour as editing it starts in this appearance: a Workspace
    * colour picked in the other appearance, or none yet, is taken as the
-   * chosen colour looks now.
+   * chosen colour looks now. For a group, the one of its colours the wells
+   * say the wheel and Shade edit.
    *
    * @returns {object}
    */
   _editable() {
     const { scheme, more } = this._ctx();
     if (this._kind === "group") {
-      return this._custom;
+      return this._well === "end" && this._custom.to
+        ? this._custom.to
+        : this._custom;
     }
     if (this._custom?.mode === scheme) {
       return this._custom;
@@ -728,12 +917,29 @@ export class SvalColorPicker {
    * @param {{band: string, frac: number}} [shade] The shade it was made at.
    */
   _setCustom(custom, done, shade) {
-    this._custom =
-      this._kind === "group"
-        ? { h: custom.h, c: custom.c }
-        : { h: custom.h, c: custom.c, l: custom.l, mode: custom.mode };
+    let edited;
+    if (this._kind === "group") {
+      const end = { h: custom.h, c: custom.c, l: custom.l };
+      const { to } = this._custom;
+      if (this._well === "end" && to) {
+        const { h, c, l } = this._custom;
+        this._custom = { h, c, l, to: end };
+        edited = this._custom.to;
+      } else {
+        this._custom = to ? { ...end, to } : end;
+        edited = this._custom;
+      }
+    } else {
+      this._custom = {
+        h: custom.h,
+        c: custom.c,
+        l: custom.l,
+        mode: custom.mode,
+      };
+      edited = this._custom;
+    }
     if (shade) {
-      this._shade = { band: shade.band, frac: shade.frac, of: this._custom };
+      this._shade = { band: shade.band, frac: shade.frac, of: edited };
     }
     this.color = this._custom;
     this._slot = "custom";
@@ -801,10 +1007,11 @@ export class SvalColorPicker {
       if (workspace) {
         const { scheme, more } = this._ctx();
         this._custom = SvalColor.customFrom(color, scheme, more);
-        this._shade = null;
       } else {
         this._custom = this._groupCustomFrom(color, this._custom);
+        this._well = "start";
       }
+      this._shade = null;
     }
     this._slot = slot;
     let changed = !SvalColor.sameColor(color, this.color);
@@ -825,22 +1032,67 @@ export class SvalColorPicker {
   }
 
   /**
-   * A group's custom colour that starts from `color`. No colour is the
-   * wheel's centre, at the hue the wheel last showed.
+   * A group's custom colour that starts from `color`, as its block shows on
+   * this window: a colour of its own lightness as it is, and any other at
+   * the lightness, hue and chroma its block shows. No colour is the wheel's
+   * centre, at the hue the wheel last showed.
    *
    * @param {string|object|null} color
    * @param {{h: number}} [from] The wheel's colour before.
-   * @returns {{h: number, c: number}}
+   * @returns {{h: number, c: number, l: number, to?: object}}
    */
   _groupCustomFrom(color, from = null) {
-    if (!color) {
-      return { h: from?.h ?? 262, c: 0 };
+    const { scheme, more, on } = this._ctx();
+    return SvalColor.groupCustomFrom(
+      color,
+      on ?? SvalColor.untintedSurface(scheme),
+      more,
+      from?.h ?? 262
+    );
+  }
+
+  /**
+   * Makes `which` of a group's colours the one the wheel and Shade edit.
+   *
+   * @param {"start"|"end"} which
+   */
+  _chooseWell(which) {
+    if (which === "end" && !this._custom.to) {
+      return;
     }
-    if (typeof color === "object") {
-      return { h: color.h, c: color.c };
-    }
-    const m = SvalColor.groupMembers(color);
-    return { h: m.h, c: Math.min(m.bc, SvalColor.CHROMA_MAX) };
+    this._well = which;
+    this._shade = null;
+    this.refresh();
+  }
+
+  /**
+   * Adds an end colour, a copy of the start for the wheel to move, or
+   * takes it away; either makes the custom colour the chosen one.
+   *
+   * @param {boolean} on
+   */
+  _setEnd(on) {
+    const { h, c, l } = this._custom;
+    this._custom = on
+      ? { h, c, l, to: this._endFor(this._custom) }
+      : { h, c, l };
+    this._well = on ? "end" : "start";
+    this._shade = null;
+    this.color = this._custom;
+    this._slot = "custom";
+    this._changed(true);
+    (on ? this._wells.end : this._wells.start).focus();
+  }
+
+  /**
+   * An end colour for `start`, at a hue drawn from `endHue`
+   * (`SvalColor.gradientEnd`).
+   *
+   * @param {{h: number, c: number, l: number}} start
+   * @returns {{h: number, c: number, l: number}}
+   */
+  _endFor(start) {
+    return SvalColor.gradientEnd(start, endHue.next());
   }
 
   _onSwatchKey(event) {
@@ -916,10 +1168,6 @@ export class SvalColorPicker {
     const { round } = SvalColor;
     h = round(h, 1) % 360;
     c = round(clamp(c, 0, SvalColor.CHROMA_MAX), 3);
-    if (this._kind === "group") {
-      this._setCustom({ h, c }, done);
-      return;
-    }
     const { scheme, more } = this._ctx();
     const shade = this._shadeOf();
     const l = lightnessOf(h, c, shade, more);
@@ -1012,6 +1260,52 @@ export class SvalColorPicker {
     if (this._transparencyRow) {
       this._drawTransparency();
     }
+    if (this._kind === "group") {
+      this._drawWells();
+      this.refreshSample();
+    }
+  }
+
+  /** Draws the Start and End wells for the custom colour. */
+  _drawWells() {
+    const { to } = this._custom;
+    const fill = end => SvalColor.css(SvalColor.oklch(end.l, end.c, end.h));
+    for (const which of ["start", "end"]) {
+      const well = this._wells[which];
+      const end = which === "start" ? this._custom : to;
+      well.hidden = !end;
+      const checked = !!end && this._well === which;
+      well.setAttribute("aria-checked", String(checked));
+      well.setAttribute("tabindex", checked ? "0" : "-1");
+      if (end) {
+        well.style.setProperty("--sval-cp-well-fill", fill(end));
+      }
+    }
+    this._addEnd.hidden = !!to;
+    this._removeEnd.hidden = !to;
+  }
+
+  /**
+   * Draws the sample of the group's block in the chosen colour, with the
+   * group's name as it stands; the host calls it again when the name
+   * changes.
+   */
+  refreshSample() {
+    if (!this._sample) {
+      return;
+    }
+    const [header, tab] = this._sample.rows;
+    this._sample.name.textContent = this._preview.name();
+    for (const row of this._sample.rows) {
+      this._preview.paint(row, this.color);
+    }
+    if (this.color) {
+      header.setAttribute("data-sval-fill", "own");
+      tab.setAttribute("data-sval-fill", "inherited");
+    } else {
+      header.removeAttribute("data-sval-fill");
+      tab.removeAttribute("data-sval-fill");
+    }
   }
 
   /** @param {Element} swatch The "+" swatch. */
@@ -1021,9 +1315,17 @@ export class SvalColorPicker {
     const glyph = this._doc.createElementNS(HTML_NS, "span");
     glyph.className = "sval-cp-glyph";
     if (this._custom) {
-      const fill = this._swatchRgb(this._custom);
+      const group = this._kind === "group";
+      const fill = group
+        ? SvalColor.ownBlock(this._custom, more).face
+        : this._swatchRgb(this._custom);
       swatch.setAttribute("data-color", "custom");
-      swatch.style.setProperty("--sval-nw-fill", SvalColor.css(fill));
+      swatch.style.setProperty(
+        "--sval-nw-fill",
+        group
+          ? SvalColor.ownBlock(this._custom, more).rest
+          : SvalColor.css(fill)
+      );
       swatch.style.setProperty(
         "--sval-cp-glyph",
         SvalColor.isDarkSurface(fill, more) ? "#ffffff" : "#060a2e"
@@ -1042,31 +1344,24 @@ export class SvalColorPicker {
   }
 
   /**
-   * The custom colour's swatch: a Workspace's window, or a group's block.
+   * A custom colour as its knob shows it: a Workspace's window, or one of a
+   * group's colours as itself.
    *
    * @param {object} color
    * @returns {number[]}
    */
   _swatchRgb(color) {
-    const { scheme, more, on } = this._ctx();
+    const { scheme, more } = this._ctx();
     return this._kind === "workspace"
       ? SvalColor.windowTint(color, scheme, more)
-      : SvalColor.groupBlock(
-          color,
-          on ?? SvalColor.untintedSurface(scheme),
-          1,
-          { more }
-        );
+      : SvalColor.oklch(color.l, color.c, color.h);
   }
 
   _drawWheel() {
-    const { scheme, more, on } = this._ctx();
+    const { more } = this._ctx();
     const edit = this._editable();
-    const workspace = this._kind === "workspace";
-    const shade = workspace ? this._shadeOf() : null;
-    const key = workspace
-      ? [shade.band, shade.frac, more].join("|")
-      : [scheme, more, JSON.stringify(on)].join("|");
+    const shade = this._shadeOf();
+    const key = [shade.band, shade.frac, more].join("|");
     if (key !== this._wheelKey) {
       this._wheelKey = key;
       pickerTiming.time("wheel paint", () => this._paintWheel(shade));
@@ -1083,9 +1378,6 @@ export class SvalColorPicker {
       "aria-valuetext",
       `hue ${Math.round(edit.h)}°, intensity ${intensity}%`
     );
-    if (!workspace) {
-      return;
-    }
     const { index, shades } = this._shadeAt();
     const [L] = SvalColor.toOklch(fill);
     const deep = SvalColor.isDarkSurface(fill, more);
@@ -1108,34 +1400,24 @@ export class SvalColorPicker {
   }
 
   /**
-   * Paints the wheel: each hue and chroma as the colour it would give, a
-   * Workspace's at `shade`, or a group's block on its window. The colours
-   * are worked out on a fine grid and blended between its points for each
-   * pixel, so a Shade drag repaints the wheel within a frame.
+   * Paints the wheel: each hue and chroma as the colour it would give at
+   * `shade`. The colours are worked out on a fine grid and blended between
+   * its points for each pixel, so a Shade drag repaints the wheel within a
+   * frame.
    *
-   * @param {{band: string, frac: number}|null} shade
+   * @param {{band: string, frac: number}} shade
    */
   _paintWheel(shade) {
-    const { scheme, more, on } = this._ctx();
+    const { more } = this._ctx();
     const CMAX = SvalColor.CHROMA_MAX;
-    // Each coarse grid point's colour: for a Workspace its lightness, for a
-    // group its block.
+    // Each coarse grid point's lightness.
     const grid = [];
     for (let i = 0; i <= GRID_H; i++) {
       const row = [];
       for (let j = 0; j <= GRID_C; j++) {
         const h = SvalColor.round((i * 360) / GRID_H, 1) % 360;
         const c = SvalColor.round((j * CMAX) / GRID_C, 3);
-        row.push(
-          shade
-            ? [lightnessOf(h, c, shade, more) ?? 0]
-            : SvalColor.groupBlock(
-                { h, c },
-                on ?? SvalColor.untintedSurface(scheme),
-                1,
-                { more }
-              )
-        );
+        row.push([lightnessOf(h, c, shade, more) ?? 0]);
       }
       grid.push(row);
     }
@@ -1157,9 +1439,7 @@ export class SvalColorPicker {
       for (let b = 0; b <= FINE_C; b++) {
         const r = b / FINE_C;
         const fj = r * GRID_C;
-        const rgb = shade
-          ? SvalColor.oklch(coarse(fi, fj, 0), r * CMAX, h % 360)
-          : [coarse(fi, fj, 0), coarse(fi, fj, 1), coarse(fi, fj, 2)];
+        const rgb = SvalColor.oklch(coarse(fi, fj, 0), r * CMAX, h % 360);
         const q = (a * (FINE_C + 1) + b) * 3;
         fine[q] = rgb[0] * 255;
         fine[q + 1] = rgb[1] * 255;

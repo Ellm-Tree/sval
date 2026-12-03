@@ -26,10 +26,14 @@ what lies behind.
 
 A Workspace colour is one of Sval's presets, or a custom colour: an OKLCH
 hue, chroma and lightness, and the appearance it was picked in. With either
-comes a transparency. A group's colour is a preset, or a custom
-OKLCH hue and chroma: a group is drawn as a block a step off its window's
-colour, so the window sets its lightness, and it has no backdrop of its own
-to see through. All of it is held in the appearance group and syncs.
+comes a transparency. A group's preset is drawn as a block a step off its
+window's colour. A group's custom colour is an OKLCH hue, chroma and
+lightness of the group's own, so the block looks the same on every window
+and in both appearances. The custom colour may carry a second colour,
+which the block fades to in one gradient from the top corner where a line
+starts to the bottom corner where a line ends. A group has no backdrop of
+its own to see through. All of it is held in the appearance group and
+syncs.
 
 Every colour on the window, a group's block included, is solved against the
 surface it sits on, at its worst backdrop:
@@ -57,9 +61,31 @@ shown. A custom colour is picked on a wheel, the angle its hue and the
 distance from the centre its chroma, painted at the chosen lightness. One
 Shade slider runs over every lightness the text allows, dark to light, with
 the gap left out, so the text changes side as Shade crosses it and no
-light or dark choice is asked for. A group's custom colour is picked on the
-same wheel, without Shade. Neighbouring presets in each row stay at least
-0.04 apart in OKLab, in both appearances and under the raised targets.
+light or dark choice is asked for. Neighbouring presets in each row stay
+at least 0.04 apart in OKLab, in both appearances and under the raised
+targets. A group's custom colour is picked on the same wheel and Shade,
+starting from the lightness the group's block shows on the window.
+Beside the wheel, Gradient sits over Shade: its Start and End segments say
+which of the group's two colours the wheel and Shade edit. An added End
+takes a random hue at least 60° round the wheel from Start's, at Start's
+lightness and chroma, so the block fades into a colour of its own at
+once. A grey Start, under 0.04 chroma, gives End 0.12, since a grey looks
+the same at every hue. A group's dialog keeps the window's look, so a sample above the swatches draws the
+group's header and one tab, straight on the card, as the panel does for
+every colour choice.
+
+**A group's custom block** is opaque. The block's text takes the side,
+light or dark, whose ink meets the body target over every colour the block
+shows: both ends of a gradient and the colours between, at rest, under the
+pointer and selected. Under the pointer the block's lightness steps away
+from the text, and a selected row steps further, with any step that would
+leave the range going toward the text instead. When no one text colour meets
+the targets across the block, as on a gradient from pale pink to deep
+green, the group is backed: each of its rows sets its text and marks on a
+solid rounded backing, the start colour moved to the nearest lightness
+where text meets the body target. A group inside a custom group steps
+from the outer block's lightness, taking the outer block as a dark window
+when the block's text is light and a light window when the text is dark.
 
 **Light and dark.** A preset carries a colour for each appearance. A custom
 colour that suits the appearance it was picked in (a dark surface in dark,
@@ -148,7 +174,9 @@ A single colour stored with no appearance to fit would leave one appearance
 unreadable or unchosen, and is rejected. A contrast setting offered to the
 person is rejected: the targets are Sval's, and the system's request for more
 contrast is the one input. WCAG 2's 7:1 as the only target is rejected: it
-bans most mid-tones. Capping transparency so text meets its targets over
+bans most mid-tones. A group's picker that hides the pairs no single text
+colour reads across is rejected: the backing keeps their text readable, and the look is the
+person's to choose. Capping transparency so text meets its targets over
 the darkest and lightest backdrop is rejected: it held light colours to
 about a third and left every window close to the material's grey. Locking
 the window's brightness to the colour's, with the backdrop's hue laid over
@@ -160,4 +188,6 @@ another app's. A home page sky tuned to each preset is rejected: a custom colour
 no tuned sky, and a sky drawn in a custom colour's hue read as another
 colour once the colour stopped matching the window. A home page filled with the colour the window
 shows is rejected: a light colour turned the page light, and the page lost
-its sky.
+its sky. A group's dialog tinted in the group's colour is rejected: one
+tint cannot show a gradient, and the sample shows the panel's own drawing
+of the block.

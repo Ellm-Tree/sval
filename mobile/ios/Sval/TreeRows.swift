@@ -149,12 +149,15 @@ final class DropLineView: UIView {
 /// indent, and each coloured group's level and colour, outermost first.
 struct RowPlace {
     let indent: CGFloat
-    let blocks: [(level: Int, tint: WorkspaceTint)]
+    /// Each coloured group's level, colour and id.
+    let blocks: [(level: Int, tint: WorkspaceTint, group: String?)]
 
     init(_ line: TreeLine) {
         indent = CGFloat(line.depth) * ListMetrics.indent
         blocks = line.tints.enumerated().compactMap { level, tint in
-            tint.flatMap(WorkspaceTint.init(rawValue:)).map { (level, $0) }
+            tint.flatMap(WorkspaceTint.init(rawValue:)).map {
+                (level, $0, line.groups.indices.contains(level) ? line.groups[level] : nil)
+            }
         }
     }
 
@@ -181,13 +184,15 @@ struct RowPlace {
 
     /// The row's text and muted text: on a coloured group's block, solved
     /// on the innermost block (`sval-panel.css`, `data-sval-fill`), else
-    /// the sheet's.
-    func ink(_ theme: Theme) -> (text: Color, muted: Color) {
+    /// the sheet's; and the backing they and the row's marks sit on when
+    /// no text reads on the whole block (`data-sval-backed`).
+    func ink(_ theme: Theme) -> (text: Color, muted: Color, backing: Color?) {
         let surface = DesktopColor.Surface(l: theme.sheetLightness, surfaceDark: theme.dark, dir: theme.blockDir)
         guard let tint = blocks.last?.tint, let ink = DesktopColor.groupInk(tint.rawValue, on: surface) else {
-            return (theme.text, theme.muted)
+            return (theme.text, theme.muted, nil)
         }
-        return (Color(hex: ink.text), Color(hex: ink.muted))
+        let backing = DesktopColor.ownBlock(tint.rawValue)?.backing.map { Color(hex: $0) }
+        return (Color(hex: ink.text), Color(hex: ink.muted), backing)
     }
 }
 
@@ -201,7 +206,15 @@ struct FrontCard: View {
 
     var body: some View {
         if front {
-            if let last = place.blocks.last {
+            if let last = place.blocks.last, let own = DesktopColor.ownBlock(last.tint.rawValue) {
+                // A block of its own lightness: the selected fill, laid on
+                // the group's whole block as the panel's selected row is.
+                BlockFill(stops: own.selected, group: last.group)
+                    .clipShape(RoundedRectangle(cornerRadius: WorkspaceSheet.cardCorner))
+                    .padding(.leading, place.cardLeading)
+                    .padding(.trailing, place.trailing)
+                    .padding(.vertical, WorkspaceSheet.cardGap)
+            } else if let last = place.blocks.last {
                 RoundedRectangle(cornerRadius: WorkspaceSheet.cardCorner)
                     .fill(GroupBlock.color(last.tint, dark: theme.dark, surface: theme.sheetLightness,
                                            blockDir: theme.blockDir, selected: true))
@@ -302,11 +315,13 @@ struct TreeTabRow: View {
                     .font(.system(.body, weight: front ? .semibold : .regular))
                     .foregroundStyle(elsewhere ? ink.muted : ink.text)
                     .titleLines()
+                    .backed(ink.backing)
                 if let site = row.site {
                     Text(site)
                         .font(.system(.footnote))
                         .foregroundStyle(ink.muted)
                         .lineLimit(1)
+                        .backed(ink.backing)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -316,6 +331,7 @@ struct TreeTabRow: View {
                 Image(systemName: "laptopcomputer")
                     .font(Glyph.status)
                     .foregroundStyle(ink.muted)
+                    .backed(ink.backing)
                     .frame(width: 36, height: 36)
                     .accessibilityLabel("Can't open on \(UIDevice.current.model)")
             }
@@ -323,7 +339,7 @@ struct TreeTabRow: View {
             // takes the place of (14b1).
             if !swipe.open {
                 RowAccessory(playing: playing, muted: muted, editing: editing, title: row.displayTitle,
-                             ink: ink.muted, accent: theme.accent,
+                             ink: ink.muted, accent: theme.accent, backing: ink.backing,
                              onMute: { browser.toggleMute(row.id) }, onClose: onClose)
             }
         }
@@ -370,17 +386,21 @@ struct TreeGroupRow: View {
         let ink = place.ink(theme)
         HStack(spacing: Space.rowGap) {
             Chevron(open: header.open, color: ink.muted)
+                .backed(ink.backing)
                 .frame(width: 14)
             GroupMark(row: row, open: header.open, theme: theme)
+                .backed(ink.backing)
             Text(row.displayTitle)
                 .font(.system(.body, weight: .semibold))
                 .foregroundStyle(ink.text)
                 .titleLines()
+                .backed(ink.backing)
                 .frame(maxWidth: .infinity, alignment: .leading)
             Text("\(header.count)")
                 .font(.system(.subheadline))
                 .monospacedDigit()
                 .foregroundStyle(ink.muted)
+                .backed(ink.backing)
                 .padding(.trailing, 10)
         }
         .padding(.leading, Space.rowInset + place.indent)
@@ -451,9 +471,12 @@ struct GroupMark: View {
         if let emoji = row.emoji, !emoji.isEmpty {
             Text(emoji).font(.system(size: 20)).accessibilityIgnoresInvertColors().frame(width: Tile.row)
         } else {
+            // A block of its own lightness draws its folder in the ink
+            // solved on it, on any window.
+            let own = tint.flatMap { DesktopColor.ownBlock($0.rawValue) }.map { Color(hex: $0.mark) }
             Image(systemName: open ? "folder" : "folder.fill")
                 .font(.system(size: 20, weight: .medium))
-                .foregroundStyle(tint?.swatch(dark: theme.dark) ?? theme.body)
+                .foregroundStyle(own ?? tint?.swatch(dark: theme.dark) ?? theme.body)
                 .frame(width: Tile.row)
         }
     }
@@ -485,8 +508,9 @@ final class ListBox: UICollectionReusableView {
     /// `dimmed` was lifted by a drag, and its block fades with its rows.
     static func kind(_ layers: [GroupLayer], groups: [String], dimmed: Set<String>, theme: Theme) -> String {
         "list|" + zip(layers, groups).map { layer, group in
-            "\(layer.tint ?? "-"):\(layer.top ? 1 : 0):\(layer.bottom ? 1 : 0):\(dimmed.contains(group) ? 1 : 0)"
-        }.joined(separator: ",") + "|\(theme.dark ? 1 : 0):\(theme.sheetLightness):\(theme.blockDir)"
+            "\(BoxKind.escape(layer.tint)):\(layer.top ? 1 : 0):\(layer.bottom ? 1 : 0):\(dimmed.contains(group) ? 1 : 0)"
+        }.joined(separator: ",") + "|" + BoxKind.groups(groups)
+            + "|\(theme.dark ? 1 : 0):\(theme.sheetLightness):\(theme.blockDir)"
     }
 
     /// Whether any group around a section draws a block.
@@ -533,26 +557,36 @@ final class ListBox: UICollectionReusableView {
         let spec = kind?.split(separator: "|").dropFirst().first ?? ""
         return spec.split(separator: ",").map { part in
             let bits = part.split(separator: ":")
-            return Layer(tint: WorkspaceTint(rawValue: String(bits[0])), top: bits[1] == "1", bottom: bits[2] == "1",
-                         dimmed: bits[3] == "1")
+            return Layer(tint: BoxKind.unescape(bits[0]).flatMap(WorkspaceTint.init(rawValue:)), top: bits[1] == "1",
+                         bottom: bits[2] == "1", dimmed: bits[3] == "1")
         }
     }
 
+    /// The frame of the block of the group `level` in, in a box `size`
+    /// big, or nil for a level that draws none.
+    static func frame(level: Int, of layers: [Layer], size: CGSize) -> CGRect? {
+        guard layers.indices.contains(level), layers[level].tint != nil else { return nil }
+        return blocks(Array(layers.prefix(level + 1)), size: size).last?.frame
+    }
+
     private var layers: [Layer] = []
-    /// One plain view per block, its background filled and rounded by Core
-    /// Animation. A box drawn in `draw(_:)` is drawn into a bitmap of its
-    /// whole section at the screen's scale (`CALayer.contentsScale`).
-    private var pieces: [UIView] = []
+    private var groups: [String?] = []
+    /// One view per block, filled and rounded by Core Animation. A box
+    /// drawn in `draw(_:)` is drawn into a bitmap of its whole section at
+    /// the screen's scale (`CALayer.contentsScale`).
+    private var pieces: [BlockFillView] = []
 
     override func apply(_ attributes: UICollectionViewLayoutAttributes) {
         super.apply(attributes)
         backgroundColor = .clear
         isUserInteractionEnabled = false
         layers = Self.layers(ofKind: attributes.representedElementKind)
+        groups = BoxKind.groups(ofKind: attributes.representedElementKind)
         let blocks = Self.blocks(layers, size: attributes.size)
+        // The group of each block, in the order `blocks` gives them.
+        let owners = layers.indices.filter { layers[$0].tint != nil }.map { groups.indices.contains($0) ? groups[$0] : nil }
         while pieces.count < blocks.count {
-            let piece = UIView()
-            piece.isUserInteractionEnabled = false
+            let piece = BlockFillView()
             piece.layer.cornerRadius = WorkspaceSheet.cardCorner
             // `UIBezierPath(roundedRect:byRoundingCorners:cornerRadii:)`,
             // which drew the blocks, starts its corners at the continuous
@@ -563,16 +597,18 @@ final class ListBox: UICollectionReusableView {
         }
         while pieces.count > blocks.count { pieces.removeLast().removeFromSuperview() }
         if let theme = Self.theme {
-            for (piece, block) in zip(pieces, blocks) {
-                piece.backgroundColor = UIColor(GroupBlock.color(block.tint, dark: theme.dark, surface: theme.sheetLightness,
-                                                                 blockDir: theme.blockDir))
-                    .withAlphaComponent(block.dimmed ? ListMetrics.dimmed : 1)
+            for (index, (piece, block)) in zip(pieces, blocks).enumerated() {
+                piece.paint(GroupBlock.fill(block.tint, dark: theme.dark, surface: theme.sheetLightness,
+                                            blockDir: theme.blockDir),
+                            group: owners.indices.contains(index) ? owners[index] : nil,
+                            alpha: block.dimmed ? ListMetrics.dimmed : 1)
                 piece.layer.maskedCorners = block.corners
             }
         }
         // Placed here, inside the collection view's animation of the box's
         // frame, the blocks move with the box.
         place(blocks)
+        BlockExtents.refit(Set(owners.compactMap { $0 }))
     }
 
     override func layoutSubviews() {
@@ -595,5 +631,47 @@ extension CACornerMask {
         if top { corners.formUnion([.layerMinXMinYCorner, .layerMaxXMinYCorner]) }
         if bottom { corners.formUnion([.layerMinXMaxYCorner, .layerMaxXMaxYCorner]) }
         return corners
+    }
+}
+
+/// A group as the Workspace sheet's list draws it, its header and one new
+/// tab on its block, for the colour picker's preview: the list's own rows
+/// over the list's own block fill (`SvalColorPicker._buildSample`).
+struct GroupPreview: View {
+    let model: AppModel
+    let name: String
+    let emoji: String?
+    let color: String
+    let theme: Theme
+
+    var body: some View {
+        let header = GroupHeader(id: "preview-group", open: true, nested: false, count: 1, icons: [])
+        let group = Self.row("preview-group", kind: .group, name: name, emoji: emoji, color: color)
+        let tab = Self.row("preview-tab", kind: .tab, name: "", emoji: nil, color: nil)
+        VStack(spacing: 0) {
+            TreeGroupRow(box: RowBox(group), line: TreeLine(id: group.id, depth: 0, panes: nil, group: header,
+                                                            tints: [color]),
+                         header: header, theme: theme, marked: false, dimmed: false, dropState: TreeDropState())
+            TreeTabRow(model: model, box: RowBox(tab), line: TreeLine(id: tab.id, depth: 1, panes: nil, tints: [color]),
+                       swipe: CellSwipe(), theme: theme, editing: false, ticked: false, marked: false, dimmed: false,
+                       dropState: TreeDropState(), onClose: {})
+        }
+        .background {
+            if let tint = WorkspaceTint(rawValue: color) {
+                BlockFill(stops: GroupBlock.fill(tint, dark: theme.dark, surface: theme.sheetLightness,
+                                                 blockDir: theme.blockDir),
+                          group: nil)
+                    .clipShape(RoundedRectangle(cornerRadius: WorkspaceSheet.cardCorner))
+            }
+        }
+        .allowsHitTesting(false)
+        // The colour's name and the sliders' values say what it shows.
+        .accessibilityHidden(true)
+    }
+
+    private static func row(_ id: String, kind: NodeKind, name: String, emoji: String?, color: String?) -> OutlineRow {
+        OutlineRow(id: id, parentId: nil, depth: 0, kind: kind, name: name, url: nil, icon: nil, local: false,
+                   emoji: emoji, label: nil, color: color, transparency: nil, pinned: false, agent: nil,
+                   agentDevice: nil, device: nil, isolated: false, shares: nil)
     }
 }

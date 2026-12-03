@@ -115,6 +115,9 @@ const SvalWorkspaceForm = (() => {
      *   done (false while a drag goes on).
      * @param {Function} [options.onPickEmoji] Called when the emoji button is
      *   pressed.
+     * @param {object} [options.panel] For a group, the `SvalPanel` of the
+     *   window it is in, whose rows draw the colour section's sample of the
+     *   group's block; no sample without it.
      */
     constructor(
       root,
@@ -127,6 +130,7 @@ const SvalWorkspaceForm = (() => {
         emoji = "",
         onChange = () => {},
         onPickEmoji = () => {},
+        panel = null,
       } = {}
     ) {
       this._onChange = onChange;
@@ -156,6 +160,17 @@ const SvalWorkspaceForm = (() => {
           ),
         }),
         onChange: ({ done }) => this._onChange("color", done),
+        preview:
+          panel && !tintsWindow
+            ? {
+                paint: (row, tint) => panel.applyAccent(row, tint),
+                name: () =>
+                  this.name.trim() ||
+                  panel._untitled(panel._modules.SvalTree.GROUP),
+                tab: panel.tabPlaceholder(null),
+                window: panel.blockWindow(),
+              }
+            : null,
       });
       this.els.colors = root.querySelector(".sval-nw-colors");
       this.els.colorName = root.querySelector(".sval-nw-color-name");
@@ -174,6 +189,7 @@ const SvalWorkspaceForm = (() => {
 
       this.els.name.addEventListener("input", () => {
         this.showNameError("");
+        this.picker.refreshSample();
         this._onChange("name");
       });
       this.els.emoji.addEventListener("click", () => onPickEmoji());

@@ -1405,6 +1405,12 @@
  * the lightness under it, so a nested group's card can be measured from its
  * parent's block. A custom property substitutes its `var()`s where it is
  * declared, so `--sval-block` is declared on every element that draws one.
+ *
+ * A group colour of its own lightness is drawn as itself on any window, a
+ * colour or a gradient, opaque: `--sval-k-fill` holds it, at rest, hovered
+ * or selected, as `SvalColor.ownBlock` solves it with its text. Every other
+ * colour leaves its `-fill` members `initial`, so `--sval-k-fill` falls to
+ * the formula.
  */
 .sval-row[data-sval-fill],
 .sval-row[data-sval-nested],
@@ -1420,23 +1426,27 @@
   --sval-k-bdir: var(--sval-accent-bdir);
   --sval-k-lmin: var(--sval-accent-lmin);
   --sval-k-lmax: var(--sval-accent-lmax);
+  --sval-k-fill: var(--sval-accent-fill);
   /* A light surface's blocks step darker. A dark surface's step the way the
    * window says, or always darker for a token that says so; such a token
    * steps darker by its light-surface nudge again on a window whose every
    * block already steps darker, so it stays apart from them. */
   --sval-k-dir: calc(var(--sval-k-bdir) + (1 + var(--sval-k-bdir)) * var(--sval-block-dir));
-  --sval-block: oklch(
-    clamp(
-        var(--sval-k-lmin),
-        var(--sval-on-l) + var(--sval-step) *
-          (
-            (1 - var(--sval-surface-dark)) * (-0.075 + 0.6 * var(--sval-k-bd)) + var(--sval-surface-dark) * var(--sval-k-dir) *
-              (0.085 + var(--sval-k-bdd) + max(0, -1 * var(--sval-k-bdir)) * max(0, -1 * var(--sval-block-dir)) * (-1 * var(--sval-k-bd) - var(--sval-k-bdd)))
-          ),
-        var(--sval-k-lmax)
-      )
-      calc(var(--sval-k-bc) * (0.85 + 0.15 * var(--sval-surface-dark)))
-      calc(var(--sval-k-h) + var(--sval-surface-dark) * (var(--sval-k-bh) - var(--sval-k-h))) / var(--sval-tint-alpha, 1)
+  --sval-block: var(
+    --sval-k-fill,
+    oklch(
+      clamp(
+          var(--sval-k-lmin),
+          var(--sval-on-l) + var(--sval-step) *
+            (
+              (1 - var(--sval-surface-dark)) * (-0.075 + 0.6 * var(--sval-k-bd)) + var(--sval-surface-dark) * var(--sval-k-dir) *
+                (0.085 + var(--sval-k-bdd) + max(0, -1 * var(--sval-k-bdir)) * max(0, -1 * var(--sval-block-dir)) * (-1 * var(--sval-k-bd) - var(--sval-k-bdd)))
+            ),
+          var(--sval-k-lmax)
+        )
+        calc(var(--sval-k-bc) * (0.85 + 0.15 * var(--sval-surface-dark)))
+        calc(var(--sval-k-h) + var(--sval-surface-dark) * (var(--sval-k-bh) - var(--sval-k-h))) / var(--sval-tint-alpha, 1)
+    )
   );
 }
 
@@ -1459,11 +1469,13 @@
  * the difference. */
 .sval-row[data-sval-fill]:hover {
   --sval-step: calc(1.45 - 0.2 * var(--sval-surface-dark));
+  --sval-k-fill: var(--sval-accent-fill-hover);
 }
 
 .sval-row[data-sval-fill="inherited"]:is([aria-selected="true"], [data-sval-viewed]) {
   --sval-step: var(--sval-selected-block-step);
   --sval-k-bc: calc(var(--sval-accent-bc) * 1.3);
+  --sval-k-fill: var(--sval-accent-fill-selected);
 }
 
 /* A group's name is in the panel's text colour, and its colour is in the
@@ -1511,6 +1523,7 @@
   --sval-k-bdir: var(--sval-base-bdir);
   --sval-k-lmin: var(--sval-base-lmin);
   --sval-k-lmax: var(--sval-base-lmax);
+  --sval-k-fill: var(--sval-base-fill);
   /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
   background: var(--sval-block);
 }
@@ -1583,11 +1596,76 @@
 
 .sval-row:hover > .sval-row-surface[data-inner] {
   --sval-step: calc(1.45 - 0.2 * var(--sval-surface-dark));
+  --sval-k-fill: var(--sval-accent-fill-hover);
 }
 
 .sval-row:is([aria-selected="true"], [data-sval-viewed]) > .sval-row-surface[data-inner] {
   --sval-step: var(--sval-selected-block-step);
   --sval-k-bc: calc(var(--sval-accent-bc) * 1.3);
+  --sval-k-fill: var(--sval-accent-fill-selected);
+}
+
+/*
+ * A block of its own lightness that no one ink reads on everywhere, such as
+ * a gradient between a light colour and a dark one, puts the text and the
+ * marks drawn in its rows on a solid backing, with the text solved on that
+ * (`SvalColor.ownBlock`). The rail and the selected row's bar run on the
+ * block in the backing's colour.
+ */
+.sval-row[data-sval-fill][data-sval-backed] {
+  > :is(.sval-row-name, .sval-row-count) {
+    flex: 0 1 auto;
+    padding-inline: var(--space-xsmall);
+    border-radius: var(--border-radius-small);
+    /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
+    background: var(--sval-accent-backing);
+  }
+
+  > .sval-row-name {
+    margin-inline-end: auto;
+  }
+
+  > :is(.sval-row-close, .sval-row-audio),
+  > .sval-row-close:hover {
+    /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
+    background: var(--sval-accent-backing);
+  }
+
+  /* A masked icon clips any fill of its own, so the backing is the slot's
+   * and the icon is drawn over it. */
+  > :is(.sval-twisty, .sval-row-folder) {
+    display: grid;
+    mask: none;
+    opacity: 1;
+    border-radius: var(--border-radius-small);
+    /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
+    background: var(--sval-accent-backing);
+
+    &::before {
+      content: "";
+      background: currentColor;
+      opacity: var(--opacity-deemphasized);
+    }
+  }
+
+  > .sval-twisty::before {
+    mask: var(--sval-i-chev) center / 12px no-repeat;
+  }
+
+  > .sval-row-folder::before {
+    mask: var(--sval-i-folder) center / contain no-repeat;
+  }
+
+  &[data-sval-fill="own"] > .sval-row-folder::before {
+    background: var(--sval-ink);
+    opacity: 1;
+  }
+
+  &[data-sval-fill="inherited"]::after,
+  &[data-sval-fill="inherited"]:is([aria-selected="true"], [data-sval-viewed])::before {
+    /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
+    background: var(--sval-accent-backing);
+  }
 }
 
 /* Not loaded here: less ink, grey favicon. */
@@ -1828,11 +1906,13 @@
 
 .sval-row[data-kind="split"][data-sval-fill]:hover {
   --sval-step: 1;
+  --sval-k-fill: var(--sval-accent-fill);
   background: var(--sval-block);
 }
 
 .sval-row[data-kind="split"][data-sval-fill][data-sval-viewed]:hover {
   --sval-step: var(--sval-selected-block-step);
+  --sval-k-fill: var(--sval-accent-fill-selected);
 }
 
 .sval-row[data-kind="split"].sval-row-dragging {
@@ -2056,6 +2136,11 @@
   --sval-tint-l: 0.215;
   --sval-surface-dark: 1;
   --sval-block-dir: 1;
+}
+
+/* Where a group's gradient runs to (`SvalColor.ownBlock`). */
+:root:dir(rtl) {
+  --sval-inline-end: left;
 }
 
 @media (prefers-color-scheme: light) {
@@ -4021,6 +4106,11 @@ browser[sval-agent-layer] {
     > .sval-row-surface[data-inner] {
       background: transparent;
     }
+
+    /* The selection's text reads on the selection itself. */
+    &[data-sval-backed] > :is(.sval-row-name, .sval-row-count, .sval-row-close, .sval-row-audio, .sval-twisty, .sval-row-folder) {
+      background: transparent;
+    }
   }
 }
 /* stylelint-enable stylelint-plugin-mozilla/use-design-tokens */
@@ -4034,6 +4124,12 @@ browser[sval-agent-layer] {
   .sval-row-base-rail {
     /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
     background: CanvasText;
+  }
+
+  /* A gradient is an image, which the system's colours do not replace. */
+  .sval-row:is([data-sval-fill], [data-sval-nested]),
+  .sval-row-surface {
+    background-image: none;
   }
 
   :is(.sval-row, .sval-switcher, .sval-newtab):hover:not([aria-selected="true"]) {

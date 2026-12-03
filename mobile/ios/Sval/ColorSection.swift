@@ -10,6 +10,7 @@ import UIKit
 /// colour in it comes from the desktop's maths ([`DesktopColor`]).
 struct ColorSection: View {
     @Environment(\.appearance) private var scheme
+    @Environment(AppModel.self) private var model
 
     /// The stored colour: a preset's token, a custom colour's JSON, or nil.
     @Binding var color: String?
@@ -20,6 +21,11 @@ struct ColorSection: View {
     /// The surface a group's blocks step from: its Workspace's window.
     let surface: DesktopColor.Surface
     let sheet: DesktopColor.Sheet
+    /// The Workspace sheet's theme, which a group's preview is drawn in.
+    let theme: Theme
+    /// The name and emoji a group's preview shows.
+    var name = ""
+    var emoji: String?
     /// Called on a colour tap, so the name field gives up the keyboard.
     var onPick: () -> Void = {}
 
@@ -30,6 +36,8 @@ struct ColorSection: View {
     /// The shade Hue, Intensity or Shade last set, and the colour it was
     /// set for: while the colour is that one, its shade is this one.
     @State private var shade: (shade: DesktopColor.Shade, of: DesktopColor.Custom)?
+    /// Which of a group's two colours Hue, Intensity and Shade edit.
+    @State private var well: DesktopColor.GradientEnd = .start
 
     private var dark: Bool { scheme == .dark }
     private var mode: String { dark ? "dark" : "light" }
@@ -235,12 +243,22 @@ struct ColorSection: View {
 
     // MARK: Custom
 
-    /// The custom colour to edit in this appearance: one saved in the other
-    /// appearance starts from how it looks now (`customFrom`).
-    private var editable: DesktopColor.Custom {
-        if let custom, !isWorkspace || custom.mode == mode { return custom }
-        if isWorkspace, let now = DesktopColor.customFrom(custom?.json ?? color ?? "blue", dark: dark) { return now }
+    /// The custom colour whole: a Workspace's in this appearance, and a
+    /// group's at the lightness its block shows, with its second colour.
+    private var whole: DesktopColor.Custom {
+        guard isWorkspace else {
+            if let custom, custom.l != nil { return custom }
+            return Self.groupCustom(from: custom?.json ?? color ?? "blue", on: surface)
+        }
+        if let custom, custom.mode == mode { return custom }
+        if let now = DesktopColor.customFrom(custom?.json ?? color ?? "blue", dark: dark) { return now }
         return custom ?? DesktopColor.Custom(h: 262, c: 0.1)
+    }
+
+    /// The colour Hue, Intensity and Shade edit: a Workspace's, or the
+    /// group's Start or End (`well`).
+    private var editable: DesktopColor.Custom {
+        isWorkspace ? whole : Self.end(well, of: whole)
     }
 
     private func chooseCustom() {
@@ -248,8 +266,15 @@ struct ColorSection: View {
         // Custom starts from the colour on show (`_chooseSwatch`). A
         // Workspace with No color shows Sval's own window; a group with
         // none brings back the custom colour kept, or starts from Blue.
-        let next = isCustom ? editable : !isWorkspace && color == nil ? custom ?? rebased : rebased
+        // A group's custom colour chosen again stays as it is stored: one
+        // the desktop gave a lightness or a second colour keeps them.
+        if isCustom, !isWorkspace {
+            customChosen = true
+            return
+        }
+        let next = isCustom ? editable : !isWorkspace && color == nil ? custom.map { _ in whole } ?? rebased : rebased
         customChosen = true
+        well = .start
         custom = next
         color = next.json
     }
@@ -258,59 +283,158 @@ struct ColorSection: View {
     /// Workspace's from Sval's own window and a group's from Blue (16a,
     /// `rebase`).
     private var rebased: DesktopColor.Custom {
-        guard isWorkspace else { return Self.groupCustom(from: color ?? "blue") }
+        guard isWorkspace else { return Self.groupCustom(from: color ?? "blue", on: surface) }
         return DesktopColor.customFrom(color, dark: dark)
             ?? DesktopColor.Custom(h: 262, c: 0.1, l: 0.4, mode: mode)
     }
 
-    /// A group's custom colour that starts from `stored`: a custom
-    /// colour's hue and chroma, or a preset's block hue and chroma
-    /// (`_groupCustomFrom`).
-    static func groupCustom(from stored: String) -> DesktopColor.Custom {
-        if let custom = DesktopColor.Custom(stored) { return DesktopColor.Custom(h: custom.h, c: custom.c) }
-        guard let members = DesktopColor.group(stored) else { return DesktopColor.Custom(h: 262, c: 0.1) }
-        return DesktopColor.Custom(h: members.h, c: min(members.bc, DesktopColor.chromaMax))
+    /// A group's custom colour that starts from `stored` as its block shows
+    /// on `on`: one of its own lightness as it is, any other at the
+    /// lightness, hue and chroma its block shows (`groupCustomFrom`).
+    static func groupCustom(from stored: String, on: DesktopColor.Surface) -> DesktopColor.Custom {
+        DesktopColor.groupCustomFrom(stored, on: on) ?? DesktopColor.Custom(h: 262, c: 0.1, l: 0.5)
+    }
+
+    /// Start's or End's colour of a group's custom colour `whole`, as Hue,
+    /// Intensity and Shade edit it. End is Start's until there is one.
+    static func end(_ well: DesktopColor.GradientEnd, of whole: DesktopColor.Custom) -> DesktopColor.Custom {
+        if well == .end, let to = whole.to { return DesktopColor.Custom(h: to.h, c: to.c, l: to.l) }
+        return DesktopColor.Custom(h: whole.h, c: whole.c, l: whole.l)
+    }
+
+    /// `whole` with `well`'s colour set to `next`, the other kept.
+    static func setting(_ well: DesktopColor.GradientEnd, to next: DesktopColor.Custom,
+                        in whole: DesktopColor.Custom) -> DesktopColor.Custom {
+        var whole = whole
+        if well == .end, whole.to != nil, let l = next.l {
+            whole.to = DesktopColor.Custom.End(h: next.h, c: next.c, l: l)
+        } else {
+            whole.h = next.h
+            whole.c = next.c
+            whole.l = next.l
+        }
+        return whole
+    }
+
+    /// `whole` with a second colour added, at the hue `draw` places
+    /// (`gradientEnd`), or as it is when it has no lightness to start from.
+    static func addingEnd(to whole: DesktopColor.Custom, draw: Double) -> DesktopColor.Custom {
+        var whole = whole
+        whole.to = DesktopColor.gradientEnd(from: whole, draw: draw)
+        return whole
+    }
+
+    /// The new colour Hue or Intensity gives `current`, rounded as the
+    /// desktop rounds it, at the shade it has (`_setHueChroma`): a
+    /// Workspace's in this appearance, or a group's at a lightness of its
+    /// own. Nil where no lightness at that shade reads.
+    static func moved(_ current: DesktopColor.Custom, h: Double, c: Double, shade place: DesktopColor.Shade?,
+                      mode: String?) -> DesktopColor.Custom? {
+        let h = ((h * 10).rounded() / 10).truncatingRemainder(dividingBy: 360)
+        let c = (min(max(c, 0), DesktopColor.chromaMax) * 1000).rounded() / 1000
+        let place = place ?? DesktopColor.shade(h: current.h, c: current.c, l: current.l ?? 0.5)
+        guard let place, let l = DesktopColor.lightness(h: h, c: c, at: place) else { return nil }
+        return DesktopColor.Custom(h: h, c: c, l: l, mode: mode)
     }
 
     private func set(_ next: DesktopColor.Custom) {
+        let stored = isWorkspace ? next : Self.setting(well, to: next, in: whole)
+        custom = stored
+        color = stored.json
+    }
+
+    private func addEnd() {
+        let next = Self.addingEnd(to: whole, draw: DesktopColor.endDraw())
+        guard next.to != nil else { return }
         custom = next
         color = next.json
+        well = .end
+    }
+
+    /// `whole` with its second colour removed.
+    static func removingEnd(from whole: DesktopColor.Custom) -> DesktopColor.Custom {
+        var whole = whole
+        whole.to = nil
+        return whole
+    }
+
+    private func removeEnd() {
+        let next = Self.removingEnd(from: whole)
+        custom = next
+        color = next.json
+        well = .start
     }
 
     @ViewBuilder private var sliders: some View {
         let current = editable
         let l = current.l ?? 0.5
-        let on: DesktopColor.Surface? = isWorkspace ? nil : surface
+        if !isWorkspace { preview }
         SliderRow(label: "Hue", sheet: sheet,
                   value: current.h / 360,
-                  track: .gradient(DesktopColor.track("hue", h: current.h, c: current.c, l: l, group: on)),
+                  track: .gradient(DesktopColor.track("hue", h: current.h, c: current.c, l: l, group: nil)),
                   accessibilityValue: describe(current),
                   step: 10.0 / 360) { x in
             setHueChroma(h: x * 360, c: current.c, from: current)
         }
         SliderRow(label: "Intensity", sheet: sheet,
                   value: current.c / DesktopColor.chromaMax,
-                  track: .gradient(DesktopColor.track("chroma", h: current.h, c: current.c, l: l, group: on)),
+                  track: .gradient(DesktopColor.track("chroma", h: current.h, c: current.c, l: l, group: nil)),
                   accessibilityValue: "\(Int((current.c / DesktopColor.chromaMax * 100).rounded())) percent",
                   step: 0.1) { x in
             setHueChroma(h: current.h, c: x * DesktopColor.chromaMax, from: current)
         }
-        if isWorkspace { shadeRow(current) }
+        shadeRow(current)
+        if !isWorkspace { gradientRows }
     }
 
-    /// A new hue and chroma for the custom colour, rounded as the desktop
-    /// rounds them, at the shade it has (`_setHueChroma`).
-    private func setHueChroma(h: Double, c: Double, from current: DesktopColor.Custom) {
-        let h = ((h * 10).rounded() / 10).truncatingRemainder(dividingBy: 360)
-        let c = (min(max(c, 0), DesktopColor.chromaMax) * 1000).rounded() / 1000
-        guard isWorkspace else {
-            set(DesktopColor.Custom(h: h, c: c))
-            return
+    /// The group as the Workspace sheet will draw it, in the colour on show.
+    @ViewBuilder private var preview: some View {
+        if let color {
+            GroupPreview(model: model, name: name, emoji: emoji, color: color, theme: theme)
+                .listRowInsets(EdgeInsets(top: 10, leading: 12, bottom: 10, trailing: 12))
         }
-        guard let place = shade(of: current), let l = DesktopColor.lightness(h: h, c: c, at: place) else { return }
-        let next = DesktopColor.Custom(h: h, c: c, l: l, mode: mode)
+    }
+
+    /// Gradient: which of the group's colours Hue, Intensity and Shade
+    /// edit, and the buttons that add its second colour and remove it.
+    @ViewBuilder private var gradientRows: some View {
+        let ended = whole.to != nil
+        HStack(spacing: 0) {
+            Text("Gradient")
+                .foregroundStyle(Color(hex: sheet.cellText))
+                .frame(minWidth: 76, alignment: .leading)
+                .fixedSize()
+                // The picker carries the name.
+                .accessibilityHidden(true)
+            Picker("Gradient", selection: Binding(get: { ended ? well : .start }, set: { well = $0 })) {
+                Text("Start").tag(DesktopColor.GradientEnd.start)
+                if ended { Text("End").tag(DesktopColor.GradientEnd.end) }
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            if !ended {
+                Button(action: addEnd) {
+                    Image(systemName: "plus")
+                }
+                .buttonStyle(.borderless)
+                .accessibilityLabel("Add End Color")
+                .padding(.leading, 12)
+            }
+        }
+        .frame(minHeight: 56)
+        if ended {
+            Button("Remove End Color", systemImage: "minus.circle", action: removeEnd)
+        }
+    }
+
+    /// A new hue and chroma for the custom colour, at the shade it has.
+    private func setHueChroma(h: Double, c: Double, from current: DesktopColor.Custom) {
+        let place = shade.flatMap { $0.of == current ? $0.shade : nil }
+        guard let next = Self.moved(current, h: h, c: c, shade: place, mode: isWorkspace ? mode : nil),
+              let held = place ?? DesktopColor.shade(h: current.h, c: current.c, l: current.l ?? 0.5)
+        else { return }
         set(next)
-        shade = (place, next)
+        shade = (held, next)
     }
 
     /// The custom colour's shade: the one last set while the colour is the
@@ -337,7 +461,7 @@ struct ColorSection: View {
                       accessibilityValue: "\(Int((Double(index) / Double(all.count - 1) * 100).rounded())) percent",
                       step: 0.1) { x in
                 let i = min(all.count - 1, max(0, Int((x * Double(all.count - 1)).rounded())))
-                let next = DesktopColor.Custom(h: current.h, c: current.c, l: all[i], mode: mode)
+                let next = DesktopColor.Custom(h: current.h, c: current.c, l: all[i], mode: isWorkspace ? mode : nil)
                 set(next)
                 let deep = i < bands.deep.count
                 let band = deep ? bands.deep : bands.pale

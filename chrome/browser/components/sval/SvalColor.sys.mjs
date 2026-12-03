@@ -5,8 +5,12 @@
  * Every Workspace and group colour Sval draws, and the text on it (decision
  * 0057). A colour is a preset's name, or a custom one: `{h, c, l, mode}` for
  * a Workspace, an OKLCH hue, chroma and lightness and the appearance it was
- * picked in, and `{h, c}` for a group, whose lightness its window sets. This
- * module is the one place either becomes a colour on screen.
+ * picked in. A group's custom colour is `{h, c, l}`, a block of its own
+ * lightness, the same in both appearances, which may carry `to: {h, c, l}`,
+ * a second colour the block runs to on a diagonal, from its top at the
+ * inline start to its bottom at the inline end. A
+ * group's `{h, c}` has no lightness of its own: its window sets it. This
+ * module is the one place any of them becomes a colour on screen.
  *
  * Text is solved, never chosen: each ink is the colour nearest its surface,
  * in the surface's hue, that meets APCA-W3 0.0.98G-4g and WCAG 2 at once,
@@ -498,12 +502,60 @@ export function colorOf(value, kind) {
     return null;
   }
   if (kind === "group") {
-    return { h, c };
+    return groupColorOf(value);
   }
   if (!isNumberIn(l, 0, 1) || (mode !== "dark" && mode !== "light")) {
     return null;
   }
   return { h, c, l, mode };
+}
+
+/**
+ * A group's custom colour as this build draws it, or null: `{h, c}`, or
+ * `{h, c, l}` with a `to` of the same shape when it has one.
+ *
+ * @param {object} value With a valid `h` and `c`.
+ * @returns {object|null}
+ */
+function groupColorOf(value) {
+  const { h, c, l, to } = value;
+  if (l === undefined) {
+    return { h, c };
+  }
+  const end = v =>
+    v &&
+    typeof v === "object" &&
+    isNumberIn(v.h, 0, 360) &&
+    v.h !== 360 &&
+    isNumberIn(v.c, 0, 0.4) &&
+    isNumberIn(v.l, 0, 1)
+      ? { h: v.h, c: v.c, l: v.l }
+      : null;
+  const start = end(value);
+  if (!start) {
+    return null;
+  }
+  if (to === undefined) {
+    return start;
+  }
+  const last = end(to);
+  return last ? { ...start, to: last } : null;
+}
+
+/**
+ * Whether `color` is a group's colour with a lightness of its own
+ * ({@link colorOf}), which is drawn as itself on any window.
+ *
+ * @param {*} color A filtered group colour.
+ * @returns {boolean}
+ */
+export function hasOwnLightness(color) {
+  return (
+    !!color &&
+    typeof color === "object" &&
+    typeof color.l === "number" &&
+    color.mode === undefined
+  );
 }
 
 /**
@@ -530,7 +582,9 @@ export function sameColor(a, b) {
   if (!a || !b || typeof a !== "object" || typeof b !== "object") {
     return false;
   }
-  return a.h === b.h && a.c === b.c && a.l === b.l && a.mode === b.mode;
+  const same = (x, y) =>
+    x === y || (!!x && !!y && x.h === y.h && x.c === y.c && x.l === y.l);
+  return same(a, b) && a.mode === b.mode && same(a.to, b.to);
 }
 
 /**
@@ -547,7 +601,10 @@ export function colorKey(color) {
   if (typeof color === "string") {
     return color;
   }
-  return [color.h, color.c, color.l, color.mode].join("|");
+  const key = [color.h, color.c, color.l, color.mode].join("|");
+  return color.to
+    ? `${key}>${[color.to.h, color.to.c, color.to.l].join("|")}`
+    : key;
 }
 
 // ------------------------------------------------------------ lightness
@@ -1443,6 +1500,10 @@ const groupInkCache = new Map();
  * @returns {{text: string, muted: string}}
  */
 export function groupInk(color, on, more) {
+  if (hasOwnLightness(color)) {
+    const { text, muted } = ownBlock(color, more);
+    return { text, muted };
+  }
   const key = `${colorKey(color)}|${on.l}|${on.surfaceDark}|${on.dir}|${more}`;
   let ink = groupInkCache.get(key);
   if (ink) {
@@ -1470,6 +1531,262 @@ export function groupInk(color, on, more) {
   };
   groupInkCache.set(key, ink);
   return ink;
+}
+
+// How far a block of its own lightness steps away from its text while
+// hovered and while its row is selected (`sval-panel.css`, tree).
+const OWN_STEP = { hover: 0.03, selected: 0.065 };
+
+/**
+ * A colour in OKLab.
+ *
+ * @param {number[]} rgb Gamma sRGB.
+ * @returns {number[]} `[L, a, b]`.
+ */
+function oklabOf(rgb) {
+  const [L, C, h] = toOklch(rgb);
+  return [L, C * Math.cos(h * DEG), C * Math.sin(h * DEG)];
+}
+
+/**
+ * What a gradient between `stops` shows, interpolated in OKLab as
+ * `linear-gradient(in oklab, ...)` draws it, at five places along it, as
+ * CSS draws each.
+ *
+ * @param {number[][]} stops One colour, or the two ends.
+ * @returns {number[][]}
+ */
+function gradientSamples(stops) {
+  if (stops.length < 2) {
+    return stops;
+  }
+  const [a, b] = stops.map(oklabOf);
+  return [0, 0.25, 0.5, 0.75, 1].map(t => {
+    const [L, A, B] = a.map((v, i) => v + (b[i] - v) * t);
+    return quantize(
+      oklchToLin(L, Math.hypot(A, B), (Math.atan2(B, A) / DEG + 360) % 360).map(
+        gam
+      )
+    );
+  });
+}
+
+/**
+ * The span of every colour in `list`, for the solver.
+ *
+ * @param {number[][]} list
+ * @returns {{w: number[], a: number[]}}
+ */
+function spanOfAll(list) {
+  const ws = list.map(lum);
+  const as = list.map(apcaY);
+  return {
+    w: [Math.min(...ws), Math.max(...ws)],
+    a: [Math.min(...as), Math.max(...as)],
+  };
+}
+
+/**
+ * A group colour of its own lightness as a CSS background: the colour, or
+ * the gradient from its start to its `to`, from the top of the inline start
+ * to the bottom of the inline end (`--sval-inline-end`, which a
+ * right-to-left document sets to `left`).
+ *
+ * @param {number[][]} stops
+ * @returns {string}
+ */
+function ownFill(stops) {
+  return stops.length < 2
+    ? css(stops[0])
+    : `linear-gradient(in oklab to bottom var(--sval-inline-end, right), ${stops.map(s => css(s)).join(", ")})`;
+}
+
+/**
+ * The colour of hue `h` and chroma `c` nearest lightness `L` on which light
+ * or dark text meets `req`, as CSS draws it: rounding to 8 bits a channel
+ * can tip a colour at the edge of the target off it.
+ *
+ * @param {number} L
+ * @param {number} h
+ * @param {number} c
+ * @param {{w: number, lc: number}} req
+ * @returns {number[]}
+ */
+function readableNear(L, h, c, req) {
+  const at = l => quantize(oklch(l, c, h));
+  for (let d = 0; d <= 1; d += 0.005) {
+    for (const l of [L - d, L + d]) {
+      if (l >= 0 && l <= 1 && anySide(solid(at(l)), req)) {
+        return at(l);
+      }
+    }
+  }
+  return at(L);
+}
+
+const ownCache = new Map();
+
+/**
+ * A group's block of its own lightness ({@link hasOwnLightness}), drawn the
+ * same on every window, and the text on it.
+ *
+ * Hover and a selected row step its lightness away from its text, and a
+ * selected row deepens its chroma, as a preset's block does; a step that
+ * would leave 0..1 goes toward the text instead. Its text takes the side
+ * whose purest ink meets the body target over everything the block shows:
+ * each end, the gradient between, at rest, hovered and selected. Where
+ * neither side does, the block is `backed`: its text and the marks drawn in
+ * it sit on a solid backing, the start colour at the nearest lightness body
+ * text meets its target on, with the text solved there.
+ *
+ * @param {{h: number, c: number, l: number, to?: object}} color
+ * @param {boolean} more
+ * @returns {{side: string, backed: boolean, rest: string, hover: string,
+ *   selected: string, text: string, muted: string, mark: string,
+ *   backing: string|null, face: number[], l: number}} The fills as CSS
+ *   backgrounds; `mark` the rail's and folder's ink; `face` the one colour
+ *   that stands for the block where only one can, such as a dialog's card;
+ *   `l` the lightness a group nested in it steps from.
+ */
+export function ownBlock(color, more) {
+  const key = `${colorKey(color)}|${more}`;
+  let block = ownCache.get(key);
+  if (block) {
+    return block;
+  }
+  const R = requirements(more);
+  const ends = color.to ? [color, color.to] : [color];
+  const shown = (side, step, scale) =>
+    ends.map(({ h, c, l }) => {
+      const away = side === "dark" ? 1 : -1;
+      let L = l + away * step;
+      if (L < 0 || L > 1) {
+        L = l - away * step;
+      }
+      return quantize(oklch(L, c * scale, h));
+    });
+  const tried = ["dark", "light"].map(side => {
+    const states = {
+      rest: shown(side, 0, 1),
+      hover: shown(side, OWN_STEP.hover, 1),
+      selected: shown(side, OWN_STEP.selected, SELECTED_CHROMA),
+    };
+    const S = spanOfAll(Object.values(states).flatMap(gradientSamples));
+    const ink = side === "light" ? WHITE : BLACK;
+    return { side, states, S, ok: meets(ink, S, R.body) };
+  });
+  const [dark, light] = tried;
+  let pick;
+  if (dark.ok !== light.ok) {
+    pick = dark.ok ? dark : light;
+  } else {
+    pick =
+      scoreOf(WHITE, light.S).lc >= scoreOf(BLACK, dark.S).lc ? light : dark;
+  }
+  const { h, c } = color;
+  const markC = Math.min(0.2, c * 1.5);
+  let backing = null;
+  let S = pick.S;
+  let side = pick.side;
+  if (!pick.ok) {
+    backing = readableNear(color.l, h, c, R.body);
+    S = solid(backing);
+    side = sideFor(S, R.body);
+  }
+  const restLs = pick.states.rest.map(rgb => toOklch(rgb)[0]);
+  block = {
+    side: pick.side,
+    backed: !pick.ok,
+    rest: ownFill(pick.states.rest),
+    hover: ownFill(pick.states.hover),
+    selected: ownFill(pick.states.selected),
+    text: css(solveInk(h, Math.min(c, 0.02), S, R.body, side)),
+    muted: css(solveInk(h, Math.min(c, 0.05), S, R.muted, side)),
+    mark: css(solveInk(h, markC, S, R.line, side)),
+    backing: backing && css(backing),
+    face: backing ?? pick.states.rest[0],
+    l: restLs.reduce((a, b) => a + b, 0) / restLs.length,
+  };
+  ownCache.set(key, block);
+  return block;
+}
+
+/**
+ * The window a group nested `level` cards deep in a block of its own
+ * lightness sits on, as {@link groupBlock} takes one: the block's lightness
+ * and its text's side, a plain step further for each card between.
+ *
+ * @param {object} color A group colour of its own lightness.
+ * @param {boolean} more
+ * @param {number} [level] 1 for a card drawn on the block itself.
+ * @returns {{l: number, surfaceDark: boolean, dir: number}}
+ */
+export function ownSurface(color, more, level = 1) {
+  const { l, side } = ownBlock(color, more);
+  const surfaceDark = side === "light";
+  // A dark window too light for its blocks to step lighter under light
+  // text steps them darker, as `windowLook` sets it.
+  const dir = surfaceDark && l > 0.42 ? -1 : 1;
+  const step = surfaceDark ? dir * 0.085 : -0.075;
+  return {
+    l: round(Math.min(1, Math.max(0, l + (level - 1) * step)), 4),
+    surfaceDark,
+    dir,
+  };
+}
+
+/**
+ * A group's custom colour that starts from `color`, as its block shows on
+ * window `on`: a colour of its own lightness as it is, and any other at
+ * the lightness, hue and chroma its block shows. No colour starts from a
+ * grey at hue `hue`.
+ *
+ * @param {string|object|null} color A filtered group colour.
+ * @param {{l: number, surfaceDark: boolean, dir: number}} on
+ * @param {boolean} more
+ * @param {number} [hue]
+ * @returns {{h: number, c: number, l: number, to?: object}}
+ */
+export function groupCustomFrom(color, on, more, hue = 262) {
+  if (hasOwnLightness(color)) {
+    const { h, c, l, to } = color;
+    return to ? { h, c, l, to: { ...to } } : { h, c, l };
+  }
+  const from = (color && typeof color === "object" ? color.h : null) ?? hue;
+  const block = groupBlock(color ?? { h: from, c: 0 }, on, 1, { more });
+  const [L, C, H] = toOklch(block);
+  return {
+    h: round((C < 0.004 ? from : H) % 360, 1) % 360,
+    c: round(Math.min(C, CHROMA_MAX), 3),
+    l: round(L, 3),
+  };
+}
+
+// How far round the wheel from Start's hue an added End's hue starts, in
+// degrees either way, so the two ends read as two colours.
+const END_HUE_GAP = 60;
+
+// A Start this close to grey shows the same at every hue, so an added End
+// takes `END_CHROMA` to differ from it.
+const GREY_CHROMA = 0.04;
+const END_CHROMA = 0.12;
+
+/**
+ * The end colour a group's gradient takes when it is added to `start`: a
+ * hue at least `END_HUE_GAP` degrees round the wheel from its own, at its
+ * lightness, and at its chroma, or `END_CHROMA` for a grey, or the most
+ * the sRGB gamut holds at that hue and lightness when that is less.
+ *
+ * @param {{h: number, c: number, l: number}} start
+ * @param {number} draw In [0, 1): where in the arc it may take the hue
+ *   falls.
+ * @returns {{h: number, c: number, l: number}}
+ */
+export function gradientEnd({ h, c, l }, draw) {
+  const arc = 360 - 2 * END_HUE_GAP;
+  const hue = round((h + END_HUE_GAP + draw * arc) % 360, 1) % 360;
+  const chroma = c < GREY_CHROMA ? END_CHROMA : c;
+  return { h: hue, c: round(Math.min(chroma, maxChroma(l, hue)), 3), l };
 }
 
 /**
@@ -1529,8 +1846,10 @@ const chipCache = new Map();
 
 /**
  * A colour as a chip or swatch that stands for its Workspace or group, such
- * as the Launcher's and Ctrl+Tab's: the fill a Workspace's window has, or
- * for a group's custom hue and chroma a fill as deep or pale as the presets'
+ * as the Launcher's and Ctrl+Tab's: the fill a Workspace's window has, a
+ * group's block of its own lightness as one colour, its start or its
+ * backing ({@link ownBlock}'s `face`), or for a
+ * group's custom hue and chroma a fill as deep or pale as the presets'
  * windows, with the text solved on it.
  *
  * @param {string|object} color A filtered Workspace or group colour.
@@ -1546,7 +1865,9 @@ export function chipOf(color, { scheme, more = false }) {
     return chip;
   }
   let fill;
-  if (isPreset(color) || "l" in color) {
+  if (hasOwnLightness(color)) {
+    fill = ownBlock(color, more).face;
+  } else if (isPreset(color) || "l" in color) {
     fill = windowTint(color, scheme, more);
   } else {
     const L = scheme === "dark" ? 0.34 : 0.92;
@@ -1578,7 +1899,8 @@ export function markOf(color) {
 
 /**
  * The colour a choice shows as a dot or swatch: a Workspace's window, or a
- * group's block on the window given.
+ * group's block on the window given, a gradient for a group whose colour
+ * runs to a second one.
  *
  * @param {string|object} color
  * @param {"workspace"|"group"} kind
@@ -1587,11 +1909,14 @@ export function markOf(color) {
  * @param {boolean} [context.more]
  * @param {{l: number, surfaceDark: boolean, dir: number}} [context.on] The
  *   window a group's block sits on; the untinted one when absent.
- * @returns {string} a CSS colour.
+ * @returns {string} a CSS colour, or a CSS gradient.
  */
 export function swatchOf(color, kind, { scheme, more = false, on }) {
   if (kind === "workspace") {
     return css(windowTint(color, scheme, more));
+  }
+  if (hasOwnLightness(color)) {
+    return ownBlock(color, more).rest;
   }
   return css(groupBlock(color, on ?? untintedSurface(scheme), 1, { more }));
 }
@@ -1657,12 +1982,15 @@ export const SvalColor = Object.freeze({
   css,
   customFrom,
   fillOver,
+  gradientEnd,
   groupBlock,
   groupBoundProperties,
   groupBounds,
+  groupCustomFrom,
   groupInk,
   groupMembers,
   groupProperties,
+  hasOwnLightness,
   isDarkSurface,
   isPreset,
   markOf,
@@ -1673,6 +2001,8 @@ export const SvalColor = Object.freeze({
   seeThroughMaterial,
   nearestIndex,
   oklch,
+  ownBlock,
+  ownSurface,
   presetVersion,
   requirements,
   round,

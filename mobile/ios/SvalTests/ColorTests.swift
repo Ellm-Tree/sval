@@ -75,17 +75,27 @@ final class ColorTests: XCTestCase {
         }
     }
 
-    /// A group's Custom starts from the preset chosen: its block's hue and
-    /// chroma, for every preset, as the desktop's picker starts it.
+    /// A group's Custom starts from the preset chosen as its block shows:
+    /// the block's own colour, at its lightness, for every preset, as the
+    /// desktop's picker starts it.
     func testGroupCustomStartsFromThePreset() throws {
-        for preset in TintPreset.allCases {
-            let members = try XCTUnwrap(DesktopColor.group(preset.rawValue))
-            let custom = ColorSection.groupCustom(from: preset.rawValue)
-            XCTAssertEqual(custom.h, members.h, "\(preset)")
-            XCTAssertEqual(custom.c, min(members.bc, DesktopColor.chromaMax), "\(preset)")
-            XCTAssertNil(custom.l)
+        for dark in [false, true] {
+            let on = DesktopColor.surface(ofWorkspace: nil, dark: dark)
+            for preset in TintPreset.allCases {
+                let custom = ColorSection.groupCustom(from: preset.rawValue, on: on)
+                XCTAssertNotNil(custom.l, "\(preset)")
+                let shown = try XCTUnwrap(DesktopColor.ownBlock(custom.json)?.rest.first)
+                let block = GroupBlock.fill(try XCTUnwrap(WorkspaceTint(rawValue: preset.rawValue)), dark: dark,
+                                            surface: on.l, blockDir: on.dir)[0]
+                for shift in [16, 8, 0] as [UInt32] {
+                    let a = Int((shown >> shift) & 0xFF), b = Int((block >> shift) & 0xFF)
+                    XCTAssertLessThanOrEqual(abs(a - b), 3, "\(preset), dark \(dark): the block's colour")
+                }
+            }
+            let stepped = ColorSection.groupCustom(from: groupCustom, on: on)
+            XCTAssertNotNil(stepped.l, "a colour that steps from its window takes the lightness it shows")
+            XCTAssertNil(stepped.mode)
         }
-        XCTAssertEqual(ColorSection.groupCustom(from: groupCustom), DesktopColor.Custom(h: 145, c: 0.1))
     }
 
     /// Hue keeps a Workspace colour's shade: its band, so the text keeps

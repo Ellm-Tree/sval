@@ -476,7 +476,8 @@ add_task(async function cancelling_creates_nothing() {
 /**
  * "New group" opens the same dialog, titled for a group: a name, the same
  * colour swatches and the same emoji picker. Its emoji starts empty, and its
- * colour does not tint the dialog, because a group does not tint its window.
+ * colour does not tint the dialog, because a group does not tint its window:
+ * the dialog's sample shows the group's block.
  */
 add_task(async function new_group_has_the_colour_and_emoji_pickers() {
   await withFreshPanel();
@@ -502,6 +503,7 @@ add_task(async function new_group_has_the_colour_and_emoji_pickers() {
   const card = () =>
     doc.defaultView.getComputedStyle(doc.querySelector("sval-dialog"))
       .backgroundColor;
+  const untinted = card();
   typeName(doc, "Recipes");
   clickSwatch(doc, "orange");
   // A group's swatch is its block on this window, as its row draws it.
@@ -513,10 +515,18 @@ add_task(async function new_group_has_the_colour_and_emoji_pickers() {
     probe.remove();
     return value;
   };
+  Assert.equal(card(), untinted, "the dialog keeps the window's look");
+  const sample = doc.querySelector(".sval-cp-sample .sval-row");
+  Assert.ok(
+    sample.hasAttribute("data-sval-fill"),
+    "and its sample draws the group's block"
+  );
   Assert.equal(
-    card(),
-    painted(palette.orange.block),
-    "the dialog wears the block the group will have"
+    InspectorUtils.colorToRGBA(
+      doc.defaultView.getComputedStyle(sample).backgroundColor
+    ).a,
+    1,
+    "solid"
   );
   for (const token of COLOR_TOKENS) {
     Assert.equal(

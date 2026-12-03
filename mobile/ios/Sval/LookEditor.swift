@@ -138,7 +138,8 @@ struct LookEditor: View {
                 }
                 .listRowBackground(look.field)
                 ColorSection(color: $color, custom: $custom, isWorkspace: isWorkspace, surface: surface,
-                             sheet: sheet) { nameFocused = false }
+                             sheet: sheet, theme: Theme(scheme, tint: workspaceColor), name: name,
+                             emoji: emoji.isEmpty ? nil : emoji) { nameFocused = false }
                 if let editing, isWorkspace {
                     Section {
                         Button("Delete This Workspace…", systemImage: "trash", role: .destructive) {
