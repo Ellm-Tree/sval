@@ -549,13 +549,37 @@ fn answers_initialize_itself_and_a_call_fails_with_sval_not_running_when_there_i
     assert_eq!(lines[2]["result"], json!({ "tools": [] }));
 }
 
+/// A port nothing listens on, for as long as this lives, so a connection to
+/// it is refused: one end of a connection holds it.
+///
+/// A port bound and let go at once is no such port. The tests run in
+/// parallel, and the next `TcpListener::bind("127.0.0.1:0")` can be given
+/// it, so a bridge that tries the dead port reaches another test's Sval.
+/// That Sval answers with its own token's proof, the bridge drops it as an
+/// impostor, and the test that owns it never sees its agent arrive. A socket
+/// bound and never listening would hold the port too, but macOS drops a
+/// connection to it unanswered, where a closed Sval's port refuses one.
+struct DeadPort {
+    port: u16,
+    _held: [std::net::TcpStream; 2],
+}
+
+impl DeadPort {
+    fn new() -> DeadPort {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let near = std::net::TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+        let (far, _) = listener.accept().unwrap();
+        DeadPort {
+            port: near.local_addr().unwrap().port(),
+            _held: [near, far],
+        }
+    }
+}
+
 #[test]
 fn a_call_fails_with_sval_not_running_when_the_port_file_is_stale() {
-    let port = {
-        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-        listener.local_addr().unwrap().port()
-    };
-    let profile = profile_with_port(port);
+    let dead = DeadPort::new();
+    let profile = profile_with_port(dead.port);
     let out = Captured::default();
     run(
         Cursor::new(format!("{INIT}\n{CALL}\n")),
@@ -1106,12 +1130,8 @@ fn survives_a_sval_restart_and_reconnects_to_the_new_port_file_without_pairing_a
     // token is what tells the bridge to announce it, which it does only once
     // it has seen the old connection close.
     first.quit();
-    let dead_port = TcpListener::bind("127.0.0.1:0")
-        .unwrap()
-        .local_addr()
-        .unwrap()
-        .port();
-    write_port_file(&profile, dead_port, TOKEN_LEFT);
+    let dead = DeadPort::new();
+    write_port_file(&profile, dead.port, TOKEN_LEFT);
     wait_for(&out, &mut seen, is_list_changed);
     writeln!(agent, "{CALL}").unwrap();
     assert_tool_error(
