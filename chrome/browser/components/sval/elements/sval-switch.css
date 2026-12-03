@@ -74,7 +74,6 @@
   box-shadow: var(--sval-field-switch-ring, none);
   color: var(--sval-field-ink, var(--sval-ink));
   accent-color: var(--sval-field-accent, var(--sval-action));
-  cursor: pointer;
   outline: none;
   transition: background-color var(--sval-dur) var(--sval-ease);
 

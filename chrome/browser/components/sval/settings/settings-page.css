@@ -164,7 +164,6 @@ p {
   appearance: none;
   border: none;
   background: none;
-  cursor: pointer;
 }
 
 /* The user's card at the foot of the nav. Its padding holds the card's
@@ -184,7 +183,6 @@ p {
   border: 0;
   border-radius: 0;
   background: none;
-  cursor: pointer;
   overflow: clip;
 
   &[hidden] {

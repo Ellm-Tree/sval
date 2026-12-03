@@ -153,7 +153,6 @@ html[data-sized] {
     min-height: 0;
     margin: 0;
     font-family: var(--sval-font);
-    cursor: pointer;
   }
 
   :focus-visible {
@@ -285,7 +284,6 @@ html[data-sized] {
   align-items: center;
   gap: 12px;
   min-width: 0;
-  cursor: pointer;
 
   [data-problem] > .sval-im-source-head > & {
     cursor: default;
@@ -698,7 +696,6 @@ html[data-sized] {
   gap: 6px;
   color: var(--text-body);
   font-size: 14px;
-  cursor: pointer;
 
   .sval-im-details > & {
     gap: 8px;
@@ -1037,7 +1034,6 @@ html[data-sized] {
     background: transparent;
     color: var(--text-strong);
     font: 600 13px var(--sval-font);
-    cursor: pointer;
 
     &:hover:not(:disabled) {
       background: var(--surface-card-hover);

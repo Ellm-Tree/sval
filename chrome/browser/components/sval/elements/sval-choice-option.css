@@ -99,7 +99,6 @@
   gap: var(--sval-choice-option-gap, 8px);
   min-width: 0;
   box-sizing: border-box;
-  cursor: pointer;
 }
 
 .words {
@@ -149,7 +148,6 @@
   border: var(--sval-choice-mark-border-width, 1.5px) solid var(--sval-choice-mark-border, var(--sval-ink-muted));
   border-radius: 50%;
   background: var(--sval-choice-mark-fill, transparent);
-  cursor: pointer;
   outline: none;
 
   &:checked {

@@ -97,7 +97,6 @@ button {
   font-size: var(--sval-button-font-size, 14px);
   font-weight: var(--sval-button-font-weight, 600);
   line-height: var(--sval-button-line-height, inherit);
-  cursor: pointer;
   transition: var(--sval-button-transition, background-color var(--sval-dur) var(--sval-ease), border-color var(--sval-dur) var(--sval-ease));
 }
 

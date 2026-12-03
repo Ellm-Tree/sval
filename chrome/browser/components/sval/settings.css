@@ -1054,7 +1054,6 @@ sval-choice {
   font: inherit;
   font-size: var(--settings-text-size);
   text-align: start;
-  cursor: pointer;
   transition:
     border-color var(--sval-dur) var(--sval-ease),
     background-color var(--sval-dur) var(--sval-ease);
@@ -1097,7 +1096,6 @@ sval-choice {
   align-items: center;
   justify-content: space-between;
   gap: var(--space-large);
-  cursor: pointer;
 }
 
 /* Agents: the status line, the paired agents, and the open agent's
@@ -2505,7 +2503,6 @@ sval-permission-default {
   gap: var(--space-small);
   color: var(--sval-ink);
   font-size: 14px;
-  cursor: pointer;
 }
 
 .sval-im-emoji {
@@ -2918,10 +2915,6 @@ dialog.sval-confirm[data-state="forget"] > sval-dialog {
 
 .sval-glyph-media {
   --sval-glyph-icon: var(--sval-icon-media);
-}
-
-.sval-extension {
-  cursor: pointer;
 }
 
 .sval-extension-tile > img {

@@ -131,7 +131,6 @@
   background: url("chrome://global/skin/icons/close.svg") center / 14px no-repeat;
   -moz-context-properties: fill;
   fill: var(--sval-dl-muted);
-  cursor: pointer;
 
   &:hover {
     background-color: var(--sval-dl-hover);
@@ -290,7 +289,6 @@
   font: inherit;
   font-size: 13px;
   font-weight: 600;
-  cursor: pointer;
 
   &[hidden] {
     display: none;

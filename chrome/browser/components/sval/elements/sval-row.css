@@ -61,10 +61,6 @@
   padding-inline-start: calc(var(--sval-row-padding-inline, 0px) + var(--sval-row-indent, 0px));
 }
 
-:host([clickable]) #row {
-  cursor: pointer;
-}
-
 :host([clickable]:hover) #row {
   background: var(--sval-row-hover-fill, var(--sval-card-hover));
 }

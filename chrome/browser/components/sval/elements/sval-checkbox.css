@@ -52,7 +52,6 @@
   background: var(--sval-field-check-fill, var(--sval-field-fill, var(--sval-card)));
   color: var(--sval-field-ink, var(--sval-ink));
   accent-color: var(--sval-field-accent, var(--sval-action));
-  cursor: pointer;
   outline: none;
 
   &:hover:not(:disabled, :checked, :indeterminate) {

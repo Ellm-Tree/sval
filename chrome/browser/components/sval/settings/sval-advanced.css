@@ -19,7 +19,6 @@ summary {
   color: var(--sval-ink);
   font-size: var(--settings-text-size);
   font-weight: 600;
-  cursor: pointer;
   list-style: none;
 
   &::-webkit-details-marker {

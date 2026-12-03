@@ -437,7 +437,6 @@ main {
   color: var(--action-primary-text);
   display: grid;
   place-items: center;
-  cursor: pointer;
   transition: background-color var(--dur-fast) var(--ease-orbit);
 }
 
@@ -786,7 +785,6 @@ main {
   color: var(--text-body);
   font: inherit;
   text-decoration: none;
-  cursor: pointer;
 }
 
 .fav-well {
@@ -971,7 +969,6 @@ main {
   border-radius: var(--radius-pill);
   background: transparent;
   color: inherit;
-  cursor: pointer;
 }
 
 .fav-back svg {
@@ -1002,7 +999,6 @@ main {
   background: transparent;
   color: var(--text-strong);
   font: 500 14px / 1 var(--sval-font);
-  cursor: pointer;
 }
 
 .fav-open-all:hover {
@@ -1082,10 +1078,6 @@ main {
   gap: 8px;
   color: var(--home-ink-muted);
   font: 500 14px / 1 var(--sval-font);
-}
-
-.fav-switch label {
-  cursor: pointer;
 }
 
 /* The off track's edge is the knob's colour, so the control's bounds show

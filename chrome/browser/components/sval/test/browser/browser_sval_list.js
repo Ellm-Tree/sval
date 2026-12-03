@@ -127,7 +127,11 @@ add_task(async function a_rows_look_comes_from_its_tokens() {
   Assert.equal(cs(box(rows[0])).borderTopWidth, "1px", "a divider on top");
   Assert.equal(cs(box(rows[0])).borderTopColor, "rgb(10, 20, 30)");
   Assert.equal(cs(box(rows[0])).borderBottomWidth, "0px", "and none below");
-  Assert.equal(cs(box(rows[0])).cursor, "pointer", "a clickable row");
+  Assert.equal(
+    cs(box(rows[0])).cursor,
+    "auto",
+    "a clickable row keeps the arrow"
+  );
 
   InspectorUtils.addPseudoClassLock(rows[0], ":hover");
   Assert.equal(cs(box(rows[0])).backgroundColor, "rgb(1, 2, 3)", "hovered");

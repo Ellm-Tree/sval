@@ -412,7 +412,6 @@
 .sval-cp-slider {
   position: relative;
   height: 24px;
-  cursor: pointer;
   touch-action: none;
   outline: none;
 }
