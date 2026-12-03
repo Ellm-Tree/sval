@@ -16,6 +16,7 @@ final class LaunchBlockingTests: XCTestCase {
     private let inputs = BlockerInputs(settings: [:])
 
     override func setUp() async throws {
+        await GPUProcessHold.start()
         directory = try temporaryDirectory(self)
         stores = try temporaryDirectory(self)
         let suite = "launch-blocking-\(UUID().uuidString)"

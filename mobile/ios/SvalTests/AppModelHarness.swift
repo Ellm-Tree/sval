@@ -193,6 +193,7 @@ class AppModelTestCase: XCTestCase {
 
     override func setUp() async throws {
         _ = StallWatch.started
+        await GPUProcessHold.start()
         savedDefaults = UserDefaults.standard.persistentDomain(forName: domain)
         UserDefaults.standard.removePersistentDomain(forName: domain)
         let harness = try AppHarness(self)
