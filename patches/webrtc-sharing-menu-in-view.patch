@@ -1,0 +1,59 @@
+Sval: the menu of tabs sharing devices is in View
+
+Firefox puts the menu of tabs using a camera, microphone or screen in
+Tools on macOS and in the menu bar before Help elsewhere. Sval has one
+place for it on every platform: at the end of View, below a separator.
+Sval's View handler (SvalHeader's onViewMenuShowing) hides any
+separator with nothing visible after it, so the separator needs no
+state of its own.
+
+diff --git a/browser/modules/webrtcUI.sys.mjs b/browser/modules/webrtcUI.sys.mjs
+--- a/browser/modules/webrtcUI.sys.mjs
++++ b/browser/modules/webrtcUI.sys.mjs
+@@ -819,12 +819,6 @@
+         let existingMenu = doc.getElementById("tabSharingMenu");
+         if (existingMenu) {
+           existingMenu.hidden = true;
+-        }
+-        if (AppConstants.platform == "macosx") {
+-          let separator = doc.getElementById("tabSharingSeparator");
+-          if (separator) {
+-            separator.hidden = true;
+-          }
+         }
+       }
+     }
+@@ -1080,28 +1074,18 @@
+     menu.id = "tabSharingMenu";
+     document.l10n.setAttributes(menu, "webrtc-sharing-menu");
+ 
+-    let container, insertionPoint;
+-    if (AppConstants.platform == "macosx") {
+-      container = document.getElementById("menu_ToolsPopup");
+-      insertionPoint = document.getElementById("devToolsSeparator");
+-      let separator = document.createXULElement("menuseparator");
+-      separator.id = "tabSharingSeparator";
+-      container.insertBefore(separator, insertionPoint);
+-    } else {
+-      container = document.getElementById("main-menubar");
+-      insertionPoint = document.getElementById("helpMenu");
+-    }
++    let container = document.getElementById("menu_viewPopup");
++    let separator = document.createXULElement("menuseparator");
++    separator.id = "tabSharingSeparator";
++    container.appendChild(separator);
+     let popup = document.createXULElement("menupopup");
+     popup.id = "tabSharingMenuPopup";
+     popup.addEventListener("popupshowing", onTabSharingMenuPopupShowing);
+     popup.addEventListener("popuphiding", onTabSharingMenuPopupHiding);
+     menu.appendChild(popup);
+-    container.insertBefore(menu, insertionPoint);
++    container.appendChild(menu);
+   } else {
+     menu.hidden = false;
+-    if (AppConstants.platform == "macosx") {
+-      document.getElementById("tabSharingSeparator").hidden = false;
+-    }
+   }
+ }
+ 

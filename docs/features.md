@@ -413,7 +413,9 @@ do.
 - **Camera and microphone.** When a site asks for your camera or microphone,
   choose Allow, Always allow, or Block. While a site uses them you can mute
   either one from the address bar or the site settings menu and unmute it
-  without the site asking again.
+  without the site asking again. While any tab uses your camera, microphone,
+  or screen, View › Tabs sharing devices lists those tabs, and choosing one
+  takes you to it.
 - **Video and audio per site.** Choose Always allow, Ask first, or Always deny
   for every site or for a single site. Ask first plays nothing until you allow
   it or press a video's play button.

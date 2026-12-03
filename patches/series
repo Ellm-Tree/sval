@@ -513,3 +513,4 @@ package-linux-icons.patch
 confirmation-hint-leaves-keys.patch
 remove-firefox-results-view.patch
 remove-firefox-results-view.delete
+webrtc-sharing-menu-in-view.patch

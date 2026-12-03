@@ -722,7 +722,7 @@ add_task(async function a_device_in_use_shows_in_the_pill() {
 });
 
 /**
- * The sharing indicator, and on macOS the menu bar's sharing menu, bring a
+ * The sharing indicator, and View's menu of tabs sharing devices, bring a
  * capturing tab forward with its site menu open (`webrtcUI.showSharingDoorhanger`).
  * Firefox's permission panel would open at an anchor Sval hides.
  */

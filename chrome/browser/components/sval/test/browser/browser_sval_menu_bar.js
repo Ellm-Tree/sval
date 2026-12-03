@@ -374,3 +374,45 @@ add_task(async function tab_takes_a_screenshot() {
   Assert.ok(item.hidden, "the item hides where screenshots are turned off");
   await SpecialPowers.popPrefEnv();
 });
+
+/**
+ * The tabs using a camera, microphone or screen are listed in View on every
+ * platform (`webrtcUI.updateGlobalIndicator`), under a line that shows only
+ * with them.
+ */
+add_task(async function view_lists_the_tabs_sharing_devices() {
+  const { webrtcUI } = ChromeUtils.importESModule(
+    "resource:///modules/webrtcUI.sys.mjs"
+  );
+  const { onViewMenuShowing } = ChromeUtils.importESModule(
+    "moz-src:///browser/components/sval/SvalHeader.sys.mjs"
+  );
+  const view = document.getElementById("menu_viewPopup");
+  // As webrtcUI records a tab capturing its microphone.
+  const browser = gBrowser.selectedBrowser;
+  webrtcUI.perTabIndicators.set(browser, { showMicrophoneIndicator: true });
+  try {
+    webrtcUI.updateGlobalIndicator();
+    const menu = document.getElementById("tabSharingMenu");
+    Assert.equal(menu.parentNode, view, "the menu is in View");
+    onViewMenuShowing({ target: view });
+    Assert.ok(!menu.hidden, "it shows while a tab shares");
+    Assert.ok(
+      !menu.previousElementSibling.hidden,
+      "a line sets it apart from View's own items"
+    );
+  } finally {
+    webrtcUI.perTabIndicators.delete(browser);
+    webrtcUI.updateGlobalIndicator();
+  }
+  onViewMenuShowing({ target: view });
+  Assert.ok(
+    document.getElementById("tabSharingMenu").hidden,
+    "it goes once nothing shares"
+  );
+  Assert.equal(
+    [...view.children].findLast(child => !child.hidden).localName,
+    "menuitem",
+    "View ends on an item"
+  );
+});
