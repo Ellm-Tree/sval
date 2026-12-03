@@ -421,31 +421,45 @@ async function recentSearchesInSettings(on) {
  * Recent searches section.
  */
 add_task(async function the_recent_searches_switch_shows_and_hides_them() {
-  registerCleanupFunction(() =>
+  atTaskEnd(() =>
     Services.prefs.clearUserPref("browser.urlbar.suggest.recentsearches")
   );
   await onlyThisTab();
+  // A frequent site, so the list has a row with the searches turned off:
+  // with no row at all the address bar's view stays closed.
+  const sites = await visitSites(1);
   await searchedFor(["sval switch search 0", "sval switch search 1"]);
-  const searchRows = rows =>
-    rows.filter(r => r.providerName === "UrlbarProviderRecentSearches");
+  // Recent tabs may list the Settings tab the switch is turned in, which
+  // this window showed; the task reads the other groups.
+  const listed = rows =>
+    rows
+      .filter(r => r.providerName !== "SvalLauncherTabs")
+      .map(r => [r.providerName, r.url ?? r.suggestion, r.heading]);
 
   await recentSearchesInSettings(false);
   Assert.deepEqual(
-    searchRows(await emptyQueryRows()),
-    [],
-    "turned off, the Launcher lists no recent search"
+    listed(await emptyQueryRows()),
+    [["UrlbarProviderTopSites", sites[0], FREQUENT_HEADING]],
+    "turned off, the Launcher lists the frequent site and no recent search"
   );
   await closeUrlbarWithItems();
 
   await recentSearchesInSettings(true);
-  const shown = searchRows(await emptyQueryRows());
   Assert.deepEqual(
-    shown.map(r => r.suggestion),
-    ["sval switch search 0", "sval switch search 1"],
-    "turned on, it lists the searches"
+    listed(await emptyQueryRows()),
+    [
+      ["UrlbarProviderTopSites", sites[0], FREQUENT_HEADING],
+      [
+        "UrlbarProviderRecentSearches",
+        "sval switch search 0",
+        SEARCHES_HEADING,
+      ],
+      ["UrlbarProviderRecentSearches", "sval switch search 1", null],
+    ],
+    "turned on, it lists the searches under Recent searches"
   );
-  Assert.equal(shown[0].heading, SEARCHES_HEADING, "under Recent searches");
   await closeUrlbarWithItems();
+  await PlacesUtils.history.clear();
 });
 
 add_task(async function the_home_field_lists_the_same_groups() {
