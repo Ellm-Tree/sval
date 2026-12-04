@@ -873,6 +873,15 @@ async function noOtherBrowsers() {
    * sends a move that hovers something again. The event is the widget's
    * own: the system's cursor stays where it is, and no window is raised,
    * moved or focused.
+   *
+   * Gecko skips an exit that does not match the last move it saw: one from
+   * another top-level widget (`EventStateManager::GenerateMouseEnterExit`),
+   * or one with no element the pointer last entered (`NotifyMouseOut`). On
+   * Linux, after a file's alert window has closed over the pointer, the
+   * window can hover its page's `<browser>` that way and keep it through
+   * every exit. A move to the centre of the element it still hovers makes
+   * this window, and what lies there, the last the pointer entered, and a
+   * second exit takes the hover away.
    */
   async function parkPointer() {
     for (const win of browserWindows()) {
@@ -880,6 +889,12 @@ async function noOtherBrowsers() {
         continue;
       }
       EventUtils.synthesizeMouseAtPoint(0, 0, { type: "mousecancel" }, win);
+      const kept = [...win.document.querySelectorAll(":hover")].at(-1);
+      const box = kept?.getBoundingClientRect();
+      if (box?.width && box.height) {
+        EventUtils.synthesizeMouseAtCenter(kept, { type: "mousemove" }, win);
+        EventUtils.synthesizeMouseAtPoint(0, 0, { type: "mousecancel" }, win);
+      }
       await TestUtils.waitForCondition(
         () =>
           [...documentsIn(win.document)].every(
