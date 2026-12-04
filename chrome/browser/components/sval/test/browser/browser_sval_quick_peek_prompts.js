@@ -5,6 +5,7 @@
 
 /* import-globals-from ../../sval-panel.js */
 /* import-globals-from head.js */
+/* import-globals-from sval_extension_notices_helpers.js */
 
 /**
  * A page in a Quick Peek asks the user as a page in a tab does: its prompt, such as
@@ -24,6 +25,11 @@ ChromeUtils.defineESModuleGetters(this, {
 });
 
 AddonTestUtils.initMochitest(this);
+
+Services.scriptloader.loadSubScript(
+  getRootDirectory(gTestPath) + "sval_extension_notices_helpers.js",
+  this
+);
 
 // Firefox keeps an internal address for each extension it has loaded
 // (`UUIDMap` in Extension.sys.mjs), and the entry of the one installed here
@@ -220,6 +226,9 @@ add_task(async function an_install_the_quick_peeks_page_asks_for_installs() {
       name: "Installed from a Quick Peek",
     },
   });
+  // An install opens the extensions panel with its notice
+  // (`SvalExtensionNotices.update`), which the task closes as it ends.
+  const panelShown = extensionsPanelShown();
   const install = await AddonManager.getInstallForFile(xpi);
   const installed = within(
     new Promise(resolve =>
@@ -248,6 +257,7 @@ add_task(async function an_install_the_quick_peeks_page_asks_for_installs() {
   await EventUtils.synthesizeMouseAtCenter(prompt.button, {});
   Assert.ok(await installed, "the add-on installs");
   Assert.ok(await AddonManager.getAddonByID(id), "it is in the add-ons list");
+  await panelShown;
   Assert.equal(
     SvalQuickPeek.tabOf(window),
     quickPeek,
