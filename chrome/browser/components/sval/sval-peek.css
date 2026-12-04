@@ -115,7 +115,11 @@
   width: var(--urlbar-container-min-width);
 }
 
-:root[svalpeek] :is(#nav-bar-customization-target, .sval-set-target) {
+/* With the toolbar in the panel, the pill and the address's set hold that
+   floor too (`sval-panel-toolbar.css` lets them shrink to nothing in a
+   popup): without it, the site controls cover the address's end and the open
+   button never gives way. */
+:root[svalpeek] :is(#nav-bar-customization-target, .sval-set-target, #sval-header-pill, #sval-header-pill > .sval-set[data-set="address"]) {
   min-width: auto !important;
 }
 

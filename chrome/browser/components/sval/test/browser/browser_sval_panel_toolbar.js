@@ -442,6 +442,22 @@ async function peekRow(doc) {
   );
 }
 
+/**
+ * Resizes `win`'s content area to `width` and waits until it has it. The
+ * frame's width differs by platform, so the change is made relative to the
+ * content area.
+ *
+ * @param {Window} win
+ * @param {number} width
+ */
+async function resizeInner(win, width) {
+  win.resizeBy(width - win.innerWidth, 0);
+  await TestUtils.waitForCondition(
+    () => win.innerWidth === width,
+    `the window ${width}px wide`
+  );
+}
+
 add_task(async function a_peek_keeps_its_own_header_row() {
   await toolbarInPanel(true);
   const url = "https://example.com/browser/?panel-toolbar-peek";
@@ -482,7 +498,16 @@ add_task(async function a_peek_keeps_its_own_header_row() {
       `${set.id} draws no pill of its own`
     );
   }
-  const inPanel = await peekRow(doc);
+  // The row as it opens, whose room depends on the platform's window
+  // buttons; at 761px, the narrowest the open button shows its label at
+  // (`sval-peek.css`), where the address is at its floor and the label gives
+  // way; and at the Peek's narrowest.
+  const widths = [peek.innerWidth, 761, 720];
+  const inPanel = [];
+  for (const width of widths) {
+    await resizeInner(peek, width);
+    inPanel.push(await peekRow(doc));
+  }
 
   // Turned off with the Peek open, the setting leaves the row as it was.
   await toolbarInPanel(false);
@@ -493,14 +518,17 @@ add_task(async function a_peek_keeps_its_own_header_row() {
         .contains(doc.getElementById("back-button")),
     "the Peek's buttons returning to its header row"
   );
-  const above = await peekRow(doc);
-  for (const [id, rect] of Object.entries(above)) {
-    for (const side of ["left", "right", "top", "bottom"]) {
-      Assert.lessOrEqual(
-        Math.abs(rect[side] - inPanel[id][side]),
-        2,
-        `the ${id}'s ${side} edge stands where it does with the toolbar in the panel`
-      );
+  for (const [i, width] of widths.entries()) {
+    await resizeInner(peek, width);
+    const above = await peekRow(doc);
+    for (const [id, rect] of Object.entries(above)) {
+      for (const side of ["left", "right", "top", "bottom"]) {
+        Assert.lessOrEqual(
+          Math.abs(rect[side] - inPanel[i][id][side]),
+          2,
+          `at ${width}px the ${id}'s ${side} edge stands where it does with the toolbar in the panel`
+        );
+      }
     }
   }
 });
