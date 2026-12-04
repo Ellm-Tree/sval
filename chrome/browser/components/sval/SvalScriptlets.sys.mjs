@@ -49,12 +49,15 @@ ChromeUtils.defineESModuleGetters(lazy, {
 });
 
 /**
- * uBlock Origin 1.77.4. Each file's SHA-256 is of its bytes at the commit, as
+ * uBlock Origin at the release the `renovate:` line names. Each file's SHA-256
+ * is of its bytes at the commit, as
  * `curl -s <base><commit>/<path> | shasum -a 256` prints it. The files are
  * `scriptlets.js` and every module it imports, directly or not.
+ * `scripts/update-ubo-pin.py` rewrites the hashes for a new commit.
  */
 export const UBO_PIN = Object.freeze({
   base: "https://raw.githubusercontent.com/gorhill/uBlock/",
+  // renovate: datasource=github-tags depName=gorhill/uBlock tag=1.77.4
   commit: "107ff911f2c091fb38ef9b3d3c7e84e2d0eb18fa",
   files: Object.freeze({
     "src/js/arglist-parser.js":

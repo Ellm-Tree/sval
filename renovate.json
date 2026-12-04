@@ -126,6 +126,31 @@
         ],
         "executionMode": "branch"
       }
+    },
+    {
+      "description": "uBlock Origin's scriptlets run as code in every page, so a new release is read before it merges: never automerged. The pinned files' hashes are rewritten for the new commit, and the update fails when the release imports a file outside the pin.",
+      "matchManagers": [
+        "custom.regex"
+      ],
+      "matchDepNames": [
+        "gorhill/uBlock"
+      ],
+      "semanticCommitType": "improve",
+      "semanticCommitScope": "blocking",
+      "commitMessageTopic": "uBlock Origin's scriptlets",
+      "automerge": false,
+      "prBodyNotes": [
+        "Read the scriptlet changes before merging: https://github.com/gorhill/uBlock/compare/{{{currentValue}}}...{{{newValue}}} (`src/js/resources/`, `src/js/jsonpath.js`, `src/js/arglist-parser.js`, `src/js/urlskip.js`)."
+      ],
+      "postUpgradeTasks": {
+        "commands": [
+          "python3 scripts/update-ubo-pin.py"
+        ],
+        "fileFilters": [
+          "chrome/browser/components/sval/SvalScriptlets.sys.mjs"
+        ],
+        "executionMode": "update"
+      }
     }
   ],
   "customManagers": [
@@ -151,6 +176,17 @@
       ],
       "datasourceTemplate": "crate",
       "depNameTemplate": "wasm-bindgen-cli"
+    },
+    {
+      "customType": "regex",
+      "description": "The uBlock Origin release whose scriptlets Sval runs (UBO_PIN). The renovate: line names the tag; the commit under it is the tag's.",
+      "managerFilePatterns": [
+        "/^chrome/browser/components/sval/SvalScriptlets\\.sys\\.mjs$/"
+      ],
+      "matchStrings": [
+        "// renovate: datasource=(?<datasource>[a-z-]+) depName=(?<depName>\\S+) tag=(?<currentValue>\\S+)\\n\\s*commit: \"(?<currentDigest>[0-9a-f]{40})\""
+      ],
+      "versioningTemplate": "regex:^(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)$"
     }
   ]
 }
