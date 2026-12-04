@@ -160,3 +160,42 @@ final class PlayingFramesTests: XCTestCase {
         XCTAssertFalse(frames.report("a", playing: true, muted: false, unseen: false))
     }
 }
+
+/// Where a load of an address no web page has goes (`Page.outside`).
+@MainActor
+final class OutsideLoadTests: XCTestCase {
+    private func url(_ text: String) -> URL { URL(string: text)! }
+    private let plain = WKWebViewConfiguration()
+
+    private func outside(_ text: String, _ type: WKNavigationType,
+                         in configuration: WKWebViewConfiguration? = nil) -> Page.Outside? {
+        Page.outside(url(text), type, in: configuration ?? plain)
+    }
+
+    func testWebAddressesStayInTheTab() {
+        for text in ["https://example.com", "http://example.com", "about:blank", "data:text/plain,hi",
+                     "blob:https://example.com/1", "javascript:void(0)",
+                     "x-apple-data-detectors://0"] {
+            XCTAssertNil(outside(text, .linkActivated), text)
+        }
+    }
+
+    func testATappedLinkOpensItsApp() {
+        for text in ["tel:+15555550100", "mailto:a@example.com", "sms:+15555550100", "maps:?q=cafe"] {
+            XCTAssertEqual(outside(text, .linkActivated), .open(url(text)), text)
+        }
+    }
+
+    func testAScriptOpensOnlyWhatIOSAsksAbout() {
+        XCTAssertEqual(outside("tel:+15555550100", .other), .open(url("tel:+15555550100")))
+        XCTAssertEqual(outside("mailto:a@example.com", .other), .drop)
+        XCTAssertEqual(outside("someapp://open", .other), .drop)
+    }
+
+    func testASchemeThePageHandlesStaysInTheTab() {
+        let configuration = WKWebViewConfiguration()
+        configuration.setURLSchemeHandler(LocalPages(), forURLScheme: LocalPages.scheme)
+        XCTAssertNil(outside("\(LocalPages.scheme)://pages/one", .other, in: configuration))
+        XCTAssertNil(outside("\(LocalPages.scheme)://pages/one", .linkActivated, in: configuration))
+    }
+}

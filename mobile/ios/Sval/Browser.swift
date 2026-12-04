@@ -219,6 +219,12 @@ final class Browser {
     /// sign-in window can hand its result back.
     func openWindow(from opener: String, configuration: WKWebViewConfiguration,
                     for action: WKNavigationAction) -> WKWebView? {
+        // A phone number or mail link that asks for a new tab goes to its
+        // app, and no tab opens.
+        if let outside = Page.outside(action.request.url, action.navigationType, in: configuration) {
+            if case .open(let url) = outside { Page.handOff(url) }
+            return nil
+        }
         if keepsInTab(action, opener: opener), let page = pages[opener] {
             page.view.load(action.request)
             return nil

@@ -247,6 +247,9 @@ final class Page: NSObject, WKNavigationDelegate {
         panels = isPrivate ? PrivatePagePanels() : PagePanels()
         if let privateStore { configuration.websiteDataStore = privateStore }
         configuration.allowsInlineMediaPlayback = true
+        // Phone numbers and addresses in a page's text become links, as in
+        // Safari: a tap calls or opens Maps.
+        configuration.dataDetectorTypes = [.phoneNumber, .address]
         // A pinch zooms any page, whatever its viewport allows (decision
         // 12).
         configuration.ignoresViewportScaleLimits = true
@@ -487,6 +490,12 @@ final class Page: NSObject, WKNavigationDelegate {
             signedIn()
             return
         }
+        if let outside = Self.outside(navigationAction.request.url, navigationAction.navigationType,
+                                    in: webView.configuration) {
+            decisionHandler(.cancel, preferences)
+            if case .open(let url) = outside { Self.handOff(url) }
+            return
+        }
         // `<a download>` and a blob or data link marked to save.
         if navigationAction.shouldPerformDownload {
             if appLoading, navigationAction.targetFrame?.isMainFrame == true, navigationAction.navigationType == .other,
@@ -645,6 +654,40 @@ final class Page: NSObject, WKNavigationDelegate {
         let asked = type == .linkActivated || (appLoading && type == .other)
         if asked, method ?? "GET" == "GET", canRemake, !covered, choice != media { return .remake }
         return .keep(covered ? .allow : choice)
+    }
+
+    /// What a load of an address no web page has, such as `tel:` or
+    /// `mailto:`, does. WebKit can't load one and fails it as an unsupported
+    /// URL, so Sval hands it to the app that takes it, as Safari does
+    /// (`outside`).
+    enum Outside: Equatable {
+        case open(URL)
+        case drop
+    }
+
+    /// Schemes iOS asks about itself before it acts on one, as it asks
+    /// "Call …?" for a phone number.
+    private static let askedSchemes: Set<String> = ["tel", "facetime", "facetime-audio"]
+
+    /// Whether a load leaves for another app: nil for an address WebKit
+    /// loads, its own schemes and any the page's configuration has a
+    /// handler for. A tapped link opens its app. A script's load opens only
+    /// an address iOS asks about first, so a page can't send the user to
+    /// another app unasked, and any other is dropped.
+    static func outside(_ url: URL?, _ type: WKNavigationType,
+                        in configuration: WKWebViewConfiguration) -> Outside? {
+        guard let url, let scheme = url.scheme?.lowercased(),
+              !["about", "blob", "data", "javascript", "x-apple-data-detectors"].contains(scheme),
+              !WKWebView.handlesURLScheme(scheme),
+              configuration.urlSchemeHandler(forURLScheme: scheme) == nil else { return nil }
+        return type == .linkActivated || askedSchemes.contains(scheme) ? .open(url) : .drop
+    }
+
+    /// Opens an address in the app that takes it. WKWebView has no way to
+    /// hand a link to another app, so this is UIKit's.
+    static func handOff(_ url: URL) {
+        Diagnostics.log("page: handed a \(url.scheme ?? "") link to another app")
+        UIApplication.shared.open(url)
     }
 
     /// What makes a page a pin's: its saved address's site, whether a link

@@ -297,6 +297,11 @@ do.
   you chose on your computer. A private tab gets no suggestions.
 - **Private tabs.** A link you tap in a private tab opens in Sval, even when
   another app on your iPhone could open that link.
+- **Phone numbers, email links and addresses.** Tap a phone number to call
+  it, an email link to write in Mail, or a street address to see it in Maps.
+  A link that belongs to another app, such as a text message link, opens in
+  that app. Phone numbers and addresses work even when the page doesn't make
+  them links.
 - **Rearrange tabs in the grid.** Hold and drag a card to move it, or drop it
   on another card to make a group or a Split.
 - **Default browser.** Links you tap in other apps open in Sval once you
