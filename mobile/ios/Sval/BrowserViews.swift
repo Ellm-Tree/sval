@@ -466,9 +466,8 @@ struct BrowserView: View {
             // Tabs playing behind stay in the window even with no tab in
             // front, so switching to an empty Workspace doesn't stop them.
             let split = browser.splitInFront
-            WebContainer(pages: browser.stagedPages(), showsFront: split == nil,
-                         bottomCover: verticalSize == .compact ? Browser.sidewaysBarRoom : Browser.barRoom,
-                         tint: theme.tint)
+            FoldingPageStage(pages: browser.stagedPages(), showsFront: split == nil,
+                             sideways: verticalSize == .compact, tint: theme.tint)
             if let picking {
                 PickSurface(pick: picking, tint: UIColor(theme.accent))
             }
@@ -820,6 +819,26 @@ private struct ScrubLayer: View {
                 .transition(reduceMotion ? .opacity
                     : .opacity.combined(with: .scale(scale: 0.4, anchor: .bottom)))
         }
+    }
+}
+
+/// The pages in the window, their foot covered by the bar as it stands,
+/// open or folded. It reads the fold itself, so the screen around it never
+/// reads the fold.
+private struct FoldingPageStage: View {
+    @Environment(AppModel.self) private var model
+    let pages: [WKWebView]
+    let showsFront: Bool
+    let sideways: Bool
+    let tint: WorkspaceTint?
+
+    var body: some View {
+        // The sideways bar never folds.
+        let open = sideways ? Browser.sidewaysBarRoom : Browser.barRoom
+        let folded = sideways ? open : Browser.foldedBarRoom
+        WebContainer(pages: pages, showsFront: showsFront,
+                     bottomCover: model.browser.fold.folded ? folded : open,
+                     smallestCover: folded, largestCover: open, tint: tint)
     }
 }
 

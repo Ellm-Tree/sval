@@ -16,6 +16,12 @@ struct WebContainer: UIViewRepresentable {
     var showsFront = true
     /// How much of the page's foot the bar covers.
     var bottomCover: CGFloat = Browser.barRoom
+    /// The least and the most of the page's foot the bar ever covers: the
+    /// folded pill's room and the open bar's. WebKit sizes the page's
+    /// `lv*` units to the first and its `sv*` units to the second
+    /// (`WKWebView.setMinimumViewportInset(_:maximumViewportInset:)`).
+    var smallestCover: CGFloat = Browser.foldedBarRoom
+    var largestCover: CGFloat = Browser.barRoom
     /// The Workspace's colour, which pull to refresh's spinner takes
     /// where it reads on the page (`Page.spinnerColor`).
     let tint: WorkspaceTint?
@@ -29,6 +35,11 @@ struct WebContainer: UIViewRepresentable {
     func updateUIView(_ stage: PageStage, context: Context) {
         if showsFront, let front = pages.last, front.obscuredContentInsets.bottom != bottomCover {
             front.obscuredContentInsets = UIEdgeInsets(top: 0, left: 0, bottom: bottomCover, right: 0)
+        }
+        let smallest = UIEdgeInsets(top: 0, left: 0, bottom: smallestCover, right: 0)
+        let largest = UIEdgeInsets(top: 0, left: 0, bottom: largestCover, right: 0)
+        for page in pages where page.minimumViewportInset != smallest || page.maximumViewportInset != largest {
+            page.setMinimumViewportInset(smallest, maximumViewportInset: largest)
         }
         for page in pages { (page.scrollView.refreshControl as? PullRefresh)?.tint = tint }
         stage.show(pages, showsFront: showsFront)
