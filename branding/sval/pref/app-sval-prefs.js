@@ -534,6 +534,11 @@ pref("browser.sval.panel.revealAtEdge", true);
 // The header's controls drawn at the Workspace panel's top, with no header
 // above the page (SvalPanelToolbar). Device-local, as the panel's side is.
 pref("browser.sval.toolbar.inPanel", false);
+// Zero-G: the toolbar in the Workspace panel, as inPanel puts it, and the
+// address and site controls floating over the page's top (SvalPanelToolbar).
+// It stands over inPanel, which keeps the place to go back to. Device-local,
+// as inPanel is.
+pref("browser.sval.toolbar.zeroG", false);
 // Archiving idle tabs (idle-tab archive spec §5), all synced: how long a
 // tab goes unused before Sval archives it, one of 12h, 24h, 7d, 30d and
 // never; how many days the Archive keeps it, 7, 30 or 90; and whether the

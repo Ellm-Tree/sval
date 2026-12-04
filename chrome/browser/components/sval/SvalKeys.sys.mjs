@@ -49,6 +49,16 @@ export const NEW_PEEK_KEY = "sval-key-new-peek";
 /** The File menu's item for New Peek, after New Private Window. */
 export const NEW_PEEK_MENU_ITEM_ID = "sval-menu-new-peek";
 
+/**
+ * Zero-G's `<key>`, Control+Alt+G on every platform: one key that enters
+ * and leaves it. On Windows, where a keyboard layout types a character with
+ * Ctrl+Alt+G, Gecko reads the keys as AltGr, as it does New Peek's.
+ */
+export const ZERO_G_KEY = "sval-key-zero-g";
+
+/** The View menu's item for Zero-G, after full screen's. */
+export const ZERO_G_MENU_ITEM_ID = "sval-menu-zero-g";
+
 const XUL_NS = "http://www.mozilla.org/keymaster/gatekeeper/there.is.only.xul";
 
 /**

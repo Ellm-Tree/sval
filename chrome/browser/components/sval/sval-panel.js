@@ -605,14 +605,22 @@ var SvalPanel = {
   },
 
   /**
-   * The panel toggle's key and its Workspaces menu item (`SvalMenuBar`):
-   * shows the panel with focus on the row of the tab being viewed, which
-   * always has one (`SvalPanelSelection.reveal`), or hides it. Focus in the panel as
-   * it hides goes to the page, so it is not left in a panel out of sight.
+   * The panel toggle's key, its Workspaces menu item (`SvalMenuBar`) and
+   * the Launcher's command: shows the panel with focus on the row of the
+   * tab being viewed, which always has one (`SvalPanelSelection.reveal`), or
+   * hides it. Focus in the panel as it hides goes to the page, so it is not
+   * left in a panel out of sight.
    */
   toggleFromKey() {
     const container = document.getElementById("sval-panel-container");
     if (!container || container.hidden) {
+      return;
+    }
+    // Zero-G keeps the panel hidden: the key slides it in for a moment.
+    if (this._modules.zeroG()) {
+      if (this._modules.SvalPanelReveal.toggleMomentary(window)) {
+        this._focusRow(this.selection.selectedId());
+      }
       return;
     }
     const show = container.hasAttribute("sval-collapsed");
@@ -657,6 +665,7 @@ var SvalPanel = {
         SvalFeedbackForm:
           "moz-src:///browser/components/sval/SvalFeedbackForm.sys.mjs",
         SvalToolbar: "moz-src:///browser/components/sval/SvalToolbar.sys.mjs",
+        zeroG: "moz-src:///browser/components/sval/SvalToolbar.sys.mjs",
         LEVEL_PREF: "moz-src:///browser/components/sval/SvalBlocking.sys.mjs",
         SvalEngine: "moz-src:///browser/components/sval/SvalEngine.sys.mjs",
         SvalFavorites:

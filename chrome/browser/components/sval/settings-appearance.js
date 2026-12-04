@@ -28,6 +28,7 @@
     fitAddress: "moz-src:///browser/components/sval/SvalAddressDisplay.sys.mjs",
     IN_PANEL_PREF: "moz-src:///browser/components/sval/SvalToolbar.sys.mjs",
     tailChunks: "moz-src:///browser/components/sval/SvalAddressDisplay.sys.mjs",
+    ZERO_G_PREF: "moz-src:///browser/components/sval/SvalToolbar.sys.mjs",
     LAUNCHER_PREFS:
       "moz-src:///browser/components/sval/SvalLauncherPrefs.sys.mjs",
     PINS_LINES_PREF: "moz-src:///browser/components/sval/SvalPinsModel.sys.mjs",
@@ -176,9 +177,35 @@
         get: lines => String(lines),
         set: lines => Number(lines),
       });
-      prefSetting("svalToolbarPlace", lazy.IN_PANEL_PREF, {
-        get: inPanel => (inPanel ? "panel" : "above"),
-        set: where => where === "panel",
+      // Zero-G stands over the toolbar's place: picking it leaves that
+      // place as it is, and picking a place ends Zero-G.
+      Preferences.addSetting({
+        id: "svalToolbarPlace",
+        get: () => {
+          if (Services.prefs.getBoolPref(lazy.ZERO_G_PREF, false)) {
+            return "zero-g";
+          }
+          return Services.prefs.getBoolPref(lazy.IN_PANEL_PREF, false)
+            ? "panel"
+            : "above";
+        },
+        set: where => {
+          if (where !== "zero-g") {
+            Services.prefs.setBoolPref(lazy.IN_PANEL_PREF, where === "panel");
+          }
+          Services.prefs.setBoolPref(lazy.ZERO_G_PREF, where === "zero-g");
+        },
+        setup: emitChange => {
+          const prefs = [lazy.IN_PANEL_PREF, lazy.ZERO_G_PREF];
+          for (const pref of prefs) {
+            Services.prefs.addObserver(pref, emitChange);
+          }
+          return () => {
+            for (const pref of prefs) {
+              Services.prefs.removeObserver(pref, emitChange);
+            }
+          };
+        },
       });
       Preferences.addSetting({
         id: SIDE,
@@ -197,7 +224,7 @@
         // With the toolbar in the panel, the edge is also the mouse's way
         // to the toolbar while the panel is hidden.
         getControlConfig: (config, { svalToolbarPlace }) =>
-          svalToolbarPlace.value === "panel"
+          svalToolbarPlace.value !== "above"
             ? {
                 ...config,
                 controlAttrs: {
@@ -291,7 +318,7 @@
           controlAttrs: {
             label: "Workspace panel",
             searchkeywords:
-              "panel side left right toolbar switcher strip preview edge",
+              "panel side left right toolbar zero-g floating switcher strip preview edge",
           },
           items: [
             {
@@ -301,13 +328,13 @@
                 name: "sval-toolbar",
                 look: "cards",
                 class: "sval-pick-cards",
-                label: "Toolbar",
+                label: "Address bar placement",
               },
               options: [
                 cardOption(
                   "above",
-                  "Above the page",
-                  null,
+                  "At the top of the window",
+                  "The address bar and the toolbar buttons sit in a row across the top of the window.",
                   preview(
                     { toolbar: "above" },
                     el("sval-pv-header"),
@@ -317,10 +344,20 @@
                 cardOption(
                   "panel",
                   "In the Workspace panel",
-                  null,
+                  "The address bar and the toolbar buttons sit at the top of the Workspace panel, and the page runs the full height of the window.",
                   preview(
                     { toolbar: "panel" },
                     el("sval-pv-side", el("sval-pv-rows"))
+                  )
+                ),
+                cardOption(
+                  "zero-g",
+                  "Zero-G",
+                  "The Workspace panel hides, and the address bar and the site controls float in a glass bar over the top of the page.",
+                  preview(
+                    { toolbar: "zero-g" },
+                    el("sval-pv-corner"),
+                    el("sval-pv-pill")
                   )
                 ),
               ],

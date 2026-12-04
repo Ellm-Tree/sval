@@ -262,6 +262,8 @@ MOZ_SRC_FILES += [
     "SvalWorkerClient.sys.mjs",
     "SvalWorkspaceEntries.sys.mjs",
     "SvalWorkspaceJar.sys.mjs",
+    "SvalZeroGRoom.sys.mjs",
+    "SvalZeroGRoomChild.sys.mjs",
 ]
 
 EXTRA_COMPONENTS += [

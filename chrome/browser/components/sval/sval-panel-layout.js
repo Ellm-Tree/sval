@@ -14,7 +14,7 @@
 {
   /** Whether Firefox's sidebar sits at the window's start (`SidebarController`). */
   const SIDEBAR_START_PREF = "sidebar.position_start";
-  const { IN_PANEL_PREF, SvalToolbar } = ChromeUtils.importESModule(
+  const { SvalToolbar, toolbarInPanel } = ChromeUtils.importESModule(
     "moz-src:///browser/components/sval/SvalToolbar.sys.mjs"
   );
 
@@ -201,11 +201,7 @@
         window.getComputedStyle(this._els.container).minWidth
       );
       const rows = SvalToolbar.rowsMinWidth(window);
-      if (
-        width <= column ||
-        width >= rows ||
-        !Services.prefs.getBoolPref(IN_PANEL_PREF, false)
-      ) {
+      if (width <= column || width >= rows || !toolbarInPanel()) {
         return width;
       }
       const wider = growing ?? width - column > rows - width;

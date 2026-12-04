@@ -36,6 +36,14 @@ add_task(async function the_windows_buttons_are_circles_and_pills() {
     checkButtonShapes(document, `toolbar in panel: ${inPanel}`);
     await SpecialPowers.popPrefEnv();
   }
+  // Zero-G: the address and the site controls in their pill over the page.
+  await SpecialPowers.pushPrefEnv({
+    set: [["browser.sval.toolbar.zeroG", true]],
+  });
+  await toolbarFitted(window);
+  checkButtonShapes(document, "Zero-G");
+  await SpecialPowers.popPrefEnv();
+  await toolbarFitted(window);
 });
 
 add_task(async function the_hidden_panels_toggle_is_a_pill() {

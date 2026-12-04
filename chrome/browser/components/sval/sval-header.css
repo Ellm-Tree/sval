@@ -799,19 +799,19 @@
 
 /* ---------------------------------------------------------------- icons */
 
-:is(#sval-toolbar, #sval-toolbar-records, #sval-overflow-list) #back-button {
+:is(#sval-toolbar, #sval-toolbar-records, #sval-overflow-list, #sval-zero-g-pill) #back-button {
   list-style-image: var(--sval-icon-back);
 }
 
-:is(#sval-toolbar, #sval-toolbar-records, #sval-overflow-list) #forward-button {
+:is(#sval-toolbar, #sval-toolbar-records, #sval-overflow-list, #sval-zero-g-pill) #forward-button {
   list-style-image: var(--sval-icon-forward);
 }
 
-:is(#sval-toolbar, #sval-toolbar-records, #sval-overflow-list) #reload-button {
+:is(#sval-toolbar, #sval-toolbar-records, #sval-overflow-list, #sval-zero-g-pill) #reload-button {
   list-style-image: var(--sval-icon-reload);
 }
 
-:is(#sval-toolbar, #sval-toolbar-records, #sval-overflow-list) #stop-button {
+:is(#sval-toolbar, #sval-toolbar-records, #sval-overflow-list, #sval-zero-g-pill) #stop-button {
   list-style-image: var(--sval-icon-stop);
 }
 
@@ -823,7 +823,9 @@
   /* `#stop-reload-button[animate]` plays Firefox's sprites between the two
    * marks over either button's icon, and clears the icon's fill while one
    * plays. The stop-to-reload sprite starts on the stop mark. */
-  :is(#sval-toolbar, #sval-toolbar-records, #sval-overflow-list) #stop-reload-button > :is(#reload-button, #reload-button[displaystop] + #stop-button) {
+  :is(#sval-toolbar, #sval-toolbar-records, #sval-overflow-list, #sval-zero-g-pill)
+    #stop-reload-button
+    > :is(#reload-button, #reload-button[displaystop] + #stop-button) {
     > .toolbarbutton-animatable-box {
       display: none;
     }
@@ -833,7 +835,7 @@
     }
   }
 
-  :is(#sval-toolbar, #sval-toolbar-records, #sval-overflow-list) #stop-reload-button > #reload-button[displaystop] + #stop-button {
+  :is(#sval-toolbar, #sval-toolbar-records, #sval-overflow-list, #sval-zero-g-pill) #stop-reload-button > #reload-button[displaystop] + #stop-button {
     &:not(:hover, :focus-visible) {
       list-style-image: var(--sval-icon-reload);
 
@@ -850,7 +852,7 @@
   }
 }
 
-:is(#sval-toolbar, #sval-toolbar-records, #sval-overflow-list) #home-button {
+:is(#sval-toolbar, #sval-toolbar-records, #sval-overflow-list, #sval-zero-g-pill) #home-button {
   list-style-image: var(--sval-icon-home);
 }
 
@@ -876,7 +878,7 @@
 
 /* Media playing on the page takes the live fill, the 26px chip the live
    devices draw (header signals spec §1). */
-:is(#sval-toolbar, #sval-toolbar-records, #sval-overflow-list) #sval-media-button[sval-playing] > .toolbarbutton-icon {
+:is(#sval-toolbar, #sval-toolbar-records, #sval-overflow-list, #sval-zero-g-pill) #sval-media-button[sval-playing] > .toolbarbutton-icon {
   width: 26px;
   height: 26px;
   margin: 1px;
@@ -887,7 +889,7 @@
   fill: var(--sval-live-ink);
 }
 
-:is(#sval-toolbar, #sval-toolbar-records, #sval-overflow-list) #sval-media-button[sval-playing]:hover > .toolbarbutton-icon {
+:is(#sval-toolbar, #sval-toolbar-records, #sval-overflow-list, #sval-zero-g-pill) #sval-media-button[sval-playing]:hover > .toolbarbutton-icon {
   background-color: var(--sval-live-hover);
 }
 
@@ -895,7 +897,7 @@
    dot while the site asks, the live fill while the tab uses location, as a
    camera's cell has it, and the crossed glyph once the page was refused
    (header signals spec §1). */
-:is(#sval-toolbar, #sval-toolbar-records, #sval-overflow-list) #sval-location-button {
+:is(#sval-toolbar, #sval-toolbar-records, #sval-overflow-list, #sval-zero-g-pill) #sval-location-button {
   width: 28px;
   outline: none;
 
@@ -928,7 +930,7 @@
    (`urlbar-searchbar.css`) draw the code as a badge, which the filled chip
    makes redundant. The cell takes the chip's width plus the cluster's edges
    it draws, in place of the fixed width `.urlbar-page-action` gives it. */
-:is(#sval-toolbar, #sval-toolbar-records, #sval-overflow-list) #translations-button {
+:is(#sval-toolbar, #sval-toolbar-records, #sval-overflow-list, #sval-zero-g-pill) #translations-button {
   width: auto;
   outline: none;
 }
@@ -963,7 +965,7 @@
   }
 }
 
-:is(#sval-toolbar, #sval-toolbar-records, #sval-overflow-list) #translations-button-icon {
+:is(#sval-toolbar, #sval-toolbar-records, #sval-overflow-list, #sval-zero-g-pill) #translations-button-icon {
   width: 16px;
   height: 16px;
   margin: 0;
@@ -973,12 +975,12 @@
   fill-opacity: 1;
 }
 
-:is(#sval-toolbar, #sval-toolbar-records, #sval-overflow-list) #translations-button-circle-arrows {
+:is(#sval-toolbar, #sval-toolbar-records, #sval-overflow-list, #sval-zero-g-pill) #translations-button-circle-arrows {
   margin: 0;
   fill: currentColor;
 }
 
-:is(#sval-toolbar, #sval-toolbar-records, #sval-overflow-list) #translations-button-locale {
+:is(#sval-toolbar, #sval-toolbar-records, #sval-overflow-list, #sval-zero-g-pill) #translations-button-locale {
   height: auto;
   min-width: 0;
   margin: 0;
@@ -1013,7 +1015,7 @@
   list-style-image: var(--sval-icon-clean-address);
 }
 
-:is(#sval-toolbar, #sval-toolbar-records, #sval-overflow-list)
+:is(#sval-toolbar, #sval-toolbar-records, #sval-overflow-list, #sval-zero-g-pill)
   :is(
     #sval-remove-button[aria-pressed="true"],
     #sval-snip-button[aria-pressed="true"],
@@ -1025,7 +1027,7 @@
   fill: var(--sval-on-ink);
 }
 
-:is(#sval-toolbar, #sval-toolbar-records, #sval-overflow-list)
+:is(#sval-toolbar, #sval-toolbar-records, #sval-overflow-list, #sval-zero-g-pill)
   :is(
     #sval-remove-button[aria-pressed="true"],
     #sval-snip-button[aria-pressed="true"],
@@ -1043,7 +1045,7 @@
 /* A camera, microphone or screen in use: one 26px cell each, solid, then a
    1×16px divider before the site's next control, which the segment drops
    when it closes the cluster. */
-:is(#sval-toolbar, #sval-toolbar-records, #sval-overflow-list) #sval-live-devices {
+:is(#sval-toolbar, #sval-toolbar-records, #sval-overflow-list, #sval-zero-g-pill) #sval-live-devices {
   display: flex;
   align-items: center;
   padding-inline-end: 7px;
@@ -1324,7 +1326,8 @@
    of its own shape in the icon beneath it with a mask, as the dot does, so
    it reads on every window colour. `--sval-count-end` is the chip's end
    from the icon's end. */
-:is(#sval-toolbar, #sval-toolbar-records, #sval-overflow-list) :is(#sval-remove-button, #sval-snip-button, #sval-site-menu-button)[sval-count] {
+:is(#sval-toolbar, #sval-toolbar-records, #sval-overflow-list, #sval-zero-g-pill)
+  :is(#sval-remove-button, #sval-snip-button, #sval-site-menu-button)[sval-count] {
   --sval-count-end: 0px;
   --sval-count-cut: radial-gradient(circle closest-side, #000 calc(100% - 0.5px), transparent 100%);
   --sval-count-cut-w: 17px;
@@ -1382,7 +1385,8 @@
    while it is pinned and on Site settings otherwise. It marks a state, so it
    never takes the accent the look-at-me dot keeps. A count on the button
    takes its place. */
-:is(#sval-toolbar, #sval-toolbar-records, #sval-overflow-list) :is(#sval-site-menu-button, #sval-colorshift-button)[sval-styled]:not([sval-count]) {
+:is(#sval-toolbar, #sval-toolbar-records, #sval-overflow-list, #sval-zero-g-pill)
+  :is(#sval-site-menu-button, #sval-colorshift-button)[sval-styled]:not([sval-count]) {
   position: relative;
 
   &::after {
@@ -1399,13 +1403,15 @@
 }
 
 @media (forced-colors) {
-  :is(#sval-toolbar, #sval-toolbar-records, #sval-overflow-list) :is(#sval-site-menu-button, #sval-colorshift-button)[sval-styled]:not([sval-count])::after {
+  :is(#sval-toolbar, #sval-toolbar-records, #sval-overflow-list, #sval-zero-g-pill)
+    :is(#sval-site-menu-button, #sval-colorshift-button)[sval-styled]:not([sval-count])::after {
     background-color: ButtonText;
   }
 }
 
 @media (forced-colors) {
-  :is(#sval-toolbar, #sval-toolbar-records, #sval-overflow-list) :is(#sval-remove-button, #sval-snip-button, #sval-site-menu-button)[sval-count]::after {
+  :is(#sval-toolbar, #sval-toolbar-records, #sval-overflow-list, #sval-zero-g-pill)
+    :is(#sval-remove-button, #sval-snip-button, #sval-site-menu-button)[sval-count]::after {
     background-color: ButtonText;
     color: ButtonFace;
   }
@@ -2985,7 +2991,7 @@ screenshots-buttons {
 
   #navigator-toolbox,
   #urlbar-container::before,
-  :is(#sval-toolbar, #sval-toolbar-records, #sval-overflow-list) .toolbarbutton-1 > :is(.toolbarbutton-icon, .toolbarbutton-badge-stack) {
+  :is(#sval-toolbar, #sval-toolbar-records, #sval-overflow-list, #sval-zero-g-pill) .toolbarbutton-1 > :is(.toolbarbutton-icon, .toolbarbutton-badge-stack) {
     transition: none;
   }
 }
@@ -3034,7 +3040,7 @@ screenshots-buttons {
 
   /* The pressed look's chip takes the tokens' system colours; hovered, it
      keeps them and takes a Canvas ring inside. */
-  :is(#sval-toolbar, #sval-toolbar-records, #sval-overflow-list)
+  :is(#sval-toolbar, #sval-toolbar-records, #sval-overflow-list, #sval-zero-g-pill)
     :is(
       :is(#sval-panel-button, #sval-history-button, #sval-remove-button, #sval-snip-button, #sval-colorshift-button)[aria-pressed="true"],
       #reader-mode-button[readeractive]
@@ -3047,7 +3053,7 @@ screenshots-buttons {
     fill: ButtonFace;
   }
 
-  :is(#sval-toolbar, #sval-toolbar-records, #sval-overflow-list)
+  :is(#sval-toolbar, #sval-toolbar-records, #sval-overflow-list, #sval-zero-g-pill)
     :is(
       #sval-panel-button,
       #sval-location-button,

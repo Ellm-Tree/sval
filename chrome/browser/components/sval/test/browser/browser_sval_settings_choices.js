@@ -51,7 +51,7 @@ const CHOICES = [
     look: "cards",
     setting: "svalToolbarPlace",
     pref: IN_PANEL_PREF,
-    values: ["above", "panel"],
+    values: ["above", "panel", "zero-g"],
     toPref: value => value === "panel",
   },
   {

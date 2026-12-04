@@ -49,6 +49,7 @@ import {
   NEW_WORKSPACE_KEY,
   PANEL_TOGGLE_KEY,
   STYLE_KEY,
+  ZERO_G_KEY,
   ariaShortcut,
   keyOf,
   shortcutText,
@@ -57,6 +58,8 @@ import {
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
   SvalLauncher: "moz-src:///browser/components/sval/SvalLauncher.sys.mjs",
+  setZeroG: "moz-src:///browser/components/sval/SvalToolbar.sys.mjs",
+  zeroG: "moz-src:///browser/components/sval/SvalToolbar.sys.mjs",
   workspaceName:
     "moz-src:///browser/components/sval/SvalWorkspaceEntries.sys.mjs",
   SvalWindowWorkspace:
@@ -303,7 +306,8 @@ async function ordinaryWindowFor(win) {
  * spec §4). Each entry:
  *
  * - `id`, and `l10nId`/`synonymsL10nId`, its name and the other words it is
- *   found by, comma-separated, in `launcher.ftl`.
+ *   found by, comma-separated, in `launcher.ftl`. What it does, which its
+ *   row shows after its name, is `<l10nId>-description` there.
  * - `icon`, its icon's name in `SvalIcons`, where one stands for it; a
  *   command without one shows the command icon.
  * - `keyId`, the `<key>` that runs it too, or null.
@@ -679,6 +683,25 @@ export const COMMANDS = [
     available: win => win.fullScreen,
     run: win => doCommand(win, "View:FullScreen"),
   },
+  // Zero-G's one key both enters and leaves it, in every window at once.
+  {
+    id: "enter-zero-g",
+    l10nId: "launcher-command-enter-zero-g",
+    icon: "zero-g",
+    synonymsL10nId: "launcher-command-enter-zero-g-synonyms",
+    keyId: ZERO_G_KEY,
+    available: () => !lazy.zeroG(),
+    run: () => lazy.setZeroG(true),
+  },
+  {
+    id: "exit-zero-g",
+    l10nId: "launcher-command-exit-zero-g",
+    icon: "zero-g",
+    synonymsL10nId: "launcher-command-exit-zero-g-synonyms",
+    keyId: ZERO_G_KEY,
+    available: () => lazy.zeroG(),
+    run: () => lazy.setZeroG(false),
+  },
 
   // This site.
   {
@@ -805,7 +828,6 @@ export const COMMANDS = [
   firefoxAction("save-pdf", "savepdf"),
   firefoxAction("screenshot", "screenshot", "key_screenshot"),
   firefoxAction("translate", "translate"),
-  firefoxAction("refresh", "refresh"),
   firefoxAction("clear-history", "clear", "key_sanitize"),
   firefoxAction("restart", "restart"),
   firefoxAction("inspect", "inspect", "key_inspector"),
@@ -875,22 +897,30 @@ function matches(words, texts) {
 }
 
 /**
- * Each command's name and synonyms, read for one query.
+ * Each command's name, synonyms and what it does, read for one query.
  *
  * @param {object[]} commands
- * @returns {Promise<Map<string, {name: string, synonyms: string}>>}
+ * @returns {Promise<Map<string, {name: string, synonyms: string,
+ *   description: string}>>}
  */
 async function wordingOf(commands) {
   // A command listed once per item is named per item, in `commandRows`.
-  const ids = commands.flatMap(c =>
-    c.each ? [c.synonymsL10nId] : [c.l10nId, c.synonymsL10nId]
-  );
+  const ids = commands.flatMap(c => [
+    ...(c.each ? [] : [c.l10nId]),
+    c.synonymsL10nId,
+    `${c.l10nId}-description`,
+  ]);
   const values = await lazy.l10n.formatValues(ids.map(id => ({ id })));
   const wording = new Map();
   let at = 0;
   for (const command of commands) {
     const name = command.each ? "" : values[at++];
-    wording.set(command.id, { name, synonyms: values[at++] ?? "" });
+    const synonyms = values[at++] ?? "";
+    wording.set(command.id, {
+      name,
+      synonyms,
+      description: values[at++] ?? "",
+    });
   }
   return wording;
 }
@@ -902,7 +932,8 @@ async function wordingOf(commands) {
  *
  * @param {Window} win
  * @param {string[]} words
- * @returns {Promise<object[]>} `[{command, title, synonyms, choice}]`.
+ * @returns {Promise<object[]>} `[{command, title, synonyms, description,
+ *   choice}]`.
  */
 async function commandRows(win, words) {
   if (!words.length) {
@@ -913,7 +944,7 @@ async function commandRows(win, words) {
   const wording = await wordingOf(live);
   const rows = [];
   for (const command of live) {
-    const { name, synonyms } = wording.get(command.id);
+    const { name, synonyms, description } = wording.get(command.id);
     const others = synonyms
       .split(",")
       .map(word => word.trim())
@@ -929,6 +960,7 @@ async function commandRows(win, words) {
             command,
             title: titles[i],
             synonyms: others,
+            description,
             choice: item,
           });
         }
@@ -936,7 +968,13 @@ async function commandRows(win, words) {
       continue;
     }
     if (matches(words, [name, synonyms])) {
-      rows.push({ command, title: name, synonyms: others, choice: null });
+      rows.push({
+        command,
+        title: name,
+        synonyms: others,
+        description,
+        choice: null,
+      });
     }
   }
   return rows.slice(0, lazy.launcherLimit(lazy.LAUNCHER_PREFS.limitCommands));
@@ -1231,7 +1269,7 @@ function goBack(input) {
  * @returns {UrlbarResult}
  */
 function resultFor(queryContext, row, { win, inChoices }) {
-  const { command, title, synonyms = [], choice } = row;
+  const { command, title, synonyms = [], description = "", choice } = row;
   const key = inChoices ? null : keyFor(win, command.keyId);
   const tokens = (queryContext.tokens ?? []).filter(
     t => !lazy.UrlbarTokenizer.isRestrictionToken(t)
@@ -1258,6 +1296,8 @@ function resultFor(queryContext, row, { win, inChoices }) {
       // A tab's address, for its favicon (`SvalLauncherRows`).
       choiceUrl: choice?.url ?? null,
       title,
+      // What the command does, after its name; a choice has none.
+      description: inChoices ? null : description || null,
       // The other words the command is found by, which rank its section
       // (`SvalLauncherSections.ranked`).
       synonyms,
@@ -1334,6 +1374,15 @@ export class SvalLauncherCommandsProvider extends UrlbarProvider {
           attributes: { alt: "", "aria-hidden": "true" },
         },
         { name: "title", tag: "span", classList: ["urlbarView-title"] },
+        // The option's description says it to a screen reader.
+        {
+          name: "description",
+          tag: "span",
+          attributes: {
+            "aria-hidden": "true",
+            hidden: !result.payload.description,
+          },
+        },
         { name: "tag", tag: "span", attributes: { hidden: !disabled } },
         {
           name: "shortcut",
@@ -1358,9 +1407,13 @@ export class SvalLauncherCommandsProvider extends UrlbarProvider {
           role: "option",
           "aria-disabled": payload.current ? "true" : null,
           "aria-keyshortcuts": payload.ariaShortcut,
+          "aria-description": payload.description,
         },
       },
       title: { textContent: payload.title, highlights: payload.highlights },
+      description: payload.description
+        ? { textContent: payload.description }
+        : null,
       tag: payload.current ? { l10n: { id: "launcher-choice-current" } } : null,
       shortcut: payload.shortcut ? { textContent: payload.shortcut } : null,
     };

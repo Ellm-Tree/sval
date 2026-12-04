@@ -22,7 +22,8 @@
  * (`XULMenuitemAccessible::KeyboardShortcut`).
  *
  * Copy Address is a key of Sval's own, which the Tab menu names
- * (`SvalMenuBar`). New Peek is another, which the File menu names.
+ * (`SvalMenuBar`). New Peek is another, which the File menu names, and
+ * Zero-G another, which the View menu names.
  *
  * The element picker's two modes and New workspace are commands with no key
  * until the user gives one. Each is a `<key>` with no `key` or `keycode`, as
@@ -52,6 +53,8 @@ import {
   PANEL_TOGGLE_KEY,
   STYLE_KEY,
   STYLE_NAME,
+  ZERO_G_KEY,
+  ZERO_G_MENU_ITEM_ID,
   clickText,
   shortcutText,
 } from "moz-src:///browser/components/sval/SvalKeys.sys.mjs";
@@ -68,7 +71,9 @@ ChromeUtils.defineESModuleGetters(lazy, {
     "moz-src:///browser/components/sval/SvalSiteControls.sys.mjs",
   SvalSiteStylePanel:
     "moz-src:///browser/components/sval/SvalSiteStylePanel.sys.mjs",
+  setZeroG: "moz-src:///browser/components/sval/SvalToolbar.sys.mjs",
   userPanel: "moz-src:///browser/components/sval/SvalLauncherCommands.sys.mjs",
+  zeroG: "moz-src:///browser/components/sval/SvalToolbar.sys.mjs",
 });
 
 /** The File menu's item for the Launcher, after New Peek. */
@@ -377,6 +382,8 @@ export const RENAMED_KEYS = {
   [MODE_KEYS.snip]: { title: MODE_NAMES.snip },
   [STYLE_KEY]: { title: STYLE_NAME },
   [COPY_ADDRESS_KEY]: { title: "Copy the page’s address" },
+  // The View menu's item reads Enter or Exit by the state it finds.
+  [ZERO_G_KEY]: { title: "Zero-G" },
 };
 
 /**
@@ -509,6 +516,36 @@ function addFileItems(win) {
 }
 
 /**
+ * The View menu's item for Zero-G, after full screen's, named for what it
+ * does as the menu opens.
+ *
+ * @param {Window} win
+ */
+function addViewItem(win) {
+  const doc = win.document;
+  const anchor =
+    doc.getElementById("exitFullScreenItem") ??
+    doc.getElementById("fullScreenItem");
+  const popup = doc.getElementById("menu_viewPopup");
+  if (!anchor || !popup) {
+    return;
+  }
+  const item = doc.createXULElement("menuitem");
+  item.id = ZERO_G_MENU_ITEM_ID;
+  item.setAttribute("key", ZERO_G_KEY);
+  const name = () =>
+    item.setAttribute("label", lazy.zeroG() ? "Exit Zero-G" : "Enter Zero-G");
+  name();
+  item.addEventListener("command", () => lazy.setZeroG(!lazy.zeroG()));
+  popup.addEventListener("popupshowing", event => {
+    if (event.target === popup) {
+      name();
+    }
+  });
+  anchor.after(item);
+}
+
+/**
  * @param {string} id A `<key>` id.
  * @returns {?string} the element picker's mode the key runs.
  */
@@ -520,7 +557,8 @@ export const SvalShortcuts = {
   /**
    * Puts Sval's keys in `win`: the internal keys its menus name, the panel
    * toggle on Firefox's sidebar key, the element picker's modes' keys and
-   * New workspace's, and the File menu's New Peek and Launcher items.
+   * New workspace's, the File menu's New Peek and Launcher items, and the
+   * View menu's Zero-G item.
    *
    * @param {Window} win A browser window.
    */
@@ -564,6 +602,12 @@ export const SvalShortcuts = {
     newPeek.setAttribute("modifiers", "accel,alt");
     newPeek.setAttribute("reserved", "true");
     keyset.append(newPeek);
+    const zeroGKey = doc.createXULElement("key");
+    zeroGKey.id = ZERO_G_KEY;
+    zeroGKey.setAttribute("key", "G");
+    zeroGKey.setAttribute("modifiers", "control,alt");
+    zeroGKey.setAttribute("reserved", "true");
+    keyset.append(zeroGKey);
     for (const { keycode, modifiers } of F6_KEYS) {
       const key = doc.createXULElement("key");
       key.setAttribute("keycode", keycode);
@@ -587,6 +631,10 @@ export const SvalShortcuts = {
         lazy.SvalPeek.openEmpty(win);
         return;
       }
+      if (event.target.id === ZERO_G_KEY) {
+        lazy.setZeroG(!lazy.zeroG());
+        return;
+      }
       if (event.target.id === STYLE_KEY) {
         lazy.SvalSiteStylePanel.open(win, { focus: true });
         return;
@@ -607,5 +655,6 @@ export const SvalShortcuts = {
     });
 
     addFileItems(win);
+    addViewItem(win);
   },
 };

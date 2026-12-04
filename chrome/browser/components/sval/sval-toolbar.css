@@ -52,14 +52,16 @@
    draws a 16px glyph in a round wash inside a 16px circle and cuts its
    corners. The wash's own circle clips it instead, as it does for Firefox's
    toolbar buttons (`toolbarbuttons.css`). */
-:is(#sval-toolbar, #sval-toolbar-records, #sval-overflow-list, #sval-panel-corner) :is(.toolbarbutton-icon, .urlbar-icon) {
+:is(#sval-toolbar, #sval-toolbar-records, #sval-overflow-list, #sval-panel-corner, #sval-zero-g-pill) :is(.toolbarbutton-icon, .urlbar-icon) {
   overflow-clip-margin: padding-box;
 }
 
 /* The toolbar names a control by its tooltip and its accessible name; its
-   label shows only in », as a menu's row does. */
+   label shows only in », as a menu's row does. Zero-G's pill holds the
+   toolbar's sets too. */
 #sval-toolbar,
 #sval-toolbar-records,
+#sval-zero-g-pill,
 #nav-bar {
   :is(toolbarbutton.sval-control, .toolbarbutton-1, .unified-extensions-item-action-button) > .toolbarbutton-text {
     display: none;
@@ -1060,15 +1062,19 @@
 
 /* What reaches the page while the panel is hidden: in the page's top corner
    on the panel's side, the window's buttons and the panel's toggle, then the
-   live chip; and the loading line along the page's top. The panel slid in
-   over the page stands in their place. */
+   live chip; and the loading line along the page's top, which Zero-G's pill
+   draws along its foot instead. The panel slid in over the page stands in
+   their place. In Zero-G, where the system draws the window's buttons, the
+   corner has nothing to show. */
 #sval-panel-corner,
 #sval-page-load-line {
   display: none;
 }
 
-:root[sval-toolbar-in-panel]:not([inDOMFullscreen]) #browser:has(> #sval-panel-container[sval-collapsed]:not([sval-reveal="shown"])) > #sval-page-load-line,
-:root[sval-toolbar-in-panel]:not([inDOMFullscreen])
+:root[sval-toolbar-in-panel]:not([inDOMFullscreen], [sval-zero-g])
+  #browser:has(> #sval-panel-container[sval-collapsed]:not([sval-reveal="shown"]))
+  > #sval-page-load-line,
+:root[sval-toolbar-in-panel]:not([inDOMFullscreen]):not([sval-zero-g]:not([customtitlebar]))
   #browser:has(> #sval-panel-container[sval-collapsed]:not([sval-reveal="shown"], [sval-moving]))
   > #sval-panel-corner {
   display: flex;
@@ -1183,4 +1189,233 @@
   inset-inline: 0;
   top: 0;
   z-index: 4;
+}
+
+/* ---------------------------------------------------------------- Zero-G */
+
+/* Zero-G's pill (`SvalToolbar.placeZeroG`): the Address set and Site
+   controls floating over the page's top in glass, 12px below the page's
+   top edge, centred on the page, at least 24px from each side and at most
+   560px wide. The page stands below the notification bars, in
+   `#tabbrowser-tabpanels`, its frame `--sval-frame-top` down and the
+   window's margin in at its sides, as Zero-G's hidden panel leaves it
+   (`sval-header.css`, page frame). A full-screen element hides the pill. */
+#sval-zero-g-pill {
+  display: none;
+}
+
+/* Zero-G's glass, which the address pill and the hidden panel's corner
+   both wear. The Workspace's colour where the window wears one, else the
+   chrome's, a share of it over the page blurred and saturated behind it.
+   A hairline and a highlight along the top, each light on a dark page and
+   dark on a light one, in the scheme the window's text takes, drawn as
+   shadows inside the pill, so the pill's content stands in its whole
+   height. */
+:root[sval-zero-g] :is(#sval-zero-g-pill, .sval-corner-pill) {
+  --sval-zero-g-edge: light-dark(rgba(6, 10, 46, 0.14), rgba(255, 255, 255, 0.16));
+  --sval-zero-g-shine: light-dark(rgba(255, 255, 255, 0.5), rgba(255, 255, 255, 0.08));
+  background-color: color-mix(in srgb, var(--sval-tint, var(--toolbar-background-color)) 62%, transparent);
+  backdrop-filter: blur(24px) saturate(180%);
+  box-shadow:
+    inset 0 0 0 1px var(--sval-zero-g-edge),
+    inset 0 1px 0 var(--sval-zero-g-shine),
+    0 12px 32px rgba(3, 5, 26, 0.28),
+    0 2px 6px rgba(3, 5, 26, 0.16);
+}
+
+:root[sval-zero-g] #tabbrowser-tabpanels {
+  anchor-name: --sval-zero-g-page;
+}
+
+:root[sval-zero-g]:not([inDOMFullscreen]) #tabbrowser-tabbox > #sval-zero-g-pill {
+  --sval-zero-g-side: calc(var(--sval-window-margin) + 24px);
+  --sval-zero-g-w: min(560px, 100% - 2 * var(--sval-zero-g-side));
+  display: flex;
+  position: absolute;
+  top: calc(anchor(--sval-zero-g-page top, 0px) + var(--sval-frame-top, var(--sval-window-margin)) + 12px);
+  /* The pill's start on the panel's side stays 12px past the hidden
+     panel's corner (`SvalToolbar.clearCorner`), which narrows the pill
+     where the page has too little room for both. */
+  left: max((100% - var(--sval-zero-g-w)) / 2, var(--sval-zero-g-clear-left, 0px) + 12px);
+  right: max((100% - var(--sval-zero-g-w)) / 2, var(--sval-zero-g-clear-right, 0px) + 12px);
+  /* Over the page's edge, which stands at 1 (`sval-header.css`, page
+     frame). */
+  z-index: 3;
+  height: var(--sval-control-h);
+  border-radius: 999px;
+  outline: 2px solid transparent;
+  /* Inside the pill's edge, as the row's pill's ring is. */
+  outline-offset: -2px;
+  color: var(--toolbar-field-text-color);
+  transition: outline-color 160ms var(--sval-ease);
+  -moz-window-dragging: no-drag;
+
+  /* Focused without suggestions: a ring inside the pill's edge. */
+  &:has(#urlbar[focused]:not([breakout-extend])) {
+    outline-color: var(--sval-focus);
+  }
+}
+
+/* Zero-G shows the panel only for a moment, from the window's edge or the
+   panel's key (`SvalPanelReveal`), so it draws no toggle: neither in the
+   hidden panel's corner, which keeps the window's buttons alone, nor in
+   the panel's window row. The glass draws the corner's one edge, inside
+   it: a border of its own would show the tint through a second ring
+   outside that edge. */
+:root[sval-zero-g] {
+  #sval-panel-corner-button,
+  #sval-panel-container .sval-set[data-set="window"] > .sval-set-target {
+    display: none;
+  }
+
+  .sval-corner-pill {
+    border: 0;
+
+    > .titlebar-buttonbox-container {
+      margin-inline: 0;
+    }
+  }
+
+  /* macOS's 16px buttons alone, as far from each of the pill's sides as
+     from its top and foot: the 36px pill less their height, halved.
+     Firefox's own space before them (`browser.css`, `.titlebar-buttonbox`)
+     goes from inside the pill, and the corner stands that much further
+     out, so the buttons keep their place: the corner's 8px from the
+     window's edge, its 1px border and 3px padding, and Firefox's 12px,
+     less the pill's 10px. A corner on the window's right keeps its edge's
+     place there. */
+  @media (-moz-platform: macos) {
+    #sval-panel-corner {
+      inset-inline-start: calc(8px + 1px + 3px + 12px - (36px - 16px) / 2);
+    }
+
+    .sval-corner-pill {
+      padding: calc((36px - 16px) / 2);
+
+      > .titlebar-buttonbox-container > .titlebar-buttonbox {
+        margin-inline: 0;
+      }
+    }
+  }
+}
+
+/* A backdrop filter blurs only what WebRender draws in its own picture
+   cache slice, and WebRender gives a tab's page a slice of its own unless
+   a stacking context holds it (`SceneBuilder::add_tile_cache_barrier_if_needed`
+   for a root iframe). A mask is such a stacking context
+   (`nsDisplayMasksAndClipPaths::CreateWebRenderCommands`), so in Zero-G
+   every page wears one that hides nothing, and the pill blurs the page
+   behind it. */
+:root[sval-zero-g]:not([inDOMFullscreen]) #tabbrowser-tabpanels browser {
+  mask-image: linear-gradient(#000 0 0);
+}
+
+/* The address fills the pill but for the site controls. Its field draws no
+   pill of its own: the glass is the pill. `SvalToolbar` reads the
+   address's narrowest width from here, and gives the site controls what is
+   left. */
+#sval-zero-g-pill > .sval-set[data-set="address"] {
+  --sval-address-min-w: 160px;
+  --sval-dock-w: 4px;
+  --sval-dock-end-w: 0px;
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+
+  > .sval-set-target {
+    flex: 1;
+    min-width: 0;
+  }
+
+  > .sval-set-target > #urlbar-container {
+    flex: 1 1 0;
+    min-width: 0;
+    max-width: none;
+    margin-inline-start: 4px;
+    /* The field takes the container's whole width as it breaks out of
+       the row (`UrlbarInput`'s `--urlbar-width`). */
+    padding-inline: 0;
+  }
+
+  > .sval-set-target > #urlbar-container::before {
+    z-index: 0;
+    border-color: transparent;
+    outline: none;
+    background: none;
+    box-shadow: none;
+  }
+
+  /* The search's switch stands as far in from the field's end as the
+     shield does from its start, as in the panel. */
+  #urlbar:not([breakout-extend]) > .urlbar-input-container {
+    padding-inline-end: 4px;
+  }
+
+  #sval-urlbar-flip {
+    margin-inline-end: 0;
+  }
+
+  /* A click on the field floats the Launcher (`SvalToolbar`). */
+  #urlbar:not([focused]) .urlbar-input {
+    cursor: text;
+  }
+}
+
+/* The site controls close the pill as they close the row's pill
+   (`#sval-header-pill`): one 30px cluster after the field, ending 3px
+   inside the pill's edge, where the pill's height leaves 3px above and
+   below it. With nothing to show, the cluster goes. */
+#sval-zero-g-pill > .sval-set[data-set="site"] {
+  height: 100%;
+  padding-inline-end: 3px;
+
+  > .sval-set-target {
+    height: 30px;
+    box-sizing: border-box;
+    margin-inline-start: var(--sval-dock-end-head);
+    padding-inline: 1px;
+    border: 1px solid var(--sval-cluster-border);
+    border-radius: 999px;
+    background-color: var(--sval-cluster-bg);
+  }
+
+  &:not(:has(> .sval-set-target > :not([hidden], [sval-left]))) {
+    display: none;
+  }
+}
+
+/* The room above a page in Zero-G (`SvalZeroGRoom`): the pill's height,
+   its gap above and 8px more below it, taken off the top of the page's
+   box and filled with the colour the page shows at its top, so the page
+   shows whole below the pill. The page slides into the room and back out
+   of it, by a move the compositor runs, over the page laid out at its new
+   height. */
+:root {
+  --sval-zero-g-room: calc(var(--sval-control-h) + 12px + 8px);
+}
+
+:root[sval-zero-g]:not([inDOMFullscreen]) .browserContainer[sval-zero-g-room] > .browserStack {
+  border-top: var(--sval-zero-g-room) solid var(--sval-zero-g-page-bg, var(--toolbar-background-color));
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :root[sval-zero-g] .browserContainer[sval-zero-g-sliding="in"] > .browserStack > browser {
+    animation: sval-zero-g-room-in 200ms var(--sval-ease);
+  }
+
+  :root[sval-zero-g] .browserContainer[sval-zero-g-sliding="out"] > .browserStack > browser {
+    animation: sval-zero-g-room-out 200ms var(--sval-ease);
+  }
+}
+
+@keyframes sval-zero-g-room-in {
+  from {
+    translate: 0 calc(-1 * var(--sval-zero-g-room));
+  }
+}
+
+@keyframes sval-zero-g-room-out {
+  from {
+    translate: 0 var(--sval-zero-g-room);
+  }
 }

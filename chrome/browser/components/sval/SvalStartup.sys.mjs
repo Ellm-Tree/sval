@@ -27,6 +27,7 @@ import { SvalPageStyle } from "moz-src:///browser/components/sval/SvalPageStyle.
 import { SvalPins } from "moz-src:///browser/components/sval/SvalPins.sys.mjs";
 import { SvalReleaseCandidates } from "moz-src:///browser/components/sval/SvalReleaseCandidates.sys.mjs";
 import { SvalSiteProtections } from "moz-src:///browser/components/sval/SvalSiteProtections.sys.mjs";
+import { SvalZeroGRoom } from "moz-src:///browser/components/sval/SvalZeroGRoom.sys.mjs";
 import { startConsoleCapture } from "moz-src:///browser/components/sval/SvalLog.sys.mjs";
 
 export const SvalStartup = {
@@ -51,6 +52,9 @@ export const SvalStartup = {
     // Before any page loads, so a link in a pin's page to another site opens
     // a Quick Peek (pins spec §5).
     SvalPins.registerActor();
+    // Before any page loads, so a page shown in Zero-G can take the room
+    // above it.
+    SvalZeroGRoom.registerActor();
     SvalHomePage.watchNewTabs();
     SvalHistorySync.watchClears();
     // Before any window's address bar or home page field queries.

@@ -1155,6 +1155,8 @@ run-if = ["os == 'win'"]
 
 ["browser_sval_workspace_windows_taking.js"]
 
+["browser_sval_zero_g.js"]
+
 # Alphabetical, and nothing here depends on the order. Every file that touches
 # the window's panel builds its own fixture over it. `browser_sval_launch.js`,
 # the one file that asserts what the harness's own startup left behind, reads

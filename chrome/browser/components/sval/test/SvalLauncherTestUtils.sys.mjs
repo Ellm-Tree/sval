@@ -480,6 +480,31 @@ class LauncherRow {
     return keycap ? { text: keycap.textContent, hidden: keycap.hidden } : null;
   }
 
+  /**
+   * What a command's row says the command does, after its name, or null
+   * when it has no place for it.
+   *
+   * @returns {?{text: string, hidden: boolean, cut: boolean,
+   *   nameCut: boolean}} `cut` whether it is cut short, `nameCut` whether
+   *   the name is.
+   */
+  get commandDescription() {
+    const el = this.#parts.querySelector(
+      ".urlbarView-dynamic-svalCommand-description"
+    );
+    const title = this.#parts.querySelector(
+      ".urlbarView-dynamic-svalCommand-title"
+    );
+    return el
+      ? {
+          text: el.textContent,
+          hidden: el.hidden,
+          cut: el.scrollWidth > el.clientWidth,
+          nameCut: !!title && title.scrollWidth > title.clientWidth,
+        }
+      : null;
+  }
+
   /** @returns {boolean} whether the row's icon has an image to draw. */
   get iconHasImage() {
     return !!this.#parts

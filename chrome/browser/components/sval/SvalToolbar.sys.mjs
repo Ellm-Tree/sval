@@ -4,8 +4,9 @@
 /**
  * Sval's toolbar: the window's controls in pills, one pill per set, drawn
  * by `sval-toolbar.css`. The toolbar stands in one of two places, as
- * Settings › Appearance › Workspace panel › Toolbar chooses: a row above
- * the page, or the Workspace panel's top with the records in its footer
+ * Settings › Appearance › Workspace panel › Address bar placement
+ * chooses: a row above the page, or the Workspace panel's top with the
+ * records in its footer
  * (`docs/superpowers/specs/2026-11-22-panel-toolbar-widths-design.md`). A
  * Peek and a page's popup have no panel and always draw the row.
  *
@@ -38,6 +39,11 @@
  * microphone or screen is in use, a loading line along its top edge, and a
  * site's prompt, which slides the panel in and holds it there until it is
  * answered (`SvalPanelReveal.show`).
+ *
+ * Zero-G ({@link ZERO_G_PREF}) stands the toolbar in the panel, with the
+ * Address set and Site controls out of it, in a glass pill floating over
+ * the page's top (`sval-toolbar.css`, Zero-G). Zero-G hides the panel as it
+ * starts and puts it back as it was as it ends.
  */
 
 import { AppConstants } from "resource://gre/modules/AppConstants.sys.mjs";
@@ -105,6 +111,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
   SvalLoadLine: "moz-src:///browser/components/sval/SvalLoadLine.sys.mjs",
   SvalPanelReveal: "moz-src:///browser/components/sval/SvalPanelReveal.sys.mjs",
   SvalTabs: "moz-src:///browser/components/sval/SvalTabs.sys.mjs",
+  SvalZeroGRoom: "moz-src:///browser/components/sval/SvalZeroGRoom.sys.mjs",
   copyCleanAddress: "moz-src:///browser/components/sval/SvalTabActions.sys.mjs",
 });
 
@@ -112,6 +119,35 @@ const HTML_NS = "http://www.w3.org/1999/xhtml";
 
 /** Whether this device draws the toolbar in the Workspace panel. */
 export const IN_PANEL_PREF = "browser.sval.toolbar.inPanel";
+/**
+ * Zero-G: the toolbar in the Workspace panel but for the Address set and
+ * Site controls, which float over the page. It stands over
+ * {@link IN_PANEL_PREF} without changing it, so leaving Zero-G gives back
+ * the place the toolbar had.
+ */
+export const ZERO_G_PREF = "browser.sval.toolbar.zeroG";
+
+/** @returns {boolean} Whether Zero-G is on. */
+export function zeroG() {
+  return Services.prefs.getBoolPref(ZERO_G_PREF, false);
+}
+
+/**
+ * Turns Zero-G on or off in every window.
+ *
+ * @param {boolean} on
+ */
+export function setZeroG(on) {
+  Services.prefs.setBoolPref(ZERO_G_PREF, on);
+}
+
+/**
+ * @returns {boolean} Whether the toolbar stands in the Workspace panel, as
+ *   it does in Zero-G too.
+ */
+export function toolbarInPanel() {
+  return Services.prefs.getBoolPref(IN_PANEL_PREF, false) || zeroG();
+}
 /** On the root while the toolbar is in the panel. */
 export const IN_PANEL_ATTR = "sval-toolbar-in-panel";
 
@@ -152,6 +188,12 @@ const CHIP_ID = "sval-live-chip";
 const CORNER_ID = "sval-panel-corner";
 const CORNER_BUTTON_ID = "sval-panel-corner-button";
 const PAGE_LINE_ID = "sval-page-load-line";
+/** On the root while Zero-G floats the address over the page. */
+export const ZERO_G_ATTR = "sval-zero-g";
+/** The pill over the page's top that holds Zero-G's sets. */
+export const ZERO_G_PILL_ID = "sval-zero-g-pill";
+/** The sets Zero-G's pill holds, in its order. */
+const ZERO_G_SETS = [SETS.ADDRESS, SETS.SITE];
 
 /**
  * Each set's controls, in order. The Tools set ends with `#nav-bar`, which
@@ -965,7 +1007,8 @@ export const SvalToolbar = {
    */
   beforePrompt(win) {
     const toolbar = toolbars.get(win);
-    if (toolbar?.inPanel && toolbar.container) {
+    // Zero-G's pill holds the site controls over the page.
+    if (toolbar?.inPanel && toolbar.container && !toolbar.zeroG) {
       lazy.SvalPanelReveal.show(win, { instant: true });
     }
   },
@@ -999,6 +1042,15 @@ class Toolbar {
     this.container?.setAttribute("sval-stem-beside", COLUMN_MAX_W);
     this.navBar = this.doc.getElementById("nav-bar");
     this.inPanel = null;
+    /** Whether Zero-G's sets stand in its pill. */
+    this.zeroG = false;
+    /**
+     * Whether the panel showed as Zero-G began, which it shows or hides
+     * again as Zero-G ends; null outside Zero-G.
+     *
+     * @type {?boolean}
+     */
+    this.shownBeforeZeroG = null;
     this.started = false;
     this.lifetime = SvalScope.forWindow(win);
     /**
@@ -1181,9 +1233,12 @@ class Toolbar {
 
   /** Follows the setting, and the window's private state. */
   follow() {
-    const apply = () =>
-      this.place(Services.prefs.getBoolPref(IN_PANEL_PREF, false));
+    const apply = () => {
+      this.place(toolbarInPanel());
+      this.placeZeroG(zeroG());
+    };
     this.lifetime.pref(IN_PANEL_PREF, apply);
+    this.lifetime.pref(ZERO_G_PREF, apply);
     apply();
   }
 
@@ -1259,7 +1314,10 @@ class Toolbar {
     }
     this.sets[ROW_SPLIT_SET].remove();
     for (const set of TOP_SETS) {
-      this.toolbar.append(this.sets[set]);
+      // Zero-G's pill keeps its sets.
+      if (!(this.zeroG && ZERO_G_SETS.includes(set))) {
+        this.toolbar.append(this.sets[set]);
+      }
       if (this.breaks[set]) {
         this.toolbar.append(this.breaks[set]);
       }
@@ -1273,6 +1331,85 @@ class Toolbar {
       this.records.remove();
     }
     this.host.hidden = true;
+  }
+
+  /**
+   * Moves Zero-G's sets into its pill over the page's top, or back to their
+   * places among the sets. Each set keeps its node and its controls'
+   * listeners as it moves. A Peek and a page's popup have no page beside a
+   * panel to float them over, so their toolbar stands as the panel's
+   * setting puts it.
+   *
+   * @param {boolean} on
+   */
+  placeZeroG(on) {
+    on &&= !!this.container;
+    if (on === this.zeroG) {
+      return;
+    }
+    this.zeroG = on;
+    this.doc.documentElement.toggleAttribute(ZERO_G_ATTR, on);
+    if (on) {
+      this.zeroGPill ??= this.makeZeroGPill();
+      this.zeroGPill.append(...ZERO_G_SETS.map(set => this.sets[set]));
+    } else {
+      for (const set of ZERO_G_SETS) {
+        this.breaks[set].before(this.sets[set]);
+      }
+      lazy.SvalZeroGRoom.closeAll(this.win);
+    }
+    if (this.inPanel) {
+      this.settleField();
+      this.remeasureField();
+    }
+    this.placeLoadLine();
+    this.drawHidden();
+    this.fit();
+    if (this.started) {
+      this.holdPanelForZeroG(on);
+    }
+  }
+
+  /**
+   * Zero-G's pill, in the page's box, which the panel's slide pushes
+   * whole, so the pill keeps its place on the page as the panel moves.
+   * `sval-toolbar.css` places it from the page's top.
+   *
+   * @returns {Element}
+   */
+  makeZeroGPill() {
+    const pill = this.doc.createXULElement("hbox");
+    pill.id = ZERO_G_PILL_ID;
+    pill.setAttribute("align", "center");
+    this.doc.getElementById("tabbrowser-tabbox").append(pill);
+    return pill;
+  }
+
+  /**
+   * Hides the panel as Zero-G starts, with its own toggle, and shows or
+   * hides it again as Zero-G ends, as it was when Zero-G started. A window
+   * that opens in Zero-G hides its panel as it starts, and shows it as
+   * Zero-G ends, as a window opens.
+   *
+   * @param {boolean} on
+   */
+  holdPanelForZeroG(on) {
+    const panel = this.win.SvalPanel;
+    if (!panel) {
+      return;
+    }
+    const shown = !this.container.hasAttribute("sval-collapsed");
+    if (on) {
+      this.shownBeforeZeroG = shown;
+      if (shown) {
+        panel.toggleVisible();
+      }
+    } else if (this.shownBeforeZeroG !== null) {
+      if (this.shownBeforeZeroG !== shown) {
+        panel.toggleVisible();
+      }
+      this.shownBeforeZeroG = null;
+    }
   }
 
   /**
@@ -1392,8 +1529,12 @@ class Toolbar {
     this.started = true;
     if (this.container) {
       this.startHidden();
+      lazy.SvalZeroGRoom.startWindow(this.win);
     }
     this.showRecordsRow();
+    if (this.zeroG) {
+      this.holdPanelForZeroG(true);
+    }
   }
 
   /**
@@ -1681,7 +1822,9 @@ class Toolbar {
     for (const [set, rule] of Object.entries(SET_LEAVE)) {
       const order = (drawn.column && rule.column) || rule.leave;
       let width;
-      if (drawn.column || drawn.widths[set] === 0) {
+      if (this.zeroG && ZERO_G_SETS.includes(set)) {
+        width = this.zeroGRoom();
+      } else if (drawn.column || drawn.widths[set] === 0) {
         width = 0;
       } else if (set === "records") {
         width = Infinity;
@@ -1706,6 +1849,22 @@ class Toolbar {
     if (drawn.width > COLUMN_MAX_W && drawn.width < this.rowsMin) {
       this.win.SvalPanel?._applyPanelWidth();
     }
+  }
+
+  /**
+   * @returns {number} The room Zero-G's pill has for the site controls
+   *   beside the address at its narrowest (`sval-toolbar.css`, Zero-G).
+   */
+  zeroGRoom() {
+    const pill = this.zeroGPill;
+    const address = this.sets[SETS.ADDRESS];
+    const least =
+      parseFloat(
+        this.win
+          .getComputedStyle(address)
+          .getPropertyValue("--sval-address-min-w")
+      ) || 0;
+    return pill.clientWidth - least - PILL_FRAME;
   }
 
   /**
@@ -2083,7 +2242,9 @@ class Toolbar {
     if (urlbar.hasAttribute(lazy.FLOATING)) {
       this.floating = false;
     }
+    // Zero-G's field stands on the page, which stays as the panel hides.
     const hidden =
+      !this.zeroG &&
       this.container.hasAttribute("sval-collapsed") &&
       this.container.getAttribute("sval-reveal") !== "shown";
     const floats = this.floating || urlbar.hasAttribute(lazy.FLOATING);
@@ -2181,7 +2342,7 @@ class Toolbar {
     if (records) {
       natural.records = records.natural;
     }
-    this.rowsMin = rowsMinWidth(natural, min);
+    this.rowsMin = rowsMinWidth(natural, min, this.zeroG);
     // The panel's own labelled rows show their icons alone while the panel
     // is too narrow for their labels (`sval-toolbar.css`).
     this.container.toggleAttribute(
@@ -2194,6 +2355,7 @@ class Toolbar {
         macos: AppConstants.platform === "macosx",
         natural,
         min,
+        zeroG: this.zeroG,
       }),
       width,
       natural,
@@ -2383,7 +2545,8 @@ class Toolbar {
     // On the panel too, for the footer's records, which stand outside the
     // toolbar's box.
     this.container?.toggleAttribute("sval-column", !!drawn?.column);
-    this.placeShield(!!drawn?.column);
+    // In Zero-G the shield stays in the pill with the address.
+    this.placeShield(!!drawn?.column && !this.zeroG);
     toolbar.toggleAttribute("sval-joined", !!drawn?.joined);
     toolbar.toggleAttribute("sval-window-wrapped", !!drawn?.windowWrapped);
     toolbar.toggleAttribute("sval-no-key", !!drawn && !drawn.key);
@@ -2416,6 +2579,14 @@ class Toolbar {
     // nothing comes back there.
     for (const set of [...TOP_SETS, "records"]) {
       const area = this.sets[set];
+      if (this.zeroG && ZERO_G_SETS.includes(set)) {
+        // Zero-G's pill, outside the rows, draws what each shows.
+        area.removeAttribute("sval-empty");
+        area.style.removeProperty("order");
+        area.style.removeProperty("flex-basis");
+        area.removeAttribute("sval-sized");
+        continue;
+      }
       const target = area.querySelector(":scope > .sval-set-target");
       const showing =
         set === SETS.SHIELD
@@ -2630,6 +2801,7 @@ class Toolbar {
     const corner = this.doc.getElementById(CORNER_ID);
     const shownToggle = this.doc.getElementById(PANEL_BUTTON_ID);
     if (!this.container || !shownToggle || !corner?.checkVisibility()) {
+      this.clearCorner();
       return;
     }
     const iconOf = el =>
@@ -2638,6 +2810,26 @@ class Toolbar {
         .getBoundingClientRect();
     const buttonsIn = el =>
       el?.querySelector(":scope > .titlebar-buttonbox-container");
+    const style = this.win.getComputedStyle(corner);
+    const middle = rect => rect.top + rect.height / 2;
+    if (this.zeroG) {
+      // Zero-G shows no toggle (`sval-toolbar.css`, Zero-G): the window's
+      // buttons keep the height they have in the panel's window row.
+      const buttonsBox = el =>
+        buttonsIn(el)
+          ?.querySelector(":scope > .titlebar-buttonbox")
+          ?.getBoundingClientRect();
+      const pill = corner.querySelector(".sval-corner-pill");
+      // The gap that set the toggle beside them goes with the toggle.
+      buttonsIn(pill)?.style.removeProperty("margin-inline-end");
+      const shown = buttonsBox(this.sets[SETS.WINDOW]);
+      const drawn = buttonsBox(pill);
+      if (shown?.height && drawn?.height) {
+        corner.style.top = `${parseFloat(style.top) + middle(shown) - middle(drawn)}px`;
+      }
+      this.clearCorner();
+      return;
+    }
     const rtl = this.win.getComputedStyle(this.container).direction === "rtl";
     // How far the window's buttons stand before the toggle on its line, or
     // null where they stand elsewhere or show nothing.
@@ -2666,9 +2858,34 @@ class Toolbar {
     // The corner stands at the window's edge on the panel's side
     // (`sval-toolbar.css`), at the height the toggle stood.
     const icon = iconOf(cornerToggle);
-    const style = this.win.getComputedStyle(corner);
-    const middle = rect => rect.top + rect.height / 2;
     corner.style.top = `${parseFloat(style.top) + middle(shownIcon) - middle(icon)}px`;
+    this.clearCorner();
+  }
+
+  /**
+   * Keeps Zero-G's pill clear of the hidden panel's corner, which stands
+   * over the page's top on the panel's side: the pill's start on that side
+   * stays past the corner's end (`sval-toolbar.css`, Zero-G).
+   */
+  clearCorner() {
+    const pill = this.zeroGPill;
+    if (!pill) {
+      return;
+    }
+    let left = 0;
+    let right = 0;
+    const corner = this.doc.getElementById(CORNER_ID);
+    if (this.zeroG && corner?.checkVisibility()) {
+      const rect = corner.getBoundingClientRect();
+      const page = pill.parentNode.getBoundingClientRect();
+      if (rect.left + rect.right < page.left + page.right) {
+        left = Math.max(0, rect.right - page.left);
+      } else {
+        right = Math.max(0, page.right - rect.left);
+      }
+    }
+    pill.style.setProperty("--sval-zero-g-clear-left", `${left}px`);
+    pill.style.setProperty("--sval-zero-g-clear-right", `${right}px`);
   }
 
   /**
@@ -2681,7 +2898,9 @@ class Toolbar {
       return;
     }
     const cells = this.doc.querySelector(`#${LIVE_ID} .sval-live-cells`);
-    const live = this.inPanel && !!cells?.hasAttribute("sval-live");
+    // Zero-G's pill shows the devices in use itself.
+    const live =
+      this.inPanel && !this.zeroG && !!cells?.hasAttribute("sval-live");
     chip.hidden = !live;
     if (!live) {
       chip.replaceChildren();

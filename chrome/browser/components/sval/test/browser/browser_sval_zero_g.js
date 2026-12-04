@@ -1,0 +1,315 @@
+/* SPDX-License-Identifier: AGPL-3.0-only WITH AdditionRef-sval-app-store
+ * Copyright 2026 Ellm Tree, Inc. */
+
+"use strict";
+
+/* import-globals-from ../../sval-panel.js */
+/* import-globals-from head.js */
+
+/**
+ * Zero-G: the hidden panel's corner holding the window's buttons alone, and
+ * the room a page slides into when scrolled up past its top
+ * (`SvalZeroGRoom`).
+ */
+
+const { IN_PANEL_PREF, ZERO_G_PREF } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/sval/SvalToolbar.sys.mjs"
+);
+const { PANEL_TOGGLE_KEY } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/sval/SvalKeys.sys.mjs"
+);
+const { ROOM_ATTR } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/sval/SvalZeroGRoom.sys.mjs"
+);
+
+add_setup(() => failOnConsoleErrors());
+
+/** Presses the panel's toggle key as it is set, as the user would. */
+function pressPanelKey() {
+  const el = document.getElementById(PANEL_TOGGLE_KEY);
+  const modifiers = (el.getAttribute("modifiers") ?? "").split(/[\s,]+/);
+  const isMac = AppConstants.platform === "macosx";
+  EventUtils.synthesizeKey(el.getAttribute("key"), {
+    ctrlKey:
+      modifiers.includes("control") || (modifiers.includes("accel") && !isMac),
+    metaKey:
+      modifiers.includes("meta") || (modifiers.includes("accel") && isMac),
+    altKey: modifiers.includes("alt"),
+    shiftKey: modifiers.includes("shift"),
+  });
+}
+
+const TALL_PAGE =
+  "https://example.com/document-builder.sjs?html=" +
+  encodeURIComponent(
+    "<!DOCTYPE html><title>tall</title>" +
+      '<body style="margin:0;background:rgb(10,120,200)">' +
+      '<div style="height:4000px">top</div></body>'
+  );
+
+/** Turns Zero-G on until the task ends, and waits for the panel to hide. */
+async function enterZeroG() {
+  await within(SvalPanel.started, 10_000, "the panel's startup");
+  // Firefox marks Home as taken out of `#nav-bar` once it moves
+  // (`BrowserUsageTelemetry`), which the file puts back.
+  await SpecialPowers.pushPrefEnv({
+    set: [
+      [ZERO_G_PREF, true],
+      ["browser.engagement.home-button.has-removed", false],
+    ],
+  });
+  atTaskEnd(() => SpecialPowers.popPrefEnv());
+  // The hidden panel stays lifted out of the layout (`slide`, `SvalSlide`).
+  const container = document.getElementById("sval-panel-container");
+  await TestUtils.waitForCondition(
+    () =>
+      container.hasAttribute("sval-collapsed") &&
+      !container
+        .getAnimations()
+        .some(animation => animation.transitionProperty === "transform"),
+    "the panel hiding as Zero-G starts"
+  );
+}
+
+/**
+ * Whether the system draws the window's buttons in its own title bar, where
+ * Zero-G's corner has nothing to show (`sval-toolbar.css`, hidden panel).
+ *
+ * @returns {boolean}
+ */
+function systemDrawsButtons() {
+  return !document.documentElement.hasAttribute("customtitlebar");
+}
+
+/**
+ * The window's buttons in the hidden panel's corner, in the window.
+ *
+ * @returns {DOMRect}
+ */
+function cornerButtons() {
+  return document
+    .getElementById("sval-panel-corner")
+    .querySelector(".sval-corner-pill .titlebar-buttonbox")
+    .getBoundingClientRect();
+}
+
+// Zero-G's corner keeps the window's buttons where they stood on macOS
+// alone (`sval-toolbar.css`, Zero-G's corner).
+add_task(
+  { skip_if: () => AppConstants.platform != "macosx" },
+  async function corner_keeps_the_window_buttons_in_place() {
+    await within(SvalPanel.started, 10_000, "the panel's startup");
+    await SpecialPowers.pushPrefEnv({
+      set: [
+        [IN_PANEL_PREF, true],
+        ["browser.engagement.home-button.has-removed", false],
+      ],
+    });
+    atTaskEnd(() => SpecialPowers.popPrefEnv());
+    const container = document.getElementById("sval-panel-container");
+    const corner = document.getElementById("sval-panel-corner");
+    if (!container.hasAttribute("sval-collapsed")) {
+      SvalPanel.toggleVisible();
+      atTaskEnd(() => SvalPanel.toggleVisible());
+    }
+    await TestUtils.waitForCondition(
+      () => corner.checkVisibility(),
+      "the corner showing with the panel hidden"
+    );
+    const outside = cornerButtons();
+    await SpecialPowers.pushPrefEnv({ set: [[ZERO_G_PREF, true]] });
+    atTaskEnd(() => SpecialPowers.popPrefEnv());
+    await TestUtils.waitForCondition(
+      () => document.documentElement.hasAttribute("sval-zero-g"),
+      "Zero-G starting"
+    );
+    await TestUtils.waitForCondition(
+      () => corner.checkVisibility(),
+      "the corner showing in Zero-G"
+    );
+    const inside = cornerButtons();
+    info(
+      `buttons outside Zero-G at ${outside.left},${outside.top}, ` +
+        `in Zero-G at ${inside.left},${inside.top}`
+    );
+    Assert.lessOrEqual(
+      Math.abs(inside.left - outside.left),
+      1,
+      "the buttons stand as far in from the window's side in Zero-G"
+    );
+    Assert.lessOrEqual(
+      Math.abs(inside.top - outside.top),
+      1,
+      "the buttons stand as far down from the window's top in Zero-G"
+    );
+  }
+);
+
+add_task(async function corner_pads_the_window_buttons_evenly() {
+  await enterZeroG();
+  const corner = document.getElementById("sval-panel-corner");
+  if (systemDrawsButtons()) {
+    Assert.ok(!corner.checkVisibility(), "Zero-G shows no corner");
+    return;
+  }
+  await TestUtils.waitForCondition(
+    () => corner.checkVisibility(),
+    "the corner showing with the panel hidden"
+  );
+  const pill = corner.querySelector(".sval-corner-pill");
+  const buttons = pill.querySelector(".titlebar-buttonbox");
+  const outer = pill.getBoundingClientRect();
+  const inner = buttons.getBoundingClientRect();
+  const pad = {
+    start: inner.left - outer.left,
+    end: outer.right - inner.right,
+    top: inner.top - outer.top,
+    bottom: outer.bottom - inner.bottom,
+  };
+  Assert.lessOrEqual(
+    Math.abs(pad.start - pad.end),
+    2,
+    "the pill pads the buttons as much at its end as at its start"
+  );
+  Assert.lessOrEqual(
+    Math.abs(pad.start - pad.top),
+    2,
+    "the pill pads the buttons as much at its sides as at its top"
+  );
+});
+
+add_task(async function page_slides_into_room_when_scrolled_up_at_top() {
+  await enterZeroG();
+  const tab = await openPage(TALL_PAGE);
+  atTaskEnd(() => BrowserTestUtils.removeTab(tab));
+  const browser = tab.linkedBrowser;
+  const before = browser.getBoundingClientRect().top;
+  await EventUtils.synthesizeWheel(
+    browser,
+    100,
+    100,
+    { deltaY: -120, deltaMode: WheelEvent.DOM_DELTA_PIXEL },
+    window
+  );
+  const container = browser.closest(".browserContainer");
+  await TestUtils.waitForCondition(
+    () => container.hasAttribute(ROOM_ATTR),
+    "the page taking the room above it"
+  );
+  await TestUtils.waitForCondition(
+    () => !container.hasAttribute("sval-zero-g-sliding"),
+    "the page's slide ending"
+  );
+  const after = browser.getBoundingClientRect().top;
+  Assert.lessOrEqual(
+    Math.abs(after - before - 56),
+    2,
+    "the page stands the pill's height and its gaps lower"
+  );
+});
+
+add_task(async function escape_slides_the_momentary_panel_out() {
+  await enterZeroG();
+  const container = document.getElementById("sval-panel-container");
+  const shown = () => container.getAttribute("sval-reveal") === "shown";
+  // From the keyboard, which puts the focus on the row as the keyboard's
+  // (`:focus-visible`), as a person's key does.
+  pressPanelKey();
+  await TestUtils.waitForCondition(shown, "the panel sliding in from its key");
+  const row = document.activeElement;
+  Assert.ok(
+    row.matches(".sval-row") && container.contains(row),
+    "the panel's key focuses a row in the panel"
+  );
+  // The row's focus shows the tab's preview beside the panel, which is no
+  // popup the person opened.
+  const preview = document.getElementById("tab-preview-panel");
+  if (preview) {
+    await TestUtils.waitForCondition(
+      () => preview.state === "open",
+      "the focused row's preview showing"
+    );
+  }
+  EventUtils.synthesizeKey("KEY_Escape");
+  await TestUtils.waitForCondition(
+    () => !shown(),
+    "Escape sliding the panel out"
+  );
+  Assert.ok(
+    !container.contains(document.activeElement),
+    "the focus leaves the panel as it slides out"
+  );
+});
+
+add_task(async function band_wears_the_colour_at_the_page_top() {
+  await enterZeroG();
+  // The root's background is the canvas's; the body paints over it.
+  const tab = await openPage(
+    "https://example.com/document-builder.sjs?html=" +
+      encodeURIComponent(
+        "<!DOCTYPE html><title>colours</title>" +
+          '<html style="background:rgb(200,200,200)">' +
+          '<body style="margin:0;background:rgb(250,250,247)">' +
+          '<div style="height:4000px">top</div></body></html>'
+      )
+  );
+  atTaskEnd(() => BrowserTestUtils.removeTab(tab));
+  const browser = tab.linkedBrowser;
+  const canvas = await SpecialPowers.spawn(
+    browser,
+    [],
+    () => content.windowUtils.canvasBackgroundColor
+  );
+  await EventUtils.synthesizeWheel(
+    browser,
+    100,
+    100,
+    { deltaY: -120, deltaMode: WheelEvent.DOM_DELTA_PIXEL },
+    window
+  );
+  const container = browser.closest(".browserContainer");
+  await TestUtils.waitForCondition(
+    () => container.hasAttribute(ROOM_ATTR),
+    "the page taking the room above it"
+  );
+  const band = getComputedStyle(
+    container.querySelector(".browserStack")
+  ).borderTopColor;
+  info(`canvas colour ${canvas}, band ${band}`);
+  Assert.equal(
+    band,
+    "rgb(250, 250, 247)",
+    "the band wears the colour the page shows at its top"
+  );
+});
+
+add_task(async function launcher_opens_from_the_key_and_the_pill() {
+  await enterZeroG();
+  const { FLOATING } = ChromeUtils.importESModule(
+    "moz-src:///browser/components/sval/SvalLauncher.sys.mjs"
+  );
+  const open = async how => {
+    const floated = TestUtils.waitForCondition(
+      () => gURLBar.hasAttribute(FLOATING) && gURLBar.focused,
+      `the Launcher floating from ${how}`
+    );
+    if (how === "the key") {
+      EventUtils.synthesizeKey("l", { accelKey: true });
+    } else {
+      // The press floats the field to the window's middle before the
+      // release, so the click lands on what the field stood over.
+      AccessibilityUtils.setEnv({ mustHaveAccessibleRule: false });
+      EventUtils.synthesizeMouseAtCenter(gURLBar.inputField, {});
+      AccessibilityUtils.resetEnv();
+    }
+    await floated;
+    EventUtils.synthesizeKey("KEY_Escape");
+    await TestUtils.waitForCondition(
+      () => !gURLBar.hasAttribute(FLOATING),
+      "the Launcher closing"
+    );
+    gBrowser.selectedBrowser.focus();
+  };
+  await open("the key");
+  await open("a click on the pill");
+});

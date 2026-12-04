@@ -209,6 +209,30 @@ add_task(async function a_command_row_shows_its_key_as_it_is_now() {
 });
 
 /**
+ * A command's row says what the command does after its name, dimmed, and
+ * a screen reader hears it first in the row's description. The name stays
+ * whole.
+ */
+add_task(async function a_command_row_says_what_the_command_does() {
+  const l10n = new Localization(["branding/brand.ftl", "sval/launcher.ftl"]);
+  const said = await l10n.formatValue(
+    "launcher-command-enter-zero-g-description"
+  );
+  const row = commandRow(await rowsFor("zero"), "enter-zero-g");
+  Assert.ok(row, "Enter Zero-G is listed");
+  await TestUtils.waitForCondition(
+    () => row.commandDescription?.text === said,
+    "the row says what Enter Zero-G does"
+  );
+  Assert.ok(!row.commandDescription.hidden, "where it shows");
+  Assert.ok(!row.commandDescription.nameCut, "beside the whole name");
+  await TestUtils.waitForCondition(
+    () => row.description?.startsWith(said),
+    "a screen reader hears what it does first"
+  );
+});
+
+/**
  * "new wor" and Enter runs New workspace: the dialog asks for its name and
  * the window goes to the workspace made. Its row by name then goes back.
  */

@@ -733,9 +733,10 @@ sval-choice {
   --sval-choice-focus-outline: var(--focus-outline);
 }
 
-/* Where the toolbar sits, drawn still: a window with the header across its
-   top beside the Workspace panel, or the panel alone with the toolbar's
-   rows at its top. */
+/* Where the address bar sits, drawn still: a window with the header across
+   its top beside the Workspace panel, or the panel alone with the toolbar's
+   rows at its top, or the page alone, with the window's buttons in its
+   corner and the address floating in a pill over its top (Zero-G). */
 .sval-pick-preview[data-toolbar] {
   .sval-pv-header {
     position: absolute;
@@ -773,6 +774,27 @@ sval-choice {
       transparent 9px 11px,
       color-mix(in srgb, var(--sval-ink-muted) 45%, transparent) 11px
     );
+  }
+
+  .sval-pv-corner {
+    position: absolute;
+    inset-inline-start: 4px;
+    top: 4px;
+    width: 18px;
+    height: 7px;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--sval-ink-muted) 30%, transparent);
+  }
+
+  .sval-pv-pill {
+    position: absolute;
+    inset-inline: calc(4px + 18px + 6px) 10px;
+    top: 4px;
+    height: 7px;
+    box-sizing: border-box;
+    border: 1px solid var(--sval-border);
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--sval-ink-muted) 30%, transparent);
   }
 }
 

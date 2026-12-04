@@ -35,6 +35,7 @@ export const ICONS = Object.freeze({
   "panel-on-left": "icons/panel-left.svg",
   "full-screen": "icons/maximize.svg",
   "exit-full-screen": "icons/minimize.svg",
+  "zero-g": "icons/app-window.svg",
   "panel-on-right": "icons/panel-right.svg",
   split: "header-icons/split.svg",
   pin: "icons/pin.svg",

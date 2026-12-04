@@ -139,6 +139,18 @@ do.
   the pointer to the top of the screen. The switch is in Settings ›
   Appearance › Workspace panel, and starts off on a Mac and on in Windows and
   Linux.
+- **Zero-G.** Press ⌃⌥G (Ctrl+Alt+G on Windows and Linux) and the page fills
+  every window. The address bar and the site's controls float in a glass bar
+  over the page. The Workspace panel hides, and pressing the key
+  again brings back the toolbar and the Workspace panel as you had them. You
+  can also choose Zero-G under Toolbar in Settings › Appearance › Workspace
+  panel, run Enter Zero-G or Exit Zero-G from the Launcher, or use View ›
+  Enter Zero-G. When a site's own top bar sits under the address bar, scroll
+  up at the top of the page to slide the page down below the address bar. In
+  Zero-G, ⌃Z (Ctrl+Alt+Z) slides the Workspace panel over the page until you
+  pick a tab, click outside the Workspace panel, or press Escape or ⌃Z again.
+  Holding the pointer at the window's edge slides the Workspace panel in
+  until the pointer moves off the Workspace panel.
 - **Select several rows.** ⌘-click (Ctrl-click on Windows and Linux) rows to
   select them, or Shift-click to select every row in between. You can then
   close the selected tabs, move them to a group or a Workspace, make a new
@@ -238,7 +250,8 @@ do.
   Sval's commands. Commands can manage your Workspaces and the tabs and Splits
   in them, your agents and site settings, and Sval itself, from opening
   Settings to entering full screen or restarting Sval. They can also print or
-  translate the page.
+  translate the page. Each command's row says what the command does, next to
+  the command's name.
 - **Choose where a page opens.** Enter opens it in this tab, and Shift+Enter
   opens it in a new tab. ⌘⇧Enter (Ctrl+Shift+Enter) opens it in a new
   window, and ⌥Enter (Alt+Enter) opens it in a Split next to this tab.

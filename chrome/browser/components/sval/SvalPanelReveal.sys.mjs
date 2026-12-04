@@ -19,6 +19,11 @@
  * leaves (`sval-header.css`, page frame), and a full-screen window's first
  * column of the page. Once the panel is in, `MousePosTracker` follows the
  * pointer over chrome and page alike, as it does for `FullScreen`'s toolbar.
+ *
+ * In Zero-G the panel is only ever in for a moment: the edge slides it in
+ * whether or not Settings turns the edge on, and the panel's key slides it
+ * in with the tab's row focused ({@link SvalPanelReveal.toggleMomentary}),
+ * until a click outside it, Escape, a tab picked in it or the key again.
  */
 
 const lazy = {};
@@ -26,6 +31,8 @@ ChromeUtils.defineESModuleGetters(lazy, {
   NODE_DRAG_TYPE: "moz-src:///browser/components/sval/SvalPanelModel.sys.mjs",
   SvalTabs: "moz-src:///browser/components/sval/SvalTabs.sys.mjs",
   SvalWindowEdges: "moz-src:///browser/components/sval/SvalWindowEdges.sys.mjs",
+  ZERO_G_PREF: "moz-src:///browser/components/sval/SvalToolbar.sys.mjs",
+  zeroG: "moz-src:///browser/components/sval/SvalToolbar.sys.mjs",
 });
 
 /** Whether the hidden panel slides in at the window's edge. */
@@ -45,6 +52,9 @@ export const REVEAL_DELAY_MS = 200;
  */
 export const HIDE_MARGIN_PX = 24;
 export const HIDE_DELAY_MS = 300;
+
+/** Firefox's tab preview, which a tab's row shows beside the panel. */
+const TAB_PREVIEW_ID = "tab-preview-panel";
 
 /** The strip along the window's edge. */
 export const EDGE_ID = "sval-panel-edge";
@@ -89,6 +99,27 @@ export const SvalPanelReveal = {
    */
   show(win, { instant }) {
     reveals.get(win)?.reveal({ force: true, instant });
+  },
+
+  /**
+   * Zero-G's panel key: slides the hidden panel in over the page until a
+   * click outside it, Escape, a tab picked in it or the key again, or
+   * slides it back out if it is in.
+   *
+   * @param {Window} win
+   * @returns {boolean} Whether the panel slid in.
+   */
+  toggleMomentary(win) {
+    const reveal = reveals.get(win);
+    if (!reveal) {
+      return false;
+    }
+    if (reveal.revealed) {
+      reveal.hide();
+      return false;
+    }
+    reveal.reveal({ force: true, momentary: true });
+    return reveal.revealed;
   },
 };
 
@@ -147,14 +178,19 @@ class Reveal {
       },
     };
 
+    // Zero-G keeps the panel hidden, and the edge is the pointer's way to it.
     this.followPref = () => {
-      edge.hidden = !Services.prefs.getBoolPref(REVEAL_PREF, true);
+      edge.hidden =
+        !Services.prefs.getBoolPref(REVEAL_PREF, true) && !lazy.zeroG();
       if (edge.hidden) {
         this.hide();
       }
     };
     this.followPref();
     Services.prefs.addObserver(REVEAL_PREF, this.followPref);
+    Services.prefs.addObserver(lazy.ZERO_G_PREF, this.followPref);
+    /** Whether the panel is in from its key, which no pointer holds there. */
+    this.momentary = false;
 
     const observer = new win.MutationObserver(() => this.onToggled());
     observer.observe(container, { attributeFilter: ["sval-collapsed"] });
@@ -165,6 +201,7 @@ class Reveal {
       () => {
         observer.disconnect();
         Services.prefs.removeObserver(REVEAL_PREF, this.followPref);
+        Services.prefs.removeObserver(lazy.ZERO_G_PREF, this.followPref);
         this.stopFollowing();
       },
       { once: true }
@@ -231,6 +268,21 @@ class Reveal {
       case "dragend":
         this.hideSoon();
         break;
+      case "mousedown":
+        // A click anywhere outside the panel and the popups opened from it,
+        // the page included, which chrome hears as a click on its browser.
+        if (
+          !this.container.contains(event.target) &&
+          !event.target.closest?.("panel, menupopup")
+        ) {
+          this.hide();
+        }
+        break;
+      case "keydown":
+        if (event.key === "Escape" && !this.popups.size) {
+          this.hide();
+        }
+        break;
     }
   }
 
@@ -270,8 +322,10 @@ class Reveal {
    * @param {boolean} [options.force] Whether it slides in with the edge
    *   turned off.
    * @param {boolean} [options.instant] Whether it skips the slide.
+   * @param {boolean} [options.momentary] Whether it stays in until a click
+   *   outside it, Escape or a tab picked in it, wherever the pointer goes.
    */
-  reveal({ force = false, instant = false } = {}) {
+  reveal({ force = false, instant = false, momentary = false } = {}) {
     // The strip shows only while the panel is hidden and the pref is on
     // (`sval-header.css`, panel reveal), which a pointer resting on it
     // outlasts.
@@ -302,6 +356,12 @@ class Reveal {
     this.doc.addEventListener("popupshown", this);
     this.doc.addEventListener("popuphidden", this);
     this.doc.addEventListener("dragend", this);
+    this.momentary = momentary;
+    if (momentary) {
+      this.win.addEventListener("mousedown", this, true);
+      this.win.addEventListener("keydown", this, true);
+      return;
+    }
     // Called at once with the pointer's last place, which is on the strip.
     this.win.MousePosTracker.addListener(this.tracker);
   }
@@ -360,6 +420,9 @@ class Reveal {
     this.doc.removeEventListener("popuphidden", this);
     this.doc.removeEventListener("dragend", this);
     this.win.removeEventListener("mousemove", this, true);
+    this.win.removeEventListener("mousedown", this, true);
+    this.win.removeEventListener("keydown", this, true);
+    this.momentary = false;
   }
 
   /**
@@ -387,7 +450,12 @@ class Reveal {
    * the row it began on, which a redraw can take out of the document.
    */
   hideSoon() {
-    if (!this.revealed || this.inside || this.hideTimer !== null) {
+    if (
+      !this.revealed ||
+      this.momentary ||
+      this.inside ||
+      this.hideTimer !== null
+    ) {
       return;
     }
     this.hideTimer = this.win.setTimeout(() => {
@@ -422,13 +490,15 @@ class Reveal {
 
   /**
    * Whether a popup shown while the panel is in holds it there. Tooltips come
-   * and go under a passing pointer, as `FullScreen._setPopupOpen` finds.
+   * and go under a passing pointer, as `FullScreen._setPopupOpen` finds, and
+   * a tab's preview comes with the focus on its row (`SvalTabHoverPreview`),
+   * which Firefox counts as no open panel either (`tab-hover-preview.mjs`).
    *
    * @param {Element} popup
    * @returns {boolean}
    */
   holdsPanel(popup) {
-    return popup.localName !== "tooltip";
+    return popup.localName !== "tooltip" && popup.id !== TAB_PREVIEW_ID;
   }
 
   /**

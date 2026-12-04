@@ -58,12 +58,16 @@ const OVERFLOW_W = 36;
  * Navigation, take a row; », Battery Saver and Tools take the row under
  * it, or share Site controls' row while all of them fit there whole.
  *
+ * In Zero-G the address and Site controls float over the page, and leave
+ * the rows; Page keeps its place.
+ *
  * @param {boolean} navInWindowRow
  * @param {{[set: string]: number}} natural As `layout` takes it.
  * @param {number} inner The rows' width; 0 for each row on its own.
+ * @param {boolean} zeroG
  * @returns {{sets: string[], gives: string[]}[]}
  */
-function rowsOf(navInWindowRow, natural, inner) {
+function rowsOf(navInWindowRow, natural, inner, zeroG) {
   const rows = navInWindowRow
     ? [{ sets: [SETS.WINDOW, SETS.NAV], gives: [] }]
     : [
@@ -71,10 +75,16 @@ function rowsOf(navInWindowRow, natural, inner) {
         { sets: [SETS.NAV, SETS.PAGE], gives: [SETS.PAGE, SETS.NAV] },
       ];
   rows.push({ sets: [SETS.BADGE], gives: [] });
-  rows.push({ sets: [SETS.ADDRESS], gives: [] });
+  if (!zeroG) {
+    rows.push({ sets: [SETS.ADDRESS], gives: [] });
+  }
   const site = navInWindowRow
     ? { sets: [SETS.SITE, SETS.PAGE], gives: [SETS.PAGE, SETS.SITE] }
     : { sets: [SETS.SITE], gives: [SETS.SITE] };
+  if (zeroG) {
+    site.sets = site.sets.filter(set => set !== SETS.SITE);
+    site.gives = site.gives.filter(set => set !== SETS.SITE);
+  }
   const tools = {
     sets: [SETS.OVERFLOW, SETS.BATTERY, SETS.TOOLS],
     gives: [SETS.BATTERY, SETS.TOOLS],
@@ -128,15 +138,16 @@ function rowMin(sets, min) {
  *
  * @param {{[set: string]: number}} natural As `layout` takes it.
  * @param {{[set: string]: number}} min As `layout` takes it.
+ * @param {boolean} [zeroG] As `layout` takes it.
  * @returns {number}
  */
-export function rowsMinWidth(natural, min) {
+export function rowsMinWidth(natural, min, zeroG = false) {
   return Math.max(
     ROWS_MIN_W,
     2 * EDGE +
       Math.max(
         0,
-        ...rowsOf(false, natural, 0).map(row => rowMin(row.sets, min))
+        ...rowsOf(false, natural, 0, zeroG).map(row => rowMin(row.sets, min))
       )
   );
 }
@@ -165,11 +176,13 @@ export function rowsMinWidth(natural, min) {
  *   private badge outside a private window.
  * @param {{[set: string]: number}} input.min Each set's width with only
  *   the items that never leave it; 0 for a set none of whose items stay.
+ * @param {boolean} [input.zeroG] Whether Zero-G floats the address and
+ *   Site controls over the page, out of the rows.
  * @returns {Layout}
  */
-export function layout({ width, macos, natural, min }) {
+export function layout({ width, macos, natural, min, zeroG = false }) {
   const inner = width - 2 * EDGE;
-  const column = width < rowsMinWidth(natural, min);
+  const column = width < rowsMinWidth(natural, min, zeroG);
   const key = !column && width >= KEY_MIN_W;
   if (column) {
     return {
@@ -190,7 +203,7 @@ export function layout({ width, macos, natural, min }) {
 
   const widths = {};
   const rows = [];
-  for (const { sets, gives } of rowsOf(navInWindowRow, natural, inner)) {
+  for (const { sets, gives } of rowsOf(navInWindowRow, natural, inner, zeroG)) {
     for (const set of sets) {
       widths[set] = natural[set];
     }

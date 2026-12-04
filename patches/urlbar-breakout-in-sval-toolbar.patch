@@ -2,20 +2,22 @@ Sval: Let the address bar break out of Sval's toolbar
 
 The address bar breaks out of its row, to float its results over the
 page, only inside a <toolbar>. Sval's toolbar is its own box, in the
-row above the page and in the Workspace panel, so the check names it.
+row above the page and in the Workspace panel, and Zero-G's pill holds
+the address bar over the page, so the check names both.
 
 diff --git a/browser/components/urlbar/content/UrlbarInput.mjs b/browser/components/urlbar/content/UrlbarInput.mjs
 index 2786e617b4..c05185292b 100644
 --- a/browser/components/urlbar/content/UrlbarInput.mjs
 +++ b/browser/components/urlbar/content/UrlbarInput.mjs
-@@ -522,8 +522,9 @@ ${
+@@ -522,8 +522,10 @@ ${
        this._updatePlaceholderFromDefaultEngine();
      }
  
-+    // Sval: the address bar stands in Sval's toolbar, which is no <toolbar>.
++    // Sval: the address bar stands in Sval's toolbar or Zero-G's pill,
++    // neither of which is a <toolbar>.
      this.#allowBreakout =
 -      !!this.closest("toolbar") &&
-+      !!this.closest("toolbar, #sval-toolbar") &&
++      !!this.closest("toolbar, #sval-toolbar, #sval-zero-g-pill") &&
        !document.documentElement.hasAttribute("customizing");
      if (this.#allowBreakout) {
        // TODO(emilio): This could use CSS anchor positioning rather than this

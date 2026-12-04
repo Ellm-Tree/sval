@@ -538,14 +538,32 @@
 
 /* ---------------------------------------------------------------- templates */
 
-/* A command's name takes the room before its parts, and its tag and key
-   sit with them at the end. */
+/* A command's name, then what it does, dimmed, which takes the room left
+   before the tag and key at the end and is cut short first: the name gives
+   way only where it alone is wider than the row. */
 .urlbarView-dynamic-svalCommand-title {
-  flex: 1 1 auto;
+  flex: 0 1 auto;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.urlbarView-dynamic-svalCommand-description {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  margin-inline-start: 8px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--sval-launcher-muted);
+
+  &[hidden] {
+    display: block;
+    visibility: hidden;
+  }
 }
 
 .urlbarView-dynamic-svalCommand-tag {
@@ -623,7 +641,15 @@
     background-color: HighlightText;
   }
 
-  :host([selected]) :is(.urlbarView-title, .urlbarView-url, .urlbarView-action, .urlbarView-row-body-description, .urlbarView-dynamic-svalCommand-tag) {
+  :host([selected])
+    :is(
+      .urlbarView-title,
+      .urlbarView-url,
+      .urlbarView-action,
+      .urlbarView-row-body-description,
+      .urlbarView-dynamic-svalCommand-tag,
+      .urlbarView-dynamic-svalCommand-description
+    ) {
     color: HighlightText;
   }
 
