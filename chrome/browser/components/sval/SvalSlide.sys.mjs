@@ -38,9 +38,6 @@ const COLOR_WAIT_MS = 50;
 /** How long the fill waits for the page to paint at its new size, in ms. */
 const REPAINT_WAIT_MS = 300;
 
-/** The chrome's gap between the tab panels and the page's frame, in px. */
-const FRAME_INSET_PX = 6;
-
 const FILL_ID = "sval-viewport-fill";
 
 const HTML_NS = "http://www.w3.org/1999/xhtml";
@@ -187,7 +184,14 @@ function run(el, shown, onHidden, end) {
       return;
     }
     sized = true;
-    const panels = doc.getElementById("tabbrowser-tabpanels");
+    const panels = doc
+      .getElementById("tabbrowser-tabpanels")
+      .getBoundingClientRect();
+    // The frame's right edge stands the window's margin or the gap beside a
+    // box in from the tab panels' (`sval-header.css`, page frame).
+    const frame = pageBrowser(doc)
+      ?.closest(".browserSidebarContainer")
+      ?.getBoundingClientRect();
     const scrollbar = Math.max(
       1,
       parseFloat(
@@ -198,7 +202,7 @@ function run(el, shown, onHidden, end) {
     );
     box.style.setProperty(
       "--sval-cover-left",
-      `${panels.getBoundingClientRect().width - FRAME_INSET_PX - scrollbar}px`
+      `${(frame?.right ?? panels.right) - panels.left - scrollbar}px`
     );
     viewport(el, "cover");
     pin(el, false);
@@ -377,13 +381,19 @@ function lift(el) {
     gutter = Math.max(0, after ? ownLeft - pageRight : pageLeft - ownRight);
     toward = after ? -1 : 1;
   }
-  // The page's edge beside the box, where the layout puts it.
+  // The page's frame's edge beside the box, where the layout puts it. The
+  // frame keeps the window's margin from the window's edge and a narrower
+  // gap from a box beside it (`sval-header.css`, page frame), so its edge
+  // moves by more than the tab panels' as the box lifts.
+  const frame = pageBrowser(doc)?.closest(".browserSidebarContainer");
   const nearEdge = () => {
-    if (!panels) {
+    const rect = (frame ?? panels)?.getBoundingClientRect();
+    if (!rect) {
       return 0;
     }
-    const rect = panels.getBoundingClientRect();
-    return (toward > 0 ? rect.left : rect.right) - shifted(panels);
+    return (
+      (toward > 0 ? rect.left : rect.right) - (panels ? shifted(panels) : 0)
+    );
   };
   // The content area's width, which a page held at its width (`pin`)
   // leaves alone.
@@ -393,8 +403,19 @@ function lift(el) {
   el.style.setProperty("--sval-slide-w", `${own.width}px`);
   el.style.setProperty("--sval-slide-gutter", `${gutter}px`);
   el.setAttribute("sval-overlay", "true");
-  el.style.setProperty("--sval-slide-push", `${edgeBefore - nearEdge()}px`);
-  el.style.setProperty("--sval-slide-room", `${areaWidth() - widthBefore}px`);
+  const pushBy = edgeBefore - nearEdge();
+  const room = areaWidth() - widthBefore;
+  el.style.setProperty("--sval-slide-push", `${pushBy}px`);
+  el.style.setProperty("--sval-slide-room", `${room}px`);
+  // The box slides as far as the page's edge beside it moves, so the page
+  // keeps its gap from the box all the way: the page itself beside a box on
+  // its left (`push`), the content area's edge beside one on its right
+  // (`edge`). The box's last stretch past that, its gutter and the window's
+  // margin, stays inside the margin, in the margin's color.
+  el.style.setProperty(
+    "--sval-slide-reach",
+    `${toward > 0 ? Math.abs(pushBy) : room}px`
+  );
 }
 
 /**

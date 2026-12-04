@@ -207,7 +207,7 @@
   min-height: 16px;
   margin: 4px;
   padding: 0.5em 1em;
-  border-radius: 8px;
+  border-radius: 999px;
   background-color: var(--sval-launcher-cap-fill);
   font-size: 0.93em;
   font-weight: 600;

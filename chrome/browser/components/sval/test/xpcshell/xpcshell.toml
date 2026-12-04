@@ -24,6 +24,8 @@ skip-if = ["os == 'win'"]
 
 ["test_subprocess_kill_after_exit.js"]
 
+["test_sval_address_display.js"]
+
 ["test_sval_agent_args.js"]
 
 ["test_sval_agent_brands.js"]
@@ -123,8 +125,6 @@ prefs = ["dom.security.https_first=false"]
 ["test_sval_first_run_model.js"]
 
 ["test_sval_folder_layout.js"]
-
-["test_sval_header.js"]
 
 ["test_sval_history_failed_exchange.js"]
 head = "shared_folder_head.js history_head.js history_shared_head.js"

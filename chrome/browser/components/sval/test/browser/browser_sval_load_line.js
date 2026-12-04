@@ -34,9 +34,10 @@ async function openHeldPage() {
 
 add_task(async function the_line_follows_the_selected_tabs_load() {
   const line = document.getElementById("sval-load-line");
-  Assert.equal(
-    line.parentElement.id,
-    "urlbar-container",
+  // The line runs along the foot of the pill the address stands in: the
+  // row's one pill, or in the panel the field's own (`SvalToolbar`).
+  Assert.ok(
+    line.parentElement.contains(document.getElementById("urlbar-container")),
     "the address field has a loading line"
   );
   const loaded = await within(

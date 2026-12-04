@@ -39,12 +39,12 @@ ChromeUtils.defineESModuleGetters(lazy, {
   COPY_ADDRESS_KEY: "moz-src:///browser/components/sval/SvalKeys.sys.mjs",
   copyAddress: "moz-src:///browser/components/sval/SvalTabActions.sys.mjs",
   copyCleanAddress: "moz-src:///browser/components/sval/SvalTabActions.sys.mjs",
-  URLBAR_KEY_ID: "moz-src:///browser/components/sval/SvalHeader.sys.mjs",
+  URLBAR_KEY_ID:
+    "moz-src:///browser/components/sval/SvalAddressDisplay.sys.mjs",
   SvalLauncherCommands:
     "moz-src:///browser/components/sval/SvalLauncherCommands.sys.mjs",
   SvalLog: "moz-src:///browser/components/sval/SvalLog.sys.mjs",
-  SvalPanelToolbar:
-    "moz-src:///browser/components/sval/SvalPanelToolbar.sys.mjs",
+  SvalToolbar: "moz-src:///browser/components/sval/SvalToolbar.sys.mjs",
   SvalSearchFlip: "moz-src:///browser/components/sval/SvalSearchFlip.sys.mjs",
   SvalTabs: "moz-src:///browser/components/sval/SvalTabs.sys.mjs",
   UrlbarPrefs: "moz-src:///browser/components/urlbar/UrlbarPrefs.sys.mjs",
@@ -468,8 +468,8 @@ export const SvalLauncher = {
         event.stopImmediatePropagation();
         const open = () => SvalLauncher.open(win, { floating: true, event });
         // A field in a hidden or moving Workspace panel floats once it has
-        // broken out of its row (`SvalPanelToolbar`).
-        const wait = lazy.SvalPanelToolbar.whenFloatable(win);
+        // broken out of its row (`SvalToolbar`).
+        const wait = lazy.SvalToolbar.whenFloatable(win);
         if (wait) {
           wait.then(open);
         } else {

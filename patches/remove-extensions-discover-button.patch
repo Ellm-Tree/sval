@@ -1,0 +1,98 @@
+Sval: the empty extensions panel offers Manage extensions
+
+With no extension installed, Firefox swaps the panel's Manage extensions
+for Discover more extensions. Sval turns the discovery pane off
+(extensions.getAddons.showPane), so that button opened the same
+Extensions list under a name promising a pane Sval does not have. The
+panel keeps Manage extensions.
+
+diff --git a/browser/base/content/browser-addons.js b/browser/base/content/browser-addons.js
+index 0b851c6ce0..1c2fb27681 100644
+--- a/browser/base/content/browser-addons.js
++++ b/browser/base/content/browser-addons.js
+@@ -2510,18 +2510,6 @@ var gUnifiedExtensions = {
+             "unified-extensions-empty-content-explain-extensions-onboarding"
+           );
+           emptyStateBox.hidden = false;
+-
+-          // Replace the "Manage Extensions" button with "Discover Extensions".
+-          // We add the "Discover Extensions" button, and "Manage Extensions"
+-          // button (#unified-extensions-manage-extensions) is hidden by CSS.
+-          const discoverButton = this._createDiscoverButton(panelview);
+-
+-          const manageExtensionsButton = panelview.querySelector(
+-            "#unified-extensions-manage-extensions"
+-          );
+-          // Insert before toolbarseparator, to make it easier to hide the
+-          // toolbarseparator and manageExtensionsButton with CSS.
+-          manageExtensionsButton.previousElementSibling.before(discoverButton);
+         }
+       });
+     }
+@@ -2584,9 +2572,6 @@ var gUnifiedExtensions = {
+     while (list.lastChild) {
+       list.lastChild.remove();
+     }
+-    panelview
+-      .querySelector("#unified-extensions-discover-extensions")
+-      ?.remove();
+ 
+     // If temporary access was granted, (maybe) clear attention indicator.
+     requestAnimationFrame(() => this.updateAttention());
+@@ -3250,36 +3235,6 @@ var gUnifiedExtensions = {
+     return messageBar;
+   },
+ 
+-  _createDiscoverButton() {
+-    const discoverButton = document.createElement("moz-button");
+-    discoverButton.id = "unified-extensions-discover-extensions";
+-    discoverButton.type = "primary";
+-    discoverButton.className = "subviewbutton panel-subview-footer-button";
+-    document.l10n.setAttributes(
+-      discoverButton,
+-      "unified-extensions-discover-extensions"
+-    );
+-
+-    discoverButton.addEventListener("click", () => {
+-      if (
+-        // The "Discover Extensions" button is only shown if the user has not
+-        // installed any extension. In that case, we direct to the discopane
+-        // in about:addons. If the discopane is disabled, open the default
+-        // view (Extensions list) instead. This view shows a link to AMO when
+-        // the user does not have any extensions installed.
+-        Services.prefs.getBoolPref("extensions.getAddons.showPane", true)
+-      ) {
+-        BrowserAddonUI.openAddonsMgr("addons://list/discover");
+-      } else {
+-        BrowserAddonUI.openAddonsMgr("addons://list/extension");
+-      }
+-      // The panel closes automatically when the `<moz-button>` is pressed since
+-      // the `closepanel` attribute was not set to `none`.
+-    });
+-
+-    return discoverButton;
+-  },
+-
+   _shouldShowQuarantinedNotification() {
+     const { currentURI, selectedTab } = window.gBrowser;
+     // We should show the quarantined notification when the domain is in the
+diff --git a/browser/themes/shared/addons/unified-extensions.css b/browser/themes/shared/addons/unified-extensions.css
+index cf1ec0083a..222b52ae9a 100644
+--- a/browser/themes/shared/addons/unified-extensions.css
++++ b/browser/themes/shared/addons/unified-extensions.css
+@@ -45,15 +45,6 @@
+   }
+ }
+ 
+-#unified-extensions-discover-extensions {
+-  width: auto; /* full width instead of fit-content */
+-
+-  + toolbarseparator,
+-  + toolbarseparator + #unified-extensions-manage-extensions {
+-    display: none;
+-  }
+-}
+-
+ /* Align extensions rendered with custom elements. */
+ unified-extensions-item {
+   display: flex;

@@ -16,7 +16,6 @@
  *   --sval-button-padding-block   (0)
  *   --sval-button-padding-inline  (16px; each type may set its own)
  *   --sval-button-padding-inline-start, -end  one side alone
- *   --sval-button-radius          (999px)
  *   --sval-button-border-width    (1px)
  *   --sval-button-display         the inner button's display (inline-block);
  *                                 `inline-flex` lays an icon beside the label
@@ -88,7 +87,7 @@ button {
   padding-inline-start: var(--sval-button-padding-inline-start, var(--_padding-inline));
   padding-inline-end: var(--sval-button-padding-inline-end, var(--_padding-inline));
   border: var(--sval-button-border-width, 1px) solid var(--_border);
-  border-radius: var(--sval-button-radius, 999px);
+  border-radius: 999px;
   background-color: var(--_fill);
   box-shadow: var(--_shadow);
   color: var(--_ink);

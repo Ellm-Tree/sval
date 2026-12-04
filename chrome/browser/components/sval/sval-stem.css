@@ -234,6 +234,28 @@
     border-bottom-left-radius: 0 !important;
   }
 
+  /* A face that spans its popover's content is the box's foot, its far
+     corners the content's head's (`SvalStem.place`). */
+  [sval-stem-anchor="bottom"][sval-stem-foot] {
+    border-top-left-radius: var(--sval-stem-foot-radius) !important;
+    border-top-right-radius: var(--sval-stem-foot-radius) !important;
+  }
+
+  [sval-stem-anchor="top"][sval-stem-foot] {
+    border-bottom-left-radius: var(--sval-stem-foot-radius) !important;
+    border-bottom-right-radius: var(--sval-stem-foot-radius) !important;
+  }
+
+  [sval-stem-anchor="right"][sval-stem-foot] {
+    border-top-left-radius: var(--sval-stem-foot-radius) !important;
+    border-bottom-left-radius: var(--sval-stem-foot-radius) !important;
+  }
+
+  [sval-stem-anchor="left"][sval-stem-foot] {
+    border-top-right-radius: var(--sval-stem-foot-radius) !important;
+    border-bottom-right-radius: var(--sval-stem-foot-radius) !important;
+  }
+
   /* `:not(#sval-stem-weight)` weighs each host rule as an id does, so it
      outranks Firefox's own rules for the popups it makes (`popup.css`,
      `panelUI-shared.css`), which name them by id. */

@@ -10,7 +10,8 @@
 
 ChromeUtils.defineESModuleGetters(this, {
   SvalJavascript: "moz-src:///browser/components/sval/SvalJavascript.sys.mjs",
-  JAVASCRIPT_BUTTON_ID: "moz-src:///browser/components/sval/SvalHeader.sys.mjs",
+  JAVASCRIPT_BUTTON_ID:
+    "moz-src:///browser/components/sval/SvalToolbar.sys.mjs",
   SITE_BRANCH: "moz-src:///browser/components/sval/SvalJavascript.sys.mjs",
 });
 

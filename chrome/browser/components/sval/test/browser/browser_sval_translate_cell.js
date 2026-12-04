@@ -136,9 +136,8 @@ add_task(async function the_translate_cell_shows_in_the_idle_pill() {
   await withTranslateCell(async button => {
     gBrowser.selectedBrowser.focus();
     pointAt(gBrowser.selectedBrowser);
-    Assert.equal(
-      button.parentNode.id,
-      "nav-bar-customization-target",
+    Assert.ok(
+      document.getElementById("sval-header-pill").contains(button),
       "the cell is in the header's row"
     );
     Assert.ok(

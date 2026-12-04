@@ -269,15 +269,22 @@ add_task(async function a_click_on_the_scrim_returns_it() {
     await floatIt();
     const scrim = document.getElementById("sval-launcher-scrim");
     const box = scrim.getBoundingClientRect();
+    // Near the page's foot: the window's margin below it resizes the window
+    // on macOS (`SvalWindowEdges`), over the scrim too.
+    const page = gBrowser.selectedBrowser
+      .closest(".browserSidebarContainer")
+      .getBoundingClientRect();
+    const x = page.left + page.width / 2;
+    const y = page.bottom - 8;
     Assert.equal(
-      document.elementFromPoint(box.left + box.width / 2, box.bottom - 8),
+      document.elementFromPoint(x, y),
       scrim,
       "the scrim lies over the page"
     );
     // The scrim is no control, and the a11y checks see the page below it;
     // Escape is the keyboard's way back.
     AccessibilityUtils.setEnv({ mustHaveAccessibleRule: false });
-    EventUtils.synthesizeMouse(scrim, box.width / 2, box.height - 8, {});
+    EventUtils.synthesizeMouse(scrim, x - box.left, y - box.top, {});
     AccessibilityUtils.resetEnv();
     await untilFloating(false, "a click on the scrim returns it");
     assertBackInTheToolbar();

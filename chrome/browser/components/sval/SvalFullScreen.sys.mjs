@@ -17,7 +17,14 @@
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
   SvalFirefox: "moz-src:///browser/components/sval/SvalFirefox.sys.mjs",
+  SvalScope: "moz-src:///browser/components/sval/SvalScope.sys.mjs",
 });
+
+/**
+ * Whether full screen slides the toolbar away (Settings › Appearance).
+ * `FullScreen` reads it only when it next hides the toolbar.
+ */
+export const AUTOHIDE_PREF = "browser.fullscreen.autohide";
 
 /**
  * Escape events that reached the window while its page was loading. Stop's
@@ -52,8 +59,29 @@ export const SvalFullScreen = {
     root.addEventListener("keydown", event => onKeyDown(win, event), {
       mozSystemGroup: true,
     });
+    lazy.SvalScope.forWindow(win).pref(AUTOHIDE_PREF, () =>
+      followAutohide(win)
+    );
   },
 };
+
+/**
+ * Applies a change to {@link AUTOHIDE_PREF} to a window in full screen at
+ * once: the toolbar slides away when the setting turns on, and comes back
+ * when it turns off.
+ *
+ * @param {Window} win
+ */
+function followAutohide(win) {
+  if (!win.fullScreen || win.document.fullscreenElement) {
+    return;
+  }
+  if (Services.prefs.getBoolPref(AUTOHIDE_PREF)) {
+    win.FullScreen.hideNavToolbox(true);
+  } else {
+    win.FullScreen.showNavToolbox(false);
+  }
+}
 
 /**
  * @param {Window} win

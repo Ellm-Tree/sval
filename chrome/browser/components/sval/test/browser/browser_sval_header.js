@@ -4,9 +4,16 @@
 "use strict";
 
 /**
- * Sval's header (`SvalHeader`) and the default theme it holds
- * (`SvalThemes`), in a real window.
+ * Sval's header (`SvalHeader`), its toolbar (`SvalToolbar`) and the default
+ * theme it holds (`SvalThemes`), in a real window.
  */
+
+/* import-globals-from sval_header_helpers.js */
+
+Services.scriptloader.loadSubScript(
+  getRootDirectory(gTestPath) + "sval_header_helpers.js",
+  this
+);
 
 ChromeUtils.defineESModuleGetters(this, {
   AddonManager: "resource://gre/modules/AddonManager.sys.mjs",
@@ -14,8 +21,7 @@ ChromeUtils.defineESModuleGetters(this, {
   CustomizableUI:
     "moz-src:///browser/components/customizableui/CustomizableUI.sys.mjs",
   DEFAULT_THEME_ID: "moz-src:///browser/components/sval/SvalThemes.sys.mjs",
-  HEADER_WIDGETS: "moz-src:///browser/components/sval/SvalHeader.sys.mjs",
-  RECORD_WIDGETS: "moz-src:///browser/components/sval/SvalHeader.sys.mjs",
+  SET_CONTROLS: "moz-src:///browser/components/sval/SvalToolbar.sys.mjs",
 });
 
 add_task(async function the_menu_bar_shows_where_the_window_draws_it() {
@@ -42,48 +48,62 @@ add_task(async function the_menu_bar_cannot_be_hidden() {
   Assert.ok(!menubar.hasAttribute("autohide"), "it is shown at every start");
 });
 
-add_task(async function the_nav_bar_holds_the_header_widgets_in_order() {
-  const placements = CustomizableUI.getWidgetIdsInArea(
+/**
+ * Whether `before` stands before `after` in the document.
+ *
+ * @param {Element} before
+ * @param {Element} after
+ * @returns {boolean}
+ */
+function precedes(before, after) {
+  return !!(
+    before.compareDocumentPosition(after) & Node.DOCUMENT_POSITION_FOLLOWING
+  );
+}
+
+add_task(async function the_row_holds_the_controls_in_order() {
+  await toolbarFitted(window);
+  Assert.ok(headerRow(window), "the toolbar stands above the page");
+  const order = [
+    "sval-panel-button",
+    ...SET_CONTROLS.nav,
+    ...SET_CONTROLS.address,
+    ...SET_CONTROLS.site,
+    ...SET_CONTROLS.page,
+    "unified-extensions-button",
+    ...SET_CONTROLS.records,
+  ].map(id => document.getElementById(id));
+  for (const [i, node] of order.entries()) {
+    Assert.ok(inHeader(window, node), `${node.id} stands in the toolbar`);
+    if (i) {
+      Assert.ok(
+        precedes(order[i - 1], node),
+        `${order[i - 1].id} comes before ${node.id}`
+      );
+    }
+  }
+});
+
+add_task(function the_extensions_toolbar_holds_extensions_alone() {
+  const target = document.getElementById("nav-bar-customization-target");
+  for (const node of [...target.children].filter(child =>
+    child.checkVisibility()
+  )) {
+    Assert.ok(
+      node.id === "unified-extensions-button" ||
+        CustomizableUI.isWebExtensionWidget(node.id),
+      `${node.id} is an extension's button or the extensions button`
+    );
+  }
+  for (const id of CustomizableUI.getWidgetIdsInArea(
     CustomizableUI.AREA_NAVBAR
-  );
-  Assert.deepEqual(
-    placements.slice(0, HEADER_WIDGETS.length),
-    HEADER_WIDGETS,
-    "sval's widgets lead the row in order"
-  );
-  Assert.deepEqual(
-    placements.slice(-RECORD_WIDGETS.length - 1),
-    ["unified-extensions-button", ...RECORD_WIDGETS],
-    "the extensions button, then the records, close the row"
-  );
-});
-
-add_task(async function a_widget_added_to_the_row_is_arranged_away() {
-  CustomizableUI.addWidgetToArea("bookmarks-menu-button", "nav-bar");
-  registerCleanupFunction(() =>
-    CustomizableUI.removeWidgetFromArea("bookmarks-menu-button")
-  );
-  Assert.ok(
-    !CustomizableUI.getWidgetIdsInArea("nav-bar").includes(
-      "bookmarks-menu-button"
-    ),
-    "a widget outside the header's list leaves the row"
-  );
-  Assert.equal(
-    CustomizableUI.getWidgetIdsInArea("nav-bar").at(-1),
-    "sval-private-badge",
-    "and the private badge is still last"
-  );
-});
-
-add_task(async function customize_mode_is_closed() {
-  Assert.equal(
-    document.getElementById("cmd_CustomizeToolbars").getAttribute("disabled"),
-    "true",
-    "the customize command is disabled"
-  );
-  for (const id of ["menu_customizeToolbars", "toolbar-context-customize"]) {
-    Assert.ok(document.getElementById(id).hidden, `${id} is not offered`);
+  )) {
+    Assert.ok(
+      id === "unified-extensions-button" ||
+        CustomizableUI.isWebExtensionWidget(id) ||
+        !document.getElementById(id),
+      `${id} has no node of its own in the extensions toolbar`
+    );
   }
 });
 
@@ -103,10 +123,10 @@ async function openToolbarContextMenu(id) {
     button: 2,
   });
   const event = await within(showing, 10_000, `the context menu on ${id}`);
-  // The promise can settle between listeners; SvalHeader's runs on the window,
-  // after this one, so read the outcome once the dispatch is over.
+  // The promise can settle between listeners, so read the outcome once the
+  // dispatch is over.
   await TestUtils.waitForTick();
-  const visible = [...menu.children].filter(item => !item.hidden);
+  let visible = [];
   if (event.defaultPrevented) {
     Assert.equal(menu.state, "closed", `the menu stays closed on ${id}`);
   } else {
@@ -115,6 +135,12 @@ async function openToolbarContextMenu(id) {
       10_000,
       "the context menu showing"
     );
+    // The extension's items show once its add-on is found.
+    await TestUtils.waitForCondition(
+      () => !menu.querySelector("#toolbar-context-manage-extension").hidden,
+      "the extension's items show"
+    );
+    visible = [...menu.children].filter(item => !item.hidden);
     const hidden = BrowserTestUtils.waitForPopupEvent(menu, "hidden");
     menu.hidePopup();
     await within(hidden, 10_000, "the context menu hiding");
@@ -122,51 +148,60 @@ async function openToolbarContextMenu(id) {
   return { cancelled: event.defaultPrevented, visible };
 }
 
-const LAYOUT_ITEMS = [
-  "#toolbar-context-customize",
-  ".customize-context-moveToPanel",
-  ".customize-context-removeFromToolbar",
-];
-
-add_task(async function a_button_with_nothing_to_offer_opens_no_menu() {
-  const { cancelled } = await openToolbarContextMenu("home-button");
-  Assert.ok(cancelled, "no menu opens on home-button");
+add_task(async function the_toolbars_controls_open_no_firefox_menu() {
+  for (const id of [
+    "home-button",
+    "downloads-button",
+    "unified-extensions-button",
+    "sval-panel-button",
+  ]) {
+    const node = document.getElementById(id);
+    if (!node.checkVisibility()) {
+      continue;
+    }
+    // A control of Sval's names no menu; the extensions button stands in
+    // `#nav-bar`, whose menu opens on an extension's button alone.
+    if (
+      node.closest("[context]")?.getAttribute("context") !==
+      "toolbar-context-menu"
+    ) {
+      Assert.ok(!node.closest("[context]"), `${id} names no menu`);
+      continue;
+    }
+    const { cancelled } = await openToolbarContextMenu(id);
+    Assert.ok(cancelled, `no toolbar menu opens on ${id}`);
+  }
 });
 
-add_task(async function no_header_widget_offers_a_layout_change() {
-  await SpecialPowers.pushPrefEnv({
-    set: [["browser.download.autohideButton", false]],
+add_task(async function an_extension_button_keeps_its_own_menu() {
+  const extension = ExtensionTestUtils.loadExtension({
+    manifest: {
+      name: "Menu test extension",
+      browser_specific_settings: { gecko: { id: "menu@sval.invalid" } },
+      browser_action: { default_area: "navbar", default_title: "Menu test" },
+    },
+    useAddonManager: "temporary",
   });
-  const downloads = document.getElementById("downloads-button");
-  await TestUtils.waitForCondition(
-    () => !downloads.hidden && downloads.getBoundingClientRect().width,
-    "the downloads button is drawn"
+  await extension.startup();
+  const widgetId = gUnifiedExtensions.browserActionFor(
+    WebExtensionPolicy.getByID("menu@sval.invalid")
+  ).widget.id;
+  atTaskEnd(async () => {
+    CustomizableUI.removeWidgetFromArea(widgetId);
+    await extension.unload();
+  });
+  await toolbarFitted(window);
+  const { cancelled, visible } = await openToolbarContextMenu(widgetId);
+  Assert.ok(!cancelled, "the extension's button opens its menu");
+  Assert.deepEqual(
+    visible.filter(item => item.localName === "menuitem").map(item => item.id),
+    [
+      "toolbar-context-manage-extension",
+      "toolbar-context-remove-extension",
+      "toolbar-context-pin-to-toolbar",
+    ],
+    "Manage, Remove and Pin to Toolbar"
   );
-  for (const id of ["unified-extensions-button", "downloads-button"]) {
-    const { visible } = await openToolbarContextMenu(id);
-    for (const selector of LAYOUT_ITEMS) {
-      Assert.ok(
-        !visible.some(item => item.matches(selector)),
-        `${selector} is not offered on ${id}`
-      );
-    }
-  }
-
-  const { cancelled, visible } =
-    await openToolbarContextMenu("downloads-button");
-  Assert.ok(!cancelled, "the downloads button keeps its own items");
-  Assert.ok(
-    visible.some(
-      item => item.id === "toolbar-context-autohide-downloads-button"
-    ),
-    "such as hiding it when there are no downloads"
-  );
-  Assert.notEqual(
-    visible.at(-1)?.localName,
-    "menuseparator",
-    "no separator closes the menu"
-  );
-  await SpecialPowers.popPrefEnv();
 });
 
 add_task(async function back_and_forward_keep_their_history_menu() {
@@ -208,34 +243,6 @@ add_task(async function back_and_forward_keep_their_history_menu() {
       await within(hidden, 10_000, "the history menu hiding");
     }
   });
-});
-
-add_task(async function a_header_widget_moved_away_is_put_back() {
-  const inOrder = () =>
-    CustomizableUI.getWidgetIdsInArea(CustomizableUI.AREA_NAVBAR)
-      .slice(0, HEADER_WIDGETS.length)
-      .join() === HEADER_WIDGETS.join();
-
-  CustomizableUI.removeWidgetFromArea("stop-reload-button");
-  await TestUtils.waitForCondition(inOrder, "a removed widget comes back");
-
-  CustomizableUI.addWidgetToArea(
-    "stop-reload-button",
-    CustomizableUI.AREA_FIXED_OVERFLOW_PANEL
-  );
-  await TestUtils.waitForCondition(
-    inOrder,
-    "a widget moved to the overflow menu comes back"
-  );
-  Assert.ok(
-    !CustomizableUI.getWidgetIdsInArea(
-      CustomizableUI.AREA_FIXED_OVERFLOW_PANEL
-    ).includes("stop-reload-button"),
-    "and leaves the overflow menu"
-  );
-
-  CustomizableUI.moveWidgetWithinArea("back-button", 4);
-  await TestUtils.waitForCondition(inOrder, "a reordered widget goes back");
 });
 
 add_task(async function the_address_bar_shows_only_the_domain_until_focused() {
@@ -394,12 +401,6 @@ add_task(async function the_theme_list_shows_extensions_instead() {
   });
 });
 
-add_task(function arrange_is_idempotent() {
-  const before = CustomizableUI.getWidgetIdsInArea("nav-bar");
-  SvalHeader.arrange();
-  Assert.deepEqual(CustomizableUI.getWidgetIdsInArea("nav-bar"), before);
-});
-
 /**
  * Every preset tints the window with a colour of its own, so the tint still
  * tells workspaces apart.
@@ -470,18 +471,6 @@ add_task(async function a_page_bookmarked_hint_shows_on_the_panel_toggle() {
     set: [["browser.bookmarks.editDialog.confirmationHintShowCount", 0]],
   });
   const anchor = await hintAnchor(() => StarUI.showConfirmation());
-  Assert.equal(anchor.id, "sval-panel-button", "the hint is on the toggle");
-  Assert.ok(anchor.checkVisibility(), "which is drawn");
-  await SpecialPowers.popPrefEnv();
-});
-
-add_task(async function an_extensions_button_hint_shows_on_the_panel_toggle() {
-  await SpecialPowers.pushPrefEnv({
-    set: [["extensions.unifiedExtensions.button.always_visible", true]],
-  });
-  const anchor = await hintAnchor(() =>
-    gUnifiedExtensions.hideExtensionsButtonFromToolbar()
-  );
   Assert.equal(anchor.id, "sval-panel-button", "the hint is on the toggle");
   Assert.ok(anchor.checkVisibility(), "which is drawn");
   await SpecialPowers.popPrefEnv();
@@ -590,4 +579,36 @@ add_task(async function f6_stops_at_the_workspace_panel() {
       "and the page no longer has focus"
     );
   });
+});
+
+add_task(async function the_address_focus_ring_is_drawn_whole() {
+  // The ring stands its width and offset past the pill on every side, and
+  // no box the pill stands in cuts it.
+  const tab = await openPage("https://example.com/");
+  atTaskEnd(() => BrowserTestUtils.removeTab(tab));
+  gURLBar.focus();
+  atTaskEnd(() => tab.linkedBrowser.focus());
+  const pill = document.getElementById("sval-header-pill");
+  await TestUtils.waitForCondition(
+    () => getComputedStyle(pill).outlineStyle === "solid",
+    "the ring showing"
+  );
+  const style = getComputedStyle(pill);
+  const reach =
+    parseFloat(style.outlineWidth) + parseFloat(style.outlineOffset);
+  const box = pill.getBoundingClientRect();
+  for (let el = pill.parentElement; el; el = el.parentElement) {
+    const { overflowX, overflowY } = getComputedStyle(el);
+    if (overflowX === "visible" && overflowY === "visible") {
+      continue;
+    }
+    const clip = el.getBoundingClientRect();
+    Assert.ok(
+      box.top - reach >= clip.top - 0.5 &&
+        box.bottom + reach <= clip.bottom + 0.5 &&
+        box.left - reach >= clip.left - 0.5 &&
+        box.right + reach <= clip.right + 0.5,
+      `${el.id || el.localName} leaves the ring whole`
+    );
+  }
 });

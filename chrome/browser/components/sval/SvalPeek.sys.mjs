@@ -69,7 +69,8 @@ ChromeUtils.defineESModuleGetters(lazy, {
   SvalWorkspaceJar:
     "moz-src:///browser/components/sval/SvalWorkspaceJar.sys.mjs",
   clickText: "moz-src:///browser/components/sval/SvalKeys.sys.mjs",
-  displayDomain: "moz-src:///browser/components/sval/SvalHeader.sys.mjs",
+  displayDomain:
+    "moz-src:///browser/components/sval/SvalAddressDisplay.sys.mjs",
   openSvalDialog: "moz-src:///browser/components/sval/SvalDialog.sys.mjs",
 });
 ChromeUtils.defineLazyGetter(lazy, "model", () =>
@@ -135,8 +136,9 @@ const ISOLATED_TEXT =
   "Isolated: sites here can’t see sign-ins from other Workspaces";
 
 /**
- * The Peeks this session opened, oldest first. A closed one leaves
- * at its `unload`.
+ * The Peeks this session opened, oldest first. A closed one leaves as
+ * it closes (`domwindowclosed`, {@link SvalPeek.init}), which comes for a
+ * window whose own setup never ran as for any other.
  *
  * @type {Window[]}
  */
@@ -1536,11 +1538,10 @@ function checkAllIdle() {
  */
 function buildHeader(win) {
   const doc = win.document;
-  // The toolbar holding the address: `#nav-bar` above the page, or the
-  // Workspace panel's area when the header's widgets stand there
-  // (`SvalHeader`), which a Peek draws as its header row.
-  const target = doc.getElementById("urlbar-container").parentNode;
-  const navbar = target.parentNode;
+  // The tag stands before the row's pill and the open button ends the
+  // row. A Peek builds them before its toolbar is built, so they wait in
+  // the toolbar's parts, which it places them from (`SvalToolbar`).
+  const parts = doc.getElementById("sval-toolbar-parts");
 
   const tag = htmlElement(doc, "button", { id: "sval-peek-tag" });
   tag.type = "button";
@@ -1560,9 +1561,7 @@ function buildHeader(win) {
       });
     }
   });
-  // Not the toolbar's widgets, so `CustomizableUI` leaves them be.
-  tag.setAttribute("skipintoolbarset", "true");
-  navbar.insertBefore(tag, target);
+  parts.append(tag);
 
   const group = htmlElement(doc, "div", { id: "sval-peek-open" });
   group.hidden = true;
@@ -1592,8 +1591,7 @@ function buildHeader(win) {
     )
   );
   group.append(main, divider, more);
-  group.setAttribute("skipintoolbarset", "true");
-  target.after(group);
+  parts.append(group);
 
   const menu = lazy.SvalPopover.create(doc, {
     name: "sval-peek-menu",
@@ -1702,6 +1700,11 @@ export const SvalPeek = {
     // "domwindowclosed" comes as the window is unregistered, before its
     // widget hides (`AppWindow::Destroy`), while it is still the key window.
     Services.obs.addObserver(win => {
+      const at = opened.indexOf(win);
+      if (at >= 0) {
+        opened.splice(at, 1);
+        renderTags();
+      }
       if (!isPeek(win)) {
         return;
       }
@@ -2053,17 +2056,6 @@ export const SvalPeek = {
     // no tab strip above it.
     lazy.SvalFirefox.hideTabStrip(win, { persist: false });
     buildHeader(win);
-    win.addEventListener(
-      "unload",
-      () => {
-        const at = opened.indexOf(win);
-        if (at >= 0) {
-          opened.splice(at, 1);
-        }
-        renderTags();
-      },
-      { once: true }
-    );
     win.addEventListener("SSWindowClosing", () => keepClosedPage(win), {
       once: true,
     });

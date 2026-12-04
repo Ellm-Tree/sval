@@ -23,7 +23,7 @@ import { SvalHistorySidebar } from "moz-src:///browser/components/sval/SvalHisto
 import { SvalLauncher } from "moz-src:///browser/components/sval/SvalLauncher.sys.mjs";
 import { LAUNCHER_FTL } from "moz-src:///browser/components/sval/SvalLauncherTabs.sys.mjs";
 import { SvalPanelReveal } from "moz-src:///browser/components/sval/SvalPanelReveal.sys.mjs";
-import { SvalPanelToolbar } from "moz-src:///browser/components/sval/SvalPanelToolbar.sys.mjs";
+import { SvalToolbar } from "moz-src:///browser/components/sval/SvalToolbar.sys.mjs";
 import { SvalQuickPeek } from "moz-src:///browser/components/sval/SvalQuickPeek.sys.mjs";
 import { SvalRestore } from "moz-src:///browser/components/sval/SvalRestore.sys.mjs";
 import { SvalPeek } from "moz-src:///browser/components/sval/SvalPeek.sys.mjs";
@@ -35,6 +35,7 @@ import { SvalTabs } from "moz-src:///browser/components/sval/SvalTabs.sys.mjs";
 import { SvalTabSwitcher } from "moz-src:///browser/components/sval/SvalTabSwitcher.sys.mjs";
 import { SvalTabHoverPreview } from "moz-src:///browser/components/sval/SvalTabHoverPreview.sys.mjs";
 import { SPLIT_MAX_PANES } from "moz-src:///browser/components/sval/SvalPanelModel.sys.mjs";
+import { SvalWindowEdges } from "moz-src:///browser/components/sval/SvalWindowEdges.sys.mjs";
 import { SvalWindowWorkspace } from "moz-src:///browser/components/sval/SvalWindowWorkspace.sys.mjs";
 
 const PANEL_CSS = "chrome://browser/content/sval/sval-panel.css";
@@ -74,11 +75,9 @@ const BOOKMARKS_TOOLBAR_PREF = "browser.toolbars.bookmarks.visibility";
  * Firefox's bookmarks toolbar has no place in Sval: Favorites are reached
  * from the panel, under the workspace (import spec §6), and a second, global
  * row above the page would show the same links twice. Its pref is locked to
- * "never". The toolbar context menu and View › Toolbars list every toolbar
- * carrying `toolbarname` (`ToolbarContextMenu.onViewToolbarsPopupShowing`),
- * so taking that attribute away takes it out of both, with the Fluent id
- * that sets it again when the language changes, and its keyboard
- * shortcut is disabled. Its entries in the bookmarks button's menu and the app
+ * "never". Its name (`toolbarname`) goes, with the Fluent id that sets it
+ * again when the language changes, and its keyboard shortcut is
+ * disabled. Its entries in the bookmarks button's menu and the app
  * menu are hidden in `sval-panel.css`, because the app menu's is cloned from a
  * template later than this runs.
  *
@@ -465,14 +464,12 @@ export const SvalWindow = {
     win.MozXULElement.insertFTLIfNeeded(LAUNCHER_FTL);
     SvalHistorySidebar.mount(win);
     SvalHeader.mount(win);
-    // After the header registers the areas it hosts, and in every window,
-    // since the header's widgets stand in them in every window.
-    SvalPanelToolbar.mount(win);
     SvalLauncher.mount(win);
     SvalTabSwitcher.mount(win);
     SvalShortcuts.startWindow(win);
     SvalFeedbackForm.mountWindow(win);
     SvalProfiler.mountWindow(win);
+    SvalWindowEdges.mount(win);
     if (!quick) {
       SvalMenuBar.mount(win);
       addPanelToF6(win);
@@ -509,7 +506,7 @@ export const SvalWindow = {
         SvalPeek.startWindow(win);
       } else {
         win.SvalPanel.init();
-        win.SvalPanel.started.then(() => SvalPanelToolbar.startWindow(win));
+        win.SvalPanel.started.then(() => SvalToolbar.startPanel(win));
       }
       SvalHeader.startWindow(win);
       SvalPagePopup.startWindow(win);

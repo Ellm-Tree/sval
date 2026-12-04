@@ -89,6 +89,7 @@ support-files = [
   "sval_feedback_helpers.js",
   "sval_extension_notices_helpers.js",
   "sval_first_run_helpers.js",
+  "sval_header_helpers.js",
   "sval_header_toggle_helpers.js",
   "sval_fp_cores_worker.js",
   "sval_javascript_frame.html",
@@ -342,6 +343,8 @@ run-if = ["os == 'mac'"]
 
 ["browser_sval_button.js"]
 
+["browser_sval_button_shapes.js"]
+
 ["browser_sval_camera_prompt.js"]
 
 ["browser_sval_card.js"]
@@ -447,6 +450,8 @@ run-if = ["os == 'mac'"]
 ["browser_sval_extension_blocked_site_data.js"]
 
 ["browser_sval_extension_blocked_sites.js"]
+
+["browser_sval_extension_button_areas.js"]
 
 ["browser_sval_extension_compat.js"]
 
@@ -762,6 +767,8 @@ run-if = ["os == 'win'", "os == 'mac'"]
 ["browser_sval_peek_archive.js"]
 
 ["browser_sval_peek_downloads.js"]
+
+["browser_sval_peek_file_menu.js"]
 
 ["browser_sval_peek_launcher.js"]
 
@@ -1098,6 +1105,12 @@ run-if = ["os == 'mac'"]
 
 ["browser_sval_tls_alert_error.js"]
 
+["browser_sval_toolbar_gaps.js"]
+
+["browser_sval_toolbar_icons.js"]
+
+["browser_sval_toolbar_settings.js"]
+
 ["browser_sval_translate_cell.js"]
 
 ["browser_sval_trusted_scriptlets.js"]
@@ -1120,6 +1133,8 @@ support-files = ["!/toolkit/components/pictureinpicture/tests/test-video-long.mp
 ["browser_sval_webdriver_window.js"]
 
 ["browser_sval_webgl_manual_loss.js"]
+
+["browser_sval_window_edges.js"]
 
 ["browser_sval_window_keys.js"]
 

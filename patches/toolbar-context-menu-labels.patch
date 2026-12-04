@@ -1,0 +1,28 @@
+Sval: localize an extension button's menu as it opens
+
+The menu's items carry data-lazy-l10n-id, which Firefox turned into
+data-l10n-id in the menu's popupshowing work for the toolbar's own items.
+Sval's menu keeps only the extension's items, so its popupshowing turns
+them itself, or the items show with no words.
+
+diff --git a/browser/base/content/main-popupset.js b/browser/base/content/main-popupset.js
+index daf29b25aa..7651029fe9 100644
+--- a/browser/base/content/main-popupset.js
++++ b/browser/base/content/main-popupset.js
+@@ -434,6 +434,16 @@ document.addEventListener(
+             event.preventDefault();
+             break;
+           }
++          // The items are localized as the menu first opens.
++          for (const item of event.target.querySelectorAll(
++            "[data-lazy-l10n-id]"
++          )) {
++            item.setAttribute(
++              "data-l10n-id",
++              item.getAttribute("data-lazy-l10n-id")
++            );
++            item.removeAttribute("data-lazy-l10n-id");
++          }
+           ToolbarContextMenu.updateExtension(event.target);
+           break;
+         case "pageActionContextMenu":

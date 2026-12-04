@@ -314,7 +314,7 @@
     min-height: 40px;
     margin: 0;
     padding: 0 12px;
-    border-radius: 14px;
+    border-radius: 999px;
     font-size: 14px;
     font-weight: 500;
     justify-content: center;

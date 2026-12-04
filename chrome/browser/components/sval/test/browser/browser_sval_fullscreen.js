@@ -3,6 +3,13 @@
 
 "use strict";
 
+/* import-globals-from head.js */
+/* import-globals-from sval_header_toggle_helpers.js */
+Services.scriptloader.loadSubScript(
+  getRootDirectory(gTestPath) + "sval_header_toggle_helpers.js",
+  this
+);
+
 /**
  * A window in full screen keeps Sval's layout: the header across the top,
  * the Workspace panel and the page below it, none over another. On macOS the
@@ -358,4 +365,72 @@ add_task(async function test_escape_closes_the_address_bar_first() {
   Assert.ok(window.fullScreen, "the window stays in full screen");
   gURLBar.handleRevert();
   await setFullScreen(false);
+});
+
+add_task(async function full_screen_keeps_the_pages_frame() {
+  // A full-screen window looks as the window does, larger: the page keeps
+  // its rounded frame and the gap around it.
+  const page = () =>
+    document.querySelector(
+      "#tabbrowser-tabpanels > .browserSidebarContainer.deck-selected"
+    );
+  const look = () => {
+    const style = getComputedStyle(page());
+    const box = page().getBoundingClientRect();
+    return {
+      radius: style.borderTopLeftRadius,
+      outline: getComputedStyle(page(), "::after").borderTopWidth,
+      bottomGap: Math.round(window.innerHeight - box.bottom),
+    };
+  };
+  const before = look();
+  Assert.notEqual(before.radius, "0px", "the page's frame is rounded");
+  await setFullScreen(true);
+  atTaskEnd(() => setFullScreen(false));
+  Assert.deepEqual(look(), before, "full screen keeps the frame as it was");
+});
+
+add_task(async function full_screen_keeps_a_see_through_windows_colour() {
+  // Out of full screen a see-through window wears its colour at the
+  // transparency's share over the system's material; in full screen nothing
+  // is behind it but black, so it wears opaque the colour it shows out of
+  // full screen (`SvalColor.windowLook`'s `tint`), the same for the same
+  // Workspace.
+  await windowSeeThrough(true);
+  SvalPanel.previewColor({ color: "blue", transparency: 0.4 });
+  atTaskEnd(() => SvalPanel.previewColor(null));
+  const root = document.documentElement;
+  await TestUtils.waitForCondition(
+    () => root.hasAttribute("data-sval-translucent"),
+    "the window is translucent"
+  );
+  for (const dark of [false, true]) {
+    await inTheme(window, dark);
+    const scheme = dark ? "dark" : "light";
+    const style = getComputedStyle(root);
+    const shows = InspectorUtils.colorToRGBA(
+      style.getPropertyValue("--sval-tint").trim()
+    );
+    const out = InspectorUtils.colorToRGBA(style.backgroundColor);
+    Assert.less(
+      out.a,
+      1,
+      `${scheme}: out of full screen the root is see-through`
+    );
+    await setFullScreen(true);
+    const inFull = InspectorUtils.colorToRGBA(
+      getComputedStyle(root).backgroundColor
+    );
+    await setFullScreen(false);
+    Assert.deepEqual(
+      inFull,
+      { ...shows, a: 1 },
+      `${scheme}: in full screen the root wears opaque the colour the window shows`
+    );
+    Assert.notDeepEqual(
+      inFull,
+      out,
+      `${scheme}: in place of its see-through share`
+    );
+  }
 });

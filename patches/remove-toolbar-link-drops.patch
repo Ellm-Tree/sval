@@ -1,0 +1,176 @@
+Sval: remove link drops on the toolbar's buttons
+
+Firefox opens a link dropped on New Tab, New Window or Home, saves one
+dropped on Downloads, and bookmarks one dropped on the bookmarks menu
+button. Sval's toolbar takes no drops. ToolbarDropHandler's module and
+build entry stay until the next Gecko change, since a build file moves
+the Gecko key.
+
+diff --git a/browser/base/content/browser.js b/browser/base/content/browser.js
+index 7d8aad9406..0f3c037944 100644
+--- a/browser/base/content/browser.js
++++ b/browser/base/content/browser.js
+@@ -84,8 +84,6 @@ ChromeUtils.defineESModuleGetters(this, {
+   TelemetryEnvironment: "resource://gre/modules/TelemetryEnvironment.sys.mjs",
+   ToolbarContextMenu:
+     "moz-src:///browser/components/customizableui/ToolbarContextMenu.sys.mjs",
+-  ToolbarDropHandler:
+-    "moz-src:///browser/components/customizableui/ToolbarDropHandler.sys.mjs",
+   ToolbarIconColor: "moz-src:///browser/themes/ToolbarIconColor.sys.mjs",
+   TranslationsParent: "resource://gre/actors/TranslationsParent.sys.mjs",
+   UpdateUtils: "resource://gre/modules/UpdateUtils.sys.mjs",
+diff --git a/browser/base/content/navigator-toolbox.js b/browser/base/content/navigator-toolbox.js
+index db8bbd8b75..6e0c63ef82 100644
+--- a/browser/base/content/navigator-toolbox.js
++++ b/browser/base/content/navigator-toolbox.js
+@@ -395,87 +395,6 @@ document.addEventListener(
+       capture: true,
+     });
+     widgetOverflow.addEventListener("keypress", onKeyPress, { capture: true });
+-
+-    function onDragAndDrop(event) {
+-      let element = event.target.closest(`
+-        #new-tab-button,
+-        #downloads-button,
+-        #new-window-button,
+-        #bookmarks-menu-button,
+-        #home-button
+-      `);
+-      if (!element) {
+-        return;
+-      }
+-
+-      switch (element.id) {
+-        case "new-tab-button":
+-          if (event.type === "dragenter" || event.type === "dragover") {
+-            ToolbarDropHandler.onDragOver(event);
+-          } else if (event.type === "drop") {
+-            ToolbarDropHandler.onDropNewTabButtonObserver(event);
+-          }
+-          break;
+-
+-        case "downloads-button":
+-          if (event.type === "dragenter" || event.type === "dragover") {
+-            DownloadsIndicatorView.onDragOver(event);
+-          } else if (event.type === "drop") {
+-            DownloadsIndicatorView.onDrop(event);
+-          }
+-          break;
+-
+-        case "new-window-button":
+-          if (event.type === "dragenter" || event.type === "dragover") {
+-            ToolbarDropHandler.onDragOver(event);
+-          } else if (event.type === "drop") {
+-            ToolbarDropHandler.onDropNewWindowButtonObserver(event);
+-          }
+-          break;
+-
+-        case "bookmarks-menu-button":
+-          switch (event.type) {
+-            case "dragenter":
+-              PlacesMenuDNDHandler.onDragEnter(event);
+-              break;
+-            case "dragover":
+-              PlacesMenuDNDHandler.onDragOver(event);
+-              break;
+-            case "dragleave":
+-              PlacesMenuDNDHandler.onDragLeave(event);
+-              break;
+-            case "drop":
+-              PlacesMenuDNDHandler.onDrop(event);
+-              break;
+-          }
+-          break;
+-
+-        case "home-button":
+-          if (event.type === "dragenter" || event.type === "dragover") {
+-            if (HomePage.locked) {
+-              return;
+-            }
+-            ToolbarDropHandler.onDragOver(event);
+-            event.dropEffect = "link";
+-          } else if (event.type == "drop") {
+-            ToolbarDropHandler.onDropHomeButtonObserver(event);
+-          }
+-          break;
+-
+-        default:
+-          throw new Error(`Missing case for #${element.id}`);
+-      }
+-    }
+-
+-    navigatorToolbox.addEventListener("dragenter", onDragAndDrop);
+-    widgetOverflow.addEventListener("dragenter", onDragAndDrop);
+-    navigatorToolbox.addEventListener("dragover", onDragAndDrop);
+-    widgetOverflow.addEventListener("dragover", onDragAndDrop);
+-    navigatorToolbox.addEventListener("dragleave", onDragAndDrop);
+-    widgetOverflow.addEventListener("dragleave", onDragAndDrop);
+-    navigatorToolbox.addEventListener("drop", onDragAndDrop);
+-    widgetOverflow.addEventListener("drop", onDragAndDrop);
+-
+     // Sval: Sval's toolbar stands in the toolbox or in the Workspace panel,
+     // outside it, where it listens as the toolbox does.
+     const outside = listener => event => {
+@@ -492,9 +411,6 @@ document.addEventListener(
+       area.addEventListener("keypress", outside(onKeyPress), {
+         capture: true,
+       });
+-      for (const type of ["dragenter", "dragover", "dragleave", "drop"]) {
+-        area.addEventListener(type, outside(onDragAndDrop));
+-      }
+     }
+ 
+     document
+diff --git a/browser/components/downloads/content/indicator.js b/browser/components/downloads/content/indicator.js
+index a911950480..8d31c15502 100644
+--- a/browser/components/downloads/content/indicator.js
++++ b/browser/components/downloads/content/indicator.js
+@@ -586,48 +586,6 @@ const DownloadsIndicatorView = {
+     aEvent.stopPropagation();
+   },
+ 
+-  onDragOver(aEvent) {
+-    ToolbarDropHandler.onDragOver(aEvent);
+-  },
+-
+-  onDrop(aEvent) {
+-    let dt = aEvent.dataTransfer;
+-    // If dragged item is from our source, do not try to
+-    // redownload already downloaded file.
+-    if (dt.mozGetDataAt("application/x-moz-file", 0)) {
+-      return;
+-    }
+-
+-    let links = Services.droppedLinkHandler.dropLinks(aEvent);
+-    if (!links.length) {
+-      return;
+-    }
+-    let sourceDoc = dt.mozSourceNode
+-      ? dt.mozSourceNode.ownerDocument
+-      : document;
+-    let handled = false;
+-    for (let link of links) {
+-      if (link.url.startsWith("about:")) {
+-        continue;
+-      }
+-      saveURL(
+-        link.url,
+-        null,
+-        link.name,
+-        null,
+-        true,
+-        true,
+-        null,
+-        null,
+-        sourceDoc
+-      );
+-      handled = true;
+-    }
+-    if (handled) {
+-      aEvent.preventDefault();
+-    }
+-  },
+-
+   _indicator: null,
+   __progressIcon: null,
+ 

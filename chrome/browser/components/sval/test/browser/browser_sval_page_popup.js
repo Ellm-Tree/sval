@@ -115,7 +115,7 @@ add_task(async function a_page_popup_shows_its_address_and_nothing_else() {
   Assert.ok(
     !doc
       .getElementById("sval-toolbar-host")
-      .checkVisibility({ visibilityProperty: true }),
+      ?.checkVisibility({ visibilityProperty: true }),
     "and no toolbar shows"
   );
   Assert.ok(

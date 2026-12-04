@@ -15,6 +15,7 @@ const {
   NAV_ROW_MIN_W,
   ROWS_MIN_W,
   SETS,
+  fold,
   layout,
   rowsMinWidth,
 } = ChromeUtils.importESModule(
@@ -345,4 +346,47 @@ add_task(function battery_saver_stands_apart_from_the_extensions() {
     }
   });
   Assert.ok(true, "Battery Saver's pill stands just before the extensions'");
+});
+
+/**
+ * @param {...string} ids
+ * @returns {Array<{id: string, width: number}>} Controls of 28px each.
+ */
+const controls = (...ids) => ids.map(id => ({ id, width: 28 }));
+
+add_task(function a_stretch_that_fits_gives_up_nothing() {
+  const gone = fold({
+    items: controls("a", "b", "c"),
+    leave: ["c", "b"],
+    width: 84,
+  });
+  Assert.deepEqual([...gone], [], "all three fit");
+});
+
+add_task(function controls_leave_in_their_order_until_the_rest_fit() {
+  const items = controls("a", "b", "c", "d");
+  Assert.deepEqual(
+    [...fold({ items, leave: ["d", "b", "c"], width: 84 })],
+    ["d"],
+    "the first to leave goes first"
+  );
+  Assert.deepEqual(
+    [...fold({ items, leave: ["d", "b", "c"], width: 56 })],
+    ["d", "b"],
+    "then the next, skipping none"
+  );
+});
+
+add_task(function a_control_that_never_leaves_stays_past_the_width() {
+  const gone = fold({ items: controls("a", "b"), leave: ["b"], width: 10 });
+  Assert.deepEqual([...gone], ["b"], "only what may leave leaves");
+});
+
+add_task(function a_hidden_control_in_the_order_is_passed_over() {
+  const gone = fold({
+    items: controls("a", "c"),
+    leave: ["b", "c"],
+    width: 28,
+  });
+  Assert.deepEqual([...gone], ["c"], "b is not shown, so c leaves");
 });

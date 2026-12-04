@@ -1,0 +1,29 @@
+Sval: a see-through macOS window takes presses at its resize edges
+
+A see-through top-level or dialog window is not opaque, and AppKit lets a
+press on a window's clear pixels through to the window behind until the
+window's ignoresMouseEvents is set. Most of the area AppKit resizes a
+window from lies past its frame, where the window draws no pixels. A
+see-through window sets ignoresMouseEvents as Gecko sets it on a popup
+(nsCocoaWindow::SetInputRegion), so it takes the presses an opaque
+window takes.
+
+diff --git a/widget/cocoa/nsCocoaWindow.mm b/widget/cocoa/nsCocoaWindow.mm
+--- a/widget/cocoa/nsCocoaWindow.mm
++++ b/widget/cocoa/nsCocoaWindow.mm
+@@ -5857,6 +5857,15 @@ void nsCocoaWindow::SetTransparencyMode(TransparencyMode aMode) {
+   mWindow.backgroundColor =
+       isTransparent ? NSColor.clearColor : NSColor.whiteColor;
+
++  // A window that is not opaque lets a press on a clear pixel through to the
++  // window behind until ignoresMouseEvents is set, as SetInputRegion sets it
++  // for a popup. A see-through window takes every press an opaque one takes,
++  // on the resize edges AppKit keeps past its frame too.
++  if (mWindowType == WindowType::TopLevel ||
++      mWindowType == WindowType::Dialog) {
++    mWindow.ignoresMouseEvents = NO;
++  }
++
+   // A see-through top-level or dialog window shows the HUD window material
+   // behind its whole content, blended with what is behind the window and
+   // active in every window state. The material takes the window's appearance,

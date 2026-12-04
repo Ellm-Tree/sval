@@ -259,13 +259,13 @@
     translate var(--sval-slide-dur) var(--sval-slide-ease);
 }
 
-:root:not([inDOMFullscreen], [inFullscreen])
+:root:not([inDOMFullscreen])
   #tabbrowser-tabpanels[sval-drop-room="left"]:not([sval-drop-split]):not(:has(> .split-view-panel-active))
   > .browserSidebarContainer.deck-selected {
   left: calc(6px + var(--sval-drop-room));
 }
 
-:root:not([inDOMFullscreen], [inFullscreen])
+:root:not([inDOMFullscreen])
   #tabbrowser-tabpanels[sval-drop-room="right"]:not([sval-drop-split]):not(:has(> .split-view-panel-active))
   > .browserSidebarContainer.deck-selected {
   right: calc(6px + var(--sval-drop-room));

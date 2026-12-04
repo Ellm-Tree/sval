@@ -26,7 +26,8 @@ ChromeUtils.defineESModuleGetters(lazy, {
   AppMenuNotifications: "resource://gre/modules/AppMenuNotifications.sys.mjs",
   BrowserWindowTracker: "resource:///modules/BrowserWindowTracker.sys.mjs",
   // Lazy, because `SvalHeader` imports this module.
-  EXTENSIONS_BUTTON_ID: "moz-src:///browser/components/sval/SvalHeader.sys.mjs",
+  EXTENSIONS_BUTTON_ID:
+    "moz-src:///browser/components/sval/SvalToolbar.sys.mjs",
 });
 const VIEW_ID = "unified-extensions-view";
 const CONTAINER_ID = "unified-extensions-messages-container";
@@ -197,7 +198,6 @@ function onViewShowing(win, event) {
 function onPress(win, event) {
   if (
     !event.target.closest?.(`#${lazy.EXTENSIONS_BUTTON_ID}`) ||
-    win.CustomizationHandler.isCustomizing() ||
     !noticeLines(win).length
   ) {
     return;
@@ -322,12 +322,8 @@ export const SvalExtensionNotices = {
    * @param {Window} win
    */
   open(win) {
-    const { gUnifiedExtensions, CustomizationHandler } = win;
-    if (
-      opening.has(win) ||
-      gUnifiedExtensions.isPanelOpen() ||
-      CustomizationHandler.isCustomizing()
-    ) {
+    const { gUnifiedExtensions } = win;
+    if (opening.has(win) || gUnifiedExtensions.isPanelOpen()) {
       return;
     }
     opening.add(win);

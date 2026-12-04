@@ -46,7 +46,6 @@
  * `segments`:
  *   --sval-choice-segment-height  (28px)
  *   --sval-choice-segment-padding-inline (14px)
- *   --sval-choice-segment-radius  (999px)
  *   --sval-choice-segment-font-size (the option's)
  *   --sval-choice-segment-font-weight (500)
  *   --sval-choice-segment-hover-fill (--sval-hover-tint)
@@ -179,7 +178,7 @@
     justify-content: center;
     min-height: var(--sval-choice-segment-height, 28px);
     padding: 0 var(--sval-choice-segment-padding-inline, 14px);
-    border-radius: var(--sval-choice-segment-radius, 999px);
+    border-radius: 999px;
     font-size: var(--sval-choice-segment-font-size, inherit);
     font-weight: var(--sval-choice-segment-font-weight, 500);
     text-align: center;

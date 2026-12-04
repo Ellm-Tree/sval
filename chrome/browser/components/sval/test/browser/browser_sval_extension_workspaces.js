@@ -300,20 +300,21 @@ add_task(async function test_pill_leaves_out_a_hidden_button() {
   await loadExtensions();
   const { workspace } = await secondWindow();
   const button = document.getElementById("unified-extensions-button");
-  const opensPill = () =>
-    parseFloat(getComputedStyle(button).borderStartStartRadius) > 0;
-  Assert.ok(opensPill(), "with nothing pinned, the button opens the pill");
+  // The divider that parts the extensions button from pinned buttons
+  // before it.
+  const alone = () => getComputedStyle(button).backgroundImage === "none";
+  Assert.ok(alone(), "with nothing pinned, no divider");
 
   gUnifiedExtensions.pinToToolbar(widgetIdOf(), true);
   await TestUtils.waitForCondition(
-    () => !opensPill(),
-    "a pinned button opens the pill"
+    () => !alone(),
+    "a pinned button draws the divider"
   );
 
   SvalExtensionWorkspaces.setAvailableIn(ID, [workspace]);
   await TestUtils.waitForCondition(
-    opensPill,
-    "with that button hidden here, the extensions button opens it again"
+    alone,
+    "with that button hidden here, the divider goes"
   );
 });
 

@@ -20,8 +20,6 @@ import { SvalLog } from "moz-src:///browser/components/sval/SvalLog.sys.mjs";
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
-  CustomizableUI:
-    "moz-src:///browser/components/customizableui/CustomizableUI.sys.mjs",
   E10SUtils: "resource://gre/modules/E10SUtils.sys.mjs",
   importableUrl: "moz-src:///browser/components/sval/SvalImportModel.sys.mjs",
   openSvalDialog: "moz-src:///browser/components/sval/SvalDialog.sys.mjs",
@@ -31,6 +29,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
   PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
   SvalFavoriteIcons:
     "moz-src:///browser/components/sval/SvalFavoriteIcons.sys.mjs",
+  SvalToolbar: "moz-src:///browser/components/sval/SvalToolbar.sys.mjs",
   SvalFavoritesStore:
     "moz-src:///browser/components/sval/SvalFavoritesStore.sys.mjs",
   SvalTabs: "moz-src:///browser/components/sval/SvalTabs.sys.mjs",
@@ -129,8 +128,7 @@ function showHint(win, messageId) {
   win.MozXULElement.insertFTLIfNeeded(HINT_FTL);
   // The overflow button while the favorite button is in its panel.
   win.ConfirmationHint.show(
-    win.document.getElementById(FAVORITE_BUTTON_ID) &&
-      lazy.CustomizableUI.getWidget(FAVORITE_BUTTON_ID).forWindow(win).anchor,
+    lazy.SvalToolbar.anchorFor(win, FAVORITE_BUTTON_ID),
     messageId
   );
 }

@@ -14,11 +14,8 @@
 {
   /** Whether Firefox's sidebar sits at the window's start (`SidebarController`). */
   const SIDEBAR_START_PREF = "sidebar.position_start";
-  const { IN_PANEL_PREF } = ChromeUtils.importESModule(
-    "moz-src:///browser/components/sval/SvalHeader.sys.mjs"
-  );
-  const { SvalPanelToolbar } = ChromeUtils.importESModule(
-    "moz-src:///browser/components/sval/SvalPanelToolbar.sys.mjs"
+  const { IN_PANEL_PREF, SvalToolbar } = ChromeUtils.importESModule(
+    "moz-src:///browser/components/sval/SvalToolbar.sys.mjs"
   );
 
   Object.assign(SvalPanel, {
@@ -36,7 +33,15 @@
       if (!this._inMemory) {
         Services.prefs.setBoolPref(SIDEBAR_START_PREF, placement === "right");
       }
-      container.setAttribute("sval-placement", placement);
+      if (container.getAttribute("sval-placement") !== placement) {
+        // A panel changes sides at once: its slide is for hiding and
+        // showing, and a hidden panel would cross the window unseen while
+        // its corner waits for it to rest.
+        container.style.transition = "none";
+        container.setAttribute("sval-placement", placement);
+        container.getBoundingClientRect();
+        container.style.removeProperty("transition");
+      }
       // Kept for the next window's first paint (`SvalWindow`), before this
       // device's settings have loaded.
       if (!this._inMemory) {
@@ -195,7 +200,7 @@
       const column = parseFloat(
         window.getComputedStyle(this._els.container).minWidth
       );
-      const rows = SvalPanelToolbar.rowsMinWidth(window);
+      const rows = SvalToolbar.rowsMinWidth(window);
       if (
         width <= column ||
         width >= rows ||

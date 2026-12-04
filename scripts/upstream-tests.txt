@@ -44,7 +44,6 @@ browser/base/content/test/webrtc/browser_devices_get_user_media_in_xorigin_frame
 browser/base/content/test/webrtc/browser_devices_get_user_media_muted_on_init.js  # covers media-mute-one-window
 browser/base/content/test/webrtc/browser_global_mute_toggles.js  # covers media-mute-one-window
 browser/base/content/test/zoom/browser_zoom_commands.js  # covers remove-firefox-zoom-button
-browser/components/customizableui/test/browser_947914_button_zoomReset.js  # covers remove-firefox-zoom-button
 browser/components/downloads/test/browser/browser_about_downloads.js  # covers downloads-per-workspace
 browser/components/downloads/test/browser/browser_basic_functionality.js  # covers downloads-per-workspace
 browser/components/downloads/test/browser/browser_blocked_and_deleted_status.js  # covers downloads-per-workspace
@@ -68,23 +67,36 @@ browser/components/downloads/test/browser/browser_downloads_panel_disable_items.
 browser/components/downloads/test/browser/browser_downloads_panel_dontshow.js  # covers downloads-per-workspace
 browser/components/downloads/test/browser/browser_downloads_panel_focus.js  # covers downloads-per-workspace
 browser/components/downloads/test/browser/browser_downloads_panel_height.js  # covers downloads-per-workspace
-browser/components/downloads/test/browser/browser_downloads_panel_opens.js  # covers remove-firefox-menu-button, downloads-per-workspace, downloads-from-links
 browser/components/downloads/test/browser/browser_downloads_pauseResume.js  # covers downloads-per-workspace
 browser/components/downloads/test/browser/browser_first_download_panel.js  # covers downloads-per-workspace, downloads-from-links
 browser/components/downloads/test/browser/browser_go_to_download_page.js  # covers downloads-per-workspace
 browser/components/downloads/test/browser/browser_iframe_gone_mid_download.js  # covers downloads-per-workspace, tests-without-about-mozilla
 browser/components/downloads/test/browser/browser_image_mimetype_issues.js  # covers downloads-per-workspace
-browser/components/downloads/test/browser/browser_indicatorDrop.js  # covers downloads-per-workspace
 browser/components/downloads/test/browser/browser_libraryDrop.js  # covers downloads-per-workspace
 browser/components/downloads/test/browser/browser_library_clearall.js  # covers downloads-per-workspace
 browser/components/downloads/test/browser/browser_library_select_all.js  # covers downloads-per-workspace
 browser/components/downloads/test/browser/browser_tempfilename.js  # covers downloads-per-workspace
 browser/components/enterprisepolicies/tests/browser/browser_policies_about_policies.js  # covers policies-no-mozilla-docs-links
-browser/components/extensions/test/browser/browser_ext_browserAction_activeTab.js  # covers extension-blocked-sites-js
+browser/components/extensions/test/browser/browser_ext_browserAction_activeTab.js  # covers extension-blocked-sites-js, sval-toolbar-markup
+browser/components/extensions/test/browser/browser_ext_browserAction_context.js  # covers sval-toolbar-markup, extension-button-default-area, extensions-button-always-shows
+browser/components/extensions/test/browser/browser_ext_browserAction_disabled.js  # covers sval-toolbar-markup, extension-button-default-area, extensions-button-always-shows
+browser/components/extensions/test/browser/browser_ext_browserAction_experiment.js  # covers sval-toolbar-markup, extension-button-default-area, extensions-button-always-shows
+browser/components/extensions/test/browser/browser_ext_browserAction_getUserSettings.js  # covers sval-toolbar-markup, extension-button-default-area, extensions-button-always-shows
+browser/components/extensions/test/browser/browser_ext_browserAction_incognito.js  # covers sval-toolbar-markup, extension-button-default-area, extensions-button-always-shows
+browser/components/extensions/test/browser/browser_ext_browserAction_keyclick.js  # covers sval-toolbar-markup, extension-button-default-area, extensions-button-always-shows
+browser/components/extensions/test/browser/browser_ext_browserAction_onUserSettingsChanged.js  # covers sval-toolbar-markup, extension-button-default-area, extensions-button-always-shows
+browser/components/extensions/test/browser/browser_ext_browserAction_popup.js  # covers sval-toolbar-markup, panel-toolbar-events, extension-button-default-area
+browser/components/extensions/test/browser/browser_ext_browserAction_popup_port.js  # covers sval-toolbar-markup, extension-button-default-area, extensions-button-always-shows
+browser/components/extensions/test/browser/browser_ext_browserAction_popup_preload.js  # covers sval-toolbar-markup, extension-button-default-area, extensions-button-always-shows
+browser/components/extensions/test/browser/browser_ext_browserAction_popup_preload_smoketest.js  # covers sval-toolbar-markup, extension-button-default-area, extensions-button-always-shows
+browser/components/extensions/test/browser/browser_ext_browserAction_popup_resize.js  # covers sval-toolbar-markup, extension-button-default-area, extensions-button-always-shows
+browser/components/extensions/test/browser/browser_ext_browserAction_simple.js  # covers sval-toolbar-markup, extension-button-default-area, extensions-button-always-shows
+browser/components/extensions/test/browser/browser_ext_browserAction_telemetry.js  # covers sval-toolbar-markup, extension-button-default-area, extensions-button-always-shows
 browser/components/extensions/test/browser/browser_ext_find.js  # covers extension-blocked-sites-js
 browser/components/extensions/test/browser/browser_ext_tabs_autoDiscardable.js  # covers sessionstore-keeps-undiscardable
 browser/components/extensions/test/browser/browser_ext_tabs_capture_blur.js  # covers extension-blocked-sites-js
 browser/components/extensions/test/browser/browser_ext_windows_events.js  # covers ext-tab-tracker-closed-window
+browser/components/extensions/test/browser/browser_unified_extensions_item_messagebar.js  # covers sval-toolbar-markup, extensions-button-always-shows
 browser/components/places/tests/browser/browser_bookmark_titles.js  # covers sval-menu-bar
 browser/components/places/tests/browser/browser_library_search.js  # covers history-sidebar-hooks
 browser/components/privatebrowsing/test/browser/browser_privatebrowsing_DownloadLastDirWithCPS.js  # covers private-window-sessions

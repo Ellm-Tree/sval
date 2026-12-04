@@ -1,0 +1,67 @@
+Sval: an extension button asked for the tab strip or bookmarks toolbar goes to #nav-bar
+
+Sval draws neither toolbar. A button an extension asked to place in the
+tab strip (`default_area`) stood where no one could see it while the
+extensions menu called it pinned, and one asked for the bookmarks toolbar
+went to the extensions menu, as Firefox sends it when that toolbar never
+shows. Both stand with the other pinned buttons instead, as the extension
+asked.
+
+diff --git a/browser/components/extensions/parent/ext-browserAction.js b/browser/components/extensions/parent/ext-browserAction.js
+index 4249388997..03e1198564 100644
+--- a/browser/components/extensions/parent/ext-browserAction.js
++++ b/browser/components/extensions/parent/ext-browserAction.js
+@@ -32,12 +32,14 @@ const POPUP_PRELOAD_TIMEOUT_MS = 200;
+ // WeakMap[Extension -> BrowserAction]
+ const browserActionMap = new WeakMap();
+ 
++// Sval draws no tab strip and no bookmarks toolbar, so a button asked for
++// either stands with the other pinned buttons in #nav-bar.
+ ChromeUtils.defineLazyGetter(this, "browserAreas", () => {
+   return {
+     navbar: CustomizableUI.AREA_NAVBAR,
+     menupanel: CustomizableUI.AREA_ADDONS,
+-    tabstrip: CustomizableUI.AREA_TABSTRIP,
+-    personaltoolbar: CustomizableUI.AREA_BOOKMARKS,
++    tabstrip: CustomizableUI.AREA_NAVBAR,
++    personaltoolbar: CustomizableUI.AREA_NAVBAR,
+   };
+ });
+ 
+diff --git a/toolkit/components/extensions/ExtensionActions.sys.mjs b/toolkit/components/extensions/ExtensionActions.sys.mjs
+index 41b9745f89..caff17002c 100644
+--- a/toolkit/components/extensions/ExtensionActions.sys.mjs
++++ b/toolkit/components/extensions/ExtensionActions.sys.mjs
+@@ -19,10 +19,6 @@ const lazy = XPCOMUtils.declareLazy({
+   },
+ });
+ 
+-const PERSONAL_TOOLBAR_VISIBILITY_PREF =
+-  "browser.toolbars.bookmarks.visibility";
+-const VERTICAL_TABS_PREF = "sidebar.verticalTabs";
+-
+ function parseColor(color, kind) {
+   if (typeof color == "string") {
+     let rgba = InspectorUtils.colorToRGBA(color);
+@@ -554,19 +550,8 @@ export class BrowserActionBase extends PanelActionBase {
+       options.default_area ||
+       "menupanel";
+ 
+-    // When the personal toolbar (bookmarks) is never visible OR vertical tabs
+-    // are enabled, we want to place the extension action (widget) in the panel
+-    // and not in one of these areas, otherwise it would be invisible to the
+-    // user.
+-    if (
+-      (default_area === "tabstrip" &&
+-        Services.prefs.getBoolPref(VERTICAL_TABS_PREF)) ||
+-      (default_area === "personaltoolbar" &&
+-        Services.prefs.getStringPref(PERSONAL_TOOLBAR_VISIBILITY_PREF) ===
+-          "never")
+-    ) {
+-      default_area = "menupanel";
+-    }
++    // Sval: a button asked for the tab strip or the bookmarks toolbar, which
++    // Sval never shows, stands in #nav-bar (ext-browserAction.js).
+ 
+     this.defaults = {
+       ...this.defaults,

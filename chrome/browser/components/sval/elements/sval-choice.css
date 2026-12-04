@@ -17,7 +17,6 @@
  *                                 widest)
  *   --sval-choice-track-padding   between the track's edge and its
  *                                 segments (2px)
- *   --sval-choice-track-radius    (999px)
  *   --sval-choice-track-fill      (transparent)
  *   --sval-choice-track-edge      the track's line (--sval-ink-muted)
  *   --sval-choice-track-edge-width (1px)
@@ -63,7 +62,7 @@
   width: var(--sval-choice-track-width, fit-content);
   max-width: 100%;
   padding: var(--sval-choice-track-padding, 2px);
-  border-radius: var(--sval-choice-track-radius, 999px);
+  border-radius: 999px;
   background: var(--sval-choice-track-fill, transparent);
   box-shadow: inset 0 0 0 var(--sval-choice-track-edge-width, 1px) var(--sval-choice-track-edge, var(--sval-ink-muted));
 }

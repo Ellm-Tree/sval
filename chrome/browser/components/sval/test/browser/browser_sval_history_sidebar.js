@@ -24,7 +24,7 @@ const { SvalHistorySync, CLEAR_SCOPE_ID, CLEAR_SCOPE_NOTE_ID, FORGET_NOTE_ID } =
   );
 
 const { IN_PANEL_PREF } = ChromeUtils.importESModule(
-  "moz-src:///browser/components/sval/SvalHeader.sys.mjs"
+  "moz-src:///browser/components/sval/SvalToolbar.sys.mjs"
 );
 
 const SITE_PAGE = "https://example.com/history-a";

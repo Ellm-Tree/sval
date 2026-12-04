@@ -4,45 +4,34 @@
 "use strict";
 
 /**
- * The header's row at every window width from the window's minimum up: no
- * two controls overlap, each is in the row or in an overflow panel, the
- * address bar keeps its minimum width, and the controls leave the row in
- * their order (`sval-header.css`, `SvalHeader`). An overflowed control works
- * from the overflow panel.
+ * The toolbar's row at every window width from the window's minimum up: no
+ * two controls overlap, each is in the row or in », the address bar keeps
+ * its minimum width, and the controls leave the row in their order
+ * (`SvalToolbar`, `ROW_LEAVE`). A control that left works from ».
  */
+
+/* import-globals-from sval_header_helpers.js */
+
+Services.scriptloader.loadSubScript(
+  getRootDirectory(gTestPath) + "sval_header_helpers.js",
+  this
+);
 
 ChromeUtils.defineESModuleGetters(this, {
   CustomizableUI:
     "moz-src:///browser/components/customizableui/CustomizableUI.sys.mjs",
+  ROW_LEAVE: "moz-src:///browser/components/sval/SvalToolbar.sys.mjs",
+  SET_CONTROLS: "moz-src:///browser/components/sval/SvalToolbar.sys.mjs",
 });
 
 const PINS_PREF = "browser.sval.siteControls.toolbarButtons";
-
-/** The controls that overflow, first to leave first. */
-const LEAVE_ORDER = [
-  "split-view-button",
-  "sval-history-button",
-  "downloads-button",
-  "reader-mode-button",
-  "sval-favorite-button",
-  "sval-clean-address-button",
-  "sval-colorshift-button",
-  "sval-snip-button",
-  "sval-remove-button",
-  "sval-javascript-button",
-  "sval-media-button",
-  "sval-site-menu-button",
-  "home-button",
-  "stop-reload-button",
-  "forward-button",
-];
 
 /** The controls that never leave the row. */
 const KEPT = ["sval-panel-button", "back-button", "urlbar-container"];
 
 /**
  * Resizes `win` to `width`, or to its minimum where `width` is below it, and
- * waits for the nav-bar's overflow handling to finish there.
+ * waits for the toolbar to fit there.
  *
  * @param {Window} win
  * @param {number} width
@@ -59,36 +48,12 @@ async function sizeTo(win, width) {
 }
 
 /**
- * Waits for the nav-bar's overflow handling to finish. A control the
- * handling moves changes size, and the toolbar's resize observer starts
- * another check from a runnable it dispatches (`#itemResizeObserver` in
- * CustomizableUI.sys.mjs). Resize observers run in the refresh that
- * `promiseDocumentFlushed` resolves after, so a runnable dispatched then
- * runs after the toolbar's. The handling has finished once a refresh passes
- * with no check started.
+ * Waits for the toolbar to fit `win`'s width.
  *
  * @param {Window} win
  */
 async function settled(win) {
-  const navbar = win.document.getElementById("nav-bar");
-  const handling = () => navbar.overflowable.isHandlingOverflow();
-  await within(
-    (async () => {
-      for (;;) {
-        await win.promiseDocumentFlushed(() => {});
-        await new Promise(resolve => Services.tm.dispatchToMainThread(resolve));
-        if (!handling()) {
-          return;
-        }
-        await TestUtils.waitForCondition(
-          () => !handling(),
-          "the overflow handling finishes"
-        );
-      }
-    })(),
-    10_000,
-    "the overflow handling settling"
-  );
+  await toolbarFitted(win);
 }
 
 /**
@@ -110,10 +75,9 @@ function minOuterWidth(win) {
  * @returns {Element[]}
  */
 function rowControls(win) {
-  const navbar = win.document.getElementById("nav-bar");
   return [
-    ...navbar.querySelectorAll(
-      ":scope > :not(#nav-bar-customization-target), #nav-bar-customization-target > *"
+    ...headerRow(win).querySelectorAll(
+      ".sval-set-target > :not(#nav-bar), #nav-bar-customization-target > *"
     ),
   ].filter(el => el.getBoundingClientRect().width > 0);
 }
@@ -121,10 +85,10 @@ function rowControls(win) {
 /**
  * @param {Window} win
  * @param {Element} node
- * @returns {boolean} Whether `node` is in the overflow panel.
+ * @returns {boolean} Whether `node` has left the row for ».
  */
 function overflowed(win, node) {
-  return win.document.getElementById("widget-overflow-list").contains(node);
+  return hasLeft(win, node.id) && node.getAttribute("sval-left") === "overflow";
 }
 
 /**
@@ -136,8 +100,7 @@ function overflowed(win, node) {
 function checkRow(win, addressMin) {
   const doc = win.document;
   const at = `at ${win.outerWidth}px`;
-  const navbar = doc.getElementById("nav-bar");
-  const bounds = navbar.getBoundingClientRect();
+  const bounds = headerRow(win).getBoundingClientRect();
   const controls = rowControls(win)
     .map(el => ({
       id: el.id || el.className,
@@ -153,9 +116,8 @@ function checkRow(win, addressMin) {
       `${at}, ${id} is inside the row (${layout})`
     );
   }
-  // `OverflowableToolbar.#getOverflowInfo` floors the row's content width
-  // and ceils the room, so a row may run past its room by under 1px
-  // without overflowing, which a fractional scale factor draws.
+  // A fractional scale factor draws a row that runs past its room by
+  // under 1px without overflowing it.
   for (let i = 1; i < controls.length; i++) {
     Assert.less(
       controls[i - 1].rect.right,
@@ -175,9 +137,8 @@ function checkRow(win, addressMin) {
   }
   for (const id of kept) {
     const node = doc.getElementById(id);
-    Assert.equal(
-      node.parentElement.id,
-      "nav-bar-customization-target",
+    Assert.ok(
+      inHeader(win, node) && !hasLeft(win, id),
       `${at}, ${id} stays in the row`
     );
     Assert.greater(
@@ -186,21 +147,23 @@ function checkRow(win, addressMin) {
       `${at}, ${id} takes room in the row`
     );
   }
-  const anyOut = LEAVE_ORDER.some(id => {
+  const anyOut = ROW_LEAVE.some(id => {
     const node = doc.getElementById(id);
     return node && !node.hidden && overflowed(win, node);
   });
   if (anyOut) {
     Assert.greater(
-      doc.getElementById("nav-bar-overflow-button").getBoundingClientRect()
-        .width,
+      overflowButton(win).getBoundingClientRect().width,
       0,
-      `${at}, the overflow button shows while a control is in its panel`
+      `${at}, » shows while a control is in it`
     );
   }
   let firstInRow = null;
-  for (const id of LEAVE_ORDER) {
+  for (const id of ROW_LEAVE) {
     const node = doc.getElementById(id);
+    if (node.hidden) {
+      continue;
+    }
     if (!overflowed(win, node)) {
       firstInRow ??= id;
     } else if (firstInRow) {
@@ -210,14 +173,16 @@ function checkRow(win, addressMin) {
       );
     }
   }
-  for (const id of CustomizableUI.getWidgetIdsInArea(
-    CustomizableUI.AREA_NAVBAR
-  )) {
+  const ids = [
+    ...Object.values(SET_CONTROLS).flat(),
+    ...CustomizableUI.getWidgetIdsInArea(CustomizableUI.AREA_NAVBAR),
+  ];
+  for (const id of ids) {
     const node = doc.getElementById(id);
     if (!node || node.hidden || win.getComputedStyle(node).display === "none") {
       continue;
     }
-    const inRow = node.parentElement.id === "nav-bar-customization-target";
+    const inRow = inHeader(win, node) && !hasLeft(win, id);
     const out =
       overflowed(win, node) ||
       (CustomizableUI.isWebExtensionWidget(id) &&
@@ -254,7 +219,7 @@ async function walkWidths(win, addressMin) {
     await sizeTo(win, width);
     checkRow(win, addressMin);
     if (width === min) {
-      atMin = LEAVE_ORDER.filter(id =>
+      atMin = ROW_LEAVE.filter(id =>
         overflowed(win, win.document.getElementById(id))
       ).length;
     }
@@ -291,6 +256,9 @@ function openTab(url) {
 }
 
 add_setup(async function () {
+  // A control's own menu opens from » once » is open, and » closes as it
+  // does: nothing in between may log an error.
+  failOnConsoleErrors();
   await SpecialPowers.pushPrefEnv({
     set: [
       [PINS_PREF, JSON.stringify(["javascript", "snip"])],
@@ -309,9 +277,31 @@ add_task(async function the_row_fits_at_every_width() {
   Assert.greater(atMin, 0, "the narrowest window overflows controls");
   await sizeTo(window, 1300);
   Assert.ok(
-    LEAVE_ORDER.every(id => !overflowed(window, document.getElementById(id))),
+    ROW_LEAVE.every(id => !overflowed(window, document.getElementById(id))),
     "every control is back in the row at 1300px"
   );
+});
+
+add_task(async function a_jump_in_width_fits_the_row() {
+  // A window resized in one step, as a drag's release or a zoom does, fits
+  // as one walked there does, and stays fitted through the fits after.
+  const width = window.outerWidth;
+  atTaskEnd(() => sizeTo(window, width));
+  await openTab("https://example.com/");
+  for (const [from, to] of [
+    [1400, 500],
+    [760, 500],
+    [500, 1400],
+    [1000, 600],
+    [600, 1000],
+  ]) {
+    await sizeTo(window, from);
+    await sizeTo(window, to);
+    for (let i = 0; i < 3; i++) {
+      await settled(window);
+      checkRow(window, tokenMin(window));
+    }
+  }
 });
 
 add_task(async function the_window_narrows_past_the_row() {
@@ -320,7 +310,7 @@ add_task(async function the_window_narrows_past_the_row() {
   const width = window.outerWidth;
   atTaskEnd(() => sizeTo(window, width));
   await sizeTo(window, 1300);
-  const room = LEAVE_ORDER.map(id => document.getElementById(id))
+  const room = ROW_LEAVE.map(id => document.getElementById(id))
     .filter(node => !node.hidden)
     .reduce((sum, node) => sum + node.getBoundingClientRect().width, 0);
   await sizeTo(window, 0);
@@ -351,19 +341,19 @@ add_task(async function the_order_holds_in_a_split() {
   await walkWidths(window, tokenMin(window));
 
   await sizeTo(window, 0);
-  const list = document.getElementById("widget-overflow-list");
-  const listed = [...list.children].map(node => node.id);
+  const rowOrder = Object.values(SET_CONTROLS).flat();
+  const listed = rowOrder.filter(id =>
+    overflowed(window, document.getElementById(id))
+  );
+  const list = document.getElementById("sval-overflow-list");
   Assert.deepEqual(
+    [...list.children].map(node => node.id).filter(id => listed.includes(id)),
     listed,
-    CustomizableUI.getWidgetIdsInArea(CustomizableUI.AREA_NAVBAR).filter(id =>
-      listed.includes(id)
-    ),
-    "the overflow panel lists its controls in the row's order"
+    "» lists its controls in the row's order"
   );
 
-  const navbar = document.getElementById("nav-bar");
   const menu = document.getElementById("split-view-menu");
-  await within(navbar.overflowable.show(), 5_000, "the overflow panel opening");
+  await openOverflow(window);
   const shown = BrowserTestUtils.waitForEvent(menu, "popupshown");
   EventUtils.synthesizeMouseAtCenter(split, {});
   await within(shown, 5_000, "the split view menu's popupshown");
@@ -420,17 +410,18 @@ add_task(async function a_control_that_appears_overflows() {
   await sizeTo(window, 1300);
   const reader = document.getElementById("reader-mode-button");
   const favorite = document.getElementById("sval-favorite-button");
-  // The narrowest width that keeps the hidden reader button in the row.
+  // The narrowest width that keeps the favorite button in the row: what
+  // leaves before it has left, and the hidden reader button, which leaves
+  // just before it, takes no room.
   let fits = 1300;
   while (fits > minOuterWidth(window)) {
     await sizeTo(window, fits - 4);
-    if (overflowed(window, reader)) {
+    if (overflowed(window, favorite)) {
       break;
     }
     fits -= 4;
   }
-  // From above: a control comes back only once the row has more room than
-  // it had when the control left (`#moveItemsBackToTheirOrigin`).
+  // From above, the row fits the same way as from below.
   await sizeTo(window, 1300);
   await sizeTo(window, fits);
   Assert.ok(!overflowed(window, reader), "the reader button is in the row");
@@ -447,13 +438,38 @@ add_task(async function a_control_that_appears_overflows() {
   checkRow(window, tokenMin(window));
 });
 
+add_task(async function a_control_that_shows_late_leaves_in_its_order() {
+  // Firefox shows the downloads button at a window's delayed startup, which
+  // a narrow window reaches after its row has fitted: the button joins the
+  // controls after it in », and comes back after them.
+  const width = window.outerWidth;
+  atTaskEnd(() => sizeTo(window, width));
+  await openTab("https://example.com/");
+  const downloads = document.getElementById("downloads-button");
+  await sizeTo(window, 1300);
+  downloads.hidden = true;
+  atTaskEnd(() => {
+    downloads.hidden = false;
+  });
+  await sizeTo(window, 0);
+  Assert.ok(
+    ROW_LEAVE.slice(ROW_LEAVE.indexOf("downloads-button") + 1).some(id =>
+      overflowed(window, document.getElementById(id))
+    ),
+    "controls after the hidden downloads button have left"
+  );
+  downloads.hidden = false;
+  await settled(window);
+  checkRow(window, tokenMin(window));
+  await walkWidths(window, tokenMin(window));
+});
+
 add_task(async function overflowed_controls_work_from_the_panel() {
   const width = window.outerWidth;
   atTaskEnd(() => sizeTo(window, width));
   await openTab("https://example.com/");
   await sizeTo(window, 0);
-  const navbar = document.getElementById("nav-bar");
-  const overflowButton = document.getElementById("nav-bar-overflow-button");
+  const button = overflowButton(window);
 
   for (const id of ["downloads-button", "sval-favorite-button"]) {
     Assert.ok(
@@ -463,13 +479,13 @@ add_task(async function overflowed_controls_work_from_the_panel() {
   }
 
   const downloads = document.getElementById("downloadsPanel");
-  await within(navbar.overflowable.show(), 5_000, "the overflow panel opening");
+  await openOverflow(window);
   const downloadsShown = BrowserTestUtils.waitForEvent(downloads, "popupshown");
   document.getElementById("downloads-button").click();
   await within(downloadsShown, 5_000, "the downloads panel's popupshown");
   Assert.ok(
-    overflowButton.contains(downloads.anchorNode),
-    "the downloads panel opens from the overflow button"
+    button.contains(downloads.anchorNode),
+    "the downloads panel opens from »"
   );
   const downloadsHidden = BrowserTestUtils.waitForEvent(
     downloads,
@@ -480,13 +496,13 @@ add_task(async function overflowed_controls_work_from_the_panel() {
 
   const favorite = document.getElementById("sval-favorite-button");
   const starred = favorite.hasAttribute("starred");
-  await within(navbar.overflowable.show(), 5_000, "the overflow panel opening");
+  await openOverflow(window);
   favorite.click();
   await TestUtils.waitForCondition(
     () => favorite.hasAttribute("starred") !== starred,
     "the favorite button's state changes from the panel"
   );
-  await within(navbar.overflowable.show(), 5_000, "the overflow panel opening");
+  await openOverflow(window);
   favorite.click();
   await TestUtils.waitForCondition(
     () => favorite.hasAttribute("starred") === starred,
@@ -514,15 +530,14 @@ add_task(async function the_site_menu_opens_from_the_overflow_button() {
     overflowed(win, button),
     "the chevron is in the overflow panel at the minimum"
   );
-  const navbar = doc.getElementById("nav-bar");
   const siteMenu = doc.getElementById("sval-site-menu");
-  await within(navbar.overflowable.show(), 5_000, "the overflow panel opening");
+  await openOverflow(win);
   const menuShown = BrowserTestUtils.waitForEvent(siteMenu, "popupshown");
   button.click();
   await within(menuShown, 5_000, "the site menu's popupshown");
   Assert.ok(
-    doc.getElementById("nav-bar-overflow-button").contains(siteMenu.anchorNode),
-    "the site menu opens from the overflow button"
+    overflowButton(win).contains(siteMenu.anchorNode),
+    "the site menu opens from »"
   );
   const menuHidden = BrowserTestUtils.waitForEvent(siteMenu, "popuphidden");
   siteMenu.hidePopup();
@@ -552,7 +567,7 @@ add_task(async function the_overflow_button_draws_its_chevrons() {
   const { iconURL } = ChromeUtils.importESModule(
     "moz-src:///browser/components/sval/SvalIcons.sys.mjs"
   );
-  const button = document.getElementById("nav-bar-overflow-button");
+  const button = overflowButton(window);
   const url = getComputedStyle(button)
     .listStyleImage.replace(/^url\("/, "")
     .replace(/"\)$/, "");
@@ -580,7 +595,7 @@ add_task(async function the_overflow_button_closes_the_last_pill() {
   atTaskEnd(() => sizeTo(window, width));
   await openTab("https://example.com/");
   await sizeTo(window, 0);
-  const button = document.getElementById("nav-bar-overflow-button");
+  const button = overflowButton(window);
   const extensions = document.getElementById("unified-extensions-button");
   Assert.ok(button.checkVisibility(), "the » button shows");
   const iconOf = el =>
@@ -601,24 +616,34 @@ add_task(async function the_overflow_button_closes_the_last_pill() {
     );
   }
   // It closes the pill before it, with no gap between them.
-  const before = [
-    ...document.querySelectorAll(
-      "#nav-bar-customization-target > :is(toolbarbutton, toolbaritem)"
-    ),
-  ]
-    .filter(el => el.checkVisibility())
+  const pillOf = el => el.closest(".sval-set-target");
+  const own = pillOf(button);
+  const ownBox = own.getBoundingClientRect();
+  const before = [...document.querySelectorAll(".sval-set-target")]
+    .filter(
+      el =>
+        el !== own &&
+        headerRow(window).contains(el) &&
+        el.checkVisibility() &&
+        el.getBoundingClientRect().right <= ownBox.left + 0.5
+    )
     .at(-1);
+  const name = before.closest(".sval-set").dataset.set;
   Assert.equal(
-    Math.round(box.left),
+    Math.round(ownBox.left),
     Math.round(before.getBoundingClientRect().right),
-    `the » button follows ${before.id} with no gap`
+    `the » button follows the ${name} pill with no gap`
   );
   Assert.equal(
     getComputedStyle(before).borderEndEndRadius,
     "0px",
-    `${before.id} leaves the pill's end to the » button`
+    `the ${name} pill leaves its end to the » button`
   );
-  Assert.equal(style.borderEndEndRadius, "999px", "which rounds it");
+  Assert.equal(
+    getComputedStyle(own).borderEndEndRadius,
+    "999px",
+    "which rounds it"
+  );
 });
 
 add_task(async function the_overflow_panel_is_as_wide_as_its_rows() {
@@ -626,19 +651,10 @@ add_task(async function the_overflow_panel_is_as_wide_as_its_rows() {
   atTaskEnd(() => sizeTo(window, width));
   await openTab("https://example.com/");
   await sizeTo(window, 0);
-  const navbar = document.getElementById("nav-bar");
-  const panel = document.getElementById("widget-overflow");
-  await within(navbar.overflowable.show(), 5_000, "the overflow panel opening");
-  atTaskEnd(async () => {
-    if (panel.state !== "closed") {
-      const hidden = BrowserTestUtils.waitForPopupEvent(panel, "hidden");
-      PanelMultiView.hidePopup(panel);
-      await within(hidden, 5_000, "the overflow panel closing");
-    }
-  });
+  await openOverflow(window);
   const rows = [
     ...document.querySelectorAll(
-      "#widget-overflow .widget-overflow-list > :is(toolbarbutton, toolbaritem)"
+      "#sval-overflow-list > :is(toolbarbutton, toolbaritem)"
     ),
   ].filter(row => row.checkVisibility());
   Assert.greater(rows.length, 0, "the panel holds rows");
@@ -675,6 +691,25 @@ add_task(async function the_overflow_panel_is_as_wide_as_its_rows() {
         label.clientWidth,
         `${row.id}'s label is whole`
       );
+    }
+  }
+});
+
+add_task(async function every_control_that_can_leave_has_words_in_overflow() {
+  // » lists a control as a row of its icon and its label, so each control
+  // that can go there carries a label.
+  for (const id of ROW_LEAVE) {
+    const node = document.getElementById(id);
+    if (!node) {
+      continue;
+    }
+    await translated(node, ...node.querySelectorAll("[data-l10n-id]"));
+    // A toolbar item of buttons shows them as its rows.
+    const buttons = [...node.querySelectorAll("toolbarbutton")];
+    const named = buttons.length ? buttons : [node];
+    for (const el of named) {
+      const words = el.getAttribute("label") || el.getAttribute("sval-name");
+      Assert.ok(words?.trim(), `${el.id} has words for its row in »`);
     }
   }
 });

@@ -1,0 +1,64 @@
+Sval: General's downloads choose whether the Downloads list opens
+
+When a download starts, the Downloads list opens from the toolbar unless
+browser.download.alwaysOpenPanel is off. Sval's toolbar has no menu of
+its own, where Firefox offers the choice, so the downloads group holds it.
+Firefox opens the list for a profile's first download whatever the
+setting says, which would make the switch wrong once, so the first
+download follows it too.
+
+diff --git a/browser/components/preferences/config/downloads.mjs b/browser/components/preferences/config/downloads.mjs
+index 51a1c5ffd8..9a4e4abc9e 100644
+--- a/browser/components/preferences/config/downloads.mjs
++++ b/browser/components/preferences/config/downloads.mjs
+@@ -61,6 +61,7 @@ Preferences.addAll([
+   { id: "browser.download.enableDeletePrivate", type: "bool" },
+   { id: "browser.download.deletePrivate", type: "bool" },
+   { id: "browser.download.always_ask_before_handling_new_types", type: "bool" },
++  { id: "browser.download.alwaysOpenPanel", type: "bool" },
+   { id: "browser.download.folderList", type: "int" },
+   { id: "browser.download.dir", type: "file" },
+   { id: "pref.downloads.disable_button.edit_actions", type: "bool" },
+@@ -334,6 +335,10 @@ Preferences.addSetting({
+   id: "alwaysAsk",
+   pref: "browser.download.useDownloadDir",
+ });
++Preferences.addSetting({
++  id: "alwaysOpenPanel",
++  pref: "browser.download.alwaysOpenPanel",
++});
+ 
+ Preferences.addSetting({
+   id: "applicationsHandlersView",
+@@ -1831,6 +1836,13 @@ SettingGroupManager.registerGroups({
+         id: "alwaysAsk",
+         l10nId: "download-always-ask-where2",
+       },
++      {
++        // Sval: the toolbar has no menu of its own, so the choice is here.
++        id: "alwaysOpenPanel",
++        controlAttrs: {
++          label: "Open the Downloads list when a download starts",
++        },
++      },
+     ],
+   },
+   applications: {
+diff --git a/browser/components/downloads/DownloadsCommon.sys.mjs b/browser/components/downloads/DownloadsCommon.sys.mjs
+index 0290cf68a4..bf2a0b1286 100644
+--- a/browser/components/downloads/DownloadsCommon.sys.mjs
++++ b/browser/components/downloads/DownloadsCommon.sys.mjs
+@@ -1037,9 +1037,12 @@ DownloadsDataCtor.prototype = {
+     // panel. That's because this will only be passed if the download is started
+     // without user interaction or if a dialog was previously opened in the
+     // process of the download (e.g. unknown content type dialog).
++    // Sval: a download opens the panel only while the setting says so, the
++    // first one in a profile too.
+     if (
+       aType != "error" &&
+-      ((this.panelHasShownBefore && !shouldOpenDownloadsPanel) ||
++      (!lazy.gAlwaysOpenPanel ||
++        (this.panelHasShownBefore && !shouldOpenDownloadsPanel) ||
+         !openDownloadsListOnStart ||
+         browserWin != Services.focus.activeWindow)
+     ) {

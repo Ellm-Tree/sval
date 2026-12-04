@@ -27,8 +27,11 @@ const {
 } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalPanelModel.sys.mjs"
 );
-const { DISPLAY_PREF, IN_PANEL_PREF } = ChromeUtils.importESModule(
-  "moz-src:///browser/components/sval/SvalHeader.sys.mjs"
+const { DISPLAY_PREF } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/sval/SvalAddressDisplay.sys.mjs"
+);
+const { IN_PANEL_PREF } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/sval/SvalToolbar.sys.mjs"
 );
 
 /**

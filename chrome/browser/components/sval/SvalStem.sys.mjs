@@ -530,7 +530,7 @@ function holdsOnly(el, button) {
 /**
  * The part of `button` its popover's stem grows from, read from what is
  * drawn as the popover opens: the pill the button stands alone in, the
- * button's own or a box's around it, up to the toolbar that holds it; else
+ * button's own or a box's around it; else
  * the button's circle, its child marked `sval-stem-face`, its icon or
  * badge stack, or the whole of any other button.
  *
@@ -544,9 +544,6 @@ function faceOf(button) {
     }
     if (isPill(el)) {
       return el;
-    }
-    if (el.localName === "toolbar") {
-      break;
     }
   }
   return (
@@ -609,6 +606,7 @@ function unplace(popup) {
     path.removeAttribute("d");
   }
   popup._svalStemFace?.removeAttribute("sval-stem-anchor");
+  popup._svalStemFace?.removeAttribute("sval-stem-foot");
   popup.setAttribute("sval-stem", "");
   popup.removeAttribute("sval-stem-pending");
   clearShape(popup);
@@ -621,6 +619,7 @@ function detach(popup) {
   const button = popup._svalStemButton;
   popup._svalStemButton = null;
   popup._svalStemFace?.removeAttribute("sval-stem-anchor");
+  popup._svalStemFace?.removeAttribute("sval-stem-foot");
   popup._svalStemFace = null;
   popup._svalStemMargins = null;
   popup._svalStemTab = null;
@@ -1028,17 +1027,18 @@ function shapeWindow(
       radius: 0,
     });
   }
-  // Where the stem has too little room for a fillet beside it, the outline
-  // takes the body's near corner on that side square or cut short, and the
-  // body's part, rounded, falls short of it. A square over that corner
-  // leaves the clip the corner to cut.
-  const { body } = layout;
+  // Where the stem has too little room for a fillet beside it, or its
+  // fillet reaches into the body's rounded corner, the outline takes that
+  // corner square, cut short or joined to the fillet, and the body's part,
+  // rounded, falls short of it. A square over that corner leaves the clip
+  // the corner to cut.
+  const { body, rooms } = layout;
   const round = parts[0].radius;
   for (const [end, from] of [
     ["left", body.left],
     ["right", body.right - round],
   ]) {
-    if (!fillets[end] && round > 0) {
+    if (round > 0 && (!fillets[end] || rooms[end] - fillets[end] < round)) {
       parts.push({
         ...box(
           turnRect(
@@ -1310,6 +1310,21 @@ function place(popup, traceOnly = false) {
   }
   // The content's near corners follow the corners just set.
   const contentRadii = cornerRadii(part, content);
+  // A face that spans the content, with no fillet's room past it on either
+  // side, is the box's foot: its far corners round as the content's head
+  // does. Its near corners are square, which leaves a pill's far corners
+  // free to round across its whole height.
+  const footing = !layout.fillets.left && !layout.fillets.right;
+  faceEl.toggleAttribute("sval-stem-foot", footing);
+  if (footing) {
+    // The shape stands the face at its top, so the content's head is its
+    // foot in the shape.
+    const head = radiiToShape(contentRadii, side);
+    faceEl.style.setProperty(
+      "--sval-stem-foot-radius",
+      px(Math.max(head.bl, head.br))
+    );
+  }
   const faceRadii = cornerRadii(faceEl, pill);
   // Over the backdrop the face is part of the shape, which the fill covers
   // whole ({@link shapeWindow}).
@@ -1551,6 +1566,31 @@ function attach(popup, button) {
     bottom: win.mozInnerScreenY + face.top - STEM_FILLET,
   });
   popup.setAttribute("sval-stem", "");
+  if (across) {
+    // Where its button stands within a fillet's room of the window's edge,
+    // the content's side stands on the button's ({@link keepInWindow}), so
+    // the popover hangs no further on that side from the start. Gecko holds
+    // a popup's window inside the window it opens from
+    // (`nsMenuPopupFrame::GetConstraintRect`), and a popover placed past
+    // that hold would stay held short of the button's side.
+    const hang =
+      parseFloat(
+        win.getComputedStyle(popup).getPropertyValue("--sval-stem-hang")
+      ) || 0;
+    const reach = edgeInset(popup, win);
+    if (hang && face.left - reach < STEM_FILLET) {
+      popup.style.setProperty(
+        "--sval-stem-wide-start",
+        `${Math.max(0, start) - hang}px`
+      );
+    }
+    if (hang && win.innerWidth - reach - face.right < STEM_FILLET) {
+      popup.style.setProperty(
+        "--sval-stem-wide-end",
+        `${Math.max(0, end) - hang}px`
+      );
+    }
+  }
   // Gecko moves it after its button, as it does an arrow panel
   // (`nsMenuPopupFrame::ShouldFollowAnchor`), and each move places the stem
   // again (`popuppositioned`).

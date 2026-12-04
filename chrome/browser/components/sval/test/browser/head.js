@@ -4381,3 +4381,204 @@ function packaged(spec) {
   }
   return uri.QueryInterface(Ci.nsIFileURL).file.exists();
 }
+
+/**
+ * What counts as a button for {@link buttonShapeFaults}: Sval's own and
+ * Firefox's, and anything that says it is one.
+ */
+const BUTTON_SELECTOR =
+  ':is(button, toolbarbutton, sval-button, input:is([type="button"], [type="submit"], [type="reset"])):is(:not([role]), [role="button"]), [role="button"]';
+
+/**
+ * Buttons drawn as something other than a button, with the reason.
+ */
+const NOT_BUTTON_SHAPED = [
+  // Your Sval Card is the card's own picture, whose corners are the card's.
+  "#sval-nav-card",
+];
+
+/**
+ * @param {Element} el
+ * @returns {boolean} Whether `el` draws a shape: a fill, a border, a ring
+ *   or a shadow.
+ */
+function drawsShape(el) {
+  const style = el.documentGlobal.getComputedStyle(el);
+  const seen = color => color && !/rgba\(.*,\s*0\)$|transparent/.test(color);
+  return (
+    seen(style.backgroundColor) ||
+    style.backgroundImage !== "none" ||
+    ["Top", "Right", "Bottom", "Left"].some(
+      side =>
+        parseFloat(style[`border${side}Width`]) > 0 &&
+        style[`border${side}Style`] !== "none" &&
+        seen(style[`border${side}Color`])
+    ) ||
+    (style.outlineStyle !== "none" &&
+      parseFloat(style.outlineWidth) > 0 &&
+      seen(style.outlineColor)) ||
+    style.boxShadow !== "none"
+  );
+}
+
+/**
+ * @param {Element} el
+ * @returns {?string} How `el`'s drawn shape is a rounded rectangle, or
+ *   null for a circle, a pill or a square-cornered box (design rules, "A
+ *   button is a circle or a pill").
+ */
+function roundedRectangle(el) {
+  if (!drawsShape(el)) {
+    return null;
+  }
+  const style = el.documentGlobal.getComputedStyle(el);
+  const { width, height } = el.getBoundingClientRect();
+  if (!width || !height) {
+    return null;
+  }
+  const short = Math.min(width, height);
+  const radii = [
+    style.borderTopLeftRadius,
+    style.borderTopRightRadius,
+    style.borderBottomRightRadius,
+    style.borderBottomLeftRadius,
+  ].map(value => {
+    const [x] = value.split(" ");
+    return x.endsWith("%") ? (parseFloat(x) / 100) * width : parseFloat(x) || 0;
+  });
+  const radius = Math.min(Math.max(...radii), short / 2);
+  if (radius <= 0.5 || radius >= short / 2 - 0.5) {
+    return null;
+  }
+  return `radius ${radius.toFixed(1)}px on ${width.toFixed(0)}×${height.toFixed(0)}`;
+}
+
+/**
+ * The paint `el` draws, to tell what a state changes.
+ *
+ * @param {Element} el
+ * @returns {string}
+ */
+function paintOf(el) {
+  const style = el.documentGlobal.getComputedStyle(el);
+  return [
+    style.backgroundColor,
+    style.backgroundImage,
+    style.outlineStyle,
+    style.outlineColor,
+    style.boxShadow,
+  ].join("|");
+}
+
+/**
+ * @param {Element} button
+ * @param {Element} child
+ * @param {?string} state The pseudo-class locked on `button`, if any.
+ * @returns {boolean} Whether `child` draws `button`'s shape: it fills the
+ *   button, or the state changes what it draws.
+ */
+function facesButton(button, child, state) {
+  const outer = button.getBoundingClientRect();
+  const inner = child.getBoundingClientRect();
+  if (inner.width >= outer.width * 0.9 && inner.height >= outer.height * 0.9) {
+    return true;
+  }
+  if (!state) {
+    return false;
+  }
+  const painted = paintOf(child);
+  InspectorUtils.removePseudoClassLock(button, state);
+  const rest = paintOf(child);
+  InspectorUtils.addPseudoClassLock(button, state);
+  return painted !== rest;
+}
+
+/**
+ * Every element under `root`, its shadow trees included.
+ *
+ * @param {Node} root
+ * @returns {Element[]}
+ */
+function allElementsUnder(root) {
+  const found = [];
+  const visit = node => {
+    for (const el of node.querySelectorAll("*")) {
+      found.push(el);
+      const shadow = el.openOrClosedShadowRoot;
+      if (shadow) {
+        visit(shadow);
+      }
+    }
+  };
+  visit(root);
+  return found;
+}
+
+/**
+ * The buttons shown under `root` drawn as rounded rectangles, at rest,
+ * hovered or focused, each with the element that draws the shape: the
+ * button or one of its children, such as a toolbar button's circle.
+ *
+ * @param {Node} root
+ * @returns {{faults: string[], checked: number}}
+ */
+function buttonShapeFaults(root) {
+  const faults = [];
+  let checked = 0;
+  for (const button of allElementsUnder(root)) {
+    if (
+      !button.matches(BUTTON_SELECTOR) ||
+      NOT_BUTTON_SHAPED.some(selector => button.matches(selector)) ||
+      !button.checkVisibility({
+        visibilityProperty: true,
+        opacityProperty: true,
+      })
+    ) {
+      continue;
+    }
+    const name =
+      button.id ||
+      button.getAttribute("data-l10n-id") ||
+      `${button.localName}.${[...button.classList].join(".")}`;
+    checked++;
+    for (const state of [null, ":hover", ":focus-visible"]) {
+      if (state) {
+        InspectorUtils.addPseudoClassLock(button, state);
+      }
+      for (const el of [button, ...button.children]) {
+        // A child is the button's own shape where it fills the button, as
+        // a toolbar button's circle does, or where it is what the state
+        // draws, as a hover fill on a child is.
+        if (el !== button && !facesButton(button, el, state)) {
+          continue;
+        }
+        const why = roundedRectangle(el);
+        if (why) {
+          const part =
+            el === button
+              ? ""
+              : ` (${el.localName}.${[...el.classList].join(".")})`;
+          faults.push(`${name}${part} ${state ?? "at rest"}: ${why}`);
+        }
+      }
+      if (state) {
+        InspectorUtils.removePseudoClassLock(button, state);
+      }
+    }
+  }
+  return { faults: [...new Set(faults)], checked };
+}
+
+/**
+ * Asserts no button shown under `root` is a rounded rectangle.
+ *
+ * @param {Node} root
+ * @param {string} where
+ */
+function checkButtonShapes(root, where) {
+  const { faults, checked } = buttonShapeFaults(root);
+  for (const fault of faults) {
+    Assert.ok(false, `${where}: ${fault}`);
+  }
+  Assert.greater(checked, 0, `${where}: ${checked} buttons' shapes checked`);
+}

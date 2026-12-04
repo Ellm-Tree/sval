@@ -331,4 +331,12 @@ add_task(async function a_dialog_under_a_quick_peek_waits_for_the_keyboard() {
     10_000,
     "the dialog closing"
   );
+  await within(
+    TestUtils.waitForCondition(
+      () => document.activeElement === owner.linkedBrowser,
+      "the page has the keyboard"
+    ),
+    10_000,
+    "the keyboard going back to the dialog's page"
+  );
 });

@@ -18,13 +18,16 @@
 
   const lazy = {};
   ChromeUtils.defineESModuleGetters(lazy, {
-    DISPLAY_PREF: "moz-src:///browser/components/sval/SvalHeader.sys.mjs",
-    addressTail: "moz-src:///browser/components/sval/SvalHeader.sys.mjs",
-    displayDomain: "moz-src:///browser/components/sval/SvalHeader.sys.mjs",
-    fitAddress: "moz-src:///browser/components/sval/SvalHeader.sys.mjs",
-    IN_PANEL_PREF:
-      "moz-src:///browser/components/sval/SvalPanelToolbar.sys.mjs",
-    tailChunks: "moz-src:///browser/components/sval/SvalHeader.sys.mjs",
+    AUTOHIDE_PREF: "moz-src:///browser/components/sval/SvalFullScreen.sys.mjs",
+    DISPLAY_PREF:
+      "moz-src:///browser/components/sval/SvalAddressDisplay.sys.mjs",
+    addressTail:
+      "moz-src:///browser/components/sval/SvalAddressDisplay.sys.mjs",
+    displayDomain:
+      "moz-src:///browser/components/sval/SvalAddressDisplay.sys.mjs",
+    fitAddress: "moz-src:///browser/components/sval/SvalAddressDisplay.sys.mjs",
+    IN_PANEL_PREF: "moz-src:///browser/components/sval/SvalToolbar.sys.mjs",
+    tailChunks: "moz-src:///browser/components/sval/SvalAddressDisplay.sys.mjs",
     LAUNCHER_PREFS:
       "moz-src:///browser/components/sval/SvalLauncherPrefs.sys.mjs",
     PINS_LINES_PREF: "moz-src:///browser/components/sval/SvalPinsModel.sys.mjs",
@@ -89,7 +92,6 @@
 
   /** The setting of the panel's side, which the panel keeps. */
   const SIDE = "svalPanelPlacement";
-
   /** The site controls' buttons the Pinned card offers, with their words. */
   const ADDRESS_PINS = [
     {
@@ -189,6 +191,7 @@
         },
         disabled: () => this._moving || !profilePanel()?.settings?.placement,
       });
+      prefSetting("svalFullscreenAutohide", lazy.AUTOHIDE_PREF);
       prefSetting("svalPanelReveal", lazy.REVEAL_PREF, {
         deps: ["svalToolbarPlace"],
         // With the toolbar in the panel, the edge is also the mouse's way
@@ -321,6 +324,13 @@
                   )
                 ),
               ],
+            },
+            {
+              id: "svalFullscreenAutohide",
+              controlAttrs: {
+                id: "sval-fullscreen-autohide",
+                label: "Hide the toolbar in full screen",
+              },
             },
             {
               id: SIDE,

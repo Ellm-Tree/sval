@@ -222,7 +222,7 @@ add_task(async function the_users_input_does_not_reach_the_window() {
       downloadsPanel.hidePopup();
     }
     await EventUtils.synthesizeMouseAtCenter(
-      doc.getElementById("nav-bar"),
+      doc.getElementById("nav-bar-customization-target"),
       { type: "contextmenu", button: 2 },
       win
     );

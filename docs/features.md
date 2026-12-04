@@ -127,10 +127,18 @@ do.
 - **Hide the Workspace panel.** Press ⌃Z (Ctrl+Alt+Z on Windows and Linux) to
   give the page the whole window. Hold the pointer at the window's edge on the
   Workspace panel's side, and the Workspace panel slides back over the page.
+- **Resize from the border.** On a Mac, drag the border along the sides and
+  bottom of the page to resize the window. Near a corner, the drag changes
+  the window's width and height together.
 - **Put the toolbar in the Workspace panel.** In Settings › Appearance ›
   Workspace panel, set Toolbar to In the Workspace panel to move the address
   bar and its buttons to the top of the Workspace panel. The page then gets the window's
   full height.
+- **Hide the toolbar in full screen.** In full screen, the toolbar slides
+  away so the page fills the screen, and the toolbar comes back when you move
+  the pointer to the top of the screen. The switch is in Settings ›
+  Appearance › Workspace panel, and starts off on a Mac and on in Windows and
+  Linux.
 - **Select several rows.** ⌘-click (Ctrl-click on Windows and Linux) rows to
   select them, or Shift-click to select every row in between. You can then
   close the selected tabs, move them to a group or a Workspace, make a new
@@ -201,6 +209,10 @@ do.
   in the video's own tab.
 - **Downloads and History per Workspace.** Downloads and History show the
   current Workspace's items, or everything.
+- **The Downloads list opens for each download.** When a download starts,
+  the Downloads list opens from the toolbar to show the download. To keep the
+  list closed, go to Settings › General › Save files to and turn off Open the
+  Downloads list when a download starts.
 - **Private windows.** Press ⇧⌘N (Ctrl+Shift+N). Each private window is its
   own session, saves nothing to disk, and leaves the page's title out of the
   window's title. When you close one, Sval cancels its unfinished downloads,

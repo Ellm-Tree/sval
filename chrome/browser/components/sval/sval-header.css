@@ -36,6 +36,12 @@
   --sval-dock-tail: 12px;
   /* Between the field and the site controls. */
   --sval-dock-end-head: 8px;
+  /* The room on each side of a 1px divider between two pills' parts. */
+  --sval-divider-gap: 4px;
+  /* Between the items a toolbar row holds, side by side: its pills, its
+     lone circles, and a Peek's tag and open button, wherever the toolbar
+     stands (`SvalToolbarLayout.GAP` lays the panel's rows out with it). */
+  --sval-set-gap: 6px;
   /* Half the window between 720px and 1080px: the pill's docked controls
      take a fixed share of it, so a smaller pill would leave the field too
      little room, and a larger one only stretches the field. */
@@ -44,6 +50,12 @@
   /* The panel's and the sidebar's slide, and the page's beside them. */
   --sval-slide-dur: 300ms;
   --sval-slide-ease: ease-in-out;
+  /* The chrome's colour between the window's edge and what stands nearest
+     it: the page's frame, the panel's content, the sidebar's. On macOS a
+     press anywhere in it resizes the window (window edges, below). */
+  --sval-window-margin: 12px;
+  /* Between the page's frame and the panel or sidebar beside it. */
+  --sval-frame-gap: 6px;
 
   --sval-cluster-bg: rgb(var(--sval-palette-wash-light) / 0.28);
   --sval-cluster-border: rgb(var(--sval-palette-wash-dark) / 0.1);
@@ -109,7 +121,10 @@
   /* Behind a window-modal dialog (`sval-dialog.css`). */
   --sval-scrim: rgba(3, 5, 26, 0.62);
 
+  /* A button is a circle or a pill (`CONTRIBUTING.md`, design rules),
+     Firefox's included. */
   --toolbarbutton-border-radius: 999px;
+  --button-border-radius: 999px;
   /* A 16px icon in a 32px target at every window width, where Firefox's
      `toolbarbuttons.css` narrows it. The header row sets its own. */
   --toolbarbutton-padding-inner: 8px;
@@ -131,26 +146,29 @@
   --urlbar-container-min-width: 140px;
 }
 
-/* What the header's row holds once everything that overflows has
-   (`SvalHeader`, overflow order): the row's 8px padding each side, the
+/* What the toolbar's row holds once everything that leaves it has
+   (`SvalToolbar`, `ROW_LEAVE`): the row's 8px padding each side, the
    window's controls, which only macOS draws in the row (Firefox's
-   `--window-controls-size`), the 36px panel pill, the back button docked
-   in the address pill, the 44px extensions pill, the 32px overflow button
-   and the private badge. The window's minimum width (Firefox's
+   `--window-controls-size`), the 36px panel toggle pill, back docked in
+   the address pill with its divider and the pill's borders, the 36px
+   extensions pill, the 36px » pill, the private badge, and the 8px gaps
+   between those pills. The window's minimum width (Firefox's
    `--window-min-width`) holds that with the address bar at its minimum,
    and is never below the 500px Firefox gives it (`browser-shared.css`).
    The Peek window sets its own minimum (`sval-peek.css`). */
 :root:not([svalpeek]) {
   --sval-header-controls-w: 0px;
   --sval-header-badge-w: 0px;
-  --sval-row-kept-w: calc(2 * 8px + var(--sval-header-controls-w) + 36px + 4px + 28px + var(--sval-dock-tail) + 44px + 32px + var(--sval-header-badge-w));
+  --sval-row-kept-w: calc(
+    2 * 8px + var(--sval-header-controls-w) + 36px + 4px + 28px + var(--sval-dock-tail) + 2px + 36px + 36px + 3 * 8px + var(--sval-header-badge-w)
+  );
   --window-min-width: max(500px, var(--sval-row-kept-w) + var(--urlbar-container-min-width));
 
   @media (-moz-platform: macos) {
     --sval-header-controls-w: var(--window-controls-size);
   }
 
-  /* The private badge and its 8px margin. */
+  /* The private badge and its 8px gap. */
   &[privatebrowsingmode="temporary"] {
     --sval-header-badge-w: 96px;
   }
@@ -158,36 +176,45 @@
 
 /* The live devices, the location button and the notices button stay in
    the row too, shown only on a page or a moment that needs them, so the
-   window's minimum holds no room for them. Where the window is too narrow for them beside the
-   address bar at its minimum, the address bar gives them that room. */
-:root:not([svalpeek]) #urlbar-container {
+   window's minimum holds no room for them. Where the window is too narrow
+   for them beside the address bar at its minimum, the address bar gives
+   them that room. */
+:root:not([svalpeek]) #sval-toolbar-host #urlbar-container {
   min-width: max(0px, min(var(--urlbar-container-min-width), 100vw - var(--sval-row-kept-w) - var(--sval-live-kept-w) - var(--sval-notices-w)));
 }
 
-:root:not([svalpeek]) #nav-bar-customization-target {
+:root:not([svalpeek]) #sval-toolbar-host {
   --sval-notices-w: 0px;
   --sval-live-kept-w: 0px;
 
-  /* Once downloads and history have overflowed, the notices button is a
+  /* Once downloads and history have left the row, the notices button is a
      pill of its own, as wide as the extensions pill alone. */
-  &:has(> #sval-notices-button:not([hidden])) {
+  &:has(#sval-notices-button:not([hidden])) {
     --sval-notices-w: 44px;
   }
 
   /* The segment, the location button, their cluster's ends and the pill's
      border. */
-  &:has(> :is(#sval-live-devices, #sval-location-button):not([hidden])) {
-    --sval-live-kept-w: calc(var(--sval-dock-end-head) + 4px + var(--sval-live-w, 0px) - var(--sval-live-trim) + var(--sval-location-w) + 1px);
+  &:has(:is(#sval-live-devices, #sval-location-button):not([hidden])) {
+    --sval-live-kept-w: calc(var(--sval-dock-end-head) + 4px + var(--sval-live-w, 0px) + 28px + 1px);
   }
 }
 
-/* The address bar's remote-control cue (`gRemoteControl`, browser.js) wears
-   Sval's robot, the one that marks an agent's workspace, in place of
-   Firefox's (`static-robot.png`, `urlbar-searchbar.css`). */
-:root[remotecontrol] #remote-control-icon {
-  list-style-image: url("chrome://browser/content/sval/agent-robot.svg");
-  -moz-context-properties: fill;
-  fill: currentColor;
+/* The address bar's remote-control cue (`gRemoteControl`, browser.js) is
+   drawn as the toolbar's other glyphs are: Sval's outline robot, the
+   Agents icon, at 16px in a 28px circle, in the toolbar's icon ink, in
+   place of Firefox's bitmap (`static-robot.png`, `urlbar-searchbar.css`). */
+:root[remotecontrol] {
+  #remote-control-box {
+    width: 28px;
+    height: 28px;
+  }
+
+  #remote-control-icon {
+    list-style-image: var(--sval-icon-agents);
+    -moz-context-properties: fill;
+    fill: var(--toolbarbutton-icon-fill);
+  }
 }
 
 /* The palettes below are Sval's. Under forced colours they give way to the
@@ -395,123 +422,23 @@
   background: radial-gradient(circle at 50% 40%, rgba(120, 10, 20, 0.72), rgba(8, 0, 2, 0.88) 70%);
 }
 
-/* ---------------------------------------------------------------- row */
+/* ---------------------------------------------------------------- toolbox */
 
 /* No line under the header: the page's frame is the one edge between the
    chrome and the page, and the panel shares the header's colour. Firefox
    draws one (`#navigator-toolbox` in `content-area.css`). */
-#navigator-toolbox {
+:root #navigator-toolbox {
   /* Above the page (`--browser-area-z-index-tabbox`, `browser-shared.css`)
      and the panel, the overlaid one too (panel slide, below), so the
      address bar's shadow falls over them where it reaches past the
      header. */
-  z-index: 4 !important;
-  background-color: var(--toolbar-background-color) !important;
-  border-bottom: none !important;
+  z-index: 4;
+  background-color: var(--toolbar-background-color);
+  border-bottom: none;
   transition: background-color 240ms var(--sval-ease);
 }
 
-#nav-bar {
-  /* A 16px icon in a 28px target for every button in the row, the address
-     pill's and the pills' beside it, at every window width: the address
-     pill reaches under its docked buttons by their exact width. */
-  --toolbarbutton-padding-inner: 6px;
-  background: transparent !important;
-  box-shadow: none !important;
-  border-top: 0 !important;
-  /* The row's min-height counts its padding, which is its breathing room. */
-  min-height: calc(var(--sval-header-h) + 6px);
-  padding-block: 3px;
-  padding-inline: 8px;
-  /* Pills are spaced by their own margins. */
-  gap: 0;
-}
-
-/* The window buttons are fixed markup at the nav-bar's end; `order` brings
-   them to the start, before the panel toggle, with no markup change. */
-#nav-bar > .titlebar-buttonbox-container {
-  order: -1;
-  margin-inline-end: 8px;
-}
-
-#nav-bar-customization-target {
-  gap: 0;
-  flex: 1;
-}
-
-/* ---------------------------------------------------------------- clusters */
-
-:is(#nav-bar, #sval-panel-toolbar, #sval-panel-records)
-  :is(
-    #sval-panel-button,
-    #downloads-button,
-    #sval-history-button,
-    #sval-notices-button,
-    #unified-extensions-button,
-    #back-button,
-    #forward-button,
-    #stop-reload-button,
-    #home-button
-  ),
-:is(#nav-bar-customization-target, .sval-set-target) > .unified-extensions-item {
-  align-self: center;
-}
-
-#nav-bar
-  :is(
-    #sval-panel-button,
-    #split-view-button,
-    #sval-battery-saver-button,
-    #downloads-button,
-    #sval-history-button,
-    #sval-notices-button,
-    #unified-extensions-button
-  ),
-#nav-bar-customization-target > .unified-extensions-item {
-  background-color: var(--sval-cluster-bg);
-  border-block: 1px solid var(--sval-cluster-border);
-  box-shadow: var(--sval-cluster-shadow);
-  /* With the 1px border, a 28px circle in the 36px pill shares the centre
-     of its rounded end. */
-  padding: 3px;
-  margin: 0;
-}
-
-:is(#nav-bar, #sval-panel-toolbar, #sval-panel-records) .toolbarbutton-1 > :is(.toolbarbutton-icon, .toolbarbutton-badge-stack) {
-  border-radius: 999px;
-  transition: background-color 160ms var(--sval-ease);
-}
-
-/* A pill of its own: the panel toggle, which is the left pill, the split
-   button and the Battery Saver button. */
-#nav-bar :is(#sval-panel-button, #split-view-button, #sval-battery-saver-button) {
-  border-inline: 1px solid var(--sval-cluster-border);
-  border-radius: 999px;
-  position: relative;
-}
-
-/* A toggle is on while its panel or sidebar shows, which `aria-pressed`
-   carries (`SvalHeader`), in the pressed look (header signals spec §1). */
-:is(#nav-bar, #sval-panel-toolbar, #sval-panel-records) :is(#sval-panel-button, #sval-history-button)[aria-pressed="true"] > .toolbarbutton-icon {
-  background-color: var(--sval-on-bg);
-  fill: var(--sval-on-ink);
-}
-
-:is(#nav-bar, #sval-panel-toolbar, #sval-panel-records) :is(#sval-panel-button, #sval-history-button)[aria-pressed="true"]:hover > .toolbarbutton-icon {
-  background-color: var(--sval-on-hover);
-}
-
-/* The records' pill, after the extensions: the notices button while it
-   shows, downloads, history. Each part is drawn only in the row; one in
-   the overflow panel takes the panel's look. The first part shown opens
-   the pill. */
-#nav-bar:not(:has(#sval-notices-button:not([hidden]))) #downloads-button,
-#nav-bar #sval-notices-button {
-  border-inline-start: 1px solid var(--sval-cluster-border);
-  border-start-start-radius: 999px;
-  border-end-start-radius: 999px;
-  margin-inline-start: 8px !important;
-}
+/* ---------------------------------------------------------------- downloads */
 
 /* The downloads accent, which the button and the Downloads panel
    (`sval-downloads.css`) share. */
@@ -596,35 +523,6 @@
   }
 }
 
-/* History overflows before downloads (`SvalHeader`, overflow order), and
-   the notices button stays in the row, so the last of them in the row
-   closes the pill. */
-#nav-bar
-  :is(
-    #sval-history-button,
-    #downloads-button:not(:has(~ #sval-history-button)),
-    #sval-notices-button:not(:has(~ :is(#downloads-button, #sval-history-button)))
-  ) {
-  border-inline-end: 1px solid var(--sval-cluster-border);
-  border-start-end-radius: 999px;
-  border-end-end-radius: 999px;
-}
-
-/* The » button, which Firefox shows while the row's controls overflow
-   (`toolbarbuttons.css`), closes the last pill in the row: the records'
-   while one of them is in the row, else the extensions'. */
-#nav-bar > #nav-bar-overflow-button {
-  align-self: center;
-  background-color: var(--sval-cluster-bg);
-  border-block: 1px solid var(--sval-cluster-border);
-  border-inline-end: 1px solid var(--sval-cluster-border);
-  border-start-end-radius: 999px;
-  border-end-end-radius: 999px;
-  box-shadow: var(--sval-cluster-shadow);
-  padding: 3px;
-  margin: 0;
-}
-
 /* The » panel is as wide as its rows, as Sval's menus are (`sval-menu.css`),
    where Firefox gives it the main menu's width (`panelUI-shared.css`), and
    its rows are menu rows with no frame of their own. */
@@ -642,487 +540,22 @@
   }
 }
 
-#nav-bar:is([overflowing], [nonemptyoverflow])
-  :is(
-    #sval-history-button,
-    #downloads-button:not(:has(~ #sval-history-button)),
-    #sval-notices-button:not(:has(~ :is(#downloads-button, #sval-history-button)))
-  ),
-#nav-bar:is([overflowing], [nonemptyoverflow]):not(
-    :has(#nav-bar-customization-target > :is(#downloads-button, #sval-history-button, #sval-notices-button:not([hidden])))
-  )
-  #unified-extensions-button {
-  border-inline-end: 0;
-  border-start-end-radius: 0;
-  border-end-end-radius: 0;
-}
-
-/* The address pill's docked parts, each counted while it is in the row and
-   shown: overflowed, it is in the overflow panel, and a private window
-   hides the favorite button (`SvalHeader`). Declared on the row, which
-   holds both the parts and the field that reads the widths.
-   `--sval-dock-w` is the docked start: 2px before back, back and
-   each navigation button still in the row at 28px, then the tail.
-   `--sval-dock-end-w` is the docked end: while any site control shows, the
-   8px head and its cluster (its 1px borders and padding, the live
-   devices' segment, the 28px location button and the 28px buttons); while
-   the translate, reader or favorite button shows, a 1×18px divider in 4px
-   either side and their cluster (its 1px borders and padding, the translate
-   cell at 28px or 44px while the page is translated, 28px each for the
-   others) then 2px; then
-   the pill's 1px border. The live devices draw a divider in 7px at their
-   end, which they drop when they close the cluster. */
-#nav-bar-customization-target {
-  --sval-forward-w: 0px;
-  --sval-reload-w: 0px;
-  --sval-home-w: 0px;
-  --sval-site-head-w: 0px;
-  --sval-live-trim: 0px;
-  --sval-location-w: 0px;
-  --sval-translate-w: 0px;
-  --sval-media-w: 0px;
-  --sval-js-w: 0px;
-  --sval-remove-w: 0px;
-  --sval-snip-w: 0px;
-  --sval-colorshift-w: 0px;
-  --sval-clean-address-w: 0px;
-  --sval-site-menu-w: 0px;
-  --sval-page-head-w: 0px;
-  --sval-reader-w: 0px;
-  --sval-fav-w: 0px;
-  --sval-pill-end-w: 0px;
-  --sval-dock-w: calc(4px + 28px + var(--sval-forward-w) + var(--sval-reload-w) + var(--sval-home-w) + var(--sval-dock-tail));
-  --sval-dock-end-w: calc(
-    var(--sval-site-head-w) + var(--sval-live-w, 0px) - var(--sval-live-trim) + var(--sval-location-w) + var(--sval-translate-w) + var(--sval-media-w) +
-      var(--sval-js-w) + var(--sval-remove-w) + var(--sval-snip-w) + var(--sval-colorshift-w) + var(--sval-clean-address-w) + var(--sval-site-menu-w) +
-      var(--sval-page-head-w) + var(--sval-reader-w) + var(--sval-fav-w) + var(--sval-pill-end-w)
-  );
-
-  &:has(> #forward-button) {
-    --sval-forward-w: 28px;
-  }
-
-  &:has(> #stop-reload-button) {
-    --sval-reload-w: 28px;
-  }
-
-  &:has(> #home-button) {
-    --sval-home-w: 28px;
-  }
-
-  &:has(
-    > :is(
-        #sval-live-devices,
-        #sval-location-button,
-        #sval-media-button,
-        #sval-javascript-button,
-        #sval-remove-button,
-        #sval-snip-button,
-        #sval-colorshift-button,
-        #sval-clean-address-button,
-        #sval-site-menu-button
-      ):not([hidden])
-  ) {
-    --sval-site-head-w: calc(var(--sval-dock-end-head) + 4px);
-    --sval-pill-end-w: 1px;
-  }
-
-  &:not(
-    :has(
-      > :is(
-          #sval-location-button,
-          #sval-media-button,
-          #sval-javascript-button,
-          #sval-remove-button,
-          #sval-snip-button,
-          #sval-colorshift-button,
-          #sval-clean-address-button,
-          #sval-site-menu-button
-        ):not([hidden])
-    )
-  ) {
-    --sval-live-trim: 7px;
-  }
-
-  &:has(> #sval-location-button:not([hidden])) {
-    --sval-location-w: 28px;
-  }
-
-  &:has(> #translations-button:not([hidden])) {
-    --sval-translate-w: 28px;
-  }
-
-  &:has(> #translations-button[translationsactive]:not([hidden])) {
-    --sval-translate-w: 44px;
-  }
-
-  &:has(> #sval-media-button:not([hidden])) {
-    --sval-media-w: 28px;
-  }
-
-  &:has(> #sval-javascript-button:not([hidden])) {
-    --sval-js-w: 28px;
-  }
-
-  &:has(> #sval-remove-button:not([hidden])) {
-    --sval-remove-w: 28px;
-  }
-
-  &:has(> #sval-snip-button:not([hidden])) {
-    --sval-snip-w: 28px;
-  }
-
-  &:has(> #sval-colorshift-button:not([hidden])) {
-    --sval-colorshift-w: 28px;
-  }
-
-  &:has(> #sval-clean-address-button:not([hidden])) {
-    --sval-clean-address-w: 28px;
-  }
-
-  &:has(> #sval-site-menu-button:not([hidden])) {
-    --sval-site-menu-w: 28px;
-  }
-
-  &:has(> :is(#translations-button, #reader-mode-button, #sval-favorite-button):not([hidden])) {
-    --sval-page-head-w: 15px;
-    --sval-pill-end-w: 1px;
-  }
-
-  &:has(> #reader-mode-button:not([hidden])) {
-    --sval-reader-w: 28px;
-  }
-
-  &:has(> #sval-favorite-button:not([hidden])) {
-    --sval-fav-w: 28px;
-  }
-}
-
-/* The extensions' pill: pinned extensions, a divider, then the extensions
-   button, which opens the pill when no pinned extension is in the row. A
-   button its Workspace hides (`[sval-workspace-hidden]`) is not in the
-   row. */
-#nav-bar-customization-target > .unified-extensions-item:not([sval-workspace-hidden]):not(.unified-extensions-item:not([sval-workspace-hidden]) ~ *),
-#nav-bar:not(:has(#nav-bar-customization-target > .unified-extensions-item:not([sval-workspace-hidden]))) #unified-extensions-button {
-  border-inline-start: 1px solid var(--sval-cluster-border);
-  border-start-start-radius: 999px;
-  border-end-start-radius: 999px;
-  margin-inline-start: 8px;
-}
-
-#nav-bar #unified-extensions-button {
-  border-inline-end: 1px solid var(--sval-cluster-border);
-  border-start-end-radius: 999px;
-  border-end-end-radius: 999px;
-}
-
-#nav-bar:has(#nav-bar-customization-target > .unified-extensions-item:not([sval-workspace-hidden])) #unified-extensions-button {
-  background-image: linear-gradient(var(--sval-cluster-border), var(--sval-cluster-border));
-  background-size: 1px 18px;
-  background-position: left center;
-  background-repeat: no-repeat;
-  padding-inline-start: 4px;
-}
-
-#nav-bar:has(#nav-bar-customization-target > .unified-extensions-item:not([sval-workspace-hidden])) #unified-extensions-button:-moz-locale-dir(rtl) {
-  background-position: right center;
-}
-
 /* ---------------------------------------------------------------- address pill */
 
 /*
- * The pill is one shape behind three parts: the docked back, forward, reload
- * and home buttons, the address field, and the docked site controls and
- * favorite button, which act on the page's site. `#urlbar-container::before`
- * draws it, reaching under the docked buttons on each side by their exact
- * width, so its border and fill are never two boxes meeting at a seam. The
- * field's own background is clear until it breaks out into the suggestions
- * card.
+ * In the row, `#sval-header-pill` draws the pill around Navigation, the
+ * address and the site's and page's clusters (`sval-toolbar.css`). In the
+ * panel the address set holds the field alone, and
+ * `#urlbar-container::before` draws its pill, reaching past the field by
+ * `--sval-dock-w` and `--sval-dock-end-w`, which the address set gives it.
+ * The field's own background is clear until it breaks out into the
+ * Launcher's card.
  */
-:is(#nav-bar, #sval-panel-toolbar, #sval-panel-records)
-  :is(
-    #back-button,
-    #forward-button,
-    #stop-reload-button,
-    #home-button,
-    #sval-live-devices,
-    #sval-location-button,
-    #translations-button,
-    #sval-media-button,
-    #sval-javascript-button,
-    #sval-remove-button,
-    #sval-snip-button,
-    #sval-colorshift-button,
-    #sval-clean-address-button,
-    #sval-site-menu-button,
-    #reader-mode-button,
-    #sval-favorite-button
-  ) {
-  padding: 0 !important;
-  margin: 0 !important;
-  align-self: center;
-}
-
-:is(#nav-bar, #sval-panel-toolbar, #sval-panel-records) #stop-reload-button > .toolbarbutton-1 {
-  padding: 0;
-  margin: 0;
-}
-
-#nav-bar #back-button {
-  /* Centres the pill in the row. 4px inset the 28px circle in the 36px
-     pill's rounded start with one centre, as the end's clusters are. */
-  margin-inline-start: auto !important;
-  padding-inline-start: 4px !important;
-}
-
-/* The last navigation button in the row closes the docked part; a 1×18px
-   divider sits 6px after it, and the protection button 6px after that. */
-#nav-bar-customization-target
-  > :is(#back-button, #forward-button, #stop-reload-button, #home-button):not([hidden]):where(
-    :not(:has(~ :is(#forward-button, #stop-reload-button, #home-button)))
-  ) {
-  padding-inline-end: var(--sval-dock-tail) !important;
-  background-image: linear-gradient(var(--sval-pill-border), var(--sval-pill-border));
-  background-size: 1px 18px;
-  background-position: 34px center;
-  background-repeat: no-repeat;
-  background-origin: content-box;
-
-  &:-moz-locale-dir(rtl) {
-    background-position: calc(100% - 34px) center;
-  }
-}
-
-/* The site controls are one cluster inside the address pill (decision
-   0132): each part draws its slice of the cluster's fill and borders, the
-   first shown opens it 8px after the field and the last shown closes it. */
-#nav-bar
-  :is(
-    #sval-live-devices,
-    #sval-location-button,
-    #sval-media-button,
-    #sval-javascript-button,
-    #sval-remove-button,
-    #sval-snip-button,
-    #sval-colorshift-button,
-    #sval-clean-address-button,
-    #sval-site-menu-button
-  ) {
-  height: 30px;
-  box-sizing: border-box;
-  background-color: var(--sval-cluster-bg);
-  border-block: 1px solid var(--sval-cluster-border);
-}
-
-#nav-bar-customization-target
-  > :is(
-    #sval-live-devices,
-    #sval-location-button,
-    #sval-media-button,
-    #sval-javascript-button,
-    #sval-remove-button,
-    #sval-snip-button,
-    #sval-colorshift-button,
-    #sval-clean-address-button,
-    #sval-site-menu-button
-  ):not([hidden]):where(
-    :not(
-      :is(
-          #sval-live-devices,
-          #sval-location-button,
-          #sval-media-button,
-          #sval-javascript-button,
-          #sval-remove-button,
-          #sval-snip-button,
-          #sval-colorshift-button,
-          #sval-clean-address-button,
-          #sval-site-menu-button
-        ):not([hidden])
-        ~ *
-    )
-  ) {
-  margin-inline-start: var(--sval-dock-end-head) !important;
-  padding-inline-start: 1px !important;
-  border-inline-start: 1px solid var(--sval-cluster-border);
-  border-start-start-radius: 999px;
-  border-end-start-radius: 999px;
-}
-
-#nav-bar-customization-target
-  > :is(
-    #sval-live-devices,
-    #sval-location-button,
-    #sval-media-button,
-    #sval-javascript-button,
-    #sval-remove-button,
-    #sval-snip-button,
-    #sval-colorshift-button,
-    #sval-clean-address-button,
-    #sval-site-menu-button
-  ):not([hidden]):where(
-    :not(
-      :has(
-        ~ :is(
-            #sval-location-button,
-            #sval-media-button,
-            #sval-javascript-button,
-            #sval-remove-button,
-            #sval-snip-button,
-            #sval-colorshift-button,
-            #sval-clean-address-button,
-            #sval-site-menu-button
-          ):not([hidden])
-      )
-    )
-  ) {
-  padding-inline-end: 1px !important;
-  border-inline-end: 1px solid var(--sval-cluster-border);
-  border-start-end-radius: 999px;
-  border-end-end-radius: 999px;
-  background-image: none;
-}
-
-:is(#nav-bar, #sval-panel-toolbar, #sval-panel-records)
-  :is(
-    #sval-media-button,
-    #sval-javascript-button,
-    #sval-remove-button,
-    #sval-snip-button,
-    #sval-colorshift-button,
-    #sval-clean-address-button,
-    #sval-site-menu-button
-  )
-  > .toolbarbutton-icon {
-  width: 28px;
-  height: 28px;
-  padding: 6px;
-}
-
-/* The translate, reader and favorite buttons are the page's own cluster,
-   drawn as the site controls' is, behind a 1×18px divider 4px from each.
-   The pill's outline reaches 2px past the cluster (`--sval-dock-end-w`), so
-   the cluster sits inside it as the site controls' does. */
-#nav-bar :is(#translations-button, #reader-mode-button, #sval-favorite-button) {
-  height: 30px;
-  box-sizing: border-box;
-  background-color: var(--sval-cluster-bg);
-  border-block: 1px solid var(--sval-cluster-border);
-}
-
-:is(#nav-bar, #sval-panel-toolbar, #sval-panel-records) :is(#reader-mode-button, #sval-favorite-button) > .toolbarbutton-icon {
-  width: 28px;
-  height: 28px;
-  padding: 6px;
-}
-
-#nav-bar-customization-target
-  > :is(#translations-button, #reader-mode-button, #sval-favorite-button):not([hidden]):where(
-    :not(:is(#translations-button, #reader-mode-button):not([hidden]) ~ *)
-  ) {
-  position: relative;
-  margin-inline-start: 9px !important;
-  padding-inline-start: 1px !important;
-  border-inline-start: 1px solid var(--sval-cluster-border);
-  border-start-start-radius: 999px;
-  border-end-start-radius: 999px;
-
-  &::before {
-    content: "";
-    position: absolute;
-    inset-inline-start: -6px;
-    inset-block: 5px;
-    width: 1px;
-    background-color: var(--sval-pill-border);
-  }
-}
-
-/* The last part shown closes the cluster. */
-#nav-bar-customization-target
-  > :is(#translations-button, #reader-mode-button, #sval-favorite-button):not([hidden]):where(
-    :not(:has(~ :is(#reader-mode-button, #sval-favorite-button):not([hidden])))
-  ) {
-  padding-inline-end: 1px !important;
-  border-inline-end: 1px solid var(--sval-cluster-border);
-  border-start-end-radius: 999px;
-  border-end-end-radius: 999px;
-}
-
-/* The pill's last part shown, the field once every docked part has
-   overflowed, centres the pill in the row with its margin. */
-#nav-bar-customization-target
-  > :is(
-    #urlbar-container,
-    #sval-live-devices,
-    #sval-location-button,
-    #translations-button,
-    #sval-media-button,
-    #sval-javascript-button,
-    #sval-remove-button,
-    #sval-snip-button,
-    #sval-colorshift-button,
-    #sval-clean-address-button,
-    #sval-site-menu-button,
-    #reader-mode-button,
-    #sval-favorite-button
-  ):not([hidden]):where(
-    :not(
-      :has(
-        ~ :is(
-            #sval-live-devices,
-            #sval-location-button,
-            #translations-button,
-            #sval-media-button,
-            #sval-javascript-button,
-            #sval-remove-button,
-            #sval-snip-button,
-            #sval-colorshift-button,
-            #sval-clean-address-button,
-            #sval-site-menu-button,
-            #reader-mode-button,
-            #sval-favorite-button
-          ):not([hidden])
-      )
-    )
-  ) {
-  margin-inline-end: auto !important;
-}
-
-/* A disabled button dims its icon only. */
-:is(#nav-bar, #sval-panel-toolbar, #sval-panel-records)
-  :is(
-    #back-button,
-    #forward-button,
-    #reload-button,
-    #stop-button,
-    #home-button,
-    #sval-media-button,
-    #sval-javascript-button,
-    #sval-remove-button,
-    #sval-snip-button,
-    #sval-colorshift-button,
-    #sval-clean-address-button,
-    #sval-site-menu-button
-  )[disabled],
-:is(#nav-bar, #sval-panel-toolbar, #sval-panel-records)
-  :is(#sval-media-button, #sval-javascript-button, #sval-remove-button, #sval-snip-button, #sval-colorshift-button)[aria-disabled="true"] {
-  opacity: 1;
-  fill-opacity: 0.45;
-}
-
-/* A button that can't be used stays focusable, so its description can say
-   why, but it never looks pressable. */
-:is(#nav-bar, #sval-panel-toolbar, #sval-panel-records)
-  :is(#sval-media-button, #sval-javascript-button, #sval-remove-button, #sval-snip-button, #sval-colorshift-button)[aria-disabled="true"]
-  > .toolbarbutton-icon {
-  background-color: transparent !important;
-}
-
 #urlbar-container {
   position: relative;
-  flex: 0 1 calc(var(--sval-pill-max) - var(--sval-dock-w) - var(--sval-dock-end-w)) !important;
-  max-width: calc(var(--sval-pill-max) - var(--sval-dock-w) - var(--sval-dock-end-w));
-  margin-inline: 0 !important;
-  padding-block: 0 !important;
+  margin-inline: 0;
+  /* As tall as the field, which the pill around it is drawn to. */
+  padding-block: 0;
 }
 
 #urlbar-container::before {
@@ -1136,7 +569,8 @@
   border: 1px solid var(--sval-pill-border);
   box-shadow: var(--sval-pill-shadow);
   outline: 2px solid transparent;
-  outline-offset: 2px;
+  /* Inside the pill's edge, as the row's pill's ring is (`sval-toolbar.css`). */
+  outline-offset: -2px;
   pointer-events: none;
   /* Behind the docked buttons, which are siblings in flow. */
   z-index: -1;
@@ -1145,33 +579,16 @@
     outline-color 160ms var(--sval-ease);
 }
 
-/* Hovering any part lights the whole pill. */
-#nav-bar-customization-target:has(
-    :is(
-      #back-button,
-      #forward-button,
-      #stop-reload-button,
-      #home-button,
-      #urlbar-container,
-      #sval-live-devices,
-      #sval-location-button,
-      #translations-button,
-      #sval-media-button,
-      #sval-javascript-button,
-      #sval-remove-button,
-      #sval-snip-button,
-      #sval-colorshift-button,
-      #sval-clean-address-button,
-      #sval-site-menu-button,
-      #reader-mode-button,
-      #sval-favorite-button
-    ):hover
-  )
-  > #urlbar-container::before {
+#sval-header-pill #urlbar-container::before {
+  display: none;
+}
+
+/* Hovering the field lights its pill. */
+#urlbar-container:hover::before {
   border-color: var(--sval-focus);
 }
 
-/* Focused without suggestions: a ring outside the pill. */
+/* Focused without suggestions: a ring inside the pill's edge. */
 #urlbar-container:has(#urlbar[focused]:not([breakout-extend]))::before {
   outline-color: var(--sval-focus);
 }
@@ -1194,22 +611,7 @@
 
 /* Docked controls at the pill's end start 8px after the field
    (`--sval-dock-end-head`), which is all the room the field's end needs. */
-#nav-bar-customization-target:has(
-    > :is(
-        #sval-live-devices,
-        #sval-location-button,
-        #translations-button,
-        #sval-media-button,
-        #sval-javascript-button,
-        #sval-remove-button,
-        #sval-snip-button,
-        #sval-colorshift-button,
-        #sval-clean-address-button,
-        #sval-site-menu-button,
-        #reader-mode-button,
-        #sval-favorite-button
-      ):not([hidden])
-  )
+#sval-header-pill:has(> .sval-set:is([data-set="site"], [data-set="page"]) > .sval-set-target > :not([hidden], [sval-left]))
   #urlbar:not([breakout-extend])
   > .urlbar-input-container {
   padding-inline-end: 0;
@@ -1221,10 +623,19 @@
 }
 
 /* The loading line (`SvalLoadLine`), inside the pill's foot between its
-   rounded ends. */
-#urlbar-container > #sval-load-line {
-  inset-inline: calc(var(--sval-control-h) / 2 - var(--sval-dock-w)) calc(var(--sval-control-h) / 2 - var(--sval-dock-end-w));
+   rounded ends: the row's one pill, or the address's own in the panel. */
+#sval-header-pill {
+  position: relative;
+}
+
+#sval-load-line {
+  inset-inline: calc(var(--sval-control-h) / 2 - var(--sval-dock-w, 0px)) calc(var(--sval-control-h) / 2 - var(--sval-dock-end-w, 0px));
   bottom: calc(50% - var(--sval-control-h) / 2 + 1px);
+
+  #sval-header-pill & {
+    inset-inline: calc(var(--sval-control-h) / 2);
+    bottom: 1px;
+  }
 }
 
 /* The line's track clips a bar that slides in from the start edge as far as
@@ -1388,20 +799,20 @@
 
 /* ---------------------------------------------------------------- icons */
 
-#back-button {
-  list-style-image: var(--sval-icon-back) !important;
+:is(#sval-toolbar, #sval-toolbar-records, #sval-overflow-list) #back-button {
+  list-style-image: var(--sval-icon-back);
 }
 
-#forward-button {
-  list-style-image: var(--sval-icon-forward) !important;
+:is(#sval-toolbar, #sval-toolbar-records, #sval-overflow-list) #forward-button {
+  list-style-image: var(--sval-icon-forward);
 }
 
-#reload-button {
-  list-style-image: var(--sval-icon-reload) !important;
+:is(#sval-toolbar, #sval-toolbar-records, #sval-overflow-list) #reload-button {
+  list-style-image: var(--sval-icon-reload);
 }
 
-#stop-button {
-  list-style-image: var(--sval-icon-stop) !important;
+:is(#sval-toolbar, #sval-toolbar-records, #sval-overflow-list) #stop-button {
+  list-style-image: var(--sval-icon-stop);
 }
 
 /* While the selected tab loads, Firefox shows the stop button in reload's
@@ -1412,7 +823,7 @@
   /* `#stop-reload-button[animate]` plays Firefox's sprites between the two
    * marks over either button's icon, and clears the icon's fill while one
    * plays. The stop-to-reload sprite starts on the stop mark. */
-  :is(#nav-bar, #sval-panel-toolbar, #sval-panel-records) #stop-reload-button > :is(#reload-button, #reload-button[displaystop] + #stop-button) {
+  :is(#sval-toolbar, #sval-toolbar-records, #sval-overflow-list) #stop-reload-button > :is(#reload-button, #reload-button[displaystop] + #stop-button) {
     > .toolbarbutton-animatable-box {
       display: none;
     }
@@ -1422,9 +833,9 @@
     }
   }
 
-  :is(#nav-bar, #sval-panel-toolbar, #sval-panel-records) #stop-reload-button > #reload-button[displaystop] + #stop-button {
+  :is(#sval-toolbar, #sval-toolbar-records, #sval-overflow-list) #stop-reload-button > #reload-button[displaystop] + #stop-button {
     &:not(:hover, :focus-visible) {
-      list-style-image: var(--sval-icon-reload) !important;
+      list-style-image: var(--sval-icon-reload);
 
       > .toolbarbutton-icon {
         animation: sval-busy-turn 1s linear infinite;
@@ -1439,8 +850,8 @@
   }
 }
 
-#home-button {
-  list-style-image: var(--sval-icon-home) !important;
+:is(#sval-toolbar, #sval-toolbar-records, #sval-overflow-list) #home-button {
+  list-style-image: var(--sval-icon-home);
 }
 
 :is(#sval-panel-button, #sval-panel-corner-button) {
@@ -1465,7 +876,7 @@
 
 /* Media playing on the page takes the live fill, the 26px chip the live
    devices draw (header signals spec §1). */
-:is(#nav-bar, #sval-panel-toolbar, #sval-panel-records) #sval-media-button[sval-playing] > .toolbarbutton-icon {
+:is(#sval-toolbar, #sval-toolbar-records, #sval-overflow-list) #sval-media-button[sval-playing] > .toolbarbutton-icon {
   width: 26px;
   height: 26px;
   margin: 1px;
@@ -1476,7 +887,7 @@
   fill: var(--sval-live-ink);
 }
 
-:is(#nav-bar, #sval-panel-toolbar, #sval-panel-records) #sval-media-button[sval-playing]:hover > .toolbarbutton-icon {
+:is(#sval-toolbar, #sval-toolbar-records, #sval-overflow-list) #sval-media-button[sval-playing]:hover > .toolbarbutton-icon {
   background-color: var(--sval-live-hover);
 }
 
@@ -1484,7 +895,7 @@
    dot while the site asks, the live fill while the tab uses location, as a
    camera's cell has it, and the crossed glyph once the page was refused
    (header signals spec §1). */
-:is(#nav-bar, #sval-panel-toolbar, #sval-panel-records) #sval-location-button {
+:is(#sval-toolbar, #sval-toolbar-records, #sval-overflow-list) #sval-location-button {
   width: 28px;
   outline: none;
 
@@ -1517,7 +928,7 @@
    (`urlbar-searchbar.css`) draw the code as a badge, which the filled chip
    makes redundant. The cell takes the chip's width plus the cluster's edges
    it draws, in place of the fixed width `.urlbar-page-action` gives it. */
-:is(#nav-bar, #sval-panel-toolbar, #sval-panel-records) #translations-button {
+:is(#sval-toolbar, #sval-toolbar-records, #sval-overflow-list) #translations-button {
   width: auto;
   outline: none;
 }
@@ -1552,7 +963,7 @@
   }
 }
 
-:is(#nav-bar, #sval-panel-toolbar, #sval-panel-records) #translations-button-icon {
+:is(#sval-toolbar, #sval-toolbar-records, #sval-overflow-list) #translations-button-icon {
   width: 16px;
   height: 16px;
   margin: 0;
@@ -1562,12 +973,12 @@
   fill-opacity: 1;
 }
 
-:is(#nav-bar, #sval-panel-toolbar, #sval-panel-records) #translations-button-circle-arrows {
+:is(#sval-toolbar, #sval-toolbar-records, #sval-overflow-list) #translations-button-circle-arrows {
   margin: 0;
   fill: currentColor;
 }
 
-:is(#nav-bar, #sval-panel-toolbar, #sval-panel-records) #translations-button-locale {
+:is(#sval-toolbar, #sval-toolbar-records, #sval-overflow-list) #translations-button-locale {
   height: auto;
   min-width: 0;
   margin: 0;
@@ -1602,7 +1013,7 @@
   list-style-image: var(--sval-icon-clean-address);
 }
 
-:is(#nav-bar, #sval-panel-toolbar, #sval-panel-records)
+:is(#sval-toolbar, #sval-toolbar-records, #sval-overflow-list)
   :is(
     #sval-remove-button[aria-pressed="true"],
     #sval-snip-button[aria-pressed="true"],
@@ -1614,7 +1025,7 @@
   fill: var(--sval-on-ink);
 }
 
-:is(#nav-bar, #sval-panel-toolbar, #sval-panel-records)
+:is(#sval-toolbar, #sval-toolbar-records, #sval-overflow-list)
   :is(
     #sval-remove-button[aria-pressed="true"],
     #sval-snip-button[aria-pressed="true"],
@@ -1630,12 +1041,12 @@
 }
 
 /* A camera, microphone or screen in use: one 26px cell each, solid, then a
-   1×16px divider before the media button. Scoped as the cluster's padding
-   reset is, to keep the divider's gap. */
-:is(#nav-bar, #sval-panel-toolbar, #sval-panel-records) #sval-live-devices {
+   1×16px divider before the site's next control, which the segment drops
+   when it closes the cluster. */
+:is(#sval-toolbar, #sval-toolbar-records, #sval-overflow-list) #sval-live-devices {
   display: flex;
   align-items: center;
-  padding-inline-end: 7px !important;
+  padding-inline-end: 7px;
   background-image: linear-gradient(var(--sval-cluster-border), var(--sval-cluster-border));
   background-size: 1px 16px;
   background-position: calc(100% - 3px) center;
@@ -1643,6 +1054,11 @@
 
   &[hidden] {
     display: none;
+  }
+
+  &:not(:has(~ :not([hidden], [sval-left]))) {
+    padding-inline-end: 0;
+    background-image: none;
   }
 }
 
@@ -1832,8 +1248,8 @@
   list-style-image: var(--sval-icon-javascript-off);
 }
 
-#unified-extensions-button {
-  list-style-image: var(--sval-icon-extensions) !important;
+#sval-toolbar #unified-extensions-button {
+  list-style-image: var(--sval-icon-extensions);
 }
 
 #reader-mode-button {
@@ -1908,7 +1324,7 @@
    of its own shape in the icon beneath it with a mask, as the dot does, so
    it reads on every window colour. `--sval-count-end` is the chip's end
    from the icon's end. */
-:is(#nav-bar, #sval-panel-toolbar, #sval-panel-records) :is(#sval-remove-button, #sval-snip-button, #sval-site-menu-button)[sval-count] {
+:is(#sval-toolbar, #sval-toolbar-records, #sval-overflow-list) :is(#sval-remove-button, #sval-snip-button, #sval-site-menu-button)[sval-count] {
   --sval-count-end: 0px;
   --sval-count-cut: radial-gradient(circle closest-side, #000 calc(100% - 0.5px), transparent 100%);
   --sval-count-cut-w: 17px;
@@ -1966,7 +1382,7 @@
    while it is pinned and on Site settings otherwise. It marks a state, so it
    never takes the accent the look-at-me dot keeps. A count on the button
    takes its place. */
-:is(#nav-bar, #sval-panel-toolbar, #sval-panel-records) :is(#sval-site-menu-button, #sval-colorshift-button)[sval-styled]:not([sval-count]) {
+:is(#sval-toolbar, #sval-toolbar-records, #sval-overflow-list) :is(#sval-site-menu-button, #sval-colorshift-button)[sval-styled]:not([sval-count]) {
   position: relative;
 
   &::after {
@@ -1983,13 +1399,13 @@
 }
 
 @media (forced-colors) {
-  :is(#nav-bar, #sval-panel-toolbar, #sval-panel-records) :is(#sval-site-menu-button, #sval-colorshift-button)[sval-styled]:not([sval-count])::after {
+  :is(#sval-toolbar, #sval-toolbar-records, #sval-overflow-list) :is(#sval-site-menu-button, #sval-colorshift-button)[sval-styled]:not([sval-count])::after {
     background-color: ButtonText;
   }
 }
 
 @media (forced-colors) {
-  :is(#nav-bar, #sval-panel-toolbar, #sval-panel-records) :is(#sval-remove-button, #sval-snip-button, #sval-site-menu-button)[sval-count]::after {
+  :is(#sval-toolbar, #sval-toolbar-records, #sval-overflow-list) :is(#sval-remove-button, #sval-snip-button, #sval-site-menu-button)[sval-count]::after {
     background-color: ButtonText;
     color: ButtonFace;
   }
@@ -2271,19 +1687,21 @@ button.sval-notice-row {
   border-inline-start: var(--sval-slide-gutter, 0) solid var(--toolbar-background-color);
 }
 
+/* A box slides out as far as the page's edge beside it moves (`lift`,
+   `SvalSlide`), or its whole width before it has been lifted. */
 :is(#sval-panel-container, #sidebar-box) {
-  --sval-slide-out: -100%;
+  --sval-slide-out: calc(-1 * var(--sval-slide-reach, 100%));
   transition:
     transform var(--sval-slide-dur) var(--sval-slide-ease),
     opacity var(--sval-slide-dur) var(--sval-slide-ease);
 
   &:-moz-locale-dir(rtl),
   &:is([sval-placement="right"], [sidebar-positionend]) {
-    --sval-slide-out: 100%;
+    --sval-slide-out: var(--sval-slide-reach, 100%);
   }
 
   &:is([sval-placement="right"], [sidebar-positionend]):-moz-locale-dir(rtl) {
-    --sval-slide-out: -100%;
+    --sval-slide-out: calc(-1 * var(--sval-slide-reach, 100%));
   }
 }
 
@@ -2475,19 +1893,22 @@ button.sval-notice-row {
 }
 
 /* Where the pointer rests to slide the panel in, along the window's edge on
- * the panel's side, while the panel is hidden and not slid in. It covers the gap the page's
- * frame leaves (page frame, below), so it takes no clicks from the page. A
- * full-screen window gives the page the whole screen, so there the strip
- * takes the page's outermost column, as `#fullscr-toggler` takes its top
- * row (`fullscreen-and-pointerlock.css`). */
+ * the panel's side, while the panel is hidden and not slid in. It covers the
+ * window's margin (page frame, below), so it takes no clicks from the page,
+ * and on macOS a press on it resizes the window as the margin does (window
+ * edges, below), which it stands over. */
 #sval-panel-edge {
   display: none;
   position: absolute;
   inset-block: 0;
   inset-inline-start: 0;
-  width: 6px;
-  /* Over the lifted panel and the page. */
-  z-index: 4;
+  width: var(--sval-window-margin);
+
+  @media (-moz-platform: macos) {
+    cursor: ew-resize;
+  }
+  /* Over the lifted panel, the page and the window's edges. */
+  z-index: 6;
 
   :root:not([inDOMFullscreen], [chromehidden~="toolbar"])
     #browser:has(> #sval-panel-container[sval-collapsed]:not([hidden], [sval-reveal="shown"]))
@@ -2498,9 +1919,93 @@ button.sval-notice-row {
   #browser:has(> #sval-panel-container[sval-placement="right"]) > & {
     inset-inline: auto 0;
   }
+}
 
-  :root[inFullscreen] & {
-    width: 1px;
+/* ---------------------------------------------------------------- window edges */
+
+/*
+ * On macOS the window's margin resizes the window (`SvalWindowEdges`): each
+ * side's part runs its whole length, and each corner's, over them, reaches
+ * twice the margin along both edges at the foot and the margin's square at
+ * the top, where the header's row stands between them. A full-screen window
+ * has nothing to resize. The hidden panel's strip stands over its side's
+ * part, at a higher level (panel reveal, above).
+ */
+#sval-window-edges {
+  display: none;
+  position: fixed;
+  inset: 0;
+  /* Over the header's row (`#navigator-toolbox`), the lifted panel and the
+     page. */
+  z-index: 5;
+  pointer-events: none;
+
+  @media (-moz-platform: macos) {
+    :root:not([inFullscreen], [inDOMFullscreen]) & {
+      display: block;
+    }
+  }
+
+  > .sval-window-edge {
+    position: absolute;
+    pointer-events: auto;
+    /* The header's row moves the window, and the top corners stand in it. */
+    -moz-window-dragging: no-drag;
+  }
+
+  > [data-edge="left"],
+  > [data-edge="right"] {
+    inset-block: 0;
+    width: var(--sval-window-margin);
+    cursor: ew-resize;
+  }
+
+  > [data-edge="left"] {
+    left: 0;
+  }
+
+  > [data-edge="right"] {
+    right: 0;
+  }
+
+  > [data-edge="bottom"] {
+    inset-inline: 0;
+    bottom: 0;
+    height: var(--sval-window-margin);
+    cursor: ns-resize;
+  }
+
+  > :is([data-edge="top-left"], [data-edge="top-right"]) {
+    top: 0;
+    width: var(--sval-window-margin);
+    height: var(--sval-window-margin);
+  }
+
+  > :is([data-edge="bottom-left"], [data-edge="bottom-right"]) {
+    bottom: 0;
+    width: calc(2 * var(--sval-window-margin));
+    height: var(--sval-window-margin);
+
+    &[data-along="side"] {
+      width: var(--sval-window-margin);
+      height: calc(2 * var(--sval-window-margin));
+    }
+  }
+
+  > :is([data-edge="top-left"], [data-edge="bottom-left"]) {
+    left: 0;
+  }
+
+  > :is([data-edge="top-right"], [data-edge="bottom-right"]) {
+    right: 0;
+  }
+
+  > :is([data-edge="top-left"], [data-edge="bottom-right"]) {
+    cursor: nwse-resize;
+  }
+
+  > :is([data-edge="top-right"], [data-edge="bottom-left"]) {
+    cursor: nesw-resize;
   }
 }
 
@@ -2538,16 +2043,15 @@ button.sval-notice-row {
 }
 
 /* The sidebar opens as wide as the panel, which fits the History sidebar's
- * two workspace views side by side. Its content stands as far from the
- * window's edge as from the page's frame, which on that side is the frame's
- * inset (page frame, below) and the splitter's width (`--splitter-width`,
- * `sidebar.css`). */
+ * two workspace views side by side. Its content stands clear of the
+ * window's margin. */
 #sidebar-box {
   width: var(--size-sidebar);
-  padding-inline-start: calc(6px + 4px);
+  padding-inline-start: var(--sval-window-margin);
+  padding-block-end: var(--sval-window-margin);
 
   &[sidebar-positionend] {
-    padding-inline: 0 calc(6px + 4px);
+    padding-inline: 0 var(--sval-window-margin);
   }
 }
 
@@ -2564,11 +2068,13 @@ button.sval-notice-row {
      there. It overlaps the page by its margin and keeps `--splitter-width`
      of room (`sidebar.css`), so the layout stays as Firefox has it. A
      splitter draws no pseudo-element (`nsSplitterFrame` is a leaf frame). */
-  width: calc(var(--splitter-width) + 6px + 4px);
-  margin-inline: 0 calc(-6px - 4px);
+  width: calc(var(--splitter-width) + var(--sval-frame-gap) + 4px);
+  /* The window's margin below resizes the window (window edges, below). */
+  margin-block-end: var(--sval-window-margin);
+  margin-inline: 0 calc(-1 * var(--sval-frame-gap) - 4px);
 
   #sidebar-box[sidebar-positionend] + & {
-    margin-inline: calc(-6px - 4px) 0;
+    margin-inline: calc(-1 * var(--sval-frame-gap) - 4px) 0;
   }
 }
 
@@ -2576,20 +2082,76 @@ button.sval-notice-row {
 
 /*
  * A page on its own sits as a split's pane does (split view, below): in the
- * chrome's own colour, 6px in from it at the sides and foot, a rounded page
- * with the active pane's hairline edge. Its top meets the header, whose row
- * already leaves the address bar as much room below as above. The workspace
- * panel wears the chrome's colour too, so the page's edge is the one line
- * between them (`sval-panel.css`). A full-screen window and a full-screen
- * element give the page the whole screen. Firefox places each tab's panel
+ * chrome's own colour, the window's margin in from the window's edge at the
+ * sides and foot and the frame's gap in from a panel or sidebar beside it,
+ * a rounded page with the active pane's hairline edge. Its top meets the
+ * header, whose row already leaves the address bar as much room below as
+ * above. The workspace panel wears the chrome's colour too, so the page's
+ * edge is the one line between them (`sval-panel.css`). A full-screen
+ * element gives the page the whole screen; a full-screen window keeps the
+ * frame, so it looks as the window does. Firefox places each tab's panel
  * over the whole of the tab panels (`.browserSidebarContainer` in
  * `content-area.css`), so the inset is the panel's own.
+ *
+ * A box lifted out of the layout to slide (panel slide, above) leaves the
+ * page beside the window's edge, and `lift` (`SvalSlide`) holds the
+ * page where it stood. While the page is held at its width (`pin`), its
+ * frame keeps that width, so the page is laid out again only when it takes
+ * its new width. Beside a box on its right the page stands still and keeps
+ * the gap. Beside one on its left it takes the window's margin as it lifts,
+ * the push moving it back to where it stood, and gives the far side that
+ * much less.
  */
-:root:not([inDOMFullscreen], [inFullscreen]) #tabbrowser-tabpanels:not(:has(> .split-view-panel-active)) {
+#tabbrowser-tabpanels {
+  --sval-frame-start: var(--sval-window-margin);
+  --sval-frame-end: var(--sval-window-margin);
+
+  #browser:is(
+      :has(> #sval-panel-container:not([hidden], [sval-overlay], [sval-placement="right"])),
+      :has(> #sidebar-box:not([hidden], [sval-overlay], [sidebar-positionend]))
+    )
+    & {
+    --sval-frame-start: var(--sval-frame-gap);
+  }
+
+  #browser:is(
+      :has(> #sval-panel-container[sval-placement="right"]:not([hidden], [sval-overlay])),
+      :has(> #sidebar-box[sidebar-positionend]:not([hidden], [sval-overlay]))
+    )
+    & {
+    --sval-frame-end: var(--sval-frame-gap);
+  }
+
+  #browser:is(
+      :has(> #sval-panel-container[sval-placement="right"][sval-overlay]:not([hidden])),
+      :has(> #sidebar-box[sidebar-positionend][sval-overlay]:not([hidden]))
+    )
+    > #tabbrowser-tabbox[sval-pinned]
+    > & {
+    --sval-frame-end: var(--sval-frame-gap);
+  }
+
+  #browser:is(
+      :has(> #sval-panel-container[sval-overlay]:not([hidden], [sval-placement="right"])),
+      :has(> #sidebar-box[sval-overlay]:not([hidden], [sidebar-positionend]))
+    )
+    > #tabbrowser-tabbox[sval-pinned]
+    > & {
+    --sval-frame-hold: calc(var(--sval-window-margin) - var(--sval-frame-gap));
+  }
+
+  :root[chromehidden~="toolbar"] & {
+    --sval-frame-start: var(--sval-window-margin);
+    --sval-frame-end: var(--sval-window-margin);
+  }
+}
+
+:root:not([inDOMFullscreen]) #tabbrowser-tabpanels:not(:has(> .split-view-panel-active)) {
   background: var(--toolbar-background-color);
 
   > .browserSidebarContainer.deck-selected {
-    inset: var(--sval-frame-top, 0) 6px 6px;
+    inset-block: var(--sval-frame-top, 0) var(--sval-window-margin);
+    inset-inline: var(--sval-frame-start) calc(var(--sval-frame-end) - var(--sval-frame-hold, 0px));
     border-radius: 8px;
     overflow: clip;
 
@@ -2713,8 +2275,9 @@ button.sval-notice-row {
 }
 
 :root:not([inDOMFullscreen]) #tabbrowser-tabpanels[splitview]:has(> .split-view-panel-active) {
-  /* The top gap of a page on its own (page frame, above). */
-  padding: var(--sval-frame-top, 0) 6px 6px;
+  /* The insets of a page on its own (page frame, above). */
+  padding-block: var(--sval-frame-top, 0) var(--sval-window-margin);
+  padding-inline: var(--sval-frame-start) calc(var(--sval-frame-end) - var(--sval-frame-hold, 0px));
   background: var(--toolbar-background-color);
 
   > .split-view-panel.split-view-panel-active {
@@ -2889,7 +2452,7 @@ split-view-footer {
     min-width: 0;
     padding: 0;
     justify-content: center;
-    border-radius: 11px;
+    border-radius: 999px;
     appearance: none;
     background: transparent;
 
@@ -2910,11 +2473,6 @@ split-view-footer {
       background: var(--sval-wash);
     }
   }
-}
-
-#nav-bar :is(#split-view-button, #sval-battery-saver-button) {
-  align-self: center;
-  margin-inline-start: 8px !important;
 }
 
 #split-view-button {
@@ -2957,10 +2515,8 @@ split-view-footer {
  * paints over that edge, so its foot and near side meet the chrome around the
  * frame with no line of the page between them, and its near corner is the
  * frame's. Its fillet meets the frame's line a pixel in, and a second fillet
- * turns its far side into the page's foot. A full-screen window shows a page
- * on its own unframed, and there the frame's line is the header's
- * (`--sval-cluster-border`), which the workspace panel and the header draw
- * just outside the page.
+ * turns its far side into the page's foot. A full-screen element shows a
+ * page on its own unframed.
  */
 #statuspanel {
   --sval-status-r: 8px;
@@ -2986,7 +2542,7 @@ split-view-footer {
     --sval-status-drop: calc(var(--sval-status-h) + var(--sval-status-r));
   }
 
-  :is(.split-view-panel, :root:not([inDOMFullscreen], [inFullscreen])) & {
+  :is(.split-view-panel, :root:not([inDOMFullscreen])) & {
     --sval-status-edge: var(--sval-pane-edge-active);
     --sval-status-inset: 1px;
     /* Over the frame's edge (page frame and split view, above), level with a
@@ -2996,7 +2552,7 @@ split-view-footer {
   }
 
   &::before,
-  :is(.split-view-panel, :root:not([inDOMFullscreen], [inFullscreen])) &::after {
+  :is(.split-view-panel, :root:not([inDOMFullscreen])) &::after {
     content: "";
     position: absolute;
     /* Over the label, which its transform paints as a positioned box. */
@@ -3030,7 +2586,7 @@ split-view-footer {
   /* Beside the label's far side, down to the pane's foot. Its ring turns
      the label's side into the pane's edge, and its corner covers both lines
      where the ring has turned away from them. */
-  :is(.split-view-panel, :root:not([inDOMFullscreen], [inFullscreen])) &::after {
+  :is(.split-view-panel, :root:not([inDOMFullscreen])) &::after {
     bottom: 0;
     height: calc(var(--sval-status-ring) + var(--sval-status-inset));
   }
@@ -3067,7 +2623,7 @@ split-view-footer {
  * wholly under the tab, which wears the chrome's colour around the frame. It
  * squares once the tab has risen over it and rounds before the tab falls.
  */
-:root:not([inDOMFullscreen], [inFullscreen]) #tabbrowser-tabpanels:not(:has(> .split-view-panel-active)) > .browserSidebarContainer.deck-selected,
+:root:not([inDOMFullscreen]) #tabbrowser-tabpanels:not(:has(> .split-view-panel-active)) > .browserSidebarContainer.deck-selected,
 :root:not([inDOMFullscreen]) #tabbrowser-tabpanels[splitview]:has(> .split-view-panel-active) > .split-view-panel.split-view-panel-active {
   &:has(#statuspanel:not([inactive], [mirror])) {
     border-end-start-radius: 0;
@@ -3099,7 +2655,7 @@ split-view-footer {
   initial-value: 32px;
 }
 
-:root[data-sval-see-through]:not([inDOMFullscreen], [inFullscreen]) {
+:root[data-sval-see-through]:not([inDOMFullscreen]) {
   #statuspanel {
     --sval-status-bg: transparent;
   }
@@ -3303,7 +2859,7 @@ split-view-footer {
   }
 
   /* Under a full-screen page there is no frame to turn into. */
-  :root:is([inDOMFullscreen], [inFullscreen]) & {
+  :root[inDOMFullscreen] & {
     &::before,
     &::after {
       display: none;
@@ -3323,7 +2879,6 @@ split-view-footer {
    shows as the ring alone. */
 screenshots-buttons {
   --screenshots-icon-background-color: color-mix(in srgb, currentColor 30%, transparent);
-  --button-border-radius: 10px;
   --button-border-color: transparent;
   --button-border-color-hover: transparent;
   --button-border-color-active: transparent;
@@ -3430,7 +2985,7 @@ screenshots-buttons {
 
   #navigator-toolbox,
   #urlbar-container::before,
-  :is(#nav-bar, #sval-panel-toolbar, #sval-panel-records) .toolbarbutton-1 > :is(.toolbarbutton-icon, .toolbarbutton-badge-stack) {
+  :is(#sval-toolbar, #sval-toolbar-records, #sval-overflow-list) .toolbarbutton-1 > :is(.toolbarbutton-icon, .toolbarbutton-badge-stack) {
     transition: none;
   }
 }
@@ -3472,34 +3027,14 @@ screenshots-buttons {
   }
 
   /* Hovering the address pill, as Firefox marks a hovered field. */
-  #nav-bar-customization-target:has(
-      :is(
-        #back-button,
-        #forward-button,
-        #stop-reload-button,
-        #home-button,
-        #urlbar-container,
-        #sval-live-devices,
-        #sval-location-button,
-        #translations-button,
-        #sval-media-button,
-        #sval-javascript-button,
-        #sval-remove-button,
-        #sval-snip-button,
-        #sval-colorshift-button,
-        #sval-clean-address-button,
-        #sval-site-menu-button,
-        #reader-mode-button,
-        #sval-favorite-button
-      ):hover
-    )
-    > #urlbar-container::before {
+  #sval-header-pill:hover,
+  #urlbar-container:hover::before {
     border-color: SelectedItem;
   }
 
   /* The pressed look's chip takes the tokens' system colours; hovered, it
      keeps them and takes a Canvas ring inside. */
-  :is(#nav-bar, #sval-panel-toolbar, #sval-panel-records)
+  :is(#sval-toolbar, #sval-toolbar-records, #sval-overflow-list)
     :is(
       :is(#sval-panel-button, #sval-history-button, #sval-remove-button, #sval-snip-button, #sval-colorshift-button)[aria-pressed="true"],
       #reader-mode-button[readeractive]
@@ -3512,7 +3047,7 @@ screenshots-buttons {
     fill: ButtonFace;
   }
 
-  :is(#nav-bar, #sval-panel-toolbar, #sval-panel-records)
+  :is(#sval-toolbar, #sval-toolbar-records, #sval-overflow-list)
     :is(
       #sval-panel-button,
       #sval-location-button,
@@ -3529,20 +3064,21 @@ screenshots-buttons {
       #downloads-button,
       #sval-history-button,
       #unified-extensions-button,
-      #nav-bar-overflow-button,
+      #sval-overflow-button,
       #back-button,
       #forward-button,
       #stop-reload-button,
       #home-button
     ),
-  :is(#nav-bar-customization-target, .sval-set-target) > .unified-extensions-item {
+  #nav-bar-customization-target > .unified-extensions-item,
+  .sval-set > .sval-set-target {
     background: transparent;
     box-shadow: none;
     border-color: ButtonText;
   }
 
-  #navigator-toolbox {
-    background-color: Canvas !important;
+  :root #navigator-toolbox {
+    background-color: Canvas;
   }
 
   #urlbar-container::before {
@@ -3726,6 +3262,27 @@ toolbar .sval-page-action {
    settings gear. */
 #unified-extensions-panel .unified-extensions-item-menu-button.subviewbutton {
   list-style-image: url("chrome://global/skin/icons/more.svg");
+  /* A circle as the pin beside it is (`.sval-extension-pin`), in place of
+     Firefox's square menu row button. */
+  align-self: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border-radius: 999px;
+
+  /* Firefox draws the button's hover and pressed fills on its icon
+     (`unified-extensions.css`), so the icon is the whole circle. */
+  > .toolbarbutton-icon {
+    width: 32px;
+    height: 32px;
+    box-sizing: border-box;
+    margin: 0;
+    padding: 7px;
+    border-radius: 999px;
+  }
 }
 
 /* A row that says what its extension can do on the site

@@ -25,7 +25,11 @@
 import { SvalLog } from "moz-src:///browser/components/sval/SvalLog.sys.mjs";
 import { htmlElement } from "moz-src:///browser/components/sval/SvalDom.sys.mjs";
 import { SvalPopover } from "moz-src:///browser/components/sval/SvalPopover.sys.mjs";
-import { CustomizableUI } from "moz-src:///browser/components/customizableui/CustomizableUI.sys.mjs";
+
+const lazy = {};
+ChromeUtils.defineESModuleGetters(lazy, {
+  SvalToolbar: "moz-src:///browser/components/sval/SvalToolbar.sys.mjs",
+});
 
 export const MODE_PREF = "browser.sval.batterySaver.mode";
 
@@ -379,7 +383,7 @@ export const SvalBatterySaver = {
     }
     handle.focusOff = focus;
     handle.openFrom(
-      CustomizableUI.getWidget(BUTTON_ID).forWindow(win).anchor,
+      lazy.SvalToolbar.anchorFor(win, BUTTON_ID),
       "bottomright topright"
     );
   },

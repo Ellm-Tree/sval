@@ -117,11 +117,8 @@ import {
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
-  CustomizableUI:
-    "moz-src:///browser/components/customizableui/CustomizableUI.sys.mjs",
-  SvalPanelToolbar:
-    "moz-src:///browser/components/sval/SvalPanelToolbar.sys.mjs",
   POPUP_ADDRESS_ID: "moz-src:///browser/components/sval/SvalPagePopup.sys.mjs",
+  SvalToolbar: "moz-src:///browser/components/sval/SvalToolbar.sys.mjs",
   SvalPrivateJars: "moz-src:///browser/components/sval/SvalPrivateJars.sys.mjs",
   SvalMenu: "moz-src:///browser/components/sval/SvalMenu.sys.mjs",
   SvalPopover: "moz-src:///browser/components/sval/SvalPopover.sys.mjs",
@@ -1748,8 +1745,7 @@ class SiteControls {
     const media = mediaOf(this.win);
     // The overflow button while the site menu button is in its panel.
     const anchor = this.menuButton()
-      ? lazy.CustomizableUI.getWidget(SITE_MENU_BUTTON_ID).forWindow(this.win)
-          .anchor
+      ? lazy.SvalToolbar.anchorFor(this.win, SITE_MENU_BUTTON_ID)
       : null;
     if (!media || !anchor) {
       return;
@@ -3370,7 +3366,7 @@ export const SvalSiteControls = {
    * @returns {Element|null}
    */
   promptAnchor(win, anchor, fallback) {
-    lazy.SvalPanelToolbar.beforePrompt(win);
+    lazy.SvalToolbar.beforePrompt(win);
     const control = controls.get(win);
     const answer = control ? control.promptAnchor(anchor, fallback) : fallback;
     const drawn = element =>

@@ -33,9 +33,14 @@
   --sval-field-font-size: 1em;
 }
 
+/* The header's parts stand the sidebar's step apart past the search
+ * field's focus ring, its 2px ring 2px off the field (`sval-field.css`):
+ * the View button beside the field, and the switch of views below. */
 #sidebar-search-container {
-  gap: var(--space-xsmall);
+  --sval-history-gap: calc(var(--space-small) + 4px);
+  gap: var(--sval-history-gap);
   padding: var(--space-small);
+  padding-block-end: var(--sval-history-gap);
 }
 
 /* The panel's icon buttons: a rounded wash on hover. */
@@ -43,7 +48,7 @@
   min-height: var(--size-item-large, 32px);
   margin: 0;
   padding-inline: var(--space-small);
-  border-radius: var(--border-radius-medium);
+  border-radius: var(--border-radius-circle);
 
   &:hover,
   &[open] {
@@ -243,7 +248,7 @@
     margin: 0;
     padding-inline: var(--space-medium);
     border: 0;
-    border-radius: var(--border-radius-medium);
+    border-radius: var(--border-radius-circle);
     background-color: var(--button-background-color);
     color: var(--button-text-color);
 

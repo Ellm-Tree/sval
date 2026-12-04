@@ -7,29 +7,22 @@
 /* import-globals-from head.js */
 
 /**
- * The toolbar in the Workspace panel: the header's widgets placed in the
- * panel's toolbar areas (`SvalHeader.arrange`, `SvalPanelToolbar`), in every
- * kind of window, the address floating the Launcher, and a prompt sliding
- * the hidden panel in.
+ * The toolbar in the Workspace panel (`SvalToolbar`): its sets at the
+ * panel's top and the records in its footer, in every kind of window, the
+ * address floating the Launcher, and a prompt sliding the hidden panel in.
  */
 
-const { IN_PANEL_ATTR, OVERFLOW_LIST_ID, SvalPanelToolbar } =
-  ChromeUtils.importESModule(
-    "moz-src:///browser/components/sval/SvalPanelToolbar.sys.mjs"
-  );
 const {
   EXTENSIONS_BUTTON_ID,
-  HEADER_WIDGETS,
+  IN_PANEL_ATTR,
   IN_PANEL_PREF,
-  PANEL_TOOLBAR_ID,
-  PRIVATE_BADGE_ID,
-  RECORD_WIDGETS,
-  RECORDS_AREA,
-  SET_AREAS,
-  SET_OVERFLOW,
-  SET_WIDGETS,
+  OVERFLOW_LIST_ID,
+  RECORDS_ID,
+  SET_CONTROLS,
+  SET_LEAVE,
+  TOOLBAR_ID,
 } = ChromeUtils.importESModule(
-  "moz-src:///browser/components/sval/SvalHeader.sys.mjs"
+  "moz-src:///browser/components/sval/SvalToolbar.sys.mjs"
 );
 const { FLOATING, SvalLauncher } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalLauncher.sys.mjs"
@@ -42,12 +35,23 @@ SvalLauncherTestUtils.init(this);
 
 add_setup(() => failOnConsoleErrors());
 
-const RECORDS = RECORD_WIDGETS.filter(id => id !== PRIVATE_BADGE_ID);
+const RECORDS = SET_CONTROLS.records;
 const IN_THE_PANEL = [
-  ...HEADER_WIDGETS,
+  ...Object.entries(SET_CONTROLS)
+    .filter(([set]) => set !== "records")
+    .flatMap(([, ids]) => ids),
   EXTENSIONS_BUTTON_ID,
-  PRIVATE_BADGE_ID,
 ];
+
+/**
+ * @param {string} set
+ * @param {Document} [doc]
+ * @returns {Element} The set named `set` in `doc`'s toolbar.
+ */
+const setOf = (set, doc = document) =>
+  set === "records"
+    ? doc.getElementById(RECORDS_ID)
+    : doc.querySelector(`#${TOOLBAR_ID} .sval-set[data-set="${set}"]`);
 
 /** @param {Document} [doc] */
 const container = (doc = document) =>
@@ -60,14 +64,13 @@ const container = (doc = document) =>
  * @returns {boolean}
  */
 function arranged(inPanel) {
-  const area = id => CustomizableUI.getPlacementOfWidget(id)?.area;
-  return inPanel
-    ? Object.entries(SET_WIDGETS).every(([set, ids]) =>
-        ids.every(id => area(id) === SET_AREAS[set])
-      )
-    : [...IN_THE_PANEL, ...RECORDS].every(
-        id => area(id) === CustomizableUI.AREA_NAVBAR
-      );
+  const box = inPanel
+    ? container()
+    : document.getElementById("sval-toolbar-host");
+  return [...IN_THE_PANEL, ...RECORDS].every(id => {
+    const node = document.getElementById(id);
+    return !node || box.contains(node) || SvalToolbar.hasLeft(window, id);
+  });
 }
 
 /**
@@ -78,28 +81,21 @@ function arranged(inPanel) {
  */
 async function toolbarInPanel(inPanel = true) {
   await within(SvalPanel.started, 10_000, "the panel's startup");
-  // Firefox marks Home as taken out of `#nav-bar` once it moves
-  // (`BrowserUsageTelemetry`), which the file puts back.
-  await SpecialPowers.pushPrefEnv({
-    set: [
-      [IN_PANEL_PREF, inPanel],
-      ["browser.engagement.home-button.has-removed", false],
-    ],
-  });
+  await SpecialPowers.pushPrefEnv({ set: [[IN_PANEL_PREF, inPanel]] });
   atTaskEnd(() => SpecialPowers.popPrefEnv());
   await TestUtils.waitForCondition(
     () => arranged(inPanel),
     "the header's widgets taking their places"
   );
-  // The widgets take their places before the panel lays them out: the
+  // The controls take their places before the panel lays them out: the
   // toolbar draws its layout in a task of its own
-  // (`SvalPanelToolbar`'s `fit`), and a panel sliding back in stands over
+  // (`SvalToolbar`'s `fit`), and a panel sliding back in stands over
   // the page until its slide ends. A button clicked before then is not yet
   // where it stays.
   if (inPanel) {
     await TestUtils.waitForCondition(
       () =>
-        SvalPanelToolbar.drawnLayout(window)?.width ===
+        SvalToolbar.drawnLayout(window)?.width ===
           container().getBoundingClientRect().width &&
         !container().hasAttribute("sval-overlay"),
       "the toolbar drawn for the panel's width"
@@ -115,11 +111,12 @@ async function toolbarInPanel(inPanel = true) {
  * @param {boolean} hasPanel
  */
 function assertHosted(doc, hasPanel) {
-  for (const id of [PANEL_TOOLBAR_ID, ...Object.values(SET_AREAS)]) {
-    Assert.equal(doc.querySelectorAll(`#${id}`).length, 1, `one ${id}`);
+  Assert.equal(doc.querySelectorAll(`#${TOOLBAR_ID}`).length, 1, "one toolbar");
+  for (const set of Object.keys(SET_CONTROLS)) {
+    Assert.ok(setOf(set, doc), `the ${set} set`);
   }
-  const toolbar = doc.getElementById(PANEL_TOOLBAR_ID);
-  const records = doc.getElementById(RECORDS_AREA);
+  const toolbar = doc.getElementById(TOOLBAR_ID);
+  const records = doc.getElementById(RECORDS_ID);
   if (hasPanel) {
     Assert.equal(
       container(doc).firstElementChild,
@@ -135,6 +132,7 @@ function assertHosted(doc, hasPanel) {
       doc.getElementById("navigator-toolbox").contains(toolbar),
       "the toolbar stands in the header row"
     );
+    Assert.ok(toolbar.contains(records), "with the records");
   }
   Assert.ok(
     toolbar.contains(doc.getElementById("urlbar-container")),
@@ -167,12 +165,12 @@ add_task(
       !document.documentElement.hasAttribute(IN_PANEL_ATTR),
       "the window's mark goes"
     );
-    const target = document.getElementById("nav-bar-customization-target");
-    for (const id of [...HEADER_WIDGETS, ...RECORDS]) {
-      Assert.equal(
-        document.getElementById(id)?.parentNode,
-        target,
-        `${id} goes back to the header`
+    const row = document.getElementById("sval-toolbar-host");
+    for (const id of [...IN_THE_PANEL, ...RECORDS]) {
+      const node = document.getElementById(id);
+      Assert.ok(
+        !node || row.contains(node) || SvalToolbar.hasLeft(window, id),
+        `${id} goes back to the row`
       );
     }
     Assert.ok(gURLBar.checkVisibility(), "the address shows above the page");
@@ -195,7 +193,7 @@ add_task(async function a_window_opened_with_the_setting_on_has_its_toolbar() {
   await within(
     TestUtils.waitForCondition(() =>
       RECORDS.every(id =>
-        doc.getElementById(RECORDS_AREA).contains(doc.getElementById(id))
+        doc.getElementById(RECORDS_ID).contains(doc.getElementById(id))
       )
     ),
     10_000,
@@ -224,9 +222,9 @@ add_task(async function a_popup_keeps_its_address_row() {
   atTaskEnd(() =>
     within(BrowserTestUtils.closeWindow(popup), 10_000, "the popup closing")
   );
-  assertHosted(popup.document, false);
   // A page's popup shows its row of window buttons and address
-  // (`SvalPagePopup`), with no toolbar wherever the setting puts it.
+  // (`SvalPagePopup`), and builds no toolbar wherever the setting puts it.
+  Assert.ok(!popup.document.getElementById(TOOLBAR_ID), "no toolbar is built");
   Assert.ok(
     popup.document.getElementById("sval-popup-address").checkVisibility(),
     "the popup shows its address row"
@@ -234,7 +232,7 @@ add_task(async function a_popup_keeps_its_address_row() {
   Assert.ok(
     !popup.document
       .getElementById("sval-toolbar-host")
-      .checkVisibility({ visibilityProperty: true }),
+      ?.checkVisibility({ visibilityProperty: true }),
     "and no toolbar"
   );
 });
@@ -330,16 +328,18 @@ add_task(async function the_site_controls_leave_out_of_sight() {
   await toolbarInPanel(true);
   const tab = await openPage("https://example.com/");
   atTaskEnd(() => BrowserTestUtils.removeTab(tab));
+  // The controls the site shows, before the panel narrows.
+  const leaving = SET_LEAVE.site.leave.filter(id =>
+    document.getElementById(id)?.checkVisibility()
+  );
   SvalPanel._setPanelWidth(48);
   atTaskEnd(() => SvalPanel._setPanelWidth(null));
-  const hidden = document.getElementById(`${SET_AREAS.site}-hidden`);
-  const leaving = SET_OVERFLOW.site.leave.filter(id =>
-    document.getElementById(id)
-  );
+  const away = id =>
+    document.getElementById(id).getAttribute("sval-left") === "hidden";
   Assert.greater(leaving.length, 0, "the site set has controls that leave");
   await within(
     TestUtils.waitForCondition(
-      () => leaving.every(id => hidden.contains(document.getElementById(id))),
+      () => leaving.every(away),
       "the site's controls leaving in the column"
     ),
     10_000,
@@ -355,7 +355,7 @@ add_task(async function the_site_controls_leave_out_of_sight() {
   SvalPanel._setPanelWidth(null);
   await within(
     TestUtils.waitForCondition(
-      () => leaving.every(id => !hidden.contains(document.getElementById(id))),
+      () => leaving.every(id => !away(id)),
       "the site's controls coming back"
     ),
     10_000,
@@ -383,13 +383,25 @@ add_task(async function the_floating_launchers_address_clears_the_pills_end() {
       () => gURLBar.hasAttribute(FLOATING),
       "the Launcher floating over the page"
     );
-    const pill = document.getElementById("urlbar-container");
+    // The pill the field stands in: the row's one pill, or in the panel
+    // the field's own, which its `::before` draws past its start.
+    const field = document.getElementById("urlbar-container");
+    const rowPill = field.closest("#sval-header-pill");
+    const pill = rowPill ?? field;
     const address = document.getElementById("sval-launcher-address");
     Assert.ok(address.checkVisibility(), "the pill keeps the address");
     const pillStart =
       pill.getBoundingClientRect().left +
-      parseFloat(getComputedStyle(pill, "::before").insetInlineStart);
+      (rowPill
+        ? 0
+        : parseFloat(getComputedStyle(field, "::before").insetInlineStart));
     const radius = pill.getBoundingClientRect().height / 2;
+    Assert.ok(
+      field.contains(address) &&
+        address.getBoundingClientRect().left >=
+          field.getBoundingClientRect().left,
+      `the address stands in the field, in panel: ${inPanel}`
+    );
     Assert.greaterOrEqual(
       address.getBoundingClientRect().left - pillStart,
       radius,
@@ -514,9 +526,9 @@ add_task(async function a_peek_keeps_its_own_header_row() {
   await TestUtils.waitForCondition(
     () =>
       doc
-        .getElementById("nav-bar-customization-target")
+        .getElementById("sval-header-pill")
         .contains(doc.getElementById("back-button")),
-    "the Peek's buttons returning to its header row"
+    "the Peek's buttons in its header row"
   );
   for (const [i, width] of widths.entries()) {
     await resizeInner(peek, width);
@@ -578,7 +590,7 @@ add_task(async function a_prompt_slides_the_hidden_panel_in() {
       () => container().hasAttribute("sval-collapsed"),
       "the panel hiding"
     );
-    SvalPanelToolbar.beforePrompt(window);
+    SvalToolbar.beforePrompt(window);
     Assert.equal(
       container().getAttribute("sval-reveal"),
       "shown",
@@ -586,7 +598,7 @@ add_task(async function a_prompt_slides_the_hidden_panel_in() {
     );
     Assert.ok(
       document
-        .getElementById(PANEL_TOOLBAR_ID)
+        .getElementById(TOOLBAR_ID)
         .checkVisibility({ visibilityProperty: true }),
       `${kind}: and the toolbar shows`
     );
@@ -636,7 +648,9 @@ function windowRowBoxes(root, toggle) {
   const lights = root
     .querySelector(".titlebar-buttonbox-container")
     .getBoundingClientRect();
-  const icon = toggle.querySelector(".toolbarbutton-icon");
+  const icon = toggle.querySelector(
+    ":scope > :is(.toolbarbutton-icon, .sval-corner-tile)"
+  );
   return {
     lights,
     lightsMiddle: lights.top + lights.height / 2,
@@ -650,6 +664,10 @@ async function panelHidden(hidden) {
     () => container().hasAttribute("sval-collapsed") === hidden,
     `the panel ${hidden ? "hiding" : "showing"}`
   );
+  await TestUtils.waitForCondition(
+    () => !container().hasAttribute("sval-moving"),
+    "the panel coming to rest"
+  );
   // A hidden panel stays lifted over the page.
   if (!hidden) {
     await TestUtils.waitForCondition(
@@ -659,59 +677,349 @@ async function panelHidden(hidden) {
   }
 }
 
-add_task(
-  async function the_hidden_panels_corner_keeps_the_window_row_in_place() {
-    await toolbarInPanel(true);
-    // The row moved off its own place, with its buttons further from the
-    // toggle: the corner follows the row as drawn.
-    const row = document.getElementById(SET_AREAS.window);
-    const buttons = row.querySelector(".titlebar-buttonbox-container");
-    row.style.paddingInlineStart = "19px";
-    buttons.style.marginInlineEnd = "23px";
-    atTaskEnd(() => {
-      row.style.removeProperty("padding-inline-start");
-      buttons.style.removeProperty("margin-inline-end");
-      if (container().hasAttribute("sval-collapsed")) {
-        SvalPanel.toggleVisible();
-      }
-    });
+add_task(async function the_hidden_panels_corner_stands_at_the_windows_edge() {
+  await toolbarInPanel(true);
+  atTaskEnd(async () => {
+    if (container().hasAttribute("sval-collapsed")) {
+      SvalPanel.toggleVisible();
+      await panelHidden(false);
+    }
+    await SvalPanel.placePanel("left");
+  });
+  // The name the panel's switcher shows, a new Workspace's included.
+  const name = document.querySelector(".sval-switcher-name").textContent;
+  for (const side of ["left", "right"]) {
+    await SvalPanel.placePanel(side);
     const shown = windowRowBoxes(
-      row,
+      setOf("window"),
       document.getElementById("sval-panel-button")
     );
     SvalPanel.toggleVisible();
     await panelHidden(true);
     const corner = document.getElementById("sval-panel-corner");
-    Assert.ok(corner.checkVisibility(), "the corner stands in for the panel");
+    Assert.ok(corner.checkVisibility(), `${side}: the corner stands in`);
+    const box = corner.getBoundingClientRect();
+    const edge = side === "left" ? box.left : window.innerWidth - box.right;
+    Assert.lessOrEqual(
+      Math.abs(edge - 8),
+      2,
+      `${side}: the corner stands 8px from the window's edge (${edge})`
+    );
     const toggle = document.getElementById("sval-panel-corner-button");
-    const hidden = windowRowBoxes(corner, toggle);
-    // Where the window's buttons end the row, the corner keeps them beside
-    // the toggle.
-    if (shown.lights.width && shown.lights.right <= shown.toggle.left) {
-      Assert.equal(
-        hidden.lights.left,
-        shown.lights.left,
-        "the window's buttons start where they did"
-      );
-      Assert.equal(
-        hidden.lightsMiddle,
-        shown.lightsMiddle,
-        "at the height they stood"
+    const tile = toggle.querySelector(".sval-corner-tile");
+    Assert.lessOrEqual(
+      Math.abs(
+        tile.getBoundingClientRect().top +
+          tile.getBoundingClientRect().height / 2 -
+          (shown.toggle.top + shown.toggle.height / 2)
+      ),
+      1,
+      `${side}: its toggle keeps the line the panel's toggle stood on`
+    );
+    Assert.equal(
+      toggle.querySelector(".sval-corner-name").textContent,
+      name,
+      `${side}: the toggle names the window's Workspace`
+    );
+    const acc = await accessibleOf(toggle);
+    Assert.ok(
+      acc.name.includes("Workspace Panel") && acc.name.includes(name),
+      `${side}: its accessible name says what it does and names the Workspace`
+    );
+    for (const el of corner.querySelectorAll(".sval-corner-pill > *")) {
+      if (!el.checkVisibility()) {
+        continue;
+      }
+      const r = el.getBoundingClientRect();
+      Assert.ok(
+        r.left >= box.left - 0.5 && r.right <= box.right + 0.5,
+        `${side}: ${el.id || el.className} stays inside the corner's pill`
       );
     }
-    for (const side of ["left", "top", "width", "height"]) {
-      Assert.equal(
-        hidden.toggle[side],
-        shown.toggle[side],
-        `the toggle's circle keeps its ${side}`
-      );
+    // It wears the switcher's shape and hover.
+    const switcher = document.querySelector(".sval-switcher");
+    const looks = () =>
+      [toggle, switcher].map(el => {
+        const style = getComputedStyle(el);
+        return [style.backgroundColor, style.borderTopLeftRadius];
+      });
+    for (const el of [toggle, switcher]) {
+      InspectorUtils.addPseudoClassLock(el, ":hover");
     }
-
-    toggle.doCommand();
+    const [hovered, switcherHovered] = looks();
+    for (const el of [toggle, switcher]) {
+      InspectorUtils.clearPseudoClassLocks(el);
+    }
+    Assert.deepEqual(
+      hovered,
+      switcherHovered,
+      `${side}: hovered, the toggle looks as the switcher does`
+    );
+    Assert.notDeepEqual(
+      looks()[0],
+      hovered,
+      `${side}: and changes when hovered`
+    );
+    toggle.click();
     await panelHidden(false);
-    Assert.ok(!corner.checkVisibility(), "the corner goes with the panel back");
+    Assert.ok(!corner.checkVisibility(), `${side}: the corner goes`);
   }
-);
+});
+
+/**
+ * The panel's and the page's slides, held halfway.
+ *
+ * @returns {Promise<Animation[]>}
+ */
+async function holdSlideHalfway() {
+  const tabbox = document.getElementById("tabbrowser-tabbox");
+  let moving = [];
+  await TestUtils.waitForCondition(() => {
+    // The page moves as what the tab box holds (`SvalSlide`, `push`).
+    moving = [
+      ...container().getAnimations(),
+      ...tabbox.getAnimations({ subtree: true }),
+    ];
+    return moving.some(a => a.transitionProperty === "transform");
+  }, "the slide starting");
+  for (const animation of moving) {
+    animation.pause();
+    animation.currentTime = animation.effect.getComputedTiming().duration / 2;
+  }
+  return moving;
+}
+
+/**
+ * The page's frame and the panel, as drawn, the panel without its gutter.
+ *
+ * @returns {{ page: DOMRect, panel: DOMRect }}
+ */
+function slideBoxes() {
+  const frame = gBrowser.selectedBrowser
+    .closest(".browserSidebarContainer")
+    .getBoundingClientRect();
+  // Beside a box on its right the page stands still and the content area's
+  // edge moves with the box (`SvalSlide`, `edge`), cutting the page there,
+  // and a lifted box with its gutter stands over the page.
+  const area = document
+    .getElementById("tabbrowser-tabbox")
+    .getBoundingClientRect();
+  const over = container().hasAttribute("sval-overlay")
+    ? container().getBoundingClientRect()
+    : null;
+  const right = container().getAttribute("sval-placement") === "right";
+  const left = Math.max(
+    frame.left,
+    area.left,
+    over && !right ? over.right : -Infinity
+  );
+  // A page at its old width shows its color past its edge, in the fill that
+  // stands for the rest of its viewport while it slides (`viewport`).
+  const fill = document.getElementById("sval-viewport-fill");
+  const drawnTo = fill?.checkVisibility()
+    ? Math.max(frame.right, fill.getBoundingClientRect().right)
+    : frame.right;
+  const page = new DOMRect(
+    left,
+    frame.top,
+    Math.min(drawnTo, area.right, over && right ? over.left : Infinity) - left,
+    frame.height
+  );
+  // A lifted panel's box takes in its gutter, on its side toward the page.
+  const lifted = container().hasAttribute("sval-overlay");
+  const gutter = lifted
+    ? parseFloat(container().style.getPropertyValue("--sval-slide-gutter"))
+    : 0;
+  const box = container().getBoundingClientRect();
+  const panel = new DOMRect(
+    box.left + (right ? gutter : 0),
+    box.top,
+    box.width - gutter,
+    box.height
+  );
+  return { page, panel };
+}
+
+add_task(async function a_slide_moves_the_panel_and_page_as_one() {
+  // Halfway through hiding and through showing, on either side, the page
+  // keeps its gap beside the panel, and neither the corner nor any window
+  // buttons show over the moving panel.
+  await toolbarInPanel(true);
+  atTaskEnd(async () => {
+    if (container().hasAttribute("sval-collapsed")) {
+      SvalPanel.toggleVisible();
+      await panelHidden(false);
+    }
+    await SvalPanel.placePanel("left");
+  });
+  const corner = document.getElementById("sval-panel-corner");
+  // The window buttons that ride the panel or stand in its corner. Where the
+  // window draws them in a toolbar of its own, as Windows does in the menu
+  // bar's, they stand still at the window's edge.
+  const lights = () =>
+    [
+      ...document.querySelectorAll(
+        ":is(#sval-panel-container, #sval-panel-corner) .titlebar-buttonbox-container"
+      ),
+    ].filter(el => el.checkVisibility({ visibilityProperty: true }));
+  for (const side of ["left", "right"]) {
+    await SvalPanel.placePanel(side);
+    const rest = slideBoxes();
+    const gapOf = ({ page, panel }) =>
+      side === "left" ? page.left - panel.right : panel.left - page.right;
+    const gap = gapOf(rest);
+    for (const hiding of [true, false]) {
+      const what = `${side}, ${hiding ? "hiding" : "showing"}`;
+      SvalPanel.toggleVisible();
+      const moving = await holdSlideHalfway();
+      const mid = slideBoxes();
+      Assert.lessOrEqual(
+        Math.abs(gapOf(mid) - gap),
+        1,
+        `${what}: the page keeps its gap beside the panel (${gapOf(mid)}, ${gap})`
+      );
+      const away =
+        side === "left"
+          ? rest.panel.left - mid.panel.left
+          : mid.panel.left - rest.panel.left;
+      Assert.ok(
+        away > 1 && away < rest.panel.width - 1,
+        `${what}: the panel stands part way out (${away})`
+      );
+      Assert.ok(!corner.checkVisibility(), `${what}: the corner waits`);
+      Assert.deepEqual(lights(), [], `${what}: no window buttons show`);
+      for (const animation of moving) {
+        animation.play();
+        animation.finish();
+      }
+      await panelHidden(hiding);
+      if (AppConstants.platform === "macosx") {
+        Assert.equal(
+          lights().length,
+          1,
+          `${what}: at rest, one box of window buttons shows`
+        );
+      }
+      Assert.equal(
+        corner.checkVisibility(),
+        hiding,
+        `${what}: the corner shows only with the panel out`
+      );
+    }
+  }
+});
+
+add_task(async function a_hidden_panel_changes_sides_at_once() {
+  // Moved to the other side while hidden, the panel's corner stands there at
+  // once, and the panel then slides in beside the page on that side.
+  await toolbarInPanel(true);
+  atTaskEnd(async () => {
+    if (container().hasAttribute("sval-collapsed")) {
+      SvalPanel.toggleVisible();
+      await panelHidden(false);
+    }
+    await SvalPanel.placePanel("left");
+  });
+  await SvalPanel.placePanel("left");
+  const shown = slideBoxes();
+  const gap = shown.page.left - shown.panel.right;
+  SvalPanel.toggleVisible();
+  await panelHidden(true);
+  await SvalPanel.placePanel("right");
+  Assert.ok(
+    !container()
+      .getAnimations()
+      .some(a => a.transitionProperty === "transform"),
+    "the panel does not slide to change sides"
+  );
+  const corner = document.getElementById("sval-panel-corner");
+  Assert.ok(corner.checkVisibility(), "the corner stays");
+  Assert.greater(
+    corner.getBoundingClientRect().left,
+    window.innerWidth / 2,
+    "on the right"
+  );
+  document.getElementById("sval-panel-corner-button").click();
+  const moving = await holdSlideHalfway();
+  const mid = slideBoxes();
+  Assert.lessOrEqual(
+    Math.abs(mid.panel.left - mid.page.right - gap),
+    1,
+    "the page keeps its gap beside the panel on its new side"
+  );
+  for (const animation of moving) {
+    animation.play();
+    animation.finish();
+  }
+  await panelHidden(false);
+});
+
+add_task(async function a_new_windows_corner_names_its_workspace() {
+  // A window that opens on a tree already loaded draws its switcher before
+  // its toolbar builds the hidden panel's corner, as a restart does.
+  await toolbarInPanel(true);
+  const win = await within(
+    BrowserTestUtils.openNewBrowserWindow(),
+    30_000,
+    "a new window opening"
+  );
+  atTaskEnd(() =>
+    within(BrowserTestUtils.closeWindow(win), 30_000, "the window closing")
+  );
+  await within(win.SvalPanel.started, 10_000, "the panel's startup");
+  await SvalToolbar.fitted(win);
+  const box = win.document.getElementById("sval-panel-container");
+  win.SvalPanel.toggleVisible();
+  await TestUtils.waitForCondition(
+    () =>
+      box.hasAttribute("sval-collapsed") && !box.hasAttribute("sval-moving"),
+    "the panel hidden"
+  );
+  const name = win.document.querySelector(".sval-switcher-name").textContent;
+  Assert.ok(name, "the switcher names the window's Workspace");
+  Assert.equal(
+    win.document.querySelector("#sval-panel-corner-button .sval-corner-name")
+      .textContent,
+    name,
+    "the hidden panel's toggle names it too"
+  );
+});
+
+add_task(async function a_long_workspace_name_ellipsises_in_the_corner() {
+  await toolbarInPanel(true);
+  const id = SvalWindowWorkspace.of(window).id;
+  const was = SvalPanel.nodes[id].content.name;
+  const rename = value =>
+    SvalPanel.engine.mutate({
+      kind: "rename",
+      id,
+      name: value,
+      now: Date.now(),
+    });
+  await rename(
+    "A Workspace with a name far too long for any corner of a window"
+  );
+  atTaskEnd(async () => {
+    await rename(was);
+    await SvalPanel.refresh();
+    if (container().hasAttribute("sval-collapsed")) {
+      SvalPanel.toggleVisible();
+      await panelHidden(false);
+    }
+  });
+  await SvalPanel.refresh();
+  SvalPanel.toggleVisible();
+  await panelHidden(true);
+  const label = document.querySelector(
+    "#sval-panel-corner-button > .sval-corner-name"
+  );
+  Assert.greater(label.scrollWidth, label.clientWidth, "the name is cut short");
+  Assert.equal(
+    getComputedStyle(label).textOverflow,
+    "ellipsis",
+    "with an ellipsis"
+  );
+});
 
 add_task(async function the_panels_toggle_keeps_the_keyboard_as_it_hides() {
   await toolbarInPanel(true);
@@ -720,19 +1028,14 @@ add_task(async function the_panels_toggle_keeps_the_keyboard_as_it_hides() {
       SvalPanel.toggleVisible();
     }
   });
-  const toolbar = document.getElementById(SET_AREAS.window);
-  Assert.equal(
-    toolbar.getAttribute("keyNav"),
-    "true",
-    "the panel's toolbar is in the toolbar keyboard navigation"
-  );
   const panelToggle = document.getElementById("sval-panel-button");
-  toolbar.querySelector(":scope > toolbartabstop").focus();
   Assert.equal(
-    document.activeElement,
-    panelToggle,
-    "its tab stop takes the keyboard to the toggle"
+    panelToggle.getAttribute("tabindex"),
+    "0",
+    "the toggle is its set's stop in the Tab order"
   );
+  panelToggle.focus({ focusVisible: true });
+  Assert.equal(document.activeElement, panelToggle, "the toggle takes focus");
 
   EventUtils.synthesizeKey(" ");
   await panelHidden(true);
@@ -746,11 +1049,6 @@ add_task(async function the_panels_toggle_keeps_the_keyboard_as_it_hides() {
     cornerToggle.getAttribute("aria-pressed"),
     "false",
     "and says the panel is hidden"
-  );
-  Assert.equal(
-    document.getElementById("sval-panel-corner").getAttribute("keyNav"),
-    "true",
-    "the corner is in the toolbar keyboard navigation too"
   );
 
   EventUtils.synthesizeKey(" ");
@@ -949,115 +1247,29 @@ add_task(async function an_extensions_pinned_button_stands_in_the_tools_set() {
   const widget = gUnifiedExtensions.browserActionFor(
     WebExtensionPolicy.getByID("pinned@sval.test")
   ).widget.id;
-  const tools = CustomizableUI.getWidgetIdsInArea(SET_AREAS.tools);
-  Assert.ok(tools.includes(widget), "it is placed in the tools set");
-  Assert.less(
-    tools.indexOf(widget),
-    tools.indexOf("unified-extensions-button"),
-    "before the extensions button"
-  );
   // The set widens for it once the layout measures it.
   const node = document.getElementById(widget);
+  Assert.ok(setOf("tools").contains(node), "it stands in the tools set");
+  Assert.less(
+    node.getBoundingClientRect().left,
+    document.getElementById(EXTENSIONS_BUTTON_ID).getBoundingClientRect().left,
+    "before the extensions button"
+  );
   await TestUtils.waitForCondition(
     () => node.checkVisibility(),
     "it shows in the set"
   );
   Assert.equal(
     node.getBoundingClientRect().width,
-    document.getElementById("unified-extensions-button").getBoundingClientRect()
-      .width,
-    "as one circle, as the extensions button is"
+    document.getElementById("sval-panel-button").getBoundingClientRect().width,
+    "as one circle, as the toolbar's buttons are"
   );
 
   await toolbarInPanel(false);
-  Assert.equal(
-    CustomizableUI.getPlacementOfWidget(widget)?.area,
-    CustomizableUI.AREA_NAVBAR,
-    "above the page it stands in the header"
+  Assert.ok(
+    document.getElementById("sval-toolbar-host").contains(node),
+    "above the page it stands in the row"
   );
-});
-
-add_task(async function a_set_brings_back_only_its_own_buttons() {
-  await toolbarInPanel(true);
-  SvalPanel._setPanelWidth(192);
-  atTaskEnd(() => SvalPanel._setPanelWidth(null));
-  const widgets = [];
-  for (let i = 1; i <= 6; i++) {
-    const extension = ExtensionTestUtils.loadExtension({
-      manifest: {
-        browser_specific_settings: { gecko: { id: `own${i}@sval.test` } },
-        browser_action: {
-          default_area: "menupanel",
-          default_title: `Own ${i}`,
-        },
-      },
-      useAddonManager: "temporary",
-    });
-    await extension.startup();
-    atTaskEnd(() => extension.unload());
-    widgets.push(
-      gUnifiedExtensions.browserActionFor(
-        WebExtensionPolicy.getByID(`own${i}@sval.test`)
-      ).widget.id
-    );
-  }
-  // Pinned into the column, where every button that may leave has left, each
-  // lands in the list the sets share.
-  SvalPanel._setPanelWidth(48);
-  await TestUtils.waitForCondition(
-    () =>
-      document.getElementById(PANEL_TOOLBAR_ID).hasAttribute("sval-column") &&
-      document.getElementById("home-button").hasAttribute("overflowedItem"),
-    "the column's buttons in the list"
-  );
-  for (const id of widgets) {
-    CustomizableUI.addWidgetToArea(id, SET_AREAS.tools, 1);
-  }
-  await TestUtils.waitForCondition(
-    () =>
-      widgets.some(id =>
-        document.getElementById(id).hasAttribute("overflowedItem")
-      ),
-    "a pinned button in the shared list"
-  );
-  // Room again: each set brings back what left it.
-  SvalPanel._setPanelWidth(279);
-  await TestUtils.waitForCondition(
-    () =>
-      !document.getElementById(PANEL_TOOLBAR_ID).hasAttribute("sval-column"),
-    "the rows back"
-  );
-  // Each pinned button back in the tools set, and Home in Navigation.
-  await within(
-    TestUtils.waitForCondition(
-      () =>
-        !document
-          .getElementById("home-button")
-          .hasAttribute("overflowedItem") &&
-        widgets.every(
-          id =>
-            document.getElementById(id).closest(".sval-set")?.id ===
-            SET_AREAS.tools
-        )
-    ),
-    10_000,
-    "every button back in its own set"
-  );
-  for (const set of document.querySelectorAll(
-    `#${PANEL_TOOLBAR_ID} > .sval-set`
-  )) {
-    if (!Object.values(SET_AREAS).includes(set.id)) {
-      continue;
-    }
-    const placed = CustomizableUI.getWidgetIdsInArea(set.id);
-    for (const node of set.querySelector(":scope > .sval-set-target")
-      .children) {
-      Assert.ok(
-        !node.id || placed.includes(node.id),
-        `${node.id} stands in ${set.dataset.set} only if placed there`
-      );
-    }
-  }
 });
 
 /**
@@ -1105,9 +1317,7 @@ add_task(async function a_lone_buttons_menu_grows_from_its_whole_pill() {
       atTaskEnd(() => SvalPanel._setPanelWidth(null));
       await TestUtils.waitForCondition(
         () =>
-          document
-            .getElementById(PANEL_TOOLBAR_ID)
-            .hasAttribute("sval-column") ===
+          document.getElementById(TOOLBAR_ID).hasAttribute("sval-column") ===
           (width === 48),
         `the panel's ${name}`
       );

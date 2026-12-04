@@ -2,80 +2,165 @@
  * Copyright 2026 Ellm Tree, Inc. */
 
 /*
- * The toolbar's sets (`SvalPanelToolbar`), which hold the header's widgets
- * while the toolbar is in the Workspace panel (`SvalHeader.arrange`): each
- * set is a toolbar area that draws one pill, and its widgets draw none of
- * their own (`sval-header.css` paints its pills in `#nav-bar` alone). The
- * sets stand in `#sval-panel-toolbar` at the panel's top, in their order,
- * and the records' set in its footer. `SvalToolbarLayout` decides the rows:
- * a break ends a row where it carries `sval-row-end`, and the toolbar
+ * Sval's toolbar (`SvalToolbar`): its controls, each a 28px circle, in
+ * pills, one pill per set. The sets stand in `#sval-toolbar`, in the row
+ * above the page (`#sval-toolbar-host`) or at the Workspace panel's top,
+ * with the records' set in its footer. In the row, Navigation, the address,
+ * the site controls and the page's buttons are one pill
+ * (`#sval-header-pill`). In the panel, `SvalToolbarLayout` decides the
+ * rows: a break ends a row where it carries `sval-row-end`, and the toolbar
  * carries the column, the joined pill and the Launcher key as attributes
- * (panel toolbar widths spec, §3 and §4). In a Peek or a page's popup the
- * sets stand side by side in the header row.
+ * (panel toolbar widths spec, §3 and §4).
+ *
+ * The controls are Sval's (`.sval-control`), and the toolbar holds no
+ * Firefox toolbar of its own but `#nav-bar`, which holds the pinned
+ * extension buttons and the extensions button in the Tools set.
  */
 /* stylelint-disable stylelint-plugin-mozilla/use-design-tokens */
 
-/* ---------------------------------------------------------------- areas */
+/* ---------------------------------------------------------------- controls */
 
-/* The areas hold nothing while the toolbar is above the page, and
-   `#nav-bar` holds only what Firefox keeps there while it is in the panel. */
-:root:not([sval-toolbar-in-panel]) :is(#sval-toolbar-host, #sval-panel-toolbar, #sval-panel-records),
-:root[sval-toolbar-in-panel] #nav-bar {
-  visibility: collapse;
+/* A control is its 16px icon in a 28px circle, which washes on hover and
+   press and takes the focus ring. Firefox's extension buttons in
+   `#nav-bar` take the same look. */
+.sval-control,
+#nav-bar :is(.toolbarbutton-1, .unified-extensions-item-action-button) {
+  appearance: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  justify-content: center;
+  align-items: center;
+  color: inherit;
+  -moz-context-properties: fill, fill-opacity;
+  fill: currentColor;
+  fill-opacity: 1;
 }
 
-/* ---------------------------------------------------------------- header row */
+:is(toolbarbutton.sval-control, #nav-bar :is(.toolbarbutton-1, .unified-extensions-item-action-button)) > :is(.toolbarbutton-icon, .toolbarbutton-badge-stack) {
+  box-sizing: border-box;
+  width: 28px;
+  height: 28px;
+  padding: 6px;
+  margin: 0;
+  border-radius: 999px;
+  transition: background-color 160ms var(--sval-ease);
+}
 
-/* In a Peek or a popup, the sets make the header row as `#nav-bar` draws
-   it (`sval-header.css`): Navigation, the address and the page's buttons
-   in one pill (`#sval-header-pill`), its clusters inside it. With no
-   panel there is no » to fold into, so each set shows every item. */
+/* An image clips what it draws to its content box, rounded by what its
+   border radius leaves inside its padding (`image` in `xul.css`), which
+   draws a 16px glyph in a round wash inside a 16px circle and cuts its
+   corners. The wash's own circle clips it instead, as it does for Firefox's
+   toolbar buttons (`toolbarbuttons.css`). */
+:is(#sval-toolbar, #sval-toolbar-records, #sval-overflow-list, #sval-panel-corner) :is(.toolbarbutton-icon, .urlbar-icon) {
+  overflow-clip-margin: padding-box;
+}
+
+/* The toolbar names a control by its tooltip and its accessible name; its
+   label shows only in », as a menu's row does. */
+#sval-toolbar,
+#sval-toolbar-records,
+#nav-bar {
+  :is(toolbarbutton.sval-control, .toolbarbutton-1, .unified-extensions-item-action-button) > .toolbarbutton-text {
+    display: none;
+  }
+}
+
+:is(toolbarbutton.sval-control, #nav-bar :is(.toolbarbutton-1, .unified-extensions-item-action-button)):not([disabled], [aria-disabled="true"]) {
+  &:hover > :is(.toolbarbutton-icon, .toolbarbutton-badge-stack) {
+    background-color: var(--sval-wash);
+  }
+
+  &:is(:hover:active, [open], [checked]) > :is(.toolbarbutton-icon, .toolbarbutton-badge-stack) {
+    background-color: var(--sval-wash-strong);
+  }
+}
+
+:is(toolbarbutton.sval-control, #nav-bar :is(.toolbarbutton-1, .unified-extensions-item-action-button)):focus-visible {
+  outline: none;
+
+  > :is(.toolbarbutton-icon, .toolbarbutton-badge-stack) {
+    outline: 2px solid var(--sval-focus);
+    outline-offset: -2px;
+  }
+}
+
+/* A disabled control dims its icon only, and one that can't be used but
+   stays focusable, so its description can say why, never looks
+   pressable. */
+.sval-control:is([disabled], [aria-disabled="true"]) {
+  fill-opacity: 0.45;
+}
+
+/* A toggle is on while what it shows does, which `aria-pressed` carries
+   (header signals spec §1), in the pressed look: the header's ink as a
+   chip, the glyph in the header's colour. The JavaScript button says on
+   or off with its glyph alone. */
+:is(#sval-panel-button, #sval-panel-corner-button, #sval-history-button, #sval-remove-button, #sval-snip-button, #sval-colorshift-button)[aria-pressed="true"],
+#reader-mode-button[readeractive] {
+  > .toolbarbutton-icon {
+    background-color: var(--sval-on-bg);
+    fill: var(--sval-on-ink);
+  }
+
+  &:hover > .toolbarbutton-icon {
+    background-color: var(--sval-on-hover);
+  }
+}
+
+/* ---------------------------------------------------------------- row */
+
+/* The row above the page. The window's buttons stand in it, before the
+   panel toggle on macOS and under a GTK layout that puts them first
+   (Firefox's `browser.css`), and at its end elsewhere. Its empty stretches
+   drag the window, as a titlebar's do. */
 #sval-toolbar-host {
-  --toolbarbutton-padding-inner: 6px;
   flex: 1;
   align-items: center;
   min-height: calc(var(--sval-header-h) + 6px);
   padding-block: 3px;
-  padding-inline: 8px;
+  /* Its sets stand 2px inside the page's frame below. */
+  padding-inline: calc(var(--sval-window-margin) + 2px);
+  color: var(--toolbar-text-color);
+  -moz-window-dragging: drag;
+
+  &[hidden] {
+    display: none;
+  }
 }
 
-#sval-toolbar-host > #sval-panel-toolbar {
+#sval-toolbar-host > #sval-toolbar {
   flex: 1;
   flex-direction: row;
   align-items: center;
-  gap: 6px;
+  gap: var(--sval-set-gap);
   min-width: 0;
+  /* What it can't fit leaves for » (`SvalToolbar.fitRow`), which reads
+     this box's overflow. The clip reaches 4px past the pills above and
+     below them, where their shadows fall, and the row's height is as it
+     was. */
+  overflow: hidden;
+  padding-block: 4px;
+  margin-block: -4px;
 
-  > .sval-set:is([data-set="shield"], [data-set="overflow"]),
-  > .sval-set[data-set="window"] > .sval-set-target {
+  > .sval-set:is([data-set="shield"], [data-set="overflow"][sval-empty]) {
     display: none;
   }
 
-  /* A set is a toolbar, which paints the toolbar's fill
-     (`.browser-toolbar`); the row's pills are the only fills in it. */
-  .sval-set {
-    background: none;
-  }
-
-  /* `#nav-bar` opens on its `toolbartabstop`, which takes one of the row's
-     gaps; this stands for it, so each part stands where it does there. */
-  &::before {
-    content: "";
-  }
-
-  /* The window's buttons stand where they stand in `#nav-bar`: before its
-     tab stop on macOS and under a GTK layout that puts them first
-     (Firefox's `browser.css`), and at the row's end elsewhere. */
   > .sval-set[data-set="window"] {
     order: -1;
   }
 
-  /* The row shows the window's buttons where `#nav-bar` would
-     (`.titlebar-buttonbox-container`, `browser-shared.css`): never under
+  /* The row shows the window's buttons where a titlebar would: never under
      the system's titlebar, nor below a menu bar that stays shown, which
-     holds them. Hidden, the set takes no gap. */
-  :root:not([customtitlebar], [inFullscreen]) & > .sval-set[data-set="window"],
-  :root:not([chromehidden~="menubar"], [inFullscreen]) #toolbar-menubar:not([autohide], [collapsed]) ~ #sval-toolbar-host > & > .sval-set[data-set="window"] {
+     holds them. */
+  :root:not([customtitlebar], [inFullscreen]) & > .sval-set[data-set="window"] > .titlebar-buttonbox-container,
+  :root:not([chromehidden~="menubar"], [inFullscreen])
+    #toolbar-menubar:not([autohide], [collapsed])
+    ~ #sval-toolbar-host
+    > &
+    > .sval-set[data-set="window"]
+    > .titlebar-buttonbox-container {
     display: none;
   }
 
@@ -87,35 +172,52 @@
 
   @media not (-moz-platform: macos) {
     @media not (-moz-gtk-csd-reversed-placement) {
-      > .sval-set[data-set="window"] {
+      > .sval-set[data-set="window"] > .titlebar-buttonbox-container {
         order: 1;
+        margin-inline-start: 8px;
       }
     }
   }
 
-  /* Battery Saver's set holds its button alone, which shows only while
-     Battery Saver is on (`SvalBatterySaver`). */
-  > .sval-set[data-set="battery"]:not(:has(> .sval-set-target > :not([hidden]))) {
+  /* The split button's set and Battery Saver's each hold their button
+     alone, which shows only while the tab is in a split, or Battery Saver
+     is on (`SvalBatterySaver`). */
+  > .sval-set:is([data-set="split"], [data-set="battery"]):not(:has(> .sval-set-target > :not([hidden], [sval-left]))) {
     display: none;
   }
 
-  /* Sets outside the pill each draw one, as the header's clusters do. */
-  > .sval-set:is([data-set="battery"], [data-set="tools"], [data-set="records"]) > .sval-set-target {
+  /* The sets beside the one pill are the header's clusters: their circles
+     in a 36px pill, sharing the centre of its rounded ends. */
+  > .sval-set:is([data-set="window"], [data-set="split"], [data-set="battery"], [data-set="tools"], [data-set="records"], [data-set="overflow"])
+    > .sval-set-target,
+  > #sval-toolbar-records > .sval-set-target {
     height: var(--sval-control-h);
     box-sizing: border-box;
     padding: 0 3px;
-    border: 1px solid var(--sval-pill-border);
+    border: 1px solid var(--sval-cluster-border);
     border-radius: 999px;
-    background-color: var(--sval-pill-bg);
-    box-shadow: var(--sval-pill-shadow);
+    background-color: var(--sval-cluster-bg);
+    box-shadow: var(--sval-cluster-shadow);
+  }
+
+  /* The records' set shows while any of its controls does. */
+  > #sval-toolbar-records:not(:has(> .sval-set-target > :not([hidden], [sval-left]))) {
+    display: none;
   }
 }
 
-/* The one pill. Back's circle shares the centre of its rounded start, and
-   the page's cluster ends 2px inside its border, as in `#nav-bar`. */
+/* The one pill: Navigation docked at its start, the address, then the site
+   controls and the page's buttons, each a cluster inside it. Back's circle
+   shares the centre of its rounded start, and the page's cluster ends 2px
+   inside its border. It stands in the middle of the row, no wider than
+   `--sval-pill-max`. */
 #sval-header-pill {
-  flex: 1;
+  /* The address is the part that gives way; once it is at its narrowest,
+     the row's controls leave for » (`SvalToolbar.fitRow`). */
+  flex: 1 1 auto;
   min-width: 0;
+  max-width: var(--sval-pill-max);
+  margin-inline: auto;
   align-items: center;
   height: var(--sval-control-h);
   box-sizing: border-box;
@@ -131,9 +233,11 @@
     border-color: var(--sval-focus);
   }
 
+  /* Its focus ring sits inside its edge, as a control's sits inside its
+     circle, so the row's gap stays clear beside it. */
   &:has(#urlbar[focused]:not([breakout-extend])) {
     outline: 2px solid var(--sval-focus);
-    outline-offset: 2px;
+    outline-offset: -2px;
   }
 
   > .sval-set {
@@ -159,8 +263,10 @@
     }
   }
 
+  /* The address takes the rest of the pill, down to its narrowest, which
+     the window's minimum width holds (`sval-header.css`). */
   > .sval-set[data-set="address"] {
-    flex: 1;
+    flex: 1 1 auto;
     min-width: 0;
 
     > .sval-set-target {
@@ -169,20 +275,15 @@
     }
 
     > .sval-set-target > #urlbar-container {
-      flex: 1 1 auto !important;
+      flex: 1 1 auto;
       max-width: none;
-      padding-inline: 0 !important;
-    }
-
-    /* The pill is drawn whole around the sets. */
-    > .sval-set-target > #urlbar-container::before {
-      display: none;
+      padding-inline: 0;
     }
   }
 
-  /* The site controls and the page's buttons are each one cluster, as in
-     `#nav-bar`: the site's 8px after the field, the page's behind a
-     1×18px divider 4px from each side. */
+  /* The site controls and the page's buttons are each one cluster: the
+     site's 8px after the field, the page's behind a 1×18px divider with
+     `--sval-divider-gap` on each side. */
   > .sval-set:is([data-set="site"], [data-set="page"]) > .sval-set-target {
     height: 30px;
     box-sizing: border-box;
@@ -198,49 +299,206 @@
 
   > .sval-set[data-set="page"] {
     position: relative;
-    margin-inline-start: 9px;
+    margin-inline-start: calc(2 * var(--sval-divider-gap) + 1px);
 
     &::before {
       content: "";
       position: absolute;
-      inset-inline-start: -5px;
+      inset-inline-start: calc(-1 * var(--sval-divider-gap) - 1px);
       inset-block: 9px;
       width: 1px;
       background-color: var(--sval-pill-border);
     }
   }
 
-  > .sval-set:is([data-set="site"], [data-set="page"]):not(:has(> .sval-set-target > :not([hidden]))) {
+  > .sval-set:is([data-set="site"], [data-set="page"]):not(:has(> .sval-set-target > :not([hidden], [sval-left]))) {
     display: none;
   }
+}
+
+/* ---------------------------------------------------------------- tools */
+
+/* `#nav-bar` stands at the Tools set's end and draws nothing of a toolbar
+   of its own: its pinned extension buttons are circles of the set's pill,
+   behind a 1×18px divider before the extensions button. In the row it
+   gives up room before the address does, so a pinned button leaves for
+   the extensions panel first (`SvalToolbar.fitRow`). */
+#nav-bar {
+  flex: 0 1 auto;
+  /* The extensions button's circle. */
+  min-width: 28px;
+  min-height: 0;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  -moz-window-dragging: no-drag;
+
+  > :is(.titlebar-buttonbox-container, #nav-bar-overflow-button, .content-analysis-indicator) {
+    display: none;
+  }
+
+  #nav-bar-customization-target {
+    flex: 0 1 auto;
+    min-width: 0;
+    align-items: center;
+    gap: 0;
+  }
+
+  .unified-extensions-item {
+    margin: 0;
+    padding: 0;
+  }
+
+  /* Firefox pads the toolbar's first button from the window's edge
+     (`toolbarbuttons.css`); here the set's pill does. */
+  #nav-bar-customization-target > :is(toolbarbutton, toolbaritem):first-child {
+    padding-inline-start: 0;
+  }
+
+  /* CustomizableUI puts a newly pinned button at the end of `#nav-bar`'s
+     placements; the extensions button ends the pill wherever it is in
+     them. */
+  #unified-extensions-button {
+    order: 1;
+  }
+
+  /* The divider before the extensions button, while a pinned button
+     shows, with the address pill's room on each side of it. */
+  #nav-bar-customization-target:has(> .unified-extensions-item:not([sval-workspace-hidden])) > #unified-extensions-button {
+    padding-inline-start: calc(2 * var(--sval-divider-gap) + 1px);
+    background-image: linear-gradient(var(--sval-cluster-border), var(--sval-cluster-border));
+    background-size: 1px 18px;
+    background-position: left var(--sval-divider-gap) center;
+    background-repeat: no-repeat;
+
+    &:-moz-locale-dir(rtl) {
+      background-position: right var(--sval-divider-gap) center;
+    }
+  }
+}
+
+/* Firefox shows Document Picture-in-Picture's way back to its tab only in
+   that window (`toolbarbuttons.css`). */
+#document-pip-return-to-opener-button {
+  @media (display-mode: picture-in-picture) {
+    :root:not([disallowReturnToOpener]) #nav-bar > & {
+      display: flex;
+    }
+  }
+}
+
+/* In the row, Tools gives up room only once the pill is at its narrowest:
+   its share of the shrinking is next to none until the pill can give no
+   more. `#nav-bar` then sends pinned buttons to the extensions panel. */
+#sval-toolbar-host > #sval-toolbar > .sval-set[data-set="tools"] {
+  flex: 0 0.001 auto;
+  min-width: 0;
+
+  > .sval-set-target {
+    flex: 0 1 auto;
+    min-width: 0;
+  }
+}
+
+/* ---------------------------------------------------------------- » */
+
+#sval-overflow-button {
+  list-style-image: var(--sval-icon-overflow);
+}
+
+/* In the row, » closes the last pill before it, the records' while any of
+   them shows, else the extensions'. */
+#sval-toolbar-host > #sval-toolbar:has(> .sval-set[data-set="overflow"]:not([sval-empty])) {
+  > .sval-set[data-set="overflow"] {
+    margin-inline-start: calc(-1 * var(--sval-set-gap));
+
+    > .sval-set-target {
+      border-inline-start: 0;
+      border-start-start-radius: 0;
+      border-end-start-radius: 0;
+      padding-inline-start: 0;
+    }
+  }
+
+  > #sval-toolbar-records:has(> .sval-set-target > :not([hidden], [sval-left])) > .sval-set-target,
+  &:not(:has(> #sval-toolbar-records > .sval-set-target > :not([hidden], [sval-left]))) > .sval-set[data-set="tools"] > .sval-set-target {
+    border-inline-end: 0;
+    border-start-end-radius: 0;
+    border-end-end-radius: 0;
+  }
+}
+
+/* A control in », with its label, as a row of Sval's menus
+   (`sval-menu.css`). */
+#sval-overflow-list > .sval-control {
+  justify-content: flex-start;
+  gap: 8px;
+  min-height: 32px;
+  padding: 2px 8px 2px 2px;
+  border-radius: 8px;
+
+  > .toolbarbutton-text {
+    display: flex;
+    margin: 0;
+    padding: 0;
+    text-align: start;
+  }
+
+  &:hover {
+    background-color: var(--sval-wash);
+
+    > .toolbarbutton-icon {
+      background-color: transparent;
+    }
+  }
+}
+
+/* A control Firefox names by Fluent, which takes away any label it does
+   not give (the reader and translate buttons), shows its name for » as its
+   row's words (`SvalToolbar`, `sval-name`). */
+#sval-overflow-list > .sval-control[sval-name]:is(:not([label]), [label=""]) {
+  > .toolbarbutton-text {
+    display: none;
+  }
+
+  &::after {
+    content: attr(sval-name);
+  }
+}
+
+/* A site control reached from the site menu shows nowhere else. */
+.sval-control[sval-left="hidden"] {
+  display: none;
 }
 
 /* The header row is gone: nothing above the page but the window's own
    menu bar where the system draws one in the window. */
 :root[sval-toolbar-in-panel]
-  #navigator-toolbox:has(+ #browser > #sval-panel-container > #sval-panel-toolbar):not(
-    :has(> :not([hidden], [collapsed="true"], [autohide="true"], #nav-bar))
+  #navigator-toolbox:has(+ #browser > #sval-panel-container > #sval-toolbar):not(
+    :has(> :not([hidden], [collapsed="true"], [autohide="true"], #sval-toolbar-parts))
   ) {
   visibility: collapse;
 }
 
-/* With no row above it, the page keeps the gap it keeps at its sides and
-   foot from the window's top edge (`sval-header.css`, page frame), and the
-   sidebar beside it starts level with the page. */
-:root[sval-toolbar-in-panel] #browser:has(> #sval-panel-container > #sval-panel-toolbar) {
+/* With no row above it, the page keeps the window's margin at its top as
+   at its sides and foot (`sval-header.css`, page frame), and the sidebar
+   beside it starts level with the page. */
+:root[sval-toolbar-in-panel] #browser:has(> #sval-panel-container > #sval-toolbar) {
   > #tabbrowser-tabbox {
-    --sval-frame-top: 6px;
+    --sval-frame-top: var(--sval-window-margin);
   }
 
   > #sidebar-box {
-    padding-block-start: 6px;
+    padding-block-start: var(--sval-window-margin);
   }
 }
 
 /* The toolbar stands above `.sval-panel`, which paints the panel's fill, so
    the box paints it too while it is lifted over the page
    (`sval-header.css`, panel slide and panel reveal). */
-:root[sval-toolbar-in-panel] #sval-panel-container[sval-overlay]:has(> #sval-panel-toolbar) {
+:root[sval-toolbar-in-panel] #sval-panel-container[sval-overlay]:has(> #sval-toolbar) {
   background: var(--sidebar-background-color);
 }
 
@@ -248,7 +506,7 @@
 
 /* Where the window row's pills stand, from the window's top and the panel's
    outer edge. The hidden panel's corner takes its place from the row as
-   drawn (`SvalPanelToolbar.placeCorner`). */
+   drawn (`SvalToolbar.placeCorner`). */
 #browser {
   --sval-window-row-top: 12px;
   --sval-window-row-start: 12px;
@@ -260,14 +518,13 @@
    the layout places so that every row fits (`SvalToolbarLayout`): the box
    never wraps on its own. Rows are 6px apart through the sets' own 3px
    margins, so a break's empty line adds nothing. */
-#sval-panel-container > #sval-panel-toolbar {
-  --toolbarbutton-padding-inner: 6px;
+#sval-panel-container > #sval-toolbar {
   flex: none;
   flex-direction: row;
   flex-wrap: wrap;
   align-items: center;
   align-content: flex-start;
-  column-gap: 6px;
+  column-gap: var(--sval-set-gap);
   row-gap: 0;
   position: relative;
   /* The address pill's outline is drawn behind its field
@@ -278,7 +535,7 @@
   contain: inline-size;
   min-width: 0;
   padding-block: calc(var(--sval-window-row-top) - 3px) 5px;
-  border-bottom: var(--border-width) solid var(--sval-hairline, rgb(var(--sval-palette-wash-dark) / 0.1)) !important;
+  border-bottom: var(--border-width) solid var(--sval-hairline, rgb(var(--sval-palette-wash-dark) / 0.1));
   -moz-window-dragging: drag;
 
   > .sval-set {
@@ -290,7 +547,7 @@
   display: none;
 }
 
-#sval-panel-container > #sval-panel-toolbar > .sval-set-break[sval-row-end] {
+#sval-panel-container > #sval-toolbar > .sval-set-break[sval-row-end] {
   display: block;
   flex: 0 0 100%;
   height: 0;
@@ -299,33 +556,31 @@
 /* ---------------------------------------------------------------- sets */
 
 /* A set is a box the layout sizes, and the pill it draws: the box takes the
-   room its row gives it, which is the room `OverflowableToolbar` counts,
-   and the pill, its target, hugs the circles it shows. */
+   room its row gives it, which is the room its controls fit
+   (`SvalToolbar.fitPanel`), and the pill, its target, hugs the circles it
+   shows. */
 .sval-set {
-  /* A 16px icon in a 28px circle, as in the header row, wherever the set
-     stands: the footer's records too. */
-  --toolbarbutton-padding-inner: 6px;
   flex: none;
   align-items: center;
   min-width: 0;
   min-height: 0;
   -moz-window-dragging: no-drag;
 
-  /* A set that gives items up shrinks from its width with all of them
-     (`SvalPanelToolbar.draw`) to what its row has, and its items leave as
+  /* A set that gives controls up shrinks from its width with all of them
+     (`SvalToolbar.draw`) to what its row has, and its controls leave as
      its rules say (spec §2). Until the layout gives it that width, it keeps
      the width of what it shows, so nothing leaves as a window opens. */
-  &[overfloworder][sval-sized] {
+  &[sval-sized] {
     flex: 0 1 auto;
   }
 }
 
 /* The pill: 28px circles inside a 36px pill, each sharing the centre of
    the pill's rounded end through the 1px border and 3px padding, as the
-   header's clusters are (`sval-header.css`). » and Privacy and Security on
-   its own hold their button with no target. */
+   header's clusters are (`sval-header.css`). Privacy and Security on its
+   own holds its button with no target. */
 :where(#sval-panel-container) .sval-set > .sval-set-target,
-:where(#sval-panel-container) .sval-set:is([data-set="overflow"], [data-set="shield"]) {
+:where(#sval-panel-container) .sval-set[data-set="shield"] {
   flex: none;
   min-width: 0;
   align-items: center;
@@ -339,15 +594,7 @@
   box-shadow: var(--sval-cluster-shadow);
 }
 
-/* The pill's padding spaces its circles; a button keeps none of the
-   toolbar's own. */
-.sval-set > .sval-set-target > :is(.toolbarbutton-1, .unified-extensions-item),
-.sval-set > .sval-set-target > .unified-extensions-item > .unified-extensions-item-row-wrapper > .unified-extensions-item-action-button {
-  margin: 0 !important;
-  padding: 0 !important;
-}
-
-/* A set with nothing to show takes no room (`SvalPanelToolbar.draw`), and
+/* A set with nothing to show takes no room (`SvalToolbar.draw`), and
    the private badge outside a private window (`sval-header.css`). */
 :root:not([privatebrowsingmode="temporary"]) .sval-set[data-set="badge"],
 .sval-set[sval-empty] {
@@ -365,16 +612,8 @@
   box-shadow: none;
 }
 
-/* » shows while the sets have folded anything into its list (spec §2). */
-#sval-panel-toolbar:not([sval-folded]) > .sval-set[data-set="overflow"] {
-  display: none;
-}
-
-#sval-panel-overflow-button {
-  list-style-image: var(--sval-icon-more);
-  margin: 0 !important;
-  padding: 0 !important;
-}
+/* » shows while a set has sent anything to its list (spec §2,
+   `SvalToolbar.drawOverflow`). */
 
 /* ---------------------------------------------------------------- window row */
 
@@ -404,7 +643,7 @@
 
 /* A window row too narrow for both puts the toggle under the window's
    buttons, each where the row starts them (`SvalToolbarLayout`). */
-#sval-panel-toolbar[sval-window-wrapped] > .sval-set[data-set="window"] {
+#sval-toolbar[sval-window-wrapped] > .sval-set[data-set="window"] {
   flex: 1 1 100%;
   flex-wrap: wrap;
   row-gap: 6px;
@@ -424,7 +663,7 @@
 }
 
 /* Navigation ends the window row while it stands there. */
-#sval-panel-container > #sval-panel-toolbar:not([sval-column]) > .sval-set-break:not([sval-row-end]) + .sval-set[data-set="nav"] {
+#sval-panel-container > #sval-toolbar:not([sval-column]) > .sval-set-break:not([sval-row-end]) + .sval-set[data-set="nav"] {
   margin-inline-start: auto;
 }
 
@@ -433,7 +672,7 @@
 /* The address takes its row's whole width. It docks nothing (its site
    controls sit inside its pill in the header row too), so its outline reaches
    only past the shield.
-   `SvalPanelToolbar` reads its narrowest width from here. */
+   `SvalToolbar` reads its narrowest width from here. */
 :where(#sval-panel-container) .sval-set[data-set="address"] {
   --sval-address-min-w: 64px;
   --sval-dock-w: 4px;
@@ -442,14 +681,14 @@
   height: auto;
 
   > .sval-set-target > #urlbar-container {
-    flex: 1 1 0 !important;
+    flex: 1 1 0;
     min-width: 0;
     max-width: none;
-    margin-inline-start: 4px !important;
+    margin-inline-start: 4px;
     /* The field takes the container's whole width as it breaks out of the
        row (`UrlbarInput`'s `--urlbar-width`), so the container keeps none
        of it for padding. */
-    padding-inline: 0 !important;
+    padding-inline: 0;
   }
 
   /* The pill's end glyph, the search's switch, stands as far in from its
@@ -476,12 +715,12 @@
   visibility: visible;
 }
 
-#sval-panel-container > #sval-panel-toolbar[sval-no-key] :is(#sval-urlbar-key, #sval-launcher-key) {
+#sval-panel-container > #sval-toolbar[sval-no-key] :is(#sval-urlbar-key, #sval-launcher-key) {
   display: none;
 }
 
-/* A click on the field floats the Launcher (`SvalPanelToolbar`). */
-#sval-panel-container > #sval-panel-toolbar #urlbar:not([focused]) .urlbar-input {
+/* A click on the field floats the Launcher (`SvalToolbar`). */
+#sval-panel-container > #sval-toolbar #urlbar:not([focused]) .urlbar-input {
   cursor: text;
 }
 
@@ -491,7 +730,7 @@
    facing ends square off and their borders there clear, the gap between
    them closes, and a 1×18px divider stands on the seam. Neither pill's box
    changes size, so what the layout measured for each still holds. */
-#sval-panel-toolbar[sval-joined] {
+#sval-toolbar[sval-joined] {
   > .sval-set[data-set="site"] > .sval-set-target {
     border-inline-end-color: transparent;
     border-start-end-radius: 0;
@@ -499,7 +738,7 @@
   }
 
   > .sval-set[data-set="page"] {
-    margin-inline-start: -6px;
+    margin-inline-start: calc(-1 * var(--sval-set-gap));
   }
 
   > .sval-set[data-set="page"] > .sval-set-target {
@@ -523,7 +762,7 @@
 /* The narrowest panel is one column of circles, footer included (spec §4).
    They start 3px into the panel's content at either side, so a 36px circle
    stands in its middle and every set shares its start edge. */
-#sval-panel-container > #sval-panel-toolbar[sval-column] {
+#sval-panel-container > #sval-toolbar[sval-column] {
   flex-direction: column;
   flex-wrap: nowrap;
   align-items: flex-start;
@@ -566,7 +805,7 @@
 
   /* The address is one circle: the site's icon, which opens the Launcher.
      Privacy and Security stands in its own circle above it
-     (`SvalPanelToolbar.placeShield`). */
+     (`SvalToolbar.placeShield`). */
   > .sval-set[data-set="address"] {
     --sval-dock-w: 0px;
     flex: none;
@@ -585,11 +824,11 @@
 
     /* A circle: as tall as it is wide, its field centred in it. */
     > .sval-set-target > #urlbar-container {
-      flex: none !important;
+      flex: none;
       width: 36px;
       height: 36px;
-      margin-inline: 0 !important;
-      padding-block: 2px !important;
+      margin-inline: 0;
+      padding-block: 2px;
     }
 
     /* The circle is the Launcher's glass alone, which a click floats the
@@ -637,7 +876,7 @@
 
   /* A pill that holds its button with no target stands it in its middle,
      as a target's padding does. */
-  > .sval-set:is([data-set="overflow"], [data-set="shield"]) {
+  > .sval-set[data-set="shield"] {
     justify-content: center;
     align-items: center;
   }
@@ -658,34 +897,34 @@
 
 /* Out of the address, Privacy and Security still shows only while the
    address does (`sval-protection.css`). */
-#sval-panel-toolbar:has(#urlbar:is([pageproxystate="invalid"]:not([persistsearchterms]), [breakout-extend])) > .sval-set[data-set="shield"] {
+#sval-toolbar:has(#urlbar:is([pageproxystate="invalid"]:not([persistsearchterms]), [breakout-extend])) > .sval-set[data-set="shield"] {
   display: none;
 }
 
 /* Rows take the room the panel's content has at each side
    (`sval-panel.css`), so they line up with the tree. */
-#sval-panel-container:not([sval-column]) > #sval-panel-toolbar {
+#sval-panel-container:not([sval-column]) > #sval-toolbar {
   padding-inline: var(--sval-panel-start) var(--sval-panel-end);
 }
 
 /* On the window's left, the window's buttons keep the small space from its
    edge, inside the extra 3px the content takes on that side. */
 @media (-moz-platform: macos) {
-  #sval-panel-container:not([sval-column], [sval-placement="right"]) > #sval-panel-toolbar > .sval-set[data-set="window"] {
+  #sval-panel-container:not([sval-column], [sval-placement="right"]) > #sval-toolbar > .sval-set[data-set="window"] {
     margin-inline-start: calc(var(--space-small) - var(--sval-panel-start));
   }
 }
 
 /* The footer's records stand in the column too, under Favorites, where
    the toolbar's circles stand. */
-#sval-panel-container[sval-column] .sval-favorites-bar:has(> #sval-panel-records) {
+#sval-panel-container[sval-column] .sval-favorites-bar:has(> #sval-toolbar-records) {
   flex-direction: column;
   align-self: stretch;
   align-items: flex-start;
   gap: 6px;
   padding-inline: 0;
 
-  > #sval-panel-records {
+  > #sval-toolbar-records {
     flex-direction: column;
     align-items: flex-start;
     margin-inline-start: 0;
@@ -699,7 +938,7 @@
 }
 
 /* A panel too narrow for the labels of New tab, New group and Favorites
-   shows their icons alone (`SvalPanelToolbar.labelledRowsWidth`), as the
+   shows their icons alone (`SvalToolbar.labelledRowsWidth`), as the
    column does; each label stays the button's accessible name. */
 #sval-panel-container[sval-short-labels]:not([sval-column]) {
   :is(.sval-panel-header > .sval-newtab, .sval-favorites) > .sval-label {
@@ -744,7 +983,7 @@
    width decides, as it decides the panel's own 48px layout
    (`sval-panel.css`). A wider panel too narrow for the labels beside the
    records draws it so too. */
-#sval-panel-container[sval-short-labels] .sval-favorites-bar:has(> #sval-panel-records) > .sval-favorites {
+#sval-panel-container[sval-short-labels] .sval-favorites-bar:has(> #sval-toolbar-records) > .sval-favorites {
   flex: none;
   justify-content: center;
   box-sizing: border-box;
@@ -787,7 +1026,7 @@
    hover and press, as the toolbar's buttons wash their icons
    (`toolbarbuttons.css`). */
 #sval-panel-container[sval-column] .sval-panel-footer > .sval-feedback-button,
-#sval-panel-container[sval-short-labels] .sval-favorites-bar:has(> #sval-panel-records) > .sval-favorites {
+#sval-panel-container[sval-short-labels] .sval-favorites-bar:has(> #sval-toolbar-records) > .sval-favorites {
   &:hover {
     background: radial-gradient(circle, var(--toolbarbutton-hover-background) 14px, transparent 14px) var(--sval-cluster-bg);
   }
@@ -802,13 +1041,13 @@
 
 /* The records join Favorites in the footer: one pill at the row's end.
    Favorites keeps its star as the records shrink beside it. */
-.sval-favorites-bar > #sval-panel-records {
+.sval-favorites-bar > #sval-toolbar-records {
   margin-inline-start: auto;
 }
 
 /* Its star and its chevron stay whole, with the gaps around its label, as the
    records give up their buttons beside it (`sval-panel.css`, Favorites). */
-.sval-favorites-bar:has(> #sval-panel-records) > .sval-favorites {
+.sval-favorites-bar:has(> #sval-toolbar-records) > .sval-favorites {
   min-width: calc(2 * var(--space-xsmall) + 2 * var(--size-item-small) + 2 * var(--space-small));
 }
 
@@ -828,20 +1067,32 @@
   display: none;
 }
 
+:root[sval-toolbar-in-panel]:not([inDOMFullscreen]) #browser:has(> #sval-panel-container[sval-collapsed]:not([sval-reveal="shown"])) > #sval-page-load-line,
 :root[sval-toolbar-in-panel]:not([inDOMFullscreen])
-  #browser:has(> #sval-panel-container[sval-collapsed]:not([sval-reveal="shown"]))
-  > :is(#sval-panel-corner, #sval-page-load-line) {
+  #browser:has(> #sval-panel-container[sval-collapsed]:not([sval-reveal="shown"], [sval-moving]))
+  > #sval-panel-corner {
   display: flex;
 }
 
+/* The corner waits for the panel to come to rest, above, and the panel's
+   window buttons hide while it slides. macOS places its buttons where the last frame the main thread
+   painted had their box (`nsCocoaWindow::UpdateThemeGeometries`), while the
+   compositor runs the slide, so buttons riding the panel would trail it,
+   and the corner's would stand over the panel's row. With no box drawn,
+   macOS hides them (`FrameView__closeButtonOrigin`). */
+#sval-panel-container[sval-moving] .titlebar-buttonbox-container {
+  visibility: hidden;
+}
+
+/* At the window's edge on the panel's side, as far in as the row's own
+   controls stand from it (`#sval-toolbar-host`'s padding). */
 #sval-panel-corner {
-  --toolbarbutton-padding-inner: 6px;
   position: absolute;
   top: 0;
-  left: 0;
+  inset-inline-start: 8px;
   z-index: 4;
   align-items: center;
-  gap: 6px;
+  gap: var(--sval-set-gap);
   min-height: 0;
   padding: 0;
   background: none;
@@ -853,7 +1104,11 @@
 }
 
 /* A pill as the toolbar's are (`sval-header.css`): the toggle's 28px
-   circle in the 36px pill, sharing the centre of its rounded end. */
+   circle in the 36px pill, sharing the centre of its rounded end. It stands
+   over the page, so it wears the window's colour as the window's other
+   surfaces over the page do (`--sval-window-color`): in a see-through
+   window, the Workspace's tint over the system's material at the
+   transparency's share. */
 .sval-corner-pill {
   align-items: center;
   height: 36px;
@@ -861,7 +1116,7 @@
   padding: 3px;
   border: 1px solid var(--sval-cluster-border);
   border-radius: 999px;
-  background-color: var(--sidebar-background-color);
+  background-color: var(--sval-window-color);
   box-shadow: var(--sval-float-box-shadow);
 
   > .titlebar-buttonbox-container {
@@ -869,9 +1124,38 @@
   }
 }
 
+#browser:has(> #sval-panel-container[sval-placement="right"]) > #sval-panel-corner {
+  inset-inline: auto 8px;
+}
+
+/* The window's Workspace on the toggle: its tile in the toggle's circle,
+   then its name, which a long name ellipsises. */
 #sval-panel-corner-button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
   margin: 0;
-  padding: 0;
+  padding: 0 10px 0 2px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+
+  > .sval-corner-tile {
+    width: 24px;
+    height: 24px;
+    border-radius: 999px;
+    /* A coloured Workspace's tile is its window, as on the switcher. */
+    background: var(--sval-switcher-fill, var(--background-color-dimmed));
+  }
+
+  > .sval-corner-name {
+    max-width: 160px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
 }
 
 #sval-live-chip {

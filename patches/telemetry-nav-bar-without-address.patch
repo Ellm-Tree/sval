@@ -1,0 +1,26 @@
+Sval: widget telemetry names #nav-bar with no address field in it
+
+The address field stands in Sval's toolbar, outside #nav-bar, so
+CustomizableUI has no placement for it, and splitting #nav-bar at it
+threw on every pinned extension button.
+
+diff --git a/browser/modules/BrowserUsageTelemetry.sys.mjs b/browser/modules/BrowserUsageTelemetry.sys.mjs
+index f102d80d43..ca9a2c3cd8 100644
+--- a/browser/modules/BrowserUsageTelemetry.sys.mjs
++++ b/browser/modules/BrowserUsageTelemetry.sys.mjs
+@@ -1149,13 +1149,8 @@ export let BrowserUsageTelemetry = {
+         newPos = BROWSER_UI_CONTAINER_IDS[newPos];
+       }
+ 
+-      if (newPos == "nav-bar") {
+-        let { position } = lazy.CustomizableUI.getPlacementOfWidget(widgetId);
+-        let { position: urlPosition } =
+-          lazy.CustomizableUI.getPlacementOfWidget("urlbar-container");
+-        newPos = newPos + (urlPosition > position ? "-start" : "-end");
+-      }
+-
++      // Sval: #nav-bar holds no address field to tell a start from an end
++      // by.
+       this._recordWidgetChange(widgetId, newPos, reason);
+     } catch (e) {
+       console.error(e);

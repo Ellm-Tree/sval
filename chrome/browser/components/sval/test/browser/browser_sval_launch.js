@@ -130,13 +130,18 @@ add_task(async function a_private_window_has_the_panel_and_no_tab_strip() {
  *
  * Only a custom titlebar draws them in the toolbox; otherwise the system draws
  * them. They sit in the topmost toolbar: the menu bar where the window draws
- * one (`SvalHeader.showMenuBar`), and the nav-bar on macOS, whose menu bar is
- * native. `browser-shared.css` hides every other copy.
+ * one (`SvalHeader.showMenuBar`), and on macOS, whose menu bar is native,
+ * the toolbar's Window set, which draws the nav-bar's copy (`SvalToolbar`).
+ * `browser-shared.css` hides every other copy.
  */
 add_task(async function the_window_buttons_are_visible() {
   const top = Services.appinfo.nativeMenubar ? "nav-bar" : "toolbar-menubar";
   const buttons = () =>
-    document.querySelector(`#${top} > .titlebar-buttonbox-container`);
+    document.querySelector(
+      Services.appinfo.nativeMenubar
+        ? `.sval-set[data-set="window"] > .titlebar-buttonbox-container`
+        : `#${top} > .titlebar-buttonbox-container`
+    );
   const check = when => {
     Assert.ok(
       gNavToolbox.hasAttribute("tabs-hidden"),
@@ -145,7 +150,7 @@ add_task(async function the_window_buttons_are_visible() {
     if (CustomTitlebar.enabled) {
       Assert.ok(
         BrowserTestUtils.isVisible(buttons()),
-        `the ${top} shows the window buttons ${when}`
+        `the toolbar shows the window buttons ${when}`
       );
       Assert.ok(
         document.getElementById(top).classList.contains("browser-titlebar"),

@@ -1,0 +1,149 @@
+Sval: remove the address field's container label
+
+Sval has no containers: an isolated Workspace's jar is a private identity,
+which getPublicIdentityFromId never finds, so the label never showed. The
+label, its menu and the code that drew it go.
+
+diff --git a/browser/base/content/main-popupset.inc.xhtml b/browser/base/content/main-popupset.inc.xhtml
+index 88effa90ca..3443c600fb 100644
+--- a/browser/base/content/main-popupset.inc.xhtml
++++ b/browser/base/content/main-popupset.inc.xhtml
+@@ -524,11 +524,6 @@
+     </panel>
+   </html:template>
+ 
+-  <menupopup id="userContext-indicator-menu">
+-    <menuitem data-l10n-id="user-context-manage-containers"
+-              command="Browser:OpenAboutContainers"/>
+-  </menupopup>
+-
+ #include ../../components/places/content/bookmarksHistoryTooltip.inc.xhtml
+ 
+   <tooltip id="tabbrowser-tab-tooltip"
+diff --git a/browser/base/content/main-popupset.js b/browser/base/content/main-popupset.js
+index 45ee3abd3a..1bd82c6998 100644
+--- a/browser/base/content/main-popupset.js
++++ b/browser/base/content/main-popupset.js
+@@ -360,16 +360,6 @@ document.addEventListener(
+       }
+     });
+ 
+-    const userContextIcons = document.getElementById("userContext-icons");
+-    userContextIcons.addEventListener("click", event => {
+-      if (event.button !== 0) {
+-        return;
+-      }
+-      document
+-        .getElementById("userContext-indicator-menu")
+-        .openPopup(userContextIcons, "after_start", 0, 0, false, false, event);
+-    });
+-
+     const containerHistoryPopup = document.getElementById(
+       "sidebar-history-context-menu-container-popup"
+     );
+diff --git a/browser/base/content/navigator-toolbox.inc.xhtml b/browser/base/content/navigator-toolbox.inc.xhtml
+index 6b836d2d6e..aff3d6a04a 100644
+--- a/browser/base/content/navigator-toolbox.inc.xhtml
++++ b/browser/base/content/navigator-toolbox.inc.xhtml
+@@ -303,11 +303,6 @@
+         </hbox>
+ 
+         <hbox id="page-action-buttons" align="center" urlbar-slot="page-actions">
+-          <hbox id="userContext-icons" hidden="true"
+-                role="button">
+-            <label id="userContext-label"/>
+-            <image id="userContext-indicator"/>
+-          </hbox>
+         </hbox>
+       </html:moz-urlbar>
+     </toolbaritem>
+diff --git a/browser/components/tabbrowser/content/tabbrowser.js b/browser/components/tabbrowser/content/tabbrowser.js
+index 4ebeb66510..3b5c14235a 100644
+--- a/browser/components/tabbrowser/content/tabbrowser.js
++++ b/browser/components/tabbrowser/content/tabbrowser.js
+@@ -30,56 +30,6 @@
+   const DIRECTION_BACKWARD = -1;
+   const TAB_LABEL_MAX_LENGTH = 256;
+ 
+-  /**
+-   * Updates the User Context UI indicators if the browser is in a non-default context
+-   */
+-  function updateUserContextUIIndicator() {
+-    function replaceContainerClass(classType, element, value) {
+-      let prefix = "identity-" + classType + "-";
+-      if (value && element.classList.contains(prefix + value)) {
+-        return;
+-      }
+-      for (let className of element.classList) {
+-        if (className.startsWith(prefix)) {
+-          element.classList.remove(className);
+-        }
+-      }
+-      if (value) {
+-        element.classList.add(prefix + value);
+-      }
+-    }
+-
+-    let hbox = document.getElementById("userContext-icons");
+-
+-    let userContextId = gBrowser.selectedBrowser.getAttribute("usercontextid");
+-    if (!userContextId) {
+-      replaceContainerClass("color", hbox, "");
+-      hbox.hidden = true;
+-      return;
+-    }
+-
+-    let identity =
+-      ContextualIdentityService.getPublicIdentityFromId(userContextId);
+-    if (!identity) {
+-      replaceContainerClass("color", hbox, "");
+-      hbox.hidden = true;
+-      return;
+-    }
+-
+-    replaceContainerClass("color", hbox, identity.color);
+-
+-    let label = ContextualIdentityService.getUserContextLabel(userContextId);
+-    document.getElementById("userContext-label").textContent = label;
+-    // Also set the container label as the tooltip so we can only show the icon
+-    // in small windows.
+-    hbox.setAttribute("tooltiptext", label);
+-
+-    let indicator = document.getElementById("userContext-indicator");
+-    replaceContainerClass("icon", indicator, identity.icon);
+-
+-    hbox.hidden = false;
+-  }
+-
+   async function getTotalMemoryUsage() {
+     const procInfo = await ChromeUtils.requestProcInfo();
+     let totalMemoryUsage = procInfo.memory;
+@@ -750,7 +700,6 @@
+         tab.setAttribute("usercontextid", userContextId);
+         ContextualIdentityService.setTabStyle(tab);
+       }
+-      updateUserContextUIIndicator();
+ 
+       this.#tabForBrowser.set(browser, tab);
+ 
+@@ -1776,7 +1725,6 @@
+         }
+       }
+ 
+-      updateUserContextUIIndicator();
+       gPermissionPanel.updateSharingIndicator();
+ 
+       // Enable touch events to start a native dragging
+@@ -2854,12 +2802,6 @@
+ 
+       browser.browsingContext.isAppTab = aTab.pinned;
+ 
+-      // We don't want to update the container icon and identifier if
+-      // this is not the selected browser.
+-      if (aTab.selected) {
+-        updateUserContextUIIndicator();
+-      }
+-
+       // Only fire this event if the tab is already in the DOM
+       // and will be handled by a listener.
+       if (aTab.isConnected) {

@@ -1,0 +1,93 @@
+Sval: the downloads button finds its place in Sval's toolbar
+
+The button stands in SvalToolbar's sets, or in its » while the row is
+too narrow for it, where CustomizableUI places nothing. A popup opens
+from the button, or from » while the button is there
+(`SvalToolbar.anchorFor`), and autohiding applies while it stands in the
+toolbar, as it does in a toolbar of Firefox's.
+
+diff --git a/browser/components/downloads/content/indicator.js b/browser/components/downloads/content/indicator.js
+index ec5a4643bd..a911950480 100644
+--- a/browser/components/downloads/content/indicator.js
++++ b/browser/components/downloads/content/indicator.js
+@@ -24,6 +24,12 @@
+ 
+ "use strict";
+ 
++// Sval: the downloads button stands in Sval's toolbar, which says where a
++// popup opens from while the button has left the row for its ».
++ChromeUtils.defineESModuleGetters(this, {
++  SvalToolbar: "moz-src:///browser/components/sval/SvalToolbar.sys.mjs",
++});
++
+ // DownloadsButton
+ 
+ /**
+@@ -72,11 +78,10 @@ const DownloadsButton = {
+ 
+     indicator.open = this._anchorRequested;
+ 
+-    let widget = CustomizableUI.getWidget("downloads-button");
+     // Determine if the indicator is located on an invisible toolbar.
+     if (
+       !isElementVisible(indicator.parentNode) &&
+-      widget.areaType == CustomizableUI.TYPE_TOOLBAR
++      !SvalToolbar.hasLeft(window, "downloads-button")
+     ) {
+       return null;
+     }
+@@ -143,6 +148,12 @@ const DownloadsButton = {
+     return wasHidden;
+   },
+ 
++  // Sval: the button is in a toolbar while it stands in Sval's, as against
++  // its ».
++  _inToolbar(button) {
++    return !!button.closest("toolbar, #sval-toolbar, #sval-toolbar-records");
++  },
++
+   // Sval: a Peek shows the button only while it has downloads of its own.
+   get _svalAutoHides() {
+     return (
+@@ -153,7 +164,7 @@ const DownloadsButton = {
+ 
+   hide() {
+     let button = this._placeholder;
+-    if (this._svalAutoHides && button && button.closest("toolbar")) {
++    if (this._svalAutoHides && button && this._inToolbar(button)) {
+       DownloadsPanel.hidePanel();
+       button.hidden = true;
+       this._navBar.removeAttribute("downloadsbuttonshown");
+@@ -174,7 +185,7 @@ const DownloadsButton = {
+       !this._customizing &&
+       this._svalAutoHides &&
+       button &&
+-      button.closest("toolbar")
++      this._inToolbar(button)
+     ) {
+       this.startAutoHide();
+     } else {
+@@ -523,8 +534,7 @@ const DownloadsIndicatorView = {
+   _refreshAttention() {
+     // Check if the downloads button is in the menu panel, to determine which
+     // button needs to get a badge.
+-    let widgetGroup = CustomizableUI.getWidget("downloads-button");
+-    let inMenu = widgetGroup.areaType == CustomizableUI.TYPE_PANEL;
++    let inMenu = SvalToolbar.hasLeft(window, "downloads-button");
+ 
+     // For arrow-Styled indicator, suppress success attention if we have
+     // progress in toolbar
+@@ -634,10 +644,9 @@ const DownloadsIndicatorView = {
+   },
+ 
+   get indicatorAnchor() {
+-    let widgetGroup = CustomizableUI.getWidget("downloads-button");
+-    if (widgetGroup.areaType == CustomizableUI.TYPE_PANEL) {
+-      let overflowIcon = widgetGroup.forWindow(window).anchor;
+-      return overflowIcon.icon;
++    let anchor = SvalToolbar.anchorFor(window, "downloads-button");
++    if (anchor && anchor != this.indicator) {
++      return anchor.icon;
+     }
+ 
+     return this.indicator.badgeStack;

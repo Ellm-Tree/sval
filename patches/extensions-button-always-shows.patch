@@ -1,0 +1,393 @@
+Sval: Always show the extensions button
+
+Sval's toolbar keeps the extensions button in its tools pill, where it
+opens the extensions menu and is the one place pinned extension buttons
+overflow to. The option to hide it, and the code that showed a hidden
+button for a while and counted those times, go with it. #nav-bar keeps
+the unifiedextensionsbuttonshown mark from its markup.
+
+diff --git a/browser/base/content/browser-addons.js b/browser/base/content/browser-addons.js
+index 1c2fb27681..4e693ad899 100644
+--- a/browser/base/content/browser-addons.js
++++ b/browser/base/content/browser-addons.js
+@@ -2029,9 +2029,6 @@ var BrowserAddonUI = {
+ // "redeclaration" syntax error.
+ var gUnifiedExtensions = {
+   _initialized: false,
+-  // buttonAlwaysVisible: true, -- based on pref, declared later.
+-  _buttonShownBeforeButtonOpen: null,
+-  _buttonBarHasMouse: false,
+ 
+   // We use a `<deck>` in the extension items to show/hide messages below each
+   // extension name. We have a default message for origin controls, and
+@@ -2048,14 +2045,7 @@ var gUnifiedExtensions = {
+       return;
+     }
+ 
+-    // Button is hidden by default, declared in navigator-toolbox.inc.xhtml.
+     this._button = document.getElementById("unified-extensions-button");
+-    this._navbar = document.getElementById("nav-bar");
+-    this.updateButtonVisibility();
+-    this._buttonAttrObs = new MutationObserver(() => this.onButtonOpenChange());
+-    this._buttonAttrObs.observe(this._button, { attributeFilter: ["open"] });
+-    this._button.addEventListener("PopupNotificationsBeforeAnchor", this);
+-    this._updateButtonBarListeners();
+ 
+     gBrowser.addTabsProgressListener(this);
+     window.addEventListener("TabSelect", () => this.updateAttention());
+@@ -2064,15 +2054,10 @@ var gUnifiedExtensions = {
+     this.permListener = () => this.updateAttention();
+     lazy.ExtensionPermissions.addListener(this.permListener);
+ 
+-    this.onAppMenuShowing = this.onAppMenuShowing.bind(this);
+-    PanelUI.mainView.addEventListener("ViewShowing", this.onAppMenuShowing);
+     gNavToolbox.addEventListener("customizationstarting", this);
+-    gNavToolbox.addEventListener("aftercustomization", this);
+     CustomizableUI.addListener(this);
+     AddonManager.addManagerListener(this);
+ 
+-    Glean.extensionsButton.prefersHiddenButton.set(!this.buttonAlwaysVisible);
+-
+     this._initialized = true;
+   },
+ 
+@@ -2081,54 +2066,20 @@ var gUnifiedExtensions = {
+       return;
+     }
+ 
+-    this._buttonAttrObs.disconnect();
+-    this._button.removeEventListener("PopupNotificationsBeforeAnchor", this);
+-
+     window.removeEventListener("toolbarvisibilitychange", this);
+ 
+     lazy.ExtensionPermissions.removeListener(this.permListener);
+     this.permListener = null;
+ 
+-    PanelUI.mainView.removeEventListener("ViewShowing", this.onAppMenuShowing);
+     gNavToolbox.removeEventListener("customizationstarting", this);
+-    gNavToolbox.removeEventListener("aftercustomization", this);
+     CustomizableUI.removeListener(this);
+     AddonManager.removeManagerListener(this);
+   },
+ 
+-  _updateButtonBarListeners() {
+-    // Called from init() and when the buttonAlwaysVisible flag changes.
+-    //
+-    // We don't expect the user to be interacting with the Extensions Button or
+-    // the navbar when the buttonAlwaysVisible flag changes. Still, we reset
+-    // the _buttonBarHasMouse flag to false to make sure that the button can be
+-    // hidden eventually if there are no other triggers:
+-    // - on registration, we don't know whether the mouse is on the navbar.
+-    // - after unregistration, the flag is no longer maintained, and false is a
+-    //   safe default value.
+-    this._buttonBarHasMouse = false;
+-    // We need mouse listeners on _navbar to maintain _buttonBarHasMouse,
+-    // but only if the button is conditionally visible/hidden.
+-    if (this.buttonAlwaysVisible) {
+-      this._navbar.removeEventListener("mouseover", this);
+-      this._navbar.removeEventListener("mouseout", this);
+-    } else {
+-      this._navbar.addEventListener("mouseover", this);
+-      this._navbar.addEventListener("mouseout", this);
+-    }
+-  },
+-
+   onBlocklistAttentionUpdated() {
+     this.updateAttention();
+   },
+ 
+-  onAppMenuShowing() {
+-    document.getElementById("appMenu-extensions-themes-button").hidden =
+-      !this.buttonAlwaysVisible;
+-    document.getElementById("appMenu-unified-extensions-button").hidden =
+-      this.buttonAlwaysVisible;
+-  },
+-
+   onLocationChange(browser, webProgress, _request, _uri, flags) {
+     // Only update on top-level cross-document navigations in the selected tab.
+     if (
+@@ -2140,54 +2091,6 @@ var gUnifiedExtensions = {
+     }
+   },
+ 
+-  updateButtonVisibility() {
+-    // TODO: Bug 1778684 - Auto-hide button when there is no active extension.
+-    let shouldShowButton =
+-      this.buttonAlwaysVisible ||
+-      // If anything is anchored to the button, keep it visible.
+-      this._button.open ||
+-      // Button will be open soon - see ensureButtonShownBeforeAttachingPanel.
+-      this._buttonShownBeforeButtonOpen ||
+-      // Items in the toolbar shift when the button hides. To prevent the user
+-      // from clicking on something different than they intended, never hide an
+-      // already-visible button while the mouse is still in the toolbar.
+-      (!this.button.hidden && this._buttonBarHasMouse) ||
+-      // Attention dot - see comment at buttonIgnoresAttention.
+-      (!this.buttonIgnoresAttention && this.button.hasAttribute("attention")) ||
+-      // Always show when customizing, because even if the button should mostly
+-      // be hidden, the user should be able to specify the desired location for
+-      // cases where the button is forcibly shown.
+-      CustomizationHandler.isCustomizing();
+-
+-    if (shouldShowButton) {
+-      this._button.hidden = false;
+-      this._navbar.setAttribute("unifiedextensionsbuttonshown", true);
+-    } else {
+-      this._button.hidden = true;
+-      this._navbar.removeAttribute("unifiedextensionsbuttonshown");
+-    }
+-  },
+-
+-  ensureButtonShownBeforeAttachingPanel(panel) {
+-    if (!this.buttonAlwaysVisible && !this._button.open) {
+-      // When the panel is anchored to the button, its "open" attribute will be
+-      // set, which visually renders as a "button pressed". Until we get there,
+-      // we need to make sure that the button is visible so that it can serve
+-      // as anchor.
+-      this._buttonShownBeforeButtonOpen = panel;
+-      this.updateButtonVisibility();
+-    }
+-  },
+-
+-  onButtonOpenChange() {
+-    if (this._button.open) {
+-      this._buttonShownBeforeButtonOpen = false;
+-    }
+-    if (!this.buttonAlwaysVisible && !this._button.open) {
+-      this.updateButtonVisibility();
+-    }
+-  },
+-
+   // Update the attention indicator for the whole unified extensions button.
+   updateAttention() {
+     let permissionsAttention = false;
+@@ -2234,20 +2137,10 @@ var gUnifiedExtensions = {
+       msgId = "unified-extensions-button-blocklisted";
+     }
+     this.button.ownerDocument.l10n.setAttributes(this.button, msgId);
+-    if (!this.buttonAlwaysVisible && !this.buttonIgnoresAttention) {
+-      if (blocklistAttention) {
+-        this.recordButtonTelemetry("attention_blocklist");
+-      } else if (permissionsAttention || quarantinedAttention) {
+-        this.recordButtonTelemetry("attention_permission_denied");
+-      }
+-      this.updateButtonVisibility();
+-    }
+   },
+ 
+   // Get the anchor to use with PopupNotifications.show(). If you add a new use
+   // of this method, make sure to update gXPInstallObserver.NOTIFICATION_IDS!
+-  // If the new ID is not added in NOTIFICATION_IDS, consider handling the case
+-  // in the "PopupNotificationsBeforeAnchor" handler elsewhere in this file.
+   getPopupAnchorID(aBrowser, aWindow) {
+     const anchorID = "unified-extensions-button";
+     const attr = anchorID + "popupnotificationanchor";
+@@ -2389,45 +2282,8 @@ var gUnifiedExtensions = {
+         this.onPanelViewHiding(event.target);
+         break;
+ 
+-      case "PopupNotificationsBeforeAnchor":
+-        {
+-          const popupnotification = PopupNotifications.panel.firstElementChild;
+-          const popupid = popupnotification?.getAttribute("popupid");
+-          if (popupid === "addon-webext-permissions") {
+-            // "addon-webext-permissions" is also in NOTIFICATION_IDS, but to
+-            // distinguish it from other cases, give it a separate reason.
+-            this.recordButtonTelemetry("extension_permission_prompt");
+-          } else if (gXPInstallObserver.NOTIFICATION_IDS.includes(popupid)) {
+-            this.recordButtonTelemetry("addon_install_doorhanger");
+-          } else {
+-            console.error(`Unrecognized notification ID: ${popupid}`);
+-          }
+-          this.ensureButtonShownBeforeAttachingPanel(PopupNotifications.panel);
+-        }
+-        break;
+-
+-      case "mouseover":
+-        this._buttonBarHasMouse = true;
+-        break;
+-
+-      case "mouseout":
+-        if (
+-          this._buttonBarHasMouse &&
+-          !this._navbar.contains(event.relatedTarget)
+-        ) {
+-          this._buttonBarHasMouse = false;
+-          this.updateButtonVisibility();
+-        }
+-        break;
+-
+       case "customizationstarting":
+         this.panel.hidePopup();
+-        this.recordButtonTelemetry("customize");
+-        this.updateButtonVisibility();
+-        break;
+-
+-      case "aftercustomization":
+-        this.updateButtonVisibility();
+         break;
+ 
+       case "toolbarvisibilitychange":
+@@ -2720,9 +2576,8 @@ var gUnifiedExtensions = {
+     return this._panel;
+   },
+ 
+-  // `aEvent` and `reason` are optional. If `reason` is specified, it should be
+-  // a valid argument to gUnifiedExtensions.recordButtonTelemetry().
+-  async togglePanel(aEvent, reason) {
++  // `aEvent` is optional.
++  async togglePanel(aEvent) {
+     if (!CustomizationHandler.isCustomizing()) {
+       if (aEvent) {
+         if (
+@@ -2768,8 +2623,6 @@ var gUnifiedExtensions = {
+         }
+ 
+         panel.hidden = false;
+-        this.recordButtonTelemetry(reason || "extensions_panel_showing");
+-        this.ensureButtonShownBeforeAttachingPanel(panel);
+         PanelMultiView.openPopup(panel, this._button, {
+           position: "bottomright topright",
+           triggerEvent: aEvent,
+@@ -2781,7 +2634,7 @@ var gUnifiedExtensions = {
+     window.dispatchEvent(new CustomEvent("UnifiedExtensionsTogglePanel"));
+   },
+ 
+-  async openPanel(event, reason) {
++  async openPanel(event) {
+     if (this._button.open) {
+       throw new Error("Tried to open panel whilst a panel was already open!");
+     }
+@@ -2796,7 +2649,7 @@ var gUnifiedExtensions = {
+       });
+     }
+ 
+-    await this.togglePanel(event, reason);
++    await this.togglePanel(event);
+   },
+ 
+   /**
+@@ -3249,87 +3102,4 @@ var gUnifiedExtensions = {
+       )
+     );
+   },
+-
+-  // Records telemetry when the button is about to temporarily be shown,
+-  // provided that the button is hidden at the time of invocation.
+-  //
+-  // `reason` is one of the labels in extensions_button.temporarily_unhidden
+-  // in browser/components/extensions/metrics.yaml.
+-  //
+-  // This is usually immediately before a updateButtonVisibility() call,
+-  // sometimes a bit earlier (if the updateButtonVisibility() call is indirect).
+-  recordButtonTelemetry(reason) {
+-    if (!this.buttonAlwaysVisible && this._button.hidden) {
+-      Glean.extensionsButton.temporarilyUnhidden[reason].add();
+-    }
+-  },
+-
+-  hideExtensionsButtonFromToolbar() {
+-    // All browser windows will observe this and call updateButtonVisibility().
+-    Services.prefs.setBoolPref(
+-      "extensions.unifiedExtensions.button.always_visible",
+-      false
+-    );
+-    ConfirmationHint.show(
+-      document.getElementById("PanelUI-menu-button"),
+-      "confirmation-hint-extensions-button-hidden"
+-    );
+-    Glean.extensionsButton.toggleVisibility.record({
+-      is_customizing: CustomizationHandler.isCustomizing(),
+-      is_extensions_panel_empty: !this.hasExtensionsInPanel(),
+-      // After setting the above pref to false, the button should hide
+-      // immediately. If this was not the case, then something caused the
+-      // button to be shown temporarily.
+-      is_temporarily_shown: !this._button.hidden,
+-      should_hide: true,
+-    });
+-  },
+-
+-  showExtensionsButtonInToolbar() {
+-    let wasShownBefore = !this.buttonAlwaysVisible && !this._button.hidden;
+-    // All browser windows will observe this and call updateButtonVisibility().
+-    Services.prefs.setBoolPref(
+-      "extensions.unifiedExtensions.button.always_visible",
+-      true
+-    );
+-    Glean.extensionsButton.toggleVisibility.record({
+-      is_customizing: CustomizationHandler.isCustomizing(),
+-      is_extensions_panel_empty: !this.hasExtensionsInPanel(),
+-      is_temporarily_shown: wasShownBefore,
+-      should_hide: false,
+-    });
+-  },
+ };
+-XPCOMUtils.defineLazyPreferenceGetter(
+-  gUnifiedExtensions,
+-  "buttonAlwaysVisible",
+-  "extensions.unifiedExtensions.button.always_visible",
+-  true,
+-  (prefName, oldValue, newValue) => {
+-    if (gUnifiedExtensions._initialized) {
+-      gUnifiedExtensions._updateButtonBarListeners();
+-      gUnifiedExtensions.updateButtonVisibility();
+-      Glean.extensionsButton.prefersHiddenButton.set(!newValue);
+-    }
+-  }
+-);
+-// With button.always_visible is false, we still show the button in specific
+-// cases when needed. The user is always empowered to dismiss the specific
+-// trigger that causes the button to be shown. The attention dot is the
+-// exception, where the button cannot easily be hidden. Users who willingly
+-// want to ignore the attention dot can set this preference to keep the button
+-// hidden even if attention is requested.
+-XPCOMUtils.defineLazyPreferenceGetter(
+-  gUnifiedExtensions,
+-  "buttonIgnoresAttention",
+-  "extensions.unifiedExtensions.button.ignore_attention",
+-  false,
+-  () => {
+-    if (
+-      gUnifiedExtensions._initialized &&
+-      !gUnifiedExtensions.buttonAlwaysVisible
+-    ) {
+-      gUnifiedExtensions.updateButtonVisibility();
+-    }
+-  }
+-);
+diff --git a/browser/base/content/navigator-toolbox.inc.xhtml b/browser/base/content/navigator-toolbox.inc.xhtml
+index aff3d6a04a..45c1e9041b 100644
+--- a/browser/base/content/navigator-toolbox.inc.xhtml
++++ b/browser/base/content/navigator-toolbox.inc.xhtml
+@@ -344,6 +344,7 @@
+            default-overflowpanel="widget-overflow"
+            addon-webext-overflowbutton="unified-extensions-button"
+            addon-webext-overflowtarget="overflowed-extensions-list"
++           unifiedextensionsbuttonshown="true"
+            context="toolbar-context-menu">
+ 
+     <toolbartabstop/>
+@@ -369,7 +370,6 @@
+                      class="toolbarbutton-1 chromeclass-toolbar-additional"
+                      delegatesanchor="true"
+                      data-l10n-id="unified-extensions-button"
+-                     hidden="true"
+                      overflows="false"
+                      removable="false"/>
+     </hbox>
+diff --git a/browser/components/extensions/ExtensionControlledPopup.sys.mjs b/browser/components/extensions/ExtensionControlledPopup.sys.mjs
+index 65d5edf974..1c02ef6a46 100644
+--- a/browser/components/extensions/ExtensionControlledPopup.sys.mjs
++++ b/browser/components/extensions/ExtensionControlledPopup.sys.mjs
+@@ -359,11 +359,6 @@ export class ExtensionControlledPopup {
+     popupnotification.show();
+     // Gives back the access keys the popuphidden listener above takes away.
+     popupnotification.initializeAttributeInheritance();
+-    if (anchor?.id == "unified-extensions-button") {
+-      const { gUnifiedExtensions } = anchor.documentGlobal;
+-      gUnifiedExtensions.recordButtonTelemetry("extension_controlled_setting");
+-      gUnifiedExtensions.ensureButtonShownBeforeAttachingPanel(panel);
+-    }
+     panel.openPopup(anchor);
+   }
+ 

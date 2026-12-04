@@ -1,0 +1,616 @@
+Sval: the toolbar's controls in a box of Sval's, and #nav-bar holding the extensions alone
+
+SvalToolbar builds the toolbar from Sval's own controls and the ones
+Firefox's code drives by id: Back, Forward, Reload and Stop, Home, the
+address field and Downloads. The markup leaves those six in
+#sval-toolbar-parts, where SvalToolbar takes them into its sets before
+CustomizableUI builds the window's toolbars, and they carry Sval's class
+and none of CustomizableUI's attributes. Home leaves the palette, so no
+saved placement finds it there. The address loses the tab stops Firefox's
+toolbar keyboard navigation reads, which Sval's toolbar does not use, and
+which would stand as stops of their own.
+
+#nav-bar holds the pinned extension buttons and the extensions button,
+is named for them, and places nothing else by default. It stands in
+Sval's Tools set, whose width SvalToolbar's layout sets, so its
+OverflowableToolbar checks for overflow when its own width changes as
+well as when the window resizes.
+
+diff --git a/browser/base/content/navigator-toolbox.inc.xhtml b/browser/base/content/navigator-toolbox.inc.xhtml
+index c07d6c2c68..6b836d2d6e 100644
+--- a/browser/base/content/navigator-toolbox.inc.xhtml
++++ b/browser/base/content/navigator-toolbox.inc.xhtml
+@@ -96,9 +96,251 @@
+ 
+   </toolbar>
+ 
++  <!-- Sval: the controls Firefox's code drives, which SvalToolbar takes
++       into its sets as it builds the toolbar. -->
++  <hbox id="sval-toolbar-parts" hidden="true">
++    <toolbarbutton id="back-button" class="sval-control"
++                   data-l10n-id="toolbar-button-back-2"
++                   command="Browser:BackOrBackDuplicate"
++                   tooltip="back-button-tooltip"
++                   context="backForwardMenu"/>
++    <toolbarbutton id="forward-button" class="sval-control"
++                   data-l10n-id="toolbar-button-forward-2"
++                   command="Browser:ForwardOrForwardDuplicate"
++                   tooltip="forward-button-tooltip"
++                   context="backForwardMenu"/>
++    <toolbaritem id="stop-reload-button"
++                 data-l10n-id="toolbar-button-stop-reload">
++      <toolbarbutton id="reload-button" class="sval-control"
++                     data-l10n-id="toolbar-button-reload"
++                     command="Browser:ReloadOrDuplicate"
++                     tooltip="dynamic-shortcut-tooltip">
++        <box class="toolbarbutton-animatable-box">
++          <image class="toolbarbutton-animatable-image"/>
++        </box>
++      </toolbarbutton>
++      <toolbarbutton id="stop-button" class="sval-control"
++                     data-l10n-id="toolbar-button-stop"
++                     command="Browser:Stop"
++                     tooltip="dynamic-shortcut-tooltip">
++        <box class="toolbarbutton-animatable-box">
++          <image class="toolbarbutton-animatable-image"/>
++        </box>
++      </toolbarbutton>
++    </toolbaritem>
++    <toolbarbutton id="home-button" class="sval-control"
++                   data-l10n-id="navbar-home"
++                   key="goHome"/>
++    <toolbaritem id="urlbar-container"
++                 class="urlbar-container">
++      <menupopup id="urlbarView-context-menu">
++        <menuitem id="urlbar-view-context-menu-open-in-tab"
++                  data-l10n-id="urlbar-view-context-menu-open-in-tab"/>
++        <menu id="urlbarView-context-menu-open-in-container-tab"
++              data-l10n-id="urlbar-view-context-menu-open-in-container-tab"
++              selection-type="single"
++              node-type="link"
++              hide-if-private-browsing="true"
++              hide-if-usercontext-disabled="true">
++          <menupopup id="urlbarView-context-menu-open-in-container-tab-popup"/>
++        </menu>
++        <menuitem id="urlbarView-context-menu-open-in-window"
++                  data-l10n-id="urlbar-view-context-menu-open-in-window"/>
++        <menuitem id="urlbarView-context-menu-open-in-private-window"
++                  data-l10n-id="urlbar-view-context-menu-open-in-private-window"/>
++      </menupopup>
++      <html:moz-urlbar id="urlbar"
++            class="urlbar"
++            popover="manual"
++            pageproxystate="invalid"
++            unifiedsearchbutton-available=""
++            sap-name="urlbar">
++
++        <box id="remote-control-box"
++            align="center"
++            collapsed="true"
++            urlbar-slot="remote-control-box">
++          <image id="remote-control-icon"/>
++        </box>
++
++        <!-- Use onclick instead of normal popup= syntax since the popup
++              code fires onmousedown, and hence eats our favicon drag events. -->
++        <box id="tracking-protection-icon-container" align="center"
++              role="button"
++              tooltip="tracking-protection-icon-tooltip"
++              urlbar-slot="site-info">
++          <box id="tracking-protection-icon-box">
++            <image id="tracking-protection-icon"/>
++          </box>
++          <tooltip id="tracking-protection-icon-tooltip">
++            <description id="tracking-protection-icon-tooltip-label" class="tooltip-label"/>
++          </tooltip>
++        </box>
++
++        <box id="identity-box"
++              class="identity-box"
++              pageproxystate="invalid"
++              urlbar-slot="site-info">
++          <box id="identity-permission-box"
++                data-l10n-id="urlbar-permissions-granted"
++                role="button"
++                align="center"
++                class="identity-box-button">
++            <image id="permissions-granted-icon"/>
++            <box style="pointer-events: none;">
++                <image class="sharing-icon" id="webrtc-sharing-icon"/>
++                <image class="sharing-icon geo-icon" id="geo-sharing-icon"/>
++                <image class="sharing-icon xr-icon" id="xr-sharing-icon"/>
++                <image class="sharing-icon serial-icon" id="serial-sharing-icon"/>
++            </box>
++            <box id="blocked-permissions-container" align="center">
++              <image data-permission-id="geo" class="blocked-permission-icon geo-icon" role="button"
++                    data-l10n-id="urlbar-geolocation-blocked"/>
++              <image data-permission-id="xr" class="blocked-permission-icon xr-icon" role="button"
++                    data-l10n-id="urlbar-xr-blocked"/>
++              <image data-permission-id="desktop-notification" class="blocked-permission-icon desktop-notification-icon" role="button"
++                    data-l10n-id="urlbar-web-notifications-blocked"/>
++              <image data-permission-id="camera" class="blocked-permission-icon camera-icon" role="button"
++                    data-l10n-id="urlbar-camera-blocked"/>
++              <image data-permission-id="microphone" class="blocked-permission-icon microphone-icon" role="button"
++                    data-l10n-id="urlbar-microphone-blocked"/>
++              <image data-permission-id="loopback-network" class="blocked-permission-icon loopback-network-icon" role="button"
++                    data-l10n-id="urlbar-localhost-blocked"/>
++              <image data-permission-id="local-network" class="blocked-permission-icon local-network-icon" role="button"
++                    data-l10n-id="urlbar-local-network-blocked"/>
++              <image data-permission-id="screen" class="blocked-permission-icon screen-icon" role="button"
++                    data-l10n-id="urlbar-screen-blocked"/>
++              <image data-permission-id="persistent-storage" class="blocked-permission-icon persistent-storage-icon" role="button"
++                    data-l10n-id="urlbar-persistent-storage-blocked"/>
++              <image data-permission-id="popup" class="blocked-permission-icon popup-icon" role="button"
++                    data-l10n-id="urlbar-popup-blocked2"/>
++              <image data-permission-id="autoplay-media" class="blocked-permission-icon autoplay-media-icon" role="button"
++                    data-l10n-id="urlbar-autoplay-media-blocked"/>
++              <image data-permission-id="canvas" class="blocked-permission-icon canvas-icon" role="button"
++                    data-l10n-id="urlbar-canvas-blocked"/>
++              <image data-permission-id="midi" class="blocked-permission-icon midi-icon" role="button"
++                    data-l10n-id="urlbar-midi-blocked"/>
++              <image data-permission-id="serial" class="blocked-permission-icon serial-icon" role="button"
++                    data-l10n-id="urlbar-serial-blocked"/>
++              <image data-permission-id="install" class="blocked-permission-icon install-icon" role="button"
++                    data-l10n-id="urlbar-install-blocked"/>
++              <!-- A speaker icon for blocked speaker selection is not
++                    shown because, without text, this may be interpreted as
++                    active or blocked audio. -->
++            </box>
++          </box>
++          <box id="notification-popup-box"
++                class="anchor-root"
++                hidden="true"
++                align="center">
++            <image id="default-notification-icon" class="notification-anchor-icon" role="button"
++                    data-l10n-id="urlbar-default-notification-anchor"/>
++            <image id="geo-notification-icon" class="notification-anchor-icon geo-icon" role="button"
++                    data-l10n-id="urlbar-geolocation-notification-anchor"/>
++            <image id="loopback-network-notification-icon" class="notification-anchor-icon loopback-network-icon" role="button"
++                    data-l10n-id="urlbar-localhost-notification-anchor"/>
++            <image id="local-network-notification-icon" class="notification-anchor-icon local-network-icon" role="button"
++                    data-l10n-id="urlbar-local-network-notification-anchor"/>
++            <image id="xr-notification-icon" class="notification-anchor-icon xr-icon" role="button"
++                    data-l10n-id="urlbar-xr-notification-anchor"/>
++            <image id="autoplay-media-notification-icon" class="notification-anchor-icon autoplay-media-icon" role="button"
++                    data-l10n-id="urlbar-autoplay-notification-anchor"/>
++            <image id="addons-notification-icon" class="notification-anchor-icon install-icon" role="button"
++                    data-l10n-id="urlbar-addons-notification-anchor"/>
++            <image id="canvas-notification-icon" class="notification-anchor-icon" role="button"
++                    data-l10n-id="urlbar-canvas-notification-anchor"/>
++            <image id="indexedDB-notification-icon" class="notification-anchor-icon indexedDB-icon" role="button"
++                    data-l10n-id="urlbar-indexed-db-notification-anchor"/>
++            <image id="web-notifications-notification-icon" class="notification-anchor-icon desktop-notification-icon" role="button"
++                    data-l10n-id="urlbar-web-notification-anchor"/>
++            <image id="webRTC-shareDevices-notification-icon" class="notification-anchor-icon camera-icon" role="button"
++                    data-l10n-id="urlbar-web-rtc-share-devices-notification-anchor"/>
++            <image id="webRTC-shareMicrophone-notification-icon" class="notification-anchor-icon microphone-icon" role="button"
++                    data-l10n-id="urlbar-web-rtc-share-microphone-notification-anchor"/>
++            <image id="webRTC-shareScreen-notification-icon" class="notification-anchor-icon screen-icon" role="button"
++                    data-l10n-id="urlbar-web-rtc-share-screen-notification-anchor"/>
++            <image id="webRTC-shareSpeaker-notification-icon" class="notification-anchor-icon speaker-icon" role="button"
++                    data-l10n-id="urlbar-web-rtc-share-speaker-notification-anchor"/>
++            <image id="servicesInstall-notification-icon" class="notification-anchor-icon service-icon" role="button"
++                    data-l10n-id="urlbar-services-notification-anchor"/>
++            <image id="eme-notification-icon" class="notification-anchor-icon drm-icon" role="button"
++                    data-l10n-id="urlbar-eme-notification-anchor"/>
++            <image id="persistent-storage-notification-icon" class="notification-anchor-icon persistent-storage-icon" role="button"
++                    data-l10n-id="urlbar-persistent-storage-notification-anchor"/>
++            <image id="midi-notification-icon" class="notification-anchor-icon midi-icon" role="button"
++                    data-l10n-id="urlbar-midi-notification-anchor"/>
++            <image id="serial-notification-icon" class="notification-anchor-icon serial-icon" role="button"
++                    data-l10n-id="urlbar-serial-notification-anchor"/>
++            <image id="webauthn-notification-icon" class="notification-anchor-icon" role="button"
++                    data-l10n-id="urlbar-web-authn-anchor"/>
++            <image id="identity-credential-notification-icon" class="notification-anchor-icon" role="button"
++                  data-l10n-id="identity-credential-urlbar-anchor"/>
++            <image id="storage-access-notification-icon" class="notification-anchor-icon storage-access-icon" role="button"
++                    data-l10n-id="urlbar-storage-access-anchor"/>
++          </box>
++        </box>
++
++        <!-- This is technically not site info but we use the site-info
++           slot anyway because it's in the right spot. -->
++        <box id="urlbar-label-box" align="center" urlbar-slot="site-info">
++          <label id="urlbar-label-switchtab" class="urlbar-label" data-l10n-id="urlbar-switch-to-tab"/>
++          <label id="urlbar-label-extension" class="urlbar-label" data-l10n-id="urlbar-extension"/>
++        </box>
++        <html:div id="urlbar-search-mode-indicator" urlbar-slot="site-info">
++          <html:span id="urlbar-search-mode-indicator-title"/>
++          <html:div id="urlbar-search-mode-indicator-close"
++                    class="close-button"
++                    role="button"
++                    aria-labelledby="urlbar-search-mode-indicator-close urlbar-search-mode-indicator-title"
++                    data-l10n-id="urlbar-search-mode-indicator-close"/>
++        </html:div>
++
++        <hbox id="urlbar-revert-button-container" urlbar-slot="revert-button">
++          <image id="urlbar-revert-button"
++                 class="urlbar-icon urlbar-revert-button"
++                 role="button"
++                 data-l10n-id="urlbar-revert-button"/>
++        </hbox>
++
++        <hbox id="page-action-buttons" align="center" urlbar-slot="page-actions">
++          <hbox id="userContext-icons" hidden="true"
++                role="button">
++            <label id="userContext-label"/>
++            <image id="userContext-indicator"/>
++          </hbox>
++        </hbox>
++      </html:moz-urlbar>
++    </toolbaritem>
++
++    <toolbarbutton id="downloads-button"
++                   class="sval-control"
++                   delegatesanchor="true"
++                   badged="true"
++                   key="key_openDownloads"
++                   data-l10n-id="navbar-downloads"
++                   hidden="true"
++                   tooltip="dynamic-shortcut-tooltip">
++      <box id="downloads-indicator-anchor"
++             consumeanchor="downloads-button">
++        <image id="downloads-indicator-icon"/>
++      </box>
++      <box class="toolbarbutton-animatable-box" id="downloads-indicator-progress-outer">
++        <box id="downloads-indicator-progress-inner"/>
++      </box>
++      <box class="toolbarbutton-animatable-box" id="downloads-indicator-start-box">
++        <image class="toolbarbutton-animatable-image" id="downloads-indicator-start-image"/>
++      </box>
++      <box class="toolbarbutton-animatable-box" id="downloads-indicator-finish-box">
++        <image class="toolbarbutton-animatable-image" id="downloads-indicator-finish-image"/>
++      </box>
++    </toolbarbutton>
++  </hbox>
++
++  <!-- Sval: the pinned extension buttons and the extensions button, which
++       SvalToolbar stands in its Tools set. -->
+   <toolbar id="nav-bar"
+            class="browser-toolbar chromeclass-location"
+-           data-l10n-id="navbar-accessible"
++           aria-label="Pinned extensions"
+            fullscreentoolbar="true" mode="icons" customizable="true"
+            customizationtarget="nav-bar-customization-target"
+            overflowable="true"
+@@ -112,261 +354,6 @@
+     <toolbartabstop/>
+ 
+     <hbox id="nav-bar-customization-target" flex="1">
+-      <toolbarbutton id="back-button" class="toolbarbutton-1 chromeclass-toolbar-additional"
+-                     data-l10n-id="toolbar-button-back-2"
+-                     removable="false" overflows="false"
+-                     keepbroadcastattributeswhencustomizing="true"
+-                     command="Browser:BackOrBackDuplicate"
+-                     tooltip="back-button-tooltip"
+-                     context="backForwardMenu"/>
+-      <toolbarbutton id="forward-button" class="toolbarbutton-1 chromeclass-toolbar-additional"
+-                     data-l10n-id="toolbar-button-forward-2"
+-                     removable="false" overflows="false"
+-                     keepbroadcastattributeswhencustomizing="true"
+-                     command="Browser:ForwardOrForwardDuplicate"
+-                     tooltip="forward-button-tooltip"
+-                     context="backForwardMenu"/>
+-      <toolbaritem id="stop-reload-button" class="chromeclass-toolbar-additional"
+-                   data-l10n-id="toolbar-button-stop-reload"
+-                   removable="true" overflows="false">
+-        <toolbarbutton id="reload-button" class="toolbarbutton-1"
+-                       data-l10n-id="toolbar-button-reload"
+-                       command="Browser:ReloadOrDuplicate"
+-                       tooltip="dynamic-shortcut-tooltip">
+-          <box class="toolbarbutton-animatable-box">
+-            <image class="toolbarbutton-animatable-image"/>
+-          </box>
+-        </toolbarbutton>
+-        <toolbarbutton id="stop-button" class="toolbarbutton-1"
+-                       data-l10n-id="toolbar-button-stop"
+-                       command="Browser:Stop"
+-                       tooltip="dynamic-shortcut-tooltip">
+-          <box class="toolbarbutton-animatable-box">
+-            <image class="toolbarbutton-animatable-image"/>
+-          </box>
+-        </toolbarbutton>
+-      </toolbaritem>
+-      <toolbarspring cui-areatype="toolbar" class="chromeclass-toolbar-additional"/>
+-      <toolbarspring cui-areatype="toolbar"
+-                   class="chromeclass-toolbar-additional titlebar-spacer"
+-                   id="vertical-spacer"
+-                   removable="false"
+-                   overflows="false"/>
+-      <toolbaritem id="urlbar-container"
+-                   class="urlbar-container"
+-                   removable="false"
+-                   overflows="false">
+-        <menupopup id="urlbarView-context-menu">
+-          <menuitem id="urlbar-view-context-menu-open-in-tab"
+-                    data-l10n-id="urlbar-view-context-menu-open-in-tab"/>
+-          <menu id="urlbarView-context-menu-open-in-container-tab"
+-                data-l10n-id="urlbar-view-context-menu-open-in-container-tab"
+-                selection-type="single"
+-                node-type="link"
+-                hide-if-private-browsing="true"
+-                hide-if-usercontext-disabled="true">
+-            <menupopup id="urlbarView-context-menu-open-in-container-tab-popup"/>
+-          </menu>
+-          <menuitem id="urlbarView-context-menu-open-in-window"
+-                    data-l10n-id="urlbar-view-context-menu-open-in-window"/>
+-          <menuitem id="urlbarView-context-menu-open-in-private-window"
+-                    data-l10n-id="urlbar-view-context-menu-open-in-private-window"/>
+-        </menupopup>
+-        <toolbartabstop/>
+-        <html:moz-urlbar id="urlbar"
+-              class="urlbar"
+-              popover="manual"
+-              pageproxystate="invalid"
+-              unifiedsearchbutton-available=""
+-              sap-name="urlbar">
+-
+-          <box id="remote-control-box"
+-              align="center"
+-              collapsed="true"
+-              urlbar-slot="remote-control-box">
+-            <image id="remote-control-icon"/>
+-          </box>
+-
+-          <!-- Use onclick instead of normal popup= syntax since the popup
+-                code fires onmousedown, and hence eats our favicon drag events. -->
+-          <box id="tracking-protection-icon-container" align="center"
+-                role="button"
+-                tooltip="tracking-protection-icon-tooltip"
+-                urlbar-slot="site-info">
+-            <box id="tracking-protection-icon-box">
+-              <image id="tracking-protection-icon"/>
+-            </box>
+-            <tooltip id="tracking-protection-icon-tooltip">
+-              <description id="tracking-protection-icon-tooltip-label" class="tooltip-label"/>
+-            </tooltip>
+-          </box>
+-
+-          <box id="identity-box"
+-                class="identity-box"
+-                pageproxystate="invalid"
+-                urlbar-slot="site-info">
+-            <box id="identity-permission-box"
+-                  data-l10n-id="urlbar-permissions-granted"
+-                  role="button"
+-                  align="center"
+-                  class="identity-box-button">
+-              <image id="permissions-granted-icon"/>
+-              <box style="pointer-events: none;">
+-                  <image class="sharing-icon" id="webrtc-sharing-icon"/>
+-                  <image class="sharing-icon geo-icon" id="geo-sharing-icon"/>
+-                  <image class="sharing-icon xr-icon" id="xr-sharing-icon"/>
+-                  <image class="sharing-icon serial-icon" id="serial-sharing-icon"/>
+-              </box>
+-              <box id="blocked-permissions-container" align="center">
+-                <image data-permission-id="geo" class="blocked-permission-icon geo-icon" role="button"
+-                      data-l10n-id="urlbar-geolocation-blocked"/>
+-                <image data-permission-id="xr" class="blocked-permission-icon xr-icon" role="button"
+-                      data-l10n-id="urlbar-xr-blocked"/>
+-                <image data-permission-id="desktop-notification" class="blocked-permission-icon desktop-notification-icon" role="button"
+-                      data-l10n-id="urlbar-web-notifications-blocked"/>
+-                <image data-permission-id="camera" class="blocked-permission-icon camera-icon" role="button"
+-                      data-l10n-id="urlbar-camera-blocked"/>
+-                <image data-permission-id="microphone" class="blocked-permission-icon microphone-icon" role="button"
+-                      data-l10n-id="urlbar-microphone-blocked"/>
+-                <image data-permission-id="loopback-network" class="blocked-permission-icon loopback-network-icon" role="button"
+-                      data-l10n-id="urlbar-localhost-blocked"/>
+-                <image data-permission-id="local-network" class="blocked-permission-icon local-network-icon" role="button"
+-                      data-l10n-id="urlbar-local-network-blocked"/>
+-                <image data-permission-id="screen" class="blocked-permission-icon screen-icon" role="button"
+-                      data-l10n-id="urlbar-screen-blocked"/>
+-                <image data-permission-id="persistent-storage" class="blocked-permission-icon persistent-storage-icon" role="button"
+-                      data-l10n-id="urlbar-persistent-storage-blocked"/>
+-                <image data-permission-id="popup" class="blocked-permission-icon popup-icon" role="button"
+-                      data-l10n-id="urlbar-popup-blocked2"/>
+-                <image data-permission-id="autoplay-media" class="blocked-permission-icon autoplay-media-icon" role="button"
+-                      data-l10n-id="urlbar-autoplay-media-blocked"/>
+-                <image data-permission-id="canvas" class="blocked-permission-icon canvas-icon" role="button"
+-                      data-l10n-id="urlbar-canvas-blocked"/>
+-                <image data-permission-id="midi" class="blocked-permission-icon midi-icon" role="button"
+-                      data-l10n-id="urlbar-midi-blocked"/>
+-                <image data-permission-id="serial" class="blocked-permission-icon serial-icon" role="button"
+-                      data-l10n-id="urlbar-serial-blocked"/>
+-                <image data-permission-id="install" class="blocked-permission-icon install-icon" role="button"
+-                      data-l10n-id="urlbar-install-blocked"/>
+-                <!-- A speaker icon for blocked speaker selection is not
+-                      shown because, without text, this may be interpreted as
+-                      active or blocked audio. -->
+-              </box>
+-            </box>
+-            <box id="notification-popup-box"
+-                  class="anchor-root"
+-                  hidden="true"
+-                  align="center">
+-              <image id="default-notification-icon" class="notification-anchor-icon" role="button"
+-                      data-l10n-id="urlbar-default-notification-anchor"/>
+-              <image id="geo-notification-icon" class="notification-anchor-icon geo-icon" role="button"
+-                      data-l10n-id="urlbar-geolocation-notification-anchor"/>
+-              <image id="loopback-network-notification-icon" class="notification-anchor-icon loopback-network-icon" role="button"
+-                      data-l10n-id="urlbar-localhost-notification-anchor"/>
+-              <image id="local-network-notification-icon" class="notification-anchor-icon local-network-icon" role="button"
+-                      data-l10n-id="urlbar-local-network-notification-anchor"/>
+-              <image id="xr-notification-icon" class="notification-anchor-icon xr-icon" role="button"
+-                      data-l10n-id="urlbar-xr-notification-anchor"/>
+-              <image id="autoplay-media-notification-icon" class="notification-anchor-icon autoplay-media-icon" role="button"
+-                      data-l10n-id="urlbar-autoplay-notification-anchor"/>
+-              <image id="addons-notification-icon" class="notification-anchor-icon install-icon" role="button"
+-                      data-l10n-id="urlbar-addons-notification-anchor"/>
+-              <image id="canvas-notification-icon" class="notification-anchor-icon" role="button"
+-                      data-l10n-id="urlbar-canvas-notification-anchor"/>
+-              <image id="indexedDB-notification-icon" class="notification-anchor-icon indexedDB-icon" role="button"
+-                      data-l10n-id="urlbar-indexed-db-notification-anchor"/>
+-              <image id="web-notifications-notification-icon" class="notification-anchor-icon desktop-notification-icon" role="button"
+-                      data-l10n-id="urlbar-web-notification-anchor"/>
+-              <image id="webRTC-shareDevices-notification-icon" class="notification-anchor-icon camera-icon" role="button"
+-                      data-l10n-id="urlbar-web-rtc-share-devices-notification-anchor"/>
+-              <image id="webRTC-shareMicrophone-notification-icon" class="notification-anchor-icon microphone-icon" role="button"
+-                      data-l10n-id="urlbar-web-rtc-share-microphone-notification-anchor"/>
+-              <image id="webRTC-shareScreen-notification-icon" class="notification-anchor-icon screen-icon" role="button"
+-                      data-l10n-id="urlbar-web-rtc-share-screen-notification-anchor"/>
+-              <image id="webRTC-shareSpeaker-notification-icon" class="notification-anchor-icon speaker-icon" role="button"
+-                      data-l10n-id="urlbar-web-rtc-share-speaker-notification-anchor"/>
+-              <image id="servicesInstall-notification-icon" class="notification-anchor-icon service-icon" role="button"
+-                      data-l10n-id="urlbar-services-notification-anchor"/>
+-              <image id="eme-notification-icon" class="notification-anchor-icon drm-icon" role="button"
+-                      data-l10n-id="urlbar-eme-notification-anchor"/>
+-              <image id="persistent-storage-notification-icon" class="notification-anchor-icon persistent-storage-icon" role="button"
+-                      data-l10n-id="urlbar-persistent-storage-notification-anchor"/>
+-              <image id="midi-notification-icon" class="notification-anchor-icon midi-icon" role="button"
+-                      data-l10n-id="urlbar-midi-notification-anchor"/>
+-              <image id="serial-notification-icon" class="notification-anchor-icon serial-icon" role="button"
+-                      data-l10n-id="urlbar-serial-notification-anchor"/>
+-              <image id="webauthn-notification-icon" class="notification-anchor-icon" role="button"
+-                      data-l10n-id="urlbar-web-authn-anchor"/>
+-              <image id="identity-credential-notification-icon" class="notification-anchor-icon" role="button"
+-                    data-l10n-id="identity-credential-urlbar-anchor"/>
+-              <image id="storage-access-notification-icon" class="notification-anchor-icon storage-access-icon" role="button"
+-                      data-l10n-id="urlbar-storage-access-anchor"/>
+-            </box>
+-          </box>
+-
+-          <!-- This is technically not site info but we use the site-info
+-             slot anyway because it's in the right spot. -->
+-          <box id="urlbar-label-box" align="center" urlbar-slot="site-info">
+-            <label id="urlbar-label-switchtab" class="urlbar-label" data-l10n-id="urlbar-switch-to-tab"/>
+-            <label id="urlbar-label-extension" class="urlbar-label" data-l10n-id="urlbar-extension"/>
+-          </box>
+-          <html:div id="urlbar-search-mode-indicator" urlbar-slot="site-info">
+-            <html:span id="urlbar-search-mode-indicator-title"/>
+-            <html:div id="urlbar-search-mode-indicator-close"
+-                      class="close-button"
+-                      role="button"
+-                      aria-labelledby="urlbar-search-mode-indicator-close urlbar-search-mode-indicator-title"
+-                      data-l10n-id="urlbar-search-mode-indicator-close"/>
+-          </html:div>
+-
+-          <hbox id="urlbar-revert-button-container" urlbar-slot="revert-button">
+-            <toolbartabstop/>
+-            <image id="urlbar-revert-button"
+-                   class="urlbar-icon urlbar-revert-button"
+-                   role="button"
+-                   data-l10n-id="urlbar-revert-button"/>
+-          </hbox>
+-
+-          <hbox id="page-action-buttons" align="center" urlbar-slot="page-actions">
+-            <toolbartabstop/>
+-            <hbox id="userContext-icons" hidden="true"
+-                  role="button">
+-              <label id="userContext-label"/>
+-              <image id="userContext-indicator"/>
+-            </hbox>
+-          </hbox>
+-        </html:moz-urlbar>
+-        <toolbartabstop/>
+-      </toolbaritem>
+-
+-      <toolbarspring cui-areatype="toolbar" class="chromeclass-toolbar-additional"/>
+-
+-      <toolbarbutton id="downloads-button"
+-                     class="toolbarbutton-1 chromeclass-toolbar-additional"
+-                     delegatesanchor="true"
+-                     badged="true"
+-                     key="key_openDownloads"
+-                     data-l10n-id="navbar-downloads"
+-                     removable="true"
+-                     overflows="false"
+-                     cui-areatype="toolbar"
+-                     hidden="true"
+-                     tooltip="dynamic-shortcut-tooltip">
+-        <box id="downloads-indicator-anchor"
+-               consumeanchor="downloads-button">
+-          <image id="downloads-indicator-icon"/>
+-        </box>
+-        <box class="toolbarbutton-animatable-box" id="downloads-indicator-progress-outer">
+-          <box id="downloads-indicator-progress-inner"/>
+-        </box>
+-        <box class="toolbarbutton-animatable-box" id="downloads-indicator-start-box">
+-          <image class="toolbarbutton-animatable-image" id="downloads-indicator-start-image"/>
+-        </box>
+-        <box class="toolbarbutton-animatable-box" id="downloads-indicator-finish-box">
+-          <image class="toolbarbutton-animatable-image" id="downloads-indicator-finish-image"/>
+-        </box>
+-      </toolbarbutton>
+-
+       <toolbarbutton id="fxa-toolbar-menu-button" class="toolbarbutton-1 chromeclass-toolbar-additional subviewbutton-nav"
+                      badged="true"
+                      delegatesanchor="true"
+@@ -580,11 +567,6 @@
+       <toolbartabstop/>
+     </toolbaritem>
+ 
+-    <toolbarbutton id="home-button" class="toolbarbutton-1 chromeclass-toolbar-additional"
+-                   removable="true"
+-                   data-l10n-id="navbar-home"
+-                   key="goHome"
+-                   cui-areatype="toolbar"/>
+ 
+     <toolbarbutton id="library-button" class="toolbarbutton-1 chromeclass-toolbar-additional subviewbutton-nav"
+                    removable="true"
+diff --git a/browser/components/customizableui/CustomizableUI.sys.mjs b/browser/components/customizableui/CustomizableUI.sys.mjs
+index 6fcaf4f787..ca6e6a30a6 100644
+--- a/browser/components/customizableui/CustomizableUI.sys.mjs
++++ b/browser/components/customizableui/CustomizableUI.sys.mjs
+@@ -323,22 +323,9 @@ var CustomizableUIInternal = {
+       false
+     );
+ 
+-    let navbarPlacements = [
+-      lazy.sidebarRevampEnabled ? "sidebar-button" : null,
+-      "back-button",
+-      "forward-button",
+-      "stop-reload-button",
+-      Services.policies.isAllowed("removeHomeButtonByDefault")
+-        ? null
+-        : "home-button",
+-      "spring",
+-      "vertical-spacer",
+-      "urlbar-container",
+-      "spring",
+-      "downloads-button",
+-      AppConstants.MOZ_DEV_EDITION ? "developer-button" : null,
+-      "fxa-toolbar-menu-button",
+-    ].filter(name => name);
++    // Sval: #nav-bar holds the pinned extension buttons and its markup's
++    // extensions button; Sval's toolbar holds every other control.
++    let navbarPlacements = [];
+ 
+     this.registerArea(
+       CustomizableUI.AREA_NAVBAR,
+@@ -7401,6 +7388,14 @@ class OverflowableToolbar {
+    */
+   #hideTimeoutId = null;
+ 
++  /**
++   * Checks for overflow when the toolbar's own width changes, which resizes
++   * no window where the toolbar stands in a box another layout sizes.
++   *
++   * @type {ResizeObserver|null}
++   */
++  #toolbarResizeObserver = null;
++
+   /**
+    * Public methods start here.
+    */
+@@ -7495,6 +7490,13 @@ class OverflowableToolbar {
+ 
+     CustomizableUI.addListener(this);
+ 
++    // The check moves items, which resizes the toolbar, so it runs after the
++    // observer's notifications are delivered.
++    this.#toolbarResizeObserver = new window.ResizeObserver(() =>
++      Services.tm.dispatchToMainThread(() => this.#checkOverflow())
++    );
++    this.#toolbarResizeObserver.observe(this.#toolbar);
++
+     this.#checkOverflow();
+ 
+     this.#initialized = true;
+@@ -7528,6 +7530,7 @@ class OverflowableToolbar {
+ 
+     CustomizableUI.removeListener(this);
+     CustomizableUIInternal.removePanelCloseListeners(this.#defaultListPanel);
++    this.#toolbarResizeObserver.disconnect();
+   }
+ 
+   /**

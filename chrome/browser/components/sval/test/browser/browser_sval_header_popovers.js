@@ -1349,6 +1349,97 @@ add_task(async function a_popover_in_a_short_window_stays_inside_it() {
 });
 
 /**
+ * In a window as narrow and short as the toolbar allows, each popover the
+ * toolbar's buttons open, » included, lies inside the window and grows
+ * from the button that opened it, or from » for one that has left for it.
+ */
+add_task(async function each_toolbar_popover_stays_inside_a_small_window() {
+  if (OPAQUE_POPUPS) {
+    return;
+  }
+  const { width, height } = {
+    width: window.outerWidth,
+    height: window.outerHeight,
+  };
+  atTaskEnd(async () => {
+    await resizeWindow(width);
+    await resizeWindowHeight(height);
+  });
+  await resizeWindow(0);
+  await resizeWindowHeight(
+    Math.round(window.outerHeight - window.innerHeight + 260)
+  );
+  const tab = await openPage("https://example.com/");
+  atTaskEnd(() => BrowserTestUtils.removeTab(tab));
+  await within(SvalToolbar.fitted(window), 10_000, "the toolbar fitting");
+  const left = window.mozInnerScreenX;
+  const right = left + window.innerWidth;
+  const foot = window.mozInnerScreenY + window.innerHeight;
+  const popovers = [
+    {
+      id: "widget-overflow",
+      button: "sval-overflow-button",
+      open: () => SvalToolbar.openOverflow(window),
+      close: panel => PanelMultiView.hidePopup(panel),
+    },
+    {
+      id: "unified-extensions-panel",
+      button: "unified-extensions-button",
+      open: () => gUnifiedExtensions.openPanel(),
+      close: panel => PanelMultiView.hidePopup(panel),
+    },
+    {
+      id: "sval-site-menu",
+      button: "sval-site-menu-button",
+      open: () => document.getElementById("sval-site-menu-button").click(),
+    },
+    {
+      id: "downloadsPanel",
+      button: "downloads-button",
+      open: () => DownloadsPanel.showPanel(),
+      close: () => DownloadsPanel.hidePanel(),
+    },
+  ];
+  for (const { id, button, open, close } of popovers) {
+    const from =
+      button === "sval-overflow-button"
+        ? document.getElementById(button)
+        : SvalToolbar.anchorFor(window, button);
+    Assert.ok(from?.checkVisibility(), `${id}'s button shows in the row`);
+    await whileOpen(
+      id,
+      open,
+      popup => {
+        const content = contentOf(popup);
+        const drawn = popup.shadowRoot
+          .querySelector('[part~="content"]')
+          .getBoundingClientRect();
+        Assert.greaterOrEqual(
+          content.left,
+          left - TOLERANCE,
+          `${id} starts inside the window`
+        );
+        Assert.lessOrEqual(
+          content.right,
+          right + TOLERANCE,
+          `${id} ends inside the window`
+        );
+        Assert.lessOrEqual(
+          content.top + drawn.height,
+          foot + TOLERANCE,
+          `${id} stays above the window's foot`
+        );
+        Assert.ok(
+          from.contains(popup.anchorNode),
+          `${id} grows from ${from.id}`
+        );
+      },
+      close
+    );
+  }
+});
+
+/**
  * Rasterizes `popup`'s edge path as its window does, at the window's device
  * scale from its top left, which Gecko puts on a whole device pixel
  * (`nsMenuPopupFrame::GetRects`), and checks the shape's left side where it

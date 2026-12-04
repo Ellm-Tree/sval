@@ -344,7 +344,9 @@ add_task(async function a_download_from_a_peeks_page_shows_in_the_peek() {
   );
   const doc = peek.document;
   Assert.ok(
-    !doc.getElementById("nav-bar").hasAttribute("overflowing"),
+    doc
+      .getElementById("sval-toolbar")
+      .contains(doc.getElementById("downloads-button")),
     "at the narrowest, the downloads button stays in the row"
   );
   const main = doc.getElementById("sval-peek-open-main");

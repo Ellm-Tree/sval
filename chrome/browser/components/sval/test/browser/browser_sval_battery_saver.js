@@ -166,10 +166,12 @@ add_task(async function the_button_shows_while_on_and_turns_it_off() {
 
   battery.plug(false);
   Assert.ok(!button.hidden, "on battery, the button shows");
-  Assert.equal(
-    button.previousElementSibling?.id,
-    "split-view-button",
-    "after the split button, the address pill's neighbour"
+  const follows = (a, b) =>
+    !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+  Assert.ok(
+    follows(document.getElementById("split-view-button"), button) &&
+      follows(button, document.getElementById("unified-extensions-button")),
+    "after the split button, before the extensions"
   );
 
   const panel = () => document.getElementById(PANEL_ID);
@@ -193,24 +195,17 @@ add_task(async function the_button_opens_its_popover_from_more_tools() {
   const battery = standInBattery(true);
   await useMode("unplugged");
   battery.plug(false);
-  const { IN_PANEL_PREF, SET_AREAS } = ChromeUtils.importESModule(
-    "moz-src:///browser/components/sval/SvalHeader.sys.mjs"
+  const { IN_PANEL_PREF, SvalToolbar } = ChromeUtils.importESModule(
+    "moz-src:///browser/components/sval/SvalToolbar.sys.mjs"
   );
   await within(SvalPanel.started, 10_000, "the panel's startup");
-  // Firefox marks Home as taken out of `#nav-bar` once it moves
-  // (`BrowserUsageTelemetry`), which the task puts back.
-  await SpecialPowers.pushPrefEnv({
-    set: [
-      [IN_PANEL_PREF, true],
-      ["browser.engagement.home-button.has-removed", false],
-    ],
-  });
+  await SpecialPowers.pushPrefEnv({ set: [[IN_PANEL_PREF, true]] });
   atTaskEnd(() => SpecialPowers.popPrefEnv());
   await TestUtils.waitForCondition(
     () =>
-      Object.values(SET_AREAS).includes(
-        CustomizableUI.getPlacementOfWidget(BUTTON_ID)?.area
-      ),
+      document
+        .getElementById("sval-panel-container")
+        .contains(document.getElementById(BUTTON_ID)),
     "the button in the panel"
   );
   // The column keeps no button that may leave, so Battery Saver's is in
@@ -219,17 +214,16 @@ add_task(async function the_button_opens_its_popover_from_more_tools() {
   atTaskEnd(() => SvalPanel._setPanelWidth(null));
   const button = document.getElementById(BUTTON_ID);
   await TestUtils.waitForCondition(
-    () => button.hasAttribute("overflowedItem"),
+    () => SvalToolbar.hasLeft(window, BUTTON_ID),
     "the button in More tools"
   );
 
-  const more = document.getElementById("sval-panel-overflow-button");
-  // The column draws » in a task of its own (`SvalPanelToolbar`'s `fit`).
+  const more = document.getElementById("sval-overflow-button");
+  // The column draws » in a task of its own (`SvalToolbar`'s `fit`).
   await TestUtils.waitForCondition(
     () =>
-      document
-        .getElementById("sval-panel-toolbar")
-        .hasAttribute("sval-column") && more.checkVisibility(),
+      document.getElementById("sval-toolbar").hasAttribute("sval-column") &&
+      more.checkVisibility(),
     "» showing in the column"
   );
   const list = document.getElementById("widget-overflow");

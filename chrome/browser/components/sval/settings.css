@@ -1048,7 +1048,7 @@ sval-choice {
   margin: 0;
   padding: var(--space-large) var(--space-xlarge);
   border: 1px solid var(--sval-border-strong);
-  border-radius: 16px;
+  border-radius: 999px;
   background: var(--sval-sunken);
   color: var(--sval-ink);
   font: inherit;
@@ -1664,7 +1664,7 @@ sval-select.sval-agent-tool-site {
   align-self: flex-start;
   height: 30px;
   padding: 0 var(--space-medium);
-  border-radius: var(--border-radius-medium);
+  border-radius: 999px;
 }
 
 .sval-pane button.sval-agent-more:hover {

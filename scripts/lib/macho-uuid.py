@@ -12,6 +12,8 @@
 #
 # Rewriting the load command invalidates the executable's signature, so the
 # caller signs it again.
+import os
+import shutil
 import struct
 import sys
 import uuid
@@ -55,8 +57,15 @@ def main(path, name):
         data = bytearray(f.read())
     for offset, cputype in slices(data):
         stamp(data, offset, uuid.uuid5(uuid.NAMESPACE_DNS, f"{name}/{cputype}"))
-    with open(path, "wb") as f:
+    # A new file renamed over the old one: macOS keeps the signature of an
+    # executable it has run with the file's vnode, and pages of a file then
+    # rewritten in place fail that signature for any process that maps it,
+    # which the kernel kills.
+    fresh = f"{path}.uuid-tmp"
+    with open(fresh, "wb") as f:
         f.write(data)
+    shutil.copymode(path, fresh)
+    os.replace(fresh, path)
 
 
 if __name__ == "__main__":

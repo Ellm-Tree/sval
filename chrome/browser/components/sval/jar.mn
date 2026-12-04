@@ -198,7 +198,7 @@ browser.jar:
     content/browser/sval/sval-header.css       (sval-header.css)
     content/browser/sval/sval-menu.css         (sval-menu.css)
     content/browser/sval/sval-popover.css      (sval-popover.css)
-    content/browser/sval/sval-panel-toolbar.css (sval-panel-toolbar.css)
+    content/browser/sval/sval-toolbar.css      (sval-toolbar.css)
     content/browser/sval/sval-stem.css         (sval-stem.css)
     content/browser/sval/sval-launcher.css     (sval-launcher.css)
     content/browser/sval/sval-launcher-rows.css (sval-launcher-rows.css)

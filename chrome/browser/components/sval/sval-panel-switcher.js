@@ -122,6 +122,7 @@ Object.assign(SvalPanel, {
     } else {
       switcher.removeAttribute("data-sval-color");
     }
+    this._modules.SvalToolbar.nameCorner(window, tile, label);
     this._applyAgentMarking(agent, mark);
     // The home page takes the colour of the workspace its tab is in
     // (pins spec §9), so it hears whenever this window's changes.

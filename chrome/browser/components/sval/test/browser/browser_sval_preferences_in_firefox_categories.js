@@ -33,6 +33,10 @@ const { SearchService } = ChromeUtils.importESModule(
  * One topic, one place: the search engine is chosen only in Firefox's Search
  * category, and Kagi's card sits there beside it while Kagi is the engine.
  */
+// Setting the home page from Settings changes no toolbar of Sval's, and
+// logs nothing in the window it is set from or in one opened after.
+add_setup(failOnConsoleErrors);
+
 add_task(async function the_search_engine_has_one_control() {
   await SearchService.init();
   const original = await SearchService.getDefault();
@@ -554,6 +558,17 @@ add_task(async function the_home_page_takes_favorites() {
     () => homePage() === `${TWO}|${THREE}`,
     "a folder makes each favorite in it a home page"
   );
+  Assert.equal(
+    document.getElementById("home-button").closest(".sval-set")?.dataset.set,
+    "nav",
+    "Home stays in the toolbar's Navigation set"
+  );
+  const win = await within(
+    BrowserTestUtils.openNewBrowserWindow(),
+    10_000,
+    "a window opening"
+  );
+  await within(BrowserTestUtils.closeWindow(win), 10_000, "the window closing");
   await SpecialPowers.popPrefEnv();
 });
 

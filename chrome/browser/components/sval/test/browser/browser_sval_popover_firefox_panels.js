@@ -243,13 +243,13 @@ async function solidThenSeeThrough(
  * as wide as its rows, with none cut off and nothing to scroll across.
  *
  * @param {Element} popup
- * @param {Element} navbar
+ * @param {Window} win
  */
-async function checkFitsItsRows(popup, navbar) {
-  await TestUtils.waitForCondition(
-    () => !navbar.overflowable.isHandlingOverflow(),
-    "the header's buttons have moved into the » panel"
+async function checkFitsItsRows(popup, win) {
+  const { SvalToolbar } = ChromeUtils.importESModule(
+    "moz-src:///browser/components/sval/SvalToolbar.sys.mjs"
   );
+  await within(SvalToolbar.fitted(win), 10_000, "the toolbar fitting");
   await TestUtils.waitForCondition(
     () => !popup.hasAttribute("sval-stem-pending"),
     "the » panel shows"
@@ -275,7 +275,7 @@ add_task(async function the_overflow_panel() {
     within(BrowserTestUtils.closeWindow(win), 10_000, "the window closing")
   );
   // Narrow enough that the header's controls overflow into the » panel.
-  const button = win.document.getElementById("nav-bar-overflow-button");
+  const button = win.document.getElementById("sval-overflow-button");
   const resized = BrowserTestUtils.waitForEvent(win, "resize");
   win.resizeTo(1, win.outerHeight);
   await within(resized, 10_000, "the window narrowing");
@@ -284,14 +284,16 @@ add_task(async function the_overflow_panel() {
     "the » button shows"
   );
   await windowStill(win);
-  const navbar = win.document.getElementById("nav-bar");
+  const { SvalToolbar } = ChromeUtils.importESModule(
+    "moz-src:///browser/components/sval/SvalToolbar.sys.mjs"
+  );
   await solidThenSeeThrough(
     win,
     "widget-overflow",
-    () => navbar.overflowable.show(),
+    () => SvalToolbar.openOverflow(win),
     popup => win.PanelMultiView.hidePopup(popup),
     "the » panel",
-    popup => checkFitsItsRows(popup, navbar)
+    popup => checkFitsItsRows(popup, win)
   );
 });
 

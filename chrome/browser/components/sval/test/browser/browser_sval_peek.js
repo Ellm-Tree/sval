@@ -685,8 +685,13 @@ add_task(async function the_row_fits_at_every_width_down_to_the_minimum() {
   Assert.ok(widths.includes(900), "the screen fits the widths that matter");
   for (const width of widths) {
     await resizeTo(win, width);
-    Assert.ok(
-      !doc.getElementById("nav-bar").hasAttribute("overflowing"),
+    // The row fits in a task after the resize it answers.
+    await within(SvalToolbar.fitted(win), 10_000, "the row fitting");
+    Assert.deepEqual(
+      [...doc.getElementById("sval-overflow-list").children].map(
+        node => node.id
+      ),
+      [],
       `at ${width}px nothing moves to the overflow menu`
     );
     const main = doc.getElementById("sval-peek-open-main");

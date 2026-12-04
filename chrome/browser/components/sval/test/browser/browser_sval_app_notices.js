@@ -13,8 +13,6 @@
 
 ChromeUtils.defineESModuleGetters(this, {
   AppMenuNotifications: "resource://gre/modules/AppMenuNotifications.sys.mjs",
-  CustomizableUI:
-    "moz-src:///browser/components/customizableui/CustomizableUI.sys.mjs",
 });
 
 registerCleanupFunction(() => AppMenuNotifications.removeNotification(/.*/));
@@ -421,13 +419,16 @@ add_task(
 );
 
 add_task(async function the_header_order_puts_notices_before_downloads() {
-  const placements = CustomizableUI.getWidgetIdsInArea(
-    CustomizableUI.AREA_NAVBAR
-  );
-  const at = placements.indexOf("sval-notices-button");
+  const ids = [
+    "unified-extensions-button",
+    "sval-notices-button",
+    "downloads-button",
+  ];
+  const toolbar = document.getElementById("sval-toolbar");
+  const order = [...toolbar.querySelectorAll(ids.map(id => `#${id}`).join())];
   Assert.deepEqual(
-    placements.slice(at - 1, at + 2),
-    ["unified-extensions-button", "sval-notices-button", "downloads-button"],
+    order.map(node => node.id),
+    ids,
     "the notices button sits between the extensions button and downloads"
   );
 });

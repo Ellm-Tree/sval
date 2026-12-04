@@ -154,6 +154,7 @@ async function checkStep(doc, step, answers, facts) {
       `${step} has ${which}`
     );
   }
+  checkButtonShapes(doc, step);
   if (presetOf(step) === undefined && step !== STEPS.passwordManager) {
     return;
   }
@@ -412,6 +413,7 @@ add_task(async function a_new_user_continues_through_every_screen() {
 
   // The welcome.
   const welcome = shownSection(doc);
+  checkButtonShapes(doc, STEPS.welcome);
   checkEdgeToEdge(
     welcome.querySelector(".sval-fr-card-hero"),
     "the welcome's sky"

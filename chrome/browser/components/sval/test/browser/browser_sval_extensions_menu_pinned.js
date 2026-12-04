@@ -204,7 +204,10 @@ add_task(async function test_pin_button_pins_and_unpins() {
   const face = () => document.querySelector("[sval-stem-anchor]");
   Assert.equal(rowsOf(panel).length, 1, "the extension has one row");
   Assert.equal(pinOf().getAttribute("aria-pressed"), "false", "unpinned");
-  Assert.equal(face(), button, "the menu grows from the button's pill");
+  Assert.ok(
+    face()?.contains(button),
+    "the menu grows from the pill the button stands alone in"
+  );
   pinOf().click();
   await TestUtils.waitForCondition(
     () =>
@@ -239,7 +242,10 @@ add_task(async function test_pin_button_pins_and_unpins() {
     () => pinOf()?.getAttribute("aria-pressed") === "false",
     "its row showing it unpinned"
   );
-  Assert.equal(face(), button, "and from the button's own pill again");
+  Assert.ok(
+    face()?.contains(button),
+    "and from the pill it stands alone in again"
+  );
 });
 
 add_task(async function test_row_menu_button_is_more() {
@@ -275,5 +281,38 @@ add_task(async function test_menu_button_hover_keeps_message() {
     deck.selectedIndex,
     before,
     "and while the extension's own button is hovered or focused"
+  );
+});
+
+add_task(async function a_rows_menu_button_is_a_circle_as_its_pin_is() {
+  await loadExtension();
+  const panel = await openMenu();
+  const row = rowsOf(panel)[0];
+  const menuButton = row.querySelector(".unified-extensions-item-menu-button");
+  const pin = row.querySelector(".sval-extension-pin");
+  const box = menuButton.getBoundingClientRect();
+  const pinBox = pin.getBoundingClientRect();
+  Assert.deepEqual(
+    [Math.round(box.width), Math.round(box.height)],
+    [Math.round(pinBox.width), Math.round(pinBox.height)],
+    "the menu button is the pin's size"
+  );
+  Assert.greaterOrEqual(
+    parseFloat(getComputedStyle(menuButton).borderTopLeftRadius),
+    box.height / 2,
+    "and as round"
+  );
+  // Its hover and pressed fills are drawn on its icon.
+  const icon = menuButton.querySelector(".toolbarbutton-icon");
+  const iconBox = icon.getBoundingClientRect();
+  Assert.deepEqual(
+    [Math.round(iconBox.width), Math.round(iconBox.height)],
+    [Math.round(box.width), Math.round(box.height)],
+    "its icon, which carries the hover fill, is the whole button"
+  );
+  Assert.greaterOrEqual(
+    parseFloat(getComputedStyle(icon).borderTopLeftRadius),
+    iconBox.height / 2,
+    "and as round"
   );
 });

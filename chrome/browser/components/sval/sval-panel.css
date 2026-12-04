@@ -66,25 +66,19 @@
   }
 }
 
-/* The room at each side of the panel's content. The page's frame leaves
-   6px between the panel and the page (`sval-header.css`, page frame), so
-   the content stands 3px nearer the page: the room from the window's edge
-   to the content is the room from the content to the page. A full-screen
-   window frames no page, and at 48px the content takes equal room at both
-   sides of a column that stands 6px in from the window's side (below). */
+/* The room at each side of the panel's content: the window's margin on
+   the window's side (`--sval-window-margin`, `sval-header.css`), and on the
+   page's side the room that, with the frame's gap, matches it. At 48px the
+   content takes equal room at both sides of a column that stands the
+   frame's gap in from the window's side (below). */
 #sval-panel-container > * {
-  --sval-panel-start: calc(var(--space-small) + 3px);
-  --sval-panel-end: calc(var(--space-small) - 3px);
+  --sval-panel-start: var(--sval-window-margin);
+  --sval-panel-end: calc(var(--sval-window-margin) - var(--sval-frame-gap));
 }
 
 #sval-panel-container[sval-placement="right"] > * {
-  --sval-panel-start: calc(var(--space-small) - 3px);
-  --sval-panel-end: calc(var(--space-small) + 3px);
-}
-
-:root[inFullscreen] #sval-panel-container > * {
-  --sval-panel-start: var(--space-small);
-  --sval-panel-end: var(--space-small);
+  --sval-panel-start: calc(var(--sval-window-margin) - var(--sval-frame-gap));
+  --sval-panel-end: var(--sval-window-margin);
 }
 
 @container sval-panel (max-width: 72px) {
@@ -94,57 +88,38 @@
     --sval-panel-end: var(--space-small);
   }
 
-  /* The column, the toolbar's when it stands in the panel, stands 6px in
-     from the window's side, the 6px the page's frame leaves on the other:
-     a circle in its middle stands as far from the window's edge as from the
-     page, on either side and in either text direction. */
-  #sval-panel-container > :is(#sval-panel-toolbar, .sval-panel) {
+  /* The column, the toolbar's when it stands in the panel, stands the
+     frame's gap in from the window's side, the gap the page's frame leaves
+     on the other: a circle in its middle stands as far from the window's
+     edge as from the page, on either side and in either text direction. */
+  #sval-panel-container > :is(#sval-toolbar, .sval-panel) {
     /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
-    margin-inline: 6px 0;
+    margin-inline: var(--sval-frame-gap) 0;
   }
 
-  #sval-panel-container[sval-placement="right"] > :is(#sval-panel-toolbar, .sval-panel) {
+  #sval-panel-container[sval-placement="right"] > :is(#sval-toolbar, .sval-panel) {
     /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
-    margin-inline: 0 6px;
-  }
-}
-
-/* Beside the page's frame (`sval-header.css`, page frame) the panel needs no
-   edge. A full-screen window shows the page unframed, so there the panel
-   takes an edge of its own. */
-:root[inFullscreen] #sval-panel-container {
-  border-inline-end: var(--border-width) solid var(--sval-cluster-border, var(--border-color));
-
-  &[sval-placement="right"] {
-    border-inline-end: none;
-    border-inline-start: var(--border-width) solid var(--sval-cluster-border, var(--border-color));
+    margin-inline: 0 var(--sval-frame-gap);
   }
 }
 
 /* The edge a drag resizes the panel by (`SvalPanel._buildResizer`), on the
  * side that faces the page. A press takes it from the panel's edge, across
- * the 6px gap the page's frame leaves (`sval-header.css`, page frame), to a
+ * the gap the page's frame leaves (`sval-header.css`, page frame), to a
  * little inside the page. It stops at the panel's edge because the tree's
- * scrollbar runs along it there. A full-screen window leaves no gap, so
- * there the edge takes a strip of the page alone. */
+ * scrollbar runs along it there, and above the window's margin, which
+ * resizes the window (`sval-header.css`, window edges). */
 .sval-panel-resizer {
   position: absolute;
-  inset-block: 0;
-  inset-inline: 100% calc(-6px - var(--space-xsmall));
+  /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
+  inset-block: 0 var(--sval-window-margin);
+  inset-inline: 100% calc(-1 * var(--sval-frame-gap) - var(--space-xsmall));
   cursor: ew-resize;
   /* Over `#tabbrowser-tabbox`, which browser.css lifts to 2. */
   z-index: 3;
 
   #sval-panel-container[sval-placement="right"] > & {
-    inset-inline: calc(-6px - var(--space-xsmall)) 100%;
-  }
-
-  :root[inFullscreen] & {
-    inset-inline: 100% calc(-2 * var(--space-xsmall));
-  }
-
-  :root[inFullscreen] #sval-panel-container[sval-placement="right"] > & {
-    inset-inline: calc(-2 * var(--space-xsmall)) 100%;
+    inset-inline: calc(-1 * var(--sval-frame-gap) - var(--space-xsmall)) 100%;
   }
 
   &:focus-visible {
@@ -278,6 +253,18 @@
   --space-small: var(--dimension-8);
 }
 
+/* The Workspace's icon in an empty tile: on the panel's switcher, and on
+   the hidden panel's toggle, which stands outside the panel (`SvalToolbar`). */
+:root {
+  --sval-i-ws: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect x='2' y='5' width='9' height='9' rx='2' fill='none' stroke='black' stroke-width='1.4'/%3E%3Cpath d='M5 2.5h6.5a2 2 0 0 1 2 2V11' fill='none' stroke='black' stroke-width='1.4' stroke-linecap='round'/%3E%3C/svg%3E");
+}
+
+/* The switcher's hover, which the hidden panel's toggle shares (switcher,
+   below). */
+:is(.sval-panel, #sval-panel-corner-button) {
+  --sval-hover: var(--background-color-dimmed);
+}
+
 .sval-panel {
   /* Accent slots, set per row/switcher by _applyAccent. */
   --sval-border: var(--border-color, color-mix(in srgb, currentColor 30%, transparent));
@@ -288,7 +275,6 @@
   --sval-accent-label: var(--color-gray-100);
   --sval-indent: calc(var(--size-item-small) + var(--space-small));
   --sval-row-h: var(--size-item-large);
-  --sval-hover: var(--background-color-dimmed);
   /* Never under 12px, the smallest chrome text should be: 0.9em of the
    * menu font is less on macOS and Windows. */
   /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
@@ -298,7 +284,6 @@
   --sval-i-plus: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M8 3v10M3 8h10' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round'/%3E%3C/svg%3E");
   --sval-i-close: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 4l8 8M12 4l-8 8' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round'/%3E%3C/svg%3E");
   --sval-i-star: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z' fill='none' stroke='black' stroke-width='2' stroke-linejoin='round'/%3E%3C/svg%3E"); /* = header-icons/star.svg (Lucide) */
-  --sval-i-ws: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect x='2' y='5' width='9' height='9' rx='2' fill='none' stroke='black' stroke-width='1.4'/%3E%3Cpath d='M5 2.5h6.5a2 2 0 0 1 2 2V11' fill='none' stroke='black' stroke-width='1.4' stroke-linecap='round'/%3E%3C/svg%3E");
   --sval-i-page: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect x='3' y='1.5' width='10' height='13' rx='2' fill='none' stroke='black' stroke-width='1.4'/%3E%3C/svg%3E");
   --sval-i-folder: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='m13.995 14-10.99 0A2.007 2.007 0 0 1 1 11.995l0-8.99C1 1.899 1.899 1 3.005 1l2.958 0a2.01 2.01 0 0 1 1.47.641L8.693 3l5.302 0C15.101 3 16 3.899 16 5.005l0 6.99A2.007 2.007 0 0 1 13.995 14zM2.85 2.25l-.6.6 0 9.3.6.6 11.3 0 .6-.6 0-7.3-.6-.6-5.73 0-.458-.2-1.445-1.559a.758.758 0 0 0-.554-.241l-3.113 0z'/%3E%3C/svg%3E"); /* = icons/folder.svg (proton); the file's context-fill doesn't resolve outside chrome */
   display: flex;
@@ -332,7 +317,7 @@
 
 .sval-action {
   padding: var(--space-xsmall) var(--space-small);
-  border-radius: var(--border-radius-small);
+  border-radius: var(--border-radius-circle);
   background: var(--button-background-color);
 }
 
@@ -354,7 +339,7 @@
   mask: var(--sval-ico) center / contain no-repeat;
 }
 
-.sval-switcher:focus-visible,
+:is(.sval-switcher, #sval-panel-corner-button):focus-visible,
 .sval-favorites:focus-visible,
 .sval-newtab:focus-visible,
 .sval-row:focus-visible {
@@ -403,12 +388,18 @@
   /* The Favorites button's inline padding, so the chevrons line up. */
   padding-inline: var(--space-xsmall);
   font-weight: var(--font-weight-semibold);
-  border-radius: var(--border-radius-medium);
   text-align: start;
 }
 
-.sval-switcher:hover {
-  background: var(--sval-hover);
+/* The hidden panel's toggle stands for the switcher while the panel is
+   hidden (`SvalToolbar.startHidden`), so it takes the switcher's shape,
+   hover and focus ring: a pill, as every button with words is. */
+:is(.sval-switcher, #sval-panel-corner-button) {
+  border-radius: var(--border-radius-circle);
+
+  &:hover {
+    background: var(--sval-hover);
+  }
 }
 
 /* The workspace's emoji sits on a tile; a coloured workspace fills it. */
@@ -621,7 +612,7 @@
   height: 24px;
   display: grid;
   place-items: center;
-  border-radius: 6px;
+  border-radius: 999px;
   color: var(--text-color-deemphasized);
 
   &::before {
@@ -1081,7 +1072,7 @@
   height: var(--sval-strip-height);
   display: grid;
   place-items: center;
-  border-radius: 8px;
+  border-radius: 999px;
   color: var(--text-color-deemphasized);
 
   &::before,
@@ -1095,11 +1086,7 @@
     width: var(--sval-strip-tile);
     height: var(--sval-strip-tile);
     border: 1.5px dashed var(--sval-strip-frame);
-    border-radius: 4px;
-
-    .sval-strip[data-layout="wide"] & {
-      border-radius: 7px;
-    }
+    border-radius: 999px;
   }
 
   &::after {
@@ -1206,7 +1193,7 @@
   gap: var(--space-small);
   height: var(--size-item-large);
   padding-inline: var(--space-xsmall);
-  border-radius: var(--border-radius-medium);
+  border-radius: var(--border-radius-circle);
   text-align: start;
 }
 
@@ -1275,7 +1262,7 @@
   height: var(--size-item-large);
   /* Lines the + up with the rows' twisty column. */
   padding-inline: var(--space-xsmall);
-  border-radius: var(--border-radius-medium);
+  border-radius: var(--border-radius-circle);
   white-space: nowrap;
   text-align: start;
 }
@@ -1832,7 +1819,7 @@
   place-items: center;
   width: var(--size-item-medium);
   height: var(--size-item-medium);
-  border-radius: var(--border-radius-small);
+  border-radius: var(--border-radius-circle);
   /* Delete/Backspace close from the keyboard, so hiding costs no reach. */
   visibility: hidden;
 }
@@ -1862,7 +1849,7 @@
   height: var(--size-item-medium);
   padding: 0;
   border: 0;
-  border-radius: var(--border-radius-small);
+  border-radius: var(--border-radius-circle);
   background: none;
   color: inherit;
 }
@@ -2274,6 +2261,16 @@
        slide keep their transitions (`sval-header.css`, panel slide). */
     & :is(body, #navigator-toolbox) {
       transition: none;
+    }
+
+    /* A full-screen window has nothing behind it but the full-screen
+       space, which is black, so it wears opaque the colour it shows out of
+       full screen: the tint over the material at the transparency's share,
+       which its opaque parts and popups wear too (`SvalColor.windowLook`'s
+       `tint`). */
+    &[inFullscreen] {
+      /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
+      background: var(--sval-tint);
     }
   }
 }
@@ -3184,7 +3181,10 @@ browser[sval-agent-layer] {
   flex-wrap: wrap;
   align-items: flex-start;
   gap: var(--space-small);
-  padding-block: var(--space-small);
+  /* Its foot is the window's margin (`--sval-window-margin`,
+     `sval-header.css`). */
+  /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
+  padding-block: var(--space-small) var(--sval-window-margin);
   padding-inline: var(--sval-panel-start) var(--sval-panel-end);
   border-top: var(--border-width) solid var(--sval-hairline);
   /* The now-playing card sizes itself to the footer's width. */
@@ -3611,7 +3611,7 @@ browser[sval-agent-layer] {
   margin: 0;
   padding: 0;
   border: none;
-  border-radius: 14px;
+  border-radius: 999px;
   background: transparent;
   color: inherit;
   font: inherit;
@@ -3750,7 +3750,7 @@ browser[sval-agent-layer] {
   height: 28px;
   margin: 0;
   border: var(--border-width) solid var(--border-color-interactive);
-  border-radius: 14px;
+  border-radius: 999px;
   background: var(--button-background-color);
   color: var(--button-text-color);
   font: inherit;
@@ -4156,7 +4156,7 @@ browser[sval-agent-layer] {
     background-image: none;
   }
 
-  :is(.sval-row, .sval-switcher, .sval-newtab):hover:not([aria-selected="true"]) {
+  :is(.sval-row, .sval-switcher, #sval-panel-corner-button, .sval-newtab):hover:not([aria-selected="true"]) {
     outline: var(--border-width) solid var(--color-accent-primary-selected);
     outline-offset: calc(-1 * var(--border-width));
   }

@@ -11,7 +11,7 @@ diff --git a/toolkit/modules/SubDialog.sys.mjs b/toolkit/modules/SubDialog.sys.m
 index a2c8c12e70..a59ea38ab4 100644
 --- a/toolkit/modules/SubDialog.sys.mjs
 +++ b/toolkit/modules/SubDialog.sys.mjs
-@@ -1151,7 +1151,16 @@ export class SubDialogManager {
+@@ -1151,7 +1151,22 @@ export class SubDialogManager {
    _onDialogOpen(dialog) {
      let lowerDialogs = [];
      if (dialog == this._topDialog) {
@@ -25,6 +25,12 @@ index a2c8c12e70..a59ea38ab4 100644
 +        )
 +      ) {
 +        dialog.focus(true);
++      } else if (this._dialogs.length == 1) {
++        // The Quick Peek that has the keyboard is gone by the time the
++        // dialog closes, so the keyboard goes back to the dialog's own tab.
++        this._topLevelPrevActiveElement =
++          this._dialogStack.parentNode.querySelector(".browserStack > browser") ??
++          this._topLevelPrevActiveElement;
 +      }
      } else {
        // Opening dialog is not on top, hide it

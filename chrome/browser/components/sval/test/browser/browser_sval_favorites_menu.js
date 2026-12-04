@@ -1361,16 +1361,11 @@ add_task(async function the_library_shortcut_opens_favorites() {
   await closeMenus();
 });
 
-add_task(function view_toolbars_lists_nothing_so_does_not_show() {
-  const { onViewMenuShowing } = ChromeUtils.importESModule(
-    "moz-src:///browser/components/sval/SvalHeader.sys.mjs"
-  );
-  // The View menu is in the menu bar, whose autohide would take a real
-  // `popupshowing` there as the menu bar opening (`AutoHideMenubar`).
-  onViewMenuShowing({ target: document.getElementById("menu_viewPopup") });
-  Assert.ok(
-    document.getElementById("viewToolbarsMenu").hidden,
-    "neither the bookmarks toolbar nor the menu bar can be toggled"
+add_task(function the_view_menu_lists_no_toolbars() {
+  Assert.equal(
+    document.getElementById("viewToolbarsMenu"),
+    null,
+    "View has no Toolbars menu to toggle a toolbar from"
   );
 });
 

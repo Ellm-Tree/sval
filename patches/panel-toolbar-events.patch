@@ -1,30 +1,38 @@
-Sval: give the Workspace panel's toolbar areas the toolbox's listeners
+Sval: give Sval's toolbar the toolbox's listeners in the Workspace panel
 
-Sval can draw the toolbar's widgets in toolbar areas of its own in the
-Workspace panel, outside #navigator-toolbox. The toolbox's listeners
-answer many of those widgets' clicks and keys (the extensions button,
-Downloads, Home, Reader View, Split and others), so an area marked
-sval-toolbox-events gets the same listeners.
+Sval's toolbar stands in the row above the page, inside
+#navigator-toolbox, or in the Workspace panel, outside it. The toolbox's
+listeners answer many of its controls' clicks and keys (the extensions
+button, Downloads, Home, Reader View, Split and others), so a box marked
+sval-toolbox-events gets the same listeners. They act only while the box
+stands outside the toolbox, so each event is answered once.
 
 diff --git a/browser/base/content/navigator-toolbox.js b/browser/base/content/navigator-toolbox.js
 index beb9129228..1f6dd70d71 100644
 --- a/browser/base/content/navigator-toolbox.js
 +++ b/browser/base/content/navigator-toolbox.js
-@@ -517,6 +517,20 @@ document.addEventListener(
+@@ -517,6 +517,27 @@ document.addEventListener(
      navigatorToolbox.addEventListener("drop", onDragAndDrop);
      widgetOverflow.addEventListener("drop", onDragAndDrop);
  
-+    // Sval: the Workspace panel's toolbar areas hold the toolbar's widgets
-+    // outside the toolbox, so they listen as the toolbox does.
++    // Sval: Sval's toolbar stands in the toolbox or in the Workspace panel,
++    // outside it, where it listens as the toolbox does.
++    const outside = listener => event => {
++      if (!navigatorToolbox.contains(event.currentTarget)) {
++        listener(event);
++      }
++    };
 +    for (const area of document.querySelectorAll("[sval-toolbox-events]")) {
-+      area.addEventListener("popupshowing", onPopupShowing);
-+      area.addEventListener("command", onCommand);
-+      area.addEventListener("mousedown", onMouseDown);
-+      area.addEventListener("mouseup", onMouseUp);
-+      area.addEventListener("click", onClick);
-+      area.addEventListener("keypress", onKeyPress, { capture: true });
++      area.addEventListener("popupshowing", outside(onPopupShowing));
++      area.addEventListener("command", outside(onCommand));
++      area.addEventListener("mousedown", outside(onMouseDown));
++      area.addEventListener("mouseup", outside(onMouseUp));
++      area.addEventListener("click", outside(onClick));
++      area.addEventListener("keypress", outside(onKeyPress), {
++        capture: true,
++      });
 +      for (const type of ["dragenter", "dragover", "dragleave", "drop"]) {
-+        area.addEventListener(type, onDragAndDrop);
++        area.addEventListener(type, outside(onDragAndDrop));
 +      }
 +    }
 +

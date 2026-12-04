@@ -720,7 +720,10 @@ add_task(async function a_quick_peek_closes_when_its_tab_goes() {
   await untilClosed(quickPeek, "a click on the dim closes the Quick Peek");
 
   quickPeek = await quickPeekAt(tab.linkedBrowser);
-  EventUtils.synthesizeMouseAtCenter(document.getElementById("nav-bar"), {});
+  EventUtils.synthesizeMouseAtCenter(
+    document.getElementById("sval-toolbar-host"),
+    {}
+  );
   await untilClosed(quickPeek, "a click on the toolbar closes it");
 
   quickPeek = await quickPeekAt(tab.linkedBrowser);

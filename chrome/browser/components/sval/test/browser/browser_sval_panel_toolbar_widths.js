@@ -15,13 +15,15 @@
  * side and in either text direction.
  */
 
-const { OVERFLOW_LIST_ID, SvalPanelToolbar } = ChromeUtils.importESModule(
-  "moz-src:///browser/components/sval/SvalPanelToolbar.sys.mjs"
+const {
+  IN_PANEL_PREF,
+  OVERFLOW_LIST_ID,
+  RECORDS_ID,
+  SET_CONTROLS,
+  TOOLBAR_ID,
+} = ChromeUtils.importESModule(
+  "moz-src:///browser/components/sval/SvalToolbar.sys.mjs"
 );
-const { IN_PANEL_PREF, PANEL_TOOLBAR_ID, RECORDS_AREA } =
-  ChromeUtils.importESModule(
-    "moz-src:///browser/components/sval/SvalHeader.sys.mjs"
-  );
 const { SvalLauncherTestUtils } = ChromeUtils.importESModule(
   "resource://testing-common/SvalLauncherTestUtils.sys.mjs"
 );
@@ -42,14 +44,7 @@ const PILL = 36;
  */
 async function toolbarInPanel(inPanel) {
   await within(SvalPanel.started, 10_000, "the panel's startup");
-  // Firefox marks Home as taken out of `#nav-bar` once it moves
-  // (`BrowserUsageTelemetry`), which the file puts back.
-  await SpecialPowers.pushPrefEnv({
-    set: [
-      [IN_PANEL_PREF, inPanel],
-      ["browser.engagement.home-button.has-removed", false],
-    ],
-  });
+  await SpecialPowers.pushPrefEnv({ set: [[IN_PANEL_PREF, inPanel]] });
   atTaskEnd(() => SpecialPowers.popPrefEnv());
 }
 
@@ -78,11 +73,10 @@ async function panelWidth(win, width) {
   atTaskEnd(() => SvalPanel._setPanelWidth(null));
   const container = win.document.getElementById("sval-panel-container");
   const now = () => container.getBoundingClientRect().width;
-  const clear = w =>
-    Math.round(w) === 48 || w >= SvalPanelToolbar.rowsMinWidth(win);
+  const clear = w => Math.round(w) === 48 || w >= SvalToolbar.rowsMinWidth(win);
   await TestUtils.waitForCondition(
     () =>
-      SvalPanelToolbar.drawnLayout(win)?.width === now() &&
+      SvalToolbar.drawnLayout(win)?.width === now() &&
       (Math.round(now()) === width || clear(now())),
     `the toolbar drawn at ${width}px`
   );
@@ -108,38 +102,25 @@ function assertDrawn(win, width, side) {
   const doc = win.document;
   const what = `at ${width}px, on the ${side}`;
   const panel = box(doc.getElementById("sval-panel-container"));
-  const drawn = SvalPanelToolbar.drawnLayout(win);
+  const drawn = SvalToolbar.drawnLayout(win);
   const setOf = name =>
-    doc.querySelector(`#${PANEL_TOOLBAR_ID} > .sval-set[data-set="${name}"]`);
+    doc.querySelector(`#${TOOLBAR_ID} > .sval-set[data-set="${name}"]`);
   const sets = [
-    ...doc.querySelectorAll(`#${PANEL_TOOLBAR_ID} > .sval-set`),
-    doc.getElementById(RECORDS_AREA),
+    ...doc.querySelectorAll(`#${TOOLBAR_ID} > .sval-set`),
+    doc.getElementById(RECORDS_ID),
   ]
     .map(el => ({ name: el.dataset.set, el }))
     .filter(({ el }) => el.checkVisibility());
 
   // » lists its items in the toolbar's order, from every set that shares
   // it (spec §2).
-  const areas = [
-    ...doc.querySelectorAll(`#${PANEL_TOOLBAR_ID} > .sval-set`),
-    doc.getElementById(RECORDS_AREA),
-  ];
+  const order = Object.values(SET_CONTROLS).flat();
   const listed = [...doc.getElementById(OVERFLOW_LIST_ID).children].map(
-    item => {
-      const { area, position } = CustomizableUI.getPlacementOfWidget(item.id);
-      return {
-        id: item.id,
-        set: areas.indexOf(doc.getElementById(area)),
-        position,
-      };
-    }
+    item => ({ id: item.id, at: order.indexOf(item.id) })
   );
   for (let i = 1; i < listed.length; i++) {
     const [a, b] = [listed[i - 1], listed[i]];
-    Assert.ok(
-      a.set < b.set || (a.set == b.set && a.position < b.position),
-      `» lists ${a.id} before ${b.id} ${what}`
-    );
+    Assert.less(a.at, b.at, `» lists ${a.id} before ${b.id} ${what}`);
   }
   info(`» holds ${listed.map(item => item.id).join(" ") || "nothing"} ${what}`);
 
@@ -194,7 +175,7 @@ function assertDrawn(win, width, side) {
     // Nothing in the panel reverses on the right, so the column lines up
     // on its left on either side.
     const edges = sets
-      .filter(({ el }) => doc.getElementById(PANEL_TOOLBAR_ID).contains(el))
+      .filter(({ el }) => doc.getElementById(TOOLBAR_ID).contains(el))
       .map(({ el }) => Math.round(box(el).left));
     if (new Set(edges).size !== 1) {
       Assert.ok(
@@ -202,7 +183,7 @@ function assertDrawn(win, width, side) {
         `the column's sets share no start edge ${what}: ${edges}`
       );
     }
-    const records = box(doc.getElementById(RECORDS_AREA));
+    const records = box(doc.getElementById(RECORDS_ID));
     if (Math.round(records.width) > PILL) {
       Assert.ok(false, `the records are ${records.width}px wide ${what}`);
     }
@@ -241,11 +222,8 @@ function assertDrawn(win, width, side) {
 
 /**
  * Waits for `win`'s sets to have given up what their room no longer holds:
- * `OverflowableToolbar` checks in a task after the resize it answers, so a
- * set narrows a moment before its items leave. An item that leaves draws the
- * toolbar again in a task of its own (`SvalPanelToolbar`'s `refit`), which
- * hides a column's set left showing nothing. A set that never settles fails
- * here.
+ * the toolbar fits in a task after the resize it answers, so a set narrows
+ * a moment before its controls leave. A set that never settles fails here.
  *
  * @param {Window} win
  * @param {number} width
@@ -258,10 +236,10 @@ async function settled(win, width) {
   const inside = (inner, outer) =>
     inner.left >= outer.left - 0.5 && inner.right <= outer.right + 0.5;
   await TestUtils.waitForCondition(() => {
-    const column = SvalPanelToolbar.drawnLayout(win)?.column;
+    const column = SvalToolbar.drawnLayout(win)?.column;
     return [
-      ...doc.querySelectorAll(`#${PANEL_TOOLBAR_ID} > .sval-set`),
-      doc.getElementById(RECORDS_AREA),
+      ...doc.querySelectorAll(`#${TOOLBAR_ID} > .sval-set`),
+      doc.getElementById(RECORDS_ID),
     ]
       .filter(el => el.checkVisibility())
       .every(el => {
@@ -342,10 +320,10 @@ add_task(async function privacy_and_security_stands_apart_in_the_column() {
   await openPage("https://example.com/browser/");
   const button = document.getElementById("sval-protection-button");
   const slot = document.querySelector(
-    `#${PANEL_TOOLBAR_ID} > .sval-set[data-set="shield"]`
+    `#${TOOLBAR_ID} > .sval-set[data-set="shield"]`
   );
   const address = document.querySelector(
-    `#${PANEL_TOOLBAR_ID} > .sval-set[data-set="address"]`
+    `#${TOOLBAR_ID} > .sval-set[data-set="address"]`
   );
 
   await panelWidth(window, 48);
@@ -603,7 +581,7 @@ add_task(async function the_columns_circles_are_alike_and_centred() {
   const shows = el => el.checkVisibility() && el.getBoundingClientRect().width;
   const circles = [
     ...document.querySelectorAll(
-      `#${PANEL_TOOLBAR_ID} :is(.sval-set-target, .sval-set) > :is(toolbarbutton, toolbaritem:not(#urlbar-container), #sval-protection-button)`
+      `#${TOOLBAR_ID} :is(.sval-set-target, .sval-set) > :is(toolbarbutton, toolbaritem:not(#urlbar-container), #sval-protection-button)`
     ),
   ]
     .filter(

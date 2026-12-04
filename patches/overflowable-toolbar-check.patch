@@ -1,0 +1,29 @@
+Sval: let a toolbar ask its overflow to fit its width
+
+`OverflowableToolbar` checks what fits when the window resizes. Sval's
+toolbar gives `#nav-bar` its width as the row fits, which happens with no
+resize of its own, so the pinned extension buttons stayed where the last
+resize left them: in the extensions panel with room for them in the row.
+
+diff --git a/browser/components/customizableui/CustomizableUI.sys.mjs b/browser/components/customizableui/CustomizableUI.sys.mjs
+index c7b6794c7a..e60fd96f3c 100644
+--- a/browser/components/customizableui/CustomizableUI.sys.mjs
++++ b/browser/components/customizableui/CustomizableUI.sys.mjs
+@@ -7605,6 +7605,17 @@ class OverflowableToolbar {
+     return !!this.#checkOverflowHandle;
+   }
+ 
++  /**
++   * Moves items to and from the overflow panel to fit the toolbar's width as
++   * it is, for a toolbar whose width changes without the window resizing.
++   *
++   * @returns {Promise<undefined>}
++   *   Resolves once any movement of toolbar items has completed.
++   */
++  checkOverflow() {
++    return this.#checkOverflow();
++  }
++
+   /**
+    * Finds the most appropriate place to insert toolbar item aNode if we've been
+    * asked to put it into the overflowable toolbar without being told exactly

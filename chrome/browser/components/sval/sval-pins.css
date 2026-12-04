@@ -100,7 +100,7 @@
   box-sizing: border-box;
   padding: 0;
   border: 0;
-  border-radius: 10px;
+  border-radius: 999px;
   background: var(--sval-pin-well);
   color: inherit;
   font: inherit;

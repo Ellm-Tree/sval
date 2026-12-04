@@ -169,6 +169,11 @@ The sections below are the project's working rules. Code comments cite them as
   them. `SvalPopover`, `SvalMenu` and `SvalDialogBox` enforce the cap, so
   every new popup goes through one of them. The new popup's test checks
   that the popup lies inside a small window.
+- **A button is a circle or a pill.** A button with only an icon is a
+  circle, and a button with text, such as the Workspace switcher, is a pill.
+  Its hover fill, press fill and focus ring take the same shape. Sval draws
+  no rounded-square or rounded-rectangle button. A list row, such as a tab
+  or a menu item, keeps its rounded box.
 - **A text field opens ready to type.** An action that opens a text field
   focuses the field with its text selected. On the desktop, `sval-field`'s
   `focus()` selects the text. On the iPhone, a sheet or form sets its

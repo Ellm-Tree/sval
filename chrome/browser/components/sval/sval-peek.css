@@ -61,37 +61,20 @@
 /* What a page in no workspace has no use for: the panel and its toggle, the
    record of history, the split button, and the extensions, which belong to
    the window a page is kept in. */
-:root[svalpeek]
-  :is(#nav-bar, #sval-panel-toolbar, #sval-panel-records)
-  :is(#sval-panel-button, #sval-history-button, #split-view-button, #sval-private-badge, #unified-extensions-button, .unified-extensions-item) {
-  display: none !important;
-}
-
-:root[svalpeek] :is(#nav-bar, #sval-panel-toolbar, #sval-panel-records) {
-  gap: 6px;
+:root[svalpeek] #sval-toolbar-host > #sval-toolbar {
+  > .sval-set:is([data-set="split"], [data-set="tools"], [data-set="badge"], [data-set="overflow"]),
+  > .sval-set[data-set="window"] > .sval-set-target,
+  #sval-history-button {
+    display: none;
+  }
 }
 
 /* The downloads button shows while the Peek has downloads of its own
    (`SvalDownloadWorkspaces`, `DownloadsButton` autohiding it), alone in the
-   records' pill, so it closes the pill too. Its panel lists only the
-   Peek's, so the switch between workspaces has nothing to switch. */
-:root[svalpeek] #nav-bar:not([downloadsbuttonshown]) #downloads-button {
-  display: none !important;
-}
-
-/* In the header row the records draw their own pill, which shows with the
-   downloads button alone (`DownloadsButton.hide` sets its `hidden`). The
-   tools' pill holds nothing a Peek shows. */
-:root[svalpeek] #sval-panel-records:not(:has(#downloads-button:not([hidden]))),
-:root[svalpeek] #sval-toolbar-host #sval-set-tools {
+   records' pill. Its panel lists only the Peek's, so the switch between
+   workspaces has nothing to switch. */
+:root[svalpeek] #sval-toolbar-records:not(:has(#downloads-button:not([hidden]))) {
   display: none;
-}
-
-:root[svalpeek] #nav-bar #downloads-button {
-  border-inline-end: 1px solid var(--sval-cluster-border);
-  border-start-end-radius: 999px;
-  border-end-end-radius: 999px;
-  padding-inline-end: 2px;
 }
 
 :root[svalpeek] #sval-downloads-views {
@@ -99,44 +82,33 @@
 }
 
 /* The pill fills the row between the tag and the open button, and gives way
-   first in a narrow window, down to the room to read the address. The row's
-   target keeps its content's width as its floor, so only once the address is
-   at its own does the open button give way. */
-:root[svalpeek] #urlbar-container {
-  flex: 1 1 auto !important;
-  min-width: var(--urlbar-container-min-width);
+   first in a narrow window, down to the room to read the address. */
+:root[svalpeek] #sval-header-pill {
   max-width: none;
-}
+  margin-inline: 0;
 
-/* Firefox widens the address's base width by a button's room for each of the
-   downloads and extensions buttons the row is not showing
-   (`urlbar-searchbar.css`), room a Peek's row has no button to fill. */
-:root[svalpeek] :is(#nav-bar, #sval-panel-toolbar, #sval-panel-records) #urlbar-container {
-  width: var(--urlbar-container-min-width);
-}
+  #urlbar-container {
+    min-width: var(--urlbar-container-min-width);
+  }
 
-/* With the toolbar in the panel, the pill and the address's set hold that
-   floor too (`sval-panel-toolbar.css` lets them shrink to nothing in a
-   popup): without it, the site controls cover the address's end and the open
-   button never gives way. */
-:root[svalpeek] :is(#nav-bar-customization-target, .sval-set-target, #sval-header-pill, #sval-header-pill > .sval-set[data-set="address"]) {
-  min-width: auto !important;
-}
+  /* The address holds its floor in the pill, the narrowest the row's fit
+     takes it to (`SvalToolbar.addressRoom`), and gives way before the open
+     button's words do. */
+  & {
+    min-width: auto;
+  }
 
-/* The pill's outline reaches under the docked buttons by their exact width
-   (`sval-header.css`), so they keep it: only the address gives way. */
-:root[svalpeek] :is(#nav-bar-customization-target, .sval-set-target) > :not(#urlbar-container) {
-  flex-shrink: 0;
-}
+  /* The field's own width holds nothing open: the address takes the room
+     the row leaves it, down to its floor. */
+  .sval-set[data-set="address"] {
+    contain: inline-size;
+    min-width: var(--urlbar-container-min-width);
+  }
 
-:root[svalpeek] :is(#nav-bar, #sval-panel-toolbar, #sval-panel-records) #back-button {
-  margin-inline-start: 0 !important;
-}
-
-/* The pill reaches 3px past the favorite button (`--sval-dock-end-w`), so
-   the button keeps that room before the open button's gap. */
-:root[svalpeek] #nav-bar #sval-favorite-button {
-  margin-inline-end: 3px !important;
+  /* Only the address gives way. */
+  .sval-set:not([data-set="address"]) {
+    flex-shrink: 0;
+  }
 }
 
 /* The window buttons close the row, except on macOS and under a GTK layout
@@ -144,12 +116,12 @@
    `browser.css`). No Maximize: opening the page in a workspace is the way to
    keep it big. */
 @media not (-moz-platform: macos) {
-  :root[svalpeek] :is(#nav-bar, .sval-set) > .titlebar-buttonbox-container {
+  :root[svalpeek] .sval-set > .titlebar-buttonbox-container {
     order: 1;
     margin-inline-end: 0;
   }
 
-  :root[svalpeek] :is(#nav-bar, #sval-toolbar-host) {
+  :root[svalpeek] #sval-toolbar-host {
     padding-inline-end: 0;
   }
 
@@ -159,7 +131,7 @@
 }
 
 @media (-moz-platform: macos) {
-  :root[svalpeek] :is(#nav-bar, #sval-toolbar-host) {
+  :root[svalpeek] #sval-toolbar-host {
     padding-inline-start: 14px;
   }
 }
@@ -169,12 +141,12 @@
     display: none !important;
   }
 
-  :root[svalpeek] :is(#nav-bar, .sval-set) > .titlebar-buttonbox-container {
+  :root[svalpeek] .sval-set > .titlebar-buttonbox-container {
     margin-inline-start: 4px;
   }
 
   @media (-moz-gtk-csd-reversed-placement) {
-    :root[svalpeek] :is(#nav-bar, .sval-set) > .titlebar-buttonbox-container {
+    :root[svalpeek] .sval-set > .titlebar-buttonbox-container {
       order: -1;
     }
   }
@@ -192,10 +164,7 @@
   align-items: center;
   gap: 6px;
   padding: 0 6px 0 4px;
-  /* With the row's 6px gap, 12px clear of the address's pill, so its
-     focus ring (2px, 2px out) never meets the tag. */
   margin: 0;
-  margin-inline-end: 6px;
   border-radius: 999px;
   border: 1px dashed var(--sval-peek-tag-border);
   background: transparent;
@@ -281,14 +250,17 @@
    around the workspace's name goes first, then the name, leaving the tile,
    whose tooltip and label say the whole sentence. Once the address is at
    its floor, the words ellipsise as one, the one part of the button that
-   shrinks. */
+   shrinks, down to the tile; past that, the row's controls give way
+   (`SvalToolbar.fitRow`). */
 #sval-peek-open {
   flex: 0 1 auto;
-  min-width: 0;
+  /* The main part at its narrowest, and with the menu of other workspaces
+     the divider and the menu's 30px button. */
+  min-width: 36px;
+
   align-self: center;
-  /* As tall as the address's pill, and as clear of it as the tag. */
+  /* As tall as the address's pill. */
   height: var(--sval-control-h);
-  margin-inline-start: 6px;
   display: flex;
   align-items: center;
   border-radius: 999px;
@@ -323,8 +295,13 @@
   }
 }
 
+#sval-peek-open:has(> #sval-peek-open-more:not([hidden])) {
+  min-width: 67px;
+}
+
 #sval-peek-open-main {
-  min-width: 0;
+  /* The tile in its padding, which the words give way to. */
+  min-width: 36px;
   display: flex;
   align-items: center;
   gap: 6px;
@@ -699,7 +676,7 @@
   margin: 0;
   padding: 0;
   border: 0;
-  border-radius: 8px;
+  border-radius: 999px;
   background: transparent;
   color: var(--sval-muted);
   display: grid;
@@ -746,7 +723,7 @@
   margin: 0;
   padding: 0 12px;
   border: 0;
-  border-radius: 10px;
+  border-radius: 999px;
   background: transparent;
   color: var(--sval-peek-body);
   font: 13px var(--sval-font);

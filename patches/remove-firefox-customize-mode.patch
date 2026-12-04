@@ -1,0 +1,485 @@
+Sval: remove customize mode
+
+Sval's toolbar has a fixed layout and nothing in Sval opens customize
+mode. Every way into it goes: the command, More Tools' button, the
+overflow panel's pin and remove items, the window's lazy getter, its
+markup and sheet, and every check for a window being customized.
+AutoHideMenubar stays in browser-customization.js, which the window
+loads for it. The module files and their build entries stay until the
+next Gecko change, since a build file moves the Gecko key.
+
+diff --git a/browser/base/content/appmenu-viewcache.inc.xhtml b/browser/base/content/appmenu-viewcache.inc.xhtml
+index a119d41a0b..928c0ae48e 100644
+--- a/browser/base/content/appmenu-viewcache.inc.xhtml
++++ b/browser/base/content/appmenu-viewcache.inc.xhtml
+@@ -375,10 +375,6 @@
+ 
+   <panelview id="appmenu-moreTools" class="PanelUI-subView">
+     <vbox class="panel-subview-body">
+-      <toolbarbutton id="appmenu-moreTools-button"
+-                     class="subviewbutton"
+-                     data-l10n-id="appmenu-customizetoolbar"
+-                     command="cmd_CustomizeToolbars"/>
+       <toolbarbutton id="appmenu-abouttranslations-button"
+                      class="subviewbutton"
+                      data-l10n-id="appmenu-abouttranslations"
+diff --git a/browser/base/content/browser-addons.js b/browser/base/content/browser-addons.js
+index 4e693ad899..006e9cc00c 100644
+--- a/browser/base/content/browser-addons.js
++++ b/browser/base/content/browser-addons.js
+@@ -2054,7 +2054,6 @@ var gUnifiedExtensions = {
+     this.permListener = () => this.updateAttention();
+     lazy.ExtensionPermissions.addListener(this.permListener);
+ 
+-    gNavToolbox.addEventListener("customizationstarting", this);
+     CustomizableUI.addListener(this);
+     AddonManager.addManagerListener(this);
+ 
+@@ -2071,7 +2070,6 @@ var gUnifiedExtensions = {
+     lazy.ExtensionPermissions.removeListener(this.permListener);
+     this.permListener = null;
+ 
+-    gNavToolbox.removeEventListener("customizationstarting", this);
+     CustomizableUI.removeListener(this);
+     AddonManager.removeManagerListener(this);
+   },
+@@ -2282,9 +2280,6 @@ var gUnifiedExtensions = {
+         this.onPanelViewHiding(event.target);
+         break;
+ 
+-      case "customizationstarting":
+-        this.panel.hidePopup();
+-        break;
+ 
+       case "toolbarvisibilitychange":
+         this.onToolbarVisibilityChange(event.target.id, event.detail.visible);
+@@ -2578,56 +2573,54 @@ var gUnifiedExtensions = {
+ 
+   // `aEvent` is optional.
+   async togglePanel(aEvent) {
+-    if (!CustomizationHandler.isCustomizing()) {
+-      if (aEvent) {
+-        if (
+-          // On MacOS, ctrl-click will send a context menu event from the
+-          // widget, so we don't want to bring up the panel when ctrl key is
+-          // pressed.
+-          (aEvent.type == "mousedown" &&
+-            (aEvent.button !== 0 ||
+-              (AppConstants.platform === "macosx" && aEvent.ctrlKey))) ||
+-          (aEvent.type === "keypress" &&
+-            aEvent.charCode !== KeyEvent.DOM_VK_SPACE &&
+-            aEvent.keyCode !== KeyEvent.DOM_VK_RETURN)
+-        ) {
+-          return;
+-        }
+-
+-        // Sval: the panel lists pinned extensions too (SvalExtensionsMenu), so
+-        // it is never empty while an extension is active.
++    if (aEvent) {
++      if (
++        // On MacOS, ctrl-click will send a context menu event from the
++        // widget, so we don't want to bring up the panel when ctrl key is
++        // pressed.
++        (aEvent.type == "mousedown" &&
++          (aEvent.button !== 0 ||
++            (AppConstants.platform === "macosx" && aEvent.ctrlKey))) ||
++        (aEvent.type === "keypress" &&
++          aEvent.charCode !== KeyEvent.DOM_VK_SPACE &&
++          aEvent.keyCode !== KeyEvent.DOM_VK_RETURN)
++      ) {
++        return;
+       }
+ 
+-      this.blocklistAttentionInfo =
+-        await AddonManager.getBlocklistAttentionInfo();
++      // Sval: the panel lists pinned extensions too (SvalExtensionsMenu), so
++      // it is never empty while an extension is active.
++    }
+ 
+-      let panel = this.panel;
++    this.blocklistAttentionInfo =
++      await AddonManager.getBlocklistAttentionInfo();
+ 
+-      if (!this._listView) {
+-        this._listView = PanelMultiView.getViewNode(
+-          document,
+-          "unified-extensions-view"
+-        );
+-        this._listView.addEventListener("ViewShowing", this);
+-        this._listView.addEventListener("ViewHiding", this);
+-      }
++    let panel = this.panel;
+ 
+-      if (this._button.open) {
+-        PanelMultiView.hidePopup(panel);
+-        this._button.open = false;
+-      } else {
+-        // Overflow extensions placed in collapsed toolbars, if any.
+-        for (const toolbarId of CustomizableUI.getCollapsedToolbarIds(window)) {
+-          // We pass `false` because all these toolbars are collapsed.
+-          this.onToolbarVisibilityChange(toolbarId, /* isVisible */ false);
+-        }
++    if (!this._listView) {
++      this._listView = PanelMultiView.getViewNode(
++        document,
++        "unified-extensions-view"
++      );
++      this._listView.addEventListener("ViewShowing", this);
++      this._listView.addEventListener("ViewHiding", this);
++    }
+ 
+-        panel.hidden = false;
+-        PanelMultiView.openPopup(panel, this._button, {
+-          position: "bottomright topright",
+-          triggerEvent: aEvent,
+-        });
++    if (this._button.open) {
++      PanelMultiView.hidePopup(panel);
++      this._button.open = false;
++    } else {
++      // Overflow extensions placed in collapsed toolbars, if any.
++      for (const toolbarId of CustomizableUI.getCollapsedToolbarIds(window)) {
++        // We pass `false` because all these toolbars are collapsed.
++        this.onToolbarVisibilityChange(toolbarId, /* isVisible */ false);
+       }
++
++      panel.hidden = false;
++      PanelMultiView.openPopup(panel, this._button, {
++        position: "bottomright topright",
++        triggerEvent: aEvent,
++      });
+     }
+ 
+     // We always dispatch an event (useful for testing purposes).
+@@ -2638,9 +2631,6 @@ var gUnifiedExtensions = {
+     if (this._button.open) {
+       throw new Error("Tried to open panel whilst a panel was already open!");
+     }
+-    if (CustomizationHandler.isCustomizing()) {
+-      throw new Error("Cannot open panel while in Customize mode!");
+-    }
+ 
+     if (event?.sourceEvent?.target.id === "appMenu-unified-extensions-button") {
+       Glean.extensionsButton.openViaAppMenu.record({
+diff --git a/browser/base/content/browser-customization.js b/browser/base/content/browser-customization.js
+index 61442db3a2..a9a374d11a 100644
+--- a/browser/base/content/browser-customization.js
++++ b/browser/base/content/browser-customization.js
+@@ -7,57 +7,6 @@
+  * customization mode by handling customizationstarting and aftercustomization
+  * events.
+  */
+-var CustomizationHandler = {
+-  handleEvent(aEvent) {
+-    switch (aEvent.type) {
+-      case "customizationstarting":
+-        this._customizationStarting();
+-        break;
+-      case "aftercustomization":
+-        this._afterCustomization();
+-        break;
+-    }
+-  },
+-
+-  isCustomizing() {
+-    return document.documentElement.hasAttribute("customizing");
+-  },
+-
+-  _customizationStarting() {
+-    // Disable the toolbar context menu items
+-    let menubar = document.getElementById("main-menubar");
+-    for (let childNode of menubar.children) {
+-      childNode.setAttribute("disabled", true);
+-    }
+-
+-    UpdateUrlbarSearchSplitterState();
+-
+-    PlacesToolbarHelper.customizeStart();
+-  },
+-
+-  _afterCustomization() {
+-    // Update global UI elements that may have been added or removed
+-    if (AppConstants.platform != "macosx") {
+-      updateEditUIVisibility();
+-    }
+-
+-    PlacesToolbarHelper.customizeDone();
+-
+-    XULBrowserWindow.asyncUpdateUI();
+-    // Re-enable parts of the UI we disabled during the dialog
+-    let menubar = document.getElementById("main-menubar");
+-    for (let childNode of menubar.children) {
+-      childNode.removeAttribute("disabled");
+-    }
+-
+-    gBrowser.selectedBrowser.focus();
+-
+-    // Update the urlbar
+-    gURLBar.setURI();
+-    UpdateUrlbarSearchSplitterState();
+-  },
+-};
+-
+ var AutoHideMenubar = {
+   get _node() {
+     delete this._node;
+diff --git a/browser/base/content/browser-init.js b/browser/base/content/browser-init.js
+index f4cc351777..3b9430b731 100644
+--- a/browser/base/content/browser-init.js
++++ b/browser/base/content/browser-init.js
+@@ -651,9 +651,6 @@ var gBrowserInit = {
+       );
+     });
+ 
+-    gNavToolbox.addEventListener("customizationstarting", CustomizationHandler);
+-    gNavToolbox.addEventListener("aftercustomization", CustomizationHandler);
+-
+     SessionStore.promiseInitialized.then(() => {
+       // Bail out if the window has been closed in the meantime.
+       if (window.closed) {
+diff --git a/browser/base/content/browser-sets.inc.xhtml b/browser/base/content/browser-sets.inc.xhtml
+index 5fa5b98bb5..c548b31ace 100644
+--- a/browser/base/content/browser-sets.inc.xhtml
++++ b/browser/base/content/browser-sets.inc.xhtml
+@@ -36,7 +36,6 @@
+     <command id="cmd_maximizeWindow" />
+     <command id="cmd_restoreWindow" />
+     <command id="cmd_toggleMute" />
+-    <command id="cmd_CustomizeToolbars" />
+     <command id="cmd_quitApplication" />
+ 
+     <command id="View:AboutProcesses" />
+diff --git a/browser/base/content/browser-sets.js b/browser/base/content/browser-sets.js
+index 3148e80fd8..727ed247d3 100644
+--- a/browser/base/content/browser-sets.js
++++ b/browser/base/content/browser-sets.js
+@@ -74,9 +74,6 @@ document.addEventListener(
+           case "cmd_toggleMute":
+             gBrowser.toggleMuteAudioOnMultiSelectedTabs(gBrowser.selectedTab);
+             break;
+-          case "cmd_CustomizeToolbars":
+-            gCustomizeMode.enter();
+-            break;
+           case "cmd_quitApplication":
+             goQuitApplication(event);
+             break;
+diff --git a/browser/base/content/browser.js b/browser/base/content/browser.js
+index 16a75eff2f..7d8aad9406 100644
+--- a/browser/base/content/browser.js
++++ b/browser/base/content/browser.js
+@@ -170,7 +170,7 @@ XPCOMUtils.defineLazyScriptGetter(
+ );
+ XPCOMUtils.defineLazyScriptGetter(
+   this,
+-  ["CustomizationHandler", "AutoHideMenubar"],
++  ["AutoHideMenubar"],
+   "chrome://browser/content/browser-customization.js"
+ );
+ XPCOMUtils.defineLazyScriptGetter(
+@@ -327,13 +327,6 @@ ChromeUtils.defineLazyGetter(this, "gBrowserBundle", () => {
+   );
+ });
+ 
+-ChromeUtils.defineLazyGetter(this, "gCustomizeMode", () => {
+-  let { CustomizeMode } = ChromeUtils.importESModule(
+-    "moz-src:///browser/components/customizableui/CustomizeMode.sys.mjs"
+-  );
+-  return new CustomizeMode(window);
+-});
+-
+ ChromeUtils.defineLazyGetter(this, "gNavToolbox", () => {
+   return document.getElementById("navigator-toolbox");
+ });
+@@ -342,32 +335,6 @@ ChromeUtils.defineLazyGetter(this, "gURLBar", () => {
+   let urlbar = document.getElementById("urlbar");
+ 
+   let beforeFocusOrSelect = event => {
+-    // In customize mode, the url bar is disabled. If a new tab is opened or the
+-    // user switches to a different tab, this function gets called before we've
+-    // finished leaving customize mode, and the url bar will still be disabled.
+-    // We can't focus it when it's disabled, so we need to re-run ourselves when
+-    // we've finished leaving customize mode.
+-    if (
+-      CustomizationHandler.isCustomizing() ||
+-      CustomizationHandler.isExitingCustomizeMode
+-    ) {
+-      gNavToolbox.addEventListener(
+-        "aftercustomization",
+-        () => {
+-          if (event.type == "beforeselect") {
+-            gURLBar.select();
+-          } else {
+-            gURLBar.focus();
+-          }
+-        },
+-        {
+-          once: true,
+-        }
+-      );
+-      event.preventDefault();
+-      return;
+-    }
+-
+     if (window.fullScreen) {
+       FullScreen.showNavToolbox();
+     }
+@@ -2205,20 +2172,6 @@ var XULBrowserWindow = {
+     this._menuItemForRepairTextEncoding.setAttribute("disabled", "true");
+     button?.setAttribute("disabled", "true");
+ 
+-    // Try not to instantiate gCustomizeMode as much as possible,
+-    // so don't use CustomizeMode.sys.mjs to check for URI or customizing.
+-    if (
+-      location == "about:blank" &&
+-      gBrowser.selectedTab.hasAttribute("customizemode")
+-    ) {
+-      gCustomizeMode.enter();
+-    } else if (
+-      CustomizationHandler.isEnteringCustomizeMode ||
+-      CustomizationHandler.isCustomizing()
+-    ) {
+-      gCustomizeMode.exit();
+-    }
+-
+     BrowserUtils.callModulesFromCategory(
+       { categoryName: "browser-window-location-change", jsGlobal: globalThis },
+       window,
+diff --git a/browser/base/content/browser.xhtml b/browser/base/content/browser.xhtml
+index 184d411714..94194887ed 100644
+--- a/browser/base/content/browser.xhtml
++++ b/browser/base/content/browser.xhtml
+@@ -128,7 +128,6 @@
+ 
+   <html:template id="customizationPanel">
+     <box id="customization-container" flex="1" hidden="true"><![CDATA[
+-#include ../../components/customizableui/content/customizeMode.inc.xhtml
+     ]]></box>
+   </html:template>
+ 
+diff --git a/browser/base/content/main-popupset.js b/browser/base/content/main-popupset.js
+index 1bd82c6998..daf29b25aa 100644
+--- a/browser/base/content/main-popupset.js
++++ b/browser/base/content/main-popupset.js
+@@ -332,27 +332,6 @@ document.addEventListener(
+           );
+           break;
+ 
+-        case "customizationPanelItemContextMenuPin":
+-          gCustomizeMode.addToPanel(
+-            event.target.parentNode.triggerNode,
+-            "panelitem-context"
+-          );
+-          break;
+-
+-        case "customizationPanelItemContextMenuUnpin":
+-          gCustomizeMode.addToToolbar(
+-            event.target.parentNode.triggerNode,
+-            "panelitem-context"
+-          );
+-          break;
+-
+-        case "customizationPanelItemContextMenuRemove":
+-          gCustomizeMode.removeFromArea(
+-            event.target.parentNode.triggerNode,
+-            "panelitem-context"
+-          );
+-          break;
+-
+         // == sharing-tabs-warning-panel ==
+         case "sharing-warning-proceed-to-tab":
+           gSharedTabWarning.allowSharedTabSwitch();
+@@ -470,7 +449,6 @@ document.addEventListener(
+           gUnifiedExtensions.updateContextMenu(event.target, event);
+           break;
+         case "customizationPanelItemContextMenu":
+-          gCustomizeMode.onPanelContextMenuShowing(event);
+           ToolbarContextMenu.updateExtension(event.target);
+           break;
+         case "bhTooltip":
+diff --git a/browser/components/customizableui/ToolbarContextMenu.sys.mjs b/browser/components/customizableui/ToolbarContextMenu.sys.mjs
+index 8f2183452d..4ea1acb4c5 100644
+--- a/browser/components/customizableui/ToolbarContextMenu.sys.mjs
++++ b/browser/components/customizableui/ToolbarContextMenu.sys.mjs
+@@ -49,13 +49,7 @@ export var ToolbarContextMenu = {
+    *   The underlying trigger node that opened the menupopup.
+    */
+   _getUnwrappedTriggerNode(popup) {
+-    // Toolbar buttons are wrapped in customize mode. Unwrap if necessary.
+-    let { triggerNode } = popup;
+-    let { gCustomizeMode } = popup.documentGlobal;
+-    if (triggerNode && gCustomizeMode.isWrappedToolbarItem(triggerNode)) {
+-      return triggerNode.firstElementChild;
+-    }
+-    return triggerNode;
++    return popup.triggerNode;
+   },
+ 
+   /**
+diff --git a/browser/components/customizableui/content/panelUI.inc.xhtml b/browser/components/customizableui/content/panelUI.inc.xhtml
+index 15479d94e7..ec76d5b30e 100644
+--- a/browser/components/customizableui/content/panelUI.inc.xhtml
++++ b/browser/components/customizableui/content/panelUI.inc.xhtml
+@@ -36,19 +36,6 @@
+               data-lazy-l10n-id="toolbar-context-menu-report-extension"
+               contexttype="toolbaritem"
+               class="customize-context-reportExtension"/>
+-    <menuseparator/>
+-    <menuitem id="customizationPanelItemContextMenuPin"
+-              data-lazy-l10n-id="toolbar-context-menu-pin-to-overflow-menu"
+-              closemenu="single"
+-              class="customize-context-moveToPanel"/>
+-    <menuitem id="customizationPanelItemContextMenuUnpin"
+-              closemenu="single"
+-              class="customize-context-moveToToolbar"
+-              data-l10n-id="customize-menu-unpin-from-overflowmenu"/>
+-    <menuitem id="customizationPanelItemContextMenuRemove"
+-              closemenu="single"
+-              class="customize-context-removeFromPanel"
+-              data-lazy-l10n-id="toolbar-context-menu-remove-from-toolbar"/>
+   </menupopup>
+ </panel>
+ 
+diff --git a/browser/components/sessionstore/SessionStore.sys.mjs b/browser/components/sessionstore/SessionStore.sys.mjs
+index e1adaa7e61..662224d9a8 100644
+--- a/browser/components/sessionstore/SessionStore.sys.mjs
++++ b/browser/components/sessionstore/SessionStore.sys.mjs
+@@ -6685,10 +6685,6 @@ var SessionStoreInternal = {
+       tab.toggleMuteAudio(tabData.muteReason);
+     }
+ 
+-    if (tab.hasAttribute("customizemode")) {
+-      window.gCustomizeMode.setTab(tab);
+-    }
+-
+     // Update tab label and icon to show something
+     // while we wait for the messages to be processed.
+     this.updateTabLabelAndIcon(tab, tabData);
+diff --git a/browser/components/sidebar/browser-sidebar.js b/browser/components/sidebar/browser-sidebar.js
+index 9f0df65713..ccdc5f7d07 100644
+--- a/browser/components/sidebar/browser-sidebar.js
++++ b/browser/components/sidebar/browser-sidebar.js
+@@ -1039,12 +1039,6 @@ var SidebarController = {
+    * @returns {Promise}
+    */
+   toggle(commandID = this.lastOpenedId, triggerNode) {
+-    if (
+-      CustomizationHandler.isCustomizing() ||
+-      CustomizationHandler.isExitingCustomizeMode
+-    ) {
+-      return Promise.resolve();
+-    }
+     // First priority for a default value is this.lastOpenedId which is set during show()
+     // and not reset in hide(), unlike currentID. If show() hasn't been called and we don't
+     // have a persisted command either, or the command doesn't exist anymore, then
+diff --git a/browser/themes/shared/browser-shared.css b/browser/themes/shared/browser-shared.css
+index e3deb9591b..c82d1a8cd0 100644
+--- a/browser/themes/shared/browser-shared.css
++++ b/browser/themes/shared/browser-shared.css
+@@ -29,7 +29,6 @@
+ @import url("chrome://browser/skin/places/editBookmarkPanel.css");
+ @import url("chrome://browser/skin/searchbar.css");
+ @import url("chrome://browser/skin/sidebar.css");
+-@import url("chrome://browser/skin/customizableui/customizeMode.css");
+ 
+ :root,
+ body {

@@ -25,6 +25,7 @@ const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
   NODE_DRAG_TYPE: "moz-src:///browser/components/sval/SvalPanelModel.sys.mjs",
   SvalTabs: "moz-src:///browser/components/sval/SvalTabs.sys.mjs",
+  SvalWindowEdges: "moz-src:///browser/components/sval/SvalWindowEdges.sys.mjs",
 });
 
 /** Whether the hidden panel slides in at the window's edge. */
@@ -78,7 +79,7 @@ export const SvalPanelReveal = {
 
   /**
    * Slides the hidden panel in as the edge does, whether or not the edge is
-   * turned on: the toolbar in the panel (`SvalPanelToolbar`) has a prompt or
+   * turned on: the toolbar in the panel (`SvalToolbar`) has a prompt or
    * a device in use to show there. It slides away as from the edge.
    *
    * @param {Window} win
@@ -128,6 +129,10 @@ class Reveal {
     for (const type of ["mouseleave", "dragleave"]) {
       edge.addEventListener(type, this);
     }
+    // A press on the strip resizes the window from its edge, and the panel
+    // stays out while it does.
+    edge.addEventListener("pointerdown", this);
+    lazy.SvalWindowEdges.resizesFromSide(win, edge);
 
     this.tracker = {
       getMouseTargetRect: () => this.area(),
@@ -174,6 +179,12 @@ class Reveal {
     switch (event.type) {
       case "mouseenter":
         this.revealSoon();
+        break;
+      case "pointerdown":
+        this.win.clearTimeout(this.revealTimer);
+        this.revealTimer = null;
+        this.win.removeEventListener("mousemove", this, true);
+        this.armed = false;
         break;
       case "dragenter":
         // Only a drag the panel's tree takes, a row from a panel, shows it

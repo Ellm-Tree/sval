@@ -5,7 +5,7 @@
  * Where the toolbar's sets stand in the Workspace panel at a width
  * (`docs/superpowers/specs/2026-11-22-panel-toolbar-widths-design.md`, §3
  * and §4). A pure function of the panel's width and the sets' measured
- * widths: `SvalPanelToolbar` measures, calls it, and puts each set in the
+ * widths: `SvalToolbar` measures, calls it, and puts each set in the
  * row it names, so the rows come from here alone.
  */
 
@@ -45,7 +45,7 @@ export const ROWS_MIN_W = 192;
  * `--sval-panel-end` together (`sval-panel.css`).
  */
 export const EDGE = 8;
-/** The gap between two sets in a row. */
+/** The gap between two sets in a row, `--sval-set-gap` (`sval-header.css`). */
 export const GAP = 6;
 /** One circle in its pill, as » stands: the narrowest a set shows. */
 const OVERFLOW_W = 36;
@@ -228,4 +228,34 @@ export function layout({ width, macos, natural, min }) {
       row.indexOf(SETS.PAGE) === row.indexOf(SETS.SITE) + 1
   );
   return { column, rows, widths, joined, windowWrapped, key };
+}
+
+/**
+ * Which controls leave a stretch of the toolbar so the rest fit its width:
+ * the first of `leave` first, each in its turn, until what stays fits. A
+ * control `leave` leaves out never leaves. A stretch that fits gives up
+ * nothing, so a control comes back as soon as it fits again.
+ *
+ * @param {object} input
+ * @param {{id: string, width: number}[]} input.items The stretch's shown
+ *   controls, each with its width as drawn, margins included.
+ * @param {string[]} input.leave The ids that may leave, first to leave
+ *   first.
+ * @param {number} input.width The room the stretch has.
+ * @returns {Set<string>} The ids that leave.
+ */
+export function fold({ items, leave, width }) {
+  const gone = new Set();
+  const widthOf = new Map(items.map(item => [item.id, item.width]));
+  let used = items.reduce((sum, item) => sum + item.width, 0);
+  for (const id of leave) {
+    if (used <= width) {
+      break;
+    }
+    if (widthOf.has(id)) {
+      gone.add(id);
+      used -= widthOf.get(id);
+    }
+  }
+  return gone;
 }

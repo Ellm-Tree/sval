@@ -1,0 +1,187 @@
+Sval: remove the toolbar's palette and the search bar widget
+
+Sval's toolbar has a fixed set of controls and no customize mode, so
+nothing can place a palette widget. The palette's markup goes, with the
+search bar, New Window, Full Screen, the bookmarks menu button and
+Library, and CustomizableUI no longer registers CustomizableWidgets'
+buttons. CustomizableWidgets.sys.mjs, SearchWidgetTracker.sys.mjs and
+their build and component entries stay until the next Gecko change,
+since a build file moves the Gecko key.
+
+diff --git a/browser/base/content/browser-places.js b/browser/base/content/browser-places.js
+index c8415ba297..e488f7e133 100644
+--- a/browser/base/content/browser-places.js
++++ b/browser/base/content/browser-places.js
+@@ -1654,7 +1654,9 @@ var BookmarkingUI = {
+     // When an element with a placesView attached is removed and re-inserted,
+     // XBL reapplies the binding causing any kind of issues and possible leaks,
+     // so kill current view and let popupshowing generate a new one.
+-    if (this.button._placesView) {
++    // Sval: the bookmarks menu button is no palette widget, so it may not be
++    // in the window.
++    if (this.button?._placesView) {
+       this.button._placesView.uninit();
+     }
+     // Also uninit the main menubar placesView, since it would have the same
+diff --git a/browser/base/content/navigator-toolbox.inc.xhtml b/browser/base/content/navigator-toolbox.inc.xhtml
+index 45c1e9041b..9d1222d469 100644
+--- a/browser/base/content/navigator-toolbox.inc.xhtml
++++ b/browser/base/content/navigator-toolbox.inc.xhtml
+@@ -456,118 +456,6 @@
+     </html:template>
+   </toolbar>
+   <html:template id="BrowserToolbarPalette">
+-    <toolbarbutton id="new-window-button" class="toolbarbutton-1 chromeclass-toolbar-additional"
+-                   data-l10n-id="appmenuitem-new-window"
+-                   command="cmd_newNavigator"
+-                   tooltip="dynamic-shortcut-tooltip"/>
+-
+-    <toolbarbutton id="fullscreen-button" class="toolbarbutton-1 chromeclass-toolbar-additional"
+-                   observes="View:FullScreen"
+-                   command="View:FullScreen"
+-                   type="checkbox"
+-                   data-l10n-id="appmenuitem-fullscreen"
+-                   tooltip="dynamic-shortcut-tooltip"/>
+-
+-    <toolbarbutton id="bookmarks-menu-button"
+-                   class="toolbarbutton-1 chromeclass-toolbar-additional subviewbutton-nav"
+-                   delegatesanchor="true"
+-                   type="menu"
+-                   data-l10n-id="bookmarks-menu-button"
+-                   tooltip="dynamic-shortcut-tooltip">
+-      <menupopup id="BMB_bookmarksPopup"
+-                 is="places-popup-arrow"
+-                 class="toolbar-menupopup animatable-menupopup"
+-                 placespopup="true"
+-                 nonnative=""
+-                 context="placesContext"
+-                 openInTabs="children"
+-                 side="top"
+-                 tooltip="bhTooltip" popupsinherittooltip="true">
+-        <menuitem id="BMB_viewBookmarksSidebar"
+-                  data-l10n-id="bookmarks-tools-sidebar-visibility"
+-                  data-l10n-args='{ "isVisible": false }'
+-                  key="viewBookmarksSidebarKb"/>
+-        <menuitem id="BMB_searchBookmarks"
+-                  data-l10n-id="bookmarks-search"/>
+-        <!-- NB: temporary solution for bug 985024, this should go away soon. -->
+-        <menuitem id="BMB_bookmarksShowAllTop"
+-                  data-l10n-id="bookmarks-manage-bookmarks"
+-                  command="Browser:ShowAllBookmarks"
+-                  key="manBookmarkKb"/>
+-        <menuseparator/>
+-        <menu id="BMB_bookmarksToolbar"
+-              class="bookmark-item menu-iconic"
+-              data-l10n-id="bookmarks-toolbar-menu"
+-              container="true">
+-          <menupopup id="BMB_bookmarksToolbarPopup"
+-                     is="places-popup"
+-                     placespopup="true"
+-                     nonnative=""
+-                     context="placesContext">
+-            <menuitem id="BMB_viewBookmarksToolbar"
+-                      data-l10n-id="bookmarks-tools-toolbar-visibility-menuitem"
+-                      data-l10n-args='{ "isVisible": false }'/>
+-            <!-- Bookmarks toolbar items -->
+-          </menupopup>
+-        </menu>
+-        <menu id="BMB_unsortedBookmarks"
+-              class="bookmark-item menu-iconic"
+-              data-l10n-id="bookmarks-other-bookmarks-menu"
+-              container="true">
+-          <menupopup id="BMB_unsortedBookmarksPopup"
+-                     is="places-popup"
+-                     placespopup="true"
+-                     nonnative=""
+-                     context="placesContext"/>
+-        </menu>
+-        <menu id="BMB_mobileBookmarks"
+-              class="menu-iconic bookmark-item subviewbutton"
+-              data-l10n-id="bookmarks-mobile-bookmarks-menu"
+-              hidden="true"
+-              container="true">
+-          <menupopup id="BMB_mobileBookmarksPopup"
+-                     is="places-popup"
+-                     placespopup="true"
+-                     nonnative=""
+-                     context="placesContext"/>
+-        </menu>
+-
+-        <menuseparator/>
+-        <!-- Bookmarks menu items will go here -->
+-        <menuseparator class="hide-if-empty-places-result"
+-                       afterplacescontent="true"/>
+-
+-        <menuitem id="BMB_bookmarksShowAll"
+-                  data-l10n-id="bookmarks-manage-bookmarks"
+-                  afterplacescontent="true"
+-                  command="Browser:ShowAllBookmarks"
+-                  key="manBookmarkKb"/>
+-      </menupopup>
+-    </toolbarbutton>
+-
+-    <toolbaritem id="search-container"
+-                 class="chromeclass-toolbar-additional urlbar-container"
+-                 data-l10n-id="navbar-search"
+-                 align="center"
+-                 persist="width">
+-      <toolbartabstop/>
+-      <searchbar id="searchbar" flex="1"/>
+-      <html:moz-urlbar id="searchbar-new"
+-              class="urlbar"
+-              popover="manual"
+-              pageproxystate="invalid"
+-              unifiedsearchbutton-available=""
+-              sap-name="searchbar">
+-      </html:moz-urlbar>
+-      <toolbartabstop/>
+-    </toolbaritem>
+-
+-
+-    <toolbarbutton id="library-button" class="toolbarbutton-1 chromeclass-toolbar-additional subviewbutton-nav"
+-                   removable="true"
+-                   delegatesanchor="true"
+-                   closemenu="none"
+-                   cui-areatype="toolbar"
+-                   data-l10n-id="navbar-library"/>
++    <!-- Sval: the toolbar has no palette to customize it from. -->
+   </html:template>
+ </toolbox>
+diff --git a/browser/components/customizableui/CustomizableUI.sys.mjs b/browser/components/customizableui/CustomizableUI.sys.mjs
+index ca6e6a30a6..c7b6794c7a 100644
+--- a/browser/components/customizableui/CustomizableUI.sys.mjs
++++ b/browser/components/customizableui/CustomizableUI.sys.mjs
+@@ -11,8 +11,6 @@ ChromeUtils.defineESModuleGetters(lazy, {
+   AddonManager: "resource://gre/modules/AddonManager.sys.mjs",
+   AddonManagerPrivate: "resource://gre/modules/AddonManager.sys.mjs",
+   BrowserUsageTelemetry: "resource:///modules/BrowserUsageTelemetry.sys.mjs",
+-  CustomizableWidgets:
+-    "moz-src:///browser/components/customizableui/CustomizableWidgets.sys.mjs",
+   HomePage: "resource:///modules/HomePage.sys.mjs",
+   PanelMultiView:
+     "moz-src:///browser/components/customizableui/PanelMultiView.sys.mjs",
+@@ -297,7 +295,6 @@ var CustomizableUIInternal = {
+     });
+ 
+     this.addListener(this);
+-    this.defineBuiltInWidgets();
+     this.loadSavedState();
+     this.updateForNewVersion();
+     this.updateForNewProtonVersion();
+@@ -445,16 +442,6 @@ var CustomizableUIInternal = {
+     return toolbars;
+   },
+ 
+-  /**
+-   * Goes through the list of widgets defined in CustomizableWidgets and
+-   * registers them with CustomizableUI.
+-   */
+-  defineBuiltInWidgets() {
+-    for (let widgetDefinition of lazy.CustomizableWidgets) {
+-      this.createBuiltinWidget(widgetDefinition);
+-    }
+-  },
+-
+   /**
+    * Runs any necessary migrations on the current saved customization state
+    * to get us to a kVersion compatible state.

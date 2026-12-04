@@ -1,0 +1,125 @@
+/* SPDX-License-Identifier: AGPL-3.0-only WITH AdditionRef-sval-app-store
+ * Copyright 2026 Ellm Tree, Inc. */
+
+"use strict";
+
+/**
+ * A button is a circle or a pill, at rest, hovered and focused (design
+ * rules): in the window with the toolbar in each place, with the panel
+ * shown and hidden, and on every page of Settings. First run's screens are
+ * checked by its tour (`browser_sval_first_run_tour.js`).
+ */
+
+/* import-globals-from sval_header_helpers.js */
+/* import-globals-from sval_preferences_helpers.js */
+
+Services.scriptloader.loadSubScript(
+  getRootDirectory(gTestPath) + "sval_header_helpers.js",
+  this
+);
+Services.scriptloader.loadSubScript(
+  getRootDirectory(gTestPath) + "sval_preferences_helpers.js",
+  this
+);
+
+const ARTICLE =
+  "https://example.com/browser/browser/components/sval/test/browser/sval_reader_article.html";
+
+add_task(async function the_windows_buttons_are_circles_and_pills() {
+  const tab = await openPage(ARTICLE);
+  atTaskEnd(() => BrowserTestUtils.removeTab(tab));
+  for (const inPanel of [false, true]) {
+    await SpecialPowers.pushPrefEnv({
+      set: [["browser.sval.toolbar.inPanel", inPanel]],
+    });
+    await toolbarFitted(window);
+    checkButtonShapes(document, `toolbar in panel: ${inPanel}`);
+    await SpecialPowers.popPrefEnv();
+  }
+});
+
+add_task(async function the_hidden_panels_toggle_is_a_pill() {
+  await SpecialPowers.pushPrefEnv({
+    set: [["browser.sval.toolbar.inPanel", true]],
+  });
+  atTaskEnd(() => SpecialPowers.popPrefEnv());
+  await toolbarFitted(window);
+  const box = document.getElementById("sval-panel-container");
+  SvalPanel.toggleVisible();
+  atTaskEnd(async () => {
+    SvalPanel.toggleVisible();
+    await TestUtils.waitForCondition(
+      // The slide ends with the panel back in the layout (`SvalSlide`).
+      () =>
+        !box.hasAttribute("sval-collapsed") &&
+        !box.hasAttribute("sval-sliding") &&
+        !box.hasAttribute("sval-overlay"),
+      "the panel shown"
+    );
+  });
+  // The slide starts once the panel has heard its hiding.
+  await TestUtils.waitForTick();
+  await TestUtils.waitForCondition(
+    () =>
+      box.hasAttribute("sval-collapsed") &&
+      !box.hasAttribute("sval-moving") &&
+      document
+        .getElementById("sval-panel-corner-button")
+        ?.checkVisibility({ visibilityProperty: true }),
+    "the hidden panel's toggle"
+  );
+  checkButtonShapes(
+    document.getElementById("sval-panel-corner"),
+    "the hidden panel's corner"
+  );
+});
+
+add_task(async function settings_buttons_are_circles_and_pills() {
+  const { view, tab } = await openSettings();
+  atTaskEnd(() => BrowserTestUtils.removeTab(tab));
+  for (const pane of Object.keys(SvalSettingsTestUtils.PANES)) {
+    await view.show(pane);
+    checkButtonShapes(view.window.document, `Settings, ${pane}`);
+  }
+});
+
+add_task(async function an_open_menu_keeps_its_own_corners_round_its_button() {
+  // Favorites opens its menu over the button, which spans the menu and
+  // becomes its foot: the box keeps the menu's corners at its foot as at its
+  // head, whatever the button's own shape.
+  const button = SvalPanel._els.favorites;
+  const popup = SvalPanel._els.favoritesMenu;
+  const shown = BrowserTestUtils.waitForPopupEvent(popup, "shown");
+  SvalPanel.openFavorites();
+  await within(shown, 10_000, "the Favorites menu opening");
+  atTaskEnd(async () => {
+    const hidden = BrowserTestUtils.waitForPopupEvent(popup, "hidden");
+    popup.hidePopup();
+    await within(hidden, 10_000, "the Favorites menu closing");
+  });
+  await TestUtils.waitForCondition(
+    () => popup.getAttribute("sval-stem") === "placed",
+    "the menu joined to its button"
+  );
+  const largest = name =>
+    Math.max(
+      ...popup.style
+        .getPropertyValue(name)
+        .split(/\s+/)
+        .map(value => parseFloat(value) || 0)
+    );
+  Assert.equal(
+    largest("--sval-stem-tab-radius"),
+    largest("--sval-stem-body-radius"),
+    "the menu's foot rounds as its head does"
+  );
+  const style = getComputedStyle(button);
+  Assert.equal(
+    Math.max(
+      parseFloat(style.borderBottomLeftRadius),
+      parseFloat(style.borderBottomRightRadius)
+    ),
+    largest("--sval-stem-body-radius"),
+    "and the button, its foot, takes those corners"
+  );
+});
