@@ -34,7 +34,8 @@ fn union(merged: &mut ThinVec<nsCString>, values: HashSet<String>) {
 /// `UrlSpecificResources`, after those of the engines asked before it:
 /// hiding selectors, procedural actions (each JSON-encoded, as adblock-rust
 /// gives them) and exceptions join their lists once each, scriptlet code is
-/// appended, and `generichide` holds when any engine sets it.
+/// appended in a function of its own, and `generichide` holds when any
+/// engine sets it.
 #[no_mangle]
 pub unsafe extern "C" fn content_classifier_engine_add_page_rules(
     engine: *const ContentClassifierFFIEngine,
@@ -60,7 +61,14 @@ pub unsafe extern "C" fn content_classifier_engine_add_page_rules(
     union(&mut *selectors, resources.hide_selectors);
     union(&mut *procedural_actions, resources.procedural_actions);
     union(&mut *exceptions, resources.exceptions);
-    (*script).append(&resources.injected_script);
+    // Each engine's script declares its scriptlets' dependencies at its top
+    // level, and two engines can bring the same one. A class declared twice
+    // in one script is a syntax error that stops every scriptlet in it.
+    if !resources.injected_script.is_empty() {
+        (*script).append("(function() {\n");
+        (*script).append(&resources.injected_script);
+        (*script).append("\n})();\n");
+    }
     *generichide |= resources.generichide;
     NS_OK
 }

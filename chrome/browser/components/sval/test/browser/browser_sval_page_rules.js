@@ -65,6 +65,24 @@ const TEST_RESOURCES = JSON.stringify([
         "window.svalScriptletRan = true;"
     ),
   },
+  // A scriptlet whose dependency is a class, as uBlock Origin's JSONPath is:
+  // a script that declares it twice does not compile.
+  {
+    name: "sval-test-shared-class.fn",
+    aliases: [],
+    kind: { mime: "fn/javascript" },
+    content: btoa(
+      "class SvalTestShared { static run() {" +
+        " window.svalSharedRuns = (window.svalSharedRuns ?? 0) + 1; } }"
+    ),
+  },
+  {
+    name: "sval-test-shared.js",
+    aliases: ["sval-test-shared"],
+    kind: { mime: "application/javascript" },
+    content: btoa("function svalTestShared() { SvalTestShared.run(); }"),
+    dependencies: ["sval-test-shared-class.fn"],
+  },
 ]);
 
 function displayOf(browser, id) {
@@ -736,6 +754,39 @@ async function listAndOwnDisplays(browser) {
     await displayOf(browser, "plain"),
   ];
 }
+
+add_task(async function two_engines_can_share_a_scriptlets_dependency() {
+  // A fixes list joins both the ads engine and the trackers engine, so each
+  // engine's script for the page brings the scriptlet's dependency.
+  await serveLists({
+    "sval-easylist": TEST_LIST,
+    "sval-ublock-quick-fixes": "example.net##+js(sval-test-shared)\n",
+  });
+  SvalBlocking.setListEnabled("sval-easylist", true);
+  SvalBlocking.setListEnabled("sval-easyprivacy", true);
+  SvalBlocking.setListEnabled("sval-ublock-quick-fixes", true);
+  SvalBlocking.flush();
+  try {
+    await SvalBlockingLists.update("sval-easyprivacy");
+    await SvalBlockingLists.update("sval-ublock-quick-fixes");
+    await listsInForce();
+    await untilEachLoad(
+      RULES_PAGE,
+      browser =>
+        SpecialPowers.spawn(browser, [], () => [
+          content.wrappedJSObject.svalScriptletRan,
+          content.wrappedJSObject.svalSharedRuns,
+        ]),
+      [true, 2],
+      "the list's scriptlets and each engine's copy of the shared one running"
+    );
+  } finally {
+    SvalBlocking.setListEnabled("sval-easyprivacy", false);
+    SvalBlocking.setListEnabled("sval-ublock-quick-fixes", false);
+    SvalBlocking.flush();
+    await listsInForce();
+  }
+});
 
 add_task(async function my_filters_apply_where_the_lists_do_not() {
   SvalBlocking.setListEnabled("sval-easylist", true);

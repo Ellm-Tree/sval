@@ -23,6 +23,8 @@
  * stylesheet.
  */
 
+import { SvalLog } from "moz-src:///browser/components/sval/SvalLog.sys.mjs";
+
 /** How long new class and id names, and DOM changes, gather before a pass. */
 const BATCH_MS = 100;
 /**
@@ -799,7 +801,10 @@ export class SvalPageRulesChild extends JSWindowActorChild {
     let compiled;
     try {
       compiled = await compiledScript(code);
-    } catch {
+    } catch (err) {
+      SvalLog.warn(
+        `page rules: a page's scriptlets did not compile: ${SvalLog.errorName(err)}`
+      );
       return;
     }
     this.#execute(window, compiled);
