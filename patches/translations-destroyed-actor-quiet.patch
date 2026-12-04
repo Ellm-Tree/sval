@@ -1,0 +1,37 @@
+Sval: Translations logs no error for a page that goes while its language is detected
+
+When a Translations actor is created for a page that may already be loaded,
+TranslationsParent asks the page whether it is ready and then for its lang
+attribute. A page that closes while either query is in flight destroys the
+actor, which rejects the query with an AbortError, and both catches log it
+as a console error. The page's own load path already treats that as expected
+and logs it at the log level. The fix logs only while the actor is alive.
+
+diff --git a/toolkit/components/translations/actors/TranslationsParent.sys.mjs b/toolkit/components/translations/actors/TranslationsParent.sys.mjs
+index d084f1f514..c5e51e4650 100644
+--- a/toolkit/components/translations/actors/TranslationsParent.sys.mjs
++++ b/toolkit/components/translations/actors/TranslationsParent.sys.mjs
+@@ -660,7 +660,9 @@ export class TranslationsParent extends JSWindowActorParent {
+     try {
+       isDocumentReady = await this.sendQuery("Translations:IsDocumentReady");
+     } catch (error) {
+-      lazy.console.error("Failed to check document readiness.", error);
++      if (!this.#isDestroyed) {
++        lazy.console.error("Failed to check document readiness.", error);
++      }
+       return;
+     }
+ 
+@@ -705,7 +707,11 @@ export class TranslationsParent extends JSWindowActorParent {
+           this.languageState.detectedLanguages = detectedLanguages;
+         }
+       } catch (error) {
+-        lazy.console.error("Failed to run language detection.", error);
++        // A page that goes while its language is detected destroys the
++        // actor, which rejects the query in flight.
++        if (!this.#isDestroyed) {
++          lazy.console.error("Failed to run language detection.", error);
++        }
+       }
+     });
+   }

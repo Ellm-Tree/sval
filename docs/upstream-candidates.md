@@ -304,6 +304,23 @@ Each entry gives:
   logged error when its teardown closed a tab the tab switcher was drawing.
 - **Upstream**: one bug, with the patch as it is. Not submitted.
 
+### Translations logs an error for a page that goes while its language is detected
+
+- **Patch**: `patches/translations-destroyed-actor-quiet.patch`
+- **Mozilla bug**: none filed.
+- **Defect**: `TranslationsParent.#maybeDetectLanguagesIfDocumentReady`
+  sends `Translations:IsDocumentReady` and then
+  `Translations:GetDocumentElementLang`. A page that closes while either
+  query is in flight destroys the actor, which rejects the query with an
+  AbortError, and both catches log it with `console.error`. The
+  `Translations:DOMContentLoaded` path meets the same race and logs it at
+  the log level only. The fix logs only while the actor is alive.
+- **Evidence**: `browser_sval_extension_popup_window.js` failed on
+  "Failed to run language detection" when its extension's popup window
+  closed (merge-queue run 17847). A macOS run (17206) logged "Failed to
+  check document readiness" in `browser_sval_crash_private.js`.
+- **Upstream**: one bug, with the patch as it is. Not submitted.
+
 ### Clearing history logs an error when the profile has no thumbnails directory
 
 - **Patch**: `patches/page-thumbs-wipe-absent.patch`

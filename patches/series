@@ -224,6 +224,7 @@ remove-firefox-zoom-button.patch
 remove-firefox-pip-urlbar-button.patch
 remove-firefox-pip-urlbar-button.delete
 translations-button-in-site-controls.patch
+translations-destroyed-actor-quiet.patch
 smartblock-embed-prompt.patch
 smartblock-embed-observer-rescan.patch
 smartblock-embed-shim-state.patch
