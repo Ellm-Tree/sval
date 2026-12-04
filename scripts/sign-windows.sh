@@ -19,12 +19,23 @@
 # file that already carries a signature is left as it is: the Visual C++
 # runtime ships signed by Microsoft.
 #
+# Widevine checks the binaries of the process that hosts it against VMP
+# signatures, from castLabs' EVS, in .sig files beside them
+# (GMPChild::MakeCDMHostVerificationPaths): sval-child.exe, the GMP process,
+# as the host, and sval.exe and xul.dll as intermediates. A VMP signature
+# covers the whole PE file, its Authenticode signature included, so these
+# come after it, and before the zip is rebuilt, so the installer and the
+# update carry them.
+#
 # Usage: ./scripts/sign-windows.sh OBJDIR
 #   JSIGN_JAR                  jsign's jar
 #   WINDOWS_SIGNING_KEY        the key version's resource name,
 #                              projects/.../cryptoKeys/<key>/cryptoKeyVersions/<n>
 #   WINDOWS_SIGNING_CERTS      the certificate and the CAs above it, PEM
 #   GOOGLE_CLOUD_ACCESS_TOKEN  a token allowed to sign with the key
+#   EVS_PYTHON                 a Python with scripts/vmp-sign-requirements.txt
+#   EVS_ACCOUNT_NAME, EVS_PASSWORD
+#                              the EVS account that signs for Widevine
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -34,7 +45,7 @@ DIST="$OBJDIR/dist"
 SETUP="$OBJDIR/browser/installer/windows/instgen/setup.exe"
 
 for v in JSIGN_JAR WINDOWS_SIGNING_KEY WINDOWS_SIGNING_CERTS \
-  GOOGLE_CLOUD_ACCESS_TOKEN; do
+  GOOGLE_CLOUD_ACCESS_TOKEN EVS_PYTHON EVS_ACCOUNT_NAME EVS_PASSWORD; do
   if [[ -z "${!v:-}" ]]; then
     echo "error: sign-windows.sh needs $v" >&2
     exit 1
@@ -105,6 +116,35 @@ if [[ -n "$left" ]]; then
   sed 's/^/  /' <<<"$left" >&2
   exit 1
 fi
+
+# EVS uploads whatever file it is given, so each binary must be a regular
+# file inside the package, never a link, and each signature a new file
+# inside it. EVS keeps its login tokens and signatures in $work, which the
+# trap removes.
+echo "==> Signing for Widevine"
+app="$work/pkg/$pkg_name"
+pkg_real="$(realpath "$work/pkg")"
+export EVS_CONFIG_FILE="$work/evs/config.json" EVS_CACHE_FILE="$work/evs/cache.json"
+vmp_sign() {
+  local bin="$app/$1" sig="$app/$1.sig"
+  shift
+  if [[ -L "$bin" || ! -f "$bin" || "$(realpath "$bin")" != "$pkg_real"/* ]]; then
+    echo "error: the package has no regular file $(basename "$bin") to sign for Widevine" >&2
+    exit 1
+  fi
+  if [[ -L "$sig" || -e "$sig" || "$(realpath -m "$sig")" != "$pkg_real"/* ]]; then
+    echo "error: $(basename "$sig") is already in the package or leads out of it" >&2
+    exit 1
+  fi
+  "$EVS_PYTHON" -I "$REPO_ROOT/scripts/vmp-sign.py" "$@" "$bin" "$sig"
+  if [[ ! -s "$sig" ]]; then
+    echo "error: $(basename "$bin") has no VMP signature" >&2
+    exit 1
+  fi
+}
+vmp_sign sval-child.exe
+vmp_sign sval.exe --intermediate
+vmp_sign xul.dll --intermediate
 
 echo "==> Rezipping"
 rm "$DIST/target.zip"

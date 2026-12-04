@@ -16,9 +16,10 @@
 #   symbols  publish the symbol archive with scripts/publish-symbols.sh: the
 #            only step given SVAL_PACKAGES_TOKEN; without it it publishes
 #            nothing, with a warning
-#   sign     Authenticode-sign win64's package and installer: the only step
-#            given the signing environment scripts/sign-windows.sh reads;
-#            without GOOGLE_CLOUD_ACCESS_TOKEN it signs nothing, with a warning
+#   sign     Authenticode-sign win64's package and installer, and give its
+#            Widevine host binaries their VMP signatures: the only step given
+#            the signing environment scripts/sign-windows.sh reads; without
+#            GOOGLE_CLOUD_ACCESS_TOKEN it signs nothing, with a warning
 #   stage    make the complete update from the package and copy what ships
 #            into OUT
 #   SVAL_RELEASE_VERSION       the version a tag names, or 0.0.0
@@ -130,6 +131,13 @@ sign() {
     export JSIGN_JAR
     curl -fsSL -o "$JSIGN_JAR" https://repo1.maven.org/maven2/net/jsign/jsign/7.6/jsign-7.6.jar
     echo "6cf58aa080e7ff82656f320cff8d4a3bff30408df8766806dcba3740dd839fa5  $JSIGN_JAR" | sha256sum -c -
+    local evs
+    evs="$(mktemp -d)"
+    python3 -m venv "$evs/venv"
+    "$evs/venv/bin/pip" install -q --no-deps --require-hashes --timeout 60 \
+      -r scripts/vmp-sign-requirements.txt
+    EVS_PYTHON="$evs/venv/bin/python3"
+    export EVS_PYTHON
     ./scripts/sign-windows.sh "build/firefox/$objdir"
   fi
 }

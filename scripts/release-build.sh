@@ -21,8 +21,9 @@
 #   SVAL_SIGNING_TOKEN_COMMAND
 #                        for win64, a command that prints a Google Cloud access
 #                        token for scripts/sign-windows.sh, with
-#                        WINDOWS_SIGNING_KEY and WINDOWS_SIGNING_CERTS; without
-#                        it the Windows files are unsigned
+#                        WINDOWS_SIGNING_KEY, WINDOWS_SIGNING_CERTS,
+#                        EVS_ACCOUNT_NAME and EVS_PASSWORD; without it the
+#                        Windows files are unsigned
 #
 # OUT gets PLATFORM/, as release-compile.sh fills it, and linux64/ also gets
 # source-mpl.tar.xz, the source of the MPL 2.0 files (scripts/mpl-source.py).
@@ -125,7 +126,8 @@ if [[ "$PLATFORM" == win64 && -n "${SVAL_SIGNING_TOKEN_COMMAND:-}" ]]; then
   export GOOGLE_CLOUD_ACCESS_TOKEN
 fi
 run "./scripts/release-compile.sh sign $PLATFORM $OUT/$PLATFORM" \
-  -e GOOGLE_CLOUD_ACCESS_TOKEN -e WINDOWS_SIGNING_KEY -e WINDOWS_SIGNING_CERTS
+  -e GOOGLE_CLOUD_ACCESS_TOKEN -e WINDOWS_SIGNING_KEY -e WINDOWS_SIGNING_CERTS \
+  -e EVS_ACCOUNT_NAME -e EVS_PASSWORD
 run "./scripts/release-compile.sh stage $PLATFORM $OUT/$PLATFORM"
 if [[ "$PLATFORM" == linux64 ]]; then
   run "python3 scripts/mpl-source.py \"\$SVAL_RELEASE_VERSION\" $OUT/$PLATFORM/source-mpl.tar.xz"
