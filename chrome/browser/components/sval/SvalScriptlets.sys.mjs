@@ -49,18 +49,18 @@ ChromeUtils.defineESModuleGetters(lazy, {
 });
 
 /**
- * uBlock Origin 1.75.0. Each file's SHA-256 is of its bytes at the commit, as
+ * uBlock Origin 1.77.4. Each file's SHA-256 is of its bytes at the commit, as
  * `curl -s <base><commit>/<path> | shasum -a 256` prints it. The files are
  * `scriptlets.js` and every module it imports, directly or not.
  */
 export const UBO_PIN = Object.freeze({
   base: "https://raw.githubusercontent.com/gorhill/uBlock/",
-  commit: "21f0e686506bb21b514b451c8c6cb9bf8c82d232",
+  commit: "107ff911f2c091fb38ef9b3d3c7e84e2d0eb18fa",
   files: Object.freeze({
     "src/js/arglist-parser.js":
       "57dbdf89705f59d79bb20189c8b1c784ea4105323d0bcd07eec74e818cc8c106",
     "src/js/jsonpath.js":
-      "e540f29cc99c4c27a86711ad2ad2d61a4640c445595b97cf27160563acfc82db",
+      "2accde5c2b714e96b22e9811cd7accb6a964b5144a26c9586073560e648ead44",
     "src/js/resources/abort-current-script.js":
       "820b2234576b91a7d71b8ff380a03d604a561a83a0ad7334900d146b616e380d",
     "src/js/resources/attribute.js":
@@ -74,7 +74,7 @@ export const UBO_PIN = Object.freeze({
     "src/js/resources/href-sanitizer.js":
       "b17df68062d8d87240c970763c10e891224961759b6178cb7c58e1ade2ed7bfc",
     "src/js/resources/json-edit.js":
-      "cff39a24d2ae6311bbd769785dd56bddecdb0e2a7d80a7e64d2b33869a03a1b7",
+      "56887ef336b10aec5319ac62deb9ce4800314d2893cddae512f531e2d18eb161",
     "src/js/resources/json-prune.js":
       "e4f13cc99cb4ae8428de4889135ed5f62e30f02c397f3f5f4b2941189bd76ced",
     "src/js/resources/localstorage.js":
@@ -90,7 +90,7 @@ export const UBO_PIN = Object.freeze({
     "src/js/resources/prevent-bab.js":
       "ef5762c46a193211b335e0cb2ea439865cb98cb9cd4df8a90b159ddd35a66094",
     "src/js/resources/prevent-clipboard-write.js":
-      "c16b573b6d91438ff0d16db9fcc336542ad38877e8e11ecfe8fc9e1f118156c1",
+      "d9e753154dd92972c87c3e93bff6547178947df4cac1736818fa50e0bc0d4a62",
     "src/js/resources/prevent-dialog.js":
       "904fcae08eb72ea2e1624650c7e24741fc80f717f8c2438367807fbca195821d",
     "src/js/resources/prevent-fetch.js":
@@ -110,9 +110,9 @@ export const UBO_PIN = Object.freeze({
     "src/js/resources/run-at.js":
       "12daa1b79691095b8ba782b77122ef68923ff2dd1020f3b1b008fc33adf95a6c",
     "src/js/resources/safe-self.js":
-      "e7b95af1ff71e4571c62339dc39fd530dce1599da27a887761a4dd25526aa35f",
+      "75739a88e26b0c389d800e1c145cb7ea9def918136a99cf0c0fe1455729d27d8",
     "src/js/resources/scriptlets.js":
-      "8c414bbfa63fbd7d1e5586d9938f9ba97f4c61d7d1c6050764efd0b76126a215",
+      "fadafd1f9b3b25ccfe29b98fb791014c169fd6337edd58d63fbe3633bfb50b91",
     "src/js/resources/set-constant.js":
       "827d8ca244d2fbcdb967592c9247958e9e6eb7ebbe7186d0165015093ced0ab9",
     "src/js/resources/shared.js":
@@ -122,7 +122,7 @@ export const UBO_PIN = Object.freeze({
     "src/js/resources/stack-trace.js":
       "7a912904f5816f09605cbafa6e40be595e520f96eeb8e267e4f628f29a9767db",
     "src/js/resources/utils.js":
-      "17b876f443cbf999cfaef3c4f610f46d5e7ea719c8516aea8473c739d02e3fda",
+      "9d8781cc4ae1e16aa5330f18377addcbd2cd8f67d86edc20136f73df5ac2e40d",
     "src/js/resources/vod.js":
       "8de2a299d79f51336ebaa5ac66c2c8f73e0ca34dfe562e1e18da557d0b594899",
     "src/js/urlskip.js":
