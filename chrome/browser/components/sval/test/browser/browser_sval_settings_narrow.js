@@ -128,6 +128,25 @@ add_task(async function settings_fits_a_window_700_wide() {
   await fitsAt(700);
 });
 
+add_task(async function icon_only_nav_fits_its_icons() {
+  const win = await narrowWindow(700);
+  const view = await SvalSettingsTestUtils.open({ win });
+  atTaskEnd(() => view.close());
+  const doc = view.document;
+  const link = doc.getElementById("sval-nav-general");
+  Assert.ok(
+    doc.getElementById("sval-card-button").checkVisibility(),
+    "the nav shows only its icons"
+  );
+  const icon = parseFloat(view.window.getComputedStyle(link, "::before").width);
+  const pad = parseFloat(view.window.getComputedStyle(link).paddingInlineStart);
+  Assert.lessOrEqual(
+    link.getBoundingClientRect().width,
+    icon + 2 * pad + SLACK,
+    "a category's link is its icon and padding"
+  );
+});
+
 add_task(async function settings_fits_a_window_500_wide() {
   await fitsAt(500);
 });
