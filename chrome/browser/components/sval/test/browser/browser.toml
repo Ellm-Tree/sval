@@ -891,6 +891,8 @@ run-if = ["os == 'mac'"]
 
 ["browser_sval_row_activation.js"]
 
+["browser_sval_screen_share_prompt.js"]
+
 ["browser_sval_screenshots_keyboard.js"]
 
 ["browser_sval_scriptlets.js"]

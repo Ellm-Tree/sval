@@ -99,6 +99,10 @@ pref("dom.security.https_only_mode", true); // upstream: false
 pref("widget.non-native-theme.use-theme-accent", false);
 pref("media.peerconnection.ice.proxy_only_if_behind_proxy", true);
 pref("privacy.partition.network_state.connection_with_proxy", true);
+// The screen sharing prompt asks one question, whether to share. Off, it
+// carries no "Mute website notifications while sharing" checkbox
+// (WebRTCParent's prompt).
+pref("privacy.webrtc.allowSilencingNotifications", false); // upstream: true
 
 // On macOS, MediaManager opens a voice input stream as soon as a page asks
 // for the microphone, before the person answers Sval's prompt. Opening it is

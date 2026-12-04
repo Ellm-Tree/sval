@@ -16,6 +16,16 @@
       window.state = e.name;
     }
   }
+  async function shareScreen() {
+    try {
+      window.call = await navigator.mediaDevices.getDisplayMedia({
+        video: true,
+      });
+      window.state = "sharing";
+    } catch (e) {
+      window.state = e.name;
+    }
+  }
   function hangUp() {
     window.call?.getTracks().forEach(track => track.stop());
   }

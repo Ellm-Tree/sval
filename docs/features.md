@@ -448,6 +448,12 @@ do.
   without the site asking again. While any tab uses your camera, microphone,
   or screen, View › Tabs sharing devices lists those tabs, and choosing one
   takes you to it.
+- **Screen sharing.** Sval asks each time a site wants to share your screen
+  and never remembers your answer. On macOS 14 or later, and on Linux with
+  Wayland, Allow opens your system's own picker. To stop sharing on macOS 14
+  or later, use the screen sharing icon in the menu bar. On Windows, on older
+  versions of macOS, and on Linux without Wayland, Stop Sharing is in the bar
+  at the top of your screen.
 - **Video and audio per site.** Choose Always allow, Ask first, or Always deny
   for every site or for a single site. Ask first plays nothing until you allow
   it or press a video's play button.

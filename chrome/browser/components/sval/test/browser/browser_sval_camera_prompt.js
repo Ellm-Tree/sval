@@ -120,3 +120,29 @@ add_task(async function allow_grants_this_time_only() {
     );
   });
 });
+
+add_task(async function closing_the_camera_list_keeps_the_prompt_open() {
+  await BrowserTestUtils.withNewTab(CALL_PAGE, async browser => {
+    const prompt = await askForCall(browser);
+    const anchor = PopupNotifications.panel.anchorNode;
+    Assert.ok(anchor?.isConnected, "the prompt hangs from its header cell");
+
+    // The fake devices give one camera, which the prompt names in a label,
+    // so its camera list fires what a list closing on a choice fires.
+    const list = document.getElementById("webRTC-selectCamera-menupopup");
+    list.dispatchEvent(new Event("popupshowing", { bubbles: true }));
+    list.dispatchEvent(new Event("popuphidden", { bubbles: true }));
+    // The site controls redraw on the next turn of the main thread.
+    await new Promise(resolve => Services.tm.dispatchToMainThread(resolve));
+
+    Assert.ok(anchor.isConnected, "the prompt's header cell stays");
+    Assert.ok(BrowserTestUtils.isVisible(prompt), "and the prompt stays open");
+
+    const hidden = BrowserTestUtils.waitForEvent(
+      PopupNotifications.panel,
+      "popuphidden"
+    );
+    prompt.secondaryButton.click();
+    await within(hidden, 5_000, "the prompt closing");
+  });
+});

@@ -1,0 +1,118 @@
+Sval: ask one question before sharing the screen
+
+The screen sharing prompt asked "Allow ... to see your screen?" over a
+menu that, where the operating system's picker chooses the window, held
+one entry, and answered with Allow, Not now and an Always block menu.
+A screen grant is never remembered, so Sval's prompt asks
+"... wants to share your screen" and answers Don't allow or Allow.
+Where the system's picker chooses (macOS's, or the desktop portal on
+Wayland), the window menu is hidden.
+
+From macOS 14 the menu bar carries the system's own screen sharing item
+with a Stop sharing button, so the floating bar is hidden there, as it
+already was on Wayland.
+
+diff --git a/browser/actors/WebRTCParent.sys.mjs b/browser/actors/WebRTCParent.sys.mjs
+index 16d02a05e6..d6547ae6e9 100644
+--- a/browser/actors/WebRTCParent.sys.mjs
++++ b/browser/actors/WebRTCParent.sys.mjs
+@@ -581,6 +581,12 @@ function prompt(aActor, aBrowser, aRequest) {
+     reqAudioInput = sharingAudio ? "AudioCapture" : "Microphone";
+   }
+   const reqAudioOutput = !!audioOutputDevices.length;
++  // Sval: where the operating system's own picker (macOS's, or the desktop
++  // portal on Wayland) chooses what a screen request shares, the prompt shows
++  // no window menu.
++  const osPicker =
++    sharingScreen &&
++    videoInputDevices.every(device => device.canRequestOsLevelPrompt);
+ 
+   const isFile = principal.schemeIs("file");
+   const stringId = getPromptMessageId(
+@@ -612,7 +618,19 @@ function prompt(aActor, aBrowser, aRequest) {
+   const isNotNowLabelEnabled =
+     reqAudioOutput || allowedOrActiveCameraOrMicrophone(aBrowser);
+   let secondaryActions = [];
+-  if (reqAudioOutput || (notificationSilencingEnabled && sharingScreen)) {
++  // Sval: a screen request answers Don't allow or Allow and is never
++  // remembered, because the next request may want another window.
++  if (sharingScreen) {
++    actionL10nIds.push({ id: "webrtc-action-dont-allow" });
++    secondaryActions = [
++      {
++        disableSecurityDelay: true,
++        callback() {
++          aActor.denyRequest(aRequest);
++        },
++      },
++    ];
++  } else if (reqAudioOutput || (notificationSilencingEnabled && sharingScreen)) {
+     // We want to free up the checkbox at the bottom of the permission
+     // panel for the notification silencing option, so we use a
+     // different configuration for the permissions panel when
+@@ -1111,7 +1129,7 @@ function prompt(aActor, aBrowser, aRequest) {
+ 
+       doc.getElementById("webRTC-selectCamera").hidden = !isRequestingCamera;
+       doc.getElementById("webRTC-selectWindowOrScreen").hidden =
+-        reqVideoInput !== "Screen";
++        reqVideoInput !== "Screen" || osPicker;
+       doc.getElementById("webRTC-selectMicrophone").hidden =
+         reqAudioInput !== "Microphone";
+       doc.getElementById("webRTC-selectSpeaker").hidden = !reqAudioOutput;
+@@ -1326,7 +1344,7 @@ function prompt(aActor, aBrowser, aRequest) {
+     return "webrtc-remember-allow-checkbox";
+   }
+ 
+-  if (shouldShowAlwaysRemember() && !offerAlwaysAllow) {
++  if (shouldShowAlwaysRemember() && !offerAlwaysAllow && !sharingScreen) {
+     // Disable the permanent 'Allow' action if the connection isn't secure, or for
+     // screen/audio sharing (because we can't guess which window the user wants to
+     // share without prompting). Note that we never enter this block for private
+diff --git a/browser/base/content/webrtcIndicator.js b/browser/base/content/webrtcIndicator.js
+index aedb10cd7a..63db3f0381 100644
+--- a/browser/base/content/webrtcIndicator.js
++++ b/browser/base/content/webrtcIndicator.js
+@@ -70,7 +70,10 @@ const WebRTCIndicator = {
+ 
+     this.hideGlobalIndicator =
+       Services.prefs.getBoolPref("privacy.webrtc.hideGlobalIndicator", false) ||
+-      Services.appinfo.isWayland;
++      Services.appinfo.isWayland ||
++      // Sval: from macOS 14 the system shows its own screen sharing item in
++      // the menu bar, with a button that stops the share.
++      AppConstants.isPlatformAndVersionAtLeast("macosx", 14.0);
+ 
+     if (this.hideGlobalIndicator) {
+       this.setVisibility(false);
+diff --git a/browser/locales/en-US/browser/webrtcIndicator.ftl b/browser/locales/en-US/browser/webrtcIndicator.ftl
+index 16e5462fd8..e1707f86cc 100644
+--- a/browser/locales/en-US/browser/webrtcIndicator.ftl
++++ b/browser/locales/en-US/browser/webrtcIndicator.ftl
+@@ -130,7 +130,7 @@ webrtc-indicator-menuitem-sharing-browser-with-n-tabs =
+ webrtc-allow-share-audio-capture = Allow { $origin } to listen to this tab’s audio?
+ webrtc-allow-share-camera = Allow { $origin } to use your camera?
+ webrtc-allow-share-microphone = Allow { $origin } to use your microphone?
+-webrtc-allow-share-screen = Allow { $origin } to see your screen?
++webrtc-allow-share-screen = { $origin } wants to share your screen
+ # "Speakers" is used in a general sense that might include headphones or
+ # another audio output connection.
+ webrtc-allow-share-speaker = Allow { $origin } to use other speakers?
+@@ -144,7 +144,7 @@ webrtc-allow-share-screen-and-audio-capture = Allow { $origin } to listen to thi
+ webrtc-allow-share-audio-capture-with-file = Allow this local file to listen to this tab’s audio?
+ webrtc-allow-share-camera-with-file = Allow this local file to use your camera?
+ webrtc-allow-share-microphone-with-file = Allow this local file to use your microphone?
+-webrtc-allow-share-screen-with-file = Allow this local file to see your screen?
++webrtc-allow-share-screen-with-file = This local file wants to share your screen
+ # "Speakers" is used in a general sense that might include headphones or
+ # another audio output connection.
+ webrtc-allow-share-speaker-with-file = Allow this local file to use other speakers?
+@@ -206,6 +206,9 @@ webrtc-action-always-block =
+ webrtc-action-not-now =
+     .label = Not now
+     .accesskey = N
++webrtc-action-dont-allow =
++    .label = Don’t allow
++    .accesskey = D
+ 
+ ##
+ 

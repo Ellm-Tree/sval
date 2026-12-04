@@ -999,8 +999,18 @@ class SiteControls {
   /** Lets go of a prompt's cell once the prompt closes. */
   watchPrompts() {
     const popup = this.doc.getElementById("notification-popup");
-    popup?.addEventListener("popupshowing", () => this.drawLocation());
-    popup?.addEventListener("popuphidden", () => {
+    // A prompt's own menus, such as the camera prompt's camera list, bubble
+    // their popupshowing and popuphidden up to the panel. Redrawing on those
+    // replaces the cell the open prompt is anchored to, which closes it.
+    popup?.addEventListener("popupshowing", event => {
+      if (event.target === popup) {
+        this.drawLocation();
+      }
+    });
+    popup?.addEventListener("popuphidden", event => {
+      if (event.target !== popup) {
+        return;
+      }
       this.pending = null;
       // `PopupNotifications` marks a prompt closed unanswered as dismissed
       // in its own popuphidden listener, which can run after this one.
