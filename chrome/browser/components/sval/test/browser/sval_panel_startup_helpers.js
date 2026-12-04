@@ -94,31 +94,56 @@ async function freshProfile({
 
   const windows = [];
   const engines = new Set();
+  // A window that fails to close is reported, and the rest of the teardown
+  // still runs: every other window closes, every engine stops, and the
+  // harness's engine and settings come back. A teardown that stopped at the
+  // first failure left the next task's `freshProfile` taking this task's
+  // stand-ins for the harness's, so one failure failed the tasks after it.
   const closeAll = async () => {
+    let failure = null;
     for (const win of windows.splice(0)) {
       const observer = win.SvalPanel?.observer;
       // A window the product closed itself fires no further close event.
       if (!win.closed) {
-        await within(
-          BrowserTestUtils.closeWindow(win),
-          10_000,
-          "a window on the fresh profile closing"
-        );
+        try {
+          await within(
+            BrowserTestUtils.closeWindow(win),
+            10_000,
+            "a window on the fresh profile closing"
+          );
+        } catch (err) {
+          // `closed` turns true once `close()` is accepted, so it tells a
+          // refused close from one that started and never finished.
+          failure ??= new Error(
+            `${err.message}; its close was ` +
+              (win.closed ? "accepted and never finished" : "refused")
+          );
+        }
       }
       // The window's unload detached it; this is its last flush.
-      await within(observer?.detach(), 10_000, "the window's last flush");
+      try {
+        await within(observer?.detach(), 10_000, "the window's last flush");
+      } catch (err) {
+        failure ??= err;
+      }
     }
     for (const engine of engines) {
       await stopEngine(engine);
     }
     engines.clear();
+    if (failure) {
+      throw failure;
+    }
   };
   atTaskEnd(async () => {
-    await closeAll();
-    SvalEngine.setSharedInstance(harnessEngine);
-    Object.assign(SvalLocalSettings, real);
-    // The last window to start hands agent control its settings store.
-    useSettings(SvalPanel.settings);
+    try {
+      await closeAll();
+    } finally {
+      SvalEngine.setSharedInstance(harnessEngine);
+      Object.assign(SvalLocalSettings, real);
+      // The last window to start hands agent control its settings store.
+      useSettings(SvalPanel.settings);
+    }
   });
 
   const open = async () => {
