@@ -34,13 +34,13 @@
  * - It slides in and out as the panel does (`slide`).
  */
 
+import { EXTENSION_ITEM_CLASS } from "moz-src:///browser/components/sval/SvalHeader.sys.mjs";
 import {
-  EXTENSION_ITEM_CLASS,
   settle,
   slide,
   slideIn,
   slides,
-} from "moz-src:///browser/components/sval/SvalHeader.sys.mjs";
+} from "moz-src:///browser/components/sval/SvalSlide.sys.mjs";
 import { SvalLog } from "moz-src:///browser/components/sval/SvalLog.sys.mjs";
 
 const lazy = {};

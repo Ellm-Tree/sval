@@ -41,6 +41,9 @@
      little room, and a larger one only stretches the field. */
   --sval-pill-max: clamp(720px, 50vw, 1080px);
   --sval-ease: cubic-bezier(0.22, 0.8, 0.24, 1);
+  /* The panel's and the sidebar's slide, and the page's beside them. */
+  --sval-slide-dur: 300ms;
+  --sval-slide-ease: ease-in-out;
 
   --sval-cluster-bg: rgb(var(--sval-palette-wash-light) / 0.28);
   --sval-cluster-border: rgb(var(--sval-palette-wash-dark) / 0.1);
@@ -2242,12 +2245,11 @@ button.sval-notice-row {
 /* ---------------------------------------------------------------- panel slide */
 
 /*
- * `slide` (`SvalHeader.sys.mjs`) slides the panel, and Firefox's sidebar on
- * its other side, with the page pushed along beside it, rather than resizing
- * the page each frame: [sval-overlay] lifts the box out of the layout so the
- * page changes width once, and box and page move by transforms, which the
- * compositor runs without layout. The page's frame moves whole, its rounded
- * corners with it. Both share one motion so they read as one kind of thing.
+ * `slide` (`SvalSlide.sys.mjs`) slides the panel, and Firefox's sidebar on
+ * its other side, beside the page rather than resizing the page each frame:
+ * [sval-overlay] lifts the box out of the layout so the page changes width
+ * once, and box and page move by transforms, which the compositor runs
+ * without layout. Both share one motion so they read as one kind of thing.
  */
 :is(#sval-panel-container, #sidebar-box)[sval-overlay] {
   position: absolute;
@@ -2257,7 +2259,7 @@ button.sval-notice-row {
   width: calc(var(--sval-slide-w) + var(--sval-slide-gutter, 0px));
   /* The gap the box keeps from the page's frame in the layout, in the
      chrome's colour, so the page's edge stands where it will once the box
-     is back in the layout (`lift`, `SvalHeader`). */
+     is back in the layout (`lift`, `SvalSlide`). */
   border-inline-end: var(--sval-slide-gutter, 0) solid var(--toolbar-background-color);
   /* Over `#tabbrowser-tabbox`, which browser.css lifts to 2. */
   z-index: 3;
@@ -2271,7 +2273,9 @@ button.sval-notice-row {
 
 :is(#sval-panel-container, #sidebar-box) {
   --sval-slide-out: -100%;
-  transition: transform 750ms var(--sval-ease);
+  transition:
+    transform var(--sval-slide-dur) var(--sval-slide-ease),
+    opacity var(--sval-slide-dur) var(--sval-slide-ease);
 
   &:-moz-locale-dir(rtl),
   &:is([sval-placement="right"], [sidebar-positionend]) {
@@ -2283,12 +2287,119 @@ button.sval-notice-row {
   }
 }
 
+/* The box fades as it slides. What stands behind it is the chrome, in the
+ * box's own colour, so the fade reads as its contents fading. */
 :is(#sval-panel-container, #sidebar-box)[sval-collapsed] {
   transform: translateX(var(--sval-slide-out));
+  opacity: 0;
   visibility: hidden;
   transition:
-    transform 750ms var(--sval-ease),
-    visibility 0s 750ms;
+    transform var(--sval-slide-dur) var(--sval-slide-ease),
+    opacity var(--sval-slide-dur) var(--sval-slide-ease),
+    visibility 0s var(--sval-slide-dur);
+}
+
+/* While a box is lifted out of the layout, what the tab box holds keeps a
+ * width of its own (`pin`, `SvalSlide`) against its left edge, where a page
+ * is drawn from. The page takes its new width once, part of the way through
+ * the slide or at its end. */
+#tabbrowser-tabbox[sval-pinned] > :not(#sval-viewport-fill) {
+  width: var(--sval-pinned-w);
+  min-width: 0;
+  margin-right: auto;
+}
+
+/* The page's scrollbar would slide with the page and come back to the
+ * window's edge when the page takes its new width, so it is cut off while
+ * the page moves. The cut is a rounded clip rectangle, which hides it
+ * without laying the page out again. `--sval-page-scrollbar-w` is 0 where
+ * scrollbars overlay the page (`measureScrollbar`, `SvalSlide`). */
+#browser:has(> [sval-sliding]) #tabbrowser-tabpanels > :is(.browserSidebarContainer.deck-selected, .split-view-panel-active) {
+  clip-path: inset(0 max(2px, var(--sval-page-scrollbar-w, 0px)) 0 0 round 8px);
+}
+
+/*
+ * The page's rounded viewport stretches and shrinks on its right, where a
+ * page drawn from its left edge grows and shrinks (`viewport`, `SvalSlide`),
+ * so the frame reads as one box around the page. Growing, a fill in the
+ * page's own color stands against that edge, under the page, holding the
+ * frame's right corners and edge line; the page's own right side is cut
+ * square, with the chrome's gap beside it, so page and fill meet as one. At
+ * rest after growing, the fill stands over the room the page has just taken
+ * until the page has painted there. Widened mid-slide, the page passes that
+ * edge, which cuts it, and a cover in its own color moves with it over its
+ * old scrollbar and the room it has not painted yet. Shrinking, the tab box
+ * cuts the page at that edge, rounded as the frame is.
+ */
+#sval-viewport-fill {
+  visibility: hidden;
+  position: absolute;
+  inset-block: var(--sval-frame-top, 0) 6px;
+  right: 6px;
+  width: calc(var(--sval-viewport-fill-w, 0px) + 40px);
+  box-sizing: border-box;
+  background: var(--sval-viewport-bg);
+  border: 1px solid var(--sval-pane-edge-active);
+  border-left: none;
+  border-radius: 0 8px 8px 0;
+
+  #tabbrowser-tabbox:is([sval-viewport="grow"], [sval-viewport="rest"], [sval-viewport="shrink"][sval-viewport-edge]) > & {
+    visibility: visible;
+  }
+
+  #tabbrowser-tabbox[sval-viewport="rest"] > & {
+    z-index: 1;
+  }
+}
+
+#tabbrowser-tabbox[sval-viewport="grow"] > #tabbrowser-tabpanels {
+  clip-path: inset(0 6px 0 0);
+
+  > :is(.browserSidebarContainer.deck-selected, .split-view-panel-active) {
+    clip-path: inset(0 max(1px, var(--sval-page-scrollbar-w, 0px)) 0 0 round 8px 0 0 8px);
+  }
+}
+
+#tabbrowser-tabbox:is([sval-viewport="shrink"], [sval-viewport="cover"], [sval-viewport="grow"][sval-viewport-edge], [sval-edge]) {
+  clip-path: inset(var(--sval-frame-top, 0) 6px 6px -100vw round 8px);
+}
+
+#tabbrowser-tabbox[sval-viewport="cover"] > #tabbrowser-tabpanels::before {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  top: var(--sval-frame-top, 0);
+  bottom: 6px;
+  left: var(--sval-cover-left);
+  right: 6px;
+  box-sizing: border-box;
+  background: var(--sval-viewport-bg);
+  border: 1px solid var(--sval-pane-edge-active);
+  border-left: none;
+  border-radius: 0 8px 8px 0;
+}
+
+/*
+ * Beside a box on its right, a page drawn from its left edge stands still:
+ * the content area moves its right edge in step with the box's edge, and
+ * what it holds moves back by as much (`edge`, `SvalSlide`). The clip above
+ * moves with the area, so the page is cut at the box's edge with its rounded
+ * corners, and nothing of the page is ever under the box. The fill moves
+ * back with the page.
+ */
+#tabbrowser-tabbox[sval-edge] {
+  --sval-edge: calc(var(--sval-edge-sval-panel-container, 0px) + var(--sval-edge-sidebar-box, 0px));
+  translate: calc(-1 * var(--sval-edge));
+  transition: translate var(--sval-slide-dur) var(--sval-slide-ease);
+
+  > :not(#sval-viewport-fill) {
+    translate: calc(var(--sval-push) + var(--sval-edge));
+  }
+
+  > #sval-viewport-fill {
+    translate: var(--sval-edge);
+    transition: translate var(--sval-slide-dur) var(--sval-slide-ease);
+  }
 }
 
 /* ---------------------------------------------------------------- panel reveal */
@@ -2301,6 +2412,8 @@ button.sval-notice-row {
  */
 #sval-panel-container[sval-collapsed][sval-reveal] {
   box-shadow: var(--sval-float-box-shadow);
+  /* The panel slides in over the page whole, unfaded. */
+  opacity: 1;
   transition:
     transform 250ms var(--sval-ease),
     visibility 0s 250ms;
@@ -2320,7 +2433,9 @@ button.sval-notice-row {
  * through itself as it does in the layout. `SvalPanelReveal.measureCut`
  * writes the panel's width and where the tab panels start; the cut grows by
  * the share of the slide (`--sval-reveal-share`), which keeps the panel's
- * duration and curve.
+ * duration and curve. The cut is an `inset()` clip, which WebRender draws as
+ * a plain clip rectangle (`CreateSimpleClipRegion`), where a mask would
+ * render the whole page through a mask surface on every frame of the slide.
  */
 @property --sval-reveal-share {
   syntax: "<number>";
@@ -2330,17 +2445,16 @@ button.sval-notice-row {
 
 :root[data-sval-see-through] #browser:has(> #sval-panel-container[sval-collapsed][sval-reveal]) #tabbrowser-tabpanels {
   --sval-reveal-cut: max(0px, var(--sval-reveal-reach, 0px) * var(--sval-reveal-share) - var(--sval-reveal-inset, 0px));
-  --sval-reveal-dir: to right;
-  mask-image: linear-gradient(var(--sval-reveal-dir), transparent var(--sval-reveal-cut), #000 var(--sval-reveal-cut));
+  clip-path: inset(0 0 0 var(--sval-reveal-cut));
   transition: --sval-reveal-share 250ms var(--sval-ease);
 
   &:-moz-locale-dir(rtl),
   #browser:has(> #sval-panel-container[sval-placement="right"]) &:-moz-locale-dir(ltr) {
-    --sval-reveal-dir: to left;
+    clip-path: inset(0 var(--sval-reveal-cut) 0 0);
   }
 
   #browser:has(> #sval-panel-container[sval-placement="right"]) &:-moz-locale-dir(rtl) {
-    --sval-reveal-dir: to right;
+    clip-path: inset(0 0 0 var(--sval-reveal-cut));
   }
 }
 
@@ -2354,7 +2468,7 @@ button.sval-notice-row {
   --sval-reveal-share: 1;
 }
 
-/* The panel's width is the lifted box's (`lift`, `SvalHeader`), which a
+/* The panel's width is the lifted box's (`lift`, `SvalSlide`), which a
    drag of its edge does not change. */
 #sval-panel-container[sval-reveal] > .sval-panel-resizer {
   display: none;
@@ -2390,22 +2504,25 @@ button.sval-notice-row {
   }
 }
 
-/* The page, moved aside by each lifted box's share (`push`, `SvalHeader`).
- * Firefox's `sidebar.css` gives it `translate: 0`. */
+/* The page, moved aside by each lifted box's share (`push`, `SvalSlide`):
+ * the tab panels and the notification bars above them, which the tab box
+ * holds (`mountNotificationBars`, `SvalWindow`). The tab box stays where the
+ * layout puts it, so its clip below stands still while what it holds moves,
+ * and the compositor runs the whole slide. */
 #tabbrowser-tabbox {
   --sval-push: calc(var(--sval-push-sval-panel-container, 0px) + var(--sval-push-sidebar-box, 0px));
-  translate: var(--sval-push);
-  transition:
-    translate 750ms var(--sval-ease),
-    clip-path 750ms var(--sval-ease);
+
+  > :not(#sval-viewport-fill) {
+    translate: var(--sval-push);
+    transition: translate var(--sval-slide-dur) var(--sval-slide-ease);
+  }
 }
 
 /* While a box is lifted, the page shows only where it stands in the layout:
  * the part pushed past its edge would pass under the box on the other side,
- * which is clear in a see-through window. The clip moves as the page does,
- * so its edge stays put. */
+ * which is clear in a see-through window. */
 #browser:has(> [sval-overlay]) > #tabbrowser-tabbox {
-  clip-path: inset(0 max(0px, var(--sval-push)) 0 max(0px, -1 * var(--sval-push)));
+  overflow: clip;
 }
 
 /* A pushed page passes under a box on its other side, which stays over it as
@@ -3305,7 +3422,9 @@ screenshots-buttons {
   :is(#sval-panel-container, #sidebar-box)[sval-collapsed],
   #sval-panel-container[sval-collapsed][sval-reveal],
   #sval-panel-container[sval-collapsed][sval-reveal="shown"],
-  #tabbrowser-tabbox {
+  #tabbrowser-tabbox > *,
+  #tabbrowser-tabbox[sval-edge],
+  #tabbrowser-tabbox[sval-edge] > #sval-viewport-fill {
     transition: none;
   }
 

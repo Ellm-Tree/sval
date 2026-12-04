@@ -70,6 +70,7 @@ support-files = [
   "sval_prompts_page.html",
   "sval_reload_cacheable.sjs",
   "sval_restore_counter.sjs",
+  "sval_slide_page.html",
   "sval_switcher_page.sjs",
   "sval_launcher_home_helpers.js",
   "sval_launcher_rich_suggestions.sjs",
@@ -747,6 +748,8 @@ run-if = ["os == 'win'", "os == 'mac'"]
 ["browser_sval_panel_resize.js"]
 
 ["browser_sval_panel_selection.js"]
+
+["browser_sval_panel_slide.js"]
 
 ["browser_sval_panel_toolbar.js"]
 

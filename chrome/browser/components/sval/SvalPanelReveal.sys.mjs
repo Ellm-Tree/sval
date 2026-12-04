@@ -7,7 +7,7 @@
  * has left it.
  *
  * The panel hidden with its toggle stays lifted out of the layout and slid
- * out (`slide`, `SvalHeader`). Sliding in over the page is that same box
+ * out (`slide`, `SvalSlide`). Sliding in over the page is that same box
  * with its slide undone, marked `sval-reveal` (`sval-header.css`, panel
  * reveal): the page keeps its width and place, and the panel's toggle still
  * reads as off, so the toggle and its key show the panel for good from a

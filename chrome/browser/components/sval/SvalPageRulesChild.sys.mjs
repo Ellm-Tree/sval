@@ -119,6 +119,69 @@ export function drawsLight(window) {
   return !text || text.luminance < LIGHT_LUMINANCE;
 }
 
+const OVERLAY_SCROLLBAR_PX = 16;
+
+/**
+ * The color a page shows along the right edge of its viewport, inside its
+ * scrollbar, where it grows and shrinks as a box slides beside it
+ * (`SvalSlide`): the background of the topmost element that paints one
+ * under a few points down that edge, the most common of them. A page's root
+ * may paint one color and the column that reaches the edge another.
+ * Elements that show pictures paint no single color and are passed over.
+ * Null where none paints one, and the canvas shows its default.
+ *
+ * @param {Window} window
+ * @returns {?string} A computed color.
+ */
+export function edgeColor(window) {
+  const { document } = window;
+  const inner = document.documentElement?.clientWidth || window.innerWidth;
+  // An overlay scrollbar takes no layout width, so `clientWidth` reaches
+  // under it, and a point on it hits the root. The widest one Gecko draws
+  // is 16px, macOS's (`ScrollbarDrawingCocoa`); Windows 11's is 12px.
+  const x = inner - OVERLAY_SCROLLBAR_PX - 3;
+  const counts = new Map();
+  for (const share of [0.2, 0.4, 0.6, 0.8]) {
+    const y = Math.round(window.innerHeight * share);
+    let found = null;
+    for (const el of document.elementsFromPoint(x, y)) {
+      if (
+        /^(img|video|canvas|picture|svg|iframe|embed|object)$/i.test(
+          el.localName
+        )
+      ) {
+        continue;
+      }
+      const style = window.getComputedStyle(el).backgroundColor;
+      const color = readColor(style);
+      if (color && color.alpha >= 0.5) {
+        found = style;
+        break;
+      }
+    }
+    if (found) {
+      counts.set(found, (counts.get(found) ?? 0) + 1);
+    }
+  }
+  let best = null;
+  for (const [color, count] of counts) {
+    if (!best || count > counts.get(best)) {
+      best = color;
+    }
+  }
+  if (best) {
+    return best;
+  }
+  for (const el of [document.documentElement, document.body]) {
+    const style = el && window.getComputedStyle(el).backgroundColor;
+    const color = style && readColor(style);
+    if (color && color.alpha >= 0.5) {
+      return style;
+    }
+  }
+  return null;
+}
+
 const selectorProbes = new WeakMap();
 
 /**
@@ -470,7 +533,54 @@ export class SvalPageRulesChild extends JSWindowActorChild {
   receiveMessage(message) {
     if (message.name == "SvalPageRules:Style") {
       this.#setStyle(message.data);
+    } else if (message.name == "SvalPageRules:Canvas") {
+      const window = this.contentWindow;
+      return window
+        ? {
+            color: edgeColor(window),
+            light: drawsLight(window),
+          }
+        : null;
+    } else if (message.name == "SvalPageRules:Repainted") {
+      return this.#repainted(message.data?.wait ?? 0);
     }
+    return undefined;
+  }
+
+  /**
+   * Settles once the page has painted at a new size: the paint after its
+   * next resize, or after `wait` ms if it is not resized. `MozAfterPaint`
+   * reaches the window's chrome listeners once the paint has gone to the
+   * compositor.
+   *
+   * @param {number} wait
+   * @returns {Promise<boolean>} Whether it painted at a new size.
+   */
+  #repainted(wait) {
+    const window = this.contentWindow;
+    if (!window) {
+      return Promise.resolve(false);
+    }
+    return new Promise(resolve => {
+      let resized = false;
+      const finish = painted => {
+        window.removeEventListener("resize", onResize);
+        window.removeEventListener("MozAfterPaint", onPaint);
+        window.clearTimeout(timer);
+        resolve(painted);
+      };
+      const onResize = () => {
+        resized = true;
+      };
+      const onPaint = () => {
+        if (resized) {
+          finish(true);
+        }
+      };
+      window.addEventListener("resize", onResize);
+      window.addEventListener("MozAfterPaint", onPaint);
+      const timer = window.setTimeout(() => finish(false), wait);
+    });
   }
 
   /**

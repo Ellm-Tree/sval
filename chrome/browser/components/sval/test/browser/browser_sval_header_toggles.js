@@ -30,14 +30,19 @@ add_task(async function the_panel_toggle_slides_the_panel_out_and_in() {
   Assert.ok(await heardPressed(button), "the toggle is heard as pressed");
 
   const page = document.getElementById("tabbrowser-tabbox");
+  const panels = document.getElementById("tabbrowser-tabpanels");
   const pushed = () =>
     page.style.getPropertyValue("--sval-push-sval-panel-container");
   const moving = () =>
-    page.getAnimations().some(a => a.transitionProperty === "translate");
+    panels.getAnimations().some(a => a.transitionProperty === "translate");
   const animated = !!parseFloat(getComputedStyle(container).transitionDuration);
 
   button.click();
-  Assert.ok(container.hasAttribute("sval-collapsed"), "one press collapses it");
+  // A slide out first asks the page for its color (`SvalSlide`).
+  await TestUtils.waitForCondition(
+    () => container.hasAttribute("sval-collapsed"),
+    "one press collapses it"
+  );
   Assert.equal(pushed(), "", "the page heads back to its place");
   if (animated) {
     Assert.ok(moving(), "moving with the panel");
@@ -48,7 +53,7 @@ add_task(async function the_panel_toggle_slides_the_panel_out_and_in() {
   );
   await within(
     Promise.all(
-      [...container.getAnimations(), ...page.getAnimations()].map(
+      [...container.getAnimations(), ...panels.getAnimations()].map(
         a => a.finished
       )
     ),

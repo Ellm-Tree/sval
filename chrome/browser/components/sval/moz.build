@@ -231,6 +231,7 @@ MOZ_SRC_FILES += [
     "SvalSiteProtections.sys.mjs",
     "SvalSiteStylePanel.sys.mjs",
     "SvalSiteStyles.sys.mjs",
+    "SvalSlide.sys.mjs",
     "SvalSplits.sys.mjs",
     "SvalStartup.sys.mjs",
     "SvalStem.sys.mjs",

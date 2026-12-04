@@ -606,7 +606,7 @@ add_task(async function a_prompt_slides_the_hidden_panel_in() {
     const panels = document.getElementById("tabbrowser-tabpanels");
     if (see) {
       Assert.notEqual(
-        getComputedStyle(panels).maskImage,
+        getComputedStyle(panels).clipPath,
         "none",
         `${kind}: the page is cut under the panel`
       );

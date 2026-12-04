@@ -566,7 +566,9 @@ class Placement {
       this.win.SvalPanel._applyPanelWidth();
     }
     if (inPanel) {
-      this.layout.observe(this.container);
+      // The layout is for the panel's border box (`measureLayout`), which a
+      // lifted panel draws its gutter in (`SvalSlide`'s `lift`).
+      this.layout.observe(this.container, { box: "border-box" });
       for (const set of TOP_SETS) {
         this.layout.observe(this.sets[set]);
       }

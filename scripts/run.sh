@@ -114,7 +114,15 @@ if [[ "$(uname)" == "Darwin" && "$interactive" == 1 ]]; then
   if [[ -n "${MOZ_MARIONETTE:-}" ]]; then
     marionette=(--env "MOZ_MARIONETTE=1")
   fi
+  # The Gecko profiler reads its startup settings from the environment
+  # (`MOZ_PROFILER_STARTUP`, `MOZ_PROFILER_SHUTDOWN` and the rest that
+  # platform.cpp reads), so they go through `--env` as the caller set them.
+  profiler=()
+  for name in ${!MOZ_PROFILER_@}; do
+    profiler+=(--env "$name=${!name}")
+  done
   exec open -n -W -a "$APP" ${marionette[@]+"${marionette[@]}"} \
+    ${profiler[@]+"${profiler[@]}"} \
     --env "MOZ_DEVELOPER_REPO_DIR=$SRC" \
     --env "MOZ_DEVELOPER_OBJ_DIR=$OBJDIR" \
     --env "MOZ_APP_DATA=$MOZ_APP_DATA" \

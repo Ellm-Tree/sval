@@ -29,7 +29,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
   SvalFeedback: "moz-src:///browser/components/sval/SvalFeedback.sys.mjs",
   crashTime: "moz-src:///browser/components/sval/SvalFeedback.sys.mjs",
   SvalLog: "moz-src:///browser/components/sval/SvalLog.sys.mjs",
-  slides: "moz-src:///browser/components/sval/SvalHeader.sys.mjs",
+  slides: "moz-src:///browser/components/sval/SvalSlide.sys.mjs",
 });
 
 /** The footer's feedback button (`sval-panel.js`). */

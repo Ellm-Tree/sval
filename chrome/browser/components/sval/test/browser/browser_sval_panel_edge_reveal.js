@@ -49,7 +49,7 @@ async function atRest() {
     Promise.all(
       [
         ...container().getAnimations(),
-        ...document.getElementById("tabbrowser-tabbox").getAnimations(),
+        ...document.getElementById("tabbrowser-tabpanels").getAnimations(),
       ].map(a => a.finished)
     ),
     10_000,
@@ -301,7 +301,7 @@ add_task(async function the_toggle_key_shows_a_slid_in_panel_for_good() {
   if (parseFloat(getComputedStyle(container()).transitionDuration)) {
     Assert.ok(
       document
-        .getElementById("tabbrowser-tabbox")
+        .getElementById("tabbrowser-tabpanels")
         .getAnimations()
         .some(a => a.transitionProperty === "translate"),
       "the page slides aside"

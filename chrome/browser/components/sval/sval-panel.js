@@ -703,7 +703,7 @@ var SvalPanel = {
         DEVICE_NAMES_TOPIC:
           "moz-src:///browser/components/sval/SvalDeviceNames.sys.mjs",
         SvalFirefox: "moz-src:///browser/components/sval/SvalFirefox.sys.mjs",
-        slide: "moz-src:///browser/components/sval/SvalHeader.sys.mjs",
+        slide: "moz-src:///browser/components/sval/SvalSlide.sys.mjs",
         SvalPanelRowMenu:
           "moz-src:///browser/components/sval/SvalPanelRowMenu.sys.mjs",
         SvalPanelSwitcher:

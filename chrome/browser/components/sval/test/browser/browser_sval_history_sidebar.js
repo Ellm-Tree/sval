@@ -119,7 +119,7 @@ add_task(async function the_history_button_toggles_the_sidebar() {
  */
 add_task(async function a_slide_to_where_the_box_is_ends_at_once() {
   const { slide } = ChromeUtils.importESModule(
-    "moz-src:///browser/components/sval/SvalHeader.sys.mjs"
+    "moz-src:///browser/components/sval/SvalSlide.sys.mjs"
   );
   await showHistory();
   const box = document.getElementById("sidebar-box");
@@ -149,8 +149,12 @@ add_task(async function the_sidebar_slides_in_and_out_as_the_panel_does() {
   await shown;
   await showHistory();
   SidebarController.hide();
-  Assert.ok(SidebarController.isOpen, "a hide slides it out first");
-  Assert.ok(box.hasAttribute("sval-collapsed"));
+  // A slide out first asks the page for its color (`SvalSlide`).
+  await TestUtils.waitForCondition(
+    () => box.hasAttribute("sval-collapsed"),
+    "a hide slides it out"
+  );
+  Assert.ok(SidebarController.isOpen, "first, before it closes");
   await TestUtils.waitForCondition(
     () => !SidebarController.isOpen,
     "and closes once out"
@@ -166,7 +170,10 @@ add_task(async function a_press_mid_slide_reverses_it() {
   const button = document.getElementById("sval-history-button");
   await showHistory();
   button.doCommand();
-  Assert.ok(box.hasAttribute("sval-collapsed"), "the slide out starts");
+  await TestUtils.waitForCondition(
+    () => box.hasAttribute("sval-collapsed"),
+    "the slide out starts"
+  );
   // The box goes back into the layout once it has stopped moving, or a
   // click aimed at where it rests misses it.
   let settledMoving = null;

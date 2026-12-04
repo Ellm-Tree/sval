@@ -250,10 +250,13 @@
     right 180ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
+/* The slide's `translate` is listed too, which this shorthand would
+   otherwise drop (`sval-header.css`, panel slide). */
 #tabbrowser-tabpanels[splitview] {
   transition:
     padding-left 180ms cubic-bezier(0.16, 1, 0.3, 1),
-    padding-right 180ms cubic-bezier(0.16, 1, 0.3, 1);
+    padding-right 180ms cubic-bezier(0.16, 1, 0.3, 1),
+    translate var(--sval-slide-dur) var(--sval-slide-ease);
 }
 
 :root:not([inDOMFullscreen], [inFullscreen])
