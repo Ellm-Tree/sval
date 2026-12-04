@@ -29,8 +29,10 @@ final class LaunchBlockingTests: XCTestCase {
         }
     }
 
+    /// The lists are fresh, so the only download is the scriptlet
+    /// library's, which fails here: no test reaches the network.
     private func blocker() -> ContentBlocker {
-        ContentBlocker(directory: directory, stores: stores, defaults: defaults)
+        ContentBlocker(directory: directory, download: { _, _ in .failed }, stores: stores, defaults: defaults)
     }
 
     private func makePage() -> Page {

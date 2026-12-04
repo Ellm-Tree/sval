@@ -302,6 +302,8 @@ do.
   A link that belongs to another app, such as a text message link, opens in
   that app. Phone numbers and addresses work even when the page doesn't make
   them links.
+- **Ads stay out of YouTube videos.** The iPhone app takes the ads out of a
+  YouTube video before the video plays, as Sval on your computer does.
 - **Rearrange tabs in the grid.** Hold and drag a card to move it, or drop it
   on another card to make a group or a Split.
 - **Default browser.** Links you tap in other apps open in Sval once you

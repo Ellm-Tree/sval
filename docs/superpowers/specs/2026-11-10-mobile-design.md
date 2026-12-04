@@ -77,7 +77,7 @@ registry gains a platform column, and each phone reads only its own.
   feature converts the same filter lists the desktop fetches into WebKit's
   format, on the phone, whenever a list updates. The phone fetches from the
   same publishers, so no new host joins the network-contact list.
-- **What doesn't carry over:** scriptlets, procedural cosmetic filters, and
+- **What doesn't carry over:** procedural cosmetic filters, and
   rules that name both included and excluded domains. adblock-rust reports
   each rule it can't convert, and Settings shows how many of a list's rules
   apply on this iPhone.
@@ -91,7 +91,24 @@ registry gains a platform column, and each phone reads only its own.
   the rules compiled with it, so each side compiles with the other's
   exception lines. A line added to My filters compiles the small list
   alone, and the lists recompile only when My filters' exceptions change.
-- **Trusted scriptlets don't apply.** WebKit can't run them.
+- **Scriptlets run as on the desktop** (protections spec §5.3). The phone
+  fetches uBlock Origin's scriptlets at the commit the desktop pins, from
+  the same host, and uses them only when every file matches its SHA-256.
+  The pin is read from the desktop's `UBO_PIN` as the native library is
+  built, so the two never differ. The modules are evaluated in a
+  JavaScriptCore context of their own, never in a page, and converted into
+  adblock-rust resources as the desktop converts them. An adblock-rust
+  engine built from the lists' `+js(...)` rules answers each document's
+  `injected_script`. Sval's copies of uBlock Origin's lists hold the
+  trusted bit, as on the desktop, and My filters never do, since the phone
+  has no way to trust them. A site with protections off runs My filters'
+  scriptlets alone.
+- **Scriptlets reach each frame by its origin.** WebKit gives a user script
+  to every frame or to the top frame alone. The app adds, as each load in
+  any frame is decided and before WebKit goes on, one page-world script at
+  document start for each origin the page's frames load, which runs only
+  in a document of that origin, as Brave's iOS app does. A sandboxed
+  frame's opaque origin matches none, so it runs no scriptlet.
 
 ### 4.2 Android
 

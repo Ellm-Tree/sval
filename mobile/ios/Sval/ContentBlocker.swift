@@ -28,6 +28,10 @@ final class ContentBlocker {
         /// The scripts of a site with JavaScript off, stopped in its frames
         /// on any page (`scriptRules`).
         var scripts: WKContentRuleList?
+        /// The lists' scriptlets, which a page runs in each document
+        /// (`Page.runScriptlets`), or none while page rules are off or no
+        /// scriptlet library has been fetched.
+        var scriptlets: Scriptlets?
 
         /// The lists a page blocks with, in order: the level's and My
         /// filters' where its site has protections on, My filters' page
@@ -95,6 +99,16 @@ final class ContentBlocker {
     @ObservationIgnored private var dueCheck: Task<Void, Never>?
     /// Where the downloaded lists are kept.
     private let directory: URL
+    /// The scriptlet library as last fetched (`ScriptletLibrary`), which
+    /// takes the place of the one read from the lists' folder at launch.
+    @ObservationIgnored private var library: String?
+    @ObservationIgnored private var libraryRead: Task<String?, Never>?
+    /// When the library's last fetch failed, which waits `retryAfter`
+    /// before the next, as a list does.
+    @ObservationIgnored private var libraryFailedAt: Date?
+    /// Whether a check set the scriptlets this launch, which the ones the
+    /// last launch ran never replace.
+    @ObservationIgnored private var scriptletsSet = false
     /// What a list's publisher answered, asked with the validators of the
     /// copy kept, if any.
     enum Fetched: Sendable, Equatable {
@@ -280,6 +294,15 @@ final class ContentBlocker {
         if defaults.bool(forKey: Self.scriptsAppliedKey) {
             scripts = try? await store(for: Self.scriptsId)?.contentRuleList(forIdentifier: Self.scriptsId)
         }
+        // The scriptlets the last launch ran, which a page loaded before the
+        // first check ends runs too.
+        if let library = await readLibrary() {
+            let directory = directory
+            let restored = await Task.detached(priority: .userInitiated) {
+                ScriptletLibrary.Applied.read(in: directory)?.engine(library: library)
+            }.value
+            if !scriptletsSet { rules.scriptlets = restored }
+        }
         guard !ready, found > 0 || scripts != nil else { return }
         if !scriptsSet { rules.scripts = scripts }
         apply(next)
@@ -326,6 +349,8 @@ final class ContentBlocker {
                 inputsKey = "off"
                 requestsGeneration += 1
                 requests = nil
+                rules.scriptlets = nil
+                scriptletsSet = true
                 apply(Rules())
                 Diagnostics.log("blocking: off by launch option")
             }
@@ -345,7 +370,55 @@ final class ContentBlocker {
                 BlockerLists(inputs, in: directory, failedAt: failedAt, now: .now).next
             }.value
         }
-        checkAgain(at: next)
+        // Once fetched, the library reaches the engine through the same
+        // rebuild, whose compiled rules are kept by their keys.
+        if await fetchLibrary(inputs) {
+            await rebuild(inputs, due: false)
+        }
+        let retry = library == nil ? libraryFailedAt?.addingTimeInterval(Self.retryAfter) : nil
+        checkAgain(at: [next, retry].compactMap { $0 }.min())
+    }
+
+    /// The scriptlet library: the one fetched this launch, or else the one
+    /// kept in the lists' folder, read once.
+    private func readLibrary() async -> String? {
+        if libraryRead == nil {
+            let directory = directory
+            libraryRead = Task.detached(priority: .userInitiated) { ScriptletLibrary.stored(in: directory) }
+        }
+        let stored = await libraryRead?.value
+        if library == nil { library = stored }
+        return library
+    }
+
+    /// Fetches the scriptlet library when there is none and the lists would
+    /// use it, as the desktop fetches it (`SvalScriptlets.sys.mjs`'s
+    /// `schedule`): page rules are on and the level uses lists. Returns
+    /// whether it was fetched.
+    private func fetchLibrary(_ inputs: BlockerInputs) async -> Bool {
+        guard await readLibrary() == nil, inputs.pageRules, !inputs.lists.isEmpty,
+              libraryFailedAt.map({ Date.now.timeIntervalSince($0) >= Self.retryAfter }) ?? true else { return false }
+        let directory = directory
+        let download = download
+        let fetched = await Task.detached(priority: .utility) {
+            await ScriptletLibrary.fetch(in: directory, download: download)
+        }.value
+        guard let fetched else {
+            libraryFailedAt = .now
+            return false
+        }
+        library = fetched
+        libraryFailedAt = nil
+        return true
+    }
+
+    /// Whether list `id`'s rules may run the scriptlets that need trust:
+    /// Sval's copies of uBlock Origin's own lists, as the desktop trusts
+    /// them (`SvalBlocking.sys.mjs`'s `TRUSTED_LIST_PREFIX`) while its
+    /// `browser.sval.adblock.trustedScriptlets`, on by default and never
+    /// synced, is on.
+    nonisolated static func trustsScriptlets(_ id: String) -> Bool {
+        id.hasPrefix("sval-ublock-")
     }
 
     /// Checks the inputs last given again when the next list falls due, so
@@ -370,6 +443,10 @@ final class ContentBlocker {
         let generation = requestsGeneration
         if lists.isEmpty && own.isEmpty {
             requests = nil
+            rules.scriptlets = nil
+            scriptletsSet = true
+            let directory = directory
+            Task.detached(priority: .utility) { ScriptletLibrary.Applied.write(nil, in: directory) }
             apply(Rules())
             defaults.set([String: Int](), forKey: Self.appliedKey)
             removeUnused()
@@ -418,6 +495,28 @@ final class ContentBlocker {
                 texts.isEmpty ? nil : RequestBlocker(lists: texts.map(\.text) + [myFilters], allowedDomains: allowed)
             }.value
             if generation == requestsGeneration { requests = made }
+        }
+        // The lists' scriptlets, with page rules, as the desktop runs them
+        // (`SvalPageRules.sys.mjs`), from every list and My filters.
+        let library = await readLibrary()
+        Task {
+            let (applied, made) = await Task.detached(priority: .utility) { () -> (ScriptletLibrary.Applied?, Scriptlets?) in
+                guard pageRules else { return (nil, nil) }
+                let applied = ScriptletLibrary.Applied(
+                    lists: texts.map { .init(lines: scriptletLines(list: $0.text), trusted: Self.trustsScriptlets($0.id)) },
+                    myFilters: scriptletLines(list: myFilters))
+                return (applied, library.flatMap { applied.engine(library: $0) })
+            }.value
+            guard generation == requestsGeneration else { return }
+            // Kept once this pass is the latest, so an earlier pass's lines
+            // never land after a later one's.
+            ScriptletLibrary.Applied.write(made == nil ? nil : applied, in: directory)
+            rules.scriptlets = made
+            scriptletsSet = true
+            if made != nil {
+                Diagnostics.log("blocking: scriptlets from \(applied?.lists.count ?? 0) list(s)")
+            }
+            onChange?()
         }
         let parts = await Task.detached(priority: .utility) {
             Self.parts(texts: texts, pageRules: pageRules, myFilters: myFilters, allowed: allowed)

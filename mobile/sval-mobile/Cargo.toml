@@ -28,6 +28,12 @@ adblock = { version = "0.13.5", default-features = false, features = [
 # (`site::Resolver`). Without its default `psl`, the list it would bring.
 addr = { version = "0.15.6", default-features = false }
 psl-types = "2.0.11"
+# The scriptlet library's conversion (`scriptlets`): its regular expressions,
+# the hash check of uBlock Origin's files, and the resources' base64. Each is
+# a version the engine or adblock-rust already links.
+regex = "1"
+sha2 = "0.11.0"
+base64 = "0.23.0"
 sval-core = { path = "../../engine", features = ["ffi"] }
 # `smol` brings its own reactor, so a blocking call works from any thread the
 # app calls in on, with no tokio runtime to keep alive.
@@ -59,6 +65,4 @@ codegen-units = 1
 # The list adblock-rust's embedded resolver read, which `site.rs`'s tests
 # compare Gecko's against.
 psl = "2.1.250"
-# Reads the rules' WebKit patterns in tests, as a check on what they match.
-regex = "1"
 url = "2"

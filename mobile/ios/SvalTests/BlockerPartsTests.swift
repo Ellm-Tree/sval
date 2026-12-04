@@ -228,8 +228,11 @@ final class BlockerPartsTests: XCTestCase {
         private var asked: [(url: URL, validators: ContentBlocker.Validators?)] = []
         var answer: ContentBlocker.Fetched = .failed
 
+        /// The lists' requests, without the scriptlet library's, which the
+        /// blocker also fetches through its download.
         var requests: [(url: URL, validators: ContentBlocker.Validators?)] {
-            lock.withLock { asked }
+            let library = uboPin().map { $0.base + $0.commit } ?? "-"
+            return lock.withLock { asked }.filter { !$0.url.absoluteString.hasPrefix(library) }
         }
 
         func download(_ url: URL, _ validators: ContentBlocker.Validators?) -> ContentBlocker.Fetched {

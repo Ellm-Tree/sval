@@ -523,6 +523,9 @@ final class Page: NSObject, WKNavigationDelegate {
             protected = on
             installRules()
         }
+        if let frame = navigationAction.targetFrame {
+            runScriptlets(for: navigationAction.request.url, newPage: frame.isMainFrame)
+        }
         // Only this page's own top frame: a load for a new window has no
         // target frame, and any other scheme is WebKit's to handle.
         guard navigationAction.targetFrame?.isMainFrame == true, let url = navigationAction.request.url,
@@ -1053,6 +1056,8 @@ final class Page: NSObject, WKNavigationDelegate {
         if downloads, appLoading, navigationResponse.isForMainFrame, let url = navigationResponse.response.url {
             askedDownloads.insert(url)
         }
+        // A redirect can end on another origin than the load asked for.
+        if !downloads { runScriptlets(for: navigationResponse.response.url, newPage: false) }
         decisionHandler(downloads ? .download : .allow)
     }
 
@@ -1236,6 +1241,80 @@ final class Page: NSObject, WKNavigationDelegate {
     func useRules(_ rules: ContentBlocker.Rules) {
         self.rules = rules
         installRules()
+        for origin in frameScripts.keys { frameScripts[origin] = scriptlets(for: origin) }
+        installScriptlets()
+    }
+
+    /// The scriptlets of each origin whose documents the page's frames load,
+    /// since its top frame's last load: its own, and those of the frames
+    /// in it.
+    private var frameScripts: [String: String] = [:]
+    private var scriptletScripts: [WKUserScript] = []
+
+    /// Runs the lists' scriptlets in the documents of `url`'s origin, from
+    /// the next one to start, as the desktop runs a document's
+    /// (`SvalPageRulesChild.sys.mjs`): in the page's own world, before the
+    /// page's scripts. `newPage`, a load in the top frame, forgets the
+    /// origins of the page before it.
+    ///
+    /// WebKit gives a user script to every frame or to the top frame alone,
+    /// and has no way to give one to a frame by its address. So each
+    /// origin's scriptlets go to every frame and run only in a document of
+    /// that origin, as Brave's iOS app runs them (its `FrameCheckWrapper`).
+    /// The scripts change as each load is decided, before WebKit is told to
+    /// go on, so the document that load makes starts with them. A document
+    /// with no address of its own, such as a frame's `about:blank`, has
+    /// its creator's origin, and runs its creator's scriptlets, as on the
+    /// desktop.
+    private func runScriptlets(for url: URL?, newPage: Bool) {
+        if newPage { frameScripts = [:] }
+        if let origin = Self.origin(of: url), frameScripts[origin] == nil {
+            frameScripts[origin] = scriptlets(for: origin)
+        }
+        installScriptlets()
+    }
+
+    /// The scriptlets the documents of `origin` run, by the protections of
+    /// the page's top document's site.
+    private func scriptlets(for origin: String) -> String {
+        rules.scriptlets?.pageScript(url: origin + "/", protected: protected) ?? ""
+    }
+
+    /// Replaces the page's scriptlet scripts with those `frameScripts`
+    /// makes, when they differ. WebKit removes user scripts only all at
+    /// once, so the others go back in their order.
+    private func installScriptlets() {
+        var origins: [String: [String]] = [:]
+        for (origin, script) in frameScripts where !script.isEmpty { origins[script, default: []].append(origin) }
+        let sources = origins.map { Self.scriptletSource($0.key, origins: $0.value.sorted()) }.sorted()
+        guard sources != scriptletScripts.map(\.source) else { return }
+        let controller = view.configuration.userContentController
+        let previous = scriptletScripts
+        let others = controller.userScripts.filter { script in !previous.contains { $0 === script } }
+        controller.removeAllUserScripts()
+        scriptletScripts = sources.map {
+            WKUserScript(source: $0, injectionTime: .atDocumentStart, forMainFrameOnly: false, in: .page)
+        }
+        for script in others + scriptletScripts { controller.addUserScript(script) }
+    }
+
+    /// `script` run only in a document of one of `origins`, wrapped as the
+    /// desktop wraps a document's scriptlets: `scriptletGlobals` is what
+    /// uBlock Origin's scriptlets expect to share.
+    nonisolated static func scriptletSource(_ script: String, origins: [String]) -> String {
+        let names = (try? JSONEncoder().encode(origins)).flatMap { String(data: $0, encoding: .utf8) } ?? "[]"
+        return "(function () {\nif (!\(names).includes(window.origin)) return;\n"
+            + "const scriptletGlobals = {};\n\(script)\n})();\n"
+    }
+
+    /// `url`'s origin as a document's `window.origin` gives it, or nil for
+    /// an address that isn't a web page's, so that Sval's own pages run no
+    /// scriptlet.
+    nonisolated static func origin(of url: URL?) -> String? {
+        guard let url, let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https",
+              let host = url.host(percentEncoded: true)?.lowercased(), !host.isEmpty else { return nil }
+        let port = url.port.flatMap { $0 == (scheme == "https" ? 443 : 80) ? nil : ":\($0)" } ?? ""
+        return "\(scheme)://\(host.contains(":") ? "[\(host)]" : host)\(port)"
     }
 
     private(set) var rules = ContentBlocker.Rules()
