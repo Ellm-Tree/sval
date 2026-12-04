@@ -462,18 +462,27 @@ Object.assign(SvalPanel, {
       return { ok: true };
     };
     // The workspace this window shows tries each colour on the window
-    // itself; a closed dialog puts the window's own colour back.
+    // itself, and a group on its rows; a closed dialog puts their own
+    // colour back.
     const live = node.kind === WORKSPACE && row.id === this._workspace.id;
-    const preview = live
-      ? (fields, done) =>
-          this.previewColor(
-            {
-              color: SvalColor.colorOf(fields.color, "workspace"),
-              transparency: fields.transparency ?? 0,
-            },
-            done
-          )
-      : undefined;
+    const group = node.kind === this._modules.SvalTree.GROUP;
+    let preview;
+    if (live) {
+      preview = (fields, done) =>
+        this.previewColor(
+          {
+            color: SvalColor.colorOf(fields.color, "workspace"),
+            transparency: fields.transparency ?? 0,
+          },
+          done
+        );
+    } else if (group) {
+      preview = fields =>
+        this.previewGroupColor(
+          row.id,
+          SvalColor.colorOf(fields.color, "group")
+        );
+    }
     let answer;
     try {
       answer = await this._promptForContainer({
@@ -497,6 +506,8 @@ Object.assign(SvalPanel, {
     } finally {
       if (live) {
         this.previewColor(null);
+      } else if (group) {
+        this.previewGroupColor(null);
       }
     }
     if (!answer && !wrote) {

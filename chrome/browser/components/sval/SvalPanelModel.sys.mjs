@@ -973,6 +973,9 @@ export function isDeviceWorkspace(nodes, id) {
  * @param {Function} [options.pendingName] Given a node id, the title its
  *   tab's page has set that the document does not hold yet, or undefined.
  *   A row shows it over the node's name (`SvalTabObserver.pendingName`).
+ * @param {?{id: string, color: string|object|null}} [options.preview] A
+ *   colour the Edit dialog is trying on group `id`, already filtered, drawn
+ *   in place of the group's own.
  * @returns {object[]} `{ id, kind, name, url, color, tint, emoji, depth, setsize,
  *   posinset, hasChildren, expanded, showsSelection, firstShown, count, chain }`,
  *   in the order they are drawn. `firstShown` marks the first row drawn among
@@ -1003,6 +1006,7 @@ export function rows(
     hidden = new Set(),
     transparent = new Set(),
     pendingName = () => undefined,
+    preview = null,
   }
 ) {
   const byParent = childrenByParent(nodes);
@@ -1124,7 +1128,10 @@ export function rows(
       const children = byParent.get(id) ?? [];
       const hasChildren = CONTAINER_KINDS.has(kind) && !!children.length;
       const expanded = hasChildren && !isCollapsed(id);
-      const color = colorOf(node.appearance?.color, "group");
+      const color =
+        preview?.id === id
+          ? preview.color
+          : colorOf(node.appearance?.color, "group");
       const tint = color ?? inherited;
       // Every coloured group from the outermost down to this row, so the panel
       // can draw a group inside a group as a surface inside a surface.

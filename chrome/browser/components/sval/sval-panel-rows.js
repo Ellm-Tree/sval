@@ -48,6 +48,14 @@
    */
   const UNOPENABLE_TEXT = "Can't open on this device";
 
+  /** What a card sets to step off a block of its own lightness. */
+  const CARD_STEP_PROPERTIES = [
+    "--sval-on-l",
+    "--sval-surface-dark",
+    "--sval-block-dir",
+    "--sval-tint-alpha",
+  ];
+
   Object.assign(SvalPanel, {
     /**
      * What the last render drew from, so the next one can tell a tab that
@@ -146,19 +154,11 @@
      * The body of {@link render}.
      */
     _drawRows() {
-      const { rows } = this._modules.SvalPanelModel;
       const tree = this._els.tree;
 
       this._renderSwitcher();
       const drawn = this._rows;
-      this._rows = rows(this._nodes, {
-        isCollapsed: id => this._settings.isCollapsed(id),
-        root: this._workspace.id,
-        selected: this.selection.viewedId(),
-        hidden: this._hiddenTabIds(),
-        transparent: this.undo.transparentIds(),
-        pendingName: id => this._observer?.pendingName(id),
-      });
+      this._rows = this._rowsToDraw();
 
       this._blockEnds = this._modules.SvalPanelModel.blockEnds(this._rows);
       this.selection.prune();
@@ -295,6 +295,83 @@
       // The pins that show follow the workspace and its document.
       this._pins?.render();
       this.drawIndicator();
+    },
+
+    /**
+     * The rows the document gives this window (`SvalPanelModel.rows`), the
+     * group colour the Edit dialog is trying included.
+     *
+     * @returns {object[]}
+     */
+    _rowsToDraw() {
+      return this._modules.SvalPanelModel.rows(this._nodes, {
+        isCollapsed: id => this._settings.isCollapsed(id),
+        root: this._workspace.id,
+        selected: this.selection.viewedId(),
+        hidden: this._hiddenTabIds(),
+        transparent: this.undo.transparentIds(),
+        pendingName: id => this._observer?.pendingName(id),
+        preview: this._groupPreview,
+      });
+    },
+
+    /**
+     * The colour the Edit Group dialog is trying on a group, `{id, color}`,
+     * which every draw of the rows wears in place of the group's own
+     * ({@link previewGroupColor}); null when no dialog is.
+     *
+     * @type {?{id: string, color: string|object|null}}
+     */
+    _groupPreview: null,
+
+    /**
+     * Wears `color` on group `id`'s rows while the Edit Group dialog is open,
+     * so each change shows on the panel, or puts the group's own colour back
+     * with a null `id`. The dialog's backdrop is cleared while it does, as
+     * for a Workspace's colour ({@link previewColor}).
+     *
+     * A change that leaves every row in the same coloured groups repaints
+     * only the group's rows, its cards and the base of the groups nested in
+     * it, and lays its gradient across the block again; the dialog sends
+     * one on each frame of a drag. A change between a colour and none adds
+     * or takes away the group's cards, so the rows are drawn again.
+     *
+     * @param {string|null} id A group id.
+     * @param {string|object|null} [color] The colour, filtered for a group.
+     */
+    previewGroupColor(id, color = null) {
+      const target = id ?? this._groupPreview?.id;
+      if (!target) {
+        return;
+      }
+      this._groupPreview = id ? { id, color } : null;
+      document.documentElement.toggleAttribute("data-sval-color-preview", !!id);
+      this._withTabLookups(() => {
+        const next = this._rowsToDraw();
+        const blocksOf = row => row.chain.map(block => block.id).join(" ");
+        if (
+          next.length !== this._rows.length ||
+          next.some(
+            (row, index) =>
+              row.id !== this._rows[index].id ||
+              blocksOf(row) !== blocksOf(this._rows[index])
+          )
+        ) {
+          this.render();
+          return;
+        }
+        next.forEach((row, index) => {
+          const drawn = this._rowEls.get(row.id);
+          if (!drawn || !row.chain.some(block => block.id === target)) {
+            return;
+          }
+          this._paintAccents(drawn.element, row);
+          // The next draw keeps the row only if it would draw this colour.
+          drawn.signature = this._rowSignature(row);
+          this._rows[index] = row;
+        });
+        this._fitGradients();
+      });
     },
 
     /**
@@ -937,17 +1014,7 @@
         folder.setAttribute("aria-hidden", "true");
         el.append(folder);
       }
-      this.applyAccent(
-        el,
-        row.tint,
-        "--sval-accent",
-        this.cardSurface(row.chain)
-      );
-      // `data-sval-fill` is what the stylesheet fills on: the row that carries the
-      // colour is the group's header, and the rows under it wear a derivative.
-      if (row.tint) {
-        el.setAttribute("data-sval-fill", row.color ? "own" : "inherited");
-      }
+      this._paintAccents(el, row);
 
       // Every tab row has the slot, filled or not, so names start at the same
       // place whether or not a favicon has arrived or the tab is live here.
@@ -1041,15 +1108,7 @@
         el.setAttribute("title", row.name);
       }
       this._markBlocks(el, row);
-      this.applyAccent(
-        el,
-        row.tint,
-        "--sval-accent",
-        this.cardSurface(row.chain)
-      );
-      if (row.tint) {
-        el.setAttribute("data-sval-fill", "inherited");
-      }
+      this._paintAccents(el, row);
 
       const glyph = this._html("span");
       glyph.className = "sval-split-glyph";
@@ -1267,13 +1326,11 @@
       if (outermost && ends?.has(outermost.id)) {
         el.setAttribute("data-sval-group-end", "");
       }
-      this._markGradient(el, outermost);
       if (!inner.length) {
         return;
       }
       el.setAttribute("data-sval-nested", "");
       el.style.setProperty("--sval-base-depth", String(outermost.depth));
-      this.applyAccent(el, outermost.color, "--sval-base");
       const rail = this._html("span");
       rail.className = "sval-row-base-rail";
       rail.setAttribute("aria-hidden", "true");
@@ -1288,20 +1345,6 @@
         surface.setAttribute("aria-hidden", "true");
         surface.style.setProperty("--sval-s-level", String(index + 1));
         surface.style.setProperty("--sval-s-depth", String(block.depth));
-        // A card in a block of its own lightness steps off that block, on
-        // its side, and is as solid as the block.
-        const on = this.cardSurface(row.chain, index + 1);
-        if (on) {
-          surface.style.setProperty("--sval-on-l", String(on.l));
-          surface.style.setProperty(
-            "--sval-surface-dark",
-            on.surfaceDark ? "1" : "0"
-          );
-          surface.style.setProperty("--sval-block-dir", String(on.dir));
-          surface.style.setProperty("--sval-tint-alpha", "1");
-        }
-        this.applyAccent(surface, block.color, "--sval-accent", on);
-        this._markGradient(surface, block);
         if (block.id === row.id) {
           surface.setAttribute("data-start", "");
           el.setAttribute("data-sval-nested-start", "");
@@ -1318,6 +1361,60 @@
     },
 
     /**
+     * Paints a row's colours over the blocks {@link _markBlocks} drew: its
+     * own fill, the base of the outermost group it is nested in, and each
+     * card.
+     *
+     * @param {Element} el The row.
+     * @param {object} row A row from `SvalPanelModel.rows`.
+     */
+    _paintAccents(el, row) {
+      const [outermost, ...inner] = row.chain;
+      this.applyAccent(
+        el,
+        row.tint,
+        "--sval-accent",
+        this.cardSurface(row.chain)
+      );
+      // `data-sval-fill` is what the stylesheet fills on: the row that carries the
+      // colour is the group's header, and the rows under it wear a derivative.
+      if (row.tint) {
+        el.setAttribute("data-sval-fill", row.color ? "own" : "inherited");
+      } else {
+        el.removeAttribute("data-sval-fill");
+      }
+      this._markGradient(el, outermost);
+      if (!inner.length) {
+        return;
+      }
+      this.applyAccent(el, outermost.color, "--sval-base");
+      const surfaces = el.querySelectorAll(":scope > .sval-row-surface");
+      inner.forEach((block, index) => {
+        const surface = surfaces[index];
+        // A card in a block of its own lightness steps off that block, on
+        // its side, and is as solid as the block.
+        const on = this.cardSurface(row.chain, index + 1);
+        const steps = on
+          ? {
+              "--sval-on-l": String(on.l),
+              "--sval-surface-dark": on.surfaceDark ? "1" : "0",
+              "--sval-block-dir": String(on.dir),
+              "--sval-tint-alpha": "1",
+            }
+          : {};
+        for (const name of CARD_STEP_PROPERTIES) {
+          if (name in steps) {
+            surface.style.setProperty(name, steps[name]);
+          } else {
+            surface.style.removeProperty(name);
+          }
+        }
+        this.applyAccent(surface, block.color, "--sval-accent", on);
+        this._markGradient(surface, block);
+      });
+    },
+
+    /**
      * Names on `el` the block whose two-colour fill it draws, for
      * {@link _placeGradients}.
      *
@@ -1329,6 +1426,8 @@
       const { hasOwnLightness } = this._modules.SvalColor;
       if (block && hasOwnLightness(block.color) && block.color.to) {
         el.setAttribute("data-sval-gradient", block.id);
+      } else {
+        el.removeAttribute("data-sval-gradient");
       }
     },
 

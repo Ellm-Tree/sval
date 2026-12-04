@@ -47,7 +47,8 @@ const SvalNewWorkspace = {
    * What the opener passed in: `{ title, purpose, submitLabel, tintsWindow,
    * blockSurface, name, color, transparency, emoji, isolated, focus,
    * preview, result }`. `preview(fields, done)`, for a workspace the window
-   * shows, puts each colour on the window while the dialog is open. `purpose` is
+   * shows or a group, puts each colour on the window or the group's rows
+   * while the dialog is open. `purpose` is
    * what the dialog is for: `new-workspace`, `new-group`, `edit-workspace`
    * or `edit-group`, set on the form as `data-purpose`. `isolated` is absent
    * for a group and for an edit, which offer no choice of jar (isolated

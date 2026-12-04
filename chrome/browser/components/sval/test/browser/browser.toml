@@ -539,6 +539,8 @@ run-if = ["os == 'mac'"]
 
 ["browser_sval_fullscreen.js"]
 
+["browser_sval_group_color_preview.js"]
+
 ["browser_sval_header.js"]
 
 ["browser_sval_header_overflow.js"]

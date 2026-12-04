@@ -362,8 +362,9 @@
   background-color: var(--sval-scrim);
 }
 
-/* While the Edit Workspace dialog tries a colour on the window
- * (`SvalPanel.previewColor`), the window is seen as it will be. */
+/* While the Edit dialog tries a colour on the window or a group's rows
+ * (`SvalPanel.previewColor`, `SvalPanel.previewGroupColor`), the window is
+ * seen as it will be. */
 :root[data-sval-color-preview] #window-modal-dialog::backdrop {
   background-color: transparent;
 }
