@@ -337,6 +337,7 @@ mach-logs-capped.patch
 wheel-event-gesture-flags.patch
 screenshots-overlay-sval-sheet.patch
 screenshots-keyboard-focus.patch
+screenshots-clear-focus-query.patch
 file-quit-separator.patch
 update-other-instance-recheck.patch
 update-elevation-wording.patch

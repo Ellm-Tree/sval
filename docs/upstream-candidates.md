@@ -1357,6 +1357,25 @@ Each entry gives:
 - **Upstream**: one bug, with the patch and an xpcshell case that sends
   `Extension:Startup` for an id with no shared data. Not submitted.
 
+### Screenshots clears the page's focus after its caller has moved on
+
+- **Patch**: `patches/screenshots-clear-focus-query.patch`
+- **Mozilla bug**: none filed.
+- **Defect**: `ScreenshotsUtils.clearContentFocus` sends
+  `Screenshots:ClearFocus` with `sendAsyncMessage` and returns at once.
+  `ScreenshotsUtils.handleArrowKeyDown` then moves the focus to the
+  browser, and the page clears its focus whenever the message arrives
+  (`ScreenshotsComponentChild.receiveMessage`). A key that focuses the
+  overlay in between, as Tab does, loses that focus to the late clear.
+  The fix asks with `sendQuery`, which the child already answers, and the
+  arrow key's handler waits for the answer.
+- **Evidence**: `browser_sval_screenshots_keyboard.js`'s
+  `tab_enters_the_overlay_when_nothing_has_focus` timed out on Windows CI
+  on "Tab focusing the face", and passed on its re-run.
+- **Upstream**: one bug, with the patch. The race needs a slow content
+  process to show, so a test would wait on the returned promise as
+  Sval's does. Not submitted.
+
 ## Worked around in Sval's code, Mozilla's code unchanged
 
 ### A page asking to stay is discarded when it answers late

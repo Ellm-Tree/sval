@@ -1,0 +1,59 @@
+Sval: clearing the page's focus settles once the page has cleared it
+
+ScreenshotsUtils.clearContentFocus sent Screenshots:ClearFocus and
+returned at once, so the page could clear its focus after its caller
+had moved on. An arrow key's handler moved the focus to the page and a
+key right after it focused the overlay, which the late clear then took
+away again. It asks with sendQuery, which the child already answers,
+and the arrow key's handler waits for the answer.
+
+diff --git a/browser/components/screenshots/ScreenshotsUtils.sys.mjs b/browser/components/screenshots/ScreenshotsUtils.sys.mjs
+index f1b5131949..c642355922 100644
+--- a/browser/components/screenshots/ScreenshotsUtils.sys.mjs
++++ b/browser/components/screenshots/ScreenshotsUtils.sys.mjs
+@@ -398,7 +398,7 @@ export var ScreenshotsUtils = {
+    * @param {Browser} browser The selected browser
+    * @returns
+    */
+-  handleArrowKeyDown(event, browser) {
++  async handleArrowKeyDown(event, browser) {
+     let group = event.composedTarget?.closest?.("moz-button-group");
+     if (group && ["ArrowLeft", "ArrowRight"].includes(event.key)) {
+       let buttons = [...group.children];
+@@ -445,8 +445,18 @@ export var ScreenshotsUtils = {
+         return;
+     }
+ 
+-    // Clear and move focus to browser so the child actor can capture events
+-    this.clearContentFocus(browser);
++    // Clear and move focus to browser so the child actor can capture events.
++    // The page's clear lands before the move, so it cannot take back the
++    // focus a later key gives the overlay.
++    try {
++      await this.clearContentFocus(browser);
++    } catch {
++      // The page went away while it cleared its focus.
++      return;
++    }
++    if (!this.browserToScreenshotsState.has(browser)) {
++      return;
++    }
+     Services.focus.clearFocus(browser.documentGlobal);
+     Services.focus.setFocus(browser, 0);
+ 
+@@ -699,8 +709,14 @@ export var ScreenshotsUtils = {
+     );
+   },
+ 
++  /**
++   * Clears the focus in the browser's page.
++   *
++   * @param browser The current browser.
++   * @returns {Promise} Settles once the page has cleared it.
++   */
+   clearContentFocus(browser) {
+-    this.getActor(browser).sendAsyncMessage("Screenshots:ClearFocus");
++    return this.getActor(browser).sendQuery("Screenshots:ClearFocus");
+   },
+ 
+   /**

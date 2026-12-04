@@ -95,7 +95,11 @@ add_task(async function tab_enters_the_overlay_when_nothing_has_focus() {
   // Where Up or Down leaves focus as it moves the crosshair
   // (`ScreenshotsUtils.handleArrowKeyDown`): on the page, with nothing in
   // it focused.
-  ScreenshotsUtils.clearContentFocus(browser);
+  await within(
+    ScreenshotsUtils.clearContentFocus(browser),
+    5_000,
+    "the page clearing its focus"
+  );
   Services.focus.clearFocus(window);
   Services.focus.setFocus(browser, 0);
 
