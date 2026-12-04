@@ -54,9 +54,21 @@ async function smallWindow() {
   atTaskEnd(() =>
     within(BrowserTestUtils.closeWindow(win), 10_000, "the window closing")
   );
-  const resized = BrowserTestUtils.waitForEvent(win, "resize");
+  // The panel starts after the window opens (`SvalWindow.delayedStartup`):
+  // until it has, it has no engine to redraw from, and its start restores
+  // the window's workspace and lands on a tab of it, which can load with
+  // Stop in Reload's place.
+  await within(win.SvalPanel.started, 40_000, "its panel's startup");
+  // A new window opens at the size the last browser window persisted
+  // (`AppWindow::PersistentAttributesDirty`), which can be an earlier task's
+  // small window, and a resize to the size it has fires no event.
   win.resizeTo(WIDTH, HEIGHT);
-  await within(resized, 10_000, "the window shrinking");
+  await TestUtils.waitForCondition(
+    () =>
+      Math.abs(win.outerWidth - WIDTH) <= SLACK &&
+      Math.abs(win.outerHeight - HEIGHT) <= SLACK,
+    "the window shrinking"
+  );
   await windowStill(win);
   // Sval's default window is see-through where the system allows it: each
   // task checks a solid window, and makes it see-through where it checks
