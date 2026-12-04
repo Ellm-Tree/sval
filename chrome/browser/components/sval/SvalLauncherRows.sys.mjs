@@ -460,11 +460,12 @@ export function paintColor(el, color) {
   if (!color) {
     delete el.dataset.color;
     el.style.removeProperty("--sval-launcher-tint");
+    el.style.removeProperty("--sval-launcher-tint-image");
     el.style.removeProperty("--sval-launcher-ink");
     return;
   }
   const win = el.documentGlobal;
-  const { fill, ink } = lazy.SvalColor.chipOf(color, {
+  const { fill, image, ink } = lazy.SvalColor.chipOf(color, {
     scheme: win.matchMedia("(prefers-color-scheme: dark)").matches
       ? "dark"
       : "light",
@@ -474,6 +475,11 @@ export function paintColor(el, color) {
   // on the attribute's presence, and its value says which colour it is.
   el.dataset.color = typeof color === "string" ? color : "custom";
   el.style.setProperty("--sval-launcher-tint", fill);
+  if (image) {
+    el.style.setProperty("--sval-launcher-tint-image", image);
+  } else {
+    el.style.removeProperty("--sval-launcher-tint-image");
+  }
   el.style.setProperty("--sval-launcher-ink", ink);
 }
 

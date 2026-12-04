@@ -43,6 +43,7 @@
   border: 1px solid var(--sval-dialog-border, var(--sval-border));
   border-radius: var(--sval-dialog-radius, 20px);
   background: var(--sval-dialog-card, var(--sval-raised));
+  background-image: var(--sval-dialog-card-image, none);
   box-shadow: var(--sval-dialog-shadow, var(--sval-modal-shadow));
   color: var(--_text);
   font: 400 14px/1.5 var(--sval-font);

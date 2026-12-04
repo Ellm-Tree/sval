@@ -211,7 +211,8 @@ Object.assign(SvalPanel, {
    * a tile or a dot that stands for the Workspace.
    *
    * @param {string|object} color A Workspace colour, already filtered.
-   * @returns {string} a CSS colour.
+   * @returns {string} a CSS colour, or a CSS gradient for a colour that runs
+   *   to a second one.
    */
   workspaceSwatch(color) {
     return this._modules.SvalColor.swatchOf(color, "workspace", {
@@ -269,7 +270,8 @@ Object.assign(SvalPanel, {
    * every colour `SvalColor` solves for it, as custom properties, the side
    * its ink is on as `data-sval-ink`, and on a window that can see through
    * `data-sval-see-through` with the colour at its share as
-   * `--sval-tint-accent`. A see-through window on Windows and Linux also
+   * `--sval-tint-accent`, and a window whose colour runs to a second one
+   * `data-sval-fade`. A see-through window on Windows and Linux also
    * carries `windowsmica`, which puts the system's backdrop behind it:
    * Acrylic on Windows (`nsWindow::UpdateMicaBackdrop`), the compositor's
    * blur on Linux (`nsWindow::SetMicaBackdrop`). Without it the window's
@@ -286,6 +288,9 @@ Object.assign(SvalPanel, {
     this._tintArgs = [color, transparency];
     this._watchAppearance();
     const root = document.documentElement;
+    // What a ring's drag laid (`_turnWindow`), which the properties below
+    // carry.
+    root.style.removeProperty("background-image");
     const look = this.windowLookOf(color, transparency);
     this.windowLook = look;
     this.windowColor = look ? color : null;
@@ -298,13 +303,11 @@ Object.assign(SvalPanel, {
       root.removeAttribute("data-sval-ink");
       root.removeAttribute("data-sval-see-through");
       root.removeAttribute("data-sval-translucent");
+      root.removeAttribute("data-sval-fade");
       root.removeAttribute("windowsmica");
       return;
     }
     const properties = this._modules.SvalColor.windowProperties(look);
-    if (look.accent) {
-      properties["--sval-tint-accent"] = look.accent;
-    }
     for (const [name, value] of Object.entries(properties)) {
       root.style.setProperty(name, value);
       this._tintProperties.push(name);
@@ -312,6 +315,9 @@ Object.assign(SvalPanel, {
     root.setAttribute("data-sval-tint", "true");
     root.setAttribute("data-sval-ink", look.side);
     root.toggleAttribute("data-sval-see-through", !!look.accent);
+    // The window runs from one colour to another, which the root alone
+    // draws across the whole window (`sval-panel.css`).
+    root.toggleAttribute("data-sval-fade", look.fade);
     // Some of what is behind the window shows, which the window's menus
     // follow (`sval-menu.css`); at no transparency the window is opaque.
     root.toggleAttribute("data-sval-translucent", look.transparency > 0);
@@ -435,6 +441,19 @@ Object.assign(SvalPanel, {
    *   and its switcher are drawn again; the rows follow when it ends.
    */
   previewColor(look, done = true) {
+    const shown = this._shownLook;
+    if (
+      !done &&
+      look &&
+      shown &&
+      this.windowLook &&
+      look.transparency === shown.transparency &&
+      this._modules.SvalColor.turnedOnly(look.color, shown.color)
+    ) {
+      this._colorPreview = look;
+      this._turnWindow(look);
+      return;
+    }
     this._colorPreview = look;
     document.documentElement.toggleAttribute("data-sval-color-preview", !!look);
     if (done) {
@@ -442,6 +461,26 @@ Object.assign(SvalPanel, {
     } else {
       this._renderSwitcher();
     }
+  },
+
+  /**
+   * Lays the window's gradient at the angle `look` turns it to, while a
+   * drag on the ring goes on. An angle changes no colour the window solves
+   * (`SvalColor.windowLook`), so of what `_applyWindowTint` sets only the
+   * gradient the root draws changes. It is set on the root itself, which
+   * leaves the style of the rest of the window as it is; the drag's end
+   * sets everything as `_applyWindowTint` does, the same gradient
+   * included, and takes this away.
+   *
+   * @param {{color: object, transparency: number}} look
+   */
+  _turnWindow(look) {
+    const turned = this.windowLookOf(look.color, look.transparency);
+    this.windowLook = turned;
+    this.windowColor = look.color;
+    this._shownLook = look;
+    document.documentElement.style.backgroundImage =
+      turned.accentFill ?? turned.fill;
   },
 
   /**

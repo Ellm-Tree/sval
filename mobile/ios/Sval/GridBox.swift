@@ -124,7 +124,7 @@ final class GridBox: UICollectionReusableView {
                 let own = tint.flatMap { DesktopColor.ownBlock($0.rawValue) }
                 let group = groups.indices.contains(index) ? groups[index] : nil
                 if let own {
-                    blocks[index].paint(own.rest, group: group)
+                    blocks[index].paint(own.rest, group: group, angle: own.angle)
                     if let group { owners.insert(group) }
                 } else {
                     blocks[index].paint([], group: nil)

@@ -51,6 +51,18 @@ struct Theme {
     }
 
     var sheet: Color { isPrivate ? Color(hex: 0x0B0628) : window.map { Color(hex: $0.tint) } ?? pick(Theme.card, 0xEEF2FC) }
+    /// The places along a Workspace colour's gradient, start first, or nil
+    /// for a colour without an end.
+    var sheetStops: [UInt32]? { window.flatMap { $0.stops.count > 1 ? $0.stops : nil } }
+    /// What the sheet is drawn on: its colour, or the Workspace's
+    /// gradient, laid as the desktop's window lays it.
+    @ViewBuilder var ground: some View {
+        if let stops = sheetStops {
+            BlockFill(stops: stops, group: nil, angle: window?.angle)
+        } else {
+            sheet
+        }
+    }
     /// The oklch lightness group blocks step off: the Workspace's window,
     /// or with no colour Sval's own (`untintedSurface`), as the desktop
     /// panel and the group editor's preview step them.
@@ -518,6 +530,12 @@ enum GroupBlock {
         // A colour this build can't draw is grey.
         return [hex ?? 0x808080]
     }
+
+    /// The angle a group's own gradient starts from, or nil for corner to
+    /// corner (`fill`).
+    static func angle(_ tint: WorkspaceTint) -> Int? {
+        DesktopColor.ownBlock(tint.rawValue)?.angle
+    }
 }
 
 extension EnvironmentValues {
@@ -571,7 +589,7 @@ struct SheetGround: ViewModifier {
         let theme = Theme(appearance, tint: sheetTint)
         content
             .scrollContentBackground(.hidden)
-            .background(theme.sheet.opacity(glass ? Theme.glassSheet : 1).ignoresSafeArea())
+            .background(theme.ground.opacity(glass ? Theme.glassSheet : 1).ignoresSafeArea())
     }
 }
 

@@ -19,6 +19,7 @@
   pointer-events: none;
   -moz-window-shadow: none;
   --panel-background-color: transparent;
+  --sval-popup-image: none;
   --panel-border-color: transparent;
   --panel-box-shadow: none;
   --panel-padding: var(--sval-drag-margin, 24px);

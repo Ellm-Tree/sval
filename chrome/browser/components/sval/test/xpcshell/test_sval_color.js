@@ -464,7 +464,8 @@ add_task(function a_fill_over_a_scrim_shows_what_the_accent_shows() {
         { color: "blue", transparency: 0.65 },
         { scheme, seeThrough: "blur" }
       );
-      const accent = look.accentParts;
+      Assert.equal(look.accentParts.length, 1, "one colour, one accent");
+      const [accent] = look.accentParts;
       const fill = SvalColor.fillOver(accent, scrim);
       const alpha = Number(fill.match(/\/ ([\d.]+)/)[1]);
       const what = `${scheme} over ${JSON.stringify(scrim.rgb)}`;
@@ -579,11 +580,11 @@ add_task(function the_home_page_wears_a_wash_of_the_colour() {
         const what = `${scheme}${more ? ", more" : ""}, ${name}`;
         const { home } = look;
         Assert.equal(
-          rgbOf(home.edge).join(),
+          rgbOf(home.wash).join(),
           rgbOf(SvalColor.css(look.tint)).join(),
           `${what}: the wash is the colour the window shows`
         );
-        Assert.equal(alphaOf(home.edge), home.alpha, `${what}: its strength`);
+        Assert.equal(alphaOf(home.wash), home.alpha, `${what}: its strength`);
         const tint = rgbOf(SvalColor.css(look.tint));
         const under = sky.map(
           (v, i) =>
@@ -995,4 +996,357 @@ add_task(function a_group_nested_in_a_block_of_its_own_lightness_reads() {
     }
   }
   Assert.deepEqual(failed.slice(0, 10), [], "every nested group's text reads");
+});
+
+// A Workspace colour that runs to a second one, in each band.
+const FADES = [
+  { h: 262, c: 0.12, l: 0.3, mode: "dark", to: { h: 82, c: 0.062, l: 0.3 } },
+  { h: 150, c: 0.1, l: 0.9, mode: "light", to: { h: 330, c: 0.06, l: 0.86 } },
+  { h: 30, c: 0.2, l: 0.45, mode: "dark", to: { h: 200, c: 0.14, l: 0.42 } },
+];
+
+/**
+ * A Workspace's colour keeps its end only in the shape it is stored in:
+ * anything else reads as no colour.
+ */
+add_task(function a_workspace_colour_keeps_a_valid_end() {
+  const start = { h: 262, c: 0.12, l: 0.3, mode: "dark" };
+  const to = { h: 82, c: 0.06, l: 0.3 };
+  Assert.deepEqual(
+    SvalColor.colorOf({ ...start, to }, "workspace"),
+    { ...start, to },
+    "a valid end is kept"
+  );
+  Assert.deepEqual(
+    SvalColor.colorOf({ ...start, to: { ...to, extra: 1 } }, "workspace"),
+    { ...start, to },
+    "an end is read for its three numbers"
+  );
+  for (const bad of [
+    null,
+    "blue",
+    { h: 82, c: 0.06 },
+    { h: 360, c: 0.06, l: 0.3 },
+    { h: 82, c: 0.5, l: 0.3 },
+    { h: 82, c: 0.06, l: 1.2 },
+  ]) {
+    Assert.equal(
+      SvalColor.colorOf({ ...start, to: bad }, "workspace"),
+      null,
+      `an end of ${JSON.stringify(bad)} reads as no colour`
+    );
+  }
+});
+
+/**
+ * The window's inks meet their targets over every colour its fade shows,
+ * in both appearances, under more contrast and at any transparency, on
+ * the side its start gives.
+ */
+add_task(function a_fading_windows_inks_meet_their_targets_across_it() {
+  for (const color of FADES) {
+    for (const scheme of SCHEMES) {
+      for (const more of [false, true]) {
+        const R = SvalColor.requirements(more);
+        for (const [seeThrough, transparency] of [
+          [null, 0],
+          ["hud", 0.3],
+          ["hud", SvalColor.maxTransparency()],
+          ["blur", 0.5],
+        ]) {
+          const what = `${JSON.stringify(color)} ${scheme}${more ? ", more" : ""}, ${seeThrough} ${transparency}`;
+          const look = SvalColor.windowLook(
+            { color, transparency },
+            { scheme, more, seeThrough }
+          );
+          Assert.ok(look.fade, `${what}: the window fades`);
+          Assert.equal(look.stops.length, 5, `${what}: five places along it`);
+          for (const [i, stop] of look.stops.entries()) {
+            for (const [role, req] of [
+              ["body", R.body],
+              ["muted", R.muted],
+              ["line", R.line],
+              ["strong", R.body],
+            ]) {
+              Assert.ok(
+                testing.meets(look[role], stop, req),
+                `${what}: ${role} meets its target on stop ${i}`
+              );
+            }
+          }
+          const [start] = SvalColor.windowTints(color, scheme, more);
+          Assert.equal(
+            look.side,
+            SvalColor.isDarkSurface(start, more) ? "light" : "dark",
+            `${what}: the text keeps the start's side`
+          );
+          Assert.ok(
+            !("backing" in look),
+            `${what}: nothing in the window is backed`
+          );
+          Assert.ok(
+            look.fill.startsWith("linear-gradient(in oklab to bottom"),
+            `${what}: the window wears the gradient`
+          );
+          if (seeThrough) {
+            Assert.equal(
+              look.accentParts.length,
+              5,
+              `${what}: an accent for each place along it`
+            );
+          }
+        }
+      }
+    }
+  }
+});
+
+/**
+ * Each end takes its counterpart in the other appearance, and the end
+ * stays where the start's ink reads on it.
+ */
+add_task(function a_fades_ends_keep_one_ink_side_in_both_appearances() {
+  for (const color of FADES) {
+    for (const scheme of SCHEMES) {
+      for (const more of [false, true]) {
+        const R = SvalColor.requirements(more);
+        const [start, end] = SvalColor.windowTints(color, scheme, more);
+        const ink = SvalColor.isDarkSurface(start, more)
+          ? [1, 1, 1]
+          : [0, 0, 0];
+        const what = `${JSON.stringify(color)} ${scheme}${more ? ", more" : ""}`;
+        Assert.ok(
+          testing.meets(
+            ink,
+            end.map(v => Math.round(v * 255) / 255),
+            R.body
+          ),
+          `${what}: the start's purest ink reads on the end`
+        );
+        Assert.deepEqual(
+          start,
+          SvalColor.windowTint(color, scheme, more),
+          `${what}: the start is the window a colour without an end has`
+        );
+      }
+    }
+  }
+});
+
+/**
+ * An added end takes a group's random hue, in the start's band, and the
+ * end a start brings into its band stays on the start's side.
+ */
+add_task(function a_workspaces_end_stays_in_its_starts_band() {
+  for (const more of [false, true]) {
+    for (const start of [
+      { h: 262, c: 0.12, l: 0.3 },
+      { h: 95, c: 0.07, l: 0.92 },
+      { h: 0, c: 0.01, l: 0.88 },
+      { h: 30, c: 0.2, l: 0.45 },
+    ]) {
+      const band = SvalColor.bandOf(start, more);
+      for (const draw of [0, 0.25, 0.5, 0.9999]) {
+        const what = `${JSON.stringify(start)} at ${draw}${more ? ", more" : ""}`;
+        const end = SvalColor.workspaceEnd(start, draw, more);
+        const hue = SvalColor.gradientEnd(start, draw).h;
+        Assert.equal(end.h, hue, `${what}: the group's hue`);
+        Assert.equal(
+          SvalColor.bandOf(end, more),
+          band,
+          `${what}: in the start's band`
+        );
+        Assert.ok(
+          SvalColor.allowedLs(end.h, end.c, more).some(
+            l => Math.abs(l - end.l) < 0.003
+          ) || Math.abs(end.l - start.l) < 1e-9,
+          `${what}: at a shade body text reads on`
+        );
+        if (start.c < 0.04) {
+          Assert.greater(end.c, 0.04, `${what}: a grey start's end has colour`);
+        }
+      }
+    }
+  }
+  const deep = { h: 262, c: 0.12, l: 0.3 };
+  const pale = { h: 262, c: 0.05, l: 0.9 };
+  Assert.equal(
+    SvalColor.bandOf(SvalColor.endInBand(deep, pale, false), false),
+    "deep",
+    "a pale end follows a deep start"
+  );
+  Assert.equal(
+    SvalColor.bandOf(SvalColor.endInBand(pale, deep, false), false),
+    "pale",
+    "a deep end follows a pale start"
+  );
+});
+
+/**
+ * What wears the window's colour wears its fade: the window's and popups'
+ * gradients, the chips, the swatch and the home page's wash and glow, and
+ * a group's block steps from the fade's middle.
+ */
+add_task(function what_wears_the_window_wears_its_fade() {
+  const alphaOf = value => Number(value.match(/\/ ([\d.]+)\)/)?.[1] ?? 1);
+  const color = FADES[0];
+  for (const scheme of SCHEMES) {
+    for (const more of [false, true]) {
+      const what = `${scheme}${more ? ", more" : ""}`;
+      const R = SvalColor.requirements(more);
+      const look = SvalColor.windowLook(
+        { color, transparency: 0.3 },
+        { scheme, more, seeThrough: "hud" }
+      );
+      const props = SvalColor.windowProperties(look);
+      for (const name of [
+        "--sval-tint-image",
+        "--sval-tint-popup-image",
+        "--sval-tint-accent-image",
+      ]) {
+        Assert.ok(
+          props[name].startsWith("linear-gradient("),
+          `${what}: ${name} is the gradient`
+        );
+      }
+      Assert.ok(
+        props["--sval-tint-fill"].endsWith(SvalColor.css(look.tint)),
+        `${what}: the solid fill stands on the middle colour`
+      );
+      Assert.equal(
+        look.block.l,
+        SvalColor.toOklch(look.stops[2])[0],
+        `${what}: a group's block steps from the middle`
+      );
+      const chip = SvalColor.chipOf(color, { scheme, more });
+      Assert.ok(chip.image.startsWith("linear-gradient("), `${what}: chip`);
+      for (const stop of chip.image.match(/rgb\([^)]*\)/g)) {
+        Assert.ok(
+          testing.meets(rgbOf(chip.ink), rgbOf(stop), R.body),
+          `${what}: the chip's text reads on ${stop}`
+        );
+      }
+      Assert.ok(
+        SvalColor.swatchOf(color, "workspace", { scheme, more }).startsWith(
+          "linear-gradient("
+        ),
+        `${what}: the swatch shows the gradient`
+      );
+      const { home } = look;
+      Assert.ok(home.wash.startsWith("linear-gradient("), `${what}: wash`);
+      Assert.ok(home.glow.startsWith("linear-gradient("), `${what}: glow`);
+      for (const stop of home.wash.match(/rgb\([^)]*\)/g)) {
+        Assert.equal(alphaOf(stop), home.alpha, `${what}: wash strength`);
+      }
+      const one = SvalColor.windowLook({ color: "blue" }, { scheme, more });
+      Assert.ok(
+        !("--sval-tint-image" in SvalColor.windowProperties(one)),
+        `${what}: one colour has no gradient`
+      );
+    }
+  }
+});
+
+/**
+ * A gradient keeps the angle it starts from only beside its end, as a
+ * whole number of degrees, and draws from that side across to the other.
+ */
+add_task(function a_gradient_keeps_and_draws_its_angle() {
+  const block = { h: 350, c: 0.15, l: 0.8, to: { h: 150, c: 0.15, l: 0.85 } };
+  const window = { ...FADES[0] };
+  for (const [color, kind] of [
+    [block, "group"],
+    [window, "workspace"],
+  ]) {
+    for (const a of [0, 90, 359]) {
+      Assert.deepEqual(
+        SvalColor.colorOf({ ...color, a }, kind),
+        { ...color, a },
+        `${kind}: ${a}° is kept`
+      );
+    }
+    for (const a of [360, -1, 45.5, "45", null]) {
+      Assert.equal(
+        SvalColor.colorOf({ ...color, a }, kind),
+        null,
+        `${kind}: ${JSON.stringify(a)} reads as no colour`
+      );
+    }
+    const start = { ...color };
+    delete start.to;
+    Assert.equal(
+      SvalColor.colorOf({ ...start, a: 90 }, kind),
+      null,
+      `${kind}: an angle without an end reads as no colour`
+    );
+    Assert.ok(
+      !SvalColor.sameColor(color, { ...color, a: 10 }),
+      `${kind}: another angle is another colour`
+    );
+  }
+  const stops = ["rgb(1 2 3)", "rgb(4 5 6)"];
+  Assert.equal(
+    SvalColor.fadeOf(stops),
+    "linear-gradient(in oklab to bottom var(--sval-inline-end, right), rgb(1 2 3), rgb(4 5 6))",
+    "no angle runs corner to corner"
+  );
+  for (const [a, css] of [
+    [0, 180],
+    [90, 270],
+    [200, 20],
+    [315, 135],
+  ]) {
+    Assert.equal(
+      SvalColor.fadeOf(stops, a),
+      `linear-gradient(in oklab ${css}deg, rgb(1 2 3), rgb(4 5 6))`,
+      `starting at ${a}° runs at ${css}deg`
+    );
+  }
+  Assert.ok(
+    SvalColor.ownBlock({ ...block, a: 90 }, false).rest.includes("270deg"),
+    "a group's block runs at its angle"
+  );
+  const look = SvalColor.windowLook(
+    { color: { ...window, a: 90 }, transparency: 0.3 },
+    { scheme: "dark", seeThrough: "hud" }
+  );
+  for (const fill of [
+    look.fill,
+    look.accentFill,
+    look.popupFill,
+    look.home.wash,
+  ]) {
+    Assert.ok(fill.includes("270deg"), `the window's ${fill.slice(0, 30)} too`);
+  }
+});
+
+/**
+ * Every place a gradient shows lies between its two ends, whatever its
+ * angle, so its inks are the same at every angle and meet their targets
+ * over it.
+ */
+add_task(function a_gradients_inks_hold_at_every_angle() {
+  const block = { h: 350, c: 0.15, l: 0.8, to: { h: 150, c: 0.15, l: 0.85 } };
+  const plain = SvalColor.ownBlock(block, false);
+  for (const a of [0, 45, 90, 180, 270, 359]) {
+    const turned = SvalColor.ownBlock({ ...block, a }, false);
+    for (const role of ["side", "backed", "text", "muted", "mark", "backing"]) {
+      Assert.equal(turned[role], plain[role], `${a}°: the block's ${role}`);
+    }
+    for (const color of FADES) {
+      for (const scheme of SCHEMES) {
+        const R = SvalColor.requirements(false);
+        const look = SvalColor.windowLook(
+          { color: { ...color, a }, transparency: 0.3 },
+          { scheme, seeThrough: "hud" }
+        );
+        for (const stop of look.stops) {
+          Assert.ok(
+            testing.meets(look.body, stop, R.body),
+            `${a}° ${scheme}: body text reads on every place along it`
+          );
+        }
+      }
+    }
+  }
 });

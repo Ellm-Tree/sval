@@ -38,6 +38,9 @@ const { pickerTiming } = ChromeUtils.importESModule(
 const { paintTint } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalDialogBox.sys.mjs"
 );
+const { turnedOnly } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/sval/SvalColor.sys.mjs"
+);
 
 const SvalNewWorkspace = {
   /**
@@ -135,7 +138,7 @@ const SvalNewWorkspace = {
         if (field === "color") {
           // The refusal was of the look chosen before.
           this._showSaveError(null);
-          pickerTiming.time("dialog", () => this._syncTint());
+          pickerTiming.time("dialog", () => this._syncTint(done));
           pickerTiming.time("window", () =>
             this._args.preview?.(this._fields(), done)
           );
@@ -172,13 +175,23 @@ const SvalNewWorkspace = {
    * colours drawn on it, as a dialog over a tinted window is painted
    * (`SvalDialogBox.paintTint`). A group's card keeps the window's look,
    * as every dialog in the window does: its picker draws the group's block.
+   *
+   * @param {boolean} [done] False while a drag goes on.
    */
-  _syncTint() {
-    if (this._args.tintsWindow) {
-      paintTint(document, this._form.color, {
-        transparency: this._form.transparency,
-      });
+  _syncTint(done = true) {
+    if (!this._args.tintsWindow) {
+      return;
     }
+    const { color, transparency } = this._form;
+    const painted = this._painted;
+    // While a drag on the ring goes on, only the gradient's angle changes.
+    const turning =
+      !done &&
+      !!painted &&
+      painted.transparency === transparency &&
+      turnedOnly(painted.color, color);
+    paintTint(document, color, { transparency, turning });
+    this._painted = { color, transparency };
   },
 
   /**

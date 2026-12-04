@@ -85,8 +85,7 @@ export class SvalHomeWorkspaceChild extends JSWindowActorChild {
     const tinted = !!(key && tint && side && home);
     const properties = {
       "--g-tint": tinted && tint,
-      "--h-wash-edge": tinted && home.edge,
-      "--h-wash-mid": tinted && home.mid,
+      "--h-wash": tinted && home.wash,
       "--h-glow": tinted && home.glow,
       "--h-body": tinted && home.body,
       "--h-muted": tinted && home.muted,

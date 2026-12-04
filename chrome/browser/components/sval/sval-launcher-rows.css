@@ -76,6 +76,7 @@
 .sval-chip {
   max-width: 180px;
   --sval-chip-fill: var(--sval-launcher-tint, var(--sval-launcher-cap-fill));
+  --sval-chip-image: var(--sval-launcher-tint-image, none);
   --sval-chip-ink: var(--sval-launcher-ink, var(--sval-launcher-text));
   display: inline-flex;
   flex: none;
@@ -86,6 +87,7 @@
   padding: 0 9px 0 7px;
   border-radius: 999px;
   background-color: var(--sval-chip-fill);
+  background-image: var(--sval-chip-image);
   color: var(--sval-chip-ink);
   font-size: 12px;
   font-weight: 600;
@@ -222,6 +224,7 @@
   .sval-chip,
   .sval-chip[data-agent] {
     --sval-chip-fill: Canvas;
+    --sval-chip-image: none;
     --sval-chip-ink: CanvasText;
     background-color: Canvas;
     box-shadow: inset 0 0 0 1px CanvasText;

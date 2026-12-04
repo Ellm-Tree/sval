@@ -16,6 +16,9 @@ final class BlockFillView: UIView {
     /// The group whose block this view draws part of.
     private(set) var group: String?
     private var stops: [UInt32] = []
+    /// The angle the gradient starts from, clockwise from up, or nil for
+    /// corner to corner.
+    private var angle: Int?
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -30,7 +33,8 @@ final class BlockFillView: UIView {
 
     /// Fills the view with `stops`, one colour or a gradient's, as part of
     /// `group`'s block.
-    func paint(_ stops: [UInt32], group: String?, alpha: CGFloat = 1) {
+    func paint(_ stops: [UInt32], group: String?, alpha: CGFloat = 1, angle: Int? = nil) {
+        self.angle = angle
         self.stops = stops
         self.group = group
         layer.opacity = Float(alpha)
@@ -63,7 +67,8 @@ final class BlockFillView: UIView {
         let extent = group.flatMap { BlockExtents.extent(of: $0, in: self) } ?? bounds
         gradient.frame = extent
         gradient.colors = stops.map { UIColor(Color(hex: $0)).cgColor }
-        let line = Self.cornerToCorner(rightToLeft: effectiveUserInterfaceLayoutDirection == .rightToLeft)
+        let line = angle.map { Self.line(at: $0, size: extent.size) }
+            ?? Self.cornerToCorner(rightToLeft: effectiveUserInterfaceLayoutDirection == .rightToLeft)
         gradient.startPoint = line.start
         gradient.endPoint = line.end
     }
@@ -75,6 +80,24 @@ final class BlockFillView: UIView {
     /// corners themselves give that line at any size.
     static func cornerToCorner(rightToLeft: Bool) -> (start: CGPoint, end: CGPoint) {
         rightToLeft ? (CGPoint(x: 1, y: 0), CGPoint(x: 0, y: 1)) : (CGPoint(x: 0, y: 0), CGPoint(x: 1, y: 1))
+    }
+
+    /// The start and end of a gradient that starts on the side `angle`
+    /// points to from the centre, clockwise from up, as CSS lays
+    /// `linear-gradient(<angle + 180>deg, ...)`: its line runs through the
+    /// centre, `|w·sinθ| + |h·cosθ|` long in points, with its colours at
+    /// right angles to it in points. `CAGradientLayer` lays its colours at
+    /// right angles to its line in unit space and then stretches them to
+    /// its bounds, so the line is given in unit space along `(w·dx, h·dy)`
+    /// and scaled so each colour lands where CSS puts it.
+    static func line(at angle: Int, size: CGSize) -> (start: CGPoint, end: CGPoint) {
+        let w = max(size.width, 1), h = max(size.height, 1)
+        let theta = Double((angle + 180) % 360) * .pi / 180
+        let (dx, dy) = (sin(theta), -cos(theta))
+        let length = abs(w * dx) + abs(h * dy)
+        let v = (x: w * dx, y: h * dy)
+        let k = length / (v.x * v.x + v.y * v.y) / 2
+        return (CGPoint(x: 0.5 - k * v.x, y: 0.5 - k * v.y), CGPoint(x: 0.5 + k * v.x, y: 0.5 + k * v.y))
     }
 }
 
@@ -116,11 +139,13 @@ enum BlockExtents {
 struct BlockFill: UIViewRepresentable {
     let stops: [UInt32]
     let group: String?
+    /// The angle the gradient starts from, or nil for corner to corner.
+    var angle: Int?
 
     func makeUIView(context: Context) -> BlockFillView { BlockFillView() }
 
     func updateUIView(_ view: BlockFillView, context: Context) {
-        view.paint(stops, group: group)
+        view.paint(stops, group: group, angle: angle)
     }
 }
 

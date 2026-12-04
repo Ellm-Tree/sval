@@ -103,6 +103,9 @@
   :root[data-sval-tint] {
     --sval-surface-ground: var(--sval-tint);
     --sval-dialog-card: var(--sval-tint);
+    /* A colour that runs to a second one lays its gradient over the card
+       (`SvalColor.windowProperties`). */
+    --sval-dialog-card-image: var(--sval-tint-image, none);
     --sval-dialog-text: var(--sval-tint-strong);
     --sval-dialog-body: var(--sval-tint-body);
     --sval-dialog-muted: var(--sval-tint-muted);
@@ -167,6 +170,12 @@ html,
 body {
   margin: 0;
   background: var(--sval-dialog-card);
+  background-image: var(--sval-dialog-card-image, none);
+}
+
+/* Where a window's gradient runs to (`SvalColor.fadeOf`). */
+:root:dir(rtl) {
+  --sval-inline-end: left;
 }
 
 /* A frosted card's page is clear over the box's fill and blur
@@ -566,6 +575,7 @@ fieldset.sval-dialog-well {
   border: 1px solid var(--sval-dialog-border);
   border-radius: 16px;
   background: var(--sval-dialog-card);
+  background-image: var(--sval-dialog-card-image, none);
   outline: none;
 }
 
@@ -638,6 +648,7 @@ fieldset.sval-dialog-well {
   :root {
     color-scheme: light;
     --sval-dialog-card: Canvas;
+    --sval-dialog-card-image: none;
     --sval-dialog-border: CanvasText;
     --sval-dialog-shadow: none;
     --sval-dialog-text: CanvasText;

@@ -38,6 +38,9 @@ struct ColorSection: View {
     @State private var shade: (shade: DesktopColor.Shade, of: DesktopColor.Custom)?
     /// Which of a group's two colours Hue, Intensity and Shade edit.
     @State private var well: DesktopColor.GradientEnd = .start
+    /// The snap angle Gradient Angle last landed on, for its haptic tick.
+    @State private var snapped: Int?
+    @Environment(\.layoutDirection) private var layoutDirection
 
     private var dark: Bool { scheme == .dark }
     private var mode: String { dark ? "dark" : "light" }
@@ -157,9 +160,15 @@ struct ColorSection: View {
     private var customRow: some View {
         let selected = isCustom
         let fill = custom.flatMap { DesktopColor.swatch($0.json, workspace: isWorkspace, dark: dark) }
+        let stops = isWorkspace ? custom.map { DesktopColor.swatchStops($0.json, dark: dark) } ?? [] : []
         return row(selected, action: chooseCustom) {
             Group {
-                if let fill {
+                if stops.count > 1 {
+                    // A Workspace's gradient runs as its window's does.
+                    BlockFill(stops: stops, group: nil, angle: custom?.a)
+                        .clipShape(Capsule())
+                        .overlay { Capsule().strokeBorder(Color(hex: sheet.ring), lineWidth: Stroke.ring) }
+                } else if let fill {
                     Capsule().fill(Color(hex: fill))
                         .overlay { Capsule().strokeBorder(Color(hex: sheet.ring), lineWidth: Stroke.ring) }
                 } else {
@@ -243,8 +252,8 @@ struct ColorSection: View {
 
     // MARK: Custom
 
-    /// The custom colour whole: a Workspace's in this appearance, and a
-    /// group's at the lightness its block shows, with its second colour.
+    /// The custom colour whole, with its second colour: a Workspace's in
+    /// this appearance, and a group's at the lightness its block shows.
     private var whole: DesktopColor.Custom {
         guard isWorkspace else {
             if let custom, custom.l != nil { return custom }
@@ -255,10 +264,22 @@ struct ColorSection: View {
         return custom ?? DesktopColor.Custom(h: 262, c: 0.1)
     }
 
-    /// The colour Hue, Intensity and Shade edit: a Workspace's, or the
-    /// group's Start or End (`well`).
+    /// The colour Hue, Intensity and Shade edit: Start or End (`well`).
     private var editable: DesktopColor.Custom {
-        isWorkspace ? whole : Self.end(well, of: whole)
+        Self.end(well, of: whole)
+    }
+
+    /// Whether Hue, Intensity and Shade edit a Workspace's End, whose
+    /// shades are only those of Start's band, so the window keeps one ink
+    /// side (`endInBand`).
+    private var editsWorkspaceEnd: Bool {
+        isWorkspace && well == .end && whole.to != nil
+    }
+
+    /// The band of shades a Workspace's Start lies in.
+    private var startBand: String? {
+        let start = whole
+        return DesktopColor.band(h: start.h, c: start.c, l: start.l ?? 0.5)
     }
 
     private func chooseCustom() {
@@ -272,7 +293,7 @@ struct ColorSection: View {
             customChosen = true
             return
         }
-        let next = isCustom ? editable : !isWorkspace && color == nil ? custom.map { _ in whole } ?? rebased : rebased
+        let next = isCustom ? whole : !isWorkspace && color == nil ? custom.map { _ in whole } ?? rebased : rebased
         customChosen = true
         well = .start
         custom = next
@@ -295,14 +316,16 @@ struct ColorSection: View {
         DesktopColor.groupCustomFrom(stored, on: on) ?? DesktopColor.Custom(h: 262, c: 0.1, l: 0.5)
     }
 
-    /// Start's or End's colour of a group's custom colour `whole`, as Hue,
-    /// Intensity and Shade edit it. End is Start's until there is one.
+    /// Start's or End's colour of a custom colour `whole`, as Hue,
+    /// Intensity and Shade edit it, with a Workspace's appearance. End is
+    /// Start's until there is one.
     static func end(_ well: DesktopColor.GradientEnd, of whole: DesktopColor.Custom) -> DesktopColor.Custom {
-        if well == .end, let to = whole.to { return DesktopColor.Custom(h: to.h, c: to.c, l: to.l) }
-        return DesktopColor.Custom(h: whole.h, c: whole.c, l: whole.l)
+        if well == .end, let to = whole.to { return DesktopColor.Custom(h: to.h, c: to.c, l: to.l, mode: whole.mode) }
+        return DesktopColor.Custom(h: whole.h, c: whole.c, l: whole.l, mode: whole.mode)
     }
 
-    /// `whole` with `well`'s colour set to `next`, the other kept.
+    /// `whole` with `well`'s colour set to `next`, the other kept. A
+    /// Workspace's End follows its Start into Start's band.
     static func setting(_ well: DesktopColor.GradientEnd, to next: DesktopColor.Custom,
                         in whole: DesktopColor.Custom) -> DesktopColor.Custom {
         var whole = whole
@@ -312,15 +335,23 @@ struct ColorSection: View {
             whole.h = next.h
             whole.c = next.c
             whole.l = next.l
+            if next.mode != nil {
+                whole.mode = next.mode
+                whole.to = whole.to.map { DesktopColor.endInBand(start: whole, end: $0) ?? $0 }
+            }
         }
         return whole
     }
 
     /// `whole` with a second colour added, at the hue `draw` places
-    /// (`gradientEnd`), or as it is when it has no lightness to start from.
+    /// (`gradientEnd`), in Start's band for a Workspace's
+    /// (`workspaceEnd`), or as it is when it has no lightness to start
+    /// from.
     static func addingEnd(to whole: DesktopColor.Custom, draw: Double) -> DesktopColor.Custom {
         var whole = whole
-        whole.to = DesktopColor.gradientEnd(from: whole, draw: draw)
+        whole.to = whole.mode == nil
+            ? DesktopColor.gradientEnd(from: whole, draw: draw)
+            : DesktopColor.workspaceEnd(from: whole, draw: draw)
         return whole
     }
 
@@ -338,7 +369,7 @@ struct ColorSection: View {
     }
 
     private func set(_ next: DesktopColor.Custom) {
-        let stored = isWorkspace ? next : Self.setting(well, to: next, in: whole)
+        let stored = Self.setting(well, to: next, in: whole)
         custom = stored
         color = stored.json
     }
@@ -355,6 +386,7 @@ struct ColorSection: View {
     static func removingEnd(from whole: DesktopColor.Custom) -> DesktopColor.Custom {
         var whole = whole
         whole.to = nil
+        whole.a = nil
         return whole
     }
 
@@ -384,7 +416,7 @@ struct ColorSection: View {
             setHueChroma(h: current.h, c: x * DesktopColor.chromaMax, from: current)
         }
         shadeRow(current)
-        if !isWorkspace { gradientRows }
+        gradientRows
     }
 
     /// The group as the Workspace sheet will draw it, in the colour on show.
@@ -395,8 +427,8 @@ struct ColorSection: View {
         }
     }
 
-    /// Gradient: which of the group's colours Hue, Intensity and Shade
-    /// edit, and the buttons that add its second colour and remove it.
+    /// Gradient: which of the colour's ends Hue, Intensity and Shade edit,
+    /// and the buttons that add its second colour and remove it.
     @ViewBuilder private var gradientRows: some View {
         let ended = whole.to != nil
         HStack(spacing: 0) {
@@ -423,15 +455,63 @@ struct ColorSection: View {
         }
         .frame(minHeight: 56)
         if ended {
+            angleRow
             Button("Remove End Color", systemImage: "minus.circle", action: removeEnd)
         }
+    }
+
+    /// Gradient Angle: where the gradient starts, clockwise from up, as the
+    /// desktop's ring turns it. A colour with no angle shows the one the
+    /// corner-to-corner drawing starts from.
+    private var angleRow: some View {
+        let shown = Self.angle(of: whole, rightToLeft: layoutDirection == .rightToLeft)
+        return SliderRow(label: "Gradient Angle", sheet: sheet,
+                         value: Double(shown) / 359,
+                         track: .gradient([sheet.ring, sheet.ring]),
+                         accessibilityValue: "\(shown)°",
+                         step: 15.0 / 359) { x in
+            let (a, snap) = Self.snap(x * 359)
+            guard a != whole.a else { return }
+            snapped = snap
+            let next = Self.turning(whole, to: a)
+            custom = next
+            color = next.json
+        }
+        .sensoryFeedback(.selection, trigger: snapped) { _, new in new != nil }
+    }
+
+    /// The angle a drag of `raw` degrees lands on, whole, 0 to 359, and the
+    /// snap angle it took, if any: each 45° from within 4°, as the desktop's
+    /// ring snaps.
+    static func snap(_ raw: Double) -> (angle: Int, snap: Int?) {
+        let nearest = (raw / 45).rounded() * 45
+        if abs(raw - nearest) <= 4 {
+            let a = Int(nearest) % 360
+            return (a, a)
+        }
+        return ((Int(raw.rounded()) % 360 + 360) % 360, nil)
+    }
+
+    /// The angle `whole`'s gradient starts from: its own, or with none the
+    /// top corner where a line starts, as the drawing without one runs
+    /// (`BlockFillView.cornerToCorner`).
+    static func angle(of whole: DesktopColor.Custom, rightToLeft: Bool) -> Int {
+        whole.a ?? (rightToLeft ? 45 : 315)
+    }
+
+    /// `whole` turned to start from `a`.
+    static func turning(_ whole: DesktopColor.Custom, to a: Int) -> DesktopColor.Custom {
+        var whole = whole
+        whole.a = a
+        return whole
     }
 
     /// A new hue and chroma for the custom colour, at the shade it has.
     private func setHueChroma(h: Double, c: Double, from current: DesktopColor.Custom) {
         let place = shade.flatMap { $0.of == current ? $0.shade : nil }
         guard let next = Self.moved(current, h: h, c: c, shade: place, mode: isWorkspace ? mode : nil),
-              let held = place ?? DesktopColor.shade(h: current.h, c: current.c, l: current.l ?? 0.5)
+              let held = place ?? DesktopColor.shade(h: current.h, c: current.c, l: current.l ?? 0.5),
+              !editsWorkspaceEnd || DesktopColor.band(h: next.h, c: next.c, l: next.l ?? 0.5) == startBand
         else { return }
         set(next)
         shade = (held, next)
@@ -448,12 +528,16 @@ struct ColorSection: View {
     /// pale one with a gap where the text flips (16b). The value snaps to
     /// the nearest one.
     @ViewBuilder private func shadeRow(_ current: DesktopColor.Custom) -> some View {
-        let bands = DesktopColor.shades(h: current.h, c: current.c)
+        let found = DesktopColor.shades(h: current.h, c: current.c)
+        // A Workspace's End keeps to Start's band.
+        let only = editsWorkspaceEnd ? startBand : nil
+        let bands = (deep: only == "pale" ? [] : found.deep, pale: only == "deep" ? [] : found.pale)
         let all = bands.deep + bands.pale
         if all.count > 1 {
             let l = current.l ?? 0.5
             let index = all.indices.min { abs(all[$0] - l) < abs(all[$1] - l) } ?? 0
-            let track = DesktopColor.shadeTrack(h: current.h, c: current.c)
+            let shown = DesktopColor.shadeTrack(h: current.h, c: current.c)
+            let track = (deep: only == "pale" ? [] : shown.deep, pale: only == "deep" ? [] : shown.pale)
             let light = index >= bands.deep.count
             SliderRow(label: "Shade", sheet: sheet,
                       value: Double(index) / Double(all.count - 1),

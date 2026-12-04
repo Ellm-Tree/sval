@@ -21,6 +21,7 @@
   /* The dialog's tokens (`sval-dialog.css`), from the window's popover
      colours, which a tinted window's `--sval-tint-*` solve. */
   --sval-dialog-card: transparent;
+  --sval-dialog-card-image: none;
   --sval-dialog-text: var(--sval-text);
   --sval-dialog-body: var(--sval-tint-body, var(--sval-text));
   --sval-dialog-muted: var(--sval-muted);

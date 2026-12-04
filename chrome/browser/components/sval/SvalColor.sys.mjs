@@ -507,7 +507,45 @@ export function colorOf(value, kind) {
   if (!isNumberIn(l, 0, 1) || (mode !== "dark" && mode !== "light")) {
     return null;
   }
-  return { h, c, l, mode };
+  if (value.to === undefined) {
+    return value.a === undefined ? { h, c, l, mode } : null;
+  }
+  const to = lchOf(value.to);
+  return to ? withAngle({ h, c, l, mode, to }, value.a) : null;
+}
+
+/**
+ * `color` with the angle its gradient starts from, when `a` is one: a
+ * whole number of degrees, 0 to 359, clockwise from up. No angle is the
+ * gradient from the top of the inline start to the bottom of the inline
+ * end ({@link fadeOf}).
+ *
+ * @param {object} color A colour with an end.
+ * @param {*} a
+ * @returns {object|null} null when `a` is there and is no angle.
+ */
+function withAngle(color, a) {
+  if (a === undefined) {
+    return color;
+  }
+  return Number.isInteger(a) && a >= 0 && a <= 359 ? { ...color, a } : null;
+}
+
+/**
+ * `v` as one `{h, c, l}` colour, or null when it is not one.
+ *
+ * @param {*} v
+ * @returns {{h: number, c: number, l: number}|null}
+ */
+function lchOf(v) {
+  return v &&
+    typeof v === "object" &&
+    isNumberIn(v.h, 0, 360) &&
+    v.h !== 360 &&
+    isNumberIn(v.c, 0, 0.4) &&
+    isNumberIn(v.l, 0, 1)
+    ? { h: v.h, c: v.c, l: v.l }
+    : null;
 }
 
 /**
@@ -518,28 +556,21 @@ export function colorOf(value, kind) {
  * @returns {object|null}
  */
 function groupColorOf(value) {
-  const { h, c, l, to } = value;
+  const { l, to, a } = value;
   if (l === undefined) {
-    return { h, c };
-  }
-  const end = v =>
-    v &&
-    typeof v === "object" &&
-    isNumberIn(v.h, 0, 360) &&
-    v.h !== 360 &&
-    isNumberIn(v.c, 0, 0.4) &&
-    isNumberIn(v.l, 0, 1)
-      ? { h: v.h, c: v.c, l: v.l }
+    return to === undefined && a === undefined
+      ? { h: value.h, c: value.c }
       : null;
-  const start = end(value);
+  }
+  const start = lchOf(value);
   if (!start) {
     return null;
   }
   if (to === undefined) {
-    return start;
+    return a === undefined ? start : null;
   }
-  const last = end(to);
-  return last ? { ...start, to: last } : null;
+  const last = lchOf(to);
+  return last ? withAngle({ ...start, to: last }, a) : null;
 }
 
 /**
@@ -584,7 +615,24 @@ export function sameColor(a, b) {
   }
   const same = (x, y) =>
     x === y || (!!x && !!y && x.h === y.h && x.c === y.c && x.l === y.l);
-  return same(a, b) && a.mode === b.mode && same(a.to, b.to);
+  return same(a, b) && a.mode === b.mode && same(a.to, b.to) && a.a === b.a;
+}
+
+/**
+ * Whether two stored colours are one gradient, turned to the same angle or
+ * to different ones: what an angle alone changes is where the gradients
+ * are laid, never a colour solved for them.
+ *
+ * @param {*} a
+ * @param {*} b
+ * @returns {boolean}
+ */
+export function turnedOnly(a, b) {
+  return (
+    !!a?.to &&
+    !!b?.to &&
+    sameColor({ ...a, a: undefined }, { ...b, a: undefined })
+  );
 }
 
 /**
@@ -603,7 +651,7 @@ export function colorKey(color) {
   }
   const key = [color.h, color.c, color.l, color.mode].join("|");
   return color.to
-    ? `${key}>${[color.to.h, color.to.c, color.to.l].join("|")}`
+    ? `${key}>${[color.to.h, color.to.c, color.to.l].join("|")}@${color.a ?? ""}`
     : key;
 }
 
@@ -797,6 +845,112 @@ export function windowTint(color, scheme, more) {
   }
   const c2 = Math.min(c / 0.45, 0.14);
   return oklch(clampL(0.3, h, c2, more), c2, h);
+}
+
+/**
+ * A Workspace colour's window in one appearance, opaque, as its stops: the
+ * window's colour, or its start and its end for a colour that runs to a
+ * second one (`to`). The end takes its counterpart as the start does
+ * ({@link windowTint}), and then the nearest lightness on which the start's
+ * ink meets the body target, so one ink side serves the whole window.
+ *
+ * @param {string|object|null} color
+ * @param {"dark"|"light"} scheme
+ * @param {boolean} more
+ * @returns {number[][]} gamma sRGB.
+ */
+export function windowTints(color, scheme, more) {
+  const start = windowTint(color, scheme, more);
+  if (!color?.to) {
+    return [start];
+  }
+  const side = sideFor(solid(quantize(start)), requirements(more).body);
+  const end = windowTint({ ...color.to, mode: color.mode }, scheme, more);
+  const [L, C, h] = toOklch(end);
+  return [start, oklch(lightnessOnSide(L, h, C, more, side), C, h)];
+}
+
+/**
+ * The lightness nearest `L`, of hue `h` and chroma `c`, on which ink of
+ * `side` meets the body target as CSS draws the colour.
+ *
+ * @param {number} L
+ * @param {number} h
+ * @param {number} c
+ * @param {boolean} more
+ * @param {"light"|"dark"} side
+ * @returns {number}
+ */
+function lightnessOnSide(L, h, c, more, side) {
+  const req = requirements(more).body;
+  const ink = side === "light" ? WHITE : BLACK;
+  const ok = l => meets(ink, solid(quantize(oklch(l, c, h))), req);
+  for (let d = 0; d <= 1; d += 0.005) {
+    for (const l of [L - d, L + d]) {
+      if (l >= 0 && l <= 1 && ok(l)) {
+        return l;
+      }
+    }
+  }
+  return side === "light" ? 0 : 1;
+}
+
+/**
+ * The band of the Workspace picker's shades a colour lies in: the deep
+ * ones, which take light text, or the pale ones, which take dark text
+ * ({@link bands}).
+ *
+ * @param {{h: number, c: number, l: number}} color
+ * @param {boolean} more
+ * @returns {"deep"|"pale"}
+ */
+export function bandOf({ h, c, l }, more) {
+  return isDarkSurface(oklch(l, c, h), more) ? "deep" : "pale";
+}
+
+/**
+ * The end colour a Workspace's gradient takes when it is added to
+ * `start`: the hue a group's would take ({@link gradientEnd}), at the
+ * lightness nearest the start's in the start's band, so the window keeps
+ * one ink side. Where no lightness in that band serves the hue and chroma,
+ * the chroma comes down until one does.
+ *
+ * @param {{h: number, c: number, l: number}} start
+ * @param {number} draw In [0, 1).
+ * @param {boolean} more
+ * @returns {{h: number, c: number, l: number}}
+ */
+export function workspaceEnd(start, draw, more) {
+  const { h, c } = gradientEnd(start, draw);
+  return endInBand(start, { h, c, l: start.l }, more);
+}
+
+/**
+ * `end` as a Workspace's gradient keeps it beside `start`: as it is where
+ * it lies in the start's band, and otherwise at the nearest lightness in
+ * that band, its chroma brought down where none at its own serves.
+ *
+ * @param {{h: number, c: number, l: number}} start
+ * @param {{h: number, c: number, l: number}} end
+ * @param {boolean} more
+ * @returns {{h: number, c: number, l: number}}
+ */
+export function endInBand(start, end, more) {
+  const band = bandOf(start, more);
+  const req = requirements(more).body;
+  for (let c = end.c; c >= 0; c = round(c - 0.005, 3)) {
+    if (
+      bandOf({ ...end, c }, more) === band &&
+      anySide(solid(oklch(end.l, c, end.h)), req)
+    ) {
+      return { h: end.h, c, l: end.l };
+    }
+    const Ls = bands(end.h, c, more)[band];
+    if (Ls.length) {
+      return { h: end.h, c, l: Ls[nearestIndex(Ls, end.l)] };
+    }
+  }
+  return { h: end.h, c: 0, l: start.l };
 }
 
 /**
@@ -1027,17 +1181,18 @@ function apparentOf(tint, t, side, more, material) {
  * colour over what the material shows, so the pill is measured over each
  * end of the material's range ({@link MATERIAL_RANGE}).
  *
- * @param {number[]} tint The window's colour, solid.
+ * @param {number[][]} tints The window's colours, solid: one, or the
+ *   places along its gradient.
  * @param {number[]} strong
  * @param {boolean} dark Whether the window takes light ink.
  * @param {{w: number, lc: number}} req
  * @param {number} [t] The window's transparency.
  * @returns {{rgb: number[], alpha: number}}
  */
-function clusterOf(tint, strong, dark, req, t = 0) {
+function clusterOf(tints, strong, dark, req, t = 0) {
   const rgb = dark ? strong : WHITE;
-  const roots = (t ? MATERIAL_RANGE[dark ? "dark" : "light"] : [0]).map(g =>
-    tint.map(v => (1 - t) * v + t * g)
+  const roots = (t ? MATERIAL_RANGE[dark ? "dark" : "light"] : [0]).flatMap(g =>
+    tints.map(tint => tint.map(v => (1 - t) * v + t * g))
   );
   const apart = a =>
     roots.every(root =>
@@ -1067,15 +1222,21 @@ function clusterOf(tint, strong, dark, req, t = 0) {
  * - `cluster`: the header's button pills, a wash `{rgb, alpha}` over the
  *   surface.
  *
+ * A surface that runs from one colour to another is `shown`, the places
+ * along it: every ink is solved over all of them, and what is drawn as one
+ * solid colour on it, such as a pill or a selected row, steps from `tint`,
+ * its middle.
+ *
  * @param {number[]} tint
  * @param {boolean} more
  * @param {"light"|"dark"} [side]
+ * @param {number[][]} [shown] Every colour the surface shows.
  * @returns {object}
  */
-function rolesOf(tint, more, side) {
+function rolesOf(tint, more, side, shown = [tint]) {
   const R = requirements(more);
   const [L, C, h] = toOklch(tint);
-  const S = solid(tint);
+  const S = spanOfAll(shown);
   side ??= sideFor(S, R.body);
   const dark = side === "light";
   // Quantized as the page paints it, so its ink meets its target on the
@@ -1113,14 +1274,19 @@ function rolesOf(tint, more, side) {
   // An on switch is told from an off one by its fill alone (WCAG 1.4.11):
   // Sval's blue, moved off the window and its popups' surface
   // (`sval-tokens.css`) until it stands apart from both.
-  const popup = solid(quantize(oklch(L + (dark ? 0.04 : -0.04), C, h)));
+  const popup = spanOfAll(
+    shown.map(rgb => {
+      const [pL, pC, ph] = toOklch(rgb);
+      return quantize(oklch(pL + (dark ? 0.04 : -0.04), pC, ph));
+    })
+  );
   const [aL, aC, ah] = toOklch(ACTION);
   const apart = rgb => meets(rgb, S, R.line) && meets(rgb, popup, R.line);
   let switchOn = ACTION;
   for (let i = 1; i <= 100 && !apart(switchOn); i++) {
     switchOn = quantize(oklch(aL + (dark ? i : -i) / 100, aC, ah));
   }
-  const cluster = clusterOf(tint, strong, dark, R.line);
+  const cluster = clusterOf(shown, strong, dark, R.line);
   const tc = Math.min(C, 0.02);
   const mc = Math.min(C, 0.05);
   const fieldSide = sideFor(FS, R.body);
@@ -1171,13 +1337,20 @@ const lookCache = new Map();
  *   null for a window that cannot.
  * @returns {object|null} null for no colour on a window that is not
  *   see-through. Otherwise the roles of
- *   `rolesOf` solved on the colour the window shows (`tint`), with
+ *   `rolesOf` solved on the colours the window shows: `stops`, one colour,
+ *   or for a colour with an end the places along its gradient
+ *   ({@link gradientSamples}), and `tint`, the middle one. With them
+ *   `fade` (whether the window runs from one colour to another), `fill`
+ *   (the window's colour, or its gradient, as a CSS background),
  *   `transparency` (clamped to the colour's most), `accent` (the colour the
- *   root wears on a window that can see through, {@link accentOf}, or null
- *   for one that cannot), `accentParts` (that colour as `rgb` and `alpha`,
- *   for {@link fillOver}), `material` (`context.seeThrough`), `block` (what a group's
- *   block steps from), and `home` (the home page's wash,
- *   {@link homeWashOf}).
+ *   root wears on a window that can see through, {@link accentOf}, at the
+ *   middle stop, or null for one that cannot), `accentFill` (what the root
+ *   wears, the gradient of every stop's accent for a fade), `accentParts`
+ *   (each stop's accent as `rgb` and `alpha`, for {@link fillOver}),
+ *   `material` (`context.seeThrough`), `block` (what a group's block steps
+ *   from), `home` (the home page's wash, {@link homeWashOf}), `colors`
+ *   (each gradient's colours) and `angle` (the one its gradients start
+ *   from, or none).
  */
 export function windowLook(
   { color, transparency = 0 },
@@ -1195,30 +1368,71 @@ export function windowLook(
   if (look) {
     return look;
   }
-  const tint = quantize(windowTint(color, scheme, more));
-  // The text keeps the side the solid colour gives at every transparency,
-  // and is solved on the colour the window shows, which popups and the
+  // Every place along a gradient lies between its two ends at any angle,
+  // so the angle changes no colour the window solves: a turned gradient is
+  // the same look with its gradients laid at the angle.
+  if (color?.a !== undefined) {
+    const plain = { ...color };
+    delete plain.a;
+    const base = windowLook(
+      { color: plain, transparency },
+      { scheme, more, seeThrough }
+    );
+    look = { ...base, ...turnedFills(base.colors, color.a), angle: color.a };
+    look.home = { ...base.home, ...look.home };
+    lookCache.set(key, look);
+    return look;
+  }
+  const tints = windowTints(color, scheme, more).map(quantize);
+  // The text keeps the side the solid start gives at every transparency,
+  // and is solved on every colour the window shows, which popups and the
   // window's opaque parts wear so they match it.
-  const side = sideFor(solid(tint), requirements(more).body);
-  const roles = rolesOf(
-    t ? apparentOf(tint, t, side, more, seeThrough) : tint,
-    more,
-    side
-  );
+  const side = sideFor(solid(tints[0]), requirements(more).body);
+  const solids = gradientSamples(tints);
+  const stops = t
+    ? solids.map(rgb => apparentOf(rgb, t, side, more, seeThrough))
+    : solids;
+  const middle = stops[stops.length >> 1];
+  const roles = rolesOf(middle, more, side, stops);
   const [L] = roles.lch;
   const surfaceDark = side === "light";
   // A window that can see through wears its colour at the share the
   // transparency leaves, whole at none.
-  const accentParts = seeThrough ? accentOf(tint, t, side, seeThrough) : null;
+  const accentParts = seeThrough
+    ? solids.map(rgb => accentOf(rgb, t, side, seeThrough))
+    : null;
+  const accentCss = accentParts?.map(({ rgb, alpha }) => css(rgb, alpha));
+  const home = homeWashOf(stops, more);
+  // The CSS colours of each gradient the window lays, which an angle turns
+  // ({@link turnedFills}). A popup stands off the window by the surface
+  // step on the side its text sets (`--sval-surface`, `sval-tokens.css`),
+  // each colour of a fade alike.
+  const colors = {
+    fill: stops.map(rgb => css(rgb)),
+    accent: accentCss ?? null,
+    popup: stops.map(rgb => {
+      const [pL, pC, ph] = toOklch(rgb);
+      return css(oklch(pL + (surfaceDark ? 0.04 : -0.04), pC, ph));
+    }),
+    wash: home.washColors,
+    glow: home.glowColors,
+  };
+  const fills = turnedFills(colors);
   look = {
     ...roles,
+    stops,
+    colors,
+    fade: stops.length > 1,
+    fill: fills.fill,
     cluster: t
-      ? clusterOf(tint, roles.strong, surfaceDark, requirements(more).line, t)
+      ? clusterOf(solids, roles.strong, surfaceDark, requirements(more).line, t)
       : roles.cluster,
     transparency: t,
     maxTransparency: max,
-    accent: accentParts && css(accentParts.rgb, accentParts.alpha),
+    accent: accentCss ? accentCss[accentCss.length >> 1] : null,
+    accentFill: fills.accentFill,
     accentParts,
+    popupFill: fills.popupFill,
     material: seeThrough,
     // A group's block steps from the lightness the window shows, so it
     // stands off what is round it.
@@ -1229,10 +1443,31 @@ export function windowLook(
       // text steps them darker.
       dir: surfaceDark && L > 0.42 ? -1 : 1,
     },
-    home: homeWashOf(roles.tint, more),
+    home: { ...home, ...fills.home },
   };
   lookCache.set(key, look);
   return look;
+}
+
+/**
+ * A window look's gradients laid at angle `a` ({@link fadeOf}): the
+ * window's, a see-through window's, its popups' and the home page's wash
+ * and glow.
+ *
+ * @param {object} colors A look's `colors`.
+ * @param {number} [a]
+ * @returns {{fill: string, accentFill: string|null, popupFill: string,
+ *   home: {wash: string, glow: string}}}
+ */
+function turnedFills(colors, a) {
+  return {
+    fill: fadeOf(colors.fill, a),
+    accentFill: colors.accent ? fadeOf(colors.accent, a) : null,
+    popupFill: fadeOf(colors.popup, a),
+    // The home page lays its wash and glow as images under masks, so one
+    // colour is a gradient of two stops alike.
+    home: { wash: imageOf(colors.wash, a), glow: imageOf(colors.glow, a) },
+  };
 }
 
 // The home page's night sky (`home.css`, `--grad-night`): the lightest of
@@ -1248,35 +1483,41 @@ const HOME_WASH_MAX = 0.8;
 const HOME_GLOW_L = 0.62;
 
 /**
- * The home page's wash: the colour the window shows, laid over the stock
- * night sky as a fade (`home.css`), at the strength light text still meets
- * its body target over the sky's lightest stop, and the text solved on
- * that, light in the colour's hue. A light colour gets a weaker wash than a
- * dark one.
+ * The home page's wash: the colours the window shows, laid over the stock
+ * night sky (`home.css`), at the strength light text still meets its body
+ * target over the sky's lightest stop under every one of them, and the
+ * text solved on those, light in the middle colour's hue. A light colour
+ * gets a weaker wash than a dark one.
  *
- * @param {number[]} tint The colour the window shows.
+ * @param {number[][]} stops The colours the window shows (`windowLook`).
  * @param {boolean} more
- * @returns {{alpha: number, glow: string, edge: string, mid: string,
- *   body: string, muted: string}} `glow` the colour the mark glows in, the
- *   colour lifted as far as a glow needs to show on the sky, `edge` the wash where it is strongest, `mid` where it fades
- *   out.
+ * @returns {{alpha: number, washColors: string[], glowColors: string[],
+ *   body: string, muted: string}} `washColors` the colours at that
+ *   strength, which the page lays over its sky in the shape of a glow on
+ *   the horizon, and `glowColors` the colours the mark glows in, each lifted
+ *   as far as a glow needs to show on the sky; `windowLook` lays each as
+ *   its `wash` and `glow` ({@link turnedFills}).
  */
-function homeWashOf(tint, more) {
+function homeWashOf(stops, more) {
   const R = requirements(more);
-  const under = a =>
-    solid(quantize(NIGHT_SKY.map((v, i) => (1 - a) * v + a * tint[i])));
+  const under = share =>
+    stops.map(tint =>
+      quantize(NIGHT_SKY.map((v, i) => (1 - share) * v + share * tint[i]))
+    );
   let alpha = HOME_WASH_MAX;
-  while (alpha > 0 && !meets(WHITE, under(alpha), R.body)) {
+  while (alpha > 0 && !meets(WHITE, spanOfAll(under(alpha)), R.body)) {
     alpha = round(alpha - 0.02, 2);
   }
   alpha = Math.max(0, alpha);
-  const S = under(alpha);
-  const [L, C, h] = toOklch(tint);
+  const S = spanOfAll(under(alpha));
+  const [, C, h] = toOklch(stops[stops.length >> 1]);
   return {
     alpha,
-    glow: css(oklch(Math.max(L, HOME_GLOW_L), C, h)),
-    edge: css(tint, alpha),
-    mid: css(tint, round(alpha * 0.45, 3)),
+    washColors: stops.map(tint => css(tint, alpha)),
+    glowColors: stops.map(tint => {
+      const [L, C2, h2] = toOklch(tint);
+      return css(oklch(Math.max(L, HOME_GLOW_L), C2, h2));
+    }),
     body: css(solveInk(h, Math.min(C, 0.02), S, R.body, "light")),
     muted: css(solveInk(h, Math.min(C, 0.05), S, R.muted, "light")),
   };
@@ -1309,8 +1550,37 @@ export function surfaceLook(rgb, more) {
  */
 export function windowProperties(look) {
   const k = 1 - look.transparency;
+  // A fade's middle colour stands under its gradient, so the box it fills
+  // is opaque wherever the gradient is (`nsLayoutUtils::GetFrameTransparency`
+  // reads only the background colour).
+  const under = (fill, rgb, alpha = 1) =>
+    look.fade ? `${fill} ${alpha >= 1 ? css(rgb) : "transparent"}` : fill;
+  const accent = look.accentParts?.[look.accentParts.length >> 1];
   return {
     "--sval-tint": css(look.tint),
+    "--sval-tint-fill": under(look.fill, look.tint),
+    ...(look.accent
+      ? {
+          "--sval-tint-accent": look.accent,
+          "--sval-tint-accent-fill": under(
+            look.accentFill,
+            accent.rgb,
+            accent.alpha
+          ),
+        }
+      : {}),
+    // A fade's gradients alone, laid over the colour of a surface that
+    // stands for the window: its own, a popup's a step off it, and a
+    // see-through popup's at the window's share.
+    ...(look.fade
+      ? {
+          "--sval-tint-image": look.fill,
+          "--sval-tint-popup-image": look.popupFill,
+          ...(look.accent
+            ? { "--sval-tint-accent-image": look.accentFill }
+            : {}),
+        }
+      : {}),
     "--sval-tint-strong": css(look.strong),
     "--sval-tint-body": css(look.body),
     "--sval-tint-muted": css(look.muted),
@@ -1588,17 +1858,53 @@ function spanOfAll(list) {
 
 /**
  * A group colour of its own lightness as a CSS background: the colour, or
- * the gradient from its start to its `to`, from the top of the inline start
- * to the bottom of the inline end (`--sval-inline-end`, which a
- * right-to-left document sets to `left`).
+ * the gradient from its start to its `to` ({@link fadeOf}).
  *
  * @param {number[][]} stops
+ * @param {number} [a] The angle the gradient starts from.
  * @returns {string}
  */
-function ownFill(stops) {
-  return stops.length < 2
-    ? css(stops[0])
-    : `linear-gradient(in oklab to bottom var(--sval-inline-end, right), ${stops.map(s => css(s)).join(", ")})`;
+function ownFill(stops, a) {
+  return fadeOf(
+    stops.map(s => css(s)),
+    a
+  );
+}
+
+/**
+ * CSS colours as one CSS background: the colour, or the gradient through
+ * them. With no angle it runs from the top of the inline start to the
+ * bottom of the inline end (`--sval-inline-end`, which a right-to-left
+ * document sets to `left`). With one it starts on the side the angle
+ * points to from the box's centre, clockwise from up, and runs straight
+ * across to the opposite side. A group's block and a Workspace's window
+ * run the same way.
+ *
+ * @param {string[]} colors
+ * @param {number} [a] The angle the gradient starts from.
+ * @returns {string}
+ */
+export function fadeOf(colors, a) {
+  if (colors.length < 2) {
+    return colors[0];
+  }
+  const way =
+    a === undefined
+      ? "to bottom var(--sval-inline-end, right)"
+      : `${(a + 180) % 360}deg`;
+  return `linear-gradient(in oklab ${way}, ${colors.join(", ")})`;
+}
+
+/**
+ * {@link fadeOf}'s gradient, with one colour as two stops alike, so it is
+ * an image whatever the colour.
+ *
+ * @param {string[]} colors
+ * @param {number} [a]
+ * @returns {string}
+ */
+function imageOf(colors, a) {
+  return fadeOf(colors.length < 2 ? [colors[0], colors[0]] : colors, a);
 }
 
 /**
@@ -1646,12 +1952,28 @@ const ownCache = new Map();
  *   backing: string|null, face: number[], l: number}} The fills as CSS
  *   backgrounds; `mark` the rail's and folder's ink; `face` the one colour
  *   that stands for the block where only one can, such as a dialog's card;
- *   `l` the lightness a group nested in it steps from.
+ *   `l` the lightness a group nested in it steps from; `states` each
+ *   fill's colours, which an angle lays.
  */
 export function ownBlock(color, more) {
   const key = `${colorKey(color)}|${more}`;
   let block = ownCache.get(key);
   if (block) {
+    return block;
+  }
+  // The angle changes no colour the block shows ({@link windowLook}), so
+  // a turned block is the block with its fills laid at the angle.
+  if (color.a !== undefined) {
+    const plain = { ...color };
+    delete plain.a;
+    const base = ownBlock(plain, more);
+    block = {
+      ...base,
+      rest: ownFill(base.states.rest, color.a),
+      hover: ownFill(base.states.hover, color.a),
+      selected: ownFill(base.states.selected, color.a),
+    };
+    ownCache.set(key, block);
     return block;
   }
   const R = requirements(more);
@@ -1697,6 +2019,7 @@ export function ownBlock(color, more) {
   block = {
     side: pick.side,
     backed: !pick.ok,
+    states: pick.states,
     rest: ownFill(pick.states.rest),
     hover: ownFill(pick.states.hover),
     selected: ownFill(pick.states.selected),
@@ -1749,8 +2072,13 @@ export function ownSurface(color, more, level = 1) {
  */
 export function groupCustomFrom(color, on, more, hue = 262) {
   if (hasOwnLightness(color)) {
-    const { h, c, l, to } = color;
-    return to ? { h, c, l, to: { ...to } } : { h, c, l };
+    const { h, c, l, to, a } = color;
+    if (!to) {
+      return { h, c, l };
+    }
+    return a === undefined
+      ? { h, c, l, to: { ...to } }
+      : { h, c, l, to: { ...to }, a };
   }
   const from = (color && typeof color === "object" ? color.h : null) ?? hue;
   const block = groupBlock(color ?? { h: from, c: 0 }, on, 1, { more });
@@ -1850,13 +2178,17 @@ const chipCache = new Map();
  * group's block of its own lightness as one colour, its start or its
  * backing ({@link ownBlock}'s `face`), or for a
  * group's custom hue and chroma a fill as deep or pale as the presets'
- * windows, with the text solved on it.
+ * windows, with the text solved on it. A Workspace whose colour runs to a
+ * second one has its window's gradient, with the text solved over all of
+ * it.
  *
  * @param {string|object} color A filtered Workspace or group colour.
  * @param {object} context
  * @param {"dark"|"light"} context.scheme
  * @param {boolean} [context.more]
- * @returns {{fill: string, ink: string}} CSS colours.
+ * @returns {{fill: string, image: string|null, ink: string}} `fill` and
+ *   `ink` CSS colours, `fill` a gradient's middle, and `image` the
+ *   gradient, or null for one colour.
  */
 export function chipOf(color, { scheme, more = false }) {
   const key = `${colorKey(color)}|${color?.h ?? ""}|${color?.c ?? ""}|${scheme}|${more}`;
@@ -1864,21 +2196,37 @@ export function chipOf(color, { scheme, more = false }) {
   if (chip) {
     return chip;
   }
-  let fill;
+  let shown;
   if (hasOwnLightness(color)) {
-    fill = ownBlock(color, more).face;
+    shown = [ownBlock(color, more).face];
   } else if (isPreset(color) || "l" in color) {
-    fill = windowTint(color, scheme, more);
+    shown = gradientSamples(windowTints(color, scheme, more).map(quantize));
   } else {
     const L = scheme === "dark" ? 0.34 : 0.92;
-    fill = oklch(clampL(L, color.h, color.c, more), color.c, color.h);
+    shown = [oklch(clampL(L, color.h, color.c, more), color.c, color.h)];
   }
+  const fill = shown[shown.length >> 1];
   const R = requirements(more);
-  const S = solid(fill);
+  const S = spanOfAll(shown);
   const [, C, h] = toOklch(fill);
   chip = {
     fill: css(fill),
-    ink: css(solveInk(h, Math.min(C, 0.05), S, R.body, sideFor(S, R.body))),
+    image:
+      shown.length > 1
+        ? fadeOf(
+            shown.map(rgb => css(rgb)),
+            color.a
+          )
+        : null,
+    ink: css(
+      solveInk(
+        h,
+        Math.min(C, 0.05),
+        S,
+        R.body,
+        sideFor(solid(shown[0]), R.body)
+      )
+    ),
   };
   chipCache.set(key, chip);
   return chip;
@@ -1913,7 +2261,11 @@ export function markOf(color) {
  */
 export function swatchOf(color, kind, { scheme, more = false, on }) {
   if (kind === "workspace") {
-    return css(windowTint(color, scheme, more));
+    const tints = windowTints(color, scheme, more).map(quantize);
+    return fadeOf(
+      gradientSamples(tints).map(rgb => css(rgb)),
+      color?.a
+    );
   }
   if (hasOwnLightness(color)) {
     return ownBlock(color, more).rest;
@@ -1924,25 +2276,31 @@ export function swatchOf(color, kind, { scheme, more = false, on }) {
 /**
  * A custom colour as it looks in `scheme`, to start editing from: a preset
  * or a custom colour picked in the other appearance is taken as it looks
- * now, and no colour as Sval's own window looks.
+ * now, and no colour as Sval's own window looks. A colour's end comes
+ * along as its window shows it ({@link windowTints}).
  *
  * @param {string|object|null} color
  * @param {"dark"|"light"} scheme
  * @param {boolean} more
- * @returns {{h: number, c: number, l: number, mode: string}}
+ * @returns {{h: number, c: number, l: number, mode: string, to?: object}}
  */
 export function customFrom(color, scheme, more) {
   if (color && typeof color === "object" && color.mode === scheme) {
-    return { ...color };
+    return color.to ? { ...color, to: { ...color.to } } : { ...color };
   }
-  const [L, C, h] = toOklch(windowTint(color, scheme, more));
-  const hue = C < 0.004 && color && typeof color === "object" ? color.h : h;
-  return {
-    h: round(hue % 360, 1),
-    c: round(C, 3),
-    l: round(L, 3),
-    mode: scheme,
+  const [start, end] = windowTints(color, scheme, more);
+  const lch = (rgb, from) => {
+    const [L, C, h] = toOklch(rgb);
+    const hue = C < 0.004 && from ? from.h : h;
+    return { h: round(hue % 360, 1) % 360, c: round(C, 3), l: round(L, 3) };
   };
+  const object = color && typeof color === "object" ? color : null;
+  const custom = { ...lch(start, object), mode: scheme };
+  if (!end) {
+    return custom;
+  }
+  const faded = { ...custom, to: lch(end, object.to) };
+  return object.a === undefined ? faded : { ...faded, a: object.a };
 }
 
 /**
@@ -2014,4 +2372,10 @@ export const SvalColor = Object.freeze({
   windowLook,
   windowProperties,
   windowTint,
+  windowTints,
+  bandOf,
+  turnedOnly,
+  workspaceEnd,
+  endInBand,
+  fadeOf,
 });

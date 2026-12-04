@@ -165,19 +165,35 @@
 
 /* A Workspace's colour (`data-sval-tint`, written by
    `SvalHomeWorkspaceChild`) is a wash over the night sky, whatever the
-   theme (`workspace.js`): the colour the window shows, rising from the
-   bottom of the page like a glow on the horizon, with a faint band along
-   the top where the page meets the frame, and clear round the mark and the
-   search field, so the sky shows through. `SvalColor` sets how strong the
-   wash is, weaker for a light colour, so the page's light text reads on it,
-   and solves that text (the `--h-` members). */
+   theme (`workspace.js`): the colour the window shows, or its gradient,
+   rising from the bottom of the page like a glow on the horizon, with a
+   faint band along the top where the page meets the frame, and clear round
+   the mark and the search field, so the sky shows through. `SvalColor` sets
+   how strong the wash is (`--h-wash`), weaker for a light colour, so the
+   page's light text reads on it, and solves that text (the `--h-`
+   members). The wash is a layer of its own, under the starfield, shaped by
+   its mask. */
 :root[data-sval-tint]:not(.private) {
-  --home-field:
-    linear-gradient(180deg, var(--h-wash-mid) 0%, transparent 20%),
-    radial-gradient(150% 90% at 50% 100%, var(--h-wash-edge) 0%, var(--h-wash-mid) 55%, transparent 100%), var(--grad-night);
+  --home-field: var(--grad-night);
   --text-body: var(--h-body);
   --text-muted: var(--h-muted);
   --home-ink-muted: var(--h-muted);
+}
+
+:root[data-sval-tint]:not(.private)::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -2;
+  background: var(--h-wash);
+  mask:
+    linear-gradient(180deg, rgb(0 0 0 / 0.45) 0%, transparent 20%), radial-gradient(150% 90% at 50% 100%, black 0%, rgb(0 0 0 / 0.45) 55%, transparent 100%);
+  pointer-events: none;
+}
+
+/* Where a window's gradient runs to (`SvalColor.fadeOf`). */
+:root:dir(rtl) {
+  --sval-inline-end: left;
 }
 
 /* The suggestions' card (search, below) is on the surface the Launcher's
@@ -1214,7 +1230,8 @@ main {
    the hint below the search field, so it can be stronger than the wash the
    text is solved on, and a light colour shows. */
 :root[data-sval-tint]:not(.private) .moon-glow {
-  background: radial-gradient(closest-side, rgb(from var(--h-glow) r g b / 0.6) 0%, rgb(from var(--h-glow) r g b / 0.28) 45%, transparent 100%);
+  background: var(--h-glow);
+  mask: radial-gradient(closest-side, rgb(0 0 0 / 0.6) 0%, rgb(0 0 0 / 0.28) 45%, transparent 100%);
   mix-blend-mode: normal;
 }
 

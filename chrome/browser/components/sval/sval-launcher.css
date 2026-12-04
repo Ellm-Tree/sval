@@ -87,6 +87,7 @@
     border: 1px solid var(--sval-launcher-card-border);
     border-radius: 20px;
     background-color: var(--sval-launcher-card-bg);
+    background-image: var(--sval-popup-image, none);
     box-shadow: var(--sval-launcher-card-shadow);
     overflow: clip;
     animation: sval-launcher-fade 120ms linear;
@@ -113,6 +114,7 @@
   border: 1px solid var(--sval-launcher-card-border) !important;
   border-radius: 24px;
   background-color: var(--sval-launcher-card-bg) !important;
+  background-image: var(--sval-popup-image, none) !important;
   box-shadow: var(--sval-launcher-card-shadow);
   overflow: clip;
   transform-origin: top center;

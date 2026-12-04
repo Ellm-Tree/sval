@@ -1345,3 +1345,380 @@ add_task(async function a_groups_dialog_stays_inside_a_small_window() {
   cancel.click();
   await within(closed, 10_000, "the dialog closing");
 });
+
+/**
+ * A Workspace's custom colour takes an end as a group's does: Gradient
+ * stands over Shade beside the wheel, with Transparency where it was, and
+ * an added end takes a hue round the wheel from the start's in the
+ * start's band. The window wears the fade at once, its text keeps one
+ * side however End's Shade moves, and Save keeps the end, which Remove
+ * takes away.
+ */
+add_task(async function a_workspaces_colour_runs_to_an_end() {
+  const { engine, ids } = await withFreshPanel();
+  const next = endHue.next;
+  endHue.next = () => 0.5;
+  atTaskEnd(() => {
+    endHue.next = next;
+  });
+  const { doc, closed } = await openEdit(ids.workspace);
+  const view = doc.defaultView;
+  const { scheme, more } = appearanceOf(view);
+  clickSwatch(doc, "custom");
+  const root = document.documentElement;
+  const wells = doc.querySelector(".sval-cp-well-group");
+  const label = doc.getElementById(wells.getAttribute("aria-labelledby"));
+  const shade = sliderNamed(doc, "Shade");
+  const box = el => el.getBoundingClientRect();
+  const wheel = box(doc.querySelector(".sval-cp-wheel"));
+  const segments = box(doc.querySelector(".sval-cp-segments"));
+  Assert.ok(BrowserTestUtils.isVisible(label), "Gradient is labelled");
+  Assert.greaterOrEqual(segments.left, wheel.right, "beside the wheel");
+  Assert.lessOrEqual(segments.bottom, box(shade).top, "over Shade");
+  Assert.less(Math.abs(segments.width - box(shade).width), 2, "as wide");
+  const transparency = sliderNamed(doc, "Transparency");
+  if (BrowserTestUtils.isVisible(transparency)) {
+    Assert.greaterOrEqual(
+      box(transparency).top,
+      box(shade).bottom,
+      "Transparency stays under Shade"
+    );
+  }
+  Assert.ok(!root.hasAttribute("data-sval-fade"), "one colour, no fade");
+
+  doc.querySelector(".sval-cp-add-end").click();
+  const color = SvalPanel.windowColor;
+  Assert.ok(color.to, "the window wears a colour with an end");
+  const end = doc.querySelector('.sval-cp-well[data-well="end"]');
+  Assert.equal(end.getAttribute("aria-checked"), "true", "End is edited");
+  const gap = Math.abs(((color.to.h - color.h + 540) % 360) - 180);
+  Assert.greaterOrEqual(gap, 59.9, "at a hue round the wheel from Start's");
+  Assert.equal(
+    SvalColor.bandOf(color.to, more),
+    SvalColor.bandOf(color, more),
+    "in the start's band"
+  );
+  await TestUtils.waitForCondition(
+    () => root.hasAttribute("data-sval-fade"),
+    "the window fades"
+  );
+  Assert.ok(
+    getComputedStyle(root).backgroundImage.includes("linear-gradient"),
+    "the root wears the gradient across the window"
+  );
+  const side = root.getAttribute("data-sval-ink");
+  shade.focus();
+  for (const key of ["KEY_Home", "KEY_End"]) {
+    EventUtils.synthesizeKey(key, {}, view);
+    const now = SvalPanel.windowColor;
+    Assert.equal(
+      SvalColor.bandOf(now.to, more),
+      SvalColor.bandOf(now, more),
+      `${key}: End's Shade stays in the start's band`
+    );
+    Assert.equal(
+      root.getAttribute("data-sval-ink"),
+      side,
+      `${key}: the window's text keeps its side`
+    );
+  }
+  Assert.equal(SvalPanel.windowColor.mode, scheme, "picked in this appearance");
+
+  doc.querySelector(".sval-nw-create").click();
+  await within(closed, 10_000, "the dialog closing");
+  const stored = (await storedAppearance(engine, ids.workspace)).color;
+  Assert.ok(stored.to, "Save keeps the end");
+  Assert.deepEqual(
+    SvalColor.colorOf(stored, "workspace"),
+    stored,
+    "as a colour this build draws"
+  );
+
+  const again = await openEdit(ids.workspace);
+  again.doc.querySelector(".sval-cp-remove-end").click();
+  Assert.ok(!SvalPanel.windowColor.to, "Remove takes the end away");
+  await TestUtils.waitForCondition(
+    () => !root.hasAttribute("data-sval-fade"),
+    "the window wears one colour"
+  );
+  again.doc.querySelector(".sval-nw-create").click();
+  await within(again.closed, 10_000, "the dialog closing");
+  Assert.ok(
+    !(await storedAppearance(engine, ids.workspace)).color.to,
+    "and Save stores it without"
+  );
+});
+
+/** @returns {Promise<object>} the panel with a Workspace that fades. */
+function fadingWorkspace() {
+  return withFreshPanel({
+    before: ({ engine, ids }) =>
+      engine.mutate({
+        kind: "setAppearance",
+        id: ids.workspace,
+        color: {
+          h: 262,
+          c: 0.12,
+          l: 0.3,
+          mode: "dark",
+          to: { h: 82, c: 0.062, l: 0.3 },
+        },
+        emoji: null,
+        now: Date.now(),
+      }),
+  });
+}
+
+/**
+ * A fading Workspace's window draws one gradient across the whole of it,
+ * from the top of the toolbar's start to the bottom of the window's end,
+ * and its dialogs wear the gradient too.
+ */
+add_task(async function a_fading_window_and_its_dialog_wear_the_fade() {
+  const { ids } = await fadingWorkspace();
+  const root = document.documentElement;
+  await TestUtils.waitForCondition(
+    () => root.hasAttribute("data-sval-fade"),
+    "the window fades"
+  );
+  const toolbox = document
+    .getElementById("navigator-toolbox")
+    .getBoundingClientRect();
+  const first = pixelAt(toolbox.left + 4, toolbox.top + 4);
+  const last = pixelAt(window.innerWidth - 4, window.innerHeight - 4);
+  Assert.greater(apart(first, last), 30, `corner to corner: ${first}, ${last}`);
+  const { doc, closed } = await openEdit(ids.workspace);
+  const frame = doc.defaultView.frameElement.closest(".dialogBox");
+  const painted = [
+    doc.defaultView.getComputedStyle(doc.body).backgroundImage,
+    frame.style.backgroundImage,
+  ];
+  Assert.ok(
+    painted.some(image => image.includes("in oklab")),
+    `the dialog wears the gradient: ${painted}`
+  );
+  // The ring turns the window's gradient as it turns.
+  clickSwatch(doc, "custom");
+  const ring = doc.querySelector(".sval-cp-ring");
+  Assert.ok(BrowserTestUtils.isVisible(ring), "a fading colour has the ring");
+  ring.focus();
+  EventUtils.synthesizeKey("KEY_ArrowUp", {}, doc.defaultView);
+  const { a } = SvalPanel.windowColor;
+  Assert.equal(String(a), ring.getAttribute("aria-valuenow"), "it turns");
+  Assert.ok(
+    root.style
+      .getPropertyValue("--sval-tint-image")
+      .includes(`${(a + 180) % 360}deg`),
+    "and so does the window"
+  );
+
+  // A drag lays only the turned gradient while it goes on, and its end
+  // paints in full: the two show the same window and card.
+  const win = doc.defaultView;
+  const box = ring.getBoundingClientRect();
+  const point = deg => [
+    box.width / 2 + 66 * Math.sin((deg * Math.PI) / 180),
+    box.height / 2 - 66 * Math.cos((deg * Math.PI) / 180),
+  ];
+  const shown = () => ({
+    window: getComputedStyle(root).backgroundImage,
+    windowColor: getComputedStyle(root).backgroundColor,
+    card: win.getComputedStyle(doc.body).backgroundImage,
+    box: getComputedStyle(frame).backgroundImage,
+    ink: getComputedStyle(root).getPropertyValue("--toolbar-text-color"),
+    // The card's own colours, which the ring's track is drawn in.
+    track: win.getComputedStyle(ring, "::before").borderTopColor,
+    cardText: win.getComputedStyle(doc.body).color,
+  });
+  const before = shown().track;
+  AccessibilityUtils.setEnv({ actionCountRule: false });
+  EventUtils.synthesizeMouse(ring, ...point(10), { type: "mousedown" }, win);
+  EventUtils.synthesizeMouse(ring, ...point(120), { type: "mousemove" }, win);
+  await within(
+    TestUtils.waitForCondition(
+      () => SvalPanel.windowColor.a === 120,
+      "the drag drawn"
+    ),
+    10_000,
+    "the drag drawn"
+  );
+  const during = shown();
+  Assert.ok(during.window.includes("300deg"), "the window turns as it goes");
+  Assert.equal(during.track, before, "the ring keeps its track as it turns");
+  EventUtils.synthesizeMouse(ring, ...point(120), { type: "mouseup" }, win);
+  AccessibilityUtils.resetEnv();
+  Assert.equal(SvalPanel.windowColor.a, 120, "the drag ends where it was");
+  Assert.equal(
+    root.style.getPropertyValue("background-image"),
+    "",
+    "its end paints in full"
+  );
+  Assert.deepEqual(shown(), during, "the same as the drag showed");
+
+  doc.querySelector(".sval-nw-cancel").click();
+  await within(closed, 10_000, "the dialog closing");
+});
+
+/**
+ * In a small window a Workspace's dialog, Gradient included, stays inside
+ * the window, and what does not fit scrolls.
+ */
+add_task(async function a_workspaces_dialog_stays_inside_a_small_window() {
+  const { ids } = await withFreshPanel();
+  const { outerWidth, outerHeight } = window;
+  atTaskEnd(async () => {
+    const back = BrowserTestUtils.waitForEvent(window, "resize");
+    window.resizeTo(outerWidth, outerHeight);
+    await within(back, 10_000, "the window growing back");
+  });
+  const resized = BrowserTestUtils.waitForEvent(window, "resize");
+  window.resizeTo(900, 420);
+  await within(resized, 10_000, "the window shrinking");
+  const { doc, closed } = await openEdit(ids.workspace);
+  clickSwatch(doc, "custom");
+  doc.querySelector(".sval-cp-add-end").click();
+  const box = doc.defaultView.frameElement.closest(".dialogBox");
+  const rect = () => box.getBoundingClientRect();
+  await TestUtils.waitForCondition(() => {
+    const r = rect();
+    return r.bottom <= window.innerHeight + 1 && r.top >= -1;
+  }, "the dialog lies inside the window");
+  Assert.lessOrEqual(rect().right, window.innerWidth + 1, "inside its width");
+  Assert.greaterOrEqual(rect().left, -1, "on both sides");
+  const page = doc.scrollingElement;
+  page.scrollTop = page.scrollHeight;
+  const cancel = doc.querySelector(".sval-nw-cancel");
+  Assert.lessOrEqual(
+    cancel.getBoundingClientRect().bottom,
+    page.clientHeight + 1,
+    "its last control scrolls into the frame"
+  );
+  cancel.click();
+  await within(closed, 10_000, "the dialog closing");
+});
+
+/**
+ * While the colour has an end, a ring round the wheel turns the gradient:
+ * its knob is where the gradient starts, a drag turns it with the pointer,
+ * the arrow keys turn it by 15° and with Shift by 1°, and the group's
+ * block and the window follow as it turns. The wheel shrinks inside the
+ * ring, so the two keep the wheel's room, and Save keeps the angle.
+ */
+add_task(async function the_ring_turns_the_gradient() {
+  const { engine, ids } = await withFreshPanel();
+  const { doc, closed } = await openEdit(ids.groupA);
+  const win = doc.defaultView;
+  clickSwatch(doc, "custom");
+  const ring = doc.querySelector(".sval-cp-ring");
+  const wheel = doc.querySelector(".sval-cp-wheel");
+  const dial = doc.querySelector(".sval-cp-dial");
+  const size = el => el.getBoundingClientRect();
+  const room = size(dial);
+  Assert.ok(!BrowserTestUtils.isVisible(ring), "no ring without an end");
+  Assert.less(Math.abs(size(wheel).width - room.width), 2, "the wheel fills");
+
+  doc.querySelector(".sval-cp-add-end").click();
+  Assert.ok(BrowserTestUtils.isVisible(ring), "an end brings the ring");
+  Assert.less(size(wheel).width, room.width - 20, "the wheel shrinks in it");
+  Assert.less(Math.abs(size(dial).width - room.width), 2, "in the same room");
+  Assert.less(Math.abs(size(dial).height - room.height), 2, "both ways");
+
+  // The group's block in the sample, which a group's edit tries each
+  // colour on.
+  const sample = doc.querySelector(".sval-cp-sample .sval-row");
+  const fill = () => sample.style.getPropertyValue("--sval-accent-fill");
+  ring.focus();
+  const start = Number(ring.getAttribute("aria-valuenow"));
+  EventUtils.synthesizeKey("KEY_ArrowRight", {}, win);
+  let a = (start + 15) % 360;
+  Assert.equal(ring.getAttribute("aria-valuenow"), String(a), "Right: 15°");
+  Assert.ok(
+    fill().includes(`${(a + 180) % 360}deg`),
+    "the group's block turns with it"
+  );
+  EventUtils.synthesizeKey("KEY_ArrowLeft", { shiftKey: true }, win);
+  a = (a + 359) % 360;
+  Assert.equal(ring.getAttribute("aria-valuenow"), String(a), "Shift: 1°");
+
+  // A slider has no accessible action: the keyboard is its accessible way
+  // in, and the pointer drag is checked here.
+  AccessibilityUtils.setEnv({ actionCountRule: false });
+  const box = size(ring);
+  EventUtils.synthesizeMouse(
+    ring,
+    box.width - 4,
+    box.height / 2,
+    { type: "mousedown" },
+    win
+  );
+  Assert.equal(ring.getAttribute("aria-valuenow"), "90", "a press turns it");
+  const knob = ring.querySelector(".sval-cp-ring-knob");
+  // The knob's turn, from its transform's matrix.
+  const turn = () => {
+    const [cos, sin] = win
+      .getComputedStyle(knob)
+      .transform.match(/-?[\d.e-]+/g)
+      .map(Number);
+    return Math.round(((Math.atan2(sin, cos) * 180) / Math.PI + 360) % 360);
+  };
+  Assert.equal(turn(), 270, "its arrow points from 90° to the centre");
+  const pressAt = deg =>
+    EventUtils.synthesizeMouse(
+      ring,
+      box.width / 2 + 66 * Math.sin((deg * Math.PI) / 180),
+      box.height / 2 - 66 * Math.cos((deg * Math.PI) / 180),
+      { type: "mousedown" },
+      win
+    );
+  pressAt(42);
+  Assert.equal(ring.getAttribute("aria-valuenow"), "45", "near 45° snaps");
+  Assert.equal(turn(), 225, "and the arrow turns with the knob");
+  EventUtils.synthesizeMouse(ring, 0, 0, { type: "mouseup" }, win);
+  pressAt(37);
+  Assert.equal(ring.getAttribute("aria-valuenow"), "37", "further off stays");
+  EventUtils.synthesizeMouse(ring, 0, 0, { type: "mouseup" }, win);
+  pressAt(0);
+  EventUtils.synthesizeMouse(ring, 0, 0, { type: "mouseup" }, win);
+  EventUtils.synthesizeMouse(
+    ring,
+    box.width - 4,
+    box.height / 2,
+    { type: "mousedown" },
+    win
+  );
+  EventUtils.synthesizeMouse(
+    ring,
+    box.width / 2,
+    box.height + 40,
+    { type: "mousemove" },
+    win
+  );
+  await within(
+    TestUtils.waitForCondition(
+      () => ring.getAttribute("aria-valuenow") === "180",
+      "the drag drawn"
+    ),
+    10_000,
+    "the drag drawn"
+  );
+  Assert.ok(fill().includes("0deg"), "live, wherever the pointer goes");
+  EventUtils.synthesizeMouse(
+    ring,
+    box.width / 2,
+    box.height + 40,
+    { type: "mouseup" },
+    win
+  );
+  AccessibilityUtils.resetEnv();
+  doc.querySelector(".sval-nw-create").click();
+  await within(closed, 10_000, "the dialog closing");
+  const stored = (await storedAppearance(engine, ids.groupA)).color;
+  Assert.equal(stored.a, 180, "Save keeps the angle");
+
+  const again = await openEdit(ids.groupA);
+  again.doc.querySelector(".sval-cp-remove-end").click();
+  again.doc.querySelector(".sval-nw-create").click();
+  await within(again.closed, 10_000, "the dialog closing");
+  const plain = (await storedAppearance(engine, ids.groupA)).color;
+  Assert.ok(!("a" in plain), "removing the end drops the angle");
+});

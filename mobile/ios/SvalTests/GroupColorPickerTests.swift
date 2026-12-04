@@ -75,4 +75,37 @@ final class GroupColorPickerTests: XCTestCase {
         XCTAssertEqual(startEdited.to, end)
         XCTAssertEqual(ColorSection.end(.end, of: start), start, "End is Start's until there is one")
     }
+
+    /// Gradient Angle lands on each 45° from within 4° and on whole degrees
+    /// elsewhere, as the desktop's ring does.
+    func testTheAngleSnapsAsTheRingDoes() {
+        XCTAssertEqual(ColorSection.snap(42).angle, 45)
+        XCTAssertEqual(ColorSection.snap(42).snap, 45, "a snap ticks")
+        XCTAssertEqual(ColorSection.snap(49).angle, 45)
+        XCTAssertEqual(ColorSection.snap(37).angle, 37)
+        XCTAssertNil(ColorSection.snap(37).snap, "elsewhere no tick")
+        XCTAssertEqual(ColorSection.snap(120.4).angle, 120)
+        XCTAssertEqual(ColorSection.snap(357).angle, 0, "near the top lands on 0°")
+        XCTAssertEqual(ColorSection.snap(0).angle, 0)
+    }
+
+    /// A turned gradient stores its angle as a whole number beside its
+    /// end, and Remove End Color drops it.
+    func testTheAngleIsStoredAndDroppedWithTheEnd() throws {
+        let faded = ColorSection.turning(ColorSection.addingEnd(to: start, draw: 0.5), to: 200)
+        XCTAssertEqual(try stored(faded)["a"] as? Int, 200)
+        XCTAssertEqual(Set(try stored(faded).keys), ["h", "c", "l", "to", "a"])
+        let plain = ColorSection.removingEnd(from: faded)
+        XCTAssertNil(plain.a)
+        XCTAssertEqual(Set(try stored(plain).keys), ["h", "c", "l"])
+    }
+
+    /// With no angle stored, Gradient Angle shows where the corner-to-corner
+    /// drawing starts: the top of the leading edge.
+    func testWithNoAngleTheSliderShowsTheCorner() {
+        let faded = ColorSection.addingEnd(to: start, draw: 0.5)
+        XCTAssertEqual(ColorSection.angle(of: faded, rightToLeft: false), 315)
+        XCTAssertEqual(ColorSection.angle(of: faded, rightToLeft: true), 45)
+        XCTAssertEqual(ColorSection.angle(of: ColorSection.turning(faded, to: 90), rightToLeft: true), 90)
+    }
 }

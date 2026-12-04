@@ -25,13 +25,18 @@ what lies behind.
 ## Decision
 
 A Workspace colour is one of Sval's presets, or a custom colour: an OKLCH
-hue, chroma and lightness, and the appearance it was picked in. With either
-comes a transparency. A group's preset is drawn as a block a step off its
+hue, chroma and lightness, and the appearance it was picked in. A
+Workspace's custom colour may carry a second colour, which the whole window
+fades to as one gradient, laid as a group's is. With either comes a
+transparency. A group's preset is drawn as a block a step off its
 window's colour. A group's custom colour is an OKLCH hue, chroma and
 lightness of the group's own, so the block looks the same on every window
 and in both appearances. The custom colour may carry a second colour,
 which the block fades to in one gradient from the top corner where a line
-starts to the bottom corner where a line ends. A group has no backdrop of
+starts to the bottom corner where a line ends, or, once the person turns
+it, from the side its angle points to across to the opposite side. The
+angle is a whole number of degrees, clockwise from up, from the centre to
+where the gradient starts. A group has no backdrop of
 its own to see through. All of it is held in the appearance group and
 syncs.
 
@@ -70,7 +75,22 @@ which of the group's two colours the wheel and Shade edit. An added End
 takes a random hue at least 60° round the wheel from Start's, at Start's
 lightness and chroma, so the block fades into a colour of its own at
 once. A grey Start, under 0.04 chroma, gives End 0.12, since a grey looks
-the same at every hue. A group's dialog keeps the window's look, so a sample above the swatches draws the
+the same at every hue. A Workspace's custom colour has the same Gradient
+over Shade, with Transparency under them. Its End's Shade offers only the
+band Start is in, deep or pale, so one side of text serves the whole
+window, and an added End takes the nearest lightness in that band. When
+Start's Shade crosses to the other band, End follows it there. The window
+retints as either end moves, so a Workspace has no sample. While a colour
+has an End, a dashed ring round the wheel turns its gradient: a knob on
+the ring marks where the gradient starts, its arrow pointing at the
+centre, the way the gradient runs. Dragging it turns the gradient through
+the whole circle as the window and the sample follow, and lands on each
+45° marked on the ring from within 4° of it. The arrow keys turn it 15° at
+a time, 1° with Shift. While it turns, only the gradient is laid again,
+since the angle changes no other colour, and its end draws everything
+once. The wheel shrinks inside the ring, a little apart from it, so the
+two keep the wheel's room. Every place along a gradient lies
+between its ends at any angle, so the angle changes no text colour. A group's dialog keeps the window's look, so a sample above the swatches draws the
 group's header and one tab, straight on the card, as the panel does for
 every colour choice.
 
@@ -87,12 +107,28 @@ where text meets the body target. A group inside a custom group steps
 from the outer block's lightness, taking the outer block as a dark window
 when the block's text is light and a light window when the text is dark.
 
+**A Workspace's gradient.** The window's text keeps the side Start gives,
+and every ink on the window, body, muted, lines and the raised targets, is
+solved over every colour the fade shows: five places along it in OKLab, as
+a group's block is measured, each as the window shows it at its
+transparency. No part of a Workspace is backed. The root draws the one
+gradient across the toolbar, the Workspace panel, the sidebars and the
+margin round the page, solid or at the window's share over the material.
+Everything else that wears the window's colour wears the gradient across
+its own box: dialogs, solid and frosted, menus and popovers a surface step
+off it, Quick Peek, the Launcher's and Ctrl+Tab's cards and Workspace
+chips, and the home page's wash and glow. What only one colour can show,
+such as a ring or a selected row, takes the fade's middle, and a group's
+block steps off the middle's lightness.
+
 **Light and dark.** A preset carries a colour for each appearance. A custom
 colour that suits the appearance it was picked in (a dark surface in dark,
 a light one in light) has a counterpart in the other with its hue: deep in
 dark, and in light the most colourful light surface dark text reads on. A
 custom colour picked against its appearance, such as a vivid orange in
-light, is the same in both.
+light, is the same in both. Each end of a Workspace's gradient takes its
+counterpart so, and End then moves its lightness as little as Start's
+text needs, there and under the raised targets.
 
 **Transparency** is how much of what is behind the window shows,
 everywhere round the page, on macOS, on Windows 11 and on Linux where the

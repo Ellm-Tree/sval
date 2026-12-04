@@ -135,7 +135,8 @@ function expectedFill(look) {
       .trim()
   );
   return rgba(
-    SvalColor.fillOver(look.accentParts, {
+    // One colour, so one accent.
+    SvalColor.fillOver(look.accentParts[0], {
       rgb: [r / 255, g / 255, b / 255],
       alpha: a,
     })

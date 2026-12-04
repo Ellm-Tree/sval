@@ -100,6 +100,7 @@ menupopup:not([sval-stem]) {
   :root[data-sval-translucent] menupopup:not([customoptionstyling], #sval-menu-weight) {
     --panel-background-color: var(--sval-tint-accent);
     --sval-menu-bg: var(--sval-tint-accent);
+    --sval-popup-image: var(--sval-tint-accent-image, none);
     --sval-stem-edge: transparent;
     --sval-stem-box-shadow: none;
     --panel-box-shadow: none;
@@ -222,6 +223,7 @@ menupopup:not([sval-stem]) {
     padding: var(--sval-menu-padding);
     color: var(--sval-menu-text);
     background: var(--sval-menu-surface);
+    background-image: var(--sval-popup-image, none);
     border-radius: var(--sval-menu-radius);
     border: 1px solid var(--sval-menu-border);
     width: auto;

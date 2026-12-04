@@ -256,7 +256,7 @@ struct SplitStage: View {
         .padding(.horizontal, sideways ? 0 : 4)
         .padding(.top, sideways ? 8 : 2)
         .padding(.bottom, sideways ? 8 : 5)
-        .background(theme.sheet)
+        .background(theme.ground)
     }
 
     /// A slot's pane. While the tray slides the focused pane, the pane
@@ -523,7 +523,7 @@ struct PickPage: View {
             .padding(16)
         }
         .foregroundStyle(theme.text)
-        .background(theme.sheet)
+        .background(theme.ground)
     }
 
     /// The Workspace's tabs in tree order that sit in no split.

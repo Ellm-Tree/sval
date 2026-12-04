@@ -115,7 +115,7 @@ struct LookEditor: View {
 
     private var look: Look {
         let s = sheet
-        return Look(ground: Color(hex: s.sheet), title: Color(hex: s.title), ink: Color(hex: s.cellText),
+        return Look(ground: Color(hex: s.sheet), stops: s.stops, angle: s.angle, title: Color(hex: s.title), ink: Color(hex: s.cellText),
                     muted: Color(hex: s.footer), field: Color(hex: s.cell), ring: Color(hex: s.ring),
                     danger: Color(hex: s.danger), cancelInk: Color(hex: s.cancelInk),
                     scheme: s.darkInk ? .light : .dark)
@@ -182,7 +182,13 @@ struct LookEditor: View {
         .preferredColorScheme(look.scheme)
         // The sheet takes the colour picked, so the Workspace or group
         // previews as it will look, as the desktop's dialog does.
-        .presentationBackground(look.ground)
+        .presentationBackground {
+            if look.stops.count > 1 {
+                BlockFill(stops: look.stops, group: nil, angle: look.angle)
+            } else {
+                look.ground
+            }
+        }
         .presentationCornerRadius(Radius.sheet)
         .presentationDetents([.medium, .large])
         .animation(Motion.disclose, value: color)
@@ -221,7 +227,12 @@ struct LookEditor: View {
     }
 
     private struct Look {
-        let ground: Color, title: Color, ink: Color, muted: Color, field: Color, ring: Color, danger: Color
+        let ground: Color
+        /// Every colour the sheet shows: `ground`, or a Workspace's gradient.
+        let stops: [UInt32]
+        /// The angle the gradient starts from, or nil for corner to corner.
+        let angle: Int?
+        let title: Color, ink: Color, muted: Color, field: Color, ring: Color, danger: Color
         let cancelInk: Color
         let scheme: ColorScheme
     }

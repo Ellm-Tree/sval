@@ -209,7 +209,7 @@ struct FrontCard: View {
             if let last = place.blocks.last, let own = DesktopColor.ownBlock(last.tint.rawValue) {
                 // A block of its own lightness: the selected fill, laid on
                 // the group's whole block as the panel's selected row is.
-                BlockFill(stops: own.selected, group: last.group)
+                BlockFill(stops: own.selected, group: last.group, angle: own.angle)
                     .clipShape(RoundedRectangle(cornerRadius: WorkspaceSheet.cardCorner))
                     .padding(.leading, place.cardLeading)
                     .padding(.trailing, place.trailing)
@@ -601,7 +601,7 @@ final class ListBox: UICollectionReusableView {
                 piece.paint(GroupBlock.fill(block.tint, dark: theme.dark, surface: theme.sheetLightness,
                                             blockDir: theme.blockDir),
                             group: owners.indices.contains(index) ? owners[index] : nil,
-                            alpha: block.dimmed ? ListMetrics.dimmed : 1)
+                            alpha: block.dimmed ? ListMetrics.dimmed : 1, angle: GroupBlock.angle(block.tint))
                 piece.layer.maskedCorners = block.corners
             }
         }
@@ -660,7 +660,7 @@ struct GroupPreview: View {
             if let tint = WorkspaceTint(rawValue: color) {
                 BlockFill(stops: GroupBlock.fill(tint, dark: theme.dark, surface: theme.sheetLightness,
                                                  blockDir: theme.blockDir),
-                          group: nil)
+                          group: nil, angle: GroupBlock.angle(tint))
                     .clipShape(RoundedRectangle(cornerRadius: WorkspaceSheet.cardCorner))
             }
         }

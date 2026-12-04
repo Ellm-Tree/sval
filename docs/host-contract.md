@@ -330,14 +330,19 @@ read-modify-write obligation `setContent` places on a host.
   (`SvalPanelModel.COLOR_TOKENS`).
 - on a workspace, a custom colour `{h, c, l, mode}`: OKLCH hue `0 <= h <
   360`, chroma `0 <= c <= 0.4`, lightness `0 <= l <= 1`, and `mode`, `"dark"`
-  or `"light"`, the appearance it was picked in.
+  or `"light"`, the appearance it was picked in; or `{h, c, l, mode, to}`,
+  where `to` is a second `{h, c, l}` the window runs to.
 - on a group, a custom colour `{h, c}`, in the same ranges, to which the
   window gives a lightness; `{h, c, l}`, with a lightness of its own; or
   `{h, c, l, to}`, where `to` is a second `{h, c, l}` the group's block runs
   to.
+- a custom colour with a `to` may also carry `a`, a whole number from 0 to
+  359: the direction, clockwise from up, from the centre to where its
+  gradient starts. Without it the gradient runs from the top corner where a
+  line starts to the bottom corner where a line ends.
 
 A custom colour has exactly those keys. Its numbers are stored as decimals
-(`200` is stored as `200.0`). `transparency` is a number from 0 to 1, taken
+(`200` is stored as `200.0`), but for `a`, which is stored whole. `transparency` is a number from 0 to 1, taken
 only on a workspace. Anything else is refused with
 `bad_color`. `null` (clearing the colour) is always accepted. This validation
 is why an invalid colour never reaches the synced document: it would be a

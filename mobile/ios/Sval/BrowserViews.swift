@@ -526,7 +526,7 @@ struct BrowserView: View {
         .padding(.vertical, NoticePage.ends)
         .frame(maxWidth: NoticePage.width)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(theme.sheet)
+        .background(theme.ground)
     }
 
     // MARK: Swiping between Workspaces
@@ -770,7 +770,7 @@ private struct SwipingPage: ViewModifier {
             .overlay {
                 if let target = session.target(in: model), !reduceMotion {
                     IncomingPage(page: model.browser.swipePage(of: target.id))
-                        .background(Theme(scheme, tint: model.tint(of: target)).sheet)
+                        .background(Theme(scheme, tint: model.tint(of: target)).ground)
                         .ignoresSafeArea(.container, edges: .bottom)
                         .offset(x: session.offset < 0 ? width : -width)
                 }

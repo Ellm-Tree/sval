@@ -68,15 +68,15 @@ function lookOf(tab) {
   return SpecialPowers.spawn(tab.linkedBrowser, [], () => {
     const doc = content.document;
     const root = doc.documentElement;
-    const style = content.getComputedStyle(root);
     const glow = doc.querySelector(".mark > .moon-glow");
     return {
       workspace: root.getAttribute("data-sval-workspace"),
       tint: root.getAttribute("data-sval-tint"),
       edge: root.style.getPropertyValue("--g-tint").trim(),
-      wash: root.style.getPropertyValue("--h-wash-edge").trim(),
+      wash: root.style.getPropertyValue("--h-wash").trim(),
       glowColor: root.style.getPropertyValue("--h-glow").trim(),
-      field: style.backgroundImage,
+      // The wash is a layer of its own over the sky.
+      field: content.getComputedStyle(root, "::after").backgroundImage,
       light: root.classList.contains("light"),
       glow: glow && content.getComputedStyle(glow).backgroundImage,
       muted: content.getComputedStyle(doc.querySelector(".fav-switch")).color,
@@ -140,17 +140,13 @@ add_task(async function a_home_tab_wears_its_workspaces_colour() {
     );
     Assert.notEqual(look.field, untinted.field, `a field in ${token}`);
     const { home } = SvalPanel.windowLookOf(token);
-    Assert.deepEqual(
-      painted(look.wash),
-      painted(home.edge),
+    Assert.equal(
+      look.wash,
+      home.wash,
       `${token} washes the sky as strongly as its text allows`
     );
     Assert.ok(!look.light, `under ${token} the sky stays dark`);
-    Assert.deepEqual(
-      painted(look.glowColor),
-      painted(home.glow),
-      `the mark glows in ${token}`
-    );
+    Assert.equal(look.glowColor, home.glow, `the mark glows in ${token}`);
     Assert.notEqual(look.glow, untinted.glow, "in place of Sval's own glow");
     Assert.deepEqual(
       painted(look.muted),

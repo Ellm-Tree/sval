@@ -92,11 +92,17 @@ export function isFrosted(doc) {
  * @param {object} [options]
  * @param {number} [options.transparency] The Workspace's; the window's when
  *   absent.
+ * @param {boolean} [options.turning] Whether `color` is the colour painted
+ *   last turned to another angle while a drag on the ring goes on
+ *   (`SvalColor.turnedOnly`). An angle changes no colour solved for the
+ *   card, so only its gradient is laid, on the card's boxes themselves,
+ *   which leaves the style of the rest of the page as it is. The drag's end
+ *   paints in full, the same gradient included, and takes those away.
  */
 export function paintTint(
   doc,
   color = stateOf(doc).color,
-  { transparency = stateOf(doc).transparency } = {}
+  { transparency = stateOf(doc).transparency, turning = false } = {}
 ) {
   const state = stateOf(doc);
   const win = doc.defaultView;
@@ -111,7 +117,6 @@ export function paintTint(
     state.sheet = new win.CSSStyleSheet();
     doc.adoptedStyleSheets = [...doc.adoptedStyleSheets, state.sheet];
   }
-  state.sheet.replaceSync("");
   const scheme = win.matchMedia("(prefers-color-scheme: dark)").matches
     ? "dark"
     : "light";
@@ -124,6 +129,25 @@ export function paintTint(
       seeThrough: state.frosted ? "blur" : state.seeThrough,
     }
   );
+  const card = doc.querySelector("sval-dialog");
+  const box = win.frameElement?.closest(".dialogBox");
+  const cardBoxes = [root, doc.body, card].filter(Boolean);
+  if (turning && look?.fade) {
+    if (state.frostShown && box) {
+      box.style.backgroundImage = frostImage(look, box);
+    } else {
+      for (const el of cardBoxes) {
+        el.style.backgroundImage = look.fill;
+      }
+    }
+    return;
+  }
+  // The sheet holds every colour the card's text and lines are drawn in,
+  // so it is emptied only when it is filled again: a turn keeps it.
+  state.sheet.replaceSync("");
+  for (const el of cardBoxes) {
+    el.style.removeProperty("background-image");
+  }
   if (look) {
     const properties = Object.entries(
       lazy.SvalColor.windowProperties(look)
@@ -137,7 +161,6 @@ export function paintTint(
     root.removeAttribute("data-sval-tint");
     root.removeAttribute("data-sval-ink");
   }
-  const box = win.frameElement?.closest(".dialogBox");
   if (!state.frosted || !box) {
     return;
   }
@@ -147,7 +170,6 @@ export function paintTint(
   const shown = (look?.transparency ?? 0) > 0;
   state.frostShown = shown;
   root.toggleAttribute("data-sval-frosted", shown);
-  const card = doc.querySelector("sval-dialog");
   card?.toggleAttribute("frosted", shown);
   box.style.backdropFilter = shown ? `blur(${FROST_BLUR}px)` : "none";
   // The fill is solved over the scrim under the box, so the card shows as
@@ -155,15 +177,30 @@ export function paintTint(
   // window drops its scrim while the Edit dialog tries a look on it, so the
   // box keeps the scrim under its fill (`--sval-frost-under`,
   // `sval-header.css`).
-  const fill = shown
-    ? lazy.SvalColor.fillOver(look.accentParts, scrimUnder(box))
-    : null;
-  box.style.backgroundImage = shown
-    ? `linear-gradient(${fill}, ${fill})`
-    : "none";
+  box.style.backgroundImage = shown ? frostImage(look, box) : "none";
   box.style.backgroundColor = shown
     ? "var(--sval-frost-under, transparent)"
     : win.getComputedStyle(card ?? root).backgroundColor;
+}
+
+/**
+ * What a frosted box lays over the scrim under it for `look`: a colour
+ * that runs to a second one fills the box with its gradient, each colour
+ * solved over the scrim alike; one colour is a gradient of two stops alike,
+ * so the fill is always an image over the scrim.
+ *
+ * @param {object} look `SvalColor.windowLook`'s.
+ * @param {Element} box
+ * @returns {string}
+ */
+function frostImage(look, box) {
+  const fills = look.accentParts.map(part =>
+    lazy.SvalColor.fillOver(part, scrimUnder(box))
+  );
+  return lazy.SvalColor.fadeOf(
+    fills.length > 1 ? fills : [fills[0], fills[0]],
+    look.angle
+  );
 }
 
 /**

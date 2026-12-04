@@ -65,10 +65,14 @@ do.
 - **Workspace and group colors.** Pick one of ten colors in a dark or light
   version, or tweak any of the colors on the color wheel to make your own. If you pick the version that
   matches your computer's light or dark appearance, the color switches when
-  your appearance does.
+  your appearance does. Pick a second color for a Workspace, and the whole
+  window fades between the two colors, along with the window's dialogs,
+  menus, and home page. On an iPhone, the Workspace sheet fades the same
+  way.
 - **Your own group colors.** Pick a group's color on the wheel and set how
   light the color is with Shade. You can also give the group a second color
-  to fade into from corner to corner. Sval makes the group's text light
+  to fade into, and turn the fade by dragging the dot on the ring round the
+  wheel. A Workspace's fade turns the same way. Sval makes the group's text light
   or dark to keep the text readable, and sets the text on a solid label
   when neither reads across the whole fade.
 - **See-through Workspaces.** Set a Workspace's Transparency to let your

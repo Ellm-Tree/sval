@@ -41,6 +41,7 @@
     border-radius: 12px;
     overflow: clip;
     background: var(--sval-window-color);
+    background-image: var(--sval-window-image, none);
     border: 1px solid light-dark(rgb(var(--sval-palette-wash-light) / 0.18), rgb(var(--sval-palette-wash-dark) / 0.16));
     box-shadow: var(--sval-popup-shadow);
     color: var(--toolbar-text-color);

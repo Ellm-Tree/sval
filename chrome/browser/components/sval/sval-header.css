@@ -213,6 +213,14 @@
     --sidebar-background-color: var(--sval-tint);
   }
 
+  /* A colour that runs to a second one: what stands for the window wears
+     its gradient over its own colour, a popup's a surface step off the
+     window's (`SvalColor.windowProperties`). */
+  :root[data-sval-tint][data-sval-fade] {
+    --sval-window-image: var(--sval-tint-image);
+    --sval-popup-image: var(--sval-tint-popup-image);
+  }
+
   /* A tinted window's popups and find bar take the scheme of its text with
    it, as the window does, its address pill and text the field `SvalColor`
    solves for the tint. Its button clusters are the wash `SvalColor` solves

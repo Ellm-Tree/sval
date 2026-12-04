@@ -4,6 +4,7 @@ description: Rename a Workspace, or give it another color or emoji.
 ---
 
 import Screenshot from "../../../../../components/Screenshot.astro";
+import Since from "../../../../../components/docs/Since.astro";
 
 A Workspace's name, color, and emoji show above your tabs and in the
 window's title. The color also tints the window and the home page.
@@ -33,6 +34,18 @@ at a glance.
   color**, the first circle in the second row. The color wheel sets the hue
   and how strong the color is, and **Shade** sets how light or dark the
   color is.
+
+<Since v="0.1.0-rc.12">
+
+- To make the window fade into a second color, select **End** under
+  **Gradient**, then change the second color with the color wheel and
+  **Shade**. Select **Start** or **End** to choose which color the wheel and
+  **Shade** change. **Shade** keeps the second color pale while the first is
+  pale and deep while the first is deep, so the window's text stays easy to
+  read across the whole fade. To change where the fade starts, drag the dot
+  on the ring round the wheel.
+
+</Since>
 
 - To let your desktop show through the window, see
   [Make a Workspace see-through](/docs/how-to/workspaces/make-a-workspace-see-through/).

@@ -133,6 +133,7 @@
 :root[data-inline] {
   color-scheme: dark;
   --sval-dialog-card: transparent;
+  --sval-dialog-card-image: none;
   --sval-dialog-text: #ffffff;
   --sval-dialog-body: var(--sval-palette-ink-300);
   --sval-dialog-muted: var(--sval-palette-ink-400);

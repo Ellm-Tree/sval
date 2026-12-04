@@ -2235,6 +2235,14 @@
    * and every popup stay opaque. The selector names both attributes to outweigh
    * the tinted window's own colours in `sval-header.css`.
    *
+   * A colour that runs to a second one (`data-sval-fade`) is drawn the
+   * same way on any window, so one gradient runs across the whole of it,
+   * the toolbar, the Workspace panel, the sidebars and the margin round the
+   * page: on a window that cannot see through the root wears it solid
+   * (`--sval-tint-fill`), over its middle colour, which keeps the window
+   * opaque (`nsLayoutUtils::GetFrameTransparency` reads the background
+   * colour alone).
+   *
    * macOS gives the root the system window's look, which Gecko draws in
    * place of the root's background and always takes as opaque
    * (`-moz-mac-window` in `global.css`, `ComputeSingleCanvasBackground`), so
@@ -2243,7 +2251,7 @@
    * Linux's `browser.css`), which draws nothing on Wayland and outweighs
    * this rule, so the root drops it under a selector that weighs more.
    */
-  :root[data-sval-tint][data-sval-see-through] {
+  :root[data-sval-tint]:is([data-sval-see-through], [data-sval-fade]) {
     appearance: none;
     &[customtitlebar][sizemode] {
       appearance: none;
@@ -2254,7 +2262,7 @@
     --sidebar-background-color: transparent;
     --sval-window-color: var(--sval-tint);
     /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
-    background: var(--sval-tint-accent);
+    background: var(--sval-tint-accent-fill, var(--sval-tint-fill));
 
     & :is(body, #browser, #tabbrowser-tabbox, #tabbrowser-tabpanels, #navigator-toolbox, #sval-panel-container, #sidebar-box) {
       background: transparent;

@@ -121,6 +121,43 @@ final class OwnBlockTests: XCTestCase {
         }
     }
 
+    /// A gradient with an angle, as drawn, lays each colour where CSS's
+    /// `linear-gradient(<angle + 180>deg, ...)` does: every point CSS gives
+    /// one place along the line shows one colour, and the start is on the
+    /// side the angle points to.
+    @MainActor
+    func testTheGradientRunsAtItsAngle() {
+        let (w, h) = (300, 60)
+        for angle in [0, 30, 90, 200, 315] {
+            let view = BlockFillView(frame: CGRect(x: 0, y: 0, width: w, height: h))
+            view.paint([0x000000, 0xFFFFFF], group: nil, angle: angle)
+            view.layoutIfNeeded()
+            let grey = rendered(view, width: w, height: h)
+            let theta = Double((angle + 180) % 360) * .pi / 180
+            let (dx, dy) = (sin(theta), -cos(theta))
+            let length = abs(Double(w) * dx) + abs(Double(h) * dy)
+            var levels: [Int] = []
+            for t in [0.1, 0.5, 0.9] {
+                var seen: [Int] = []
+                for across in stride(from: -150.0, through: 150.0, by: 15) {
+                    // The nearest pixel: the maths lands a hair either side
+                    // of a whole number, and truncating would read two rows
+                    // where the line runs along one.
+                    let x = Int((Double(w) / 2 + (t - 0.5) * length * dx - across * dy).rounded())
+                    let y = Int((Double(h) / 2 + (t - 0.5) * length * dy + across * dx).rounded())
+                    guard x >= 0, x < w, y >= 0, y < h else { continue }
+                    seen.append(Int(grey(x, y)))
+                }
+                XCTAssertFalse(seen.isEmpty, "\(angle)°: points at \(t)")
+                XCTAssertLessThanOrEqual((seen.max() ?? 0) - (seen.min() ?? 0), 6,
+                                         "\(angle)°: one colour across the line at \(t)")
+                levels.append(seen.first ?? 0)
+            }
+            XCTAssertLessThan(levels[0], levels[1], "\(angle)°: it starts on the angle's side")
+            XCTAssertLessThan(levels[1], levels[2], "\(angle)°: and ends across from it")
+        }
+    }
+
     /// The grey of each pixel of `view` drawn at one point per pixel, from
     /// the top left.
     @MainActor

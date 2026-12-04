@@ -17,7 +17,13 @@ enum DesktopColor {
     /// A Workspace window's colours in one appearance (`windowLook`), each
     /// role solved on the window's colour.
     struct Window {
+        /// The window's colour: one, or a gradient's middle.
         let tint: UInt32
+        /// Every colour the window shows: `tint` alone, or the places along
+        /// the gradient of a colour that runs to a second one, start first.
+        let stops: [UInt32]
+        /// The angle the gradient starts from, or nil for corner to corner.
+        var angle: Int? = nil
         /// Text that meets the body target at full strength.
         let strong: UInt32
         let body: UInt32
@@ -93,12 +99,18 @@ enum DesktopColor {
     function phoneSheet(color, kind, scheme, on, more) {
       const R = requirements(more);
       let tint = null;
+      let stops = null;
+      let side;
       if (color && kind === "group") {
         tint = quantize(groupBlock(color, on, 1, { more }));
       } else if (color) {
-        tint = quantize(windowTint(color, scheme, more));
+        const look = windowLook({ color }, { scheme, more });
+        tint = look.tint;
+        stops = look.stops;
+        side = look.side;
       }
-      const roles = rolesOf(tint ?? UNTINTED[scheme], more);
+      tint ??= UNTINTED[scheme];
+      const roles = rolesOf(tint, more, side, stops ?? [tint]);
       const FS = roles.surfaces.field;
       const [, C, h] = roles.lch;
       const fieldSide = sideFor(FS, R.body);
@@ -109,6 +121,8 @@ enum DesktopColor {
         cancel: roles.secondary, cancelInk: roles.secondaryInk,
         danger: solveInk(25, 0.17, FS, R.body, fieldSide),
         side: roles.side,
+        stops: stops ?? [tint],
+        angle: color?.a ?? null,
       };
     }
     function phoneTrack(which, h, c, l, kind, on, more) {
@@ -150,6 +164,7 @@ enum DesktopColor {
       return {
         rest: stops(b.rest), selected: stops(b.selected),
         text: b.text, muted: b.muted, mark: b.mark, backing: b.backing,
+        angle: color.a ?? null,
       };
     }
     function phoneLightnessOf(h, c, band, frac, more) {
@@ -188,12 +203,15 @@ enum DesktopColor {
               let secondaryInk = hex(look.forProperty("secondaryInk")), let focus = hex(look.forProperty("focus")),
               let block = look.forProperty("block"), block.isObject
         else { return nil }
-        let window = Window(
-            tint: tint, strong: strong, body: body, muted: muted, line: line, field: field, fieldInk: fieldInk,
+        let stops = (look.forProperty("stops")?.toArray() as? [[NSNumber]])?
+            .map { rgbHex($0.map(\.doubleValue)) } ?? [tint]
+        var window = Window(
+            tint: tint, stops: stops.isEmpty ? [tint] : stops, strong: strong, body: body, muted: muted, line: line, field: field, fieldInk: fieldInk,
             fieldMuted: fieldMuted, secondary: secondary, secondaryInk: secondaryInk, focus: focus,
             darkInk: look.forProperty("side")?.toString() == "dark",
             lightness: block.forProperty("l")?.toDouble() ?? 0.5,
             blockDir: block.forProperty("dir")?.toDouble() ?? 1)
+        window.angle = angle(color.forProperty("a"))
         windows[key] = window
         refused.remove("window|" + key)
         return window
@@ -234,6 +252,8 @@ enum DesktopColor {
         let muted: UInt32
         let mark: UInt32
         let backing: UInt32?
+        /// The angle the gradient starts from, or nil for corner to corner.
+        let angle: Int?
     }
 
     nonisolated(unsafe) private static var owns: [String: OwnBlock?] = [:]
@@ -259,7 +279,8 @@ enum DesktopColor {
         if value.isObject, !rest.isEmpty, !selected.isEmpty, let text = rgb(value.forProperty("text")?.toString()),
            let muted = rgb(value.forProperty("muted")?.toString()), let mark = rgb(value.forProperty("mark")?.toString()) {
             let backing = value.forProperty("backing").flatMap { $0.isString ? rgb($0.toString()) : nil }
-            own = OwnBlock(rest: rest, selected: selected, text: text, muted: muted, mark: mark, backing: backing)
+            own = OwnBlock(rest: rest, selected: selected, text: text, muted: muted, mark: mark, backing: backing,
+                           angle: angle(value.forProperty("angle")))
         }
         owns[key] = own
         return own
@@ -335,6 +356,7 @@ enum DesktopColor {
         case presetVersion(String, side: String, dark: Bool)
         case customFrom(String?, dark: Bool)
         case swatch(String, workspace: Bool, dark: Bool)
+        case swatchStops(String, dark: Bool)
     }
 
     private struct Asked: Hashable {
@@ -379,6 +401,10 @@ enum DesktopColor {
     /// solved on the colour, as gamma sRGB hex.
     struct Sheet: Equatable {
         let sheet: UInt32, title: UInt32, footer: UInt32
+        /// Every colour the sheet shows: `sheet`, or a Workspace's gradient.
+        var stops: [UInt32] = []
+        /// The angle the gradient starts from, or nil for corner to corner.
+        var angle: Int? = nil
         let cell: UInt32, cellText: UInt32, cellSecondary: UInt32, ring: UInt32
         let cancel: UInt32, cancelInk: UInt32, danger: UInt32
         /// Whether its text is dark: the sheet reads light.
@@ -413,10 +439,13 @@ enum DesktopColor {
                 color, kind, dark ? "dark" : "light", on?.js ?? NSNull(), more,
             ]), value.isObject else { return nil }
             func role(_ name: String) -> UInt32 { hex(value.forProperty(name)) ?? 0 }
-            return Sheet(sheet: role("sheet"), title: role("title"), footer: role("footer"), cell: role("cell"),
-                         cellText: role("cellText"), cellSecondary: role("cellSecondary"), ring: role("ring"),
-                         cancel: role("cancel"), cancelInk: role("cancelInk"), danger: role("danger"),
-                         darkInk: value.forProperty("side")?.toString() == "dark")
+            let stops = (value.forProperty("stops")?.toArray() as? [[NSNumber]])?
+                .map { rgbHex($0.map(\.doubleValue)) } ?? []
+            return Sheet(sheet: role("sheet"), title: role("title"), footer: role("footer"), stops: stops,
+                         angle: angle(value.forProperty("angle")),
+                         cell: role("cell"), cellText: role("cellText"), cellSecondary: role("cellSecondary"),
+                         ring: role("ring"), cancel: role("cancel"), cancelInk: role("cancelInk"),
+                         danger: role("danger"), darkInk: value.forProperty("side")?.toString() == "dark")
         }
     }
 
@@ -504,15 +533,20 @@ enum DesktopColor {
     }
 
     /// A custom colour, as the picker edits it. A Workspace's has `l` and
-    /// `mode`. A group's has `l` when it is drawn at a lightness of its own,
-    /// and then may fade into `to`; one without `l` steps from its window.
+    /// `mode`, and may fade into `to`. A group's has `l` when it is drawn at
+    /// a lightness of its own, and then may fade into `to`; one without `l`
+    /// steps from its window.
     struct Custom: Equatable {
         var h: Double
         var c: Double
         var l: Double?
         var mode: String?
-        /// A group's second colour, which its block fades into.
+        /// The second colour a group's block or a Workspace's window fades
+        /// into.
         var to: End?
+        /// The angle the fade starts from, clockwise from up, while there
+        /// is a `to`; nil runs corner to corner.
+        var a: Int?
 
         /// A gradient's second colour.
         struct End: Equatable {
@@ -530,18 +564,18 @@ enum DesktopColor {
             var value: [String: Any] = ["h": hue(h), "c": thousandths(c)]
             if let l {
                 value["l"] = thousandths(l)
-                if let mode {
-                    value["mode"] = mode
-                } else if let to {
+                if let mode { value["mode"] = mode }
+                if let to {
                     value["to"] = ["h": hue(to.h), "c": thousandths(to.c), "l": thousandths(to.l)]
+                    if let a { value["a"] = a }
                 }
             }
             let data = (try? JSONSerialization.data(withJSONObject: value, options: .sortedKeys)) ?? Data()
             return String(decoding: data, as: UTF8.self)
         }
 
-        init(h: Double, c: Double, l: Double? = nil, mode: String? = nil, to: End? = nil) {
-            self.h = h; self.c = c; self.l = l; self.mode = mode; self.to = to
+        init(h: Double, c: Double, l: Double? = nil, mode: String? = nil, to: End? = nil, a: Int? = nil) {
+            self.h = h; self.c = c; self.l = l; self.mode = mode; self.to = to; self.a = a
         }
 
         /// A stored custom colour, or nil for a preset or none.
@@ -555,11 +589,12 @@ enum DesktopColor {
                let c = (end["c"] as? NSNumber)?.doubleValue, let l = (end["l"] as? NSNumber)?.doubleValue {
                 to = End(h: h, c: c, l: l)
             }
-            self.init(h: h, c: c, l: (value["l"] as? NSNumber)?.doubleValue, mode: value["mode"] as? String, to: to)
+            self.init(h: h, c: c, l: (value["l"] as? NSNumber)?.doubleValue, mode: value["mode"] as? String, to: to,
+                      a: (value["a"] as? NSNumber)?.intValue)
         }
     }
 
-    /// Which of a group's two colours the picker edits.
+    /// Which of a custom colour's two ends the picker edits.
     enum GradientEnd: Hashable {
         case start, end
     }
@@ -592,6 +627,44 @@ enum DesktopColor {
         guard let value = context?.objectForKeyedSubscript("gradientEnd")?
                   .call(withArguments: [["h": start.h, "c": start.c, "l": l], draw]),
               let object = value.toDictionary(),
+              let h = (object["h"] as? NSNumber)?.doubleValue, let c = (object["c"] as? NSNumber)?.doubleValue,
+              let l = (object["l"] as? NSNumber)?.doubleValue
+        else { return nil }
+        return Custom.End(h: h, c: c, l: l)
+    }
+
+    /// The end colour a Workspace's gradient takes when it is added to
+    /// `start` (`workspaceEnd`): a group's hue, in the start's band.
+    static func workspaceEnd(from start: Custom, draw: Double) -> Custom.End? {
+        guard let l = start.l else { return nil }
+        lock.lock()
+        defer { lock.unlock() }
+        return end(context?.objectForKeyedSubscript("workspaceEnd")?
+            .call(withArguments: [["h": start.h, "c": start.c, "l": l], draw, contrast.more]))
+    }
+
+    /// `end` brought into the band `start` lies in, so a Workspace's window
+    /// keeps one ink side (`endInBand`).
+    static func endInBand(start: Custom, end: Custom.End) -> Custom.End? {
+        guard let l = start.l else { return nil }
+        lock.lock()
+        defer { lock.unlock() }
+        return self.end(context?.objectForKeyedSubscript("endInBand")?.call(withArguments: [
+            ["h": start.h, "c": start.c, "l": l], ["h": end.h, "c": end.c, "l": end.l], contrast.more,
+        ]))
+    }
+
+    /// The band of shades a colour lies in, "deep" or "pale" (`bandOf`).
+    static func band(h: Double, c: Double, l: Double) -> String? {
+        lock.lock()
+        defer { lock.unlock() }
+        return context?.objectForKeyedSubscript("bandOf")?
+            .call(withArguments: [["h": h, "c": c, "l": l], contrast.more])?.toString()
+    }
+
+    /// An `{h, c, l}` answer as a gradient's end. Called with `lock` held.
+    private static func end(_ value: JSValue?) -> Custom.End? {
+        guard let object = value?.toDictionary(),
               let h = (object["h"] as? NSNumber)?.doubleValue, let c = (object["c"] as? NSNumber)?.doubleValue,
               let l = (object["l"] as? NSNumber)?.doubleValue
         else { return nil }
@@ -639,10 +712,9 @@ enum DesktopColor {
             } ?? NSNull()
             guard let value = context.objectForKeyedSubscript("customFrom")?
                       .call(withArguments: [color, dark ? "dark" : "light", more]),
-                  let object = value.toDictionary(),
-                  let h = (object["h"] as? NSNumber)?.doubleValue, let c = (object["c"] as? NSNumber)?.doubleValue
+                  value.isObject
             else { return nil }
-            return Custom(h: h, c: c, l: (object["l"] as? NSNumber)?.doubleValue, mode: object["mode"] as? String)
+            return Custom(jsonString(value, in: context))
         }
     }
 
@@ -663,6 +735,22 @@ enum DesktopColor {
         }
     }
 
+    /// Every colour a Workspace's swatch shows: its window's, or the places
+    /// along its gradient (`swatchOf`).
+    static func swatchStops(_ stored: String, dark: Bool) -> [UInt32] {
+        lock.lock()
+        defer { lock.unlock() }
+        return answer(.swatchStops(stored, dark: dark)) { more in
+            guard let context else { return [] }
+            let color: Any = stored.hasPrefix("{")
+                ? (try? JSONSerialization.jsonObject(with: Data(stored.utf8))) ?? stored : stored
+            guard let css = context.objectForKeyedSubscript("swatchOf")?.call(withArguments: [
+                color, "workspace", ["scheme": dark ? "dark" : "light", "more": more],
+            ])?.toString() else { return [] }
+            return css.components(separatedBy: "rgb(").dropFirst().compactMap { rgb("rgb(" + $0) }
+        }
+    }
+
     /// The colour in `stored` as `colorOf` accepts it for `kind`, or nil for
     /// one it refuses.
     private static func filtered(_ stored: String, kind: String, in context: JSContext) -> JSValue? {
@@ -672,6 +760,12 @@ enum DesktopColor {
               value.isObject || value.isString
         else { return nil }
         return value
+    }
+
+    /// A gradient's angle as the maths gives it, or nil for none.
+    private static func angle(_ value: JSValue?) -> Int? {
+        guard let value, value.isNumber else { return nil }
+        return Int(value.toInt32())
     }
 
     /// A gamma sRGB triple, each channel 0...1, as a hex colour.

@@ -37,6 +37,7 @@ panel[sval-popover] {
     padding: var(--panel-padding);
     color: var(--panel-text-color);
     background: var(--panel-background-color);
+    background-image: var(--sval-popup-image, none);
     border-radius: var(--panel-border-radius);
     border: 1px solid var(--panel-border-color);
     width: var(--panel-width);
@@ -162,6 +163,7 @@ panel[sval-popover][type="arrow"] {
 @media (not (forced-colors)) and ((-moz-platform: macos) or (-moz-platform: linux) or (-moz-windows-mica-popups)) {
   :root[data-sval-translucent] panel[sval-popover]:not(#sval-popover-weight) {
     --panel-background-color: var(--sval-tint-accent);
+    --sval-popup-image: var(--sval-tint-accent-image, none);
     --sval-stem-edge: transparent;
     --sval-stem-box-shadow: none;
     --panel-box-shadow: none;
