@@ -1,0 +1,44 @@
+Sval: no main-window placeholder for a launch that carries an address
+
+On Windows the pre-XUL skeleton UI draws a placeholder of the main
+window before Gecko loads, and the first top-level window takes it over
+(nsWindow::Create, ConsumePreXULSkeletonUIHandle). A link from another
+app opens in a Peek, a window of its own size, so a launch for one must
+draw no main window first. Windows passes such a link as
+"-osint -url <address>", and a link router as the address alone.
+
+diff --git a/mozglue/misc/PreXULSkeletonUI.cpp b/mozglue/misc/PreXULSkeletonUI.cpp
+index 2135283774..cafd5c1f5b 100644
+--- a/mozglue/misc/PreXULSkeletonUI.cpp
++++ b/mozglue/misc/PreXULSkeletonUI.cpp
+@@ -1546,7 +1546,7 @@ static Result<Ok, PreXULSkeletonUIError> ValidateCmdlineArguments(
+   const char* approvedArgumentsArray[] = {
+       // These won't cause the browser to be visualy different in any way
+       "new-instance", "no-remote", "browser", "foreground", "setDefaultBrowser",
+-      "attach-console", "wait-for-browser", "osint",
++      "attach-console", "wait-for-browser",
+ 
+       // These will cause the chrome to be a bit different or extra windows to
+       // be created, but overall the skeleton UI should still be broadly
+@@ -1559,7 +1559,7 @@ static Result<Ok, PreXULSkeletonUIError> ValidateCmdlineArguments(
+ 
+       // These will cause the content area to appear different, but won't
+       // meaningfully affect the chrome
+-      "preferences", "search", "url",
++      "preferences", "search",
+ 
+ #ifndef MOZILLA_OFFICIAL
+       // On local builds, we want to allow -profile, because it's how `mach run`
+@@ -1620,6 +1620,12 @@ static Result<Ok, PreXULSkeletonUIError> ValidateCmdlineArguments(
+       // The most important thing here is the assumption that if something is
+       // going to meaningfully alter the appearance of the window itself, it
+       // must be a flag.
++      //
++      // Sval: an address standing alone, as a link router passes one, may
++      // open in a window of its own size rather than the main window's.
++      if (i == 1 || !NormalizeFlag(argv[i - 1])) {
++        return Err(PreXULSkeletonUIError::Cmdline);
++      }
+       continue;
+     }
+ 
