@@ -352,10 +352,20 @@ async function dragBy(x, y, dx, dy, moved) {
       eventTargetToListen: window,
       eventTypeToWait: heard,
     });
-  await send("mousedown", from, "pointerdown");
-  await send("mousemove", to, "pointermove");
-  await TestUtils.waitForCondition(moved, "the window following the drag");
-  await send("mouseup", to, "pointerup");
+  // The margin's parts are targets for the pointer alone, hidden from
+  // accessibility (`SvalWindowEdges`), and the release that ends a drag makes
+  // a click, which the accessibility checks take for a click on a control
+  // with no accessible. The release waits for that click, so it lands while
+  // the rule is off.
+  AccessibilityUtils.setEnv({ mustHaveAccessibleRule: false });
+  try {
+    await send("mousedown", from, "pointerdown");
+    await send("mousemove", to, "pointermove");
+    await TestUtils.waitForCondition(moved, "the window following the drag");
+    await send("mouseup", to, "click");
+  } finally {
+    AccessibilityUtils.resetEnv();
+  }
 }
 
 add_task(async function a_drag_in_the_margin_resizes_the_window() {
