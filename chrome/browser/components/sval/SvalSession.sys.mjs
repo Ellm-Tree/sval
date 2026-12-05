@@ -7,6 +7,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
   askToPair: "moz-src:///browser/components/sval/SvalAgentAlerts.sys.mjs",
   ensureCard: "moz-src:///browser/components/sval/SvalCard.sys.mjs",
   SvalAgents: "moz-src:///browser/components/sval/SvalAgents.sys.mjs",
+  SvalClock: "moz-src:///browser/components/sval/SvalClock.sys.mjs",
   SvalArchive: "moz-src:///browser/components/sval/SvalArchive.sys.mjs",
   SvalDeviceNames: "moz-src:///browser/components/sval/SvalDeviceNames.sys.mjs",
   SvalEngine: "moz-src:///browser/components/sval/SvalEngine.sys.mjs",
@@ -17,23 +18,95 @@ ChromeUtils.defineESModuleGetters(lazy, {
   SvalHistorySync: "moz-src:///browser/components/sval/SvalHistorySync.sys.mjs",
   SvalIdentity: "moz-src:///browser/components/sval/SvalIdentity.sys.mjs",
   SvalKagi: "moz-src:///browser/components/sval/SvalKagi.sys.mjs",
+  SvalLocalSettings:
+    "moz-src:///browser/components/sval/SvalLocalSettings.sys.mjs",
   SvalLog: "moz-src:///browser/components/sval/SvalLog.sys.mjs",
   SvalSettingsSync:
     "moz-src:///browser/components/sval/SvalSettingsSync.sys.mjs",
   SvalSyncState: "moz-src:///browser/components/sval/SvalSyncState.sys.mjs",
+  SYNC_DOCUMENT: "moz-src:///browser/components/sval/SvalTree.sys.mjs",
+  PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
 });
+
+/** {@link SvalSession.launch}'s run, once for the process. */
+let launched = null;
+
+/**
+ * The pass {@link SvalSession.launch} ran, until a window takes it, with the
+ * engine it ran on.
+ */
+let launchPass = null;
 
 /**
  * The profile's session: its engine, and what runs over that engine for
  * every window.
  *
  * One profile is one device and one device is one document
- * (`SvalEngine.forProfile`), so none of this is a window's. A window asks
- * for it as it starts because the first window is when the profile's
- * session begins, and each part starts once for the process however many
- * windows ask.
+ * (`SvalEngine.forProfile`), so none of this is a window's. It begins as
+ * Sval launches, before any window opens ({@link SvalSession.launch}). Each
+ * window asks for it again as it starts, and each part starts once for the
+ * process however many windows ask.
  */
 export const SvalSession = {
+  /**
+   * Starts the profile's engine as Sval launches, and reads this device's
+   * copy of the document into it, so a window finds its workspaces already
+   * read and draws them as it opens (`_drawFromEngine`). The read writes
+   * the profile only and leaves the shared folder to the window's own pass,
+   * as a window's first pass does with a folder chosen. A window still asks
+   * {@link SvalSession.start} for the engine, and waits for this first.
+   *
+   * A profile in permanent private browsing starts no engine: its windows
+   * never use one.
+   *
+   * @returns {Promise<void>} resolves once the read has run or failed. A
+   *   failure is logged, and the first window's own start meets it again and
+   *   reports it.
+   */
+  launch() {
+    if (lazy.PrivateBrowsingUtils.permanentPrivateBrowsing) {
+      return Promise.resolve();
+    }
+    launched ??= (async () => {
+      lazy.SvalEngine.prestart();
+      const settings = await lazy.SvalLocalSettings.openProfile();
+      const engine = await this.start({
+        root: lazy.SvalLocalSettings.localRoot(),
+        sharedRoot: settings.sharedRoot,
+        settings,
+      });
+      const report = await engine.sync(
+        lazy.SYNC_DOCUMENT,
+        lazy.SvalClock.now(),
+        { shared: "skip", origin: this }
+      );
+      launchPass = { engine, report };
+    })().catch(err =>
+      lazy.SvalLog.warn(
+        `the engine did not start at launch: ${lazy.SvalLog.errorName(err)}`
+      )
+    );
+    return launched;
+  },
+
+  /**
+   * The report of the pass {@link SvalSession.launch} ran, for the one
+   * window that counts it as its own startup pass. First run decides on that
+   * window's pass alone, and a later pass finds the file this one wrote.
+   *
+   * @param {object} engine The engine the window starts on.
+   * @returns {object|null} the report, or null once taken, when the pass ran
+   *   on another engine, or when none ran.
+   */
+  takeLaunchPass(engine) {
+    if (launchPass?.engine !== engine) {
+      return null;
+    }
+    const { report } = launchPass;
+    launchPass = null;
+    return report;
+  },
+
   /**
    * Starts the profile's engine and the modules that run over it, or
    * answers with the engine already running.

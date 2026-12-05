@@ -123,26 +123,13 @@ Object.assign(SvalPanel, {
   },
 
   /**
-   * The shared folder the user chose, or null for none. A folder that is this
-   * device's own location is none: the engine shares nowhere then, so there is
-   * no other folder to wait for or to report on.
+   * The shared folder the engine shares through, or null for none
+   * (`SvalLocalSettingsStore.sharedRoot`).
    *
    * @returns {string|null}
    */
   sharedRootSetting() {
-    const chosen = this._settings.sharedFolder;
-    if (chosen === null) {
-      return null;
-    }
-    // Spelled by hand: `PathUtils.normalize` needs the path to exist, and the
-    // chosen folder may be away.
-    const spell = path => {
-      const bare = path.replace(/[\\/]+$/, "");
-      return this._modules.AppConstants.platform === "win"
-        ? bare.toLowerCase()
-        : bare;
-    };
-    return spell(chosen) === spell(this._localRoot()) ? null : chosen;
+    return this._settings.sharedRoot;
   },
 
   /**

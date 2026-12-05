@@ -198,6 +198,10 @@ class SvalMemorySettings {
     throw new Error("sval: this window has no storage");
   }
 
+  get sharedRoot() {
+    return null;
+  }
+
   isSettingSeeded() {
     return true;
   }

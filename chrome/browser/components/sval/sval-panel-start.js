@@ -260,7 +260,10 @@ Object.assign(SvalPanel, {
     this._els.tree.hidden = false;
     this._els.header.hidden = false;
 
-    // Shared with every other window of this profile (`SvalSession`).
+    // Shared with every other window of this profile (`SvalSession`). The
+    // launch's read of this device's copy goes first, so a window drawn from
+    // it starts from the workspaces this device last saved.
+    await this._modules.SvalSession.launch();
     this._engine = await this._modules.SvalSession.start({
       root: this._localRoot(),
       sharedRoot: this.sharedRootSetting(),
@@ -400,9 +403,19 @@ Object.assign(SvalPanel, {
     // A later window of the session draws what the engine holds and runs its
     // pass once it is drawn, because every window waits on its turn in the one
     // worker and a pass reads every document the profile syncs.
+    // The pass `SvalSession.launch` ran is the first window's own: no other
+    // pass came before it.
+    const launchPass = this._modules.SvalSession.takeLaunchPass(this._engine);
     const drawn = await this._drawFromEngine();
     if (drawn) {
       synced = true;
+    } else if (launchPass) {
+      // It wrote the profile alone, as this window's pass with a folder
+      // chosen does.
+      ownPass = sharedFolder ? null : launchPass;
+      synced = true;
+      await this.refresh();
+      this._drawSyncState();
     } else if (sharedFolder) {
       synced = await this._syncPass({ interactive: true, shared: "skip" });
     } else {

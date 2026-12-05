@@ -34,6 +34,14 @@ add_task(async function every_window_is_private_and_has_the_panel() {
     "this window is private"
   );
   Assert.equal(SvalPanel.engine.isPrivate, true, "and on a private tree");
+  const { SvalEngine } = ChromeUtils.importESModule(
+    "moz-src:///browser/components/sval/SvalEngine.sys.mjs"
+  );
+  Assert.equal(
+    SvalEngine.sharedInstance,
+    null,
+    "and the launch started no engine of the profile's"
+  );
   Assert.equal(
     SvalPanel._els.indicator.dataset.icon,
     "moon-off",

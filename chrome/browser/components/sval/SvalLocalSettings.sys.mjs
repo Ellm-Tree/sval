@@ -10,6 +10,7 @@
  * configures. A damaged file is handled as `_load` says.
  */
 
+import { AppConstants } from "resource://gre/modules/AppConstants.sys.mjs";
 import { SvalLog } from "moz-src:///browser/components/sval/SvalLog.sys.mjs";
 import {
   SvalSaver,
@@ -401,6 +402,29 @@ class SvalLocalSettingsStore {
    */
   get sharedFolder() {
     return this._sharedFolder;
+  }
+
+  /**
+   * The shared folder the engine shares through: {@link sharedFolder}, or
+   * null when it is this device's own location, where the engine shares
+   * nowhere and there is no other folder to wait for or to report on.
+   *
+   * @returns {string|null}
+   */
+  get sharedRoot() {
+    const chosen = this._sharedFolder;
+    if (chosen === null) {
+      return null;
+    }
+    // Spelled by hand: `PathUtils.normalize` needs the path to exist, and the
+    // chosen folder may be away.
+    const spell = path => {
+      const bare = path.replace(/[\\/]+$/, "");
+      return AppConstants.platform === "win" ? bare.toLowerCase() : bare;
+    };
+    return spell(chosen) === spell(SvalLocalSettings.localRoot())
+      ? null
+      : chosen;
   }
 
   set sharedFolder(value) {
