@@ -65,8 +65,8 @@ async function smallWindow() {
   win.resizeTo(WIDTH, HEIGHT);
   await TestUtils.waitForCondition(
     () =>
-      Math.abs(win.outerWidth - WIDTH) <= SLACK &&
-      Math.abs(win.outerHeight - HEIGHT) <= SLACK,
+      lengthsMatch(win.outerWidth, WIDTH) &&
+      lengthsMatch(win.outerHeight, HEIGHT),
     "the window shrinking"
   );
   await windowStill(win);
@@ -152,8 +152,8 @@ async function checkInside(popup, what) {
     const outer = popup.getOuterScreenRect();
     const box = popup.getBoundingClientRect();
     return (
-      Math.abs(outer.width - box.width) <= SLACK &&
-      Math.abs(outer.height - box.height) <= SLACK
+      lengthsMatch(outer.width, box.width) &&
+      lengthsMatch(outer.height, box.height)
     );
   }, `${what}'s window takes its size`);
   const rect = contentOnScreen(popup);

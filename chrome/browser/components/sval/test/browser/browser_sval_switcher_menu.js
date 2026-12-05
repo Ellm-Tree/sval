@@ -55,14 +55,14 @@ add_task(async function the_menu_opens_over_the_switcher_in_order() {
 
   const box = contentOf(menu);
   const button = switcher.getBoundingClientRect();
-  Assert.lessOrEqual(
-    Math.abs(box.left - (window.mozInnerScreenX + button.left)),
-    1,
+  sameLength(
+    box.left,
+    window.mozInnerScreenX + button.left,
     "the menu's left edge is the switcher's"
   );
-  Assert.lessOrEqual(
-    Math.abs(box.top - (window.mozInnerScreenY + button.top)),
-    1,
+  sameLength(
+    box.top,
+    window.mozInnerScreenY + button.top,
     "and its top edge, so nothing opens above the switcher"
   );
   Assert.greaterOrEqual(

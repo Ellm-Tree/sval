@@ -21,7 +21,7 @@ const { makeTempDir, tempPath } = ChromeUtils.importESModule(
             closeAndRestore, dialogsSetup, buttonRunning, settledFlag,
             requestsTo, stopped, removeWorkspace, loadPastLayer, makeTempDir,
             tempPath, arcFixture, stopEngine, within, explained,
-            sameLength, lengthsMatch,
+            sameLength, lengthsMatch, clickOn,
             stopFixture, expectOpened, expectWorkspaceTabs,
             keepPrefs, panelOnAFolder, openSvalSettings,
             syncFromSettings, closeSvalSettings, contrastRatio, drawnIds,
@@ -1610,6 +1610,78 @@ async function pressDialogButton(doc, id) {
   );
   button.click();
   return button;
+}
+
+/**
+ * Clicks `el` once a person could: drawn, enabled, standing still and the
+ * first thing under its own centre. A click sent before then goes to
+ * whatever is at that point, or to nothing, and the test fails later at a
+ * wait that says nothing of the click. This fails at the click, naming what
+ * stood in its way.
+ *
+ * A popup is a window of its own, which the document's hit test does not
+ * see, so a control in one is clickable once its popup is open.
+ *
+ * @param {Element} el
+ * @param {string} what Names `el` in the failure.
+ * @param {object} [options] As `EventUtils.synthesizeMouseAtCenter` takes.
+ */
+async function clickOn(el, what, options = {}) {
+  const popupOf = node => {
+    for (let at = node; at; at = at.parentNode ?? at.host) {
+      if (at.localName === "panel" || at.localName === "menupopup") {
+        return at;
+      }
+    }
+    return null;
+  };
+  // Whether `inner` is `outer` or inside it, shadow trees included.
+  const holds = (outer, inner) => {
+    for (let at = inner; at; at = at.parentNode ?? at.host) {
+      if (at === outer) {
+        return true;
+      }
+    }
+    return false;
+  };
+  let stood = null;
+  let inTheWay = null;
+  const clickable = () => {
+    const rect = el.getBoundingClientRect();
+    const stands = [rect.left, rect.top, rect.width, rect.height].join();
+    const still = stands === stood;
+    stood = stands;
+    if (!el.isConnected || !BrowserTestUtils.isVisible(el)) {
+      inTheWay = "it is not drawn";
+    } else if (el.disabled) {
+      inTheWay = "it is disabled";
+    } else if (!still) {
+      inTheWay = "it is moving";
+    } else {
+      const popup = popupOf(el);
+      const hit =
+        !popup &&
+        el
+          .getRootNode()
+          .elementFromPoint(
+            rect.left + rect.width / 2,
+            rect.top + rect.height / 2
+          );
+      if (popup && popup.state !== "open") {
+        inTheWay = `its popup is ${popup.state}`;
+      } else if (!popup && !holds(el, hit)) {
+        inTheWay = `${hit ? `${hit.localName}#${hit.id}` : "nothing"} is at its centre`;
+      } else {
+        inTheWay = null;
+      }
+    }
+    return !inTheWay;
+  };
+  await explained(
+    TestUtils.waitForCondition(clickable, `${what} can be clicked`),
+    () => ({ inTheWay })
+  );
+  EventUtils.synthesizeMouseAtCenter(el, options, el.documentGlobal);
 }
 
 /**

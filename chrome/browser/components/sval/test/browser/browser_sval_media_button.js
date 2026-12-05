@@ -603,14 +603,14 @@ add_task(async function the_card_spans_the_top_of_the_footer() {
   const footer = footerEl.getBoundingClientRect();
   const style = window.getComputedStyle(footerEl);
   const own = parts.bar.getBoundingClientRect();
-  Assert.lessOrEqual(
-    Math.abs(own.left - (footer.left + parseFloat(style.paddingLeft))),
-    2,
+  sameLength(
+    own.left,
+    footer.left + parseFloat(style.paddingLeft),
     "from the footer's start"
   );
-  Assert.lessOrEqual(
-    Math.abs(own.right - (footer.right - parseFloat(style.paddingRight))),
-    2,
+  sameLength(
+    own.right,
+    footer.right - parseFloat(style.paddingRight),
     "to its end"
   );
   Assert.lessOrEqual(

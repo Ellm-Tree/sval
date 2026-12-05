@@ -433,10 +433,10 @@ async function peekRow(doc) {
   await TestUtils.waitForCondition(
     () =>
       field.hasAttribute("breakout") &&
-      Math.abs(
-        field.getBoundingClientRect().width -
-          place.getBoundingClientRect().width
-      ) <= 1,
+      lengthsMatch(
+        field.getBoundingClientRect().width,
+        place.getBoundingClientRect().width
+      ),
     "the Peek's address taking its place's width"
   );
   const parts = {
@@ -700,20 +700,17 @@ add_task(async function the_hidden_panels_corner_stands_at_the_windows_edge() {
     Assert.ok(corner.checkVisibility(), `${side}: the corner stands in`);
     const box = corner.getBoundingClientRect();
     const edge = side === "left" ? box.left : window.innerWidth - box.right;
-    Assert.lessOrEqual(
-      Math.abs(edge - 8),
-      2,
+    sameLength(
+      edge,
+      8,
       `${side}: the corner stands 8px from the window's edge (${edge})`
     );
     const toggle = document.getElementById("sval-panel-corner-button");
     const tile = toggle.querySelector(".sval-corner-tile");
-    Assert.lessOrEqual(
-      Math.abs(
-        tile.getBoundingClientRect().top +
-          tile.getBoundingClientRect().height / 2 -
-          (shown.toggle.top + shown.toggle.height / 2)
-      ),
-      1,
+    sameLength(
+      tile.getBoundingClientRect().top +
+        tile.getBoundingClientRect().height / 2,
+      shown.toggle.top + shown.toggle.height / 2,
       `${side}: its toggle keeps the line the panel's toggle stood on`
     );
     Assert.equal(
@@ -873,9 +870,9 @@ add_task(async function a_slide_moves_the_panel_and_page_as_one() {
       SvalPanel.toggleVisible();
       const moving = await holdSlideHalfway();
       const mid = slideBoxes();
-      Assert.lessOrEqual(
-        Math.abs(gapOf(mid) - gap),
-        1,
+      sameLength(
+        gapOf(mid),
+        gap,
         `${what}: the page keeps its gap beside the panel (${gapOf(mid)}, ${gap})`
       );
       const away =
@@ -942,9 +939,9 @@ add_task(async function a_hidden_panel_changes_sides_at_once() {
   document.getElementById("sval-panel-corner-button").click();
   const moving = await holdSlideHalfway();
   const mid = slideBoxes();
-  Assert.lessOrEqual(
-    Math.abs(mid.panel.left - mid.page.right - gap),
-    1,
+  sameLength(
+    mid.panel.left - mid.page.right,
+    gap,
     "the page keeps its gap beside the panel on its new side"
   );
   for (const animation of moving) {
@@ -1092,7 +1089,7 @@ add_task(async function the_extensions_button_opens_its_menu_from_the_panel() {
     "the extensions button showing"
   );
   const shown = BrowserTestUtils.waitForPopupEvent(panel, "shown");
-  EventUtils.synthesizeMouseAtCenter(button, {});
+  await clickOn(button, "the extensions button");
   await within(shown, 10_000, "the extensions menu");
   atTaskEnd(async () => {
     const hidden = BrowserTestUtils.waitForPopupEvent(panel, "hidden");
@@ -1113,7 +1110,7 @@ add_task(async function downloads_open_upward_from_the_footer() {
   const button = document.getElementById("downloads-button");
   const panel = document.getElementById("downloadsPanel");
   const shown = BrowserTestUtils.waitForPopupEvent(panel, "shown");
-  EventUtils.synthesizeMouseAtCenter(button, {});
+  await clickOn(button, "the Downloads button");
   await within(shown, 10_000, "the Downloads panel");
   atTaskEnd(async () => {
     const hidden = BrowserTestUtils.waitForPopupEvent(panel, "hidden");
@@ -1173,7 +1170,7 @@ async function seenPlaces(buttonId, popoverOf) {
     false,
     e => e.target === popoverOf()
   );
-  EventUtils.synthesizeMouseAtCenter(document.getElementById(buttonId), {});
+  await clickOn(document.getElementById(buttonId), buttonId);
   await within(shown, 10_000, `${buttonId}'s popover`);
   const popover = popoverOf();
   // A stem is placed against the popover's last move (`SvalStem`), so a
@@ -1286,7 +1283,7 @@ async function extensionsMenuFace() {
   );
   const panel = gUnifiedExtensions.panel;
   const shown = BrowserTestUtils.waitForPopupEvent(panel, "shown");
-  EventUtils.synthesizeMouseAtCenter(button, {});
+  await clickOn(button, "the extensions button");
   await within(shown, 10_000, "the extensions menu opening");
   const face = document.querySelector("[sval-stem-anchor]");
   const circle = button.querySelector(".toolbarbutton-icon");

@@ -409,7 +409,7 @@ add_task(async function a_keyword_set_in_settings_works_without_an_at() {
   );
   const edit = view.byId(`editEngine-${youtube.id}`);
   edit.scrollIntoView();
-  EventUtils.synthesizeMouseAtCenter(edit, {}, settingsWin);
+  await clickOn(edit, "the engine's edit button");
   const { detail } = await within(opened, 10_000, "the edit dialog");
   const dialogDoc = detail.dialog._frame.contentDocument;
   const field = dialogDoc.getElementById("engineAlias");
@@ -421,7 +421,7 @@ add_task(async function a_keyword_set_in_settings_works_without_an_at() {
     () => !accept.disabled,
     "the keyword is accepted"
   );
-  EventUtils.synthesizeMouseAtCenter(accept, {}, dialogDoc.defaultView);
+  await clickOn(accept, "the dialog's accept button");
   await TestUtils.waitForCondition(
     () => view.rowWords(row).description.split(", ")[0] === "tube",
     "the row shows the new keyword"

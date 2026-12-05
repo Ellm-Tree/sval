@@ -132,6 +132,13 @@ unmigrated files and only shrinks.
   button to show and be enabled before the test clicks it. A click before
   then runs the handler at a moment no user can, and the test fails for a
   reason no user meets.
+- **Click with head.js's `clickOn(el, what, options)`** (`sval/bare-click`).
+  It waits until the control is drawn, enabled, standing still and the
+  first thing under its own centre, or in an open popup, then clicks. A
+  control that never gets there fails the click itself, naming what stood
+  in the way. `EventUtils.synthesizeMouseAtCenter` sends its event wherever
+  the element's centre is, ready or not, and stays for the parts of a
+  gesture a test builds itself: a move, a press held down.
 - **Click inside a window that is on the screen.** Send a native mouse event
   with head.js's `nativeMouse(options)`, which fails on a point off the
   screen or past the window, after `moveWindowOnScreen(win)`

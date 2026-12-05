@@ -140,9 +140,9 @@ add_task(async function test_switch_has_its_own_labelled_line() {
   const nameStyle = getComputedStyle(name);
   const nameStart =
     name.getBoundingClientRect().left + parseFloat(nameStyle.paddingLeft);
-  Assert.lessOrEqual(
-    Math.abs(toggle.buttonEl.getBoundingClientRect().left - nameStart),
-    1,
+  sameLength(
+    toggle.buttonEl.getBoundingClientRect().left,
+    nameStart,
     "and lined up with the extension's name"
   );
 });

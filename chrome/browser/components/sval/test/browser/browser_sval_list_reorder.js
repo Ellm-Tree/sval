@@ -242,21 +242,15 @@ add_task(async function a_row_is_dragged_by_its_grip_to_the_line() {
   const line = list.dropEl;
   Assert.ok(line.checkVisibility(), "a line marks where it lands");
   const lineBox = line.getBoundingClientRect();
-  Assert.lessOrEqual(
-    Math.abs(
-      lineBox.top + lineBox.height / 2 - german.getBoundingClientRect().bottom
-    ),
-    2,
+  sameLength(
+    lineBox.top + lineBox.height / 2,
+    german.getBoundingClientRect().bottom,
     "under the row the drop is over the bottom half of"
   );
   drag("dragover", german, dataTransfer, 0.25);
-  Assert.lessOrEqual(
-    Math.abs(
-      lineBox.height / 2 +
-        line.getBoundingClientRect().top -
-        german.getBoundingClientRect().top
-    ),
-    2,
+  sameLength(
+    lineBox.height / 2 + line.getBoundingClientRect().top,
+    german.getBoundingClientRect().top,
     "and over the row for its top half"
   );
   Assert.ok(

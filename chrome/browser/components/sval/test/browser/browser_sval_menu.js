@@ -254,11 +254,7 @@ add_task(async function test_open_at_pointer_or_anchor() {
   const margin = parseFloat(
     getComputedStyle(handle.popup).getPropertyValue("--panel-box-shadow-margin")
   );
-  Assert.lessOrEqual(
-    Math.abs(box.left + margin - screenX),
-    2,
-    "it opens at the pointer"
-  );
+  sameLength(box.left + margin, screenX, "it opens at the pointer");
   await close(handle);
 });
 

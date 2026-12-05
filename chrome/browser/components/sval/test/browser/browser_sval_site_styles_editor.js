@@ -521,7 +521,7 @@ add_task(async function the_dialog_moves_by_its_title() {
   AccessibilityUtils.resetEnv();
   await until(() => {
     const after = editor().getOuterScreenRect();
-    return Math.abs(before.left - after.left - 80) <= 2;
+    return lengthsMatch(before.left - after.left, 80);
   }, "the dialog following the drag");
   Assert.equal(editor().state, "open", "and staying open");
   await closeEditor();

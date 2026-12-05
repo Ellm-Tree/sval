@@ -261,11 +261,7 @@ add_task(async function the_sidebar_starts_as_low_as_the_page() {
     .getBoundingClientRect();
   const sidebar = SidebarController.browser.getBoundingClientRect();
   Assert.greater(page.top, 0, "the page stands below the window's top");
-  Assert.lessOrEqual(
-    Math.abs(sidebar.top - page.top),
-    2,
-    "the sidebar's top meets the page's"
-  );
+  sameLength(sidebar.top, page.top, "the sidebar's top meets the page's");
   await hideHistory();
   await SpecialPowers.popPrefEnv();
 });

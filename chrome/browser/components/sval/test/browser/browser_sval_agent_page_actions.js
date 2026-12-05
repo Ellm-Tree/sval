@@ -221,11 +221,7 @@ add_task(async function scrolling_moves_the_page() {
     [],
     () => content.innerHeight
   );
-  Assert.less(
-    Math.abs((await scrollY()) - height * 0.8 * 2),
-    2,
-    "two screens down, at once"
-  );
+  sameLength(await scrollY(), height * 0.8 * 2, "two screens down, at once");
   await page.scroll({ direction: "up" });
   Assert.less(await scrollY(), height, "and one back up");
   await page.scroll({ ref: text.match(/button "At the end" \[(e\d+)\]/)[1] });

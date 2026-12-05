@@ -143,7 +143,7 @@ add_task(async function the_hidden_section_lands_on_the_card() {
   // short page it goes as far as the scroller lets it.
   await until(
     () =>
-      Math.abs(below()) <= 1 ||
+      lengthsMatch(below(), 0) ||
       scroller.scrollTop >= scroller.scrollHeight - scroller.clientHeight - 1,
     "the site menu's section scrolling to the card"
   );

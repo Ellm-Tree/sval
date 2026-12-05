@@ -973,7 +973,7 @@ add_task(async function a_drop_by_an_open_folder_keeps_both_menus_open() {
       );
       return (
         popup.getAttribute("sval-stem") === "placed" &&
-        Math.abs(body - content.getBoundingClientRect().height) < 1
+        lengthsMatch(body, content.getBoundingClientRect().height)
       );
     }, "the menu's outline is traced around what it holds");
   };

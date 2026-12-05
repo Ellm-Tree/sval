@@ -705,7 +705,7 @@ add_task(async function the_outline_follows_the_pointer_and_the_page() {
     Assert.greater(top, 30, "the box starts below the scroll");
     await overlayUntil(
       browser,
-      s => Math.abs(parseFloat(s.outlineTop) - (top - 30)) < 0.5,
+      s => lengthsMatch(parseFloat(s.outlineTop), top - 30),
       "the outline moving with the page"
     );
     SvalElementPicker.stop(browser);

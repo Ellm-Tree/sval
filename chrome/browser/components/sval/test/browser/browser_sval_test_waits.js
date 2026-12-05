@@ -6,9 +6,9 @@
 /* import-globals-from head.js */
 
 /**
- * What head.js gives every browser test's waits and look checks: a wait
- * that runs out reports its window, and two lengths match within each
- * platform's rounding.
+ * What head.js gives every browser test's waits, look checks and clicks: a
+ * wait that runs out reports its window, two lengths match within each
+ * platform's rounding, and a click lands or says what stood in its way.
  */
 
 add_task(async function a_wait_that_runs_out_reports_its_window() {
@@ -49,4 +49,63 @@ add_task(async function lengths_match_within_a_platforms_rounding() {
   Assert.ok(lengthsMatch(10, 11.6), "a device pixel or two apart");
   Assert.ok(lengthsMatch(11.6, 10), "either way round");
   Assert.ok(!lengthsMatch(10, 13), "and no further");
+});
+
+add_task(async function a_click_lands_or_names_what_is_in_its_way() {
+  const html = "http://www.w3.org/1999/xhtml";
+  const box = document.createElementNS(html, "div");
+  box.style.cssText = "position: fixed; left: 200px; top: 200px; z-index: 9";
+  const button = document.createElementNS(html, "button");
+  button.id = "test-click-target";
+  button.textContent = "Target";
+  button.style.cssText = "width: 80px; height: 30px";
+  box.append(button);
+  document.documentElement.append(box);
+  atTaskEnd(() => box.remove());
+  let clicks = 0;
+  button.addEventListener("click", () => clicks++);
+
+  await clickOn(button, "the button");
+  Assert.equal(clicks, 1, "a button a person could click is clicked");
+
+  const cover = document.createElementNS(html, "div");
+  cover.id = "test-click-cover";
+  cover.style.cssText = "position: absolute; inset: 0";
+  box.append(cover);
+  const covered = await clickOn(button, "the button").then(
+    () => null,
+    e => e
+  );
+  Assert.ok(
+    covered?.message.includes(
+      '"inTheWay":"div#test-click-cover is at its centre"'
+    ),
+    "a covered button fails the click, naming what covers it"
+  );
+  Assert.equal(clicks, 1, "and nothing is clicked");
+  cover.remove();
+
+  const popup = document.createXULElement("panel");
+  popup.setAttribute("noautohide", "true");
+  const inPopup = document.createElementNS(html, "button");
+  inPopup.textContent = "Target";
+  inPopup.style.cssText = "width: 80px; height: 30px";
+  inPopup.addEventListener("click", () => clicks++);
+  popup.append(inPopup);
+  document.getElementById("mainPopupSet").append(popup);
+  const shown = BrowserTestUtils.waitForPopupEvent(popup, "shown");
+  popup.openPopupAtScreen(
+    window.mozInnerScreenX + 300,
+    window.mozInnerScreenY + 300,
+    false
+  );
+  atTaskEnd(async () => {
+    const hidden = BrowserTestUtils.waitForPopupEvent(popup, "hidden");
+    popup.hidePopup();
+    await within(hidden, 10_000, "the popup closing");
+    popup.remove();
+  });
+  await within(shown, 10_000, "the popup opening");
+  await clickOn(inPopup, "the popup's button");
+  Assert.equal(clicks, 2, "a button in an open popup is clicked");
 });

@@ -92,14 +92,10 @@ function insetInCard(element) {
 function checkPadded(element, what, { top = true } = {}) {
   const inset = insetInCard(element);
   if (top) {
-    Assert.lessOrEqual(Math.abs(inset.top - 40), 2, `${what} is 40px down`);
+    sameLength(inset.top, 40, `${what} is 40px down`);
   }
-  Assert.lessOrEqual(Math.abs(inset.left - 32), 2, `${what} is 32px in`);
-  Assert.lessOrEqual(
-    Math.abs(inset.right - 32),
-    2,
-    `${what} ends 32px from the right`
-  );
+  sameLength(inset.left, 32, `${what} is 32px in`);
+  sameLength(inset.right, 32, `${what} ends 32px from the right`);
 }
 
 /**

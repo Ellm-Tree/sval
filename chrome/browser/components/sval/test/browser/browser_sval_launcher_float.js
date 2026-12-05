@@ -90,9 +90,9 @@ function assertFloatsOverThePage() {
   const area = gBrowser.tabbox.getBoundingClientRect();
   const card = gURLBar.getBoundingClientRect();
   const toolbox = gNavToolbox.getBoundingClientRect();
-  Assert.lessOrEqual(
-    Math.abs(card.left + card.width / 2 - (area.left + area.width / 2)),
-    1,
+  sameLength(
+    card.left + card.width / 2,
+    area.left + area.width / 2,
     "the card is centred over the page"
   );
   Assert.greater(card.top, toolbox.bottom, "the card is below the toolbar");

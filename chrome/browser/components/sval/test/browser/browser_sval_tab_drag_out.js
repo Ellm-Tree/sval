@@ -157,12 +157,12 @@ add_task(async function after_a_drag_the_page_moves_with_the_panel_at_once() {
   Assert.ok(!document.querySelector(".sval-page-drop"), "the drag is over");
   await SvalPanel.placePanel("right");
   const now = page();
-  Assert.less(
-    Math.abs(now.left - beside.left),
-    1,
+  sameLength(
+    now.left,
+    beside.left,
     "the page's left edge stands at once where the panel's move puts it"
   );
-  Assert.less(Math.abs(now.right - beside.right), 1, "and its right edge");
+  sameLength(now.right, beside.right, "and its right edge");
 });
 
 /**

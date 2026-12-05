@@ -97,9 +97,9 @@ add_task(async function a_page_popup_shows_its_address_and_nothing_else() {
   );
   const row = doc.getElementById("nav-bar").getBoundingClientRect();
   const line = doc.getElementById(POPUP_LOAD_LINE_ID).getBoundingClientRect();
-  Assert.lessOrEqual(
-    Math.abs(line.bottom - row.bottom),
-    2,
+  sameLength(
+    line.bottom,
+    row.bottom,
     "the loading line runs along the row's foot"
   );
   Assert.greater(line.width, row.width / 2, "across the row");

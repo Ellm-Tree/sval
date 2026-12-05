@@ -275,9 +275,9 @@ add_task(async function the_wheel_slides_either_end_tile_to_the_centre() {
   turnWheel(100_000, WheelEvent.DOM_DELTA_PIXEL);
   await settled(strip);
   Assert.less(end().right, before, "the wheel slides the strip");
-  Assert.lessOrEqual(
-    Math.abs(middle(end()) - centre),
-    1,
+  sameLength(
+    middle(end()),
+    centre,
     "until its last tile's centre meets the track's centre, and no further"
   );
   Assert.equal(
@@ -288,9 +288,9 @@ add_task(async function the_wheel_slides_either_end_tile_to_the_centre() {
 
   turnWheel(-100_000, WheelEvent.DOM_DELTA_PIXEL);
   await settled(strip);
-  Assert.lessOrEqual(
-    Math.abs(middle(start()) - centre),
-    1,
+  sameLength(
+    middle(start()),
+    centre,
     "and back until its first tile's centre meets the track's centre"
   );
 });
@@ -619,11 +619,9 @@ add_task(async function the_current_workspace_opens_the_full_list() {
   const content = menu.shadowRoot
     .querySelector('[part~="content"]')
     .getBoundingClientRect();
-  Assert.lessOrEqual(
-    Math.abs(
-      box.left + content.left - own.left - (window.mozInnerScreenX + track.left)
-    ),
-    1,
+  sameLength(
+    box.left + content.left - own.left,
+    window.mozInnerScreenX + track.left,
     "over the track"
   );
   Assert.greaterOrEqual(content.width, 219, "at least 220px wide");

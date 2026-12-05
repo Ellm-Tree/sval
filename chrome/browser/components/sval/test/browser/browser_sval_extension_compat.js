@@ -473,17 +473,14 @@ add_task(async function an_extension_sidebar_shows_the_switcher() {
   const pageLeft = SidebarController.browser.getBoundingClientRect().left;
   const search = page.getElementById("search-box").getBoundingClientRect();
   const view = page.getElementById("viewButton").getBoundingClientRect();
-  Assert.less(
-    Math.abs(switcher.getBoundingClientRect().left - (pageLeft + search.left)),
-    1,
+  sameLength(
+    switcher.getBoundingClientRect().left,
+    pageLeft + search.left,
     "the switcher lines up with the search field"
   );
-  Assert.less(
-    Math.abs(
-      document.getElementById("sidebar-close").getBoundingClientRect().right -
-        (pageLeft + view.right)
-    ),
-    1,
+  sameLength(
+    document.getElementById("sidebar-close").getBoundingClientRect().right,
+    pageLeft + view.right,
     "and the close button with the View button"
   );
 

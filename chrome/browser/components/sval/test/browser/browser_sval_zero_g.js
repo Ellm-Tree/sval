@@ -132,14 +132,14 @@ add_task(
       `buttons outside Zero-G at ${outside.left},${outside.top}, ` +
         `in Zero-G at ${inside.left},${inside.top}`
     );
-    Assert.lessOrEqual(
-      Math.abs(inside.left - outside.left),
-      1,
+    sameLength(
+      inside.left,
+      outside.left,
       "the buttons stand as far in from the window's side in Zero-G"
     );
-    Assert.lessOrEqual(
-      Math.abs(inside.top - outside.top),
-      1,
+    sameLength(
+      inside.top,
+      outside.top,
       "the buttons stand as far down from the window's top in Zero-G"
     );
   }
@@ -166,14 +166,14 @@ add_task(async function corner_pads_the_window_buttons_evenly() {
     top: inner.top - outer.top,
     bottom: outer.bottom - inner.bottom,
   };
-  Assert.lessOrEqual(
-    Math.abs(pad.start - pad.end),
-    2,
+  sameLength(
+    pad.start,
+    pad.end,
     "the pill pads the buttons as much at its end as at its start"
   );
-  Assert.lessOrEqual(
-    Math.abs(pad.start - pad.top),
-    2,
+  sameLength(
+    pad.start,
+    pad.top,
     "the pill pads the buttons as much at its sides as at its top"
   );
 });
@@ -201,9 +201,9 @@ add_task(async function page_slides_into_room_when_scrolled_up_at_top() {
     "the page's slide ending"
   );
   const after = browser.getBoundingClientRect().top;
-  Assert.lessOrEqual(
-    Math.abs(after - before - 56),
-    2,
+  sameLength(
+    after - before,
+    56,
     "the page stands the pill's height and its gaps lower"
   );
 });

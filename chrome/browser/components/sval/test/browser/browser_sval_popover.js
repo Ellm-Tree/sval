@@ -329,11 +329,7 @@ add_task(async function test_it_opens_at_a_point() {
   await openPopover(handle, () => handle.openAt(x, y));
   const box = handle.popup.getOuterScreenRect();
   const margin = parseFloat(getComputedStyle(handle.popup).marginLeft);
-  Assert.less(
-    Math.abs(box.left - margin - x),
-    2,
-    "its left is where it was put"
-  );
+  sameLength(box.left - margin, x, "its left is where it was put");
   Assert.equal(handle.button, null, "with no button");
   await closePopover(handle);
 });
@@ -827,8 +823,8 @@ add_task(async function test_a_popover_growing_as_it_opens_shows_at_its_size() {
   const shown = shownWindowShape.get(popup);
   Assert.ok(shown, "it was seen to show");
   Assert.ok(
-    Math.abs(shown.width - shown.frame.width) <= 1 &&
-      Math.abs(shown.height - shown.frame.height) <= 1,
+    lengthsMatch(shown.width, shown.frame.width) &&
+      lengthsMatch(shown.height, shown.frame.height),
     `it shows once its window has its frame's size (${shown.width}x${shown.height}, ${shown.frame.width}x${shown.frame.height})`
   );
   await closePopover(handle);

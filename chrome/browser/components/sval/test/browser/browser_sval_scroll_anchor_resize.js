@@ -60,9 +60,9 @@ add_task(async function a_narrower_page_keeps_the_top_paragraph_in_place() {
     [],
     () => content.document.getElementById("p40").getBoundingClientRect().top
   );
-  Assert.lessOrEqual(
-    Math.abs(after - before.top),
-    1,
+  sameLength(
+    after,
+    before.top,
     `the paragraph stays where the reader left it (${before.top} then ${after})`
   );
 });

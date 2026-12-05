@@ -37,6 +37,7 @@ RuleTester.itOnly = RuleTester.it;
 for (const file of [
   "./accessible-read.mjs",
   "./address-wait.mjs",
+  "./bare-click.mjs",
   "./bare-gbrowser.mjs",
   "./bare-terminate.mjs",
   "./baseline.mjs",

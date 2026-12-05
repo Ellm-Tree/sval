@@ -13,6 +13,7 @@
 import baseline from "./baseline.mjs";
 import accessibleRead from "./rules/accessible-read.mjs";
 import addressWait from "./rules/address-wait.mjs";
+import bareClick from "./rules/bare-click.mjs";
 import { baselined, staleBaseline } from "./baselined.mjs";
 import bareGbrowser from "./rules/bare-gbrowser.mjs";
 import bareTerminate from "./rules/bare-terminate.mjs";
@@ -36,6 +37,7 @@ import unboundedWait from "./rules/unbounded-wait.mjs";
 export const BASELINED_RULES = {
   "accessible-read": accessibleRead,
   "address-wait": addressWait,
+  "bare-click": bareClick,
   "bare-gbrowser": bareGbrowser,
   "bare-terminate": bareTerminate,
   "cleanup-wait": cleanupWait,

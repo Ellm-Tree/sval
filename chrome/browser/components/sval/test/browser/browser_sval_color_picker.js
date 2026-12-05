@@ -868,11 +868,9 @@ add_task(async function a_tweak_picks_custom_color() {
     ["2", "0"],
     "Custom color sits under Sval Default"
   );
-  Assert.less(
-    Math.abs(
-      custom.getBoundingClientRect().left - own.getBoundingClientRect().left
-    ),
-    2,
+  sameLength(
+    custom.getBoundingClientRect().left,
+    own.getBoundingClientRect().left,
     "in its column"
   );
   const chosenSlot = () =>
@@ -1068,23 +1066,19 @@ add_task(async function a_groups_shade_and_wells_pick_its_colours() {
     round.right,
     "Gradient is beside the wheel"
   );
-  Assert.less(Math.abs(segments.left - box(label).left), 2, "under its label");
-  Assert.less(
-    Math.abs(box(label).left - box(shade.parentElement).left),
-    2,
-    "as Shade's is"
-  );
+  sameLength(segments.left, box(label).left, "under its label");
+  sameLength(box(label).left, box(shade.parentElement).left, "as Shade's is");
   Assert.lessOrEqual(segments.bottom, shadeBox.top, "over Shade");
-  Assert.less(Math.abs(segments.width - shadeBox.width), 2, "as wide");
+  sameLength(segments.width, shadeBox.width, "as wide");
   const column = box(label.closest(".sval-cp-side"));
-  Assert.less(
-    Math.abs(column.top + column.height / 2 - (round.top + round.height / 2)),
-    2,
+  sameLength(
+    column.top + column.height / 2,
+    round.top + round.height / 2,
     "the column is centred on the wheel"
   );
-  Assert.less(
-    Math.abs(box(doc.querySelector(".sval-cp-custom")).bottom - round.bottom),
-    2,
+  sameLength(
+    box(doc.querySelector(".sval-cp-custom")).bottom,
+    round.bottom,
     "and nothing sits under the wheel"
   );
   const hueOf = () =>
@@ -1375,7 +1369,7 @@ add_task(async function a_workspaces_colour_runs_to_an_end() {
   Assert.ok(BrowserTestUtils.isVisible(label), "Gradient is labelled");
   Assert.greaterOrEqual(segments.left, wheel.right, "beside the wheel");
   Assert.lessOrEqual(segments.bottom, box(shade).top, "over Shade");
-  Assert.less(Math.abs(segments.width - box(shade).width), 2, "as wide");
+  sameLength(segments.width, box(shade).width, "as wide");
   const transparency = sliderNamed(doc, "Transparency");
   if (BrowserTestUtils.isVisible(transparency)) {
     Assert.greaterOrEqual(
@@ -1615,13 +1609,13 @@ add_task(async function the_ring_turns_the_gradient() {
   const size = el => el.getBoundingClientRect();
   const room = size(dial);
   Assert.ok(!BrowserTestUtils.isVisible(ring), "no ring without an end");
-  Assert.less(Math.abs(size(wheel).width - room.width), 2, "the wheel fills");
+  sameLength(size(wheel).width, room.width, "the wheel fills");
 
   doc.querySelector(".sval-cp-add-end").click();
   Assert.ok(BrowserTestUtils.isVisible(ring), "an end brings the ring");
   Assert.less(size(wheel).width, room.width - 20, "the wheel shrinks in it");
-  Assert.less(Math.abs(size(dial).width - room.width), 2, "in the same room");
-  Assert.less(Math.abs(size(dial).height - room.height), 2, "both ways");
+  sameLength(size(dial).width, room.width, "in the same room");
+  sameLength(size(dial).height, room.height, "both ways");
 
   // The group's block in the sample, which a group's edit tries each
   // colour on.

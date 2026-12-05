@@ -183,8 +183,8 @@ add_task(async function the_screen_edge_slides_the_hidden_panel_in() {
     window.moveTo(was.x, was.y);
     await TestUtils.waitForCondition(
       () =>
-        Math.abs(window.screenX - was.x) <= 1 &&
-        Math.abs(window.screenY - was.y) <= 1,
+        lengthsMatch(window.screenX, was.x) &&
+        lengthsMatch(window.screenY, was.y),
       "the window going back"
     );
   });
@@ -192,7 +192,7 @@ add_task(async function the_screen_edge_slides_the_hidden_panel_in() {
   // the frame has a border beside the content, the content starts past it.
   window.moveTo(screen.left, window.screenY);
   await TestUtils.waitForCondition(
-    () => Math.abs(window.screenX - screen.left) <= 1,
+    () => lengthsMatch(window.screenX, screen.left),
     "the window's side against the screen's edge"
   );
 

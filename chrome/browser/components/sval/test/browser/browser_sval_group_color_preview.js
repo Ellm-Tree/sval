@@ -195,14 +195,10 @@ add_task(async function a_drag_shows_on_the_groups_rows_alone() {
     );
     const height = parseFloat(row.style.getPropertyValue("--sval-gradient-h"));
     const offset = parseFloat(row.style.getPropertyValue("--sval-gradient-y"));
-    Assert.less(
-      Math.abs(height - (bottom - top)),
-      2,
-      `sized to the whole block: ${height}`
-    );
-    Assert.less(
-      Math.abs(offset - (row.getBoundingClientRect().top - top)),
-      2,
+    sameLength(height, bottom - top, `sized to the whole block: ${height}`);
+    sameLength(
+      offset,
+      row.getBoundingClientRect().top - top,
       `and moved up by the row's place in it: ${offset}`
     );
   }

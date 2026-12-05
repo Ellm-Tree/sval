@@ -209,9 +209,9 @@ function checkSpacing(bar) {
     .getBoundingClientRect();
   Assert.equal(box.top - around.top, 8, "the notice sits 8px under the header");
   Assert.equal(around.bottom - box.bottom, 8, "and 8px over the list");
-  Assert.lessOrEqual(
-    Math.abs(box.bottom - body.bottom - (body.top - box.top)),
-    2,
+  sameLength(
+    box.bottom - body.bottom,
+    body.top - box.top,
     "with as much room under its buttons as over its text"
   );
 }

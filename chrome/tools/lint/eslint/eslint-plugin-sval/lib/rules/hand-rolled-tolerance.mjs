@@ -10,8 +10,9 @@
  * bound: `sameLength` asserts two lengths match, and `lengthsMatch` answers
  * whether they do, for a wait.
  *
- * A length is an expression that names a box's edge or size
- * (`LENGTH_NAMES`), directly or through a variable whose initialiser does.
+ * A length is an expression that reads a property named for a box's edge
+ * or size (`LENGTH_NAMES`), directly or through a variable whose
+ * initialiser does.
  * A difference of colours, ratios or times is left alone.
  */
 
@@ -47,26 +48,25 @@ const BOUNDS = new Set(["less", "lessOrEqual", "greater", "greaterOrEqual"]);
 const ORDERINGS = new Set(["<", "<=", ">", ">="]);
 
 /**
- * Every identifier in the subtree at `node`, the properties of member
- * expressions included.
+ * Every node in the subtree at `node`.
  *
  * @param {object} node An ESTree node.
  * @param {object} visitorKeys The source's visitor keys.
  * @returns {object[]}
  */
-function identifiersIn(node, visitorKeys) {
+function nodesIn(node, visitorKeys) {
   if (!node || typeof node.type !== "string") {
     return [];
   }
-  if (node.type === "Identifier") {
-    return [node];
-  }
-  return (visitorKeys[node.type] ?? []).flatMap(key => {
-    const child = node[key];
-    return (Array.isArray(child) ? child : [child]).flatMap(c =>
-      identifiersIn(c, visitorKeys)
-    );
-  });
+  return [
+    node,
+    ...(visitorKeys[node.type] ?? []).flatMap(key => {
+      const child = node[key];
+      return (Array.isArray(child) ? child : [child]).flatMap(c =>
+        nodesIn(c, visitorKeys)
+      );
+    }),
+  ];
 }
 
 export default {
@@ -86,9 +86,14 @@ export default {
     const { sourceCode } = context;
     const { visitorKeys } = sourceCode;
 
+    // A property read by a length's name. A variable or a parameter that
+    // shares the name, such as a share called `left`, is no length.
     function namesLength(node) {
-      return identifiersIn(node, visitorKeys).some(id =>
-        LENGTH_NAMES.has(id.name)
+      return nodesIn(node, visitorKeys).some(
+        n =>
+          n.type === "MemberExpression" &&
+          !n.computed &&
+          LENGTH_NAMES.has(n.property.name)
       );
     }
 
@@ -96,8 +101,11 @@ export default {
       if (namesLength(node)) {
         return true;
       }
-      return identifiersIn(node, visitorKeys).some(id => {
-        const def = variableOf(sourceCode, id)?.defs[0];
+      return nodesIn(node, visitorKeys).some(n => {
+        if (n.type !== "Identifier") {
+          return false;
+        }
+        const def = variableOf(sourceCode, n)?.defs[0];
         return def?.type === "Variable" && namesLength(def.node.init);
       });
     }

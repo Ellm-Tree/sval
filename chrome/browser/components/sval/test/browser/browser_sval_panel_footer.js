@@ -464,9 +464,9 @@ add_task(async function the_unpaired_line_dismisses() {
   const feedback = win.SvalPanel._els.footer.querySelector(
     ".sval-feedback-button"
   );
-  Assert.less(
-    Math.abs(box(feedback).top - box(indicator).top),
-    2,
+  sameLength(
+    box(feedback).top,
+    box(indicator).top,
     "the feedback button is on the label's line"
   );
   Assert.lessOrEqual(

@@ -134,9 +134,9 @@ add_task(async function test_full_screen_keeps_the_layout() {
   assertStacked("with the menu bar in");
   const shifted = layout();
   for (const name of ["header", "panel", "page"]) {
-    Assert.less(
-      Math.abs(shifted[name].top - inFull[name].top - MENU_BAR),
-      1,
+    sameLength(
+      shifted[name].top - inFull[name].top,
+      MENU_BAR,
       `the ${name} moves down by the menu bar's height`
     );
   }
