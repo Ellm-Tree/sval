@@ -42,7 +42,8 @@ class SvalClassifierEngine final {
                                nsTArray<nsCString>& aSelectors,
                                nsTArray<nsCString>& aProceduralActions,
                                nsTArray<nsCString>& aExceptions,
-                               nsCString& aScript, bool& aGenerichide);
+                               ContentClassifierFFIPageScriptlets* aScriptlets,
+                               bool& aGenerichide);
   static nsresult HiddenClassIdSelectors(ContentClassifierEngine& aEngine,
                                          const nsTArray<nsCString>& aClasses,
                                          const nsTArray<nsCString>& aIds,
@@ -60,12 +61,23 @@ class SvalClassifierPageRules final : public nsIContentClassifierPageRules {
   NS_DECL_THREADSAFE_ISUPPORTS
   NS_DECL_NSICONTENTCLASSIFIERPAGERULES
 
+  SvalClassifierPageRules();
+
   // Merges aEngine's rules for aUrl after the engines added before it.
   // Callers hold the service's lock, as for the engine's other lookups.
   void Add(ContentClassifierEngine& aEngine, const nsACString& aUrl);
 
+  // Builds the script from every engine's scriptlets, once the last engine
+  // is added, so a scriptlet two engines give runs once and an exception in
+  // any engine's lists removes it. aResources is the scriptlet library, or
+  // null before one is set.
+  void BuildScript(const SvalClassifierResources* aResources);
+
  private:
-  ~SvalClassifierPageRules() = default;
+  ~SvalClassifierPageRules();
+
+  // The engines' scriptlets until BuildScript, then null.
+  ContentClassifierFFIPageScriptlets* mScriptlets;
 
   nsTArray<nsCString> mSelectors;
   nsTArray<nsCString> mProceduralActions;

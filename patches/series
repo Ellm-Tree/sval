@@ -540,3 +540,4 @@ overflowable-toolbar-check.patch
 remove-unused-firefox-files.patch
 remove-unused-firefox-files.delete
 artifact-install-new-inode.patch
+content-classifier-scriptlets-once.patch

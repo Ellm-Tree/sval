@@ -1,0 +1,114 @@
+Sval: each scriptlet runs once on a page, whichever engines give it
+
+The fixes lists join both the ads and the trackers engine, so both engines
+give a page the same scriptlets, and adblock-rust builds each engine's
+script on its own (CosmeticFilterCache::hostname_cosmetic_resources): a
+scriptlet ran once per engine, and a `#@#+js(...)` exception in one
+engine's lists left the scriptlet another engine gives in place.
+UrlSpecificResources also carries the scriptlet texts before their
+exceptions, the exceptions' texts, and whether `#@#+js()` excepts them all,
+and ContentClassifierService::PageRules builds the page's script once from
+every engine's, keyed by scriptlet text as adblock-rust keys one engine's.
+adblock-rust builds from third_party/rust as a path patch, since cargo
+checks a vendored crate's files against its .cargo-checksum.json.
+
+diff --git a/Cargo.lock b/Cargo.lock
+index 2ad9845cc2..0d04e8124d 100644
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -29,8 +29,6 @@ dependencies = [
+ [[package]]
+ name = "adblock"
+ version = "0.12.1"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "698c1e831aaee3d583efe775790acc7d59fd99d8060e7385b99d2d369a5cdca8"
+ dependencies = [
+  "arrayvec",
+  "base64 0.22.1",
+diff --git a/Cargo.toml b/Cargo.toml
+index 82488b1380..ba9d6a400c 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -213,6 +213,10 @@ panic = "unwind"
+ cmake = { path = "build/rust/cmake" }
+ vcpkg = { path = "build/rust/vcpkg" }
+ 
++# Sval: adblock-rust's page answer also gives its scriptlets before their
++# exceptions, so the content classifier builds one script from every engine.
++adblock = { path = "third_party/rust/adblock" }
++
+ # Helper crate for integration in the gecko build system.
+ mozbuild = { path = "build/rust/mozbuild" }
+ 
+diff --git a/third_party/rust/adblock/src/cosmetic_filter_cache.rs b/third_party/rust/adblock/src/cosmetic_filter_cache.rs
+index d60b37a54b..e80ee23b10 100644
+--- a/third_party/rust/adblock/src/cosmetic_filter_cache.rs
++++ b/third_party/rust/adblock/src/cosmetic_filter_cache.rs
+@@ -47,6 +47,14 @@ pub struct UrlSpecificResources {
+     /// filter. If so, the page should not query for additional generic rules using
+     /// `hidden_class_id_selectors`.
+     pub generichide: bool,
++    /// Sval: the `+js(...)` texts of the scriptlets the URL's rules inject, each with its filters'
++    /// `PermissionMask` bits, before any `#@#+js(...)` exception removes one. A caller that
++    /// merges several engines builds one script from these, so each scriptlet runs once.
++    pub scriptlet_injections: HashMap<String, u8>,
++    /// Sval: the texts of the URL's `#@#+js(...)` exceptions.
++    pub scriptlet_exceptions: HashSet<String>,
++    /// Sval: whether a `#@#+js()` exception removes every scriptlet.
++    pub except_all_scripts: bool,
+ }
+ 
+ impl UrlSpecificResources {
+@@ -57,6 +65,9 @@ impl UrlSpecificResources {
+             exceptions: HashSet::new(),
+             injected_script: String::new(),
+             generichide: false,
++            scriptlet_injections: HashMap::new(),
++            scriptlet_exceptions: HashSet::new(),
++            except_all_scripts: false,
+         }
+     }
+ }
+@@ -291,6 +302,12 @@ impl CosmeticFilterCache {
+             }
+         }
+ 
++        let scriptlet_injections = script_injections
++            .iter()
++            .map(|(script, permission)| (script.to_string(), permission.to_bits()))
++            .collect();
++        let mut scriptlet_exceptions = HashSet::new();
++
+         // Process unhide/exception filters
+         for hash in hashes.iter() {
+             if let Some(hostname_rules) = hostname_rules_view.get(**hash) {
+@@ -312,6 +329,7 @@ impl CosmeticFilterCache {
+                 // Process script uninjects
+                 if let Some(uninject_scripts) = hostname_rules.uninject_script() {
+                     for script in uninject_scripts.iter() {
++                        scriptlet_exceptions.insert(script.to_owned());
+                         if script.is_empty() {
+                             except_all_scripts = true;
+                             script_injections.clear();
+@@ -352,6 +370,9 @@ impl CosmeticFilterCache {
+             exceptions,
+             injected_script,
+             generichide,
++            scriptlet_injections,
++            scriptlet_exceptions,
++            except_all_scripts,
+         }
+     }
+ }
+diff --git a/toolkit/components/content-classifier/ContentClassifierService.cpp b/toolkit/components/content-classifier/ContentClassifierService.cpp
+index 36bd77af96..80527357f8 100644
+--- a/toolkit/components/content-classifier/ContentClassifierService.cpp
++++ b/toolkit/components/content-classifier/ContentClassifierService.cpp
+@@ -1096,6 +1096,7 @@ NS_IMETHODIMP ContentClassifierService::PageRules(
+       rules->Add(*engine, spec);
+     }
+   }
++  rules->BuildScript(mScriptletResources);
+   constexpr uint32_t kMaxCachedUrls = 256;
+   if (mCosmeticCache.Count() >= kMaxCachedUrls) {
+     mCosmeticCache.Clear();

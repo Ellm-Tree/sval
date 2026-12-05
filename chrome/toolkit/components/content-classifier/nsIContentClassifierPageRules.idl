@@ -17,7 +17,7 @@ interface nsIContentClassifierPageRules : nsISupports {
     readonly attribute Array<ACString> proceduralActions;
     /** The class and id selectors generic lookups leave out. */
     readonly attribute Array<ACString> exceptions;
-    /** The scriptlets' code, each engine's in turn. */
+    /** The scriptlets' code, each scriptlet once. */
     readonly attribute ACString script;
     /** Whether any engine excepts the address from generic rules. */
     readonly attribute boolean generichide;

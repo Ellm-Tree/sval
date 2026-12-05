@@ -755,9 +755,9 @@ async function listAndOwnDisplays(browser) {
   ];
 }
 
-add_task(async function two_engines_can_share_a_scriptlets_dependency() {
-  // A fixes list joins both the ads engine and the trackers engine, so each
-  // engine's script for the page brings the scriptlet's dependency.
+add_task(async function a_scriptlet_two_engines_give_runs_once() {
+  // A fixes list joins both the ads engine and the trackers engine, so both
+  // give the page its scriptlet and the scriptlet's dependency.
   await serveLists({
     "sval-easylist": TEST_LIST,
     "sval-ublock-quick-fixes": "example.net##+js(sval-test-shared)\n",
@@ -777,8 +777,42 @@ add_task(async function two_engines_can_share_a_scriptlets_dependency() {
           content.wrappedJSObject.svalScriptletRan,
           content.wrappedJSObject.svalSharedRuns,
         ]),
-      [true, 2],
-      "the list's scriptlets and each engine's copy of the shared one running"
+      [true, 1],
+      "the list's scriptlet and the shared one running once each"
+    );
+  } finally {
+    SvalBlocking.setListEnabled("sval-easyprivacy", false);
+    SvalBlocking.setListEnabled("sval-ublock-quick-fixes", false);
+    SvalBlocking.flush();
+    await listsInForce();
+  }
+});
+
+add_task(async function one_engines_exception_removes_anothers_scriptlet() {
+  // The ads engine's list injects the scriptlet and the trackers engine's
+  // list excepts it. The fixes list's scriptlet shows the lists in force.
+  await serveLists({
+    "sval-easylist": TEST_LIST,
+    "sval-easyprivacy": "example.net#@#+js(sval-test-scriptlet)\n",
+    "sval-ublock-quick-fixes": "example.net##+js(sval-test-shared)\n",
+  });
+  SvalBlocking.setListEnabled("sval-easylist", true);
+  SvalBlocking.setListEnabled("sval-easyprivacy", true);
+  SvalBlocking.setListEnabled("sval-ublock-quick-fixes", true);
+  SvalBlocking.flush();
+  try {
+    await SvalBlockingLists.update("sval-easyprivacy");
+    await SvalBlockingLists.update("sval-ublock-quick-fixes");
+    await listsInForce();
+    await untilEachLoad(
+      RULES_PAGE,
+      browser =>
+        SpecialPowers.spawn(browser, [], () => [
+          content.wrappedJSObject.svalScriptletRan ?? false,
+          content.wrappedJSObject.svalSharedRuns,
+        ]),
+      [false, 1],
+      "the excepted scriptlet left out and the shared one running once"
     );
   } finally {
     SvalBlocking.setListEnabled("sval-easyprivacy", false);

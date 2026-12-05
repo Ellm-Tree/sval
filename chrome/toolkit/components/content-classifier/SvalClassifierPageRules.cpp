@@ -25,13 +25,14 @@ SvalClassifierResources::~SvalClassifierResources() {
 nsresult SvalClassifierEngine::AddPageRules(
     ContentClassifierEngine& aEngine, const nsACString& aUrl,
     nsTArray<nsCString>& aSelectors, nsTArray<nsCString>& aProceduralActions,
-    nsTArray<nsCString>& aExceptions, nsCString& aScript, bool& aGenerichide) {
+    nsTArray<nsCString>& aExceptions,
+    ContentClassifierFFIPageScriptlets* aScriptlets, bool& aGenerichide) {
   if (!aEngine.mEngine) {
     return NS_ERROR_NOT_INITIALIZED;
   }
   return content_classifier_engine_add_page_rules(
       aEngine.mEngine, &aUrl, &aSelectors, &aProceduralActions, &aExceptions,
-      &aScript, &aGenerichide);
+      aScriptlets, &aGenerichide);
 }
 
 /* static */
@@ -59,12 +60,29 @@ nsresult SvalClassifierEngine::UseResources(
 
 NS_IMPL_ISUPPORTS(SvalClassifierPageRules, nsIContentClassifierPageRules)
 
+SvalClassifierPageRules::SvalClassifierPageRules()
+    : mScriptlets(content_classifier_page_scriptlets_new()) {}
+
+SvalClassifierPageRules::~SvalClassifierPageRules() {
+  content_classifier_page_scriptlets_destroy(mScriptlets);
+}
+
 void SvalClassifierPageRules::Add(ContentClassifierEngine& aEngine,
                                   const nsACString& aUrl) {
+  MOZ_ASSERT(mScriptlets, "Add follows BuildScript");
   // An engine that cannot answer adds nothing; the others still do.
   (void)SvalClassifierEngine::AddPageRules(aEngine, aUrl, mSelectors,
                                            mProceduralActions, mExceptions,
-                                           mScript, mGenerichide);
+                                           mScriptlets, mGenerichide);
+}
+
+void SvalClassifierPageRules::BuildScript(
+    const SvalClassifierResources* aResources) {
+  MOZ_ASSERT(mScriptlets, "BuildScript runs once");
+  (void)content_classifier_page_scriptlets_script(
+      mScriptlets, aResources ? aResources->Get() : nullptr, &mScript);
+  content_classifier_page_scriptlets_destroy(mScriptlets);
+  mScriptlets = nullptr;
 }
 
 NS_IMETHODIMP SvalClassifierPageRules::GetSelectors(

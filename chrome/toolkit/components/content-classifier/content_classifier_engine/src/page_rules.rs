@@ -5,12 +5,17 @@
 //! block requests: a document's rules from every engine that blocks in its
 //! window's kind, merged into the one answer the content classifier service
 //! keeps for the address, the generic selectors for a page's class and id
-//! names, and the scriptlet library every engine shares.
+//! names, and the scriptlet library every engine shares, from which the
+//! page's script is built once all its engines have answered.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
-use adblock::resources::{InMemoryResourceStorage, Resource, ResourceImpl, ResourceStorageBackend};
+use adblock::cosmetic_filter_cache::UrlSpecificResources;
+use adblock::resources::{
+    InMemoryResourceStorage, PermissionMask, Resource, ResourceImpl, ResourceStorage,
+    ResourceStorageBackend,
+};
 use nserror::{nsresult, NS_ERROR_INVALID_ARG, NS_OK};
 use nsstring::{nsACString, nsCString};
 use thin_vec::ThinVec;
@@ -30,11 +35,88 @@ fn union(merged: &mut ThinVec<nsCString>, values: HashSet<String>) {
     merged.extend(fresh.into_iter().map(nsCString::from));
 }
 
+/// A page's scriptlets from every engine asked for it. The fixes lists join
+/// more than one engine, so two engines can give the same scriptlet, and an
+/// exception in one engine's lists can name a scriptlet another engine gives.
+/// A scriptlet is its `+js(...)` text, as adblock-rust keys it within one
+/// engine.
+#[derive(Default)]
+pub struct ContentClassifierFFIPageScriptlets {
+    /// Each scriptlet text any engine injects, with the permissions of every
+    /// filter that injects it.
+    injections: HashMap<String, PermissionMask>,
+    /// The texts of every engine's `#@#+js(...)` exceptions.
+    exceptions: HashSet<String>,
+    /// Whether any engine's lists hold `#@#+js()`, which excepts them all.
+    except_all: bool,
+}
+
+impl ContentClassifierFFIPageScriptlets {
+    fn add(&mut self, resources: &UrlSpecificResources) {
+        for (text, bits) in &resources.scriptlet_injections {
+            *self.injections.entry(text.clone()).or_default() |= PermissionMask::from_bits(*bits);
+        }
+        self.exceptions
+            .extend(resources.scriptlet_exceptions.iter().cloned());
+        self.except_all |= resources.except_all_scripts;
+    }
+
+    /// The page's script: each scriptlet no engine excepts, once, after the
+    /// dependencies they share, each declared once.
+    fn script(&self, storage: &ResourceStorage) -> String {
+        if self.except_all {
+            return String::new();
+        }
+        storage.get_scriptlet_resources(
+            self.injections
+                .iter()
+                .filter(|(text, _)| !self.exceptions.contains(*text))
+                .map(|(text, mask)| (text.as_str(), *mask)),
+        )
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn content_classifier_page_scriptlets_new() -> *mut ContentClassifierFFIPageScriptlets
+{
+    Box::into_raw(Box::default())
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn content_classifier_page_scriptlets_destroy(
+    scriptlets: *mut ContentClassifierFFIPageScriptlets,
+) {
+    if !scriptlets.is_null() {
+        drop(Box::from_raw(scriptlets));
+    }
+}
+
+/// Builds the page's script from `scriptlets` once every engine has added
+/// its own. `resources` is the scriptlet library, null before one is set,
+/// when no scriptlet has code.
+#[no_mangle]
+pub unsafe extern "C" fn content_classifier_page_scriptlets_script(
+    scriptlets: *const ContentClassifierFFIPageScriptlets,
+    resources: *const ContentClassifierFFIResources,
+    script: *mut nsACString,
+) -> nsresult {
+    if scriptlets.is_null() || script.is_null() {
+        return NS_ERROR_INVALID_ARG;
+    }
+    (*script).truncate();
+    if let Some(resources) = resources.as_ref() {
+        let storage =
+            ResourceStorage::from_backend(SharedResourceStorage(Arc::clone(&resources.storage)));
+        (*script).append(&(*scriptlets).script(&storage));
+    }
+    NS_OK
+}
+
 /// Adds `engine`'s page rules for `url`, adblock-rust's
 /// `UrlSpecificResources`, after those of the engines asked before it:
 /// hiding selectors, procedural actions (each JSON-encoded, as adblock-rust
-/// gives them) and exceptions join their lists once each, scriptlet code is
-/// appended in a function of its own, and `generichide` holds when any
+/// gives them) and exceptions join their lists once each, the scriptlets
+/// and their exceptions join `scriptlets`, and `generichide` holds when any
 /// engine sets it.
 #[no_mangle]
 pub unsafe extern "C" fn content_classifier_engine_add_page_rules(
@@ -43,14 +125,14 @@ pub unsafe extern "C" fn content_classifier_engine_add_page_rules(
     selectors: *mut ThinVec<nsCString>,
     procedural_actions: *mut ThinVec<nsCString>,
     exceptions: *mut ThinVec<nsCString>,
-    script: *mut nsCString,
+    scriptlets: *mut ContentClassifierFFIPageScriptlets,
     generichide: *mut bool,
 ) -> nsresult {
     if engine.is_null()
         || selectors.is_null()
         || procedural_actions.is_null()
         || exceptions.is_null()
-        || script.is_null()
+        || scriptlets.is_null()
         || generichide.is_null()
     {
         return NS_ERROR_INVALID_ARG;
@@ -58,17 +140,10 @@ pub unsafe extern "C" fn content_classifier_engine_add_page_rules(
     let resources = (*engine)
         .engine
         .url_cosmetic_resources(&String::from_utf8_lossy(url.as_ref()));
+    (*scriptlets).add(&resources);
     union(&mut *selectors, resources.hide_selectors);
     union(&mut *procedural_actions, resources.procedural_actions);
     union(&mut *exceptions, resources.exceptions);
-    // Each engine's script declares its scriptlets' dependencies at its top
-    // level, and two engines can bring the same one. A class declared twice
-    // in one script is a syntax error that stops every scriptlet in it.
-    if !resources.injected_script.is_empty() {
-        (*script).append("(function() {\n");
-        (*script).append(&resources.injected_script);
-        (*script).append("\n})();\n");
-    }
     *generichide |= resources.generichide;
     NS_OK
 }
