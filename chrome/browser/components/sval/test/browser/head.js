@@ -21,6 +21,7 @@ const { makeTempDir, tempPath } = ChromeUtils.importESModule(
             closeAndRestore, dialogsSetup, buttonRunning, settledFlag,
             requestsTo, stopped, removeWorkspace, loadPastLayer, makeTempDir,
             tempPath, arcFixture, stopEngine, within, explained,
+            sameLength, lengthsMatch,
             stopFixture, expectOpened, expectWorkspaceTabs,
             keepPrefs, panelOnAFolder, openSvalSettings,
             syncFromSettings, closeSvalSettings, contrastRatio, drawnIds,
@@ -41,9 +42,8 @@ const { makeTempDir, tempPath } = ChromeUtils.importESModule(
 const { SvalWindowWorkspace } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalWindowWorkspace.sys.mjs"
 );
-const { within, explained, waitForCondition } = ChromeUtils.importESModule(
-  "resource://testing-common/SvalTestWait.sys.mjs"
-);
+const { within, explained, waitForCondition, reportAtTimeout } =
+  ChromeUtils.importESModule("resource://testing-common/SvalTestWait.sys.mjs");
 const { SvalSettingsTestUtils } = ChromeUtils.importESModule(
   "resource://testing-common/SvalSettingsTestUtils.sys.mjs"
 );
@@ -66,6 +66,65 @@ SvalSettingsTestUtils.init(this, window);
     TestUtils.waitForCondition = realWait;
     BrowserTestUtils.waitForCondition = realBrowserWait;
   });
+}
+
+/*
+ * A wait that runs out says where this window's focus and pointer were, what
+ * it had open and where it stood. A key or a click that went nowhere, a
+ * popup left open and a window of another size each fail a wait the same
+ * way, and this is what tells them apart in a run nobody watched.
+ */
+{
+  const named = el =>
+    el
+      ? `${el.localName}${el.id ? `#${el.id}` : ""}${
+          el.classList?.length ? `.${el.classList[0]}` : ""
+        }`
+      : null;
+  reportAtTimeout(() => ({
+    active: Services.focus.activeWindow === window,
+    focus: named(Services.focus.focusedElement),
+    hover: named([...document.querySelectorAll(":hover")].at(-1)),
+    open: [...document.querySelectorAll("panel, menupopup, tooltip")]
+      .filter(popup => popup.state === "open" || popup.state === "showing")
+      .map(named),
+    window: [screenX, screenY, outerWidth, outerHeight],
+    scale: devicePixelRatio,
+    windows: [...Services.wm.getEnumerator("navigator:browser")].length,
+  }));
+  registerCleanupFunction(() => reportAtTimeout(null));
+}
+
+/**
+ * How far two measures of one length may differ, in CSS pixels. Each
+ * platform and display scale rounds a length to device pixels in its own
+ * way.
+ */
+const LENGTH_SLACK = 2;
+
+/**
+ * Whether two lengths are one length as each platform draws it, for a wait.
+ *
+ * @param {number} a CSS pixels.
+ * @param {number} b CSS pixels.
+ * @returns {boolean}
+ */
+function lengthsMatch(a, b) {
+  return Math.abs(a - b) <= LENGTH_SLACK;
+}
+
+/**
+ * Asserts that two lengths are one length as each platform draws it.
+ *
+ * @param {number} actual CSS pixels.
+ * @param {number} expected CSS pixels.
+ * @param {string} what The assertion's message.
+ */
+function sameLength(actual, expected, what) {
+  Assert.ok(
+    lengthsMatch(actual, expected),
+    `${what}: ${actual}px against ${expected}px`
+  );
 }
 
 /** The tabs and windows tasks opened through a helper, or declared. */

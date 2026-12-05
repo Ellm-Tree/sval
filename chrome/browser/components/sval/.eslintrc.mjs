@@ -47,7 +47,8 @@ export default [
   },
   {
     // head.js is where an engine is stopped, a page is waited for, a tab is
-    // selected, an accessible is read and a native mouse event is sent.
+    // selected, an accessible is read, a native mouse event is sent and two
+    // lengths are compared.
     files: ["test/browser/*.js"],
     ignores: [`${HERE}/test/browser/head.js`],
     plugins: { sval },
@@ -55,6 +56,7 @@ export default [
       "sval/accessible-read": "error",
       "sval/address-wait": "error",
       "sval/bare-terminate": "error",
+      "sval/hand-rolled-tolerance": "error",
       "sval/native-input": "error",
       "sval/tab-switch": "error",
     },

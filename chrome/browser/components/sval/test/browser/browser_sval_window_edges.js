@@ -82,10 +82,10 @@ function assertMargins(win, sides) {
     bottom: win.innerHeight - page.bottom,
   };
   for (const side of sides) {
-    Assert.lessOrEqual(
-      Math.abs(away[side] - MARGIN),
-      1,
-      `the page stands the margin from the window's ${side} edge (${away[side]})`
+    sameLength(
+      away[side],
+      MARGIN,
+      `the page stands the margin from the window's ${side} edge`
     );
   }
 }
@@ -163,11 +163,7 @@ function windowRect() {
 add_task(async function the_margin_is_twice_the_panels_gap() {
   assertMargins(window, ["right", "bottom"]);
   const gap = pageRect().left - container().getBoundingClientRect().right;
-  Assert.lessOrEqual(
-    Math.abs(gap - GAP),
-    1,
-    `the page stands the gap from the panel beside it (${gap})`
-  );
+  sameLength(gap, GAP, "the page stands the gap from the panel beside it");
   const host = document.getElementById("sval-toolbar-host");
   Assert.equal(
     parseFloat(getComputedStyle(host).paddingInlineStart),
@@ -180,9 +176,9 @@ add_task(async function a_hidden_panel_leaves_the_margin() {
   await keepWindowRect();
   const before = pageRect();
   SvalPanel.toggleVisible();
-  Assert.lessOrEqual(
-    Math.abs(pageRect().left - before.left),
-    1,
+  sameLength(
+    pageRect().left,
+    before.left,
     "the page holds its place as the panel lifts to slide out"
   );
   atTaskEnd(async () => {
@@ -230,9 +226,9 @@ add_task(async function a_hidden_panel_leaves_the_margin() {
     () => !container().hasAttribute("sval-overlay"),
     "the panel back in the layout"
   );
-  Assert.lessOrEqual(
-    Math.abs(pageRect().left - before.left),
-    1,
+  sameLength(
+    pageRect().left,
+    before.left,
     "and the page is back where it stood"
   );
 });

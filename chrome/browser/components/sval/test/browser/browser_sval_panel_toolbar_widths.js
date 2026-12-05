@@ -187,9 +187,9 @@ function assertDrawn(win, width, side) {
     if (Math.round(records.width) > PILL) {
       Assert.ok(false, `the records are ${records.width}px wide ${what}`);
     }
-    Assert.less(
-      Math.abs(edges[0] - panel.left),
-      16,
+    const inset = edges[0] - panel.left;
+    Assert.ok(
+      -16 < inset && inset < 16,
       `the column starts at the panel's left ${what}`
     );
   } else {
@@ -201,7 +201,7 @@ function assertDrawn(win, width, side) {
       side === "left"
         ? [address.left - panel.left, page.left - address.right]
         : [panel.right - address.right, address.left - page.right];
-    if (Math.abs(edgeRoom - pageRoom) > 0.5) {
+    if (!lengthsMatch(edgeRoom, pageRoom)) {
       Assert.ok(
         false,
         `the rows stand ${edgeRoom}px from the window's edge and ${pageRoom}px from the page ${what}`
@@ -440,9 +440,8 @@ async function checkPopoverBesideColumn(side, rtl = false, inPanel = true) {
     const [edgeRoom, pageRoom] = atLeft
       ? [el.left - panel.left - left, page.left - el.right - right]
       : [panel.right - el.right - right, el.left - page.right - left];
-    Assert.less(
-      Math.abs(edgeRoom - pageRoom),
-      0.5,
+    Assert.ok(
+      lengthsMatch(edgeRoom, pageRoom),
       `${name} stands ${edgeRoom}px from the window's edge and ${pageRoom}px from the page ${what}`
     );
   }

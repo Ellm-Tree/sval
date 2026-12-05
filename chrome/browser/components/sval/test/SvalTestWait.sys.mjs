@@ -13,6 +13,37 @@
 
 import { clearTimeout, setTimeout } from "resource://gre/modules/Timer.sys.mjs";
 
+/** What `reportAtTimeout` was last given. */
+let describeAtTimeout = null;
+
+/**
+ * Has every wait that runs out add what `describe` returns to its failure.
+ * A wait that runs out once in many runs does so where no one is watching,
+ * and its message is the only record of where the focus was, what was open
+ * and what size the window had. The browser tests' head.js gives its
+ * window's state for the length of each file.
+ *
+ * @param {Function|null} describe Returns the state to report, as an
+ *   object, without waiting; null to report none.
+ */
+export function reportAtTimeout(describe) {
+  describeAtTimeout = describe;
+}
+
+/**
+ * @returns {string} What a wait running out adds to its message.
+ */
+function atTimeout() {
+  if (!describeAtTimeout) {
+    return "";
+  }
+  try {
+    return `; at the timeout: ${JSON.stringify(describeAtTimeout())}`;
+  } catch (e) {
+    return `; at the timeout: unreadable: ${e}`;
+  }
+}
+
 /**
  * Settles as `promise` does, or rejects once `ms` have passed, naming the
  * step that did not happen.
@@ -34,7 +65,10 @@ export function within(promise, ms = 10_000, what = "the awaited step") {
   let timer;
   const deadline = new Promise((resolve, reject) => {
     timer = setTimeout(
-      () => reject(new Error(`${what} did not happen within ${ms} ms`)),
+      () =>
+        reject(
+          new Error(`${what} did not happen within ${ms} ms${atTimeout()}`)
+        ),
       ms
     );
   });
@@ -74,7 +108,7 @@ export async function waitForCondition(
   for (;;) {
     const left = deadline - Date.now();
     if (left <= 0) {
-      throw new Error(`${msg} - timed out after ${ms} ms`);
+      throw new Error(`${msg} - timed out after ${ms} ms${atTimeout()}`);
     }
     let passed;
     try {

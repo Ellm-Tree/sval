@@ -132,21 +132,21 @@ add_task(async function the_page_stands_still_beside_a_box_on_its_right() {
   const left = frame().getBoundingClientRect().left;
   await midSlide(panel(), () => SvalPanel.toggleVisible());
   Assert.ok(area().hasAttribute("sval-edge"), "the area's edge moves");
-  Assert.less(
-    Math.abs(frame().getBoundingClientRect().left - left),
-    1,
+  sameLength(
+    frame().getBoundingClientRect().left,
+    left,
     "while the page stands where it was"
   );
   await atRest();
-  Assert.less(
-    Math.abs(frame().getBoundingClientRect().left - left),
-    1,
+  sameLength(
+    frame().getBoundingClientRect().left,
+    left,
     "and where it comes to rest"
   );
   await midSlide(panel(), () => SvalPanel.toggleVisible());
-  Assert.less(
-    Math.abs(frame().getBoundingClientRect().left - left),
-    1,
+  sameLength(
+    frame().getBoundingClientRect().left,
+    left,
     "as the panel comes back"
   );
   await atRest();
@@ -156,16 +156,16 @@ add_task(async function history_on_the_right_leaves_the_page_still() {
   await openPage(SLIDE_PAGE);
   const left = frame().getBoundingClientRect().left;
   await midSlide(sidebar(), () => SidebarController.show("viewHistorySidebar"));
-  Assert.less(
-    Math.abs(frame().getBoundingClientRect().left - left),
-    1,
+  sameLength(
+    frame().getBoundingClientRect().left,
+    left,
     "the page stands still as History slides in"
   );
   await atRest();
   await midSlide(sidebar(), () => SidebarController.hide());
-  Assert.less(
-    Math.abs(frame().getBoundingClientRect().left - left),
-    1,
+  sameLength(
+    frame().getBoundingClientRect().left,
+    left,
     "and as it slides out"
   );
   await TestUtils.waitForCondition(

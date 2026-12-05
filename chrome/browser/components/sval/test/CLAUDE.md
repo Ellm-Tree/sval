@@ -32,10 +32,23 @@ unmigrated files and only shrinks.
   `gBrowser` or other globals set up later in the window's startup.
 - **A look test asserts a visual bug,** such as a gap, the wrong rounding
   for the platform, or Firefox's padding, font or fill showing through.
-  The test checks that the property is set and compares lengths within 2
-  pixels, because each platform and display scale rounds to device pixels
-  in its own way. When one platform differs by less than a pixel, widen
-  the test's tolerance and leave the product alone.
+  The test checks that the property is set.
+- **A look test compares what it measured, never a coordinate.** It
+  asserts how two boxes stand to each other: one inside the other, two
+  edges meeting, the room on one side matching the room on the other. A
+  size the design names comes from its token's computed value, never from
+  a number written in the test. A check that needs a number of pixels runs
+  on macOS alone.
+- **Compare two lengths with head.js's `sameLength(actual, expected,
+  what)`,** or `lengthsMatch(a, b)` in a wait
+  (`sval/hand-rolled-tolerance`). They allow 2 pixels, because each
+  platform and display scale rounds to device pixels in its own way. A
+  test never picks a tolerance of its own.
+- **Read a look once the surface has come to rest,** on the mark the
+  surface sets when it has, such as a popover's `sval-stem="placed"` or a
+  page's cleared `data-busy`. Read every length a comparison uses in the
+  same turn, with no `await` between them: a box that grows between two
+  reads fails the comparison with nothing wrong.
 - **Suspect the test as much as the product.** When a test fails or
   flakes, look for wrong waits, assumed state, order dependence, a test
   that passes with the feature broken, duplicates and repeated timer waits.
@@ -83,6 +96,13 @@ unmigrated files and only shrinks.
   file imports it). Wait for the thing itself, never for time
   (`sval/unbounded-wait`, `sval/timer-wait`, `sval/frame-wait`,
   `sval/tick-loop`).
+- **A wait that runs out reports its window.** In a browser test, the
+  failure of a `within` or a `waitForCondition` ends with the state head.js
+  read at that moment: whether the window was active, the focused and
+  hovered elements, the popups open, the window's place and size, the
+  display scale and the count of windows. Read it before anything else. A
+  wait whose cause that state can't show adds its own through
+  `explained(promise, describe)`.
 - **A hang guard stands alone.** Bound each step with its own `within`,
   sized to that step plus a small margin. An outer `waitForCondition` whose
   async condition can hang guards nothing, since the guard relies on the

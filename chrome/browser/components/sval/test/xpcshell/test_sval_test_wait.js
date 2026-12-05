@@ -5,12 +5,12 @@
 
 /**
  * `explained`, which adds the state a failed wait gave up on to its error,
- * and `waitForCondition`, which ends on time.
+ * `waitForCondition`, which ends on time, and `reportAtTimeout`, which adds
+ * a state to every wait that runs out.
  */
 
-const { explained, waitForCondition, within } = ChromeUtils.importESModule(
-  "resource://testing-common/SvalTestWait.sys.mjs"
-);
+const { explained, reportAtTimeout, waitForCondition, within } =
+  ChromeUtils.importESModule("resource://testing-common/SvalTestWait.sys.mjs");
 
 add_task(async function a_wait_that_settles_reports_nothing() {
   let asked = false;
@@ -91,5 +91,41 @@ add_task(async function a_throwing_condition_fails_the_wait() {
     }, "the broken wait"),
     /^Error: the broken wait - threw exception: Error: broken$/,
     "the condition's error is reported"
+  );
+});
+
+add_task(async function a_wait_that_runs_out_reports_the_state_it_was_given() {
+  reportAtTimeout(() => ({ focus: "field" }));
+  registerCleanupFunction(() => reportAtTimeout(null));
+  await Assert.rejects(
+    within(new Promise(() => {}), 10, "the step"),
+    /^Error: the step did not happen within 10 ms; at the timeout: \{"focus":"field"\}$/,
+    "a bounded event wait adds it"
+  );
+  await Assert.rejects(
+    waitForCondition(() => false, "the poll", 10, 2),
+    /^Error: the poll - timed out after 20 ms; at the timeout: \{"focus":"field"\}$/,
+    "and so does a poll"
+  );
+  Assert.equal(
+    await within(Promise.resolve(7), 10, "the step"),
+    7,
+    "a wait that settles is left alone"
+  );
+
+  reportAtTimeout(() => {
+    throw new Error("no window");
+  });
+  await Assert.rejects(
+    within(new Promise(() => {}), 10, "the step"),
+    /^Error: the step did not happen within 10 ms; at the timeout: unreadable: Error: no window$/,
+    "a state that cannot be read leaves the wait's own failure"
+  );
+
+  reportAtTimeout(null);
+  await Assert.rejects(
+    within(new Promise(() => {}), 10, "the step"),
+    /^Error: the step did not happen within 10 ms$/,
+    "and with none given the message is the wait's alone"
   );
 });
