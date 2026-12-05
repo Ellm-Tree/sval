@@ -234,6 +234,7 @@ struct BrowserView: View {
             logSides()
         }
         .onChange(of: horizontalSize) { placeWorkspace() }
+        .onChange(of: model.linksArrived) { closeForLink() }
         .sheet(isPresented: $sheetShown, onDismiss: {
             if swappingSheet { swappingSheet = false } else { showingTabs = false }
             workspaceSheetGone()
@@ -409,6 +410,25 @@ struct BrowserView: View {
         if showingTabs && (sheetShown && !sheet || popoverShown && !popover) { swappingSheet = true }
         sheetShown = sheet
         popoverShown = popover
+    }
+
+    /// A link from another app shows its page: the Workspace and every
+    /// sheet, prompt and card over the page close, and an edit in any of
+    /// them is cancelled, unsaved.
+    private func closeForLink() {
+        newTabAfterSheet = false
+        showingTabs = false
+        showingSite = false
+        pendingNotice = nil
+        pendingPage = nil
+        movingTab = nil
+        movingFavorite = nil
+        renamingFavorite = nil
+        renamingSplit = nil
+        picking = nil
+        mediaCard = nil
+        browser.downloads.preview = nil
+        enter(nil)
     }
 
     /// Once the Workspace's sheet or popover has gone: its New Tab opens

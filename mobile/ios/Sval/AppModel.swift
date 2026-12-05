@@ -49,6 +49,9 @@ final class AppModel {
     /// Setup asked for from Settings, which opens once the sheet Settings
     /// is in has gone: one presentation can't open over another.
     var setUpRequested = false
+    /// Counts the links other apps have opened in Sval. The browser closes
+    /// what covers the page at each one, so the link shows.
+    var linksArrived = 0
     /// Whether setup shows over the browser: while the user has it open, on
     /// a folder chosen and not yet synced, on the Workspaces arriving
     /// after a join, and on the default browser step that ends first run.

@@ -629,7 +629,9 @@ extension AppModel {
     /// tab in front, over setup if it shows.
     func openIncoming(_ url: URL) async {
         guard Self.opensHere(url.absoluteString) else { return }
+        linksArrived += 1
         settingUp = false
+        setUpRequested = false
         // A link from another app means Sval is already the default browser.
         offeringDefaultBrowser = false
         _ = await loadedSyncer()
