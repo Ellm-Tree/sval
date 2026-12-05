@@ -43,6 +43,7 @@ export const ERRORS = Object.freeze({
   awaiting_approval: null,
   policy_denied: null,
   console_denied: null,
+  download_denied: null,
   page_tools_off:
     "The user has not let sites offer tools to agents. They can turn it on in Sval's Agents settings.",
   user_in_control:
@@ -130,4 +131,22 @@ export class ToolError extends Error {
     this.code = code;
     this.details = details;
   }
+}
+
+/**
+ * The refusal of what an unattended agent's rules leave to a question: the
+ * pairing agents on the tailnet connect through has nobody at the host to
+ * answer, so the question is refused at once (tailnet-agents spec §5). The
+ * reason tells the agent the host's rules decided, so it can tell its
+ * person what to change there.
+ *
+ * @param {string} [code] The code the permission refuses with otherwise.
+ * @returns {ToolError}
+ */
+export function refusedByHostRules(code = "policy_denied") {
+  return new ToolError(
+    code,
+    "This host's rules for agents on its tailnet don't allow this.",
+    { reason: "host_rules" }
+  );
 }

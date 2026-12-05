@@ -35,7 +35,7 @@ SKIP = re.compile(
 )
 
 SLASH = {".js", ".mjs", ".rs", ".c", ".cc", ".cpp", ".h", ".hh", ".mm", ".idl",
-         ".webidl", ".css", ".swift", ".kt", ".java", ".ts"}
+         ".webidl", ".css", ".swift", ".kt", ".java", ".ts", ".go"}
 HASH = {".py", ".sh", ".yml", ".yaml", ".toml", ".ftl", ".properties", ".cfg",
         ".ini", ".conf"}
 ANGLE = {".xhtml", ".html", ".xml", ".inc.xhtml"}

@@ -125,6 +125,14 @@ RUN curl --proto '=https' --tlsv1.2 -sSf -o /tmp/rustup-init \
     && cd / && rm -rf /tmp/rust-pin \
     && rustup target add wasm32-unknown-unknown
 
+# sval-tailnet is a Go program, built for every package and tested here.
+# scripts/fetch-go.py fetches the Go it pins and checks the archive against
+# the SHA-256 go.dev publishes, as rustup-init is checked above.
+COPY --from=repo scripts/fetch-go.py /tmp/fetch-go.py
+RUN python3 -I /tmp/fetch-go.py /usr/local linux-amd64 && rm /tmp/fetch-go.py \
+    && /usr/local/go/bin/go version
+ENV PATH=/usr/local/go/bin:$PATH
+
 # Must match the engine's wasm-bindgen dependency exactly; a mismatched CLI
 # generates glue the module rejects at instantiation.
 RUN cargo install wasm-bindgen-cli --version 0.2.130 --locked

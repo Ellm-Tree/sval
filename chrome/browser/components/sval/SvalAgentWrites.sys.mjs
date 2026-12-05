@@ -1009,6 +1009,17 @@ export function createWriteGate({
    * @returns {Promise<"allowed"|"denied">}
    */
   async function askAboutWrites(agent, batch, detail) {
+    // An unattended agent has nobody at the host to answer, so what its
+    // rules hold for the user is refused at once (tailnet-agents spec §5).
+    if (store.isUnattended(agent.agentId)) {
+      for (const write of batch) {
+        releaseWrite(write.channel, false);
+      }
+      SvalLog.info(
+        `agent ${agent.agentId}: ${batch.length} held writes denied by the host's rules`
+      );
+      return "denied";
+    }
     const sites = [...new Set(batch.map(w => w.site).filter(Boolean))];
     // Writes from one page can be saved for its host or its whole site. The
     // pages of several hosts each keep their own answer.

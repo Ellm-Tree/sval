@@ -243,10 +243,17 @@ async function checkFields(form, what) {
     `${what}: the pointer is off the fields`
   );
   const at = (el, prop, locks = []) => {
-    const inner = fieldInner(el);
-    locks.forEach(l => InspectorUtils.addPseudoClassLock(inner, l));
-    const seen = rgba(getComputedStyle(inner)[prop]);
-    locks.forEach(l => InspectorUtils.removePseudoClassLock(inner, l));
+    // A multiline field's edge is drawn by the box around its textarea,
+    // which clips the textarea to the round corners.
+    const edgeOnBox = el.hasAttribute("multiline") && prop.startsWith("border");
+    const target = edgeOnBox
+      ? el.shadowRoot.querySelector(".box")
+      : fieldInner(el);
+    locks.forEach(l => InspectorUtils.addPseudoClassLock(target, l));
+    const seen = rgba(
+      getComputedStyle(target, edgeOnBox ? "::after" : null)[prop]
+    );
+    locks.forEach(l => InspectorUtils.removePseudoClassLock(target, l));
     return seen;
   };
   for (const [el, name] of [

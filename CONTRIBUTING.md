@@ -279,6 +279,8 @@ a comment. Brand art is reserved (`branding/sval/LICENSE`).
 - `tools/sval-mcp/`: the MCP server AI apps use to drive Sval.
 - `tools/sval-folder/`: the helper that reads and writes the shared folder
   (decision 1437).
+- `tools/sval-tailnet/`: the Go helper that holds Sval's node for Tailscale
+  access (`tools/sval-tailnet/CLAUDE.md`).
 - `packaging/linux/`: templates for the .deb and .rpm.
 - `docs/`: the design specs, the decision records, the engine's host
   contract, CI, the fingerprinting catalogue and other references.

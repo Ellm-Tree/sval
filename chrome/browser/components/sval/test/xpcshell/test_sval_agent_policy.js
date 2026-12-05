@@ -900,3 +900,67 @@ add_task(function ruled_names_are_those_with_an_entry_in_a_wanted_map() {
   );
   Assert.deepEqual(ruledNames(null), []);
 });
+
+/**
+ * `fileDefaults` answers downloads, uploads and the console for every site
+ * with no entry of its own in that map, and a site's own entry decides
+ * over it.
+ */
+add_task(function file_defaults_answer_for_sites_with_no_entry() {
+  const docs = { path: "/home/u/Docs", subfolders: false };
+  const policy = {
+    default: "full",
+    downloads: { "b.example": "deny" },
+    uploads: {},
+    console: {},
+    fileDefaults: {
+      downloads: "allow",
+      uploads: { folders: [docs] },
+      console: "allow",
+    },
+  };
+  Assert.equal(filePermissionFor(policy, "downloads", "a.example"), "allow");
+  Assert.equal(
+    filePermissionFor(policy, "downloads", "b.example"),
+    "deny",
+    "a site's own entry decides"
+  );
+  Assert.equal(filePermissionFor(policy, "console", "a.example"), "allow");
+  Assert.equal(filePermissionFor(policy, "uploads", "a.example"), "allow");
+  Assert.deepEqual(uploadFoldersFor(policy, "a.example"), [docs]);
+  Assert.equal(
+    filePermissionFor({ fileDefaults: {} }, "downloads", "a.example"),
+    null,
+    "with no default the site asks"
+  );
+
+  const { policy: kept, changed } = cleanPolicy({
+    version: 3,
+    default: "full",
+    sites: {},
+    downloads: {},
+    uploads: {},
+    console: {},
+    apps: {},
+    fileDefaults: { downloads: "allow", uploads: { folders: [docs] } },
+  });
+  Assert.ok(!changed, "readable defaults are kept as they are");
+  Assert.deepEqual(kept.fileDefaults, {
+    downloads: "allow",
+    uploads: { folders: [docs] },
+  });
+  Assert.deepEqual(
+    cleanPolicy({ fileDefaults: { downloads: "yes", console: "deny" } }).policy
+      .fileDefaults,
+    { console: "deny" },
+    "a default Sval cannot read is deleted"
+  );
+  Assert.ok(
+    !("fileDefaults" in cleanPolicy({ fileDefaults: "garbage" }).policy),
+    "defaults that are not a map are deleted"
+  );
+  Assert.ok(
+    !("fileDefaults" in cleanPolicy({ fileDefaults: { apps: "deny" } }).policy),
+    "defaults left with nothing are deleted"
+  );
+});

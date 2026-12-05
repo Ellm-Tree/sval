@@ -595,10 +595,20 @@ function historyStep(browser, step, checked) {
       "That page is not one an agent can open, so it cannot be loaded from history."
     );
   }
+  // Each case says its own reason: a page that came from a sent form, or one
+  // a link, a script or a form's GET reached rather than the agent's own
+  // load.
+  if (holdsPost(entry)) {
+    throw new ToolError(
+      "no_history",
+      "That page came from a sent form, and Sval never sends a form again from history. Open this address with navigate_tab instead, which loads it afresh.",
+      { url: entry.URI.spec, reason: "sent_form" }
+    );
+  }
   throw new ToolError(
     "no_history",
-    "Sval loads from history only the pages you loaded, never a sent form. Open this address with navigate_tab instead, which loads it afresh.",
-    { url: entry.URI.spec }
+    "You reached that page by a click or by the page itself, not with navigate_tab or open_tab, and Sval loads from history only the pages you loaded yourself. Open this address with navigate_tab instead, which loads it afresh.",
+    { url: entry.URI.spec, reason: "not_your_load" }
   );
 }
 

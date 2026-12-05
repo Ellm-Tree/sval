@@ -872,3 +872,179 @@ add_task(async function isolating_a_workspace_is_kept_with_its_agents() {
   await store.setIsolated("ws", false);
   Assert.equal(await isolatedOf(agentId), false);
 });
+
+const TAILNET_POLICY = {
+  ...DEFAULT_POLICY,
+  default: "read-only",
+  sites: { "example.com": "full" },
+  pageTools: "off",
+};
+
+/** One call makes the Tailscale access pairing, with the owner's rules. */
+add_task(async function test_pair_unattended_writes_one_record() {
+  const path = freshPath("unattended");
+  const store = await SvalAgentStore.open(path);
+  const { agentId, secret } = await store.pairUnattended({
+    label: "Agent access through Tailscale",
+    isolated: true,
+    policy: TAILNET_POLICY,
+  });
+  Assert.ok(/^[0-9a-f]{64}$/.test(secret), "256 bits as hex");
+  Assert.ok(store.isUnattended(agentId), "marked unattended");
+  Assert.deepEqual(store.policyOf(agentId), TAILNET_POLICY, "policy as given");
+  Assert.deepEqual(await store.verify(agentId, secret), {
+    agentId,
+    label: "Agent access through Tailscale",
+    isolated: true,
+  });
+  Assert.deepEqual(store.unattendedAgent(), { agentId });
+  Assert.equal(
+    store.agents().find(a => a.agentId === agentId).client,
+    "tailnet",
+    "its client"
+  );
+
+  const text = await IOUtils.readUTF8(path);
+  Assert.ok(!text.includes(secret), "the file holds no secret");
+  const reopened = await SvalAgentStore.open(path);
+  Assert.ok(reopened.isUnattended(agentId), "kept across a reopen");
+  Assert.deepEqual(reopened.policyOf(agentId), TAILNET_POLICY);
+
+  const { agentId: ordinary } = await store.pair({ label: "Claude Code" });
+  Assert.ok(!store.isUnattended(ordinary), "an ordinary agent is attended");
+  Assert.ok(!store.isUnattended("no-such-agent"), "an unknown id is not");
+});
+
+/**
+ * Unpairing erases who called through the pairing's Workspaces with it, in
+ * the same write, and keeps the Workspaces.
+ */
+add_task(async function unpairing_erases_the_callers() {
+  const path = freshPath("unpair-callers");
+  const store = await SvalAgentStore.open(path);
+  const { agentId } = await store.pairUnattended({
+    label: "Agent access through Tailscale",
+    isolated: true,
+    policy: TAILNET_POLICY,
+  });
+  await store.addWorkspace(agentId, "ws-c", {
+    task: "Remote job",
+    caller: {
+      login: "someone@example.com",
+      device: "devbox",
+      tags: [],
+      client: "Cursor",
+    },
+  });
+  Assert.ok(await store.unpair(agentId));
+  const kept = store.keptWorkspaces();
+  Assert.deepEqual(
+    kept.map(entry => entry.workspaceId),
+    ["ws-c"],
+    "the Workspace is kept"
+  );
+  Assert.ok(!("caller" in kept[0]), "without its caller");
+  const text = await IOUtils.readUTF8(path);
+  Assert.ok(!text.includes("someone@example.com"), "on disk too");
+  Assert.ok(!text.includes("devbox"));
+});
+
+/** A second pairing takes the first's place, and keeps its workspaces. */
+add_task(async function test_pair_unattended_replaces_previous() {
+  const store = await SvalAgentStore.open(freshPath("unattended-replace"));
+  const first = await store.pairUnattended({
+    label: "Agent access through Tailscale",
+    isolated: false,
+    policy: TAILNET_POLICY,
+  });
+  await store.addWorkspace(first.agentId, "ws-t", { task: "Remote job" });
+  setPolite(first.agentId, false);
+  const { agentId: other } = await store.pair({ label: "Claude Code" });
+
+  const second = await store.pairUnattended({
+    label: "Agent access through Tailscale",
+    isolated: true,
+    policy: DEFAULT_POLICY,
+  });
+  Assert.notEqual(second.agentId, first.agentId, "a fresh id");
+  Assert.notEqual(second.secret, first.secret, "a fresh secret");
+  Assert.equal(
+    await store.verify(first.agentId, first.secret),
+    null,
+    "the old pairing is gone"
+  );
+  Assert.ok(await store.verify(second.agentId, second.secret));
+  Assert.ok(!store.isUnattended(first.agentId));
+  Assert.ok(
+    isPolite(first.agentId),
+    "nothing of the old pairing's Be polite choice outlives it"
+  );
+  Assert.deepEqual(store.unattendedAgent(), { agentId: second.agentId });
+  Assert.deepEqual(store.policyOf(second.agentId), DEFAULT_POLICY);
+  Assert.equal(store.workspaceOf(first.agentId, "ws-t"), null);
+  Assert.equal(
+    store.workspaceOf(second.agentId, "ws-t").task,
+    "Remote job",
+    "the workspaces move to the new record"
+  );
+  Assert.deepEqual(
+    store.agentOfWorkspace("ws-t"),
+    { agentId: second.agentId, label: "Agent access through Tailscale" },
+    "and belong to it alone"
+  );
+  Assert.equal(store.keptWorkspaces().length, 0, "none is left over");
+  Assert.deepEqual(
+    store
+      .agents()
+      .map(a => a.agentId)
+      .sort(),
+    [other, second.agentId].sort(),
+    "the other agent stays"
+  );
+});
+
+/** The stored policy is the one Sval reads, as for any agent's. */
+add_task(async function test_pair_unattended_cleans_the_policy() {
+  const store = await SvalAgentStore.open(freshPath("unattended-clean"));
+  const { agentId } = await store.pairUnattended({
+    label: "Agent access through Tailscale",
+    isolated: false,
+    policy: { ...TAILNET_POLICY, default: "no-such-default" },
+  });
+  Assert.equal(store.policyOf(agentId).default, "ask", "an unreadable default");
+  Assert.deepEqual(
+    store.policyOf(agentId).sites,
+    TAILNET_POLICY.sites,
+    "the rest is kept"
+  );
+});
+
+add_task(async function test_workspace_keeps_caller() {
+  const path = freshPath("caller");
+  const store = await SvalAgentStore.open(path);
+  const caller = {
+    login: "someone@example.com",
+    node: "nLaptop",
+    device: "laptop",
+    tags: ["tag:agent"],
+    client: "Claude Code",
+  };
+  const { agentId } = await store.pairUnattended({
+    label: "Agent access through Tailscale",
+    isolated: true,
+    policy: DEFAULT_POLICY,
+  });
+  await store.addWorkspace(agentId, "ws-c", { task: "From afar", caller });
+  await store.addWorkspace(agentId, "ws-plain", { task: "Local" });
+  const reopened = await SvalAgentStore.open(path);
+  Assert.deepEqual(reopened.workspaceOf(agentId, "ws-c").caller, caller);
+  Assert.ok(
+    !Object.hasOwn(reopened.workspaceOf(agentId, "ws-plain"), "caller"),
+    "no caller unless one is given"
+  );
+  Assert.deepEqual(
+    reopened.agents()[0].workspaces.find(w => w.workspaceId === "ws-c").caller,
+    caller,
+    "agents() lists it"
+  );
+});

@@ -49,6 +49,12 @@ const MAX_LABEL_CHARS = 64;
 const MAX_DIR_CHARS = 1024;
 /** A build id as `sval-mcp` reports one: Sval's build id, or a dev version. */
 const BUILD_PATTERN = /^[0-9A-Za-z._+-]{1,64}$/;
+/** The most characters of a caller's login, device or client Sval keeps. */
+const MAX_CALLER_CHARS = 256;
+/** The most tags a caller's device may carry. */
+const MAX_CALLER_TAGS = 32;
+/** A Tailscale ACL tag, as `tailcfg.CheckTag` accepts one. */
+const TAG_PATTERN = /^tag:[A-Za-z][A-Za-z0-9-]*$/;
 
 /**
  * The agent's client as people know it, made safe to draw: its MCP display
@@ -96,6 +102,57 @@ export function launchFrom(raw) {
       typeof raw.build === "string" && BUILD_PATTERN.test(raw.build)
         ? raw.build
         : null,
+  };
+}
+
+/**
+ * Who reached Sval over the tailnet, as `sval-mcp --tailnet` names them in
+ * its handshake's `caller`, made safe to keep and draw, or null when any of
+ * it is missing or out of bounds. A tailnet session is refused without a
+ * caller Sval can name in full, so nothing of a bad one is kept. A tagged
+ * device runs as its tags and has no login, so `login` may be empty. `node`
+ * is the device's stable id and `device` its name, which only labels. The
+ * client is the app's own name for itself, and a long one is cut.
+ *
+ * @param {unknown} raw
+ * @returns {{login: string, node: string, device: string, tags: string[],
+ *   client: string}|null}
+ */
+export function callerFrom(raw) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    return null;
+  }
+  const caller = {};
+  for (const field of ["login", "node", "device", "client"]) {
+    const value = raw[field];
+    if (typeof value !== "string") {
+      return null;
+    }
+    let kept = printable(value);
+    if (field === "client") {
+      kept = [...kept].slice(0, MAX_CALLER_CHARS).join("");
+    } else if ([...value].length > MAX_CALLER_CHARS) {
+      return null;
+    }
+    if (!kept && field !== "login") {
+      return null;
+    }
+    caller[field] = kept;
+  }
+  const { tags } = raw;
+  if (
+    !Array.isArray(tags) ||
+    tags.length > MAX_CALLER_TAGS ||
+    !tags.every(tag => typeof tag === "string" && TAG_PATTERN.test(tag))
+  ) {
+    return null;
+  }
+  return {
+    login: caller.login,
+    node: caller.node,
+    device: caller.device,
+    tags: [...tags],
+    client: caller.client,
   };
 }
 
@@ -182,12 +239,30 @@ const noLongerPaired = () =>
     "not_paired",
     "This agent is no longer paired with Sval. Call request_isolated_pairing or request_shared_pairing to pair again."
   );
+const tailnetAccessEnded = () =>
+  refusal(
+    "not_paired",
+    "Agent access through Tailscale has ended for this connection. Tell the user."
+  );
 const noWorkspace = () => refusal("no_workspace");
 const workspaceInUse = () => refusal("workspace_in_use");
 const workspaceNotFound = () =>
   refusal(
     "not_found",
     "No workspace of yours has that id. The user may have deleted it. Call set_task to make a new one."
+  );
+
+/**
+ * The refusal of a Workspace with the owner's sign-ins to a tailnet session
+ * while the host's rules sign agents out of every site. Such a Workspace
+ * was made before the rule changed, and it stays the owner's to keep or
+ * delete.
+ */
+const signedInRefused = () =>
+  refusal(
+    "policy_denied",
+    "This host's rules for agents on its tailnet sign agents out of every site, and this workspace has the user's sign-ins. Call set_task to make a new workspace.",
+    { reason: "host_rules" }
   );
 
 /** The codes of a workspace the user holds, by take or by Stop. */
@@ -223,6 +298,11 @@ export class SvalAgentSession {
   #deps;
   /** What `sval-mcp` said of its launch (`launchFrom`), or null. */
   #launch;
+  /**
+   * Who reached Sval over the tailnet (`callerFrom`), for a session of the
+   * Tailscale access pairing, or null.
+   */
+  #caller;
   #closed = false;
   /** Ends when the connection closes, which ends every wait for the user. */
   #ending = new Ending();
@@ -260,14 +340,24 @@ export class SvalAgentSession {
    *   `sval-mcp` was started, from `launchFrom`.
    * @param {string|null} [options.workspace] The workspace `sval-mcp` held
    *   on its last connection, which it names in its handshake.
+   * @param {object|null} [options.caller] Who reached Sval over the tailnet,
+   *   from `callerFrom`, for a session of the Tailscale access pairing.
    * @param {(frame: object) => void} options.send Writes one frame to the bridge.
    * @param {object} options.deps The store, the pairing dialog, the workspace
    *   and tab operations, the connections holding workspaces, and the version
    *   to report.
    */
-  constructor({ agent, launch = null, workspace = null, send, deps }) {
+  constructor({
+    agent,
+    launch = null,
+    workspace = null,
+    caller = null,
+    send,
+    deps,
+  }) {
     this.#agent = agent && { ...agent, workspaceId: null, task: "", model: "" };
     this.#launch = launch;
+    this.#caller = caller;
     this.#resume = workspace;
     this.#send = send;
     this.#deps = deps;
@@ -422,8 +512,14 @@ export class SvalAgentSession {
         if (this.#agent) {
           this.#listed = this.#listing();
         }
+        // A tailnet session's pairing is the owner's to make, in Settings,
+        // and nobody may be at the computer to answer an alert, so one whose
+        // pairing ended is offered nothing.
         return result(msg.id, {
-          tools: this.#tools.definitions(this.#agent),
+          tools:
+            this.#caller && !this.#agent
+              ? []
+              : this.#tools.definitions(this.#agent),
         });
       }
       case "tools/call":
@@ -472,7 +568,7 @@ export class SvalAgentSession {
     const run = () =>
       this.#tools.call(this.#lent, name, rawArgs, { wait, clientInfo });
     if (!this.#agent) {
-      return run();
+      return this.#caller ? tailnetAccessEnded() : run();
     }
     // The user's Stop refuses every call of the paired agent, and answers
     // one already running at once, whatever it waits on (agent-control spec
@@ -616,7 +712,7 @@ export class SvalAgentSession {
    */
   async #useWorkspace(id) {
     if (!this.#paired()) {
-      return noLongerPaired();
+      return this.#noLongerPaired();
     }
     if (id === this.#agent.workspaceId) {
       return this.#usingResult();
@@ -775,6 +871,11 @@ export class SvalAgentSession {
     return this.#pairedResult(chosen);
   }
 
+  /** @returns {object} What a call answers once the agent's pairing ended. */
+  #noLongerPaired() {
+    return this.#caller ? tailnetAccessEnded() : noLongerPaired();
+  }
+
   /**
    * Whether the agent is still paired. Unpairing ends the record, and this
    * connection then offers the pairing tools again.
@@ -812,7 +913,7 @@ export class SvalAgentSession {
    */
   async #house() {
     if (!this.#paired()) {
-      return noLongerPaired();
+      return this.#noLongerPaired();
     }
     const { workspaceId } = this.#agent;
     if (workspaceId) {
@@ -854,13 +955,23 @@ export class SvalAgentSession {
     const isolated =
       this.#deps.store.agents().find(a => a.agentId === agentId)?.isolated ===
       true;
-    const id = await this.#deps.createAgentWorkspace(task, label, isolated);
+    // Every tailnet session connects as the one Tailscale access pairing,
+    // so its workspace names the app and device it came from.
+    const caller = this.#caller;
+    const id = await this.#deps.createAgentWorkspace(
+      task,
+      caller
+        ? labelFrom({ name: `${caller.client} on ${caller.device}` })
+        : label,
+      isolated
+    );
     await this.#deps.store.addWorkspace(agentId, id, {
       task,
       model,
       dir: this.#launch?.dir ?? "",
       started: this.#launch?.started ?? null,
       lastUsed: this.#deps.now(),
+      ...(caller && { caller }),
     });
     this.#hold(id, { task, model });
     SvalLog.info(`agent ${agentId} has a new workspace ${id}`);
@@ -877,12 +988,22 @@ export class SvalAgentSession {
   async #take(id) {
     const { agentId } = this.#agent;
     const entry = this.#deps.store.workspaceOf(agentId, id);
-    if (!entry) {
+    if (!entry || !this.#owns(entry)) {
       return workspaceNotFound();
     }
     if (!(await this.#deps.hasWorkspace(id))) {
       await this.#deps.store.workspaceDeleted(id);
       return workspaceNotFound();
+    }
+    // The kind is read as the user chose it last, which may have changed
+    // since this connection opened.
+    if (
+      this.#caller &&
+      this.#deps.store.agents().find(a => a.agentId === agentId)?.isolated ===
+        true &&
+      !(await this.#deps.isIsolatedWorkspace(id))
+    ) {
+      return signedInRefused();
     }
     const holder = this.#deps.holders.get(id);
     if (holder && holder !== this) {
@@ -901,6 +1022,21 @@ export class SvalAgentSession {
     this.#hold(id, entry);
     await this.#deps.store.touchWorkspace(agentId, id, this.#deps.now());
     return true;
+  }
+
+  /**
+   * Whether a workspace of the agent's is this session's to take. Every
+   * tailnet session connects as the one Tailscale access pairing, so each
+   * keeps to the workspaces of its own device, whichever of the device's
+   * apps made them. The device is its node id, which Tailscale never gives
+   * another node, where a device name can be renamed or pass to a new one.
+   *
+   * @param {{caller?: object}} entry The workspace's entry in the store.
+   * @returns {boolean}
+   */
+  #owns(entry) {
+    const caller = this.#caller;
+    return !caller || entry.caller?.node === caller.node;
   }
 
   /**

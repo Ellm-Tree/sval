@@ -34,6 +34,9 @@ pub enum BridgeError {
     /// Sval does not speak this shim's handshake, so the shim is older than
     /// the Sval that answered.
     Outdated,
+    /// Sval refused the secret a tailnet session sent. The secret's file is
+    /// Sval's, so the shim keeps it, and Sval may write a new one.
+    SecretRefused(Credentials),
 }
 
 impl fmt::Display for BridgeError {
@@ -42,6 +45,7 @@ impl fmt::Display for BridgeError {
             BridgeError::Io(e) => write!(f, "i/o: {e}"),
             BridgeError::Protocol(m) => write!(f, "protocol: {m}"),
             BridgeError::Outdated => write!(f, "Sval refused this sval-mcp as outdated"),
+            BridgeError::SecretRefused(_) => write!(f, "Sval refused the Tailscale access secret"),
         }
     }
 }
@@ -58,6 +62,30 @@ impl From<std::io::Error> for BridgeError {
 /// another app's account.
 pub fn account_for(profile: &Path, client_name: &str) -> String {
     json!([profile.display().to_string(), client_name]).to_string()
+}
+
+/// The account of the one pairing Tailscale access holds. Sval writes its
+/// secret to the store itself when the owner turns Tailscale access on, so
+/// every `--tailnet` session reads the same one. It has three elements where
+/// `account_for` makes two, so no AI app's name can spell it and a local
+/// client that calls itself "tailnet" never loads this secret.
+pub fn tailnet_account(profile: &Path) -> String {
+    json!([profile.display().to_string(), "tailnet", true]).to_string()
+}
+
+/// Who reached the Tailscale helper, as the helper names them when it starts a
+/// shim for one MCP session. The handshake carries it as `caller`, and Sval
+/// applies its tailnet rules to the caller it names. `node` is the device's
+/// stable id, which keeps its Workspaces to it, and `device` its name, for
+/// labels. `client` is the caller's own report of its MCP client; the agent's
+/// name for each request still comes from its `clientInfo`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Caller {
+    pub login: String,
+    pub node: String,
+    pub device: String,
+    pub tags: Vec<String>,
+    pub client: String,
 }
 
 /// The id that tells this app's launches from every other app's, the same
@@ -79,6 +107,9 @@ pub struct Launch {
     pub handshake_timeout: Duration,
     /// How long one write to Sval may wait once the handshake is done.
     pub write_timeout: Duration,
+    /// Who the Tailscale helper started this shim for. The shim then connects
+    /// as the one Tailscale access pairing and never pairs.
+    pub tailnet: Option<Caller>,
 }
 
 impl Launch {
@@ -94,6 +125,7 @@ impl Launch {
                 .map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX)),
             handshake_timeout: HANDSHAKE_TIMEOUT,
             write_timeout: WRITE_TIMEOUT,
+            tailnet: None,
         }
     }
 }
@@ -226,6 +258,10 @@ impl Write for Deadlined<'_> {
 /// not save it does not make every reconnect pair again. A secret Sval refuses
 /// is forgotten in both places, and the second attempt, with its own fresh
 /// challenge, always pairs, whether or not the store managed to forget.
+///
+/// A `session` that names a `caller` is a tailnet session, which never pairs
+/// and never forgets: Sval writes and owns the Tailscale access secret, so a
+/// missing or refused secret ends the connection and leaves the file be.
 fn connect(
     listener: &Listener,
     store: &dyn SecretStore,
@@ -235,6 +271,7 @@ fn connect(
     write_timeout: Duration,
     remembered: &mut Option<Credentials>,
 ) -> Result<TcpStream, BridgeError> {
+    let tailnet = session.get("caller").is_some();
     let address = SocketAddr::from((Ipv4Addr::LOCALHOST, listener.port));
     let deadline = Instant::now() + timeout;
     for attempt in 0..2 {
@@ -276,10 +313,16 @@ fn connect(
         } else {
             None
         };
+        let tried = stored.clone();
         let mut hello = match stored {
             Some(c) => json!({
                 "hello": HELLO, "agent_id": c.agent_id, "secret": c.secret, "proof": agent_proof
             }),
+            None if tailnet => {
+                return Err(BridgeError::Protocol(
+                    "Tailscale access has no secret to connect with".into(),
+                ));
+            }
             None => json!({ "hello": HELLO, "pair": true, "proof": agent_proof }),
         };
         if let (Some(hello), Some(session)) = (hello.as_object_mut(), session.as_object()) {
@@ -299,6 +342,9 @@ fn connect(
             return Err(BridgeError::Outdated);
         }
         if reply["ctl"]["refused"] == "unknown_agent" {
+            if let (true, Some(tried)) = (tailnet, tried) {
+                return Err(BridgeError::SecretRefused(tried));
+            }
             store.forget(account);
             *remembered = None;
             continue;
@@ -432,6 +478,12 @@ const OUTDATED: (&str, &str) = (
 const TOO_LARGE: (&str, &str) = (
     "invalid_arguments",
     "The request is over 1 MiB, the most Sval reads in one message. Send less in one call, such as fewer or shorter fields.",
+);
+/// What a tailnet session answers while Sval has issued it no secret, or
+/// refused the one it holds.
+const TAILNET_OFF: (&str, &str) = (
+    "tailnet_off",
+    "Agent access through Tailscale is off in Sval. Ask the user to turn on agent access through Tailscale in Sval's Settings › Agents, then try again.",
 );
 const DISCONNECTED: (&str, &str) = (
     "sval_disconnected",
@@ -647,6 +699,8 @@ struct Bridge<W> {
     /// Whether the last Sval tried refused this shim as outdated, which turns
     /// every answer given without Sval into `sval_mcp_outdated`.
     outdated: bool,
+    /// The tailnet secret Sval last refused.
+    refused: Option<Credentials>,
     /// The token of the port file last tried or announced, so each new Sval is
     /// announced once.
     last_token: Option<String>,
@@ -702,18 +756,41 @@ impl<W: Write> Bridge<W> {
         }
     }
 
-    /// What every handshake says of this session: its launch, and the
-    /// workspace Sval last said it holds, once it has held one.
+    /// What every handshake says of this session: its launch, the workspace
+    /// Sval last said it holds once it has held one, and in tailnet mode the
+    /// caller.
     fn session_frame(&self) -> Value {
-        match &self.session.workspace {
-            Some(workspace) => json!({ "launch": self.launch_frame, "workspace": workspace }),
-            None => json!({ "launch": self.launch_frame }),
+        let mut frame = json!({ "launch": self.launch_frame });
+        if let Some(workspace) = &self.session.workspace {
+            frame["workspace"] = json!(workspace);
         }
+        if let Some(caller) = &self.launch.tailnet {
+            frame["caller"] = json!(caller);
+        }
+        frame
     }
 
-    /// Takes this session's account, its app's (`account_for`).
+    /// Whether this is a Tailscale session with no usable secret: Sval has
+    /// written none, or the one it wrote is the one it refused. A secret Sval
+    /// writes after a refusal differs from the refused one and is tried.
+    fn tailnet_off(&self) -> bool {
+        self.launch.tailnet.is_some()
+            && self.session.account.as_deref().is_some_and(|account| {
+                match self.store.load(account) {
+                    None => true,
+                    Some(stored) => self.refused.as_ref() == Some(&stored),
+                }
+            })
+    }
+
+    /// Takes this session's account, its app's (`account_for`), or the one
+    /// Tailscale access holds in tailnet mode.
     fn claim(&mut self, client_name: &str) {
-        let account = account_for(&self.profile, client_name);
+        let account = if self.launch.tailnet.is_some() {
+            tailnet_account(&self.profile)
+        } else {
+            account_for(&self.profile, client_name)
+        };
         self.launch_frame = json!({
             "dir": dir_for_handshake(&self.launch.dir),
             "started": self.session.started,
@@ -847,7 +924,11 @@ impl<W: Write> Bridge<W> {
                 )),
             };
         };
-        if method == "tools/call" {
+        // A call starts a closed Sval. Over Tailscale a tool list does too:
+        // the agent there reads its tools once, at connect, and nobody is at
+        // the host to start Sval for it. A local app's list never opens the
+        // browser just because the app started.
+        if method == "tools/call" || (method == "tools/list" && self.launch.tailnet.is_some()) {
             self.start_if_closed();
         }
         if let Some(starting) = self.starting.as_mut() {
@@ -924,6 +1005,7 @@ impl<W: Write> Bridge<W> {
             || self.starting.is_some()
             || !self.opened()
             || self.session.account.is_none()
+            || self.tailnet_off()
             || crate::launch::profile_in_use(&self.profile)
             || self.started.is_some_and(|at| at.elapsed() < START_WAIT)
         {
@@ -991,7 +1073,9 @@ impl<W: Write> Bridge<W> {
     /// clear error. When Sval has given none yet, the list is empty until Sval
     /// appears, and `watch_port_file` then tells the agent to list again.
     fn answer_without_sval(&mut self, asked: &Asked, id: Value) -> Result<(), BridgeError> {
-        let why = if self.outdated {
+        let why = if self.tailnet_off() {
+            TAILNET_OFF
+        } else if self.outdated {
             OUTDATED
         } else if self.access_off {
             ACCESS_OFF
@@ -1037,6 +1121,9 @@ impl<W: Write> Bridge<W> {
         let Some(account) = &self.session.account else {
             return Ok(false);
         };
+        if self.tailnet_off() {
+            return Ok(false);
+        }
         let Some(listener) = listener else {
             eprintln!(
                 "sval-mcp: no usable {AGENT_DIR}/{PORT_FILE} in {}",
@@ -1056,9 +1143,13 @@ impl<W: Write> Bridge<W> {
         ) {
             Ok(stream) => {
                 self.outdated = false;
+                self.refused = None;
                 stream
             }
             Err(err) => {
+                if let BridgeError::SecretRefused(refused) = &err {
+                    self.refused = Some(refused.clone());
+                }
                 eprintln!("sval-mcp: could not reach Sval: {err}");
                 self.outdated = matches!(err, BridgeError::Outdated);
                 return Ok(false);
@@ -1275,11 +1366,14 @@ where
 /// the input is read under a `Gate`, so an update of the shim's own file
 /// executes in its place (`update`), and a process executed so takes up the
 /// session it was handed.
-pub fn run_stdio(profile: &Path, store: Arc<dyn SecretStore>) -> Result<(), BridgeError> {
+pub fn run_stdio(
+    profile: &Path,
+    launch: Launch,
+    store: Arc<dyn SecretStore>,
+) -> Result<(), BridgeError> {
     #[cfg(unix)]
     {
         let session = crate::update::take_session();
-        let launch = Launch::current();
         let (events, incoming) = mpsc::channel();
         let gate = Arc::new(crate::update::Gate::default());
         let (agent, ended, reading) = (events.clone(), events.clone(), gate.clone());
@@ -1307,10 +1401,11 @@ pub fn run_stdio(profile: &Path, store: Arc<dyn SecretStore>) -> Result<(), Brid
         serve(bridge, &incoming)
     }
     #[cfg(not(unix))]
-    run(
+    run_launched(
         std::io::BufReader::new(std::io::stdin()),
         std::io::stdout(),
         profile,
+        launch,
         store,
     )
 }
@@ -1346,6 +1441,7 @@ impl<W: Write> Bridge<W> {
             start_serial: 0,
             unverified: false,
             starting: None,
+            refused: None,
             last_token: None,
             #[cfg(unix)]
             update: None,
@@ -1660,5 +1756,20 @@ mod tests {
         assert!(sent.ends_with("/sval"));
         assert!(serde_json::to_string(&sent).unwrap().len() <= MAX_DIR_JSON_BYTES + 8);
         assert_eq!(dir_for_handshake("/work/sval".as_ref()), "/work/sval");
+    }
+
+    /// The file Sval writes the Tailscale access secret to when the owner
+    /// turns it on. `scripts/check-agent-wire.py` holds Sval's test of the
+    /// same name to this value.
+    const TAILNET_SECRET_FILE: &str = "secret-b5456e1df00def5ca5e204b6289ed917.json";
+
+    #[test]
+    fn the_tailnet_secret_is_found_where_sval_writes_it() {
+        let store = crate::secrets::FileStore::new(std::path::PathBuf::from("/p/sval-agents"));
+        let path = store.path_for(&super::tailnet_account(std::path::Path::new("/p")));
+        assert_eq!(
+            path.file_name().unwrap().to_str().unwrap(),
+            TAILNET_SECRET_FILE
+        );
     }
 }

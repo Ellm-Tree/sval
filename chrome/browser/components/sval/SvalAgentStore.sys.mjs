@@ -160,7 +160,8 @@ function withoutEntry(policy, map, site) {
  *
  * @param {object} record
  * @returns {{[workspaceId: string]: {task: string, model: string,
- *   dir: string, started: number|null, lastUsed: number|null}}}
+ *   dir: string, started: number|null, lastUsed: number|null,
+ *   caller?: object}}}
  */
 function workspacesOf(record) {
   if (record.workspaces && typeof record.workspaces === "object") {
@@ -190,8 +191,11 @@ function workspacesOf(record) {
  * @param {string} [facts.dir]
  * @param {number|null} [facts.started]
  * @param {number|null} [facts.lastUsed]
+ * @param {{login: string, node: string, device: string, tags: string[],
+ *   client: string}} [facts.caller]
+ *   Who on the tailnet the session came from. Kept only when given.
  * @returns {{task: string, model: string, dir: string, started: number|null,
- *   lastUsed: number|null}}
+ *   lastUsed: number|null, caller?: object}}
  */
 function workspaceEntry({
   task = "",
@@ -199,8 +203,16 @@ function workspaceEntry({
   dir = "",
   started = null,
   lastUsed = null,
+  caller,
 }) {
-  return { task, model, dir, started, lastUsed };
+  return {
+    task,
+    model,
+    dir,
+    started,
+    lastUsed,
+    ...(caller && { caller: structuredClone(caller) }),
+  };
 }
 
 /**
@@ -391,6 +403,120 @@ export class SvalAgentStore {
     });
   }
 
+  /**
+   * Records the one pairing that every agent reaching Sval over Tailscale
+   * connects through, with the owner's fixed rules as its policy, and issues
+   * its secret. A pairing that already exists is replaced in the same write:
+   * the new record takes a fresh id and secret and the old record's
+   * workspaces, and the old record is removed.
+   *
+   * @param {object} pairing
+   * @param {string} pairing.label What Sval calls the pairing.
+   * @param {boolean} pairing.isolated Whether each workspace made for it is
+   *   isolated.
+   * @param {object} pairing.policy The policy it holds, as `cleanPolicy` reads
+   *   it.
+   * @param {object[]} [pairing.allowed] Who on the tailnet may connect
+   *   through it, as the helper's config lists them.
+   * @returns {Promise<{agentId: string, secret: string}>}
+   */
+  async pairUnattended({ label, isolated, policy, allowed = [] }) {
+    const secret = toHex(crypto.getRandomValues(new Uint8Array(32)));
+    const secretHash = await sha256Hex(secret);
+    const stored = cleanPolicy(structuredClone(policy)).policy;
+    let replacedId = null;
+    const result = await this.#commit(next => {
+      const agentId = crypto.randomUUID();
+      const previous = [...next].find(([, record]) => record.unattended);
+      replacedId = previous ? previous[0] : null;
+      if (previous) {
+        next.delete(previous[0]);
+      }
+      next.set(agentId, {
+        label,
+        client: "tailnet",
+        isolated,
+        unattended: true,
+        workspaces: previous ? workspacesOf(previous[1]) : {},
+        secretHash,
+        policy: stored,
+        allowed: structuredClone(allowed),
+      });
+      return { changed: true, result: { agentId, secret } };
+    });
+    if (replacedId) {
+      forgetPolite(replacedId);
+    }
+    return result;
+  }
+
+  /**
+   * @param {string} agentId
+   * @returns {boolean} Whether `agentId` is the pairing that agents on the
+   *   tailnet connect through (`pairUnattended`).
+   */
+  isUnattended(agentId) {
+    return this.#agents.get(String(agentId))?.unattended === true;
+  }
+
+  /**
+   * Replaces the settings of the pairing `pairUnattended` made, in one
+   * write: whether its new workspaces are isolated, its whole policy and
+   * who may connect through it. Its id, secret and workspaces stay.
+   *
+   * @param {string} agentId
+   * @param {object} settings
+   * @param {boolean} settings.isolated
+   * @param {object} settings.policy As `cleanPolicy` reads it.
+   * @param {object[]} settings.allowed As `pairUnattended` takes it.
+   * @returns {Promise<boolean>} Whether `agentId` is that pairing.
+   */
+  async setUnattendedSettings(agentId, { isolated, policy, allowed }) {
+    const stored = cleanPolicy(structuredClone(policy)).policy;
+    return this.#commit(next => {
+      const record = next.get(String(agentId));
+      if (record?.unattended !== true) {
+        return { changed: false, result: false };
+      }
+      next.set(String(agentId), {
+        ...record,
+        isolated,
+        policy: stored,
+        allowed: structuredClone(allowed),
+      });
+      return { changed: true, result: true };
+    });
+  }
+
+  /**
+   * @returns {{agentId: string, isolated: boolean, policy: object,
+   *   allowed: object[]}|null} A copy of what the pairing
+   *   `pairUnattended` made holds, or null when there is none.
+   */
+  unattendedSettings() {
+    for (const [agentId, record] of this.#agents) {
+      if (record.unattended === true) {
+        return structuredClone({
+          agentId,
+          isolated: record.isolated === true,
+          policy: record.policy,
+          allowed: Array.isArray(record.allowed) ? record.allowed : [],
+        });
+      }
+    }
+    return null;
+  }
+
+  /** @returns {{agentId: string}|null} The pairing `pairUnattended` made. */
+  unattendedAgent() {
+    for (const [agentId, record] of this.#agents) {
+      if (record.unattended === true) {
+        return { agentId };
+      }
+    }
+    return null;
+  }
+
   async verify(agentId, secret) {
     // Only strings are an id and a secret. Anything else is refused, so the
     // session holds the very string the agent was paired under, and every
@@ -512,6 +638,8 @@ export class SvalAgentStore {
   /**
    * Removes the agent's record and secret. The workspaces it had stay, for
    * the idle sweep to delete in time, unless the user deletes them with it.
+   * Who called through each one (`caller`) goes with the record, in the
+   * same write: it is the pairing's, and unpairing erases it.
    *
    * @param {string} agentId
    * @returns {Promise<boolean>} Whether the agent was paired.
@@ -524,7 +652,9 @@ export class SvalAgentStore {
       }
       next.delete(agentId);
       for (const [workspaceId, entry] of Object.entries(workspacesOf(record))) {
-        kept.set(workspaceId, entry);
+        const left = { ...entry };
+        delete left.caller;
+        kept.set(workspaceId, left);
       }
       return { changed: true, result: true };
     });

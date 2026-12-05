@@ -217,6 +217,8 @@ requesttimeoutfactor = 2
 
 ["test_sval_log.js"]
 
+["test_sval_login_item.js"]
+
 ["test_sval_mac_window_order.js"]
 # The window ordering is macOS's alone (widget/cocoa).
 run-if = [
@@ -444,6 +446,8 @@ head = "shared_folder_head.js"
 
 ["test_sval_tabs.js"]
 head = "tabs_head.js"
+
+["test_sval_tailnet.js"]
 
 ["test_sval_test_wait.js"]
 

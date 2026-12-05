@@ -39,17 +39,37 @@ add_setup(async function () {
 });
 
 /**
- * Pairs two agents, one in the window's workspace and one whose workspace is
- * gone, and unpairs them when the task ends.
+ * Pairs two agents, one in a workspace of its own and one whose workspace is
+ * gone, and unpairs them when the task ends. Unpairing keeps an agent's
+ * workspaces on record, and the next start of agent access deletes a kept
+ * workspace unused for longer than the retention (`sweepIdleWorkspaces`), so
+ * the workspace is the agent's own and is forgotten once deleted. On the
+ * window's own workspace, that sweep would close the window's tabs in a
+ * later file.
  *
  * @returns {Promise<{store, claude: string, codex: string}>}
  */
 async function pairTwo() {
   const store = SvalAgents.store;
+  const workspaceId = await SvalPanel.engine.mutate({
+    kind: "addAgentWorkspace",
+    name: "Claude Code",
+    agentLabel: "Claude Code",
+    id: crypto.randomUUID(),
+    now: Date.now(),
+    isolated: false,
+  });
+  atTaskEnd(async () => {
+    if (workspaceId in ((await SvalPanel.engine.tree()).nodes ?? {})) {
+      await removeWorkspace(workspaceId);
+    }
+    await SvalAgents.store?.workspaceDeleted(workspaceId);
+  });
   atTaskEnd(unpairAll);
+  await SvalPanel.refresh();
   const claude = await store.pair({
     label: "Claude Code",
-    workspaceId: SvalWindowWorkspace.of(window).id,
+    workspaceId,
     client: "claude-code",
     dir: "/work/sval",
     started: 1_700_000_000_000,
@@ -133,6 +153,13 @@ add_task(async function the_agents_wait_is_a_setting() {
     ui.page.document.querySelector('label[for="sval-agents-wait"]').control,
     menu,
     "the label names the menu"
+  );
+  const note = menu
+    .closest("sval-setting")
+    ?.querySelector(".sval-setting-description");
+  Assert.ok(
+    note && BrowserTestUtils.isVisible(note),
+    "a note says what the wait is for"
   );
   setValue(ui.page, menu, "900");
   Assert.equal(Services.prefs.getIntPref(APPROVAL_WAIT_PREF), 900, "kept");

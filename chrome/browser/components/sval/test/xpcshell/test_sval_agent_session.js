@@ -12,10 +12,16 @@
  * `browser_sval_agent_session_pairing.js`.
  */
 
-const { SvalAgentSession, labelFrom, launchFrom, modelFrom, taskFrom } =
-  ChromeUtils.importESModule(
-    "moz-src:///browser/components/sval/SvalAgentSession.sys.mjs"
-  );
+const {
+  SvalAgentSession,
+  callerFrom,
+  labelFrom,
+  launchFrom,
+  modelFrom,
+  taskFrom,
+} = ChromeUtils.importESModule(
+  "moz-src:///browser/components/sval/SvalAgentSession.sys.mjs"
+);
 const { within } = ChromeUtils.importESModule(
   "resource://testing-common/SvalTestWait.sys.mjs"
 );
@@ -142,6 +148,96 @@ add_task(function a_launch_is_kept_only_when_sval_mcp_said_something_usable() {
       null,
       JSON.stringify(build)
     );
+  }
+});
+
+/** What `sval-mcp --tailnet` says of who reached it. */
+const CALLER = {
+  login: "someone@example.com",
+  node: "nDevbox",
+  device: "devbox",
+  tags: ["tag:agents", "tag:ci-2"],
+  client: "Cursor",
+};
+
+add_task(function test_caller_fields_capped() {
+  Assert.deepEqual(callerFrom(CALLER), CALLER);
+  Assert.deepEqual(callerFrom({ ...CALLER, tags: [] }), {
+    ...CALLER,
+    tags: [],
+  });
+  const long = "x".repeat(256);
+  for (const field of ["login", "node", "device", "client"]) {
+    Assert.equal(
+      callerFrom({ ...CALLER, [field]: long })[field],
+      long,
+      `${field} of 256 characters`
+    );
+    for (const bad of [7, undefined]) {
+      Assert.equal(
+        callerFrom({ ...CALLER, [field]: bad }),
+        null,
+        `${field} ${JSON.stringify(bad)}`
+      );
+    }
+  }
+  for (const field of ["login", "node", "device"]) {
+    Assert.equal(
+      callerFrom({ ...CALLER, [field]: "x".repeat(257) }),
+      null,
+      `${field} of 257 characters`
+    );
+  }
+  for (const field of ["node", "device", "client"]) {
+    for (const bad of ["", "\u202E"]) {
+      Assert.equal(
+        callerFrom({ ...CALLER, [field]: bad }),
+        null,
+        `${field} ${JSON.stringify(bad)}`
+      );
+    }
+  }
+  Assert.deepEqual(
+    callerFrom({ ...CALLER, login: "", tags: ["tag:agents"] }),
+    { ...CALLER, login: "", tags: ["tag:agents"] },
+    "a tagged device has no login"
+  );
+  Assert.equal(
+    callerFrom({ ...CALLER, client: "x".repeat(300) }).client,
+    long,
+    "a long client is cut to 256 characters"
+  );
+  Assert.equal(
+    callerFrom({ ...CALLER, device: "dev\u202Ebox" }).device,
+    "devbox",
+    "kept printable"
+  );
+  const tags = Array.from({ length: 32 }, (_, i) => `tag:t${i}`);
+  Assert.deepEqual(callerFrom({ ...CALLER, tags }).tags, tags, "32 tags");
+  Assert.deepEqual(
+    callerFrom({ ...CALLER, tags: ["tag:CI", "tag:Build-2"] }).tags,
+    ["tag:CI", "tag:Build-2"],
+    "tags keep their capitals, as tailcfg.CheckTag accepts them"
+  );
+  for (const bad of [
+    [...tags, "tag:t32"],
+    ["agents"],
+    ["tag:1agents"],
+    ["tag:-agents"],
+    ["tag:"],
+    ["tag:a b"],
+    [7],
+    "tag:agents",
+    undefined,
+  ]) {
+    Assert.equal(
+      callerFrom({ ...CALLER, tags: bad }),
+      null,
+      `tags ${JSON.stringify(bad)}`
+    );
+  }
+  for (const raw of [null, undefined, "x", []]) {
+    Assert.equal(callerFrom(raw), null, JSON.stringify(raw));
   }
 });
 

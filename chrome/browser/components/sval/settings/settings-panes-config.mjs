@@ -169,6 +169,7 @@ export const PANES = [
       "svalAgentAccess",
       "svalAgentClients",
       "svalAgentsPaired",
+      "svalAgentsTailnet",
       { advanced: ["svalWebDriver"] },
     ],
   },

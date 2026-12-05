@@ -111,9 +111,18 @@
       "automerge": false
     },
     {
-      "description": "A crate update changes the third-party notices Sval ships, and CI fails until they are regenerated, so each Rust branch rewrites them once its upgrades land.",
+      "description": "Go moves by hand: go.mod's go line, the version and checksums in scripts/fetch-go.py, and the golang image .gitlab-ci.yml names state one Go together, and Renovate can't write the checksums.",
+      "matchDepNames": [
+        "go",
+        "golang"
+      ],
+      "enabled": false
+    },
+    {
+      "description": "A crate or Go module update changes the third-party notices Sval ships, and CI fails until they are regenerated, so each Rust or Go branch rewrites them once its upgrades land.",
       "matchManagers": [
-        "cargo"
+        "cargo",
+        "gomod"
       ],
       "postUpgradeTasks": {
         "commands": [

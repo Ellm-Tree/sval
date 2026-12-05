@@ -10,6 +10,7 @@
 # Pages the test loads itself are served from localhost and never count.
 #
 # Format: <host> <status> <reason>
+#   A host with a * is a pattern, which matches as a shell pattern does.
 #   allowed — decided and disclosed
 #   pending — decided against, and still contacted until the change named in
 #             the reason lands. The test passes and prints it, so it cannot be
@@ -59,3 +60,7 @@ www.dropbox.com                           opt-in   Dropbox sign-in, only when th
 api.dropboxapi.com                        opt-in   Dropbox's API for the shared folder, only when the user keeps it in Dropbox (mobile spec §8.1; desktop connectors spec §3)
 content.dropboxapi.com                    opt-in   the shared folder's files in Dropbox, only when the user keeps it there (mobile spec §8.1; desktop connectors spec §3)
 notify.dropboxapi.com                     opt-in   iPhone: Dropbox's notice of a change to the shared folder, only when the user keeps it there (mobile spec §8.1)
+controlplane.tailscale.com                opt-in   Tailscale access: the coordination server, only while the user has Tailscale access on (tailnet agents spec §7)
+login.tailscale.com                       opt-in   Tailscale access: the coordination server, only while the user has Tailscale access on (tailnet agents spec §7)
+derp*.tailscale.com                       opt-in   Tailscale access: a relay, only while the user has Tailscale access on, by the names Tailscale's live map at controlplane.tailscale.com/derpmap/default lists (tailnet agents spec §7)
+acme-v02.api.letsencrypt.org              opt-in   Tailscale access: the certificate for Sval's tailnet address, only while the user has Tailscale access on (tailnet agents spec §7)

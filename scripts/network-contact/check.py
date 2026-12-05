@@ -12,6 +12,7 @@ scripts/network-contact-ios.sh takes of a simulator session.
 """
 
 import argparse
+import fnmatch
 import glob
 import ipaddress
 import json
@@ -268,7 +269,8 @@ ATTACHMENT = re.compile(r"^https://firefox-settings-attachments\.cdn\.mozilla\.n
 
 
 def read_rules(allowed_file):
-    """allowed-hosts.txt as {host: (status, reason)}."""
+    """allowed-hosts.txt as {host: (status, reason)}. A host with a `*` is a
+    pattern, which `rule_for` matches as fnmatch does."""
     rules = {}
     with open(allowed_file) as f:
         for line in f:
@@ -277,6 +279,17 @@ def read_rules(allowed_file):
                 host, status, reason = line.split(None, 2)
                 rules[host] = (status, reason)
     return rules
+
+
+def rule_for(rules, host):
+    """The (status, reason) listed for `host`, by its own line or the first
+    pattern it matches, or None."""
+    if host in rules:
+        return rules[host]
+    for pattern, rule in rules.items():
+        if "*" in pattern and fnmatch.fnmatchcase(host, pattern):
+            return rule
+    return None
 
 
 def listed_addresses(rules):
@@ -291,6 +304,8 @@ def listed_addresses(rules):
     """
     found = {}
     for host in rules:
+        if "*" in host:
+            continue
         try:
             infos = socket.getaddrinfo(host, 443, proto=socket.IPPROTO_TCP)
         except OSError:
@@ -305,7 +320,7 @@ def judge_hosts(hosts, rules, opt_in_allowed):
     returns the hosts that fail."""
     failures = []
     for host, first in sorted(hosts.items(), key=lambda kv: kv[1]):
-        status, reason = rules.get(host, (None, None))
+        status, reason = rule_for(rules, host) or (None, None)
         if status == "allowed":
             print(f"network-contact: ok       {host}")
         elif status == "pending":
@@ -621,7 +636,7 @@ def judge_capture(capture, processes_file, launchd_pid, allowed_file, opt_in_all
             candidates = resolved.get(flow[2], set())
         # An address several names share, as a CDN's are, counts as the
         # listed ones: the session's own lookups are among them.
-        listed = {n for n in candidates if n in rules}
+        listed = {n for n in candidates if rule_for(rules, n)}
         for name in listed or candidates:
             hosts.setdefault(name, first)
         if not candidates:

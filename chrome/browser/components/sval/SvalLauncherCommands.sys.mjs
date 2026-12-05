@@ -270,7 +270,7 @@ function firefoxAction(id, key, keyId = null, { ordinary = false } = {}) {
 
 /**
  * The Settings panes, by their address and their name in the nav
- * (`settings-pane.js`' `NAV_ORDER`). Agents is reached through Agent access
+ * (`settings-pane.js`' `NAV_ORDER`). Agents is reached through Agent control
  * settings, one of the agent commands.
  */
 const SETTINGS_PANES = [

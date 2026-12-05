@@ -164,6 +164,21 @@ echo "==> Staging sval-folder"
 "$REPO_ROOT/scripts/stage-sval-folder.sh" ||
   echo "warning: sval-folder was not staged; shared-folder sync fails until scripts/stage-sval-folder.sh runs" >&2
 
+# Tailscale access runs sval-tailnet from beside the browser binary, so the
+# build stages it too, and a failure warns as sval-folder's does: Tailscale
+# access fails to start until the helper is staged.
+echo "==> Staging sval-tailnet"
+"$REPO_ROOT/scripts/stage-sval-tailnet.sh" ||
+  echo "warning: sval-tailnet was not staged; Tailscale access fails to start until scripts/stage-sval-tailnet.sh runs" >&2
+
+# The helper starts sval-mcp from beside itself for each tailnet session, and
+# each build lays down a bundle without it, so the build stages it as well.
+# A failure warns as the others do: every tailnet session fails to start
+# until sval-mcp is staged.
+echo "==> Staging sval-mcp"
+"$REPO_ROOT/scripts/stage-sval-mcp.sh" ||
+  echo "warning: sval-mcp was not staged; Tailscale access can't start sessions until scripts/stage-sval-mcp.sh runs" >&2
+
 # A macOS artifact build leaves a bundle carrying the installed Sval's identity,
 # and any launch of it, scripted or not, takes the installed Sval's Local
 # Network permission (lib/launch.sh's sign_dev_bundle). The build gives it the

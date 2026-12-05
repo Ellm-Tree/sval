@@ -12,6 +12,9 @@
 const { MAX_UNPROVEN_CONNECTIONS, SvalAgents } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalAgents.sys.mjs"
 );
+const { DEFAULT_POLICY } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/sval/SvalAgentStore.sys.mjs"
+);
 const { AGENT_DIR } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalAgentConst.sys.mjs"
 );
@@ -95,6 +98,7 @@ const fakeEngine = {
           kind: "workspace",
           content: { name: op.name },
           agent: { label: op.agentLabel },
+          lifecycle: { isolated: op.isolated === true },
           placement: { parent: null, order: "90" },
         },
       ]);
@@ -1340,6 +1344,338 @@ add_task(async function unpairing_closes_the_agents_connections() {
   Assert.deepEqual(await again.next(), { ctl: { refused: "unknown_agent" } });
   await again.closed;
   Assert.ok(!(await SvalAgents.unpair(paired.agent_id)), "nothing left to do");
+});
+
+/** Who `sval-mcp --tailnet` says reached it, as its handshake names them. */
+const CALLER = {
+  login: "someone@example.com",
+  node: "nDevbox",
+  device: "devbox",
+  tags: ["tag:agents"],
+  client: "Cursor",
+};
+
+/**
+ * Makes the Tailscale access pairing in the listener's store.
+ *
+ * @returns {Promise<{agent_id: string, secret: string}>} Its credentials.
+ */
+async function pairTailnet() {
+  const { agentId, secret } = await SvalAgents.store.pairUnattended({
+    label: "Agent access through Tailscale",
+    isolated: false,
+    policy: DEFAULT_POLICY,
+  });
+  return { agent_id: agentId, secret };
+}
+
+/**
+ * Sends a handshake and answers Sval's reply to it.
+ *
+ * @param {object} fields What the handshake carries past its proof.
+ * @returns {Promise<{c: object, answer: object}>}
+ */
+async function handshake(fields) {
+  const c = await connect(SvalAgents.port);
+  c.send(encodeFrame({ hello: 3, ...fields, proof: c.proof }));
+  return { c, answer: await c.next() };
+}
+
+/**
+ * A `caller` speaks for a tailnet session only: an agent the user paired
+ * here connects as itself, whatever its handshake says of a caller.
+ */
+add_task(async function test_caller_ignored_for_attended_agent() {
+  await freshListener();
+  const pairing = await pairNew("Local Agent");
+  pairing.close();
+  const { c, answer } = await handshake({
+    ...pairing.credentials,
+    caller: CALLER,
+  });
+  Assert.deepEqual(answer, { ctl: { ready: "paired" } });
+  const { reply } = await callTool(c, 1, "set_task", { task: "Local job" });
+  Assert.ok(!reply.result.isError, "set_task makes a workspace");
+  const made = fakeEngine.workspaces.at(-1);
+  Assert.equal(made.agentLabel, "Local Agent", "labelled for the agent");
+  Assert.ok(
+    !SvalAgents.store.workspaceOf(pairing.credentials.agent_id, made.id).caller,
+    "no caller is kept"
+  );
+  c.close();
+});
+
+/**
+ * Each tailnet session's workspace is labelled for the app and device it
+ * came from, and keeps who it came from.
+ */
+add_task(async function test_caller_labels_workspace() {
+  await freshListener();
+  const credentials = await pairTailnet();
+  const { c, answer } = await handshake({ ...credentials, caller: CALLER });
+  Assert.deepEqual(answer, { ctl: { ready: "paired" } });
+  const { reply } = await callTool(c, 1, "set_task", { task: "Remote job" });
+  Assert.ok(!reply.result.isError, "set_task makes a workspace");
+  const made = fakeEngine.workspaces.at(-1);
+  Assert.equal(made.kind, "addAgentWorkspace");
+  Assert.equal(made.agentLabel, "Cursor on devbox");
+  Assert.deepEqual(
+    SvalAgents.store.workspaceOf(credentials.agent_id, made.id).caller,
+    CALLER
+  );
+  c.close();
+});
+
+/** A `caller` comes only with the Tailscale access pairing's secret. */
+add_task(async function test_caller_without_secret_refused() {
+  await freshListener();
+  await pairTailnet();
+  const { c, answer } = await handshake({ pair: true, caller: CALLER });
+  Assert.deepEqual(answer, { ctl: { refused: "unknown_agent" } });
+  await c.closed;
+});
+
+/**
+ * The Tailscale access secret is good only for a tailnet session, so it is
+ * refused without a caller, or with one Sval can't name in full.
+ */
+add_task(async function test_unattended_secret_without_caller_refused() {
+  await freshListener();
+  const credentials = await pairTailnet();
+  for (const caller of [
+    undefined,
+    { ...CALLER, device: undefined },
+    { ...CALLER, tags: ["agents"] },
+    { ...CALLER, node: undefined },
+    { ...CALLER, node: "" },
+    { ...CALLER, client: "" },
+    { ...CALLER, login: "x".repeat(257) },
+  ]) {
+    const { c, answer } = await handshake({ ...credentials, caller });
+    Assert.deepEqual(
+      answer,
+      { ctl: { refused: "unknown_agent" } },
+      JSON.stringify(caller)
+    );
+    await c.closed;
+  }
+});
+
+/**
+ * A tailnet session whose pairing was replaced is never offered a pairing
+ * of its own: no alert asks the user about it.
+ */
+add_task(async function test_tailnet_session_never_pairs() {
+  await freshListener();
+  const credentials = await pairTailnet();
+  const { c } = await handshake({ ...credentials, caller: CALLER });
+  await pairTailnet();
+  const askedBefore = asked.length;
+  const { reply: listed } = await callTool(c, 1, "list_tabs");
+  Assert.equal(errorOf(listed), "not_paired");
+  c.send(encodeFrame({ mcp: { jsonrpc: "2.0", id: 2, method: "tools/list" } }));
+  let frame;
+  while ((frame = await c.next()).mcp?.id !== 2) {
+    // The tools changed notification comes first.
+  }
+  Assert.deepEqual(frame.mcp.result.tools, [], "no pairing tool is offered");
+  const { reply } = await callTool(c, 3, "request_shared_pairing", {
+    task: "Remote job",
+  });
+  Assert.equal(errorOf(reply), "not_paired");
+  Assert.equal(asked.length, askedBefore, "no alert");
+  c.close();
+});
+
+/**
+ * Makes a workspace as a tailnet session of `caller`, and closes the session.
+ *
+ * @param {{agent_id: string, secret: string}} credentials
+ * @param {object} caller
+ * @returns {Promise<string>} The workspace's id.
+ */
+async function tailnetWorkspace(credentials, caller) {
+  const { c } = await handshake({ ...credentials, caller });
+  const { reply } = await callTool(c, 1, "set_task", { task: "Remote job" });
+  Assert.ok(!reply.result.isError, "set_task makes a workspace");
+  c.close();
+  await c.closed;
+  return fakeEngine.workspaces.at(-1).id;
+}
+
+/**
+ * Every tailnet session connects as one pairing, so a workspace is kept to
+ * the device that made it, by its node id.
+ */
+add_task(
+  async function test_tailnet_caller_cannot_take_another_callers_workspace() {
+    await freshListener();
+    const credentials = await pairTailnet();
+    const id = await tailnetWorkspace(credentials, CALLER);
+    for (const other of [
+      { ...CALLER, node: "nLaptop", device: "laptop" },
+      { ...CALLER, node: "nOther", login: "other@example.com" },
+      // A new device given a removed one's name.
+      { ...CALLER, node: "nNewDevbox" },
+    ]) {
+      const { c } = await handshake({ ...credentials, caller: other });
+      const { reply } = await callTool(c, 1, "use_workspace", {
+        workspace: id,
+      });
+      Assert.equal(errorOf(reply), "not_found", JSON.stringify(other));
+      c.close();
+      const { c: resumed } = await handshake({
+        ...credentials,
+        caller: other,
+        workspace: id,
+      });
+      const { reply: listed } = await callTool(resumed, 1, "list_tabs");
+      Assert.equal(errorOf(listed), "no_workspace", "nor by resuming it");
+      resumed.close();
+    }
+  }
+);
+
+/**
+ * A tailnet session takes back its device's workspace, whichever of the
+ * device's apps made it, and the label is capped as a local agent's is.
+ */
+add_task(async function test_tailnet_caller_takes_own_workspace_back() {
+  await freshListener();
+  const credentials = await pairTailnet();
+  const id = await tailnetWorkspace(credentials, CALLER);
+  const sameDevice = { ...CALLER, client: "Claude Code" };
+  const { c } = await handshake({ ...credentials, caller: sameDevice });
+  const { reply } = await callTool(c, 1, "use_workspace", { workspace: id });
+  Assert.ok(!reply.result.isError, "taken by id");
+  c.close();
+  await c.closed;
+  const { c: resumed } = await handshake({
+    ...credentials,
+    caller: CALLER,
+    workspace: id,
+  });
+  const { reply: listed } = await callTool(resumed, 1, "list_tabs");
+  Assert.equal(workspaceIdOf(listed), id, "and by resuming it");
+  resumed.close();
+
+  await tailnetWorkspace(credentials, { ...CALLER, client: "x".repeat(256) });
+  Assert.equal(fakeEngine.workspaces.at(-1).agentLabel.length, 64);
+});
+
+/**
+ * A tagged device runs as its tags and has no login. It connects, and its
+ * workspaces are kept to it as an untagged device's are.
+ */
+add_task(async function test_tagged_caller_connects() {
+  await freshListener();
+  const credentials = await pairTailnet();
+  const tagged = {
+    login: "",
+    node: "nRunner",
+    device: "ci-runner",
+    tags: ["tag:agents"],
+    client: "Cursor",
+  };
+  const { c, answer } = await handshake({ ...credentials, caller: tagged });
+  Assert.deepEqual(answer, { ctl: { ready: "paired" } });
+  c.close();
+  await c.closed;
+  const id = await tailnetWorkspace(credentials, tagged);
+  Assert.deepEqual(
+    SvalAgents.store.workspaceOf(credentials.agent_id, id).caller,
+    tagged,
+    "the workspace keeps the tagged caller"
+  );
+  // Another tagged node with the same device name, as when a runner is
+  // replaced: it reaches neither the workspace nor its resume.
+  const sameName = { ...tagged, node: "nRunner2" };
+  const { c: other } = await handshake({ ...credentials, caller: sameName });
+  const { reply: refused } = await callTool(other, 1, "use_workspace", {
+    workspace: id,
+  });
+  Assert.equal(errorOf(refused), "not_found", "a tagged node of the same name");
+  other.close();
+  const { c: resumedOther } = await handshake({
+    ...credentials,
+    caller: sameName,
+    workspace: id,
+  });
+  const { reply: none } = await callTool(resumedOther, 1, "list_tabs");
+  Assert.equal(errorOf(none), "no_workspace", "nor by resuming it");
+  resumedOther.close();
+  await resumedOther.closed;
+  // Its own workspaces stay its own too.
+  const otherId = await tailnetWorkspace(credentials, sameName);
+  const { c: first } = await handshake({ ...credentials, caller: tagged });
+  const { reply: notTheirs } = await callTool(first, 1, "use_workspace", {
+    workspace: otherId,
+  });
+  Assert.equal(errorOf(notTheirs), "not_found", "and the other way round");
+  first.close();
+  await first.closed;
+  // The same node, renamed and in another app, takes its workspace back.
+  const { c: same } = await handshake({
+    ...credentials,
+    caller: { ...tagged, device: "renamed-runner", client: "Claude Code" },
+  });
+  const { reply } = await callTool(same, 1, "use_workspace", {
+    workspace: id,
+  });
+  Assert.ok(!reply.result.isError, "the same tagged node takes it back");
+  same.close();
+});
+
+/**
+ * Once the host's rules sign agents out of every site, a workspace made
+ * with the user's sign-ins is refused to a tailnet session and kept for the
+ * user, and the session makes an isolated one.
+ */
+add_task(async function test_isolated_rule_refuses_signed_in_workspaces() {
+  await freshListener();
+  const credentials = await pairTailnet();
+  const signedIn = await tailnetWorkspace(credentials, CALLER);
+  Assert.ok(
+    await SvalAgents.store.setUnattendedSettings(credentials.agent_id, {
+      isolated: true,
+      policy: DEFAULT_POLICY,
+      allowed: [],
+    }),
+    "the rule changes"
+  );
+
+  const { c } = await handshake({ ...credentials, caller: CALLER });
+  const { reply } = await callTool(c, 1, "use_workspace", {
+    workspace: signedIn,
+  });
+  const body = JSON.parse(reply.result.content[0].text);
+  Assert.equal(body.error, "policy_denied");
+  Assert.equal(body.reason, "host_rules", "the host's rules decided");
+  c.close();
+  await c.closed;
+
+  const { c: resumed } = await handshake({
+    ...credentials,
+    caller: CALLER,
+    workspace: signedIn,
+  });
+  const { reply: listed } = await callTool(resumed, 1, "list_tabs");
+  Assert.equal(errorOf(listed), "no_workspace", "nor by resuming it");
+  const { reply: made } = await callTool(resumed, 2, "set_task", {
+    task: "Remote job",
+  });
+  Assert.ok(!made.result.isError, "set_task makes a workspace");
+  Assert.strictEqual(
+    fakeEngine.workspaces.at(-1).isolated,
+    true,
+    "made isolated"
+  );
+  resumed.close();
+  Assert.ok(!fakeEngine.deleted.has(signedIn), "the old workspace is kept");
+  Assert.ok(
+    SvalAgents.store.workspaceOf(credentials.agent_id, signedIn),
+    "and still listed for the user"
+  );
 });
 
 /**

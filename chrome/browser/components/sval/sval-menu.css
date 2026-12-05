@@ -449,6 +449,22 @@ menupopup:not([sval-stem]) {
   }
 }
 
+/* A press lands on the item itself and selects no text, so the release
+   runs it: Gecko activates and runs an item only for an event whose
+   original target is the item (`XULButtonElement::PostHandleEventForMenus`),
+   and a press that starts a text selection sends the release to where the
+   selection holds the mouse. A XUL window states both (`menu.css` gives the
+   item's parts no pointer events, `xul.css` its root no selection). A page
+   that loads neither, such as Settings, gets them only here. */
+menupopup[sval-menu],
+menulist > menupopup {
+  user-select: none;
+}
+
+:is(menupopup[sval-menu], menulist > menupopup) > :is(menu, menuitem) > :is(.menu-icon, .menu-text, .menu-highlightable-text, .menu-accel) {
+  pointer-events: none;
+}
+
 /* An item draws its label a second time, for the highlighted words some of
    Firefox's lists show, and only a `highlightable` item shows that copy. */
 :is(menupopup[sval-menu], menulist > menupopup) > menuitem:not([highlightable]) > .menu-highlightable-text {

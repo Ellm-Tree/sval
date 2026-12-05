@@ -87,6 +87,12 @@ add_task(async function settings_buttons_are_circles_and_pills() {
   atTaskEnd(() => BrowserTestUtils.removeTab(tab));
   for (const pane of Object.keys(SvalSettingsTestUtils.PANES)) {
     await view.show(pane);
+    // A pane's disclosures open, so the buttons inside them are checked too.
+    const disclosures = [
+      ...view.window.document.querySelectorAll("sval-advanced"),
+    ].filter(d => d.checkVisibility());
+    disclosures.forEach(d => (d.open = true));
+    await Promise.all(disclosures.map(d => d.updateComplete));
     checkButtonShapes(view.window.document, `Settings, ${pane}`);
   }
 });

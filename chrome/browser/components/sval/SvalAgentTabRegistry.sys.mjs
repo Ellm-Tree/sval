@@ -53,6 +53,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
   PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
   fullWindowShowing: "moz-src:///browser/components/sval/SvalAgentTabs.sys.mjs",
   isPeek: "moz-src:///browser/components/sval/SvalPeek.sys.mjs",
+  isSignInWindow: "moz-src:///browser/components/sval/SvalTailnet.sys.mjs",
 });
 
 /**
@@ -215,10 +216,18 @@ export function releaseAgentTab(browserId) {
  *   agent's; and unknown before the window shows a workspace the tree holds,
  *   as before its panel has started. A Peek is the user's: it shows
  *   no workspace and runs no tab observer, so the tree never holds its tab,
- *   and only a link from another app opens one (`SvalPeek`).
+ *   and only a link from another app opens one (`SvalPeek`). Settings'
+ *   Tailscale sign-in window is the user's: Settings marks it as it opens
+ *   it (`isSignInWindow`), and no page or extension can. Any other popup
+ *   on no Workspace stays unknown, since an agent's page that closes
+ *   itself as it opens one can leave it with no opener to follow.
  */
 function windowOwner(win) {
-  if (isPrivateOrInMemory(win) || lazy.isPeek(win)) {
+  if (
+    isPrivateOrInMemory(win) ||
+    lazy.isPeek(win) ||
+    lazy.isSignInWindow(win)
+  ) {
     return "user";
   }
   if (isHandedToAgent(win)) {

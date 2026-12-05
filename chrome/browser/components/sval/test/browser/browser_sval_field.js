@@ -684,3 +684,44 @@ add_task(async function a_number_draws_no_spinner() {
   EventUtils.synthesizeKey("KEY_ArrowUp");
   Assert.equal(number.value, "5", "the arrow keys still step it");
 });
+
+/**
+ * A field of several lines keeps all four corners round with a scrollbar.
+ * Gecko squares a scrolling textarea's corners on its scrollbar's side, so
+ * the box around it clips it to the round corners and draws its edge.
+ */
+add_task(async function a_scrolling_multiline_field_keeps_its_round_corners() {
+  await SpecialPowers.pushPrefEnv({ set: [["ui.useOverlayScrollbars", 0]] });
+  const el = make("sval-field", {
+    multiline: "",
+    rows: "3",
+    "aria-label": "Notes",
+  });
+  stage(el);
+  await fieldDrawn(el);
+  el.value = Array.from({ length: 20 }, (_, i) => `line ${i}`).join("\n");
+  const inner = fieldInner(el);
+  await TestUtils.waitForCondition(
+    () => inner.scrollHeight > inner.clientHeight,
+    "the field scrolls"
+  );
+  Assert.greater(
+    inner.offsetWidth - inner.clientWidth,
+    2,
+    "the scrollbar takes room beside the text"
+  );
+  const box = inner.parentElement;
+  const cs = box.documentGlobal.getComputedStyle(box);
+  for (const corner of [
+    "borderTopLeftRadius",
+    "borderTopRightRadius",
+    "borderBottomRightRadius",
+    "borderBottomLeftRadius",
+  ]) {
+    Assert.equal(cs[corner], "12px", `the box's ${corner} is round`);
+  }
+  Assert.equal(cs.overflowX, "clip", "and it clips the textarea to it");
+  const edge = box.documentGlobal.getComputedStyle(box, "::after");
+  Assert.equal(edge.borderTopRightRadius, "12px", "the edge is round too");
+  Assert.notEqual(edge.borderTopWidth, "0px", "and drawn");
+});

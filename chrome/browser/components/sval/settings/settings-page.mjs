@@ -119,6 +119,7 @@ const PANE_SCRIPTS = [
   ["settings-fingerprinting.js", "SvalFingerprintingSettings"],
   ["settings-agents.js", "SvalAgentsSettings"],
   ["settings-agent-policy.js"],
+  ["settings-agents-tailnet.js"],
   ["settings-passwords.js", "SvalPasswordsSettings"],
   ["settings-kagi.js", "SvalKagiSettings"],
   ["settings-appearance.js", "SvalAppearanceSettings"],

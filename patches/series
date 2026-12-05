@@ -24,6 +24,7 @@ opensearch-installed-host.patch
 package-sval-files.patch
 package-sval-mcp.patch
 package-sval-folder.patch
+package-sval-tailnet.patch
 sval-app-vendor.patch
 sval-home-page.patch
 timer-thread-wakeup-window.patch
@@ -521,6 +522,7 @@ extension-startup-without-data.patch
 webrtc-request-log.patch
 page-info-security-of-its-page.patch
 webrtc-screen-sharing.patch
+agent-unattended-device-prompts.patch
 settings-downloads-open-list.patch
 sval-toolbar-markup.patch
 remove-home-button-placement.patch

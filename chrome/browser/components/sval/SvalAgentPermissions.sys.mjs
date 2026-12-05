@@ -44,7 +44,10 @@
  *   while the user has not answered.
  */
 
-import { ToolError } from "moz-src:///browser/components/sval/SvalAgentErrors.sys.mjs";
+import {
+  refusedByHostRules,
+  ToolError,
+} from "moz-src:///browser/components/sval/SvalAgentErrors.sys.mjs";
 import {
   alertOnce,
   answerOf,
@@ -537,8 +540,41 @@ export function createAsker({ store, ask, whereToAsk, isClosed, closing }) {
    * @param {object} subject
    * @returns {"allow"|"deny"|"ask"} What the agent's policy says now.
    */
-  const decision = (permission, agent, subject) =>
+  const policySays = (permission, agent, subject) =>
     permission.decide(store.policyOf(agent.agentId), subject);
+
+  /**
+   * @param {Permission} permission
+   * @param {object} agent
+   * @param {object} subject
+   * @returns {{decision: "allow"|"deny"|"ask", byHostRules: boolean}} What
+   *   the agent's policy says now, and whether it is a refusal of a
+   *   question the policy leaves open for an unattended agent, which
+   *   nobody is at the host to answer (tailnet-agents spec §5).
+   */
+  const ruling = (permission, agent, subject) => {
+    const said = policySays(permission, agent, subject);
+    const byHostRules = said === "ask" && store.isUnattended(agent.agentId);
+    return { decision: byHostRules ? "deny" : said, byHostRules };
+  };
+
+  /**
+   * @param {Permission} permission
+   * @param {object} agent
+   * @param {object} subject
+   * @returns {"allow"|"deny"|"ask"} As `ruling`.
+   */
+  const decision = (permission, agent, subject) =>
+    ruling(permission, agent, subject).decision;
+
+  /**
+   * @param {Permission} permission
+   * @param {object} agent
+   * @param {object} subject
+   * @returns {boolean} As `ruling`.
+   */
+  const byHostRules = (permission, agent, subject) =>
+    ruling(permission, agent, subject).byHostRules;
 
   /**
    * Asks, and records the answer. A window that closed under the alert
@@ -628,12 +664,20 @@ export function createAsker({ store, ask, whereToAsk, isClosed, closing }) {
    * @param {object} subject
    * @param {object} wait The call's `ApprovalWait`.
    * @returns {Promise<void>} Every refusal throws the permission's
-   *   `refused`.
+   *   `refused`, carrying the host's rules for an unattended agent's
+   *   question.
    */
   async function permit(permission, agent, subject, wait) {
-    const now = decision(permission, agent, subject);
+    const { decision: now, byHostRules: refused } = ruling(
+      permission,
+      agent,
+      subject
+    );
     if (now === "allow") {
       return;
+    }
+    if (refused) {
+      throw refusedByHostRules(permission.refused(subject).code);
     }
     if (
       now === "deny" ||
@@ -648,5 +692,5 @@ export function createAsker({ store, ask, whereToAsk, isClosed, closing }) {
     }
   }
 
-  return { decision, alert, permit };
+  return { ruling, decision, byHostRules, alert, permit };
 }

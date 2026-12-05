@@ -7,9 +7,10 @@
 
 Sval's listener is JavaScript and `sval-mcp` is Rust, so what both must hold
 the same is written twice: the handshake's version, where the port file is,
-and the most bytes one frame carries. A change to one side alone still
-builds, and fails only when an agent connects. Each value below is read from
-both sources and must be equal.
+the most bytes one frame carries, and the file the Tailscale access secret is
+kept in, which each side's tests compute for one profile. A change to one
+side alone still builds, and fails only when an agent connects. Each value
+below is read from both sources and must be equal.
 
 scripts/lint.sh runs it, and scripts/check-agent-wire-test.py tests it.
 """
@@ -44,6 +45,14 @@ SHARED = [
         "the most bytes in a frame",
         (SVAL + "SvalAgentWire.sys.mjs", r"^export const MAX_FRAME_BYTES = ([\d *]+);$"),
         (SHIM + "frame.rs", r"^pub const MAX_FRAME_BYTES: usize = ([\d *]+);$"),
+    ),
+    (
+        "the Tailscale access secret's file for profile /p",
+        (
+            SVAL + "test/xpcshell/test_sval_tailnet.js",
+            r'^const TAILNET_SECRET_FILE = "([^"]+)";$',
+        ),
+        (SHIM + "bridge.rs", r'^    const TAILNET_SECRET_FILE: &str = "([^"]+)";$'),
     ),
 ]
 

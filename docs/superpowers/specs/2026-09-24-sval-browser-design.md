@@ -2203,6 +2203,13 @@ a time:
   or ticks a crash dialog's box to send a crash report. It stores no IP
   address and no identifier, and Sval never contacts it on its own. It is the
   one server Sval runs.
+- **Tailscale access** (`controlplane.tailscale.com`, `login.tailscale.com`,
+  the `derp*.tailscale.com` relays, and Let's Encrypt's
+  `acme-v02.api.letsencrypt.org` for the node's certificate) lets AI agents
+  on the user's other machines drive Sval, and is contacted only while the
+  user has Tailscale access on. `sval-tailnet` makes these contacts outside
+  Gecko's network stack, so `scripts/network-contact-test.sh` cannot see them
+  (`2026-12-03-tailnet-agents-design.md` §7).
 
 **Removed:**
 

@@ -68,6 +68,7 @@ import {
 import { writePrivateJSON } from "moz-src:///browser/components/sval/SvalPrivateFile.sys.mjs";
 import {
   SvalAgentSession,
+  callerFrom,
   launchFrom,
 } from "moz-src:///browser/components/sval/SvalAgentSession.sys.mjs";
 import { SvalScope } from "moz-src:///browser/components/sval/SvalScope.sys.mjs";
@@ -109,6 +110,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
   pageToolsSettingOf:
     "moz-src:///browser/components/sval/SvalAgentPolicy.sys.mjs",
   workspaceIds: "moz-src:///browser/components/sval/SvalTree.sys.mjs",
+  isIsolated: "moz-src:///browser/components/sval/SvalWorkspaceJar.sys.mjs",
 });
 
 const PREF = "browser.sval.agents.enabled";
@@ -468,12 +470,32 @@ class Connection {
       return;
     }
     let agent = null;
-    if (frame.pair !== true) {
+    let caller = null;
+    // A `caller` speaks for the Tailscale access pairing, which never pairs
+    // through an alert, and that pairing's secret is good only with a caller
+    // Sval can name in full. Every refusal reads alike, so a peer learns
+    // nothing of which check failed.
+    const refuse = () => {
+      this.send({ ctl: { refused: "unknown_agent" } });
+      this.close();
+    };
+    if (frame.pair === true) {
+      if (frame.caller !== undefined) {
+        refuse();
+        return;
+      }
+    } else {
       agent = await open?.store.verify(frame.agent_id, frame.secret);
       if (!agent) {
-        this.send({ ctl: { refused: "unknown_agent" } });
-        this.close();
+        refuse();
         return;
+      }
+      if (open?.store.isUnattended(agent.agentId)) {
+        caller = callerFrom(frame.caller);
+        if (!caller) {
+          refuse();
+          return;
+        }
       }
     }
     if (!open || this.#closed) {
@@ -488,6 +510,7 @@ class Connection {
       agent,
       launch,
       workspace: workspaceFrom(frame.workspace),
+      caller,
       send: f => this.send(f),
       deps: sessionDeps(),
     });
@@ -646,6 +669,9 @@ function sessionDeps() {
     },
     async hasWorkspace(id) {
       return lazy.workspaceIds((await engine.tree()).nodes ?? {}).includes(id);
+    },
+    async isIsolatedWorkspace(id) {
+      return lazy.isIsolated((await engine.tree()).nodes, id);
     },
     deleteWorkspace: id => deleteAgentWorkspace(engine, id),
     untilStopped: lazy.untilStopped,
@@ -1103,13 +1129,29 @@ export const SvalAgents = {
       }
     }
     if (deleteWorkspaces) {
-      for (const workspaceId of workspaces) {
-        if (await deleteAgentWorkspace(config.engine, workspaceId)) {
-          await current.store.workspaceDeleted(workspaceId);
-        }
-      }
+      await this.deleteWorkspaces(workspaces);
     }
     return true;
+  },
+
+  /**
+   * Deletes agent workspaces, all but one when they are every workspace
+   * there is, and drops them from the agents' record.
+   *
+   * @param {string[]} workspaceIds
+   * @returns {Promise<number>} How many were deleted. None while agent
+   *   access is off.
+   */
+  async deleteWorkspaces(workspaceIds) {
+    const current = open;
+    let deleted = 0;
+    for (const workspaceId of current ? workspaceIds : []) {
+      if (await deleteAgentWorkspace(config.engine, workspaceId)) {
+        await current.store.workspaceDeleted(workspaceId);
+        deleted++;
+      }
+    }
+    return deleted;
   },
 
   /**

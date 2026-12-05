@@ -41,6 +41,7 @@ trap 'rm -f "$log"; rm -rf "$work"' EXIT
 
 "$REPO_ROOT/scripts/stage-sval-mcp.sh"
 "$REPO_ROOT/scripts/stage-sval-folder.sh"
+"$REPO_ROOT/scripts/stage-sval-tailnet.sh"
 
 echo "==> Packaging"
 ./mach package 2>&1 | tee "$log"
@@ -114,16 +115,16 @@ if [[ "$pkg" == *.tar.xz ]]; then
 fi
 
 # Sval's own programs sit beside the browser binary: the shim agents launch,
-# where Sval's agent settings point them, and the shared-folder helper, which
-# the browser starts from there. Each carries the package's build id, so Sval
-# can tell which build it came from.
+# where Sval's agent settings point them, and the shared-folder and Tailscale
+# access helpers, which the browser starts from there. Each carries the
+# package's build id, so Sval can tell which build it came from.
 platform_ini="$(cd "$work" && find . -name platform.ini | head -1)"
 build_id="$(sed -n 's/^BuildID=//p' "$work/$platform_ini" | head -1)"
 # An instrumented build's package leaves them out: its manifest names them
 # only outside MOZ_PROFILE_GENERATE, and nothing ships that package.
 profile_generate="$(./mach python -c 'import buildconfig; print(buildconfig.substs.get("MOZ_PROFILE_GENERATE") or "")' | tail -1)"
 if [[ -z "$profile_generate" ]]; then
-  for program in sval-mcp sval-folder; do
+  for program in sval-mcp sval-folder sval-tailnet; do
     found="$(cd "$work" && find . -type f \( -name "$program" -o -name "$program.exe" \) | head -1)"
     if [[ -z "$found" ]]; then
       echo "error: $pkg lacks $program" >&2
@@ -141,6 +142,14 @@ if [[ -z "$profile_generate" ]]; then
     fi
     if [[ -z "$build_id" ]] || ! LC_ALL=C grep -aqF "$build_id" "$work/$found"; then
       echo "error: $found does not carry the package's build id ${build_id:-(none)}" >&2
+      failed=1
+    fi
+    # Built without the ts_omit_logtail tag, the helper carries tsnet's log
+    # uploader, whose failure message is the marker. The host name alone is
+    # no marker: on Linux and Windows tlsdial names it in a check that dials
+    # nothing.
+    if [[ "$program" == sval-tailnet ]] && LC_ALL=C grep -aqF 'log upload of %d bytes' "$work/$found"; then
+      echo "error: $found carries tsnet's log upload: it was built without ts_omit_logtail" >&2
       failed=1
     fi
   done

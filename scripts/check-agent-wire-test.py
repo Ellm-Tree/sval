@@ -33,7 +33,10 @@ AGREEING = {
         'const PORT_FILE: &str = "port.json";\n'
     ),
     check.SHIM + "frame.rs": "pub const MAX_FRAME_BYTES: usize = 1024 * 1024;\n",
+    check.SVAL + "test/xpcshell/test_sval_tailnet.js": 'const TAILNET_SECRET_FILE = "secret-ab.json";\n',
 }
+AGREEING[check.SHIM + "bridge.rs"] += '    const TAILNET_SECRET_FILE: &str = "secret-ab.json";\n'
+
 
 
 def problems(changes=None):
@@ -67,6 +70,12 @@ class AgentWire(unittest.TestCase):
         found = problems({name: AGREEING[name].replace("const HELLO = 3;", "let HELLO = 3;")})
         self.assertEqual(len(found), 1)
         self.assertIn("not stated once", found[0])
+
+    def test_a_secret_file_that_differs_is_flagged(self):
+        name = check.SVAL + "test/xpcshell/test_sval_tailnet.js"
+        found = problems({name: 'const TAILNET_SECRET_FILE = "secret-cd.json";\n'})
+        self.assertEqual(len(found), 1)
+        self.assertIn("Tailscale access secret", found[0])
 
     def test_the_repository_agrees(self):
         self.assertEqual(check.problems(check.REPO), [])

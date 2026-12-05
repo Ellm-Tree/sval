@@ -951,7 +951,7 @@
       </section>
     </section>
 
-    <!-- Agent access's status line (`svalAgentAccess`), which
+    <!-- Agent control's status line (`svalAgentAccess`), which
          `settings-agents.js` fills. -->
     <div data-sval-part="svalAgentsStatus"></div>
 
@@ -965,55 +965,63 @@
         aria-labelledby="sval-agent-clients-heading"
       >
         <h2 id="sval-agent-clients-heading">Connect an AI app</h2>
-        <p class="sval-note">
-          Connect adds Sval to an app's settings, so the app can use Sval while
-          agent access is on.
-        </p>
-        <sval-list
-          id="sval-agent-clients-list"
-          aria-labelledby="sval-agent-clients-heading"
-        ></sval-list>
-        <h3>Other apps</h3>
-        <p class="sval-note">
-          In another app that runs local MCP servers, add a server named sval
-          that runs this file, or paste this JSON into the app's configuration.
-        </p>
-        <div class="sval-code-row">
+        <!-- Collapsed, as the Tailscale card's own setup instructions are;
+             `settings-agents.js` gives its summary the apps' marks. -->
+        <sval-advanced
+          id="sval-agent-clients-setup"
+          label="Setup instructions for AI apps"
+        >
+          <p class="sval-note">
+            Connect adds Sval to an app's settings, so the app can use Sval
+            while agent access is on.
+          </p>
+          <sval-list
+            id="sval-agent-clients-list"
+            aria-labelledby="sval-agent-clients-heading"
+          ></sval-list>
+          <h3>Other apps</h3>
+          <p class="sval-note">
+            In another app that runs local MCP servers, add a server named sval
+            that runs this file, or paste this JSON into the app's
+            configuration.
+          </p>
+          <div class="sval-code-row">
+            <sval-field
+              id="sval-agent-clients-path"
+              class="sval-add-input"
+              size="compact"
+              mono=""
+              readonly=""
+              spellcheck="false"
+              aria-label="sval-mcp's path"
+            ></sval-field>
+            <sval-button
+              id="sval-agent-clients-copy-path"
+              class="sval-agent-small"
+            >
+              Copy
+            </sval-button>
+          </div>
           <sval-field
-            id="sval-agent-clients-path"
+            id="sval-agent-clients-json"
             class="sval-add-input"
+            multiline=""
             size="compact"
             mono=""
+            rows="7"
             readonly=""
             spellcheck="false"
-            aria-label="sval-mcp's path"
+            aria-label="MCP configuration for Sval"
           ></sval-field>
-          <sval-button
-            id="sval-agent-clients-copy-path"
-            class="sval-agent-small"
-          >
-            Copy
-          </sval-button>
-        </div>
-        <sval-field
-          id="sval-agent-clients-json"
-          class="sval-add-input"
-          multiline=""
-          size="compact"
-          mono=""
-          rows="7"
-          readonly=""
-          spellcheck="false"
-          aria-label="MCP configuration for Sval"
-        ></sval-field>
-        <div class="sval-code-row">
-          <sval-button
-            id="sval-agent-clients-copy-json"
-            class="sval-agent-small"
-          >
-            Copy JSON
-          </sval-button>
-        </div>
+          <div class="sval-code-row">
+            <sval-button
+              id="sval-agent-clients-copy-json"
+              class="sval-agent-small"
+            >
+              Copy JSON
+            </sval-button>
+          </div>
+        </sval-advanced>
       </section>
     </section>
 
@@ -1038,6 +1046,31 @@
           id="sval-agents-list"
           aria-labelledby="sval-agents-paired-heading"
         ></sval-list>
+      </section>
+    </section>
+
+    <!-- Agent access through Tailscale (tailnet agents spec §6): the
+         switch, and what `settings-agents-tailnet.js` draws under it while
+         access is on. Tailscale's mark is decorative, since the heading
+         names the service. -->
+    <section data-sval-pane="svalAgentsTailnet" class="sval-settings">
+      <section
+        id="sval-agents-tailnet"
+        class="sval-card"
+        aria-labelledby="sval-agents-tailnet-heading"
+      >
+        <h2 id="sval-agents-tailnet-heading" class="sval-heading-brand">
+          <img
+            src="chrome://browser/content/sval/tailnet/tailscale.svg"
+            alt=""
+          />
+          Agent access through Tailscale
+        </h2>
+        <sval-switch
+          id="sval-tailnet-switch"
+          label="Let AI agents on your tailnet use Sval"
+        ></sval-switch>
+        <div id="sval-tailnet-body"></div>
       </section>
     </section>
   </body>

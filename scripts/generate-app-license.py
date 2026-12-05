@@ -15,9 +15,11 @@ browser/base/moz.build). It holds Sval's notice, the texts of Sval's license
 and app store permission from LICENSES/, and the license files of every
 third-party crate compiled into what Sval ships beside Gecko: the wasm engine
 (engine/, for wasm32 with its wasm feature), sval-mcp (tools/sval-mcp/) and
-sval-folder (tools/sval-folder/), each on every platform Sval ships. MIT, BSD, ISC and Apache-2.0 all require their
-notices to travel with the binary; Firefox's own list covers only Gecko's
-crates.
+sval-folder (tools/sval-folder/), each on every platform Sval ships. It holds
+the same for each Go module compiled into sval-tailnet (tools/sval-tailnet/),
+and for Go's standard library, which every Go program carries. MIT, BSD, ISC
+and Apache-2.0 all require their notices to travel with the binary; Firefox's
+own list covers only Gecko's crates.
 
 The iPhone app's is mobile/ios/Licenses.json, which Settings › Licenses
 lists (`LicensesView.swift`). It holds the texts of Sval's license and app
@@ -37,10 +39,17 @@ that ships no such file takes the upstream text HAND_WRITTEN names, and a
 crate without either fails the run. Each MPL-2.0 crate's listing links its
 source repository, which MPL 2.0 section 3.2(a) asks a binary to say.
 
-It needs cargo, which fetches any crate source it lacks. CI's engine-checks,
-sval-mcp and sval-folder jobs run it with --check, and the mobile-ios job with
---ios --check, so a Cargo.lock that changes what ships fails until the
-notices are regenerated.
+A Go module is followed through the packages `go list -deps` compiles into
+sval-tailnet for each platform, with the build tags staging builds it with
+(scripts/stage-program.py), so a module only its tests import is not
+listed. A module's go.mod states no license, so its license is read from its
+license file, and a text none of LICENSE_MARKERS names fails the run.
+
+It needs cargo, which fetches any crate source it lacks, and Go, which fetches
+any module source it lacks (scripts/fetch-go.py). CI's engine-checks,
+sval-mcp, sval-folder and sval-tailnet jobs run it with --check, and the
+mobile-ios job with --ios --check, so a Cargo.lock or go.sum that changes
+what ships fails until the notices are regenerated.
 """
 
 import html
@@ -79,7 +88,29 @@ PROGRAMS = [
     ),
 ]
 IOS_PROGRAMS = [("mobile/sval-mobile", [], ["aarch64-apple-ios"])]
+# The Go programs, the build tags each is built with, and the GOOS/GOARCH
+# pairs it ships on.
+GO_PROGRAMS = [
+    (
+        "tools/sval-tailnet",
+        ["ts_omit_logtail"],
+        ["linux/amd64", "windows/amd64", "darwin/arm64", "darwin/amd64"],
+    ),
+]
 NOTICE_PREFIXES = ("LICEN", "COPYING", "NOTICE")
+
+# The license a Go module's license text grants, by phrases only that
+# license's text holds. BSD-3-Clause adds the clause on the holder's name to
+# BSD-2-Clause's text, so a text both match is BSD-3-Clause.
+LICENSE_MARKERS = [
+    ("Apache-2.0", ["Apache License", "Version 2.0"]),
+    ("MPL-2.0", ["Mozilla Public License Version 2.0"]),
+    ("MIT", ["Permission is hereby granted, free of charge"]),
+    ("ISC", ["Permission to use, copy, modify, and"]),
+    ("BSD-3-Clause", ["Redistribution and use in source and binary forms", "Neither the name"]),
+    ("BSD-3-Clause", ["Redistribution and use in source and binary forms", "names of its contributors"]),
+    ("BSD-2-Clause", ["Redistribution and use in source and binary forms"]),
+]
 
 # The license text of each crate whose published package carries none, from
 # scripts/app-license/. flatbuffers' and uniffi-rs's are their repositories'
@@ -185,14 +216,78 @@ def shipped_crates(programs):
     return crates
 
 
+def notice_files(directory):
+    """A crate's or module's license and notice files. A Go module's own
+    source, such as tailscale.com's license_test.go, is code."""
+    return sorted(
+        directory / f for f in os.listdir(directory)
+        if f.upper().startswith(NOTICE_PREFIXES) and not f.endswith(".go")
+        and (directory / f).is_file()
+    )
+
+
+def go_license(name, directory):
+    """The license a Go module's license files grant, as SPDX."""
+    found = set()
+    for f in notice_files(directory):
+        text = " ".join(f.read_text(encoding="utf-8", errors="replace").split())
+        # One file can hold several licenses, as klauspost/compress's does.
+        held = {spdx for spdx, phrases in LICENSE_MARKERS if all(p in text for p in phrases)}
+        if "BSD-3-Clause" in held:
+            held.discard("BSD-2-Clause")
+        found |= held
+    if not found:
+        sys.exit(f"error: no license LICENSE_MARKERS names in the Go module {name}")
+    return " AND ".join(sorted(found))
+
+
+def shipped_go_modules(programs):
+    """{(module, version): (license, module directory, repository)} for every
+    Go module, Go's standard library included, compiled into programs."""
+    modules = {}
+    fields = (
+        "{{if .Standard}}std{{else}}{{with .Module}}{{if not .Main}}"
+        "{{.Path}}\t{{.Version}}\t{{.Dir}}{{end}}{{end}}{{end}}"
+    )
+    for directory, tags, targets in programs:
+        cwd = REPO / directory
+        def go(*args, env=None):
+            run = subprocess.run(
+                ["go", *args], cwd=cwd, capture_output=True, text=True, env=env,
+            )
+            if run.returncode != 0:
+                sys.exit(f"error: go {' '.join(args)} in {directory} failed:\n{run.stderr}")
+            return run.stdout
+        goroot = pathlib.Path(go("env", "GOROOT").strip())
+        std = (
+            ("Go standard library", go("env", "GOVERSION").strip().removeprefix("go")),
+            (go_license("Go", goroot), goroot, None),
+        )
+        for target in targets:
+            goos, goarch = target.split("/")
+            env = dict(os.environ, GOOS=goos, GOARCH=goarch, CGO_ENABLED="0")
+            listing = go(
+                # -buildvcs=false: the listing needs no git state, and Go
+                # refuses a checkout another user owns, as CI's is.
+                "list", "-buildvcs=false", "-deps", "-tags", ",".join(tags), "-f", fields, ".", env=env,
+            )
+            for line in listing.splitlines():
+                if line == "std":
+                    modules[std[0]] = std[1]
+                elif line:
+                    path, version, module_dir = line.split("\t")
+                    module_dir = pathlib.Path(module_dir)
+                    modules[(path, version)] = (
+                        go_license(path, module_dir), module_dir, f"https://{path}",
+                    )
+    return modules
+
+
 def notices(crates):
     """[(text, [crate names])], one entry per distinct license text."""
     by_text, missing = {}, []
     for (name, _version), (_license, directory, _repository) in sorted(crates.items()):
-        files = sorted(
-            directory / f for f in os.listdir(directory)
-            if f.upper().startswith(NOTICE_PREFIXES) and (directory / f).is_file()
-        )
+        files = notice_files(directory)
         if not files and name in HAND_WRITTEN:
             files = [REPO / "scripts/app-license" / HAND_WRITTEN[name]]
         if not files:
@@ -277,7 +372,8 @@ def render(crates):
   <a href="about:license#sval-agpl">GNU Affero General Public License,
   version 3</a>, with the
   <a href="about:license#sval-app-store">Sval App Store Permission</a>, both
-  below. Sval's sync engine, sval-mcp and sval-folder are built with
+  below. Sval's sync engine, sval-mcp, sval-folder and sval-tailnet are
+  built with
   <a href="about:license#sval-components">open-source components</a>, listed
   below with the components' licenses. The code Sval takes from Mozilla, and
   Sval's changes to Mozilla's code, are under the
@@ -287,11 +383,12 @@ def render(crates):
 </p>
 {WARRANTY}
 {sval_licenses()}
-<h2 id="sval-components">Components of Sval's sync engine, sval-mcp and sval-folder</h2>
+<h2 id="sval-components">Components of Sval's sync engine, sval-mcp, sval-folder and sval-tailnet</h2>
 <p>
   These are built into Sval's sync engine, into sval-mcp, the program that
-  lets an AI app drive Sval, and into sval-folder, the program that reads
-  and writes a shared folder, each under the license named. Each
+  lets an AI app drive Sval, into sval-folder, the program that reads and
+  writes a shared folder, and into sval-tailnet, the program that connects
+  Sval to your Tailscale network, each under the license named. Each
   component's own license and notice files follow the list.
 </p>
 {components(crates)}
@@ -356,7 +453,7 @@ def main():
         out, content = IOS_OUT, render_ios(shipped_crates(IOS_PROGRAMS))
         command = "scripts/generate-app-license.py --ios"
     else:
-        out, content = OUT, render(shipped_crates(PROGRAMS))
+        out, content = OUT, render(shipped_crates(PROGRAMS) | shipped_go_modules(GO_PROGRAMS))
         command = "scripts/generate-app-license.py"
     if "--check" in args:
         if not out.is_file() or out.read_text(encoding="utf-8") != content:

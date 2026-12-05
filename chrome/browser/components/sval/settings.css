@@ -133,6 +133,22 @@
   letter-spacing: -0.01em;
 }
 
+/* A card's title after the mark of the service it is about. The trim
+   above is for text, so it is undone where the title is a row. */
+.sval-card h2.sval-heading-brand {
+  display: flex;
+  align-items: center;
+  gap: var(--space-small);
+
+  > img {
+    flex: none;
+    width: 20px;
+    height: 20px;
+    -moz-context-properties: fill;
+    fill: currentColor;
+  }
+}
+
 /* A heading inside a card, an item's title, and a field's label: one look
    for the name of a thing in a card. */
 :is(.sval-card, dialog) :is(h3, h4),
@@ -1694,7 +1710,9 @@ sval-select.sval-agent-tool-site {
 }
 
 /* Settings' confirmations: a native `<dialog>`, which makes the page under it
-   inert and closes on Escape, holding the card `sval-dialog` draws. */
+   inert and closes on Escape, holding the card `sval-dialog` draws. A card
+   taller than the page keeps to the page and scrolls inside itself, so the
+   dialog clips nothing and the card's shadow shows whole. */
 
 dialog:has(sval-dialog) {
   box-sizing: border-box;
@@ -1709,11 +1727,115 @@ dialog:has(sval-dialog) {
   sval-dialog {
     --sval-dialog-width: 480px;
     --sval-dialog-max-width: 100%;
+    max-height: calc(100vh - 2 * (var(--space-xxlarge) + var(--space-xlarge)));
+    overflow: auto;
   }
 }
 
 dialog:has(sval-dialog)::backdrop {
   background: var(--sval-modal-dim);
+}
+
+dialog.sval-tailnet-dialog {
+  sval-choice {
+    align-self: start;
+  }
+}
+
+/* A site's choice in the Tailscale site dialog: its name, then its options. */
+.sval-tailnet-site-choice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-small);
+}
+
+/* An app's mark before its name, in a row of the apps Sval connects and
+   in a line of setup instructions. */
+.sval-app-mark {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  -moz-context-properties: fill;
+  fill: currentColor;
+  color: var(--sval-ink);
+}
+
+/* A setup line's words wrap under its app's name, past the mark. */
+.sval-app-line {
+  display: flex;
+  align-items: start;
+  gap: var(--space-small);
+}
+
+/* Who can connect: people and devices side by side, each its name over a
+   dropdown, and one above the other where the card is too narrow. */
+#sval-tailnet-who {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: var(--space-medium);
+}
+
+.sval-tailnet-picker {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xsmall);
+  min-width: 0;
+}
+
+/* A dropdown's button, in `sval-select`'s look: a pill holding what is
+   picked, with the chevron that marks a list to open. */
+.sval-pane button.sval-tailnet-pick {
+  appearance: none;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 34px;
+  margin: 0;
+  padding-block: 0;
+  padding-inline: 12px calc(12px + 14px + 6px);
+  overflow: hidden;
+  border: 1px solid var(--sval-control-edge);
+  border-radius: 999px;
+  background: var(--sval-icon-expand) no-repeat right 12px center / 14px 14px;
+  background-color: var(--sval-sunken);
+  -moz-context-properties: fill;
+  fill: currentColor;
+  color: var(--sval-ink);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  text-align: start;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+
+  &:hover {
+    border-color: var(--sval-control-hover-edge);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--sval-focus);
+    outline-offset: 2px;
+  }
+
+  &:dir(rtl) {
+    background-position: left 12px center;
+  }
+}
+
+#sval-tailnet-body {
+  display: flex;
+  flex-direction: column;
+  align-items: start;
+  gap: var(--space-small);
+
+  > :is(.sval-code-row, sval-list, ul, sval-advanced, .sval-notice, #sval-tailnet-who, .sval-tailnet-switch-row) {
+    align-self: stretch;
+  }
+
+  > h3 {
+    margin-block: var(--space-medium) 0;
+  }
 }
 
 /* The SMB dialog's fields, one column the width of the dialog. */

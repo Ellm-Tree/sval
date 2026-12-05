@@ -372,7 +372,7 @@ export const listDownloads = {
   name: "list_downloads",
   title: "List downloads",
   description:
-    "List the downloads your tabs started, oldest first, with file_name, path, state and bytes. A download is saved to the user's download folder and never opened.",
+    "List the downloads your tabs started, oldest first, with file_name, path, state and bytes, and reason host_rules for one this host's rules refused. A download is saved to the user's download folder and never opened.",
   inputSchema: input({}, []),
   annotations: READ_ONLY,
   page: null,

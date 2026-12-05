@@ -32,10 +32,12 @@
       "moz-src:///browser/components/sval/SvalAgentPolite.sys.mjs",
     workspaceRetentionDays:
       "moz-src:///browser/components/sval/SvalAgents.sys.mjs",
+    CLIENTS: "moz-src:///browser/components/sval/SvalAgentClients.sys.mjs",
     SvalAgentClients:
       "moz-src:///browser/components/sval/SvalAgentClients.sys.mjs",
     SvalAgents: "moz-src:///browser/components/sval/SvalAgents.sys.mjs",
     agentBrandOf: "moz-src:///browser/components/sval/SvalAgentBrands.sys.mjs",
+    brandURL: "moz-src:///browser/components/sval/SvalAgentBrands.sys.mjs",
     agentMarkURL:
       "moz-src:///browser/components/sval/SvalWorkspaceEntries.sys.mjs",
     SvalColor: "moz-src:///browser/components/sval/SvalColor.sys.mjs",
@@ -204,7 +206,7 @@
      */
     _afterLeave: null,
 
-    /** Declares Agent access and WebDriver. */
+    /** Declares Agent control and WebDriver. */
     register() {
       const { SettingGroupManager, SvalSettingsPage } = window;
       prefSetting("svalAgentsEnabled", lazy.SvalAgents.PREF);
@@ -241,8 +243,8 @@
         svalAgentAccess: {
           headingLevel: 2,
           controlAttrs: {
-            label: "Agent access",
-            searchkeywords: "ai agents mcp automation",
+            label: "Agent control",
+            searchkeywords: "ai agents mcp automation access",
           },
           items: [
             {
@@ -291,6 +293,8 @@
               controlAttrs: {
                 id: "sval-agents-wait",
                 label: "How long agents wait for your answer",
+                description:
+                  "When an agent asks to do something, Sval shows a prompt and the agent waits this long for your answer.",
               },
               options: optionsOf(WAITS),
             },
@@ -338,7 +342,7 @@
     init(lifetime) {
       const byId = id => document.getElementById(id);
       const els = (this._els = {
-        agentsStatus: this._statusLine({ id: "sval-agents-status" }),
+        agentsStatus: this._agentsStatusLine("sval-agents-status"),
         agentsOff: byId("sval-agents-off"),
         agentsLoading: byId("sval-agents-loading"),
         agentsEmpty: this._emptyState(
@@ -375,7 +379,6 @@
         agentSaid: this._statusLine({ id: "sval-agent-said" }),
         agentFound: this._statusLine({ id: "sval-agent-rules-found" }),
       });
-      els.agentsStatus.classList.add("sval-agents-status");
       window.SvalSettingsPage.markupParts
         .get("svalAgentsStatus")
         .append(els.agentsStatus);
@@ -385,8 +388,18 @@
       els.clientsGnome.id = "sval-agent-clients-gnome";
       els.clientsGnome.hidden = true;
       els.clientsList.before(els.clientsGnome, els.clientsMessage);
+      // The setup instructions' summary shows the mark of each app they
+      // cover.
+      byId("sval-agent-clients-setup").marks = [
+        ...new Set(
+          lazy.CLIENTS.map(client =>
+            lazy.brandURL(lazy.agentBrandOf(client.label))
+          ).filter(Boolean)
+        ),
+      ];
 
       this._initAgentPage();
+      this._initTailnet(lifetime);
       for (const [id, field] of [
         ["sval-agent-clients-copy-path", els.clientsPath],
         ["sval-agent-clients-copy-json", els.clientsJson],
@@ -406,6 +419,42 @@
 
       this._describeAgents();
       this._drawClients();
+    },
+
+    /**
+     * A status line in Agent control's look: a mark of whether agents can
+     * connect, then the words.
+     *
+     * @param {string} id
+     * @returns {Element}
+     */
+    _agentsStatusLine(id) {
+      const line = this._statusLine({ id });
+      line.classList.add("sval-agents-status");
+      return line;
+    },
+
+    /**
+     * Says `words` on a line `_agentsStatusLine` made, with its mark for
+     * `state`.
+     *
+     * @param {Element} line
+     * @param {"on"|"off"|"problem"} state
+     * @param {string} words
+     */
+    _sayAgentsStatus(line, state, words) {
+      line.dataset.state = state;
+      this._say(line, words);
+    },
+
+    /**
+     * @param {SvalAgentStore|null} store
+     * @returns {object[]} The agents the list shows: every pairing but
+     *   Tailscale access's, which its own card shows.
+     */
+    _pairedAgents(store) {
+      const tailnet = store?.unattendedAgent()?.agentId;
+      return (store?.agents() ?? []).filter(a => a.agentId !== tailnet);
     },
 
     /**
@@ -462,6 +511,7 @@
       const row = this._el(
         "sval-row",
         { className: "sval-agent-client", dataset: { state } },
+        this._appMark(client.label),
         this._el(
           "span",
           { className: "sval-agent-words" },
@@ -492,6 +542,22 @@
         row.append(button);
       }
       return row;
+    },
+
+    /**
+     * The mark of the app `label` names, or Sval's robot for an app with no
+     * mark of its own, before the app's name. It is decorative, since the
+     * name follows.
+     *
+     * @param {string} label
+     * @returns {Element}
+     */
+    _appMark(label) {
+      return this._el("img", {
+        className: "sval-app-mark",
+        src: lazy.agentMarkURL(lazy.agentBrandOf(label)),
+        alt: "",
+      });
     },
 
     /**
@@ -565,27 +631,27 @@
       const enabled = Services.prefs.getBoolPref(lazy.SvalAgents.PREF, false);
       const problem = enabled ? lazy.SvalAgents.problem : null;
       const store = enabled ? lazy.SvalAgents.store : null;
-      const agents = store?.agents() ?? [];
+      const agents = this._pairedAgents(store);
 
       const status = els.agentsStatus;
       status.dataset.problem = problem ?? "";
-      let words;
       if (problem) {
-        status.dataset.state = "problem";
-        words = agentsProblemText(problem);
+        this._sayAgentsStatus(status, "problem", agentsProblemText(problem));
       } else if (!enabled) {
-        status.dataset.state = "off";
-        words = "No AI agent can connect to Sval.";
+        this._sayAgentsStatus(
+          status,
+          "off",
+          "No AI agent can connect to Sval."
+        );
       } else {
-        status.dataset.state = "on";
-        words = "On.";
+        let words = "On.";
         if (store) {
           words = agents.length
             ? `On. ${counted(agents.length, "agent")} paired.`
             : "On. No agents paired yet.";
         }
+        this._sayAgentsStatus(status, "on", words);
       }
-      this._say(status, words);
 
       if (!store) {
         // Nothing is open to edit, so nothing stays open.
@@ -610,6 +676,7 @@
       els.agentsEmpty.hidden = !store || !!agents.length;
       this._say(els.agentsMessage, store ? this._agentView.listMsg : "");
       this._drawAgents(store, agents);
+      this._drawTailnet();
     },
 
     /**
@@ -873,7 +940,7 @@
     /** Redraws the list from the open store, whatever it was drawn from. */
     _redrawAgents() {
       const store = lazy.SvalAgents.store;
-      this._drawAgents(store, store?.agents() ?? [], true);
+      this._drawAgents(store, this._pairedAgents(store), true);
     },
 
     /**

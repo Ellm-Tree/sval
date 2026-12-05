@@ -13,8 +13,8 @@ install starts on (`src/install.rs`). A shim staged into a macOS dev build
 uses that worktree's `build/dev-profile`, the profile `run.sh` starts it on,
 and starts it with `run.sh`'s data directories. A tool call that finds Sval
 closed starts the Sval the shim came with in the background and waits for its
-port (`src/launch.rs`); one that finds Sval holding the profile with no port
-file answers `access_off`.
+port (`src/launch.rs`), as a tool list does in `--tailnet` mode alone; one
+that finds Sval holding the profile with no port file answers `access_off`.
 
 An MCP client runs that command itself. CI tests it in the `sval-mcp` job,
 and `browser_sval_mcp_end_to_end.js` runs the shim against a real Sval on
@@ -44,6 +44,17 @@ alike.
 The handshake's `hello` is the wire protocol's version; Sval accepts its own
 and the one before, and refuses an older shim as `outdated`. Bump it only for
 a change an older shim cannot speak, on both sides at once.
+
+`--tailnet` is the mode `sval-tailnet` starts the shim in, one shim per MCP
+session over Tailscale (`tools/sval-tailnet/CLAUDE.md`). The caller comes in
+the `SVAL_MCP_CALLER` variable, kept off the command line other local users
+can read: JSON naming the caller's `login`, `node`, `device`, `tags` and
+`client`, all five, and
+the handshake carries it as `caller`, so Sval applies its tailnet rules to
+that caller. A tailnet session connects as the one Tailscale access pairing,
+whose secret Sval writes when the owner turns Tailscale access on, and never
+pairs: a missing or refused secret ends the connection and leaves the file
+alone (`src/bridge.rs`).
 
 On macOS and Linux a shim whose own file an update replaces with another
 build executes that build in its place between requests, handing it the

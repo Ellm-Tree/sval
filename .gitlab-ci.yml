@@ -71,7 +71,12 @@ engine:
     - ../scripts/as-test-user.sh cargo fmt --check
     - ../scripts/as-test-user.sh env RUSTDOCFLAGS="-D warnings" cargo doc --locked --no-deps --features wasm --target wasm32-unknown-unknown
     - ../scripts/as-test-user.sh cargo build --locked --target wasm32-unknown-unknown
-    - cd .. && python3 scripts/generate-app-license.py --check
+    # The notices cover sval-tailnet's Go modules too, which Go lists. The
+    # job's container is its own, so a fresh directory in it is private.
+    - cd ..
+    - go_dir="$(mktemp -d)"
+    - go_bin="$(python3 -I scripts/fetch-go.py "$go_dir")"
+    - PATH="$go_bin:$PATH" python3 scripts/generate-app-license.py --check
 
 sval-mcp:
   extends: .rust
@@ -92,3 +97,15 @@ sval-folder:
     - ../../scripts/as-test-user.sh cargo test --locked --all-targets
     - ../../scripts/as-test-user.sh cargo clippy --locked --all-targets -- -D warnings
     - ../../scripts/as-test-user.sh cargo fmt --check
+
+# sval-tailnet, the Go helper for Tailscale access, built and vetted with the
+# tag every package's helper is built with (scripts/stage-program.py).
+sval-tailnet:
+  image: golang:1.27.4-bookworm
+  script:
+    - cd tools/sval-tailnet
+    - go test -tags ts_omit_logtail ./...
+    - go vet -tags ts_omit_logtail ./...
+    - GOOS=windows go vet -tags ts_omit_logtail ./...
+    - GOOS=darwin go vet -tags ts_omit_logtail ./...
+    - test -z "$(gofmt -l .)"

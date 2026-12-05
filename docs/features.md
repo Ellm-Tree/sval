@@ -588,10 +588,27 @@ do.
 
 - **Bring your own AI, or none.** Sval has no built-in AI. If you want an
   assistant, the one you already use can work with Sval, under your rules.
-- **Let AI apps use the browser.** Turn on agent access in Settings and AI
-  apps on your computer can drive Sval. Connect sets up any of these apps in
-  one click: Claude Code and Claude Desktop, the ChatGPT desktop app and
-  Codex, Cursor, and Mistral Vibe.
+- **Let AI apps use the browser.** Turn on agent access in Settings ›
+  Agents › Agent control, and AI apps on your computer can drive Sval.
+  Each Connect button in Setup instructions for AI apps sets up its app in
+  one click. The apps are Claude Code and Claude Desktop, the ChatGPT
+  desktop app and Codex, Cursor and Mistral Vibe.
+- **Use Sval from agents on your other computers.** Sval can join your
+  Tailscale network (tailnet) as a device of its own, so the computer
+  running Sval doesn't need the Tailscale app. In Settings › Agents › Agent
+  access through Tailscale, turn on Let AI agents on your tailnet use Sval
+  and select Sign In to Tailscale. Tailscale's sign-in page opens in a small
+  window, and once you sign in, Sval shows up on your tailnet as your
+  computer's name followed by -sval. Agent access through Tailscale then
+  shows which tailnet Sval is on and the account you signed in with. You
+  choose which people's devices and which tagged devices can connect, add
+  any other devices, and set what agents on your tailnet can do. Sval
+  answers every request by those rules without asking anyone, so agents
+  keep working on a computer nobody is using.
+  Turning the switch off asks first, then takes Sval off your tailnet and
+  erases the sign-in, along with every setting under Agent access through
+  Tailscale. Sval contacts Tailscale and Let's Encrypt only while agent
+  access through Tailscale is on.
 - **Approve an app once.** You allow an AI app like Claude Code one time, and
   every session of it can use Sval after that, from any folder.
 - **Each session gets its own Workspace** in its own window. The window opens

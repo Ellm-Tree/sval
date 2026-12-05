@@ -12,10 +12,11 @@ use std::sync::mpsc;
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
-use sval_mcp::bridge::{run_with, Launch, Starter};
+use sval_mcp::bridge::{agent_dir, tailnet_account};
+use sval_mcp::bridge::{run_with, Caller, Launch, Starter};
 use sval_mcp::frame::{read_frame, write_frame};
 use sval_mcp::proof::{fresh_nonce, proof_for, verify, Side};
-use sval_mcp::secrets::{Credentials, MemoryStore, SecretStore};
+use sval_mcp::secrets::{Credentials, FileStore, MemoryStore, SecretStore};
 
 /// `bridge::run`, with [`no_sval_beside`].
 fn run<R, W>(
@@ -2161,4 +2162,204 @@ fn relays_a_modern_clients_requests_and_tells_its_subscriptions_of_new_tools() {
     let received = received.lock().unwrap();
     let call: Value = serde_json::from_str(&call).unwrap();
     assert_eq!(*received, vec![call], "Sval gets the call alone, as sent");
+}
+
+fn tailnet_launch() -> Launch {
+    Launch {
+        tailnet: Some(Caller {
+            login: "ann@example.com".into(),
+            node: "nAnn".into(),
+            device: "ann-laptop".into(),
+            tags: vec!["tag:agent".into()],
+            client: "claude-code".into(),
+        }),
+        ..Launch::current()
+    }
+}
+
+fn tailnet_credentials() -> Credentials {
+    Credentials {
+        agent_id: "tailscale".into(),
+        secret: "ts-secret".into(),
+    }
+}
+
+#[test]
+fn tailnet_mode_sends_caller_with_stored_secret() {
+    let (port, handshakes) = fake_sval(|_, _| vec![json!({ "ctl": { "ready": "paired" } })]);
+    let profile = profile_with_port(port);
+    let store = Arc::new(MemoryStore::default());
+    store
+        .save(&tailnet_account(&profile), &tailnet_credentials())
+        .unwrap();
+    // INIT names the client "Test Agent", which has no part in the account.
+    run_launched(
+        Cursor::new(format!("{INIT}\n")),
+        Captured::default(),
+        &profile,
+        tailnet_launch(),
+        store,
+    )
+    .unwrap();
+
+    assert_eq!(
+        handshakes.lock().unwrap()[0],
+        json!({
+            "hello": 3,
+            "agent_id": "tailscale",
+            "secret": "ts-secret",
+            "caller": {
+                "login": "ann@example.com",
+                "node": "nAnn",
+                "device": "ann-laptop",
+                "tags": ["tag:agent"],
+                "client": "claude-code",
+            },
+        })
+    );
+}
+
+#[test]
+fn tailnet_mode_never_pairs() {
+    // Sval refuses the stored secret, as when the owner turned Tailscale
+    // access off and on again.
+    let (port, handshakes) =
+        fake_sval(|_, _| vec![json!({ "ctl": { "refused": "unknown_agent" } })]);
+    let profile = profile_with_port(port);
+    let store = Arc::new(FileStore::new(agent_dir(&profile)));
+    let account = tailnet_account(&profile);
+    store.save(&account, &tailnet_credentials()).unwrap();
+    let out = Captured::default();
+    run_launched(
+        Cursor::new(format!("{INIT}\n{CALL}\n{CALL}\n{LIST}\n")),
+        out.clone(),
+        &profile,
+        tailnet_launch(),
+        store.clone(),
+    )
+    .unwrap();
+
+    let hs = handshakes.lock().unwrap();
+    assert_eq!(hs.len(), 1, "the refused secret is tried once: {hs:?}");
+    assert!(hs.iter().all(|h| h.get("pair").is_none()), "{hs:?}");
+    assert!(
+        store.path_for(&account).exists(),
+        "the secret's file is Sval's, and stays"
+    );
+    assert_eq!(store.load(&account), Some(tailnet_credentials()));
+    let lines = out.lines();
+    assert_tool_error(&lines[1], "tailnet_off");
+    assert_tool_error(&lines[2], "tailnet_off");
+}
+
+#[test]
+fn client_named_tailnet_does_not_load_tailnet_secret() {
+    let (port, handshakes) = fake_sval(|_, _| vec![json!({ "ctl": { "ready": "unpaired" } })]);
+    let profile = profile_with_port(port);
+    let store = Arc::new(MemoryStore::default());
+    store
+        .save(&tailnet_account(&profile), &tailnet_credentials())
+        .unwrap();
+    let named_tailnet = r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"clientInfo":{"name":"tailnet"}}}"#;
+    run(
+        Cursor::new(format!("{named_tailnet}\n")),
+        Captured::default(),
+        &profile,
+        store,
+    )
+    .unwrap();
+
+    let hs = handshakes.lock().unwrap();
+    assert_eq!(hs[0], json!({ "hello": 3, "pair": true }));
+    assert!(
+        !hs.iter().any(|h| h.to_string().contains("ts-secret")),
+        "a local client never sends the Tailscale access secret: {hs:?}"
+    );
+}
+
+#[test]
+fn tailnet_mode_answers_tailnet_off_without_secret() {
+    let (port, handshakes) = fake_sval(|_, _| vec![json!({ "ctl": { "ready": "paired" } })]);
+    let profile = profile_with_port(port);
+    let out = Captured::default();
+    run_launched(
+        Cursor::new(format!("{INIT}\n{CALL}\n{LIST}\n{CALL}\n")),
+        out.clone(),
+        &profile,
+        tailnet_launch(),
+        Arc::new(MemoryStore::default()),
+    )
+    .unwrap();
+
+    assert!(
+        handshakes.lock().unwrap().is_empty(),
+        "with no secret the shim does not connect, so it cannot pair"
+    );
+    let lines = out.lines();
+    assert_eq!(lines.len(), 4, "{lines:?}");
+    assert_initialized(&lines[0]);
+    assert_tool_error(&lines[1], "tailnet_off");
+    assert_eq!(lines[2]["id"], 3);
+    assert_tool_error(&lines[3], "tailnet_off");
+}
+
+/// Over Tailscale, a tool list while Sval is closed starts Sval, as a call
+/// does, and is answered with Sval's own list: the agent reads its tools
+/// once, at connect, and nobody is at the host to start Sval.
+#[test]
+fn a_tailnet_tool_list_starts_sval_when_it_is_closed() {
+    let profile = closed_profile("tailnet-list-starts");
+    let (port, _) = fake_sval(|_, _| vec![json!({ "ctl": { "ready": "paired" } })]);
+    let (starter, calls) = counting_starter(move |profile| {
+        let profile = profile.to_owned();
+        thread::spawn(move || {
+            thread::sleep(Duration::from_millis(300));
+            write_port_file(&profile, port, TOKEN);
+        });
+        Ok(())
+    });
+    let store = Arc::new(MemoryStore::default());
+    store
+        .save(&tailnet_account(&profile), &tailnet_credentials())
+        .unwrap();
+    let out = Captured::default();
+    run_with(
+        Cursor::new(format!("{INIT}\n{LIST}\n")),
+        out.clone(),
+        &profile,
+        tailnet_launch(),
+        store,
+        starter,
+    )
+    .unwrap();
+    assert_eq!(*calls.lock().unwrap(), vec![profile.to_path_buf()]);
+    let lines = out.lines();
+    assert_eq!(lines[1]["id"], 3);
+    assert_eq!(
+        lines[1]["result"]["echo"], "tools/list",
+        "the list comes from the sval that started: {:?}",
+        lines[1]
+    );
+}
+
+/// A local app's tool list while Sval is closed starts nothing, and is
+/// answered with no tools until Sval appears.
+#[test]
+fn a_local_tool_list_never_starts_sval() {
+    let profile = closed_profile("local-list-no-start");
+    let (starter, calls) = counting_starter(|_| Ok(()));
+    let out = Captured::default();
+    run_with(
+        Cursor::new(format!("{INIT}\n{LIST}\n")),
+        out.clone(),
+        &profile,
+        Launch::current(),
+        Arc::new(MemoryStore::default()),
+        starter,
+    )
+    .unwrap();
+    assert!(calls.lock().unwrap().is_empty(), "nothing was started");
+    let lines = out.lines();
+    assert_eq!(lines[1]["id"], 3);
+    assert_eq!(lines[1]["result"]["tools"], json!([]));
 }

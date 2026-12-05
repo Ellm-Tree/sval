@@ -512,7 +512,13 @@ export function ruleOf(policy, name, wanted = () => true) {
 
 export const POLICY_VERSION = 3;
 
-/** A new agent's policy: every site asks on its first visit. */
+/**
+ * A new agent's policy: every site asks on its first visit.
+ *
+ * A policy may also hold `fileDefaults`: for each of `FILE_KINDS`, the
+ * answer every site with no entry of its own in that map gets, in a site
+ * entry's shape (`filePermissionFor`). A Blocked site gets none of them.
+ */
 export const DEFAULT_POLICY = Object.freeze({
   version: POLICY_VERSION,
   default: "ask",
@@ -551,6 +557,9 @@ function isRuleName(name) {
  *   read is deleted, so Sval asks again. A setting for sites' tools it
  *   cannot read is `"ask"` (site-tools spec §4.1). A site-tools field the
  *   policy does not hold stays absent.
+ * - A `fileDefaults` answer Sval cannot read is deleted, so a site with no
+ *   entry of its own asks again, and `fileDefaults` left with no answer is
+ *   deleted.
  * - A per-site map that is not a map is replaced by an empty one. For
  *   `sites`, the default becomes `"ask"` as for a default Sval cannot read.
  *
@@ -594,6 +603,22 @@ export function cleanPolicy(stored) {
     });
     if (JSON.stringify(kept) !== JSON.stringify(Object.entries(entries))) {
       policy[map] = Object.fromEntries(kept);
+    }
+  }
+  if (policy.fileDefaults !== undefined) {
+    const defaults = mapOf(policy.fileDefaults) ?? {};
+    const kept = POLICY_MAPS.filter(map => FILE_KINDS.includes(map.name))
+      .filter(map => Object.hasOwn(defaults, map.name))
+      .flatMap(({ name, clean }) => {
+        const read = clean(defaults[name]);
+        return read === null ? [] : [[name, read]];
+      });
+    if (!kept.length) {
+      delete policy.fileDefaults;
+    } else if (
+      JSON.stringify(kept) !== JSON.stringify(Object.entries(defaults))
+    ) {
+      policy.fileDefaults = Object.fromEntries(kept);
     }
   }
   if (
@@ -734,29 +759,53 @@ export function levelFor(policy, host) {
 }
 
 /**
+ * The answer the policy's `fileDefaults` gives every site for `kind`, in a
+ * site entry's shape, or null when it holds none Sval can read.
+ *
+ * @param {object|null|undefined} policy
+ * @param {"downloads"|"uploads"|"console"} kind
+ * @returns {unknown}
+ */
+function fileDefaultOf(policy, kind) {
+  const defaults = mapOf(policy?.fileDefaults);
+  const value =
+    defaults && Object.hasOwn(defaults, kind) ? defaults[kind] : null;
+  return filePermissionOf(kind, value) ? value : null;
+}
+
+/**
  * @param {object|null|undefined} policy
  * @param {"downloads"|"uploads"|"console"} kind
  * @param {string} host A host or a site.
  * @returns {"allow"|"deny"|null} What the user decided for the most
  *   specific name along `host`'s scope chain with an entry Sval can read,
- *   or null when there is none, which asks again.
+ *   else what the policy's `fileDefaults` holds for `kind`, or null when
+ *   neither decides, which asks again.
  */
 export function filePermissionFor(policy, kind, host) {
-  return ruleFor(policy, kind, host, value => filePermissionOf(kind, value));
+  const own = ruleFor(policy, kind, host, value =>
+    filePermissionOf(kind, value)
+  );
+  if (own) {
+    return own;
+  }
+  const fallback = fileDefaultOf(policy, kind);
+  return fallback === null ? null : filePermissionOf(kind, fallback);
 }
 
 /**
  * @param {object|null|undefined} policy
  * @param {string} host A host or a site.
  * @returns {Array<{path: string, subfolders: boolean}>} The folders the
- *   agent may upload files from to `host` without asking, by the entry that
- *   decides its uploads (`filePermissionFor`), none when that entry allows
- *   none.
+ *   agent may upload files from to `host` without asking, by the entry or
+ *   default that decides its uploads (`filePermissionFor`), none when that
+ *   one allows none.
  */
 export function uploadFoldersFor(policy, host) {
-  const entry = ruleFor(policy, "uploads", host, value =>
-    filePermissionOf("uploads", value) ? value : null
-  );
+  const entry =
+    ruleFor(policy, "uploads", host, value =>
+      filePermissionOf("uploads", value) ? value : null
+    ) ?? fileDefaultOf(policy, "uploads");
   return uploadFoldersOf(entry) ?? [];
 }
 

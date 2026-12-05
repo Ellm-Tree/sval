@@ -209,7 +209,12 @@ add_task(async function advanced_is_a_disclosure_at_each_foot() {
   );
   const advancedName = ui.view.advancedName(doc.querySelector("sval-advanced"));
   Assert.ok(advancedName, "an Advanced is named");
-  for (const advanced of doc.querySelectorAll("sval-advanced")) {
+  // A disclosure a card names itself, such as Agents' setup instructions,
+  // holds no advanced settings, so it is no Advanced.
+  const advanceds = [...doc.querySelectorAll("sval-advanced")].filter(
+    advanced => !advanced.hasAttribute("label")
+  );
+  for (const advanced of advanceds) {
     const name = advanced.id || ui.view.sectionOf(advanced);
     Assert.ok(!advanced.open, `${name} is closed at first`);
     Assert.equal(

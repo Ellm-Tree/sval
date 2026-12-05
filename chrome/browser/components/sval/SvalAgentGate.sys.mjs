@@ -182,7 +182,10 @@
  * those loads through to it.
  */
 
-import { ToolError } from "moz-src:///browser/components/sval/SvalAgentErrors.sys.mjs";
+import {
+  refusedByHostRules,
+  ToolError,
+} from "moz-src:///browser/components/sval/SvalAgentErrors.sys.mjs";
 import {
   inUploadFolders,
   markProfile,
@@ -261,6 +264,8 @@ ChromeUtils.defineESModuleGetters(lazy, {
   windowForWorkspace:
     "moz-src:///browser/components/sval/SvalAgentTabs.sys.mjs",
   SvalTabs: "moz-src:///browser/components/sval/SvalTabs.sys.mjs",
+  clearTimeout: "resource://gre/modules/Timer.sys.mjs",
+  setTimeout: "resource://gre/modules/Timer.sys.mjs",
 });
 
 const MODIFY_REQUEST_TOPIC = "http-on-modify-request";
@@ -391,6 +396,41 @@ export function refusesClipboardWrite(bc) {
 }
 
 /**
+ * Whether a page in `bc` asking for a camera, a microphone, a screen or the
+ * location is refused without a prompt: it is in an unattended agent's tab,
+ * where nobody is at the host to answer one (tailnet-agents spec §5). Gecko
+ * asks this in the parent before it shows the prompt (`WebRTCParent`,
+ * `PermissionUI`). Failing to tell refuses in a tab marked as an agent's
+ * (`svalAgentTab`).
+ *
+ * @param {BrowsingContext|null} bc
+ * @returns {boolean}
+ */
+export function refusesDevicePrompt(bc) {
+  let top = null;
+  try {
+    top = bc?.top;
+    if (!top?.isContent) {
+      return false;
+    }
+    for (const gate of openGates()) {
+      if (gate.refusesDevices(top)) {
+        SvalLog.info(
+          "a device request in an unattended agent's tab was refused"
+        );
+        return true;
+      }
+    }
+    return false;
+  } catch (err) {
+    SvalLog.warn(
+      `the gate could not tell whose tab a device request is for: ${SvalLog.errorName(err)}`
+    );
+    return !!top?.svalAgentTab;
+  }
+}
+
+/**
  * Whether Gecko's dispatcher may go on with an address a page in `bc` hands
  * to another application (agent-control spec §5.2). In a tab an agent
  * controls the apps permission decides, asking the user about a scheme the
@@ -501,6 +541,29 @@ export function createAgentGate({
    * @type {Map<string, object[]>}
    */
   const downloads = new Map();
+
+  /**
+   * The calls waiting for the next download decided in a tab, by the tab's
+   * `browserId`: a navigation that turned into a download learns whether
+   * the host's rules refused it (`nextDownloadDecision`).
+   *
+   * @type {Map<number, Set<Function>>}
+   */
+  const downloadWaiters = new Map();
+
+  /**
+   * Tells the calls waiting on tab `browserId` how its download was decided.
+   *
+   * @param {number} browserId
+   * @param {{decision: string, byHostRules: boolean}} ruling
+   */
+  function downloadDecided(browserId, ruling) {
+    const waiting = downloadWaiters.get(browserId);
+    downloadWaiters.delete(browserId);
+    for (const resolve of waiting ?? []) {
+      resolve(ruling);
+    }
+  }
   const held = new Set();
   /**
    * The held loads the agent set off, which a take cancels where it lets
@@ -565,7 +628,7 @@ export function createAgentGate({
     if (site === null) {
       return { site, decision: "allow" };
     }
-    return { site, decision: decideLoad(store.policyOf(agent.agentId), site) };
+    return { site, decision: asker.decision(SITE, agent, { site }) };
   }
 
   /**
@@ -1247,16 +1310,36 @@ export function createAgentGate({
     // The site the download started on, when it was recorded then
     // (`SvalAgentDownloads`); the page the tab shows now otherwise.
     const site = startSite !== undefined ? startSite : downloadSiteOf(top);
+    // The download's entry, which `track` makes before `decide` is asked.
+    let tracked = null;
     return {
       site,
       agentId: agent.agentId,
-      decide: () =>
-        site === null ? "deny" : asker.decision(DOWNLOADS, agent, { site }),
+      decide() {
+        if (site === null) {
+          downloadDecided(top.browserId, {
+            decision: "deny",
+            byHostRules: false,
+          });
+          return "deny";
+        }
+        const { decision, byHostRules } = asker.ruling(DOWNLOADS, agent, {
+          site,
+        });
+        // The handler refuses it unasked, and the agent reads why in
+        // `list_downloads`, or from the navigation that started it.
+        if (byHostRules && tracked) {
+          tracked.reason = "host_rules";
+        }
+        downloadDecided(top.browserId, { decision, byHostRules });
+        return decision;
+      },
       ask: () =>
         asker.alert(DOWNLOADS, agent, { site, action: ++downloadsAsked })
           .answer,
       track(entry) {
         entry.site = site;
+        tracked = entry;
         let list = downloads.get(agent.agentId);
         if (!list) {
           list = [];
@@ -1368,9 +1451,24 @@ export function createAgentGate({
     ((!!registry.agentWatching(bc.browserId) &&
       !isUserInControl(bc.browserId)) ||
       (!!bc.embedderElement && awaitsFiling(bc.embedderElement)));
+  const refusesDevices = top => {
+    if (closed || isUserInControl(top.browserId)) {
+      return false;
+    }
+    // A tab not yet filed is the agent's its opener is (`agentOpening`),
+    // as for an app launch.
+    const browser = top.embedderElement;
+    const agent =
+      registry.agentWatching(top.browserId) ??
+      (browser && awaitsFiling(browser)
+        ? registry.agentOpening(browser)
+        : null);
+    return !!agent && store.isUnattended(agent.agentId);
+  };
   /** @type {import("./SvalAgentHooks.sys.mjs").GateAnswers} */
   const answers = {
     holdsTab,
+    refusesDevices,
     decideApp: appDecider,
     downloadHandler,
     startOf: starts.startOf,
@@ -1397,6 +1495,9 @@ export function createAgentGate({
     }
     if (decision === "deny") {
       throw denied(site);
+    }
+    if (asker.byHostRules(SITE, agent, { site })) {
+      throw refusedByHostRules();
     }
     throw new ToolError(
       "policy_denied",
@@ -1493,7 +1594,7 @@ export function createAgentGate({
    * (`registry.agentOpening`), where it is filed: Gecko closes such a tab
    * once it hands the address on (`MaybeCloseWindowHelper`), so it is often
    * never filed. Failing to tell refuses the launch in a tab marked as an
-   * agent's (`svalAgentTab`), or when even the mark cannot be read.
+   * agent's (`svalAgentTab`).
    *
    * @param {nsIURI} uri
    * @param {nsIPrincipal|null} principal
@@ -1524,11 +1625,7 @@ export function createAgentGate({
       }
       return decideApp(agent, uri, principal, bc, appName).catch(failed);
     } catch (err) {
-      let marked = true;
-      try {
-        marked = !!top?.svalAgentTab;
-      } catch {}
-      if (!marked) {
+      if (!top?.svalAgentTab) {
         return null;
       }
       return Promise.resolve(failed(err));
@@ -1607,6 +1704,9 @@ export function createAgentGate({
       { site, tool, input, always, hash },
       task
     ) {
+      if (asker.byHostRules(SITE_TOOL_CALL, agent, { site, tool, hash })) {
+        throw refusedByHostRules();
+      }
       const id = browserIdOf(browser);
       const documentId =
         browser.browsingContext?.currentWindowGlobal?.innerWindowId ?? null;
@@ -1711,6 +1811,43 @@ export function createAgentGate({
     },
 
     /**
+     * Waits for the next download decided in tab `browserId`: from now, so
+     * a decision made while a navigation runs is caught, and for `ms` more
+     * once `start` is called. It settles with null after that, or on
+     * `cancel`.
+     *
+     * @param {number} browserId
+     * @param {number} ms
+     * @returns {{ruling: Promise<{decision: string, byHostRules: boolean}|null>,
+     *   start: Function, cancel: Function}}
+     */
+    nextDownloadDecision(browserId, ms) {
+      let resolve;
+      let timer;
+      const ruling = new Promise(r => {
+        resolve = r;
+      });
+      let waiting = downloadWaiters.get(browserId);
+      if (!waiting) {
+        waiting = new Set();
+        downloadWaiters.set(browserId, waiting);
+      }
+      const settle = value => {
+        lazy.clearTimeout(timer);
+        downloadWaiters.get(browserId)?.delete(settle);
+        if (!downloadWaiters.get(browserId)?.size) {
+          downloadWaiters.delete(browserId);
+        }
+        resolve(value);
+      };
+      waiting.add(settle);
+      const start = () => {
+        timer = lazy.setTimeout(() => settle(null), ms);
+      };
+      return { ruling, start, cancel: () => settle(null) };
+    },
+
+    /**
      * The agent's downloads, the ones its tabs started, oldest first. The
      * user's own downloads are never among them.
      *
@@ -1749,6 +1886,7 @@ export function createAgentGate({
           path: readable ? path : null,
           state,
           bytes,
+          ...(state === "denied" && entry.reason && { reason: entry.reason }),
         };
       });
     },
@@ -1786,7 +1924,9 @@ export function createAgentGate({
       ]);
       const decision = asker.decision(UPLOADS, agent, { site });
       if (decision === "deny") {
-        throw refused();
+        throw asker.byHostRules(UPLOADS, agent, { site })
+          ? refusedByHostRules()
+          : refused();
       }
       if (
         (decision === "allow" &&
@@ -1797,6 +1937,11 @@ export function createAgentGate({
         lateAllows.delete(lateKey)
       ) {
         return site;
+      }
+      // Files outside every folder the user allowed would be asked about,
+      // and nobody is at the host to answer for an unattended agent.
+      if (store.isUnattended(agent.agentId)) {
+        throw refusedByHostRules();
       }
       // Always allow adds only the folders of files no folder allows yet,
       // so it never narrows a folder the user allowed before.
@@ -1855,6 +2000,9 @@ export function createAgentGate({
       const site = hostOf(url);
       if (site === null) {
         return true;
+      }
+      if (asker.byHostRules(SITE, agent, { site })) {
+        throw refusedByHostRules();
       }
       if (decideLoad(store.policyOf(agent.agentId), site) === "ask") {
         const answer = await awaitAnswer({

@@ -18,6 +18,9 @@ import { MozLitElement } from "chrome://global/content/lit-utils.mjs";
  * - `label`: the summary's words, Advanced unless a card names its own.
  * - `note`: a short state after the label, such as how many settings in it
  *   differ from Sval's.
+ * - `marks` (property): image URLs drawn after the label, such as the marks
+ *   of the apps a disclosure of setup instructions covers. They are
+ *   decorative, since the label names the disclosure.
  *
  * It hides itself while every child is hidden, so a category's Advanced
  * holding only sections that are not shown takes no place.
@@ -28,6 +31,7 @@ export class SvalAdvanced extends MozLitElement {
     kind: { type: String, reflect: true },
     label: { type: String },
     note: { type: String },
+    marks: { type: Array, attribute: false },
   };
 
   static queries = {
@@ -59,6 +63,7 @@ export class SvalAdvanced extends MozLitElement {
     this.kind = "card";
     this.label = "Advanced";
     this.note = "";
+    this.marks = [];
   }
 
   /**
@@ -93,6 +98,11 @@ export class SvalAdvanced extends MozLitElement {
       <details part="details" ?open=${this.open} @toggle=${this.#onToggle}>
         <summary part="summary">
           <span class="label">${this.label}</span>
+          ${this.marks.length
+            ? html`<span class="marks" aria-hidden="true"
+                >${this.marks.map(src => html`<img src=${src} alt="" />`)}</span
+              >`
+            : nothing}
           ${this.note ? html`<span class="note">${this.note}</span>` : nothing}
           <span class="chevron" aria-hidden="true"></span>
         </summary>

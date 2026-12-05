@@ -37,7 +37,8 @@ add_setup(async function a_machine_with_only_cursor() {
 });
 
 /**
- * Opens Agents settings and waits for its list of apps.
+ * Opens Agents settings, opens the setup instructions, and waits for its
+ * list of apps.
  *
  * @returns {Promise<{doc: Document, row: Function}>}
  */
@@ -45,6 +46,9 @@ async function openClients() {
   const { page, view } = await openSvalSettings();
   await view.show("agents");
   const doc = page.document;
+  const setup = doc.getElementById("sval-agent-clients-setup");
+  setup.open = true;
+  await setup.updateComplete;
   const list = doc.getElementById("sval-agent-clients-list");
   await TestUtils.waitForCondition(
     () => list.children.length === 5,
@@ -56,6 +60,74 @@ async function openClients() {
     );
   return { doc, row, list };
 }
+
+/**
+ * The setup instructions start collapsed, under a summary that names them
+ * and shows the mark of each app they cover.
+ */
+add_task(async function the_setup_instructions_start_collapsed() {
+  const { page, view } = await openSvalSettings();
+  await view.show("agents");
+  const setup = page.document.getElementById("sval-agent-clients-setup");
+  await setup.updateComplete;
+  Assert.ok(!setup.open, "collapsed");
+  Assert.ok(
+    !page.document.getElementById("sval-agent-clients-list").checkVisibility(),
+    "the apps wait for it to open"
+  );
+  const marks = [
+    ...setup.shadowRoot.querySelectorAll("summary .marks img"),
+  ].map(img => img.getAttribute("src").split("/").at(-1));
+  Assert.deepEqual(
+    marks,
+    ["claudecode.svg", "claude.svg", "codex.svg", "cursor.svg", "mistral.svg"],
+    "each app's mark, once"
+  );
+  Assert.equal(
+    setup.shadowRoot
+      .querySelector("summary .marks")
+      .getAttribute("aria-hidden"),
+    "true",
+    "the marks are decorative"
+  );
+  await TestUtils.waitForCondition(
+    () =>
+      [...setup.shadowRoot.querySelectorAll("summary .marks img")].every(
+        img => img.complete && img.naturalWidth > 0
+      ),
+    "every mark loads"
+  );
+  BrowserTestUtils.removeTab(gBrowser.selectedTab);
+});
+
+add_task(async function each_app_shows_its_mark() {
+  const { list } = await openClients();
+  const marks = [...list.children].map(row => {
+    const img = row.querySelector("img.sval-app-mark");
+    Assert.equal(img.getAttribute("alt"), "", "decorative");
+    Assert.ok(
+      img.compareDocumentPosition(row.querySelector(".sval-agent-label")) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+      "before the app's name"
+    );
+    return img.getAttribute("src").split("/").at(-1);
+  });
+  Assert.deepEqual(marks, [
+    "claudecode.svg",
+    "claude.svg",
+    "codex.svg",
+    "cursor.svg",
+    "mistral.svg",
+  ]);
+  const setup = list.closest("sval-advanced");
+  const body = setup.shadowRoot.querySelector(".body");
+  Assert.greater(
+    parseFloat(setup.documentGlobal.getComputedStyle(body).paddingInlineStart),
+    0,
+    "what the disclosure holds sits in from its summary"
+  );
+  BrowserTestUtils.removeTab(gBrowser.selectedTab);
+});
 
 add_task(async function an_app_on_the_machine_connects_and_disconnects() {
   const { doc, row } = await openClients();

@@ -16,6 +16,13 @@ import { agentSiteOf } from "moz-src:///browser/components/sval/SvalAgentPolicy.
 import { checkedTarget } from "moz-src:///browser/components/sval/SvalAgentTabs.sys.mjs";
 import { refuseIfWorkspaceHeld } from "moz-src:///browser/components/sval/SvalAgentControl.sys.mjs";
 import { MOVED } from "moz-src:///browser/components/sval/SvalAgentToolCall.sys.mjs";
+import { refusedByHostRules } from "moz-src:///browser/components/sval/SvalAgentErrors.sys.mjs";
+
+/**
+ * How long a navigation that turned into a download waits for the download
+ * to be decided, once the navigation itself has settled.
+ */
+const DOWNLOAD_DECISION_MS = 3000;
 import {
   input,
   MOVES,
@@ -152,11 +159,42 @@ export const navigateTab = {
     const checked = checkedTarget(browser, to);
     call.report(hostPortOf(checked?.url));
     const blocked = checked ? await call.allowLoad(checked.url) : false;
-    const { status } = await call.tabs.navigate(browser, to, {
-      checked: checked ?? undefined,
-      workIn: true,
-      blocked,
-    });
+    // A load that turns into a download is decided apart from the load, so
+    // the call watches for that decision: one the host's rules refuse
+    // fails the call with their reason, as a refused console read does.
+    const download = call.sites.nextDownloadDecision?.(
+      browser.browserId,
+      DOWNLOAD_DECISION_MS
+    );
+    const before = browser.currentURI?.spec;
+    let status;
+    try {
+      ({ status } = await call.tabs.navigate(browser, to, {
+        checked: checked ?? undefined,
+        workIn: true,
+        blocked,
+      }));
+    } catch (err) {
+      download?.cancel();
+      throw err;
+    }
+    // A response that is the page answers with its status, and a download
+    // leaves the tab where it was with none.
+    if (
+      download &&
+      status === undefined &&
+      checked &&
+      !blocked &&
+      browser.currentURI?.spec === before
+    ) {
+      download.start();
+      const ruling = await download.ruling;
+      if (ruling?.byHostRules && ruling.decision === "deny") {
+        throw refusedByHostRules("download_denied");
+      }
+    } else {
+      download?.cancel();
+    }
     if (!call.dialogs.openDialog(browser) && call.mayReadPage()) {
       await call.refuseIfChallenge();
     }

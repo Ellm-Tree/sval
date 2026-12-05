@@ -252,9 +252,68 @@
 }
 
 /* A multiline field's corners are a field's, at every size: a pill's would
-   cut into its lines. */
+   cut into its lines. Gecko squares a scroll container's corners on the
+   side its scrollbar takes room on (`ScrollContainerFrame::GetBorderRadii`),
+   so the box around the textarea holds the round corners: it clips the
+   textarea, its scrollbar and resize grip included, and draws the edge and
+   the focus ring the textarea would. */
+:host([multiline]) .box {
+  --_edge: var(--sval-field-border, var(--sval-control-edge));
+
+  overflow: clip;
+  border-radius: var(--sval-field-multiline-radius, 12px);
+
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border: var(--sval-field-border-width, 1px) solid var(--_edge);
+    border-radius: inherit;
+    pointer-events: none;
+  }
+
+  &:hover:has(> #control:not(:disabled, :read-only, [aria-invalid="true"])) {
+    --_edge: var(--sval-field-hover-border, var(--sval-control-hover-edge));
+  }
+
+  &:has(> #control:focus-visible) {
+    box-shadow: var(--sval-field-focus-shadow, none);
+    outline: var(--sval-field-focus-outline, 2px solid var(--sval-focus));
+    outline-offset: var(--sval-field-focus-outline-offset, 2px);
+
+    &::after {
+      border-color: var(--sval-field-focus-border, var(--_edge));
+    }
+  }
+
+  &:has(> #control[aria-invalid="true"]) {
+    --_edge: var(--sval-field-error-border, var(--sval-problem));
+    box-shadow: none;
+
+    &:has(> #control:focus-visible) {
+      box-shadow: var(--sval-field-error-shadow, var(--sval-field-focus-shadow, none));
+    }
+
+    &::after {
+      border-color: var(--_edge);
+    }
+  }
+
+  &:has(> #control:disabled)::after {
+    opacity: var(--sval-field-disabled-opacity, 0.5);
+  }
+}
+
 :host([multiline]) textarea#control {
-  --_radius: var(--sval-field-multiline-radius, 12px);
+  --_radius: 0;
+
+  border-color: transparent;
+
+  &:focus-visible {
+    border-color: transparent;
+    box-shadow: none;
+    outline: none;
+  }
 }
 
 /* A textarea fills the element's height, as one flexed or sized does. */
@@ -308,5 +367,34 @@ textarea#control {
   .magnifier,
   #clear {
     color: FieldText;
+  }
+
+  :host([multiline]) .box {
+    --_edge: FieldText;
+
+    &:has(> #control:focus-visible) {
+      outline-color: Highlight;
+
+      &::after {
+        border-color: Highlight;
+      }
+    }
+
+    &:has(> #control:disabled) {
+      --_edge: GrayText;
+    }
+
+    &:has(> #control[aria-invalid="true"])::after {
+      border-style: dashed;
+    }
+  }
+
+  :host([multiline]) textarea#control {
+    &,
+    &:focus-visible,
+    &:disabled,
+    &[aria-invalid="true"] {
+      border-color: transparent;
+    }
   }
 }

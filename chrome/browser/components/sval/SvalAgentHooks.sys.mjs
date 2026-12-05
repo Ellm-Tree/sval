@@ -20,6 +20,10 @@
  * @typedef {object} GateAnswers
  * @property {(top: BrowsingContext) => boolean} holdsTab Whether an agent
  *   of the gate's controls the tab and the user has not taken it.
+ * @property {(top: BrowsingContext) => boolean} refusesDevices Whether the
+ *   tab is an unattended agent's, the user has not taken it, and so a
+ *   page's request for a camera, a microphone, a screen or the location is
+ *   refused unshown.
  * @property {(uri: nsIURI, principal: nsIPrincipal|null, bc: BrowsingContext, appName: string|null) => Promise<boolean>|null} decideApp
  *   Whether a page may hand an address to another application.
  * @property {(bc: BrowsingContext, startSite?: string|null) => object|null} downloadHandler
@@ -38,6 +42,7 @@
 /** @type {GateAnswers} */
 export const NO_ANSWERS = Object.freeze({
   holdsTab: () => false,
+  refusesDevices: () => false,
   decideApp: () => null,
   downloadHandler: () => null,
   startOf: () => null,

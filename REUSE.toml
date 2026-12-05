@@ -24,6 +24,8 @@ path = [
   "chrome/browser/components/sval/test/browser/sval_agent_doc.pdf",
   "tools/sval-mcp/Cargo.lock",
   "tools/sval-folder/Cargo.lock",
+  "tools/sval-tailnet/go.sum",
+  "tools/sval-tailnet/testdata/**/*.json",
   "engine/Cargo.lock",
   "mobile/uniffi-bindgen/Cargo.lock",
   "mobile/sval-mobile/Cargo.lock",
@@ -345,6 +347,14 @@ SPDX-License-Identifier = "LicenseRef-third-party-logos"
 [[annotations]]
 path = "chrome/browser/components/sval/sync-services/dropbox.svg"
 SPDX-FileCopyrightText = "Dropbox, Inc."
+SPDX-License-Identifier = "LicenseRef-third-party-logos"
+
+# Tailscale's icon, from its press kit (tailscale.com/press), beside the
+# Settings card that puts Sval on the user's tailnet, so the user knows which
+# service it joins (nominative use). The mark is Tailscale's trademark.
+[[annotations]]
+path = "chrome/browser/components/sval/tailnet/tailscale.svg"
+SPDX-FileCopyrightText = "Tailscale Inc."
 SPDX-License-Identifier = "LicenseRef-third-party-logos"
 
 # The marks of agent apps and model makers, on an agent's Workspace so the

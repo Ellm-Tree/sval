@@ -341,8 +341,11 @@ add_task(async function only_an_agents_own_entry_is_replayed() {
   await navigateWithin(tabs, browser, PAGE2 + "?agent");
   await Assert.rejects(
     navigateWithin(tabs, browser, "back"),
-    e => e.code === "no_history" && e.details?.url === third,
-    "back onto a link's entry names its address"
+    e =>
+      e.code === "no_history" &&
+      e.details?.url === third &&
+      e.details?.reason === "not_your_load",
+    "back onto a link's entry names its address, and that a click reached it"
   );
   Assert.equal((await navigateWithin(tabs, browser, third)).url, third);
   Assert.ok(
@@ -408,7 +411,10 @@ add_task(async function history_never_replays_a_post() {
   await navigateWithin(tabs, browser, PAGE2);
   await Assert.rejects(
     navigateWithin(tabs, browser, "back"),
-    e => e.code === "no_history" && e.details?.url === form,
+    e =>
+      e.code === "no_history" &&
+      e.details?.url === form &&
+      e.details?.reason === "sent_form",
     "back will not go to a posted entry, and names its address to open"
   );
   Assert.equal(browser.currentURI.spec, PAGE2, "nothing was loaded");

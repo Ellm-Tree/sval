@@ -25,7 +25,7 @@ const { SvalAgentStore } = ChromeUtils.importESModule(
 const { LEVELS, levelFor } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalAgentPolicy.sys.mjs"
 );
-const { ApprovalWait, MAX_WAITING_CALLS } = ChromeUtils.importESModule(
+const { ApprovalWait, Ending, MAX_WAITING_CALLS } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalAgentAlerts.sys.mjs"
 );
 const { within } = ChromeUtils.importESModule(
@@ -39,6 +39,12 @@ const { FileUtils } = ChromeUtils.importESModule(
 );
 const { forgetControl, takeControl } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalAgentControl.sys.mjs"
+);
+const { APP, createAsker, DOWNLOADS } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/sval/SvalAgentPermissions.sys.mjs"
+);
+const { createWriteGate } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/sval/SvalAgentWrites.sys.mjs"
 );
 
 const policy = (fields = {}) => ({
@@ -137,8 +143,14 @@ const WIN = {};
  * @param {object} [options]
  * @param {object} [options.fields] Policy fields.
  * @param {Function} [options.answer] Answers each alert; may return a promise.
+ * @param {boolean} [options.unattended] The agent is the pairing agents on
+ *   the tailnet connect through.
  */
-async function gateWith({ fields, answer = () => "deny" } = {}) {
+async function gateWith({
+  fields,
+  answer = () => "deny",
+  unattended = false,
+} = {}) {
   const path = SvalTestTemp.tempPath("sval-agents", ".json");
   await IOUtils.writeJSON(path, {
     version: 1,
@@ -148,6 +160,7 @@ async function gateWith({ fields, answer = () => "deny" } = {}) {
         task: "Test task",
         workspaceId: AGENT.workspaceId,
         policy: policy(fields),
+        ...(unattended && { unattended: true }),
       },
     },
   });
@@ -1179,4 +1192,235 @@ add_task(async function an_upload_folder_covers_what_its_scope_says() {
     !inUploadFolders([top], [{ path: "relative", subfolders: true }]),
     "a path that is not absolute holds nothing"
   );
+});
+
+/*
+ * An unattended agent, the pairing agents on the tailnet connect through, has
+ * nobody at the host to answer (tailnet-agents spec §5): whatever its rules
+ * leave to a question is refused at once, naming the host's rules.
+ */
+
+const HOST_RULES =
+  "This host's rules for agents on its tailnet don't allow this.";
+
+/**
+ * A gate over an unattended agent whose every alert fails the test.
+ *
+ * @param {object} [fields] Policy fields.
+ */
+function unattendedGate(fields) {
+  return gateWith({
+    fields,
+    unattended: true,
+    answer: () => {
+      throw new Error("an unattended agent's question was asked");
+    },
+  });
+}
+
+/**
+ * @param {Promise} promise
+ * @param {string} code
+ */
+async function refusedByHostRules(promise, code = "policy_denied") {
+  await Assert.rejects(
+    promise,
+    e =>
+      e instanceof ToolError &&
+      e.code === code &&
+      e.details?.reason === "host_rules" &&
+      e.message === HOST_RULES,
+    `refused with ${code} for the host's rules`
+  );
+}
+
+/**
+ * A `<browser>` showing a page of `url`, as the upload and site tool checks
+ * read one.
+ *
+ * @param {string} url
+ * @param {number} browserId
+ */
+function browserOn(url, browserId) {
+  const uri = Services.io.newURI(url);
+  return {
+    browsingContext: {
+      browserId,
+      currentWindowGlobal: {
+        documentPrincipal:
+          Services.scriptSecurityManager.createContentPrincipal(uri, {}),
+        documentURI: uri,
+        innerWindowId: browserId * 10,
+      },
+    },
+  };
+}
+
+add_task(async function test_unattended_ask_becomes_refusal() {
+  const { gate, store, asked } = await unattendedGate({
+    sites: { "example.com": "full" },
+    pageToolSites: { "example.com": "allow" },
+  });
+
+  await refusedByHostRules(
+    gate.allowLoad(AGENT, callTask(), "https://example.org/"),
+    "policy_denied"
+  );
+  Assert.throws(
+    () => gate.checkSite(AGENT, "example.org"),
+    e => e.code === "policy_denied" && e.details?.reason === "host_rules",
+    "a page on a site its rules leave out is no page it may read"
+  );
+  await refusedByHostRules(
+    gate.allowUpload(
+      AGENT,
+      browserOn("https://example.com/", 6101),
+      ["/nowhere/a.txt"],
+      callTask()
+    )
+  );
+  await refusedByHostRules(
+    gate.allowConsole(AGENT, "example.com", callTask()),
+    "console_denied"
+  );
+  await refusedByHostRules(
+    gate.allowPageTools(AGENT, "example.org", ["find"], callTask())
+  );
+  await refusedByHostRules(
+    gate.allowPageToolCall(
+      AGENT,
+      browserOn("https://example.com/", 6102),
+      {
+        site: "example.com",
+        tool: { name: "order", description: "Orders it" },
+        input: {},
+        always: false,
+        hash: "h1",
+      },
+      callTask()
+    )
+  );
+
+  // Downloads and apps are decided where Gecko hands them over, from the
+  // same answer.
+  const asker = createAsker({
+    store,
+    ask: () => {
+      throw new Error("an unattended agent's question was asked");
+    },
+    whereToAsk: async () => WIN,
+    isClosed: () => false,
+    closing: new Ending(),
+  });
+  Assert.equal(
+    asker.decision(DOWNLOADS, AGENT, { site: "example.com" }),
+    "deny",
+    "a download"
+  );
+  Assert.ok(asker.byHostRules(DOWNLOADS, AGENT, { site: "example.com" }));
+  const app = {
+    site: "example.com",
+    topSite: "example.com",
+    scheme: "mailto",
+    uri: Services.io.newURI("mailto:a@example.com"),
+    appName: null,
+  };
+  Assert.equal(asker.decision(APP, AGENT, app), "deny", "an app");
+  Assert.ok(asker.byHostRules(APP, AGENT, app));
+
+  Assert.equal(asked.length, 0, "nothing was asked");
+});
+
+/** What the policy decides without a question stands, unattended or not. */
+add_task(async function test_unattended_rules_that_answer_stand() {
+  const { gate, asked } = await unattendedGate({
+    sites: { "example.com": "full", "example.org": "blocked" },
+    console: { "example.com": "allow" },
+  });
+  Assert.strictEqual(
+    await gate.allowLoad(AGENT, callTask(), "https://example.com/"),
+    true,
+    "an allowed site opens"
+  );
+  Assert.strictEqual(
+    await gate.allowLoad(AGENT, callTask(), "https://example.org/"),
+    "blocked",
+    "a blocked site shows its blocked page"
+  );
+  await gate.allowConsole(AGENT, "example.com", callTask());
+  Assert.equal(asked.length, 0, "nothing was asked");
+});
+
+/**
+ * Uploads a site allows from some folders still ask about a file outside
+ * them, which an unattended agent has nobody to answer.
+ */
+add_task(async function test_unattended_upload_outside_its_folders_refused() {
+  const allowed = PathUtils.join(PathUtils.tempDir, "allowed");
+  const elsewhere = PathUtils.join(PathUtils.tempDir, "elsewhere", "a.txt");
+  const { gate, asked } = await unattendedGate({
+    sites: { "example.com": "full" },
+    uploads: {
+      "example.com": { folders: [{ path: allowed, subfolders: true }] },
+    },
+  });
+  await refusedByHostRules(
+    gate.allowUpload(
+      AGENT,
+      browserOn("https://example.com/", 6103),
+      [elsewhere],
+      callTask()
+    )
+  );
+  Assert.equal(asked.length, 0, "nothing was asked");
+});
+
+add_task(async function test_unattended_local_place_refused() {
+  const { gate, asked } = await unattendedGate({ default: "full" });
+  await refusedByHostRules(
+    gate.allowLoad(AGENT, callTask(), "http://192.168.1.7/")
+  );
+  Assert.equal(asked.length, 0, "nothing was asked");
+});
+
+add_task(async function test_unattended_writes_denied_without_alert() {
+  const { store } = await unattendedGate({
+    sites: { "example.com": "ask-before-writes" },
+  });
+  let alerts = 0;
+  const writes = createWriteGate({
+    store,
+    ask: () => {
+      alerts++;
+      throw new Error("an unattended agent's question was asked");
+    },
+    whereToAsk: async () => WIN,
+    waitOf: task => task.wait,
+    closing: new Ending(),
+    isClosed: () => false,
+    isCallAsking: () => false,
+    checkPage: () => true,
+    onIdle() {},
+  });
+  const browserId = 6201;
+  const page = browserOn("https://example.com/", browserId);
+  const post = fakeChannel("POST");
+  post.loadInfo.browsingContext = { top: page.browsingContext };
+  const outcome = await within(
+    writes.act(
+      { browsingContext: { browserId } },
+      AGENT,
+      callTask(),
+      async () => {
+        writes.checkWrite(post);
+        return {};
+      }
+    ),
+    QUIET_MS + 10_000,
+    "the input and its writes"
+  );
+  Assert.deepEqual(outcome, { writes: "denied", held: 1 });
+  Assert.ok(post.done.includes("suspend"), "the write was held");
+  Assert.ok(post.done.includes("cancel"), "and cancelled");
+  Assert.equal(alerts, 0, "with no alert");
 });

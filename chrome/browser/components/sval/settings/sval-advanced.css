@@ -35,6 +35,30 @@ summary {
   flex: 1;
 }
 
+/* With marks after it, the label takes its own width and the marks the
+   rest, so the marks sit beside the words. In a narrow card the words and
+   the marks each wrap. */
+.label:has(+ .marks) {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.marks {
+  display: flex;
+  flex: 1 1 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-small);
+  min-width: var(--icon-size);
+
+  > img {
+    width: var(--icon-size);
+    height: var(--icon-size);
+    -moz-context-properties: fill;
+    fill: currentColor;
+  }
+}
+
 .note {
   color: var(--sval-ink-muted);
   font-size: var(--settings-note-size);
@@ -54,10 +78,13 @@ details[open] .chevron {
   transform: rotate(180deg);
 }
 
+/* What it holds sits in from its summary, as settings nested under a
+   switch do (`.sval-setting-nested`), so it reads as inside. */
 .body {
   display: flex;
   flex-direction: column;
   gap: var(--settings-row-gap);
+  padding-inline-start: var(--space-xlarge);
 }
 
 /* At a card's foot, under a rule. */

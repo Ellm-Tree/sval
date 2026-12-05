@@ -2,33 +2,61 @@
    - Copyright 2026 Ellm Tree, Inc. -->
 
 <!doctype html>
-<html><head><meta charset="utf-8"><title>Call page</title>
-<script>
-  window.state = "idle";
-  async function start() {
-    try {
-      window.call = await navigator.mediaDevices.getUserMedia({
-        audio: true,
-        video: true,
-      });
-      window.state = "started";
-    } catch (e) {
-      window.state = e.name;
-    }
-  }
-  async function shareScreen() {
-    try {
-      window.call = await navigator.mediaDevices.getDisplayMedia({
-        video: true,
-      });
-      window.state = "sharing";
-    } catch (e) {
-      window.state = e.name;
-    }
-  }
-  function hangUp() {
-    window.call?.getTracks().forEach(track => track.stop());
-  }
-</script>
-</head>
-<body><h1>Call</h1></body></html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>Call page</title>
+    <script>
+      window.state = "idle";
+      async function start() {
+        try {
+          window.call = await navigator.mediaDevices.getUserMedia({
+            audio: true,
+            video: true,
+          });
+          window.state = "started";
+        } catch (e) {
+          window.state = e.name;
+        }
+      }
+      async function shareScreen() {
+        try {
+          window.call = await navigator.mediaDevices.getDisplayMedia({
+            video: true,
+          });
+          window.state = "sharing";
+        } catch (e) {
+          window.state = e.name;
+        }
+      }
+      async function startMicrophone() {
+        try {
+          window.call = await navigator.mediaDevices.getUserMedia({
+            audio: true,
+          });
+          window.state = "started";
+        } catch (e) {
+          window.state = e.name;
+        }
+      }
+      async function startInOpenedWindow() {
+        try {
+          const opened = open("");
+          window.call = await opened.navigator.mediaDevices.getUserMedia({
+            audio: true,
+            video: true,
+          });
+          window.state = "started";
+        } catch (e) {
+          window.state = e.name;
+        }
+      }
+      function hangUp() {
+        window.call?.getTracks().forEach(track => track.stop());
+      }
+    </script>
+  </head>
+  <body>
+    <h1>Call</h1>
+  </body>
+</html>

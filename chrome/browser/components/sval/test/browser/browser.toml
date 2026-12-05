@@ -1101,6 +1101,12 @@ run-if = ["os == 'mac'"]
 
 ["browser_sval_tabs_cancelled_load.js"]
 
+["browser_sval_tailnet_device_prompts.js"]
+
+["browser_sval_tailnet_settings.js"]
+
+["browser_sval_tailnet_sign_in.js"]
+
 ["browser_sval_test_waits.js"]
 
 ["browser_sval_theme_setting.js"]
