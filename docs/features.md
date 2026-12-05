@@ -285,7 +285,11 @@ do.
 
 - **Peeks.** A link from another app, like Slack or Mail, opens in a Peek: a
   small window outside your Workspaces. Read the page and close the Peek, or
-  open the page as a tab in a Workspace. A Peek you don't use moves to
+  open the page as a tab in a Workspace. When the link starts Sval, only the
+  Peek opens, and your Workspaces come back in the first other window you
+  open. On a Mac, closing a Peek that is Sval's only window quits Sval, as
+  closing the last window does on Windows and Linux. A Peek you don't use
+  moves to
   History › Archived tabs on its own, and Settings › Links sets how soon or
   turns Peeks off. Opening a
   Peek's page in an Isolated Workspace, or in any Workspace when the Peek is

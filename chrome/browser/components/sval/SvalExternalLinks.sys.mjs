@@ -31,6 +31,8 @@ ChromeUtils.defineESModuleGetters(lazy, {
   SvalLinkDownloads:
     "moz-src:///browser/components/sval/SvalLinkDownloads.sys.mjs",
   SvalLinkRules: "moz-src:///browser/components/sval/SvalLinkRules.sys.mjs",
+  SvalLocalSettings:
+    "moz-src:///browser/components/sval/SvalLocalSettings.sys.mjs",
   SvalLog: "moz-src:///browser/components/sval/SvalLog.sys.mjs",
   SvalMacWindowOrder:
     "moz-src:///browser/components/sval/SvalMacWindowOrder.sys.mjs",
@@ -129,6 +131,22 @@ async function openAt(uri, destination) {
   openAsFirefoxDoes(uri);
 }
 
+/**
+ * Opens one of the user's windows over a Peek-only launch when this profile
+ * still owes first run, which runs in that window's panel.
+ *
+ * @returns {Promise<void>}
+ */
+async function openWindowForFirstRun() {
+  if (!Services.prefs.getBoolPref("browser.sval.firstRun.enabled", false)) {
+    return;
+  }
+  const settings = await lazy.SvalLocalSettings.openProfile();
+  if (!settings.firstRunDone && !lazy.SvalPeek.openOrdinaryWindow()) {
+    await lazy.SvalPeek.ordinaryWindow();
+  }
+}
+
 const handler = {
   classDescription: "Sval: links from other apps",
   contractID: "@sval/external-links-clh;1",
@@ -140,7 +158,8 @@ const handler = {
   },
 
   /**
-   * Takes every address whose page goes elsewhere. A cold start leaves the
+   * Takes every address whose page goes elsewhere. A cold start whose pages
+   * all open in Peeks opens those alone. Any other cold start leaves the
    * rest to Firefox, which opens the first window as it always does, with the
    * session restored, and the pages open over it once that has happened. A
    * running Sval opens them at once, and Firefox is told it has nothing more
@@ -211,6 +230,26 @@ const handler = {
         }
       }
     };
+    if (
+      cmdLine.state === Ci.nsICommandLine.STATE_INITIAL_LAUNCH &&
+      !leftToFirefox &&
+      taken.every(([, destination]) => destination.kind === "quick")
+    ) {
+      // A launch for pages that each open in a Peek opens the Peeks alone.
+      // The session waits for the user's first window
+      // (`peek-defers-session-restore.patch`), and a profile that still owes
+      // first run opens that window at once, since first run runs there.
+      cmdLine.preventDefault = true;
+      for (const [uri] of taken) {
+        lazy.SvalPeek.open(uri);
+      }
+      openWindowForFirstRun().catch(err =>
+        lazy.SvalLog.warn(
+          `could not check first run after a Peek: ${lazy.SvalLog.errorName(err)}`
+        )
+      );
+      return;
+    }
     if (cmdLine.state === Ci.nsICommandLine.STATE_INITIAL_LAUNCH) {
       // Once the session is restored and the first window Firefox opens for
       // this command line has started, so the pages open over it: a window

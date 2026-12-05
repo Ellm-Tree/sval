@@ -1,0 +1,38 @@
+Sval: SessionStore waits for the user's window after a Peek
+
+A link from another app that starts Sval opens in a Peek alone, a
+full browser window marked "svalpeek" that holds one page in no
+workspace (SvalPeek). SessionStore restores the previous session into
+the first window that loads, and a Peek is not a window to restore it
+into. It already holds the session back when the first window is a
+private window or a taskbar tab, and restores it into the first regular
+window that opens after; a Peek joins those, and is not a regular
+window for that restore.
+
+diff --git a/browser/components/sessionstore/SessionStore.sys.mjs b/browser/components/sessionstore/SessionStore.sys.mjs
+index 662224d9a8..318c55df58 100644
+--- a/browser/components/sessionstore/SessionStore.sys.mjs
++++ b/browser/components/sessionstore/SessionStore.sys.mjs
+@@ -2138,9 +2138,12 @@ var SessionStoreInternal = {
+   initializeWindow(aWindow, aInitialState = null) {
+     let isPrivateWindow = PrivateBrowsingUtils.isWindowPrivate(aWindow);
+     let isTaskbarTab = this._windows[aWindow.__SSi].isTaskbarTab;
++    // Sval: a Peek holds one page from another app, so the session waits for
++    // the user's first window, as it does after a private one.
++    let isPeek = aWindow.document.documentElement.hasAttribute("svalpeek");
+     // A regular window is not a private window, taskbar tab window, or popup window
+     let isRegularWindow =
+-      !isPrivateWindow && !isTaskbarTab && aWindow.toolbar.visible;
++      !isPrivateWindow && !isTaskbarTab && !isPeek && aWindow.toolbar.visible;
+ 
+     // perform additional initialization when the first window is loading
+     if (lazy.RunState.isStopped) {
+@@ -2152,7 +2155,7 @@ var SessionStoreInternal = {
+         // to disk to NOW() to enforce a full interval before the next write.
+         lazy.SessionSaver.updateLastSaveTime();
+ 
+-        if (isPrivateWindow || isTaskbarTab) {
++        if (isPrivateWindow || isTaskbarTab || isPeek) {
+           this._log.debug(
+             "initializeWindow, the window is private or a web app. Saving SessionStartup.state for possibly restoring later"
+           );

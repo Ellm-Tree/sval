@@ -43,6 +43,7 @@ import { htmlElement } from "moz-src:///browser/components/sval/SvalDom.sys.mjs"
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
+  SvalSession: "moz-src:///browser/components/sval/SvalSession.sys.mjs",
   SvalWindowWorkspace:
     "moz-src:///browser/components/sval/SvalWindowWorkspace.sys.mjs",
   BrowserWindowTracker: "resource:///modules/BrowserWindowTracker.sys.mjs",
@@ -625,6 +626,26 @@ function openPeek({
 }
 
 /**
+ * Quits Sval once the Peek that closed was its last window, as closing the
+ * last window does on Windows and Linux. macOS keeps an app running with no
+ * window, which for a Peek leaves Sval open behind a page the user is done
+ * with. The window list is read on the next turn, once `win` has left it.
+ *
+ * @param {Window} win A Peek, closing.
+ */
+function quitAfterLastPeek(win) {
+  Services.tm.dispatchToMainThread(() => {
+    const hidden = Services.appShell.hiddenDOMWindow;
+    for (const other of Services.wm.getEnumerator(null)) {
+      if (other !== win && other !== hidden && !other.closed) {
+        return;
+      }
+    }
+    Services.startup.quit(Ci.nsIAppStartup.eAttemptQuit);
+  });
+}
+
+/**
  * The available area of the screen under `x`, `y`, in `win`'s screen
  * pixels, as Firefox's own tab drag measures the screen it drops a window
  * on (`handle_dragend` in `drag-and-drop.js`).
@@ -684,6 +705,10 @@ export function destinationChoices(nodes) {
  */
 async function destinations() {
   const windows = normalWindows();
+  if (!windows.length) {
+    // A launch that opened Peeks alone starts the engine without a window.
+    await lazy.SvalSession.launch();
+  }
   await Promise.all(windows.map(win => win.SvalPanel.started));
   // The engine every window of the profile shares (`SvalEngine.forProfile`).
   const engine = windows[0]?.SvalPanel.engine ?? lazy.SvalEngine.sharedInstance;
@@ -2059,6 +2084,11 @@ export const SvalPeek = {
     win.addEventListener("SSWindowClosing", () => keepClosedPage(win), {
       once: true,
     });
+    if (AppConstants.platform === "macosx") {
+      win.addEventListener("unload", () => quitAfterLastPeek(win), {
+        once: true,
+      });
+    }
   },
 
   /**

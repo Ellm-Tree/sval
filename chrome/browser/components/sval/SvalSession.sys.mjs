@@ -81,6 +81,12 @@ export const SvalSession = {
         { shared: "skip", origin: this }
       );
       launchPass = { engine, report };
+      // A profile past first run begins what waits on it, which a window's
+      // start would otherwise begin, so a launch that opened Peeks alone
+      // archives them as any other start does.
+      if (settings.firstRunDone) {
+        lazy.SvalEngine.pastFirstRun = true;
+      }
     })().catch(err =>
       lazy.SvalLog.warn(
         `the engine did not start at launch: ${lazy.SvalLog.errorName(err)}`

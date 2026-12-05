@@ -538,43 +538,74 @@ add_task(async function an_isolated_workspace_asks_then_opens_in_its_jar() {
   Assert.greater(tab.userContextId, 0, "which is not the shared one");
 });
 
-add_task(
-  async function at_a_cold_start_the_peek_opens_over_the_restored_windows() {
-    const before = new Set(Services.wm.getEnumerator("navigator:browser"));
-    runCommandLine(
-      ["-url", QUICK_PAGE],
-      Ci.nsICommandLine.STATE_INITIAL_LAUNCH
+add_task(async function a_link_that_starts_sval_opens_in_a_peek_alone() {
+  const before = new Set(Services.wm.getEnumerator("navigator:browser"));
+  runCommandLine(["-url", QUICK_PAGE], Ci.nsICommandLine.STATE_INITIAL_LAUNCH);
+  let win;
+  await TestUtils.waitForCondition(() => {
+    win = SvalPeek.windows()[0];
+    return win?.gBrowser?.currentURI.spec === QUICK_PAGE;
+  }, "the Peek opens with the page");
+  expectOpened(win);
+  const opened = [...Services.wm.getEnumerator("navigator:browser")].filter(
+    each => !before.has(each)
+  );
+  Assert.deepEqual(opened, [win], "and no other window opens with it");
+});
+
+add_task(async function closing_a_peek_beside_a_window_leaves_sval_open() {
+  let asked = false;
+  const onQuit = cancel => {
+    asked = true;
+    // A wrong quit would end the run, so it is refused and reported.
+    cancel.QueryInterface(Ci.nsISupportsPRBool).data = true;
+  };
+  Services.obs.addObserver(onQuit, "quit-application-requested");
+  registerCleanupFunction(() =>
+    Services.obs.removeObserver(onQuit, "quit-application-requested")
+  );
+  const win = await linkFromAnotherApp(QUICK_PAGE);
+  await within(BrowserTestUtils.closeWindow(win), 10_000, "the Peek closing");
+  // The check runs on the turn after the window has gone.
+  await new Promise(resolve => Services.tm.dispatchToMainThread(resolve));
+  await new Promise(resolve => Services.tm.dispatchToMainThread(resolve));
+  Assert.ok(!asked, "Sval does not quit while one of its windows is open");
+});
+
+add_task(async function a_cold_start_with_a_page_for_a_window_opens_one() {
+  const before = new Set(Services.wm.getEnumerator("navigator:browser"));
+  const file = Services.io.newFileURI(
+    Services.dirsvc.get("ProfD", Ci.nsIFile)
+  ).spec;
+  runCommandLine(
+    ["-url", QUICK_PAGE, "-url", file],
+    Ci.nsICommandLine.STATE_INITIAL_LAUNCH
+  );
+  let normal;
+  await TestUtils.waitForCondition(() => {
+    normal = [...Services.wm.getEnumerator("navigator:browser")].find(
+      each => !before.has(each) && !SvalPeek.isPeek(each)
     );
-    let win;
-    await TestUtils.waitForCondition(() => {
-      win = SvalPeek.windows()[0];
-      return win?.gBrowser?.currentURI.spec === QUICK_PAGE;
-    }, "the Peek opens with the page");
-    expectOpened(win);
-    const normal = [...Services.wm.getEnumerator("navigator:browser")].find(
-      each => !before.has(each) && each !== win
-    );
-    Assert.ok(normal, "Firefox opened the first window as at any launch");
-    expectOpened(normal);
-    Assert.ok(!SvalPeek.isPeek(normal), "an ordinary one");
-    // Opened after the first window, the Peek ends in front once
-    // both have been activated, which a window manager does in its own time.
-    await TestUtils.waitForCondition(
-      () => BrowserWindowTracker.getOrderedWindows()[0] === win,
-      "and the Peek is in front of it"
-    );
-    await TestUtils.waitForCondition(
-      () => normal.SvalPanel?.initialized,
-      "its panel starts"
-    );
-    await within(normal.SvalPanel.started, 10_000, "the panel starting");
-    await within(
-      BrowserTestUtils.closeWindow(normal),
-      10_000,
-      "the first window closing"
-    );
-  }
-);
+    return normal;
+  }, "the first window opens as at any launch");
+  expectOpened(normal);
+  let win;
+  await TestUtils.waitForCondition(() => {
+    win = SvalPeek.windows()[0];
+    return win?.gBrowser?.currentURI.spec === QUICK_PAGE;
+  }, "and the Peek opens over it");
+  expectOpened(win);
+  await TestUtils.waitForCondition(
+    () => normal.SvalPanel?.initialized,
+    "its panel starts"
+  );
+  await within(normal.SvalPanel.started, 10_000, "the panel starting");
+  await within(
+    BrowserTestUtils.closeWindow(normal),
+    10_000,
+    "the first window closing"
+  );
+});
 
 add_task(async function escape_closes_a_menu_first_then_stops_the_load() {
   const key = crypto.randomUUID();
