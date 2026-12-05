@@ -287,6 +287,7 @@ Object.assign(SvalPanel, {
   _applyWindowTint(color, transparency = 0) {
     this._tintArgs = [color, transparency];
     this._watchAppearance();
+    this._keepLook();
     const root = document.documentElement;
     // What a ring's drag laid (`_turnWindow`), which the properties below
     // carry.
@@ -401,11 +402,60 @@ Object.assign(SvalPanel, {
    * Listens, once per window, for the system changes the window's look
    * depends on, and draws the window again on each.
    */
+  /**
+   * Paints the look {@link _keepLook} kept, for a window's first paint
+   * before the tree has said what its Workspace looks like. The panel paints
+   * the Workspace's own look over it once it draws.
+   */
+  paintKeptLook() {
+    let kept = null;
+    try {
+      kept = JSON.parse(
+        Services.xulStore.getValue(
+          document.documentURI,
+          "sval-panel-container",
+          "sval-look"
+        ) || "null"
+      );
+    } catch {
+      // A value this build cannot read paints nothing early.
+    }
+    if (kept) {
+      this._applyWindowTint(kept.color ?? null, kept.transparency ?? 0);
+    }
+  },
+
+  /**
+   * Keeps the look of the window the user is in for the first paint of a
+   * window Sval opens with none of the user's windows open, as at a launch
+   * (`SvalWindow.mount`). A window on a tree in memory keeps nothing, and
+   * neither does one painting the kept look, which has no Workspace yet.
+   */
+  _keepLook() {
+    if (
+      this._inMemory ||
+      !this._workspace?.id ||
+      !this._tintArgs ||
+      this._modules.BrowserWindowTracker.getTopWindow({ private: false }) !==
+        window
+    ) {
+      return;
+    }
+    const [color, transparency] = this._tintArgs;
+    Services.xulStore.setValue(
+      document.documentURI,
+      "sval-panel-container",
+      "sval-look",
+      JSON.stringify({ color, transparency })
+    );
+  },
+
   _watchAppearance() {
     if (this._watchingAppearance) {
       return;
     }
     this._watchingAppearance = true;
+    window.addEventListener("activate", () => this._keepLook());
     for (const query of [
       "(prefers-color-scheme: dark)",
       "(prefers-contrast: more)",

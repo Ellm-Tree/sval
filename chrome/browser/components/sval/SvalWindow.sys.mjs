@@ -34,7 +34,10 @@ import { SvalMenuBar } from "moz-src:///browser/components/sval/SvalMenuBar.sys.
 import { SvalTabs } from "moz-src:///browser/components/sval/SvalTabs.sys.mjs";
 import { SvalTabSwitcher } from "moz-src:///browser/components/sval/SvalTabSwitcher.sys.mjs";
 import { SvalTabHoverPreview } from "moz-src:///browser/components/sval/SvalTabHoverPreview.sys.mjs";
-import { SPLIT_MAX_PANES } from "moz-src:///browser/components/sval/SvalPanelModel.sys.mjs";
+import {
+  SPLIT_MAX_PANES,
+  pendingHandOffs,
+} from "moz-src:///browser/components/sval/SvalPanelModel.sys.mjs";
 import { SvalWindowEdges } from "moz-src:///browser/components/sval/SvalWindowEdges.sys.mjs";
 import { SvalWindowWorkspace } from "moz-src:///browser/components/sval/SvalWindowWorkspace.sys.mjs";
 
@@ -378,6 +381,26 @@ function addPanelToF6(win) {
   );
 }
 
+/**
+ * @param {Window} win A window being mounted.
+ * @returns {boolean} whether another of the user's own windows is open: a
+ *   full browser window, neither private nor a Peek.
+ */
+function usersWindowOpen(win) {
+  for (const other of Services.wm.getEnumerator("navigator:browser")) {
+    if (
+      other !== win &&
+      !other.closed &&
+      other.toolbar.visible &&
+      !PrivateBrowsingUtils.isWindowPrivate(other) &&
+      !SvalPeek.isPeek(other)
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
 export const SvalWindow = {
   /**
    * `browser-window-before-initial-xul-layout`: loads the panel's stylesheet,
@@ -442,6 +465,16 @@ export const SvalWindow = {
 
       for (const url of PANEL_SCRIPTS) {
         Services.scriptloader.loadSubScript(url, win);
+      }
+      // A launch's window paints the look the user's last window wore, as its
+      // panel's side above, until its panel draws its own Workspace's. A
+      // window opened beside another, or for a Workspace, waits for its own.
+      if (
+        !PrivateBrowsingUtils.isWindowPrivate(win) &&
+        !pendingHandOffs().some(([handed]) => handed === win) &&
+        !usersWindowOpen(win)
+      ) {
+        win.SvalPanel.paintKeptLook();
       }
       SvalTabHoverPreview.mount(win);
     }

@@ -616,6 +616,8 @@ run-if = ["os == 'win'", "os == 'mac'"]
 
 ["browser_sval_launch.js"]
 
+["browser_sval_launch_look.js"]
+
 ["browser_sval_launcher_across_workspaces.js"]
 
 ["browser_sval_launcher_agent_commands.js"]
