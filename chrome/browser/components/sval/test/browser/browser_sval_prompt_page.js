@@ -169,7 +169,7 @@ add_task(async function every_button_of_the_page_asks_in_turn() {
     const dialog = doc.querySelector("dialog");
     if (how === "click accept" || how === "click cancel") {
       const button = dialog.getButton(how.split(" ")[1]);
-      EventUtils.synthesizeMouseAtCenter(button, {}, win);
+      await clickOn(button, "the button");
     } else if (how === "type") {
       const field = doc.getElementById("loginTextbox");
       field.select();
@@ -215,11 +215,7 @@ add_task(async function leaving_the_page_asks_when_its_box_is_ticked() {
     ._dialogs.find(shown => shown._frame.contentDocument === doc);
   await dialogShown(box, "the leave question showing");
   assertFits(doc, "the leave question");
-  EventUtils.synthesizeMouseAtCenter(
-    doc.querySelector("dialog").getButton("cancel"),
-    {},
-    doc.defaultView
-  );
+  await clickOn(doc.querySelector("dialog").getButton("cancel"), "the cancel");
   const { permitUnload } = await within(left, 10_000, "the answer");
   Assert.ok(!permitUnload, "staying keeps the page");
   // So the task's end closes the tab without asking again.

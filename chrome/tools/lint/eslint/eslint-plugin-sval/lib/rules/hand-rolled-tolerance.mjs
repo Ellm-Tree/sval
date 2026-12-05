@@ -78,7 +78,7 @@ export default {
     },
     messages: {
       tolerance:
-        "this holds two lengths to a tolerance of its own, which one platform's rounding fails; use head.js's sameLength(), or lengthsMatch() in a wait",
+        "this holds two lengths to a tolerance of its own, which one platform's rounding fails; use head.js's sameLength(), lengthsMatch() in a wait, or edgesMeet() for a seam",
     },
     schema: [],
   },

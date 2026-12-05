@@ -109,7 +109,7 @@ add_task(async function a_held_grant_answers_nothing_until_the_hold_ends() {
 
   let clicks = 0;
   allow.addEventListener("click", () => clicks++);
-  EventUtils.synthesizeMouseAtCenter(allow, {}, doc.defaultView);
+  await clickOn(allow, "the allow");
   Assert.equal(await within(answer, 10_000, "the answer"), "allow");
   Assert.equal(clicks, 1, "one press grants once");
 });

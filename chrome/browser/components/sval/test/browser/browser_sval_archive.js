@@ -577,7 +577,7 @@ add_task(async function a_tab_the_user_goes_to_is_marked_used() {
     gBrowser.tabContainer,
     "TabSelect"
   );
-  EventUtils.synthesizeMouseAtCenter(row, {});
+  await clickOn(row, "the row");
   await within(back, 10_000, "the row click's selection");
   gBrowser.tabContainer.removeEventListener("TabSelect", listen);
   Assert.deepEqual(

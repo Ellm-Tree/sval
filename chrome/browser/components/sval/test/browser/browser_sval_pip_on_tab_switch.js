@@ -67,11 +67,7 @@ add_task(async function minimize_leaves_the_tab_shown_as_it_is() {
   );
 
   const closed = BrowserTestUtils.domWindowClosed(player);
-  EventUtils.synthesizeMouseAtCenter(
-    player.document.getElementById("unpip"),
-    {},
-    player
-  );
+  await clickOn(player.document.getElementById("unpip"), "the unpip");
   await within(closed, 10_000, "Minimize closing the window");
   Assert.equal(gBrowser.selectedTab, first, "the tab shown stays shown");
   Assert.ok(

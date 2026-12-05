@@ -345,7 +345,7 @@ add_task(async function the_emoji_search_clears_with_its_own_button() {
   // The clear button stays out of the Tab order, because Escape empties a
   // search from the keyboard.
   AccessibilityUtils.setEnv({ focusableRule: false });
-  EventUtils.synthesizeMouseAtCenter(clear, {}, picker.defaultView);
+  await clickOn(clear, "the clear");
   AccessibilityUtils.resetEnv();
   await TestUtils.waitForCondition(
     () => shown() === all,

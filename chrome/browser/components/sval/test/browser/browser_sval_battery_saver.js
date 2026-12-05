@@ -228,7 +228,7 @@ add_task(async function the_button_opens_its_popover_from_more_tools() {
   );
   const list = document.getElementById("widget-overflow");
   const listShown = BrowserTestUtils.waitForPopupEvent(list, "shown");
-  EventUtils.synthesizeMouseAtCenter(more, {});
+  await clickOn(more, "the more");
   await within(listShown, 10_000, "More tools opening");
   const shown = BrowserTestUtils.waitForEvent(
     document.getElementById("mainPopupSet"),
@@ -236,7 +236,7 @@ add_task(async function the_button_opens_its_popover_from_more_tools() {
     false,
     event => event.target.id === PANEL_ID
   );
-  EventUtils.synthesizeMouseAtCenter(button, {});
+  await clickOn(button, "the button");
   await within(shown, 10_000, "the Battery Saver popover opening");
   const panel = document.getElementById(PANEL_ID);
   // More tools closes as its item is chosen, so the popover grows from ».

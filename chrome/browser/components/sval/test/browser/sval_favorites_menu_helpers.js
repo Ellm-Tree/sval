@@ -47,7 +47,7 @@ function contextMenu() {
 async function openFavorites() {
   const popup = SvalPanel._els.favoritesMenu;
   const shown = BrowserTestUtils.waitForPopupEvent(popup, "shown");
-  EventUtils.synthesizeMouseAtCenter(SvalPanel._els.favorites, {});
+  await clickOn(SvalPanel._els.favorites, "the favorites");
   await within(shown, 10_000, "the Favorites menu showing");
   return popup;
 }

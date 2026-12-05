@@ -535,7 +535,7 @@ add_task(async function cancel_ends_a_change() {
   );
   const key = document.getElementById(PANEL_TOGGLE_KEY);
   const original = ShortcutUtils.prettifyShortcut(key);
-  EventUtils.synthesizeMouseAtCenter(cancel, {}, ui.page);
+  await clickOn(cancel, "the cancel");
   await TestUtils.waitForCondition(
     () => ui.page.document.activeElement === change,
     "Cancel puts the focus back on Change"

@@ -173,7 +173,7 @@ for (const [tag, role] of [
       mustHaveAccessibleRule: false,
     });
     EventUtils.synthesizeMouseAtCenter(fieldInner(el), {});
-    EventUtils.synthesizeMouseAtCenter(label, {});
+    await clickOn(label, "the label");
     AccessibilityUtils.resetEnv();
     el.click();
     Assert.ok(!el.checked && !labelled.checked, "nothing toggles it");
@@ -231,7 +231,7 @@ for (const [tag, role] of [
     });
     EventUtils.synthesizeKey(" ");
     EventUtils.synthesizeMouseAtCenter(fieldInner(el), {});
-    EventUtils.synthesizeMouseAtCenter(label, {});
+    await clickOn(label, "the label");
     el.click();
     AccessibilityUtils.resetEnv();
     await fieldDrawn(el);

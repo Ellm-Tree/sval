@@ -226,7 +226,7 @@ function selectedPinGuid() {
  */
 async function clickTile(guid, url) {
   const tile = await untilPinShows(guid);
-  EventUtils.synthesizeMouseAtCenter(tile, {});
+  await clickOn(tile, "the tile");
   await TestUtils.waitForCondition(
     () =>
       selectedPinGuid() === guid &&

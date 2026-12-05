@@ -352,7 +352,7 @@ add_task(async function another_click_takes_the_quick_peek_from_firefox() {
     focusableRule: false,
     nonNegativeTabIndexRule: false,
   });
-  EventUtils.synthesizeMouseAtCenter(row, { altKey: true });
+  await clickOn(row, "the row", { altKey: true });
   AccessibilityUtils.resetEnv();
   await TestUtils.waitForCondition(
     () =>

@@ -21,7 +21,7 @@ const { makeTempDir, tempPath } = ChromeUtils.importESModule(
             closeAndRestore, dialogsSetup, buttonRunning, settledFlag,
             requestsTo, stopped, removeWorkspace, loadPastLayer, makeTempDir,
             tempPath, arcFixture, stopEngine, within, explained,
-            sameLength, lengthsMatch, clickOn,
+            sameLength, lengthsMatch, edgesMeet, clickOn, keyOn,
             stopFixture, expectOpened, expectWorkspaceTabs,
             keepPrefs, panelOnAFolder, openSvalSettings,
             syncFromSettings, closeSvalSettings, contrastRatio, drawnIds,
@@ -111,6 +111,21 @@ const LENGTH_SLACK = 2;
  */
 function lengthsMatch(a, b) {
   return Math.abs(a - b) <= LENGTH_SLACK;
+}
+
+/**
+ * Whether two edges drawn to meet do, with no seam a person could see: one
+ * device pixel apart at most, since Gecko places a popup's window on whole
+ * device pixels (`nsMenuPopupFrame::GetRects`), and an app unit, which
+ * lengths are kept in, 60 to the CSS pixel. `lengthsMatch` would pass a seam
+ * a pixel wide.
+ *
+ * @param {number} a CSS pixels.
+ * @param {number} b CSS pixels.
+ * @returns {boolean}
+ */
+function edgesMeet(a, b) {
+  return Math.abs(a - b) <= 1 / window.devicePixelRatio + 1 / 60;
 }
 
 /**
@@ -1613,6 +1628,65 @@ async function pressDialogButton(doc, id) {
 }
 
 /**
+ * @param {Node} outer
+ * @param {?Node} inner
+ * @returns {boolean} Whether `inner` is `outer` or inside it, shadow trees
+ *   included.
+ */
+function holds(outer, inner) {
+  for (let at = inner; at; at = at.parentNode ?? at.host) {
+    if (at === outer) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Presses `key` once it would reach `target`, as a person's key does: in the
+ * active window, with the focus on `target` or inside it. A key sent before
+ * then goes to whatever has the focus, and the test fails later at a wait
+ * that says nothing of the key. This fails at the key, naming where the
+ * focus was.
+ *
+ * An open menu or panel takes the keys whatever has the focus
+ * (`nsXULPopupManager::HandleKeyboardNavigation`), so a popup as `target`
+ * need only be open. A window as `target` need only be active, for a
+ * shortcut that works from anywhere in it.
+ *
+ * @param {Element|Window} target
+ * @param {string} key As `EventUtils.synthesizeKey` takes.
+ * @param {string} what Names `target` in the failure.
+ * @param {object} [options] As `EventUtils.synthesizeKey` takes.
+ */
+async function keyOn(target, key, what, options = {}) {
+  const win = Window.isInstance(target) ? target : target.documentGlobal;
+  const top = win.browsingContext.topChromeWindow ?? win;
+  const popup = ["panel", "menupopup"].includes(target.localName);
+  let inTheWay = null;
+  const reaches = () => {
+    const focused = Services.focus.focusedElement;
+    if (Services.focus.activeWindow !== top) {
+      inTheWay = "its window is not the active one";
+    } else if (popup && target.state !== "open") {
+      inTheWay = `it is ${target.state}`;
+    } else if (!popup && target !== win && !holds(target, focused)) {
+      inTheWay = `the focus is on ${
+        focused ? `${focused.localName}#${focused.id}` : "nothing"
+      }`;
+    } else {
+      inTheWay = null;
+    }
+    return !inTheWay;
+  };
+  await explained(
+    TestUtils.waitForCondition(reaches, `${what} can take ${key}`),
+    () => ({ inTheWay })
+  );
+  EventUtils.synthesizeKey(key, options, win);
+}
+
+/**
  * Clicks `el` once a person could: drawn, enabled, standing still and the
  * first thing under its own centre. A click sent before then goes to
  * whatever is at that point, or to nothing, and the test fails later at a
@@ -1634,15 +1708,6 @@ async function clickOn(el, what, options = {}) {
       }
     }
     return null;
-  };
-  // Whether `inner` is `outer` or inside it, shadow trees included.
-  const holds = (outer, inner) => {
-    for (let at = inner; at; at = at.parentNode ?? at.host) {
-      if (at === outer) {
-        return true;
-      }
-    }
-    return false;
   };
   let stood = null;
   let inTheWay = null;

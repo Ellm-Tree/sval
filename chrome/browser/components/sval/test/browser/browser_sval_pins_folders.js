@@ -135,7 +135,7 @@ add_task(async function the_favorite_button_on_a_pins_page_is_the_favorites() {
     "a pin's page is no favorite"
   );
 
-  EventUtils.synthesizeMouseAtCenter(button, {});
+  await clickOn(button, "the button");
   await TestUtils.waitForCondition(
     () => button.hasAttribute("starred"),
     "a press makes it a favorite"
@@ -144,7 +144,7 @@ add_task(async function the_favorite_button_on_a_pins_page_is_the_favorites() {
   Assert.equal(favorite?.parentGuid, TOOLBAR, "in Favorites");
   atTaskEnd(() => store.removeUrl(LINKS_PAGE));
 
-  EventUtils.synthesizeMouseAtCenter(button, {});
+  await clickOn(button, "the button");
   await TestUtils.waitForCondition(
     () => !button.hasAttribute("starred"),
     "a second press takes it out"

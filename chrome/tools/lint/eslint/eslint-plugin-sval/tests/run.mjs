@@ -39,6 +39,7 @@ for (const file of [
   "./address-wait.mjs",
   "./bare-click.mjs",
   "./bare-gbrowser.mjs",
+  "./bare-key.mjs",
   "./bare-terminate.mjs",
   "./baseline.mjs",
   "./cleanup-wait.mjs",

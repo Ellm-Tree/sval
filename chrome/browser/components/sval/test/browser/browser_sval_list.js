@@ -179,7 +179,7 @@ add_task(async function a_link_is_followed_unless_cancelled() {
     clicks.push(event.target);
     event.preventDefault();
   });
-  EventUtils.synthesizeMouseAtCenter(inner, {});
+  await clickOn(inner, "the inner");
   Assert.equal(clicks.length, 1, "a click reaches the element");
   Assert.ok(link.contains(clicks[0]), "on its content");
   link.focus();

@@ -69,17 +69,17 @@ add_task(async function left_and_right_move_between_the_buttons() {
   const { root, visible, full } = await startScreenshots(tab.linkedBrowser);
 
   visible.focus({ focusVisible: true });
-  EventUtils.synthesizeKey("KEY_ArrowRight");
+  await keyOn(visible, "KEY_ArrowRight", "Save visible");
   await waitForCondition(
     () => root.activeElement === full,
     "Right moving to Save full page"
   );
-  EventUtils.synthesizeKey("KEY_ArrowRight");
+  await keyOn(full, "KEY_ArrowRight", "Save full page");
   await waitForCondition(
     () => root.activeElement === visible,
     "Right wrapping to Save visible"
   );
-  EventUtils.synthesizeKey("KEY_ArrowLeft");
+  await keyOn(visible, "KEY_ArrowLeft", "Save visible");
   await waitForCondition(
     () => root.activeElement === full,
     "Left wrapping to Save full page"
@@ -103,7 +103,7 @@ add_task(async function tab_enters_the_overlay_when_nothing_has_focus() {
   Services.focus.clearFocus(window);
   Services.focus.setFocus(browser, 0);
 
-  EventUtils.synthesizeKey("KEY_Tab");
+  await keyOn(browser, "KEY_Tab", "the page's browser");
   await waitForCondition(() => faceFocused(browser), "Tab focusing the face");
   ScreenshotsUtils.cancel(browser, "Escape");
 });

@@ -414,9 +414,9 @@ add_task(async function back_and_escape_from_the_choices() {
   // Back keeps the focus in the field, so it takes none itself; Escape and
   // Backspace are the keyboard's Back.
   AccessibilityUtils.setEnv({ focusableRule: false });
-  EventUtils.synthesizeMouseAtCenter(
+  await clickOn(
     document.getElementById("sval-launcher-chip-back"),
-    {}
+    "the sval-launcher-chip-back"
   );
   AccessibilityUtils.resetEnv();
   await TestUtils.waitForCondition(

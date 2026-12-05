@@ -202,7 +202,7 @@ add_task(async function save_writes_where_the_picker_says() {
     save,
     "nothing covers it"
   );
-  EventUtils.synthesizeMouseAtCenter(save, {}, doc.defaultView);
+  await clickOn(save, "the save");
 
   Assert.ok(
     await within(shown, 10_000, "the sheet closing once saved"),

@@ -63,11 +63,7 @@ async function pressAndAnswer(tab, button, buttonNumClick) {
     promptType: "confirmEx",
   });
   button.scrollIntoView();
-  EventUtils.synthesizeMouseAtCenter(
-    button,
-    {},
-    tab.linkedBrowser.contentWindow
-  );
+  await clickOn(button, "the button");
   const dialog = await within(shown, 10_000, "the confirmation");
   const root = dialog.ui.prompt.document.documentElement;
   Assert.ok(!root.hasAttribute("headertitle"), "the dialog names no origin");

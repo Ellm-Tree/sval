@@ -42,8 +42,10 @@ unmigrated files and only shrinks.
 - **Compare two lengths with head.js's `sameLength(actual, expected,
   what)`,** or `lengthsMatch(a, b)` in a wait
   (`sval/hand-rolled-tolerance`). They allow 2 pixels, because each
-  platform and display scale rounds to device pixels in its own way. A
-  test never picks a tolerance of its own.
+  platform and display scale rounds to device pixels in its own way. Two
+  edges drawn to meet, such as a popover's stem and its button, are held
+  closer by `edgesMeet(a, b)`: one device pixel, so a seam shows as a
+  failure. A test never picks a tolerance of its own.
 - **Read a look once the surface has come to rest,** on the mark the
   surface sets when it has, such as a popover's `sval-stem="placed"` or a
   page's cleared `data-busy`. Read every length a comparison uses in the
@@ -139,6 +141,13 @@ unmigrated files and only shrinks.
   in the way. `EventUtils.synthesizeMouseAtCenter` sends its event wherever
   the element's centre is, ready or not, and stays for the parts of a
   gesture a test builds itself: a move, a press held down.
+- **Press a key with head.js's `keyOn(target, key, what, options)`**
+  (`sval/bare-key`). It waits until the window is the active one and the
+  focus is on `target` or inside it, then sends the key. A key that can't
+  get there fails at the key, naming where the focus was. An open menu or
+  panel as `target` need only be open, and a window as `target`, for a
+  shortcut, need only be active. The test puts the focus there as a person
+  would first; `keyOn` moves no focus itself.
 - **Click inside a window that is on the screen.** Send a native mouse event
   with head.js's `nativeMouse(options)`, which fails on a point off the
   screen or past the window, after `moveWindowOnScreen(win)`

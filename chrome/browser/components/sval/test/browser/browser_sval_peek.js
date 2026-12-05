@@ -187,10 +187,9 @@ async function inFront(win) {
 async function openSwitcher(win) {
   const switcher = win.document.getElementById("sval-peek-switcher");
   const shown = BrowserTestUtils.waitForPopupEvent(switcher, "shown");
-  EventUtils.synthesizeMouseAtCenter(
+  await clickOn(
     win.document.getElementById("sval-peek-tag"),
-    {},
-    win
+    "the sval-peek-tag"
   );
   await within(shown, 10_000, "the switcher");
   return switcher;
@@ -247,10 +246,9 @@ add_task(async function the_switcher_lists_peeks_in_the_order_they_opened() {
   // Going to a peek leaves every row where it was.
   const hidden = BrowserTestUtils.waitForPopupEvent(switcher, "hidden");
   const focused = BrowserTestUtils.waitForEvent(wins[0], "focus");
-  EventUtils.synthesizeMouseAtCenter(
+  await clickOn(
     rows[0].querySelector(".sval-peek-switcher-go"),
-    {},
-    third
+    ".sval-peek-switcher-go"
   );
   await within(hidden, 10_000, "the switcher closing");
   await within(focused, 10_000, "the first peek in front");

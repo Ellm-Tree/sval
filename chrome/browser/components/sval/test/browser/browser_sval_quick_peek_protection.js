@@ -85,7 +85,7 @@ async function openPanelFrom(quickPeek) {
   );
   const panel = SvalProtectionButton.forWindow(window).popover.popup;
   const shown = BrowserTestUtils.waitForPopupEvent(panel, "shown");
-  EventUtils.synthesizeMouseAtCenter(shield, {});
+  await clickOn(shield, "the shield");
   await within(shown, 10_000, "the protection panel opening");
   return panel;
 }

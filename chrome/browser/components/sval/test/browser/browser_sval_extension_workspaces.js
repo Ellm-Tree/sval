@@ -339,9 +339,9 @@ add_task(async function test_ticking_a_workspace_keeps_the_menus_open() {
   );
   const menu = document.getElementById("unified-extensions-context-menu");
   shown = BrowserTestUtils.waitForPopupEvent(menu, "shown");
-  EventUtils.synthesizeMouseAtCenter(
+  await clickOn(
     row.querySelector(".unified-extensions-item-menu-button"),
-    {}
+    ".unified-extensions-item-menu-button"
   );
   await within(shown, 10_000, "the row's menu opening");
   const showIn = menu.querySelector(":scope > .sval-extension-show-in");

@@ -107,7 +107,7 @@ add_task(async function website_languages_are_reordered() {
     "each language's row shows a Remove button"
   );
   remove.scrollIntoView({ block: "center" });
-  EventUtils.synthesizeMouseAtCenter(remove, {}, view.window);
+  await clickOn(remove, "the remove");
   await TestUtils.waitForCondition(
     () => languages() === "en,en-us",
     "Remove takes the language out"
@@ -317,7 +317,7 @@ add_task(async function pages_for_new_windows_are_added_moved_and_removed() {
   Assert.ok(remove?.checkVisibility(), "each page's row shows a Remove button");
   const was = homePage();
   remove.scrollIntoView({ block: "center" });
-  EventUtils.synthesizeMouseAtCenter(remove, {}, view.window);
+  await clickOn(remove, "the remove");
   await TestUtils.waitForCondition(
     () => homePage().join() === was.slice(1).join(),
     "Remove takes the page out"

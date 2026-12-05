@@ -694,7 +694,7 @@ add_task(async function open_in_split_splits_until_the_split_is_full() {
   Assert.equal(split.dataset.split, "full", "and the button says why");
   // A person can still click it.
   AccessibilityUtils.setEnv({ mustBeEnabled: false });
-  EventUtils.synthesizeMouseAtCenter(split, {});
+  await clickOn(split, "the split");
   AccessibilityUtils.resetEnv();
   Assert.equal(
     SvalQuickPeek.tabOf(window),
@@ -720,9 +720,9 @@ add_task(async function a_quick_peek_closes_when_its_tab_goes() {
   await untilClosed(quickPeek, "a click on the dim closes the Quick Peek");
 
   quickPeek = await quickPeekAt(tab.linkedBrowser);
-  EventUtils.synthesizeMouseAtCenter(
+  await clickOn(
     document.getElementById("sval-toolbar-host"),
-    {}
+    "the sval-toolbar-host"
   );
   await untilClosed(quickPeek, "a click on the toolbar closes it");
 

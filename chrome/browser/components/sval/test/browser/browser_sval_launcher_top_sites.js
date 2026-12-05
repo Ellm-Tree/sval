@@ -408,7 +408,7 @@ async function recentSearchesInSettings(on) {
   Assert.equal(control.localName, "sval-switch", "as a switch");
   Assert.notEqual(control.checked, on, "the switch is the other way");
   control.scrollIntoView({ block: "center" });
-  EventUtils.synthesizeMouseAtCenter(control, {}, view.window);
+  await clickOn(control, "the control");
   await TestUtils.waitForCondition(
     () => UrlbarPrefs.get("suggest.recentsearches") === on,
     `the switch turns Recent searches ${on ? "on" : "off"}`

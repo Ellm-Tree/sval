@@ -355,7 +355,7 @@ add_task(async function the_order_holds_in_a_split() {
   const menu = document.getElementById("split-view-menu");
   await openOverflow(window);
   const shown = BrowserTestUtils.waitForEvent(menu, "popupshown");
-  EventUtils.synthesizeMouseAtCenter(split, {});
+  await clickOn(split, "the split");
   await within(shown, 5_000, "the split view menu's popupshown");
   Assert.greater(
     menu.getBoundingClientRect().width,

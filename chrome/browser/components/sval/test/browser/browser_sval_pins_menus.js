@@ -474,7 +474,7 @@ add_task(async function a_pinned_folder_opens_its_pins_in_a_popover() {
     tile.querySelector(".sval-pin-plate"),
     "a folder is one tile, a plate of its icons"
   );
-  EventUtils.synthesizeMouseAtCenter(tile, {});
+  await clickOn(tile, "the tile");
   await TestUtils.waitForCondition(
     () => document.getElementById("sval-pins-popover")?.state === "open",
     "its popover opens"

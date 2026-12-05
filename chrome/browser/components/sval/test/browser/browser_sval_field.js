@@ -313,7 +313,7 @@ add_task(async function its_form_reads_resets_and_validates_it() {
 
   await typeInto(code, "ABCD");
   Assert.ok(code.checkValidity(), "typed in, it is valid");
-  EventUtils.synthesizeMouseAtCenter(submit, {});
+  await clickOn(submit, "the submit");
   Assert.equal(submits.count, 1, "and the form submits");
   Assert.equal(new FormData(form).get("code"), "ABCD");
 
@@ -349,7 +349,7 @@ add_task(async function a_required_field_left_empty_stops_a_submit() {
   atTaskEnd(() => form.remove());
   await fieldDrawn(code);
 
-  EventUtils.synthesizeMouseAtCenter(submit, {}, ui.page);
+  await clickOn(submit, "the submit");
   Assert.equal(submits.count, 0, "a required field left empty stops a submit");
   Assert.equal(
     doc.activeElement,
@@ -362,7 +362,7 @@ add_task(async function a_required_field_left_empty_stops_a_submit() {
     "its native field, which the form's message points at"
   );
   await typeInto(code, "ABCD");
-  EventUtils.synthesizeMouseAtCenter(submit, {}, ui.page);
+  await clickOn(submit, "the submit");
   Assert.equal(submits.count, 1, "filled in, the form submits");
 });
 
@@ -624,7 +624,7 @@ add_task(async function a_search_draws_its_own_clear_button() {
   // The clear button stays out of the Tab order, because Escape empties a
   // search from the keyboard.
   AccessibilityUtils.setEnv({ focusableRule: false });
-  EventUtils.synthesizeMouseAtCenter(clear, {});
+  await clickOn(clear, "the clear");
   AccessibilityUtils.resetEnv();
   await fieldDrawn(el);
   Assert.equal(el.value, "", "its press empties the field");

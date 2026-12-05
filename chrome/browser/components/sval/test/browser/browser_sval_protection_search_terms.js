@@ -365,7 +365,7 @@ add_task(async function the_panels_engine_button_opens_the_picker() {
   const engine = SvalLauncherTestUtils.engineButton(window);
   const picker = SvalLauncherTestUtils.enginePopup(window);
   const shown = BrowserTestUtils.waitForPopupEvent(picker, "shown");
-  EventUtils.synthesizeMouseAtCenter(engine, {});
+  await clickOn(engine, "the engine");
   await within(shown, 5_000, "the engine picker");
   ok(!gURLBar.hasAttribute(FLOATING), "and the Launcher stays closed");
   const hidden = BrowserTestUtils.waitForPopupEvent(picker, "hidden");

@@ -274,19 +274,15 @@ function checkGrows(popup, root) {
     shapeFoot + 0.5,
     "down to the shape's foot"
   );
-  Assert.lessOrEqual(
-    Math.abs(box.left + bbox.x - (Math.min(face.left, content.left) - 0.5)),
-    FLUSH,
+  Assert.ok(
+    edgesMeet(box.left + bbox.x, Math.min(face.left, content.left) - 0.5),
     "from the shape's left"
   );
-  Assert.lessOrEqual(
-    Math.abs(
-      box.left +
-        bbox.x +
-        bbox.width -
-        (Math.max(face.right, content.right) + 0.5)
+  Assert.ok(
+    edgesMeet(
+      box.left + bbox.x + bbox.width,
+      Math.max(face.right, content.right) + 0.5
     ),
-    FLUSH,
     "to its right"
   );
 
@@ -395,8 +391,8 @@ async function whileOpen(id, open, check, close = popup => popup.hidePopup()) {
       const box = popup.getOuterScreenRect();
       const own = popup.getBoundingClientRect();
       return (
-        Math.abs(box.left - (window.mozInnerScreenX + own.left)) <= 1 &&
-        Math.abs(box.top - (window.mozInnerScreenY + own.top)) <= 1
+        lengthsMatch(box.left, window.mozInnerScreenX + own.left) &&
+        lengthsMatch(box.top, window.mozInnerScreenY + own.top)
       );
     }, `${id}'s window at its frame`),
     10_000,
@@ -425,13 +421,11 @@ async function whileOpen(id, open, check, close = popup => popup.hidePopup()) {
       // The content's far edge from the button: its foot, or its top for a
       // popover above its button.
       if (popup.getAttribute("sval-stem-side") === "top") {
-        return (
-          Math.abs(top + bbox.y - (contentOf(popup).top - 0.5)) <= TOLERANCE
-        );
+        return edgesMeet(top + bbox.y, contentOf(popup).top - 0.5);
       }
       const foot =
         contentOf(popup).top + px(getComputedStyle(part).height) + 0.5;
-      return Math.abs(top + bbox.y + bbox.height - foot) <= TOLERANCE;
+      return edgesMeet(top + bbox.y + bbox.height, foot);
     }, `${id}'s stem at its content's far edge`),
     10_000,
     `${id}'s stem following its content`
@@ -913,9 +907,9 @@ async function windowFollows(popup) {
       const box = popup.getOuterScreenRect();
       const frame = popup.getBoundingClientRect();
       return (
-        Math.abs(box.left - (window.mozInnerScreenX + frame.left)) <= 1 &&
-        Math.abs(box.top - (window.mozInnerScreenY + frame.top)) <= 1 &&
-        Math.abs(box.width - frame.width) <= 1
+        lengthsMatch(box.left, window.mozInnerScreenX + frame.left) &&
+        lengthsMatch(box.top, window.mozInnerScreenY + frame.top) &&
+        lengthsMatch(box.width, frame.width)
       );
     }, "the popover's window at its frame"),
     10_000,
@@ -1474,7 +1468,7 @@ function checkEdgeColumn(popup, root) {
     to = face.bottom - box.top - tabRadii[3] - 1;
     if (prop("--sval-fillet-left")) {
       from += 12;
-    } else if (Math.abs(content.left - face.left) < FLUSH) {
+    } else if (edgesMeet(content.left, face.left)) {
       from = contentTop + px(getComputedStyle(part).borderTopLeftRadius) + 1;
     }
   } else {
@@ -1482,7 +1476,7 @@ function checkEdgeColumn(popup, root) {
     to = contentTop - 1;
     if (prop("--sval-fillet-left")) {
       to -= 12;
-    } else if (Math.abs(content.left - face.left) < FLUSH) {
+    } else if (edgesMeet(content.left, face.left)) {
       to = contentFoot - px(getComputedStyle(part).borderBottomLeftRadius) - 1;
     }
   }

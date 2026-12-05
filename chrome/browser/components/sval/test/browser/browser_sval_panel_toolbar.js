@@ -561,7 +561,7 @@ add_task(async function a_click_on_the_address_floats_the_launcher() {
   // on the container it leaves, which has no accessible of its own.
   AccessibilityUtils.setEnv({ mustHaveAccessibleRule: false });
   atTaskEnd(() => AccessibilityUtils.resetEnv());
-  EventUtils.synthesizeMouseAtCenter(gURLBar.inputField, {});
+  await clickOn(gURLBar.inputField, "the input field");
   await TestUtils.waitForCondition(
     () => gURLBar.hasAttribute(FLOATING),
     "the Launcher floating over the page"

@@ -86,7 +86,7 @@ add_task(async function settings_search_is_a_sval_field() {
   // The clear button stays out of the Tab order, because Escape empties a
   // search from the keyboard.
   AccessibilityUtils.setEnv({ focusableRule: false });
-  EventUtils.synthesizeMouseAtCenter(clear, {}, ui.page);
+  await clickOn(clear, "the clear");
   AccessibilityUtils.resetEnv();
   await searched;
   Assert.equal(input.value, "", "its press empties the search");

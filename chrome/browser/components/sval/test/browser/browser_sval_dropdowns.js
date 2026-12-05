@@ -208,7 +208,7 @@ function checkList(popup, reference, what) {
 async function openSelect(select) {
   select.scrollIntoView({ block: "center" });
   const shown = BrowserTestUtils.waitForSelectPopupShown(window);
-  EventUtils.synthesizeMouseAtCenter(select, {}, select.documentGlobal);
+  await clickOn(select, "the select");
   return within(shown, 10_000, "the select's list showing");
 }
 
@@ -478,7 +478,7 @@ add_task(async function a_menulist_in_settings_opens_a_sval_menu() {
   const reference = await menuLook(doc, list);
   const shown = BrowserTestUtils.waitForPopupEvent(popup, "shown");
   list.scrollIntoView({ block: "center" });
-  EventUtils.synthesizeMouseAtCenter(list, {}, ui.page);
+  await clickOn(list, "the list");
   await within(shown, 10_000, "the menulist's list showing");
   checkList(popup, reference, "a Settings menulist");
   checkSurface(popup, null, "a Settings menulist");

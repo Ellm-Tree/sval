@@ -135,7 +135,7 @@ add_task(async function this_devices_file_pin_opens_and_says_it_stays() {
     tile.title.endsWith(`\n${LOCAL_TOOLTIP}`),
     "its tooltip says it stays here"
   );
-  EventUtils.synthesizeMouseAtCenter(tile, {});
+  await clickOn(tile, "the tile");
   await TestUtils.waitForCondition(
     () =>
       selectedPinGuid() === guid &&
@@ -183,7 +183,7 @@ add_task(async function another_devices_favorite_can_only_be_deleted() {
       "its tooltip names it and says it stays here"
     );
     const opened = BrowserTestUtils.waitForNewTab(gBrowser, isFilePage, true);
-    EventUtils.synthesizeMouseAtCenter(good, { button: 1 });
+    await clickOn(good, "the good", { button: 1 });
     const tab = await within(opened, 10_000, "the favorite's page opening");
     BrowserTestUtils.removeTab(tab);
     await closeMenus();

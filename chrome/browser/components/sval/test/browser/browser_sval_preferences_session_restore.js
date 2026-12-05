@@ -47,7 +47,7 @@ add_task(
     // store save every field in it that differs from its markup.
     box.scrollIntoView({ block: "center" });
     for (const on of [false, true]) {
-      EventUtils.synthesizeMouseAtCenter(box, {}, page);
+      await clickOn(box, "the box");
       await TestUtils.waitForCondition(
         () => Services.prefs.getBoolPref(PREF) === on,
         `the switch turning the setting ${on ? "on" : "off"}`

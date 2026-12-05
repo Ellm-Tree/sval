@@ -470,19 +470,19 @@ add_task(async function the_card_controls_what_plays_in_another_workspace() {
     "offering to pause"
   );
 
-  EventUtils.synthesizeMouseAtCenter(parts.toggle, {});
+  await clickOn(parts.toggle, "the toggle");
   await TestUtils.waitForCondition(() => videoPaused(tab), "its video pauses");
   await TestUtils.waitForCondition(
     () => parts.bar.getAttribute("data-media") === "play",
     "and the card offers to play"
   );
-  EventUtils.synthesizeMouseAtCenter(parts.toggle, {});
+  await clickOn(parts.toggle, "the toggle");
   await TestUtils.waitForCondition(
     async () => !(await videoPaused(tab)),
     "the card plays it again"
   );
 
-  EventUtils.synthesizeMouseAtCenter(parts.tabButton, {});
+  await clickOn(parts.tabButton, "the tab button");
   await TestUtils.waitForCondition(
     () => SvalWindowWorkspace.of(window).id === first,
     "its tab goes to the workspace it plays in"
@@ -555,7 +555,7 @@ add_task(async function track_buttons_follow_what_the_page_offers() {
     "next track is enabled"
   );
   Assert.ok(parts.previous.disabled, "and previous, which it lacks, is not");
-  EventUtils.synthesizeMouseAtCenter(parts.next, {});
+  await clickOn(parts.next, "the next");
   await TestUtils.waitForCondition(
     () =>
       SpecialPowers.spawn(
@@ -650,12 +650,12 @@ add_task(async function play_works_after_the_next_track() {
     () => !parts.bar.hidden && !parts.next.disabled,
     "next track is enabled"
   );
-  EventUtils.synthesizeMouseAtCenter(parts.next, {});
+  await clickOn(parts.next, "the next");
   await TestUtils.waitForCondition(
     () => parts.bar.getAttribute("data-media") === "play",
     "the next track waits, paused"
   );
-  EventUtils.synthesizeMouseAtCenter(parts.toggle, {});
+  await clickOn(parts.toggle, "the toggle");
   await TestUtils.waitForCondition(
     async () => !(await videoPaused(tab)),
     "and play plays it"
@@ -671,7 +671,7 @@ add_task(async function stop_ends_the_media_and_puts_the_card_away() {
   await showAnotherTab();
   await TestUtils.waitForCondition(() => !parts.bar.hidden, "the card shows");
 
-  EventUtils.synthesizeMouseAtCenter(parts.stop, {});
+  await clickOn(parts.stop, "the stop");
   await TestUtils.waitForCondition(() => videoPaused(tab), "its video stops");
   await TestUtils.waitForCondition(() => parts.bar.hidden, "the card goes");
   await TestUtils.waitForTick();

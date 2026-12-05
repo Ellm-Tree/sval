@@ -8,7 +8,8 @@
 /**
  * What head.js gives every browser test's waits, look checks and clicks: a
  * wait that runs out reports its window, two lengths match within each
- * platform's rounding, and a click lands or says what stood in its way.
+ * platform's rounding, and a click or a key lands or says what stood in
+ * its way.
  */
 
 add_task(async function a_wait_that_runs_out_reports_its_window() {
@@ -108,4 +109,30 @@ add_task(async function a_click_lands_or_names_what_is_in_its_way() {
   await within(shown, 10_000, "the popup opening");
   await clickOn(inPopup, "the popup's button");
   Assert.equal(clicks, 2, "a button in an open popup is clicked");
+});
+
+add_task(async function a_key_lands_or_names_where_the_focus_was() {
+  const field = gURLBar.inputField;
+  field.focus();
+  atTaskEnd(() => gBrowser.selectedBrowser.focus());
+  let keys = 0;
+  const count = () => keys++;
+  field.addEventListener("keydown", count);
+  atTaskEnd(() => field.removeEventListener("keydown", count));
+
+  await keyOn(field, "KEY_Shift", "the address field");
+  Assert.equal(keys, 1, "a key reaches the element that has the focus");
+  await keyOn(window, "KEY_Shift", "the window");
+  Assert.equal(keys, 2, "and a key for the window goes where the focus is");
+
+  gBrowser.selectedBrowser.focus();
+  const elsewhere = await keyOn(field, "KEY_Shift", "the address field").then(
+    () => null,
+    e => e
+  );
+  Assert.ok(
+    elsewhere?.message.includes('"inTheWay":"the focus is on browser#'),
+    "with the focus elsewhere the key fails, naming where it was"
+  );
+  Assert.equal(keys, 2, "and no key is sent");
 });

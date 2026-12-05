@@ -83,7 +83,7 @@ function active(popup) {
  */
 async function press(popup, key) {
   const before = active(popup);
-  EventUtils.synthesizeKey(key, {}, window);
+  await keyOn(popup, key, "the menu");
   let now;
   await TestUtils.waitForCondition(
     () => (now = active(popup)) && now !== before,

@@ -368,7 +368,7 @@ add_task(async function a_click_after_a_slide_glides_straight_there() {
   const watch = new MutationObserver(() => seen.push(translateOf(row)));
   watch.observe(row, { attributeFilter: ["style"] });
   const target = Array.from(strip.querySelectorAll(".sval-strip-item")).at(-1);
-  EventUtils.synthesizeMouseAtCenter(target, {});
+  await clickOn(target, "the target");
   await switched(target.dataset.workspaceId);
   await settled(strip);
   watch.disconnect();
@@ -740,7 +740,7 @@ add_task(async function an_agent_apps_workspaces_share_one_item() {
 
   // The tile: the strip keeps the current Workspace centred, and the app's
   // name runs on past the track's end.
-  EventUtils.synthesizeMouseAtCenter(app.querySelector(".sval-strip-tile"), {});
+  await clickOn(app.querySelector(".sval-strip-tile"), ".sval-strip-tile");
   await TestUtils.waitForCondition(
     () => SvalPanel.strip.appMenu?.state === "open",
     "the app's list"

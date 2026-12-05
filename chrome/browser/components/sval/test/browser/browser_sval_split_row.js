@@ -1393,9 +1393,9 @@ add_task(async function the_active_pane_has_no_footer() {
   // is a mouse target alone: keyboard focus moves into a pane's page, which
   // makes that pane the active one.
   AccessibilityUtils.setEnv({ mustHaveAccessibleRule: false });
-  EventUtils.synthesizeMouseAtCenter(
+  await clickOn(
     footerOf(tabs[1]).querySelector(".split-view-uri"),
-    {}
+    ".split-view-uri"
   );
   AccessibilityUtils.resetEnv();
   await TestUtils.waitForCondition(
@@ -1441,7 +1441,7 @@ add_task(async function a_footers_close_closes_its_pane_alone() {
     .querySelector("split-view-footer");
   shown = BrowserTestUtils.waitForPopupEvent(menu, "shown");
   AccessibilityUtils.setEnv({ focusableRule: false });
-  EventUtils.synthesizeMouseAtCenter(footer.menuButtonElement, {});
+  await clickOn(footer.menuButtonElement, "the menu button element");
   AccessibilityUtils.resetEnv();
   await within(shown, 10_000, "the footer's split menu");
   Assert.equal(gBrowser.selectedTab, tabs[0], "its pane did not become active");

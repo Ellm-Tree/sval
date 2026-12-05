@@ -299,7 +299,7 @@ add_task(async function launcher_opens_from_the_key_and_the_pill() {
       // The press floats the field to the window's middle before the
       // release, so the click lands on what the field stood over.
       AccessibilityUtils.setEnv({ mustHaveAccessibleRule: false });
-      EventUtils.synthesizeMouseAtCenter(gURLBar.inputField, {});
+      await clickOn(gURLBar.inputField, "the input field");
       AccessibilityUtils.resetEnv();
     }
     await floated;

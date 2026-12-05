@@ -1556,7 +1556,7 @@ add_task(async function favorites_open_a_new_tab() {
 
   const switcher = SvalPanel._els.switcherMenu;
   const switcherShown = BrowserTestUtils.waitForPopupEvent(switcher, "shown");
-  EventUtils.synthesizeMouseAtCenter(SvalPanel._els.switcher, {});
+  await clickOn(SvalPanel._els.switcher, "the switcher");
   await within(switcherShown, 10_000, "the switcher showing");
   Assert.ok(
     !switcher.querySelector("[data-sval-favorites], [placespopup]"),
@@ -1577,7 +1577,7 @@ add_task(async function favorites_open_a_new_tab() {
 
   const popup = SvalPanel._els.favoritesMenu;
   const listed = BrowserTestUtils.waitForPopupEvent(popup, "shown");
-  EventUtils.synthesizeMouseAtCenter(button, {});
+  await clickOn(button, "the button");
   await within(listed, 10_000, "the Favorites menu showing");
   Assert.equal(button.getAttribute("aria-expanded"), "true");
   Assert.ok(popup.hasAttribute("nonnative"), "the menu is drawn by sval");

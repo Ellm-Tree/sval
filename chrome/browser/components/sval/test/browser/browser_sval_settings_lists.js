@@ -147,7 +147,7 @@ add_task(async function sites_is_a_list_of_rows_and_links() {
   Assert.equal(named.name, SITE, "named by the site");
   Assert.ok(named.description, "and described by what differs");
   inner.scrollIntoView({ block: "center" });
-  EventUtils.synthesizeMouseAtCenter(inner, {}, page);
+  await clickOn(inner, "the inner");
   await until(() => ui.shown(), "the site's page");
   Assert.equal(ui.title(), SITE, "the link opens the site's page");
   // The page redraws its data and Forget cards as the read of stored data

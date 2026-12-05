@@ -532,7 +532,7 @@ add_task(async function each_switcher_entry_has_its_workspace_commands() {
   const switcher = SvalPanel._els.switcherMenu;
   const openSwitcher = async () => {
     const opened = BrowserTestUtils.waitForPopupEvent(switcher, "shown");
-    EventUtils.synthesizeMouseAtCenter(SvalPanel._els.switcher, {});
+    await clickOn(SvalPanel._els.switcher, "the switcher");
     await within(opened, 10_000, "the switcher showing");
     return menuItem({ popup: switcher }, `workspace:${other}`);
   };

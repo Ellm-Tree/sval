@@ -95,7 +95,7 @@ add_task(async function test_unpin_from_menu() {
   );
   const menu = document.getElementById("unified-extensions-context-menu");
   const shown = BrowserTestUtils.waitForPopupEvent(menu, "shown");
-  EventUtils.synthesizeMouseAtCenter(button, {});
+  await clickOn(button, "the button");
   await within(shown, 10_000, "the row's menu opening");
   const pin = menu.querySelector(
     ".unified-extensions-context-menu-pin-to-toolbar"

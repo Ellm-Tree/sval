@@ -144,11 +144,7 @@ add_task(async function a_page_popups_address_cannot_be_edited() {
   );
   await SimpleTest.promiseFocus(popup);
   popup.gBrowser.selectedBrowser.focus();
-  EventUtils.synthesizeMouseAtCenter(
-    address.querySelector(".sval-page-host"),
-    {},
-    popup
-  );
+  await clickOn(address.querySelector(".sval-page-host"), ".sval-page-host");
   Assert.ok(!popup.gURLBar.focused, "a click on it focuses no field");
 
   Assert.ok(
@@ -174,7 +170,7 @@ add_task(async function a_page_popups_shield_opens_the_protection_panel() {
   Assert.ok(shield.getAttribute("aria-label"), "the shield is named");
   const panel = SvalProtectionButton.forWindow(popup).popover.popup;
   const shown = BrowserTestUtils.waitForPopupEvent(panel, "shown");
-  EventUtils.synthesizeMouseAtCenter(shield, {}, popup);
+  await clickOn(shield, "the shield");
   await within(shown, 10_000, "the protection panel opening");
   Assert.equal(panel.anchorNode, shield, "it grows from the shield");
   Assert.equal(

@@ -332,9 +332,9 @@ add_task(async function test_no_origin_controls_items() {
     ).length;
   const before = firefoxItems();
   const shown = BrowserTestUtils.waitForPopupEvent(menu, "shown");
-  EventUtils.synthesizeMouseAtCenter(
+  await clickOn(
     rowOf(panel).querySelector(".unified-extensions-item-menu-button"),
-    {}
+    ".unified-extensions-item-menu-button"
   );
   await within(shown, 10_000, "the row's menu opening");
   Assert.equal(firefoxItems(), before, "no site access items added");

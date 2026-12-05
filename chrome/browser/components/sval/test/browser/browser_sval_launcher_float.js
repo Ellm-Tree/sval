@@ -235,7 +235,7 @@ add_task(
 add_task(async function a_click_and_f6_open_it_in_place() {
   const tab = await pageTab();
   try {
-    EventUtils.synthesizeMouseAtCenter(gURLBar.inputField, {});
+    await clickOn(gURLBar.inputField, "the input field");
     await TestUtils.waitForCondition(() => gURLBar.focused, "focused");
     Assert.ok(!floating(), "a click opens it in place");
     await SvalLauncherTestUtils.close(window, () =>
@@ -504,7 +504,7 @@ add_task(async function a_click_on_the_engine_button_keeps_the_float() {
     const popup = SvalLauncherTestUtils.engineMenu(window);
 
     let shown = BrowserTestUtils.waitForEvent(popup, "shown");
-    EventUtils.synthesizeMouseAtCenter(button, {});
+    await clickOn(button, "the button");
     await within(shown, 10_000, "the engine menu");
     Assert.ok(staysFloating(), "the float stays while its menu shows");
     assertFloatsOverThePage();
@@ -524,12 +524,12 @@ add_task(async function a_click_on_the_engine_button_keeps_the_float() {
     Assert.ok(staysFloating(), "the float stays after Escape");
 
     shown = BrowserTestUtils.waitForEvent(popup, "shown");
-    EventUtils.synthesizeMouseAtCenter(button, {});
+    await clickOn(button, "the button");
     await within(shown, 10_000, "the engine menu again");
     const { item, name: engineName } =
       SvalLauncherTestUtils.installedEngine(popup);
     hidden = SvalLauncherTestUtils.engineMenuClosed(window);
-    EventUtils.synthesizeMouseAtCenter(item, {});
+    await clickOn(item, "the item");
     await within(hidden, 10_000, "the engine menu closes on the pick");
     await TestUtils.waitForCondition(
       () => gURLBar.searchMode?.engineName === engineName,
