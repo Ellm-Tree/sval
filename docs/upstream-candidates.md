@@ -2419,6 +2419,23 @@ Each entry gives:
   pref.
 - **Upstream**: name `moz-input-color` in `isElementEditable`.
 
+### An artifact build kills processes that map the binaries it replaces
+
+- **Patch**: `artifact-install-new-inode.patch`.
+- **Mozilla bug**: none filed.
+- **Defect**: `Artifacts.install_from_file` writes each file through
+  `FileAvoidWrite`, which rewrites a changed file in place. macOS keeps
+  the signature of an executable that has run with the file's vnode, so
+  after an in-place rewrite it rejects the file's pages for any process
+  that maps it, and kills the process.
+- **Evidence**: an artifact build that installed a new Gecko over an
+  `xpcshell` an xpcshell test run had used failed in the `browser/app`
+  repackage step with `make[4]: *** [tools] Killed: 9`. The kernel log
+  showed `CODE SIGNING: process [rsync]: rejecting invalid page` for
+  `dist/bin/xpcshell`, with `cs_mtime` different from `mtime`.
+- **Upstream**: write a changed file beside the old one and rename it
+  over, as the patch does.
+
 ## Backports carried until the pin reaches them
 
 Mozilla has fixed these upstream. They stay listed only so the patch or pref is

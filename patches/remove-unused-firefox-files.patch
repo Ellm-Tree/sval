@@ -1,0 +1,404 @@
+Sval: Remove Firefox files nothing loads
+
+Earlier removals took out every caller of these files and left the files
+and their build entries: customize mode (CustomizeMode.sys.mjs,
+DragPositionManager.sys.mjs, customizeMode.inc.xhtml, customizeMode.css),
+the palette's widget list (CustomizableWidgets.sys.mjs), the search bar's
+tracker (SearchWidgetTracker.sys.mjs), the toolbar's drop handler
+(ToolbarDropHandler.sys.mjs), the two address bar providers Sval doesn't
+register (UrlbarProviderActionsSearchMode, UrlbarProviderBookmarkKeywords)
+and the Ctrl+Tab panel's sheet (ctrlTab.css). They go with what names
+them: the build, jar and component entries, the window's globals, the
+docs pages, the type list, the stylelint rollout list, and the two tests
+that import a deleted module. CustomizableUI reads no widget list, so
+DevTools stops adding its buttons to one, and createBuiltinWidget, which
+only the list fed, goes. The search bar's last-used pref and its default
+go with the tracker, their one reader.
+
+diff --git a/browser/app/profile/firefox.js b/browser/app/profile/firefox.js
+index 53cfbeb756..14b88462a8 100644
+--- a/browser/app/profile/firefox.js
++++ b/browser/app/profile/firefox.js
+@@ -885,10 +885,6 @@ pref("browser.search.context.loadInBackground", false);
+ // engine in private browsing mode.
+ pref("browser.search.separatePrivateDefault.ui.enabled", false);
+ 
+-// Search Bar removal from the toolbar for users who haven’t used it in 120
+-// days
+-pref("browser.search.widget.removeAfterDaysUnused", 120);
+-
+ // Feature gate for searchbar based on urlbar code.
+ pref("browser.search.widget.new", true);
+ 
+diff --git a/browser/base/content/browser.js.globals b/browser/base/content/browser.js.globals
+index f53754e610..2d0e8ad4e5 100644
+--- a/browser/base/content/browser.js.globals
++++ b/browser/base/content/browser.js.globals
+@@ -155,7 +155,6 @@
+   "gUnifiedExtensions",
+   "gXPInstallObserver",
+   "ctrlTab",
+-  "CustomizationHandler",
+   "AutoHideMenubar",
+   "PointerLock",
+   "FullScreen",
+@@ -199,7 +198,6 @@
+   "gLocaleChangeObserver",
+   "gBrandBundle",
+   "gBrowserBundle",
+-  "gCustomizeMode",
+   "gNavToolbox",
+   "gURLBar",
+   "gNotificationBox",
+@@ -218,6 +216,5 @@
+   "gFindBarInitialized",
+   "gFindBarPromise",
+   "ActionsProviderContextualSearch",
+-  "ToolbarDropHandler",
+   "gTrustPanelHandler"
+ ]
+diff --git a/browser/components/BrowserComponents.manifest b/browser/components/BrowserComponents.manifest
+index 6638745a8f..3aba296c22 100644
+--- a/browser/components/BrowserComponents.manifest
++++ b/browser/components/BrowserComponents.manifest
+@@ -91,7 +91,6 @@ category browser-first-window-ready resource://gre/modules/NewTabUtils.sys.mjs N
+ category browser-first-window-ready resource:///modules/PageActions.sys.mjs PageActions.init
+ category browser-first-window-ready moz-src:///toolkit/components/doh/DoHController.sys.mjs DoHController.init
+ category browser-first-window-ready moz-src:///browser/components/protections/ContentBlockingPrefs.sys.mjs ContentBlockingPrefs.init
+-category browser-first-window-ready moz-src:///browser/components/customizableui/SearchWidgetTracker.sys.mjs SearchWidgetTracker.init
+ #ifdef MOZ_SANDBOX
+ #ifdef XP_LINUX
+ category browser-first-window-ready resource://gre/modules/SandboxUtils.sys.mjs SandboxUtils.maybeWarnAboutMissingUserNamespaces
+diff --git a/browser/components/customizableui/CustomizableUI.sys.mjs b/browser/components/customizableui/CustomizableUI.sys.mjs
+index e60fd96f3c..e1f2f3eba2 100644
+--- a/browser/components/customizableui/CustomizableUI.sys.mjs
++++ b/browser/components/customizableui/CustomizableUI.sys.mjs
+@@ -4011,49 +4011,6 @@ var CustomizableUIInternal = {
+     return widget.id;
+   },
+ 
+-  /**
+-   * Creates the widgets that are defined statically within the browser in
+-   * CustomizableWidgets.
+-   *
+-   * @param {CustomizableUICreateWidgetProperties} aData
+-   */
+-  createBuiltinWidget(aData) {
+-    // This should only ever be called on startup, before any windows are
+-    // opened - so we know there's no build areas to handle. Also, builtin
+-    // widgets are expected to be (mostly) static, so shouldn't affect the
+-    // current placement settings.
+-
+-    // This allows a widget to be both built-in by default but also able to be
+-    // destroyed and removed from the area based on criteria that may not be
+-    // available when the widget is created -- for example, because some other
+-    // feature in the browser supersedes the widget.
+-    let conditionalDestroyPromise = aData.conditionalDestroyPromise || null;
+-    delete aData.conditionalDestroyPromise;
+-
+-    let widget = this.normalizeWidget(aData, CustomizableUI.SOURCE_BUILTIN);
+-    if (!widget) {
+-      lazy.log.error("Error creating builtin widget: " + aData.id);
+-      return;
+-    }
+-
+-    lazy.log.debug("Creating built-in widget with id: " + widget.id);
+-    gPalette.set(widget.id, widget);
+-
+-    if (conditionalDestroyPromise) {
+-      conditionalDestroyPromise.then(
+-        shouldDestroy => {
+-          if (shouldDestroy) {
+-            this.destroyWidget(widget.id);
+-            this.removeWidgetFromArea(widget.id);
+-          }
+-        },
+-        err => {
+-          console.error(err);
+-        }
+-      );
+-    }
+-  },
+-
+   /**
+    * Returns true if the associated area will eventually lazily restore (but
+    * hasn't yet).
+diff --git a/browser/components/customizableui/docs/index.rst b/browser/components/customizableui/docs/index.rst
+index 7c6d6c43f0..ccf8c0fd6a 100644
+--- a/browser/components/customizableui/docs/index.rst
++++ b/browser/components/customizableui/docs/index.rst
+@@ -6,16 +6,12 @@ CustomizableUI Component
+ 
+ This component is responsible for managing and manipulating the default and
+ customized state of various UI surfaces in the browser. Most of the logic for
+-doing this resides in ``CustomizableUI``, but some responsibility is also
+-delegated to modules like ``CustomizableWidgets`` and ``CustomizeMode``.
++doing this resides in ``CustomizableUI``.
+ 
+ .. toctree::
+    :maxdepth: 3
+ 
+    customizableui
+-   drag-position-manager
+    overflowable-toolbar
+    panelmultiview
+-   search-widget-tracker
+    toolbar-context-menu
+-   customize-mode
+diff --git a/browser/components/customizableui/moz.build b/browser/components/customizableui/moz.build
+index 54be347093..7906ee5a18 100644
+--- a/browser/components/customizableui/moz.build
++++ b/browser/components/customizableui/moz.build
+@@ -16,13 +16,8 @@ TESTING_JS_MODULES += [
+ 
+ MOZ_SRC_FILES += [
+     "CustomizableUI.sys.mjs",
+-    "CustomizableWidgets.sys.mjs",
+-    "CustomizeMode.sys.mjs",
+-    "DragPositionManager.sys.mjs",
+     "PanelMultiView.sys.mjs",
+-    "SearchWidgetTracker.sys.mjs",
+     "ToolbarContextMenu.sys.mjs",
+-    "ToolbarDropHandler.sys.mjs",
+ ]
+ 
+ SPHINX_TREES["docs"] = "docs"
+diff --git a/browser/components/customizableui/test/browser.toml b/browser/components/customizableui/test/browser.toml
+index 535b389871..93b7cad886 100644
+--- a/browser/components/customizableui/test/browser.toml
++++ b/browser/components/customizableui/test/browser.toml
+@@ -395,8 +395,6 @@ skip-if = [
+ 
+ ["browser_screenshot_button_disabled.js"]
+ 
+-["browser_searchbar_removal.js"]
+-
+ ["browser_share_tab_button_linux.js"]
+ run-if = [
+   "os == 'linux'",
+diff --git a/browser/components/search/content/searchbar.js b/browser/components/search/content/searchbar.js
+index 3efd14668b..43a4689e94 100644
+--- a/browser/components/search/content/searchbar.js
++++ b/browser/components/search/content/searchbar.js
+@@ -416,12 +416,6 @@
+ 
+       this.telemetrySelectedIndex = -1;
+ 
+-      // Record when the user uses the search bar
+-      Services.prefs.setStringPref(
+-        "browser.search.widget.lastUsed",
+-        new Date().toISOString()
+-      );
+-
+       // null parameter below specifies HTML response for search
+       let params = {
+         postData: submission.postData,
+diff --git a/browser/components/urlbar/content/UrlbarInput.mjs b/browser/components/urlbar/content/UrlbarInput.mjs
+index c05185292b..31e0ba5791 100644
+--- a/browser/components/urlbar/content/UrlbarInput.mjs
++++ b/browser/components/urlbar/content/UrlbarInput.mjs
+@@ -3973,15 +3973,6 @@ ${
+       );
+     }
+ 
+-    // Record when the user uses the search bar so SearchWidgetTracker can
+-    // remove the search bar when it hasn't been used in a long time.
+-    if (this.#sapName == "searchbar") {
+-      Services.prefs.setStringPref(
+-        "browser.search.widget.lastUsed",
+-        new Date().toISOString()
+-      );
+-    }
+-
+     lazy.BrowserSearchTelemetry.recordSearch(browser, engine, searchSource, {
+       ...searchActionDetails,
+       isOneOff,
+diff --git a/browser/components/urlbar/moz.build b/browser/components/urlbar/moz.build
+index 691deafe9b..05fba95cb7 100644
+--- a/browser/components/urlbar/moz.build
++++ b/browser/components/urlbar/moz.build
+@@ -21,10 +21,8 @@ MOZ_SRC_FILES += [
+     "UrlbarMuxerStandard.sys.mjs",
+     "UrlbarPrefs.sys.mjs",
+     "UrlbarProviderAboutPages.sys.mjs",
+-    "UrlbarProviderActionsSearchMode.sys.mjs",
+     "UrlbarProviderAliasEngines.sys.mjs",
+     "UrlbarProviderAutofill.sys.mjs",
+-    "UrlbarProviderBookmarkKeywords.sys.mjs",
+     "UrlbarProviderCalculator.sys.mjs",
+     "UrlbarProviderClipboard.sys.mjs",
+     "UrlbarProviderGlobalActions.sys.mjs",
+diff --git a/browser/components/urlbar/tests/unit/xpcshell.toml b/browser/components/urlbar/tests/unit/xpcshell.toml
+index 8d613b4f4f..ae28583750 100644
+--- a/browser/components/urlbar/tests/unit/xpcshell.toml
++++ b/browser/components/urlbar/tests/unit/xpcshell.toml
+@@ -192,8 +192,6 @@ requesttimeoutfactor = 2  # Slow on Linux and Windows
+ 
+ ["test_query_url.js"]
+ 
+-["test_quickaction_telemetry.js"]
+-
+ ["test_quickactions.js"]
+ 
+ ["test_remote_tabs.js"]
+diff --git a/browser/themes/shared/browser-shared.css b/browser/themes/shared/browser-shared.css
+index c82d1a8cd0..98f879c738 100644
+--- a/browser/themes/shared/browser-shared.css
++++ b/browser/themes/shared/browser-shared.css
+@@ -8,7 +8,6 @@
+ @import url("chrome://browser/skin/addons/unified-extensions.css");
+ @import url("chrome://browser/skin/downloads/indicator.css");
+ @import url("chrome://browser/skin/tabbrowser/content-area.css");
+-@import url("chrome://browser/skin/tabbrowser/ctrlTab.css");
+ @import url("chrome://browser/skin/tabbrowser/fullscreen-and-pointerlock.css");
+ @import url("chrome://browser/skin/tabbrowser/tab.tokens.css");
+ @import url("chrome://browser/skin/tabbrowser/tabs-navbar.tokens.css");
+diff --git a/browser/themes/shared/jar.inc.mn b/browser/themes/shared/jar.inc.mn
+index 575f9f3187..c56643c767 100644
+--- a/browser/themes/shared/jar.inc.mn
++++ b/browser/themes/shared/jar.inc.mn
+@@ -49,7 +49,6 @@
+   skin/classic/browser/controlcenter/panel.css                 (../shared/controlcenter/panel.css)
+   skin/classic/browser/controlcenter/tracking-protection.svg   (../shared/controlcenter/tracking-protection.svg)
+   skin/classic/browser/controlcenter/hero-message-background.svg   (../shared/controlcenter/hero-message-background.svg)
+-  skin/classic/browser/customizableui/customizeMode.css        (../shared/customizableui/customizeMode.css)
+   skin/classic/browser/customizableui/panelUI-shared.css       (../shared/customizableui/panelUI-shared.css)
+ 
+   skin/classic/browser/customizableui/empty-overflow-panel.png     (../shared/customizableui/empty-overflow-panel.png)
+@@ -227,7 +226,6 @@
+ 
+   skin/classic/browser/tabbrowser/content-area.css             (../shared/tabbrowser/content-area.css)
+   skin/classic/browser/tabbrowser/crashed.svg                  (../shared/tabbrowser/crashed.svg)
+-  skin/classic/browser/tabbrowser/ctrlTab.css                  (../shared/tabbrowser/ctrlTab.css)
+   skin/classic/browser/tabbrowser/fullscreen-and-pointerlock.css (../shared/tabbrowser/fullscreen-and-pointerlock.css)
+   skin/classic/browser/tabbrowser/loading.svg                  (../shared/tabbrowser/loading.svg)
+   skin/classic/browser/tabbrowser/tab-audio-playing-small.svg  (../shared/tabbrowser/tab-audio-playing-small.svg)
+diff --git a/devtools/client/performance-new/@types/gecko.d.ts b/devtools/client/performance-new/@types/gecko.d.ts
+index 500fe9371b..181afc7512 100644
+--- a/devtools/client/performance-new/@types/gecko.d.ts
++++ b/devtools/client/performance-new/@types/gecko.d.ts
+@@ -24,7 +24,6 @@ declare namespace MockedExports {
+     Services: typeof import("Services");
+     "resource://gre/modules/AppConstants.sys.mjs": typeof import("resource://gre/modules/AppConstants.sys.mjs");
+     "moz-src:///browser/components/customizableui/CustomizableUI.sys.mjs": typeof import("moz-src:///browser/components/customizableui/CustomizableUI.sys.mjs");
+-    "moz-src:///browser/components/customizableui/CustomizableWidgets.sys.mjs": typeof import("moz-src:///browser/components/customizableui/CustomizableWidgets.sys.mjs");
+     "resource://devtools/shared/loader/Loader.sys.mjs": typeof import("resource://devtools/shared/loader/Loader.sys.mjs");
+     "resource://devtools/shared/performance-new/errors.sys.mjs": typeof import("resource://devtools/shared/performance-new/errors.sys.mjs");
+     "resource://devtools/shared/performance-new/prefs-presets.sys.mjs": typeof import("resource://devtools/shared/performance-new/prefs-presets.sys.mjs");
+@@ -273,7 +272,6 @@ declare namespace MockedExports {
+ 
+   // TS-TODO
+   const CustomizableUISYSMJS: any;
+-  const CustomizableWidgetsSYSMJS: any;
+   const PanelMultiViewSYSMJS: any;
+ 
+   const LoaderESM: {
+@@ -390,10 +388,6 @@ declare module "moz-src:///browser/components/customizableui/CustomizableUI.sys.
+   export = MockedExports.CustomizableUISYSMJS;
+ }
+ 
+-declare module "moz-src:///browser/components/customizableui/CustomizableWidgets.sys.mjs" {
+-  export = MockedExports.CustomizableWidgetsSYSMJS;
+-}
+-
+ declare module "moz-src:///browser/components/customizableui/PanelMultiView.sys.mjs" {
+   export = MockedExports.PanelMultiViewSYSMJS;
+ }
+diff --git a/devtools/client/performance-new/popup/menu-button.sys.mjs b/devtools/client/performance-new/popup/menu-button.sys.mjs
+index 51403d7401..4117d21933 100644
+--- a/devtools/client/performance-new/popup/menu-button.sys.mjs
++++ b/devtools/client/performance-new/popup/menu-button.sys.mjs
+@@ -16,10 +16,6 @@ const lazy = createLazyLoaders({
+     ChromeUtils.importESModule(
+       "moz-src:///browser/components/customizableui/CustomizableUI.sys.mjs"
+     ),
+-  CustomizableWidgets: () =>
+-    ChromeUtils.importESModule(
+-      "moz-src:///browser/components/customizableui/CustomizableWidgets.sys.mjs"
+-    ),
+   PopupLogic: () =>
+     ChromeUtils.importESModule(
+       "resource://devtools/client/performance-new/popup/logic.sys.mjs"
+@@ -123,7 +119,6 @@ function openPopup(document) {
+  */
+ function initialize(toggleProfilerKeyShortcuts) {
+   const { CustomizableUI } = lazy.CustomizableUI();
+-  const { CustomizableWidgets } = lazy.CustomizableWidgets();
+ 
+   const widget = CustomizableUI.getWidget(WIDGET_ID);
+   if (widget && widget.provider == CustomizableUI.PROVIDER_API) {
+@@ -344,7 +339,6 @@ function initialize(toggleProfilerKeyShortcuts) {
+   };
+ 
+   CustomizableUI.createWidget(item);
+-  CustomizableWidgets.push(item);
+ }
+ 
+ export const ProfilerMenuButton = {
+diff --git a/devtools/startup/DevToolsStartup.sys.mjs b/devtools/startup/DevToolsStartup.sys.mjs
+index a5d5b1e065..ecf74dd6b2 100644
+--- a/devtools/startup/DevToolsStartup.sys.mjs
++++ b/devtools/startup/DevToolsStartup.sys.mjs
+@@ -33,8 +33,6 @@ const lazy = {};
+ ChromeUtils.defineESModuleGetters(lazy, {
+   CustomizableUI:
+     "moz-src:///browser/components/customizableui/CustomizableUI.sys.mjs",
+-  CustomizableWidgets:
+-    "moz-src:///browser/components/customizableui/CustomizableWidgets.sys.mjs",
+   PanelMultiView:
+     "moz-src:///browser/components/customizableui/PanelMultiView.sys.mjs",
+   PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
+@@ -679,7 +677,6 @@ export class DevToolsStartup {
+       },
+     };
+     lazy.CustomizableUI.createWidget(item);
+-    lazy.CustomizableWidgets.push(item);
+ 
+     this.developerToggleCreated = true;
+   }
+diff --git a/stylelint-rollouts.config.js b/stylelint-rollouts.config.js
+index ae94b5e20e..100b865173 100644
+--- a/stylelint-rollouts.config.js
++++ b/stylelint-rollouts.config.js
+@@ -58,7 +58,6 @@ module.exports = [
+       "browser/themes/shared/blockedSite.css",
+       "browser/themes/shared/contextmenu.css",
+       "browser/themes/shared/controlcenter/panel.css",
+-      "browser/themes/shared/customizableui/customizeMode.css",
+       "browser/themes/shared/customizableui/panelUI-shared.css",
+       "browser/themes/shared/downloads/allDownloadsView.inc.css",
+       "browser/themes/shared/downloads/contentAreaDownloadsView.css",
+@@ -86,7 +85,6 @@ module.exports = [
+       "browser/themes/shared/sidebar.css",
+       "browser/themes/shared/tab-list-tree.css",
+       "browser/themes/shared/tabbrowser/content-area.css",
+-      "browser/themes/shared/tabbrowser/ctrlTab.css",
+       "browser/themes/shared/tabbrowser/fullscreen-and-pointerlock.css",
+       "browser/themes/shared/tabbrowser/tab-hover-preview.css",
+       "browser/themes/shared/tabbrowser/tabs.css",
+diff --git a/tools/@types/generated/lib.gecko.modules.d.ts b/tools/@types/generated/lib.gecko.modules.d.ts
+index 5ec43ae587..6902a5201e 100644
+--- a/tools/@types/generated/lib.gecko.modules.d.ts
++++ b/tools/@types/generated/lib.gecko.modules.d.ts
+@@ -288,13 +288,8 @@ export interface Modules {
+   "moz-src:///browser/components/attribution/MacAttribution.sys.mjs": typeof import("moz-src:///browser/components/attribution/MacAttribution.sys.mjs"),
+   "moz-src:///browser/components/contentanalysis/content/ContentAnalysis.sys.mjs": typeof import("moz-src:///browser/components/contentanalysis/content/ContentAnalysis.sys.mjs"),
+   "moz-src:///browser/components/customizableui/CustomizableUI.sys.mjs": typeof import("moz-src:///browser/components/customizableui/CustomizableUI.sys.mjs"),
+-  "moz-src:///browser/components/customizableui/CustomizableWidgets.sys.mjs": typeof import("moz-src:///browser/components/customizableui/CustomizableWidgets.sys.mjs"),
+-  "moz-src:///browser/components/customizableui/CustomizeMode.sys.mjs": typeof import("moz-src:///browser/components/customizableui/CustomizeMode.sys.mjs"),
+-  "moz-src:///browser/components/customizableui/DragPositionManager.sys.mjs": typeof import("moz-src:///browser/components/customizableui/DragPositionManager.sys.mjs"),
+   "moz-src:///browser/components/customizableui/PanelMultiView.sys.mjs": typeof import("moz-src:///browser/components/customizableui/PanelMultiView.sys.mjs"),
+-  "moz-src:///browser/components/customizableui/SearchWidgetTracker.sys.mjs": typeof import("moz-src:///browser/components/customizableui/SearchWidgetTracker.sys.mjs"),
+   "moz-src:///browser/components/customizableui/ToolbarContextMenu.sys.mjs": typeof import("moz-src:///browser/components/customizableui/ToolbarContextMenu.sys.mjs"),
+-  "moz-src:///browser/components/customizableui/ToolbarDropHandler.sys.mjs": typeof import("moz-src:///browser/components/customizableui/ToolbarDropHandler.sys.mjs"),
+   "moz-src:///browser/components/customkeys/CustomKeys.sys.mjs": typeof import("moz-src:///browser/components/customkeys/CustomKeys.sys.mjs"),
+   "moz-src:///browser/components/downloads/DownloadSpamProtection.sys.mjs": typeof import("moz-src:///browser/components/downloads/DownloadSpamProtection.sys.mjs"),
+   "moz-src:///browser/components/downloads/DownloadsCommon.sys.mjs": typeof import("moz-src:///browser/components/downloads/DownloadsCommon.sys.mjs"),
+@@ -363,7 +358,6 @@ export interface Modules {
+   "moz-src:///browser/components/urlbar/SmartbarMentionsPanelSearch.sys.mjs": typeof import("moz-src:///browser/components/urlbar/SmartbarMentionsPanelSearch.sys.mjs"),
+   "moz-src:///browser/components/urlbar/UrlbarController.sys.mjs": typeof import("moz-src:///browser/components/urlbar/UrlbarController.sys.mjs"),
+   "moz-src:///browser/components/urlbar/UrlbarPrefs.sys.mjs": typeof import("moz-src:///browser/components/urlbar/UrlbarPrefs.sys.mjs"),
+-  "moz-src:///browser/components/urlbar/UrlbarProviderActionsSearchMode.sys.mjs": typeof import("moz-src:///browser/components/urlbar/UrlbarProviderActionsSearchMode.sys.mjs"),
+   "moz-src:///browser/components/urlbar/UrlbarProviderAiChat.sys.mjs": typeof import("moz-src:///browser/components/urlbar/UrlbarProviderAiChat.sys.mjs"),
+   "moz-src:///browser/components/urlbar/UrlbarProviderAutofill.sys.mjs": typeof import("moz-src:///browser/components/urlbar/UrlbarProviderAutofill.sys.mjs"),
+   "moz-src:///browser/components/urlbar/UrlbarProviderCalculator.sys.mjs": typeof import("moz-src:///browser/components/urlbar/UrlbarProviderCalculator.sys.mjs"),

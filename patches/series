@@ -537,3 +537,6 @@ remove-toolbar-link-drops.patch
 remove-firefox-toolbar-palette.patch
 toolbar-context-menu-labels.patch
 overflowable-toolbar-check.patch
+remove-unused-firefox-files.patch
+remove-unused-firefox-files.delete
+artifact-install-new-inode.patch

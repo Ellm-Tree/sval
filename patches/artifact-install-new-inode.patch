@@ -1,0 +1,38 @@
+Sval: Install each changed artifact file as a new file
+
+install_from_file wrote a changed file through FileAvoidWrite, which
+rewrites it in place. macOS keeps the signature of an executable that
+has run with the file's vnode, so after the rewrite it rejected the
+file's pages for any process that mapped it and killed the process. An
+artifact build that installed a new Gecko over an xpcshell a test run
+had used failed as the browser/app repackage step's rsync read it.
+Writing the new bytes beside the old file and renaming them over it
+gives them a new vnode.
+
+diff --git a/python/mozbuild/mozbuild/artifacts.py b/python/mozbuild/mozbuild/artifacts.py
+index 4bab85f952..ab36b71364 100644
+--- a/python/mozbuild/mozbuild/artifacts.py
++++ b/python/mozbuild/mozbuild/artifacts.py
+@@ -1723,9 +1723,21 @@ https://firefox-source-docs.mozilla.org/contributing/vcs/mercurial_bundles.html
+         with zipfile.ZipFile(processed_filename) as zf:
+             for info in zf.infolist():
+                 n = mozpath.join(distdir, info.filename)
+-                fh = FileAvoidWrite(n, readmode="rb")
++                # Sval: a changed file is written beside the old one and
++                # renamed over it, so it gets a new vnode. macOS keeps the
++                # signature of an executable that has run with its vnode, and
++                # kills any process that maps the pages of a file rewritten in
++                # place.
++                fh = FileAvoidWrite(n, readmode="rb", dry_run=True)
+                 shutil.copyfileobj(zf.open(info), fh)
++                data = fh.getvalue()
+                 file_existed, file_updated = fh.close()
++                if file_updated:
++                    ensureParentDir(n)
++                    fresh = n + ".artifact-tmp"
++                    with open(fresh, "wb") as out:
++                        out.write(data)
++                    os.replace(fresh, n)
+                 self.log(
+                     logging.DEBUG,
+                     "artifact",
