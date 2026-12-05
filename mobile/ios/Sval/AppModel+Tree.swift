@@ -634,7 +634,9 @@ extension AppModel {
         offeringDefaultBrowser = false
         _ = await loadedSyncer()
         await keepOwnWorkspace()
-        guard let workspace = newTabWorkspace(from: browser.workspaceId) else { return }
+        // A link from another app opens in this phone's own Workspace,
+        // whichever Workspace is in front.
+        guard let workspace = newTabWorkspace(from: nil) else { return }
         Diagnostics.log("links: a link from another app")
         await browser.openNewTab(url, in: workspace)
     }

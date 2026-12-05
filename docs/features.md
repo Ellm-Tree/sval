@@ -315,6 +315,8 @@ do.
 - **Switch Workspaces from the address bar.** Swipe the address bar sideways
   to go to the next or previous Workspace. Your iPhone's own Workspace comes
   first, and the swipe skips each agent's Workspace.
+- **Links from other apps.** With Sval as your default browser, a link you
+  open in another app opens in your iPhone's own Workspace.
 - **Hide the keyboard.** In Sval's own sheets and setup screens, the
   keyboard button above the keyboard puts the keyboard away.
 - **Search suggestions.** As you type in the address bar, the iPhone app
