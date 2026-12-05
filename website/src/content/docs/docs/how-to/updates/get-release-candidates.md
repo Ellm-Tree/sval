@@ -26,10 +26,13 @@ Sval checks for candidates from then on.
 - If you installed Sval from a release candidate, the setting starts
   turned on.
 - You'll see Release candidates only on a copy of Sval that updates
-  itself.
+  itself. If you installed Sval with apt or dnf, add the release candidate
+  repository as [Install Sval with apt or dnf](/docs/how-to/updates/install-with-apt-or-dnf/)
+  describes.
 
 ## Related pages
 
+- [Install Sval with apt or dnf](/docs/how-to/updates/install-with-apt-or-dnf/)
 - [Install an update](/docs/how-to/updates/install-an-update/)
 - [Send feedback](/docs/how-to/troubleshooting/send-feedback/)
 - [Update settings and controls](/docs/reference/updates/)

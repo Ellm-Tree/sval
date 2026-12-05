@@ -1,0 +1,104 @@
+---
+title: Install Sval with apt or dnf
+description: Add Sval's repository on Linux, so apt or dnf installs Sval and keeps Sval up to date.
+---
+
+import Since from "../../../../../components/docs/Since.astro";
+import Until from "../../../../../components/docs/Until.astro";
+
+Add Sval's repository on Debian, Ubuntu, or Fedora, and apt or dnf installs
+Sval and updates Sval along with the rest of your system. The .deb and .rpm
+files on the [Download page](/download/) don't add the repository, so Sval
+installed from a .deb or .rpm never updates by itself.
+
+You use Ubuntu at work, and you want Sval's updates to arrive with your
+system's other updates.
+
+<Until v="0.1.0">
+
+Sval's first regular release isn't out yet, so only the release candidate
+repository has Sval to install.
+
+</Until>
+
+<Since v="0.1.0">
+
+## Install Sval on Debian or Ubuntu
+
+1. Open a terminal.
+2. Download Sval's release key:
+   `sudo curl -fsSLo /usr/share/keyrings/sval-archive-keyring.asc https://download.sval.app/sval-archive-keyring.asc`
+3. Add Sval's repository:
+   `sudo curl -fsSLo /etc/apt/sources.list.d/sval.sources https://download.sval.app/apt/sval.sources`
+4. Run `sudo apt update`, then `sudo apt install sval`.
+
+## Install Sval on Fedora
+
+1. Open a terminal.
+2. Add Sval's repository:
+   `sudo curl -fsSLo /etc/yum.repos.d/sval.repo https://download.sval.app/rpm/sval.repo`
+3. Run `sudo dnf install sval`.
+4. When dnf asks whether to import Sval's key, check that the fingerprint
+   is `294F 1F37 83E6 A345 616D F757 007B AE81 50D9 8CEE`, then type `y`.
+   dnf might print the fingerprint without the spaces.
+
+</Since>
+
+## Get release candidates on Debian or Ubuntu
+
+A release candidate is a version of Sval that's ready to ship, and goes
+first to people who want to try it. The release candidate repository has
+each candidate and each regular release.
+
+1. Open a terminal.
+2. Download Sval's release key:
+   `sudo curl -fsSLo /usr/share/keyrings/sval-archive-keyring.asc https://download.sval.app/sval-archive-keyring.asc`
+3. Add the release candidate repository:
+   `sudo curl -fsSLo /etc/apt/sources.list.d/sval.sources https://download.sval.app/apt/sval-beta.sources`
+4. Run `sudo apt update`, then `sudo apt install sval`.
+
+## Get release candidates on Fedora
+
+1. Open a terminal.
+2. Add the release candidate repository:
+   `sudo curl -fsSLo /etc/yum.repos.d/sval.repo https://download.sval.app/rpm/sval-beta.repo`
+3. Run `sudo dnf install sval`.
+4. When dnf asks whether to import Sval's key, check that the fingerprint
+   is `294F 1F37 83E6 A345 616D F757 007B AE81 50D9 8CEE`, then type `y`.
+   dnf might print the fingerprint without the spaces.
+
+## Details
+
+- Sval updates when your system does, through `sudo apt upgrade`,
+  `sudo dnf upgrade`, or your desktop's software updater.
+- If you installed Sval from the .deb or .rpm on the Download page, follow
+  the same steps, and apt or dnf updates the copy of Sval you have.
+- apt and dnf check every Sval package against Sval's release key before
+  installing the package.
+
+<Since v="0.1.0">
+
+- To stop getting release candidates, follow the steps under Install Sval
+  on Debian or Ubuntu or Install Sval on Fedora. The regular repository's
+  file replaces the release candidate repository's file, and apt or dnf
+  keeps the version you have until a newer regular release is out.
+
+</Since>
+
+## If something goes wrong
+
+- **The terminal says `sudo: curl: command not found`.** Install curl with
+  `sudo apt install curl` on Debian or Ubuntu, or `sudo dnf install curl`
+  on Fedora, then run the step again.
+- **apt says the repository isn't signed, or names a missing key.** The
+  release key is missing from your computer. Run the step that downloads
+  Sval's release key again, then `sudo apt update`.
+- **The fingerprint dnf shows is different.** Type `n` so dnf doesn't
+  install Sval, and check that the address you typed in step 2 reads
+  `download.sval.app`.
+
+## Related pages
+
+- [Get release candidates](/docs/how-to/updates/get-release-candidates/)
+- [Check a download](/docs/how-to/updates/check-a-download/)
+- [Install an update](/docs/how-to/updates/install-an-update/)
