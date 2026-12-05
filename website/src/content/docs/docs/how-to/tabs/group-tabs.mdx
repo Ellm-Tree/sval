@@ -4,8 +4,6 @@ description: Make a group in the Workspace, put tabs in it, and put groups insid
 ---
 
 import Screenshot from "../../../../../components/Screenshot.astro";
-import Since from "../../../../../components/docs/Since.astro";
-import Until from "../../../../../components/docs/Until.astro";
 
 A group keeps tabs, and other groups, together under one name in the Workspace.
 You can give a group a color and an emoji. You can also fold the group away
@@ -61,14 +59,6 @@ inside.
   choose **Edit…**. To rename the group, double-click its name, or press
   <kbd>F2</kbd>.
 
-<Until v="0.1.0-rc.12">
-
-- A group with a color is drawn as a tinted block around its tabs.
-
-</Until>
-
-<Since v="0.1.0-rc.12">
-
 - A group with a color is drawn as a block of the group's color around the
   tabs in the group. For a color of your own, select **Custom color** under
   **Color**, pick the color on the wheel, and set how light the color is
@@ -81,8 +71,6 @@ inside.
   the group's colors. When neither light nor dark text is easy to read
   across a fade, Sval puts the text in each of the group's rows on a solid
   label.
-
-</Since>
 
 - A group needs a name. **Create** won't make a group while the name is
   empty.

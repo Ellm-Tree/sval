@@ -4,8 +4,6 @@ description: What each control in Settings › Sync and devices does, and what t
 ---
 
 import Screenshot from "../../../../components/Screenshot.astro";
-import Since from "../../../../components/docs/Since.astro";
-import Until from "../../../../components/docs/Until.astro";
 
 Sval syncs through a folder you choose, and encrypts everything it puts
 there with a key only your devices have. Settings › Sync and devices holds
@@ -61,15 +59,11 @@ fix. In the table, *folder* stands for the sync folder's name.
 | Another device is using *folder* | **Enter code…**, **Dismiss** |
 | Can't sync with another device | **Check for updates…** |
 
-<Since v="0.1.0-rc.12">
-
 When Sval's sync helper stops responding, the Sync card says **Sval's sync
 helper isn't responding** and offers **Try again**. When another device's
 clock has been set ahead for 30 minutes, the Sync card says the device's
 clock is ahead and offers **Sync now**. When more than one device's clock is
 ahead, the Sync card says **Check your devices' clocks**.
-
-</Since>
 
 - **Set up folder again.** Sval makes Sval's files in the folder again.
 - **Start over with a new sync key…** After you confirm, Sval makes a new
@@ -129,8 +123,6 @@ Once you've chosen a sync folder, the sync indicator sits at the bottom of
 the Workspace panel. Selecting the indicator opens Settings › Sync and
 devices, which says the same thing in more words.
 
-<Since v="0.1.0-rc.12">
-
 Pointing at the indicator shows how long ago Sval last synced, or
 **Syncing…** while Sval syncs for the first time since Sval started. When
 something needs you, the indicator says one of these:
@@ -148,44 +140,6 @@ something needs you, the indicator says one of these:
 
 In a private window, pointing at the indicator shows that tabs in private
 windows aren't saved or synced.
-
-</Since>
-
-<Until v="0.1.0-rc.12">
-
-The indicator says one of these:
-
-- How long ago Sval last synced, in minutes, hours, or days.
-- **Syncing…** Sval is syncing for the first time since Sval started.
-- **Can't reach** and the folder's name. Sval can't reach the sync folder
-  right now, and **Try again** syncs straight away.
-- **Can't find** and the folder's name. When the sync folder moved or the
-  drive that holds the folder isn't connected, **Sync now** looks for the
-  folder again and **Change…** opens the Change dialog in Settings.
-- **Sval's files are missing from** and the folder's name. When the sync
-  folder is there without Sval's files, **Choose folder…** opens a folder
-  picker and **Sync now** looks for Sval's files again.
-- Under **Can't reach**, **Can't find** or **Sval's files are missing
-  from**, **Last synced** says how long ago Sval last synced with the folder
-  once Sval has synced.
-- **Can't access sync folder.** Sval isn't allowed to change files in the
-  sync folder. **Choose another folder…** opens the Change dialog in
-  Settings.
-- **Sync stopped.** The files in the sync folder are too large to sync.
-- **Sync is off.** The sync key on this computer is missing or doesn't match
-  the sync folder's key. **Enter code…** opens the Enter code dialog in
-  Settings.
-- **Waiting for the sync key.** This computer has no sync key for the sync
-  folder. **Enter code…** opens the Enter code dialog in Settings.
-- **Another device is using the sync folder.** **Enter code…** asks for a
-  code from the other device.
-- **Sync needs access.** The system won't give Sval the sync key.
-  **Allow Access** (**Try Again** on Windows) asks the system again.
-- **A device's clock is set ahead.** The indicator names the device.
-- In a private window, the indicator says tabs in private windows aren't
-  saved or synced.
-
-</Until>
 
 ## When you first set up Sval
 

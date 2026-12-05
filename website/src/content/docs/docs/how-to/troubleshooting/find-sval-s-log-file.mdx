@@ -3,8 +3,6 @@ title: Find Sval's log file
 description: Open the folder that holds sval-log.txt, the file where Sval keeps its warnings and errors.
 ---
 
-import Since from "../../../../../components/docs/Since.astro";
-
 Sval writes its warnings and errors to a file called `sval-log.txt` in its
 data folder. The log never includes a Workspace, group, or tab name, a web
 address, a file path, or a secret.
@@ -26,14 +24,12 @@ Sval logged before you report the problem.
   starts a new one. The two together stay under 1 MB.
 - The log keeps warnings and errors from Sval and from the browser's own
   code.
-<Since v="0.1.0-rc.12">
 
 - When **Diagnostics log level** in Settings › Advanced is Info, Debug, or
   Everything, the log also keeps what Sval did, such as the cameras and
   microphones a site asked for. A release candidate of Sval sets the level
   to Info until you choose another level.
 
-</Since>
 - When you send feedback, the form includes recent lines from the log as
   Sval's error log. You can view or uncheck the error log in the form. See
   [Send feedback](/docs/how-to/troubleshooting/send-feedback/).

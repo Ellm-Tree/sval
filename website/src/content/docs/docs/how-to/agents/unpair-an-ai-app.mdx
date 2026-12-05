@@ -3,9 +3,6 @@ title: Unpair an AI app
 description: Disconnect an AI app from Sval and delete its site rules.
 ---
 
-import Since from "../../../../../components/docs/Since.astro";
-import Until from "../../../../../components/docs/Until.astro";
-
 When you unpair an app, Sval disconnects the app and deletes its
 permissions. To use Sval again, the app has to ask you again.
 
@@ -32,19 +29,10 @@ connection is closed.
 - The app's own page under **Permissions** also has an Unpair button.
 - Turning off agent access keeps your paired apps and their permissions.
   Unpairing removes them.
-<Until v="0.1.0-rc.12">
-
-- To stop the app from even trying to reach Sval, go to Connect an AI app
-  and select **Disconnect** next to the app. Then restart the app.
-
-</Until>
-<Since v="0.1.0-rc.12">
 
 - To stop the app from trying to reach Sval, open **Setup instructions for
   AI apps** in Settings › Agents and select **Disconnect** next to the app,
   then restart the app.
-
-</Since>
 
 ## Related pages
 

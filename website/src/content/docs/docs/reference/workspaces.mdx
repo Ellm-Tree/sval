@@ -4,8 +4,6 @@ description: What each Workspace control does, from the switcher above your tabs
 ---
 
 import Screenshot from "../../../../components/Screenshot.astro";
-import Since from "../../../../components/docs/Since.astro";
-import Until from "../../../../components/docs/Until.astro";
 
 Each Workspace keeps its own tabs and groups. A window shows one Workspace
 at a time. You make, change, and remove Workspaces with the controls below.
@@ -32,19 +30,8 @@ window's title starts with the Workspace's emoji and name.
 
 ## The strip
 
-<Since v="0.1.0-rc.12">
-
 If you choose Strip in Settings › Appearance › Workspace panel, the strip
 takes the place of the switcher's button.
-
-</Since>
-
-<Until v="0.1.0-rc.12">
-
-If you choose Strip in Settings › Appearance › Workspace appearance, the
-strip takes the place of the switcher's button.
-
-</Until>
 
 The strip shows all your Workspaces in a row, in the list's order. The Workspace you're in is marked
 as the selected tab is, with a bar at its start.
@@ -63,21 +50,9 @@ as the selected tab is, with a bar at its start.
   to the Workspace before or after the current one. Home and End switch to
   the first and the last. Enter or Space opens the list of Workspaces.
 
-<Since v="0.1.0-rc.12">
-
 - **The mouse wheel.** The wheel slides the strip or switches Workspaces,
   whichever you chose in Settings › Appearance › Workspace panel ›
   Scrolling over the strip.
-
-</Since>
-
-<Until v="0.1.0-rc.12">
-
-- **The mouse wheel.** The wheel slides the strip, or switches Workspaces,
-  as Scrolling over the strip, in Settings › Appearance › Workspace
-  appearance, says.
-
-</Until>
 
 - **The dots.** These show under the strip when your Workspaces don't fit
   in it. The long dot is the Workspace you're in. When the dots don't fit, a line takes their place, with a mark where the Workspace you're in is.
@@ -103,11 +78,11 @@ as the selected tab is, with a bar at its start.
   where you drop it. Holding the drag near either end of the strip slides
   the strip that way.
 
-When you right-click a Workspace on the strip, the Workspace menu opens for
-it. For a Workspace that no window shows, the menu
-<Until v="0.1.0-rc.12">starts with **Open in New Window**.</Until><Since v="0.1.0-rc.12">has **Open in New Window** after **New Workspace…**.</Since>
-Under the Workspace's commands, the menu has items that show or
-hide the strip's names. The menu leaves them out when the strip is a column.
+Right-click a Workspace on the strip, and the Workspace menu opens for it.
+When no window shows that Workspace, the menu has **Open in New Window**
+after **New Workspace…**. Items under the Workspace's commands show or hide
+the strip's names, though the menu leaves them out when the strip is a
+column.
 
 In a narrow Workspace panel, the strip shows icons only, and pointing at an
 icon shows its Workspace's name. If you chose to see names, the name of the
@@ -155,12 +130,8 @@ right-click a Workspace, the Workspace menu opens for it.
 
 <Screenshot name="docs-workspace-menu" frame="rounded" maxWidth={200} alt="The menu for the Work Workspace: Edit…, Isolate Workspace…, and Delete Workspace…" />
 
-<Since v="0.1.0-rc.12">
-
 - **New Workspace…** The New Workspace dialog opens. This entry is first
   in the menu when you right-click the switcher or a Workspace.
-
-</Since>
 
 - **Stop Agent.** In an agent's Workspace, Sval stops the agent until you
   choose **Resume Agent**, which takes Stop Agent's place in the menu.
@@ -225,8 +196,6 @@ emoji, and color.
 
 Agent Workspaces have no Archive idle tabs choice.
 
-<Since v="0.1.0-rc.12">
-
 ## Settings › Appearance › Workspace panel › Workspace switcher
 
 - **Menu.** The switcher is a button that names the Workspace you're in,
@@ -246,53 +215,6 @@ Agent Workspaces have no Archive idle tabs choice.
   when you move the pointer away. With Switches Workspaces, the wheel moves
   the window one Workspace at a time and stops at your first and last
   Workspace. Settings shows this choice only while Strip is chosen.
-
-</Since>
-
-<Until v="0.1.0-rc.12">
-
-## Settings › Appearance › Workspace appearance › Workspace switcher
-
-- **Menu.** The switcher is a button that names the Workspace you're in.
-  Selecting it opens the list of Workspaces. Menu is the default.
-- **Strip.** The strip shows all your Workspaces in a row.
-- **The strip shows.** This sets what the strip shows: icons and names,
-  icons and the current Workspace's name, or icons only. Settings shows
-  this choice only while Strip is chosen.
-
-- **Where names show.** With Under the icon, the strip is taller, and each
-  name gets the same width. With Next to the icon, the strip is shorter,
-  and a short name takes less room. Settings shows this choice only while the strip
-  shows names.
-
-- **Scrolling over the strip.** This sets what the mouse wheel does over
-  the strip. With Slides the strip, the wheel moves the strip without
-  switching Workspaces. The strip slides back when you move the pointer
-  away. With Switches Workspaces, the wheel moves the window one Workspace
-  at a time and stops at your first and last Workspace. Settings shows this
-  choice only while Strip is chosen.
-
-</Until>
-
-<Until v="0.1.0-rc.12">
-
-## Settings › Workspaces › Idle tabs
-
-- **Archive idle tabs.** Sval moves tabs you haven't used for a while out
-  of their Workspace and into History, under Archived tabs. This setting is
-  off by default.
-- **After.** This sets how long a tab can go unused: 12 Hours, 24 Hours,
-  7 Days, or 30 Days. It starts at 7 Days.
-- **Keep archived tabs for.** This sets how long History keeps an archived
-  tab: 7, 30, or 90 days. It starts at 30 days.
-
-These settings sync to your other devices. If you choose something other
-than Use Default for a Workspace in the Edit Workspace dialog, that choice
-takes the place of After for that Workspace.
-
-</Until>
-
-<Since v="0.1.0-rc.12">
 
 ## Settings › Workspaces & Tabs › Idle tabs
 
@@ -319,8 +241,6 @@ These settings sync to your other devices. Any choice other than Use
 Default in a Workspace's Edit Workspace dialog takes the place of the After
 menu under Archive idle tabs in Workspaces.
 
-</Since>
-
 ## A tab's menu in the Workspace
 
 - **Move to Workspace.** The submenu lists your other Workspaces, then
@@ -328,8 +248,6 @@ menu under Archive idle tabs in Workspaces.
   group, or selected rows there. Sval asks before you move tabs into or
   out of an isolated Workspace. Sval also asks before you move tabs into
   an Agent Workspace.
-
-<Since v="0.1.0-rc.12">
 
 - **Archive tab.** The tab moves to History › Archived tabs right away
   from wherever the tab is in the Workspace. On a tab in a Split, the item
@@ -342,8 +260,6 @@ menu under Archive idle tabs in Workspaces.
 
 An Agent Workspace and a private window have neither item.
 
-</Since>
-
 ## History › Archived tabs
 
 In the History sidebar, **View › Archived tabs** lists the tabs Sval
@@ -351,9 +267,6 @@ archived, newest first. Each row shows the page, the Workspace the tab came
 from, and when Sval archived the tab. Selecting a row puts the tab back in
 its Workspace. A tab you've put back stays in the list, dimmed.
 
-<Since v="0.1.0-rc.12">
-
 A page from a Peek shows Peek where a tab shows its Workspace, and
 selecting the page's row opens the page in a new Peek.
 
-</Since>

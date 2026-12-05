@@ -4,8 +4,6 @@ description: What each agent control does, from Settings › Agents to the card 
 ---
 
 import Screenshot from "../../../../components/Screenshot.astro";
-import Since from "../../../../components/docs/Since.astro";
-import Until from "../../../../components/docs/Until.astro";
 
 An agent is an AI app on your computer that browses in Sval. Each session
 of the app works in a Workspace of its own. The session follows the rules
@@ -13,16 +11,7 @@ you set for that app.
 
 <Screenshot name="features-agent-workspaces" frame="rounded" alt="The Workspace switcher showing an agent’s Workspaces, one for each task, like Find Lisbon restaurants" />
 
-<Until v="0.1.0-rc.12">
-
-## Settings › Agents › Agent access
-
-</Until>
-<Since v="0.1.0-rc.12">
-
 ## Settings › Agents › Agent control
-
-</Since>
 
 - **Let AI agents on this computer use Sval.** This switch turns agent
   access on or off. Agent access stays off until you turn it on, here or
@@ -47,20 +36,9 @@ you set for that app.
 
 ## Settings › Agents › Connect an AI app
 
-<Until v="0.1.0-rc.12">
-
-Sval can set up some apps itself. Each of these apps gets a row:
-Claude Code, Claude Desktop, the ChatGPT desktop app and Codex, Cursor, and
-Mistral Vibe. Each row says one of these:
-
-</Until>
-<Since v="0.1.0-rc.12">
-
 **Setup instructions for AI apps** has a row for each app Sval can set up
 itself. The apps are Claude Code and Claude Desktop, the ChatGPT desktop
 app and Codex, Cursor and Mistral Vibe. Each row says one of these:
-
-</Since>
 
 - **Not connected.** The row has a **Connect** button, which adds Sval to
   the app's settings.
@@ -213,17 +191,9 @@ answer covers that address or the whole site.
   **Stop Agent**, which reads **Resume Agent** while the agent is stopped.
   Next comes one item, the app's name followed by **Permissions…**, which
   opens the app's page in Settings › Agents.
-<Until v="0.1.0-rc.12">
-
-- In the Launcher, **Give Workspace back** returns a Workspace you took
-  control of. **Agent access settings** opens Settings › Agents.
-
-</Until>
-<Since v="0.1.0-rc.12">
 
 - In the Launcher, **Give Workspace back** returns a Workspace you took
   control of. **Agent control settings** opens Settings › Agents.
 
-</Since>
 - Settings always opens in one of your own windows, even when you choose
   it from the menu bar of an agent's window.

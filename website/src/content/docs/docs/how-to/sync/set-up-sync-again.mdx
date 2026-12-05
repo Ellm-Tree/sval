@@ -3,9 +3,6 @@ title: Set up sync again with a new key
 description: Replace your sync key, so a lost device can no longer read your sync folder.
 ---
 
-import Since from "../../../../../components/docs/Since.astro";
-import Until from "../../../../../components/docs/Until.astro";
-
 When you set up sync again, Sval makes a new sync key and publishes this
 device's Workspaces under the new key. Sval removes the old files from your
 sync folder, so the old key can't read them anymore.
@@ -27,8 +24,8 @@ up the new key.
 
 Your other devices stop syncing until you give each one a code. On each of
 those devices, the sync indicator at the bottom of the Workspace panel reads
-<Until v="0.1.0-rc.12">Sync is off.</Until><Since v="0.1.0-rc.12">Sync
-stopped.</Since>
+Sync
+stopped.
 
 1. On the computer with the new key, go to Settings › Sync and devices.
 2. Under Devices, select **Add a device…**. Sval shows a code.

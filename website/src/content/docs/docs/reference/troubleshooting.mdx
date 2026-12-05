@@ -3,9 +3,6 @@ title: Troubleshooting and data collection
 description: What Sval keeps and sends when something goes wrong, from the log file to the feedback form and crash reports.
 ---
 
-import Since from "../../../../components/docs/Since.astro";
-import Until from "../../../../components/docs/Until.astro";
-
 Your feedback and crash reports leave your computer only when you send
 them. They go to Sval's own server.
 
@@ -35,20 +32,12 @@ It gives a reference, and **Close** closes the form.
 ### The parts of the report
 
 - **Sval version and your system.** Sval always sends this part.
-<Until v="0.1.0-rc.12">
-
-- **Sval's error log.** This part holds recent warnings and errors from
-  Sval and from the browser's own code. The log leaves out addresses, file paths, and names.
-
-</Until>
-<Since v="0.1.0-rc.12">
 
 - **Sval's error log.** This part holds recent lines from Sval's log
   file. The log leaves out addresses and file paths and the names of your
   Workspaces, groups, and tabs, but the log can name your audio and video
   devices.
 
-</Since>
 - **Sval's state.** This says whether sync is working. It counts your
   Workspaces, groups, tabs, and pins. It also gives your
   protection settings and how long Sval has been running. It holds no
@@ -99,13 +88,9 @@ Sval keeps its own warnings and errors, and the browser's, in
 group, or tab name, a web address, a file path, or a secret. When the file
 is full, Sval moves it to `sval-log-old.txt` and starts a new one.
 
-<Since v="0.1.0-rc.12">
-
 With the Diagnostics log level set to Info or a more detailed level, the log
 also keeps the cameras and microphones each site asked for and got. The log
 can then name your audio and video devices.
-
-</Since>
 
 ## Performance recordings
 
@@ -140,10 +125,7 @@ Windows), and the name of each of its helper programs starts with
   **Everything**. It starts at Warnings. Whatever you choose, the log file
   keeps warnings and errors.
 
-<Since v="0.1.0-rc.12">
-
 A release candidate of Sval starts the Diagnostics log level at Info. At
 Info or a more detailed level the log file also keeps the cameras and
 microphones each site asked for and got.
 
-</Since>

@@ -4,8 +4,6 @@ description: Find a tab by typing part of its name or address, in this Workspace
 ---
 
 import Screenshot from "../../../../../components/Screenshot.astro";
-import Since from "../../../../../components/docs/Since.astro";
-import Until from "../../../../../components/docs/Until.astro";
 
 As you type, the Launcher lists your open tabs from every Workspace. Pick
 a tab to go to it. If the tab is in another Workspace, Sval takes you to
@@ -33,23 +31,11 @@ switches to that Workspace first.
   and name, in the Workspace's color. The selected row reads Switch to and
   the Workspace's name.
 
-<Until v="0.1.0-rc.12">
-
-- The first row is always a search for what you typed, or the site when
-  you type an address. When what you typed starts a word in a tab's title,
-  or starts the tab's domain, Open tabs comes right after the first row.
-  Press <kbd>↓</kbd>, then Enter, to go to the tab.
-
-</Until>
-<Since v="0.1.0-rc.12">
-
 - The first row is always a search for what you typed, or the site when
   you type an address. Open tabs comes right after the first row when what
   you typed starts a word in a tab's title or starts the tab's domain. A
   section with a row named exactly what you typed goes ahead of Open tabs,
   so press <kbd>↓</kbd> until the tab is selected, then press Enter.
-
-</Since>
 
 - <kbd>Shift+Enter</kbd> and <kbd>⇧⌘Enter</kbd> (<kbd>Ctrl+Shift+Enter</kbd>) also switch to the tab. They
   never open a second copy of the tab.

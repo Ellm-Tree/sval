@@ -3,9 +3,6 @@ title: Keep an extension to some Workspaces
 description: Keep an extension away from your pages everywhere but the Workspaces you choose.
 ---
 
-import Since from "../../../../../components/docs/Since.astro";
-import Until from "../../../../../components/docs/Until.astro";
-
 You can keep an extension to the Workspaces you choose. Anywhere else the
 extension can't read or change the pages in your tabs, and you won't see its
 button or menu items or use its keyboard shortcuts.
@@ -18,19 +15,8 @@ alone, away from your personal browsing.
 1. Open Settings › Extensions.
 2. Under Installed, select the extension's name.
 
-<Until v="0.1.0-rc.12">
-
-3. Under Run in these Workspaces, uncheck each Workspace you want to keep the
-   extension out of.
-
-</Until>
-
-<Since v="0.1.0-rc.12">
-
 3. Under Run in these Workspaces, select **Turn all off**.
 4. Turn on each Workspace you want the extension in.
-
-</Since>
 
 Sval reloads the tabs whose pages the extension can now reach, or can no
 longer reach.

@@ -4,8 +4,6 @@ description: What each extension control does, from the extensions menu to an ex
 ---
 
 import Screenshot from "../../../../components/Screenshot.astro";
-import Since from "../../../../components/docs/Since.astro";
-import Until from "../../../../components/docs/Until.astro";
 
 Sval runs Manifest V2 and Manifest V3 extensions from addons.mozilla.org.
 With the controls below, you install extensions, turn them on and off, and
@@ -115,17 +113,7 @@ homepage.
 
 ### Extension
 
-<Until v="0.1.0-rc.12">
-
-- **On.** This switch turns the extension on or off.
-
-</Until>
-
-<Since v="0.1.0-rc.12">
-
 - **Run this extension.** This switch turns the extension on or off.
-
-</Since>
 
 - **Run in private windows.** The extension runs in private windows, where
   it can see what you do. This shows **Never** for an extension that can't
@@ -134,18 +122,6 @@ homepage.
   version and the date Sval will install the update, and **Update now**
   installs the update straight away.
 
-<Until v="0.1.0-rc.12">
-
-- **Run in these Workspaces.** Each of your Workspaces has a checkbox, and
-  the extension reaches tabs only in the Workspaces you check. With every
-  Workspace checked, a Workspace you add later gets the extension too, and
-  the last one checked can't be unchecked. Your choice syncs to your other
-  devices.
-
-</Until>
-
-<Since v="0.1.0-rc.12">
-
 - **Run in these Workspaces.** Each of your Workspaces has a switch, and
   the extension reaches tabs only in the Workspaces you turn on. Your
   choice syncs to your other devices.
@@ -153,7 +129,6 @@ homepage.
     Workspaces you add later.
   - **Turn all off.** The extension reaches no tab in any Workspace.
 
-</Since>
 - **Update this extension automatically.** With this switch on, Sval
   installs the extension's updates after the wait set in Extension updates.
   With the switch off, Sval leaves the updates for you to install.
