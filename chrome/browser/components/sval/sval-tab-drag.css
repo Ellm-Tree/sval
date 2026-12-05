@@ -243,8 +243,14 @@
 
 /* The room the pages give up for the new pane: a page on its own narrows
    from that side, and a split's panes share what is left. The pages are
-   laid out again at that size, and move both ways. */
-#tabbrowser-tabpanels:not(:has(> .split-view-panel-active)) > .browserSidebarContainer.deck-selected {
+   laid out again at that size, and move both ways. They move only while
+   the drag's layer is in the window: this sheet stays in a window once a
+   drag has loaded it, and outside a drag the page's frame takes each change
+   of the panel's place, width and slide at once (`sval-header.css`, page
+   frame), as a slide relies on to hold the page still. The condition adds
+   no specificity (`:where`), so these rules weigh against the frame's other
+   transitions as they would without it. */
+:where(:root:has(> .sval-page-drop)) #tabbrowser-tabpanels:not(:has(> .split-view-panel-active)) > .browserSidebarContainer.deck-selected {
   transition:
     left 180ms cubic-bezier(0.16, 1, 0.3, 1),
     right 180ms cubic-bezier(0.16, 1, 0.3, 1);
@@ -252,7 +258,7 @@
 
 /* The slide's `translate` is listed too, which this shorthand would
    otherwise drop (`sval-header.css`, panel slide). */
-#tabbrowser-tabpanels[splitview] {
+:where(:root:has(> .sval-page-drop)) #tabbrowser-tabpanels[splitview] {
   transition:
     padding-left 180ms cubic-bezier(0.16, 1, 0.3, 1),
     padding-right 180ms cubic-bezier(0.16, 1, 0.3, 1),
@@ -279,7 +285,7 @@
   padding-right: calc(6px + var(--sval-drop-room));
 }
 
-#tabbrowser-tabpanels[splitview] > .split-view-panel {
+:where(:root:has(> .sval-page-drop)) #tabbrowser-tabpanels[splitview] > .split-view-panel {
   transition: margin-inline-start 180ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 

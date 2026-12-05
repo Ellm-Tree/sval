@@ -9,7 +9,7 @@
  * A tab dragged from the Workspace panel and let go outside every window
  * leaves its Workspace and opens in a Peek at the pointer, with its page as
  * it was, whatever is under the pointer. A drag let go inside a window
- * moves nothing.
+ * moves nothing, and the page goes on moving with the panel at once.
  * `browser_sval_split_row.js` covers a drop on the page.
  */
 
@@ -127,6 +127,42 @@ add_task(async function a_drag_let_go_inside_the_window_moves_nothing() {
   Assert.equal(tab.documentGlobal, window, "the tab stays");
   Assert.ok((await nodes(SvalPanel.engine))[id], "in its Workspace");
   Assert.deepEqual(SvalPeek.windows(), [], "and no Peek opens");
+});
+
+add_task(async function after_a_drag_the_page_moves_with_the_panel_at_once() {
+  const { id } = await openFiledTab();
+  const frame = gBrowser.selectedBrowser.closest(".browserSidebarContainer");
+  const page = () => frame.getBoundingClientRect();
+  // Where the page stands once still, so a page that eases into place
+  // after a drag fails the checks below.
+  const atRest = () =>
+    within(
+      Promise.all(frame.getAnimations().map(a => a.finished)),
+      5_000,
+      "the page coming to rest"
+    );
+  atTaskEnd(() => SvalPanel.placePanel("left"));
+  await SvalPanel.placePanel("right");
+  await atRest();
+  const beside = page();
+  await SvalPanel.placePanel("left");
+  await atRest();
+
+  dragOutTo(id, window.mozInnerScreenX + 40, window.mozInnerScreenY + 40);
+  await within(
+    SvalPanel.observer.settled(),
+    10_000,
+    "SvalPanel.observer settling"
+  );
+  Assert.ok(!document.querySelector(".sval-page-drop"), "the drag is over");
+  await SvalPanel.placePanel("right");
+  const now = page();
+  Assert.less(
+    Math.abs(now.left - beside.left),
+    1,
+    "the page's left edge stands at once where the panel's move puts it"
+  );
+  Assert.less(Math.abs(now.right - beside.right), 1, "and its right edge");
 });
 
 /**
