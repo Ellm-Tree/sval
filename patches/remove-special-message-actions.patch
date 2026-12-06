@@ -2,57 +2,12 @@ Sval: Remove SpecialMessageActions
 
 SpecialMessageActions ran the actions of Firefox's in-app messages. With
 the messages removed (remove-messaging.patch), its last callers did one
-thing each, which they do directly: the protections panel's info message
-opens its link, Firefox View's signed-out Send Tab item opens the account
-sign-in page, and a Windows notification that carries messaging relaunch
-data is no longer acted on. The module, its schemas, their docs and tests
+thing each, which they do directly: Firefox View's signed-out Send Tab
+item opens the account sign-in page, and a Windows notification that
+carries messaging relaunch data is no longer acted on. The module, its schemas, their docs and tests
 go, with about:privatebrowsing's remote page access, which only Firefox's
 own page used. Targeting.sys.mjs and Logger.sys.mjs stay for Nimbus.
 
-diff --git a/browser/base/content/browser-siteProtections.js b/browser/base/content/browser-siteProtections.js
-index c0dfae79bb..8693df81ef 100644
---- a/browser/base/content/browser-siteProtections.js
-+++ b/browser/base/content/browser-siteProtections.js
-@@ -5,8 +5,6 @@
- ChromeUtils.defineESModuleGetters(this, {
-   ContentBlockingAllowList:
-     "resource://gre/modules/ContentBlockingAllowList.sys.mjs",
--  SpecialMessageActions:
--    "resource://messaging-system/lib/SpecialMessageActions.sys.mjs",
- });
- 
- XPCOMUtils.defineLazyServiceGetter(
-@@ -2986,16 +2984,12 @@ var gProtectionsHandler = {
-       console.error(e);
-       url = message.content.cta_url;
-     }
--    SpecialMessageActions.handleAction(
--      {
--        type: message.content.cta_type,
--        data: {
--          args: url,
--          where: message.content.cta_where || "tabshifted",
--        },
--      },
--      window.gBrowser.selectedBrowser
--    );
-+    openLinkIn(url, message.content.cta_where || "tabshifted", {
-+      private: false,
-+      triggeringPrincipal: Services.scriptSecurityManager.createNullPrincipal(
-+        {}
-+      ),
-+    });
- 
-     // Only send telemetry for non private browsing windows
-     if (!PrivateBrowsingUtils.isWindowPrivate(window)) {
-@@ -3040,7 +3034,6 @@ var gProtectionsHandler = {
-         cta_url: `${Services.urlFormatter.formatURLPref(
-           "app.support.baseURL"
-         )}etp-promotions?as=u&utm_source=inproduct`,
--        cta_type: "OPEN_URL",
-       },
-     };
- 
 diff --git a/browser/components/BrowserContentHandler.sys.mjs b/browser/components/BrowserContentHandler.sys.mjs
 index 3f0c29a8c4..8ebf7d0054 100644
 --- a/browser/components/BrowserContentHandler.sys.mjs

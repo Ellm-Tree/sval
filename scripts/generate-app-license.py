@@ -138,7 +138,7 @@ DATA = [
         "https://github.com/AdguardTeam/companiesdb",
         "CC-BY-SA-4.0",
         None,
-        "Reduced to each company's registrable domains and stored as a module.",
+        "Reduced to each company's name and registrable domains and stored as a module.",
     ),
 ]
 JETBRAINS_MONO = (

@@ -83,6 +83,7 @@
        3px padding, then 5px. */
     top: calc(100% + (var(--urlbar-container-height) - var(--sval-control-h)) / 2 + 8px);
     inset-inline-start: calc(-1 * var(--sval-dock-w));
+    box-sizing: border-box;
     width: calc(var(--urlbar-width) + var(--sval-dock-w) + var(--sval-dock-end-w));
     border: 1px solid var(--sval-launcher-card-border);
     border-radius: 20px;
@@ -156,7 +157,7 @@
     --icon-size: 20px;
   }
 
-  :is(.urlbar-go-button, #page-action-buttons, #urlbar-revert-button-container, #identity-box, #tracking-protection-icon-container, #sval-protection-button) {
+  :is(.urlbar-go-button, #page-action-buttons, #urlbar-revert-button-container, #sval-protection-button) {
     display: none !important;
   }
 

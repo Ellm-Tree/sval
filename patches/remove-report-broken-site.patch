@@ -2,8 +2,8 @@ Sval: Remove Report Broken Site
 
 Reports go to webcompat.com, a Mozilla service (spec §10.9). The reporter
 goes whole: both components, the toolkit actor, the Help menu item, the
-app menu and protections panel buttons, its panel, command, strings,
-styles, prefs, Nimbus feature and Glean metrics.
+app menu button, its panel, command, strings, styles, prefs, Nimbus
+feature and Glean metrics.
 
 diff --git a/browser/app/profile/firefox.js b/browser/app/profile/firefox.js
 index 260b46c3f6..becafbb353 100644
@@ -78,28 +78,6 @@ index d52140f203..bae4e8366c 100644
      <command id="cmd_translate" />
      <command id="cmd_openAboutTranslations" />
      <!-- work-around bug 392512 -->
-diff --git a/browser/base/content/browser-siteProtections.js b/browser/base/content/browser-siteProtections.js
-index b99b442344..c0dfae79bb 100644
---- a/browser/base/content/browser-siteProtections.js
-+++ b/browser/base/content/browser-siteProtections.js
-@@ -5,8 +5,6 @@
- ChromeUtils.defineESModuleGetters(this, {
-   ContentBlockingAllowList:
-     "resource://gre/modules/ContentBlockingAllowList.sys.mjs",
--  ReportBrokenSite:
--    "moz-src:///browser/components/reportbrokensite/ReportBrokenSite.sys.mjs",
-   SpecialMessageActions:
-     "resource://messaging-system/lib/SpecialMessageActions.sys.mjs",
- });
-@@ -1988,8 +1986,6 @@ var gProtectionsHandler = {
-           delete this._protectionsPopupToggleDelayTimer;
-         }, this._protectionsPopupButtonDelay);
-       }
--
--      ReportBrokenSite.updateParentMenu(event);
-     }
-   },
- 
 diff --git a/browser/base/content/browser.xhtml b/browser/base/content/browser.xhtml
 index c29e2fdf91..1a9c825c4c 100644
 --- a/browser/base/content/browser.xhtml
@@ -145,24 +123,6 @@ index f075128f21..ca12c7c987 100644
  category browser-window-unload-begin chrome://browser/content/browser.js gUIDensity.uninit
  
  category browser-window-unload chrome://browser/content/downloads/indicator.js DownloadsButton.uninit
-diff --git a/browser/components/controlcenter/content/protectionsPanel.inc.xhtml b/browser/components/controlcenter/content/protectionsPanel.inc.xhtml
-index e2aacd1b06..61f2dab962 100644
---- a/browser/components/controlcenter/content/protectionsPanel.inc.xhtml
-+++ b/browser/components/controlcenter/content/protectionsPanel.inc.xhtml
-@@ -48,13 +48,6 @@
-           </hbox>
-         </vbox>
- 
--        <toolbarseparator observes="cmd_reportBrokenSite"></toolbarseparator>
--        <toolbarbutton id="protections-popup-report-broken-site-button"
--                     command="cmd_reportBrokenSite"
--                     class="subviewbutton subviewbutton-nav"
--                     data-l10n-id="protections-panel-report-broken-site"
--                     disabled="true"
--                     closemenu="none"/>
- 
-         <!-- Tracking Protection Section -->
-         <toolbarseparator></toolbarseparator>
 diff --git a/browser/components/moz.build b/browser/components/moz.build
 index b9c21b4582..760fa280dc 100644
 --- a/browser/components/moz.build
@@ -198,20 +158,6 @@ index ec721372fb..ff7bf9eaf1 100644
      .accesskey = D
 -menu-report-broken-site =
 -  .label = Report Broken Site
-diff --git a/browser/locales/en-US/browser/protectionsPanel.ftl b/browser/locales/en-US/browser/protectionsPanel.ftl
-index 9492435c01..e16c3d73bf 100644
---- a/browser/locales/en-US/browser/protectionsPanel.ftl
-+++ b/browser/locales/en-US/browser/protectionsPanel.ftl
-@@ -125,9 +125,6 @@ protections-panel-cookie-banner-view-turn-off-label =
- protections-panel-cookie-banner-view-turn-on-label =
-   .label = Turn On
- 
--protections-panel-report-broken-site =
--  .label = Report broken site
--  .title = Report broken site
- 
- ## Protections panel info message
- 
 diff --git a/browser/themes/shared/customizableui/panelUI-shared.css b/browser/themes/shared/customizableui/panelUI-shared.css
 index 87c737253d..57f50ccd50 100644
 --- a/browser/themes/shared/customizableui/panelUI-shared.css

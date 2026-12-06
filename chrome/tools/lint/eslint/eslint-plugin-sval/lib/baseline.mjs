@@ -519,9 +519,6 @@ export default {
   "browser/components/sval/test/browser/browser_sval_protection_access.js": {
     "bare-key": 4,
   },
-  "browser/components/sval/test/browser/browser_sval_protection_button.js": {
-    "bare-click": 1,
-  },
   "browser/components/sval/test/browser/browser_sval_protection_connection.js":
     {
       "bare-key": 2,

@@ -511,13 +511,11 @@ class StylePanel {
     );
     const close = htmlElement(
       doc,
-      "button",
+      "sval-button",
       {
-        type: "button",
         className: "sval-prot-dismiss sval-style-close",
         id: "sval-style-close",
-        title: "Close",
-        attrs: { "aria-label": "Close" },
+        attrs: { type: "icon", title: "Close", "aria-label": "Close" },
       },
       lazy.glyph(doc, "sc-x")
     );
@@ -914,18 +912,19 @@ class StylePanel {
     );
     const value = htmlElement(
       doc,
-      "button",
+      "sval-button",
       {
-        type: "button",
-        className: "sval-prot-pill sval-prot-secondary sval-site-value",
+        className: "sval-site-value",
         id: "sval-style-font",
         dataset: { font: current },
-        attrs: { "aria-haspopup": "menu" },
+        attrs: {
+          "aria-haspopup": "menu",
+          "aria-label": `${name.textContent}: ${text}`,
+        },
       },
       text,
       lazy.glyph(doc, "sc-chevron-down", "sval-site-chevron")
     );
-    value.ariaLabelledByElements = [name, value];
     value.addEventListener("click", () =>
       this.pickFont(scope, values, current, value)
     );
@@ -969,11 +968,11 @@ class StylePanel {
    */
   footer() {
     const { doc } = this;
-    const button = (id, className, label, onClick) => {
+    const button = (id, className, type, label, onClick) => {
       const el = htmlElement(
         doc,
-        "button",
-        { type: "button", className, id },
+        "sval-button",
+        { className, id, attrs: { type } },
         label
       );
       el.addEventListener("click", onClick);
@@ -985,7 +984,8 @@ class StylePanel {
       { className: "sval-prot-footer sval-style-footer" },
       button(
         "sval-style-reset",
-        "sval-prot-pill sval-prot-secondary sval-style-reset",
+        "sval-style-reset",
+        "secondary",
         "Reset",
         () => {
           this.draft = {};
@@ -996,15 +996,13 @@ class StylePanel {
       ),
       button(
         "sval-style-cancel",
-        "sval-prot-pill sval-prot-secondary sval-style-action",
+        "sval-style-action",
+        "secondary",
         "Cancel",
         () => this.cancel()
       ),
-      button(
-        "sval-style-save",
-        "sval-prot-pill sval-prot-primary sval-style-action",
-        "Save",
-        () => this.saveAndClose()
+      button("sval-style-save", "sval-style-action", "primary", "Save", () =>
+        this.saveAndClose()
       )
     );
   }

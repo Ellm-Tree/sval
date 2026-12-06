@@ -226,15 +226,20 @@ function changed() {
 }
 
 /**
- * The browsers blocked ads were counted for: browser element ->
- * `{ innerWindowId, origins }`, the origins whose requests the `ads` feature
- * blocked for the top document of that inner window. The content-blocking
- * log records those origins as blocked tracking content; this tells which
- * were ads. Gecko keeps that log on the top document's `WindowGlobalParent`,
- * so a set belongs to one document as the log does, and a new document
- * starts an empty one.
+ * The requests the URL classifier blocked, by browser: browser element ->
+ * `{ innerWindowId, adOrigins, requests }`, for the top document of that
+ * inner window. `adOrigins` are the origins whose requests the `ads`
+ * feature blocked: the content-blocking log records those origins as
+ * blocked tracking content, and this tells which were ads. `requests` are
+ * the blocked requests themselves, `{ url, origin }`. Gecko keeps that log
+ * on the top document's `WindowGlobalParent`, so a record belongs to one
+ * document as the log does, and a new document starts an empty one. The
+ * record lives in memory alone, for the protection panel's lists.
  */
-const adOrigins = new WeakMap();
+const blocked = new WeakMap();
+
+/** The most requests a document's record keeps, so a page can't grow it. */
+const MAX_REQUESTS = 1000;
 
 /**
  * @param {Element} browser
@@ -245,13 +250,19 @@ function topWindowId(browser) {
   return browser.browsingContext?.currentWindowGlobal?.innerWindowId;
 }
 
+/**
+ * @param {Element} browser
+ * @returns {?object} The browser's record for its current top document.
+ */
+function recordFor(browser) {
+  const entry = blocked.get(browser);
+  return entry?.innerWindowId === topWindowId(browser) ? entry : null;
+}
+
 const blockedChannelListener = {
   observe(subject) {
     try {
       const channel = subject.QueryInterface(Ci.nsIUrlClassifierBlockedChannel);
-      if (channel.tables != "ads") {
-        return;
-      }
       const browser = BrowsingContext.getCurrentTopByBrowserId(
         channel.browserId
       )?.embedderElement;
@@ -260,15 +271,20 @@ const blockedChannelListener = {
       }
       const origin = Services.io.newURI(channel.url).prePath;
       const innerWindowId = topWindowId(browser);
-      let entry = adOrigins.get(browser);
+      let entry = blocked.get(browser);
       if (entry?.innerWindowId !== innerWindowId) {
-        entry = { innerWindowId, origins: new Set() };
-        adOrigins.set(browser, entry);
+        entry = { innerWindowId, adOrigins: new Set(), requests: [] };
+        blocked.set(browser, entry);
       }
-      entry.origins.add(origin);
+      if (channel.tables == "ads") {
+        entry.adOrigins.add(origin);
+      }
+      if (entry.requests.length < MAX_REQUESTS) {
+        entry.requests.push({ url: channel.url, origin });
+      }
     } catch (err) {
       SvalLog.debug(
-        `a blocked ad could not be counted: ${SvalLog.errorName(err)}`
+        `a blocked request could not be recorded: ${SvalLog.errorName(err)}`
       );
     }
   },
@@ -743,10 +759,18 @@ export const SvalBlocking = {
    * @returns {Set<string>}
    */
   adOriginsFor(browser) {
-    const entry = adOrigins.get(browser);
-    return entry && entry.innerWindowId === topWindowId(browser)
-      ? entry.origins
-      : new Set();
+    return recordFor(browser)?.adOrigins ?? new Set();
+  },
+
+  /**
+   * The requests the URL classifier blocked for the browser's current top
+   * document, in the order it blocked them.
+   *
+   * @param {Element} browser
+   * @returns {{url: string, origin: string}[]}
+   */
+  blockedRequestsFor(browser) {
+    return recordFor(browser)?.requests ?? [];
   },
 
   apply() {

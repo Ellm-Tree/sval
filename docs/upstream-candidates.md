@@ -196,36 +196,6 @@ Each entry gives:
   background tab's browser on another site and reads its Security tab.
   Not submitted.
 
-### Allowing two kinds of embed on a page blocks one again
-
-- **Patches**: `patches/smartblock-embed-shim-state.patch` and
-  `patches/smartblock-embed-observer-rescan.patch`
-- **Mozilla bug**: none filed.
-- **Defect**: every SmartBlock embed shim in a frame runs in one copy of the
-  webcompat add-on's `lib/smartblock_embeds_helper.js`. `Shims` in
-  `lib/shims.js` runs the file with `tabs.executeScript` for each shim, the
-  shims share one content script sandbox, and the second run throws on the
-  redeclared `const embedHelperLib`, which `lib/shims.js` swallows. The
-  placeholders, the `MutationObserver` and its timeout are that copy's
-  globals, so unblocking one shim disconnects the last shim's observer and
-  restores every shim's embeds, while the first shim's observer, never
-  disconnected, puts its placeholder back on its embed. Separately,
-  `createEmbedMutationObserver` passes each added element's
-  `querySelectorAll(embedSelector)` to `createShimPlaceholders` even when it
-  is empty, which `createShimPlaceholders` reads as "search the whole
-  document". Its search runs after awaiting the add-on's strings, so when
-  the user allows both kinds of embed, the other shim's rescan finds its
-  own embed just put back and blocks it again.
-- **Evidence**: `browser_sval_protection_button.js`
-  (`a_blocked_embeds_button_asks_before_it_loads`) failed locally with
-  either patch alone, with a placeholder left after Allow, and passed with
-  both. In xpcshell, running one script with a top-level `const` twice in
-  one sandbox through `ChromeUtils.compileScript` throws
-  `SyntaxError: redeclaration of const`.
-- **Upstream**: both patches, with a test that allows an Instagram and a
-  TikTok embed on one page and checks that no placeholder is left. Not
-  submitted.
-
 ### macOS reports a failed default-browser change the user accepted
 
 - **Patch**: `patches/macos-default-browser-nsworkspace.patch`
@@ -2435,6 +2405,27 @@ Each entry gives:
   `dist/bin/xpcshell`, with `cs_mtime` different from `mtime`.
 - **Upstream**: write a changed file beside the old one and rename it
   over, as the patch does.
+
+### A failed HTTPS-Only upgrade leaves the secure address in session history
+
+- **Patch**: `patches/https-only-failure-keeps-http-history.patch`
+- **Mozilla bug**: Bug 1848117, which `browser_navigation.js` in
+  `dom/security/test/https-only/` names for the same case.
+- **Defect**: HTTPS-Only Mode upgrades a plain address with a visible
+  redirect, and `DocumentLoadListener::DoOnStartRequest` hands the
+  redirected channel to `ReplaceLoadingSessionHistoryEntryForLoad` even
+  when that channel failed. The tab's session history entry then holds the
+  secure address. A reload, a restored tab and a step back or forward load
+  it directly, `nsHTTPSOnlyUtils::CouldBeHttpsOnlyError` finds the load
+  never upgraded (`HTTPS_ONLY_UNINITIALIZED`), and the tab shows the secure
+  address's certificate error in place of `about:httpsonlyerror`.
+- **Evidence**: `browser_sval_https_only_paths.js` without the patch: the
+  session store keeps `https://expired.example.com/` for a plain visit, and
+  a reload (normal and private window), back and a restored tab each show
+  `about:certerror`.
+- **Upstream**: the patch, with `browser_navigation.js`'s invalid
+  certificate case expecting the warning on both visits, as the patch
+  changes it.
 
 ## Backports carried until the pin reaches them
 

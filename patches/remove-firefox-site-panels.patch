@@ -1,0 +1,2237 @@
+Sval: remove Firefox's site identity, protections, permission and trust panels
+
+Sval's site controls and Privacy and Security panel read the page's
+security, content-blocking log and permissions from Gecko themselves
+(SvalProtectionButton, SvalSiteControls), so gIdentityHandler,
+gProtectionsHandler, gPermissionPanel and gTrustPanelHandler, their panels,
+styles, strings, images, prefs, Glean metrics and tests go, with every
+caller. Three hooks stay. PopupNotifications' anchor box leaves the address
+field's identity box for Sval's toolbar parts, where SvalToolbar puts it
+beside the site controls. updateBrowserSharing announces every change of
+what a tab uses on the tab, so location, a VR headset and a serial port
+reach the site controls as the camera does. The fullscreen notice's
+padlock follows Sval's reading of the connection. The sidebar's permission
+indicator went with the only sidebar that used it, and the antitracking
+tests' cookie server moves beside them.
+
+diff --git a/browser/app/profile/firefox.js b/browser/app/profile/firefox.js
+index 14b88462a8..33183fec39 100644
+--- a/browser/app/profile/firefox.js
++++ b/browser/app/profile/firefox.js
+@@ -417,10 +417,6 @@ pref("browser.urlbar.deduplication.thresholdDays", 0);
+ 
+ pref("browser.urlbar.scotchBonnet.enableOverride", true);
+ 
+-pref("browser.urlbar.trustPanel.featureGate", true);
+-pref("browser.urlbar.trustPanel.breachAlerts.featureGate", true);
+-pref("browser.urlbar.trustPanel.breachAlerts", true);
+-
+ // Whether or not Unified Search Button is shown always.
+ pref("browser.urlbar.unifiedSearchButton.always", false);
+ 
+@@ -2135,9 +2131,6 @@ pref("browser.contentblocking.cfr-milestone.milestone-achieved", 0);
+ // Milestones should always be in increasing order
+ pref("browser.contentblocking.cfr-milestone.milestones", "[1000, 5000, 10000, 25000, 50000, 100000, 250000, 314159, 500000, 750000, 1000000, 1250000, 1500000, 1750000, 2000000, 2250000, 2500000, 8675309]");
+ 
+-// Controls the initial state of the protections panel collapsible info message.
+-pref("browser.protections_panel.infoMessage.seen", false);
+-
+ // Always enable newtab segregation using containers
+ pref("privacy.usercontext.about_newtab_segregation.enabled", true);
+ // Enable Contextual Identity Containers
+diff --git a/browser/base/content/browser-fullScreenAndPointerLock.js b/browser/base/content/browser-fullScreenAndPointerLock.js
+index ef83486343..492efbdf23 100644
+--- a/browser/base/content/browser-fullScreenAndPointerLock.js
++++ b/browser/base/content/browser-fullScreenAndPointerLock.js
+@@ -150,8 +150,15 @@ var PointerlockFsWarning = {
+       }
+     }
+ 
++    // Sval: the padlock shows where Sval's site panel reads the page's
++    // connection as secure.
++    const { connectionOf } = ChromeUtils.importESModule(
++      "moz-src:///browser/components/sval/SvalProtectionButton.sys.mjs"
++    );
+     this._element.dataset.identity =
+-      gIdentityHandler.pointerlockFsWarningClassName;
++      connectionOf(gBrowser.selectedBrowser).kind == "secure"
++        ? "verifiedDomain"
++        : "unknownIdentity";
+ 
+     // User should be allowed to explicitly disable
+     // the prompt if they really want.
+diff --git a/browser/base/content/browser-init.js b/browser/base/content/browser-init.js
+index 3b9430b731..7edf72cb29 100644
+--- a/browser/base/content/browser-init.js
++++ b/browser/base/content/browser-init.js
+@@ -471,18 +471,8 @@ var gBrowserInit = {
+ 
+     this._cancelDelayedStartup();
+ 
+-    gBrowser.addEventListener(
+-      "PermissionStateChange",
+-      function () {
+-        gIdentityHandler.refreshIdentityBlock();
+-        gPermissionPanel.updateSharingIndicator();
+-      },
+-      true
+-    );
+-
+     this._handleURIToLoad();
+ 
+-    Services.obs.addObserver(gIdentityHandler, "perm-changed");
+     Services.obs.addObserver(gRemoteControl, "devtools-socket");
+     Services.obs.addObserver(gRemoteControl, "marionette-listening");
+     Services.obs.addObserver(gRemoteControl, "remote-listening");
+@@ -548,8 +538,6 @@ var gBrowserInit = {
+     if (Services.prefs.getBoolPref("browser.search.widget.new", false)) {
+       document.getElementById("searchbar-new")?.delayedStartupInit();
+     }
+-    gProtectionsHandler.init();
+-    gTrustPanelHandler.init();
+ 
+     let safeMode = document.getElementById("helpSafeMode");
+     if (Services.appinfo.inSafeMode) {
+@@ -1218,11 +1206,8 @@ var gBrowserInit = {
+       Services.prefs.removeObserver(ctrlTab.prefName, ctrlTab);
+       ctrlTab.uninit();
+       gBrowserThumbnails.uninit();
+-      gProtectionsHandler.uninit();
+-      gTrustPanelHandler.uninit();
+       FullZoom.destroy();
+ 
+-      Services.obs.removeObserver(gIdentityHandler, "perm-changed");
+       Services.obs.removeObserver(gRemoteControl, "devtools-socket");
+       Services.obs.removeObserver(gRemoteControl, "marionette-listening");
+       Services.obs.removeObserver(gRemoteControl, "remote-listening");
+diff --git a/browser/base/content/browser-pageActions.js b/browser/base/content/browser-pageActions.js
+index 00da33bc11..cd68d86e74 100644
+--- a/browser/base/content/browser-pageActions.js
++++ b/browser/base/content/browser-pageActions.js
+@@ -450,7 +450,6 @@ var BrowserPageActions = {
+         action && this.urlbarButtonNodeIDForActionID(action.id)
+       ),
+       document.getElementById(this.mainButtonNode.id),
+-      document.getElementById("identity-icon"),
+     ];
+     for (let node of potentialAnchorNodes) {
+       if (node && !node.hidden) {
+diff --git a/browser/base/content/browser-toolbarKeyNav.js b/browser/base/content/browser-toolbarKeyNav.js
+index 5b27fe275d..5480dbfd80 100644
+--- a/browser/base/content/browser-toolbarKeyNav.js
++++ b/browser/base/content/browser-toolbarKeyNav.js
+@@ -55,16 +55,6 @@ ToolbarKeyboardNavigator = {
+         return NodeFilter.FILTER_ACCEPT;
+       }
+ 
+-      // Special case for the "View site information" button, which isn't
+-      // actionable in some cases but is still visible.
+-      if (
+-        aNode.id == "identity-box" &&
+-        document.getElementById("urlbar").getAttribute("pageproxystate") ==
+-          "invalid"
+-      ) {
+-        return NodeFilter.FILTER_REJECT;
+-      }
+-
+       // Skip disabled elements.
+       if (aNode.disabled) {
+         return NodeFilter.FILTER_REJECT;
+diff --git a/browser/base/content/browser.js b/browser/base/content/browser.js
+index 0f3c037944..fd15547d43 100644
+--- a/browser/base/content/browser.js
++++ b/browser/base/content/browser.js
+@@ -176,16 +176,6 @@ XPCOMUtils.defineLazyScriptGetter(
+   ["PointerLock", "FullScreen"],
+   "chrome://browser/content/browser-fullScreenAndPointerLock.js"
+ );
+-XPCOMUtils.defineLazyScriptGetter(
+-  this,
+-  "gIdentityHandler",
+-  "chrome://browser/content/browser-siteIdentity.js"
+-);
+-XPCOMUtils.defineLazyScriptGetter(
+-  this,
+-  "gPermissionPanel",
+-  "chrome://browser/content/browser-sitePermissionPanel.js"
+-);
+ XPCOMUtils.defineLazyScriptGetter(
+   this,
+   "SelectTranslationsPanel",
+@@ -196,16 +186,6 @@ XPCOMUtils.defineLazyScriptGetter(
+   "FullPageTranslationsPanel",
+   "chrome://browser/content/translations/fullPageTranslationsPanel.js"
+ );
+-XPCOMUtils.defineLazyScriptGetter(
+-  this,
+-  "gProtectionsHandler",
+-  "chrome://browser/content/browser-siteProtections.js"
+-);
+-XPCOMUtils.defineLazyScriptGetter(
+-  this,
+-  "gTrustPanelHandler",
+-  "chrome://browser/content/browser-trustPanel.js"
+-);
+ XPCOMUtils.defineLazyScriptGetter(
+   this,
+   ["gGestureSupport", "gHistorySwipeAnimation"],
+@@ -405,9 +385,7 @@ ChromeUtils.defineLazyGetter(this, "PopupNotifications", () => {
+         return anchorElement;
+       }
+       let fallback = [
+-        document.getElementById("trust-icon-container"),
+         gURLBar.querySelector(".searchmode-switcher-icon"),
+-        document.getElementById("identity-icon"),
+         document.getElementById("remote-control-icon"),
+       ];
+       return fallback.find(element => element?.checkVisibility()) ?? null;
+@@ -1399,12 +1377,6 @@ function UpdatePopupNotificationsVisibility() {
+   PanelUI?.updateNotifications();
+ }
+ 
+-function PageProxyClickHandler(aEvent) {
+-  if (aEvent.button == 1 && Services.prefs.getBoolPref("middlemouse.paste")) {
+-    middleMousePaste(aEvent);
+-  }
+-}
+-
+ function CreateContainerTabMenu(event) {
+   // Do not open context menus within menus.
+   // Note that triggerNode is null if we're opened by long press.
+@@ -1965,7 +1937,6 @@ var XULBrowserWindow = {
+     const nsIWebProgressListener = Ci.nsIWebProgressListener;
+ 
+     let browser = gBrowser.selectedBrowser;
+-    gProtectionsHandler.onStateChange(aWebProgress, aStateFlags);
+ 
+     if (
+       aStateFlags & nsIWebProgressListener.STATE_START &&
+@@ -2323,56 +2294,6 @@ var XULBrowserWindow = {
+     StatusPanel.update();
+   },
+ 
+-  // Properties used to cache security state used to update the UI
+-  _event: null,
+-  _lastLocationForEvent: null,
+-
+-  // This is called in multiple ways:
+-  //  1. Due to the nsIWebProgressListener.onContentBlockingEvent notification.
+-  //  2. Called by tabbrowser.xml when updating the current browser.
+-  //  3. Called directly during this object's initializations.
+-  //  4. Due to the nsIWebProgressListener.onLocationChange notification.
+-  // aRequest will be null always in case 2 and 3, and sometimes in case 1 (for
+-  // instance, there won't be a request when STATE_BLOCKED_TRACKING_CONTENT or
+-  // other blocking events are observed).
+-  onContentBlockingEvent(aWebProgress, aRequest, aEvent, aIsSimulated) {
+-    // Don't need to do anything if the data we use to update the UI hasn't
+-    // changed
+-    let uri = gBrowser.currentURI;
+-    let spec = uri.spec;
+-    if (this._event == aEvent && this._lastLocationForEvent == spec) {
+-      return;
+-    }
+-    this._lastLocationForEvent = spec;
+-
+-    if (
+-      typeof aIsSimulated != "boolean" &&
+-      typeof aIsSimulated != "undefined"
+-    ) {
+-      throw new Error(
+-        "onContentBlockingEvent: aIsSimulated receieved an unexpected type"
+-      );
+-    }
+-
+-    gProtectionsHandler.onContentBlockingEvent(
+-      aEvent,
+-      aWebProgress,
+-      aIsSimulated,
+-      this._event // previous content blocking event
+-    );
+-
+-    gTrustPanelHandler.onContentBlockingEvent(
+-      aEvent,
+-      aWebProgress,
+-      aIsSimulated,
+-      this._event // previous content blocking event
+-    );
+-
+-    // We need the state of the previous content blocking event, so update
+-    // event after onContentBlockingEvent is called.
+-    this._event = aEvent;
+-  },
+-
+   // This is called in multiple ways:
+   //  1. Due to the nsIWebProgressListener.onSecurityChange notification.
+   //  2. Called by tabbrowser.xml when updating the current browser.
+@@ -2383,27 +2304,14 @@ var XULBrowserWindow = {
+     // depending on the current mixed active content blocking state.
+     gURLBar.formatValue();
+ 
+-    // Update the identity panel, making sure we use the precursorPrincipal's
+-    // URI where appropriate, for example about:blank windows.
+-    let uri = gBrowser.currentURI;
+-    let uriOverride = this._securityURIOverride(gBrowser.selectedBrowser);
+-    if (uriOverride) {
+-      uri = uriOverride;
+-      aState |= Ci.nsIWebProgressListener.STATE_IDENTITY_ASSOCIATED;
+-    }
+-
+     if (window.browsingContext.isDocumentPiP) {
+       gURLBar.setURI({
+-        uri,
++        uri:
++          this._securityURIOverride(gBrowser.selectedBrowser) ??
++          gBrowser.currentURI,
+         isSameDocument: true,
+       });
+     }
+-
+-    try {
+-      uri = Services.io.createExposableURI(uri);
+-    } catch (e) {}
+-    gIdentityHandler.updateIdentity(aState, uri);
+-    gTrustPanelHandler.updateIdentity(aState, uri);
+   },
+ 
+   // simulate all change notifications after switching tabs
+diff --git a/browser/base/content/browser.js.globals b/browser/base/content/browser.js.globals
+index 2d0e8ad4e5..abcf0d80ee 100644
+--- a/browser/base/content/browser.js.globals
++++ b/browser/base/content/browser.js.globals
+@@ -36,7 +36,6 @@
+   "readFromClipboard",
+   "UpdateUrlbarSearchSplitterState",
+   "UpdatePopupNotificationsVisibility",
+-  "PageProxyClickHandler",
+   "OpenSearchManager",
+   "CreateContainerTabMenu",
+   "FillHistoryMenu",
+@@ -158,11 +157,8 @@
+   "AutoHideMenubar",
+   "PointerLock",
+   "FullScreen",
+-  "gIdentityHandler",
+-  "gPermissionPanel",
+   "SelectTranslationsPanel",
+   "FullPageTranslationsPanel",
+-  "gProtectionsHandler",
+   "gGestureSupport",
+   "gHistorySwipeAnimation",
+   "gSafeBrowsing",
+@@ -215,6 +211,5 @@
+   "gFindBar",
+   "gFindBarInitialized",
+   "gFindBarPromise",
+-  "ActionsProviderContextualSearch",
+-  "gTrustPanelHandler"
++  "ActionsProviderContextualSearch"
+ ]
+diff --git a/browser/base/content/browser.xhtml b/browser/base/content/browser.xhtml
+index 94194887ed..c5e3e26d4e 100644
+--- a/browser/base/content/browser.xhtml
++++ b/browser/base/content/browser.xhtml
+@@ -39,7 +39,6 @@
+   />
+   <link rel="stylesheet" href="chrome://browser/skin/" />
+ 
+-  <link rel="stylesheet" href="chrome://browser/skin/controlcenter/panel.css" />
+   <link
+     rel="stylesheet"
+     href="chrome://browser/skin/customizableui/panelUI.css"
+@@ -65,7 +64,6 @@
+   <link rel="localization" href="browser/originControls.ftl"/>
+   <link rel="localization" href="browser/panelUI.ftl"/>
+   <link rel="localization" href="browser/places.ftl"/>
+-  <link rel="localization" href="browser/protectionsPanel.ftl"/>
+   <link rel="localization" href="browser/screenshots.ftl"/>
+   <link rel="localization" href="browser/search.ftl"/>
+   <link rel="localization" href="browser/sidebarMenu.ftl"/>
+diff --git a/browser/base/content/main-popupset.inc.xhtml b/browser/base/content/main-popupset.inc.xhtml
+index 3443c600fb..73c04107f7 100644
+--- a/browser/base/content/main-popupset.inc.xhtml
++++ b/browser/base/content/main-popupset.inc.xhtml
+@@ -550,10 +550,6 @@
+ #include popup-notifications.inc.xhtml
+ 
+ #include ../../components/customizableui/content/panelUI.inc.xhtml
+-#include ../../components/controlcenter/content/identityPanel.inc.xhtml
+-#include ../../components/controlcenter/content/permissionPanel.inc.xhtml
+-#include ../../components/controlcenter/content/trustPanel.inc.xhtml
+-#include ../../components/controlcenter/content/protectionsPanel.inc.xhtml
+ #include ../../components/downloads/content/downloadsPanel.inc.xhtml
+ #include ../../components/translations/content/selectTranslationsPanel.inc.xhtml
+ #include ../../components/translations/content/fullPageTranslationsPanel.inc.xhtml
+diff --git a/browser/base/content/metrics.yaml b/browser/base/content/metrics.yaml
+index 0bf683f869..aed916d5cf 100644
+--- a/browser/base/content/metrics.yaml
++++ b/browser/base/content/metrics.yaml
+@@ -10,325 +10,6 @@ $schema: moz://mozilla.org/schemas/glean/metrics/2-0-0
+ $tags:
+   - 'Firefox :: General'
+ 
+-security.ui.protectionspopup:
+-  open_protections_popup:
+-    type: event
+-    description: >
+-      How many times the protections panel was opened.
+-    extra_keys:
+-      openingReason:
+-        description: >
+-          string representing how the protections panel was opened,
+-          one of ["shieldButtonClicked", "embedPlaceholderButton", "toastButtonClicked"]
+-        type: string
+-      smartblockEmbedTogglesShown:
+-        description: >
+-          boolean representing if smartblock toggles were shown to the user
+-        type: boolean
+-    bugs: &security_ui_protectionspopup_open_bugs
+-      - https://bugzil.la/1560327
+-      - https://bugzil.la/1607488
+-      - https://bugzil.la/1643428
+-      - https://bugzil.la/1678201
+-      - https://bugzil.la/1739287
+-      - https://bugzil.la/1787249
+-      - https://bugzil.la/1920735
+-    data_reviews: &security_ui_protectionspopup_open_data_reviews
+-      - https://bugzil.la/1560327
+-      - https://bugzil.la/1607488
+-      - https://bugzil.la/1643428
+-      - https://bugzil.la/1678201
+-      - https://bugzil.la/1739287
+-      - https://bugzil.la/1787249
+-      - https://bugzil.la/1920735
+-    notification_emails: &security_ui_protectionspopup_open_emails
+-      - emz@mozilla.com
+-      - seceng-telemetry@mozilla.com
+-    expires: never
+-
+-  close_protections_popup:
+-    type: event
+-    description: >
+-      Triggered when the protections panel is closed. Records how the panel was opened and if
+-      the SmartBlock section had any interactions
+-    extra_keys:
+-      openingReason:
+-        description: >
+-          string representing how the protections panel was opened,
+-          one of ["shieldButtonClicked", "embedPlaceholderButton", "toastButtonClicked"]
+-        type: string
+-      smartblockToggleClicked:
+-        description: >
+-          boolean representing if the user interacted with the toggle anytime before it was closed
+-        type: boolean
+-    bugs:
+-      - https://bugzil.la/1920735
+-      - https://bugzil.la/1958162
+-      - https://bugzil.la/1989192
+-      - https://bugzil.la/2026447
+-    data_reviews:
+-      - https://bugzil.la/1920735
+-    notification_emails:
+-      - wwen@mozilla.com
+-      - emz@mozilla.com
+-    expires: 160
+-
+-  open_protectionspopup_cfr:
+-    type: event
+-    description: >
+-      How many times the protections panel was opened.
+-    bugs: *security_ui_protectionspopup_open_bugs
+-    data_reviews: *security_ui_protectionspopup_open_data_reviews
+-    notification_emails: *security_ui_protectionspopup_open_emails
+-    expires: never
+-    extra_keys: &security_ui_protectionspopup_open_extra
+-      value:
+-        description: >
+-          The `value` of the event. Mirrors to the Legacy Telemetry
+-          event's `value` parameter.
+-        type: string
+-      message:
+-        description: >
+-          For protectionspopup_cfr, the message ID.
+-
+-        type: string
+-
+-  click_etp_toggle_on:
+-    type: event
+-    description: >
+-      User interaction by click events in the protections panel.
+-      This event was generated to correspond to the Legacy Telemetry event
+-      security.ui.protectionspopup.click#etp_toggle_on.
+-    bugs: &security_ui_protectionspopup_click_bugs
+-      - https://bugzil.la/1560327
+-      - https://bugzil.la/1602015
+-      - https://bugzil.la/1607488
+-      - https://bugzil.la/1643428
+-      - https://bugzil.la/1678201
+-      - https://bugzil.la/1739287
+-      - https://bugzil.la/1787249
+-      - https://bugzil.la/1798669
+-    data_reviews: &security_ui_protectionspopup_click_data_reviews
+-      - https://bugzil.la/1560327
+-      - https://bugzil.la/1602015
+-      - https://bugzil.la/1607488
+-      - https://bugzil.la/1643428
+-      - https://bugzil.la/1678201
+-      - https://bugzil.la/1739287
+-      - https://bugzil.la/1787249
+-      - https://bugzil.la/1798669
+-    notification_emails: &security_ui_protectionspopup_click_emails
+-      - emz@mozilla.com
+-      - tihuang@mozilla.com
+-      - seceng-telemetry@mozilla.com
+-    expires: never
+-    telemetry_mirror: SecurityUiProtectionspopup_Click_EtpToggleOn
+-
+-  click_etp_toggle_off:
+-    type: event
+-    description: >
+-      User interaction by click events in the protections panel.
+-      This event was generated to correspond to the Legacy Telemetry event
+-      security.ui.protectionspopup.click#etp_toggle_off.
+-    bugs: *security_ui_protectionspopup_click_bugs
+-    data_reviews: *security_ui_protectionspopup_click_data_reviews
+-    notification_emails: *security_ui_protectionspopup_click_emails
+-    expires: never
+-    telemetry_mirror: SecurityUiProtectionspopup_Click_EtpToggleOff
+-
+-  click_social:
+-    type: event
+-    description: >
+-      User interaction by click events in the protections panel.
+-      This event was generated to correspond to the Legacy Telemetry event
+-      security.ui.protectionspopup.click#social.
+-    bugs: *security_ui_protectionspopup_click_bugs
+-    data_reviews: *security_ui_protectionspopup_click_data_reviews
+-    notification_emails: *security_ui_protectionspopup_click_emails
+-    expires: never
+-    telemetry_mirror: SecurityUiProtectionspopup_Click_Social
+-
+-  click_cookies:
+-    type: event
+-    description: >
+-      User interaction by click events in the protections panel.
+-      This event was generated to correspond to the Legacy Telemetry event
+-      security.ui.protectionspopup.click#cookies.
+-    bugs: *security_ui_protectionspopup_click_bugs
+-    data_reviews: *security_ui_protectionspopup_click_data_reviews
+-    notification_emails: *security_ui_protectionspopup_click_emails
+-    expires: never
+-    telemetry_mirror: SecurityUiProtectionspopup_Click_Cookies
+-
+-  click_trackers:
+-    type: event
+-    description: >
+-      User interaction by click events in the protections panel.
+-      This event was generated to correspond to the Legacy Telemetry event
+-      security.ui.protectionspopup.click#trackers.
+-    bugs: *security_ui_protectionspopup_click_bugs
+-    data_reviews: *security_ui_protectionspopup_click_data_reviews
+-    notification_emails: *security_ui_protectionspopup_click_emails
+-    expires: never
+-    telemetry_mirror: SecurityUiProtectionspopup_Click_Trackers
+-
+-  click_fingerprinters:
+-    type: event
+-    description: >
+-      User interaction by click events in the protections panel.
+-      This event was generated to correspond to the Legacy Telemetry event
+-      security.ui.protectionspopup.click#fingerprinters.
+-    bugs: *security_ui_protectionspopup_click_bugs
+-    data_reviews: *security_ui_protectionspopup_click_data_reviews
+-    notification_emails: *security_ui_protectionspopup_click_emails
+-    expires: never
+-    telemetry_mirror: SecurityUiProtectionspopup_Click_Fingerprinters
+-
+-  click_cryptominers:
+-    type: event
+-    description: >
+-      User interaction by click events in the protections panel.
+-      This event was generated to correspond to the Legacy Telemetry event
+-      security.ui.protectionspopup.click#cryptominers.
+-    bugs: *security_ui_protectionspopup_click_bugs
+-    data_reviews: *security_ui_protectionspopup_click_data_reviews
+-    notification_emails: *security_ui_protectionspopup_click_emails
+-    expires: never
+-    telemetry_mirror: SecurityUiProtectionspopup_Click_Cryptominers
+-
+-  click_subview_settings:
+-    type: event
+-    description: >
+-      User interaction by click events in the protections panel.
+-      This event was generated to correspond to the Legacy Telemetry event
+-      security.ui.protectionspopup.click#subview_settings.
+-    bugs: *security_ui_protectionspopup_click_bugs
+-    data_reviews: *security_ui_protectionspopup_click_data_reviews
+-    notification_emails: *security_ui_protectionspopup_click_emails
+-    expires: never
+-    extra_keys:
+-      value:
+-        description: >
+-          The `value` of the event. Mirrors to the Legacy Telemetry
+-          event's `value` parameter.
+-        type: string
+-    telemetry_mirror: SecurityUiProtectionspopup_Click_SubviewSettings
+-
+-  click_settings:
+-    type: event
+-    description: >
+-      User interaction by click events in the protections panel.
+-      This event was generated to correspond to the Legacy Telemetry event
+-      security.ui.protectionspopup.click#settings.
+-    bugs: *security_ui_protectionspopup_click_bugs
+-    data_reviews: *security_ui_protectionspopup_click_data_reviews
+-    notification_emails: *security_ui_protectionspopup_click_emails
+-    expires: never
+-    telemetry_mirror: SecurityUiProtectionspopup_Click_Settings
+-
+-  click_full_report:
+-    type: event
+-    description: >
+-      User interaction by click events in the protections panel.
+-      This event was generated to correspond to the Legacy Telemetry event
+-      security.ui.protectionspopup.click#full_report.
+-    bugs: *security_ui_protectionspopup_click_bugs
+-    data_reviews: *security_ui_protectionspopup_click_data_reviews
+-    notification_emails: *security_ui_protectionspopup_click_emails
+-    expires: never
+-    telemetry_mirror: SecurityUiProtectionspopup_Click_FullReport
+-
+-  click_milestone_message:
+-    type: event
+-    description: >
+-      User interaction by click events in the protections panel.
+-      This event was generated to correspond to the Legacy Telemetry event
+-      security.ui.protectionspopup.click#milestone_message.
+-    bugs: *security_ui_protectionspopup_click_bugs
+-    data_reviews: *security_ui_protectionspopup_click_data_reviews
+-    notification_emails: *security_ui_protectionspopup_click_emails
+-    expires: never
+-    telemetry_mirror: SecurityUiProtectionspopup_Click_MilestoneMessage
+-
+-  click_cookieb_toggle_on:
+-    type: event
+-    description: >
+-      User interaction by click events in the protections panel.
+-      This event was generated to correspond to the Legacy Telemetry event
+-      security.ui.protectionspopup.click#cookieb_toggle_on.
+-    bugs: *security_ui_protectionspopup_click_bugs
+-    data_reviews: *security_ui_protectionspopup_click_data_reviews
+-    notification_emails: *security_ui_protectionspopup_click_emails
+-    expires: never
+-    telemetry_mirror: SecurityUiProtectionspopup_Click_CookiebToggleOn
+-
+-  click_cookieb_toggle_off:
+-    type: event
+-    description: >
+-      User interaction by click events in the protections panel.
+-      This event was generated to correspond to the Legacy Telemetry event
+-      security.ui.protectionspopup.click#cookieb_toggle_off.
+-    bugs: *security_ui_protectionspopup_click_bugs
+-    data_reviews: *security_ui_protectionspopup_click_data_reviews
+-    notification_emails: *security_ui_protectionspopup_click_emails
+-    expires: never
+-    telemetry_mirror: SecurityUiProtectionspopup_Click_CookiebToggleOff
+-
+-  click_protectionspopup_cfr:
+-    type: event
+-    description: >
+-      User interaction by click events in the protections panel.
+-      This event was generated to correspond to the Legacy Telemetry event
+-      security.ui.protectionspopup.click#protectionspopup_cfr.
+-    bugs: *security_ui_protectionspopup_click_bugs
+-    data_reviews: *security_ui_protectionspopup_click_data_reviews
+-    notification_emails: *security_ui_protectionspopup_click_emails
+-    expires: never
+-    extra_keys: *security_ui_protectionspopup_open_extra
+-    telemetry_mirror: SecurityUiProtectionspopup_Click_ProtectionspopupCfr
+-
+-  click_smartblockembeds_toggle:
+-    type: event
+-    description: >
+-      Triggered when SmartBlock embed toggles are clicked by the user
+-    extra_keys:
+-      isBlock:
+-        description: >
+-          boolean representing if this was a block or an unblock
+-        type: boolean
+-      openingReason:
+-        description: >
+-          string representing how the protections panel was opened,
+-          one of ["shieldButtonClicked", "embedPlaceholderButton", "toastButtonClicked"]
+-        type: string
+-    bugs:
+-      - https://bugzil.la/1920735
+-      - https://bugzil.la/1958162
+-      - https://bugzil.la/1989192
+-      - https://bugzil.la/2026447
+-    data_reviews:
+-      - https://bugzil.la/1920735
+-    notification_emails:
+-      - wwen@mozilla.com
+-      - emz@mozilla.com
+-    expires: 160
+-
+-  smartblockembeds_shown:
+-    type: counter
+-    description: >
+-      How many times the SmartBlock placeholders are shown on the page
+-    bugs:
+-      - https://bugzil.la/1920735
+-      - https://bugzil.la/1958162
+-      - https://bugzil.la/1989192
+-      - https://bugzil.la/2026447
+-    data_reviews:
+-      - https://bugzil.la/1920735
+-    notification_emails:
+-      - wwen@mozilla.com
+-      - emz@mozilla.com
+-    expires: 160
+-
+ browser.engagement:
+   bookmarks_toolbar_bookmark_added:
+     type: counter
+diff --git a/browser/base/content/moz.build b/browser/base/content/moz.build
+index 1aeb1eed17..1ac8e36c88 100644
+--- a/browser/base/content/moz.build
++++ b/browser/base/content/moz.build
+@@ -71,9 +71,6 @@ with Files("test/sanitize/**"):
+ with Files("test/scroll-to-text-fragment/**"):
+     BUG_COMPONENT = ("Core", "DOM: Navigation")
+ 
+-with Files("test/siteIdentity/**"):
+-    BUG_COMPONENT = ("Firefox", "Site Identity")
+-
+ with Files("test/sidebar/**"):
+     BUG_COMPONENT = ("Firefox", "General")
+ 
+@@ -104,9 +101,6 @@ with Files("test/touch/**"):
+ with Files("test/utilityOverlay/**"):
+     BUG_COMPONENT = ("Firefox", "Tabbed Browser")
+ 
+-with Files("test/protectionsUI/**"):
+-    BUG_COMPONENT = ("Firefox", "Protections UI")
+-
+ with Files("test/webextensions/**"):
+     BUG_COMPONENT = ("WebExtensions", "Untriaged")
+ 
+diff --git a/browser/base/content/navigator-toolbox.inc.xhtml b/browser/base/content/navigator-toolbox.inc.xhtml
+index 9d1222d469..d1fd8f1e76 100644
+--- a/browser/base/content/navigator-toolbox.inc.xhtml
++++ b/browser/base/content/navigator-toolbox.inc.xhtml
+@@ -99,6 +99,57 @@
+   <!-- Sval: the controls Firefox's code drives, which SvalToolbar takes
+        into its sets as it builds the toolbar. -->
+   <hbox id="sval-toolbar-parts" hidden="true">
++    <!-- The anchors PopupNotifications shows a prompt from, which the site
++         controls stand beside. -->
++    <box id="notification-popup-box"
++          class="anchor-root"
++          hidden="true"
++          align="center">
++      <image id="default-notification-icon" class="notification-anchor-icon" role="button"
++              data-l10n-id="urlbar-default-notification-anchor"/>
++      <image id="geo-notification-icon" class="notification-anchor-icon geo-icon" role="button"
++              data-l10n-id="urlbar-geolocation-notification-anchor"/>
++      <image id="loopback-network-notification-icon" class="notification-anchor-icon loopback-network-icon" role="button"
++              data-l10n-id="urlbar-localhost-notification-anchor"/>
++      <image id="local-network-notification-icon" class="notification-anchor-icon local-network-icon" role="button"
++              data-l10n-id="urlbar-local-network-notification-anchor"/>
++      <image id="xr-notification-icon" class="notification-anchor-icon xr-icon" role="button"
++              data-l10n-id="urlbar-xr-notification-anchor"/>
++      <image id="autoplay-media-notification-icon" class="notification-anchor-icon autoplay-media-icon" role="button"
++              data-l10n-id="urlbar-autoplay-notification-anchor"/>
++      <image id="addons-notification-icon" class="notification-anchor-icon install-icon" role="button"
++              data-l10n-id="urlbar-addons-notification-anchor"/>
++      <image id="canvas-notification-icon" class="notification-anchor-icon" role="button"
++              data-l10n-id="urlbar-canvas-notification-anchor"/>
++      <image id="indexedDB-notification-icon" class="notification-anchor-icon indexedDB-icon" role="button"
++              data-l10n-id="urlbar-indexed-db-notification-anchor"/>
++      <image id="web-notifications-notification-icon" class="notification-anchor-icon desktop-notification-icon" role="button"
++              data-l10n-id="urlbar-web-notification-anchor"/>
++      <image id="webRTC-shareDevices-notification-icon" class="notification-anchor-icon camera-icon" role="button"
++              data-l10n-id="urlbar-web-rtc-share-devices-notification-anchor"/>
++      <image id="webRTC-shareMicrophone-notification-icon" class="notification-anchor-icon microphone-icon" role="button"
++              data-l10n-id="urlbar-web-rtc-share-microphone-notification-anchor"/>
++      <image id="webRTC-shareScreen-notification-icon" class="notification-anchor-icon screen-icon" role="button"
++              data-l10n-id="urlbar-web-rtc-share-screen-notification-anchor"/>
++      <image id="webRTC-shareSpeaker-notification-icon" class="notification-anchor-icon speaker-icon" role="button"
++              data-l10n-id="urlbar-web-rtc-share-speaker-notification-anchor"/>
++      <image id="servicesInstall-notification-icon" class="notification-anchor-icon service-icon" role="button"
++              data-l10n-id="urlbar-services-notification-anchor"/>
++      <image id="eme-notification-icon" class="notification-anchor-icon drm-icon" role="button"
++              data-l10n-id="urlbar-eme-notification-anchor"/>
++      <image id="persistent-storage-notification-icon" class="notification-anchor-icon persistent-storage-icon" role="button"
++              data-l10n-id="urlbar-persistent-storage-notification-anchor"/>
++      <image id="midi-notification-icon" class="notification-anchor-icon midi-icon" role="button"
++              data-l10n-id="urlbar-midi-notification-anchor"/>
++      <image id="serial-notification-icon" class="notification-anchor-icon serial-icon" role="button"
++              data-l10n-id="urlbar-serial-notification-anchor"/>
++      <image id="webauthn-notification-icon" class="notification-anchor-icon" role="button"
++              data-l10n-id="urlbar-web-authn-anchor"/>
++      <image id="identity-credential-notification-icon" class="notification-anchor-icon" role="button"
++            data-l10n-id="identity-credential-urlbar-anchor"/>
++      <image id="storage-access-notification-icon" class="notification-anchor-icon storage-access-icon" role="button"
++              data-l10n-id="urlbar-storage-access-anchor"/>
++    </box>
+     <toolbarbutton id="back-button" class="sval-control"
+                    data-l10n-id="toolbar-button-back-2"
+                    command="Browser:BackOrBackDuplicate"
+@@ -163,123 +214,6 @@
+           <image id="remote-control-icon"/>
+         </box>
+ 
+-        <!-- Use onclick instead of normal popup= syntax since the popup
+-              code fires onmousedown, and hence eats our favicon drag events. -->
+-        <box id="tracking-protection-icon-container" align="center"
+-              role="button"
+-              tooltip="tracking-protection-icon-tooltip"
+-              urlbar-slot="site-info">
+-          <box id="tracking-protection-icon-box">
+-            <image id="tracking-protection-icon"/>
+-          </box>
+-          <tooltip id="tracking-protection-icon-tooltip">
+-            <description id="tracking-protection-icon-tooltip-label" class="tooltip-label"/>
+-          </tooltip>
+-        </box>
+-
+-        <box id="identity-box"
+-              class="identity-box"
+-              pageproxystate="invalid"
+-              urlbar-slot="site-info">
+-          <box id="identity-permission-box"
+-                data-l10n-id="urlbar-permissions-granted"
+-                role="button"
+-                align="center"
+-                class="identity-box-button">
+-            <image id="permissions-granted-icon"/>
+-            <box style="pointer-events: none;">
+-                <image class="sharing-icon" id="webrtc-sharing-icon"/>
+-                <image class="sharing-icon geo-icon" id="geo-sharing-icon"/>
+-                <image class="sharing-icon xr-icon" id="xr-sharing-icon"/>
+-                <image class="sharing-icon serial-icon" id="serial-sharing-icon"/>
+-            </box>
+-            <box id="blocked-permissions-container" align="center">
+-              <image data-permission-id="geo" class="blocked-permission-icon geo-icon" role="button"
+-                    data-l10n-id="urlbar-geolocation-blocked"/>
+-              <image data-permission-id="xr" class="blocked-permission-icon xr-icon" role="button"
+-                    data-l10n-id="urlbar-xr-blocked"/>
+-              <image data-permission-id="desktop-notification" class="blocked-permission-icon desktop-notification-icon" role="button"
+-                    data-l10n-id="urlbar-web-notifications-blocked"/>
+-              <image data-permission-id="camera" class="blocked-permission-icon camera-icon" role="button"
+-                    data-l10n-id="urlbar-camera-blocked"/>
+-              <image data-permission-id="microphone" class="blocked-permission-icon microphone-icon" role="button"
+-                    data-l10n-id="urlbar-microphone-blocked"/>
+-              <image data-permission-id="loopback-network" class="blocked-permission-icon loopback-network-icon" role="button"
+-                    data-l10n-id="urlbar-localhost-blocked"/>
+-              <image data-permission-id="local-network" class="blocked-permission-icon local-network-icon" role="button"
+-                    data-l10n-id="urlbar-local-network-blocked"/>
+-              <image data-permission-id="screen" class="blocked-permission-icon screen-icon" role="button"
+-                    data-l10n-id="urlbar-screen-blocked"/>
+-              <image data-permission-id="persistent-storage" class="blocked-permission-icon persistent-storage-icon" role="button"
+-                    data-l10n-id="urlbar-persistent-storage-blocked"/>
+-              <image data-permission-id="popup" class="blocked-permission-icon popup-icon" role="button"
+-                    data-l10n-id="urlbar-popup-blocked2"/>
+-              <image data-permission-id="autoplay-media" class="blocked-permission-icon autoplay-media-icon" role="button"
+-                    data-l10n-id="urlbar-autoplay-media-blocked"/>
+-              <image data-permission-id="canvas" class="blocked-permission-icon canvas-icon" role="button"
+-                    data-l10n-id="urlbar-canvas-blocked"/>
+-              <image data-permission-id="midi" class="blocked-permission-icon midi-icon" role="button"
+-                    data-l10n-id="urlbar-midi-blocked"/>
+-              <image data-permission-id="serial" class="blocked-permission-icon serial-icon" role="button"
+-                    data-l10n-id="urlbar-serial-blocked"/>
+-              <image data-permission-id="install" class="blocked-permission-icon install-icon" role="button"
+-                    data-l10n-id="urlbar-install-blocked"/>
+-              <!-- A speaker icon for blocked speaker selection is not
+-                    shown because, without text, this may be interpreted as
+-                    active or blocked audio. -->
+-            </box>
+-          </box>
+-          <box id="notification-popup-box"
+-                class="anchor-root"
+-                hidden="true"
+-                align="center">
+-            <image id="default-notification-icon" class="notification-anchor-icon" role="button"
+-                    data-l10n-id="urlbar-default-notification-anchor"/>
+-            <image id="geo-notification-icon" class="notification-anchor-icon geo-icon" role="button"
+-                    data-l10n-id="urlbar-geolocation-notification-anchor"/>
+-            <image id="loopback-network-notification-icon" class="notification-anchor-icon loopback-network-icon" role="button"
+-                    data-l10n-id="urlbar-localhost-notification-anchor"/>
+-            <image id="local-network-notification-icon" class="notification-anchor-icon local-network-icon" role="button"
+-                    data-l10n-id="urlbar-local-network-notification-anchor"/>
+-            <image id="xr-notification-icon" class="notification-anchor-icon xr-icon" role="button"
+-                    data-l10n-id="urlbar-xr-notification-anchor"/>
+-            <image id="autoplay-media-notification-icon" class="notification-anchor-icon autoplay-media-icon" role="button"
+-                    data-l10n-id="urlbar-autoplay-notification-anchor"/>
+-            <image id="addons-notification-icon" class="notification-anchor-icon install-icon" role="button"
+-                    data-l10n-id="urlbar-addons-notification-anchor"/>
+-            <image id="canvas-notification-icon" class="notification-anchor-icon" role="button"
+-                    data-l10n-id="urlbar-canvas-notification-anchor"/>
+-            <image id="indexedDB-notification-icon" class="notification-anchor-icon indexedDB-icon" role="button"
+-                    data-l10n-id="urlbar-indexed-db-notification-anchor"/>
+-            <image id="web-notifications-notification-icon" class="notification-anchor-icon desktop-notification-icon" role="button"
+-                    data-l10n-id="urlbar-web-notification-anchor"/>
+-            <image id="webRTC-shareDevices-notification-icon" class="notification-anchor-icon camera-icon" role="button"
+-                    data-l10n-id="urlbar-web-rtc-share-devices-notification-anchor"/>
+-            <image id="webRTC-shareMicrophone-notification-icon" class="notification-anchor-icon microphone-icon" role="button"
+-                    data-l10n-id="urlbar-web-rtc-share-microphone-notification-anchor"/>
+-            <image id="webRTC-shareScreen-notification-icon" class="notification-anchor-icon screen-icon" role="button"
+-                    data-l10n-id="urlbar-web-rtc-share-screen-notification-anchor"/>
+-            <image id="webRTC-shareSpeaker-notification-icon" class="notification-anchor-icon speaker-icon" role="button"
+-                    data-l10n-id="urlbar-web-rtc-share-speaker-notification-anchor"/>
+-            <image id="servicesInstall-notification-icon" class="notification-anchor-icon service-icon" role="button"
+-                    data-l10n-id="urlbar-services-notification-anchor"/>
+-            <image id="eme-notification-icon" class="notification-anchor-icon drm-icon" role="button"
+-                    data-l10n-id="urlbar-eme-notification-anchor"/>
+-            <image id="persistent-storage-notification-icon" class="notification-anchor-icon persistent-storage-icon" role="button"
+-                    data-l10n-id="urlbar-persistent-storage-notification-anchor"/>
+-            <image id="midi-notification-icon" class="notification-anchor-icon midi-icon" role="button"
+-                    data-l10n-id="urlbar-midi-notification-anchor"/>
+-            <image id="serial-notification-icon" class="notification-anchor-icon serial-icon" role="button"
+-                    data-l10n-id="urlbar-serial-notification-anchor"/>
+-            <image id="webauthn-notification-icon" class="notification-anchor-icon" role="button"
+-                    data-l10n-id="urlbar-web-authn-anchor"/>
+-            <image id="identity-credential-notification-icon" class="notification-anchor-icon" role="button"
+-                  data-l10n-id="identity-credential-urlbar-anchor"/>
+-            <image id="storage-access-notification-icon" class="notification-anchor-icon storage-access-icon" role="button"
+-                    data-l10n-id="urlbar-storage-access-anchor"/>
+-          </box>
+-        </box>
+-
+         <!-- This is technically not site info but we use the site-info
+            slot anyway because it's in the right spot. -->
+         <box id="urlbar-label-box" align="center" urlbar-slot="site-info">
+diff --git a/browser/base/content/navigator-toolbox.js b/browser/base/content/navigator-toolbox.js
+index 6e0c63ef82..6f862e8f36 100644
+--- a/browser/base/content/navigator-toolbox.js
++++ b/browser/base/content/navigator-toolbox.js
+@@ -172,10 +172,6 @@ document.addEventListener(
+         #home-button,
+         #PlacesToolbar,
+         #BMB_bookmarksPopup,
+-        #trust-icon-container,
+-        #tracking-protection-icon-container,
+-        #identity-icon-box,
+-        #identity-permission-box,
+         #translations-button,
+         #split-view-button
+         `);
+@@ -234,28 +230,6 @@ document.addEventListener(
+           BookmarksEventHandler.onClick(event, element.parentNode._placesView);
+           break;
+ 
+-        case "trust-icon-container":
+-          gTrustPanelHandler.handleProtectionsButtonEvent(event);
+-          break;
+-
+-        case "tracking-protection-icon-container":
+-          gProtectionsHandler.handleProtectionsButtonEvent(event);
+-          break;
+-
+-        case "identity-icon-box":
+-          if (UrlbarPrefs.get("trustPanel.featureGate")) {
+-            gTrustPanelHandler.handleProtectionsButtonEvent(event);
+-            break;
+-          }
+-          gIdentityHandler.handleIdentityButtonEvent(event);
+-          PageProxyClickHandler(event);
+-          break;
+-
+-        case "identity-permission-box":
+-          gPermissionPanel.handleIdentityButtonEvent(event);
+-          PageProxyClickHandler(event);
+-          break;
+-
+         case "translations-button":
+           FullPageTranslationsPanel.open(event);
+           break;
+@@ -285,10 +259,6 @@ document.addEventListener(
+         #star-button-box,
+         #personal-toolbar-empty-description,
+         #home-button,
+-        #tracking-protection-icon-container,
+-        #trust-icon-container,
+-        #identity-icon-box,
+-        #identity-permission-box,
+         #translations-button,
+         #alltabs-button,
+         #pageActionButton,
+@@ -336,22 +306,6 @@ document.addEventListener(
+           }
+           break;
+ 
+-        case "tracking-protection-icon-container":
+-          gProtectionsHandler.handleProtectionsButtonEvent(event);
+-          break;
+-
+-        case "trust-icon-container":
+-          gTrustPanelHandler.handleProtectionsButtonEvent(event);
+-          break;
+-
+-        case "identity-icon-box":
+-          gIdentityHandler.handleIdentityButtonEvent(event);
+-          break;
+-
+-        case "identity-permission-box":
+-          gPermissionPanel.handleIdentityButtonEvent(event);
+-          break;
+-
+         case "translations-button":
+           FullPageTranslationsPanel.open(event);
+           break;
+@@ -413,26 +367,5 @@ document.addEventListener(
+       });
+     }
+-
+-    document
+-      .getElementById("identity-box")
+-      .addEventListener("dragstart", event => {
+-        gIdentityHandler.onDragStart(event);
+-      });
+-    document
+-      .getElementById("trust-icon-container")
+-      ?.addEventListener("dragstart", event => {
+-        gIdentityHandler.onDragStart(event);
+-      });
+-
+-    let trackingProtectionIconContainer = document.getElementById(
+-      "tracking-protection-icon-container"
+-    );
+-    trackingProtectionIconContainer.addEventListener("focus", () => {
+-      gProtectionsHandler.onTrackingProtectionIconHoveredOrFocused();
+-    });
+-    trackingProtectionIconContainer.addEventListener("mouseover", () => {
+-      gProtectionsHandler.onTrackingProtectionIconHoveredOrFocused();
+-    });
+   },
+   { once: true }
+ );
+diff --git a/browser/base/content/test/framebusting/browser.toml b/browser/base/content/test/framebusting/browser.toml
+index 6ce43c4794..c03caf8c96 100644
+--- a/browser/base/content/test/framebusting/browser.toml
++++ b/browser/base/content/test/framebusting/browser.toml
+@@ -5,8 +5,6 @@ support-files = [
+     "head.js",
+ ]
+ 
+-["browser_framebusting_identity.js"]
+-
+ ["browser_framebusting_navigation.js"]
+ 
+ ["browser_framebusting_notification.js"]
+diff --git a/browser/base/content/test/popupNotifications/browser.toml b/browser/base/content/test/popupNotifications/browser.toml
+index 3882164597..0cb2a33992 100644
+--- a/browser/base/content/test/popupNotifications/browser.toml
++++ b/browser/base/content/test/popupNotifications/browser.toml
+@@ -62,13 +62,6 @@ skip-if = [
+   "os == 'linux' && os_version == '24.04' && arch == 'x86_64' && display == 'x11' && debug",
+ ]
+ 
+-["browser_popupNotification_hide_after_trust_panel.js"]
+-skip-if = [
+-  "os == 'linux' && os_version == '22.04' && arch == 'x86_64' && display == 'wayland' && debug",
+-  "os == 'linux' && os_version == '24.04' && arch == 'x86_64' && display == 'x11' && asan",
+-  "os == 'linux' && os_version == '24.04' && arch == 'x86_64' && display == 'x11' && debug",
+-]
+-
+ ["browser_popupNotification_keyboard.js"]
+ skip-if = [
+   "os == 'linux' && os_version == '22.04' && arch == 'x86_64' && display == 'wayland' && debug",
+diff --git a/browser/base/content/test/popups/browser.toml b/browser/base/content/test/popups/browser.toml
+index fe386eec0a..4719f5ed8a 100644
+--- a/browser/base/content/test/popups/browser.toml
++++ b/browser/base/content/test/popups/browser.toml
+@@ -28,13 +28,6 @@ support-files = [
+   "popup_blocker_b.html",
+ ]
+ 
+-["browser_popup_blocker_identity_block.js"]
+-https_first_disabled = true
+-support-files = [
+-  "popup_blocker2.html",
+-  "popup_blocker_a.html",
+-]
+-
+ ["browser_popup_blocker_iframes.js"]
+ https_first_disabled = true
+ support-files = [
+diff --git a/browser/base/jar.mn b/browser/base/jar.mn
+index 222ea5772c..5ac1f0f4f6 100644
+--- a/browser/base/jar.mn
++++ b/browser/base/jar.mn
+@@ -41,14 +41,10 @@ browser.jar:
+         content/browser/browser-places.js                   (content/browser-places.js)
+         content/browser/browser-safebrowsing.js             (content/browser-safebrowsing.js)
+         content/browser/browser-sets.js                     (content/browser-sets.js)
+-        content/browser/browser-siteIdentity.js             (content/browser-siteIdentity.js)
+-        content/browser/browser-sitePermissionPanel.js      (content/browser-sitePermissionPanel.js)
+-        content/browser/browser-siteProtections.js          (content/browser-siteProtections.js)
+         content/browser/browser-sync.js                     (content/browser-sync.js)
+         content/browser/browser-customtitlebar.js           (content/browser-customtitlebar.js)
+         content/browser/browser-toolbarKeyNav.js            (content/browser-toolbarKeyNav.js)
+         content/browser/browser-thumbnails.js               (content/browser-thumbnails.js)
+-        content/browser/browser-trustPanel.js               (content/browser-trustPanel.js)
+         content/browser/browser-unified-extensions.js       (content/browser-unified-extensions.js)
+         content/browser/browser-graphics-utils.js           (content/browser-graphics-utils.js)
+         content/browser/browser-webrtc.js                   (content/browser-webrtc.js)
+diff --git a/browser/base/moz.build b/browser/base/moz.build
+index f843e34326..a2e96dd8c9 100644
+--- a/browser/base/moz.build
++++ b/browser/base/moz.build
+@@ -44,11 +44,9 @@ BROWSER_CHROME_MANIFESTS += [
+     "content/test/plugins/browser.toml",
+     "content/test/popupNotifications/browser.toml",
+     "content/test/popups/browser.toml",
+-    "content/test/protectionsUI/browser.toml",
+     "content/test/referrer/browser.toml",
+     "content/test/sanitize/browser.toml",
+     "content/test/scroll-to-text-fragment/browser.toml",
+-    "content/test/siteIdentity/browser.toml",
+     "content/test/startup/browser.toml",
+     "content/test/static/browser.toml",
+     "content/test/sync/browser.toml",
+diff --git a/browser/components/BrowserComponents.manifest b/browser/components/BrowserComponents.manifest
+index 3aba296c22..1c83b08c1d 100644
+--- a/browser/components/BrowserComponents.manifest
++++ b/browser/components/BrowserComponents.manifest
+@@ -53,8 +53,6 @@ category browser-window-delayed-startup resource:///modules/HomePage.sys.mjs Hom
+ category browser-window-delayed-startup moz-src:///browser/components/search/SearchUIUtils.sys.mjs SearchUIUtils.init
+ 
+ category browser-window-location-change chrome://browser/content/browser-places.js BookmarkingUI.onLocationChange
+-category browser-window-location-change chrome://browser/content/browser-sitePermissionPanel.js gPermissionPanel.onLocationChange
+-category browser-window-location-change chrome://browser/content/browser-siteProtections.js gProtectionsHandler.onLocationChange
+ category browser-window-location-change chrome://browser/content/browser-pageActions.js BrowserPageActions.onLocationChange
+ category browser-window-location-change moz-src:///browser/components/urlbar/ActionsProviderContextualSearch.sys.mjs ActionsProviderContextualSearch.onLocationChange
+ category browser-window-location-change resource:///actors/AboutReaderParent.sys.mjs AboutReaderParent.onLocationChange
+diff --git a/browser/components/extensions/test/browser/browser.toml b/browser/components/extensions/test/browser/browser.toml
+index 8d432966f5..040bbfda91 100644
+--- a/browser/components/extensions/test/browser/browser.toml
++++ b/browser/components/extensions/test/browser/browser.toml
+@@ -77,8 +77,6 @@ tags = "bleedover"
+ ["browser_ext_nontab_process_switch.js"]
+ https_first_disabled = true
+ 
+-["browser_ext_persistent_storage_permission_indication.js"]
+-
+ ["browser_ext_reload_manifest_cache.js"]
+ 
+ ["browser_ext_request_permissions.js"]
+diff --git a/browser/components/moz.build b/browser/components/moz.build
+index 6c489a74c7..a22c4abc26 100644
+--- a/browser/components/moz.build
++++ b/browser/components/moz.build
+@@ -20,15 +20,11 @@ with Files("tests/unit/test_distribution.js"):
+ with Files("safebrowsing/**"):
+     BUG_COMPONENT = ("Toolkit", "Safe Browsing")
+ 
+-with Files("controlcenter/**"):
+-    BUG_COMPONENT = ("Firefox", "General")
+-
+ 
+ DIRS += [
+     "about",
+     "contentanalysis",
+     "contextualidentity",
+-    "controlcenter",
+     "customizableui",
+     "customkeys",
+     "downloads",
+diff --git a/browser/components/preferences/config/privacy.mjs b/browser/components/preferences/config/privacy.mjs
+index 91eaca78ab..222e3cf829 100644
+--- a/browser/components/preferences/config/privacy.mjs
++++ b/browser/components/preferences/config/privacy.mjs
+@@ -342,11 +342,6 @@ Preferences.addAll([
+   // Tracker list
+   { id: "urlclassifier.trackingTable", type: "string" },
+ 
+-  // Trust Panel
+-  { id: "browser.urlbar.trustPanel.breachAlerts", type: "bool" },
+-  { id: "browser.urlbar.trustPanel.featureGate", type: "bool" },
+-  { id: "browser.urlbar.trustPanel.breachAlerts.featureGate", type: "bool" },
+-
+   // Button prefs
+   { id: "pref.privacy.disable_button.cookie_exceptions", type: "bool" },
+   {
+@@ -1357,36 +1352,6 @@ SettingGroupManager.registerGroups({
+       },
+     ],
+   },
+-  privacyPanel: {
+-    iconSrc: "chrome://devtools/skin/images/globe.svg",
+-    l10nId: "privacy-panel-settings-header",
+-    headingLevel: 2,
+-    supportPage: "breach-alerts-privacy-panel",
+-    items: [
+-      {
+-        id: "trustPanelBreachAlertsMain",
+-        l10nId: "privacy-panel-breach-alerts",
+-      },
+-    ],
+-  },
+-});
+-
+-Preferences.addSetting({
+-  id: "trustPanelFeatureGate",
+-  pref: "browser.urlbar.trustPanel.featureGate",
+-});
+-
+-Preferences.addSetting({
+-  id: "trustPanelBreachAlertsFeatureGate",
+-  pref: "browser.urlbar.trustPanel.breachAlerts.featureGate",
+-});
+-
+-Preferences.addSetting({
+-  id: "trustPanelBreachAlertsMain",
+-  pref: "browser.urlbar.trustPanel.breachAlerts",
+-  deps: ["trustPanelFeatureGate", "trustPanelBreachAlertsFeatureGate"],
+-  visible: ({ trustPanelFeatureGate, trustPanelBreachAlertsFeatureGate }) =>
+-    trustPanelFeatureGate.value && trustPanelBreachAlertsFeatureGate.value,
+ });
+ 
+ /**
+diff --git a/browser/components/sidebar/browser-sidebar.js b/browser/components/sidebar/browser-sidebar.js
+index ccdc5f7d07..d5e37c781d 100644
+--- a/browser/components/sidebar/browser-sidebar.js
++++ b/browser/components/sidebar/browser-sidebar.js
+@@ -2080,15 +2080,6 @@ var SidebarController = {
+               // Now that the currentId is updated, fire a show event.
+               this._fireShowEvent();
+               this._recordBrowserSize();
+-
+-              const sidebar = this.sidebars.get(commandID);
+-              // Initialize sidebar permissions UI
+-              if (sidebar?.permissions) {
+-                if (!this._permissions) {
+-                  this._permissions = new this.SidebarPermissions(window);
+-                }
+-                this._permissions.init(this.browser);
+-              }
+             }, 0);
+           },
+           { capture: true, once: true }
+@@ -2521,8 +2512,6 @@ ChromeUtils.defineESModuleGetters(SidebarController, {
+   SidebarManager:
+     "moz-src:///browser/components/sidebar/SidebarManager.sys.mjs",
+   SidebarState: "moz-src:///browser/components/sidebar/SidebarState.sys.mjs",
+-  SidebarPermissions:
+-    "chrome://browser/content/sidebar/sidebar-permissions.mjs",
+ });
+ 
+ // Add getters related to the position here, since we will want them
+diff --git a/browser/components/sidebar/jar.mn b/browser/components/sidebar/jar.mn
+index 12aa101a75..b028a452ca 100644
+--- a/browser/components/sidebar/jar.mn
++++ b/browser/components/sidebar/jar.mn
+@@ -22,8 +22,6 @@ browser.jar:
+     content/browser/sidebar/sidebar-page.mjs
+     content/browser/sidebar/sidebar-panel-header.css
+     content/browser/sidebar/sidebar-panel-header.mjs
+-    content/browser/sidebar/sidebar-permissions.mjs
+-    content/browser/sidebar/sidebar-permissions-ui.mjs
+     content/browser/sidebar/sidebar-pins-promo.css
+     content/browser/sidebar/sidebar-pins-promo.mjs
+     content/browser/sidebar/sidebar-tab-list.css
+diff --git a/browser/components/sidebar/sidebar.css b/browser/components/sidebar/sidebar.css
+index e1efc094ed..f0c1c63668 100644
+--- a/browser/components/sidebar/sidebar.css
++++ b/browser/components/sidebar/sidebar.css
+@@ -5,7 +5,6 @@
+ @import url("chrome://global/skin/global.css");
+ @import url("chrome://browser/skin/browser-colors.css");
+ @import url("chrome://browser/skin/notification-icons.css");
+-@import url("chrome://browser/skin/identity-block/identity-block.css");
+ 
+ :root {
+   --sidebar-box-border-color: light-dark(color-mix(in srgb, currentColor 10%, transparent), var(--border-color-deemphasized));
+@@ -126,66 +125,3 @@ fxview-empty-state {
+ moz-input-search {
+   width: 100%;
+ }
+-
+-#permissions-indicator {
+-  margin-inline: var(--space-xsmall);
+-
+-  .identity-box-button,
+-  #notification-popup-box {
+-    fill: currentColor;
+-    fill-opacity: var(--urlbar-icon-fill-opacity);
+-    border-radius: var(--border-radius-small);
+-
+-    &:hover:active,
+-    &[open] {
+-      background-color: var(--button-background-color-ghost-hover);
+-      color: var(--button-text-color-ghost-hover);
+-    }
+-  }
+-
+-  .identity-box-button,
+-  .notification-anchor-icon {
+-    padding: var(--space-small);
+-  }
+-
+-  .identity-box-button {
+-    display: none;
+-
+-    &.showing {
+-      display: flex;
+-    }
+-
+-    #permission-sharing {
+-      .sharing-icon {
+-        margin-inline-start: 0;
+-      }
+-    }
+-  }
+-
+-  .blocked-permission-icon {
+-    margin-inline-start: 0;
+-  }
+-
+-  .blocked-permission-icon:not([showing]) {
+-    display: none;
+-  }
+-
+-  #notification-popup-box {
+-    width: 0;
+-    height: 0;
+-    overflow: hidden;
+-
+-    .notification-anchor-icon {
+-      display: none;
+-    }
+-
+-    &.showing {
+-      width: 32px;
+-      height: 32px;
+-      overflow: visible;
+-    }
+-    .notification-anchor-icon {
+-      display: block;
+-    }
+-  }
+-}
+diff --git a/browser/components/tabbrowser/content/tabbrowser.js b/browser/components/tabbrowser/content/tabbrowser.js
+index 3b5c14235a..019a29b226 100644
+--- a/browser/components/tabbrowser/content/tabbrowser.js
++++ b/browser/components/tabbrowser/content/tabbrowser.js
+@@ -795,8 +795,6 @@
+         // Also reset DOS mitigations for the basic auth prompt on reload.
+         delete tab.linkedBrowser.authPromptAbuseCounter;
+       }
+-      gIdentityHandler.hidePopup();
+-      gPermissionPanel.hidePopup();
+ 
+       if (document.hasValidTransientUserGestureActivation) {
+         reloadFlags |= Ci.nsIWebNavigation.LOAD_FLAGS_USER_ACTIVATION;
+@@ -1725,8 +1723,6 @@
+         }
+       }
+ 
+-      gPermissionPanel.updateSharingIndicator();
+-
+       // Enable touch events to start a native dragging
+       // session to allow the user to easily drag the selected tab.
+       // This is currently only supported on Windows.
+@@ -1941,9 +1937,6 @@
+         : {};
+       tab.removeAttribute("sharing");
+       this._tabAttrModified(tab, ["sharing"]);
+-      if (aBrowser == this.selectedBrowser) {
+-        gPermissionPanel.updateSharingIndicator();
+-      }
+     }
+ 
+     updateBrowserSharing(aBrowser, aState) {
+@@ -1967,12 +1960,11 @@
+         } else {
+           tab.removeAttribute("sharing");
+         }
+-        this._tabAttrModified(tab, ["sharing"]);
+-      }
+-
+-      if (aBrowser == this.selectedBrowser) {
+-        gPermissionPanel.updateSharingIndicator();
+       }
++      // Sval: every change of what the tab uses, location, a VR headset and
++      // a serial port among them, is announced on the tab, where the site
++      // controls hear it.
++      this._tabAttrModified(tab, ["sharing"]);
+     }
+ 
+     getTabSharingState(aTab) {
+@@ -6481,8 +6473,6 @@
+       SitePermissions.clearTemporaryBlockPermissions(browser);
+       // Also reset DOS mitigations for the basic auth prompt on reload.
+       delete browser.authPromptAbuseCounter;
+-      gIdentityHandler.hidePopup();
+-      gPermissionPanel.hidePopup();
+       browser.reload();
+     }
+ 
+diff --git a/browser/components/urlbar/UrlbarPrefs.sys.mjs b/browser/components/urlbar/UrlbarPrefs.sys.mjs
+index 9c0923103f..c9be8c7dac 100644
+--- a/browser/components/urlbar/UrlbarPrefs.sys.mjs
++++ b/browser/components/urlbar/UrlbarPrefs.sys.mjs
+@@ -637,16 +637,6 @@ const PREF_URLBAR_DEFAULTS = /** @type {PreferenceDefinition[]} */ ([
+   // Remove redundant portions from URLs.
+   ["trimURLs", true],
+ 
+-  // Enable the updated design combining the privacy and shield icon
+-  // and panels in the Urlbar.
+-  ["trustPanel.featureGate", false],
+-
+-  // Enable the banner warning the user of breached websites in the trust panel:
+-  ["trustPanel.breachAlerts", false],
+-
+-  // Feature gate to show/hide the breach alerts setting in Preferences:
+-  ["trustPanel.breachAlerts.featureGate", false],
+-
+   // Whether unit conversion is enabled.
+   ["unitConversion.enabled", false],
+ 
+diff --git a/browser/components/urlbar/content/UrlbarInput.mjs b/browser/components/urlbar/content/UrlbarInput.mjs
+index a7e4171b8a..c0ffd89edd 100644
+--- a/browser/components/urlbar/content/UrlbarInput.mjs
++++ b/browser/components/urlbar/content/UrlbarInput.mjs
+@@ -296,7 +296,6 @@ ${
+ 
+     // Slotted elements only used by the addressbar.
+     // Will be null for searchbar and others.
+-    this._identityBox = this.querySelector(".identity-box");
+     this._revertButton = this.querySelector(".urlbar-revert-button");
+     // Pre scotch bonnet search mode indicator (addressbar only).
+     this._searchModeIndicator = this.querySelector(
+@@ -3062,7 +3061,6 @@ ${
+ 
+     this.setAttribute("pageproxystate", state);
+     this._inputContainer.setAttribute("pageproxystate", state);
+-    this._identityBox?.setAttribute("pageproxystate", state);
+     this.setUnifiedSearchButtonAvailability(
+       forceUnifiedSearchButtonAvailable || state == "invalid"
+     );
+diff --git a/browser/components/urlbar/tests/browser/browser.toml b/browser/components/urlbar/tests/browser/browser.toml
+index 40fe109233..6a279384a7 100644
+--- a/browser/components/urlbar/tests/browser/browser.toml
++++ b/browser/components/urlbar/tests/browser/browser.toml
+@@ -496,24 +496,6 @@ https_first_disabled = true
+ 
+ ["browser_top_sites_switchtab.js"]
+ 
+-["browser_trust_panel.js"]
+-https_first_disabled = true
+-support-files = ["!/browser/base/content/test/protectionsUI/trackingPage.html"]
+-
+-["browser_trust_panel_cert_exception.js"]
+-
+-["browser_trust_panel_focus.js"]
+-
+-["browser_trust_panel_icon.js"]
+-https_first_disabled = true
+-support-files = ["!/browser/base/content/test/protectionsUI/trackingPage.html"]
+-
+-["browser_trust_panel_pages.js"]
+-https_first_disabled = true
+-
+-["browser_trust_panel_security_view.js"]
+-https_first_disabled = true
+-
+ ["browser_typed_value.js"]
+ 
+ ["browser_unitConversion.js"]
+diff --git a/browser/locales/en-US/browser/browser.ftl b/browser/locales/en-US/browser/browser.ftl
+index 57cb579c92..bccd1092ac 100644
+--- a/browser/locales/en-US/browser/browser.ftl
++++ b/browser/locales/en-US/browser/browser.ftl
+@@ -135,36 +135,6 @@ urlbar-search-mode-history = History
+ 
+ ##
+ 
+-urlbar-geolocation-blocked =
+-    .tooltiptext = You have blocked location information for this website.
+-urlbar-localhost-blocked =
+-    .tooltiptext = You have blocked local device connections for this website.
+-urlbar-local-network-blocked =
+-    .tooltiptext = You have blocked local network connections for this website.
+-urlbar-xr-blocked =
+-    .tooltiptext = You have blocked virtual reality device access for this website.
+-urlbar-web-notifications-blocked =
+-    .tooltiptext = You have blocked notifications for this website.
+-urlbar-camera-blocked =
+-    .tooltiptext = You have blocked your camera for this website.
+-urlbar-microphone-blocked =
+-    .tooltiptext = You have blocked your microphone for this website.
+-urlbar-screen-blocked =
+-    .tooltiptext = You have blocked this website from sharing your screen.
+-urlbar-persistent-storage-blocked =
+-    .tooltiptext = You have blocked persistent storage for this website.
+-urlbar-popup-blocked2 =
+-    .tooltiptext = You have blocked pop-ups and third-party redirects for this website.
+-urlbar-autoplay-media-blocked =
+-    .tooltiptext = You have blocked autoplay media with sound for this website.
+-urlbar-canvas-blocked =
+-    .tooltiptext = You have blocked canvas data extraction for this website.
+-urlbar-midi-blocked =
+-    .tooltiptext = You have blocked MIDI access for this website.
+-urlbar-serial-blocked =
+-    .tooltiptext = You have blocked serial port access for this website.
+-urlbar-install-blocked =
+-    .tooltiptext = You have blocked add-on installation for this website.
+ 
+ # Variables
+ #   $shortcut (String) - A keyboard shortcut for the edit bookmark command.
+@@ -385,70 +355,6 @@ bookmark-panel-save-button =
+ bookmark-panel =
+     .style = min-width: 23em
+ 
+-## Identity Panel
+-
+-# Variables
+-#  $host (String): the hostname of the site that is being displayed.
+-identity-site-information = Site information for { $host }
+-# Variables
+-#  $host (String): the hostname of the site that is being displayed.
+-identity-header-security-with-host =
+-    .title = Connection security for { $host }
+-identity-connection-not-secure = Connection not secure
+-identity-connection-secure = Connection secure
+-identity-connection-failure = Connection failure
+-identity-connection-internal = This is a secure { -brand-short-name } page.
+-identity-connection-file = This page is stored on your computer.
+-identity-connection-associated = This page is loaded from another page.
+-identity-extension-page = This page is loaded from an extension.
+-identity-active-blocked = { -brand-short-name } has blocked parts of this page that are not secure.
+-identity-custom-root = Connection verified by a certificate issuer that is not recognized by Mozilla.
+-identity-passive-loaded = Parts of this page are not secure (such as images).
+-identity-active-loaded = You have disabled protection on this page.
+-identity-weak-encryption = This page uses weak encryption.
+-
+-identity-https-only-connection-upgraded = (upgraded to HTTPS)
+-identity-https-only-label2 = Automatically upgrade this site to a secure connection
+-identity-https-only-dropdown-on =
+-    .label = On
+-identity-https-only-dropdown-off =
+-    .label = Off
+-identity-https-only-dropdown-off-temporarily =
+-    .label = Off temporarily
+-identity-https-only-info-turn-on3 = Turn on HTTPS upgrades for this site if you want { -brand-short-name } to upgrade the connection when possible.
+-identity-https-only-info-turn-off3 = If the page seems broken, you may want to turn off HTTPS upgrades for this site to reload using insecure HTTP.
+-identity-https-only-info-no-upgrade = Unable to upgrade connection from HTTP.
+-
+-identity-permissions-storage-access-header = Cross-site cookies
+-identity-permissions-storage-access-hint = These parties can use cross-site cookies and site data while you are on this site.
+-identity-permissions-storage-access-learn-more = Learn more
+-
+-identity-permissions-reload-hint = You may need to reload the page for changes to apply.
+-identity-clear-site-data =
+-    .label = Clear cookies and site data…
+-identity-connection-not-secure-security-view = You are not securely connected to this site.
+-identity-connection-verified = You are securely connected to this site.
+-identity-ev-owner-label = Certificate issued to:
+-identity-verifier-label = Verified by:
+-# "qualified" here refers to the qualified website authentication certificate presented by the site.
+-identity-etsi = Qualified as specified in Regulation (EU) 2024/1183.
+-identity-description-custom-root2 = Mozilla does not recognize this certificate issuer. It may have been added from your operating system or by an administrator.
+-identity-cert-exception-overridden = You have added a security exception for this site.
+-identity-remove-cert-exception =
+-    .label = Remove Exception
+-    .accesskey = R
+-identity-description-insecure = Your connection to this site is not private. Information you submit could be viewed by others (like passwords, messages, credit cards, etc.).
+-identity-description-weak-cipher-intro = Your connection to this website uses weak encryption and is not private.
+-identity-description-weak-cipher-risk = Other people can view your information or modify the website’s behavior.
+-identity-description-active-blocked2 = { -brand-short-name } has blocked parts of this page that are not secure.
+-identity-description-passive-loaded = Your connection is not private and information you share with the site could be viewed by others.
+-identity-description-passive-loaded-insecure2 = This website contains content that is not secure (such as images).
+-identity-description-passive-loaded-mixed2 = Although { -brand-short-name } has blocked some content, there is still content on the page that is not secure (such as images).
+-identity-description-active-loaded = This website contains content that is not secure (such as scripts) and your connection to it is not private.
+-identity-description-active-loaded-insecure = Information you share with this site could be viewed by others (like passwords, messages, credit cards, etc.).
+-identity-more-info-link-text =
+-    .label = More information
+-
+ ## Window controls
+ 
+ browser-window-minimize-button =
+@@ -559,8 +465,6 @@ urlbar-placeholder-with-name =
+ #    Example: "DevTools", "Marionette", "RemoteAgent".
+ urlbar-remote-control-notification-anchor2 =
+   .tooltiptext = Browser is under remote control (reason: { $component })
+-urlbar-permissions-granted =
+-  .tooltiptext = You have granted this website additional permissions.
+ urlbar-switch-to-tab =
+   .value = Switch to tab:
+ 
+@@ -1420,150 +1324,13 @@ onboarding-aw-finish-setup-button =
+ 
+ onboarding-checklist-button-label = Finish setup
+ 
+-## The urlbar trust icon & panel
++## The urlbar trust icon
+ 
+-# LOCALIZATION NOTE (trustpanel-urlbar-notsecure-label):
++# LOCALIZATION NOTE (urlbar-trust-icon-notsecure-label):
+ # Keep this string as short as possible, this is displayed in the URL bar
+ # use a synonym for "safe" or "private" if "secure" is too long.
+ urlbar-trust-icon-notsecure-label = Not Secure
+ 
+-trustpanel-etp-label-enabled = Enhanced Tracking Protection is on
+-trustpanel-etp-label-disabled = Enhanced Tracking Protection is off
+-
+-# Variables
+-#  $host (String): the hostname of the site that is being displayed.
+-trustpanel-etp-toggle-on =
+-  .aria-label = Enhanced Tracking Protection: On for { $host }
+-# Variables
+-#  $host (String): the hostname of the site that is being displayed.
+-trustpanel-etp-toggle-off =
+-  .aria-label = Enhanced Tracking Protection: Off for { $host }
+-
+-trustpanel-etp-description-enabled = If something looks broken on this site, try turning off protections.
+-trustpanel-etp-description-disabled = { -brand-product-name } thinks companies should follow you less. We block as many trackers as we can when you turn on protections.
+-
+-trustpanel-connection-label-secure = Connection secure
+-trustpanel-connection-label-insecure = Connection not secure
+-
+-trustpanel-header-enabled = { -brand-product-name } is on guard
+-trustpanel-description-enabled2 = You’re protected. If we spot something, we’ll let you know.
+-trustpanel-header-enabled-insecure = Be careful on this site
+-trustpanel-description-enabled-insecure = { -brand-product-name } noticed something suspicious.
+-
+-trustpanel-header-disabled = You turned off protections
+-trustpanel-description-disabled = { -brand-product-name } is off-duty. We suggest turning protections back on.
+-
+-trustpanel-clear-cookies-button = Clear cookies and site data
+-trustpanel-privacy-link = Privacy Settings
+-
+-# Variables
+-#  $host (String): the hostname of the site that is being displayed.
+-trustpanel-clear-cookies-header =
+-    .title = Clear cookies and site data for { $host }
+-
+-trustpanel-clear-cookies-description = Removing cookies and site data might log you out of websites and clear shopping carts.
+-
+-trustpanel-clear-cookies-subview-button-clear = Clear
+-trustpanel-clear-cookies-subview-button-cancel = Cancel
+-
+-# Variables
+-#  $host (String): the hostname of the site that is being displayed.
+-trustpanel-site-information-header =
+-    .title = Connection protections for { $host }
+-
+-trustpanel-siteinformation-morelink = More site information
+-
+-trustpanel-blocker-see-all = See All
+-
+-# Variables
+-#  $host (String): the hostname of the site that is being displayed.
+-trustpanel-blocker-header =
+-    .title = Tracking protections for { $host }
+-
+-## Variables
+-##  $count (String): the number of trackers blocked.
+-
+-trustpanel-blocker-section-header2 = { $count ->
+-  [one] <span data-l10n-name="count">{ $count }</span> Tracker blocked on this site
+-  *[other] <span data-l10n-name="count">{ $count }</span> Trackers blocked on this site
+-}
+-trustpanel-blocker-description = { -brand-product-name } thinks companies should follow you less. So we block as many as we can.
+-trustpanel-blocked-header = { -brand-product-name } blocked these things for you:
+-trustpanel-tracking-header = { -brand-product-name } allowed these things so sites don’t break:
+-trustpanel-tracking-description = Without trackers, some buttons, forms, and login fields might not work.
+-trustpanel-insecure-section-header = Your connection isn’t secure
+-trustpanel-insecure-description = The data you’re sending to this site isn’t encrypted. It could be viewed, stolen, or altered.
+-
+-trustpanel-list-label-tracking-cookies = { $count ->
+-  [one] { $count } Cross-site tracking cookie
+-  *[other] { $count } Cross-site tracking cookies
+-}
+-trustpanel-list-label-tracking-content = Tracking content
+-trustpanel-list-label-fingerprinter =  { $count ->
+-  [one] { $count } Fingerprinters
+-  *[other] { $count } Fingerprinters
+-}
+-trustpanel-list-label-social-tracking = { $count ->
+-  [one] { $count } Social media tracker
+-  *[other] { $count } Social media trackers
+-}
+-trustpanel-list-label-cryptominer = { $count ->
+-  [one] { $count } Cryptominer
+-  *[other] { $count } Cryptominers
+-}
+-trustpanel-social-tracking-blocking-tab-header = { $count ->
+-  [one] { -brand-product-name } blocked { $count } social media tracker
+-  *[other] { -brand-product-name } blocked { $count } social media trackers
+-}
+-trustpanel-social-tracking-not-blocking-tab-header = { $count ->
+-  [one] { -brand-product-name } allowed { $count } social media tracker
+-  *[other] { -brand-product-name } allowed { $count } social media trackers
+-}
+-
+-trustpanel-tracking-cookies-blocking-tab-header = { $count ->
+-  [one] { -brand-product-name } blocked { $count } cross-site tracking cookie
+-  *[other] { -brand-product-name } blocked { $count } cross-site tracking cookies
+-}
+-trustpanel-tracking-cookies-not-blocking-tab-header = { $count ->
+-  [one] { -brand-product-name } allowed { $count } cross-site tracking cookie
+-  *[other] { -brand-product-name } allowed { $count } cross-site tracking cookies
+-}
+-
+-trustpanel-tracking-content-blocking-tab-header = { $count ->
+-  [one] { -brand-product-name } blocked { $count } tracker
+-  *[other] { -brand-product-name } blocked { $count } trackers
+-}
+-trustpanel-tracking-content-not-blocking-tab-header = { $count ->
+-  [one] { -brand-product-name } allowed { $count } tracker
+-  *[other] { -brand-product-name } allowed { $count } trackers
+-}
+-trustpanel-tracking-content-tab-list-header = These sites are trying to track you:
+-
+-trustpanel-fingerprinter-blocking-tab-header = { $count ->
+-  [one] { -brand-product-name } blocked { $count } fingerprinter
+-  *[other] { -brand-product-name } blocked { $count } fingerprinters
+-}
+-trustpanel-fingerprinter-not-blocking-tab-header = { $count ->
+-  [one] { -brand-product-name } allowed { $count } fingerprinter
+-  *[other] { -brand-product-name } allowed { $count } fingerprinters
+-}
+-trustpanel-fingerprinter-list-header = These sites are trying to fingerprint you:
+-
+-trustpanel-cryptominer-blocking-tab-header = { $count ->
+-  [one] { -brand-product-name } blocked { $count } cryptominer
+-  *[other] { -brand-product-name } blocked { $count } cryptominers
+-}
+-trustpanel-cryptominer-not-blocking-tab-header = { $count ->
+-  [one] { -brand-product-name } allowed { $count } cryptominer
+-  *[other] { -brand-product-name } allowed { $count } cryptominers
+-}
+-trustpanel-cryptominer-tab-list-header = These sites are trying to cryptomine:
+-# "account on this site" refers to the (breached) site the user is currently visiting, not a Mozilla Monitor account.
+-trustpanel-breachalerts-anonymous-breached-header = Have an account on this site?
+-trustpanel-breachalerts-anonymous-breached-description = { -brand-product-name } found that this site had a data breach in the last 12 months. Find out if you were affected.
+-trustpanel-breachalerts-anonymous-breached-button-dismiss = Dismiss
+-trustpanel-breachalerts-anonymous-breached-button-check-monitor = Start free scan
+-
+ ## Reduced Protection Infobar ("ReducedProtectionNotification.sys.mjs")
+ 
+ # "temporarily lower your tracking protection" refers to temporarily decreasing the amount of tracking protection.
+diff --git a/browser/locales/en-US/browser/preferences/preferences.ftl b/browser/locales/en-US/browser/preferences/preferences.ftl
+index eefcfb4d23..24792214b0 100644
+--- a/browser/locales/en-US/browser/preferences/preferences.ftl
++++ b/browser/locales/en-US/browser/preferences/preferences.ftl
+@@ -886,17 +886,6 @@ sync-device-name-header-2 =
+ sync-connect-another-device-2 =
+     .label = Connect another device
+ 
+-## Privacy Panel Settings
+-
+-privacy-panel-settings-header =
+-    .label = Privacy panel settings
+-    .description = Get help protecting your info online in { -brand-short-name }.
+-# By “breach message” we mean the UI messaging shown when Firefox detects that a
+-# site the user has interacted with has been involved in a known data breach
+-privacy-panel-breach-alerts =
+-    .label = Show breach messages
+-    .accesskey = s
+-
+ ## Privacy Section - History
+ 
+ history-group =
+diff --git a/browser/locales/en-US/chrome/browser/browser.properties b/browser/locales/en-US/chrome/browser/browser.properties
+index 49f3098b3c..b043b31949 100644
+--- a/browser/locales/en-US/chrome/browser/browser.properties
++++ b/browser/locales/en-US/chrome/browser/browser.properties
+@@ -119,22 +119,6 @@ canvas.allow2=Allow
+ canvas.allow2.accesskey=A
+ canvas.remember2=Remember this decision
+ 
+-# LOCALIZATION NOTE (identity.identified.verifier, identity.identified.state_and_country, identity.ev.contentOwner2):
+-# %S is the hostname of the site that is being displayed.
+-identity.identified.verifier=Verified by: %S
+-identity.identified.verified_by_you=You have added a security exception for this site.
+-identity.identified.state_and_country=%S, %S
+-identity.ev.contentOwner2=Certificate issued to: %S
+-
+-# LOCALIZATION NOTE (identity.notSecure.label):
+-# Keep this string as short as possible, this is displayed in the URL bar
+-# use a synonym for "safe" or "private" if "secure" is too long.
+-identity.notSecure.label=Not Secure
+-identity.notSecure.tooltip=Connection is not secure
+-
+-identity.extension.label=Extension (%S)
+-identity.extension.tooltip=Loaded by extension: %S
+-
+ # Application menu
+ 
+ # LOCALIZATION NOTE(zoomReduce-button.tooltip): %S is the keyboard shortcut.
+diff --git a/browser/modules/PopupAndRedirectBlockerObserver.sys.mjs b/browser/modules/PopupAndRedirectBlockerObserver.sys.mjs
+index b82d0cbd94..46b27339aa 100644
+--- a/browser/modules/PopupAndRedirectBlockerObserver.sys.mjs
++++ b/browser/modules/PopupAndRedirectBlockerObserver.sys.mjs
+@@ -41,13 +41,11 @@ export var PopupAndRedirectBlockerObserver = {
+    */
+   onDOMUpdateBlockedPopupsAndRedirect(aEvent) {
+     const window = aEvent.originalTarget.documentGlobal;
+-    const { gBrowser, gPermissionPanel } = window;
++    const { gBrowser } = window;
+     if (aEvent.originalTarget != gBrowser.selectedBrowser) {
+       return;
+     }
+ 
+-    gPermissionPanel.refreshPermissionIcons();
+-
+     const popupCount =
+       gBrowser.selectedBrowser.popupAndRedirectBlocker.getBlockedPopupCount();
+     const isRedirectBlocked =
+diff --git a/browser/modules/test/browser/browser.toml b/browser/modules/test/browser/browser.toml
+index 3a2567caf8..433fb56c83 100644
+--- a/browser/modules/test/browser/browser.toml
++++ b/browser/modules/test/browser/browser.toml
+@@ -32,9 +32,6 @@ run-if = [
+ 
+ ["browser_ProcessHangNotifications.js"]
+ 
+-["browser_ReducedProtectionNotification.js"]
+-https_first_disabled = true
+-
+ ["browser_ReducedProtectionNotification_permanentPB.js"]
+ 
+ ["browser_SitePermissions.js"]
+diff --git a/browser/themes/shared/browser-shared.css b/browser/themes/shared/browser-shared.css
+index 98f879c738..225da6cbc3 100644
+--- a/browser/themes/shared/browser-shared.css
++++ b/browser/themes/shared/browser-shared.css
+@@ -20,7 +20,6 @@
+ @import url("chrome://browser/skin/urlbar/tokens.css");
+ @import url("chrome://browser/skin/urlbar/variables.css");
+ @import url("chrome://browser/skin/urlbar-searchbar.css");
+-@import url("chrome://browser/skin/identity-block/identity-block.css");
+ @import url("chrome://browser/skin/notification-icons.css");
+ @import url("chrome://browser/skin/addon-notification.css");
+ @import url("chrome://browser/skin/identity-credential-notification.css");
+diff --git a/browser/themes/shared/jar.inc.mn b/browser/themes/shared/jar.inc.mn
+index c56643c767..a0887e28e3 100644
+--- a/browser/themes/shared/jar.inc.mn
++++ b/browser/themes/shared/jar.inc.mn
+@@ -43,10 +43,6 @@
+   skin/classic/browser/addons/extensions-panel-empty-illustration.svg (../shared/addons/extensions-panel-empty-illustration.svg)
+   skin/classic/browser/addons/unified-extensions.css           (../shared/addons/unified-extensions.css)
+   skin/classic/browser/controlcenter/3rdpartycookies.svg       (../shared/controlcenter/3rdpartycookies.svg)
+-  skin/classic/browser/controlcenter/cryptominers.svg          (../shared/controlcenter/cryptominers.svg)
+-  skin/classic/browser/controlcenter/mcb-disabled.svg          (../shared/controlcenter/mcb-disabled.svg)
+-  skin/classic/browser/controlcenter/etp-milestone.svg         (../shared/controlcenter/etp-milestone.svg)
+-  skin/classic/browser/controlcenter/panel.css                 (../shared/controlcenter/panel.css)
+   skin/classic/browser/controlcenter/tracking-protection.svg   (../shared/controlcenter/tracking-protection.svg)
+   skin/classic/browser/controlcenter/hero-message-background.svg   (../shared/controlcenter/hero-message-background.svg)
+   skin/classic/browser/customizableui/panelUI-shared.css       (../shared/customizableui/panelUI-shared.css)
+@@ -68,8 +64,6 @@
+   skin/classic/browser/downloads/notification-start-animation.svg        (../shared/downloads/notification-start-animation.svg)
+   skin/classic/browser/downloads/progressmeter.css             (../shared/downloads/progressmeter.css)
+   skin/classic/browser/drm-icon.svg                            (../shared/drm-icon.svg)
+-  skin/classic/browser/identity-block/identity-block.css       (../shared/identity-block/identity-block.css)
+-  skin/classic/browser/permissions.svg                         (../shared/identity-block/permissions.svg)
+   skin/classic/browser/notification-icons/autoplay-media.svg                (../shared/notification-icons/autoplay-media.svg)
+   skin/classic/browser/notification-icons/autoplay-media-blocked.svg        (../shared/notification-icons/autoplay-media-blocked.svg)
+   skin/classic/browser/notification-icons/camera-blocked.svg                (../shared/notification-icons/camera-blocked.svg)
+@@ -97,17 +91,8 @@
+   skin/classic/browser/notification-icons/xr.svg                            (../shared/notification-icons/xr.svg)
+   skin/classic/browser/notification-icons/midi.svg                          (../shared/notification-icons/midi.svg)
+ 
+-  skin/classic/browser/trust-icon-active.svg            (../shared/identity-block/trust-icon-active.svg)
+-  skin/classic/browser/trust-icon-disabled.svg          (../shared/identity-block/trust-icon-disabled.svg)
+-  skin/classic/browser/trust-icon-insecure.svg          (../shared/identity-block/trust-icon-insecure.svg)
+-  skin/classic/browser/trust-icon-warning.svg           (../shared/identity-block/trust-icon-warning.svg)
+-  skin/classic/browser/trustpanel-graphic-enabled.svg   (../shared/identity-block/trustpanel-graphic-enabled.svg)
+-  skin/classic/browser/trustpanel-graphic-disabled.svg  (../shared/identity-block/trustpanel-graphic-disabled.svg)
+-  skin/classic/browser/trustpanel-graphic-warning.svg   (../shared/identity-block/trustpanel-graphic-warning.svg)
+ 
+   skin/classic/browser/tracking-protection.svg                        (../shared/identity-block/tracking-protection.svg)
+-  skin/classic/browser/tracking-protection-disabled.svg               (../shared/identity-block/tracking-protection-disabled.svg)
+-  skin/classic/browser/tracking-protection-active.svg                 (../shared/identity-block/tracking-protection-active.svg)
+ 
+   skin/classic/browser/toolbar-drag-indicator.svg                     (../shared/toolbar-drag-indicator.svg)
+ 
+diff --git a/browser/themes/shared/urlbar-searchbar.css b/browser/themes/shared/urlbar-searchbar.css
+index 23773840bc..d2f63c3592 100644
+--- a/browser/themes/shared/urlbar-searchbar.css
++++ b/browser/themes/shared/urlbar-searchbar.css
+@@ -34,12 +34,9 @@
+        below as if the trust panel was enabled. */
+     --urlbar-container-min-width: 275px;
+   }
+-  /* Enabling the trust panel saves up to two icons in the front part of the
+-     address bar.
+-     Vertical tab mode is more size-constrained due to window controls being in
+-     the nav bar, so we use the smaller not-yet-default value as if the trust
+-     panel was enabled. */
+-  @media -moz-pref("sidebar.verticalTabs") or -moz-pref("browser.urlbar.trustPanel.featureGate") {
++  /* Vertical tab mode is more size-constrained due to window controls being
++     in the nav bar. */
++  @media -moz-pref("sidebar.verticalTabs") {
+     --urlbar-container-min-width: 275px;
+     @media (max-width: 770px) {
+       --urlbar-container-min-width: 205px;
+@@ -1252,3 +1249,30 @@ toolbar[inactive="true"] .urlbar,
+     }
+   }
+ }
++
++#urlbar-label-box {
++  height: var(--urlbar-basic-component-size);
++  background-color: var(--urlbar-box-background-color);
++  color: var(--urlbar-box-text-color);
++  padding-inline: 8px;
++  border-radius: var(--urlbar-inner-border-radius);
++
++  #urlbar[focused] & {
++    background-color: var(--urlbar-box-background-color-focus);
++  }
++}
++
++#urlbar[searchmode]:not([focused]) > .urlbar-input-container {
++  > #urlbar-label-box,
++  > #urlbar-search-mode-indicator {
++    pointer-events: none;
++  }
++
++  > #urlbar-search-mode-indicator > #urlbar-search-mode-indicator-close {
++    pointer-events: initial;
++  }
++}
++
++.urlbar-label {
++  margin: 0;
++}
+diff --git a/browser/tools/mozscreenshots/moz.build b/browser/tools/mozscreenshots/moz.build
+index 47ac299a90..b062d4d835 100644
+--- a/browser/tools/mozscreenshots/moz.build
++++ b/browser/tools/mozscreenshots/moz.build
+@@ -5,9 +5,6 @@
+ with Files("**"):
+     BUG_COMPONENT = ("Firefox", "General")
+ 
+-with Files("controlCenter/**"):
+-    BUG_COMPONENT = ("Firefox", "Site Identity")
+-
+ with Files("devtools/**"):
+     BUG_COMPONENT = ("DevTools", "General")
+ 
+@@ -20,7 +17,6 @@ with Files("preferences/**"):
+ BROWSER_CHROME_MANIFESTS += [
+     # Each test is in it's own directory so it gets run in a clean profile with
+     # run-by-dir.
+-    "controlCenter/browser.toml",
+     "devtools/browser.toml",
+     "permissionPrompts/browser.toml",
+     "preferences/browser.toml",
+diff --git a/browser/tools/mozscreenshots/mozscreenshots/extension/moz.build b/browser/tools/mozscreenshots/mozscreenshots/extension/moz.build
+index 6f03b718d5..77405aa6b6 100644
+--- a/browser/tools/mozscreenshots/mozscreenshots/extension/moz.build
++++ b/browser/tools/mozscreenshots/mozscreenshots/extension/moz.build
+@@ -21,7 +21,6 @@ FINAL_TARGET_FILES.resources += [
+ FINAL_TARGET_FILES.resources.configurations += [
+     "configurations/AppMenu.sys.mjs",
+     "configurations/Buttons.sys.mjs",
+-    "configurations/ControlCenter.sys.mjs",
+     "configurations/CustomizeMode.sys.mjs",
+     "configurations/CustomTitlebar.sys.mjs",
+     "configurations/DevTools.sys.mjs",
+@@ -47,11 +46,3 @@ FINAL_TARGET_FILES.resources.lib += [
+     "lib/robot_uncropped.png",
+     "lib/robot_upperleft.png",
+ ]
+-
+-FINAL_TARGET_FILES.resources.lib.controlCenter += [
+-    "lib/controlCenter/mixed.html",
+-    "lib/controlCenter/mixed_active.html",
+-    "lib/controlCenter/mixed_passive.html",
+-    "lib/controlCenter/password.html",
+-    "lib/controlCenter/tracking.html",
+-]
+diff --git a/dom/security/test/mixedcontentblocker/browser.toml b/dom/security/test/mixedcontentblocker/browser.toml
+index fdfc353692..068d31c9c7 100644
+--- a/dom/security/test/mixedcontentblocker/browser.toml
++++ b/dom/security/test/mixedcontentblocker/browser.toml
+@@ -5,12 +5,6 @@ support-files = [
+   "download_server.sjs",
+ ]
+ 
+-["browser_auto_upgrading_identity.js"]
+-support-files = [
+-  "auto_upgrading_identity.html",
+-  "auto_upgrading_identity.png",
+-]
+-
+ ["browser_csp_block_all_mixedcontent_and_mixed_content_display_upgrade.js"]
+ support-files = [
+   "file_csp_block_all_mixedcontent_and_mixed_content_display_upgrade.html",
+diff --git a/dom/webserial/tests/browser/browser.toml b/dom/webserial/tests/browser/browser.toml
+index d6e12b0f54..9389390db5 100644
+--- a/dom/webserial/tests/browser/browser.toml
++++ b/dom/webserial/tests/browser/browser.toml
+@@ -11,8 +11,6 @@ support-files = [
+   "serial_bfcache_page.html",
+ ]
+ 
+-["browser_webserial_blocked_icon.js"]
+-
+ ["browser_webserial_chooser.js"]
+ 
+ ["browser_webserial_permission_gated.js"]
+diff --git a/eslint-file-globals.config.mjs b/eslint-file-globals.config.mjs
+index e19aad8b50..0967f9b1c1 100644
+--- a/eslint-file-globals.config.mjs
++++ b/eslint-file-globals.config.mjs
+@@ -99,13 +99,9 @@ export default [
+       "browser/base/content/browser-pagestyle.js",
+       "browser/base/content/browser-places.js",
+       "browser/base/content/browser-safebrowsing.js",
+-      "browser/base/content/browser-siteIdentity.js",
+-      "browser/base/content/browser-sitePermissionPanel.js",
+-      "browser/base/content/browser-siteProtections.js",
+       "browser/base/content/browser-sync.js",
+       "browser/base/content/browser-thumbnails.js",
+       "browser/base/content/browser-toolbarKeyNav.js",
+-      "browser/base/content/browser-trustPanel.js",
+       "browser/base/content/browser-unified-extensions.js",
+       "browser/base/content/browser-webrtc.js",
+       "browser/base/content/global-scripts.js",
+diff --git a/eslint-test-paths.config.mjs b/eslint-test-paths.config.mjs
+index 3deff98d6d..bcdf1ef41b 100644
+--- a/eslint-test-paths.config.mjs
++++ b/eslint-test-paths.config.mjs
+@@ -107,12 +107,10 @@ const extraBrowserTestPaths = [
+   "browser/base/content/test/popups/",
+   "browser/base/content/test/privateBrowsing/",
+   "browser/base/content/test/profiles/",
+-  "browser/base/content/test/protectionsUI/",
+   "browser/base/content/test/referrer/",
+   "browser/base/content/test/sanitize/",
+   "browser/base/content/test/scroll-to-text-fragment/",
+   "browser/base/content/test/sidebar/",
+-  "browser/base/content/test/siteIdentity/",
+   "browser/base/content/test/startup/",
+   "browser/base/content/test/static/",
+   "browser/base/content/test/sync/",
+diff --git a/security/manager/tools/mach_commands.py b/security/manager/tools/mach_commands.py
+index 06976e4aac..96e3d14c93 100644
+--- a/security/manager/tools/mach_commands.py
++++ b/security/manager/tools/mach_commands.py
+@@ -120,7 +120,6 @@ def find_all_specifications(command_context):
+     and returns them as a list."""
+     specifications = []
+     inclusions = [
+-        "browser/base/content/test/siteIdentity/",
+         "netwerk/test/unit",
+         "security/manager/ssl",
+         "services/settings/test/unit/test_remote_settings_signatures",
+diff --git a/stylelint-rollouts.config.js b/stylelint-rollouts.config.js
+index 100b865173..d243ff2bfb 100644
+--- a/stylelint-rollouts.config.js
++++ b/stylelint-rollouts.config.js
+@@ -57,7 +57,6 @@ module.exports = [
+       "browser/themes/shared/autocomplete.css",
+       "browser/themes/shared/blockedSite.css",
+       "browser/themes/shared/contextmenu.css",
+-      "browser/themes/shared/controlcenter/panel.css",
+       "browser/themes/shared/customizableui/panelUI-shared.css",
+       "browser/themes/shared/downloads/allDownloadsView.inc.css",
+       "browser/themes/shared/downloads/contentAreaDownloadsView.css",
+@@ -65,7 +64,6 @@ module.exports = [
+       "browser/themes/shared/downloads/downloads.inc.css",
+       "browser/themes/shared/downloads/indicator.css",
+       "browser/themes/shared/downloads/progressmeter.css",
+-      "browser/themes/shared/identity-block/identity-block.css",
+       "browser/themes/shared/identity-credential-notification.css",
+       "browser/themes/shared/notification-icons.css",
+       "browser/themes/shared/pageInfo.css",
+diff --git a/toolkit/components/antitracking/test/browser/browser-blocking.toml b/toolkit/components/antitracking/test/browser/browser-blocking.toml
+index d93ef93ea3..fb5ef64df6 100644
+--- a/toolkit/components/antitracking/test/browser/browser-blocking.toml
++++ b/toolkit/components/antitracking/test/browser/browser-blocking.toml
+@@ -37,9 +37,7 @@ support-files = [
+   "localStorage.html",
+   "!/browser/modules/test/browser/head.js",
+   "!/browser/base/content/test/general/head.js",
+-  "!/browser/base/content/test/protectionsUI/cookieServer.sjs",
+-  "!/browser/base/content/test/protectionsUI/trackingPage.html",
+-  "!/browser/base/content/test/protectionsUI/trackingAPI.js",
++  "cookieServer.sjs",
+ ]
+ 
+ ["browser_blockingCookies.js"]
+diff --git a/toolkit/components/antitracking/test/browser/browser.toml b/toolkit/components/antitracking/test/browser/browser.toml
+index e4ff2bb18f..6865475cde 100644
+--- a/toolkit/components/antitracking/test/browser/browser.toml
++++ b/toolkit/components/antitracking/test/browser/browser.toml
+@@ -54,9 +54,7 @@ support-files = [
+   "raptor.jpg",
+   "!/browser/modules/test/browser/head.js",
+   "!/browser/base/content/test/general/head.js",
+-  "!/browser/base/content/test/protectionsUI/cookieServer.sjs",
+-  "!/browser/base/content/test/protectionsUI/trackingPage.html",
+-  "!/browser/base/content/test/protectionsUI/trackingAPI.js",
++  "cookieServer.sjs",
+   "!/toolkit/content/tests/browser/common/mockTransfer.js",
+ ]
+ 
+diff --git a/browser/base/content/test/protectionsUI/cookieServer.sjs b/toolkit/components/antitracking/test/browser/cookieServer.sjs
+similarity index 100%
+rename from browser/base/content/test/protectionsUI/cookieServer.sjs
+rename to toolkit/components/antitracking/test/browser/cookieServer.sjs
+diff --git a/toolkit/components/antitracking/test/browser/trackingAPI.js b/toolkit/components/antitracking/test/browser/trackingAPI.js
+index 5e1b2f8401..eb9f5ff49b 100644
+--- a/toolkit/components/antitracking/test/browser/trackingAPI.js
++++ b/toolkit/components/antitracking/test/browser/trackingAPI.js
+@@ -20,7 +20,7 @@ onmessage = event => {
+       break;
+     case "socialtracking":
+       createIframe(
+-        "https://social-tracking.example.org/browser/browser/base/content/test/protectionsUI/cookieServer.sjs"
++        "https://social-tracking.example.org/browser/toolkit/components/antitracking/test/browser/cookieServer.sjs"
+       );
+       break;
+     case "cryptomining":
+@@ -38,7 +38,7 @@ onmessage = event => {
+       break;
+     case "cookie":
+       createIframe(
+-        "https://trackertest.org/browser/browser/base/content/test/protectionsUI/cookieServer.sjs"
++        "https://trackertest.org/browser/toolkit/components/antitracking/test/browser/cookieServer.sjs"
+       );
+       break;
+     case "first-party-cookie":
+@@ -47,24 +47,24 @@ onmessage = event => {
+       // first party domain...
+       createIframe(
+         // eslint-disable-next-line sdl/no-insecure-url
+-        "http://not-tracking.example.com/browser/browser/base/content/test/protectionsUI/cookieServer.sjs"
++        "http://not-tracking.example.com/browser/toolkit/components/antitracking/test/browser/cookieServer.sjs"
+       );
+       break;
+     case "third-party-cookie":
+       createIframe(
+-        "https://test1.example.org/browser/browser/base/content/test/protectionsUI/cookieServer.sjs"
++        "https://test1.example.org/browser/toolkit/components/antitracking/test/browser/cookieServer.sjs"
+       );
+       break;
+     case "image":
+       createImage(
+         // eslint-disable-next-line sdl/no-insecure-url
+-        "https://itisatracker.org/browser/browser/base/content/test/protectionsUI/cookieServer.sjs?type=image-no-cookie"
++        "https://itisatracker.org/browser/toolkit/components/antitracking/test/browser/cookieServer.sjs?type=image-no-cookie"
+       );
+       break;
+     case "window-open":
+       window.win = window.open(
+         // eslint-disable-next-line sdl/no-insecure-url
+-        "http://trackertest.org/browser/browser/base/content/test/protectionsUI/cookieServer.sjs",
++        "http://trackertest.org/browser/toolkit/components/antitracking/test/browser/cookieServer.sjs",
+         "_blank",
+         "width=100,height=100"
+       );
+diff --git a/toolkit/components/glean/metrics_index.py b/toolkit/components/glean/metrics_index.py
+index a5bc8ef214..2f0f32f22e 100644
+--- a/toolkit/components/glean/metrics_index.py
++++ b/toolkit/components/glean/metrics_index.py
+@@ -111,7 +111,6 @@ gecko_metrics = [
+ firefox_desktop_metrics = [
+     "browser/actors/metrics.yaml",
+     "browser/components/contextualidentity/metrics.yaml",
+-    "browser/components/controlcenter/metrics.yaml",
+     "browser/components/customkeys/metrics.yaml",
+     "browser/components/downloads/metrics.yaml",
+     "browser/components/extensions/metrics.yaml",
+diff --git a/tools/lint/rejected-words.yml b/tools/lint/rejected-words.yml
+index c67453d0fd..c5969c22db 100644
+--- a/tools/lint/rejected-words.yml
++++ b/tools/lint/rejected-words.yml
+@@ -42,13 +42,6 @@ avoid-blacklist-and-whitelist:
+         - browser/base/content/browser.js
+         - browser/base/content/contentTheme.js
+         - browser/base/content/test/performance/browser_preferences_usage.js
+-        - browser/base/content/test/protectionsUI/browser_protectionsUI_cryptominers.js
+-        - browser/base/content/test/protectionsUI/browser_protectionsUI_fingerprinters.js
+-        - browser/base/content/test/protectionsUI/browser_protectionsUI_pbmode_exceptions.js
+-        - browser/base/content/test/protectionsUI/browser_protectionsUI_socialtracking.js
+-        - browser/base/content/test/protectionsUI/browser_protectionsUI_state.js
+-        - browser/base/content/test/protectionsUI/browser_protectionsUI_subview_shim.js
+-        - browser/base/content/test/siteIdentity/browser_no_mcb_for_loopback.js
+         - browser/components/enterprisepolicies/Policies.sys.mjs
+         - browser/components/migration/ChromeMigrationUtils.sys.mjs
+         - browser/components/migration/ChromeProfileMigrator.sys.mjs
+@@ -61,7 +54,6 @@ avoid-blacklist-and-whitelist:
+         - browser/components/tabbrowser/test/browser/tabs/browser_new_file_whitelisted_http_tab.js
+         - browser/components/tabbrowser/test/browser/tabs/browser_tab_drag_drop_perwindow.js
+         - browser/components/urlbar/tests/browser/browser_searchSingleWordNotification.js
+-        - browser/components/urlbar/tests/browser/browser_trust_panel.js
+         - browser/components/urlbar/tests/browser-UrlbarInput/browser_trimURLs.js
+         - browser/components/urlbar/tests/unit/test_providerHeuristicFallback.js
+         - browser/components/urlbar/tests/unit/test_search_suggestions.js
+diff --git a/browser/base/content/test/webrtc/head.js b/browser/base/content/test/webrtc/head.js
+index 226af0bbd3..0630559520 100644
+--- a/browser/base/content/test/webrtc/head.js
++++ b/browser/base/content/test/webrtc/head.js
+@@ -1244,7 +1244,7 @@ async function disableObserverVerification() {
+ }
+ 
+ function permissionPopupHidden(win = window) {
+-  let popup = win.gPermissionPanel._permissionPopup;
++  let popup = win.gPermissionPanel?._permissionPopup;
+   return !popup || popup.state == "closed";
+ }
+ 
+diff --git a/toolkit/components/antitracking/test/browser/antitracking_head.js b/toolkit/components/antitracking/test/browser/antitracking_head.js
+index b00c68104d..feb7473053 100644
+--- a/toolkit/components/antitracking/test/browser/antitracking_head.js
++++ b/toolkit/components/antitracking/test/browser/antitracking_head.js
+@@ -652,7 +652,11 @@ this.AntiTracking = {
+ 
+       if (options.allowList) {
+         info("Disabling content blocking for this page");
+-        win.gProtectionsHandler.disableForCurrentPage();
++        const { ContentBlockingAllowList } = ChromeUtils.importESModule(
++          "resource://gre/modules/ContentBlockingAllowList.sys.mjs"
++        );
++        ContentBlockingAllowList.add(win.gBrowser.selectedBrowser);
++        win.BrowserCommands.reload();
+ 
+         prepareTestEnvironmentOnPage();
+ 
+@@ -928,7 +932,11 @@ this.AntiTracking = {
+ 
+       if (options.allowList) {
+         info("Enabling content blocking for this page");
+-        win.gProtectionsHandler.enableForCurrentPage();
++        const { ContentBlockingAllowList } = ChromeUtils.importESModule(
++          "resource://gre/modules/ContentBlockingAllowList.sys.mjs"
++        );
++        ContentBlockingAllowList.remove(win.gBrowser.selectedBrowser);
++        win.BrowserCommands.reload();
+ 
+         // The previous function reloads the browser, so wait for it to load again!
+         await BrowserTestUtils.browserLoaded(browser);
+diff --git a/.prettierignore b/.prettierignore
+index 40f72a2104..f1fa199d5e 100644
+--- a/.prettierignore
++++ b/.prettierignore
+@@ -176,13 +176,6 @@ browser/base/content/test/permissions/temporary_permissions_frame.html
+ browser/base/content/test/permissions/temporary_permissions_subframe.html
+ browser/base/content/test/plugins/plugin_bug797677.html
+ browser/base/content/test/sanitize/dummy_page.html
+-browser/base/content/test/siteIdentity/dummy_iframe_page.html
+-browser/base/content/test/siteIdentity/dummy_page.html
+-browser/base/content/test/siteIdentity/test-mixedcontent-securityerrors.html
+-browser/base/content/test/siteIdentity/test_mcb_double_redirect_image.html
+-browser/base/content/test/siteIdentity/test_mcb_redirect_image.html
+-browser/base/content/test/siteIdentity/test_no_mcb_for_loopback.html
+-browser/base/content/test/siteIdentity/test_no_mcb_for_onions.html
+ browser/base/content/test/static/dummy_page.html
+ browser/base/content/test/webrtc/get_user_media_in_xorigin_frame_ancestor.html
+ browser/components/extensions/test/browser/file_dummy.html
+@@ -208,8 +201,6 @@ browser/components/tabbrowser/test/browser/tabs/tab_that_closes.html
+ browser/components/urlbar/content/quicksuggestOnboarding.html
+ browser/components/urlbar/tests/browser/dummy_page.html
+ browser/components/urlbar/tests/browser/file_urlbar_edit_dos.html
+-browser/tools/mozscreenshots/mozscreenshots/extension/lib/controlCenter/mixed.html
+-browser/tools/mozscreenshots/mozscreenshots/extension/lib/controlCenter/mixed_passive.html
+ devtools/client/aboutdebugging/test/browser/test-tab-favicons.html
+ devtools/client/inspector/rules/test/doc_author-sheet.html
+ devtools/client/inspector/rules/test/doc_blob_stylesheet.html

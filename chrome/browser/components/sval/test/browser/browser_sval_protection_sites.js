@@ -9,7 +9,7 @@
 /**
  * Settings › Sites (protections spec §2.3 and §4.3, decision
  * 1484): each row says what differs from the defaults and opens the site's
- * page, Reset offers Undo, Add site cuts the address to its site and opens
+ * page, Remove offers Undo, Add site cuts the address to its site and opens
  * its page, search and the filter say how many rows match, the defaults sit
  * above the list, "Manage sites" opens it filtered, and Firefox's own
  * permission rows and their dialogs are gone.
@@ -74,7 +74,7 @@ function listed(ui) {
 
 /**
  * A row says what differs from the defaults in one line, and holds no
- * control but its link and Reset: the site's page makes the choices.
+ * control but its link and Remove: the site's page makes the choices.
  */
 add_task(async function a_row_says_what_differs_and_holds_no_choices() {
   reset();
@@ -108,7 +108,7 @@ add_task(async function a_row_says_what_differs_and_holds_no_choices() {
         )
       ),
       ["sval-sites-link", "sval-sites-reset"],
-      "only the site's link and Reset"
+      "only the site's link and Remove"
     );
     Assert.equal(controls[0].textContent, site, "the link names the site");
   }
@@ -431,7 +431,7 @@ add_task(async function firefoxs_permission_rows_are_gone() {
 });
 
 /**
- * A keyboard user keeps their place in the Sites card: Reset hands focus to
+ * A keyboard user keeps their place in the Sites card: Remove hands focus to
  * Undo, and Undo hands it to the row it brought back.
  */
 add_task(async function the_keyboard_keeps_its_place_in_the_sites() {
@@ -446,7 +446,7 @@ add_task(async function the_keyboard_keeps_its_place_in_the_sites() {
   const acc = await accessibleOf(
     resetButton.shadowRoot.querySelector("button")
   );
-  Assert.equal(acc.name, "Reset example.net", "Reset names its site");
+  Assert.ok(acc.name.includes("example.net"), "Remove names its site");
 
   resetButton.focus();
   EventUtils.synthesizeKey("KEY_Enter", {}, ui.page);
@@ -467,7 +467,7 @@ add_task(async function the_keyboard_keeps_its_place_in_the_sites() {
 });
 
 /**
- * A site whose only choice is its Colorshift style is listed, Reset takes
+ * A site whose only choice is its Colorshift style is listed, Remove takes
  * the style with the rest, and Undo brings it back.
  */
 add_task(async function a_colorshift_style_is_a_choice_of_its_site() {
@@ -485,7 +485,7 @@ add_task(async function a_colorshift_style_is_a_choice_of_its_site() {
   Assert.equal(differs(), "style", "the row says the site has a style");
 
   rowFor(ui, "example.net").querySelector(".sval-sites-reset").click();
-  Assert.equal(styleAt("example.net"), null, "Reset takes the style");
+  Assert.equal(styleAt("example.net"), null, "Remove takes the style");
   Assert.ok(!rowFor(ui, "example.net"), "and the row goes");
 
   ui.byId("sval-sites-status").querySelector("sval-button").click();
@@ -498,7 +498,7 @@ add_task(async function a_colorshift_style_is_a_choice_of_its_site() {
 });
 
 /**
- * Reset on a row whose site has hidden-element lines confirms first (site
+ * Remove on a row whose site has hidden-element lines confirms first (site
  * page design 8b), saying what goes and what stays; one without acts at
  * once.
  */

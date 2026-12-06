@@ -42,9 +42,6 @@ committed.
 | `browser/themes/shared/addons/extensions-panel-empty-illustration.svg` | Extensions toolbar menu with no extensions listed | Lucide `puzzle` |
 | `toolkit/themes/shared/illustrations/no-connection.svg` | Network error pages (offline, DNS, connection refused) | Lucide `unplug` |
 | `toolkit/themes/shared/illustrations/security-error.svg` | Certificate and security error pages | Lucide `shield-alert` |
-| `browser/themes/shared/identity-block/trustpanel-graphic-enabled.svg` | Site information panel (padlock), tracking protection on | Lucide `shield-check`, in the panel's colour |
-| `browser/themes/shared/identity-block/trustpanel-graphic-disabled.svg` | Site information panel, protection off for the site | Lucide `shield-x`, in the panel's colour |
-| `browser/themes/shared/identity-block/trustpanel-graphic-warning.svg` | Site information panel, insecure connection | Lucide `shield-alert`, in the panel's colour |
 | `toolkit/themes/shared/extensions/line.svg` | about:addons badge on an extension Mozilla built (Firefox's logo) | Lucide `badge-check`; the badge's "built by Mozilla" text is true and stays |
 | `browser/components/firefoxview/content/history-empty.svg` | The sidebar's empty history list, which shows only while `sidebar.revamp` is on, and Sval locks it off | Lucide `history` |
 | `toolkit/themes/shared/illustrations/kit-*.svg` | Settings default-browser card, and the promo on about:pdf, which Sval keeps closed (Kit, Firefox's mascot) | Sval's app icon (`chrome://branding/content/about-logo.svg`) |
@@ -105,7 +102,8 @@ committed.
 | `browser/base/content/logos/lockwise.svg`, `browser/base/content/logos/vpn.svg` | about:protections | Removed (`remove-about-protections.delete`) |
 | `browser/themes/shared/preferences/monitor-logo.svg`, `browser/themes/shared/preferences/relay-logo.svg`, `browser/themes/shared/preferences/vpn-logo.svg`, `browser/themes/shared/preferences/mozilla-logo.svg`, `browser/themes/shared/preferences/solo-ai-logo.svg` | Settings, More from Mozilla and account | `browser.preferences.moreFromMozilla` locked off; the account groups and chatbot providers are hidden (`settings-hide-removed-features.patch`) |
 | `browser/themes/shared/preferences/fox-ai.svg`, `browser/themes/shared/preferences/mozilla-16.svg`, `browser/themes/shared/preferences/thunderbird-color-16.svg`, `browser/components/preferences/more-from-mozilla-qr-code-simple.svg`, `toolkit/themes/shared/illustrations/shield-alert.svg`, `toolkit/themes/shared/illustrations/shield-check.svg` | Firefox's settings page: AI controls, More from Mozilla and the security card | Removed (`remove-firefox-settings-page.delete`) |
-| `browser/components/controlcenter/content/assets/*.svg` | Breach alerts in the site information panel, and its Nova graphics | Breach alerts locked off; `browser.nova.enabled` is off |
+| `browser/components/controlcenter/content/assets/*.svg` | Breach alerts in the site information panel, and its Nova graphics | Removed (`remove-firefox-site-panels.delete`) |
+| `browser/themes/shared/identity-block/trustpanel-graphic-*.svg` | Site information panel (padlock) | Removed (`remove-firefox-site-panels.delete`) |
 | `browser/themes/shared/illustrations/tab-groups.svg` | Tab groups | Locked off |
 | `browser/themes/shared/sidebar/foxy.svg` | Vertical tabs pin promo | Vertical tabs locked off |
 | `browser/components/firefoxview/content/callout-tab-pickup*.svg`, `browser/components/firefoxview/content/synced-tabs-e*.svg`, `browser/themes/shared/icons/firefox-view.svg` | Firefox View | Removed (`remove-firefox-view.delete`) |

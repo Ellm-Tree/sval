@@ -449,18 +449,6 @@ index e6e2e2427b..224b2000cb 100644
    return SpecialPowers.pushPrefEnv({
      set: [["identity.fxaccounts.toolbar.accessed", true]],
    });
-diff --git a/browser/base/content/test/siteIdentity/browser_check_identity_state.js b/browser/base/content/test/siteIdentity/browser_check_identity_state.js
-index 1d9620dfd6..b6c703b4dd 100644
---- a/browser/base/content/test/siteIdentity/browser_check_identity_state.js
-+++ b/browser/base/content/test/siteIdentity/browser_check_identity_state.js
-@@ -116,7 +116,6 @@ add_task(async function chromeUITest() {
-     "about:unloads",
-     "about:url-classifier",
-     "about:webrtc",
--    "about:welcome",
-     "about:rights",
-     // eslint-disable-next-line sdl/no-insecure-url
-     "http://example.com/" + DUMMY,
 diff --git a/browser/base/content/test/static/browser_all_files_referenced.js b/browser/base/content/test/static/browser_all_files_referenced.js
 index 3bb24c986e..4f66cf6911 100644
 --- a/browser/base/content/test/static/browser_all_files_referenced.js

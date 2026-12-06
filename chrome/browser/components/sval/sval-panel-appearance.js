@@ -248,13 +248,18 @@ Object.assign(SvalPanel, {
 
   /**
    * The window's look in the current appearance for `color` at
-   * `transparency` (`SvalColor.windowLook`), or null for none.
+   * `transparency` (`SvalColor.windowLook`), or null for none. A private
+   * window has none: it wears Sval's private colours (`sval-header.css`)
+   * whatever its Workspace's colour and transparency.
    *
    * @param {string|object|null} color
    * @param {number} [transparency]
    * @returns {object|null}
    */
   windowLookOf(color, transparency = 0) {
+    if (this._modules.PrivateBrowsingUtils.isWindowPrivate(window)) {
+      return null;
+    }
     return this._modules.SvalColor.windowLook(
       { color, transparency },
       {

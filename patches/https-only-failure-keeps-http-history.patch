@@ -1,0 +1,55 @@
+Sval: a failed HTTPS-Only upgrade keeps the plain address in history
+
+HTTPS-Only Mode upgrades a plain address to its secure one with a
+redirect, and session history took the secure address from the redirect
+even when the secure load failed. A reload, a restored tab or a step back
+or forward then loaded the secure address directly, which HTTPS-Only Mode
+does not upgrade, so the tab showed the secure address's connection error
+in place of HTTPS-Only Mode's warning. When the upgraded load fails as
+HTTPS-Only Mode's error, the loading entry keeps the address the load was
+for. browser_navigation.js expected the old result for its invalid
+certificate case and named it a known bug; it expects the warning on both
+visits.
+
+diff --git a/dom/security/test/https-only/browser_navigation.js b/dom/security/test/https-only/browser_navigation.js
+index 8c4609a57a..452d0c4f06 100644
+--- a/dom/security/test/https-only/browser_navigation.js
++++ b/dom/security/test/https-only/browser_navigation.js
+@@ -85,10 +85,9 @@ add_task(async function () {
+   await runTest(FIRST_URL_INSECURE_REDIRECT, true, true);
+ 
+   // Similar to the previous case, we can not upgrade this URL, since this time it has a
+-  // invalid certificate. We would expect a HTTPS-Only error page on both vists, but it is only
+-  // shown on the first one, on the second one we get an errror page about the invalid
+-  // certificate instead (Bug 1848117).
+-  await runTest(FIRST_URL_INSECURE_NOCERT, true, false);
++  // invalid certificate. Session history keeps the insecure URL, so the visit back is
++  // upgraded again and shows the HTTPS-Only error page too.
++  await runTest(FIRST_URL_INSECURE_NOCERT, true, true);
+ 
+   finish();
+ });
+diff --git a/netwerk/ipc/DocumentLoadListener.cpp b/netwerk/ipc/DocumentLoadListener.cpp
+index be47f5964c..4b4c49d12d 100644
+--- a/netwerk/ipc/DocumentLoadListener.cpp
++++ b/netwerk/ipc/DocumentLoadListener.cpp
+@@ -2779,8 +2779,18 @@ nsresult DocumentLoadListener::DoOnStartRequest(nsIRequest* aRequest) {
+   }
+   MOZ_DIAGNOSTIC_ASSERT(mChannel);
+ 
++  // Sval: a load HTTPS-Only Mode upgraded keeps the address it was for in
++  // session history when the upgraded load fails, so a reload, a restore or
++  // a step back or forward loads that address, is upgraded again and shows
++  // HTTPS-Only Mode's warning, where the secure address alone would load
++  // without an upgrade and show its connection error.
++  nsresult upgradedStatus = NS_OK;
++  aRequest->GetStatus(&upgradedStatus);
++  bool httpsOnlyFailed =
++      NS_FAILED(upgradedStatus) &&
++      nsHTTPSOnlyUtils::CouldBeHttpsOnlyError(mChannel, upgradedStatus);
+   if (mHaveVisibleRedirect && GetDocumentBrowsingContext() &&
+-      mLoadingSessionHistoryInfo) {
++      mLoadingSessionHistoryInfo && !httpsOnlyFailed) {
+     mLoadingSessionHistoryInfo =
+         GetDocumentBrowsingContext()->ReplaceLoadingSessionHistoryEntryForLoad(
+             mLoadingSessionHistoryInfo.get(), mChannel);

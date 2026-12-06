@@ -132,7 +132,7 @@ add_task(async function a_site_with_only_host_choices_has_no_reset() {
     "none",
     "the site says it has no choices of its own"
   );
-  ok(!rowOf(ui, SITE).querySelector(".sval-sites-reset"), "and no Reset");
+  ok(!rowOf(ui, SITE).querySelector(".sval-sites-reset"), "and no Remove");
   ok(rowOf(ui, HOST).querySelector(".sval-sites-reset"), "its host has one");
 });
 
@@ -155,7 +155,21 @@ add_task(async function a_hosts_reset_leaves_the_sites_choices() {
     "and its choices"
   );
 
-  ui.byKey("sites-undo").click();
+  // The toast's words and its Undo pill stand apart by Settings' medium space.
+  const undo = ui.byKey("sites-undo");
+  const line = undo.parentNode;
+  const style = line.documentGlobal.getComputedStyle(line);
+  const gap = parseFloat(style.columnGap);
+  Assert.greater(gap, 6, "the toast's gap is wider than a pill set's");
+  const words = line.firstElementChild.getBoundingClientRect();
+  const pill = undo.getBoundingClientRect();
+  sameLength(
+    pill.left - words.right,
+    gap,
+    "the toast's words stand the gap from its Undo"
+  );
+
+  undo.click();
   await until(() => rowOf(ui, HOST), "Undo bringing the host back");
   is(SvalJavascript.rules().get(HOST), "allow", "with its JavaScript rule");
 });

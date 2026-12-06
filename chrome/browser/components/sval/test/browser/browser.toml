@@ -120,7 +120,7 @@ support-files = [
   "sval_private_helpers.js",
   "sval_private_hsts.sjs",
   "sval_private_isolation.html",
-  "sval_protection_embeds.html",
+  "sval_mixed_active.html",
   "sval_reader_article.html",
   "sval_scriptlets.html",
   "sval_site_page_helpers.js",
@@ -579,6 +579,8 @@ run-if = ["os == 'mac'"]
 
 ["browser_sval_https_only.js"]
 
+["browser_sval_https_only_paths.js"]
+
 ["browser_sval_icon_audit.js"]
 
 ["browser_sval_identity_moved.js"]
@@ -645,6 +647,8 @@ run-if = ["os == 'win'", "os == 'mac'"]
 ["browser_sval_launcher_rows.js"]
 
 ["browser_sval_launcher_sections.js"]
+
+["browser_sval_launcher_spans_pill.js"]
 
 ["browser_sval_launcher_tabs.js"]
 
@@ -853,6 +857,8 @@ run-if = ["os == 'mac'"]
 
 ["browser_sval_private_window.js"]
 
+["browser_sval_private_window_color.js"]
+
 ["browser_sval_private_writes_nothing.js"]
 
 ["browser_sval_profiler.js"]
@@ -868,6 +874,10 @@ run-if = ["os == 'mac'"]
 ["browser_sval_protection_compat_fix.js"]
 
 ["browser_sval_protection_connection.js"]
+
+["browser_sval_protection_lists.js"]
+
+["browser_sval_protection_page_kinds.js"]
 
 ["browser_sval_protection_private.js"]
 
@@ -1010,6 +1020,8 @@ run-if = ["os == 'mac'"]
 ["browser_sval_site_permissions_cleared.js"]
 
 ["browser_sval_site_search.js"]
+
+["browser_sval_site_signals.js"]
 
 ["browser_sval_site_style_colors.js"]
 

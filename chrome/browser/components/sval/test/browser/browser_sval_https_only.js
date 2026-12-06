@@ -5,13 +5,17 @@
 
 /**
  * HTTPS-Only Mode, on by default: a site with no secure version opens only
- * from its warning page, which lets it open until Sval quits, and the
- * Privacy and Security button's certificate view lets it open without the
- * warning on every device, a site choice that syncs (`SvalSiteProtections`).
+ * from its warning page or the Privacy and Security button's certificate
+ * view, each of which lets it open until Sval quits, or until the private
+ * windows close in one, or, outside private windows, without the warning
+ * on every device, a site choice that syncs (`SvalSiteProtections`).
  */
 
 const { SvalSiteProtections, SITE_BRANCH } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalSiteProtections.sys.mjs"
+);
+const { openFromWarningPage } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/sval/SvalProtectionButton.sys.mjs"
 );
 
 const PREF = "dom.security.https_only_mode";
@@ -20,6 +24,8 @@ const HOST = "expired.example.com";
 // certificate, so HTTPS-Only Mode finds no secure version of it.
 // eslint-disable-next-line sdl/no-insecure-url
 const PLAIN_PAGE = `http://${HOST}/`;
+
+const PROT_PAGE = "https://example.com/";
 
 const httpPrincipal = Services.scriptSecurityManager.createContentPrincipal(
   Services.io.newURI(PLAIN_PAGE),
@@ -205,4 +211,328 @@ add_task(async function a_private_window_cannot_change_a_stored_exception() {
       "the private window closing"
     );
   }
+});
+
+/**
+ * The certificate view on the warning page opens the site for now, a
+ * permission every tab of the site reads until Sval quits, kept on this
+ * device, beside the choice to always open it.
+ */
+add_task(async function a_site_opens_for_now_from_the_panel() {
+  SvalSiteProtections.setRule(HOST, null);
+  Services.perms.removeFromPrincipal(httpPrincipal, "https-only-load-insecure");
+  atTaskEnd(() =>
+    Services.perms.removeFromPrincipal(
+      httpPrincipal,
+      "https-only-load-insecure"
+    )
+  );
+  const tab = BrowserTestUtils.addTab(gBrowser, PLAIN_PAGE);
+  atTaskEnd(() => BrowserTestUtils.removeTab(tab));
+  const browser = tab.linkedBrowser;
+  const warned = BrowserTestUtils.waitForErrorPage(browser);
+  await selectTab(tab);
+  await within(warned, 15_000, "the warning page");
+
+  await openCertificateView();
+  try {
+    const now = document.getElementById("sval-prot-https-only-now");
+    Assert.ok(now, "the certificate view offers to open the site for now");
+    Assert.ok(
+      document.getElementById("sval-prot-https-only-always"),
+      "beside the choice to always open it"
+    );
+    const opened = BrowserTestUtils.browserLoaded(browser, false, PLAIN_PAGE);
+    now.click();
+    await within(opened, 15_000, "the site opening for now");
+  } finally {
+    await closePanel();
+  }
+  Assert.equal(
+    exception(),
+    Ci.nsIHttpsOnlyModePermission.LOAD_INSECURE_ALLOW_SESSION,
+    "Gecko lets the site open until Sval quits"
+  );
+  Assert.ok(
+    !SvalSiteProtections.insecureFor(HOST),
+    "and nothing is saved to sync"
+  );
+});
+
+/**
+ * Opened for now from a private window, the site opens in that private
+ * session alone: the exception is the private session's, normal windows
+ * still warn, and it goes when the private windows close.
+ */
+add_task(async function a_private_window_opens_a_site_for_its_session() {
+  SvalSiteProtections.setRule(HOST, null);
+  Services.perms.removeFromPrincipal(httpPrincipal, "https-only-load-insecure");
+  const win = await within(
+    BrowserTestUtils.openNewBrowserWindow({ private: true }),
+    20_000,
+    "a private window opening"
+  );
+  let closed = false;
+  atTaskEnd(async () => {
+    if (!closed) {
+      await within(
+        BrowserTestUtils.closeWindow(win),
+        10_000,
+        "the private window closing"
+      );
+    }
+  });
+  await within(win.SvalPanel.started, 10_000, "the private panel's startup");
+  const tab = BrowserTestUtils.addTab(win.gBrowser, PLAIN_PAGE);
+  const browser = tab.linkedBrowser;
+  const warned = BrowserTestUtils.waitForErrorPage(browser);
+  await selectTab(tab);
+  await within(warned, 15_000, "the private window's warning page");
+  const doc = win.document;
+  const popup = doc.getElementById("sval-protection-panel");
+  const shown = BrowserTestUtils.waitForEvent(popup, "popupshown");
+  doc.getElementById("sval-protection-button").click();
+  await within(shown, 5_000, "the private window's panel showing");
+  doc.getElementById("sval-prot-conn").click();
+  const now = doc.getElementById("sval-prot-https-only-now");
+  Assert.ok(now, "the private window offers to open the site for now");
+  Assert.ok(
+    !doc.getElementById("sval-prot-https-only-always"),
+    "and nothing that syncs"
+  );
+  const opened = BrowserTestUtils.browserLoaded(browser, false, PLAIN_PAGE);
+  now.click();
+  await within(opened, 15_000, "the site opening in the private window");
+  const privatePrincipal =
+    Services.scriptSecurityManager.createContentPrincipal(
+      Services.io.newURI(PLAIN_PAGE),
+      browser.contentPrincipal.originAttributes
+    );
+  Assert.greater(
+    browser.contentPrincipal.privateBrowsingId,
+    0,
+    "the page is a private one"
+  );
+  Assert.equal(
+    Services.perms.testExactPermissionFromPrincipal(
+      privatePrincipal,
+      "https-only-load-insecure"
+    ),
+    Ci.nsIHttpsOnlyModePermission.LOAD_INSECURE_ALLOW_SESSION,
+    "the private session has the exception"
+  );
+  Assert.equal(
+    exception(),
+    Services.perms.UNKNOWN_ACTION,
+    "normal windows have none"
+  );
+  closed = true;
+  await within(
+    BrowserTestUtils.closeWindow(win),
+    10_000,
+    "the private window closing"
+  );
+  await within(
+    TestUtils.waitForCondition(
+      () =>
+        Services.perms.testExactPermissionFromPrincipal(
+          privatePrincipal,
+          "https-only-load-insecure"
+        ) === Services.perms.UNKNOWN_ACTION,
+      "the private session's exception going"
+    ),
+    10_000,
+    "the private session's exception going"
+  );
+});
+
+/**
+ * @param {Browser} browser Showing the warning page.
+ * @returns {Promise<object>} Each way past it the page offers, by id, as
+ *   its Fluent id, and whether the line saying how long the first lasts
+ *   shows.
+ */
+function warningChoices(browser) {
+  return SpecialPowers.spawn(browser, [], () => {
+    const doc = content.document;
+    return {
+      openInsecure:
+        doc.getElementById("openInsecure")?.getAttribute("data-l10n-id") ??
+        null,
+      openAlways:
+        doc.getElementById("openAlways")?.getAttribute("data-l10n-id") ?? null,
+      lasts: !!doc.getElementById("explanation-continue"),
+    };
+  });
+}
+
+/**
+ * The warning page offers what the certificate view does: open the site
+ * until Sval quits, or always open it on every device.
+ */
+add_task(async function the_warning_page_opens_a_site_always() {
+  SvalSiteProtections.setRule(HOST, null);
+  Services.perms.removeFromPrincipal(httpPrincipal, "https-only-load-insecure");
+  atTaskEnd(() => {
+    SvalSiteProtections.setRule(HOST, null);
+    Services.perms.removeFromPrincipal(
+      httpPrincipal,
+      "https-only-load-insecure"
+    );
+  });
+  const tab = BrowserTestUtils.addTab(gBrowser, PLAIN_PAGE);
+  atTaskEnd(() => BrowserTestUtils.removeTab(tab));
+  const browser = tab.linkedBrowser;
+  const warned = BrowserTestUtils.waitForErrorPage(browser);
+  await selectTab(tab);
+  await within(warned, 15_000, "the warning page");
+  Assert.deepEqual(
+    await warningChoices(browser),
+    {
+      openInsecure: "about-httpsonly-button-open-site",
+      openAlways: "about-httpsonly-button-open-always",
+      lasts: false,
+    },
+    "the page offers to open the site until Sval quits or always"
+  );
+  const opened = BrowserTestUtils.browserLoaded(browser, false, PLAIN_PAGE);
+  await SpecialPowers.spawn(browser, [], () =>
+    content.document.getElementById("openAlways").click()
+  );
+  await within(opened, 15_000, "the site opening from the warning");
+  Assert.ok(
+    SvalSiteProtections.insecureFor(HOST),
+    "always is the host's choice, saved with its other site choices"
+  );
+  Assert.equal(
+    exception(),
+    Ci.nsIHttpsOnlyModePermission.LOAD_INSECURE_ALLOW,
+    "and Gecko lets the site open with no end"
+  );
+});
+
+/**
+ * A private window's warning page opens the site until the private windows
+ * close, and offers nothing that syncs.
+ */
+add_task(async function a_private_windows_warning_page_opens_for_its_session() {
+  SvalSiteProtections.setRule(HOST, null);
+  Services.perms.removeFromPrincipal(httpPrincipal, "https-only-load-insecure");
+  const win = await within(
+    BrowserTestUtils.openNewBrowserWindow({ private: true }),
+    20_000,
+    "a private window opening"
+  );
+  atTaskEnd(() =>
+    within(
+      BrowserTestUtils.closeWindow(win),
+      10_000,
+      "the private window closing"
+    )
+  );
+  await within(win.SvalPanel.started, 10_000, "the private panel's startup");
+  const tab = BrowserTestUtils.addTab(win.gBrowser, PLAIN_PAGE);
+  const browser = tab.linkedBrowser;
+  const warned = BrowserTestUtils.waitForErrorPage(browser);
+  await selectTab(tab);
+  await within(warned, 15_000, "the private window's warning page");
+  Assert.deepEqual(
+    await warningChoices(browser),
+    {
+      openInsecure: "about-httpsonly-button-open-site",
+      openAlways: null,
+      lasts: false,
+    },
+    "the page offers to open the site until the private windows close"
+  );
+  const opened = BrowserTestUtils.browserLoaded(browser, false, PLAIN_PAGE);
+  await SpecialPowers.spawn(browser, [], () =>
+    content.document.getElementById("openInsecure").click()
+  );
+  await within(opened, 15_000, "the site opening in the private window");
+  Assert.equal(
+    Services.perms.testExactPermissionFromPrincipal(
+      Services.scriptSecurityManager.createContentPrincipal(
+        Services.io.newURI(PLAIN_PAGE),
+        browser.contentPrincipal.originAttributes
+      ),
+      "https-only-load-insecure"
+    ),
+    Ci.nsIHttpsOnlyModePermission.LOAD_INSECURE_ALLOW_SESSION,
+    "the private session has the exception"
+  );
+  Assert.equal(
+    exception(),
+    Services.perms.UNKNOWN_ACTION,
+    "normal windows have none"
+  );
+  Assert.ok(!SvalSiteProtections.insecureFor(HOST), "and nothing is saved");
+});
+
+/**
+ * The warning page's process asks for a choice, so the parent takes always
+ * only from a normal window's warning, and either choice only from the top
+ * frame while it shows the warning.
+ */
+add_task(async function the_parent_takes_a_choice_only_the_page_offers() {
+  SvalSiteProtections.setRule(HOST, null);
+  Services.perms.removeFromPrincipal(httpPrincipal, "https-only-load-insecure");
+  const win = await within(
+    BrowserTestUtils.openNewBrowserWindow({ private: true }),
+    20_000,
+    "a private window opening"
+  );
+  atTaskEnd(() =>
+    within(
+      BrowserTestUtils.closeWindow(win),
+      10_000,
+      "the private window closing"
+    )
+  );
+  await within(win.SvalPanel.started, 10_000, "the private panel's startup");
+  const tab = BrowserTestUtils.addTab(win.gBrowser, PLAIN_PAGE);
+  const browser = tab.linkedBrowser;
+  const warned = BrowserTestUtils.waitForErrorPage(browser);
+  await selectTab(tab);
+  await within(warned, 15_000, "the private window's warning page");
+  await SpecialPowers.spawn(browser, [], () =>
+    content.wrappedJSObject.RPMSendAsyncMessage("openAlways")
+  );
+  // The page's messages reach the parent in the order it sent them, so
+  // this round trip ends after the parent has answered the one above.
+  await SpecialPowers.spawn(browser, [], () => {});
+  Assert.ok(
+    !SvalSiteProtections.insecureFor(HOST),
+    "a private window's page saves no choice"
+  );
+  Assert.equal(
+    exception(),
+    Services.perms.UNKNOWN_ACTION,
+    "and makes no exception"
+  );
+  Assert.ok(
+    (await documentURI(browser)).startsWith("about:httpsonlyerror"),
+    "and the warning stays"
+  );
+
+  await BrowserTestUtils.withNewTab(PROT_PAGE, async page => {
+    for (const choice of ["openInsecure", "openAlways"]) {
+      openFromWarningPage(page.browsingContext, choice);
+    }
+    Assert.ok(
+      !SvalSiteProtections.insecureFor("example.com"),
+      "a page that isn't the warning saves no choice"
+    );
+    Assert.equal(
+      Services.perms.testExactPermissionFromPrincipal(
+        Services.scriptSecurityManager.createContentPrincipal(
+          Services.io.newURI(PROT_PAGE).mutate().setScheme("http").finalize(),
+          {}
+        ),
+        "https-only-load-insecure"
+      ),
+      Services.perms.UNKNOWN_ACTION,
+      "and makes no exception"
+    );
+  });
 });

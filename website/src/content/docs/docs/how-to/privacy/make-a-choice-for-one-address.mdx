@@ -4,6 +4,8 @@ description: Give an address like nas.example.com its own protections, video and
 ---
 
 import Screenshot from "../../../../../components/Screenshot.astro";
+import Since from "../../../../../components/docs/Since.astro";
+import Until from "../../../../../components/docs/Until.astro";
 
 A choice you make for a site can cover one address, like `nas.example.com`,
 or all of `example.com`. For any choice you haven't made for the address
@@ -39,9 +41,20 @@ in place of More. **Add an address…** is then the last item in Choices for.
 
 ## Details
 
+<Until v="0.1.0-rc.13">
+
 - In Settings › Sites, an address with its own choices is listed under its
   site. Selecting **Reset** on that address removes only the address's own
   choices.
+
+</Until>
+<Since v="0.1.0-rc.13">
+
+- In Settings › Sites, an address you made choices for is listed under the
+  address's site. Selecting **Remove** on the address's row clears only the
+  address's own choices.
+
+</Since>
 
 - On a site's page, **Choices for** picks the address you're changing, and
   the Permissions and Site data cards under For all of example.com always
@@ -57,5 +70,5 @@ in place of More. **Add an address…** is then the last item in Choices for.
 
 ## Related pages
 
-- [Reset a site's choices](/docs/how-to/privacy/reset-a-sites-choices/)
+- [Remove a site's choices](/docs/how-to/privacy/reset-a-sites-choices/)
 - [Settings › Sites](/docs/reference/privacy-sites/)

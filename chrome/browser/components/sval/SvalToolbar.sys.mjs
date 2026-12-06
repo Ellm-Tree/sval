@@ -13,9 +13,10 @@
  * Every control is a node of Sval's own toolbar. The ones Firefox's code
  * drives keep Firefox's ids, so that code finds and updates them: Back,
  * Forward, Reload, Home, the address field, Downloads, Reader View, Split,
- * Translate and the extensions button. Firefox's markup holds the first six
- * in `#sval-toolbar-parts` (`sval-toolbar-markup.patch`), and the toolbar
- * takes them from there as it is built.
+ * Translate, the extensions button and the prompts' anchor box. Firefox's
+ * markup holds the first six and the anchor box in `#sval-toolbar-parts`
+ * (`sval-toolbar-markup.patch`, `remove-firefox-site-panels.patch`), and
+ * the toolbar takes them from there as it is built.
  *
  * Extension buttons are `CustomizableUI`'s, which builds them in `#nav-bar`
  * with the extensions button. `#nav-bar` holds nothing else and stands in
@@ -178,6 +179,13 @@ export const TRANSLATE_BUTTON_ID = "translations-button";
 export const EXTENSIONS_BUTTON_ID = "unified-extensions-button";
 export { JAVASCRIPT_BUTTON_ID };
 
+/**
+ * `PopupNotifications`' anchor box, which Firefox's markup leaves in the
+ * parts: a prompt's anchor shows in it while the tab holds the prompt, so a
+ * prompt the site controls do not host has an anchor in the Site set.
+ */
+export const PROMPT_ANCHORS_ID = "notification-popup-box";
+
 /** The toolbar's », and the list in its panel the sets fold controls into. */
 export const OVERFLOW_BUTTON_ID = "sval-overflow-button";
 export const OVERFLOW_LIST_ID = "sval-overflow-list";
@@ -210,6 +218,7 @@ export const SET_CONTROLS = Object.freeze({
   [SETS.BADGE]: [PRIVATE_BADGE_ID],
   [SETS.ADDRESS]: ["urlbar-container"],
   [SETS.SITE]: [
+    PROMPT_ANCHORS_ID,
     LIVE_ID,
     LOCATION_BUTTON_ID,
     MEDIA_BUTTON_ID,
@@ -1090,6 +1099,12 @@ class Toolbar {
     this.resized.observe(this.toolbar);
     this.resized.observe(this.records);
     this.lifetime.add(() => this.resized.disconnect());
+    // Where the field stands in the row's pill moves with the pill's width
+    // and with the clusters beside the field.
+    this.docked = new win.ResizeObserver(() => this.drawDock());
+    this.docked.observe(this.pill);
+    this.docked.observe(this.field());
+    this.lifetime.add(() => this.docked.disconnect());
     // A control that shows or hides changes what fits, as does a pinned
     // extension's button coming or going. What the fit moves itself is no
     // change (`fit`).
@@ -1102,10 +1117,12 @@ class Toolbar {
       subtree: true,
       childList: true,
       attributeFilter: ["hidden", "collapsed"],
+      attributeOldValue: true,
     });
     this.changed.observe(this.records, {
       subtree: true,
       attributeFilter: ["hidden", "collapsed"],
+      attributeOldValue: true,
     });
     this.lifetime.add(() => this.changed.disconnect());
     this.listenToKeys();
@@ -1587,6 +1604,33 @@ class Toolbar {
     });
   }
 
+  /** @returns {Element} The address field's container, in the address set. */
+  field() {
+    return this.sets[SETS.ADDRESS].querySelector("#urlbar-container");
+  }
+
+  /**
+   * Gives the address set how far the row's pill reaches past the field
+   * at its start and its end, as `--sval-dock-w` and `--sval-dock-end-w`,
+   * which the Launcher's list spans in place (`sval-launcher.css`). The
+   * panel's and Zero-G's address sets state theirs in `sval-toolbar.css`.
+   */
+  drawDock() {
+    const set = this.sets[SETS.ADDRESS];
+    if (!this.pill.contains(set)) {
+      set.style.removeProperty("--sval-dock-w");
+      set.style.removeProperty("--sval-dock-end-w");
+      return;
+    }
+    const pill = this.pill.getBoundingClientRect();
+    const field = this.field().getBoundingClientRect();
+    const rtl = this.win.getComputedStyle(this.pill).direction === "rtl";
+    const before = field.left - pill.left;
+    const after = pill.right - field.right;
+    set.style.setProperty("--sval-dock-w", `${rtl ? after : before}px`);
+    set.style.setProperty("--sval-dock-end-w", `${rtl ? before : after}px`);
+  }
+
   /**
    * @param {MutationRecord} record
    * @returns {boolean} Whether `record` is a control showing, hiding,
@@ -1596,6 +1640,11 @@ class Toolbar {
     const holders = ".sval-set-target, #nav-bar-customization-target";
     if (record.type === "childList") {
       return !!record.target.matches?.(holders);
+    }
+    // An attribute written with the value it had changes nothing, as
+    // `PopupNotifications` writes its anchor box's `hidden` on each update.
+    if (record.target.getAttribute(record.attributeName) === record.oldValue) {
+      return false;
     }
     return !!record.target.parentNode?.matches?.(holders);
   }

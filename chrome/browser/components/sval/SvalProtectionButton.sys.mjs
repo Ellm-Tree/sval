@@ -3,16 +3,14 @@
 
 /**
  * The Privacy and Security button in the address pill, and its panel
- * (protections spec §2.1 and §2.2). It
- * stands in for Firefox's shield and padlock, which `sval-protection.css`
- * hides, so the page's connection is told here too: what `gIdentityHandler`
- * reads from the page's security state colours the button when the
- * connection is wrong, and the panel hosts the certificate's details.
+ * (protections spec §2.1 and §2.2). The button tells the page's connection
+ * too: the page's security state colours it when the connection is wrong,
+ * and the panel hosts the certificate's details.
  *
- * What the button shows comes from what Firefox already records: the tab's
- * content-blocking log (`getContentBlockingLog`), read with the blockers
- * `gProtectionsHandler` classifies it with, and the canvas and font
- * fingerprinting states Gecko reports into the same log. The site's
+ * What the button shows comes from what Gecko already records: the tab's
+ * security state (`securityUI`), its content-blocking log
+ * (`getContentBlockingLog`), and the requests the URL classifier blocked
+ * (`SvalBlocking.blockedRequestsFor`). The site's
  * choices are `SvalSiteProtections`'. What a site may do, media included, is
  * the site controls' (`SvalSiteControls`).
  *
@@ -40,14 +38,20 @@ import { SvalPopover } from "moz-src:///browser/components/sval/SvalPopover.sys.
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
+  BLOCKING_TOPIC: "moz-src:///browser/components/sval/SvalBlocking.sys.mjs",
   SvalBlocking: "moz-src:///browser/components/sval/SvalBlocking.sys.mjs",
-  iconURL: "moz-src:///browser/components/sval/SvalIcons.sys.mjs",
+  SvalBlockingLists:
+    "moz-src:///browser/components/sval/SvalBlockingLists.sys.mjs",
+  copyText: "moz-src:///browser/components/sval/SvalTabActions.sys.mjs",
+  ownerNames: "moz-src:///browser/components/sval/SvalTrackerOwners.sys.mjs",
   BreachAlertStorage: "resource://gre/modules/BreachAlertStore.sys.mjs",
   SvalPreferences: "moz-src:///browser/components/sval/SvalPreferences.sys.mjs",
   ContentBlockingAllowList:
     "resource://gre/modules/ContentBlockingAllowList.sys.mjs",
+  E10SUtils: "resource://gre/modules/E10SUtils.sys.mjs",
   SvalPrivateJars: "moz-src:///browser/components/sval/SvalPrivateJars.sys.mjs",
   PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
+  QWACs: "resource://gre/modules/psm/QWACs.sys.mjs",
   RemoteSettings: "resource://services-settings/remote-settings.sys.mjs",
   SitePermissions: "resource:///modules/SitePermissions.sys.mjs",
   SvalTabs: "moz-src:///browser/components/sval/SvalTabs.sys.mjs",
@@ -68,80 +72,110 @@ const HTTPS_ONLY_PERMISSION = "https-only-load-insecure";
 export const BUTTON_ID = "sval-protection-button";
 export const PANEL_ID = "sval-protection-panel";
 
-/**
- * A blocked embed's placeholder asks here when its button is clicked
- * (`smartblock-embed-prompt.patch`).
- */
-const EMBED_CLICKED_TOPIC = "sval-smartblock-embed-clicked";
-const EMBED_NOTIFICATION = "sval-smartblock-embed";
-const EMBED_ANCHOR = "sval-smartblock-embed-anchor";
+const WPL = Ci.nsIWebProgressListener;
 
 /**
- * The embeds the page's placeholders stand in for: Firefox's SmartBlock
- * embeds whose origins the tab's content-blocking log shows replaced and not
- * allowed, as `gProtectionsHandler` finds them for its panel's toggles.
- *
- * @param {Window} win
- * @param {Element} browser
- * @returns {object[]} entries of `gProtectionsHandler.smartblockEmbedInfo`.
+ * The content-blocking states that mean a request was blocked: a tracker,
+ * an email tracker, a social tracker, a fingerprinter or a cryptominer
+ * blocked, or a tracker's cookies blocked or partitioned.
  */
-function replacedEmbeds(win, browser) {
-  let log;
-  try {
-    log = JSON.parse(browser.getContentBlockingLog() || "{}");
-  } catch {
-    return [];
-  }
-  const { STATE_REPLACED_TRACKING_CONTENT, STATE_ALLOWED_TRACKING_CONTENT } =
-    Ci.nsIWebProgressListener;
-  const found = new Set();
-  for (const [origin, actions] of Object.entries(log)) {
-    const replaced = actions.some(
-      ([flag]) => flag & STATE_REPLACED_TRACKING_CONTENT
-    );
-    const allowed = actions.some(
-      ([flag]) => flag & STATE_ALLOWED_TRACKING_CONTENT
-    );
-    if (!replaced || allowed) {
-      continue;
-    }
-    const embed = win.gProtectionsHandler.smartblockEmbedInfo.find(info =>
-      new MatchPatternSet(info.matchPatterns).matches(origin)
-    );
-    if (embed) {
-      found.add(embed);
-    }
-  }
-  return [...found];
+const BLOCKED_STATES =
+  WPL.STATE_BLOCKED_TRACKING_CONTENT |
+  WPL.STATE_BLOCKED_EMAILTRACKING_CONTENT |
+  WPL.STATE_BLOCKED_SOCIALTRACKING_CONTENT |
+  WPL.STATE_BLOCKED_FINGERPRINTING_CONTENT |
+  WPL.STATE_BLOCKED_CRYPTOMINING_CONTENT |
+  WPL.STATE_COOKIES_BLOCKED_TRACKER |
+  WPL.STATE_COOKIES_BLOCKED_SOCIALTRACKER |
+  WPL.STATE_COOKIES_BLOCKED_ALL |
+  WPL.STATE_COOKIES_BLOCKED_BY_PERMISSION |
+  WPL.STATE_COOKIES_BLOCKED_FOREIGN |
+  WPL.STATE_COOKIES_PARTITIONED_TRACKER;
+
+/**
+ * @returns {number} The states that mean a tracker loaded that protections
+ *   would have blocked. A social tracker counts by its content while social
+ *   tracking protection is on, and by its cookies while it is off.
+ */
+function allowedStates() {
+  const social = Services.prefs.getBoolPref(
+    "privacy.trackingprotection.socialtracking.enabled",
+    false
+  )
+    ? WPL.STATE_LOADED_SOCIALTRACKING_CONTENT
+    : WPL.STATE_COOKIES_LOADED_SOCIALTRACKER;
+  return (
+    WPL.STATE_LOADED_LEVEL_1_TRACKING_CONTENT |
+    WPL.STATE_LOADED_LEVEL_2_TRACKING_CONTENT |
+    WPL.STATE_LOADED_FINGERPRINTING_CONTENT |
+    WPL.STATE_LOADED_CRYPTOMINING_CONTENT |
+    social
+  );
 }
 
+/** What a fingerprinter tried, by the state Gecko logs for it. */
+export const FINGERPRINTING_TRIES = Object.freeze({
+  canvas: WPL.STATE_ALLOWED_CANVAS_FINGERPRINTING,
+  fonts: WPL.STATE_ALLOWED_FONT_FINGERPRINTING,
+  suspicious: WPL.STATE_BLOCKED_SUSPICIOUS_FINGERPRINTING,
+});
+
 /**
- * What the tab's content-blocking log says: how many origins were blocked
- * and how many loaded that protections would have blocked, by the blockers
- * Firefox's shield uses, and which fingerprinting heuristics fired. A blocked
- * origin that Sval's ad lists blocked counts as an ad
- * (`SvalBlocking.adOriginsFor`), one blocked for probing as a fingerprinter,
- * and every other one as a tracker.
+ * The tab's content-blocking log, origin by origin: whether Gecko blocked
+ * the origin, loaded it where protections would have blocked it, and what
+ * it tried that resists fingerprinting. A blocked origin that Sval's ad
+ * lists blocked is an ad (`SvalBlocking.adOriginsFor`), and every other
+ * blocked one a tracker.
  *
- * @param {Window} win
  * @param {Element} browser
- * @returns {{blocked: number, ads: number, allowed: number,
- *   fingerprinting: number, canvas: boolean, fonts: boolean}}
+ * @returns {Map<string, {group: ?string, allowed: boolean,
+ *   tried: string[]}>} origin -> what the log says of it. `group` is "ads"
+ *   or "trackers" for a blocked origin, and null for any other.
  */
-export function readLog(win, browser) {
+export function logOrigins(browser) {
   let log;
   try {
     log = JSON.parse(browser.getContentBlockingLog() || "{}");
   } catch {
     log = {};
   }
-  const blockers = Object.values(win.gProtectionsHandler?.blockers ?? {});
-  const {
-    STATE_ALLOWED_CANVAS_FINGERPRINTING,
-    STATE_ALLOWED_FONT_FINGERPRINTING,
-    STATE_BLOCKED_SUSPICIOUS_FINGERPRINTING,
-  } = Ci.nsIWebProgressListener;
+  const allowed = allowedStates();
   const adOrigins = lazy.SvalBlocking.adOriginsFor(browser);
+  const origins = new Map();
+  for (const [origin, actions] of Object.entries(log)) {
+    const states = actions.map(([state]) => state);
+    // A heuristic's fired flag reaches the log alongside a block of the
+    // same origin, so it says nothing of whether the origin was blocked.
+    const plain = states.filter(
+      s => !(s & WPL.STATE_BLOCKED_SUSPICIOUS_FINGERPRINTING)
+    );
+    const blocked = plain.some(s => s & BLOCKED_STATES);
+    let group = null;
+    if (blocked) {
+      group = adOrigins.has(origin) ? "ads" : "trackers";
+    }
+    origins.set(origin, {
+      group,
+      allowed: !blocked && plain.some(s => s & allowed),
+      tried: Object.keys(FINGERPRINTING_TRIES).filter(kind =>
+        states.some(s => s & FINGERPRINTING_TRIES[kind])
+      ),
+    });
+  }
+  return origins;
+}
+
+/**
+ * What the tab's content-blocking log adds up to: how many origins were
+ * blocked as trackers and as ads, how many loaded that protections would
+ * have blocked, and how many tried to fingerprint, with which heuristics
+ * fired.
+ *
+ * @param {Element} browser
+ * @returns {{blocked: number, ads: number, allowed: number,
+ *   fingerprinting: number, canvas: boolean, fonts: boolean}}
+ */
+export function readLog(browser) {
   const result = {
     blocked: 0,
     ads: 0,
@@ -150,29 +184,19 @@ export function readLog(win, browser) {
     canvas: false,
     fonts: false,
   };
-  for (const [origin, actions] of Object.entries(log)) {
-    const suspicious = actions.some(
-      ([state]) => state & STATE_BLOCKED_SUSPICIOUS_FINGERPRINTING
-    );
-    const states = actions
-      .map(([state]) => state)
-      .filter(s => !(s & STATE_BLOCKED_SUSPICIOUS_FINGERPRINTING));
-    if (states.some(s => blockers.some(b => b.isBlocking(s)))) {
-      if (adOrigins.has(origin)) {
-        result.ads++;
-      } else {
-        result.blocked++;
-      }
-    } else if (states.some(s => blockers.some(b => b.isAllowing(s)))) {
+  for (const entry of logOrigins(browser).values()) {
+    if (entry.group === "ads") {
+      result.ads++;
+    } else if (entry.group === "trackers") {
+      result.blocked++;
+    } else if (entry.allowed) {
       result.allowed++;
     }
-    const canvas = states.some(s => s & STATE_ALLOWED_CANVAS_FINGERPRINTING);
-    const fonts = states.some(s => s & STATE_ALLOWED_FONT_FINGERPRINTING);
-    if (canvas || fonts || suspicious) {
+    if (entry.tried.length) {
       result.fingerprinting++;
     }
-    result.canvas ||= canvas;
-    result.fonts ||= fonts;
+    result.canvas ||= entry.tried.includes("canvas");
+    result.fonts ||= entry.tried.includes("fonts");
   }
   return result;
 }
@@ -229,105 +253,178 @@ export function compatFixApplies(site, isPrivate) {
 }
 
 /**
- * What the selected page's connection is, as `gIdentityHandler` reads it
- * from the page's security state for Firefox's own site panel.
+ * The page's security, read from Gecko as the address bar's identity block
+ * reads it: the page's security state (`securityUI.state`) and its address
+ * made safe to show (`createExposableURI`) and unwrapped from a
+ * `view-source:` or other nesting, `about:` addresses aside, which some of
+ * Gecko's pages nest inside. A page with no principal of its own, such as an
+ * `about:blank` or a `srcdoc` frame a site opened, takes the address of the
+ * site that made it and is marked associated with it
+ * (`XULBrowserWindow._securityURIOverride`).
+ *
+ * @param {Element} browser
+ * @returns {{uri: nsIURI, web: boolean, state: number, internal: ?string,
+ *   extension: ?WebExtensionPolicy, secureContext: boolean}} `web` is
+ *   whether the page has a web address, its own or its maker's. `internal`
+ *   names what a page that is not a website is where Gecko vouches for it:
+ *   "sval" for a privileged page of the browser's own
+ *   (`nsIAboutModule.IS_SECURE_CHROME_UI`), "extension" for an extension's
+ *   page and "file" for a file.
+ */
+export function securityOf(browser) {
+  let uri = browser.currentURI;
+  let state = browser.securityUI?.state ?? 0;
+  const maker =
+    browser.documentGlobal.XULBrowserWindow?._securityURIOverride(browser);
+  if (maker) {
+    uri = maker;
+    state |= WPL.STATE_IDENTITY_ASSOCIATED;
+  }
+  const web = !!uri && (uri.schemeIs("http") || uri.schemeIs("https"));
+  try {
+    uri = Services.io.createExposableURI(uri);
+  } catch {}
+  while (uri instanceof Ci.nsINestedURI && !uri.schemeIs("about")) {
+    uri = uri.QueryInterface(Ci.nsINestedURI).innerURI;
+  }
+  let internal = null;
+  const extension = WebExtensionPolicy.getByURI(uri);
+  if (uri.schemeIs("about")) {
+    const flags = lazy.E10SUtils.getAboutModule(uri)?.getURIFlags(uri) ?? 0;
+    if (flags & Ci.nsIAboutModule.IS_SECURE_CHROME_UI) {
+      internal = "sval";
+    }
+  }
+  if (!internal && extension) {
+    internal = "extension";
+  } else if (!internal && uri.schemeIs("file")) {
+    internal = "file";
+  }
+  return {
+    uri,
+    web,
+    state,
+    internal,
+    extension,
+    secureContext: secureContextOf(browser),
+  };
+}
+
+/**
+ * @param {Element} browser
+ * @returns {boolean} Whether the page is a secure context, as Gecko answers
+ *   it (`securityUI.isSecureContext`). Gecko answers yes for every page of
+ *   the PDF viewer, whose principal is its own `resource:` one, so a PDF's
+ *   answer is the answer for the address it came from.
+ */
+function secureContextOf(browser) {
+  if (browser.contentPrincipal?.originNoSuffix != "resource://pdf.js") {
+    return !!browser.securityUI?.isSecureContext;
+  }
+  try {
+    return Services.scriptSecurityManager.createContentPrincipal(
+      browser.documentURI,
+      {}
+    ).isOriginPotentiallyTrustworthy;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * @param {Element} browser
+ * @returns {?string} The error page the page shows in place of the site, by
+ *   the name of its `about:` page, or null.
+ */
+function errorPageOf(browser) {
+  const doc = browser.documentURI;
+  return doc?.schemeIs("about") ? doc.filePath : null;
+}
+
+/**
+ * @param {Element} browser
+ * @returns {?string} The code of the network error the page shows, such as
+ *   "nssFailure2", or null.
+ */
+function netErrorOf(browser) {
+  return errorPageOf(browser) === "neterror"
+    ? new URLSearchParams(browser.documentURI.query).get("e")
+    : null;
+}
+
+/**
+ * What a page's connection is, from its security (`securityOf`).
  *
  * `tone` names the colour a wrong connection gives the button: "http" for
  * no encryption, "exc" for a certificate the person chose to trust, "err"
  * for a certificate error or a blocked dangerous site. `loaded` is false
  * for an error page, which shows no protections because nothing loaded.
- *
- * @param {Window} win
- * @returns {{kind: string, tone: string|null, loaded: boolean}}
- */
-export function connectionOf(win) {
-  // A page with no web address of its own is internal only where Firefox
-  // vouches for it: a privileged page of the browser's own, a file, or an
-  // extension's page. Any other, such as a data: page, view-source or an
-  // unprivileged about: page, is a page with no site, whose panel claims
-  // nothing about it. An error page keeps the address it failed to load.
-  const id = win.gIdentityHandler;
-  const uri = lazy.SvalTabs.currentURI(win);
-  if (!uri.schemeIs("http") && !uri.schemeIs("https")) {
-    const vouched =
-      id._isSecureInternalUI ||
-      id._isURILoadedFromFile ||
-      !!id._pageExtensionPolicy;
-    return { kind: vouched ? "internal" : "local", tone: null, loaded: true };
-  }
-  if (id._isAboutBlockedPage) {
-    return { kind: "dangerous", tone: "err", loaded: false };
-  }
-  // Firefox words a potentially trustworthy origin, such as localhost, as it
-  // words a file.
-  switch (id.getConnectionSecurityInformation()) {
-    case "file":
-    case "secure":
-    case "secure-ev":
-    case "secure-etsi":
-      if (id._isAboutNetErrorPage) {
-        return { kind: "net-error", tone: null, loaded: false };
-      }
-      return id._isMixedPassiveContentLoaded
-        ? { kind: "mixed", tone: "http", loaded: true }
-        : { kind: "secure", tone: null, loaded: true };
-    case "secure-cert-user-overridden":
-      return { kind: "exception", tone: "exc", loaded: true };
-    case "cert-error-page":
-      return { kind: "cert-error", tone: "err", loaded: false };
-    case "https-only-error-page":
-      return { kind: "https-only-error", tone: "http", loaded: false };
-    case "net-error-page":
-      return { kind: "net-error", tone: null, loaded: false };
-  }
-  return { kind: "http", tone: "http", loaded: true };
-}
-
-/**
- * What the connection of a page that is not the selected one is.
- * `gIdentityHandler` holds the selected page's state alone, so this reads the
- * page's own security state (`securityUI.state`), as Firefox's split-view
- * footer does for a pane, and its error page from its document's address.
- * The answer is `connectionOf`'s, for a web address.
+ * `customRoot` marks a secure connection whose certificate chains to a root
+ * installed on this computer and not one Gecko carries, and `blockedParts`
+ * a secure page whose insecure scripts or frames Gecko blocked.
  *
  * @param {Element} browser
- * @returns {{kind: string, tone: string|null, loaded: boolean}|null} null for
- *   a page with no web address.
+ * @param {object} [security] `securityOf(browser)`, where read already.
+ * @returns {{kind: string, tone: string|null, loaded: boolean,
+ *   customRoot?: boolean, blockedParts?: boolean}}
  */
-export function connectionOfPage(browser) {
-  const uri = browser.currentURI;
-  if (!uri?.schemeIs("http") && !uri?.schemeIs("https")) {
-    return null;
+export function connectionOf(browser, security = securityOf(browser)) {
+  const { state, internal } = security;
+  // A page with no web address is internal only where Gecko vouches for it.
+  // Any other, such as a data: page or an unprivileged about: page, is a
+  // page with no site, whose panel claims nothing about it.
+  if (!security.web) {
+    return { kind: internal ? "internal" : "local", tone: null, loaded: true };
   }
-  const doc = browser.documentURI;
-  const error = doc?.schemeIs("about") ? doc.filePath : null;
+  const error = errorPageOf(browser);
   if (error === "blocked") {
     return { kind: "dangerous", tone: "err", loaded: false };
   }
-  if (error === "certerror") {
-    return { kind: "cert-error", tone: "err", loaded: false };
+  const netError = netErrorOf(browser);
+  // Gecko's answers in the order the identity block asks them
+  // (`getConnectionSecurityInformation`).
+  const secure = !!(state & WPL.STATE_IS_SECURE);
+  if (state & WPL.STATE_CERT_USER_OVERRIDDEN) {
+    return { kind: "exception", tone: "exc", loaded: true };
   }
-  if (error === "httpsonlyerror") {
-    return { kind: "https-only-error", tone: "http", loaded: false };
+  if (!secure) {
+    if (error === "certerror" || netError === "nssFailure2") {
+      return { kind: "cert-error", tone: "err", loaded: false };
+    }
+    if (error === "httpsonlyerror") {
+      return { kind: "https-only-error", tone: "http", loaded: false };
+    }
+    if (error === "neterror") {
+      return { kind: "net-error", tone: null, loaded: false };
+    }
+    if (state & WPL.STATE_IDENTITY_ASSOCIATED) {
+      return { kind: "associated", tone: null, loaded: true };
+    }
+    // A potentially trustworthy origin, such as localhost, reads as secure,
+    // as a file does.
+    const trustworthy =
+      !(state & WPL.STATE_IS_BROKEN) &&
+      (security.secureContext || browser.documentURI?.schemeIs("chrome"));
+    if (!trustworthy) {
+      return { kind: "http", tone: "http", loaded: true };
+    }
   }
+  // A secure answer on a network error page is the error's: a server or
+  // HTTP error that came over a secure connection.
   if (error === "neterror") {
     return { kind: "net-error", tone: null, loaded: false };
   }
-  const state = browser.securityUI?.state ?? 0;
-  const {
-    STATE_IS_SECURE,
-    STATE_CERT_USER_OVERRIDDEN,
-    STATE_LOADED_MIXED_DISPLAY_CONTENT,
-  } = Ci.nsIWebProgressListener;
-  if (state & STATE_CERT_USER_OVERRIDDEN) {
-    return { kind: "exception", tone: "exc", loaded: true };
+  if (state & WPL.STATE_LOADED_MIXED_DISPLAY_CONTENT) {
+    return { kind: "mixed", tone: "http", loaded: true };
   }
-  if (state & STATE_IS_SECURE) {
-    return state & STATE_LOADED_MIXED_DISPLAY_CONTENT
-      ? { kind: "mixed", tone: "http", loaded: true }
-      : { kind: "secure", tone: null, loaded: true };
-  }
-  return { kind: "http", tone: "http", loaded: true };
+  const secInfo = browser.securityUI?.secInfo;
+  return {
+    kind: "secure",
+    tone: null,
+    loaded: true,
+    customRoot: secure && !!secInfo && !secInfo.isBuiltCertChainRootBuiltInRoot,
+    blockedParts: !!(state & WPL.STATE_BLOCKED_MIXED_ACTIVE_CONTENT),
+  };
 }
 
 /** The word a wrong connection adds beside the button's shield. */
@@ -341,21 +438,17 @@ const CONNECTION_LABELS = {
 /**
  * What an internal page is, for the panel's header.
  *
- * @param {Window} win
+ * @param {object} security From `securityOf`.
  * @returns {{kind: string, title: string, status: string, name?: string,
- *   line?: string, vouched: boolean}} For a page Firefox vouches for, `name` begins the
- *   button's accessible name and `line` is the panel's connection line.
+ *   line?: string, vouched: boolean}} For a page Gecko vouches for, `name`
+ *   begins the button's accessible name and `line` is the panel's
+ *   connection line.
  */
-function internalOf(win) {
-  const id = win.gIdentityHandler;
-  const uri = lazy.SvalTabs.currentURI(win);
+function internalOf(security) {
+  const { uri, internal, extension } = security;
   // The page's own title is never shown here: a page could name itself
   // after one of Sval's.
-  if (
-    !id._isSecureInternalUI &&
-    !id._isURILoadedFromFile &&
-    !id._pageExtensionPolicy
-  ) {
+  if (!internal) {
     return {
       kind: "other",
       title: uri.schemeIs("about") ? uri.spec : `${uri.scheme}:`,
@@ -363,17 +456,17 @@ function internalOf(win) {
       vouched: false,
     };
   }
-  if (id._pageExtensionPolicy) {
+  if (internal === "extension") {
     return {
       kind: "extension",
-      title: id._pageExtensionPolicy.name,
+      title: extension.name,
       status: "An extension's page",
-      name: `${id._pageExtensionPolicy.name}, an extension's page`,
+      name: `${extension.name}, an extension's page`,
       line: "From an extension",
       vouched: true,
     };
   }
-  if (id._isURILoadedFromFile) {
+  if (internal === "file") {
     return {
       kind: "file",
       title: "Local file",
@@ -548,23 +641,22 @@ function breachMonth(breach) {
 export function stateOf(win, browser = lazy.SvalTabs.selectedBrowser(win)) {
   const isPrivate = lazy.PrivateBrowsingUtils.isBrowserPrivate(browser);
   const session = lazy.SvalPrivateJars.sessionOfBrowser(browser);
-  const connection =
-    browser === lazy.SvalTabs.selectedBrowser(win)
-      ? connectionOf(win)
-      : connectionOfPage(browser);
-  if (!connection) {
-    return null;
-  }
+  const security = securityOf(browser);
+  const connection = connectionOf(browser, security);
   if (connection.kind === "internal" || connection.kind === "local") {
+    // Another page shows a shield only on a web address.
+    if (browser !== lazy.SvalTabs.selectedBrowser(win)) {
+      return null;
+    }
     return {
       browser,
       isPrivate,
       connection,
-      internal: internalOf(win),
+      internal: internalOf(security),
       look: "internal",
     };
   }
-  const scope = scopeForURI(browser.currentURI);
+  const scope = scopeForURI(security.uri);
   if (!scope) {
     return null;
   }
@@ -595,7 +687,7 @@ export function stateOf(win, browser = lazy.SvalTabs.selectedBrowser(win)) {
   const protections = lazy.ContentBlockingAllowList.includes(browser)
     ? "off"
     : stored;
-  const log = readLog(win, browser);
+  const log = readLog(browser);
   let look = "on";
   if (protections === "off") {
     look = "off";
@@ -761,6 +853,67 @@ function validityOf(cert) {
   }).formatRange(new Date(notBefore / 1000), new Date(notAfter / 1000));
 }
 
+/**
+ * @param {boolean} isPrivate Whether the page is in a private window.
+ * @returns {boolean} Whether HTTPS-Only Mode is on for the page's window.
+ */
+function httpsOnlyActive(isPrivate) {
+  return (
+    Services.prefs.getBoolPref("dom.security.https_only_mode", false) ||
+    (isPrivate &&
+      Services.prefs.getBoolPref("dom.security.https_only_mode_pbm", false))
+  );
+}
+
+/**
+ * browser -> `{innerWindowId, qwac}`: the qualified website certificate the
+ * browser's top document was found to use, null for none, or undefined
+ * while the check is under way.
+ */
+const qwacs = new WeakMap();
+
+/**
+ * The EU qualified website certificate the page uses, as Gecko's check
+ * finds it (`QWACs.determineQWACStatus`). The check reads the page's own
+ * certificate and the binding the site serves, so it runs only once asked,
+ * and once per document.
+ *
+ * @param {Element} browser
+ * @param {function(): void} onAnswer Called once a check this call started
+ *   finds a certificate.
+ * @returns {?nsIX509Cert} The certificate, or null for none or while the
+ *   check runs.
+ */
+function qwacOf(browser, onAnswer) {
+  const innerWindowId =
+    browser.browsingContext?.currentWindowGlobal?.innerWindowId;
+  const known = qwacs.get(browser);
+  if (known?.innerWindowId === innerWindowId) {
+    return known.qwac ?? null;
+  }
+  const entry = { innerWindowId, qwac: undefined };
+  qwacs.set(browser, entry);
+  lazy.QWACs.determineQWACStatus(
+    browser.securityUI?.secInfo,
+    browser.currentURI,
+    browser.browsingContext
+  ).then(
+    qwac => {
+      entry.qwac = qwac ?? null;
+      if (qwac && qwacs.get(browser) === entry) {
+        onAnswer();
+      }
+    },
+    err => {
+      entry.qwac = null;
+      SvalLog.warn(
+        `the EU certificate check failed: ${SvalLog.errorName(err)}`
+      );
+    }
+  );
+  return null;
+}
+
 const TLS_VERSIONS = ["SSL 3", "TLS 1.0", "TLS 1.1", "TLS 1.2", "TLS 1.3"];
 
 /**
@@ -821,6 +974,208 @@ export function segments(doc, name, label, choices, current, pick) {
 }
 
 /**
+ * The groups a count row lists: its title, and the row's glyph.
+ */
+const LIST_GROUPS = {
+  trackers: { title: "Trackers blocked", icon: "pr-tracker" },
+  ads: { title: "Ads blocked", icon: "pr-ads" },
+  fingerprinting: { title: "Fingerprinting foiled", icon: "pr-fingerprint" },
+  allowed: { title: "Trackers loaded", icon: "pr-tracker" },
+};
+
+/**
+ * @param {string} origin
+ * @returns {string} The origin's site: its registrable domain, or its host
+ *   where it has none.
+ */
+function siteOfOrigin(origin) {
+  const uri = Services.io.newURI(origin);
+  try {
+    return Services.eTLD.getBaseDomain(uri);
+  } catch {
+    return uri.host;
+  }
+}
+
+/**
+ * The sites a count row lists, from the tab's content-blocking log and the
+ * requests the URL classifier blocked for the same document.
+ *
+ * @param {Element} browser
+ * @param {string} group A key of `LIST_GROUPS`.
+ * @returns {{site: string, origins: string[], requests: object[],
+ *   count: number}[]} Each site's origins and its blocked requests.
+ *   `count` is its blocked requests, or its origins where Gecko blocked no
+ *   request of it, as for a tracker whose cookies it blocked. Most first.
+ */
+export function listedSites(browser, group) {
+  const sites = new Map();
+  for (const [origin, entry] of logOrigins(browser)) {
+    const listed = {
+      ads: entry.group === "ads",
+      trackers: entry.group === "trackers",
+      fingerprinting: !!entry.tried.length,
+      allowed: entry.allowed,
+    }[group];
+    if (!listed) {
+      continue;
+    }
+    let site;
+    try {
+      site = siteOfOrigin(origin);
+    } catch {
+      continue;
+    }
+    const item = sites.get(site) ?? { site, origins: [], requests: [] };
+    item.origins.push(origin);
+    sites.set(site, item);
+  }
+  const origins = new Map();
+  for (const item of sites.values()) {
+    for (const origin of item.origins) {
+      origins.set(origin, item);
+    }
+  }
+  if (group !== "allowed") {
+    for (const request of lazy.SvalBlocking.blockedRequestsFor(browser)) {
+      origins.get(request.origin)?.requests.push(request);
+    }
+  }
+  return [...sites.values()]
+    .map(item => ({
+      ...item,
+      count: item.requests.length || item.origins.length,
+    }))
+    .sort((a, b) => b.count - a.count || a.site.localeCompare(b.site));
+}
+
+/**
+ * @param {Element} browser
+ * @returns {nsIPrincipal} The http origin of the page, which holds
+ *   HTTPS-Only Mode's exception: HTTPS-Only checks it before it upgrades a
+ *   load.
+ */
+function httpPrincipalOf(browser) {
+  let uri = browser.currentURI;
+  if (uri instanceof Ci.nsINestedURI) {
+    uri = uri.QueryInterface(Ci.nsINestedURI).innermostURI;
+  }
+  return Services.scriptSecurityManager.createContentPrincipal(
+    uri.mutate().setScheme("http").finalize(),
+    browser.contentPrincipal.originAttributes
+  );
+}
+
+/**
+ * Opens the page's http address in place of HTTPS-Only Mode's warning,
+ * once an exception lets it load.
+ *
+ * @param {Element} browser
+ */
+function openInsecure(browser) {
+  browser.loadURI(httpPrincipalOf(browser).URI, {
+    triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal(),
+    loadFlags: Ci.nsIWebNavigation.LOAD_FLAGS_REPLACE_HISTORY,
+  });
+}
+
+/**
+ * Lets the page's site open past HTTPS-Only Mode's warning until Sval quits,
+ * or in a private window until its private session ends, and opens it. The
+ * exception is a session permission (`SCOPE_SESSION`) on the site's http
+ * origin with the page's own origin attributes, which every tab of the site
+ * in the same kind of window reads; a private window's stays in its private
+ * session (`PermissionManager`'s private HTTPS-Only exceptions).
+ *
+ * @param {Element} browser
+ */
+function openForNow(browser) {
+  lazy.SitePermissions.setForPrincipal(
+    httpPrincipalOf(browser),
+    HTTPS_ONLY_PERMISSION,
+    Ci.nsIHttpsOnlyModePermission.LOAD_INSECURE_ALLOW_SESSION,
+    lazy.SitePermissions.SCOPE_SESSION
+  );
+  openInsecure(browser);
+}
+
+/**
+ * Saves the page's host as one that opens without HTTPS-Only Mode's warning
+ * on every device (`SvalSiteProtections.setInsecure`), where a choice can
+ * be saved for it, and opens its http address in place of the warning.
+ *
+ * @param {Element} browser
+ */
+function openAlways(browser) {
+  const { host } = httpPrincipalOf(browser);
+  if (!SvalSiteProtections.canChooseFor(host)) {
+    return;
+  }
+  SvalSiteProtections.setInsecure(host, true);
+  openInsecure(browser);
+}
+
+/**
+ * Answers a choice on HTTPS-Only Mode's warning page
+ * (`AboutHttpsOnlyErrorParent`): "openInsecure" opens the site for now and
+ * "openAlways" always. The page's process asks, so the choice counts only
+ * from the top frame while it shows the warning, and always, which syncs,
+ * only outside private windows.
+ *
+ * @param {BrowsingContext} browsingContext The frame the page asked from.
+ * @param {string} choice
+ */
+export function openFromWarningPage(browsingContext, choice) {
+  const browser = browsingContext.top.embedderElement;
+  if (
+    !browser ||
+    browsingContext !== browsingContext.top ||
+    !browsingContext.currentWindowGlobal?.documentURI?.spec.startsWith(
+      "about:httpsonlyerror"
+    )
+  ) {
+    return;
+  }
+  if (choice === "openInsecure") {
+    openForNow(browser);
+  } else if (
+    choice === "openAlways" &&
+    browser.contentPrincipal.originAttributes.privateBrowsingId === 0
+  ) {
+    openAlways(browser);
+  }
+}
+
+/** The owners' names, once read: registrable domain -> owner. */
+let owners = null;
+let ownersLoading = null;
+
+/**
+ * @param {function(): void} onLoad Called once a read this call started
+ *   ends.
+ * @returns {?Map<string, string>} The tracker owners' names
+ *   (`SvalTrackerOwners.ownerNames`), or null while they are read.
+ */
+function ownersOrLoad(onLoad) {
+  if (owners) {
+    return owners;
+  }
+  ownersLoading ??= lazy.SvalBlockingLists.firstParties()
+    .then(firstParties => {
+      owners = lazy.ownerNames(firstParties);
+    })
+    .catch(err => {
+      SvalLog.warn(`the tracker owners failed: ${SvalLog.errorName(err)}`);
+      owners = lazy.ownerNames();
+    })
+    .finally(() => {
+      ownersLoading = null;
+      onLoad();
+    });
+  return null;
+}
+
+/**
  * One window's button and panel.
  */
 export class ProtectionButton {
@@ -845,8 +1200,15 @@ export class ProtectionButton {
     this.page = null;
     /** What the panel grew from when it is not the button, or null. */
     this.anchor = null;
-    /** "main", or "connection" while the certificate view shows. */
+    /**
+     * "main"; "connection" while the certificate view shows; "list" while
+     * a count row's list shows.
+     */
     this.view = "main";
+    /** The group the list view is of (`LIST_GROUPS`). */
+    this.list = null;
+    /** The owners whose sites the list view shows, by name; "" for Other. */
+    this.openOwners = new Set();
     /**
      * The scope the panel's choices are saved at, picked in its title, or
      * null for the page's host, where the panel opens.
@@ -916,11 +1278,6 @@ export class ProtectionButton {
         this.open({ focus: true });
       }
     });
-    // `PopupNotifications` anchors a prompt outside its icon box only to a XUL
-    // element (`getAnchorFromBrowser`).
-    this.promptAnchor = doc.createXULElement("box");
-    this.promptAnchor.className = "sval-prot-prompt-anchor";
-    button.append(this.promptAnchor);
     anchor.before(button);
     this.button = button;
 
@@ -941,6 +1298,8 @@ export class ProtectionButton {
       stem: { hang: true },
       onHidden: () => {
         this.view = "main";
+        this.list = null;
+        this.openOwners.clear();
         this.picked = null;
         const from = this.anchor ?? button;
         this.page = null;
@@ -957,8 +1316,8 @@ export class ProtectionButton {
       },
     });
     const panel = this.popover.popup;
-    // Esc in the certificate view goes back to the main view; a further
-    // Esc closes the panel. The popup manager closes an open panel on Esc from its
+    // Esc in a subview goes back one view; Esc in the main view closes the
+    // panel. The popup manager closes an open panel on Esc from its
     // listener on the document (`nsXULPopupManager::KeyDown`), so this
     // listens on the window, which sees the key first.
     win.addEventListener(
@@ -974,7 +1333,7 @@ export class ProtectionButton {
         }
         event.preventDefault();
         event.stopPropagation();
-        this.showMain();
+        this.back();
       },
       { capture: true }
     );
@@ -997,8 +1356,6 @@ export class ProtectionButton {
           this.update();
         }
       },
-      // `gBrowser` calls the window's own listeners first, so
-      // `gIdentityHandler` holds the new state by the time this runs.
       onSecurityChange: browser => {
         if (this.shows(browser)) {
           this.update();
@@ -1059,9 +1416,9 @@ export class ProtectionButton {
     lifetime.add(() => classifier.removeListener(blocked));
     lifetime.topic(APPLIED_TOPIC, onSelect);
     lifetime.pref(BREACH_WARNINGS_PREF, onSelect);
-    lifetime.topic(EMBED_CLICKED_TOPIC, context =>
-      this.askToAllowEmbeds(context)
-    );
+    lifetime.topic(lazy.BLOCKING_TOPIC, () => {
+      owners = null;
+    });
     this.update();
     return true;
   }
@@ -1146,8 +1503,8 @@ export class ProtectionButton {
    *
    * @param {object} [options]
    * @param {boolean} [options.counts] Only the log moved: an open panel
-   *   redraws its counts alone, which hold no control, so the control the
-   *   user is on keeps its focus however often the page blocks.
+   *   redraws its counts alone, so the control the user is on elsewhere
+   *   keeps its place however often the page blocks.
    */
   update({ counts = false } = {}) {
     const state = stateOf(this.win);
@@ -1172,7 +1529,11 @@ export class ProtectionButton {
     }
     const rows = counts && this.panel.querySelector(".sval-prot-rows");
     if (rows) {
+      const focused = rows.querySelector(":focus")?.id;
       rows.replaceWith(this.rows(shown));
+      if (focused) {
+        this.doc.getElementById(focused)?.focus();
+      }
     } else {
       this.render(shown);
     }
@@ -1258,57 +1619,6 @@ export class ProtectionButton {
     }
   }
 
-  /**
-   * Asks, on the button, whether to let the page's blocked embeds load. The
-   * page's placeholder button only asks: a page can send its shim's messages
-   * itself (`Shims._onMessageFromShim`), so the choice is made here, where
-   * the page cannot reach. Allowing sends Firefox's own unblock for each
-   * embed, which the webcompat extension answers by opting the site in and
-   * putting the embed back (`onSmartBlockEmbedUnblock`).
-   *
-   * @param {BrowsingContext} context The clicked page's top context.
-   */
-  askToAllowEmbeds(context) {
-    const { win } = this;
-    const browser = context?.embedderElement;
-    if (!browser || browser !== lazy.SvalTabs.selectedBrowser(win)) {
-      return;
-    }
-    const embeds = replacedEmbeds(win, browser);
-    if (!embeds.length) {
-      return;
-    }
-    const names = new Intl.ListFormat("en", { type: "conjunction" }).format(
-      embeds.map(embed => embed.displayName)
-    );
-    browser[`${EMBED_ANCHOR}popupnotificationanchor`] = this.promptAnchor;
-    win.PopupNotifications.show(
-      browser,
-      EMBED_NOTIFICATION,
-      `Allow ${names} on ${browser.currentURI.displayHost}?`,
-      EMBED_ANCHOR,
-      {
-        label: "Allow",
-        accessKey: "A",
-        callback() {
-          const tab = lazy.SvalTabs.tabForBrowser(win, browser);
-          for (const { shimId } of embeds) {
-            Services.obs.notifyObservers(
-              tab,
-              "smartblock:unblock-embed",
-              shimId
-            );
-          }
-        },
-      },
-      [{ label: "Not now", accessKey: "N", callback() {} }],
-      {
-        popupIconURL: lazy.iconURL("protection"),
-        removeOnDismissal: true,
-      }
-    );
-  }
-
   /** @param {object} state From `stateOf`. */
   render(state) {
     // A page with no certificate to show, reached while the view was open,
@@ -1319,10 +1629,14 @@ export class ProtectionButton {
     ) {
       this.view = "main";
     }
+    if (this.view === "list" && (state.internal || !state.connection.loaded)) {
+      this.view = "main";
+    }
     const body =
-      this.view === "connection"
-        ? this.connectionView(state)
-        : this.mainView(state);
+      {
+        connection: () => this.connectionView(state),
+        list: () => this.listView(state),
+      }[this.view]?.() ?? this.mainView(state);
     // A choice, and the reload a switch makes, redraw the panel while it
     // stays open; the focus stays on the control it was on, which keeps its
     // id across a redraw.
@@ -1354,6 +1668,9 @@ export class ProtectionButton {
     }
     if (!state.connection.loaded) {
       return body;
+    }
+    for (const note of this.connectionNotes(state)) {
+      body.append(note);
     }
     body.append(this.rows(state));
     if (state.compat) {
@@ -1465,8 +1782,19 @@ export class ProtectionButton {
    */
   connectionLine(state) {
     const { doc } = this;
+    const { kind, customRoot, blockedParts } = state.connection;
+    let secure = "Connection secure";
+    let note = "";
+    if (customRoot) {
+      secure = "Your security software or IT team can see this site";
+      note = "custom-root";
+    } else if (blockedParts) {
+      secure = "Sval blocked unsafe parts of this page";
+      note = "blocked-parts";
+    }
     const text = {
-      secure: "Connection secure",
+      secure,
+      associated: "Opened from another page",
       http: "Connection not secure",
       mixed: "Parts of this page aren't secure",
       exception: "Certificate exception",
@@ -1476,15 +1804,17 @@ export class ProtectionButton {
       "net-error": "Not connected",
       internal: state.internal?.line,
       local: "No connection to show",
-    }[state.connection.kind];
+    }[kind];
     const icon = state.connection.tone ? "sc-shield-alert" : "sc-cert";
-    const opens = !state.internal && state.connection.kind !== "net-error";
+    const opens =
+      !state.internal && kind !== "net-error" && kind !== "associated";
     const line = htmlElement(
       doc,
       opens ? "button" : "div",
       {
         className: "sval-prot-conn",
         id: "sval-prot-conn",
+        dataset: { note },
         ...(opens ? { type: "button" } : {}),
       },
       glyph(doc, icon, "sval-prot-conn-icon"),
@@ -1495,6 +1825,48 @@ export class ProtectionButton {
       line.addEventListener("click", () => this.showConnection());
     }
     return line;
+  }
+
+  /**
+   * The notes a secure connection shows in the normal text style: that
+   * software or a network on this computer checks the connection, and that
+   * Gecko blocked insecure parts of the page.
+   *
+   * @param {object} state From `stateOf`.
+   * @returns {Element[]}
+   */
+  connectionNotes(state) {
+    const { doc } = this;
+    const { customRoot, blockedParts } = state.connection;
+    const notes = [];
+    const note = (name, text) =>
+      htmlElement(
+        doc,
+        "div",
+        {
+          className: "sval-prot-well sval-prot-conn-note",
+          dataset: { note: name },
+        },
+        glyph(doc, "pr-info", "sval-prot-info"),
+        htmlElement(doc, "span", {}, text)
+      );
+    if (customRoot) {
+      notes.push(
+        note(
+          "custom-root",
+          "Antivirus and work computers often check websites this way."
+        )
+      );
+    }
+    if (blockedParts) {
+      notes.push(
+        note(
+          "blocked-parts",
+          "This page tried to load some parts in a way others could tamper with, so Sval blocked those parts. If something on the page doesn't work, that's probably why."
+        )
+      );
+    }
+    return notes;
   }
 
   /**
@@ -1592,12 +1964,11 @@ export class ProtectionButton {
     });
     const dismiss = htmlElement(
       doc,
-      "button",
+      "sval-button",
       {
-        type: "button",
         className: "sval-prot-dismiss",
         id: "sval-prot-breach-dismiss",
-        attrs: { "aria-label": "Dismiss" },
+        attrs: { type: "icon", "aria-label": "Dismiss" },
       },
       glyph(doc, "sc-x")
     );
@@ -1695,41 +2066,14 @@ export class ProtectionButton {
    */
   connectionView(state) {
     const { doc, win } = this;
-    const id = win.gIdentityHandler;
     const { kind, tone } = state.connection;
     const body = htmlElement(doc, "div", {
       className: "sval-prot-body sval-prot-subview",
     });
     body.dataset.tone = tone ?? "";
-    const back = htmlElement(
-      doc,
-      "button",
-      {
-        type: "button",
-        className: "sval-prot-back",
-        id: "sval-prot-back",
-        attrs: { "aria-label": "Back" },
-      },
-      glyph(doc, "sc-back")
-    );
-    back.addEventListener("click", () => this.showMain());
-    body.append(
-      htmlElement(
-        doc,
-        "div",
-        { className: "sval-prot-subhead" },
-        back,
-        htmlElement(
-          doc,
-          "span",
-          { className: "sval-prot-subhead-domain" },
-          state.site
-        )
-      )
-    );
+    body.dataset.view = "connection";
+    body.append(this.subhead(state.site, () => this.back()));
 
-    // What `gIdentityHandler` reads for the selected page, read from the
-    // page's own browser so another page's is its own.
     const secInfo = state.browser.securityUI?.secInfo ?? null;
     const cert = secInfo?.serverCert ?? null;
     const [title, sub] = {
@@ -1755,7 +2099,7 @@ export class ProtectionButton {
       ],
       "https-only-error": [
         "Connection not secure",
-        `${state.site} doesn't offer HTTPS, so Sval didn't load it.`,
+        `${state.site} has no secure version, so Sval didn't open the site.`,
       ],
       dangerous: [
         "Dangerous site",
@@ -1801,22 +2145,27 @@ export class ProtectionButton {
       );
     const verified = kind === "secure" || kind === "mixed";
     if (cert) {
+      const qwac = verified ? qwacOf(state.browser, () => this.update()) : null;
+      let owner = cert.organization || state.site;
+      if (qwac) {
+        owner = `${qwac.organization || owner} (verified in the EU)`;
+      }
       detail(
         "verified",
         "Verified as",
-        verified ? cert.organization || state.site : "Not verified",
+        verified ? owner : "Not verified",
         !verified
       );
       const selfSigned = cert.issuerName === cert.subjectName;
-      detail(
-        "issuer",
-        "Issued by",
-        selfSigned
-          ? `${cert.commonName || state.site} (self-signed)`
-          : [cert.issuerOrganization, cert.issuerCommonName]
-              .filter(Boolean)
-              .join(" · ")
-      );
+      let issuer = selfSigned
+        ? `${cert.commonName || state.site} (self-signed)`
+        : [cert.issuerOrganization, cert.issuerCommonName]
+            .filter(Boolean)
+            .join(" · ");
+      if (state.connection.customRoot) {
+        issuer = `${issuer} (installed on this computer)`;
+      }
+      detail("issuer", "Issued by", issuer);
       detail("validity", "Valid", validityOf(cert));
       detail("encryption", "Encryption", encryptionOf(secInfo));
     } else {
@@ -1825,29 +2174,27 @@ export class ProtectionButton {
     }
     body.append(details);
 
-    if (
-      id._isHttpsOnlyModeActive(state.isPrivate) &&
-      this.httpsOnlyPermission(state.browser) > 0
-    ) {
-      body.append(this.httpsOnlySwitch(state));
-      const host = this.httpPrincipal(state.browser).host;
-      if (
-        !state.isPrivate &&
-        this.httpsOnlyPermission(state.browser) === 2 &&
-        SvalSiteProtections.canChooseFor(host)
-      ) {
-        body.append(this.httpsOnlyAlways(host));
+    if (httpsOnlyActive(state.isPrivate)) {
+      const exception = this.httpsOnlyPermission(state.browser);
+      const host = httpPrincipalOf(state.browser).host;
+      const canAlways =
+        !state.isPrivate && SvalSiteProtections.canChooseFor(host);
+      if (exception > 0) {
+        body.append(this.httpsOnlySwitch(state));
+        if (exception === 2 && canAlways) {
+          body.append(this.httpsOnlyChoices(state, { always: true }));
+        }
+      } else if (kind === "https-only-error") {
+        body.append(
+          this.httpsOnlyChoices(state, { forNow: true, always: canAlways })
+        );
       }
     }
     if (kind === "exception") {
       const remove = htmlElement(
         doc,
-        "button",
-        {
-          type: "button",
-          className: "sval-prot-pill sval-prot-secondary sval-prot-remove",
-          id: "sval-prot-remove-exception",
-        },
+        "sval-button",
+        { className: "sval-prot-remove", id: "sval-prot-remove-exception" },
         "Remove certificate exception"
       );
       remove.addEventListener("click", () => {
@@ -1905,38 +2252,15 @@ export class ProtectionButton {
   }
 
   /**
-   * @param {Element} browser
-   * @returns {nsIPrincipal} The http origin of the page, which holds
-   *   HTTPS-Only Mode's exception: HTTPS-Only checks it before it upgrades a
-   *   load.
-   */
-  httpPrincipal(browser) {
-    let uri = browser.currentURI;
-    if (uri instanceof Ci.nsINestedURI) {
-      uri = uri.QueryInterface(Ci.nsINestedURI).innermostURI;
-    }
-    return Services.scriptSecurityManager.createContentPrincipal(
-      uri.mutate().setScheme("http").finalize(),
-      browser.contentPrincipal.originAttributes
-    );
-  }
-
-  /**
-   * The page's exception from HTTPS-Only Mode, as `gIdentityHandler`'s
-   * `_getHttpsOnlyPermission` numbers it: 0 for none, 1 for one with no end,
-   * 2 for one until quit. The handler reads the selected page alone, so
-   * another page's is read from the permission the handler reads.
+   * The page's exception from HTTPS-Only Mode: 0 for none, 1 for one with no
+   * end, 2 for one until quit.
    *
    * @param {Element} browser
    * @returns {number}
    */
   httpsOnlyPermission(browser) {
-    const { win } = this;
-    if (browser === lazy.SvalTabs.selectedBrowser(win)) {
-      return win.gIdentityHandler._getHttpsOnlyPermission();
-    }
     const { state } = lazy.SitePermissions.getForPrincipal(
-      this.httpPrincipal(browser),
+      httpPrincipalOf(browser),
       HTTPS_ONLY_PERMISSION
     );
     const { LOAD_INSECURE_ALLOW, LOAD_INSECURE_ALLOW_SESSION } =
@@ -1948,76 +2272,88 @@ export class ProtectionButton {
 
   /**
    * Reloads the page past the cache and the proxy, as Firefox's reload with
-   * Shift does (`BrowserCommands.reloadSkipCache`, which reloads the
-   * selected page).
+   * Shift does.
    *
    * @param {Element} browser
    */
   reloadSkipCache(browser) {
-    const { win } = this;
-    if (browser === lazy.SvalTabs.selectedBrowser(win)) {
-      win.BrowserCommands.reloadSkipCache();
-    } else {
-      browser.reloadWithFlags(win.kSkipCacheFlags);
-    }
+    browser.reloadWithFlags(this.win.kSkipCacheFlags);
   }
 
   /**
    * Removes the certificate exception the person made for the page's site
-   * and reloads it, as `gIdentityHandler.removeCertException` does for the
-   * selected page.
+   * and reloads it.
    *
    * @param {Element} browser
    */
   removeCertException(browser) {
-    const { win } = this;
-    if (browser === lazy.SvalTabs.selectedBrowser(win)) {
-      win.gIdentityHandler.removeCertException();
-      return;
-    }
     const uri = browser.currentURI;
-    win.gIdentityHandler._overrideService.clearValidityOverride(
-      uri.host,
-      uri.port > 0 ? uri.port : 443,
-      browser.contentPrincipal.originAttributes
-    );
+    Cc["@mozilla.org/security/certoverride;1"]
+      .getService(Ci.nsICertOverrideService)
+      .clearValidityOverride(
+        uri.host,
+        uri.port > 0 ? uri.port : 443,
+        browser.contentPrincipal.originAttributes
+      );
     this.reloadSkipCache(browser);
   }
 
   /**
-   * Turns the exception the warning page made until quit into one saved for
-   * the host on every device (`SvalSiteProtections.setInsecure`).
+   * The ways past HTTPS-Only Mode's warning for the page's site: for now
+   * ({@link openForNow}) and always, saved for the host on every device
+   * (`SvalSiteProtections.setInsecure`).
    *
-   * @param {string} host
+   * @param {object} state From `stateOf`.
+   * @param {object} offers
+   * @param {boolean} [offers.forNow]
+   * @param {boolean} [offers.always]
    * @returns {Element}
    */
-  httpsOnlyAlways(host) {
-    const always = htmlElement(
-      this.doc,
-      "button",
-      {
-        type: "button",
-        className: "sval-prot-pill sval-prot-secondary",
-        id: "sval-prot-https-only-always",
-      },
-      "Always open this site without a warning"
-    );
-    always.addEventListener("click", () => {
-      SvalSiteProtections.setInsecure(host, true);
-      this.close();
+  httpsOnlyChoices(state, { forNow = false, always = false }) {
+    const { doc } = this;
+    const { browser } = state;
+    const pills = htmlElement(doc, "div", {
+      className: "sval-prot-pills",
     });
-    return htmlElement(
-      this.doc,
-      "div",
-      { className: "sval-prot-remove-row" },
-      always
-    );
+    if (forNow) {
+      const now = htmlElement(
+        doc,
+        "sval-button",
+        { id: "sval-prot-https-only-now" },
+        "Open the site"
+      );
+      now.addEventListener("click", () => {
+        this.close();
+        openForNow(browser);
+      });
+      pills.append(now);
+    }
+    if (always) {
+      const host = httpPrincipalOf(browser).host;
+      const button = htmlElement(
+        doc,
+        "sval-button",
+        { id: "sval-prot-https-only-always" },
+        forNow
+          ? "Always open on all your devices"
+          : "Always open this site without a warning"
+      );
+      button.addEventListener("click", () => {
+        this.close();
+        if (forNow) {
+          openAlways(browser);
+        } else {
+          SvalSiteProtections.setInsecure(host, true);
+        }
+      });
+      pills.append(button);
+    }
+    return pills;
   }
 
   /**
    * The HTTPS-Only switch, shown off where the site has an exception from
-   * HTTPS-Only Mode. Turning it on removes the exception and reloads, as
-   * Firefox's site panel does (`gIdentityHandler.changeHttpsOnlyPermission`).
+   * HTTPS-Only Mode. Turning it on removes the exception and reloads.
    *
    * A stored exception is one saved for every device
    * (`SvalSiteProtections.insecureFor`) or kept in the permission store with
@@ -2033,7 +2369,7 @@ export class ProtectionButton {
     const { doc } = this;
     const { browser, isPrivate } = state;
     const saved = SvalSiteProtections.insecureFor(
-      this.httpPrincipal(browser).host
+      httpPrincipalOf(browser).host
     );
     const locked =
       isPrivate && (saved || this.httpsOnlyPermission(browser) === 1);
@@ -2063,7 +2399,7 @@ export class ProtectionButton {
       },
     });
     toggle.addEventListener("change", () => {
-      const principal = this.httpPrincipal(browser);
+      const principal = httpPrincipalOf(browser);
       if (saved) {
         SvalSiteProtections.setInsecure(principal.host, false);
       }
@@ -2117,6 +2453,255 @@ export class ProtectionButton {
     );
   }
 
+  /**
+   * A subview's head: the way back, and what the view is of.
+   *
+   * @param {string} title
+   * @param {function(): void} back
+   * @param {string} [site] The site the view is of, where it names one.
+   * @returns {Element}
+   */
+  subhead(title, back, site = "") {
+    const { doc } = this;
+    const button = htmlElement(
+      doc,
+      "sval-button",
+      {
+        className: "sval-prot-back",
+        id: "sval-prot-back",
+        attrs: { type: "icon", "aria-label": "Back" },
+      },
+      glyph(doc, "sc-back")
+    );
+    button.addEventListener("click", back);
+    return htmlElement(
+      doc,
+      "div",
+      { className: "sval-prot-subhead" },
+      button,
+      htmlElement(
+        doc,
+        "span",
+        { className: "sval-prot-subhead-domain", dataset: { site } },
+        title
+      )
+    );
+  }
+
+  /**
+   * Opens the list a count row stands for.
+   *
+   * @param {string} group A key of `LIST_GROUPS`.
+   */
+  showList(group) {
+    this.list = group;
+    this.openOwners.clear();
+    this.view = "list";
+    this.update();
+    this.doc.getElementById("sval-prot-back")?.focus();
+  }
+
+  /** Goes back to the main view, onto the row the view opened from. */
+  back() {
+    const from = this.view === "list" ? `sval-prot-row-${this.list}` : null;
+    this.showMain();
+    if (from) {
+      this.doc.getElementById(from)?.focus();
+    }
+  }
+
+  /**
+   * The sites a count row stands for on the page's site, under a heading
+   * for each company that owns some of them, with its count. Sites whose
+   * owner the tracker owners don't name come last, under Other. Each
+   * heading opens and closes its sites as the site menu's removal rules
+   * do, closed when the list opens.
+   *
+   * @param {object} state From `stateOf`.
+   * @returns {Element}
+   */
+  listView(state) {
+    const { doc } = this;
+    const group = LIST_GROUPS[this.list];
+    const body = htmlElement(doc, "div", {
+      className: "sval-prot-body sval-prot-subview",
+      dataset: { view: "list", list: this.list },
+    });
+    body.append(
+      this.subhead(
+        `${group.title} on ${state.site}`,
+        () => this.back(),
+        state.site
+      )
+    );
+    const sites = listedSites(state.browser, this.list);
+    const names = ownersOrLoad(() => {
+      if (this.view === "list" && this.panel.state === "open") {
+        this.update();
+      }
+    });
+    const list = htmlElement(doc, "div", {
+      className: "sval-prot-list",
+      attrs: { role: "group", "aria-label": group.title },
+    });
+    body.append(list);
+    // The rows wait for the owners, so no site moves under its company
+    // after it shows.
+    if (!names) {
+      return body;
+    }
+    if (!sites.length) {
+      list.append(
+        htmlElement(
+          doc,
+          "span",
+          { className: "sval-prot-sub sval-prot-list-empty" },
+          "Nothing on this page now."
+        )
+      );
+    }
+    const byOwner = new Map();
+    const other = { owner: null, items: [], total: 0 };
+    for (const item of sites) {
+      const owner = names?.get(item.site);
+      let entry = other;
+      if (owner) {
+        entry = byOwner.get(owner);
+        if (!entry) {
+          entry = { owner, items: [], total: 0 };
+          byOwner.set(owner, entry);
+        }
+      }
+      entry.items.push(item);
+      entry.total += item.count;
+    }
+    const companies = [...byOwner.values()].sort(
+      (a, b) => b.total - a.total || a.owner.localeCompare(b.owner)
+    );
+    if (other.items.length) {
+      companies.push(other);
+    }
+    let index = 0;
+    companies.forEach(({ owner, items, total }, at) => {
+      const name = owner ?? "Other";
+      const key = owner ?? "";
+      const open = this.openOwners.has(key);
+      const bodyId = `sval-prot-owner-${at}-sites`;
+      const toggle = htmlElement(
+        doc,
+        "button",
+        {
+          type: "button",
+          className: "sval-prot-owner-toggle",
+          id: `sval-prot-owner-${at}`,
+          attrs: { "aria-expanded": String(open), "aria-controls": bodyId },
+        },
+        htmlElement(doc, "span", { className: "sval-prot-owner-name" }, name),
+        htmlElement(
+          doc,
+          "span",
+          { className: "sval-prot-owner-count" },
+          String(total)
+        ),
+        glyph(doc, "sc-next", "sval-site-hidden-chevron")
+      );
+      const sitesBody = htmlElement(
+        doc,
+        "div",
+        { className: "sval-prot-owner-sites", id: bodyId },
+        htmlElement(
+          doc,
+          "div",
+          { className: "sval-prot-owner-inner" },
+          ...items.map(item => this.siteRow(item, index++))
+        )
+      );
+      sitesBody.inert = !open;
+      toggle.addEventListener("click", () => {
+        const expand = toggle.getAttribute("aria-expanded") != "true";
+        toggle.setAttribute("aria-expanded", String(expand));
+        sitesBody.inert = !expand;
+        if (expand) {
+          this.openOwners.add(key);
+        } else {
+          this.openOwners.delete(key);
+        }
+      });
+      list.append(
+        htmlElement(
+          doc,
+          "div",
+          {
+            className: "sval-prot-owner",
+            dataset: { owner: key },
+            attrs: { role: "group", "aria-label": name },
+          },
+          toggle,
+          sitesBody
+        )
+      );
+    });
+    return body;
+  }
+
+  /**
+   * A listed site's row: its domain and count, the full address of each
+   * thing of it Gecko blocked in its tooltip, one a line, or its origins
+   * where Gecko blocked no request of it, and a round button that copies
+   * the same text.
+   *
+   * @param {object} item A site from `listedSites`.
+   * @param {number} index The row's place in the list, for its ids.
+   * @returns {Element}
+   */
+  siteRow(item, index) {
+    const { doc } = this;
+    const addresses = item.requests.length
+      ? [...new Set(item.requests.map(request => request.url))]
+      : item.origins;
+    const text = addresses.join("\n");
+    const name = htmlElement(
+      doc,
+      "span",
+      { className: "sval-prot-site-name", id: `sval-prot-site-${index}` },
+      item.site
+    );
+    const copy = htmlElement(
+      doc,
+      "sval-button",
+      {
+        className: "sval-prot-copy",
+        id: `sval-prot-site-${index}-copy`,
+        attrs: {
+          type: "icon",
+          "aria-label": "Copy",
+          "aria-describedby": name.id,
+        },
+      },
+      glyph(doc, "copy")
+    );
+    copy.addEventListener("click", () => lazy.copyText(this.win, text));
+    return htmlElement(
+      doc,
+      "div",
+      {
+        className: "sval-prot-site-row",
+        dataset: { site: item.site },
+        // The window's tooltip shows an element's title in a chrome page
+        // (`TooltipTextProvider`), as it shows a toolbar button's.
+        attrs: { title: text },
+      },
+      name,
+      htmlElement(
+        doc,
+        "span",
+        { className: "sval-prot-count" },
+        String(item.count)
+      ),
+      copy
+    );
+  }
+
   rows(state) {
     const { doc } = this;
     const off = state.protections === "off";
@@ -2128,16 +2713,11 @@ export class ProtectionButton {
       ? `${fpKinds[0].toUpperCase()}${fpKinds.slice(1)} gave false answers`
       : "";
     const items = off
-      ? [["pr-tracker", "Trackers loaded", log.allowed, ""]]
+      ? [["allowed", log.allowed, ""]]
       : [
-          ["pr-tracker", "Trackers blocked", log.blocked, ""],
-          ["pr-ads", "Ads blocked", log.ads, ""],
-          [
-            "pr-fingerprint",
-            "Fingerprinting foiled",
-            log.fingerprinting,
-            fpSub,
-          ],
+          ["trackers", log.blocked, ""],
+          ["ads", log.ads, ""],
+          ["fingerprinting", log.fingerprinting, fpSub],
         ];
     const title = this.heading(
       off ? "Allowed on this page" : "On this page",
@@ -2153,34 +2733,45 @@ export class ProtectionButton {
       title
     );
     section.ariaLabelledByElements = [title];
-    for (const [icon, label, count, sub] of items) {
-      section.append(
+    // A row with anything to list opens the list; a row of none stays text.
+    for (const [group, count, sub] of items) {
+      const { title: label, icon } = LIST_GROUPS[group];
+      const opens = count > 0;
+      const row = htmlElement(
+        doc,
+        opens ? "button" : "div",
+        {
+          className: "sval-prot-row",
+          id: `sval-prot-row-${group}`,
+          dataset: { row: icon, list: group },
+          ...(opens ? { type: "button" } : {}),
+        },
+        glyph(doc, icon, "sval-prot-row-icon"),
         htmlElement(
           doc,
           "div",
-          { className: "sval-prot-row", dataset: { row: icon } },
-          glyph(doc, icon, "sval-prot-row-icon"),
-          htmlElement(
-            doc,
-            "div",
-            { className: "sval-prot-row-words" },
-            htmlElement(doc, "span", {}, label),
-            sub
-              ? htmlElement(doc, "span", { className: "sval-prot-sub" }, sub)
-              : null
-          ),
-          htmlElement(
-            doc,
-            "span",
-            {
-              className: off
-                ? "sval-prot-count sval-prot-muted"
-                : "sval-prot-count",
-            },
-            String(count)
-          )
-        )
+          { className: "sval-prot-row-words" },
+          htmlElement(doc, "span", {}, label),
+          sub
+            ? htmlElement(doc, "span", { className: "sval-prot-sub" }, sub)
+            : null
+        ),
+        htmlElement(
+          doc,
+          "span",
+          {
+            className: off
+              ? "sval-prot-count sval-prot-muted"
+              : "sval-prot-count",
+          },
+          String(count)
+        ),
+        opens ? glyph(doc, "sc-next", "sval-prot-next") : null
       );
+      if (opens) {
+        row.addEventListener("click", () => this.showList(group));
+      }
+      section.append(row);
     }
     return section;
   }

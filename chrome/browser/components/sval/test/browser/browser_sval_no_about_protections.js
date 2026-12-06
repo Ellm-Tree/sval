@@ -38,15 +38,3 @@ add_task(function no_report_pref_has_a_default() {
     "only the VPN regions list, which BrowserUtils reads, keeps a default"
   );
 });
-
-add_task(function the_protections_panel_links_no_dashboard() {
-  Assert.equal(
-    typeof gProtectionsHandler.openProtections,
-    "undefined",
-    "the protections panel has no way to the dashboard"
-  );
-  Assert.ok(
-    !document.getElementById("protections-popup-show-report-button"),
-    "the protections panel has no dashboard button"
-  );
-});

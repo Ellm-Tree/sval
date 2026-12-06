@@ -165,20 +165,6 @@
   }
 }
 
-/* Firefox's shield: Sval's button replaces it. Its element
-   stays in the field, because `gProtectionsHandler` writes it on every load. */
-#tracking-protection-icon-container {
-  display: none !important;
-}
-
-/* Firefox's permission icons in the address field: the site menu lists a
-   site's permissions and the site controls show a device in use
-   (`SvalSiteControls`). */
-#identity-permission-box,
-#blocked-permissions-container {
-  display: none !important;
-}
-
 /* The anchors of the prompts the site controls open from and show, open or
    closed (`PROMPT_ANCHORS` in `SvalSiteControls`). `PopupNotifications`
    marks each notification's anchor `showing` while the tab holds it, closed
@@ -193,7 +179,7 @@
     #persistent-storage-notification-icon,
     #storage-access-notification-icon
   ) {
-  display: none !important;
+  display: none;
 }
 
 /* ---------------------------------------------------------------- glyphs */
@@ -358,6 +344,10 @@
   --sval-glyph: var(--sval-icon-site-vr);
 }
 
+.sval-prot-glyph[data-icon="sc-usb"] {
+  --sval-glyph: var(--sval-icon-site-serial);
+}
+
 /* ---------------------------------------------------------------- button */
 
 #sval-protection-button {
@@ -383,7 +373,7 @@
 
   &:focus-visible {
     outline: 2px solid var(--sval-focus);
-    outline-offset: 1px;
+    outline-offset: -2px;
   }
 
   /* A wrong connection outranks the protection state in the button; the
@@ -568,7 +558,8 @@
   font-size: 14px;
   color: var(--sval-text);
 
-  & button {
+  /* Under every class rule of the panel's own buttons. */
+  & :where(button) {
     font: inherit;
     border: 0;
     margin: 0;
@@ -668,25 +659,41 @@
   color: var(--sval-prot-body);
 }
 
-.sval-prot-pill {
-  flex: 1;
-  height: 36px;
-  border-radius: 999px;
-  font-size: 14px !important;
-  font-weight: 600 !important;
+/* The panels' buttons are `sval-button`s (`elements/sval-button.css`):
+   circles holding a glyph, and pills holding a label. These are their
+   sizes and colours, and every ring sits inside its button. */
+.sval-prot-body {
+  --sval-button-height: 36px;
+  --sval-button-small-height: 32px;
+  --sval-button-border-width: 0;
+  --sval-button-font-size: 14px;
+  --sval-button-font-weight: 600;
+  --sval-button-focus-offset: -2px;
+  --sval-button-secondary-fill: var(--sval-prot-secondary);
+  --sval-button-secondary-ink: var(--sval-prot-secondary-ink);
+  --sval-button-secondary-hover-fill: var(--sval-prot-secondary-hover);
+  --sval-button-primary-fill: var(--sval-action);
+  --sval-button-primary-border: var(--sval-action);
+  --sval-button-primary-ink: var(--sval-prot-on-action);
+  --sval-button-danger-fill: var(--sval-prot-danger);
+  --sval-button-danger-ink: var(--sval-prot-danger-ink);
+  --sval-button-quiet-ink: var(--sval-prot-icon);
+  --sval-button-quiet-hover-fill: var(--sval-wash);
+  --sval-button-quiet-hover-border: transparent;
+  --sval-button-quiet-press-fill: var(--sval-wash-strong);
 }
 
-.sval-prot-primary {
-  background-color: var(--sval-action);
-  color: var(--sval-prot-on-action);
+.sval-prot-body sval-button[size="small"] {
+  --sval-button-font-size: 13px;
+  --sval-button-padding-inline: 14px;
 }
 
-.sval-prot-secondary {
-  background-color: var(--sval-prot-secondary);
-  color: var(--sval-prot-secondary-ink);
-
-  &:hover {
-    background-color: var(--sval-prot-secondary-hover);
+/* Under forced colours a secondary button's fill is the window's own, so
+   it takes an edge in the button text colour to read as a button. */
+@media (forced-colors) {
+  .sval-prot-body {
+    --sval-button-border-width: 1px;
+    --sval-button-secondary-border: ButtonText;
   }
 }
 
@@ -718,7 +725,6 @@
   --sval-choice-font-size: 13px;
 }
 
-.sval-prot-pill:focus-visible,
 .sval-prot-link:focus-visible {
   outline: 2px solid var(--sval-focus);
   outline-offset: 2px;
@@ -783,7 +789,8 @@
   font-variant-numeric: tabular-nums;
 }
 
-.sval-prot-compat {
+.sval-prot-compat,
+.sval-prot-conn-note {
   display: flex;
   gap: 10px;
   align-items: flex-start;
@@ -1041,20 +1048,30 @@
 }
 
 .sval-prot-dismiss {
-  display: grid;
-  place-items: center;
+  --sval-button-height: 24px;
   flex: none;
-  width: 24px;
-  height: 24px;
-  border-radius: 999px;
-  background: transparent;
-  color: var(--sval-prot-icon);
 
   & > .sval-prot-glyph {
     width: 14px;
     height: 14px;
     mask-size: 14px;
   }
+}
+
+.sval-prot-internal {
+  margin: 0 0 2px;
+  border: 1px solid var(--sval-prot-well-border);
+}
+
+/* A count row with anything to list opens its list (`listView`). */
+button.sval-prot-row {
+  padding-inline: 8px 6px;
+  margin-inline: -8px;
+  width: calc(100% + 14px);
+  border-radius: 12px;
+  background: transparent;
+  color: inherit;
+  text-align: start;
 
   &:hover {
     background-color: var(--sval-wash);
@@ -1062,13 +1079,80 @@
 
   &:focus-visible {
     outline: 2px solid var(--sval-focus);
-    outline-offset: 1px;
+    outline-offset: -2px;
   }
 }
 
-.sval-prot-internal {
-  margin: 0 0 2px;
-  border: 1px solid var(--sval-prot-well-border);
+/* The notes a secure connection shows in the normal text style. */
+.sval-prot-conn-note {
+  margin-inline: 6px;
+  color: var(--sval-text);
+}
+
+/* ---------------------------------------------------------------- lists */
+
+.sval-prot-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 4px 6px 6px;
+}
+
+.sval-prot-list-empty {
+  padding: 8px 12px;
+}
+
+/* A company's heading is the site menu's disclosure row (removal rules,
+   below), inside the list's padding. */
+.sval-prot-owner-name {
+  min-width: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+/* A site's row, indented under its company's name as the removal rules'
+   rows are: its domain, its count and its round copy button. */
+.sval-prot-site-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  padding-inline: 38px 2px;
+  color: var(--sval-text);
+}
+
+.sval-prot-site-name {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.sval-prot-copy {
+  --sval-button-height: 32px;
+  flex: none;
+
+  & > .sval-prot-glyph {
+    width: 16px;
+    height: 16px;
+    mask-size: 16px;
+  }
+}
+
+.sval-prot-glyph[data-icon="copy"] {
+  --sval-glyph: var(--sval-icon-copy);
+}
+
+/* HTTPS-Only's ways past its warning: a set of pills. */
+.sval-prot-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sval-set-gap);
+  padding: 14px 6px 4px;
+
+  /* Each choice is a whole line, so its label reads on one line. */
+  > sval-button {
+    flex: 1 1 100%;
+  }
 }
 
 /* ---------------------------------------------------------------- clear data */
@@ -1126,30 +1210,18 @@
   border: 1px solid var(--sval-prot-well-border);
 }
 
-.sval-prot-confirm-icon {
+.sval-prot-media-line > .sval-prot-confirm-icon {
   width: 16px;
   height: 16px;
   mask-size: 16px;
-  color: var(--sval-prot-icon) !important;
-  background-color: currentColor !important;
+  color: var(--sval-prot-icon);
+  background-color: currentColor;
 }
 
 .sval-prot-confirm-buttons {
   display: flex;
   justify-content: flex-end;
-  gap: 8px;
-}
-
-.sval-prot-small {
-  flex: none;
-  height: 32px;
-  padding: 0 14px !important;
-  font-size: 13px !important;
-}
-
-.sval-prot-danger {
-  background-color: var(--sval-prot-danger);
-  color: var(--sval-prot-danger-ink);
+  gap: var(--sval-set-gap);
 }
 
 /* ---------------------------------------------------------------- certificate view */
@@ -1181,28 +1253,17 @@
 }
 
 .sval-prot-back {
-  display: grid;
-  place-items: center;
+  --sval-button-height: 32px;
   flex: none;
-  width: 32px;
-  height: 32px;
-  border-radius: 999px;
-  background: transparent;
-  color: var(--sval-prot-icon);
-
-  &:hover {
-    background-color: var(--sval-wash);
-  }
-
-  &:focus-visible {
-    outline: 2px solid var(--sval-focus);
-    outline-offset: -2px;
-  }
 }
 
 .sval-prot-subhead-domain {
+  min-width: 0;
+  overflow: hidden;
   font-weight: 600;
   color: var(--sval-muted);
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 .sval-prot-cert-head {
@@ -1247,8 +1308,7 @@
 }
 
 .sval-prot-remove {
-  flex: none;
-  color: var(--sval-prot-danger-text);
+  --sval-button-secondary-ink: var(--sval-prot-danger-text);
 }
 
 .sval-prot-subview .sval-prot-clear {
@@ -1474,28 +1534,11 @@
 .sval-site-mute,
 .sval-site-zoom-reset {
   flex: none;
-  height: 32px;
-  margin: 0;
-  padding: 0 14px;
-  border: 0;
-  border-radius: 999px;
-  font: inherit;
-  font-size: 13px;
-  font-weight: 600;
-
-  &:focus-visible {
-    outline: 2px solid var(--sval-focus);
-    outline-offset: 2px;
-  }
 }
 
 /* Centred on the slider's 20px line. */
 .sval-site-zoom-reset {
   margin-top: -6px;
-
-  &:disabled {
-    opacity: 0.45;
-  }
 }
 
 .sval-site-in-use {
@@ -1512,19 +1555,15 @@
   font-weight: 700;
 }
 
+/* A menu's value: a pill holding the answer and the chevron after it. */
 .sval-site-value {
-  display: flex;
+  --sval-button-height: 28px;
+  --sval-button-display: inline-flex;
+  --sval-button-gap: 4px;
+  --sval-button-padding-inline-start: 12px;
+  --sval-button-padding-inline-end: 6px;
+  --sval-button-font-size: 13px;
   flex: none;
-  align-items: center;
-  gap: 4px;
-  height: 28px;
-  padding: 0 6px 0 12px !important;
-  font-size: 13px !important;
-
-  &:focus-visible {
-    outline: 2px solid var(--sval-focus);
-    outline-offset: 2px;
-  }
 }
 
 .sval-site-chevron {
@@ -1534,8 +1573,7 @@
 }
 
 .sval-site-clear {
-  width: 28px;
-  height: 28px;
+  --sval-button-height: 28px;
 
   &[sval-unset] {
     opacity: 0;
@@ -1651,7 +1689,7 @@
 
   &:focus-visible {
     outline: 2px solid var(--sval-focus);
-    outline-offset: 2px;
+    outline-offset: -2px;
   }
 }
 
@@ -1661,9 +1699,10 @@
   margin-inline-start: -2px;
 }
 
-/* Removal rules for this site: a disclosure that opens by animating its row height
-   (a grid track from 0fr to 1fr), and none of it in reduced motion. */
-.sval-site-hidden-toggle {
+/* Removal rules for this site, and a blocked list's companies: a disclosure
+   that opens by animating its row height (a grid track from 0fr to 1fr),
+   and none of it in reduced motion. */
+:is(.sval-site-hidden-toggle, .sval-prot-owner-toggle) {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -1698,7 +1737,7 @@
   flex: none;
 }
 
-.sval-site-hidden-count {
+:is(.sval-site-hidden-count, .sval-prot-owner-count) {
   display: grid;
   place-items: center;
   height: 20px;
@@ -1721,11 +1760,11 @@
   color: var(--sval-muted);
 }
 
-.sval-site-hidden-toggle[aria-expanded="true"] .sval-site-hidden-chevron {
+:is(.sval-site-hidden-toggle, .sval-prot-owner-toggle)[aria-expanded="true"] .sval-site-hidden-chevron {
   mask-image: var(--sval-icon-site-expand);
 }
 
-.sval-site-hidden-body {
+:is(.sval-site-hidden-body, .sval-prot-owner-sites) {
   display: grid;
   grid-template-rows: 0fr;
   transition: grid-template-rows 160ms var(--sval-ease);
@@ -1735,11 +1774,18 @@
   }
 }
 
-.sval-site-hidden-toggle[aria-expanded="true"] + .sval-site-hidden-body {
+:is(.sval-site-hidden-toggle[aria-expanded="true"] + .sval-site-hidden-body, .sval-prot-owner-toggle[aria-expanded="true"] + .sval-prot-owner-sites) {
   grid-template-rows: 1fr;
 }
 
-.sval-site-hidden-inner {
+/* The list stands in its own padding, where the site menu's sections reach
+   past theirs. */
+.sval-prot-owner-toggle {
+  width: 100%;
+  margin-inline: 0;
+}
+
+:is(.sval-site-hidden-inner, .sval-prot-owner-inner) {
   min-height: 0;
   overflow: hidden;
 }
@@ -1793,7 +1839,7 @@
 
   &:focus-visible {
     outline: 2px solid var(--sval-focus);
-    outline-offset: 2px;
+    outline-offset: -2px;
   }
 }
 
@@ -1842,10 +1888,6 @@
   font-family: var(--sval-font);
 }
 
-#notification-popup popupnotification {
-  padding: 12px;
-}
-
 #notification-popup .popup-notification-icon {
   box-sizing: border-box;
   width: 40px;
@@ -1873,11 +1915,6 @@
 #notification-popup .popup-notification-checkbox {
   font-size: 14px;
   accent-color: var(--sval-action);
-}
-
-#notification-popup .panel-footer {
-  padding-inline: 12px;
-  padding-bottom: 12px;
 }
 
 /* ---------------------------------------------------------------- style editor */
@@ -2003,7 +2040,7 @@
 
   &:focus-visible {
     outline: 2px solid var(--sval-focus);
-    outline-offset: 2px;
+    outline-offset: -2px;
   }
 }
 
@@ -2166,25 +2203,10 @@
   }
 }
 
-.sval-style-footer > .sval-prot-pill {
-  flex: none;
-  padding: 0 18px;
-  border: 0;
-}
-
 #sval-style-theme-section {
   padding-bottom: 12px;
 }
 
 .sval-style .sval-prot-switch-row {
   padding-inline: 0;
-}
-
-/* Under forced colours a secondary button's fill is the window's own, so it
-   takes an edge in the button text colour to read as a button. `:root`
-   outranks the panels' borderless button rules. */
-@media (forced-colors) {
-  :root .sval-prot-secondary {
-    border: 1px solid ButtonText;
-  }
 }

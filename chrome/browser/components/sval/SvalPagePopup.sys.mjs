@@ -101,8 +101,6 @@ export const SvalPagePopup = {
         draw(win);
       }
     };
-    // `gBrowser` calls the window's own listeners first, so
-    // `gIdentityHandler` holds the page's new state by the time these run.
     lazy.SvalTabs.addTabsProgressListener(win, {
       onLocationChange: redraw,
       onSecurityChange: redraw,

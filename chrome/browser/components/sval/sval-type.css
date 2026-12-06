@@ -6,7 +6,7 @@
  * font of its own inherits, and each element Mozilla's sheets give a system
  * font of its own. Those sheets set it with the `font` shorthand (`menu`,
  * `message-box`, `caption`, `icon`, `-moz-pull-down-menu`), under selectors
- * up to an id (`#protections-popup`, `#editBookmarkPanel`), so the family
+ * up to an id (`#editBookmarkPanel`), so the family
  * here is important to win them all. The shorthand's size and weight stay
  * the platform's.
  *

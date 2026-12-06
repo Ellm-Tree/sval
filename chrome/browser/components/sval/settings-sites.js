@@ -554,11 +554,11 @@
           {
             size: "small",
             className: "sval-sites-reset",
-            ariaLabel: `Reset ${name}`,
+            ariaLabel: `Remove choices for ${name}`,
             title,
             dataset: { svalKey: `remove-site:${name}` },
           },
-          "Reset"
+          "Remove"
         );
         reset.addEventListener("click", () => {
           if (own.removed && !isPrivate) {
@@ -859,7 +859,7 @@
         lazy.SvalSiteProtections.rules(currentSiteSession()).get(site)
           ?.exceptions?.length ?? 0;
       const { answer } = window.SvalBlockingSettings._ask({
-        title: `Reset ${site}?`,
+        title: `Remove choices for ${site}?`,
         body:
           `${site}'s choices ` +
           (exceptions ? "and fingerprinting exceptions " : "") +
@@ -868,7 +868,7 @@
             ? "removed-element rule"
             : `${count} removed-element rules`) +
           " from My filters.",
-        ok: `Reset and delete ${counted(count, "rule")}`,
+        ok: `Remove and delete ${counted(count, "rule")}`,
         tone: "danger",
         icon: "trash",
         state: exceptions ? "reset-with-exceptions" : "reset",
@@ -910,7 +910,7 @@
       const before = lazy.SvalSiteChoices.reset(site, currentSiteSession());
       this._sitesView = {
         ...this._sitesView,
-        msg: `Reset ${site}.`,
+        msg: `Removed ${site}.`,
         undo: deletedLines ? null : before,
       };
       this._describeSites(["sites-undo", "sval-sites-search"], true);

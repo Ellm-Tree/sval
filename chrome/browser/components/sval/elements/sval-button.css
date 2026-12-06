@@ -45,7 +45,9 @@
  *
  * Busy, for `busy`: the spinner takes the ink's colour.
  *
- * Focus: --sval-button-focus, the ring's colour (`--sval-focus`).
+ * Focus: --sval-button-focus, the ring's colour (`--sval-focus`), and
+ *   --sval-button-focus-offset, its offset (2px; a negative one draws the
+ *   ring inside the button).
  */
 /* stylelint-disable stylelint-plugin-mozilla/use-design-tokens */
 
@@ -224,7 +226,7 @@ button[aria-disabled="true"] {
 
 button:focus-visible {
   outline: 2px solid var(--sval-button-focus, var(--sval-focus));
-  outline-offset: 2px;
+  outline-offset: var(--sval-button-focus-offset, 2px);
 }
 
 .icon {

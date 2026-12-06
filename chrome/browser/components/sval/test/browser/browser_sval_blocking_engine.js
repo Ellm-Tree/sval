@@ -83,7 +83,7 @@ add_task(async function a_list_from_the_loader_blocks_and_counts_as_an_ad() {
       SvalBlocking.adOriginsFor(browser).has(AD_ORIGIN),
       "the block is attributed to the ads feature"
     );
-    const log = readLog(window, browser);
+    const log = readLog(browser);
     is(log.ads, 1, "the panel counts it under Ads");
     is(log.blocked, 0, "and not under trackers");
   });

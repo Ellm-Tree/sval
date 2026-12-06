@@ -56,6 +56,7 @@ export const PERMISSION_ICONS = {
   "local-network": "sc-network",
   "loopback-network": "sc-laptop",
   xr: "sc-glasses",
+  serial: "sc-usb",
 };
 
 /** The cookie exception Manage Exceptions writes; the page lists it last. */

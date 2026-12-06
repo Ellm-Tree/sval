@@ -305,6 +305,44 @@ function matchesWords(n) {
   return `Removes ${n} ${n == 1 ? "element" : "elements"} on this page`;
 }
 
+/**
+ * @param {string} id A permission's id.
+ * @returns {?{type: string, key: string}} The grant, where `id` is one that
+ *   lets a site embedded in the page use its own storage, keyed by that
+ *   site's origin (`3rdPartyStorage`) or by the site (`3rdPartyFrameStorage`).
+ */
+function storageGrantOf(id) {
+  const [type, key] = id.split(lazy.SitePermissions.PERM_KEY_DELIMITER);
+  return key && (type === "3rdPartyStorage" || type === "3rdPartyFrameStorage")
+    ? { type, key }
+    : null;
+}
+
+/**
+ * @param {string[]} ids Storage grants' ids.
+ * @returns {string[]} The grants to list: an origin's grant goes unlisted
+ *   where its site holds one of its own, which covers it.
+ */
+function shownStorageGrants(ids) {
+  const sites = new Set(
+    ids
+      .map(storageGrantOf)
+      .filter(grant => grant.type === "3rdPartyFrameStorage")
+      .map(grant => grant.key)
+  );
+  return ids.filter(id => {
+    const { type, key } = storageGrantOf(id);
+    if (type !== "3rdPartyStorage") {
+      return true;
+    }
+    try {
+      return !sites.has(Services.eTLD.getSite(Services.io.newURI(key)));
+    } catch {
+      return false;
+    }
+  });
+}
+
 /** The most rules the site menu lists before it sends the person to Settings. */
 const MAX_HIDDEN_ROWS = 6;
 
@@ -407,6 +445,8 @@ const HEADER_GLYPHS = {
   microphone: "mic",
   screen: "screen",
   geo: "location",
+  xr: "vr",
+  serial: "serial",
   "desktop-notification": "bell",
   "persistent-storage": "storage",
   "storage-access": "storage",
@@ -437,24 +477,35 @@ export const KIND_NAMES = {
   microphone: "Microphone",
   screen: "Screen",
   geo: "Location",
+  xr: "VR headset",
+  serial: "Serial device",
   "desktop-notification": "Notifications",
   "persistent-storage": "Storage",
   "storage-access": "Cookies",
 };
 
 /**
- * What a tab is capturing, from the sharing state `webrtcUI` keeps on its
- * browser.
+ * What a tab is using, from the sharing state its browser keeps
+ * (`gBrowser.updateBrowserSharing`): what `webrtcUI` captures, a VR headset
+ * the page presents to (`XRPermissionPrompt`) and the serial ports it holds
+ * open (`gSerialPortHandler`).
  *
  * @param {Element} browser
- * @returns {string[]} "camera", "microphone" and "screen", as are live.
+ * @returns {string[]} "camera", "microphone", "screen", "xr" and "serial",
+ *   as are live.
  */
 function liveOf(browser) {
-  const webRTC = browser._sharingState?.webRTC;
-  if (!webRTC?.sharing) {
-    return [];
+  const sharing = browser._sharingState;
+  const webRTC = sharing?.webRTC;
+  const live = webRTC?.sharing
+    ? ["camera", "microphone", "screen"].filter(kind => !!webRTC[kind])
+    : [];
+  for (const kind of ["xr", "serial"]) {
+    if (sharing?.[kind]) {
+      live.push(kind);
+    }
   }
-  return ["camera", "microphone", "screen"].filter(kind => !!webRTC[kind]);
+  return live;
 }
 
 /**
@@ -482,6 +533,13 @@ const LOCATION_NAMES = {
 
 /** A shared screen's live cell, which opens the site menu. */
 const SCREEN_CELL_NAME = "Sharing your screen. Click to stop or change.";
+
+/** The live cell's name for each kind that opens the site menu. */
+const MENU_CELL_NAMES = {
+  screen: SCREEN_CELL_NAME,
+  xr: "VR headset: in use. Click for site settings.",
+  serial: "Serial device: in use. Click for site settings.",
+};
 
 /** The live cell's name for each device it mutes, by whether it is muted. */
 const CELL_NAMES = {
@@ -822,14 +880,6 @@ class SiteControls {
     };
     lazy.SvalTabs.addTabsProgressListener(win, progress);
     this.watchPrompts();
-    // Nothing announces a change to a tab's location sharing
-    // (`updateBrowserSharing`) but `gPermissionPanel.updateSharingIndicator`
-    // marking Firefox's own indicator for the selected tab, which Sval hides.
-    const geoSharing = new win.MutationObserver(() => this.drawLocation());
-    const geoIcon = doc.getElementById("geo-sharing-icon");
-    if (geoIcon) {
-      geoSharing.observe(geoIcon, { attributeFilter: ["sharing"] });
-    }
     const update = () => this.update();
     const onBlocked = event => {
       const browser = event.target;
@@ -943,7 +993,6 @@ class SiteControls {
     };
     const lifetime = SvalScope.forWindow(win);
     lifetime.add(() => lazy.SvalTabs.removeTabsProgressListener(win, progress));
-    lifetime.add(() => geoSharing.disconnect());
     lifetime.topic(APPLIED_TOPIC, update);
     lifetime.topic("perm-changed", onPermission);
     lifetime.topic("browser-perm-changed", update);
@@ -969,7 +1018,8 @@ class SiteControls {
    * the selected tab's site has one. Firefox asks the window for a visible
    * anchor as it shows a prompt (`PopupNotifications`'
    * `getVisibleAnchorElement`, which `browser.js` gives it and which asks
-   * here), and its anchor icons live in the address field.
+   * here), and its anchor icons stand in the Site set
+   * (`SvalToolbar`'s `PROMPT_ANCHORS_ID`).
    *
    * @param {Element|null} anchor The anchor Firefox asked about.
    * @param {Element|null} fallback Firefox's answer.
@@ -1519,7 +1569,8 @@ class SiteControls {
       cells.replaceChildren(
         ...live.map(kind => {
           const muted = mutedOf(browser, kind);
-          const name = CELL_NAMES[kind]?.[muted ? 1 : 0] ?? SCREEN_CELL_NAME;
+          const name =
+            CELL_NAMES[kind]?.[muted ? 1 : 0] ?? MENU_CELL_NAMES[kind];
           const cell = htmlElement(
             this.doc,
             "span",
@@ -1936,27 +1987,26 @@ class SiteControls {
       if (kind === "screen") {
         stop = htmlElement(
           doc,
-          "button",
+          "sval-button",
           {
-            type: "button",
-            className: "sval-prot-secondary sval-site-stop",
+            className: "sval-site-stop",
             id: "sval-site-stop-screen",
-            attrs: { "aria-label": "Stop sharing" },
+            attrs: { size: "small", "aria-label": "Stop sharing" },
           },
           "Stop"
         );
         stop.addEventListener("click", () => this.stopScreen());
-      } else {
+      } else if (kind === "camera" || kind === "microphone") {
         const verb = muted ? "Unmute" : "Mute";
         mute = htmlElement(
           doc,
-          "button",
+          "sval-button",
           {
-            type: "button",
-            className: "sval-prot-secondary sval-site-mute",
+            className: "sval-site-mute",
             id: `sval-site-mute-${kind}`,
             dataset: { muted: String(muted) },
             attrs: {
+              size: "small",
               "aria-label": `${verb} ${KIND_NAMES[kind].toLowerCase()}`,
             },
           },
@@ -2850,11 +2900,11 @@ class SiteControls {
     const heading = this.heading("Zoom");
     const reset = htmlElement(
       doc,
-      "button",
+      "sval-button",
       {
-        type: "button",
-        className: "sval-prot-secondary sval-site-zoom-reset",
+        className: "sval-site-zoom-reset",
         id: ZOOM_RESET_ID,
+        attrs: { size: "small" },
       },
       "Reset"
     );
@@ -2969,14 +3019,16 @@ class SiteControls {
     const { browser } = media;
     const held = lazy.SitePermissions.getAllForBrowser(browser);
     const ids = [...LISTED_PERMISSIONS];
+    const grants = [];
     for (const { id } of held) {
       if (
-        !ids.includes(id) &&
-        !UNLISTED_PERMISSIONS.has(id) &&
-        lazy.SitePermissions.getPermissionLabel(id)
+        ids.includes(id) ||
+        UNLISTED_PERMISSIONS.has(id) ||
+        !lazy.SitePermissions.getPermissionLabel(id)
       ) {
-        ids.push(id);
+        continue;
       }
+      (storageGrantOf(id) ? grants : ids).push(id);
     }
     const live = this.live();
     const section = htmlElement(
@@ -3000,7 +3052,26 @@ class SiteControls {
     for (const id of ids) {
       section.append(this.permissionRow(media, id, held, live));
     }
-    return section;
+    const shown = shownStorageGrants(grants);
+    if (!shown.length) {
+      return section;
+    }
+    const fragment = doc.createDocumentFragment();
+    const storage = htmlElement(
+      doc,
+      "div",
+      {
+        className: "sval-site-section",
+        id: "sval-site-storage-grants",
+        attrs: { role: "group" },
+      },
+      this.heading("Embedded sites that can keep you signed in on this site")
+    );
+    for (const id of shown) {
+      storage.append(this.permissionRow(media, id, held, live));
+    }
+    fragment.append(section, storage);
+    return fragment;
   }
 
   permissionRow(media, id, held, live) {
@@ -3018,10 +3089,9 @@ class SiteControls {
     const choices = SP.getAvailableStates(id).filter(s => words.has(s));
     const menu = htmlElement(
       doc,
-      "button",
+      "sval-button",
       {
-        type: "button",
-        className: "sval-prot-pill sval-prot-secondary sval-site-value",
+        className: "sval-site-value",
         id: `sval-site-perm-${id}`,
         dataset: { state: String(state) },
         attrs: {
@@ -3037,12 +3107,11 @@ class SiteControls {
     );
     const clear = htmlElement(
       doc,
-      "button",
+      "sval-button",
       {
-        type: "button",
         className: "sval-prot-dismiss sval-site-clear",
         id: `sval-site-clear-${id}`,
-        attrs: { "aria-label": `Clear ${label}` },
+        attrs: { type: "icon", "aria-label": `Clear ${label}` },
       },
       glyph(doc, "sc-x")
     );
@@ -3052,10 +3121,10 @@ class SiteControls {
     clear.addEventListener("click", () => {
       this.notePermissions(browser);
       SP.removeFromPrincipal(browser.contentPrincipal, id, browser);
-      // As Firefox's permission panel does on the same removal
-      // (`gPermissionPanel._createPermissionClearButton`).
-      if (id === "geo") {
-        lazy.SvalTabs.updateBrowserSharing(this.win, browser, { geo: false });
+      // The tab's sharing state records a use until the page's prompt or a
+      // navigation clears it, so clearing the permission clears the use.
+      if (id === "geo" || id === "xr" || id === "serial") {
+        lazy.SvalTabs.updateBrowserSharing(this.win, browser, { [id]: false });
       }
       this.update();
     });
@@ -3184,22 +3253,17 @@ class SiteControls {
     const { doc } = this;
     const cancel = htmlElement(
       doc,
-      "button",
-      {
-        type: "button",
-        className: "sval-prot-pill sval-prot-secondary sval-prot-small",
-        id: "sval-site-data-clear-cancel",
-      },
+      "sval-button",
+      { id: "sval-site-data-clear-cancel", attrs: { size: "small" } },
       "Cancel"
     );
     cancel.addEventListener("click", () => this.cancelClear());
     const go = htmlElement(
       doc,
-      "button",
+      "sval-button",
       {
-        type: "button",
-        className: "sval-prot-pill sval-prot-danger sval-prot-small",
         id: "sval-site-data-clear-go",
+        attrs: { type: "danger", size: "small" },
       },
       "Clear and reload"
     );
@@ -3374,12 +3438,12 @@ export const SvalSiteControls = {
     if (drawn(answer)) {
       return answer;
     }
-    // Firefox falls back to its padlock and search switch, which Sval's
-    // address field lacks, then to its remote-control icon, which passes a
-    // plain `checkVisibility()` while collapsed. A prompt anchored to an
-    // element with no box closes as it opens, again and again. The shield
-    // stands where the padlock did, and in a page's popup, whose address
-    // field is hidden, the shield of the address it shows (`SvalPagePopup`).
+    // Firefox falls back to its search switch, then to its remote-control
+    // icon, which passes a plain `checkVisibility()` while collapsed. A
+    // prompt anchored to an element with no box closes as it opens, again
+    // and again. The shield stands beside the address, and in a page's
+    // popup, whose address field is hidden, the shield of the address it
+    // shows (`SvalPagePopup`).
     const shield = [
       ...win.document.querySelectorAll(
         `#${PROTECTION_BUTTON_ID}, #${lazy.POPUP_ADDRESS_ID} > .sval-page-shield`

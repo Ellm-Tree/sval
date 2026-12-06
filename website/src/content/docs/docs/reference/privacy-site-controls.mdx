@@ -4,6 +4,7 @@ description: What the Privacy and Security button, the site controls, and the si
 ---
 
 import Screenshot from "../../../../components/Screenshot.astro";
+import Since from "../../../../components/docs/Since.astro";
 
 For the site you're on, the address bar has two kinds of controls. The
 Privacy and Security button shows how Sval protects you on the site. The
@@ -38,12 +39,42 @@ The button sits next to the site's address.
   you chose to trust.
 - A warning shows first when the connection isn't secure, when parts of the
   page aren't secure, or when Sval didn't load the page.
+
+<Since v="0.1.0-rc.13">
+
+- **Your security software or IT team can see this site.** The connection
+  line reads this when antivirus or a work computer checks the site's
+  connection, and a short note says why without a warning.
+- **Sval blocked unsafe parts of this page.** The connection line reads this
+  when a secure page tried to load parts that others could tamper with, and
+  a note says that something on the page might not work. The button keeps
+  its usual color.
+- When HTTPS-Only Mode stopped a site from loading, the warning and the
+  certificate view offer **Open the site** and **Always open on all your
+  devices**. Choosing **Open the site** opens the site until you quit Sval.
+  A private window offers only **Open the site**, which opens the site until
+  you close all private windows.
+- For a site with an EU qualified certificate, **Verified as** names the
+  owner the EU verified.
+
+</Since>
 - **This site had a data breach.** The notice shows the month, how many
   accounts were affected, and what was exposed. It names Have I Been Pwned
   as the source. Its × dismisses the notice.
 - **On this page.** This counts **Trackers blocked**, **Ads blocked**, and
   **Fingerprinting foiled**. With protections off, **Allowed on this page**
   counts **Trackers loaded**.
+
+<Since v="0.1.0-rc.13">
+
+- **The lists.** Selecting a count lists the companies that own the sites
+  behind the count, with how many things Sval blocked from each company.
+  Sites with an owner Sval doesn't know come last, under **Other**.
+  Selecting a company shows the company's sites, and pointing at a site
+  shows the full address of each thing Sval blocked from the site. The copy
+  button next to the site copies those addresses.
+
+</Since>
 - Under This site, both switches reload the tab:
   - **Protections for this site.** Sval blocks trackers and ads on the
     site and resists fingerprinting.
@@ -68,6 +99,17 @@ From the start of the row:
   page uses them. The camera or microphone button mutes or unmutes that
   device. The screen sharing button opens the site settings menu, where
   **Stop** ends the sharing.
+
+<Since v="0.1.0-rc.13">
+
+- **VR headset and serial device.** A VR headset or serial device button
+  shows while the page is using the device, and selecting the button opens
+  the site settings menu.
+- **Prompts.** An icon shows next to the site controls while a site is
+  waiting for your answer. The icon is for a request the other buttons don't
+  cover, like installing an extension or using a security key.
+
+</Since>
 - **Location.** This button shows while the site asks for your location,
   and while the site uses your location. When the button is lit, selecting
   it blocks location on the site. When the button is crossed out, selecting
@@ -149,6 +191,14 @@ or All of example.com.
   and an × that clears your answer. Pop-ups show how many Sval blocked on
   the page. When you change a permission here, the tab reloads as the menu
   closes.
+
+<Since v="0.1.0-rc.13">
+
+- **Embedded sites that can keep you signed in on this site.** This list
+  shows the embedded sites you've let use cookies on this site, after the
+  permissions.
+
+</Since>
 - **Clear cookies and site data.** Sval asks first. Then Sval clears the
   site's data from where the tab keeps it, and reloads the tab. You're
   signed out of the site.

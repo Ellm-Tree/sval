@@ -12,7 +12,7 @@
  * loads this with `loadSubScript` into its own scope.
  */
 
-/* exported CONTENT_BLOCKING_TEST_PREFS, LISTS_LOADED, UBO_BASE, READY_URL, TRUSTED_PROBE_FILES, untilEachLoad, REQUEST_PAGE, testPin, restartLibrary, syncedSettings, serveLists, listAddress, downloads, serveUboFiles, requestLoads, untilBlocked, untilLoads, listsInForce */
+/* exported useTestLists, fetchAll, CONTENT_BLOCKING_TEST_PREFS, LISTS_LOADED, UBO_BASE, READY_URL, TRUSTED_PROBE_FILES, untilEachLoad, REQUEST_PAGE, testPin, restartLibrary, syncedSettings, serveLists, listAddress, downloads, serveUboFiles, requestLoads, untilBlocked, untilLoads, listsInForce */
 
 /** What lets the content classifier block a test page's requests. */
 const CONTENT_BLOCKING_TEST_PREFS = [
@@ -347,4 +347,81 @@ async function syncedSettings({ keys = [], branches = [] }) {
     await pass(here);
     await settle();
   };
+}
+
+const PROTECTION_ENGINES =
+  "privacy.trackingprotection.content.protection.engines";
+const ANNOTATION_ENGINES =
+  "privacy.trackingprotection.content.annotation.engines";
+
+/**
+ * Puts Gecko's test lists for its content classifier in front of the
+ * profile's own engines until the task ends: `block`'s rules block requests
+ * as trackers (`test_block`), and `annotate`'s mark a request as a tracker
+ * when it loads (`test_annotate`). The prefs split their lists of addresses
+ * on "|", so each list's own are escaped.
+ *
+ * @param {object} lists
+ * @param {string[]} lists.block
+ * @param {string[]} [lists.annotate]
+ */
+async function useTestLists({ block, annotate = [] }) {
+  const listUrl = rules =>
+    `data:text/plain,${encodeURIComponent(rules.join("\n"))}`;
+  const inFront = (pref, feature) =>
+    [feature, ...Services.prefs.getStringPref(pref, "").split(",")]
+      .filter(Boolean)
+      .join(",");
+  const features = [
+    "test_block",
+    ...(annotate.length ? ["test_annotate"] : []),
+  ];
+  const installed = features.map(feature =>
+    within(
+      TestUtils.topicObserved(LISTS_LOADED, (subject, names) =>
+        (names ?? "").split(",").includes(feature)
+      ),
+      30_000,
+      `the ${feature} engine`
+    )
+  );
+  await SpecialPowers.pushPrefEnv({
+    set: [
+      ...CONTENT_BLOCKING_TEST_PREFS,
+      [
+        "privacy.trackingprotection.content.protection.test_list_urls",
+        listUrl(block),
+      ],
+      [PROTECTION_ENGINES, inFront(PROTECTION_ENGINES, "test_block")],
+      ...(annotate.length
+        ? [
+            [
+              "privacy.trackingprotection.content.annotation.test_list_urls",
+              listUrl(annotate),
+            ],
+            [ANNOTATION_ENGINES, inFront(ANNOTATION_ENGINES, "test_annotate")],
+          ]
+        : []),
+    ],
+  });
+  atTaskEnd(() => SpecialPowers.popPrefEnv());
+  await Promise.all(installed);
+}
+
+/**
+ * Requests each of `urls` from the page, as the page; a blocked one fails.
+ *
+ * @param {Element} browser
+ * @param {string[]} urls
+ */
+function fetchAll(browser, urls) {
+  return within(
+    SpecialPowers.spawn(browser, [urls], async targets => {
+      for (const url of targets) {
+        await content.fetch(url, { mode: "no-cors" }).catch(() => {});
+      }
+    }),
+    10_000,
+    "the page's requests"
+  );
 }

@@ -808,7 +808,7 @@ pref("browser.sval.webdriver.useWorkspaceCookies", false);
 pref("browser.sval.breachWarnings", true);
 pref(
   "browser.sval.remoteSettings.collections",
-  "cert-revocations,onecrl,intermediates,addons,addons-bloomfilters,gfx,tracking-protection-lists,query-stripping,url-classifier-skip-urls,url-classifier-exceptions,anti-tracking-url-decoration,bounce-tracking-protection-exceptions,fingerprinting-protection-overrides,partitioning-exempt-urls,third-party-cookie-blocking-exempt-urls,cookie-banner-rules-list,webcompat-interventions,hijack-blocklists,translations-models-v2,translations-wasm-v2,mfcdm-origins-list,fxmonitor-breaches@browser.sval.breachWarnings"
+  "cert-revocations,onecrl,intermediates,addons,addons-bloomfilters,gfx,tracking-protection-lists,query-stripping,url-classifier-skip-urls,url-classifier-exceptions,anti-tracking-url-decoration,bounce-tracking-protection-exceptions,fingerprinting-protection-overrides,partitioning-exempt-urls,third-party-cookie-blocking-exempt-urls,webcompat-interventions,hijack-blocklists,translations-models-v2,translations-wasm-v2,mfcdm-origins-list,fxmonitor-breaches@browser.sval.breachWarnings"
 );
 
 // Sval holds a push connection only while some site may notify (spec §10.9),
@@ -953,13 +953,6 @@ pref("browser.safebrowsing.downloads.remote.enabled", false); // upstream: true
 
 // Settings and browser chrome.
 pref("browser.preferences.moreFromMozilla", false, locked);
-// Firefox's site panel, which Sval's protection button replaces (decision
-// 0131). Off, it reads nothing and the address bar has no padlock for it.
-pref("browser.urlbar.trustPanel.featureGate", false, locked); // upstream: true
-// The site panel's breach alerts are a Monitor promotion with their own gate,
-// separate from the password manager's.
-pref("browser.urlbar.trustPanel.breachAlerts.featureGate", false, locked);
-pref("browser.urlbar.trustPanel.breachAlerts", false, locked);
 // Sval's own default permissions (branding/sval/sval-permissions): Firefox's also
 // let support.mozilla.org request a troubleshooting snapshot of the browser.
 pref(

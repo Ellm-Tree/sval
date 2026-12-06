@@ -1,0 +1,864 @@
+Sval: remove SmartBlock's embed placeholders
+
+Firefox's SmartBlock shims put a placeholder in place of an Instagram,
+TikTok, Disqus or X embed whose script tracking protection blocks, and
+the placeholder's button opened Firefox's protections panel to let the
+embed load. No list Sval uses blocks those scripts, and the panel is
+gone, so the embed shims, their placeholder helper and logos, the
+webcompat add-on's hooks for them, their pref and their tests go. The
+other shims stay.
+
+diff --git a/browser/app/profile/firefox.js b/browser/app/profile/firefox.js
+index 33183fec39..0b9346a838 100644
+--- a/browser/app/profile/firefox.js
++++ b/browser/app/profile/firefox.js
+@@ -2171,9 +2171,6 @@ pref("privacy.webrtc.showIndicatorsOnMacos14AndAbove", true);
+ // Used for testing abort logic. 0 means no delay.
+ pref("privacy.webrtc.preview.testGumDelayMs", 0);
+ 
+-// Enable Smartblock embed placeholders
+-pref("extensions.webcompat.smartblockEmbeds.enabled", true);
+-
+ // Enable including the content in the window title.
+ // PBM users might want to disable this to avoid a possible source of disk
+ // leaks.
+diff --git a/browser/extensions/webcompat/data/shims.js b/browser/extensions/webcompat/data/shims.js
+index a092dbac21..58179565a1 100644
+--- a/browser/extensions/webcompat/data/shims.js
++++ b/browser/extensions/webcompat/data/shims.js
+@@ -875,79 +875,6 @@ const AVAILABLE_SHIMS = [
+       },
+     ],
+   },
+-  {
+-    id: "InstagramEmbed",
+-    platform: "desktop",
+-    name: "Instagram embed placeholder",
+-    bug: "1892173",
+-    runFirst: "instagram-embed.js",
+-    // Blank stub file just so we run the script above when the matched script
+-    // files get blocked.
+-    file: "empty-script.js",
+-    matches: [
+-      "https://www.instagram.com/embed.js",
+-      "https://platform.instagram.com/*/embeds.js",
+-    ],
+-    logos: ["instagram.svg"],
+-    webExposedShimHelpers: [],
+-    needsShimHelpers: [
+-      "embedClicked",
+-      "smartblockEmbedReplaced",
+-      "smartblockGetFluentString",
+-      "shouldShowEmbedContentInPlaceholders",
+-    ],
+-    isSmartblockEmbedShim: true,
+-    onlyIfBlockedByETP: true,
+-    unblocksOnOptIn: [
+-      "*://www.instagram.com/*",
+-      "*://platform.instagram.com/*",
+-      "*://*.fbcdn.net/*",
+-    ],
+-  },
+-  {
+-    id: "TikTokEmbed",
+-    platform: "desktop",
+-    name: "TikTok embed placeholder",
+-    bug: "1892172",
+-    runFirst: "tiktok-embed.js",
+-    // Blank stub file just so we run the script above when the matched script
+-    // files get blocked.
+-    file: "empty-script.js",
+-    matches: ["https://www.tiktok.com/embed.js"],
+-    logos: ["tiktok.svg"],
+-    webExposedShimHelpers: [],
+-    needsShimHelpers: [
+-      "embedClicked",
+-      "smartblockEmbedReplaced",
+-      "smartblockGetFluentString",
+-      "shouldShowEmbedContentInPlaceholders",
+-    ],
+-    isSmartblockEmbedShim: true,
+-    onlyIfBlockedByETP: true,
+-    unblocksOnOptIn: ["*://www.tiktok.com/*"],
+-  },
+-  {
+-    id: "DisqusEmbed",
+-    platform: "desktop",
+-    name: "Disqus embed placeholder",
+-    bug: "1965307",
+-    runFirst: "disqus-embed.js",
+-    // Blank stub file just so we run the script above when the matched script
+-    // files get blocked.
+-    file: "empty-script.js",
+-    matches: ["*://*.disqus.com/embed.js"],
+-    logos: ["disqus.svg"],
+-    webExposedShimHelpers: [],
+-    needsShimHelpers: [
+-      "embedClicked",
+-      "smartblockEmbedReplaced",
+-      "smartblockGetFluentString",
+-      "shouldShowEmbedContentInPlaceholders",
+-    ],
+-    isSmartblockEmbedShim: true,
+-    onlyIfBlockedByETP: true,
+-    unblocksOnOptIn: ["*://*.disqus.com/*", "*://*.disquscdn.com/*"],
+-  },
+   {
+     id: "FingerpringJSBotd",
+     platform: "all",
+@@ -979,35 +906,6 @@ const AVAILABLE_SHIMS = [
+       ["*://steam.tv/*", "*://checkout.steampowered.com/*"],
+     ],
+   },
+-  {
+-    id: "TwitterEmbed",
+-    platform: "desktop",
+-    name: "Twitter embed placeholder",
+-    bug: "1901602",
+-    runFirst: "twitter-embed.js",
+-    // Blank stub file just so we run the script above when the matched script
+-    // files get blocked.
+-    file: "empty-script.js",
+-    matches: ["https://platform.twitter.com/widgets.js"],
+-    logos: ["x-logo.svg"],
+-    needsShimHelpers: [
+-      "embedClicked",
+-      "smartblockEmbedReplaced",
+-      "smartblockGetFluentString",
+-      "shouldShowEmbedContentInPlaceholders",
+-    ],
+-    isSmartblockEmbedShim: true,
+-    onlyIfBlockedByETP: true,
+-    unblocksOnOptIn: [
+-      "*://platform.twitter.com/*",
+-      "*://syndication.twitter.com/*",
+-      "*://cdn.syndication.twimg.com/*",
+-      "*://video.twimg.com/*",
+-      "*://pbs.twimg.com/*",
+-      "*://abs.twimg.com/*",
+-      "*://abs-0.twimg.com/*",
+-    ],
+-  },
+   {
+     id: "AliExpressInternationalization",
+     name: "AliExpress Internationalization",
+diff --git a/browser/extensions/webcompat/experiment-apis/trackingProtection.js b/browser/extensions/webcompat/experiment-apis/trackingProtection.js
+index 125dc12dc5..324261a864 100644
+--- a/browser/extensions/webcompat/experiment-apis/trackingProtection.js
++++ b/browser/extensions/webcompat/experiment-apis/trackingProtection.js
+@@ -215,9 +215,6 @@ this.trackingProtection = class extends ExtensionAPI {
+   }
+ 
+   getAPI(context) {
+-    const {
+-      extension: { tabManager },
+-    } = this;
+     const EventManager = ExtensionCommon.EventManager;
+     Services.prefs.addObserver(dFPIPrefName, updateDFPIStatus);
+     Services.prefs.addObserver(dFPIPbPrefName, updateDFPIStatus);
+@@ -225,38 +222,6 @@ this.trackingProtection = class extends ExtensionAPI {
+ 
+     return {
+       trackingProtection: {
+-        onSmartBlockEmbedUnblock: new EventManager({
+-          context,
+-          name: "trackingProtection.onSmartBlockEmbedUnblock",
+-          register: fire => {
+-            const callback = (subject, topic, data) => {
+-              // chrome tab id needs to be converted to extension tab id
+-              let hostname = subject.linkedBrowser.currentURI.host;
+-              let tabId = tabManager.convert(subject).id;
+-              fire.sync(tabId, data, hostname);
+-            };
+-            Services.obs.addObserver(callback, "smartblock:unblock-embed");
+-            return () => {
+-              Services.obs.removeObserver(callback, "smartblock:unblock-embed");
+-            };
+-          },
+-        }).api(),
+-        onSmartBlockEmbedReblock: new EventManager({
+-          context,
+-          name: "trackingProtection.onSmartBlockEmbedReblock",
+-          register: fire => {
+-            const callback = (subject, _topic, data) => {
+-              // chrome tab id needs to be converted to extension tab id
+-              let hostname = subject.linkedBrowser.currentURI.host;
+-              let tabId = tabManager.convert(subject).id;
+-              fire.sync(tabId, data, hostname);
+-            };
+-            Services.obs.addObserver(callback, "smartblock:reblock-embed");
+-            return () => {
+-              Services.obs.removeObserver(callback, "smartblock:reblock-embed");
+-            };
+-          },
+-        }).api(),
+         onPrivateSessionEnd: new EventManager({
+           context,
+           name: "trackingProtection.onPrivateSessionEnd",
+@@ -300,52 +265,6 @@ this.trackingProtection = class extends ExtensionAPI {
+           }
+           return dFPIStatus.nonPbMode;
+         },
+-        openProtectionsPanel(tabId) {
+-          let tab = tabManager.get(tabId);
+-          if (!tab?.active) {
+-            // break if tab is not the active tab
+-            return;
+-          }
+-
+-          let win = tab?.window;
+-          Services.obs.notifyObservers(
+-            win.gBrowser.selectedBrowser.browsingContext,
+-            "smartblock:open-protections-panel"
+-          );
+-        },
+-        incrementSmartblockEmbedShownTelemetry() {
+-          Glean.securityUiProtectionspopup.smartblockembedsShown.add();
+-        },
+-        async getSmartBlockEmbedFluentString(tabId, shimId, websiteHost) {
+-          let win = tabManager.get(tabId).window;
+-          let document = win.document;
+-
+-          let { gProtectionsHandler } = win.gBrowser.documentGlobal;
+-          let { displayName } = gProtectionsHandler.smartblockEmbedInfo.find(
+-            element => element.shimId == shimId
+-          );
+-
+-          let fluentArgs = [
+-            {
+-              id: "smartblock-placeholder-title",
+-              args: {
+-                trackername: displayName,
+-              },
+-            },
+-            {
+-              id: "smartblock-placeholder-desc",
+-            },
+-            {
+-              id: "smartblock-placeholder-button-text",
+-              args: { websitehost: websiteHost },
+-            },
+-            {
+-              id: "smartblock-placeholder-content-header",
+-            },
+-          ];
+-
+-          return document.l10n.formatValues(fluentArgs);
+-        },
+       },
+     };
+   }
+diff --git a/browser/extensions/webcompat/experiment-apis/trackingProtection.json b/browser/extensions/webcompat/experiment-apis/trackingProtection.json
+index eeeb414513..a7c3b1467c 100644
+--- a/browser/extensions/webcompat/experiment-apis/trackingProtection.json
++++ b/browser/extensions/webcompat/experiment-apis/trackingProtection.json
+@@ -3,50 +3,6 @@
+     "namespace": "trackingProtection",
+     "description": "experimental API allow requests through ETP",
+     "events": [
+-      {
+-        "name": "onSmartBlockEmbedUnblock",
+-        "type": "function",
+-        "description": "Event used to pass an unblock message to a smartblock shim",
+-        "parameters": [
+-          {
+-            "name": "tabId",
+-            "type": "number",
+-            "description": "The id of the tab where the shim is running"
+-          },
+-          {
+-            "name": "shimId",
+-            "type": "string",
+-            "description": "The shim which should be unblocked"
+-          },
+-          {
+-            "name": "hostname",
+-            "type": "string",
+-            "description": "Hostname of the website"
+-          }
+-        ]
+-      },
+-      {
+-        "name": "onSmartBlockEmbedReblock",
+-        "type": "function",
+-        "description": "Event used to pass an reblock message to a smartblock shim",
+-        "parameters": [
+-          {
+-            "name": "tabId",
+-            "type": "number",
+-            "description": "The id of the tab where the shim is running"
+-          },
+-          {
+-            "name": "shimId",
+-            "type": "string",
+-            "description": "The shim which should be reblocked"
+-          },
+-          {
+-            "name": "hostname",
+-            "type": "string",
+-            "description": "Hostname of the website"
+-          }
+-        ]
+-      },
+       {
+         "name": "onPrivateSessionEnd",
+         "type": "function",
+@@ -86,11 +42,15 @@
+               "properties": {
+                 "patterns": {
+                   "type": "array",
+-                  "items": { "type": "string" }
++                  "items": {
++                    "type": "string"
++                  }
+                 },
+                 "types": {
+                   "type": "array",
+-                  "items": { "type": "string" }
++                  "items": {
++                    "type": "string"
++                  }
+                 }
+               }
+             }
+@@ -173,47 +133,6 @@
+           }
+         ],
+         "async": true
+-      },
+-      {
+-        "name": "openProtectionsPanel",
+-        "type": "function",
+-        "description": "Sends an observer message to open the protections panel on the window specified by the tab id",
+-        "parameters": [
+-          {
+-            "name": "tabId",
+-            "type": "number",
+-            "description": "the webcompat tab id of the calling tab, used to get the correct window"
+-          }
+-        ]
+-      },
+-      {
+-        "name": "incrementSmartblockEmbedShownTelemetry",
+-        "type": "function",
+-        "description": "Sends an observer message to inform protections panel that a embed was replaced on the window specified by the tab id",
+-        "parameters": []
+-      },
+-      {
+-        "name": "getSmartBlockEmbedFluentString",
+-        "type": "function",
+-        "description": "Gets the fluent strings used for the smartblock placeholder embed",
+-        "parameters": [
+-          {
+-            "name": "tabId",
+-            "type": "number",
+-            "description": "the webcompat tab id of the calling tab, used to get the correct window"
+-          },
+-          {
+-            "name": "shimId",
+-            "type": "string",
+-            "description": "the shimId of the calling shim, used for getting the correct embed name"
+-          },
+-          {
+-            "name": "websiteHost",
+-            "type": "string",
+-            "description": "the hostname of the website, displayed on the placeholder button"
+-          }
+-        ],
+-        "async": true
+       }
+     ]
+   }
+diff --git a/browser/extensions/webcompat/lib/shims.js b/browser/extensions/webcompat/lib/shims.js
+index 823caa0673..74dd124eb4 100644
+--- a/browser/extensions/webcompat/lib/shims.js
++++ b/browser/extensions/webcompat/lib/shims.js
+@@ -45,7 +45,6 @@ class Shim {
+     this.runFirst = opts.runFirst;
+     this.unblocksOnOptIn = unblocksOnOptIn;
+     this.requestStorageAccessForRedirect = opts.requestStorageAccessForRedirect;
+-    this.isSmartblockEmbedShim = opts.isSmartblockEmbedShim || false;
+ 
+     this._hostOptIns = new Set();
+     this._pBModeHostOptIns = new Set();
+@@ -55,7 +54,6 @@ class Shim {
+     this._disabledForSession = false;
+     this._disabledByPlatform = false;
+     this._disabledByReleaseBranch = false;
+-    this._disabledBySmartblockEmbedPref = false;
+ 
+     this._activeOnTabs = new Set();
+     this._showedOptInOnTabs = new Set();
+@@ -149,10 +147,6 @@ class Shim {
+       return !this._disabledPrefValue;
+     }
+ 
+-    if (this.isSmartblockEmbedShim && this._disabledBySmartblockEmbedPref) {
+-      return false;
+-    }
+-
+     return (
+       !this._disabledByConfig &&
+       !this._disabledByPlatform &&
+@@ -180,10 +174,6 @@ class Shim {
+       return false;
+     }
+ 
+-    if (this.isSmartblockEmbedShim && this._disabledBySmartblockEmbedPref) {
+-      return "smartblockEmbedDisabledByPref";
+-    }
+-
+     if (this._disabledByConfig) {
+       return "config";
+     }
+@@ -199,15 +189,6 @@ class Shim {
+     return false;
+   }
+ 
+-  get disabledBySmartblockEmbedPref() {
+-    return this._disabledBySmartblockEmbedPref;
+-  }
+-
+-  set disabledBySmartblockEmbedPref(value) {
+-    this._disabledBySmartblockEmbedPref = value;
+-    this._onEnabledStateChanged({ alsoClearResourceCache: true });
+-  }
+-
+   onAllShimsEnabled() {
+     const wasEnabled = this.enabled;
+     this._disabledGlobally = false;
+@@ -511,11 +492,6 @@ class Shims {
+       this._checkEnabledPref();
+     }, this.ENABLED_PREF);
+ 
+-    this.SMARTBLOCK_EMBEDS_ENABLED_PREF = `smartblockEmbeds.enabled`;
+-    browser.aboutConfigPrefs.onPrefChange.addListener(() => {
+-      this._checkSmartblockEmbedsEnabledPref();
+-    }, this.SMARTBLOCK_EMBEDS_ENABLED_PREF);
+-
+     // NOTE: Methods that uses the prefs should await
+     //       _haveCheckedEnabledPrefsPromise, in order to make sure the
+     //       prefs are all read.
+@@ -525,48 +501,11 @@ class Shims {
+     this._haveCheckedEnabledPrefs = false;
+     this._haveCheckedEnabledPrefsPromise = Promise.all([
+       this._checkEnabledPref(),
+-      this._checkSmartblockEmbedsEnabledPref(),
+     ]);
+     this._haveCheckedEnabledPrefsPromise.then(() => {
+       this._haveCheckedEnabledPrefs = true;
+     });
+ 
+-    // handles unblock message coming in from protections panel
+-    browser.trackingProtection.onSmartBlockEmbedUnblock.addListener(
+-      async (tabId, shimId, hostname) => {
+-        const shim = this.shims.get(shimId);
+-        if (!shim) {
+-          console.warn("Smartblock shim not found", { tabId, shimId });
+-          return;
+-        }
+-        const isPB = (await browser.tabs.get(tabId)).incognito;
+-        await shim.onUserOptIn(hostname, isPB);
+-
+-        // send request to shim to remove placeholders and replace with original embeds
+-        await browser.tabs.sendMessage(tabId, {
+-          shimId,
+-          topic: "smartblock:unblock-embed",
+-        });
+-      }
+-    );
+-
+-    // handles reblock message coming in from protections panel
+-    browser.trackingProtection.onSmartBlockEmbedReblock.addListener(
+-      async (tabId, shimId, hostname) => {
+-        const shim = this.shims.get(shimId);
+-        if (!shim) {
+-          console.warn("Smartblock shim not found", { tabId, shimId });
+-          return;
+-        }
+-        const isPB = (await browser.tabs.get(tabId)).incognito;
+-        await shim.onUserOptOut(hostname, isPB);
+-
+-        // a browser reload is required to reload the shim in the case where the shim gets unloaded
+-        // i.e. after user unblocks, then closes and revisits the page while shim is still allowed
+-        browser.tabs.reload(tabId);
+-      }
+-    );
+-
+     // handles data clearing on private browsing mode end
+     browser.trackingProtection.onPrivateSessionEnd.addListener(() => {
+       for (const shim of this.shims.values()) {
+@@ -821,31 +760,6 @@ class Shims {
+     resolveReady();
+   }
+ 
+-  async _checkSmartblockEmbedsEnabledPref() {
+-    this.smartblockEmbedsEnabled = browser.aboutConfigPrefs.getPref(
+-      this.SMARTBLOCK_EMBEDS_ENABLED_PREF,
+-      true
+-    );
+-  }
+-
+-  get smartblockEmbedsEnabled() {
+-    return this._smartblockEmbedsEnabled;
+-  }
+-
+-  set smartblockEmbedsEnabled(value) {
+-    if (value === this._smartblockEmbedsEnabled) {
+-      return;
+-    }
+-
+-    this._smartblockEmbedsEnabled = value;
+-
+-    for (const shim of this.shims.values()) {
+-      if (shim.isSmartblockEmbedShim) {
+-        shim.disabledBySmartblockEmbedPref = !this._smartblockEmbedsEnabled;
+-      }
+-    }
+-  }
+-
+   async _onRequestStorageAccessRedirect({
+     originUrl: srcUrl,
+     url: dstUrl,
+@@ -935,11 +849,7 @@ class Shims {
+     if (
+       message !== "getOptions" &&
+       message !== "optIn" &&
+-      message !== "embedClicked" &&
+-      message !== "smartblockEmbedReplaced" &&
+-      message !== "smartblockGetFluentString" &&
+-      message !== "checkFacebookLoginStatus" &&
+-      message !== "shouldShowEmbedContentInPlaceholders"
++      message !== "checkFacebookLoginStatus"
+     ) {
+       return undefined;
+     }
+@@ -984,16 +894,6 @@ class Shims {
+         console.error(err);
+         throw new Error("error");
+       }
+-    } else if (message === "embedClicked") {
+-      browser.trackingProtection.openProtectionsPanel(id);
+-    } else if (message === "smartblockEmbedReplaced") {
+-      browser.trackingProtection.incrementSmartblockEmbedShownTelemetry();
+-    } else if (message === "smartblockGetFluentString") {
+-      return await browser.trackingProtection.getSmartBlockEmbedFluentString(
+-        id,
+-        shimId,
+-        new URL(url).hostname
+-      );
+     } else if (message === "checkFacebookLoginStatus") {
+       // Verify that the user is logged in to Facebook by checking the c_user
+       // cookie.
+@@ -1004,11 +904,6 @@ class Shims {
+ 
+       // If the cookie is found, the user is logged in to Facebook.
+       return cookie != null;
+-    } else if (message === "shouldShowEmbedContentInPlaceholders") {
+-      // Only show embed content in placeholders if the Sanitizer API is available.
+-      // setHTML is available in Firefox 148+.
+-      // TODO(Bug 2010092): Remove when `documentElement.setHTML` becomes available in esr.
+-      return true;
+     }
+ 
+     return undefined;
+@@ -1250,16 +1145,6 @@ class Shims {
+ 
+       let needConsoleMessage = true;
+ 
+-      if (shimToApply.isSmartblockEmbedShim) {
+-        try {
+-          await browser.tabs.executeScript(tabId, {
+-            file: `/lib/smartblock_embeds_helper.js`,
+-            frameId,
+-            runAt: "document_start",
+-          });
+-        } catch (_) {}
+-      }
+-
+       if (runFirst) {
+         try {
+           await browser.tabs.executeScript(tabId, {
+diff --git a/browser/extensions/webcompat/manifest.json b/browser/extensions/webcompat/manifest.json
+index 14fdb9e51a..3c187d135e 100644
+--- a/browser/extensions/webcompat/manifest.json
++++ b/browser/extensions/webcompat/manifest.json
+@@ -103,7 +103,6 @@
+       "lib/custom_functions.js",
+       "lib/interventions.js",
+       "lib/shims.js",
+-      "lib/smartblock_embeds_helper.js",
+       "run.js"
+     ]
+   },
+@@ -125,9 +124,7 @@
+     "shims/criteo.js",
+     "shims/cxense.js",
+     "shims/doubleverify.js",
+-    "shims/disqus.svg",
+     "shims/eluminate.js",
+-    "shims/embed-test-shim.js",
+     "shims/empty-script.js",
+     "shims/empty-shim.txt",
+     "shims/everest.js",
+@@ -145,10 +142,7 @@
+     "shims/history.js",
+     "shims/iam.js",
+     "shims/iaspet.js",
+-    "shims/instagram-embed.js",
+-    "shims/disqus-embed.js",
+     "shims/instagram.js",
+-    "shims/instagram.svg",
+     "shims/jira-zendesk-support.js",
+     "shims/kinja.js",
+     "shims/live-test-shim.js",
+@@ -169,16 +163,12 @@
+     "shims/salesforce.js",
+     "shims/spotify-embed.js",
+     "shims/stackoverflow-login.js",
+-    "shims/tiktok-embed.js",
+-    "shims/tiktok.svg",
+     "shims/tracking-pixel.png",
+     "shims/tsn-ca.js",
+-    "shims/twitter-embed.js",
+     "shims/vast2.xml",
+     "shims/vast3.xml",
+     "shims/vmad.xml",
+     "shims/webtrends.js",
+-    "shims/x-logo.svg",
+     "shims/zendesk-asana-support.js"
+   ]
+ }
+diff --git a/browser/extensions/webcompat/tests/browser/browser.toml b/browser/extensions/webcompat/tests/browser/browser.toml
+index bd9d2a34e2..32ff9417a0 100644
+--- a/browser/extensions/webcompat/tests/browser/browser.toml
++++ b/browser/extensions/webcompat/tests/browser/browser.toml
+@@ -12,8 +12,6 @@ support-files = [
+   "shims_test.html",
+   "shims_test_2.html",
+   "shims_test_3.html",
+-  "smartblock_embed_test.html",
+-  "embed_test.js",
+   "content_classifier_block_list.txt",
+ ]
+ prefs = ["extensions.webcompat.disabled_interventions.test6=true","extensions.webcompat.disabled_interventions.test7=false"]
+@@ -48,45 +46,6 @@ https_first_disabled = true
+ ["browser_shims_content_classifier.js"]
+ https_first_disabled = true
+ 
+-["browser_smartblockembeds.js"]
+-skip-if = [
+-  "os == 'mac' && os_version == '10.15' && arch == 'x86_64'", # Bug 1945222
+-  "os == 'mac' && os_version == '15.30' && arch == 'aarch64' && opt", # Bug 1945222
+-  "os == 'win' && os_version == '11.26100' && arch == 'x86_64' && opt", # Bug 1945222
+-  "os == 'win' && os_version == '11.26200' && arch == 'x86_64' && opt", # Bug 1945222
+-]
+-
+-["browser_smartblockembeds_link_preservation.js"]
+-skip-if = [
+-  "os == 'mac' && os_version == '10.15' && arch == 'x86_64'", # Bug 1945222
+-  "os == 'mac' && os_version == '15.30' && arch == 'aarch64' && opt", # Bug 1945222
+-  "os == 'win' && os_version == '11.26100' && arch == 'x86_64' && opt", # Bug 1945222
+-  "os == 'win' && os_version == '11.26200' && arch == 'x86_64' && opt", # Bug 1945222
+-]
+-
+-["browser_smartblockembeds_mutation.js"]
+-skip-if = [
+-  "os == 'linux' && os_version == '22.04' && arch == 'x86_64' && display == 'wayland' && debug",
+-  "os == 'linux' && os_version == '22.04' && arch == 'x86_64' && display == 'wayland' && opt && socketprocess_networking", # Bug 1960066
+-  "os == 'linux' && os_version == '24.04' && arch == 'x86_64' && display == 'x11' && asan",
+-  "os == 'linux' && os_version == '24.04' && arch == 'x86_64' && display == 'x11' && debug",
+-  "os == 'linux' && os_version == '24.04' && arch == 'x86_64' && display == 'x11' && opt && socketprocess_networking", # Bug 1960066
+-  "os == 'mac' && os_version == '10.15' && arch == 'x86_64' && debug",
+-  "os == 'mac' && os_version == '14.70' && arch == 'x86_64' && debug",
+-  "os == 'mac' && os_version == '15.30' && arch == 'aarch64' && debug",
+-] # Bug 1858919, 1960066
+-
+-["browser_smartblockembeds_trustpanel.js"]
+-skip-if = [
+-  "os == 'linux' && os_version == '24.04' && arch == 'x86_64' && display == 'x11'", # Bug 2001223, Bug 2003484
+-  "os == 'mac' && os_version == '10.15' && arch == 'x86_64'", # Bug 1945222
+-  "os == 'mac' && os_version == '15.30' && arch == 'aarch64' && opt", # Bug 1945222
+-  "os == 'win' && os_version == '11.26100' && arch == 'x86_64'", # Bug 1945222, Bug 2003484
+-  "os == 'win' && os_version == '11.26200' && arch == 'x86_64'", # Bug 1945222, Bug 2003484
+-  "os == 'win' && os_version == '11.26100' && arch == 'x86'", # Bug 2003484
+-  "os == 'win' && os_version == '11.26200' && arch == 'x86'", # Bug 2003484
+-]
+-
+ ["browser_special_content_scripts.js"]
+ 
+ ["browser_ua_helpers.js"]
+diff --git a/browser/extensions/webcompat/tests/browser/head.js b/browser/extensions/webcompat/tests/browser/head.js
+index 3e85ba2ea1..7d8952c9f2 100644
+--- a/browser/extensions/webcompat/tests/browser/head.js
++++ b/browser/extensions/webcompat/tests/browser/head.js
+@@ -14,7 +14,6 @@ const SHIMMABLE_TEST_PAGE = `${TEST_ROOT}shims_test.html`;
+ const SHIMMABLE_TEST_PAGE_2 = `${TEST_ROOT}shims_test_2.html`;
+ const SHIMMABLE_TEST_PAGE_3 = `${TEST_ROOT}shims_test_3.html`;
+ const EMBEDDING_TEST_PAGE = `${THIRD_PARTY_ROOT}iframe_test.html`;
+-const TEST_PAGE_WITH_SMARTBLOCK_COMPATIBLE_EMBED = `${TEST_ROOT}smartblock_embed_test.html`;
+ 
+ const BLOCKED_TRACKER_URL =
+   "//trackertest.org/tests/toolkit/components/url-classifier/tests/mochitest/evil.js";
+@@ -26,8 +25,6 @@ const DISABLE_SHIM4_PREF = "extensions.webcompat.disabled_shims.MochitestShim4";
+ const GLOBAL_PREF = "extensions.webcompat.enable_shims";
+ const TRACKING_PREF = "privacy.trackingprotection.enabled";
+ const SEC_DELAY_PREF = "security.notification_enable_delay";
+-const SMARTBLOCK_EMBEDS_ENABLED_PREF =
+-  "extensions.webcompat.smartblockEmbeds.enabled";
+ 
+ const CONTENT_CLASSIFIER_TESTING_PREF =
+   "privacy.trackingprotection.content.testing";
+@@ -227,10 +224,7 @@ async function testShimRuns(
+     waitForLoad: true,
+   });
+ 
+-  const TrackingProtection =
+-    tab.documentGlobal.gProtectionsHandler.blockers.TrackingProtection;
+-  ok(TrackingProtection, "TP is attached to the tab");
+-  ok(TrackingProtection.enabled, "TP is enabled");
++  ok(Services.prefs.getBoolPref(TRACKING_PREF), "TP is enabled");
+ 
+   await SpecialPowers.spawn(
+     tab.linkedBrowser,
+@@ -327,109 +321,6 @@ async function testShimDoesNotRun(
+   await BrowserTestUtils.removeTab(tab);
+ }
+ 
+-function panelId() {
+-  return Services.prefs.getBoolPref("browser.urlbar.trustPanel.featureGate")
+-    ? "trustpanel-popup"
+-    : "protections-popup";
+-}
+-
+-async function closeProtectionsPanel(win = window) {
+-  let protectionsPopup = win.document.getElementById(panelId());
+-  if (!protectionsPopup) {
+-    return;
+-  }
+-  let popuphiddenPromise = BrowserTestUtils.waitForEvent(
+-    protectionsPopup,
+-    "popuphidden"
+-  );
+-
+-  PanelMultiView.hidePopup(protectionsPopup);
+-  await popuphiddenPromise;
+-}
+-
+-async function openProtectionsPanel(win = window) {
+-  let popupShownPromise = BrowserTestUtils.waitForEvent(
+-    win,
+-    "popupshown",
+-    true,
+-    e => e.target.id == panelId()
+-  );
+-
+-  if (Services.prefs.getBoolPref("browser.urlbar.trustPanel.featureGate")) {
+-    win.gTrustPanelHandler.showPopup();
+-  } else {
+-    win.gProtectionsHandler.showProtectionsPopup();
+-  }
+-
+-  await popupShownPromise;
+-}
+-
+-async function loadSmartblockPageOnTab(tab) {
+-  let smartblockScriptFinished = BrowserTestUtils.waitForContentEvent(
+-    tab.linkedBrowser,
+-    "smartblockEmbedScriptFinished",
+-    false,
+-    null,
+-    true
+-  );
+-
+-  BrowserTestUtils.startLoadingURIString(
+-    tab.linkedBrowser,
+-    TEST_PAGE_WITH_SMARTBLOCK_COMPATIBLE_EMBED
+-  );
+-
+-  return smartblockScriptFinished;
+-}
+-
+-async function clickOnPagePlaceholder(tab) {
+-  // Setup promise for listening for protections panel open
+-  let popupShownPromise = BrowserTestUtils.waitForEvent(
+-    window,
+-    "popupshown",
+-    true,
+-    e => e.target.id == panelId()
+-  );
+-
+-  await SpecialPowers.spawn(tab.linkedBrowser, [], async () => {
+-    // Check that the "embed" was replaced with a placeholder
+-    let placeholder = content.document.querySelector(
+-      ".shimmed-embedded-content"
+-    );
+-    ok(placeholder, "Embed is replaced with a placeholder");
+-
+-    // Get the button element from the placeholder
+-    let shadowRoot = placeholder.openOrClosedShadowRoot;
+-    ok(shadowRoot, "Shadow root exists");
+-
+-    // Check that all elements are present
+-    let placeholderButton = shadowRoot.querySelector(
+-      "#smartblock-placeholder-button"
+-    );
+-    ok(placeholderButton, "Placeholder button exists");
+-
+-    let placeholderTitle = shadowRoot.querySelector(
+-      "#smartblock-placeholder-title"
+-    );
+-    ok(placeholderTitle, "Placeholder title exists");
+-
+-    let placeholderLabel = shadowRoot.querySelector(
+-      "#smartblock-placeholder-desc"
+-    );
+-    ok(placeholderLabel, "Placeholder description exists");
+-
+-    let placeholderImage = shadowRoot.querySelector(
+-      "#smartblock-placeholder-image"
+-    );
+-    ok(placeholderImage, "Placeholder image exists");
+-
+-    // Click button to open protections panel
+-    EventUtils.synthesizeMouseAtCenter(placeholderButton, {}, content);
+-  });
+-
+-  // If this await finished, then protections panel is open
+-  return popupShownPromise;
+-}
+-
+ async function enableContentClassifierBlockList(blockListUrl) {
+   let wasEnabled = Services.prefs.getBoolPref(
+     CONTENT_CLASSIFIER_PROTECTION_ENABLED_PREF,
+@@ -595,30 +486,6 @@ async function generateTestShims() {
+         },
+       ],
+     },
+-    {
+-      id: "EmbedTestShim",
+-      platform: "desktop",
+-      name: "Test shim for smartblock embed unblocking",
+-      bug: "1892175",
+-      runFirst: "embed-test-shim.js",
+-      // Blank stub file just so we run the script above when the matched script
+-      // files get blocked.
+-      file: "empty-script.js",
+-      matches: [
+-        "https://itisatracker.org/browser/browser/extensions/webcompat/tests/browser/embed_test.js",
+-      ],
+-      // Use instagram logo as an example
+-      logos: ["instagram.svg"],
+-      needsShimHelpers: [
+-        "embedClicked",
+-        "smartblockEmbedReplaced",
+-        "smartblockGetFluentString",
+-        "shouldShowEmbedContentInPlaceholders",
+-      ],
+-      isSmartblockEmbedShim: true,
+-      onlyIfBlockedByETP: true,
+-      unblocksOnOptIn: ["*://itisatracker.org/*"],
+-    },
+   ]);
+   registerCleanupFunction(async () => {
+     await WebCompatExtension.resetInterventionsAndShimsToDefaults();

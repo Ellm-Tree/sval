@@ -228,9 +228,6 @@ remove-firefox-pip-urlbar-button.patch
 remove-firefox-pip-urlbar-button.delete
 translations-button-in-site-controls.patch
 translations-destroyed-actor-quiet.patch
-smartblock-embed-prompt.patch
-smartblock-embed-observer-rescan.patch
-smartblock-embed-shim-state.patch
 resend-question-wording.patch
 troubleshoot-restart-wording.patch
 update-in-progress-wording.patch
@@ -545,3 +542,11 @@ remove-unused-firefox-files.patch
 remove-unused-firefox-files.delete
 artifact-install-new-inode.patch
 content-classifier-scriptlets-once.patch
+remove-firefox-site-panels.patch
+remove-firefox-site-panels.delete
+remove-smartblock-embeds.patch
+remove-smartblock-embeds.delete
+remove-cookie-banner-service.patch
+remove-cookie-banner-service.delete
+https-only-failure-keeps-http-history.patch
+https-only-error-open-choices.patch

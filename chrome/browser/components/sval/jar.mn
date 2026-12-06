@@ -159,9 +159,6 @@ browser.jar:
 % override chrome://browser/skin/addons/extensions-panel-empty-illustration.svg chrome://browser/content/sval/illustrations/puzzle.svg
 % override chrome://global/skin/illustrations/no-connection.svg chrome://browser/content/sval/illustrations/unplug.svg
 % override chrome://global/skin/illustrations/security-error.svg chrome://browser/content/sval/illustrations/shield-alert.svg
-% override chrome://browser/skin/trustpanel-graphic-enabled.svg chrome://browser/content/sval/illustrations/trustpanel-shield-check.svg
-% override chrome://browser/skin/trustpanel-graphic-disabled.svg chrome://browser/content/sval/illustrations/trustpanel-shield-x.svg
-% override chrome://browser/skin/trustpanel-graphic-warning.svg chrome://browser/content/sval/illustrations/trustpanel-shield-alert.svg
 % override chrome://browser/content/firefoxview/history-empty.svg chrome://browser/content/sval/illustrations/history.svg
 % override chrome://devtools/skin/images/fox-smiling.svg chrome://branding/content/about-logo.svg
 % override chrome://devtools/skin/images/aboutdebugging-firefox-logo.svg chrome://browser/content/sval/sval-glyph.svg
@@ -238,6 +235,7 @@ browser.jar:
     content/browser/sval/protection-icons/sc-cookie.svg (protection-icons/sc-cookie.svg)
     content/browser/sval/protection-icons/sc-external.svg (protection-icons/sc-external.svg)
     content/browser/sval/protection-icons/sc-glasses.svg (protection-icons/sc-glasses.svg)
+    content/browser/sval/protection-icons/sc-usb.svg (protection-icons/sc-usb.svg)
     content/browser/sval/protection-icons/sc-key.svg (protection-icons/sc-key.svg)
     content/browser/sval/protection-icons/sc-laptop.svg (protection-icons/sc-laptop.svg)
     content/browser/sval/protection-icons/sc-location.svg (protection-icons/sc-location.svg)
@@ -289,6 +287,8 @@ browser.jar:
     content/browser/sval/header-icons/languages.svg (header-icons/languages.svg)
     content/browser/sval/header-icons/location-off.svg (header-icons/location-off.svg)
     content/browser/sval/header-icons/location.svg (header-icons/location.svg)
+    content/browser/sval/header-icons/serial.svg (header-icons/serial.svg)
+    content/browser/sval/header-icons/vr.svg (header-icons/vr.svg)
     content/browser/sval/header-icons/media-off.svg (header-icons/media-off.svg)
     content/browser/sval/header-icons/media.svg (header-icons/media.svg)
     content/browser/sval/header-icons/mic-off.svg (header-icons/mic-off.svg)
@@ -607,9 +607,6 @@ browser.jar:
     content/browser/sval/illustrations/history.svg (illustrations/history.svg)
     content/browser/sval/illustrations/puzzle.svg (illustrations/puzzle.svg)
     content/browser/sval/illustrations/shield-alert.svg (illustrations/shield-alert.svg)
-    content/browser/sval/illustrations/trustpanel-shield-alert.svg (illustrations/trustpanel-shield-alert.svg)
-    content/browser/sval/illustrations/trustpanel-shield-check.svg (illustrations/trustpanel-shield-check.svg)
-    content/browser/sval/illustrations/trustpanel-shield-x.svg (illustrations/trustpanel-shield-x.svg)
     content/browser/sval/illustrations/unplug.svg (illustrations/unplug.svg)
     content/browser/sval/sval_core.mjs         (sval_core.mjs)
     content/browser/sval/sval_core_bg.wasm     (sval_core_bg.wasm)

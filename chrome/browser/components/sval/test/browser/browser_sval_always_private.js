@@ -351,7 +351,7 @@ add_task(async function the_sites_card_lists_hidden_elements_read_only() {
     row("example.org").querySelector(".sval-sites-reset").click();
     Assert.ok(
       !page.document.querySelector("dialog.sval-confirm[open]"),
-      "Reset asks nothing"
+      "Remove asks nothing"
     );
     Assert.deepEqual(
       SvalSiteProtections.ruleFor("example.org", session),

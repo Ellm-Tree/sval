@@ -40,8 +40,8 @@ import { MozLitElement } from "chrome://global/content/lit-utils.mjs";
  * {@link showDone} says for a moment that a press worked, as Copy reads
  * Copied, with `done` set while it does.
  *
- * `aria-expanded` and `aria-pressed` stay on the element, where code and
- * sheets read them, and the inner button carries them too. `aria-label`,
+ * `aria-expanded`, `aria-haspopup` and `aria-pressed` stay on the element,
+ * where code and sheets read them, and the inner button carries them too. `aria-label`,
  * `aria-labelledby`, `aria-describedby`, `aria-controls` and `title` move
  * to the inner button, because ARIA's global attributes give the element an
  * accessible of its own (`MustBeAccessible` in `nsAccessibilityService.cpp`).
@@ -67,6 +67,7 @@ export class SvalButton extends MozLitElement {
     label: { type: String },
     ariaDisabledAttr: { type: String, attribute: "aria-disabled" },
     ariaExpandedAttr: { type: String, attribute: "aria-expanded" },
+    ariaHasPopupAttr: { type: String, attribute: "aria-haspopup" },
     ariaPressedAttr: { type: String, attribute: "aria-pressed" },
     // `MozLitElement` names a mapped property's attribute itself, from the
     // property's name: `ariaLabelledBy` maps `aria-labelledby`.
@@ -334,6 +335,7 @@ export class SvalButton extends MozLitElement {
         ?disabled=${this.disabled || this.held}
         aria-disabled=${ifDefined(this.ariaDisabledAttr ?? undefined)}
         aria-expanded=${ifDefined(this.ariaExpandedAttr ?? undefined)}
+        aria-haspopup=${ifDefined(this.ariaHasPopupAttr ?? undefined)}
         aria-pressed=${ifDefined(this.ariaPressedAttr ?? undefined)}
         aria-busy=${ifDefined(this.busy ? "true" : undefined)}
         aria-label=${ifDefined(this.ariaLabel ?? undefined)}

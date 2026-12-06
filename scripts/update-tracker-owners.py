@@ -7,8 +7,8 @@
 
 Writes, under chrome/browser/components/sval/tracker-owners/:
 
-- adguard-companiesdb.mjs: AdGuard's companiesdb, each company's domains
-  (CC BY-SA 4.0).
+- adguard-companiesdb.mjs: AdGuard's companiesdb, each company's name and
+  domains (CC BY-SA 4.0).
 - shared-hosting.mjs: the hosts that hold a public suffix below them
   (amazonaws.com above s3.amazonaws.com), or whose rule is a wildcard, from
   the Public Suffix List (MPL 2.0). SvalTrackerOwners drops them from the
@@ -39,6 +39,7 @@ PRETTIER_CONFIG = REPO / "build/firefox/.prettierrc.js"
 OUT = REPO / "chrome/browser/components/sval/tracker-owners"
 
 COMPANIESDB = "https://raw.githubusercontent.com/AdguardTeam/companiesdb/main/dist/trackers.json"
+COMPANIES = "https://raw.githubusercontent.com/AdguardTeam/companiesdb/main/dist/companies.json"
 PUBLIC_SUFFIXES = "https://publicsuffix.org/list/public_suffix_list.dat"
 
 
@@ -82,21 +83,23 @@ SHARED = None
 
 
 def keep(group):
-    """A group without its shared hosting, or None when too little is left."""
-    kept = sorted({h for h in group if h not in SHARED})
-    return kept if len(kept) > 1 else None
+    """A group without its shared hosting, sorted."""
+    return sorted({h for h in group if h not in SHARED})
 
 
 def companiesdb():
+    """Each company with a domain left, by its name. A company of one domain
+    stays, for its name; SvalTrackerOwners groups only companies of two."""
     data = json.loads(fetch(COMPANIESDB))
+    names = json.loads(fetch(COMPANIES))["companies"]
     trackers = data["trackers"]
     by_company = {}
     for domain, tracker in data["trackerDomains"].items():
         company = trackers.get(tracker, {}).get("companyId")
-        if company:
+        if company in names:
             by_company.setdefault(company, set()).add(registrable(domain))
     kept = {c: keep(d) for c, d in sorted(by_company.items())}
-    return {c: d for c, d in kept.items() if d}
+    return [{"company": names[c]["name"], "domains": d} for c, d in kept.items() if d]
 
 
 def write(name, spdx, notice, source, payload, export="OWNERS"):
@@ -130,8 +133,8 @@ def main():
         "adguard-companiesdb.mjs",
         "CC-BY-SA-4.0",
         "Copyright AdGuard Software Ltd and the WhoTracks.me contributors",
-        COMPANIESDB,
-        list(companiesdb().values()),
+        f"{COMPANIESDB} and {COMPANIES}",
+        companiesdb(),
     )
     write(
         "shared-hosting.mjs",

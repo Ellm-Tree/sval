@@ -8,6 +8,7 @@
 const {
   MAX_FIRST_PARTIES_BYTES,
   ownerGroups,
+  ownerNames,
   ownSites,
   parseFirstParties,
   rules,
@@ -165,5 +166,41 @@ add_task(function downloaded_groups_join_the_bundled_ones() {
   Assert.ok(
     !text.includes("windows.net"),
     "a host above shared hosting is dropped from a downloaded group"
+  );
+});
+
+add_task(function a_privacy_badger_group_names_its_sites_by_its_first() {
+  const names = ownerNames([
+    ["owner.example", "owner-ads.example", "cdn.owner-static.example"],
+  ]);
+  Assert.equal(
+    names.get("owner-ads.example"),
+    "owner.example",
+    "a site of the group takes the group's first site as its owner"
+  );
+  Assert.equal(
+    names.get("owner-static.example"),
+    "owner.example",
+    "a host of the group names its registrable domain"
+  );
+  Assert.ok(
+    !ownerNames().has("owner-ads.example"),
+    "with no copy of the groups, no site has an owner from them"
+  );
+});
+
+add_task(function an_adguard_site_takes_its_company_name() {
+  const names = ownerNames();
+  Assert.equal(
+    names.get("doubleclick.net"),
+    "Google",
+    "a site AdGuard's data lists is named by its company"
+  );
+  Assert.equal(
+    ownerNames([["doubleclick.net", "privacy-badger-first.example"]]).get(
+      "doubleclick.net"
+    ),
+    "Google",
+    "AdGuard's company name wins over a Privacy Badger group's first site"
   );
 });

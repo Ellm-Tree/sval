@@ -739,11 +739,6 @@ add_task(async function the_sharing_indicator_opens_the_site_menu() {
       await within(shown, 5_000, "the site menu's popupshown");
       await switchDone();
       Assert.equal(gBrowser.selectedTab, sharing, "the sharing tab is forward");
-      Assert.notEqual(
-        byId("permission-popup")?.state,
-        "open",
-        "Firefox's permission panel stays closed"
-      );
       await closeMenu();
     });
   });
@@ -924,7 +919,7 @@ add_task(async function the_site_menu_lists_each_live_device() {
       );
       for (const kind of ["camera", "microphone"]) {
         Assert.ok(
-          byId(`sval-site-mute-${kind}`).getAttribute("aria-label"),
+          byId(`sval-site-mute-${kind}`).buttonEl.getAttribute("aria-label"),
           `the ${kind}'s Mute is named`
         );
         Assert.ok(!byId(`sval-site-stop-${kind}`), `the ${kind} has no Stop`);

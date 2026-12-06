@@ -1153,6 +1153,39 @@
   }
 }
 
+/* The anchors of the prompts `PopupNotifications` shows, beside the site
+   controls: each prompt's anchor shows as a circle while the tab holds it. */
+#sval-toolbar #notification-popup-box {
+  height: auto;
+  border-radius: 0;
+
+  &:hover,
+  &[open] {
+    background-color: transparent;
+  }
+
+  > .notification-anchor-icon {
+    box-sizing: border-box;
+    width: 28px;
+    height: 28px;
+    padding: 6px;
+    border-radius: 50%;
+
+    &:hover {
+      background-color: var(--sval-wash);
+    }
+
+    &:hover:active {
+      background-color: var(--sval-wash-strong);
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--sval-focus);
+      outline-offset: -2px;
+    }
+  }
+}
+
 .sval-header-glyph[data-icon="camera"] {
   list-style-image: var(--sval-icon-camera);
 }
@@ -1179,6 +1212,14 @@
 
 .sval-header-glyph[data-icon="location"] {
   list-style-image: var(--sval-icon-location);
+}
+
+.sval-header-glyph[data-icon="vr"] {
+  list-style-image: var(--sval-icon-vr);
+}
+
+.sval-header-glyph[data-icon="serial"] {
+  list-style-image: var(--sval-icon-serial);
 }
 
 .sval-header-glyph[data-icon="location-off"] {

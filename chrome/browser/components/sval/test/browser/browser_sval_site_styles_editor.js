@@ -538,8 +538,9 @@ add_task(async function forced_colours_keep_the_buttons_and_tracks_drawn() {
     () => window.matchMedia("(forced-colors)").matches,
     "forced colours on"
   );
+  // An `sval-button` draws its edge on the button inside it.
   const edged = el => {
-    const style = getComputedStyle(el);
+    const style = getComputedStyle(el.buttonEl ?? el);
     return style.borderTopStyle === "solid" && style.borderTopWidth !== "0px";
   };
 

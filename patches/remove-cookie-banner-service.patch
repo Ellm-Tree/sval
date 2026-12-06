@@ -1,0 +1,934 @@
+Sval: remove Firefox's cookie banner blocker
+
+Mozilla withdrew its cookie banner reduction, and Sval removes cookie
+notices with its own filter lists. The cookiebanners service goes whole:
+its components, actor, rule list and its Remote Settings dump, its
+prefs, Nimbus feature, telemetry and tests, the load info flag its
+cookie injector set, the clear-data flags for its records, and its
+Settings entries and promo.
+
+diff --git a/browser/app/profile/firefox.js b/browser/app/profile/firefox.js
+index 0b9346a838..202c7f1e76 100644
+--- a/browser/app/profile/firefox.js
++++ b/browser/app/profile/firefox.js
+@@ -2122,9 +2122,6 @@ pref("browser.promo.focus.enabled", true);
+ // Default to enabling pin promos to be shown where allowed.
+ pref("browser.promo.pin.enabled", true);
+ 
+-// Default to enabling cookie banner reduction promos to be shown where allowed.
+-// Set to true for Fx113 (see bug 1808611)
+-pref("browser.promo.cookiebanners.enabled", false);
+ 
+ pref("browser.contentblocking.cfr-milestone.enabled", true);
+ pref("browser.contentblocking.cfr-milestone.milestone-achieved", 0);
+@@ -2880,9 +2877,6 @@ pref("browser.firefox-view.virtual-list.enabled", true);
+ // message id, the id of the last screen they saw, and whether they completed the tour
+ pref("browser.pdfjs.feature-tour", "{\"screen\":\"\",\"complete\":false}");
+ 
+-// When true, shows a one-time feature callout for cookie banner blocking.
+-pref("cookiebanners.ui.desktop.showCallout", false);
+-
+ // Parameters for the swipe-to-navigation icon.
+ //
+ // `navigation-icon-{start|end}-position` is the start or the end position of
+diff --git a/browser/base/content/test/performance/browser_startup_content.js b/browser/base/content/test/performance/browser_startup_content.js
+index c46f6598d5..240d49165c 100644
+--- a/browser/base/content/test/performance/browser_startup_content.js
++++ b/browser/base/content/test/performance/browser_startup_content.js
+@@ -70,8 +70,6 @@ const intermittently_loaded_scripts = {
+     // Session store.
+     "resource://gre/modules/sessionstore/SessionHistory.sys.mjs",
+ 
+-    // Cookie banner handling.
+-    "resource://gre/actors/CookieBannerChild.sys.mjs",
+     "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
+ 
+     // Canonical URL detection behind pref `browser.tabs.notes.enabled`
+diff --git a/browser/base/content/test/performance/browser_startup_content_subframe.js b/browser/base/content/test/performance/browser_startup_content_subframe.js
+index 0f647c2655..1b652eb498 100644
+--- a/browser/base/content/test/performance/browser_startup_content_subframe.js
++++ b/browser/base/content/test/performance/browser_startup_content_subframe.js
+@@ -64,8 +64,6 @@ const intermittently_loaded_scripts = {
+   modules: new Set([
+     "resource://gre/modules/nsAsyncShutdown.sys.mjs",
+ 
+-    // Cookie banner handling.
+-    "resource://gre/actors/CookieBannerChild.sys.mjs",
+     "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
+ 
+     // Test related
+diff --git a/browser/components/preferences/config/privacy.mjs b/browser/components/preferences/config/privacy.mjs
+index 222e3cf829..a8bd0c39c5 100644
+--- a/browser/components/preferences/config/privacy.mjs
++++ b/browser/components/preferences/config/privacy.mjs
+@@ -432,10 +432,6 @@ Preferences.addAll([
+   { id: "dom.security.https_first", type: "bool" },
+   { id: "dom.security.https_first_pbm", type: "bool" },
+ 
+-  // Cookie Banner Handling
+-  { id: "cookiebanners.ui.desktop.enabled", type: "bool" },
+-  { id: "cookiebanners.service.mode.privateBrowsing", type: "int" },
+-
+   // DoH
+   { id: "network.trr.mode", type: "int" },
+   { id: "network.trr.uri", type: "string" },
+diff --git a/browser/modules/Sanitizer.sys.mjs b/browser/modules/Sanitizer.sys.mjs
+index c8d891347e..0aeea22790 100644
+--- a/browser/modules/Sanitizer.sys.mjs
++++ b/browser/modules/Sanitizer.sys.mjs
+@@ -515,7 +515,6 @@ export var Sanitizer = {
+             progress,
+             principalsForShutdownClearing,
+             Ci.nsIClearDataService.CLEAR_COOKIES |
+-              Ci.nsIClearDataService.CLEAR_COOKIE_BANNER_EXECUTED_RECORD |
+               Ci.nsIClearDataService.CLEAR_FINGERPRINTING_PROTECTION_STATE |
+               Ci.nsIClearDataService.CLEAR_BOUNCE_TRACKING_PROTECTION_STATE
+           );
+@@ -524,7 +523,6 @@ export var Sanitizer = {
+           await clearData(
+             range,
+             Ci.nsIClearDataService.CLEAR_COOKIES |
+-              Ci.nsIClearDataService.CLEAR_COOKIE_BANNER_EXECUTED_RECORD |
+               Ci.nsIClearDataService.CLEAR_FINGERPRINTING_PROTECTION_STATE |
+               Ci.nsIClearDataService.CLEAR_BOUNCE_TRACKING_PROTECTION_STATE
+           );
+@@ -546,7 +544,6 @@ export var Sanitizer = {
+             progress,
+             principalsForShutdownClearing,
+             Ci.nsIClearDataService.CLEAR_DOM_STORAGES |
+-              Ci.nsIClearDataService.CLEAR_COOKIE_BANNER_EXECUTED_RECORD |
+               Ci.nsIClearDataService.CLEAR_FINGERPRINTING_PROTECTION_STATE
+           );
+         } else {
+@@ -554,7 +551,6 @@ export var Sanitizer = {
+           await clearData(
+             range,
+             Ci.nsIClearDataService.CLEAR_DOM_STORAGES |
+-              Ci.nsIClearDataService.CLEAR_COOKIE_BANNER_EXECUTED_RECORD |
+               Ci.nsIClearDataService.CLEAR_FINGERPRINTING_PROTECTION_STATE
+           );
+         }
+@@ -693,7 +689,6 @@ export var Sanitizer = {
+             Ci.nsIClearDataService.CLEAR_CLIENT_AUTH_REMEMBER_SERVICE |
+             Ci.nsIClearDataService.CLEAR_CERT_EXCEPTIONS |
+             Ci.nsIClearDataService.CLEAR_CREDENTIAL_MANAGER_STATE |
+-            Ci.nsIClearDataService.CLEAR_COOKIE_BANNER_EXCEPTION |
+             Ci.nsIClearDataService.CLEAR_FINGERPRINTING_PROTECTION_STATE
+         );
+         Glean.browserSanitizer.sitesettings.stopAndAccumulate(timerId);
+diff --git a/eslint-rollouts.config.mjs b/eslint-rollouts.config.mjs
+index b540a28de0..b31da8d76d 100644
+--- a/eslint-rollouts.config.mjs
++++ b/eslint-rollouts.config.mjs
+@@ -258,7 +258,6 @@ export default [
+       "toolkit/components/asyncshutdown/**",
+       "toolkit/components/cleardata/**",
+       "toolkit/components/contentprefs/ContentPrefService2.sys.mjs",
+-      "toolkit/components/cookiebanners/**",
+       "toolkit/components/crashes/CrashManager.in.sys.mjs",
+       "toolkit/components/crashmonitor/CrashMonitor.sys.mjs",
+       "toolkit/components/credentialmanagement/IdentityCredentialPromptService.sys.mjs",
+@@ -373,7 +372,6 @@ export default [
+       "toolkit/components/certviewer/**",
+       "toolkit/components/cleardata/**",
+       "toolkit/components/contentprefs/ContentPrefService*.sys.mjs",
+-      "toolkit/components/cookiebanners/**",
+       "toolkit/components/crashes/**",
+       "toolkit/components/crashmonitor/CrashMonitor.sys.mjs",
+       "toolkit/components/credentialmanagement/IdentityCredentialPromptService.sys.mjs",
+@@ -1529,7 +1527,6 @@ export default [
+       "toolkit/components/cleardata/tests/browser/browser_image_cache.js",
+       "toolkit/components/cleardata/tests/browser/browser_quota.js",
+       "toolkit/components/cleardata/tests/browser/browser_sessionStorage.js",
+-      "toolkit/components/cookiebanners/test/browser/browser_cookiebannerservice.js",
+       "toolkit/components/extensions/test/browser/browser_ext_downloads_filters.js",
+       "toolkit/components/extensions/test/browser/browser_ext_themes_autocomplete_popup.js",
+       "toolkit/components/extensions/test/browser/browser_ext_thumbnails_bg_extension.js",
+diff --git a/ipc/glue/BackgroundUtils.cpp b/ipc/glue/BackgroundUtils.cpp
+index 457b323f41..d3f6f3ed15 100644
+--- a/ipc/glue/BackgroundUtils.cpp
++++ b/ipc/glue/BackgroundUtils.cpp
+@@ -586,8 +586,8 @@ nsresult LoadInfoToLoadInfoArgs(nsILoadInfo* aLoadInfo,
+       aLoadInfo->GetIsOn3PCBExceptionList(), aLoadInfo->GetIsFormSubmission(),
+       aLoadInfo->GetIsGETRequest(), aLoadInfo->GetSendCSPViolationEvents(),
+       aLoadInfo->GetOriginAttributes(), redirectChainIncludingInternalRedirects,
+-      redirectChain, aLoadInfo->GetHasInjectedCookieForCookieBannerHandling(),
+-      aLoadInfo->GetSchemelessInput(), aLoadInfo->GetHttpsUpgradeTelemetry(),
+-      ipcClientInfo, ipcReservedClientInfo, ipcInitialClientInfo, ipcController,
++      redirectChain, aLoadInfo->GetSchemelessInput(),
++      aLoadInfo->GetHttpsUpgradeTelemetry(), ipcClientInfo,
++      ipcReservedClientInfo, ipcInitialClientInfo, ipcController,
+       aLoadInfo->CorsUnsafeHeaders(), aLoadInfo->GetForcePreflight(),
+       aLoadInfo->GetIsPreflight(), aLoadInfo->GetLoadTriggeredFromExternal(),
+diff --git a/modules/libpref/init/StaticPrefList.yaml b/modules/libpref/init/StaticPrefList.yaml
+index bd19305f0f..fa65e98b4d 100644
+--- a/modules/libpref/init/StaticPrefList.yaml
++++ b/modules/libpref/init/StaticPrefList.yaml
+@@ -2456,78 +2456,6 @@
+   value: false
+   mirror: always
+ 
+-#---------------------------------------------------------------------------
+-# Prefs starting with "cookiebanners."
+-#---------------------------------------------------------------------------
+-
+-# Controls the cookie banner handling mode in normal browsing.
+-# 0: Disables all cookie banner handling.
+-# 1: Reject-all if possible, otherwise do nothing.
+-# 2: Reject-all if possible, otherwise accept-all.
+-- name: cookiebanners.service.mode
+-  type: uint32_t
+-  value: 0
+-  mirror: always
+-
+-# When set to true, cookie banners are detected and detection events are
+-# dispatched, but they will not be handled. Requires the service to be enabled
+-# for the desired mode via pref cookiebanners.service.mode*
+-- name: cookiebanners.service.detectOnly
+-  type: bool
+-  value: false
+-  mirror: always
+-
+-# Controls the cookie banner handling mode in private browsing. Same mode
+-# options as the normal browsing pref above.
+-- name: cookiebanners.service.mode.privateBrowsing
+-  type: uint32_t
+-  value: 0
+-  mirror: always
+-
+-# Enables use of global CookieBannerRules, which apply to all sites. This is
+-# used for click rules that can handle common Consent Management Providers
+-# (CMP).
+-# Enabling this (when the cookie handling feature is enabled) may negatively
+-# impact site performance since it requires us to run rule-defined query
+-# selectors for every page.
+-- name: cookiebanners.service.enableGlobalRules
+-  type: bool
+-  value: true
+-  mirror: always
+-
+-# Whether global rules are allowed to run in sub-frames. Running query selectors
+-# in every sub-frame may negatively impact performance, but is required for some
+-# CMPs.
+-- name: cookiebanners.service.enableGlobalRules.subFrames
+-  type: bool
+-  value: true
+-  mirror: always
+-
+-# Enables the cookie banner cookie injector. The cookie banner cookie injector
+-# depends on the `cookiebanners.service.mode` pref above.
+-- name: cookiebanners.cookieInjector.enabled
+-  type: bool
+-  value: true
+-  mirror: always
+-
+-# By default, how many seconds in the future cookies should expire after they
+-# have been injected. Defaults to 12 months. Individual cookie rules may
+-# override this.
+-- name: cookiebanners.cookieInjector.defaultExpiryRelative
+-  type: uint32_t
+-  value: 31536000
+-  mirror: always
+-
+-# How many times per site and site load to check for cookie banners after which
+-# the mechanism is considered on cooldown for the site in the current browsing
+-# session. If the threshold is set to zero, banner clicking won't be considered
+-# as being on cooldown regardless of how many times the site is loaded. The
+-# maximum value for the retry is 255, any value over than that will be capped.
+-- name: cookiebanners.bannerClicking.maxTriesPerSiteAndSession
+-  type: uint32_t
+-  value: 3
+-  mirror: always
+-
+ #---------------------------------------------------------------------------
+ # Prefs starting with "datareporting."
+ #---------------------------------------------------------------------------
+diff --git a/modules/libpref/init/all.js b/modules/libpref/init/all.js
+index a23ff0d2af..08a21fad5a 100644
+--- a/modules/libpref/init/all.js
++++ b/modules/libpref/init/all.js
+@@ -3959,40 +3959,6 @@ pref("security.storage.encryption.sqlite.enabled", false, locked);
+ 
+ pref("toolkit.osKeyStore.loglevel", "Warn");
+ 
+-// Controls the log level for CookieBannerListService.sys.mjs.
+-pref("cookiebanners.listService.logLevel", "Error");
+-
+-// Controls the log level for Cookie Banner Auto Clicking.
+-pref("cookiebanners.bannerClicking.logLevel", "Error");
+-
+-// Enables the cookie banner auto clicking. The cookie banner auto clicking
+-// depends on the `cookiebanners.service.mode` pref.
+-pref("cookiebanners.bannerClicking.enabled", true);
+-
+-// Whether or not banner auto clicking test mode is enabled.
+-pref("cookiebanners.bannerClicking.testing", false);
+-
+-// The maximum time (ms) after load for detecting banner and button elements for
+-// cookie banner auto clicking.
+-pref("cookiebanners.bannerClicking.timeoutAfterLoad", 5000);
+-
+-// Maximum time (ms) after DOMContentLoaded for detecting banners. This is a
+-// catchall for cases where a load even never occurs.
+-pref("cookiebanners.bannerClicking.timeoutAfterDOMContentLoaded", 20000);
+-
+-// How often (milliseconds) to run the banner detection query selectors to detect
+-// the banner element and/or buttons.
+-pref("cookiebanners.bannerClicking.pollingInterval", 500);
+-
+-// Array of test rules for cookie banner handling as a JSON string. They will be
+-// inserted in addition to regular rules and may override them when setting the
+-// same domain. Every array item should be a valid CookieBannerRule. See
+-// CookieBannerRule.schema.json.
+-pref("cookiebanners.listService.testRules", "[]");
+-
+-// Still fetches rules from RemoteSettings, but discards them. Used in tests.
+-pref("cookiebanners.listService.testSkipRemoteSettings", false);
+-
+ // The domains we will block from installing SitePermsAddons. Comma-separated
+ // full domains: any subdomains of the domains listed will also be allowed.
+ pref("dom.sitepermsaddon-provider.separatedBlocklistedDomains", "shopee.co.th,shopee.tw,shopee.co.id,shopee.com.my,shopee.vn,shopee.ph,shopee.sg,shopee.com.br,shopee.com,shopee.cn,shopee.io,shopee.pl,shopee.com.mx,shopee.com.co,shopee.cl,shopee.kr,shopee.es,shopee.in,alipay.com,miravia.es");
+diff --git a/modules/libpref/moz.build b/modules/libpref/moz.build
+index fa05921295..f6de5092c0 100644
+--- a/modules/libpref/moz.build
++++ b/modules/libpref/moz.build
+@@ -35,7 +35,6 @@ pref_groups = [
+     "clipboard",
+     "content",
+     "converter",
+-    "cookiebanners",
+     "datareporting",
+     "device",
+     "devtools",
+diff --git a/netwerk/base/LoadInfo.h b/netwerk/base/LoadInfo.h
+index ba0ec78804..1e0d7073cf 100644
+--- a/netwerk/base/LoadInfo.h
++++ b/netwerk/base/LoadInfo.h
+@@ -213,10 +213,6 @@ nsresult LoadInfoArgsToLoadInfo(const mozilla::net::LoadInfoArgs& aLoadInfoArgs,
+          originTrialCoepCredentiallessEnabledForTopLevel, false)               \
+   SETTER(bool, IsOriginTrialCoepCredentiallessEnabledForTopLevel)              \
+                                                                                \
+-  GETTER(bool, HasInjectedCookieForCookieBannerHandling,                       \
+-         hasInjectedCookieForCookieBannerHandling, false)                      \
+-  SETTER(bool, HasInjectedCookieForCookieBannerHandling)                       \
+-                                                                               \
+   GETTER(nsILoadInfo::HTTPSUpgradeTelemetryType, HttpsUpgradeTelemetry,        \
+          httpsUpgradeTelemetry, nsILoadInfo::NOT_INITIALIZED)                  \
+   SETTER(nsILoadInfo::HTTPSUpgradeTelemetryType, HttpsUpgradeTelemetry)        \
+diff --git a/netwerk/base/nsILoadInfo.idl b/netwerk/base/nsILoadInfo.idl
+index 71d08a7957..6541e1ed5f 100644
+--- a/netwerk/base/nsILoadInfo.idl
++++ b/netwerk/base/nsILoadInfo.idl
+@@ -1691,12 +1691,6 @@ interface nsILoadInfo : nsISupports
+   [noscript, notxpcom, nostdcall, binaryname(SetInterceptionInfo)]
+   void binarySetInterceptionInfo(in nsIInterceptionInfo info);
+ 
+-  /**
+-   * Whether nsICookieInjector has injected a cookie for this request to
+-   * handle a cookie banner. This is only done for top-level requests.
+-   */
+-  [infallible] attribute boolean hasInjectedCookieForCookieBannerHandling;
+-
+   cenum SchemelessInputType : 8 {
+     SchemelessInputTypeUnset = 0,
+     SchemelessInputTypeSchemeful = 1,
+diff --git a/netwerk/ipc/NeckoChannelParams.ipdlh b/netwerk/ipc/NeckoChannelParams.ipdlh
+index a6c9bc51eb..64ef8606f9 100644
+--- a/netwerk/ipc/NeckoChannelParams.ipdlh
++++ b/netwerk/ipc/NeckoChannelParams.ipdlh
+@@ -160,7 +160,6 @@ struct LoadInfoArgs
+   OriginAttributes            originAttributes;
+   RedirectHistoryEntryInfo[]  redirectChainIncludingInternalRedirects;
+   RedirectHistoryEntryInfo[]  redirectChain;
+-  bool                        hasInjectedCookieForCookieBannerHandling;
+   SchemelessInputType         schemelessInput;
+   HTTPSUpgradeTelemetryType   httpsUpgradeTelemetry;
+ 
+diff --git a/services/settings/dumps/main/moz.build b/services/settings/dumps/main/moz.build
+index 3b80ea18fe..2e3d0a247b 100644
+--- a/services/settings/dumps/main/moz.build
++++ b/services/settings/dumps/main/moz.build
+@@ -16,7 +16,6 @@ if CONFIG["MOZ_BUILD_APP"] == "browser":
+ if not CONFIG["MOZ_BUILD_APP"].startswith("mobile/"):
+     FINAL_TARGET_FILES.defaults.settings.main += [
+         "anti-tracking-url-decoration.json",
+-        "cookie-banner-rules-list.json",
+         "devtools-compatibility-browsers.json",
+         "devtools-devices.json",
+         "example.json",
+diff --git a/testing/performance/hooks_recording.py b/testing/performance/hooks_recording.py
+index 1e67a448cb..c660b49ede 100644
+--- a/testing/performance/hooks_recording.py
++++ b/testing/performance/hooks_recording.py
+@@ -148,12 +148,6 @@ def before_runs(env):
+         for pref, val in prefs.items():
+             add_option(env, "firefox.preference", f"{pref}:{val}")
+ 
+-        # Add prefs that will attempt to remove cookie banners
+-        add_option(
+-            env, "firefox.preference", "cookiebanners.bannerClicking.enabled:true"
+-        )
+-        add_option(env, "firefox.preference", "cookiebanners.service.mode:2")
+-
+         second_url = test_site.get("secondary_url", None)
+         if second_url:
+             add_option(env, "browsertime.secondary_url", second_url)
+diff --git a/toolkit/components/cleardata/ClearDataService.sys.mjs b/toolkit/components/cleardata/ClearDataService.sys.mjs
+index 9f489cedac..9ab00bb05b 100644
+--- a/toolkit/components/cleardata/ClearDataService.sys.mjs
++++ b/toolkit/components/cleardata/ClearDataService.sys.mjs
+@@ -332,160 +332,6 @@ const CookieCleaner = {
+   },
+ };
+ 
+-// A cleaner for clearing cookie banner handling exceptions.
+-const CookieBannerExceptionCleaner = {
+-  async deleteAll() {
+-    try {
+-      Services.cookieBanners.removeAllDomainPrefs(false);
+-    } catch (e) {
+-      // Don't throw an error if the cookie banner handling is disabled.
+-      if (e.result != Cr.NS_ERROR_NOT_AVAILABLE) {
+-        throw e;
+-      }
+-    }
+-  },
+-
+-  async deleteByPrincipal(aPrincipal) {
+-    try {
+-      Services.cookieBanners.removeDomainPref(aPrincipal.URI, false);
+-    } catch (e) {
+-      // Don't throw an error if the cookie banner handling is disabled.
+-      if (e.result != Cr.NS_ERROR_NOT_AVAILABLE) {
+-        throw e;
+-      }
+-    }
+-  },
+-
+-  async deleteBySite(aSchemelessSite, aOriginAttributesPattern) {
+-    let { privateBrowsingId } = aOriginAttributesPattern;
+-
+-    try {
+-      let uri = Services.io.newURI("https://" + aSchemelessSite);
+-
+-      // privateBrowsingId unset clears both normal and private browsing.
+-      // Otherwise only clear either normal or private browsing depending on the
+-      // value.
+-      if (
+-        privateBrowsingId == null ||
+-        privateBrowsingId ===
+-          Services.scriptSecurityManager.DEFAULT_PRIVATE_BROWSING_ID
+-      ) {
+-        Services.cookieBanners.removeDomainPref(uri, false);
+-      }
+-      if (
+-        privateBrowsingId == null ||
+-        privateBrowsingId !==
+-          Services.scriptSecurityManager.DEFAULT_PRIVATE_BROWSING_ID
+-      ) {
+-        Services.cookieBanners.removeDomainPref(uri, true);
+-      }
+-    } catch (e) {
+-      // Don't throw an error if the cookie banner handling is disabled.
+-      if (e.result != Cr.NS_ERROR_NOT_AVAILABLE) {
+-        throw e;
+-      }
+-    }
+-  },
+-
+-  async deleteByHost(aHost, aOriginAttributes) {
+-    try {
+-      let isPrivate =
+-        !!aOriginAttributes.privateBrowsingId &&
+-        aOriginAttributes.privateBrowsingId !==
+-          Services.scriptSecurityManager.DEFAULT_PRIVATE_BROWSING_ID;
+-
+-      Services.cookieBanners.removeDomainPref(
+-        Services.io.newURI("https://" + aHost),
+-        isPrivate
+-      );
+-    } catch (e) {
+-      // Don't throw an error if the cookie banner handling is disabled.
+-      if (e.result != Cr.NS_ERROR_NOT_AVAILABLE) {
+-        throw e;
+-      }
+-    }
+-  },
+-};
+-
+-// A cleaner for cleaning cookie banner handling executed records.
+-const CookieBannerExecutedRecordCleaner = {
+-  async deleteAll() {
+-    try {
+-      Services.cookieBanners.removeAllExecutedRecords(false);
+-    } catch (e) {
+-      // Don't throw an error if the cookie banner handling is disabled.
+-      if (e.result != Cr.NS_ERROR_NOT_AVAILABLE) {
+-        throw e;
+-      }
+-    }
+-  },
+-
+-  async deleteByPrincipal(aPrincipal) {
+-    try {
+-      Services.cookieBanners.removeExecutedRecordForSite(
+-        aPrincipal.baseDomain,
+-        false
+-      );
+-    } catch (e) {
+-      // Don't throw an error if the cookie banner handling is disabled.
+-      if (e.result != Cr.NS_ERROR_NOT_AVAILABLE) {
+-        throw e;
+-      }
+-    }
+-  },
+-
+-  async deleteBySite(aSchemelessSite, aOriginAttributesPattern) {
+-    let { privateBrowsingId } = aOriginAttributesPattern;
+-
+-    try {
+-      // privateBrowsingId unset clears both normal and private browsing.
+-      // Otherwise only clear either normal or private browsing depending on the
+-      // value
+-      if (
+-        privateBrowsingId == null ||
+-        privateBrowsingId ===
+-          Services.scriptSecurityManager.DEFAULT_PRIVATE_BROWSING_ID
+-      ) {
+-        Services.cookieBanners.removeExecutedRecordForSite(
+-          aSchemelessSite,
+-          false
+-        );
+-      }
+-      if (
+-        privateBrowsingId == null ||
+-        privateBrowsingId !==
+-          Services.scriptSecurityManager.DEFAULT_PRIVATE_BROWSING_ID
+-      ) {
+-        Services.cookieBanners.removeExecutedRecordForSite(
+-          aSchemelessSite,
+-          true
+-        );
+-      }
+-    } catch (e) {
+-      // Don't throw an error if the cookie banner handling is disabled.
+-      if (e.result != Cr.NS_ERROR_NOT_AVAILABLE) {
+-        throw e;
+-      }
+-    }
+-  },
+-
+-  async deleteByHost(aHost, aOriginAttributes) {
+-    try {
+-      let isPrivate =
+-        !!aOriginAttributes.privateBrowsingId &&
+-        aOriginAttributes.privateBrowsingId !==
+-          Services.scriptSecurityManager.DEFAULT_PRIVATE_BROWSING_ID;
+-
+-      Services.cookieBanners.removeExecutedRecordForSite(aHost, isPrivate);
+-    } catch (e) {
+-      // Don't throw error if the cookie banner handling is disabled.
+-      if (e.result != Cr.NS_ERROR_NOT_AVAILABLE) {
+-        throw e;
+-      }
+-    }
+-  },
+-};
+-
+ // A cleaner for cleaning fingerprinting protection states.
+ const FingerprintingProtectionStateCleaner = {
+   async _maybeClearSiteSpecificZoom(aSchemelessSite, aOriginAttributes = {}) {
+@@ -2423,16 +2269,6 @@ const FLAGS_MAP = [
+     cleaners: [IdentityCredentialStorageCleaner],
+   },
+ 
+-  {
+-    flag: Ci.nsIClearDataService.CLEAR_COOKIE_BANNER_EXCEPTION,
+-    cleaners: [CookieBannerExceptionCleaner],
+-  },
+-
+-  {
+-    flag: Ci.nsIClearDataService.CLEAR_COOKIE_BANNER_EXECUTED_RECORD,
+-    cleaners: [CookieBannerExecutedRecordCleaner],
+-  },
+-
+   {
+     flag: Ci.nsIClearDataService.CLEAR_FINGERPRINTING_PROTECTION_STATE,
+     cleaners: [FingerprintingProtectionStateCleaner],
+diff --git a/toolkit/components/cleardata/SiteDataTestUtils.sys.mjs b/toolkit/components/cleardata/SiteDataTestUtils.sys.mjs
+index 9ee637f660..04a8901679 100644
+--- a/toolkit/components/cleardata/SiteDataTestUtils.sys.mjs
++++ b/toolkit/components/cleardata/SiteDataTestUtils.sys.mjs
+@@ -468,8 +468,6 @@ export var SiteDataTestUtils = {
+           Ci.nsIClearDataService.CLEAR_CLIENT_AUTH_REMEMBER_SERVICE |
+           Ci.nsIClearDataService.CLEAR_EME |
+           Ci.nsIClearDataService.CLEAR_STORAGE_ACCESS |
+-          Ci.nsIClearDataService.CLEAR_COOKIE_BANNER_EXCEPTION |
+-          Ci.nsIClearDataService.CLEAR_COOKIE_BANNER_EXECUTED_RECORD |
+           Ci.nsIClearDataService.CLEAR_FINGERPRINTING_PROTECTION_STATE |
+           Ci.nsIClearDataService.CLEAR_BOUNCE_TRACKING_PROTECTION_STATE,
+         resolve
+diff --git a/toolkit/components/cleardata/nsIClearDataService.idl b/toolkit/components/cleardata/nsIClearDataService.idl
+index dc1dd4ca61..aa2755f54f 100644
+--- a/toolkit/components/cleardata/nsIClearDataService.idl
++++ b/toolkit/components/cleardata/nsIClearDataService.idl
+@@ -340,16 +340,6 @@ interface nsIClearDataService : nsISupports
+    */
+   const uint32_t CLEAR_CREDENTIAL_MANAGER_STATE = 1 << 25;
+ 
+-  /**
+-   * Clear the per-site exception for cookie banner handling.
+-   */
+-  const uint32_t CLEAR_COOKIE_BANNER_EXCEPTION = 1 << 26;
+-
+-  /**
+-   * Clear the site executed record for cookie banner handling.
+-   */
+-  const uint32_t CLEAR_COOKIE_BANNER_EXECUTED_RECORD = 1 << 27;
+-
+   /**
+    * Clear state associated with the fingerprinting protection.
+    */
+@@ -407,8 +397,7 @@ interface nsIClearDataService : nsISupports
+     CLEAR_PERMISSIONS | CLEAR_DOM_STORAGES | CLEAR_CONTENT_PREFERENCES |
+     CLEAR_DOM_PUSH_NOTIFICATIONS |
+     CLEAR_CLIENT_AUTH_REMEMBER_SERVICE | CLEAR_REPORTS | CLEAR_CERT_EXCEPTIONS |
+-    CLEAR_CREDENTIAL_MANAGER_STATE | CLEAR_COOKIE_BANNER_EXCEPTION |
+-    CLEAR_COOKIE_BANNER_EXECUTED_RECORD | CLEAR_FINGERPRINTING_PROTECTION_STATE |
++    CLEAR_CREDENTIAL_MANAGER_STATE | CLEAR_FINGERPRINTING_PROTECTION_STATE |
+     CLEAR_BOUNCE_TRACKING_PROTECTION_STATE | CLEAR_MESSAGING_LAYER_SECURITY_STATE |
+     CLEAR_TLS_TOKEN_CACHE;
+ 
+@@ -422,7 +411,7 @@ interface nsIClearDataService : nsISupports
+    * This flag does not clear caches.
+    */
+   const uint32_t CLEAR_COOKIES_AND_SITE_DATA =
+-    CLEAR_COOKIES | CLEAR_COOKIE_BANNER_EXECUTED_RECORD | CLEAR_DOM_STORAGES | CLEAR_HSTS |
++    CLEAR_COOKIES | CLEAR_DOM_STORAGES | CLEAR_HSTS |
+     CLEAR_EME | CLEAR_AUTH_TOKENS | CLEAR_AUTH_CACHE | CLEAR_FINGERPRINTING_PROTECTION_STATE |
+     CLEAR_BOUNCE_TRACKING_PROTECTION_STATE | CLEAR_STORAGE_PERMISSIONS | CLEAR_MESSAGING_LAYER_SECURITY_STATE |
+     CLEAR_TLS_TOKEN_CACHE;
+diff --git a/toolkit/components/cleardata/tests/unit/xpcshell.toml b/toolkit/components/cleardata/tests/unit/xpcshell.toml
+index 07b112ab8f..fa574e428e 100644
+--- a/toolkit/components/cleardata/tests/unit/xpcshell.toml
++++ b/toolkit/components/cleardata/tests/unit/xpcshell.toml
+@@ -27,8 +27,6 @@ skip-if = [
+ ["test_content_preferences.js"]
+ requesttimeoutfactor = 4  # Slow on Linux condprof
+ 
+-["test_cookie_banner_handling.js"]
+-
+ ["test_cookies.js"]
+ 
+ ["test_downloads.js"]
+diff --git a/toolkit/components/clearsitedata/ClearSiteData.cpp b/toolkit/components/clearsitedata/ClearSiteData.cpp
+index 2bd63b93e1..b7027609b9 100644
+--- a/toolkit/components/clearsitedata/ClearSiteData.cpp
++++ b/toolkit/components/clearsitedata/ClearSiteData.cpp
+@@ -217,14 +217,12 @@ void ClearSiteData::ClearDataFromChannel(nsIHttpChannel* aChannel) {
+   if (flags & eCookies) {
+     LogOpToConsole(aChannel, uri, eCookies);
+     cleanFlags |= nsIClearDataService::CLEAR_COOKIES |
+-                  nsIClearDataService::CLEAR_COOKIE_BANNER_EXECUTED_RECORD |
+                   nsIClearDataService::CLEAR_FINGERPRINTING_PROTECTION_STATE;
+   }
+ 
+   if (flags & eStorage) {
+     LogOpToConsole(aChannel, uri, eStorage);
+     cleanFlags |= nsIClearDataService::CLEAR_DOM_STORAGES |
+-                  nsIClearDataService::CLEAR_COOKIE_BANNER_EXECUTED_RECORD |
+                   nsIClearDataService::CLEAR_FINGERPRINTING_PROTECTION_STATE;
+   }
+ 
+diff --git a/toolkit/components/glean/metrics_index.py b/toolkit/components/glean/metrics_index.py
+index 2f0f32f22e..6b791303d7 100644
+--- a/toolkit/components/glean/metrics_index.py
++++ b/toolkit/components/glean/metrics_index.py
+@@ -73,7 +73,6 @@ gecko_metrics = [
+     "toolkit/components/antitracking/metrics.yaml",
+     "toolkit/components/backgroundhangmonitor/metrics.yaml",
+     "toolkit/components/cleardata/metrics.yaml",
+-    "toolkit/components/cookiebanners/metrics.yaml",
+     "toolkit/components/doh/metrics.yaml",
+     "toolkit/components/downloads/metrics.yaml",
+     "toolkit/components/enterprisepolicies/metrics.yaml",
+diff --git a/toolkit/components/moz.build b/toolkit/components/moz.build
+index b0188c17e6..82e8ae1e0a 100644
+--- a/toolkit/components/moz.build
++++ b/toolkit/components/moz.build
+@@ -26,7 +26,6 @@ DIRS += [
+     "certviewer",
+     "cleardata",
+     "clearsitedata",
+-    "cookiebanners",
+     "commandlines",
+     "content-classifier",
+     "content-classifier/content_classifier_engine",
+diff --git a/toolkit/components/nimbus/FeatureManifest.yaml b/toolkit/components/nimbus/FeatureManifest.yaml
+index dce66a48f6..ffeddbed12 100644
+--- a/toolkit/components/nimbus/FeatureManifest.yaml
++++ b/toolkit/components/nimbus/FeatureManifest.yaml
+@@ -4142,66 +4142,6 @@ bookmarks:
+         pref: browser.toolbars.bookmarks.showOtherBookmarks
+       description: Display state of the "Other Bookmarks" toolbar button.
+ 
+-cookieBannerHandling:
+-  description: Automatically handle cookie banners on the user's behalf.
+-  owner: emz@mozilla.com
+-  hasExposure: false
+-  variables:
+-    modeNormalBrowsing:
+-      type: int
+-      setPref:
+-        branch: default
+-        pref: cookiebanners.service.mode
+-      description: >-
+-        Controls the cookie banner handling mode in normal browsing.
+-        Values: 0 - disabled, 1 - reject all, 2 - reject all with accept all fallback.
+-    modePrivateBrowsing:
+-      type: int
+-      setPref:
+-        branch: default
+-        pref: cookiebanners.service.mode.privateBrowsing
+-      description: >-
+-        Controls the cookie banner handling mode in private browsing.
+-        Values: 0 - disabled, 1 - reject all, 2 - reject all with accept all fallback.
+-    enableGlobalRules:
+-      type: boolean
+-      setPref:
+-        branch: default
+-        pref: cookiebanners.service.enableGlobalRules
+-      description: >-
+-        Enables use of global CookieBannerRules, which apply to all sites.
+-        This enables handling of CMPs across sites without the use of site-specific rules.
+-    enableGlobalRulesSubFrames:
+-      type: boolean
+-      setPref:
+-        branch: default
+-        pref: cookiebanners.service.enableGlobalRules.subFrames
+-      description: >-
+-        Whether global rules are allowed to run in sub-frames. Running query
+-        selectors in every sub-frame may negatively impact performance, but is
+-        required for some CMPs.
+-    enableDetectOnly:
+-      type: boolean
+-      setPref:
+-        branch: default
+-        pref: cookiebanners.service.detectOnly
+-      description: >-
+-        When set to true, cookie banners are detected and detection events are
+-        dispatched, but they will not be handled.
+-        This pref applies to both normal and private browsing windows.
+-    enablePromo:
+-      type: boolean
+-      setPref:
+-        branch: default
+-        pref: browser.promo.cookiebanners.enabled
+-      description: Enables the cookie banner promo in about:privatebrowsing.
+-    enableDesktopFeatureCallout:
+-      type: boolean
+-      setPref:
+-        branch: default
+-        pref: cookiebanners.ui.desktop.showCallout
+-      description: Enables the cookie banner feature callout on desktop.
+-
+ backgroundThreads:
+   description: Prefs to control MacOS thread priorities for power savings.
+   owner: kwright@mozilla.com
+diff --git a/toolkit/components/telemetry/Scalars.yaml b/toolkit/components/telemetry/Scalars.yaml
+index 7bbde69faf..291914faa0 100644
+--- a/toolkit/components/telemetry/Scalars.yaml
++++ b/toolkit/components/telemetry/Scalars.yaml
+@@ -1430,57 +1430,6 @@ browser.ui.interaction:
+     record_in_processes:
+       - 'main'
+ 
+-cookie.banners:
+-  normal_window_service_mode:
+-    bug_numbers:
+-      - 1790781
+-      - 1804259
+-    description: >
+-      The pref value of the cookie banner service mode for normal windows.
+-    expires: never
+-    kind: boolean
+-    keyed: true
+-    notification_emails:
+-      - tihuang@mozilla.com
+-      - emz@mozilla.com
+-    release_channel_collection: opt-out
+-    products:
+-      - 'firefox'
+-    record_in_processes:
+-      - 'main'
+-  private_window_service_mode:
+-    bug_numbers:
+-      - 1790781
+-      - 1804259
+-    description: >
+-      The pref value of the cookie banner service mode for private windows.
+-    expires: never
+-    kind: boolean
+-    keyed: true
+-    notification_emails:
+-      - tihuang@mozilla.com
+-      - emz@mozilla.com
+-    release_channel_collection: opt-out
+-    products:
+-      - 'firefox'
+-    record_in_processes:
+-      - 'main'
+-  service_detect_only:
+-    bug_numbers:
+-      - 1809700
+-    description: >
+-      Tracks the value of the cookiebanners.service.detectOnly pref.
+-    expires: never
+-    kind: boolean
+-    notification_emails:
+-      - tihuang@mozilla.com
+-      - emz@mozilla.com
+-    release_channel_collection: opt-out
+-    products:
+-      - 'firefox'
+-    record_in_processes:
+-      - 'main'
+-
+ security:
+   https_only_mode_enabled:
+     bug_numbers:
+diff --git a/toolkit/modules/ActorManagerParent.sys.mjs b/toolkit/modules/ActorManagerParent.sys.mjs
+index 28c7aa1fb0..b14dda7575 100644
+--- a/toolkit/modules/ActorManagerParent.sys.mjs
++++ b/toolkit/modules/ActorManagerParent.sys.mjs
+@@ -248,58 +248,6 @@ let JSWINDOWACTORS = {
+     allFrames: true,
+   },
+ 
+-  CookieBanner: {
+-    parent: {
+-      esModuleURI: "resource://gre/actors/CookieBannerParent.sys.mjs",
+-    },
+-    child: {
+-      esModuleURI: "resource://gre/actors/CookieBannerChild.sys.mjs",
+-      events: {
+-        DOMContentLoaded: {},
+-        load: { capture: true },
+-      },
+-    },
+-    // Only need handle cookie banners for HTTP/S scheme.
+-    matches: ["https://*/*", "http://*/*"],
+-    // Only handle banners for browser tabs (including sub-frames).
+-    messageManagerGroups: ["browsers"],
+-    // Cookie banners can be shown in sub-frames so we need to include them.
+-    allFrames: true,
+-    onAddActor(register, unregister) {
+-      let isRegistered = false;
+-
+-      const maybeRegister = () => {
+-        const isEnabled = Services.prefs.getBoolPref(
+-          "cookiebanners.bannerClicking.enabled",
+-          false
+-        );
+-        const mode = Services.prefs.getIntPref("cookiebanners.service.mode", 0);
+-        const privateBrowsing = Services.prefs.getIntPref(
+-          "cookiebanners.service.mode.privateBrowsing"
+-        );
+-        if (isEnabled && (mode != 0 || privateBrowsing != 0)) {
+-          if (!isRegistered) {
+-            register();
+-            isRegistered = true;
+-          }
+-        } else if (isRegistered) {
+-          unregister();
+-          isRegistered = false;
+-        }
+-      };
+-
+-      [
+-        "cookiebanners.bannerClicking.enabled",
+-        "cookiebanners.service.mode",
+-        "cookiebanners.service.mode.privateBrowsing",
+-      ].forEach(prefName => {
+-        Services.prefs.addObserver(prefName, maybeRegister);
+-      });
+-
+-      maybeRegister();
+-    },
+-  },
+-
+   ExtFind: {
+     child: {
+       esModuleURI: "resource://gre/actors/ExtFindChild.sys.mjs",
+diff --git a/toolkit/modules/BrowserUtils.sys.mjs b/toolkit/modules/BrowserUtils.sys.mjs
+index 5398c5ec2b..b7a64c0abe 100644
+--- a/toolkit/modules/BrowserUtils.sys.mjs
++++ b/toolkit/modules/BrowserUtils.sys.mjs
+@@ -832,7 +832,6 @@ export var BrowserUtils = {
+     RELAY: 2,
+     FOCUS: 3,
+     PIN: 4,
+-    COOKIE_BANNERS: 5,
+   },
+ 
+   /**
+@@ -856,7 +855,6 @@ export var BrowserUtils = {
+       case this.PromoType.FOCUS:
+       case this.PromoType.PIN:
+       case this.PromoType.RELAY:
+-      case this.PromoType.COOKIE_BANNERS:
+         break;
+       default:
+         throw new Error("Unknown promo type: ", promoType);
+@@ -986,12 +984,6 @@ let PromoInfo = {
+         "identity.sync.tokenserver.uri",
+       ].every(pref => !Services.prefs.prefHasUserValue(pref)),
+   },
+-  [BrowserUtils.PromoType.COOKIE_BANNERS]: {
+-    enabledPref: "browser.promo.cookiebanners.enabled",
+-    lazyStringSetPrefs: {},
+-    illegalRegions: [],
+-    showForEnterprise: true,
+-  },
+ };
+ 
+ /*
+diff --git a/toolkit/modules/tests/xpcshell/test_BrowserUtils.js b/toolkit/modules/tests/xpcshell/test_BrowserUtils.js
+index 5c3219c1d3..596596a95b 100644
+--- a/toolkit/modules/tests/xpcshell/test_BrowserUtils.js
++++ b/toolkit/modules/tests/xpcshell/test_BrowserUtils.js
+@@ -213,22 +213,6 @@ add_task(async function test_shouldShowRelayPromo() {
+   Preferences.reset("identity.fxaccounts.autoconfig.uri");
+ });
+ 
+-add_task(async function test_shouldShowCookieBannersPromo() {
+-  Preferences.set("browser.promo.cookiebanners.enabled", true);
+-  // Show cookie banners promo type by default when promo is enabled
+-  Assert.ok(
+-    BrowserUtils.shouldShowPromo(BrowserUtils.PromoType.COOKIE_BANNERS)
+-  );
+-
+-  // Don't show when promo disabled by pref
+-  Preferences.set("browser.promo.cookiebanners.enabled", false);
+-  Assert.ok(
+-    !BrowserUtils.shouldShowPromo(BrowserUtils.PromoType.COOKIE_BANNERS)
+-  );
+-
+-  Preferences.resetBranch("browser.promo.cookiebanners");
+-});
+-
+ add_task(function test_getShareableURL() {
+   // Some test suites, specifically android, don't have this setup properly -- so we add it manually
+   if (!Preferences.get("services.sync.engine.tabs.filteredSchemes")) {
+diff --git a/tools/lint/eslint/eslint-plugin-mozilla/lib/services.json b/tools/lint/eslint/eslint-plugin-mozilla/lib/services.json
+index 4d9a87c72a..5ce7669c54 100644
+--- a/tools/lint/eslint/eslint-plugin-mozilla/lib/services.json
++++ b/tools/lint/eslint/eslint-plugin-mozilla/lib/services.json
+@@ -11,7 +11,6 @@
+   "nsIClearDataService": "clearData",
+   "nsIClipboard": "clipboard",
+   "nsIConsoleService": "console",
+-  "nsICookieBannerService": "cookieBanners",
+   "nsICookieManager": "cookies",
+   "nsICookieService": "cookies",
+   "nsICrashReporter": "appinfo",

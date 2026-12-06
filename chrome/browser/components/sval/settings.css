@@ -178,6 +178,15 @@
   line-height: var(--settings-line-height);
 }
 
+/* A status line's words and the pill after them, such as Undo
+   (`SvalSettingsUI._say`), stand apart. */
+.sval-status-line:has(> sval-button) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: var(--space-medium);
+}
+
 .sval-lead:empty:not([role="status"]),
 .sval-status-line:empty:not([role="status"]),
 .sval-note:empty {

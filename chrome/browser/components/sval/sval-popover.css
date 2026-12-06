@@ -12,6 +12,8 @@
  */
 /* stylelint-disable stylelint-plugin-mozilla/use-design-tokens */
 
+@import url("chrome://browser/content/sval/sval-icons.css");
+
 panel[sval-popover] {
   --panel-background-color: inherit;
   --panel-text-color: inherit;
@@ -79,6 +81,70 @@ panel[sval-popover] {
     opacity: 1 !important;
     --panel-box-shadow-margin: 0px !important;
     --panel-border-radius: 0px !important;
+  }
+}
+
+/* A prompt Firefox shows in a popover (`popupnotification`) is inset as
+ * Sval's own popovers are, such as the Privacy and Security panel: the
+ * popover's `--panel-padding` round its content, then 12px round its words
+ * and its answers, as that panel's sections are. Firefox leaves the prompt's
+ * content box unpadded (`panel-no-padding`) and pads the words by its own
+ * `--panel-padding` and the answers by its own margins
+ * (`popupnotification.css`, `.panel-footer` in `global-shared.css`). */
+panel[sval-popover].popup-notification-panel {
+  --panel-padding: 6px;
+
+  &::part(content) {
+    padding: var(--panel-padding);
+  }
+}
+
+panel[sval-popover] popupnotification {
+  > .popup-notification-body-container {
+    padding: 12px 12px 0;
+  }
+
+  > .panel-footer {
+    margin: 12px;
+    padding: 0;
+  }
+
+  .popup-notification-closebutton {
+    margin-block-start: -6px;
+    margin-inline: 8px -6px;
+  }
+}
+
+/* A popover's close button is a circle, as `sval-dialog`'s is, with its
+ * hover, press and focus ring round too: Firefox's `.close-icon`, such as
+ * a prompt's, draws a rounded square (`close-icon.css`). */
+panel[sval-popover] .close-icon {
+  box-sizing: border-box;
+  width: 32px;
+  height: 32px;
+  padding: 7px;
+  border-radius: 999px;
+  outline: none;
+  list-style-image: var(--sval-icon-close);
+  -moz-context-properties: fill;
+  fill: currentColor;
+
+  &:hover {
+    background-color: var(--sval-button-quiet-hover-fill, var(--sval-wash));
+  }
+
+  &:hover:active {
+    background-color: var(--sval-button-quiet-press-fill, var(--sval-wash-strong));
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--sval-focus);
+    outline-offset: -2px;
+  }
+
+  > .toolbarbutton-icon {
+    width: 18px;
+    height: 18px;
   }
 }
 

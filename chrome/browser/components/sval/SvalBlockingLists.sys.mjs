@@ -1166,7 +1166,7 @@ class ListLoader {
       return new TextEncoder().encode(rules.join("\n"));
     }
     if (id == TRACKER_OWNERS_LIST) {
-      const firstParties = await this.#firstParties();
+      const firstParties = await this.firstParties();
       const texts = [];
       for (const listId of this.#trackerLists()) {
         try {
@@ -1499,7 +1499,7 @@ class ListLoader {
    * @returns {Promise<string[][]>} Privacy Badger's groups from the copy Sval
    *   keeps, or none before the first download.
    */
-  async #firstParties() {
+  async firstParties() {
     let text;
     try {
       text = await IOUtils.readUTF8(this.#path(FIRST_PARTIES.id));

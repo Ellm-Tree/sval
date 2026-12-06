@@ -1,0 +1,265 @@
+Sval: the HTTPS-Only warning page offers to open the site, or always
+
+The page had one way past it, which said the site would stay open until
+Sval quit, also in a private window, where the exception lasts until the
+private windows close. It offers the choices Sval's warning panel does:
+Open the site, which lasts as long as the window's session, and, outside
+private windows, always open the site on every device, which Sval's site
+settings save and sync. The line that told how long the first choice
+lasted goes with the claim. Both choices reach the parent as messages,
+which Sval answers only from the top frame while it shows the warning,
+and always only outside private windows, so the page's process can't save
+an exception the page doesn't offer.
+
+diff --git a/dom/security/test/https-only/browser_continue_button_delay.js b/dom/security/test/https-only/browser_continue_button_delay.js
+index 2a529436c3..06972ca177 100644
+--- a/dom/security/test/https-only/browser_continue_button_delay.js
++++ b/dom/security/test/https-only/browser_continue_button_delay.js
+@@ -8,7 +8,7 @@
+ // 2. Check that the button gets disabled and re-enabled with the correct
+ //    timings on a focus loss due to a new tab being opened.
+ // 3. Check that the button gets enabled with the correct timings when the
+-//    HTTPS-Only error page is loaded through the identity pane.
++//    HTTPS-Only error page is loaded again once the exception is removed.
+ 
+ // We specifically want a insecure url here that will fail to upgrade
+ // eslint-disable-next-line sdl/no-insecure-url
+@@ -57,12 +57,6 @@ async function waitForEnabledButtonAndCheckTiming() {
+   );
+ }
+ 
+-add_setup(async function () {
+-  await SpecialPowers.pushPrefEnv({
+-    set: [["browser.urlbar.trustPanel.featureGate", true]],
+-  });
+-});
+-
+ add_task(async function () {
+   await SpecialPowers.pushPrefEnv({
+     set: [["dom.security.https_only_mode", true]],
+@@ -90,19 +84,11 @@ add_task(async function () {
+   loaded = BrowserTestUtils.browserLoaded(gBrowser.selectedBrowser);
+   BrowserTestUtils.startLoadingURIString(gBrowser, TEST_URL);
+   await loaded;
+-  info("Unified trust panel");
+-  document.getElementById("trust-icon-container").click();
+-  const trustPanelPopup = document.getElementById("trustpanel-popup");
+-  ok(!!trustPanelPopup, "Trust panel should exist");
+-  await BrowserTestUtils.waitForPopupEvent(trustPanelPopup, "shown");
+ 
+-  info("Removing exception in identity pane");
+-  const menulist = document.getElementById(
+-    "trustpanel-popup-security-httpsonlymode-menulist"
+-  );
+-  ok(!!menulist, "Identity pane should contain HTTPS-Only menulist");
++  info("Removing the exception");
++  Services.perms.removeFromPrincipal(TEST_PRINCIPAL, "https-only-load-insecure");
+   loaded = BrowserTestUtils.waitForErrorPage(gBrowser.selectedBrowser);
+-  menulist.getItemAtIndex(0).doCommand();
++  gBrowser.selectedBrowser.reload();
+   await loaded;
+   await waitForEnabledButtonAndCheckTiming();
+ });
+diff --git a/dom/security/test/https-only/browser_iframe_buttons.js b/dom/security/test/https-only/browser_iframe_buttons.js
+index 9b0bea5fdc..6cf31dc5c1 100644
+--- a/dom/security/test/https-only/browser_iframe_buttons.js
++++ b/dom/security/test/https-only/browser_iframe_buttons.js
+@@ -37,7 +37,7 @@ add_task(async function test_iframe_buttons() {
+           "#explanation-iframe should not be hidden"
+         );
+ 
+-        for (const id of ["explanation-continue", "goBack", "openInsecure"]) {
++        for (const id of ["goBack", "openInsecure", "openAlways"]) {
+           is(
+             iframe.contentWindow.document.getElementById(id),
+             null,
+diff --git a/toolkit/actors/AboutHttpsOnlyErrorParent.sys.mjs b/toolkit/actors/AboutHttpsOnlyErrorParent.sys.mjs
+index 33ddb9b6e7..292cfd5d46 100644
+--- a/toolkit/actors/AboutHttpsOnlyErrorParent.sys.mjs
++++ b/toolkit/actors/AboutHttpsOnlyErrorParent.sys.mjs
+@@ -4,6 +4,12 @@
+ 
+ import { EscapablePageParent } from "resource://gre/actors/NetErrorParent.sys.mjs";
+ 
++const lazy = {};
++ChromeUtils.defineESModuleGetters(lazy, {
++  openFromWarningPage:
++    "moz-src:///browser/components/sval/SvalProtectionButton.sys.mjs",
++});
++
+ export class AboutHttpsOnlyErrorParent extends EscapablePageParent {
+   get browser() {
+     return this.browsingContext.top.embedderElement;
+@@ -14,6 +20,11 @@ export class AboutHttpsOnlyErrorParent extends EscapablePageParent {
+       case "goBack":
+         this.leaveErrorPage(this.browser);
+         break;
++      // Sval: the page's ways past it, which Sval checks in this process.
++      case "openInsecure":
++      case "openAlways":
++        lazy.openFromWarningPage(this.browsingContext, aMessage.name);
++        break;
+     }
+   }
+ }
+diff --git a/toolkit/components/httpsonlyerror/content/errorpage.html b/toolkit/components/httpsonlyerror/content/errorpage.html
+index 1cfd46594a..33ca60d49b 100644
+--- a/toolkit/components/httpsonlyerror/content/errorpage.html
++++ b/toolkit/components/httpsonlyerror/content/errorpage.html
+@@ -54,22 +54,23 @@
+         <li data-l10n-id="about-httpsonly-explanation-risk"></li>
+       </ul>
+ 
+-      <p
+-        id="explanation-continue"
+-        data-l10n-id="about-httpsonly-explanation-continue"
+-      ></p>
+       <div class="button-container">
+         <button
+           id="goBack"
+           class="primary"
+           data-l10n-id="about-httpsonly-button-go-back"
+         ></button>
+-        <!-- This button only looks "disabled", but still allows JS events to
++        <!-- These buttons only look "disabled", but still allow JS events to
+              propagate for the clickjacking protection. -->
+         <button
+           id="openInsecure"
+-          data-l10n-id="about-httpsonly-button-continue-to-site"
+-          class="disabled"
++          class="open-choice disabled"
++          data-l10n-id="about-httpsonly-button-open-site"
++        ></button>
++        <button
++          id="openAlways"
++          class="open-choice disabled"
++          data-l10n-id="about-httpsonly-button-open-always"
+         ></button>
+       </div>
+ 
+diff --git a/toolkit/components/httpsonlyerror/content/errorpage.js b/toolkit/components/httpsonlyerror/content/errorpage.js
+index a602b10f25..b25f722182 100644
+--- a/toolkit/components/httpsonlyerror/content/errorpage.js
++++ b/toolkit/components/httpsonlyerror/content/errorpage.js
+@@ -35,13 +35,22 @@ function initPage() {
+ 
+   const isTopLevel = window.top == window;
+   if (!isTopLevel) {
+-    for (const id of ["explanation-continue", "goBack", "openInsecure"]) {
++    for (const id of ["goBack", "openInsecure", "openAlways"]) {
+       document.getElementById(id).remove();
+     }
+     document.getElementById("explanation-iframe").removeAttribute("hidden");
+     return;
+   }
+ 
++  // Sval: always is saved for every device, which a private window never
++  // does.
++  if (RPMIsWindowPrivate()) {
++    document.getElementById("openAlways").remove();
++  } else {
++    document
++      .getElementById("openAlways")
++      .addEventListener("click", onOpenAlwaysButtonClick);
++  }
+   document
+     .getElementById("openInsecure")
+     .addEventListener("click", onOpenInsecureButtonClick);
+@@ -117,7 +126,17 @@ function onOpenInsecureButtonClick(e) {
+     e.preventDefault();
+     resetClickjackingTimeout();
+   } else {
+-    document.reloadWithHttpsOnlyException();
++    RPMSendAsyncMessage("openInsecure");
++  }
++}
++
++function onOpenAlwaysButtonClick(e) {
++  if (e.target.classList.contains("disabled")) {
++    e.stopPropagation();
++    e.preventDefault();
++    resetClickjackingTimeout();
++  } else {
++    RPMSendAsyncMessage("openAlways");
+   }
+ }
+ 
+@@ -133,8 +152,8 @@ function onFocus() {
+ 
+ function onBlur() {
+   clearClickjackingTimeout();
+-  if (!document.getElementById("openInsecure").classList.contains("disabled")) {
+-    document.getElementById("openInsecure").classList.add("disabled");
++  for (const button of document.querySelectorAll(".open-choice")) {
++    button.classList.add("disabled");
+   }
+ }
+ 
+@@ -156,7 +175,9 @@ function resetClickjackingTimeout() {
+     clearTimeout(clickjackingTimeout);
+   }
+   clickjackingTimeout = setTimeout(() => {
+-    document.getElementById("openInsecure").classList.remove("disabled");
++    for (const button of document.querySelectorAll(".open-choice")) {
++      button.classList.remove("disabled");
++    }
+     clickjackingTimeout = undefined;
+   }, clickjackingDelay);
+ }
+diff --git a/toolkit/components/httpsonlyerror/tests/browser/browser_errorpage_timeout.js b/toolkit/components/httpsonlyerror/tests/browser/browser_errorpage_timeout.js
+index 853d93694a..d56d46673c 100644
+--- a/toolkit/components/httpsonlyerror/tests/browser/browser_errorpage_timeout.js
++++ b/toolkit/components/httpsonlyerror/tests/browser/browser_errorpage_timeout.js
+@@ -40,7 +40,7 @@ add_task(async function avoid_timeout_and_show_https_only_error_page() {
+       // chaos mode, hence let's rather use an element id for verification
+       // that the https-only mode error page has loaded.
+       ok(
+-        errorPage.includes("about-httpsonly-button-continue-to-site"),
++        errorPage.includes("about-httpsonly-button-open-site"),
+         "Potential time-out in https-only mode should cause error page to appear!"
+       );
+       // Verify that the right title is set.
+diff --git a/toolkit/locales/en-US/toolkit/about/aboutHttpsOnlyError.ftl b/toolkit/locales/en-US/toolkit/about/aboutHttpsOnlyError.ftl
+index c832fc8b8b..7309ec3846 100644
+--- a/toolkit/locales/en-US/toolkit/about/aboutHttpsOnlyError.ftl
++++ b/toolkit/locales/en-US/toolkit/about/aboutHttpsOnlyError.ftl
+@@ -11,10 +11,10 @@ about-httpsonly-explanation-unavailable2 = <em>{ $websiteUrl }</em> doesn’t us
+ about-httpsonly-explanation-question = Should you open it?
+ about-httpsonly-explanation-nosupport = It’s usually fine to look at. Many older sites, and devices like routers and printers, don’t use secure connections. But don’t send anything private through it, like passwords, card numbers, or messages.
+ about-httpsonly-explanation-risk = Someone on your network can quietly reroute you to an unsecured copy of a site so they can read what you send. If this page shows up for a site you use every day, like your bank or email, do not open it.
+-about-httpsonly-explanation-continue = If you open the site, { -brand-short-name } will not warn you about it again until you quit { -brand-short-name }.
+ about-httpsonly-explanation-iframe = This part of the page comes from a site that isn’t secure, so { -brand-short-name } cannot show it inside a secure page.
+ 
+-about-httpsonly-button-continue-to-site = I understand the risks - open the site
++about-httpsonly-button-open-site = Open the site
++about-httpsonly-button-open-always = Always open on all your devices
+ about-httpsonly-button-go-back = Go Back
+ about-httpsonly-link-learn-more = Learn more…
+ 
+diff --git a/toolkit/modules/RemotePageAccessManager.sys.mjs b/toolkit/modules/RemotePageAccessManager.sys.mjs
+index 222a1f5cbf..2c3921c84f 100644
+--- a/toolkit/modules/RemotePageAccessManager.sys.mjs
++++ b/toolkit/modules/RemotePageAccessManager.sys.mjs
+@@ -64,7 +64,8 @@ export let RemotePageAccessManager = {
+     "about:httpsonlyerror": {
+       RPMGetFormatURLPref: ["app.support.baseURL"],
+       RPMGetIntPref: ["security.dialog_enable_delay"],
+-      RPMSendAsyncMessage: ["goBack", "openInsecure"],
++      RPMIsWindowPrivate: ["*"],
++      RPMSendAsyncMessage: ["goBack", "openInsecure", "openAlways"],
+       RPMAddMessageListener: ["WWWReachable"],
+       RPMTryPingSecureWWWLink: ["*"],
+       RPMOpenSecureWWWLink: ["*"],
+diff --git a/toolkit/themes/shared/aboutHttpsOnlyError.css b/toolkit/themes/shared/aboutHttpsOnlyError.css
+index d405ef2759..3be2a02e3f 100644
+--- a/toolkit/themes/shared/aboutHttpsOnlyError.css
++++ b/toolkit/themes/shared/aboutHttpsOnlyError.css
+@@ -24,7 +24,7 @@ em {
+ #learn-more-container {
+   margin-block: 0 2em;
+ }
+-#explanation-continue {
++main > .button-container {
+   margin-block: 2em;
+ }
+ 

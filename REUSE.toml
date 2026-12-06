@@ -123,8 +123,10 @@ path = [
   "chrome/browser/components/sval/header-icons/private.svg",
   "chrome/browser/components/sval/header-icons/reload.svg",
   "chrome/browser/components/sval/header-icons/screen-off.svg",
+  "chrome/browser/components/sval/header-icons/serial.svg",
   "chrome/browser/components/sval/header-icons/sliders-horizontal.svg",
   "chrome/browser/components/sval/header-icons/split.svg",
+  "chrome/browser/components/sval/header-icons/vr.svg",
 ]
 SPDX-FileCopyrightText = "2026 Lucide Icons and Contributors"
 SPDX-License-Identifier = "ISC"
@@ -153,7 +155,7 @@ SPDX-License-Identifier = "MIT"
 
 # The Privacy and Security panel's and the site controls' Lucide icons,
 # drawn as masks. Shield, shield-alert, badge-check, cookie, key-round,
-# camera, camera-off, mic, map-pin, bell, app-window and
+# camera, camera-off, mic, map-pin, bell, app-window, usb and
 # screen-share-off are Lucide's own; the others Lucide derives from Feather
 # (alert-triangle, chevron-left, chevron-right, chevron-down, x,
 # external-link, database, monitor, mic-off), which its license puts under
@@ -175,6 +177,7 @@ path = [
   "chrome/browser/components/sval/protection-icons/sc-screen-off.svg",
   "chrome/browser/components/sval/protection-icons/sc-shield-alert.svg",
   "chrome/browser/components/sval/protection-icons/sc-shield-plain.svg",
+  "chrome/browser/components/sval/protection-icons/sc-usb.svg",
 ]
 SPDX-FileCopyrightText = "2026 Lucide Icons and Contributors"
 SPDX-License-Identifier = "ISC"
@@ -453,8 +456,8 @@ path = "chrome/browser/components/sval/tracker-owners/shared-hosting.mjs"
 SPDX-FileCopyrightText = "The Public Suffix List's contributors"
 SPDX-License-Identifier = "MPL-2.0"
 
-# AdGuard's companiesdb, each company's domains, from
-# AdguardTeam/companiesdb's dist/trackers.json, as data
+# AdGuard's companiesdb, each company's name and domains, from
+# AdguardTeam/companiesdb's dist/trackers.json and dist/companies.json, as data
 # (scripts/update-tracker-owners.py).
 [[annotations]]
 path = "chrome/browser/components/sval/tracker-owners/adguard-companiesdb.mjs"

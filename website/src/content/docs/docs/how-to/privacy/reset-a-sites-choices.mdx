@@ -1,0 +1,50 @@
+---
+title: Remove a site's choices
+description: Put a site back on the defaults, while keeping your sign-ins and site data.
+---
+
+import Since from "../../../../../components/docs/Since.astro";
+import Until from "../../../../../components/docs/Until.astro";
+
+Removing a site's choices puts every setting you changed for the site back
+on Sval's defaults. Your cookies and sign-ins stay.
+
+You turned off a site's protections months ago and want to start again from
+Sval's defaults.
+
+## Steps
+
+1. Open Settings › Sites.
+2. In Your sites, find the site. To narrow the list, use **Find a site**.
+
+<Until v="0.1.0-rc.13">
+
+3. On the site's row, select **Reset**.
+
+A message shows **Reset** and the site's name, with **Undo**.
+
+</Until>
+<Since v="0.1.0-rc.13">
+
+3. On the site's row, select **Remove**.
+
+A message says "Removed" and the site's name, with **Undo**.
+
+</Since>
+
+## Details
+
+- If you removed parts of the site's pages, Sval asks first, because
+  removing the site's choices also deletes the rules for the site's removed
+  elements from My filters. A removal that deletes rules has no **Undo**.
+- When you remove an address listed under a site, Sval removes only the
+  address's choices, and the address then follows the site for everything.
+- Removing a site's choices syncs to your other devices and leaves the
+  choices you made for the site's addresses.
+- To also clear the site's cookies, history, and everything else Sval
+  keeps, forget the site. See [Forget a site](/docs/how-to/privacy/forget-a-site/).
+
+## Related pages
+
+- [Forget a site](/docs/how-to/privacy/forget-a-site/)
+- [Settings › Sites](/docs/reference/privacy-sites/)

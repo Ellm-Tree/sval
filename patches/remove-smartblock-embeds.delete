@@ -1,0 +1,16 @@
+browser/extensions/webcompat/lib/smartblock_embeds_helper.js
+browser/extensions/webcompat/shims/disqus-embed.js
+browser/extensions/webcompat/shims/disqus.svg
+browser/extensions/webcompat/shims/embed-test-shim.js
+browser/extensions/webcompat/shims/instagram-embed.js
+browser/extensions/webcompat/shims/instagram.svg
+browser/extensions/webcompat/shims/tiktok-embed.js
+browser/extensions/webcompat/shims/tiktok.svg
+browser/extensions/webcompat/shims/twitter-embed.js
+browser/extensions/webcompat/shims/x-logo.svg
+browser/extensions/webcompat/tests/browser/browser_smartblockembeds.js
+browser/extensions/webcompat/tests/browser/browser_smartblockembeds_link_preservation.js
+browser/extensions/webcompat/tests/browser/browser_smartblockembeds_mutation.js
+browser/extensions/webcompat/tests/browser/browser_smartblockembeds_trustpanel.js
+browser/extensions/webcompat/tests/browser/embed_test.js
+browser/extensions/webcompat/tests/browser/smartblock_embed_test.html

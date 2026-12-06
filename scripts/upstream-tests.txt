@@ -34,7 +34,6 @@ browser/base/content/test/menubar/browser_file_close_tabs.js  # covers sval-menu
 browser/base/content/test/outOfProcess/browser_promisefocus.js  # covers agent-focus-emulation
 browser/base/content/test/permissions/browser_permission_delegate_geo.js  # covers fp-permissions-default-deny-prompt, geo-delegate-test-awaits-each-answer
 browser/base/content/test/permissions/browser_temporary_permissions_child_clear.js  # covers backport-bug-2064718-tab-permission-removal-every-process, tab-permission-removal-site-key
-browser/base/content/test/permissions/browser_temporary_permissions_expiry.js  # covers backport-bug-2064716-site-permissions-cleared
 browser/base/content/test/popupNotifications/browser_popupNotification.js  # covers agent-overlay-popup-notifications, popups-anchor-in-sval-header
 browser/base/content/test/sanitize/browser_sanitize-history.js  # covers history-sidebar-hooks
 browser/base/content/test/sanitize/browser_sanitize-timespans.js  # covers history-sidebar-hooks

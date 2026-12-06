@@ -434,7 +434,7 @@ do.
     up to date.
   - **Mozilla's Remote Settings**, for security and compatibility data: revoked
     certificates, blocked malicious extensions, tracking protection lists,
-    cookie banner rules, and fixes for sites that break.
+    and fixes for sites that break.
   - **addons.mozilla.org**, to check for updates to your extensions.
   - **Google Safe Browsing**, to warn you before you open a phishing or
     malware site. Sval checks addresses on your device and never sends the
@@ -452,8 +452,10 @@ do.
   open-source lists.
 - **A warning before sites that aren't secure.** HTTPS-Only Mode is on by
   default, so Sval opens the secure version of every site that has one. When
-  a site has none, Sval warns you first, and you can let a site always open
-  without the warning.
+  a site has none, Sval warns you first. The warning and the Privacy and
+  Security button let you open the site on this device until you quit Sval,
+  or always open the site on all your devices. In a private window, you can
+  open the site only until you close all private windows.
 - **Tracking parameters are stripped.** At every level except No Blocking,
   Sval strips tracking parameters from the addresses you open.
 - **Hidden trackers are blocked too.** Some sites disguise a tracker as part
@@ -471,7 +473,12 @@ do.
   secure. A number on it shows how many trackers and ads Sval blocked, and
   fingerprinters it foiled, on the page. Click it to see the site's
   certificate, or find out whether the site had a recent data breach (from
-  Have I Been Pwned).
+  Have I Been Pwned). Click a count to list the companies that own the sites
+  behind the count, then click a company to see the company's sites. Point
+  at a site to see the full address of each thing Sval blocked from the
+  site, and the copy button next to the site copies those addresses. The
+  button also tells you when your security software or IT team can see the
+  site, and when Sval blocked unsafe parts of a secure page.
 - **Site controls.** With one click you can control a site's video and audio,
   turn its JavaScript on or off, or turn its camera and microphone access on
   or off. You can also clear the site's cookies and data in the site
@@ -508,12 +515,15 @@ do.
   a slider to change it and Reset to put it back.
 - **Location.** When a site asks for your location, you answer from a button
   next to the site controls, and you can click it later to change your mind.
+- **VR headsets and serial devices.** While a site is using a VR headset or
+  a serial device, the site controls show a button for the device, the way
+  they show one for the camera.
+- **Sites that can keep you signed in.** The site settings menu lists the
+  embedded sites you've let use cookies on the site under a separate
+  heading, after the device permissions.
 - **Translate a page.** When a page is in a language other than yours, a
   Translate button shows next to the site controls. Click it to translate the
   page on your device.
-- **Blocked embeds ask first.** When blocking stops an Instagram, TikTok, X,
-  or Disqus embed, you see a placeholder. The embed loads only if you allow
-  it.
 - **Remove or snip part of a page.** Point at a cookie notice or a banner to
   remove it. Remove from this site keeps it gone on every visit and every
   device, even with ad blocking off, while Snip removes it only until you

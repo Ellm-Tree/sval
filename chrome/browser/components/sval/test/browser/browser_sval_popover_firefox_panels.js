@@ -343,6 +343,97 @@ add_task(async function a_doorhanger() {
   );
 });
 
+/**
+ * @param {Element} popup An open popover.
+ * @param {Element} el An element in it.
+ * @returns {number} How far `el`'s content starts inside the popover's
+ *   border.
+ */
+function insetIn(popup, el) {
+  const box = contentOf(popup);
+  const border = parseFloat(getComputedStyle(box).borderInlineStartWidth);
+  const padding = parseFloat(getComputedStyle(el).paddingInlineStart);
+  return (
+    el.getBoundingClientRect().left +
+    padding -
+    box.getBoundingClientRect().left -
+    border
+  );
+}
+
+/**
+ * A prompt is inset as Sval's own popovers are, the Privacy and Security
+ * panel's words as far in as the prompt's, and its close button is a
+ * circle.
+ */
+add_task(async function a_prompt_is_inset_as_sval_popovers_are() {
+  await BrowserTestUtils.withNewTab("https://example.com/", async browser => {
+    const protection = document.getElementById("sval-protection-panel");
+    const opened = BrowserTestUtils.waitForEvent(protection, "popupshown");
+    document.getElementById("sval-protection-button").click();
+    await within(opened, 5_000, "the Privacy and Security panel");
+    const inset = insetIn(
+      protection,
+      protection.querySelector(".sval-prot-head")
+    );
+    const closed = BrowserTestUtils.waitForEvent(protection, "popuphidden");
+    protection.hidePopup();
+    await within(closed, 5_000, "the Privacy and Security panel hiding");
+
+    const panel = PopupNotifications.panel;
+    const shown = BrowserTestUtils.waitForEvent(panel, "popupshown");
+    const notification = PopupNotifications.show(
+      browser,
+      "sval-test-prompt",
+      "A prompt",
+      "addons-notification-icon",
+      { label: "OK", accessKey: "O", callback() {} },
+      [{ label: "Not now", accessKey: "N", callback() {} }]
+    );
+    await within(shown, 5_000, "the prompt");
+    const prompt = panel.querySelector("popupnotification");
+    const box = contentOf(panel).getBoundingClientRect();
+    const border = parseFloat(
+      getComputedStyle(contentOf(panel)).borderTopWidth
+    );
+    const words = prompt
+      .querySelector(".popup-notification-body")
+      .getBoundingClientRect();
+    const answers = prompt
+      .querySelector(".panel-footer")
+      .getBoundingClientRect();
+    info(`the Privacy and Security panel's words start ${inset}px in`);
+    for (const [what, length] of [
+      ["above the words", words.top - box.top - border],
+      ["before the words", words.left - box.left - border],
+      ["before the answers", answers.left - box.left - border],
+      ["after the answers", box.right - border - answers.right],
+      ["below the answers", box.bottom - border - answers.bottom],
+    ]) {
+      sameLength(length, inset, `the panel's inset ${what}`);
+    }
+    const close = prompt.querySelector(".popup-notification-closebutton");
+    const ring = close.getBoundingClientRect();
+    sameLength(ring.width, ring.height, "the close button is as wide as tall");
+    for (const state of [null, ":hover", ":focus-visible"]) {
+      if (state) {
+        InspectorUtils.addPseudoClassLock(close, state);
+      }
+      Assert.greaterOrEqual(
+        parseFloat(getComputedStyle(close).borderTopLeftRadius),
+        ring.height / 2,
+        `and round${state ? ` at ${state}` : ""}`
+      );
+      if (state) {
+        InspectorUtils.removePseudoClassLock(close, state);
+      }
+    }
+    const hidden = BrowserTestUtils.waitForEvent(panel, "popuphidden");
+    notification.remove();
+    await within(hidden, 5_000, "the prompt hiding");
+  });
+});
+
 /** What decides how a popup's window is filled, popup and content box. */
 const FILL_PROPS = [
   "appearance",

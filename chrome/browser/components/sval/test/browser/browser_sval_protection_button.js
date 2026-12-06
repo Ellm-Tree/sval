@@ -36,85 +36,6 @@ Services.scriptloader.loadSubScript(
 
 const PROT_PAGE = "https://example.com/";
 const SITE = "example.com";
-const EMBEDS_PAGE =
-  "https://example.com/browser/browser/components/sval/test/browser/sval_protection_embeds.html";
-
-const PROTECTION_ENGINES =
-  "privacy.trackingprotection.content.protection.engines";
-const ANNOTATION_ENGINES =
-  "privacy.trackingprotection.content.annotation.engines";
-
-/**
- * Puts Gecko's test lists for its content classifier in front of the
- * profile's own engines until the task ends: `block`'s rules block requests
- * as trackers (`test_block`), and `annotate`'s mark a request as a tracker
- * when it loads (`test_annotate`). The prefs split their lists of addresses
- * on "|", so each list's own are escaped.
- *
- * @param {object} lists
- * @param {string[]} lists.block
- * @param {string[]} [lists.annotate]
- */
-async function useTestLists({ block, annotate = [] }) {
-  const listUrl = rules =>
-    `data:text/plain,${encodeURIComponent(rules.join("\n"))}`;
-  const inFront = (pref, feature) =>
-    [feature, ...Services.prefs.getStringPref(pref, "").split(",")]
-      .filter(Boolean)
-      .join(",");
-  const features = [
-    "test_block",
-    ...(annotate.length ? ["test_annotate"] : []),
-  ];
-  const installed = features.map(feature =>
-    within(
-      TestUtils.topicObserved(LISTS_LOADED, (subject, names) =>
-        (names ?? "").split(",").includes(feature)
-      ),
-      30_000,
-      `the ${feature} engine`
-    )
-  );
-  await SpecialPowers.pushPrefEnv({
-    set: [
-      ...CONTENT_BLOCKING_TEST_PREFS,
-      [
-        "privacy.trackingprotection.content.protection.test_list_urls",
-        listUrl(block),
-      ],
-      [PROTECTION_ENGINES, inFront(PROTECTION_ENGINES, "test_block")],
-      ...(annotate.length
-        ? [
-            [
-              "privacy.trackingprotection.content.annotation.test_list_urls",
-              listUrl(annotate),
-            ],
-            [ANNOTATION_ENGINES, inFront(ANNOTATION_ENGINES, "test_annotate")],
-          ]
-        : []),
-    ],
-  });
-  atTaskEnd(() => SpecialPowers.popPrefEnv());
-  await Promise.all(installed);
-}
-
-/**
- * Requests each of `urls` from the page, as the page; a blocked one fails.
- *
- * @param {Element} browser
- * @param {string[]} urls
- */
-function fetchAll(browser, urls) {
-  return within(
-    SpecialPowers.spawn(browser, [urls], async targets => {
-      for (const url of targets) {
-        await content.fetch(url, { mode: "no-cors" }).catch(() => {});
-      }
-    }),
-    10_000,
-    "the page's requests"
-  );
-}
 
 /**
  * In the page, through `asPage`: reads back a canvas of the size
@@ -250,9 +171,10 @@ add_task(async function no_firefox_badge_on_an_internal_page() {
     Assert.ok(BrowserTestUtils.isVisible(buttonIn()), `sval's button shows`);
   };
   await BrowserTestUtils.withNewTab("about:preferences", async () => {
-    Assert.ok(
-      document.getElementById("identity-box").classList.contains("chromeUI"),
-      "Firefox reads about:preferences as its own page"
+    Assert.equal(
+      buttonIn().dataset.page,
+      "sval",
+      "the button reads about:preferences as Sval's own page"
     );
     badgeHidden("about:preferences");
   });
@@ -266,12 +188,6 @@ add_task(async function no_firefox_badge_on_an_internal_page() {
     await BrowserTestUtils.withNewTab(
       `moz-extension://${extension.uuid}/page.html`,
       async () => {
-        Assert.ok(
-          document
-            .getElementById("identity-box")
-            .classList.contains("extensionPage"),
-          "Firefox reads it as an extension's page"
-        );
         badgeHidden("an extension's page");
         Assert.equal(buttonIn().dataset.page, "extension", "as an extension's");
         Assert.ok(
@@ -1007,170 +923,6 @@ add_task(function a_choice_is_saved_only_in_its_pref() {
     Assert.ok(!Services.prefs.prefHasUserValue(name), "and is not saved");
   }
   reset();
-});
-
-/**
- * Clicks the first of the page's shim placeholders once there are `count`,
- * as a person would, and resolves with the prompt it opens on Sval's button.
- * Each placeholder sits in a closed shadow root in place of its embed
- * (`createShimPlaceholders` in the webcompat add-on).
- *
- * @param {Element} browser
- * @param {number} count
- * @returns {Promise<Element>} the prompt.
- */
-async function promptFromPlaceholder(browser, count) {
-  Assert.equal(gBrowser.selectedBrowser, browser, "the page's tab is in front");
-  const { panel } = PopupNotifications;
-  const shown = BrowserTestUtils.waitForPopupEvent(panel, "shown");
-  await within(
-    SpecialPowers.spawn(browser, [count], async expected => {
-      const buttons = () =>
-        [...content.document.querySelectorAll("div")]
-          .map(div =>
-            div.openOrClosedShadowRoot?.getElementById(
-              "smartblock-placeholder-button"
-            )
-          )
-          .filter(Boolean);
-      await ContentTaskUtils.waitForCondition(
-        () => buttons().length === expected,
-        "each blocked embed has its placeholder"
-      );
-      const [button] = buttons();
-      Assert.ok(button.checkVisibility(), "the placeholder's button shows");
-      const { left, top, width, height } = button.getBoundingClientRect();
-      Assert.equal(
-        content.document.elementFromPoint(left + width / 2, top + height / 2),
-        button.getRootNode().host,
-        "and nothing covers it"
-      );
-      EventUtils.synthesizeMouseAtCenter(button, {}, content);
-    }),
-    15_000,
-    "the placeholder's button clicked"
-  );
-  await within(shown, 10_000, "the prompt");
-  const prompt = panel.firstElementChild;
-  Assert.equal(
-    PopupNotifications.getNotification("sval-smartblock-embed", browser)
-      .anchorElement.parentElement,
-    buttonIn(),
-    "the prompt is on the protection button"
-  );
-  return prompt;
-}
-
-/**
- * Answers the prompt with Allow, waits for the page's embeds to stand in
- * place of their placeholders, and resolves with the embeds it unblocked,
- * each as `[tab, shimId]`. The webcompat add-on records the site's opt-in
- * before it puts an embed back (`onSmartBlockEmbedUnblock` in its
- * `lib/shims.js`), and a page loaded before then is shimmed again.
- *
- * @param {Element} browser
- * @param {Element} prompt
- * @returns {Promise<Array>}
- */
-async function allowEmbeds(browser, prompt) {
-  const { panel } = PopupNotifications;
-  const unblocked = [];
-  const observe = (subject, _topic, shimId) =>
-    unblocked.push([subject, shimId]);
-  Services.obs.addObserver(observe, "smartblock:unblock-embed");
-  const hidden = BrowserTestUtils.waitForPopupEvent(panel, "hidden");
-  try {
-    Assert.ok(prompt.button.checkVisibility(), "the Allow button shows");
-    prompt.button.click();
-    await within(hidden, 10_000, "the prompt closing");
-  } finally {
-    Services.obs.removeObserver(observe, "smartblock:unblock-embed");
-  }
-  await within(
-    SpecialPowers.spawn(browser, [], () =>
-      ContentTaskUtils.waitForCondition(
-        () =>
-          ![...content.document.querySelectorAll("div")].some(div =>
-            div.openOrClosedShadowRoot?.getElementById(
-              "smartblock-placeholder-button"
-            )
-          ),
-        "no placeholder left"
-      )
-    ),
-    10_000,
-    "the embeds back in place of their placeholders"
-  );
-  return unblocked.sort(([, a], [, b]) => (a < b ? -1 : 1));
-}
-
-/**
- * A blocked embed's placeholder button asks on Sval's button whether to let
- * the page's embeds load, and only the answer there sends Firefox's unblock,
- * for the embeds still blocked. Gecko's test list blocks the embeds' scripts
- * as trackers, and the webcompat add-on's shims put their placeholders in.
- */
-add_task(async function a_blocked_embeds_button_asks_before_it_loads() {
-  await useTestLists({
-    block: ["||www.instagram.com^", "||www.tiktok.com^", "||twitter.com^"],
-  });
-  // An allowed embed's shim loads the embed's own script. The harness ends
-  // the run on any connection past its proxy, so these hosts resolve to this
-  // machine, where the request fails.
-  await SpecialPowers.pushPrefEnv({
-    set: [
-      [
-        "network.dns.localDomains",
-        "www.instagram.com,www.tiktok.com,platform.twitter.com",
-      ],
-    ],
-  });
-  atTaskEnd(() => SpecialPowers.popPrefEnv());
-  const optedIn = new Set();
-  await BrowserTestUtils.withNewTab(`${EMBEDS_PAGE}?twitter`, async browser => {
-    const tab = gBrowser.getTabForBrowser(browser);
-    const first = await promptFromPlaceholder(browser, 1);
-    Assert.deepEqual(
-      await allowEmbeds(browser, first),
-      [[tab, "TwitterEmbed"]],
-      "allowing unblocks the page's one embed"
-    );
-    optedIn.add("TwitterEmbed");
-
-    const all = `${EMBEDS_PAGE}?instagram,tiktok,twitter`;
-    BrowserTestUtils.startLoadingURIString(browser, all);
-    await pageReady(browser, all);
-    const prompt = await promptFromPlaceholder(browser, 2);
-    const { STATE_ALLOWED_TRACKING_CONTENT } = Ci.nsIWebProgressListener;
-    await within(
-      TestUtils.waitForCondition(() =>
-        JSON.parse(browser.getContentBlockingLog() || "{}")[
-          "https://platform.twitter.com"
-        ]?.some(([state]) => state & STATE_ALLOWED_TRACKING_CONTENT)
-      ),
-      10_000,
-      "the embed allowed before loading as allowed"
-    );
-    const unblocked = await allowEmbeds(browser, prompt);
-    for (const [, shimId] of unblocked) {
-      optedIn.add(shimId);
-    }
-    Assert.deepEqual(
-      unblocked,
-      [
-        [tab, "InstagramEmbed"],
-        [tab, "TikTokEmbed"],
-      ],
-      "it unblocks only the embeds still blocked, for this tab"
-    );
-    // The opt-ins last the session; this puts the embeds back to blocked.
-    for (const shimId of optedIn) {
-      const reloaded = BrowserTestUtils.browserLoaded(browser, false, all);
-      Services.obs.notifyObservers(tab, "smartblock:reblock-embed", shimId);
-      await within(reloaded, 10_000, "the page reloading blocked");
-    }
-    optedIn.clear();
-  });
 });
 
 add_task(async function an_earlier_exception_reads_as_off_and_clears() {

@@ -194,7 +194,7 @@ function normalized(host) {
 export function ownerGroups(firstParties = []) {
   const groups = [
     ...firstParties,
-    ...ADGUARD,
+    ...ADGUARD.map(entry => entry.domains),
     ...SVAL.map(entry => Object.keys(entry.domains)),
   ];
   return groups
@@ -258,4 +258,39 @@ export function rules(trackerListTexts, firstParties = []) {
     }
   }
   return [...lines].join("\n");
+}
+
+/**
+ * The owning company of each site the groups that name one know, for
+ * listing what Sval blocked by company: Sval's own entries and AdGuard's by
+ * the company they name, and Privacy Badger's groups, which name none, by
+ * their first site, the company's main one, which its list gives first.
+ *
+ * @param {string[][]} [firstParties] Privacy Badger's groups, as
+ *   `parseFirstParties` gives them, when Sval has a copy.
+ * @returns {Map<string, string>} registrable domain -> its owner's name.
+ */
+export function ownerNames(firstParties = []) {
+  const names = new Map();
+  const add = (name, hosts) => {
+    for (const host of hosts) {
+      const site = registrable(normalized(host));
+      if (site && !isSuffix(site) && !SHARED.has(site) && !names.has(site)) {
+        names.set(site, name);
+      }
+    }
+  };
+  for (const entry of SVAL) {
+    add(entry.company, Object.keys(entry.domains));
+  }
+  for (const entry of ADGUARD) {
+    add(entry.company, entry.domains);
+  }
+  for (const group of firstParties) {
+    const main = ownSites(group.map(normalized))[0];
+    if (main) {
+      add(main, group);
+    }
+  }
+  return names;
 }

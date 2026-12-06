@@ -52,6 +52,8 @@
   --sval-icon-screen: url("chrome://browser/content/sval/header-icons/screen.svg");
   --sval-icon-screen-off: url("chrome://browser/content/sval/header-icons/screen-off.svg");
   --sval-icon-location: url("chrome://browser/content/sval/header-icons/location.svg");
+  --sval-icon-vr: url("chrome://browser/content/sval/header-icons/vr.svg");
+  --sval-icon-serial: url("chrome://browser/content/sval/header-icons/serial.svg");
   --sval-icon-location-off: url("chrome://browser/content/sval/header-icons/location-off.svg");
   --sval-icon-notifications: url("chrome://browser/content/sval/header-icons/bell.svg");
   --sval-icon-storage: url("chrome://browser/content/sval/header-icons/storage.svg");
@@ -68,6 +70,7 @@
   --sval-icon-site-network: url("chrome://browser/content/sval/protection-icons/sc-network.svg");
   --sval-icon-site-devices: url("chrome://browser/content/sval/protection-icons/sc-laptop.svg");
   --sval-icon-site-vr: url("chrome://browser/content/sval/protection-icons/sc-glasses.svg");
+  --sval-icon-site-serial: url("chrome://browser/content/sval/protection-icons/sc-usb.svg");
   --sval-icon-site-key: url("chrome://browser/content/sval/protection-icons/sc-key.svg");
   --sval-icon-site-alert: url("chrome://browser/content/sval/protection-icons/sc-alert.svg");
   --sval-icon-site-warning: url("chrome://browser/content/sval/protection-icons/sc-shield-alert.svg");
