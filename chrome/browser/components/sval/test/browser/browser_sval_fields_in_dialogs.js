@@ -165,6 +165,7 @@ function assertNoFirefoxSheet(el, what) {
  * @returns {Promise<{answer: Promise, doc: Document, field: Element}>}
  */
 async function openedWithField() {
+  atTaskEnd(closeLeftoverDialog);
   const answer = openSvalDialog(window, {
     title: "Rename this group",
     primary: "Rename",
@@ -215,8 +216,8 @@ async function checkTheField(what) {
   assertNoFirefoxSheet(field, what);
 
   field.focus();
-  EventUtils.synthesizeKey("KEY_Backspace", {}, doc.defaultView);
-  EventUtils.synthesizeKey("KEY_Enter", {}, doc.defaultView);
+  await keyOn(field, "KEY_Backspace", "the name field");
+  await keyOn(field, "KEY_Enter", "the name field");
   await fieldDrawn(field);
   Assert.ok(field.error, `${what}: an empty name shows an error`);
   Assert.equal(
@@ -239,7 +240,7 @@ async function checkTheField(what) {
     colourIn(doc, "var(--sval-dialog-error)"),
     `${what}: and while focused`
   );
-  EventUtils.synthesizeKey("KEY_Escape", {}, doc.defaultView);
+  await keyOn(field, "KEY_Escape", "the name field");
   await within(answer, 10_000, "the dialog's answer");
 }
 
@@ -263,6 +264,7 @@ add_task(async function a_dialog_field_over_a_see_through_window() {
 });
 
 add_task(async function the_dialog_puts_back_the_caret_it_refits_around() {
+  atTaskEnd(closeLeftoverDialog);
   let page = null;
   const answer = openSvalDialog(window, {
     title: "Rename this group",
@@ -284,11 +286,12 @@ add_task(async function the_dialog_puts_back_the_caret_it_refits_around() {
     [2, 2],
     "and the caret where the user had it"
   );
-  EventUtils.synthesizeKey("KEY_Escape", {}, doc.defaultView);
+  await keyOn(field, "KEY_Escape", "the name field");
   await within(answer, 10_000, "the dialog's answer");
 });
 
 add_task(async function the_edit_dialog_selects_the_name() {
+  atTaskEnd(closeLeftoverDialog);
   const { ids } = await withFreshPanel();
   await chooseOnRow(ids.groupA, "edit");
   const doc = await dialogDocument(".sval-nw-name");
@@ -305,7 +308,7 @@ add_task(async function the_edit_dialog_selects_the_name() {
     "with the group's name selected"
   );
   assertNoFirefoxSheet(name, "the name");
-  EventUtils.synthesizeKey("KEY_Backspace", {}, doc.defaultView);
+  await keyOn(name, "KEY_Backspace", "the group's name");
   doc.querySelector(".sval-nw-create").click();
   await fieldDrawn(name);
   Assert.ok(name.error, "an empty name shows its error on the field");
@@ -315,6 +318,7 @@ add_task(async function the_edit_dialog_selects_the_name() {
 });
 
 add_task(async function the_emoji_search_clears_with_its_own_button() {
+  atTaskEnd(closeLeftoverDialog);
   const { ids } = await withFreshPanel();
   await chooseOnRow(ids.groupA, "edit");
   const doc = await dialogDocument(".sval-nw-name");

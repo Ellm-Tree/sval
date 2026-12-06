@@ -942,11 +942,10 @@ function unshownAddress(tab) {
 }
 
 /**
- * The principal a Peek's page opens again with in another jar, as
- * Firefox's Reopen in Container opens a tab (`TabContextMenu.reopenInContainer`):
- * the page's own principal, a content one moved to the jar, or a new null
- * principal for a null one. A privileged page keeps the system principal,
- * the only one that may load it.
+ * The principal a Peek's page opens again with in another jar: the page's
+ * own principal, a content one moved to the jar, or a new null principal
+ * for a null one. A privileged page keeps the system principal, the only
+ * one that may load it.
  *
  * @param {Element} tab A Peek's tab.
  * @param {number} userContextId The jar it opens in.

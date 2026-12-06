@@ -1346,6 +1346,26 @@ Each entry gives:
   process to show, so a test would wait on the returned promise as
   Sval's does. Not submitted.
 
+### The menus API throws in a window that lacks one of its menus
+
+- **Patch**: `patches/remove-firefox-tab-menu.patch`
+- **Mozilla bug**: none filed.
+- **Defect**: `menuTracker.onWindowOpen` and `menuTracker.cleanupWindow` in
+  `ext-menus.js` look up each id in `menuTracker.menuIds`, and
+  `#sidebar-switcher-target`, with `getElementById` and call
+  `addEventListener` or `removeEventListener` on the result with no null
+  check. A browser window without one of those elements throws, for every
+  window, once any extension that uses `menus` is running, and the menus
+  after the missing one go unwatched. The tab menu's entry in
+  `menuTracker.handleEvent` also reads `TabContextMenu.contextTab` from the
+  window's global.
+- **Evidence**: read from the code while removing `#tabContextMenu`. The
+  patch takes `tabContextMenu` out of `menuIds`, and Sval's tab row menu
+  sends `on-build-contextmenu` for extensions' tab items.
+- **Upstream**: a null check in both loops, so a front end may leave a
+  menu out. Firefox always has every one of these menus, so it meets no
+  failure of its own. Not submitted.
+
 ## Worked around in Sval's code, Mozilla's code unchanged
 
 ### A page asking to stay is discarded when it answers late

@@ -315,12 +315,16 @@ async function dismissUndoMessage() {
 }
 
 /**
- * Opens the row context menu with a right-click on the row.
+ * Opens the row context menu with a right-click on the row, scrolled into
+ * the tree's view first as a person scrolls to it: a row below the view
+ * lies under whatever the panel draws after the tree, such as the Undo
+ * message, which a click at its place would reach instead.
  *
  * @param {Element} row A `.sval-row` element.
  * @returns {Promise<Element>} the open `menupopup`.
  */
 function openContextMenu(row) {
+  row.scrollIntoView({ block: "nearest" });
   return rightClickOpens(row, SvalPanel._els.contextMenu);
 }
 

@@ -453,6 +453,38 @@ add_task(async function the_page_menu_offers_no_bookmark_page() {
   );
 });
 
+add_task(async function the_frame_menu_offers_no_bookmark_this_frame() {
+  const framed = encodeURIComponent("<p id=text>Framed text</p>");
+  await BrowserTestUtils.withNewTab(
+    {
+      gBrowser,
+      url: `data:text/html,<iframe src="data:text/html,${framed}"></iframe>`,
+    },
+    async browser => {
+      const [frame] = browser.browsingContext.children;
+      const menu = document.getElementById("contentAreaContextMenu");
+      const shown = BrowserTestUtils.waitForPopupEvent(menu, "shown");
+      await BrowserTestUtils.synthesizeMouseAtCenter(
+        "#text",
+        { type: "contextmenu", button: 2 },
+        frame
+      );
+      await within(shown, 10_000, "the frame's context menu showing");
+      Assert.ok(
+        !document.getElementById("frame").hidden,
+        "the menu has This Frame"
+      );
+      Assert.ok(
+        document.getElementById("context-bookmarkframe").hidden,
+        "and This Frame offers no Bookmark This Frame"
+      );
+      const hidden = BrowserTestUtils.waitForPopupEvent(menu, "hidden");
+      menu.hidePopup();
+      await within(hidden, 10_000, "the frame's context menu hiding");
+    }
+  );
+});
+
 add_task(async function import_opens_svals_import() {
   await noOtherBrowsers();
   document.getElementById("cmd_file_importFromAnotherBrowser").doCommand();

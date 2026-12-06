@@ -166,8 +166,8 @@ export class SvalPanelRowMenu {
   /**
    * Builds the row context menu once in `#mainPopupSet`. A `<menupopup>` is
    * what gives the menu keyboard navigation, dismissal and platform
-   * placement for free, which is why `sidebar-context-menu` and
-   * `tabContextMenu` are XUL popups too.
+   * placement for free, which is why `sidebar-context-menu` is a XUL popup
+   * too.
    *
    * One item per possible command, shown or hidden per row kind on
    * `popupshowing` (`#onShowing`) rather than rebuilt each time: the menu's
@@ -305,13 +305,39 @@ export class SvalPanelRowMenu {
 
   /**
    * Shows only the commands {@link SvalPanelModel.contextMenuItems} names for
-   * the row the menu was opened on. An entry the row's list names can still
-   * be hidden here, as a pin is where `canPin` refuses, and SvalMenu hides
-   * its block's separator with it.
+   * the row the menu was opened on, then extensions' items for its tab. An
+   * entry the row's list names can still be hidden here, as a pin is where
+   * `canPin` refuses, and SvalMenu hides its block's separator with it.
    */
   #onShowing() {
     const row = this.#view.rowFor(this.#rowId);
     this.sync(this.#menu.popup, row, this.#view.selection.around(row));
+    this.#addExtensionItems(row);
+  }
+
+  /**
+   * Has the menus API add extensions' `tab` items for `row`'s tab, the one
+   * the menu was opened on. Its builder hears `on-build-contextmenu`
+   * (`menuTracker.observe` in ext-menus.js) as a page's context menu sends
+   * it: it adds the items at the menu's end, fires `menus.onShown`, hands
+   * `menus.onClicked` this tab, and takes the items out as the menu hides.
+   * A row this window holds no tab for, such as a group's, gets none.
+   *
+   * @param {object|null} row
+   */
+  #addExtensionItems(row) {
+    const tab = row && this.#view.observer?.tabFor(row.id);
+    if (!tab) {
+      return;
+    }
+    const subject = {
+      menu: this.#menu.popup,
+      tab,
+      pageUrl: tab.linkedBrowser.currentURI.spec,
+      onTab: true,
+    };
+    subject.wrappedJSObject = subject;
+    Services.obs.notifyObservers(subject, "on-build-contextmenu");
   }
 
   /**

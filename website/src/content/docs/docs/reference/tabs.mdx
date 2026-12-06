@@ -4,6 +4,7 @@ description: What each part of the Workspace panel does, from the Favorites butt
 ---
 
 import Screenshot from "../../../../components/Screenshot.astro";
+import Since from "../../../../components/docs/Since.astro";
 
 Each Workspace keeps your tabs, groups, Splits, and pins. The Workspace
 panel shows them down one side of the window. This page goes through the
@@ -209,6 +210,14 @@ narrower. Double-clicking the edge puts back the default width.
   Split, and with several tabs selected the item reads **Archive tabs**.
 - **Never archive.** Archive idle tabs leaves the tab in the Workspace. The
   item is checked while the tab is set to Never archive.
+
+<Since v="0.1.0-rc.13">
+
+- **An extension's items.** When an extension adds items for tabs, the
+  extension's items show at the end of the menu. With several rows
+  selected, an extension's items act on the tab you opened the menu on.
+
+</Since>
 
 When you've selected several rows, the menu dims every item except
 **Close**, **Move to group**, **New group with selection**, **Move to

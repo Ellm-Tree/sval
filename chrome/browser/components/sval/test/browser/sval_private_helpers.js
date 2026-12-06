@@ -14,7 +14,7 @@
  * `loadSubScript` into its own scope.
  */
 
-/* exported SvalPrivateSession, SvalIdentity, SvalSharedFolder, SHARED_STEP_TIMEOUT_MS, SessionSaver, SvalKagi, SvalSettingsSync, SvalTabs, SVAL_FILES, marker, pageFor, filesUnder, sha256, snapshot, svalPaths, textsOf, findMarkers, flushEverything, openPrivate, privateTree, openMarked, drivePrivateSession, assertProfileTreeClean, privateSetup, SvalPrivateJars, ISOLATION_PAGE, jarOf, openIsolationPage, writeSiteData, readSiteData, cookiesIn, openPopupFrom, closePrivate, tabMenuItem, zoomStored, answerNameDialog, answerContainerDialogIn */
+/* exported SvalPrivateSession, SvalIdentity, SvalSharedFolder, SHARED_STEP_TIMEOUT_MS, SessionSaver, SvalKagi, SvalSettingsSync, SvalTabs, SVAL_FILES, marker, pageFor, filesUnder, sha256, snapshot, svalPaths, textsOf, findMarkers, flushEverything, openPrivate, privateTree, openMarked, drivePrivateSession, assertProfileTreeClean, privateSetup, SvalPrivateJars, ISOLATION_PAGE, jarOf, openIsolationPage, writeSiteData, readSiteData, cookiesIn, openPopupFrom, closePrivate, zoomStored, answerNameDialog, answerContainerDialogIn */
 
 const { SvalPrivateSession } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalPrivateSession.sys.mjs"
@@ -147,28 +147,6 @@ async function closePrivate(win) {
     10_000,
     "the closed window's session clearing"
   );
-}
-
-/**
- * Opens the tab context menu for `tab` and reads one of its items.
- *
- * @param {Window} win
- * @param {object} tab
- * @param {string} id
- * @returns {Promise<{hidden: boolean}>}
- */
-async function tabMenuItem(win, tab, id) {
-  const menu = win.document.getElementById("tabContextMenu");
-  const shown = BrowserTestUtils.waitForPopupEvent(menu, "shown");
-  const trigger = new win.Event("");
-  tab.dispatchEvent(trigger);
-  menu.openPopup(tab, "end_after", 0, 0, true, false, trigger);
-  await within(shown, 10_000, "the tab menu opening");
-  const read = { hidden: win.document.getElementById(id).hidden };
-  const hidden = BrowserTestUtils.waitForPopupEvent(menu, "hidden");
-  menu.hidePopup();
-  await within(hidden, 10_000, "the tab menu closing");
-  return read;
 }
 
 /**

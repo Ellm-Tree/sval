@@ -252,9 +252,6 @@ export default {
   "browser/components/sval/test/browser/browser_sval_field.js": {
     "bare-key": 11,
   },
-  "browser/components/sval/test/browser/browser_sval_fields_in_dialogs.js": {
-    "bare-key": 5,
-  },
   "browser/components/sval/test/browser/browser_sval_firefox.js": {
     "bare-key": 2,
   },

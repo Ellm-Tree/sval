@@ -52,20 +52,6 @@ add_task(async function tabs_stay_in_their_private_window() {
     } finally {
       BrowserTestUtils.removeTab(normal);
     }
-    Assert.ok(
-      (await tabMenuItem(a, tab, "context_openTabInWindow")).hidden,
-      "Move to New Window is not offered in a private window"
-    );
-    Assert.ok(
-      !(
-        await tabMenuItem(
-          window,
-          gBrowser.selectedTab,
-          "context_openTabInWindow"
-        )
-      ).hidden,
-      "and is in a normal one"
-    );
   } finally {
     await closePrivate(a);
     await closePrivate(b);

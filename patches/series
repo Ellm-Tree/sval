@@ -555,3 +555,5 @@ history-panel.delete
 menu-item-right-click.patch
 own-clear-history.patch
 own-clear-history.delete
+remove-firefox-tab-menu.patch
+remove-firefox-tab-menu.delete

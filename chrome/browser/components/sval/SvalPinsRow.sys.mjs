@@ -429,26 +429,6 @@ export class SvalPinsRow {
     });
     this.#resize.observe(panel.container);
 
-    // Firefox's own pinned tabs are not used anywhere (pins spec §8.1): a
-    // pin is Sval's, made from the panel's "Pin".
-    const tabMenu = doc.getElementById("tabContextMenu");
-    const hideFirefoxPins = () => {
-      for (const id of [
-        "context_pinTab",
-        "context_unpinTab",
-        "context_pinSelectedTabs",
-        "context_unpinSelectedTabs",
-      ]) {
-        const item = tabMenu.querySelector(`#${id}`);
-        if (item) {
-          item.hidden = true;
-        }
-      }
-    };
-    if (tabMenu) {
-      this.#listening.listen(tabMenu, "popupshowing", hideFirefoxPins);
-    }
-
     this.#listening.topic(lazy.FAVORITES_CHANGED_TOPIC, this.#observer);
     this.#listening.topic(lazy.FAVORITE_ICONS_CHANGED_TOPIC, this.#observer);
     this.#listening.pref(PINS_LINES_PREF, this.#observer);

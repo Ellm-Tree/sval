@@ -600,6 +600,9 @@ do.
   extension's page holds its permissions, updates, shortcuts and settings.
 - **Extension buttons for a page.** When an extension has a button for the
   page you're on, the extensions button shows a dot.
+- **Extension items in a tab's menu.** When an extension adds items for
+  tabs, Sval puts the extension's items at the end of each tab's menu in the
+  Workspace.
 - **Extension updates wait a week**, so Mozilla has time to catch a harmful
   update. Change the wait in Settings › Extensions, or install an update at
   once with Update now.

@@ -1,0 +1,4636 @@
+Sval: remove Firefox's tab context menu
+
+Sval hides Firefox's tab strip, and the Workspace panel's row menu takes
+the tab context menu's place, so nothing opens #tabContextMenu or the
+tab group menus of the all-tabs list. They go whole: the markup,
+TabContextMenu, their command and popup handlers, the strings, the Send
+Tab and share code only they used, their telemetry container, and the
+tests that drive them. ext-menus stops looking the menu up in each
+window; the row menu has extensions add their tab items through the
+on-build-contextmenu notification a page's context menu sends. The tab
+strip a private window shows when its panel fails to start opens no menu
+on a tab.
+
+diff --git a/browser/base/content/browser-sync.js b/browser/base/content/browser-sync.js
+index a8d2dee5d0..21416c6a4e 100644
+--- a/browser/base/content/browser-sync.js
++++ b/browser/base/content/browser-sync.js
+@@ -2065,7 +2065,6 @@ var gSync = {
+ 
+     // Map context types to Glean categories
+     const categoryMap = {
+-      tab: "tabContextMenu",
+       page: "pageContextMenu",
+       link: "pageContextMenu",
+       toolbar: "sendTabToolbar",
+@@ -2132,7 +2131,6 @@ var gSync = {
+       toolbar: "send-tab-toolbar-icon",
+       link: "send-tab-link-context-menu",
+       page: "send-tab-page-context-menu",
+-      tab: "send-tab-tab-context-menu",
+     }[contextMenuType];
+ 
+     let connectPhoneLabel, deviceMissingLabel;
+@@ -2235,7 +2233,6 @@ var gSync = {
+       toolbar: "send-tab-toolbar-icon",
+       link: "send-tab-link-context-menu",
+       page: "send-tab-page-context-menu",
+-      tab: "send-tab-tab-context-menu",
+     }[contextMenuType];
+ 
+     let signInLabel;
+@@ -2264,74 +2261,6 @@ var gSync = {
+     fragment.appendChild(signInMenuItem);
+   },
+ 
+-  // "Send Tab to Device" menu item
+-  updateTabContextMenu(aPopupMenu, aTargetTab) {
+-    // We may get here before initialisation. This situation
+-    // can lead to a empty label for 'Send To Device' Menu.
+-    this.init();
+-
+-    if (!this.FXA_ENABLED) {
+-      // These items are hidden in onFxaDisabled(). No need to do anything.
+-      return;
+-    }
+-    let hasASendableURI = false;
+-    for (let tab of aTargetTab.multiselected
+-      ? gBrowser.selectedTabs
+-      : [aTargetTab]) {
+-      if (BrowserUtils.getShareableURL(tab.linkedBrowser.currentURI)) {
+-        hasASendableURI = true;
+-        break;
+-      }
+-    }
+-    const enabled = !this.sendTabConfiguredAndLoading && hasASendableURI;
+-    const hideItems = this.shouldHideSendContextMenuItems(enabled);
+-
+-    let sendTabsToDevice = document.getElementById("context_sendTabToDevice");
+-    sendTabsToDevice.disabled = !enabled;
+-    let sendTabToDeviceSeparator = document.getElementById(
+-      "context_sendTabToDeviceSeparator"
+-    );
+-
+-    if (hideItems || !hasASendableURI) {
+-      sendTabsToDevice.hidden = true;
+-      sendTabToDeviceSeparator.hidden = true;
+-    } else {
+-      if (this.hasOnlyMobileSendTabTargets()) {
+-        sendTabsToDevice.setAttribute(
+-          "data-l10n-id",
+-          "tab-context-send-to-mobile"
+-        );
+-      } else {
+-        sendTabsToDevice.setAttribute(
+-          "data-l10n-id",
+-          "tab-context-send-to-device"
+-        );
+-      }
+-      let tabCount = aTargetTab.multiselected
+-        ? gBrowser.multiSelectedTabsCount
+-        : 1;
+-      sendTabsToDevice.setAttribute(
+-        "data-l10n-args",
+-        JSON.stringify({ tabCount })
+-      );
+-      sendTabsToDevice.hidden = false;
+-      sendTabToDeviceSeparator.hidden = false;
+-
+-      if (enabled) {
+-        const targets = this.getSendTabTargets();
+-        const exposureKey = "tab-context";
+-        if (targets.length && !this._sendTabExposureRecorded.has(exposureKey)) {
+-          this._recordSendTabTelemetry(
+-            "send_tab_exposed",
+-            targets.length,
+-            "tab"
+-          );
+-          this._sendTabExposureRecorded.add(exposureKey);
+-        }
+-      }
+-    }
+-  },
+-
+   // "Send Page to Device" and "Send Link to Device" menu items
+   updateContentContextMenu(contextMenu) {
+     if (!this.FXA_ENABLED) {
+diff --git a/browser/base/content/main-popupset.inc.xhtml b/browser/base/content/main-popupset.inc.xhtml
+index 73c04107f7..fc4d353629 100644
+--- a/browser/base/content/main-popupset.inc.xhtml
++++ b/browser/base/content/main-popupset.inc.xhtml
+@@ -5,137 +5,6 @@
+ <popupset id="mainPopupSet">
+   <script src="chrome://browser/content/main-popupset.js" />
+ 
+-  <menupopup id="tabContextMenu">
+-    <menuitem id="context_openANewTab" data-lazy-l10n-id="tab-context-new-tab-open"/>
+-    <menuitem id="context_moveTabToNewGroup"
+-      data-lazy-l10n-id="tab-context-move-tab-to-new-group"
+-      data-l10n-args='{"tabCount": 1}'
+-      hidden="true"/>
+-    <menuitem id="context_moveSplitViewToNewGroup"
+-      data-lazy-l10n-id="tab-context-move-split-view-to-new-group"
+-      data-l10n-args='{"splitViewCount": 1}'
+-      hidden="true"/>
+-    <menu id="context_moveTabToGroup"
+-      hidden="true">
+-      <menupopup id="context_moveTabToGroupPopupMenu">
+-        <menuitem id="context_moveTabToGroupNewGroup"
+-                  data-lazy-l10n-id="tab-context-new-group"/>
+-        <menuseparator id="open-tab-groups-separator-upper" />
+-        <menuseparator id="open-tab-groups-separator-lower" />
+-
+-        <menu id="context_moveTabToSavedGroup"
+-          data-lazy-l10n-id="tab-context-move-tab-to-group-saved-groups">
+-          <menupopup id="context_moveTabToSavedGroupPopupMenu">
+-          </menupopup>
+-        </menu>
+-      </menupopup>
+-    </menu>
+-    <menuitem id="context_ungroupTab"
+-      data-lazy-l10n-id="tab-context-ungroup-tab"
+-      data-l10n-args='{"groupCount": 1}'
+-      hidden="true"/>
+-     <menuitem id="context_ungroupSplitView"
+-      data-lazy-l10n-id="tab-context-ungroup-tab"
+-      data-l10n-args='{"groupCount": 1}'
+-      hidden="true"/>
+-    <menuitem id="context_moveTabToSplitView"
+-      hidden="true"/>
+-    <menuitem id="context_separateSplitView"
+-      data-lazy-l10n-id="tab-context-separate-split-view"
+-      hidden="true"/>
+-    <menuitem id="context_reverseSplitView"
+-      data-lazy-l10n-id="tab-context-reverse-split-view"
+-      hidden="true"/>
+-    <menuseparator/>
+-    <menuitem id="context_reloadTab" data-lazy-l10n-id="reload-tab"/>
+-    <menuitem id="context_reloadSelectedTabs" data-lazy-l10n-id="reload-tabs" hidden="true"/>
+-    <menuitem id="context_playTab" data-lazy-l10n-id="tab-context-play-tab" hidden="true"/>
+-    <menuitem id="context_playSelectedTabs" data-lazy-l10n-id="tab-context-play-tabs" hidden="true"/>
+-    <menuitem id="context_toggleMuteTab" />
+-    <menuitem id="context_toggleMuteSelectedTabs" hidden="true"/>
+-    <menuitem id="context_pinTab" data-lazy-l10n-id="pin-tab"/>
+-    <menuitem id="context_unpinTab" data-lazy-l10n-id="unpin-tab" hidden="true"/>
+-    <menuitem id="context_pinSelectedTabs" data-lazy-l10n-id="pin-selected-tabs" hidden="true"/>
+-    <menuitem id="context_unpinSelectedTabs" data-lazy-l10n-id="unpin-selected-tabs" hidden="true"/>
+-    <menuitem id="context_unloadTab"
+-              data-lazy-l10n-id="tab-context-unload-n-tabs"
+-              data-l10n-args='{"tabCount": 1}'/>
+-    <menuitem id="context_duplicateTab" data-lazy-l10n-id="duplicate-tab"/>
+-    <menuitem id="context_duplicateTabs" data-lazy-l10n-id="duplicate-tabs"/>
+-    <menuseparator/>
+-    <menuitem id="context_bookmarkSelectedTabs"
+-              hidden="true"
+-              data-lazy-l10n-id="bookmark-selected-tabs"/>
+-    <menuitem id="context_bookmarkTab"
+-              data-lazy-l10n-id="tab-context-bookmark-tab"/>
+-    <menu id="context_moveTabOptions"
+-          data-lazy-l10n-id="tab-context-move-tabs"
+-          data-l10n-args='{"tabCount": 1}'>
+-      <menupopup id="moveTabOptionsMenu">
+-        <menuitem id="context_moveToStart"
+-                  data-lazy-l10n-id="move-to-start"
+-                  tbattr="tabbrowser-multiple-visible"/>
+-        <menuitem id="context_moveToEnd"
+-                  data-lazy-l10n-id="move-to-end"
+-                  tbattr="tabbrowser-multiple-visible"/>
+-        <menuitem id="context_openTabInWindow" data-lazy-l10n-id="move-to-new-window"
+-                  tbattr="tabbrowser-multiple-visible"/>
+-      </menupopup>
+-    </menu>
+-    <menu id="context_reopenInContainer"
+-          data-lazy-l10n-id="tab-context-open-in-new-container-tab"
+-          hidden="true">
+-      <menupopup id="context_reopenInContainerPopupMenu"/>
+-    </menu>
+-    <menuitem id="context_selectAllTabs" data-lazy-l10n-id="select-all-tabs"/>
+-    <menuseparator/>
+-    <menu id="context_sendTabToDevice"
+-          class="sync-ui-item"
+-          data-lazy-l10n-id="tab-context-send-to-device"
+-          data-l10n-args='{"tabCount": 1}'>
+-      <menupopup id="context_sendTabToDevicePopupMenu" class="sync-ui-item"/>
+-    </menu>
+-    <menuseparator id="context_sendTabToDeviceSeparator" class="sync-ui-item"/>
+-    <menuitem id="context_closeTab"
+-              data-lazy-l10n-id="tab-context-close-n-tabs"
+-              data-l10n-args='{"tabCount": 1}'/>
+-    <menuitem id="context_closeDuplicateTabs"
+-              data-lazy-l10n-id="tab-context-close-duplicate-tabs"/>
+-    <menu id="context_closeTabOptions"
+-          data-lazy-l10n-id="tab-context-close-multiple-tabs">
+-      <menupopup id="closeTabOptions">
+-        <menuitem id="context_closeTabsToTheStart" data-lazy-l10n-id="close-tabs-to-the-start"/>
+-        <menuitem id="context_closeTabsToTheEnd" data-lazy-l10n-id="close-tabs-to-the-end"/>
+-        <menuitem id="context_closeOtherTabs" data-lazy-l10n-id="close-other-tabs"/>
+-      </menupopup>
+-    </menu>
+-    <menuitem id="context_undoCloseTab"
+-              data-lazy-l10n-id="tab-context-reopen-closed-tabs"
+-              data-l10n-args='{"tabCount": 1}'
+-              command="History:UndoCloseTab"/>
+-    <menuseparator contexttype="fullscreen"/>
+-    <menuitem id="context_fullscreenAutohide"
+-              class="fullscreen-context-autohide"
+-              contexttype="fullscreen"
+-              type="checkbox"
+-              data-lazy-l10n-id="full-screen-autohide"/>
+-    <menuitem id="context_fullscreenExit"
+-              contexttype="fullscreen"
+-              data-lazy-l10n-id="full-screen-exit"/>
+-  </menupopup>
+-
+-  <menupopup id="open-tab-group-context-menu">
+-    <menuitem id="open-tab-group-context-menu_moveToThisWindow" data-l10n-id="tab-group-context-move-to-this-window"/>
+-    <menuitem id="open-tab-group-context-menu_moveToNewWindow" data-l10n-id="tab-group-context-move-to-new-window"/>
+-    <menuitem id="open-tab-group-context-menu_delete" data-l10n-id="tab-group-context-delete"/>
+-  </menupopup>
+-
+-  <menupopup id="saved-tab-group-context-menu">
+-    <menuitem id="saved-tab-group-context-menu_openInThisWindow" data-l10n-id="tab-group-context-open-saved-group-in-this-window"/>
+-    <menuitem id="saved-tab-group-context-menu_openInNewWindow" data-l10n-id="tab-group-context-open-saved-group-in-new-window"/>
+-    <menuitem id="saved-tab-group-context-menu_delete" data-l10n-id="tab-group-context-delete"/>
+-  </menupopup>
+-
+   <!-- This node can be cloned by SetClickAndHoldHandlers. -->
+   <menupopup id="backForwardMenu"/>
+   <tooltip id="aHTMLTooltip" page="true"/>
+diff --git a/browser/base/content/main-popupset.js b/browser/base/content/main-popupset.js
+index 5b33ca9f3a..43eece8cb6 100644
+--- a/browser/base/content/main-popupset.js
++++ b/browser/base/content/main-popupset.js
+@@ -5,199 +5,10 @@
+ document.addEventListener(
+   "DOMContentLoaded",
+   () => {
+-    const lazy = {};
+-    ChromeUtils.defineESModuleGetters(lazy, {
+-      TabMetrics: "moz-src:///browser/components/tabbrowser/TabMetrics.sys.mjs",
+-    });
+     let mainPopupSet = document.getElementById("mainPopupSet");
+     // eslint-disable-next-line complexity
+     mainPopupSet.addEventListener("command", event => {
+       switch (event.target.id) {
+-        // == tabContextMenu ==
+-        case "context_openANewTab":
+-          // The tab context menu can be invoked on a window that isn't the
+-          // OS-level frontmost window (most reproducibly on macOS in a
+-          // multi-monitor setup). Raise the window so the new tab's
+-          // focusUrlBar request can actually land OS keyboard focus on the
+-          // address bar. Bug 2039674 tracks routing this through
+-          // URILoadingHelper instead.
+-          window.focus();
+-          gBrowser.addAdjacentNewTab(TabContextMenu.contextTab);
+-          break;
+-        case "context_moveTabToNewGroup":
+-          TabContextMenu.moveTabsToNewGroup();
+-          break;
+-        case "context_ungroupTab":
+-        case "context_ungroupSplitView":
+-          TabContextMenu.ungroupTabsAndSplitViews();
+-          break;
+-        case "context_moveSplitViewToNewGroup":
+-          TabContextMenu.moveSplitViewToNewGroup();
+-          break;
+-        case "context_moveTabToSplitView":
+-          TabContextMenu.moveTabsToSplitView();
+-          break;
+-        case "context_separateSplitView":
+-          TabContextMenu.unsplitTabs();
+-          break;
+-        case "context_reverseSplitView":
+-          TabContextMenu.reverseSplitView();
+-          break;
+-        case "context_reloadTab":
+-          gBrowser.reloadTab(TabContextMenu.contextTab);
+-          break;
+-        case "context_reloadSelectedTabs":
+-          gBrowser.reloadMultiSelectedTabs();
+-          break;
+-        case "context_playTab":
+-          TabContextMenu.contextTab.resumeDelayedMedia();
+-          break;
+-        case "context_playSelectedTabs":
+-          gBrowser.resumeDelayedMediaOnMultiSelectedTabs(
+-            TabContextMenu.contextTab
+-          );
+-          break;
+-        case "context_toggleMuteTab":
+-          TabContextMenu.contextTab.toggleMuteAudio();
+-          break;
+-        case "context_toggleMuteSelectedTabs":
+-          gBrowser.toggleMuteAudioOnMultiSelectedTabs(
+-            TabContextMenu.contextTab
+-          );
+-          break;
+-        case "context_pinTab":
+-          gBrowser.pinTab(TabContextMenu.contextTab, {
+-            telemetrySource: lazy.TabMetrics.METRIC_SOURCE.TAB_MENU,
+-          });
+-          break;
+-        case "context_unpinTab":
+-          gBrowser.unpinTab(TabContextMenu.contextTab);
+-          break;
+-        case "context_pinSelectedTabs":
+-          gBrowser.pinMultiSelectedTabs();
+-          break;
+-        case "context_unpinSelectedTabs":
+-          gBrowser.unpinMultiSelectedTabs();
+-          break;
+-        case "context_duplicateTab":
+-          duplicateTabIn(TabContextMenu.contextTab, "tab");
+-          break;
+-        case "context_duplicateTabs":
+-          TabContextMenu.duplicateSelectedTabs();
+-          break;
+-        case "context_bookmarkSelectedTabs":
+-          PlacesCommandHook.bookmarkTabs(gBrowser.selectedTabs);
+-          break;
+-        case "context_bookmarkTab":
+-          PlacesCommandHook.bookmarkTabs([TabContextMenu.contextTab]);
+-          break;
+-        case "context_moveToStart":
+-          gBrowser.moveTabsToStart(TabContextMenu.contextTab);
+-          break;
+-        case "context_moveToEnd":
+-          gBrowser.moveTabsToEnd(TabContextMenu.contextTab);
+-          break;
+-        case "context_openTabInWindow":
+-          gBrowser.replaceTabsWithWindow(TabContextMenu.contextTab);
+-          break;
+-        case "context_selectAllTabs":
+-          gBrowser.selectAllTabs();
+-          break;
+-        case "context_closeTab":
+-          TabContextMenu.closeContextTabs();
+-          break;
+-        case "context_closeDuplicateTabs":
+-          gBrowser.removeDuplicateTabs(
+-            TabContextMenu.contextTab,
+-            lazy.TabMetrics.userTriggeredContext()
+-          );
+-          break;
+-        case "context_closeTabsToTheStart":
+-          gBrowser.removeTabsToTheStartFrom(
+-            TabContextMenu.contextTab,
+-            lazy.TabMetrics.userTriggeredContext()
+-          );
+-          break;
+-        case "context_closeTabsToTheEnd":
+-          gBrowser.removeTabsToTheEndFrom(
+-            TabContextMenu.contextTab,
+-            lazy.TabMetrics.userTriggeredContext()
+-          );
+-          break;
+-        case "context_closeOtherTabs":
+-          gBrowser.removeAllTabsBut(
+-            TabContextMenu.contextTab,
+-            lazy.TabMetrics.userTriggeredContext()
+-          );
+-          break;
+-        case "context_unloadTab":
+-          TabContextMenu.explicitUnloadTabs();
+-          break;
+-        case "context_fullscreenAutohide":
+-          FullScreen.setAutohide();
+-          break;
+-        case "context_fullscreenExit":
+-          BrowserCommands.fullScreen();
+-          break;
+-
+-        // == open-tab-group-context-menu ==
+-        case "open-tab-group-context-menu_moveToNewWindow":
+-          {
+-            let { tabGroupId } = event.target.parentElement.triggerNode.dataset;
+-            let tabGroup = gBrowser.getTabGroupById(tabGroupId);
+-            tabGroup.documentGlobal.gBrowser.replaceGroupWithWindow(tabGroup);
+-          }
+-          break;
+-        case "open-tab-group-context-menu_moveToThisWindow":
+-          {
+-            let { tabGroupId } = event.target.parentElement.triggerNode.dataset;
+-            let otherTabGroup = gBrowser.getTabGroupById(tabGroupId);
+-            let adoptedTabGroup = gBrowser.adoptTabGroup(otherTabGroup, {
+-              tabIndex: gBrowser.tabs.length,
+-            });
+-            adoptedTabGroup.select();
+-          }
+-          break;
+-        case "open-tab-group-context-menu_delete":
+-          {
+-            let { tabGroupId } = event.target.parentElement.triggerNode.dataset;
+-            let tabGroup = gBrowser.getTabGroupById(tabGroupId);
+-            // Tabs need to be removed by their owning `Tabbrowser` or else
+-            // there are errors.
+-            tabGroup.documentGlobal.gBrowser.removeTabGroup(
+-              tabGroup,
+-              lazy.TabMetrics.userTriggeredContext(
+-                lazy.TabMetrics.METRIC_SOURCE.TAB_OVERFLOW_MENU
+-              )
+-            );
+-          }
+-          break;
+-
+-        // == saved-tab-group-context-menu ==
+-        case "saved-tab-group-context-menu_openInThisWindow":
+-          {
+-            let { tabGroupId } = event.target.parentElement.triggerNode.dataset;
+-            SessionStore.openSavedTabGroup(tabGroupId, window, {
+-              source: lazy.TabMetrics.METRIC_SOURCE.TAB_OVERFLOW_MENU,
+-            });
+-          }
+-          break;
+-        case "saved-tab-group-context-menu_openInNewWindow":
+-          {
+-            // TODO Bug 1940112: "Open Group in New Window" should directly restore saved tab groups into a new window
+-            let { tabGroupId } = event.target.parentElement.triggerNode.dataset;
+-            let tabGroup = SessionStore.openSavedTabGroup(tabGroupId, window, {
+-              source: lazy.TabMetrics.METRIC_SOURCE.TAB_OVERFLOW_MENU,
+-            });
+-            gBrowser.replaceGroupWithWindow(tabGroup);
+-          }
+-          break;
+-        case "saved-tab-group-context-menu_delete":
+-          {
+-            let { tabGroupId } = event.target.parentElement.triggerNode.dataset;
+-            SessionStore.forgetSavedTabGroup(tabGroupId);
+-          }
+-          break;
+         // == editBookmarkPanel ==
+         case "editBookmarkPanelDoneButton":
+           StarUI.panel.hidePopup();
+@@ -358,32 +169,6 @@ document.addEventListener(
+         PlacesUIUtils.createContainerTabMenu(event)
+       );
+ 
+-    document
+-      .getElementById("context_reopenInContainerPopupMenu")
+-      .addEventListener("command", event => {
+-        // Handle commands on the descendant <menuitem>s with different containers.
+-        TabContextMenu.reopenInContainer(event);
+-      });
+-
+-    document
+-      .getElementById("context_moveTabToGroupPopupMenu")
+-      .addEventListener("command", event => {
+-        if (event.target.id == "context_moveTabToGroupNewGroup") {
+-          TabContextMenu.moveTabsToNewGroup();
+-          return;
+-        }
+-
+-        const tabGroupId = event.target.getAttribute("tab-group-id");
+-        const group = gBrowser.getTabGroupById(tabGroupId);
+-        if (group) {
+-          TabContextMenu.moveTabsToGroup(group);
+-        }
+-
+-        if (SessionStore.getSavedTabGroup(tabGroupId)) {
+-          TabContextMenu.addTabsToSavedGroup(tabGroupId);
+-        }
+-      });
+-
+     document
+       .getElementById("backForwardMenu")
+       .addEventListener("command", event => {
+@@ -408,20 +193,6 @@ document.addEventListener(
+ 
+     mainPopupSet.addEventListener("popupshowing", event => {
+       switch (event.target.id) {
+-        case "context_sendTabToDevicePopupMenu":
+-          gSync.populateSendTabToDevicesMenu(
+-            event.target,
+-            TabContextMenu.contextTab.linkedBrowser.currentURI,
+-            TabContextMenu.contextTab.linkedBrowser.contentTitle,
+-            {
+-              multiselected: TabContextMenu.contextTab.multiselected,
+-              contextMenuType: "tab",
+-            }
+-          );
+-          break;
+-        case "context_reopenInContainerPopupMenu":
+-          TabContextMenu.createReopenInContainerMenu(event);
+-          break;
+         case "backForwardMenu":
+           FillHistoryMenu(event);
+           break;
+@@ -467,40 +238,6 @@ document.addEventListener(
+       }
+     });
+ 
+-    document
+-      .getElementById("tabContextMenu")
+-      .addEventListener("popupshowing", event => {
+-        if (event.target.id == "tabContextMenu") {
+-          TabContextMenu.updateContextMenu(event.target);
+-        }
+-      });
+-
+-    // Enable/disable some `open-tab-group-context-menu` options based on the
+-    // specific tab group context.
+-    document
+-      .getElementById("open-tab-group-context-menu")
+-      .addEventListener("popupshowing", event => {
+-        if (event.target.id == "open-tab-group-context-menu") {
+-          // Disable "Move Group to This Window" menu option for tab groups
+-          // that are open in the current window.
+-          let { tabGroupId } = event.target.triggerNode.dataset;
+-          let tabGroup = gBrowser.getTabGroupById(tabGroupId);
+-          let tabGroupIsInThisWindow = tabGroup.ownerDocument == document;
+-          event.target.querySelector(
+-            "#open-tab-group-context-menu_moveToThisWindow"
+-          ).disabled = tabGroupIsInThisWindow;
+-
+-          // Disable "Move Group to New Window" menu option for tab groups
+-          // that are the only things in their respective window.
+-          let groupAloneInWindow =
+-            tabGroup.tabs.length ==
+-            tabGroup.documentGlobal.gBrowser.openTabs.length;
+-          event.target.querySelector(
+-            "#open-tab-group-context-menu_moveToNewWindow"
+-          ).disabled = groupAloneInWindow;
+-        }
+-      });
+-
+     mainPopupSet.addEventListener("popupshown", event => {
+       switch (event.target.id) {
+         case "sharing-tabs-warning-panel":
+@@ -518,10 +255,6 @@ document.addEventListener(
+         case "bhTooltip":
+           event.target.removeAttribute("position");
+           break;
+-        case "tabContextMenu":
+-          // Reset Send Tab exposure tracking when tab context menu closes
+-          gSync._resetSendTabExposureTracking();
+-          break;
+       }
+     });
+ 
+diff --git a/browser/base/content/test/contextMenu/browser.toml b/browser/base/content/test/contextMenu/browser.toml
+index 77870b7920..2b96ff5e8d 100644
+--- a/browser/base/content/test/contextMenu/browser.toml
++++ b/browser/base/content/test/contextMenu/browser.toml
+@@ -1,6 +1,5 @@
+ [DEFAULT]
+ support-files = [
+-  "head.js",
+   "subtst_contextmenu_webext.html",
+   "test_contextmenu_links.html",
+   "subtst_contextmenu.html",
+@@ -99,27 +98,6 @@ skip-if = [
+   "os == 'linux' && os_version == '24.04' && arch == 'x86_64' && display == 'x11' && socketprocess_networking",
+ ]
+ 
+-["browser_contextmenu_share_linux.js"]
+-support-files = ["browser_contextmenu_shareurl.html"]
+-run-if = [
+-  "os == 'linux' && os_version == '22.04' && arch == 'x86_64' && display == 'wayland'",
+-  "os == 'linux' && os_version == '24.04' && arch == 'x86_64' && display == 'x11'",
+-]
+-
+-["browser_contextmenu_share_macosx.js"]
+-https_first_disabled = true
+-support-files = ["browser_contextmenu_shareurl.html"]
+-run-if = [
+-  "os == 'mac'",
+-]
+-
+-["browser_contextmenu_share_win.js"]
+-https_first_disabled = true
+-support-files = ["browser_contextmenu_shareurl.html"]
+-run-if = [
+-  "os == 'win'",
+-]
+-
+ ["browser_contextmenu_spellcheck.js"]
+ https_first_disabled = true
+ skip-if = [
+diff --git a/browser/base/content/test/permissions/browser_temporary_permissions_navigation.js b/browser/base/content/test/permissions/browser_temporary_permissions_navigation.js
+index 8471e92982..b4f5ce9cc3 100644
+--- a/browser/base/content/test/permissions/browser_temporary_permissions_navigation.js
++++ b/browser/base/content/test/permissions/browser_temporary_permissions_navigation.js
+@@ -3,200 +3,6 @@
+ 
+ "use strict";
+ 
+-// Test that temporary permissions are removed on user initiated reload only.
+-add_task(async function testTempPermissionOnReload() {
+-  let origin = "https://example.com/";
+-  let principal =
+-    Services.scriptSecurityManager.createContentPrincipalFromOrigin(origin);
+-  let id = "geo";
+-
+-  await BrowserTestUtils.withNewTab(origin, async function (browser) {
+-    SitePermissions.setForPrincipal(
+-      principal,
+-      id,
+-      SitePermissions.BLOCK,
+-      SitePermissions.SCOPE_TEMPORARY,
+-      browser
+-    );
+-
+-    let reloaded = BrowserTestUtils.browserLoaded(browser, false, origin);
+-
+-    Assert.deepEqual(SitePermissions.getForPrincipal(principal, id, browser), {
+-      state: SitePermissions.BLOCK,
+-      scope: SitePermissions.SCOPE_TEMPORARY,
+-    });
+-
+-    // Reload through the page (should not remove the temp permission).
+-    await SpecialPowers.spawn(browser, [], () =>
+-      content.document.location.reload()
+-    );
+-
+-    await reloaded;
+-
+-    Assert.deepEqual(SitePermissions.getForPrincipal(principal, id, browser), {
+-      state: SitePermissions.BLOCK,
+-      scope: SitePermissions.SCOPE_TEMPORARY,
+-    });
+-
+-    reloaded = BrowserTestUtils.browserLoaded(browser, false, origin);
+-
+-    // Reload as a user (should remove the temp permission).
+-    BrowserCommands.reload();
+-
+-    await reloaded;
+-
+-    Assert.deepEqual(SitePermissions.getForPrincipal(principal, id, browser), {
+-      state: SitePermissions.UNKNOWN,
+-      scope: SitePermissions.SCOPE_PERSISTENT,
+-    });
+-
+-    // Set the permission again.
+-    SitePermissions.setForPrincipal(
+-      principal,
+-      id,
+-      SitePermissions.BLOCK,
+-      SitePermissions.SCOPE_TEMPORARY,
+-      browser
+-    );
+-
+-    // Open the tab context menu.
+-    let contextMenu = document.getElementById("tabContextMenu");
+-    // The TabContextMenu initializes its strings only on a focus or mouseover event.
+-    // Calls focus event on the TabContextMenu early in the test.
+-    gBrowser.selectedTab.focus();
+-    let popupShownPromise = BrowserTestUtils.waitForEvent(
+-      contextMenu,
+-      "popupshown"
+-    );
+-    EventUtils.synthesizeMouseAtCenter(gBrowser.selectedTab, {
+-      type: "contextmenu",
+-      button: 2,
+-    });
+-    await popupShownPromise;
+-
+-    let reloadMenuItem = document.getElementById("context_reloadTab");
+-
+-    reloaded = BrowserTestUtils.browserLoaded(browser, false, origin);
+-
+-    // Reload as a user through the context menu (should remove the temp permission).
+-    contextMenu.activateItem(reloadMenuItem);
+-
+-    await reloaded;
+-
+-    Assert.deepEqual(SitePermissions.getForPrincipal(principal, id, browser), {
+-      state: SitePermissions.UNKNOWN,
+-      scope: SitePermissions.SCOPE_PERSISTENT,
+-    });
+-
+-    // Set the permission again.
+-    SitePermissions.setForPrincipal(
+-      principal,
+-      id,
+-      SitePermissions.BLOCK,
+-      SitePermissions.SCOPE_TEMPORARY,
+-      browser
+-    );
+-
+-    // Reload as user via return key in urlbar (should remove the temp permission)
+-    let urlBarInput = gURLBar.inputField;
+-    EventUtils.synthesizeMouseAtCenter(urlBarInput, {});
+-
+-    reloaded = BrowserTestUtils.browserLoaded(browser, false, origin);
+-
+-    EventUtils.synthesizeAndWaitKey("VK_RETURN", {});
+-
+-    await reloaded;
+-
+-    Assert.deepEqual(SitePermissions.getForPrincipal(principal, id, browser), {
+-      state: SitePermissions.UNKNOWN,
+-      scope: SitePermissions.SCOPE_PERSISTENT,
+-    });
+-
+-    SitePermissions.removeFromPrincipal(principal, id, browser);
+-  });
+-});
+-
+-// Test that temporary permissions are not removed when reloading all tabs.
+-add_task(async function testTempPermissionOnReloadAllTabs() {
+-  let origin = "https://example.com/";
+-  let principal =
+-    Services.scriptSecurityManager.createContentPrincipalFromOrigin(origin);
+-  let id = "geo";
+-
+-  await BrowserTestUtils.withNewTab(origin, async function (browser) {
+-    SitePermissions.setForPrincipal(
+-      principal,
+-      id,
+-      SitePermissions.BLOCK,
+-      SitePermissions.SCOPE_TEMPORARY,
+-      browser
+-    );
+-
+-    // Select all tabs before opening the context menu.
+-    let visibleTabs = gBrowser.visibleTabs;
+-    gBrowser.selectAllTabs();
+-    info(`Selected ${visibleTabs.length} tabs`);
+-
+-    // Open the tab context menu.
+-    let contextMenu = document.getElementById("tabContextMenu");
+-    // The TabContextMenu initializes its strings only on a focus or mouseover event.
+-    // Calls focus event on the TabContextMenu early in the test.
+-    gBrowser.selectedTab.focus();
+-
+-    Assert.equal(
+-      contextMenu.state,
+-      "closed",
+-      "context menu is initially closed"
+-    );
+-
+-    let popupShownPromise = BrowserTestUtils.waitForPopupEvent(
+-      contextMenu,
+-      "shown"
+-    );
+-    let popupHiddenPromise = BrowserTestUtils.waitForPopupEvent(
+-      contextMenu,
+-      "hidden"
+-    );
+-    info("Opening tab context menu");
+-    EventUtils.synthesizeMouseAtCenter(gBrowser.selectedTab, {
+-      type: "contextmenu",
+-      button: 2,
+-    });
+-    await popupShownPromise;
+-    info("Context menu opened");
+-
+-    let reloadMenuItem = document.getElementById("context_reloadSelectedTabs");
+-    Assert.ok(
+-      BrowserTestUtils.isVisible(reloadMenuItem),
+-      "Reload selected tabs menu item should be visible"
+-    );
+-
+-    let reloaded = Promise.all(
+-      visibleTabs.map(tab =>
+-        BrowserTestUtils.browserLoaded(gBrowser.getBrowserForTab(tab), {
+-          wantLoad: () => true,
+-        })
+-      )
+-    );
+-    info("Triggering reload action");
+-    contextMenu.activateItem(reloadMenuItem);
+-
+-    info("Waiting for context menu to be hidden");
+-    await popupHiddenPromise;
+-    info("Context menu hidden");
+-
+-    await reloaded;
+-    info("Tabs reloaded");
+-
+-    Assert.deepEqual(SitePermissions.getForPrincipal(principal, id, browser), {
+-      state: SitePermissions.BLOCK,
+-      scope: SitePermissions.SCOPE_TEMPORARY,
+-    });
+-
+-    SitePermissions.removeFromPrincipal(principal, id, browser);
+-  });
+-});
+-
+ // Test that temporary permissions are persisted through navigation in a tab.
+ add_task(async function testTempPermissionOnNavigation() {
+   let origin = "https://example.com/";
+diff --git a/browser/base/content/test/sync/browser.toml b/browser/base/content/test/sync/browser.toml
+index b66bc676f1..8d101f8904 100644
+--- a/browser/base/content/test/sync/browser.toml
++++ b/browser/base/content/test/sync/browser.toml
+@@ -8,8 +8,6 @@ skip-if = [
+   "os == 'win' && os_version == '11.26200' && arch == 'x86_64' && opt", # Bug 1886299
+ ]
+ 
+-["browser_contextmenu_sendtab.js"]
+-
+ ["browser_fxa_badge.js"]
+ 
+ ["browser_fxa_web_channel.js"]
+diff --git a/browser/base/content/test/sync/browser_sendtab_telemetry.js b/browser/base/content/test/sync/browser_sendtab_telemetry.js
+index 1abffd09a6..c7da1b7e5e 100644
+--- a/browser/base/content/test/sync/browser_sendtab_telemetry.js
++++ b/browser/base/content/test/sync/browser_sendtab_telemetry.js
+@@ -202,54 +202,6 @@ add_task(async function test_sendtab_click_device() {
+   info("Send Tab click device event test passed!");
+ });
+ 
+-/**
+- * Test that telemetry is recorded for tab context menu.
+- */
+-add_task(async function test_sendtab_tab_context_menu() {
+-  const sandbox = setupSendTabMocks({ fxaDevices });
+-  await Services.fog.testFlushAllChildren();
+-  Services.fog.testResetFOG();
+-
+-  // Open a new tab
+-  let tab = await BrowserTestUtils.openNewForegroundTab(
+-    gBrowser,
+-    "about:blank"
+-  );
+-
+-  // Open tab context menu
+-  let contextMenu = document.getElementById("tabContextMenu");
+-  let popupShown = BrowserTestUtils.waitForEvent(contextMenu, "popupshown");
+-
+-  // Initialize TabContextMenu
+-  let evt = new Event("");
+-  tab.dispatchEvent(evt);
+-  gBrowser.selectedTab.focus();
+-  contextMenu.openPopup(tab, "end_after", 0, 0, true, false, evt);
+-
+-  await popupShown;
+-
+-  await Services.fog.testFlushAllChildren();
+-  let exposedEvents = Glean.tabContextMenu.sendTabExposed.testGetValue();
+-  Assert.ok(
+-    exposedEvents && exposedEvents.length,
+-    "send_tab_exposed event was recorded for tab context menu"
+-  );
+-  Assert.equal(
+-    exposedEvents[0].extra.device_count,
+-    "2",
+-    "Correct device count for tab context menu"
+-  );
+-
+-  // Close the context menu
+-  let popupHidden = BrowserTestUtils.waitForEvent(contextMenu, "popuphidden");
+-  contextMenu.hidePopup();
+-  await popupHidden;
+-
+-  BrowserTestUtils.removeTab(tab);
+-  sandbox.restore();
+-  info("Tab context menu telemetry test passed!");
+-});
+-
+ add_task(async function test_sendtab_exposed_app_menu() {
+   const sandbox = setupSendTabMocks({ fxaDevices });
+   await Services.fog.testFlushAllChildren();
+diff --git a/browser/components/contextualidentity/test/browser/browser.toml b/browser/components/contextualidentity/test/browser/browser.toml
+index f92fd2d59a..1dbfd16f0e 100644
+--- a/browser/components/contextualidentity/test/browser/browser.toml
++++ b/browser/components/contextualidentity/test/browser/browser.toml
+@@ -48,17 +48,8 @@ tags = "bleedover"
+ 
+ ["browser_newtabButton.js"]
+ 
+-["browser_originattrs_reopenin.js"]
+-https_first_disabled = true
+-
+ ["browser_relatedTab.js"]
+ 
+-["browser_reopenIn.js"]
+-https_first_disabled = true
+-skip-if = [
+-  "os == 'mac' && os_version == '15.30' && arch == 'aarch64'", # Bug 1783491
+-]
+-
+ ["browser_restore_getCookiesWithOriginAttributes.js"]
+ 
+ ["browser_saveLink.js"]
+@@ -73,12 +64,6 @@ support-files = [
+ 
+ ["browser_tab_color_update.js"]
+ 
+-["browser_telemetry.js"]
+-https_first_disabled = true
+-skip-if = [
+-  "os == 'mac' && os_version == '15.30' && arch == 'aarch64'", # Bug 1783491
+-]
+-
+ ["browser_urlbarContainerMenu.js"]
+ 
+ ["browser_usercontext.js"]
+diff --git a/browser/components/contextualidentity/test/browser/head.js b/browser/components/contextualidentity/test/browser/head.js
+index fc37eb3721..c92d3f3287 100644
+--- a/browser/components/contextualidentity/test/browser/head.js
++++ b/browser/components/contextualidentity/test/browser/head.js
+@@ -1,48 +1,3 @@
+-async function openTabMenuFor(tab) {
+-  let tabMenu = tab.ownerDocument.getElementById("tabContextMenu");
+-
+-  let tabMenuShown = BrowserTestUtils.waitForEvent(tabMenu, "popupshown");
+-  EventUtils.synthesizeMouseAtCenter(
+-    tab,
+-    { type: "contextmenu" },
+-    tab.documentGlobal
+-  );
+-  await tabMenuShown;
+-
+-  return tabMenu;
+-}
+-
+-async function openReopenMenuForTab(tab) {
+-  await openTabMenuFor(tab);
+-
+-  let reopenItem = tab.ownerDocument.getElementById(
+-    "context_reopenInContainer"
+-  );
+-  ok(!reopenItem.hidden, "Reopen in Container item should be shown");
+-
+-  const menuPopup = reopenItem.menupopup;
+-  const menuPopupPromise = BrowserTestUtils.waitForEvent(
+-    menuPopup,
+-    "popupshown"
+-  );
+-  info(`About to open a popup`);
+-  reopenItem.openMenu(true);
+-  info(`Waiting for the menu popup promise`);
+-  await menuPopupPromise;
+-  info(`Awaited menu popup promise`);
+-  return menuPopup;
+-}
+-
+-function openTabInContainer(gBrowser, url, reopenMenu, id) {
+-  let tabPromise = BrowserTestUtils.waitForNewTab(gBrowser, url, true);
+-  let menuitem = reopenMenu.querySelector(
+-    `menuitem[data-usercontextid="${id}"]`
+-  );
+-  info(`about to activate item`);
+-  reopenMenu.activateItem(menuitem);
+-  return tabPromise;
+-}
+-
+ function loadTestSubscript(filePath) {
+   Services.scriptloader.loadSubScript(new URL(filePath, gTestPath).href, this);
+ }
+diff --git a/browser/components/extensions/parent/ext-menus.js b/browser/components/extensions/parent/ext-menus.js
+index 80ad9dde8e..aa57f3781d 100644
+--- a/browser/components/extensions/parent/ext-menus.js
++++ b/browser/components/extensions/parent/ext-menus.js
+@@ -1034,7 +1034,6 @@ const menuTracker = {
+   menuIds: [
+     "placesContext",
+     "menu_ToolsPopup",
+-    "tabContextMenu",
+     "sidebar-bookmarks-context-menu",
+   ],
+ 
+@@ -1183,11 +1182,6 @@ const menuTracker = {
+       const pageUrl = tab.linkedBrowser.currentURI.spec;
+       gMenuBuilder.build({ menu, tab, pageUrl, inToolsMenu: true });
+     }
+-    if (menu.id === "tabContextMenu") {
+-      const tab = menu.documentGlobal.TabContextMenu.contextTab;
+-      const pageUrl = tab.linkedBrowser.currentURI.spec;
+-      gMenuBuilder.build({ menu, tab, pageUrl, onTab: true });
+-    }
+   },
+ 
+   onBookmarksContextMenu(event) {
+diff --git a/browser/components/extensions/test/browser/browser-menus.toml b/browser/components/extensions/test/browser/browser-menus.toml
+index 2ab16f2c7e..3c39e17565 100644
+--- a/browser/components/extensions/test/browser/browser-menus.toml
++++ b/browser/components/extensions/test/browser/browser-menus.toml
+@@ -54,8 +54,6 @@ https_first_disabled = true
+ 
+ ["browser_ext_menus_accesskey.js"]
+ 
+-["browser_ext_menus_activeTab.js"]
+-
+ ["browser_ext_menus_capture_secondary_click.js"]
+ 
+ ["browser_ext_menus_errors.js"]
+diff --git a/browser/components/extensions/test/browser/browser_ext_menus.js b/browser/components/extensions/test/browser/browser_ext_menus.js
+index 1f410a5e7a..e69a0a7e11 100644
+--- a/browser/components/extensions/test/browser/browser_ext_menus.js
++++ b/browser/components/extensions/test/browser/browser_ext_menus.js
+@@ -198,110 +198,6 @@ add_task(async function test_bookmarkContextMenu() {
+   await toggleBookmarksToolbar(false);
+ });
+ 
+-add_task(async function test_tabContextMenu() {
+-  const first = ExtensionTestUtils.loadExtension({
+-    manifest: {
+-      permissions: ["menus"],
+-    },
+-    async background() {
+-      browser.menus.create({
+-        id: "alpha-beta-parent",
+-        title: "alpha-beta parent",
+-        contexts: ["tab"],
+-      });
+-
+-      browser.menus.create({ parentId: "alpha-beta-parent", title: "alpha" });
+-      browser.menus.create({ parentId: "alpha-beta-parent", title: "beta" });
+-
+-      browser.menus.create({ title: "dummy", contexts: ["page"] });
+-
+-      browser.menus.onClicked.addListener((info, tab) => {
+-        browser.test.sendMessage("click", { info, tab });
+-      });
+-
+-      const [tab] = await browser.tabs.query({ active: true });
+-      browser.test.sendMessage("ready", tab.id);
+-    },
+-  });
+-
+-  const second = ExtensionTestUtils.loadExtension({
+-    manifest: {
+-      permissions: ["menus"],
+-    },
+-    background() {
+-      browser.menus.create({
+-        title: "invisible",
+-        contexts: ["tab"],
+-        documentUrlPatterns: ["http://does/not/match"],
+-      });
+-      browser.menus.create(
+-        {
+-          title: "gamma",
+-          contexts: ["tab"],
+-          documentUrlPatterns: ["http://example.com/"],
+-        },
+-        () => {
+-          browser.test.sendMessage("ready");
+-        }
+-      );
+-    },
+-  });
+-
+-  const tab = await BrowserTestUtils.openNewForegroundTab(
+-    gBrowser,
+-    "http://example.com/"
+-  );
+-  await first.startup();
+-  await second.startup();
+-
+-  const tabId = await first.awaitMessage("ready");
+-  await second.awaitMessage("ready");
+-
+-  const menu = await openTabContextMenu();
+-  const [separator, submenu, gamma] = Array.from(menu.children).slice(-3);
+-  is(
+-    separator.tagName,
+-    "menuseparator",
+-    "Separator before first extension item"
+-  );
+-
+-  is(submenu.tagName, "menu", "Correct submenu type");
+-  is(submenu.label, "alpha-beta parent", "Correct submenu title");
+-
+-  isnot(
+-    gamma.label,
+-    "dummy",
+-    "`page` context menu item should not appear here"
+-  );
+-
+-  is(gamma.tagName, "menuitem", "Third menu item type is correct");
+-  is(gamma.label, "gamma", "Third menu item label is correct");
+-
+-  const popup = await openSubmenu(submenu);
+-  is(popup, submenu.menupopup, "Correct submenu opened");
+-  is(popup.children.length, 2, "Correct number of submenu items");
+-
+-  const [alpha, beta] = popup.children;
+-  is(alpha.tagName, "menuitem", "First menu item type is correct");
+-  is(alpha.label, "alpha", "First menu item label is correct");
+-  is(beta.tagName, "menuitem", "Second menu item type is correct");
+-  is(beta.label, "beta", "Second menu item label is correct");
+-
+-  await closeTabContextMenu(beta);
+-  const click = await first.awaitMessage("click");
+-  is(
+-    click.info.pageUrl,
+-    "http://example.com/",
+-    "Click info pageUrl is correct"
+-  );
+-  is(click.tab.id, tabId, "Click event tab ID is correct");
+-  is(click.info.frameId, undefined, "no frameId on chrome");
+-
+-  BrowserTestUtils.removeTab(tab);
+-  await first.unload();
+-  await second.unload();
+-});
+-
+ add_task(async function test_onclick_frameid() {
+   const manifest = {
+     permissions: ["menus"],
+diff --git a/browser/components/extensions/test/browser/browser_ext_menus_events.js b/browser/components/extensions/test/browser/browser_ext_menus_events.js
+index 54ac4baa7e..1ba8ee4bd3 100644
+--- a/browser/components/extensions/test/browser/browser_ext_menus_events.js
++++ b/browser/components/extensions/test/browser/browser_ext_menus_events.js
+@@ -491,104 +491,6 @@ add_task(async function test_show_hide_browserAction_popup_v3() {
+   });
+ });
+ 
+-// Common code used by test_show_hide_tab and test_show_hide_tab_via_tab_panel.
+-async function testShowHideTabMenu({
+-  doOpenTabContextMenu,
+-  doCloseTabContextMenu,
+-}) {
+-  await testShowHideEvent({
+-    // To verify that the event matches the contextmenu target, switch to
+-    // an unrelated tab before opening a contextmenu on the desired tab.
+-    forceTabToBackground: true,
+-    menuCreateParams: {
+-      title: "tab menu item",
+-      contexts: ["tab"],
+-    },
+-    expectedShownEvent: {
+-      contexts: ["tab"],
+-      viewType: undefined,
+-      editable: false,
+-    },
+-    expectedShownEventWithPermissions: {
+-      contexts: ["tab"],
+-      viewType: undefined,
+-      editable: false,
+-      pageUrl: PAGE,
+-    },
+-    async doOpenMenu(extension, contextTab) {
+-      await doOpenTabContextMenu(contextTab);
+-    },
+-    async doCloseMenu() {
+-      await doCloseTabContextMenu();
+-    },
+-  });
+-}
+-
+-add_task(async function test_show_hide_tab() {
+-  await testShowHideTabMenu({
+-    async doOpenTabContextMenu(contextTab) {
+-      await openTabContextMenu(contextTab);
+-    },
+-    async doCloseTabContextMenu() {
+-      await closeTabContextMenu();
+-    },
+-  });
+-});
+-
+-// Checks that right-clicking on a tab in the all-tabs panel
+-// results in an event that is associated with the expected tab.
+-add_task(async function test_show_hide_tab_via_tab_panel() {
+-  /**
+-   * @see TabsList.sys.mjs#getTabFromRow
+-   * @param {XulToolbarItem} row
+-   * @returns {MozTabbrowserTab}
+-   */
+-  function tabOf(row) {
+-    return row._tab;
+-  }
+-
+-  gTabsPanel.init();
+-  const allTabsView = document.getElementById("allTabsMenu-allTabsView");
+-
+-  await testShowHideTabMenu({
+-    async doOpenTabContextMenu(contextTab) {
+-      // Show the tabs panel.
+-      let allTabsPopupShownPromise = BrowserTestUtils.waitForEvent(
+-        allTabsView,
+-        "ViewShown"
+-      );
+-      gTabsPanel.showAllTabsPanel();
+-      await allTabsPopupShownPromise;
+-
+-      // Find the menu item that is associated with the given tab
+-      let index = Array.prototype.findIndex.call(
+-        gTabsPanel.allTabsViewTabs.children,
+-        toolbaritem => tabOf(toolbaritem) === contextTab
+-      );
+-      Assert.notStrictEqual(
+-        index,
+-        -1,
+-        "sanity check: tabs panel has item for the tab"
+-      );
+-
+-      // Finally, open the context menu on it.
+-      await openChromeContextMenu(
+-        "tabContextMenu",
+-        `.all-tabs-item:nth-child(${index + 1})`
+-      );
+-    },
+-    async doCloseTabContextMenu() {
+-      await closeTabContextMenu();
+-      let allTabsPopupHiddenPromise = BrowserTestUtils.waitForEvent(
+-        allTabsView.panelMultiView,
+-        "PanelMultiViewHidden"
+-      );
+-      gTabsPanel.hideAllTabsPanel();
+-      await allTabsPopupHiddenPromise;
+-    },
+-  });
+-});
+-
+ add_task(async function test_show_hide_tools_menu() {
+   await testShowHideEvent({
+     menuCreateParams: {
+diff --git a/browser/components/extensions/test/browser/browser_ext_menus_refresh.js b/browser/components/extensions/test/browser/browser_ext_menus_refresh.js
+index 836f370039..4f5a0f2b8f 100644
+--- a/browser/components/extensions/test/browser/browser_ext_menus_refresh.js
++++ b/browser/components/extensions/test/browser/browser_ext_menus_refresh.js
+@@ -252,23 +252,6 @@ add_task(async function refresh_menus_with_browser_action() {
+   await testRefreshOther(args);
+ });
+ 
+-add_task(async function refresh_menus_with_tab() {
+-  const tab = await BrowserTestUtils.openNewForegroundTab(gBrowser, PAGE);
+-  const args = {
+-    contexts: ["tab"],
+-    async doOpenMenu() {
+-      await openTabContextMenu();
+-    },
+-    async doCloseMenu() {
+-      await closeTabContextMenu();
+-    },
+-  };
+-  await testRefreshMenusWhileVisible(args);
+-  args.expectOtherItems = true;
+-  await testRefreshOther(args);
+-  BrowserTestUtils.removeTab(tab);
+-});
+-
+ add_task(async function refresh_menus_with_tools_menu() {
+   const args = {
+     contexts: ["tools_menu"],
+diff --git a/browser/components/extensions/test/browser/head.js b/browser/components/extensions/test/browser/head.js
+index 9f030a3705..9c14b2e243 100644
+--- a/browser/components/extensions/test/browser/head.js
++++ b/browser/components/extensions/test/browser/head.js
+@@ -14,7 +14,6 @@
+  *          openContextMenuInSidebar openContextMenuInPopup
+  *          openExtensionContextMenu closeExtensionContextMenu
+  *          openActionContextMenu openSubmenu closeActionContextMenu
+- *          openTabContextMenu closeTabContextMenu
+  *          openToolsMenu closeToolsMenu
+  *          imageBuffer imageBufferFromDataURI
+  *          getInlineOptionsBrowser getMenuitemImage getRawMenuitemImage
+@@ -741,22 +740,6 @@ function closeActionContextMenu(itemToSelect, kind, win = window) {
+   return closeChromeContextMenu(menuID, itemToSelect, win);
+ }
+ 
+-function openTabContextMenu(tab = gBrowser.selectedTab) {
+-  // The TabContextMenu initializes its strings only on a focus or mouseover event.
+-  // Calls focus event on the TabContextMenu before opening.
+-  tab.focus();
+-  let indexOfTab = Array.prototype.indexOf.call(tab.parentNode.children, tab);
+-  return openChromeContextMenu(
+-    "tabContextMenu",
+-    `.tabbrowser-tab:nth-child(${indexOfTab + 1})`,
+-    tab.documentGlobal
+-  );
+-}
+-
+-function closeTabContextMenu(itemToSelect, win = window) {
+-  return closeChromeContextMenu("tabContextMenu", itemToSelect, win);
+-}
+-
+ function getPageActionPopup(extension, win = window) {
+   return AppUiTestInternals.getPageActionPopup(win, extension.id);
+ }
+diff --git a/browser/components/qrcode/test/browser/browser.toml b/browser/components/qrcode/test/browser/browser.toml
+index e8319b5e33..568b7c7bc9 100644
+--- a/browser/components/qrcode/test/browser/browser.toml
++++ b/browser/components/qrcode/test/browser/browser.toml
+@@ -12,5 +12,3 @@ support-files = ["reference-qr-no-logo.png", "reference-long-url-no-logo.png"]
+ ["browser_qrcode_save_filename.js"]
+ 
+ ["browser_qrcode_share_menu.js"]
+-
+-["browser_qrcode_share_menu_non_focused_tab.js"]
+diff --git a/browser/components/sessionstore/test/browser_restoreLastClosedTabOrWindowOrSession.js b/browser/components/sessionstore/test/browser_restoreLastClosedTabOrWindowOrSession.js
+index f7e2f38e48..9fe68d040b 100644
+--- a/browser/components/sessionstore/test/browser_restoreLastClosedTabOrWindowOrSession.js
++++ b/browser/components/sessionstore/test/browser_restoreLastClosedTabOrWindowOrSession.js
+@@ -132,18 +132,16 @@ add_task(async function test_undo_last_action() {
+     "Window now has three open tabs"
+   );
+ 
+-  // select 2 tabs and close both via the 'close 2 tabs' context menu option
++  // select 2 tabs and close both
+   let tab2 = window.gBrowser.tabs[1];
+   let tab3 = window.gBrowser.tabs[2];
+   await triggerClickOn(tab2, { ctrlKey: true });
+   Assert.equal(tab2.multiselected, true);
+   Assert.equal(tab3.multiselected, true);
+ 
+-  let menu = await openTabMenuFor(tab3);
+-  let menuItemCloseTab = document.getElementById("context_closeTab");
+   let tab2Closing = BrowserTestUtils.waitForTabClosing(tab2);
+   let tab3Closing = BrowserTestUtils.waitForTabClosing(tab3);
+-  menu.activateItem(menuItemCloseTab);
++  window.gBrowser.removeMultiSelectedTabs();
+   await tab2Closing;
+   await tab3Closing;
+   Assert.equal(window.gBrowser.tabs[0].selected, true);
+diff --git a/browser/components/sessionstore/test/head.js b/browser/components/sessionstore/test/head.js
+index 78f777a424..528f55f5d7 100644
+--- a/browser/components/sessionstore/test/head.js
++++ b/browser/components/sessionstore/test/head.js
+@@ -664,17 +664,3 @@ function triggerClickOn(target, options) {
+   EventUtils.synthesizeMouseAtCenter(target, options);
+   return promise;
+ }
+-
+-async function openTabMenuFor(tab) {
+-  let tabMenu = tab.ownerDocument.getElementById("tabContextMenu");
+-
+-  let tabMenuShown = BrowserTestUtils.waitForEvent(tabMenu, "popupshown");
+-  EventUtils.synthesizeMouseAtCenter(
+-    tab,
+-    { type: "contextmenu" },
+-    tab.documentGlobal
+-  );
+-  await tabMenuShown;
+-
+-  return tabMenu;
+-}
+diff --git a/browser/components/sidebar/tests/browser/browser_glean_sidebar.js b/browser/components/sidebar/tests/browser/browser_glean_sidebar.js
+index 47441187bb..d54db48871 100644
+--- a/browser/components/sidebar/tests/browser/browser_glean_sidebar.js
++++ b/browser/components/sidebar/tests/browser/browser_glean_sidebar.js
+@@ -815,40 +815,6 @@ add_task(async function test_pinned_tabs_count_horizontal_bar() {
+   await test_pinned_tabs_count(false);
+ });
+ 
+-add_task(async function test_pinned_tabs_pin_from_context_menu() {
+-  info("Open a new tab.");
+-  const newTab = BrowserTestUtils.addTab(gBrowser, "https://example.com/", {
+-    skipAnimation: true,
+-  });
+-
+-  info("Pin the new tab using context menu.");
+-  const tabContextMenu = document.getElementById("tabContextMenu");
+-  const promiseMenuShown = BrowserTestUtils.waitForEvent(
+-    tabContextMenu,
+-    "popupshown"
+-  );
+-  EventUtils.synthesizeMouseAtCenter(newTab, {
+-    type: "contextmenu",
+-    button: 2,
+-  });
+-  await promiseMenuShown;
+-  const promiseTabPinned = BrowserTestUtils.waitForEvent(
+-    window,
+-    "TabPinned",
+-    true
+-  );
+-  const pinTabMenuItem = document.getElementById("context_pinTab");
+-  tabContextMenu.activateItem(pinTabMenuItem);
+-  await promiseTabPinned;
+-
+-  const pinEvent = Glean.pinnedTabs.pin.testGetValue()?.at(-1);
+-  Assert.deepEqual(
+-    pinEvent?.extra,
+-    { layout: "horizontal", source: "tab_menu" },
+-    "Pin event was recorded with the correct telemetry source."
+-  );
+-});
+-
+ // TODO: Bug 1971584 - Add test coverage for pinning and unpinning a tab from the vertical grid
+ 
+ add_task(async function test_history_link_glean_probe() {
+diff --git a/browser/components/sidebar/tests/browser/browser_vertical_tabs.js b/browser/components/sidebar/tests/browser/browser_vertical_tabs.js
+index 5f4d75e6fe..26835f48a9 100644
+--- a/browser/components/sidebar/tests/browser/browser_vertical_tabs.js
++++ b/browser/components/sidebar/tests/browser/browser_vertical_tabs.js
+@@ -157,41 +157,14 @@ add_task(async function test_toggle_vertical_tabs() {
+   );
+   is(gBrowser.tabs.length, 1, "Tabstrip now has one tab");
+ 
+-  // make sure the tab context menu still works
+-  const contextMenu = document.getElementById("tabContextMenu");
+-  gBrowser.selectedTab.focus();
+-
+-  info("Open a new tab using the context menu.");
++  info("Open a new tab.");
+   const promiseTabOpen = BrowserTestUtils.waitForEvent(
+     window.gBrowser.tabContainer,
+     "TabOpen"
+   );
+-  let hidden = BrowserTestUtils.waitForEvent(contextMenu, "popuphidden");
+-  await openAndWaitForContextMenu(
+-    contextMenu,
+-    gBrowser.selectedTab,
+-    async () => {
+-      info("Tab context menu opened");
+-      let newTabOption = document.getElementById("context_openANewTab");
+-      if (!newTabOption) {
+-        info("New tab context menu option not found");
+-      }
+-      newTabOption?.click();
+-    }
+-  );
+-
++  gBrowser.addAdjacentNewTab(gBrowser.selectedTab);
+   await promiseTabOpen;
+   info("New tab opened");
+-  contextMenu.hidePopup();
+-  await hidden;
+-
+-  let keyedScalars = TelemetryTestUtils.getProcessScalars("parent", true);
+-  TelemetryTestUtils.assertKeyedScalar(
+-    keyedScalars,
+-    "browser.ui.interaction.tabs_context_entrypoint",
+-    "vertical-tabs-container",
+-    1
+-  );
+ 
+   let scalars = await getTelemetryScalars([
+     "browser.engagement.vertical_tab_open_event_count",
+@@ -206,23 +179,15 @@ add_task(async function test_toggle_vertical_tabs() {
+     2
+   );
+ 
+-  info("Pin a tab using the context menu.");
++  info("Pin a tab.");
+   await SidebarController.waitUntilStable();
+   const promiseTabPinned = BrowserTestUtils.waitForEvent(
+     window,
+     "TabPinned",
+     true
+   );
+-  let hidden2 = BrowserTestUtils.waitForEvent(contextMenu, "popuphidden");
+   const tabToPin = gBrowser.selectedTab;
+-  await openAndWaitForContextMenu(contextMenu, tabToPin, async () => {
+-    info("Tab context menu opened");
+-    let pinTabOption = document.getElementById("context_pinTab");
+-    if (!pinTabOption) {
+-      info("Pin tab context menu option not found");
+-    }
+-    pinTabOption?.click();
+-  });
++  gBrowser.pinTab(tabToPin);
+ 
+   await promiseTabPinned;
+   // Wait for the specific pinned tab to appear in the container
+@@ -232,9 +197,7 @@ add_task(async function test_toggle_vertical_tabs() {
+     { childList: true },
+     () => pinnedTabsContainer.contains(tabToPin)
+   );
+-  info("Tab pinned via the context menu");
+-  contextMenu.hidePopup();
+-  await hidden2;
++  info("Tab pinned");
+ 
+   scalars = await getTelemetryScalars([
+     "browser.engagement.max_concurrent_vertical_tab_pinned_count",
+@@ -385,7 +348,7 @@ add_task(async function test_toggle_vertical_tabs() {
+   EventUtils.synthesizeMouseAtCenter(newTabButton, { button: 1 });
+   is(gBrowser.tabs.length, 6, "Tabstrip now has five tabs");
+ 
+-  keyedScalars = TelemetryTestUtils.getProcessScalars("parent", true);
++  let keyedScalars = TelemetryTestUtils.getProcessScalars("parent", true);
+   TelemetryTestUtils.assertKeyedScalar(
+     keyedScalars,
+     "browser.ui.interaction.vertical_tabs_container",
+diff --git a/browser/components/tabbrowser/GroupsList.sys.mjs b/browser/components/tabbrowser/GroupsList.sys.mjs
+index bf0ef120cf..da458db0af 100644
+--- a/browser/components/tabbrowser/GroupsList.sys.mjs
++++ b/browser/components/tabbrowser/GroupsList.sys.mjs
+@@ -194,10 +194,8 @@ export class GroupsPanel {
+         "tab-group-icon-closed"
+       );
+       button.dataset.command = "allTabsGroupView_restoreGroup";
+-      button.setAttribute("context", "saved-tab-group-context-menu");
+     } else {
+       button.dataset.command = "allTabsGroupView_selectGroup";
+-      button.setAttribute("context", "open-tab-group-context-menu");
+     }
+     button.setAttribute("flex", "1");
+     button.setAttribute("crop", "end");
+diff --git a/browser/components/tabbrowser/TabsList.sys.mjs b/browser/components/tabbrowser/TabsList.sys.mjs
+index 58f91dd9f8..acf8daff50 100644
+--- a/browser/components/tabbrowser/TabsList.sys.mjs
++++ b/browser/components/tabbrowser/TabsList.sys.mjs
+@@ -461,7 +461,6 @@ export class TabsPanel extends TabsListBase {
+         if (!this.listenersRegistered && event.target == this.view) {
+           this.panelMultiView = this.view.panelMultiView;
+           this._populate(event);
+-          this.gBrowser.translateTabContextMenu();
+         }
+         break;
+       default:
+@@ -509,7 +508,6 @@ export class TabsPanel extends TabsListBase {
+     if (this.className) {
+       row.classList.add(this.className);
+     }
+-    row.setAttribute("context", "tabContextMenu");
+     row.setAttribute("row-variant", ROW_VARIANT_TAB);
+ 
+     /**
+@@ -529,14 +527,6 @@ export class TabsPanel extends TabsListBase {
+     button.setAttribute("flex", "1");
+     button.setAttribute("crop", "end");
+ 
+-    /**
+-     * Setting a new property `MozToolbarbutton.tab` on the buttons
+-     * to support tab context menu integration.
+-     *
+-     * @see TabContextMenu.updateContextMenu
+-     */
+-    button.tab = tab;
+-
+     if (tab.userContextId) {
+       tab.classList.forEach(property => {
+         if (property.startsWith("identity-color")) {
+@@ -614,7 +604,6 @@ export class TabsPanel extends TabsListBase {
+     );
+ 
+     let button = doc.createXULElement("toolbarbutton");
+-    button.setAttribute("context", "open-tab-group-context-menu");
+     button.classList.add(
+       "all-tabs-button",
+       "all-tabs-group-button",
+diff --git a/browser/components/tabbrowser/content/tab-groups-list.mjs b/browser/components/tabbrowser/content/tab-groups-list.mjs
+index 686c91a3f6..402a796f8c 100644
+--- a/browser/components/tabbrowser/content/tab-groups-list.mjs
++++ b/browser/components/tabbrowser/content/tab-groups-list.mjs
+@@ -75,15 +75,6 @@ class TabGroupsList extends MozLitElement {
+     }
+   }
+ 
+-  #handleContextMenu(event, isOpen) {
+-    event.preventDefault();
+-    const menuId = isOpen
+-      ? "open-tab-group-context-menu"
+-      : "saved-tab-group-context-menu";
+-    const popup = this.ownerDocument.getElementById(menuId);
+-    popup.openPopupAtScreen(event.screenX, event.screenY, true, event);
+-  }
+-
+   #groupRow(group, isOpen) {
+     const groupName = group.name || this._defaultGroupName;
+     const style = styleMap({
+@@ -103,7 +94,6 @@ class TabGroupsList extends MozLitElement {
+           : nothing}
+         style=${style}
+         @click=${() => this.#handleGroupClick(group, isOpen)}
+-        @contextmenu=${e => this.#handleContextMenu(e, isOpen)}
+       >
+         <img
+           class="tab-group-row-icon${isOpen ? "" : " tab-group-icon-closed"}"
+diff --git a/browser/components/tabbrowser/content/tab.js b/browser/components/tabbrowser/content/tab.js
+index fbe973a1c8..99e85bba2b 100644
+--- a/browser/components/tabbrowser/content/tab.js
++++ b/browser/components/tabbrowser/content/tab.js
+@@ -123,7 +123,6 @@
+       this.textContent = "";
+       this.appendChild(this.constructor.fragment);
+       this.initializeAttributeInheritance();
+-      this.setAttribute("context", "tabContextMenu");
+       this._initialized = true;
+ 
+       if (!("_lastAccessed" in this)) {
+diff --git a/browser/components/tabbrowser/content/tabbrowser.js b/browser/components/tabbrowser/content/tabbrowser.js
+index aa46beeac3..2b174f1f55 100644
+--- a/browser/components/tabbrowser/content/tabbrowser.js
++++ b/browser/components/tabbrowser/content/tabbrowser.js
+@@ -8797,31 +8797,6 @@
+         );
+       });
+ 
+-      let tabContextFTLInserter = () => {
+-        this.translateTabContextMenu();
+-        this.tabContainer.removeEventListener(
+-          "contextmenu",
+-          tabContextFTLInserter,
+-          true
+-        );
+-        this.tabContainer.removeEventListener(
+-          "mouseover",
+-          tabContextFTLInserter
+-        );
+-        this.tabContainer.removeEventListener(
+-          "focus",
+-          tabContextFTLInserter,
+-          true
+-        );
+-      };
+-      this.tabContainer.addEventListener(
+-        "contextmenu",
+-        tabContextFTLInserter,
+-        true
+-      );
+-      this.tabContainer.addEventListener("mouseover", tabContextFTLInserter);
+-      this.tabContainer.addEventListener("focus", tabContextFTLInserter, true);
+-
+       // Fired when Gecko has decided a <browser> element will change
+       // remoteness. This allows persisting some state on this element across
+       // process switches.
+@@ -8944,22 +8919,6 @@
+       });
+     }
+ 
+-    translateTabContextMenu() {
+-      if (this._tabContextMenuTranslated) {
+-        return;
+-      }
+-      MozXULElement.insertFTLIfNeeded("browser/tabContextMenu.ftl");
+-      // Un-lazify the l10n-ids now that the FTL file has been inserted.
+-      document
+-        .getElementById("tabContextMenu")
+-        .querySelectorAll("[data-lazy-l10n-id]")
+-        .forEach(el => {
+-          el.setAttribute("data-l10n-id", el.getAttribute("data-lazy-l10n-id"));
+-          el.removeAttribute("data-lazy-l10n-id");
+-        });
+-      this._tabContextMenuTranslated = true;
+-    }
+-
+     setSuccessor(aTab, successorTab) {
+       if (aTab.documentGlobal != window) {
+         throw new Error("Cannot set the successor of another window's tab");
+@@ -9998,857 +9957,3 @@ var TabBarVisibility = {
+     );
+   },
+ };
+-
+-var TabContextMenu = {
+-  contextTab: null,
+-  _updateToggleMuteMenuItems(aTab, aConditionFn) {
+-    ["muted", "soundplaying"].forEach(attr => {
+-      if (!aConditionFn || aConditionFn(attr)) {
+-        if (aTab.hasAttribute(attr)) {
+-          aTab.toggleMuteMenuItem.setAttribute(attr, "true");
+-          aTab.toggleMultiSelectMuteMenuItem.setAttribute(attr, "true");
+-        } else {
+-          aTab.toggleMuteMenuItem.removeAttribute(attr);
+-          aTab.toggleMultiSelectMuteMenuItem.removeAttribute(attr);
+-        }
+-      }
+-    });
+-  },
+-  // eslint-disable-next-line complexity
+-  updateContextMenu(aPopupMenu) {
+-    let triggerTab =
+-      aPopupMenu.triggerNode &&
+-      (aPopupMenu.triggerNode.tab || aPopupMenu.triggerNode.closest("tab"));
+-    this.contextTab = triggerTab || gBrowser.selectedTab;
+-    this.contextTab.addEventListener("TabAttrModified", this);
+-    aPopupMenu.addEventListener("popuphidden", this);
+-
+-    this.multiselected = this.contextTab.multiselected;
+-    this.contextTabs = this.multiselected
+-      ? gBrowser.selectedTabs
+-      : [this.contextTab];
+-
+-    let splitViews = new Set();
+-    // bug1973996: This call is not guaranteed to complete
+-    // before the saved groups menu is populated
+-    for (let tab of this.contextTabs) {
+-      gBrowser.TabStateFlusher.flush(tab.linkedBrowser);
+-
+-      // Add unique split views for count info below
+-      if (tab.splitview) {
+-        splitViews.add(tab.splitview);
+-      }
+-    }
+-
+-    let disabled = gBrowser.tabs.length == 1;
+-    let tabCountInfo = JSON.stringify({
+-      tabCount: this.contextTabs.length,
+-    });
+-    let splitViewCountInfo = JSON.stringify({
+-      splitViewCount: splitViews.size,
+-    });
+-
+-    var menuItems = aPopupMenu.getElementsByAttribute(
+-      "tbattr",
+-      "tabbrowser-multiple"
+-    );
+-    for (let menuItem of menuItems) {
+-      menuItem.disabled = disabled;
+-    }
+-
+-    disabled = gBrowser.visibleTabs.length == 1;
+-    menuItems = aPopupMenu.getElementsByAttribute(
+-      "tbattr",
+-      "tabbrowser-multiple-visible"
+-    );
+-    for (let menuItem of menuItems) {
+-      menuItem.disabled = disabled;
+-    }
+-
+-    let contextNewTabButton = document.getElementById("context_openANewTab");
+-    // update context menu item strings for vertical tabs
+-    document.l10n.setAttributes(
+-      contextNewTabButton,
+-      gBrowser.tabContainer?.verticalMode
+-        ? "tab-context-new-tab-open-vertical"
+-        : "tab-context-new-tab-open"
+-    );
+-
+-    // Session store
+-    let closedCount = SessionStore.getLastClosedTabCount(window);
+-    document
+-      .getElementById("History:UndoCloseTab")
+-      .toggleAttribute("disabled", closedCount == 0);
+-    document.l10n.setArgs(document.getElementById("context_undoCloseTab"), {
+-      tabCount: closedCount,
+-    });
+-
+-    // Show/hide fullscreen context menu items and set the
+-    // autohide item's checked state to mirror the autohide pref.
+-    showFullScreenViewContextMenuItems(aPopupMenu);
+-
+-    // #context_moveTabToNewGroup is a simplified context menu item that only
+-    // appears if there are no existing tab groups available to move the tab to.
+-    let contextMoveTabToNewGroup = document.getElementById(
+-      "context_moveTabToNewGroup"
+-    );
+-    let contextMoveTabToGroup = document.getElementById(
+-      "context_moveTabToGroup"
+-    );
+-    let contextUngroupTab = document.getElementById("context_ungroupTab");
+-    let contextMoveSplitViewToNewGroup = document.getElementById(
+-      "context_moveSplitViewToNewGroup"
+-    );
+-    let contextUngroupSplitView = document.getElementById(
+-      "context_ungroupSplitView"
+-    );
+-    let isAllSplitViewTabs = this.contextTabs.every(
+-      contextTab => contextTab.splitview
+-    );
+-
+-    if (gBrowser._tabGroupsEnabled) {
+-      let selectedGroupCount = new Set(
+-        // The filter removes the "null" group for ungrouped tabs.
+-        this.contextTabs.map(t => t.group).filter(g => g)
+-      ).size;
+-
+-      let openGroupsToMoveTo = gBrowser.getAllTabGroups({
+-        sortByLastSeenActive: true,
+-      });
+-
+-      // Determine whether or not the "current" tab group should appear in the
+-      // "move tab to group" context menu.
+-      if (selectedGroupCount == 1) {
+-        let groupToFilter = this.contextTabs[0].group;
+-        if (groupToFilter && this.contextTabs.every(t => t.group)) {
+-          openGroupsToMoveTo = openGroupsToMoveTo.filter(
+-            group => group !== groupToFilter
+-          );
+-        }
+-      }
+-
+-      // Populate the saved groups context menu
+-      // Only enable in non-private windows, or if at least one of the tabs is
+-      // considered saveable
+-      let savedGroupsToMoveTo = [];
+-      if (
+-        !PrivateBrowsingUtils.isWindowPrivate(window) &&
+-        SessionStore.shouldSaveTabsToGroup(this.contextTabs)
+-      ) {
+-        savedGroupsToMoveTo = SessionStore.getSavedTabGroups();
+-      }
+-
+-      if (!openGroupsToMoveTo.length && !savedGroupsToMoveTo.length) {
+-        if (isAllSplitViewTabs) {
+-          contextMoveTabToGroup.hidden = true;
+-          contextMoveTabToNewGroup.hidden = true;
+-          contextMoveSplitViewToNewGroup.hidden = false;
+-          contextMoveSplitViewToNewGroup.setAttribute(
+-            "data-l10n-args",
+-            splitViewCountInfo
+-          );
+-        } else {
+-          contextMoveTabToGroup.hidden = true;
+-          contextMoveSplitViewToNewGroup.hidden = true;
+-          contextMoveTabToNewGroup.hidden = false;
+-          contextMoveTabToNewGroup.setAttribute("data-l10n-args", tabCountInfo);
+-        }
+-      } else {
+-        if (isAllSplitViewTabs) {
+-          contextMoveTabToNewGroup.hidden = true;
+-          contextMoveSplitViewToNewGroup.hidden = true;
+-          contextMoveTabToGroup.hidden = false;
+-          contextMoveTabToGroup.setAttribute(
+-            "data-l10n-id",
+-            "tab-context-move-split-view-to-group"
+-          );
+-          contextMoveTabToGroup.setAttribute(
+-            "data-l10n-args",
+-            splitViewCountInfo
+-          );
+-        } else {
+-          contextMoveTabToNewGroup.hidden = true;
+-          contextMoveSplitViewToNewGroup.hidden = true;
+-          contextMoveTabToGroup.hidden = false;
+-          contextMoveTabToGroup.setAttribute(
+-            "data-l10n-id",
+-            "tab-context-move-tab-to-group"
+-          );
+-          contextMoveTabToGroup.setAttribute("data-l10n-args", tabCountInfo);
+-        }
+-
+-        const openGroupsMenu = contextMoveTabToGroup.querySelector("menupopup");
+-        openGroupsMenu
+-          .querySelectorAll("[tab-group-id]")
+-          .forEach(el => el.remove());
+-        const upperSeparator = openGroupsMenu.querySelector(
+-          `#open-tab-groups-separator-upper`
+-        );
+-        const lowerSeparator = openGroupsMenu.querySelector(
+-          `#open-tab-groups-separator-lower`
+-        );
+-
+-        lowerSeparator.hidden = !openGroupsToMoveTo.length;
+-
+-        openGroupsToMoveTo.toReversed().forEach(group => {
+-          let item = this._createTabGroupMenuItem(group, false);
+-          upperSeparator.after(item);
+-        });
+-
+-        const savedGroupsMenu = contextMoveTabToGroup.querySelector(
+-          "#context_moveTabToSavedGroup"
+-        );
+-        const savedGroupsMenuPopup = savedGroupsMenu.querySelector("menupopup");
+-
+-        savedGroupsMenuPopup
+-          .querySelectorAll("[tab-group-id]")
+-          .forEach(el => el.remove());
+-        if (savedGroupsToMoveTo.length) {
+-          savedGroupsMenu.disabled = false;
+-
+-          savedGroupsToMoveTo.forEach(group => {
+-            let item = this._createTabGroupMenuItem(group, true);
+-            savedGroupsMenuPopup.appendChild(item);
+-          });
+-        } else {
+-          savedGroupsMenu.disabled = true;
+-        }
+-      }
+-
+-      let groupInfo = JSON.stringify({
+-        groupCount: selectedGroupCount,
+-      });
+-      if (isAllSplitViewTabs) {
+-        contextUngroupSplitView.hidden = !selectedGroupCount;
+-        contextUngroupTab.hidden = true;
+-        contextUngroupSplitView.setAttribute("data-l10n-args", groupInfo);
+-      } else {
+-        contextUngroupTab.hidden = !selectedGroupCount;
+-        contextUngroupSplitView.hidden = true;
+-        contextUngroupTab.setAttribute("data-l10n-args", groupInfo);
+-      }
+-    } else {
+-      contextMoveTabToNewGroup.hidden = true;
+-      contextMoveTabToGroup.hidden = true;
+-      contextUngroupTab.hidden = true;
+-      contextMoveSplitViewToNewGroup.hidden = true;
+-      contextUngroupSplitView.hidden = true;
+-    }
+-
+-    // Split View
+-    let splitViewEnabled = Services.prefs.getBoolPref(
+-      "browser.tabs.splitView.enabled",
+-      false
+-    );
+-    let contextMoveTabToNewSplitView = document.getElementById(
+-      "context_moveTabToSplitView"
+-    );
+-    let contextSeparateSplitView = document.getElementById(
+-      "context_separateSplitView"
+-    );
+-    let contextReverseSplitView = document.getElementById(
+-      "context_reverseSplitView"
+-    );
+-    let hasSplitViewTab = this.contextTabs.some(tab => tab.splitview);
+-    contextMoveTabToNewSplitView.hidden = !splitViewEnabled || hasSplitViewTab;
+-    contextSeparateSplitView.hidden = !splitViewEnabled || !hasSplitViewTab;
+-    contextReverseSplitView.hidden =
+-      !splitViewEnabled || !hasSplitViewTab || this.multiselected;
+-    if (splitViewEnabled) {
+-      contextMoveTabToNewSplitView.removeAttribute("data-l10n-id");
+-      contextMoveTabToNewSplitView.setAttribute(
+-        "data-l10n-id",
+-        this.contextTabs.length < 2
+-          ? "tab-context-add-split-view"
+-          : "tab-context-open-in-split-view"
+-      );
+-
+-      let pinnedTabs = this.contextTabs.filter(t => t.pinned);
+-      let customizeTabs = this.contextTabs.filter(t =>
+-        t.hasAttribute("customizemode")
+-      );
+-      contextMoveTabToNewSplitView.disabled =
+-        this.contextTabs.length > 2 ||
+-        pinnedTabs.length ||
+-        customizeTabs.length;
+-
+-      this.removeNewBadge(contextMoveTabToNewSplitView);
+-      this.removeNewBadge(contextSeparateSplitView);
+-      if (!Services.prefs.getBoolPref("browser.tabs.splitview.hasUsed", true)) {
+-        this.addNewBadge(contextMoveTabToNewSplitView);
+-        this.addNewBadge(contextSeparateSplitView);
+-      }
+-    }
+-
+-    // Only one of Reload_Tab/Reload_Selected_Tabs should be visible.
+-    document.getElementById("context_reloadTab").hidden = this.multiselected;
+-    document.getElementById("context_reloadSelectedTabs").hidden =
+-      !this.multiselected;
+-    let unloadTabItem = document.getElementById("context_unloadTab");
+-    if (gBrowser._unloadTabInContextMenu) {
+-      // linkedPanel is false if the tab is already unloaded
+-      // Cannot unload about: pages, etc., so skip browsers that are not remote
+-      let unloadableTabs = this.contextTabs.filter(
+-        t => t.linkedPanel && t.linkedBrowser?.isRemoteBrowser
+-      );
+-      unloadTabItem.hidden = unloadableTabs.length === 0;
+-      unloadTabItem.setAttribute(
+-        "data-l10n-args",
+-        JSON.stringify({ tabCount: unloadableTabs.length })
+-      );
+-    } else {
+-      unloadTabItem.hidden = true;
+-    }
+-
+-    // Show Play Tab menu item if the tab has attribute activemedia-blocked
+-    document.getElementById("context_playTab").hidden = !(
+-      this.contextTab.activeMediaBlocked && !this.multiselected
+-    );
+-    document.getElementById("context_playSelectedTabs").hidden = !(
+-      this.contextTab.activeMediaBlocked && this.multiselected
+-    );
+-
+-    // Only one of pin/unpin/multiselect-pin/multiselect-unpin should be visible
+-    let hasAboutOpenTabsTab = this.contextTabs.some(
+-      t => t.linkedBrowser.currentURI.spec === "about:opentabs"
+-    );
+-    let contextPinTab = document.getElementById("context_pinTab");
+-    contextPinTab.hidden =
+-      this.contextTab.pinned || this.multiselected || hasAboutOpenTabsTab;
+-    let contextUnpinTab = document.getElementById("context_unpinTab");
+-    contextUnpinTab.hidden = !this.contextTab.pinned || this.multiselected;
+-    let contextPinSelectedTabs = document.getElementById(
+-      "context_pinSelectedTabs"
+-    );
+-    contextPinSelectedTabs.hidden =
+-      this.contextTab.pinned || !this.multiselected || hasAboutOpenTabsTab;
+-    let contextUnpinSelectedTabs = document.getElementById(
+-      "context_unpinSelectedTabs"
+-    );
+-    contextUnpinSelectedTabs.hidden =
+-      !this.contextTab.pinned || !this.multiselected;
+-
+-    // Move Tab items
+-    let contextMoveTabOptions = document.getElementById(
+-      "context_moveTabOptions"
+-    );
+-    // gBrowser.visibleTabs excludes tabs in collapsed groups,
+-    // which we want to include in calculations for Move Tab items
+-    let visibleOrCollapsedTabs = gBrowser.tabs.filter(
+-      t => t.isOpen && !t.hidden
+-    );
+-    let allTabsSelected =
+-      visibleOrCollapsedTabs.length == 1 ||
+-      visibleOrCollapsedTabs.every(t => t.multiselected);
+-    contextMoveTabOptions.setAttribute("data-l10n-args", tabCountInfo);
+-    contextMoveTabOptions.disabled = this.contextTab.hidden || allTabsSelected;
+-    let selectedTabs = gBrowser.selectedTabs;
+-    let contextMoveTabToEnd = document.getElementById("context_moveToEnd");
+-    let allSelectedTabsAdjacent = selectedTabs.every(
+-      (element, index, array) => {
+-        return array.length > index + 1
+-          ? element._tPos + 1 == array[index + 1]._tPos
+-          : true;
+-      }
+-    );
+-
+-    let lastVisibleTab = visibleOrCollapsedTabs.at(-1);
+-    let lastTabToMove = this.contextTabs.at(-1);
+-
+-    let isLastPinnedTab = false;
+-    if (lastTabToMove.pinned) {
+-      let sibling = gBrowser.tabContainer.findNextTab(lastTabToMove);
+-      isLastPinnedTab = !sibling || !sibling.pinned;
+-    }
+-
+-    let isSplit = !!this.contextTab.splitview;
+-    let firstInSplit = isSplit ? this.contextTab.splitview.tabs[0] : null;
+-    let lastInSplit = isSplit ? this.contextTab.splitview.tabs.at(-1) : null;
+-    let splitAtEnd = isSplit && lastInSplit === lastVisibleTab;
+-    contextMoveTabToEnd.disabled =
+-      (lastTabToMove === lastVisibleTab || isLastPinnedTab || splitAtEnd) &&
+-      !lastTabToMove.group &&
+-      allSelectedTabsAdjacent;
+-
+-    let contextMoveTabToStart = document.getElementById("context_moveToStart");
+-    let isFirstTab =
+-      !this.contextTabs[0].group &&
+-      (this.contextTabs[0] === visibleOrCollapsedTabs[0] ||
+-        this.contextTabs[0] ===
+-          visibleOrCollapsedTabs[gBrowser.pinnedTabCount]);
+-    let splitAtStart =
+-      isSplit &&
+-      (firstInSplit === visibleOrCollapsedTabs[0] ||
+-        firstInSplit === visibleOrCollapsedTabs[gBrowser.pinnedTabCount]);
+-    contextMoveTabToStart.disabled =
+-      (isFirstTab || splitAtStart) && allSelectedTabsAdjacent;
+-
+-    document.getElementById("context_openTabInWindow").disabled =
+-      this.contextTab.hasAttribute("customizemode");
+-
+-    // Only one of "Duplicate Tab"/"Duplicate Tabs" should be visible.
+-    document.getElementById("context_duplicateTab").hidden = this.multiselected;
+-    document.getElementById("context_duplicateTabs").hidden =
+-      !this.multiselected;
+-
+-    let closeTabsToTheStartItem = document.getElementById(
+-      "context_closeTabsToTheStart"
+-    );
+-
+-    // update context menu item strings for vertical tabs
+-    document.l10n.setAttributes(
+-      closeTabsToTheStartItem,
+-      gBrowser.tabContainer?.verticalMode
+-        ? "close-tabs-to-the-start-vertical"
+-        : "close-tabs-to-the-start"
+-    );
+-
+-    let closeTabsToTheEndItem = document.getElementById(
+-      "context_closeTabsToTheEnd"
+-    );
+-
+-    // update context menu item strings for vertical tabs
+-    document.l10n.setAttributes(
+-      closeTabsToTheEndItem,
+-      gBrowser.tabContainer?.verticalMode
+-        ? "close-tabs-to-the-end-vertical"
+-        : "close-tabs-to-the-end"
+-    );
+-
+-    // Disable "Close Tabs to the Left/Right" if there are no tabs
+-    // preceding/following it.
+-    let noTabsToStart = !gBrowser._getTabsToTheStartFrom(this.contextTab)
+-      .length;
+-    closeTabsToTheStartItem.disabled = noTabsToStart;
+-
+-    let noTabsToEnd = !gBrowser._getTabsToTheEndFrom(this.contextTab).length;
+-    closeTabsToTheEndItem.disabled = noTabsToEnd;
+-
+-    // Disable "Close other Tabs" if there are no unpinned tabs.
+-    let unpinnedTabsToClose = this.multiselected
+-      ? gBrowser.openTabs.filter(
+-          t => !t.multiselected && !t.pinned && !t.hidden
+-        ).length
+-      : gBrowser.openTabs.filter(
+-          t => t != this.contextTab && !t.pinned && !t.hidden
+-        ).length;
+-    let closeOtherTabsItem = document.getElementById("context_closeOtherTabs");
+-    closeOtherTabsItem.disabled = unpinnedTabsToClose < 1;
+-
+-    // Update the close item with how many tabs will close.
+-    document
+-      .getElementById("context_closeTab")
+-      .setAttribute("data-l10n-args", tabCountInfo);
+-
+-    let closeDuplicateTabsItem = document.getElementById(
+-      "context_closeDuplicateTabs"
+-    );
+-    closeDuplicateTabsItem.disabled = !gBrowser.getDuplicateTabsToClose(
+-      this.contextTab
+-    ).length;
+-
+-    // Disable "Close Multiple Tabs" if all sub menuitems are disabled
+-    document.getElementById("context_closeTabOptions").disabled =
+-      closeTabsToTheStartItem.disabled &&
+-      closeTabsToTheEndItem.disabled &&
+-      closeOtherTabsItem.disabled;
+-
+-    // Hide "Bookmark Tab…" for multiselection.
+-    // Update its state if visible.
+-    let bookmarkTab = document.getElementById("context_bookmarkTab");
+-    bookmarkTab.hidden = this.multiselected;
+-
+-    // Show "Bookmark Selected Tabs" in a multiselect context and hide it otherwise.
+-    let bookmarkMultiSelectedTabs = document.getElementById(
+-      "context_bookmarkSelectedTabs"
+-    );
+-    bookmarkMultiSelectedTabs.hidden = !this.multiselected;
+-
+-    let toggleMute = document.getElementById("context_toggleMuteTab");
+-    let toggleMultiSelectMute = document.getElementById(
+-      "context_toggleMuteSelectedTabs"
+-    );
+-
+-    // Only one of mute_unmute_tab/mute_unmute_selected_tabs should be visible
+-    toggleMute.hidden = this.multiselected;
+-    toggleMultiSelectMute.hidden = !this.multiselected;
+-
+-    const isMuted = this.contextTab.hasAttribute("muted");
+-    document.l10n.setAttributes(
+-      toggleMute,
+-      isMuted ? "tabbrowser-context-unmute-tab" : "tabbrowser-context-mute-tab"
+-    );
+-    document.l10n.setAttributes(
+-      toggleMultiSelectMute,
+-      isMuted
+-        ? "tabbrowser-context-unmute-selected-tabs"
+-        : "tabbrowser-context-mute-selected-tabs"
+-    );
+-
+-    this.contextTab.toggleMuteMenuItem = toggleMute;
+-    this.contextTab.toggleMultiSelectMuteMenuItem = toggleMultiSelectMute;
+-    this._updateToggleMuteMenuItems(this.contextTab);
+-
+-    let selectAllTabs = document.getElementById("context_selectAllTabs");
+-    selectAllTabs.disabled = gBrowser.allTabsSelected();
+-
+-    gSync.updateTabContextMenu(aPopupMenu, this.contextTab);
+-
+-    let reopenInContainer = document.getElementById(
+-      "context_reopenInContainer"
+-    );
+-    reopenInContainer.hidden =
+-      !Services.prefs.getBoolPref("privacy.userContext.enabled", false) ||
+-      PrivateBrowsingUtils.isWindowPrivate(window);
+-    reopenInContainer.disabled = this.contextTab.hidden;
+-
+-    SharingUtils.ensureShareMenu(
+-      this.contextTab.linkedBrowser,
+-      this.multiselected ? this.contextTabs.map(t => t.linkedBrowser) : null,
+-      document.getElementById("context_moveTabOptions")
+-    );
+-  },
+-
+-  _createTabGroupMenuItem(group, isSaved) {
+-    let item = document.createXULElement("menuitem");
+-    item.setAttribute("tab-group-id", group.id);
+-
+-    // Open groups have labels, and saved groups have names
+-    let label = group.label ?? group.name;
+-    if (label) {
+-      item.setAttribute("label", label);
+-    } else {
+-      document.l10n.setAttributes(item, "tab-context-unnamed-group");
+-    }
+-
+-    item.classList.add("menuitem-iconic", "tab-group-icon");
+-    if (isSaved) {
+-      item.classList.add("tab-group-icon-closed");
+-    }
+-
+-    item.style.setProperty(
+-      "--tab-group-color",
+-      `var(--tab-group-color-${group.color})`
+-    );
+-    item.style.setProperty(
+-      "--tab-group-color-invert",
+-      `var(--tab-group-color-${group.color}-invert)`
+-    );
+-    item.style.setProperty(
+-      "--tab-group-color-pale",
+-      `var(--tab-group-color-${group.color}-pale)`
+-    );
+-    item.style.setProperty(
+-      "--tab-group-background-color",
+-      `var(--tab-group-${group.color})`
+-    );
+-
+-    return item;
+-  },
+-
+-  handleEvent(aEvent) {
+-    switch (aEvent.type) {
+-      case "popuphidden":
+-        if (aEvent.target.id == "tabContextMenu") {
+-          this.contextTab.removeEventListener("TabAttrModified", this);
+-          this.contextTab = null;
+-          this.contextTabs = null;
+-        }
+-        break;
+-      case "TabAttrModified": {
+-        let tab = aEvent.target;
+-        this._updateToggleMuteMenuItems(tab, attr =>
+-          aEvent.detail.changed.includes(attr)
+-        );
+-        break;
+-      }
+-    }
+-  },
+-
+-  createReopenInContainerMenu(event) {
+-    createUserContextMenu(event, {
+-      isContextMenu: true,
+-      excludeUserContextId: this.contextTab.getAttribute("usercontextid"),
+-    });
+-  },
+-  duplicateSelectedTabs() {
+-    let newIndex = this.contextTabs.at(-1)._tPos + 1;
+-    for (let tab of this.contextTabs) {
+-      let newTab = SessionStore.duplicateTab(window, tab);
+-      if (tab.group) {
+-        Glean.tabgroup.tabInteractions.duplicate.add();
+-      }
+-      gBrowser.moveTabTo(newTab, { tabIndex: newIndex++ });
+-    }
+-  },
+-  reopenInContainer(event) {
+-    let userContextId = parseInt(
+-      event.target.getAttribute("data-usercontextid")
+-    );
+-
+-    for (let tab of this.contextTabs) {
+-      if (tab.getAttribute("usercontextid") == userContextId) {
+-        continue;
+-      }
+-
+-      /* Create a triggering principal that is able to load the new tab
+-         For content principals that are about: chrome: or resource: we need system to load them.
+-         Anything other than system principal needs to have the new userContextId.
+-      */
+-      let triggeringPrincipal;
+-
+-      if (tab.linkedPanel) {
+-        triggeringPrincipal = tab.linkedBrowser.contentPrincipal;
+-      } else {
+-        // For lazy tab browsers, get the original principal
+-        // from SessionStore
+-        let tabState = JSON.parse(SessionStore.getTabState(tab));
+-        try {
+-          triggeringPrincipal = E10SUtils.deserializePrincipal(
+-            tabState.triggeringPrincipal_base64
+-          );
+-        } catch (ex) {
+-          continue;
+-        }
+-      }
+-
+-      if (!triggeringPrincipal || triggeringPrincipal.isNullPrincipal) {
+-        // Ensure that we have a null principal if we couldn't
+-        // deserialize it (for lazy tab browsers) ...
+-        // This won't always work however is safe to use.
+-        triggeringPrincipal =
+-          Services.scriptSecurityManager.createNullPrincipal({ userContextId });
+-      } else if (triggeringPrincipal.isContentPrincipal) {
+-        triggeringPrincipal = Services.scriptSecurityManager.principalWithOA(
+-          triggeringPrincipal,
+-          {
+-            userContextId,
+-          }
+-        );
+-      }
+-
+-      let newTab = gBrowser.addTab(tab.linkedBrowser.currentURI.spec, {
+-        userContextId,
+-        pinned: tab.pinned,
+-        tabIndex: tab._tPos + 1,
+-        triggeringPrincipal,
+-      });
+-
+-      Glean.containers.tabAssignedContainer.record({
+-        from_container_id: tab.getAttribute("usercontextid"),
+-        to_container_id: userContextId,
+-      });
+-
+-      if (gBrowser.selectedTab == tab) {
+-        gBrowser.selectedTab = newTab;
+-      }
+-      if (tab.muted && !newTab.muted) {
+-        newTab.toggleMuteAudio(tab.muteReason);
+-      }
+-    }
+-  },
+-
+-  closeContextTabs() {
+-    if (this.contextTab.multiselected) {
+-      gBrowser.removeMultiSelectedTabs(
+-        gBrowser.TabMetrics.userTriggeredContext(
+-          gBrowser.TabMetrics.METRIC_SOURCE.TAB_STRIP
+-        )
+-      );
+-    } else {
+-      gBrowser.removeTab(this.contextTab, {
+-        animate: true,
+-        ...gBrowser.TabMetrics.userTriggeredContext(
+-          gBrowser.TabMetrics.METRIC_SOURCE.TAB_STRIP
+-        ),
+-      });
+-    }
+-  },
+-
+-  explicitUnloadTabs() {
+-    gBrowser.explicitUnloadTabs(this.contextTabs);
+-  },
+-
+-  moveTabsToNewGroup() {
+-    let insertBefore = this.contextTab;
+-    if (insertBefore._tPos < gBrowser.pinnedTabCount) {
+-      let firstUnpinnedTab = gBrowser.tabs[gBrowser.pinnedTabCount];
+-      if (firstUnpinnedTab.splitview) {
+-        insertBefore = firstUnpinnedTab.splitview;
+-      } else {
+-        insertBefore = firstUnpinnedTab;
+-      }
+-    } else if (this.contextTab.group) {
+-      insertBefore = this.contextTab.group;
+-    } else if (this.contextTab.splitview) {
+-      insertBefore = this.contextTab.splitview;
+-    }
+-    gBrowser.addTabGroup(this.contextTabs, {
+-      insertBefore,
+-      isUserTriggered: true,
+-      telemetryUserCreateSource: "tab_menu",
+-    });
+-    gBrowser.selectedTab = this.contextTabs[0];
+-
+-    // When using the tab context menu to create a group from the all tabs
+-    // panel, make sure we close that panel so that it doesn't obscure the tab
+-    // group creation panel.
+-    gTabsPanel.hideAllTabsPanel();
+-  },
+-
+-  moveSplitViewToNewGroup() {
+-    let insertBefore = this.contextTab;
+-    if (insertBefore._tPos < gBrowser.pinnedTabCount) {
+-      insertBefore = gBrowser.tabs[gBrowser.pinnedTabCount];
+-    } else if (this.contextTab.group) {
+-      insertBefore = this.contextTab.group;
+-    } else if (this.contextTab.splitview) {
+-      insertBefore = this.contextTab.splitview;
+-    }
+-    let tabsAndSplitViews = [];
+-    for (const contextTab of this.contextTabs) {
+-      if (contextTab.splitView) {
+-        if (!tabsAndSplitViews.includes(contextTab.splitView)) {
+-          tabsAndSplitViews.push(contextTab.splitView);
+-        }
+-      } else {
+-        tabsAndSplitViews.push(contextTab);
+-      }
+-    }
+-    gBrowser.addTabGroup(tabsAndSplitViews, {
+-      insertBefore,
+-      isUserTriggered: true,
+-      telemetryUserCreateSource: "tab_menu",
+-    });
+-    gBrowser.selectedTab = this.contextTabs[0];
+-
+-    // When using the tab context menu to create a group from the all tabs
+-    // panel, make sure we close that panel so that it doesn't obscure the tab
+-    // group creation panel.
+-    gTabsPanel.hideAllTabsPanel();
+-  },
+-
+-  /**
+-   * @param {MozTabbrowserTabGroup} group
+-   */
+-  moveTabsToGroup(group) {
+-    let elementsToMove = new Set();
+-    for (let tab of this.contextTabs) {
+-      elementsToMove.add(tab.splitview ?? tab);
+-    }
+-    group.addTabs(
+-      Array.from(elementsToMove.values()),
+-      gBrowser.TabMetrics.userTriggeredContext(
+-        gBrowser.TabMetrics.METRIC_SOURCE.TAB_MENU
+-      )
+-    );
+-    group.documentGlobal.focus();
+-  },
+-
+-  addTabsToSavedGroup(groupId) {
+-    let seen = new Set();
+-    let tabs = [];
+-    for (let tab of this.contextTabs) {
+-      if (tab.splitview) {
+-        for (let splitTab of tab.splitview.tabs) {
+-          if (!seen.has(splitTab)) {
+-            seen.add(splitTab);
+-            tabs.push(splitTab);
+-          }
+-        }
+-      } else if (!seen.has(tab)) {
+-        seen.add(tab);
+-        tabs.push(tab);
+-      }
+-    }
+-    SessionStore.addTabsToSavedGroup(
+-      groupId,
+-      tabs,
+-      gBrowser.TabMetrics.userTriggeredContext(
+-        gBrowser.TabMetrics.METRIC_SOURCE.TAB_MENU
+-      )
+-    );
+-    gBrowser.removeTabs(tabs, {
+-      animate: true,
+-      ...gBrowser.TabMetrics.userTriggeredContext(
+-        gBrowser.TabMetrics.METRIC_SOURCE.TAB_STRIP
+-      ),
+-    });
+-  },
+-
+-  ungroupTabsAndSplitViews() {
+-    let splitViews = new Set();
+-    for (const tab of this.contextTabs) {
+-      if (tab.splitview && !splitViews.has(tab.splitview)) {
+-        splitViews.add(tab.splitview);
+-        gBrowser.ungroupSplitView(tab.splitview);
+-      } else if (!tab.splitview) {
+-        gBrowser.ungroupTab(tab);
+-      }
+-    }
+-  },
+-
+-  moveTabsToSplitView() {
+-    let insertBefore = this.contextTabs.includes(gBrowser.selectedTab)
+-      ? gBrowser.selectedTab
+-      : this.contextTabs[0];
+-    let tabsToAdd = this.contextTabs;
+-
+-    // Ensure selected tab is always first in split view
+-    const selectedTabIndex = tabsToAdd.indexOf(gBrowser.selectedTab);
+-    if (selectedTabIndex > -1 && selectedTabIndex != 0) {
+-      const [removed] = tabsToAdd.splice(selectedTabIndex, 1);
+-      tabsToAdd.unshift(removed);
+-    }
+-
+-    let newTab = null;
+-    let trigger;
+-    if (this.contextTabs.length < 2) {
+-      // Open new tab to split with context tab
+-      newTab = gBrowser.addTrustedTab("about:opentabs");
+-      tabsToAdd = [this.contextTabs[0], newTab];
+-      trigger = "menu_add";
+-    } else {
+-      trigger = "menu_open";
+-    }
+-
+-    gBrowser.addTabSplitView(tabsToAdd, {
+-      insertBefore,
+-      trigger,
+-    });
+-
+-    if (newTab) {
+-      gBrowser.selectedTab = newTab;
+-    }
+-  },
+-
+-  unsplitTabs() {
+-    const splitviews = new Set(
+-      this.contextTabs.map(tab => tab.splitview).filter(Boolean)
+-    );
+-    splitviews.forEach(splitview => splitview.unsplitTabs("menu_separate"));
+-  },
+-
+-  reverseSplitView() {
+-    this.contextTab.splitview?.reverseTabs("menu");
+-  },
+-
+-  /**
+-   * @param {MozMenuItem} menuItem
+-   */
+-  addNewBadge(menuItem) {
+-    menuItem.setAttribute(
+-      "badge",
+-      gBrowser.tabLocalization.formatValueSync("tab-context-badge-new")
+-    );
+-    menuItem.classList.add("badge-new");
+-  },
+-
+-  /**
+-   * @param {MozMenuItem} menuItem
+-   */
+-  removeNewBadge(menuItem) {
+-    menuItem.removeAttribute("badge");
+-    menuItem.classList.remove("badge-new");
+-  },
+-};
+diff --git a/browser/components/tabbrowser/content/tabs.js b/browser/components/tabbrowser/content/tabs.js
+index d2faa2e469..b8d148a1ce 100644
+--- a/browser/components/tabbrowser/content/tabs.js
++++ b/browser/components/tabbrowser/content/tabs.js
+@@ -247,10 +247,7 @@
+         }
+         // fall through
+         case "mousemove":
+-          if (
+-            document.getElementById("tabContextMenu").state != "open" &&
+-            !this.#isMovingTab()
+-          ) {
++          if (!this.#isMovingTab()) {
+             this._unlockTabSizing();
+           }
+           break;
+diff --git a/browser/components/tabbrowser/test/browser/tabs/browser.toml b/browser/components/tabbrowser/test/browser/tabs/browser.toml
+index 13bb971bd1..1c10d1822a 100644
+--- a/browser/components/tabbrowser/test/browser/tabs/browser.toml
++++ b/browser/components/tabbrowser/test/browser/tabs/browser.toml
+@@ -16,9 +16,6 @@ prefs = [
+ 
+ ["browser_1936752_lock_tab_sizing.js"]
+ 
+-["browser_addAdjacentNewTab.js"]
+-tags = "vertical-tabs"
+-
+ ["browser_addTab_index.js"]
+ tags = "vertical-tabs"
+ 
+@@ -56,8 +53,6 @@ skip-if = [
+ ["browser_blank_tab_label.js"]
+ tags = "vertical-tabs"
+ 
+-["browser_bug580956.js"]
+-
+ ["browser_bug_1387976_restore_lazy_tab_browser_muted_state.js"]
+ tags = "vertical-tabs"
+ 
+@@ -111,9 +106,6 @@ skip-if = [
+   "os == 'win' && os_version == '11.26200' && arch == 'x86_64' && debug && msix", # Bug 1775640
+ ]
+ 
+-["browser_hiddentab_contextmenu.js"]
+-tags = "vertical-tabs"
+-
+ ["browser_lastAccessedTab.js"]
+ skip-if = [
+   "os == 'win'", # Disabled on Windows due to frequent failures (bug 969405)
+@@ -214,9 +206,6 @@ fail-if =  [
+ ["browser_multiselect_tabs_active_tab_selected_by_default.js"]
+ tags = "vertical-tabs"
+ 
+-["browser_multiselect_tabs_bookmark.js"]
+-tags = "vertical-tabs"
+-
+ ["browser_multiselect_tabs_clear_selection_when_tab_switch.js"]
+ tags = "vertical-tabs"
+ 
+@@ -247,15 +236,9 @@ tags = "vertical-tabs"
+ ["browser_multiselect_tabs_drag_to_bookmarks_toolbar.js"]
+ tags = "vertical-tabs"
+ 
+-["browser_multiselect_tabs_duplicate.js"]
+-tags = "vertical-tabs"
+-
+ ["browser_multiselect_tabs_event.js"]
+ tags = "vertical-tabs"
+ 
+-["browser_multiselect_tabs_move.js"]
+-tags = "vertical-tabs"
+-
+ ["browser_multiselect_tabs_move_to_another_window_drag.js"]
+ tags = "vertical-tabs"
+ skip-if = [
+@@ -273,18 +256,9 @@ tags = "vertical-tabs"
+ ["browser_multiselect_tabs_open_related.js"]
+ tags = "vertical-tabs"
+ 
+-["browser_multiselect_tabs_pin_unpin.js"]
+-tags = "vertical-tabs"
+-
+ ["browser_multiselect_tabs_play.js"]
+ tags = "vertical-tabs"
+ 
+-["browser_multiselect_tabs_reload.js"]
+-tags = "vertical-tabs"
+-
+-["browser_multiselect_tabs_reopen_in_container.js"]
+-tags = "vertical-tabs"
+-
+ ["browser_multiselect_tabs_reorder.js"]
+ skip-if = [
+   "os == 'linux' && os_version == '24.04' && arch == 'x86_64' && display == 'x11'", # Bug 1972003, only fails on try, not locally or when tested manually
+@@ -292,19 +266,6 @@ skip-if = [
+ ]
+ tags = "vertical-tabs"
+ 
+-["browser_multiselect_tabs_unload.js"]
+-tags = "vertical-tabs"
+-
+-["browser_multiselect_tabs_unload_telemetry.js"]
+-skip-if = [
+-  "os == 'linux' && os_version == '24.04' && arch == 'x86_64' && display == 'x11'", # Bug 1935293
+-  "os == 'mac' && os_version == '14.70' && arch == 'x86_64' && opt", # Bug 1929417
+-]
+-tags = "vertical-tabs"
+-
+-["browser_multiselect_tabs_unload_with_beforeunload.js"]
+-tags = "vertical-tabs"
+-
+ ["browser_multiselect_tabs_using_Ctrl.js"]
+ tags = "vertical-tabs"
+ 
+@@ -510,9 +471,6 @@ skip-if = [
+   "true", # Bug 1616418 Bug 1549985
+ ]
+ 
+-["browser_tabContextMenu_keyboard.js"]
+-tags = "vertical-tabs"
+-
+ ["browser_tabDrop.js"]
+ https_first_disabled = true
+ tags = "vertical-tabs"
+@@ -584,12 +542,6 @@ tags = "vertical-tabs"
+ 
+ ["browser_tab_groups_list.js"]
+ 
+-["browser_tab_groups_tabContextMenu.js"]
+-tags = "vertical-tabs"
+-skip-if = [
+-  "os == 'linux' && os_version == '24.04' && arch == 'x86_64' && display == 'x11' && opt", # Bug 1947600
+-]
+-
+ ["browser_tab_groups_tab_interactions_telemetry.js"]
+ skip-if = [
+   "os == 'linux' && os_version == '24.04' && arch == 'x86_64' && display == 'x11' && opt && swgl", # Bug 1968371
+@@ -647,21 +599,9 @@ skip-if = [
+ 
+ ["browser_tab_splitview.js"]
+ 
+-["browser_tab_splitview_about_opentabs.js"]
+-skip-if = [
+-  "os == 'linux' && os_version == '24.04' && arch == 'x86_64' && display == 'x11' && opt && a11y_checks", # Bug 2014213
+-  "os == 'mac' && os_version == '15.30' && arch == 'aarch64'", # Bug 2019466
+-]
+-
+ 
+ ["browser_tab_splitview_alt_click.js"]
+ 
+-["browser_tab_splitview_contextmenu.js"]
+-skip-if = [
+-  "os == 'mac' && os_version == '10.15' && arch == 'x86_64'", # Bug 1994508
+-  "os == 'mac' && os_version == '15.30' && arch == 'aarch64'", # Bug 2023967
+-]
+-
+ ["browser_tab_splitview_footer.js"]
+ support-files = ["file_withicon.html"]
+ 
+@@ -675,8 +615,6 @@ support-files = ["file_withicon.html"]
+ 
+ ["browser_tab_splitview_tab_order.js"]
+ 
+-["browser_tab_splitview_telemetry.js"]
+-
+ ["browser_tab_tooltips.js"]
+ tags = "vertical-tabs"
+ skip-if = [
+@@ -744,11 +682,6 @@ tags = "vertical-tabs"
+ 
+ ["browser_visibleTabs_bookmarkAllPages.js"]
+ 
+-["browser_visibleTabs_bookmarkAllTabs.js"]
+-
+-["browser_visibleTabs_contextMenu.js"]
+-tags = "vertical-tabs"
+-
+ ["browser_visibleTabs_tabPreview.js"]
+ skip-if = [
+   "os == 'win' && opt",
+diff --git a/browser/components/tabbrowser/test/browser/tabs/browser_audioTabIcon.js b/browser/components/tabbrowser/test/browser/tabs/browser_audioTabIcon.js
+index 4dbfd6fd83..7b9bafbc72 100644
+--- a/browser/components/tabbrowser/test/browser/tabs/browser_audioTabIcon.js
++++ b/browser/components/tabbrowser/test/browser/tabs/browser_audioTabIcon.js
+@@ -118,77 +118,6 @@ function get_tab_state(tab) {
+   return JSON.parse(SessionStore.getTabState(tab));
+ }
+ 
+-async function test_muting_using_menu(tab, expectMuted) {
+-  // Show the popup menu
+-  let contextMenu = document.getElementById("tabContextMenu");
+-  let l10nFinishedPromise = BrowserTestUtils.waitForEvent(
+-    document,
+-    "L10nMutationsFinished"
+-  );
+-  let popupShownPromise = BrowserTestUtils.waitForEvent(
+-    contextMenu,
+-    "popupshown"
+-  );
+-  EventUtils.synthesizeMouseAtCenter(tab, { type: "contextmenu", button: 2 });
+-  await popupShownPromise;
+-  if (document.hasPendingL10nMutations) {
+-    // wait for correct menu text
+-    await l10nFinishedPromise;
+-  }
+-
+-  // Check the menu
+-  let expectedLabel = expectMuted ? "Unmute Tab" : "Mute Tab";
+-  let expectedAccessKey = expectMuted ? "m" : "M";
+-  let toggleMute = document.getElementById("context_toggleMuteTab");
+-  is(toggleMute.label, expectedLabel, "Correct label expected");
+-  is(toggleMute.accessKey, expectedAccessKey, "Correct accessKey expected");
+-
+-  is(
+-    toggleMute.hasAttribute("muted"),
+-    expectMuted,
+-    "Should have the correct state for the muted attribute"
+-  );
+-  ok(
+-    !toggleMute.hasAttribute("soundplaying"),
+-    "Should not have the soundplaying attribute"
+-  );
+-
+-  await play(tab);
+-
+-  is(
+-    toggleMute.hasAttribute("muted"),
+-    expectMuted,
+-    "Should have the correct state for the muted attribute"
+-  );
+-  is(
+-    !toggleMute.hasAttribute("soundplaying"),
+-    expectMuted,
+-    "The value of soundplaying attribute is incorrect"
+-  );
+-
+-  await pause(tab);
+-
+-  is(
+-    toggleMute.hasAttribute("muted"),
+-    expectMuted,
+-    "Should have the correct state for the muted attribute"
+-  );
+-  ok(
+-    !toggleMute.hasAttribute("soundplaying"),
+-    "Should not have the soundplaying attribute"
+-  );
+-
+-  // Click on the menu and wait for the tab to be muted.
+-  let mutedPromise = get_wait_for_mute_promise(tab, !expectMuted);
+-  let popupHiddenPromise = BrowserTestUtils.waitForEvent(
+-    contextMenu,
+-    "popuphidden"
+-  );
+-  contextMenu.activateItem(toggleMute);
+-  await popupHiddenPromise;
+-  await mutedPromise;
+-}
+-
+ async function test_playing_icon_on_tab(tab, browser, isPinned) {
+   let isVerticalAndCollapsed =
+     Services.prefs.getBoolPref("sidebar.revamp", false) &&
+@@ -260,12 +189,6 @@ async function test_playing_icon_on_tab(tab, browser, isPinned) {
+   );
+   ok(!tab.muted, "Tab should not be be muted (property check)");
+   ok(!tab.soundPlaying, "Tab should not be be playing (property check)");
+-
+-  // Make sure it's possible to mute using the context menu.
+-  await test_muting_using_menu(tab, false);
+-
+-  // Make sure it's possible to unmute using the context menu.
+-  await test_muting_using_menu(tab, true);
+ }
+ 
+ async function test_playing_icon_on_hidden_tab(tab) {
+diff --git a/browser/components/tabbrowser/test/browser/tabs/browser_multiselect_tabs_close.js b/browser/components/tabbrowser/test/browser/tabs/browser_multiselect_tabs_close.js
+index 2451f41473..2154918281 100644
+--- a/browser/components/tabbrowser/test/browser/tabs/browser_multiselect_tabs_close.js
++++ b/browser/components/tabbrowser/test/browser/tabs/browser_multiselect_tabs_close.js
+@@ -1,19 +1,5 @@
+ const PREF_WARN_ON_CLOSE = "browser.tabs.warnOnCloseOtherTabs";
+ 
+-async function openTabMenuFor(tab) {
+-  let tabMenu = tab.ownerDocument.getElementById("tabContextMenu");
+-
+-  let tabMenuShown = BrowserTestUtils.waitForEvent(tabMenu, "popupshown");
+-  EventUtils.synthesizeMouseAtCenter(
+-    tab,
+-    { type: "contextmenu" },
+-    tab.documentGlobal
+-  );
+-  await tabMenuShown;
+-
+-  return tabMenu;
+-}
+-
+ function checkTabCloseButtonTooltip(
+   tab,
+   expectedTabCount = 1 /* not multiselected */
+@@ -119,52 +105,6 @@ add_task(async function usingTabCloseButton() {
+   BrowserTestUtils.removeTab(tab3);
+ });
+ 
+-add_task(async function usingTabContextMenu() {
+-  let tab1 = await addTab();
+-  let tab2 = await addTab();
+-  let tab3 = await addTab();
+-  let tab4 = await addTab();
+-
+-  let menuItemCloseTab = document.getElementById("context_closeTab");
+-  is(gBrowser.multiSelectedTabsCount, 0, "Zero multiselected tabs");
+-
+-  await BrowserTestUtils.switchTab(gBrowser, tab1);
+-  await triggerClickOn(tab2, { ctrlKey: true });
+-
+-  ok(tab1.multiselected, "Tab1 is multiselected");
+-  ok(tab2.multiselected, "Tab2 is multiselected");
+-  ok(!tab3.multiselected, "Tab3 is not multiselected");
+-  ok(!tab4.multiselected, "Tab4 is not multiselected");
+-  is(gBrowser.multiSelectedTabsCount, 2, "Two multiselected tabs");
+-
+-  // Check the context menu with a non-multiselected tab
+-  updateTabContextMenu(tab4);
+-  let { args } = document.l10n.getAttributes(menuItemCloseTab);
+-  is(args.tabCount, 1, "Close Tab item lists a single tab");
+-
+-  // Check the context menu with a multiselected tab. We have to actually open
+-  // it (not just call `updateTabContextMenu`) in order for
+-  // `TabContextMenu.contextTab` to stay non-null when we click an item.
+-  let menu = await openTabMenuFor(tab2);
+-  ({ args } = document.l10n.getAttributes(menuItemCloseTab));
+-  is(args.tabCount, 2, "Close Tab item lists more than one tab");
+-
+-  let tab1Closing = BrowserTestUtils.waitForTabClosing(tab1);
+-  let tab2Closing = BrowserTestUtils.waitForTabClosing(tab2);
+-  menu.activateItem(menuItemCloseTab);
+-  await tab1Closing;
+-  await tab2Closing;
+-
+-  ok(tab1.closing, "Tab1 is closing");
+-  ok(tab2.closing, "Tab2 is closing");
+-  ok(!tab3.closing, "Tab3 is not closing");
+-  ok(!tab4.closing, "Tab4 is not closing");
+-  is(gBrowser.multiSelectedTabsCount, 0, "Zero multiselected tabs");
+-
+-  BrowserTestUtils.removeTab(tab3);
+-  BrowserTestUtils.removeTab(tab4);
+-});
+-
+ add_task(async function closeAllMultiselectedMiddleClick() {
+   let tab1 = await addTab();
+   let tab2 = await addTab();
+diff --git a/browser/components/tabbrowser/test/browser/tabs/browser_multiselect_tabs_move_to_another_window_drag.js b/browser/components/tabbrowser/test/browser/tabs/browser_multiselect_tabs_move_to_another_window_drag.js
+index 15ec6e1030..2895232c64 100644
+--- a/browser/components/tabbrowser/test/browser/tabs/browser_multiselect_tabs_move_to_another_window_drag.js
++++ b/browser/components/tabbrowser/test/browser/tabs/browser_multiselect_tabs_move_to_another_window_drag.js
+@@ -121,80 +121,3 @@ add_task(async function test_laziness() {
+     BrowserTestUtils.removeTab(gBrowser.tabs.at(-1));
+   }
+ });
+-
+-add_task(async function test_pinned_tabs_new_window() {
+-  let menuItemPinSelectedTabs = document.getElementById(
+-    "context_pinSelectedTabs"
+-  );
+-  let initialTabsLength = gBrowser.tabs.length;
+-
+-  let newTab1 = await BrowserTestUtils.addTab(gBrowser, "about:robots", {
+-    skipAnimation: true,
+-  });
+-  let newTab2 = await BrowserTestUtils.addTab(gBrowser, "about:about", {
+-    skipAnimation: true,
+-  });
+-  let newTab3 = await BrowserTestUtils.addTab(gBrowser, "about:config", {
+-    skipAnimation: true,
+-  });
+-  is(gBrowser.tabs.length, initialTabsLength + 3, "Three new tabs are opened");
+-
+-  await BrowserTestUtils.switchTab(gBrowser, newTab1);
+-  await triggerClickOn(newTab2, { ctrlKey: true });
+-
+-  ok(newTab1.multiselected, "Tab1 is multiselected");
+-  ok(newTab2.multiselected, "Tab2 is multiselected");
+-  ok(!newTab3.multiselected, "Tab3 is not multiselected");
+-
+-  let tab1Pinned = BrowserTestUtils.waitForEvent(newTab1, "TabPinned");
+-  let tab2Pinned = BrowserTestUtils.waitForEvent(newTab2, "TabPinned");
+-  menuItemPinSelectedTabs.click();
+-
+-  await tab1Pinned;
+-  await tab2Pinned;
+-
+-  ok(newTab1.pinned, "Tab1 is pinned");
+-  ok(newTab2.pinned, "Tab2 is pinned");
+-  ok(!newTab3.pinned, "Tab3 is not pinned");
+-
+-  // Work around for bug 1975186
+-  await BrowserTestUtils.switchTab(gBrowser, newTab2);
+-  await triggerClickOn(newTab1, { ctrlKey: true });
+-
+-  ok(newTab1.multiselected, "Tab1 is multiselected");
+-  ok(newTab2.multiselected, "Tab2 is multiselected");
+-  ok(!newTab3.multiselected, "Tab3 is not multiselected");
+-
+-  let newWindow = gBrowser.replaceTabsWithWindow(newTab2);
+-  await BrowserTestUtils.waitForEvent(newWindow, "DOMContentLoaded");
+-
+-  await TestUtils.waitForCondition(
+-    () => newWindow.gBrowser.tabs.length == 2,
+-    "Wait for all two tabs to get moved to the new window"
+-  );
+-  ok(newWindow.gBrowser.tabs[0].pinned, "Tab1 is pinned");
+-  ok(!newWindow.gBrowser.tabs[1].pinned, "Tab2 is unpinned");
+-
+-  let newWindowTab1 = getUrl(newWindow.gBrowser.tabs[0]);
+-  let newWindowTab2 = getUrl(newWindow.gBrowser.tabs[1]);
+-  let pinnedTabContainer = newWindow.document.getElementById(
+-    "pinned-tabs-container"
+-  );
+-
+-  is(
+-    pinnedTabContainer.children.length,
+-    1,
+-    "New window has one tab in the pinned tabs container"
+-  );
+-  is(newWindowTab1, "about:robots", "Tab 1 is pinned in new window");
+-  is(
+-    newWindowTab2,
+-    "about:about",
+-    "Tab 2 was selected tab and is unpinned in new window"
+-  );
+-
+-  while (gBrowser.tabs.length > 1) {
+-    BrowserTestUtils.removeTab(gBrowser.tabs.at(-1));
+-  }
+-  await BrowserTestUtils.closeWindow(newWindow);
+-});
+diff --git a/browser/components/tabbrowser/test/browser/tabs/browser_multiselect_tabs_mute_unmute.js b/browser/components/tabbrowser/test/browser/tabs/browser_multiselect_tabs_mute_unmute.js
+index 28b332bd67..49e62af7d1 100644
+--- a/browser/components/tabbrowser/test/browser/tabs/browser_multiselect_tabs_mute_unmute.js
++++ b/browser/components/tabbrowser/test/browser/tabs/browser_multiselect_tabs_mute_unmute.js
+@@ -285,76 +285,3 @@ add_task(async function playTabs_usingButton() {
+     BrowserTestUtils.removeTab(tab);
+   }
+ });
+-
+-add_task(async function checkTabContextMenu() {
+-  let tab0 = await addMediaTab();
+-  let tab1 = await addMediaTab();
+-  let tab2 = await addMediaTab();
+-  let tab3 = await addMediaTab();
+-  let tabs = [tab0, tab1, tab2, tab3];
+-
+-  let menuItemToggleMuteTab = document.getElementById("context_toggleMuteTab");
+-  let menuItemToggleMuteSelectedTabs = document.getElementById(
+-    "context_toggleMuteSelectedTabs"
+-  );
+-
+-  await play(tab0, false);
+-  await toggleMuteAudio(tab0, true);
+-  await play(tab1, false);
+-  await toggleMuteAudio(tab2, true);
+-
+-  // multiselect tab0, tab1, tab2.
+-  await triggerClickOn(tab0, { ctrlKey: true });
+-  await triggerClickOn(tab1, { ctrlKey: true });
+-  await triggerClickOn(tab2, { ctrlKey: true });
+-
+-  // Check multiselected tabs
+-  for (let i = 0; i <= 2; i++) {
+-    ok(tabs[i].multiselected, "Tab" + i + " is multi-selected");
+-  }
+-  ok(!tab3.multiselected, "Tab3 is not multiselected");
+-
+-  // Check mute state for tabs
+-  ok(muted(tab0), "Tab0 is muted");
+-  ok(activeMediaBlocked(tab0), "Tab0 is activemedia-blocked");
+-  ok(activeMediaBlocked(tab1), "Tab1 is activemedia-blocked");
+-  ok(muted(tab2), "Tab2 is muted");
+-  ok(!muted(tab3, "Tab3 is not muted"));
+-
+-  const l10nIds = [
+-    "tabbrowser-context-unmute-selected-tabs",
+-    "tabbrowser-context-mute-selected-tabs",
+-    "tabbrowser-context-unmute-selected-tabs",
+-  ];
+-
+-  for (let i = 0; i <= 2; i++) {
+-    updateTabContextMenu(tabs[i]);
+-    ok(
+-      menuItemToggleMuteTab.hidden,
+-      "toggleMuteAudio menu for one tab is hidden - contextTab" + i
+-    );
+-    ok(
+-      !menuItemToggleMuteSelectedTabs.hidden,
+-      "toggleMuteAudio menu for selected tab is not hidden - contextTab" + i
+-    );
+-    is(
+-      menuItemToggleMuteSelectedTabs.dataset.l10nId,
+-      l10nIds[i],
+-      l10nIds[i] + " should be shown"
+-    );
+-  }
+-
+-  updateTabContextMenu(tab3);
+-  ok(
+-    !menuItemToggleMuteTab.hidden,
+-    "toggleMuteAudio menu for one tab is not hidden"
+-  );
+-  ok(
+-    menuItemToggleMuteSelectedTabs.hidden,
+-    "toggleMuteAudio menu for selected tab is hidden"
+-  );
+-
+-  for (let tab of tabs) {
+-    BrowserTestUtils.removeTab(tab);
+-  }
+-});
+diff --git a/browser/components/tabbrowser/test/browser/tabs/browser_multiselect_tabs_play.js b/browser/components/tabbrowser/test/browser/tabs/browser_multiselect_tabs_play.js
+index 776f1ff89d..d806cf3cc2 100644
+--- a/browser/components/tabbrowser/test/browser/tabs/browser_multiselect_tabs_play.js
++++ b/browser/components/tabbrowser/test/browser/tabs/browser_multiselect_tabs_play.js
+@@ -181,81 +181,3 @@ add_task(async function testDelayPlayWhenUsingButton() {
+     BrowserTestUtils.removeTab(tab);
+   }
+ });
+-
+-/*
+- * Tab context menus have to show the menu icons "Play Tab" or "Play Tabs"
+- * depending on the number of tabs selected, and whether blocked media is present
+- */
+-add_task(async function testTabContextMenu() {
+-  info("Add media tabs");
+-  let tab0 = await addMediaTab();
+-  let tab1 = await addMediaTab();
+-  let tab2 = await addMediaTab();
+-  let tab3 = await addMediaTab();
+-  let tabs = [tab0, tab1, tab2, tab3];
+-
+-  let menuItemPlayTab = document.getElementById("context_playTab");
+-  let menuItemPlaySelectedTabs = document.getElementById(
+-    "context_playSelectedTabs"
+-  );
+-
+-  // Multiselect tab0, tab1, and tab2.
+-  info("Multiselect tabs");
+-  await triggerClickOn(tab0, { ctrlKey: true });
+-  await triggerClickOn(tab1, { ctrlKey: true });
+-  await triggerClickOn(tab2, { ctrlKey: true });
+-
+-  // Check multiselected tabs
+-  for (let i = 0; i <= 2; i++) {
+-    ok(tabs[i].multiselected, `tab${i} is multi-selected`);
+-  }
+-  ok(!tab3.multiselected, "tab3 is not multiselected");
+-
+-  // No active media yet:
+-  // - "Play Tab" is hidden
+-  // - "Play Tabs" is hidden
+-  for (let i = 0; i <= 2; i++) {
+-    updateTabContextMenu(tabs[i]);
+-    ok(menuItemPlayTab.hidden, `tab${i} "Play Tab" is hidden`);
+-    ok(menuItemPlaySelectedTabs.hidden, `tab${i} "Play Tabs" is hidden`);
+-    ok(!activeMediaBlocked(tabs[i]), `tab${i} is not active media blocked`);
+-  }
+-
+-  info("Play tabs 0, 1, and 2");
+-  await play(tab0, false);
+-  await play(tab1, false);
+-  await play(tab2, false);
+-
+-  // Active media blocked:
+-  // - "Play Tab" is hidden
+-  // - "Play Tabs" is visible
+-  for (let i = 0; i <= 2; i++) {
+-    updateTabContextMenu(tabs[i]);
+-    ok(menuItemPlayTab.hidden, `tab${i} "Play Tab" is hidden`);
+-    ok(!menuItemPlaySelectedTabs.hidden, `tab${i} "Play Tabs" is visible`);
+-    ok(activeMediaBlocked(tabs[i]), `tab${i} is active media blocked`);
+-  }
+-
+-  info("Play Media on tabs 0, 1, and 2");
+-  gBrowser.resumeDelayedMediaOnMultiSelectedTabs();
+-
+-  // Active media is unblocked:
+-  // - "Play Tab" is hidden
+-  // - "Play Tabs" is hidden
+-  for (let i = 0; i <= 2; i++) {
+-    updateTabContextMenu(tabs[i]);
+-    ok(menuItemPlayTab.hidden, `tab${i} "Play Tab" is hidden`);
+-    ok(menuItemPlaySelectedTabs.hidden, `tab${i} "Play Tabs" is hidden`);
+-    ok(!activeMediaBlocked(tabs[i]), `tab${i} is not active media blocked`);
+-  }
+-
+-  // tab3 is untouched
+-  updateTabContextMenu(tab3);
+-  ok(menuItemPlayTab.hidden, 'tab3 "Play Tab" is hidden');
+-  ok(menuItemPlaySelectedTabs.hidden, 'tab3 "Play Tabs" is hidden');
+-  ok(!activeMediaBlocked(tab3), "tab3 is not active media blocked");
+-
+-  for (let tab of tabs) {
+-    BrowserTestUtils.removeTab(tab);
+-  }
+-});
+diff --git a/browser/components/tabbrowser/test/browser/tabs/browser_tab_groups_list.js b/browser/components/tabbrowser/test/browser/tabs/browser_tab_groups_list.js
+index 4a941ba908..986b4fed2e 100644
+--- a/browser/components/tabbrowser/test/browser/tabs/browser_tab_groups_list.js
++++ b/browser/components/tabbrowser/test/browser/tabs/browser_tab_groups_list.js
+@@ -314,49 +314,3 @@ add_task(async function test_privateWindowGroups() {
+   await BrowserTestUtils.closeWindow(privateWin);
+   TabGroupTestUtils.forgetSavedTabGroups();
+ });
+-
+-add_task(async function test_contextMenus() {
+-  let openGroup = await createTestGroup({ label: "Context Open" });
+-  let savedGroup = await createTestGroup({ label: "Context Saved" });
+-  await TabGroupTestUtils.saveAndCloseTabGroup(savedGroup);
+-
+-  let subView = await openTabGroupsSubView();
+-
+-  let openRow = subView.querySelector(".tab-group-row:not([data-saved])");
+-  let openContextMenu = document.getElementById("open-tab-group-context-menu");
+-  let menuShown = BrowserTestUtils.waitForPopupEvent(openContextMenu, "shown");
+-  EventUtils.synthesizeMouseAtCenter(
+-    openRow,
+-    { type: "contextmenu", button: 2 },
+-    window
+-  );
+-  await menuShown;
+-  Assert.strictEqual(
+-    openContextMenu.state,
+-    "open",
+-    "open-tab-group-context-menu opened"
+-  );
+-  await closeContextMenu(openContextMenu);
+-
+-  let savedRow = subView.querySelector(".tab-group-row[data-saved]");
+-  let savedContextMenu = document.getElementById(
+-    "saved-tab-group-context-menu"
+-  );
+-  menuShown = BrowserTestUtils.waitForPopupEvent(savedContextMenu, "shown");
+-  EventUtils.synthesizeMouseAtCenter(
+-    savedRow,
+-    { type: "contextmenu", button: 2 },
+-    window
+-  );
+-  await menuShown;
+-  Assert.strictEqual(
+-    savedContextMenu.state,
+-    "open",
+-    "saved-tab-group-context-menu opened"
+-  );
+-
+-  await closeContextMenu(savedContextMenu);
+-  await closeAppMenu();
+-  await removeTabGroup(openGroup);
+-  TabGroupTestUtils.forgetSavedTabGroups();
+-});
+diff --git a/browser/components/tabbrowser/test/browser/tabs/browser_tab_groups_tab_interactions_telemetry.js b/browser/components/tabbrowser/test/browser/tabs/browser_tab_groups_tab_interactions_telemetry.js
+index 05fd88ee2e..4c7303e73d 100644
+--- a/browser/components/tabbrowser/test/browser/tabs/browser_tab_groups_tab_interactions_telemetry.js
++++ b/browser/components/tabbrowser/test/browser/tabs/browser_tab_groups_tab_interactions_telemetry.js
+@@ -34,64 +34,6 @@ let assertMetricFoundFor = async (metricName, count = 1) => {
+   );
+ };
+ 
+-let activateTabContextMenuItem = async (
+-  selectedTab,
+-  menuItemSelector,
+-  submenuItemSelector
+-) => {
+-  let submenuItem;
+-  let submenuItemHiddenPromise;
+-
+-  const tabContextMenu = window.document.getElementById("tabContextMenu");
+-  Assert.equal(
+-    tabContextMenu.state,
+-    "closed",
+-    "context menu is initially closed"
+-  );
+-  const contextMenuShown = BrowserTestUtils.waitForEvent(
+-    tabContextMenu,
+-    "popupshown",
+-    false,
+-    ev => ev.target == tabContextMenu
+-  );
+-  EventUtils.synthesizeMouseAtCenter(
+-    selectedTab,
+-    { type: "contextmenu", button: 2 },
+-    window
+-  );
+-  await contextMenuShown;
+-
+-  if (submenuItemSelector) {
+-    submenuItem = tabContextMenu.querySelector(submenuItemSelector);
+-
+-    const submenuPopupPromise = BrowserTestUtils.waitForEvent(
+-      submenuItem.menupopup,
+-      "popupshown"
+-    );
+-    submenuItem.openMenu(true);
+-    await submenuPopupPromise;
+-
+-    submenuItemHiddenPromise = BrowserTestUtils.waitForEvent(
+-      submenuItem.menupopup,
+-      "popuphidden"
+-    );
+-  }
+-
+-  const contextMenuHidden = BrowserTestUtils.waitForEvent(
+-    tabContextMenu,
+-    "popuphidden",
+-    false,
+-    ev => ev.target == tabContextMenu
+-  );
+-  tabContextMenu.activateItem(tabContextMenu.querySelector(menuItemSelector));
+-  await contextMenuHidden;
+-  if (submenuItemSelector) {
+-    await submenuItemHiddenPromise;
+-  }
+-
+-  Assert.equal(tabContextMenu.state, "closed", "context menu is closed");
+-};
+-
+ add_setup(async () => {
+   await SpecialPowers.pushPrefEnv({
+     set: [["browser.tabs.groups.enabled", true]],
+@@ -172,109 +114,6 @@ add_task(async function test_tabInteractionsBasic() {
+   await resetTelemetry();
+ });
+ 
+-add_task(async function test_tabInteractionsClose() {
+-  let initialTab = window.gBrowser.tabs[0];
+-  await resetTelemetry();
+-
+-  let tabs = await Promise.all(Array.from({ length: 5 }, () => addTab()));
+-  let group = window.gBrowser.addTabGroup(tabs);
+-
+-  info(
+-    "Test that closing a tab using the tab's close button calls tab_interactions.close_tabstrip"
+-  );
+-  await assertMetricEmpty("close_tabstrip");
+-  group.tabs.at(-1).querySelector(".tab-close-button").click();
+-  await assertMetricFoundFor("close_tabstrip");
+-
+-  info(
+-    "Test that closing a tab via the tab context menu calls tab_interactions.close_tabstrip"
+-  );
+-  await activateTabContextMenuItem(group.tabs[0], "#context_closeTab");
+-  await assertMetricFoundFor("close_tabstrip", 2);
+-
+-  info(
+-    "Test that closing a tab via the tab close keyboard shortcut calls tab_interactions.close_tab_other"
+-  );
+-  window.gBrowser.selectedTab = group.tabs.at(-1);
+-  await assertMetricEmpty("close_tab_other");
+-  EventUtils.synthesizeKey("w", { accelKey: true }, window);
+-  await assertMetricFoundFor("close_tab_other");
+-
+-  info(
+-    "Test that closing a tab via top menu calls tab_interactions.close_tab_other"
+-  );
+-  window.document.getElementById("cmd_close").doCommand();
+-  await assertMetricFoundFor("close_tab_other", 2);
+-
+-  window.gBrowser.removeAllTabsBut(initialTab);
+-  await resetTelemetry();
+-});
+-
+-add_task(async function test_tabInteractionsCloseViaAnotherTabContext() {
+-  let initialTab = window.gBrowser.tabs[0];
+-  await resetTelemetry();
+-
+-  window.gBrowser.addTabGroup([await addTab()]);
+-
+-  await assertMetricEmpty("close_tab_other");
+-
+-  info(
+-    "Test that closing a tab via the tab context menu 'close other tabs' command calls tab_interactions.close_tab_other"
+-  );
+-  await activateTabContextMenuItem(
+-    initialTab,
+-    "#context_closeOtherTabs",
+-    "#context_closeTabOptions"
+-  );
+-  await assertMetricFoundFor("close_tab_other");
+-
+-  info(
+-    "Test that closing a tab via the tab context menu 'close tabs to left' command calls tab_interactions.close_tab_other"
+-  );
+-  window.gBrowser.addTabGroup([await addTab()]);
+-  window.gBrowser.moveTabToEnd(initialTab);
+-  await activateTabContextMenuItem(
+-    initialTab,
+-    "#context_closeTabsToTheStart",
+-    "#context_closeTabOptions"
+-  );
+-  await assertMetricFoundFor("close_tab_other", 2);
+-
+-  info(
+-    "Test that closing a tab via the tab context menu 'close tabs to right' command calls tab_interactions.close_tab_other"
+-  );
+-  window.gBrowser.addTabGroup([await addTab()]);
+-  await activateTabContextMenuItem(
+-    initialTab,
+-    "#context_closeTabsToTheEnd",
+-    "#context_closeTabOptions"
+-  );
+-  await assertMetricFoundFor("close_tab_other", 3);
+-
+-  info(
+-    "Test that closing a tab via the tab context menu 'close duplicate tabs' command calls tab_interactions.close_tab_other"
+-  );
+-  let duplicateTabs = await Promise.all([addTab(), addTab()]);
+-  window.gBrowser.addTabGroup([duplicateTabs[1]]);
+-
+-  await activateTabContextMenuItem(
+-    duplicateTabs[0],
+-    "#context_closeDuplicateTabs",
+-    "#context_closeTabOptions"
+-  );
+-  await assertMetricFoundFor("close_tab_other", 4);
+-
+-  // Dismiss the confirmation panel that appears after closing duplicate tabs.
+-  EventUtils.synthesizeMouseAtCenter(document.documentElement, {});
+-  await BrowserTestUtils.waitForCondition(
+-    () => !window.ConfirmationHint._panel.getAttribute("animating"),
+-    "Ensure the confirmation panel is closed"
+-  );
+-
+-  window.gBrowser.removeAllTabsBut(initialTab);
+-  await resetTelemetry();
+-});
+-
+ add_task(async function test_tabInteractionsCloseTabOverflowMenu() {
+   let initialTab = window.gBrowser.tabs[0];
+   await resetTelemetry();
+diff --git a/browser/components/tabbrowser/test/browser/tabs/browser_tab_groups_telemetry.js b/browser/components/tabbrowser/test/browser/tabs/browser_tab_groups_telemetry.js
+index 970a835382..38a754b32f 100644
+--- a/browser/components/tabbrowser/test/browser/tabs/browser_tab_groups_telemetry.js
++++ b/browser/components/tabbrowser/test/browser/tabs/browser_tab_groups_telemetry.js
+@@ -456,21 +456,6 @@ async function openTabsMenu() {
+   return (await viewShown).target;
+ }
+ 
+-/**
+- * @returns {Promise<void>}
+- */
+-async function closeTabsMenu() {
+-  let panel = win.document
+-    .getElementById("allTabsMenu-allTabsView")
+-    .closest("panel");
+-  if (!panel) {
+-    return;
+-  }
+-  let hidden = BrowserTestUtils.waitForPopupEvent(panel, "hidden");
+-  panel.hidePopup();
+-  await hidden;
+-}
+-
+ /**
+  * Returns a new basic, unnamed tab group that is fully loaded in the browser
+  * and in session state.
+@@ -503,54 +488,6 @@ async function saveAndCloseGroup(group) {
+   return group.id;
+ }
+ 
+-add_task(async function test_tabOverflowContextMenu_deleteOpenTabGroup() {
+-  await resetTelemetry();
+-
+-  info("set up an open tab group to be deleted");
+-  let openGroup = await makeTabGroup();
+-  let openGroupId = openGroup.id;
+-
+-  info("delete the open tab group");
+-  let allTabsMenu = await openTabsMenu();
+-  let tabGroupButton = allTabsMenu.querySelector(
+-    `#allTabsMenu-groupsView [data-tab-group-id="${openGroupId}"]`
+-  );
+-
+-  let menu = await getContextMenu(
+-    tabGroupButton,
+-    "open-tab-group-context-menu"
+-  );
+-
+-  menu.querySelector("#open-tab-group-context-menu_delete").click();
+-  await closeContextMenu(menu);
+-  await closeTabsMenu();
+-
+-  await TestUtils.waitForCondition(
+-    () => !win.gBrowser.tabGroups.includes(openGroup),
+-    "wait for group to be deleted"
+-  );
+-
+-  let tabGroupDeleteEvents = Glean.tabgroup.delete.testGetValue();
+-  Assert.equal(
+-    tabGroupDeleteEvents.length,
+-    1,
+-    "should have recorded one tabgroup.delete event"
+-  );
+-
+-  let [openTabGroupDeleteEvent] = tabGroupDeleteEvents;
+-
+-  Assert.deepEqual(
+-    openTabGroupDeleteEvent.extra,
+-    {
+-      source: "tab_overflow",
+-      id: openGroupId,
+-    },
+-    "should have recorded the correct source and ID for the open tab group"
+-  );
+-
+-  await resetTelemetry();
+-});
+-
+ async function waitForReopenRecord() {
+   return BrowserTestUtils.waitForCondition(() => {
+     let tabGroupReopenTelemetry = Glean.tabgroup.reopen.testGetValue();
+@@ -689,135 +626,6 @@ add_task(async function test_reopenSavedGroupTelemetry() {
+   await doReopenTests(true);
+ });
+ 
+-add_task(async function test_tabContextMenu_addTabsToGroup() {
+-  await resetTelemetry();
+-
+-  // `tabgroup.add_tab` is disabled by default and enabled by server knobs,
+-  // so this test needs to enable it manually in order to test it.
+-  Services.fog.applyServerKnobsConfig(
+-    JSON.stringify({
+-      metrics_enabled: {
+-        "tabgroup.add_tab": true,
+-      },
+-    })
+-  );
+-
+-  info("set up a tab group to test with");
+-  let group = await makeTabGroup();
+-  let groupId = group.id;
+-
+-  info("create and save a group");
+-  let savedGroup = await makeTabGroup();
+-  let savedGroupId = savedGroup.id;
+-  await TabGroupTestUtils.saveAndCloseTabGroup(savedGroup);
+-
+-  info("create 8 ungrouped tabs to test with");
+-  let moreTabs = Array.from({ length: 8 }).map(() =>
+-    BrowserTestUtils.addTab(win.gBrowser, "https://example.com")
+-  );
+-  await TabGroupTestUtils.ensureTabsLoaded(moreTabs);
+-
+-  info("select first ungrouped tab and multi-select three more tabs");
+-  win.gBrowser.selectedTab = moreTabs[0];
+-  moreTabs.slice(1, 4).forEach(tab => win.gBrowser.addToMultiSelectedTabs(tab));
+-
+-  await BrowserTestUtils.waitForCondition(() => {
+-    return win.gBrowser.multiSelectedTabsCount == 4;
+-  }, "Wait for Tabbrowser to update the multiselected tab state");
+-
+-  let menu = await getContextMenu(win.gBrowser.selectedTab, "tabContextMenu");
+-  let moveTabToGroupItem = win.document.getElementById(
+-    "context_moveTabToGroup"
+-  );
+-  let tabGroupButton = moveTabToGroupItem.querySelector(
+-    `[tab-group-id="${groupId}"]`
+-  );
+-  tabGroupButton.click();
+-  await closeContextMenu(menu);
+-
+-  await BrowserTestUtils.waitForCondition(() => {
+-    return Glean.tabgroup.addTab.testGetValue()?.length === 1;
+-  }, "Wait for a Glean event to be recorded");
+-
+-  info("Collapse the tab group and add another tab to it");
+-  await TabGroupTestUtils.toggleCollapsed(group, true);
+-
+-  menu = await getContextMenu(win.gBrowser.tabs.at(-1), "tabContextMenu");
+-  moveTabToGroupItem = win.document.getElementById("context_moveTabToGroup");
+-  tabGroupButton = moveTabToGroupItem.querySelector(
+-    `[tab-group-id="${groupId}"]`
+-  );
+-  Assert.ok(
+-    tabGroupButton,
+-    "the open tab group should be available in 'move tab to group'"
+-  );
+-  tabGroupButton.click();
+-  await closeContextMenu(menu);
+-
+-  await BrowserTestUtils.waitForCondition(() => {
+-    return Glean.tabgroup.addTab.testGetValue()?.length === 2;
+-  }, "Wait for a Glean event to be recorded");
+-
+-  info("Add a tab to the saved tab group");
+-  menu = await getContextMenu(win.gBrowser.tabs.at(-1), "tabContextMenu");
+-  moveTabToGroupItem = win.document.getElementById(
+-    "context_moveTabToSavedGroup"
+-  );
+-  tabGroupButton = moveTabToGroupItem.querySelector(
+-    `[tab-group-id="${savedGroupId}"]`
+-  );
+-  Assert.ok(
+-    tabGroupButton,
+-    "the saved tab group should be available in 'move tab to saved group'"
+-  );
+-  tabGroupButton.click();
+-  await closeContextMenu(menu);
+-
+-  await BrowserTestUtils.waitForCondition(() => {
+-    return Glean.tabgroup.addTab.testGetValue()?.length === 3;
+-  }, "Wait for a Glean event to be recorded");
+-
+-  let [addTabEventExpanded, addTabEventCollapsed, addTabEventSaved] =
+-    Glean.tabgroup.addTab.testGetValue();
+-  Assert.deepEqual(
+-    addTabEventExpanded.extra,
+-    {
+-      source: "tab_menu",
+-      tabs: "4",
+-      layout: "horizontal",
+-      group_type: "expanded",
+-    },
+-    "should have recorded the correct event metadata"
+-  );
+-  Assert.deepEqual(
+-    addTabEventCollapsed.extra,
+-    {
+-      source: "tab_menu",
+-      tabs: "1",
+-      layout: "horizontal",
+-      group_type: "collapsed",
+-    },
+-    "should have recorded the correct event metadata"
+-  );
+-  Assert.deepEqual(
+-    addTabEventSaved.extra,
+-    {
+-      source: "tab_menu",
+-      tabs: "1",
+-      layout: "horizontal",
+-      group_type: "saved",
+-    },
+-    "should have recorded the correct event metadata"
+-  );
+-
+-  for (let tab of moreTabs) {
+-    BrowserTestUtils.removeTab(tab);
+-  }
+-  await removeTabGroup(group);
+-
+-  await resetTelemetry();
+-});
+-
+ add_task(async function test_groupInteractions() {
+   await resetTelemetry();
+   let group = await makeTabGroup();
+diff --git a/browser/components/tabbrowser/test/browser/tabs/browser_tab_manager_groups.js b/browser/components/tabbrowser/test/browser/tabs/browser_tab_manager_groups.js
+index a8393d17ae..d78b239bc7 100644
+--- a/browser/components/tabbrowser/test/browser/tabs/browser_tab_manager_groups.js
++++ b/browser/components/tabbrowser/test/browser/tabs/browser_tab_manager_groups.js
+@@ -313,238 +313,6 @@ add_task(async function test_groupsViewShowMore() {
+   }
+ });
+ 
+-/**
+- * Tests the context menu behaviors for saved groups
+- */
+-add_task(async function test_tabGroupsViewContextMenu_savedGroups() {
+-  let savedGroupId = "test-saved-group";
+-  let group1 = await createTestGroup({
+-    id: savedGroupId,
+-    label: "Test Saved Group",
+-  });
+-  group1.save();
+-  await removeTabGroup(group1);
+-  Assert.ok(!gBrowser.getTabGroupById(savedGroupId), "Group 1 removed");
+-
+-  let newWindow = await BrowserTestUtils.openNewBrowserWindow();
+-  newWindow.gTabsPanel.init();
+-  let allTabsMenu = await openTabsMenu(newWindow);
+-  let savedGroupButton = allTabsMenu.querySelector(
+-    `#allTabsMenu-groupsView .all-tabs-group-saved-group[data-tab-group-id="${savedGroupId}"]`
+-  );
+-  Assert.equal(
+-    savedGroupButton.label,
+-    "Test Saved Group",
+-    "Saved group appears as saved"
+-  );
+-
+-  info("open saved group in current window");
+-
+-  let menu = await getContextMenu(
+-    savedGroupButton,
+-    "saved-tab-group-context-menu"
+-  );
+-  let waitForGroup = BrowserTestUtils.waitForEvent(
+-    newWindow,
+-    "SSWindowStateReady"
+-  );
+-  menu.querySelector("#saved-tab-group-context-menu_openInThisWindow").click();
+-  menu.hidePopup();
+-  await waitForGroup;
+-  await BrowserTestUtils.waitForCondition(
+-    () =>
+-      !allTabsMenu.querySelector(
+-        `#allTabsMenu-groupsView .all-tabs-group-saved-group[data-tab-group-id="${savedGroupId}"]`
+-      ),
+-    "Saved group item has been removed from the menu"
+-  );
+-  await closeTabsMenu(newWindow);
+-
+-  group1 = gBrowser.getTabGroupById(savedGroupId);
+-  Assert.equal(group1.name, "Test Saved Group", "Saved group was reopened");
+-
+-  // re-save group
+-  group1.save();
+-  await removeTabGroup(group1);
+-  Assert.ok(!gBrowser.getTabGroupById(savedGroupId), "Group 1 removed");
+-
+-  info("delete saved group");
+-
+-  allTabsMenu = await openTabsMenu(newWindow);
+-  savedGroupButton = allTabsMenu.querySelector(
+-    `#allTabsMenu-groupsView [data-tab-group-id="${savedGroupId}"]`
+-  );
+-  Assert.ok(savedGroupButton, "saved group should be in the TOM");
+-
+-  menu = await getContextMenu(savedGroupButton, "saved-tab-group-context-menu");
+-  menu.querySelector("#saved-tab-group-context-menu_delete").click();
+-  menu.hidePopup();
+-
+-  await BrowserTestUtils.waitForCondition(
+-    () =>
+-      !allTabsMenu.querySelector(
+-        `#allTabsMenu-groupsView [data-tab-group-id="${savedGroupId}"]`
+-      ),
+-    "Saved group item has been removed"
+-  );
+-  await closeTabsMenu(newWindow);
+-
+-  await BrowserTestUtils.closeWindow(newWindow, { animate: false });
+-  forgetSavedTabGroups();
+-});
+-
+-/**
+- * Tests behavior of the context menu for open groups
+- */
+-add_task(async function test_tabGroupsViewContextMenu_openGroups() {
+-  let groupId = "test-group";
+-
+-  let otherWindow = await BrowserTestUtils.openNewBrowserWindow();
+-  let initialTab = otherWindow.gBrowser.tabs[0];
+-  await createTestGroup({
+-    id: groupId,
+-    label: "Test Group",
+-    targetWin: otherWindow,
+-  });
+-  // remove the initial tab to test context menu disabling
+-  BrowserTestUtils.removeTab(initialTab, { animate: false });
+-  otherWindow.gTabsPanel.init();
+-  let allTabsMenu = await openTabsMenu();
+-
+-  info("move group from another window to this window");
+-  let group1MenuItem = allTabsMenu.querySelector(
+-    `#allTabsMenu-groupsView [data-tab-group-id="${groupId}"]`
+-  );
+-  let menu = await getContextMenu(
+-    group1MenuItem,
+-    "open-tab-group-context-menu"
+-  );
+-  let waitForGroup = BrowserTestUtils.waitForEvent(
+-    gBrowser.tabContainer,
+-    "TabGroupCreate"
+-  );
+-  Assert.ok(
+-    menu.querySelector("#open-tab-group-context-menu_moveToNewWindow").disabled,
+-    "'Move to New Window' is disabled"
+-  );
+-  let menuHidden = BrowserTestUtils.waitForPopupEvent(menu, "hidden");
+-  menu.hidePopup();
+-  await menuHidden;
+-  await closeTabsMenu();
+-  await addTabTo(otherWindow.gBrowser);
+-  allTabsMenu = await openTabsMenu();
+-  group1MenuItem = allTabsMenu.querySelector(
+-    `#allTabsMenu-groupsView [data-tab-group-id="${groupId}"]`
+-  );
+-  info("opening context menu");
+-  menu = await getContextMenu(group1MenuItem, "open-tab-group-context-menu");
+-  Assert.ok(
+-    !menu.querySelector("#open-tab-group-context-menu_moveToNewWindow")
+-      .disabled,
+-    "'Move to New Window' is enabled"
+-  );
+-  menu.querySelector("#open-tab-group-context-menu_moveToThisWindow").click();
+-  await waitForGroup;
+-  await closeTabsMenu();
+-
+-  Assert.equal(
+-    otherWindow.gBrowser.tabGroups.length,
+-    0,
+-    "tab group should have moved from the second window"
+-  );
+-  Assert.equal(
+-    gBrowser.tabGroups.length,
+-    1,
+-    "tab group should have moved to the starting window"
+-  );
+-  Assert.equal(
+-    gBrowser.selectedTab,
+-    gBrowser.tabGroups[0].tabs[0],
+-    "tab group's first tab should be selected"
+-  );
+-
+-  Assert.equal(
+-    gBrowser.tabGroups[0].id,
+-    groupId,
+-    "tab group in window should be the one that was moved"
+-  );
+-  allTabsMenu = await openTabsMenu();
+-  Assert.ok(
+-    allTabsMenu.querySelector(
+-      `#allTabsMenu-groupsView [data-tab-group-id="${groupId}"]`
+-    ),
+-    "Group item is still in the menu"
+-  );
+-  await closeTabsMenu();
+-
+-  info("move group to a new window");
+-
+-  allTabsMenu = await openTabsMenu(otherWindow);
+-  group1MenuItem = allTabsMenu.querySelector(
+-    `#allTabsMenu-groupsView [data-tab-group-id="${groupId}"]`
+-  );
+-  menu = await getContextMenu(group1MenuItem, "open-tab-group-context-menu");
+-  waitForGroup = BrowserTestUtils.waitForEvent(
+-    gBrowser.tabContainer,
+-    "TabGroupRemoved"
+-  );
+-  let newWindow;
+-  let waitForWindow = BrowserTestUtils.waitForNewWindow().then(
+-    receivedWindow => {
+-      newWindow = receivedWindow;
+-    }
+-  );
+-  menu.querySelector("#open-tab-group-context-menu_moveToNewWindow").click();
+-  menuHidden = BrowserTestUtils.waitForPopupEvent(menu, "hidden");
+-  menu.hidePopup();
+-  await Promise.allSettled([menuHidden, waitForGroup, waitForWindow]);
+-
+-  await closeTabsMenu(otherWindow);
+-  Assert.equal(
+-    otherWindow.gBrowser.tabGroups.length,
+-    0,
+-    "tab group should have moved out of the second window to a new window"
+-  );
+-
+-  await BrowserTestUtils.closeWindow(otherWindow, { animate: false });
+-
+-  info("delete group");
+-
+-  await addTabTo(newWindow.gBrowser);
+-
+-  allTabsMenu = await openTabsMenu(window);
+-  group1MenuItem = allTabsMenu.querySelector(
+-    `#allTabsMenu-groupsView [data-tab-group-id="${groupId}"]`
+-  );
+-  menu = await getContextMenu(group1MenuItem, "open-tab-group-context-menu");
+-
+-  info("ensure there's at least one tab group");
+-  info(gBrowser.getAllTabGroups().length);
+-  await TestUtils.waitForCondition(
+-    () => gBrowser.getAllTabGroups().length,
+-    "there's at least one tab group"
+-  );
+-  menu.querySelector("#open-tab-group-context-menu_delete").click();
+-  menu.hidePopup();
+-  info("waiting for delete");
+-  await TestUtils.waitForCondition(
+-    () => !gBrowser.getAllTabGroups().length,
+-    "wait for tab group to be deleted"
+-  );
+-  info("waiting for menu sync");
+-  await BrowserTestUtils.waitForCondition(
+-    () =>
+-      !allTabsMenu.querySelector(
+-        `#allTabsMenu-groupsView [data-tab-group-id="${groupId}"]`
+-      ),
+-    "Group item has been removed from the menu"
+-  );
+-  await closeTabsMenu(window);
+-  Assert.equal(gBrowser.getAllTabGroups().length, 0, "Group was deleted");
+-  await BrowserTestUtils.closeWindow(newWindow);
+-  forgetSavedTabGroups();
+-});
+-
+ /**
+  * Tests that groups opened in non-private windows do not appear in menus in
+  * private windows, and vice-versa.
+@@ -648,57 +416,3 @@ add_task(async function test_tabGroupsIsolatedByPrivateness() {
+   await BrowserTestUtils.closeWindow(privateWindow, { animate: false });
+   forgetSavedTabGroups();
+ });
+-
+-/**
+- * Tests that creating a new tab group using the tab context menu in the
+- * all tabs list will correctly update the all tabs list when it is next opened.
+- */
+-add_task(async function test_createGroupFromTabContextMenu() {
+-  let tabs = [];
+-  for (let i = 1; i <= 2; i++) {
+-    tabs.push(
+-      await addTab(`data:text/plain,tab${i}`, {
+-        skipAnimation: true,
+-      })
+-    );
+-  }
+-  await assertTabMenuContains([
+-    "New Tab",
+-    "data:text/plain,tab1",
+-    "data:text/plain,tab2",
+-  ]);
+-  let allTabsMenu = await openTabsMenu();
+-  let tabsButtons = Array.from(
+-    allTabsMenu.querySelectorAll(
+-      "#allTabsMenu-allTabsView-tabs .all-tabs-button"
+-    )
+-  );
+-  let tab1Button = tabsButtons.find(
+-    button => button.label == "data:text/plain,tab1"
+-  );
+-  Assert.ok(tab1Button, "tab1 is present in the all tabs menu");
+-  info("open tab1's tab context menu and create a new tab group from it");
+-  let tabContextMenu = await getContextMenu(tab1Button, "tabContextMenu");
+-  let createNewGroupButton = document.getElementById(
+-    "context_moveTabToNewGroup"
+-  );
+-  let tabGroupCreatePromise = BrowserTestUtils.waitForEvent(
+-    gBrowser.tabContainer,
+-    "TabGroupCreate"
+-  );
+-  createNewGroupButton.click();
+-  await tabGroupCreatePromise;
+-  await closeContextMenu(tabContextMenu);
+-
+-  await assertTabMenuContains([
+-    "New Tab",
+-    "Unnamed Group",
+-    "data:text/plain,tab1",
+-    "data:text/plain,tab2",
+-  ]);
+-
+-  for (let tab of tabs) {
+-    BrowserTestUtils.removeTab(tab);
+-  }
+-  forgetSavedTabGroups();
+-});
+diff --git a/browser/components/tabbrowser/test/browser/tabs/browser_tab_play.js b/browser/components/tabbrowser/test/browser/tabs/browser_tab_play.js
+index fd5e97245b..f8da73b1c5 100644
+--- a/browser/components/tabbrowser/test/browser/tabs/browser_tab_play.js
++++ b/browser/components/tabbrowser/test/browser/tabs/browser_tab_play.js
+@@ -181,49 +181,3 @@ add_task(async function testDelayPlayWhenUsingButton() {
+   BrowserTestUtils.removeTab(tab0);
+   BrowserTestUtils.removeTab(tab1);
+ });
+-
+-/*
+- * Tab context menus have to show the menu icons "Play Tab" or "Play Tabs"
+- * depending on the number of tabs selected, and whether blocked media is present
+- */
+-add_task(async function testTabContextMenu() {
+-  info("Add media tab");
+-  let tab0 = await addMediaTab();
+-
+-  let menuItemPlayTab = document.getElementById("context_playTab");
+-  let menuItemPlaySelectedTabs = document.getElementById(
+-    "context_playSelectedTabs"
+-  );
+-
+-  // No active media yet:
+-  // - "Play Tab" is hidden
+-  // - "Play Tabs" is hidden
+-  updateTabContextMenu(tab0);
+-  ok(menuItemPlayTab.hidden, 'tab0 "Play Tab" is hidden');
+-  ok(menuItemPlaySelectedTabs.hidden, 'tab0 "Play Tabs" is hidden');
+-  ok(!activeMediaBlocked(tab0), "tab0 is not active media blocked");
+-
+-  info("Play tab0");
+-  await play(tab0, false);
+-
+-  // Active media blocked:
+-  // - "Play Tab" is visible
+-  // - "Play Tabs" is hidden
+-  updateTabContextMenu(tab0);
+-  ok(!menuItemPlayTab.hidden, 'tab0 "Play Tab" is visible');
+-  ok(menuItemPlaySelectedTabs.hidden, 'tab0 "Play Tabs" is hidden');
+-  ok(activeMediaBlocked(tab0), "tab0 is active media blocked");
+-
+-  info("Play media on tab0");
+-  await playMedia(tab0, { expectBlocked: false });
+-
+-  // Media is playing:
+-  // - "Play Tab" is hidden
+-  // - "Play Tabs" is hidden
+-  updateTabContextMenu(tab0);
+-  ok(menuItemPlayTab.hidden, 'tab0 "Play Tab" is hidden');
+-  ok(menuItemPlaySelectedTabs.hidden, 'tab0 "Play Tabs" is hidden');
+-  ok(!activeMediaBlocked(tab0), "tab0 is not active media blocked");
+-
+-  BrowserTestUtils.removeTab(tab0);
+-});
+diff --git a/browser/components/tabbrowser/test/browser/tabs/browser_tab_splitview.js b/browser/components/tabbrowser/test/browser/tabs/browser_tab_splitview.js
+index e6afb2fb3e..2f92100f54 100644
+--- a/browser/components/tabbrowser/test/browser/tabs/browser_tab_splitview.js
++++ b/browser/components/tabbrowser/test/browser/tabs/browser_tab_splitview.js
+@@ -664,60 +664,6 @@ add_task(async function test_move_group_with_splitview_to_new_window() {
+   await BrowserTestUtils.closeWindow(newWindow);
+ });
+ 
+-add_task(async function test_createGroupFromPinnedTabWithSplitView() {
+-  info(
+-    "Test creating a tab group from a pinned tab when a split view follows it"
+-  );
+-
+-  let pinnedTab = BrowserTestUtils.addTab(gBrowser, "about:blank");
+-  gBrowser.pinTab(pinnedTab);
+-
+-  let tab1 = BrowserTestUtils.addTab(gBrowser, "about:blank");
+-  let tab2 = BrowserTestUtils.addTab(gBrowser, "about:blank");
+-
+-  let splitview = gBrowser.addTabSplitView([tab1, tab2], {
+-    insertBefore: tab1,
+-  });
+-
+-  let tabScrollBoxChildren = Array.from(
+-    document.getElementById("tabbrowser-arrowscrollbox").children
+-  );
+-  let splitViewPosition = tabScrollBoxChildren.indexOf(splitview);
+-
+-  Assert.ok(
+-    tab1.splitview && tab2.splitview,
+-    "Tab 1 and tab 2 are in a split view"
+-  );
+-  Assert.equal(pinnedTab._tPos, 0, "Pinned tab is at position 0");
+-  Assert.less(
+-    pinnedTab._tPos,
+-    splitViewPosition,
+-    "Pinned tab is before split view"
+-  );
+-
+-  info("Create a tab group from the pinned tab using TabContextMenu");
+-  TabContextMenu.contextTab = pinnedTab;
+-  TabContextMenu.contextTabs = [pinnedTab];
+-  TabContextMenu.moveTabsToNewGroup();
+-
+-  let group = pinnedTab.group;
+-  Assert.ok(group, "Pinned tab is now in a group");
+-
+-  let groupPosition = tabScrollBoxChildren.indexOf(group);
+-
+-  Assert.less(
+-    groupPosition,
+-    splitViewPosition,
+-    "Tab group is before split view"
+-  );
+-
+-  Assert.equal(splitview.tabs.length, 2, "Split view still only has 2 tabs");
+-
+-  await removeTabGroup(group);
+-  splitview.close();
+-  BrowserTestUtils.removeTab(pinnedTab);
+-});
+-
+ add_task(async function test_move_splitview_to_end_and_start() {
+   info("Create tabs");
+   const startingTab = gBrowser.tabs[0];
+diff --git a/browser/components/tabbrowser/test/browser/tabs/head.js b/browser/components/tabbrowser/test/browser/tabs/head.js
+index f41127a5e7..ebeddf2950 100644
+--- a/browser/components/tabbrowser/test/browser/tabs/head.js
++++ b/browser/components/tabbrowser/test/browser/tabs/head.js
+@@ -13,22 +13,6 @@ async function expectFocusAfterKey(expectedActiveElement, keyName, keyOptions) {
+   );
+ }
+ 
+-function updateTabContextMenu(tab) {
+-  let menu = document.getElementById("tabContextMenu");
+-  if (!tab) {
+-    tab = gBrowser.selectedTab;
+-  }
+-  var evt = new Event("");
+-  tab.dispatchEvent(evt);
+-  menu.openPopup(tab, "end_after", 0, 0, true, false, evt);
+-  is(
+-    window.TabContextMenu.contextTab,
+-    tab,
+-    "TabContextMenu context is the expected tab"
+-  );
+-  menu.hidePopup();
+-}
+-
+ function triggerClickOn(target, options) {
+   let promise = BrowserTestUtils.waitForEvent(target, "click");
+   if (AppConstants.platform == "macosx") {
+@@ -448,29 +432,6 @@ async function removeTabGroup(group) {
+   return TabGroupTestUtils.removeTabGroup(group);
+ }
+ 
+-/**
+- * @param {Node} triggerNode
+- * @param {string} contextMenuId
+- * @returns {Promise<XULMenuElement|XULPopupElement>}
+- */
+-async function getContextMenu(triggerNode, contextMenuId) {
+-  let win = triggerNode.documentGlobal;
+-  triggerNode.scrollIntoView({ behavior: "instant" });
+-  const contextMenu = win.document.getElementById(contextMenuId);
+-  const contextMenuShown = BrowserTestUtils.waitForPopupEvent(
+-    contextMenu,
+-    "shown"
+-  );
+-
+-  EventUtils.synthesizeMouseAtCenter(
+-    triggerNode,
+-    { type: "contextmenu", button: 2 },
+-    win
+-  );
+-  await contextMenuShown;
+-  return contextMenu;
+-}
+-
+ /**
+  * @param {XULMenuElement|XULPopupElement} contextMenu
+  * @returns {Promise<void>}
+diff --git a/browser/components/urlbar/tests/browser-searchMode/browser_sessionStore.js b/browser/components/urlbar/tests/browser-searchMode/browser_sessionStore.js
+index 37cd23c1c9..43aa64790d 100644
+--- a/browser/components/urlbar/tests/browser-searchMode/browser_sessionStore.js
++++ b/browser/components/urlbar/tests/browser-searchMode/browser_sessionStore.js
+@@ -224,72 +224,6 @@ async function doTest({
+   await BrowserTestUtils.closeWindow(win);
+ }
+ 
+-async function openTabMenuFor(tab) {
+-  let tabMenu = tab.ownerDocument.getElementById("tabContextMenu");
+-
+-  let tabMenuShown = BrowserTestUtils.waitForEvent(tabMenu, "popupshown");
+-  EventUtils.synthesizeMouseAtCenter(
+-    tab,
+-    { type: "contextmenu" },
+-    tab.documentGlobal
+-  );
+-  await tabMenuShown;
+-
+-  return tabMenu;
+-}
+-
+-// Tests that search mode is duplicated when duplicating tabs.  Note that tab
+-// duplication is handled by session store.
+-add_task(async function duplicateTabs() {
+-  let tab = await BrowserTestUtils.openNewForegroundTab(
+-    gBrowser,
+-    "http://example.net/"
+-  );
+-  gBrowser.selectedTab = tab;
+-  // Enter search mode with a search string in the current tab.
+-  await UrlbarTestUtils.promiseAutocompleteResultPopup({
+-    window,
+-    value: SEARCH_STRING,
+-    fireInputEvent: true,
+-  });
+-  await UrlbarTestUtils.enterSearchMode(window, {
+-    source: UrlbarUtils.RESULT_SOURCE.BOOKMARKS,
+-  });
+-
+-  // Now duplicate the current tab using the context menu item.
+-  const menu = await openTabMenuFor(gBrowser.selectedTab);
+-  let tabPromise = BrowserTestUtils.waitForNewTab(
+-    gBrowser,
+-    gBrowser.currentURI.spec
+-  );
+-  menu.activateItem(document.getElementById("context_duplicateTab"));
+-  let newTab = await tabPromise;
+-  Assert.equal(
+-    gBrowser.selectedTab,
+-    newTab,
+-    "Sanity check: The duplicated tab is now the selected tab"
+-  );
+-
+-  // Wait for search mode, then check it and the input value.
+-  await TestUtils.waitForCondition(
+-    () => gURLBar.searchMode,
+-    "Waiting for search mode to be duplicated/restored"
+-  );
+-  await UrlbarTestUtils.assertSearchMode(window, {
+-    source: UrlbarUtils.RESULT_SOURCE.BOOKMARKS,
+-    entry: "oneoff",
+-  });
+-  Assert.equal(
+-    gURLBar.value,
+-    SEARCH_STRING,
+-    "Search string should be duplicated/restored"
+-  );
+-
+-  BrowserTestUtils.removeTab(tab);
+-  BrowserTestUtils.removeTab(newTab);
+-  gURLBar.handleRevert();
+-});
+-
+ /**
+  * Opens a new browser window with the given URLs, calls a callback, and then
+  * closes the window.
+diff --git a/browser/components/urlbar/tests/browser-switchTab/browser_override.js b/browser/components/urlbar/tests/browser-switchTab/browser_override.js
+index 9626041cd8..6ea771b64a 100644
+--- a/browser/components/urlbar/tests/browser-switchTab/browser_override.js
++++ b/browser/components/urlbar/tests/browser-switchTab/browser_override.js
+@@ -524,9 +524,8 @@ add_task(async function test_move_tab_from_split_view_to_another_split_view() {
+     tabbrowserTabs,
+     "SplitViewCreated"
+   );
+-  TabContextMenu.contextTab = destTab;
+-  TabContextMenu.contextTabs = [destTab];
+-  TabContextMenu.moveTabsToSplitView();
++  let destPartner = gBrowser.addTrustedTab("about:opentabs");
++  gBrowser.addTabSplitView([destTab, destPartner]);
+   await splitViewCreated2;
+   let destSplitView = destTab.splitview;
+ 
+@@ -615,9 +614,9 @@ add_task(async function test_move_tab_to_split_view_same_window_selection() {
+     tabbrowserTabs,
+     "SplitViewCreated"
+   );
+-  TabContextMenu.contextTab = splitTab1;
+-  TabContextMenu.contextTabs = [splitTab1];
+-  TabContextMenu.moveTabsToSplitView();
++  let splitPartner = gBrowser.addTrustedTab("about:opentabs");
++  gBrowser.addTabSplitView([splitTab1, splitPartner]);
++  gBrowser.selectedTab = splitPartner;
+ 
+   await splitViewCreated;
+   let splitView = splitTab1.splitview;
+diff --git a/browser/locales/en-US/browser/tabbrowser.ftl b/browser/locales/en-US/browser/tabbrowser.ftl
+index 33c2fc0fde..e62dde859a 100644
+--- a/browser/locales/en-US/browser/tabbrowser.ftl
++++ b/browser/locales/en-US/browser/tabbrowser.ftl
+@@ -294,7 +294,6 @@ tab-context-unnamed-group =
+ 
+ ## Variables:
+ ##  $tabCount (Number): the number of tabs that are affected by the action.
+-##  $splitViewCount (Number): the number of split views that are affected by the action.
+ 
+ # When a tab group containing the active tab is collapsed, the active tab
+ # remains visible. An indicator appears at the end of the group showing the
+@@ -306,42 +305,12 @@ tab-group-overflow-count-tooltip =
+         [one] { $tabCount } more tab
+         *[other] { $tabCount } more tabs
+     }
+-tab-context-move-tab-to-new-group =
+-    .label =
+-        { $tabCount ->
+-            [1] Add Tab to New Group
+-           *[other] Add Tabs to New Group
+-        }
+-    .accesskey = G
+-tab-context-move-tab-to-group =
+-    .label =
+-        { $tabCount ->
+-            [1] Add Tab to Group
+-           *[other] Add Tabs to Group
+-        }
+-    .accesskey = G
+-tab-context-move-split-view-to-new-group =
+-    .label =
+-        { $splitViewCount ->
+-            [1] Add Split View to New Group
+-           *[other] Add Split Views to New Group
+-        }
+-    .accesskey = G
+-tab-context-move-split-view-to-group =
+-    .label =
+-        { $splitViewCount ->
+-            [1] Add Split View to Group
+-           *[other] Add Split Views to Group
+-        }
+-    .accesskey = G
+ 
+ ##
+ 
+ tab-splitview-splitter =
+     .aria-label = Resize split view tabs
+ 
+-tab-context-move-tab-to-group-saved-groups =
+-    .label = Closed Groups
+ tab-group-editor-action-new-tab =
+     .label = New tab in group
+ tab-group-editor-action-new-window =
+@@ -367,16 +336,6 @@ tab-group-editor-done =
+ tab-context-reopen-tab-group =
+     .label = Reopen tab group
+ 
+-# Variables:
+-#  $groupCount (Number): the number of tab groups that are affected by the action.
+-tab-context-ungroup-tab =
+-    .label =
+-        { $groupCount ->
+-            [1] Remove from Group
+-           *[other] Remove from Groups
+-        }
+-    .accesskey = R
+-
+ ## The tab groups list provides a list of all open tab groups and saved tab
+ ## groups in one place. When the user has no tab groups, the list instead
+ ## recommends that the user create a tab group.
+@@ -388,39 +347,6 @@ tab-groups-list-empty-header = Tidy up your tabs
+ tab-groups-list-empty-description = Drag one tab onto another or right-click a tab to start organizing. We’ll save your groups here so they’re easy to find later.
+ tab-groups-list-empty-button = Create a tab group
+ 
+-## Open/saved tab group context menu
+-
+-# For right-click context menu use in the "all tabs"/"tab overflow menu" when
+-# right-clicking on a tab group that is currently open in one of the user's
+-# windows.
+-
+-# For a tab group open in any window, clicking this will create a new
+-# window and move this tab group to that new window.
+-tab-group-context-move-to-new-window =
+-    .label = Move Group to New Window
+-
+-# For a tab group open in a different window from the one that the
+-# user is using to access the tab group menu, move that tab group into the
+-# user's current window.
+-tab-group-context-move-to-this-window =
+-    .label = Move Group to This Window
+-
+-# For a tab group that is open in any window, close the tab group and
+-# do not save it. For a tab group that is closed but saved by the user, clicking
+-# this will forget the saved tab group.
+-tab-group-context-delete =
+-    .label = Delete Group
+-
+-# For a saved tab group that is not open in any window, open the tab group
+-# in the user's current window.
+-tab-group-context-open-saved-group-in-this-window =
+-    .label = Open Group in This Window
+-
+-# For a saved tab group that is not open in any window, create a new window and
+-# open the tab group in that window.
+-tab-group-context-open-saved-group-in-new-window =
+-    .label = Open Group in New Window
+-
+ ## Split View
+ 
+ # Split view tabs display their respective contents side by side
+@@ -437,24 +363,6 @@ tabbrowser-tab-label-tab-split-view-left = { $label }, Split view left
+ #   $label (String): the text label of the tab visible in the tab strip
+ tabbrowser-tab-label-tab-split-view-right = { $label }, Split view right
+ 
+-# Open a new tab next to the current tab and display their contents side by side
+-tab-context-add-split-view =
+-    .label = Add Split View
+-    .accesskey = t
+-# Display the two selected tabs' contents side by side
+-tab-context-open-in-split-view =
+-    .label = Open in Split View
+-    .accesskey = t
+-# Separate the two split view tabs and display the tabs and their contents as normal
+-tab-context-separate-split-view =
+-    .label = Separate Split View
+-    .accesskey = t
+-# Reverse the order of the two tabs in the split view
+-tab-context-reverse-split-view =
+-    .label = Reverse Tabs
+-    .accesskey = r
+-tab-context-badge-new = New
+-
+ ## Manage Split View (icon in the address bar & three-dot menu in the footer)
+ 
+ # "Separate" is a verb, as in "separate the split view tabs and display them normally".
+diff --git a/browser/modules/BrowserUsageTelemetry.sys.mjs b/browser/modules/BrowserUsageTelemetry.sys.mjs
+index ca9a2c3cd8..7a5748f109 100644
+--- a/browser/modules/BrowserUsageTelemetry.sys.mjs
++++ b/browser/modules/BrowserUsageTelemetry.sys.mjs
+@@ -116,7 +116,6 @@ const BROWSER_UI_CONTAINER_IDS = {
+   "vertical-tabs": "vertical-tabs-container",
+   PersonalToolbar: "bookmarks-bar",
+   "appMenu-popup": "app-menu",
+-  tabContextMenu: "tabs-context",
+   contentAreaContextMenu: "content-context",
+   "widget-overflow-list": "overflow-menu",
+   "widget-overflow-fixed-list": "pinned-overflow-menu",
+@@ -134,10 +133,6 @@ const BROWSER_UI_CONTAINER_IDS = {
+   "nav-bar": "nav-bar",
+ };
+ 
+-const ENTRYPOINT_TRACKED_CONTEXT_MENU_IDS = {
+-  [BROWSER_UI_CONTAINER_IDS.tabContextMenu]: "tabs-context-entrypoint",
+-};
+-
+ // A list of the expected panes in about:preferences
+ const PREFERENCES_PANES = [
+   "paneAbout",
+@@ -921,13 +916,6 @@ export let BrowserUsageTelemetry = {
+         return BROWSER_UI_CONTAINER_IDS[containerId];
+       }
+     }
+-    // Treat toolbar context menu items that relate to tabs as the tab menu:
+-    if (
+-      node.closest("#toolbar-context-menu") &&
+-      node.getAttribute("contexttype") == "tabbar"
+-    ) {
+-      return BROWSER_UI_CONTAINER_IDS.tabContextMenu;
+-    }
+     return null;
+   },
+ 
+@@ -1081,22 +1069,6 @@ export let BrowserUsageTelemetry = {
+         Services.prefs.setBoolPref(`browser.engagement.${item}.has-used`, true);
+       }
+     }
+-
+-    if (ENTRYPOINT_TRACKED_CONTEXT_MENU_IDS[source]) {
+-      let contextMenu = ENTRYPOINT_TRACKED_CONTEXT_MENU_IDS[source];
+-      let triggerContainer = this._getWidgetContainer(
+-        node.closest("menupopup")?.triggerNode
+-      );
+-      if (triggerContainer) {
+-        this.recordInteractionEvent(item, contextMenu);
+-        let name = contextMenu
+-          .replace(/-/g, "_")
+-          .replace(/_([a-z])/g, (m, p) => p.toUpperCase());
+-        Glean.browserUiInteraction[name]?.[telemetryId(triggerContainer)].add(
+-          1
+-        );
+-      }
+-    }
+   },
+ 
+   _flowId: null,
+diff --git a/browser/modules/SharingUtils.sys.mjs b/browser/modules/SharingUtils.sys.mjs
+index a6098eaf9b..4f718cf313 100644
+--- a/browser/modules/SharingUtils.sys.mjs
++++ b/browser/modules/SharingUtils.sys.mjs
+@@ -77,17 +77,12 @@ class SharingUtilsCls {
+     let parentMenu = insertAfterEl.parentNode;
+     let document = insertAfterEl.ownerDocument;
+ 
+-    let l10nID =
+-      parentMenu.id == "tabContextMenu"
+-        ? "tab-context-share-url"
+-        : "menu-file-share-url";
+-
+     let menu = document.createXULElement("menu");
+     let menuPopup = document.createXULElement("menupopup");
+     menuPopup.addEventListener("popupshowing", this);
+     menu.appendChild(menuPopup);
+ 
+-    document.l10n.setAttributes(menu, l10nID);
++    document.l10n.setAttributes(menu, "menu-file-share-url");
+     menu.classList.add("share-tab-url-item");
+ 
+     parentMenu.insertBefore(menu, insertAfterEl.nextSibling);
+diff --git a/browser/modules/test/browser/browser_UsageTelemetry_interaction.js b/browser/modules/test/browser/browser_UsageTelemetry_interaction.js
+index 60832a4e07..09075799b9 100644
+--- a/browser/modules/test/browser/browser_UsageTelemetry_interaction.js
++++ b/browser/modules/test/browser/browser_UsageTelemetry_interaction.js
+@@ -230,254 +230,6 @@ add_task(async function toolbarButtons() {
+   });
+ });
+ 
+-add_task(async function contextMenu() {
+-  await BrowserTestUtils.withNewTab("https://example.com", async browser => {
+-    resetGleanEvents();
+-
+-    let tab = gBrowser.getTabForBrowser(browser);
+-    let context = elem("tabContextMenu");
+-    let shown = BrowserTestUtils.waitForEvent(context, "popupshown");
+-    EventUtils.synthesizeMouseAtCenter(
+-      tab,
+-      { type: "contextmenu", button: 2 },
+-      window
+-    );
+-    await shown;
+-
+-    let hidden = BrowserTestUtils.waitForEvent(context, "popuphidden");
+-    context.activateItem(document.getElementById("context_toggleMuteTab"));
+-    await hidden;
+-
+-    let events = Glean.browserUsage.interaction
+-      .testGetValue()
+-      .map(e => [e.extra.source, e.extra.widget_id]);
+-
+-    Assert.deepEqual(
+-      [
+-        ["tabs-context", "context-toggleMuteTab"],
+-        ["tabs-context-entrypoint", "context-toggleMuteTab"],
+-      ],
+-      events
+-    );
+-    assertInteractionData({
+-      tabsContext: {
+-        "context-toggleMuteTab": 1,
+-      },
+-    });
+-
+-    // Check that tab-related items in the toolbar menu also register telemetry:
+-    context = elem("toolbar-context-menu");
+-    shown = BrowserTestUtils.waitForEvent(context, "popupshown");
+-    let scrollbox = elem("tabbrowser-arrowscrollbox");
+-    EventUtils.synthesizeMouse(
+-      scrollbox,
+-      // offset within the scrollbox - somewhere near the end:
+-      scrollbox.getBoundingClientRect().width - 20,
+-      5,
+-      { type: "contextmenu", button: 2 },
+-      window
+-    );
+-    await shown;
+-
+-    hidden = BrowserTestUtils.waitForEvent(context, "popuphidden");
+-    context.activateItem(
+-      document.getElementById("toolbar-context-selectAllTabs")
+-    );
+-    await hidden;
+-
+-    events = Glean.browserUsage.interaction
+-      .testGetValue()
+-      .map(e => [e.extra.source, e.extra.widget_id]);
+-    Assert.deepEqual(
+-      [
+-        ["tabs-context", "toolbar-context-selectAllTabs"],
+-        ["tabs-context-entrypoint", "toolbar-context-selectAllTabs"],
+-      ],
+-      events
+-    );
+-    assertInteractionData({
+-      tabsContext: {
+-        "toolbar-context-selectAllTabs": 1,
+-      },
+-    });
+-    // tidy up:
+-    gBrowser.clearMultiSelectedTabs();
+-  });
+-});
+-
+-add_task(async function contextMenu_copyLink() {
+-  await BrowserTestUtils.withNewTab("https://example.com", async () => {
+-    resetGleanEvents();
+-
+-    let tab = gBrowser.selectedTab;
+-    let context = elem("tabContextMenu");
+-    let shown = BrowserTestUtils.waitForEvent(context, "popupshown");
+-    EventUtils.synthesizeMouseAtCenter(
+-      tab,
+-      { type: "contextmenu", button: 2 },
+-      window
+-    );
+-    await shown;
+-
+-    let hidden = BrowserTestUtils.waitForEvent(context, "popuphidden");
+-
+-    await BrowserTestUtils.waitForMutationCondition(
+-      context,
+-      { childList: true },
+-      () => context.querySelector(".share-tab-url-item")
+-    );
+-    let shareMenu = context.querySelector(".share-tab-url-item");
+-    let submenuShown = BrowserTestUtils.waitForPopupEvent(
+-      shareMenu.menupopup,
+-      "shown"
+-    );
+-    shareMenu.openMenu(true);
+-    await submenuShown;
+-    shareMenu.menupopup.activateItem(
+-      shareMenu.menupopup.querySelector(".share-copy-link")
+-    );
+-
+-    await hidden;
+-
+-    let events = Glean.browserUsage.interaction
+-      .testGetValue()
+-      .map(e => [e.extra.source, e.extra.widget_id]);
+-    Assert.deepEqual(
+-      [
+-        ["tabs-context", "context-copy-url"],
+-        ["tabs-context-entrypoint", "context-copy-url"],
+-      ],
+-      events
+-    );
+-    assertInteractionData({
+-      tabsContext: { "context-copy-url": 1 },
+-    });
+-  });
+-});
+-
+-add_task(async function contextMenu_copyMultipleLinks() {
+-  let tab1 = await BrowserTestUtils.openNewForegroundTab(
+-    gBrowser,
+-    "https://example.com"
+-  );
+-  let tab2 = await BrowserTestUtils.openNewForegroundTab(
+-    gBrowser,
+-    "https://example.org"
+-  );
+-
+-  let clicked = BrowserTestUtils.waitForEvent(tab1, "click");
+-  let multiSelectKey =
+-    AppConstants.platform == "macosx" ? { metaKey: true } : { ctrlKey: true };
+-  EventUtils.synthesizeMouseAtCenter(tab1, multiSelectKey, window);
+-  await clicked;
+-
+-  resetGleanEvents();
+-
+-  let context = elem("tabContextMenu");
+-  let shown = BrowserTestUtils.waitForEvent(context, "popupshown");
+-  EventUtils.synthesizeMouseAtCenter(
+-    tab2,
+-    { type: "contextmenu", button: 2 },
+-    window
+-  );
+-  await shown;
+-
+-  let hidden = BrowserTestUtils.waitForEvent(context, "popuphidden");
+-
+-  await BrowserTestUtils.waitForMutationCondition(
+-    context,
+-    { childList: true },
+-    () => context.querySelector(".share-tab-url-item")
+-  );
+-  let shareMenu = context.querySelector(".share-tab-url-item");
+-  let submenuShown = BrowserTestUtils.waitForPopupEvent(
+-    shareMenu.menupopup,
+-    "shown"
+-  );
+-  shareMenu.openMenu(true);
+-  await submenuShown;
+-  shareMenu.menupopup.activateItem(
+-    shareMenu.menupopup.querySelector(".share-copy-link")
+-  );
+-  await hidden;
+-
+-  let events = Glean.browserUsage.interaction
+-    .testGetValue()
+-    .map(e => [e.extra.source, e.extra.widget_id]);
+-  Assert.deepEqual(
+-    [
+-      ["tabs-context", "context-copy-multiple-urls"],
+-      ["tabs-context-entrypoint", "context-copy-multiple-urls"],
+-    ],
+-    events
+-  );
+-  assertInteractionData({
+-    tabsContext: { "context-copy-multiple-urls": 1 },
+-  });
+-
+-  BrowserTestUtils.removeTab(tab1);
+-  BrowserTestUtils.removeTab(tab2);
+-});
+-
+-add_task(async function contextMenu_entrypoints() {
+-  /**
+-   * A utility function for this test task that opens the tab context
+-   * menu for a particular trigger node, chooses the "Reload Tab" item,
+-   * and then waits for the context menu to close.
+-   *
+-   * @param {Element} triggerNode
+-   *   The node that the tab context menu should be triggered with.
+-   * @returns {Promise<undefined>}
+-   *   Resolves after the context menu has fired the popuphidden event.
+-   */
+-  let openAndCloseTabContextMenu = async triggerNode => {
+-    let contextMenu = document.getElementById("tabContextMenu");
+-    let popupShown = BrowserTestUtils.waitForEvent(contextMenu, "popupshown");
+-    EventUtils.synthesizeMouseAtCenter(triggerNode, {
+-      type: "contextmenu",
+-      button: 2,
+-    });
+-    await popupShown;
+-
+-    let popupHidden = BrowserTestUtils.waitForEvent(contextMenu, "popuphidden");
+-    let menuitem = document.getElementById("context_reloadTab");
+-    contextMenu.activateItem(menuitem);
+-    await popupHidden;
+-  };
+-
+-  Services.fog.testResetFOG();
+-
+-  await openAndCloseTabContextMenu(gBrowser.selectedTab);
+-  Assert.deepEqual(
+-    Glean.browserUiInteraction.tabsContextEntrypoint.testGetValue(),
+-    { "tabs-bar": 1 }
+-  );
+-  Services.fog.testResetFOG();
+-
+-  gTabsPanel.initElements();
+-  let allTabsView = document.getElementById("allTabsMenu-allTabsView");
+-  let allTabsPopupShownPromise = BrowserTestUtils.waitForEvent(
+-    allTabsView,
+-    "ViewShown"
+-  );
+-  gTabsPanel.showAllTabsPanel(null);
+-  await allTabsPopupShownPromise;
+-
+-  let firstTabItem = gTabsPanel.allTabsViewTabs.children[0];
+-  await openAndCloseTabContextMenu(firstTabItem);
+-  Assert.deepEqual(
+-    Glean.browserUiInteraction.tabsContextEntrypoint.testGetValue(),
+-    { "alltabs-menu": 1 }
+-  );
+-
+-  let allTabsPopupHiddenPromise = BrowserTestUtils.waitForEvent(
+-    allTabsView.panelMultiView,
+-    "PanelMultiViewHidden"
+-  );
+-  gTabsPanel.hideAllTabsPanel();
+-  await allTabsPopupHiddenPromise;
+-});
+-
+ add_task(async function appMenu() {
+   await BrowserTestUtils.withNewTab("https://example.com", async () => {
+     resetGleanEvents();
+diff --git a/tools/lint/fluent-lint/exclusions.yml b/tools/lint/fluent-lint/exclusions.yml
+index a35b79f905..60d404714b 100644
+--- a/tools/lint/fluent-lint/exclusions.yml
++++ b/tools/lint/fluent-lint/exclusions.yml
+@@ -97,8 +97,6 @@ ID02:
+         # browser/pageInfo.ftl
+         - copy
+         - perm-tab
+-        # browser/tabContextMenu.ftl
+-        - pin-tab
+         # browser/touchbar/touchbar.ftl
+         - back
+         - find

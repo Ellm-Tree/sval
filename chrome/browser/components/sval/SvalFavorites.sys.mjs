@@ -56,8 +56,9 @@ export const BOOKMARKLETS_PREF = "browser.sval.favorites.bookmarklets";
  * the menu's own items manage bookmarks in the Library, search them, show
  * the toolbar Sval removes or bookmark every tab. The page's "Bookmark Page"
  * item is the header's button and its shortcut, and "Bookmark Link…" has
- * Sval's own item beside it. The sidebar's bookmarks entries open Firefox's
- * bookmark tree beside the panel's.
+ * Sval's own item beside it. This Frame's "Bookmark This Frame" has none.
+ * The sidebar's bookmarks entries open Firefox's bookmark tree beside the
+ * panel's.
  *
  * Firefox shows some of these again as their menu opens (`nsContextMenu`'s
  * `showItem`) or makes them late (`SidebarController`), so they are hidden
@@ -67,6 +68,7 @@ const HIDDEN_ITEMS = [
   "bookmarksMenu",
   "context-bookmarkpage",
   "context-bookmarklink",
+  "context-bookmarkframe",
   "menu_bookmarksSidebar",
   "sidebar-switcher-bookmarks",
   // Sending a page to another device needs a Firefox Account, which Sval does

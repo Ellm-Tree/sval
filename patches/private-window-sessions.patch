@@ -2,23 +2,23 @@ Sval: each private window is a browsing session of its own
 
 A private window's first tab opens in a cookie jar of its own
 (SvalPrivateJars), and its new tabs follow it through
-gBrowser.defaultUserContextId; a window a page opened keeps its opener's,
-as Gecko gives it. Any other tab opened in a private window is given the
-window's jar, whatever was asked for, and a private popup's links open in
-the window whose session it shares, or in a window of their own. Switch to
-tab offers a private window only its own session's tabs, and the content
-pref service, the last download folder, and the tab group menus keep each
-private session apart too. The jar has to be chosen as the first browser is
-made, in _setupInitialBrowserAndTab, which every private window reaches, the
-first one under permanent private browsing included; nothing earlier sees
-them all. Tabs never move into or out of a private window: the swap refuses
-it, the moves to a new window do nothing, and the tab menu leaves "Move to
-New Window" out. Each private window lists only the tabs closed in it, and
-only its own downloads, in the panel, the toolbar button and
-about:downloads. A private window's site zoom is held on the window
-(SvalPrivateZoom), and no favicon a private page shows is written to the
-profile. No chrome API reaches these: each is decided inside the function
-patched, before any event fires.
+gBrowser.defaultUserContextId; a window a page opened keeps its
+opener's, as Gecko gives it. Any other tab opened in a private window is
+given the window's jar, whatever was asked for, and a private popup's
+links open in the window whose session it shares, or in a window of
+their own. Switch to tab offers a private window only its own session's
+tabs, and the content pref service, the last download folder, and the
+tab group editor keep each private session apart too. The jar has to be
+chosen as the first browser is made, in _setupInitialBrowserAndTab,
+which every private window reaches, the first one under permanent
+private browsing included; nothing earlier sees them all. Tabs never
+move into or out of a private window: the swap refuses it, and the moves
+to a new window do nothing. Each private window lists only the tabs
+closed in it, and only its own downloads, in the panel, the toolbar
+button and about:downloads. A private window's site zoom is held on the
+window (SvalPrivateZoom), and no favicon a private page shows is written
+to the profile. No chrome API reaches these: each is decided inside the
+function patched, before any event fires.
 
 diff --git a/browser/actors/LinkHandlerParent.sys.mjs b/browser/actors/LinkHandlerParent.sys.mjs
 index 31922042e9..bf476819bf 100644
@@ -88,24 +88,6 @@ index 28e8d41f6e..c48b6accd6 100644
  
          let hasValidUserGestureActivation = undefined;
          let textDirectiveUserActivation = undefined;
-diff --git a/browser/base/content/main-popupset.js b/browser/base/content/main-popupset.js
-index b920e15708..970958f64c 100644
---- a/browser/base/content/main-popupset.js
-+++ b/browser/base/content/main-popupset.js
-@@ -624,6 +624,13 @@ document.addEventListener(
-           event.target.querySelector(
-             "#open-tab-group-context-menu_moveToNewWindow"
-           ).disabled = groupAloneInWindow;
-+          // Sval: a private window's tabs stay in its session, and no tab
-+          // moves into one.
-+          for (let id of ["moveToNewWindow", "moveToThisWindow"]) {
-+            event.target.querySelector(
-+              `#open-tab-group-context-menu_${id}`
-+            ).hidden = PrivateBrowsingUtils.isWindowPrivate(window);
-+          }
-         }
-       });
- 
 diff --git a/browser/base/content/nsContextMenu.sys.mjs b/browser/base/content/nsContextMenu.sys.mjs
 index 5bab8ffea8..dfe1dd4d86 100644
 --- a/browser/base/content/nsContextMenu.sys.mjs
@@ -323,16 +305,6 @@ index cfeee66c22..ae9982565b 100644
        if (this.isTabGroupLabel(contextTab)) {
          // TODO bug 1967937: Pass contextTab.group instead.
          return this.replaceTabWithWindow(contextTab, aOptions);
-@@ -10623,6 +10665,9 @@ var TabContextMenu = {
- 
-     document.getElementById("context_openTabInWindow").disabled =
-       this.contextTab.hasAttribute("customizemode");
-+    // Sval: a private window's tabs stay in its session.
-+    document.getElementById("context_openTabInWindow").hidden =
-+      PrivateBrowsingUtils.isWindowPrivate(window);
- 
-     // Only one of "Duplicate Tab"/"Duplicate Tabs" should be visible.
-     document.getElementById("context_duplicateTab").hidden = this.multiselected;
 diff --git a/browser/components/tabbrowser/content/tabgroup-menu.js b/browser/components/tabbrowser/content/tabgroup-menu.js
 index cf93f332a1..07f767780f 100644
 --- a/browser/components/tabbrowser/content/tabgroup-menu.js
