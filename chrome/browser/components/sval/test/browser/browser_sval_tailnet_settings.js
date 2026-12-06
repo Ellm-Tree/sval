@@ -682,13 +682,20 @@ add_task(async function a_menu_item_takes_a_hover_and_a_click() {
     screenY: item.screenY + box.height / 2,
   };
   // A pointer moves across an item in steps, and Gecko lets the first move
-  // after a menu opens go by (`gMenuJustOpenedOrClosedTime`).
+  // after a menu opens go by (`gMenuJustOpenedOrClosedTime`). Each move
+  // waits for the item to hear it: Windows hands over two moves sent
+  // together as one, the one Gecko lets go by.
   await nativeMouse({
     type: "mousemove",
     screenX: point.screenX - 4,
     screenY: point.screenY,
+    eventTargetToListen: item,
   });
-  await nativeMouse({ type: "mousemove", ...point });
+  await nativeMouse({
+    type: "mousemove",
+    ...point,
+    eventTargetToListen: item,
+  });
   await TestUtils.waitForCondition(
     () => item.hasAttribute("_moz-menuactive"),
     "the hovered item is highlighted"
