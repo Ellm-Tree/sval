@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: AGPL-3.0-only WITH AdditionRef-sval-app-store
+   - Copyright 2026 Ellm Tree, Inc. -->
+
+<!DOCTYPE html>
+
+<!--
+  Clear Recent History, in a modal box: what to clear and how far back,
+  which `clear-history.js` clears through Firefox's `Sanitizer`.
+  `Sanitizer.showUI` opens it in a browser window, and Settings opens it
+  for its Clear Data button.
+-->
+
+<html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src chrome:; object-src 'none'"
+    />
+    <meta name="color-scheme" content="light dark" />
+    <title>Clear Recent History</title>
+    <link
+      rel="stylesheet"
+      href="chrome://browser/content/sval/sval-dialog.css"
+    />
+    <link
+      rel="stylesheet"
+      href="chrome://browser/content/sval/clear-history.css"
+    />
+    <script
+      type="module"
+      src="chrome://browser/content/sval/elements/sval-elements.mjs"
+    ></script>
+    <script src="chrome://browser/content/sval/clear-history.js"></script>
+  </head>
+  <body>
+    <sval-dialog role="dialog" aria-labelledby="sval-ch-title">
+      <h1 slot="title" class="sval-dialog-title" id="sval-ch-title"></h1>
+      <p slot="warning" id="sval-ch-warning" hidden="hidden"></p>
+      <div class="sval-dialog-field" id="sval-ch-range">
+        <label class="sval-dialog-label" for="sval-ch-span">Time range</label>
+        <sval-select id="sval-ch-span"></sval-select>
+      </div>
+      <div class="sval-ch-items" id="sval-ch-items"></div>
+      <sval-button slot="actions" id="sval-ch-cancel" data-button="cancel">
+        Cancel
+      </sval-button>
+      <sval-button
+        slot="actions"
+        id="sval-ch-ok"
+        data-button="ok"
+        type="primary"
+      ></sval-button>
+    </sval-dialog>
+  </body>
+</html>

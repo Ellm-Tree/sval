@@ -17,6 +17,10 @@
  * one, in an agent's Workspace or in a private window.
  */
 
+const { SvalHistorySidebar } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/sval/SvalHistorySidebar.sys.mjs"
+);
+
 Services.scriptloader.loadSubScript(
   getRootDirectory(gTestPath) + "sval_panel_helpers.js",
   this
@@ -209,26 +213,11 @@ add_task(async function archive_tab_archives_a_grouped_tab_and_it_restores() {
     "the window's tab for it closes"
   );
 
-  atTaskEnd(async () => {
-    SidebarController.hide();
-    await TestUtils.waitForCondition(
-      () => !SidebarController.isOpen,
-      "the sidebar closes"
-    );
-  });
-  const { tree } = await showArchivedTabs(
-    (await SvalArchive.instance.entries()).length
-  );
-  const row = Array.from({ length: tree.view.rowCount }, (_, i) => i).find(
-    i => (tree.view.wrappedJSObject ?? tree.view).rows[i].id === entry.id
-  );
-  Assert.greaterOrEqual(row, 0, "Archived tabs lists it");
-  tree.view.selection.select(row);
-  tree.focus();
-  EventUtils.synthesizeKey("KEY_Enter", {}, tree.documentGlobal);
+  // "Open in <Workspace>" restores it into the Workspace it came from.
+  SvalHistorySidebar.restoreToItsWorkspace(window, entry);
   await TestUtils.waitForCondition(
     async () => (await childrenOf(engine, ids.groupA)).length === 3,
-    "Enter on its row restores it"
+    "a restore into its Workspace puts it back"
   );
   const children = await childrenOf(engine, ids.groupA);
   Assert.equal(children[0], ids.tab1, "into its group");

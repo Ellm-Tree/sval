@@ -1,0 +1,37 @@
+Sval: every history clear reaches the synced history
+
+Every history clear (Clear Recent History, clearing on shutdown, a policy)
+reaches the synced history with the scope the clear dialog chose, so the
+Sanitizer's history item runs its clear through SvalHistorySync.
+
+No chrome API changes what a history clear does.
+
+diff --git a/browser/modules/Sanitizer.sys.mjs b/browser/modules/Sanitizer.sys.mjs
+index 428353e195..2af13b1438 100644
+--- a/browser/modules/Sanitizer.sys.mjs
++++ b/browser/modules/Sanitizer.sys.mjs
+@@ -16,6 +16,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
+   FormHistory: "resource://gre/modules/FormHistory.sys.mjs",
+   PlacesUtils: "resource://gre/modules/PlacesUtils.sys.mjs",
+   PrincipalsCollector: "resource://gre/modules/PrincipalsCollector.sys.mjs",
++  SvalHistorySync: "moz-src:///browser/components/sval/SvalHistorySync.sys.mjs",
+ });
+ 
+ var logConsole;
+@@ -565,7 +566,15 @@ export var Sanitizer = {
+     },
+ 
+     history: {
+-      async clear(range, { progress }) {
++      // Sval: every history clear reaches the synced history with its scope
++      // (SvalHistorySync.clearsHistory).
++      clear(range, options) {
++        return lazy.SvalHistorySync.clearsHistory(range, () =>
++          this.clearOwn(range, options)
++        );
++      },
++
++      async clearOwn(range, { progress }) {
+         // TODO: This check is needed for the case that this method is invoked directly and not via the sanitizer.sanitize API.
+         // This can be removed once bug 1803799 has landed.
+         if (!gPrincipalsCollector) {

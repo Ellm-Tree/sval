@@ -4,21 +4,51 @@ description: Find a tab Sval archived and put the tab back in its Workspace.
 ---
 
 import Screenshot from "../../../../../components/Screenshot.astro";
+import Since from "../../../../../components/docs/Since.astro";
+import Until from "../../../../../components/docs/Until.astro";
+
+<Until v="0.1.0-rc.13">
 
 Every tab Sval archives goes to History › Archived tabs, whether you chose
 Archive tab or the tab went idle. Selecting the tab there puts the tab back
 in the Workspace the tab came from.
+
+</Until>
+
+<Since v="0.1.0-rc.13">
+
+Every tab Sval archives goes to History › Archived Tabs, whether you chose
+Archive tab or the tab went idle. Select the tab in Archived Tabs to open
+the page in a Peek. Under All Workspaces, right-click the tab to put the tab
+back in the Workspace the tab came from.
+
+</Since>
 
 You remember reading a Roon support page last week, and the tab is gone
 from your Home Workspace.
 
 ## Steps
 
+<Until v="0.1.0-rc.13">
+
 1. In the toolbar, select **History**.
 2. In the History sidebar, select **View**.
 3. Choose **Archived tabs**.
 4. Optional: type part of the page's title or address in the search box.
 5. Select the tab's row.
+
+</Until>
+
+<Since v="0.1.0-rc.13">
+
+1. In the toolbar, select **History**.
+2. At the top of History, select **Archived Tabs**.
+3. Optional: type part of the page's title or address in the search box.
+4. Select **All Workspaces**.
+5. Right-click the tab's row, and choose Open in followed by the tab's
+   Workspace, such as Open in Home.
+
+</Since>
 
 The tab opens in the Workspace it came from, in the same group and between
 the same tabs as before. If a window shows that Workspace, the tab opens
@@ -30,17 +60,41 @@ there. If not, the window you're in switches to that Workspace.
 
 - The list shows the newest tabs first. Each row shows the page, the
   Workspace the tab came from, and when Sval archived the tab.
+<Until v="0.1.0-rc.13">
+
 - A tab you've put back stays in the list, dimmed, until the tab expires.
   If you select the tab again, Sval opens another copy.
-
 - When the tabs on either side are gone, the tab goes at the end of its
   group, or of its Workspace when there's no group to go back to. If the
   Workspace is gone too, the tab goes at the end of the Workspace you're in.
-
 - A Split comes back whole, whichever tab in the Split you select.
-
 - The row for a Peek's page names Peek where a tab's row names the tab's
   Workspace, and selecting the row opens the page in a new Peek.
+
+</Until>
+
+<Since v="0.1.0-rc.13">
+
+- A tab you've put back or opened stays dimmed in the list until the tab
+  expires. Each time you open the tab again, Sval opens another copy.
+- **Open in This Workspace.** The tab opens at the end of the Workspace
+  you're in.
+- **Open in** followed by the tab's Workspace puts the tab back where the
+  tab was in that Workspace. The item shows under All Workspaces for a tab
+  from another Workspace, as long as that Workspace still exists.
+- **Open in Peek.** The page opens in a new Peek, the same as when you
+  select the tab's row.
+- When the tabs on either side are gone, the tab goes at the end of its
+  group, or of its Workspace when there's no group to go back to.
+- A Split comes back whole when you choose Open in followed by the Split's
+  Workspace, whichever tab in the Split you right-click. A Peek opens only
+  the page you select.
+- Under All Workspaces, the row for a Peek's page names Peek where a tab's
+  row names the tab's Workspace.
+- **Group By.** The Group By button next to the search box groups Archived
+  Tabs by date, by site, by both, or not at all.
+
+</Since>
 
 - The list is the same on all your devices. A tab archived on one device
   can be put back on another.

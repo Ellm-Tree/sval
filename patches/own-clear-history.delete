@@ -1,0 +1,7 @@
+browser/base/content/sanitizeDialog.js
+browser/base/content/sanitize_v2.xhtml
+browser/base/content/test/sanitize/browser_sanitize-siteDataExceptAddons.js
+browser/base/content/test/sanitize/browser_sanitizeDialog_v2.js
+browser/base/content/test/sanitize/browser_sanitizeDialog_v2_dataSizes.js
+browser/base/content/test/sanitize/browser_sanitizeOnShutdown_migration.js
+browser/themes/shared/sanitizeDialog_v2.css

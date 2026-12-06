@@ -1,0 +1,63 @@
+Sval: the History sidebar shows Sval's own History panel
+
+Sval draws History with its own page, history-panel.html, in place of
+Firefox's historySidebar.xhtml and its Places tree, whose rows cannot hold
+a Workspace's chip, draw no rounded focus ring and open a folder only on a
+double click. SidebarController keeps hosting it, so the switcher and the
+extensions' sidebars work as before. Firefox's page goes with its jar
+entries, its theme actor match and the test of its search.
+
+diff --git a/browser/components/DesktopActorRegistry.sys.mjs b/browser/components/DesktopActorRegistry.sys.mjs
+index 40e9f99c23..a1dced1f1f 100644
+--- a/browser/components/DesktopActorRegistry.sys.mjs
++++ b/browser/components/DesktopActorRegistry.sys.mjs
+@@ -289,7 +289,6 @@ let JSWINDOWACTORS = {
+     matches: [
+       "about:home",
+       "about:newtab",
+-      "chrome://browser/content/places/historySidebar.xhtml",
+       "chrome://browser/content/places/bookmarksSidebar.xhtml",
+       "chrome://browser/content/sidebar/sidebar-bookmarks.html",
+       "chrome://browser/content/sidebar/sidebar-history.html",
+diff --git a/browser/components/places/jar.mn b/browser/components/places/jar.mn
+index 41f55bf2a0..20a8525602 100644
+--- a/browser/components/places/jar.mn
++++ b/browser/components/places/jar.mn
+@@ -16,8 +16,6 @@ browser.jar:
+     content/browser/places/controller.js                 (content/controller.js)
+     content/browser/places/treeView.js                   (content/treeView.js)
+     content/browser/places/browserPlacesViews.js         (content/browserPlacesViews.js)
+-*   content/browser/places/historySidebar.xhtml          (content/historySidebar.xhtml)
+-    content/browser/places/historySidebar.js             (content/historySidebar.js)
+ *   content/browser/places/bookmarksSidebar.xhtml        (content/bookmarksSidebar.xhtml)
+     content/browser/places/bookmarksSidebar.js           (content/bookmarksSidebar.js)
+     content/browser/places/clearDataForSite.xhtml        (content/clearDataForSite.xhtml)
+diff --git a/browser/components/places/tests/browser/browser.toml b/browser/components/places/tests/browser/browser.toml
+index 2cfa309a1b..15fa3293d7 100644
+--- a/browser/components/places/tests/browser/browser.toml
++++ b/browser/components/places/tests/browser/browser.toml
+@@ -164,8 +164,6 @@ https_first_disabled = true
+ 
+ ["browser_forgetthissite.js"]
+ 
+-["browser_history_sidebar_search.js"]
+-
+ ["browser_library_bookmark_clear_visits.js"]
+ 
+ ["browser_library_bookmark_move.js"]
+diff --git a/browser/components/sidebar/browser-sidebar.js b/browser/components/sidebar/browser-sidebar.js
+index ccdc5f7d07..050f54d918 100644
+--- a/browser/components/sidebar/browser-sidebar.js
++++ b/browser/components/sidebar/browser-sidebar.js
+@@ -115,9 +115,8 @@ var SidebarController = {
+         this.makeSidebar({
+           name: "history",
+           elementId: "sidebar-switcher-history",
+-          url: this.sidebarRevampEnabled
+-            ? "chrome://browser/content/sidebar/sidebar-history.html"
+-            : "chrome://browser/content/places/historySidebar.xhtml",
++          // Sval: Sval's own History panel (SvalHistorySidebar).
++          url: "chrome://browser/content/sval/history-panel.html",
+           menuId: "menu_historySidebar",
+           triggerButtonId: "appMenuViewHistorySidebar",
+           keyId: "key_gotoHistory",

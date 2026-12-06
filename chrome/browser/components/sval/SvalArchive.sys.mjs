@@ -359,18 +359,7 @@ export class SvalArchive {
    */
   restore(entry, current) {
     return this.#queue.run(async () => {
-      const row = (await this.entries()).find(each => each.id === entry);
-      if (!row) {
-        throw Object.assign(new Error("sval: no such Archive entry"), {
-          code: "no_such_entry",
-        });
-      }
-      if (row.refused) {
-        throw Object.assign(
-          new Error("sval: another device wrote that entry's address"),
-          { code: "refused_entry" }
-        );
-      }
+      const row = await this.#restorable(entry);
       if (row.peek) {
         return this.#restorePeek(row);
       }
@@ -389,16 +378,121 @@ export class SvalArchive {
   }
 
   /**
-   * Opens a Peek's entry `row` in a new Peek, and marks it restored.
+   * Restores entry `entry` into a new Peek on its page, whatever it was
+   * archived from, and marks it restored. Only that page opens, whether or
+   * not the tab was in a split. It loads in the cookie jar it was in while
+   * that jar's Workspace is still there, else in the shared jar.
    *
-   * @param {object} row An entry, as {@link entries} lists it.
+   * @param {string} entry The entry's id.
+   * @param {object} [options]
+   * @param {object} [options.place] Where the Peek opens
+   *   (`SvalPeek.dropPlace`).
    * @returns {Promise<{peek: Window}>}
    */
-  async #restorePeek(row) {
+  restoreToPeek(entry, { place = null } = {}) {
+    return this.#queue.run(async () =>
+      this.#restorePeek(await this.#restorable(entry), place)
+    );
+  }
+
+  /**
+   * Opens entry `entry`'s page through `open`, and marks it restored. The
+   * address is another device's as often as this one's, so it loads as a
+   * tree tab's would (`SvalRestore.principalOf`) in jar `userContextId`,
+   * never with the browser's own principal, and an entry no web page could
+   * open is refused.
+   *
+   * @param {string} entry The entry's id.
+   * @param {number} userContextId The jar the page loads in.
+   * @param {(url: string, principal: nsIPrincipal) => *} open Opens the
+   *   page, and throws when it does not.
+   * @returns {Promise<void>}
+   */
+  openWith(entry, userContextId, open) {
+    return this.#queue.run(async () => {
+      const row = await this.#restorable(entry);
+      const principal = lazy.SvalRestore.principalOf(row, userContextId);
+      if (!principal) {
+        throw Object.assign(
+          new Error("sval: no web page could open that entry's address"),
+          { code: "refused_entry" }
+        );
+      }
+      await open(row.url, principal);
+      await this.#engine.markRestored(ARCHIVE_DOCUMENT, row.id, this.#now());
+      this.#notify();
+      this.#requestPass();
+    });
+  }
+
+  /**
+   * Restores entry `entry` into Workspace `workspace` as a new tab, in that
+   * Workspace's jar ({@link openWith}). The page opens as a Peek's
+   * "Open In…" hands a page to a Workspace (`SvalPeek.openInFirstWorkspace`):
+   * in the window showing it, or the frontmost one switched to it, at the
+   * end of its list.
+   *
+   * @param {string} entry The entry's id.
+   * @param {string} workspace
+   * @returns {Promise<void>}
+   */
+  async restoreInto(entry, workspace) {
+    const { nodes = {} } = await this.#engine.tree();
+    return this.openWith(
+      entry,
+      lazy.SvalWorkspaceJar.userContextIdFor(nodes, workspace),
+      async (url, principal) => {
+        if (
+          !(await lazy.SvalPeek.openInFirstWorkspace(
+            Services.io.newURI(url),
+            [workspace],
+            { triggeringPrincipal: principal }
+          ))
+        ) {
+          throw Object.assign(
+            new Error("sval: that Workspace takes no page at that address"),
+            { code: "refused_entry" }
+          );
+        }
+      }
+    );
+  }
+
+  /**
+   * Entry `entry`, which a restore may open.
+   *
+   * @param {string} entry The entry's id.
+   * @returns {Promise<object>} as {@link entries} lists it.
+   */
+  async #restorable(entry) {
+    const row = (await this.entries()).find(each => each.id === entry);
+    if (!row) {
+      throw Object.assign(new Error("sval: no such Archive entry"), {
+        code: "no_such_entry",
+      });
+    }
+    if (row.refused) {
+      throw Object.assign(
+        new Error("sval: another device wrote that entry's address"),
+        { code: "refused_entry" }
+      );
+    }
+    return row;
+  }
+
+  /**
+   * Opens entry `row`'s page in a new Peek, and marks it restored: a Peek's
+   * entry in the jar its Peek used, a tab's in its Workspace's.
+   *
+   * @param {object} row An entry, as {@link entries} lists it.
+   * @param {?object} [place] Where the Peek opens.
+   * @returns {Promise<{peek: Window}>}
+   */
+  async #restorePeek(row, place = null) {
     const { nodes = {} } = await this.#engine.tree();
     const userContextId = lazy.SvalWorkspaceJar.userContextIdFor(
       nodes,
-      row.peek.jar
+      row.peek ? row.peek.jar : row.workspace
     );
     // The entry may be another device's, so its address loads as a tree
     // tab's would, never with the browser's own principal.
@@ -416,6 +510,7 @@ export class SvalArchive {
       triggeringPrincipal,
       userContextId,
       fromExternal: false,
+      place,
     });
     await this.#engine.markRestored(ARCHIVE_DOCUMENT, row.id, this.#now());
     this.#notify();

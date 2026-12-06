@@ -2,14 +2,18 @@
  * Copyright 2026 Ellm Tree, Inc. */
 
 /**
- * A tab dragged out of the Workspace panel (`SvalPanelDrag`): onto the page,
- * where it makes a Split, or out of every window, where it opens in a Peek.
+ * A tab dragged out of the Workspace panel (`SvalPanelDrag`), or a page out
+ * of History (`history-panel.mjs`): onto the page, where it makes a Split,
+ * or out of every window, where it opens in a Peek. Both drags are one
+ * drag here, with one card, one set of drop zones and one motion; what
+ * differs is the subject, a tab ({@link tabSubject}) or a page that is no
+ * tab yet ({@link pageSubject}), and how each opens.
  *
  * - **One card.** The drag's image is a drag popup (`<panel type="drag">`,
  *   `nsBaseDragSession::DrawDrag`), which Gecko keeps at the pointer on
  *   every platform, outside the window too (`nsBaseDragSession::DragMoved`),
  *   draws opaque, and lets change during the drag. Over the panel it looks
- *   like the tab's row. Off the panel it pops open into a card: the tab's
+ *   like the row it left. Off the panel it pops open into a card: the
  *   page above its title. The popup takes no pointer events, so the drag's
  *   events reach what is under it.
  * - **Where the pointer is** comes from each `dragover`'s screen point and
@@ -21,13 +25,14 @@
  *   `SvalPanel.splitBeside`, the Alt-click's split at the place it was
  *   dropped. A drop the Alt-click would refuse is refused here: the tab on
  *   screen, or a split with no room.
- * - **Out of every window.** A drag let go outside every Sval window takes
- *   the tab out of its Workspace (`unfile`) and moves it into a Peek at the
- *   pointer (`SvalPeek.openTab`). The card grows into the Peek's window as
- *   it opens, in a popup opened as the pointer left the window, so the
- *   growing starts at the drop. A page the window showed stays drawn there
- *   until the Peek shows, then fades to the window's next tab.
- * - **Anywhere else** the card shrinks back into the tab's row.
+ * - **Out of every window.** A drag let go outside every Sval window opens
+ *   in a Peek at the pointer, whatever is under it: a tab leaves its
+ *   Workspace (`unfile`) and moves into the Peek (`SvalPeek.openTab`), and
+ *   a page opens there. The card grows into the Peek's window as it opens,
+ *   in a popup opened as the pointer left the window, so the growing starts
+ *   at the drop. A page the window showed stays drawn there until the Peek
+ *   shows, then fades to the window's next tab.
+ * - **Anywhere else** the card shrinks back into the row it left.
  *
  * Motion is transforms and opacity alone, which the compositor runs at the
  * display's rate while the main thread works. Under
@@ -44,6 +49,8 @@ ChromeUtils.defineESModuleGetters(lazy, {
   altClickSplitOps: "moz-src:///browser/components/sval/SvalPanelModel.sys.mjs",
   describeError: "moz-src:///browser/components/sval/SvalLog.sys.mjs",
   isPane: "moz-src:///browser/components/sval/SvalPanelModel.sys.mjs",
+  SvalArchive: "moz-src:///browser/components/sval/SvalArchive.sys.mjs",
+  TAB: "moz-src:///browser/components/sval/SvalTree.sys.mjs",
   splitPanes: "moz-src:///browser/components/sval/SvalPanelModel.sys.mjs",
 });
 
@@ -82,6 +89,182 @@ const EASE_OUT = "cubic-bezier(0.2, 0.9, 0.3, 1)";
 
 /** The windows the stylesheet is loaded in. */
 const styled = new WeakSet();
+
+/**
+ * Opens a page dragged from History and dropped in `win` as a new tab, out
+ * of sight, in the window's jar. A page of this device's history loads as a
+ * link dropped on Firefox's tab strip does, with the principal of the drag's
+ * source (`Services.droppedLinkHandler`), which refuses a `javascript:` or
+ * `data:` address. An archived tab's page loads as the Archive opens an entry's
+ * (`SvalArchive.openWith`), and is marked restored.
+ *
+ * Called from the `drop` itself, whose data the drop handler reads.
+ *
+ * @param {Window} win
+ * @param {{url: string, entry: ?object}} page
+ * @param {DragEvent} event The `drop`.
+ * @returns {Promise<?object>} the tab, or null for none.
+ */
+export function openDroppedPage(win, page, event) {
+  const userContextId = lazy.SvalTabs.defaultUserContextId(win);
+  const open = (url, triggeringPrincipal, policyContainer = null) =>
+    lazy.SvalTabs.addTab(win, url, {
+      triggeringPrincipal,
+      policyContainer,
+      userContextId,
+    });
+  if (page.entry) {
+    let tab = null;
+    return lazy.SvalArchive.instance
+      .openWith(page.entry.id, userContextId, (url, principal) => {
+        tab = open(url, principal);
+      })
+      .then(() => tab);
+  }
+  const handler = Services.droppedLinkHandler;
+  try {
+    handler.validateURIsForDrop(event, [page.url], true);
+  } catch {
+    return Promise.resolve(null);
+  }
+  return Promise.resolve(
+    open(
+      page.url,
+      handler.getTriggeringPrincipal(event),
+      handler.getPolicyContainer(event)
+    )
+  );
+}
+
+/**
+ * What a drag carries: a tab of the Workspace panel ({@link tabSubject}) or
+ * a page of History ({@link pageSubject}).
+ *
+ * @typedef {object} DragSubject
+ * @property {string} label The card's title.
+ * @property {?string} icon The card's icon.
+ * @property {?object} tab The window's tab, whose page the card pictures
+ *   and covers as it leaves, or null for a page that is no tab.
+ * @property {() => ?DOMRect} rowRect Where the row it left stands, in the
+ *   window's client pixels.
+ * @property {(nodes: object) => {nodes: object, id: string}} probe The
+ *   nodes and node a split is asked of (`altClickSplitOps`).
+ * @property {(viewed: string, at: number, event: DragEvent) =>
+ *   Promise<boolean>} openBeside Writes the Split, from the `drop`.
+ * @property {() => boolean} canPeek Whether a Peek can take it now.
+ * @property {(place: object) => Promise<?Window>} openInPeek Opens it in a
+ *   Peek at `place` (`SvalPeek.dropPlace`).
+ */
+
+/**
+ * A tab of `win`'s Workspace panel, or null for one the window holds no
+ * Firefox tab for.
+ *
+ * @param {Window} win
+ * @param {string} id The tab's node id.
+ * @returns {?DragSubject}
+ */
+export function tabSubject(win, id) {
+  const panel = win.SvalPanel;
+  const tab = panel?.observer?.tabFor(id);
+  if (!tab || tab.closing) {
+    return null;
+  }
+  return {
+    label: tab.label ?? "",
+    icon: tab.image || null,
+    tab,
+    rowRect: () => panel._rowElementFor?.(id)?.getBoundingClientRect() ?? null,
+    probe: nodes => ({ nodes, id }),
+    openBeside: (viewed, at) => panel.splitBeside(viewed, id, { at }),
+    canPeek: () =>
+      !!panel.observer && !tab.closing && tab.documentGlobal === win,
+    async openInPeek(where) {
+      const { observer } = panel;
+      // A window keeps a tab to show: the Workspace's last tab leaving
+      // opens a new one first, as a Workspace with no tab does.
+      const others = lazy.SvalTabs.visibleTabs(win).filter(t => t !== tab);
+      if (!others.length) {
+        observer.openUnfiledTab();
+      }
+      await observer.unfile(tab);
+      if (tab.closing || win.closed) {
+        return null;
+      }
+      return lazy.SvalPeek.openTab(tab, win, where);
+    },
+  };
+}
+
+/**
+ * A page of History dragged over `win`, which opens as a new tab where it
+ * is dropped ({@link openDroppedPage}), or null where the tree cannot
+ * split, as in a private window.
+ *
+ * @param {Window} win
+ * @param {{url: string, title: string, icon: ?string, entry: ?object,
+ *   row: Element}} page `entry` is an archived tab's, as
+ *   `SvalArchive.entries` lists it, and `row` the History row it left.
+ * @returns {?DragSubject}
+ */
+export function pageSubject(win, page) {
+  const panel = win.SvalPanel;
+  if (!panel?.observer || !panel.selection?.selectedId()) {
+    return null;
+  }
+  return {
+    label: page.title,
+    icon: page.icon || null,
+    tab: null,
+    rowRect() {
+      // The row is in History's page, which the sidebar's browser frames.
+      const frame = page.row?.documentGlobal?.browsingContext?.embedderElement;
+      if (!page.row?.isConnected || !frame) {
+        return null;
+      }
+      const at = frame.getBoundingClientRect();
+      const row = page.row.getBoundingClientRect();
+      return new win.DOMRect(
+        at.left + row.left,
+        at.top + row.top,
+        row.width,
+        row.height
+      );
+    },
+    // A page has no node until its tab is filed, so the split is probed
+    // with a tab that stands where a new one is filed: in no split.
+    probe: nodes => ({
+      nodes: {
+        ...nodes,
+        [PAGE_PROBE]: { kind: lazy.TAB, placement: { parent: null } },
+      },
+      id: PAGE_PROBE,
+    }),
+    async openBeside(viewed, at, event) {
+      const tab = await openDroppedPage(win, page, event);
+      const { observer } = panel;
+      await observer?.settled();
+      const id = tab && !tab.closing ? observer?.nodeIdFor(tab) : null;
+      return !!id && panel.splitBeside(viewed, id, { at });
+    },
+    canPeek: () => true,
+    async openInPeek(where) {
+      if (page.entry) {
+        return (
+          await lazy.SvalArchive.instance.restoreToPeek(page.entry.id, {
+            place: where,
+          })
+        ).peek;
+      }
+      return lazy.SvalPeek.open(Services.io.newURI(page.url), {
+        place: where,
+      });
+    },
+  };
+}
+
+/** The node a dragged page's split is probed with (`#indexAt`). */
+const PAGE_PROBE = "sval-dragged-page";
 
 /**
  * The place among the panes on screen a drop at `x` puts the tab: the
@@ -253,12 +436,13 @@ function peekShown(peek, win) {
   });
 }
 
-/** One tab's drag off its window's Workspace panel. */
+/** One drag off a list of its window: the Workspace panel's or History's. */
 export class SvalTabDragOut {
   #win;
   #panel;
-  #id;
-  #tab;
+
+  /** @type {DragSubject} */
+  #subject;
 
   /** The drag popup, the drag's image. */
   #popup;
@@ -303,28 +487,23 @@ export class SvalTabDragOut {
   #listeners = [];
 
   /**
-   * Starts following a drag of tab `id` off the panel of `win`, or does
-   * nothing for a tab the window holds no Firefox tab for. Called from
-   * `dragstart`, which then takes {@link dragImage} as the drag's image.
+   * Starts following a drag of `subject` over `win`, or does nothing for
+   * none. Called from `dragstart`, which then takes {@link dragImage} as the
+   * drag's image and ends it with {@link end} on its `dragend`.
    *
    * @param {Window} win
-   * @param {string} id The tab's node id.
+   * @param {?DragSubject} subject From {@link tabSubject} or
+   *   {@link pageSubject}.
    * @returns {SvalTabDragOut|null}
    */
-  static start(win, id) {
-    const panel = win.SvalPanel;
-    const tab = panel?.observer?.tabFor(id);
-    if (!tab || tab.closing) {
-      return null;
-    }
-    return new SvalTabDragOut(win, panel, id, tab);
+  static start(win, subject) {
+    return subject ? new SvalTabDragOut(win, win.SvalPanel, subject) : null;
   }
 
-  constructor(win, panel, id, tab) {
+  constructor(win, panel, subject) {
     this.#win = win;
     this.#panel = panel;
-    this.#id = id;
-    this.#tab = tab;
+    this.#subject = subject;
     if (!styled.has(win)) {
       styled.add(win);
       win.windowUtils.loadSheetUsingURIString(
@@ -332,8 +511,8 @@ export class SvalTabDragOut {
         win.windowUtils.AUTHOR_SHEET
       );
     }
-    this.#picture = keptPreview(tab);
-    this.#icon = tab.image || null;
+    this.#picture = subject.tab ? keptPreview(subject.tab) : null;
+    this.#icon = subject.icon;
     this.#popup = this.#buildPopup();
     this.#measurePages();
     this.#buildLayer();
@@ -411,7 +590,7 @@ export class SvalTabDragOut {
     const icon = doc.createElementNS(HTML_NS, "img");
     icon.alt = "";
     const label = doc.createElementNS(HTML_NS, "span");
-    label.textContent = this.#tab.label ?? "";
+    label.textContent = this.#subject.label;
     title.append(icon, label);
     card.append(bar, picture, title);
     this.#fillCard(card);
@@ -446,8 +625,7 @@ export class SvalTabDragOut {
     popup.setAttribute("flip", "none");
     popup.className = "sval-drag-popup";
     popup.style.setProperty("--sval-drag-margin", `${MARGIN}px`);
-    const row = this.#panel._rowElementFor?.(this.#id);
-    const width = row?.getBoundingClientRect().width;
+    const width = this.#subject.rowRect()?.width;
     if (width) {
       popup.style.setProperty(
         "--sval-drag-row-width",
@@ -465,7 +643,7 @@ export class SvalTabDragOut {
    */
   async #drawPage() {
     const win = this.#win;
-    const browser = this.#tab.linkedBrowser;
+    const browser = this.#subject.tab?.linkedBrowser;
     const global = browser?.browsingContext?.currentWindowGlobal;
     const rect = browser?.getBoundingClientRect();
     if (!global || !rect?.width || !rect.height) {
@@ -578,7 +756,7 @@ export class SvalTabDragOut {
     }
     event.preventDefault();
     event.stopPropagation();
-    this.#dropOnPage(at, index);
+    this.#dropOnPage(at, index, event);
   }
 
   // ------------------------------------------------------------ the page
@@ -650,10 +828,11 @@ export class SvalTabDragOut {
     }
     const index = dropIndex(at.x, this.#panes);
     const panel = this.#panel;
+    const { nodes, id } = this.#subject.probe(panel._nodes);
     const ops = lazy.altClickSplitOps(
-      panel._nodes,
+      nodes,
       panel.selection.selectedId(),
-      this.#id,
+      id,
       () => "probe",
       { at: index }
     );
@@ -717,8 +896,9 @@ export class SvalTabDragOut {
    *
    * @param {{x: number, y: number}} at
    * @param {number} index
+   * @param {DragEvent} event The `drop`.
    */
-  async #dropOnPage(at, index) {
+  async #dropOnPage(at, index, event) {
     this.#dropping = true;
     const win = this.#win;
     const slot = this.#slot(index);
@@ -738,10 +918,9 @@ export class SvalTabDragOut {
       const timer = win.setTimeout(done, SHOW_WAIT_MS);
       lazy.SvalTabs.addTabListener(win, "TabSplitViewActivate", done);
     });
-    const written = this.#panel
-      .splitBeside(this.#panel.selection.selectedId(), this.#id, {
-        at: index,
-      })
+    const viewed = this.#panel.selection.selectedId();
+    const written = this.#subject
+      .openBeside(viewed, index, event)
       .catch(err => {
         lazy.SvalLog.warn(
           `a tab dropped on the page made no split: ${lazy.describeError(err)}`
@@ -784,10 +963,10 @@ export class SvalTabDragOut {
   // ------------------------------------------------------------ the end
 
   /**
-   * The drag has ended. Let go outside every window, it moves the tab into
-   * a Peek at the pointer, whatever is under it: another app's window may
-   * take the drag's data, and it means nothing there. Anywhere else but the
-   * page, the card goes back into the tab's row.
+   * The drag has ended. Let go outside every window, it opens in a Peek at
+   * the pointer, whatever is under it: another app's window may take the
+   * drag's data, and it means nothing there. Anywhere else but the page,
+   * the card goes back into the row it left.
    *
    * @param {DragEvent} [event] The `dragend`, when it came.
    */
@@ -838,7 +1017,7 @@ export class SvalTabDragOut {
   }
 
   /**
-   * Shrinks the card from the pointer back into the tab's row, laid out
+   * Shrinks the card from the pointer back into the row it left, laid out
    * again once the tree has drawn what the drag wrote.
    *
    * @param {{x: number, y: number}} at
@@ -850,8 +1029,7 @@ export class SvalTabDragOut {
     }
     const wasCard = this.#popup.firstElementChild.dataset.look === "card";
     win.requestAnimationFrame(() => {
-      const row = this.#panel._rowElementFor?.(this.#id);
-      const rect = row?.getBoundingClientRect();
+      const rect = this.#subject.rowRect();
       if (!rect?.width) {
         return;
       }
@@ -918,13 +1096,14 @@ export class SvalTabDragOut {
 
   /**
    * Covers the page the tab showed, in this window, with its drawing, so
-   * the window's next tab fades in under it once the Peek shows.
+   * the window's next tab fades in under it once the Peek shows. A page that
+   * is no tab covers nothing.
    *
    * @returns {Element|null} the cover.
    */
   #coverPage() {
-    const tab = this.#tab;
-    const frame = tab.linkedBrowser?.closest(
+    const { tab } = this.#subject;
+    const frame = tab?.linkedBrowser?.closest(
       ".split-view-panel, .browserSidebarContainer"
     );
     const rect = frame?.getBoundingClientRect();
@@ -946,19 +1125,16 @@ export class SvalTabDragOut {
   }
 
   /**
-   * Grows the card into the window a Peek opens as, takes the tab out of
-   * its Workspace and moves it into that Peek. A window keeps a tab to
-   * show: the Workspace's last tab leaving opens a new one first, as a
-   * Workspace with no tab does.
+   * Grows the card into the window a Peek opens as, and opens the drag's
+   * subject in that Peek ({@link DragSubject}'s `openInPeek`).
    *
    * @param {number} x The pointer, in screen pixels.
    * @param {number} y
    */
   async #openPeek(x, y) {
     const win = this.#win;
-    const tab = this.#tab;
-    const observer = this.#panel.observer;
-    if (!observer || tab.closing || tab.documentGlobal !== win) {
+    const subject = this.#subject;
+    if (!subject.canPeek()) {
       this.#closeGrow();
       return;
     }
@@ -970,16 +1146,11 @@ export class SvalTabDragOut {
       cover?.remove();
     };
     try {
-      const others = lazy.SvalTabs.visibleTabs(win).filter(t => t !== tab);
-      if (!others.length) {
-        observer.openUnfiledTab();
-      }
-      await observer.unfile(tab);
-      if (tab.closing || win.closed) {
+      const peek = await subject.openInPeek(peekPlace);
+      if (!peek || win.closed) {
         done();
         return;
       }
-      const peek = lazy.SvalPeek.openTab(tab, win, peekPlace);
       await Promise.all([landed, peekShown(peek, win)]);
       const card = this.#grow?.popup.firstElementChild;
       if (card) {
@@ -993,7 +1164,7 @@ export class SvalTabDragOut {
     } catch (err) {
       done();
       lazy.SvalLog.warn(
-        `a tab dragged out did not open in a Peek: ${lazy.describeError(err)}`
+        `a drag out did not open in a Peek: ${lazy.describeError(err)}`
       );
     }
   }

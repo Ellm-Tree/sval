@@ -164,6 +164,24 @@
     --sval-dialog-primary: #6a55d6;
     --sval-dialog-primary-hover: #5a46c4;
   }
+
+  /* A tinted window's surfaces step to the side its scheme sets, as
+     `sval-panel.css` steps the window's. */
+  @media (prefers-color-scheme: light) {
+    :root[data-sval-tint]:not([privatebrowsingmode="temporary"], [data-sval-agent]) {
+      --sval-surface-dark: 0;
+    }
+  }
+
+  /* The roles a menu reads (`sval-menu.css`), at the window's popup colours
+     as `sval-header.css` gives them: a surface step off the window's colour.
+     A menu the page opens is a popup of the page, so without these it would
+     fall back to Sval's untinted palette. */
+  :root {
+    --sval-menu-bg: var(--sval-surface);
+    --sval-menu-ink: var(--sval-dialog-text);
+    --sval-menu-edge: var(--sval-dialog-border);
+  }
 }
 
 html,

@@ -1,0 +1,344 @@
+/* SPDX-License-Identifier: AGPL-3.0-only WITH AdditionRef-sval-app-store
+ * Copyright 2026 Ellm Tree, Inc. */
+
+/*
+ * The History panel (`history-panel.mjs`), drawn as the Workspace panel draws
+ * its own parts (`sval-panel.css`): rows with rounded boxes on the
+ * sidebar's colour, the accent's wash for the selected row and a focus ring
+ * inside each row's box, pills and circles for its controls.
+ *
+ * The page is a document of its own. `history-panel.mjs` copies the
+ * window's colours onto its root, with the window's `color-scheme`, so
+ * `light-dark()` here takes the side of the window's ink, a tinted
+ * Workspace's included. The values are Sval's design system's own
+ * (`sval-tokens.css`).
+ */
+/* stylelint-disable stylelint-plugin-mozilla/use-design-tokens */
+
+@import url("chrome://browser/content/sval/sval-roles.css");
+@import url("chrome://browser/content/sval/sval-type.css");
+@import url("chrome://browser/content/sval/sval-icons.css");
+@import url("chrome://browser/content/sval/sval-palette.css");
+@import url("chrome://browser/content/sval/sval-launcher-rows.css");
+
+:root {
+  /* The room the panel keeps at its edges, which the sidebar's header lines
+     up with (`SvalHistorySidebar.alignHeader`). */
+  --sval-history-inset: 8px;
+  --sval-history-row-h: 32px;
+  --sval-history-radius: 8px;
+  --sval-history-indent: 16px;
+  --sval-history-text: var(--sidebar-text-color, var(--sval-ink));
+  --sval-history-strong: var(--sval-text, var(--sval-ink));
+  --sval-history-muted: var(--sval-muted, var(--sval-ink-muted));
+  --sval-history-hover: light-dark(rgb(var(--sval-palette-wash-light) / 0.06), rgb(var(--sval-palette-wash-dark) / 0.08));
+  --sval-history-track: light-dark(rgb(var(--sval-palette-wash-light) / 0.06), rgb(var(--sval-palette-wash-dark) / 0.08));
+  --sval-history-on: light-dark(#ffffff, rgb(var(--sval-palette-wash-dark) / 0.16));
+  --sval-history-on-shadow: light-dark(0 1px 2px rgb(var(--sval-palette-wash-light) / 0.16), 0 0 0 1px rgb(var(--sval-palette-wash-light) / 0.08));
+  --sval-history-divider: light-dark(rgb(var(--sval-palette-wash-light) / 0.1), rgb(var(--sval-palette-wash-dark) / 0.1));
+  /* The accent's wash on the selected row, as the Launcher's selected row
+     (`sval-launcher-rows.css`). */
+  --sval-history-selected: color-mix(in srgb, var(--sval-accent) 16%, transparent);
+  --sval-history-selected-hover: color-mix(in srgb, var(--sval-accent) 22%, transparent);
+  --sval-history-focus: var(--sval-focus, var(--sval-accent));
+  /* Between the items of a row, as between a toolbar's pills
+     (`sval-header.css`). */
+  --sval-set-gap: 6px;
+  height: 100%;
+}
+
+body {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  background-color: var(--sidebar-background-color, var(--sval-page));
+  color: var(--sval-history-text);
+  font: menu;
+  font-family: var(--sval-font);
+}
+
+sval-history-panel {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+/* ---------------------------------------------------------------- head */
+
+.sval-history-head {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  /* The search field's 2px focus ring stands 2px off it (`sval-field.css`),
+     so the parts stand the set's gap apart past it. */
+  gap: calc(var(--sval-set-gap) + 4px);
+  padding: var(--sval-history-inset) var(--sval-history-inset) calc(var(--sval-set-gap) + 4px);
+}
+
+/* The two switches: segments on a track, the chosen one raised, as the
+   Downloads panel's switch is (`sval-downloads.css`). */
+#sval-history-lists,
+#sval-history-scope {
+  --sval-choice-track-width: 100%;
+  --sval-choice-track-padding: 2px;
+  --sval-choice-track-fill: var(--sval-history-track);
+  --sval-choice-track-edge-width: 0;
+  --sval-choice-segment-gap: 2px;
+  --sval-choice-segment-height: 28px;
+  --sval-choice-segment-padding-inline: 8px;
+  --sval-choice-segment-font-size: 13px;
+  --sval-choice-segment-font-weight: 500;
+  --sval-choice-segment-on-fill: var(--sval-history-on);
+  --sval-choice-segment-on-ink: var(--sval-history-strong);
+  --sval-choice-segment-on-shadow: var(--sval-history-on-shadow);
+  --sval-choice-segment-on-weight: 600;
+  --sval-choice-ink: var(--sval-history-muted);
+  --sval-choice-font-family: var(--sval-font);
+  --sval-choice-focus-outline: 2px solid var(--sval-history-focus);
+  --sval-choice-focus-outline-offset: -2px;
+  min-width: 0;
+}
+
+/* Shares that shrink below their labels, so a narrow sidebar ends each
+   label in an ellipsis rather than widening the page past its edge. */
+.sval-history-segment {
+  min-width: 0;
+}
+
+.sval-history-segment::part(option),
+.sval-history-segment::part(words) {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+}
+
+.sval-history-segment::part(label) {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* The search field: a pill on a wash, as the Workspace panel's search. */
+#sval-history-search {
+  --sval-field-height: 32px;
+  --sval-field-fill: var(--sval-history-track);
+  --sval-field-border: transparent;
+  --sval-field-ink: var(--sval-history-strong);
+  --sval-field-icon-ink: var(--sval-history-muted);
+  --sval-field-font-size: 13px;
+  --sval-field-focus-border: transparent;
+  --sval-field-focus-outline: 2px solid var(--sval-history-focus);
+  --sval-field-focus-outline-offset: 2px;
+}
+
+/* The search field and Group By's circle, the set's gap apart. Archived
+   Tabs has no Group By, and its field takes the row. */
+.sval-history-search-row {
+  display: flex;
+  align-items: center;
+  gap: var(--sval-set-gap);
+
+  > #sval-history-search {
+    flex: 1;
+    min-width: 0;
+  }
+
+  > #sval-history-group-by {
+    flex: none;
+  }
+}
+
+/* ---------------------------------------------------------------- list */
+
+#sval-history-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0 var(--sval-history-inset) var(--sval-history-inset);
+  scrollbar-width: thin;
+  scrollbar-color: var(--sval-scrollbar-thumb, rgb(var(--sval-palette-wash-dark) / 0.24)) transparent;
+  outline: none;
+
+  &[hidden] {
+    display: none;
+  }
+}
+
+.sval-history-row {
+  container: sval-history-row / inline-size;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  box-sizing: border-box;
+  height: var(--sval-history-row-h);
+  padding-inline: calc(8px + var(--sval-history-depth, 0) * var(--sval-history-indent)) 8px;
+  border-radius: var(--sval-history-radius);
+  outline: none;
+  cursor: default;
+  user-select: none;
+  /* Rows below the scroll are laid out once they come near. */
+  content-visibility: auto;
+  contain-intrinsic-size: auto var(--sval-history-row-h);
+
+  &:hover {
+    background-color: var(--sval-history-hover);
+  }
+
+  &[aria-selected="true"] {
+    background-color: var(--sval-history-selected);
+
+    &:hover {
+      background-color: var(--sval-history-selected-hover);
+    }
+  }
+
+  /* The ring is drawn inside the row's own rounded box. */
+  &:focus-visible {
+    outline: 2px solid var(--sval-history-focus);
+    outline-offset: -2px;
+  }
+}
+
+.sval-history-icon {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  -moz-context-properties: fill;
+  fill: currentColor;
+}
+
+.sval-history-title {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--sval-history-strong);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.sval-history-time,
+.sval-history-count {
+  flex: none;
+  color: var(--sval-history-muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* A chip keeps to under a third of the row, so the title keeps the larger
+   share, and ends a long name in an ellipsis. */
+.sval-history-row > .sval-chip {
+  flex: none;
+  max-width: 32%;
+  height: 20px;
+  line-height: 20px;
+  font-size: 11px;
+}
+
+/* Below this width, the row's content box past its padding and indent, a
+   chip's share of the row holds fewer than five letters of a name past its
+   dot and emoji, so the chip keeps its colour or mark and its emoji, and
+   its name is left to its tooltip and to a screen reader. */
+@container sval-history-row (width < 260px) {
+  .sval-chip-name {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .sval-history-row > .sval-chip {
+    gap: 4px;
+    padding-inline: 7px;
+  }
+}
+
+/* A restored tab is dimmed, and its time says so. */
+.sval-history-page[data-restored] > :is(.sval-history-icon, .sval-history-title, .sval-chip) {
+  opacity: 0.5;
+}
+
+.sval-history-header {
+  font-weight: 600;
+}
+
+.sval-history-chevron {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  background-color: var(--sval-history-muted);
+  mask: var(--sval-icon-next) center / contain no-repeat;
+  transition: transform 120ms var(--sval-ease);
+
+  [aria-expanded="true"] > & {
+    transform: rotate(90deg);
+  }
+
+  &:dir(rtl) {
+    transform: scaleX(-1);
+
+    [aria-expanded="true"] > & {
+      transform: rotate(90deg);
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sval-history-chevron {
+    transition: none;
+  }
+}
+
+/* ---------------------------------------------------------------- empty */
+
+#sval-history-empty {
+  flex: 1;
+  padding: 24px var(--sval-history-inset);
+  color: var(--sval-history-muted);
+  text-align: center;
+
+  &:not([data-empty]) {
+    display: none;
+  }
+}
+
+/* ---------------------------------------------------------------- foot */
+
+.sval-history-foot {
+  display: flex;
+  flex: none;
+  padding: var(--sval-history-inset);
+  border-top: 1px solid var(--sval-history-divider);
+}
+
+/* ---------------------------------------------------------------- access */
+
+@media (forced-colors) {
+  .sval-history-row {
+    &:hover {
+      background-color: transparent;
+    }
+
+    &[aria-selected="true"] {
+      background-color: Highlight;
+      color: HighlightText;
+
+      > :is(.sval-history-title, .sval-history-time, .sval-history-count) {
+        color: HighlightText;
+      }
+    }
+
+    &:focus-visible {
+      outline-color: CanvasText;
+    }
+  }
+
+  .sval-history-chevron {
+    background-color: CanvasText;
+  }
+}

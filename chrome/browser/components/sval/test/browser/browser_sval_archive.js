@@ -8,18 +8,23 @@
 /* import-globals-from sval_switcher_helpers.js */
 /* import-globals-from sval_preferences_helpers.js */
 /* import-globals-from sval_archive_helpers.js */
+/* import-globals-from sval_history_helpers.js */
 
 /**
  * Archiving idle tabs (idle-tab archive spec): off until Settings turns it
  * on; the tab on screen and a tab playing sound stay while an idle tab of a
  * workspace no window shows goes; what another device archived is listed in
- * the History sidebar's Archived tabs view, which a search filters and a
- * click restores from; and a private window offers none of it.
+ * the History panel's Archived Tabs, which a search filters and a click
+ * restores from; and a private window offers none of it.
  *
  * Time is the one thing a task cannot wait out, so the archive these tasks
  * sweep with reads a clock eight days ahead: every tab is then a week idle,
  * unless something keeps it.
  */
+
+// head.js's typing into a field, which the switcher's helpers' typing into
+// a page takes the name of.
+const typeIntoField = typeInto;
 
 Services.scriptloader.loadSubScript(
   getRootDirectory(gTestPath) + "sval_switcher_helpers.js",
@@ -33,12 +38,19 @@ Services.scriptloader.loadSubScript(
   getRootDirectory(gTestPath) + "sval_archive_helpers.js",
   this
 );
+Services.scriptloader.loadSubScript(
+  getRootDirectory(gTestPath) + "sval_history_helpers.js",
+  this
+);
 
+const { SvalPeek } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/sval/SvalPeek.sys.mjs"
+);
+const { SvalHistorySidebar } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/sval/SvalHistorySidebar.sys.mjs"
+);
 const { AUTO_ARCHIVE_PREF, RETENTION_PREF } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalArchive.sys.mjs"
-);
-const { ARCHIVED_VIEW_ID } = ChromeUtils.importESModule(
-  "moz-src:///browser/components/sval/SvalHistorySidebar.sys.mjs"
 );
 
 add_setup(function the_choice_is_put_back() {
@@ -233,104 +245,193 @@ add_task(async function another_devices_archived_tab_is_listed_and_restores() {
   // This device's next pass merges it.
   await engine.sync(SYNC_DOCUMENT, Date.now());
   await within(archive.whenIdle(), 10_000, "archive going idle");
-  const { doc, tree } = await showArchivedTabs(
-    (await archive.entries()).length
+  const ours = (await archive.entries()).find(
+    entry => entry.workspace === ids.workspaces[1]
   );
-  const cellAt = (row, id) =>
-    tree.view.getCellText(row, tree.columns.getNamedColumn(id));
-  const ours = () =>
-    Array.from({ length: tree.view.rowCount }, (_, i) => i).find(
-      i => cellAt(i, "sval-archived-workspace") === place
-    );
+  const { panel, row } = await showArchivedTabs(ours.id, { all: true });
+  Assert.equal(panel.list, "archived", "Archived Tabs is the list showing");
   Assert.ok(
-    doc.getElementById(ARCHIVED_VIEW_ID).hasAttribute("checked"),
-    "Archived tabs is the view chosen"
+    panel.querySelector(
+      '#sval-history-lists > sval-choice-option[value="archived"]'
+    ).checked,
+    "and the switch says so"
   );
-  Assert.ok(doc.getElementById("historyTree").hidden, "in Places' stead");
-  const cell = id => cellAt(ours(), id);
-  Assert.equal(cell("sval-archived-title"), "Tab in 2");
-  // A site's icon can be far larger than a favicon; this entry's is 64px.
-  const view = tree.view.wrappedJSObject ?? tree.view;
-  view.rows[ours()].icon =
-    "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='64' height='64'><rect width='64' height='64'/></svg>";
-  tree.invalidate();
-  const icon = tree.getCoordsForCellItem(
-    ours(),
-    tree.columns.getNamedColumn("sval-archived-title"),
-    "image"
+  Assert.ok(
+    panel.querySelector("#sval-history-group-by").checkVisibility(),
+    "with Group By, as History has"
   );
-  Assert.equal(icon.height, 16, "its icon is drawn at favicon size");
-  Assert.ok(!cell("sval-archived-closed").endsWith("restored"));
-
-  const search = doc.getElementById("search-box");
-  // The page's search, as the field runs it once typing pauses.
-  const searchFor = text => {
-    search.value = text;
-    doc.defaultView.searchHistory(text);
-  };
-  searchFor("nothing like it");
-  Assert.equal(ours(), undefined, "a search that matches no title hides it");
-  searchFor("TAB IN 2");
   Assert.equal(
-    cell("sval-archived-title"),
-    "Tab in 2",
-    "one that matches, in any case, shows it"
+    row.querySelector(".sval-history-title").textContent,
+    "Tab in 2"
   );
-  searchFor("");
+  // A site's icon can be far larger than a favicon.
+  Assert.equal(
+    row.querySelector(".sval-history-icon").getBoundingClientRect().height,
+    16,
+    "its icon is drawn at favicon size"
+  );
+  Assert.ok(!row.hasAttribute("data-restored"), "not restored yet");
 
-  // A click on the row brings it back, in its workspace, on screen.
-  const row = ours();
-  tree.scrollToRow(row);
-  const rect = tree.getCoordsForCellItem(
-    row,
-    tree.columns.getNamedColumn("sval-archived-title"),
-    "text"
+  const search = panel.searchField;
+  await fieldDrawn(search);
+  const listedTitles = () =>
+    panel.rows.filter(each => each.type === "archived").map(each => each.title);
+  const searchFor = async (text, listed, what) => {
+    if (text) {
+      await typeIntoField(search, text);
+    } else {
+      search.focus();
+      await keyOn(search, "KEY_Escape", "the search field");
+    }
+    await TestUtils.waitForCondition(
+      () =>
+        panel.term === text.trim() &&
+        listed === listedTitles().includes("Tab in 2"),
+      what
+    );
+    await drawn(panel);
+  };
+  await searchFor(
+    "nothing like it",
+    false,
+    "a search that matches no title hides it"
   );
-  // The a11y checks find no interactive accessible above a tree's body;
-  // Enter on the selected row is the keyboard's way to the same restore.
-  AccessibilityUtils.setEnv({ mustHaveAccessibleRule: false });
-  EventUtils.synthesizeMouse(
-    tree.body,
-    rect.x + rect.width / 2,
-    rect.y + rect.height / 2,
-    {},
-    doc.defaultView
+  Assert.equal(
+    panel.querySelector("#sval-history-empty").dataset.empty,
+    "matches",
+    "and says nothing matches"
   );
-  AccessibilityUtils.resetEnv();
-  await TestUtils.waitForCondition(
-    () => SvalWindowWorkspace.of(window).id === ids.workspaces[1],
-    "the window goes to the tab's workspace"
+  await searchFor("TAB IN 2", true, "one that matches, in any case, shows it");
+  await searchFor("", true, "no search lists it under its day again");
+  // A search lists its rows flat until the list is read again under its
+  // days, which draws each row anew under its day's key.
+  const shown = await TestUtils.waitForCondition(
+    () =>
+      [...panel.querySelectorAll(".sval-history-row")].find(el =>
+        el.dataset.key.endsWith(`/a:${ours.id}`)
+      ),
+    "the row is drawn under its day again"
   );
-  await TestUtils.waitForCondition(
-    () => cell("sval-archived-closed").endsWith(", restored"),
-    "and the row says it was restored"
+
+  // A click on the row brings it back in a Peek of its own, on its page.
+  const opened = BrowserTestUtils.waitForNewWindow({ url: ours.url });
+  await clickIn(shown);
+  const peek = await within(opened, 20_000, "a Peek on its page");
+  atTaskEnd(() =>
+    within(BrowserTestUtils.closeWindow(peek), 10_000, "the Peek closing")
+  );
+  Assert.ok(SvalPeek.isPeek(peek), "the click opens a Peek");
+  Assert.equal(
+    SvalWindowWorkspace.of(window).id,
+    ids.workspaces[0],
+    "the window stays on its Workspace"
   );
   await quiet(engine, observer);
   const nodes = (await engine.tree()).nodes;
-  const restored = Object.keys(nodes).filter(
-    id =>
-      nodes[id].kind === "tab" &&
-      nodes[id].placement?.parent === ids.workspaces[1]
+  Assert.ok(
+    !Object.keys(nodes).some(
+      id =>
+        nodes[id].kind === "tab" &&
+        nodes[id].placement?.parent === ids.workspaces[1]
+    ),
+    "and no tab comes back into Workspace 2"
   );
-  Assert.equal(restored.length, 1, "one tab is back in Workspace 2");
-  Assert.notEqual(restored[0], ids.tabs[1], "as a new tab");
-  Assert.equal(
-    taggedId(gBrowser.selectedTab),
-    restored[0],
-    "and it is the tab on screen"
-  );
-  expectOpened(gBrowser.selectedTab);
 
-  // Another view puts Places' tree back.
-  doc.getElementById("byday").doCommand();
-  await TestUtils.waitForCondition(
-    () => tree.hidden && !doc.getElementById("historyTree").hidden,
-    "By Date shows Places' tree again"
-  );
   SidebarController.hide();
   await TestUtils.waitForCondition(
     () => !SidebarController.isOpen,
     "the sidebar closes"
+  );
+});
+
+add_task(async function a_click_restores_an_archived_tab_into_a_peek() {
+  const fixture = await withSwitcherTabs();
+  const archive = await archiveFor(fixture);
+  const url = "https://example.com/into-a-peek";
+  const [entryId] = await archive.importEntries([
+    {
+      title: "Into a Peek",
+      url,
+      workspace: fixture.ids.workspaces[0],
+      workspaceName: "Workspace 1",
+      closedAt: Date.now() - 1000,
+    },
+  ]);
+  atTaskEnd(() => archive.forget(entry => entry.id === entryId));
+  const { panel, row } = await showArchivedTabs(entryId);
+  atTaskEnd(() => hideHistory());
+  const opened = BrowserTestUtils.waitForNewWindow({ url });
+  const tabs = gBrowser.tabs.length;
+  await clickIn(row);
+  const peek = await within(opened, 20_000, "a Peek on its page");
+  atTaskEnd(() =>
+    within(BrowserTestUtils.closeWindow(peek), 10_000, "the Peek closing")
+  );
+  Assert.ok(SvalPeek.isPeek(peek), "the click opens a Peek");
+  Assert.equal(gBrowser.tabs.length, tabs, "and the window gains no tab");
+  await TestUtils.waitForCondition(
+    () =>
+      [...panel.querySelectorAll(".sval-history-row")]
+        .find(el => el.dataset.key.endsWith(`a:${entryId}`))
+        ?.hasAttribute("data-restored"),
+    "the row says it was restored"
+  );
+});
+
+add_task(async function open_in_this_workspace_restores_an_archived_tab_here() {
+  const place = `Archived ${crypto.randomUUID().slice(0, 8)}`;
+  const fixture = await withSwitcherTabs({ names: ["Workspace 1", place] });
+  const { ids } = fixture;
+  const archive = await archiveFor(fixture);
+  const [entryId] = await archive.importEntries([
+    {
+      title: "From elsewhere",
+      url: "https://example.com/from-elsewhere",
+      workspace: ids.workspaces[1],
+      workspaceName: place,
+      closedAt: Date.now() - 1000,
+    },
+  ]);
+  atTaskEnd(() => archive.forget(entry => entry.id === entryId));
+  const { panel, row } = await showArchivedTabs(entryId, { all: true });
+  atTaskEnd(() => hideHistory());
+  const menu = await popupOpened(panel, "sval-history-row-menu", () => {
+    for (const type of ["mousedown", "contextmenu"]) {
+      EventUtils.synthesizeMouseAtCenter(
+        row,
+        { type, button: 2 },
+        panel.documentGlobal
+      );
+    }
+  });
+  const there = menu.querySelector(
+    '[data-sval-menu-id="sval-history-open-there"]'
+  );
+  Assert.equal(
+    there.getAttribute("label"),
+    `Open in ${place}`,
+    "it offers the Workspace it came from"
+  );
+  const opened = BrowserTestUtils.waitForNewTab(
+    gBrowser,
+    "https://example.com/from-elsewhere"
+  );
+  await chooseMenuItem(
+    menu.querySelector('[data-sval-menu-id="sval-history-open-here"]'),
+    menu,
+    "Open in This Workspace"
+  );
+  const tab = await within(opened, 10_000, "a tab on its page");
+  expectOpened(tab);
+  Assert.equal(
+    SvalWindowWorkspace.of(window).id,
+    ids.workspaces[0],
+    "in the Workspace the window shows"
+  );
+  await TestUtils.waitForCondition(
+    async () =>
+      (await archive.entries()).find(entry => entry.id === entryId)?.restored,
+    "and the entry is marked restored"
   );
 });
 
@@ -387,17 +488,36 @@ add_task(async function another_devices_entry_at_a_file_offers_no_restore() {
     "and is not restored"
   );
 
-  const { tree } = await showArchivedTabs((await archive.entries()).length);
-  const row = Array.from({ length: tree.view.rowCount }, (_, i) => i).find(
-    i =>
-      tree.view.getCellText(
-        i,
-        tree.columns.getNamedColumn("sval-archived-title")
-      ) === "Notes"
+  const { panel, row } = await showArchivedTabs(notes.id, { all: true });
+  Assert.equal(
+    row.getAttribute("draggable"),
+    "false",
+    "its row can't be dragged"
   );
-  tree.view.selection.select(row);
-  tree.focus();
-  EventUtils.synthesizeKey("KEY_Enter", {}, tree.documentGlobal);
+  const menu = await popupOpened(panel, "sval-history-row-menu", () => {
+    for (const type of ["mousedown", "contextmenu"]) {
+      EventUtils.synthesizeMouseAtCenter(
+        row,
+        { type, button: 2 },
+        panel.documentGlobal
+      );
+    }
+  });
+  for (const id of [
+    "sval-history-open-here",
+    "sval-history-open-there",
+    "sval-history-open-peek",
+    "sval-history-open-quick-peek",
+    "sval-history-split",
+  ]) {
+    Assert.ok(
+      menu.querySelector(`[data-sval-menu-id="${id}"]`).disabled,
+      `and its menu offers no ${id}`
+    );
+  }
+  await closePopup(menu);
+  row.focus();
+  await keyOn(row, "KEY_Enter", "the entry's row");
   await within(archive.whenIdle(), 10_000, "archive going idle");
   Assert.ok(
     !(await archive.entries()).find(entry => entry.id === notes.id).restored,
@@ -443,20 +563,14 @@ add_task(async function a_private_window_offers_no_archive_and_adds_none() {
     "its History menu has no Archive"
   );
 
-  await win.SidebarController.show("viewHistorySidebar");
-  await TestUtils.waitForCondition(
-    () =>
-      win.SidebarController.browser.contentDocument?.getElementById(
-        "historyTree"
-      )?._svalDecorated,
-    "sval dressed the private window's sidebar"
-  );
-  const doc = win.SidebarController.browser.contentDocument;
+  const panel = await showHistory(win);
   Assert.ok(
-    !doc.getElementById(ARCHIVED_VIEW_ID),
-    "and its sidebar no Archived tabs view"
+    !panel.querySelector("#sval-history-lists"),
+    "and its History panel no Archived Tabs"
   );
-  Assert.ok(!doc.getElementById(ARCHIVED_TREE_ID));
+  SvalHistorySidebar.showArchived(win);
+  Assert.equal(panel.list, "history", "which nothing can show");
+  await hideHistory(win);
 
   await passAndSweep(fixture.engine, archive);
   Assert.ok(

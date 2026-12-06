@@ -1,0 +1,39 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: AGPL-3.0-only WITH AdditionRef-sval-app-store
+   - Copyright 2026 Ellm Tree, Inc. -->
+
+<!--
+  Sval's History panel, the page `SidebarController` shows for its History
+  sidebar (`history-panel.patch`): the pages Places holds and the tabs
+  the Archive keeps, drawn by `history-panel.mjs`.
+-->
+
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src chrome:; img-src chrome: data: page-icon: moz-remote-image:; object-src 'none'"
+    />
+    <meta name="color-scheme" content="light dark" />
+    <title>History</title>
+    <link
+      rel="stylesheet"
+      href="chrome://browser/content/sval/history-panel.css"
+    />
+    <script src="chrome://global/content/globalOverlay.js"></script>
+    <script src="chrome://browser/content/utilityOverlay.js"></script>
+    <script
+      type="module"
+      src="chrome://browser/content/sval/elements/sval-elements.mjs"
+    ></script>
+    <script
+      type="module"
+      src="chrome://browser/content/sval/history-panel.mjs"
+    ></script>
+  </head>
+
+  <body>
+    <sval-history-panel></sval-history-panel>
+  </body>
+</html>

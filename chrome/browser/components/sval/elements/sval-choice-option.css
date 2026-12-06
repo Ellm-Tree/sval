@@ -18,7 +18,9 @@
  *   --sval-choice-description-ink (--sval-ink-muted)
  *   --sval-choice-description-size (0.9em)
  *   --sval-choice-option-gap      between the radio, icon, words and
- *                                 preview (8px; 10px in `cards`)
+ *                                 preview (8px; 10px in `cards`, 6px in
+ *                                 `segments`)
+ *   --sval-choice-icon-size       the `icon` attribute's picture (16px)
  *   --sval-choice-align           the radio against the words (centre in
  *                                 `list`, the top in `cards`)
  *   --sval-choice-option-direction  the radio, words and preview in a row
@@ -100,6 +102,14 @@
   box-sizing: border-box;
 }
 
+.icon {
+  flex: none;
+  width: var(--sval-choice-icon-size, 16px);
+  height: var(--sval-choice-icon-size, 16px);
+  -moz-context-properties: fill;
+  fill: currentColor;
+}
+
 .words {
   display: flex;
   flex: 1;
@@ -176,6 +186,7 @@
 :host([look="segments"]) {
   #option {
     justify-content: center;
+    gap: var(--sval-choice-option-gap, 6px);
     min-height: var(--sval-choice-segment-height, 28px);
     padding: 0 var(--sval-choice-segment-padding-inline, 14px);
     border-radius: 999px;

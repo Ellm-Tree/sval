@@ -469,10 +469,19 @@ add_task(async function an_extension_sidebar_shows_the_switcher() {
   const title = document.getElementById("sidebar-title");
   Assert.equal(title.parentElement, switcher, "and its title inside it");
   Assert.ok(title.checkVisibility(), "where it shows");
-  const page = SidebarController.browser.contentDocument;
+  const field = await TestUtils.waitForCondition(
+    () =>
+      SidebarController.browser.contentDocument?.querySelector(
+        "sval-history-panel"
+      )?.hasUpdated &&
+      SidebarController.browser.contentDocument.getElementById(
+        "sval-history-search"
+      ),
+    "the History panel drawn"
+  );
   const pageLeft = SidebarController.browser.getBoundingClientRect().left;
-  const search = page.getElementById("search-box").getBoundingClientRect();
-  const view = page.getElementById("viewButton").getBoundingClientRect();
+  // The search field's row: the field, then Group By's circle at its end.
+  const search = field.parentElement.getBoundingClientRect();
   sameLength(
     switcher.getBoundingClientRect().left,
     pageLeft + search.left,
@@ -480,8 +489,8 @@ add_task(async function an_extension_sidebar_shows_the_switcher() {
   );
   sameLength(
     document.getElementById("sidebar-close").getBoundingClientRect().right,
-    pageLeft + view.right,
-    "and the close button with the View button"
+    pageLeft + search.right,
+    "and the close button with the end of the search field's row"
   );
 
   const { makeWidgetId } = ChromeUtils.importESModule(

@@ -189,14 +189,6 @@ let fromDialog = false;
 /** Whether Firefox's history clear has been routed through this module. */
 let watchingClears = false;
 
-/** Firefox's Clear Recent History dialog. */
-const CLEAR_DIALOG_URL = "chrome://browser/content/sanitize_v2.xhtml";
-
-export const CLEAR_SCOPE_ID = "sval-history-scope";
-
-/** The line under the choice that says what a clear leaves elsewhere. */
-export const CLEAR_SCOPE_NOTE_ID = "sval-history-scope-note";
-
 /** Firefox's confirm for Forget About This Site. */
 const FORGET_DIALOG_URL =
   "chrome://browser/content/places/clearDataForSite.xhtml";
@@ -226,63 +218,6 @@ function addForgetNote(doc) {
       note.textContent =
         "Some of this site's history can stay on your other devices.";
       exceptions.after(note);
-    },
-    { once: true }
-  );
-}
-
-/**
- * Adds the choice of whose history to clear to a Clear Recent History dialog
- * as it loads (history-sync spec §4.2): this device's, which is the default
- * every time, or every device's. The choice applies to the clear the dialog
- * runs, and only when it clears history.
- *
- * @param {Document} doc The dialog's document, its root just inserted.
- */
-function addClearScope(doc) {
-  doc.addEventListener(
-    "DOMContentLoaded",
-    () => {
-      const history = doc.getElementById("browsingHistoryAndDownloads");
-      const description = doc.getElementById(
-        "browsing-history-downloads-description"
-      );
-      if (!history || !description) {
-        return;
-      }
-      const group = doc.createXULElement("radiogroup");
-      group.id = CLEAR_SCOPE_ID;
-      group.setAttribute("aria-label", "Whose history");
-      for (const [value, label] of [
-        ["device", "This device's history"],
-        ["all", "All devices' history"],
-      ]) {
-        const radio = doc.createXULElement("radio");
-        radio.setAttribute("value", value);
-        radio.setAttribute("label", label);
-        group.append(radio);
-      }
-      // A clear of this device's history leaves the other devices' visits,
-      // and one of every device's removes the visits this device holds, so
-      // a visit another device has not published yet outlives either.
-      const note = doc.createXULElement("description");
-      note.id = CLEAR_SCOPE_NOTE_ID;
-      note.className = "sanitizeCheckboxDescription text-deemphasized";
-      note.textContent = "Some history can stay on your other devices.";
-      description.after(group, note);
-      group.setAttribute("aria-describedby", CLEAR_SCOPE_NOTE_ID);
-      group.value = "device";
-      // The dialog's preferences set the checkbox after this, so it is
-      // followed as it changes, whoever changes it.
-      const follow = () => (group.disabled = !history.checked);
-      new doc.defaultView.MutationObserver(follow).observe(history, {
-        attributeFilter: ["checked"],
-      });
-      follow();
-      doc.addEventListener("dialogaccept", () => {
-        SvalHistorySync.nextClearScope =
-          history.checked && group.value === "all" ? "all" : "device";
-      });
     },
     { once: true }
   );
@@ -1661,16 +1596,15 @@ export class SvalHistorySync {
   }
 
   /**
-   * Adds the scope to Clear Recent History, and forgets a scope the dialog
-   * chose once its clear is done; adds the note on other devices to Forget
-   * About This Site's confirm. Once for the process.
+   * Forgets a scope Clear Recent History chose once its clear is done, and
+   * adds the note on other devices to Forget About This Site's confirm.
+   * Once for the process.
    */
   static watchClears() {
     if (watchingClears) {
       return;
     }
     watchingClears = true;
-    SvalChromePages.on(url => url === CLEAR_DIALOG_URL, addClearScope);
     SvalChromePages.on(url => url === FORGET_DIALOG_URL, addForgetNote);
     // A dialog that chose every device's history and then cleared none
     // leaves nothing behind for the next clear, such as one on shutdown.

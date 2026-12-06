@@ -840,14 +840,20 @@ function isWebAddress(uri) {
  * Opens `uri` as a new tab in the window `showWorkspace` brought to the
  * screen, in the jar of the workspace it shows (`SvalWorkspaceJar`), as a
  * link from another app opens there: with the system principal, as Firefox
- * opens one (`handURIToExistingBrowser`). That principal may load any
- * address, so only a web page's opens here.
+ * opens one (`handURIToExistingBrowser`), or with `principal` for an address
+ * Sval did not get from the user, such as an archived tab's. The system
+ * principal may load any address, so only a web page's opens here.
  *
  * @param {Window} target
  * @param {nsIURI} uri
+ * @param {nsIPrincipal} [principal]
  * @returns {boolean} Whether it opened.
  */
-function openAsNewTab(target, uri) {
+function openAsNewTab(
+  target,
+  uri,
+  principal = Services.scriptSecurityManager.getSystemPrincipal()
+) {
   if (!isWebAddress(uri)) {
     return false;
   }
@@ -857,7 +863,7 @@ function openAsNewTab(target, uri) {
       null,
       Ci.nsIBrowserDOMWindow.OPEN_NEWTAB,
       Ci.nsIBrowserDOMWindow.OPEN_EXTERNAL,
-      Services.scriptSecurityManager.getSystemPrincipal()
+      principal
     )
   );
   return true;
@@ -872,10 +878,17 @@ function openAsNewTab(target, uri) {
  *
  * @param {nsIURI} uri
  * @param {string[]} workspaceIds In the order to try them.
+ * @param {object} [options]
+ * @param {nsIPrincipal} [options.triggeringPrincipal] As `openAsNewTab`
+ *   takes it.
  * @returns {Promise<boolean>} whether it opened, false when none of them is
  *   a destination.
  */
-async function openInFirstWorkspace(uri, workspaceIds) {
+async function openInFirstWorkspace(
+  uri,
+  workspaceIds,
+  { triggeringPrincipal } = {}
+) {
   const found = await destinations();
   const ids = new Set(found?.choices.map(choice => choice.id));
   const workspaceId = workspaceIds.find(id => ids.has(id));
@@ -886,7 +899,7 @@ async function openInFirstWorkspace(uri, workspaceIds) {
   if (!target) {
     return false;
   }
-  return openAsNewTab(target, uri);
+  return openAsNewTab(target, uri, triggeringPrincipal);
 }
 
 /**
@@ -1443,7 +1456,7 @@ function openSwitcher(win, { byKey = false } = {}) {
 function renderTags() {
   const minutes = Services.prefs.getIntPref(IDLE_PREF, 360);
   const idle = minutes
-    ? `, and Sval moves the Peek to History › Archived tabs if you don't use the Peek for ${idleText(minutes)}`
+    ? `, and Sval moves the Peek to History › Archived Tabs if you don't use the Peek for ${idleText(minutes)}`
     : "";
   const privateIdle = minutes
     ? `, or if you don't use the Peek for ${idleText(minutes)}`
@@ -1847,11 +1860,22 @@ export const SvalPeek = {
    *   one unless given.
    * @param {boolean} [options.fromExternal] Whether the page is a link from
    *   another app.
+   * @param {object} [options.place] Where it opens (`dropPlace`), for a
+   *   page dropped outside every window.
    * @returns {Window}
    */
-  open(uri, { triggeringPrincipal, userContextId, fromExternal } = {}) {
+  open(
+    uri,
+    { triggeringPrincipal, userContextId, fromExternal, place = null } = {}
+  ) {
     this.init();
-    return openPeek({ uri, triggeringPrincipal, userContextId, fromExternal });
+    return openPeek({
+      uri,
+      triggeringPrincipal,
+      userContextId,
+      fromExternal,
+      place,
+    });
   },
 
   /**

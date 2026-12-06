@@ -35,12 +35,17 @@
       "moz-src:///browser/components/sval/SvalExtensionSites.sys.mjs",
     PlacesUtils: "resource://gre/modules/PlacesUtils.sys.mjs",
     SvalForgetSite: "moz-src:///browser/components/sval/SvalForgetSite.sys.mjs",
+    FAILED_REASON: "moz-src:///browser/components/sval/SvalForgetSite.sys.mjs",
+    LABELS: "moz-src:///browser/components/sval/SvalForgetSite.sys.mjs",
+    figureOf: "moz-src:///browser/components/sval/SvalForgetSite.sys.mjs",
+    hostsWithChoices:
+      "moz-src:///browser/components/sval/SvalForgetSite.sys.mjs",
+    notForgottenTitle:
+      "moz-src:///browser/components/sval/SvalForgetSite.sys.mjs",
     SvalJavascript: "moz-src:///browser/components/sval/SvalJavascript.sys.mjs",
     SvalKeepLinks: "moz-src:///browser/components/sval/SvalKeepLinks.sys.mjs",
     APPLIED_TOPIC: "moz-src:///browser/components/sval/SvalJavascript.sys.mjs",
     SvalLog: "moz-src:///browser/components/sval/SvalLog.sys.mjs",
-    SvalSiteChoices:
-      "moz-src:///browser/components/sval/SvalSiteChoices.sys.mjs",
     SvalSiteData: "moz-src:///browser/components/sval/SvalSiteData.sys.mjs",
     SvalSiteProtections:
       "moz-src:///browser/components/sval/SvalSiteProtections.sys.mjs",
@@ -187,54 +192,6 @@
 
   /** What a workspace with no name reads as, as the panel draws it. */
   const UNTITLED = "Untitled Workspace";
-
-  /** What 8a and a failed Forget call each part `SvalForgetSite` clears. */
-  const FORGET_LABELS = {
-    choices: "Settings for this site",
-    exceptions: "Fingerprinting exceptions",
-    hiddenLines: "Removed-element rules",
-    favorites: "Favorites and pins",
-    archive: "Archived tabs",
-    history: "History",
-    downloads: "Downloads",
-    data: "Cookies and site data",
-    caches: "Caches",
-    permissions: "Permissions",
-    certExceptions: "Certificate exceptions",
-  };
-
-  /**
-   * The parts Forget removes from every device, through sync. History goes
-   * as each page's visits do (history-sync spec §4.2).
-   */
-  const SYNCED_PARTS = new Set([
-    "choices",
-    "exceptions",
-    "hiddenLines",
-    "favorites",
-    "archive",
-    "history",
-  ]);
-
-  /** Why a part was not forgotten: `SvalForgetSite` puts every failure down to the disk. */
-  const FORGET_REASON = "Sval couldn't write to the disk.";
-
-  /** 8a's figure for a part still being counted. */
-  const FORGET_COUNTING = "Counting…";
-
-  /** How a failed Forget's note counts its parts. */
-  const NUMBER_WORDS = [
-    "One",
-    "Two",
-    "Three",
-    "Four",
-    "Five",
-    "Six",
-    "Seven",
-    "Eight",
-    "Nine",
-    "Ten",
-  ];
 
   /** Why a jar did not clear: the only failure `SvalSiteData` reports. */
   const NOT_CLEARED = "Not cleared. Sval couldn't write to the disk.";
@@ -780,22 +737,12 @@
     },
 
     /**
-     * @returns {object} The choices the scoped cards show, as they stand
-     *   (`SiteChoiceReading`).
-     */
-    _scopedChoices() {
-      return lazy.SvalSiteChoices.read(currentSiteSession(), { scoped: true });
-    },
-
-    /**
      * @param {string} site
      * @returns {string[]} The hosts under `site` holding a choice of their
      *   own in any store the scoped cards read, by name.
      */
     _siteHosts(site) {
-      return [...this._scopedChoices().names()]
-        .filter(name => name !== site && lazy.siteOfEntry(name).site === site)
-        .sort();
+      return lazy.hostsWithChoices(site, currentSiteSession());
     },
 
     /**
@@ -1106,7 +1053,7 @@
       if (view?.site === site) {
         view.counts = counts;
         view.at = at;
-        this._drawForgetList();
+        view.redraw();
       }
       // Only what reads `held` is redrawn: a whole page's redraw would
       // close a select the person has open.
@@ -2404,99 +2351,60 @@
     },
 
     /**
-     * @param {string} part From `SvalForgetSite.PARTS`.
-     * @param {object} counts From `countsFor`.
-     * @param {boolean} [waiting] Whether stored data is still being read.
-     * @returns {?string} The part's figure in 8a: null for a part holding
-     *   nothing, "" for Caches, which have no size of their own and are
-     *   listed when the site stores data.
-     */
-    _forgetFigure(part, counts, waiting = false) {
-      const n = counts[part];
-      switch (part) {
-        case "history":
-          return n ? counted(n, "visit") : null;
-        case "data":
-          if (waiting || counts.dataJars === null) {
-            return FORGET_COUNTING;
-          }
-          if (!counts.dataJars) {
-            return null;
-          }
-          // A jar with cookies and no stored data has no size to show.
-          return counts.dataBytes ? sizeOf(counts.dataBytes) : "Cookies only";
-        case "caches":
-          if (waiting || counts.dataBytes === null) {
-            return FORGET_COUNTING;
-          }
-          return counts.dataBytes ? "" : null;
-        default:
-          return n ? String(n) : null;
-      }
-    },
-
-    /**
-     * 8a, the confirm for forgetting the site while it shows: the site, its
-     * counts, the read of stored data they date from, and the well and the
-     * answer it redraws as counts come in; or null.
+     * 8a, the confirm for forgetting the site while it shows
+     * (`SvalForgetSite.confirm`), with the read of stored data its counts
+     * date from; or null.
      */
     _forgetAsked: null,
 
     /**
-     * Asks 8a, the confirm for forgetting the site, once its parts are
-     * counted, and forgets the site on a yes, from the press itself, so a
-     * second press of Forget… finds it running. The confirm waits while
-     * stored data is still being counted, so Forget never runs on figures
-     * it does not have.
+     * Asks 8a, the confirm for forgetting the site, in the page, once its
+     * parts are counted, and forgets the site on a yes, from the press
+     * itself, so a second press of Forget… finds it running. The confirm
+     * waits while stored data is still being counted, so Forget never runs
+     * on figures it does not have.
      *
      * @param {string} site
      */
     async _askForgetSite(site) {
       this._readSiteData();
       const at = this._siteDataReads;
-      let counts;
-      try {
-        counts = await lazy.SvalForgetSite.countsFor(site);
-      } catch (err) {
-        lazy.SvalLog.warn(
-          `counting a site to forget failed: ${lazy.SvalLog.errorName(err)}`
-        );
-        return;
-      }
-      if (this._sitePage.site !== site || this._forgetAsked) {
-        return;
-      }
-      const details = ui._el("div", { className: "sval-forget-details" });
-      const view = { site, counts, at, details, ok: null };
-      this._forgetAsked = view;
-      this._drawForgetList();
-      const { answer, dialog } = window.SvalBlockingSettings._ask(
-        {
-          title: `Forget ${site}?`,
-          body: "In every Workspace, this clears:",
-          ok: `Forget ${site}`,
-          tone: "danger",
-          icon: "trash",
-          state: "forget",
-          details,
+      const view = await lazy.SvalForgetSite.confirm(window, site, {
+        count: async () => {
+          const counts = await lazy.SvalForgetSite.countsFor(site);
+          return this._sitePage.site !== site || this._forgetAsked
+            ? null
+            : counts;
         },
-        () => {
-          if (this._forgetWaiting(view)) {
-            return true;
-          }
+        hosts: this._siteHosts(site),
+        waiting: asked => this._forgetWaiting(asked),
+        extra: { at },
+        ask: ({ hold, ...spec }) => {
+          const details = ui._el("div", { className: "sval-forget-details" });
+          const { answer, dialog } = window.SvalBlockingSettings._ask(
+            { ...spec, details },
+            hold
+          );
+          return {
+            answer: answer.then(({ ok }) => ok),
+            details,
+            ok: dialog.querySelector('[data-button="ok"]'),
+          };
+        },
+        run: asked => {
           this._forgetAsked = null;
-          this._runForget(view.site, view.counts, lazy.SvalForgetSite.PARTS);
-          return false;
-        }
-      );
-      view.ok = dialog.querySelector('[data-button="ok"]');
-      this._drawForgetList();
-      // A read that ended while this count ran found no 8a to count for.
-      if (at !== this._siteDataReads) {
-        this._countSite(site);
-      }
-      await answer;
-      if (this._forgetAsked === view) {
+          this._runForget(asked.site, asked.counts, lazy.SvalForgetSite.PARTS);
+        },
+        shown: asked => {
+          this._forgetAsked = asked;
+          // A read that ended while this count ran found no 8a to count
+          // for.
+          if (at !== this._siteDataReads) {
+            this._countSite(site);
+          }
+        },
+      });
+      if (view && this._forgetAsked === view) {
         this._forgetAsked = null;
       }
     },
@@ -2513,113 +2421,6 @@
         this._siteDataReading > 0 ||
         view.at !== this._siteDataReads
       );
-    },
-
-    /**
-     * 8a's list, in its two groups, and its foot line, with its answer
-     * unavailable while stored data is still being counted. Drawn in place,
-     * so focus in the dialog stays where it is.
-     */
-    _drawForgetList() {
-      const view = this._forgetAsked;
-      const { counts } = view;
-      const waiting = this._forgetWaiting(view);
-      const groups = [
-        ["every", "On every device", []],
-        ["this", "On this device", []],
-      ];
-      for (const part of lazy.SvalForgetSite.PARTS) {
-        const figure = this._forgetFigure(part, counts, waiting);
-        if (figure === null) {
-          continue;
-        }
-        groups[SYNCED_PARTS.has(part) ? 0 : 1][2].push(
-          ui._el(
-            "sval-row",
-            { className: "sval-forget-row", dataset: { part } },
-            ui._el(
-              "span",
-              { className: "sval-forget-part" },
-              FORGET_LABELS[part]
-            ),
-            ui._el(
-              "span",
-              {
-                className: "sval-forget-count",
-                dataset: { counting: String(figure === FORGET_COUNTING) },
-              },
-              figure
-            )
-          )
-        );
-      }
-      // Forget takes the choices of the site's hosts with its own
-      // (`SvalForgetSite`), which the synced parts count, and names them.
-      const hosts = this._siteHosts(view.site);
-      if (hosts.length) {
-        groups[0][2].push(
-          ui._el(
-            "sval-row",
-            {
-              className: "sval-forget-row",
-              dataset: { part: "hosts" },
-              title: hosts.join(", "),
-            },
-            ui._el(
-              "span",
-              { className: "sval-forget-part" },
-              `Choices for addresses on ${view.site}`
-            ),
-            ui._el(
-              "span",
-              { className: "sval-forget-count" },
-              counted(hosts.length, "host")
-            )
-          )
-        );
-      }
-      const lists = groups
-        .filter(([, , rows]) => rows.length)
-        .map(([device, head, rows]) =>
-          ui._el(
-            "div",
-            { className: "sval-forget-group", dataset: { device } },
-            ui._el(
-              "p",
-              {
-                className: "sval-eyebrow sval-forget-subhead",
-                id: `sval-forget-${device}`,
-              },
-              head
-            ),
-            ui._el(
-              "sval-list",
-              {
-                className: "sval-forget-rows",
-                ariaLabelledby: `sval-forget-${device}`,
-              },
-              ...rows
-            )
-          )
-        );
-      // A visit another device has not published yet is out of the
-      // forgetting device's reach, as it is out of a clear's.
-      const unsynced = counts.history
-        ? ` Some of ${view.site}'s history can stay on your other devices.`
-        : "";
-      view.details.replaceChildren(
-        ...lists,
-        ui._el(
-          "p",
-          { className: "sval-forget-foot", dataset: { unsynced: !!unsynced } },
-          `Sval removes the synced parts from your other devices too. You can't undo forgetting ${view.site}.${unsynced}`
-        )
-      );
-      if (waiting) {
-        view.ok?.setAttribute("aria-disabled", "true");
-      } else {
-        view.ok?.removeAttribute("aria-disabled");
-      }
     },
 
     /**
@@ -2692,22 +2493,19 @@
         alert = ui._notice(
           "error",
           {
-            title:
-              n === 1
-                ? `One part of ${site} wasn't forgotten`
-                : `${NUMBER_WORDS[n - 1] ?? n} parts of ${site} weren't forgotten`,
+            title: lazy.notForgottenTitle(site, n),
           },
           ...failed.map(({ part }) => {
-            const figure = this._forgetFigure(part, counts);
+            const figure = lazy.figureOf(part, counts);
             return ui._el(
               "p",
               { className: "sval-site-alert-line", dataset: { part } },
-              ui._el("span", {}, FORGET_LABELS[part]),
+              ui._el("span", {}, lazy.LABELS[part]),
               figure ? ui._el("span", {}, figure) : null,
               ui._el(
                 "span",
                 { className: "sval-site-alert-reason" },
-                FORGET_REASON
+                lazy.FAILED_REASON
               )
             );
           }),

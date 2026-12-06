@@ -1,0 +1,3 @@
+browser/components/places/content/historySidebar.js
+browser/components/places/content/historySidebar.xhtml
+browser/components/places/tests/browser/browser_history_sidebar_search.js

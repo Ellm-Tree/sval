@@ -7,8 +7,8 @@
 
 /**
  * What the Archive's browser tests share: this window's Archive over a
- * task's engine, a pass with the sweep it starts, and the History sidebar's
- * Archived tabs view.
+ * task's engine, a pass with the sweep it starts, and the History panel's
+ * Archived Tabs.
  *
  * Time is the one thing a task cannot wait out, so an archive a task
  * sweeps with reads a clock {@link WEEK_AHEAD_MS} ahead: every tab is then
@@ -18,7 +18,7 @@
 const { SvalArchive } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalArchive.sys.mjs"
 );
-const { ARCHIVED_TREE_ID, ARCHIVE_MENU_ID } = ChromeUtils.importESModule(
+const { ARCHIVE_MENU_ID } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalHistorySidebar.sys.mjs"
 );
 
@@ -58,28 +58,58 @@ async function passAndSweep(engine, archive) {
 }
 
 /**
- * Opens the History sidebar from the History menu's Archive, and waits for
- * the archived view to list `count` rows.
+ * Opens the History panel on Archived Tabs from the History menu's
+ * Archive, and waits for it to draw entry `id`'s row, opening the day it is
+ * under.
  *
- * @param {number} count
- * @returns {Promise<object>} `{ doc, tree }`.
+ * @param {string} id An entry's id.
+ * @param {object} [options]
+ * @param {boolean} [options.all] Whether to list every Workspace's, for an
+ *   entry of a Workspace the window does not show.
+ * @returns {Promise<{panel: Element, row: Element}>}
  */
-async function showArchivedTabs(count) {
+async function showArchivedTabs(id, { all = false } = {}) {
   document.getElementById(ARCHIVE_MENU_ID).doCommand();
-  let tree;
+  let panel;
   await TestUtils.waitForCondition(() => {
-    tree =
-      SidebarController.browser.contentDocument?.getElementById(
-        ARCHIVED_TREE_ID
+    panel =
+      SidebarController.browser.contentDocument?.querySelector(
+        "sval-history-panel"
       );
     return (
-      tree &&
-      !tree.hidden &&
-      tree.view?.rowCount === count &&
+      panel?.hasUpdated &&
+      panel.list === "archived" &&
       !document.getElementById("sidebar-box").hasAttribute("sval-overlay")
     );
-  }, `the archived view lists ${count}, slid in`);
-  return { doc: SidebarController.browser.contentDocument, tree };
+  }, "Archived Tabs shows, slid in");
+  if (all) {
+    await choiceDrawn(panel.querySelector("#sval-history-scope"));
+    await clickOn(
+      panel.querySelector(
+        '#sval-history-scope > sval-choice-option[value="all"]'
+      ),
+      "All Workspaces"
+    );
+    await TestUtils.waitForCondition(
+      () => panel.scope === "all",
+      "All Workspaces"
+    );
+  }
+  const row = await TestUtils.waitForCondition(() => {
+    for (const el of panel.querySelectorAll(".sval-history-row")) {
+      if (el.dataset.key.endsWith(`a:${id}`)) {
+        return el;
+      }
+      if (
+        el.dataset.kind === "day" &&
+        el.getAttribute("aria-expanded") === "false"
+      ) {
+        el.click();
+      }
+    }
+    return null;
+  }, "the entry's row is drawn");
+  return { panel, row };
 }
 
 /**

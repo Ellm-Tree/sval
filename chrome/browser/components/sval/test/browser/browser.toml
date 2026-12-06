@@ -91,6 +91,7 @@ support-files = [
   "sval_first_run_helpers.js",
   "sval_header_helpers.js",
   "sval_header_toggle_helpers.js",
+  "sval_history_helpers.js",
   "sval_fp_cores_worker.js",
   "sval_javascript_frame.html",
   "sval_javascript_page.html",
@@ -359,6 +360,8 @@ run-if = ["os == 'mac'"]
 
 ["browser_sval_clean_address.js"]
 
+["browser_sval_clear_history.js"]
+
 ["browser_sval_close_returns_to_last_seen.js"]
 
 ["browser_sval_coexistence.js"]
@@ -416,6 +419,8 @@ run-if = ["os == 'mac'"]
 ["browser_sval_dialog_frosted.js"]
 
 ["browser_sval_dialog_hold.js"]
+
+["browser_sval_dialog_menus.js"]
 
 ["browser_sval_dialog_pages.js"]
 
@@ -563,9 +568,15 @@ run-if = ["os == 'mac'"]
 
 ["browser_sval_headless.js"]
 
-["browser_sval_history_scope.js"]
+["browser_sval_history_drag.js"]
 
-["browser_sval_history_sidebar.js"]
+["browser_sval_history_group_by.js"]
+
+["browser_sval_history_menu.js"]
+
+["browser_sval_history_panel.js"]
+
+["browser_sval_history_scope.js"]
 
 ["browser_sval_history_unstored_visits.js"]
 

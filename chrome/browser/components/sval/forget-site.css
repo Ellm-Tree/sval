@@ -1,0 +1,70 @@
+/* SPDX-License-Identifier: AGPL-3.0-only WITH AdditionRef-sval-app-store
+ * Copyright 2026 Ellm Tree, Inc. */
+
+/*
+ * Forget this site's well (`forget-site.xhtml`): its parts in two groups,
+ * each part's figure at the row's end, and the line under them, as the
+ * same confirm draws in Settings (`settings.css`), in the dialog's colours
+ * (`sval-dialog.css`).
+ */
+/* stylelint-disable stylelint-plugin-mozilla/use-design-tokens */
+
+sval-dialog {
+  --sval-dialog-width: 440px;
+}
+
+.sval-forget-details {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  border: 1px solid var(--sval-dialog-well-border);
+  border-radius: 14px;
+  background: var(--sval-dialog-well);
+}
+
+.sval-forget-group + .sval-forget-group {
+  margin-block-start: 8px;
+  border-block-start: 1px solid var(--sval-dialog-well-border);
+}
+
+.sval-forget-subhead {
+  margin: 0;
+  padding: 8px 0 4px;
+  color: var(--sval-dialog-muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.sval-forget-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 32px;
+  color: var(--sval-dialog-body);
+  font-size: 13.5px;
+
+  & + & {
+    border-block-start: 1px solid var(--sval-dialog-well-border);
+  }
+}
+
+.sval-forget-count {
+  color: var(--sval-dialog-text);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+
+  &[data-counting="true"] {
+    color: var(--sval-dialog-muted);
+    font-weight: 500;
+  }
+}
+
+.sval-forget-foot {
+  margin: 0;
+  color: var(--sval-dialog-muted);
+  font-size: 12.5px;
+}

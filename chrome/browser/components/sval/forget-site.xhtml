@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: AGPL-3.0-only WITH AdditionRef-sval-app-store
+   - Copyright 2026 Ellm Tree, Inc. -->
+
+<!DOCTYPE html>
+
+<!--
+  Forget this site's confirm in a browser window's modal box, where
+  `SvalForgetSite.confirm` asks it outside Settings. `forget-site.js` draws
+  the card, and `SvalForgetSite` fills its well.
+-->
+
+<html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src chrome:; object-src 'none'"
+    />
+    <meta name="color-scheme" content="light dark" />
+    <title></title>
+    <link
+      rel="stylesheet"
+      href="chrome://browser/content/sval/sval-dialog.css"
+    />
+    <link
+      rel="stylesheet"
+      href="chrome://browser/content/sval/forget-site.css"
+    />
+    <script
+      type="module"
+      src="chrome://browser/content/sval/elements/sval-elements.mjs"
+    ></script>
+    <script src="chrome://browser/content/sval/forget-site.js"></script>
+  </head>
+  <body>
+    <sval-dialog
+      role="alertdialog"
+      tone="danger"
+      icon="trash"
+      aria-labelledby="sval-forget-title"
+      aria-describedby="sval-forget-body sval-forget-details"
+    >
+      <h1 slot="title" class="sval-dialog-title" id="sval-forget-title"></h1>
+      <p slot="body" class="sval-dialog-body" id="sval-forget-body"></p>
+      <div class="sval-forget-details" id="sval-forget-details"></div>
+      <sval-button slot="actions" data-button="cancel">Cancel</sval-button>
+      <sval-button slot="actions" type="danger" data-button="ok"></sval-button>
+    </sval-dialog>
+  </body>
+</html>

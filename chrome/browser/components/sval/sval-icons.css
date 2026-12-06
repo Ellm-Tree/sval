@@ -147,6 +147,8 @@
   --sval-icon-overflow: url("chrome://browser/content/sval/icons/chevrons-right.svg");
   --sval-icon-open-external: url("chrome://browser/content/sval/icons/external-link.svg");
   --sval-icon-link: url("chrome://browser/content/sval/icons/link.svg");
+  --sval-icon-group-by: url("chrome://browser/content/sval/icons/list-tree.svg");
+  --sval-icon-archived: url("chrome://browser/content/sval/icons/archive.svg");
   --sval-icon-light: url("chrome://browser/content/sval/icons/sun.svg");
   --sval-icon-dark: url("chrome://browser/content/sval/icons/moon.svg");
   --sval-icon-theme-auto: url("chrome://browser/content/sval/icons/sun-moon.svg");

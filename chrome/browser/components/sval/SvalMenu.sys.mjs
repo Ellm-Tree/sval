@@ -44,7 +44,12 @@ const itemData = new WeakMap();
 /** @type {WeakMap<Element, object>} Each submenu popup's item. */
 const submenus = new WeakMap();
 
-/** @type {WeakSet<Window>} Windows `sval-menu.css` is loaded in. */
+/**
+ * @type {WeakSet<Document>} Documents `sval-menu.css` is loaded in. A window's
+ * sheet goes with its document (`nsIDOMWindowUtils.loadSheet`), and a frame
+ * such as the sidebar's keeps its window across the pages it loads, so each
+ * page loads it again.
+ */
 const sheeted = new WeakSet();
 
 /**
@@ -404,10 +409,10 @@ export const SvalMenu = {
    * @param {Window} win
    */
   loadSheet(win) {
-    if (sheeted.has(win)) {
+    if (sheeted.has(win.document)) {
       return;
     }
-    sheeted.add(win);
+    sheeted.add(win.document);
     win.windowUtils.loadSheetUsingURIString(
       MENU_CSS,
       win.windowUtils.AUTHOR_SHEET

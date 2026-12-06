@@ -312,33 +312,31 @@ add_task(async function an_archived_peeks_row_opens_a_peek_again() {
   const [entry] = await entriesFor(url);
   Assert.ok(entry, "its page is archived");
 
-  const { doc, tree } = await showArchivedTabs(
-    (await SvalArchive.instance.entries()).length
+  const { row } = await showArchivedTabs(entry.id);
+  const peekChip = () => row.querySelector(".sval-chip-name")?.textContent;
+  await choiceDrawn(row.ownerDocument.querySelector("#sval-history-scope"));
+  await clickOn(
+    row.ownerDocument.querySelector(
+      '#sval-history-scope > sval-choice-option[value="all"]'
+    ),
+    "All Workspaces"
   );
-  const cellAt = (row, id) =>
-    tree.view.getCellText(row, tree.columns.getNamedColumn(id));
-  const row = Array.from({ length: tree.view.rowCount }, (_, i) => i).find(
-    i => (tree.view.wrappedJSObject ?? tree.view).rows[i].id === entry.id
-  );
-  Assert.greaterOrEqual(row, 0, "Archived tabs lists it");
-  Assert.equal(
-    cellAt(row, "sval-archived-workspace"),
-    "Peek",
-    "under Peek where a tab's Workspace goes"
+  await TestUtils.waitForCondition(
+    () => row.isConnected && peekChip() === "Peek",
+    "under All Workspaces, it wears Peek where a tab's Workspace goes"
   );
 
   const opened = BrowserTestUtils.waitForNewWindow({ url });
   const tabs = gBrowser.tabs.length;
-  tree.view.selection.select(row);
-  tree.focus();
-  EventUtils.synthesizeKey("KEY_Enter", {}, doc.defaultView);
+  row.focus();
+  await keyOn(row, "KEY_Enter", "the entry's row");
   const win = await within(opened, 20_000, "a Peek on its page");
   atTaskEnd(() => closePeek(win));
   Assert.ok(SvalPeek.isPeek(win), "Enter on its row opens a Peek");
   Assert.equal(win.gBrowser.selectedTab.userContextId, 0, "in the shared jar");
   Assert.equal(gBrowser.tabs.length, tabs, "and the window gains no tab");
   await TestUtils.waitForCondition(
-    () => cellAt(row, "sval-archived-closed").endsWith(", restored"),
+    () => row.hasAttribute("data-restored"),
     "the row says it was restored"
   );
   SidebarController.hide();

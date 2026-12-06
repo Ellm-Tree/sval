@@ -23,7 +23,7 @@ const REMOVED_FILES = [
 
 add_task(function removed_synced_tabs_files_do_not_ship() {
   Assert.ok(
-    packaged("chrome://browser/content/places/historySidebar.xhtml"),
+    packaged("chrome://browser/content/sval/history-panel.html"),
     "a sidebar panel the package keeps is found"
   );
   for (const spec of REMOVED_FILES) {

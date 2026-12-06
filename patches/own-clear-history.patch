@@ -1,0 +1,452 @@
+Sval: Clear Recent History is Sval's own dialog
+
+Sval draws Clear Recent History on its own dialog card, with its
+checkboxes, radios and dropdown, in place of Firefox's
+sanitize_v2.xhtml, whose XUL controls keep Firefox's look.
+Sanitizer.showUI and Settings' Clear Data open clear-history.xhtml with
+the same arguments, and it clears through the same Sanitizer. Firefox's
+page goes with its jar entries, its stylesheet, its entry in the
+inline-style allowlist, and the tests and test helper that drive it.
+Firefox's tests that wait for the dialog wait for Sval's.
+
+diff --git a/browser/base/content/test/sanitize/browser.toml b/browser/base/content/test/sanitize/browser.toml
+index 26a06a8dc1..ad05ca0142 100644
+--- a/browser/base/content/test/sanitize/browser.toml
++++ b/browser/base/content/test/sanitize/browser.toml
+@@ -31,14 +31,7 @@ skip-if = [
+ 
+ ["browser_sanitize-passwordDisabledHosts.js"]
+ 
+-["browser_sanitize-siteDataExceptAddons.js"]
+-
+ ["browser_sanitize-sitepermissions.js"]
+ 
+ ["browser_sanitize-timespans.js"]
+ 
+-["browser_sanitizeDialog_v2.js"]
+-
+-["browser_sanitizeDialog_v2_dataSizes.js"]
+-
+-["browser_sanitizeOnShutdown_migration.js"]
+diff --git a/browser/base/jar.mn b/browser/base/jar.mn
+index 222ea5772c..efd86e1f4b 100644
+--- a/browser/base/jar.mn
++++ b/browser/base/jar.mn
+@@ -64,8 +64,6 @@ browser.jar:
+         content/browser/safeMode.css                        (content/safeMode.css)
+         content/browser/safeMode.js                         (content/safeMode.js)
+         content/browser/safeMode.xhtml                      (content/safeMode.xhtml)
+-        content/browser/sanitize_v2.xhtml                   (content/sanitize_v2.xhtml)
+-        content/browser/sanitizeDialog.js                   (content/sanitizeDialog.js)
+         content/browser/utilityOverlay.js                   (content/utilityOverlay.js)
+         content/browser/webext-panels.css                   (content/webext-panels.css)
+         content/browser/webext-panels.js                    (content/webext-panels.js)
+diff --git a/browser/components/preferences/config/privacy.mjs b/browser/components/preferences/config/privacy.mjs
+index 91eaca78ab..fad350317d 100644
+--- a/browser/components/preferences/config/privacy.mjs
++++ b/browser/components/preferences/config/privacy.mjs
+@@ -98,7 +98,7 @@ export class PrivacySettingHelpers {
+     if (aClearEverything) {
+       ts.value = 0;
+     }
+-    let dialogFile = "chrome://browser/content/sanitize_v2.xhtml";
++    let dialogFile = "chrome://browser/content/sval/clear-history.xhtml";
+     gSubDialog.open(dialogFile, {
+       features: "resizable=no",
+       closingCallback: () => {
+@@ -1883,7 +1883,7 @@ Preferences.addSetting(
+     },
+     onUserClick() {
+       gSubDialog.open(
+-        "chrome://browser/content/sanitize_v2.xhtml",
++        "chrome://browser/content/sval/clear-history.xhtml",
+         {
+           features: "resizable=no",
+         },
+@@ -2263,7 +2263,7 @@ Preferences.addSetting({
+   },
+   onUserClick() {
+     gSubDialog.open(
+-      "chrome://browser/content/sanitize_v2.xhtml",
++      "chrome://browser/content/sval/clear-history.xhtml",
+       {
+         features: "resizable=no",
+       },
+diff --git a/browser/modules/Sanitizer.sys.mjs b/browser/modules/Sanitizer.sys.mjs
+index c8d891347e..6e1197e6bd 100644
+--- a/browser/modules/Sanitizer.sys.mjs
++++ b/browser/modules/Sanitizer.sys.mjs
+@@ -127,11 +127,11 @@ export var Sanitizer = {
+       parentWindow = null;
+     }
+ 
+-    let dialogFile = "sanitize_v2.xhtml";
++    let dialogFile = "chrome://browser/content/sval/clear-history.xhtml";
+     let deferred = Promise.withResolvers();
+ 
+     if (parentWindow?.gDialogBox) {
+-      parentWindow.gDialogBox.open(`chrome://browser/content/${dialogFile}`, {
++      parentWindow.gDialogBox.open(dialogFile, {
+         inBrowserWindow: true,
+         mode,
+         onAccept: () => deferred.resolve("accept"),
+@@ -140,7 +140,7 @@ export var Sanitizer = {
+     } else {
+       Services.ww.openWindow(
+         parentWindow,
+-        `chrome://browser/content/${dialogFile}`,
++        dialogFile,
+         "Sanitize",
+         "chrome,titlebar,dialog,centerscreen,modal",
+         {
+diff --git a/browser/themes/shared/jar.inc.mn b/browser/themes/shared/jar.inc.mn
+index c56643c767..1e5adb5283 100644
+--- a/browser/themes/shared/jar.inc.mn
++++ b/browser/themes/shared/jar.inc.mn
+@@ -21,7 +21,6 @@
+   skin/classic/browser/menupanel.css                           (../shared/menupanel.css)
+   skin/classic/browser/notification-icons.css                  (../shared/notification-icons.css)
+   skin/classic/browser/pageInfo.css                            (../shared/pageInfo.css)
+-  skin/classic/browser/sanitizeDialog_v2.css                   (../shared/sanitizeDialog_v2.css)
+   skin/classic/browser/setDesktopBackground.css                (../shared/setDesktopBackground.css)
+   skin/classic/browser/sidebar.css                             (../shared/sidebar.css)
+   skin/classic/browser/toolbarbuttons.css                      (../shared/toolbarbuttons.css)
+diff --git a/stylelint-rollouts.config.js b/stylelint-rollouts.config.js
+index 100b865173..0ae8bca440 100644
+--- a/stylelint-rollouts.config.js
++++ b/stylelint-rollouts.config.js
+@@ -79,7 +79,6 @@ module.exports = [
+       "browser/themes/shared/preferences/preferences.css",
+       "browser/themes/shared/preferences/siteDataSettings.css",
+       "browser/themes/shared/privatebrowsing/aboutPrivateBrowsing.css",
+-      "browser/themes/shared/sanitizeDialog_v2.css",
+       "browser/themes/shared/search/searchbar.css",
+       "browser/themes/shared/setDesktopBackground.css",
+       "browser/themes/shared/sidebar.css",
+diff --git a/browser/base/content/test/sanitize/head.js b/browser/base/content/test/sanitize/head.js
+index 02ae4c1e10..5e474d5809 100644
+--- a/browser/base/content/test/sanitize/head.js
++++ b/browser/base/content/test/sanitize/head.js
+@@ -498,258 +498,3 @@ async function addToSiteUsage() {
+ function promiseSanitizationComplete() {
+   return TestUtils.topicObserved("sanitizer-sanitization-complete");
+ }
+-
+-function settingsRedesignHistoryEnabled() {
+-  return (
+-    Services.prefs.getBoolPref(
+-      "browser.settings-redesign.history2.enabled",
+-      false
+-    ) || Services.prefs.getBoolPref("browser.settings-redesign.enabled", false)
+-  );
+-}
+-
+-/**
+- * This wraps the dialog and provides some convenience methods for interacting
+- * with it.
+- *
+- * @param {Window} browserWin (optional)
+- *        The browser window that the dialog is expected to open in. If not
+- *        supplied, the initial browser window of the test run is used.
+- * @param {object} {mode, checkingDataSizes}
+- *        mode: context to open the dialog in
+- *          One of
+- *            clear on shutdown settings context ("clearOnShutdown"),
+- *            clear site data settings context ("clearSiteData"),
+- *            clear history context ("clearHistory"),
+- *            browser context ("browser")
+- *          "browser" by default
+- *        checkingDataSizes: boolean check if we should wait for the data sizes
+- *          to load
+- */
+-function ClearHistoryDialogHelper({
+-  mode = "browser",
+-  checkingDataSizes = false,
+-} = {}) {
+-  this._browserWin = window;
+-  this.win = null;
+-  this._mode = mode;
+-  this._checkingDataSizes = checkingDataSizes;
+-  this.promiseClosed = new Promise(resolve => {
+-    this._resolveClosed = resolve;
+-  });
+-}
+-
+-ClearHistoryDialogHelper.prototype = {
+-  /**
+-   * "Presses" the dialog's OK button.
+-   */
+-  acceptDialog() {
+-    let dialogEl = this.win.document.querySelector("dialog");
+-    is(
+-      dialogEl.getButton("accept").disabled,
+-      false,
+-      "Dialog's OK button should not be disabled"
+-    );
+-    dialogEl.acceptDialog();
+-  },
+-
+-  /**
+-   * "Presses" the dialog's Cancel button.
+-   */
+-  cancelDialog() {
+-    this.win.document.querySelector("dialog").cancelDialog();
+-  },
+-
+-  /**
+-   * (Un)checks a history scope checkbox (browser & download history,
+-   * form history, etc.).
+-   *
+-   * @param aPrefName
+-   *        The final portion of the checkbox's privacy.cpd.* preference name
+-   * @param aCheckState
+-   *        True if the checkbox should be checked, false otherwise
+-   */
+-  checkPrefCheckbox(aPrefName, aCheckState) {
+-    var cb = this.win.document.querySelectorAll(
+-      "checkbox[id='" + aPrefName + "']"
+-    );
+-    is(cb.length, 1, "found checkbox for " + aPrefName + " id");
+-    if (cb[0].checked != aCheckState) {
+-      cb[0].click();
+-    }
+-  },
+-
+-  /**
+-   * @param {string} aCheckboxId
+-   *        The checkbox id name
+-   * @param {boolean} aCheckState
+-   *        True if the checkbox should be checked, false otherwise
+-   */
+-  validateCheckbox(aCheckboxId, aCheckState) {
+-    let cb = this.win.document.querySelectorAll(
+-      "checkbox[id='" + aCheckboxId + "']"
+-    );
+-    is(cb.length, 1, `found checkbox for id=${aCheckboxId}`);
+-    is(
+-      cb[0].checked,
+-      aCheckState,
+-      `checkbox for ${aCheckboxId} is ${aCheckState}`
+-    );
+-  },
+-
+-  /**
+-   * Makes sure all the checkboxes are checked.
+-   */
+-  _checkAllCheckboxesCustom(check) {
+-    var cb = this.win.document.querySelectorAll(".clearingItemCheckbox");
+-    ok(cb.length, "found checkboxes for ids");
+-    for (var i = 0; i < cb.length; ++i) {
+-      if (cb[i].checked != check) {
+-        cb[i].click();
+-      }
+-    }
+-  },
+-
+-  checkAllCheckboxes() {
+-    this._checkAllCheckboxesCustom(true);
+-  },
+-
+-  uncheckAllCheckboxes() {
+-    this._checkAllCheckboxesCustom(false);
+-  },
+-
+-  /**
+-   * @return The dialog's duration dropdown
+-   */
+-  getDurationDropdown() {
+-    return this.win.document.getElementById("sanitizeDurationChoice");
+-  },
+-
+-  /**
+-   * @return The clear-everything warning box
+-   */
+-  getWarningPanel() {
+-    return this.win.document.getElementById("sanitizeEverythingWarningBox");
+-  },
+-
+-  /**
+-   * @return True if the "Everything" warning panel is visible (as opposed to
+-   *         the tree)
+-   */
+-  isWarningPanelVisible() {
+-    return !this.getWarningPanel().hidden;
+-  },
+-
+-  /**
+-   * Opens the clear recent history dialog.  Before calling this, set
+-   * this.onload to a function to execute onload.  It should close the dialog
+-   * when done so that the tests may continue.  Set this.onunload to a function
+-   * to execute onunload.  this.onunload is optional. If it returns true, the
+-   * caller is expected to call promiseAsyncUpdates at some point; if false is
+-   * returned, promiseAsyncUpdates is called automatically.
+-   */
+-  async open() {
+-    let dialogPromise = BrowserTestUtils.promiseAlertDialogOpen(
+-      null,
+-      "chrome://browser/content/sanitize_v2.xhtml",
+-      {
+-        isSubDialog: true,
+-      }
+-    );
+-
+-    // We want to simulate opening the dialog inside preferences for clear history
+-    // and clear site data
+-    if (this._mode != "browser") {
+-      if (this._mode == "clearOnShutdown" && settingsRedesignHistoryEnabled()) {
+-        await openPreferencesViaOpenPreferencesAPI("history", {
+-          leaveOpen: true,
+-        });
+-      } else {
+-        await openPreferencesViaOpenPreferencesAPI("privacy", {
+-          leaveOpen: true,
+-        });
+-      }
+-      let tabWindow = gBrowser.selectedBrowser.contentWindow;
+-      let clearDialogOpenButtonId = this._mode + "Button";
+-      // the id for clear on shutdown is of a different format
+-      if (this._mode == "clearOnShutdown") {
+-        // set always clear to true to enable the clear on shutdown dialog
+-        let enableSettingsCheckbox =
+-          tabWindow.document.getElementById("alwaysClear");
+-        if (!enableSettingsCheckbox.checked) {
+-          enableSettingsCheckbox.click();
+-        }
+-        clearDialogOpenButtonId = "clearDataSettings";
+-      }
+-      // open dialog
+-      // Wait a tick for the button to be initialized.œ
+-      await new Promise(resolve => requestAnimationFrame(resolve));
+-      tabWindow.document.getElementById(clearDialogOpenButtonId).click();
+-    }
+-    // We open the dialog in the chrome context in other cases
+-    else {
+-      executeSoon(() => {
+-        Sanitizer.showUI(this._browserWin, this._mode);
+-      });
+-    }
+-
+-    this.win = await dialogPromise;
+-    this.win.addEventListener(
+-      "load",
+-      () => {
+-        // Run onload on next tick so that gSanitizePromptDialog.init can run first.
+-        executeSoon(async () => {
+-          if (this._checkingDataSizes) {
+-            // we wait for the data sizes to load to avoid async errors when validating sizes
+-            await this.win.gSanitizePromptDialog
+-              .dataSizesFinishedUpdatingPromise;
+-          }
+-          this.onload();
+-        });
+-      },
+-      { once: true }
+-    );
+-    this.win.addEventListener(
+-      "unload",
+-      () => {
+-        // Some exceptions that reach here don't reach the test harness, but
+-        // ok()/is() do...
+-        (async () => {
+-          if (this.onunload) {
+-            await this.onunload();
+-          }
+-          if (this._mode != "browser") {
+-            BrowserTestUtils.removeTab(gBrowser.selectedTab);
+-          }
+-          await PlacesTestUtils.promiseAsyncUpdates();
+-          this._resolveClosed();
+-          this.win = null;
+-        })();
+-      },
+-      { once: true }
+-    );
+-  },
+-
+-  /**
+-   * Selects a duration in the duration dropdown.
+-   *
+-   * @param aDurVal
+-   *        One of the Sanitizer.TIMESPAN_* values
+-   */
+-  selectDuration(aDurVal) {
+-    this.getDurationDropdown().value = aDurVal;
+-    if (aDurVal === Sanitizer.TIMESPAN_EVERYTHING) {
+-      is(
+-        this.isWarningPanelVisible(),
+-        true,
+-        "Warning panel should be visible for TIMESPAN_EVERYTHING"
+-      );
+-    } else {
+-      is(
+-        this.isWarningPanelVisible(),
+-        false,
+-        "Warning panel should not be visible for non-TIMESPAN_EVERYTHING"
+-      );
+-    }
+-  },
+-};
+diff --git a/browser/components/sidebar/tests/browser/browser_history_sidebar_glean.js b/browser/components/sidebar/tests/browser/browser_history_sidebar_glean.js
+index daa33e0a16..c5805d16dd 100644
+--- a/browser/components/sidebar/tests/browser/browser_history_sidebar_glean.js
++++ b/browser/components/sidebar/tests/browser/browser_history_sidebar_glean.js
+@@ -11,7 +11,7 @@ const BOOKMARK_DIALOG_URL =
+   "chrome://browser/content/places/bookmarkProperties.xhtml";
+ const CLEAR_DATA_FOR_SITE_URL =
+   "chrome://browser/content/places/clearDataForSite.xhtml";
+-const SANITIZE_DIALOG_URL = "chrome://browser/content/sanitize_v2.xhtml";
++const SANITIZE_DIALOG_URL = "chrome://browser/content/sval/clear-history.xhtml";
+ const SORT_OPTION_PREF = "sidebar.history.sortOption";
+ 
+ Services.fog.testResetFOG();
+diff --git a/browser/components/urlbar/tests/browser-engagementTelemetry/browser_glean_telemetry_engagement_tips.js b/browser/components/urlbar/tests/browser-engagementTelemetry/browser_glean_telemetry_engagement_tips.js
+index eba2b8b40a..bedaa8ce10 100644
+--- a/browser/components/urlbar/tests/browser-engagementTelemetry/browser_glean_telemetry_engagement_tips.js
++++ b/browser/components/urlbar/tests/browser-engagementTelemetry/browser_glean_telemetry_engagement_tips.js
+@@ -93,7 +93,7 @@ add_task(async function selected_result_intervention_clear() {
+   await doInterventionTest(
+     SEARCH_STRINGS.CLEAR,
+     "intervention_clear",
+-    "chrome://browser/content/sanitize_v2.xhtml",
++    "chrome://browser/content/sval/clear-history.xhtml",
+     [
+       {
+         selected_result: "intervention_clear",
+diff --git a/browser/components/urlbar/tests/browser-quickactions/browser_general.js b/browser/components/urlbar/tests/browser-quickactions/browser_general.js
+index 08a45a2411..8c26a97213 100644
+--- a/browser/components/urlbar/tests/browser-quickactions/browser_general.js
++++ b/browser/components/urlbar/tests/browser-quickactions/browser_general.js
+@@ -260,7 +260,7 @@ add_task(async function test_refresh() {
+ add_task(async function test_clear() {
+   await doAlertDialogTest({
+     input: "clear",
+-    dialogContentURI: "chrome://browser/content/sanitize_v2.xhtml",
++    dialogContentURI: "chrome://browser/content/sval/clear-history.xhtml",
+   });
+ });
+ 
+diff --git a/browser/components/urlbar/tests/browser-tips/browser_interventions.js b/browser/components/urlbar/tests/browser-tips/browser_interventions.js
+index 7f3da62343..e4288b133a 100644
+--- a/browser/components/urlbar/tests/browser-tips/browser_interventions.js
++++ b/browser/components/urlbar/tests/browser-tips/browser_interventions.js
+@@ -48,7 +48,7 @@ add_task(async function clear() {
+     awaitCallback() {
+       return BrowserTestUtils.promiseAlertDialog(
+         "cancel",
+-        "chrome://browser/content/sanitize_v2.xhtml",
++        "chrome://browser/content/sval/clear-history.xhtml",
+         {
+           isSubDialog: true,
+         }
+diff --git a/dom/security/nsContentSecurityUtils.cpp b/dom/security/nsContentSecurityUtils.cpp
+index 605c47762e..5ba4404403 100644
+--- a/dom/security/nsContentSecurityUtils.cpp
++++ b/dom/security/nsContentSecurityUtils.cpp
+@@ -1273,7 +1273,6 @@ static nsLiteralCString sStyleSrcUnsafeInlineAllowList[] = {
+     "chrome://browser/content/preferences/dialogs/fonts.xhtml"_ns,
+     "chrome://browser/content/preferences/dialogs/permissions.xhtml"_ns,
+     "chrome://browser/content/safeMode.xhtml"_ns,
+-    "chrome://browser/content/sanitize_v2.xhtml"_ns,
+     "chrome://browser/content/search/addEngine.xhtml"_ns,
+     "chrome://browser/content/setDesktopBackground.xhtml"_ns,
+     "chrome://devtools/content/debugger/index.html"_ns,

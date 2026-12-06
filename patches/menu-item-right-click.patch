@@ -1,0 +1,33 @@
+Sval: a right click on a menu item runs nothing
+
+Firefox runs a context menu's item on a right click, so a second right
+click on an open context menu acts as a click. Sval runs a menu item only
+on a left or middle click, in every menu, so a right click asks for a
+context menu everywhere and never runs a command.
+
+diff --git a/dom/xul/XULButtonElement.cpp b/dom/xul/XULButtonElement.cpp
+index 98d32fd8c5..161d6ac159 100644
+--- a/dom/xul/XULButtonElement.cpp
++++ b/dom/xul/XULButtonElement.cpp
+@@ -413,9 +413,9 @@ void XULButtonElement::PostHandleEventForMenus(
+   } else if (event->mMessage == eMouseUp && IsMenuItem() && !IsDisabled() &&
+              !event->mFlags.mMultipleActionsPrevented) {
+     // We accept left and middle clicks on all menu items to activate the item.
+-    // On context menus we also accept right click to activate the item, because
+-    // right-clicking on an item in a context menu cannot open another context
+-    // menu.
++    // A right click, or a Control-click on macOS, asks for a context menu and
++    // activates no item, a context menu's included, so a second right click
++    // on an open menu runs nothing.
+     bool isMacCtrlClick = false;
+ #ifdef XP_MACOSX
+     isMacCtrlClick = event->AsMouseEvent()->mButton == MouseButton::ePrimary &&
+@@ -424,7 +424,7 @@ void XULButtonElement::PostHandleEventForMenus(
+     bool clickMightOpenContextMenu =
+         event->AsMouseEvent()->mButton == MouseButton::eSecondary ||
+         isMacCtrlClick;
+-    if (!clickMightOpenContextMenu || IsOnContextMenu()) {
++    if (!clickMightOpenContextMenu) {
+       aVisitor.mEventStatus = nsEventStatus_eConsumeNoDefault;
+       ExecuteMenu(*event);
+     }

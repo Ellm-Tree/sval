@@ -100,8 +100,10 @@ do.
   like any other Workspace.
 - **Archive idle tabs (if you want).** Turn on Archive idle tabs in Settings ›
   Workspaces › Idle tabs, or for one Workspace in its Edit Workspace dialog.
-  Sval then moves tabs you haven't used in a while to History › Archived tabs.
-  One click puts a tab back where the tab was, in the same group.
+  Sval then moves tabs you haven't used in a while to History › Archived Tabs.
+  Select an archived tab to open the page in a Peek. To put the tab back
+  where the tab was, in the same group, select All Workspaces, then
+  right-click the tab and choose Open in followed by the tab's Workspace.
   Sval leaves tabs in groups and Splits alone unless you also check Also
   archive tabs in groups and splits in Settings › Workspaces & Tabs › Idle tabs.
   Sval never archives the tab you're looking at or a tab you set to Never
@@ -109,8 +111,7 @@ do.
   sound, in Picture-in-Picture or a call, set to Keep Awake, or holding text
   you typed. To archive tabs right away, choose Archive tab in the tab's
   menu, or select several tabs and choose Archive tabs. A Peek's page goes to
-  Archived tabs too when you don't use the Peek, and selecting the entry
-  opens the page in a Peek again.
+  Archived Tabs too when you don't use the Peek.
 - **Light or dark themes.** Choose Automatic, Light, or Dark in Settings ›
   Appearance › Theme. Websites that support both follow your choice.
 
@@ -221,6 +222,16 @@ do.
   in the video's own tab.
 - **Downloads and History per Workspace.** Downloads and History show the
   current Workspace's items, or everything.
+- **History.** History lists the pages you visited and the tabs Sval
+  archived, next to the page on the side opposite the Workspace panel. The
+  Group By menu groups your history by date, by site, by both, or not at
+  all, and lists the most recent or the most visited pages first. Under All
+  Workspaces, each page shows the Workspace you last visited the page in.
+  Right-click a page to open the page in a Workspace, a Peek, a Quick Peek,
+  or a Split. The same menu copies the page's address, deletes the page, or
+  forgets the whole site. Drag a page like a tab onto the Workspace panel
+  for a new tab, onto the page you're viewing for a Split, or outside the
+  window for a Peek.
 - **The Downloads list opens for each download.** When a download starts,
   the Downloads list opens from the toolbar to show the download. To keep the
   list closed, go to Settings › General › Save files to and turn off Open the
@@ -290,7 +301,7 @@ do.
   open. On a Mac, closing a Peek that is Sval's only window quits Sval, as
   closing the last window does on Windows and Linux. A Peek you don't use
   moves to
-  History › Archived tabs on its own, and Settings › Links sets how soon or
+  History › Archived Tabs on its own, and Settings › Links sets how soon or
   turns Peeks off. Opening a
   Peek's page in an Isolated Workspace, or in any Workspace when the Peek is
   signed in as another one, reloads the page, so Sval warns you first. Turn
@@ -416,7 +427,7 @@ do.
   Zen's Essentials become pins and side-by-side tabs in both browsers become
   Splits.
 - **Arc without Arc.** If Arc is gone, import the `Arc Data Export.md` file
-  Arc exported. Arc's archived tabs land in History › Archived tabs.
+  Arc exported. Arc's archived tabs land in History › Archived Tabs.
 - **Export.** If you want to leave Sval, you can export your Workspaces and
   Favorites in a format your new browser imports, including Opera. Safari can
   take your history too. You can also save everything Sval holds as one

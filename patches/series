@@ -201,7 +201,7 @@ agent-overlay-popup-notifications.patch
 ext-tab-tracker-closed-window.patch
 mac-window-order.patch
 sval-agent-routing.patch
-history-sidebar-hooks.patch
+history-clear-sync.patch
 permission-is-default.patch
 panel-list-panel-background.patch
 settings-doh-aliases.patch
@@ -483,7 +483,6 @@ remove-site-data-list.patch
 remove-site-data-list.delete
 popup-window-shape.patch
 add-ons-search-sval-field.patch
-history-sidebar-search-sval-field.patch
 select-dropdown-in-window.patch
 sessionstore-forget-closed-holding.patch
 settings-remove-security-cards.patch
@@ -550,3 +549,8 @@ remove-cookie-banner-service.patch
 remove-cookie-banner-service.delete
 https-only-failure-keeps-http-history.patch
 https-only-error-open-choices.patch
+history-panel.patch
+history-panel.delete
+menu-item-right-click.patch
+own-clear-history.patch
+own-clear-history.delete

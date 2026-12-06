@@ -1,0 +1,38 @@
+/* SPDX-License-Identifier: AGPL-3.0-only WITH AdditionRef-sval-app-store
+ * Copyright 2026 Ellm Tree, Inc. */
+
+/* Clear Recent History (`clear-history.xhtml`) on Sval's dialog card: the
+   time range, then a checkbox for each kind of data with a line on what
+   clearing it does, the history's checkbox followed by whose history. */
+/* stylelint-disable stylelint-plugin-mozilla/use-design-tokens */
+
+sval-dialog {
+  --sval-dialog-width: 440px;
+}
+
+.sval-ch-items {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.sval-ch-item {
+  align-items: flex-start;
+
+  > sval-checkbox {
+    margin-top: 1px;
+  }
+}
+
+/* Whose history sits under the history's words, in line with them. */
+.sval-ch-scope {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: -4px;
+  margin-inline-start: 30px;
+
+  > p {
+    margin: 0;
+  }
+}

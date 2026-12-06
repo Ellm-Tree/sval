@@ -114,10 +114,7 @@ export default {
     "bare-click": 2,
   },
   "browser/components/sval/test/browser/browser_sval_archive.js": {
-    "bare-key": 5,
-  },
-  "browser/components/sval/test/browser/browser_sval_archive_menu.js": {
-    "bare-key": 1,
+    "bare-key": 4,
   },
   "browser/components/sval/test/browser/browser_sval_back_after_address_bar_load.js":
     {
@@ -299,12 +296,6 @@ export default {
   "browser/components/sval/test/browser/browser_sval_header.js": {
     "bare-key": 5,
   },
-  "browser/components/sval/test/browser/browser_sval_history_scope.js": {
-    "bare-key": 1,
-  },
-  "browser/components/sval/test/browser/browser_sval_history_sidebar.js": {
-    "bare-key": 1,
-  },
   "browser/components/sval/test/browser/browser_sval_history_unstored_visits.js":
     {
       "bare-click": 1,
@@ -458,9 +449,6 @@ export default {
   },
   "browser/components/sval/test/browser/browser_sval_peek.js": {
     "bare-key": 7,
-  },
-  "browser/components/sval/test/browser/browser_sval_peek_archive.js": {
-    "bare-key": 1,
   },
   "browser/components/sval/test/browser/browser_sval_peek_launcher.js": {
     "bare-key": 9,

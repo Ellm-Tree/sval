@@ -14,6 +14,12 @@
  * one under the pointer filled. Every route ends in the same move or merge
  * a key or the menu uses, which the panel hands over (`PanelView`).
  *
+ * A page dragged from History lands between rows or in a group as a tab
+ * dragged in from another window does, and opens there as a new tab
+ * (`SvalTabDragOut.openDroppedPage`). History says so in this process as
+ * its drag starts ({@link SvalPanelDrag.pageDragStarted}), so no drag from
+ * a page can pass for one.
+ *
  * The panel makes one of these for its window, and it listens on the tree
  * the panel builds.
  */
@@ -39,9 +45,24 @@ import {
   SPLIT,
   TAB,
 } from "moz-src:///browser/components/sval/SvalTree.sys.mjs";
-import { SvalTabDragOut } from "moz-src:///browser/components/sval/SvalTabDragOut.sys.mjs";
+import {
+  SvalTabDragOut,
+  openDroppedPage,
+  tabSubject,
+} from "moz-src:///browser/components/sval/SvalTabDragOut.sys.mjs";
+
+const lazy = {};
+ChromeUtils.defineESModuleGetters(lazy, {
+  SvalTabs: "moz-src:///browser/components/sval/SvalTabs.sys.mjs",
+});
 
 const XHTML = "http://www.w3.org/1999/xhtml";
+
+/**
+ * The node a page dragged in stands for until its tab is filed: a tab in
+ * the window's Workspace, outside every group.
+ */
+const PAGE_PROBE = "sval-dragged-page";
 
 /**
  * Below this width of a row's drop target the row has no split zone: its
@@ -190,7 +211,7 @@ export class SvalPanelDrag {
     this.#out?.end();
     this.#out =
       !several && (kind === "tab" || kind === "page")
-        ? SvalTabDragOut.start(this.#window, id)
+        ? SvalTabDragOut.start(this.#window, tabSubject(this.#window, id))
         : null;
     if (this.#out) {
       const { image, x, y } = this.#out.dragImage;
@@ -319,10 +340,14 @@ export class SvalPanelDrag {
    * @param {DragEvent} event `dragover` on the tree.
    */
   #onOver(event) {
-    if (!event.dataTransfer?.types.includes(NODE_DRAG_TYPE)) {
+    const types = event.dataTransfer?.types ?? [];
+    if (types.includes(NODE_DRAG_TYPE)) {
+      this.#drag ??= this.#arriving(event);
+    } else if (this.#page) {
+      this.#drag ??= this.#pageArriving();
+    } else {
       return;
     }
-    this.#drag ??= this.#arriving(event);
     const drag = this.#drag;
     if (!drag) {
       return;
@@ -334,7 +359,7 @@ export class SvalPanelDrag {
     let halves = null;
     if (over) {
       const at = this.#pointerOn(element, over, event);
-      intent = dropIntent(this.#view.nodes, drag.id, over, at, drag.carried);
+      intent = dropIntent(this.#nodes, drag.id, over, at, drag.carried);
       halves = this.#halves(drag.id, over, at, intent);
     } else {
       // The empty space under the last row is the end of the workspace. The
@@ -358,8 +383,90 @@ export class SvalPanelDrag {
     this.paint();
     if (plan) {
       event.preventDefault();
-      event.dataTransfer.dropEffect = "move";
+      event.dataTransfer.dropEffect = drag.page ? "copy" : "move";
     }
+  }
+
+  /**
+   * The nodes a drop is worked out over: the tree's, and the page a page's
+   * drag stands for.
+   *
+   * @returns {object}
+   */
+  get #nodes() {
+    const nodes = this.#view.nodes;
+    if (!this.#drag?.page) {
+      return nodes;
+    }
+    return {
+      ...nodes,
+      [PAGE_PROBE]: {
+        kind: TAB,
+        placement: { parent: this.#view.workspace.id },
+      },
+    };
+  }
+
+  /**
+   * The page History is dragging over this window, `{ url, title, icon,
+   * entry }`, from its `dragstart` to its `dragend`, or null.
+   */
+  #page = null;
+
+  /**
+   * History starts dragging `page` over this window.
+   *
+   * @param {object} page As {@link openDroppedPage} takes it.
+   */
+  pageDragStarted(page) {
+    this.#page = page;
+  }
+
+  /**
+   * The drag state for a page dragged from History, which lands as a tab
+   * dragged in from another window does (`#arriving`).
+   *
+   * @returns {object|null}
+   */
+  #pageArriving() {
+    if (!this.#view.observer) {
+      return null;
+    }
+    return {
+      id: PAGE_PROBE,
+      page: this.#page,
+      row: null,
+      rows: [],
+      carried: [PAGE_PROBE],
+      dimmed: false,
+      over: null,
+      intent: null,
+    };
+  }
+
+  /**
+   * Opens a page dropped on the tree as a new tab
+   * (`SvalTabDragOut.openDroppedPage`), shows it, and once the window's tab
+   * observer has filed it, moves it where it was dropped.
+   *
+   * @param {Promise<?object>} opened The tab, as it opens.
+   * @param {object[]} moves `#plan`'s, for {@link PAGE_PROBE}.
+   */
+  async #openPage(opened, moves) {
+    const tab = await opened;
+    if (tab) {
+      lazy.SvalTabs.selectTab(this.#window, tab);
+    }
+    const observer = this.#view.observer;
+    await observer.settled();
+    const id = tab && !tab.closing ? observer.nodeIdFor(tab) : null;
+    if (!id) {
+      return;
+    }
+    await this.#view.applyMove(
+      moves.map(move => ({ ...move, id })),
+      { flash: true }
+    );
   }
 
   /**
@@ -470,7 +577,7 @@ export class SvalPanelDrag {
     if (!middle.includes(intent.kind) && !intent.full) {
       return null;
     }
-    const nodes = this.#view.nodes;
+    const nodes = this.#nodes;
     const groupIntent = dropIntent(nodes, id, over, { ...at, x: 0 });
     const group = !!this.#plan(id, over, groupIntent);
     let split = null;
@@ -503,7 +610,7 @@ export class SvalPanelDrag {
    * @returns {object|null} `{ noop }`, `{ move }`, `{ merge }` or `{ ops }`.
    */
   #plan(id, over, intent, carried = null) {
-    const nodes = this.#view.nodes;
+    const nodes = this.#nodes;
     const overId = over?.split ?? over?.id ?? null;
     if (carried && intent.kind !== "noop" && intent.kind !== "refused") {
       const moves = dropTargets(
@@ -587,8 +694,9 @@ export class SvalPanelDrag {
     drag.over = null;
     drag.intent = null;
     drag.plan = null;
-    // No `dragend` reaches this window for a drag another one started.
-    if (drag.from) {
+    // No `dragend` reaches this window for a drag another one started, or
+    // for a page's from History.
+    if (drag.from || drag.page) {
       this.#drag = null;
     }
     this.paint();
@@ -597,11 +705,22 @@ export class SvalPanelDrag {
   /** @param {DragEvent} event `drop` on the tree. */
   #onDrop(event) {
     const drag = this.#drag;
-    if (!drag?.plan || !event.dataTransfer?.types.includes(NODE_DRAG_TYPE)) {
+    const types = event.dataTransfer?.types ?? [];
+    if (!drag?.plan || (!drag.page && !types.includes(NODE_DRAG_TYPE))) {
       return;
     }
     event.preventDefault();
     const { plan, id } = drag;
+    if (drag.page) {
+      this.#drag = null;
+      this.paint();
+      if (plan.move) {
+        // The drop's data is read while it is dispatched.
+        const opened = openDroppedPage(this.#window, drag.page, event);
+        this.#view.guard("drop", () => this.#openPage(opened, plan.move));
+      }
+      return;
+    }
     const into = drag.intent?.kind === "into" ? drag.over : null;
     this.end();
     if (drag.from) {
@@ -707,6 +826,15 @@ export class SvalPanelDrag {
   endedIn(from) {
     if (this.#drag?.from === from) {
       this.end();
+    }
+  }
+
+  /** Ends a page's drag from History, which its own `dragend` ends. */
+  pageDragEnded() {
+    this.#page = null;
+    if (this.#drag?.page) {
+      this.#drag = null;
+      this.paint();
     }
   }
 

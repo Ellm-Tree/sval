@@ -177,6 +177,10 @@ export const ICONS = Object.freeze({
   overflow: "icons/chevrons-right.svg",
   "open-external": "icons/external-link.svg",
   link: "icons/link.svg",
+  // How a list is grouped and ordered.
+  "group-by": "icons/list-tree.svg",
+  // The Archive's tabs, as History's list beside them names them.
+  archived: "icons/archive.svg",
   light: "icons/sun.svg",
   dark: "icons/moon.svg",
   // Light or dark as the system is.

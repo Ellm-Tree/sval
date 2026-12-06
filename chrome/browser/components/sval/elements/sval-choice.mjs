@@ -306,19 +306,21 @@ export class SvalChoice extends SvalFormControl {
  * One option of a `sval-choice`. Its text is its label, or its `label`
  * attribute when it has no text. Slots take the rest:
  * - `description`: a line on what it does, which describes its radio.
- * - `icon`: a picture before the label.
+ * - `icon`: a picture before the label, in place of the `icon` attribute's.
  * - `preview`: a picture after the words, in the `cards` look.
  * - `extra`: controls that belong to the option, under it and outside its
  *   label, as a control inside a label would be the label's own control.
  *
- * Attributes: `value`, `label`, `description`, `disabled`, and `checked`,
- * which chooses it when its group has no value.
+ * Attributes: `value`, `label`, `description`, `icon` (an icon's URL,
+ * drawn in the label's colour, as `sval-button`'s), `disabled`, and
+ * `checked`, which chooses it when its group has no value.
  */
 export class SvalChoiceOption extends MozLitElement {
   static properties = {
     value: { type: String, noAccessor: true },
     label: { type: String },
     description: { type: String },
+    icon: { type: String },
     disabled: { type: Boolean, reflect: true },
     look: { type: String, reflect: true },
     described: { type: Boolean, state: true },
@@ -451,7 +453,16 @@ export class SvalChoiceOption extends MozLitElement {
           @change=${this.#onChange}
           @input=${event => event.stopPropagation()}
         />
-        <slot name="icon"></slot>
+        <slot name="icon"
+          >${this.icon
+            ? html`<img
+                class="icon"
+                part="icon"
+                src=${this.icon}
+                role="presentation"
+              />`
+            : null}</slot
+        >
         <span class="words" part="words">
           <span id="label" part="label"><slot>${this.label}</slot></span>
           <span id="description" part="description"

@@ -19,6 +19,7 @@ import { SvalLog } from "moz-src:///browser/components/sval/SvalLog.sys.mjs";
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
+  DownloadUtils: "resource://gre/modules/DownloadUtils.sys.mjs",
   Downloads: "resource://gre/modules/Downloads.sys.mjs",
   PlacesUtils: "resource://gre/modules/PlacesUtils.sys.mjs",
   SvalAgents: "moz-src:///browser/components/sval/SvalAgents.sys.mjs",
@@ -38,7 +39,10 @@ ChromeUtils.defineESModuleGetters(lazy, {
     "moz-src:///browser/components/sval/SvalSitePermissionList.sys.mjs",
   scopeOfHost: "moz-src:///browser/components/sval/SvalSite.sys.mjs",
   siteOf: "moz-src:///browser/components/sval/SvalSite.sys.mjs",
+  siteOfEntry: "moz-src:///browser/components/sval/SvalSite.sys.mjs",
   siteOrigins: "moz-src:///browser/components/sval/SvalSite.sys.mjs",
+  openSvalDialog: "moz-src:///browser/components/sval/SvalDialog.sys.mjs",
+  openSvalDialogPage: "moz-src:///browser/components/sval/SvalDialog.sys.mjs",
 });
 
 /**
@@ -375,8 +379,416 @@ const SVAL_PARTS = {
   },
 };
 
+/** What the confirm and a failed Forget call each part. */
+export const LABELS = Object.freeze({
+  choices: "Settings for this site",
+  exceptions: "Fingerprinting exceptions",
+  hiddenLines: "Removed-element rules",
+  favorites: "Favorites and pins",
+  archive: "Archived tabs",
+  history: "History",
+  downloads: "Downloads",
+  data: "Cookies and site data",
+  caches: "Caches",
+  permissions: "Permissions",
+  certExceptions: "Certificate exceptions",
+});
+
+/**
+ * The parts Forget removes from every device, through sync. History goes
+ * as each page's visits do (history-sync spec §4.2).
+ */
+export const SYNCED_PARTS = new Set([
+  "choices",
+  "exceptions",
+  "hiddenLines",
+  "favorites",
+  "archive",
+  "history",
+]);
+
+/** Why a part was not forgotten: {@link SvalForgetSite.retry} puts every failure down to the disk. */
+export const FAILED_REASON = "Sval couldn't write to the disk.";
+
+/** The confirm's figure for a part still being counted. */
+export const COUNTING = "Counting…";
+
+/** How a failed Forget's title counts its parts. */
+const NUMBER_WORDS = [
+  "One",
+  "Two",
+  "Three",
+  "Four",
+  "Five",
+  "Six",
+  "Seven",
+  "Eight",
+  "Nine",
+  "Ten",
+];
+
+/** The page the confirm shows in outside Settings. */
+const CONFIRM_URL = "chrome://browser/content/sval/forget-site.xhtml";
+
+const counted = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+
+/**
+ * A part's figure in the confirm.
+ *
+ * @param {string} part From `PARTS`.
+ * @param {object} counts From `countsFor`.
+ * @param {boolean} [waiting] Whether stored data is still being read.
+ * @returns {?string} Null for a part holding nothing, "" for Caches, which
+ *   have no size of their own and are listed when the site stores data.
+ */
+export function figureOf(part, counts, waiting = false) {
+  const n = counts[part];
+  switch (part) {
+    case "history":
+      return n ? counted(n, "visit") : null;
+    case "data":
+      if (waiting || counts.dataJars === null) {
+        return COUNTING;
+      }
+      if (!counts.dataJars) {
+        return null;
+      }
+      // A jar with cookies and no stored data has no size to show.
+      return counts.dataBytes
+        ? lazy.DownloadUtils.convertByteUnits(counts.dataBytes).join(" ")
+        : "Cookies only";
+    case "caches":
+      if (waiting || counts.dataBytes === null) {
+        return COUNTING;
+      }
+      return counts.dataBytes ? "" : null;
+    default:
+      return n ? String(n) : null;
+  }
+}
+
+/**
+ * The title of the note naming the parts a Forget left.
+ *
+ * @param {string} site
+ * @param {number} n How many parts failed.
+ * @returns {string}
+ */
+export function notForgottenTitle(site, n) {
+  return n === 1
+    ? `One part of ${site} wasn't forgotten`
+    : `${NUMBER_WORDS[n - 1] ?? n} parts of ${site} weren't forgotten`;
+}
+
+/**
+ * The hosts under `site` holding a choice of their own in any store the
+ * site page's scoped cards read, by name. Forget takes their choices with
+ * the site's.
+ *
+ * @param {string} site
+ * @param {?number} [session] A private session's, or null for the profile's.
+ * @returns {string[]}
+ */
+export function hostsWithChoices(site, session = null) {
+  return [...lazy.SvalSiteChoices.read(session, { scoped: true }).names()]
+    .filter(name => name !== site && lazy.siteOfEntry(name).site === site)
+    .sort();
+}
+
+/**
+ * Makes an element in `doc`, as Settings' `_el` does.
+ *
+ * @param {Document} doc
+ * @param {string} tag
+ * @param {object} props Properties, with `dataset` as an object.
+ * @param {...(Node|string|null)} children
+ * @returns {Element}
+ */
+function el(doc, tag, props, ...children) {
+  const element = doc.createElement(tag);
+  const { dataset = {}, ...rest } = props;
+  Object.assign(element, rest);
+  Object.assign(element.dataset, dataset);
+  element.append(...children.filter(child => child !== null));
+  return element;
+}
+
+/**
+ * Draws the confirm's list in its well, in two groups, and its foot line,
+ * with its answer unavailable while stored data is still being counted.
+ * Drawn in place, so focus in the dialog stays where it is.
+ *
+ * @param {object} view As {@link SvalForgetSite.confirm} makes it.
+ */
+function drawConfirm(view) {
+  const { counts, details, site } = view;
+  if (!details) {
+    return;
+  }
+  const doc = details.ownerDocument;
+  const waiting = view.waiting(view);
+  const groups = [
+    ["every", "On every device", []],
+    ["this", "On this device", []],
+  ];
+  for (const part of PARTS) {
+    const figure = figureOf(part, counts, waiting);
+    if (figure === null) {
+      continue;
+    }
+    groups[SYNCED_PARTS.has(part) ? 0 : 1][2].push(
+      el(
+        doc,
+        "sval-row",
+        { className: "sval-forget-row", dataset: { part } },
+        el(doc, "span", { className: "sval-forget-part" }, LABELS[part]),
+        el(
+          doc,
+          "span",
+          {
+            className: "sval-forget-count",
+            dataset: { counting: String(figure === COUNTING) },
+          },
+          figure
+        )
+      )
+    );
+  }
+  // Forget takes the choices of the site's hosts with its own, which the
+  // synced parts count, and names them.
+  if (view.hosts.length) {
+    groups[0][2].push(
+      el(
+        doc,
+        "sval-row",
+        {
+          className: "sval-forget-row",
+          dataset: { part: "hosts" },
+          title: view.hosts.join(", "),
+        },
+        el(
+          doc,
+          "span",
+          { className: "sval-forget-part" },
+          `Choices for addresses on ${site}`
+        ),
+        el(
+          doc,
+          "span",
+          { className: "sval-forget-count" },
+          counted(view.hosts.length, "host")
+        )
+      )
+    );
+  }
+  const lists = groups
+    .filter(([, , rows]) => rows.length)
+    .map(([device, head, rows]) =>
+      el(
+        doc,
+        "div",
+        { className: "sval-forget-group", dataset: { device } },
+        el(
+          doc,
+          "p",
+          {
+            className: "sval-eyebrow sval-forget-subhead",
+            id: `sval-forget-${device}`,
+          },
+          head
+        ),
+        el(
+          doc,
+          "sval-list",
+          {
+            className: "sval-forget-rows",
+            ariaLabelledby: `sval-forget-${device}`,
+          },
+          ...rows
+        )
+      )
+    );
+  // A visit another device has not published yet is out of the forgetting
+  // device's reach, as it is out of a clear's.
+  const unsynced = counts.history
+    ? ` Some of ${site}'s history can stay on your other devices.`
+    : "";
+  details.replaceChildren(
+    ...lists,
+    el(
+      doc,
+      "p",
+      { className: "sval-forget-foot", dataset: { unsynced: !!unsynced } },
+      `Sval removes the synced parts from your other devices too. You can't undo forgetting ${site}.${unsynced}`
+    )
+  );
+  if (waiting) {
+    view.ok?.setAttribute("aria-disabled", "true");
+  } else {
+    view.ok?.removeAttribute("aria-disabled");
+  }
+}
+
+/**
+ * Shows the confirm in `win`'s modal box (`forget-site.xhtml`), as Sval's
+ * dialogs show (`openSvalDialogPage`).
+ *
+ * @param {Window} win A browser window.
+ * @param {object} spec The confirm's words and its `hold`.
+ * @returns {Promise<{answer: Promise<boolean>, details: Element,
+ *   ok: Element}>} once the page shows.
+ */
+function askInWindow(win, spec) {
+  return new Promise(resolve => {
+    const args = {
+      ...spec,
+      result: null,
+      shown: shown => resolve({ answer, ...shown }),
+    };
+    const answer = Promise.resolve(
+      lazy.openSvalDialogPage(win, CONFIRM_URL, args)
+    ).then(() => args.result === "ok");
+    // A window with no modal box has nowhere to ask.
+    answer.then(() => resolve({ answer, details: null, ok: null }));
+  });
+}
+
+/**
+ * Forgets the site from a window outside Settings, and names any part left
+ * in Sval's dialog, which offers to try those again.
+ *
+ * @param {Window} win A browser window.
+ * @param {string} site
+ * @param {string[]} parts
+ * @param {object} counts From `countsFor`, for the figures.
+ */
+async function forgetFromWindow(win, site, parts, counts) {
+  let failed;
+  try {
+    ({ failed } = await SvalForgetSite.retry(site, parts));
+  } catch (err) {
+    SvalLog.warn(`forgetting a site failed: ${SvalLog.errorName(err)}`);
+    failed = parts.map(part => ({ part, reason: "disk" }));
+  }
+  if (!failed.length) {
+    return;
+  }
+  const answer = await lazy.openSvalDialog(win, {
+    icon: "critical",
+    tone: "danger",
+    state: "forget-failed",
+    title: notForgottenTitle(site, failed.length),
+    body: FAILED_REASON,
+    details: failed.map(({ part }) => [
+      LABELS[part],
+      figureOf(part, counts) || "",
+    ]),
+    primary: "Try again",
+  });
+  if (answer.ok) {
+    await forgetFromWindow(
+      win,
+      site,
+      failed.map(({ part }) => part),
+      counts
+    );
+  }
+}
+
 export const SvalForgetSite = {
   PARTS,
+
+  /**
+   * Forget this site's confirm (site page spec §2, design 8a): what Forget
+   * clears for the site, part by part, on every device and on this one,
+   * and on a yes, the forgetting. Its answer waits while stored data is
+   * still being counted, so Forget never runs on figures it does not have.
+   *
+   * Settings' site page shows it in the page and keeps the counts current
+   * itself, through the options. Anywhere else it shows in the window's
+   * modal box, after reading stored data, and names any part left in a
+   * dialog of its own.
+   *
+   * @param {Window} win The window it is asked in.
+   * @param {string} site As `siteOf` cuts one.
+   * @param {object} [options]
+   * @param {() => Promise<?object>} [options.count] The counts, or null to
+   *   ask nothing.
+   * @param {string[]} [options.hosts] The hosts whose choices go with the
+   *   site's (`hostsWithChoices`).
+   * @param {(view: object) => boolean} [options.waiting] Whether the
+   *   figures wait for stored data.
+   * @param {(spec: object) => Promise<{answer: Promise<boolean>,
+   *   details: ?Element, ok: ?Element}>|object} [options.ask] Shows the
+   *   confirm: its words, and `hold`, which a press of its answer calls and
+   *   which keeps it up while it answers true.
+   * @param {(view: object) => void} [options.run] Forgets, on a yes.
+   * @param {(view: object) => void} [options.shown] Learns of the confirm
+   *   once it shows, before it is drawn.
+   * @param {object} [options.extra] More of the view's fields.
+   * @returns {Promise<?object>} the view once the confirm closes, or null
+   *   for none asked. `view.redraw()` draws its figures again.
+   */
+  async confirm(win, site, options = {}) {
+    const {
+      count = async () => {
+        await lazy.SvalSiteData.update();
+        return this.countsFor(site);
+      },
+      hosts = hostsWithChoices(site),
+      waiting = view => view.counts.dataJars === null,
+      ask = spec => askInWindow(win, spec),
+      run = view =>
+        forgetFromWindow(win, view.site, PARTS, view.counts).catch(err =>
+          SvalLog.warn(`forgetting a site failed: ${SvalLog.errorName(err)}`)
+        ),
+      shown = () => {},
+      extra = {},
+    } = options;
+    let counts;
+    try {
+      counts = await count();
+    } catch (err) {
+      SvalLog.warn(
+        `counting a site to forget failed: ${SvalLog.errorName(err)}`
+      );
+      return null;
+    }
+    if (!counts) {
+      return null;
+    }
+    const view = {
+      ...extra,
+      site,
+      counts,
+      hosts,
+      waiting,
+      details: null,
+      ok: null,
+      redraw: () => drawConfirm(view),
+    };
+    const asked = await ask({
+      title: `Forget ${site}?`,
+      body: "In every Workspace, this clears:",
+      ok: `Forget ${site}`,
+      tone: "danger",
+      icon: "trash",
+      state: "forget",
+      hold: () => {
+        if (waiting(view)) {
+          return true;
+        }
+        run(view);
+        return false;
+      },
+    });
+    view.details = asked.details;
+    view.ok = asked.ok;
+    shown(view);
+    view.redraw();
+    await asked.answer;
+    return view;
+  },
 
   /**
    * What Forget would clear for the site, one figure for each part of the

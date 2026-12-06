@@ -27,7 +27,12 @@ export const POPOVER_CSS = "chrome://browser/content/sval/sval-popover.css";
 /** The attribute every popover carries, which its sheet keys on. */
 const POPOVER_ATTR = "sval-popover";
 
-/** @type {WeakSet<Window>} Windows `sval-popover.css` is loaded in. */
+/**
+ * @type {WeakSet<Document>} Documents `sval-popover.css` is loaded in. A window's
+ * sheet goes with its document (`nsIDOMWindowUtils.loadSheet`), and a frame
+ * such as the sidebar's keeps its window across the pages it loads, so each
+ * page loads it again.
+ */
 const sheeted = new WeakSet();
 
 /**
@@ -35,10 +40,10 @@ const sheeted = new WeakSet();
  * @returns {void}
  */
 function loadSheet(win) {
-  if (sheeted.has(win)) {
+  if (sheeted.has(win.document)) {
     return;
   }
-  sheeted.add(win);
+  sheeted.add(win.document);
   win.windowUtils.loadSheetUsingURIString(
     POPOVER_CSS,
     win.windowUtils.AUTHOR_SHEET

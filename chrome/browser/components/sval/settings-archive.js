@@ -105,7 +105,7 @@
           controlAttrs: {
             label: "Idle tabs",
             description:
-              "Tabs you haven't used on any device leave their Workspace. You'll find them in History, under Archived tabs.",
+              "Tabs you haven't used on any device leave their Workspace. You'll find them in History, under Archived Tabs.",
             searchkeywords:
               "archive idle tabs auto close unused groups splits peek never",
           },

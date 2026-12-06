@@ -18,7 +18,7 @@ const NO_STATIC_DEFAULT = new Set([
   // TOP_SITES_ROWS_PREF reads).
   "browser.newtabpage.pinned",
   "browser.newtabpage.activity-stream.topSitesRows",
-  // No default by design: only ever set by the user (sanitizeDialog.js).
+  // No default by design: only ever set by the user.
   "spellchecker.dictionary",
   "privacy.clearOnShutdown_v2.downloads",
   // Read only with a fallback (RFPHelper's letterboxing observer).
