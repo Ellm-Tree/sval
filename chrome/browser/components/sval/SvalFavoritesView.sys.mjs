@@ -431,6 +431,8 @@ export class SvalFavoritesView {
       return {
         id: row.guid,
         label: labelOf(row),
+        // A Sval menu's items draw only the icon they name (`sval-menu.css`).
+        icon: "chrome://global/skin/icons/folder.svg",
         className: "menu-iconic bookmark-item",
         attributes: { ...attributes, container: "true" },
         popupAttributes: { nonnative: "" },

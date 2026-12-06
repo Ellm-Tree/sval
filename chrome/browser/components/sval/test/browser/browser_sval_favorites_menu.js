@@ -168,7 +168,13 @@ add_task(async function the_keyboard_opens_the_menu_and_renames() {
 add_task(async function a_folder_menu() {
   const folder = await seed();
   const popup = await openFavorites();
-  let menu = await contextOn(await itemIn(popup, n => n.title === "Folder"));
+  const folderEl = await itemIn(popup, n => n.title === "Folder");
+  const icon = folderEl.querySelector(":scope > .menu-icon");
+  await TestUtils.waitForCondition(
+    () => icon?.checkVisibility() && icon.naturalWidth > 0,
+    "a folder shows its icon"
+  );
+  let menu = await contextOn(folderEl);
   Assert.deepEqual(
     shownWithoutUndo(menu),
     [
