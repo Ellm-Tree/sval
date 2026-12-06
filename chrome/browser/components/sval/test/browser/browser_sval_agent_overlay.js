@@ -226,7 +226,7 @@ add_task(async function the_users_input_does_not_reach_the_window() {
       { type: "contextmenu", button: 2 },
       win
     );
-    doc.getElementById("toolbar-context-menu").hidePopup();
+    doc.getElementById("sval-extension-button-menu").hidePopup();
     await EventUtils.synthesizeMouseAtCenter(win.gURLBar.inputField, {}, win);
     EventUtils.sendString("abc", win);
   };

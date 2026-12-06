@@ -556,10 +556,8 @@ add_task(async function the_overflow_panel_offers_no_customize_mode() {
     "the overflow panel has no item that opens customize mode"
   );
   Assert.ok(
-    !document
-      .getElementById("customizationPanelItemContextMenu")
-      .querySelector('[command="cmd_CustomizeToolbars"]'),
-    "an overflowed widget's context menu has no item that opens customize mode"
+    !document.getElementById("customizationPanelItemContextMenu"),
+    "an overflowed widget has no context menu of Firefox's"
   );
 });
 

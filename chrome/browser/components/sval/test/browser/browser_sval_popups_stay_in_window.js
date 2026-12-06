@@ -14,6 +14,11 @@
 ChromeUtils.defineESModuleGetters(this, {
   AddonManager: "resource://gre/modules/AddonManager.sys.mjs",
   AppMenuNotifications: "resource://gre/modules/AppMenuNotifications.sys.mjs",
+  CustomizableUI:
+    "moz-src:///browser/components/customizableui/CustomizableUI.sys.mjs",
+  EXTENSION_BUTTON_MENU_ID:
+    "moz-src:///browser/components/sval/SvalExtensionButtonMenu.sys.mjs",
+  ExtensionCommon: "resource://gre/modules/ExtensionCommon.sys.mjs",
   ExtensionTestCommon: "resource://testing-common/ExtensionTestCommon.sys.mjs",
   REFUSED_NOTIFICATION:
     "moz-src:///browser/components/sval/SvalExtensionCompat.sys.mjs",
@@ -595,6 +600,51 @@ add_task(async function a_long_menu_stays_inside() {
       `a long menu at the window's corner in a ${look} window`
     );
   }
+});
+
+add_task(async function an_extension_buttons_menu_stays_inside() {
+  const id = "inside@sval.invalid";
+  const extension = ExtensionTestUtils.loadExtension({
+    manifest: {
+      browser_specific_settings: { gecko: { id } },
+      browser_action: { default_area: "navbar" },
+    },
+    useAddonManager: "temporary",
+  });
+  await extension.startup();
+  const widgetId = `${ExtensionCommon.makeWidgetId(id)}-browser-action`;
+  atTaskEnd(async () => {
+    await extension.unload();
+    // Firefox keeps a removed extension's placement for its return.
+    CustomizableUI.removeWidgetFromArea(widgetId);
+  });
+  const win = await smallWindow();
+  const button = () =>
+    win.document
+      .getElementById(widgetId)
+      ?.querySelector(".unified-extensions-item-action-button");
+  await TestUtils.waitForCondition(
+    () => button()?.checkVisibility(),
+    "the extension's button showing"
+  );
+  const menu = win.document.getElementById(EXTENSION_BUTTON_MENU_ID);
+  await whileOpen(
+    menu,
+    () =>
+      EventUtils.synthesizeMouseAtCenter(
+        button(),
+        { type: "contextmenu", button: 2 },
+        win
+      ),
+    "an extension button's menu from a right-click"
+  );
+  win.ToolbarKeyboardNavigator._focusButton(button());
+  await whileOpen(
+    menu,
+    () =>
+      keyOn(button(), "KEY_F10", "the extension's button", { shiftKey: true }),
+    "an extension button's menu from the keyboard"
+  );
 });
 
 add_task(async function firefoxs_panels_stay_inside() {

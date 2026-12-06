@@ -88,6 +88,7 @@ MOZ_SRC_FILES += [
     "SvalEngine.sys.mjs",
     "SvalExport.sys.mjs",
     "SvalExportModel.sys.mjs",
+    "SvalExtensionButtonMenu.sys.mjs",
     "SvalExtensionCompat.sys.mjs",
     "SvalExtensionNotices.sys.mjs",
     "SvalExtensionSites.sys.mjs",

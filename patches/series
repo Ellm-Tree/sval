@@ -536,7 +536,6 @@ urlbar-breakout-in-sval-toolbar.patch
 remove-firefox-customize-mode.patch
 remove-toolbar-link-drops.patch
 remove-firefox-toolbar-palette.patch
-toolbar-context-menu-labels.patch
 overflowable-toolbar-check.patch
 remove-unused-firefox-files.patch
 remove-unused-firefox-files.delete
@@ -557,3 +556,5 @@ own-clear-history.patch
 own-clear-history.delete
 remove-firefox-tab-menu.patch
 remove-firefox-tab-menu.delete
+remove-firefox-toolbar-menu.patch
+remove-firefox-toolbar-menu.delete

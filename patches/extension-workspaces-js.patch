@@ -33,40 +33,13 @@ index 5ca49b0fa8..f074145301 100644
        }
 @@ -2886,6 +2890,8 @@ var gUnifiedExtensions = {
  
-     // Sval: the row's site switch takes the place of the site access items
-     // ExtensionsUI.originControlsMenu would add here.
+     // Sval: the row's site switch takes the place of Firefox's site access
+     // items, which Sval does not build.
 +    // Sval: where the extension is pinned, the Workspaces its button shows in.
 +    lazy.SvalExtensionsMenu.updateShowIn(menu, id, widgetId, pinButton);
  
      const browserAction = this.browserActionFor(WebExtensionPolicy.getByID(id));
      if (browserAction) {
-diff --git a/browser/components/customizableui/ToolbarContextMenu.sys.mjs b/browser/components/customizableui/ToolbarContextMenu.sys.mjs
-index ebf1dce855..8367289de0 100644
---- a/browser/components/customizableui/ToolbarContextMenu.sys.mjs
-+++ b/browser/components/customizableui/ToolbarContextMenu.sys.mjs
-@@ -11,6 +11,8 @@ ChromeUtils.defineESModuleGetters(lazy, {
-     "moz-src:///browser/components/customizableui/CustomizableUI.sys.mjs",
-   ExtensionsUI: "resource:///modules/ExtensionsUI.sys.mjs",
-   SessionStore: "resource:///modules/sessionstore/SessionStore.sys.mjs",
-+  SvalExtensionsMenu:
-+    "moz-src:///browser/components/sval/SvalExtensionsMenu.sys.mjs",
- });
- 
- XPCOMUtils.defineLazyPreferenceGetter(
-@@ -515,6 +517,13 @@ export var ToolbarContextMenu = {
-       // Sval: the extensions menu's site switch takes the place of the site
-       // access items ExtensionsUI.originControlsMenu would add here.
-     }
-+    // Sval: where the extension is pinned, the Workspaces its button shows in.
-+    lazy.SvalExtensionsMenu.updateShowIn(
-+      popup,
-+      addon?.id,
-+      this._getWidgetId(popup),
-+      pinToToolbar
-+    );
-   },
- 
-   /**
 diff --git a/browser/components/extensions/parent/ext-menus.js b/browser/components/extensions/parent/ext-menus.js
 index 7ef5d11006..80ad9dde8e 100644
 --- a/browser/components/extensions/parent/ext-menus.js

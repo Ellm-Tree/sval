@@ -307,8 +307,8 @@ add_task(async function the_bookmarks_toolbar_never_shows() {
   const bar = document.getElementById("PersonalToolbar");
   Assert.ok(bar.collapsed, "a new tab with toolbar bookmarks shows no bar");
 
-  // The toolbar context menu and View › Toolbars list exactly the toolbars
-  // carrying a name (`ToolbarContextMenu.onViewToolbarsPopupShowing`).
+  // Firefox's menus that show or hide a toolbar list exactly the toolbars
+  // carrying a name.
   Assert.ok(!bar.hasAttribute("toolbarname"), "no menu lists the toolbar");
   Assert.ok(
     !bar.hasAttribute("data-l10n-id"),

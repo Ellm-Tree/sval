@@ -1,0 +1,2715 @@
+Sval: remove Firefox's toolbar context menu
+
+The toolbar's context menu opened on an extension's button alone, and
+Sval's own menu takes its place there (SvalExtensionButtonMenu). An
+extension button the toolbar has no room for moves to the extensions
+menu, whose rows keep their own menu, so the overflow panel's item menu
+is reached by nothing either. Both menus go whole: the markup, the
+module that filled them, their command and popup handlers, the context
+attributes that named them, CustomizableUI's code that pointed a
+button at the overflow item menu, the browser action's listener that
+added an extension's items to them, the site access items only they
+showed, their strings and the tests that drive them. An extension's own
+items reach Sval's menu through the browser action's
+updateContextMenu, as they reach the extensions menu's row menu.
+
+diff --git a/browser/base/content/browser-box.inc.xhtml b/browser/base/content/browser-box.inc.xhtml
+index dd9e54a337..4132c09360 100644
+--- a/browser/base/content/browser-box.inc.xhtml
++++ b/browser/base/content/browser-box.inc.xhtml
+@@ -5,7 +5,7 @@
+ <hbox flex="1" id="browser">
+   <box context="sidebar-context-menu" id="sidebar-container" class="chrome-block" hidden="true">
+     <html:sidebar-main flex="1">
+-      <box id="vertical-tabs" slot="tabstrip" customizable="true" contextmenu="toolbar-context-menu"></box>
++      <box id="vertical-tabs" slot="tabstrip" customizable="true"></box>
+     </html:sidebar-main>
+   </box>
+   <splitter id="sidebar-launcher-splitter" class="chromeclass-extrachrome sidebar-splitter" resizebefore="sibling" resizeafter="none" hidden="true"/>
+diff --git a/browser/base/content/browser.js b/browser/base/content/browser.js
+index fd15547d43..57ad132c89 100644
+--- a/browser/base/content/browser.js
++++ b/browser/base/content/browser.js
+@@ -82,8 +82,6 @@ ChromeUtils.defineESModuleGetters(this, {
+   SubDialogManager: "resource://gre/modules/SubDialog.sys.mjs",
+   TabCrashHandler: "resource:///modules/ContentCrashHandlers.sys.mjs",
+   TelemetryEnvironment: "resource://gre/modules/TelemetryEnvironment.sys.mjs",
+-  ToolbarContextMenu:
+-    "moz-src:///browser/components/customizableui/ToolbarContextMenu.sys.mjs",
+   ToolbarIconColor: "moz-src:///browser/themes/ToolbarIconColor.sys.mjs",
+   TranslationsParent: "resource://gre/actors/TranslationsParent.sys.mjs",
+   UpdateUtils: "resource://gre/modules/UpdateUtils.sys.mjs",
+diff --git a/browser/base/content/browser.js.globals b/browser/base/content/browser.js.globals
+index abcf0d80ee..11bccc35e7 100644
+--- a/browser/base/content/browser.js.globals
++++ b/browser/base/content/browser.js.globals
+@@ -59,7 +59,6 @@
+   "contentAreaClick",
+   "handleLinkClick",
+   "middleMousePaste",
+-  "ToolbarContextMenu",
+   "BrowserOffline",
+   "CanCloseWindow",
+   "WindowIsClosing",
+diff --git a/browser/base/content/main-popupset.inc.xhtml b/browser/base/content/main-popupset.inc.xhtml
+index e3560d089b..3267ee3284 100644
+--- a/browser/base/content/main-popupset.inc.xhtml
++++ b/browser/base/content/main-popupset.inc.xhtml
+@@ -285,94 +285,6 @@
+               data-l10n-id="split-view-menuitem-close-both-tabs"/>
+   </menupopup>
+ 
+-  <menupopup id="toolbar-context-menu">
+-    <menuitem id="toolbar-context-manage-extension"
+-              data-lazy-l10n-id="toolbar-context-menu-manage-extension"
+-              contexttype="toolbaritem"
+-              class="customize-context-manageExtension"/>
+-    <menuitem id="toolbar-context-remove-extension"
+-              data-lazy-l10n-id="toolbar-context-menu-remove-extension"
+-              contexttype="toolbaritem"
+-              class="customize-context-removeExtension"/>
+-    <menuitem id="toolbar-context-report-extension"
+-              data-lazy-l10n-id="toolbar-context-menu-report-extension"
+-              contexttype="toolbaritem"
+-              class="customize-context-reportExtension"/>
+-    <menuseparator/>
+-    <menuitem id="toolbar-context-openANewTab"
+-              contexttype="tabbar"
+-              command="cmd_newNavigatorTab"
+-              data-lazy-l10n-id="toolbar-context-menu-new-tab"/>
+-    <menuseparator id="toolbarNavigatorItemsMenuSeparator"/>
+-    <menuitem id="toolbar-context-reloadSelectedTab"
+-              contexttype="tabbar"
+-              data-lazy-l10n-id="toolbar-context-menu-reload-selected-tab"/>
+-    <menuitem id="toolbar-context-reloadSelectedTabs"
+-              contexttype="tabbar"
+-              data-lazy-l10n-id="toolbar-context-menu-reload-selected-tabs"/>
+-    <menuitem id="toolbar-context-bookmarkSelectedTab"
+-              contexttype="tabbar"
+-              data-lazy-l10n-id="toolbar-context-menu-bookmark-selected-tab"/>
+-    <menuitem id="toolbar-context-bookmarkSelectedTabs"
+-              contexttype="tabbar"
+-              data-lazy-l10n-id="toolbar-context-menu-bookmark-selected-tabs"/>
+-    <menuitem id="toolbar-context-selectAllTabs"
+-              contexttype="tabbar"
+-              data-lazy-l10n-id="toolbar-context-menu-select-all-tabs"/>
+-    <menuitem id="toolbar-context-undoCloseTab"
+-              contexttype="tabbar"
+-              data-lazy-l10n-id="toolbar-context-menu-reopen-closed-tabs"
+-              data-l10n-args='{"tabCount": 1}'
+-              command="History:UndoCloseTab"/>
+-    <menuseparator id="tabbarItemsMenuSeparator"/>
+-    <menuitem id="toolbar-context-customize-sidebar"
+-              data-l10n-id="toolbar-context-customize-sidebar"/>
+-    <menuitem id="toolbar-context-toggle-vertical-tabs"
+-              data-l10n-id="toolbar-context-turn-on-vertical-tabs"/>
+-    <menuseparator id="sidebarRevampSeparator"/>
+-    <menuitem id="toolbar-context-move-to-panel"
+-              data-lazy-l10n-id="toolbar-context-menu-pin-to-overflow-menu"
+-              contexttype="toolbaritem"
+-              class="customize-context-moveToPanel"/>
+-    <menuitem id="toolbar-context-autohide-downloads-button"
+-              type="checkbox"
+-              data-lazy-l10n-id="toolbar-context-menu-auto-hide-downloads-button-2"
+-              contexttype="toolbaritem"/>
+-    <menuitem id="toolbar-context-always-show-extensions-button"
+-              type="checkbox"
+-              data-lazy-l10n-id="toolbar-context-menu-always-show-extensions-button"
+-              contexttype="toolbaritem"/>
+-    <menuitem id="toolbar-context-remove-from-toolbar"
+-              data-lazy-l10n-id="toolbar-context-menu-remove-from-toolbar"
+-              contexttype="toolbaritem"
+-              class="customize-context-removeFromToolbar"/>
+-    <menuitem id="toolbar-context-pin-to-toolbar"
+-              data-lazy-l10n-id="toolbar-context-menu-pin-to-toolbar"
+-              type="checkbox"
+-              contexttype="toolbaritem"
+-              class="customize-context-pinToToolbar"/>
+-    <menuseparator id="toolbarDownloadsAnchorMenuSeparator"/>
+-    <menuitem id="toolbar-context-always-open-downloads-panel"
+-              type="checkbox"
+-              data-lazy-l10n-id="toolbar-context-menu-always-open-downloads-panel"
+-              contexttype="toolbaritem"/>
+-    <menuseparator id="customizationMenuSeparator"/>
+-    <menuseparator id="viewToolbarsMenuSeparator"/>
+-    <menuitem id="toolbar-context-customize"
+-              observes="cmd_CustomizeToolbars"
+-              class="viewCustomizeToolbar"
+-              data-lazy-l10n-id="toolbar-context-menu-view-customize-toolbar-2"/>
+-    <menuseparator contexttype="fullscreen"/>
+-    <menuitem id="toolbar-context-full-screen-autohide"
+-              class="fullscreen-context-autohide"
+-              contexttype="fullscreen"
+-              type="checkbox"
+-              data-lazy-l10n-id="full-screen-autohide"/>
+-    <menuitem id="toolbar-context-full-screen-exit"
+-              contexttype="fullscreen"
+-              data-lazy-l10n-id="full-screen-exit"/>
+-  </menupopup>
+-
+   <menupopup id="blockedPopupOptions">
+     <menuitem id="blockedPopupAllowSite"/>
+     <menuitem id="blockedPopupEdit"
+diff --git a/browser/base/content/main-popupset.js b/browser/base/content/main-popupset.js
+index 99d1a4d592..e8293d729a 100644
+--- a/browser/base/content/main-popupset.js
++++ b/browser/base/content/main-popupset.js
+@@ -32,87 +32,6 @@ document.addEventListener(
+           SidebarController.hide({ dismissPanel: false });
+           break;
+ 
+-        // == toolbar-context-menu ==
+-        case "toolbar-context-manage-extension":
+-          ToolbarContextMenu.openAboutAddonsForContextAction(
+-            event.target.parentElement
+-          );
+-          break;
+-        case "toolbar-context-remove-extension":
+-          ToolbarContextMenu.removeExtensionForContextAction(
+-            event.target.parentElement
+-          );
+-          break;
+-        case "toolbar-context-report-extension":
+-          ToolbarContextMenu.reportExtensionForContextAction(
+-            event.target.parentElement,
+-            "toolbar_context_menu"
+-          );
+-          break;
+-        case "toolbar-context-move-to-panel":
+-          gCustomizeMode.addToPanel(
+-            event.target.parentNode.triggerNode,
+-            "toolbar-context-menu"
+-          );
+-          break;
+-        case "toolbar-context-autohide-downloads-button":
+-          ToolbarContextMenu.onDownloadsAutoHideChange(event);
+-          break;
+-        case "toolbar-context-always-show-extensions-button":
+-          if (event.target.hasAttribute("checked")) {
+-            gUnifiedExtensions.showExtensionsButtonInToolbar();
+-          } else {
+-            gUnifiedExtensions.hideExtensionsButtonFromToolbar();
+-          }
+-          break;
+-        case "toolbar-context-remove-from-toolbar":
+-          if (
+-            event.target.parentNode.triggerNode === gUnifiedExtensions.button
+-          ) {
+-            gUnifiedExtensions.hideExtensionsButtonFromToolbar();
+-            break;
+-          }
+-          gCustomizeMode.removeFromArea(
+-            event.target.parentNode.triggerNode,
+-            "toolbar-context-menu"
+-          );
+-          break;
+-        case "toolbar-context-pin-to-toolbar":
+-          gUnifiedExtensions.onPinToToolbarChange(
+-            event.target.parentElement,
+-            event
+-          );
+-          break;
+-        case "toolbar-context-always-open-downloads-panel":
+-          ToolbarContextMenu.onDownloadsAlwaysOpenPanelChange(event);
+-          break;
+-        case "toolbar-context-reloadSelectedTab":
+-        case "toolbar-context-reloadSelectedTabs":
+-          gBrowser.reloadMultiSelectedTabs();
+-          break;
+-        case "toolbar-context-bookmarkSelectedTab":
+-        case "toolbar-context-bookmarkSelectedTabs":
+-          PlacesCommandHook.bookmarkTabs(gBrowser.selectedTabs);
+-          break;
+-        case "toolbar-context-selectAllTabs":
+-          gBrowser.selectAllTabs();
+-          break;
+-        case "toolbar-context-customize":
+-          gCustomizeMode.enter();
+-          break;
+-        case "toolbar-context-toggle-vertical-tabs":
+-          SidebarController.toggleVerticalTabs();
+-          break;
+-        case "toolbar-context-customize-sidebar":
+-          SidebarController.show("viewCustomizeSidebar");
+-          break;
+-        case "toolbar-context-full-screen-autohide":
+-          FullScreen.setAutohide();
+-          break;
+-        case "toolbar-context-full-screen-exit":
+-          BrowserCommands.fullScreen();
+-          break;
+-
+         // == pictureInPictureToggleContextMenu ==
+         case "context_HidePictureInPictureToggle":
+           PictureInPicture.hideToggle();
+@@ -180,47 +99,6 @@ document.addEventListener(
+           SelectTranslationsPanel.onAboutTranslations();
+           break;
+ 
+-        // == customizationPanelItemContextMenu ==
+-        case "customizationPanelItemContextMenuManageExtension":
+-          ToolbarContextMenu.openAboutAddonsForContextAction(
+-            event.target.parentElement
+-          );
+-          break;
+-
+-        case "customizationPanelItemContextMenuRemoveExtension":
+-          ToolbarContextMenu.removeExtensionForContextAction(
+-            event.target.parentElement
+-          );
+-          break;
+-
+-        case "customizationPanelItemContextMenuReportExtension":
+-          ToolbarContextMenu.reportExtensionForContextAction(
+-            event.target.parentElement,
+-            "toolbar_context_menu"
+-          );
+-          break;
+-
+-        case "customizationPanelItemContextMenuPin":
+-          gCustomizeMode.addToPanel(
+-            event.target.parentNode.triggerNode,
+-            "panelitem-context"
+-          );
+-          break;
+-
+-        case "customizationPanelItemContextMenuUnpin":
+-          gCustomizeMode.addToToolbar(
+-            event.target.parentNode.triggerNode,
+-            "panelitem-context"
+-          );
+-          break;
+-
+-        case "customizationPanelItemContextMenuRemove":
+-          gCustomizeMode.removeFromArea(
+-            event.target.parentNode.triggerNode,
+-            "panelitem-context"
+-          );
+-          break;
+-
+         // == sharing-tabs-warning-panel ==
+         case "sharing-warning-proceed-to-tab":
+           gSharedTabWarning.allowSharedTabSwitch();
+@@ -277,21 +155,6 @@ document.addEventListener(
+         case "new-tab-button-popup":
+           CreateContainerTabMenu(event);
+           break;
+-        case "toolbar-context-menu":
+-          ToolbarContextMenu.onViewToolbarsPopupShowing(
+-            event,
+-            document.getElementById("viewToolbarsMenuSeparator")
+-          );
+-          ToolbarContextMenu.updateDownloadsAutoHide(event.target);
+-          ToolbarContextMenu.updateDownloadsAlwaysOpenPanel(event.target);
+-          ToolbarContextMenu.updateExtensionsButtonContextMenu(event.target);
+-          ToolbarContextMenu.updateExtension(event.target);
+-
+-          // The following methods must be called last after updating the menu items above,
+-          // as they may change which items are visible.
+-          ToolbarContextMenu.updateCustomizationItemsVisibility(event.target);
+-          ToolbarContextMenu.hideLeadingSeparatorIfNeeded(event.target);
+-          break;
+         case "pageActionContextMenu":
+           BrowserPageActions.onContextMenuShowing(event, event.target);
+           break;
+@@ -304,10 +167,6 @@ document.addEventListener(
+         case "unified-extensions-context-menu":
+           gUnifiedExtensions.updateContextMenu(event.target, event);
+           break;
+-        case "customizationPanelItemContextMenu":
+-          gCustomizeMode.onPanelContextMenuShowing(event);
+-          ToolbarContextMenu.updateExtension(event.target);
+-          break;
+         case "bhTooltip":
+           BookmarksEventHandler.fillInBHTooltip(event.target, event);
+           break;
+diff --git a/browser/base/content/navigator-toolbox.inc.xhtml b/browser/base/content/navigator-toolbox.inc.xhtml
+index d1fd8f1e76..69086dca8d 100644
+--- a/browser/base/content/navigator-toolbox.inc.xhtml
++++ b/browser/base/content/navigator-toolbox.inc.xhtml
+@@ -10,8 +10,7 @@
+            class="browser-toolbar chromeclass-menubar browser-titlebar"
+            customizable="true"
+            mode="icons"
+-           autohide="true"
+-           context="toolbar-context-menu">
++           autohide="true">
+     <toolbaritem id="menubar-items" align="center">
+ # The entire main menubar is placed into browser-menubar.inc.xhtml, so that it
+ # can be shared with other top level windows in macWindow.inc.xhtml.
+@@ -28,7 +27,6 @@
+            customizationtarget="TabsToolbar-customization-target"
+            mode="icons"
+            data-l10n-id="tabs-toolbar"
+-           context="toolbar-context-menu"
+            flex="1">
+ 
+     <hbox class="titlebar-spacer" type="pre-tabs"/>
+@@ -278,8 +276,7 @@
+            default-overflowpanel="widget-overflow"
+            addon-webext-overflowbutton="unified-extensions-button"
+            addon-webext-overflowtarget="overflowed-extensions-list"
+-           unifiedextensionsbuttonshown="true"
+-           context="toolbar-context-menu">
++           unifiedextensionsbuttonshown="true">
+ 
+     <toolbartabstop/>
+ 
+@@ -329,7 +326,6 @@
+   <toolbar id="PersonalToolbar"
+            mode="icons"
+            class="browser-toolbar chromeclass-directories"
+-           context="toolbar-context-menu"
+            data-l10n-id="bookmarks-toolbar"
+            data-l10n-attrs="toolbarname"
+            customizable="true">
+diff --git a/browser/base/content/test/about/browser_aboutNewTab_bookmarksToolbar.js b/browser/base/content/test/about/browser_aboutNewTab_bookmarksToolbar.js
+index 51e908e28b..c5fd0a660a 100644
+--- a/browser/base/content/test/about/browser_aboutNewTab_bookmarksToolbar.js
++++ b/browser/base/content/test/about/browser_aboutNewTab_bookmarksToolbar.js
+@@ -114,135 +114,6 @@ add_task(async function bookmarks_toolbar_shown_on_newtab() {
+   AboutNewTab.newTabURL = oldNewTab;
+ });
+ 
+-add_task(async function bookmarks_toolbar_open_persisted() {
+-  let newtab = await BrowserTestUtils.openNewForegroundTab({
+-    gBrowser,
+-    opening: "about:newtab",
+-    waitForLoad: false,
+-  });
+-  let example = await BrowserTestUtils.openNewForegroundTab({
+-    gBrowser,
+-    opening: "https://example.com",
+-  });
+-  let isToolbarPersistedOpen = () =>
+-    Services.prefs.getCharPref("browser.toolbars.bookmarks.visibility") ==
+-    "always";
+-
+-  ok(!isBookmarksToolbarVisible(), "Toolbar is hidden");
+-  await BrowserTestUtils.switchTab(gBrowser, newtab);
+-  await waitForBookmarksToolbarVisibility({ visible: true });
+-  ok(isBookmarksToolbarVisible(), "Toolbar is visible");
+-  await BrowserTestUtils.switchTab(gBrowser, example);
+-  await waitForBookmarksToolbarVisibility({ visible: false });
+-  ok(!isBookmarksToolbarVisible(), "Toolbar is hidden");
+-  ok(!isToolbarPersistedOpen(), "Toolbar is not persisted open");
+-
+-  let contextMenu = document.querySelector("#toolbar-context-menu");
+-  let popupShown = BrowserTestUtils.waitForEvent(contextMenu, "popupshown");
+-  let menuButton = document.getElementById("PanelUI-menu-button");
+-  EventUtils.synthesizeMouseAtCenter(
+-    menuButton,
+-    { type: "contextmenu" },
+-    window
+-  );
+-  await popupShown;
+-  let bookmarksToolbarMenu = document.querySelector("#toggle_PersonalToolbar");
+-  let subMenu = bookmarksToolbarMenu.querySelector("menupopup");
+-  popupShown = BrowserTestUtils.waitForEvent(subMenu, "popupshown");
+-  bookmarksToolbarMenu.openMenu(true);
+-  await popupShown;
+-  let alwaysMenuItem = document.querySelector(
+-    'menuitem[data-visibility-enum="always"]'
+-  );
+-  let neverMenuItem = document.querySelector(
+-    'menuitem[data-visibility-enum="never"]'
+-  );
+-  let newTabMenuItem = document.querySelector(
+-    'menuitem[data-visibility-enum="newtab"]'
+-  );
+-  ok(!alwaysMenuItem.hasAttribute("checked"), "Menuitem isn't checked");
+-  ok(!neverMenuItem.hasAttribute("checked"), "Menuitem isn't checked");
+-  ok(newTabMenuItem.hasAttribute("checked"), "Menuitem is checked");
+-
+-  subMenu.activateItem(alwaysMenuItem);
+-
+-  await waitForBookmarksToolbarVisibility({ visible: true });
+-  popupShown = BrowserTestUtils.waitForEvent(contextMenu, "popupshown");
+-  EventUtils.synthesizeMouseAtCenter(
+-    menuButton,
+-    { type: "contextmenu" },
+-    window
+-  );
+-  await popupShown;
+-  bookmarksToolbarMenu = document.querySelector("#toggle_PersonalToolbar");
+-  subMenu = bookmarksToolbarMenu.querySelector("menupopup");
+-  popupShown = BrowserTestUtils.waitForEvent(subMenu, "popupshown");
+-  bookmarksToolbarMenu.openMenu(true);
+-  await popupShown;
+-  alwaysMenuItem = document.querySelector(
+-    'menuitem[data-visibility-enum="always"]'
+-  );
+-  neverMenuItem = document.querySelector(
+-    'menuitem[data-visibility-enum="never"]'
+-  );
+-  newTabMenuItem = document.querySelector(
+-    'menuitem[data-visibility-enum="newtab"]'
+-  );
+-  ok(alwaysMenuItem.hasAttribute("checked"), "Menuitem is checked");
+-  ok(!neverMenuItem.hasAttribute("checked"), "Menuitem isn't checked");
+-  ok(!newTabMenuItem.hasAttribute("checked"), "Menuitem isn't checked");
+-  contextMenu.hidePopup();
+-  ok(isBookmarksToolbarVisible(), "Toolbar is visible");
+-  ok(isToolbarPersistedOpen(), "Toolbar is persisted open");
+-  await BrowserTestUtils.switchTab(gBrowser, newtab);
+-  ok(isBookmarksToolbarVisible(), "Toolbar is visible");
+-  await BrowserTestUtils.switchTab(gBrowser, example);
+-  ok(isBookmarksToolbarVisible(), "Toolbar is visible");
+-
+-  popupShown = BrowserTestUtils.waitForEvent(contextMenu, "popupshown");
+-  EventUtils.synthesizeMouseAtCenter(
+-    menuButton,
+-    { type: "contextmenu" },
+-    window
+-  );
+-  await popupShown;
+-  bookmarksToolbarMenu = document.querySelector("#toggle_PersonalToolbar");
+-  subMenu = bookmarksToolbarMenu.querySelector("menupopup");
+-  popupShown = BrowserTestUtils.waitForEvent(subMenu, "popupshown");
+-  bookmarksToolbarMenu.openMenu(true);
+-  await popupShown;
+-  alwaysMenuItem = document.querySelector(
+-    'menuitem[data-visibility-enum="always"]'
+-  );
+-  neverMenuItem = document.querySelector(
+-    'menuitem[data-visibility-enum="never"]'
+-  );
+-  newTabMenuItem = document.querySelector(
+-    'menuitem[data-visibility-enum="newtab"]'
+-  );
+-  ok(alwaysMenuItem.hasAttribute("checked"), "Menuitem is checked");
+-  ok(!neverMenuItem.hasAttribute("checked"), "Menuitem isn't checked");
+-  ok(!newTabMenuItem.hasAttribute("checked"), "Menuitem isn't checked");
+-  subMenu.activateItem(newTabMenuItem);
+-  await waitForBookmarksToolbarVisibility({
+-    visible: false,
+-    message: "Toolbar is hidden",
+-  });
+-  await BrowserTestUtils.switchTab(gBrowser, newtab);
+-  await waitForBookmarksToolbarVisibility({
+-    visible: true,
+-    message: "Toolbar is visible",
+-  });
+-  await BrowserTestUtils.switchTab(gBrowser, example);
+-  await waitForBookmarksToolbarVisibility({
+-    visible: false,
+-    message: "Toolbar is hidden",
+-  });
+-
+-  await BrowserTestUtils.removeTab(newtab);
+-  await BrowserTestUtils.removeTab(example);
+-});
+-
+ add_task(async function test_with_newtabpage_disabled() {
+   await SpecialPowers.pushPrefEnv({
+     set: [["browser.newtabpage.enabled", true]],
+diff --git a/browser/base/content/test/contextMenu/browser_contextmenu_touch.js b/browser/base/content/test/contextMenu/browser_contextmenu_touch.js
+index 3633d25ae3..2e2326a02a 100644
+--- a/browser/base/content/test/contextMenu/browser_contextmenu_touch.js
++++ b/browser/base/content/test/contextMenu/browser_contextmenu_touch.js
+@@ -78,13 +78,6 @@ add_task(async function test_back_forward_button_contextmenu_touch() {
+   );
+ });
+ 
+-// Test the toolbar context menu.
+-add_task(async function test_toolbar_contextmenu_touch() {
+-  let toolbarContextMenu = document.getElementById("toolbar-context-menu");
+-  let target = document.getElementById("PanelUI-menu-button");
+-  await openAndCheckContextMenu(toolbarContextMenu, target);
+-});
+-
+ // Test the urlbar input context menu.
+ add_task(async function test_urlbar_contextmenu_touch() {
+   let urlbar = document.getElementById("urlbar");
+diff --git a/browser/base/content/test/keyboard/browser_bookmarks_shortcut.js b/browser/base/content/test/keyboard/browser_bookmarks_shortcut.js
+index 474565f3cf..64bf7b0ba3 100644
+--- a/browser/base/content/test/keyboard/browser_bookmarks_shortcut.js
++++ b/browser/base/content/test/keyboard/browser_bookmarks_shortcut.js
+@@ -33,16 +33,12 @@ add_task(async function testBookmarksToolbarShortcut() {
+   await BrowserTestUtils.waitForAttributeRemoval("collapsed", toolbar);
+   ok(true, "bookmarks toolbar is visible");
+ 
+-  await testIsBookmarksMenuItemStateChecked("always");
+-
+   info("Toggle toolbar visibility off");
+   EventUtils.synthesizeKey("b", { shiftKey: true, accelKey: true });
+   toolbar = document.getElementById("PersonalToolbar");
+   await BrowserTestUtils.waitForAttribute("collapsed", toolbar, "");
+   ok(true, "bookmarks toolbar is not visible");
+ 
+-  await testIsBookmarksMenuItemStateChecked("never");
+-
+   await BrowserTestUtils.removeTab(blankTab);
+ });
+ 
+@@ -68,43 +64,6 @@ add_task(async function testNewBookmarksLibraryShortcut() {
+   await BrowserTestUtils.removeTab(blankTab);
+ });
+ 
+-/**
+- * Tests whether or not the bookmarks' menuitem state is checked.
+- */
+-async function testIsBookmarksMenuItemStateChecked(expected) {
+-  info("Test that the toolbar menuitem state is correct.");
+-  let contextMenu = document.getElementById("toolbar-context-menu");
+-  let target = document.getElementById("PanelUI-menu-button");
+-
+-  await openContextMenu(contextMenu, target);
+-
+-  let menuitems = ["always", "never", "newtab"].map(e =>
+-    document.querySelector(`menuitem[data-visibility-enum="${e}"]`)
+-  );
+-
+-  let checkedItem = menuitems.filter(m => m.hasAttribute("checked"));
+-  is(checkedItem.length, 1, "should have only one menuitem checked");
+-  is(
+-    checkedItem[0].dataset.visibilityEnum,
+-    expected,
+-    `checked menuitem should be ${expected}`
+-  );
+-
+-  for (let menuitem of menuitems) {
+-    if (menuitem.dataset.visibilityEnum == expected) {
+-      ok(!menuitem.hasAttribute("key"), "dont show shortcut on current state");
+-    } else {
+-      is(
+-        menuitem.hasAttribute("key"),
+-        menuitem.dataset.visibilityEnum != "newtab",
+-        "shortcut is on the menuitem opposite of the current state excluding newtab"
+-      );
+-    }
+-  }
+-
+-  await closeContextMenu(contextMenu);
+-}
+-
+ /**
+  * Returns a promise for opening the bookmarks library.
+  */
+@@ -119,27 +78,3 @@ async function promiseOpenBookmarksLibrary() {
+     return true;
+   });
+ }
+-
+-/**
+- * Helper for opening the context menu.
+- */
+-async function openContextMenu(contextMenu, target) {
+-  info("Opening context menu.");
+-  EventUtils.synthesizeMouseAtCenter(target, {
+-    type: "contextmenu",
+-  });
+-  await BrowserTestUtils.waitForPopupEvent(contextMenu, "shown");
+-  let bookmarksToolbarMenu = document.querySelector("#toggle_PersonalToolbar");
+-  let subMenu = bookmarksToolbarMenu.querySelector("menupopup");
+-  bookmarksToolbarMenu.openMenu(true);
+-  await BrowserTestUtils.waitForPopupEvent(subMenu, "shown");
+-}
+-
+-/**
+- * Helper for closing the context menu.
+- */
+-async function closeContextMenu(contextMenu) {
+-  info("Closing context menu.");
+-  contextMenu.hidePopup();
+-  await BrowserTestUtils.waitForPopupEvent(contextMenu, "hidden");
+-}
+diff --git a/browser/components/customizableui/CustomizableUI.sys.mjs b/browser/components/customizableui/CustomizableUI.sys.mjs
+index e1f2f3eba2..bfca5a12eb 100644
+--- a/browser/components/customizableui/CustomizableUI.sys.mjs
++++ b/browser/components/customizableui/CustomizableUI.sys.mjs
+@@ -1357,8 +1357,6 @@ var CustomizableUIInternal = {
+           continue;
+         }
+ 
+-        this.ensureButtonContextMenu(node, aAreaNode);
+-
+         // This needs updating in case we're resetting / undoing a reset.
+         if (widget) {
+           widget.currentArea = aAreaId;
+@@ -1466,51 +1464,6 @@ var CustomizableUIInternal = {
+     }
+   },
+ 
+-  /**
+-   * Given a customizable widget node, attempts to assign it the correct
+-   * context / contextmenu attributes for the current placement of that
+-   * widget.
+-   *
+-   * @param {Element} aNode
+-   *   The node to set the context / contextmenu attributes for.
+-   * @param {Element} aAreaNode
+-   *   The node representing the area that aNode is currently placed within.
+-   * @param {boolean} forcePanel
+-   *   True if we should force the panel context menu, regardless of the
+-   *   current placement. This is mainly useful for the overflow panel, where
+-   *   the placement may be the overflowable toolbar, but visually the widget
+-   *   is within the overflowable toolbar panel.
+-   */
+-  ensureButtonContextMenu(aNode, aAreaNode, forcePanel) {
+-    const kPanelItemContextMenu = "customizationPanelItemContextMenu";
+-
+-    let currentContextMenu =
+-      aNode.getAttribute("context") || aNode.getAttribute("contextmenu");
+-    let contextMenuForPlace;
+-
+-    if (
+-      CustomizableUI.isWebExtensionWidget(aNode.id) &&
+-      (aAreaNode?.id == CustomizableUI.AREA_ADDONS ||
+-        aNode.getAttribute("overflowedItem") == "true")
+-    ) {
+-      contextMenuForPlace = null;
+-    } else {
+-      contextMenuForPlace =
+-        forcePanel || "panel" == CustomizableUI.getPlaceForItem(aAreaNode)
+-          ? kPanelItemContextMenu
+-          : null;
+-    }
+-    if (contextMenuForPlace && !currentContextMenu) {
+-      aNode.setAttribute("context", contextMenuForPlace);
+-    } else if (
+-      currentContextMenu == kPanelItemContextMenu &&
+-      contextMenuForPlace != kPanelItemContextMenu
+-    ) {
+-      aNode.removeAttribute("context");
+-      aNode.removeAttribute("contextmenu");
+-    }
+-  },
+-
+   /**
+    * Returns the ID of the provider for a given widget. This is one of the
+    * CustomizableUI.PROVIDER_* constants.
+@@ -1617,16 +1570,6 @@ var CustomizableUIInternal = {
+     this.buildArea(aAreaId, placements, aNode);
+     this.notifyListeners("onAreaNodeRegistered", aAreaId, aNode);
+ 
+-    for (let child of aNode.children) {
+-      if (child.localName != "toolbarbutton") {
+-        if (child.localName == "toolbaritem") {
+-          this.ensureButtonContextMenu(child, aNode, true);
+-        }
+-        continue;
+-      }
+-      this.ensureButtonContextMenu(child, aNode, true);
+-    }
+-
+     this.registerBuildArea(aAreaId, aNode);
+   },
+ 
+@@ -1634,7 +1577,7 @@ var CustomizableUIInternal = {
+    * @type {CustomizableUIOnWidgetAddedCallback}
+    */
+   onWidgetAdded(aWidgetId, aArea, _aPosition) {
+-    this.insertNode(aWidgetId, aArea, true);
++    this.insertNode(aWidgetId, aArea);
+ 
+     if (!gResetting) {
+       this._clearPreviousUIState();
+@@ -1692,8 +1635,6 @@ var CustomizableUIInternal = {
+         // We remove location attributes here to make sure they're gone too when a
+         // widget is removed from a toolbar to the palette. See bug 930950.
+         this.removeLocationAttributes(widgetNode);
+-        // We also need to remove the panel context menu if it's there:
+-        this.ensureButtonContextMenu(widgetNode);
+         if (gPalette.has(aWidgetId) || this.isSpecialWidget(aWidgetId)) {
+           container.removeChild(widgetNode);
+         } else {
+@@ -1958,10 +1899,8 @@ var CustomizableUIInternal = {
+    *   The ID of the area to insert the widget into across all windows.
+    *   This method is a no-op if aAreaId is not associated with a registered
+    *   area.
+-   * @param {boolean} isNew
+-   *   True if the widget is being newly inserted as opposed to moved.
+    */
+-  insertNode(aWidgetId, aAreaId, isNew) {
++  insertNode(aWidgetId, aAreaId) {
+     let areaNodes = gBuildAreas.get(aAreaId);
+     if (!areaNodes) {
+       return;
+@@ -1980,7 +1919,7 @@ var CustomizableUIInternal = {
+     // Go through each of the nodes associated with this area and move the
+     // widget to the requested location.
+     for (let areaNode of areaNodes) {
+-      this.insertNodeInWindow(aWidgetId, areaNode, isNew);
++      this.insertNodeInWindow(aWidgetId, areaNode);
+     }
+   },
+ 
+@@ -1993,11 +1932,8 @@ var CustomizableUIInternal = {
+    *   The ID of the widget to insert into aAreaNode.
+    * @param {Element} aAreaNode
+    *   The customizable area node to insert aWidgetId into.
+-   * @param {boolean} isNew
+-   *   True if the widget is being inserted for the first time, instead of
+-   *   moved.
+    */
+-  insertNodeInWindow(aWidgetId, aAreaNode, isNew) {
++  insertNodeInWindow(aWidgetId, aAreaNode) {
+     let window = aAreaNode.documentGlobal;
+     let showInPrivateBrowsing = gPalette.has(aWidgetId)
+       ? gPalette.get(aWidgetId).showInPrivateBrowsing
+@@ -2026,10 +1962,6 @@ var CustomizableUIInternal = {
+     }
+ 
+     let areaId = aAreaNode.id;
+-    if (isNew) {
+-      this.ensureButtonContextMenu(widgetNode, aAreaNode);
+-    }
+-
+     let [insertionContainer, nextNode] = this.findInsertionPoints(
+       widgetNode,
+       aAreaNode
+@@ -4663,7 +4595,7 @@ var CustomizableUIInternal = {
+       return true;
+     }
+ 
+-    this.insertNodeInWindow(aWidgetId, container[0], true);
++    this.insertNodeInWindow(aWidgetId, container[0]);
+     return true;
+   },
+ 
+@@ -7715,11 +7647,6 @@ class OverflowableToolbar {
+         }
+ 
+         child.setAttribute("overflowedItem", true);
+-        CustomizableUIInternal.ensureButtonContextMenu(
+-          child,
+-          this.#toolbar,
+-          true
+-        );
+         CustomizableUIInternal.notifyListeners(
+           "onWidgetOverflow",
+           child,
+@@ -7929,7 +7856,6 @@ class OverflowableToolbar {
+       }
+       child.removeAttribute("cui-anchorid");
+       child.removeAttribute("overflowedItem");
+-      CustomizableUIInternal.ensureButtonContextMenu(child, this.#target);
+       CustomizableUIInternal.notifyListeners(
+         "onWidgetUnderflow",
+         child,
+@@ -8200,7 +8126,6 @@ class OverflowableToolbar {
+         this.#overflowedInfo.set(aNode.id, minSize);
+         aNode.setAttribute("cui-anchorid", this.#defaultListButton.id);
+         aNode.setAttribute("overflowedItem", true);
+-        CustomizableUIInternal.ensureButtonContextMenu(aNode, aContainer, true);
+         CustomizableUIInternal.notifyListeners(
+           "onWidgetOverflow",
+           aNode,
+@@ -8213,7 +8138,6 @@ class OverflowableToolbar {
+       this.#overflowedInfo.delete(aNode.id);
+       aNode.removeAttribute("cui-anchorid");
+       aNode.removeAttribute("overflowedItem");
+-      CustomizableUIInternal.ensureButtonContextMenu(aNode, aContainer);
+       CustomizableUIInternal.notifyListeners(
+         "onWidgetUnderflow",
+         aNode,
+diff --git a/browser/components/customizableui/content/panelUI.inc.xhtml b/browser/components/customizableui/content/panelUI.inc.xhtml
+index 98f5a7cf03..88e08e7a09 100644
+--- a/browser/components/customizableui/content/panelUI.inc.xhtml
++++ b/browser/components/customizableui/content/panelUI.inc.xhtml
+@@ -10,8 +10,7 @@
+        position="bottomright topright"
+        hidden="true">
+   <panelmultiview mainViewId="widget-overflow-mainView">
+-    <panelview id="widget-overflow-mainView"
+-               context="toolbar-context-menu">
++    <panelview id="widget-overflow-mainView">
+       <vbox class="panel-subview-body">
+         <vbox id="widget-overflow-list" class="widget-overflow-list"
+               overflowfortoolbar="nav-bar"/>
+@@ -20,40 +19,6 @@
+       </vbox>
+     </panelview>
+   </panelmultiview>
+-  <!-- This menu is here because not having it in the menu in which it's used flickers
+-       when hover styles overlap. See https://bugzilla.mozilla.org/show_bug.cgi?id=1378427 .
+-       -->
+-  <menupopup id="customizationPanelItemContextMenu">
+-    <menuitem id="customizationPanelItemContextMenuManageExtension"
+-              data-lazy-l10n-id="toolbar-context-menu-manage-extension"
+-              contexttype="toolbaritem"
+-              class="customize-context-manageExtension"/>
+-    <menuitem id="customizationPanelItemContextMenuRemoveExtension"
+-              data-lazy-l10n-id="toolbar-context-menu-remove-extension"
+-              contexttype="toolbaritem"
+-              class="customize-context-removeExtension"/>
+-    <menuitem id="customizationPanelItemContextMenuReportExtension"
+-              data-lazy-l10n-id="toolbar-context-menu-report-extension"
+-              contexttype="toolbaritem"
+-              class="customize-context-reportExtension"/>
+-    <menuseparator/>
+-    <menuitem id="customizationPanelItemContextMenuPin"
+-              data-lazy-l10n-id="toolbar-context-menu-pin-to-overflow-menu"
+-              closemenu="single"
+-              class="customize-context-moveToPanel"/>
+-    <menuitem id="customizationPanelItemContextMenuUnpin"
+-              closemenu="single"
+-              class="customize-context-moveToToolbar"
+-              data-l10n-id="customize-menu-unpin-from-overflowmenu"/>
+-    <menuitem id="customizationPanelItemContextMenuRemove"
+-              closemenu="single"
+-              class="customize-context-removeFromPanel"
+-              data-lazy-l10n-id="toolbar-context-menu-remove-from-toolbar"/>
+-    <menuseparator/>
+-    <menuitem command="cmd_CustomizeToolbars"
+-              class="viewCustomizeToolbar"
+-              data-lazy-l10n-id="toolbar-context-menu-view-customize-toolbar"/>
+-  </menupopup>
+ </panel>
+ 
+ <html:template id="unified-extensions-panel-template">
+diff --git a/browser/components/customizableui/docs/index.rst b/browser/components/customizableui/docs/index.rst
+index ccf8c0fd6a..f185a90212 100644
+--- a/browser/components/customizableui/docs/index.rst
++++ b/browser/components/customizableui/docs/index.rst
+@@ -14,4 +14,3 @@ doing this resides in ``CustomizableUI``.
+    customizableui
+    overflowable-toolbar
+    panelmultiview
+-   toolbar-context-menu
+diff --git a/browser/components/customizableui/moz.build b/browser/components/customizableui/moz.build
+index 7906ee5a18..f6b777b836 100644
+--- a/browser/components/customizableui/moz.build
++++ b/browser/components/customizableui/moz.build
+@@ -17,7 +17,6 @@ TESTING_JS_MODULES += [
+ MOZ_SRC_FILES += [
+     "CustomizableUI.sys.mjs",
+     "PanelMultiView.sys.mjs",
+-    "ToolbarContextMenu.sys.mjs",
+ ]
+ 
+ SPHINX_TREES["docs"] = "docs"
+diff --git a/browser/components/customizableui/test/browser.toml b/browser/components/customizableui/test/browser.toml
+index 93b7cad886..7af31fb166 100644
+--- a/browser/components/customizableui/test/browser.toml
++++ b/browser/components/customizableui/test/browser.toml
+@@ -63,9 +63,6 @@ skip-if = [
+   "os == 'mac' && os_version == '15.30' && arch == 'aarch64'", # Bug 1961559
+ ]
+ 
+-["browser_884402_customize_from_overflow.js"]
+-tags = "overflowable-toolbar"
+-
+ ["browser_885052_customize_mode_observers_disabed.js"]
+ tags = "fullscreen"
+ skip-if = [
+@@ -284,11 +281,6 @@ support-files = ["file_embedded_document.html"]
+ 
+ ["browser_currentset_post_reset.js"]
+ 
+-["browser_customization_context_menus.js"]
+-skip-if = [
+-  "os == 'win' && standalone", # Bug 2028648
+-]
+-
+ ["browser_customizemode_contextmenu_menubuttonstate.js"]
+ 
+ ["browser_customizemode_lwthemes.js"]
+@@ -324,11 +316,6 @@ https_first_disabled = true
+ 
+ ["browser_insert_before_moved_node.js"]
+ 
+-["browser_menubar_visibility.js"]
+-run-if = [
+-  "os != 'mac'", # no toggle-able menubar on macOS.
+-]
+-
+ ["browser_newtab_button_customizemode.js"]
+ 
+ ["browser_open_from_popup.js"]
+@@ -439,11 +426,6 @@ fail-if = [
+ 
+ ["browser_vertical_tabs_customize_navbar.js"]
+ 
+-["browser_widget_animation.js"]
+-skip-if = [
+-  "os == 'mac' && os_version == '15.30' && arch == 'aarch64' && opt", # Bug 1961548
+-]
+-
+ ["browser_widget_recreate_events.js"]
+ skip-if = [
+   "os == 'mac' && os_version == '15.30' && arch == 'aarch64' && opt", # Bug 1961546
+diff --git a/browser/components/downloads/test/browser/browser_downloads_autohide.js b/browser/components/downloads/test/browser/browser_downloads_autohide.js
+index 0c70f120e9..81d16264f0 100644
+--- a/browser/components/downloads/test/browser/browser_downloads_autohide.js
++++ b/browser/components/downloads/test/browser/browser_downloads_autohide.js
+@@ -419,71 +419,6 @@ add_task(async function checkStateWhenHiddenInPalette() {
+   CustomizableUI.reset();
+ });
+ 
+-add_task(async function checkContextMenu() {
+-  let contextMenu = document.getElementById("toolbar-context-menu");
+-  let checkbox = document.getElementById(
+-    "toolbar-context-autohide-downloads-button"
+-  );
+-  let button = document.getElementById("downloads-button");
+-
+-  is(
+-    Services.prefs.getBoolPref(kDownloadAutoHidePref),
+-    true,
+-    "Pref should be causing us to autohide"
+-  );
+-  is(
+-    DownloadsIndicatorView.hasDownloads,
+-    false,
+-    "Should be no downloads when starting the test"
+-  );
+-  is(button.hidden, true, "Downloads button is hidden");
+-
+-  info("Simulate a download to show the downloads button.");
+-  DownloadsIndicatorView.hasDownloads = true;
+-  is(button.hidden, false, "Downloads button is visible");
+-
+-  info("Check context menu");
+-  await openContextMenu(button);
+-  is(checkbox.hidden, false, "Auto-hide checkbox is visible");
+-  ok(checkbox.hasAttribute("checked"), "Auto-hide is enabled");
+-
+-  info("Disable auto-hide via context menu");
+-  clickCheckbox(checkbox);
+-  is(
+-    Services.prefs.getBoolPref(kDownloadAutoHidePref),
+-    false,
+-    "Pref has been set to false"
+-  );
+-
+-  info("Clear downloads");
+-  DownloadsIndicatorView.hasDownloads = false;
+-  is(button.hidden, false, "Downloads button is still visible");
+-
+-  info("Check context menu");
+-  await openContextMenu(button);
+-  is(checkbox.hidden, false, "Auto-hide checkbox is visible");
+-  is(checkbox.hasAttribute("checked"), false, "Auto-hide is disabled");
+-
+-  info("Enable auto-hide via context menu");
+-  clickCheckbox(checkbox);
+-  is(button.hidden, true, "Downloads button is hidden");
+-  is(
+-    Services.prefs.getBoolPref(kDownloadAutoHidePref),
+-    true,
+-    "Pref has been set to true"
+-  );
+-
+-  info("Check context menu in another button");
+-  await openContextMenu(document.getElementById("reload-button"));
+-  is(checkbox.hidden, true, "Auto-hide checkbox is hidden");
+-  contextMenu.hidePopup();
+-
+-  info("Open popup directly");
+-  contextMenu.openPopup();
+-  is(checkbox.hidden, true, "Auto-hide checkbox is hidden");
+-  contextMenu.hidePopup();
+-});
+-
+ function promiseCustomizeStart(aWindow = window) {
+   return new Promise(resolve => {
+     aWindow.gNavToolbox.addEventListener("customizationready", resolve, {
+@@ -501,15 +436,3 @@ function promiseCustomizeEnd(aWindow = window) {
+     aWindow.gCustomizeMode.exit();
+   });
+ }
+-
+-function clickCheckbox(checkbox) {
+-  // Clicking a checkbox toggles its checkedness first.
+-  if (checkbox.hasAttribute("checked")) {
+-    checkbox.removeAttribute("checked");
+-  } else {
+-    checkbox.setAttribute("checked", "true");
+-  }
+-  // Then it runs the command and closes the popup.
+-  checkbox.doCommand();
+-  checkbox.parentElement.hidePopup();
+-}
+diff --git a/browser/components/extensions/parent/ext-browserAction.js b/browser/components/extensions/parent/ext-browserAction.js
+index 03e1198564..0446654a20 100644
+--- a/browser/components/extensions/parent/ext-browserAction.js
++++ b/browser/components/extensions/parent/ext-browserAction.js
+@@ -311,18 +311,9 @@ this.browserAction = class extends ExtensionAPIPersistent {
+         view.setAttribute("disallowSubView", true);
+ 
+         document.getElementById("appMenu-viewCache").appendChild(view);
+-
+-        if (
+-          this.extension.hasPermission("menus") ||
+-          this.extension.hasPermission("contextMenus")
+-        ) {
+-          document.addEventListener("popupshowing", this);
+-        }
+       },
+ 
+       onDestroyed: document => {
+-        document.removeEventListener("popupshowing", this);
+-
+         let view = document.getElementById(this.viewId);
+         if (view) {
+           this.clearPopup();
+@@ -699,21 +690,6 @@ this.browserAction = class extends ExtensionAPIPersistent {
+         break;
+       }
+ 
+-      case "popupshowing": {
+-        const menu = event.target;
+-        const trigger = menu.triggerNode;
+-        const node = window.document.getElementById(this.id);
+-        const contexts = [
+-          "toolbar-context-menu",
+-          "customizationPanelItemContextMenu",
+-        ];
+-
+-        if (contexts.includes(menu.id) && node && node.contains(trigger)) {
+-          this.updateContextMenu(menu);
+-        }
+-        break;
+-      }
+-
+       case "auxclick": {
+         if (event.button !== 1) {
+           return;
+diff --git a/browser/components/extensions/test/browser/browser-action.toml b/browser/components/extensions/test/browser/browser-action.toml
+index 8973b989f8..3e303025b3 100644
+--- a/browser/components/extensions/test/browser/browser-action.toml
++++ b/browser/components/extensions/test/browser/browser-action.toml
+@@ -33,9 +33,6 @@ support-files = [
+ ["browser_ext_browserAction_context.js"]
+ https_first_disabled = true
+ 
+-["browser_ext_browserAction_contextMenu.js"]
+-support-files = ["head_unified_extensions.js"]
+-
+ ["browser_ext_browserAction_disabled.js"]
+ 
+ ["browser_ext_browserAction_experiment.js"]
+diff --git a/browser/components/extensions/test/browser/browser-menus.toml b/browser/components/extensions/test/browser/browser-menus.toml
+index 3c39e17565..9df902b7aa 100644
+--- a/browser/components/extensions/test/browser/browser-menus.toml
++++ b/browser/components/extensions/test/browser/browser-menus.toml
+@@ -80,8 +80,6 @@ https_first_disabled = true
+ 
+ ["browser_ext_menus_replace_menu_permissions.js"]
+ 
+-["browser_ext_menus_startup_restored.js"]
+-
+ ["browser_ext_menus_targetElement.js"]
+ 
+ ["browser_ext_menus_targetElement_extension.js"]
+diff --git a/browser/components/extensions/test/browser/browser-unified-extensions.toml b/browser/components/extensions/test/browser/browser-unified-extensions.toml
+index 520092d32d..6fc8cdfd41 100644
+--- a/browser/components/extensions/test/browser/browser-unified-extensions.toml
++++ b/browser/components/extensions/test/browser/browser-unified-extensions.toml
+@@ -13,12 +13,8 @@ support-files = [
+   "head_unified_extensions.js",
+ ]
+ 
+-["browser_ext_originControls.js"]
+-
+ ["browser_ext_originControls_internals.js"]
+ 
+-["browser_ext_originControls_multiple_windows.js"]
+-
+ ["browser_unified_extensions.js"]
+ 
+ ["browser_unified_extensions_accessibility.js"]
+diff --git a/browser/components/extensions/test/browser/browser_ext_menus.js b/browser/components/extensions/test/browser/browser_ext_menus.js
+index e69a0a7e11..0f2b6487af 100644
+--- a/browser/components/extensions/test/browser/browser_ext_menus.js
++++ b/browser/components/extensions/test/browser/browser_ext_menus.js
+@@ -62,98 +62,6 @@ add_task(async function test_permissions() {
+   await second.unload();
+ });
+ 
+-add_task(async function test_actionContextMenus() {
+-  const manifest = {
+-    page_action: {},
+-    browser_action: {
+-      default_area: "navbar",
+-    },
+-    permissions: ["menus"],
+-  };
+-
+-  async function background() {
+-    const contexts = ["page_action", "browser_action"];
+-
+-    const parentId = browser.menus.create({ contexts, title: "parent" });
+-    browser.menus.create({ parentId, title: "click A" });
+-    browser.menus.create({ parentId, title: "click B" });
+-
+-    for (let i = 1; i < 9; i++) {
+-      browser.menus.create({ contexts, id: `${i}`, title: `click ${i}` });
+-    }
+-
+-    browser.menus.onClicked.addListener((info, tab) => {
+-      browser.test.sendMessage("click", { info, tab });
+-    });
+-
+-    const [tab] = await browser.tabs.query({ active: true });
+-    await browser.pageAction.show(tab.id);
+-    browser.test.sendMessage("ready", tab.id);
+-  }
+-
+-  const extension = ExtensionTestUtils.loadExtension({ manifest, background });
+-  const tab = await BrowserTestUtils.openNewForegroundTab(
+-    gBrowser,
+-    "http://example.com/"
+-  );
+-
+-  await extension.startup();
+-  const tabId = await extension.awaitMessage("ready");
+-
+-  for (const kind of ["page", "browser"]) {
+-    const menu = await openActionContextMenu(extension, kind);
+-    const [submenu, second, , , , last, separator] = menu.children;
+-
+-    is(submenu.tagName, "menu", "Correct submenu type");
+-    is(submenu.label, "parent", "Correct submenu title");
+-
+-    const popup = await openSubmenu(submenu);
+-    is(popup, submenu.menupopup, "Correct submenu opened");
+-    is(popup.children.length, 2, "Correct number of submenu items");
+-
+-    let idPrefix = `${makeWidgetId(extension.id)}-menuitem-_`;
+-
+-    is(second.tagName, "menuitem", "Second menu item type is correct");
+-    is(second.label, "click 1", "Second menu item title is correct");
+-    is(second.id, `${idPrefix}1`, "Second menu item id is correct");
+-
+-    is(last.tagName, "menu", "Last menu item type is correct");
+-    is(last.label, "Generated extension", "Last menu item title is correct");
+-    is(
+-      last.getAttribute("ext-type"),
+-      "top-level-menu",
+-      "Last menu ext-type is correct"
+-    );
+-    is(separator.tagName, "menuseparator", "Separator after last menu item");
+-
+-    // Verify that menu items exceeding ACTION_MENU_TOP_LEVEL_LIMIT are moved into a submenu.
+-    let overflowPopup = await openSubmenu(last);
+-    is(
+-      overflowPopup.children.length,
+-      4,
+-      "Excess items should be moved into a submenu"
+-    );
+-    is(
+-      overflowPopup.firstElementChild.id,
+-      `${idPrefix}5`,
+-      "First submenu item ID is correct"
+-    );
+-    is(
+-      overflowPopup.lastElementChild.id,
+-      `${idPrefix}8`,
+-      "Last submenu item ID is correct"
+-    );
+-
+-    await closeActionContextMenu(overflowPopup.firstElementChild, kind);
+-    const { info, tab } = await extension.awaitMessage("click");
+-    is(info.pageUrl, "http://example.com/", "Click info pageUrl is correct");
+-    is(tab.id, tabId, "Click event tab ID is correct");
+-  }
+-
+-  BrowserTestUtils.removeTab(tab);
+-  await extension.unload();
+-});
+-
+ add_task(async function test_bookmarkContextMenu() {
+   info("Adding a bookmark to the bookmarks toolbar.");
+   let addedBookmark = await PlacesUtils.bookmarks.insert({
+diff --git a/browser/components/extensions/test/browser/browser_ext_menus_eventpage.js b/browser/components/extensions/test/browser/browser_ext_menus_eventpage.js
+index a1f6d8c81f..a7e2b2c2a6 100644
+--- a/browser/components/extensions/test/browser/browser_ext_menus_eventpage.js
++++ b/browser/components/extensions/test/browser/browser_ext_menus_eventpage.js
+@@ -56,95 +56,6 @@ add_task(async function test_menu_create_id() {
+   await waitForConsole;
+ });
+ 
+-add_task(async function test_menu_onclick() {
+-  async function background() {
+-    const contexts = ["browser_action"];
+-
+-    const parentId = browser.menus.create({
+-      contexts,
+-      title: "parent",
+-      id: "test-parent",
+-    });
+-    browser.menus.create({ parentId, title: "click A", id: "test-click" });
+-
+-    browser.menus.onClicked.addListener((info, tab) => {
+-      browser.test.sendMessage("click", { info, tab });
+-    });
+-    browser.runtime.onSuspend.addListener(() => {
+-      browser.test.sendMessage("suspended-test_menu_onclick");
+-    });
+-  }
+-
+-  const extension = getExtension(background);
+-
+-  await extension.startup();
+-  await extension.terminateBackground(); // Simulated suspend on idle.
+-  await extension.awaitMessage("suspended-test_menu_onclick");
+-
+-  // The background is now suspended, test that a menu click starts it.
+-  const kind = "browser";
+-
+-  const menu = await openActionContextMenu(extension, kind);
+-  const [submenu] = menu.children;
+-  const popup = await openSubmenu(submenu);
+-
+-  await closeActionContextMenu(popup.firstElementChild, kind);
+-  const clicked = await extension.awaitMessage("click");
+-  is(clicked.info.pageUrl, "about:blank", "Click info pageUrl is correct");
+-  Assert.greater(clicked.tab.id, -1, "Click event tab ID is correct");
+-
+-  await extension.unload();
+-});
+-
+-add_task(async function test_menu_onshown() {
+-  async function background() {
+-    const contexts = ["browser_action"];
+-
+-    const parentId = browser.menus.create({
+-      contexts,
+-      title: "parent",
+-      id: "test-parent",
+-    });
+-    browser.menus.create({ parentId, title: "click A", id: "test-click" });
+-
+-    browser.menus.onClicked.addListener((info, tab) => {
+-      browser.test.sendMessage("click", { info, tab });
+-    });
+-    browser.menus.onShown.addListener((info, tab) => {
+-      browser.test.sendMessage("shown", { info, tab });
+-    });
+-    browser.menus.onHidden.addListener((info, tab) => {
+-      browser.test.sendMessage("hidden", { info, tab });
+-    });
+-    browser.runtime.onSuspend.addListener(() => {
+-      browser.test.sendMessage("suspended-test_menu_onshown");
+-    });
+-  }
+-
+-  const extension = getExtension(background);
+-
+-  await extension.startup();
+-  await extension.terminateBackground(); // Simulated suspend on idle.
+-  await extension.awaitMessage("suspended-test_menu_onshown");
+-
+-  // The background is now suspended, test that showing a menu starts it.
+-  const kind = "browser";
+-
+-  const menu = await openActionContextMenu(extension, kind);
+-  const [submenu] = menu.children;
+-  const popup = await openSubmenu(submenu);
+-  await extension.awaitMessage("shown");
+-
+-  await closeActionContextMenu(popup.firstElementChild, kind);
+-  await extension.awaitMessage("hidden");
+-  // The click still should work after the background was restarted.
+-  const clicked = await extension.awaitMessage("click");
+-  is(clicked.info.pageUrl, "about:blank", "Click info pageUrl is correct");
+-  Assert.greater(clicked.tab.id, -1, "Click event tab ID is correct");
+-
+-  await extension.unload();
+-});
+-
+ add_task(async function test_actions_context_menu() {
+   function background() {
+     browser.contextMenus.create({
+diff --git a/browser/components/extensions/test/browser/browser_ext_menus_events.js b/browser/components/extensions/test/browser/browser_ext_menus_events.js
+index 1ba8ee4bd3..2e2c5a33a8 100644
+--- a/browser/components/extensions/test/browser/browser_ext_menus_events.js
++++ b/browser/components/extensions/test/browser/browser_ext_menus_events.js
+@@ -202,38 +202,6 @@ async function testShowHideEvent({
+   await extension.unload();
+ }
+ 
+-// Make sure that we won't trigger onShown when extensions cannot add menus.
+-add_task(async function test_no_show_hide_for_unsupported_menu() {
+-  let extension = ExtensionTestUtils.loadExtension({
+-    background() {
+-      let events = [];
+-      browser.menus.onShown.addListener(data => events.push(data));
+-      browser.menus.onHidden.addListener(() => events.push("onHidden"));
+-      browser.test.onMessage.addListener(() => {
+-        browser.test.assertEq(
+-          "[]",
+-          JSON.stringify(events),
+-          "Should not have any events when the context is unsupported."
+-        );
+-        browser.test.notifyPass("done listening to menu events");
+-      });
+-    },
+-    manifest: {
+-      permissions: ["menus"],
+-    },
+-  });
+-
+-  await extension.startup();
+-  // Open and close a menu for which the extension cannot add menu items.
+-  await openChromeContextMenu("toolbar-context-menu", "#stop-reload-button");
+-  await closeChromeContextMenu("toolbar-context-menu");
+-
+-  extension.sendMessage("check menu events");
+-  await extension.awaitFinish("done listening to menu events");
+-
+-  await extension.unload();
+-});
+-
+ add_task(async function test_show_hide_without_menu_item() {
+   let extension = ExtensionTestUtils.loadExtension({
+     background() {
+@@ -300,116 +268,6 @@ add_task(async function test_show_hide_without_menu_item() {
+   await extension.unload();
+ });
+ 
+-add_task(async function test_show_hide_pageAction() {
+-  await testShowHideEvent({
+-    menuCreateParams: {
+-      title: "pageAction item",
+-      contexts: ["page_action"],
+-    },
+-    expectedShownEvent: {
+-      contexts: ["page_action", "all"],
+-      viewType: undefined,
+-      editable: false,
+-    },
+-    expectedShownEventWithPermissions: {
+-      contexts: ["page_action", "all"],
+-      viewType: undefined,
+-      editable: false,
+-      pageUrl: PAGE,
+-    },
+-    async doOpenMenu(extension) {
+-      await openActionContextMenu(extension, "page");
+-    },
+-    async doCloseMenu() {
+-      await closeActionContextMenu(null, "page");
+-    },
+-  });
+-});
+-
+-add_task(async function test_show_hide_pageAction_v3() {
+-  await testShowHideEvent({
+-    manifest_version: 3,
+-    id: "page-action@mochitest",
+-    menuCreateParams: {
+-      id: "page_action_item",
+-      title: "pageAction item",
+-      contexts: ["page_action"],
+-    },
+-    expectedShownEvent: {
+-      contexts: ["page_action", "all"],
+-      viewType: undefined,
+-      editable: false,
+-    },
+-    expectedShownEventWithPermissions: {
+-      contexts: ["page_action", "all"],
+-      viewType: undefined,
+-      editable: false,
+-      pageUrl: PAGE,
+-    },
+-    async doOpenMenu(extension) {
+-      await openActionContextMenu(extension, "page");
+-    },
+-    async doCloseMenu() {
+-      await closeActionContextMenu(null, "page");
+-    },
+-  });
+-});
+-
+-add_task(async function test_show_hide_browserAction() {
+-  await testShowHideEvent({
+-    menuCreateParams: {
+-      title: "browserAction item",
+-      contexts: ["browser_action"],
+-    },
+-    expectedShownEvent: {
+-      contexts: ["browser_action", "all"],
+-      viewType: undefined,
+-      editable: false,
+-    },
+-    expectedShownEventWithPermissions: {
+-      contexts: ["browser_action", "all"],
+-      viewType: undefined,
+-      editable: false,
+-      pageUrl: PAGE,
+-    },
+-    async doOpenMenu(extension) {
+-      await openActionContextMenu(extension, "browser");
+-    },
+-    async doCloseMenu() {
+-      await closeActionContextMenu();
+-    },
+-  });
+-});
+-
+-add_task(async function test_show_hide_browserAction_v3() {
+-  await testShowHideEvent({
+-    manifest_version: 3,
+-    id: "browser-action@mochitest",
+-    menuCreateParams: {
+-      id: "action_item",
+-      title: "Action item",
+-      contexts: ["action"],
+-    },
+-    expectedShownEvent: {
+-      contexts: ["action", "all"],
+-      viewType: undefined,
+-      editable: false,
+-    },
+-    expectedShownEventWithPermissions: {
+-      contexts: ["action", "all"],
+-      viewType: undefined,
+-      editable: false,
+-      pageUrl: PAGE,
+-    },
+-    async doOpenMenu(extension) {
+-      await openActionContextMenu(extension, "browser");
+-    },
+-    async doCloseMenu() {
+-      await closeActionContextMenu();
+-    },
+-  });
+-});
+-
+ add_task(async function test_show_hide_browserAction_popup() {
+   let popupUrl;
+   await testShowHideEvent({
+diff --git a/browser/components/extensions/test/browser/browser_ext_menus_refresh.js b/browser/components/extensions/test/browser/browser_ext_menus_refresh.js
+index 4f5a0f2b8f..7cfa886649 100644
+--- a/browser/components/extensions/test/browser/browser_ext_menus_refresh.js
++++ b/browser/components/extensions/test/browser/browser_ext_menus_refresh.js
+@@ -237,21 +237,6 @@ async function testRefreshOther({
+   await other_extension.unload();
+ }
+ 
+-add_task(async function refresh_menus_with_browser_action() {
+-  const args = {
+-    contexts: ["browser_action"],
+-    async doOpenMenu(extension) {
+-      await openActionContextMenu(extension, "browser");
+-    },
+-    async doCloseMenu() {
+-      await closeActionContextMenu();
+-    },
+-  };
+-  await testRefreshMenusWhileVisible(args);
+-  args.expectOtherItems = false;
+-  await testRefreshOther(args);
+-});
+-
+ add_task(async function refresh_menus_with_tools_menu() {
+   const args = {
+     contexts: ["tools_menu"],
+@@ -357,65 +342,3 @@ add_task(async function refresh_without_onShown() {
+   await extension.unload();
+   BrowserTestUtils.removeTab(tab);
+ });
+-
+-add_task(async function refresh_menus_during_navigation() {
+-  const tab = await BrowserTestUtils.openNewForegroundTab(
+-    gBrowser,
+-    PAGE + "?1"
+-  );
+-  let extension = loadExtensionWithMenusApi();
+-  await extension.startup();
+-
+-  await extension.callMenuApi("create", {
+-    id: "item1",
+-    title: "item1",
+-    contexts: ["browser_action"],
+-    documentUrlPatterns: ["*://*/*?1*"],
+-  });
+-
+-  await extension.callMenuApi("create", {
+-    id: "item2",
+-    title: "item2",
+-    contexts: ["browser_action"],
+-    documentUrlPatterns: ["*://*/*?2*"],
+-  });
+-
+-  await openActionContextMenu(extension, "browser");
+-  await extension.awaitMessage("onShown fired");
+-
+-  let elem = extension.getXULElementByMenuId("item1");
+-  is(elem.getAttribute("label"), "item1", "menu item 1 should be shown");
+-  elem = extension.getXULElementByMenuId("item2");
+-  is(elem, null, "menu item 2 should be hidden");
+-
+-  BrowserTestUtils.startLoadingURIString(tab.linkedBrowser, PAGE + "?2");
+-  await BrowserTestUtils.browserStopped(tab.linkedBrowser);
+-
+-  await extension.callMenuApi("refresh");
+-
+-  // The menu items in a context menu are based on the context at the time of
+-  // opening the menu. Menus are not updated if the context changes, e.g. as a
+-  // result of navigation events after the menu was shown.
+-  // So when refresh() is called during the onShown event, then the original
+-  // URL (before navigation) should be used to determine whether to show a
+-  // URL-specific menu item, and NOT the current URL (after navigation).
+-  elem = extension.getXULElementByMenuId("item1");
+-  is(elem.getAttribute("label"), "item1", "menu item 1 should still be shown");
+-  elem = extension.getXULElementByMenuId("item2");
+-  is(elem, null, "menu item 2 should still be hidden");
+-
+-  await closeActionContextMenu();
+-  await openActionContextMenu(extension, "browser");
+-  await extension.awaitMessage("onShown fired");
+-
+-  // Now after closing and re-opening the menu, the latest contextual info
+-  // should be used.
+-  elem = extension.getXULElementByMenuId("item1");
+-  is(elem, null, "menu item 1 should be hidden");
+-  elem = extension.getXULElementByMenuId("item2");
+-  is(elem.getAttribute("label"), "item2", "menu item 2 should be shown");
+-
+-  await closeActionContextMenu();
+-  await extension.unload();
+-  BrowserTestUtils.removeTab(tab);
+-});
+diff --git a/browser/components/extensions/test/browser/browser_unified_extensions.js b/browser/components/extensions/test/browser/browser_unified_extensions.js
+index cb53092a12..505105672b 100644
+--- a/browser/components/extensions/test/browser/browser_unified_extensions.js
++++ b/browser/components/extensions/test/browser/browser_unified_extensions.js
+@@ -131,20 +131,6 @@ add_task(async function test_clicks_on_unified_extension_button() {
+   await closeExtensionsPanel();
+   ok(!panel.hasAttribute("panelopen"), "expected panel to be hidden");
+ 
+-  info("open context menu with non-primary click");
+-  const contextMenu = document.getElementById("toolbar-context-menu");
+-  const popupShownPromise = BrowserTestUtils.waitForEvent(
+-    contextMenu,
+-    "popupshown"
+-  );
+-  EventUtils.synthesizeMouseAtCenter(button, {
+-    type: "contextmenu",
+-    button: 2,
+-  });
+-  await popupShownPromise;
+-  ok(!panel.hasAttribute("panelopen"), "expected panel to remain hidden");
+-  await closeChromeContextMenu(contextMenu.id, null);
+-
+   // On MacOS, ctrl-click shouldn't open the panel because this normally opens
+   // the context menu. We can't test anything on MacOS...
+   if (AppConstants.platform !== "macosx") {
+diff --git a/browser/components/extensions/test/browser/browser_unified_extensions_button_visibility.js b/browser/components/extensions/test/browser/browser_unified_extensions_button_visibility.js
+index 6edb2e74e2..0d8bce66f2 100644
+--- a/browser/components/extensions/test/browser/browser_unified_extensions_button_visibility.js
++++ b/browser/components/extensions/test/browser/browser_unified_extensions_button_visibility.js
+@@ -30,29 +30,6 @@ function assertTelemetryValueMatchesAlwaysVisiblePref() {
+   );
+ }
+ 
+-async function checkAndDismissPostHideNotification(win) {
+-  // After hiding the extensions button, a notification is displayed for 3
+-  // seconds, notifying the user of "Move to menu". Check that it is shown and
+-  // dismiss the notification.
+-  info("Verifying that the 'Moved to menu' hint is shown");
+-  let hintElem = win.ConfirmationHint._panel;
+-  if (hintElem.state !== "open") {
+-    info("Waiting for hint to be shown");
+-    await BrowserTestUtils.waitForEvent(hintElem, "popupshown");
+-  }
+-  is(hintElem.state, "open", "Hint popup is open");
+-  is(hintElem.anchorNode.id, "PanelUI-menu-button", "Anchored to appmenu");
+-  is(
+-    win.ConfirmationHint._message.getAttribute("data-l10n-id"),
+-    "confirmation-hint-extensions-button-hidden",
+-    "Shown 'Moved to menu' notification"
+-  );
+-  let hiddenpromise = BrowserTestUtils.waitForEvent(hintElem, "popuphidden");
+-  hintElem.hidePopup();
+-  info("Waiting for hint to be dismissed");
+-  await hiddenpromise;
+-}
+-
+ // Tests in this file repeatedly flips prefs. To avoid having to balance
+ // pushPrefEnv / popPrefEnv often, reset it once in the end.
+ registerCleanupFunction(resetButtonVisibilityToDefault);
+@@ -148,249 +125,3 @@ add_task(async function test_delay_hide_button_while_mouse_is_on_toolbar() {
+   await BrowserTestUtils.closeWindow(win);
+   resetButtonVisibilityToDefault();
+ });
+-
+-add_task(async function test_hide_button_via_contextmenu() {
+-  Services.fog.testResetFOG();
+-  // Open another window, just to see that removal from the toolbar in one
+-  // window also applies to another.
+-  const win = await BrowserTestUtils.openNewBrowserWindow();
+-
+-  const contextMenu = await openChromeContextMenu(
+-    "toolbar-context-menu",
+-    "#unified-extensions-button",
+-    win
+-  );
+-  const removeFromToolbar = contextMenu.querySelector(
+-    ".customize-context-removeFromToolbar"
+-  );
+-  is(removeFromToolbar.hidden, false, "removeFromToolbar is visible");
+-  ok(!removeFromToolbar.hasAttribute("disabled"), "removeFromToolbar enabled");
+-
+-  await closeChromeContextMenu(contextMenu.id, removeFromToolbar, win);
+-
+-  info("Extensions button should hide after choosing 'Remove from Toolbar'");
+-  assertExtensionsButtonHidden(win);
+-
+-  info("Extensions button should also be hidden in another window");
+-  assertExtensionsButtonHidden(window);
+-
+-  Assert.deepEqual(
+-    Glean.extensionsButton.toggleVisibility.testGetValue().map(e => e.extra),
+-    [
+-      {
+-        is_customizing: "false",
+-        is_extensions_panel_empty: "false",
+-        is_temporarily_shown: "false",
+-        should_hide: "true",
+-      },
+-    ],
+-    "Expected extensions_button.toggle_visibility telemetry after hiding"
+-  );
+-
+-  await checkAndDismissPostHideNotification(win);
+-
+-  await BrowserTestUtils.closeWindow(win);
+-  resetButtonVisibilityToDefault();
+-});
+-
+-// Despite the button being hidden by pref, there are ways for the button to
+-// still show up. This checks whether the menu items appear as expected, and
+-// that the user can reveal the button again.
+-add_task(async function test_menu_items_on_hidden_button() {
+-  Services.fog.testResetFOG();
+-
+-  hideButtonWithPref();
+-
+-  // Simulate the extensions button being unhidden for whatever reason.
+-  // An example of a real-world scenario is when the user right-clicks on the
+-  // button while an extension popup was being displayed. Upon right-clicking,
+-  // the panel closes and the button is hidden.
+-  // NOTE: For a test case where the button continues to be shown upon opening
+-  // the context menu, see test_contextmenu_on_button_with_attention in
+-  // browser_unified_extensions_button_visibility_attention.js, and
+-  // test_customization_button_and_menu_item_visibility in this file.
+-  gUnifiedExtensions.button.hidden = false;
+-  const contextMenu = await openChromeContextMenu(
+-    "toolbar-context-menu",
+-    "#unified-extensions-button"
+-  );
+-  gUnifiedExtensions.button.hidden = true;
+-  assertExtensionsButtonHidden();
+-
+-  const removeFromToolbar = contextMenu.querySelector(
+-    ".customize-context-removeFromToolbar"
+-  );
+-  is(removeFromToolbar.hidden, true, "removeFromToolbar is hidden");
+-  ok(removeFromToolbar.hasAttribute("disabled"), "removeFromToolbar disabled");
+-
+-  const item = contextMenu.querySelector(
+-    "#toolbar-context-always-show-extensions-button"
+-  );
+-  is(item.hidden, false, "'Always Show in Toolbar' menu item shown");
+-  ok(!item.hasAttribute("checked"), "Should be unchecked to reflect pref");
+-
+-  await closeChromeContextMenu(contextMenu.id, item);
+-  assertExtensionsButtonVisible();
+-
+-  Assert.deepEqual(
+-    Glean.extensionsButton.toggleVisibility.testGetValue().map(e => e.extra),
+-    [
+-      {
+-        is_extensions_panel_empty: "false",
+-        is_customizing: "false",
+-        is_temporarily_shown: "false",
+-        should_hide: "false",
+-      },
+-    ],
+-    "Expected extensions_button.toggle_visibility telemetry after showing"
+-  );
+-
+-  // After unhiding the button, the menu items should be the defaults:
+-  // - removeFromToolbar: from disabled to enabled.
+-  // - 'Always Show in Toolbar': from visible to hidden.
+-  info("Checking context menu after unhiding the button");
+-  const contextMenu2 = await openChromeContextMenu(
+-    "toolbar-context-menu",
+-    "#unified-extensions-button"
+-  );
+-  is(contextMenu, contextMenu2, "Context menu is the same");
+-  is(removeFromToolbar.hidden, false, "removeFromToolbar is visible");
+-  ok(!removeFromToolbar.hasAttribute("disabled"), "removeFromToolbar enabled");
+-  is(item.hidden, true, "'Always Show in Toolbar' menu item is hidden");
+-
+-  await closeChromeContextMenu(contextMenu2.id);
+-
+-  resetButtonVisibilityToDefault();
+-});
+-
+-add_task(async function test_customization_option_hidden_if_not_customizing() {
+-  const contextMenu = await openChromeContextMenu(
+-    "toolbar-context-menu",
+-    "#unified-extensions-button"
+-  );
+-  const item = document.getElementById(
+-    "toolbar-context-always-show-extensions-button"
+-  );
+-  is(item.hidden, true, "Not expecting menu item to hide button");
+-  await closeChromeContextMenu(contextMenu.id);
+-});
+-
+-// Tests that the "Always Show in Toolbar" checkbox is visible in the menu and
+-// reflects the expected state when entering/exiting customization mode.
+-// And that the Extensions Button is always shown while in customization mode.
+-add_task(async function test_customization_button_and_menu_item_visibility() {
+-  Services.fog.testResetFOG();
+-  resetExtensionsButtonTelemetry();
+-
+-  const win = await BrowserTestUtils.openNewBrowserWindow();
+-
+-  await openCustomizationUI(win);
+-  assertExtensionsButtonVisible();
+-  // When the button is always visible, entering customization mode should not
+-  // trigger telemetry.
+-  assertExtensionsButtonTelemetry({});
+-  {
+-    info("Toggle checkbox via context menu, from on to off");
+-    const contextMenu = await openChromeContextMenu(
+-      "toolbar-context-menu",
+-      "#wrapper-unified-extensions-button",
+-      win
+-    );
+-    const item = win.document.getElementById(
+-      "toolbar-context-always-show-extensions-button"
+-    );
+-    is(item.hidden, false, "Menu item should be visible");
+-    ok(item.hasAttribute("checked"), "Should be checked by default");
+-    await closeChromeContextMenu(contextMenu.id, item, win);
+-
+-    info("The button should still be visible while customizing");
+-    assertExtensionsButtonVisible(win);
+-    info("The button should be hidden in windows that are not customizing");
+-    assertExtensionsButtonHidden();
+-
+-    await checkAndDismissPostHideNotification(win);
+-  }
+-
+-  // Whilst in Customize Mode, the button stays visible even after toggling the
+-  // option to hide it, but we do not count it in telemetry because it was not
+-  // hidden before.
+-  assertExtensionsButtonTelemetry({});
+-
+-  Assert.deepEqual(
+-    Glean.extensionsButton.toggleVisibility.testGetValue().map(e => e.extra),
+-    [
+-      {
+-        is_customizing: "true",
+-        is_extensions_panel_empty: "false",
+-        is_temporarily_shown: "true",
+-        should_hide: "true",
+-      },
+-    ],
+-    "Expected extensions_button.toggle_visibility telemetry after hiding"
+-  );
+-  Services.fog.testResetFOG();
+-
+-  {
+-    info("Open context menu to verify checked state, then cancel menu");
+-    const contextMenu = await openChromeContextMenu(
+-      "toolbar-context-menu",
+-      "#wrapper-unified-extensions-button",
+-      win
+-    );
+-    const item = win.document.getElementById(
+-      "toolbar-context-always-show-extensions-button"
+-    );
+-    is(item.hidden, false, "Menu item should be visible");
+-    ok(!item.hasAttribute("checked"), "Should be unchecked by earlier action");
+-    await closeChromeContextMenu(contextMenu.id, null, win);
+-  }
+-
+-  await closeCustomizationUI(win);
+-  info("The button should be hidden after exiting customization");
+-  assertExtensionsButtonHidden(win);
+-
+-  await openCustomizationUI(win);
+-  info("The button should be visible upon entering customization");
+-  assertExtensionsButtonVisible(win);
+-  assertExtensionsButtonTelemetry({ customize: 1 });
+-  {
+-    info("Toggle checkbox via context menu, from off to on");
+-    const contextMenu = await openChromeContextMenu(
+-      "toolbar-context-menu",
+-      "#wrapper-unified-extensions-button",
+-      win
+-    );
+-    const item = win.document.getElementById(
+-      "toolbar-context-always-show-extensions-button"
+-    );
+-    is(item.hidden, false, "Menu item should be visible");
+-    ok(!item.hasAttribute("checked"), "Should be unchecked");
+-    await closeChromeContextMenu(contextMenu.id, item, win);
+-
+-    info("After checking the option, buttons should be shown in all windows");
+-    assertExtensionsButtonVisible(win);
+-    assertExtensionsButtonVisible();
+-  }
+-
+-  Assert.deepEqual(
+-    Glean.extensionsButton.toggleVisibility.testGetValue().map(e => e.extra),
+-    [
+-      {
+-        is_extensions_panel_empty: "false",
+-        is_customizing: "true",
+-        is_temporarily_shown: "true",
+-        should_hide: "false",
+-      },
+-    ],
+-    "Expected extensions_button.toggle_visibility telemetry after showing"
+-  );
+-
+-  await closeCustomizationUI(win);
+-  await BrowserTestUtils.closeWindow(win);
+-
+-  // In the whole test, we should have increment the counters only once: when
+-  // transitioning into Customize Mode when the button was hidden.
+-  assertExtensionsButtonTelemetry({ customize: 1 });
+-
+-  resetButtonVisibilityToDefault();
+-});
+diff --git a/browser/components/extensions/test/browser/browser_unified_extensions_button_visibility_attention.js b/browser/components/extensions/test/browser/browser_unified_extensions_button_visibility_attention.js
+index 9175440110..809963230f 100644
+--- a/browser/components/extensions/test/browser/browser_unified_extensions_button_visibility_attention.js
++++ b/browser/components/extensions/test/browser/browser_unified_extensions_button_visibility_attention.js
+@@ -97,93 +97,6 @@ add_task(async function test_button_ignore_attention_pref() {
+   assertExtensionsButtonTelemetry({ attention_permission_denied: 0 });
+ });
+ 
+-// This test verifies that the Extensions Button stays visible with the shown
+-// attention dot, even while toggling the visibility of the menu item.
+-// This complements the test_menu_items_on_hidden_button test in
+-// browser_unified_extensions_button_visibility.js. In that other test, the
+-// button is temporarily shown and closed upon opening the context menu; in
+-// this test, the button continues to be visible because of the attention dot.
+-add_task(async function test_contextmenu_on_button_with_attention() {
+-  Services.fog.testResetFOG();
+-  gBrowser.selectedTab = TAB_WITHOUT_ATTENTION;
+-  gBrowser.selectedTab = TAB_WITH_ATTENTION;
+-  assertExtensionsButtonVisible();
+-
+-  {
+-    info("Open context menu on temporarily shown button, to toggle pref");
+-    const contextMenu = await openChromeContextMenu(
+-      "toolbar-context-menu",
+-      "#unified-extensions-button"
+-    );
+-    const removeFromToolbar = contextMenu.querySelector(
+-      ".customize-context-removeFromToolbar"
+-    );
+-    is(removeFromToolbar.hidden, true, "removeFromToolbar is hidden");
+-    const item = contextMenu.querySelector(
+-      "#toolbar-context-always-show-extensions-button"
+-    );
+-    is(item.hidden, false, "'Always Show in Toolbar' menu item shown");
+-    ok(!item.getAttribute("checked"), "Should be unchecked by pref in setup");
+-    info("Clicking context menu to toggle pref (to always show button)");
+-    await closeChromeContextMenu(contextMenu.id, item);
+-    assertExtensionsButtonVisible();
+-  }
+-
+-  Assert.deepEqual(
+-    Glean.extensionsButton.toggleVisibility.testGetValue().map(e => e.extra),
+-    [
+-      {
+-        is_customizing: "false",
+-        is_extensions_panel_empty: "false",
+-        is_temporarily_shown: "true",
+-        should_hide: "false",
+-      },
+-    ],
+-    "Expected extensions_button.toggle_visibility telemetry after showing"
+-  );
+-  Services.fog.testResetFOG();
+-
+-  {
+-    info("Open context menu on 'always shown' button, to toggle pref");
+-    const contextMenu = await openChromeContextMenu(
+-      "toolbar-context-menu",
+-      "#unified-extensions-button"
+-    );
+-    const removeFromToolbar = contextMenu.querySelector(
+-      ".customize-context-removeFromToolbar"
+-    );
+-    is(removeFromToolbar.hidden, false, "removeFromToolbar is shown");
+-    ok(
+-      !removeFromToolbar.hasAttribute("disabled"),
+-      "removeFromToolbar is enabled (because button was set to always visible)"
+-    );
+-    const item = contextMenu.querySelector(
+-      "#toolbar-context-always-show-extensions-button"
+-    );
+-    is(item.hidden, true, "'Always Show in Toolbar' menu item is hidden");
+-    info("Clicking context menu to toggle pref (to hide button if possible)");
+-    await closeChromeContextMenu(contextMenu.id, removeFromToolbar);
+-    info("Button should still be temporarily visible due to attention dot");
+-    assertExtensionsButtonVisible();
+-  }
+-
+-  Assert.deepEqual(
+-    Glean.extensionsButton.toggleVisibility.testGetValue().map(e => e.extra),
+-    [
+-      {
+-        is_customizing: "false",
+-        is_extensions_panel_empty: "false",
+-        is_temporarily_shown: "true",
+-        should_hide: "true",
+-      },
+-    ],
+-    "Expected extensions_button.toggle_visibility telemetry after hiding"
+-  );
+-
+-  gBrowser.selectedTab = TAB_WITHOUT_ATTENTION;
+-  assertExtensionsButtonHidden();
+-});
+-
+ add_task(async function test_button_shown_by_attention_from_blocklist() {
+   // Sanity check: Starting without attention.
+   assertExtensionsButtonHidden();
+diff --git a/browser/components/extensions/test/browser/head.js b/browser/components/extensions/test/browser/head.js
+index 9c14b2e243..6bed36e144 100644
+--- a/browser/components/extensions/test/browser/head.js
++++ b/browser/components/extensions/test/browser/head.js
+@@ -13,7 +13,7 @@
+  *          openContextMenu closeContextMenu promiseContextMenuClosed
+  *          openContextMenuInSidebar openContextMenuInPopup
+  *          openExtensionContextMenu closeExtensionContextMenu
+- *          openActionContextMenu openSubmenu closeActionContextMenu
++ *          openSubmenu
+  *          openToolsMenu closeToolsMenu
+  *          imageBuffer imageBufferFromDataURI
+  *          getInlineOptionsBrowser getMenuitemImage getRawMenuitemImage
+@@ -714,32 +714,6 @@ function closeChromeContextMenu(menuId, itemToSelect, win = window) {
+   return hidden;
+ }
+ 
+-async function openActionContextMenu(extension, kind, win = window) {
+-  // See comment from getPageActionButton below.
+-  win.gURLBar.setPageProxyState("valid");
+-  await promiseAnimationFrame(win);
+-  let buttonID;
+-  let menuID;
+-  if (kind == "page") {
+-    buttonID =
+-      "#" +
+-      BrowserPageActions.urlbarButtonNodeIDForActionID(
+-        makeWidgetId(extension.id)
+-      );
+-    menuID = "pageActionContextMenu";
+-  } else {
+-    buttonID = `#${makeWidgetId(extension.id)}-${kind}-action`;
+-    menuID = "toolbar-context-menu";
+-  }
+-  return openChromeContextMenu(menuID, buttonID, win);
+-}
+-
+-function closeActionContextMenu(itemToSelect, kind, win = window) {
+-  let menuID =
+-    kind == "page" ? "pageActionContextMenu" : "toolbar-context-menu";
+-  return closeChromeContextMenu(menuID, itemToSelect, win);
+-}
+-
+ function getPageActionPopup(extension, win = window) {
+   return AppUiTestInternals.getPageActionPopup(win, extension.id);
+ }
+diff --git a/browser/components/places/tests/browser/browser_bookmarks_toolbar_telemetry.js b/browser/components/places/tests/browser/browser_bookmarks_toolbar_telemetry.js
+index fa10d15945..eddbac2432 100644
+--- a/browser/components/places/tests/browser/browser_bookmarks_toolbar_telemetry.js
++++ b/browser/components/places/tests/browser/browser_bookmarks_toolbar_telemetry.js
+@@ -8,7 +8,6 @@ const { TelemetryTestUtils } = ChromeUtils.importESModule(
+   "resource://testing-common/TelemetryTestUtils.sys.mjs"
+ );
+ 
+-const SCALAR_NAME = "browser.ui.customized_widgets";
+ const bookmarksInfo = [
+   {
+     title: "firefox",
+@@ -45,24 +44,6 @@ add_task(async function test_bookmarks_toolbar_telemetry() {
+   );
+   ok(true, `"bookmarks-bar_pinned_newtab"=true found in Telemetry`);
+ 
+-  await changeToolbarVisibilityViaContextMenu("never");
+-  await assertUIChange(
+-    "bookmarks-bar_move_newtab_never_toolbar-context-menu",
+-    1
+-  );
+-
+-  await changeToolbarVisibilityViaContextMenu("newtab");
+-  await assertUIChange(
+-    "bookmarks-bar_move_never_newtab_toolbar-context-menu",
+-    1
+-  );
+-
+-  await changeToolbarVisibilityViaContextMenu("always");
+-  await assertUIChange(
+-    "bookmarks-bar_move_newtab_always_toolbar-context-menu",
+-    1
+-  );
+-
+   // Extra windows are opened to make sure telemetry numbers aren't
+   // double counted since there will be multiple instances of the
+   // bookmarks toolbar.
+@@ -121,36 +102,6 @@ add_task(async function test_bookmarks_toolbar_telemetry() {
+   }
+ });
+ 
+-async function changeToolbarVisibilityViaContextMenu(nextState) {
+-  let contextMenu = document.querySelector("#toolbar-context-menu");
+-  let popupShown = BrowserTestUtils.waitForEvent(contextMenu, "popupshown");
+-  let menuButton = document.getElementById("PanelUI-menu-button");
+-  EventUtils.synthesizeMouseAtCenter(
+-    menuButton,
+-    { type: "contextmenu" },
+-    window
+-  );
+-  await popupShown;
+-  let bookmarksToolbarMenu = document.querySelector("#toggle_PersonalToolbar");
+-  let subMenu = bookmarksToolbarMenu.querySelector("menupopup");
+-  popupShown = BrowserTestUtils.waitForEvent(subMenu, "popupshown");
+-  bookmarksToolbarMenu.openMenu(true);
+-  await popupShown;
+-  let menuItem = document.querySelector(
+-    `menuitem[data-visibility-enum="${nextState}"]`
+-  );
+-  subMenu.activateItem(menuItem);
+-  contextMenu.hidePopup();
+-}
+-
+-async function assertUIChange(key, value) {
+-  await TestUtils.waitForCondition(
+-    () => keyedScalarExists(SCALAR_NAME, key, value),
+-    `Waiting for ${key} to appear in Telemetry snapshot`
+-  );
+-  ok(true, `${key}=${value} found in Telemetry`);
+-}
+-
+ function keyedScalarExists(scalar, key, value) {
+   let snapshot = Services.telemetry.getSnapshotForKeyedScalars(
+     "main",
+diff --git a/browser/components/search/test/browser/browser_searchbar_openpopup.js b/browser/components/search/test/browser/browser_searchbar_openpopup.js
+index e7d6d311b0..3249b08ab3 100644
+--- a/browser/components/search/test/browser/browser_searchbar_openpopup.js
++++ b/browser/components/search/test/browser/browser_searchbar_openpopup.js
+@@ -91,20 +91,6 @@ function context_click(target) {
+   }
+ }
+ 
+-// Right clicking the icon should not open the popup.
+-add_no_popup_task(async function open_icon_context() {
+-  gURLBar.focus();
+-  let toolbarPopup = document.getElementById("toolbar-context-menu");
+-
+-  let promise = promiseEvent(toolbarPopup, "popupshown");
+-  context_click(searchIcon);
+-  await promise;
+-
+-  promise = promiseEvent(toolbarPopup, "popuphidden");
+-  toolbarPopup.hidePopup();
+-  await promise;
+-});
+-
+ // With no text in the search box left clicking the icon should open the popup.
+ // Clicking the icon again should hide the popup and not show it again.
+ add_task(async function open_empty() {
+diff --git a/browser/components/sidebar/tests/browser/browser_sidebar_context_menu.js b/browser/components/sidebar/tests/browser/browser_sidebar_context_menu.js
+index f9ac7b7508..6615065e87 100644
+--- a/browser/components/sidebar/tests/browser/browser_sidebar_context_menu.js
++++ b/browser/components/sidebar/tests/browser/browser_sidebar_context_menu.js
+@@ -378,78 +378,3 @@ add_task(async function test_tool_context_menu() {
+   contextMenu.hidePopup();
+   await SpecialPowers.popPrefEnv();
+ });
+-
+-add_task(async function test_toggle_vertical_tabs_from_sidebar_button() {
+-  await SpecialPowers.pushPrefEnv({
+-    set: [[VERTICAL_TABS_PREF, false]],
+-  });
+-  await SidebarTestUtils.waitForTabstripOrientation(window, "horizontal");
+-  Assert.equal(
+-    Services.prefs.getStringPref(SIDEBAR_VISIBILITY_PREF),
+-    "hide-sidebar",
+-    "Sanity check the visibilty pref when verticalTabs are disabled"
+-  );
+-
+-  info("Enable vertical tabs from right clicking the sidebar-button");
+-  const toolbarContextMenu = document.getElementById("toolbar-context-menu");
+-  const toggleMenuItem = document.getElementById(
+-    "toolbar-context-toggle-vertical-tabs"
+-  );
+-  const customizeSidebarItem = document.getElementById(
+-    "toolbar-context-customize-sidebar"
+-  );
+-  const sidebarButton = document.getElementById("sidebar-button");
+-  await openAndWaitForContextMenu(toolbarContextMenu, sidebarButton);
+-  Assert.deepEqual(
+-    document.l10n.getAttributes(toggleMenuItem),
+-    { id: "toolbar-context-turn-on-vertical-tabs", args: null },
+-    "Context menu item indicates that it enables vertical tabs."
+-  );
+-  toggleMenuItem.click();
+-
+-  await SidebarTestUtils.waitForTabstripOrientation(window, "vertical");
+-  ok(gBrowser.tabContainer.verticalMode, "Vertical tabs are enabled.");
+-
+-  toolbarContextMenu.hidePopup();
+-
+-  Assert.equal(
+-    Services.prefs.getStringPref(SIDEBAR_VISIBILITY_PREF),
+-    "always-show",
+-    "Sanity check the visibilty pref when verticalTabs are enabled"
+-  );
+-
+-  // Open customize sidebar panel from context menu
+-  await openAndWaitForContextMenu(toolbarContextMenu, sidebarButton);
+-
+-  customizeSidebarItem.click();
+-  ok(SidebarController.isOpen, "Sidebar is open");
+-  Assert.equal(
+-    SidebarController.currentID,
+-    "viewCustomizeSidebar",
+-    "Sidebar should have opened to the customize sidebar panel"
+-  );
+-  toolbarContextMenu.hidePopup();
+-
+-  info("Disable vertical tabs from right clicking the sidebar-button");
+-  await openAndWaitForContextMenu(toolbarContextMenu, sidebarButton);
+-
+-  Assert.deepEqual(
+-    document.l10n.getAttributes(toggleMenuItem),
+-    { id: "toolbar-context-turn-off-vertical-tabs", args: null },
+-    "Context menu item indicates that it disables vertical tabs."
+-  );
+-  toggleMenuItem.click();
+-
+-  await SidebarTestUtils.waitForTabstripOrientation(window, "horizontal");
+-  ok(!gBrowser.tabContainer.verticalMode, "Vertical tabs are disabled.");
+-  Assert.equal(
+-    Services.prefs.getStringPref(SIDEBAR_VISIBILITY_PREF),
+-    "hide-sidebar",
+-    "Sanity check the visibilty pref when verticalTabs are disabled"
+-  );
+-  toolbarContextMenu.hidePopup();
+-
+-  SidebarController.hide();
+-  await SpecialPowers.popPrefEnv();
+-  await SidebarController.waitUntilStable();
+-});
+diff --git a/browser/components/sidebar/tests/browser/browser_sidebar_expand_on_hover.js b/browser/components/sidebar/tests/browser/browser_sidebar_expand_on_hover.js
+index 6bf2432dc7..b99c4af93e 100644
+--- a/browser/components/sidebar/tests/browser/browser_sidebar_expand_on_hover.js
++++ b/browser/components/sidebar/tests/browser/browser_sidebar_expand_on_hover.js
+@@ -167,39 +167,6 @@ add_task(async function test_enable_expand_on_hover() {
+   );
+ });
+ 
+-add_task(async function test_expand_on_hover_context_menu() {
+-  await SidebarController.toggleExpandOnHover(true);
+-  await SidebarController.waitUntilStable();
+-  await mouseOverSidebarToExpand();
+-  await SidebarController.waitUntilStable();
+-  await BrowserTestUtils.waitForMutationCondition(
+-    SidebarController.sidebarContainer,
+-    { attributes: true },
+-    () => SidebarController._state.launcherExpanded,
+-    "The launcher is expanded"
+-  );
+-
+-  const toolbarContextMenu = document.getElementById("toolbar-context-menu");
+-  await openAndWaitForContextMenu(
+-    toolbarContextMenu,
+-    SidebarController.sidebarMain,
+-    () => {
+-      ok(
+-        !document.getElementById("toolbar-context-customize-sidebar").hidden,
+-        "The sidebar context menu is loaded"
+-      );
+-      ok(
+-        SidebarController._state.launcherExpanded,
+-        "The sidebar launcher is still expanded with the context menu open"
+-      );
+-    }
+-  );
+-  toolbarContextMenu.hidePopup();
+-  await mouseOutSidebarToCollapse();
+-  await SidebarController.toggleExpandOnHover(false);
+-  await SidebarController.waitUntilStable();
+-});
+-
+ add_task(async function test_expand_on_hover_pinned_tabs() {
+   await SidebarController.toggleExpandOnHover(true);
+   await SidebarController.waitUntilStable();
+diff --git a/browser/components/sidebar/tests/browser/browser_vertical_tabs.js b/browser/components/sidebar/tests/browser/browser_vertical_tabs.js
+index 26835f48a9..144e5e3159 100644
+--- a/browser/components/sidebar/tests/browser/browser_vertical_tabs.js
++++ b/browser/components/sidebar/tests/browser/browser_vertical_tabs.js
+@@ -262,80 +262,6 @@ add_task(async function test_toggle_vertical_tabs() {
+ 
+   AccessibilityUtils.resetEnv();
+ 
+-  const toolbarContextMenu = document.getElementById("toolbar-context-menu");
+-  EventUtils.synthesizeMouseAtPoint(
+-    containerRect.left + containerRect.width / 2,
+-    tabRect.bottom + 200,
+-    {
+-      type: "contextmenu",
+-      button: 2,
+-    }
+-  );
+-
+-  await openAndWaitForContextMenu(
+-    toolbarContextMenu,
+-    gBrowser.selectedTab,
+-    () => {
+-      ok(
+-        document.getElementById("toolbar-context-customize").hidden,
+-        "Customize menu item should be hidden"
+-      );
+-      ok(
+-        !document.getElementById("toggle_PersonalToolbar"),
+-        "Bookmarks menu item should not be present"
+-      );
+-      ok(
+-        !document.getElementById("toolbar-context-reloadSelectedTab").hidden,
+-        "Reload tab item should be visible"
+-      );
+-      ok(
+-        !document.getElementById("toolbar-context-undoCloseTab").hidden,
+-        "Undo close tab item should be visible"
+-      );
+-    }
+-  );
+-  toolbarContextMenu.hidePopup();
+-
+-  await openAndWaitForContextMenu(
+-    toolbarContextMenu,
+-    document.getElementById("sidebar-button"),
+-    () => {
+-      ok(
+-        !document.getElementById("toolbar-context-customize-sidebar").hidden,
+-        "Customize sidebar should be visible when sidebar-button is right clicked"
+-      );
+-    }
+-  );
+-  toolbarContextMenu.hidePopup();
+-
+-  await openAndWaitForContextMenu(
+-    toolbarContextMenu,
+-    document.getElementById("tabbrowser-tabs"),
+-    () => {
+-      ok(
+-        !document.getElementById("toolbar-context-customize-sidebar").hidden,
+-        "Customize sidebar should be visible when the tab-strip is right clicked"
+-      );
+-      ok(
+-        document.getElementById("sidebarRevampSeparator").hidden,
+-        "If vertical tabs are enabled we should hide sidebar revamp separator"
+-      );
+-    }
+-  );
+-  toolbarContextMenu.hidePopup();
+-
+-  await openAndWaitForContextMenu(
+-    toolbarContextMenu,
+-    document.querySelector("toolbarspring"),
+-    () => {
+-      ok(
+-        document.getElementById("toolbar-context-customize-sidebar").hidden,
+-        "Customize sidebar should be hidden when the toolbar is right clicked"
+-      );
+-    }
+-  );
+-  toolbarContextMenu.hidePopup();
+-
+   let newTabButton = document.getElementById("tabs-newtab-button");
+   info("Open a new tab using the new tab button.");
+   EventUtils.synthesizeMouseAtCenter(newTabButton, {});
+diff --git a/browser/components/urlbar/tests/browser/browser_urlbar_contextmenu.js b/browser/components/urlbar/tests/browser/browser_urlbar_contextmenu.js
+index 046301e1fd..beae351130 100644
+--- a/browser/components/urlbar/tests/browser/browser_urlbar_contextmenu.js
++++ b/browser/components/urlbar/tests/browser/browser_urlbar_contextmenu.js
+@@ -163,29 +163,6 @@ add_task(async function basic() {
+   await PlacesUtils.history.clear();
+ });
+ 
+-add_task(async function toolbar_context_menu() {
+-  let TEST_TARGETS = [
+-    ".searchmode-switcher",
+-    "#trust-icon-container",
+-    "#identity-box",
+-  ];
+-
+-  await BrowserTestUtils.withNewTab("https://example.com/", async () => {
+-    for (let target of TEST_TARGETS) {
+-      info(`Test for ${target}`);
+-      let element = document.querySelector(target);
+-      let onPopupShown = BrowserTestUtils.waitForEvent(document, "popupshown");
+-      EventUtils.synthesizeMouseAtCenter(element, {
+-        type: "contextmenu",
+-        button: 2,
+-      });
+-      let { target: popup } = await onPopupShown;
+-      Assert.equal(popup.id, "toolbar-context-menu");
+-      popup.hidePopup();
+-    }
+-  });
+-});
+-
+ add_task(async function no_context_menu() {
+   let TEST_DATA = [
+     {
+diff --git a/browser/locales/en-US/browser/originControls.ftl b/browser/locales/en-US/browser/originControls.ftl
+index 14b55c3ec6..cfa4b92936 100644
+--- a/browser/locales/en-US/browser/originControls.ftl
++++ b/browser/locales/en-US/browser/originControls.ftl
+@@ -2,36 +2,6 @@
+ # License, v. 2.0. If a copy of the MPL was not distributed with this
+ # file, You can obtain one at http://mozilla.org/MPL/2.0/.
+ 
+-## These strings appear in Origin Controls for Extensions.  Currently,
+-## they are visible in the context menu for extension toolbar buttons,
+-## and are used to inform the user how the extension can access their
+-## data for the current website, and allow them to control it.
+-
+-origin-controls-no-access =
+-    .label = Extension Can’t Read and Change Data
+-
+-origin-controls-quarantined-status =
+-    .label = Extension Not Allowed on Restricted Sites
+-
+-origin-controls-quarantined-allow =
+-    .label = Allow on Restricted Sites
+-
+-origin-controls-options =
+-    .label = Extension Can Read and Change Data:
+-
+-origin-controls-option-all-domains =
+-    .label = On All Sites
+-
+-origin-controls-option-when-clicked =
+-    .label = Only When Clicked
+-
+-# This string denotes an option that grants the extension access to
+-# the current site whenever they visit it.
+-# Variables:
+-#   $domain (String) - The domain for which the access is granted.
+-origin-controls-option-always-on =
+-    .label = Always Allow on { $domain }
+-
+ ## These strings are used to map Origin Controls states to user-friendly
+ ## messages. They currently appear in the unified extensions panel.
+ 
+diff --git a/browser/locales/en-US/browser/toolbarContextMenu.ftl b/browser/locales/en-US/browser/toolbarContextMenu.ftl
+index d080408a68..ed1fe8122e 100644
+--- a/browser/locales/en-US/browser/toolbarContextMenu.ftl
++++ b/browser/locales/en-US/browser/toolbarContextMenu.ftl
+@@ -2,86 +2,6 @@
+ # License, v. 2.0. If a copy of the MPL was not distributed with this
+ # file, You can obtain one at http://mozilla.org/MPL/2.0/.
+ 
+-toolbar-context-menu-new-tab =
+-    .label = New Tab
+-    .accesskey = w
+-toolbar-context-menu-reload-selected-tab =
+-    .label = Reload Selected Tab
+-    .accesskey = R
+-toolbar-context-menu-reload-selected-tabs =
+-    .label = Reload Selected Tabs
+-    .accesskey = R
+-toolbar-context-menu-bookmark-selected-tab =
+-    .label = Bookmark Selected Tab…
+-    .accesskey = T
+-toolbar-context-menu-bookmark-selected-tabs =
+-    .label = Bookmark Selected Tabs…
+-    .accesskey = T
+-toolbar-context-menu-select-all-tabs =
+-    .label = Select All Tabs
+-    .accesskey = S
+-# Variables
+-#   $tabCount (number) - Number of tabs
+-toolbar-context-menu-reopen-closed-tabs =
+-    .label =
+-        { $tabCount ->
+-            [1] Reopen Closed Tab
+-           *[other] Reopen Closed Tabs
+-        }
+-    .accesskey = o
+-
+-toolbar-context-turn-on-vertical-tabs =
+-    .label = Turn on Vertical Tabs
+-toolbar-context-turn-off-vertical-tabs =
+-    .label = Turn off Vertical Tabs
+-toolbar-context-customize-sidebar =
+-    .label = Customize Sidebar
+-
+-toolbar-context-menu-manage-extension =
+-    .label = Manage Extension
+-    .accesskey = E
+-toolbar-context-menu-remove-extension =
+-    .label = Remove Extension
+-    .accesskey = v
+-
+-# This label is used in the extensions toolbar buttons context menus,
+-# a user can use this command to submit to Mozilla an abuse report
+-# related to that extension. "Report" is a verb.
+-toolbar-context-menu-report-extension =
+-    .label = Report Extension
+-    .accesskey = o
+-
+-# Can appear on the same context menu as toolbar-context-menu-menu-bar-cmd
+-# ("Menu Bar") and personalbarCmd ("Bookmarks Toolbar"), so they should
+-# have different access keys.
+-toolbar-context-menu-pin-to-overflow-menu =
+-    .label = Pin to Overflow Menu
+-    .accesskey = P
+-toolbar-context-menu-auto-hide-downloads-button-2 =
+-    .label = Hide Button When Empty
+-    .accesskey = H
+-toolbar-context-menu-always-open-downloads-panel =
+-    .label = Show Panel When Download Begins
+-    .accesskey = S
+-# Label of checkbox menu item to toggle visibility of Extensions Button.
+-toolbar-context-menu-always-show-extensions-button =
+-    .label = Always Show in Toolbar
+-    .accesskey = A
+-toolbar-context-menu-remove-from-toolbar =
+-    .label = Remove from Toolbar
+-    .accesskey = R
+-toolbar-context-menu-view-customize-toolbar =
+-    .label = Customize…
+-    .accesskey = C
+-toolbar-context-menu-view-customize-toolbar-2 =
+-    .label = Customize Toolbar…
+-    .accesskey = C
+-# This is only ever shown when toolbar-context-menu-pin-to-overflow-menu
+-# is hidden, so they can share access keys.
+-toolbar-context-menu-pin-to-toolbar =
+-    .label = Pin to Toolbar
+-    .accesskey = P
+-
+ toolbar-context-menu-bookmarks-toolbar-always-show-2 =
+     .label = Always Show
+     .accesskey = A
+diff --git a/browser/modules/ExtensionsUI.sys.mjs b/browser/modules/ExtensionsUI.sys.mjs
+index 95a4b6e40b..65c0405ad6 100644
+--- a/browser/modules/ExtensionsUI.sys.mjs
++++ b/browser/modules/ExtensionsUI.sys.mjs
+@@ -17,7 +17,6 @@ ChromeUtils.defineESModuleGetters(lazy, {
+   ExtensionData: "resource://gre/modules/Extension.sys.mjs",
+   ExtensionPermissions: "resource://gre/modules/ExtensionPermissions.sys.mjs",
+   PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
+-  OriginControls: "resource://gre/modules/ExtensionPermissions.sys.mjs",
+   QuarantinedDomains: "resource://gre/modules/ExtensionPermissions.sys.mjs",
+ });
+ 
+@@ -786,99 +785,6 @@ export var ExtensionsUI = {
+     }
+   },
+ 
+-  // Populate extension toolbar popup menu with origin controls.
+-  originControlsMenu(popup, extensionId) {
+-    let policy = WebExtensionPolicy.getByID(extensionId);
+-
+-    let win = popup.documentGlobal;
+-    let doc = popup.ownerDocument;
+-    let tab = win.gBrowser.selectedTab;
+-    let uri = tab.linkedBrowser?.currentURI;
+-    let state = lazy.OriginControls.getState(policy, tab);
+-
+-    let headerItem = doc.createXULElement("menuitem");
+-    headerItem.setAttribute("disabled", true);
+-    let items = [headerItem];
+-
+-    // MV2 normally don't have controls, but we show the quarantined state.
+-    if (!policy?.extension.originControls && !state.quarantined) {
+-      return;
+-    }
+-
+-    if (state.noAccess) {
+-      doc.l10n.setAttributes(headerItem, "origin-controls-no-access");
+-    } else {
+-      doc.l10n.setAttributes(headerItem, "origin-controls-options");
+-    }
+-
+-    if (state.quarantined) {
+-      doc.l10n.setAttributes(headerItem, "origin-controls-quarantined-status");
+-
+-      let allowQuarantined = doc.createXULElement("menuitem");
+-      doc.l10n.setAttributes(
+-        allowQuarantined,
+-        "origin-controls-quarantined-allow"
+-      );
+-      allowQuarantined.addEventListener("command", () => {
+-        this.showQuarantineConfirmation(tab.linkedBrowser, policy);
+-      });
+-      items.push(allowQuarantined);
+-    }
+-
+-    if (state.allDomains) {
+-      let allDomains = doc.createXULElement("menuitem");
+-      allDomains.setAttribute("type", "radio");
+-      allDomains.toggleAttribute("checked", state.hasAccess);
+-      doc.l10n.setAttributes(allDomains, "origin-controls-option-all-domains");
+-      items.push(allDomains);
+-    }
+-
+-    if (state.whenClicked) {
+-      let whenClicked = doc.createXULElement("menuitem");
+-      whenClicked.setAttribute("type", "radio");
+-      whenClicked.toggleAttribute("checked", !state.hasAccess);
+-      doc.l10n.setAttributes(
+-        whenClicked,
+-        "origin-controls-option-when-clicked"
+-      );
+-      whenClicked.addEventListener("command", async () => {
+-        await lazy.OriginControls.setWhenClicked(policy, uri);
+-        win.gUnifiedExtensions.updateAttention();
+-      });
+-      items.push(whenClicked);
+-    }
+-
+-    if (state.alwaysOn) {
+-      let alwaysOn = doc.createXULElement("menuitem");
+-      alwaysOn.setAttribute("type", "radio");
+-      alwaysOn.toggleAttribute("checked", state.hasAccess);
+-      doc.l10n.setAttributes(alwaysOn, "origin-controls-option-always-on", {
+-        domain: uri.host,
+-      });
+-      alwaysOn.addEventListener("command", async () => {
+-        await lazy.OriginControls.setAlwaysOn(policy, uri);
+-        win.gUnifiedExtensions.updateAttention();
+-      });
+-      items.push(alwaysOn);
+-    }
+-
+-    items.push(doc.createXULElement("menuseparator"));
+-
+-    // Insert all items before Pin to toolbar OR Manage Extension, but after
+-    // any extension's menu items.
+-    let manageItem =
+-      popup.querySelector(".customize-context-manageExtension") ||
+-      popup.querySelector(".unified-extensions-context-menu-pin-to-toolbar");
+-    items.forEach(item => item && popup.insertBefore(item, manageItem));
+-
+-    let cleanup = e => {
+-      if (e.target === popup) {
+-        items.forEach(item => item?.remove());
+-        popup.removeEventListener("popuphidden", cleanup);
+-      }
+-    };
+-    popup.addEventListener("popuphidden", cleanup);
+-  },
+ };
+ 
+ EventEmitter.decorate(ExtensionsUI);
+diff --git a/browser/modules/test/browser/browser_UsageTelemetry_toolbars.js b/browser/modules/test/browser/browser_UsageTelemetry_toolbars.js
+index a6af5e9e52..51bbe973fa 100644
+--- a/browser/modules/test/browser/browser_UsageTelemetry_toolbars.js
++++ b/browser/modules/test/browser/browser_UsageTelemetry_toolbars.js
+@@ -351,88 +351,6 @@ add_task(async function customizeMode() {
+   CustomizableUI.reset();
+ });
+ 
+-add_task(async function contextMenus() {
+-  // Create a default state.
+-  organizeToolbars({
+-    PersonalToolbar: ["personal-bookmarks"],
+-
+-    TabsToolbar: ["tabbrowser-tabs", "new-tab-button", "alltabs-button"],
+-
+-    "nav-bar": [
+-      "back-button",
+-      "forward-button",
+-      "stop-reload-button",
+-      "urlbar-container",
+-      "home-button",
+-      "library-button",
+-    ],
+-  });
+-
+-  BrowserUsageTelemetry._recordUITelemetry();
+-
+-  assertVisibilityScalars([
+-    "menu-toolbar_pinned_off",
+-    "titlebar_pinned_off",
+-    "bookmarks-bar_pinned_off",
+-
+-    "tabbrowser-tabs_pinned_tabs-bar",
+-    "new-tab-button_pinned_tabs-bar",
+-    "alltabs-button_pinned_tabs-bar",
+-
+-    "back-button_pinned_nav-bar-start",
+-    "forward-button_pinned_nav-bar-start",
+-    "stop-reload-button_pinned_nav-bar-start",
+-    "home-button_pinned_nav-bar-end",
+-    "library-button_pinned_nav-bar-end",
+-    "unified-extensions-button_pinned_nav-bar-end",
+-    "vertical-spacer_pinned_nav-bar-end",
+-
+-    "personal-bookmarks_pinned_bookmarks-bar",
+-  ]);
+-
+-  let menu = document.getElementById("toolbar-context-menu");
+-  let popupShown = BrowserTestUtils.waitForEvent(menu, "popupshown");
+-  let button = document.getElementById("stop-reload-button");
+-  EventUtils.synthesizeMouseAtCenter(
+-    button,
+-    { type: "contextmenu", button: 2 },
+-    window
+-  );
+-  await popupShown;
+-
+-  let barMenu = document.getElementById("toggle_PersonalToolbar");
+-  let popupHidden = BrowserTestUtils.waitForEvent(menu, "popuphidden");
+-  let subMenu = barMenu.querySelector("menupopup");
+-  popupShown = BrowserTestUtils.waitForEvent(subMenu, "popupshown");
+-  barMenu.openMenu(true);
+-  await popupShown;
+-  let alwaysButton = subMenu.querySelector('*[data-visibility-enum="always"]');
+-  subMenu.activateItem(alwaysButton);
+-  await popupHidden;
+-
+-  popupShown = BrowserTestUtils.waitForEvent(menu, "popupshown");
+-  EventUtils.synthesizeMouseAtCenter(
+-    button,
+-    { type: "contextmenu", button: 2 },
+-    window
+-  );
+-  await popupShown;
+-
+-  popupHidden = BrowserTestUtils.waitForEvent(menu, "popuphidden");
+-  let removeButton = document.querySelector(
+-    "#toolbar-context-menu .customize-context-removeFromToolbar"
+-  );
+-  menu.activateItem(removeButton);
+-  await popupHidden;
+-
+-  assertCustomizeScalars({
+-    "bookmarks-bar_move_off_always_toolbar-context-menu": 1,
+-    "stop-reload-button_remove_nav-bar-start_na_toolbar-context-menu": 1,
+-  });
+-
+-  CustomizableUI.reset();
+-});
+-
+ add_task(async function extensions() {
+   // The page action button is only visible when a page is loaded.
+   await BrowserTestUtils.withNewTab("http://example.com", async () => {
+diff --git a/tools/@types/generated/lib.gecko.modules.d.ts b/tools/@types/generated/lib.gecko.modules.d.ts
+index 6902a5201e..784cf85071 100644
+--- a/tools/@types/generated/lib.gecko.modules.d.ts
++++ b/tools/@types/generated/lib.gecko.modules.d.ts
+@@ -289,7 +289,6 @@ export interface Modules {
+   "moz-src:///browser/components/contentanalysis/content/ContentAnalysis.sys.mjs": typeof import("moz-src:///browser/components/contentanalysis/content/ContentAnalysis.sys.mjs"),
+   "moz-src:///browser/components/customizableui/CustomizableUI.sys.mjs": typeof import("moz-src:///browser/components/customizableui/CustomizableUI.sys.mjs"),
+   "moz-src:///browser/components/customizableui/PanelMultiView.sys.mjs": typeof import("moz-src:///browser/components/customizableui/PanelMultiView.sys.mjs"),
+-  "moz-src:///browser/components/customizableui/ToolbarContextMenu.sys.mjs": typeof import("moz-src:///browser/components/customizableui/ToolbarContextMenu.sys.mjs"),
+   "moz-src:///browser/components/customkeys/CustomKeys.sys.mjs": typeof import("moz-src:///browser/components/customkeys/CustomKeys.sys.mjs"),
+   "moz-src:///browser/components/downloads/DownloadSpamProtection.sys.mjs": typeof import("moz-src:///browser/components/downloads/DownloadSpamProtection.sys.mjs"),
+   "moz-src:///browser/components/downloads/DownloadsCommon.sys.mjs": typeof import("moz-src:///browser/components/downloads/DownloadsCommon.sys.mjs"),

@@ -1,0 +1,10 @@
+browser/components/customizableui/ToolbarContextMenu.sys.mjs
+browser/components/customizableui/docs/toolbar-context-menu.rst
+browser/components/customizableui/test/browser_884402_customize_from_overflow.js
+browser/components/customizableui/test/browser_customization_context_menus.js
+browser/components/customizableui/test/browser_menubar_visibility.js
+browser/components/customizableui/test/browser_widget_animation.js
+browser/components/extensions/test/browser/browser_ext_browserAction_contextMenu.js
+browser/components/extensions/test/browser/browser_ext_menus_startup_restored.js
+browser/components/extensions/test/browser/browser_ext_originControls.js
+browser/components/extensions/test/browser/browser_ext_originControls_multiple_windows.js

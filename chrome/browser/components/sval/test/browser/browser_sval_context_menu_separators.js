@@ -13,6 +13,9 @@
 const { makeWidgetId } = ChromeUtils.importESModule(
   "resource://gre/modules/ExtensionCommon.sys.mjs"
 ).ExtensionCommon;
+const { EXTENSION_BUTTON_MENU_ID } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/sval/SvalExtensionButtonMenu.sys.mjs"
+);
 
 const LINKS_PAGE = ROOT + "sval_quick_peek_links.html";
 
@@ -84,10 +87,18 @@ add_task(async function one_line_between_groups_on_an_extensions_button() {
     manifest: {
       browser_specific_settings: { gecko: { id } },
       browser_action: { default_area: "navbar" },
+      permissions: ["menus"],
+    },
+    background() {
+      this.browser.menus.create(
+        { id: "own", title: "Own item", contexts: ["browser_action"] },
+        () => this.browser.test.sendMessage("created")
+      );
     },
     useAddonManager: "temporary",
   });
   await extension.startup();
+  await within(extension.awaitMessage("created"), 10_000, "the item made");
   const widgetId = `${makeWidgetId(id)}-browser-action`;
   // The part of the button that runs its action, which a click reaches.
   const actionButton = () =>
@@ -108,24 +119,13 @@ add_task(async function one_line_between_groups_on_an_extensions_button() {
     "the extension's button drawing"
   );
 
-  const menu = document.getElementById("toolbar-context-menu");
-  const manage = menu.querySelector(".customize-context-manageExtension");
-  // The second opening finds the extension's items shown from the first,
-  // as a person's next right-click does.
+  const menu = document.getElementById(EXTENSION_BUTTON_MENU_ID);
+  const own = `#${CSS.escape(`${makeWidgetId(id)}-menuitem-_own`)}`;
+  // The second opening finds the menu as the first left it, as a person's
+  // next right-click does.
   for (const time of ["first", "second"]) {
-    const shown = BrowserTestUtils.waitForPopupEvent(menu, "shown");
-    const button = actionButton();
-    EventUtils.synthesizeMouseAtCenter(button, {
-      type: "contextmenu",
-      button: 2,
-    });
-    await within(shown, 10_000, `the extension's menu showing a ${time} time`);
-    // Firefox shows the extension's items once it has found the add-on.
-    await within(
-      TestUtils.waitForCondition(() => !manage.hidden, "Manage Extension"),
-      10_000,
-      "the extension's items showing"
-    );
+    await rightClickOpens(actionButton(), menu);
+    Assert.ok(menu.querySelector(own), `the extension's item, a ${time} time`);
     checkShownLines(menu, `the extension's button, a ${time} time`);
     const hidden = BrowserTestUtils.waitForPopupEvent(menu, "hidden");
     menu.hidePopup();

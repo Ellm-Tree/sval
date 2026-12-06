@@ -22,6 +22,8 @@ ChromeUtils.defineESModuleGetters(this, {
     "moz-src:///browser/components/customizableui/CustomizableUI.sys.mjs",
   DEFAULT_THEME_ID: "moz-src:///browser/components/sval/SvalThemes.sys.mjs",
   SET_CONTROLS: "moz-src:///browser/components/sval/SvalToolbar.sys.mjs",
+  EXTENSION_BUTTON_MENU_ID:
+    "moz-src:///browser/components/sval/SvalExtensionButtonMenu.sys.mjs",
 });
 
 add_task(async function the_menu_bar_shows_where_the_window_draws_it() {
@@ -107,48 +109,11 @@ add_task(function the_extensions_toolbar_holds_extensions_alone() {
   }
 });
 
-/**
- * Right-clicks a header widget and reports the toolbar context menu it raised:
- * whether its `popupshowing` was cancelled, and the items left visible. The
- * menu is closed again before this returns.
- *
- * @param {string} id
- * @returns {Promise<{cancelled: boolean, visible: Element[]}>}
- */
-async function openToolbarContextMenu(id) {
-  const menu = document.getElementById("toolbar-context-menu");
-  const showing = BrowserTestUtils.waitForEvent(menu, "popupshowing");
-  EventUtils.synthesizeMouseAtCenter(document.getElementById(id), {
-    type: "contextmenu",
-    button: 2,
-  });
-  const event = await within(showing, 10_000, `the context menu on ${id}`);
-  // The promise can settle between listeners, so read the outcome once the
-  // dispatch is over.
-  await TestUtils.waitForTick();
-  let visible = [];
-  if (event.defaultPrevented) {
-    Assert.equal(menu.state, "closed", `the menu stays closed on ${id}`);
-  } else {
-    await within(
-      BrowserTestUtils.waitForPopupEvent(menu, "shown"),
-      10_000,
-      "the context menu showing"
-    );
-    // The extension's items show once its add-on is found.
-    await TestUtils.waitForCondition(
-      () => !menu.querySelector("#toolbar-context-manage-extension").hidden,
-      "the extension's items show"
-    );
-    visible = [...menu.children].filter(item => !item.hidden);
-    const hidden = BrowserTestUtils.waitForPopupEvent(menu, "hidden");
-    menu.hidePopup();
-    await within(hidden, 10_000, "the context menu hiding");
-  }
-  return { cancelled: event.defaultPrevented, visible };
-}
-
 add_task(async function the_toolbars_controls_open_no_firefox_menu() {
+  const opened = [];
+  const onShowing = event => opened.push(event.target.id);
+  document.addEventListener("popupshowing", onShowing);
+  atTaskEnd(() => document.removeEventListener("popupshowing", onShowing));
   for (const id of [
     "home-button",
     "downloads-button",
@@ -159,18 +124,15 @@ add_task(async function the_toolbars_controls_open_no_firefox_menu() {
     if (!node.checkVisibility()) {
       continue;
     }
-    // A control of Sval's names no menu; the extensions button stands in
-    // `#nav-bar`, whose menu opens on an extension's button alone.
-    if (
-      node.closest("[context]")?.getAttribute("context") !==
-      "toolbar-context-menu"
-    ) {
-      Assert.ok(!node.closest("[context]"), `${id} names no menu`);
-      continue;
-    }
-    const { cancelled } = await openToolbarContextMenu(id);
-    Assert.ok(cancelled, `no toolbar menu opens on ${id}`);
+    Assert.ok(!node.closest("[context], [contextmenu]"), `${id} names no menu`);
+    EventUtils.synthesizeMouseAtCenter(node, {
+      type: "contextmenu",
+      button: 2,
+    });
   }
+  // A menu opens within the `contextmenu` event's dispatch.
+  await TestUtils.waitForTick();
+  Assert.deepEqual(opened, [], "no menu opens on the toolbar's controls");
 });
 
 add_task(async function an_extension_button_keeps_its_own_menu() {
@@ -191,15 +153,18 @@ add_task(async function an_extension_button_keeps_its_own_menu() {
     await extension.unload();
   });
   await toolbarFitted(window);
-  const { cancelled, visible } = await openToolbarContextMenu(widgetId);
-  Assert.ok(!cancelled, "the extension's button opens its menu");
+  const menu = document.getElementById(EXTENSION_BUTTON_MENU_ID);
+  await rightClickOpens(document.getElementById(widgetId), menu);
+  atTaskEnd(async () => {
+    const hidden = BrowserTestUtils.waitForPopupEvent(menu, "hidden");
+    menu.hidePopup();
+    await within(hidden, 10_000, "the menu hiding");
+  });
   Assert.deepEqual(
-    visible.filter(item => item.localName === "menuitem").map(item => item.id),
-    [
-      "toolbar-context-manage-extension",
-      "toolbar-context-remove-extension",
-      "toolbar-context-pin-to-toolbar",
-    ],
+    [...menu.children]
+      .filter(item => item.localName === "menuitem" && !item.hidden)
+      .map(item => item.dataset.svalMenuId),
+    ["manage", "remove", "pin"],
     "Manage, Remove and Pin to Toolbar"
   );
 });

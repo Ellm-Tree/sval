@@ -20,6 +20,8 @@ Services.scriptloader.loadSubScript(
 ChromeUtils.defineESModuleGetters(this, {
   CustomizableUI:
     "moz-src:///browser/components/customizableui/CustomizableUI.sys.mjs",
+  EXTENSION_BUTTON_MENU_ID:
+    "moz-src:///browser/components/sval/SvalExtensionButtonMenu.sys.mjs",
 });
 
 /**
@@ -103,10 +105,8 @@ add_task(async function a_pinned_buttons_menu_names_its_items() {
     "the pinned button showing"
   );
   const node = CustomizableUI.getWidget(widgetId).forWindow(window).node;
-  const menu = document.getElementById("toolbar-context-menu");
-  const shown = BrowserTestUtils.waitForPopupEvent(menu, "shown");
-  EventUtils.synthesizeMouseAtCenter(node, { type: "contextmenu", button: 2 });
-  await within(shown, 10_000, "the button's menu opening");
+  const menu = document.getElementById(EXTENSION_BUTTON_MENU_ID);
+  await rightClickOpens(node, menu);
   atTaskEnd(async () => {
     const hidden = BrowserTestUtils.waitForPopupEvent(menu, "hidden");
     menu.hidePopup();
@@ -115,18 +115,16 @@ add_task(async function a_pinned_buttons_menu_names_its_items() {
   const items = [...menu.querySelectorAll(":scope > menuitem")].filter(item =>
     item.checkVisibility()
   );
-  await translated(...items);
   Assert.deepEqual(
-    items.map(item => item.id),
-    [
-      "toolbar-context-manage-extension",
-      "toolbar-context-remove-extension",
-      "toolbar-context-pin-to-toolbar",
-    ],
+    items.map(item => item.dataset.svalMenuId),
+    ["manage", "remove", "pin"],
     "the menu offers Manage, Remove and Pin"
   );
   for (const item of items) {
-    Assert.ok(item.getAttribute("label")?.trim(), `${item.id} shows its words`);
+    Assert.ok(
+      item.getAttribute("label")?.trim(),
+      `${item.dataset.svalMenuId} shows its words`
+    );
   }
 });
 

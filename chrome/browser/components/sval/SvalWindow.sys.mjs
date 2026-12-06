@@ -14,6 +14,7 @@
 import { AppConstants } from "resource://gre/modules/AppConstants.sys.mjs";
 import { PrivateBrowsingUtils } from "resource://gre/modules/PrivateBrowsingUtils.sys.mjs";
 import { SvalEmailMenu } from "moz-src:///browser/components/sval/SvalEmailMenu.sys.mjs";
+import { SvalExtensionButtonMenu } from "moz-src:///browser/components/sval/SvalExtensionButtonMenu.sys.mjs";
 import { SvalFullScreen } from "moz-src:///browser/components/sval/SvalFullScreen.sys.mjs";
 import { SvalFavorites } from "moz-src:///browser/components/sval/SvalFavorites.sys.mjs";
 import { SvalFeedbackForm } from "moz-src:///browser/components/sval/SvalFeedbackForm.sys.mjs";
@@ -497,6 +498,7 @@ export const SvalWindow = {
     win.MozXULElement.insertFTLIfNeeded(LAUNCHER_FTL);
     SvalHistorySidebar.mount(win);
     SvalHeader.mount(win);
+    SvalExtensionButtonMenu.mount(win);
     SvalLauncher.mount(win);
     SvalTabSwitcher.mount(win);
     SvalShortcuts.startWindow(win);

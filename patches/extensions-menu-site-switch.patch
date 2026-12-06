@@ -26,8 +26,8 @@ index 270f2bb3e3..2b0e09d357 100644
      }
  
 -    ExtensionsUI.originControlsMenu(menu, id);
-+    // Sval: the row's site switch takes the place of the site access items
-+    // ExtensionsUI.originControlsMenu would add here.
++    // Sval: the row's site switch takes the place of Firefox's site access
++    // items, which Sval does not build.
  
      const browserAction = this.browserActionFor(WebExtensionPolicy.getByID(id));
      if (browserAction) {
@@ -36,23 +36,6 @@ index 270f2bb3e3..2b0e09d357 100644
      if (list && this._panel?.state === "open") {
        lazy.SvalExtensionsMenu.listPinned(window, list);
 +      lazy.SvalExtensionsMenu.addSwitches(window, this._panel);
-     }
-   },
- 
-diff --git a/browser/components/customizableui/ToolbarContextMenu.sys.mjs b/browser/components/customizableui/ToolbarContextMenu.sys.mjs
-index c3803a5d75..ebf1dce855 100644
---- a/browser/components/customizableui/ToolbarContextMenu.sys.mjs
-+++ b/browser/components/customizableui/ToolbarContextMenu.sys.mjs
-@@ -512,10 +512,8 @@ export var ToolbarContextMenu = {
-       removeExtension.disabled = !(
-         addon.permissions & lazy.AddonManager.PERM_CAN_UNINSTALL
-       );
--
--      if (popup.id === "toolbar-context-menu") {
--        lazy.ExtensionsUI.originControlsMenu(popup, id);
--      }
-+      // Sval: the extensions menu's site switch takes the place of the site
-+      // access items ExtensionsUI.originControlsMenu would add here.
      }
    },
  

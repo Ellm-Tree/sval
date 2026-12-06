@@ -603,6 +603,9 @@ do.
 - **Extension items in a tab's menu.** When an extension adds items for
   tabs, Sval puts the extension's items at the end of each tab's menu in the
   Workspace.
+- **An extension button's menu from the keyboard.** While an extension's
+  button on the toolbar has focus, Shift+F10 or the Menu key opens the
+  extension's menu.
 - **Extension updates wait a week**, so Mozilla has time to catch a harmful
   update. Change the wait in Settings › Extensions, or install an update at
   once with Update now.

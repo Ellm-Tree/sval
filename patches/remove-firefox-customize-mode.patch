@@ -2,8 +2,8 @@ Sval: remove customize mode
 
 Sval's toolbar has a fixed layout and nothing in Sval opens customize
 mode. Every way into it goes: the command, More Tools' button, the
-overflow panel's pin and remove items, the window's lazy getter, its
-markup and sheet, and every check for a window being customized.
+window's lazy getter, its markup and sheet, and every check for a
+window being customized.
 AutoHideMenubar stays in browser-customization.js, which the window
 loads for it. The module files and their build entries stay until the
 next Gecko change, since a build file moves the Gecko key.
@@ -355,89 +355,6 @@ index 184d411714..94194887ed 100644
 -#include ../../components/customizableui/content/customizeMode.inc.xhtml
      ]]></box>
    </html:template>
- 
-diff --git a/browser/base/content/main-popupset.js b/browser/base/content/main-popupset.js
-index 1bd82c6998..daf29b25aa 100644
---- a/browser/base/content/main-popupset.js
-+++ b/browser/base/content/main-popupset.js
-@@ -332,27 +332,6 @@ document.addEventListener(
-           );
-           break;
- 
--        case "customizationPanelItemContextMenuPin":
--          gCustomizeMode.addToPanel(
--            event.target.parentNode.triggerNode,
--            "panelitem-context"
--          );
--          break;
--
--        case "customizationPanelItemContextMenuUnpin":
--          gCustomizeMode.addToToolbar(
--            event.target.parentNode.triggerNode,
--            "panelitem-context"
--          );
--          break;
--
--        case "customizationPanelItemContextMenuRemove":
--          gCustomizeMode.removeFromArea(
--            event.target.parentNode.triggerNode,
--            "panelitem-context"
--          );
--          break;
--
-         // == sharing-tabs-warning-panel ==
-         case "sharing-warning-proceed-to-tab":
-           gSharedTabWarning.allowSharedTabSwitch();
-@@ -470,7 +449,6 @@ document.addEventListener(
-           gUnifiedExtensions.updateContextMenu(event.target, event);
-           break;
-         case "customizationPanelItemContextMenu":
--          gCustomizeMode.onPanelContextMenuShowing(event);
-           ToolbarContextMenu.updateExtension(event.target);
-           break;
-         case "bhTooltip":
-diff --git a/browser/components/customizableui/ToolbarContextMenu.sys.mjs b/browser/components/customizableui/ToolbarContextMenu.sys.mjs
-index 8f2183452d..4ea1acb4c5 100644
---- a/browser/components/customizableui/ToolbarContextMenu.sys.mjs
-+++ b/browser/components/customizableui/ToolbarContextMenu.sys.mjs
-@@ -49,13 +49,7 @@ export var ToolbarContextMenu = {
-    *   The underlying trigger node that opened the menupopup.
-    */
-   _getUnwrappedTriggerNode(popup) {
--    // Toolbar buttons are wrapped in customize mode. Unwrap if necessary.
--    let { triggerNode } = popup;
--    let { gCustomizeMode } = popup.documentGlobal;
--    if (triggerNode && gCustomizeMode.isWrappedToolbarItem(triggerNode)) {
--      return triggerNode.firstElementChild;
--    }
--    return triggerNode;
-+    return popup.triggerNode;
-   },
- 
-   /**
-diff --git a/browser/components/customizableui/content/panelUI.inc.xhtml b/browser/components/customizableui/content/panelUI.inc.xhtml
-index 15479d94e7..ec76d5b30e 100644
---- a/browser/components/customizableui/content/panelUI.inc.xhtml
-+++ b/browser/components/customizableui/content/panelUI.inc.xhtml
-@@ -36,19 +36,6 @@
-               data-lazy-l10n-id="toolbar-context-menu-report-extension"
-               contexttype="toolbaritem"
-               class="customize-context-reportExtension"/>
--    <menuseparator/>
--    <menuitem id="customizationPanelItemContextMenuPin"
--              data-lazy-l10n-id="toolbar-context-menu-pin-to-overflow-menu"
--              closemenu="single"
--              class="customize-context-moveToPanel"/>
--    <menuitem id="customizationPanelItemContextMenuUnpin"
--              closemenu="single"
--              class="customize-context-moveToToolbar"
--              data-l10n-id="customize-menu-unpin-from-overflowmenu"/>
--    <menuitem id="customizationPanelItemContextMenuRemove"
--              closemenu="single"
--              class="customize-context-removeFromPanel"
--              data-lazy-l10n-id="toolbar-context-menu-remove-from-toolbar"/>
-   </menupopup>
- </panel>
  
 diff --git a/browser/components/sessionstore/SessionStore.sys.mjs b/browser/components/sessionstore/SessionStore.sys.mjs
 index e1adaa7e61..662224d9a8 100644

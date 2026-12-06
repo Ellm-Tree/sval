@@ -458,6 +458,8 @@ run-if = ["os == 'mac'"]
 
 ["browser_sval_extension_button_areas.js"]
 
+["browser_sval_extension_button_menu.js"]
+
 ["browser_sval_extension_compat.js"]
 
 ["browser_sval_extension_notices.js"]

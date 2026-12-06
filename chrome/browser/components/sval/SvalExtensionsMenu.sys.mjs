@@ -31,7 +31,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
   scopePhrase: "moz-src:///browser/components/sval/SvalScopeMenu.sys.mjs",
 });
 
-/** The boxes of a "Show in" submenu (`fillShowIn`). */
+/** The boxes of a "Show in" submenu (`showInItems`). */
 const SHOW_IN_BOXES = '[data-sval-menu-id^="showIn:"]';
 
 /**
@@ -281,23 +281,44 @@ function addPin(win, list, row) {
 }
 
 /**
- * Fills the "Show in" submenu of a pinned extension's context menu (spec
- * §2.2): Select all, Deselect all, and a checkbox per Workspace the
- * extension is available in, ticked where its button shows. The items leave
- * the menu open while the user ticks.
+ * @param {string} id An extension's id.
+ * @returns {Array<{id: string}>} the Workspaces it is available in.
+ */
+function offeredFor(id) {
+  const scopes = lazy.SvalExtensionWorkspaces;
+  return scopes.offered().filter(each => scopes.isAvailableIn(id, each.id));
+}
+
+/**
+ * Whether an extension's context menu offers its "Show in" submenu: while
+ * its button is pinned, and it is available in more than one Workspace,
+ * since one leaves nothing to choose (spec §2.2).
+ *
+ * @param {?string} id The extension's id.
+ * @param {?string} widgetId Its toolbar button's widget id.
+ * @returns {boolean}
+ */
+function offersShowIn(id, widgetId) {
+  const area = widgetId && CustomizableUI.getPlacementOfWidget(widgetId)?.area;
+  const pinned = !!area && area !== CustomizableUI.AREA_ADDONS;
+  return !!id && pinned && offeredFor(id).length > 1;
+}
+
+/**
+ * The items of a pinned extension's "Show in" submenu (spec §2.2): Select
+ * all, Deselect all, and a checkbox per Workspace the extension is
+ * available in, ticked where its button shows. The items leave the menu
+ * open while the user ticks.
  *
  * Each box is `showIn:` and its Workspace's id, the id its data.
  *
- * @param {Element} popup The submenu's `menupopup`.
  * @param {string} id The extension's id.
+ * @returns {Array<object|string>}
  */
-function fillShowIn(popup, id) {
-  const scopes = lazy.SvalExtensionWorkspaces;
-  const offered = scopes
-    .offered()
-    .filter(each => scopes.isAvailableIn(id, each.id));
-  const scope = scopes.pinScope(id);
-  lazy.SvalMenu.fill(popup, [
+function showInItems(id) {
+  const offered = offeredFor(id);
+  const scope = lazy.SvalExtensionWorkspaces.pinScope(id);
+  return [
     { id: "showInAll", label: "Select all", closemenu: "none" },
     { id: "showInNone", label: "Deselect all", closemenu: "none" },
     "separator",
@@ -310,7 +331,41 @@ function fillShowIn(popup, id) {
       checked: !scope || scope.includes(ws),
       data: ws,
     })),
-  ]);
+  ];
+}
+
+/**
+ * Takes a command in a "Show in" submenu: a box ticks or unticks, and
+ * Select all and Deselect all tick every box or none. Each pick is written
+ * as it is made: macOS draws the menu natively and may fire an item's
+ * command after the menu has hidden.
+ *
+ * @param {Element} item The item chosen.
+ * @param {string} id The extension's id.
+ * @returns {boolean} Whether the item was the submenu's.
+ */
+function pickShowIn(item, id) {
+  const popup = item.parentElement;
+  const command = item.getAttribute(lazy.MENU_ID_ATTR) ?? "";
+  if (command.startsWith("showIn:")) {
+    if (item.getAttribute("checked") === "true") {
+      item.removeAttribute("checked");
+    } else {
+      item.setAttribute("checked", "true");
+    }
+  } else if (command === "showInAll" || command === "showInNone") {
+    for (const box of popup.querySelectorAll(SHOW_IN_BOXES)) {
+      if (command === "showInAll") {
+        box.setAttribute("checked", "true");
+      } else {
+        box.removeAttribute("checked");
+      }
+    }
+  } else {
+    return false;
+  }
+  applyShowIn(popup, id);
+  return true;
 }
 
 /**
@@ -357,13 +412,31 @@ function markOff(row, off) {
 
 export const SvalExtensionsMenu = {
   /**
-   * Gives an extension's context menu, its row's in the extensions menu or
-   * its toolbar button's, a "Show in" submenu after `after` while the
-   * extension is pinned (spec §2.2), and hides it otherwise.
+   * The "Show in" submenu's item for an extension button's menu
+   * (`SvalExtensionButtonMenu`), shown where {@link offersShowIn} offers it.
+   * Its commands go to {@link SvalExtensionsMenu.pickShowIn}.
    *
-   * The menu's lines are tidied last: Firefox shows the extension's items
-   * and the line after Report Extension once it has the add-on
-   * (`ToolbarContextMenu.updateExtension`), after the menu was tidied as it
+   * @param {string} id The extension's id.
+   * @param {string} widgetId Its toolbar button's widget id.
+   * @returns {object} the submenu's item, for `SvalMenu`.
+   */
+  showInItem(id, widgetId) {
+    return {
+      id: "showIn",
+      label: "Pin to Toolbar in",
+      hidden: !offersShowIn(id, widgetId),
+      fill: () => showInItems(id),
+    };
+  },
+
+  pickShowIn,
+
+  /**
+   * Gives the context menu of an extension's row in the extensions menu a
+   * "Show in" submenu after `after` while the extension is pinned (spec
+   * §2.2), and hides it otherwise.
+   *
+   * The menu's lines are tidied last, after the menu was tidied as it
    * opened.
    *
    * @param {Element} menu The context menu's `menupopup`.
@@ -381,7 +454,7 @@ export const SvalExtensionsMenu = {
       const popup = doc.createXULElement("menupopup");
       popup.addEventListener("popupshowing", event => {
         if (event.target === popup) {
-          fillShowIn(popup, showIn.dataset.extensionId);
+          lazy.SvalMenu.fill(popup, showInItems(showIn.dataset.extensionId));
         }
       });
       popup.addEventListener("command", event => {
@@ -389,41 +462,13 @@ export const SvalExtensionsMenu = {
         // (`gUnifiedExtensions.onContextMenuCommand`), and these leave both
         // open while the user ticks.
         event.stopPropagation();
-        const item = event.target;
-        const command = item.getAttribute(lazy.MENU_ID_ATTR) ?? "";
-        if (command.startsWith("showIn:")) {
-          if (item.getAttribute("checked") === "true") {
-            item.removeAttribute("checked");
-          } else {
-            item.setAttribute("checked", "true");
-          }
-        } else if (command === "showInAll" || command === "showInNone") {
-          for (const box of popup.querySelectorAll(SHOW_IN_BOXES)) {
-            if (command === "showInAll") {
-              box.setAttribute("checked", "true");
-            } else {
-              box.removeAttribute("checked");
-            }
-          }
-        }
-        // Each pick is written as it is made: macOS draws the menu natively
-        // and may fire an item's command after the menu has hidden.
-        applyShowIn(popup, showIn.dataset.extensionId);
+        pickShowIn(event.target, showIn.dataset.extensionId);
       });
       showIn.append(popup);
       after.after(showIn);
     }
     if (showIn) {
-      const area =
-        widgetId && CustomizableUI.getPlacementOfWidget(widgetId)?.area;
-      const pinned = !!area && area !== CustomizableUI.AREA_ADDONS;
-      const offered = id
-        ? lazy.SvalExtensionWorkspaces.offered().filter(each =>
-            lazy.SvalExtensionWorkspaces.isAvailableIn(id, each.id)
-          )
-        : [];
-      // One Workspace leaves nothing to choose.
-      showIn.hidden = !id || !pinned || offered.length < 2;
+      showIn.hidden = !offersShowIn(id, widgetId);
       if (id) {
         showIn.dataset.extensionId = id;
       }
