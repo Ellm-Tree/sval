@@ -49,6 +49,16 @@ python3 "$REPO_ROOT/scripts/check-icons.py" || icons_status=$?
 wire_status=0
 python3 "$REPO_ROOT/scripts/check-agent-wire.py" || wire_status=$?
 
+# The legal gate over Firefox's art, which CI's build job also runs: a
+# removal that drops an image's row in docs/firefox-assets.md fails here
+# before a push. The inventory it prints on stdout shows only when the gate
+# fails.
+branding_status=0
+branding_out="$("$REPO_ROOT/scripts/branding-inventory.sh")" || {
+  branding_status=$?
+  echo "$branding_out"
+}
+
 # docs/writing-style.md's mechanical rules on the docs, with Vale.
 prose_status=0
 "$REPO_ROOT/scripts/check-prose.sh" || prose_status=$?
@@ -220,6 +230,10 @@ fi
 if [[ "$icons_status" -ne 0 ]]; then
   echo "error: scripts/check-icons.py found an icon drawn outside SvalIcons.sys.mjs's inventory" >&2
   exit "$icons_status"
+fi
+if [[ "$branding_status" -ne 0 ]]; then
+  echo "error: scripts/branding-inventory.sh found Firefox art that docs/firefox-assets.md does not decide" >&2
+  exit "$branding_status"
 fi
 if [[ "$wire_status" -ne 0 ]]; then
   echo "error: scripts/check-agent-wire.py found Sval and sval-mcp stating their wire differently" >&2

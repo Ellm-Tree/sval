@@ -254,11 +254,16 @@ PY
 # (.sfx), which carry an icon in their resources. docs/firefox-assets.md decides each one, and
 # this fails on a candidate image the doc does not cover, and on a row that
 # matches nothing, so a rebase that brings new art fails until it is decided.
+# It reads the pinned commit from git: apply-patches.sh deletes the art a
+# removal drops and commits the series on top, so the working tree of a
+# patched checkout would hide every image the doc still has to decide.
 # The report goes to stderr, so --markdown output stays the inventory alone.
-TREE="$REPO_ROOT/build/firefox" DOC="$REPO_ROOT/docs/firefox-assets.md" python3 <<'PY' >&2 || status=$?
-import fnmatch, os, re, sys
+source "$REPO_ROOT/upstream.txt"
+TREE="$REPO_ROOT/build/firefox" REF="$UPSTREAM_REF" DOC="$REPO_ROOT/docs/firefox-assets.md" python3 <<'PY' >&2 || status=$?
+import fnmatch, os, re, subprocess, sys
 
 tree = os.environ["TREE"]
+ref = os.environ["REF"]
 doc = os.environ["DOC"]
 
 IMAGE = (".svg", ".png", ".jpg", ".jpeg", ".gif", ".webp", ".avif", ".ico", ".icns", ".bmp", ".sfx")
@@ -274,29 +279,46 @@ SKIP = re.compile(
 NAMED = re.compile(r"fox|firefox|mozilla|kit|fenix|lockwise|monitor|relay|vpn|pocket|thunderbird|mascot", re.I)
 
 
-def candidate(rel, full):
+def git(*args, stdin=None):
+    return subprocess.run(["git", "-C", tree, *args], input=stdin, capture_output=True, check=True).stdout
+
+
+# Every image blob under the scanned directories at the pinned commit, with its size.
+images = {}
+listing = git("ls-tree", "-r", "-l", "-z", ref, "--", "browser", "toolkit", "devtools/client", "other-licenses")
+for entry in listing.split(b"\0"):
+    if not entry:
+        continue
+    meta, path = entry.split(b"\t", 1)
+    _, kind, sha, size = meta.split()
+    rel = path.decode()
+    if kind == b"blob" and rel.lower().endswith(IMAGE) and not SKIP.search(rel):
+        images[rel] = (sha.decode(), int(size))
+
+# A large SVG is a glyph when it takes the theme's colours through context paint.
+large_svgs = [rel for rel, (_, size) in images.items() if rel.endswith(".svg") and size > 3072]
+out = git("cat-file", "--batch", stdin="".join(images[rel][0] + "\n" for rel in large_svgs).encode())
+svg_text, pos = {}, 0
+for rel in large_svgs:
+    end = out.index(b"\n", pos)
+    size = int(out[pos:end].split()[2])
+    svg_text[rel] = out[end + 1 : end + 1 + size].decode(errors="replace")
+    pos = end + 1 + size + 1
+
+
+def candidate(rel):
     """Art rather than a glyph: a large raster, a large SVG drawn in its own
     colours (a glyph takes the theme's through context-fill), or a file named
     for Firefox, Mozilla or one of their products."""
     if NAMED.search(os.path.basename(rel)):
         return True
-    size = os.path.getsize(full)
+    size = images[rel][1]
     if rel.endswith(".svg"):
-        text = open(full, errors="replace").read()
-        return size > 3072 and "context-fill" not in text and "context-stroke" not in text
+        return size > 3072 and "context-fill" not in svg_text[rel] and "context-stroke" not in svg_text[rel]
     return size > 4096
 
 
-found = []
-for top in ("browser", "toolkit", "devtools/client", "other-licenses"):
-    for dirpath, _, names in os.walk(os.path.join(tree, top)):
-        for name in names:
-            if not name.lower().endswith(IMAGE):
-                continue
-            full = os.path.join(dirpath, name)
-            rel = os.path.relpath(full, tree).replace(os.sep, "/")
-            if not SKIP.search(rel) and candidate(rel, full):
-                found.append(rel)
+found = [rel for rel in images if candidate(rel)]
 
 # Every backticked path in the first cell of a table row.
 patterns = []
