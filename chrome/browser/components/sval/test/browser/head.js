@@ -1924,7 +1924,7 @@ async function checkSeeThroughLook(popup, accent, what) {
   };
   if (
     !win.matchMedia(
-      "(not (forced-colors)) and ((-moz-platform: macos) or (-moz-platform: linux) or (-moz-windows-mica-popups))"
+      "(not (forced-colors)) and ((-moz-platform: macos) or (-moz-platform: linux))"
     ).matches
   ) {
     Assert.equal(style.appearance, "none", `${what} stays solid`);

@@ -245,9 +245,7 @@ function windowLook(transparency) {
 
 /** Whether the platform lays a backdrop behind a popup. */
 const hasBackdrop = () =>
-  matchMedia(
-    "(-moz-platform: macos) or (-moz-platform: linux) or (-moz-windows-mica-popups)"
-  ).matches;
+  matchMedia("(-moz-platform: macos) or (-moz-platform: linux)").matches;
 
 /**
  * Checks a list's see-through or solid surface.

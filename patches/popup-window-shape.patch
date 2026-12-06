@@ -8,8 +8,8 @@ every side. XULPopupElement.setWindowShape hands the shape to the widget
 boxes, and each platform's widget shapes its backdrop with the form it
 can take: on macOS 26, glass for each box in a container that joins
 them (SvalPopupShape.mm); earlier, the menu material masked to the
-rings; on Windows, the window's region. The headless widget keeps
-whether it has one, which hasWindowShape reads.
+rings. The headless widget keeps whether it has one, which
+hasWindowShape reads.
 
 diff --git a/dom/chrome-webidl/XULPopupElement.webidl b/dom/chrome-webidl/XULPopupElement.webidl
 index 7d41e5ba1d..c17cb791fc 100644
@@ -354,64 +354,3 @@ index fe9411e78c..b0e0c36ab0 100644
    /*
     * On macOS, this method shows or hides the pill button in the titlebar
     * that's used to collapse the toolbar.
-diff --git a/widget/windows/nsWindow.cpp b/widget/windows/nsWindow.cpp
-index 5b2d5b424c..36c09b5872 100644
---- a/widget/windows/nsWindow.cpp
-+++ b/widget/windows/nsWindow.cpp
-@@ -2683,6 +2683,35 @@ void nsWindow::SetMicaBackdrop(bool aEnabled) {
-   UpdateMicaBackdrop();
- }
- 
-+// A popup's window, and with it the backdrop DWM draws behind it, is cut to
-+// the shape's rings: the region a window shows (SetWindowRgn), in the
-+// window's own pixels, which the system owns once it is set.
-+void nsWindow::SetWindowShape(const WindowShape& aShape) {
-+  if (!mWnd || !IsPopup()) {
-+    return;
-+  }
-+  if (aShape.IsEmpty()) {
-+    ::SetWindowRgn(mWnd, nullptr, TRUE);
-+    mHasWindowShape = false;
-+    return;
-+  }
-+  nsTArray<POINT> points;
-+  nsTArray<INT> counts;
-+  for (const auto& ring : aShape.mRings) {
-+    for (const auto& point : ring) {
-+      points.AppendElement(POINT{LONG(floorf(point.x.value + 0.5f)),
-+                                 LONG(floorf(point.y.value + 0.5f))});
-+    }
-+    counts.AppendElement(INT(ring.Length()));
-+  }
-+  HRGN region = ::CreatePolyPolygonRgn(points.Elements(), counts.Elements(),
-+                                       INT(counts.Length()), ALTERNATE);
-+  mHasWindowShape = region && ::SetWindowRgn(mWnd, region, TRUE);
-+  if (region && !mHasWindowShape) {
-+    ::DeleteObject(region);
-+  }
-+}
-+
- void nsWindow::UpdateMicaBackdrop(bool aForce) {
-   const bool micaEnabled =
-       IsPopup() ? WinUtils::MicaPopupsEnabled() : WinUtils::MicaEnabled();
-diff --git a/widget/windows/nsWindow.h b/widget/windows/nsWindow.h
-index eb540a4e6d..ee89139bae 100644
---- a/widget/windows/nsWindow.h
-+++ b/widget/windows/nsWindow.h
-@@ -650,6 +650,8 @@ class nsWindow final : public nsIWidget {
- 
-   void SetColorScheme(const mozilla::Maybe<mozilla::ColorScheme>&) override;
-   void SetMicaBackdrop(bool) override;
-+  void SetWindowShape(const WindowShape&) override;
-+  bool HasWindowShape() const override { return mHasWindowShape; }
- 
-   bool DispatchTouchEventFromWMPointer(UINT msg, LPARAM aLParam,
-                                        const WinPointerInfo& aPointerInfo,
-@@ -879,6 +881,7 @@ class nsWindow final : public nsIWidget {
- 
-   // Whether we are asked to render a mica backdrop.
-   bool mMicaBackdrop : 1;
-+  bool mHasWindowShape = false;
- 
-   int32_t mCachedHitTestResult = 0;
- 

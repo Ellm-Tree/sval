@@ -226,7 +226,7 @@ panel[sval-popover][type="arrow"] {
  * keeps its stem, whose shape the backdrop takes (`SvalStem`), with no edge
  * or shadow drawn round it. With an id's weight, over a popover's own
  * shadow and room. */
-@media (not (forced-colors)) and ((-moz-platform: macos) or (-moz-platform: linux) or (-moz-windows-mica-popups)) {
+@media (not (forced-colors)) and ((-moz-platform: macos) or (-moz-platform: linux)) {
   :root[data-sval-translucent] panel[sval-popover]:not(#sval-popover-weight) {
     --panel-background-color: var(--sval-tint-accent);
     --sval-popup-image: var(--sval-tint-accent-image, none);

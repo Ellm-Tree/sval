@@ -428,13 +428,8 @@ add_task(async function test_see_through_window_menus() {
   const content = getComputedStyle(
     handle.popup.shadowRoot.querySelector('[part~="content"]')
   );
-  // Windows lays a backdrop behind a popup only where `WinUtils::
-  // MicaPopupsEnabled` says so.
-  if (
-    !matchMedia(
-      "(-moz-platform: macos) or (-moz-platform: linux) or (-moz-windows-mica-popups)"
-    ).matches
-  ) {
+  // Windows draws a see-through window's menus solid (`sval-menu.css`).
+  if (!matchMedia("(-moz-platform: macos) or (-moz-platform: linux)").matches) {
     Assert.equal(style.appearance, "none", "no backdrop, so the menu is solid");
     await close(handle);
     return;

@@ -4,6 +4,8 @@ description: Let your desktop show through the window around the page, in the Wo
 ---
 
 import Screenshot from "../../../../../components/Screenshot.astro";
+import Since from "../../../../../components/docs/Since.astro";
+import Until from "../../../../../components/docs/Until.astro";
 
 A see-through Workspace lets your desktop show through the whole window
 around the page, tinted with the Workspace's color. The page itself stays
@@ -44,8 +46,19 @@ see some of it around your Home Workspace's tabs.
 - The New Workspace dialog has Transparency too, so you can set it when
   you make a Workspace.
 
+<Until v="0.1.0-rc.13">
+
 - Your desktop shows through Sval's menus and popovers in a see-through
   Workspace too, tinted with the Workspace's color.
+
+</Until>
+<Since v="0.1.0-rc.13">
+
+- Your desktop shows through Sval's menus and popovers in a see-through
+  Workspace on a Mac and on Linux, tinted with the Workspace's color. On
+  Windows, Sval's menus and popovers stay solid.
+
+</Since>
 
 ## Related pages
 
