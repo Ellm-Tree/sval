@@ -122,6 +122,8 @@ function sectionOf(node, group, section = null) {
  *   `www.`, or a command's name or one of its synonyms.
  * - 1: a strong match, as an open tab's (`matchesStrongly`).
  * - 2: any other match.
+ * - 3: a tab in an agent's workspace, however it matches, so an Open tabs
+ *   section of agents' tabs alone follows every other section.
  *
  * @param {UrlbarResult} result
  * @param {string} text What was typed, trimmed and folded.
@@ -129,6 +131,9 @@ function sectionOf(node, group, section = null) {
  */
 function closenessOf(result, text) {
   const { payload } = result;
+  if (payload.svalAgent) {
+    return 3;
+  }
   const url = payload.url ?? "";
   const titles = [
     payload.title || payload.suggestion || "",

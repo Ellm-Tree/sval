@@ -13,7 +13,7 @@
  * Favorites, Commands, History and Search suggestions, each under its
  * heading and within its limit. A section whose best row matches more
  * closely comes first, and sections that match as closely keep the order
- * setting's order. A page shows once, in the first section it qualifies
+ * setting's order, and an agent's tabs come last. A page shows once, in the first section it qualifies
  * for, and a pin's open tab is its pin's row. With nothing typed the list
  * is the most recently used tabs of every workspace, then the frequent
  * sites.
@@ -395,6 +395,71 @@ add_task(async function sections_rank_by_their_closest_row() {
   await close();
   await SpecialPowers.popPrefEnv();
   await PlacesUtils.history.clear();
+});
+
+/**
+ * An agent's tabs come last: in Open tabs, after the user's own tab that
+ * matches only by its address, though the agent's tab is named what was
+ * typed; and an Open tabs of an agent's tab alone after a Favorite whose
+ * title only starts with what was typed.
+ */
+add_task(async function an_agents_tabs_come_last() {
+  const { engine, home } = await workAndHome([]);
+  const now = Date.now();
+  const notes = await engine.mutate({
+    kind: "addTab",
+    parent: home,
+    name: "Field notes",
+    url: "https://example.com/wombat-notes",
+    id: crypto.randomUUID(),
+    now,
+  });
+  const agentWs = await engine.mutate({
+    kind: "addAgentWorkspace",
+    name: "Test Agent",
+    agentLabel: "Test Agent",
+    id: crypto.randomUUID(),
+    now,
+  });
+  leftWhenTheTaskEnds([agentWs]);
+  const agentTab = name =>
+    engine.mutate({
+      kind: "addTab",
+      parent: agentWs,
+      name,
+      url: titled(name),
+      id: crypto.randomUUID(),
+      now,
+    });
+  const wombat = await agentTab("Wombat");
+  const quokka = await agentTab("Quokka");
+  await SvalPanel.refresh();
+
+  const tabs = sections(await rowsFor("wombat")).find(
+    s => s.heading === "launcher-section-tabs"
+  );
+  Assert.deepEqual(
+    tabs.rows.map(r => r.nodeId),
+    [notes, wombat],
+    "the user's tab, then the agent's"
+  );
+  await close();
+
+  await favorites([
+    { title: "Quokka field guide", url: "https://example.com/sval-quokka" },
+  ]);
+  const ranked = sections(await rowsFor("quokka"));
+  Assert.deepEqual(
+    ranked.map(s => s.heading),
+    ["launcher-section-favorites", "launcher-section-tabs"],
+    "the Favorite before the agent's tab named what was typed"
+  );
+  Assert.deepEqual(
+    ranked[1].rows.map(r => r.nodeId),
+    [quokka],
+    "the agent's tab is still listed"
+  );
+  await close();
 });
 
 /**

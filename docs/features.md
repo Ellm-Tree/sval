@@ -252,7 +252,9 @@ do.
   match comes right after the first row, so typing the whole name of a
   Favorite or a command brings that section up. Settings › Search and
   Launcher lets you choose the order of sections that match equally well
-  and how many results each shows. With
+  and how many results each shows. Tabs in agents' Workspaces come after
+  your own tabs in Open tabs, and a match in an agent's tab never brings
+  Open tabs ahead of another section. With
   nothing typed, the Launcher and the home page's search field list your
   recent tabs, the sites you visit most, and your recent searches. To
   stop listing your searches, turn off Recent searches in Settings ›

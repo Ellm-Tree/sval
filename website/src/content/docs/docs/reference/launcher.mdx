@@ -4,6 +4,7 @@ description: What the address bar and the Launcher show, the keys they answer, a
 ---
 
 import Screenshot from "../../../../components/Screenshot.astro";
+import Since from "../../../../components/docs/Since.astro";
 
 The Launcher is the address bar, opened over the page. What you type in
 the Launcher can go to a page, search the web, switch to an open tab in
@@ -87,6 +88,14 @@ match equally closely come in this order until you change it:
 
 Each page shows once, in the first section it fits. Typing % and a
 space lists every open tab.
+
+<Since v="0.1.0-rc.13">
+
+In Open tabs, the tabs in agents' Workspaces come after your own tabs, and
+an Open tabs section that lists only agents' tabs comes after every other
+section.
+
+</Since>
 
 ## What Enter does
 

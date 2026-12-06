@@ -20,8 +20,9 @@
  *
  * An open tab is never the row Enter takes: what was typed is searched for,
  * or visited when it is an address, as Firefox's address bar does (launcher
- * spec §3). Tabs that match strongly lead the section, and the section's
- * place among the others is `SvalLauncherSections.ranked`'s.
+ * spec §3). The user's own tabs lead an agent's, tabs that match strongly
+ * lead each, and the section's place among the others is
+ * `SvalLauncherSections.ranked`'s.
  *
  * Picking a row goes through the panel's own select (`SvalPanel.goToTab`,
  * called from `launcher-enter.patch`), which changes workspace in the one
@@ -169,7 +170,6 @@ export function matchesStrongly(whole, title, url) {
  *   shows.
  * @param {(id: string) => number|null} options.lastActive When this device
  *   last looked at a node (`SvalLocalSettings.lastActive`).
- * @param {number} [options.limit] How many to answer at most.
  * @param {boolean} [options.onlyCurrent] Only the window's own workspace's
  *   tabs, as in a private window (launcher spec §6).
  * @param {string|null} [options.exclude] The tab the window shows.
@@ -180,13 +180,7 @@ export function matchesStrongly(whole, title, url) {
 export function matchTabs(
   nodes,
   text,
-  {
-    currentWorkspaceId,
-    lastActive,
-    limit = Infinity,
-    onlyCurrent = false,
-    exclude = null,
-  }
+  { currentWorkspaceId, lastActive, onlyCurrent = false, exclude = null }
 ) {
   const words = fold(text).split(/\s+/).filter(Boolean);
   if (!words.length) {
@@ -205,7 +199,7 @@ export function matchTabs(
     }
     found.push({ ...tab, strong: matchesStrongly(whole, tab.title, tab.url) });
   }
-  return ranked(found, { currentWorkspaceId, lastActive }).slice(0, limit);
+  return ranked(found, { currentWorkspaceId, lastActive });
 }
 
 /**
@@ -215,7 +209,6 @@ export function matchTabs(
  * @param {object} nodes The tree's `nodes`.
  * @param {object} options
  * @param {(id: string) => number|null} options.lastActive
- * @param {number} [options.limit]
  * @param {string|null} [options.currentWorkspaceId]
  * @param {boolean} [options.onlyCurrent]
  * @param {string|null} [options.exclude]
@@ -228,7 +221,6 @@ export function recentTabs(
   nodes,
   {
     lastActive,
-    limit = Infinity,
     currentWorkspaceId = null,
     onlyCurrent = false,
     exclude = null,
@@ -241,7 +233,7 @@ export function recentTabs(
       .filter(tab => !onlyUsed || lastActive(tab.nodeId) != null)
       .map(tab => ({ ...tab, strong: false })),
     { currentWorkspaceId: null, lastActive }
-  ).slice(0, limit);
+  );
 }
 
 /**
@@ -349,21 +341,32 @@ function lookUp(queryContext, query, win) {
   // Nothing typed in a mode of its own, such as the Tabs search mode, asks
   // for every tab.
   const recent = !text && !inMode;
-  let rows;
+  const listed = text
+    ? all
+    : recentTabs(nodes, {
+        ...options,
+        // A tab this device never showed is no recent tab of the user's.
+        onlyUsed: recent,
+      });
+  const workspaces = new Map();
+  const described = listed.map(row => {
+    if (!workspaces.has(row.workspaceId)) {
+      workspaces.set(row.workspaceId, workspaceOfRow(row.workspaceId));
+    }
+    return { ...row, ...workspaces.get(row.workspaceId) };
+  });
+  // The user's own tabs lead an agent's, and a strong match leads a weaker
+  // one (launcher spec §5), so the limit cuts an agent's tabs first and
+  // never a strong match before a weaker one. The sort is stable, so each
+  // kind keeps its tabs' order.
+  const rank = row => (row.agent ? 2 : 0) + (row.strong ? 0 : 1);
+  let most = Infinity;
   if (text) {
-    // A strong match leads, so the limit never cuts it off.
-    rows = [
-      ...all.filter(row => row.strong),
-      ...all.filter(row => !row.strong),
-    ].slice(0, limit);
-  } else {
-    rows = recentTabs(nodes, {
-      ...options,
-      limit: recent ? RECENT_TABS : Infinity,
-      // A tab this device never showed is no recent tab of the user's.
-      onlyUsed: recent,
-    });
+    most = limit;
+  } else if (recent) {
+    most = RECENT_TABS;
   }
+  const rows = described.sort((a, b) => rank(a) - rank(b)).slice(0, most);
   const pages = new Set();
   for (const n of Object.values(nodes)) {
     if (n?.kind === TAB && n.content?.url) {
@@ -372,7 +375,7 @@ function lookUp(queryContext, query, win) {
   }
   const entry = {
     query,
-    rows: rows.map(row => ({ ...row, ...workspaceOfRow(row.workspaceId) })),
+    rows,
     currentWorkspaceId: options.currentWorkspaceId,
     recent,
     pages,

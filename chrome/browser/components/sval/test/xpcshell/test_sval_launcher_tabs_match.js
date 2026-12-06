@@ -154,15 +154,6 @@ add_task(function this_workspace_comes_first_then_the_most_recent() {
     ["cal2", "cal", "cal3"],
     "this workspace's match first, though used longest ago, then by use"
   );
-  Assert.deepEqual(
-    matchTabs(nodes, "cal", {
-      currentWorkspaceId: "work",
-      lastActive: id => when[id] ?? null,
-      limit: 2,
-    }).map(f => f.nodeId),
-    ["cal2", "cal"],
-    "the limit holds"
-  );
 });
 
 add_task(function the_tab_on_screen_is_not_offered() {
@@ -214,13 +205,13 @@ add_task(function nothing_typed_lists_the_most_recent_tabs_everywhere() {
   Assert.deepEqual(
     recentTabs(twoWorkspaces(), {
       lastActive: id => when[id] ?? null,
-      limit: 2,
     }).map(f => [f.nodeId, f.workspaceId]),
     [
       ["cal", "home"],
       ["hub", "work"],
+      ["music", "work"],
     ],
-    "by use across workspaces, within the limit"
+    "by use across workspaces"
   );
 });
 
@@ -229,7 +220,6 @@ add_task(function nothing_typed_leaves_out_tabs_never_used_here() {
   Assert.deepEqual(
     recentTabs(twoWorkspaces(), {
       lastActive: id => when[id] ?? null,
-      limit: 6,
       onlyUsed: true,
     }).map(f => f.nodeId),
     ["music"],

@@ -56,7 +56,7 @@ each of these.
 | **Shift+Enter opens a new tab. ⌘⇧Enter (Ctrl+Shift+Enter) opens a new window. ⌥Enter (Alt+Enter) opens beside this tab in a split.** | Firefox uses Shift+Enter for a new window and ⌥Enter for a new tab; Sval moves them. ⌥ for a split matches the panel's Alt-click on a second tab (split view spec). |
 | **⌘Enter does not complete `example` to `www.example.com`.** `browser.urlbar.ctrlCanonizesURLs` is off. | Firefox checks that before the other modifiers, so it would swallow ⌘⇧Enter. History autofill covers what it did. |
 | **The Launcher teaches its keys.** Every row makes clear what Enter does on it and what its modifiers do, and each command row shows its key. | Hidden modes are why @tabs goes unused. SigmaOS's shortcut hints teach the keys. |
-| **Sections rank by their closest row** (§5), in three fixed tiers, under one flexible top area. Sections that match as closely keep a set order. | A tier is a rule the user can predict: typing a thing's whole name brings its section up. Within a tier, fixed places let hands learn the list, where Arc's blended list made two-letter switching depend on ranking luck. |
+| **Sections rank by their closest row** (§5), in three fixed tiers, under one flexible top area, with agents' tabs below every tier. Sections that match as closely keep a set order. | A tier is a rule the user can predict: typing a thing's whole name brings its section up. Within a tier, fixed places let hands learn the list, where Arc's blended list made two-letter switching depend on ranking luck. An agent's tabs are its work, and a match there buried the user's own pages and searches. |
 | **The top area works as Firefox's address bar does:** the row Enter takes, then recents and strong matches. | Users know it. |
 | **The first row is always what was typed:** the web search, or the visit when it is an address, as Firefox's address bar decides. An open tab never takes it. When an open tab matches strongly, Open tabs follows that row unless another section matches more closely, each tab labelled with its workspace. | Enter must always do what was typed: "google" searches and "google.com" goes to google.com, even with a Google tab open. Making the open tab Enter's row left no way to search or visit. The open tab stays one ↓ away. |
 | **Every tab in the panel's tree counts as open,** loaded or not, in every workspace. Archived tabs do not; they come back through history. | The panel lists them as open, so the Launcher must too. The Archive is a separate list (idle-tab archive spec). |
@@ -127,6 +127,8 @@ trimmed and case-folded:
 2. **Word start:** the open-tab strong match, a word start of the title or
    the start of the host ("ca" → Calendar, "gi" → GitHub).
 3. **Anywhere else** the row matches.
+4. **An agent's tab,** however it matches. An agent's tabs are the agent's
+   work, so they never lift Open tabs above a section of the user's own.
 
 A section in a closer tier comes first. Sections in one tier keep the order
 below, which the order setting changes. Rows keep their order within a
@@ -135,7 +137,7 @@ reads only the rows shown, so the same rows give the same order:
 
 | Section | At most | Order within |
 |---|---|---|
-| Open tabs | 4 | This workspace's first, then others, each labelled with its workspace; most recently used first |
+| Open tabs | 4 | This workspace's first, then others, each labelled with its workspace; most recently used first; agents' tabs after the user's |
 | Pins and Favorites | 3 | Pins first, then Favorites; Firefox's frecency |
 | Commands | 3 | Only when the text matches a command's name or a synonym |
 | History | 5 | Firefox's frecency |
