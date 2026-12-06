@@ -73,6 +73,41 @@ export const STOP_WAIT_MS = 5000;
 const STOP_POLL_MS = 100;
 
 /**
+ * How long a read waits for the helper to finish replacing the file, and
+ * how often it tries.
+ */
+const REPLACE_WAIT_MS = 2000;
+const REPLACE_POLL_MS = 10;
+
+/**
+ * Reads a file the helper replaces through a rename. On Windows a read that
+ * lands on the rename is refused with `ERROR_SHARING_VIOLATION`, which
+ * `IOUtils` rejects as a NotAllowedError, and the next read finds the new
+ * file.
+ *
+ * @template T
+ * @param {function(): Promise<T>} read
+ * @returns {Promise<T>}
+ */
+async function readReplaced(read) {
+  const until = Date.now() + REPLACE_WAIT_MS;
+  for (;;) {
+    try {
+      return await read();
+    } catch (err) {
+      if (
+        AppConstants.platform != "win" ||
+        err?.name !== "NotAllowedError" ||
+        Date.now() >= until
+      ) {
+        throw err;
+      }
+    }
+    await new Promise(resolve => lazy.setTimeout(resolve, REPLACE_POLL_MS));
+  }
+}
+
+/**
  * How long turning on waits for a logout-only run of the helper
  * (`sval-tailnet --logout`), which gives the control server three seconds,
  * before it ends the run and goes on.
@@ -984,7 +1019,9 @@ export function createTailnet({
     if (helperGone()) {
       return;
     }
-    const pid = Number((await IOUtils.readUTF8(pidPath)).trim());
+    const pid = Number(
+      (await readReplaced(() => IOUtils.readUTF8(pidPath))).trim()
+    );
     if (!Number.isSafeInteger(pid) || pid <= 0) {
       throw new Error("helper.pid names no process");
     }
@@ -1295,7 +1332,7 @@ export function createTailnet({
      *   peers: object[]}>}
      */
     async status() {
-      const status = await readJSONOrNull(statusPath);
+      const status = await readReplaced(() => readJSONOrNull(statusPath));
       if (!status) {
         return { state: "off", peers: [] };
       }

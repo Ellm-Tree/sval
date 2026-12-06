@@ -6,7 +6,6 @@ package main
 import (
 	"encoding/json"
 	"errors"
-	"os"
 
 	"tailscale.com/tailcfg"
 )
@@ -75,7 +74,7 @@ func ParseConfig(data []byte) (Config, error) {
 }
 
 func LoadConfig(path string) (Config, error) {
-	data, err := os.ReadFile(path)
+	data, err := readFile(path)
 	if err != nil {
 		return Config{}, err
 	}

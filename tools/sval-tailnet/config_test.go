@@ -63,7 +63,7 @@ func writeConfig(t *testing.T, n *node, body string) {
 
 func readStatus(t *testing.T, n *node) Status {
 	t.Helper()
-	data, err := os.ReadFile(n.status.path)
+	data, err := readFile(n.status.path)
 	if err != nil {
 		t.Fatal(err)
 	}

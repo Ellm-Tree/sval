@@ -863,3 +863,77 @@ add_task(async function an_auth_key_restarts_the_helper_on_it() {
   Assert.equal(f.helper.starts.length, 2, "and started again on the key");
   Assert.ok(await f.tailnet.isOn(), "the pairing stays");
 });
+
+/**
+ * Opens `path` as the helper's rename holds it: shared with nobody.
+ *
+ * @param {string} path
+ * @returns {function(): void} Lets the file go.
+ */
+function holdUnshared(path) {
+  const { ctypes } = ChromeUtils.importESModule(
+    "resource://gre/modules/ctypes.sys.mjs"
+  );
+  const GENERIC_READ = 0x80000000;
+  const OPEN_EXISTING = 3;
+  const kernel32 = ctypes.open("kernel32.dll");
+  const createFile = kernel32.declare(
+    "CreateFileW",
+    ctypes.winapi_abi,
+    ctypes.voidptr_t,
+    ctypes.char16_t.ptr,
+    ctypes.uint32_t,
+    ctypes.uint32_t,
+    ctypes.voidptr_t,
+    ctypes.uint32_t,
+    ctypes.uint32_t,
+    ctypes.voidptr_t
+  );
+  const closeHandle = kernel32.declare(
+    "CloseHandle",
+    ctypes.winapi_abi,
+    ctypes.int32_t,
+    ctypes.voidptr_t
+  );
+  const handle = createFile(
+    path,
+    GENERIC_READ,
+    0,
+    null,
+    OPEN_EXISTING,
+    0,
+    null
+  );
+  Assert.notEqual(
+    ctypes.cast(handle, ctypes.intptr_t).value.toString(),
+    "-1",
+    "the file is held"
+  );
+  return () => {
+    closeHandle(handle);
+    kernel32.close();
+  };
+}
+
+add_task(
+  { skip_if: () => AppConstants.platform != "win" },
+  async function a_status_read_waits_for_the_helper_to_replace_the_file() {
+    const f = await setUp();
+    await IOUtils.writeJSON(f.statusPath, { state: "running" });
+
+    const letGo = holdUnshared(f.statusPath);
+    const status = f.tailnet.status();
+    await Assert.rejects(
+      IOUtils.readJSON(f.statusPath),
+      err => err.name === "NotAllowedError",
+      "a read is refused while the file is held"
+    );
+    letGo();
+
+    Assert.deepEqual(
+      await status,
+      { state: "running", peers: [] },
+      "and the status comes once the file is let go"
+    );
+  }
+);

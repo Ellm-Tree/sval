@@ -471,7 +471,7 @@ type fileStamp [sha256.Size]byte
 
 // stamp is the zero stamp for a file it cannot read.
 func stamp(path string) fileStamp {
-	data, err := os.ReadFile(path)
+	data, err := readFile(path)
 	if err != nil {
 		return fileStamp{}
 	}

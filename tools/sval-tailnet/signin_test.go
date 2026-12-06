@@ -89,7 +89,7 @@ func newFakeNode(n int, whoIsTook time.Duration) *fakeNode {
 // readStatus is status.json as Sval reads it, or the zero Status.
 func readSignIn(t *testing.T, path string) Status {
 	t.Helper()
-	data, err := os.ReadFile(path)
+	data, err := readFile(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return Status{}
 	}
