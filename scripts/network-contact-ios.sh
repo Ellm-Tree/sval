@@ -23,6 +23,9 @@
 # SVAL_NETWORK_STRICT=1 picks Strict blocking in Settings before the page
 # loads, so Strict's lists download, and allows opt-in hosts.
 # SVAL_NETWORK_IDLE_SECONDS is the idle, 150 by default.
+# SVAL_NETWORK_RESULTS names a folder that gets what a session that stopped
+# short left: XCTest's log and result bundle, and the local server's log,
+# which says whether the page was ever asked for.
 #
 # The engine and the Xcode project must be built first:
 # mobile/ios/build-engine.sh simulator, then xcodegen generate in mobile/ios.
@@ -120,6 +123,13 @@ xcrun simctl terminate "$UDID" app.sval.ios 2>/dev/null || true
 if [[ "$STATUS" != 0 ]] || grep -q "testSession\]' skipped" "$WORK/test.log"; then
   grep -E "error:|XCTAssert|failed|skipped" "$WORK/test.log" | tail -20
   echo "network-contact: FAIL     the session did not run to its end, so the capture is incomplete"
+  if [[ -n "${SVAL_NETWORK_RESULTS:-}" ]]; then
+    mkdir -p "$SVAL_NETWORK_RESULTS"
+    for kept in test.log site.log result.xcresult; do
+      [[ ! -e "$WORK/$kept" ]] || cp -R "$WORK/$kept" "$SVAL_NETWORK_RESULTS/"
+    done
+    echo "network-contact: its logs are in $SVAL_NETWORK_RESULTS"
+  fi
   exit 1
 fi
 
