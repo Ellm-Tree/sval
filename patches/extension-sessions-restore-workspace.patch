@@ -1,0 +1,52 @@
+Sval: an extension's sessions.restore reopens a tab only in its workspace
+
+browser.sessions.restore reopens a closed tab through
+SessionStore.undoCloseById into the window it closed in, in the jar it
+closed in, and selects it, so it loads at once. That window may show
+another workspace by then, so a tab closed in an isolated workspace sent
+its request with that workspace's cookies from a window showing another
+one, before Sval reopened it there in the shown workspace's jar. A window
+that shows a workspace hands the restore to Sval, which applies the undo
+close tab key's rule (SvalTabs' reopenClosedTab): the tab comes back
+only while its window shows the workspace it closed in, straight into
+that workspace's jar, and otherwise stays closed and the call fails.
+
+diff --git a/browser/components/extensions/parent/ext-sessions.js b/browser/components/extensions/parent/ext-sessions.js
+index 5a1431fdff..305b084b7f 100644
+--- a/browser/components/extensions/parent/ext-sessions.js
++++ b/browser/components/extensions/parent/ext-sessions.js
+@@ -13,6 +13,16 @@ ChromeUtils.defineESModuleGetters(this, {
+ 
+ const SS_ON_CLOSED_OBJECTS_CHANGED = "sessionstore-closed-objects-changed";
+ 
++// A Sval window's tab observer reopens a closed tab only while the window
++// shows the workspace the tab closed in, straight into that workspace's jar,
++// as the undo close tab key does.
++const undoCloseById = (closedId, includePrivate, targetWindow) => {
++  const observer = targetWindow?.SvalPanel?.observer;
++  return observer
++    ? observer.reopenClosedTab(closedId)
++    : SessionStore.undoCloseById(closedId, includePrivate, targetWindow);
++};
++
+ const getRecentlyClosed = (maxResults, extension) => {
+   let recentlyClosed = [];
+ 
+@@ -194,7 +204,7 @@ this.sessions = class extends ExtensionAPIPersistent {
+                 extension.privateBrowsingAllowed
+               );
+             }
+-            session = SessionStore.undoCloseById(
++            session = undoCloseById(
+               closedId,
+               extension.privateBrowsingAllowed,
+               targetWindow // ignored if we are restoring a window
+@@ -225,7 +235,7 @@ this.sessions = class extends ExtensionAPIPersistent {
+                 closedId,
+                 extension.privateBrowsingAllowed
+               );
+-              session = SessionStore.undoCloseById(
++              session = undoCloseById(
+                 closedId,
+                 extension.privateBrowsingAllowed,
+                 targetWindow

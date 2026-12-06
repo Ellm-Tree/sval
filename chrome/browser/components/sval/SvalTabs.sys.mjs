@@ -884,7 +884,7 @@ const chromeTabAdapter = {
   /**
    * @param {DOMWindow} window A chrome window.
    * @returns {object[]} the tabs Firefox keeps as closed in `window`, the
-   *   latest first, each `{ state, title }`.
+   *   latest first, each `{ closedId, state, title }`.
    */
   closedTabs(window) {
     return lazy.SessionStore.getClosedTabDataForWindow(window);
@@ -2488,16 +2488,23 @@ class SvalTabObserver {
    * afresh at its address in that jar, without its history, as `#keepInJar`
    * reopens a tab, and its node comes back as any closed tab's does.
    *
+   * An extension's `sessions.restore` names the closed tab by `closedId`,
+   * and it comes back by the same rule: only while the window shows the
+   * workspace it closed in.
+   *
+   * @param {number} [closedId] The session store's `closedId` of the closed
+   *   tab to reopen, in place of the workspace's last.
    * @returns {object|null} the reopened tab, or null when the workspace has
-   *   no closed tab here.
+   *   no such closed tab here.
    */
-  reopenClosedTab() {
+  reopenClosedTab(closedId = null) {
     const window = this.#window;
     const closed = this.#adapter.closedTabs?.(window) ?? [];
     const index = closed.findIndex(
-      ({ state }) =>
-        (state?.extData?.[FORMER_WORKSPACE_KEY] || this.#workspaceId) ===
-        this.#workspaceId
+      entry =>
+        (closedId === null || entry.closedId === closedId) &&
+        (entry.state?.extData?.[FORMER_WORKSPACE_KEY] || this.#workspaceId) ===
+          this.#workspaceId
     );
     if (index < 0) {
       return null;
