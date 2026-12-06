@@ -3,8 +3,8 @@
 # Copyright 2026 Ellm Tree, Inc.
 #
 # Delete the registry's kept job results (the package ci-results, which
-# scripts/keep-ci-results.sh publishes) created over 14 days ago. They are
-# there to diagnose a failure, and a failure nobody has read in two weeks is
+# scripts/keep-ci-results.sh publishes) created over 7 days ago. They are
+# there to diagnose a failure, and a failure nobody has read in a week is
 # filed again, with fresh results, the next time it happens.
 #
 # Usage: ./scripts/prune-ci-results.sh [--dry-run]
@@ -34,7 +34,7 @@ trap 'rm -rf "$tmp"' EXIT
 printf 'header = "Authorization: token %s"\n' "$SVAL_PACKAGES_TOKEN" > "$tmp/auth"
 api() { curl -fsS -K "$tmp/auth" "$@"; }
 
-cutoff="$(jq -n 'now - 14 * 86400')"
+cutoff="$(jq -n 'now - 7 * 86400')"
 
 # Collect every page before deleting, so a deletion never shifts a later page.
 page=1
@@ -55,7 +55,7 @@ while :; do
   page=$((page + 1))
 done
 
-echo "$(wc -l < "$tmp/versions" | tr -d ' ') kept results are over 14 days old"
+echo "$(wc -l < "$tmp/versions" | tr -d ' ') kept results are over 7 days old"
 while read -r version; do
   if ((dry_run)); then
     echo "would delete $NAME $version"
