@@ -209,6 +209,19 @@ export const SvalFirefox = {
   },
 
   /**
+   * Whether session store has asked for an inserted tab's restore load and
+   * has yet to finish restoring it. `SessionStore.markTabAsRestoring` takes
+   * `pending` off the tab as `restoreTabContent` asks for the load, and the
+   * tab stays restoring until that load's document has loaded.
+   *
+   * @param {object} tab A Firefox tab.
+   * @returns {boolean}
+   */
+  isRestoreLoading(tab) {
+    return this.isRestoring(tab) && !tab.hasAttribute("pending");
+  },
+
+  /**
    * Whether an inserted tab can go neither back nor forward. Never ask this of
    * a lazy tab: `canGoBack` is not one of the properties `_createLazyBrowser`
    * stubs, so reading it inserts the browser.

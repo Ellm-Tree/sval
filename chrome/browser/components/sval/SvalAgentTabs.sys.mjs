@@ -773,6 +773,59 @@ export async function settled(browser) {
 }
 
 /**
+ * Waits until the parent has heard the restore load session store asked for
+ * in `browser`'s tab start, or session store has finished restoring the tab.
+ *
+ * Session store asks for the restore load of a tab it restores at once, such
+ * as a window's selected tab (`SessionStore.restoreTabContent`). The load is
+ * sent to the content process (`nsSHistory::LoadURIOrBFCache`), so the
+ * parent's web progress hears its `STATE_START` a while later and reads as
+ * loading nothing until then. A load started in that gap replaces the
+ * restore load, and the parent then hears the restore load start and end
+ * with `NS_BINDING_ABORTED` before it hears the new load start.
+ *
+ * @param {object} browser A `<browser>`.
+ * @param {object} webProgress Its browsing context's web progress.
+ * @returns {Promise<void>} Settles at once for a tab with no restore load
+ *   asked for.
+ */
+function restoreLoadHeard(browser, webProgress) {
+  const win = browser.documentGlobal;
+  const tab = lazy.SvalTabs.hasTabStrip(win)
+    ? lazy.SvalTabs.tabForBrowser(win, browser)
+    : null;
+  if (!tab || !lazy.SvalFirefox.isRestoreLoading(tab)) {
+    return Promise.resolve();
+  }
+  const { promise, resolve } = Promise.withResolvers();
+  const { STATE_START, STATE_IS_WINDOW } = Ci.nsIWebProgressListener;
+  const listener = {
+    QueryInterface: ChromeUtils.generateQI([
+      "nsIWebProgressListener",
+      "nsISupportsWeakReference",
+    ]),
+    onStateChange(progress, request, flags) {
+      if (
+        progress.isTopLevel &&
+        flags & STATE_START &&
+        flags & STATE_IS_WINDOW
+      ) {
+        resolve();
+      }
+    },
+  };
+  webProgress.addProgressListener(
+    listener,
+    Ci.nsIWebProgress.NOTIFY_STATE_WINDOW
+  );
+  tab.addEventListener("SSTabRestored", resolve, { once: true });
+  return promise.finally(() => {
+    webProgress.removeProgressListener(listener);
+    tab.removeEventListener("SSTabRestored", resolve);
+  });
+}
+
+/**
  * Ends the document load `browser` is in, if any, and waits until the parent
  * has heard it end.
  *
@@ -790,12 +843,18 @@ export async function settled(browser) {
  * navigation would replace it anyway, so the wait is no longer than the stop
  * takes to arrive.
  *
+ * A restore load session store has asked for counts as in flight before the
+ * parent hears it start ({@link restoreLoadHeard}).
+ *
  * @param {object} browser A `<browser>`.
  * @param {object} webProgress Its browsing context's web progress.
  * @returns {Promise<void>} Settles once no document is loading, whether the
  *   load ended or failed.
  */
 async function endLoadInFlight(browser, webProgress) {
+  if (!webProgress.isLoadingDocument) {
+    await restoreLoadHeard(browser, webProgress);
+  }
   if (!webProgress.isLoadingDocument) {
     return;
   }

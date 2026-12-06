@@ -297,6 +297,34 @@ add_task(async function a_discarded_tab_is_given_a_browser_and_loaded_afresh() {
 });
 
 /**
+ * Session store restoring a window's selected tab asks for the restore load
+ * at once, and the parent hears that load start only later. An agent's load
+ * in that gap replaces the restore load and answers with its own page, as
+ * when an agent acts in its tab just after its window reopens.
+ */
+add_task(async function a_load_replaces_a_restore_load_not_yet_heard() {
+  const { ws, tabs, agent } = await agentSetup({
+    sites: SITES,
+    openWindow: false,
+  });
+  const opened = await tabs.openTab(agent, PAGE);
+  const win = await tabs.windowFor(ws);
+  const tab = win.SvalPanel.observer.tabFor(opened.tab);
+  await selectTab(tab);
+  const browser = tab.linkedBrowser;
+
+  SessionStore.setTabState(tab, SessionStore.getTabState(tab));
+  Assert.ok(
+    SessionStore.isTabRestoring(tab) &&
+      !tab.hasAttribute("pending") &&
+      !browser.browsingContext.webProgress.isLoadingDocument,
+    "the restore load is asked for, and the parent has not heard it start"
+  );
+  const { url } = await navigateWithin(tabs, browser, PAGE2);
+  Assert.equal(url, PAGE2, "the agent's load is the one that finished");
+});
+
+/**
  * An agent replays only a history entry its own load made, whose triggering
  * principal is a null principal. An entry a link in the page made carries the
  * page's own authority, which an agent's load never has, so a reload loads it
