@@ -116,8 +116,9 @@ struct NewPrivateTabButton: View {
 struct CloseCircle: View {
     var label = "Close"
     var diameter: CGFloat = RowMetrics.target
-    /// The circle's glass: in the Workspace's colour where the card is.
-    var glass: Glass = .regular.interactive()
+    /// The Workspace colours of the circle's glass, where the card is in
+    /// them.
+    var colors: BarColors?
     let action: () -> Void
 
     var body: some View {
@@ -128,7 +129,7 @@ struct CloseCircle: View {
                 .contentShape(.circle)
         }
         .buttonStyle(.plain)
-        .glassEffect(glass, in: .circle)
+        .workspaceGlass(colors, in: .circle)
         .contentShape(.circle.inset(by: min(0, (diameter - RowMetrics.target) / 2)))
         .accessibilityLabel(label)
     }
@@ -300,7 +301,7 @@ extension View {
             .padding(.horizontal, Space.glassInset)
             .padding(.top, 14)
             .padding(.bottom, 12)
-            .glassEffect(workspaceGlass(colors.layer, interactive: false), in: .rect(cornerRadius: Radius.card))
+            .workspaceGlass(colors, interactive: false, in: .rect(cornerRadius: Radius.card))
             .padding(.horizontal, BarShape.side)
     }
 }
@@ -329,7 +330,7 @@ struct ClosingCapsule<Content: View>: View {
         .buttonStyle(.plain)
         .padding(.trailing, 4)
         .foregroundStyle(colors.ink)
-        .glassCapsule(colors.layer)
+        .glassCapsule(colors)
     }
 }
 

@@ -420,7 +420,7 @@ struct PickCard: View {
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                CloseCircle(label: "Cancel", diameter: 32, glass: workspaceGlass(colors.layer), action: onCancel)
+                CloseCircle(label: "Cancel", diameter: 32, colors: colors, action: onCancel)
             }
             if let stop = pick.stop {
                 if pick.stops.count > 1 {

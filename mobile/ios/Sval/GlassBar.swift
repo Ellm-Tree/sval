@@ -122,7 +122,113 @@ func workspaceGlass(_ color: Color?, interactive: Bool = true) -> Glass {
 
 extension View {
     /// A capsule of glass in the Workspace's colour.
-    func glassCapsule(_ color: Color?) -> some View {
-        glassEffect(workspaceGlass(color), in: .capsule)
+    func glassCapsule(_ colors: BarColors?) -> some View {
+        workspaceGlass(colors, in: .capsule)
+    }
+
+    /// Glass of `shape` in the Workspace's colour, or on its way from
+    /// `colors` to `to` at `progress`. A colour with a gradient is laid
+    /// over the glass at the strength a tint has, since `Glass.tint` takes
+    /// one colour alone.
+    func workspaceGlass(_ colors: BarColors?, to: BarColors? = nil, progress: Double = 0, base: Glass = .regular,
+                        interactive: Bool = true, in shape: some Shape) -> some View {
+        modifier(WorkspaceGlass(from: colors, to: to, progress: progress, base: base, interactive: interactive,
+                                shape: shape))
+    }
+
+    /// Lays one gradient across every piece of Workspace glass inside the
+    /// view, so the pieces of a bar read as one band of its colour.
+    func spansWorkspaceGlass() -> some View {
+        modifier(GlassSpan())
+    }
+}
+
+private struct GlassSpanKey: EnvironmentKey {
+    static let defaultValue: CGRect? = nil
+}
+
+extension EnvironmentValues {
+    /// The frame, in the screen's space, that the Workspace glass inside
+    /// lays its gradient over, or nil for each piece's own.
+    var glassSpan: CGRect? {
+        get { self[GlassSpanKey.self] }
+        set { self[GlassSpanKey.self] = newValue }
+    }
+}
+
+private struct GlassSpan: ViewModifier {
+    @State private var frame: CGRect?
+
+    func body(content: Content) -> some View {
+        content
+            .environment(\.glassSpan, frame)
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame = $0 }
+    }
+}
+
+/// Glass in a Workspace's colour ([`View.workspaceGlass`]). A colour of
+/// its own tints the glass. A gradient lies over it: a fade between two
+/// Workspaces tints the glass with the one-colour side and lays the
+/// gradient side over it, so neither end jumps.
+private struct WorkspaceGlass<S: Shape>: ViewModifier {
+    let from: BarColors?
+    let to: BarColors?
+    let progress: Double
+    let base: Glass
+    let interactive: Bool
+    let shape: S
+
+    func body(content: Content) -> some View {
+        let p = to == nil ? 0 : min(1, max(0, progress))
+        let ends = [(from, 1 - p), (to, p)].filter { $0.1 > 0 }
+        let flat = ends.filter { $0.0?.stops == nil }
+        let fades = ends.compactMap { end in end.0?.stops.map { (stops: $0, angle: end.0?.angle, weight: end.1) } }
+        let tint: Color? = switch flat.count {
+        case 2: Self.layer(flat[0].0).mix(with: Self.layer(flat[1].0), by: p).opacity(BarColors.glassTint)
+        case 1: flat[0].0.map { $0.layer.opacity(BarColors.glassTint * (fades.isEmpty ? 1 : flat[0].1)) }
+        default: nil
+        }
+        let glass = tint.map { base.tint($0) } ?? base
+        content
+            .background {
+                if !fades.isEmpty {
+                    ZStack {
+                        ForEach(fades.indices, id: \.self) { index in
+                            GlassFill(stops: fades[index].stops, angle: fades[index].angle)
+                                // The later end lies over the earlier at its
+                                // own weight, which fades the first out.
+                                .opacity(index == 0 ? 1 : fades[index].weight)
+                        }
+                    }
+                    .compositingGroup()
+                    .opacity(BarColors.glassTint * (flat.isEmpty ? 1 : fades[0].weight))
+                    .clipShape(shape)
+                }
+            }
+            .glassEffect(interactive ? glass.interactive() : glass, in: shape)
+    }
+
+    /// The tint of an end, or plain glass's clear for an end with none.
+    private static func layer(_ colors: BarColors?) -> Color {
+        colors?.layer ?? .clear
+    }
+}
+
+/// A Workspace's gradient on a piece of glass: over the span the glass
+/// lies in ([`EnvironmentValues.glassSpan`]), or over the piece alone.
+private struct GlassFill: View {
+    let stops: [UInt32]
+    let angle: Int?
+    @Environment(\.glassSpan) private var span
+
+    var body: some View {
+        GeometryReader { proxy in
+            let own = proxy.frame(in: .global)
+            let extent = span.map { $0.union(own) } ?? own
+            BlockFill(stops: stops, group: nil, angle: angle)
+                .frame(width: extent.width, height: extent.height)
+                .offset(x: extent.minX - own.minX, y: extent.minY - own.minY)
+        }
+        .allowsHitTesting(false)
     }
 }

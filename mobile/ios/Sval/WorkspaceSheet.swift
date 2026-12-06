@@ -122,7 +122,7 @@ struct WorkspaceSheet: View {
             // The sheet is glass (14b1). Its Workspace's colour lies over
             // it, thin enough for the glass to show, so the bar and its
             // sheet read as one thing.
-            .background(theme.sheet.opacity(Theme.glassSheet).ignoresSafeArea())
+            .background(theme.ground.opacity(Theme.glassSheet).ignoresSafeArea())
             .animation(Motion.disclose, value: editing)
             // A tick holds only a tab Edit can reach. A tab closed, moved
             // out of the Workspace or into a closed group, or whose group

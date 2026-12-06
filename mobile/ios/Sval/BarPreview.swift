@@ -13,17 +13,16 @@ struct BarPreview: View {
     let workspace: OutlineRow
 
     private var colors: BarColors { BarColors(token: model.tint(of: workspace), dark: scheme == .dark) }
-    private var layer: Color { colors.layer }
 
     var body: some View {
         Group {
             if verticalSize == .compact {
                 GlassEffectContainer(spacing: 3) {
                     HStack(spacing: BarShape.gap) {
-                        Color.clear.frame(width: 80, height: RowMetrics.target).glassCapsule(layer)
+                        Color.clear.frame(width: 80, height: RowMetrics.target).glassCapsule(colors)
                         Color.clear.frame(maxWidth: .infinity, minHeight: RowMetrics.target, maxHeight: RowMetrics.target)
-                            .glassCapsule(layer)
-                        Color.clear.frame(width: RowMetrics.target, height: RowMetrics.target).glassCapsule(layer)
+                            .glassCapsule(colors)
+                        Color.clear.frame(width: RowMetrics.target, height: RowMetrics.target).glassCapsule(colors)
                         HStack(spacing: BarShape.labelGap) {
                             mark(size: 22)
                             Text(WorkspaceTile.name(workspace))
@@ -32,7 +31,7 @@ struct BarPreview: View {
                         }
                         .padding(.horizontal, 12)
                         .frame(minHeight: RowMetrics.target)
-                        .glassCapsule(layer)
+                        .glassCapsule(colors)
                     }
                 }
                 .padding(.horizontal, BarShape.side)
@@ -46,7 +45,7 @@ struct BarPreview: View {
                                 ForEach(at.indices, id: \.self) { index in
                                     Color.clear
                                         .frame(width: at[index].width, height: at[index].height)
-                                        .glassEffect(workspaceGlass(layer, interactive: false), in: .capsule)
+                                        .workspaceGlass(colors, interactive: false, in: .capsule)
                                         .offset(x: at[index].minX, y: at[index].minY)
                                 }
                             }
@@ -55,10 +54,10 @@ struct BarPreview: View {
                             .frame(width: 48, height: 48)
                             .offset(x: at[3].midX - 24, y: at[3].midY - 24)
                             .opacity(folded ? 0 : 1)
-                        Circle().fill(layer).frame(width: 24, height: 24)
+                        colors.fill.clipShape(.circle).frame(width: 24, height: 24)
                             .overlay {
                                 mark(size: 13)
-                                    .foregroundStyle(BarColors.ink(on: layer, dark: scheme == .dark))
+                                    .foregroundStyle(BarColors.ink(on: colors.layer, dark: scheme == .dark))
                             }
                             .offset(x: at[1].maxX - 30, y: at[1].midY - 12)
                             .opacity(folded ? 1 : 0)

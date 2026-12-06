@@ -63,8 +63,6 @@ struct BrowserBar: View {
     private var otherMedia: String? { facts.otherMedia }
     private var frontMedia: String? { facts.frontMedia }
 
-    /// The Workspace colour the capsules' glass is tinted with.
-    private var layer: Color { colors.layer }
 
     var body: some View {
         Group {
@@ -76,6 +74,7 @@ struct BrowserBar: View {
                 upright
             }
         }
+        .spansWorkspaceGlass()
         .background { ProgressFollower(line: $line, shown: $lineShown) }
         .onChange(of: scrubbing) { _, held in
             if held == nil { actions.scrub(.ended) }
@@ -121,7 +120,7 @@ struct BrowserBar: View {
                 // its tap reaches past its edge to 44pt.
                 .contentShape(.circle.inset(by: min(0, side - 44) / 2))
         }
-        .glassEffect(workspaceGlass(layer), in: .circle)
+        .workspaceGlass(colors, in: .circle)
         .accessibilityLabel("Video and Audio")
     }
 
@@ -202,7 +201,7 @@ struct BrowserBar: View {
                     navButton("Back", "back", size: 22, frame: 40, enabled: facts.canGoBack) { browser.goBack() }
                     navButton("Forward", "forward", size: 22, frame: 40, enabled: facts.canGoForward) { browser.goForward() }
                 }
-                .glassCapsule(layer)
+                .glassCapsule(colors)
                 HStack(spacing: 0) {
                     addressRow(height: 36)
                     if let media = frontMedia { speaker(media) }
@@ -210,19 +209,19 @@ struct BrowserBar: View {
                 }
                 .padding(.horizontal, 4)
                 .overlay(alignment: .bottom) { ProgressLine(line: $line, shown: $lineShown, colors: colors) }
-                .glassCapsule(layer)
+                .glassCapsule(colors)
                 if let split = facts.split, split.run.count > 2 {
                     PaneTray(split: split, tile: 34, inBar: true)
                 }
                 if frontMedia == nil, let media = otherMedia {
                     CompactMediaButton(tabId: media, colors: colors) { actions.media(media) }
                         .frame(width: RowMetrics.target, height: RowMetrics.target)
-                        .glassEffect(workspaceGlass(layer), in: .circle)
+                        .workspaceGlass(colors, in: .circle)
                 }
                 newTabButton(size: 22, frame: RowMetrics.target)
-                    .glassCapsule(layer)
+                    .glassCapsule(colors)
                 workspaceButton(size: RowMetrics.target, named: true)
-                    .glassCapsule(layer)
+                    .glassCapsule(colors)
             }
         }
         .foregroundStyle(colors.ink)

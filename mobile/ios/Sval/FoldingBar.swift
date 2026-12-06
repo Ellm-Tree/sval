@@ -35,8 +35,6 @@ struct FoldingBar<Nav: View, Row: View, NewTab: View, WorkspaceButton: View, Wor
     let progress: ProgressLine
     let openBar: () -> Void
 
-    /// The Workspace colour the capsules' glass is tinted with.
-    private var layer: Color { colors.layer }
     /// How far the rider stands above the bar's top.
     private static var riderRise: CGFloat { NowPlayingCapsule.height + Browser.overBarGap }
 
@@ -120,7 +118,7 @@ struct FoldingBar<Nav: View, Row: View, NewTab: View, WorkspaceButton: View, Wor
                                         @ViewBuilder content: () -> Content) -> some View {
         content()
             .frame(width: frame.width, height: frame.height)
-            .glassEffect(workspaceGlass(layer, interactive: interactive), in: .capsule)
+            .workspaceGlass(colors, interactive: interactive, in: .capsule)
             .glassEffectID(id, in: glassSpace)
             .glassEffectTransition(.matchedGeometry)
             .offset(x: frame.minX, y: frame.minY)
@@ -137,7 +135,7 @@ struct FoldingBar<Nav: View, Row: View, NewTab: View, WorkspaceButton: View, Wor
         return content()
             .scaleEffect(grown)
             .frame(width: lifted.width, height: lifted.height)
-            .glassEffect(workspaceGlass(layer, interactive: false), in: .capsule)
+            .workspaceGlass(colors, interactive: false, in: .capsule)
             .shadow(color: .black.opacity(0.35), radius: 14, y: 6)
             .offset(x: lifted.minX, y: lifted.minY)
             .allowsHitTesting(false)
@@ -193,12 +191,12 @@ struct FoldingBar<Nav: View, Row: View, NewTab: View, WorkspaceButton: View, Wor
 
     /// The folded pill's dot: the Workspace colour, solid, with its emoji.
     private func workspaceDot(scale s: Double) -> some View {
-        Circle()
-            .fill(layer)
+        colors.fill
+            .clipShape(.circle)
             .frame(width: 24 * s, height: 24 * s)
             .overlay {
                 WorkspaceMark(workspace: facts.workspace, isPrivate: facts.isPrivateSession, size: 13 * s)
-                    .foregroundStyle(BarColors.ink(on: layer, dark: scheme == .dark))
+                    .foregroundStyle(BarColors.ink(on: colors.layer, dark: scheme == .dark))
             }
             .accessibilityHidden(true)
     }

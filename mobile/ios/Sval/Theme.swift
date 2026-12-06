@@ -54,6 +54,8 @@ struct Theme {
     /// The places along a Workspace colour's gradient, start first, or nil
     /// for a colour without an end.
     var sheetStops: [UInt32]? { window.flatMap { $0.stops.count > 1 ? $0.stops : nil } }
+    /// The angle the gradient starts from, or nil for corner to corner.
+    var sheetAngle: Int? { window?.angle }
     /// What the sheet is drawn on: its colour, or the Workspace's
     /// gradient, laid as the desktop's window lays it.
     @ViewBuilder var ground: some View {
@@ -122,8 +124,14 @@ struct Theme {
 /// window colour, the one its sheet takes ([`Theme.sheet`]), with that
 /// window's ink, so every surface of a Workspace shows one colour.
 struct BarColors {
-    /// The colour the glass is tinted with ([`workspaceGlass`]).
+    /// The colour the glass is tinted with ([`workspaceGlass`]): the
+    /// Workspace's one colour, or its gradient's middle.
     let layer: Color
+    /// The places along the Workspace's gradient, start first, laid over
+    /// the glass, or nil for a colour without an end.
+    let stops: [UInt32]?
+    /// The angle the gradient starts from, or nil for corner to corner.
+    let angle: Int?
     let ink: Color
     let muted: Color
     /// Whether the glass's text is dark: its tint reads light.
@@ -132,14 +140,27 @@ struct BarColors {
     init(token: String?, dark: Bool) {
         if token == Theme.privateToken {
             layer = Self.privateLayer
+            stops = nil
+            angle = nil
             darkInk = Self.readsDark(layer, opacity: Self.glassTint, dark: dark)
         } else {
             let theme = Theme(dark ? .dark : .light, tint: token)
             layer = theme.sheet
+            stops = theme.sheetStops
+            angle = theme.sheetAngle
             darkInk = !theme.dark
         }
         ink = darkInk ? Color(hex: Palette.ink950) : .white
         muted = darkInk ? Color(hex: Palette.ink950, opacity: 0.6) : Color(hex: 0xFFFFFF, opacity: 0.66)
+    }
+
+    /// The Workspace's colour, solid: one colour, or its gradient.
+    @ViewBuilder var fill: some View {
+        if let stops {
+            BlockFill(stops: stops, group: nil, angle: angle)
+        } else {
+            layer
+        }
     }
 
     /// Sval's accent on the glass: the action blue where the ink is dark,
@@ -207,9 +228,12 @@ struct WorkspaceTint: Hashable, Identifiable {
         DesktopColor.group(rawValue).map { Color(hex: dark ? $0.invert : $0.base) } ?? .gray
     }
 
-    /// The tile behind a Workspace's emoji, which is its window's colour.
-    func tile(dark: Bool) -> Color {
-        window(dark: dark).map { Color(hex: $0.tint) } ?? .gray
+    /// The tile behind a Workspace's emoji: its swatch, one colour or the
+    /// places along its gradient, laid at its window's angle, as the
+    /// desktop's strip fills its tiles (`swatchOf`). No stops for a
+    /// colour the maths refuses.
+    func tile(dark: Bool) -> (stops: [UInt32], angle: Int?) {
+        (DesktopColor.swatchStops(rawValue, dark: dark), window(dark: dark)?.angle)
     }
 }
 

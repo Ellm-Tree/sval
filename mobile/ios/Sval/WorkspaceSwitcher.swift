@@ -51,7 +51,7 @@ struct WorkspaceSwipeHUD: View {
         .frame(minWidth: widest)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { widest = max(widest, $0) }
         .clipShape(.rect(cornerRadius: Radius.card))
-        .glassEffect(workspaceGlass(blend(from.layer, to.layer), interactive: false), in: .rect(cornerRadius: Radius.card))
+        .workspaceGlass(from, to: to, progress: Double(progress), interactive: false, in: .rect(cornerRadius: Radius.card))
         .accessibilityHidden(true)
     }
 

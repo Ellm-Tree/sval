@@ -143,7 +143,7 @@ struct MediaCard: View {
                 }
                 .buttonStyle(.plain)
                 .allowsHitTesting(!front)
-                CloseCircle(diameter: 32, glass: workspaceGlass(colors.layer), action: onClose)
+                CloseCircle(diameter: 32, colors: colors, action: onClose)
             }
             position
             controls()
@@ -307,7 +307,7 @@ struct NowPlayingCapsule: View {
         .padding(.trailing, 6)
         .frame(minHeight: Self.height)
         .foregroundStyle(colors.ink)
-        .glassCapsule(colors.layer)
+        .glassCapsule(colors)
         .task(id: "\(tabId) \(playing)") {
             sessionTitle = await browser.mediaInfo(tabId)?.title ?? ""
         }

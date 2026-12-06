@@ -35,10 +35,22 @@ struct WorkspaceTile: View {
         // The surface the tile sits on, for its edge and a colourless
         // tile's fill.
         let surface = Theme(scheme, tint: sheetTint)
-        let background = fill ?? tint?.tile(dark: dark) ?? surface.cell
         let corner = radius ?? Radius.tile(size)
-        return RoundedRectangle(cornerRadius: corner)
-            .fill(background)
+        return Group {
+            if let fill {
+                fill
+            } else if let tint {
+                let face = tint.tile(dark: dark)
+                if face.stops.isEmpty {
+                    Color.gray
+                } else {
+                    BlockFill(stops: face.stops, group: nil, angle: face.angle)
+                }
+            } else {
+                surface.cell
+            }
+        }
+            .clipShape(RoundedRectangle(cornerRadius: corner))
             .overlay {
                 RoundedRectangle(cornerRadius: corner)
                     .strokeBorder(surface.tileRing, lineWidth: Stroke.ring)

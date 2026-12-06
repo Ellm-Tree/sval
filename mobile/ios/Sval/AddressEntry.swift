@@ -316,7 +316,7 @@ struct AddressEntry: View {
         .frame(maxHeight: listHeight)
         .clipShape(shape)
         // Glass in the Workspace's colour, as the bar's (14i).
-        .glassEffect(workspaceGlass(layer, interactive: false), in: shape)
+        .workspaceGlass(colors, interactive: false, in: shape)
         .padding(.horizontal, 8)
         .padding(.top, 8)
     }
@@ -459,7 +459,6 @@ struct AddressEntry: View {
     private var colors: BarColors {
         BarColors(token: model.tint(of: browser.workspaceId.flatMap(model.row)), dark: scheme == .dark || browser.privateInFront)
     }
-    private var layer: Color { colors.layer }
 
     /// The field: a glass capsule in the Workspace's colour, riding on the
     /// keyboard in the bar's place (14k3), with a
@@ -499,8 +498,8 @@ struct AddressEntry: View {
                 }
                 .padding(.horizontal, 4)
                 .frame(minHeight: BarShape.standard.address)
-                .glassCapsule(layer)
-                CloseCircle(label: "Cancel", diameter: 48, glass: workspaceGlass(layer), action: onDone)
+                .glassCapsule(colors)
+                CloseCircle(label: "Cancel", diameter: 48, colors: colors, action: onDone)
             }
         }
         .foregroundStyle(colors.ink)

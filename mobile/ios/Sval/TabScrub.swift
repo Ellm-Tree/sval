@@ -282,7 +282,7 @@ struct TabScrubStrip: View {
         .clipShape(.rect(cornerRadius: Radius.sheet))
         // Clear glass in the bar's tint, so the page shows through the
         // cards' row as it does through the bar.
-        .glassEffect(.clear.tint(colors.layer.opacity(BarColors.glassTint)), in: .rect(cornerRadius: Radius.sheet))
+        .workspaceGlass(colors, base: .clear, interactive: false, in: .rect(cornerRadius: Radius.sheet))
         .animation(reduceMotion ? nil : .spring(duration: 0.35, bounce: 0.12), value: scrub.index)
         .accessibilityHidden(true)
     }

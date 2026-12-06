@@ -582,7 +582,7 @@ struct PaneTray: View {
             .background {
                 if let glass {
                     RoundedRectangle(cornerRadius: Radius.tray).fill(.clear)
-                        .glassEffect(workspaceGlass(glass.layer, interactive: false), in: .rect(cornerRadius: Radius.tray))
+                        .workspaceGlass(glass, interactive: false, in: .rect(cornerRadius: Radius.tray))
                 } else {
                     RoundedRectangle(cornerRadius: Radius.tray).fill(colors.tray)
                         .overlay { RoundedRectangle(cornerRadius: Radius.tray).strokeBorder(colors.border, lineWidth: Stroke.hairline) }

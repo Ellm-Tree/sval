@@ -225,7 +225,7 @@ struct ToastView: View {
         }
         .frame(minHeight: 48)
         .padding(.horizontal, Space.glassInset)
-        .glassEffect(workspaceGlass(colors.layer, interactive: !toast.notice), in: .capsule)
+        .workspaceGlass(colors, interactive: !toast.notice, in: .capsule)
         .padding(.horizontal, BarShape.side)
         .modifier(ToastAccess(notice: toast.notice, onDone: onDone))
     }
