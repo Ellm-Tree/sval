@@ -4,9 +4,10 @@
 "use strict";
 
 /**
- * A button is a circle or a pill, at rest, hovered and focused (design
- * rules): in the window with the toolbar in each place, with the panel
- * shown and hidden, and on every page of Settings. First run's screens are
+ * A button is a circle or a pill, at rest, hovered and focused, and the
+ * panel's menus take their menus' corners (design rules): in the window
+ * with the toolbar in each place, with the panel shown and hidden, and on
+ * every page of Settings. First run's screens are
  * checked by its tour (`browser_sval_first_run_tour.js`).
  */
 
@@ -46,7 +47,7 @@ add_task(async function the_windows_buttons_are_circles_and_pills() {
   await toolbarFitted(window);
 });
 
-add_task(async function the_hidden_panels_toggle_is_a_pill() {
+add_task(async function the_hidden_panels_toggle_takes_the_switchers_shape() {
   await SpecialPowers.pushPrefEnv({
     set: [["browser.sval.toolbar.inPanel", true]],
   });
@@ -76,9 +77,14 @@ add_task(async function the_hidden_panels_toggle_is_a_pill() {
         ?.checkVisibility({ visibilityProperty: true }),
     "the hidden panel's toggle"
   );
-  checkButtonShapes(
-    document.getElementById("sval-panel-corner"),
-    "the hidden panel's corner"
+  const corner = getComputedStyle(
+    document.getElementById("sval-panel-corner-button")
+  );
+  const switcher = getComputedStyle(SvalPanel._els.switcher);
+  sameLength(
+    parseFloat(corner.borderTopLeftRadius),
+    parseFloat(switcher.borderTopLeftRadius),
+    "the hidden panel's toggle takes the switcher's corners"
   );
 });
 
@@ -103,6 +109,7 @@ add_task(async function an_open_menu_keeps_its_own_corners_round_its_button() {
   // head, whatever the button's own shape.
   const button = SvalPanel._els.favorites;
   const popup = SvalPanel._els.favoritesMenu;
+  const closed = parseFloat(getComputedStyle(button).borderTopLeftRadius);
   const shown = BrowserTestUtils.waitForPopupEvent(popup, "shown");
   SvalPanel.openFavorites();
   await within(shown, 10_000, "the Favorites menu opening");
@@ -135,5 +142,11 @@ add_task(async function an_open_menu_keeps_its_own_corners_round_its_button() {
     ),
     largest("--sval-stem-body-radius"),
     "and the button, its foot, takes those corners"
+  );
+  // The button is a menu: closed, it has the corners it has open.
+  sameLength(
+    closed,
+    largest("--sval-stem-body-radius"),
+    "the closed button rounds as its open menu does"
   );
 });

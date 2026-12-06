@@ -4591,6 +4591,11 @@ const BUTTON_SELECTOR =
 const NOT_BUTTON_SHAPED = [
   // Your Sval Card is the card's own picture, whose corners are the card's.
   "#sval-nav-card",
+  // A menu's own button, which the menu grows from while open, takes the
+  // menu's corners (design rules, "A button is a circle or a pill").
+  ".sval-switcher",
+  "#sval-panel-corner-button",
+  ".sval-favorites",
 ];
 
 /**

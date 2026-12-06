@@ -393,9 +393,10 @@
 
 /* The hidden panel's toggle stands for the switcher while the panel is
    hidden (`SvalToolbar.startHidden`), so it takes the switcher's shape,
-   hover and focus ring: a pill, as every button with words is. */
+   hover and focus ring: the corners of the Workspace menu, which the
+   switcher grows into while open (`SvalStem`). */
 :is(.sval-switcher, #sval-panel-corner-button) {
-  border-radius: var(--border-radius-circle);
+  border-radius: var(--panel-border-radius);
 
   &:hover {
     background: var(--sval-hover);
@@ -1193,7 +1194,8 @@
   gap: var(--space-small);
   height: var(--size-item-large);
   padding-inline: var(--space-xsmall);
-  border-radius: var(--border-radius-circle);
+  /* The menu's corners, which it grows into while open (`SvalStem`). */
+  border-radius: var(--panel-border-radius);
   text-align: start;
 }
 
