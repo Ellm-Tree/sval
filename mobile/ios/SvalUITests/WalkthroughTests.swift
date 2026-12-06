@@ -35,6 +35,9 @@ final class WalkthroughTests: XCTestCase {
         app.buttons["Workspace options"].firstMatch.tap()
         sleep(1)
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Edit Tabs'")).firstMatch.tap()
+        // The list lays its rows out again as editing starts, and a tap
+        // XCTest aims at a row that then moves never lands.
+        XCTAssertTrue(app.navigationBars["Select Tabs"].waitForExistence(timeout: 5), "Edit Tabs starts with nothing ticked")
     }
 
     /// Drags a list up by coordinates. XCTest finds a list inside an
@@ -952,8 +955,9 @@ final class WalkthroughTests: XCTestCase {
         app.buttons["Edit Workspace…"].firstMatch.tap()
         sleep(1)
         XCTAssertEqual(app.textFields["Name"].value as? String, "Work", "the editor opens on the Workspace picked")
-        if !app.buttons["Custom color"].firstMatch.exists { app.swipeUp(); sleep(1) }
-        app.buttons["Custom color"].firstMatch.tap()
+        let custom = app.buttons["Custom color"].firstMatch
+        scroll(to: custom, in: app.collectionViews.containing(.textField, identifier: "Name").firstMatch)
+        custom.tap()
         sleep(1)
         app.swipeUp()
         sleep(1)
@@ -1187,7 +1191,9 @@ final class WalkthroughTests: XCTestCase {
         swipeUp(app.collectionViews.firstMatch)
         sleep(1)
         shot("settings-sync")
-        app.buttons["Sync with Another Device"].firstMatch.tap()
+        let pair = app.buttons["Sync with Another Device"].firstMatch
+        scroll(to: pair, in: app.collectionViews.firstMatch)
+        pair.tap()
         sleep(3)
         shot("pairing-code")
         XCTAssertTrue(app.buttons["Copy Code"].exists, "Settings shows a code for another device")

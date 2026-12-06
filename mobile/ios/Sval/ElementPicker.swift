@@ -62,7 +62,8 @@ final class ElementPick: Identifiable {
         let found: [Stop]? = await call("pick(x, y, place)", ["x": point.x, "y": point.y, "place": place])
         stops = found ?? []
         depth = 0
-        Diagnostics.log("picker: \(found == nil ? "the page didn't answer" : "\(stops.count) stop(s)")")
+        Diagnostics.log("picker: \(found == nil ? "the page didn't answer" : "\(stops.count) stop(s)"), "
+            + "scrolled to \(Int(view.scrollView.contentOffset.y))")
         await measure()
     }
 
