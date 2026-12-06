@@ -143,9 +143,9 @@ do.
 - **Zero-G.** Press ⌃⌥G (Ctrl+Alt+G on Windows and Linux) and the page fills
   every window. The address bar and the site's controls float in a glass bar
   over the page. The Workspace panel hides, and pressing the key
-  again brings back the toolbar and the Workspace panel as you had them. You
-  can also choose Zero-G under Toolbar in Settings › Appearance › Workspace
-  panel, run Enter Zero-G or Exit Zero-G from the Launcher, or use View ›
+  again puts the address bar and the Workspace panel back as you had them.
+  You can also choose Zero-G under Address bar placement in Settings ›
+  Appearance › Workspace panel, run Enter Zero-G or Exit Zero-G from the Launcher, or use View ›
   Enter Zero-G. When a site's own top bar sits under the address bar, scroll
   up at the top of the page to slide the page down below the address bar. In
   Zero-G, ⌃Z (Ctrl+Alt+Z) slides the Workspace panel over the page until you
@@ -220,6 +220,12 @@ do.
   back, unless you turn that off in Settings › General. Minimize in the
   Picture-in-Picture window closes the window, and the video keeps playing
   in the video's own tab.
+- **Streaming video and music.** Sval plays video and music from Netflix,
+  Disney+, Spotify, and other services that protect what they stream with
+  DRM. The first time a site needs DRM, a bar at the top of the page asks,
+  and Enable DRM downloads Google's Widevine and reloads the page. Turn Play
+  DRM-controlled content off or on in Settings › General, and the change
+  syncs to your other devices.
 - **Downloads and History per Workspace.** Downloads and History show the
   current Workspace's items, or everything.
 - **History.** History lists the pages you visited and the tabs Sval
@@ -302,9 +308,8 @@ do.
   Peek opens, and your Workspaces come back in the first other window you
   open. On a Mac, closing a Peek that is Sval's only window quits Sval, as
   closing the last window does on Windows and Linux. A Peek you don't use
-  moves to
-  History › Archived Tabs on its own, and Settings › Links sets how soon or
-  turns Peeks off. Opening a
+  moves to History › Archived Tabs on its own. Settings › Workspaces & Tabs
+  sets how soon, and Settings › Links turns Peeks off. Opening a
   Peek's page in an Isolated Workspace, or in any Workspace when the Peek is
   signed in as another one, reloads the page, so Sval warns you first. Turn
   the warning off with the checkbox in the warning or in Settings › Links.
