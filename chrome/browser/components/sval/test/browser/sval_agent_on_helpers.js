@@ -482,6 +482,55 @@ async function fromSwitcher(win, selector) {
 }
 
 /**
+ * What the X window manager holds of each window's activation, for a wait
+ * on a window's focus that ran out. Gecko asks for an activation with the
+ * time of the last native input it saw (`nsWindow::GetLastUserInputTime`),
+ * which can be older than the time another window was given the focus at.
+ *
+ * @returns {Promise<object>} the root's active window and client list, and
+ *   each client's name, state and user time, as `xprop` prints them; empty
+ *   off Linux.
+ */
+async function activationsOnX() {
+  if (AppConstants.platform !== "linux") {
+    return {};
+  }
+  const { Subprocess } = ChromeUtils.importESModule(
+    "resource://gre/modules/Subprocess.sys.mjs"
+  );
+  const xprop = await Subprocess.pathSearch("xprop");
+  const read = async args => {
+    const proc = await Subprocess.call({
+      command: xprop,
+      arguments: args,
+      stderr: "stdout",
+    });
+    const out = await within(proc.stdout.readString(), 5_000, "xprop");
+    await within(proc.wait(), 5_000, "xprop ending");
+    return out.trim().split("\n");
+  };
+  const root = await read(["-root", "_NET_ACTIVE_WINDOW", "_NET_CLIENT_LIST"]);
+  const windows = {};
+  for (const id of new Set(root.join(" ").match(/0x[0-9a-f]+/g) ?? [])) {
+    const lines = await read([
+      "-id",
+      id,
+      "WM_NAME",
+      "_NET_WM_STATE",
+      "_NET_WM_USER_TIME",
+      "_NET_WM_USER_TIME_WINDOW",
+    ]);
+    // GTK keeps a window's user time on a window of its own.
+    const holder = lines.join(" ").match(/USER_TIME_WINDOW.*?(0x[0-9a-f]+)/);
+    if (holder) {
+      lines.push(...(await read(["-id", holder[1], "_NET_WM_USER_TIME"])));
+    }
+    windows[id] = lines;
+  }
+  return { root, windows };
+}
+
+/**
  * Opens `win`'s switcher, as a click on it does.
  *
  * @param {Window} win
@@ -489,7 +538,10 @@ async function fromSwitcher(win, selector) {
  */
 async function openSwitcherIn(win) {
   // A popup opens only in the focused window on Windows.
-  await within(SimpleTest.promiseFocus(win), 10_000, "the window's focus");
+  await explained(
+    within(SimpleTest.promiseFocus(win), 10_000, "the window's focus"),
+    activationsOnX
+  );
   const menu = win.SvalPanel._els.switcherMenu;
   const shown = BrowserTestUtils.waitForPopupEvent(menu, "shown");
   win.SvalPanel._els.switcher.click();
