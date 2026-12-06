@@ -15,7 +15,7 @@ lose the thing they exist to do:
 | Sval change | Effect on the extensions API |
 |---|---|
 | No themes (decision 0093) | A theme cannot change Sval's colours. |
-| No containers (isolated workspaces §9) | `contextualIdentities` is gone. `cookieStoreId` shows Sval's private workspace jars. |
+| No containers (isolated workspaces §9) | `contextualIdentities` calls reject, because `privacy.userContext.enabled` is locked off. `create` checks no pref, so it still makes a container. `cookieStoreId` shows Sval's private workspace jars, as `firefox-container-<id>`, and `tabs.query` finds a workspace's tabs by it. |
 | Sval owns the tabs (decisions 0049–0051) | `browser.tabs` works, but switching workspace closes the outgoing tabs and they come back with new ids. Tabs of inactive workspaces are not Firefox tabs, so queries never see them. |
 | Sval's tab panel | Draws its own rows, so it must honour `tabs.hide` itself (§5). |
 | History sidebar restyle | Hides the sidebar switcher, the usual way into an extension's `sidebar_action` panel (§6). |
@@ -25,12 +25,17 @@ lose the thing they exist to do:
 Sval decides from what an extension asks for, never from a list of extension
 ids. Sval keeps no list of known extensions.
 
-1. **Refused.** Themes, and any extension whose manifest asks for the
-   `contextualIdentities` permission. The API it needs does not exist in Sval,
-   so it cannot work.
+1. **Refused.** Themes.
 2. **Installed, with a warning.** Any extension whose manifest asks for the
-   `tabHide` permission. Such extensions manage tabs as groups or sets, and
-   Sval's workspaces change what they see.
+   `tabHide` or the `contextualIdentities` permission.
+   - `tabHide`: such extensions manage tabs as groups or sets, and Sval's
+     workspaces change what they see.
+   - `contextualIdentities`: Sval has no containers, so the extension's
+     containers calls fail. Many extensions use containers only as an extra,
+     such as one that copies a tab's container name when the API exists and
+     catches the error. The rest of such an extension works. The add-on's
+     startup turns containers on, which the pref lock from isolated
+     workspaces §9 ignores, so no isolated workspace's tab or jar is touched.
 3. **Installed, silently.** Everything else.
 
 Tab-strip replacements that ask for neither permission (Tree Style Tab,
@@ -48,19 +53,17 @@ already turned off is cancelled without one.
 
 No `ExtensionSettings` policy, for the reason in decision 0093.
 
-**Already installed.** A profile imported from Firefox can bring such an
-extension with it. At startup Sval disables every installed extension asking
-for `contextualIdentities`, and shows a notice for each with a Remove button.
-It does not uninstall them, so the user's data in the extension stays. The
-pref lock from isolated workspaces §9 stays as a second guard.
-
 ## 4. Warned
 
 The install completes as usual, including Firefox's permission prompt. Then
-Sval opens the extensions panel on a notice (messages spec §6) saying the
-extension sees only the current workspace's tabs, with **Remove** and
-**Keep** buttons. Remove uninstalls it. The answer is recorded per extension
-id. An unanswered warning shows again at the next start.
+Sval opens the extensions panel on a notice (messages spec §6) with
+**Remove** and **Keep** buttons. For `tabHide` it says the extension sees
+only the current workspace's tabs, and for `contextualIdentities` that Sval
+has no containers, so the parts of the extension that use them won't work.
+An extension asking for both gets one notice that says both. Remove
+uninstalls it. The answer is recorded per extension id. An unanswered
+warning shows again at the next start, which also warns of an extension a
+profile imported from Firefox brought with it.
 
 ## 5. Hidden tabs
 
@@ -96,10 +99,14 @@ removed.
 
 ## 7. Tests
 
-- A theme install and a `contextualIdentities` install are both cancelled, and
-  each shows its doorhanger.
-- An installed `contextualIdentities` extension is disabled at startup, and
-  `privacy.userContext.enabled` stays false.
+- A theme install is cancelled, from a file and from a download, and shows
+  its doorhanger.
+- A `contextualIdentities` install completes and shows its warning, and an
+  installed one stays on and is warned of at startup. An extension asking
+  for both permissions gets one warning.
+- With an isolated workspace open, a `contextualIdentities` extension's
+  `contextualIdentities.query` rejects inside the extension, and the
+  workspace's tab, jar and cookie stay.
 - A `tabHide` install completes and shows the warning once. Remove uninstalls.
 - An ordinary extension installs with no notice.
 - `tabs.hide` removes the row from the panel; `tabs.show` and disabling the

@@ -11,7 +11,8 @@
 A workspace is Sval's unit of isolation. Each workspace is **shared** or
 **isolated** (main spec §10.1), and an isolated workspace gets a cookie jar of
 its own. Firefox's container tabs are gone as a user-visible feature, and the
-word "container" appears nowhere in Sval's UI.
+word "container" appears in Sval's UI only in the warning for an extension
+that asks for containers (extension compatibility spec §4).
 
 A Firefox container is a named, coloured cookie jar that any number of tabs can
 share. Its tabs sit mixed in with every other tab, marked only by a coloured

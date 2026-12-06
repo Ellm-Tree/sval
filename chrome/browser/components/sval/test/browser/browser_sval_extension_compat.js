@@ -5,8 +5,8 @@
 
 /**
  * Extensions that Sval's changes break (`SvalExtensionCompat`, extension-
- * compatibility spec): refused installs and their notices, extensions that
- * ask for containers turned off, the `tabHide` warning, hidden tabs in the
+ * compatibility spec): a refused theme and its doorhanger, the warnings for
+ * an extension that hides tabs or asks for containers, hidden tabs in the
  * panel, and the sidebar switcher for extension sidebars. A refused install
  * is answered by a doorhanger on the extensions button; the other notices are
  * read from the extensions panel, where the user sees them.
@@ -22,8 +22,6 @@ Services.scriptloader.loadSubScript(
 
 ChromeUtils.defineESModuleGetters(this, {
   AddonManager: "resource://gre/modules/AddonManager.sys.mjs",
-  disableContainerExtensions:
-    "moz-src:///browser/components/sval/SvalExtensionCompat.sys.mjs",
   ExtensionControlledPopup:
     "resource:///modules/ExtensionControlledPopup.sys.mjs",
   ExtensionTestCommon: "resource://testing-common/ExtensionTestCommon.sys.mjs",
@@ -31,16 +29,15 @@ ChromeUtils.defineESModuleGetters(this, {
   REFUSED_NOTIFICATION:
     "moz-src:///browser/components/sval/SvalExtensionCompat.sys.mjs",
   removeNotice: "moz-src:///browser/components/sval/SvalAppNotices.sys.mjs",
-  TAB_HIDE_WARNED_PREF:
-    "moz-src:///browser/components/sval/SvalExtensionCompat.sys.mjs",
-  warnUnansweredTabHide:
+  WARNED_PREF: "moz-src:///browser/components/sval/SvalExtensionCompat.sys.mjs",
+  warnUnanswered:
     "moz-src:///browser/components/sval/SvalExtensionCompat.sys.mjs",
 });
 
 // Firefox keeps an internal address for each extension it has loaded
 // (`UUIDMap` in Extension.sys.mjs), and the entry of one these tasks update
 // and then remove is still there when the file ends.
-keepPrefs(TAB_HIDE_WARNED_PREF, "extensions.webextensions.uuids");
+keepPrefs(WARNED_PREF, "extensions.webextensions.uuids");
 
 const lines = noticeBars;
 const buttons = barButtons;
@@ -75,24 +72,16 @@ async function installXPI(manifest) {
 }
 
 /**
- * Waits for the refusal's doorhanger on the selected tab, checks which
- * refusal it is, the extension it names and the button it anchors on, and
- * that the download's progress doorhanger is gone, then takes it down and
- * checks the extensions panel carries no line for it.
- *
- * @param {string} refusal The doorhanger's `refusal` option.
- * @param {string} [name] The extension's name, which the doorhanger says.
+ * Waits for the refusal's doorhanger on the selected tab, checks the button
+ * it anchors on and that the download's progress doorhanger is gone, then
+ * takes it down and checks the extensions panel carries no line for it.
  */
-async function assertRefusedAt(refusal, name) {
+async function assertRefused() {
   const browser = gBrowser.selectedBrowser;
   const refused = await TestUtils.waitForCondition(
     () => PopupNotifications.getNotification(REFUSED_NOTIFICATION, browser),
     "the refusal's doorhanger"
   );
-  Assert.equal(refused.options.refusal, refusal, "the refusal shown");
-  if (name) {
-    Assert.ok(refused.message.includes(name), "it names the extension");
-  }
   Assert.equal(refused.anchorID, "unified-extensions-button");
   Assert.ok(refused.mainAction, "with a button that dismisses it");
   Assert.equal(
@@ -148,42 +137,85 @@ add_task(async function a_theme_is_refused_at_the_extensions_button() {
     null,
     "the theme was not installed"
   );
-  await assertRefusedAt("theme");
+  await assertRefused();
 });
 
-add_task(
-  async function a_containers_extension_is_refused_at_the_extensions_button() {
-    const { cancelled } = await installXPI({
-      ...gecko("containers@sval.invalid"),
-      name: "Boxes",
-      permissions: ["contextualIdentities", "cookies"],
-    });
-    await within(cancelled, 10_000, "the extension's install being cancelled");
-    Assert.equal(
-      await AddonManager.getAddonByID("containers@sval.invalid"),
-      null,
-      "the extension was not installed"
-    );
-    await assertRefusedAt("containers", "Boxes");
-  }
-);
+add_task(async function a_containers_extension_installs_with_a_warning() {
+  const id = "containers@sval.invalid";
+  const shown = extensionsPanelShown();
+  const { ended } = await installXPI({
+    ...gecko(id),
+    name: "Boxes",
+    permissions: ["contextualIdentities", "cookies"],
+  });
+  const addon = await within(ended, 10_000, "the install completing");
+  Assert.ok(addon.isActive, "the extension is installed and running");
+  await shown;
+  const [line] = await waitForLines(1, "a warning is shown");
+  Assert.equal(
+    line.dataset.key,
+    `containers:${id}`,
+    "the notice is the containers warning"
+  );
+  Assert.equal(line.dataset.addonId, id, "about the extension");
+  Assert.equal(buttons(line).length, 2, "Remove and Keep");
+  Assert.ok(
+    !Services.prefs.getBoolPref("privacy.userContext.enabled"),
+    "containers stay off while it runs"
+  );
+  await clickOn(buttons(line)[1], "Keep");
+  await waitForLines(0, "Keep takes it away");
+  Assert.ok(
+    (await AddonManager.getAddonByID(id)).isActive,
+    "and keeps the extension"
+  );
+
+  const uninstalled = whenUninstalled(id);
+  await addon.uninstall();
+  await within(uninstalled, 10_000, "the extension uninstalling");
+  Services.prefs.clearUserPref(WARNED_PREF);
+});
+
+add_task(async function an_extension_asking_for_both_gets_one_warning() {
+  const id = "both@sval.invalid";
+  const shown = extensionsPanelShown();
+  const { ended } = await installXPI({
+    ...gecko(id),
+    name: "Box Sets",
+    permissions: ["tabHide", "contextualIdentities"],
+  });
+  await within(ended, 10_000, "the install completing");
+  await shown;
+  const [line] = await waitForLines(1, "one warning is shown");
+  Assert.equal(
+    line.dataset.key,
+    `tab-hide+containers:${id}`,
+    "the notice warns of both"
+  );
+  const uninstalled = whenUninstalled(id);
+  await clickOn(buttons(line)[0], "Remove");
+  await within(uninstalled, 10_000, "Remove uninstalling the extension");
+  await waitForLines(0, "and the warning goes");
+  Assert.equal(await AddonManager.getAddonByID(id), null, "it is gone");
+  Services.prefs.clearUserPref(WARNED_PREF);
+});
 
 add_task(async function a_download_is_refused_before_it_asks_to_install() {
   const xpi = ExtensionTestCommon.generateXPI({
     manifest: {
-      ...gecko("downloaded-containers@sval.invalid"),
-      name: "Fetched Boxes",
-      permissions: ["contextualIdentities"],
+      ...gecko("downloaded-theme@sval.invalid"),
+      name: "Fetched Red",
+      theme: { colors: { frame: "#ff0000", tab_background_text: "#000" } },
     },
   });
   registerCleanupFunction(() => xpi.remove(false));
   // Served over HTTP: a file's address installs without a download.
   const server = new HttpServer();
-  server.registerFile("/boxes.xpi", xpi);
+  server.registerFile("/red.xpi", xpi);
   server.start(-1);
   registerCleanupFunction(() => new Promise(resolve => server.stop(resolve)));
   const install = await AddonManager.getInstallForURL(
-    `http://localhost:${server.identity.primaryPort}/boxes.xpi`
+    `http://localhost:${server.identity.primaryPort}/red.xpi`
   );
   let started = false;
   const cancelled = new Promise(resolve =>
@@ -197,54 +229,40 @@ add_task(async function a_download_is_refused_before_it_asks_to_install() {
   install.install().catch(() => {});
   await within(cancelled, 10_000, "the download being cancelled");
   Assert.ok(!started, "the install never started, so nothing was prompted");
-  await assertRefusedAt("containers", "Fetched Boxes");
+  await assertRefused();
 });
 
-add_task(async function an_installed_containers_extension_is_turned_off() {
+add_task(async function an_installed_containers_extension_stays_on() {
   // A temporary install does not pass the install listener, so it stands in
   // for an extension a profile brought with it.
+  const id = "imported-containers@sval.invalid";
   const extension = ExtensionTestUtils.loadExtension({
     useAddonManager: "temporary",
     manifest: {
-      ...gecko("imported-containers@sval.invalid"),
+      ...gecko(id),
       name: "Imported Boxes",
       permissions: ["contextualIdentities"],
     },
   });
   await extension.startup();
-  Assert.ok(
-    !Services.prefs.getBoolPref("privacy.userContext.enabled"),
-    "containers stay off while it runs"
-  );
 
-  await disableContainerExtensions();
-  const addon = await AddonManager.getAddonByID(
-    "imported-containers@sval.invalid"
-  );
-  Assert.ok(addon.userDisabled, "it is disabled");
-  Assert.ok(addon, "and not uninstalled");
-  Assert.ok(
-    !Services.prefs.getBoolPref("privacy.userContext.enabled"),
-    "containers are still off"
-  );
-  const [line] = await waitForLines(1, "a notice names it");
+  await warnUnanswered();
+  const [line] = await waitForLines(1, "the next start warns of it");
   Assert.equal(
     line.dataset.key,
-    "disabled-containers:imported-containers@sval.invalid",
-    "the notice is the one for a containers extension turned off"
+    `containers:${id}`,
+    "the notice is the containers warning"
   );
-  Assert.ok(text(line).includes("Imported Boxes"), "it names the extension");
-  Assert.equal(buttons(line).length, 2, "Remove and OK");
-  buttons(line)[1].click();
-  await waitForLines(0, "OK takes it away");
-
-  await disableContainerExtensions();
-  Assert.equal(
-    (await linesNow()).length,
-    0,
-    "one already off is not named again"
+  const addon = await AddonManager.getAddonByID(id);
+  Assert.ok(addon.isActive, "the extension stays on");
+  Assert.ok(
+    !Services.prefs.getBoolPref("privacy.userContext.enabled"),
+    "and containers stay off"
   );
+  await clickOn(buttons(line)[1], "Keep");
+  await waitForLines(0, "Keep answers it");
   await extension.unload();
+  Services.prefs.clearUserPref(WARNED_PREF);
 });
 
 add_task(async function a_tab_hide_extension_installs_with_a_warning_once() {
@@ -281,7 +299,7 @@ add_task(async function a_tab_hide_extension_installs_with_a_warning_once() {
   Assert.equal((await linesNow()).length, 0, "with no second warning");
 
   // The warning's Remove, reached once more by forgetting it was shown.
-  Services.prefs.clearUserPref(TAB_HIDE_WARNED_PREF);
+  Services.prefs.clearUserPref(WARNED_PREF);
   ({ ended } = await installXPI({ ...manifest, version: "3.0" }));
   await within(ended, 10_000, "the reinstall completing");
   const [again] = await waitForLines(1, "the warning is shown");
@@ -308,12 +326,12 @@ add_task(async function an_unanswered_tab_hide_warning_comes_back() {
   // A notice lasts only as long as the session; this is Sval quitting on it.
   removeNotice(`tab-hide:${id}`);
   await waitForLines(0, "the session's notice is gone");
-  await warnUnansweredTabHide();
+  await warnUnanswered();
   const [line] = await waitForLines(1, "the next start warns again");
   buttons(line)[1].click();
   await waitForLines(0, "Keep answers it");
 
-  await warnUnansweredTabHide();
+  await warnUnanswered();
   Assert.equal(
     (await linesNow()).length,
     0,
@@ -323,7 +341,7 @@ add_task(async function an_unanswered_tab_hide_warning_comes_back() {
   const uninstalled = whenUninstalled(id);
   await addon.uninstall();
   await within(uninstalled, 10_000, "the extension uninstalling");
-  Services.prefs.clearUserPref(TAB_HIDE_WARNED_PREF);
+  Services.prefs.clearUserPref(WARNED_PREF);
 });
 
 add_task(async function an_ordinary_extension_installs_silently() {

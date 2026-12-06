@@ -25,9 +25,8 @@ ChromeUtils.defineESModuleGetters(this, {
   ExtensionsUI: "resource:///modules/ExtensionsUI.sys.mjs",
   SvalPasswordManager:
     "moz-src:///browser/components/sval/SvalPasswordManager.sys.mjs",
-  TAB_HIDE_WARNED_PREF:
-    "moz-src:///browser/components/sval/SvalExtensionCompat.sys.mjs",
-  disableContainerExtensions:
+  WARNED_PREF: "moz-src:///browser/components/sval/SvalExtensionCompat.sys.mjs",
+  warnUnanswered:
     "moz-src:///browser/components/sval/SvalExtensionCompat.sys.mjs",
 });
 const { AddonTestUtils } = ChromeUtils.importESModule(
@@ -42,7 +41,7 @@ AddonTestUtils.initMochitest(this);
 // Firefox keeps an internal address for each extension it has loaded
 // (`UUIDMap` in Extension.sys.mjs), and the entry of one these tasks remove
 // is still there when the file ends.
-keepPrefs(TAB_HIDE_WARNED_PREF, "extensions.webextensions.uuids");
+keepPrefs(WARNED_PREF, "extensions.webextensions.uuids");
 
 const text = bar => noticeText(bar);
 
@@ -163,10 +162,10 @@ async function installFromFile(xpi, id) {
 }
 
 /**
- * Raises the notice Sval gives an extension asking for containers that it
- * turns off, as it does at startup for one a profile brought
- * (`disableContainerExtensions`). A temporary install does not pass Sval's
- * install listener, which would refuse the extension.
+ * Raises the warning Sval gives an extension asking for containers, as it
+ * does at startup for one a profile brought (`warnUnanswered`). A temporary
+ * install does not pass Sval's install listener, so the panel stays closed.
+ * The warning's answer is forgotten when the task ends.
  *
  * @param {string} id
  * @param {string} name
@@ -175,13 +174,10 @@ async function installFromFile(xpi, id) {
 async function containersNotice(id, name) {
   const xpi = xpiFor(id, name, { permissions: ["contextualIdentities"] });
   uninstallAtTaskEnd(id);
+  atTaskEnd(() => Services.prefs.clearUserPref(WARNED_PREF));
   await AddonManager.installTemporaryAddon(xpi);
-  await disableContainerExtensions();
-  Assert.ok(
-    (await AddonManager.getAddonByID(id)).userDisabled,
-    "the extension is turned off"
-  );
-  return `disabled-containers:${id}`;
+  await warnUnanswered();
+  return `containers:${id}`;
 }
 
 async function badged(on, win = window) {
@@ -270,7 +266,7 @@ add_task(async function an_install_opens_the_panel_with_its_message() {
   await closeExtensionsPanel();
 });
 
-add_task(async function a_turned_off_extension_shows_a_warning_well() {
+add_task(async function a_containers_extension_shows_a_warning_well() {
   const id = "boxes@sval.invalid";
   const key = await containersNotice(id, "Boxes");
   await badged(true);
@@ -279,14 +275,18 @@ add_task(async function a_turned_off_extension_shows_a_warning_well() {
   Assert.equal(
     bar.dataset.key,
     key,
-    "the warning that Sval turned the extension off"
+    "the warning that Sval has no containers for the extension"
   );
   Assert.stringContains(text(bar), "Boxes", "naming it");
-  Assert.equal(barButtons(bar).length, 2, "with Remove, then OK");
+  Assert.equal(barButtons(bar).length, 2, "with Remove, then Keep");
   Assert.equal(bar.getAttribute("type"), "warning", "as a warning");
+  Assert.ok(
+    (await AddonManager.getAddonByID(id)).isActive,
+    "the extension stays on"
+  );
 
   const uninstalled = whenUninstalled(id);
-  barButtons(bar)[0].click();
+  await clickOn(barButtons(bar)[0], "Remove");
   await within(uninstalled, 10_000, "Remove uninstalling the extension");
   await waitForBars(0, "and the warning goes");
 });
@@ -316,7 +316,7 @@ add_task(async function tab_hide_asks_remove_or_keep() {
     (await AddonManager.getAddonByID(id)).isActive,
     "and keeps the extension"
   );
-  Services.prefs.clearUserPref(TAB_HIDE_WARNED_PREF);
+  Services.prefs.clearUserPref(WARNED_PREF);
 });
 
 add_task(
@@ -358,8 +358,8 @@ add_task(
 
     [bar] = await waitForBars(1, "the notice is still there when it reopens");
     Assert.equal(bar.dataset.key, key);
-    barButtons(bar)[1].click();
-    await waitForBars(0, "OK answers it");
+    await clickOn(barButtons(bar)[1], "Keep");
+    await waitForBars(0, "Keep answers it");
     await badged(false, other);
     await closeExtensionsPanel();
   }
@@ -473,7 +473,7 @@ add_task(async function a_key_press_opens_the_panel_with_focus_inside() {
   Assert.equal(document.activeElement, button, "the button has the focus");
 
   const shown = extensionsPanelShown();
-  EventUtils.synthesizeKey(" ");
+  await keyOn(button, " ", "the extensions button");
   await shown;
   const [bar] = await waitForBars(1, "Space opens the panel on the notice");
   await within(
@@ -484,10 +484,10 @@ add_task(async function a_key_press_opens_the_panel_with_focus_inside() {
     10_000,
     "the focus moving into the panel"
   );
-  const ok = barButtons(bar)[1];
-  ok.focus();
-  Assert.equal(document.activeElement, ok, "the notice's button takes focus");
-  EventUtils.synthesizeKey("KEY_Enter");
-  await waitForBars(0, "Enter on OK answers it");
+  const keep = barButtons(bar)[1];
+  keep.focus();
+  Assert.equal(document.activeElement, keep, "the notice's button takes focus");
+  await keyOn(keep, "KEY_Enter", "Keep");
+  await waitForBars(0, "Enter on Keep answers it");
   await closeExtensionsPanel();
 });

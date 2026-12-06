@@ -171,9 +171,9 @@ pref("browser.sval.adblock.myFiltersTrustedHere", "");
 // "javascript", "remove" (Remove from this site) and "snip" (Snip).
 // Global, and synced (SvalSiteControls).
 pref("browser.sval.siteControls.toolbarButtons", '["javascript","snip"]');
-// The ids of the extensions Sval has warned hide tabs, a JSON array
-// (SvalExtensionCompat). Local, as the extensions installed are.
-pref("browser.sval.extensions.tabHideWarned", "[]");
+// The ids of the extensions whose install warning the user has answered, a
+// JSON array (SvalExtensionCompat). Local, as the extensions installed are.
+pref("browser.sval.extensions.warned", "[]");
 // Days a background check holds an extension update before installing it,
 // counted from when this device first saw the version; 0 installs at once.
 // Synced (SvalUpdateDelay).

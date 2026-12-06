@@ -6,12 +6,13 @@
  * asks for and never from a list of extension ids
  * (extension-compatibility spec §2):
  *
- * - A theme, or an extension asking for `contextualIdentities`, is refused:
- *   Sval draws its own colours (`SvalThemes`) and has no containers, so neither
- *   can work. Its install is cancelled and a doorhanger on the extensions
- *   button says why.
- * - An extension asking for `tabHide` installs, then a notice warns that it
- *   sees only the workspace on screen, until the user answers it.
+ * - A theme is refused: Sval draws its own colours (`SvalThemes`). Its
+ *   install is cancelled and a doorhanger on the extensions button says why.
+ * - An extension asking for `tabHide` or `contextualIdentities` installs,
+ *   then one notice warns of what does not work in Sval, until the user
+ *   answers it. A `tabHide` extension sees only the workspace on screen.
+ *   Sval has no containers, so `contextualIdentities` calls fail and the
+ *   rest of such an extension works.
  * - Anything else installs silently.
  *
  * The notices are the extensions button's (`SvalExtensionNotices`), worded
@@ -50,10 +51,36 @@ export const CONTAINERS_PERMISSION = "contextualIdentities";
 export const TAB_HIDE_PERMISSION = "tabHide";
 
 /**
- * The ids of the extensions whose `tabHide` warning the user has answered, a
- * JSON array. Local, as the extensions installed are.
+ * The ids of the extensions whose warning the user has answered, a JSON
+ * array. Local, as the extensions installed are.
  */
-export const TAB_HIDE_WARNED_PREF = "browser.sval.extensions.tabHideWarned";
+export const WARNED_PREF = "browser.sval.extensions.warned";
+
+/**
+ * The permissions Sval warns of, each with the kind of warning that names it
+ * in a notice's key, in the order a key lists them.
+ */
+const WARNED_PERMISSIONS = [
+  [TAB_HIDE_PERMISSION, "tab-hide"],
+  [CONTAINERS_PERMISSION, "containers"],
+];
+
+/**
+ * A warning's words for an extension named `name`, by the kinds it warns of
+ * joined with "+". An extension asking for both permissions gets one notice
+ * with words of its own.
+ */
+const WARNING_TEXT = {
+  "tab-hide": name =>
+    `${name} may not work as expected in Sval. It only sees tabs in the ` +
+    `current Workspace.`,
+  containers: name =>
+    `Sval has no containers, so parts of ${name} that use containers won't ` +
+    `work.`,
+  "tab-hide+containers": name =>
+    `Sval has no containers, so parts of ${name} that use containers won't ` +
+    `work, and ${name} sees only the tabs in the current Workspace.`,
+};
 
 /**
  * Whether `addon`'s manifest asks for `permission`, as a required or an
@@ -71,17 +98,11 @@ export function asksFor(addon, permission) {
 
 function warnedIds() {
   try {
-    const ids = JSON.parse(
-      Services.prefs.getStringPref(TAB_HIDE_WARNED_PREF, "[]")
-    );
+    const ids = JSON.parse(Services.prefs.getStringPref(WARNED_PREF, "[]"));
     return Array.isArray(ids) ? ids : [];
   } catch {
     return [];
   }
-}
-
-function dismiss() {
-  return { label: "OK" };
 }
 
 /**
@@ -108,10 +129,8 @@ function remove(addon, then) {
  * where Firefox shows its install prompt (messages spec §6). It replaces the
  * download's "addon-progress" doorhanger, which a download that is cancelled
  * leaves up.
- *
- * @param {object} install The cancelled `AddonInstall`.
  */
-function noticeRefused(install) {
+function noticeRefused() {
   const win = lazy.BrowserWindowTracker.getTopWindow();
   if (!win) {
     return;
@@ -125,20 +144,14 @@ function noticeRefused(install) {
   if (progress) {
     PopupNotifications.remove(progress);
   }
-  const text =
-    install.type === "theme"
-      ? "Sval doesn't support themes."
-      : `Sval doesn't support ${install.addon?.name ?? install.name}. Use ` +
-        `isolated Workspaces instead.`;
   PopupNotifications.show(
     browser,
     REFUSED_NOTIFICATION,
-    text,
+    "Sval doesn't support themes.",
     gUnifiedExtensions.getPopupAnchorID(browser, win),
     { label: "OK", accessKey: "O", callback() {} },
     null,
     {
-      refusal: install.type === "theme" ? "theme" : "containers",
       popupIconURL: lazy.iconURL("refused"),
       removeOnDismissal: true,
       popupOptions: { position: "bottomright topright" },
@@ -149,32 +162,42 @@ function noticeRefused(install) {
 function markWarned(id) {
   const warned = warnedIds();
   if (!warned.includes(id)) {
-    Services.prefs.setStringPref(
-      TAB_HIDE_WARNED_PREF,
-      JSON.stringify([...warned, id])
-    );
+    Services.prefs.setStringPref(WARNED_PREF, JSON.stringify([...warned, id]));
   }
 }
 
 /**
- * Warns that an installed `tabHide` extension sees only this workspace's
- * tabs, until the user answers. The answer is what is recorded, because a
- * notice lasts only as long as the session: one Sval quit on is shown again
- * at the next start ({@link warnUnansweredTabHide}).
+ * The kinds of warning that apply to `addon`, joined with "+" as
+ * {@link WARNING_TEXT} keys them, or "" for none.
+ *
+ * @param {object|null} addon An `AddonWrapper`.
+ * @returns {string}
+ */
+function warningOf(addon) {
+  return WARNED_PERMISSIONS.filter(([permission]) => asksFor(addon, permission))
+    .map(([, kind]) => kind)
+    .join("+");
+}
+
+/**
+ * Warns, in one notice, of every {@link WARNED_PERMISSIONS} entry an
+ * installed extension asks for, until the user answers. The answer is what is
+ * recorded, because a notice lasts only as long as the session: one Sval
+ * quit on is shown again at the next start ({@link warnUnanswered}).
  *
  * @param {object} addon An `AddonWrapper`.
  * @param {object} [options]
  * @param {boolean} [options.open] Opens the extensions panel on the warning,
  *   as it does at install (messages spec §6).
  */
-function warnTabHide(addon, { open = false } = {}) {
-  if (warnedIds().includes(addon.id)) {
+function warn(addon, { open = false } = {}) {
+  const warning = warningOf(addon);
+  if (!warning || warnedIds().includes(addon.id)) {
     return;
   }
   showNotice(
-    `tab-hide:${addon.id}`,
-    `${addon.name} may not work as expected in Sval. It only sees tabs in ` +
-      `the current Workspace.`,
+    `${warning}:${addon.id}`,
+    WARNING_TEXT[warning](addon.name),
     [
       remove(addon, () => markWarned(addon.id)),
       { label: "Keep", run: () => markWarned(addon.id) },
@@ -188,14 +211,14 @@ function warnTabHide(addon, { open = false } = {}) {
 }
 
 /**
- * Shows the `tabHide` warning for every enabled extension whose warning the
- * user has not answered.
+ * Shows the warning for every enabled extension whose warning the user has
+ * not answered.
  */
-export async function warnUnansweredTabHide() {
+export async function warnUnanswered() {
   const addons = await lazy.AddonManager.getAddonsByTypes(["extension"]);
   for (const addon of addons) {
-    if (!addon.userDisabled && asksFor(addon, TAB_HIDE_PERMISSION)) {
-      warnTabHide(addon);
+    if (!addon.userDisabled) {
+      warn(addon);
     }
   }
 }
@@ -204,14 +227,14 @@ export async function warnUnansweredTabHide() {
  * Sval's answer for an add-on, by the rules above.
  *
  * @param {object|null} addon An `AddonWrapper`.
- * @returns {"refused"|"warned"|"works"} `refused` for one Sval refuses or
- *   turns off, `warned` for one that sees only the workspace on screen.
+ * @returns {"refused"|"warned"|"works"} `refused` for one Sval refuses,
+ *   `warned` for one Sval warns of at install.
  */
 export function verdictOf(addon) {
-  if (addon?.type === "theme" || asksFor(addon, CONTAINERS_PERMISSION)) {
+  if (addon?.type === "theme") {
     return "refused";
   }
-  return asksFor(addon, TAB_HIDE_PERMISSION) ? "warned" : "works";
+  return warningOf(addon) ? "warned" : "works";
 }
 
 /**
@@ -231,7 +254,7 @@ function refuses(install) {
  */
 function refuse(install) {
   if (!install.existingAddon?.userDisabled) {
-    noticeRefused(install);
+    noticeRefused();
   }
 }
 
@@ -268,54 +291,23 @@ const installListener = {
   },
 
   onInstallEnded(install, addon) {
-    if (addon?.type === "extension" && asksFor(addon, TAB_HIDE_PERMISSION)) {
-      warnTabHide(addon, { open: true });
+    if (addon?.type === "extension") {
+      warn(addon, { open: true });
     }
   },
 };
 
-/**
- * Turns off every installed extension that asks for containers, such as one
- * a profile imported from Firefox brought, each with its own notice. It is
- * disabled rather than uninstalled, so the data it holds stays and removing
- * it is the user's choice.
- */
-export async function disableContainerExtensions() {
-  const addons = await lazy.AddonManager.getAddonsByTypes(["extension"]);
-  for (const addon of addons) {
-    if (addon.userDisabled || !asksFor(addon, CONTAINERS_PERMISSION)) {
-      continue;
-    }
-    try {
-      await addon.disable();
-    } catch (err) {
-      SvalLog.error(`extension disable: ${SvalLog.errorName(err)}`);
-      continue;
-    }
-    showNotice(
-      `disabled-containers:${addon.id}`,
-      `Sval turned off ${addon.name} because it doesn't support it. Use ` +
-        `isolated Workspaces instead.`,
-      [remove(addon), dismiss()],
-      { addonId: addon.id, tone: "warning" }
-    );
-  }
-}
-
 let started = false;
 
 export const SvalExtensionCompat = {
-  /** Starts deciding installs, and turns off what cannot work. Idempotent. */
+  /** Starts deciding installs, and warns of what is unanswered. Idempotent. */
   start() {
     if (started) {
       return;
     }
     started = true;
     lazy.AddonManager.addInstallListener(installListener);
-    disableContainerExtensions().catch(err => {
-      SvalLog.error(`extension check: ${SvalLog.errorName(err)}`);
-    });
-    warnUnansweredTabHide().catch(err => {
+    warnUnanswered().catch(err => {
       SvalLog.error(`extension check: ${SvalLog.errorName(err)}`);
     });
   },

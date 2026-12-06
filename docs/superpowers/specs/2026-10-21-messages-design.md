@@ -189,8 +189,9 @@ answers it.
 | New permissions on update | Firefox's | Firefox's | no |
 | Installed by another program | Firefox's | Firefox's | no |
 | Password manager not installed | 1Password couldn't be installed: you're offline. / …: the download failed. | Try Again | no |
-| Turned off: needs containers | Sval turned off Multi-Account Containers because it doesn't support it. Use isolated workspaces instead. | Remove · OK | no |
 | Hides and shows tabs | Simple Tab Groups may not work as expected in Sval. It only sees tabs in the current workspace. | Remove · Keep | with the install |
+| Asks for containers | Sval has no containers, so parts of Copy Selected Tabs to Clipboard that use containers won't work. | Remove · Keep | with the install |
+| Asks for both | Sval has no containers, so parts of Box Sets that use containers won't work, and Box Sets sees only the tabs in the current Workspace. | Remove · Keep | with the install |
 
 A password manager that failed to install is tried again as soon as the
 network comes back, as well as at the next launch.
@@ -199,8 +200,6 @@ network comes back, as well as at the next launch.
 shows its install prompt, on the extensions button:
 
 - A theme: "Sval doesn't support themes." OK.
-- An extension that needs containers: "Sval doesn't support Multi-Account
-  Containers. Use isolated workspaces instead." OK.
 
 Firefox's add-on import offer is not shown: Sval's import brings no
 extensions, so nothing stages one.

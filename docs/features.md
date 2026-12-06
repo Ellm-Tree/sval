@@ -607,9 +607,10 @@ do.
   has a switch for the site you're on. An extension can also stay off
   everywhere except the sites you turn it on for, like a developer tool.
   Your switches sync.
-- **Themes and container extensions.** Sval draws its own colors and has no
-  containers, so it refuses to install themes and extensions that use
-  containers.
+- **Themes.** Sval draws its own colors, so it refuses to install themes.
+- **Extensions that use containers.** Sval has no containers, so the parts
+  of an extension that use containers don't work. The extension still
+  installs, and the extensions menu warns you.
 - **Pin extensions from the extensions menu.** Pin an extension's button to
   the toolbar from the extensions menu, in the Workspaces you choose.
 - **Keep an extension to some Workspaces.** On an extension's page in

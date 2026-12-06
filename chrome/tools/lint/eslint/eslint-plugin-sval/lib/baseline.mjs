@@ -224,9 +224,6 @@ export default {
   "browser/components/sval/test/browser/browser_sval_export.js": {
     "bare-key": 1,
   },
-  "browser/components/sval/test/browser/browser_sval_extension_notices.js": {
-    "bare-key": 2,
-  },
   "browser/components/sval/test/browser/browser_sval_extension_sites_settings.js":
     {
       "bare-key": 1,

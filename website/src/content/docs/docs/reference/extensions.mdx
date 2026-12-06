@@ -4,6 +4,8 @@ description: What each extension control does, from the extensions menu to an ex
 ---
 
 import Screenshot from "../../../../components/Screenshot.astro";
+import Since from "../../../../components/docs/Since.astro";
+import Until from "../../../../components/docs/Until.astro";
 
 Sval runs Manifest V2 and Manifest V3 extensions from addons.mozilla.org.
 With the controls below, you install extensions, turn them on and off, and
@@ -68,9 +70,23 @@ until you've seen the notices.
 - **An extension sees only one Workspace.** An extension that hides tabs
   might not work as expected, because it only sees the tabs in the current
   Workspace. **Remove** removes the extension, and **Keep** keeps it.
+
+<Until v="0.1.0-rc.13">
+
 - **An extension was turned off.** Sval turns off an extension that uses
   containers. **Remove** removes the extension, and **OK** keeps it turned
   off.
+
+</Until>
+
+<Since v="0.1.0-rc.13">
+
+- **An extension uses containers.** Sval has no containers, so the parts of
+  the extension that use containers don't work. **Remove** removes the
+  extension, and **Keep** keeps the extension installed.
+
+</Since>
+
 - **A password manager couldn't be installed.** **Try Again** tries to
   install the password manager again.
 
@@ -201,5 +217,10 @@ extension card, where the shortcuts change.
 
 - **Themes.** Sval draws its own colors. When you try to install a theme,
   Sval says "Sval doesn't support themes."
+
+<Until v="0.1.0-rc.13">
+
 - **Extensions that use containers.** Sval cancels the install and suggests
   isolated Workspaces instead.
+
+</Until>

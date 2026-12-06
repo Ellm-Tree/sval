@@ -3,6 +3,9 @@ title: Install an extension
 description: Add an extension from addons.mozilla.org or from a file.
 ---
 
+import Since from "../../../../../components/docs/Since.astro";
+import Until from "../../../../../components/docs/Until.astro";
+
 Sval runs the extensions from addons.mozilla.org, Mozilla's extension site.
 Ad blockers such as uBlock Origin can inspect and block each request
 before it's sent.
@@ -30,9 +33,26 @@ The extensions menu opens and tells you the extension was added. Select
 
 - Sval runs Manifest V2 and Manifest V3 extensions. Both can inspect and
   block each request before it's sent.
+
+<Until v="0.1.0-rc.13">
+
 - Sval doesn't install themes, or extensions that use containers. To keep
   sign-ins apart, use an isolated Workspace. See
   [Isolate a Workspace](/docs/how-to/workspaces/isolate-a-workspace/).
+
+</Until>
+
+<Since v="0.1.0-rc.13">
+
+- Sval doesn't install themes.
+- Sval has no containers, so the parts of an extension that use containers
+  don't work. When you install an extension that uses containers, the
+  extensions menu warns you and offers **Remove** or **Keep**. To keep
+  sign-ins apart, use an isolated Workspace, as
+  [Isolate a Workspace](/docs/how-to/workspaces/isolate-a-workspace/) shows.
+
+</Since>
+
 - An extension that hides tabs sees only the tabs in the Workspace on
   screen. When you install an extension like that, the extensions menu
   warns you and offers **Remove** or **Keep**.
@@ -43,10 +63,15 @@ The extensions menu opens and tells you the extension was added. Select
 
 - **Sval doesn't support themes.** Sval draws its own colors, so it
   stopped the install.
+
+<Until v="0.1.0-rc.13">
+
 - **Sval doesn't support** the extension. The extension uses containers,
   so Sval stopped the install. The message suggests an isolated Workspace
   instead. If an extension like this was already installed, Sval turns it
   off and shows the same advice with a **Remove** button.
+
+</Until>
 
 ## Related pages
 

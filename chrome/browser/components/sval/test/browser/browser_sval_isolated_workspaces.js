@@ -235,6 +235,121 @@ add_task(async function an_isolated_workspaces_tabs_share_a_jar_of_their_own() {
 });
 
 /**
+ * An extension asking for containers installs in Sval (extension
+ * compatibility spec §2) and runs beside an isolated workspace. Its
+ * containers calls fail where it can catch them, and its startup's write to
+ * the locked containers pref leaves the workspace's tabs and jar alone.
+ */
+add_task(async function a_containers_extension_leaves_the_workspace_alone() {
+  const id = await workspace({ isolated: true, urls: [PAGE_A] });
+  Assert.ok(
+    await SvalWindowWorkspace.of(window).switchTo(id),
+    "the window switched"
+  );
+  await within(
+    SvalPanel.observer.settled(),
+    10_000,
+    "SvalPanel.observer settling"
+  );
+  const jar = gBrowser.defaultUserContextId;
+  const [tab] = tabsOf(id);
+  Assert.equal(tab.userContextId, jar, "the workspace's tab is in its jar");
+  const host = new URL(PAGE_A).hostname;
+  Services.cookies.add(
+    host,
+    "/",
+    "sval-containers-extension",
+    "1",
+    true,
+    false,
+    false,
+    Date.now() + 3600 * 1000,
+    { userContextId: jar },
+    Ci.nsICookie.SAMESITE_LAX,
+    Ci.nsICookie.SCHEME_HTTPS
+  );
+  atTaskEnd(() =>
+    Services.cookies.removeCookiesWithOriginAttributes(
+      JSON.stringify({ userContextId: jar }),
+      host
+    )
+  );
+
+  const extension = ExtensionTestUtils.loadExtension({
+    useAddonManager: "temporary",
+    manifest: {
+      browser_specific_settings: { gecko: { id: "boxes@sval.invalid" } },
+      permissions: ["contextualIdentities", "cookies", "tabs"],
+    },
+    background() {
+      const { browser } = this;
+      const settle = promise =>
+        promise.then(
+          value => ({ value }),
+          error => ({ error: String(error?.message ?? error) })
+        );
+      browser.test.onMessage.addListener(async (what, arg) => {
+        const calls = {
+          query: () => browser.contextualIdentities.query({}),
+          stores: async () =>
+            (await browser.tabs.query({ url: arg })).map(
+              found => found.cookieStoreId
+            ),
+          byStore: async () =>
+            (await browser.tabs.query({ cookieStoreId: arg })).map(
+              found => found.url
+            ),
+        };
+        browser.test.sendMessage(what, await settle(calls[what]()));
+      });
+    },
+  });
+  await within(extension.startup(), 10_000, "the extension starting");
+  const ask = async (what, arg) => {
+    extension.sendMessage(what, arg);
+    return within(extension.awaitMessage(what), 10_000, `the ${what} answer`);
+  };
+
+  const query = await ask("query");
+  Assert.ok(
+    query.error || !query.value.length,
+    "the containers API rejects in the extension, or finds none"
+  );
+  // The workspace's jar is a hidden identity, which the tabs API names as
+  // it names any container (extension compatibility spec §1).
+  const store = `firefox-container-${jar}`;
+  Assert.deepEqual(
+    await ask("stores", PAGE_A),
+    { value: [store] },
+    "the tab's cookieStoreId names the workspace's jar"
+  );
+  Assert.deepEqual(
+    await ask("byStore", store),
+    { value: [PAGE_A] },
+    "and a query by that cookieStoreId finds the tab"
+  );
+
+  Assert.ok(
+    !Services.prefs.getBoolPref("privacy.userContext.enabled"),
+    "containers stay off"
+  );
+  Assert.deepEqual(tabsOf(id), [tab], "the workspace's tab stays open");
+  Assert.equal(tab.userContextId, jar, "in the workspace's jar");
+  Assert.equal(
+    ContextualIdentityService.getPrivateIdentity(`sval.workspace.${id}`)
+      ?.userContextId,
+    jar,
+    "the jar stays the workspace's"
+  );
+  Assert.equal(
+    Services.cookies.getCookiesFromHost(host, { userContextId: jar }).length,
+    1,
+    "and keeps its cookie"
+  );
+  await extension.unload();
+});
+
+/**
  * A link opened from another app reaches the window through
  * `BrowserDOMWindow.openURI` with `OPEN_EXTERNAL`, the path
  * `BrowserContentHandler` takes. Its first request is what the site sees, so
