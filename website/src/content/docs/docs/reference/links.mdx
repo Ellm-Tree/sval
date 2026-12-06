@@ -3,6 +3,9 @@ title: Links
 description: What each control in Settings › Links and in a Peek does.
 ---
 
+import Since from "../../../../components/docs/Since.astro";
+import Until from "../../../../components/docs/Until.astro";
+
 Settings › Links decides where your links open. It covers links from other
 apps, links in pages, and Link Docking, which sends a site's links to a
 Workspace.
@@ -40,9 +43,23 @@ sets how long an idle Peek stays open.
 
 ## Link Docking
 
+<Until v="0.1.0">
+
 When a link from another app matches a rule, the link docks in the rule's
 Workspace as a new tab. Sval tries the rules in order, and the first one
 that matches wins. A line under the heading says whether the rules sync.
+
+</Until>
+
+<Since v="0.1.0">
+
+When a link from another app matches a rule, the link opens in a Peek
+that's signed in as the rule's Workspace, and the Peek's button names the
+rule's Workspace. With Peeks off, the link docks in the rule's Workspace as a new
+tab. Sval tries the rules in order, and the first one that matches wins. A
+line under the heading says whether the rules sync.
+
+</Since>
 
 - **Add rule.** The form for a new rule opens.
 - Each rule shows its place in the list and what it matches. It also shows

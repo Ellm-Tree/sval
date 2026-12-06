@@ -14,7 +14,8 @@
  * - **No workspace.** It runs no panel and no tab observer (`SvalWindow`), so
  *   its page is never written to the tree. A link from another app's page is
  *   in the shared jar, the default one ordinary workspaces use
- *   (`SvalWorkspaceJar`); New Peek's is in the jar of the window it was
+ *   (`SvalWorkspaceJar`), or in the jar of the workspace a Link Docking rule
+ *   docked it in; New Peek's is in the jar of the window it was
  *   opened from, so the page is signed in as that window's workspace.
  * - **No session.** It is marked unsaved (`sessionstore-unsaved-windows.patch`),
  *   so no restart, crash or Restore Previous Session brings it back, and its
@@ -185,15 +186,34 @@ const archiving = new WeakSet();
 const sessions = new WeakMap();
 
 /**
+ * The workspace a Link Docking rule docked each Peek's page in, by id
+ * ({@link SvalPeek.openDocked}): the open button's default while the
+ * workspace is still a destination. The tree is read for that each time.
+ *
+ * @type {WeakMap<Window, string>}
+ */
+const dockedIn = new WeakMap();
+
+/**
+ * @param {Window} win A Peek.
+ * @returns {string[]} the workspace its page is docked in, as
+ *   {@link destinations} takes a preference.
+ */
+function dockedOf(win) {
+  return dockedIn.has(win) ? [dockedIn.get(win)] : [];
+}
+
+/**
  * The pages of the Peeks the user closed, newest last, for Reopen Closed Tab
  * in a Peek ({@link SvalPeek.reopenClosed}): each `state` as the session
  * store describes a tab (`SessionStore.getTabState`), with the private
- * `session` its Peek was in, or null. They live in memory alone, since a
+ * `session` its Peek was in, or null, and the `workspace` it was docked in,
+ * or null ({@link dockedIn}). They live in memory alone, since a
  * Peek is in no saved session, and go as Firefox's own closed tabs go when
  * the user clears their history. A private Peek's goes when its session's
  * data is cleared, which names its jar.
  *
- * @type {Array<{session: ?number, state: object}>}
+ * @type {Array<{session: ?number, workspace: ?string, state: object}>}
  */
 const closedPages = [];
 
@@ -519,6 +539,7 @@ function keepClosedPage(win) {
   );
   closedPages.push({
     session: sessionOf(win),
+    workspace: dockedIn.get(win) ?? null,
     state: { ...state, entries, index },
   });
   const max = Services.prefs.getIntPref("browser.sessionstore.max_tabs_undo");
@@ -552,6 +573,8 @@ function filterClosedPages(keep) {
  *   jar, which is then the jar `uri` loads in. None for a normal Peek.
  * @param {object} [what.place] Where the Peek goes, instead of the next
  *   place in the cascade.
+ * @param {?string} [what.workspace] The workspace the page is docked in
+ *   ({@link dockedIn}), none unless a rule docked it.
  * @returns {Window}
  */
 function openPeek({
@@ -562,6 +585,7 @@ function openPeek({
   fromExternal = !tab,
   session = null,
   place: given = null,
+  workspace = null,
 }) {
   const all = openPeeks();
   const newest = all.at(-1) ?? null;
@@ -618,6 +642,9 @@ function openPeek({
       () => closeSession(session),
       { once: true }
     );
+  }
+  if (workspace) {
+    dockedIn.set(win, workspace);
   }
   opened.push(win);
   asked.set(win, place);
@@ -696,14 +723,16 @@ export function destinationChoices(nodes) {
 
 /**
  * The workspaces a Peek's page can go to, read from the tree afresh
- * ({@link destinationChoices}), with the default first: the workspace of the
- * ordinary window the user used last that shows one of them.
+ * ({@link destinationChoices}), with the default first: the first of
+ * `preferred` that is one of them, or else the workspace of the ordinary
+ * window the user used last that shows one of them.
  *
+ * @param {string[]} [preferred] Workspace ids, in the order to try them.
  * @returns {Promise<{nodes: object, choices: object[]}|null>} `choices` as
  *   {@link destinationChoices} gives them, or null before any window has
  *   started the engine.
  */
-async function destinations() {
+async function destinations(preferred = []) {
   const windows = normalWindows();
   if (!windows.length) {
     // A launch that opened Peeks alone starts the engine without a window.
@@ -720,9 +749,10 @@ async function destinations() {
   const choices = destinationChoices(nodes);
   const ids = choices.map(choice => choice.id);
   const first =
-    windows
-      .map(win => lazy.SvalWindowWorkspace.of(win).id)
-      .find(id => ids.includes(id)) ?? currentWorkspace(nodes, null);
+    [
+      ...preferred,
+      ...windows.map(win => lazy.SvalWindowWorkspace.of(win).id),
+    ].find(id => ids.includes(id)) ?? currentWorkspace(nodes, null);
   choices.sort((a, b) => (b.id === first) - (a.id === first));
   return { nodes, choices };
 }
@@ -1166,7 +1196,7 @@ function tile(doc, choice) {
 /**
  * Draws the open button for the default destination, read afresh: a Peek
  * is used after a look at another window, which may have changed
- * which workspace the user is in.
+ * which workspace the user is in, or deleted the one its page is docked in.
  *
  * @param {Window} win A Peek.
  * @returns {Promise<void>}
@@ -1183,7 +1213,7 @@ async function renderOpenButton(win) {
   }
   let found = null;
   try {
-    found = await destinations();
+    found = await destinations(dockedOf(win));
   } catch (err) {
     lazy.SvalLog.warn(
       `could not read the workspaces: ${lazy.SvalLog.errorName(err)}`
@@ -1226,7 +1256,7 @@ async function openWorkspaceMenu(win) {
   const { menu } = peekPopovers.get(win);
   const panel = menu.popup;
   const anchor = doc.getElementById("sval-peek-open");
-  const found = await destinations();
+  const found = await destinations(dockedOf(win));
   if (win.closed || !found) {
     return;
   }
@@ -1794,12 +1824,13 @@ export const SvalPeek = {
     if (at < 0) {
       return false;
     }
-    const [{ state }] = closedPages.splice(at, 1);
+    const [{ state, workspace }] = closedPages.splice(at, 1);
     const reopened = openPeek({
       triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal(),
       userContextId: state.userContextId ?? 0,
       fromExternal: false,
       session,
+      workspace,
     });
     reopening.set(reopened, state);
     return true;
@@ -1821,6 +1852,37 @@ export const SvalPeek = {
   open(uri, { triggeringPrincipal, userContextId, fromExternal } = {}) {
     this.init();
     return openPeek({ uri, triggeringPrincipal, userContextId, fromExternal });
+  },
+
+  /**
+   * Opens a page from another app in a Peek docked in the first of
+   * `workspaceIds` that is still a destination ({@link destinationChoices}):
+   * its page is in that workspace's jar, so it is signed in as the
+   * workspace and opens there with no reload, and the open button offers
+   * that workspace first. With none of them a destination, or none given,
+   * it is an ordinary Peek ({@link SvalPeek.open}), opened without waiting
+   * for the tree.
+   *
+   * @param {nsIURI} uri
+   * @param {string[]} workspaceIds The matching rules' workspaces, in the
+   *   order to try them (`SvalLinkRules.workspacesFor`).
+   * @returns {Promise<Window>}
+   */
+  async openDocked(uri, workspaceIds) {
+    this.init();
+    const found = workspaceIds.length ? await destinations(workspaceIds) : null;
+    const choice = found?.choices[0];
+    if (!choice || !workspaceIds.includes(choice.id)) {
+      return openPeek({ uri });
+    }
+    return openPeek({
+      uri,
+      userContextId: lazy.SvalWorkspaceJar.userContextIdFor(
+        found.nodes,
+        choice.id
+      ),
+      workspace: choice.id,
+    });
   },
 
   /**
@@ -2154,7 +2216,7 @@ export const SvalPeek = {
             return;
           }
         }
-        openPeek({ tab, session });
+        openPeek({ tab, session, workspace: dockedIn.get(win) });
       });
     });
     win.addEventListener("activate", () => {

@@ -305,9 +305,12 @@ do.
 - **Private Peeks.** A Peek you open from a private window is private and
   belongs to that window, so the Peek shares the window's sign-ins and saves
   nothing. When you close the private window, its Peeks close too.
-- **Link Docking.** Add a rule in Settings › Links › Link Docking, and links
-  to that site from other apps open as a tab in the Workspace you choose. Your
-  rules sync to your other devices.
+- **Link Docking.** Add a rule for a site in Settings › Links › Link
+  Docking, and the site's links from other apps open in a Peek that's signed
+  in as the Workspace you chose. The Peek's button names that Workspace, and
+  one click moves the page into the Workspace without a reload. With Peeks
+  off, each link opens as a tab in the Workspace. Your rules sync to your
+  other devices.
 
 ## Sval for iPhone
 

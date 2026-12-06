@@ -7,12 +7,13 @@
 /* import-globals-from sval_preferences_helpers.js */
 
 /**
- * Link routing (link routing spec §6, §7): rules made in Settings › Links
- * send a link from another app straight to a workspace, the first match
- * winning, and a link no rule sends anywhere opens in a Peek. Every
- * link arrives as a command line holding `-url`, which these tests run
- * through the registered command-line handlers in their category's order,
- * as `nsCommandLine::Run` does.
+ * Link Docking (link routing spec §6, §7): rules made in Settings › Links
+ * dock a link from another app in a workspace, the first match winning. The
+ * link opens in a Peek signed in as that workspace, whose open button offers
+ * it first, or, with the Peek off, as a tab in it. A link no rule docks
+ * opens in an ordinary Peek. Every link arrives as a command line holding
+ * `-url`, which these tests run through the registered command-line
+ * handlers in their category's order, as `nsCommandLine::Run` does.
  */
 
 Services.scriptloader.loadSubScript(
@@ -26,6 +27,9 @@ const { SvalPeek } = ChromeUtils.importESModule(
 const { RULES_PREF, setRules } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalLinkRules.sys.mjs"
 );
+const { SvalWorkspaceJar } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/sval/SvalWorkspaceJar.sys.mjs"
+);
 
 const ROUTED = "https://example.com/browser/?routed";
 
@@ -34,14 +38,16 @@ const ROUTED = "https://example.com/browser/?routed";
  * window back on the workspace it showed.
  *
  * @param {string} name
+ * @param {object} [options]
+ * @param {boolean} [options.isolated]
  * @returns {Promise<string>} its id.
  */
-async function workspace(name) {
+async function workspace(name, { isolated = false } = {}) {
   const home = SvalWindowWorkspace.of(window).id;
   const id = await SvalPanel.engine.mutate({
     kind: "addWorkspace",
     name,
-    isolated: false,
+    isolated,
     id: crypto.randomUUID(),
     now: Date.now(),
   });
@@ -93,34 +99,85 @@ function rulesAre(rules) {
 }
 
 /**
- * A link from another app, and the tab it opened in a workspace, loaded.
+ * A link from another app, and the Peek it opened, its open button drawn.
  *
- * @param {string} workspaceId Where it should open.
- * @returns {Promise<Element>} the tab.
+ * @returns {Promise<Window>}
  */
-async function routedTo(workspaceId) {
-  runCommandLine(["-url", ROUTED]);
-  await TestUtils.waitForCondition(
-    () =>
-      SvalWindowWorkspace.of(window).id === workspaceId &&
-      gBrowser.selectedTab.linkedBrowser.currentURI.spec === ROUTED,
-    "the link opens as a tab in the rule's workspace"
-  );
-  const tab = expectOpened(gBrowser.selectedTab);
-  Assert.equal(SvalPeek.windows().length, 0, "no Peek opened");
-  return tab;
-}
-
-/**
- * A link from another app, and the Peek it opened instead.
- *
- * @returns {Promise<void>}
- */
-async function peekFor() {
+async function peekOpened() {
   const opened = BrowserTestUtils.waitForNewWindow({ url: ROUTED });
   runCommandLine(["-url", ROUTED]);
   const win = await within(opened, 20_000, "the Peek");
   Assert.ok(SvalPeek.isPeek(win), "it opened a Peek");
+  await TestUtils.waitForCondition(
+    () => !win.document.getElementById("sval-peek-open").hidden,
+    "its open button names a workspace"
+  );
+  return win;
+}
+
+/**
+ * @param {Window} win A Peek.
+ * @returns {string} the workspace its open button opens the page in.
+ */
+function offered(win) {
+  return win.document.getElementById("sval-peek-open-main").dataset.workspace;
+}
+
+/**
+ * A link from another app, and the Peek a rule docked it in.
+ *
+ * @param {string} workspaceId The rule's workspace.
+ * @returns {Promise<Window>}
+ */
+async function dockedPeek(workspaceId) {
+  const home = SvalWindowWorkspace.of(window).id;
+  const tabs = gBrowser.tabs.length;
+  const win = await peekOpened();
+  Assert.equal(offered(win), workspaceId, "it offers the rule's workspace");
+  Assert.equal(SvalWindowWorkspace.of(window).id, home, "nothing switched");
+  Assert.equal(gBrowser.tabs.length, tabs, "the window gains no tab");
+  return win;
+}
+
+/**
+ * A link from another app, docked in a Peek, and the tab its open button
+ * opened in the rule's workspace, loaded.
+ *
+ * @param {string} workspaceId The rule's workspace.
+ * @returns {Promise<Element>} the tab.
+ */
+async function routedTo(workspaceId) {
+  const win = await dockedPeek(workspaceId);
+  const closed = BrowserTestUtils.domWindowClosed(win);
+  win.document.getElementById("sval-peek-open-main").click();
+  await within(closed, 10_000, "the Peek closing");
+  await TestUtils.waitForCondition(
+    () =>
+      SvalWindowWorkspace.of(window).id === workspaceId &&
+      gBrowser.selectedTab.linkedBrowser.currentURI.spec === ROUTED,
+    "the page opens as a tab in the rule's workspace"
+  );
+  return expectOpened(gBrowser.selectedTab);
+}
+
+/**
+ * A link from another app, and the ordinary Peek it opened, which offers
+ * the window's workspace.
+ *
+ * @returns {Promise<void>}
+ */
+async function peekFor() {
+  const win = await peekOpened();
+  Assert.equal(
+    offered(win),
+    SvalWindowWorkspace.of(window).id,
+    "it offers the window's workspace"
+  );
+  Assert.equal(
+    win.gBrowser.selectedTab.userContextId,
+    0,
+    "its page is in the shared jar"
+  );
   await within(BrowserTestUtils.closeWindow(win), 10_000, "the Peek closing");
 }
 
@@ -227,6 +284,117 @@ add_task(async function a_routed_link_joins_no_group() {
     { parent: home, last: true },
     "it ends the workspace's own list, in no group"
   );
+});
+
+add_task(async function a_docked_link_moves_into_its_workspace_as_it_is() {
+  const work = await workspace("Work");
+  rulesAre([{ kind: "site", value: "example.com", workspace: work }]);
+  const win = await dockedPeek(work);
+  Assert.equal(
+    win.gBrowser.selectedTab.userContextId,
+    0,
+    "an ordinary workspace's page is in the shared jar"
+  );
+  await SpecialPowers.spawn(win.gBrowser.selectedBrowser, [], () => {
+    content.wrappedJSObject.svalMark = "kept";
+  });
+  const closed = BrowserTestUtils.domWindowClosed(win);
+  win.document.getElementById("sval-peek-open-main").click();
+  await within(closed, 10_000, "the Peek closing");
+  await TestUtils.waitForCondition(
+    () => SvalWindowWorkspace.of(window).id === work,
+    "the window switches to the rule's workspace"
+  );
+  const tab = expectOpened(gBrowser.selectedTab);
+  Assert.equal(
+    await SpecialPowers.spawn(
+      tab.linkedBrowser,
+      [],
+      () => content.wrappedJSObject.svalMark
+    ),
+    "kept",
+    "the page moved in with no reload"
+  );
+});
+
+add_task(
+  async function a_link_docked_in_an_isolated_workspace_signs_in_as_it() {
+    const work = await workspace("Work", { isolated: true });
+    rulesAre([{ kind: "site", value: "example.com", workspace: work }]);
+    const win = await dockedPeek(work);
+    const jar = SvalWorkspaceJar.userContextIdFor(SvalPanel.nodes, work);
+    Assert.greater(jar, 0, "the workspace has a jar of its own");
+    Assert.equal(
+      win.gBrowser.selectedTab.userContextId,
+      jar,
+      "the Peek's page is in it"
+    );
+    await SpecialPowers.spawn(win.gBrowser.selectedBrowser, [], () => {
+      content.wrappedJSObject.svalMark = "kept";
+    });
+    const closed = BrowserTestUtils.domWindowClosed(win);
+    win.document.getElementById("sval-peek-open-main").click();
+    // A Peek that asks before a reload stays open until it is answered.
+    await within(closed, 10_000, "the Peek closing, with no question first");
+    await TestUtils.waitForCondition(
+      () => SvalWindowWorkspace.of(window).id === work,
+      "the window switches to the rule's workspace"
+    );
+    const tab = expectOpened(gBrowser.selectedTab);
+    Assert.equal(tab.userContextId, jar, "the tab is in the workspace's jar");
+    Assert.equal(
+      await SpecialPowers.spawn(
+        tab.linkedBrowser,
+        [],
+        () => content.wrappedJSObject.svalMark
+      ),
+      "kept",
+      "the page moved in with no reload"
+    );
+  }
+);
+
+add_task(async function a_new_peek_from_a_docked_peek_stays_docked() {
+  const work = await workspace("Work");
+  rulesAre([{ kind: "site", value: "example.com", workspace: work }]);
+  const win = await dockedPeek(work);
+  atTaskEnd(() =>
+    within(BrowserTestUtils.closeWindow(win), 10_000, "the Peek closing")
+  );
+  const opened = BrowserTestUtils.domWindowOpenedAndLoaded();
+  // What a `target=_blank` link and a Ctrl/Cmd-click both do.
+  win.openTrustedLinkIn("https://example.org/browser/?other", "tab");
+  const other = await within(opened, 20_000, "another Peek");
+  atTaskEnd(() =>
+    within(
+      BrowserTestUtils.closeWindow(other),
+      10_000,
+      "the other Peek closing"
+    )
+  );
+  Assert.ok(SvalPeek.isPeek(other), "a Peek");
+  await TestUtils.waitForCondition(
+    () => offered(other) === work,
+    "it offers the same workspace"
+  );
+});
+
+add_task(async function with_the_peek_off_a_docked_link_opens_as_a_tab() {
+  await SpecialPowers.pushPrefEnv({
+    set: [["browser.sval.peek.enabled", false]],
+  });
+  atTaskEnd(() => SpecialPowers.popPrefEnv());
+  const work = await workspace("Work");
+  rulesAre([{ kind: "site", value: "example.com", workspace: work }]);
+  runCommandLine(["-url", ROUTED]);
+  await TestUtils.waitForCondition(
+    () =>
+      SvalWindowWorkspace.of(window).id === work &&
+      gBrowser.selectedTab.linkedBrowser.currentURI.spec === ROUTED,
+    "the link opens as a tab in the rule's workspace"
+  );
+  expectOpened(gBrowser.selectedTab);
+  Assert.equal(SvalPeek.windows().length, 0, "no Peek opened");
 });
 
 add_task(async function with_no_rule_matching_a_link_opens_a_peek() {
