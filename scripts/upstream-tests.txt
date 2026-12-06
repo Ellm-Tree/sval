@@ -94,6 +94,8 @@ browser/components/extensions/test/browser/browser_ext_browserAction_telemetry.j
 browser/components/extensions/test/browser/browser_ext_find.js  # covers extension-blocked-sites-js
 browser/components/extensions/test/browser/browser_ext_tabs_autoDiscardable.js  # covers sessionstore-keeps-undiscardable
 browser/components/extensions/test/browser/browser_ext_tabs_capture_blur.js  # covers extension-blocked-sites-js
+browser/components/extensions/test/browser/browser_ext_tabs_onUpdated.js  # covers ext-tabs-test-windows-without-leftovers, mochitest-files-start-without-leftovers
+browser/components/extensions/test/browser/browser_ext_tabs_query.js  # covers tests-without-closed-pages, no-closed-about-pages
 browser/components/extensions/test/browser/browser_ext_windows_events.js  # covers ext-tab-tracker-closed-window
 browser/components/extensions/test/browser/browser_unified_extensions_item_messagebar.js  # covers sval-toolbar-markup, extensions-button-always-shows
 browser/components/places/tests/browser/browser_bookmark_titles.js  # covers sval-menu-bar

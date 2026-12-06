@@ -258,6 +258,7 @@ allowlist-principal-test-private-jars.patch
 sessionstore-test-windows-without-leftovers.patch
 sessionstore-test-490040-restore-wait.patch
 url-classifier-test-windows-without-leftovers.patch
+ext-tabs-test-windows-without-leftovers.patch
 agent-in-control.patch
 agent-pip-player-refused.patch
 pip-tab-hidden-after-close.patch

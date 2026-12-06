@@ -7,6 +7,37 @@ is, loads about:license, which Sval keeps open for the notices it shows; the
 others load a page of the harness's server. A test file has no chrome API to
 change the page it names, so the tests are patched.
 
+diff --git a/browser/components/extensions/test/browser/browser_ext_tabs_query.js b/browser/components/extensions/test/browser/browser_ext_tabs_query.js
+index 11529f76ef..25408733b2 100644
+--- a/browser/components/extensions/test/browser/browser_ext_tabs_query.js
++++ b/browser/components/extensions/test/browser/browser_ext_tabs_query.js
+@@ -5,7 +5,7 @@ requestLongerTimeout(2);
+ add_task(async function () {
+   let tab1 = await BrowserTestUtils.openNewForegroundTab(
+     gBrowser,
+-    "about:robots"
++    "about:license"
+   );
+   let tab2 = await BrowserTestUtils.openNewForegroundTab(
+     gBrowser,
+@@ -34,7 +34,7 @@ add_task(async function () {
+       browser.test.assertFalse(tabs[0].pinned, "tab 0 unpinned");
+       browser.test.assertFalse(tabs[1].pinned, "tab 1 unpinned");
+ 
+-      browser.test.assertEq(tabs[0].url, "about:robots", "tab 0 url correct");
++      browser.test.assertEq(tabs[0].url, "about:license", "tab 0 url correct");
+       browser.test.assertEq(tabs[1].url, "about:config", "tab 1 url correct");
+ 
+       browser.test.assertEq(tabs[0].status, "complete", "tab 0 status correct");
+@@ -42,7 +42,7 @@ add_task(async function () {
+ 
+       browser.test.assertEq(
+         tabs[0].title,
+-        "Gort! Klaatu barada nikto!",
++        "Licenses",
+         "tab 0 title correct"
+       );
+ 
 diff --git a/browser/components/sessionstore/test/browser_615394-SSWindowState_events_duplicateTab.js b/browser/components/sessionstore/test/browser_615394-SSWindowState_events_duplicateTab.js
 index a94b056f58..2ab402e9b8 100644
 --- a/browser/components/sessionstore/test/browser_615394-SSWindowState_events_duplicateTab.js
