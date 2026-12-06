@@ -18,6 +18,7 @@ browser.jar:
     content/browser/sval/firefox-icons/app-window-16x14.svg (firefox-icons/app-window-16x14.svg)
     content/browser/sval/firefox-icons/arrow-left-12x12.svg (firefox-icons/arrow-left-12x12.svg)
     content/browser/sval/firefox-icons/arrow-left-16x16.svg (firefox-icons/arrow-left-16x16.svg)
+    content/browser/sval/firefox-icons/back-16x16.svg (firefox-icons/back-16x16.svg)
     content/browser/sval/firefox-icons/badge-check-16x16.svg (firefox-icons/badge-check-16x16.svg)
     content/browser/sval/firefox-icons/badge-info-16x16.svg (firefox-icons/badge-info-16x16.svg)
     content/browser/sval/firefox-icons/bell-16x16.svg (firefox-icons/bell-16x16.svg)
@@ -44,6 +45,7 @@ browser.jar:
     content/browser/sval/firefox-icons/file-check-16x16.svg (firefox-icons/file-check-16x16.svg)
     content/browser/sval/firefox-icons/file-text-16x16.svg (firefox-icons/file-text-16x16.svg)
     content/browser/sval/firefox-icons/folder-16x16.svg (firefox-icons/folder-16x16.svg)
+    content/browser/sval/firefox-icons/forward-16x16.svg (firefox-icons/forward-16x16.svg)
     content/browser/sval/firefox-icons/globe-16x16.svg (firefox-icons/globe-16x16.svg)
     content/browser/sval/firefox-icons/grip-vertical-16x16.svg (firefox-icons/grip-vertical-16x16.svg)
     content/browser/sval/firefox-icons/history-16x16.svg (firefox-icons/history-16x16.svg)
@@ -102,11 +104,13 @@ browser.jar:
 % override chrome://browser/content/preferences/spell-check-promo.svg chrome://browser/content/sval/firefox-icons/spell-check-162x100.svg
 % override chrome://browser/content/preferences/web-appearance-dark.svg chrome://browser/content/sval/firefox-icons/moon-54x42-scalable.svg
 % override chrome://browser/content/preferences/web-appearance-light.svg chrome://browser/content/sval/firefox-icons/sun-54x42-scalable.svg
+% override chrome://browser/skin/back.svg chrome://browser/content/sval/firefox-icons/back-16x16.svg
 % override chrome://browser/skin/bookmark.svg chrome://browser/content/sval/firefox-icons/star-16x16.svg
 % override chrome://browser/skin/contrast.svg chrome://browser/content/sval/firefox-icons/contrast-16x16.svg
 % override chrome://browser/skin/controlcenter/3rdpartycookies.svg chrome://browser/content/sval/firefox-icons/cookie-16x16.svg
 % override chrome://browser/skin/downloads/downloads.svg chrome://browser/content/sval/firefox-icons/download-16x16.svg
 % override chrome://browser/skin/flame.svg chrome://browser/content/sval/firefox-icons/trash-2-16x16.svg
+% override chrome://browser/skin/forward.svg chrome://browser/content/sval/firefox-icons/forward-16x16.svg
 % override chrome://browser/skin/fxa/avatar-empty.svg chrome://browser/content/sval/firefox-icons/cloud-16x16.svg
 % override chrome://browser/skin/history.svg chrome://browser/content/sval/firefox-icons/history-16x16.svg
 % override chrome://browser/skin/import.svg chrome://browser/content/sval/firefox-icons/import-16x16.svg

@@ -238,6 +238,14 @@ add_task(async function back_and_forward_keep_their_history_menu() {
         3,
         `${id} lists the tab's history`
       );
+      for (const item of menu.querySelectorAll("menuitem")) {
+        const style = window.getComputedStyle(item);
+        Assert.equal(
+          style.fill,
+          style.color,
+          `${id}: an entry's icon is drawn in the entry's ink`
+        );
+      }
       const hidden = BrowserTestUtils.waitForPopupEvent(menu, "hidden");
       menu.hidePopup();
       await within(hidden, 10_000, "the history menu hiding");

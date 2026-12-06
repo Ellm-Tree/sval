@@ -324,6 +324,7 @@ export const FIREFOX_ICONS = Object.freeze({
     42,
     false,
   ],
+  "chrome://browser/skin/back.svg": ["back", 16, 16, true],
   "chrome://browser/skin/bookmark.svg": ["favorite", 16, 16, true],
   "chrome://browser/skin/contrast.svg": ["contrast", 16, 16, true],
   "chrome://browser/skin/controlcenter/3rdpartycookies.svg": [
@@ -334,6 +335,7 @@ export const FIREFOX_ICONS = Object.freeze({
   ],
   "chrome://browser/skin/downloads/downloads.svg": ["downloads", 16, 16, true],
   "chrome://browser/skin/flame.svg": ["delete", 16, 16, true],
+  "chrome://browser/skin/forward.svg": ["forward", 16, 16, true],
   "chrome://browser/skin/fxa/avatar-empty.svg": ["sync", 16, 16, true],
   "chrome://browser/skin/history.svg": ["history", 16, 16, true],
   "chrome://browser/skin/import.svg": ["import", 16, 16, true],

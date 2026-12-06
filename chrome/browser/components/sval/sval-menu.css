@@ -76,6 +76,16 @@ menupopup:not([sval-stem]) {
   -moz-window-shadow: none;
 }
 
+/* macOS keeps a menu's icons black, for the system to tint as template
+ * images (`menu.css`), which suits a menu the system draws. Sval draws every
+ * menu but the menu bar's itself (`widget.macos.native-context-menus`), so
+ * an icon there takes its item's ink. */
+@media (-moz-platform: macos) {
+  menupopup:not([nonnative], menubar[native] *) {
+    --menuitem-icon-fill: currentColor;
+  }
+}
+
 /* A see-through window's menus are see-through too: each
  * lays the colour the window's root wears (`--sval-tint-accent`) over the
  * system's backdrop for a menu, which Gecko puts behind a popup whose

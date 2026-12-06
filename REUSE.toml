@@ -213,6 +213,7 @@ SPDX-License-Identifier = "ISC"
 [[annotations]]
 path = [
   "chrome/browser/components/sval/firefox-icons/arrow-left-*.svg",
+  "chrome/browser/components/sval/firefox-icons/back-*.svg",
   "chrome/browser/components/sval/firefox-icons/check-*.svg",
   "chrome/browser/components/sval/firefox-icons/chevron-down-*.svg",
   "chrome/browser/components/sval/firefox-icons/chevron-right-*.svg",
@@ -221,6 +222,7 @@ path = [
   "chrome/browser/components/sval/firefox-icons/download-*.svg",
   "chrome/browser/components/sval/firefox-icons/ellipsis-*.svg",
   "chrome/browser/components/sval/firefox-icons/external-link-*.svg",
+  "chrome/browser/components/sval/firefox-icons/forward-*.svg",
   "chrome/browser/components/sval/firefox-icons/link-*.svg",
   "chrome/browser/components/sval/firefox-icons/mic-off-*.svg",
   "chrome/browser/components/sval/firefox-icons/moon-*.svg",
