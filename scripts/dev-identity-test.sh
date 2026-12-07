@@ -5,7 +5,8 @@
 # Checks lib/launch.sh's sign_dev_bundle on a stand-in bundle shaped like a
 # build's: the app and Sval's helpers take the dev ids and fixed executable
 # UUIDs, a helper outside app.sval keeps its id, the build's stray files do
-# not stop the signing, and the result verifies.
+# not stop the signing, the app carries its checkout's data directories in
+# LSEnvironment, and the result verifies.
 # macOS only. /usr/bin/true stands in for each executable because it is a
 # universal binary, so both slice layouts are rewritten.
 set -euo pipefail
@@ -49,6 +50,9 @@ bundle "$APP/Contents/MacOS/sval-child.app" app.sval.plugincontainer sval-child
 bundle "$APP/Contents/MacOS/gpu-helper.app" app.sval.sval-gpu-helper "Sval GPU Helper"
 bundle "$APP/Contents/MacOS/updater.app" app.sval.updater sval-update
 bundle "$APP/Contents/MacOS/callback_app.app" org.mozilla.TestAUSHelper callback_app
+# A dev bundle names its source tree, here under a path with a space.
+TREE="$WORK/check out/build/firefox"
+/usr/libexec/PlistBuddy -c "Add :MozillaDeveloperRepoPath string $TREE" "$APP/Contents/Info.plist"
 touch "$APP/Contents/moz.build"
 # A compiled Gecko's stray test files, which codesign refuses as unsigned code.
 mkdir -p "$APP/Contents/MacOS/.app" "$APP/Contents/MacOS/gtest"
@@ -81,6 +85,15 @@ plist_id="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' \
 [[ "$plist_id" == org.mozilla.TestAUSHelper ]] ||
   fail "a helper outside app.sval became $plist_id"
 
+lsenv() {
+  /usr/libexec/PlistBuddy -c "Print :LSEnvironment:$1" "$APP/Contents/Info.plist" 2>/dev/null
+}
+[[ "$(lsenv MOZ_APP_DATA)" == "$WORK/check out/build/dev-appdata" ]] ||
+  fail "MOZ_APP_DATA is '$(lsenv MOZ_APP_DATA)'"
+[[ "$(lsenv MOZ_LOCAL_APP_DATA)" == "$WORK/check out/build/dev-appdata-local" ]] ||
+  fail "MOZ_LOCAL_APP_DATA is '$(lsenv MOZ_LOCAL_APP_DATA)'"
+dev_signed "$APP" - || fail "a signed dev bundle does not pass dev_signed"
+
 [[ "$first" != "$original" ]] || fail "the app's executable kept its build UUIDs"
 [[ "$(uuids "$APP/Contents/MacOS/sval-child.app/Contents/MacOS/sval-child")" != "$first" ]] ||
   fail "a helper shares the app's executable UUID"
@@ -93,6 +106,13 @@ sign_dev_bundle "$APP" - || fail "a second sign_dev_bundle failed"
 expect_id "$APP" app.sval.dev
 [[ "$(uuids "$APP/Contents/MacOS/sval")" == "$first" ]] ||
   fail "a second signing changed the executable's UUIDs"
+
+# A bundle signed before it carried LSEnvironment is signed again.
+/usr/libexec/PlistBuddy -c "Delete :LSEnvironment" "$APP/Contents/Info.plist"
+codesign --force --sign - "$APP" 2>/dev/null
+! dev_signed "$APP" - || fail "dev_signed passes a bundle without LSEnvironment"
+give_dev_identity "$APP" >/dev/null 2>&1 || fail "give_dev_identity failed"
+[[ -n "$(lsenv MOZ_APP_DATA)" ]] || fail "give_dev_identity left out LSEnvironment"
 
 if ((failures)); then
   echo "dev-identity-test: $failures failure(s)" >&2

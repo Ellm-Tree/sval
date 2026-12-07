@@ -65,6 +65,16 @@ dev_signing_identity() {
 # MacOS/.app and, in a compiled Gecko's bundle, gtest's unsigned test files
 # in MacOS/gtest, so those go first. Signing the bundle binds Info.plist, which
 # the linker's signature does not, so macOS names the app Sval in its prompts.
+#
+# An artifact build links Mozilla's libxul, whose compiled-in app identity
+# puts the default profile root in ~/Library/Application Support/Firefox, so
+# a launch with no --profile, from the open command, Finder or a link from
+# another app, opens the user's real Firefox profile. Info.plist's
+# LSEnvironment gives every Launch Services launch the build's own
+# MOZ_APP_DATA and MOZ_LOCAL_APP_DATA (dev_app_data), which Gecko takes as
+# the profile root (nsXREDirProvider::GetUserDataDirectory). Launch Services
+# hands the app the environment its launcher gives over LSEnvironment, so a
+# script that launches with directories of its own keeps them.
 sign_dev_bundle() {
   local app="$1" identity="$2" plist id exe file
   local lib
@@ -91,6 +101,9 @@ sign_dev_bundle() {
       *) continue ;;
     esac
     /usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier $id" "$plist"
+    if [[ "$plist" == "$app/Contents/Info.plist" ]]; then
+      set_dev_app_data "$app" || return 1
+    fi
     python3 -I "$lib/macho-uuid.py" "$exe" "$id" || return 1
     # The app's own bundle is signed last, over its signed helpers.
     if [[ "$plist" != "$app/Contents/Info.plist" ]]; then
@@ -98,6 +111,47 @@ sign_dev_bundle() {
     fi
   done
   codesign --force --sign "$identity" "$app" 2>/dev/null
+}
+
+# dev_build_dir <app>: the checkout's build directory a dev bundle was built
+# in, from the source tree Info.plist's MozillaDeveloperRepoPath names, which
+# `mach package` removes. Fails for a packaged app.
+dev_build_dir() {
+  local repo
+  repo="$(/usr/libexec/PlistBuddy -c 'Print :MozillaDeveloperRepoPath' "$1/Contents/Info.plist" 2>/dev/null)" || return 1
+  [[ -n "$repo" ]] || return 1
+  dirname "$repo"
+}
+
+# dev_app_data <app>: the LSEnvironment a dev bundle carries, one NAME=value
+# a line: the directories scripts/run.sh and sval-mcp give the build. Prints
+# nothing for a packaged app.
+dev_app_data() {
+  local build
+  build="$(dev_build_dir "$1")" || return 0
+  echo "MOZ_APP_DATA=$build/dev-appdata"
+  echo "MOZ_LOCAL_APP_DATA=$build/dev-appdata-local"
+}
+
+# set_dev_app_data <app>: makes the bundle's LSEnvironment dev_app_data.
+set_dev_app_data() {
+  local plist="$1/Contents/Info.plist" line
+  /usr/libexec/PlistBuddy -c 'Delete :LSEnvironment' "$plist" 2>/dev/null || true
+  while IFS= read -r line; do
+    [[ -n "$line" ]] || continue
+    /usr/libexec/PlistBuddy -c 'Add :LSEnvironment dict' "$plist" 2>/dev/null || true
+    /usr/libexec/PlistBuddy -c "Add :LSEnvironment:${line%%=*} string ${line#*=}" "$plist" || return 1
+  done < <(dev_app_data "$1")
+}
+
+# has_dev_app_data <app>: whether the bundle's LSEnvironment is dev_app_data.
+has_dev_app_data() {
+  local line value
+  while IFS= read -r line; do
+    [[ -n "$line" ]] || continue
+    value="$(/usr/libexec/PlistBuddy -c "Print :LSEnvironment:${line%%=*}" "$1/Contents/Info.plist" 2>/dev/null)" || return 1
+    [[ "$value" == "${line#*=}" ]] || return 1
+  done < <(dev_app_data "$1")
 }
 
 # built_app <objdir>: the bundle configure named in <objdir>/dist, which can
@@ -121,6 +175,7 @@ dev_signed() {
   codesign --verify "$1" 2>/dev/null || return 1
   info="$(codesign -dvv "$1" 2>&1)" || return 1
   grep -qx "Identifier=app.sval.dev" <<<"$info" || return 1
+  has_dev_app_data "$1" || return 1
   if [[ "$2" == - ]]; then
     grep -qx "Signature=adhoc" <<<"$info"
   else
