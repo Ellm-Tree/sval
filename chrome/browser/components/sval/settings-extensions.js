@@ -1313,9 +1313,8 @@
           ui._el(
             "sval-row",
             { dataset: { workspace: id } },
-            emoji
-              ? ui._el("span", { className: "sval-im-emoji" }, emoji)
-              : null,
+            // Every row keeps the emoji's column, so the names line up.
+            ui._el("span", { className: "sval-im-emoji" }, emoji ?? ""),
             ui._el("span", {}, name),
             toggle
           )

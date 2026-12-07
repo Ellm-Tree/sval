@@ -2632,8 +2632,28 @@ sval-permission-default {
 
 .sval-ext-workspaces {
   display: flex;
+  align-self: stretch;
   flex-direction: column;
   gap: 10px;
+}
+
+/* A Workspace's row sets every token its section row sets, because tokens
+   inherit and the section stacks its parts in a column. The rows sit
+   inset under the section's words, as a site's hosts sit under it. */
+.sval-extension-workspaces {
+  --sval-list-gap: var(--space-small);
+  --sval-row-direction: row;
+  --sval-row-align: center;
+  --sval-row-gap: var(--space-small);
+  --sval-row-padding-block: 0;
+  --sval-row-divider: none;
+
+  margin-inline-start: var(--space-xlarge);
+
+  > sval-row > span:not(.sval-im-emoji) {
+    flex: 1;
+    overflow-wrap: anywhere;
+  }
 }
 
 .sval-ext-workspaces-all {
