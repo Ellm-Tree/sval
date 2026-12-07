@@ -592,7 +592,11 @@ do.
   app set up only for Firefox
   ([how to connect one](native-messaging-hosts.md)).
 - **Passkeys and security keys.** Sites can use passkeys and hardware security
-  keys. On macOS and Linux you can set a key's PIN and manage its passkeys and
+  keys. On macOS and Linux, Sval can use a passkey only from a security key
+  plugged in over USB, so a passkey saved on your computer or phone won't
+  work. When a site asks only for a passkey saved on a computer or phone, Sval
+  refuses the request at once so the site can offer another way to sign in.
+  On macOS and Linux you can set a key's PIN and manage the key's passkeys and
   fingerprints in Settings › Privacy and protection › Manage security keys.
 
 ## Extensions

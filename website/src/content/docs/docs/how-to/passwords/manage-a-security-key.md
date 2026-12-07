@@ -22,8 +22,13 @@ fingerprints, you can add fingerprints too.
 ## Details
 
 - The Security keys card isn't in Settings on Windows.
-- Signing in with a passkey or a security key works on every platform. The
-  site asks for your passkey or key, and you follow the site's steps.
+- On macOS and Linux, Sval can use a passkey only from a security key
+  plugged in over USB, so a passkey saved on your computer or phone won't
+  work. When a site asks only for a passkey saved on a computer or phone,
+  Sval refuses the request at once so the site can offer another way to sign
+  in.
+- When you sign in with a passkey or a security key, the site asks for your
+  passkey or key, and you follow the site's steps.
 
 ## Related pages
 

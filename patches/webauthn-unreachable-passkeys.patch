@@ -1,0 +1,134 @@
+Sval: Refuse a passkey request no reachable authenticator can answer
+
+When Sval cannot reach platform passkeys or a phone, the only service is
+the USB token manager, which showed "Touch your security key" for every
+request, including one that names only passkeys saved on a computer or a
+phone. Nothing could answer it, and the site waited out its timeout.
+The bridge compares the transports of the credentials a site names with
+the ones it reaches and refuses at once when none match, so the site
+offers its other ways to sign in. The prompt that remains says what it
+can use and what it can't.
+
+diff --git a/dom/webauthn/authrs_bridge/src/lib.rs b/dom/webauthn/authrs_bridge/src/lib.rs
+index c06b1242e8..848cfde6e2 100644
+--- a/dom/webauthn/authrs_bridge/src/lib.rs
++++ b/dom/webauthn/authrs_bridge/src/lib.rs
+@@ -60,6 +60,25 @@ fn authrs_to_nserror(e: AuthenticatorError) -> nsresult {
+     }
+ }
+ 
++// The bits of `nsIWebAuthnSignArgs::allowListTransports`, as
++// WebAuthnTransportIdentifiers.h defines them.
++const TRANSPORT_ID_USB: u8 = 1;
++const TRANSPORT_ID_NFC: u8 = 2;
++const TRANSPORT_ID_BLE: u8 = 4;
++const TRANSPORT_ID_INTERNAL: u8 = 8;
++const TRANSPORT_ID_HYBRID: u8 = 16;
++
++fn transport_id(name: &str) -> u8 {
++    match name {
++        "usb" => TRANSPORT_ID_USB,
++        "nfc" => TRANSPORT_ID_NFC,
++        "ble" => TRANSPORT_ID_BLE,
++        "internal" => TRANSPORT_ID_INTERNAL,
++        "hybrid" => TRANSPORT_ID_HYBRID,
++        _ => 0,
++    }
++}
++
+ fn should_cancel_prompts<T>(result: &Result<T, AuthenticatorError>) -> bool {
+     match result {
+         Err(AuthenticatorError::CredentialExcluded) | Err(AuthenticatorError::PinError(_)) => false,
+@@ -746,6 +765,18 @@ impl AuthrsService {
+             .or(Err(NS_ERROR_FAILURE))
+     }
+ 
++    // The usb token manager's transport, or in tests the transports of the
++    // virtual authenticators that replace it.
++    fn reachable_transports(&self) -> u8 {
++        if static_prefs::pref!("security.webauth.webauthn_enable_usbtoken") {
++            TRANSPORT_ID_USB
++        } else if static_prefs::pref!("security.webauth.webauthn_enable_softtoken") {
++            self.test_token_manager.transports()
++        } else {
++            0
++        }
++    }
++
+     xpcom_method!(get_is_uvpaa => GetIsUVPAA() -> bool);
+     fn get_is_uvpaa(&self) -> Result<bool, nsresult> {
+         if static_prefs::pref!("security.webauth.webauthn_enable_usbtoken") {
+@@ -1067,6 +1098,22 @@ impl AuthrsService {
+ 
+         let mut allow_list = ThinVec::new();
+         unsafe { args.GetAllowList(&mut allow_list) }.to_result()?;
++
++        // A credential listed without transports may be on any authenticator.
++        // When every listed credential names only transports this service
++        // can't reach, nothing here can answer, and refusing at once lets the
++        // site offer its other ways to sign in.
++        let mut allow_list_transports = ThinVec::new();
++        unsafe { args.GetAllowListTransports(&mut allow_list_transports) }.to_result()?;
++        let reachable = self.reachable_transports();
++        if !allow_list_transports.is_empty()
++            && allow_list_transports
++                .iter()
++                .all(|transports| *transports != 0 && *transports & reachable == 0)
++        {
++            return Err(NS_ERROR_DOM_NOT_ALLOWED_ERR);
++        }
++
+         let allow_list = allow_list
+             .iter()
+             .map(|id| PublicKeyCredentialDescriptor {
+diff --git a/dom/webauthn/authrs_bridge/src/test_token.rs b/dom/webauthn/authrs_bridge/src/test_token.rs
+index ec9dff5626..e6b0d20fb0 100644
+--- a/dom/webauthn/authrs_bridge/src/test_token.rs
++++ b/dom/webauthn/authrs_bridge/src/test_token.rs
+@@ -1004,6 +1004,14 @@ impl TestTokenManager {
+         .dispatch_background_task();
+     }
+ 
++    pub fn transports(&self) -> u8 {
++        self.state
++            .lock()
++            .unwrap()
++            .values()
++            .fold(0, |bits, token| bits | super::transport_id(&token.transport))
++    }
++
+     pub fn has_user_verifying_platform_authenticator(&self) -> bool {
+         if !static_prefs::pref!("security.webauth.webauthn_enable_softtoken") {
+             return false;
+diff --git a/toolkit/locales/en-US/toolkit/webauthnDialog.ftl b/toolkit/locales/en-US/toolkit/webauthnDialog.ftl
+index 9de37dd2b3..9021b79535 100644
+--- a/toolkit/locales/en-US/toolkit/webauthnDialog.ftl
++++ b/toolkit/locales/en-US/toolkit/webauthnDialog.ftl
+@@ -34,7 +34,8 @@ webauthn-uv-invalid-short-prompt = User verification failed. Try again.
+ 
+ # Variables:
+ #  $hostname (String): the origin (website) asking for the security key.
+-webauthn-user-presence-prompt = Touch your security key to continue with { $hostname }.
++webauthn-user-presence-prompt = Use a security key to continue on { $hostname }
++webauthn-user-presence-prompt-hint = If you added a security key to this site, plug in and touch the key. { -brand-short-name } can’t use passkeys saved on this computer or your phone.
+ # The website is asking for extended information about your
+ # hardware authenticator that shouldn't be generally necessary. Permitting
+ # this is safe if you only use one account at this website. If you have
+diff --git a/toolkit/modules/WebAuthnPromptHelper.sys.mjs b/toolkit/modules/WebAuthnPromptHelper.sys.mjs
+index 02d026777b..0ee0081f06 100644
+--- a/toolkit/modules/WebAuthnPromptHelper.sys.mjs
++++ b/toolkit/modules/WebAuthnPromptHelper.sys.mjs
+@@ -244,7 +244,12 @@ export let WebAuthnPromptHelper = {
+ 
+   presence_required(browsingContext, { origin, tid }) {
+     let mainAction = this.buildCancelAction(tid);
+-    let options = { escAction: "buttoncommand" };
++    let options = {
++      escAction: "buttoncommand",
++      hintText: this._l10n.formatValueSync(
++        "webauthn-user-presence-prompt-hint"
++      ),
++    };
+     let secondaryActions = [];
+     let message = "webauthn-user-presence-prompt";
+     this.show(

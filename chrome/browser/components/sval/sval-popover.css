@@ -113,6 +113,13 @@ panel[sval-popover] popupnotification {
     margin-block-start: -6px;
     margin-inline: 8px -6px;
   }
+
+  /* A site's name moves to the next line whole, and splits only when it is
+   * wider than the line: `popupnotification.css` splits it at any letter. */
+  .popup-notification-description-name {
+    word-break: normal;
+    overflow-wrap: anywhere;
+  }
 }
 
 /* A popover's close button is a circle, as `sval-dialog`'s is, with its

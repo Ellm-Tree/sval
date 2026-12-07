@@ -787,6 +787,8 @@ run-if = ["os == 'win'", "os == 'mac'"]
 
 ["browser_sval_panel_undo.js"]
 
+["browser_sval_passkey_transports.js"]
+
 ["browser_sval_peek.js"]
 
 ["browser_sval_peek_archive.js"]

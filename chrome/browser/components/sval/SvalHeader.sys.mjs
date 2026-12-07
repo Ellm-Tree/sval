@@ -102,18 +102,22 @@ const STEM_HOSTS = new Set([
 ]);
 
 /**
- * Whether Firefox's doorhanger grows from `root`: the extensions button, and
- * the site controls' media button, location button and asking cell, which
- * the media prompt and a site's permission prompts open from.
+ * Whether Firefox's doorhanger grows from `root`: the extensions button, the
+ * passkey prompt's icon, and the site controls' media button, location
+ * button and asking cell, which the media prompt and a site's permission
+ * prompts open from.
  *
  * @param {Element} root
  * @returns {boolean}
  */
 function doorhangerGrowsFrom(root) {
   return (
-    [EXTENSIONS_BUTTON_ID, MEDIA_BUTTON_ID, LOCATION_BUTTON_ID].includes(
-      root.id
-    ) || !!root.closest(`#${LIVE_ID}`)
+    [
+      EXTENSIONS_BUTTON_ID,
+      MEDIA_BUTTON_ID,
+      LOCATION_BUTTON_ID,
+      "webauthn-notification-icon",
+    ].includes(root.id) || !!root.closest(`#${LIVE_ID}`)
   );
 }
 
