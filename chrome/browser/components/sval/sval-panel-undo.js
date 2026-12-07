@@ -230,7 +230,7 @@ Object.assign(SvalPanel, {
         }
         return [
           this._engine.mutate({ kind: "removeKeepingChildren", id }),
-          () => this._settings.forgetLastActive(id),
+          () => this._settings.forgetNode(id),
         ];
       }
       return [

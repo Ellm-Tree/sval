@@ -270,7 +270,7 @@ add_task(async function an_empty_field_lists_the_same_recent_tabs() {
   );
   // Recent tabs lists only the tabs this device has used.
   SvalPanel.settings.setLastActive(monday, Date.now());
-  atTaskEnd(() => SvalPanel.settings.forgetLastActive(monday));
+  atTaskEnd(() => SvalPanel.settings.forgetNode(monday));
   const { tab } = await homeTab();
   const browser = tab.linkedBrowser;
 

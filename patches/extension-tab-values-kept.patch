@@ -1,0 +1,43 @@
+Sval: extensions' tab values come back with a tab Sval makes again
+
+browser.sessions.setTabValue keeps a value among the tab's custom values
+in the session store, which only Firefox's own restore gives back. A
+Workspace switch closes the tabs of the Workspace it leaves, kept out of
+the session, and switching back makes each tab again from its node in
+Sval's tree, so every value an extension kept on those tabs was lost.
+Each set and remove tells the window's tab observer, which keeps the
+tab's values on this device with its node for the tab made again.
+
+diff --git a/browser/components/extensions/parent/ext-sessions.js b/browser/components/extensions/parent/ext-sessions.js
+index 305b084b7f..0668c3f52a 100644
+--- a/browser/components/extensions/parent/ext-sessions.js
++++ b/browser/components/extensions/parent/ext-sessions.js
+@@ -23,6 +23,12 @@ const undoCloseById = (closedId, includePrivate, targetWindow) => {
+     : SessionStore.undoCloseById(closedId, includePrivate, targetWindow);
+ };
+ 
++// A Workspace switch closes the tabs it leaves and makes them again from
++// Sval's tree when the user comes back, so Sval keeps a tab's values with its
++// tree node.
++const keepTabValues = tab =>
++  tab.documentGlobal.SvalPanel?.observer?.keepExtensionValues(tab);
++
+ const getRecentlyClosed = (maxResults, extension) => {
+   let recentlyClosed = [];
+ 
+@@ -253,6 +259,7 @@ this.sessions = class extends ExtensionAPIPersistent {
+             encodedKey,
+             JSON.stringify(value)
+           );
++          keepTabValues(tab);
+         },
+ 
+         async getTabValue(tabId, key) {
+@@ -270,6 +277,7 @@ this.sessions = class extends ExtensionAPIPersistent {
+           let { tab, encodedKey } = getTabParams(key, tabId);
+ 
+           SessionStore.deleteCustomTabValue(tab, encodedKey);
++          keepTabValues(tab);
+         },
+ 
+         setWindowValue(windowId, key, value) {

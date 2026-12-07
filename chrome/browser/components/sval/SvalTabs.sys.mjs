@@ -123,7 +123,7 @@ async function removeNodes(engine, settings, nodes, ids) {
   }
   for (const id of ids) {
     for (const each of [id, ...descendantIds(nodes, id)]) {
-      settings?.forgetLastActive(each);
+      settings?.forgetNode(each);
     }
   }
 }
@@ -176,6 +176,12 @@ const FORMER_PARENT_KEY = "sval-former-parent";
  * (`reopenClosedTab`).
  */
 const FORMER_WORKSPACE_KEY = "sval-former-workspace";
+
+/**
+ * What begins every session-store key an extension's `sessions.setTabValue`
+ * writes (`getEncodedKey` in `ext-sessions.js`).
+ */
+const EXTENSION_VALUE_PREFIX = "extension:";
 
 /**
  * How long a burst of tab activity is allowed to keep coalescing before a sync
@@ -443,6 +449,23 @@ const chromeTabAdapter = {
    */
   clearNodeId(tab) {
     lazy.SessionStore.deleteCustomTabValue(tab, NODE_ID_KEY);
+  },
+
+  /**
+   * The values extensions keep on `tab` with `sessions.setTabValue`, read
+   * from the session store, which holds them among the tab's custom values.
+   * The session store lists those only in the tab's whole state.
+   *
+   * @param {object} tab A Firefox tab.
+   * @returns {object} `{ key: value }`, empty for none.
+   */
+  extensionValues(tab) {
+    const { extData } = JSON.parse(lazy.SessionStore.getTabState(tab));
+    return Object.fromEntries(
+      Object.entries(extData ?? {}).filter(([key]) =>
+        key.startsWith(EXTENSION_VALUE_PREFIX)
+      )
+    );
   },
 
   /**
@@ -3906,7 +3929,7 @@ class SvalTabObserver {
       return;
     }
     for (const id of closedIds) {
-      this.#settings?.forgetLastActive(id);
+      this.#settings?.forgetNode(id);
     }
     this.#scheduleSync();
     await this.#notifyChanged();
@@ -4709,6 +4732,9 @@ class SvalTabObserver {
         adding.delete(id);
       }
     }
+    // An extension can set values on a tab before it is filed, and a copy or
+    // a reopened closed tab arrives carrying its own.
+    this.#keepExtensionValues(tab, id);
     this.#scheduleSync();
     await this.#notifyChanged(nodes);
 
@@ -4784,7 +4810,7 @@ class SvalTabObserver {
       }
       throw err;
     }
-    this.#settings?.forgetLastActive(id);
+    this.#settings?.forgetNode(id);
     this.#scheduleSync();
     return true;
   }
@@ -4865,6 +4891,39 @@ class SvalTabObserver {
     };
 
     return { before: sibling(-1), after: sibling(1) };
+  }
+
+  /**
+   * Keeps on this device the values extensions keep on `tab`
+   * (`sessions.setTabValue`), under its node, for when the tab is made again
+   * from that node (`SvalRestore`). Called as an extension sets or removes
+   * one. A tab that stands for no node yet has its values kept as it is filed
+   * (`#addTab`).
+   *
+   * @param {object} tab A tab of this window.
+   */
+  keepExtensionValues(tab) {
+    const id = resolveNodeId(this.#adapter, tab);
+    if (id) {
+      this.#keepExtensionValues(tab, id);
+    }
+  }
+
+  /**
+   * @param {object} tab A Firefox tab.
+   * @param {string} id The node `tab` stands for.
+   */
+  #keepExtensionValues(tab, id) {
+    // A window on a tree in memory keeps none: its one workspace is never
+    // switched away from, and nothing of it may outlive the session.
+    if (!this.#settings || !this.#adapter.extensionValues || this.#gone(tab)) {
+      return;
+    }
+    if (
+      this.#settings.setExtensionValues(id, this.#adapter.extensionValues(tab))
+    ) {
+      this.#settings.saveSoon();
+    }
   }
 
   /**
@@ -5399,6 +5458,17 @@ export const SvalTabs = {
    */
   nodeIdOf(tab) {
     return resolveNodeId(chromeTabAdapter, tab);
+  },
+
+  /**
+   * The values extensions keep on a normal window's tab
+   * (`sessions.setTabValue`).
+   *
+   * @param {object} tab A Firefox tab.
+   * @returns {object} `{ key: value }`, empty for none.
+   */
+  extensionValuesOf(tab) {
+    return chromeTabAdapter.extensionValues(tab);
   },
 
   /**
@@ -6206,6 +6276,7 @@ export const SvalTabs = {
         nodeId: tab => nodeIds.get(tab),
         setNodeId: (tab, id) => nodeIds.set(tab, id),
         clearNodeId: tab => nodeIds.delete(tab),
+        extensionValues: undefined,
       };
       options = { ...options, adapter };
     }

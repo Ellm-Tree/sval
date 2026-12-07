@@ -859,7 +859,8 @@ has the mechanism.
   and the mechanism are in `2026-10-07-settings-sync-design.md`.
 - **Device-local, never synced:** panel placement (a 14" laptop and a 34"
   ultrawide want different things), window geometry, which groups are
-  collapsed, when each tab was last active, **which workspace each window is
+  collapsed, when each tab was last active, the values extensions keep on
+  each tab (`sessions.setTabValue`), **which workspace each window is
   currently showing (§10.7)**, the password manager choice (§7.3), and the
   storage folder path itself, which cannot sync through the thing it
   configures.

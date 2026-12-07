@@ -189,7 +189,7 @@ async function recentWorkTabs(count) {
     );
     // Recent tabs lists only the tabs this device has used.
     SvalPanel.settings.setLastActive(id, now - n);
-    atTaskEnd(() => SvalPanel.settings.forgetLastActive(id));
+    atTaskEnd(() => SvalPanel.settings.forgetNode(id));
     ids.push(id);
   }
   return ids;

@@ -671,7 +671,7 @@ export class SvalArchive {
       return;
     }
     for (const id of swept.tabs) {
-      this.#settings.forgetLastActive(id);
+      this.#settings.forgetNode(id);
     }
     this.#settings.saveSoon();
     this.#notify();

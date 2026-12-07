@@ -814,7 +814,7 @@ Object.assign(SvalPanel, {
         await this.refresh();
         return;
       }
-      this._settings.forgetLastActive(id);
+      this._settings.forgetNode(id);
     }
     // Read as stored, so a selection already gone from `_nodes` is cleared
     // with the rest.

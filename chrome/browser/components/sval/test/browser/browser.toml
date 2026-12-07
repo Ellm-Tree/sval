@@ -476,6 +476,8 @@ run-if = ["os == 'mac'"]
 
 ["browser_sval_extension_tab_groups.js"]
 
+["browser_sval_extension_tab_values.js"]
+
 ["browser_sval_extension_update_wait.js"]
 
 ["browser_sval_extension_workspaces.js"]

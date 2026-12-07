@@ -247,7 +247,7 @@ class SvalMemorySettings {
     this.#lastActive.set(id, when);
   }
 
-  forgetLastActive(id) {
+  forgetNode(id) {
     this.#lastActive.delete(id);
   }
 
@@ -273,6 +273,16 @@ class SvalMemorySettings {
 
   lastActiveTimes() {
     return Object.fromEntries(this.#lastActive);
+  }
+
+  // A private window never rebuilds a tab from its node, so extensions'
+  // values live only on the live tab, as in Firefox, and none are kept here.
+  extensionValues() {
+    return null;
+  }
+
+  setExtensionValues() {
+    return false;
   }
 
   // An agent never has a tab in these windows, so these stay empty; they

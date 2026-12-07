@@ -193,9 +193,18 @@ function stepEntry({ url, name }, userContextId) {
  *   (`SvalLocalSettings.lastActive`). Firefox's session is not what Sval
  *   restores from, so without it the tab counts as used when it was made,
  *   and Ctrl+Tab's order by use (`ctrlTab`) is the order tabs restored in.
+ * @param {?object} [extensionValues] What extensions keep on the node's tab
+ *   (`sessions.setTabValue`), which the tab carries among its custom values
+ *   as Firefox's own restore gives them back.
  * @returns {?object}
  */
-function tabState(node, id, userContextId, lastAccessed = null) {
+function tabState(
+  node,
+  id,
+  userContextId,
+  lastAccessed = null,
+  extensionValues = null
+) {
   const restore = restoreOf(node, userContextId);
   if (restore.refused) {
     SvalLog.info(`a tab was not restored: ${restore.refused}`);
@@ -219,8 +228,21 @@ function tabState(node, id, userContextId, lastAccessed = null) {
     index: before.length + 1,
     userContextId,
     ...(lastAccessed ? { lastAccessed } : {}),
-    extData: { [SvalTabs.NODE_ID_KEY]: id },
+    extData: { ...extensionValues, [SvalTabs.NODE_ID_KEY]: id },
   };
+}
+
+/**
+ * What extensions keep on node `id`'s tab as this device has kept it
+ * (`SvalTabObserver.keepExtensionValues`). A switch closes the tabs of the
+ * Workspace it leaves, so a tab made again from its node gets them from here.
+ *
+ * @param {DOMWindow} window The chrome window the tab opens in.
+ * @param {string} id The node's id.
+ * @returns {?object}
+ */
+function keptExtensionValues(window, id) {
+  return window.SvalPanel?.settings?.extensionValues?.(id) ?? null;
 }
 
 /**
@@ -271,7 +293,13 @@ const chromeRestoreAdapter = {
    *   address in the tree and gets no tab here.
    */
   openRestoredTab(window, node, id, userContextId = 0) {
-    const state = tabState(node, id, userContextId);
+    const state = tabState(
+      node,
+      id,
+      userContextId,
+      null,
+      keptExtensionValues(window, id)
+    );
     if (!state) {
       return null;
     }
@@ -309,7 +337,15 @@ const chromeRestoreAdapter = {
     if (loaded || SvalTabs.openingUrl(tab) === url) {
       return false;
     }
-    const state = tabState(node, id, userContextId);
+    // The tab is live, so its own values are the latest: an extension can
+    // set one before the window's observer is there to keep it.
+    const state = tabState(
+      node,
+      id,
+      userContextId,
+      null,
+      SvalTabs.extensionValuesOf(tab)
+    );
     if (!state) {
       return false;
     }
@@ -333,7 +369,13 @@ const chromeRestoreAdapter = {
    */
   openRestoredTabs(window, entries, userContextId) {
     const states = entries.map(({ node, id, lastActive }) =>
-      tabState(node, id, userContextId, lastActive)
+      tabState(
+        node,
+        id,
+        userContextId,
+        lastActive,
+        keptExtensionValues(window, id)
+      )
     );
     const opening = states.filter(Boolean);
     const tabs = opening.length

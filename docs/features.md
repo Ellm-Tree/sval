@@ -627,6 +627,11 @@ do.
   groups can see and change the groups in your Workspace. A group the
   extension makes appears in the Workspace, and the extension's changes to
   your groups sync to your other devices like your own edits.
+- **What extensions keep on a tab stays with the tab.** An extension can
+  keep notes on a tab, such as where the tab sits in the extension's tree of
+  tabs. Each tab gets the notes back when you switch to another Workspace
+  and back, or when a window opens the tab's Workspace again. The notes stay
+  on this device, and closing the tab deletes the notes.
 - **An extension's sidebar from the extension's menu.** Choose View in
   Sidebar in an extension's menu to open the extension's sidebar, and
   choose View in Sidebar again to close the sidebar. Installing an

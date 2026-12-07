@@ -309,6 +309,52 @@ add_task(async function records_of_gone_nodes_are_dropped() {
 });
 
 /**
+ * What extensions keep on a tab outlives a restart, is replaced whole by
+ * each write, and goes with its node, whether this device deleted the node
+ * or another did.
+ */
+add_task(async function extension_values_go_with_their_node() {
+  const path = settingsFile("extension-values");
+  const settings = await SvalLocalSettings.open(path);
+  const values = {
+    "extension:a@x:tree": '{"parent":1}',
+    "extension:b@x:k": "1",
+  };
+  Assert.ok(settings.setExtensionValues("tab", values), "a tab's values kept");
+  Assert.ok(
+    !settings.setExtensionValues("tab", { ...values }),
+    "the same values again change nothing"
+  );
+  settings.setExtensionValues("closed", values);
+  settings.setExtensionValues("elsewhere", values);
+  settings.setExtensionValues("emptied", values);
+  Assert.ok(
+    settings.setExtensionValues("emptied", {}),
+    "every value removed is a change"
+  );
+  settings.forgetNode("closed");
+  settings.forgetGoneNodes({ tab: {}, emptied: {} });
+  await settings.flush();
+
+  SvalLocalSettings.forgetCachedValues();
+  const reopened = await SvalLocalSettings.open(path);
+  Assert.deepEqual(reopened.extensionValues("tab"), values, "they come back");
+  Assert.equal(reopened.extensionValues("closed"), null, "a closed tab's go");
+  Assert.equal(
+    reopened.extensionValues("elsewhere"),
+    null,
+    "and a tab's another device deleted"
+  );
+  Assert.equal(
+    reopened.extensionValues("emptied"),
+    null,
+    "a tab with every value removed keeps none"
+  );
+
+  await IOUtils.remove(path, { ignoreAbsent: true });
+});
+
+/**
  * Placement and the storage root are plain per-device settings; both must
  * round-trip through a flush and reload exactly as written.
  */

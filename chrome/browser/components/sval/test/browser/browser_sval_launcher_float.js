@@ -56,7 +56,7 @@ async function pageTab() {
   const first = SvalPanel.observer.nodeIdFor(gBrowser.selectedTab);
   Assert.ok(first, "the window's first tab is in the Workspace");
   SvalPanel.settings.setLastActive(first, Date.now());
-  atTaskEnd(() => SvalPanel.settings.forgetLastActive(first));
+  atTaskEnd(() => SvalPanel.settings.forgetNode(first));
   const tab = await within(
     BrowserTestUtils.openNewForegroundTab(gBrowser, PAGE),
     10_000,

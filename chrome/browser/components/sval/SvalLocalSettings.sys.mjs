@@ -121,6 +121,13 @@ class SvalLocalSettingsStore {
     // content; once that is gone, after a discard or a restart, the agent may
     // step only into history it made itself (`SvalAgentControl.isUserEntry`).
     this._userHistory = new Set();
+    // What extensions keep on each tab with `sessions.setTabValue`, by node
+    // id, as `{ key: value }` in the strings Firefox's session holds them in
+    // (`ext-sessions.js`'s `getEncodedKey`). A Workspace switch closes the
+    // tabs it leaves, and switching back makes them again from their nodes,
+    // so this is what gives each tab its values back. It never syncs:
+    // extensions keep these per device, and what they hold is theirs.
+    this._extensionValues = new Map();
     // Workspaces in the synced document that WebDriver made on this device,
     // which `SvalWebDriver.deleteLeftWorkspaces` deletes. Read from the file
     // and never added to.
@@ -291,9 +298,9 @@ class SvalLocalSettingsStore {
 
   /**
    * Drops every record kept for a node `nodes` does not hold: what is
-   * expanded, when each node was last active, and the selection and last
-   * pin of each Workspace. A node deleted on another device is never deleted
-   * here, so nothing else forgets it.
+   * expanded, when each node was last active, the selection and last pin of
+   * each Workspace, and what extensions keep on each tab. A node deleted on
+   * another device is never deleted here, so nothing else forgets it.
    *
    * @param {object} nodes The document's `nodes` map.
    * @returns {boolean} Whether anything was dropped.
@@ -305,6 +312,7 @@ class SvalLocalSettingsStore {
       this._lastActive,
       this._selections,
       this._lastPins,
+      this._extensionValues,
     ]) {
       for (const id of kept.keys()) {
         if (!Object.hasOwn(nodes, id)) {
@@ -541,13 +549,49 @@ class SvalLocalSettingsStore {
   }
 
   /**
-   * Drops `id`'s last-active time. Called when the node goes, so this file
-   * does not grow forever with ids nothing refers to.
+   * Drops what this file keeps for `id` alone: its last-active time and its
+   * extensions' values. Called when the node goes, so this file does not
+   * grow forever with ids nothing refers to.
    *
    * @param {string} id A node id from the synced tree.
    */
-  forgetLastActive(id) {
+  forgetNode(id) {
     this._lastActive.delete(id);
+    this._extensionValues.delete(id);
+  }
+
+  /**
+   * @param {string} id A tab's node id.
+   * @returns {?object} The values extensions keep on that tab, `{ key:
+   *   value }` as {@link setExtensionValues} took them, or null for none.
+   */
+  extensionValues(id) {
+    const values = this._extensionValues.get(id);
+    return values ? { ...values } : null;
+  }
+
+  /**
+   * Replaces every value extensions keep on a tab with `values`.
+   *
+   * @param {string} id A tab's node id.
+   * @param {object} values `{ key: value }`, strings both. Empty keeps none.
+   * @returns {boolean} Whether that changed what is kept.
+   */
+  setExtensionValues(id, values) {
+    const entries = Object.entries(values);
+    const kept = this._extensionValues.get(id);
+    if (
+      entries.length === Object.keys(kept ?? {}).length &&
+      entries.every(([key, value]) => kept?.[key] === value)
+    ) {
+      return false;
+    }
+    if (entries.length) {
+      this._extensionValues.set(id, Object.fromEntries(entries));
+    } else {
+      this._extensionValues.delete(id);
+    }
+    return true;
   }
 
   /**
@@ -597,6 +641,7 @@ class SvalLocalSettingsStore {
         firstRunDone: this._firstRunDone,
         expanded: Array.from(this._expanded),
         lastActive: Object.fromEntries(this._lastActive),
+        extensionValues: Object.fromEntries(this._extensionValues),
         selections: Object.fromEntries(this._selections),
         lastPins: Object.fromEntries(this._lastPins),
         userHeld: Array.from(this._userHeld),
@@ -803,6 +848,19 @@ export const SvalLocalSettings = {
       }
       if (Array.isArray(stored.agentStopped)) {
         store._agentStopped = new Set(stringsOf(stored.agentStopped));
+      }
+      if (
+        stored.extensionValues &&
+        typeof stored.extensionValues === "object"
+      ) {
+        store._extensionValues = new Map(
+          Object.entries(stored.extensionValues).filter(
+            ([, values]) =>
+              values &&
+              typeof values === "object" &&
+              Object.values(values).every(value => typeof value === "string")
+          )
+        );
       }
       if (stored.lastActive && typeof stored.lastActive === "object") {
         store._lastActive = new Map(
