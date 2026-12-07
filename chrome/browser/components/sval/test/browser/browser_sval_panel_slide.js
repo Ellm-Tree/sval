@@ -188,6 +188,43 @@ add_task(async function the_viewport_takes_the_color_at_the_page_edge() {
   await atRest();
 });
 
+add_task(async function the_viewport_takes_the_home_pages_field() {
+  await openPage("about:home");
+  const field = await SpecialPowers.spawn(
+    gBrowser.selectedBrowser,
+    [],
+    () =>
+      content.getComputedStyle(content.document.documentElement).backgroundColor
+  );
+  await midSlide(sidebar(), () => SidebarController.show("viewHistorySidebar"));
+  // The field's color computes to `color(srgb ...)`, and the viewport takes
+  // it as `rgb()`, rounded to whole channels.
+  const shown = InspectorUtils.colorToRGBA(
+    area().style.getPropertyValue("--sval-viewport-bg")
+  );
+  const wanted = InspectorUtils.colorToRGBA(field);
+  Assert.deepEqual(
+    [shown.r, shown.g, shown.b],
+    [wanted.r, wanted.g, wanted.b].map(Math.round),
+    "the home page's field, where History slides in beside it"
+  );
+  Assert.ok(
+    area().hasAttribute("sval-field"),
+    "the room beside the page paints the home page's field"
+  );
+  Assert.ok(
+    area().hasAttribute("sval-field"),
+    "the room beside the page paints the home page's field"
+  );
+  await atRest();
+  SidebarController.hide();
+  await TestUtils.waitForCondition(
+    () => !SidebarController.isOpen,
+    "History closing"
+  );
+  await atRest();
+});
+
 add_task(async function the_scrollbar_is_out_of_sight_while_the_page_moves() {
   await openPage(SLIDE_PAGE);
   await midSlide(panel(), () => SvalPanel.toggleVisible());

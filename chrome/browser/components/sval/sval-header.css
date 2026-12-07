@@ -1817,6 +1817,67 @@ button.sval-notice-row {
   }
 }
 
+/* A page whose root paints a field over its viewport, as the home page
+ * does, has the fill and the cover paint the same field past its edge, with
+ * the starfield and a Workspace's color the home page lays over it, so the
+ * room beside the page reads as more of it (`paintField`, `SvalSlide`). The
+ * fill stands still while a box on the page's left moves the page, so its
+ * layers move with the page on the page's own transition, inside the fill,
+ * and reach past it on both sides so they cover it all the way. */
+#tabbrowser-tabbox[sval-field] {
+  > #sval-viewport-fill {
+    overflow: clip;
+    transition: translate var(--sval-slide-dur) var(--sval-slide-ease);
+
+    &::before,
+    &::after {
+      content: "";
+      position: absolute;
+      inset-block: 0;
+      inset-inline: calc(-1 * var(--sval-field-reach));
+      translate: var(--sval-push);
+      transition: inherit;
+      pointer-events: none;
+    }
+
+    &::before {
+      background-image: var(--sval-field-fill);
+      background-size: var(--sval-field-fill-size);
+      background-position: var(--sval-field-fill-position);
+      background-repeat: var(--sval-field-fill-repeat);
+    }
+
+    &::after {
+      background-image: var(--sval-wash-fill);
+      mask-image: var(--sval-wash-fill-mask);
+    }
+  }
+
+  &[sval-viewport="cover"] > #tabbrowser-tabpanels {
+    &::before {
+      background-image: var(--sval-field-cover);
+      background-size: var(--sval-field-cover-size);
+      background-position: var(--sval-field-cover-position);
+      background-repeat: var(--sval-field-cover-repeat);
+    }
+
+    /* Over the cover's padding box. */
+    &::after {
+      content: "";
+      position: absolute;
+      z-index: 1;
+      top: calc(var(--sval-frame-top, 0px) + 1px);
+      bottom: 7px;
+      left: var(--sval-cover-left);
+      right: 7px;
+      border-radius: 0 7px 7px 0;
+      background-image: var(--sval-wash-cover);
+      mask-image: var(--sval-wash-cover-mask);
+      pointer-events: none;
+    }
+  }
+}
+
 #tabbrowser-tabbox[sval-viewport="grow"] > #tabbrowser-tabpanels {
   clip-path: inset(0 6px 0 0);
 
@@ -3026,7 +3087,8 @@ screenshots-buttons {
   #sval-panel-container[sval-collapsed][sval-reveal="shown"],
   #tabbrowser-tabbox > *,
   #tabbrowser-tabbox[sval-edge],
-  #tabbrowser-tabbox[sval-edge] > #sval-viewport-fill {
+  #tabbrowser-tabbox[sval-edge] > #sval-viewport-fill,
+  #tabbrowser-tabbox[sval-field] > #sval-viewport-fill {
     transition: none;
   }
 

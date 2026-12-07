@@ -61,6 +61,18 @@ const waiting = new WeakMap();
 /** The last color each page was seen to show along its right edge. */
 const pageColors = new WeakMap();
 
+/**
+ * The field each page's root was last seen to paint over its viewport
+ * (`fieldOf`, `SvalPageCanvasChild`), for the pages that paint one.
+ */
+const pageFields = new WeakMap();
+
+/** The home page's starfield, and its own size, which it covers the page at. */
+const STARFIELD =
+  "chrome://browser/content/sval/home/starfield-stars-only-1920x1080.svg";
+const STARS_W = 1920;
+const STARS_H = 1080;
+
 /** Per tab box, the viewport state the latest change set. */
 const viewportRuns = new WeakMap();
 
@@ -175,6 +187,7 @@ function run(el, shown, onHidden, end) {
     } else {
       pin(el, true, box.getBoundingClientRect().width - slideRoom(el));
     }
+    paintField(el);
   };
   // Mid-slide, a page widening under a cover in its own color that moves
   // with it, over its old scrollbar and the room it has not painted yet.
@@ -206,6 +219,7 @@ function run(el, shown, onHidden, end) {
     );
     viewport(el, "cover");
     pin(el, false);
+    paintField(el);
   };
   const settled = () => {
     end.abort();
@@ -243,6 +257,7 @@ function run(el, shown, onHidden, end) {
     el.getBoundingClientRect();
   }
   viewport(el, shown ? "shrink" : "grow");
+  paintField(el);
   if (shown) {
     pin(el, false);
     el.removeAttribute("sval-collapsed");
@@ -559,6 +574,7 @@ function viewport(el, how) {
   if (!how) {
     box.removeAttribute("sval-viewport");
     box.removeAttribute("sval-viewport-edge");
+    box.removeAttribute("sval-field");
     return;
   }
   if (how == "grow" || how == "shrink") {
@@ -571,13 +587,14 @@ function viewport(el, how) {
     const actor = pageActor(pageBrowser(doc));
     const painted = actor
       ? actor
-          .sendQuery("SvalPageRules:Repainted", { wait: REPAINT_WAIT_MS })
+          .sendQuery("SvalPageCanvas:Repainted", { wait: REPAINT_WAIT_MS })
           .catch(() => {})
       : Promise.resolve();
     painted.then(() => {
       if (viewportRuns.get(box) == runId) {
         box.removeAttribute("sval-viewport");
         box.removeAttribute("sval-viewport-edge");
+        box.removeAttribute("sval-field");
       }
     });
     return;
@@ -625,8 +642,7 @@ function pageBrowser(doc) {
 }
 
 /**
- * The selected page's actor, where it serves the page: a privileged page has
- * none.
+ * The selected page's actor, or null where the page has gone.
  *
  * @param {?Element} browser
  * @returns {?JSWindowActorParent}
@@ -635,7 +651,7 @@ function pageActor(browser) {
   try {
     return (
       browser?.browsingContext?.currentWindowGlobal?.getActor(
-        "SvalPageRules"
+        "SvalPageCanvas"
       ) ?? null
     );
   } catch {
@@ -665,11 +681,12 @@ function askPageColor(el) {
   if (!actor) {
     return Promise.resolve();
   }
-  const asked = actor.sendQuery("SvalPageRules:Canvas").then(
+  const asked = actor.sendQuery("SvalPageCanvas:Canvas").then(
     answer => {
       if (answer) {
         const color = pageColor(answer.color) ?? defaultCanvas(!!answer.light);
         pageColors.set(browser, color);
+        pageFields.set(browser, pageField(answer.field));
         paint(color);
       }
     },
@@ -697,6 +714,235 @@ function pageColor(color) {
     )
     ? color
     : null;
+}
+
+/**
+ * A gradient the page's process described (`gradientOf`,
+ * `SvalPageCanvasChild`), if every part of it is a plain number, a plain
+ * computed color or a known word: it goes into the chrome's style, as a
+ * color does (`pageColor`).
+ *
+ * @param {*} g
+ * @returns {?object}
+ */
+function pageGradient(g) {
+  const number = v => typeof v == "number" && Number.isFinite(v);
+  const share = v => number(v) && v >= -10 && v <= 10;
+  const unit = v => v === -1 || v === 0 || v === 1;
+  if (
+    !g ||
+    !Array.isArray(g.stops) ||
+    g.stops.length < 2 ||
+    g.stops.length > 8 ||
+    !g.stops.every(
+      stop => Array.isArray(stop) && pageColor(stop[0]) && share(stop[1])
+    )
+  ) {
+    return null;
+  }
+  const stops = g.stops.map(([color, at]) => [color, at]);
+  if (g.kind == "radial") {
+    return ["rx", "ry", "cx", "cy"].every(k => share(g[k]))
+      ? { kind: "radial", rx: g.rx, ry: g.ry, cx: g.cx, cy: g.cy, stops }
+      : null;
+  }
+  if (
+    g.kind == "linear" &&
+    number(g.angle) &&
+    ["srgb", "oklab"].includes(g.space) &&
+    (g.corner === null || (unit(g.corner?.x) && unit(g.corner?.y)))
+  ) {
+    return {
+      kind: "linear",
+      angle: g.angle,
+      corner: g.corner && { x: g.corner.x, y: g.corner.y },
+      space: g.space,
+      stops,
+    };
+  }
+  return null;
+}
+
+/**
+ * The field the page's process reported (`fieldOf`, `SvalPageCanvasChild`),
+ * if each of its parts passes {@link pageGradient}.
+ *
+ * @param {*} found
+ * @returns {?{field: object, stars: number,
+ *   wash: ?{image: object, masks: object[]}}}
+ */
+function pageField(found) {
+  const field = pageGradient(found?.field);
+  if (field?.kind != "radial") {
+    return null;
+  }
+  const stars = typeof found.stars == "number" ? found.stars : 0;
+  let wash = null;
+  if (found.wash && Array.isArray(found.wash.masks)) {
+    const image = pageGradient(found.wash.image);
+    const masks = found.wash.masks.slice(0, 4).map(pageGradient);
+    if (image && !masks.includes(null)) {
+      wash = { image, masks };
+    }
+  }
+  return { field, stars: Math.min(1, Math.max(0, stars)), wash };
+}
+
+/**
+ * A color the page reported, its alpha scaled by `k`.
+ *
+ * @param {string} color `rgb()` or `rgba()` ({@link pageColor}).
+ * @param {number} k
+ * @returns {string}
+ */
+function scaleAlpha(color, k) {
+  const [r, g, b, a = 1] = color.match(/[\d.]+/g).map(Number);
+  return `rgba(${r}, ${g}, ${b}, ${a * k})`;
+}
+
+/**
+ * A gradient the page draws over its viewport `page`, written for a box at
+ * `layer` so it paints there what the page's would past the page's edges.
+ *
+ * @param {object} g {@link pageGradient}'s.
+ * @param {DOMRect} page The page's viewport.
+ * @param {{x: number, y: number, width: number, height: number}} layer
+ * @param {number} [alpha] What the gradient's colors' alpha is scaled by.
+ * @returns {string}
+ */
+function gradientFor(g, page, layer, alpha = 1) {
+  const { width: w, height: h } = page;
+  const color = c => (alpha == 1 ? c : scaleAlpha(c, alpha));
+  if (g.kind == "radial") {
+    const stops = g.stops
+      .map(([c, at]) => `${color(c)} ${at * 100}%`)
+      .join(", ");
+    return (
+      `radial-gradient(${g.rx * w}px ${g.ry * h}px at ` +
+      `${page.x + g.cx * w - layer.x}px ${page.y + g.cy * h - layer.y}px, ` +
+      `${stops})`
+    );
+  }
+  // A gradient toward a corner runs at the angle the page's own shape
+  // gives it.
+  const deg = g.corner
+    ? (Math.atan2(g.corner.x * h, -g.corner.y * w) * 180) / Math.PI
+    : g.angle;
+  const rad = (deg * Math.PI) / 180;
+  const [dx, dy] = [Math.sin(rad), -Math.cos(rad)];
+  const length = box => Math.abs(box.width * dx) + Math.abs(box.height * dy);
+  // Each stop, from its place on the page's line, to its place on the
+  // layer's: the two lines run the same way through their boxes' centers.
+  const shift =
+    (layer.x + layer.width / 2 - (page.x + w / 2)) * dx +
+    (layer.y + layer.height / 2 - (page.y + h / 2)) * dy;
+  const stops = g.stops
+    .map(
+      ([c, at]) =>
+        `${color(c)} ${(at - 0.5) * length(page) - shift + length(layer) / 2}px`
+    )
+    .join(", ");
+  return `linear-gradient(in ${g.space} ${deg}deg, ${stops})`;
+}
+
+/**
+ * Paints the page's field in the fill and the cover (`viewport`), with the
+ * starfield and a Workspace's color the home page lays over it, as they
+ * would stand past the page's right edge at the width the page has now, so
+ * the room beside the page reads as more of it. Measured where the layout
+ * puts each of them: the fill moves with the page beside a box on its right,
+ * and the cover with it always.
+ *
+ * @param {Element} el
+ */
+function paintField(el) {
+  const doc = el.ownerDocument;
+  const box = doc.getElementById("tabbrowser-tabbox");
+  const panels = doc.getElementById("tabbrowser-tabpanels");
+  const browser = pageBrowser(doc);
+  const found = browser && pageFields.get(browser);
+  if (!box || !panels) {
+    return;
+  }
+  const layout = (node, to, kind = "border") =>
+    node
+      .getBoxQuads({ relativeTo: to, box: kind, ignoreTransforms: true })[0]
+      ?.getBounds();
+  const fill = fillOf(box);
+  const inBox = found && layout(browser, box);
+  const inPanels = found && layout(browser, panels);
+  const fillAt = found && layout(fill, box, "padding");
+  if (!inBox || !inPanels || !fillAt) {
+    box.removeAttribute("sval-field");
+    return;
+  }
+  // The cover's padding box, inside its top border (`sval-header.css`).
+  const style = doc.defaultView.getComputedStyle(fill);
+  const coverX =
+    parseFloat(box.style.getPropertyValue("--sval-cover-left")) || 0;
+  const coverY = parseFloat(style.top) + parseFloat(style.borderTopWidth);
+  const coverAt = {
+    x: coverX,
+    y: coverY,
+    width: Math.max(0, panels.clientWidth - 7 - coverX),
+    height: fillAt.height,
+  };
+  const { field, stars, wash } = found;
+  const scale = Math.max(inBox.width / STARS_W, inBox.height / STARS_H);
+  const starsW = STARS_W * scale;
+  const starsH = STARS_H * scale;
+  const starsAt = (page, layer) =>
+    `${page.x + (inBox.width - starsW) / 2 - layer.x}px ` +
+    `${page.y + (inBox.height - starsH) / 2 - layer.y}px`;
+  // The starfield at its opacity: the field once under it, and again over
+  // it at the share the stars let through.
+  const layers = (page, layer) => {
+    const own = gradientFor(field, page, layer);
+    if (!stars) {
+      return { image: own, size: "auto", position: "0 0", repeat: "no-repeat" };
+    }
+    return {
+      image: `${gradientFor(field, page, layer, 1 - stars)}, url("${STARFIELD}"), ${own}`,
+      size: `auto, ${starsW}px ${starsH}px, auto`,
+      position: `0 0, ${starsAt(page, layer)}, 0 0`,
+      repeat: "no-repeat, repeat, no-repeat",
+    };
+  };
+  const set = (name, value) => box.style.setProperty(name, value);
+  // The fill's layers reach a page's width past it on each side
+  // (`sval-header.css`).
+  const reach = inBox.width;
+  set("--sval-field-reach", `${reach}px`);
+  const fillLayer = {
+    x: fillAt.x - reach,
+    y: fillAt.y,
+    width: fillAt.width + 2 * reach,
+    height: fillAt.height,
+  };
+  for (const [name, page, layer] of [
+    ["fill", inBox, fillLayer],
+    ["cover", inPanels, coverAt],
+  ]) {
+    const { image, size, position, repeat } = layers(page, layer);
+    set(`--sval-field-${name}`, image);
+    set(`--sval-field-${name}-size`, size);
+    set(`--sval-field-${name}-position`, position);
+    set(`--sval-field-${name}-repeat`, repeat);
+    set(
+      `--sval-wash-${name}`,
+      wash ? gradientFor(wash.image, page, layer) : "none"
+    );
+    set(
+      `--sval-wash-${name}-mask`,
+      wash?.masks.length
+        ? wash.masks.map(m => gradientFor(m, page, layer)).join(", ")
+        : "none"
+    );
+  }
+  box.setAttribute("sval-field", "true");
+  // Drawn once where the page stands now, so the fill's layers move with
+  // the page from there (`sval-header.css`).
+  fill.getBoundingClientRect();
 }
 
 /**

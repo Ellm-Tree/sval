@@ -193,3 +193,38 @@ add_task(async function a_home_tab_wears_its_workspaces_colour() {
     "red's"
   );
 });
+
+add_task(async function the_room_beside_a_home_page_wears_its_colour() {
+  const { ids, engine } = await withSwitcherTabs();
+  const [first] = ids.workspaces;
+  const tab = await openHome();
+  await colour(engine, first, "purple");
+  await untilLook(tab, first, "purple");
+  const area = document.getElementById("tabbrowser-tabbox");
+  const sidebar = document.getElementById("sidebar-box");
+  SidebarController.show("viewHistorySidebar");
+  await TestUtils.waitForCondition(
+    () =>
+      sidebar.hasAttribute("sval-sliding") && area.hasAttribute("sval-field"),
+    "History sliding in beside the home page"
+  );
+  Assert.notEqual(
+    area.style.getPropertyValue("--sval-wash-fill"),
+    "none",
+    "the room beside the page is washed in the Workspace's colour"
+  );
+  Assert.notEqual(
+    area.style.getPropertyValue("--sval-wash-fill-mask"),
+    "none",
+    "shaped as the page's wash is"
+  );
+  await TestUtils.waitForCondition(
+    () => !sidebar.hasAttribute("sval-sliding"),
+    "History in place"
+  );
+  SidebarController.hide();
+  await TestUtils.waitForCondition(
+    () => !SidebarController.isOpen && !sidebar.hasAttribute("sval-sliding"),
+    "History closing"
+  );
+});

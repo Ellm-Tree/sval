@@ -34,6 +34,11 @@
      frame is ink-850 (`sval-header.css`). */
   --grad-night: radial-gradient(80% 80% at 50% 38%, #13328f 0%, var(--sval-palette-ink-850) 100%);
   --grad-private: radial-gradient(80% 80% at 50% 38%, #2a1660 0%, #06031a 100%);
+  /* Each field's colour where it meets the page's right edge, about two
+     thirds of the way out, which a panel sliding beside the page shows past
+     that edge (`SvalSlide`). */
+  --edge-night: color-mix(in srgb, #13328f 35%, var(--sval-palette-ink-850));
+  --edge-private: color-mix(in srgb, #2a1660 35%, #06031a);
   --bg-stars: url("chrome://browser/content/sval/home/starfield-stars-only-1920x1080.svg");
 
   --shadow-md: 0 8px 24px rgba(3, 5, 26, 0.45);
@@ -59,6 +64,7 @@
      the private palette reassign. The starfield is drawn over the field at
      `--home-stars`'s opacity. */
   --home-field: var(--grad-night);
+  --home-edge: var(--edge-night);
   --home-stars: 0.7;
   --home-ink: var(--text-strong);
   --home-ink-muted: var(--text-muted);
@@ -143,6 +149,7 @@
   /* Daylight: near-white at the centre, fading at the edge into the
      window's own tint, so the page meets its frame in its colour. */
   --home-field: radial-gradient(75% 70% at 50% 36%, #ffffff 0%, oklch(0.98 0.012 var(--g-nh)) 40%, var(--g-tint) 100%);
+  --home-edge: color-mix(in oklab, oklch(0.98 0.012 var(--g-nh)), var(--g-tint));
   --home-stars: 0;
   --home-input-bg: #ffffff;
   --home-input-shadow: var(--shadow-light-md);
@@ -175,6 +182,7 @@
    its mask. */
 :root[data-sval-tint]:not(.private) {
   --home-field: var(--grad-night);
+  --home-edge: var(--edge-night);
   --text-body: var(--h-body);
   --text-muted: var(--h-muted);
   --home-ink-muted: var(--h-muted);
@@ -226,6 +234,7 @@
 
 .private {
   --home-field: var(--grad-private);
+  --home-edge: var(--edge-private);
   --home-input-bg: rgba(6, 3, 26, 0.72);
   --home-input-border: rgba(166, 140, 255, 0.34);
 }
@@ -237,6 +246,7 @@
 html {
   min-height: 100%;
   background: var(--home-field);
+  background-color: var(--home-edge);
   background-attachment: fixed;
   -moz-osx-font-smoothing: grayscale;
 }

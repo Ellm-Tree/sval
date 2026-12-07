@@ -23,6 +23,7 @@
  * stylesheet.
  */
 
+import { drawsLight } from "moz-src:///browser/components/sval/SvalPageCanvasChild.sys.mjs";
 import { SvalLog } from "moz-src:///browser/components/sval/SvalLog.sys.mjs";
 
 /** How long new class and id names, and DOM changes, gather before a pass. */
@@ -71,118 +72,6 @@ export function isSafeStyle(style) {
  * measured a page and told the parent what it found.
  */
 export const THEME_MEASURED_TOPIC = "sval-site-style-measured";
-
-/** The relative luminance above which a background reads as light. */
-const LIGHT_LUMINANCE = 0.4;
-
-/**
- * @param {string} color A computed color, `rgb()` or `rgba()`.
- * @returns {?{luminance: number, alpha: number}} Its WCAG relative
- *   luminance and alpha, or null for a form this does not read.
- */
-function readColor(color) {
-  const m =
-    /^rgba?\(([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)(?:[,\s/]+([\d.]+))?\)$/.exec(
-      color
-    );
-  if (!m) {
-    return null;
-  }
-  const [r, g, b] = m.slice(1, 4).map(v => {
-    const c = Number(v) / 255;
-    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-  });
-  return {
-    luminance: 0.2126 * r + 0.7152 * g + 0.0722 * b,
-    alpha: m[4] === undefined ? 1 : Number(m[4]),
-  };
-}
-
-/**
- * Whether a page draws a light background: its root's, or its body's, which
- * a root with none gives the canvas. A page with neither shows the canvas's
- * default, which follows the page's color scheme as its text color does, so
- * dark text there means a light page.
- *
- * @param {Window} window
- * @returns {boolean}
- */
-export function drawsLight(window) {
-  const { document } = window;
-  for (const el of [document.documentElement, document.body]) {
-    const color = el && readColor(window.getComputedStyle(el).backgroundColor);
-    if (color && color.alpha >= 0.5) {
-      return color.luminance > LIGHT_LUMINANCE;
-    }
-  }
-  const text = readColor(
-    window.getComputedStyle(document.documentElement).color
-  );
-  return !text || text.luminance < LIGHT_LUMINANCE;
-}
-
-const OVERLAY_SCROLLBAR_PX = 16;
-
-/**
- * The color a page shows along the right edge of its viewport, inside its
- * scrollbar, where it grows and shrinks as a box slides beside it
- * (`SvalSlide`): the background of the topmost element that paints one
- * under a few points down that edge, the most common of them. A page's root
- * may paint one color and the column that reaches the edge another.
- * Elements that show pictures paint no single color and are passed over.
- * Null where none paints one, and the canvas shows its default.
- *
- * @param {Window} window
- * @returns {?string} A computed color.
- */
-export function edgeColor(window) {
-  const { document } = window;
-  const inner = document.documentElement?.clientWidth || window.innerWidth;
-  // An overlay scrollbar takes no layout width, so `clientWidth` reaches
-  // under it, and a point on it hits the root. The widest one Gecko draws
-  // is 16px, macOS's (`ScrollbarDrawingCocoa`); Windows 11's is 12px.
-  const x = inner - OVERLAY_SCROLLBAR_PX - 3;
-  const counts = new Map();
-  for (const share of [0.2, 0.4, 0.6, 0.8]) {
-    const y = Math.round(window.innerHeight * share);
-    let found = null;
-    for (const el of document.elementsFromPoint(x, y)) {
-      if (
-        /^(img|video|canvas|picture|svg|iframe|embed|object)$/i.test(
-          el.localName
-        )
-      ) {
-        continue;
-      }
-      const style = window.getComputedStyle(el).backgroundColor;
-      const color = readColor(style);
-      if (color && color.alpha >= 0.5) {
-        found = style;
-        break;
-      }
-    }
-    if (found) {
-      counts.set(found, (counts.get(found) ?? 0) + 1);
-    }
-  }
-  let best = null;
-  for (const [color, count] of counts) {
-    if (!best || count > counts.get(best)) {
-      best = color;
-    }
-  }
-  if (best) {
-    return best;
-  }
-  for (const el of [document.documentElement, document.body]) {
-    const style = el && window.getComputedStyle(el).backgroundColor;
-    const color = style && readColor(style);
-    if (color && color.alpha >= 0.5) {
-      return style;
-    }
-  }
-  return null;
-}
 
 const selectorProbes = new WeakMap();
 
@@ -535,54 +424,8 @@ export class SvalPageRulesChild extends JSWindowActorChild {
   receiveMessage(message) {
     if (message.name == "SvalPageRules:Style") {
       this.#setStyle(message.data);
-    } else if (message.name == "SvalPageRules:Canvas") {
-      const window = this.contentWindow;
-      return window
-        ? {
-            color: edgeColor(window),
-            light: drawsLight(window),
-          }
-        : null;
-    } else if (message.name == "SvalPageRules:Repainted") {
-      return this.#repainted(message.data?.wait ?? 0);
     }
     return undefined;
-  }
-
-  /**
-   * Settles once the page has painted at a new size: the paint after its
-   * next resize, or after `wait` ms if it is not resized. `MozAfterPaint`
-   * reaches the window's chrome listeners once the paint has gone to the
-   * compositor.
-   *
-   * @param {number} wait
-   * @returns {Promise<boolean>} Whether it painted at a new size.
-   */
-  #repainted(wait) {
-    const window = this.contentWindow;
-    if (!window) {
-      return Promise.resolve(false);
-    }
-    return new Promise(resolve => {
-      let resized = false;
-      const finish = painted => {
-        window.removeEventListener("resize", onResize);
-        window.removeEventListener("MozAfterPaint", onPaint);
-        window.clearTimeout(timer);
-        resolve(painted);
-      };
-      const onResize = () => {
-        resized = true;
-      };
-      const onPaint = () => {
-        if (resized) {
-          finish(true);
-        }
-      };
-      window.addEventListener("resize", onResize);
-      window.addEventListener("MozAfterPaint", onPaint);
-      const timer = window.setTimeout(() => finish(false), wait);
-    });
   }
 
   /**
