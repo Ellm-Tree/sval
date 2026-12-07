@@ -186,30 +186,18 @@ add_task(async function a_site_s_camera_and_notification_prompts() {
   );
 });
 
-add_task(async function the_downloads_panel_and_page_with_a_download() {
+add_task(async function the_downloads_panel_with_a_download() {
   const list = await Downloads.getList(Downloads.PUBLIC);
   const download = await Downloads.createDownload({
     source: `${ROOT}sval_quick_peek_links.html`,
     target: PathUtils.join(PathUtils.tempDir, "sval-icon-audit.html"),
   });
   await list.add(download);
-  registerCleanupFunction(async () => {
-    await list.remove(download);
-    await download.finalize(true);
-  });
+  registerCleanupFunction(() => DownloadsCommon.deleteDownload(download));
   await within(download.start(), 10_000, "the download finishing");
   await openPage(SITE);
   await auditPopup("downloads panel", "downloadsPanel", () =>
     DownloadsPanel.showPanel()
-  );
-  const tab = await openPage("about:downloads");
-  await TestUtils.waitForCondition(
-    () => tab.linkedBrowser.contentDocument?.querySelector("richlistitem"),
-    "about:downloads lists the download"
-  );
-  record(
-    "about:downloads, a download",
-    drawnImages(tab.linkedBrowser.contentDocument)
   );
 });
 
@@ -285,7 +273,6 @@ const PAGES = [
   "about:home",
   "about:newtab",
   "about:addons",
-  "about:downloads",
   "about:support",
   "about:config",
   "about:processes",

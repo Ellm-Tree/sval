@@ -3,6 +3,9 @@ title: See downloads from every Workspace
 description: Switch the Downloads list from the Workspace you're in to every Workspace, and remove downloads from the list.
 ---
 
+import Since from "../../../../../components/docs/Since.astro";
+import Until from "../../../../../components/docs/Until.astro";
+
 The Downloads list shows the files you downloaded in the Workspace you're
 in. You can switch the list to show downloads from every Workspace.
 
@@ -21,7 +24,19 @@ Each download now shows the Workspace it came from.
 - To remove every finished download the list shows, select **Clear list**
   at the bottom.
 
+<Until v="0.1.0-rc.13">
+
 Removing a download from the list leaves the file on your computer.
+
+</Until>
+
+<Since v="0.1.0-rc.13">
+
+Removing a download from the list leaves the file on your computer. Sval
+forgets the download, so the download doesn't come back when you restart
+Sval.
+
+</Since>
 
 ## Details
 
@@ -31,6 +46,16 @@ Removing a download from the list leaves the file on your computer.
   chosen, downloads from other Workspaces stay.
 - In a private window, the list shows only the downloads started in that
   window.
+
+<Since v="0.1.0-rc.13">
+
+- Outside a private window, the list keeps your downloads after you
+  restart Sval, until you remove a download.
+- After you restart Sval, a download from a Workspace Sval doesn't know
+  shows only under All Workspaces.
+- To open the list from the menu bar, choose **Tools** › **Downloads**.
+
+</Since>
 
 ## Related pages
 

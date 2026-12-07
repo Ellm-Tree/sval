@@ -566,3 +566,8 @@ own-menu-bar.delete
 webauthn-unreachable-passkeys.patch
 reader-leave-while-loading.patch
 split-view-link-pane.patch
+downloads-from-history.patch
+downloads-history-addresses.patch
+remove-about-downloads.patch
+remove-about-downloads.delete
+history-without-downloads.patch

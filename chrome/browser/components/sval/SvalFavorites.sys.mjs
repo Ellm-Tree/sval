@@ -535,25 +535,18 @@ export const SvalFavorites = {
 
   /**
    * Every way Firefox has into its Library window goes through
-   * `PlacesCommandHook.showPlacesOrganizer`: the downloads panel's "Show all
-   * downloads", history's "Show All History", and the bookmark commands. Sval
-   * has no Library, so each goes where Sval keeps that thing:
-   * history to the History sidebar, downloads to `about:downloads`, and
-   * bookmarks to the panel's Favorites menu.
+   * `PlacesCommandHook.showPlacesOrganizer`: history's "Show All History"
+   * and the bookmark commands. Sval has no Library, so each goes where Sval
+   * keeps that thing: history to the History sidebar, and bookmarks to the
+   * panel's Favorites menu.
    *
    * @param {Window} win A browser window.
    */
   _replaceLibrary(win) {
     win.PlacesCommandHook.showPlacesOrganizer = item => {
-      switch (item) {
-        case "History":
-          win.SidebarController.show("viewHistorySidebar");
-          return;
-        case "Downloads":
-          win.openTrustedLinkIn("about:downloads", "tab", {
-            inBackground: false,
-          });
-          return;
+      if (item === "History") {
+        win.SidebarController.show("viewHistorySidebar");
+        return;
       }
       // A window without the panel (a popup) has no Favorites to show.
       if (win.SvalPanel?.built) {

@@ -19,7 +19,10 @@ import { SvalLog } from "moz-src:///browser/components/sval/SvalLog.sys.mjs";
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
+  DownloadHistory: "resource://gre/modules/DownloadHistory.sys.mjs",
   DownloadUtils: "resource://gre/modules/DownloadUtils.sys.mjs",
+  FROM_PROPERTY:
+    "moz-src:///browser/components/sval/SvalDownloadWorkspaces.sys.mjs",
   Downloads: "resource://gre/modules/Downloads.sys.mjs",
   PlacesUtils: "resource://gre/modules/PlacesUtils.sys.mjs",
   SvalAgents: "moz-src:///browser/components/sval/SvalAgents.sys.mjs",
@@ -152,13 +155,27 @@ async function countVisits(site) {
  * @param {string} site
  * @returns {boolean} Whether Forget removes the download: one of the site's
  *   that `DownloadList.removeFinished` takes, which leaves one in progress.
+ *   A download is each site's it came from (`FROM_PROPERTY`), and its own
+ *   address's.
  */
 function forgets(download, site) {
+  const origins = download._unknownProperties?.[lazy.FROM_PROPERTY] ?? [];
   return (
     download.stopped &&
     (!download.hasPartialData || !!download.error) &&
-    lazy.siteOf(download.source.url) === site
+    [download.source.url, ...origins].some(url => lazy.siteOf(url) === site)
   );
+}
+
+/**
+ * @param {string} site
+ * @returns {Promise<object[]>} The site's downloads Forget removes outside
+ *   private windows: this session's, and the records history keeps of
+ *   earlier ones (`DownloadHistory.getList`).
+ */
+async function siteDownloads(site) {
+  const list = await lazy.DownloadHistory.getList();
+  return (await list.getAll()).filter(download => forgets(download, site));
 }
 
 /**
@@ -167,21 +184,26 @@ function forgets(download, site) {
  *   private windows.
  */
 async function countDownloads(site) {
-  const list = await lazy.Downloads.getList(lazy.Downloads.PUBLIC);
-  return (await list.getAll()).filter(download => forgets(download, site))
-    .length;
+  return (await siteDownloads(site)).length;
 }
 
 /**
- * Removes the site's downloads as `DownloadList.removeFinished` does, and
- * settles once they are gone. `DownloadsCleaner.deleteBySite` starts that
- * removal without waiting for it, so the clear's callback comes before the
- * list has changed. `DownloadList.remove` ignores a download already gone.
+ * Removes the site's downloads as `DownloadList.removeFinished` does, with
+ * their records in history, and settles once they are gone.
+ * `DownloadsCleaner.deleteBySite` starts that removal without waiting for
+ * it, so the clear's callback comes before the list has changed.
+ * `DownloadList.remove` ignores a download already gone.
  *
  * @param {string} site
  * @returns {Promise<void>}
  */
 async function removeDownloads(site) {
+  const records = (await siteDownloads(site)).map(
+    lazy.DownloadHistory.historyUrlOf
+  );
+  if (records.length) {
+    await lazy.PlacesUtils.history.remove([...new Set(records)]);
+  }
   const list = await lazy.Downloads.getList(lazy.Downloads.ALL);
   for (const download of (await list.getAll()).filter(d => forgets(d, site))) {
     await list.remove(download);

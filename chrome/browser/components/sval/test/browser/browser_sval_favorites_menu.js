@@ -1193,12 +1193,9 @@ add_task(async function a_middle_click_opens_a_favorite_in_a_tab() {
 });
 
 add_task(async function nothing_opens_the_library() {
-  const before = gBrowser.tabs.length;
   const reach = [
     () => PlacesCommandHook.showPlacesOrganizer("AllBookmarks"),
     () => PlacesCommandHook.showPlacesOrganizer("History"),
-    () => PlacesCommandHook.showPlacesOrganizer("Downloads"),
-    () => BrowserCommands.downloadsUI(),
     () => document.getElementById("Browser:ShowAllHistory")?.doCommand(),
     () => document.getElementById("Browser:ShowAllBookmarks")?.doCommand(),
   ];
@@ -1206,24 +1203,17 @@ add_task(async function nothing_opens_the_library() {
     go();
   }
   // The Library opens synchronously from `openDialog`, so by the time the
-  // tab and the sidebar these lead to are there, it would be too.
+  // sidebar these lead to is there, it would be too.
   await TestUtils.waitForCondition(
-    () =>
-      gBrowser.tabs.some(
-        t => t.linkedBrowser.currentURI.spec === "about:downloads"
-      ),
-    "downloads open in a tab"
+    () => SidebarController.currentID === "viewHistorySidebar",
+    "history opens in the sidebar"
   );
   Assert.ok(
     !Services.wm.getMostRecentWindow("Places:Organizer"),
     "no Library window"
   );
-  Assert.equal(SidebarController.currentID, "viewHistorySidebar");
   SidebarController.hide();
   await closeMenus();
-  while (gBrowser.tabs.length > before) {
-    BrowserTestUtils.removeTab(gBrowser.tabs.at(-1));
-  }
 });
 
 add_task(async function the_library_shortcut_opens_favorites() {

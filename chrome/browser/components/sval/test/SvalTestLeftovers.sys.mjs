@@ -2,8 +2,8 @@
  * Copyright 2026 Ellm Tree, Inc. */
 
 /**
- * Removes, after every browser-chrome file, each workspace the file left
- * behind. The harness calls {@link SvalTestLeftovers.runStarts} before the
+ * Removes, after every browser-chrome file, each workspace and each
+ * download in history the file left behind. The harness calls {@link SvalTestLeftovers.runStarts} before the
  * first file and {@link SvalTestLeftovers.afterFile} at the end of each
  * (`Tester.nextTest`, `mochitest-files-start-without-leftovers.patch`), so
  * Mozilla's files get it as well as Sval's. A file that opens a window after
@@ -23,10 +23,16 @@
  * new window brings none of its own.
  *
  * What stays is every workspace the document held when the run's first file
- * started, and every workspace a window shows. Sval's own files are also put
+ * started, and every workspace a window shows.
+ *
+ * The Downloads panel lists every download history keeps
+ * (`SvalDownloadsPanel`), so a download an earlier file finished would show
+ * in the next file's panel. Mozilla's tests count the panel's rows on the
+ * premise that it holds the downloads the file made alone. Sval's own files are also put
  * in Known Good state by their head.js (`SvalTestSlate`).
  */
 
+import { PlacesUtils } from "resource://gre/modules/PlacesUtils.sys.mjs";
 import { SvalEngine } from "moz-src:///browser/components/sval/SvalEngine.sys.mjs";
 import { SvalWindowWorkspace } from "moz-src:///browser/components/sval/SvalWindowWorkspace.sys.mjs";
 import { workspaceIds } from "moz-src:///browser/components/sval/SvalTree.sys.mjs";
@@ -58,7 +64,8 @@ export const SvalTestLeftovers = {
   },
 
   /**
-   * Removes the workspaces the file that ended left.
+   * Removes the workspaces and the downloads in history the file that ended
+   * left.
    *
    * @param {DOMWindow} win The harness's browser window.
    * @returns {Promise<Error|null>} What kept the next file from starting
@@ -69,6 +76,9 @@ export const SvalTestLeftovers = {
     startFailure = null;
     try {
       await this.beforeFile(win);
+      await PlacesUtils.history.removeVisitsByFilter({
+        transition: PlacesUtils.history.TRANSITIONS.DOWNLOAD,
+      });
     } catch (ex) {
       return ex;
     }

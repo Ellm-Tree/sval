@@ -14,8 +14,8 @@ which every private window reaches, the first one under permanent
 private browsing included; nothing earlier sees them all. Tabs never
 move into or out of a private window: the swap refuses it, and the moves
 to a new window do nothing. Each private window lists only the tabs
-closed in it, and only its own downloads, in the panel, the toolbar
-button and about:downloads. A private window's site zoom is held on the
+closed in it, and only its own downloads, in the panel and the toolbar
+button. A private window's site zoom is held on the
 window (SvalPrivateZoom), and no favicon a private page shows is written
 to the profile. No chrome API reaches these: each is decided inside the
 function patched, before any event fires.
@@ -137,45 +137,6 @@ index bc0f50e87c..0290cf68a4 100644
          if (this._svalFilter(download)) {
            DownloadsViewPrototype.onDownloadAdded.call(this, download);
            this._itemCount++;
-diff --git a/browser/components/downloads/content/allDownloadsView.js b/browser/components/downloads/content/allDownloadsView.js
-index 786d0089bc..dd4e666334 100644
---- a/browser/components/downloads/content/allDownloadsView.js
-+++ b/browser/components/downloads/content/allDownloadsView.js
-@@ -11,6 +11,8 @@ var { XPCOMUtils } = ChromeUtils.importESModule(
- );
- 
- ChromeUtils.defineESModuleGetters(this, {
-+  SvalDownloadWorkspaces:
-+    "moz-src:///browser/components/sval/SvalDownloadWorkspaces.sys.mjs",
-   BrowserWindowTracker: "resource:///modules/BrowserWindowTracker.sys.mjs",
-   Downloads: "resource://gre/modules/Downloads.sys.mjs",
-   DownloadsCommon:
-@@ -518,6 +520,10 @@ DownloadsPlacesView.prototype = {
-   },
- 
-   onDownloadAdded(download, { insertBefore } = {}) {
-+    // Sval: a private window lists the downloads started in it alone.
-+    if (!SvalDownloadWorkspaces.listedInPage(window, download)) {
-+      return;
-+    }
-     let shell = new HistoryDownloadElementShell(download);
-     this._viewItemsForDownloads.set(download, shell);
- 
-@@ -543,10 +549,13 @@ DownloadsPlacesView.prototype = {
-   },
- 
-   onDownloadChanged(download) {
--    this._viewItemsForDownloads.get(download).onChanged();
-+    this._viewItemsForDownloads.get(download)?.onChanged();
-   },
- 
-   onDownloadRemoved(download) {
-+    if (!this._viewItemsForDownloads.has(download)) {
-+      return;
-+    }
-     let element = this._viewItemsForDownloads.get(download).element;
- 
-     // If the element was selected exclusively, select its next
 diff --git a/browser/components/sessionstore/SessionStore.sys.mjs b/browser/components/sessionstore/SessionStore.sys.mjs
 index a69619ad5c..6253d6590a 100644
 --- a/browser/components/sessionstore/SessionStore.sys.mjs

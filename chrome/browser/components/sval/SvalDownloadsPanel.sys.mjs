@@ -5,10 +5,17 @@
  * The Downloads panel's workspace views (`SvalDownloadWorkspaces`): the
  * switch between "This Workspace" and "All Workspaces" at the top of the
  * list, the rows each view lists, the workspace each row is from under All
- * workspaces, the two empty states, and the controls that take rows off the
- * list: each row's remove button and the footer's Clear list. Firefox's `DownloadsView` keeps
- * every download of the session, newest first, and calls in here to show
- * the ones its window's view lists.
+ * workspaces, the two empty states, and the controls that delete rows: each
+ * row's remove button and the footer's Clear list. Firefox's `DownloadsView`
+ * keeps every download history holds with the session's, newest first, and
+ * calls in here to show the ones its window's view lists. A private
+ * window's list is its session's alone, which history never holds.
+ *
+ * A finished download's one record is its visit in history
+ * (`DownloadHistory`): the session's list keeps a finished download only
+ * until Sval quits (`DownloadIntegration.shouldPersistDownload`). Deleting a
+ * row deletes that record, with the session's copy, so a restart brings
+ * nothing back.
  */
 
 import {
@@ -22,7 +29,9 @@ import { htmlElement } from "moz-src:///browser/components/sval/SvalDom.sys.mjs"
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
   SvalColor: "moz-src:///browser/components/sval/SvalColor.sys.mjs",
+  DownloadHistory: "resource://gre/modules/DownloadHistory.sys.mjs",
   Downloads: "resource://gre/modules/Downloads.sys.mjs",
+  PlacesUtils: "resource://gre/modules/PlacesUtils.sys.mjs",
   PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
 });
 
@@ -94,9 +103,57 @@ function emptyState(win) {
 }
 
 /**
- * The footer's Clear list, which takes the stopped downloads the view lists
- * off the list, by the rule of Firefox's `downloadsCmd_clearList`
- * (`DownloadList.removeFinished`), and leaves other views' downloads alone.
+ * @param {object} download
+ * @returns {boolean} Whether Clear list takes `download`: a stopped one, by
+ *   the rule of `DownloadList.removeFinished`, which keeps one that can
+ *   resume.
+ */
+function clearable(download) {
+  return download.stopped && (!download.hasPartialData || !!download.error);
+}
+
+/**
+ * @param {Window} win
+ * @returns {object[]} The downloads Clear list takes from `win`'s panel.
+ */
+function clearing(win) {
+  return win.DownloadsView._downloads.filter(
+    download => listed(win, download) && clearable(download)
+  );
+}
+
+/**
+ * @param {Window} win
+ * @returns {boolean} Whether `win`'s panel lists a download Clear list takes.
+ */
+export function canClear(win) {
+  return !!clearing(win).length;
+}
+
+/**
+ * Deletes the stopped downloads `win`'s panel lists, and leaves other
+ * views' downloads alone: their records in history first, so history's list
+ * has nothing to show once the session's copies go
+ * (`DownloadHistoryList.onDownloadRemoved`).
+ *
+ * @param {Window} win
+ */
+export async function clear(win) {
+  const downloads = clearing(win);
+  const isPrivate = lazy.PrivateBrowsingUtils.isWindowPrivate(win);
+  if (!isPrivate && downloads.length) {
+    await lazy.PlacesUtils.history.remove([
+      ...new Set(downloads.map(lazy.DownloadHistory.historyUrlOf)),
+    ]);
+  }
+  const list = await lazy.Downloads.getList(
+    isPrivate ? lazy.Downloads.PRIVATE : lazy.Downloads.PUBLIC
+  );
+  list.removeFinished(download => downloads.includes(download));
+}
+
+/**
+ * The footer's Clear list.
  *
  * @param {Window} win
  * @returns {Element}
@@ -109,15 +166,22 @@ function clearButton(win) {
   button.setAttribute("label", "Clear list");
   button.setAttribute("flex", "1");
   button.setAttribute("pack", "start");
-  button.addEventListener("command", async () => {
-    const list = await lazy.Downloads.getList(
-      lazy.PrivateBrowsingUtils.isWindowPrivate(win)
-        ? lazy.Downloads.PRIVATE
-        : lazy.Downloads.PUBLIC
-    );
-    list.removeFinished(download => listed(win, download));
-  });
+  button.addEventListener("command", () => clear(win));
   return button;
+}
+
+/**
+ * Focuses the footer: Clear list while it shows, or else the view switch.
+ *
+ * @param {Window} win
+ * @param {object} [options] `focus()`'s options.
+ */
+export function focusFooter(win, options) {
+  const doc = win.document;
+  const button = doc.getElementById("sval-downloads-clear");
+  (button.hidden ? doc.getElementById("sval-downloads-views") : button)?.focus(
+    options
+  );
 }
 
 /**
@@ -142,7 +206,7 @@ export function mount(win) {
     list.before(viewSwitch(win));
   }
   list.after(emptyState(win));
-  doc.getElementById("downloadsHistory").after(clearButton(win));
+  doc.getElementById("downloadsFooterButtons").append(clearButton(win));
   draw(win, 0, 0);
 }
 
@@ -173,7 +237,9 @@ function draw(win, shown, total) {
   if (!empty) {
     return;
   }
+  // The footer holds Clear list alone, under its divider, and goes with it.
   doc.getElementById("sval-downloads-clear").hidden = !shown;
+  doc.getElementById("downloadsFooter").hidden = !shown;
   const isPrivate = lazy.PrivateBrowsingUtils.isWindowPrivate(win);
   const elsewhere = !isPrivate && !shown && total > 0 && !all;
   empty.hidden = shown > 0;
@@ -193,16 +259,14 @@ function draw(win, shown, total) {
 }
 
 /**
- * Shows in `view` (`DownloadsView`) the newest of its downloads `win`'s
- * panel lists, up to its limit, in order, and updates its count.
+ * Shows in `view` (`DownloadsView`) every one of its downloads `win`'s
+ * panel lists, in order, and updates its count.
  *
  * @param {Window} win
  * @param {object} view
  */
 export function relist(win, view) {
-  const shown = view._downloads
-    .filter(download => listed(win, download))
-    .slice(0, view.kItemCountLimit);
+  const shown = view._downloads.filter(download => listed(win, download));
   for (const download of [...view._visibleViewItems.keys()]) {
     if (!shown.includes(download)) {
       view._removeViewItem(download);
@@ -323,4 +387,12 @@ export function decorate(win, item) {
   row.setAttribute("aria-description", description);
 }
 
-export const SvalDownloadsPanel = { mount, listedCount, relist, decorate };
+export const SvalDownloadsPanel = {
+  mount,
+  listedCount,
+  relist,
+  decorate,
+  canClear,
+  clear,
+  focusFooter,
+};

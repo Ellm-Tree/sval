@@ -11,8 +11,10 @@
  * The workspace id is kept on the download itself, in the properties the
  * Downloads API carries through a restart for it (`_unknownProperties`,
  * serialized by `serializeUnknownProperties` in DownloadCore.sys.mjs), so a
- * paused download comes back to its workspace. A download whose workspace
- * was deleted keeps the id, and reads as from a deleted workspace.
+ * paused download comes back to its workspace. History keeps the same
+ * properties with a finished download (`DownloadHistory.updateMetaData`),
+ * and its record there (`HistoryDownload`) carries them. A download whose
+ * workspace was deleted keeps the id, and reads as from a deleted workspace.
  */
 
 import {
@@ -39,6 +41,15 @@ ChromeUtils.defineESModuleGetters(lazy, {
 
 /** The download property the workspace id is kept in. */
 export const WORKSPACE_PROPERTY = "svalWorkspace";
+
+/**
+ * The download property the origins of the sites a download came from are
+ * kept in ({@link originsOf}). A download whose address names no site, such
+ * as a blob: or data: one, is kept in history under its file's address
+ * (`DownloadHistory.historyUrlOf`), which names no site either, so Forget
+ * About This Site finds the download by these.
+ */
+export const FROM_PROPERTY = "svalFrom";
 
 /**
  * What a download a tab started is recorded as when that tab cannot be
@@ -83,11 +94,12 @@ export function workspaceOfDownload(download) {
 }
 
 /**
- * The top browsing context whose page started a download, its browser and
- * its window, each null when no live context has the download's id.
+ * The browsing context whose page started a download, its top context, the
+ * top's browser and its window, each null when no live context has the
+ * download's id.
  *
  * @param {object} download
- * @returns {{top: BrowsingContext|null, browser: Element|null, win: Window|null}}
+ * @returns {{frame: BrowsingContext|null, top: BrowsingContext|null, browser: Element|null, win: Window|null}}
  */
 function startingPlace(download) {
   const contextId = download.source?.browsingContextId;
@@ -98,14 +110,16 @@ function startingPlace(download) {
     allowFromInactiveWorkspace: true,
   });
   try {
-    const top = contextId ? any?.BrowsingContext.get(contextId)?.top : null;
+    const frame = contextId ? any?.BrowsingContext.get(contextId) : null;
+    const top = frame?.top ?? null;
     return {
+      frame: frame ?? null,
       top,
       browser: top?.embedderElement ?? null,
       win: top?.topChromeWindow ?? null,
     };
   } catch {
-    return { top: null, browser: null, win: null };
+    return { frame: null, top: null, browser: null, win: null };
   }
 }
 
@@ -264,14 +278,75 @@ function followSessions() {
 }
 
 /**
+ * @param {string|null|undefined} url
+ * @returns {string|null} The origin of `url`, when it is a web address.
+ */
+function webOrigin(url) {
+  const parsed = URL.parse(url ?? "");
+  return parsed && /^https?:$/.test(parsed.protocol) ? parsed.origin : null;
+}
+
+/**
+ * @param {BrowsingContext|null} context
+ * @returns {string|null} The web origin of the page `context` shows.
+ */
+function pageOrigin(context) {
+  const principal = context?.currentWindowGlobal?.documentPrincipal;
+  return principal?.isContentPrincipal
+    ? webOrigin(principal.originNoSuffix)
+    : null;
+}
+
+/**
+ * The origins of every site a download came from, kept with the download
+ * in {@link FROM_PROPERTY} once known, so Forget About This Site finds it
+ * by any of them: its own web address and the one it was saved from
+ * (`originalUrl`, as PDF.js's Save sets), the origin a blob: address
+ * carries, the page of the frame that started it, the page of that frame's
+ * tab, and the page its referrer names. A frame of opaque origin names no
+ * site, and its tab's page does. A download no page started, such as an
+ * extension's, is from no site.
+ *
+ * @param {object} download
+ * @returns {string[]|undefined} The origins, none for no site, or undefined
+ *   when a page started the download and no site of it can be found.
+ */
+export function originsOf(download) {
+  const kept = download._unknownProperties?.[FROM_PROPERTY];
+  if (Array.isArray(kept)) {
+    return kept;
+  }
+  const source = download.source ?? {};
+  const { frame, top } = startingPlace(download);
+  const origins = [
+    webOrigin(source.url),
+    webOrigin(source.originalUrl),
+    source.url?.startsWith("blob:")
+      ? webOrigin(URL.parse(source.url)?.origin)
+      : null,
+    pageOrigin(frame),
+    pageOrigin(top),
+    webOrigin(source.referrerInfo?.originalReferrer?.spec),
+  ].filter(Boolean);
+  if (!origins.length && (source.browsingContextId || source.referrerInfo)) {
+    return undefined;
+  }
+  download._unknownProperties ??= {};
+  download._unknownProperties[FROM_PROPERTY] = [...new Set(origins)];
+  return download._unknownProperties[FROM_PROPERTY];
+}
+
+/**
  * Records the workspace a download was started in, once, as it joins the
- * list, and the Peek it was started in, if any. A download restored from a
+ * list, the sites it came from ({@link originsOf}), and the
+ * Peek it was started in, if any. A download restored from a
  * past session keeps the workspace it has. A private download's session is
  * recorded with it.
  *
  * @param {object} download
  */
 export function record(download) {
+  originsOf(download);
   if (workspaceOfDownload(download) !== null) {
     return;
   }
@@ -297,7 +372,10 @@ export function record(download) {
  * @param {Window} win A browser window.
  * @param {object} download
  * @returns {boolean} Whether `download` is of the workspace `win` shows. One
- *   from before Sval kept workspaces is every workspace's. A private window's
+ *   of this session's that started in no workspace is every workspace's. A
+ *   record from history (`HistoryDownload`, which has a `placesNode`) that
+ *   carries no workspace is listed under All Workspaces alone, since its
+ *   download may come from an isolated workspace. A private window's
  *   workspace is its own session's (`SvalPrivateJars`), so it has only the
  *   downloads started in it, and a Peek, in no workspace, has only its own.
  */
@@ -306,10 +384,12 @@ export function inShownWorkspace(win, download) {
     return peekOf(download) === win;
   }
   const id = workspaceOfDownload(download);
-  if (lazy.PrivateBrowsingUtils.isWindowPrivate(win)) {
-    return id !== null && id === lazy.SvalWindowWorkspace.of(win).id;
+  if (id === null) {
+    return (
+      !lazy.PrivateBrowsingUtils.isWindowPrivate(win) && !download.placesNode
+    );
   }
-  return id === null || id === lazy.SvalWindowWorkspace.of(win).id;
+  return id === lazy.SvalWindowWorkspace.of(win).id;
 }
 
 /**
@@ -321,21 +401,6 @@ export function inShownWorkspace(win, download) {
 export function listed(win, download) {
   return (
     (listingAll.has(win) && !lazy.PrivateBrowsingUtils.isWindowPrivate(win)) ||
-    inShownWorkspace(win, download)
-  );
-}
-
-/**
- * @param {Window} page The window of a downloads list in a page or a window
- *   of its own, `about:downloads` or the Library.
- * @param {object} download
- * @returns {boolean} Whether that list shows `download`: every one, except in
- *   a private window, which lists its own alone.
- */
-export function listedInPage(page, download) {
-  const win = page.browsingContext?.topChromeWindow ?? page;
-  return (
-    !lazy.PrivateBrowsingUtils.isWindowPrivate(win) ||
     inShownWorkspace(win, download)
   );
 }
@@ -385,8 +450,6 @@ export function workspaceShown(win) {
  * @returns {object}
  */
 export function indicatorDataFor(win, make) {
-  // A page such as `about:downloads` asks for the data of its tab's window.
-  win = win.browsingContext?.topChromeWindow ?? win;
   let data = indicatorData.get(win);
   if (!data) {
     data = make(download => inShownWorkspace(win, download));
@@ -482,12 +545,13 @@ export function labelOf(win, download) {
 
 export const SvalDownloadWorkspaces = {
   WORKSPACE_PROPERTY,
+  FROM_PROPERTY,
   UNKNOWN_WORKSPACE,
+  originsOf,
   workspaceOfDownload,
   record,
   inShownWorkspace,
   listed,
-  listedInPage,
   listsAll,
   listAll,
   workspaceShown,

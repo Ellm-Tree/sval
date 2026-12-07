@@ -16,6 +16,7 @@ ChromeUtils.defineESModuleGetters(this, {
   AppMenuNotifications: "resource://gre/modules/AppMenuNotifications.sys.mjs",
   CustomizableUI:
     "moz-src:///browser/components/customizableui/CustomizableUI.sys.mjs",
+  DownloadHistory: "resource://gre/modules/DownloadHistory.sys.mjs",
   EXTENSION_BUTTON_MENU_ID:
     "moz-src:///browser/components/sval/SvalExtensionButtonMenu.sys.mjs",
   ExtensionCommon: "resource://gre/modules/ExtensionCommon.sys.mjs",
@@ -648,6 +649,55 @@ add_task(async function an_extension_buttons_menu_stays_inside() {
       keyOn(button(), "KEY_F10", "the extension's button", { shiftKey: true }),
     "an extension button's menu from the keyboard"
   );
+});
+
+/**
+ * The Downloads panel lists every download history keeps, more than fit in
+ * a small window, and its list scrolls to the last of them.
+ */
+add_task(async function a_long_downloads_list_scrolls_inside() {
+  const win = await smallWindow();
+  const workspace = SvalWindowWorkspace.of(win).id;
+  const forget = () =>
+    PlacesUtils.history.removeVisitsByFilter({
+      transition: PlacesUtils.history.TRANSITIONS.DOWNLOAD,
+    });
+  await forget();
+  atTaskEnd(forget);
+  const dir = await makeTempDir("sval-downloads");
+  const count = 30;
+  for (let i = 0; i < count; i++) {
+    const download = await Downloads.createDownload({
+      source: `${ROOT}sval_agent_download.sjs?name=file-${i}.txt`,
+      target: PathUtils.join(dir, `file-${i}.txt`),
+      succeeded: true,
+    });
+    download.startTime = new Date(Date.now() - (count - i) * 1000);
+    download._unknownProperties = { svalWorkspace: workspace };
+    await DownloadHistory.addDownloadToHistory(download);
+    await DownloadHistory.updateMetaData(download);
+  }
+  const panel = win.document.getElementById("downloadsPanel");
+  const list = win.document.getElementById("downloadsListBox");
+  const shown = BrowserTestUtils.waitForPopupEvent(panel, "shown");
+  win.DownloadsPanel.showPanel();
+  await within(shown, 10_000, "the downloads panel opening");
+  await TestUtils.waitForCondition(
+    () => list.itemCount === count,
+    "the panel lists every download"
+  );
+  await checkInside(panel, "a long downloads list");
+  Assert.greater(list.scrollHeight, list.clientHeight, "the list scrolls");
+  const last = list.getItemAtIndex(count - 1);
+  list.ensureElementIsVisible(last);
+  await TestUtils.waitForCondition(() => {
+    const box = list.getBoundingClientRect();
+    const row = last.getBoundingClientRect();
+    return row.bottom <= box.bottom + SLACK && row.top >= box.top - SLACK;
+  }, "the last download scrolls into view");
+  const hidden = BrowserTestUtils.waitForPopupEvent(panel, "hidden");
+  win.DownloadsPanel.hidePanel();
+  await within(hidden, 10_000, "the downloads panel closing");
 });
 
 add_task(async function firefoxs_panels_stay_inside() {

@@ -224,6 +224,36 @@ add_task(async function a_visit_to_a_file_stays_on_its_device() {
   Assert.ok(!b.history.visits.some(v => v.url.startsWith("file:")));
 });
 
+add_task(async function a_download_stays_on_its_device() {
+  const { make } = devices();
+  const at = NOW - 2000;
+  const a = await make({
+    history: new FakeHistory([
+      {
+        url: "https://seeded.example/file.zip",
+        visitedAt: at,
+        transition: DOWNLOAD,
+      },
+    ]),
+  });
+  const b = await make();
+  await a.sync.start();
+  await b.sync.start();
+
+  a.history.visit("https://e.example/", at + 1);
+  await a.settle();
+  await exchange(1, a, b);
+
+  const rows = await a.engine.visits(weekOf(at));
+  Assert.deepEqual(
+    rows.map(row => row.url),
+    ["https://e.example/"],
+    "the seeded download's visit is not written"
+  );
+  Assert.ok(b.history.has("https://e.example/", at + 1));
+  Assert.ok(!b.history.visits.some(v => v.url.includes("seeded.example")));
+});
+
 add_task(async function a_visits_workspace_reaches_the_other_device() {
   const { make } = devices();
   const a = await make();

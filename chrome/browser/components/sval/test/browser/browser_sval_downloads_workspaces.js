@@ -5,6 +5,7 @@
 
 /* import-globals-from ../../sval-panel.js */
 /* import-globals-from head.js */
+/* import-globals-from sval_downloads_helpers.js */
 
 /**
  * Downloads belong to the workspace whose tab started them: the panel lists
@@ -15,162 +16,14 @@
  * whose workspace it is meant to be.
  */
 
-const SvalDownloadWorkspaces = ChromeUtils.importESModule(
-  "moz-src:///browser/components/sval/SvalDownloadWorkspaces.sys.mjs"
+Services.scriptloader.loadSubScript(
+  getRootDirectory(gTestPath) + "sval_downloads_helpers.js",
+  this
 );
-
-const DOWNLOAD_URL = ROOT + "sval_agent_download.sjs";
 
 add_setup(async function () {
   await within(SvalPanel.started, 10_000, "the panel's startup");
 });
-
-/**
- * Saves the task's downloads in a folder of its own, and takes every
- * download the task made off the list when it ends.
- */
-async function downloadsGoToATempFolder() {
-  const dir = await makeTempDir("sval-downloads");
-  await SpecialPowers.pushPrefEnv({
-    set: [
-      ["browser.download.dir", dir],
-      ["browser.download.folderList", 2],
-    ],
-  });
-  const list = await Downloads.getList(Downloads.ALL);
-  atTaskEnd(async () => {
-    for (const download of await list.getAll()) {
-      await download.finalize(true).catch(() => {});
-      await list.remove(download);
-    }
-    // The folder stays for scripts/test.sh to remove with the run's
-    // temporary directory: on Windows another process, such as a virus
-    // scanner, can still hold a file just downloaded, and the folder then
-    // cannot be removed.
-    await SpecialPowers.popPrefEnv();
-  });
-}
-
-/**
- * A second window, which opens on a workspace of its own, as a user's does;
- * the workspace is named `name` and deleted when the task ends.
- *
- * @param {string} name
- * @returns {Promise<{win: Window, workspace: string}>}
- */
-async function secondWindow(name) {
-  const win = await within(
-    BrowserTestUtils.openNewBrowserWindow(),
-    20_000,
-    "a new window's opening"
-  );
-  await within(win.SvalPanel.started, 20_000, "its panel starting");
-  const workspace = SvalWindowWorkspace.of(win).id;
-  Assert.notEqual(workspace, SvalWindowWorkspace.of(window).id);
-  await SvalPanel.engine.mutate({
-    kind: "rename",
-    id: workspace,
-    name,
-    now: Date.now(),
-  });
-  atTaskEnd(async () => {
-    if (SvalPanel.nodes[workspace]) {
-      await removeWorkspace(workspace);
-    }
-  });
-  await SvalPanel.refresh();
-  await win.SvalPanel.refresh();
-  return { win, workspace };
-}
-
-/**
- * A page in a new tab of `win` downloads `name`, and the download finishes.
- *
- * @param {Window} win
- * @param {string} name
- * @returns {Promise<object>} The download.
- */
-async function pageDownloads(win, name) {
-  const tab = await within(
-    BrowserTestUtils.openNewForegroundTab(win.gBrowser, PAGE),
-    10_000,
-    "the page loading"
-  );
-  const list = await Downloads.getList(Downloads.ALL);
-  const found = () =>
-    list
-      .getAll()
-      .then(all =>
-        all.find(d => PathUtils.filename(d.target.path ?? "") === name)
-      );
-  await SpecialPowers.spawn(
-    tab.linkedBrowser,
-    [`${DOWNLOAD_URL}?name=${name}`],
-    url => {
-      content.eval(`location.href = ${JSON.stringify(url)};`);
-    }
-  );
-  let download;
-  await TestUtils.waitForCondition(
-    async () => (download = await found())?.succeeded,
-    `${name} is downloaded`
-  );
-  return download;
-}
-
-/**
- * Opens `win`'s Downloads panel if it is not open already, and closes it
- * when the task ends.
- *
- * @param {Window} [win]
- */
-async function openDownloads(win = window) {
-  const panel = win.document.getElementById("downloadsPanel");
-  atTaskEnd(async () => {
-    if (!win.closed) {
-      // A window keeps its view while it shows the same workspace.
-      win.document
-        .querySelector('#sval-downloads-views > [value="false"]')
-        ?.click();
-    }
-    if (!win.closed && panel.state !== "closed") {
-      const hidden = BrowserTestUtils.waitForPopupEvent(panel, "hidden");
-      win.DownloadsPanel.hidePanel();
-      await within(hidden, 10_000, "the downloads panel closing");
-    }
-  });
-  if (panel.state === "open") {
-    return;
-  }
-  const shown = BrowserTestUtils.waitForPopupEvent(panel, "shown");
-  win.DownloadsPanel.showPanel();
-  await within(shown, 10_000, "the downloads panel opening");
-}
-
-/**
- * @param {Window} [win]
- * @returns {string[]} The file names `win`'s panel lists, top first.
- */
-const listedNames = (win = window) =>
-  [...win.DownloadsView.richListBox.itemChildren].map(row =>
-    row.querySelector(".downloadTarget").getAttribute("value")
-  );
-
-/**
- * @param {string} name
- * @returns {Element} The row listing the file `name`.
- */
-const rowOf = name =>
-  [...DownloadsView.richListBox.itemChildren].find(
-    row => row.querySelector(".downloadTarget").getAttribute("value") === name
-  );
-
-const segment = (all, win = window) =>
-  win.document.querySelector(
-    `#sval-downloads-views > sval-choice-option[value="${all}"]`
-  );
-
-const empty = () => document.getElementById("sval-downloads-empty");
 
 add_task(async function a_download_is_listed_in_its_own_workspace() {
   await downloadsGoToATempFolder();
@@ -273,6 +126,12 @@ add_task(async function with_no_downloads_anywhere_the_panel_says_so() {
     "the empty state is the one for no downloads anywhere"
   );
   Assert.ok(empty().querySelector(".sval-downloads-empty-show").hidden);
+  Assert.ok(
+    BrowserTestUtils.isHidden(
+      document.querySelector("#downloadsFooterButtons > toolbarseparator")
+    ),
+    "and no footer divider with no Clear list under it"
+  );
 });
 
 add_task(async function a_deleted_workspaces_download_says_so() {
@@ -466,9 +325,6 @@ add_task(async function a_switch_lists_the_new_workspaces_downloads() {
   Assert.deepEqual(listedNames(), ["there.txt"], "of the workspace now shown");
 });
 
-const clearButton = (win = window) =>
-  win.document.getElementById("sval-downloads-clear");
-
 add_task(async function a_rows_remove_button_takes_it_off_the_list() {
   await downloadsGoToATempFolder();
   await pageDownloads(window, "first.txt");
@@ -507,6 +363,12 @@ add_task(async function clear_list_clears_only_the_listed_downloads() {
     "the panel lists this workspace's download"
   );
   Assert.ok(BrowserTestUtils.isVisible(clearButton()), "Clear list shows");
+  Assert.ok(
+    BrowserTestUtils.isVisible(
+      document.querySelector("#downloadsFooterButtons > toolbarseparator")
+    ),
+    "under the footer's divider"
+  );
 
   clearButton().doCommand();
   await TestUtils.waitForCondition(
@@ -514,6 +376,12 @@ add_task(async function clear_list_clears_only_the_listed_downloads() {
     "this workspace's list is empty"
   );
   Assert.ok(BrowserTestUtils.isHidden(clearButton()), "Clear list hides");
+  Assert.ok(
+    BrowserTestUtils.isHidden(
+      document.querySelector("#downloadsFooterButtons > toolbarseparator")
+    ),
+    "with its divider"
+  );
   Assert.ok(empty().hasAttribute("elsewhere"), "the other's is kept");
 
   segment(true).click();

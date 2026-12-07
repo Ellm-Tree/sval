@@ -375,6 +375,17 @@ add_task(async function move_lists_the_workspaces_then_moves_the_tab() {
 });
 
 /**
+ * @param {string} id
+ * @returns {boolean} Whether the row of command `id` is selected. A choice
+ *   carries its command's id too, and the choice selected when Back leaves
+ *   the choices stays selected until the first list's rows arrive.
+ */
+function onCommandRow(id) {
+  const row = SvalLauncherTestUtils.selectedRow(window);
+  return row?.commandId === id && !row.choiceId;
+}
+
+/**
  * Back, the chip's button, Backspace in the empty field or Escape, goes to
  * the first list with the query and the command's row as they were. Escape
  * at the first list closes the address bar.
@@ -392,7 +403,7 @@ add_task(async function back_and_escape_from_the_choices() {
     () =>
       !document.getElementById("sval-launcher-chip") &&
       gURLBar.value === "move" &&
-      SvalLauncherTestUtils.selectedRow(window)?.commandId === "move-tab",
+      onCommandRow("move-tab"),
     "Backspace goes back, to the command's row"
   );
   const selected = await SvalLauncherTestUtils.row(
@@ -422,7 +433,7 @@ add_task(async function back_and_escape_from_the_choices() {
   await TestUtils.waitForCondition(
     () =>
       !document.getElementById("sval-launcher-chip") &&
-      SvalLauncherTestUtils.selectedRow(window)?.commandId === "move-tab",
+      onCommandRow("move-tab"),
     "the chip's Back goes back"
   );
 
@@ -436,7 +447,7 @@ add_task(async function back_and_escape_from_the_choices() {
     () =>
       SvalLauncherTestUtils.isOpen(window) &&
       !document.getElementById("sval-launcher-chip") &&
-      SvalLauncherTestUtils.selectedRow(window)?.commandId === "move-tab",
+      onCommandRow("move-tab"),
     "Escape steps back to the first list"
   );
   await gURLBar.lastQueryContextPromise;
@@ -801,9 +812,11 @@ add_task(async function firefoxs_quick_action_buttons_never_show() {
     "no row of buttons"
   );
   Assert.ok(!SvalLauncherTestUtils.showsActionButtons(window), "and no button");
-  const opened = BrowserTestUtils.waitForNewTab(gBrowser, "about:downloads");
+  const panel = document.getElementById("downloadsPanel");
+  const shown = BrowserTestUtils.waitForPopupEvent(panel, "shown");
   enterOn(commandRow(rows, "downloads"));
-  const tab = await within(opened, 10_000, "Downloads opening");
-  expectOpened(tab);
-  BrowserTestUtils.removeTab(tab);
+  await within(shown, 10_000, "the Downloads panel opening");
+  const hidden = BrowserTestUtils.waitForPopupEvent(panel, "hidden");
+  DownloadsPanel.hidePanel();
+  await within(hidden, 10_000, "the Downloads panel closing");
 });

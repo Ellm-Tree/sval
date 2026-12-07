@@ -1,0 +1,667 @@
+Sval: remove about:downloads and the Library's Downloads view
+
+The Downloads panel lists every download history keeps, so a second list
+of the same records is a second place a download shows after the user
+removed it from the first. about:downloads goes, with its registration,
+and so does the Library's Downloads view, the other user of the list
+view, commands and context menu that page used, with its place in the
+Library's left pane and its search scope.
+
+diff --git a/.prettierignore b/.prettierignore
+index f1fa199d5e..c4a546e9a6 100644
+--- a/.prettierignore
++++ b/.prettierignore
+@@ -68,7 +68,6 @@ browser/base/content/main-popupset.inc.xhtml
+ browser/base/content/pageinfo/pageInfo.xhtml
+ browser/base/content/webext-panels.xhtml
+ browser/components/backup/content/archive.template.html
+-browser/components/downloads/content/contentAreaDownloadsView.xhtml
+ browser/components/places/content/bookmarkProperties.xhtml
+ browser/components/places/content/bookmarksSidebar.xhtml
+ browser/components/places/content/historySidebar.xhtml
+diff --git a/browser/components/about/AboutRedirector.cpp b/browser/components/about/AboutRedirector.cpp
+index af8e565e2e..6a55b3e546 100644
+--- a/browser/components/about/AboutRedirector.cpp
++++ b/browser/components/about/AboutRedirector.cpp
+@@ -71,9 +71,6 @@ static const RedirEntry kRedirMap[] = {
+          nsIAboutModule::HIDE_FROM_ABOUTABOUT},
+     {"preferences", "chrome://browser/content/preferences/preferences.xhtml",
+      nsIAboutModule::ALLOW_SCRIPT | nsIAboutModule::IS_SECURE_CHROME_UI},
+-    {"downloads",
+-     "chrome://browser/content/downloads/contentAreaDownloadsView.xhtml",
+-     nsIAboutModule::ALLOW_SCRIPT | nsIAboutModule::IS_SECURE_CHROME_UI},
+     {"reader", "chrome://global/content/reader/aboutReader.html",
+      nsIAboutModule::URI_SAFE_FOR_UNTRUSTED_CONTENT |
+          nsIAboutModule::ALLOW_SCRIPT | nsIAboutModule::URI_MUST_LOAD_IN_CHILD |
+diff --git a/browser/components/about/components.conf b/browser/components/about/components.conf
+index db082bd367..4f3627db56 100644
+--- a/browser/components/about/components.conf
++++ b/browser/components/about/components.conf
+@@ -6,7 +6,6 @@ pages = [
+     'agentblocked',
+     'blocked',
+     'certerror',
+-    'downloads',
+     'framecrashed',
+     'opentabs',
+     'policies',
+diff --git a/browser/components/downloads/jar.mn b/browser/components/downloads/jar.mn
+index 5a42863a2c..7c4d19ce6d 100644
+--- a/browser/components/downloads/jar.mn
++++ b/browser/components/downloads/jar.mn
+@@ -6,8 +6,3 @@ browser.jar:
+         content/browser/downloads/downloads.css          (content/downloads.css)
+         content/browser/downloads/downloads.js           (content/downloads.js)
+         content/browser/downloads/indicator.js           (content/indicator.js)
+-        content/browser/downloads/allDownloadsView.js    (content/allDownloadsView.js)
+-*       content/browser/downloads/contentAreaDownloadsView.xhtml (content/contentAreaDownloadsView.xhtml)
+-        content/browser/downloads/contentAreaDownloadsView.js  (content/contentAreaDownloadsView.js)
+-        content/browser/downloads/contentAreaDownloadsView.css (content/contentAreaDownloadsView.css)
+-        content/browser/downloads/downloadsCommands.js         (content/downloadsCommands.js)
+diff --git a/browser/components/downloads/test/browser/browser.toml b/browser/components/downloads/test/browser/browser.toml
+index 3f8de3ef1a..a7d6df7148 100644
+--- a/browser/components/downloads/test/browser/browser.toml
++++ b/browser/components/downloads/test/browser/browser.toml
+@@ -1,8 +1,6 @@
+ [DEFAULT]
+ support-files = ["head.js"]
+ 
+-["browser_about_downloads.js"]
+-
+ ["browser_blocked_and_deleted_status.js"]
+ 
+ ["browser_basic_functionality.js"]
+@@ -81,14 +79,10 @@ support-files = [
+   "foo.txt^headers^",
+ ]
+ 
+-["browser_downloads_pauseResume.js"]
+-
+ ["browser_downloads_taskbar.js"]
+ 
+ ["browser_first_download_panel.js"]
+ 
+-["browser_go_to_download_page.js"]
+-
+ ["browser_iframe_gone_mid_download.js"]
+ 
+ ["browser_image_mimetype_issues.js"]
+@@ -101,12 +95,6 @@ support-files = [
+ 
+ ["browser_indicatorDrop.js"]
+ 
+-["browser_libraryDrop.js"]
+-
+-["browser_library_clearall.js"]
+-
+-["browser_library_select_all.js"]
+-
+ ["browser_overflow_anchor.js"]
+ 
+ ["browser_pdfjs_preview.js"]
+diff --git a/browser/components/downloads/test/browser/browser_downloads_context_menu_delete_file.js b/browser/components/downloads/test/browser/browser_downloads_context_menu_delete_file.js
+index 8be0d86ec5..74aa14892e 100644
+--- a/browser/components/downloads/test/browser/browser_downloads_context_menu_delete_file.js
++++ b/browser/components/downloads/test/browser/browser_downloads_context_menu_delete_file.js
+@@ -130,124 +130,3 @@ add_task(async function test_download_deleteFile() {
+   DownloadsPanel.hidePanel();
+   await hiddenPromise;
+ });
+-
+-add_task(async function test_about_downloads_deleteFile_for_history_download() {
+-  await task_resetState();
+-  await PlacesUtils.history.clear();
+-
+-  if (!gDownloadDir) {
+-    gDownloadDir = await setDownloadDir();
+-  }
+-
+-  let targetFile = await createDownloadedFile(
+-    PathUtils.join(gDownloadDir, "test-download.txt"),
+-    "blah blah blah"
+-  );
+-  let endTime;
+-  try {
+-    endTime = targetFile.creationTime;
+-  } catch (e) {
+-    endTime = Date.now();
+-  }
+-  let download = {
+-    source: {
+-      url: httpUrl(targetFile.leafName),
+-      isPrivate: false,
+-    },
+-    target: {
+-      path: targetFile.path,
+-      size: targetFile.fileSize,
+-    },
+-    succeeded: true,
+-    stopped: true,
+-    endTime,
+-    fileSize: targetFile.fileSize,
+-    state: 1,
+-  };
+-
+-  function promiseWaitForVisit(aUrl) {
+-    return new Promise(resolve => {
+-      function listener(aEvents) {
+-        Assert.equal(aEvents.length, 1);
+-        let event = aEvents[0];
+-        Assert.equal(event.type, "page-visited");
+-        if (event.url == aUrl) {
+-          PlacesObservers.removeListener(["page-visited"], listener);
+-          resolve([
+-            event.visitTime,
+-            event.transitionType,
+-            event.lastKnownTitle,
+-          ]);
+-        }
+-      }
+-      PlacesObservers.addListener(["page-visited"], listener);
+-    });
+-  }
+-
+-  function waitForAnnotation(sourceUriSpec, annotationName) {
+-    return TestUtils.waitForCondition(async () => {
+-      let pageInfo = await PlacesUtils.history.fetch(sourceUriSpec, {
+-        includeAnnotations: true,
+-      });
+-      return pageInfo && pageInfo.annotations.has(annotationName);
+-    }, `Should have found annotation ${annotationName} for ${sourceUriSpec}.`);
+-  }
+-
+-  // Add the download to history using the XPCOM service, then use the
+-  // DownloadHistory module to save the associated metadata.
+-  let promiseFileAnnotation = waitForAnnotation(
+-    download.source.url,
+-    "downloads/destinationFileURI"
+-  );
+-  let promiseMetaAnnotation = waitForAnnotation(
+-    download.source.url,
+-    "downloads/metaData"
+-  );
+-  let promiseVisit = promiseWaitForVisit(download.source.url);
+-  await DownloadHistory.addDownloadToHistory(download);
+-  await promiseVisit;
+-  await DownloadHistory.updateMetaData(download);
+-  await Promise.all([promiseFileAnnotation, promiseMetaAnnotation]);
+-
+-  let win = await openLibrary("Downloads");
+-  registerCleanupFunction(function () {
+-    win?.close();
+-  });
+-
+-  let box = win.document.getElementById("downloadsListBox");
+-  ok(box, "Should have list of downloads");
+-  is(box.children.length, 1, "Should have 1 download.");
+-  let kid = box.firstChild;
+-  let desc = kid.querySelector(".downloadTarget");
+-  let dl = kid._shell.download;
+-  // This would just be an `is` check, but stray temp files
+-  // if this test (or another in this dir) ever fails could throw that off.
+-  ok(
+-    desc.value.includes("test-download"),
+-    `Label '${desc.value}' should include 'test-download'`
+-  );
+-  ok(kid.selected, "First item should be selected.");
+-  ok(dl.placesNode, "Download should have history.");
+-  ok(targetFile.exists(), "Download target should exist.");
+-  let contextMenu = win.document.getElementById("downloadsContextMenu");
+-  let popupShownPromise = BrowserTestUtils.waitForEvent(
+-    contextMenu,
+-    "popupshown"
+-  );
+-  EventUtils.synthesizeMouseAtCenter(
+-    kid,
+-    { type: "contextmenu", button: 2 },
+-    win
+-  );
+-  await popupShownPromise;
+-  let popupHiddenPromise = BrowserTestUtils.waitForEvent(
+-    contextMenu,
+-    "popuphidden"
+-  );
+-  contextMenu.activateItem(
+-    contextMenu.querySelector(".downloadDeleteFileMenuItem")
+-  );
+-  await popupHiddenPromise;
+-  await TestUtils.waitForCondition(() => !targetFile.exists());
+-  info("History download target deleted.");
+-});
+diff --git a/browser/components/places/content/places.js b/browser/components/places/content/places.js
+index 115a9fe28c..1b2fa58b31 100644
+--- a/browser/components/places/content/places.js
++++ b/browser/components/places/content/places.js
+@@ -4,7 +4,6 @@
+ 
+ /* import-globals-from editBookmark.js */
+ /* import-globals-from /toolkit/content/contentAreaUtils.js */
+-/* import-globals-from /browser/components/downloads/content/allDownloadsView.js */
+ 
+ /* Shared Places Import - change other consumers if you change this: */
+ var { XPCOMUtils } = ChromeUtils.importESModule(
+@@ -56,7 +55,7 @@ var PlacesOrganizer = {
+    *
+    * @param {string} item The built-in item to select, may be one of (case sensitive):
+    *                      AllBookmarks, BookmarksMenu, BookmarksToolbar,
+-   *                      History, Downloads, Tags, UnfiledBookmarks.
++   *                      History, Tags, UnfiledBookmarks.
+    */
+   selectLeftPaneBuiltIn(item) {
+     switch (item) {
+@@ -68,9 +67,6 @@ var PlacesOrganizer = {
+         this._places.selectItems([PlacesUtils.virtualHistoryGuid]);
+         PlacesUtils.asContainer(this._places.selectedNode).containerOpen = true;
+         break;
+-      case "Downloads":
+-        this._places.selectItems([PlacesUtils.virtualDownloadsGuid]);
+-        break;
+       case "Tags":
+         this._places.selectItems([PlacesUtils.virtualTagsGuid]);
+         break;
+@@ -146,27 +142,6 @@ var PlacesOrganizer = {
+   },
+ 
+   init: function PO_init() {
+-    // Register the downloads view.
+-    const DOWNLOADS_QUERY =
+-      "place:transition=" +
+-      Ci.nsINavHistoryService.TRANSITION_DOWNLOAD +
+-      "&sort=" +
+-      Ci.nsINavHistoryQueryOptions.SORT_BY_DATE_DESCENDING;
+-
+-    ContentArea.setContentViewForQueryString(
+-      DOWNLOADS_QUERY,
+-      () =>
+-        new DownloadsPlacesView(
+-          document.getElementById("downloadsListBox"),
+-          false
+-        ),
+-      {
+-        showDetailsPane: false,
+-        toolbarSet:
+-          "back-button, forward-button, organizeButton, clearDownloadsButton, libraryToolbarSpacer, searchFilter",
+-      }
+-    );
+-
+     ContentArea.init();
+ 
+     this._places = document.getElementById("placesList");
+@@ -460,8 +435,6 @@ var PlacesOrganizer = {
+       itemGuid == PlacesUtils.virtualHistoryGuid
+     ) {
+       PlacesQueryBuilder.setScope("history");
+-    } else if (itemGuid == PlacesUtils.virtualDownloadsGuid) {
+-      PlacesQueryBuilder.setScope("downloads");
+     } else {
+       // Default to All Bookmarks for all other nodes, per bug 469437.
+       PlacesQueryBuilder.setScope("bookmarks");
+@@ -943,11 +916,6 @@ var PlacesSearchBox = {
+         }
+         break;
+       }
+-      case "downloads": {
+-        // The new downloads view doesn't use places for searching downloads.
+-        currentView.searchTerm = filterString;
+-        break;
+-      }
+       default:
+         throw new Error("Invalid filterCollection on search");
+     }
+@@ -957,16 +925,13 @@ var PlacesSearchBox = {
+   },
+ 
+   /**
+-   * Finds across all history, downloads or all bookmarks.
++   * Finds across all history or all bookmarks.
+    */
+   findAll() {
+     switch (this.filterCollection) {
+       case "history":
+         PlacesQueryBuilder.setScope("history");
+         break;
+-      case "downloads":
+-        PlacesQueryBuilder.setScope("downloads");
+-        break;
+       default:
+         PlacesQueryBuilder.setScope("bookmarks");
+         break;
+@@ -983,9 +948,6 @@ var PlacesSearchBox = {
+       case "history":
+         l10nId = "places-search-history";
+         break;
+-      case "downloads":
+-        l10nId = "places-search-downloads";
+-        break;
+       default:
+         l10nId = "places-search-bookmarks";
+     }
+@@ -1079,8 +1041,8 @@ var PlacesQueryBuilder = {
+    * If there is an active search, it's performed again to
+    * update the content tree.
+    *
+-   * @param {"bookmarks" | "downloads" | "history"} aScope
+-   *          The search scope: "bookmarks", "downloads" or "history".
++   * @param {"bookmarks" | "history"} aScope
++   *          The search scope: "bookmarks" or "history".
+    */
+   setScope(aScope) {
+     // Determine filterCollection, folders, and scopeButtonId based on aScope.
+@@ -1094,9 +1056,6 @@ var PlacesQueryBuilder = {
+         filterCollection = "bookmarks";
+         folders = PlacesUtils.bookmarks.userContentRoots;
+         break;
+-      case "downloads":
+-        filterCollection = "downloads";
+-        break;
+       default:
+         throw new Error("Invalid search scope");
+     }
+diff --git a/browser/components/places/content/places.xhtml b/browser/components/places/content/places.xhtml
+index cbabba3bf6..26db89c8fe 100644
+--- a/browser/components/places/content/places.xhtml
++++ b/browser/components/places/content/places.xhtml
+@@ -49,19 +49,10 @@
+       href="chrome://browser/skin/places/organizer.css"
+     />
+ 
+-    <html:link
+-      rel="stylesheet"
+-      href="chrome://browser/content/downloads/downloads.css"
+-    />
+-    <html:link
+-      rel="stylesheet"
+-      href="chrome://browser/skin/downloads/allDownloadsView.css"
+-    />
+ 
+     <html:link rel="localization" href="toolkit/global/textActions.ftl"/>
+     <html:link rel="localization" href="browser/browserSets.ftl"/>
+     <html:link rel="localization" href="browser/places.ftl"/>
+-    <html:link rel="localization" href="browser/downloads.ftl"/>
+     <html:link rel="localization" href="browser/editBookmarkOverlay.ftl"/>
+   </linkset>
+ 
+@@ -81,8 +72,6 @@
+ #include placesCommands.inc.xhtml
+ #endif
+ 
+-  <!-- This must be included after macWindow.inc.xhtml to override DownloadsView -->
+-  <script src="chrome://browser/content/downloads/allDownloadsView.js"/>
+   <script src="chrome://global/content/contentAreaUtils.js"/>
+   <script src="chrome://browser/content/places/places-tree.js"/>
+ 
+@@ -98,7 +87,6 @@
+     <command id="OrganizerCommand:Forward"/>
+     <command id="OrganizerCommand:CloseWindow"/>
+   </commandset>
+-#include ../../downloads/content/downloadsCommands.inc.xhtml
+ 
+   <keyset id="placesOrganizerKeyset">
+     <!-- Instantiation Keys -->
+@@ -155,7 +143,6 @@
+   <popupset id="placesPopupset">
+ #include placesContextMenu.inc.xhtml
+     <menupopup id="placesColumnsContext"/>
+-#include ../../downloads/content/downloadsContextMenu.inc.xhtml
+   </popupset>
+ 
+   <toolbox id="placesToolbox">
+@@ -286,11 +273,6 @@
+           </menupopup>
+         </menu>
+       </menubar>
+-      <toolbarbutton id="clearDownloadsButton"
+-                          data-l10n-id="downloads-clear-downloads-button"
+-                          class="tabbable"
+-                          command="downloadsCmd_clearDownloads"/>
+-
+       <spacer id="libraryToolbarSpacer" flex="1"/>
+ 
+       <html:moz-input-search id="searchFilter"
+@@ -357,12 +339,6 @@
+           </treecols>
+           <treechildren flex="1"/>
+         </tree>
+-        <richlistbox flex="1"
+-                     hidden="true"
+-                     seltype="multiple"
+-                     id="downloadsListBox"
+-                     class="allDownloadsListBox"
+-                     context="downloadsContextMenu"/>
+       </vbox>
+       <vbox id="detailsPane">
+         <vbox id="itemsCountBox" align="center" flex="1" hidden="true">
+diff --git a/browser/components/places/content/treeView.js b/browser/components/places/content/treeView.js
+index 73379b23ff..ad8c11501e 100644
+--- a/browser/components/places/content/treeView.js
++++ b/browser/components/places/content/treeView.js
+@@ -1314,7 +1314,6 @@ PlacesTreeView.prototype = {
+               break;
+             case PlacesUtils.virtualAllBookmarksGuid:
+             case PlacesUtils.virtualHistoryGuid:
+-            case PlacesUtils.virtualDownloadsGuid:
+             case PlacesUtils.virtualTagsGuid:
+               properties += ` OrganizerQuery_${node.bookmarkGuid}`;
+               break;
+diff --git a/browser/components/places/tests/browser/browser.toml b/browser/components/places/tests/browser/browser.toml
+index 15fa3293d7..54e55e788d 100644
+--- a/browser/components/places/tests/browser/browser.toml
++++ b/browser/components/places/tests/browser/browser.toml
+@@ -180,8 +180,6 @@ https_first_disabled = true
+ 
+ ["browser_library_delete_tags.js"]
+ 
+-["browser_library_downloads.js"]
+-
+ ["browser_library_left_pane_middleclick.js"]
+ 
+ ["browser_library_left_pane_select_hierarchy.js"]
+diff --git a/browser/themes/linux/jar.mn b/browser/themes/linux/jar.mn
+index 0a6465a26f..ef67df1aae 100644
+--- a/browser/themes/linux/jar.mn
++++ b/browser/themes/linux/jar.mn
+@@ -11,7 +11,6 @@ browser.jar:
+   skin/classic/browser/monitor-border.png
+   skin/classic/browser/pageInfo.png
+   skin/classic/browser/customizableui/panelUI.css (customizableui/panelUI.css)
+-  skin/classic/browser/downloads/allDownloadsView.css (downloads/allDownloadsView.css)
+   skin/classic/browser/downloads/downloads.css        (downloads/downloads.css)
+   skin/classic/browser/places/organizer.css           (places/organizer.css)
+   skin/classic/browser/preferences/alwaysAsk.png      (preferences/alwaysAsk.png)
+diff --git a/browser/themes/osx/jar.mn b/browser/themes/osx/jar.mn
+index 9b8fa9fa05..72bb900722 100644
+--- a/browser/themes/osx/jar.mn
++++ b/browser/themes/osx/jar.mn
+@@ -7,7 +7,6 @@ browser.jar:
+ #include ../shared/jar.inc.mn
+   skin/classic/browser/browser.css
+   skin/classic/browser/customizableui/panelUI.css    (customizableui/panelUI.css)
+-  skin/classic/browser/downloads/allDownloadsView.css (downloads/allDownloadsView.css)
+   skin/classic/browser/downloads/downloads.css              (downloads/downloads.css)
+   skin/classic/browser/monitor-base.png
+   skin/classic/browser/monitor-border.png
+diff --git a/browser/themes/shared/downloads/progressmeter.css b/browser/themes/shared/downloads/progressmeter.css
+index 8cba574f86..3b33e87ca2 100644
+--- a/browser/themes/shared/downloads/progressmeter.css
++++ b/browser/themes/shared/downloads/progressmeter.css
+@@ -10,12 +10,6 @@
+   --download-progress-flare-color: rgba(255, 255, 255, 0.75);
+ }
+ 
+-@media (prefers-color-scheme: dark) {
+-  #contentAreaDownloadsView {
+-    --download-progress-fill-color: var(--color-accent-primary-selected);
+-  }
+-}
+-
+ /*
+  * Styling "html:progress" is limited by the fact that a number of properties
+  * are intentionally locked at the UA stylesheet level. We have to use a border
+diff --git a/browser/themes/shared/jar.inc.mn b/browser/themes/shared/jar.inc.mn
+index 2f9fdd7971..b8e3a8967e 100644
+--- a/browser/themes/shared/jar.inc.mn
++++ b/browser/themes/shared/jar.inc.mn
+@@ -52,10 +52,7 @@
+   skin/classic/browser/customizableui/density-normal.svg       (../shared/customizableui/density-normal.svg)
+   skin/classic/browser/customizableui/density-touch.svg        (../shared/customizableui/density-touch.svg)
+   skin/classic/browser/customizableui/whimsy.png               (../shared/customizableui/whimsy.png)
+-  skin/classic/browser/downloads/allDownloadsView.inc.css      (../shared/downloads/allDownloadsView.inc.css)
+-  skin/classic/browser/downloads/contentAreaDownloadsView.css  (../shared/downloads/contentAreaDownloadsView.css)
+   skin/classic/browser/downloads/download-blockedStates.css    (../shared/downloads/download-blockedStates.css)
+-  skin/classic/browser/downloads/download-summary.svg          (../shared/downloads/download-summary.svg)
+   skin/classic/browser/downloads/downloads.inc.css             (../shared/downloads/downloads.inc.css)
+   skin/classic/browser/downloads/downloads.svg                 (../shared/downloads/downloads.svg)
+   skin/classic/browser/downloads/indicator.css                 (../shared/downloads/indicator.css)
+diff --git a/browser/themes/shared/places/tree-icons.css b/browser/themes/shared/places/tree-icons.css
+index 38df3ea4d1..dd1e8f1bed 100644
+--- a/browser/themes/shared/places/tree-icons.css
++++ b/browser/themes/shared/places/tree-icons.css
+@@ -44,10 +44,6 @@ treechildren::-moz-tree-image(query, OrganizerQuery_allbms_____v) {
+   list-style-image: url("chrome://browser/skin/bookmark.svg");
+ }
+ 
+-treechildren::-moz-tree-image(query, OrganizerQuery_downloads__v) {
+-  list-style-image: url("chrome://browser/skin/downloads/downloads.svg");
+-}
+-
+ treechildren::-moz-tree-image(title, query, tagContainer),
+ treechildren::-moz-tree-image(query, OrganizerQuery_tags_______v) {
+   list-style-image: url("chrome://browser/skin/places/tag.svg");
+diff --git a/browser/themes/windows/jar.mn b/browser/themes/windows/jar.mn
+index 7d44c52adf..5371acc727 100644
+--- a/browser/themes/windows/jar.mn
++++ b/browser/themes/windows/jar.mn
+@@ -11,7 +11,6 @@ browser.jar:
+   skin/classic/browser/monitor-border.png
+   skin/classic/browser/pageInfo.png
+   skin/classic/browser/customizableui/panelUI.css       (customizableui/panelUI.css)
+-  skin/classic/browser/downloads/allDownloadsView.css   (downloads/allDownloadsView.css)
+   skin/classic/browser/downloads/downloads.css                 (downloads/downloads.css)
+   skin/classic/browser/notification-icons/camera.png           (notification-icons/camera.png)
+   skin/classic/browser/notification-icons/microphone.png       (notification-icons/microphone.png)
+diff --git a/stylelint-rollouts.config.js b/stylelint-rollouts.config.js
+index 9f078d7de9..95ca973295 100644
+--- a/stylelint-rollouts.config.js
++++ b/stylelint-rollouts.config.js
+@@ -46,7 +46,6 @@ module.exports = [
+       "browser/themes/linux/places/organizer.css",
+       "browser/themes/osx/browser.css",
+       "browser/themes/osx/customizableui/panelUI.css",
+-      "browser/themes/osx/downloads/allDownloadsView.css",
+       "browser/themes/osx/places/organizer.css",
+       "browser/themes/shared/aboutRestartRequired.css",
+       "browser/themes/shared/aboutSessionRestore.css",
+@@ -58,8 +57,6 @@ module.exports = [
+       "browser/themes/shared/blockedSite.css",
+       "browser/themes/shared/contextmenu.css",
+       "browser/themes/shared/customizableui/panelUI-shared.css",
+-      "browser/themes/shared/downloads/allDownloadsView.inc.css",
+-      "browser/themes/shared/downloads/contentAreaDownloadsView.css",
+       "browser/themes/shared/downloads/download-blockedStates.css",
+       "browser/themes/shared/downloads/downloads.inc.css",
+       "browser/themes/shared/downloads/indicator.css",
+@@ -92,7 +89,6 @@ module.exports = [
+       "browser/themes/shared/webRTC-indicator.css",
+       "browser/themes/windows/browser.css",
+       "browser/themes/windows/customizableui/panelUI.css",
+-      "browser/themes/windows/downloads/allDownloadsView.css",
+       "browser/themes/windows/downloads/downloads.css",
+       "browser/themes/windows/places/organizer.css",
+       "browser/tools/mozscreenshots/mozscreenshots/extension/lib/mozscreenshots-style.css",
+diff --git a/toolkit/components/pdfjs/test/browser_pdfjs_download_button.js b/toolkit/components/pdfjs/test/browser_pdfjs_download_button.js
+index 314c526c09..0631e33e31 100644
+--- a/toolkit/components/pdfjs/test/browser_pdfjs_download_button.js
++++ b/toolkit/components/pdfjs/test/browser_pdfjs_download_button.js
+@@ -107,21 +107,7 @@ add_task(async function test_downloading_pdf_nonprivate_window() {
+         "No new tab was opened to view the downloaded PDF"
+       );
+ 
+-      SpecialPowers.clipboardCopyString("");
+-      const downloadsLoaded = BrowserTestUtils.waitForEvent(
+-        browser,
+-        "InitialDownloadsLoaded",
+-        true
+-      );
+       await waitForPdfJSClose(browser);
+-
+-      BrowserTestUtils.startLoadingURIString(browser, "about:downloads");
+-      await downloadsLoaded;
+-
+-      info("Wait for the clipboard to contain the url of the pdf");
+-      await SimpleTest.promiseClipboardChange(pdfUrl, () => {
+-        goDoCommand("cmd_copy");
+-      });
+     }
+   );
+ 
+diff --git a/toolkit/components/places/PlacesUtils.sys.mjs b/toolkit/components/places/PlacesUtils.sys.mjs
+index dafb6717f2..7c1fdc04f5 100644
+--- a/toolkit/components/places/PlacesUtils.sys.mjs
++++ b/toolkit/components/places/PlacesUtils.sys.mjs
+@@ -455,7 +455,6 @@ export var PlacesUtils = {
+    */
+   virtualAllBookmarksGuid: "allbms_____v",
+   virtualHistoryGuid: "history____v",
+-  virtualDownloadsGuid: "downloads__v",
+   virtualTagsGuid: "tags_______v",
+ 
+   /**
+@@ -470,7 +469,6 @@ export var PlacesUtils = {
+     return (
+       guid == PlacesUtils.virtualAllBookmarksGuid ||
+       guid == PlacesUtils.virtualHistoryGuid ||
+-      guid == PlacesUtils.virtualDownloadsGuid ||
+       guid == PlacesUtils.virtualTagsGuid
+     );
+   },
+diff --git a/toolkit/components/places/nsNavHistory.cpp b/toolkit/components/places/nsNavHistory.cpp
+index 69ab1e5442..be90a6cf6d 100644
+--- a/toolkit/components/places/nsNavHistory.cpp
++++ b/toolkit/components/places/nsNavHistory.cpp
+@@ -1318,14 +1318,11 @@ nsresult PlacesSQLQueryBuilder::SelectAsLeftPane() {
+   NS_ENSURE_STATE(history);
+ 
+   nsAutoCString historyTitle;
+-  nsAutoCString downloadsTitle;
+   nsAutoCString tagsTitle;
+   nsAutoCString allBookmarksTitle;
+ 
+   history->GetStringFromName("OrganizerQueryHistory", historyTitle);
+   mAddParams.InsertOrUpdate("OrganizerQueryHistory"_ns, historyTitle);
+-  history->GetStringFromName("OrganizerQueryDownloads", downloadsTitle);
+-  mAddParams.InsertOrUpdate("OrganizerQueryDownloads"_ns, downloadsTitle);
+   history->GetStringFromName("TagsFolderTitle", tagsTitle);
+   mAddParams.InsertOrUpdate("TagsFolderTitle"_ns, tagsTitle);
+   history->GetStringFromName("OrganizerQueryAllBookmarks", allBookmarksTitle);
+@@ -1338,10 +1335,6 @@ nsresult PlacesSQLQueryBuilder::SelectAsLeftPane() {
+       "null, "
+       "null, null, 0, 0, null, null, null, null, 'history____v', null, "
+       "null, null, null, null, null, null, null), "
+-      "(null, 'place:transition=%d&sort=%d', :OrganizerQueryDownloads, null, "
+-      "null, null, "
+-      "null, null, 0, 0, null, null, null, null, 'downloads__v', null, "
+-      "null, null, null, null, null, null, null), "
+       "(null, 'place:type=%d&sort=%d', :TagsFolderTitle, null, null, null, "
+       "null, null, 0, 0, null, null, null, null, 'tags_______v', null, "
+       "null, null, null, null, null, null, null), "
+@@ -1351,8 +1344,6 @@ nsresult PlacesSQLQueryBuilder::SelectAsLeftPane() {
+       ")",
+       nsINavHistoryQueryOptions::RESULTS_AS_DATE_QUERY,
+       nsINavHistoryQueryOptions::SORT_BY_DATE_DESCENDING,
+-      nsINavHistoryService::TRANSITION_DOWNLOAD,
+-      nsINavHistoryQueryOptions::SORT_BY_DATE_DESCENDING,
+       nsINavHistoryQueryOptions::RESULTS_AS_TAGS_ROOT,
+       nsINavHistoryQueryOptions::SORT_BY_TITLE_ASCENDING,
+       nsINavHistoryQueryOptions::RESULTS_AS_ROOTS_QUERY);
+diff --git a/toolkit/locales/en-US/chrome/places/places.properties b/toolkit/locales/en-US/chrome/places/places.properties
+index 7e0296be10..0181b046be 100644
+--- a/toolkit/locales/en-US/chrome/places/places.properties
++++ b/toolkit/locales/en-US/chrome/places/places.properties
+@@ -8,7 +8,6 @@ OtherBookmarksFolderTitle=Other Bookmarks
+ TagsFolderTitle=Tags
+ MobileBookmarksFolderTitle=Mobile Bookmarks
+ OrganizerQueryHistory=History
+-OrganizerQueryDownloads=Downloads
+ OrganizerQueryAllBookmarks=All Bookmarks
+ 
+ # LOCALIZATION NOTE :

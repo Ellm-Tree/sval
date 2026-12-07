@@ -1,0 +1,928 @@
+Sval: the Downloads panel lists every download history keeps
+
+A finished download's one record is its visit in history: the session's
+list keeps it only until the browser quits (shouldPersistDownload), so a
+panel that read the session alone lost every finished download at a
+restart while history kept it. The panel reads history's list with the
+session's (DownloadsCommon.getData's history data), shows every download
+that list holds, and is the one list of downloads: Tools > Downloads and
+the downloads quick action open it, and its link to a list elsewhere and
+its summary of downloads past the fifth go. History keeps the properties
+a download carries through a restart with its record, so a finished
+download keeps the Workspace it came from. Clear list deletes the records
+it clears (SvalDownloadsPanel). The downloads tests' reset clears download
+history with the session's list, since the panel lists both.
+
+diff --git a/browser/base/content/browser-commands.js b/browser/base/content/browser-commands.js
+index 2a99e6913a..3676ad9629 100644
+--- a/browser/base/content/browser-commands.js
++++ b/browser/base/content/browser-commands.js
+@@ -581,11 +581,8 @@ var BrowserCommands = {
+   },
+ 
+   downloadsUI() {
+-    if (PrivateBrowsingUtils.isWindowPrivate(window)) {
+-      openTrustedLinkIn("about:downloads", "tab");
+-    } else {
+-      PlacesCommandHook.showPlacesOrganizer("Downloads");
+-    }
++    // Sval: the Downloads panel is the one list of downloads.
++    DownloadsPanel.showPanel(true);
+   },
+ 
+   forceEncodingDetection() {
+diff --git a/browser/base/content/browser.js b/browser/base/content/browser.js
+index 57ad132c89..7e88b49393 100644
+--- a/browser/base/content/browser.js
++++ b/browser/base/content/browser.js
+@@ -212,8 +212,6 @@ XPCOMUtils.defineLazyScriptGetter(
+     "DownloadsView",
+     "DownloadsViewUI",
+     "DownloadsViewController",
+-    "DownloadsSummary",
+-    "DownloadsFooter",
+     "DownloadsBlockedSubview",
+   ],
+   "chrome://browser/content/downloads/downloads.js"
+diff --git a/browser/components/downloads/DownloadsCommon.sys.mjs b/browser/components/downloads/DownloadsCommon.sys.mjs
+index bf2a0b1286..e0e3e7dc3a 100644
+--- a/browser/components/downloads/DownloadsCommon.sys.mjs
++++ b/browser/components/downloads/DownloadsCommon.sys.mjs
+@@ -258,34 +258,6 @@ export var DownloadsCommon = {
+     );
+   },
+ 
+-  /**
+-   * Returns a reference to the DownloadsSummaryData singleton - creating one
+-   * in the process if one hasn't been instantiated yet.
+-   *
+-   * @param aWindow
+-   *        The browser window which owns the download button.
+-   * @param aNumToExclude
+-   *        The number of items on the top of the downloads list to exclude
+-   *        from the summary.
+-   */
+-  getSummary(aWindow, aNumToExclude) {
+-    if (lazy.PrivateBrowsingUtils.isContentWindowPrivate(aWindow)) {
+-      if (this._privateSummary) {
+-        return this._privateSummary;
+-      }
+-      return (this._privateSummary = new DownloadsSummaryData(
+-        true,
+-        aNumToExclude
+-      ));
+-    }
+-    if (this._summary) {
+-      return this._summary;
+-    }
+-    return (this._summary = new DownloadsSummaryData(false, aNumToExclude));
+-  },
+-  _summary: null,
+-  _privateSummary: null,
+-
+   /**
+    * Returns the legacy state integer value for the provided Download object.
+    */
+@@ -1564,174 +1536,3 @@ ChromeUtils.defineLazyGetter(
+ ChromeUtils.defineLazyGetter(lazy, "DownloadsIndicatorData", function () {
+   return new DownloadsIndicatorDataCtor(false);
+ });
+-
+-// DownloadsSummaryData
+-
+-/**
+- * DownloadsSummaryData is a view for DownloadsData that produces a summary
+- * of all downloads after a certain exclusion point aNumToExclude. For example,
+- * if there were 5 downloads in progress, and a DownloadsSummaryData was
+- * constructed with aNumToExclude equal to 3, then that DownloadsSummaryData
+- * would produce a summary of the last 2 downloads.
+- *
+- * @param aIsPrivate
+- *        True if the browser window which owns the download button is a private
+- *        window.
+- * @param aNumToExclude
+- *        The number of items to exclude from the summary, starting from the
+- *        top of the list.
+- */
+-function DownloadsSummaryData(aIsPrivate, aNumToExclude) {
+-  this._numToExclude = aNumToExclude;
+-  // Since we can have multiple instances of DownloadsSummaryData, we
+-  // override these values from the prototype so that each instance can be
+-  // completely separated from one another.
+-  this._loading = false;
+-
+-  this._downloads = [];
+-
+-  // Floating point value indicating the last number of seconds estimated until
+-  // the longest download will finish.  We need to store this value so that we
+-  // don't continuously apply smoothing if the actual download state has not
+-  // changed.  This is set to -1 if the previous value is unknown.
+-  this._lastRawTimeLeft = -1;
+-
+-  // Last number of seconds estimated until all in-progress downloads with a
+-  // known size and speed will finish.  This value is stored to allow smoothing
+-  // in case of small variations.  This is set to -1 if the previous value is
+-  // unknown.
+-  this._lastTimeLeft = -1;
+-
+-  // The following properties are updated by _refreshProperties and are then
+-  // propagated to the views.
+-  this._showingProgress = false;
+-  this._details = "";
+-  this._description = "";
+-  this._numActive = 0;
+-  this._percentComplete = -1;
+-
+-  this._oldDownloadStates = new WeakMap();
+-  this._isPrivate = aIsPrivate;
+-  this._views = [];
+-}
+-
+-DownloadsSummaryData.prototype = {
+-  /**
+-   * Removes an object previously added using addView.
+-   *
+-   * @param aView
+-   *        DownloadsSummary view to be removed.
+-   */
+-  removeView(aView) {
+-    DownloadsViewPrototype.removeView.call(this, aView);
+-
+-    if (!this._views.length) {
+-      // Clear out our collection of Download objects. If we ever have
+-      // another view registered with us, this will get re-populated.
+-      this._downloads = [];
+-    }
+-  },
+-
+-  onDownloadAdded(download) {
+-    DownloadsViewPrototype.onDownloadAdded.call(this, download);
+-    this._downloads.unshift(download);
+-    this._updateViews();
+-  },
+-
+-  onDownloadStateChanged() {
+-    // Since the state of a download changed, reset the estimated time left.
+-    this._lastRawTimeLeft = -1;
+-    this._lastTimeLeft = -1;
+-  },
+-
+-  onDownloadChanged(download) {
+-    DownloadsViewPrototype.onDownloadChanged.call(this, download);
+-    this._updateViews();
+-  },
+-
+-  onDownloadRemoved(download) {
+-    DownloadsViewPrototype.onDownloadRemoved.call(this, download);
+-    let itemIndex = this._downloads.indexOf(download);
+-    this._downloads.splice(itemIndex, 1);
+-    this._updateViews();
+-  },
+-
+-  // Propagation of properties to our views
+-
+-  /**
+-   * Updates the specified view with the current aggregate values.
+-   *
+-   * @param aView
+-   *        DownloadsIndicatorView object to be updated.
+-   */
+-  _updateView(aView) {
+-    aView.showingProgress = this._showingProgress;
+-    aView.percentComplete = this._percentComplete;
+-    aView.description = this._description;
+-    aView.details = this._details;
+-  },
+-
+-  // Property updating based on current download status
+-
+-  /**
+-   * A generator function for the Download objects this summary is currently
+-   * interested in. This generator is passed off to summarizeDownloads in order
+-   * to generate statistics about the downloads we care about - in this case,
+-   * it's the downloads in this._downloads after the first few to exclude,
+-   * which was set when constructing this DownloadsSummaryData instance.
+-   */
+-  *_downloadsForSummary() {
+-    if (this._downloads.length) {
+-      for (let i = this._numToExclude; i < this._downloads.length; ++i) {
+-        yield this._downloads[i];
+-      }
+-    }
+-  },
+-
+-  /**
+-   * Computes aggregate values based on the current state of downloads.
+-   */
+-  _refreshProperties() {
+-    // Pre-load summary with default values.
+-    let summary = DownloadsCommon.summarizeDownloads(
+-      this._downloadsForSummary()
+-    );
+-
+-    // Run sync to update view right away and get correct description.
+-    // See refreshView for more details.
+-    this._description = kDownloadsFluentStrings.formatValueSync(
+-      "downloads-more-downloading",
+-      {
+-        count: summary.numDownloading,
+-      }
+-    );
+-    this._percentComplete = summary.percentComplete;
+-
+-    // Only show the downloading items.
+-    this._showingProgress = summary.numDownloading > 0;
+-
+-    // Display the estimated time left, if present.
+-    if (summary.rawTimeLeft == -1) {
+-      // There are no downloads with a known time left.
+-      this._lastRawTimeLeft = -1;
+-      this._lastTimeLeft = -1;
+-      this._details = "";
+-    } else {
+-      // Compute the new time left only if state actually changed.
+-      if (this._lastRawTimeLeft != summary.rawTimeLeft) {
+-        this._lastRawTimeLeft = summary.rawTimeLeft;
+-        this._lastTimeLeft = DownloadsCommon.smoothSeconds(
+-          summary.rawTimeLeft,
+-          this._lastTimeLeft
+-        );
+-      }
+-      [this._details] = lazy.DownloadUtils.getDownloadStatusNoRate(
+-        summary.totalTransferred,
+-        summary.totalSize,
+-        summary.slowestSpeed,
+-        this._lastTimeLeft
+-      );
+-    }
+-  },
+-};
+-Object.setPrototypeOf(DownloadsSummaryData.prototype, DownloadsViewPrototype);
+diff --git a/browser/components/downloads/content/downloads.css b/browser/components/downloads/content/downloads.css
+index ea073daecc..60126783b8 100644
+--- a/browser/components/downloads/content/downloads.css
++++ b/browser/components/downloads/content/downloads.css
+@@ -9,24 +9,6 @@
+   -moz-user-focus: none;
+ }
+ 
+-#downloadsSummary:not([inprogress]) > vbox > #downloadsSummaryProgress,
+-#downloadsSummary:not([inprogress]) > vbox > #downloadsSummaryDetails,
+-#downloadsFooter:not([showingsummary]) #downloadsSummary {
+-  display: none;
+-}
+-
+-#downloadsFooter[showingsummary] > stack:hover > #downloadsSummary,
+-#downloadsFooter[showingsummary] > stack:not(:hover) > #downloadsFooterButtons {
+-  /* If we used "visibility: hidden;" then the mouseenter event of
+-     #downloadsHistory wouldn't be triggered immediately, and the hover styling
+-     of the button would not apply until the mouse is moved again.
+-
+-     "-moz-user-focus: ignore;" prevents the elements with "opacity: 0;" from
+-     being focused with the keyboard. */
+-  opacity: 0;
+-  -moz-user-focus: ignore;
+-}
+-
+ /*** Downloads View ***/
+ 
+ #downloadsListBox.allDownloadsListBox > richlistitem button {
+@@ -95,7 +77,6 @@
+   padding: 0.62em;
+ }
+ 
+-#downloadsHistory,
+ #downloadsFooterButtons {
+   margin: 0;
+ }
+diff --git a/browser/components/downloads/content/downloads.js b/browser/components/downloads/content/downloads.js
+index 3898df3efc..ebf5070635 100644
+--- a/browser/components/downloads/content/downloads.js
++++ b/browser/components/downloads/content/downloads.js
+@@ -115,10 +115,9 @@ var DownloadsPanel = {
+     SvalDownloadsPanel.mount(window);
+     DownloadsViewController.initialize();
+     DownloadsCommon.log("Attaching DownloadsView...");
+-    DownloadsCommon.getData(window).addView(DownloadsView);
+-    DownloadsCommon.getSummary(window, DownloadsView.kItemCountLimit).addView(
+-      DownloadsSummary
+-    );
++    // Sval: a finished download's one record is its visit in history, so the
++    // panel lists history's downloads with the session's.
++    DownloadsCommon.getData(window, true).addView(DownloadsView);
+ 
+     DownloadsCommon.log(
+       "DownloadsView attached - the panel for this window",
+@@ -151,11 +150,7 @@ var DownloadsPanel = {
+     this.hidePanel();
+ 
+     DownloadsViewController.terminate();
+-    DownloadsCommon.getData(window).removeView(DownloadsView);
+-    DownloadsCommon.getSummary(
+-      window,
+-      DownloadsView.kItemCountLimit
+-    ).removeView(DownloadsSummary);
++    DownloadsCommon.getData(window, true).removeView(DownloadsView);
+     this._unattachEventListeners();
+ 
+     if (DownloadIntegration.downloadSpamProtection) {
+@@ -164,7 +159,6 @@ var DownloadsPanel = {
+ 
+     this._initialized = false;
+ 
+-    DownloadsSummary.active = false;
+     DownloadsCommon.log("DownloadsPanel terminated.");
+   },
+ 
+@@ -239,15 +233,7 @@ var DownloadsPanel = {
+ 
+   handleEvent(aEvent) {
+     switch (aEvent.type) {
+-      case "click":
+-        DownloadsPanel.showDownloadsHistory();
+-        break;
+       case "command":
+-        if (aEvent.currentTarget == DownloadsView.downloadsHistory) {
+-          DownloadsPanel.showDownloadsHistory();
+-          return;
+-        }
+-
+         if (
+           aEvent.currentTarget == DownloadsBlockedSubview.elements.deleteButton
+         ) {
+@@ -292,11 +278,6 @@ var DownloadsPanel = {
+         break;
+ 
+       case "keydown":
+-        if (aEvent.currentTarget == DownloadsSummary._summaryNode) {
+-          DownloadsSummary._onKeyDown(aEvent);
+-          return;
+-        }
+-
+         this._onKeyDown(aEvent);
+         break;
+       case "keypress":
+@@ -378,18 +359,6 @@ var DownloadsPanel = {
+ 
+   // Related operations
+ 
+-  /**
+-   * Shows or focuses the user interface dedicated to downloads history.
+-   */
+-  showDownloadsHistory() {
+-    DownloadsCommon.log("Showing download history.");
+-    // Hide the panel before showing another window, otherwise focus will return
+-    // to the browser window when the panel closes automatically.
+-    this.hidePanel();
+-
+-    BrowserCommands.downloadsUI();
+-  },
+-
+   // Internal functions
+ 
+   /**
+@@ -415,13 +384,10 @@ var DownloadsPanel = {
+     DownloadsView.richListBox.addEventListener("contextmenu", this);
+     DownloadsView.richListBox.addEventListener("dragstart", this);
+ 
+-    DownloadsView.downloadsHistory.addEventListener("command", this);
+     DownloadsBlockedSubview.elements.deleteButton.addEventListener(
+       "command",
+       this
+     );
+-    DownloadsSummary._summaryNode.addEventListener("click", this);
+-    DownloadsSummary._summaryNode.addEventListener("keydown", this);
+   },
+ 
+   /**
+@@ -441,13 +407,10 @@ var DownloadsPanel = {
+     DownloadsView.richListBox.removeEventListener("mouseout", this);
+     DownloadsView.richListBox.removeEventListener("contextmenu", this);
+     DownloadsView.richListBox.removeEventListener("dragstart", this);
+-    DownloadsView.downloadsHistory.removeEventListener("command", this);
+     DownloadsBlockedSubview.elements.deleteButton.removeEventListener(
+       "command",
+       this
+     );
+-    DownloadsSummary._summaryNode.removeEventListener("click", this);
+-    DownloadsSummary._summaryNode.removeEventListener("keydown", this);
+   },
+ 
+   _onKeyPress(aEvent) {
+@@ -513,7 +476,7 @@ var DownloadsPanel = {
+             .contains(document.activeElement))
+       ) {
+         richListBox.selectedIndex = -1;
+-        DownloadsFooter.focus();
++        SvalDownloadsPanel.focusFooter(window);
+         aEvent.preventDefault();
+         return;
+       }
+@@ -591,7 +554,7 @@ var DownloadsPanel = {
+       }
+       DownloadsView.richListBox.focus(focusOptions);
+     } else {
+-      DownloadsFooter.focus(focusOptions);
++      SvalDownloadsPanel.focusFooter(window, focusOptions);
+     }
+   },
+ 
+@@ -742,11 +705,6 @@ XPCOMUtils.defineConstant(this, "DownloadsPanel", DownloadsPanel);
+ var DownloadsView = {
+   // Functions handling download items in the list
+ 
+-  /**
+-   * Maximum number of items shown by the list at any given time.
+-   */
+-  kItemCountLimit: 5,
+-
+   /**
+    * Indicates whether there is a DownloadsBlockedSubview open.
+    */
+@@ -782,7 +740,6 @@ var DownloadsView = {
+       "downloads in total."
+     );
+     let count = SvalDownloadsPanel.listedCount(window, this._downloads);
+-    let hiddenCount = count - this.kItemCountLimit;
+ 
+     if (count > 0) {
+       DownloadsCommon.log(
+@@ -793,11 +750,6 @@ var DownloadsView = {
+       DownloadsCommon.log("Removing the panel's hasdownloads attribute.");
+       DownloadsPanel.panel.removeAttribute("hasdownloads");
+     }
+-
+-    // If we've got some hidden downloads, we should activate the
+-    // DownloadsSummary. The DownloadsSummary will determine whether or not
+-    // it's appropriate to actually display the summary.
+-    DownloadsSummary.active = hiddenCount > 0;
+   },
+ 
+   /**
+@@ -808,15 +760,6 @@ var DownloadsView = {
+     return (this.richListBox = document.getElementById("downloadsListBox"));
+   },
+ 
+-  /**
+-   * Element corresponding to the button for showing more downloads.
+-   */
+-  get downloadsHistory() {
+-    delete this.downloadsHistory;
+-    return (this.downloadsHistory =
+-      document.getElementById("downloadsHistory"));
+-  },
+-
+   // Callback functions from DownloadsData
+ 
+   /**
+@@ -851,10 +794,13 @@ var DownloadsView = {
+    * @param aDownload
+    *        Download object that was just added.
+    */
+-  onDownloadAdded(download) {
++  onDownloadAdded(download, { insertBefore } = {}) {
+     DownloadsCommon.log("A new download data item was added");
+ 
+-    this._downloads.unshift(download);
++    // Sval: history's list orders its downloads oldest first and says
++    // which one each follows, and this list is newest first.
++    let older = this._downloads.indexOf(insertBefore);
++    this._downloads.splice(older + 1, 0, download);
+ 
+     // For better performance during batch loads, don't update the list or the
+     // count for every item, because the interface won't be visible until load
+@@ -887,8 +833,8 @@ var DownloadsView = {
+   },
+ 
+   /**
+-   * Shows the newest downloads the window's workspace view lists, up to
+-   * kItemCountLimit, in order, and updates the count (SvalDownloadsPanel).
++   * Shows every download the window's workspace view lists, newest first,
++   * and updates the count (SvalDownloadsPanel).
+    */
+   svalRelist() {
+     SvalDownloadsPanel.relist(window, this);
+@@ -1388,7 +1334,7 @@ var DownloadsViewController = {
+     // Handle commands that are not selection-specific.
+     switch (aCommand) {
+       case "downloadsCmd_clearList": {
+-        return DownloadsCommon.getData(window).canRemoveFinished;
++        return SvalDownloadsPanel.canClear(window);
+       }
+       case "downloadsCmd_deletePrivate":
+       case "downloadsCmd_dismissDeletePrivate":
+@@ -1438,7 +1384,7 @@ var DownloadsViewController = {
+   // Selection-independent commands
+ 
+   downloadsCmd_clearList() {
+-    DownloadsCommon.getData(window).removeFinished();
++    SvalDownloadsPanel.clear(window);
+   },
+ 
+   downloadsCmd_deletePrivate() {
+@@ -1456,232 +1402,6 @@ XPCOMUtils.defineConstant(
+   DownloadsViewController
+ );
+ 
+-// DownloadsSummary
+-
+-/**
+- * Manages the summary at the bottom of the downloads panel list if the number
+- * of items in the list exceeds the panels limit.
+- */
+-var DownloadsSummary = {
+-  /**
+-   * Sets the active state of the summary. When active, the summary subscribes
+-   * to the DownloadsCommon DownloadsSummaryData singleton.
+-   *
+-   * @param aActive
+-   *        Set to true to activate the summary.
+-   */
+-  set active(aActive) {
+-    if (aActive == this._active || !this._summaryNode) {
+-      return;
+-    }
+-    if (aActive) {
+-      DownloadsCommon.getSummary(
+-        window,
+-        DownloadsView.kItemCountLimit
+-      ).refreshView(this);
+-    } else {
+-      DownloadsFooter.showingSummary = false;
+-    }
+-
+-    this._active = aActive;
+-  },
+-
+-  /**
+-   * Returns the active state of the downloads summary.
+-   */
+-  get active() {
+-    return this._active;
+-  },
+-
+-  _active: false,
+-
+-  /**
+-   * Sets whether or not we show the progress bar.
+-   *
+-   * @param aShowingProgress
+-   *        True if we should show the progress bar.
+-   */
+-  set showingProgress(aShowingProgress) {
+-    if (aShowingProgress) {
+-      this._summaryNode.setAttribute("inprogress", "true");
+-    } else {
+-      this._summaryNode.removeAttribute("inprogress");
+-    }
+-    // If progress isn't being shown, then we simply do not show the summary.
+-    DownloadsFooter.showingSummary = aShowingProgress;
+-  },
+-
+-  /**
+-   * Sets the amount of progress that is visible in the progress bar.
+-   *
+-   * @param aValue
+-   *        A value between 0 and 100 to represent the progress of the
+-   *        summarized downloads.
+-   */
+-  set percentComplete(aValue) {
+-    if (this._progressNode) {
+-      this._progressNode.setAttribute("value", aValue);
+-    }
+-  },
+-
+-  /**
+-   * Sets the description for the download summary.
+-   *
+-   * @param aValue
+-   *        A string representing the description of the summarized
+-   *        downloads.
+-   */
+-  set description(aValue) {
+-    if (this._descriptionNode) {
+-      this._descriptionNode.setAttribute("value", aValue);
+-      this._descriptionNode.setAttribute("tooltiptext", aValue);
+-    }
+-  },
+-
+-  /**
+-   * Sets the details for the download summary, such as the time remaining,
+-   * the amount of bytes transferred, etc.
+-   *
+-   * @param aValue
+-   *        A string representing the details of the summarized
+-   *        downloads.
+-   */
+-  set details(aValue) {
+-    if (this._detailsNode) {
+-      this._detailsNode.setAttribute("value", aValue);
+-      this._detailsNode.setAttribute("tooltiptext", aValue);
+-    }
+-  },
+-
+-  /**
+-   * Focuses the root element of the summary.
+-   */
+-  focus(focusOptions) {
+-    if (this._summaryNode) {
+-      this._summaryNode.focus(focusOptions);
+-    }
+-  },
+-
+-  /**
+-   * Respond to keydown events on the Downloads Summary node.
+-   *
+-   * @param aEvent
+-   *        The keydown event being handled.
+-   */
+-  _onKeyDown(aEvent) {
+-    if (
+-      aEvent.charCode == " ".charCodeAt(0) ||
+-      aEvent.keyCode == KeyEvent.DOM_VK_RETURN
+-    ) {
+-      DownloadsPanel.showDownloadsHistory();
+-    }
+-  },
+-
+-  /**
+-   * Element corresponding to the root of the downloads summary.
+-   */
+-  get _summaryNode() {
+-    let node = document.getElementById("downloadsSummary");
+-    if (!node) {
+-      return null;
+-    }
+-    delete this._summaryNode;
+-    return (this._summaryNode = node);
+-  },
+-
+-  /**
+-   * Element corresponding to the progress bar in the downloads summary.
+-   */
+-  get _progressNode() {
+-    let node = document.getElementById("downloadsSummaryProgress");
+-    if (!node) {
+-      return null;
+-    }
+-    delete this._progressNode;
+-    return (this._progressNode = node);
+-  },
+-
+-  /**
+-   * Element corresponding to the main description of the downloads
+-   * summary.
+-   */
+-  get _descriptionNode() {
+-    let node = document.getElementById("downloadsSummaryDescription");
+-    if (!node) {
+-      return null;
+-    }
+-    delete this._descriptionNode;
+-    return (this._descriptionNode = node);
+-  },
+-
+-  /**
+-   * Element corresponding to the secondary description of the downloads
+-   * summary.
+-   */
+-  get _detailsNode() {
+-    let node = document.getElementById("downloadsSummaryDetails");
+-    if (!node) {
+-      return null;
+-    }
+-    delete this._detailsNode;
+-    return (this._detailsNode = node);
+-  },
+-};
+-
+-XPCOMUtils.defineConstant(this, "DownloadsSummary", DownloadsSummary);
+-
+-// DownloadsFooter
+-
+-/**
+- * Manages events sent to to the footer vbox, which contains both the
+- * DownloadsSummary as well as the "Show all downloads" button.
+- */
+-var DownloadsFooter = {
+-  /**
+-   * Focuses the appropriate element within the footer. If the summary
+-   * is visible, focus it. If not, focus the "Show all downloads"
+-   * button.
+-   */
+-  focus(focusOptions) {
+-    if (this._showingSummary) {
+-      DownloadsSummary.focus(focusOptions);
+-    } else {
+-      DownloadsView.downloadsHistory.focus(focusOptions);
+-    }
+-  },
+-
+-  _showingSummary: false,
+-
+-  /**
+-   * Sets whether or not the Downloads Summary should be displayed in the
+-   * footer. If not, the "Show all downloads" button is shown instead.
+-   */
+-  set showingSummary(aValue) {
+-    if (this._footerNode) {
+-      if (aValue) {
+-        this._footerNode.setAttribute("showingsummary", "true");
+-      } else {
+-        this._footerNode.removeAttribute("showingsummary");
+-      }
+-      this._showingSummary = aValue;
+-    }
+-  },
+-
+-  /**
+-   * Element corresponding to the footer of the downloads panel.
+-   */
+-  get _footerNode() {
+-    let node = document.getElementById("downloadsFooter");
+-    if (!node) {
+-      return null;
+-    }
+-    delete this._footerNode;
+-    return (this._footerNode = node);
+-  },
+-};
+-
+-XPCOMUtils.defineConstant(this, "DownloadsFooter", DownloadsFooter);
+-
+ // DownloadsBlockedSubview
+ 
+ /**
+diff --git a/browser/components/downloads/content/downloadsPanel.inc.xhtml b/browser/components/downloads/content/downloadsPanel.inc.xhtml
+index 7653c81c21..d4a508da04 100644
+--- a/browser/components/downloads/content/downloadsPanel.inc.xhtml
++++ b/browser/components/downloads/content/downloadsPanel.inc.xhtml
+@@ -94,9 +94,6 @@
+               data-l10n-id="downloads-cmd-remove-from-history"/>
+     <menuitem command="downloadsCmd_clearList"
+               data-l10n-id="downloads-cmd-clear-list"/>
+-    <menuitem command="downloadsCmd_clearDownloads"
+-              hidden="true"
+-              data-l10n-id="downloads-cmd-clear-downloads"/>
+   </menupopup>
+ 
+   <panelmultiview id="downloadsPanel-multiView"
+@@ -111,31 +108,9 @@
+                      context="downloadsContextMenu"/>
+       </vbox>
+       <vbox id="downloadsFooter">
+-        <stack>
+-          <hbox id="downloadsSummary"
+-                align="center"
+-                orient="horizontal">
+-            <image class="downloadTypeIcon" />
+-            <vbox pack="center"
+-                  flex="1"
+-                  class="downloadContainer">
+-              <description id="downloadsSummaryDescription"/>
+-              <html:progress id="downloadsSummaryProgress"
+-                             class="downloadProgress"
+-                             max="100"/>
+-              <description id="downloadsSummaryDetails"
+-                           crop="end"/>
+-            </vbox>
+-          </hbox>
+-          <vbox id="downloadsFooterButtons">
+-            <toolbarseparator />
+-            <button id="downloadsHistory"
+-                    data-l10n-id="downloads-history"
+-                    class="downloadsPanelFooterButton subviewbutton panel-subview-footer-button toolbarbutton-1"
+-                    flex="1"
+-                    pack="start"/>
+-          </vbox>
+-        </stack>
++        <vbox id="downloadsFooterButtons">
++          <toolbarseparator />
++        </vbox>
+       </vbox>
+     </panelview>
+ 
+diff --git a/browser/components/downloads/test/browser/head.js b/browser/components/downloads/test/browser/head.js
+index ef887ce1d2..6390569c75 100644
+--- a/browser/components/downloads/test/browser/head.js
++++ b/browser/components/downloads/test/browser/head.js
+@@ -211,6 +211,11 @@ async function task_resetState() {
+     }
+   }
+ 
++  // Sval: the panel lists the downloads history keeps too.
++  await PlacesUtils.history.removeVisitsByFilter({
++    transition: PlacesUtils.history.TRANSITIONS.DOWNLOAD,
++  });
++
+   DownloadsPanel.hidePanel();
+ 
+   await promiseFocus();
+diff --git a/browser/components/urlbar/QuickActionsLoaderDefault.sys.mjs b/browser/components/urlbar/QuickActionsLoaderDefault.sys.mjs
+index 924528bbbc..e298a1012a 100644
+--- a/browser/components/urlbar/QuickActionsLoaderDefault.sys.mjs
++++ b/browser/components/urlbar/QuickActionsLoaderDefault.sys.mjs
+@@ -102,7 +102,9 @@ const DEFAULT_ACTIONS = {
+     l10nCommands: ["quickactions-cmd-downloads"],
+     icon: "chrome://browser/skin/downloads/downloads.svg",
+     label: "quickactions-downloads2",
+-    onPick: openUrlFun("about:downloads"),
++    // Sval: the Downloads panel is the one list of downloads.
++    onPick: (_queryContext, controller) =>
++      controller.browserWindow.BrowserCommands.downloadsUI(),
+   },
+   extensions: {
+     l10nCommands: ["quickactions-cmd-extensions2"],
+diff --git a/browser/themes/shared/downloads/downloads.inc.css b/browser/themes/shared/downloads/downloads.inc.css
+index ec84bd0db6..87df68c3d6 100644
+--- a/browser/themes/shared/downloads/downloads.inc.css
++++ b/browser/themes/shared/downloads/downloads.inc.css
+@@ -7,10 +7,6 @@
+ 
+ /*** Panel and outer controls ***/
+ 
+-#downloadsHistory {
+-  border: 0;
+-}
+-
+ #downloadsListBox {
+   background: transparent;
+   color: inherit;
+@@ -75,7 +71,6 @@
+ #downloadsListBox:focus-visible > richlistitem[selected],
+ #downloadsListBox[force-focus-visible]:focus > richlistitem[selected],
+ .downloadButton:focus-visible,
+-#downloadsSummary:focus-visible,
+ .downloadsPanelFooterButton:focus-visible {
+   outline: var(--focus-outline);
+   outline-offset: var(--focus-outline-inset);
+@@ -97,27 +92,7 @@
+   margin-top: 1.5em;
+ }
+ 
+-#downloadsSummary {
+-  background: var(--panel-background-color-dimmed);
+-  border-top: 1px solid var(--panel-separator-color);
+-  /* Reserve the same space as the button and separator in download items. */
+-  padding-inline-end: 59px;
+-  -moz-user-focus: normal;
+-}
+-
+-#downloadsSummary > .downloadTypeIcon {
+-  list-style-image: url("chrome://browser/skin/downloads/download-summary.svg");
+-}
+-
+-#downloadsSummaryDescription {
+-  color: var(--link-color);
+-}
+-
+-/*** List items and similar elements in the summary ***/
+-#downloadsSummary {
+-  min-height: var(--downloads-item-height);
+-}
+-
++/*** List items ***/
+ #downloadsListBox > richlistitem {
+   background: transparent;
+   color: inherit;
+@@ -132,12 +107,10 @@
+   height: 32px;
+ }
+ 
+-#downloadsSummaryDescription,
+ .downloadTarget {
+   margin: 0;
+ }
+ 
+-#downloadsSummaryDetails,
+ .downloadDetails {
+   font-size: calc(100% * var(--downloads-item-font-size-factor));
+   opacity: var(--downloads-item-details-opacity);
+diff --git a/toolkit/components/downloads/DownloadHistory.sys.mjs b/toolkit/components/downloads/DownloadHistory.sys.mjs
+index 490e9fb618..059096b31a 100644
+--- a/toolkit/components/downloads/DownloadHistory.sys.mjs
++++ b/toolkit/components/downloads/DownloadHistory.sys.mjs
+@@ -146,6 +146,13 @@ export let DownloadHistory = {
+     if (download.succeeded) {
+       metaData.fileSize = download.target.size;
+     }
++    // Sval: history keeps the properties a download carries through a
++    // restart (`serializeUnknownProperties`), such as the Workspace it was
++    // started in, since a finished download outlives the session's list in
++    // history alone.
++    if (download._unknownProperties) {
++      metaData.unknownProperties = download._unknownProperties;
++    }
+ 
+     // The verdict may still be present even if the download succeeded.
+     if (download.error && download.error.reputationCheckVerdict) {
+@@ -424,6 +431,9 @@ class HistoryDownload {
+    * Pushes information from Places metadata into this object.
+    */
+   updateFromMetaData(metaData) {
++    // Sval: the properties the download carried, as `updateMetaData` keeps
++    // them.
++    this._unknownProperties = metaData.unknownProperties;
+     try {
+       this.target.path = Cc["@mozilla.org/network/protocol;1?name=file"]
+         .getService(Ci.nsIFileProtocolHandler)

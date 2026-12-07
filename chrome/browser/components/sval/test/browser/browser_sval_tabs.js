@@ -1446,12 +1446,7 @@ add_task(async function a_tab_navigated_to_settings_keeps_its_node() {
 add_task(async function about_pages_the_user_opens_are_filed_and_close() {
   const { engine, workspace } = await ourWorkspace();
 
-  for (const url of [
-    "about:addons",
-    "about:downloads",
-    "about:config",
-    "about:blank",
-  ]) {
+  for (const url of ["about:addons", "about:config", "about:blank"]) {
     const tab = await within(
       BrowserTestUtils.openNewForegroundTab(gBrowser, url),
       15_000,

@@ -59,6 +59,25 @@
   --sval-choice-focus-outline-offset: -2px;
 }
 
+/* The list holds every download history keeps, so it scrolls inside the
+   panel, which stays inside the window. The view container stretches to the
+   room the panel leaves it. Firefox holds it there with `max-height: 100%`
+   under `align-items: flex-start`, and Gecko drops that percentage when the
+   popup's content box has a max-height and no height
+   (`mTreatBSizeAsIndefinite` in `nsFlexContainerFrame`), which leaves the
+   container as tall as the whole list. */
+#downloadsPanel-multiView > .panel-viewcontainer {
+  align-self: stretch;
+}
+
+#downloadsPanel-mainView > .panel-view-body-unscrollable {
+  min-height: 0;
+}
+
+#downloadsListBox {
+  overflow-y: auto;
+}
+
 /* Rows: one height in both views. */
 #downloadsListBox > richlistitem {
   min-height: 56px;
@@ -309,7 +328,7 @@
     border-color: var(--sval-dl-border);
   }
 
-  & > :is(#downloadsHistory, #sval-downloads-clear) {
+  & > #sval-downloads-clear {
     flex: 1 1 0;
     min-height: 40px;
     margin: 0;

@@ -237,6 +237,12 @@ do.
 - **Downloads and History per Workspace.** Downloads and History show the
   current Workspace's items, or everything. The History menu in the menu bar
   lists the recent pages of the Workspace you're in.
+- **Downloads kept after a restart.** Outside a private window, the
+  Downloads list keeps your downloads when you restart Sval, until you
+  remove a download with Remove from list or Clear list. Sval then forgets
+  the download and leaves the file on your computer. Tools › Downloads in
+  the menu bar opens the list. History doesn't list downloaded files, and
+  history sync never sends them to your other devices.
 - **History.** History lists the pages you visited and the tabs Sval
   archived, next to the page on the side opposite the Workspace panel. The
   Group By menu groups your history by date, by site, by both, or not at

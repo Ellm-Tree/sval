@@ -97,7 +97,6 @@ export const PAGES = new Map([
   ["about:config", INFO_SHEET],
   ["about:crashes", INFO_SHEET],
   ["about:debugging", `${PAGES_DIR}/devtools.css`],
-  ["about:downloads", `${PAGES_DIR}/downloads.css`],
   ["about:framecrashed", `${PAGES_DIR}/error-pages.css`],
   ["about:httpsonlyerror", `${PAGES_DIR}/error-pages.css`],
   ["about:license", `${PAGES_DIR}/license.css`],

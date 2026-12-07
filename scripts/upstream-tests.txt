@@ -42,8 +42,7 @@ browser/base/content/test/webrtc/browser_devices_get_user_media_in_xorigin_frame
 browser/base/content/test/webrtc/browser_devices_get_user_media_muted_on_init.js  # covers media-mute-one-window
 browser/base/content/test/webrtc/browser_global_mute_toggles.js  # covers media-mute-one-window
 browser/base/content/test/zoom/browser_zoom_commands.js  # covers remove-firefox-zoom-button
-browser/components/downloads/test/browser/browser_about_downloads.js  # covers downloads-per-workspace
-browser/components/downloads/test/browser/browser_basic_functionality.js  # covers downloads-per-workspace
+browser/components/downloads/test/browser/browser_basic_functionality.js  # covers downloads-per-workspace, downloads-from-history
 browser/components/downloads/test/browser/browser_blocked_and_deleted_status.js  # covers downloads-per-workspace
 browser/components/downloads/test/browser/browser_confirm_unblock_download.js  # covers downloads-per-workspace
 browser/components/downloads/test/browser/browser_download_failed_msg.js  # covers downloads-per-workspace
@@ -55,24 +54,19 @@ browser/components/downloads/test/browser/browser_download_spam_protection.js  #
 browser/components/downloads/test/browser/browser_download_starts_in_tmp.js  # covers downloads-per-workspace
 browser/components/downloads/test/browser/browser_download_succeeds_with_inaccessible_tmp.js  # covers downloads-per-workspace
 browser/components/downloads/test/browser/browser_downloads_context_menu_always_open_similar_files.js  # covers downloads-per-workspace
-browser/components/downloads/test/browser/browser_downloads_context_menu_delete_file.js  # covers downloads-per-workspace
+browser/components/downloads/test/browser/browser_downloads_context_menu_delete_file.js  # covers downloads-per-workspace, downloads-from-history, remove-about-downloads
 browser/components/downloads/test/browser/browser_downloads_context_menu_selection.js  # covers downloads-per-workspace
 browser/components/downloads/test/browser/browser_downloads_jsonview.js  # covers downloads-per-workspace
 browser/components/downloads/test/browser/browser_downloads_panel_block.js  # covers downloads-per-workspace
-browser/components/downloads/test/browser/browser_downloads_panel_context_menu.js  # covers downloads-per-workspace
+browser/components/downloads/test/browser/browser_downloads_panel_context_menu.js  # covers downloads-per-workspace, downloads-from-history
 browser/components/downloads/test/browser/browser_downloads_panel_ctrl_click.js  # covers downloads-per-workspace
 browser/components/downloads/test/browser/browser_downloads_panel_disable_items.js  # covers downloads-per-workspace
 browser/components/downloads/test/browser/browser_downloads_panel_dontshow.js  # covers downloads-per-workspace
 browser/components/downloads/test/browser/browser_downloads_panel_focus.js  # covers downloads-per-workspace
 browser/components/downloads/test/browser/browser_downloads_panel_height.js  # covers downloads-per-workspace
-browser/components/downloads/test/browser/browser_downloads_pauseResume.js  # covers downloads-per-workspace
-browser/components/downloads/test/browser/browser_first_download_panel.js  # covers downloads-per-workspace, downloads-from-links
-browser/components/downloads/test/browser/browser_go_to_download_page.js  # covers downloads-per-workspace
+browser/components/downloads/test/browser/browser_first_download_panel.js  # covers downloads-per-workspace, downloads-from-links, downloads-from-history
 browser/components/downloads/test/browser/browser_iframe_gone_mid_download.js  # covers downloads-per-workspace, tests-without-about-mozilla
 browser/components/downloads/test/browser/browser_image_mimetype_issues.js  # covers downloads-per-workspace
-browser/components/downloads/test/browser/browser_libraryDrop.js  # covers downloads-per-workspace
-browser/components/downloads/test/browser/browser_library_clearall.js  # covers downloads-per-workspace
-browser/components/downloads/test/browser/browser_library_select_all.js  # covers downloads-per-workspace
 browser/components/downloads/test/browser/browser_tempfilename.js  # covers downloads-per-workspace
 browser/components/enterprisepolicies/tests/browser/browser_policies_about_policies.js  # covers policies-no-mozilla-docs-links
 browser/components/extensions/test/browser/browser_ext_browserAction_activeTab.js  # covers extension-blocked-sites-js, sval-toolbar-markup
@@ -245,7 +239,7 @@ toolkit/components/extensions/test/xpcshell/test_ext_native_messaging.js  # cove
 toolkit/components/extensions/test/xpcshell/test_ext_storage_managed.js  # covers native-messaging-manifests
 toolkit/components/extensions/test/xpcshell/test_ext_webRequest_filterResponseData.js  # covers extension-blocked-sites
 toolkit/components/extensions/test/xpcshell/test_native_manifests.js  # covers native-messaging-manifests
-toolkit/components/pdfjs/test/browser_pdfjs_download_button.js  # covers sval-agent-routing
+toolkit/components/pdfjs/test/browser_pdfjs_download_button.js  # covers sval-agent-routing, remove-about-downloads
 toolkit/components/pictureinpicture/tests/browser_contextMenu.js media.autoplay.site-permission-only.default=1  # covers agent-pip-player-refused, remove-firefox-pip-urlbar-button; Settings, Sites: "Allow sites to play video and audio" Always allow, so its play() runs
 toolkit/components/pictureinpicture/tests/browser_keyboardShortcut.js  # covers agent-pip-player-refused, pip-single-shortcut, remove-firefox-pip-urlbar-button
 toolkit/components/pictureinpicture/tests/browser_removeVideoElement.js  # covers remove-firefox-pip-urlbar-button

@@ -1,0 +1,58 @@
+Sval: history queries leave download visits out
+
+A download's visit is the Downloads list's record of the download
+(DownloadHistory), and makes no page of history: Places' history
+queries list a page through any visit, so a downloaded file showed in
+History, in every Workspace's view, and in the History menu. A history
+query that names no transition counts only visits of other kinds, for
+the page and for its time range, which the date and site folders carry
+to their pages, and the History menu's quick query of recent pages
+counts none either. A query for the download transition, the Downloads
+list's own, still lists them.
+
+diff --git a/toolkit/components/places/nsNavHistory.cpp b/toolkit/components/places/nsNavHistory.cpp
+index be90a6cf6..8af81249d 100644
+--- a/toolkit/components/places/nsNavHistory.cpp
++++ b/toolkit/components/places/nsNavHistory.cpp
+@@ -1363,6 +1363,14 @@ nsresult PlacesSQLQueryBuilder::Where() {
+     // last_visit_date is updated for any kind of visit, so it's a good
+     // indicator whether the page has visits.
+     additionalPlacesConditions += "AND last_visit_date NOTNULL "_ns;
++    // Sval: a download's visit is the Downloads list's record of the
++    // download, and makes no page of history. A query for a transition asks
++    // for that transition's visits.
++    if (mQuery->Transitions().IsEmpty()) {
++      additionalVisitsConditions +=
++          nsPrintfCString("AND visit_type <> %d ",
++                          nsINavHistoryService::TRANSITION_DOWNLOAD);
++    }
+   }
+ 
+   if (mResultType == nsINavHistoryQueryOptions::RESULTS_AS_URI &&
+@@ -1551,8 +1559,10 @@ nsresult nsNavHistory::ConstructQueryString(
+         "AND EXISTS (SELECT id FROM moz_historyvisits WHERE place_id = "
+         "h.id "
+         "AND visit_type NOT IN "_ns +
+-        nsPrintfCString("(0,%d,%d) ", nsINavHistoryService::TRANSITION_EMBED,
+-                        nsINavHistoryService::TRANSITION_FRAMED_LINK) +
++        // Sval: and no download's visit, as in PlacesSQLQueryBuilder::Where.
++        nsPrintfCString("(0,%d,%d,%d) ", nsINavHistoryService::TRANSITION_EMBED,
++                        nsINavHistoryService::TRANSITION_FRAMED_LINK,
++                        nsINavHistoryService::TRANSITION_DOWNLOAD) +
+         "LIMIT 1) "
+         "{QUERY_OPTIONS} "_ns;
+ 
+@@ -2062,6 +2072,13 @@ nsresult nsNavHistory::QueryToSelectClause(
+     // end time
+     if (NS_SUCCEEDED(aQuery->GetHasEndTime(&hasIt)) && hasIt)
+       clause.Condition("visit_date <=").Param(":end_time");
++    // Sval: the visit that puts a page in the range is one of history's
++    // (PlacesSQLQueryBuilder::Where).
++    if (aQuery->Transitions().IsEmpty()) {
++      nsPrintfCString notDownload("visit_type <> %d",
++                                  nsINavHistoryService::TRANSITION_DOWNLOAD);
++      clause.Condition(notDownload.get());
++    }
+     if (svalWorkspace) {
+       clause
+           .Condition(

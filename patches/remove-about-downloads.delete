@@ -1,0 +1,24 @@
+# The page about:downloads loads, and the Library's Downloads view, which
+# are the only users of the list's view, commands and context menu here.
+browser/components/downloads/content/allDownloadsView.js
+browser/components/downloads/content/contentAreaDownloadsView.css
+browser/components/downloads/content/contentAreaDownloadsView.js
+browser/components/downloads/content/contentAreaDownloadsView.xhtml
+browser/components/downloads/content/downloadsCommands.inc.xhtml
+browser/components/downloads/content/downloadsCommands.js
+browser/components/downloads/content/downloadsContextMenu.inc.xhtml
+browser/themes/linux/downloads/allDownloadsView.css
+browser/themes/osx/downloads/allDownloadsView.css
+browser/themes/windows/downloads/allDownloadsView.css
+browser/themes/shared/downloads/allDownloadsView.inc.css
+browser/themes/shared/downloads/contentAreaDownloadsView.css
+# The icon of the panel's summary of downloads past those it showed.
+browser/themes/shared/downloads/download-summary.svg
+# Tests of the page and of the Library's Downloads view.
+browser/components/downloads/test/browser/browser_about_downloads.js
+browser/components/downloads/test/browser/browser_downloads_pauseResume.js
+browser/components/downloads/test/browser/browser_go_to_download_page.js
+browser/components/downloads/test/browser/browser_libraryDrop.js
+browser/components/downloads/test/browser/browser_library_clearall.js
+browser/components/downloads/test/browser/browser_library_select_all.js
+browser/components/places/tests/browser/browser_library_downloads.js

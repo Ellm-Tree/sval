@@ -128,6 +128,8 @@ export const SvalVisitWorkspaces = {
 
   /**
    * The workspace of the latest visit to `url`, the one a History row shows.
+   * A download's visit is the Downloads list's record, which History leaves
+   * out (`PlacesSQLQueryBuilder::Where`).
    *
    * @param {string} url
    * @returns {Promise<string|null>}
@@ -140,8 +142,9 @@ export const SvalVisitWorkspaces = {
        JOIN moz_historyvisits v ON v.place_id = h.id
        LEFT JOIN ${TABLE} w ON w.visit_id = v.id
        WHERE h.url_hash = hash(:url) AND h.url = :url
+         AND v.visit_type <> :download
        ORDER BY v.visit_date DESC LIMIT 1`,
-      { url }
+      { url, download: lazy.PlacesUtils.history.TRANSITIONS.DOWNLOAD }
     );
     return rows[0]?.getResultByName("workspace") ?? null;
   },

@@ -273,7 +273,6 @@ browser.jar:
     content/browser/sval/pages/common-dialog.css    (pages/common-dialog.css)
     content/browser/sval/pages/dialog.css    (pages/dialog.css)
     content/browser/sval/pages/window-dialog.css    (pages/window-dialog.css)
-    content/browser/sval/pages/downloads.css (pages/downloads.css)
     content/browser/sval/pages/info.css      (pages/info.css)
     content/browser/sval/pages/license.css   (pages/license.css)
     content/browser/sval/pages/opentabs.css  (pages/opentabs.css)

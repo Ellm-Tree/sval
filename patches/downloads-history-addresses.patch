@@ -1,0 +1,234 @@
+Sval: history keeps a download from a blob: or data: address
+
+History keeps a download under its source address, and Places stores no
+blob: or data: address (BaseHistory::CanStore), so PDF.js's Save, a file
+a page made, and an extension's generated file got no record and left
+the Downloads list at a restart. Such a download is kept under the
+address of the page it came from (originalUrl), or else under its
+file's address (DownloadHistory.historyUrlOf), and the history list, its
+cache and deleting a download use the same address. A record under a
+file's address names no site, so it is kept only once the sites the
+download came from are known, and Forget About This Site finds it by
+any of them.
+
+diff --git a/browser/components/downloads/DownloadsCommon.sys.mjs b/browser/components/downloads/DownloadsCommon.sys.mjs
+index e0e3e7d..1aed086 100644
+--- a/browser/components/downloads/DownloadsCommon.sys.mjs
++++ b/browser/components/downloads/DownloadsCommon.sys.mjs
+@@ -307,7 +307,9 @@ export var DownloadsCommon = {
+     // that combine history and session downloads won't resurrect the history
+     // download into the view just before it is deleted permanently.
+     try {
+-      await lazy.PlacesUtils.history.remove(download.source.url);
++      await lazy.PlacesUtils.history.remove(
++        lazy.DownloadHistory.historyUrlOf(download)
++      );
+     } catch (ex) {
+       console.error(ex);
+     }
+@@ -338,7 +340,9 @@ export var DownloadsCommon = {
+   async deleteDownloadFiles(download, clearHistory = 0) {
+     if (clearHistory > 1) {
+       try {
+-        await lazy.PlacesUtils.history.remove(download.source.url);
++        await lazy.PlacesUtils.history.remove(
++          lazy.DownloadHistory.historyUrlOf(download)
++        );
+       } catch (ex) {
+         console.error(ex);
+       }
+diff --git a/toolkit/components/downloads/DownloadHistory.sys.mjs b/toolkit/components/downloads/DownloadHistory.sys.mjs
+index 059096b..51460a8 100644
+--- a/toolkit/components/downloads/DownloadHistory.sys.mjs
++++ b/toolkit/components/downloads/DownloadHistory.sys.mjs
+@@ -17,6 +17,8 @@ import { DownloadError } from "resource://gre/modules/DownloadCore.sys.mjs";
+ const lazy = {};
+ 
+ ChromeUtils.defineESModuleGetters(lazy, {
++  SvalDownloadWorkspaces:
++    "moz-src:///browser/components/sval/SvalDownloadWorkspaces.sys.mjs",
+   Downloads: "resource://gre/modules/Downloads.sys.mjs",
+   FileUtils: "resource://gre/modules/FileUtils.sys.mjs",
+   PlacesUtils: "resource://gre/modules/PlacesUtils.sys.mjs",
+@@ -39,7 +41,55 @@ const METADATA_STATE_BLOCKED_CONTENT_ANALYSIS = 9;
+  * Provides methods to retrieve downloads from previous sessions and store
+  * downloads for future sessions.
+  */
++/**
++ * Sval: the address history keeps a download under. A download from a blob:
++ * or data: address, such as PDF.js's save or a page's generated file, has
++ * one history cannot store (BaseHistory::CanStore), so it is kept under the
++ * page address it came from (originalUrl), or under its file's address. The
++ * key does not depend on whether history is enabled, so the session's copy
++ * and the record always meet in one slot of DownloadHistoryList.
++ *
++ * @param {object} download A Download, or a HistoryDownload, which is
++ *   history's record already.
++ * @returns {string}
++ */
++function historyUrlOf(download) {
++  if (download.placesNode) {
++    return download.source.url;
++  }
++  for (let url of [download.source.url, download.source.originalUrl]) {
++    if (/^https?:/i.test(url ?? "")) {
++      return url;
++    }
++  }
++  if (download.target?.path) {
++    return Services.io.newFileURI(new lazy.FileUtils.File(download.target.path))
++      .spec;
++  }
++  return download.source.url;
++}
++
++/**
++ * Sval: whether history keeps a record of `download`. One kept under its
++ * file's address names no site, so it is kept only once the sites it came
++ * from are known (SvalDownloadWorkspaces.originsOf), and Forget
++ * About This Site can find it.
++ *
++ * @param {object} download
++ * @returns {boolean}
++ */
++function keepsRecord(download) {
++  let url = historyUrlOf(download);
++  return (
++    download.placesNode ||
++    /^https?:/i.test(url) ||
++    lazy.SvalDownloadWorkspaces.originsOf(download) !== undefined
++  );
++}
++
+ export let DownloadHistory = {
++  historyUrlOf,
++
+   /**
+    * Retrieves the main DownloadHistoryList object which provides a unified view
+    * on downloads from both previous browsing sessions and this session.
+@@ -83,18 +133,18 @@ export let DownloadHistory = {
+   _listPromises: {},
+ 
+   async addDownloadToHistory(download) {
++    let url = historyUrlOf(download);
+     if (
+       download.source.isPrivate ||
+-      !lazy.PlacesUtils.history.canAddURI(
+-        lazy.PlacesUtils.toURI(download.source.url)
+-      )
++      !keepsRecord(download) ||
++      !lazy.PlacesUtils.history.canAddURI(lazy.PlacesUtils.toURI(url))
+     ) {
+       return;
+     }
+ 
+-    await DownloadCache.addDownload(download);
++    await DownloadCache.addDownload(download, url);
+ 
+-    await this._updateHistoryListData(download.source.url);
++    await this._updateHistoryListData(url);
+   },
+ 
+   /**
+@@ -109,12 +159,12 @@ export let DownloadHistory = {
+    *        represents a private download, the call has no effect.
+    */
+   async updateMetaData(download) {
++    let url = historyUrlOf(download);
+     if (
+       download.source.isPrivate ||
+       !download.stopped ||
+-      !lazy.PlacesUtils.history.canAddURI(
+-        lazy.PlacesUtils.toURI(download.source.url)
+-      )
++      !keepsRecord(download) ||
++      !lazy.PlacesUtils.history.canAddURI(lazy.PlacesUtils.toURI(url))
+     ) {
+       return;
+     }
+@@ -165,9 +215,9 @@ export let DownloadHistory = {
+ 
+     // This should be executed before any async parts, to ensure the cache is
+     // updated before any notifications are activated.
+-    await DownloadCache.setMetadata(download.source.url, metaData);
++    await DownloadCache.setMetadata(url, metaData);
+ 
+-    await this._updateHistoryListData(download.source.url);
++    await this._updateHistoryListData(url);
+   },
+ 
+   async _updateHistoryListData(sourceUrl) {
+@@ -268,8 +318,9 @@ let DownloadCache = {
+    * Adds a download to the cache and the places database.
+    *
+    * @param {Download} download The download to add to the database and cache.
++   * @param {string} url Where history keeps it (historyUrlOf).
+    */
+-  async addDownload(download) {
++  async addDownload(download, url) {
+     await this.ensureInitialized();
+ 
+     let targetFile = new lazy.FileUtils.File(download.target.path);
+@@ -279,14 +330,12 @@ let DownloadCache = {
+     // updated before any notifications are activated.
+     // Note: this intentionally overwrites any metadata as this is
+     // the start of a new download.
+-    this._data.set(download.source.url, { targetFileSpec: targetUri.spec });
++    this._data.set(url, { targetFileSpec: targetUri.spec });
+ 
+-    let originalPageInfo = await lazy.PlacesUtils.history.fetch(
+-      download.source.url
+-    );
++    let originalPageInfo = await lazy.PlacesUtils.history.fetch(url);
+ 
+     let pageInfo = await lazy.PlacesUtils.history.insert({
+-      url: download.source.url,
++      url,
+       // In case we are downloading a file that does not correspond to a web
+       // page for which the title is present, we populate the otherwise empty
+       // history title with the name of the destination file, to allow it to be
+@@ -703,7 +752,7 @@ class DownloadHistoryList extends DownloadList {
+ 
+     // Add the slot to the fast access maps.
+     slotsForUrl.add(slot);
+-    this._slotsForUrl.set(slot.download.source.url, slotsForUrl);
++    this._slotsForUrl.set(historyUrlOf(slot.download), slotsForUrl);
+ 
+     // Add the associated view items.
+     this._notifyAllViews("onDownloadAdded", slot.download, {
+@@ -723,7 +772,7 @@ class DownloadHistoryList extends DownloadList {
+     // Remove the slot from the fast access maps.
+     slotsForUrl.delete(slot);
+     if (slotsForUrl.size == 0) {
+-      this._slotsForUrl.delete(slot.download.source.url);
++      this._slotsForUrl.delete(historyUrlOf(slot.download));
+     }
+ 
+     // Remove the associated view items.
+@@ -783,7 +832,7 @@ class DownloadHistoryList extends DownloadList {
+         // The visible data doesn't change, so we don't have to notify views.
+         slot.historyDownload = null;
+       } else {
+-        let slotsForUrl = this._slotsForUrl.get(slot.download.source.url);
++        let slotsForUrl = this._slotsForUrl.get(historyUrlOf(slot.download));
+         this._removeSlot({ slot, slotsForUrl });
+       }
+     }
+@@ -833,7 +882,7 @@ class DownloadHistoryList extends DownloadList {
+ 
+   // DownloadList callback
+   onDownloadAdded(download) {
+-    let url = download.source.url;
++    let url = historyUrlOf(download);
+     let slotsForUrl = this._slotsForUrl.get(url) || new Set();
+ 
+     // For every source URL, there can be at most one slot containing a history
+@@ -860,7 +909,7 @@ class DownloadHistoryList extends DownloadList {
+ 
+   // DownloadList callback
+   onDownloadRemoved(download) {
+-    let url = download.source.url;
++    let url = historyUrlOf(download);
+     let slotsForUrl = this._slotsForUrl.get(url);
+     let slot = this._slotForDownload.get(download);
+     this._removeSlot({ slot, slotsForUrl });
