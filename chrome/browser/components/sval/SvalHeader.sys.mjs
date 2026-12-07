@@ -264,6 +264,29 @@ export const SvalHeader = {
       );
     });
     observer.observe(statusLabel);
-    SvalScope.forWindow(win).add(() => observer.disconnect());
+    // And under Screenshots' buttons, their box's size (`sval-header.css`,
+    // status panel). Screenshots makes the box when it first opens and
+    // moves it to each page it opens on (`ScreenshotsUtils.openPanel`).
+    const panels = lazy.SvalTabs.tabPanels(win);
+    const shotObserver = new win.ResizeObserver(([entry]) => {
+      const [size] = entry.borderBoxSize;
+      panels.style.setProperty("--sval-shot-w", `${size.inlineSize}px`);
+      panels.style.setProperty("--sval-shot-h", `${size.blockSize}px`);
+    });
+    const shotWatcher = new win.MutationObserver(records => {
+      for (const { addedNodes } of records) {
+        for (const node of addedNodes) {
+          if (node.classList?.contains("screenshotsPagePanel")) {
+            shotObserver.observe(node);
+          }
+        }
+      }
+    });
+    shotWatcher.observe(panels, { childList: true, subtree: true });
+    SvalScope.forWindow(win).add(() => {
+      observer.disconnect();
+      shotObserver.disconnect();
+      shotWatcher.disconnect();
+    });
   },
 };

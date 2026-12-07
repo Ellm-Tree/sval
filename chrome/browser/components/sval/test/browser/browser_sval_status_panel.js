@@ -7,7 +7,8 @@
  * The status panel's tab (`sval-header.css`, status panel): in a see-through
  * window the tab paints no colour of its own, and the page, its backdrop and
  * the frame's edge are cut away in the tab's shape, on whichever corner the
- * tab stands.
+ * tab stands. Screenshots' buttons, which hang from the page's top corner as
+ * a tab of the same kind, are cut the same way.
  */
 
 const panel = document.getElementById("statuspanel");
@@ -53,6 +54,11 @@ function cuts() {
   );
 }
 
+/** The size of the cut under Screenshots' buttons' box, as `w h`. */
+function buttonsCut() {
+  return getComputedStyle(gBrowser.selectedBrowser).maskSize.split(", ")[6];
+}
+
 /** Where the label's body is cut from the page, as `x y`. */
 function labelCut() {
   return getComputedStyle(gBrowser.selectedBrowser).maskPosition.split(", ")[1];
@@ -85,7 +91,7 @@ add_task(async function a_see_through_window_shows_itself_through_the_tab() {
     );
     Assert.deepEqual(
       cuts(),
-      [6, 6, 6],
+      [11, 11, 11],
       "the page, the frame's edge and the backdrop are cut in the tab's shape"
     );
     await TestUtils.waitForCondition(
@@ -94,6 +100,7 @@ add_task(async function a_see_through_window_shows_itself_through_the_tab() {
         `${label.getBoundingClientRect().width}px`,
       "the cut is the label's width"
     );
+    Assert.equal(buttonsCut(), "0px 0px", "nothing is cut for no buttons");
     Assert.equal(
       labelCut(),
       "0px 100%",
@@ -110,4 +117,46 @@ add_task(async function a_see_through_window_shows_itself_through_the_tab() {
     await hideLink();
   }
   Assert.deepEqual(cuts(), [0, 0, 0], "a hidden tab leaves the page whole");
+});
+
+add_task(async function screenshots_buttons_show_a_see_through_window() {
+  const tab = await openPage(PAGE);
+  const browser = tab.linkedBrowser;
+  seeThrough();
+  ScreenshotsUtils.start(browser, "Shortcut");
+  const buttons = await waitForCondition(
+    () => ScreenshotsUtils.panelForBrowser(browser),
+    "the buttons' panel"
+  );
+  await waitForCondition(() => !buttons.hidden, "the buttons showing");
+  try {
+    Assert.equal(
+      getComputedStyle(buttons).backgroundColor,
+      "rgba(0, 0, 0, 0)",
+      "the buttons' tab paints no colour of its own"
+    );
+    Assert.deepEqual(
+      cuts(),
+      [11, 11, 11],
+      "the page, the frame's edge and the backdrop are cut in the tab's shape"
+    );
+    await waitForCondition(() => {
+      const box = buttons.getBoundingClientRect();
+      const style = gBrowser.tabpanels.style;
+      return (
+        style.getPropertyValue("--sval-shot-w") === `${box.width}px` &&
+        style.getPropertyValue("--sval-shot-h") === `${box.height}px`
+      );
+    }, "the cut is the buttons' box");
+    Assert.notEqual(buttonsCut(), "0px 0px", "the buttons' box is cut");
+  } finally {
+    ScreenshotsUtils.cancel(browser, "Escape");
+    await waitForCondition(() => buttons.hidden, "the buttons hiding");
+  }
+  // The status panel may show the page's status in the same pane, and cut
+  // its own tab.
+  Assert.ok(
+    cuts()[0] === 0 || buttonsCut() === "0px 0px",
+    "hidden buttons leave the page whole where they stood"
+  );
 });

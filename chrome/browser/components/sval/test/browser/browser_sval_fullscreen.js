@@ -434,3 +434,45 @@ add_task(async function full_screen_keeps_a_see_through_windows_colour() {
     );
   }
 });
+
+add_task(async function a_page_in_full_screen_fills_the_window_alone() {
+  const tab = await openPage(PAGE);
+  const browser = tab.linkedBrowser;
+  const panel = document.getElementById("sval-panel-container");
+  Assert.ok(BrowserTestUtils.isVisible(panel), "the panel shows beside a page");
+
+  const entered = BrowserTestUtils.waitForEvent(
+    window,
+    "MozDOMFullscreen:Entered"
+  );
+  // As a click on the page's own full screen control asks.
+  await within(
+    SpecialPowers.spawn(browser, [], () => {
+      content.document.notifyUserGestureActivation();
+      content.document.body.requestFullscreen();
+    }),
+    10_000,
+    "the page asking for full screen"
+  );
+  await within(entered, 10_000, "the page going full screen");
+  atTaskEnd(async () => {
+    if (document.fullscreenElement) {
+      const exited = BrowserTestUtils.waitForEvent(
+        window,
+        "MozDOMFullscreen:Exited"
+      );
+      document.exitFullscreen();
+      await within(exited, 10_000, "full screen ending");
+    }
+  });
+  await waitForCondition(
+    () => document.documentElement.hasAttribute("inDOMFullscreen"),
+    "the window shows the page in full screen"
+  );
+  Assert.ok(!BrowserTestUtils.isVisible(panel), "the panel is hidden");
+  sameLength(
+    browser.getBoundingClientRect().width,
+    window.innerWidth,
+    "the page fills the window's width"
+  );
+});

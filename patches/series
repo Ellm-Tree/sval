@@ -566,3 +566,4 @@ extension-sidebar-not-at-install.patch
 extension-sidebar-menu-item.patch
 webauthn-unreachable-passkeys.patch
 reader-leave-while-loading.patch
+split-view-link-pane.patch

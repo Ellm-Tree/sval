@@ -2422,19 +2422,6 @@ button.sval-notice-row {
     &.deck-selected::after {
       box-shadow: inset 0 0 0 1px var(--sval-pane-edge-active);
     }
-
-    /* The active pane's line, right under the toolbar it drives. */
-    &.deck-selected::before {
-      content: "";
-      position: absolute;
-      top: 0;
-      inset-inline: 12px;
-      z-index: 3;
-      height: 2px;
-      border-radius: 0 0 2px 2px;
-      background: var(--sval-accent);
-      pointer-events: none;
-    }
   }
 
   /* No pane grows past what leaves every other pane its minimum and its
@@ -2501,15 +2488,66 @@ button.sval-notice-row {
   }
 }
 
-/* An inactive pane's footer: a bar along its foot in the chrome's colour,
-   with the page's favicon and domain, a "Not secure" chip on an http page,
-   and the split menu at its end. */
+#tabbrowser-tabpanels {
+  --sval-split-footer-h: 28px;
+}
+
+/* A pane's footer: a bar along its foot in the chrome's colour, with the
+   page's favicon and domain, a "Not secure" chip on an http page, and the
+   split menu at its end. Every pane shows one, the active pane's included,
+   where Firefox shows it on the others alone (`content-area.css`). */
+#tabbrowser-tabpanels[splitview] > .split-view-panel > .browserContainer > .browserStack > split-view-footer:not([hidden]) {
+  display: flex;
+}
+
+/* The active pane's footer wears the Workspace's secondary colour, a step
+   off the chrome's, and the marks of the viewed pane in the split's row
+   (`sval-panel.css`, split view): the selected bar at its start, and an
+   underline under its favicon and address. */
+.split-view-panel.deck-selected > .browserContainer > .browserStack > split-view-footer {
+  background: linear-gradient(var(--sval-tint-secondary, var(--sval-wash)), var(--sval-tint-secondary, var(--sval-wash))), var(--sval-window-color);
+  color: var(--sval-tint-secondary-ink, var(--sval-pane-text));
+
+  &::before {
+    content: "";
+    position: absolute;
+    inset-block: var(--space-xsmall);
+    inset-inline-start: 3px;
+    width: 4px;
+    border-radius: var(--border-radius-xsmall);
+    background: var(--color-accent-primary);
+  }
+
+  /* The address stands the footer's height, so its underline lies along
+     the foot, as the row's tile wears it, under the favicon too. */
+  > .split-view-uri {
+    align-self: stretch;
+    line-height: calc(var(--sval-split-footer-h) - 1px);
+    color: inherit;
+    font-weight: var(--font-weight-semibold);
+    background: linear-gradient(var(--color-accent-primary), var(--color-accent-primary)) left 0 bottom 3px / 100% 1.5px no-repeat;
+  }
+
+  /* Over the favicon and the gap after it. */
+  > .split-view-icon:not([hidden]) + .split-view-uri {
+    margin-inline-start: calc(-16px - 8px);
+    padding-inline-start: calc(16px + 8px);
+  }
+}
+
+/* The status panel's tab rises from the footer's top, so it covers neither
+   the footer nor the page's address in it. */
+.split-view-panel:has(> .browserContainer > .browserStack > split-view-footer:not([hidden])) #statuspanel:not([hidden]) {
+  bottom: var(--sval-split-footer-h);
+}
+
 split-view-footer {
   inset-inline: 0;
   max-width: none;
   box-sizing: border-box;
-  height: 28px;
-  padding: 0 3px 0 8px;
+  height: var(--sval-split-footer-h);
+  /* Room at its start for the active pane's selected bar. */
+  padding: 0 3px 0 12px;
   gap: 8px;
   border: none;
   border-top: 1px solid var(--sval-pane-edge);
@@ -2732,7 +2770,9 @@ split-view-footer {
  * squares once the tab has risen over it and rounds before the tab falls.
  */
 :root:not([inDOMFullscreen]) #tabbrowser-tabpanels:not(:has(> .split-view-panel-active)) > .browserSidebarContainer.deck-selected,
-:root:not([inDOMFullscreen]) #tabbrowser-tabpanels[splitview]:has(> .split-view-panel-active) > .split-view-panel.split-view-panel-active {
+:root:not([inDOMFullscreen])
+  #tabbrowser-tabpanels[splitview]:has(> .split-view-panel-active)
+  > .split-view-panel.split-view-panel-active:not(:has(> .browserContainer > .browserStack > split-view-footer:not([hidden]))) {
   &:has(#statuspanel:not([inactive], [mirror])) {
     border-end-start-radius: 0;
     transition: border-end-start-radius 0s 160ms;
@@ -2756,6 +2796,12 @@ split-view-footer {
  * corner each fillet fills outside its ring. `SvalHeader.startWindow` writes
  * the label's width (`--sval-status-w`). A pane carries the tab's rise
  * (`--sval-status-hole-drop`) so the cut moves with the tab.
+ *
+ * Screenshots' buttons hang from the page's top corner as a tab of the same
+ * kind (screenshots, below), cut the same way in the same mask, which a
+ * second mask on the same boxes would replace. `SvalHeader.startWindow`
+ * writes their box's size (`--sval-shot-w`, `--sval-shot-h`). A piece of a
+ * tab that is not shown has no size, or stands below the page.
  */
 @property --sval-status-hole-drop {
   syntax: "<length>";
@@ -2768,27 +2814,56 @@ split-view-footer {
     --sval-status-bg: transparent;
   }
 
+  .screenshotsPagePanel {
+    --sval-shot-bg: transparent;
+  }
+
   #tabbrowser-tabpanels > .browserSidebarContainer {
     /* Hidden, the tab stands its height and a fillet below the frame's
-       edge, as `#statuspanel[inactive]` places it. */
-    --sval-status-hole-drop: 32px;
+       edge, as `#statuspanel[inactive]` places it, and below a split pane's
+       footer, which it rises from. */
+    --sval-status-hole-drop: calc(32px + var(--sval-status-foot, 0px));
     transition: --sval-status-hole-drop 160ms var(--sval-ease);
 
     &:has(> .browserContainer > .browserStack > #statuspanel:not([inactive])) {
       --sval-status-hole-drop: 0px;
     }
+
+    &:has(> .browserContainer > .browserStack > split-view-footer:not([hidden])) {
+      --sval-status-foot: var(--sval-split-footer-h);
+    }
   }
 
-  #tabbrowser-tabpanels > .browserSidebarContainer:has(> .browserContainer > .browserStack > #statuspanel:not([hidden])) {
+  #tabbrowser-tabpanels
+    > .browserSidebarContainer:is(:has(> .browserContainer > .browserStack > #statuspanel:not([hidden])), :has(> .screenshotsPagePanel:not([hidden]))) {
     --sval-hole-r: 8px;
     --sval-hole-h: 24px;
     --sval-hole-ring: 7px;
     --sval-hole-w: var(--sval-status-w, 0px);
-    --sval-hole-d: var(--sval-status-hole-drop);
+    --sval-hole-d: calc(var(--sval-status-hole-drop) - var(--sval-status-foot, 0px));
     --sval-hole-side: left;
     --sval-hole-far: right;
     --sval-hole-corner: 0 100%;
     --sval-hole-fillet: 100% 0;
+    --sval-shot-on: 0;
+    --sval-shot-r: 8px;
+    --sval-shot-side: right;
+    --sval-shot-corner: 100% 0;
+    --sval-shot-fillet: 0 100%;
+
+    &:not(:has(> .browserContainer > .browserStack > #statuspanel:not([hidden]))) {
+      --sval-hole-d: 40px;
+    }
+
+    &:has(> .screenshotsPagePanel:not([hidden])) {
+      --sval-shot-on: 1;
+    }
+
+    &:-moz-locale-dir(rtl) {
+      --sval-shot-side: left;
+      --sval-shot-corner: 0 0;
+      --sval-shot-fillet: 100% 100%;
+    }
 
     &:has(#statuspanel[mirror]):-moz-locale-dir(ltr),
     &:has(#statuspanel:not([mirror])):-moz-locale-dir(rtl) {
@@ -2805,25 +2880,40 @@ split-view-footer {
         linear-gradient(#000 0 0), linear-gradient(#000 0 0), linear-gradient(#000 0 0),
         radial-gradient(circle at var(--sval-hole-corner), #000 var(--sval-hole-r), transparent var(--sval-hole-r)),
         radial-gradient(circle at var(--sval-hole-fillet), transparent var(--sval-hole-ring), #000 var(--sval-hole-ring)),
-        radial-gradient(circle at var(--sval-hole-fillet), transparent var(--sval-hole-ring), #000 var(--sval-hole-ring));
+        radial-gradient(circle at var(--sval-hole-fillet), transparent var(--sval-hole-ring), #000 var(--sval-hole-ring)), linear-gradient(#000 0 0),
+        linear-gradient(#000 0 0), radial-gradient(circle at var(--sval-shot-corner), #000 var(--sval-shot-r), transparent var(--sval-shot-r)),
+        radial-gradient(circle at var(--sval-shot-fillet), transparent calc(var(--sval-shot-r) - 1px), #000 calc(var(--sval-shot-r) - 1px)),
+        radial-gradient(circle at var(--sval-shot-fillet), transparent calc(var(--sval-shot-r) - 1px), #000 calc(var(--sval-shot-r) - 1px));
       mask-size:
         100% 100%,
         calc(var(--sval-hole-w) - var(--sval-hole-r)) var(--sval-hole-h),
         var(--sval-hole-r) calc(var(--sval-hole-h) - var(--sval-hole-r)),
         var(--sval-hole-r) var(--sval-hole-r),
         calc(var(--sval-hole-ring) + 1px) calc(var(--sval-hole-ring) + 1px),
-        calc(var(--sval-hole-ring) + 1px) calc(var(--sval-hole-ring) + 1px);
+        calc(var(--sval-hole-ring) + 1px) calc(var(--sval-hole-ring) + 1px),
+        /* The buttons' box less its near column, the column above its
+           rounded corner, the corner, and the fillet beside it and below. */
+        calc(var(--sval-shot-on) * max(0px, var(--sval-shot-w, 0px) - var(--sval-shot-r))) calc(var(--sval-shot-on) * var(--sval-shot-h, 0px)),
+        calc(var(--sval-shot-on) * var(--sval-shot-r)) calc(var(--sval-shot-on) * max(0px, var(--sval-shot-h, 0px) - var(--sval-shot-r))),
+        calc(var(--sval-shot-on) * var(--sval-shot-r)) calc(var(--sval-shot-on) * var(--sval-shot-r)),
+        calc(var(--sval-shot-on) * var(--sval-shot-r)) calc(var(--sval-shot-on) * var(--sval-shot-r)),
+        calc(var(--sval-shot-on) * var(--sval-shot-r)) calc(var(--sval-shot-on) * var(--sval-shot-r));
       mask-position:
         0 0,
         var(--sval-hole-side) 0 bottom calc(0px - var(--sval-hole-d)),
         var(--sval-hole-side) calc(var(--sval-hole-w) - var(--sval-hole-r)) bottom calc(0px - var(--sval-hole-d)),
         var(--sval-hole-side) calc(var(--sval-hole-w) - var(--sval-hole-r)) bottom calc(var(--sval-hole-h) - var(--sval-hole-r) - var(--sval-hole-d)),
         var(--sval-hole-side) 0 bottom calc(var(--sval-hole-h) - 1px - var(--sval-hole-d)),
-        var(--sval-hole-side) calc(var(--sval-hole-w) - 1px) bottom calc(0px - var(--sval-hole-d));
+        var(--sval-hole-side) calc(var(--sval-hole-w) - 1px) bottom calc(0px - var(--sval-hole-d)),
+        var(--sval-shot-side) 0 top 0,
+        var(--sval-shot-side) max(0px, var(--sval-shot-w, 0px) - var(--sval-shot-r)) top 0,
+        var(--sval-shot-side) max(0px, var(--sval-shot-w, 0px) - var(--sval-shot-r)) top max(0px, var(--sval-shot-h, 0px) - var(--sval-shot-r)),
+        var(--sval-shot-side) max(0px, var(--sval-shot-w, 0px) - 1px) top 0,
+        var(--sval-shot-side) 0 top max(0px, var(--sval-shot-h, 0px) - 1px);
       mask-repeat: no-repeat;
-      /* The page less the union of the tab's pieces. A shorter list would
+      /* The page less the union of the tabs' pieces. A shorter list would
          repeat, subtracting every other piece. */
-      mask-composite: subtract, add, add, add, add, add;
+      mask-composite: subtract, add, add, add, add, add, add, add, add, add, add;
     }
 
     /* The label's lines run on under the fillets, whose rings take over

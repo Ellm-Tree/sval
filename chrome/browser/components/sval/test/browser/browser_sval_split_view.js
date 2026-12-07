@@ -257,12 +257,13 @@ async function otherWorkspace({ isolated = false } = {}) {
 }
 
 /**
- * Opens the content area's context menu on PAGE's link and splits it.
+ * Opens the content area's context menu on the link in `browser`'s page.
  *
  * @param {object} browser The page's browser.
- * @returns {Promise<object>} the link's tab.
+ * @returns {Promise<{menu: Element, item: Element}>} the menu and its "Open
+ *   Link in Split View".
  */
-async function openLinkInSplitView(browser) {
+async function linkMenu(browser) {
   const menu = document.getElementById("contentAreaContextMenu");
   const shown = BrowserTestUtils.waitForPopupEvent(menu, "shown");
   await BrowserTestUtils.synthesizeMouseAtCenter(
@@ -271,8 +272,18 @@ async function openLinkInSplitView(browser) {
     browser
   );
   await within(shown, 10_000, "the link's context menu");
+  return { menu, item: document.getElementById("context-openlinkinsplitview") };
+}
+
+/**
+ * Opens the content area's context menu on PAGE's link and splits it.
+ *
+ * @param {object} browser The page's browser.
+ * @returns {Promise<object>} the link's tab.
+ */
+async function openLinkInSplitView(browser) {
+  const { menu, item } = await linkMenu(browser);
   const opened = BrowserTestUtils.waitForNewTab(gBrowser, PAGE, true);
-  const item = document.getElementById("context-openlinkinsplitview");
   Assert.ok(!item.hidden, "the link menu offers Open Link in Split View");
   menu.activateItem(item);
   return within(opened, 10_000, "the link's tab opening");
@@ -301,6 +312,72 @@ add_task(async function a_link_opened_in_split_view_shows_beside_its_page() {
     drawnTabIds().filter(id => id === pageId || id === linkId),
     [pageId, linkId],
     "the panel shows both pages, in pane order"
+  );
+});
+
+add_task(async function a_link_in_a_split_opens_as_its_next_pane() {
+  const page = await within(
+    BrowserTestUtils.openNewForegroundTab(gBrowser, LINK_PAGE),
+    10_000,
+    "the page opening"
+  );
+  const {
+    ids: [otherId],
+  } = await openTabs(1);
+  const pageId = SvalPanel.observer.nodeIdFor(page);
+  const panes = [pageId, otherId];
+  forgetAtTaskEnd(() => panes);
+  await splitInTree(panes);
+  await untilSplits([panes], "the page is in a split of two");
+  await selectTab(page);
+
+  for (const count of [3, 4]) {
+    const link = await openLinkInSplitView(page.linkedBrowser);
+    panes.push(SvalPanel.observer.nodeIdFor(link));
+    await untilSplits([panes], `the link joins the split as pane ${count}`);
+    Assert.equal(gBrowser.selectedTab, link, "the link's pane is active");
+  }
+
+  const { menu, item } = await linkMenu(page.linkedBrowser);
+  Assert.ok(item.hidden, "a full split offers no Open Link in Split View");
+  const hidden = BrowserTestUtils.waitForPopupEvent(menu, "hidden");
+  menu.hidePopup();
+  await within(hidden, 10_000, "the menu closing");
+});
+
+add_task(async function every_pane_shows_its_footer() {
+  const { tabs, ids } = await openTabs(2);
+  await splitInTree(ids);
+  await untilSplits([ids], "the split is shown");
+  const footerOf = tab =>
+    gBrowser.getPanel(tab.linkedBrowser).querySelector("split-view-footer");
+  await waitForCondition(
+    () => tabs.every(tab => footerOf(tab)),
+    "each pane has its footer"
+  );
+  for (const tab of tabs) {
+    Assert.ok(
+      BrowserTestUtils.isVisible(footerOf(tab)),
+      `the ${tab.selected ? "active" : "other"} pane shows its footer`
+    );
+  }
+  const [active, other] = tabs[0].selected ? tabs : tabs.toReversed();
+  const bar = tab => getComputedStyle(footerOf(tab), "::before").content;
+  const underline = tab =>
+    getComputedStyle(footerOf(tab).querySelector(".split-view-uri"))
+      .backgroundImage;
+  Assert.notEqual(bar(active), "none", "the active pane's footer has its bar");
+  Assert.equal(bar(other), "none", "the other pane's has none");
+  Assert.notEqual(
+    underline(active),
+    "none",
+    "the active pane's address is underlined"
+  );
+  Assert.equal(underline(other), "none", "the other pane's is not");
+  Assert.notEqual(
+    getComputedStyle(footerOf(active)).backgroundImage,
+    getComputedStyle(footerOf(other)).backgroundImage,
+    "and the active pane's footer wears a colour of its own"
   );
 });
 

@@ -1,0 +1,52 @@
+Sval: Open Link in Split View adds a pane to a split with room
+
+Firefox hides "Open Link in Split View" while the selected tab is in a
+split, because its split holds two tabs. Sval's holds up to four
+(split-view spec §4.3), so the item shows for a link in a pane while its
+split has room, and the link's tab joins that split. SvalFirefox decides
+both. nsContextMenu builds the menu and opens the link, and no chrome API
+reaches either.
+
+diff --git a/browser/base/content/nsContextMenu.sys.mjs b/browser/base/content/nsContextMenu.sys.mjs
+index 0fd241d49c..ef370e75d9 100644
+--- a/browser/base/content/nsContextMenu.sys.mjs
++++ b/browser/base/content/nsContextMenu.sys.mjs
+@@ -21,6 +21,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
+   SearchService: "moz-src:///toolkit/components/search/SearchService.sys.mjs",
+   SearchUIUtils: "moz-src:///browser/components/search/SearchUIUtils.sys.mjs",
+   SearchUtils: "moz-src:///toolkit/components/search/SearchUtils.sys.mjs",
++  SvalFirefox: "moz-src:///browser/components/sval/SvalFirefox.sys.mjs",
+   ShortcutUtils: "resource://gre/modules/ShortcutUtils.sys.mjs",
+   TranslationsParent: "resource://gre/actors/TranslationsParent.sys.mjs",
+   TranslationsUtils:
+@@ -485,7 +486,6 @@ export class nsContextMenu {
+     let showSplitViews = Services.prefs.getBoolPref(
+       "browser.tabs.splitView.enabled"
+     );
+-    let currentTabInSplitView = !!window.gBrowser?.selectedTab?.splitview;
+     this.showItem("context-openlink", shouldShow && !isWindowPrivate);
+     this.showItem(
+       "context-openlinkprivate",
+@@ -504,7 +504,9 @@ export class nsContextMenu {
+       "context-openlinkinsplitview",
+       shouldShow &&
+         showSplitViews &&
+-        !currentTabInSplitView &&
++        lazy.SvalFirefox.linkPaneFits(
++          window.gBrowser?.getTabForBrowser(this.browser)
++        ) &&
+         !isHiddenTab &&
+         !isPinnedTab
+     );
+@@ -1372,10 +1374,7 @@ export class nsContextMenu {
+       resolveOnNewTabCreated: browser => {
+         let linkTab = win.gBrowser.getTabForBrowser(browser);
+         if (linkTab && currentTab) {
+-          win.gBrowser.addTabSplitView([currentTab, linkTab], {
+-            insertBefore: currentTab,
+-          });
+-          win.gBrowser.selectedTab = linkTab;
++          lazy.SvalFirefox.addLinkPane(win, currentTab, linkTab);
+         }
+       },
+     };

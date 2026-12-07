@@ -54,6 +54,12 @@
   container: sval-panel / inline-size;
 }
 
+/* A page's element in full screen fills the window alone, as Firefox's
+   sidebar leaves it (`fullscreen-and-pointerlock.css`). */
+:root[inDOMFullscreen] #sval-panel-container {
+  visibility: collapse;
+}
+
 /* The panel's side. Firefox's sidebar writes an inline `order` on each of
    `#browser`'s children, reversed while the sidebar stands at the end
    (`SidebarController.setPosition`), which would carry the panel across the

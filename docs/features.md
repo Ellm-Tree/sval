@@ -177,7 +177,11 @@ do.
 - **Split View.** Show up to four tabs side by side in a Split. To split, use
   a link's or a tab's menu, or Alt-click (Option-click on a Mac) a second
   tab. To put a tab next to the page you're viewing, or between two panes
-  of a Split, drag the tab from the Workspace onto the page. Splits keep
+  of a Split, drag the tab from the Workspace onto the page. In a Split,
+  right-click a link and choose Open Link in Split View to add the link's
+  page as another pane. A bar along the bottom of each pane shows the pane's
+  site, and the bar's menu reverses the panes, separates the Split, or
+  closes the pane. Splits keep
   their sizes after a restart and sync to your other devices.
 - **Quick Peek.** ⌥-click (Alt+click on Windows and Linux) a link, or choose
   Open Link in Quick Peek, to see the link over the page. Close the Quick

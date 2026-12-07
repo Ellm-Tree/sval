@@ -1376,18 +1376,17 @@ add_task(async function a_footer_put_back_in_its_pane_still_follows_it() {
   );
 });
 
-add_task(async function the_active_pane_has_no_footer() {
+add_task(async function a_click_on_a_footer_marks_its_pane_active() {
   const { tabs } = await shownSplit(3);
   const footerOf = tab =>
     document.getElementById(tab.linkedPanel).querySelector("split-view-footer");
+  const marked = tab =>
+    getComputedStyle(footerOf(tab), "::before").content !== "none";
   await TestUtils.waitForCondition(
-    () => tabs.slice(1).every(tab => BrowserTestUtils.isVisible(footerOf(tab))),
-    "the inactive panes show their footers"
+    () => tabs.every(tab => BrowserTestUtils.isVisible(footerOf(tab))),
+    "every pane shows its footer"
   );
-  Assert.ok(
-    !BrowserTestUtils.isVisible(footerOf(tabs[0])),
-    "the active pane shows none"
-  );
+  Assert.ok(marked(tabs[0]), "the active pane's footer is marked");
 
   // A click on a footer makes its pane the active one. The footer's address
   // is a mouse target alone: keyboard focus moves into a pane's page, which
@@ -1402,10 +1401,8 @@ add_task(async function the_active_pane_has_no_footer() {
     () => gBrowser.selectedTab === tabs[1],
     "a click on a footer makes its pane active"
   );
-  Assert.ok(
-    !BrowserTestUtils.isVisible(footerOf(tabs[1])),
-    "and its footer goes"
-  );
+  Assert.ok(marked(tabs[1]), "and its footer is marked");
+  Assert.ok(!marked(tabs[0]), "the pane it left is unmarked");
 });
 
 add_task(async function a_footers_close_closes_its_pane_alone() {

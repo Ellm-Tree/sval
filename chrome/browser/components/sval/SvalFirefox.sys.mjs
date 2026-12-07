@@ -14,6 +14,7 @@ const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
   getMozRemoteImageURL: "moz-src:///toolkit/modules/FaviconUtils.sys.mjs",
   SessionStore: "resource:///modules/sessionstore/SessionStore.sys.mjs",
+  SPLIT_MAX_PANES: "moz-src:///browser/components/sval/SvalPanelModel.sys.mjs",
   TabStateCache: "resource:///modules/sessionstore/TabStateCache.sys.mjs",
   raceTimeout: "moz-src:///browser/components/sval/SvalTimeout.sys.mjs",
   SvalTabs: "moz-src:///browser/components/sval/SvalTabs.sys.mjs",
@@ -875,6 +876,43 @@ export const SvalFirefox = {
     split.addTabs([picker]);
     lazy.SvalTabs.selectTab(window, picker);
     return true;
+  },
+
+  /**
+   * Whether "Open Link in Split View" has room beside `tab`: in no split, the
+   * link's pane makes a split of the two, and in one, it joins that split
+   * while the split holds fewer than its most panes (split-view spec §4.3).
+   *
+   * @param {object|null} tab The tab the link is in.
+   * @returns {boolean}
+   */
+  linkPaneFits(tab) {
+    return (
+      !!tab &&
+      (!tab.splitview || tab.splitview.tabs.length < lazy.SPLIT_MAX_PANES)
+    );
+  },
+
+  /**
+   * Shows `linkTab`, opened by "Open Link in Split View" in `tab`, beside it:
+   * as the rightmost pane of the split `tab` is in, as the add-split command
+   * adds one (`addPickerPane`), or as a split of the two, where `tab` is
+   * (`nsContextMenu.openLinkInSplitView`). The window's tab observer writes
+   * the split as the user's act.
+   *
+   * @param {DOMWindow} window The tabs' window.
+   * @param {object} tab The tab the link is in.
+   * @param {object} linkTab The tab the link opened in.
+   */
+  addLinkPane(window, tab, linkTab) {
+    if (tab.splitview) {
+      tab.splitview.addTabs([linkTab]);
+    } else {
+      lazy.SvalTabs.addTabSplitView(window, [tab, linkTab], {
+        insertBefore: tab,
+      });
+    }
+    lazy.SvalTabs.selectTab(window, linkTab);
   },
 
   /**
