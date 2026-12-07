@@ -608,7 +608,10 @@ add_task(async function an_extension_buttons_menu_stays_inside() {
     manifest: {
       browser_specific_settings: { gecko: { id } },
       browser_action: { default_area: "navbar" },
+      // The menu of an extension with a sidebar offers View in Sidebar.
+      sidebar_action: { default_panel: "sidebar.html" },
     },
+    files: { "sidebar.html": "<!DOCTYPE html>" },
     useAddonManager: "temporary",
   });
   await extension.startup();

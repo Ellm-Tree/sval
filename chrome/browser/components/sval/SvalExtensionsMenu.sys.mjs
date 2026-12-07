@@ -391,6 +391,28 @@ function applyShowIn(popup, id) {
 }
 
 /**
+ * The sidebar of an extension in `win`: the one ext-sidebarAction.js
+ * registers (`SidebarController.registerExtension`) for each window the
+ * extension can reach.
+ *
+ * @param {Window} win A browser window.
+ * @param {?string} id The extension's id.
+ * @returns {?string} The sidebar's command id, or null for an extension
+ *   with no sidebar in `win`.
+ */
+function sidebarOf(win, id) {
+  if (!id) {
+    return null;
+  }
+  for (const [commandID, sidebar] of win.SidebarController.sidebars) {
+    if (sidebar.extensionId === id) {
+      return commandID;
+    }
+  }
+  return null;
+}
+
+/**
  * Shows `row` off, or on again: an extension off for the selected tab's page
  * shows greyed, and its row's button does nothing. A pinned extension's row
  * is Sval's own (`listPinned`), so its button is disabled here; a row
@@ -430,6 +452,74 @@ export const SvalExtensionsMenu = {
   },
 
   pickShowIn,
+
+  /**
+   * The View in Sidebar item for an extension button's menu
+   * (`SvalExtensionButtonMenu`), shown for an extension with a sidebar in
+   * `win` and ticked while that sidebar is the one showing. Its command goes
+   * to {@link SvalExtensionsMenu.toggleSidebar}.
+   *
+   * @param {Window} win A browser window.
+   * @param {string} id The extension's id.
+   * @returns {object} the item, for `SvalMenu`.
+   */
+  sidebarItem(win, id) {
+    const sidebar = sidebarOf(win, id);
+    return {
+      id: "sidebar",
+      label: "View in Sidebar",
+      type: "checkbox",
+      autocheck: false,
+      hidden: !sidebar,
+      checked: !!sidebar && win.SidebarController.currentID === sidebar,
+    };
+  },
+
+  /**
+   * Shows the sidebar of an extension in `win`, or closes it while it is
+   * the one showing (`SidebarController.toggle`).
+   *
+   * @param {Window} win A browser window.
+   * @param {string} id The extension's id.
+   */
+  toggleSidebar(win, id) {
+    const sidebar = sidebarOf(win, id);
+    if (sidebar) {
+      win.SidebarController.toggle(sidebar);
+    }
+  },
+
+  /**
+   * Gives the context menu of an extension's row in the extensions menu a
+   * View in Sidebar item before `before`, as {@link sidebarItem} draws it in
+   * an extension button's menu.
+   *
+   * @param {Element} menu The context menu's `menupopup`.
+   * @param {?string} id The extension's id, if the menu is an extension's.
+   * @param {Element} before The item the View in Sidebar item goes before.
+   */
+  updateSidebarItem(menu, id, before) {
+    const doc = menu.ownerDocument;
+    const win = doc.defaultView;
+    let item = menu.querySelector(":scope > .sval-extension-sidebar");
+    if (!item) {
+      item = doc.createXULElement("menuitem");
+      item.className = "sval-extension-sidebar";
+      item.setAttribute("label", "View in Sidebar");
+      item.setAttribute("type", "checkbox");
+      item.setAttribute("autocheck", "false");
+      item.addEventListener("command", () =>
+        this.toggleSidebar(win, item.dataset.extensionId)
+      );
+      before.before(item);
+    }
+    const { hidden, checked } = this.sidebarItem(win, id);
+    item.hidden = hidden;
+    item.toggleAttribute("checked", checked);
+    if (id) {
+      item.dataset.extensionId = id;
+    }
+  },
 
   /**
    * Gives the context menu of an extension's row in the extensions menu a

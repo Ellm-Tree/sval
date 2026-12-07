@@ -1,0 +1,19 @@
+Sval: View in Sidebar in an extension's row menu
+
+The context menu of an extension's row in the extensions menu gets a
+View in Sidebar item for an extension with a sidebar, drawn by
+SvalExtensionsMenu as the extension's toolbar button menu draws it.
+
+diff --git a/browser/base/content/browser-addons.js b/browser/base/content/browser-addons.js
+index 14ffc37b9e..6e0c6d89df 100644
+--- a/browser/base/content/browser-addons.js
++++ b/browser/base/content/browser-addons.js
+@@ -2725,6 +2725,8 @@ var gUnifiedExtensions = {
+ 
+     // Sval: the row's site switch takes the place of Firefox's site access
+     // items, which Sval does not build.
++    // Sval: View in Sidebar, for an extension with a sidebar.
++    lazy.SvalExtensionsMenu.updateSidebarItem(menu, id, moveUp);
+     // Sval: where the extension is pinned, the Workspaces its button shows in.
+     lazy.SvalExtensionsMenu.updateShowIn(menu, id, widgetId, pinButton);
+ 

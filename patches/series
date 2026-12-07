@@ -559,3 +559,5 @@ remove-firefox-tab-menu.patch
 remove-firefox-tab-menu.delete
 remove-firefox-toolbar-menu.patch
 remove-firefox-toolbar-menu.delete
+extension-sidebar-not-at-install.patch
+extension-sidebar-menu-item.patch

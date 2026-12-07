@@ -4,7 +4,7 @@
 /**
  * The context menu of an extension's button in the toolbar: the extension's
  * own items for its button, then Manage Extension, Remove Extension, Pin to
- * Toolbar and the Workspaces the pinned button shows in.
+ * Toolbar, the Workspaces the pinned button shows in and View in Sidebar.
  *
  * The buttons are `CustomizableUI`'s, in `#nav-bar` (`SvalToolbar`). A
  * button the toolbar has no room for moves to the extensions menu, whose
@@ -68,7 +68,7 @@ export const SvalExtensionButtonMenu = {
     let target = null;
     const handle = lazy.SvalMenu.create(doc, {
       name: EXTENSION_BUTTON_MENU_ID,
-      build: () => this.items(target),
+      build: () => this.items(win, target),
       onShowing: (event, { popup }) => this.onShowing(win, popup, target),
       onCommand: (id, data, event) => this.onCommand(win, target, id, event),
     });
@@ -96,10 +96,11 @@ export const SvalExtensionButtonMenu = {
   },
 
   /**
+   * @param {Window} win
    * @param {?{id: string, widgetId: string}} target
    * @returns {Array<object|string>} the menu's items for `target`'s button.
    */
-  items(target) {
+  items(win, target) {
     if (!target) {
       return [];
     }
@@ -117,6 +118,7 @@ export const SvalExtensionButtonMenu = {
         checked: true,
       },
       lazy.SvalExtensionsMenu.showInItem(target.id, target.widgetId),
+      lazy.SvalExtensionsMenu.sidebarItem(win, target.id),
     ];
   },
 
@@ -165,6 +167,9 @@ export const SvalExtensionButtonMenu = {
         break;
       case "pin":
         win.gUnifiedExtensions.pinToToolbar(target.widgetId, false);
+        break;
+      case "sidebar":
+        lazy.SvalExtensionsMenu.toggleSidebar(win, target.id);
         break;
       default:
         lazy.SvalExtensionsMenu.pickShowIn(event.target, target.id);

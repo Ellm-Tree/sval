@@ -1,0 +1,28 @@
+Sval: An extension's sidebar stays shut when the extension installs
+
+Firefox opens the sidebar of every newly installed extension that has one
+unless its manifest opts out, so an extension whose sidebar repeats its
+toolbar popup takes over the window uninvited. The sidebar still comes
+back on its own as the one the user last had open, which is the user's
+own choice; the extension's menus offer View in Sidebar to open it.
+
+diff --git a/browser/components/extensions/parent/ext-sidebarAction.js b/browser/components/extensions/parent/ext-sidebarAction.js
+index ec06766887..f38d9fd2e0 100644
+--- a/browser/components/extensions/parent/ext-sidebarAction.js
++++ b/browser/components/extensions/parent/ext-sidebarAction.js
+@@ -127,12 +127,13 @@ this.sidebarAction = class extends ExtensionAPI {
+       this.updateWindow(tab.documentGlobal);
+     });
+ 
+-    let install = this.extension.startupReason === "ADDON_INSTALL";
+     for (let window of windowTracker.browserWindows()) {
+       this.updateWindow(window);
+       let { SidebarController } = window;
++      // Sval: an extension's sidebar opens on its own only as the sidebar
++      // the user last had open, never because the extension was installed.
+       if (
+-        (install || SidebarController.lastOpenedId == this.id) &&
++        SidebarController.lastOpenedId == this.id &&
+         this.extension.manifest.sidebar_action.open_at_install
+       ) {
+         SidebarController.show(this.id);

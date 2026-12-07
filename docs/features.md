@@ -609,6 +609,10 @@ do.
 - **An extension button's menu from the keyboard.** While an extension's
   button on the toolbar has focus, Shift+F10 or the Menu key opens the
   extension's menu.
+- **An extension's sidebar from the extension's menu.** Choose View in
+  Sidebar in an extension's menu to open the extension's sidebar, and
+  choose View in Sidebar again to close the sidebar. Installing an
+  extension leaves the sidebar closed.
 - **Extension updates wait a week**, so Mozilla has time to catch a harmful
   update. Change the wait in Settings › Extensions, or install an update at
   once with Update now.
