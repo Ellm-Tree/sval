@@ -285,11 +285,7 @@ add_task(async function help_menu_opens_the_form() {
   atTaskEnd(() => discardFeedbackDraft());
   const item = document.getElementById("sval-help-send-feedback");
   Assert.ok(item.getAttribute("label"), "Help offers it");
-  Assert.equal(
-    item.parentNode.id,
-    "menu_HelpPopup",
-    "in the Help menu the app menu copies"
-  );
+  Assert.equal(item.parentNode.id, "menu_HelpPopup", "in the Help menu");
   item.doCommand();
   const form = await feedbackShown();
   Assert.ok(formParts(form).context.hidden, "with no context");

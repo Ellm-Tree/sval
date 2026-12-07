@@ -164,7 +164,13 @@ add_task(async function forget_removes_the_sites_archived_tabs() {
       30_000,
       "the test's entries leaving the Archive"
     );
+    // The profile's own Archive, as startup leaves it, for the files after.
     await SvalArchive.stopShared();
+    await within(
+      SvalArchive.startFor(SvalPanel.engine),
+      10_000,
+      "the profile's Archive again"
+    );
   });
   await within(
     archive.importEntries(added.map(entry)),

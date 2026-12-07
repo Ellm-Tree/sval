@@ -14,10 +14,7 @@ import { SvalLoadLine } from "moz-src:///browser/components/sval/SvalLoadLine.sy
 import { SvalSearchFlip } from "moz-src:///browser/components/sval/SvalSearchFlip.sys.mjs";
 import { SvalScope } from "moz-src:///browser/components/sval/SvalScope.sys.mjs";
 import { SvalStem } from "moz-src:///browser/components/sval/SvalStem.sys.mjs";
-import {
-  SvalMenu,
-  tidySeparators,
-} from "moz-src:///browser/components/sval/SvalMenu.sys.mjs";
+import { SvalMenu } from "moz-src:///browser/components/sval/SvalMenu.sys.mjs";
 import { describePanelToggle } from "moz-src:///browser/components/sval/SvalKeys.sys.mjs";
 import {
   PANEL_ID as PROTECTION_PANEL_ID,
@@ -60,29 +57,6 @@ ChromeUtils.defineESModuleGetters(lazy, {
 });
 
 const HEADER_CSS = "chrome://browser/content/sval/sval-header.css";
-
-/** The class `SidebarController.registerExtension` gives an extension's item. */
-export const EXTENSION_ITEM_CLASS = "webextension-menuitem";
-
-/**
- * `popupshowing` on the View menu: View › Sidebar shows only while an
- * extension adds a sidebar to it (`SidebarController.createMenuItem`): the
- * History menu and the toolbar's button open History, and Sval hides the
- * other sidebars.
- *
- * @param {Event} event
- */
-export function onViewMenuShowing(event) {
-  if (event.target.id !== "menu_viewPopup") {
-    return;
-  }
-  const doc = event.target.ownerDocument;
-  doc.getElementById("viewSidebarMenuMenu").hidden = !doc
-    .getElementById("viewSidebarMenu")
-    .getElementsByClassName(EXTENSION_ITEM_CLASS).length;
-  // Hidden, the line under it would open the menu.
-  tidySeparators(event.target);
-}
 
 /**
  * The popovers that grow from the button that opened them (messages spec
@@ -184,9 +158,7 @@ export const SvalHeader = {
     // states again for menus.
     SvalMenu.loadSheet(win);
     this.init();
-    SvalThemes.mount(win);
     SvalToolbar.mount(win);
-    win.addEventListener("popupshowing", onViewMenuShowing);
     SvalReloadMenu.mount(win);
     SvalStem.mount(win);
     win.addEventListener("popupshowing", markStemHost, true);

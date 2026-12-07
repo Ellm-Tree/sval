@@ -33,7 +33,7 @@ function fileMenuShowing() {
 /** The File menu holds the Launcher after New Peek, naming its key. */
 add_task(async function the_file_menu_offers_the_launcher() {
   const popup = fileMenuShowing();
-  const launcher = document.getElementById("sval-menu-launcher");
+  const launcher = document.getElementById("menu_openLocation");
   Assert.equal(launcher.parentNode, popup, "the Launcher is in the File menu");
   Assert.equal(
     launcher.previousElementSibling.previousElementSibling.id,

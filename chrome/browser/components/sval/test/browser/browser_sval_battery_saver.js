@@ -19,12 +19,14 @@ const {
   SvalBatterySaver,
   BUTTON_ID,
   PANEL_ID,
-  MENU_ITEM_ID,
   SAVER_PREFS,
   MODE_PREF,
   BATTERY_SAVER_UNLOAD_MS,
 } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalBatterySaver.sys.mjs"
+);
+const { BATTERY_SAVER_MENU_ITEM_ID } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/sval/SvalMenuBar.sys.mjs"
 );
 const { hiddenWorkspaceUnloadMs, HIDDEN_WORKSPACE_UNLOAD_MS } =
   ChromeUtils.importESModule(
@@ -308,30 +310,34 @@ add_task(async function the_popover_links_to_the_setting() {
  * @param {Element} item
  */
 function choose(item) {
-  item.dispatchEvent(new Event("command"));
+  item.doCommand();
 }
 
 add_task(async function the_tools_menu_item_follows_and_flips_it() {
   const battery = standInBattery(true);
   await useMode("unplugged");
-  const item = document.getElementById(MENU_ITEM_ID);
-  Assert.equal(
-    item.parentNode.id,
-    "menu_ToolsPopup",
-    "the item is in the Tools menu"
-  );
+  const popup = document.getElementById("menu_ToolsPopup");
+  // The item takes Battery Saver's state as the menu opens, which macOS
+  // reads as it draws the menu natively.
+  const opened = () => popup.dispatchEvent(new Event("popupshowing"));
+  const item = document.getElementById(BATTERY_SAVER_MENU_ITEM_ID);
+  Assert.equal(item.parentNode, popup, "the item is in the Tools menu");
   Assert.equal(item.getAttribute("type"), "checkbox", "as a checkbox");
+  opened();
   Assert.equal(item.getAttribute("checked"), "false", "unchecked while off");
 
   choose(item);
   Assert.ok(SvalBatterySaver.active, "choosing it turns it on for now");
+  opened();
   Assert.equal(item.getAttribute("checked"), "true", "checked while on");
   Assert.ok(!document.getElementById(BUTTON_ID).hidden, "the button shows");
 
   choose(item);
   Assert.ok(!SvalBatterySaver.active, "choosing it again turns it off");
+  opened();
   Assert.equal(item.getAttribute("checked"), "false", "unchecked again");
 
   battery.plug(false);
+  opened();
   Assert.equal(item.getAttribute("checked"), "true", "on battery, checked");
 });

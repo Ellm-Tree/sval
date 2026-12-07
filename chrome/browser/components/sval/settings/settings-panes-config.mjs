@@ -189,7 +189,9 @@ export const PANES = [
       "updates",
       "svalUpdates",
       "support",
-      { advanced: ["svalLogLevel", "svalAboutConfig"] },
+      {
+        advanced: ["svalLogLevel", "svalAboutConfig", "svalTroubleshooting"],
+      },
     ],
   },
 ];

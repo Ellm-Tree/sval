@@ -263,9 +263,10 @@ add_task(function firefox_bookmark_entry_points_are_gone() {
     !document.getElementById("star-button-box"),
     "the address bar has no bookmark star"
   );
-  for (const id of ["bookmarksMenu"]) {
-    Assert.ok(document.getElementById(id).hidden, `${id} is hidden`);
-  }
+  Assert.ok(
+    !document.getElementById("bookmarksMenu"),
+    "the menu bar has no Bookmarks menu"
+  );
   for (const id of [
     "viewBookmarksSidebarKb",
     "bookmarkAllTabsKb",

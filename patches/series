@@ -14,7 +14,6 @@ about-dialog-describe-sval.patch
 about-dialog-sval-card.patch
 feedback-page-opens-sval-form.patch
 remote-settings-allowlist.patch
-no-firefox-tab-menuitems.patch
 settings-hide-removed-features.patch
 no-firefox-name.patch
 sval-search-config.patch
@@ -160,7 +159,6 @@ devtools-targets-for-a-gone-watcher.patch
 devtools-console-batch-after-closing.patch
 devtools-slow-process-warns.patch
 mochitest-window-keeps-console.patch
-hidden-history-menu-closes.patch
 launcher-tab-rows.patch
 launcher-enter.patch
 launcher-sections.patch
@@ -317,7 +315,6 @@ content-classifier-page-rules-only.patch
 settings-privacy-link.patch
 no-undocumented-support-links.patch
 tab-permissions-survive-subframe-discard.patch
-view-menu-sval-card.patch
 tab-bar-visibility-count.patch
 popup-custom-titlebar.patch
 server-alert-error-pages.patch
@@ -341,7 +338,6 @@ screenshots-overlay-sval-sheet.patch
 screenshots-keyboard-focus.patch
 screenshots-clear-focus-query.patch
 screenshots-select-region-icon.patch
-file-quit-separator.patch
 update-other-instance-recheck.patch
 update-elevation-wording.patch
 macos-window-material.patch
@@ -564,6 +560,8 @@ remove-firefox-toolbar-menu.patch
 remove-firefox-toolbar-menu.delete
 extension-sidebar-not-at-install.patch
 extension-sidebar-menu-item.patch
+own-menu-bar.patch
+own-menu-bar.delete
 webauthn-unreachable-passkeys.patch
 reader-leave-while-loading.patch
 split-view-link-pane.patch

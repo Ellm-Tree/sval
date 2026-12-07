@@ -17,7 +17,6 @@ import { SvalEmailMenu } from "moz-src:///browser/components/sval/SvalEmailMenu.
 import { SvalExtensionButtonMenu } from "moz-src:///browser/components/sval/SvalExtensionButtonMenu.sys.mjs";
 import { SvalFullScreen } from "moz-src:///browser/components/sval/SvalFullScreen.sys.mjs";
 import { SvalFavorites } from "moz-src:///browser/components/sval/SvalFavorites.sys.mjs";
-import { SvalFeedbackForm } from "moz-src:///browser/components/sval/SvalFeedbackForm.sys.mjs";
 import { SvalFirefox } from "moz-src:///browser/components/sval/SvalFirefox.sys.mjs";
 import { SvalHeader } from "moz-src:///browser/components/sval/SvalHeader.sys.mjs";
 import { SvalHistorySidebar } from "moz-src:///browser/components/sval/SvalHistorySidebar.sys.mjs";
@@ -29,9 +28,7 @@ import { SvalQuickPeek } from "moz-src:///browser/components/sval/SvalQuickPeek.
 import { SvalRestore } from "moz-src:///browser/components/sval/SvalRestore.sys.mjs";
 import { SvalPeek } from "moz-src:///browser/components/sval/SvalPeek.sys.mjs";
 import { SvalPagePopup } from "moz-src:///browser/components/sval/SvalPagePopup.sys.mjs";
-import { SvalProfiler } from "moz-src:///browser/components/sval/SvalProfiler.sys.mjs";
 import { SvalShortcuts } from "moz-src:///browser/components/sval/SvalShortcuts.sys.mjs";
-import { SvalMenuBar } from "moz-src:///browser/components/sval/SvalMenuBar.sys.mjs";
 import { SvalTabs } from "moz-src:///browser/components/sval/SvalTabs.sys.mjs";
 import { SvalTabSwitcher } from "moz-src:///browser/components/sval/SvalTabSwitcher.sys.mjs";
 import { SvalTabHoverPreview } from "moz-src:///browser/components/sval/SvalTabHoverPreview.sys.mjs";
@@ -134,47 +131,6 @@ function bindSplitViewKey(doc) {
     "modifiers",
     AppConstants.platform === "macosx" ? "control" : "control,shift"
   );
-}
-
-/**
- * Sval's default for Firefox's private-window shortcut: Accel+Shift+N, the
- * key Chrome and Safari use (launcher spec §3). The key it takes is Reopen
- * Closed Window's, `key_undoCloseWindow`, which is cleared; Accel+Shift+T
- * still reopens a closed window, because
- * `key_restoreLastClosedTabOrWindowOrSession` reopens whichever closed last.
- * Accel+Shift+P stays a private-window key through a key of Sval's own,
- * because `key_privatebrowsing` holds one key.
- *
- * Set before the window's first layout, like {@link bindSplitViewKey}, so the
- * elements carry the keys before `CustomKeys` saves them as the defaults.
- * Both elements lose `data-l10n-id`, as `CustomKeys` removes it from a key it
- * changes: Fluent would otherwise set `key` back to Firefox's letter.
- *
- * @param {Document} doc A browser window's document.
- */
-function bindPrivateWindowKey(doc) {
-  const key = doc.getElementById("key_privatebrowsing");
-  key?.removeAttribute("data-l10n-id");
-  key?.setAttribute("key", "N");
-  key?.setAttribute("modifiers", "accel,shift");
-  const reopen = doc.getElementById("key_undoCloseWindow");
-  reopen?.removeAttribute("data-l10n-id");
-  reopen?.removeAttribute("key");
-
-  // Firefox removes `key_privatebrowsing` where private browsing is off
-  // (`gBrowserInit.onLoad`), and Accel+Shift+P goes with it.
-  if (!PrivateBrowsingUtils.enabled) {
-    return;
-  }
-  const alsoP = doc.createXULElement("key");
-  alsoP.id = "sval-key-private-window-p";
-  alsoP.setAttribute("command", "Tools:PrivateBrowsing");
-  alsoP.setAttribute("key", "P");
-  alsoP.setAttribute("modifiers", "accel,shift");
-  alsoP.setAttribute("reserved", "true");
-  const keyset = doc.createXULElement("keyset");
-  keyset.append(alsoP);
-  doc.getElementById("mainKeyset")?.after(keyset);
 }
 
 /**
@@ -485,7 +441,6 @@ export const SvalWindow = {
 
     removeBookmarksToolbar(doc);
     bindSplitViewKey(doc);
-    bindPrivateWindowKey(doc);
     openNewWindowOnNextWorkspace(doc);
     addPaneToSplitOnCommand(doc);
     fitSplitViewMenu(doc);
@@ -502,11 +457,8 @@ export const SvalWindow = {
     SvalLauncher.mount(win);
     SvalTabSwitcher.mount(win);
     SvalShortcuts.startWindow(win);
-    SvalFeedbackForm.mountWindow(win);
-    SvalProfiler.mountWindow(win);
     SvalWindowEdges.mount(win);
     if (!quick) {
-      SvalMenuBar.mount(win);
       addPanelToF6(win);
       SvalPanelReveal.mount(win);
     }

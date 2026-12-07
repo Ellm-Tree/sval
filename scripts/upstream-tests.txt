@@ -30,7 +30,6 @@ accessible/tests/mochitest/treeupdate/test_shadow_slots.html  # covers a11y-shad
 browser/base/content/test/fullscreen/browser_fullscreen_newwindow.js  # covers sval-fullscreen-menubar-shift
 browser/base/content/test/general/browser_minimize.js  # covers agent-page-shown-while-hidden
 browser/base/content/test/general/browser_windowactivation.js  # covers agent-window-in-background
-browser/base/content/test/menubar/browser_file_close_tabs.js  # covers sval-menu-bar
 browser/base/content/test/outOfProcess/browser_promisefocus.js  # covers agent-focus-emulation
 browser/base/content/test/permissions/browser_permission_delegate_geo.js  # covers fp-permissions-default-deny-prompt, geo-delegate-test-awaits-each-answer
 browser/base/content/test/permissions/browser_temporary_permissions_child_clear.js  # covers backport-bug-2064718-tab-permission-removal-every-process, tab-permission-removal-site-key

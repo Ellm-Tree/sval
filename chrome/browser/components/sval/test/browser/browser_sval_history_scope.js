@@ -322,7 +322,8 @@ add_task(async function showing_another_workspace_lists_its_history() {
 add_task(async function archived_tabs_keep_to_the_workspace() {
   const fixture = await withSwitcherTabs({ names: ["Here", "Research"] });
   const archive = await archiveFor(fixture);
-  atTaskEnd(() => SvalArchive.stopShared());
+  // The fixture's engine goes with the task.
+  atTaskEnd(restoreProfileArchive);
   const [here, there] = fixture.ids.workspaces;
   Assert.equal(SvalWindowWorkspace.of(window).id, here, "the window shows one");
   // The profile's engine keeps tabs earlier files archived.

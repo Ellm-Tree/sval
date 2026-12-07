@@ -25,7 +25,7 @@
  *   tab's row restores it into a Peek.
  */
 
-import { EXTENSION_ITEM_CLASS } from "moz-src:///browser/components/sval/SvalHeader.sys.mjs";
+import { EXTENSION_ITEM_CLASS } from "moz-src:///browser/components/sval/SvalMenuBar.sys.mjs";
 import {
   settle,
   slide,
@@ -65,7 +65,6 @@ ChromeUtils.defineESModuleGetters(lazy, {
 
 export const SIDEBAR_ID = "viewHistorySidebar";
 export const PANEL_URL = "chrome://browser/content/sval/history-panel.html";
-export const ARCHIVE_MENU_ID = "sval-history-archive";
 const HISTORY_ITEM_ID = "sidebar-switcher-history";
 
 /** A row's menu items, by id, in the menu's order (`history-panel.mjs`). */
@@ -212,8 +211,8 @@ function chromeLoad(url) {
 
 export const SvalHistorySidebar = {
   /**
-   * Hides the switcher while no extension has a sidebar, adds the History
-   * menu's Archive, and slides the sidebar.
+   * Hides the switcher while no extension has a sidebar, and slides the
+   * sidebar.
    *
    * @param {Window} win A browser window.
    */
@@ -229,19 +228,6 @@ export const SvalHistorySidebar = {
     }
     // Its icon comes from `sval-header.css`, beside the extensions' own.
     doc.getElementById(HISTORY_ITEM_ID)?.classList.add("menuitem-iconic");
-    const undoWindow = doc.getElementById("historyUndoWindowMenu");
-    if (undoWindow) {
-      const archive = doc.createXULElement("menuitem");
-      archive.id = ARCHIVE_MENU_ID;
-      archive.setAttribute("label", "Archive");
-      archive.hidden = lazy.PrivateBrowsingUtils.isWindowPrivate(win);
-      // The menu's Places view handles only its own items' commands.
-      archive.addEventListener("command", event => {
-        event.stopPropagation();
-        this.showArchived(win);
-      });
-      undoWindow.after(archive);
-    }
     const box = doc.getElementById("sidebar-box");
     const slider = box && this._slider(win, box);
     win.addEventListener("SidebarShown", () => {

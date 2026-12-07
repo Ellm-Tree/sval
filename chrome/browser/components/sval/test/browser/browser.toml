@@ -709,6 +709,8 @@ run-if = ["os == 'win'", "os == 'mac'"]
 
 ["browser_sval_menu_bar.js"]
 
+["browser_sval_menu_bar_contents.js"]
+
 ["browser_sval_my_filters.js"]
 
 ["browser_sval_my_filters_synced.js"]

@@ -55,7 +55,7 @@ const { AUTO_ARCHIVE_PREF, RETENTION_PREF } = ChromeUtils.importESModule(
 
 add_setup(function the_choice_is_put_back() {
   registerCleanupFunction(async () => {
-    await SvalArchive.stopShared();
+    await restoreProfileArchive();
     Services.prefs.clearUserPref(AUTO_ARCHIVE_PREF);
     Services.prefs.clearUserPref(RETENTION_PREF);
     // Firefox notes the first Ctrl+Tab.

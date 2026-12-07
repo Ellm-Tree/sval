@@ -1,0 +1,1259 @@
+Sval: the menu bar is Sval's, built from item data in every window
+
+Every window that holds the menu bar, a browser window and on macOS the
+hidden window, About, Page Info and the rest, gets an empty
+`#main-menubar` and a script of Sval's that builds the menus into it as
+the document parses (`SvalMenuBar`), so each window's bar holds the same
+menus. The bar keeps the element ids Gecko and Firefox reach for: the
+items macOS moves into the application menu, the Edit items it maps to
+native actions, the menus Settings' Keyboard shortcuts reads, Browser
+Tools for DevTools, the Tools menu for extensions' items.
+
+What only Firefox's menu bar used goes: its markup and script, the File
+menu's `gFileMenu`, the History menu's Places view, the bookmarks menu's
+drag handler and labels, Page Setup and its command, Zoom Text Only's
+command, Page Info's key, the troubleshoot mode label browser windows
+set at startup, the menu updates in the tab strip and Ctrl+Tab code, the
+rule that hid keyboard-only items, the Windows and Linux themes' rules
+for the bar's own row, and the strings nothing shows. So does session
+store's synthetic opening of the hidden window's History menu, which
+served only Recently Closed Windows. The tests of the bookmarks menu's
+search and macOS's Set as Default Browser item go with their items, and
+so does the File menu's count of selected tabs, which Sval's tab strip
+never selects. The zoom commands test leaves Zoom Text Only out.
+
+diff --git a/browser/base/content/browser-init.js b/browser/base/content/browser-init.js
+index 7edf72cb29..3797cdfd25 100644
+--- a/browser/base/content/browser-init.js
++++ b/browser/base/content/browser-init.js
+@@ -539,15 +539,6 @@ var gBrowserInit = {
+       document.getElementById("searchbar-new")?.delayedStartupInit();
+     }
+ 
+-    let safeMode = document.getElementById("helpSafeMode");
+-    if (Services.appinfo.inSafeMode) {
+-      document.l10n.setAttributes(safeMode, "menu-help-exit-troubleshoot-mode");
+-      safeMode.setAttribute(
+-        "appmenu-data-l10n-id",
+-        "appmenu-help-exit-troubleshoot-mode"
+-      );
+-    }
+-
+     // BiDi UI
+     gBidiUI = isBidiEnabled();
+     if (gBidiUI) {
+diff --git a/browser/base/content/browser-places.js b/browser/base/content/browser-places.js
+index e488f7e133..8ae876e2ec 100644
+--- a/browser/base/content/browser-places.js
++++ b/browser/base/content/browser-places.js
+@@ -35,8 +35,6 @@ ChromeUtils.defineESModuleGetters(this, {
+   FaviconUtils: "moz-src:///toolkit/modules/FaviconUtils.sys.mjs",
+   PanelMultiView:
+     "moz-src:///browser/components/customizableui/PanelMultiView.sys.mjs",
+-  RecentlyClosedTabsAndWindowsMenuUtils:
+-    "resource:///modules/sessionstore/RecentlyClosedTabsAndWindowsMenuUtils.sys.mjs",
+   UrlbarShared: "chrome://browser/content/urlbar/UrlbarShared.mjs",
+ });
+ 
+@@ -592,157 +590,6 @@ var PlacesCommandHook = {
+   },
+ };
+ 
+-// View for the history menu.
+-class HistoryMenu extends PlacesMenu {
+-  constructor(aPopupShowingEvent) {
+-    super(aPopupShowingEvent, "place:sort=4&maxResults=15");
+-  }
+-
+-  // Called by the base class (PlacesViewBase) so we can initialize some
+-  // element references before the several superclass constructors call our
+-  // methods which depend on these.
+-  _init() {
+-    super._init();
+-    let elements = {
+-      undoTabMenu: "historyUndoMenu",
+-      hiddenTabsMenu: "hiddenTabsMenu",
+-      undoWindowMenu: "historyUndoWindowMenu",
+-      syncTabsMenuitem: "sync-tabs-menuitem",
+-    };
+-    for (let [key, elemId] of Object.entries(elements)) {
+-      this[key] = document.getElementById(elemId);
+-    }
+-  }
+-
+-  toggleHiddenTabs() {
+-    const isShown =
+-      window.gBrowser && gBrowser.visibleTabs.length < gBrowser.tabs.length;
+-    this.hiddenTabsMenu.hidden = !isShown;
+-  }
+-
+-  toggleRecentlyClosedTabs() {
+-    // enable/disable the Recently Closed Tabs sub menu
+-    // no restorable tabs, so disable menu
+-    if (SessionStore.getClosedTabCount() == 0) {
+-      this.undoTabMenu.setAttribute("disabled", true);
+-    } else {
+-      this.undoTabMenu.removeAttribute("disabled");
+-    }
+-  }
+-
+-  /**
+-   * Populate when the history menu is opened
+-   */
+-  populateUndoSubmenu() {
+-    var undoPopup = this.undoTabMenu.menupopup;
+-
+-    // remove existing menu items
+-    while (undoPopup.hasChildNodes()) {
+-      undoPopup.firstChild.remove();
+-    }
+-
+-    // no restorable tabs, so make sure menu is disabled, and return
+-    if (SessionStore.getClosedTabCount() == 0) {
+-      this.undoTabMenu.setAttribute("disabled", true);
+-      return;
+-    }
+-
+-    // enable menu
+-    this.undoTabMenu.removeAttribute("disabled");
+-
+-    // populate menu
+-    let tabsFragment = RecentlyClosedTabsAndWindowsMenuUtils.getTabsFragment(
+-      window,
+-      "menuitem"
+-    );
+-    undoPopup.appendChild(tabsFragment);
+-  }
+-
+-  toggleRecentlyClosedWindows() {
+-    // enable/disable the Recently Closed Windows sub menu
+-    // no restorable windows, so disable menu
+-    if (SessionStore.getClosedWindowCount() == 0) {
+-      this.undoWindowMenu.setAttribute("disabled", true);
+-    } else {
+-      this.undoWindowMenu.removeAttribute("disabled");
+-    }
+-  }
+-
+-  /**
+-   * Populate when the history menu is opened
+-   */
+-  populateUndoWindowSubmenu() {
+-    let undoPopup = this.undoWindowMenu.menupopup;
+-
+-    // remove existing menu items
+-    while (undoPopup.hasChildNodes()) {
+-      undoPopup.firstChild.remove();
+-    }
+-
+-    // no restorable windows, so make sure menu is disabled, and return
+-    if (SessionStore.getClosedWindowCount() == 0) {
+-      this.undoWindowMenu.setAttribute("disabled", true);
+-      return;
+-    }
+-
+-    // enable menu
+-    this.undoWindowMenu.removeAttribute("disabled");
+-
+-    // populate menu
+-    let windowsFragment =
+-      RecentlyClosedTabsAndWindowsMenuUtils.getWindowsFragment(
+-        window,
+-        "menuitem",
+-        /* aPrefixRestoreAll = */ false
+-      );
+-    undoPopup.appendChild(windowsFragment);
+-  }
+-
+-  toggleTabsFromOtherComputers() {
+-    // Enable/disable the Tabs From Other Computers menu. Some of the menus handled
+-    // by HistoryMenu do not have this menuitem.
+-    if (!this.syncTabsMenuitem) {
+-      return;
+-    }
+-
+-    if (!PlacesUIUtils.shouldShowTabsFromOtherComputersMenuitem()) {
+-      this.syncTabsMenuitem.hidden = true;
+-      return;
+-    }
+-
+-    this.syncTabsMenuitem.hidden = false;
+-  }
+-
+-  _onPopupShowing(aEvent) {
+-    super._onPopupShowing(aEvent);
+-
+-    // Don't handle events for submenus.
+-    if (aEvent.target != this.rootElement) {
+-      return;
+-    }
+-
+-    this.toggleHiddenTabs();
+-    this.toggleRecentlyClosedTabs();
+-    this.toggleRecentlyClosedWindows();
+-    this.toggleTabsFromOtherComputers();
+-  }
+-
+-  _onCommand(aEvent) {
+-    aEvent = BrowserUtils.getRootEvent(aEvent);
+-    let placesNode = aEvent.target._placesNode;
+-    if (placesNode) {
+-      if (!PrivateBrowsingUtils.isWindowPrivate(window)) {
+-        PlacesUIUtils.markPageAsTyped(placesNode.uri);
+-      }
+-      openUILink(placesNode.uri, aEvent, {
+-        ignoreAlt: true,
+-        triggeringPrincipal:
+-          Services.scriptSecurityManager.getSystemPrincipal(),
+-      });
+-    }
+-  }
+-}
+-
+ /**
+  * Functions for handling events in the Bookmarks Toolbar and menu.
+  */
+@@ -914,160 +761,6 @@ var BookmarksEventHandler = {
+   },
+ };
+ 
+-// Handles special drag and drop functionality for Places menus that are not
+-// part of a Places view (e.g. the bookmarks menu in the menubar).
+-var PlacesMenuDNDHandler = {
+-  _springLoadDelayMs: 350,
+-  _closeDelayMs: 500,
+-  _loadTimer: null,
+-  _closeTimer: null,
+-  _closingTimerNode: null,
+-
+-  /**
+-   * Called when the user enters the <menu> element during a drag.
+-   *
+-   * @param   event
+-   *          The DragEnter event that spawned the opening.
+-   */
+-  onDragEnter: function PMDH_onDragEnter(event) {
+-    // Opening menus in a Places popup is handled by the view itself.
+-    if (!this._isStaticContainer(event.target)) {
+-      return;
+-    }
+-
+-    // If we re-enter the same menu or anchor before the close timer runs out,
+-    // we should ensure that we do not close:
+-    if (this._closeTimer && this._closingTimerNode === event.currentTarget) {
+-      this._closeTimer.cancel();
+-      this._closingTimerNode = null;
+-      this._closeTimer = null;
+-    }
+-
+-    PlacesControllerDragHelper.currentDropTarget = event.target;
+-    let popup = event.target.menupopup;
+-    if (
+-      this._loadTimer ||
+-      popup.state === "showing" ||
+-      popup.state === "open"
+-    ) {
+-      return;
+-    }
+-
+-    this._loadTimer = Cc["@mozilla.org/timer;1"].createInstance(Ci.nsITimer);
+-    this._loadTimer.initWithCallback(
+-      () => {
+-        this._loadTimer = null;
+-        popup.setAttribute("autoopened", "true");
+-        popup.openPopup();
+-      },
+-      this._springLoadDelayMs,
+-      Ci.nsITimer.TYPE_ONE_SHOT
+-    );
+-    event.preventDefault();
+-    event.stopPropagation();
+-  },
+-
+-  /**
+-   * Handles dragleave on the <menu> element.
+-   */
+-  onDragLeave: function PMDH_onDragLeave(event) {
+-    // Handle menu-button separate targets.
+-    if (
+-      event.relatedTarget === event.currentTarget ||
+-      (event.relatedTarget &&
+-        event.relatedTarget.parentNode === event.currentTarget)
+-    ) {
+-      return;
+-    }
+-
+-    // Closing menus in a Places popup is handled by the view itself.
+-    if (!this._isStaticContainer(event.target)) {
+-      return;
+-    }
+-
+-    PlacesControllerDragHelper.currentDropTarget = null;
+-    let popup = event.target.menupopup;
+-
+-    if (this._loadTimer) {
+-      this._loadTimer.cancel();
+-      this._loadTimer = null;
+-    }
+-    this._closeTimer = Cc["@mozilla.org/timer;1"].createInstance(Ci.nsITimer);
+-    this._closingTimerNode = event.currentTarget;
+-    this._closeTimer.initWithCallback(
+-      function () {
+-        this._closeTimer = null;
+-        this._closingTimerNode = null;
+-        let node = PlacesControllerDragHelper.currentDropTarget;
+-        let inHierarchy = false;
+-        while (node && !inHierarchy) {
+-          inHierarchy = node == event.target;
+-          node = node.parentNode;
+-        }
+-        if (!inHierarchy && popup && popup.hasAttribute("autoopened")) {
+-          popup.removeAttribute("autoopened");
+-          popup.hidePopup();
+-        }
+-      },
+-      this._closeDelayMs,
+-      Ci.nsITimer.TYPE_ONE_SHOT
+-    );
+-  },
+-
+-  /**
+-   * Determines if a XUL element represents a static container.
+-   *
+-   * @returns true if the element is a container element (menu or
+-   *`         menu-toolbarbutton), false otherwise.
+-   */
+-  _isStaticContainer: function PMDH__isContainer(node) {
+-    let isMenu =
+-      node.localName == "menu" ||
+-      (node.localName == "toolbarbutton" &&
+-        node.getAttribute("type") == "menu");
+-    let isStatic =
+-      !("_placesNode" in node) &&
+-      node.menupopup &&
+-      node.menupopup.hasAttribute("placespopup") &&
+-      !node.parentNode.hasAttribute("placespopup");
+-    return isMenu && isStatic;
+-  },
+-
+-  /**
+-   * Called when the user drags over the <menu> element.
+-   *
+-   * @param   event
+-   *          The DragOver event.
+-   */
+-  onDragOver: function PMDH_onDragOver(event) {
+-    PlacesControllerDragHelper.currentDropTarget = event.target;
+-    let ip = new PlacesInsertionPoint({
+-      parentGuid: PlacesUtils.bookmarks.menuGuid,
+-    });
+-    if (ip && PlacesControllerDragHelper.canDrop(ip, event.dataTransfer)) {
+-      event.preventDefault();
+-    }
+-
+-    event.stopPropagation();
+-  },
+-
+-  /**
+-   * Called when the user drops on the <menu> element.
+-   *
+-   * @param   event
+-   *          The Drop event.
+-   */
+-  onDrop: function PMDH_onDrop(event) {
+-    // Put the item at the end of bookmark menu.
+-    let ip = new PlacesInsertionPoint({
+-      parentGuid: PlacesUtils.bookmarks.menuGuid,
+-    });
+-    PlacesControllerDragHelper.onDrop(ip, event.dataTransfer);
+-    PlacesControllerDragHelper.currentDropTarget = null;
+-    event.stopPropagation();
+-  },
+-};
+-
+ /**
+  * This object handles the initialization and uninitialization of the bookmarks
+  * toolbar. It also has helper functions for the managed bookmarks button.
+@@ -1659,13 +1352,6 @@ var BookmarkingUI = {
+     if (this.button?._placesView) {
+       this.button._placesView.uninit();
+     }
+-    // Also uninit the main menubar placesView, since it would have the same
+-    // issues.
+-    let menubar = document.getElementById("bookmarksMenu");
+-    if (menubar && menubar._placesView) {
+-      menubar._placesView.uninit();
+-    }
+-
+     // We have to do the same thing for the "special" views underneath the
+     // the bookmarks menu.
+     const kSpecialViewNodeIDs = [
+@@ -1883,23 +1569,14 @@ var BookmarkingUI = {
+   },
+ 
+   /**
+-   * Update the "Bookmark Page…" menuitems on the menubar, panels, context
+-   * menu and page actions.
++   * Update the "Bookmark Page…" menuitems on the panels, context menu and
++   * page actions.
+    *
+    * @param {boolean} [forceReset] passed when we're destroyed and the label
+    * should go back to the default (Bookmark Page), for MacOS.
+    */
+   updateBookmarkPageMenuItem(forceReset = false) {
+     let isStarred = !forceReset && this._itemGuids.size > 0;
+-    // Define the l10n id which will be used to localize elements
+-    // that only require a label using the menubar.ftl messages.
+-    let menuItemL10nId = isStarred ? "menu-edit-bookmark" : "menu-bookmark-tab";
+-    let menuItem = document.getElementById("menu_bookmarkThisPage");
+-    if (menuItem) {
+-      // Localize the menubar item.
+-      document.l10n.setAttributes(menuItem, menuItemL10nId);
+-    }
+-
+     let panelMenuItemL10nId = isStarred
+       ? "bookmarks-subview-edit-bookmark"
+       : "bookmarks-subview-bookmark-tab";
+@@ -1941,16 +1618,6 @@ var BookmarkingUI = {
+     }
+   },
+ 
+-  onMainMenuPopupShowing: function BUI_onMainMenuPopupShowing(event) {
+-    // Don't handle events for submenus.
+-    if (event.target.id != "bookmarksMenuPopup") {
+-      return;
+-    }
+-
+-    document.getElementById("menu_mobileBookmarks").hidden =
+-      !SHOW_MOBILE_BOOKMARKS;
+-  },
+-
+   showSubView(anchor) {
+     this._showSubView(null, anchor);
+   },
+diff --git a/browser/base/content/browser-sets.inc.xhtml b/browser/base/content/browser-sets.inc.xhtml
+index c548b31ace..77f75f0926 100644
+--- a/browser/base/content/browser-sets.inc.xhtml
++++ b/browser/base/content/browser-sets.inc.xhtml
+@@ -25,7 +25,6 @@
+ 
+     <command id="Browser:SendLink" />
+ 
+-    <command id="cmd_pageSetup" />
+     <command id="cmd_print" />
+     <command id="cmd_printPreviewToggle" />
+     <command id="cmd_file_importFromAnotherBrowser" />
+@@ -83,7 +82,6 @@
+     <command id="cmd_fullZoomReduce" />
+     <command id="cmd_fullZoomEnlarge" />
+     <command id="cmd_fullZoomReset" />
+-    <command id="cmd_fullZoomToggle" />
+     <command id="cmd_gestureRotateLeft" />
+     <command id="cmd_gestureRotateRight" />
+     <command id="cmd_gestureRotateEnd" />
+@@ -256,7 +254,6 @@
+ #ifdef XP_MACOSX
+     <key id="key_viewSourceSafari" data-l10n-id="page-source-shortcut-safari" command="View:PageSource" modifiers="accel,alt"/>
+ #endif
+-    <key id="key_viewInfo" data-l10n-id="page-info-shortcut" command="View:PageInfo"   modifiers="accel"/>
+     <key id="key_find" data-l10n-id="find-shortcut" command="cmd_find" modifiers="accel"/>
+     <key id="key_findAgain" data-l10n-id="search-find-again-shortcut" command="cmd_findAgain" modifiers="accel"/>
+     <key id="key_findPrevious" data-l10n-id="search-find-again-shortcut" command="cmd_findPrevious" modifiers="accel,shift"/>
+diff --git a/browser/base/content/browser-sets.js b/browser/base/content/browser-sets.js
+index 727ed247d3..6bf2690a3a 100644
+--- a/browser/base/content/browser-sets.js
++++ b/browser/base/content/browser-sets.js
+@@ -40,9 +40,6 @@ document.addEventListener(
+           case "Browser:SendLink":
+             MailIntegration.sendLinkForBrowser(gBrowser.selectedBrowser);
+             break;
+-          case "cmd_pageSetup":
+-            PrintUtils.showPageSetup();
+-            break;
+           case "cmd_print":
+             PrintUtils.startPrintWindow(
+               gBrowser.selectedBrowser.browsingContext
+@@ -181,9 +178,6 @@ document.addEventListener(
+             FullZoom.reset();
+             FullZoom.resetScalingZoom();
+             break;
+-          case "cmd_fullZoomToggle":
+-            ZoomManager.toggleZoom();
+-            break;
+           case "cmd_gestureRotateLeft":
+             gGestureSupport.rotate(event.sourceEvent);
+             break;
+diff --git a/browser/base/content/browser.js b/browser/base/content/browser.js
+index 57ad132c89..6e72fea26d 100644
+--- a/browser/base/content/browser.js
++++ b/browser/base/content/browser.js
+@@ -1684,68 +1684,6 @@ function updateEditUIVisibility() {
+   }
+ }
+ 
+-let gFileMenu = {
+-  /**
+-   * Updates User Context Menu Item UI visibility depending on
+-   * privacy.userContext.enabled pref state.
+-   */
+-  updateUserContextUIVisibility() {
+-    let menu = document.getElementById("menu_newUserContext");
+-    menu.hidden = !Services.prefs.getBoolPref(
+-      "privacy.userContext.enabled",
+-      false
+-    );
+-    // Visibility of File menu item shouldn't change frequently.
+-    if (PrivateBrowsingUtils.isWindowPrivate(window)) {
+-      menu.setAttribute("disabled", "true");
+-    }
+-  },
+-
+-  /**
+-   * Updates the enabled state of the "Import From Another Browser" command
+-   * depending on the DisableProfileImport policy.
+-   */
+-  updateImportCommandEnabledState() {
+-    if (!Services.policies.isAllowed("profileImport")) {
+-      document
+-        .getElementById("cmd_file_importFromAnotherBrowser")
+-        .setAttribute("disabled", "true");
+-    }
+-  },
+-
+-  /**
+-   * Updates the "Close tab" command to reflect the number of selected tabs,
+-   * when applicable.
+-   */
+-  updateTabCloseCountState() {
+-    document.l10n.setAttributes(
+-      document.getElementById("menu_close"),
+-      "menu-file-close-tab",
+-      { tabCount: gBrowser.selectedTabs.length }
+-    );
+-  },
+-
+-  onPopupShowing(event) {
+-    // We don't care about submenus:
+-    if (event.target.id != "menu_FilePopup") {
+-      return;
+-    }
+-    this.updateUserContextUIVisibility();
+-    this.updateImportCommandEnabledState();
+-    if (typeof gBrowser != "undefined") {
+-      this.updateTabCloseCountState();
+-      SharingUtils.ensureShareMenu(
+-        gBrowser.selectedBrowser,
+-        gBrowser.selectedTabs.length > 1
+-          ? gBrowser.selectedTabs.map(t => t.linkedBrowser)
+-          : null,
+-        document.getElementById("menu_savePage")
+-      );
+-    }
+-    PrintUtils.updatePrintSetupMenuHiddenState();
+-  },
+-};
+-
+ /**
+  * Opens a new tab with the userContextId specified as an attribute of
+  * sourceEvent. This attribute is propagated to the top level originAttributes
+diff --git a/browser/base/content/macWindow.inc.xhtml b/browser/base/content/macWindow.inc.xhtml
+index d7ff993ee9..875c4bb621 100644
+--- a/browser/base/content/macWindow.inc.xhtml
++++ b/browser/base/content/macWindow.inc.xhtml
+@@ -29,6 +29,7 @@
+ # browser.xhtml
+ #include browser-sets.inc.xhtml
+ 
+-# The entire main menubar is placed into browser-menubar.inc.xhtml, so that it
+-# can be shared with browser.xhtml.
+-#include browser-menubar.inc.xhtml
++# The main menubar, which browser.xhtml holds in its toolbox.
++<menubar id="main-menubar">
++  <script src="chrome://browser/content/sval/sval-menu-bar.js"/>
++</menubar>
+diff --git a/browser/base/content/navigator-toolbox.inc.xhtml b/browser/base/content/navigator-toolbox.inc.xhtml
+index 69086dca8d..15eaf84eec 100644
+--- a/browser/base/content/navigator-toolbox.inc.xhtml
++++ b/browser/base/content/navigator-toolbox.inc.xhtml
+@@ -12,9 +12,9 @@
+            mode="icons"
+            autohide="true">
+     <toolbaritem id="menubar-items" align="center">
+-# The entire main menubar is placed into browser-menubar.inc.xhtml, so that it
+-# can be shared with other top level windows in macWindow.inc.xhtml.
+-#include browser-menubar.inc.xhtml
++      <menubar id="main-menubar">
++        <script src="chrome://browser/content/sval/sval-menu-bar.js"/>
++      </menubar>
+     </toolbaritem>
+     <spacer flex="1" skipintoolbarset="true" style="order: 1000;"/>
+ #include titlebar-items.inc.xhtml
+diff --git a/browser/base/content/nonbrowser-mac.js b/browser/base/content/nonbrowser-mac.js
+index 02f6d9c173..944ee77d99 100644
+--- a/browser/base/content/nonbrowser-mac.js
++++ b/browser/base/content/nonbrowser-mac.js
+@@ -24,7 +24,6 @@ var NonBrowserWindow = {
+     var disabledItems = [
+       "Browser:SavePage",
+       "Browser:SendLink",
+-      "cmd_pageSetup",
+       "cmd_print",
+       "cmd_find",
+       "cmd_findAgain",
+@@ -50,15 +49,6 @@ var NonBrowserWindow = {
+       }
+     }
+ 
+-    // Show menus that are only visible in non-browser windows
+-    let shownItems = ["menu_openLocation"];
+-    for (let shownItem of shownItems) {
+-      element = document.getElementById(shownItem);
+-      if (element) {
+-        element.removeAttribute("hidden");
+-      }
+-    }
+-
+     if (window.location.href == this.MAC_HIDDEN_WINDOW) {
+       // If no windows are active (i.e. we're the hidden window), disable the
+       // close, minimize and zoom menu commands as well.
+diff --git a/browser/base/content/test/menubar/browser.toml b/browser/base/content/test/menubar/browser.toml
+index 93599002cb..579d52f1c8 100644
+--- a/browser/base/content/test/menubar/browser.toml
++++ b/browser/base/content/test/menubar/browser.toml
+@@ -7,8 +7,6 @@ tags = "os_integration"
+ head = "head.js"
+ support-files = ["file_shareurl.html"]
+ 
+-["browser_file_close_tabs.js"]
+-
+ ["browser_file_share_linux.js"]
+ https_first_disabled = true
+ run-if = ["os == 'linux'"]
+@@ -26,9 +24,3 @@ run-if = [
+   "os == 'linux'",
+   "os == 'win'",
+ ] # No menubar on macOS.
+-
+-["browser_macos_application_set_as_default.js"]
+-run-if = [
+-  "os == 'mac'", # Mac only feature
+-]
+-["browser_search_bookmarks.js"]
+diff --git a/browser/base/content/test/zoom/browser_zoom_commands.js b/browser/base/content/test/zoom/browser_zoom_commands.js
+index e8992bf371..55c8bd1919 100644
+--- a/browser/base/content/test/zoom/browser_zoom_commands.js
++++ b/browser/base/content/test/zoom/browser_zoom_commands.js
+@@ -42,23 +42,6 @@ async function waitForCommandEnabledState(expectedState) {
+   }, "Waiting for commands to reach the right state.");
+ }
+ 
+-/**
+- * Tests that the "Zoom Text Only" command is in the right checked
+- * state.
+- *
+- * @param {boolean} isChecked
+- *   True if the command should have its "checked" attribute set to
+- *   "true". Otherwise, ensures that the attribute is set to "false".
+- */
+-function assertTextZoomCommandCheckedState(isChecked) {
+-  let command = document.getElementById("cmd_fullZoomToggle");
+-  Assert.equal(
+-    command.hasAttribute("checked"),
+-    isChecked,
+-    "Text zoom command has expected checked attribute"
+-  );
+-}
+-
+ /**
+  * Tests that zoom commands are properly updated when changing
+  * zoom levels and/or preferences on an individual browser.
+@@ -77,7 +60,6 @@ add_task(async function test_update_browser_zoom() {
+       reduce: true,
+       reset: false,
+     });
+-    assertTextZoomCommandCheckedState(false);
+ 
+     // We'll run two variations of this test - one with text zoom enabled,
+     // and the other without.
+@@ -97,7 +79,6 @@ add_task(async function test_update_browser_zoom() {
+         reduce: true,
+         reset: true,
+       });
+-      await assertTextZoomCommandCheckedState(textZoom);
+ 
+       // Now max out the zoom level.
+       ZoomManager.zoom = ZoomManager.MAX;
+@@ -107,7 +88,6 @@ add_task(async function test_update_browser_zoom() {
+         reduce: true,
+         reset: true,
+       });
+-      await assertTextZoomCommandCheckedState(textZoom);
+ 
+       // Now min out the zoom level.
+       ZoomManager.zoom = ZoomManager.MIN;
+@@ -116,7 +96,6 @@ add_task(async function test_update_browser_zoom() {
+         reduce: false,
+         reset: true,
+       });
+-      await assertTextZoomCommandCheckedState(textZoom);
+ 
+       // Now reset back to the default zoom level
+       ZoomManager.zoom = 1;
+@@ -125,7 +104,6 @@ add_task(async function test_update_browser_zoom() {
+         reduce: true,
+         reset: false,
+       });
+-      await assertTextZoomCommandCheckedState(textZoom);
+     }
+   });
+ });
+@@ -169,7 +147,6 @@ add_task(async function test_update_browser_zoom() {
+       reduce: true,
+       reset: true,
+     });
+-    await assertTextZoomCommandCheckedState(false);
+ 
+     // Now max out the zoom level.
+     ZoomManager.zoom = ZoomManager.MAX;
+@@ -179,7 +156,6 @@ add_task(async function test_update_browser_zoom() {
+       reduce: true,
+       reset: true,
+     });
+-    await assertTextZoomCommandCheckedState(false);
+ 
+     // Now min out the zoom level.
+     ZoomManager.zoom = ZoomManager.MIN;
+@@ -188,7 +164,6 @@ add_task(async function test_update_browser_zoom() {
+       reduce: false,
+       reset: true,
+     });
+-    await assertTextZoomCommandCheckedState(false);
+ 
+     // Now reset back to the default zoom level
+     ZoomManager.zoom = 2;
+@@ -197,6 +172,5 @@ add_task(async function test_update_browser_zoom() {
+       reduce: true,
+       reset: false,
+     });
+-    await assertTextZoomCommandCheckedState(false);
+   });
+ });
+diff --git a/browser/base/jar.mn b/browser/base/jar.mn
+index ea14425850..f47fdb1884 100644
+--- a/browser/base/jar.mn
++++ b/browser/base/jar.mn
+@@ -36,7 +36,6 @@ browser.jar:
+         content/browser/browser-gestureSupport.js           (content/browser-gestureSupport.js)
+         content/browser/browser-init.js                     (content/browser-init.js)
+         content/browser/browser-main.js                     (content/browser-main.js)
+-        content/browser/browser-menubar.js                  (content/browser-menubar.js)
+         content/browser/browser-pageActions.js              (content/browser-pageActions.js)
+         content/browser/browser-places.js                   (content/browser-places.js)
+         content/browser/browser-safebrowsing.js             (content/browser-safebrowsing.js)
+diff --git a/browser/components/sessionstore/SessionStore.sys.mjs b/browser/components/sessionstore/SessionStore.sys.mjs
+index 318c55df58..4e2de0f646 100644
+--- a/browser/components/sessionstore/SessionStore.sys.mjs
++++ b/browser/components/sessionstore/SessionStore.sys.mjs
+@@ -2731,19 +2731,6 @@ var SessionStoreInternal = {
+         this._log.debug(
+           `Saved closed window:${winData.closedId} with ${winData.tabs.length} open tabs, ${winData._closedTabs.length} closed tabs`
+         );
+-
+-        // The first time we close a window, ensure it can be restored from the
+-        // hidden window.
+-        if (
+-          AppConstants.platform == "macosx" &&
+-          this._closedWindows.length == 1
+-        ) {
+-          // Fake a popupshowing event so shortcuts work:
+-          let window = Services.appShell.hiddenDOMWindow;
+-          let historyMenu = window.document.getElementById("history-menu");
+-          let evt = new window.CustomEvent("popupshowing", { bubbles: true });
+-          historyMenu.menupopup.dispatchEvent(evt);
+-        }
+       } else if (!shouldStore) {
+         if (
+           winData._closedTabs.length &&
+diff --git a/browser/components/tabbrowser/content/browser-ctrlTab.js b/browser/components/tabbrowser/content/browser-ctrlTab.js
+index 7fca8298d8..5ae2e4a92c 100644
+--- a/browser/components/tabbrowser/content/browser-ctrlTab.js
++++ b/browser/components/tabbrowser/content/browser-ctrlTab.js
+@@ -353,12 +353,6 @@ var ctrlTab = {
+           }
+         }
+         break;
+-      case "popupshowing":
+-        if (event.target.id == "menu_viewPopup") {
+-          document.getElementById("menu_showAllTabs").hidden =
+-            !gTabsPanel.canOpen;
+-        }
+-        break;
+     }
+   },
+ 
+@@ -397,13 +391,6 @@ var ctrlTab = {
+     }
+     document[toggleEventListener]("keypress", this);
+     gBrowser.tabbox.handleCtrlTab = !enable;
+-
+-    // If we're not running, hide the "Show All Tabs" menu item,
+-    // as Shift+Ctrl+Tab will be handled by the tab bar.
+-    document.getElementById("menu_showAllTabs").hidden = !enable;
+-    document
+-      .getElementById("menu_viewPopup")
+-      [toggleEventListener]("popupshowing", this);
+   },
+ };
+ 
+diff --git a/browser/components/tabbrowser/content/browser-fullZoom.js b/browser/components/tabbrowser/content/browser-fullZoom.js
+index a90dece080..4138966183 100644
+--- a/browser/components/tabbrowser/content/browser-fullZoom.js
++++ b/browser/components/tabbrowser/content/browser-fullZoom.js
+@@ -362,9 +362,6 @@ var FullZoom = {
+     } else {
+       resetCmd.removeAttribute("disabled");
+     }
+-
+-    let fullZoomCmd = document.getElementById("cmd_fullZoomToggle");
+-    fullZoomCmd.toggleAttribute("checked", !ZoomManager.useFullZoom);
+   },
+ 
+   // Setting & Pref Manipulation
+diff --git a/browser/components/tabbrowser/content/tabbrowser.js b/browser/components/tabbrowser/content/tabbrowser.js
+index 2b174f1f55..edf80af76f 100644
+--- a/browser/components/tabbrowser/content/tabbrowser.js
++++ b/browser/components/tabbrowser/content/tabbrowser.js
+@@ -9920,7 +9920,7 @@ var TabBarVisibility = {
+     let navbar = document.getElementById("nav-bar");
+ 
+     // Sval: a window whose tabs Sval's panel shows keeps its strip collapsed
+-    // (SvalFirefox.hideTabStrip), with its menus as Firefox sets them.
++    // (SvalFirefox.hideTabStrip).
+     let stripHidden =
+       hideTabsToolbar ||
+       document.documentElement.hasAttribute("svaltabstriphidden");
+@@ -9944,16 +9944,5 @@ var TabBarVisibility = {
+     this._initialUpdateDone = true;
+ 
+     tabsToolbar.collapsed = stripHidden;
+-
+-    // Stylize close menu items based on tab visibility. When a window will only
+-    // ever have a single tab, only show the option to close the tab, and
+-    // simplify the text since we don't need to disambiguate from closing the window.
+-    document.getElementById("menu_closeWindow").hidden = hideTabsToolbar;
+-    document.l10n.setAttributes(
+-      document.getElementById("menu_close"),
+-      hideTabsToolbar
+-        ? "tabbrowser-menuitem-close"
+-        : "tabbrowser-menuitem-close-tab"
+-    );
+   },
+ };
+diff --git a/browser/locales/en-US/browser/browserSets.ftl b/browser/locales/en-US/browser/browserSets.ftl
+index a1fab1edf1..25edef1abb 100644
+--- a/browser/locales/en-US/browser/browserSets.ftl
++++ b/browser/locales/en-US/browser/browserSets.ftl
+@@ -82,9 +82,6 @@ page-source-shortcut =
+ page-source-shortcut-safari =
+     .key = U
+ 
+-page-info-shortcut =
+-    .key = I
+-
+ print-shortcut =
+     .key = P
+ 
+diff --git a/browser/locales/en-US/browser/menubar.ftl b/browser/locales/en-US/browser/menubar.ftl
+index 0a6e00b522..7ed2ba5c53 100644
+--- a/browser/locales/en-US/browser/menubar.ftl
++++ b/browser/locales/en-US/browser/menubar.ftl
+@@ -14,8 +14,6 @@ menu-application-preferences =
+ # Starting with macOS Ventura (13), the name of the "Preferences" menu item changed to "Settings".
+ menu-application-settings =
+     .label = Settings…
+-menu-application-set-as-default =
+-    .label = Set { -brand-shorter-name } as Default Browser
+ menu-application-services =
+     .label = Services
+ menu-application-hide-this =
+@@ -56,20 +54,12 @@ menu-file =
+ menu-file-new-tab =
+     .label = New Tab
+     .accesskey = T
+-menu-file-new-container-tab =
+-    .label = New Container Tab
+-    .accesskey = b
+ menu-file-new-window =
+     .label = New Window
+     .accesskey = N
+ menu-file-new-private-window =
+     .label = New Private Window
+     .accesskey = W
+-# "Open Location" is only displayed on macOS, and only on windows
+-# that aren't main browser windows, or when there are no windows
+-# but Firefox is still running.
+-menu-file-open-location =
+-    .label = Open Location…
+ menu-file-open-file =
+     .label = Open File…
+     .accesskey = O
+@@ -82,9 +72,6 @@ menu-file-close-tab =
+            *[other] Close { $tabCount } Tabs
+         }
+     .accesskey = C
+-menu-file-close-window =
+-    .label = Close Window
+-    .accesskey = d
+ menu-file-save-page =
+     .label = Save Page As…
+     .accesskey = A
+@@ -97,12 +84,6 @@ menu-file-share-url =
+ menu-file-share-qrcode =
+     .label = Generate QR Code…
+     .accesskey = Q
+-menu-file-share-qrcode2 =
+-    .label = Generate QR Code
+-    .accesskey = Q
+-menu-file-print-setup =
+-    .label = Page Setup…
+-    .accesskey = u
+ menu-file-print =
+     .label = Print…
+     .accesskey = P
+@@ -129,12 +110,6 @@ menu-edit-bidi-switch-text-direction =
+ menu-view =
+     .label = View
+     .accesskey = V
+-menu-view-toolbars-menu =
+-    .label = Toolbars
+-    .accesskey = T
+-menu-view-customize-toolbar2 =
+-    .label = Customize Toolbar…
+-    .accesskey = C
+ menu-view-sidebar =
+     .label = Sidebar
+     .accesskey = e
+@@ -154,9 +129,6 @@ menu-view-full-zoom-reduce =
+ menu-view-full-zoom-actual-size =
+     .label = Actual Size
+     .accesskey = A
+-menu-view-full-zoom-toggle =
+-    .label = Zoom Text Only
+-    .accesskey = T
+ menu-view-repair-text-encoding =
+     .label = Repair Text Encoding
+     .accesskey = c
+@@ -187,9 +159,6 @@ menu-view-close-readerview =
+ 
+ ##
+ 
+-menu-view-show-all-tabs =
+-    .label = Show All Tabs
+-    .accesskey = A
+ menu-view-bidi-switch-page-direction =
+     .label = Switch Page Direction
+     .accesskey = D
+@@ -203,39 +172,8 @@ menu-history-show-all-history =
+     .label = Show History
+ menu-history-clear-recent-history =
+     .label = Clear Recent History…
+-menu-history-synced-tabs =
+-    .label = Synced Tabs
+-menu-history-restore-last-session =
+-    .label = Restore Previous Session
+-menu-history-hidden-tabs =
+-    .label = Hidden Tabs
+ menu-history-undo-menu =
+     .label = Recently Closed Tabs
+-menu-history-undo-window-menu =
+-    .label = Recently Closed Windows
+-
+-## Bookmarks Menu
+-
+-menu-bookmarks-menu =
+-    .label = Bookmarks
+-    .accesskey = B
+-menu-bookmarks-manage =
+-    .label = Manage Bookmarks
+-menu-bookmark-tab =
+-    .label = Bookmark Current Tab…
+-menu-edit-bookmark =
+-    .label = Edit This Bookmark…
+-# "Search" is a verb, as in "Search in bookmarks"
+-menu-bookmarks-search =
+-    .label = Search Bookmarks
+-menu-bookmarks-all-tabs =
+-    .label = Bookmark All Tabs…
+-menu-bookmarks-toolbar =
+-    .label = Bookmarks Toolbar
+-menu-bookmarks-other =
+-    .label = Other Bookmarks
+-menu-bookmarks-mobile =
+-    .label = Mobile Bookmarks
+ 
+ ## Tools Menu
+ 
+@@ -245,21 +183,6 @@ menu-tools =
+ menu-tools-downloads =
+     .label = Downloads
+     .accesskey = D
+-menu-tools-extensions-and-themes =
+-    .label = Extensions and Themes
+-    .accesskey = E
+-menu-tools-fxa-sign-in2 =
+-    .label = Sign In
+-    .accesskey = g
+-menu-tools-turn-on-sync2 =
+-    .label = Turn on Sync…
+-    .accesskey = n
+-menu-tools-sync-now =
+-    .label = Sync Now
+-    .accesskey = o
+-menu-tools-fxa-re-auth =
+-    .label = Reconnect to { -brand-product-name }…
+-    .accesskey = R
+ menu-tools-browser-tools =
+     .label = Browser Tools
+     .accesskey = B
+@@ -269,9 +192,6 @@ menu-tools-task-manager =
+ menu-tools-page-source =
+     .label = Page Source
+     .accesskey = o
+-menu-tools-page-info =
+-    .label = Page Info
+-    .accesskey = I
+ menu-settings =
+     .label = Settings
+     .accesskey =
+@@ -279,16 +199,11 @@ menu-settings =
+             [windows] S
+            *[other] n
+         }
+-menu-tools-layout-debugger =
+-    .label = Layout Debugger
+-    .accesskey = L
+ 
+ ## Window Menu
+ 
+ menu-window-menu =
+     .label = Window
+-menu-window-bring-all-to-front =
+-    .label = Bring All to Front
+ 
+ ## Help Menu
+ 
+@@ -303,29 +218,9 @@ menu-window-bring-all-to-front =
+ menu-help =
+     .label = Help
+     .accesskey = H
+-menu-get-help =
+-    .label = Get Help
+-    .accesskey = H
+-menu-help-more-troubleshooting-info =
+-    .label = More Troubleshooting Information
+-    .accesskey = T
+-menu-help-share-ideas =
+-    .label = Share Ideas and Feedback…
+-    .accesskey = S
+ menu-help-enter-troubleshoot-mode2 =
+     .label = Troubleshoot Mode…
+     .accesskey = M
+ menu-help-exit-troubleshoot-mode =
+     .label = Turn Troubleshoot Mode Off
+     .accesskey = M
+-menu-help-switch-device =
+-    .label = Switching to a New Device
+-    .accesskey = N
+-# Label of the Help menu item. Either this or
+-# menu-help-notdeceptive is shown.
+-menu-help-report-deceptive-site =
+-    .label = Report Deceptive Site…
+-    .accesskey = D
+-menu-help-not-deceptive =
+-    .label = This Isn’t a Deceptive Site…
+-    .accesskey = D
+diff --git a/browser/locales/en-US/browser/tabbrowser.ftl b/browser/locales/en-US/browser/tabbrowser.ftl
+index e62dde859a..86f26f1768 100644
+--- a/browser/locales/en-US/browser/tabbrowser.ftl
++++ b/browser/locales/en-US/browser/tabbrowser.ftl
+@@ -5,11 +5,6 @@
+ tabbrowser-empty-tab-title = New Tab
+ tabbrowser-empty-private-tab-title = New Private Tab
+ 
+-tabbrowser-menuitem-close-tab =
+-    .label = Close Tab
+-tabbrowser-menuitem-close =
+-    .label = Close
+-
+ # Displayed within the tooltip on tabs inside of a tab group.
+ # Variables:
+ #   $tabGroupName (String): the user-defined name of the current tab group.
+diff --git a/browser/themes/linux/browser.css b/browser/themes/linux/browser.css
+index fc47dac416..e64636b731 100644
+--- a/browser/themes/linux/browser.css
++++ b/browser/themes/linux/browser.css
+@@ -20,11 +20,6 @@
+   }
+ }
+ 
+-#menubar-items {
+-  flex-direction: column; /* for flex hack */
+-  justify-content: normal; /* align the menubar to the top also in customize mode */
+-}
+-
+ /**
+  * Titlebar drawing. GTK windows have both a window radius (exposed via the
+  * `-moz-gtk-csd-titlebar-radius`) environment variable, and a window shadow
+@@ -112,8 +107,7 @@
+   min-height: 0;
+ }
+ 
+-.browser-titlebar,
+-#main-menubar {
++.browser-titlebar {
+   appearance: none;
+   background-color: transparent;
+   color: inherit;
+diff --git a/browser/themes/shared/browser-shared.css b/browser/themes/shared/browser-shared.css
+index 225da6cbc3..a35f21efec 100644
+--- a/browser/themes/shared/browser-shared.css
++++ b/browser/themes/shared/browser-shared.css
+@@ -470,11 +470,6 @@ body {
+   }
+ }
+ 
+-/* Hide menu elements intended for keyboard access support */
+-#main-menubar[openedwithkey="false"] .show-only-for-keyboard {
+-  display: none;
+-}
+-
+ /* Navigation toolbar */
+ 
+ #nav-bar {
+diff --git a/browser/themes/windows/browser.css b/browser/themes/windows/browser.css
+index cd09dc2792..4af427f45b 100644
+--- a/browser/themes/windows/browser.css
++++ b/browser/themes/windows/browser.css
+@@ -5,27 +5,6 @@
+ @import url("chrome://browser/skin/browser-shared.css");
+ @import url("chrome://browser/skin/contextmenu.css");
+ 
+-#menubar-items {
+-  flex-direction: column; /* for flex hack */
+-  justify-content: normal; /* align the menubar to the top also in customize mode */
+-}
+-
+-#main-menubar > menu {
+-  appearance: none;
+-  color: inherit;
+-
+-  &[_moz-menuactive] {
+-    /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens, stylelint-plugin-mozilla/no-base-design-tokens */
+-    background-color: light-dark(var(--color-black-alpha-10), var(--color-white-alpha-20));
+-    color: inherit;
+-
+-    @media (prefers-contrast) {
+-      background-color: -moz-menuhover;
+-      color: -moz-menuhovertext;
+-    }
+-  }
+-}
+-
+ :root[customtitlebar]:not([lwtheme], [builtintheme]) {
+   @media (-moz-windows-accent-color-in-titlebar) and -moz-pref("browser.theme.windows.accent-color-in-tabs.enabled") {
+     --toolbox-background-color: ActiveCaption;
+diff --git a/eslint-file-globals.config.mjs b/eslint-file-globals.config.mjs
+index 0967f9b1c1..d6ee4caca7 100644
+--- a/eslint-file-globals.config.mjs
++++ b/eslint-file-globals.config.mjs
+@@ -95,7 +95,6 @@ export default [
+       "browser/base/content/browser-gestureSupport.js",
+       "browser/base/content/browser-graphics-utils.js",
+       "browser/base/content/browser-main.js",
+-      "browser/base/content/browser-menubar.js",
+       "browser/base/content/browser-pagestyle.js",
+       "browser/base/content/browser-places.js",
+       "browser/base/content/browser-safebrowsing.js",
+diff --git a/modules/libpref/init/all.js b/modules/libpref/init/all.js
+index 08a21fad5a..551cede538 100644
+--- a/modules/libpref/init/all.js
++++ b/modules/libpref/init/all.js
+@@ -713,7 +713,6 @@ pref("browser.fixup.fallback-to-https", true);
+ pref("print.shrink-to-fit.scale-limit-percent", 20);
+ 
+ // Whether or not to force the Page Setup submenu of the File menu to shown
+-pref("print.show_page_setup_menu", false);
+ 
+ // Print header customization
+ // Use the following codes:
+diff --git a/toolkit/components/printing/content/printUtils.js b/toolkit/components/printing/content/printUtils.js
+index c3e6c6e153..6960316532 100644
+--- a/toolkit/components/printing/content/printUtils.js
++++ b/toolkit/components/printing/content/printUtils.js
+@@ -30,13 +30,6 @@
+  *     This message is sent to take content out of print preview mode.
+  */
+ 
+-XPCOMUtils.defineLazyPreferenceGetter(
+-  this,
+-  "SHOW_PAGE_SETUP_MENU",
+-  "print.show_page_setup_menu",
+-  false
+-);
+-
+ XPCOMUtils.defineLazyPreferenceGetter(
+   this,
+   "PRINT_ALWAYS_SILENT",
+@@ -77,52 +70,6 @@ var PrintUtils = {
+     return false;
+   },
+ 
+-  /**
+-   * Updates the hidden state of the "Page Setup" menu items in the File menu,
+-   * depending on the value of the `print.show_page_setup_menu` pref.
+-   * Note: not all platforms have a "Page Setup" menu item (or Page Setup
+-   * window).
+-   */
+-  updatePrintSetupMenuHiddenState() {
+-    let pageSetupMenuItem = document.getElementById("menu_printSetup");
+-    if (pageSetupMenuItem) {
+-      pageSetupMenuItem.hidden = !SHOW_PAGE_SETUP_MENU;
+-    }
+-  },
+-
+-  /**
+-   * Shows the page setup dialog, and saves any settings changed in
+-   * that dialog if print.save_print_settings is set to true.
+-   *
+-   * @return true on success, false on failure
+-   */
+-  showPageSetup() {
+-    let printSettings = this.getPrintSettings();
+-    // If we come directly from the Page Setup menu, the hack in
+-    // _enterPrintPreview will not have been invoked to set the last used
+-    // printer name. For the reasons outlined at that hack, we want that set
+-    // here too.
+-    let PSSVC = Cc["@mozilla.org/gfx/printsettings-service;1"].getService(
+-      Ci.nsIPrintSettingsService
+-    );
+-    if (!PSSVC.lastUsedPrinterName) {
+-      if (printSettings.printerName) {
+-        PSSVC.maybeSaveLastUsedPrinterNameToPrefs(printSettings.printerName);
+-        PSSVC.maybeSavePrintSettingsToPrefs(
+-          printSettings,
+-          Ci.nsIPrintSettings.kInitSaveAll
+-        );
+-      }
+-    }
+-    var PRINTDIALOGSVC = Cc[
+-      "@mozilla.org/widget/printdialog-service;1"
+-    ].getService(Ci.nsIPrintDialogService);
+-    PRINTDIALOGSVC.showPageSetupDialog(window, printSettings).catch(e => {
+-      dump("showPageSetup " + e + "\n");
+-    });
+-    return true;
+-  },
+-
+   /**
+    * This call exists in a separate method so it can be easily overridden where
+    * `gBrowser` doesn't exist (e.g. Thunderbird).

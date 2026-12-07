@@ -361,6 +361,7 @@ browser.jar:
     content/browser/sval/search-icons/kagi.png  (search-icons/kagi.png)
     content/browser/sval/search-icons/github.png (search-icons/github.png)
     content/browser/sval/search-icons/openstreetmap.png (search-icons/openstreetmap.png)
+    content/browser/sval/sval-menu-bar.js      (sval-menu-bar.js)
     content/browser/sval/sval-panel.js         (sval-panel.js)
     content/browser/sval/sval-panel-input.js   (sval-panel-input.js)
     content/browser/sval/sval-page-actions.js  (sval-page-actions.js)

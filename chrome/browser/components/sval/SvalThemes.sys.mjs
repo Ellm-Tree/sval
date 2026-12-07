@@ -28,18 +28,6 @@ export const DEFAULT_THEME_ID = "default-theme@mozilla.org";
 const ADDONS_URL = "about:addons";
 const EXTENSIONS_VIEW = "addons://list/extension";
 
-/**
- * The browser window's menu items Firefox labels "Add-ons and themes". They
- * take a plain label, with Fluent's message dropped, because macOS draws the
- * menu bar natively from the `label` attribute.
- */
-const EXTENSIONS_MENU_ITEMS = ["menu_openAddons"];
-
-function relabel(item) {
-  item.removeAttribute("data-l10n-id");
-  item.setAttribute("label", "Extensions");
-}
-
 let started = false;
 
 async function enableDefaultTheme() {
@@ -74,21 +62,6 @@ function fitAddonsPage(doc) {
 }
 
 export const SvalThemes = {
-  /**
-   * Labels a browser window's add-ons menu items for extensions alone.
-   *
-   * @param {Window} win A browser window.
-   */
-  mount(win) {
-    const doc = win.document;
-    for (const id of EXTENSIONS_MENU_ITEMS) {
-      const item = doc.getElementById(id);
-      if (item) {
-        relabel(item);
-      }
-    }
-  },
-
   /** Starts holding the default theme. Idempotent. */
   start() {
     if (started) {

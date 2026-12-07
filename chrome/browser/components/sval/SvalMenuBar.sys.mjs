@@ -2,53 +2,107 @@
  * Copyright 2026 Ellm Tree, Inc. */
 
 /**
- * The menu bar's Workspaces, Favorites and Tab menus, which
- * `sval-menu-bar.patch` declares hidden. A window with the panel shows and
- * fills them. What an entry lists and runs is the panel's: the switcher's
- * workspaces and commands, the Favorites menu's view, and the row menu's
- * entries for the selected tab, so no entry is a second implementation of
- * the action it names.
+ * The menu bar: every menu in it, built from item data with `SvalMenu` into
+ * the `<menubar id="main-menubar">` each window's markup holds.
  *
- * Entries take the `hidden` attribute, because macOS draws the menu bar
- * natively and reads only that (`nsMenuUtilsX::NodeIsHiddenOrCollapsed`).
- * The Favorites menu here has no context menu: `SvalFavoritesMenu` keeps one
- * per window, on the panel's Favorites menu, and a native menu bar shows
- * none.
+ * `sval-menu-bar.js` builds it as the document parses, in a browser window
+ * and in every other window that includes the menu bar on macOS: the hidden
+ * window, which shows its menu bar when no other window is open, About,
+ * Page Info and the rest. macOS draws that bar natively from the element once
+ * the window's chrome has loaded and its strings are ready
+ * (`AppWindow::OnChromeLoaded`), so each window's bar holds the same menus
+ * from the start.
+ *
+ * Gecko and Firefox reach into the bar by element id, so every item of
+ * Firefox's keeps its id:
+ * - `nsMenuBarX::AquifyMenuBar` hides About, Quit and its separator,
+ *   Settings, Services and the Hide and Show items, and builds the
+ *   application menu from them;
+ * - `nsMenuItemX` gives the Edit items, by id, the native actions;
+ * - `CustomKeysParent.getKeys` lists the keys the bar's items name, under
+ *   each menu's label, and reads `menu_openLocation` and the Sidebar,
+ *   Browser Tools and History menus by id;
+ * - DevTools fills Browser Tools beside Task Manager and Page Source
+ *   (`browser-menus.js`), extensions' `tools_menu` items go in
+ *   `menu_ToolsPopup` (`ext-menus.js`), `SidebarController` fills View ›
+ *   Sidebar, `webrtcUI` adds the tabs sharing devices to View, and
+ *   `SharingUtils` puts Share after Save Page As;
+ * - Firefox shows Reader View, the direction items and the full screen items
+ *   where they apply (`AboutReaderParent`, `gBidiUI`, `FullScreen`).
+ * A menu is drawn once, and an update as it opens changes its items in
+ * place, so what those modules put in it stays.
+ *
+ * In a window that is not a browser window, `nonbrowser-mac.js` disables
+ * Firefox's commands that need a page. Sval's items that act on a window's
+ * page, tabs or Workspaces are disabled where the window has none of them,
+ * and Sval's menus name no tab there.
+ *
+ * Items take the `hidden` attribute, because macOS reads only that
+ * (`nsMenuUtilsX::NodeIsHiddenOrCollapsed`).
  */
 
-import { newWorkspace } from "moz-src:///browser/components/sval/SvalShortcuts.sys.mjs";
+import { AppConstants } from "resource://gre/modules/AppConstants.sys.mjs";
 import {
   COPY_ADDRESS_KEY,
   COPY_ADDRESS_MENU_ITEM_ID,
+  LAUNCHER_KEY,
   MODE_KEYS,
   MODE_NAMES,
+  NEW_PEEK_KEY,
+  NEW_PEEK_MENU_ITEM_ID,
   NEW_WORKSPACE_KEY,
   PANEL_MENU_ITEM_ID,
   PANEL_TOGGLE_KEY,
   STYLE_KEY,
+  ZERO_G_KEY,
+  ZERO_G_MENU_ITEM_ID,
 } from "moz-src:///browser/components/sval/SvalKeys.sys.mjs";
+import {
+  MENU_ID_ATTR,
+  SvalMenu,
+  tidySeparators,
+} from "moz-src:///browser/components/sval/SvalMenu.sys.mjs";
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
+  BrowserWindowTracker: "resource:///modules/BrowserWindowTracker.sys.mjs",
   FAVORITES_ROOT:
     "moz-src:///browser/components/sval/SvalFavoritesStore.sys.mjs",
+  PlacesUIUtils: "moz-src:///browser/components/places/PlacesUIUtils.sys.mjs",
+  PlacesUtils: "resource://gre/modules/PlacesUtils.sys.mjs",
   PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
-  copyAddress: "moz-src:///browser/components/sval/SvalTabActions.sys.mjs",
+  RecentlyClosedTabsAndWindowsMenuUtils:
+    "resource:///modules/sessionstore/RecentlyClosedTabsAndWindowsMenuUtils.sys.mjs",
   ScreenshotsUtils:
     "moz-src:///browser/components/screenshots/ScreenshotsUtils.sys.mjs",
+  SessionStore: "resource:///modules/sessionstore/SessionStore.sys.mjs",
+  SharingUtils: "resource:///modules/SharingUtils.sys.mjs",
+  SvalBatterySaver:
+    "moz-src:///browser/components/sval/SvalBatterySaver.sys.mjs",
   SvalFavorites: "moz-src:///browser/components/sval/SvalFavorites.sys.mjs",
   SvalFavoritesView:
     "moz-src:///browser/components/sval/SvalFavoritesView.sys.mjs",
+  SvalFeedbackForm:
+    "moz-src:///browser/components/sval/SvalFeedbackForm.sys.mjs",
+  SvalHistorySidebar:
+    "moz-src:///browser/components/sval/SvalHistorySidebar.sys.mjs",
   SvalLog: "moz-src:///browser/components/sval/SvalLog.sys.mjs",
-  MENU_ID_ATTR: "moz-src:///browser/components/sval/SvalMenu.sys.mjs",
-  SvalMenu: "moz-src:///browser/components/sval/SvalMenu.sys.mjs",
-  tidySeparators: "moz-src:///browser/components/sval/SvalMenu.sys.mjs",
+  SvalPeek: "moz-src:///browser/components/sval/SvalPeek.sys.mjs",
+  SvalProfiler: "moz-src:///browser/components/sval/SvalProfiler.sys.mjs",
   SvalSiteControls:
     "moz-src:///browser/components/sval/SvalSiteControls.sys.mjs",
   SvalSiteStylePanel:
     "moz-src:///browser/components/sval/SvalSiteStylePanel.sys.mjs",
-  userPanel: "moz-src:///browser/components/sval/SvalLauncherCommands.sys.mjs",
   SvalTabs: "moz-src:///browser/components/sval/SvalTabs.sys.mjs",
+  SvalWindowWorkspace:
+    "moz-src:///browser/components/sval/SvalWindowWorkspace.sys.mjs",
+  copyAddress: "moz-src:///browser/components/sval/SvalTabActions.sys.mjs",
+  newWorkspace: "moz-src:///browser/components/sval/SvalShortcuts.sys.mjs",
+  openCardDialog: "moz-src:///browser/components/sval/SvalCardArt.sys.mjs",
+  setZeroG: "moz-src:///browser/components/sval/SvalToolbar.sys.mjs",
+  tabMenuItems: "moz-src:///browser/components/sval/SvalPanelRowMenu.sys.mjs",
+  userPanel: "moz-src:///browser/components/sval/SvalLauncherCommands.sys.mjs",
+  zeroG: "moz-src:///browser/components/sval/SvalToolbar.sys.mjs",
 });
 
 export const WORKSPACES_MENU_ID = "sval-workspaces-menu";
@@ -73,19 +127,438 @@ export const STYLE_MENU_ITEM_ID = "sval-menu-site-style";
 /** The Tab menu's item that opens Firefox's screenshot tool. */
 export const SCREENSHOT_MENU_ITEM_ID = "sval-menu-screenshot";
 
+/** File's item for the Launcher, on Firefox's Open Location key. */
+export const LAUNCHER_MENU_ITEM_ID = "menu_openLocation";
+
+/** View's item for Your Sval Card. */
+export const CARD_MENU_ITEM_ID = "svalCardMenu";
+
+/** Tools' Battery Saver item. */
+export const BATTERY_SAVER_MENU_ITEM_ID = "sval-menu-battery-saver";
+
+/** History's Archive item. */
+export const ARCHIVE_MENU_ITEM_ID = "sval-history-archive";
+
+/** Help's Send Feedback… item. */
+export const FEEDBACK_MENU_ITEM_ID = "sval-help-send-feedback";
+
+/** Help's Record Performance item. */
+export const RECORD_MENU_ITEM_ID = "sval-help-record-performance";
+
+/** How many pages History lists, as many as Firefox's History menu. */
+const RECENT_PAGES = 15;
+
+/** The attribute a recent page's item carries its address in. */
+const PAGE_ATTR = "data-page";
+
+/** The class `SidebarController.registerExtension` gives an extension's item. */
+export const EXTENSION_ITEM_CLASS = "webextension-menuitem";
+
+const IS_MAC = AppConstants.platform == "macosx";
+const IS_WIN = AppConstants.platform == "win";
+
 /**
- * New Workspace, the panel's toggle, then every workspace and the workspace
- * menu's commands (`SvalPanelSwitcher.fillMenuBar`).
+ * @param {Window} win
+ * @returns {boolean} Whether `win` is a browser window, with tabs and a page.
+ */
+function isBrowserWindow(win) {
+  return (
+    win.document.documentElement.getAttribute("windowtype") ==
+    "navigator:browser"
+  );
+}
+
+/**
+ * @param {Window} win
+ * @returns {?Window} `win` when it is a browser window, else the browser
+ *   window most recently used.
+ */
+function browserWindowFor(win) {
+  return isBrowserWindow(win) ? win : lazy.BrowserWindowTracker.getTopWindow();
+}
+
+/**
+ * The Workspace whose pages History lists: the one `win` shows, or in a
+ * window without the panel, the one the browser window with the panel used
+ * last shows, as the History sidebar lists a Workspace's pages and those
+ * made in none. A private window's lists every page, as its sidebar does.
  *
  * @param {Window} win
- * @param {Element} popup
+ * @returns {{workspace: ?string}|null} `workspace` null for every page, or
+ *   null for none to list.
  */
-function mountWorkspaces(win, popup) {
-  const doc = win.document;
+function historyScope(win) {
+  const shown = win.SvalPanel
+    ? win
+    : lazy.BrowserWindowTracker.orderedWindows.find(w => w.SvalPanel);
+  if (!shown) {
+    return null;
+  }
+  if (lazy.PrivateBrowsingUtils.isWindowPrivate(shown)) {
+    return { workspace: null };
+  }
+  const id = lazy.SvalWindowWorkspace.of(shown).id;
+  return id ? { workspace: id } : null;
+}
+
+/**
+ * The most recently visited pages of a Workspace, newest first.
+ *
+ * @param {{workspace: ?string}} scope
+ * @returns {Array<{uri: string, title: string}>}
+ */
+function recentPages({ workspace }) {
+  const history = lazy.PlacesUtils.history;
+  const query = history.getNewQuery();
+  query.svalWorkspace = workspace;
+  const options = history.getNewQueryOptions();
+  options.sortingMode = options.SORT_BY_DATE_DESCENDING;
+  options.resultType = options.RESULTS_AS_URI;
+  options.maxResults = RECENT_PAGES;
+  const root = history.executeQuery(query, options).root;
+  root.containerOpen = true;
+  try {
+    const pages = [];
+    for (let i = 0; i < root.childCount; i++) {
+      const node = root.getChild(i);
+      pages.push({ uri: node.uri, title: node.title || node.uri });
+    }
+    return pages;
+  } finally {
+    root.containerOpen = false;
+  }
+}
+
+/**
+ * An item whose element id is also the id `SvalMenu` and this module know it
+ * by.
+ *
+ * @param {string} id The element's id.
+ * @param {object} [item] The rest of the item.
+ * @returns {object}
+ */
+function withId(id, item = {}) {
+  return {
+    ...item,
+    id,
+    attributes: { ...item.attributes, id },
+  };
+}
+
+/**
+ * @param {string} id
+ * @param {string} l10n A Fluent id.
+ * @param {object} [item]
+ * @returns {object} an item worded by Fluent.
+ */
+function worded(id, l10n, item = {}) {
+  return withId(id, { ...item, l10n: { id: l10n } });
+}
+
+/**
+ * @param {string} id A separator's element id.
+ * @param {object} [item]
+ * @returns {object}
+ */
+function line(id, item = {}) {
+  return { ...withId(id, item), type: "separator" };
+}
+
+/**
+ * The File menu.
+ *
+ * @param {Window} win
+ * @returns {object} its menu, items and what runs as it opens.
+ */
+function fileMenu(win) {
+  return {
+    menu: "file-menu",
+    popup: "menu_FilePopup",
+    l10n: "menu-file",
+    items: [
+      worded("menu_newNavigatorTab", "menu-file-new-tab", {
+        attributes: {
+          command: "cmd_newNavigatorTab",
+          key: "key_newNavigatorTab",
+        },
+      }),
+      worded("menu_newNavigator", "menu-file-new-window", {
+        attributes: { command: "cmd_newNavigator", key: "key_newNavigator" },
+      }),
+      worded("menu_newPrivateWindow", "menu-file-new-private-window", {
+        attributes: {
+          command: "Tools:PrivateBrowsing",
+          key: "key_privatebrowsing",
+        },
+      }),
+      withId(NEW_PEEK_MENU_ITEM_ID, {
+        label: "New Peek Window",
+        key: { id: NEW_PEEK_KEY },
+        needs: "browser",
+        run: () => lazy.SvalPeek.openEmpty(win),
+      }),
+      line("menu_newSeparator"),
+      withId(LAUNCHER_MENU_ITEM_ID, {
+        label: "Launcher…",
+        key: { id: LAUNCHER_KEY },
+        attributes: { command: "Browser:OpenLocation" },
+      }),
+      worded("menu_openFile", "menu-file-open-file", {
+        attributes: { command: "Browser:OpenFile", key: "openFileKb" },
+      }),
+      worded("menu_close", "menu-file-close-tab", {
+        l10nArgs: { tabCount: 1 },
+        attributes: { command: "cmd_close", key: "key_close" },
+      }),
+      line("menu_saveSeparator"),
+      worded("menu_savePage", "menu-file-save-page", {
+        attributes: { command: "Browser:SavePage", key: "key_savePage" },
+      }),
+      // Firefox offers the system's share sheet on macOS in place of it.
+      IS_MAC
+        ? null
+        : worded("menu_sendLink", "menu-file-email-link", {
+            attributes: { command: "Browser:SendLink" },
+          }),
+      line("menu_printSeparator"),
+      worded("menu_print", "menu-file-print", {
+        attributes: { command: "cmd_print", key: "printKb" },
+      }),
+      line("menu_importSeparator"),
+      worded(
+        "menu_importFromAnotherBrowser",
+        "menu-file-import-from-another-browser",
+        { attributes: { command: "cmd_file_importFromAnotherBrowser" } }
+      ),
+      line("menu_FileQuitSeparator"),
+      worded("menu_FileQuitItem", IS_MAC ? "menu-quit-mac" : "menu-quit", {
+        attributes: {
+          command: "cmd_quitApplication",
+          key: "key_quitApplication",
+        },
+      }),
+    ],
+    showing(popup) {
+      const doc = win.document;
+      // A policy can turn import off (`DisableProfileImport`).
+      doc
+        .getElementById("cmd_file_importFromAnotherBrowser")
+        ?.toggleAttribute(
+          "disabled",
+          !Services.policies.isAllowed("profileImport")
+        );
+      if (!isBrowserWindow(win)) {
+        return;
+      }
+      lazy.SharingUtils.ensureShareMenu(
+        lazy.SvalTabs.selectedBrowser(win),
+        null,
+        doc.getElementById("menu_savePage")
+      );
+      tidySeparators(popup);
+    },
+  };
+}
+
+/**
+ * The Edit menu. Its items keep Firefox's ids, which macOS maps to the
+ * native editing actions (`nsMenuItemX`).
+ *
+ * @param {Window} win
+ * @returns {object}
+ */
+function editMenu(win) {
+  const edit = (id, command, key, l10n) =>
+    worded(id, l10n, { attributes: { command, key } });
+  // While the menu is open, Firefox fits the editing commands to the focus
+  // (`updateEditUIVisibility`, which does nothing on macOS).
+  const fit = () => win.updateEditUIVisibility?.();
+  return {
+    menu: "edit-menu",
+    popup: "menu_EditPopup",
+    l10n: "menu-edit",
+    items: [
+      edit("menu_undo", "cmd_undo", "key_undo", "text-action-undo"),
+      edit("menu_redo", "cmd_redo", "key_redo", "text-action-redo"),
+      line("menu_undoSeparator"),
+      edit("menu_cut", "cmd_cut", "key_cut", "text-action-cut"),
+      edit("menu_copy", "cmd_copy", "key_copy", "text-action-copy"),
+      edit("menu_paste", "cmd_paste", "key_paste", "text-action-paste"),
+      edit("menu_delete", "cmd_delete", "key_delete", "text-action-delete"),
+      line("menu_selectSeparator"),
+      edit(
+        "menu_selectAll",
+        "cmd_selectAll",
+        "key_selectAll",
+        "text-action-select-all"
+      ),
+      line("menu_findSeparator"),
+      edit("menu_find", "cmd_find", "key_find", "menu-edit-find-in-page"),
+      edit(
+        "menu_findAgain",
+        "cmd_findAgain",
+        "key_findAgain",
+        "menu-edit-find-again"
+      ),
+      // Firefox shows both in a right-to-left setup (`gBidiUI`).
+      line("textfieldDirection-separator", { hidden: true }),
+      worded(
+        "textfieldDirection-swap",
+        "menu-edit-bidi-switch-text-direction",
+        {
+          hidden: true,
+          attributes: {
+            command: "cmd_switchTextDirection",
+            key: "key_switchTextDirection",
+          },
+        }
+      ),
+      ...(IS_MAC || IS_WIN
+        ? []
+        : [
+            line("menu_preferencesSeparator"),
+            worded("menu_preferences", "menu-settings", {
+              run: () => win.openPreferences(undefined),
+            }),
+          ]),
+    ],
+    showing: fit,
+    onHidden: fit,
+  };
+}
+
+/**
+ * The View menu.
+ *
+ * @param {Window} win
+ * @returns {object}
+ */
+function viewMenu(win) {
+  const zoom = (id, l10n, command, key) =>
+    worded(id, l10n, { attributes: { command, key } });
+  return {
+    menu: "view-menu",
+    popup: "menu_viewPopup",
+    l10n: "menu-view",
+    items: [
+      // Shows while an extension adds a sidebar to it: the History menu and
+      // the toolbar's button open History.
+      worded("viewSidebarMenuMenu", "menu-view-sidebar", {
+        items: [],
+        popupAttributes: { id: "viewSidebarMenu" },
+      }),
+      line("menu_sidebarSeparator"),
+      worded("viewFullZoomMenu", "menu-view-full-zoom", {
+        items: [
+          zoom(
+            "menu_zoomEnlarge",
+            "menu-view-full-zoom-enlarge",
+            "cmd_fullZoomEnlarge",
+            "key_fullZoomEnlarge"
+          ),
+          zoom(
+            "menu_zoomReduce",
+            "menu-view-full-zoom-reduce",
+            "cmd_fullZoomReduce",
+            "key_fullZoomReduce"
+          ),
+          line("menu_zoomResetSeparator"),
+          zoom(
+            "menu_zoomReset",
+            "menu-view-full-zoom-actual-size",
+            "cmd_fullZoomReset",
+            "key_fullZoomReset"
+          ),
+        ],
+      }),
+      // Firefox enables it where the page's encoding can be detected again.
+      worded("repair-text-encoding", "menu-view-repair-text-encoding", {
+        disabled: true,
+        run: () => win.BrowserCommands.forceEncodingDetection(),
+      }),
+      line("menu_fullScreenSeparator"),
+      // macOS names the step full screen takes next, and Firefox swaps the
+      // two as the window enters and leaves it (`FullScreen`).
+      ...(IS_MAC
+        ? [
+            worded("enterFullScreenItem", "menu-view-enter-full-screen", {
+              attributes: { key: "key_enterFullScreen" },
+              run: () => win.BrowserCommands.fullScreen(),
+            }),
+            worded("exitFullScreenItem", "menu-view-exit-full-screen", {
+              hidden: true,
+              attributes: { key: "key_exitFullScreen" },
+              run: () => win.BrowserCommands.fullScreen(),
+            }),
+          ]
+        : [
+            worded("fullScreenItem", "menu-view-full-screen", {
+              type: "checkbox",
+              attributes: {
+                key: "key_enterFullScreen",
+                command: "View:FullScreen",
+                observes: "View:FullScreen",
+              },
+            }),
+          ]),
+      withId(ZERO_G_MENU_ITEM_ID, {
+        label: "Enter Zero-G",
+        key: { id: ZERO_G_KEY },
+        run: () => lazy.setZeroG(!lazy.zeroG()),
+      }),
+      // Shown on a page Reader View can show (`AboutReaderParent`).
+      worded("menu_readerModeItem", "menu-view-enter-readerview", {
+        hidden: true,
+        attributes: { command: "View:ReaderView", key: "key_toggleReaderMode" },
+      }),
+      // Firefox shows both in a right-to-left setup (`gBidiUI`).
+      line("documentDirection-separator", { hidden: true }),
+      worded("documentDirection-swap", "menu-view-bidi-switch-page-direction", {
+        hidden: true,
+        run: () =>
+          lazy.SvalTabs.selectedBrowser(win).sendMessageToActor(
+            "SwitchDocumentDirection",
+            {},
+            "SwitchDocumentDirection",
+            "roots"
+          ),
+      }),
+      line("menu_cardSeparator"),
+      withId(CARD_MENU_ITEM_ID, {
+        label: "Your Sval Card",
+        needs: "browser",
+        run: () => lazy.openCardDialog(win),
+      }),
+    ],
+    showing(popup) {
+      const doc = win.document;
+      doc.getElementById("viewSidebarMenuMenu").hidden = !doc
+        .getElementById("viewSidebarMenu")
+        .getElementsByClassName(EXTENSION_ITEM_CLASS).length;
+      doc
+        .getElementById(ZERO_G_MENU_ITEM_ID)
+        .setAttribute("label", lazy.zeroG() ? "Exit Zero-G" : "Enter Zero-G");
+      // Hidden, the line under a hidden item would open the menu, and the
+      // tabs sharing devices `webrtcUI` lists last come under a line of
+      // their own.
+      tidySeparators(popup);
+    },
+  };
+}
+
+/**
+ * The Workspaces menu: New Workspace, the panel's toggle, then every
+ * workspace and the workspace menu's commands
+ * (`SvalPanelSwitcher.fillMenuBar`).
+ *
+ * @param {Window} win
+ * @returns {object}
+ */
+function workspacesMenu(win) {
   // New Workspace and the panel's toggle, as they stand as the menu opens.
   const fixed = () => {
     // What `SvalPanel.toggleFromKey` toggles, and when it does nothing.
-    const container = doc.getElementById("sval-panel-container");
+    const container = win.document.getElementById("sval-panel-container");
     const usable = !!container && !container.hidden;
     const shown = usable && !container.hasAttribute("sval-collapsed");
     return [
@@ -93,7 +566,7 @@ function mountWorkspaces(win, popup) {
         id: "newWorkspace",
         label: "New Workspace…",
         key: { id: NEW_WORKSPACE_KEY },
-        disabled: !lazy.userPanel(win),
+        disabled: !win.SvalPanel || !lazy.userPanel(win),
         attributes: { id: NEW_WORKSPACE_MENU_ITEM_ID },
       },
       {
@@ -108,115 +581,205 @@ function mountWorkspaces(win, popup) {
       },
     ];
   };
-  lazy.SvalMenu.fill(popup, fixed());
-
-  popup.addEventListener("popupshowing", event => {
-    if (event.target !== popup) {
-      return;
-    }
-    if (win.SvalPanel) {
-      win.SvalPanel.switcher.fillMenuBar(popup, fixed());
-    } else {
-      lazy.SvalMenu.fill(popup, fixed());
-    }
-  });
-  popup.addEventListener("command", event => {
-    const id = event.target.getAttribute(lazy.MENU_ID_ATTR);
-    if (id === "newWorkspace") {
-      newWorkspace(win);
-    } else if (id === "panelToggle") {
-      win.SvalPanel?.toggleFromKey();
-    } else {
-      win.SvalPanel?.switcher.runMenuBarCommand(event);
-    }
-  });
+  return {
+    menu: WORKSPACES_MENU_ID,
+    label: "Workspaces",
+    accesskey: "W",
+    items: fixed,
+    showing(popup) {
+      if (win.SvalPanel) {
+        win.SvalPanel.switcher.fillMenuBar(popup, fixed());
+      } else {
+        SvalMenu.fill(popup, fixed(), { look: null });
+      }
+    },
+    command(event) {
+      const id = event.target.getAttribute(MENU_ID_ATTR);
+      if (id === "newWorkspace") {
+        lazy.newWorkspace(win);
+      } else if (id === "panelToggle") {
+        win.SvalPanel?.toggleFromKey();
+      } else {
+        win.SvalPanel?.switcher.runMenuBarCommand(event);
+      }
+    },
+  };
 }
 
 /**
- * Add to Favorites, then Favorites as the panel's Favorites menu draws
- * them (`SvalFavoritesView`), without the pins.
+ * The Favorites menu: Add to Favorites, then Favorites as the panel's
+ * Favorites menu draws them (`SvalFavoritesView`), without the pins. It has
+ * no context menu: `SvalFavoritesMenu` keeps one per window, on the panel's
+ * Favorites menu, and a native menu bar shows none.
  *
  * @param {Window} win
- * @param {Element} popup
+ * @returns {object}
  */
-function mountFavorites(win, popup) {
-  const isPrivate = lazy.PrivateBrowsingUtils.isWindowPrivate(win);
-  // Kept ahead of the favorites `SvalFavoritesView` draws (`data-fixed`).
-  lazy.SvalMenu.fill(popup, [
-    {
-      id: "favoritePage",
-      label: "Add to Favorites",
-      attributes: { id: FAVORITE_PAGE_MENU_ITEM_ID, "data-fixed": "" },
+function favoritesMenu(win) {
+  return {
+    menu: FAVORITES_MENU_ID,
+    label: "Favorites",
+    accesskey: "a",
+    // Kept ahead of the favorites `SvalFavoritesView` draws (`data-fixed`).
+    items: () => [
+      {
+        id: "favoritePage",
+        label: "Add to Favorites",
+        attributes: { id: FAVORITE_PAGE_MENU_ITEM_ID, "data-fixed": "" },
+      },
+      { type: "separator", attributes: { "data-fixed": "" } },
+    ],
+    built(popup) {
+      // The view reads the favorites store only as the menu opens, which the
+      // hidden window's bar, built before Sval starts, cannot read yet.
+      new lazy.SvalFavoritesView(popup, lazy.FAVORITES_ROOT, {
+        onPick: (row, event) =>
+          lazy.SvalFavorites.open(browserWindowFor(win) ?? win, row, {
+            event,
+          }),
+        // A native menu bar takes no drag.
+        dragAndDrop: false,
+      });
     },
-    { type: "separator", attributes: { "data-fixed": "" } },
-  ]);
-  const page = popup.querySelector(`#${FAVORITE_PAGE_MENU_ITEM_ID}`);
-  page.addEventListener("command", () =>
-    lazy.SvalFavorites.toggle(win).catch(err =>
-      lazy.SvalLog.error(
-        `could not change a favorite: ${lazy.SvalLog.errorName(err)}`
-      )
-    )
-  );
-
-  popup.addEventListener("popupshowing", event => {
-    if (event.target !== popup) {
-      return;
-    }
-    // As the favorite button reads (`SvalFavorites.startWindow`): the key
-    // only adds, so only adding names it.
-    const starred = lazy.SvalFavorites.isCurrentFavorite(win);
-    page.setAttribute(
-      "label",
-      starred ? "Remove from Favorites" : "Add to Favorites"
-    );
-    if (starred) {
-      page.removeAttribute("key");
-    } else {
-      page.setAttribute("key", "addBookmarkAsKb");
-    }
-    page.toggleAttribute("disabled", isPrivate);
-  });
-
-  new lazy.SvalFavoritesView(popup, lazy.FAVORITES_ROOT, {
-    onPick: (row, event) => lazy.SvalFavorites.open(win, row, { event }),
-    // A native menu bar takes no drag.
-    dragAndDrop: false,
-  });
+    showing() {
+      const page = win.document.getElementById(FAVORITE_PAGE_MENU_ITEM_ID);
+      const offered =
+        !!win.SvalPanel && !lazy.PrivateBrowsingUtils.isWindowPrivate(win);
+      // As the favorite button reads (`SvalFavorites.startWindow`): the key
+      // only adds, so only adding names it.
+      const starred = offered && lazy.SvalFavorites.isCurrentFavorite(win);
+      page.setAttribute(
+        "label",
+        starred ? "Remove from Favorites" : "Add to Favorites"
+      );
+      if (starred) {
+        page.removeAttribute("key");
+      } else {
+        page.setAttribute("key", "addBookmarkAsKb");
+      }
+      page.toggleAttribute("disabled", !offered);
+    },
+    command(event) {
+      if (event.target.id !== FAVORITE_PAGE_MENU_ITEM_ID) {
+        return;
+      }
+      lazy.SvalFavorites.toggle(win).catch(err =>
+        lazy.SvalLog.error(
+          `could not change a favorite: ${lazy.SvalLog.errorName(err)}`
+        )
+      );
+    },
+  };
 }
 
 /**
- * Copy Address, which copies the selected page's address whether or not a
- * row stands for it, so it shows for a pin's page too, then the row menu's
- * entries for the selected tab
- * (`SvalPanelRowMenu.barItems`), then the element picker's modes and the
- * site style editor, each disabled where the selected tab does not offer
- * it, then Firefox's
- * screenshot tool, shown where its context menu item shows
- * (`ScreenshotsUtils.screenshotsEnabled`).
+ * The History menu: Firefox's history commands, Recently Closed Tabs and
+ * Sval's Archive, then the Workspace's most recent pages (`historyScope`).
  *
  * @param {Window} win
- * @param {Element} popup
+ * @returns {object}
  */
-function mountTab(win, popup) {
-  const panel = win.SvalPanel;
-  const modes = MODE_MENU_ITEMS.map(({ mode, id }) => ({
-    id: `mode:${mode}`,
-    label: `${MODE_NAMES[mode]}…`,
-    key: { id: MODE_KEYS[mode] },
-    data: mode,
-    attributes: { id },
-  }));
-  lazy.SvalMenu.fill(popup, [
-    {
-      id: "copyAddress",
-      label: "Copy Address",
-      key: { id: COPY_ADDRESS_KEY },
-      attributes: { id: COPY_ADDRESS_MENU_ITEM_ID },
+function historyMenu(win) {
+  const fixed = [
+    worded("menu_showAllHistory", "menu-history-show-all-history", {
+      attributes: {
+        command: "Browser:ShowAllHistory",
+        key: "showAllHistoryKb",
+      },
+    }),
+    worded("sanitizeItem", "menu-history-clear-recent-history", {
+      attributes: { command: "Tools:Sanitize", key: "key_sanitize" },
+    }),
+    line("sanitizeSeparator"),
+    worded("historyUndoMenu", "menu-history-undo-menu", {
+      items: [],
+      popupAttributes: { id: "historyUndoPopup" },
+    }),
+    withId(ARCHIVE_MENU_ITEM_ID, {
+      label: "Archive",
+      // A private window has no Archive (`SvalHistorySidebar.showArchived`).
+      hidden: lazy.PrivateBrowsingUtils.isWindowPrivate(win),
+      needs: "browser",
+      run: () => lazy.SvalHistorySidebar.showArchived(win),
+    }),
+    line("startHistorySeparator"),
+  ];
+  const pages = () => {
+    const scope = historyScope(win);
+    return (scope ? recentPages(scope) : []).map(({ uri, title }) => ({
+      id: `page:${uri}`,
+      label: title,
+      icon: `page-icon:${uri}`,
+      attributes: { [PAGE_ATTR]: uri },
+    }));
+  };
+  return {
+    menu: "history-menu",
+    popup: "historyMenuPopup",
+    l10n: "menu-history",
+    items: fixed,
+    showing(popup) {
+      SvalMenu.fill(popup, [...fixed, ...pages()].map(forSvalMenu), {
+        look: null,
+      });
+      const undo = win.document.getElementById("historyUndoMenu");
+      undo.toggleAttribute(
+        "disabled",
+        lazy.SessionStore.getClosedTabCount() == 0
+      );
     },
-    ...panel.rowMenu.barItems(),
+    submenuShowing(event) {
+      if (event.target.id !== "historyUndoPopup") {
+        return;
+      }
+      const popup = event.target;
+      popup.replaceChildren(
+        lazy.RecentlyClosedTabsAndWindowsMenuUtils.getTabsFragment(
+          win,
+          "menuitem"
+        )
+      );
+    },
+    command(event) {
+      const uri = event.target.getAttribute(PAGE_ATTR);
+      if (!uri) {
+        return;
+      }
+      if (!lazy.PrivateBrowsingUtils.isWindowPrivate(win)) {
+        lazy.PlacesUIUtils.markPageAsTyped(uri);
+      }
+      win.openUILink(uri, event, {
+        ignoreAlt: true,
+        triggeringPrincipal:
+          Services.scriptSecurityManager.getSystemPrincipal(),
+      });
+    },
+  };
+}
+
+/**
+ * The Tab menu: Copy Address, which copies the selected page's address
+ * whether or not a row stands for it, so it shows for a pin's page too, then
+ * the row menu's entries for the selected tab (`SvalPanelRowMenu.syncBar`),
+ * then the element picker's modes and the site style editor, each disabled
+ * where the selected tab does not offer it, then Firefox's screenshot tool,
+ * shown where its context menu item shows
+ * (`ScreenshotsUtils.screenshotsEnabled`). A window without the panel has no
+ * row, and offers none of them.
+ *
+ * @param {Window} win
+ * @returns {object}
+ */
+function tabMenu(win) {
+  const tools = [
     "separator",
-    ...modes,
+    ...MODE_MENU_ITEMS.map(({ mode, id }) => ({
+      id: `mode:${mode}`,
+      label: `${MODE_NAMES[mode]}…`,
+      key: { id: MODE_KEYS[mode] },
+      data: mode,
+      attributes: { id },
+    })),
     {
       id: "styleSiteEditor",
       label: lazy.SvalSiteStylePanel.STYLE_MENU_LABEL,
@@ -225,80 +788,470 @@ function mountTab(win, popup) {
     },
     {
       id: "screenshot",
-      l10n: { id: "main-context-menu-take-screenshot" },
+      // Worded by Sval: a window other than a browser window has none of
+      // the page menu's strings.
+      label: "Take Screenshot",
       key: { id: "key_screenshot" },
       attributes: {
         id: SCREENSHOT_MENU_ITEM_ID,
         command: "Browser:Screenshot",
       },
     },
-  ]);
-  const item = id =>
-    popup.querySelector(`:scope > [${lazy.MENU_ID_ATTR}="${id}"]`);
-
-  popup.addEventListener("popupshowing", event => {
-    if (event.target !== popup) {
-      return;
-    }
-    // Hides every entry it does not name, the modes among them.
-    panel.rowMenu.syncBar(popup);
-    const copyAddress = item("copyAddress");
-    copyAddress.hidden = false;
-    copyAddress.toggleAttribute(
-      "disabled",
-      !lazy.SvalTabs.currentURI(win)?.spec
-    );
-    for (const { mode } of MODE_MENU_ITEMS) {
-      const el = item(`mode:${mode}`);
-      el.hidden = false;
-      el.toggleAttribute("disabled", !lazy.SvalSiteControls.offered(win, mode));
-    }
-    const style = item("styleSiteEditor");
-    style.hidden = false;
-    style.toggleAttribute("disabled", !lazy.SvalSiteStylePanel.offered(win));
-    item("screenshot").hidden = !lazy.ScreenshotsUtils.screenshotsEnabled;
-    lazy.tidySeparators(popup);
-  });
-  popup.addEventListener("command", event => {
-    const id = event.target.getAttribute(lazy.MENU_ID_ATTR) ?? "";
-    if (id === "copyAddress") {
-      lazy.copyAddress(win);
-    } else if (id.startsWith("mode:")) {
-      lazy.SvalSiteControls.toggleMode(
-        win,
-        lazy.SvalMenu.dataOf(event.target),
-        false
+  ];
+  const copyAddress = {
+    id: "copyAddress",
+    label: "Copy Address",
+    key: { id: COPY_ADDRESS_KEY },
+    attributes: { id: COPY_ADDRESS_MENU_ITEM_ID },
+  };
+  let rows = false;
+  return {
+    menu: TAB_MENU_ID,
+    label: "Tab",
+    accesskey: "b",
+    items: () => [copyAddress, ...tools],
+    showing(popup) {
+      const panel = win.SvalPanel;
+      const item = id =>
+        popup.querySelector(`:scope > [${MENU_ID_ATTR}="${id}"]`);
+      if (panel) {
+        // The row menu's entries, put in once the panel can give them.
+        if (!rows) {
+          rows = true;
+          SvalMenu.fill(
+            popup,
+            [copyAddress, ...lazy.tabMenuItems(), ...tools],
+            { look: null }
+          );
+        }
+        // Hides every entry it does not name, the modes among them.
+        panel.rowMenu.syncBar(popup);
+      }
+      const page = panel ? lazy.SvalTabs.currentURI(win)?.spec : null;
+      const copy = item("copyAddress");
+      copy.hidden = false;
+      copy.toggleAttribute("disabled", !page);
+      for (const { mode } of MODE_MENU_ITEMS) {
+        const el = item(`mode:${mode}`);
+        el.hidden = false;
+        el.toggleAttribute(
+          "disabled",
+          !panel || !lazy.SvalSiteControls.offered(win, mode)
+        );
+      }
+      const style = item("styleSiteEditor");
+      style.hidden = false;
+      style.toggleAttribute(
+        "disabled",
+        !panel || !lazy.SvalSiteStylePanel.offered(win)
       );
-    } else if (id === "styleSiteEditor") {
-      lazy.SvalSiteStylePanel.open(win, { focus: true });
-    } else if (id !== "screenshot") {
-      panel.rowMenu.runBarCommand(event);
-    }
-  });
+      const screenshot = item("screenshot");
+      screenshot.hidden = !lazy.ScreenshotsUtils.screenshotsEnabled;
+      screenshot.toggleAttribute("disabled", !panel);
+      tidySeparators(popup);
+    },
+    command(event) {
+      const id = event.target.getAttribute(MENU_ID_ATTR) ?? "";
+      if (id === "copyAddress") {
+        lazy.copyAddress(win);
+      } else if (id.startsWith("mode:")) {
+        lazy.SvalSiteControls.toggleMode(
+          win,
+          SvalMenu.dataOf(event.target),
+          false
+        );
+      } else if (id === "styleSiteEditor") {
+        lazy.SvalSiteStylePanel.open(win, { focus: true });
+      } else if (id !== "screenshot") {
+        win.SvalPanel?.rowMenu.runBarCommand(event);
+      }
+    },
+  };
+}
+
+/**
+ * The Tools menu. On macOS it also holds, hidden, the items
+ * `nsMenuBarX::AquifyMenuBar` moves into the application menu.
+ *
+ * @param {Window} win
+ * @returns {object}
+ */
+function toolsMenu(win) {
+  const settings = () => win.openPreferences(undefined);
+  const appMenu = (id, l10n, key, run) =>
+    worded(id, l10n, { hidden: true, attributes: { key }, run });
+  return {
+    menu: "tools-menu",
+    popup: "menu_ToolsPopup",
+    l10n: "menu-tools",
+    items: [
+      worded("menu_openDownloads", "menu-tools-downloads", {
+        attributes: { command: "Tools:Downloads", key: "key_openDownloads" },
+      }),
+      withId("menu_openAddons", {
+        label: "Extensions",
+        attributes: {
+          command: "Tools:Addons",
+          key: "key_openAddons",
+          accesskey: "E",
+        },
+      }),
+      withId(BATTERY_SAVER_MENU_ITEM_ID, {
+        label: "Battery Saver",
+        type: "checkbox",
+        // The item's state is Battery Saver's: the menu's own toggle of
+        // `checked` is put back from it as the menu opens.
+        autocheck: false,
+        run: () => lazy.SvalBatterySaver.toggleForNow(),
+      }),
+      line("devToolsSeparator"),
+      worded("browserToolsMenu", "menu-tools-browser-tools", {
+        popupAttributes: { id: "menuWebDeveloperPopup" },
+        items: [
+          worded("menu_taskManager", "menu-tools-task-manager", {
+            attributes: {
+              command: "View:AboutProcesses",
+              key: "key_aboutProcesses",
+            },
+          }),
+          worded("menu_pageSource", "menu-tools-page-source", {
+            attributes: { command: "View:PageSource", key: "key_viewSource" },
+          }),
+        ],
+      }),
+      ...(IS_WIN
+        ? [
+            line("prefSep"),
+            worded("menu_preferences", "menu-settings", { run: settings }),
+          ]
+        : []),
+      // macOS 13 named Preferences Settings, and `AquifyMenuBar` takes the
+      // one its version names.
+      ...(IS_MAC
+        ? [
+            appMenu(
+              "menu_preferences",
+              "menu-application-preferences",
+              "key_preferencesCmdMac",
+              settings
+            ),
+            appMenu(
+              "menu_settings",
+              "menu-application-settings",
+              "key_preferencesCmdMac",
+              settings
+            ),
+            appMenu("menu_mac_services", "menu-application-services"),
+            appMenu(
+              "menu_mac_hide_app",
+              "menu-application-hide-this",
+              "key_hideThisAppCmdMac"
+            ),
+            appMenu(
+              "menu_mac_hide_others",
+              "menu-application-hide-other",
+              "key_hideOtherAppsCmdMac"
+            ),
+            appMenu("menu_mac_show_all", "menu-application-show-all"),
+          ]
+        : []),
+    ],
+    showing() {
+      // A native menu bar reads the attribute (`nsMenuItemX`).
+      win.document
+        .getElementById(BATTERY_SAVER_MENU_ITEM_ID)
+        .setAttribute(
+          "checked",
+          lazy.SvalBatterySaver.active ? "true" : "false"
+        );
+    },
+  };
+}
+
+/**
+ * macOS's Window menu, which macOS fills with the open windows after
+ * `sep-window-list` (`macWindowMenu.js`). Its items stay as built: macOS
+ * adds to this menu, which changing it at run time breaks.
+ *
+ * @returns {object}
+ */
+function windowMenu() {
+  return {
+    menu: "windowMenu",
+    popup: "windowPopup",
+    l10n: "menu-window-menu",
+    items: [
+      line("window-minimizeSeparator"),
+      withId("menu_minimizeWindow", {
+        l10n: { id: "window-minimize-command" },
+        attributes: {
+          command: "cmd_minimizeWindow",
+          key: "key_minimizeWindow",
+        },
+      }),
+      // Its label is the command's.
+      withId("menu_zoomWindow", { attributes: { command: "zoomWindow" } }),
+      line("sep-window-list"),
+    ],
+  };
+}
+
+/**
+ * The Help menu. macOS moves About into the application menu
+ * (`nsMenuBarX::AquifyMenuBar`), and finds this menu by its id
+ * (`nsMenuX`).
+ *
+ * @param {Window} win
+ * @returns {object}
+ */
+function helpMenu(win) {
+  return {
+    menu: "helpMenu",
+    popup: "menu_HelpPopup",
+    l10n: "menu-help",
+    items: [
+      withId("menu_openHelp", {
+        label: "Sval Documentation",
+        attributes: { accesskey: "D" },
+        run: () => win.openHelpLink("firefox-help"),
+      }),
+      withId(FEEDBACK_MENU_ITEM_ID, {
+        label: "Send Feedback…",
+        run: () => lazy.SvalFeedbackForm.open(win),
+      }),
+      // Help › Record Performance, worded as the menu opens for what it does
+      // next, and disabled while a private window is open
+      // (`SvalProfiler.canRecord`).
+      withId(RECORD_MENU_ITEM_ID, {
+        label: lazy.SvalProfiler.label,
+        run: () => lazy.SvalProfiler.toggle(),
+      }),
+      // Troubleshoot Mode lasts until Sval restarts, so its item names the
+      // way out while it is on.
+      worded(
+        "helpSafeMode",
+        Services.appinfo.inSafeMode
+          ? "menu-help-exit-troubleshoot-mode"
+          : "menu-help-enter-troubleshoot-mode2",
+        { run: () => win.safeModeRestart() }
+      ),
+      line("aboutSeparator"),
+      worded("aboutName", "menu-about", { run: () => win.openAboutDialog() }),
+      // An enterprise policy's support link (`SupportMenu`), shown only
+      // where a policy sets one.
+      line("helpPolicySeparator", { hidden: true }),
+      withId("helpPolicySupport", {
+        hidden: true,
+        run: () =>
+          win.openTrustedLinkIn(
+            Services.policies.getSupportMenu().URL.href,
+            "tab"
+          ),
+      }),
+    ],
+    showing() {
+      const doc = win.document;
+      doc
+        .getElementById("helpSafeMode")
+        .toggleAttribute("disabled", !Services.policies.isAllowed("safeMode"));
+      const record = doc.getElementById(RECORD_MENU_ITEM_ID);
+      record.setAttribute("label", lazy.SvalProfiler.label);
+      record.toggleAttribute("data-recording", lazy.SvalProfiler.recording);
+      record.toggleAttribute("disabled", !lazy.SvalProfiler.canRecord);
+      const support = Services.policies.getSupportMenu();
+      if (support) {
+        const item = doc.getElementById("helpPolicySupport");
+        item.setAttribute("label", support.Title);
+        if ("AccessKey" in support) {
+          item.setAttribute("accesskey", support.AccessKey);
+        }
+        item.hidden = false;
+        doc.getElementById("helpPolicySeparator").hidden = false;
+      }
+    },
+  };
+}
+
+/**
+ * @param {Window} win
+ * @returns {object[]} the bar's menus, in order.
+ */
+function menusOf(win) {
+  return [
+    fileMenu(win),
+    editMenu(win),
+    viewMenu(win),
+    workspacesMenu(win),
+    favoritesMenu(win),
+    historyMenu(win),
+    tabMenu(win),
+    toolsMenu(win),
+    IS_MAC ? windowMenu() : null,
+    helpMenu(win),
+  ].filter(Boolean);
+}
+
+/**
+ * Every item of `items` at any depth, submenus' included.
+ *
+ * @param {Array<object|string|null>} items
+ * @returns {object[]}
+ */
+function allItems(items) {
+  return items
+    .filter(item => item && typeof item === "object")
+    .flatMap(item => [item, ...allItems(item.items ?? [])]);
+}
+
+/**
+ * Takes the fields `SvalMenu` does not read out of an item, its submenus'
+ * included, and gives its Fluent arguments to its `l10n`.
+ *
+ * @param {object|string|null} item
+ * @returns {object|string|null}
+ */
+function forSvalMenu(item) {
+  if (!item || typeof item !== "object") {
+    return item;
+  }
+  const rest = { ...item };
+  delete rest.run;
+  delete rest.needs;
+  delete rest.l10nArgs;
+  if (item.l10nArgs) {
+    rest.l10n = { ...rest.l10n, args: item.l10nArgs };
+  }
+  if (rest.items) {
+    rest.items = rest.items.map(forSvalMenu);
+  }
+  return rest;
+}
+
+/**
+ * Sval's default for Firefox's private-window shortcut: Accel+Shift+N, the
+ * key Chrome and Safari use (launcher spec §3), in every window with the
+ * menu bar, so New Private Window names it in each. The key it takes is
+ * Reopen Closed Window's, `key_undoCloseWindow`, which is cleared;
+ * Accel+Shift+T still reopens a closed window, because
+ * `key_restoreLastClosedTabOrWindowOrSession` reopens whichever closed last.
+ * Accel+Shift+P stays a private-window key through a key of Sval's own,
+ * because `key_privatebrowsing` holds one key.
+ *
+ * Set as the document parses, before the window's first layout, so the
+ * elements carry the keys before `CustomKeys` saves them as the defaults.
+ * Both elements lose `data-l10n-id`, as `CustomKeys` removes it from a key it
+ * changes: Fluent would otherwise set `key` back to Firefox's letter.
+ *
+ * @param {Document} doc A document whose `#mainKeyset` has parsed.
+ */
+function bindPrivateWindowKey(doc) {
+  const key = doc.getElementById("key_privatebrowsing");
+  key?.removeAttribute("data-l10n-id");
+  key?.setAttribute("key", "N");
+  key?.setAttribute("modifiers", "accel,shift");
+  const reopen = doc.getElementById("key_undoCloseWindow");
+  reopen?.removeAttribute("data-l10n-id");
+  reopen?.removeAttribute("key");
+
+  // Firefox removes `key_privatebrowsing` where private browsing is off
+  // (`gBrowserInit.onLoad`), and Accel+Shift+P goes with it.
+  if (!lazy.PrivateBrowsingUtils.enabled) {
+    return;
+  }
+  const alsoP = doc.createXULElement("key");
+  alsoP.id = "sval-key-private-window-p";
+  alsoP.setAttribute("command", "Tools:PrivateBrowsing");
+  alsoP.setAttribute("key", "P");
+  alsoP.setAttribute("modifiers", "accel,shift");
+  alsoP.setAttribute("reserved", "true");
+  const keyset = doc.createXULElement("keyset");
+  keyset.append(alsoP);
+  doc.getElementById("mainKeyset")?.after(keyset);
 }
 
 export const SvalMenuBar = {
   /**
-   * Shows and fills the three menus in a window with the panel, before its
-   * first layout.
+   * Builds the menu bar in `win`'s `#main-menubar`, as its document parses.
    *
-   * @param {Window} win A browser window, after the panel's scripts load.
+   * @param {Window} win A window whose markup holds `#main-menubar`.
    */
-  mount(win) {
+  build(win) {
     const doc = win.document;
-    const menus = [WORKSPACES_MENU_ID, FAVORITES_MENU_ID, TAB_MENU_ID].map(id =>
-      doc.getElementById(id)
-    );
-    if (!win.SvalPanel || menus.some(menu => !menu)) {
-      return;
+    const bar = doc.getElementById("main-menubar");
+    const browser = isBrowserWindow(win);
+    const runs = new Map();
+    const needsBrowser = new Set();
+    bindPrivateWindowKey(doc);
+    for (const spec of menusOf(win)) {
+      const menu = doc.createXULElement("menu");
+      menu.id = spec.menu;
+      if (spec.l10n) {
+        doc.l10n.setAttributes(menu, spec.l10n);
+      } else {
+        menu.setAttribute("label", spec.label);
+        menu.setAttribute("accesskey", spec.accesskey);
+      }
+      const popup = doc.createXULElement("menupopup");
+      popup.id = spec.popup ?? `${spec.menu}-popup`;
+      // Styled as Sval's menus once `SvalHeader` loads `sval-menu.css` after
+      // the header's sheet, whose palettes it reads. macOS draws them
+      // natively.
+      popup.setAttribute("sval-menu", "");
+      menu.append(popup);
+      bar.append(menu);
+      const items =
+        typeof spec.items === "function" ? spec.items() : spec.items;
+      SvalMenu.fill(popup, items.map(forSvalMenu), { look: null });
+      spec.built?.(popup);
+      for (const item of allItems(items)) {
+        if (item.run) {
+          runs.set(item.id, item.run);
+        }
+        if (item.needs === "browser" && !browser) {
+          needsBrowser.add(item.id);
+        }
+      }
+      popup.addEventListener("popupshowing", event => {
+        if (event.target === popup) {
+          spec.showing?.(popup);
+          for (const id of needsBrowser) {
+            popup
+              .querySelector(`[${MENU_ID_ATTR}="${CSS.escape(id)}"]`)
+              ?.setAttribute("disabled", "true");
+          }
+        } else {
+          spec.submenuShowing?.(event);
+        }
+      });
+      if (spec.onHidden) {
+        popup.addEventListener("popuphidden", event => {
+          if (event.target === popup) {
+            spec.onHidden();
+          }
+        });
+      }
+      if (spec.command) {
+        popup.addEventListener("command", event => spec.command(event));
+      }
     }
-    // The patch gives each menu its popup as `<id>-popup`.
-    const popup = id => doc.getElementById(`${id}-popup`);
-    mountWorkspaces(win, popup(WORKSPACES_MENU_ID));
-    mountFavorites(win, popup(FAVORITES_MENU_ID));
-    mountTab(win, popup(TAB_MENU_ID));
-    for (const menu of menus) {
-      menu.hidden = false;
-    }
+    bar.addEventListener("command", event => {
+      const id = event.target.getAttribute?.(MENU_ID_ATTR);
+      const run = id && !needsBrowser.has(id) && runs.get(id);
+      if (!run) {
+        return;
+      }
+      try {
+        const result = run(event);
+        result?.catch?.(err =>
+          lazy.SvalLog.error(
+            `menu bar: ${id} failed: ${lazy.SvalLog.errorName(err)}`
+          )
+        );
+      } catch (err) {
+        lazy.SvalLog.error(
+          `menu bar: ${id} failed: ${lazy.SvalLog.errorName(err)}`
+        );
+      }
+    });
   },
 };

@@ -38,7 +38,6 @@ export const CHANGED_TOPIC = "sval-battery-saver-changed";
 
 export const BUTTON_ID = "sval-battery-saver-button";
 export const PANEL_ID = "sval-battery-saver-panel";
-export const MENU_ITEM_ID = "sval-menu-battery-saver";
 
 /** How long a hidden Workspace stays awake while Battery Saver is on. */
 export const BATTERY_SAVER_UNLOAD_MS = 30 * 60 * 1000;
@@ -68,7 +67,7 @@ export function activeFor(mode, onBattery) {
 /** The window's popover, built on first use. */
 const panels = new WeakMap();
 
-/** The open windows, for redrawing their button and menu item. */
+/** The open windows, for redrawing their button. */
 const windows = new Set();
 
 let started = false;
@@ -155,7 +154,7 @@ function update() {
 
 /**
  * Shows the button while Battery Saver is on, closing its popover once it
- * is off, and checks the Tools menu's item while it is on.
+ * is off.
  *
  * @param {Window} win
  */
@@ -168,11 +167,6 @@ function drawWindow(win) {
   }
   if (!active) {
     panels.get(win)?.close();
-  }
-  const item = doc.getElementById(MENU_ITEM_ID);
-  if (item) {
-    // A native menu bar reads the attribute (`nsMenuItemX`).
-    item.setAttribute("checked", active ? "true" : "false");
   }
 }
 
@@ -269,29 +263,6 @@ function panelFor(win) {
 }
 
 /**
- * The Tools menu's Battery Saver item, a checkbox checked while Battery
- * Saver is on, above Firefox's browser tools.
- *
- * @param {Window} win
- */
-function mountMenuItem(win) {
-  const doc = win.document;
-  const popup = doc.getElementById("menu_ToolsPopup");
-  if (!popup || doc.getElementById(MENU_ITEM_ID)) {
-    return;
-  }
-  const item = doc.createXULElement("menuitem");
-  item.id = MENU_ITEM_ID;
-  item.setAttribute("type", "checkbox");
-  item.setAttribute("label", "Battery Saver");
-  // The item's state is Battery Saver's: the menu's own toggle of `checked`
-  // is put back from it.
-  item.setAttribute("autocheck", "false");
-  item.addEventListener("command", () => SvalBatterySaver.toggleForNow());
-  popup.insertBefore(item, doc.getElementById("devToolsSeparator"));
-}
-
-/**
  * Follows the computer's battery through a windowless chrome document's
  * `navigator.getBattery()`, which is exposed only to chrome. A windowless
  * browser lasts as long as Sval, where a browser window's navigator would
@@ -350,13 +321,12 @@ export const SvalBatterySaver = {
 
   /**
    * After the window's delayed startup, once the header holds the button:
-   * adds the Tools menu's item and draws both.
+   * draws it.
    *
    * @param {Window} win A browser window.
    */
   startWindow(win) {
     this.start();
-    mountMenuItem(win);
     windows.add(win);
     win.addEventListener("unload", () => windows.delete(win), { once: true });
     drawWindow(win);

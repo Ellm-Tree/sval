@@ -102,10 +102,9 @@ Object.assign(SvalPanel, {
     this._workspace.inMemory = true;
     this._isPrivate = isPrivate;
     this._hideTabStrip({ persist: false });
-    // The same browser as any other window: the region and the hidden
-    // entry points say nothing about what is browsed here.
+    // The same browser as any other window: the region says nothing about
+    // what is browsed here.
     this._applyRegion();
-    this._hideMozillaEntryPoints();
     const container = document.getElementById("sval-panel-container");
     if (!container) {
       throw new Error("panel container missing");

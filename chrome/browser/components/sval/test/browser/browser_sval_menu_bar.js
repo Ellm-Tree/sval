@@ -8,8 +8,8 @@
 /* import-globals-from sval_pins_helpers.js */
 
 /**
- * The menu bar's own menus (`SvalMenuBar`): Workspaces, Favorites and Tab,
- * each running the panel's commands, and the Firefox items Sval takes out.
+ * The menu bar's Workspaces, Favorites and Tab menus (`SvalMenuBar`), each
+ * running the panel's commands, and the tabs sharing devices in View.
  *
  * A menu's popup is shown here with a `popupshowing` that does not bubble:
  * the menu bar's autohide takes a real one there as the menu bar opening
@@ -27,7 +27,21 @@ const { MODE_KEYS, NEW_WORKSPACE_KEY, PANEL_MENU_ITEM_ID } =
     "moz-src:///browser/components/sval/SvalKeys.sys.mjs"
   );
 
+const { SvalArchive } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/sval/SvalArchive.sys.mjs"
+);
+
 add_setup(pinsSetup);
+
+// The Tab menu's Archive and Never archive act through the profile's own
+// Archive, which startup starts (`SvalSession`).
+add_setup(async function the_profiles_archive_runs() {
+  await within(
+    SvalArchive.startFor(SvalPanel.engine),
+    10_000,
+    "the profile's Archive"
+  );
+});
 
 /**
  * @param {string} id A popup's id.
@@ -75,76 +89,6 @@ async function aTab() {
   );
   return tab;
 }
-
-add_task(async function the_menus_stand_between_firefoxs() {
-  const shown = Array.from(
-    document.getElementById("main-menubar").children
-  ).filter(el => el.localName === "menu" && !el.hidden);
-  const ids = shown.map(el => el.id);
-  Assert.deepEqual(
-    ids.slice(0, 8),
-    [
-      "file-menu",
-      "edit-menu",
-      "view-menu",
-      "sval-workspaces-menu",
-      "sval-favorites-menubar",
-      "history-menu",
-      "sval-tab-menu",
-      "tools-menu",
-    ],
-    "Workspaces and Favorites after View, Tab after History"
-  );
-  for (const id of [
-    "goOfflineMenuitem",
-    "pageStyleMenu",
-    "menu_searchHistory",
-  ]) {
-    Assert.ok(!document.getElementById(id), `no ${id}`);
-  }
-});
-
-// Firefox adds the developer restart in `gBrowserInit._delayedStartup`, so
-// the check runs once that has.
-add_task(function file_offers_no_developer_restart() {
-  Assert.ok(
-    gBrowserInit.delayedStartupFinished,
-    "the window has finished starting up"
-  );
-  Assert.ok(
-    !document.getElementById("menu_FileRestartItem"),
-    "File has no developer restart"
-  );
-  Assert.ok(
-    !document.getElementById("key_quickRestart"),
-    "no shortcut restarts the browser"
-  );
-});
-
-add_task(function view_sidebar_shows_only_for_an_extensions_sidebar() {
-  const { onViewMenuShowing } = ChromeUtils.importESModule(
-    "moz-src:///browser/components/sval/SvalHeader.sys.mjs"
-  );
-  const view = document.getElementById("menu_viewPopup");
-  onViewMenuShowing({ target: view });
-  Assert.ok(
-    document.getElementById("viewSidebarMenuMenu").hidden,
-    "no extension adds a sidebar"
-  );
-  const first = [...view.children].find(child => !child.hidden);
-  Assert.notEqual(first.localName, "menuseparator", "View opens on an item");
-});
-
-// macOS takes Quit out of File and hides the line above it only by this id
-// (`nsMenuBarX::AquifyMenuBar`), so File does not end on a line there.
-add_task(function file_hides_the_line_above_quit_with_quit() {
-  const quit = document.getElementById("menu_FileQuitItem");
-  Assert.equal(
-    quit.previousElementSibling.id,
-    "menu_FileQuitSeparator",
-    "the line above Quit"
-  );
-});
 
 add_task(async function workspaces_lists_and_switches() {
   const { home, work } = pinsFixture;
@@ -346,10 +290,6 @@ add_task(async function tab_takes_a_screenshot() {
   const item = popup.querySelector("#sval-menu-screenshot");
   Assert.equal(item.getAttribute("command"), "Browser:Screenshot");
   Assert.equal(item.getAttribute("key"), "key_screenshot");
-  Assert.equal(
-    item.getAttribute("data-l10n-id"),
-    "main-context-menu-take-screenshot"
-  );
 
   const browser = tab.linkedBrowser;
   item.doCommand();
@@ -435,9 +375,6 @@ add_task(async function view_lists_the_tabs_sharing_devices() {
   const { webrtcUI } = ChromeUtils.importESModule(
     "resource:///modules/webrtcUI.sys.mjs"
   );
-  const { onViewMenuShowing } = ChromeUtils.importESModule(
-    "moz-src:///browser/components/sval/SvalHeader.sys.mjs"
-  );
   const view = document.getElementById("menu_viewPopup");
   // As webrtcUI records a tab capturing its microphone.
   const browser = gBrowser.selectedBrowser;
@@ -446,7 +383,7 @@ add_task(async function view_lists_the_tabs_sharing_devices() {
     webrtcUI.updateGlobalIndicator();
     const menu = document.getElementById("tabSharingMenu");
     Assert.equal(menu.parentNode, view, "the menu is in View");
-    onViewMenuShowing({ target: view });
+    showing("menu_viewPopup");
     Assert.ok(!menu.hidden, "it shows while a tab shares");
     Assert.ok(
       !menu.previousElementSibling.hidden,
@@ -456,7 +393,7 @@ add_task(async function view_lists_the_tabs_sharing_devices() {
     webrtcUI.perTabIndicators.delete(browser);
     webrtcUI.updateGlobalIndicator();
   }
-  onViewMenuShowing({ target: view });
+  showing("menu_viewPopup");
   Assert.ok(
     document.getElementById("tabSharingMenu").hidden,
     "it goes once nothing shares"

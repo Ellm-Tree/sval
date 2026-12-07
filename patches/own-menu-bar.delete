@@ -1,0 +1,5 @@
+browser/base/content/browser-menubar.inc.xhtml
+browser/base/content/browser-menubar.js
+browser/base/content/test/menubar/browser_file_close_tabs.js
+browser/base/content/test/menubar/browser_macos_application_set_as_default.js
+browser/base/content/test/menubar/browser_search_bookmarks.js

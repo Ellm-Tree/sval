@@ -131,6 +131,50 @@ menupopup:not([sval-stem]) {
 
 /* ------------------------------------------------------------ Sval's menus */
 
+/* An item's corners, which the menu bar's row takes too. */
+:where(menupopup[sval-menu], menulist > menupopup, #main-menubar) {
+  --sval-menu-item-radius: 4px;
+
+  @media (-moz-platform: macos) and (-moz-mac-tahoe-theme) {
+    --sval-menu-item-radius: 8px;
+  }
+}
+
+/* The menu bar's own row, where Gecko draws it on Windows and Linux: each
+   menu's name has an item's corners and washes on hover and while its menu
+   is open, as the header's controls wash (`sval-toolbar.css`). macOS draws
+   its menu bar natively. */
+#menubar-items {
+  flex-direction: column;
+  justify-content: normal;
+}
+
+#main-menubar:not([native]) {
+  appearance: none;
+  background-color: transparent;
+  color: inherit;
+
+  > menu {
+    appearance: none;
+    margin: 0;
+    padding: var(--space-xxsmall) var(--space-small);
+    border: none;
+    border-radius: var(--sval-menu-item-radius);
+    background-color: transparent;
+    color: inherit;
+
+    &[_moz-menuactive]:not([disabled]) {
+      background-color: var(--sval-wash);
+      color: inherit;
+    }
+
+    /* After the hover, which an open menu's name also holds. */
+    &[open]:not([disabled]) {
+      background-color: var(--sval-wash-strong);
+    }
+  }
+}
+
 /* A Sval menu, and every dropdown's open list: a XUL menulist's popup, and
    an HTML `<select>`'s, which Gecko draws as `#ContentSelectDropdown` in
    its top window (`SelectParent`), `sval-select` and `moz-select`
@@ -146,7 +190,6 @@ menupopup:not([sval-stem]) {
   --sval-menu-hover-disabled: -moz-menuhoverdisabled;
   --sval-menu-radius: 6px;
   --sval-menu-padding: 4px;
-  --sval-menu-item-radius: 4px;
   --sval-menu-item-padding: 0.5em 1em;
   --sval-menu-arrow-size: 1em;
   --sval-menu-arrow-opacity: 1;
@@ -161,7 +204,6 @@ menupopup:not([sval-stem]) {
     @media (-moz-mac-tahoe-theme) {
       --sval-menu-radius: 12px;
       --sval-menu-item-padding: 4px 11px;
-      --sval-menu-item-radius: 8px;
     }
   }
 

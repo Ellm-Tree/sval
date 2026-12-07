@@ -93,6 +93,112 @@ const TAB_MENU_LABELS = {
 };
 
 /**
+ * One item per command a row's menu can offer, in the row menu's order,
+ * for the row menu and the menu bar's Tab menu.
+ *
+ * @param {object} [labels] Labels by command, over the row menu's own.
+ * @returns {Array<object>}
+ */
+function rowItems(labels = {}) {
+  // An item a row's key also runs names that key (`SvalShortcuts`). A key
+  // of Firefox's, given by its id alone, can be remapped, so its
+  // accelerator is left to the item's accessible
+  // (`XULMenuitemAccessible::KeyboardShortcut`), which reads the key as it
+  // is.
+  const item = (command, label, key) => ({
+    id: command,
+    label: labels[command] ?? label,
+    key,
+  });
+  const checkItem = (command, label) => ({
+    ...item(command, label),
+    type: "checkbox",
+  });
+  const submenu = (command, label) => ({
+    ...item(command, label),
+    items: [],
+  });
+  const keys = MENU_KEYS;
+  const splitKey = { id: "key_addTabSplitView" };
+
+  // Each block of like entries follows a separator, in the order
+  // `SvalPanelModel.contextMenuItems` lists them.
+  const separator = command => ({ id: command, type: "separator" });
+
+  return [
+    // Accel+T opens a new tab too, at the top of the Workspace
+    // (`SvalTabs`), as the header's New tab button names it.
+    item("addTab", "New tab", { id: "key_newNavigatorTab" }),
+    item("duplicate", "Duplicate"),
+    item("addGroup", "New group"),
+    separator("nameSeparator"),
+    item("rename", "Rename", keys.rename),
+    // Shown on a tab that has a label (`sync`).
+    item("clearLabel", "Remove Name"),
+    item("edit", "Edit…"),
+    separator("moveSeparator"),
+    item("moveBefore", "Move up", keys.moveUp),
+    item("moveAfter", "Move down", keys.moveDown),
+    // "Move to group" is filled on every `popupshowing`, because which
+    // groups it lists depends on the row and on a document another
+    // device may have changed since the last time it opened.
+    submenu("moveToGroup", "Move to group"),
+    item("groupSelection", "New group with selection"),
+    // "Move to workspace" is filled the same way, because the workspaces it
+    // lists change whenever a peer adds or removes one.
+    submenu("moveToWorkspace", "Move to Workspace"),
+    separator("keepSeparator"),
+    // Firefox's "Pin Tab", which is a pin of Sval's (pins spec §8.1).
+    item("pin", "Pin"),
+    item("pinHere", "Pin to This Workspace"),
+    // Labelled for the row's page on every `popupshowing`, as the favorite
+    // button is (`#syncFavorite`).
+    item("favorite", "Add to Favorites"),
+    item("copyMarkdownLink", "Copy Markdown Link"),
+    // Shown where the row's page can have a style (`#syncStyle`).
+    item("styleSite", "Colorshift This Site…", { id: STYLE_KEY }),
+    separator("createSplitSeparator"),
+    item("createSplit", "Create Split", splitKey),
+    // Filled each time the menu opens, with the splits that have room.
+    submenu("addToSplit", "Add to Split"),
+    separator("loadSeparator"),
+    item("unload", "Put to Sleep"),
+    checkItem("keepLoaded", "Keep Awake"),
+    // Labelled, and hidden while nothing plays, on every `popupshowing`
+    // (`#syncMedia`).
+    item("media", "Pause Media"),
+    separator("closeSeparator"),
+    item("close", "Close", keys.delete),
+    item("deleteGroup", "Delete group…", keys.delete),
+    item("deleteWorkspace", "Delete Workspace…"),
+    separator("archiveSeparator"),
+    // Labelled for what it takes on every `popupshowing` (`#syncArchive`).
+    item("archive", ARCHIVE_LABELS.tab),
+    checkItem("neverArchive", "Never archive"),
+    separator("splitSeparator"),
+    item("addTabToSplit", "Add Tab to Split", splitKey),
+    item("separate", "Separate", { id: "key_separateTabSplitView" }),
+    item("movePaneLeft", "Move Pane Left", keys.movePaneLeft),
+    item("movePaneRight", "Move Pane Right", keys.movePaneRight),
+    item("renameSplit", "Rename Split…"),
+    separator("closeSplitSeparator"),
+    item("closeSplit", "Close All"),
+  ];
+}
+
+/**
+ * The menu bar's Tab menu's entries (`SvalMenuBar`): the row menu's that act
+ * on one tab, labelled as the menu bar labels its items, for
+ * `SvalPanelRowMenu.syncBar` to fit to the selected tab.
+ *
+ * @returns {Array<object>}
+ */
+export function tabMenuItems() {
+  const items = new Map(rowItems(TAB_MENU_LABELS).map(item => [item.id, item]));
+  return Object.keys(TAB_MENU_LABELS).map(command => items.get(command));
+}
+
+/**
  * What the row menu reads of its panel, and asks of it.
  *
  * @typedef {object} PanelView
@@ -180,105 +286,11 @@ export class SvalPanelRowMenu {
   build() {
     this.#menu = SvalMenu.create(this.#window.document, {
       name: "sval-row-context-menu",
-      items: this.#items(),
+      items: rowItems(),
       onShowing: () => this.#onShowing(),
       onCommand: (id, data, event) => this.#onCommand(event),
     });
     return this.#menu.popup;
-  }
-
-  /**
-   * One item per command a row's menu can offer, in the row menu's order,
-   * for the row menu and the menu bar's Tab menu (`SvalMenuBar`).
-   *
-   * @param {object} [labels] Labels by command, over the row menu's own.
-   * @returns {Array<object>}
-   */
-  #items(labels = {}) {
-    // An item a row's key also runs names that key (`SvalShortcuts`). A key
-    // of Firefox's, given by its id alone, can be remapped, so its
-    // accelerator is left to the item's accessible
-    // (`XULMenuitemAccessible::KeyboardShortcut`), which reads the key as it
-    // is.
-    const item = (command, label, key) => ({
-      id: command,
-      label: labels[command] ?? label,
-      key,
-    });
-    const checkItem = (command, label) => ({
-      ...item(command, label),
-      type: "checkbox",
-    });
-    const submenu = (command, label) => ({
-      ...item(command, label),
-      items: [],
-    });
-    const keys = MENU_KEYS;
-    const splitKey = { id: "key_addTabSplitView" };
-
-    // Each block of like entries follows a separator, in the order
-    // `SvalPanelModel.contextMenuItems` lists them.
-    const separator = command => ({ id: command, type: "separator" });
-
-    return [
-      // Accel+T opens a new tab too, at the top of the Workspace
-      // (`SvalTabs`), as the header's New tab button names it.
-      item("addTab", "New tab", { id: "key_newNavigatorTab" }),
-      item("duplicate", "Duplicate"),
-      item("addGroup", "New group"),
-      separator("nameSeparator"),
-      item("rename", "Rename", keys.rename),
-      // Shown on a tab that has a label (`sync`).
-      item("clearLabel", "Remove Name"),
-      item("edit", "Edit…"),
-      separator("moveSeparator"),
-      item("moveBefore", "Move up", keys.moveUp),
-      item("moveAfter", "Move down", keys.moveDown),
-      // "Move to group" is filled on every `popupshowing`, because which
-      // groups it lists depends on the row and on a document another
-      // device may have changed since the last time it opened.
-      submenu("moveToGroup", "Move to group"),
-      item("groupSelection", "New group with selection"),
-      // "Move to workspace" is filled the same way, because the workspaces it
-      // lists change whenever a peer adds or removes one.
-      submenu("moveToWorkspace", "Move to Workspace"),
-      separator("keepSeparator"),
-      // Firefox's "Pin Tab", which is a pin of Sval's (pins spec §8.1).
-      item("pin", "Pin"),
-      item("pinHere", "Pin to This Workspace"),
-      // Labelled for the row's page on every `popupshowing`, as the favorite
-      // button is (`#syncFavorite`).
-      item("favorite", "Add to Favorites"),
-      item("copyMarkdownLink", "Copy Markdown Link"),
-      // Shown where the row's page can have a style (`#syncStyle`).
-      item("styleSite", "Colorshift This Site…", { id: STYLE_KEY }),
-      separator("createSplitSeparator"),
-      item("createSplit", "Create Split", splitKey),
-      // Filled each time the menu opens, with the splits that have room.
-      submenu("addToSplit", "Add to Split"),
-      separator("loadSeparator"),
-      item("unload", "Put to Sleep"),
-      checkItem("keepLoaded", "Keep Awake"),
-      // Labelled, and hidden while nothing plays, on every `popupshowing`
-      // (`#syncMedia`).
-      item("media", "Pause Media"),
-      separator("closeSeparator"),
-      item("close", "Close", keys.delete),
-      item("deleteGroup", "Delete group…", keys.delete),
-      item("deleteWorkspace", "Delete Workspace…"),
-      separator("archiveSeparator"),
-      // Labelled for what it takes on every `popupshowing` (`#syncArchive`).
-      item("archive", ARCHIVE_LABELS.tab),
-      checkItem("neverArchive", "Never archive"),
-      separator("splitSeparator"),
-      item("addTabToSplit", "Add Tab to Split", splitKey),
-      item("separate", "Separate", { id: "key_separateTabSplitView" }),
-      item("movePaneLeft", "Move Pane Left", keys.movePaneLeft),
-      item("movePaneRight", "Move Pane Right", keys.movePaneRight),
-      item("renameSplit", "Rename Split…"),
-      separator("closeSplitSeparator"),
-      item("closeSplit", "Close All"),
-    ];
   }
 
   /**
@@ -343,7 +355,7 @@ export class SvalPanelRowMenu {
   }
 
   /**
-   * Shows the entries of a menu built from `#items` that
+   * Shows the entries of a menu built from `rowItems` that
    * {@link SvalPanelModel.contextMenuItems} names for `row`, and fits them to
    * it, or to the selection it is one of.
    *
@@ -692,7 +704,7 @@ export class SvalPanelRowMenu {
   }
 
   /**
-   * Runs an entry of a menu built from `#items` on `row`, or on
+   * Runs an entry of a menu built from `rowItems` on `row`, or on
    * the selection it is one of. A command `run` takes finds the selection
    * from `row` itself.
    *
@@ -750,20 +762,6 @@ export class SvalPanelRowMenu {
       return;
     }
     this.#view.run(id, row);
-  }
-
-  /**
-   * The menu bar's Tab menu's entries (`SvalMenuBar`): the row menu's that
-   * act on one tab, labelled as the menu bar labels its items, for
-   * `syncBar` to fit to the selected tab.
-   *
-   * @returns {Array<object>}
-   */
-  barItems() {
-    const items = new Map(
-      this.#items(TAB_MENU_LABELS).map(item => [item.id, item])
-    );
-    return Object.keys(TAB_MENU_LABELS).map(command => items.get(command));
   }
 
   /**

@@ -235,7 +235,8 @@ do.
   DRM-controlled content off or on in Settings › General, and the change
   syncs to your other devices.
 - **Downloads and History per Workspace.** Downloads and History show the
-  current Workspace's items, or everything.
+  current Workspace's items, or everything. The History menu in the menu bar
+  lists the recent pages of the Workspace you're in.
 - **History.** History lists the pages you visited and the tabs Sval
   archived, next to the page on the side opposite the Workspace panel. The
   Group By menu groups your history by date, by site, by both, or not at
@@ -794,6 +795,9 @@ of them. Websites can't take over Sval's shortcuts.
   folder. Sval never sends the file anywhere. The file lists the web
   addresses of the pages you had open, so share it only with someone you
   trust.
+- **Troubleshooting information.** In Settings › About Sval › Advanced, Show
+  troubleshooting information opens `about:support`, a page of details about
+  Sval and your computer to share when you report a problem.
 - **Crash reports.** Sval sends a crash report only if you check a box,
   never with the page's address, and keeps none while a private window is
   open.

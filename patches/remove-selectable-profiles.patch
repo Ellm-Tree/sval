@@ -124,40 +124,6 @@ index 2aadf3743c..f3a02356d9 100644
      // This should always go last, since the idle tasks (except for the ones with
      // timeouts) should execute in order. Note that this observer notification is
      // not guaranteed to fire, since the window could close before we get here.
-diff --git a/browser/base/content/browser-menubar.inc.xhtml b/browser/base/content/browser-menubar.inc.xhtml
-index b5cddf54bb..dc685144cd 100644
---- a/browser/base/content/browser-menubar.inc.xhtml
-+++ b/browser/base/content/browser-menubar.inc.xhtml
-@@ -322,15 +322,6 @@
-     </menupopup>
-   </menu>
- 
--  <menu id="profiles-menu" data-l10n-id="menu-profiles-menu" hidden="true">
--    <menupopup id="menu_ProfilesPopup">
--      <!-- Profile list gets inserted here -->
--      <menuitem id="menu_newProfile" class="menuitem-iconic" command="Profiles:CreateProfile" data-l10n-id="menu-profiles-new-profile" />
--      <menuseparator id="profilesSeparator" />
--      <menuitem id="menu_manageProfiles" command="Profiles:ManageProfiles" data-l10n-id="menu-profiles-manage-profiles" />
--    </menupopup>
--  </menu>
--
-             <menu id="tools-menu" data-l10n-id="menu-tools">
-               <menupopup id="menu_ToolsPopup">
-               <menuitem id="menu_openDownloads"
-diff --git a/browser/base/content/browser-menubar.js b/browser/base/content/browser-menubar.js
-index ec89d0029c..0a021978fa 100644
---- a/browser/base/content/browser-menubar.js
-+++ b/browser/base/content/browser-menubar.js
-@@ -235,9 +235,6 @@ document.addEventListener(
-         case "menu_HelpPopup":
-           buildHelpMenu();
-           break;
--        case "menu_ProfilesPopup":
--          gProfiles.onPopupShowing(event);
--          break;
-       }
-     });
- 
 diff --git a/browser/base/content/browser-sets.inc.xhtml b/browser/base/content/browser-sets.inc.xhtml
 index 962eb151ed..19f93e547e 100644
 --- a/browser/base/content/browser-sets.inc.xhtml

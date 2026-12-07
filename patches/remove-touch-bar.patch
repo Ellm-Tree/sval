@@ -7,18 +7,6 @@ menu and in Customize Toolbar, the urlbar's Touch Bar search mode entry,
 their interfaces, strings, docs and tests go. A window that builds no
 bar of its own shows the Touch Bar macOS gives any app.
 
-diff --git a/browser/base/content/browser-menubar.inc.xhtml b/browser/base/content/browser-menubar.inc.xhtml
-index 79773ce141..77ecb96bce 100644
---- a/browser/base/content/browser-menubar.inc.xhtml
-+++ b/browser/base/content/browser-menubar.inc.xhtml
-@@ -420,7 +420,6 @@
-               <menuitem id="menu_mac_hide_app" data-l10n-id="menu-application-hide-this" key="key_hideThisAppCmdMac"/>
-               <menuitem id="menu_mac_hide_others" data-l10n-id="menu-application-hide-other" key="key_hideOtherAppsCmdMac"/>
-               <menuitem id="menu_mac_show_all" data-l10n-id="menu-application-show-all"/>
--              <menuitem id="menu_mac_touch_bar" data-l10n-id="menu-application-touch-bar"/>
- #endif
-               </menupopup>
-             </menu>
 diff --git a/browser/base/content/browser.js b/browser/base/content/browser.js
 index 9d6a9515e0..b28383e2b2 100644
 --- a/browser/base/content/browser.js

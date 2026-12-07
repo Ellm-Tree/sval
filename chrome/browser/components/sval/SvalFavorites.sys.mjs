@@ -52,9 +52,7 @@ export const BOOKMARKLETS_PREF = "browser.sval.favorites.bookmarklets";
 /**
  * Firefox's bookmark entry points that have no favorite counterpart, hidden.
  * The `hidden` attribute, because macOS draws the menu bar natively and reads
- * only that. The bookmarks menu goes whole: Favorites are in the panel, and
- * the menu's own items manage bookmarks in the Library, search them, show
- * the toolbar Sval removes or bookmark every tab. The page's "Bookmark Page"
+ * only that. The page's "Bookmark Page"
  * item is the header's button and its shortcut, and "Bookmark Link…" has
  * Sval's own item beside it. This Frame's "Bookmark This Frame" has none.
  * The sidebar's bookmarks entries open Firefox's bookmark tree beside the
@@ -65,7 +63,6 @@ export const BOOKMARKLETS_PREF = "browser.sval.favorites.bookmarklets";
  * again on every `popupshowing`.
  */
 const HIDDEN_ITEMS = [
-  "bookmarksMenu",
   "context-bookmarkpage",
   "context-bookmarklink",
   "context-bookmarkframe",

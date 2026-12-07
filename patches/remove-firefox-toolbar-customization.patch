@@ -5,38 +5,6 @@ offers to rearrange it. View › Toolbars goes: it listed the toolbars a
 person could show or hide, which Sval does not draw, and opened customize
 mode, as the overflow panel's footer did.
 
-diff --git a/browser/base/content/browser-menubar.inc.xhtml b/browser/base/content/browser-menubar.inc.xhtml
-index c287254725..84a968acac 100644
---- a/browser/base/content/browser-menubar.inc.xhtml
-+++ b/browser/base/content/browser-menubar.inc.xhtml
-@@ -117,13 +117,6 @@
- 
-             <menu id="view-menu" data-l10n-id="menu-view">
-               <menupopup id="menu_viewPopup">
--                <menu id="viewToolbarsMenu" data-l10n-id="menu-view-toolbars-menu">
--                  <menupopup id="view-menu-popup">
--                    <menuseparator/>
--                    <menuitem id="menu_customizeToolbars"
--                              command="cmd_CustomizeToolbars" data-l10n-id="menu-view-customize-toolbar2"/>
--                  </menupopup>
--                </menu>
-                 <menu id="viewSidebarMenuMenu" data-l10n-id="menu-view-sidebar">
-                   <menupopup id="viewSidebarMenu"/>
-                 </menu>
-diff --git a/browser/base/content/browser-menubar.js b/browser/base/content/browser-menubar.js
-index 10e6168d3d..74cd8fb62e 100644
---- a/browser/base/content/browser-menubar.js
-+++ b/browser/base/content/browser-menubar.js
-@@ -178,9 +178,6 @@ document.addEventListener(
-         case "menu_EditPopup":
-           updateEditUIVisibility();
-           break;
--        case "view-menu-popup":
--          ToolbarContextMenu.onViewToolbarsPopupShowing(event);
--          break;
-         case "historyMenuPopup":
-           if (!event.target.parentNode._placesView) {
-             new HistoryMenu(event);
 diff --git a/browser/base/content/nonbrowser-mac.js b/browser/base/content/nonbrowser-mac.js
 index c3dd663cc5..02f6d9c173 100644
 --- a/browser/base/content/nonbrowser-mac.js

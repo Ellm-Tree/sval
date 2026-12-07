@@ -33,34 +33,6 @@ index 3a7ab02a0c..1b66c17f26 100644
  // Enables virtual list functionality in Firefox View.
  pref("browser.firefox-view.virtual-list.enabled", true);
  
-diff --git a/browser/base/content/browser-menubar.inc.xhtml b/browser/base/content/browser-menubar.inc.xhtml
-index dc685144cd..c287254725 100644
---- a/browser/base/content/browser-menubar.inc.xhtml
-+++ b/browser/base/content/browser-menubar.inc.xhtml
-@@ -353,9 +353,6 @@
-                         hidden="true"
-                         data-l10n-id="menu-tools-fxa-re-auth"/>
- 
--              <menuitem id="menu_openFirefoxView"
--                        hidden="true"
--                        data-l10n-id="menu-tools-firefox-view"/>
-               <menuseparator id="devToolsSeparator"/>
-               <menu id="browserToolsMenu" data-l10n-id="menu-tools-browser-tools">
-                 <menupopup id="menuWebDeveloperPopup">
-diff --git a/browser/base/content/browser-menubar.js b/browser/base/content/browser-menubar.js
-index 0a021978fa..10e6168d3d 100644
---- a/browser/base/content/browser-menubar.js
-+++ b/browser/base/content/browser-menubar.js
-@@ -59,9 +59,6 @@ document.addEventListener(
-         case "sync-reauthitem":
-           gSync.openSignInAgainPage("menubar");
-           break;
--        case "menu_openFirefoxView":
--          FirefoxViewHandler.openTab();
--          break;
-         case "hiddenUndoCloseWindow":
-           SessionWindowUI.undoCloseWindow(0);
-           break;
 diff --git a/browser/base/content/browser.js b/browser/base/content/browser.js
 index 40670cda16..14d74cfc5b 100644
 --- a/browser/base/content/browser.js

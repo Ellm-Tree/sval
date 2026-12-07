@@ -50,22 +50,6 @@ index 69f8c2555a..6df1a36e92 100644
  
 -#include ../../components/reportbrokensite/content/reportBrokenSitePanel.inc.xhtml
  </html:template>
-diff --git a/browser/base/content/browser-menubar.inc.xhtml b/browser/base/content/browser-menubar.inc.xhtml
-index f772e9e669..79773ce141 100644
---- a/browser/base/content/browser-menubar.inc.xhtml
-+++ b/browser/base/content/browser-menubar.inc.xhtml
-@@ -449,11 +449,6 @@
-                           data-l10n-id="menu-get-help"
-                           appmenu-data-l10n-id="appmenu-get-help"
-                           />
--                <menuitem id="help_reportBrokenSite"
--                          command="cmd_reportBrokenSite"
--                          data-l10n-id="menu-report-broken-site"
--                          disabled="true"
--                          appmenu-data-l10n-id="appmenuitem-report-broken-site"/>
-                 <menuitem id="feedbackPage"
-                           data-l10n-id="menu-help-share-ideas"
-                           appmenu-data-l10n-id="appmenu-help-share-ideas"/>
 diff --git a/browser/base/content/browser-sets.inc.xhtml b/browser/base/content/browser-sets.inc.xhtml
 index d52140f203..bae4e8366c 100644
 --- a/browser/base/content/browser-sets.inc.xhtml

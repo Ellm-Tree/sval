@@ -4,7 +4,8 @@
 /**
  * About Sval's sections drawn from configs: release candidates, after
  * Firefox's update settings, and in the category's Advanced, the
- * diagnostics log level and the way to about:config.
+ * diagnostics log level and the ways to about:config and to
+ * about:support.
  *
  * `settings-page.mjs` loads this as a classic script into Settings.
  */
@@ -53,15 +54,20 @@
       prefSetting("svalLogLevel", lazy.SVAL_LOG_LEVEL_PREF, {
         type: "string",
       });
-      if (!Preferences.getSetting("svalAboutConfig")) {
-        Preferences.addSetting({
-          id: "svalAboutConfig",
-          onUserClick: () =>
-            window.browsingContext.topChromeWindow?.openTrustedLinkIn(
-              "about:config",
-              "tab"
-            ),
-        });
+      for (const [id, url] of [
+        ["svalAboutConfig", "about:config"],
+        ["svalTroubleshooting", "about:support"],
+      ]) {
+        if (!Preferences.getSetting(id)) {
+          Preferences.addSetting({
+            id,
+            onUserClick: () =>
+              window.browsingContext.topChromeWindow?.openTrustedLinkIn(
+                url,
+                "tab"
+              ),
+          });
+        }
       }
 
       SettingGroupManager.registerGroups({
@@ -118,6 +124,25 @@
               controlAttrs: {
                 id: "sval-advanced-open",
                 label: "Open about:config",
+              },
+            },
+          ],
+        },
+        svalTroubleshooting: {
+          headingLevel: 2,
+          controlAttrs: {
+            label: "Troubleshooting information",
+            description:
+              "See details about Sval and your computer to share when you report a problem.",
+            searchkeywords: "about:support troubleshooting support diagnostics",
+          },
+          items: [
+            {
+              id: "svalTroubleshooting",
+              control: "sval-button",
+              controlAttrs: {
+                id: "sval-troubleshooting-open",
+                label: "Open about:support",
               },
             },
           ],

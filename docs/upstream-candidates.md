@@ -1002,7 +1002,9 @@ Each entry gives:
 
 ### The hidden window's History menu throws on history changes after a window closes
 
-- **Patch**: `patches/hidden-history-menu-closes.patch`
+- **Patch**: none. Sval's own menu bar replaced the History menu's Places
+  view, and `patches/own-menu-bar.patch` removes the synthetic
+  `popupshowing` with it.
 - **Mozilla bug**: none filed.
 - **Defect**: on macOS, `SessionStoreInternal.maybeSaveClosedWindow`
   dispatches a synthetic `popupshowing` on the hidden window's History menu
@@ -1011,11 +1013,11 @@ Each entry gives:
   `popuphidden`, so the result stays open with no popup. Once history is
   cleared (`invalidateContainer` marks the popup unbuilt), each later visit's
   title change or move throws "No DOM node set for aPlacesNode" from
-  `PlacesViewBase._getDOMNodeForPlacesNode`. The fix dispatches the matching
+  `PlacesViewBase._getDOMNodeForPlacesNode`. A fix dispatches the matching
   `popuphidden`.
 - **Evidence**: `browser_sval_workspace_windows_leaving.js`'s
-  `history_after_a_window_closes_logs_nothing` fails on macOS without the
-  patch.
+  `history_after_a_window_closes_logs_nothing` failed on macOS while
+  Sval ran Firefox's History menu.
 - **Upstream**: file a bug with that sequence as a test. Not submitted.
 
 ### An answered extension prompt's hidden buttons keep their access keys

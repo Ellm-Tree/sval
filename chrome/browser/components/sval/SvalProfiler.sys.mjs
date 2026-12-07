@@ -27,8 +27,6 @@
  * save either while one is open ({@link SvalProfiler.holdWhilePrivate}).
  */
 
-import { HELP_MENU_ITEM_ID as FEEDBACK_ITEM_ID } from "moz-src:///browser/components/sval/SvalFeedbackForm.sys.mjs";
-
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
   Downloads: "resource://gre/modules/Downloads.sys.mjs",
@@ -44,8 +42,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
  */
 export const BUFFER_SECONDS = 60;
 
-/** The Help menu's item, and its labels while idle and while recording. */
-export const HELP_MENU_ITEM_ID = "sval-help-record-performance";
+/** The Help menu item's labels while idle and while recording. */
 export const RECORD_LABEL = "Record Performance";
 export const SAVE_LABEL = "Save Performance Recording";
 
@@ -375,34 +372,6 @@ export const SvalProfiler = {
       }
     });
   },
-
-  /**
-   * Help › Record Performance in the menu bar, after Send Feedback…, worded
-   * for what it does next each time the menu opens, and disabled while a
-   * private window is open. `data-recording` marks the item, and
-   * about:support's button, while a recording runs.
-   *
-   * @param {Window} win A browser window, before its first layout, with
-   *   Send Feedback… mounted (`SvalFeedbackForm.mountWindow`).
-   */
-  mountWindow(win) {
-    const doc = win.document;
-    const popup = doc.getElementById("menu_HelpPopup");
-    const after = doc.getElementById(FEEDBACK_ITEM_ID);
-    if (!popup || !after) {
-      return;
-    }
-    const item = doc.createXULElement("menuitem");
-    item.id = HELP_MENU_ITEM_ID;
-    item.setAttribute("label", RECORD_LABEL);
-    item.addEventListener("command", () => this.toggle());
-    after.after(item);
-    popup.addEventListener("popupshowing", () => {
-      item.setAttribute("label", this.label);
-      item.toggleAttribute("data-recording", this.recording);
-      item.toggleAttribute("disabled", !this.canRecord);
-    });
-  },
 };
 
 const observer = {
@@ -416,8 +385,8 @@ const observer = {
     }
   },
 };
-// From the module's load, which a browser window's start causes
-// (`SvalWindow`), so no private window opens unseen.
+// From the module's load, which building a window's menu bar causes
+// (`SvalMenuBar`), so no private window opens unseen.
 Services.obs.addObserver(observer, "domwindowopened");
 Services.obs.addObserver(observer, "last-pb-context-exited");
 Services.obs.addObserver(observer, "profiler-started");

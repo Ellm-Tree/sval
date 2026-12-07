@@ -482,7 +482,6 @@ var SvalPanel = {
     this._modules.SvalEngine.prestart();
     this._hideTabStrip();
     this._applyRegion();
-    this._hideMozillaEntryPoints();
     this._startPush();
     // A colour resolves to a value of each theme's own (yellow's tint), so
     // the home page hears a change of theme as it hears a recolour.
@@ -550,20 +549,6 @@ var SvalPanel = {
       this._modules.SvalLog.error(
         `could not start the push connection gate: ${this._modules.describeError(err)}`
       );
-    }
-  },
-
-  /**
-   * Menu items that lead to Mozilla's services and have no switch of their own
-   * (spec §10.9). `hidden` rather than CSS, because the macOS menu bar is
-   * native and ignores stylesheets.
-   */
-  _hideMozillaEntryPoints() {
-    for (const id of ["helpSwitchDevice", "feedbackPage"]) {
-      const item = document.getElementById(id);
-      if (item) {
-        item.hidden = true;
-      }
     }
   },
 

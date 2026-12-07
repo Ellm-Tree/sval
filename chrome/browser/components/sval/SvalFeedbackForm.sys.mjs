@@ -42,8 +42,6 @@ export const REPORT_SENT_LABEL = "Report Sent";
 const POPOVER_CLASS = "sval-feedback";
 /** The popover's id, which tests and `sval-feedback.css` find it by. */
 export const FEEDBACK_PANEL_ID = "sval-feedback-panel";
-export const HELP_MENU_ITEM_ID = "sval-help-send-feedback";
-const HELP_COMMAND_ID = "Sval:SendFeedback";
 
 const PRIVACY_NOTE =
   "Sval sends only what's listed here. Sval's server doesn't keep your IP " +
@@ -1053,30 +1051,5 @@ export const SvalFeedbackForm = {
       reportButton.textContent = REPORT_SENT_LABEL;
       reportButton.disabled = true;
     }
-  },
-
-  /**
-   * Help › Send Feedback… in the menu bar, which the app menu's Help copies
-   * (`PanelUI._onHelpViewShow`, `command` and `label` included), so one
-   * command serves both.
-   *
-   * @param {Window} win A browser window, before its first layout.
-   */
-  mountWindow(win) {
-    const doc = win.document;
-    const commands = doc.getElementById("mainCommandSet");
-    const after = doc.getElementById("feedbackPage");
-    if (!commands || !after) {
-      return;
-    }
-    const command = doc.createXULElement("command");
-    command.id = HELP_COMMAND_ID;
-    command.addEventListener("command", () => this.open(win));
-    commands.append(command);
-    const item = doc.createXULElement("menuitem");
-    item.id = HELP_MENU_ITEM_ID;
-    item.setAttribute("label", "Send Feedback…");
-    item.setAttribute("command", HELP_COMMAND_ID);
-    after.after(item);
   },
 };

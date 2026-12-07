@@ -96,33 +96,6 @@ add_task(async function the_profiler_has_no_button_and_no_panel() {
   }
 });
 
-const FIREFOX_TAB_MENU_ITEMS = ["historyRestoreLastSession"];
-
-add_task(async function firefox_tab_chrome_is_hidden() {
-  for (const id of FIREFOX_TAB_MENU_ITEMS) {
-    Assert.ok(document.getElementById(id).hidden, `${id} is hidden`);
-  }
-});
-
-// The hidden window's menu bar is the one macOS shows once every window is
-// closed (`hiddenWindowMac.xhtml`).
-add_task(
-  { skip_if: () => AppConstants.platform != "macosx" },
-  async function hidden_window_menu_bar_has_no_firefox_tab_items() {
-    const doc = Services.appShell.hiddenDOMWindow.document;
-    Assert.equal(
-      doc.documentURI,
-      "chrome://browser/content/hiddenWindowMac.xhtml",
-      "the hidden window is the one with a menu bar"
-    );
-    for (const id of FIREFOX_TAB_MENU_ITEMS) {
-      const item = doc.getElementById(id);
-      Assert.ok(item, `the hidden window has ${id}`);
-      Assert.ok(item.hidden, `${id} is hidden in the hidden window`);
-    }
-  }
-);
-
 add_task(async function settings_offer_no_firefox_tab_settings() {
   await BrowserTestUtils.withNewTab(
     { gBrowser, url: "about:preferences#home" },
@@ -197,9 +170,8 @@ add_task(async function firefox_containers_are_unreachable() {
     Services.prefs.clearUserPref("privacy.userContext.ui.enabled");
   }
 
-  gFileMenu.updateUserContextUIVisibility();
   Assert.ok(
-    document.getElementById("menu_newUserContext").hidden,
+    !document.getElementById("menu_newUserContext"),
     "the File menu has no New Container Tab"
   );
 

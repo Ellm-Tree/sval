@@ -3,6 +3,8 @@ title: Troubleshooting and data collection
 description: What Sval keeps and sends when something goes wrong, from the log file to the feedback form and crash reports.
 ---
 
+import Since from "../../../../components/docs/Since.astro";
+
 Your feedback and crash reports leave your computer only when you send
 them. They go to Sval's own server.
 
@@ -60,6 +62,18 @@ It gives a reference, and **Close** closes the form.
 
 Every part except crash snapshots starts checked. When a part would take
 the report over 25 MB, the part says **Too large to send**.
+
+<Since v="0.1.0-rc.13">
+
+## Troubleshooting information
+
+In Settings › About Sval › Advanced, **Open about:support** opens the
+troubleshooting page. That page lists details about Sval and your
+computer, such as Sval's version, your extensions, and your graphics card.
+The page stays on your computer unless you copy the page's text into a
+report.
+
+</Since>
 
 ## Crash reports
 

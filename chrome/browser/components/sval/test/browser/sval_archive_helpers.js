@@ -18,8 +18,8 @@
 const { SvalArchive } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalArchive.sys.mjs"
 );
-const { ARCHIVE_MENU_ID } = ChromeUtils.importESModule(
-  "moz-src:///browser/components/sval/SvalHistorySidebar.sys.mjs"
+const { ARCHIVE_MENU_ITEM_ID: ARCHIVE_MENU_ID } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/sval/SvalMenuBar.sys.mjs"
 );
 
 const WEEK_AHEAD_MS = 8 * 24 * 60 * 60 * 1000;
@@ -30,7 +30,25 @@ const TREE_DOCUMENT = ChromeUtils.importESModule(
 ).SYNC_DOCUMENT;
 
 /**
- * This window's archive over `fixture`'s engine, as the panel starts it.
+ * Puts back the profile's own Archive, as `SvalSession` starts it at
+ * startup, in place of one a task started over another engine or with other
+ * options. A later file's tab menus archive through it.
+ */
+async function restoreProfileArchive() {
+  await SvalArchive.stopShared();
+  await within(
+    SvalArchive.startFor(SvalPanel.engine),
+    10_000,
+    "the profile's Archive"
+  );
+}
+
+/**
+ * This window's archive over `fixture`'s engine, as the panel starts it,
+ * until the next call or the file's end, which puts the profile's own back.
+ * A file's setup that calls it keeps it for every task: `atTaskEnd` would
+ * hand the restore to the first task's teardown, since `add_setup` has none
+ * of its own.
  *
  * @param {object} fixture `withSwitcherTabs`'s.
  * @param {object} [options] As `SvalArchive` takes them.
@@ -38,6 +56,7 @@ const TREE_DOCUMENT = ChromeUtils.importESModule(
  */
 async function archiveFor(fixture, options = {}) {
   await SvalArchive.stopShared();
+  registerCleanupFunction(restoreProfileArchive);
   return SvalArchive.startFor(fixture.engine, {
     canBegin: () => true,
     settings: fixture.settings,
@@ -114,9 +133,8 @@ async function showArchivedTabs(id, { all = false } = {}) {
 
 /**
  * Forgets, when the file ends, the entries the file's tasks put in the
- * profile's Archive, so the next file lists only its own, and stops the
- * Archive. The Archive is the profile's own, started over the profile's
- * engine.
+ * profile's Archive, so the next file lists only its own, and leaves the
+ * profile's own Archive running, as startup does.
  */
 async function forgetsItsEntries() {
   await within(SvalPanel.started, 10_000, "the panel's startup");
@@ -137,6 +155,6 @@ async function forgetsItsEntries() {
       10_000,
       "the file's entries forgotten"
     );
-    await SvalArchive.stopShared();
+    await restoreProfileArchive();
   });
 }

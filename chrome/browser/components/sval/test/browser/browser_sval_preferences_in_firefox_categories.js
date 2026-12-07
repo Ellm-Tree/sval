@@ -605,6 +605,34 @@ add_task(async function about_config_is_in_abouts_advanced() {
 });
 
 /**
+ * About's Advanced holds the way to troubleshooting information, which
+ * opens about:support, as Firefox's Help menu did.
+ */
+add_task(async function troubleshooting_information_is_in_abouts_advanced() {
+  await panelWithFolder(null);
+  const ui = await openSettings();
+  await ui.view.show("about");
+  const summary = () => {
+    const advanced = ui.view.advanced("about");
+    return advanced && ui.view.summaryOf(advanced);
+  };
+  await TestUtils.waitForCondition(
+    () => summary()?.checkVisibility(),
+    "About shows its Advanced"
+  );
+  const button = ui.byId("sval-troubleshooting-open");
+  Assert.equal(ui.view.paneOf(button), "about", "it is in About");
+  Assert.ok(!button.checkVisibility(), "in its Advanced");
+  summary().click();
+  Assert.ok(button.checkVisibility(), "and shows once Advanced opens");
+  const support = BrowserTestUtils.waitForNewTab(gBrowser, "about:support");
+  button.click();
+  BrowserTestUtils.removeTab(
+    await within(support, 10_000, "about:support opening")
+  );
+});
+
+/**
  * About links to Sval's privacy policy, beside Get help. The test opens no
  * tab: the harness allows no connection to a host off its own server.
  */

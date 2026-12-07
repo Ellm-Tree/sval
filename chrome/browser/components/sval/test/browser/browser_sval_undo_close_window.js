@@ -18,6 +18,9 @@
 const { SvalWorkspaceJar } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalWorkspaceJar.sys.mjs"
 );
+const { RecentlyClosedTabsAndWindowsMenuUtils } = ChromeUtils.importESModule(
+  "resource:///modules/sessionstore/RecentlyClosedTabsAndWindowsMenuUtils.sys.mjs"
+);
 
 const CLOSED_URL =
   "https://example.com/browser/browser/components/sval/test/browser/sval_agent_page2.html";

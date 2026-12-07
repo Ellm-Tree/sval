@@ -28,16 +28,16 @@ starting with the base (`aboutNetError.mjs`, `net-error-card.mjs`).
 | Surface | Mechanism | Disposition |
 |---|---|---|
 | Settings "Learn more" links and the settings help button | `app.support.baseURL` | sval.app |
-| Help > Get Help, the Help key, settings "Get help" | `app.support.baseURL` | sval.app |
+| Help > Sval Documentation, the Help key, settings "Get help" | `app.support.baseURL` | sval.app |
 | Permission prompts, add-on install prompts, Page Info, site-protection panel | `app.support.baseURL` | sval.app |
 | Network and certificate error pages, blocked-site page | `app.support.baseURL` | sval.app |
 | about:privatebrowsing "myths" link | Firefox's private page | Removed: Sval's private page (`chrome/browser/components/sval/home/`) has no links |
 | Translations panel's first "Learn more" | `app.support.baseURL` | sval.app |
-| Help > Share Ideas and Feedback | `app.feedback.baseURL` | Removed: item hidden (`sval-panel.js` `_hideMozillaEntryPoints`), pref empty |
+| Help > Share Ideas and Feedback | `app.feedback.baseURL` | Removed: not in Sval's menu bar (`SvalMenuBar`), pref empty |
 | Settings "Share ideas" | hardcoded in `about-firefox.mjs` | Removed (`settings-hide-removed-features.patch`) |
-| Help > Switching devices | `getHelpLinkURL` | Removed (`_hideMozillaEntryPoints`) |
+| Help > Switching devices | `getHelpLinkURL` | Removed: not in Sval's menu bar (`SvalMenuBar`) |
 | Help > Report Broken Site | webcompat | Removed (`no-report-broken-site.patch`) |
-| Help > Report Deceptive Site, "This isn't a deceptive site" | `browser.safebrowsing.reportPhishURL`, `...google5.reportPhishMistakeURL` | Kept: Safe Browsing's reporting channel, which Sval uses (spec §10.9) |
+| Help > Report Deceptive Site, "This isn't a deceptive site" | `browser.safebrowsing.reportPhishURL`, `...google5.reportPhishMistakeURL` | Removed from the menu bar (`SvalMenuBar`); the prefs stay for Safe Browsing's channel (spec §10.9) |
 | About dialog: community, donate, terms, privacy | hardcoded | Removed (`about-dialog-strip-mozilla-links.patch`) |
 | About dialog and settings: release notes | `app.releaseNotesURL`, `app.releaseNotesURL.aboutDialog` | Hidden: Sval's branding defines neither |
 | Settings update panel: manual download | `app.update.url.manual` (`app-sval-prefs.js`) | sval.app's download page; it must parse (`update-state` `manualURL`) |
@@ -89,7 +89,7 @@ goes wherever it still surfaces.
 | Split view | Kept, at upstream's default: the link menu's "Open Link in Split View", the address bar's split menu, each pane's footer and the `about:opentabs` picker work, and Sval keeps each split in its tree; the strip's own entry points are unreachable with the strip |
 | Firefox View: button, Tools menu item, about:firefoxview | Removed (`remove-firefox-view.patch`) |
 | List-all-tabs button | Hidden in the customize palette (`sval-panel.css`); it cannot open while the strip is hidden |
-| History > Restore Previous Session, app menu copy | Hidden (`no-firefox-tab-menuitems.patch`, `sval-panel.css`) |
-| History > Recently Closed Tabs and Windows | Kept: Sval reopens closed tabs through it |
+| History > Restore Previous Session, app menu copy | Removed from the menu bar (`SvalMenuBar`); the app menu's copy hidden (`sval-panel.css`) |
+| History > Recently Closed Tabs | Kept: Sval reopens closed tabs through it. Recently Closed Windows is not in Sval's menu bar (`SvalMenuBar`) |
 | Tab context menu | Unreachable: it opens only on a strip tab |
 | Synced tabs, send tab to device | Hidden while Firefox Accounts are off |
