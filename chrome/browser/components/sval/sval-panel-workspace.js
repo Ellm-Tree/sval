@@ -66,22 +66,28 @@ Object.assign(SvalPanel, {
    * Only inside the workspace this window shows, which is all
    * `SvalPanelSelection.selectedId` answers with.
    *
+   * Never inside a delete held for Undo, which takes everything beneath it
+   * when it is made. The home tab a delete opens to keep the window open
+   * is filed before the redraw that drops the deleted rows from `_nodes`,
+   * so the held view is read here (`SvalPanelUndo.viewOf`).
+   *
    * @returns {Promise<string>} a node id that exists and can hold a tab.
    */
   async _newTabParent() {
     const { isPane } = this._modules.SvalPanelModel;
     const { WORKSPACE, GROUP } = this._modules.SvalTree;
     const current = this._workspace.id;
+    const nodes = this.undo.viewOf(this._nodes);
     const selected = this.selection.selectedId();
-    const node = selected ? this._nodes[selected] : null;
+    const node = selected ? nodes[selected] : null;
     if (node && (node.kind === WORKSPACE || node.kind === GROUP)) {
       return selected;
     }
     let parent = node?.placement?.parent;
-    if (isPane(this._nodes, selected)) {
-      parent = this._nodes[parent].placement?.parent;
+    if (isPane(nodes, selected)) {
+      parent = nodes[parent].placement?.parent;
     }
-    if (parent && this._nodes[parent]) {
+    if (parent && nodes[parent]) {
       return parent;
     }
     return current;

@@ -621,6 +621,55 @@ add_task(async function undo_keeps_a_home_tab_that_was_used() {
   Assert.ok(gBrowser.tabs.includes(home), "the used home tab stays");
 });
 
+// The home tab the delete opens is filed while the delete waits, and the
+// selection still names the group's tab, where a new tab would otherwise go.
+add_task(async function deleting_the_only_group_leaves_the_home_tab_a_row() {
+  messageLasts();
+  const inGroup = await within(
+    BrowserTestUtils.openNewForegroundTab(gBrowser, "about:newtab", false),
+    10_000,
+    "a home page opening"
+  );
+  await filedAt(inGroup);
+  const id = SvalPanel.observer.nodeIdFor(inGroup);
+  const group = await aGroupOf(
+    SvalPanel._rows
+      .filter(row => row.kind === TAB)
+      .map(row => SvalPanel.observer.tabFor(row.id))
+      .filter(Boolean)
+  );
+  await SvalPanel.selection.select(id);
+  const opened = BrowserTestUtils.waitForEvent(
+    gBrowser.tabContainer,
+    "TabOpen"
+  );
+  await deleteGroup(group, "ok");
+  const { target: home } = await within(opened, 10_000, "a home tab opening");
+  expectOpened(home);
+  const { parent } = await filedAt(home);
+  Assert.equal(gBrowser.selectedTab, home, "while Undo waits, the home tab");
+  Assert.equal(
+    parent,
+    SvalWindowWorkspace.of(window).id,
+    "sits in the Workspace itself"
+  );
+  await TestUtils.waitForCondition(
+    () => SvalPanel._rowFor(SvalPanel.observer.nodeIdFor(home)),
+    "the panel draws its row"
+  );
+
+  pointerOffTheMessage();
+  await within(SvalPanel.undo.commit(), 10_000, "the commit");
+  await within(SvalPanel.observer.settled(), 10_000, "the observer settling");
+  const all = await nodes(SvalPanel.engine);
+  Assert.ok(!(group in all), "the group went");
+  Assert.ok(!gBrowser.tabs.includes(inGroup), "with its tab");
+  Assert.equal(gBrowser.selectedTab, home, "the home tab stays on screen");
+  const homeId = SvalPanel.observer.nodeIdFor(home);
+  Assert.ok(homeId in all, "with a node");
+  Assert.ok(SvalPanel._rowFor(homeId), "and a row");
+});
+
 add_task(async function escape_dismisses_the_message() {
   messageLasts();
   const { ids } = await openTabs(2);
