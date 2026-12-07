@@ -283,7 +283,7 @@ a11y-checks-aria-rowgroup.patch
 linux-own-names.patch
 linux-desktop-id.patch
 native-messaging-manifests.patch
-apple-passwords-manifest.patch
+native-messaging-mozilla-folders.patch
 a11y-checks-roving-treeitem.patch
 a11y-checks-roving-sval-choice.patch
 a11y-checks-controlled-listbox-option.patch

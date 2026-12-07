@@ -1,0 +1,75 @@
+Sval: read native manifests from the Mozilla folders after Sval's own
+
+Desktop apps such as 1Password, Bitwarden and KeePassXC, smart card
+modules and macOS's iCloud Passwords helper install their native
+messaging, managed storage and PKCS#11 manifests only where Firefox reads
+them, and most list no other Firefox-family browser. Without these
+folders their extensions can't reach their apps in Sval. A lookup tries
+Sval's own folders or registry key first, then Firefox's: the user's and
+the system's Mozilla folders on macOS and Linux, and Software\Mozilla on
+Windows. A manifest of the same name in Sval's own place wins. Reading a
+manifest writes nothing of Firefox's.
+
+diff --git a/toolkit/components/extensions/NativeManifests.sys.mjs b/toolkit/components/extensions/NativeManifests.sys.mjs
+index a6648403a7..bcedfd1859 100644
+--- a/toolkit/components/extensions/NativeManifests.sys.mjs
++++ b/toolkit/components/extensions/NativeManifests.sys.mjs
+@@ -26,6 +26,15 @@ const NATIVE_MANIFEST_SCHEMA =
+ // Firefox-family app reads.
+ const REGPATH = `Software\\${AppConstants.MOZ_APP_BASENAME}`;
+ 
++// Sval: desktop apps install their manifests only where Firefox reads them,
++// so a lookup tries those places after Sval's own, and a manifest in Sval's
++// own place wins. Reading a manifest writes nothing of Firefox's. The
++// folders are the ones nsXREDirProvider gives Firefox: the user's, then
++// GetSystemParentDirectory's. On Linux that is /usr/lib64/mozilla or
++// /usr/lib/mozilla, whichever the distribution's Firefox was built with, so
++// both are read.
++const MOZILLA_REGPATH = "Software\\Mozilla";
++
+ export var NativeManifests = {
+   _initializePromise: null,
+   _lookup: null,
+@@ -34,11 +43,29 @@ export var NativeManifests = {
+     if (!this._initializePromise) {
+       let platform = AppConstants.platform;
+       if (platform == "win") {
+-        this._lookup = this._winLookup;
++        this._lookup = async (type, name, context) =>
++          (await this._winLookup(type, name, context, REGPATH)) ??
++          this._winLookup(type, name, context, MOZILLA_REGPATH);
+       } else if (platform == "macosx" || platform == "linux") {
++        let home = Services.dirsvc.get("Home", Ci.nsIFile).path;
+         let dirs = [
+           Services.dirsvc.get("XREUserNativeManifests", Ci.nsIFile).path,
+           Services.dirsvc.get("XRESysNativeManifests", Ci.nsIFile).path,
++          ...(platform == "macosx"
++            ? [
++                PathUtils.join(
++                  home,
++                  "Library",
++                  "Application Support",
++                  "Mozilla"
++                ),
++                "/Library/Application Support/Mozilla",
++              ]
++            : [
++                PathUtils.join(home, ".mozilla"),
++                "/usr/lib64/mozilla",
++                "/usr/lib/mozilla",
++              ]),
+         ];
+         this._lookup = (type, name, context) =>
+           this._tryPaths(type, name, dirs, context);
+@@ -52,9 +79,9 @@ export var NativeManifests = {
+     return this._initializePromise;
+   },
+ 
+-  async _winLookup(type, name, context) {
++  async _winLookup(type, name, context, regBase) {
+     const REGISTRY = Ci.nsIWindowsRegKey;
+-    let regPath = `${REGPATH}\\${TYPES[type]}\\${name}`;
++    let regPath = `${regBase}\\${TYPES[type]}\\${name}`;
+     let path = lazy.WindowsRegistry.readRegKey(
+       REGISTRY.ROOT_KEY_CURRENT_USER,
+       regPath,

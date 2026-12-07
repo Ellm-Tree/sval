@@ -5,8 +5,10 @@
 
 /**
  * On Windows, Sval finds a native messaging host through its own registry
- * key and never through Software\Mozilla, which Firefox reads
- * (patches/native-messaging-manifests.patch).
+ * key, then through Software\Mozilla, which Firefox reads, and its own key
+ * wins over a host of the same name there
+ * (patches/native-messaging-manifests.patch,
+ * patches/native-messaging-mozilla-folders.patch).
  */
 
 const { MockRegistry } = ChromeUtils.importESModule(
@@ -51,7 +53,7 @@ async function writeManifest(dir, name) {
   return path;
 }
 
-add_task(async function hosts_are_found_under_svals_own_key() {
+add_task(async function hosts_are_found_under_svals_key_then_mozillas() {
   // Loading the schemas reads the extension startup cache in the profile
   // (StartupCache in ExtensionParent.sys.mjs).
   do_get_profile();
@@ -75,6 +77,22 @@ add_task(async function hosts_are_found_under_svals_own_key() {
     await writeManifest(dir, mozillas)
   );
 
+  const both = "sval_both_keys";
+  const ownBoth = await writeManifest(dir, both);
+  registry.setValue(
+    Ci.nsIWindowsRegKey.ROOT_KEY_CURRENT_USER,
+    `Software\\Sval\\NativeMessagingHosts\\${both}`,
+    "",
+    ownBoth
+  );
+  const mozillaDir = await makeTempDir("sval-native-key-mozilla");
+  registry.setValue(
+    Ci.nsIWindowsRegKey.ROOT_KEY_CURRENT_USER,
+    `Software\\Mozilla\\NativeMessagingHosts\\${both}`,
+    "",
+    await writeManifest(mozillaDir, both)
+  );
+
   const found = await NativeManifests.lookupManifest("stdio", own, context);
   Assert.equal(
     found?.manifest.name,
@@ -82,8 +100,14 @@ add_task(async function hosts_are_found_under_svals_own_key() {
     "a host under Software\\Sval is found"
   );
   Assert.equal(
-    await NativeManifests.lookupManifest("stdio", mozillas, context),
-    null,
-    "a host under Software\\Mozilla is not"
+    (await NativeManifests.lookupManifest("stdio", mozillas, context))?.manifest
+      .name,
+    mozillas,
+    "so is a host under Software\\Mozilla alone"
+  );
+  Assert.equal(
+    (await NativeManifests.lookupManifest("stdio", both, context))?.path,
+    ownBoth,
+    "and Software\\Sval's host wins over one of the same name"
   );
 });

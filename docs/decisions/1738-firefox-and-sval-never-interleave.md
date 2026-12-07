@@ -26,29 +26,30 @@ or delete the other's state.
 - Import (spec §12) reads Firefox's profile when the user opens it. That is
   the user moving their data, so the two apps are not interleaving.
 - Native messaging, managed storage, and PKCS#11 manifests are read from
-  Sval's own folders and registry key, never from the Mozilla ones that
-  Firefox-family browsers share. A desktop app that sets itself up only for
-  Firefox does not reach Sval until it lists Sval, or until the user copies
-  its manifest across (`docs/native-messaging-hosts.md`). Sharing Firefox's
-  folders gives little in return: Bitwarden's desktop app writes the Firefox
-  manifest on macOS and Linux only where Firefox's folder exists, so on a
-  machine with Sval alone it never helps.
-- The one exception is on macOS, where Sval reads a single manifest from a
-  Mozilla folder: `com.apple.passwordmanager.json` in
-  `/Library/Application Support/Mozilla/NativeMessagingHosts`. macOS installs
-  the file there for the iCloud Passwords extension and writes no copy to a
-  folder of Sval's. The file is Apple's and Firefox never writes it, so
-  reading it reads none of Firefox's state. Sval carrying a copy of its own
-  is rejected: the manifest names the path of Apple's helper app inside the
-  system volume and the ids of Apple's extension, and a copy goes stale when
-  a macOS update changes either.
+  Sval's own folders and registry key first, then from the Mozilla ones that
+  Firefox-family browsers share: the user's and the system's Mozilla folders
+  on macOS and Linux, and `Software\Mozilla` on Windows. A manifest of the
+  same name in Sval's own place wins. Desktop apps such as 1Password,
+  Bitwarden, and KeePassXC install their manifests only in the Mozilla
+  places, and so does macOS for the iCloud Passwords extension, so without
+  them an extension in Sval never reaches its app. A manifest is the
+  desktop app's file, written by its installer, and reading one writes
+  nothing of Firefox's, so the two browsers never interleave.
+- Requiring each desktop app to list Sval, or the user to copy each
+  manifest across, is rejected: most apps list no Firefox-family browser but
+  Firefox, and a copy goes stale when an update moves the app or changes its
+  extension's ids. Sval writes no manifest to the Mozilla places.
 - The Firefox coexistence audit of 2026-11-01 has a verdict for each name.
 
 ## Consequences
 
 - Sval loads no add-on from the shared system and user extension folders.
-- A password manager's desktop integration needs the manager to list Sval,
-  or a manifest the user copies. iCloud Passwords on macOS needs neither.
+- A desktop app set up for Firefox reaches its extension in Sval with no
+  step in Sval. An app that also checks which browser connects to it, as
+  1Password does, needs Sval added in its own settings.
+- An app that installs its manifest only where Firefox's folder exists, as
+  Bitwarden's desktop app does on macOS and Linux, needs its manifest in
+  Sval's folder on a machine without Firefox.
 - On Linux, Sval's data directory is `~/.sval` from the first launch.
 - On Linux, Sval's application id is `app.sval.sval`. The desktop portal,
   notifications, and MPRIS know Sval by it, and it names Sval's desktop

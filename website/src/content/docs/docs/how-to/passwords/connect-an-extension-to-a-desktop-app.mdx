@@ -1,13 +1,18 @@
 ---
 title: Connect an extension to a desktop app
-description: Copy a desktop app's connection file to Sval's folder, so its extension can reach the app.
+description: Let a password manager's extension reach the password manager's desktop app.
 ---
+
+import Since from "../../../../../components/docs/Since.astro";
+import Until from "../../../../../components/docs/Until.astro";
 
 Some extensions talk to an app on your computer. For example, a
 password manager's extension asks the password manager's desktop app to
 unlock with Touch ID or Windows Hello. To make that possible, the app
 installs a small file, called a native messaging manifest, in a folder
 where the browser looks for it.
+
+<Until v="0.1.0-rc.13">
 
 Sval reads these files from its own folders. Sval never reads them from the
 folders Firefox uses. If an app sets itself up only for Firefox, the app
@@ -66,6 +71,53 @@ you copy 1Password's file to Sval's folder, add Sval to that list.
 - Sval reads managed storage files and security module files from the same
   places, under `ManagedStorage` and `PKCS11Modules` in place of
   `NativeMessagingHosts` (`managed-storage` and `pkcs11-modules` on Linux).
+
+</Until>
+
+<Since v="0.1.0-rc.13">
+
+An app that sets itself up for Firefox works in Sval with no file to copy.
+
+Your password manager's extension in Sval says it can't find the desktop
+app, though the app is running.
+
+## Add Sval to 1Password's list of browsers
+
+1Password's desktop app connects only to browsers on its own list.
+
+- **macOS and Windows:** Unlock 1Password and open its **Settings** from
+  your account or collection at the top of the sidebar. Then select
+  **Browser** and **Add Browser**, and choose Sval.
+- **Linux:** As root, add the line `sval` to
+  `/etc/1password/custom_allowed_browsers`, then quit and reopen 1Password.
+
+## If the app didn't install a file
+
+Some apps install the file only when Firefox is on the computer. Without
+Firefox, copy the file's text from the app's own help and save the text in
+a file named after the app, such as `com.8bit.bitwarden.json`, in Sval's
+folder. If the folder is missing, create the folder.
+
+- **macOS:** `~/Library/Application Support/Sval/NativeMessagingHosts`
+- **Linux:** `~/.sval/native-messaging-hosts`
+- **Windows:** In Registry Editor, create the key
+  `HKEY_CURRENT_USER\Software\Sval\NativeMessagingHosts\<name>`, named after
+  the app. Set the key's default value to the path of the file.
+
+The next time the extension connects, it finds the app.
+
+## Details
+
+- To set up a file for every user of a computer, use
+  `/Library/Application Support/Sval/NativeMessagingHosts` on macOS,
+  `/etc/sval/native-messaging-hosts` on Linux, or
+  `HKEY_LOCAL_MACHINE\Software\Sval\NativeMessagingHosts\<name>` on
+  Windows.
+- Sval reads managed storage files and security module files from the same
+  places, under `ManagedStorage` and `PKCS11Modules` in place of
+  `NativeMessagingHosts` (`managed-storage` and `pkcs11-modules` on Linux).
+
+</Since>
 
 ## Related pages
 

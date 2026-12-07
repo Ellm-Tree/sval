@@ -588,7 +588,8 @@ do.
   installs its extension. Sval also shows you how to export your passwords
   from your old browser so you can import them into your password manager.
 - **Desktop app connections.** Extensions that talk to a desktop app, like a
-  password manager that unlocks with Touch ID, work in Sval
+  password manager that unlocks with Touch ID, work in Sval. That includes an
+  app set up only for Firefox
   ([how to connect one](native-messaging-hosts.md)).
 - **Passkeys and security keys.** Sites can use passkeys and hardware security
   keys. On macOS and Linux you can set a key's PIN and manage its passkeys and

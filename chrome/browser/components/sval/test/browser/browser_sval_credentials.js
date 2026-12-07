@@ -197,9 +197,10 @@ add_task(async function arrowing_through_the_managers_installs_nothing() {
 
 /**
  * Native messaging, managed storage and PKCS#11 manifests are read from
- * Sval's own folders and never from the Mozilla folders Firefox reads.
- * `NativeManifests` adds the type's own subdirectory to each.
- * test_sval_native_manifests_key.js covers the Windows registry.
+ * Sval's own folders first. `NativeManifests` adds the type's own
+ * subdirectory to each. test_sval_native_manifests_mozilla.js covers the
+ * Mozilla folders read after them, and test_sval_native_manifests_key.js
+ * the Windows registry.
  */
 add_task(
   {

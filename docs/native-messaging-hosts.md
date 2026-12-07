@@ -5,69 +5,67 @@ extension, for example, asks its desktop app to unlock with Touch ID or
 Windows Hello. The desktop app makes this possible by installing a small
 file, called a native messaging manifest, where the browser looks for it.
 
-Sval looks for these files in its own folders. The only file Sval reads
-from a Firefox folder is the one macOS installs for
-[iCloud Passwords](#icloud-passwords). Some desktop apps don't know about
-Sval yet, so they only install the file for Firefox. You can copy the file
-into Sval's folder yourself.
+Sval looks for these files in its own folders first, then in the folders
+Firefox uses. A desktop app that sets itself up for Firefox works in Sval
+with nothing to copy. When both places have a file for the same app, Sval
+uses the file in its own folder.
 
-## Find the app's manifest
+## Where Sval looks
 
-The app's installer puts the manifest where Firefox reads it. The file is
-named after the app's host, such as `com.8bit.bitwarden.json`. Look in
-these places:
+Sval looks in these places, in this order:
 
-- **macOS:** `~/Library/Application Support/Mozilla/NativeMessagingHosts`
-- **Linux:** `~/.mozilla/native-messaging-hosts`
-- **Windows:** Open Registry Editor and go to
-  `HKEY_CURRENT_USER\Software\Mozilla\NativeMessagingHosts`. Each key there
-  is named after a host, and its default value is the path to the manifest.
+- **macOS:** `~/Library/Application Support/Sval/NativeMessagingHosts`,
+  `/Library/Application Support/Sval/NativeMessagingHosts`,
+  `~/Library/Application Support/Mozilla/NativeMessagingHosts`, then
+  `/Library/Application Support/Mozilla/NativeMessagingHosts`.
+- **Linux:** `~/.sval/native-messaging-hosts`,
+  `/etc/sval/native-messaging-hosts`, `~/.mozilla/native-messaging-hosts`,
+  `/usr/lib64/mozilla/native-messaging-hosts`, then
+  `/usr/lib/mozilla/native-messaging-hosts`.
+- **Windows:** Sval reads the registry key
+  `Software\Sval\NativeMessagingHosts`, then
+  `Software\Mozilla\NativeMessagingHosts`, first under `HKEY_CURRENT_USER`
+  and then under `HKEY_LOCAL_MACHINE`. Each key inside names an app, and the
+  key's default value is the path to the app's manifest.
 
-Some apps install the file only when Firefox is on the computer. If you
-can't find it, check the app's own help for the file's contents.
+## 1Password
 
-## Copy it to Sval
+1Password's desktop app connects only to browsers on its own list. Add Sval
+to that list:
 
-Sval reads manifests from these places. Create the folder if it doesn't
-exist.
+- **macOS and Windows:**
+  1. Open and unlock 1Password.
+  2. At the top of the sidebar, select your account or collection, then
+     select **Settings**.
+  3. In the sidebar, select **Browser**.
+  4. Select **Add Browser**, then choose Sval.
+- **Linux:** As root, add the line `sval` to
+  `/etc/1password/custom_allowed_browsers`, then quit and reopen 1Password.
 
-- **macOS:** Copy the file to
-  `~/Library/Application Support/Sval/NativeMessagingHosts`.
-- **Linux:** Copy the file to `~/.sval/native-messaging-hosts`.
-- **Windows:** In Registry Editor, create the key
-  `HKEY_CURRENT_USER\Software\Sval\NativeMessagingHosts\<host name>`, using
-  the same host name as the Firefox key. Set its default value to the path
-  of the manifest file. You can point it at the same file Firefox uses.
+## When the app installed no file
 
-The extension finds the app the next time it connects.
+Some apps install the file only when Firefox is on the computer. Without
+Firefox, copy the file's text from the app's own help and save the text in
+a file named after the app, such as `com.8bit.bitwarden.json`, in Sval's
+folder:
 
-## KeePassXC
+- **macOS:** `~/Library/Application Support/Sval/NativeMessagingHosts`
+- **Linux:** `~/.sval/native-messaging-hosts`
+- **Windows:** Create the key
+  `HKEY_CURRENT_USER\Software\Sval\NativeMessagingHosts\<name>`, named after
+  the app, and set the key's default value to the path of the file.
 
-On macOS and Linux, KeePassXC can write its file into Sval's folder itself:
-
-1. In KeePassXC, open Settings › Browser Integration.
-2. On the General tab, check Enable browser integration.
-3. On the Advanced tab, check Use a custom browser configuration location.
-4. Set Browser type to Firefox.
-5. Set Config Location to Sval's folder from the list above.
-
-KeePassXC writes the file as soon as the setting is saved.
-
-## iCloud Passwords
-
-On a Mac, you don't need to copy anything for Apple's iCloud Passwords
-extension. macOS installs the extension's file in
-`/Library/Application Support/Mozilla/NativeMessagingHosts`, and Sval reads
-that one file from the folder.
+If the folder is missing, create the folder.
 
 ## For administrators
 
-To install a manifest for every user on a computer, put it here:
+To install a manifest for every user on a computer, put the manifest in
+Sval's folder for all users:
 
 - **macOS:** `/Library/Application Support/Sval/NativeMessagingHosts`
 - **Linux:** `/etc/sval/native-messaging-hosts`
-- **Windows:** `HKEY_LOCAL_MACHINE\Software\Sval\NativeMessagingHosts\<host name>`
+- **Windows:** `HKEY_LOCAL_MACHINE\Software\Sval\NativeMessagingHosts\<name>`
 
-Managed storage for extensions and PKCS#11 security modules use the same
-places, in folders or keys named `ManagedStorage` and `PKCS11Modules`
-(`managed-storage` and `pkcs11-modules` on Linux).
+Sval reads managed storage files for extensions and PKCS#11 security module
+files from the same places, in folders or keys named `ManagedStorage` and
+`PKCS11Modules` (`managed-storage` and `pkcs11-modules` on Linux).
