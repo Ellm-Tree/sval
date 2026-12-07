@@ -4,6 +4,8 @@ description: What each agent control does, from Settings › Agents to the card 
 ---
 
 import Screenshot from "../../../../components/Screenshot.astro";
+import Since from "../../../../components/docs/Since.astro";
+import Until from "../../../../components/docs/Until.astro";
 
 An agent is an AI app on your computer that browses in Sval. Each session
 of the app works in a Workspace of its own. The session follows the rules
@@ -156,6 +158,14 @@ agent and says what it's doing.
 While you have control, a bar above each page says **You control this
 Workspace.**, with **Give Workspace back to** and the agent's name.
 
+<Since v="0.1.0-rc.13">
+
+While the agent has control, Settings from the menu bar of its window opens
+in one of your own windows. Once you take control, Settings opens as a tab
+in the agent's Workspace, and closes when you give the Workspace back.
+
+</Since>
+
 ## Questions Sval asks about an agent
 
 Sval asks in the agent's window and brings that window forward. When the
@@ -195,5 +205,9 @@ answer covers that address or the whole site.
 - In the Launcher, **Give Workspace back** returns a Workspace you took
   control of. **Agent control settings** opens Settings › Agents.
 
+<Until v="0.1.0-rc.13">
+
 - Settings always opens in one of your own windows, even when you choose
   it from the menu bar of an agent's window.
+
+</Until>

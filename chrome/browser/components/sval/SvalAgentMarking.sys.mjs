@@ -151,6 +151,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
   SvalWindowWorkspace:
     "moz-src:///browser/components/sval/SvalWindowWorkspace.sys.mjs",
   SvalAgents: "moz-src:///browser/components/sval/SvalAgents.sys.mjs",
+  SvalPreferences: "moz-src:///browser/components/sval/SvalPreferences.sys.mjs",
   SvalQuickPeek: "moz-src:///browser/components/sval/SvalQuickPeek.sys.mjs",
   SvalTabs: "moz-src:///browser/components/sval/SvalTabs.sys.mjs",
 });
@@ -332,6 +333,42 @@ function nodeIdOf(tab) {
     return lazy.SvalTabs.nodeIdOf(tab);
   } catch {
     return null;
+  }
+}
+
+/**
+ * Closes the Settings tabs of every window showing `workspaceId`. Settings
+ * opens in an agent's workspace only while the user holds it
+ * (`SvalPeek.settingsWindow`), and it is the user's page, which goes when
+ * the agent gets the workspace back. A window whose last tab is Settings
+ * keeps a blank page, for the reason `SvalAgentTabs`' `closeTab` keeps one.
+ *
+ * @param {string} workspaceId
+ */
+function closeSettings(workspaceId) {
+  for (const win of Services.wm.getEnumerator("navigator:browser")) {
+    if (
+      win.closed ||
+      !win.SvalPanel ||
+      !lazy.SvalTabs.hasTabStrip(win) ||
+      lazy.SvalWindowWorkspace.of(win).id !== workspaceId
+    ) {
+      continue;
+    }
+    const settings = lazy.SvalTabs.visibleTabs(win).filter(tab =>
+      lazy.SvalPreferences.isPreferencesURL(
+        tab.linkedBrowser.currentURI?.spec ?? ""
+      )
+    );
+    if (!settings.length) {
+      continue;
+    }
+    win.SvalPanel.observer?.keepOneTab(settings.map(nodeIdOf), {
+      blank: true,
+    });
+    for (const tab of settings) {
+      lazy.SvalTabs.removeTab(win, tab, { animate: false });
+    }
   }
 }
 
@@ -1449,12 +1486,14 @@ export class AgentWindowMarking {
     if (!this.#held()) {
       return;
     }
+    const workspaceId = this.#workspaceId();
     try {
-      giveBackWorkspace(this.#workspaceId());
+      giveBackWorkspace(workspaceId);
     } catch (err) {
       SvalLog.warn(`a give-back could not be kept: ${SvalLog.errorName(err)}`);
       return;
     }
+    closeSettings(workspaceId);
     this.#announce(`${this.#label} is controlling this Workspace.`, "agent");
     this.#focusCard();
   }

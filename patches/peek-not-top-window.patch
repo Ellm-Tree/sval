@@ -19,9 +19,9 @@ take it with allowPopups, or with only a Peek open they get null and
 throw, and the throw drops every quick action from the address bar.
 
 openPreferences opens Settings in the most recent browser window, a Peek
-among them, whose new tab opens another Peek, or an agent's
-window, whose overlay holds the user's input and whose tabs are the agent's.
-It asks SvalPeek.settingsWindow for the user's own window instead.
+among them, whose new tab opens another Peek, or an agent's window while
+the agent controls it, whose overlay holds the user's input. It asks
+SvalPeek.settingsWindow for a window the user controls instead.
 
 diff --git a/browser/modules/BrowserWindowTracker.sys.mjs b/browser/modules/BrowserWindowTracker.sys.mjs
 index d40299f846..f96814ef19 100644
@@ -103,7 +103,7 @@ index bdfabc3f75..be11cc9d57 100644
    }
  
 -  let win = Services.wm.getMostRecentWindow("navigator:browser");
-+  // Sval: the user's own window, never a Peek or an agent's.
++  // Sval: a window the user controls, never a Peek.
 +  let win = ChromeUtils.importESModule(
 +    "moz-src:///browser/components/sval/SvalPeek.sys.mjs"
 +  ).SvalPeek.settingsWindow();

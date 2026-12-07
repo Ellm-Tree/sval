@@ -789,3 +789,101 @@ add_task(async function settings_open_in_the_users_window() {
     "and stays on the agent's workspace"
   );
 });
+
+/**
+ * Settings asked for from the menu bar of an agent's window the user has
+ * taken control of, which opens there as a tab in the agent's workspace.
+ *
+ * @returns {Promise<object>} `layerSetup`'s, with `settings`, Settings' tab.
+ */
+async function settingsInTakenWindow() {
+  // Settings goes to a tab that already shows it (`switchToTabHavingURI`).
+  for (const tab of gBrowser.tabs) {
+    if (tab.linkedBrowser.currentURI.spec.startsWith("about:preferences")) {
+      BrowserTestUtils.startLoadingURIString(tab.linkedBrowser, "about:blank");
+      await within(
+        committed(tab.linkedBrowser, "about:blank"),
+        10_000,
+        "Settings left"
+      );
+    }
+  }
+  const setup = await layerSetup();
+  const { win, ws, browser } = setup;
+  await takeControlOf(win, browser);
+  const userTabs = gBrowser.tabs.length;
+  win.document.getElementById("menu_preferences").doCommand();
+  await within(
+    committed(() => win.gBrowser.selectedBrowser, "about:preferences"),
+    10_000,
+    "Settings in the agent's window"
+  );
+  const settings = win.gBrowser.selectedTab;
+  expectOpened(settings);
+  Assert.equal(
+    gBrowser.tabs.length,
+    userTabs,
+    "the user's window opens no tab"
+  );
+  Assert.equal(
+    SvalWindowWorkspace.of(win).id,
+    ws,
+    "the agent's window stays on the agent's workspace"
+  );
+  await TestUtils.waitForCondition(
+    () => taggedId(settings),
+    "Settings' tab filed in the workspace"
+  );
+  return { ...setup, settings };
+}
+
+/**
+ * Giving the workspace back closes Settings, and leaves the agent's own
+ * tabs.
+ */
+add_task(async function giving_back_closes_settings() {
+  const { win, browser, tabEl, call, tab, settings } =
+    await settingsInTakenWindow();
+  const id = taggedId(settings);
+  await showTab(win, tabEl);
+  await giveBackFrom(win, browser);
+  Assert.ok(!settings.isConnected, "Settings' tab is closed");
+  const { tabs } = await call("list_tabs");
+  Assert.deepEqual(
+    tabs.map(t => t.tab),
+    [tab],
+    "the agent has its own tab alone"
+  );
+  Assert.ok(!tabs.some(t => t.tab === id), "and no Settings");
+});
+
+/**
+ * Giving the workspace back from Settings, its window's last tab, leaves
+ * the agent's window open on a blank page.
+ */
+add_task(async function giving_back_from_settings_alone_keeps_the_window() {
+  const { win, settings } = await settingsInTakenWindow();
+  // The window opens on a blank tab of its own, besides the agent's.
+  for (const other of win.gBrowser.tabs.filter(t => t !== settings)) {
+    await within(
+      BrowserTestUtils.removeTab(other),
+      10_000,
+      "another tab closing"
+    );
+  }
+  Assert.deepEqual(win.gBrowser.tabs, [settings], "Settings is the last tab");
+  // `giveBackFrom` reads the browser after, and Settings' is gone.
+  await clickOn(
+    partsOf(settings.linkedBrowser).bar.querySelector(".sval-agent-give"),
+    "Give Workspace back"
+  );
+  Assert.ok(!settings.isConnected, "Settings' tab is closed");
+  Assert.ok(!win.closed, "the agent's window stays open");
+  Assert.equal(win.gBrowser.tabs.length, 1, "with one tab");
+  expectOpened(win.gBrowser.tabs[0]);
+  Assert.equal(
+    win.gBrowser.selectedBrowser.currentURI.spec,
+    "about:blank",
+    "on a blank page"
+  );
+});

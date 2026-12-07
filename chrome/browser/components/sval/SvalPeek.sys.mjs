@@ -71,6 +71,8 @@ ChromeUtils.defineESModuleGetters(lazy, {
   SvalWorkspaceJar:
     "moz-src:///browser/components/sval/SvalWorkspaceJar.sys.mjs",
   clickText: "moz-src:///browser/components/sval/SvalKeys.sys.mjs",
+  isWorkspaceHeld:
+    "moz-src:///browser/components/sval/SvalAgentControl.sys.mjs",
   displayDomain:
     "moz-src:///browser/components/sval/SvalAddressDisplay.sys.mjs",
   openSvalDialog: "moz-src:///browser/components/sval/SvalDialog.sys.mjs",
@@ -2038,23 +2040,25 @@ export const SvalPeek = {
 
   /**
    * The window `openPreferences` opens Settings in: the user's frontmost
-   * ordinary window that shows none of an agent's workspaces. An agent's
-   * window holds the user's input under its overlay (`SvalAgentMarking`), and
-   * a tab opened there joins the agent's workspace. With none open, Firefox
-   * opens Settings in a new window, which shows one of the user's own
-   * workspaces (`currentWorkspace`).
+   * ordinary window that shows one of their own workspaces, or an agent's
+   * they have taken control of. An agent's window in its control holds the
+   * user's input under its overlay (`SvalAgentMarking`). With none open,
+   * Firefox opens Settings in a new window, which shows one of the user's
+   * own workspaces (`currentWorkspace`).
+   *
+   * Giving the workspace back closes Settings there (`SvalAgentMarking`).
    *
    * @returns {Window|null}
    */
   settingsWindow() {
     return (
-      normalWindows().find(
-        win =>
-          lazy.model.agentLabelOf(
-            win.SvalPanel.nodes,
-            lazy.SvalWindowWorkspace.of(win).id
-          ) === null
-      ) ?? null
+      normalWindows().find(win => {
+        const id = lazy.SvalWindowWorkspace.of(win).id;
+        return (
+          lazy.model.agentLabelOf(win.SvalPanel.nodes, id) === null ||
+          lazy.isWorkspaceHeld(id)
+        );
+      }) ?? null
     );
   },
 

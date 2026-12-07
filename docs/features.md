@@ -690,6 +690,9 @@ do.
   whether the agent gets your sign-ins.
 - **Take control.** Pause an agent, use its tabs yourself, and hand them back.
   Until you pause the agent, your typing and clicks don't reach its tabs.
+  When you have control and choose Settings in the agent's window, Settings
+  opens as a tab in the agent's Workspace. Giving the Workspace back closes
+  Settings.
 - **Camera, microphone, screen, and location in agent tabs.** Sval always
   asks you before an agent's page uses your camera, microphone, screen, or
   location.
