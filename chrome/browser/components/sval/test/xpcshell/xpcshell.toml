@@ -102,6 +102,8 @@ requesttimeoutfactor = 2
 
 ["test_sval_ext_bookmarks.js"]
 
+["test_sval_extension_groups.js"]
+
 ["test_sval_extension_sites.js"]
 
 ["test_sval_extension_workspaces.js"]

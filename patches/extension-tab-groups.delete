@@ -1,0 +1,14 @@
+browser/components/extensions/parent/ext-tabGroups.js
+browser/components/extensions/test/browser/browser_ext_tabGroups.js
+browser/components/extensions/test/browser/browser_ext_tabGroups_collapsed.js
+browser/components/extensions/test/browser/browser_ext_tabGroups_move.js
+browser/components/extensions/test/browser/browser_ext_tabGroups_move_event_order.js
+browser/components/extensions/test/browser/browser_ext_tabGroups_move_onMoved.js
+browser/components/extensions/test/browser/browser_ext_tabGroups_private.js
+browser/components/extensions/test/browser/browser_ext_tabGroups_query.js
+browser/components/extensions/test/browser/browser_ext_tabs_groupId.js
+browser/components/extensions/test/browser/browser_ext_tabs_group_splitview.js
+browser/components/extensions/test/browser/browser_ext_tabs_group_ungroup.js
+browser/components/extensions/test/browser/browser_ext_tabs_group_windowId.js
+browser/components/extensions/test/browser/browser_ext_tabs_onUpdated_groupId.js
+toolkit/components/extensions/test/mochitest/test_ext_tabs_groupId.html

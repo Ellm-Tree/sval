@@ -600,6 +600,39 @@ export function colorName(color) {
 }
 
 /**
+ * The preset of `among` whose group block lies nearest group colour
+ * `color` in OKLab's hue and chroma plane. A gradient goes by the colour it
+ * starts from. Lightness is left out, since a group's `{h, c}` has none of
+ * its own.
+ *
+ * @param {string|object} color A filtered group colour.
+ * @param {string[]} among Preset names.
+ * @returns {string}
+ */
+export function nearestPreset(color, among) {
+  if (among.includes(color)) {
+    return color;
+  }
+  const plane = ({ h, c }) => [c * Math.cos(h * DEG), c * Math.sin(h * DEG)];
+  const blockOf = name => ({
+    h: PRESET_TABLE[name].h,
+    c: PRESET_TABLE[name].bc,
+  });
+  const [a, b] = plane(isPreset(color) ? blockOf(color) : color);
+  let nearest = among[0];
+  let least = Infinity;
+  for (const name of among) {
+    const [pa, pb] = plane(blockOf(name));
+    const distance = (a - pa) ** 2 + (b - pb) ** 2;
+    if (distance < least) {
+      least = distance;
+      nearest = name;
+    }
+  }
+  return nearest;
+}
+
+/**
  * Whether two stored colours are the same choice.
  *
  * @param {*} a
@@ -2358,6 +2391,7 @@ export const SvalColor = Object.freeze({
   transparencyOf,
   seeThroughMaterial,
   nearestIndex,
+  nearestPreset,
   oklch,
   ownBlock,
   ownSurface,

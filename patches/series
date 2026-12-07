@@ -435,6 +435,8 @@ search-icon-retry.patch
 mac-battery-on-ac-charging.patch
 extension-workspaces.patch
 extension-workspaces-js.patch
+extension-tab-groups.patch
+extension-tab-groups.delete
 extension-off-shows-off.patch
 mac-dmg-helper-name.patch
 remove-normandy.patch

@@ -227,11 +227,16 @@ class SvalMemorySettings {
   }
 
   setCollapsed(id, collapsed) {
+    if (collapsed === this.isCollapsed(id)) {
+      return;
+    }
     if (collapsed) {
       this.#expanded.delete(id);
     } else {
       this.#expanded.add(id);
     }
+    // `SvalLocalSettings`' COLLAPSE_TOPIC, which this module may not import.
+    Services.obs.notifyObservers(null, "sval-collapse-changed", id);
   }
 
   lastActive(id) {

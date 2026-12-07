@@ -610,6 +610,10 @@ do.
 - **An extension button's menu from the keyboard.** While an extension's
   button on the toolbar has focus, Shift+F10 or the Menu key opens the
   extension's menu.
+- **Extensions that group tabs.** An extension that organizes tabs into
+  groups can see and change the groups in your Workspace. A group the
+  extension makes appears in the Workspace, and the extension's changes to
+  your groups sync to your other devices like your own edits.
 - **An extension's sidebar from the extension's menu.** Choose View in
   Sidebar in an extension's menu to open the extension's sidebar, and
   choose View in Sidebar again to close the sidebar. Installing an

@@ -92,6 +92,32 @@ the menu is for.
 
 </Since>
 
+<Since v="0.1.0-rc.13">
+
+### Extensions that group tabs
+
+An extension that organizes tabs into groups can see and change the groups
+in your Workspace. The extension sees every group in the Workspace a window
+shows, including groups inside other groups. Each tab counts as part of the
+innermost group that holds the tab.
+
+- **A new group.** When an extension groups tabs, a new group without a
+  name holds the tabs in the first tab's place in your Workspace. When the
+  first tab is already in a group, the new group goes right after that
+  group. The Workspace panel shows the new group as "Untitled group".
+- **Changes to a group.** When an extension renames, recolors, or moves a
+  group, or moves a tab in or out of a group, the change syncs to your
+  other devices like your own edits. A group the extension folds stays
+  folded only on this device.
+- **Empty groups.** Sval deletes a group once an extension moves the last
+  tab out of the group and the group holds no other group.
+- **Colors.** An extension knows the nine colors Firefox offers. A black
+  group or one with a custom color shows to the extension as the closest
+  of those nine.
+- **Windows.** An extension can't move a tab or a group to another window.
+
+</Since>
+
 ### Notices in the extensions menu
 
 Notices show at the top of the menu. The extensions button shows a dot

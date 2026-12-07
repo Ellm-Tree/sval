@@ -1050,7 +1050,7 @@ Object.assign(SvalPanel, {
    * @returns {Promise<boolean>} whether the move happened.
    */
   async _applyMove(target, { flash = false, first = [], focus = null } = {}) {
-    const { splitShapeOps } = this._modules.SvalPanelModel;
+    const { moveOps } = this._modules.SvalPanelModel;
     const { isWithin } = this._modules.SvalTree;
     const targets = [target].flat();
     const { id } = targets[0];
@@ -1068,27 +1068,12 @@ Object.assign(SvalPanel, {
       each =>
         each.newParent !== (this._nodes[each.id]?.placement?.parent ?? null)
     );
-    const moves = targets.map(each => ({
-      kind: "moveNode",
-      id: each.id,
-      newParent: each.newParent,
-      before: each.before,
-      after: each.after,
-    }));
-    // A pane moved out of its split leaves the split in shape in the same
-    // write (split-view spec §5.2).
-    const after = reparented.length
-      ? splitShapeOps(
-          this._nodes,
-          reparented.map(each => each.id)
-        )
-      : [];
-    const ops = [...first, ...moves, ...after];
+    const ops = [...first, ...moveOps(this._nodes, targets)];
     try {
       await this._engine.mutate(
         ops.length > 1
           ? { kind: "batch", ops, now: this._modules.SvalClock.now() }
-          : { ...moves[0], now: this._modules.SvalClock.now() }
+          : { ...ops[0], now: this._modules.SvalClock.now() }
       );
     } catch (err) {
       // The move did not happen (the engine leaves the document byte-for-byte
@@ -1178,25 +1163,11 @@ Object.assign(SvalPanel, {
     try {
       await this._engine.mutate({
         kind: "batch",
-        ops: [
-          { kind: "addGroup", parent: plan.parent, name: made.name, id: group },
-          ...this._chosenAppearanceOps(group, made),
-          {
-            kind: "moveNode",
-            id: group,
-            newParent: plan.parent,
-            before: plan.before,
-            after: plan.after,
-          },
-          ...members.map((id, index) => ({
-            kind: "moveNode",
-            id,
-            newParent: group,
-            before: members[index - 1] ?? null,
-            after: null,
-          })),
-          ...this._modules.SvalPanelModel.splitShapeOps(this._nodes, members),
-        ],
+        ops: this._modules.SvalPanelModel.newGroupOps(this._nodes, plan, {
+          id: group,
+          name: made.name,
+          lookOps: this._chosenAppearanceOps(group, made),
+        }),
         now: this._modules.SvalClock.now(),
       });
     } catch (err) {

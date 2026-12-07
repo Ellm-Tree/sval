@@ -2555,6 +2555,74 @@ export function groupSelectionTarget(nodes, ids) {
 }
 
 /**
+ * The batch that makes group `id` where `plan` puts it, holding its members
+ * in their order: create it, give it its look, put it in its place, move
+ * each member in after the one before, and leave each split a member left
+ * in shape. One batch, so no device is sent a half-built group and a
+ * refusal leaves the tree as it was.
+ *
+ * @param {object} nodes The document's `nodes` map.
+ * @param {object} plan {@link mergeTarget}'s answer, or
+ *   {@link groupSelectionTarget}'s with its `members`.
+ * @param {object} group
+ * @param {string} group.id The new group's id.
+ * @param {string} group.name Its name.
+ * @param {object[]} [group.lookOps] The operations that give it its look.
+ * @returns {object[]}
+ */
+export function newGroupOps(nodes, plan, { id, name, lookOps = [] }) {
+  const members = plan.members ?? [plan.target, plan.id];
+  return [
+    { kind: "addGroup", parent: plan.parent, name, id },
+    ...lookOps,
+    {
+      kind: "moveNode",
+      id,
+      newParent: plan.parent,
+      before: plan.before,
+      after: plan.after,
+    },
+    ...members.map((member, index) => ({
+      kind: "moveNode",
+      id: member,
+      newParent: id,
+      before: members[index - 1] ?? null,
+      after: null,
+    })),
+    ...splitShapeOps(nodes, members),
+  ];
+}
+
+/**
+ * The batch that makes moves, applied in order, and leaves each split a
+ * pane moves out of in shape (split-view spec §5.2).
+ *
+ * @param {object} nodes The document's `nodes` map.
+ * @param {object[]} targets `{ id, newParent, before, after }` each.
+ * @returns {object[]}
+ */
+export function moveOps(nodes, targets) {
+  const reparented = targets.filter(
+    each => each.newParent !== (nodes[each.id]?.placement?.parent ?? null)
+  );
+  return [
+    ...targets.map(({ id, newParent, before, after }) => ({
+      kind: "moveNode",
+      id,
+      newParent,
+      before,
+      after,
+    })),
+    ...(reparented.length
+      ? splitShapeOps(
+          nodes,
+          reparented.map(each => each.id)
+        )
+      : []),
+  ];
+}
+
+/**
  * What a kind counts as when two rows make a group: a split as a tab.
  *
  * @param {string|undefined} kind A `NodeKind`.

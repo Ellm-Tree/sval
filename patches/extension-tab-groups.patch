@@ -1,0 +1,395 @@
+Sval: extensions' tab groups are Sval's groups
+
+Sval's groups live in the Workspace tree, and Sval shows no tab strip, so
+a group Firefox's tabbrowser holds is one the user never sees. The
+tabGroups API, tabs.group, tabs.ungroup, a tab's groupId and
+tabs.onUpdated's groupId go to SvalExtensionGroups, which reads and
+edits the tree's groups. Firefox's tabGroups implementation, its group id
+conversion and its tests of tabbrowser groups through the API go.
+
+diff --git a/browser/components/extensions/ext-browser.json b/browser/components/extensions/ext-browser.json
+index aff3841d57..bd33d3768c 100644
+--- a/browser/components/extensions/ext-browser.json
++++ b/browser/components/extensions/ext-browser.json
+@@ -154,7 +154,7 @@
+     "paths": [["sidebarAction"]]
+   },
+   "tabGroups": {
+-    "url": "chrome://browser/content/parent/ext-tabGroups.js",
++    "url": "chrome://browser/content/sval/ext-tabGroups.js",
+     "schema": "chrome://browser/content/schemas/tabGroups.json",
+     "scopes": ["addon_parent"],
+     "paths": [["tabGroups"]]
+diff --git a/browser/components/extensions/jar.mn b/browser/components/extensions/jar.mn
+index f4f14bee52..165fe593ec 100644
+--- a/browser/components/extensions/jar.mn
++++ b/browser/components/extensions/jar.mn
+@@ -24,7 +24,6 @@ browser.jar:
+     content/browser/parent/ext-search.js (parent/ext-search.js)
+     content/browser/parent/ext-sessions.js (parent/ext-sessions.js)
+     content/browser/parent/ext-sidebarAction.js (parent/ext-sidebarAction.js)
+-    content/browser/parent/ext-tabGroups.js (parent/ext-tabGroups.js)
+     content/browser/parent/ext-tabs.js (parent/ext-tabs.js)
+     content/browser/parent/ext-topSites.js (parent/ext-topSites.js)
+     content/browser/parent/ext-url-overrides.js (parent/ext-url-overrides.js)
+diff --git a/browser/components/extensions/parent/ext-browser.js b/browser/components/extensions/parent/ext-browser.js
+index c97c474008..55e3623897 100644
+--- a/browser/components/extensions/parent/ext-browser.js
++++ b/browser/components/extensions/parent/ext-browser.js
+@@ -12,6 +12,8 @@ ChromeUtils.defineESModuleGetters(this, {
+   AboutReaderParent: "resource:///actors/AboutReaderParent.sys.mjs",
+   BrowserWindowTracker: "resource:///modules/BrowserWindowTracker.sys.mjs",
+   PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
++  SvalExtensionGroups:
++    "moz-src:///browser/components/sval/SvalExtensionGroups.sys.mjs",
+ });
+ 
+ var { ExtensionError } = ExtensionUtils;
+@@ -144,49 +146,6 @@ global.replaceUrlInTab = (gBrowser, tab, uri) => {
+   return loaded;
+ };
+ 
+-// The tabs.Tab.groupId type in the public extension API is an integer,
+-// but tabbrowser's tab group ID are strings. This handles the conversion.
+-//
+-// tabbrowser.addTabGroup() generates the internal tab group ID as follows:
+-// internal group id = `${Date.now()}-${Math.round(Math.random() * 100)}`;
+-// After dropping the hyphen ("-"), the result can be coerced into a safe
+-// integer.
+-//
+-// As a safeguard, in case the format changes, we fall back to maintaining
+-// an internal mapping (that never gets cleaned up).
+-// This may change in https://bugzilla.mozilla.org/show_bug.cgi?id=1960104
+-const fallbackTabGroupIdMap = new Map();
+-let nextFallbackTabGroupId = 1;
+-global.getExtTabGroupIdForInternalTabGroupId = groupIdStr => {
+-  const parsedTabId = /^(\d{13})-(\d{1,3})$/.exec(groupIdStr);
+-  if (parsedTabId) {
+-    const groupId = parsedTabId[1] * 1000 + parseInt(parsedTabId[2], 10);
+-    if (Number.isSafeInteger(groupId)) {
+-      return groupId;
+-    }
+-  }
+-  // Fall back.
+-  let fallbackGroupId = fallbackTabGroupIdMap.get(groupIdStr);
+-  if (!fallbackGroupId) {
+-    fallbackGroupId = nextFallbackTabGroupId++;
+-    fallbackTabGroupIdMap.set(groupIdStr, fallbackGroupId);
+-  }
+-  return fallbackGroupId;
+-};
+-global.getInternalTabGroupIdForExtTabGroupId = groupId => {
+-  if (Number.isSafeInteger(groupId) && groupId >= 1e15) {
+-    // 16 digits - this inverts getExtTabGroupIdForInternalTabGroupId.
+-    const groupIdStr = `${Math.floor(groupId / 1000)}-${groupId % 1000}`;
+-    return groupIdStr;
+-  }
+-  for (let [groupIdStr, fallbackGroupId] of fallbackTabGroupIdMap) {
+-    if (fallbackGroupId === groupId) {
+-      return groupIdStr;
+-    }
+-  }
+-  return null;
+-};
+-
+ /**
+  * Manages tab-specific and window-specific context data, and dispatches
+  * tab select events across all windows.
+@@ -916,8 +875,8 @@ class Tab extends TabBase {
+   }
+ 
+   get groupId() {
+-    const { group } = this.nativeTab;
+-    return group ? getExtTabGroupIdForInternalTabGroupId(group.id) : -1;
++    // Sval: the innermost of the tree's groups that holds the tab.
++    return SvalExtensionGroups.groupIdOfTab(this.nativeTab);
+   }
+ 
+   get splitViewId() {
+diff --git a/browser/components/extensions/parent/ext-tabs.js b/browser/components/extensions/parent/ext-tabs.js
+index f342748d4b..63edb9e583 100644
+--- a/browser/components/extensions/parent/ext-tabs.js
++++ b/browser/components/extensions/parent/ext-tabs.js
+@@ -13,6 +13,8 @@ ChromeUtils.defineESModuleGetters(this, {
+     "resource:///modules/ExtensionControlledPopup.sys.mjs",
+   PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
+   SessionStore: "resource:///modules/sessionstore/SessionStore.sys.mjs",
++  SvalExtensionGroups:
++    "moz-src:///browser/components/sval/SvalExtensionGroups.sys.mjs",
+ });
+ 
+ ChromeUtils.defineLazyGetter(this, "strBundle", function () {
+@@ -337,12 +339,7 @@ this.tabs = class extends ExtensionAPIPersistent {
+       };
+ 
+       let listener = event => {
+-        // tab grouping events are fired on the group,
+-        // not the tab itself.
+         let updatedTab = event.originalTarget;
+-        if (event.type == "TabGrouped" || event.type == "TabUngrouped") {
+-          updatedTab = event.detail;
+-        }
+ 
+         // Ignore any events prior to TabOpen
+         // and events that are triggered while tabs are swapped between windows.
+@@ -408,14 +405,7 @@ this.tabs = class extends ExtensionAPIPersistent {
+           needed.push("discarded");
+         } else if (event.type == "TabBrowserDiscarded") {
+           needed.push("discarded");
+-        } else if (event.type === "TabGrouped") {
+-          needed.push("groupId");
+-        } else if (event.type === "TabUngrouped") {
+-          if (updatedTab.group) {
+-            // If there is still a group, that means that the group changed,
+-            // so TabGrouped will also fire. Ignore to avoid duplicate events.
+-            return;
+-          }
++        } else if (event.type === SvalExtensionGroups.TAB_GROUP_CHANGED) {
+           needed.push("groupId");
+         } else if (event.type == "TabMove") {
+           const { previousTabState, currentTabState } = event.detail;
+@@ -498,8 +488,9 @@ this.tabs = class extends ExtensionAPIPersistent {
+         listeners.set("TabBrowserDiscarded", listener);
+       }
+       if (filter.properties.has("groupId")) {
+-        listeners.set("TabGrouped", listener);
+-        listeners.set("TabUngrouped", listener);
++        // Sval: a tab's group is the tree's (SvalExtensionGroups).
++        SvalExtensionGroups.start();
++        listeners.set(SvalExtensionGroups.TAB_GROUP_CHANGED, listener);
+       }
+       if (filter.properties.has("splitViewId")) {
+         listeners.set("TabMove", listener);
+@@ -575,10 +566,6 @@ this.tabs = class extends ExtensionAPIPersistent {
+       });
+     }
+ 
+-    function getNativeTabsOrSplitViews(nativeTabs) {
+-      return Array.from(new Set(nativeTabs.map(t => t.splitview ?? t)));
+-    }
+-
+     function updateNativeTabAfterAdopt(nativeTabs, oldTab, newTab) {
+       for (let i = 0; i < nativeTabs.length; ++i) {
+         if (nativeTabs[i] === oldTab) {
+@@ -1714,124 +1701,21 @@ this.tabs = class extends ExtensionAPIPersistent {
+         },
+ 
+         group(options) {
+-          let nativeTabs = getNativeTabsFromIDArray(options.tabIds);
+-          let window = windowTracker.getWindow(
+-            options.createProperties?.windowId ?? Window.WINDOW_ID_CURRENT,
+-            context
+-          );
+-          const windowIsPrivate = PrivateBrowsingUtils.isWindowPrivate(window);
+-          for (const nativeTab of nativeTabs) {
+-            if (
+-              PrivateBrowsingUtils.isWindowPrivate(nativeTab.documentGlobal) !==
+-              windowIsPrivate
+-            ) {
+-              if (windowIsPrivate) {
+-                throw new ExtensionError(
+-                  "Cannot move non-private tabs to private window"
+-                );
+-              }
+-              throw new ExtensionError(
+-                "Cannot move private tabs to non-private window"
+-              );
+-            }
+-          }
+-          function unpinTabsBeforeGrouping() {
+-            for (const nativeTab of nativeTabs) {
+-              nativeTab.documentGlobal.gBrowser.unpinTab(nativeTab);
+-            }
+-          }
+-          let group;
+-          if (options.groupId == null) {
+-            // By default, tabs are appended after all other tabs in the
+-            // window. But if we are grouping tabs within a window, ideally the
+-            // tabs should just be grouped without moving positions.
+-            // TODO bug 1939214: when addTabGroup inserts tabs at the front as
+-            // needed (instead of always appending), simplify this logic.
+-            const tabInWin = nativeTabs.find(t => t.documentGlobal === window);
+-            let insertBefore = tabInWin;
+-            if (tabInWin?.group) {
+-              // When any of the tabs in a split view are grouped, the whole
+-              // split view is grouped, so check the split view's first tab.
+-              const maybeFirstTab = tabInWin.splitview?.tabs[0] || tabInWin;
+-              if (tabInWin.group.tabs[0] === maybeFirstTab) {
+-                // When tabInWin is at the front of a tab group, insert before
+-                // the tab group (instead of after it).
+-                insertBefore = tabInWin.group;
+-              } else {
+-                insertBefore = insertBefore.group.nextElementSibling;
+-              }
+-            }
+-            unpinTabsBeforeGrouping();
+-            group = window.gBrowser.addTabGroup(
+-              getNativeTabsOrSplitViews(nativeTabs),
+-              { insertBefore: insertBefore?.splitview ?? insertBefore }
+-            );
+-            // Note: group is never null, because the only condition for which
+-            // it could be null is when all tabs are pinned, and we are already
+-            // explicitly unpinning them before moving.
+-          } else {
+-            group = window.gBrowser.getTabGroupById(
+-              getInternalTabGroupIdForExtTabGroupId(options.groupId)
+-            );
+-            if (!group) {
+-              throw new ExtensionError(`No group with id: ${options.groupId}`);
+-            }
+-            unpinTabsBeforeGrouping();
+-            // When moving tabs within the same window, try to maintain their
+-            // relative positions.
+-            const tabsBefore = [];
+-            const tabsAfter = [];
+-            const firstTabInGroup = group.tabs[0];
+-            for (const nativeTab of nativeTabs) {
+-              if (
+-                nativeTab.documentGlobal === window &&
+-                nativeTab._tPos < firstTabInGroup._tPos
+-              ) {
+-                tabsBefore.push(nativeTab);
+-              } else {
+-                tabsAfter.push(nativeTab);
+-              }
+-            }
+-            if (tabsBefore.length) {
+-              window.gBrowser.moveTabsBefore(
+-                getNativeTabsOrSplitViews(tabsBefore),
+-                firstTabInGroup.splitview ?? firstTabInGroup
+-              );
+-            }
+-            if (tabsAfter.length) {
+-              group.addTabs(getNativeTabsOrSplitViews(tabsAfter));
+-            }
+-          }
+-          return getExtTabGroupIdForInternalTabGroupId(group.id);
++          // Sval: a group is one of the Workspace tree's, made where the
++          // tabs are (SvalExtensionGroups).
++          let windowId = options.createProperties?.windowId;
++          return SvalExtensionGroups.group({
++            tabs: getNativeTabsFromIDArray(options.tabIds),
++            window:
++              windowId == null
++                ? null
++                : windowTracker.getWindow(windowId, context),
++            groupId: options.groupId,
++          });
+         },
+ 
+         ungroup(tabIds) {
+-          const nativeTabs = getNativeTabsFromIDArray(tabIds);
+-          // Ungroup tabs while trying to preserve the relative order of tabs
+-          // within the tab strip as much as possible. This is not always
+-          // possible, e.g. when a tab group is only partially ungrouped.
+-          const ungroupOrder = new DefaultMap(() => []);
+-          for (const nativeTab of nativeTabs) {
+-            if (nativeTab.group) {
+-              ungroupOrder.get(nativeTab.group).push(nativeTab);
+-            }
+-          }
+-          for (let [group, tabs] of ungroupOrder) {
+-            // Preserve original order of ungrouped tabs.
+-            tabs.sort((a, b) => a._tPos - b._tPos);
+-            tabs = getNativeTabsOrSplitViews(tabs);
+-            let firstTab = tabs[0];
+-            if (group.documentGlobal.gBrowser.isSplitViewWrapper(firstTab)) {
+-              firstTab = firstTab.tabs[0];
+-            }
+-            if (firstTab === group.tabs[0]) {
+-              // The tab is the front of the tab group, so insert before
+-              // current tab group to preserve order.
+-              group.documentGlobal.gBrowser.moveTabsBefore(tabs, group);
+-            } else {
+-              group.documentGlobal.gBrowser.moveTabsAfter(tabs, group);
+-            }
+-          }
++          return SvalExtensionGroups.ungroup(getNativeTabsFromIDArray(tabIds));
+         },
+       },
+     };
+diff --git a/browser/components/extensions/test/browser/browser-tabstrip.toml b/browser/components/extensions/test/browser/browser-tabstrip.toml
+index c35b70ab49..c02b3fd76a 100644
+--- a/browser/components/extensions/test/browser/browser-tabstrip.toml
++++ b/browser/components/extensions/test/browser/browser-tabstrip.toml
+@@ -12,28 +12,6 @@ support-files = [
+   "head.js",
+ ]
+ 
+-["browser_ext_tabGroups.js"]
+-
+-["browser_ext_tabGroups_collapsed.js"]
+-
+-["browser_ext_tabGroups_move.js"]
+-
+-["browser_ext_tabGroups_move_event_order.js"]
+-
+-["browser_ext_tabGroups_move_onMoved.js"]
+-
+-["browser_ext_tabGroups_private.js"]
+-
+-["browser_ext_tabGroups_query.js"]
+-
+-["browser_ext_tabs_groupId.js"]
+-
+-["browser_ext_tabs_group_splitview.js"]
+-
+-["browser_ext_tabs_group_ungroup.js"]
+-
+-["browser_ext_tabs_group_windowId.js"]
+-
+ ["browser_ext_tabs_move_array.js"]
+ https_first_disabled = true
+ 
+@@ -59,6 +37,4 @@ skip-if = [
+ 
+ ["browser_ext_tabs_move_window_pinned.js"]
+ 
+-["browser_ext_tabs_onUpdated_groupId.js"]
+-
+ ["browser_ext_tabs_splitViewId.js"]
+diff --git a/browser/components/extensions/test/browser/browser_ext_sessions_window_tab_value.js b/browser/components/extensions/test/browser/browser_ext_sessions_window_tab_value.js
+index c2034bf7b4..334b1e4a3e 100644
+--- a/browser/components/extensions/test/browser/browser_ext_sessions_window_tab_value.js
++++ b/browser/components/extensions/test/browser/browser_ext_sessions_window_tab_value.js
+@@ -233,7 +233,7 @@ add_task(async function test_sessions_tab_value_persists_across_adoption() {
+ 
+     await browser.sessions.setTabValue(tab.id, "my key", "tab value");
+ 
+-    await browser.windows.create({ tabId: tab.id });
++    const win = await browser.windows.create({ tabId: tab.id });
+ 
+     browser.test.assertEq(
+       await browser.sessions.getTabValue(tab.id, "my key"),
+@@ -241,18 +241,6 @@ add_task(async function test_sessions_tab_value_persists_across_adoption() {
+       "setTabValue sticks to tab when tab is adopted in new window"
+     );
+ 
+-    const win = await browser.windows.create({});
+-    await browser.tabs.group({
+-      createProperties: { windowId: win.id },
+-      tabIds: [tab.id],
+-    });
+-
+-    browser.test.assertEq(
+-      await browser.sessions.getTabValue(tab.id, "my key"),
+-      "tab value",
+-      "setTabValue sticks to tab when tab is adopted in group in other window"
+-    );
+-
+     await browser.windows.remove(win.id);
+     browser.test.sendMessage("testComplete");
+   }
+diff --git a/toolkit/components/extensions/test/mochitest/mochitest-common.toml b/toolkit/components/extensions/test/mochitest/mochitest-common.toml
+index 6ab22aa560..129060bd69 100644
+--- a/toolkit/components/extensions/test/mochitest/mochitest-common.toml
++++ b/toolkit/components/extensions/test/mochitest/mochitest-common.toml
+@@ -512,8 +512,6 @@ skip-if = [
+   "http3",
+ ]
+ 
+-["test_ext_tabs_groupId.html"]
+-
+ ["test_ext_tabs_permissions.html"]
+ skip-if = [
+   "http2",

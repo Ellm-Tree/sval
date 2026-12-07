@@ -17,6 +17,13 @@ import {
   readJSONOrSetAside,
 } from "moz-src:///browser/components/sval/SvalJSONFile.sys.mjs";
 
+/**
+ * Notified with a node id as a store records it collapsed or expanded where
+ * it was not, for readers that report a group's fold: the extensions'
+ * `tabGroups` API (`SvalExtensionGroups`).
+ */
+export const COLLAPSE_TOPIC = "sval-collapse-changed";
+
 const VALID_PLACEMENTS = new Set(["left", "right"]);
 const DEFAULT_PLACEMENT = "left";
 
@@ -492,11 +499,15 @@ class SvalLocalSettingsStore {
    * @param {boolean} collapsed
    */
   setCollapsed(id, collapsed) {
+    if (collapsed === this.isCollapsed(id)) {
+      return;
+    }
     if (collapsed) {
       this._expanded.delete(id);
     } else {
       this._expanded.add(id);
     }
+    Services.obs.notifyObservers(null, COLLAPSE_TOPIC, id);
   }
 
   /**

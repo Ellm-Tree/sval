@@ -5494,16 +5494,6 @@ export const SvalTabs = {
 
   /**
    * @param {Window} window A browser window.
-   * @param {string} id A tab group's id.
-   * @returns {?Element} the window's tab group with that id
-   *   (`gBrowser.getTabGroupById`).
-   */
-  tabGroupById(window, id) {
-    return window.gBrowser.getTabGroupById(id);
-  },
-
-  /**
-   * @param {Window} window A browser window.
    * @returns {nsIURI} the selected browser's address (`gBrowser.currentURI`).
    */
   currentURI(window) {
