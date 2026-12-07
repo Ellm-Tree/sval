@@ -531,6 +531,37 @@ async function activationsOnX() {
 }
 
 /**
+ * Runs `wait` with Gecko's widget and focus logs on, on Linux while `win` is
+ * not the active window. Gecko asks the window manager for the activation
+ * (`nsWindow::SetFocus`), and these logs say whether it asked, with which
+ * time, and whether a focus-in came back, which the X readings of
+ * `activationsOnX` cannot show.
+ *
+ * @param {Window} win
+ * @param {Function} wait
+ * @returns {Promise<*>} what `wait` resolves to.
+ */
+async function withFocusLogsOnX(win, wait) {
+  if (
+    AppConstants.platform !== "linux" ||
+    Services.focus.activeWindow === win
+  ) {
+    return wait();
+  }
+  const prefs = ["logging.Widget", "logging.Focus"];
+  for (const pref of prefs) {
+    Services.prefs.setStringPref(pref, "debug");
+  }
+  try {
+    return await wait();
+  } finally {
+    for (const pref of prefs) {
+      Services.prefs.clearUserPref(pref);
+    }
+  }
+}
+
+/**
  * Opens `win`'s switcher, as a click on it does.
  *
  * @param {Window} win
@@ -538,9 +569,11 @@ async function activationsOnX() {
  */
 async function openSwitcherIn(win) {
   // A popup opens only in the focused window on Windows.
-  await explained(
-    within(SimpleTest.promiseFocus(win), 10_000, "the window's focus"),
-    activationsOnX
+  await withFocusLogsOnX(win, () =>
+    explained(
+      within(SimpleTest.promiseFocus(win), 10_000, "the window's focus"),
+      activationsOnX
+    )
   );
   const menu = win.SvalPanel._els.switcherMenu;
   const shown = BrowserTestUtils.waitForPopupEvent(menu, "shown");

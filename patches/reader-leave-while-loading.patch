@@ -1,0 +1,24 @@
+Sval: Leave Reader View on a click made while its page loads
+
+The reader button shows as pressed once the about:reader load commits,
+before the reader page has a document element. A click then made
+AboutReaderChild read the error flag from a missing element and throw,
+so the click did nothing and Reader View stayed. The flag is read only
+when the element exists; a page still loading is treated as the
+article it was entered from.
+
+diff --git a/browser/actors/AboutReaderChild.sys.mjs b/browser/actors/AboutReaderChild.sys.mjs
+index 3d70b963f3..fe323fc724 100644
+--- a/browser/actors/AboutReaderChild.sys.mjs
++++ b/browser/actors/AboutReaderChild.sys.mjs
+@@ -83,7 +83,9 @@ export class AboutReaderChild extends JSWindowActorChild {
+   }
+ 
+   get isReaderableAboutReader() {
+-    return this.isAboutReader && !this.document.documentElement.dataset.isError;
++    return (
++      this.isAboutReader && !this.document.documentElement?.dataset.isError
++    );
+   }
+ 
+   handleEvent(aEvent) {

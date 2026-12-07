@@ -16,6 +16,17 @@
 const SvalTree = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalTree.sys.mjs"
 );
+const { ExtensionParent } = ChromeUtils.importESModule(
+  "resource://gre/modules/ExtensionParent.sys.mjs"
+);
+
+/**
+ * @param {object} tab
+ * @returns {number} The id an extension knows `tab` by.
+ */
+function extensionIdOf(tab) {
+  return ExtensionParent.apiManager.global.tabTracker.getId(tab);
+}
 
 add_setup(async function () {
   await within(SvalPanel.started, 10_000, "the panel's startup");
@@ -71,11 +82,6 @@ async function loadExtension() {
               check();
             });
             browser.test.sendMessage("result", { value });
-            return;
-          }
-          if (path === "idOf") {
-            const [tab] = await browser.tabs.query({ url: args[0] });
-            browser.test.sendMessage("result", { value: tab?.id ?? null });
             return;
           }
           const [space, name] = path.split(".");
@@ -160,7 +166,7 @@ async function openTab(extension, name) {
   return {
     tab,
     node: SvalPanel.observer.nodeIdFor(tab),
-    id: await call(extension, "idOf", url),
+    id: extensionIdOf(tab),
   };
 }
 
@@ -605,8 +611,8 @@ add_task(async function only_the_shown_workspaces_groups_are_seen() {
   const kept = win.gBrowser.tabs.find(
     tab => win.SvalPanel.observer.nodeIdFor(tab) !== null
   );
-  const tabId = await call(extension, "idOf", `${PAGE2}?kept`);
   Assert.ok(kept, "the Workspace's tab is open in its window");
+  const tabId = extensionIdOf(kept);
   Assert.equal(
     (await call(extension, "tabs.get", tabId)).groupId,
     shown.id,

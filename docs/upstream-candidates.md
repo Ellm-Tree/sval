@@ -91,6 +91,26 @@ Each entry gives:
 - **Upstream**: file a bug in Core :: Layout: Scrolling and Overflow with
   the patch and the test as a mochitest. Not submitted.
 
+### A click on the reader button while Reader View loads is lost
+
+- **Patch**: `patches/reader-leave-while-loading.patch`
+- **Mozilla bug**: none filed.
+- **Defect**: `AboutReaderParent.onLocationChange` marks the reader button
+  pressed as soon as the about:reader load commits. A click before the
+  reader page has a document element reaches
+  `AboutReaderChild.closeReaderMode`, whose `isReaderableAboutReader`
+  reads `this.document.documentElement.dataset` and throws, so
+  `Reader:LeaveReaderMode` is never sent and the page stays in Reader
+  View.
+- **Evidence**: `browser_sval_reader_button.js` clicked the pressed
+  button straight after the commit on a Linux CI run, logged
+  `TypeError: can't access property "dataset",
+  this.document.documentElement is null` from `AboutReaderChild`, and timed
+  out waiting for the article. It is a race, so the test fails only when
+  the click wins it.
+- **Upstream**: a one-line change in `AboutReaderChild.sys.mjs`. Not
+  submitted.
+
 ### A reused objdir keeps the files of a removed install target
 
 - **Patch**: `patches/faster-make-purge-removed-targets.patch`, with the
