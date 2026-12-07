@@ -848,6 +848,9 @@ add_task(async function giving_back_closes_settings() {
   await showTab(win, tabEl);
   await giveBackFrom(win, browser);
   Assert.ok(!settings.isConnected, "Settings' tab is closed");
+  // The observer deletes the closed tab's node on `TabClose`, in a write
+  // that lands after the click returns, and `list_tabs` reads the tree.
+  await within(win.SvalPanel.observer.settled(), 10_000, "the close filed");
   const { tabs } = await call("list_tabs");
   Assert.deepEqual(
     tabs.map(t => t.tab),
