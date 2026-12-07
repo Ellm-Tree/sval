@@ -53,6 +53,7 @@ export const ICONS = Object.freeze({
   "site-settings": "header-icons/sliders-horizontal.svg",
   colorshift: "icons/palette.svg",
   snip: "icons/scissors.svg",
+  "select-region": "icons/scan.svg",
   "remove-element": "icons/eraser.svg",
   "hide-element": "icons/eye-off.svg",
   private: "header-icons/private.svg",

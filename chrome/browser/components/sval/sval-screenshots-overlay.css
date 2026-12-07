@@ -12,6 +12,8 @@
  */
 /* stylelint-disable stylelint-plugin-mozilla/use-design-tokens */
 
+@import url("chrome://browser/content/sval/sval-icons.css");
+
 #screenshots-component {
   --sval-shot-surface: #0a1140;
   --sval-shot-border: rgba(166, 232, 255, 0.34);
@@ -24,6 +26,42 @@
   --sval-shot-focus: #5cf2ff;
 
   font-family: system-ui, sans-serif;
+}
+
+/* Lucide's icon, drawn as a mask on a pseudo-element so the mask leaves
+   the button's focus ring alone: no context paint reaches a page's
+   anonymous content. */
+#face-container {
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+
+  &::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background-color: #ffffff;
+    mask-image: var(--sval-icon-select-region);
+    mask-size: 100% 100%;
+    mask-repeat: no-repeat;
+
+    @media (forced-colors) {
+      background-color: CanvasText;
+    }
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--sval-shot-focus);
+    outline-offset: 4px;
+  }
+}
+
+/* `overlay.css` fixes the instructions at 400px, wider than a narrow
+   window, where the preview container clips them. */
+.preview-instructions {
+  box-sizing: border-box;
+  width: auto;
+  max-width: min(400px, 100%);
 }
 
 @media not (forced-colors) {

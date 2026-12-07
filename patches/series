@@ -340,6 +340,7 @@ wheel-event-gesture-flags.patch
 screenshots-overlay-sval-sheet.patch
 screenshots-keyboard-focus.patch
 screenshots-clear-focus-query.patch
+screenshots-select-region-icon.patch
 file-quit-separator.patch
 update-other-instance-recheck.patch
 update-elevation-wording.patch

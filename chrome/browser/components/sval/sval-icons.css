@@ -37,6 +37,7 @@
   --sval-icon-site-settings: url("chrome://browser/content/sval/header-icons/sliders-horizontal.svg");
   --sval-icon-colorshift: url("chrome://browser/content/sval/icons/palette.svg");
   --sval-icon-snip: url("chrome://browser/content/sval/icons/scissors.svg");
+  --sval-icon-select-region: url("chrome://browser/content/sval/icons/scan.svg");
   --sval-icon-remove-element: url("chrome://browser/content/sval/icons/eraser.svg");
   --sval-icon-hide-element: url("chrome://browser/content/sval/icons/eye-off.svg");
   --sval-icon-private: url("chrome://browser/content/sval/header-icons/private.svg");
