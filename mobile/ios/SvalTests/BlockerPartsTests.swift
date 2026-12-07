@@ -132,7 +132,7 @@ final class BlockerPartsRulesTests: XCTestCase {
         guard let folder = ProcessInfo.processInfo.environment["SVAL_LISTS"] else {
             throw XCTSkip("TEST_RUNNER_SVAL_LISTS names no folder")
         }
-        let texts = try ContentBlocker.balanced.keys.sorted().map { id in
+        let texts = try BlockingCatalog.balanced.sorted().map { id in
             (id: id, text: try String(contentsOf: URL(fileURLWithPath: folder).appending(path: "\(id).txt"),
                                       encoding: .utf8))
         }
@@ -275,7 +275,7 @@ final class BlockerPartsTests: XCTestCase {
         publisher.answer = .unchanged
         blocker.update(inputs)
         await blocker.settled()
-        XCTAssertEqual(publisher.requests.map(\.url.absoluteString), [ContentBlocker.balanced[urlhaus]])
+        XCTAssertEqual(publisher.requests.map(\.url.absoluteString), [BlockingCatalog.addresses[urlhaus]])
         XCTAssertEqual(publisher.requests.first?.validators,
                        ContentBlocker.Validators(etag: "\"a\"", lastModified: "Mon, 23 Nov 2026 00:11:17 GMT"))
         XCTAssertEqual(try written(), compiled, "an unchanged answer compiled a list")

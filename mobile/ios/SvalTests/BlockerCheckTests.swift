@@ -43,10 +43,11 @@ final class BlockerCheckTests: XCTestCase {
             return ScriptRule(name: String(key.dropFirst(JavaScriptRules.siteBranch.count)), allowed: rule == "allow")
         }
         let level = settings[ContentBlocker.levelKey] as? String ?? "balanced"
+        let addresses = { (ids: [String]) in Dictionary(uniqueKeysWithValues: ids.map { ($0, BlockingCatalog.addresses[$0]!) }) }
         let lists: [String: String] = switch level {
         case "off": [:]
-        case "strict": ContentBlocker.balanced.merging(ContentBlocker.strictExtra) { a, _ in a }
-        default: ContentBlocker.balanced
+        case "strict": addresses(BlockingCatalog.strict)
+        default: addresses(BlockingCatalog.balanced)
         }
         let pageRules = (settings[ContentBlocker.pageRulesKey] as? Bool ?? true)
             && !LaunchOption.given("-svalNoPageRules")
@@ -80,7 +81,6 @@ final class BlockerCheckTests: XCTestCase {
         [:],
         [ContentBlocker.levelKey: "off"],
         [ContentBlocker.levelKey: "strict"],
-        [ContentBlocker.levelKey: "custom"],
         [ContentBlocker.pageRulesKey: false],
         [
             MyFilters.branch + "a": #"{"line":"||ads.example^","order":"1"}"#,
@@ -118,7 +118,7 @@ final class BlockerCheckTests: XCTestCase {
     /// fresh and one stale, and every list fresh.
     func testTheInputsDecideAsTheSettingsDid() throws {
         let directory = try temporaryDirectory(self)
-        let all = ContentBlocker.balanced.merging(ContentBlocker.strictExtra) { a, _ in a }.keys.sorted()
+        let all = BlockingCatalog.strict.sorted()
         var states: [() throws -> Void] = [{}]
         states.append { try self.write(all[0], in: directory, age: 60) }
         states.append { try self.write(all[1], in: directory, age: ContentBlocker.defaultListLifetime + 60) }

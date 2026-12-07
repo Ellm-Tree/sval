@@ -40,6 +40,9 @@ struct SettingsView: View {
                 Section {
                     BlockingLevelPicker()
                         .padding(.vertical, 4)
+                    NavigationLink("Custom Lists") {
+                        CustomListsView(onDone: onDone ?? { dismiss() })
+                    }
                 } header: {
                     caption("Ad and Tracker Blocking")
                 } footer: {
@@ -286,17 +289,17 @@ private struct FolderDetail: View {
     }
 }
 
-/// Every site's blocking level, Off, Balanced or Strict, which syncs. While
-/// a new level's rules compile, the note says so; open pages reload once
-/// they're ready.
+/// Every site's blocking level, Off, Balanced, Strict or Custom, which
+/// syncs. Custom's lists are picked on the desktop. While a new level's
+/// rules compile, the note says so; open pages reload once they're ready.
 struct BlockingLevelPicker: View {
     @Environment(AppModel.self) private var model
     @Environment(\.appearance) private var scheme
     @Environment(\.sheetTint) private var sheetTint
+    /// The curated level a confirmation asks to leave Custom for.
+    @State private var leaving: String?
 
-    private var level: String {
-        model.settings[ContentBlocker.levelKey] as? String ?? "balanced"
-    }
+    private var level: String { BlockingLevel.level(settings: model.settings) }
 
     var body: some View {
         let theme = Theme(scheme, tint: sheetTint)
@@ -304,17 +307,26 @@ struct BlockingLevelPicker: View {
             Picker("Ad and Tracker Blocking", selection: Binding(
                 get: { level },
                 set: { picked in
-                    Task {
-                        model.browser.reloadWhenRulesChange = true
-                        await model.setSetting(ContentBlocker.levelKey, to: picked)
+                    if level == "custom", picked != "custom" {
+                        leaving = picked
+                    } else {
+                        choose(picked)
                     }
                 })) {
                 Text("Off").tag("off")
                 Text("Balanced").tag("balanced")
                 Text("Strict").tag("strict")
+                Text("Custom").tag("custom")
             }
             .pickerStyle(.segmented)
             .labelsHidden()
+            .confirmationDialog(leaving.map { "Switch to \(Self.label($0))?" } ?? "",
+                                isPresented: Binding(get: { leaving != nil }, set: { if !$0 { leaving = nil } }),
+                                titleVisibility: .visible, presenting: leaving) { picked in
+                Button("Choose \(Self.label(picked))") { choose(picked) }
+            } message: { picked in
+                Text("Choosing \(Self.label(picked)) clears Custom's lists on all your devices.")
+            }
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 if model.browser.blocker.applying {
                     ProgressView().controlSize(.mini)
@@ -326,16 +338,35 @@ struct BlockingLevelPicker: View {
         }
     }
 
+    /// Writes `picked` and what it changes with it in one write: a curated
+    /// level clears Custom's set, and Custom starts from the level's lists,
+    /// as on the desktop.
+    private func choose(_ picked: String) {
+        let changes = picked == "custom"
+            ? BlockingLevel.customize(settings: model.settings)
+            : BlockingLevel.choose(picked, settings: model.settings)
+        guard !changes.isEmpty else { return }
+        Task {
+            model.browser.reloadWhenRulesChange = true
+            await model.setSettings(changes)
+        }
+    }
+
+    /// A level's name, as its segment shows it.
+    private static func label(_ level: String) -> String {
+        ["off": "Off", "balanced": "Balanced", "strict": "Strict", "custom": "Custom"][level] ?? level
+    }
+
     /// The desktop's description of each level (`settings-blocking.js`).
     private var note: String {
-        let name = ["off": "Off", "balanced": "Balanced", "strict": "Strict"][level] ?? "Balanced"
+        let name = Self.label(BlockingLevel.curated.contains(level) || level == "custom" ? level : "balanced")
         if model.browser.blocker.applying {
             return "Applying \(name) takes a moment, and goes on if you close this. Open pages reload when \(name) is ready."
         }
         return switch level {
         case "off": "Nothing is blocked."
         case "strict": "Adds lists that block more, including trackers in links, social widgets, and scam sites. Some sites may break."
-        case "custom": "Your computer is set to Custom, with lists this \(UIDevice.current.model) doesn't have. This \(UIDevice.current.model) uses Balanced."
+        case "custom": "Uses the lists you pick in Custom Lists."
         default: "Blocks ads and trackers with lists that rarely break sites."
         }
     }

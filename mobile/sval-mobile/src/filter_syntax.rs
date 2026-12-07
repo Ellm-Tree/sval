@@ -167,6 +167,34 @@ pub fn resolve_directives(text: &str) -> Cow<'_, str> {
     Cow::Owned(kept)
 }
 
+/// The paths of `list`'s `!#include` lines in the blocks that apply on the
+/// iPhone, in order, each once. adblock-rust reads an include as a
+/// comment, so the app fetches these and puts each in its line's place, as
+/// uBlock Origin does. A path with a scheme, or one that climbs with `..`,
+/// is left out: uBlock Origin follows only an include beside its list.
+#[uniffi::export]
+pub fn included_paths(list: String) -> Vec<String> {
+    let mut paths: Vec<String> = Vec::new();
+    for line in resolve_directives(&list).lines() {
+        let Some(rest) = directive(line, "include") else {
+            continue;
+        };
+        let Some(path) = rest.split_whitespace().next() else {
+            continue;
+        };
+        let scheme = path.split_once(':').is_some_and(|(head, _)| {
+            head.chars().next().is_some_and(|c| c.is_ascii_alphabetic())
+                && head
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || "+.-".contains(c))
+        });
+        if !scheme && !path.contains("..") && !paths.iter().any(|seen| seen == path) {
+            paths.push(path.to_string());
+        }
+    }
+    paths
+}
+
 /// What follows `!#<name>` on `line`, when it is that directive.
 fn directive<'a>(line: &'a str, name: &str) -> Option<&'a str> {
     let rest = line.trim_end().strip_prefix("!#")?.strip_prefix(name)?;
@@ -353,6 +381,20 @@ fn pattern_host(pattern: &str) -> Option<&str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn included_paths_follow_the_blocks_that_apply() {
+        let list = "||a.example^\n!#include one.txt\n!#if env_firefox\n!#include firefox.txt\n!#else\n!#include mobile.txt\n!#endif\n!#include one.txt\n!#include https://other.example/x.txt\n!#include ../up.txt\n!#include sub/two.txt  \n!#includes no.txt\n";
+        assert_eq!(
+            included_paths(list.into()),
+            vec!["one.txt", "mobile.txt", "sub/two.txt"]
+        );
+    }
+
+    #[test]
+    fn a_list_without_includes_has_no_paths() {
+        assert!(included_paths("||a.example^\n! #include not.txt\n".into()).is_empty());
+    }
 
     fn resolved(text: &str) -> Vec<String> {
         resolve_directives(text)

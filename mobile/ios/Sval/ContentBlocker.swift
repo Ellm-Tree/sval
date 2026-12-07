@@ -124,6 +124,13 @@ final class ContentBlocker {
     }
     typealias Download = @Sendable (URL, Validators?) async -> Fetched
     private let download: Download
+    /// How a list the user added is fetched (`fetch`'s `redirects`).
+    private let downloadAdded: Download
+    /// The addresses of the lists added on another device that the user
+    /// allowed on this iPhone (`BlockingLevel.lists`). Kept on this iPhone
+    /// alone, as the desktop keeps its own.
+    private(set) var allowedHere: Set<String>
+    private static let allowedHereKey = "blocking.allowedHere"
     @ObservationIgnored private var scriptsKey: String?
     @ObservationIgnored private var scriptsWork: Task<Void, Never>?
     /// Whether the script rules were set from a compile this launch, which
@@ -145,30 +152,17 @@ final class ContentBlocker {
     @ObservationIgnored private(set) var ready = false
     @ObservationIgnored private var readyWaiters: [CheckedContinuation<Void, Never>] = []
 
-    /// The desktop's curated levels (`SvalBlocking.sys.mjs`'s `BALANCED`
-    /// and `STRICT`), with each list's address
-    /// (`browser.sval.adblock.list.<id>.url`).
-    nonisolated static let balanced = [
-        "sval-ublock-filters": "https://ublockorigin.github.io/uAssetsCDN/filters/filters.min.txt",
-        "sval-ublock-badware": "https://ublockorigin.github.io/uAssetsCDN/filters/badware.min.txt",
-        "sval-ublock-privacy": "https://ublockorigin.github.io/uAssetsCDN/filters/privacy.min.txt",
-        "sval-ublock-unbreak": "https://ublockorigin.github.io/uAssetsCDN/filters/unbreak.min.txt",
-        "sval-ublock-quick-fixes": "https://ublockorigin.github.io/uAssetsCDN/filters/quick-fixes.min.txt",
-        "sval-easylist": "https://easylist.to/easylist/easylist.txt",
-        "sval-easyprivacy": "https://easylist.to/easylist/easyprivacy.txt",
-        "sval-curben-urlhaus": "https://malware-filter.gitlab.io/urlhaus-filter/urlhaus-filter-ag-online.txt",
-        "sval-brave-unbreak": "https://raw.githubusercontent.com/brave/adblock-lists/master/brave-unbreak.txt",
-    ]
-    nonisolated static let strictExtra = [
-        "sval-hagezi-pro-mini": "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/adblock/pro.mini.txt",
-        "sval-curben-phishing": "https://malware-filter.gitlab.io/phishing-filter/phishing-filter.txt",
-        "sval-ublock-annoyances-others": "https://ublockorigin.github.io/uAssetsCDN/filters/annoyances-others.txt",
-        "sval-fanboy-social": "https://easylist.to/easylist/fanboy-social.txt",
-        "sval-easylist-cookie": "https://secure.fanboy.co.nz/fanboy-cookiemonster.txt",
-        "sval-ublock-cookies": "https://ublockorigin.github.io/uAssetsCDN/filters/annoyances-cookies.txt",
-    ]
-
     nonisolated static let levelKey = "browser.sval.adblock.level"
+    /// Custom's lists: a setting each, this branch and the list's id, `true`
+    /// (`SvalBlocking.sys.mjs`'s `CUSTOM_LIST_BRANCH`).
+    nonisolated static let customListBranch = "browser.sval.adblock.customList."
+    /// The curated level Custom started from, or nothing.
+    nonisolated static let customFromKey = "browser.sval.adblock.customFrom"
+    /// The lists the user added by address: a setting each, this branch and
+    /// the list's id, holding `{url, category}` as JSON
+    /// (`SvalBlockingLists.sys.mjs`'s `USER_LIST_BRANCH`).
+    nonisolated static let userListBranch = "browser.sval.adblock.userList."
+    nonisolated static let userListPrefix = "sval-user-"
     nonisolated static let pageRulesKey = "browser.sval.adblock.pageRules"
     nonisolated static let allowedBranch = "browser.sval.adblock.allowedDomain."
 
@@ -197,16 +191,27 @@ final class ContentBlocker {
     /// compiled, which are removed.
     init(directory: URL = URL.cachesDirectory.appending(path: "blocklists", directoryHint: .isDirectory),
          download: @escaping Download = { await ContentBlocker.fetch($0, $1) },
+         downloadAdded: Download? = nil,
          stores: URL = URL.applicationSupportDirectory.appending(path: "ContentRuleLists", directoryHint: .isDirectory),
          defaults: UserDefaults = .standard, formerStore: WKContentRuleListStore? = nil) {
         self.directory = directory
         self.download = download
+        self.downloadAdded = downloadAdded ?? { await ContentBlocker.fetch($0, $1, redirects: false) }
         self.stores = stores
         self.defaults = defaults
+        allowedHere = Set(defaults.stringArray(forKey: Self.allowedHereKey) ?? [])
         Task { [weak self] in await self?.restoreApplied() }
         if let formerStore {
             Task { await Self.removeLists(from: formerStore) }
         }
+    }
+
+    /// Allows the list the user added at `address` on this iPhone, so it
+    /// downloads here.
+    func allowHere(_ address: String) {
+        guard !allowedHere.contains(address) else { return }
+        allowedHere.insert(address)
+        defaults.set(allowedHere.sorted(), forKey: Self.allowedHereKey)
     }
 
     /// Removes the lists Sval compiled into `store`.
@@ -239,7 +244,10 @@ final class ContentBlocker {
 
     /// `url`'s list, asked for only if it changed since the copy that
     /// `validators` came with.
-    nonisolated static func fetch(_ url: URL, _ validators: Validators?) async -> Fetched {
+    /// A list the user added is fetched with `redirects` false, as the
+    /// desktop fetches one (`SvalBlockingLists.sys.mjs`'s `download`), so
+    /// the address the user allowed is the only one asked.
+    nonisolated static func fetch(_ url: URL, _ validators: Validators?, redirects: Bool = true) async -> Fetched {
         var request = URLRequest(url: url)
         // The copy kept in `directory` is the cache: URLSession's own would
         // answer a request itself, or revalidate it with validators other
@@ -247,7 +255,15 @@ final class ContentBlocker {
         request.cachePolicy = .reloadIgnoringLocalCacheData
         request.setValue(validators?.etag, forHTTPHeaderField: "If-None-Match")
         request.setValue(validators?.lastModified, forHTTPHeaderField: "If-Modified-Since")
-        guard let (data, response) = try? await URLSession.shared.data(for: request),
+        if !redirects {
+            guard let host = url.host(percentEncoded: false),
+                  await Task.detached(operation: { resolvesPublic(host) }).value else {
+                Diagnostics.log("blocking: an added list's server is not public")
+                return .failed
+            }
+        }
+        guard let (data, response) = try? await URLSession.shared.data(for: request,
+                                                                       delegate: redirects ? nil : NoRedirects()),
               let response = response as? HTTPURLResponse else { return .failed }
         switch response.statusCode {
         case 200:
@@ -256,6 +272,40 @@ final class ContentBlocker {
         case 304 where validators != nil: return .unchanged
         default: return .failed
         }
+    }
+
+    /// Whether every address `host` resolves to is public, which a list the
+    /// user added must be before it is fetched: the desktop refuses a
+    /// server in the local or private address space
+    /// (`SvalBlockingLists.sys.mjs`'s `download`). URLSession resolves the
+    /// name again when it connects, so a name whose answer changes between
+    /// the two lookups passes. A name that doesn't resolve is none.
+    nonisolated static func resolvesPublic(_ host: String) -> Bool {
+        var hints = addrinfo()
+        hints.ai_socktype = SOCK_STREAM
+        var first: UnsafeMutablePointer<addrinfo>?
+        guard getaddrinfo(host, "443", &hints, &first) == 0, let first else { return false }
+        defer { freeaddrinfo(first) }
+        var found = false
+        for entry in sequence(first: first, next: { $0.pointee.ai_next }) {
+            guard let address = entry.pointee.ai_addr else { return false }
+            let bytes: [UInt8]
+            switch Int32(address.pointee.sa_family) {
+            case AF_INET:
+                bytes = address.withMemoryRebound(to: sockaddr_in.self, capacity: 1) {
+                    withUnsafeBytes(of: $0.pointee.sin_addr) { Array($0) }
+                }
+            case AF_INET6:
+                bytes = address.withMemoryRebound(to: sockaddr_in6.self, capacity: 1) {
+                    withUnsafeBytes(of: $0.pointee.sin6_addr) { Array($0) }
+                }
+            default:
+                return false
+            }
+            guard isPublicAddress(address: Data(bytes)) else { return false }
+            found = true
+        }
+        return found
     }
 
     /// Returns once `ready`.
@@ -465,6 +515,7 @@ final class ContentBlocker {
         let directory = directory
         let failedAt = failedAt
         let download = download
+        let downloadAdded = downloadAdded
         let (texts, failed) = await Task.detached(priority: .userInitiated) {
             await withTaskGroup(of: (id: String, text: String?, failed: Bool).self) { group in
                 for (id, address) in lists {
@@ -473,7 +524,7 @@ final class ContentBlocker {
                         let fetching = Signposts.blocker.beginInterval("download", "\(part, privacy: .public)")
                         defer { Signposts.blocker.endInterval("download", fetching) }
                         let list = await Self.list(id: id, address: address, in: directory, failedAt: failedAt,
-                                                   download: download)
+                                                   download: id.hasPrefix(Self.userListPrefix) ? downloadAdded : download)
                         return (id, list.text, list.failed)
                     }
                 }
@@ -723,6 +774,9 @@ final class ContentBlocker {
     /// unchanged. `failed` is set when the new download failed or was not
     /// kept: a list left without a file stays due, and would be fetched at
     /// every check.
+    ///
+    /// A new download has its includes put in place (`inlined`) before it
+    /// is kept.
     nonisolated private static func list(id: String, address: String, in directory: URL,
                                          failedAt: [String: Date],
                                          download: Download) async -> (text: String?, failed: Bool) {
@@ -739,14 +793,17 @@ final class ContentBlocker {
         // leaves in use.
         let record = FileManager.default.fileExists(atPath: file.path(percentEncoded: false))
             ? ListRecord.read(id, in: directory) : nil
-        let fetched = if let url = URL(string: address) { await download(url, record?.validators) } else { Fetched.failed }
+        let url = URL(string: address)
+        let fetched = if let url { await download(url, record?.validators) } else { Fetched.failed }
         switch fetched {
         case .changed(let data, let validators):
-            guard let text = String(data: data, encoding: .utf8) else { break }
+            guard let url, data.count <= maxListBytes, let raw = String(data: data, encoding: .utf8),
+                  let text = await inlined(raw, base: url, download: download) else { break }
             try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
             // The record follows the copy it describes, so validators never
             // stand for bytes that were not kept.
-            guard (try? data.write(to: file, options: .atomic)) != nil else { return (text, true) }
+            let kept = text == raw ? data : Data(text.utf8)
+            guard (try? kept.write(to: file, options: .atomic)) != nil else { return (text, true) }
             ListRecord(validators: validators, checkedAt: nil).write(id, in: directory)
             return (text, false)
         case .unchanged:
@@ -762,6 +819,69 @@ final class ContentBlocker {
         return (try? String(contentsOf: file, encoding: .utf8), true)
     }
 
+    /// `text`, downloaded from `base`, with each `!#include` line that
+    /// applies (`includedPaths`) replaced by the file it names, its own
+    /// includes resolved, as the desktop inlines them
+    /// (`SvalBlockingLists.sys.mjs`'s `#resolveIncludes`): only a file
+    /// beside the list on its own origin, each once. Nil when an include
+    /// fails to download, or the list and its includes pass `maxIncludes`
+    /// or `maxListBytes` together, so the copy there is stays.
+    nonisolated static func inlined(_ text: String, base: URL, download: Download) async -> String? {
+        var budget = (bytes: maxListBytes - text.utf8.count, includes: 0)
+        var seen: Set<URL> = [base]
+        return await inline(text, base: base, download: download, budget: &budget, seen: &seen)
+    }
+
+    nonisolated private static func inline(_ text: String, base: URL, download: Download,
+                                           budget: inout (bytes: Int, includes: Int),
+                                           seen: inout Set<URL>) async -> String? {
+        guard text.contains("!#include") else { return text }
+        var files: [String: String] = [:]
+        for path in includedPaths(list: text) {
+            guard let url = URL(string: path, relativeTo: base)?.absoluteURL,
+                  url.scheme == base.scheme, url.host() == base.host(), url.port == base.port,
+                  !seen.contains(url) else { continue }
+            budget.includes += 1
+            guard budget.includes <= maxIncludes,
+                  case .changed(let data, _) = await download(url, nil),
+                  let file = String(data: data, encoding: .utf8) else { return nil }
+            budget.bytes -= data.count
+            guard budget.bytes >= 0 else { return nil }
+            seen.insert(url)
+            guard let resolved = await inline(file, base: url, download: download, budget: &budget, seen: &seen)
+            else { return nil }
+            files[path] = resolved
+        }
+        guard !files.isEmpty else { return text }
+        let marker = "!#include"
+        var lines: [Substring] = []
+        var placed: Set<String> = []
+        for line in text.split(separator: "\n", omittingEmptySubsequences: false) {
+            let rest = line.dropFirst(marker.count)
+            guard line.hasPrefix(marker), rest.first?.isWhitespace == true,
+                  let path = rest.split(whereSeparator: \.isWhitespace).first.map(String.init),
+                  let file = files[path] else {
+                lines.append(line)
+                continue
+            }
+            // The download paid for one copy. A path named again, which
+            // a block that doesn't apply may also name, pays for each
+            // further copy, so repeated lines can't pass `maxListBytes`.
+            if !placed.insert(path).inserted {
+                budget.bytes -= file.utf8.count
+                guard budget.bytes >= 0 else { return nil }
+            }
+            lines.append(Substring(file))
+        }
+        return lines.joined(separator: "\n")
+    }
+
+    /// The most a list and its includes may weigh together, and the most
+    /// includes it may pull in (`SvalBlockingLists.sys.mjs`'s
+    /// `MAX_LIST_BYTES` and `MAX_INCLUDES`).
+    nonisolated static let maxListBytes = 32 * 1024 * 1024
+    nonisolated static let maxIncludes = 32
+
     private func storedLists(_ prefix: String, count: Int) async -> [WKContentRuleList]? {
         var lists: [WKContentRuleList] = []
         for index in 0..<count {
@@ -775,6 +895,14 @@ final class ContentBlocker {
     nonisolated static func digest(_ parts: [String]) -> String {
         SHA256.hash(data: Data(parts.joined(separator: "\u{1F}").utf8))
             .map { String(format: "%02x", $0) }.joined()
+    }
+}
+
+/// Refuses every redirect (`ContentBlocker.fetch`'s `redirects`).
+final class NoRedirects: NSObject, URLSessionTaskDelegate, Sendable {
+    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+                    newRequest request: URLRequest) async -> URLRequest? {
+        nil
     }
 }
 
@@ -794,14 +922,11 @@ struct BlockerInputs: Sendable, Equatable {
     /// Each site's JavaScript rule, true where it allows scripts.
     let scripts: [String: Bool]
 
-    init(settings: [String: Any]) {
-        level = settings[ContentBlocker.levelKey] as? String ?? "balanced"
-        // Custom's lists aren't on the phone yet, so it blocks as Balanced.
-        lists = switch level {
-        case "off": [:]
-        case "strict": ContentBlocker.balanced.merging(ContentBlocker.strictExtra) { a, _ in a }
-        default: ContentBlocker.balanced
-        }
+    /// `allowedHere` holds the added lists allowed on this iPhone
+    /// (`BlockingLevel.lists`).
+    init(settings: [String: Any], allowedHere: Set<String> = []) {
+        level = BlockingLevel.level(settings: settings)
+        lists = BlockingLevel.lists(settings: settings, allowedHere: allowedHere)
         pageRules = (settings[ContentBlocker.pageRulesKey] as? Bool ?? true)
             && !LaunchOption.given("-svalNoPageRules")
         myFilters = MyFilters.text(settings: settings)

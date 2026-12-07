@@ -341,10 +341,18 @@ final class AppModel {
     /// the engine.
     private func updateBlocker(always: Bool = false) {
         guard syncer != nil else { return }
-        let inputs = BlockerInputs(settings: settings)
+        let inputs = BlockerInputs(settings: settings, allowedHere: browser.blocker.allowedHere)
         guard always || inputs != blockerInputs else { return }
         blockerInputs = inputs
         browser.blocker.update(inputs)
+    }
+
+    /// Allows a list added on another device on this iPhone, which starts
+    /// its download.
+    func allowAddedList(_ address: String) {
+        browser.reloadWhenRulesChange = true
+        browser.blocker.allowHere(address)
+        updateBlocker()
     }
 
     @ObservationIgnored let visitTitleHold = TitleHold()

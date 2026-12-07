@@ -358,6 +358,10 @@ do.
   A link that belongs to another app, such as a text message link, opens in
   that app. Phone numbers and addresses work even when the page doesn't make
   them links.
+- **Custom blocking.** Settings › Custom Lists picks the lists Custom
+  blocks with, and adds a list by its address, on your iPhone as on your
+  computer. Your choices sync between them. The iPhone app downloads a list
+  you added on another device only once you choose Allow on This iPhone.
 - **Ads stay out of YouTube videos.** The iPhone app takes the ads out of a
   YouTube video before the video plays, as Sval on your computer does.
 - **Rearrange tabs in the grid.** Hold and drag a card to move it, or drop it

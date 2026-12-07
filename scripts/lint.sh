@@ -44,6 +44,11 @@ python3 "$REPO_ROOT/scripts/check-mask-icons.py" || mask_status=$?
 icons_status=0
 python3 "$REPO_ROOT/scripts/check-icons.py" || icons_status=$?
 
+# The iPhone app's copy of the filter lists Sval knows, against the
+# desktop's (scripts/generate-ios-blocking-lists.py says why).
+catalog_status=0
+python3 -I "$REPO_ROOT/scripts/generate-ios-blocking-lists.py" --check || catalog_status=$?
+
 # What Sval's listener and sval-mcp must state alike, each in its own
 # language (scripts/check-agent-wire.py says why).
 wire_status=0
@@ -238,6 +243,10 @@ fi
 if [[ "$wire_status" -ne 0 ]]; then
   echo "error: scripts/check-agent-wire.py found Sval and sval-mcp stating their wire differently" >&2
   exit "$wire_status"
+fi
+if [[ "$catalog_status" -ne 0 ]]; then
+  echo "error: scripts/generate-ios-blocking-lists.py found the iPhone app's lists out of step with the desktop's" >&2
+  exit "$catalog_status"
 fi
 if [[ "$checker_status" -ne 0 ]]; then
   echo "error: a checker's self-test above failed; the check no longer finds what it is for" >&2

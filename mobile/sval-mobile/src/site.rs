@@ -191,9 +191,81 @@ impl psl_types::List for Rules {
     }
 }
 
+/// Whether `address`, an IPv4 or IPv6 address's 4 or 16 bytes in network
+/// order, is public as Gecko places a connection's peer
+/// (`NetAddr::GetIpAddressSpace`): outside the loopback and unspecified
+/// addresses and the private ones, RFC 1918's, link-local, unique local and
+/// RFC 6598's shared range. An IPv4 address mapped into IPv6 is read as
+/// itself. std has no stable test for the shared range, so it is spelled
+/// here as `NetAddr::IsIPAddrShared` spells it.
+#[uniffi::export]
+pub fn is_public_address(address: Vec<u8>) -> bool {
+    use std::net::IpAddr;
+    let ip = match address.len() {
+        4 => IpAddr::from(<[u8; 4]>::try_from(address).unwrap_or_default()),
+        16 => IpAddr::from(<[u8; 16]>::try_from(address).unwrap_or_default()),
+        _ => return false,
+    };
+    match ip.to_canonical() {
+        IpAddr::V4(ip) => {
+            let shared = ip.octets()[0] == 100 && ip.octets()[1] & 0xc0 == 64;
+            !(ip.is_unspecified()
+                || ip.is_loopback()
+                || ip.is_private()
+                || ip.is_link_local()
+                || shared)
+        }
+        IpAddr::V6(ip) => {
+            !(ip.is_unspecified()
+                || ip.is_loopback()
+                || ip.is_unique_local()
+                || ip.is_unicast_link_local())
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn public(text: &str) -> bool {
+        match text.parse::<std::net::IpAddr>().unwrap() {
+            std::net::IpAddr::V4(ip) => is_public_address(ip.octets().to_vec()),
+            std::net::IpAddr::V6(ip) => is_public_address(ip.octets().to_vec()),
+        }
+    }
+
+    #[test]
+    fn a_public_address_is_one_gecko_places_in_the_public_space() {
+        for text in [
+            "8.8.8.8",
+            "100.128.0.1",
+            "172.32.0.1",
+            "2606:4700::1111",
+            "::ffff:8.8.8.8",
+        ] {
+            assert!(public(text), "{text}");
+        }
+        for text in [
+            "0.0.0.0",
+            "10.1.2.3",
+            "100.64.0.1",
+            "127.0.0.1",
+            "169.254.1.1",
+            "172.16.0.1",
+            "192.168.1.7",
+            "::",
+            "::1",
+            "fc00::1",
+            "fd12::1",
+            "fe80::1",
+            "::ffff:192.168.1.1",
+            "::ffff:127.0.0.1",
+        ] {
+            assert!(!public(text), "{text}");
+        }
+        assert!(!is_public_address(vec![1, 2, 3]));
+    }
 
     #[test]
     fn walks_from_the_host_to_its_site() {
