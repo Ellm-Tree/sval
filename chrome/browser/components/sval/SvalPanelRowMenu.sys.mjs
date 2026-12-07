@@ -67,6 +67,7 @@ const ARCHIVE_LABELS = Object.freeze({
  * each with its menu bar label.
  */
 const TAB_MENU_LABELS = {
+  duplicate: "Duplicate Tab",
   rename: "Rename Tab…",
   clearLabel: "Remove Tab Name",
   pin: "Pin Tab",
@@ -223,6 +224,7 @@ export class SvalPanelRowMenu {
       // Accel+T opens a new tab too, at the top of the Workspace
       // (`SvalTabs`), as the header's New tab button names it.
       item("addTab", "New tab", { id: "key_newNavigatorTab" }),
+      item("duplicate", "Duplicate"),
       item("addGroup", "New group"),
       separator("nameSeparator"),
       item("rename", "Rename", keys.rename),

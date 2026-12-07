@@ -2754,7 +2754,7 @@ export function contextMenuItems(
  * one.
  */
 const CONTEXT_MENU_BLOCKS = [
-  [null, ["addTab", "addGroup"]],
+  [null, ["addTab", "duplicate", "addGroup"]],
   ["nameSeparator", ["rename", "clearLabel", "edit"]],
   [
     "moveSeparator",
@@ -2792,6 +2792,7 @@ function baseContextMenuItems(kind) {
     case TAB:
       return [
         "addTab",
+        "duplicate",
         "rename",
         "clearLabel",
         "moveBefore",

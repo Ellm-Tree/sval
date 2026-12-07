@@ -159,6 +159,41 @@ add_task(async function close_from_the_menu_on_a_leaf_deletes_it() {
 });
 
 /**
+ * Duplicate opens a copy of the tab as a row of its own right after the
+ * original, showing the same page, and selects it.
+ */
+add_task(async function duplicate_from_the_menu_opens_a_copy_beside_it() {
+  const { engine, ids } = await withFreshPanel();
+  const original = SvalPanel.observer.tabFor(ids.tab1);
+  await committed(original.linkedBrowser, "https://example.com/One");
+
+  const opened = BrowserTestUtils.waitForEvent(
+    gBrowser.tabContainer,
+    "TabOpen"
+  );
+  await chooseOnRow(ids.tab1, "duplicate");
+  const copy = (await within(opened, 10_000, "the copy opening")).target;
+
+  let copyId = null;
+  await TestUtils.waitForCondition(async () => {
+    const children = await childrenOf(engine, ids.groupA);
+    copyId = children[children.indexOf(ids.tab1) + 1];
+    return (
+      copyId &&
+      copyId !== ids.tab2 &&
+      SvalPanel.observer.tabFor(copyId) === copy
+    );
+  }, "the copy is filed right after its original");
+  await committed(copy.linkedBrowser, "https://example.com/One");
+  Assert.equal(gBrowser.selectedTab, copy, "the copy is selected");
+  Assert.equal(
+    SvalPanel.observer.tabFor(ids.tab1),
+    original,
+    "the original keeps its row"
+  );
+});
+
+/**
  * Only a tab row carries an X. A group toggles and is deleted from its menu,
  * and the workspace is not a row at all (spec §5.4, §10.7).
  */

@@ -194,6 +194,9 @@ do.
 - **Rename a tab.** To rename a tab, choose Rename from its menu, press F2, or
   double-click its name. The tab keeps your name as you browse on every device
   until you choose Remove Name to show the page's title again.
+- **Duplicate a tab.** Choose Duplicate from a tab's menu to open a copy
+  of the tab right below the original tab, showing the same page with the
+  same Back history.
 - **Copy a Markdown link.** Choose Copy Markdown Link from a tab's menu to
   copy its title and address as a link you can paste into notes or chat.
 - **Copy a clean address.** Choose Copy Clean Address in the site settings

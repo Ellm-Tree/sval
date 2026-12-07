@@ -526,7 +526,7 @@ export const COMMANDS = [
     synonymsL10nId: "launcher-command-duplicate-synonyms",
     keyId: null,
     available: () => true,
-    // The tab menu's Duplicate Tab (`context_duplicateTab`).
+    // The tab menu's Duplicate.
     run: win => win.duplicateTabIn(lazy.SvalTabs.selectedTab(win), "tab"),
   },
   {

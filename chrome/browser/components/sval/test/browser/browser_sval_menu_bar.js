@@ -267,6 +267,7 @@ add_task(async function tab_acts_on_the_selected_tab() {
     entries(popup),
     [
       "sval-menu-copy-address",
+      "duplicate",
       "rename",
       "pin",
       "pinHere",

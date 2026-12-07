@@ -146,6 +146,7 @@ Object.assign(SvalPanel, {
       pinHere: () => this._pins?.pinTab(row.id, { thisWorkspace: true }),
       favorite: () => this._toggleFavorite(row),
       copyMarkdownLink: () => this._copyMarkdownLink(row),
+      duplicate: () => this._duplicateTab(row),
       styleSite: () => this._styleSite(row),
       unload: () => this._modules.unloadTabs(window, this._tabsUnder(row)),
       keepLoaded: () => this._toggleKeepLoaded(row),
@@ -284,6 +285,19 @@ Object.assign(SvalPanel, {
     const tab = this._observer?.tabFor(row.id);
     if (tab) {
       this._modules.copyMarkdownLink(tab);
+    }
+  },
+
+  /**
+   * Opens a copy of `row`'s tab and selects it. The copy is filed beside
+   * its original as a node of its own (`SvalTabObserver`'s `#keepOwnNode`).
+   *
+   * @param {object} row A tab's row.
+   */
+  _duplicateTab(row) {
+    const tab = this._observer?.tabFor(row.id);
+    if (tab) {
+      window.duplicateTabIn(tab, "tab");
     }
   },
 

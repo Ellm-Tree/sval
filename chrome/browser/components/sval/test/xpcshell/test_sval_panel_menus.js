@@ -19,6 +19,7 @@ add_task(function context_menu_items_depend_on_row_kind() {
     contextMenuItems(TAB),
     [
       "addTab",
+      "duplicate",
       "nameSeparator",
       "rename",
       "clearLabel",
@@ -46,7 +47,7 @@ add_task(function context_menu_items_depend_on_row_kind() {
       "archive",
       "neverArchive",
     ],
-    "a tab is a leaf: a new tab beside it, rename and its undoing, the moves, Pin and Pin " +
+    "a tab is a leaf: a new tab beside it, a copy of it, rename and its undoing, the moves, Pin and Pin " +
       "to This Workspace, Add to Favorites, copy as a Markdown link, style " +
       "its site, a " +
       "split beside it or one to join, unload, keep loaded, the media button'sentry, close, " +
@@ -94,6 +95,7 @@ add_task(function context_menu_items_depend_on_row_kind() {
     contextMenuItems(TAB, { temporary: true }),
     [
       "addTab",
+      "duplicate",
       "moveSeparator",
       "moveBefore",
       "moveAfter",
