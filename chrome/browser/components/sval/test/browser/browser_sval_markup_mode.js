@@ -951,6 +951,45 @@ add_task(async function the_sidebar_s_switches_show_and_open_notes() {
   BrowserTestUtils.removeTab(tab);
 });
 
+add_task(async function the_sidebar_s_title_keeps_to_one_line() {
+  const tab = await openPage(MARKUP_PAGE);
+  const browser = tab.linkedBrowser;
+  SvalMarkupUI.enter(browser);
+  const sidebar = await sidebarPage();
+  const box = document.getElementById("sidebar-box");
+  await BrowserTestUtils.waitForCondition(
+    () =>
+      !box.hasAttribute("sval-sliding") && !box.hasAttribute("sval-collapsed"),
+    "the sidebar finished sliding in"
+  );
+  const title = sidebar.querySelector(".head .title");
+  const lines = () => {
+    const range = sidebar.createRange();
+    range.selectNodeContents(title);
+    return range.getClientRects().length;
+  };
+  const done = sidebar.querySelector(".head [data-action=done]");
+  const sidebarWidth = box.style.width;
+  atTaskEnd(() => (box.style.width = sidebarWidth));
+  for (const width of [200, 400]) {
+    box.style.width = `${width}px`;
+    await BrowserTestUtils.waitForCondition(
+      () => sidebar.body.getBoundingClientRect().width < width,
+      `the sidebar is ${width}px wide`
+    );
+    is(lines(), 1, `the title keeps to one line at ${width}px`);
+    const head = sidebar.querySelector(".head").getBoundingClientRect();
+    const button = done.getBoundingClientRect();
+    sameLength(
+      button.right,
+      head.right,
+      `Done ends where the head does at ${width}px`
+    );
+  }
+  await leave(browser);
+  BrowserTestUtils.removeTab(tab);
+});
+
 add_task(async function a_done_to_do_leaves_the_page_unless_asked_for() {
   await removeAll();
   const id = await store().add(MARKUP_PAGE, {

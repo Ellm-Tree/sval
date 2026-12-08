@@ -25,8 +25,11 @@ body {
   font-size: calc(1em + 2px);
 }
 
+/* The title stays on one line, and the buttons move under it, at the
+ * panel's end, when both don't fit across the panel. */
 .head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-small);
 }
@@ -36,6 +39,14 @@ body {
   margin: 0;
   font-size: var(--font-size-large);
   font-weight: var(--font-weight-bold);
+  white-space: nowrap;
+}
+
+.head-buttons {
+  display: flex;
+  align-items: center;
+  gap: var(--space-small);
+  margin-inline-start: auto;
 }
 
 .actions {
