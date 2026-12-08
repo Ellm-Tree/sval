@@ -18,6 +18,9 @@ Services.scriptloader.loadSubScript(
   this
 );
 
+const { SvalCtrlTab } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/sval/SvalCtrlTab.sys.mjs"
+);
 const { SVAL_SHORTCUTS } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalShortcuts.sys.mjs"
 );
@@ -342,7 +345,7 @@ add_task(async function the_pane_switches_ctrl_tab_order() {
     !Services.prefs.getBoolPref(PREF),
     "turning it off writes the pref"
   );
-  Assert.ok(!window.ctrlTab._recentlyUsedTabs, "and Ctrl+Tab goes by place");
+  Assert.ok(!SvalCtrlTab.of(window).inOrderOfUse, "and Ctrl+Tab goes by place");
   Services.prefs.clearUserPref(PREF);
   await TestUtils.waitForCondition(
     () => toggle.checked,

@@ -82,9 +82,9 @@
      * (`svalKeyboardPanel`), which the list puts in that group as it draws.
      */
     register() {
-      // Firefox's Ctrl+Tab order (`ctrlTab`): by use, or by place in the
-      // panel. `ctrlTab` is no `<key>`, so the list does not draw it, and
-      // the switch spells it as this platform does.
+      // Ctrl+Tab's order (`SvalCtrlTab`): by use, or by place in the panel.
+      // Ctrl+Tab is no `<key>`, so the list does not draw it, and the switch
+      // spells it as this platform does.
       const ctrlTab = lazy.shortcutText({
         modifiers: "control",
         keycode: "VK_TAB",

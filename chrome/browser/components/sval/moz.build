@@ -70,6 +70,7 @@ MOZ_SRC_FILES += [
     "SvalColor.sys.mjs",
     "SvalColorPicker.sys.mjs",
     "SvalCritical.sys.mjs",
+    "SvalCtrlTab.sys.mjs",
     "SvalDeviceNames.sys.mjs",
     "SvalDialog.sys.mjs",
     "SvalDialogBox.sys.mjs",

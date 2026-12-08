@@ -133,6 +133,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
     "moz-src:///browser/components/sval/SvalBatterySaver.sys.mjs",
   SvalBatterySaver:
     "moz-src:///browser/components/sval/SvalBatterySaver.sys.mjs",
+  SvalCtrlTab: "moz-src:///browser/components/sval/SvalCtrlTab.sys.mjs",
   SvalWindowWorkspace:
     "moz-src:///browser/components/sval/SvalWindowWorkspace.sys.mjs",
   isPeek: "moz-src:///browser/components/sval/SvalPeek.sys.mjs",
@@ -4943,10 +4944,10 @@ class SvalTabObserver {
     // Sval makes itself, showing a workspace or restoring a window, runs
     // after an await, where Gecko is handling no input, and writes nothing.
     // Ctrl+Tab picks a tab after the input that chose it and says so
-    // (`ctrlTab.selecting`).
+    // (`SvalCtrlTab.selecting`).
     if (
       this.#window.windowUtils?.isHandlingUserInput ||
-      this.#window.ctrlTab?.selecting
+      lazy.SvalCtrlTab.of(this.#window)?.selecting
     ) {
       this.noteUse(id);
     }
@@ -5638,6 +5639,28 @@ export const SvalTabs = {
    */
   removeTab(window, tab, options) {
     window.gBrowser.removeTab(tab, options);
+  },
+
+  /**
+   * Closes several tabs at once (`gBrowser.removeTabs`).
+   *
+   * @param {Window} window A browser window.
+   * @param {object[]} tabs Its tabs.
+   * @param {object} [options] As `removeTabs` takes them.
+   */
+  removeTabs(window, tabs, options) {
+    window.gBrowser.removeTabs(tabs, options);
+  },
+
+  /**
+   * Selects the next shown tab by place, or the previous one, around the
+   * ends (`gBrowser.tabContainer.advanceSelectedTab`).
+   *
+   * @param {Window} window A browser window.
+   * @param {number} direction 1 for the next tab, -1 for the previous.
+   */
+  advanceSelectedTab(window, direction) {
+    window.gBrowser.tabContainer.advanceSelectedTab(direction, true);
   },
 
   /**

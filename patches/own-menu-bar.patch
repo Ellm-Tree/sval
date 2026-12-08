@@ -13,9 +13,9 @@ What only Firefox's menu bar used goes: its markup and script, the File
 menu's `gFileMenu`, the History menu's Places view, the bookmarks menu's
 drag handler and labels, Page Setup and its command, Zoom Text Only's
 command, Page Info's key, the troubleshoot mode label browser windows
-set at startup, the menu updates in the tab strip and Ctrl+Tab code, the
-rule that hid keyboard-only items, the Windows and Linux themes' rules
-for the bar's own row, and the strings nothing shows. So does session
+set at startup, the menu updates in the tab strip code, the rule that
+hid keyboard-only items, the Windows and Linux themes' rules for the
+bar's own row, and the strings nothing shows. So does session
 store's synthetic opening of the hidden window's History menu, which
 served only Recently Closed Windows. The tests of the bookmarks menu's
 search and macOS's Set as Default Browser item go with their items, and
@@ -774,37 +774,6 @@ index 318c55df58..4e2de0f646 100644
        } else if (!shouldStore) {
          if (
            winData._closedTabs.length &&
-diff --git a/browser/components/tabbrowser/content/browser-ctrlTab.js b/browser/components/tabbrowser/content/browser-ctrlTab.js
-index 7fca8298d8..5ae2e4a92c 100644
---- a/browser/components/tabbrowser/content/browser-ctrlTab.js
-+++ b/browser/components/tabbrowser/content/browser-ctrlTab.js
-@@ -353,12 +353,6 @@ var ctrlTab = {
-           }
-         }
-         break;
--      case "popupshowing":
--        if (event.target.id == "menu_viewPopup") {
--          document.getElementById("menu_showAllTabs").hidden =
--            !gTabsPanel.canOpen;
--        }
--        break;
-     }
-   },
- 
-@@ -397,13 +391,6 @@ var ctrlTab = {
-     }
-     document[toggleEventListener]("keypress", this);
-     gBrowser.tabbox.handleCtrlTab = !enable;
--
--    // If we're not running, hide the "Show All Tabs" menu item,
--    // as Shift+Ctrl+Tab will be handled by the tab bar.
--    document.getElementById("menu_showAllTabs").hidden = !enable;
--    document
--      .getElementById("menu_viewPopup")
--      [toggleEventListener]("popupshowing", this);
-   },
- };
- 
 diff --git a/browser/components/tabbrowser/content/browser-fullZoom.js b/browser/components/tabbrowser/content/browser-fullZoom.js
 index a90dece080..4138966183 100644
 --- a/browser/components/tabbrowser/content/browser-fullZoom.js

@@ -1,0 +1,3 @@
+browser/components/tabbrowser/content/browser-ctrlTab.js
+browser/components/tabbrowser/test/browser/tabs/browser_ctrlTab.js
+browser/components/tabbrowser/test/browser/tabs/browser_visibleTabs_tabPreview.js

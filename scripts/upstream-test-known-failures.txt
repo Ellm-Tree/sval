@@ -20,7 +20,7 @@ browser/base/content/test/permissions/browser_temporary_permissions_tabs.js remo
 browser/base/content/test/webextensions/browser_extension_update_background.js app-menu-notices-need-the-button.patch Sval draws no app menu button, so the update's badge and permission doorhanger the test opens from it are not shown
 browser/base/content/test/webextensions/browser_extension_update_background_noprompt.js app-menu-notices-need-the-button.patch Sval draws no app menu button, so the update's badge and permission doorhanger the test opens from it are not shown
 browser/base/content/test/webrtc/browser_devices_get_user_media_tear_off_tab.js webrtc-indicator-opens-site-menu.patch the sharing doorhanger is Sval's site menu, so Firefox's permission panel the test waits on never opens
-browser/base/content/test/webrtc/browser_tab_switch_warning.js ctrl-tab-switcher.patch Sval draws the Ctrl+Tab switcher itself, so the panel the test waits on to show and hide is not in the window
+browser/base/content/test/webrtc/browser_tab_switch_warning.js own-ctrl-tab.patch Ctrl+Tab is Sval's own, so Firefox's ctrlTab and the panel the test waits on to show and hide are not in the window
 browser/components/customizableui/test/browser_947914_button_zoomReset.js remove-firefox-toolbar-palette.patch the toolbar has no palette, so the zoom controls the test adds are never registered, and the test enters customize mode, which Sval has no way into
 browser/components/customizableui/test/browser_panelUINotifications.js app-menu-notices-need-the-button.patch Sval draws no app menu button, so its doorhangers and badges are not shown
 browser/components/downloads/test/browser/browser_downloads_keynav.js downloads-per-workspace.patch the panel's workspace view switch sits before the list, so Tab from the footer reaches the switch before the list
@@ -90,7 +90,6 @@ browser/components/tabbrowser/test/browser/dragdrop/browser_drag_splitview.js sv
 browser/components/tabbrowser/test/browser/tabMediaIndicator/browser_mute_webAudio.js sval-panel.js Sval collapses the tab strip, so the pointer never reaches the tab's sound button the test hovers and clicks
 browser/components/tabbrowser/test/browser/tabs/browser_adoptTab_failure.js sval-panel.js Sval collapses the tab strip, so a click or drag on a tab lands nowhere
 browser/components/tabbrowser/test/browser/tabs/browser_audioTabIcon.js sval-panel.js Sval collapses the tab strip, so the pointer never reaches the tab's sound button the test hovers and clicks
-browser/components/tabbrowser/test/browser/tabs/browser_ctrlTab.js ctrl-tab-switcher.patch Sval draws the Ctrl+Tab switcher itself, so the panel, previews and List all tabs button the test reads are not in the window
 browser/components/tabbrowser/test/browser/tabs/browser_multiselect_tabs_close_duplicate_tabs.js sval-panel.js Sval collapses the tab strip, so a click or drag on a tab lands nowhere
 browser/components/tabbrowser/test/browser/tabs/browser_multiselect_tabs_move_to_another_window_drag.js sval-panel.js Sval collapses the tab strip, so a click or drag on a tab lands nowhere
 browser/components/tabbrowser/test/browser/tabs/browser_multiselect_tabs_move_to_new_window_contextmenu.js sval-panel.js Sval collapses the tab strip, so a click or drag on a tab lands nowhere

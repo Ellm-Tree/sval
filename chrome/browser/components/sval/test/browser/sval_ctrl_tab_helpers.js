@@ -77,7 +77,7 @@ async function releaseCtrl() {
   await switchDone(window);
 }
 
-// Firefox records that Ctrl+Tab was used (`ctrlTab.onKeyDown`).
+// Firefox records that Ctrl+Tab was used (`MozTabbox.handleEvent`).
 registerCleanupFunction(() =>
   Services.prefs.clearUserPref("browser.engagement.ctrlTab.has-used")
 );

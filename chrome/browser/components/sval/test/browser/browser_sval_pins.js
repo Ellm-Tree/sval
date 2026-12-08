@@ -663,9 +663,13 @@ add_task(async function a_pin_kept_loaded_is_out_of_reach_elsewhere() {
   Assert.ok(page.linkedPanel, "the typed page stays loaded");
   const { tab: other } = await aTab();
 
-  // Recently used order lists the tabs Ctrl+Tab goes to (`ctrlTab.tabList`),
-  // and panel order steps through them with the keys below.
-  const reached = new Set(window.ctrlTab.tabList);
+  // Recently used order lists the tabs Ctrl+Tab goes to
+  // (`SvalCtrlTab.tabList`), and panel order steps through them with the
+  // keys below.
+  const { SvalCtrlTab } = ChromeUtils.importESModule(
+    "moz-src:///browser/components/sval/SvalCtrlTab.sys.mjs"
+  );
+  const reached = new Set(SvalCtrlTab.of(window).tabList);
   await SpecialPowers.pushPrefEnv({
     set: [["browser.ctrlTab.sortByRecentlyUsed", false]],
   });

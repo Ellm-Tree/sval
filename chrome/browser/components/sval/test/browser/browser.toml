@@ -404,6 +404,8 @@ run-if = ["os == 'mac'"]
 
 ["browser_sval_ctrl_tab_marks.js"]
 
+["browser_sval_ctrl_tab_setting.js"]
+
 ["browser_sval_ctrl_tab_splits.js"]
 
 ["browser_sval_ctrl_tab_wheel.js"]

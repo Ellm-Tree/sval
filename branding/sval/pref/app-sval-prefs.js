@@ -680,7 +680,7 @@ pref("devtools.command-button-experimental-prefs.enabled", false);
 pref("browser.tabs.groups.enabled", false); // upstream: true
 // Ctrl+Tab goes to the tab used before this one, and holding Ctrl lists the
 // window's tabs by use. A hidden tab, another workspace's, is never in that
-// list (`ctrlTab.attachTab`). Settings › Keyboard shortcuts turns it off.
+// list (`SvalCtrlTab`). Settings › Keyboard shortcuts turns it off.
 pref("browser.ctrlTab.sortByRecentlyUsed", true); // upstream: false
 // A link from another app opens in the jar of the workspace its window shows
 // (isolated workspaces spec §4; workspace-jar-for-new-tabs.patch). Firefox

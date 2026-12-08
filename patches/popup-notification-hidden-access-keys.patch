@@ -1,0 +1,56 @@
+Sval: an answered prompt gives up its buttons' access keys
+
+A prompt the browser window's markup provides, such as the camera and
+microphone prompt, goes back to the document hidden once answered. Its
+moz-buttons' inner HTML buttons keep their access keys, and
+EventStateManager checks rendering only for XUL access-key targets, so
+the access key modifier with a letter of theirs still reached them: on
+macOS, Ctrl+A pressed the hidden Allow button and threw "couldn't find
+notification", taking the key from whatever else had it. No chrome API
+reaches the inner buttons' registration, so PopupNotifications clears the
+keys as it hides the prompt and gives them back as it shows it.
+
+diff --git a/toolkit/modules/PopupNotifications.sys.mjs b/toolkit/modules/PopupNotifications.sys.mjs
+index b883c55429..a4c857121a 100644
+--- a/toolkit/modules/PopupNotifications.sys.mjs
++++ b/toolkit/modules/PopupNotifications.sys.mjs
+@@ -48,6 +48,8 @@ ChromeUtils.defineESModuleGetters(lazy, {
+ 
+ var popupNotificationsMap = new WeakMap();
+ var gNotificationParents = new WeakMap();
++// Sval: the access key each button of a hidden notification held.
++var gHiddenAccessKeys = new WeakMap();
+ 
+ function getAnchorFromBrowser(aBrowser, aAnchorID) {
+   let attrPrefix = aAnchorID ? aAnchorID.replace("notification-icon", "") : "";
+@@ -1037,6 +1039,15 @@ PopupNotifications.prototype = {
+         // Re-hide the notification such that it isn't rendered in the chrome
+         // document. _refreshPanel will unhide it again when needed.
+         popupnotification.hidden = true;
++        // Sval: the buttons are moz-buttons, whose access key sits on an HTML
++        // button, and EventStateManager's IsAccessKeyTarget checks only a XUL
++        // element for a frame. A hidden button keeps taking its key: on
++        // macOS, Ctrl+A would press an answered camera prompt's Allow.
++        // _refreshPanel gives the keys back when the notification shows.
++        for (let button of popupnotification.querySelectorAll("moz-button")) {
++          gHiddenAccessKeys.set(button, button.accessKey);
++          button.accessKey = null;
++        }
+ 
+         originalParent.appendChild(popupnotification);
+       }
+@@ -1279,6 +1290,14 @@ PopupNotifications.prototype = {
+       // The popupnotification may be hidden if we got it from the chrome
+       // document rather than creating it ad hoc.
+       popupnotification.show();
++      // Sval: gives back the access keys _clearPanel takes away. A key the
++      // notification sets anew replaces this one on the button's next update.
++      for (let button of popupnotification.querySelectorAll("moz-button")) {
++        if (gHiddenAccessKeys.has(button)) {
++          button.accessKey = gHiddenAccessKeys.get(button);
++          gHiddenAccessKeys.delete(button);
++        }
++      }
+ 
+       popupnotification.menupopup.textContent = "";
+       popupnotification.menupopup.append(...menuitems);

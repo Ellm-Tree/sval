@@ -6,14 +6,18 @@
 /* import-globals-from head.js */
 
 /**
- * Ctrl+Tab goes to the tab used before this one (`ctrlTab`, on by default in
- * Sval), and Ctrl+Shift+Tab, which in that order would open a list of all
- * tabs that Sval has no strip to open from, goes to the previous tab
- * (ctrl-tab-recent-order.patch).
+ * Ctrl+Tab goes to the tab used before this one (`SvalCtrlTab`, on by default
+ * in Sval), and Ctrl+Shift+Tab, which in Firefox's order of use would open a
+ * list of all tabs that Sval has no strip to open from, goes to the previous
+ * tab.
  */
 
-// Firefox records that Ctrl+Tab was used (`ctrlTab.onKeyDown`, the tabbox's
-// CYCLE_TABS handling).
+const { SvalCtrlTab } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/sval/SvalCtrlTab.sys.mjs"
+);
+
+// Firefox records that Ctrl+Tab was used (the tab box's CYCLE_TABS
+// handling, `MozTabbox.handleEvent`).
 registerCleanupFunction(() =>
   Services.prefs.clearUserPref("browser.engagement.ctrlTab.has-used")
 );
@@ -45,12 +49,23 @@ add_task(async function ctrl_tab_goes_to_the_tab_used_last() {
   await selectTab(a);
   await selectTab(c);
 
+  // The switcher marks the window's root while it shows.
+  const marks = new MutationObserver(() => {});
+  marks.observe(document.documentElement, {
+    attributeFilter: ["sval-tab-switcher-open"],
+  });
   EventUtils.synthesizeKey("KEY_Tab", { ctrlKey: true });
   EventUtils.synthesizeKey("KEY_Control", { type: "keyup" });
   await switchDone(window);
+  Assert.equal(
+    marks.takeRecords().length,
+    0,
+    "a quick press flips back without showing the switcher"
+  );
+  marks.disconnect();
   Assert.equal(gBrowser.selectedTab, a, "Ctrl+Tab goes back to the last used");
   Assert.notEqual(gBrowser.selectedTab, b, "past the tab beside it");
-  Assert.ok(!window.ctrlTab.isOpen, "and its list is closed");
+  Assert.ok(!SvalCtrlTab.of(window).isOpen, "and its list is closed");
 });
 
 add_task(async function ctrl_shift_tab_goes_to_the_previous_tab() {
@@ -61,5 +76,5 @@ add_task(async function ctrl_shift_tab_goes_to_the_previous_tab() {
   EventUtils.synthesizeKey("KEY_Tab", { ctrlKey: true, shiftKey: true });
   await switchDone(window);
   Assert.equal(gBrowser.selectedTab, b, "Ctrl+Shift+Tab goes one tab back");
-  Assert.ok(!window.ctrlTab.isOpen, "and opens no list");
+  Assert.ok(!SvalCtrlTab.of(window).isOpen, "and opens no list");
 });

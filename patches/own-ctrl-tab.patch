@@ -1,0 +1,147 @@
+Sval: Ctrl+Tab is Sval's own
+
+Sval's Ctrl+Tab (SvalCtrlTab.sys.mjs, started at the window's delayed
+startup) keeps the window's tabs in order of use, answers Ctrl+Tab,
+Ctrl+Shift+Tab and the keys of its switcher (SvalTabSwitcher.sys.mjs),
+and reads browser.ctrlTab.sortByRecentlyUsed. Firefox's ctrlTab, its
+script, the window's startup and unload calls, the panel it drew, the
+string of its List all tabs button and its tests go. The tab box's own
+Ctrl+Tab, and its Ctrl+Page Up and Ctrl+Page Down, stay.
+
+diff --git a/browser/base/content/browser-init.js b/browser/base/content/browser-init.js
+index 3797cdfd25..f96ed22b5d 100644
+--- a/browser/base/content/browser-init.js
++++ b/browser/base/content/browser-init.js
+@@ -576,9 +576,6 @@ var gBrowserInit = {
+ 
+     PlacesToolbarHelper.init();
+ 
+-    ctrlTab.readPref();
+-    Services.prefs.addObserver(ctrlTab.prefName, ctrlTab);
+-
+     ReducedProtectionNotification.observePref();
+ 
+     // The object handling the downloads indicator is initialized here in the
+@@ -1194,8 +1191,6 @@ var gBrowserInit = {
+     if (this._boundDelayedStartup) {
+       this._cancelDelayedStartup();
+     } else {
+-      Services.prefs.removeObserver(ctrlTab.prefName, ctrlTab);
+-      ctrlTab.uninit();
+       gBrowserThumbnails.uninit();
+       FullZoom.destroy();
+ 
+diff --git a/browser/base/content/browser.js b/browser/base/content/browser.js
+index 6e72fea26d..a1af7a75f4 100644
+--- a/browser/base/content/browser.js
++++ b/browser/base/content/browser.js
+@@ -159,11 +159,6 @@ XPCOMUtils.defineLazyScriptGetter(
+   ],
+   "chrome://browser/content/browser-addons.js"
+ );
+-XPCOMUtils.defineLazyScriptGetter(
+-  this,
+-  "ctrlTab",
+-  "chrome://browser/content/tabbrowser/browser-ctrlTab.js"
+-);
+ XPCOMUtils.defineLazyScriptGetter(
+   this,
+   ["AutoHideMenubar"],
+diff --git a/browser/base/content/browser.js.globals b/browser/base/content/browser.js.globals
+index 11bccc35e7..be5d2ccdfb 100644
+--- a/browser/base/content/browser.js.globals
++++ b/browser/base/content/browser.js.globals
+@@ -152,7 +152,6 @@
+   "gExtensionsNotifications",
+   "gUnifiedExtensions",
+   "gXPInstallObserver",
+-  "ctrlTab",
+   "AutoHideMenubar",
+   "PointerLock",
+   "FullScreen",
+diff --git a/browser/base/content/main-popupset.inc.xhtml b/browser/base/content/main-popupset.inc.xhtml
+index b87b052cd5..3267ee3284 100644
+--- a/browser/base/content/main-popupset.inc.xhtml
++++ b/browser/base/content/main-popupset.inc.xhtml
+@@ -311,11 +311,6 @@
+ 
+ #include ../../components/places/content/placesContextMenu.inc.xhtml
+ 
+-  <panel id="ctrlTab-panel" hidden="true" norestorefocus="true" level="top" orient="vertical">
+-    <hbox id="ctrlTab-previews"/>
+-    <hbox id="ctrlTab-showAll-container" pack="center"/>
+-  </panel>
+-
+   <!-- TODO Bug 2008627: create lazily? -->
+   <panel id="tab-preview-panel"
+          type="arrow"
+diff --git a/browser/components/tabbrowser/jar.mn b/browser/components/tabbrowser/jar.mn
+index 89d5087e78..007322c4c3 100644
+--- a/browser/components/tabbrowser/jar.mn
++++ b/browser/components/tabbrowser/jar.mn
+@@ -4,7 +4,6 @@
+ 
+ browser.jar:
+    content/browser/tabbrowser/browser-allTabsMenu.js      (content/browser-allTabsMenu.js)
+-   content/browser/tabbrowser/browser-ctrlTab.js          (content/browser-ctrlTab.js)
+    content/browser/tabbrowser/browser-fullZoom.js         (content/browser-fullZoom.js)
+    content/browser/tabbrowser/drag-and-drop.js            (content/drag-and-drop.js)
+    content/browser/tabbrowser/opentabs.css                (content/opentabs.css)
+diff --git a/browser/components/tabbrowser/test/browser/tabs/browser.toml b/browser/components/tabbrowser/test/browser/tabs/browser.toml
+index 1c10d1822a..a70a20075d 100644
+--- a/browser/components/tabbrowser/test/browser/tabs/browser.toml
++++ b/browser/components/tabbrowser/test/browser/tabs/browser.toml
+@@ -67,8 +67,6 @@ https_first_disabled = true
+ support-files = ["test_bug1358314.html"]
+ tags = "vertical-tabs"
+ 
+-["browser_ctrlTab.js"]
+-
+ ["browser_discarded_tab_move.js"]
+ 
+ ["browser_dont_process_switch_204.js"]
+@@ -682,11 +680,6 @@ tags = "vertical-tabs"
+ 
+ ["browser_visibleTabs_bookmarkAllPages.js"]
+ 
+-["browser_visibleTabs_tabPreview.js"]
+-skip-if = [
+-  "os == 'win' && opt",
+-]
+-
+ ["browser_window_open_modifiers.js"]
+ support-files = ["file_window_open.html"]
+ tags = "vertical-tabs"
+diff --git a/browser/locales/en-US/browser/tabbrowser.ftl b/browser/locales/en-US/browser/tabbrowser.ftl
+index 86f26f1768..cd6b3837b9 100644
+--- a/browser/locales/en-US/browser/tabbrowser.ftl
++++ b/browser/locales/en-US/browser/tabbrowser.ftl
+@@ -193,16 +193,6 @@ tabbrowser-context-unmute-selected-tabs =
+ # This string is used as an additional tooltip and accessibility description for tabs playing audio
+ tabbrowser-tab-audio-playing-description = Playing audio
+ 
+-## Ctrl-Tab dialog
+-
+-# Variables:
+-#   $tabCount (Number): The number of tabs in the current browser window. It will always be 2 at least.
+-tabbrowser-ctrl-tab-list-all-tabs =
+-    .label =
+-        { $tabCount ->
+-           *[other] List All { $tabCount } Tabs
+-        }
+-
+ ## Tab manager menu buttons
+ ## Variables:
+ ##  $tabGroupName (String): The name of the tab group. See also tab-group-name-default, which will be
+diff --git a/eslint-file-globals.config.mjs b/eslint-file-globals.config.mjs
+index d6ee4caca7..226f974f73 100644
+--- a/eslint-file-globals.config.mjs
++++ b/eslint-file-globals.config.mjs
+@@ -115,7 +115,6 @@ export default [
+       "browser/components/places/content/placesContextMenu.js",
+       "browser/components/screenshots/screenshots-buttons.js",
+       "browser/components/tabbrowser/content/browser-allTabsMenu.js",
+-      "browser/components/tabbrowser/content/browser-ctrlTab.js",
+       "browser/components/tabbrowser/content/browser-fullZoom.js",
+       "browser/components/tabbrowser/content/tabbrowser.js",
+       "browser/components/tabbrowser/content/tabs.js",

@@ -207,7 +207,7 @@ add_task(async function a_key_the_user_gives_stays_reserved() {
 /**
  * Firefox keeps recent-tab switching from a page with no `<key>` of Sval's.
  * A quick Ctrl+Tab, Ctrl let go at once, selects the tab used before
- * (`ctrlTab.onKeyDown`), which shows the key reached it.
+ * (`SvalCtrlTab`), which shows the key reached it.
  */
 add_task(async function ctrl_tab_switches_tabs_over_a_page_that_takes_it() {
   keepPrefs("browser.engagement.ctrlTab.has-used");

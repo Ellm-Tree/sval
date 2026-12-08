@@ -6,7 +6,7 @@
 /**
  * The camera and microphone prompt answers with Block, Always allow or
  * Allow, each a button of its own, and Always allow saves the grant for the
- * site.
+ * site. Once answered, its buttons take no access key.
  */
 
 const CALL_PAGE = ROOT + "sval_capture_page.html";
@@ -144,5 +144,54 @@ add_task(async function closing_the_camera_list_keeps_the_prompt_open() {
     );
     prompt.secondaryButton.click();
     await within(hidden, 5_000, "the prompt closing");
+  });
+});
+
+add_task(async function an_answered_prompt_leaves_its_access_keys() {
+  await BrowserTestUtils.withNewTab(CALL_PAGE, async browser => {
+    const principal = browser.contentPrincipal;
+    for (const kind of ["camera", "microphone"]) {
+      SitePermissions.removeFromPrincipal(principal, kind);
+    }
+    const prompt = await askForCall(browser);
+    // Always allow's key, which no menu of the menu bar takes. Off macOS,
+    // Alt and a menu's key open that menu, and an open menu bar keeps the
+    // keys of whatever runs next.
+    const always = prompt.querySelector(".sval-prompt-action-button");
+    const key = always.accessKey;
+    Assert.ok(key, "Always allow has an access key");
+    const hidden = BrowserTestUtils.waitForEvent(
+      PopupNotifications.panel,
+      "popuphidden"
+    );
+    prompt.button.click();
+    await within(hidden, 5_000, "the prompt closing");
+    Assert.equal(await callState(browser), "started", "the page has both");
+    Assert.ok(BrowserTestUtils.isHidden(prompt), "the prompt is hidden");
+
+    // The modifiers Gecko reads for a chrome access key: Ctrl on macOS,
+    // Alt elsewhere.
+    const access = Services.prefs.getIntPref("ui.key.chromeAccess");
+    let pressed = false;
+    const press = () => (pressed = true);
+    always.addEventListener("click", press, { capture: true });
+    try {
+      Services.focus.clearFocus(window);
+      await keyOn(window, key.toLowerCase(), "the window", {
+        shiftKey: !!(access & 1),
+        ctrlKey: !!(access & 2),
+        altKey: !!(access & 4),
+        metaKey: !!(access & 8),
+      });
+      Assert.ok(
+        !pressed,
+        "its access key leaves the hidden Always allow unpressed"
+      );
+    } finally {
+      always.removeEventListener("click", press, { capture: true });
+      await SpecialPowers.spawn(browser, [], () =>
+        content.wrappedJSObject.hangUp()
+      );
+    }
   });
 });

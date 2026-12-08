@@ -192,7 +192,8 @@ function stepEntry({ url, name }, userContextId) {
  * @param {?number} [lastAccessed] When this device last looked at the node
  *   (`SvalLocalSettings.lastActive`). Firefox's session is not what Sval
  *   restores from, so without it the tab counts as used when it was made,
- *   and Ctrl+Tab's order by use (`ctrlTab`) is the order tabs restored in.
+ *   and Ctrl+Tab's order by use (`SvalCtrlTab`) is the order tabs restored
+ *   in.
  * @param {?object} [extensionValues] What extensions keep on the node's tab
  *   (`sessions.setTabValue`), which the tab carries among its custom values
  *   as Firefox's own restore gives them back.

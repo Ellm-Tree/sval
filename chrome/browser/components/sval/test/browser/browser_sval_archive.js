@@ -43,6 +43,9 @@ Services.scriptloader.loadSubScript(
   this
 );
 
+const { SvalCtrlTab } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/sval/SvalCtrlTab.sys.mjs"
+);
 const { SvalPeek } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalPeek.sys.mjs"
 );
@@ -662,12 +665,12 @@ add_task(async function a_tab_the_user_goes_to_is_marked_used() {
   ];
   Assert.equal(await touchedAt(engine, secondId), 0, "never used yet");
 
-  // Ctrl+Tab, Firefox's own key for the tab used last, which a tab opened
-  // beside this one is (`ctrlTab`'s TabOpen). It selects as Ctrl comes up.
+  // Ctrl+Tab, the key for the tab used last, which a tab opened beside this
+  // one is (`SvalCtrlTab`). It selects as Ctrl comes up.
   const handled = [];
   const listen = () =>
     handled.push(
-      window.windowUtils.isHandlingUserInput || window.ctrlTab.selecting
+      window.windowUtils.isHandlingUserInput || SvalCtrlTab.of(window).selecting
     );
   gBrowser.tabContainer.addEventListener("TabSelect", listen);
   const selected = BrowserTestUtils.waitForEvent(

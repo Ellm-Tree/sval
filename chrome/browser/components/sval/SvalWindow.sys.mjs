@@ -32,6 +32,7 @@ import { SvalPagePopup } from "moz-src:///browser/components/sval/SvalPagePopup.
 import { SvalShortcuts } from "moz-src:///browser/components/sval/SvalShortcuts.sys.mjs";
 import { SvalTabs } from "moz-src:///browser/components/sval/SvalTabs.sys.mjs";
 import { SvalTabSwitcher } from "moz-src:///browser/components/sval/SvalTabSwitcher.sys.mjs";
+import { SvalCtrlTab } from "moz-src:///browser/components/sval/SvalCtrlTab.sys.mjs";
 import { SvalTabHoverPreview } from "moz-src:///browser/components/sval/SvalTabHoverPreview.sys.mjs";
 import {
   SPLIT_MAX_PANES,
@@ -478,13 +479,14 @@ export const SvalWindow = {
   },
 
   /**
-   * `browser-window-delayed-startup`: starts the panel, or a Peek's
-   * own parts, once the window's delayed startup has finished, the point
-   * every module it reaches for has initialised by.
+   * `browser-window-delayed-startup`: starts Ctrl+Tab, then the panel, or a
+   * Peek's own parts, once the window's delayed startup has finished, the
+   * point every module it reaches for has initialised by.
    *
    * @param {Window} win A browser window.
    */
   delayedStartup(win) {
+    SvalCtrlTab.start(win);
     const started = subject => {
       if (subject !== win) {
         return;

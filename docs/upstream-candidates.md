@@ -1042,6 +1042,29 @@ Each entry gives:
 - **Upstream**: file a bug with the prompt answered, then Alt+D, as a test.
   Not submitted.
 
+### An answered permission prompt's hidden buttons keep their access keys
+
+- **Patch**: `patches/popup-notification-hidden-access-keys.patch`
+- **Mozilla bug**: none filed.
+- **Defect**: `PopupNotifications._clearPanel` returns a popupnotification
+  the window's markup provides, such as `webRTC-shareDevices-notification`,
+  to its place in the document with `hidden` set. Its buttons are
+  moz-buttons, whose access key sits on an inner HTML button, and
+  `EventStateManager`'s `IsAccessKeyTarget` checks a frame only for XUL
+  elements. So after the camera prompt is answered, the chrome access key
+  modifier with Allow's letter (Ctrl+A on macOS) presses the hidden Allow
+  button, which throws "couldn't find notification" from
+  `PopupNotifications._onButtonEvent`. The fix clears the buttons'
+  `accessKey` as `_clearPanel` hides the prompt and gives it back as
+  `_refreshPanel` shows it. The root is `IsAccessKeyTarget`, as in the
+  extension prompt above.
+- **Evidence**: macOS CI, where `browser_sval_camera_prompt.js` ran before
+  `browser_sval_ctrl_tab_keys.js` in one browser and its Ctrl+A pressed
+  the hidden Allow. `browser_sval_camera_prompt.js`'s
+  `an_answered_prompt_leaves_its_access_keys` asserts it.
+- **Upstream**: file a bug with the camera prompt answered, then the
+  access key, as a test. Not submitted.
+
 ### Undo close tab's key ignores closedTabsFromAllWindows
 
 - **Patch**: `patches/undo-close-tab-key-workspace.patch`, which goes further
@@ -1116,15 +1139,17 @@ Each entry gives:
 
 ### Ctrl+Shift+Tab does nothing in recently used order without the all-tabs button
 
-- **Patch**: `patches/ctrl-tab-recent-order.patch`
+- **Patch**: none. Sval's own Ctrl+Tab (`SvalCtrlTab.sys.mjs`) replaces
+  `ctrlTab`, and selects the previous tab on Ctrl+Shift+Tab.
 - **Mozilla bug**: none filed.
 - **Defect**: with `browser.ctrlTab.sortByRecentlyUsed` on, `ctrlTab.onKeyDown`
   takes Ctrl+Shift+Tab to `gTabsPanel.showAllTabsPanel`, which returns
   without opening anything when `gTabsPanel.canOpen` is false. The tabbox's
   own Ctrl+Shift+Tab is off in that mode (`handleCtrlTab`), so the key does
   nothing.
-- **Evidence**: `browser_sval_ctrl_tab.js`'s
-  `ctrl_shift_tab_goes_to_the_previous_tab` fails without the patch.
+- **Evidence**: in Sval, which has no all-tabs button, Ctrl+Shift+Tab did
+  nothing under `ctrlTab`. `browser_sval_ctrl_tab.js`'s
+  `ctrl_shift_tab_goes_to_the_previous_tab` covers Sval's own.
 - **Upstream**: check whether stock Firefox can reach `canOpen` false (a
   hidden tab strip, or vertical tabs), then file with the patch.
 

@@ -2,13 +2,11 @@
  * Copyright 2026 Ellm Tree, Inc. */
 
 /**
- * The Ctrl+Tab switcher: what Firefox's `ctrlTab` shows while Ctrl is held,
- * drawn by Sval (`ctrl-tab-switcher.patch`). `ctrlTab` keeps the window's
- * tabs in order of use, leaving out the hidden ones, which are other
- * workspaces' (`ctrlTab.attachTab`), and decides what each key does. This
- * draws that list as a carousel of overlapping previews over the page, the
- * selected one in the middle, and hands each key and click back to
- * `ctrlTab`.
+ * The Ctrl+Tab switcher: what shows while Ctrl is held. `SvalCtrlTab` keeps
+ * the window's tabs in order of use, leaving out the hidden ones, which are
+ * other workspaces', and decides what each key does. This draws that list
+ * as a carousel of overlapping previews over the page, the selected one in
+ * the middle, and hands each key and click back to `SvalCtrlTab`.
  *
  * - **A Split is one card.** Its panes stand side by side in the card, in
  *   the order the window shows them, and the list holds one of its tabs for
@@ -299,7 +297,7 @@ export function tilePlace(offset) {
 }
 
 /**
- * One window's switcher, made by its `ctrlTab` (`ctrl-tab-switcher.patch`).
+ * One window's switcher, made by its `SvalCtrlTab`.
  */
 export class SvalTabSwitcher {
   #win;
@@ -310,7 +308,7 @@ export class SvalTabSwitcher {
   #list = null;
   #caption = null;
   #footer = null;
-  /** One tab per card, which stands for the card in `ctrlTab`'s calls. */
+  /** One tab per card, which stands for the card in `SvalCtrlTab`'s calls. */
   #tabs = [];
   /** Each card's panes, in step with `#tabs`. */
   #panes = [];
@@ -332,8 +330,8 @@ export class SvalTabSwitcher {
 
   /**
    * @param {Window} win A browser window.
-   * @param {object} ctrlTab The window's `ctrlTab`, which keys and clicks go
-   *   to.
+   * @param {SvalCtrlTab} ctrlTab The window's Ctrl+Tab, which keys and
+   *   clicks go to.
    */
   constructor(win, ctrlTab) {
     this.#win = win;
@@ -379,7 +377,7 @@ export class SvalTabSwitcher {
 
   /**
    * Whether a wheel or a swipe has latched the switcher open, so letting
-   * Ctrl go picks nothing (`ctrlTab.handleEvent`'s keyup).
+   * Ctrl go picks nothing (`SvalCtrlTab`).
    */
   get latched() {
     return this.#latched;
@@ -392,7 +390,7 @@ export class SvalTabSwitcher {
 
   /**
    * The tabs a card stands for, which closing it closes
-   * (`ctrlTab.remove`): a Split's panes, or the tab alone.
+   * (`SvalCtrlTab.closeCard`): a Split's panes, or the tab alone.
    *
    * @param {Element} tab A tab of the list.
    * @returns {Element[]}
@@ -403,16 +401,16 @@ export class SvalTabSwitcher {
   }
 
   /**
-   * What Ctrl+Tab lists (`ctrlTab.tabList`): the tabs `ctrlTab` keeps, and
-   * the pages of the shown workspace's pins, which are hidden tabs it leaves
-   * out (`SvalPinPages`), most recently used first, with each Split's panes
-   * as one, the pane used last. `ctrlTab` files a tab opening in the
-   * background second, so tabs a launch restores would stand in the reverse
-   * of their restore order; sorting by `lastAccessed`, which a restored tab
-   * takes from when this device last looked at it (`SvalRestore`), puts
-   * them in order of use.
+   * What Ctrl+Tab lists (`SvalCtrlTab.tabList`): the tabs `SvalCtrlTab`
+   * keeps, and the pages of the shown workspace's pins, which are hidden tabs
+   * it leaves out (`SvalPinPages`), most recently used first, with each
+   * Split's panes as one, the pane used last. `SvalCtrlTab` files a tab
+   * opening in the background second, so tabs a launch restores would stand
+   * in the reverse of their restore order; sorting by `lastAccessed`, which
+   * a restored tab takes from when this device last looked at it
+   * (`SvalRestore`), puts them in order of use.
    *
-   * @param {Element[]} used `ctrlTab`'s own list.
+   * @param {Element[]} used `SvalCtrlTab`'s order of use.
    * @returns {Element[]}
    */
   recentTabs(used) {
@@ -672,7 +670,7 @@ export class SvalTabSwitcher {
         return;
       }
       if (event.button === 1) {
-        this.#ctrlTab.remove(tab);
+        this.#ctrlTab.closeCard(tab);
       } else if (
         event.button === 2 &&
         Services.appinfo.OS === "Darwin" &&
@@ -1269,7 +1267,7 @@ export class SvalTabSwitcher {
 
   /**
    * The keys the list answers itself; Ctrl+Tab, Ctrl+W and Delete reach
-   * `ctrlTab`'s own listeners.
+   * `SvalCtrlTab`'s own listeners.
    *
    * @param {KeyboardEvent} event
    */
@@ -1277,11 +1275,11 @@ export class SvalTabSwitcher {
     const ctrlTab = this.#ctrlTab;
     switch (event.key) {
       case "Tab":
-        // Ctrl+Tab is `ctrlTab.onKeyDown`'s. Tab alone keeps focus here.
+        // Ctrl+Tab is `SvalCtrlTab`'s. Tab alone keeps focus here.
         if (event.ctrlKey) {
           return;
         }
-        ctrlTab.advanceFocus(!event.shiftKey);
+        ctrlTab.step(!event.shiftKey);
         break;
       case "Enter":
         ctrlTab.pick();
@@ -1289,10 +1287,10 @@ export class SvalTabSwitcher {
       case "Escape":
         ctrlTab.close();
         break;
-      // The Mac key labeled delete is Backspace; `ctrlTab.onKeyPress`
+      // The Mac key labeled delete is Backspace; `SvalCtrlTab`
       // answers forward Delete.
       case "Backspace":
-        ctrlTab.remove(ctrlTab.selected);
+        ctrlTab.closeCard(ctrlTab.selected);
         break;
       default:
         return;

@@ -14,6 +14,10 @@
  * document, when they go back.
  */
 
+const { SvalCtrlTab } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/sval/SvalCtrlTab.sys.mjs"
+);
+
 Services.scriptloader.loadSubScript(
   getRootDirectory(gTestPath) + "sval_switcher_helpers.js",
   this
@@ -36,7 +40,7 @@ const EDITOR =
  * @returns {Promise<Set<Element>>}
  */
 async function tabsCtrlTabReaches() {
-  const reached = new Set(window.ctrlTab.tabList);
+  const reached = new Set(SvalCtrlTab.of(window).tabList);
   await SpecialPowers.pushPrefEnv({
     set: [["browser.ctrlTab.sortByRecentlyUsed", false]],
   });

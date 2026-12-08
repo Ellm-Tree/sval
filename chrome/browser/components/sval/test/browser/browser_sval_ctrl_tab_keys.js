@@ -8,9 +8,10 @@
 
 /**
  * The Ctrl+Tab switcher's keys and clicks (`SvalTabSwitcher`, keyed by
- * Firefox's `ctrlTab`): Ctrl+Tab and Ctrl+Shift+Tab step through the tabs,
- * letting Ctrl go picks, Escape cancels, Ctrl+W and Delete close the
- * selected tab, and a click picks.
+ * `SvalCtrlTab`): Ctrl+Tab and Ctrl+Shift+Tab step through the tabs,
+ * letting Ctrl go picks, Escape, Ctrl+F and Ctrl+A cancel, Ctrl+W and
+ * Delete close the selected tab, and a click picks. A tab hidden while it
+ * shows leaves it.
  */
 
 Services.scriptloader.loadSubScript(
@@ -230,6 +231,54 @@ add_task(async function only_the_cards_near_the_middle_are_drawn() {
     "the selected card is among those drawn"
   );
   EventUtils.synthesizeKey("KEY_Escape");
+  await TestUtils.waitForCondition(
+    () => !switcherShown(),
+    "the switcher closing"
+  );
+  await releaseCtrl();
+});
+
+add_task(async function ctrl_f_and_ctrl_a_cancel() {
+  const [, , c] = await lettered(3);
+  for (const key of ["f", "a"]) {
+    await holdCtrlTab();
+    await keyOn(window, key, "the window", { ctrlKey: true });
+    Assert.ok(!switcherShown(), `Ctrl+${key.toUpperCase()} closes it`);
+    await releaseCtrl();
+    Assert.equal(gBrowser.selectedTab, c, "and the tab shown stays shown");
+  }
+});
+
+add_task(async function a_tab_hidden_while_it_shows_leaves_it() {
+  const [a] = await lettered(3);
+  await holdCtrlTab();
+  // The window's first tab, used before them, comes last.
+  Assert.deepEqual(
+    switcherOptions().map(optionTitle).slice(0, 3),
+    ["C", "B", "A"],
+    "every tab is listed, the one used last first"
+  );
+  gBrowser.hideTab(a);
+  Assert.ok(
+    !switcherOptions().map(optionTitle).includes("A"),
+    "the tab hidden leaves the list"
+  );
+  Assert.ok(switcherShown(), "which stays");
+  await keyOn(window, "KEY_Escape", "the window");
+  await TestUtils.waitForCondition(
+    () => !switcherShown(),
+    "the switcher closing"
+  );
+  await releaseCtrl();
+
+  gBrowser.showTab(a);
+  await holdCtrlTab();
+  Assert.deepEqual(
+    switcherOptions().map(optionTitle).slice(0, 3),
+    ["C", "B", "A"],
+    "shown again, it comes back in its place by use"
+  );
+  await keyOn(window, "KEY_Escape", "the window");
   await TestUtils.waitForCondition(
     () => !switcherShown(),
     "the switcher closing"
