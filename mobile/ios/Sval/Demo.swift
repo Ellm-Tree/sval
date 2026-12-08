@@ -84,12 +84,24 @@ enum Demo {
         Diagnostics.log("demo: tree filled")
     }
 
+    /// A Workspace colour at the picker's most intense that runs to a
+    /// second hue, kept in the start's band as the end well keeps it. The
+    /// store's shots show the bar and its sheets over the parks' earth
+    /// tones and the recipe's cream, which a deep, intense colour stands
+    /// apart from.
+    private static func fade(h: Double, to end: Double) -> String {
+        var whole = DesktopColor.Custom(h: h, c: DesktopColor.chromaMax, l: 0.4, mode: "dark")
+        whole.to = DesktopColor.endInBand(start: whole, end: .init(h: end, c: DesktopColor.chromaMax, l: 0.4))
+        return whole.json
+    }
+
     @MainActor
     private static func fillShowroom(_ model: AppModel) async {
-        guard let trip = await model.addWorkspace(named: "Road Trip", emoji: "🏞️", color: "blue"),
-              let work = await model.addWorkspace(named: "Work", emoji: "💼", color: "green"),
-              let music = await model.addWorkspace(named: "Listening", emoji: "🎧", color: "purple"),
-              await model.addWorkspace(named: "Reading", emoji: "📚", color: "cyan") != nil
+        guard let trip = await model.addWorkspace(named: "Road Trip", emoji: "🏞️", color: fade(h: 350, to: 300)),
+              let work = await model.addWorkspace(named: "Work", emoji: "💼", color: fade(h: 200, to: 150)),
+              let music = await model.addWorkspace(named: "Listening", emoji: "🎧", color: fade(h: 0, to: 40)),
+              let reading = await model.addWorkspace(named: "Reading", emoji: "📚", color: "cyan"),
+              let cooking = await model.addWorkspace(named: "Cooking", emoji: "🍝", color: fade(h: 262, to: 220))
         else { return }
         let parks = "https://www.nps.gov/"
         if let utah = await model.addGroup(named: "Utah", emoji: "🌵", color: "orange", in: trip) {
@@ -100,9 +112,30 @@ enum Demo {
         for (name, park) in [("Grand Canyon", "grca"), ("Yosemite", "yose"), ("Death Valley", "deva")] {
             _ = await model.demoTab(name, parks + park + "/index.htm", in: trip)
         }
+        // The App Store's split shot: a park over its map, which
+        // OpenStreetMap's embed draws with no panel over it.
+        _ = await model.demoSplit([("Joshua Tree", parks + "jotr/index.htm"),
+                                   ("Joshua Tree map",
+                                    "https://www.openstreetmap.org/export/embed.html?bbox=-116.32,33.88,-116.02,34.10&layer=mapnik")],
+                                  in: trip)
         _ = await model.demoTab("Fastmail", "https://www.fastmail.com/", in: work)
         _ = await model.demoSplit([("Swift", "https://www.swift.org/"), ("WebKit", "https://webkit.org/")], in: work)
-        _ = await model.demoTab("Roon", "https://roon.app/", in: music)
+        if let docs = await model.addGroup(named: "Docs", emoji: "📘", color: "blue", in: work) {
+            _ = await model.demoTab("The Swift Book", "https://docs.swift.org/swift-book/", in: docs)
+            _ = await model.demoTab("Rust", "https://www.rust-lang.org/", in: docs)
+        }
+        _ = await model.demoTab("Gymnopédie No. 1 · Low Lamp Radio", DemoPages.music, in: music)
+        _ = await model.demoTab("Gymnopédies", "https://en.wikipedia.org/wiki/Gymnop%C3%A9dies", in: music)
+        _ = await model.demoSplit([("Rail transport", "https://en.wikipedia.org/wiki/Rail_transport"),
+                                   ("Long-distance trail", "https://en.wikipedia.org/wiki/Long-distance_trail")],
+                                  in: reading)
+        _ = await model.demoTab("Project Gutenberg", "https://www.gutenberg.org/", in: reading)
+        // The App Store's page shot. Its lead picture is NASA's, in the
+        // public domain, where most articles' photos need a credit that a
+        // screenshot can't give.
+        _ = await model.demoTab("Saturn", "https://en.wikipedia.org/wiki/Saturn", in: reading)
+        _ = await model.demoTab("Ten-Minute Tomato Sauce", DemoPages.recipe, in: cooking)
+        _ = await model.demoTab("Pasta", "https://en.wikipedia.org/wiki/Pasta", in: cooking)
         if let own = model.ownWorkspace?.id {
             _ = await model.demoTab("WebKit blog", "https://webkit.org/blog/", in: own)
         }

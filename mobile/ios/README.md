@@ -176,25 +176,6 @@ pull request changes what the app is built from: `mobile/`, `engine/`,
 and the desktop's files the app takes its icons and art from. A change to
 Markdown files alone doesn't run it.
 
-## App Store screenshots
-
-`SvalUITests/StoreShots` stages the App Store's six screenshots on sample
-Workspaces made for them (`-svalDemoShowroom`). App Store Connect needs
-the screenshots from three simulators: iPhone 18 Pro, iPhone 18 Pro Max,
-and iPad Pro 13-inch. On each one, set the status bar, then run the test:
-
-    xcrun simctl status_bar <simulator> override --time 2027-01-12T17:41:00.000Z \
-      --dataNetwork wifi --wifiMode active --wifiBars 3 --cellularMode active \
-      --cellularBars 4 --batteryState charged --batteryLevel 100
-    TEST_RUNNER_SVAL_STORE_SHOTS=<folder> xcodebuild test -project Sval.xcodeproj \
-      -scheme Sval -destination 'id=<simulator>' -only-testing:SvalUITests/StoreShots
-
-The time is UTC, and the status bar shows it in the Mac's time zone:
-17:41 UTC is 9:41 in Pacific time. Each
-screenshot is saved as `<device>-<height in pixels>-<shot>.png`. The sample
-Workspaces' tabs load live sites, so check every screenshot for a banner
-or popup before you upload it.
-
 ## Docs screenshots
 
 `SvalUITests/DocsShots` stages the website docs' iPhone and iPad
@@ -205,14 +186,14 @@ it. Each screenshot is saved as `docs-iphone-<shot>.png` or
 component. An iPad makes only the shots where its screen differs from an
 iPhone's.
 
-Run it on the CI Mac runner with the `ios-docs-shots` workflow. It runs
-only on dispatch, so push the branch, then dispatch the workflow on it:
+Run it on the CI Mac runner with the `ios-shots` workflow. It runs only
+on dispatch, so push the branch, then dispatch the workflow on it:
 
-    POST /api/v1/repos/Sval/sval/actions/workflows/ios-docs-shots.yml/dispatches
+    POST /api/v1/repos/Sval/sval/actions/workflows/ios-shots.yml/dispatches
     {"ref": "<branch>"}
 
-The run builds the app, sets the status bar as for the App Store
-screenshots, and runs `DocsShots` on an iPhone 17 Pro simulator, then on a
+The run builds the app, sets the status bar to 9:41 with full signal and
+a full battery, and runs `DocsShots` on an iPhone 17 Pro simulator, then on a
 13-inch iPad Pro. The run's page in Forgejo keeps the screenshots for a
 week as the artifact `ios-docs-shots`, which holds `ios-docs-shots.tgz`.
 

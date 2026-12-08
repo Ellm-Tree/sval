@@ -462,6 +462,12 @@ final class Page: NSObject, WKNavigationDelegate {
         failure = nil
         crashes = Crashes()
         lift([.hold])
+        #if DEBUG
+        if let html = DemoPages.html(for: url) {
+            view.loadSimulatedRequest(URLRequest(url: url), responseHTML: html)
+            return
+        }
+        #endif
         view.load(URLRequest(url: url))
     }
 
