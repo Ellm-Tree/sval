@@ -401,18 +401,24 @@ export class SvalMarkupChild extends JSWindowActorChild {
   }
 
   /**
-   * Sends `name` to the parent while the page's window is open. A frame
-   * or a load the page queued can run once it has closed, when a send
-   * throws (`JSWindowActorChild::SendRawMessage`).
+   * Sends `name` to the parent. A frame or a load the page queued can run
+   * once this actor has begun to go with its window, which no attribute
+   * shows: the actor stops sending before its window global closes
+   * (`JSActorManager::JSActorWillDestroy`), and the send throws
+   * `InvalidStateError` (`JSWindowActorChild::SendRawMessage`). The parent
+   * goes with the window, so there is no one to tell.
    *
    * @param {string} name
    * @param {object} data
    */
   #send(name, data) {
-    if (!this.manager || this.manager.isClosed) {
-      return;
+    try {
+      this.sendAsyncMessage(name, data);
+    } catch (err) {
+      if (err.name !== "InvalidStateError") {
+        throw err;
+      }
     }
-    this.sendAsyncMessage(name, data);
   }
 
   // ------------------------------------------------------------ the page

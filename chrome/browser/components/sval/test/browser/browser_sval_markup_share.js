@@ -122,6 +122,12 @@ async function sidebarPage() {
  * @param {Element} browser
  */
 async function leave(browser) {
+  // A link's notes open the mode as the page loads, and it is on, to be
+  // left, once its sidebar has shown.
+  await BrowserTestUtils.waitForCondition(
+    () => SvalMarkupUI.isOn(browser),
+    "the page in the mode"
+  );
   SvalMarkupUI.exit(browser);
   await BrowserTestUtils.waitForCondition(
     () => !SidebarController.isOpen,
@@ -169,7 +175,10 @@ add_task(async function a_links_notes_show_and_keep_saves_them() {
   ]);
   const browser = await openAndShow(link);
   await sharedShown(browser, 2);
-  Assert.ok(SvalMarkupUI.isOn(browser), "the page is in the mode");
+  await BrowserTestUtils.waitForCondition(
+    () => SvalMarkupUI.isOn(browser),
+    "the page is in the mode"
+  );
   Assert.deepEqual(
     await store().markup(NOTES_PAGE),
     [],
