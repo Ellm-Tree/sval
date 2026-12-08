@@ -210,15 +210,40 @@
   }
 }
 
-/* The answers, the primary last. */
+/* The answers, the primary last. Each keeps its label whole, on one line:
+ * a row the answers don't fit in stacks them instead (`overflowing`). */
 .actions {
   display: flex;
   justify-content: flex-end;
   gap: 10px;
 }
 
+::slotted(:is([slot="actions"], [slot="extra"])) {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
 ::slotted([slot="extra"]) {
   margin-inline-end: auto;
+}
+
+/* Stacked for want of room: full width, the primary first and Cancel last,
+ * as a column reads from the top. */
+:host([overflowing]) .actions {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+:host([overflowing]) ::slotted([slot="extra"]) {
+  margin-inline-end: 0;
+}
+
+:host([overflowing]) ::slotted([type="primary"]) {
+  order: -1;
+}
+
+:host([overflowing]) ::slotted([data-button="cancel"]) {
+  order: 1;
 }
 
 :host([stacked]) .actions {

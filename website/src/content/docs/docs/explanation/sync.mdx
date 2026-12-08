@@ -3,6 +3,9 @@ title: How sync works
 description: Sval syncs through a folder you choose, encrypted with a key only your devices have, and a one-time code brings that key to a new device.
 ---
 
+import Since from "../../../../components/docs/Since.astro";
+import Until from "../../../../components/docs/Until.astro";
+
 Sval syncs through any folder you choose, with no account and no sync
 service of Sval's. The folder can be in a cloud service such as iCloud Drive
 or Dropbox, or on a network drive or a USB drive of your own.
@@ -68,6 +71,19 @@ and your blocking setup. New history goes to your sync folder at most once
 every 10 minutes, so it reaches your other devices later than your tabs do.
 History you delete leaves your sync folder at the next sync.
 
+<Since v="0.1.0-rc.13">
+
+Your extensions sync as a list of what you have. Sval never installs a
+synced extension by itself, because any device with your sync key could add
+to the list and an extension can read every site you visit. Settings ›
+Extensions on each device lists the extensions that device doesn't have
+yet, and you add the extensions you want. When you turn an extension off or
+on, every device that has the extension follows, and the settings the
+extension keeps in sync storage come along too. See
+[Add an extension from your other devices](/docs/how-to/extensions/add-an-extension-from-your-other-devices/).
+
+</Since>
+
 A tab reaches your other devices with up to six of the tab's Back pages and
 six of the tab's Forward pages. Back takes you to the page that led to the
 tab's current one, and clearing your history clears the tab's Back and
@@ -90,12 +106,28 @@ from you:
 
 Some things stay on each device:
 
+<Until v="0.1.0-rc.13">
+
 - Your sign-ins and cookies. You sign in to sites once on each device.
 - Which folder the device syncs through, and the device's name.
 - Your password manager's extension, which each device installs.
 - Whether AI assistants can use Sval on that device.
 - Which side of the window the Workspace panel is on.
 - Tabs in private windows, which are never saved or synced.
+
+</Until>
+
+<Since v="0.1.0-rc.13">
+
+- Your sign-ins and cookies. You sign in to sites once on each device.
+- Which folder the device syncs through, and the device's name.
+- The extensions themselves. Each device installs an extension only when
+  you add the extension on that device.
+- Whether AI assistants can use Sval on that device.
+- Which side of the window the Workspace panel is on.
+- Tabs in private windows, which are never saved or synced.
+
+</Since>
 
 ## Shutting out a device
 

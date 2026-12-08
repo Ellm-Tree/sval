@@ -156,6 +156,7 @@ export const PANES = [
       "svalExtensionPage",
       "svalExtensionUpdates",
       "svalExtensions",
+      "svalExtensionsOtherDevices",
       "svalThemes",
       "svalExtensionInstall",
     ],

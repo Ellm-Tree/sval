@@ -97,6 +97,8 @@ MOZ_SRC_FILES += [
     "SvalExtensionNotices.sys.mjs",
     "SvalExtensionSites.sys.mjs",
     "SvalExtensionsMenu.sys.mjs",
+    "SvalExtensionStorageSync.sys.mjs",
+    "SvalExtensionSync.sys.mjs",
     "SvalExtensionTheme.sys.mjs",
     "SvalExtensionWorkspaces.sys.mjs",
     "SvalExternalLinks.sys.mjs",

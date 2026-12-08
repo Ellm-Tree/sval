@@ -3,6 +3,9 @@ title: What Sval keeps private
 description: What Sval keeps on your computer, every service it contacts and why, and what it does against tracking and fingerprinting.
 ---
 
+import Since from "../../../../components/docs/Since.astro";
+import Until from "../../../../components/docs/Until.astro";
+
 Sval sends no usage data. It contacts only the services named on this
 page. A test launches a fresh install of Sval and records every connection
 Sval makes. The test fails on any host that isn't on Sval's list.
@@ -107,10 +110,24 @@ Sval contacts these only once you choose them:
 - **Sval's feedback server.** Sval contacts the feedback server when you
   send feedback or a crash report.
 
+<Until v="0.1.0-rc.13">
+
 Sval makes no other contacts on its own. It sends no telemetry and runs no
 studies or experiments. It makes no update or region checks with Mozilla,
 and shows no sponsored suggestions or weather. It runs no connection checks,
 sends nobody your list of extensions, and has no Mozilla account sign-in.
+
+</Until>
+
+<Since v="0.1.0-rc.13">
+
+Sval makes no other contacts on its own. It sends no telemetry and runs no
+studies or experiments. It makes no update or region checks with Mozilla,
+and shows no sponsored suggestions or weather. It runs no connection checks
+and has no Mozilla account sign-in. Your list of extensions goes only to
+your own devices, encrypted in your sync folder.
+
+</Since>
 Sval doesn't look up your location over the network, and gets it only from
 your operating system.
 

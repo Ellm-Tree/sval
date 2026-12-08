@@ -16,6 +16,10 @@ ChromeUtils.defineESModuleGetters(lazy, {
   SvalMarkupStore: "moz-src:///browser/components/sval/SvalMarkup.sys.mjs",
   SvalFavoritesStore:
     "moz-src:///browser/components/sval/SvalFavoritesStore.sys.mjs",
+  SvalExtensionStorageSync:
+    "moz-src:///browser/components/sval/SvalExtensionStorageSync.sys.mjs",
+  SvalExtensionSync:
+    "moz-src:///browser/components/sval/SvalExtensionSync.sys.mjs",
   SvalHistorySync: "moz-src:///browser/components/sval/SvalHistorySync.sys.mjs",
   SvalIdentity: "moz-src:///browser/components/sval/SvalIdentity.sys.mjs",
   SvalKagi: "moz-src:///browser/components/sval/SvalKagi.sys.mjs",
@@ -196,6 +200,18 @@ export const SvalSession = {
     lazy.SvalHistorySync.startFor(engine).catch(err =>
       lazy.SvalLog.warn(
         `history sync did not start, and tab sync goes on: ${lazy.SvalLog.errorName(err)}`
+      )
+    );
+    // Which extensions the user has rides settings sync's branch, so it
+    // starts once settings sync has (extension sync spec §3).
+    lazy.SvalExtensionSync.startShared().catch(err =>
+      lazy.SvalLog.warn(
+        `extension sync did not start: ${lazy.SvalLog.errorName(err)}`
+      )
+    );
+    lazy.SvalExtensionStorageSync.startFor(engine).catch(err =>
+      lazy.SvalLog.warn(
+        `extension storage sync did not start: ${lazy.SvalLog.errorName(err)}`
       )
     );
     // The archive begins past first run, and its sweep waits for a pass

@@ -34,6 +34,10 @@ const {
 } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalExtensionWorkspaces.sys.mjs"
 );
+const { INSTALLED_BRANCH: EXTENSIONS_INSTALLED_BRANCH } =
+  ChromeUtils.importESModule(
+    "moz-src:///browser/components/sval/SvalExtensionSync.sys.mjs"
+  );
 const { SITE_BRANCH: JAVASCRIPT_BRANCH } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalJavascript.sys.mjs"
 );
@@ -1077,6 +1081,16 @@ const ENTRY_CHOICES = [
   [
     [EXTENSION_PIN_BRANCH + "a@example", JSON.stringify(["w1"])],
     [EXTENSION_PIN_BRANCH + "b@example", JSON.stringify(["w2"])],
+  ],
+  [
+    [
+      EXTENSIONS_INSTALLED_BRANCH + "a@example",
+      JSON.stringify({ id: "a@example", name: "A", enabled: true }),
+    ],
+    [
+      EXTENSIONS_INSTALLED_BRANCH + "b@example",
+      JSON.stringify({ id: "b@example", name: "B", enabled: false }),
+    ],
   ],
   [
     [JAVASCRIPT_BRANCH + "example.net", "block"],

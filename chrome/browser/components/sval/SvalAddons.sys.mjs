@@ -57,4 +57,53 @@ export const SvalAddons = {
     });
     await install.install();
   },
+
+  /**
+   * Installs from `url` through Firefox's own install prompt, as an install
+   * from a file in Settings does (`installAddonFromAOMWithOptions`): the
+   * permission prompt names the add-on and its permissions from the file
+   * that arrived, and nothing installs unless the user accepts it there.
+   * A file that is some other add-on is cancelled once it has downloaded,
+   * before the prompt.
+   *
+   * @param {string} url Where the XPI comes from.
+   * @param {string} id The id the add-on must have.
+   * @param {object} where
+   * @param {Element} where.browser The browser the prompt anchors to.
+   * @param {nsIURI} where.uri The page asking.
+   * @returns {Promise<boolean>} Whether it installed: false when the user
+   *   declined. Rejects when the download or the install fails, or the file
+   *   is another add-on.
+   */
+  async installWithPrompt(url, id, { browser, uri }) {
+    const install = await lazy.AddonManager.getInstallForURL(url, {
+      telemetryInfo: { source: "sval-settings" },
+    });
+    return new Promise((resolve, reject) => {
+      let wrongAddon = false;
+      const cancelled = () =>
+        wrongAddon
+          ? reject(new Error("the file is another add-on"))
+          : resolve(false);
+      install.addListener({
+        onDownloadEnded: done => {
+          if (done.addon?.id !== id) {
+            wrongAddon = true;
+            done.cancel();
+          }
+        },
+        onDownloadCancelled: cancelled,
+        onInstallCancelled: cancelled,
+        onDownloadFailed: () => reject(new Error("the download failed")),
+        onInstallFailed: () => reject(new Error("the install failed")),
+        onInstallEnded: () => resolve(true),
+      });
+      lazy.AddonManager.installAddonFromAOMWithOptions(
+        browser,
+        uri,
+        install,
+        {}
+      );
+    });
+  },
 };

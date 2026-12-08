@@ -5,6 +5,8 @@ const lazy = {};
 
 ChromeUtils.defineESModuleGetters(lazy, {
   ARCHIVE_DOCUMENT: "moz-src:///browser/components/sval/SvalArchive.sys.mjs",
+  EXTENSION_STORAGE_DOCUMENT:
+    "moz-src:///browser/components/sval/SvalExtensionStorageSync.sys.mjs",
   FAVORITES_DOCUMENT:
     "moz-src:///browser/components/sval/SvalFavoritesStore.sys.mjs",
   HISTORY_INDEX: "moz-src:///browser/components/sval/SvalHistorySync.sys.mjs",
@@ -208,6 +210,7 @@ export class SvalFolderUpkeep {
   #documentNames(weeks) {
     return [
       lazy.ARCHIVE_DOCUMENT,
+      lazy.EXTENSION_STORAGE_DOCUMENT,
       lazy.FAVORITES_DOCUMENT,
       lazy.SvalSettingsRegistry.SETTINGS_DOCUMENT,
       lazy.HISTORY_INDEX,

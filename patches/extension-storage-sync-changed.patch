@@ -1,0 +1,55 @@
+Sval: say when an extension's storage.sync changes
+
+The Rust storage.sync backend tells only the extension's own listeners when
+its data changes on this device. Sval carries storage.sync to the user's
+other devices through its own sync (SvalExtensionStorageSync), which needs to
+hear each change to run an exchange with the store's bridged engine. The
+Kinto backend's tracker listened on the same topic.
+
+diff --git a/toolkit/components/extensions/ExtensionStorageSync.sys.mjs b/toolkit/components/extensions/ExtensionStorageSync.sys.mjs
+index bca76973cd..29548435b3 100644
+--- a/toolkit/components/extensions/ExtensionStorageSync.sys.mjs
++++ b/toolkit/components/extensions/ExtensionStorageSync.sys.mjs
+@@ -13,6 +13,10 @@ const lazy = XPCOMUtils.declareLazy({
+     "moz-src:///toolkit/components/uniffi-bindgen-gecko-js/components/generated/RustWebextstorage.sys.mjs",
+ });
+ 
++// Sval: observers hear this topic after storage.sync changes on this device,
++// so Sval's own sync can carry the change to the user's other devices.
++const SYNC_CHANGED_TOPIC = "ext.storage.sync-changed";
++
+ // The backing implementation of the browser.storage.sync web extension API.
+ export class ExtensionStorageSync {
+   constructor() {
+@@ -36,6 +40,7 @@ export class ExtensionStorageSync {
+             await rustStore.set(extId, ...sargs)
+           );
+           this.notifyListeners(extId, changes);
++          Services.obs.notifyObservers(null, SYNC_CHANGED_TOPIC);
+           return null;
+         }
+         case "remove": {
+@@ -43,6 +48,7 @@ export class ExtensionStorageSync {
+             await rustStore.remove(extId, ...sargs)
+           );
+           this.notifyListeners(extId, changes);
++          Services.obs.notifyObservers(null, SYNC_CHANGED_TOPIC);
+           return null;
+         }
+         case "clear": {
+@@ -50,6 +56,7 @@ export class ExtensionStorageSync {
+             await rustStore.clear(extId)
+           );
+           this.notifyListeners(extId, changes);
++          Services.obs.notifyObservers(null, SYNC_CHANGED_TOPIC);
+           return null;
+         }
+         case "get": {
+@@ -101,6 +108,7 @@ export class ExtensionStorageSync {
+     try {
+       let rustStore = await this.#getRustStore();
+       await rustStore.clear(extensionId);
++      Services.obs.notifyObservers(null, SYNC_CHANGED_TOPIC);
+     } catch (err) {
+       Cu.reportError(err);
+     }

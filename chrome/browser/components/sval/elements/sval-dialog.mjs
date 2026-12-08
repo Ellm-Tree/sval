@@ -51,6 +51,9 @@ function sheetLoaded(link) {
  * - `close-button`: a ✕ that fires `sval-dialog-dismiss`, cancelable. Left
  *   uncancelled, the dialog closes as Escape closes it.
  * - `stacked`: the answers one per line, for too many or too long for a row.
+ * - `overflowing`: set by the element while its answers, each on one line,
+ *   don't fit in one row, which stacks them, the primary first and Cancel
+ *   last.
  * - `solid`: never frosted, for a card drawn in a palette of its own rather
  *   than the window's (`SvalDialogBox`).
  * - `frosted`: set by `SvalDialogBox` while the box frosts the card, or by
@@ -123,6 +126,7 @@ export class SvalDialog extends MozLitElement {
 
   connectedCallback() {
     super.connectedCallback();
+    this.documentGlobal.addEventListener("resize", this.#onResize);
     const doc = this.ownerDocument;
     if (!this.inFrame) {
       return;
@@ -161,6 +165,7 @@ export class SvalDialog extends MozLitElement {
     await Promise.all(
       parts.map(el => sheetLoaded(el.shadowRoot.querySelector("link")))
     );
+    this.#fitActions();
     // `SubDialog.resizeHorizontally` sizes the frame from the root's inline
     // min-width when it has one, and otherwise from the page as laid out in
     // the frame's default width, which is narrower than some cards.
@@ -177,6 +182,41 @@ export class SvalDialog extends MozLitElement {
         { once: true }
       );
     lazy.fitFrame(this.ownerDocument);
+  }
+
+  disconnectedCallback() {
+    super.disconnectedCallback();
+    this.documentGlobal.removeEventListener("resize", this.#onResize);
+  }
+
+  #onResize = () => this.#fitActions();
+
+  /**
+   * Stacks the answers when, each on one line, they don't fit in one row
+   * (`overflowing`). The row is measured unstacked, in the same turn, so
+   * nothing draws between the two.
+   */
+  #fitActions() {
+    const row = this.renderRoot?.querySelector(".actions");
+    if (!row || row.hidden) {
+      return;
+    }
+    this.removeAttribute("overflowing");
+    // The row ends at its end edge, so answers that don't fit run out past
+    // its start, where its scroll size doesn't count them: their own widths
+    // are summed.
+    const answers = [...row.querySelectorAll("slot")].flatMap(slot =>
+      slot.assignedElements().filter(el => !el.hidden)
+    );
+    const gap =
+      parseFloat(this.documentGlobal.getComputedStyle(row).columnGap) || 0;
+    const needed =
+      answers.reduce((sum, el) => sum + el.getBoundingClientRect().width, 0) +
+      gap * Math.max(answers.length - 1, 0);
+    this.toggleAttribute(
+      "overflowing",
+      needed > row.getBoundingClientRect().width + 0.5
+    );
   }
 
   /** The control that takes the focus when the dialog opens. */
@@ -279,6 +319,7 @@ export class SvalDialog extends MozLitElement {
       }
     }
     this.#markAutofocus();
+    this.#fitActions();
   }
 
   /**

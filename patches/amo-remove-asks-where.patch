@@ -1,0 +1,32 @@
+Sval: ask where to remove a synced extension from on addons.mozilla.org
+
+addons.mozilla.org's Remove reaches AddonManager.webAPI.addonUninstall,
+which uninstalls at once. For an extension that syncs while another
+computer syncs, Sval asks whether to remove it from this device or from
+every device first (SvalExtensionSync.removeAsking), as Sval's own Remove
+buttons do. Cancel tells the page nothing was removed.
+
+diff --git a/toolkit/mozapps/extensions/AddonManager.sys.mjs b/toolkit/mozapps/extensions/AddonManager.sys.mjs
+index b0b3a9e76b..401ea71516 100644
+--- a/toolkit/mozapps/extensions/AddonManager.sys.mjs
++++ b/toolkit/mozapps/extensions/AddonManager.sys.mjs
+@@ -3727,6 +3727,19 @@ var AddonManagerInternal = {
+         return Promise.reject({ message: "Addon cannot be uninstalled" });
+       }
+ 
++      // Sval: a synced extension, while another computer syncs, asks whether
++      // to go from this device or from every device. Cancel removes nothing.
++      const { SvalExtensionSync } = ChromeUtils.importESModule(
++        "moz-src:///browser/components/sval/SvalExtensionSync.sys.mjs"
++      );
++      const where = await SvalExtensionSync.removeAsking(
++        target?.ownerDocument?.defaultView,
++        addon
++      );
++      if (where !== null) {
++        return where !== "cancelled";
++      }
++
+       try {
+         addon.uninstall();
+         return true;

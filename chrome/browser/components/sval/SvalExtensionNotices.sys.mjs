@@ -112,6 +112,9 @@ function drawBar(win, line) {
     const button = doc.createElement("button");
     button.className = "footer-button small-button";
     button.textContent = action.label;
+    if (action.key) {
+      button.dataset.action = action.key;
+    }
     button.addEventListener("click", () => {
       if (line.prompts) {
         win.PanelMultiView.hidePopup(win.gUnifiedExtensions.panel);

@@ -480,6 +480,8 @@ run-if = ["os == 'mac'"]
 
 ["browser_sval_extension_popup_window.js"]
 
+["browser_sval_extension_remove_where.js"]
+
 ["browser_sval_extension_sessions.js"]
 
 ["browser_sval_extension_sidebar.js"]
@@ -487,6 +489,8 @@ run-if = ["os == 'mac'"]
 ["browser_sval_extension_sites_settings.js"]
 
 ["browser_sval_extension_startup_gone.js"]
+
+["browser_sval_extension_sync.js"]
 
 ["browser_sval_extension_tab_groups.js"]
 

@@ -23,6 +23,7 @@ import {
   AVAILABLE_BRANCH as EXTENSION_WORKSPACES_BRANCH,
   PIN_BRANCH as EXTENSION_PIN_BRANCH,
 } from "moz-src:///browser/components/sval/SvalExtensionWorkspaces.sys.mjs";
+import { INSTALLED_BRANCH as EXTENSIONS_INSTALLED_BRANCH } from "moz-src:///browser/components/sval/SvalExtensionSync.sys.mjs";
 import { SITE_BRANCH as KEEP_LINKS_BRANCH } from "moz-src:///browser/components/sval/SvalKeepLinks.sys.mjs";
 import { SYNC_RULES as TRACKING_RULES } from "moz-src:///browser/components/sval/SvalTrackingSettings.sys.mjs";
 import { SYNC_RULES as ARCHIVE_RULES } from "moz-src:///browser/components/sval/SvalArchive.sys.mjs";
@@ -165,6 +166,7 @@ export const SvalSettingsRegistry = Object.freeze({
     EXTENSION_DEFAULT_BRANCH,
     EXTENSION_WORKSPACES_BRANCH,
     EXTENSION_PIN_BRANCH,
+    EXTENSIONS_INSTALLED_BRANCH,
     KEEP_LINKS_BRANCH,
     MY_FILTER_BRANCH,
   ]),

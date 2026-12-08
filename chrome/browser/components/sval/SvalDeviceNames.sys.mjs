@@ -110,6 +110,19 @@ export const SvalDeviceNames = {
   },
 
   /**
+   * How many other devices that have published a name are computers: those
+   * that have not said they are a phone or a tablet ({@link kindOf}).
+   *
+   * @returns {number}
+   */
+  otherComputers() {
+    const own = current?.engine.deviceIdHex;
+    return [...names.keys()].filter(
+      device => device !== own && !kinds.has(device)
+    ).length;
+  },
+
+  /**
    * Whether the device with hex id `device` is a `"phone"` or a `"tablet"`,
    * or null when it has not said.
    *

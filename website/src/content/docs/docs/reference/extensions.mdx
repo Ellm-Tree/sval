@@ -214,6 +214,16 @@ until you've seen the notices.
 - **A password manager couldn't be installed.** **Try Again** tries to
   install the password manager again.
 
+<Since v="0.1.0-rc.13">
+
+- **Extensions on your other devices.** You have extensions on your other
+  devices that aren't on this device. The notice comes back only for an
+  extension the notice hasn't shown you yet. **Show Extensions** opens the
+  list in Settings › Extensions, and **Don't Show Again** turns the notice
+  off on this device for good.
+
+</Since>
+
 ## Settings › Extensions
 
 ### Extension updates
@@ -237,6 +247,16 @@ The list shows every extension by name, with its description.
 - **Find more extensions.** addons.mozilla.org opens in a new tab.
 
 <Since v="0.1.0-rc.13">
+
+### On your other devices
+
+The list names each extension you installed from addons.mozilla.org on your
+other devices that isn't on this device, and Sval hides the list while the
+list is empty.
+
+- **Add.** Sval downloads the extension from addons.mozilla.org and lists
+  what the extension can do in a prompt, then installs the extension when
+  you select **Add** in the prompt.
 
 ### Themes
 
@@ -339,6 +359,18 @@ The **Remove** button at the bottom of the page carries the extension's
 name. Sval asks you to confirm, then deletes the extension and its data
 from this device. The button doesn't show for an extension Sval can't
 remove.
+
+<Since v="0.1.0-rc.13">
+
+For an extension you sync while another device is syncing, Sval asks
+where to remove the extension from:
+
+- **Remove from This Device.** The extension leaves this device, and your
+  other devices keep the extension and the extension's synced settings.
+- **Remove from All Devices.** The extension and the extension's synced
+  settings leave every device.
+
+</Since>
 
 ## Settings › Sites
 

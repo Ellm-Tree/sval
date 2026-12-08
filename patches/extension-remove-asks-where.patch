@@ -1,0 +1,35 @@
+Sval: ask where to remove a synced extension from
+
+Every menu that removes an extension comes through
+BrowserAddonUI.removeAddon: the extensions menu, an extension button's menu
+and the sidebar's. For an extension that syncs, while another device
+shares the sync folder, Sval asks whether to remove it from this device or
+from every device (SvalExtensionSync.removeAsking), and that question
+stands in for Firefox's prompt.
+
+diff --git a/browser/base/content/browser-addons.js b/browser/base/content/browser-addons.js
+index 6e0c6d89df..a19bbc051c 100644
+--- a/browser/base/content/browser-addons.js
++++ b/browser/base/content/browser-addons.js
+@@ -23,6 +23,8 @@ ChromeUtils.defineESModuleGetters(lazy, {
+     "moz-src:///browser/components/sval/SvalExtensionWorkspaces.sys.mjs",
+   SvalExtensionsMenu:
+     "moz-src:///browser/components/sval/SvalExtensionsMenu.sys.mjs",
++  SvalExtensionSync:
++    "moz-src:///browser/components/sval/SvalExtensionSync.sys.mjs",
+   getSitePermsInstallPromptStringIds:
+     "resource://gre/modules/addons/siteperms-addon-utils.sys.mjs",
+ });
+@@ -1916,6 +1918,12 @@ var BrowserAddonUI = {
+       return;
+     }
+ 
++    // Sval: a synced extension, while another device syncs, asks whether to
++    // go from this device or from every device, in place of this prompt.
++    if ((await lazy.SvalExtensionSync.removeAsking(window, addon)) !== null) {
++      return;
++    }
++
+     let { remove, report } = await this.promptRemoveExtension(addon);
+ 
+     if (remove) {

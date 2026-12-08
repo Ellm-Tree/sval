@@ -53,6 +53,12 @@
     SvalExtensionWorkspaces:
       "moz-src:///browser/components/sval/SvalExtensionWorkspaces.sys.mjs",
     siteOfEntry: "moz-src:///browser/components/sval/SvalSite.sys.mjs",
+    INSTALLED_BRANCH:
+      "moz-src:///browser/components/sval/SvalExtensionSync.sys.mjs",
+    OTHER_DEVICES_PART:
+      "moz-src:///browser/components/sval/SvalExtensionSync.sys.mjs",
+    SvalExtensionSync:
+      "moz-src:///browser/components/sval/SvalExtensionSync.sys.mjs",
   });
   const { DEFAULT_WAIT_DAYS, MAX_WAIT_DAYS, WAIT_PREF } =
     ChromeUtils.importESModule(
@@ -303,7 +309,11 @@
         cards: byId("sval-extension-cards"),
         keys: byId("sval-keys-extensions"),
         keysList: byId("sval-keys-extensions-list"),
+        other: byId("sval-extensions-other"),
+        otherList: byId("sval-extensions-other-list"),
+        otherMessage: ui._statusLine({ id: "sval-extensions-other-message" }),
       };
+      this._els.otherList.after(this._els.otherMessage);
       this._els.empty.id = "sval-extensions-empty";
       this._els.empty.hidden = true;
       this._els.list.before(this._els.empty, this._els.message);
@@ -377,6 +387,7 @@
       lifetime.pref(lazy.SITE_BRANCH, redraw);
       lifetime.pref(lazy.DEFAULT_BRANCH, redraw);
       lifetime.pref(lazy.AVAILABLE_BRANCH, redraw);
+      lifetime.pref(lazy.INSTALLED_BRANCH, redraw);
 
       this.draw();
     },
@@ -418,9 +429,11 @@
       const keys = this._keysShown
         ? await this._shortcutCards(extensions)
         : null;
+      const others = await lazy.SvalExtensionSync.otherDevices();
       if (ticket !== this._drawn) {
         return;
       }
+      this._drawOthers(others);
       const { _ui: ui, _els: els } = this;
       els.empty.hidden = !!extensions.length;
       ui._keepFocus(els.list, () =>
@@ -438,6 +451,122 @@
       if (keys) {
         els.keys.hidden = !keys.length;
         els.keysList.replaceChildren(...keys);
+      }
+    },
+
+    /** Extensions being added from the other devices' list, by id. */
+    _adding: new Set(),
+
+    /** Whether the next draw shows the other devices' list, once it has one. */
+    _revealOthers: false,
+
+    /**
+     * Draws the extensions on the user's other devices that this device
+     * lacks (extension sync spec §4), each with its Add.
+     *
+     * @param {object[]} others `{ id, name }` each, by name.
+     */
+    _drawOthers(others) {
+      const { _ui: ui, _els: els } = this;
+      els.other.hidden = !others.length;
+      // Every add-on and pref notification redraws the category, and a list
+      // that says the same keeps its rows, so a press on one lands.
+      const drawn = JSON.stringify(
+        others.map(e => [e.id, e.name, this._adding.has(e.id)])
+      );
+      if (els.otherList.dataset.drawn !== drawn) {
+        els.otherList.dataset.drawn = drawn;
+        ui._keepFocus(els.otherList, () =>
+          els.otherList.replaceChildren(
+            ...others.map(entry => this._otherRow(entry))
+          )
+        );
+      }
+      if (this._revealOthers) {
+        this._revealOthers = false;
+        if (others.length) {
+          // As Settings' other sections an address opens at: scrolled to,
+          // with the caret on the section's first control.
+          els.other.scrollIntoView({ block: "start" });
+          els.otherList.querySelector("sval-button")?.focus();
+        }
+      }
+    },
+
+    /**
+     * @param {{id: string, name: string}} entry
+     * @returns {Element} The extension's row in the other devices' list.
+     */
+    _otherRow(entry) {
+      const ui = this._ui;
+      const adding = this._adding.has(entry.id);
+      const button = ui._el(
+        "sval-button",
+        {
+          slot: "end",
+          type: "primary",
+          size: "small",
+          disabled: adding,
+          ariaLabel: `Add ${entry.name}`,
+          dataset: { svalKey: `add:${entry.id}` },
+        },
+        adding ? "Adding…" : "Add"
+      );
+      button.addEventListener("click", () => this.addFromOtherDevice(entry));
+      return ui._el(
+        "sval-row",
+        {
+          className: "sval-extension-other",
+          dataset: { extensionId: entry.id, state: adding ? "adding" : "" },
+        },
+        ui._el(
+          "span",
+          { className: "sval-agent-tile sval-extension-tile" },
+          ui._el("img", { src: GENERIC_ICON, alt: "" })
+        ),
+        ui._el(
+          "span",
+          { className: "sval-agent-words" },
+          ui._el("span", { className: "sval-agent-label" }, entry.name)
+        ),
+        button
+      );
+    },
+
+    /**
+     * Installs an extension from the user's other devices, from
+     * addons.mozilla.org, through Firefox's permission prompt. Once it is
+     * installed, the add-on manager's notification moves it to the
+     * Installed list; declined, it stays in this one.
+     *
+     * @param {{id: string, name: string}} entry
+     */
+    async addFromOtherDevice(entry) {
+      if (this._adding.has(entry.id)) {
+        return;
+      }
+      const message = this._els.otherMessage;
+      this._adding.add(entry.id);
+      delete message.dataset.failed;
+      this._ui._say(message, "");
+      this.draw();
+      try {
+        await lazy.SvalExtensionSync.add(entry.id, {
+          browser: window.docShell.chromeEventHandler,
+          uri: document.documentURIObject,
+        });
+      } catch (err) {
+        lazy.SvalLog.warn(
+          `an extension from another device was not added: ${lazy.SvalLog.errorName(err)}`
+        );
+        message.dataset.failed = entry.id;
+        this._ui._say(
+          message,
+          `Sval couldn't add ${entry.name}. Check your internet connection, then try again.`
+        );
+      } finally {
+        this._adding.delete(entry.id);
+        this.draw();
       }
     },
 
@@ -827,11 +956,13 @@
     },
 
     /**
-     * Opens the extension's page the address names, or the themes. A
-     * theme's page is the themes. Any other part, or an extension the
-     * category doesn't list, shows the list.
+     * Opens the extension's page the address names, the list of the
+     * user's other devices' extensions, or the themes. A theme's page is the
+     * themes. Any other part, or an extension the category doesn't list,
+     * shows the list.
      *
-     * @param {?string} subcategory `extension?id=…`, `themes`, or null.
+     * @param {?string} subcategory `extension?id=…`, `otherDevices`,
+     *   `themes`, or null.
      * @returns {boolean} Whether it showed what the address names, which
      *   `SvalSettingsPage.show` leaves be.
      */
@@ -839,6 +970,14 @@
       if (!subcategory) {
         this._showList(this._leavePage());
         return false;
+      }
+      if (subcategory === lazy.OTHER_DEVICES_PART) {
+        // The list draws after the add-on manager answers, and shows itself
+        // then.
+        this._leavePage();
+        this._revealOthers = true;
+        this.draw();
+        return true;
       }
       if (subcategory === THEMES) {
         this._leavePage();
@@ -1848,6 +1987,26 @@
       { state = REMOVE_STATE, message = this._els.message } = {}
     ) {
       const ui = this._ui;
+      // A synced extension, while another device syncs, asks where to go
+      // from instead (extension sync spec §6).
+      let where;
+      try {
+        where = await lazy.SvalExtensionSync.removeAsking(
+          window.browsingContext.topChromeWindow,
+          addon
+        );
+      } catch (err) {
+        lazy.SvalLog.warn(
+          `an extension was not removed: ${lazy.SvalLog.errorName(err)}`
+        );
+        return;
+      }
+      if (where !== null) {
+        if (where !== "cancelled") {
+          this._removed(addon, message);
+        }
+        return;
+      }
       const { ok } = await ui._confirm({
         title: `Remove ${addon.name}?`,
         body: `Sval deletes ${addon.name} and its data from this device.`,
@@ -1866,7 +2025,17 @@
         );
         return;
       }
-      ui._say(message, `Removed ${addon.name}.`);
+      this._removed(addon, message);
+    },
+
+    /**
+     * Says the extension is gone, and leaves its page if it showed.
+     *
+     * @param {object} addon
+     * @param {Element} message The status line that says it went.
+     */
+    _removed(addon, message) {
+      this._ui._say(message, `Removed ${addon.name}.`);
       if (this._shown === addon.id) {
         this._backToList();
       }

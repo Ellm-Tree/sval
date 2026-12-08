@@ -936,6 +936,30 @@
       </section>
     </section>
 
+    <!-- The extensions on the user's other devices that this device lacks
+         (extension sync spec §4), drawn by `settings-extensions.js` and
+         hidden while there are none. The extensions button's notice opens
+         Settings at it, `#extensions-otherDevices`. -->
+    <section data-sval-pane="svalExtensionsOtherDevices" class="sval-settings">
+      <section
+        id="sval-extensions-other"
+        class="sval-card sval-agents-card"
+        aria-labelledby="sval-extensions-other-heading"
+        data-subcategory="otherDevices"
+        hidden="hidden"
+      >
+        <h2 id="sval-extensions-other-heading">On your other devices</h2>
+        <p class="sval-note">
+          Sval installs an extension from your other devices only when you add
+          the extension on this device.
+        </p>
+        <sval-list
+          id="sval-extensions-other-list"
+          aria-labelledby="sval-extensions-other-heading"
+        ></sval-list>
+      </section>
+    </section>
+
     <!-- The installed theme add-ons, drawn by `settings-extensions.js`.
          `#extensions-themes` scrolls here, the place about:addons' themes
          and Appearance's Manage themes lead to. -->

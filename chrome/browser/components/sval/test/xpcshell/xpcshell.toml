@@ -106,6 +106,10 @@ requesttimeoutfactor = 2
 
 ["test_sval_extension_sites.js"]
 
+["test_sval_extension_storage_sync.js"]
+
+["test_sval_extension_sync.js"]
+
 ["test_sval_extension_workspaces.js"]
 # The test's server answers http alone. HTTPS-First tries https first and
 # falls back with a second load, and `ContentPage.loadURL` resolves when the

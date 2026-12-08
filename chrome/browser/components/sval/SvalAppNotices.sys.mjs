@@ -307,7 +307,8 @@ export function noticeLines(win) {
     text,
     addonId,
     tone,
-    actions: actions.map(({ label, run }) => ({
+    actions: actions.map(({ key: action, label, run }) => ({
+      key: action,
       label,
       run: () => {
         removeNotice(key);
@@ -383,7 +384,8 @@ export function watchNotices(onChange) {
  *
  * @param {string} key Names the notice.
  * @param {string} text
- * @param {object[]} actions `{ label, run }` each, `run` optional.
+ * @param {object[]} actions `{ label, run, key }` each, `run` optional;
+ *   `key` names the action on its button, as `data-action`.
  * @param {object} [options]
  * @param {?string} [options.addonId] The extension the notice is about.
  * @param {"info"|"warning"} [options.tone]

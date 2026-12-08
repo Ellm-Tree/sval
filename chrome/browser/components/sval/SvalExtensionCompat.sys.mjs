@@ -25,6 +25,8 @@ const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
   AddonManager: "resource://gre/modules/AddonManager.sys.mjs",
   BrowserWindowTracker: "resource:///modules/BrowserWindowTracker.sys.mjs",
+  SvalExtensionSync:
+    "moz-src:///browser/components/sval/SvalExtensionSync.sys.mjs",
 });
 
 /** The permission behind `browser.contextualIdentities`, Firefox's containers. */
@@ -100,9 +102,16 @@ function remove(addon, then) {
     label: "Remove",
     run: () => {
       then?.();
-      addon.uninstall().catch(err => {
-        SvalLog.error(`extension uninstall: ${SvalLog.errorName(err)}`);
-      });
+      // A synced extension, while another device syncs, asks where to go
+      // from (extension sync spec §6).
+      lazy.SvalExtensionSync.removeAsking(
+        lazy.BrowserWindowTracker.getTopWindow(),
+        addon
+      )
+        .then(where => (where === null ? addon.uninstall() : null))
+        .catch(err => {
+          SvalLog.error(`extension uninstall: ${SvalLog.errorName(err)}`);
+        });
     },
   };
 }

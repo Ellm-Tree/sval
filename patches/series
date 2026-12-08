@@ -564,6 +564,9 @@ own-menu-bar.delete
 webauthn-unreachable-passkeys.patch
 reader-leave-while-loading.patch
 split-view-link-pane.patch
+extension-storage-sync-changed.patch
+extension-remove-asks-where.patch
+amo-remove-asks-where.patch
 downloads-from-history.patch
 downloads-history-addresses.patch
 remove-about-downloads.patch
