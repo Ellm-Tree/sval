@@ -984,7 +984,6 @@ pref("browser.vpn_promo.enabled", false, locked);
 pref("browser.promo.focus.enabled", false, locked);
 pref("browser.promo.pin.enabled", false, locked);
 pref("browser.contentblocking.cfr-milestone.enabled", false, locked);
-pref("sidebar.verticalTabs.dragToPinPromo.dismissed", true);
 pref("termsofuse.bypassNotification", true, locked);
 pref("browser.preonboarding.enabled", false, locked);
 pref("default-browser-agent.enabled", false, locked);

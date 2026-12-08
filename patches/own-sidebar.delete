@@ -1,0 +1,7 @@
+browser/components/sidebar/SidebarManager.sys.mjs
+browser/components/sidebar/SidebarState.sys.mjs
+browser/components/sidebar/browser-sidebar.js
+browser/components/sidebar/docs/index.rst
+browser/components/sidebar/tests/SidebarTestUtils.sys.mjs
+browser/locales/en-US/browser/sidebarMenu.ftl
+browser/themes/shared/sidebar.css

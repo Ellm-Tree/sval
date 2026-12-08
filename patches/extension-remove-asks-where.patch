@@ -1,8 +1,8 @@
 Sval: ask where to remove a synced extension from
 
 Every menu that removes an extension comes through
-BrowserAddonUI.removeAddon: the extensions menu, an extension button's menu
-and the sidebar's. For an extension that syncs, while another device
+BrowserAddonUI.removeAddon: the extensions menu and an extension button's
+menu. For an extension that syncs, while another device
 shares the sync folder, Sval asks whether to remove it from this device or
 from every device (SvalExtensionSync.removeAsking), and that question
 stands in for Firefox's prompt.

@@ -130,7 +130,6 @@ add_setup(async function () {
     "browser.sval.agents.enabled",
     "browser.sval.agents.pageTools.enabled",
     "browser.sval.passwordManager",
-    "sidebar.position_start",
     "sidebar.revamp"
   );
   const search = SvalSettingsSync.searchService();

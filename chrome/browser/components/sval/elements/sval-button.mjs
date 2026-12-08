@@ -318,6 +318,17 @@ export class SvalButton extends MozLitElement {
     }
   }
 
+  /**
+   * Whether the pill opens a menu or a list, and so ends on a caret. An
+   * icon-only circle has no room for one.
+   *
+   * @returns {boolean}
+   */
+  #opensMenu() {
+    const popup = this.ariaHasPopupAttr;
+    return !!popup && popup !== "false" && this.type !== "icon";
+  }
+
   render() {
     let lead = null;
     if (this.busy) {
@@ -355,6 +366,9 @@ export class SvalButton extends MozLitElement {
               ?hidden=${!!this.doneLabel}
               @slotchange=${this.#onSlotChange}
             ></slot>`}
+        ${this.#opensMenu()
+          ? html`<span class="caret" aria-hidden="true"></span>`
+          : nothing}
       </button>
     `;
   }

@@ -138,21 +138,21 @@ Firefox's tab strip drops it, and so does Sval's panel.
 
 ## 6. Extension sidebars
 
-Firefox's sidebar shows one panel at a time; a dropdown in its header (the
-switcher) moves between them. Sval hides that switcher
-(`SvalHistorySidebar.sys.mjs`), which leaves an extension's sidebar reachable
-only through its own toolbar button, its own shortcut, or View → Sidebar
-(hidden until Alt on Windows and Linux).
-
-The switcher shows while at least one installed, enabled extension declares a
-`sidebar_action`. It lists:
+The sidebar shows one panel at a time (`SvalSidebar.sys.mjs`). Its top row,
+a pill naming the sidebar showing and a circle that closes it, shows while
+at least one installed, enabled extension declares a `sidebar_action`, over
+every sidebar but Markup's, whose page has a head of its own. The pill's
+menu lists:
 
 - History, so the user can get back to Sval's history sidebar;
 - every extension sidebar.
 
-Bookmarks stays out (Favorites replaces it, decision 0099) and so does Synced
-Tabs. The switcher hides again when the last such extension is disabled or
-removed.
+View → Sidebar (hidden until Alt on Windows and Linux) lists the same, and
+shows only while an extension has a sidebar. Bookmarks stays out (Favorites
+replaces it, decision 0099) and so does Synced Tabs. The row hides again
+when the last such extension is disabled or removed. An extension's own
+toolbar button menu, its row in the extensions menu and its shortcut also
+open its sidebar.
 
 ## 7. Tests
 

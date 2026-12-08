@@ -236,7 +236,6 @@ remove-firefox-menu-button.patch
 sval-menu-bar.patch
 sval-menu-bar.delete
 subdialog-sval-dialog-frame.patch
-peek-no-sidebar.patch
 font-load-cancel-is-no-error.patch
 certificate-alert-title.patch
 vsdownload-fails-not-hangs.patch
@@ -470,8 +469,6 @@ prompt-no-own-origin.patch
 addons-open-in-settings.patch
 adopt-tab-selects-before-swap.patch
 troubleshoot-disk-space-unreadable.patch
-sidebar-switcher-icon.patch
-markup-sidebar.patch
 prompt-sval-dialog.patch
 remove-site-data-list.patch
 remove-site-data-list.delete
@@ -552,7 +549,6 @@ remove-firefox-tab-menu.patch
 remove-firefox-tab-menu.delete
 remove-firefox-toolbar-menu.patch
 remove-firefox-toolbar-menu.delete
-extension-sidebar-not-at-install.patch
 extension-sidebar-menu-item.patch
 own-menu-bar.patch
 own-menu-bar.delete
@@ -581,3 +577,8 @@ installer-no-pings.patch
 installer-no-pings.delete
 installer-no-surveys.patch
 uninstaller-no-refresh.patch
+remove-firefox-sidebar-extras.patch
+remove-firefox-sidebar-extras.delete
+webrtc-sidebar-sharing.patch
+own-sidebar.patch
+own-sidebar.delete

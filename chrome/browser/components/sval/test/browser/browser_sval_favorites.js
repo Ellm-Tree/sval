@@ -267,11 +267,11 @@ add_task(function firefox_bookmark_entry_points_are_gone() {
     !document.getElementById("bookmarksMenu"),
     "the menu bar has no Bookmarks menu"
   );
-  for (const id of [
-    "viewBookmarksSidebarKb",
-    "bookmarkAllTabsKb",
-    "Browser:BookmarkAllTabs",
-  ]) {
+  Assert.ok(
+    !document.getElementById("viewBookmarksSidebarKb"),
+    "no key opens a bookmarks sidebar"
+  );
+  for (const id of ["bookmarkAllTabsKb", "Browser:BookmarkAllTabs"]) {
     Assert.equal(
       document.getElementById(id).getAttribute("disabled"),
       "true",
@@ -280,25 +280,9 @@ add_task(function firefox_bookmark_entry_points_are_gone() {
   }
 });
 
-add_task(async function the_sidebar_menus_offer_no_bookmarks() {
-  // View › Sidebar's item is made by `SidebarController` and hidden as any
-  // popup opens. The popup is outside the menu bar, whose autohide would
-  // take it as the menu bar opening (`AutoHideMenubar`). It opens and closes
-  // for real: the window's other listeners count a popup open from its
-  // popupshowing to its popuphiding (`TabHoverPanelSet`).
-  const popup = document.createXULElement("menupopup");
-  popup.append(document.createXULElement("menuitem"));
-  document.getElementById("mainPopupSet").append(popup);
-  const shown = BrowserTestUtils.waitForPopupEvent(popup, "shown");
-  popup.openPopup(document.documentElement);
-  await within(shown, 10_000, "a popup showing");
-  const hidden = BrowserTestUtils.waitForPopupEvent(popup, "hidden");
-  popup.hidePopup();
-  await within(hidden, 10_000, "the popup hiding");
-  popup.remove();
+add_task(function the_sidebar_menus_offer_no_bookmarks() {
   for (const id of ["menu_bookmarksSidebar", "sidebar-switcher-bookmarks"]) {
-    const item = document.getElementById(id);
-    Assert.ok(!item || item.hidden, `${id} is hidden`);
+    Assert.ok(!document.getElementById(id), `there is no ${id}`);
   }
 });
 

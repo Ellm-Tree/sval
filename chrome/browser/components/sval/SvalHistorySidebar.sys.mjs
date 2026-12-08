@@ -2,22 +2,14 @@
  * Copyright 2026 Ellm Tree, Inc. */
 
 /**
- * Sval's History panel in the browser window: the sidebar `SidebarController`
- * shows for `viewHistorySidebar`, whose page is Sval's own
- * (`history-panel.html`, `history-panel.mjs`). This module is the window's
- * side of it, and what the page does to the window:
+ * Sval's History panel in the browser window: the sidebar `SvalSidebar`
+ * shows as {@link SIDEBAR_ID}, whose page is Sval's own
+ * (`history-panel.html`, `history-panel.mjs`). This module is what the page
+ * does to the window:
  *
- * - The sidebar's header is hidden with its switcher button, whose menu moves
- *   the sidebar or picks another one (`sval-header.css`). The side is the
- *   panel's opposite (`SvalPanel`).
- * - While an enabled extension has a sidebar (`sidebar_action`), the header
- *   shows with its close button and the switcher, which names the sidebar
- *   showing by its icon and title, and whose menu lists History and the
- *   extensions' sidebars alone (extension-compatibility spec §6).
  * - The History menu's "Archive" opens the panel on Archived Tabs (idle-tab
  *   archive spec §7.3). A private window offers none of it: its tabs are
  *   never archived.
- * - It slides in and out as the panel does (`slide`).
  * - What a page's row and an archived tab's row do: open, restore, copy,
  *   delete and forget, each through the function Sval already has for it.
  *   "Open in This Workspace" hands either row's page to the Workspace the
@@ -25,13 +17,7 @@
  *   tab's row restores it into a Peek.
  */
 
-import { EXTENSION_ITEM_CLASS } from "moz-src:///browser/components/sval/SvalMenuBar.sys.mjs";
-import {
-  settle,
-  slide,
-  slideIn,
-  slides,
-} from "moz-src:///browser/components/sval/SvalSlide.sys.mjs";
+import { HISTORY_SIDEBAR } from "moz-src:///browser/components/sval/SvalSidebar.sys.mjs";
 import { SvalLog } from "moz-src:///browser/components/sval/SvalLog.sys.mjs";
 
 const lazy = {};
@@ -63,9 +49,8 @@ ChromeUtils.defineESModuleGetters(lazy, {
     "moz-src:///browser/components/sval/SvalWorkspaceEntries.sys.mjs",
 });
 
-export const SIDEBAR_ID = "viewHistorySidebar";
+export const SIDEBAR_ID = HISTORY_SIDEBAR;
 export const PANEL_URL = "chrome://browser/content/sval/history-panel.html";
-const HISTORY_ITEM_ID = "sidebar-switcher-history";
 
 /** A row's menu items, by id, in the menu's order (`history-panel.mjs`). */
 export const MENU_IDS = Object.freeze({
@@ -212,35 +197,6 @@ function chromeLoad(url) {
 
 export const SvalHistorySidebar = {
   /**
-   * Hides the switcher while no extension has a sidebar, and slides the
-   * sidebar.
-   *
-   * @param {Window} win A browser window.
-   */
-  mount(win) {
-    const doc = win.document;
-    const switcher = doc.getElementById("sidebar-switcher-target");
-    if (switcher) {
-      switcher.hidden = true;
-    }
-    const menu = doc.getElementById("sidebarMenu-popup");
-    if (switcher && menu) {
-      this._switchToExtensions(win, switcher, menu);
-    }
-    // Its icon comes from `sval-header.css`, beside the extensions' own.
-    doc.getElementById(HISTORY_ITEM_ID)?.classList.add("menuitem-iconic");
-    const box = doc.getElementById("sidebar-box");
-    const slider = box && this._slider(win, box);
-    win.addEventListener("SidebarShown", () => {
-      try {
-        slider?.(win.SidebarController.browser.contentWindow);
-      } catch (err) {
-        SvalLog.error(`history sidebar: ${SvalLog.errorName(err)}`);
-      }
-    });
-  },
-
-  /**
    * Opens the History panel on Archived Tabs. A private window has none.
    *
    * @param {Window} win A browser window.
@@ -249,19 +205,17 @@ export const SvalHistorySidebar = {
     if (lazy.PrivateBrowsingUtils.isWindowPrivate(win)) {
       return;
     }
-    const { SidebarController } = win;
+    const sidebar = win.SvalSidebar;
     const shown =
-      SidebarController.isOpen && SidebarController.currentID === SIDEBAR_ID
-        ? SidebarController.browser.contentDocument?.querySelector(
-            "sval-history-panel"
-          )
+      sidebar.currentID === SIDEBAR_ID
+        ? sidebar.browser.contentDocument?.querySelector("sval-history-panel")
         : null;
     if (shown?.showList) {
       shown.showList("archived");
       return;
     }
     wantsArchived.add(win);
-    SidebarController.show(SIDEBAR_ID);
+    sidebar.show(SIDEBAR_ID);
   },
 
   /**
@@ -276,16 +230,16 @@ export const SvalHistorySidebar = {
   },
 
   /**
-   * Lines the sidebar's header up with the page's own inset, the room the
+   * Lines the sidebar's top row up with the page's own inset, the room the
    * page keeps at its edges. The page's `rem` is its own root's font, which
-   * differs from the window's, so the header takes it as a length.
+   * differs from the window's, so the row takes it as a length.
    *
    * @param {Window} win A browser window.
    * @param {string} inset A CSS length.
    */
   alignHeader(win, inset) {
     win.document
-      .getElementById("sidebar-header")
+      .getElementById("sval-sidebar-header")
       ?.style.setProperty("--sval-sidebar-inset", inset);
   },
 
@@ -530,96 +484,5 @@ export const SvalHistorySidebar = {
       return Promise.resolve([]);
     }
     return archive.forget(each => each.id === entry.id);
-  },
-
-  // ------------------------------------------------------------ the sidebar
-
-  /**
-   * Shows the switcher while its menu holds an extension's sidebar, the only
-   * way into one besides the extension's own button or shortcut. Firefox adds
-   * an extension's item as the extension starts and removes it as it stops
-   * (`SidebarController.registerExtension`, `removeExtension`), so the items
-   * say which enabled extensions have one.
-   *
-   * The menu keeps History, to get back to Sval's, and the extensions'
-   * sidebars. Its other items are hidden each time it opens, because
-   * `SidebarController` makes some of them late.
-   *
-   * @param {Window} win
-   * @param {Element} switcher `#sidebar-switcher-target`.
-   * @param {Element} menu `#sidebarMenu-popup`.
-   */
-  _switchToExtensions(win, switcher, menu) {
-    const update = () => {
-      switcher.hidden =
-        !menu.getElementsByClassName(EXTENSION_ITEM_CLASS).length;
-    };
-    new win.MutationObserver(update).observe(menu, { childList: true });
-    update();
-    menu.addEventListener("popupshowing", event => {
-      if (event.target !== menu) {
-        return;
-      }
-      for (const item of menu.children) {
-        if (
-          item.id !== HISTORY_ITEM_ID &&
-          !item.classList.contains(EXTENSION_ITEM_CLASS)
-        ) {
-          item.hidden = true;
-        }
-      }
-    });
-  },
-
-  /**
-   * Slides the sidebar in each time it appears, and out before it hides.
-   *
-   * `SidebarController` shows the box by clearing its `hidden`, so the slide
-   * in starts from that change, before the box is first drawn. It hides the
-   * box in the same call that unloads the sidebar's page, so the slide out
-   * happens first: the page's cancelable `SidebarWillHide` is held while the
-   * box slides, and the hide runs again once it is out. A hide or a show
-   * asked for mid-slide reverses it, as a second press does the panel's.
-   *
-   * @param {Window} win
-   * @param {Element} box `#sidebar-box`.
-   * @returns {(content: Window) => void} Listens to a sidebar page.
-   */
-  _slider(win, box) {
-    let hiding = false;
-    new win.MutationObserver(() => {
-      if (box.hidden) {
-        settle(box);
-      } else if (!box.hasAttribute("sval-overlay")) {
-        slideIn(box);
-      }
-    }).observe(box, { attributeFilter: ["hidden"] });
-    const onWillHide = event => {
-      if (hiding || !slides(box)) {
-        return;
-      }
-      event.preventDefault();
-      if (box.hasAttribute("sval-collapsed")) {
-        slide(box, true);
-        return;
-      }
-      slide(box, false, () => {
-        hiding = true;
-        try {
-          win.SidebarController.hide();
-        } finally {
-          hiding = false;
-        }
-      });
-    };
-    const onWillShow = () => {
-      if (box.hasAttribute("sval-collapsed")) {
-        slide(box, true);
-      }
-    };
-    return content => {
-      content.addEventListener("SidebarWillHide", onWillHide);
-      content.addEventListener("SidebarWillShow", onWillShow);
-    };
   },
 };

@@ -141,9 +141,8 @@ off, and the filters the extension keeps in `storage.sync` arrive with it.
   Devices and Cancel. With no other device, or for an extension that
   doesn't sync, removal asks as it always has.
 - **Every way Sval removes an extension asks it:** Settings › Extensions'
-  Remove, `BrowserAddonUI.removeAddon` for the extensions menu, an
-  extension button's menu and the sidebar's menu
-  (`extension-remove-asks-where.patch`), addons.mozilla.org's Remove
+  Remove, `BrowserAddonUI.removeAddon` for the extensions menu and an
+  extension button's menu (`extension-remove-asks-where.patch`), addons.mozilla.org's Remove
   through `AddonManager.webAPI.addonUninstall` (`amo-remove-asks-where.patch`;
   Cancel answers the page that nothing was removed), and the Remove of
   Sval's extension notices. about:addons' own Remove is out of reach, since

@@ -1,0 +1,1071 @@
+Sval: The sidebar is Sval's own
+
+Sval's sidebar (SvalSidebar.sys.mjs, built per window by SvalWindow)
+shows History, Markup Notes and extensions' sidebars beside the page.
+Firefox's SidebarController, its state and manager modules, its frame,
+header, switcher menu and splitter, its theme sheet and test utilities
+go. The extension API, the session store, prompts, WebRTC, tab dialogs,
+the History key and the test harness reach Sval's sidebar through
+window.SvalSidebar. An extension's sidebar stays shut when the
+extension installs, and reopens as the sidebar the window last had. The
+extension sidebar tests open the sidebar they test, since installing an
+extension opens none.
+
+diff --git a/browser/actors/WebRTCParent.sys.mjs b/browser/actors/WebRTCParent.sys.mjs
+index 4cdefde8e7..8fd00b1d11 100644
+--- a/browser/actors/WebRTCParent.sys.mjs
++++ b/browser/actors/WebRTCParent.sys.mjs
+@@ -1754,7 +1754,7 @@ function onCameraPromptShown(doc, isHandlingUserInput) {
+ 
+ function isSidebarBrowser(browser) {
+   const sidebarBrowser =
+-    browser.browsingContext?.topChromeWindow?.SidebarController?.browser;
++    browser.browsingContext?.topChromeWindow?.SvalSidebar?.browser;
+   if (!sidebarBrowser) {
+     return false;
+   }
+diff --git a/browser/app/profile/firefox.js b/browser/app/profile/firefox.js
+index ce9259a318..86c17a4766 100644
+--- a/browser/app/profile/firefox.js
++++ b/browser/app/profile/firefox.js
+@@ -1812,33 +1812,14 @@ pref("pdfjs.previousHandler.alwaysAskBeforeHandling", false);
+ // Try to convert PDFs sent as octet-stream
+ pref("pdfjs.handleOctetStream", true);
+ 
+-// Is the sidebar positioned ahead of the content browser
+-pref("sidebar.position_start", true);
+ #ifdef NIGHTLY_BUILD
+ pref("sidebar.revamp", true);
+ #else
+ pref("sidebar.revamp", false);
+ #endif
+ pref("sidebar.revamp.round-content-area", true);
+-pref("sidebar.animation.enabled", true);
+-pref("sidebar.animation.duration-ms", 200);
+-pref("sidebar.animation.expand-on-hover.duration-ms", 400);
+-pref("sidebar.animation.expand-on-hover.delay-duration-ms", 200);
+-
+-// This pref is used to store user customized tools in the sidebar launcher and shouldn't be changed.
+-// See https://firefox-source-docs.mozilla.org/browser/components/sidebar/docs/index.html for ways
+-// you can introduce a new tool to the sidebar launcher.
+-pref("sidebar.main.tools", "");
+-pref("sidebar.installed.extensions", "");
+ pref("sidebar.verticalTabs", false);
+ pref("sidebar.visibility", "always-show");
+-// Sidebar UI state is stored per-window via session restore. Use this pref
+-// as a backup to restore the sidebar UI state when a user has PPB mode on
+-// or has history cleared on browser close.
+-pref("sidebar.backupState", "{}");
+-pref("sidebar.old-sidebar.has-used", false);
+-pref("sidebar.new-sidebar.has-used", false);
+-pref("sidebar.openTabsPanel.enabled", false);
+ 
+ // Block insecure active content on https pages
+ pref("security.mixed_content.block_active_content", true);
+diff --git a/browser/base/content/appmenu-viewcache.inc.xhtml b/browser/base/content/appmenu-viewcache.inc.xhtml
+index 928c0ae48e..2fe710438b 100644
+--- a/browser/base/content/appmenu-viewcache.inc.xhtml
++++ b/browser/base/content/appmenu-viewcache.inc.xhtml
+@@ -422,9 +422,7 @@
+           <toolbarbutton id="PanelUI-remotetabs-view-managedevices"
+                          class="subviewbutton"
+                          data-l10n-id="appmenuitem-fxa-manage-account"
+-                         >
+-                         <observes element="sidebar-box" attribute="positionend"/>
+-          </toolbarbutton>
++                         />
+           <toolbarseparator id="PanelUI-remotetabs-separator"/>
+         </vbox>
+         <deck id="PanelUI-remotetabs-deck">
+diff --git a/browser/base/content/browser-box.inc.xhtml b/browser/base/content/browser-box.inc.xhtml
+index 4132c09360..d3b6f18b24 100644
+--- a/browser/base/content/browser-box.inc.xhtml
++++ b/browser/base/content/browser-box.inc.xhtml
+@@ -3,28 +3,7 @@
+ # file, You can obtain one at http://mozilla.org/MPL/2.0/.
+ 
+ <hbox flex="1" id="browser">
+-  <box context="sidebar-context-menu" id="sidebar-container" class="chrome-block" hidden="true">
+-    <html:sidebar-main flex="1">
+-      <box id="vertical-tabs" slot="tabstrip" customizable="true"></box>
+-    </html:sidebar-main>
+-  </box>
+-  <splitter id="sidebar-launcher-splitter" class="chromeclass-extrachrome sidebar-splitter" resizebefore="sibling" resizeafter="none" hidden="true"/>
+-  <vbox id="sidebar-box" hidden="true" class="chromeclass-extrachrome chrome-block">
+-    <box id="sidebar-header" align="center">
+-      <toolbarbutton id="sidebar-switcher-target" class="tabbable" aria-expanded="false">
+-        <image id="sidebar-icon" consumeanchor="sidebar-switcher-target"/>
+-        <label id="sidebar-title" crop="end" control="sidebar"/>
+-        <image id="sidebar-switcher-arrow"/>
+-      </toolbarbutton>
+-      <image id="sidebar-throbber"/>
+-      <spacer id="sidebar-spacer"/>
+-      <toolbarbutton id="sidebar-close" class="close-icon tabbable" data-l10n-id="sidebar-close-button"/>
+-    </box>
+-    <stack class="sidebar-browser-stack">
+-      <browser id="sidebar" autoscroll="false" disablehistory="true" disablefullscreen="true" tooltip="aHTMLTooltip"/>
+-    </stack>
+-  </vbox>
+-  <splitter id="sidebar-splitter" class="chromeclass-extrachrome sidebar-splitter" resizebefore="sibling" resizeafter="none" hidden="true"/>
++  <box id="vertical-tabs" customizable="true" hidden="true"></box>
+   <tabbox id="tabbrowser-tabbox" flex="1" tabcontainer="tabbrowser-tabs">
+     <tabpanels id="tabbrowser-tabpanels" flex="1" selectedIndex="0"/>
+   </tabbox>
+diff --git a/browser/base/content/browser-init.js b/browser/base/content/browser-init.js
+index f96ed22b5d..9dee6b3dc3 100644
+--- a/browser/base/content/browser-init.js
++++ b/browser/base/content/browser-init.js
+@@ -636,8 +636,6 @@ var gBrowserInit = {
+       // Enable the Restore Last Session command if needed
+       gRestoreLastSessionObserver.init();
+ 
+-      SidebarController.startDelayedLoad();
+-
+       PanicButtonNotifier.init();
+     });
+ 
+diff --git a/browser/base/content/browser-main.js b/browser/base/content/browser-main.js
+index b38fc3a1c6..ad0699ae1e 100644
+--- a/browser/base/content/browser-main.js
++++ b/browser/base/content/browser-main.js
+@@ -12,7 +12,6 @@
+     Services.scriptloader.loadSubScript("chrome://browser/content/browser-data-submission-info-bar.js", this);
+   }
+   Services.scriptloader.loadSubScript("chrome://browser/content/browser-pageActions.js", this);
+-  Services.scriptloader.loadSubScript("chrome://browser/content/sidebar/browser-sidebar.js", this);
+   Services.scriptloader.loadSubScript("chrome://browser/content/browser-customtitlebar.js", this);
+   Services.scriptloader.loadSubScript("chrome://browser/content/browser-unified-extensions.js", this);
+   Services.scriptloader.loadSubScript("chrome://browser/content/tabbrowser/drag-and-drop.js", this);
+diff --git a/browser/base/content/browser-sets.js b/browser/base/content/browser-sets.js
+index 49f6db26e0..5b3814b9e1 100644
+--- a/browser/base/content/browser-sets.js
++++ b/browser/base/content/browser-sets.js
+@@ -265,7 +265,7 @@ document.addEventListener(
+           BookmarkingUI.toggleBookmarksToolbar("shortcut");
+           break;
+         case "key_gotoHistory":
+-          SidebarController.toggle("viewHistorySidebar");
++          SvalSidebar.toggle("viewHistorySidebar");
+           break;
+ 
+         case "key_selectTab1":
+diff --git a/browser/base/content/browser.js b/browser/base/content/browser.js
+index 71bfe26470..c0b7d14808 100644
+--- a/browser/base/content/browser.js
++++ b/browser/base/content/browser.js
+@@ -2919,12 +2919,8 @@ var gUIDensity = {
+       mode = this.getCurrentDensity().mode;
+     }
+ 
++    // Sval: the sidebar's pages are Sval's own, which take no density.
+     let docs = [document.documentElement];
+-    let shouldUpdateSidebar =
+-      SidebarController.initialized && SidebarController.isOpen;
+-    if (shouldUpdateSidebar) {
+-      docs.push(SidebarController.browser.contentDocument.documentElement);
+-    }
+     for (let doc of docs) {
+       switch (mode) {
+         case this.MODE_COMPACT:
+@@ -2938,18 +2934,6 @@ var gUIDensity = {
+           break;
+       }
+     }
+-    if (shouldUpdateSidebar) {
+-      let tree = SidebarController.browser.contentDocument.querySelector(
+-        ".sidebar-placesTree"
+-      );
+-      if (tree) {
+-        // Tree items don't update their styles without changing some property on the
+-        // parent tree element, like background-color or border. See bug 1407399.
+-        tree.style.border = "1px";
+-        tree.style.border = "";
+-      }
+-    }
+-
+     window.dispatchEvent(new CustomEvent("uidensitychanged"));
+   },
+ };
+@@ -3777,7 +3761,7 @@ var PanicButtonNotifier = {
+ class TabDialogBox {
+   static _containerFor(browser) {
+     return browser.closest(
+-      ".browserSidebarContainer, .webextension-popup-stack, .sidebar-browser-stack"
++      ".browserSidebarContainer, .webextension-popup-stack, #sval-sidebar-stack"
+     );
+   }
+ 
+diff --git a/browser/base/content/browser.xhtml b/browser/base/content/browser.xhtml
+index c5e3e26d4e..05902d0fbb 100644
+--- a/browser/base/content/browser.xhtml
++++ b/browser/base/content/browser.xhtml
+@@ -66,7 +66,6 @@
+   <link rel="localization" href="browser/places.ftl"/>
+   <link rel="localization" href="browser/screenshots.ftl"/>
+   <link rel="localization" href="browser/search.ftl"/>
+-  <link rel="localization" href="browser/sidebarMenu.ftl"/>
+   <link rel="localization" href="browser/tabbrowser.ftl"/>
+   <link rel="localization" href="browser/toolbarContextMenu.ftl"/>
+   <link rel="localization" href="browser/translations.ftl" />
+diff --git a/browser/base/content/main-popupset.inc.xhtml b/browser/base/content/main-popupset.inc.xhtml
+index a589a9a6c8..90e734d50d 100644
+--- a/browser/base/content/main-popupset.inc.xhtml
++++ b/browser/base/content/main-popupset.inc.xhtml
+@@ -120,22 +120,6 @@
+     </stack>
+   </html:template>
+ 
+-  <menupopup id="sidebarMenu-popup"
+-             class="toolbar-menupopup"
+-             hidden="true"
+-             position="bottomleft topleft">
+-    <menuitem id="sidebar-switcher-history"
+-              data-l10n-id="sidebar-menu-history"
+-              key="key_gotoHistory"/>
+-    <menuseparator/>
+-    <!-- Extension toolbarbuttons go here. -->
+-    <menuseparator id="sidebar-extensions-separator"/>
+-    <menuitem id="sidebar-reverse-position"/>
+-    <menuseparator/>
+-    <menuitem id="sidebar-menu-close"
+-              data-l10n-id="sidebar-menu-close"/>
+-  </menupopup>
+-
+   <menupopup id="split-view-menu">
+     <menuitem command="splitViewCmd_separateTabs"
+               data-l10n-id="split-view-menuitem-separate-tabs"/>
+diff --git a/browser/base/content/main-popupset.js b/browser/base/content/main-popupset.js
+index 305af95e99..0460b5148f 100644
+--- a/browser/base/content/main-popupset.js
++++ b/browser/base/content/main-popupset.js
+@@ -17,18 +17,6 @@ document.addEventListener(
+           StarUI.removeBookmarkButtonCommand();
+           break;
+ 
+-        // == sidebarMenu-popup ==
+-        case "sidebar-switcher-history":
+-          SidebarController.show("viewHistorySidebar");
+-          break;
+-        case "sidebar-reverse-position":
+-          SidebarController.reversePosition();
+-          break;
+-        case "sidebar-menu-close":
+-          // Close the sidebar UI, but leave it otherwise in its current state
+-          SidebarController.hide({ dismissPanel: false });
+-          break;
+-
+         // == pictureInPictureToggleContextMenu ==
+         case "context_HidePictureInPictureToggle":
+           PictureInPicture.hideToggle();
+diff --git a/browser/base/content/navigator-toolbox.js b/browser/base/content/navigator-toolbox.js
+index 08ce629eb5..7b416bf15f 100644
+--- a/browser/base/content/navigator-toolbox.js
++++ b/browser/base/content/navigator-toolbox.js
+@@ -241,9 +241,6 @@ document.addEventListener(
+     }
+     navigatorToolbox.addEventListener("click", onClick);
+     widgetOverflow.addEventListener("click", onClick);
+-    document
+-      .getElementById("sidebar-container")
+-      .addEventListener("click", onClick);
+ 
+     function onKeyPress(event) {
+       const isLikeLeftClick = event.key === "Enter" || event.key === " ";
+diff --git a/browser/base/content/test/keyboard/head.js b/browser/base/content/test/keyboard/head.js
+index 1804434a40..80c4be4196 100644
+--- a/browser/base/content/test/keyboard/head.js
++++ b/browser/base/content/test/keyboard/head.js
+@@ -85,5 +85,5 @@ async function expectFocusAfterKey(
+ }
+ 
+ registerCleanupFunction(async () => {
+-  await SidebarController.updateUIState({ command: "" });
++  await SvalSidebar.hide();
+ });
+diff --git a/browser/base/content/webext-panels.js b/browser/base/content/webext-panels.js
+index c0ab6f7cd6..6602ac442d 100644
+--- a/browser/base/content/webext-panels.js
++++ b/browser/base/content/webext-panels.js
+@@ -96,7 +96,7 @@ function getBrowser(panel) {
+   );
+   browser.addEventListener("DOMWindowClose", event => {
+     if (panel.viewType == "sidebar") {
+-      windowRoot.window.SidebarController.hide();
++      windowRoot.window.SvalSidebar.hide();
+     }
+     // Prevent DOMWindowClose events originated from
+     // extensions sidebar and devtools panels to bubble up
+diff --git a/browser/components/BrowserComponents.manifest b/browser/components/BrowserComponents.manifest
+index 580ce2850..9f88424e0 100644
+--- a/browser/components/BrowserComponents.manifest
++++ b/browser/components/BrowserComponents.manifest
+@@ -33,7 +33,6 @@ category browser-window-domcontentloaded chrome://browser/content/browser-addons
+ 
+ category browser-window-load-before-sessionstore-init chrome://browser/content/browser-captivePortal.js CaptivePortalWatcher.init
+ category browser-window-load-before-sessionstore-init resource:///modules/ZoomUI.sys.mjs ZoomUI.init
+-category browser-window-load-before-sessionstore-init chrome://browser/content/sidebar/browser-sidebar.js SidebarController.init
+ 
+ # The category manager uses the entry name (the URL below) as a unique key
+ # per category, so consumers sharing the same module need a `#<id>` suffix
+@@ -61,7 +60,6 @@ category browser-window-unload-begin chrome://browser/content/browser-customtitl
+ category browser-window-unload-begin moz-src:///browser/themes/ToolbarIconColor.sys.mjs ToolbarIconColor.uninit
+ category browser-window-unload-begin chrome://browser/content/browser.js gUIDensity.uninit
+ 
+-category browser-window-unload chrome://browser/content/sidebar/browser-sidebar.js SidebarController.uninit
+ category browser-window-unload chrome://browser/content/browser-captivePortal.js CaptivePortalWatcher.uninit
+ category browser-window-unload moz-src:///browser/components/customkeys/CustomKeys.sys.mjs CustomKeys.uninitWindow
+ category browser-window-unload chrome://browser/content/browser-toolbarKeyNav.js ToolbarKeyboardNavigator.uninit
+diff --git a/browser/components/customkeys/CustomKeysParent.sys.mjs b/browser/components/customkeys/CustomKeysParent.sys.mjs
+index 4380b9f418..eb0482a865 100644
+--- a/browser/components/customkeys/CustomKeysParent.sys.mjs
++++ b/browser/components/customkeys/CustomKeysParent.sys.mjs
+@@ -84,11 +84,6 @@ export class CustomKeysParent extends JSWindowActorParent {
+       "customkeys-history-reopen-tab"
+     );
+     add(cat, "key_undoCloseWindow", "customkeys-history-reopen-window");
+-    const sidebarCat = topWin.document.getElementById(
+-      "viewSidebarMenuMenu"
+-    ).label;
+-    cat = keys[sidebarCat];
+-    add(cat, "toggleSidebarKb", "customkeys-sidebar-toggle");
+     const viewCat = topWin.document.getElementById("view-menu").label;
+     cat = keys[viewCat];
+     add(cat, "viewBookmarksToolbarKb", "customkeys-view-bookmarks-toolbar");
+diff --git a/browser/components/extensions/parent/ext-sidebarAction.js b/browser/components/extensions/parent/ext-sidebarAction.js
+index ec06766887..ae01196c4d 100644
+--- a/browser/components/extensions/parent/ext-sidebarAction.js
++++ b/browser/components/extensions/parent/ext-sidebarAction.js
+@@ -11,11 +11,6 @@ var { ExtensionError } = ExtensionUtils;
+ 
+ var { IconDetails } = ExtensionParent;
+ 
+-ChromeUtils.defineESModuleGetters(this, {
+-  SidebarManager:
+-    "moz-src:///browser/components/sidebar/SidebarManager.sys.mjs",
+-});
+-
+ // WeakMap[Extension -> SidebarAction]
+ let sidebarActionMap = new WeakMap();
+ 
+@@ -93,11 +88,7 @@ this.sidebarAction = class extends ExtensionAPI {
+     }
+ 
+     for (let window of windowTracker.browserWindows()) {
+-      let { SidebarController } = window;
+-      // Note: sidebar preferences such as sidebar.installed.extensions are kept to remember users preferences
+-      // and should be remembered between browser/extension restarts, when the extension is disabled and re-enabled,
+-      // and across updates (including updates that drop sidebar_action). We should only forget about these on uninstall.
+-      SidebarController.removeExtension(this.id);
++      window.SvalSidebar.removeExtension(this.id);
+     }
+     windowTracker.removeOpenListener(this.windowOpenListener);
+   }
+@@ -105,18 +96,10 @@ this.sidebarAction = class extends ExtensionAPI {
+   static onUninstall(id) {
+     const sidebarId = `${makeWidgetId(id)}-sidebar-action`;
+ 
+-    let installedExtensions = Services.prefs
+-      .getStringPref("sidebar.installed.extensions", "")
+-      .split(",");
+-    const index = installedExtensions.indexOf(id);
+-    if (index != -1) {
+-      SidebarManager.cleanupPrefs(id);
+-    }
+-
+     for (let window of windowTracker.browserWindows()) {
+-      let { SidebarController } = window;
+-      if (SidebarController.lastOpenedId === sidebarId) {
+-        SidebarController.lastOpenedId = null;
++      let { SvalSidebar } = window;
++      if (SvalSidebar.lastOpenedId === sidebarId) {
++        SvalSidebar.lastOpenedId = null;
+       }
+     }
+   }
+@@ -127,15 +110,16 @@ this.sidebarAction = class extends ExtensionAPI {
+       this.updateWindow(tab.documentGlobal);
+     });
+ 
+-    let install = this.extension.startupReason === "ADDON_INSTALL";
+     for (let window of windowTracker.browserWindows()) {
+       this.updateWindow(window);
+-      let { SidebarController } = window;
++      let { SvalSidebar } = window;
++      // Sval: an extension's sidebar opens on its own only as the sidebar
++      // the window last had, never because the extension was installed.
+       if (
+-        (install || SidebarController.lastOpenedId == this.id) &&
++        SvalSidebar.lastOpenedId == this.id &&
+         this.extension.manifest.sidebar_action.open_at_install
+       ) {
+-        SidebarController.show(this.id);
++        SvalSidebar.show(this.id);
+       }
+     }
+   }
+@@ -145,14 +129,13 @@ this.sidebarAction = class extends ExtensionAPI {
+       return;
+     }
+     this.panel = details.panel;
+-    let { SidebarController, devicePixelRatio } = window;
+-    SidebarController.registerExtension(this.id, {
++    let { SvalSidebar, devicePixelRatio } = window;
++    SvalSidebar.registerExtension(this.id, {
+       iconUrl: this.getMenuIcon(details, devicePixelRatio),
+-      menuId: this.menuId,
+       title: details.title,
+       extensionId: this.extension.id,
+       onload: () =>
+-        SidebarController.browser.contentWindow.loadPanel(
++        SvalSidebar.browser.contentWindow.loadPanel(
+           this.extension.id,
+           this.panel,
+           this.browserStyle
+@@ -185,9 +168,9 @@ this.sidebarAction = class extends ExtensionAPI {
+    *        Tab specific sidebar configuration.
+    */
+   updateButton(window, tabData) {
+-    let { document, SidebarController, devicePixelRatio } = window;
++    let { SvalSidebar, devicePixelRatio } = window;
+     let title = tabData.title || this.extension.name;
+-    if (!document.getElementById(this.menuId)) {
++    if (!SvalSidebar.sidebars.has(this.id)) {
+       // Menu items are added when new windows are opened, or from onReady (when
+       // an extension has fully started). The menu item may be missing at this
+       // point if the extension updates the sidebar during its startup.
+@@ -197,7 +180,7 @@ this.sidebarAction = class extends ExtensionAPI {
+     if (urlChanged) {
+       this.panel = tabData.panel;
+     }
+-    SidebarController.setExtensionAttributes(
++    SvalSidebar.setExtensionAttributes(
+       this.id,
+       {
+         iconUrl: this.getMenuIcon(tabData, devicePixelRatio),
+@@ -346,9 +329,9 @@ this.sidebarAction = class extends ExtensionAPI {
+    * @param {ChromeWindow} window
+    */
+   triggerAction(window) {
+-    let { SidebarController } = window;
+-    if (SidebarController && this.extension.canAccessWindow(window)) {
+-      SidebarController.toggle(this.id);
++    let { SvalSidebar } = window;
++    if (SvalSidebar && this.extension.canAccessWindow(window)) {
++      SvalSidebar.toggle(this.id);
+     }
+   }
+ 
+@@ -358,9 +341,9 @@ this.sidebarAction = class extends ExtensionAPI {
+    * @param {ChromeWindow} window
+    */
+   open(window) {
+-    let { SidebarController } = window;
+-    if (SidebarController && this.extension.canAccessWindow(window)) {
+-      SidebarController.show(this.id);
++    let { SvalSidebar } = window;
++    if (SvalSidebar && this.extension.canAccessWindow(window)) {
++      SvalSidebar.show(this.id);
+     }
+   }
+ 
+@@ -371,7 +354,7 @@ this.sidebarAction = class extends ExtensionAPI {
+    */
+   close(window) {
+     if (this.isOpen(window)) {
+-      window.SidebarController.hide();
++      window.SvalSidebar.hide();
+     }
+   }
+ 
+@@ -381,15 +364,15 @@ this.sidebarAction = class extends ExtensionAPI {
+    * @param {ChromeWindow} window
+    */
+   toggle(window) {
+-    let { SidebarController } = window;
+-    if (!SidebarController || !this.extension.canAccessWindow(window)) {
++    let { SvalSidebar } = window;
++    if (!SvalSidebar || !this.extension.canAccessWindow(window)) {
+       return;
+     }
+ 
+     if (!this.isOpen(window)) {
+-      SidebarController.show(this.id);
++      SvalSidebar.show(this.id);
+     } else {
+-      SidebarController.hide();
++      SvalSidebar.hide();
+     }
+   }
+ 
+@@ -400,8 +383,8 @@ this.sidebarAction = class extends ExtensionAPI {
+    * @returns {boolean}
+    */
+   isOpen(window) {
+-    let { SidebarController } = window;
+-    return SidebarController.isOpen && this.id == SidebarController.currentID;
++    let { SvalSidebar } = window;
++    return SvalSidebar.isOpen && this.id == SvalSidebar.currentID;
+   }
+ 
+   getAPI(context) {
+diff --git a/browser/components/extensions/test/browser/browser_ext_commands_execute_sidebar_action.js b/browser/components/extensions/test/browser/browser_ext_commands_execute_sidebar_action.js
+index f487d25617..ebff175d85 100644
+--- a/browser/components/extensions/test/browser/browser_ext_commands_execute_sidebar_action.js
++++ b/browser/components/extensions/test/browser/browser_ext_commands_execute_sidebar_action.js
+@@ -44,7 +44,7 @@ add_task(async function test_execute_sidebar_action() {
+   await extension.startup();
+   await SimpleTest.promiseFocus(window);
+   ok(
+-    document.getElementById("sidebar-box").hidden,
++    !SvalSidebar.isOpen,
+     `Sidebar box is not visible after "not-first" startup.`
+   );
+   // Send the key to open the sidebar.
+diff --git a/browser/components/extensions/test/browser/browser_ext_menus_viewType.js b/browser/components/extensions/test/browser/browser_ext_menus_viewType.js
+index bb59e0fffd..8b0b0fabf2 100644
+--- a/browser/components/extensions/test/browser/browser_ext_menus_viewType.js
++++ b/browser/components/extensions/test/browser/browser_ext_menus_viewType.js
+@@ -112,6 +112,7 @@ add_task(async function sidebar_panel_viewType() {
+   });
+ 
+   await extension.startup();
++  await openExtensionSidebar(extension);
+   await extension.awaitMessage("ready");
+ 
+   let sidebarMenu = await openContextMenuInSidebar();
+diff --git a/browser/components/extensions/test/browser/browser_ext_sidebarAction_browser_style.js b/browser/components/extensions/test/browser/browser_ext_sidebarAction_browser_style.js
+index 42a71c893b..d21717f5a1 100644
+--- a/browser/components/extensions/test/browser/browser_ext_sidebarAction_browser_style.js
++++ b/browser/components/extensions/test/browser/browser_ext_sidebarAction_browser_style.js
+@@ -48,6 +48,7 @@ async function testSidebarBrowserStyle(sidebarAction, assertMessage) {
+   let tab = await BrowserTestUtils.openNewForegroundTab(gBrowser);
+ 
+   await extension.startup();
++  await openExtensionSidebar(extension);
+   await extension.awaitMessage("sidebar-ready");
+ 
+   extension.sendMessage("check-style", sidebarAction, assertMessage);
+diff --git a/browser/components/extensions/test/browser/browser_ext_sidebarAction_click.js b/browser/components/extensions/test/browser/browser_ext_sidebarAction_click.js
+index 22f9d802c5..e7c731e066 100644
+--- a/browser/components/extensions/test/browser/browser_ext_sidebarAction_click.js
++++ b/browser/components/extensions/test/browser/browser_ext_sidebarAction_click.js
+@@ -47,10 +47,11 @@ add_task(async function test_sidebar_click_isAppTab_behavior() {
+   });
+ 
+   await extension.startup();
++  await openExtensionSidebar(extension);
+   await extension.awaitMessage("sidebar-ready");
+ 
+   // This test fails if docShell.isAppTab has not been set to true.
+-  let content = SidebarController.browser.contentWindow;
++  let content = SvalSidebar.browser.contentWindow;
+ 
+   // Wait for the layout to be flushed, otherwise this test may
+   // fail intermittently if synthesizeMouseAtCenter is being called
+diff --git a/browser/components/extensions/test/browser/browser_ext_sidebarAction_context.js b/browser/components/extensions/test/browser/browser_ext_sidebarAction_context.js
+index 8a71e93b04..cdfe69ece8 100644
+--- a/browser/components/extensions/test/browser/browser_ext_sidebarAction_context.js
++++ b/browser/components/extensions/test/browser/browser_ext_sidebarAction_context.js
+@@ -94,19 +94,20 @@ async function runTests(options) {
+ 
+   let sidebarActionId;
+   function checkDetails(details, windowId) {
+-    let { document } = Services.wm.getOuterWindowWithId(windowId);
++    // Sval: the window's sidebar holds each sidebar's title and icon, which
++    // its menus draw.
++    let { SvalSidebar } = Services.wm.getOuterWindowWithId(windowId);
+     if (!sidebarActionId) {
+       sidebarActionId = `${makeWidgetId(extension.id)}-sidebar-action`;
+     }
+ 
+-    let menuId = `menubar_menu_${sidebarActionId}`;
+-    let menu = document.getElementById(menuId);
+-    ok(menu, "menu exists");
++    let sidebar = SvalSidebar.sidebars.get(sidebarActionId);
++    ok(sidebar, "sidebar exists");
+ 
+     let title = details.title || options.manifest.name;
+ 
+-    is(getMenuitemImage(menu), details.icon, "icon URL is correct");
+-    is(menu.getAttribute("label"), title, "image label is correct");
++    is(sidebar.iconUrl, details.icon, "icon URL is correct");
++    is(sidebar.title, title, "image label is correct");
+   }
+ 
+   let awaitFinish = new Promise(resolve => {
+@@ -122,7 +123,7 @@ async function runTests(options) {
+   });
+ 
+   // Wait for initial sidebar load.
+-  SidebarController.browser.addEventListener(
++  SvalSidebar.browser.addEventListener(
+     "load",
+     async () => {
+       // Wait for the background page listeners to be ready and
+@@ -134,6 +135,7 @@ async function runTests(options) {
+   );
+ 
+   await extension.startup();
++  await openExtensionSidebar(extension);
+ 
+   await awaitFinish;
+   await extension.unload();
+diff --git a/browser/components/extensions/test/browser/browser_ext_sidebarAction_contextMenu.js b/browser/components/extensions/test/browser/browser_ext_sidebarAction_contextMenu.js
+index d28c93a04f..f9e149ff55 100644
+--- a/browser/components/extensions/test/browser/browser_ext_sidebarAction_contextMenu.js
++++ b/browser/components/extensions/test/browser/browser_ext_sidebarAction_contextMenu.js
+@@ -61,6 +61,7 @@ if (AppConstants.platform == "macosx") {
+ add_task(async function sidebar_contextmenu() {
+   let extension = ExtensionTestUtils.loadExtension(extData);
+   await extension.startup();
++  await openExtensionSidebar(extension);
+   // Test sidebar is opened on install
+   await extension.awaitMessage("sidebar");
+ 
+@@ -86,6 +87,7 @@ add_task(async function sidebar_contextmenu() {
+ add_task(async function sidebar_contextmenu_hidden_items() {
+   let extension = ExtensionTestUtils.loadExtension(extData);
+   await extension.startup();
++  await openExtensionSidebar(extension);
+   // Test sidebar is opened on install
+   await extension.awaitMessage("sidebar");
+ 
+@@ -116,6 +118,7 @@ add_task(async function sidebar_contextmenu_hidden_items() {
+ add_task(async function sidebar_image_contextmenu() {
+   let extension = ExtensionTestUtils.loadExtension(extData);
+   await extension.startup();
++  await openExtensionSidebar(extension);
+   // Test sidebar is opened on install
+   await extension.awaitMessage("sidebar");
+ 
+diff --git a/browser/components/extensions/test/browser/browser_ext_sidebarAction_httpAuth.js b/browser/components/extensions/test/browser/browser_ext_sidebarAction_httpAuth.js
+index 652c04a837..bffb4fa37d 100644
+--- a/browser/components/extensions/test/browser/browser_ext_sidebarAction_httpAuth.js
++++ b/browser/components/extensions/test/browser/browser_ext_sidebarAction_httpAuth.js
+@@ -38,18 +38,19 @@ add_task(async function sidebar_httpAuthPrompt() {
+     },
+   };
+ 
++  let extension = ExtensionTestUtils.loadExtension(data);
++  await extension.startup();
++  await openExtensionSidebar(extension);
++
+   // Wait for the http auth prompt and close it with accept button.
+   let promptPromise = PromptTestUtils.handleNextPrompt(
+-    SidebarController.browser.contentWindow,
++    SvalSidebar.browser.contentWindow,
+     {
+       modalType: Services.prompt.MODAL_TYPE_WINDOW,
+       promptType: "promptUserAndPass",
+     },
+     { buttonNumClick: 0, loginInput: "user", passwordInput: "pass" }
+   );
+-
+-  let extension = ExtensionTestUtils.loadExtension(data);
+-  await extension.startup();
+   let fetchResultPromise = extension.awaitMessage("fetchResult");
+ 
+   await promptPromise;
+diff --git a/browser/components/extensions/test/browser/browser_ext_sidebarAction_incognito.js b/browser/components/extensions/test/browser/browser_ext_sidebarAction_incognito.js
+index cf9b9484ae..253e50a4ac 100644
+--- a/browser/components/extensions/test/browser/browser_ext_sidebarAction_incognito.js
++++ b/browser/components/extensions/test/browser/browser_ext_sidebarAction_incognito.js
+@@ -123,13 +123,13 @@ add_task(async function test_sidebarAction_not_allowed() {
+   await extension.startup();
+   let sidebarID = `${makeWidgetId(extension.id)}-sidebar-action`;
+   ok(
+-    SidebarController.sidebars.has(sidebarID),
++    SvalSidebar.sidebars.has(sidebarID),
+     "sidebar exists in non-private window"
+   );
+ 
+   let winData = await getIncognitoWindow();
+ 
+-  let hasSidebar = winData.win.SidebarController.sidebars.has(sidebarID);
++  let hasSidebar = winData.win.SvalSidebar.sidebars.has(sidebarID);
+   ok(!hasSidebar, "sidebar does not exist in private window");
+   // Test API access to private window data.
+   extension.sendMessage(winData.details);
+diff --git a/browser/components/extensions/test/browser/browser_ext_sidebarAction_runtime.js b/browser/components/extensions/test/browser/browser_ext_sidebarAction_runtime.js
+index aa3465d399..36986bf6c7 100644
+--- a/browser/components/extensions/test/browser/browser_ext_sidebarAction_runtime.js
++++ b/browser/components/extensions/test/browser/browser_ext_sidebarAction_runtime.js
+@@ -1,8 +1,5 @@
+ "use strict";
+ 
+-// Schedule reset to the initial sidebar state after the test.
+-SidebarTestUtils.restoreStateAtCleanup(window);
+-
+ function background() {
+   browser.runtime.onConnect.addListener(port => {
+     browser.test.assertEq(port.name, "ernie", "port name correct");
+@@ -52,11 +49,12 @@ add_task(async function test_sidebar_disconnect() {
+   let extension = ExtensionTestUtils.loadExtension(extensionData);
+   let connected = extension.awaitMessage("connected");
+   await extension.startup();
++  await openExtensionSidebar(extension);
+   await connected;
+ 
+   // Bug 1445080 fixes currentURI, test to avoid future breakage.
+   let currentURI =
+-    window.SidebarController.browser.contentDocument.getElementById(
++    window.SvalSidebar.browser.contentDocument.getElementById(
+       "webext-panels-browser"
+     ).currentURI;
+   is(currentURI.scheme, "moz-extension", "currentURI is set correctly");
+@@ -68,11 +66,12 @@ add_task(async function test_sidebar_disconnect() {
+     extension2.awaitMessage("connected"),
+   ]);
+   await extension2.startup();
++  await openExtensionSidebar(extension2);
+   await switched;
+ 
+   // switching sidebar to built-in sidebar
+   let disconnected = extension2.awaitMessage("disconnected");
+-  window.SidebarController.show("viewBookmarksSidebar");
++  window.SvalSidebar.show("viewHistorySidebar");
+   await disconnected;
+ 
+   await extension.unload();
+diff --git a/browser/components/extensions/test/browser/browser_ext_sidebarAction_tabs.js b/browser/components/extensions/test/browser/browser_ext_sidebarAction_tabs.js
+index 4e2bfb263b..b035db8984 100644
+--- a/browser/components/extensions/test/browser/browser_ext_sidebarAction_tabs.js
++++ b/browser/components/extensions/test/browser/browser_ext_sidebarAction_tabs.js
+@@ -41,6 +41,7 @@ add_task(async function sidebar_tab_query_bug_1340739() {
+ 
+   let extension = ExtensionTestUtils.loadExtension(data);
+   await extension.startup();
++  await openExtensionSidebar(extension);
+   await extension.awaitMessage("sidebar");
+   await extension.unload();
+ });
+diff --git a/browser/components/extensions/test/browser/browser_ext_sidebar_requestPermission.js b/browser/components/extensions/test/browser/browser_ext_sidebar_requestPermission.js
+index 393efcf99e..ae0b122833 100644
+--- a/browser/components/extensions/test/browser/browser_ext_sidebar_requestPermission.js
++++ b/browser/components/extensions/test/browser/browser_ext_sidebar_requestPermission.js
+@@ -37,6 +37,7 @@ add_task(async function test_sidebar_requestPermission_resolve() {
+     panel.button.click();
+   });
+   await extension.startup();
++  await openExtensionSidebar(extension);
+   await requestPrompt;
+   await extension.awaitMessage("done");
+   await extension.unload();
+diff --git a/browser/components/extensions/test/browser/head.js b/browser/components/extensions/test/browser/head.js
+index 6bed36e144..4f385e0ea7 100644
+--- a/browser/components/extensions/test/browser/head.js
++++ b/browser/components/extensions/test/browser/head.js
+@@ -12,6 +12,7 @@
+  *          toggleBookmarksToolbar
+  *          openContextMenu closeContextMenu promiseContextMenuClosed
+  *          openContextMenuInSidebar openContextMenuInPopup
++ *          openExtensionSidebar
+  *          openExtensionContextMenu closeExtensionContextMenu
+  *          openSubmenu
+  *          openToolsMenu closeToolsMenu
+@@ -509,26 +510,26 @@ async function openContextMenuInPopup(
+   return contentAreaContextMenu;
+ }
+ 
+-// Ensure each test leaves the sidebar in its initial state when it completes
+-const initialSidebarState = { ...SidebarController.getUIState(), command: "" };
++// Ensure each test leaves the sidebar closed when it completes
+ registerCleanupFunction(async function () {
+-  const { ObjectUtils } = ChromeUtils.importESModule(
+-    "resource://gre/modules/ObjectUtils.sys.mjs"
+-  );
+-  if (
+-    !ObjectUtils.deepEqual(SidebarController.getUIState(), initialSidebarState)
+-  ) {
+-    info("Restoring to initial sidebar state");
+-    await SidebarController.updateUIState(initialSidebarState);
++  if (SvalSidebar.isOpen) {
++    info("Closing the sidebar");
++    await SvalSidebar.hide();
+   }
+ });
+ 
++// Sval: an extension's sidebar stays shut when the extension installs, so
++// a test of the sidebar opens it.
++function openExtensionSidebar(extension, win = window) {
++  return win.SvalSidebar.show(`${makeWidgetId(extension.id)}-sidebar-action`);
++}
++
+ async function openContextMenuInSidebar(selector = "body") {
+   let contentAreaContextMenu =
+-    SidebarController.browser.contentDocument.getElementById(
++    SvalSidebar.browser.contentDocument.getElementById(
+       "contentAreaContextMenu"
+     );
+-  let browser = SidebarController.browser.contentDocument.getElementById(
++  let browser = SvalSidebar.browser.contentDocument.getElementById(
+     "webext-panels-browser"
+   );
+   let popupShownPromise = BrowserTestUtils.waitForEvent(
+@@ -540,7 +541,7 @@ async function openContextMenuInSidebar(selector = "body") {
+   // fail intermittently if synthesizeMouseAtCenter is being called
+   // while the sidebar is still opening and the browser window layout
+   // being recomputed.
+-  await SidebarController.browser.contentWindow.promiseDocumentFlushed(
++  await SvalSidebar.browser.contentWindow.promiseDocumentFlushed(
+     () => {}
+   );
+ 
+diff --git a/browser/components/sessionstore/SessionStore.sys.mjs b/browser/components/sessionstore/SessionStore.sys.mjs
+index 4e2de0f646..4ce91232db 100644
+--- a/browser/components/sessionstore/SessionStore.sys.mjs
++++ b/browser/components/sessionstore/SessionStore.sys.mjs
+@@ -2292,9 +2292,7 @@ var SessionStoreInternal = {
+           let options = { overwriteTabs: this._isCmdLineEmpty(aWindow, state) };
+           this.restoreWindow(aWindow, newWindowState, options);
+           // Unlike #restoreWindowsFeaturesAndTabs, we restore into the window
+-          // directly, so notify here as well. Consumers such as
+-          // SidebarController wait for this to know that the state we handed
+-          // them is all they are going to get.
++          // directly, so notify here as well.
+           Services.obs.notifyObservers(aWindow, NOTIFY_SINGLE_WINDOW_RESTORED);
+         }
+       }
+@@ -5587,7 +5585,7 @@ var SessionStoreInternal = {
+       delete winData.hidden;
+     }
+ 
+-    const sidebarUIState = aWindow.SidebarController.getUIState();
++    const sidebarUIState = aWindow.SvalSidebar.sessionState();
+     if (sidebarUIState) {
+       winData.sidebar = structuredClone(sidebarUIState);
+     }
+@@ -6830,8 +6828,7 @@ var SessionStoreInternal = {
+     if (!aSidebar || isPopup) {
+       return;
+     }
+-    aWindow.SidebarController.markSessionRestoreStateReceived();
+-    aWindow.SidebarController.updateUIState(aSidebar);
++    aWindow.SvalSidebar.restore(aSidebar);
+   },
+ 
+   /**
+diff --git a/browser/components/sidebar/jar.mn b/browser/components/sidebar/jar.mn
+index ec8b428abe..6a6c4d8541 100644
+--- a/browser/components/sidebar/jar.mn
++++ b/browser/components/sidebar/jar.mn
+@@ -3,7 +3,6 @@
+ # file, You can obtain one at http://mozilla.org/MPL/2.0/.
+ 
+ browser.jar:
+-    content/browser/sidebar/browser-sidebar.js
+     content/browser/sidebar/sidebar-tab-list.css
+     content/browser/sidebar/sidebar-tab-list.mjs
+     content/browser/sidebar/sidebar-tab-row.css
+diff --git a/browser/components/sidebar/moz.build b/browser/components/sidebar/moz.build
+index 4d0c9a691f..04f8f0fcfd 100644
+--- a/browser/components/sidebar/moz.build
++++ b/browser/components/sidebar/moz.build
+@@ -5,16 +5,8 @@
+ JAR_MANIFESTS += ["jar.mn"]
+ 
+ MOZ_SRC_FILES += [
+-    "SidebarManager.sys.mjs",
+-    "SidebarState.sys.mjs",
+     "SidebarTreeView.sys.mjs",
+ ]
+ 
+-TESTING_JS_MODULES += [
+-    "tests/SidebarTestUtils.sys.mjs",
+-]
+-
+-SPHINX_TREES["docs"] = "docs"
+-
+ with Files("**"):
+     BUG_COMPONENT = ("Firefox", "Sidebar")
+diff --git a/browser/components/tabbrowser/content/drag-and-drop.js b/browser/components/tabbrowser/content/drag-and-drop.js
+index 7101cb673e..f0353d90ca 100644
+--- a/browser/components/tabbrowser/content/drag-and-drop.js
++++ b/browser/components/tabbrowser/content/drag-and-drop.js
+@@ -2645,7 +2645,6 @@
+       pinnedPeriphery && pinnedTabsContainer.removeChild(pinnedPeriphery);
+       pinnedTabsContainer.removeAttribute("dragActive");
+       pinnedTabsContainer.style.minHeight = "";
+-      draggedTabDocument.defaultView.SidebarController.updatePinnedTabsHeightOnResize();
+       pinnedTabsContainer.scrollbox.style.height = "";
+       pinnedTabsContainer.scrollbox.style.width = "";
+       let arrowScrollbox = draggedTabDocument.getElementById(
+diff --git a/browser/locales/en-US/browser/customkeys.ftl b/browser/locales/en-US/browser/customkeys.ftl
+index a1fb835a65..cdfaa84670 100644
+--- a/browser/locales/en-US/browser/customkeys.ftl
++++ b/browser/locales/en-US/browser/customkeys.ftl
+@@ -20,7 +20,6 @@ customkeys-file-duplicate-tab = Duplicate Tab
+ customkeys-file-focus-search = Focus the Search Bar
+ customkeys-history-reopen-tab = Reopen Last Closed Tab
+ customkeys-history-reopen-window = Reopen Last Closed window
+-customkeys-sidebar-toggle = Toggle Sidebar
+ customkeys-view-bookmarks-toolbar = Toggle Bookmarks Toolbar
+ customkeys-view-picture-in-picture = Picture-in-Picture
+ customkeys-view-add-split-view = Add Split View
+diff --git a/browser/themes/osx/browser.css b/browser/themes/osx/browser.css
+index 3e16c6eb15..3a5f446a6c 100644
+--- a/browser/themes/osx/browser.css
++++ b/browser/themes/osx/browser.css
+@@ -132,13 +132,6 @@
+   position: relative;
+ }
+ 
+-/* ----- SIDEBAR ELEMENTS ----- */
+-
+-#sidebar-box {
+-  /* Default font size is 11px on mac, so this is 12px */
+-  font-size: 1.0909rem;
+-}
+-
+ /* ::::: tabbrowser ::::: */
+ 
+ .tab-label,
+diff --git a/browser/themes/shared/browser-shared.css b/browser/themes/shared/browser-shared.css
+index 54dbff179e..dec7160c68 100644
+--- a/browser/themes/shared/browser-shared.css
++++ b/browser/themes/shared/browser-shared.css
+@@ -26,7 +26,6 @@
+ @import url("chrome://browser/skin/autocomplete.css");
+ @import url("chrome://browser/skin/places/editBookmarkPanel.css");
+ @import url("chrome://browser/skin/searchbar.css");
+-@import url("chrome://browser/skin/sidebar.css");
+ 
+ :root,
+ body {
+@@ -101,10 +100,7 @@ body {
+ 
+   /* z-indices that fight in the general browser / toolbox area */
+   --browser-area-z-index-toolbox: 0;
+-  --browser-area-z-index-sidebar: 1;
+   --browser-area-z-index-tabbox: 2;
+-  --browser-area-z-index-sidebar-expand-on-hover: 4;
+-  --browser-area-z-index-sidebar-splitter: 3;
+ 
+   /* on macOS the animation of the toolbox in fullscreen needs the toolbox to be higher */
+   --browser-area-z-index-toolbox-while-animating: 4;
+@@ -302,8 +298,7 @@ body {
+     }
+   }
+ 
+-  #navigator-toolbox,
+-  #sidebar-container {
++  #navigator-toolbox {
+     background-color: var(--toolbar-background-color);
+   }
+ }
+diff --git a/browser/themes/shared/jar.inc.mn b/browser/themes/shared/jar.inc.mn
+index a05bff128c..b62ae2c363 100644
+--- a/browser/themes/shared/jar.inc.mn
++++ b/browser/themes/shared/jar.inc.mn
+@@ -22,7 +22,6 @@
+   skin/classic/browser/notification-icons.css                  (../shared/notification-icons.css)
+   skin/classic/browser/pageInfo.css                            (../shared/pageInfo.css)
+   skin/classic/browser/setDesktopBackground.css                (../shared/setDesktopBackground.css)
+-  skin/classic/browser/sidebar.css                             (../shared/sidebar.css)
+   skin/classic/browser/toolbarbuttons.css                      (../shared/toolbarbuttons.css)
+   skin/classic/browser/toolbarbutton-icons.css                 (../shared/toolbarbutton-icons.css)
+   skin/classic/browser/urlbar/flight-airline.svg               (../shared/urlbar/icons/flight-airline.svg)
+diff --git a/browser/themes/shared/tabbrowser/content-area.css b/browser/themes/shared/tabbrowser/content-area.css
+index c757cb00e7..9d66ee9be1 100644
+--- a/browser/themes/shared/tabbrowser/content-area.css
++++ b/browser/themes/shared/tabbrowser/content-area.css
+@@ -179,10 +179,6 @@
+   anchor-scope: --browser-with-dialog;
+ }
+ 
+-.sidebar-browser-stack {
+-  flex: 1;
+-}
+-
+ .browserStack {
+   flex: 10000 10000;
+   /* Prevent shrinking the page content to 0 height and width */
+diff --git a/browser/themes/shared/tabbrowser/fullscreen-and-pointerlock.css b/browser/themes/shared/tabbrowser/fullscreen-and-pointerlock.css
+index e5064d6de1..e9180adace 100644
+--- a/browser/themes/shared/tabbrowser/fullscreen-and-pointerlock.css
++++ b/browser/themes/shared/tabbrowser/fullscreen-and-pointerlock.css
+@@ -4,10 +4,6 @@
+ 
+ :root[inDOMFullscreen] #navigator-toolbox,
+ :root[inDOMFullscreen] #fullscr-toggler,
+-:root[inDOMFullscreen] #sidebar-box,
+-:root[inDOMFullscreen] #sidebar-container,
+-:root[inDOMFullscreen] #sidebar-splitter,
+-:root[inDOMFullscreen] #sidebar-launcher-splitter,
+ :root[inFullscreen]:not([macOSNativeFullscreen]) toolbar:not([fullscreentoolbar="true"]) {
+   visibility: collapse;
+ }
+diff --git a/testing/mochitest/browser-test.js b/testing/mochitest/browser-test.js
+index 64f756fe4b..2b127f0d00 100644
+--- a/testing/mochitest/browser-test.js
++++ b/testing/mochitest/browser-test.js
+@@ -542,9 +542,8 @@ Tester.prototype = {
+       } else {
+         this.structuredLogger.info("checking for open sidebars");
+       }
+-      const sidebarContainer = document.getElementById("sidebar-box");
+-      if (!sidebarContainer.hidden) {
+-        window.SidebarController.hide({ dismissPanel: true });
++      if (window.SvalSidebar?.isOpen) {
++        window.SvalSidebar.hide();
+         this.currentTest.addResult(
+           new testResult({
+             name: baseMsg.replace("{elt}", "open sidebar"),
+@@ -1294,7 +1293,7 @@ Tester.prototype = {
+             // This will prevent false positives for tests that were the last
+             // to touch the sidebar. They will thus not be blamed for leaking
+             // a document.
+-            let sidebar = document.getElementById("sidebar");
++            let sidebar = window.SvalSidebar?.browser;
+             if (sidebar) {
+               sidebar.setAttribute("src", "about:blank");
+               sidebar.docShell?.createAboutBlankDocumentViewer(null, null);
+diff --git a/toolkit/components/extensions/ExtensionShortcuts.sys.mjs b/toolkit/components/extensions/ExtensionShortcuts.sys.mjs
+index a53e690726..3e1b8dc5b0 100644
+--- a/toolkit/components/extensions/ExtensionShortcuts.sys.mjs
++++ b/toolkit/components/extensions/ExtensionShortcuts.sys.mjs
+@@ -431,9 +431,6 @@ export class ExtensionShortcuts {
+       }
+     }
+     doc.documentElement.appendChild(keyset);
+-    if (sidebarKey) {
+-      window.SidebarController.updateShortcut({ keyId: sidebarKey.id });
+-    }
+     this.keysetsMap.set(window, keyset);
+   }
+ 
+diff --git a/toolkit/modules/PopupNotifications.sys.mjs b/toolkit/modules/PopupNotifications.sys.mjs
+index a4c857121a..79753b363f 100644
+--- a/toolkit/modules/PopupNotifications.sys.mjs
++++ b/toolkit/modules/PopupNotifications.sys.mjs
+@@ -79,7 +79,7 @@ function getNotificationFromElement(aElement) {
+  */
+ function isSidebarBrowser(aBrowser) {
+   let sidebarBrowser =
+-    aBrowser?.browsingContext?.topChromeWindow?.SidebarController?.browser;
++    aBrowser?.browsingContext?.topChromeWindow?.SvalSidebar?.browser;
+ 
+   if (!sidebarBrowser) {
+     return false;
+@@ -182,8 +182,7 @@ Notification.prototype = {
+     // the main browser document. Prefer the sidebar’s anchor when available.
+     if (!anchorElement && isSidebarBrowser(this.browser)) {
+       const sidebarBrowser =
+-        this.browser.browsingContext?.topChromeWindow?.SidebarController
+-          ?.browser;
++        this.browser.browsingContext?.topChromeWindow?.SvalSidebar?.browser;
+       iconBox = sidebarBrowser.contentDocument.getElementById(`${iconBox.id}`);
+       anchorElement = iconBox.querySelector("#" + this.anchorID);
+     }
+diff --git a/tools/lint/eslint/eslint-plugin-mozilla/lib/environments/browser-window.mjs b/tools/lint/eslint/eslint-plugin-mozilla/lib/environments/browser-window.mjs
+index 9abe980768..366bb78386 100644
+--- a/tools/lint/eslint/eslint-plugin-mozilla/lib/environments/browser-window.mjs
++++ b/tools/lint/eslint/eslint-plugin-mozilla/lib/environments/browser-window.mjs
+@@ -48,7 +48,6 @@ const extraGlobals = {
+ const MAPPINGS = {
+   "browserPlacesViews.js":
+     "browser/components/places/content/browserPlacesViews.js",
+-  "browser-sidebar.js": "browser/components/sidebar/browser-sidebar.js",
+   "panelUI.js": "browser/components/customizableui/content/panelUI.js",
+   "printUtils.js": "toolkit/components/printing/content/printUtils.js",
+   "places-tree.js": "browser/components/places/content/places-tree.js",

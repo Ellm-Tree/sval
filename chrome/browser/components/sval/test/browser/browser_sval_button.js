@@ -10,7 +10,8 @@
  * the tab order; its label names it. Each type draws its fill and ink from
  * the colour roles (`sval-roles.css`). A `submit` one submits its form, and
  * Enter in the form's field does so through it exactly when a native submit
- * button would. The browser window registers the element
+ * button would. A pill that opens a menu ends on a caret, and a circle
+ * never does. The browser window registers the element
  * (`SvalWindow.mount`), so the tasks build their buttons in it.
  */
 
@@ -497,3 +498,34 @@ add_task(
     }
   }
 );
+
+add_task(async function a_pill_that_opens_a_menu_ends_on_a_caret() {
+  const plain = button();
+  const pill = button({ "aria-haspopup": "menu" }, "History");
+  const closed = button({ "aria-haspopup": "false" }, "History");
+  const circle = button({
+    type: "icon",
+    "aria-haspopup": "menu",
+    "aria-label": "Group By",
+  });
+  stage(plain, pill, closed, circle);
+  for (const [el, caret] of [
+    [plain, false],
+    [pill, true],
+    [closed, false],
+    [circle, false],
+  ]) {
+    await drawn(el);
+    const drawnCaret = inner(el).querySelector(".caret");
+    Assert.equal(!!drawnCaret, caret, `a caret: ${caret}`);
+    if (drawnCaret) {
+      Assert.equal(
+        drawnCaret.getAttribute("aria-hidden"),
+        "true",
+        "the caret is left out of the name"
+      );
+      const acc = await accessibleOf(inner(el));
+      Assert.equal(acc.name, "History", "the pill keeps its name");
+    }
+  }
+});

@@ -1,0 +1,1276 @@
+Sval: Remove the sidebar parts no Sval window reaches
+
+Sval locks sidebar.revamp and sidebar.verticalTabs off, so Firefox's
+new sidebar (its launcher, its Bookmarks, History, Open Tabs and
+Customize panels, the drag-to-pin promo and its header) never loads,
+and the old bookmarks sidebar is hidden behind Favorites. Their files,
+tests, menus, keys, strings and images go, with Settings' Browser
+layout group. The Bookmarks key some keyboards carry opened the old
+bookmarks list, and Show in Folder opened it from a bookmark menu;
+both go with it.
+
+diff --git a/.prettierignore b/.prettierignore
+index c4a546e9a6..1acf7e1ed1 100644
+--- a/.prettierignore
++++ b/.prettierignore
+@@ -69,7 +69,6 @@ browser/base/content/pageinfo/pageInfo.xhtml
+ browser/base/content/webext-panels.xhtml
+ browser/components/backup/content/archive.template.html
+ browser/components/places/content/bookmarkProperties.xhtml
+-browser/components/places/content/bookmarksSidebar.xhtml
+ browser/components/places/content/historySidebar.xhtml
+ browser/components/places/content/places.xhtml
+ browser/components/preferences/dialogs/siteDataRemoveSelected.xhtml
+diff --git a/browser/app/profile/firefox.js b/browser/app/profile/firefox.js
+index 202c7f1e76..ce9259a318 100644
+--- a/browser/app/profile/firefox.js
++++ b/browser/app/profile/firefox.js
+@@ -1831,17 +1831,13 @@ pref("sidebar.animation.expand-on-hover.delay-duration-ms", 200);
+ pref("sidebar.main.tools", "");
+ pref("sidebar.installed.extensions", "");
+ pref("sidebar.verticalTabs", false);
+-pref("sidebar.verticalTabs.dragToPinPromo.dismissed", false);
+ pref("sidebar.visibility", "always-show");
+ // Sidebar UI state is stored per-window via session restore. Use this pref
+ // as a backup to restore the sidebar UI state when a user has PPB mode on
+ // or has history cleared on browser close.
+ pref("sidebar.backupState", "{}");
+-pref("sidebar.expandOnHover", true);
+ pref("sidebar.old-sidebar.has-used", false);
+ pref("sidebar.new-sidebar.has-used", false);
+-pref("sidebar.history.sortOption", "date");
+-pref("sidebar.updatedBookmarks.enabled", false);
+ pref("sidebar.openTabsPanel.enabled", false);
+ 
+ // Block insecure active content on https pages
+diff --git a/browser/base/content/browser-places.js b/browser/base/content/browser-places.js
+index 8ae876e2ec..3443872192 100644
+--- a/browser/base/content/browser-places.js
++++ b/browser/base/content/browser-places.js
+@@ -1147,10 +1147,6 @@ var BookmarkingUI = {
+     document.getElementById("BMB_mobileBookmarks").hidden =
+       !SHOW_MOBILE_BOOKMARKS;
+ 
+-    this.updateLabel(
+-      "BMB_viewBookmarksSidebar",
+-      SidebarController.currentID == "viewBookmarksSidebar"
+-    );
+     this.updateLabel("BMB_viewBookmarksToolbar", !this.toolbar.collapsed);
+   },
+ 
+diff --git a/browser/base/content/browser-sets.inc.xhtml b/browser/base/content/browser-sets.inc.xhtml
+index 77f75f0926..e271fe8ece 100644
+--- a/browser/base/content/browser-sets.inc.xhtml
++++ b/browser/base/content/browser-sets.inc.xhtml
+@@ -268,9 +268,6 @@
+          data-l10n-id="bookmark-this-page-shortcut"
+          modifiers="accel,shift"/>
+     <key id="manBookmarkKb" data-l10n-id="bookmark-show-library-shortcut" command="Browser:ShowAllBookmarks" modifiers="accel,shift"/>
+-    <key id="viewBookmarksSidebarKb"
+-         data-l10n-id="bookmark-show-sidebar-shortcut"
+-         modifiers="accel"/>
+     <key id="viewBookmarksToolbarKb"
+          data-l10n-id="bookmark-show-toolbar-shortcut"
+          modifiers="accel,shift"/>
+@@ -281,14 +278,6 @@
+     <key id="key_stop_mac" modifiers="accel" data-l10n-id="nav-stop-shortcut" command="Browser:Stop"/>
+ #endif
+ 
+-    <key id="viewOpenTabsSidebarKb"
+-         data-l10n-id="open-tabs-sidebar-shortcut2"
+-#ifdef XP_MACOSX
+-         modifiers="control"
+-#else
+-         modifiers="accel,alt"
+-#endif
+-         />
+     <key id="toggleSidebarKb"
+          data-l10n-id="toggle-sidebar-shortcut"
+ #ifdef XP_MACOSX
+diff --git a/browser/base/content/browser-sets.js b/browser/base/content/browser-sets.js
+index 6bf2690a3a..49f6db26e0 100644
+--- a/browser/base/content/browser-sets.js
++++ b/browser/base/content/browser-sets.js
+@@ -254,11 +254,6 @@ document.addEventListener(
+       });
+ 
+     document.getElementById("mainKeyset").addEventListener("command", event => {
+-      const SIDEBAR_REVAMP_PREF = "sidebar.revamp";
+-      const SIDEBAR_REVAMP_ENABLED = Services.prefs.getBoolPref(
+-        SIDEBAR_REVAMP_PREF,
+-        false
+-      );
+       switch (event.target.id) {
+         case "goHome":
+           BrowserCommands.home();
+@@ -266,24 +261,9 @@ document.addEventListener(
+         case "bookmarkAllTabsKb":
+           PlacesCommandHook.bookmarkTabs();
+           break;
+-        case "viewBookmarksSidebarKb":
+-          SidebarController.toggle("viewBookmarksSidebar");
+-          break;
+-        case "viewOpenTabsSidebarKb":
+-          SidebarController.toggle("viewOpenTabsSidebar");
+-          break;
+         case "viewBookmarksToolbarKb":
+           BookmarkingUI.toggleBookmarksToolbar("shortcut");
+           break;
+-        case "toggleSidebarKb":
+-          if (SIDEBAR_REVAMP_ENABLED) {
+-            SidebarController.handleToolbarButtonClick();
+-            Glean.sidebar.keyboardShortcut.record({
+-              panel: SidebarController.currentID,
+-              opened: SidebarController._state.launcherExpanded,
+-            });
+-          }
+-          break;
+         case "key_gotoHistory":
+           SidebarController.toggle("viewHistorySidebar");
+           break;
+diff --git a/browser/base/content/browser.js b/browser/base/content/browser.js
+index be7b408722..71bfe26470 100644
+--- a/browser/base/content/browser.js
++++ b/browser/base/content/browser.js
+@@ -1136,9 +1136,6 @@ function HandleAppCommandEvent(evt) {
+     case "Search":
+       SearchUIUtils.webSearch(window);
+       break;
+-    case "Bookmarks":
+-      SidebarController.toggle("viewBookmarksSidebar");
+-      break;
+     case "Home":
+       BrowserCommands.home();
+       break;
+diff --git a/browser/base/content/main-popupset.inc.xhtml b/browser/base/content/main-popupset.inc.xhtml
+index 3267ee3284..a589a9a6c8 100644
+--- a/browser/base/content/main-popupset.inc.xhtml
++++ b/browser/base/content/main-popupset.inc.xhtml
+@@ -16,19 +16,6 @@
+ 
+   <tabgroup-menu id="tab-group-editor"></tabgroup-menu>
+ 
+-  <!-- Starting point for sidebar tools overflow -->
+-  <panel id="sidebar-tools-overflow"
+-       class="panel-no-padding"
+-       role="group"
+-       type="arrow"
+-       noautofocus="true">
+-    <html:button-group id="tools-overflow-list"
+-      class="tools-and-extensions actions-list overflow-list"
+-      orientation="vertical"
+-      role="tablist">
+-    </html:button-group>
+-  </panel>
+-
+   <panel is="autocomplete-richlistbox-popup"
+          type="autocomplete-richlistbox"
+          id="PopupAutoComplete"
+@@ -137,9 +124,6 @@
+              class="toolbar-menupopup"
+              hidden="true"
+              position="bottomleft topleft">
+-    <menuitem id="sidebar-switcher-bookmarks"
+-              data-l10n-id="sidebar-menu-bookmarks"
+-              key="viewBookmarksSidebarKb"/>
+     <menuitem id="sidebar-switcher-history"
+               data-l10n-id="sidebar-menu-history"
+               key="key_gotoHistory"/>
+@@ -152,129 +136,6 @@
+               data-l10n-id="sidebar-menu-close"/>
+   </menupopup>
+ 
+-  <menupopup id="sidebar-context-menu">
+-    <menuitem data-l10n-id="sidebar-context-menu-manage-extension"
+-              id="sidebar-context-menu-manage-extension"
+-              contexttype="extension-action"/>
+-    <menuitem data-l10n-id="sidebar-context-menu-remove-extension2"
+-              id="sidebar-context-menu-remove-extension"
+-              contexttype="extension-action"/>
+-    <menuitem data-l10n-id="sidebar-context-menu-report-extension"
+-              id="sidebar-context-menu-report-extension"
+-              contexttype="extension-action"/>
+-    <menuseparator/>
+-    <menuitem data-l10n-id="sidebar-context-menu-unpin-extension"
+-              id="sidebar-context-menu-unpin-extension"
+-              contexttype="extension-action"/>
+-    <menuitem id="sidebar-context-menu-hide-sidebar"
+-              data-l10n-id="sidebar-context-menu-hide-sidebar"/>
+-    <menuitem id="sidebar-context-menu-customize-sidebar"
+-              data-l10n-id="sidebar-context-menu-customize-sidebar"/>
+-    <menuitem id="sidebar-context-menu-enable-vertical-tabs"
+-              data-l10n-id="sidebar-context-menu-enable-vertical-tabs"/>
+-  </menupopup>
+-
+-  <menupopup id="sidebar-history-menu">
+-    <menucaption data-l10n-id="sidebar-history-sort-by-heading-menucaption"
+-                 id="sidebar-history-sort-by-heading"
+-                 role="heading"/>
+-    <menuitem data-l10n-id="sidebar-history-sort-option-date"
+-              id="sidebar-history-sort-by-date"
+-              type="checkbox"/>
+-    <menuitem data-l10n-id="sidebar-history-sort-option-site"
+-              id="sidebar-history-sort-by-site"
+-              type="checkbox"/>
+-    <menuitem data-l10n-id="sidebar-history-sort-option-date-and-site"
+-              id="sidebar-history-sort-by-date-and-site"
+-              type="checkbox"/>
+-    <menuitem data-l10n-id="sidebar-history-sort-option-last-visited"
+-              id="sidebar-history-sort-by-last-visited"
+-              type="checkbox"/>
+-    <menuseparator/>
+-    <menuitem data-l10n-id="sidebar-history-clear"
+-              id="sidebar-history-clear"/>
+-  </menupopup>
+-
+-  <menupopup id="sidebar-history-context-menu">
+-    <menuitem data-l10n-id="sidebar-context-menu-open-in-tab"
+-              id="sidebar-history-context-open-in-tab"/>
+-    <menu id="sidebar-history-context-menu-container-tab"
+-            data-l10n-id="sidebar-context-menu-open-in-container-tab"
+-            selection-type="single"
+-            node-type="link"
+-            hide-if-private-browsing="true"
+-            hide-if-usercontext-disabled="true">
+-      <menupopup id="sidebar-history-context-menu-container-popup"/>
+-    </menu>
+-    <menuitem data-l10n-id="sidebar-context-menu-open-in-window"
+-              id="sidebar-history-context-open-in-window"/>
+-    <menuitem data-l10n-id="sidebar-context-menu-open-in-private-window"
+-              id="sidebar-history-context-open-in-private-window"/>
+-    <menuseparator/>
+-    <menuitem data-l10n-id="sidebar-history-context-menu-delete-page-2"
+-              id="sidebar-history-context-delete-page"/>
+-    <menuitem data-l10n-id="sidebar-context-menu-forget-site"
+-              id="sidebar-history-context-forget-site"/>
+-    <menuseparator/>
+-    <menuitem data-l10n-id="sidebar-context-menu-copy-link"
+-              id="sidebar-history-context-copy-link"/>
+-    <menuseparator/>
+-    <menuitem data-l10n-id="sidebar-history-context-menu-bookmark-page"
+-              id="sidebar-history-context-bookmark-page"/>
+-    <menuitem data-l10n-id="places-open-all-in-tabs"
+-              id="sidebar-history-context-open-all-in-tabs"
+-              class="sidebar-history-multiselect-command"/>
+-    <menuseparator class="sidebar-history-multiselect-command"/>
+-    <menuitem data-l10n-id="sidebar-history-context-menu-delete-pages"
+-              id="sidebar-history-context-delete-pages"
+-              class="sidebar-history-multiselect-command"/>
+-  </menupopup>
+-
+-  <menupopup id="sidebar-bookmarks-context-menu">
+-    <menuitem data-l10n-id="places-open-all-bookmarks"
+-              id="sidebar-bookmarks-context-open-all-bookmarks"/>
+-    <menuseparator id="sidebar-bookmarks-context-sep-open-all"/>
+-    <menuitem data-l10n-id="sidebar-context-menu-open-in-tab"
+-              id="sidebar-bookmarks-context-open-in-tab"/>
+-    <menu id="sidebar-bookmarks-context-open-in-container-tab"
+-            data-l10n-id="sidebar-context-menu-open-in-container-tab"
+-            hide-if-private-browsing="true"
+-            hide-if-usercontext-disabled="true">
+-      <menupopup id="sidebar-bookmarks-context-container-tab-popup"/>
+-    </menu>
+-    <menuitem data-l10n-id="sidebar-context-menu-open-in-window"
+-              id="sidebar-bookmarks-context-open-in-window"/>
+-    <menuitem data-l10n-id="sidebar-context-menu-open-in-private-window"
+-              id="sidebar-bookmarks-context-open-in-private-window"/>
+-    <menuitem data-l10n-id="places-show-in-folder"
+-              id="sidebar-bookmarks-context-show-in-folder"/>
+-    <menuseparator id="sidebar-bookmarks-context-sep-open-options"/>
+-    <menuitem data-l10n-id="sidebar-bookmarks-context-menu-edit-bookmark"
+-              id="sidebar-bookmarks-context-edit-bookmark"/>
+-    <menuitem data-l10n-id="sidebar-bookmarks-context-menu-delete-bookmark"
+-              id="sidebar-bookmarks-context-delete-bookmark"/>
+-    <menuseparator id="sidebar-bookmarks-context-sep-sort"/>
+-    <menuitem data-l10n-id="places-sortby-name"
+-              id="sidebar-bookmarks-context-sort-by-name"/>
+-    <menuseparator id="sidebar-bookmarks-context-sep-cut-copy"/>
+-    <menuitem data-l10n-id="text-action-cut"
+-              id="sidebar-bookmarks-context-cut"/>
+-    <menuitem data-l10n-id="text-action-copy"
+-              id="sidebar-bookmarks-context-copy"/>
+-    <menuitem data-l10n-id="text-action-paste"
+-              id="sidebar-bookmarks-context-paste"/>
+-    <menuseparator id="sidebar-bookmarks-context-sep-edit-copy"/>
+-    <menuitem data-l10n-id="sidebar-context-menu-copy-link"
+-              id="sidebar-bookmarks-context-copy-link"/>
+-    <menuseparator id="sidebar-bookmarks-context-sep-add"/>
+-    <menuitem data-l10n-id="places-add-bookmark"
+-              id="sidebar-bookmarks-context-add-bookmark"/>
+-    <menuitem data-l10n-id="places-add-folder-contextmenu"
+-              id="sidebar-bookmarks-context-add-folder"/>
+-    <menuitem data-l10n-id="places-add-separator"
+-              id="sidebar-bookmarks-context-add-separator"/>
+-  </menupopup>
+-
+   <menupopup id="split-view-menu">
+     <menuitem command="splitViewCmd_separateTabs"
+               data-l10n-id="split-view-menuitem-separate-tabs"/>
+diff --git a/browser/base/content/main-popupset.js b/browser/base/content/main-popupset.js
+index e8293d729a..305af95e99 100644
+--- a/browser/base/content/main-popupset.js
++++ b/browser/base/content/main-popupset.js
+@@ -18,9 +18,6 @@ document.addEventListener(
+           break;
+ 
+         // == sidebarMenu-popup ==
+-        case "sidebar-switcher-bookmarks":
+-          SidebarController.show("viewBookmarksSidebar");
+-          break;
+         case "sidebar-switcher-history":
+           SidebarController.show("viewHistorySidebar");
+           break;
+@@ -106,25 +103,6 @@ document.addEventListener(
+       }
+     });
+ 
+-    const containerHistoryPopup = document.getElementById(
+-      "sidebar-history-context-menu-container-popup"
+-    );
+-    containerHistoryPopup.addEventListener("command", event => {
+-      PlacesUIUtils.openInContainerTab(event);
+-      Glean.browserUiInteraction.sidebarHistory.open_in_new_container_tab.add(
+-        1
+-      );
+-    });
+-    containerHistoryPopup.addEventListener("popupshowing", event =>
+-      PlacesUIUtils.createContainerTabMenu(event)
+-    );
+-
+-    document
+-      .getElementById("sidebar-bookmarks-context-container-tab-popup")
+-      .addEventListener("popupshowing", event =>
+-        PlacesUIUtils.createContainerTabMenu(event)
+-      );
+-
+     document
+       .getElementById("backForwardMenu")
+       .addEventListener("command", event => {
+diff --git a/browser/base/content/navigator-toolbox.js b/browser/base/content/navigator-toolbox.js
+index a3874fd1d4..08ce629eb5 100644
+--- a/browser/base/content/navigator-toolbox.js
++++ b/browser/base/content/navigator-toolbox.js
+@@ -44,7 +44,6 @@ document.addEventListener(
+         #PlacesToolbar,
+         #bookmarks-menu-button,
+         #BMB_bookmarksPopup,
+-        #BMB_viewBookmarksSidebar,
+         #BMB_searchBookmarks,
+         #BMB_viewBookmarksToolbar`);
+       if (!element) {
+@@ -65,10 +64,6 @@ document.addEventListener(
+           BookmarkingUI.onCommand(event);
+           break;
+ 
+-        case "BMB_viewBookmarksSidebar":
+-          SidebarController.toggle("viewBookmarksSidebar");
+-          break;
+-
+         case "BMB_searchBookmarks":
+           PlacesCommandHook.searchBookmarks();
+           break;
+diff --git a/browser/base/content/webext-panels.js b/browser/base/content/webext-panels.js
+index 2b0b40a636..c0ab6f7cd6 100644
+--- a/browser/base/content/webext-panels.js
++++ b/browser/base/content/webext-panels.js
+@@ -22,19 +22,6 @@ function getBrowser(panel) {
+     return Promise.resolve(browser);
+   }
+ 
+-  if (panel.viewType === "sidebar" && gSidebarRevampEnabled) {
+-    if (!customElements.get("sidebar-panel-header")) {
+-      ChromeUtils.importESModule(
+-        "chrome://browser/content/sidebar/sidebar-panel-header.mjs",
+-        { global: "current" }
+-      );
+-    }
+-    const heading =
+-      panel.extension.manifest.sidebar_action.default_title ??
+-      panel.extension.name;
+-    document.getElementById("sidebar-panel-header").heading = heading;
+-  }
+-
+   let stack = document.getElementById("webext-panels-stack");
+   if (!stack) {
+     stack = document.createXULElement("stack");
+@@ -202,10 +189,3 @@ XPCOMUtils.defineLazyPreferenceGetter(
+   "browser.tabs.allow_transparent_browser",
+   false
+ );
+-
+-XPCOMUtils.defineLazyPreferenceGetter(
+-  this,
+-  "gSidebarRevampEnabled",
+-  "sidebar.revamp",
+-  false
+-);
+diff --git a/browser/base/content/webext-panels.xhtml b/browser/base/content/webext-panels.xhtml
+index a81e8bab4d..84c1f4860e 100644
+--- a/browser/base/content/webext-panels.xhtml
++++ b/browser/base/content/webext-panels.xhtml
+@@ -24,7 +24,6 @@
+       rel="stylesheet"
+       href="chrome://browser/content/usercontext/usercontext.css"
+     />
+-    <html:link rel="stylesheet" href="chrome://browser/content/webext-panels.css"/>
+ 
+     <html:link rel="localization" href="toolkit/branding/brandings.ftl"/>
+     <html:link rel="localization" href="toolkit/global/textActions.ftl"/>
+@@ -56,5 +55,4 @@
+ #include browser-context.inc.xhtml
+     </menupopup>
+   </popupset>
+-  <html:sidebar-panel-header id="sidebar-panel-header"/>
+ </window>
+diff --git a/browser/base/jar.mn b/browser/base/jar.mn
+index f47fdb1884..f503da5124 100644
+--- a/browser/base/jar.mn
++++ b/browser/base/jar.mn
+@@ -60,7 +60,6 @@ browser.jar:
+         content/browser/safeMode.js                         (content/safeMode.js)
+         content/browser/safeMode.xhtml                      (content/safeMode.xhtml)
+         content/browser/utilityOverlay.js                   (content/utilityOverlay.js)
+-        content/browser/webext-panels.css                   (content/webext-panels.css)
+         content/browser/webext-panels.js                    (content/webext-panels.js)
+ *       content/browser/webext-panels.xhtml                 (content/webext-panels.xhtml)
+         content/browser/navigator-toolbox.js                (content/navigator-toolbox.js)
+diff --git a/browser/components/DesktopActorRegistry.sys.mjs b/browser/components/DesktopActorRegistry.sys.mjs
+index a1dced1f1f..67852a9472 100644
+--- a/browser/components/DesktopActorRegistry.sys.mjs
++++ b/browser/components/DesktopActorRegistry.sys.mjs
+@@ -289,11 +289,6 @@ let JSWINDOWACTORS = {
+     matches: [
+       "about:home",
+       "about:newtab",
+-      "chrome://browser/content/places/bookmarksSidebar.xhtml",
+-      "chrome://browser/content/sidebar/sidebar-bookmarks.html",
+-      "chrome://browser/content/sidebar/sidebar-history.html",
+-      "chrome://browser/content/sidebar/sidebar-customize.html",
+-      "chrome://browser/content/sidebar/sidebar-opentabs.html",
+       "about:opentabs",
+     ],
+     remoteTypes: ["parent", "privilegedabout"],
+diff --git a/browser/components/customizableui/CustomizableUI.sys.mjs b/browser/components/customizableui/CustomizableUI.sys.mjs
+index bfca5a12eb..1009fa3403 100644
+--- a/browser/components/customizableui/CustomizableUI.sys.mjs
++++ b/browser/components/customizableui/CustomizableUI.sys.mjs
+@@ -202,33 +202,6 @@ XPCOMUtils.defineLazyPreferenceGetter(
+   }
+ );
+ 
+-XPCOMUtils.defineLazyPreferenceGetter(
+-  lazy,
+-  "sidebarRevampEnabled",
+-  "sidebar.revamp",
+-  false,
+-  (pref, oldVal, newVal) => {
+-    if (!newVal) {
+-      return;
+-    }
+-    let navbarPlacements = CustomizableUI.getWidgetIdsInArea(
+-      CustomizableUI.AREA_NAVBAR
+-    );
+-    if (!navbarPlacements.includes("sidebar-button")) {
+-      CustomizableUI.addWidgetToArea(
+-        "sidebar-button",
+-        CustomizableUI.AREA_NAVBAR,
+-        Services.prefs.getBoolPref(kPrefSidebarPositionStartEnabled, true)
+-          ? 0
+-          : undefined // Adds to the end of navbar if position_start is false.
+-      );
+-    }
+-    // Ensure CUI knows to not restore this button if the user later removes it
+-    let prefId = "browser.toolbarbuttons.introduced.sidebar-button";
+-    Services.prefs.setBoolPref(prefId, true);
+-  }
+-);
+-
+ XPCOMUtils.defineLazyPreferenceGetter(
+   lazy,
+   "verticalTabsPref",
+diff --git a/browser/components/extensions/parent/ext-menus.js b/browser/components/extensions/parent/ext-menus.js
+index aa57f3781d..ddd238f158 100644
+--- a/browser/components/extensions/parent/ext-menus.js
++++ b/browser/components/extensions/parent/ext-menus.js
+@@ -1031,11 +1031,7 @@ const libraryTracker = {
+ // While any extensions are active, this Tracker registers to observe/listen
+ // for menu events from both Tools and context menus, both content and chrome.
+ const menuTracker = {
+-  menuIds: [
+-    "placesContext",
+-    "menu_ToolsPopup",
+-    "sidebar-bookmarks-context-menu",
+-  ],
++  menuIds: ["placesContext", "menu_ToolsPopup"],
+ 
+   register() {
+     Services.obs.addObserver(this, "on-build-contextmenu");
+@@ -1060,25 +1056,11 @@ const menuTracker = {
+     gMenuBuilder.build(subject);
+   },
+ 
+-  async onWindowOpen(window) {
++  onWindowOpen(window) {
+     for (const id of menuTracker.menuIds) {
+       const menu = window.document.getElementById(id);
+       menu.addEventListener("popupshowing", menuTracker);
+     }
+-
+-    const sidebarHeader = window.document.getElementById(
+-      "sidebar-switcher-target"
+-    );
+-    sidebarHeader.addEventListener("SidebarShown", menuTracker.onSidebarShown);
+-
+-    await window.SidebarController.promiseInitialized;
+-
+-    if (
+-      !window.closed &&
+-      window.SidebarController.currentID === "viewBookmarksSidebar"
+-    ) {
+-      menuTracker.onSidebarShown({ currentTarget: sidebarHeader });
+-    }
+   },
+ 
+   cleanupWindow(window) {
+@@ -1086,55 +1068,6 @@ const menuTracker = {
+       const menu = window.document.getElementById(id);
+       menu.removeEventListener("popupshowing", this);
+     }
+-
+-    const sidebarHeader = window.document.getElementById(
+-      "sidebar-switcher-target"
+-    );
+-    sidebarHeader.removeEventListener("SidebarShown", this.onSidebarShown);
+-
+-    if (window.SidebarController.currentID === "viewBookmarksSidebar") {
+-      let sidebarBrowser = window.SidebarController.browser;
+-      sidebarBrowser.removeEventListener("load", this.onSidebarShown);
+-      if (
+-        !Services.prefs.getBoolPref("sidebar.updatedBookmarks.enabled", false)
+-      ) {
+-        // #placesContext only exists in sidebar document for legacy bookmarks.
+-        // Otherwise, #sidebar-bookmarks-context-menu is used instead.
+-        const menu =
+-          sidebarBrowser.contentDocument.getElementById("placesContext");
+-        menu.removeEventListener("popupshowing", this.onBookmarksContextMenu);
+-      }
+-    }
+-  },
+-
+-  onSidebarShown(event) {
+-    // The event target is an element in a browser window, so |window| will be
+-    // the browser window that contains the sidebar.
+-    const window = event.currentTarget.documentGlobal;
+-    if (window.SidebarController.currentID === "viewBookmarksSidebar") {
+-      let sidebarBrowser = window.SidebarController.browser;
+-      if (sidebarBrowser.contentDocument.readyState !== "complete") {
+-        // SidebarController.currentID may be updated before the bookmark sidebar's
+-        // document has finished loading. This sometimes happens when the
+-        // sidebar is automatically shown when a new window is opened.
+-        sidebarBrowser.addEventListener("load", menuTracker.onSidebarShown, {
+-          once: true,
+-        });
+-        return;
+-      }
+-      if (
+-        !Services.prefs.getBoolPref("sidebar.updatedBookmarks.enabled", false)
+-      ) {
+-        // #placesContext only exists in sidebar document for legacy bookmarks.
+-        // Otherwise, #sidebar-bookmarks-context-menu is used instead.
+-        const menu =
+-          sidebarBrowser.contentDocument.getElementById("placesContext");
+-        menu.addEventListener(
+-          "popupshowing",
+-          menuTracker.onBookmarksContextMenu
+-        );
+-      }
+-    }
+   },
+ 
+   onLibraryOpen(window) {
+@@ -1165,18 +1098,6 @@ const menuTracker = {
+         onBookmark: true,
+       });
+     }
+-    if (menu.id === "sidebar-bookmarks-context-menu") {
+-      const trigger = menu.triggerNode.triggerNode;
+-      if (!trigger?.guid) {
+-        return;
+-      }
+-
+-      gMenuBuilder.build({
+-        menu,
+-        bookmarkId: trigger.guid,
+-        onBookmark: true,
+-      });
+-    }
+     if (menu.id === "menu_ToolsPopup") {
+       const tab = tabTracker.activeTab;
+       const pageUrl = tab.linkedBrowser.currentURI.spec;
+diff --git a/browser/components/places/content/controller.js b/browser/components/places/content/controller.js
+index 5dd6f57182..ebbc81ed30 100644
+--- a/browser/components/places/content/controller.js
++++ b/browser/components/places/content/controller.js
+@@ -1424,45 +1424,19 @@ PlacesController.prototype = {
+   },
+ 
+   showInFolder(aBookmarkGuid) {
+-    // Open containing folder in left pane/sidebar bookmark tree
+-    let documentUrl = document.documentURI.toLowerCase();
+-    if (documentUrl.endsWith("browser.xhtml")) {
+-      // Invoked from the main browser window (e.g. the bookmarks menu or
+-      // panel), so open the bookmarks sidebar and reveal the bookmark there.
+-      window.SidebarController._show("viewBookmarksSidebar").then(() => {
+-        let sidebar = document.getElementById("sidebar");
+-        let updatedPanel =
+-          sidebar.contentDocument.querySelector("sidebar-bookmarks");
+-        if (updatedPanel) {
+-          updatedPanel.showInFolder(aBookmarkGuid).catch(console.error);
+-        } else {
+-          sidebar.contentDocument
+-            .getElementById("bookmarks-view")
+-            .selectItems([aBookmarkGuid]);
+-        }
+-      }, console.error);
+-    } else if (documentUrl.includes("sidebar")) {
+-      // Invoked from within the bookmarks sidebar itself - clear the
+-      // search box first
+-      let searchBox = document.getElementById("search-box");
+-      searchBox.clear();
+-
+-      // And go to the node
+-      this._view.selectItems([aBookmarkGuid], true);
+-    } else {
+-      // We're in the bookmark library/manager
+-      PlacesUtils.bookmarks
+-        .fetch(aBookmarkGuid, null, { includePath: true })
+-        .then(b => {
+-          let containers = b.path.map(obj => {
+-            return obj.guid;
+-          });
+-          // selectLeftPane looks for literal "AllBookmarks" as a "built-in"
+-          containers.splice(0, 0, "AllBookmarks");
+-          PlacesOrganizer.selectLeftPaneContainerByHierarchy(containers);
+-          this._view.selectItems([aBookmarkGuid], false);
++    // Sval: the Library is the one bookmark tree to show it in, since Sval
++    // has no bookmarks sidebar.
++    PlacesUtils.bookmarks
++      .fetch(aBookmarkGuid, null, { includePath: true })
++      .then(b => {
++        let containers = b.path.map(obj => {
++          return obj.guid;
+         });
+-    }
++        // selectLeftPane looks for literal "AllBookmarks" as a "built-in"
++        containers.splice(0, 0, "AllBookmarks");
++        PlacesOrganizer.selectLeftPaneContainerByHierarchy(containers);
++        this._view.selectItems([aBookmarkGuid], false);
++      });
+   },
+ };
+ 
+diff --git a/browser/components/places/jar.mn b/browser/components/places/jar.mn
+index 20a8525602..d3a0bfa856 100644
+--- a/browser/components/places/jar.mn
++++ b/browser/components/places/jar.mn
+@@ -16,8 +16,6 @@ browser.jar:
+     content/browser/places/controller.js                 (content/controller.js)
+     content/browser/places/treeView.js                   (content/treeView.js)
+     content/browser/places/browserPlacesViews.js         (content/browserPlacesViews.js)
+-*   content/browser/places/bookmarksSidebar.xhtml        (content/bookmarksSidebar.xhtml)
+-    content/browser/places/bookmarksSidebar.js           (content/bookmarksSidebar.js)
+     content/browser/places/clearDataForSite.xhtml        (content/clearDataForSite.xhtml)
+     content/browser/places/clearDataForSite.js           (content/clearDataForSite.js)
+     content/browser/places/clearDataForSite.css          (content/clearDataForSite.css)
+diff --git a/browser/components/places/tests/browser/browser.toml b/browser/components/places/tests/browser/browser.toml
+index 54e55e788d..8905fbb75d 100644
+--- a/browser/components/places/tests/browser/browser.toml
++++ b/browser/components/places/tests/browser/browser.toml
+@@ -241,8 +241,6 @@ skip-if = [
+ 
+ ["browser_sidebar_on_customization.js"]
+ 
+-["browser_sidebar_open_bookmarks.js"]
+-
+ ["browser_sidebarpanels_click.js"]
+ 
+ ["browser_sort_in_library.js"]
+diff --git a/browser/components/preferences/config/tabs-browsing.mjs b/browser/components/preferences/config/tabs-browsing.mjs
+index 529286c340..69039b0f06 100644
+--- a/browser/components/preferences/config/tabs-browsing.mjs
++++ b/browser/components/preferences/config/tabs-browsing.mjs
+@@ -78,10 +78,6 @@ Preferences.addAll([
+   { id: "dom.ipc.processCount", type: "int" },
+   { id: "dom.ipc.processCount.web", type: "int" },
+   { id: "layers.acceleration.disabled", type: "bool", inverted: true },
+-
+-  // Browser layout
+-  { id: "sidebar.verticalTabs", type: "bool" },
+-  { id: "sidebar.revamp", type: "bool" },
+ ]);
+ 
+ let srdEnabled = Services.prefs.getBoolPref(
+@@ -438,65 +434,7 @@ Preferences.addSetting({
+   },
+ });
+ 
+-// Browser layout settings
+-Preferences.addSetting({
+-  id: "browserLayoutRadioGroup",
+-  pref: "sidebar.verticalTabs",
+-  get: prefValue => (prefValue ? "true" : "false"),
+-  set: value => value === "true",
+-});
+-
+-Preferences.addSetting({
+-  id: "browserLayoutShowSidebar",
+-  pref: "sidebar.revamp",
+-  onUserChange(checked) {
+-    if (checked) {
+-      window.browsingContext.topChromeWindow.SidebarController?.enabledViaSettings(
+-        true
+-      );
+-    }
+-  },
+-});
+-
+ SettingGroupManager.registerGroups({
+-  browserLayout: {
+-    subcategory: "layout",
+-    l10nId: "browser-layout-header2",
+-    iconSrc: "chrome://browser/skin/sidebar-expanded.svg",
+-    headingLevel: 2,
+-    items: [
+-      {
+-        id: "browserLayoutRadioGroup",
+-        control: "moz-visual-picker",
+-        options: [
+-          {
+-            id: "browserLayoutHorizontalTabs",
+-            value: "false",
+-            l10nId: "browser-layout-horizontal-tabs2",
+-            controlAttrs: {
+-              class: "setting-chooser-item",
+-              imagesrc:
+-                "chrome://browser/content/preferences/browser-layout-horizontal.svg",
+-            },
+-          },
+-          {
+-            id: "browserLayoutVerticalTabs",
+-            value: "true",
+-            l10nId: "browser-layout-vertical-tabs2",
+-            controlAttrs: {
+-              class: "setting-chooser-item",
+-              imagesrc:
+-                "chrome://browser/content/preferences/browser-layout-vertical.svg",
+-            },
+-          },
+-        ],
+-      },
+-      {
+-        id: "browserLayoutShowSidebar",
+-        l10nId: "browser-layout-show-sidebar2",
+-      },
+-    ],
+-  },
+   tabs: {
+     l10nId: "tabs-group-header2",
+     headingLevel: 2,
+diff --git a/browser/components/preferences/jar.mn b/browser/components/preferences/jar.mn
+index 3172065820..b295cde299 100644
+--- a/browser/components/preferences/jar.mn
++++ b/browser/components/preferences/jar.mn
+@@ -4,8 +4,6 @@
+ 
+ browser.jar:
+    content/browser/preferences/extensionControlled.js
+-   content/browser/preferences/browser-layout-horizontal.svg
+-   content/browser/preferences/browser-layout-vertical.svg
+    content/browser/preferences/web-appearance-dark.svg
+    content/browser/preferences/web-appearance-light.svg
+    content/browser/preferences/etp-toggle-promo.svg
+diff --git a/browser/components/sidebar/jar.mn b/browser/components/sidebar/jar.mn
+index b028a452ca..ec8b428abe 100644
+--- a/browser/components/sidebar/jar.mn
++++ b/browser/components/sidebar/jar.mn
+@@ -4,26 +4,6 @@
+ 
+ browser.jar:
+     content/browser/sidebar/browser-sidebar.js
+-    content/browser/sidebar/sidebar-bookmark-list.css
+-    content/browser/sidebar/sidebar-bookmark-list.mjs
+-    content/browser/sidebar/sidebar-bookmarks.html
+-    content/browser/sidebar/sidebar-bookmarks.mjs
+-    content/browser/sidebar/sidebar-customize.css
+-    content/browser/sidebar/sidebar-customize.html
+-    content/browser/sidebar/sidebar-customize.mjs
+-    content/browser/sidebar/sidebar-main.css
+-    content/browser/sidebar/sidebar-main.mjs
+-    content/browser/sidebar/sidebar-history.css
+-    content/browser/sidebar/sidebar-history.html
+-    content/browser/sidebar/sidebar-history.mjs
+-    content/browser/sidebar/sidebar-opentabs.css
+-    content/browser/sidebar/sidebar-opentabs.html
+-    content/browser/sidebar/sidebar-opentabs.mjs
+-    content/browser/sidebar/sidebar-page.mjs
+-    content/browser/sidebar/sidebar-panel-header.css
+-    content/browser/sidebar/sidebar-panel-header.mjs
+-    content/browser/sidebar/sidebar-pins-promo.css
+-    content/browser/sidebar/sidebar-pins-promo.mjs
+     content/browser/sidebar/sidebar-tab-list.css
+     content/browser/sidebar/sidebar-tab-list.mjs
+     content/browser/sidebar/sidebar-tab-row.css
+diff --git a/browser/components/sidebar/moz.build b/browser/components/sidebar/moz.build
+index 817fb6d011..4d0c9a691f 100644
+--- a/browser/components/sidebar/moz.build
++++ b/browser/components/sidebar/moz.build
+@@ -2,16 +2,8 @@
+ # License, v. 2.0. If a copy of the MPL was not distributed with this
+ # file, You can obtain one at http://mozilla.org/MPL/2.0/.
+ 
+-MARIONETTE_MANIFESTS += ["tests/marionette/manifest.toml"]
+-
+ JAR_MANIFESTS += ["jar.mn"]
+ 
+-BROWSER_CHROME_MANIFESTS += [
+-    "tests/browser/browser.toml",
+-    "tests/browser/legacy/browser.toml",
+-    "tests/browser/legacy/browserSidebarRevamp.toml",
+-]
+-
+ MOZ_SRC_FILES += [
+     "SidebarManager.sys.mjs",
+     "SidebarState.sys.mjs",
+@@ -22,8 +14,6 @@ TESTING_JS_MODULES += [
+     "tests/SidebarTestUtils.sys.mjs",
+ ]
+ 
+-XPCSHELL_TESTS_MANIFESTS += ["tests/unit/xpcshell.toml"]
+-
+ SPHINX_TREES["docs"] = "docs"
+ 
+ with Files("**"):
+diff --git a/browser/locales/en-US/browser/browserSets.ftl b/browser/locales/en-US/browser/browserSets.ftl
+index 25edef1abb..300408cbbf 100644
+--- a/browser/locales/en-US/browser/browserSets.ftl
++++ b/browser/locales/en-US/browser/browserSets.ftl
+@@ -101,9 +101,6 @@ nav-reload-shortcut =
+ nav-stop-shortcut =
+     .key = .
+ 
+-open-tabs-sidebar-shortcut2 =
+-    .key = U
+-
+ toggle-sidebar-shortcut =
+     .key = Z
+ 
+@@ -152,12 +149,6 @@ bookmark-this-page-shortcut =
+ bookmark-show-library-shortcut =
+     .key = O
+ 
+-# Verify what shortcut for that operation
+-# are recommended by the Human Interface Guidelines
+-# of each platform for your locale.
+-bookmark-show-sidebar-shortcut =
+-    .key = B
+-
+ # Verify what shortcut for that operation
+ # are recommended by the Human Interface Guidelines
+ # of each platform for your locale.
+diff --git a/browser/locales/en-US/browser/menubar.ftl b/browser/locales/en-US/browser/menubar.ftl
+index 7ed2ba5c53..8c6b02a287 100644
+--- a/browser/locales/en-US/browser/menubar.ftl
++++ b/browser/locales/en-US/browser/menubar.ftl
+@@ -113,8 +113,6 @@ menu-view =
+ menu-view-sidebar =
+     .label = Sidebar
+     .accesskey = e
+-menu-view-bookmarks =
+-    .label = Bookmarks
+ menu-view-history-button =
+     .label = History
+ menu-view-full-zoom =
+diff --git a/browser/locales/en-US/browser/preferences/preferences.ftl b/browser/locales/en-US/browser/preferences/preferences.ftl
+index 24792214b0..a6a93ea5e8 100644
+--- a/browser/locales/en-US/browser/preferences/preferences.ftl
++++ b/browser/locales/en-US/browser/preferences/preferences.ftl
+@@ -186,23 +186,6 @@ settings-tabs-show-image-in-preview =
+ settings-tabs-drag-to-create-tab-groups =
+     .label = Drag tabs together to create tab groups
+ 
+-browser-layout-header2 =
+-    .label = Browser layout
+-
+-browser-layout-horizontal-tabs2 =
+-    .label = Horizontal tabs
+-    .title = Tabs at the top
+-    .description = Tabs at the top
+-
+-browser-layout-vertical-tabs2 =
+-    .label = Vertical tabs
+-    .title = Tabs on the side, in the sidebar
+-    .description = Tabs on the side, in the sidebar
+-
+-browser-layout-show-sidebar2 =
+-    .label = Show sidebar
+-    .description = Quickly access bookmarks, tabs from your phone, AI chatbots, and more without leaving your main view.
+-
+ page-navigation-group =
+     .label = Page navigation
+ 
+diff --git a/browser/locales/en-US/browser/sidebar.ftl b/browser/locales/en-US/browser/sidebar.ftl
+index c2666acbb1..206e0ee179 100644
+--- a/browser/locales/en-US/browser/sidebar.ftl
++++ b/browser/locales/en-US/browser/sidebar.ftl
+@@ -8,9 +8,6 @@
+ menu-view-open-tabs =
+   .label = Open Tabs
+ 
+-sidebar-options-menu-button =
+-  .title = Open menu
+-
+ ## Labels for sidebar history panel
+ 
+ # Variables:
+@@ -24,65 +21,11 @@ sidebar-history-date-this-month =
+ sidebar-history-date-prev-month =
+   .heading = { DATETIME($date, month: "long", year: "numeric") }
+ 
+-# When history is sorted by site, this heading is used in place of a domain, in
+-# order to group sites that do not come from an outside host.
+-# For example, this would be the heading for all file:/// URLs in history.
+-sidebar-history-site-localhost =
+-  .heading = (local files)
+-
+-sidebar-history-delete =
+-  .title = Delete from History
+-
+ sidebar-history-clear =
+   .label = Clear history
+ 
+-sidebar-history-sort-by-heading-menucaption =
+-  .label = Sort by:
+-sidebar-history-sort-option-date =
+-  .label = Date
+-sidebar-history-sort-option-site =
+-  .label = Site
+-sidebar-history-sort-option-date-and-site =
+-  .label = Date and site
+-sidebar-history-sort-option-last-visited =
+-  .label = Last visited
+-
+-## Labels for sidebar search
+-
+-# "Search" is a noun (as in "Results of the search for")
+-# Variables:
+-#   $query (String) - The search query used for searching through browser history.
+-sidebar-search-results-header =
+-  .heading = Search results for “{ $query }”
+-
+-## Labels for sidebar customize panel
+-
+-sidebar-customize-extensions-header2 = Extensions
+-sidebar-customize-firefox-tools-header2 =
+-  .label = Tools
+-sidebar-customize-firefox-settings = Manage { -brand-short-name } settings
+-sidebar-vertical-tabs =
+-  .label = Vertical tabs
+-sidebar-settings2 =
+-  .label = Settings
+-sidebar-hide-tabs-and-sidebar =
+-  .label = Hide tabs and sidebar
+-sidebar-show-on-the-right =
+-  .label = Move sidebar to the right
+-sidebar-show-on-the-left =
+-  .label = Move sidebar to the left
+-# Option to automatically expand the collapsed sidebar when the mouse pointer
+-# hovers over it.
+-expand-sidebar-on-hover =
+-  .label = Expand sidebar on hover
+-sidebar-manage-extensions2 = Manage all extensions
+-
+ ## Labels for sidebar context menu items
+ 
+-sidebar-context-menu-manage-extension =
+-  .label = Manage extension
+-sidebar-context-menu-report-extension =
+-  .label = Report extension
+ sidebar-context-menu-open-in-tab =
+   .label = Open in New Tab
+ sidebar-context-menu-open-in-container-tab =
+@@ -106,21 +49,8 @@ sidebar-context-menu-remove-extension2 =
+ sidebar-context-menu-unpin-extension =
+   .label = Remove from Sidebar
+ 
+-## Labels for sidebar history context menu items
+-
+-sidebar-history-context-menu-delete-page-2 =
+-  .label = Delete Page from History
+-sidebar-history-context-menu-bookmark-page =
+-  .label = Bookmark Page…
+-sidebar-history-context-menu-delete-pages =
+-  .label = Delete Pages from History
+-
+ ## Labels for sidebar bookmarks context menu items
+ 
+-sidebar-bookmarks-context-menu-edit-bookmark =
+-  .label = Edit Bookmark…
+-sidebar-bookmarks-context-menu-delete-bookmark =
+-  .label = Delete Bookmark
+ sidebar-bookmarks-context-menu-delete-separator =
+   .label = Delete
+ 
+@@ -142,16 +72,6 @@ sidebar-menu-more-tools-label =
+ 
+ ## Tooltips for sidebar menu items.
+ 
+-# The tooltip to show over the history icon, when history is not currently showing.
+-# Variables:
+-#   $shortcut (String) - The OS specific keyboard shortcut.
+-sidebar-menu-open-history-tooltip = Open history ({ $shortcut })
+-
+-# The tooltip to show over the history icon, when history is currently showing.
+-# Variables:
+-#   $shortcut (String) - The OS specific keyboard shortcut.
+-sidebar-menu-close-history-tooltip = Close history ({ $shortcut })
+-
+ # The tooltip to show over the bookmarks icon, when bookmarks is not currently showing.
+ # Variables:
+ #   $shortcut (String) - The OS specific keyboard shortcut.
+@@ -162,11 +82,6 @@ sidebar-menu-open-bookmarks-tooltip = Open bookmarks ({ $shortcut })
+ #   $shortcut (String) - The OS specific keyboard shortcut.
+ sidebar-menu-close-bookmarks-tooltip = Close bookmarks ({ $shortcut })
+ 
+-## Tooltips displayed over the AI chatbot icon.
+-## Variables:
+-##   $shortcut (String) - The OS specific keyboard shortcut.
+-##   $provider (String) - The name of the AI chatbot provider (if available).
+-
+ ## Headings for sidebar menu panels.
+ 
+ sidebar-panel-header-close-button =
+@@ -179,16 +94,9 @@ sidebar-menu-history-header =
+ # refers to the tabs currently open in the browser.
+ sidebar-menu-open-tabs-header =
+   .heading = Open tabs
+-sidebar-menu-cpm-header =
+-  .heading = Passwords
+-sidebar-menu-bookmarks-header =
+-  .heading = Bookmarks
+ 
+ ## Labels for sidebar bookmarks panel folder names.
+ 
+-sidebar-bookmarks-folder-menu = Bookmarks Menu
+-sidebar-bookmarks-folder-toolbar = Bookmarks Toolbar
+-sidebar-bookmarks-folder-other = Other Bookmarks
+ sidebar-bookmarks-folder-mobile = Mobile Bookmarks
+ 
+ ## Titles for sidebar menu panels.
+@@ -199,34 +107,6 @@ sidebar-history-title = History
+ # currently open in the browser.
+ sidebar-opentabs-title = Open tabs
+ 
+-# Title attribute for the pinned tabs section in the Open Tabs sidebar
+-# panel.
+-sidebar-opentabs-pinned-tabs =
+-  .title = Pinned tabs
+-
+-# Heading shown above the tab list for the currently focused window
+-# in the Open Tabs sidebar panel.
+-# Variables:
+-#   $winID (Number) - The position of the window in the open windows list.
+-sidebar-opentabs-current-window-header =
+-  .heading = Window { $winID } (current)
+-
+-# Heading shown above the tab list for a non-focused window in the
+-# Open Tabs sidebar panel.
+-# Variables:
+-#   $winID (Number) - The position of the window in the open windows list.
+-sidebar-opentabs-window-header =
+-  .heading = Window { $winID }
+-
+-## Context for closing synced tabs when hovering over the items
+-
+-# Context for hovering over the close tab button that will
+-# send a push to the device to close said tab
+-# Variables:
+-#   $deviceName (String) - the name of the device the user is closing a tab for
+-synced-tabs-context-close-tab-title =
+-    .title = Close tab on { $deviceName }
+-
+ show-sidebars =
+   .tooltiptext = Show sidebars
+   .label = Sidebars
+@@ -256,8 +136,3 @@ sidebar-widget-show-sidebar2 =
+ sidebar-widget-hide-sidebar2 =
+   .tooltiptext = Hide sidebar ({ $shortcut })
+   .label = Sidebars
+-
+-# Promotional message displayed in the expanded sidebar state for Vertical Tabs
+-# users who do not have any pinned tabs. Indicates that they can drop tabs in
+-# this area to pin them.
+-sidebar-pins-promo-text = Drag important tabs here to keep them within reach
+diff --git a/browser/themes/shared/browser-shared.css b/browser/themes/shared/browser-shared.css
+index a35f21efec..54dbff179e 100644
+--- a/browser/themes/shared/browser-shared.css
++++ b/browser/themes/shared/browser-shared.css
+@@ -798,39 +798,6 @@ menupopup::part(drop-indicator) {
+   white-space: pre-line;
+ }
+ 
+-#sidebar-tools-overflow {
+-  margin-inline: var(--space-large);
+-  width: 17.5em;
+-
+-  #tools-overflow-list {
+-    display: flex;
+-    flex-direction: column;
+-    gap: var(--space-xsmall);
+-    padding: var(--space-xsmall);
+-    width: 100%;
+-
+-    .expanded-button {
+-      width: 100%;
+-
+-      &::part(button) {
+-        font-size: var(--font-size-large);
+-        font-weight: normal;
+-        justify-content: flex-start;
+-        /* Calculating padding from other dimensions rather than using a token with no context. */
+-        /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
+-        padding-inline: calc((var(--button-size-icon) - var(--icon-size)) / 2 - var(--border-width));
+-      }
+-
+-      &::part(moz-button-label) {
+-        opacity: 1;
+-        white-space: nowrap;
+-        overflow: hidden;
+-        text-overflow: ellipsis;
+-      }
+-    }
+-  }
+-}
+-
+ /* Sharing tabs warning */
+ 
+ #sharing-tabs-warning-panel {
+diff --git a/browser/themes/shared/jar.inc.mn b/browser/themes/shared/jar.inc.mn
+index b8e3a8967e..a05bff128c 100644
+--- a/browser/themes/shared/jar.inc.mn
++++ b/browser/themes/shared/jar.inc.mn
+@@ -172,10 +172,6 @@
+   skin/classic/browser/save.svg                       (../shared/icons/save.svg)
+   skin/classic/browser/screenshot.svg                 (../shared/icons/screenshot.svg)
+   skin/classic/browser/share.svg                      (../shared/icons/share.svg)
+-  skin/classic/browser/sidebar-collapsed.svg          (../shared/icons/sidebar-collapsed.svg)
+-  skin/classic/browser/sidebar-collapsed-right.svg    (../shared/icons/sidebar-collapsed-right.svg)
+-  skin/classic/browser/sidebar-expanded.svg           (../shared/icons/sidebar-expanded.svg)
+-  skin/classic/browser/sidebar-expanded-right.svg     (../shared/icons/sidebar-expanded-right.svg)
+   skin/classic/browser/sort.svg                       (../shared/icons/sort.svg)
+   skin/classic/browser/split-view-left-16.svg         (../shared/icons/split-view-left-16.svg)
+   skin/classic/browser/split-view-right-16.svg        (../shared/icons/split-view-right-16.svg)
+@@ -201,9 +197,6 @@
+   skin/classic/browser/searchbar.css                           (../shared/search/searchbar.css)
+ 
+   skin/classic/browser/sidebar/firefox.svg                     (../shared/sidebar/firefox.svg)
+-  skin/classic/browser/sidebar/foxy.svg                        (../shared/sidebar/foxy.svg)
+-  skin/classic/browser/sidebar/gmail.svg                       (../shared/sidebar/gmail.svg)
+-  skin/classic/browser/sidebar/slack.svg                       (../shared/sidebar/slack.svg)
+ 
+   skin/classic/browser/tabbrowser/content-area.css             (../shared/tabbrowser/content-area.css)
+   skin/classic/browser/tabbrowser/crashed.svg                  (../shared/tabbrowser/crashed.svg)
+@@ -230,7 +223,6 @@
+   skin/classic/browser/panic-panel/icons.png                   (../shared/panic-panel/icons.png)
+   skin/classic/browser/panic-panel/icons@2x.png                (../shared/panic-panel/icons@2x.png)
+   skin/classic/browser/places/organizer-shared.css             (../shared/places/organizer-shared.css)
+-  skin/classic/browser/places/sidebar.css                      (../shared/places/sidebar.css)
+   skin/classic/browser/places/bookmarksMenu.svg                (../shared/places/bookmarksMenu.svg)
+   skin/classic/browser/places/bookmarksToolbar.svg             (../shared/places/bookmarksToolbar.svg)
+   skin/classic/browser/places/editBookmark.css                 (../shared/places/editBookmark.css)
+diff --git a/browser/themes/shared/toolbarbutton-icons.css b/browser/themes/shared/toolbarbutton-icons.css
+index 6ea12de503..f32b090508 100644
+--- a/browser/themes/shared/toolbarbutton-icons.css
++++ b/browser/themes/shared/toolbarbutton-icons.css
+@@ -193,54 +193,6 @@
+   list-style-image: url("chrome://browser/skin/share.svg");
+ }
+ 
+-#sidebar-button {
+-  @media not -moz-pref("sidebar.revamp") {
+-    list-style-image: url("chrome://browser/skin/sidebar-collapsed.svg");
+-
+-    &:-moz-locale-dir(ltr)[sidebar-positionend],
+-    &:-moz-locale-dir(rtl):not([sidebar-positionend]) {
+-      list-style-image: url("chrome://browser/skin/sidebar-collapsed-right.svg");
+-    }
+-  }
+-
+-  @media -moz-pref("sidebar.revamp") {
+-    list-style-image: url("chrome://browser/skin/sidebar-collapsed.svg");
+-
+-    @media -moz-pref("sidebar.verticalTabs") {
+-      &:hover {
+-        list-style-image: url("chrome://browser/skin/sidebar-expanded.svg");
+-      }
+-    }
+-
+-    &[expanded] {
+-      list-style-image: url("chrome://browser/skin/sidebar-expanded.svg");
+-
+-      &:hover {
+-        list-style-image: url("chrome://browser/skin/sidebar-collapsed.svg");
+-      }
+-    }
+-
+-    &:-moz-locale-dir(ltr)[sidebar-positionend],
+-    &:-moz-locale-dir(rtl):not([sidebar-positionend]) {
+-      list-style-image: url("chrome://browser/skin/sidebar-collapsed-right.svg");
+-
+-      @media -moz-pref("sidebar.verticalTabs") {
+-        &:hover {
+-          list-style-image: url("chrome://browser/skin/sidebar-expanded-right.svg");
+-        }
+-      }
+-
+-      &[expanded] {
+-        list-style-image: url("chrome://browser/skin/sidebar-expanded-right.svg");
+-        /* stylelint-disable max-nesting-depth */
+-        &:hover {
+-          list-style-image: url("chrome://browser/skin/sidebar-collapsed-right.svg");
+-        }
+-      }
+-    }
+-  }
+-}
+-
+ #panic-button {
+   list-style-image: url("chrome://browser/skin/forget.svg");
+ }
+diff --git a/stylelint-rollouts.config.js b/stylelint-rollouts.config.js
+index 95ca973295..a699817531 100644
+--- a/stylelint-rollouts.config.js
++++ b/stylelint-rollouts.config.js
+@@ -31,10 +31,6 @@ module.exports = [
+       "browser/components/screenshots/overlay/overlay.css",
+       "browser/components/screenshots/screenshots-buttons.css",
+       "browser/components/screenshots/screenshots-preview.css",
+-      "browser/components/sidebar/sidebar-customize.css",
+-      "browser/components/sidebar/sidebar-main.css",
+-      "browser/components/sidebar/sidebar-panel-header.css",
+-      "browser/components/sidebar/sidebar-pins-promo.css",
+       "browser/components/sidebar/sidebar-tab-row.css",
+       "browser/components/sidebar/sidebar.css",
+       "browser/components/urlbar/tests/browser/dynamicResult0.css",
+diff --git a/testing/marionette/harness/marionette_harness/tests/integration-tests.toml b/testing/marionette/harness/marionette_harness/tests/integration-tests.toml
+index 433b05cbe1..cc6b98ced0 100644
+--- a/testing/marionette/harness/marionette_harness/tests/integration-tests.toml
++++ b/testing/marionette/harness/marionette_harness/tests/integration-tests.toml
+@@ -21,8 +21,6 @@
+ 
+ ["include:../../../../../browser/components/sessionstore/test/marionette/manifest.toml"]
+ 
+-["include:../../../../../browser/components/sidebar/tests/marionette/manifest.toml"]
+-
+ ["include:../../../../../browser/components/tests/marionette/manifest.toml"]
+ 
+ ["include:../../../../../browser/extensions/webcompat/tests/marionette/manifest.toml"]

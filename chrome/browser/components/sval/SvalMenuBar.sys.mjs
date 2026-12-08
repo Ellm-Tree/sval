@@ -24,8 +24,8 @@
  *   Browser Tools and History menus by id;
  * - DevTools fills Browser Tools beside Task Manager and Page Source
  *   (`browser-menus.js`), extensions' `tools_menu` items go in
- *   `menu_ToolsPopup` (`ext-menus.js`), `SidebarController` fills View ›
- *   Sidebar, `webrtcUI` adds the tabs sharing devices to View, and
+ *   `menu_ToolsPopup` (`ext-menus.js`), `webrtcUI` adds the tabs sharing
+ *   devices to View, and
  *   `SharingUtils` puts Share after Save Page As;
  * - Firefox shows Reader View, the direction items and the full screen items
  *   where they apply (`AboutReaderParent`, `gBidiUI`, `FullScreen`).
@@ -63,6 +63,10 @@ import {
   SvalMenu,
   tidySeparators,
 } from "moz-src:///browser/components/sval/SvalMenu.sys.mjs";
+import {
+  HISTORY_SIDEBAR,
+  SIDEBAR_CHANGED,
+} from "moz-src:///browser/components/sval/SvalSidebar.sys.mjs";
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
@@ -156,7 +160,7 @@ const RECENT_PAGES = 15;
 /** The attribute a recent page's item carries its address in. */
 const PAGE_ATTR = "data-page";
 
-/** The class `SidebarController.registerExtension` gives an extension's item. */
+/** The class of an extension's sidebar's item in View › Sidebar. */
 export const EXTENSION_ITEM_CLASS = "webextension-menuitem";
 
 const IS_MAC = AppConstants.platform == "macosx";
@@ -446,10 +450,18 @@ function viewMenu(win) {
     popup: "menu_viewPopup",
     l10n: "menu-view",
     items: [
-      // Shows while an extension adds a sidebar to it: the History menu and
-      // the toolbar's button open History.
+      // Shows while an extension has a sidebar: the History menu and the
+      // toolbar's button open History. Each extension's sidebar follows
+      // History's item (`fillSidebarMenu`).
       worded("viewSidebarMenuMenu", "menu-view-sidebar", {
-        items: [],
+        items: [
+          worded("menu_historySidebar", "menu-view-history-button", {
+            type: "checkbox",
+            autocheck: false,
+            attributes: { key: "key_gotoHistory" },
+            run: () => win.SvalSidebar?.toggle(HISTORY_SIDEBAR),
+          }),
+        ],
         popupAttributes: { id: "viewSidebarMenu" },
       }),
       line("menu_sidebarSeparator"),
@@ -535,11 +547,18 @@ function viewMenu(win) {
         run: () => lazy.openCardDialog(win),
       }),
     ],
+    built() {
+      win.addEventListener(SIDEBAR_CHANGED, () => fillSidebarMenu(win));
+    },
+    submenuShowing(event) {
+      if (event.target.id === "viewSidebarMenu") {
+        fillSidebarMenu(win);
+      }
+    },
     showing(popup) {
       const doc = win.document;
-      doc.getElementById("viewSidebarMenuMenu").hidden = !doc
-        .getElementById("viewSidebarMenu")
-        .getElementsByClassName(EXTENSION_ITEM_CLASS).length;
+      doc.getElementById("viewSidebarMenuMenu").hidden =
+        !win.SvalSidebar?.extensionSidebars.length;
       doc
         .getElementById(ZERO_G_MENU_ITEM_ID)
         .setAttribute("label", lazy.zeroG() ? "Exit Zero-G" : "Enter Zero-G");
@@ -549,6 +568,39 @@ function viewMenu(win) {
       tidySeparators(popup);
     },
   };
+}
+
+/**
+ * View › Sidebar's items after History's: each extension's sidebar in the
+ * window, by its own title and icon, ticked while it shows, as History's is.
+ *
+ * @param {Window} win
+ */
+function fillSidebarMenu(win) {
+  const doc = win.document;
+  const popup = doc.getElementById("viewSidebarMenu");
+  const sidebar = win.SvalSidebar;
+  if (!popup || !sidebar) {
+    return;
+  }
+  const current = sidebar.currentID;
+  doc
+    .getElementById("menu_historySidebar")
+    ?.setAttribute("checked", String(current === HISTORY_SIDEBAR));
+  for (const item of [...popup.getElementsByClassName(EXTENSION_ITEM_CLASS)]) {
+    item.remove();
+  }
+  for (const [id, each] of sidebar.extensionSidebars) {
+    const item = doc.createXULElement("menuitem");
+    item.className = `menuitem-iconic ${EXTENSION_ITEM_CLASS}`;
+    item.setAttribute("type", "checkbox");
+    item.setAttribute("autocheck", "false");
+    item.setAttribute("label", each.title);
+    item.setAttribute("image", each.iconUrl);
+    item.setAttribute("checked", String(id === current));
+    item.addEventListener("command", () => sidebar.toggle(id));
+    popup.append(item);
+  }
 }
 
 /**

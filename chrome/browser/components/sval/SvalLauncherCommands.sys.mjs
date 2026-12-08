@@ -54,6 +54,7 @@ import {
   keyOf,
   shortcutText,
 } from "moz-src:///browser/components/sval/SvalKeys.sys.mjs";
+import { HISTORY_SIDEBAR } from "moz-src:///browser/components/sval/SvalSidebar.sys.mjs";
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
@@ -871,9 +872,7 @@ export const COMMANDS = [
     // Sval's History sidebar, where the History menu's items go
     // (`SvalFavorites._replaceLibrary`).
     run: async win =>
-      (await ordinaryWindowFor(win)).SidebarController.show(
-        "viewHistorySidebar"
-      ),
+      (await ordinaryWindowFor(win)).SvalSidebar.show(HISTORY_SIDEBAR),
   },
 ];
 

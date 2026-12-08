@@ -132,10 +132,6 @@ add_task(async function settings_offer_no_ai_controls() {
 });
 
 add_task(function no_chatbot_or_smart_window_entry_points() {
-  Assert.ok(
-    !SidebarController.sidebars.has("viewGenaiChatSidebar"),
-    "no chatbot in the sidebar"
-  );
   for (const id of [
     "menu_genaiChatSidebar",
     "menu_newAIWindow",

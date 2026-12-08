@@ -70,7 +70,6 @@ add_task(async function an_arc_import_runs_under_the_welcome() {
     "browser.sval.passwordManager",
     // First run's import step offers to keep archiving idle tabs as Arc did.
     "browser.sval.tabs.autoArchive",
-    "sidebar.position_start",
     "sidebar.revamp"
   );
   const search = SvalSettingsSync.searchService();

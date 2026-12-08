@@ -505,7 +505,7 @@
     --sval-frame-top: var(--sval-window-margin);
   }
 
-  > #sidebar-box {
+  > #sval-sidebar {
     padding-block-start: var(--sval-window-margin);
   }
 }

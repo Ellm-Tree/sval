@@ -9,9 +9,9 @@
  * a key also runs name the key beside it.
  *
  * The panel's toggle is Firefox's sidebar toggle, `toggleSidebarKb`: Sval's
- * panel stands where Firefox's sidebar launcher would, and Firefox runs that
- * key only with `sidebar.revamp`, which Sval turns off. It stays a `<key>` of
- * Firefox's, so `CustomKeys` remaps it as it does Firefox's others.
+ * panel stands where Firefox's sidebar launcher would, and Firefox gives the
+ * key no command of its own. It stays a `<key>` of Firefox's, so
+ * `CustomKeys` remaps it as it does Firefox's others.
  *
  * The tree's keys and the favorites' are the widgets' own (`keyCommand` in
  * `SvalPanelModel`, `home/favorites.js`), shown and never remapped. The ones a
@@ -326,9 +326,8 @@ export const DROPPED_KEYS = new Set([
   PANEL_TOGGLE_KEY,
   // Open Location is the Launcher's key, in the Launcher's group.
   LAUNCHER_KEY,
-  // The bookmarks sidebar, the bookmarks toolbar and bookmarking every tab:
-  // Sval turns them off (`SvalFavorites`).
-  "viewBookmarksSidebarKb",
+  // The bookmarks toolbar and bookmarking every tab: Sval turns them off
+  // (`SvalFavorites`).
   "viewBookmarksToolbarKb",
   "bookmarkAllTabsKb",
   // Firefox's list of all tabs, which opens from the tab strip Sval hides;
@@ -591,7 +590,7 @@ export const SvalShortcuts = {
     mainKeyset.after(keyset);
 
     // `browser-sets.js` runs `mainKeyset`'s keys from a `command` listener
-    // on the keyset, and for this key only under `sidebar.revamp`.
+    // on the keyset, which has no case for this key.
     mainKeyset.addEventListener("command", event => {
       if (event.target.id === PANEL_TOGGLE_KEY) {
         win.SvalPanel?.toggleFromKey();

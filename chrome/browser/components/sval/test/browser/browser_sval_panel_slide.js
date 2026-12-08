@@ -16,7 +16,7 @@
 const SLIDE_PAGE = ROOT + "sval_slide_page.html";
 
 const panel = () => document.getElementById("sval-panel-container");
-const sidebar = () => document.getElementById("sidebar-box");
+const sidebar = () => document.getElementById("sval-sidebar");
 const area = () => document.getElementById("tabbrowser-tabbox");
 const frame = () =>
   gBrowser.selectedBrowser.closest(".browserSidebarContainer");
@@ -155,21 +155,23 @@ add_task(async function the_page_stands_still_beside_a_box_on_its_right() {
 add_task(async function history_on_the_right_leaves_the_page_still() {
   await openPage(SLIDE_PAGE);
   const left = frame().getBoundingClientRect().left;
-  await midSlide(sidebar(), () => SidebarController.show("viewHistorySidebar"));
+  await midSlide(sidebar(), () =>
+    window.SvalSidebar.show("viewHistorySidebar")
+  );
   sameLength(
     frame().getBoundingClientRect().left,
     left,
     "the page stands still as History slides in"
   );
   await atRest();
-  await midSlide(sidebar(), () => SidebarController.hide());
+  await midSlide(sidebar(), () => window.SvalSidebar.hide());
   sameLength(
     frame().getBoundingClientRect().left,
     left,
     "and as it slides out"
   );
   await TestUtils.waitForCondition(
-    () => !SidebarController.isOpen,
+    () => !window.SvalSidebar.isOpen,
     "History closing"
   );
   await atRest();
@@ -196,7 +198,9 @@ add_task(async function the_viewport_takes_the_home_pages_field() {
     () =>
       content.getComputedStyle(content.document.documentElement).backgroundColor
   );
-  await midSlide(sidebar(), () => SidebarController.show("viewHistorySidebar"));
+  await midSlide(sidebar(), () =>
+    window.SvalSidebar.show("viewHistorySidebar")
+  );
   // The field's color computes to `color(srgb ...)`, and the viewport takes
   // it as `rgb()`, rounded to whole channels.
   const shown = InspectorUtils.colorToRGBA(
@@ -217,11 +221,7 @@ add_task(async function the_viewport_takes_the_home_pages_field() {
     "the room beside the page paints the home page's field"
   );
   await atRest();
-  SidebarController.hide();
-  await TestUtils.waitForCondition(
-    () => !SidebarController.isOpen,
-    "History closing"
-  );
+  await within(window.SvalSidebar.hide(), 10_000, "History closing");
   await atRest();
 });
 

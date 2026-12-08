@@ -20,7 +20,6 @@ import { SvalFullScreen } from "moz-src:///browser/components/sval/SvalFullScree
 import { SvalFavorites } from "moz-src:///browser/components/sval/SvalFavorites.sys.mjs";
 import { SvalFirefox } from "moz-src:///browser/components/sval/SvalFirefox.sys.mjs";
 import { SvalHeader } from "moz-src:///browser/components/sval/SvalHeader.sys.mjs";
-import { SvalHistorySidebar } from "moz-src:///browser/components/sval/SvalHistorySidebar.sys.mjs";
 import { SvalLauncher } from "moz-src:///browser/components/sval/SvalLauncher.sys.mjs";
 import { LAUNCHER_FTL } from "moz-src:///browser/components/sval/SvalLauncherTabs.sys.mjs";
 import { SvalPanelReveal } from "moz-src:///browser/components/sval/SvalPanelReveal.sys.mjs";
@@ -30,6 +29,7 @@ import { SvalRestore } from "moz-src:///browser/components/sval/SvalRestore.sys.
 import { SvalPeek } from "moz-src:///browser/components/sval/SvalPeek.sys.mjs";
 import { SvalPagePopup } from "moz-src:///browser/components/sval/SvalPagePopup.sys.mjs";
 import { SvalShortcuts } from "moz-src:///browser/components/sval/SvalShortcuts.sys.mjs";
+import { SvalSidebar } from "moz-src:///browser/components/sval/SvalSidebar.sys.mjs";
 import { SvalTabs } from "moz-src:///browser/components/sval/SvalTabs.sys.mjs";
 import { SvalTabSwitcher } from "moz-src:///browser/components/sval/SvalTabSwitcher.sys.mjs";
 import { SvalCtrlTab } from "moz-src:///browser/components/sval/SvalCtrlTab.sys.mjs";
@@ -363,9 +363,10 @@ function usersWindowOpen(win) {
 export const SvalWindow = {
   /**
    * `browser-window-before-initial-xul-layout`: loads the panel's stylesheet,
-   * adds its container as the first child of `#browser`, beside Firefox's own
-   * sidebar, and loads its script into the window. Before the first layout, so
-   * the window never draws without the panel's space.
+   * adds its container as the first child of `#browser`, and loads its
+   * script into the window, and the sidebar's box after the page
+   * (`SvalSidebar`). Before the first layout, so the window never draws
+   * without the panel's space.
    *
    * The stylesheet is an additional author sheet. Gecko loads one
    * synchronously (`Document::LoadAdditionalStyleSheet`), where a `<link>`
@@ -453,7 +454,7 @@ export const SvalWindow = {
     // The address bar's view words Sval's rows from the window's own
     // localization (`SvalLauncherView`'s `L10nCache` on `document.l10n`).
     win.MozXULElement.insertFTLIfNeeded(LAUNCHER_FTL);
-    SvalHistorySidebar.mount(win);
+    SvalSidebar.mount(win);
     SvalHeader.mount(win);
     SvalExtensionButtonMenu.mount(win);
     SvalLauncher.mount(win);

@@ -12,27 +12,22 @@
 /* import-globals-from sval-panel.js */
 
 {
-  /** Whether Firefox's sidebar sits at the window's start (`SidebarController`). */
-  const SIDEBAR_START_PREF = "sidebar.position_start";
   const { SvalToolbar, toolbarInPanel } = ChromeUtils.importESModule(
     "moz-src:///browser/components/sval/SvalToolbar.sys.mjs"
+  );
+  const { buildEdge } = ChromeUtils.importESModule(
+    "moz-src:///browser/components/sval/SvalEdge.sys.mjs"
   );
 
   Object.assign(SvalPanel, {
     /**
      * Puts the panel on the side spec §5.6 records for this device:
-     * `sval-panel.css` places the box by `sval-placement`, over the order
-     * Firefox's sidebar writes on each of `#browser`'s children.
+     * `sval-panel.css` places the box by `sval-placement`, and the sidebar
+     * takes the other side (`SvalSidebar`).
      */
     _applyPlacement() {
       const container = this._els.container;
       const placement = this._settings.placement;
-      // Firefox's sidebar opens on the panel's other side, so the two never
-      // stack. The pref is every window's, so only the profile's side writes
-      // it: a window on a tree in memory keeps the side it opened with.
-      if (!this._inMemory) {
-        Services.prefs.setBoolPref(SIDEBAR_START_PREF, placement === "right");
-      }
       if (container.getAttribute("sval-placement") !== placement) {
         // A panel changes sides at once: its slide is for hiding and
         // showing, and a hidden panel would cross the window unseen while
@@ -55,133 +50,19 @@
     },
 
     /**
-     * The panel's edge, which a drag or the arrow keys move to resize it, and
-     * a double-click or Enter puts back to its default width. It is the ARIA
-     * window splitter (WAI-ARIA APG, "Window Splitter"), with Home and End
-     * taking the panel to its narrowest and widest. The panel has no collapsed
-     * state, so Enter restores its default instead of collapsing it. The width
-     * is this device's (spec §5.6), so every window on these settings takes
-     * it. The stylesheet's `min-width` and `max-width` bound it, and the width
-     * kept is the one the panel ends up drawn at.
+     * The panel's edge (`SvalEdge`). The width is this device's (spec §5.6),
+     * so every window on these settings takes it.
      *
      * @param {Element} container `#sval-panel-container`.
      * @returns {Element} the edge.
      */
     _buildResizer(container) {
-      const edge = this._html("div");
-      edge.className = "sval-panel-resizer";
-      edge.setAttribute("role", "separator");
-      edge.setAttribute("aria-orientation", "vertical");
-      edge.setAttribute("aria-label", "Resize panel");
-      edge.tabIndex = 0;
-
-      // Which way along x widens the panel: towards the page, wherever the
-      // panel sits and whichever way the window's text runs.
-      const widening = () => {
-        const panel = container.getBoundingClientRect();
-        const own = edge.getBoundingClientRect();
-        return own.left + own.width / 2 > panel.left + panel.width / 2 ? 1 : -1;
-      };
-      // Measured when it is read, so the panel's layout is never forced
-      // only to keep this current.
-      const sayWidth = () =>
-        edge.setAttribute(
-          "aria-valuenow",
-          String(Math.round(container.getBoundingClientRect().width))
-        );
-      // The range the value is read against: the stylesheet's bounds, which
-      // Home and End go to. The maximum is a share of the window, so it
-      // follows the window's size.
-      const sayBounds = () => {
-        const style = window.getComputedStyle(container);
-        edge.setAttribute("aria-valuemin", String(parseFloat(style.minWidth)));
-        edge.setAttribute(
-          "aria-valuemax",
-          String(Math.round(parseFloat(style.maxWidth)))
-        );
-      };
-      const onResize = () => {
-        if (edge.isConnected) {
-          sayBounds();
-        } else {
-          window.removeEventListener("resize", onResize);
-        }
-      };
-      sayBounds();
-      window.addEventListener("resize", onResize);
-      edge.addEventListener("focus", sayBounds);
-      const keep = () => {
-        this._setPanelWidth(
-          Math.round(container.getBoundingClientRect().width)
-        );
-        sayWidth();
-      };
-      edge.addEventListener("focus", sayWidth);
-
-      let drag = null;
-      edge.addEventListener("pointerdown", event => {
-        if (event.button !== 0) {
-          return;
-        }
-        event.preventDefault();
-        edge.setPointerCapture(event.pointerId);
-        drag = {
-          x: event.clientX,
-          width: container.getBoundingClientRect().width,
-          sign: widening(),
-          moved: false,
-        };
-        container.toggleAttribute("sval-resizing", true);
+      return buildEdge(container, {
+        className: "sval-panel-resizer",
+        label: "Resize panel",
+        keep: width => this._setPanelWidth(width),
+        snap: (width, growing) => this._snapWidth(width, growing),
       });
-      edge.addEventListener("pointermove", event => {
-        if (drag && event.clientX !== drag.x) {
-          drag.moved = true;
-          const width = drag.width + drag.sign * (event.clientX - drag.x);
-          container.style.width = `${this._snapWidth(Math.max(0, width), null)}px`;
-        }
-      });
-      // A press that never moved keeps no width: the panel stays on the
-      // default, or on the width it was given for a wider window.
-      const end = () => {
-        if (drag) {
-          const { moved } = drag;
-          drag = null;
-          container.removeAttribute("sval-resizing");
-          if (moved) {
-            keep();
-          }
-        }
-      };
-      edge.addEventListener("pointerup", end);
-      edge.addEventListener("lostpointercapture", end);
-      edge.addEventListener("dblclick", () => {
-        this._setPanelWidth(null);
-        sayWidth();
-      });
-      edge.addEventListener("keydown", event => {
-        if (event.altKey || event.ctrlKey || event.metaKey) {
-          return;
-        }
-        const step = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
-        if (step) {
-          const by = (event.shiftKey ? 64 : 16) * step * widening();
-          const now = container.getBoundingClientRect().width;
-          container.style.width = `${this._snapWidth(now + by, by > 0)}px`;
-          keep();
-        } else if (event.key === "Home" || event.key === "End") {
-          // The stylesheet's bounds clamp a width past them to the bound.
-          container.style.width =
-            event.key === "Home" ? "0px" : `${window.innerWidth}px`;
-          keep();
-        } else if (event.key === "Enter") {
-          this._setPanelWidth(null);
-          sayWidth();
-        } else {
-          return;
-        }
-        event.preventDefault();
-      });
-      return edge;
     },
 
     /**

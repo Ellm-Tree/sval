@@ -208,10 +208,11 @@ link and press no button. Scrolling works.
 
 ### 3.1 The sidebar
 
-The Markup sidebar is Firefox's sidebar, as History's and an extension's
-are (`markup-sidebar.patch`), so it opens on the side opposite the
+The Markup sidebar is the window's one sidebar, as History's and an
+extension's are (`SvalSidebar`), so it opens on the side opposite the
 Workspace panel, narrows the page instead of covering it, and slides as
-History does. Closing it leaves the mode.
+History does. The sidebar's top row stays hidden over Markup, whose own head
+leaves the mode. Closing it leaves the mode.
 
 - **Its head** is the Markup icon and "Markup Notes", with Share Markup
   Notes and Save Markup Notes as a File (§7.1), and Done, which leaves the
@@ -265,11 +266,11 @@ the window's selected tab is in the mode, however the sidebar came to show:
 an entry point, or the window opening with the sidebar it last showed. No
 other state says whether the mode is on. Closing the sidebar, or switching
 it to another, leaves the mode; selecting another tab moves the mode to it;
-a selected page that takes no notes closes the sidebar. The sidebar's page
-loading again while it stays Markup's changes nothing: Firefox's sidebar
-sets its page's address each time it shows (`SidebarController._show`),
-and a close is told by `SidebarWillHide`. The tool is the window's, and
-starts at Text each time the sidebar shows.
+a selected page that takes no notes closes the sidebar. The mode follows
+which sidebar shows (`SvalSidebar.currentID`, told by
+`SvalSidebarChanged`), so the sidebar's page loading again changes
+nothing. The tool is the window's, and starts at Text each time the
+sidebar shows.
 
 ### 3.2 Cards
 

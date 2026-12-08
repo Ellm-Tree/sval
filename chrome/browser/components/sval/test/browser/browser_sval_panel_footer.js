@@ -760,30 +760,6 @@ add_task(async function a_new_window_opens_with_the_panel_on_its_side() {
 });
 
 /**
- * Firefox's sidebar reorders every box in the window as it starts and as its
- * side changes (`SidebarController.setPosition`), reversing them while it
- * stands at the end. The panel stays on its own side through that, with no
- * second placement after it.
- */
-add_task(async function the_sidebar_reordering_leaves_the_panel_in_place() {
-  await withFreshPanel();
-  const container = document.getElementById("sval-panel-container");
-  const content = document.getElementById("tabbrowser-tabbox");
-  const panelLeft = () =>
-    container.getBoundingClientRect().left <
-    content.getBoundingClientRect().left;
-  await TestUtils.waitForCondition(panelLeft, "the panel on the left");
-  // The panel on the left puts the sidebar at the end (`_applyPlacement`),
-  // where its reorder reverses the boxes.
-  Assert.ok(
-    !Services.prefs.getBoolPref("sidebar.position_start"),
-    "the sidebar stands at the end"
-  );
-  SidebarController.setPosition();
-  Assert.ok(panelLeft(), "the panel stays on the left");
-});
-
-/**
  * The footer holds Favorites, the sync indicator and the feedback button,
  * and no settings button, which the app menu is.
  */

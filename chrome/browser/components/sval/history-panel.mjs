@@ -566,7 +566,7 @@ export class SvalHistoryPanel extends MozLitElement {
     this.#reload();
   }
 
-  /** The search field, which `SidebarFocused` focuses. */
+  /** The search field, which `SvalSidebarFocused` focuses. */
   get searchField() {
     return this.querySelector("#sval-history-search");
   }
@@ -656,13 +656,13 @@ export class SvalHistoryPanel extends MozLitElement {
     };
     Services.obs.addObserver(shown, lazy.WINDOW_WORKSPACE_TOPIC);
     const focused = () => this.searchField?.focus();
-    window.addEventListener("SidebarFocused", focused);
+    window.addEventListener("SvalSidebarFocused", focused);
     this.#cleanups.push(() => {
       PlacesObservers.removeListener(placesEvents, refresh);
       PlacesObservers.removeListener(["purge-caches"], purged);
       Services.obs.removeObserver(archived, lazy.ARCHIVE_CHANGED_TOPIC);
       Services.obs.removeObserver(shown, lazy.WINDOW_WORKSPACE_TOPIC);
-      window.removeEventListener("SidebarFocused", focused);
+      window.removeEventListener("SvalSidebarFocused", focused);
     });
   }
 

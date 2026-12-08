@@ -371,23 +371,6 @@ index e1adaa7e61..662224d9a8 100644
      // Update tab label and icon to show something
      // while we wait for the messages to be processed.
      this.updateTabLabelAndIcon(tab, tabData);
-diff --git a/browser/components/sidebar/browser-sidebar.js b/browser/components/sidebar/browser-sidebar.js
-index 9f0df65713..ccdc5f7d07 100644
---- a/browser/components/sidebar/browser-sidebar.js
-+++ b/browser/components/sidebar/browser-sidebar.js
-@@ -1039,12 +1039,6 @@ var SidebarController = {
-    * @returns {Promise}
-    */
-   toggle(commandID = this.lastOpenedId, triggerNode) {
--    if (
--      CustomizationHandler.isCustomizing() ||
--      CustomizationHandler.isExitingCustomizeMode
--    ) {
--      return Promise.resolve();
--    }
-     // First priority for a default value is this.lastOpenedId which is set during show()
-     // and not reset in hide(), unlike currentID. If show() hasn't been called and we don't
-     // have a persisted command either, or the command doesn't exist anymore, then
 diff --git a/browser/themes/shared/browser-shared.css b/browser/themes/shared/browser-shared.css
 index e3deb9591b..c82d1a8cd0 100644
 --- a/browser/themes/shared/browser-shared.css

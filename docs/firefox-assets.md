@@ -105,7 +105,7 @@ committed.
 | `browser/components/controlcenter/content/assets/*.svg` | Breach alerts in the site information panel, and its Nova graphics | Removed (`remove-firefox-site-panels.delete`) |
 | `browser/themes/shared/identity-block/trustpanel-graphic-*.svg` | Site information panel (padlock) | Removed (`remove-firefox-site-panels.delete`) |
 | `browser/themes/shared/illustrations/tab-groups.svg` | Tab groups | Locked off |
-| `browser/themes/shared/sidebar/foxy.svg` | Vertical tabs pin promo | Vertical tabs locked off |
+| `browser/themes/shared/sidebar/foxy.svg` | Vertical tabs pin promo | Removed (`remove-firefox-sidebar-extras.delete`) |
 | `browser/components/firefoxview/content/callout-tab-pickup*.svg`, `browser/components/firefoxview/content/synced-tabs-e*.svg`, `browser/themes/shared/icons/firefox-view.svg` | Firefox View | Removed (`remove-firefox-view.delete`) |
 | `browser/themes/shared/profiler-popup-backdrop.png` | Profiler button | Locked off |
 | `browser/components/contentsharing/**` | Content sharing | `browser.contentsharing.enabled` off |

@@ -26,7 +26,7 @@ const { SIDEBAR_ID } = ChromeUtils.importESModule(
  */
 function historyPanel(win = window) {
   const panel =
-    win.SidebarController.browser.contentDocument?.querySelector(
+    win.SvalSidebar.browser.contentDocument?.querySelector(
       "sval-history-panel"
     );
   return panel?.hasUpdated ? panel : null;
@@ -41,14 +41,14 @@ function historyPanel(win = window) {
  */
 async function showHistory(win = window) {
   await within(
-    win.SidebarController.show(SIDEBAR_ID),
+    win.SvalSidebar.show(SIDEBAR_ID),
     10_000,
     "the History panel showing"
   );
   await TestUtils.waitForCondition(
     () =>
       historyPanel(win) &&
-      !win.document.getElementById("sidebar-box").hasAttribute("sval-overlay"),
+      !win.document.getElementById("sval-sidebar").hasAttribute("sval-overlay"),
     "the History panel sliding in"
   );
   return historyPanel(win);
@@ -60,14 +60,10 @@ async function showHistory(win = window) {
  * @param {Window} [win]
  */
 async function hideHistory(win = window) {
-  if (!win.SidebarController.isOpen) {
+  if (!win.SvalSidebar.isOpen) {
     return;
   }
-  win.SidebarController.hide();
-  await TestUtils.waitForCondition(
-    () => !win.SidebarController.isOpen,
-    "the History panel closing"
-  );
+  await within(win.SvalSidebar.hide(), 10_000, "the History panel closing");
 }
 
 /**

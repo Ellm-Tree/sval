@@ -198,6 +198,7 @@ browser.jar:
     content/browser/sval/ext-bookmarks.js      (ext-bookmarks.js)
     content/browser/sval/ext-tabGroups.js      (ext-tabGroups.js)
     content/browser/sval/sval-header.css       (sval-header.css)
+    content/browser/sval/sval-sidebar.css      (sval-sidebar.css)
     content/browser/sval/sval-menu.css         (sval-menu.css)
     content/browser/sval/sval-popover.css      (sval-popover.css)
     content/browser/sval/sval-toolbar.css      (sval-toolbar.css)

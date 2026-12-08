@@ -339,11 +339,7 @@ add_task(async function an_archived_peeks_row_opens_a_peek_again() {
     () => row.hasAttribute("data-restored"),
     "the row says it was restored"
   );
-  SidebarController.hide();
-  await TestUtils.waitForCondition(
-    () => !SidebarController.isOpen,
-    "the sidebar closes"
-  );
+  await within(window.SvalSidebar.hide(), 10_000, "the sidebar closes");
 });
 
 add_task(async function a_peek_the_archive_cannot_take_stays_open() {

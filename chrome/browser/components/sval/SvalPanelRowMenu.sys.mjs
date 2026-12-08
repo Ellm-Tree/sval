@@ -278,8 +278,8 @@ export class SvalPanelRowMenu {
   /**
    * Builds the row context menu once in `#mainPopupSet`. A `<menupopup>` is
    * what gives the menu keyboard navigation, dismissal and platform
-   * placement for free, which is why `sidebar-context-menu` is a XUL popup
-   * too.
+   * placement for free, which is why Firefox's own context menus are XUL
+   * popups too.
    *
    * One item per possible command, shown or hidden per row kind on
    * `popupshowing` (`#onShowing`) rather than rebuilt each time: the menu's

@@ -40,7 +40,7 @@ async function modeIs(browser, on) {
     on ? "the tab enters Markup" : "the tab leaves Markup"
   );
   await BrowserTestUtils.waitForCondition(
-    () => SidebarController.isOpen === on,
+    () => window.SvalSidebar.isOpen === on,
     on ? "the Markup sidebar shows" : "the Markup sidebar goes"
   );
 }

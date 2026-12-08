@@ -6,7 +6,7 @@
 /**
  * Extensions that Sval's changes break (`SvalExtensionCompat`, extension-
  * compatibility spec): the warnings for an extension that hides tabs or asks
- * for containers, hidden tabs in the panel, and the sidebar switcher for
+ * for containers, hidden tabs in the panel, and the sidebar's top row for
  * extension sidebars. The notices are read from the extensions panel, where
  * the user sees them.
  */
@@ -365,9 +365,16 @@ add_task(async function a_hidden_tab_has_no_row() {
   );
 });
 
-add_task(async function an_extension_sidebar_shows_the_switcher() {
-  const switcher = document.getElementById("sidebar-switcher-target");
-  Assert.ok(switcher.hidden, "with no extension sidebar it is hidden");
+add_task(async function an_extension_sidebar_shows_the_sidebars_top_row() {
+  const header = document.getElementById("sval-sidebar-header");
+  const name = document.getElementById("sval-sidebar-name");
+  const close = document.getElementById("sval-sidebar-close");
+  await within(
+    window.SvalSidebar.show("viewHistorySidebar"),
+    10_000,
+    "History showing"
+  );
+  Assert.ok(!header.checkVisibility(), "with no extension sidebar, no top row");
 
   const extension = ExtensionTestUtils.loadExtension({
     useAddonManager: "temporary",
@@ -388,43 +395,31 @@ add_task(async function an_extension_sidebar_shows_the_switcher() {
   });
   await extension.startup();
   await TestUtils.waitForCondition(
-    () => !switcher.hidden,
-    "an extension's sidebar shows the switcher"
+    () => header.checkVisibility(),
+    "an extension's sidebar shows the top row"
   );
-  await SidebarController.show("viewHistorySidebar");
-  const header = document.getElementById("sidebar-header");
-  Assert.ok(header.checkVisibility(), "and the header that holds it");
-  Assert.ok(
-    document.getElementById("sidebar-close").checkVisibility(),
-    "with the close button"
-  );
-  Assert.ok(
-    document.getElementById("sidebar-icon").checkVisibility(),
-    "the switcher shows the sidebar's icon"
-  );
-  const title = document.getElementById("sidebar-title");
-  Assert.equal(title.parentElement, switcher, "and its title inside it");
-  Assert.ok(title.checkVisibility(), "where it shows");
+  Assert.equal(name.getAttribute("label"), "History", "naming History");
+  Assert.ok(close.checkVisibility(), "with the close button");
   const field = await TestUtils.waitForCondition(
     () =>
-      SidebarController.browser.contentDocument?.querySelector(
+      window.SvalSidebar.browser.contentDocument?.querySelector(
         "sval-history-panel"
       )?.hasUpdated &&
-      SidebarController.browser.contentDocument.getElementById(
+      window.SvalSidebar.browser.contentDocument.getElementById(
         "sval-history-search"
       ),
     "the History panel drawn"
   );
-  const pageLeft = SidebarController.browser.getBoundingClientRect().left;
+  const pageLeft = window.SvalSidebar.browser.getBoundingClientRect().left;
   // The search field's row: the field, then Group By's circle at its end.
   const search = field.parentElement.getBoundingClientRect();
   sameLength(
-    switcher.getBoundingClientRect().left,
+    name.getBoundingClientRect().left,
     pageLeft + search.left,
-    "the switcher lines up with the search field"
+    "the name lines up with the search field"
   );
   sameLength(
-    document.getElementById("sidebar-close").getBoundingClientRect().right,
+    close.getBoundingClientRect().right,
     pageLeft + search.right,
     "and the close button with the end of the search field's row"
   );
@@ -432,49 +427,61 @@ add_task(async function an_extension_sidebar_shows_the_switcher() {
   const { makeWidgetId } = ChromeUtils.importESModule(
     "resource://gre/modules/ExtensionCommon.sys.mjs"
   ).ExtensionCommon;
-  await SidebarController.show(`${makeWidgetId(extension.id)}-sidebar-action`);
-  Assert.stringContains(
-    getComputedStyle(document.getElementById("sidebar-icon")).listStyleImage,
-    "notes.svg",
-    "an extension's sidebar shows its own icon in the switcher"
+  const notes = `${makeWidgetId(extension.id)}-sidebar-action`;
+  const opened = BrowserTestUtils.waitForEvent(
+    document,
+    "popupshown",
+    false,
+    event => event.target.id === "sval-sidebar-menu"
   );
-  await SidebarController.show("viewHistorySidebar");
-
-  const menu = document.getElementById("sidebarMenu-popup");
-  const shown = BrowserTestUtils.waitForPopupEvent(menu, "shown");
-  menu.hidden = false;
-  menu.openPopup(switcher);
-  await within(shown, 10_000, "the switcher's menu opening");
-  const listed = [...menu.children].filter(item => !item.hidden);
+  await clickOn(name, "the sidebar's name");
+  const { target: menu } = await within(opened, 10_000, "its menu opening");
+  Assert.equal(name.getAttribute("aria-expanded"), "true", "it says so");
+  const items = [...menu.children].filter(item => !item.hidden);
   Assert.deepEqual(
-    listed.map(item => item.getAttribute("label") || item.id),
-    [document.getElementById("sidebar-switcher-history").label, "Notes"],
+    items.map(item => item.getAttribute("label")),
+    ["History", "Notes"],
     "it lists History and the extension's sidebar alone"
   );
-  Assert.ok(
-    document
-      .getElementById("sidebar-switcher-history")
-      .querySelector(".menu-icon")
-      .checkVisibility(),
-    "History's item shows its icon"
+  Assert.equal(
+    items[0].getAttribute("checked"),
+    "true",
+    "History's item is ticked"
   );
-  Assert.ok(
-    document.getElementById("sidebar-switcher-bookmarks").hidden,
-    "sidebar-switcher-bookmarks is not listed"
+  const switched = TestUtils.waitForCondition(
+    () => window.SvalSidebar.currentID === notes,
+    "the extension's sidebar showing"
   );
-  const hidden = BrowserTestUtils.waitForPopupEvent(menu, "hidden");
-  menu.hidePopup();
-  await within(hidden, 10_000, "the menu closing");
+  menu.activateItem(items[1]);
+  await switched;
+  await TestUtils.waitForCondition(
+    () => name.getAttribute("label") === "Notes",
+    "the name names it"
+  );
+  Assert.stringContains(
+    name.getAttribute("icon"),
+    "notes.svg",
+    "with its own icon"
+  );
 
+  // Markup's page has a head of its own, which leaves the mode.
+  const markup = window.SvalSidebar.show("viewMarkupSidebar");
+  Assert.ok(!header.checkVisibility(), "Markup shows no top row");
+  await within(markup, 10_000, "Markup showing");
+
+  await within(window.SvalSidebar.show(notes), 10_000, "Notes showing again");
+  await clickOn(close, "the close button");
+  Assert.ok(!window.SvalSidebar.isOpen, "the close button closes the sidebar");
+
+  await within(
+    window.SvalSidebar.show("viewHistorySidebar"),
+    10_000,
+    "History showing again"
+  );
   await extension.unload();
   await TestUtils.waitForCondition(
-    () => switcher.hidden,
-    "the last extension sidebar going hides it again"
+    () => !header.checkVisibility(),
+    "the last extension sidebar going hides the top row again"
   );
-  Assert.ok(!header.checkVisibility(), "and the header");
-  SidebarController.hide();
-  await TestUtils.waitForCondition(
-    () => !SidebarController.isOpen,
-    "the sidebar closes"
-  );
+  await within(window.SvalSidebar.hide(), 10_000, "the sidebar closing");
 });

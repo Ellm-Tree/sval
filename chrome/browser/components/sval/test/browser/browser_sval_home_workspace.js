@@ -201,8 +201,8 @@ add_task(async function the_room_beside_a_home_page_wears_its_colour() {
   await colour(engine, first, "purple");
   await untilLook(tab, first, "purple");
   const area = document.getElementById("tabbrowser-tabbox");
-  const sidebar = document.getElementById("sidebar-box");
-  SidebarController.show("viewHistorySidebar");
+  const sidebar = document.getElementById("sval-sidebar");
+  window.SvalSidebar.show("viewHistorySidebar");
   await TestUtils.waitForCondition(
     () =>
       sidebar.hasAttribute("sval-sliding") && area.hasAttribute("sval-field"),
@@ -222,9 +222,9 @@ add_task(async function the_room_beside_a_home_page_wears_its_colour() {
     () => !sidebar.hasAttribute("sval-sliding"),
     "History in place"
   );
-  SidebarController.hide();
+  window.SvalSidebar.hide();
   await TestUtils.waitForCondition(
-    () => !SidebarController.isOpen && !sidebar.hasAttribute("sval-sliding"),
+    () => !window.SvalSidebar.isOpen && !sidebar.hasAttribute("sval-sliding"),
     "History closing"
   );
 });

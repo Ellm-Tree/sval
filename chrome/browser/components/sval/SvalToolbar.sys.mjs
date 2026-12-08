@@ -61,6 +61,7 @@ import {
 import { SvalScope } from "moz-src:///browser/components/sval/SvalScope.sys.mjs";
 import { FLIP_ID } from "moz-src:///browser/components/sval/SvalSearchFlip.sys.mjs";
 import { SvalLog } from "moz-src:///browser/components/sval/SvalLog.sys.mjs";
+import { HISTORY_SIDEBAR } from "moz-src:///browser/components/sval/SvalSidebar.sys.mjs";
 import {
   MODE_NAMES,
   describeKey,
@@ -610,10 +611,9 @@ function buildReader(doc) {
 }
 
 /**
- * The history button: shows and hides Firefox's History sidebar, which
- * holds the search, the full history and the way to clear it. It is the
- * sidebar's own toggle (`SidebarController.toggle`), the one its shortcut
- * runs.
+ * The history button: shows and hides the History sidebar, which holds the
+ * search, the full history and the way to clear it. It is the sidebar's own
+ * toggle (`SvalSidebar.toggle`), the one its shortcut runs.
  *
  * @param {Document} doc
  * @returns {Element}
@@ -623,9 +623,8 @@ function buildHistory(doc) {
     id: HISTORY_BUTTON_ID,
     label: "History",
     command: () =>
-      doc.defaultView.SidebarController.toggle("viewHistorySidebar").catch(
-        err =>
-          SvalLog.error(`could not show history: ${SvalLog.errorName(err)}`)
+      doc.defaultView.SvalSidebar.toggle(HISTORY_SIDEBAR).catch(err =>
+        SvalLog.error(`could not show history: ${SvalLog.errorName(err)}`)
       ),
   });
   keepKeyDescribed(node, "key_gotoHistory", "History");
@@ -880,8 +879,8 @@ function toggleJavascript(win) {
  * Keeps a toggle's `aria-pressed` on the state it shows: the panel
  * toggle's on while the panel shows, the history button's while the
  * History sidebar does. Each reads the attributes the panel's slide and
- * `SidebarController` keep, so it follows every way the panel or the
- * sidebar opens and closes.
+ * `SvalSidebar` keep, so it follows every way the panel or the sidebar
+ * opens and closes.
  *
  * @param {SvalScope} lifetime The window's.
  * @param {Element|null} toggle
@@ -1558,14 +1557,13 @@ class Toolbar {
       ["hidden", "sval-collapsed"],
       panel => !panel.hidden && !panel.hasAttribute("sval-collapsed")
     );
-    // The View menu's item, which `SidebarController.selectMenuItem` checks
-    // while the History sidebar shows.
+    // The sidebar's box, which names the sidebar showing.
     mirrorPressed(
       this.lifetime,
       doc.getElementById(HISTORY_BUTTON_ID),
-      doc.getElementById("menu_historySidebar"),
-      ["checked"],
-      item => item.getAttribute("checked") === "true"
+      doc.getElementById("sval-sidebar"),
+      ["sval-showing"],
+      sidebar => sidebar.getAttribute("sval-showing") === HISTORY_SIDEBAR
     );
     const update = () => describeJavascript(this.win);
     const listener = {

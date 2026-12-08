@@ -238,6 +238,17 @@ button:focus-visible {
   fill: currentColor;
 }
 
+/* A pill that opens a menu ends on a caret, after its label. */
+.caret {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  margin-inline-start: 6px;
+  vertical-align: middle;
+  background: currentColor;
+  mask: var(--sval-icon-expand) center / contain no-repeat;
+}
+
 /* `busy`: a spinner where the icon would be. */
 .spinner {
   display: inline-block;

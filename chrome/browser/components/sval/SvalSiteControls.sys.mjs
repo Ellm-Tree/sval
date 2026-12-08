@@ -3179,8 +3179,7 @@ class SiteControls {
           "aria-label": `${label}: ${value}`,
         },
       },
-      value,
-      glyph(doc, "sc-chevron-down", "sval-site-chevron")
+      value
     );
     menu.addEventListener("click", () =>
       this.pickPermission(media, id, choices, state, menu)

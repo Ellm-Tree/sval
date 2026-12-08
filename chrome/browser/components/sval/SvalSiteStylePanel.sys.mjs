@@ -922,8 +922,7 @@ class StylePanel {
           "aria-label": `${name.textContent}: ${text}`,
         },
       },
-      text,
-      lazy.glyph(doc, "sc-chevron-down", "sval-site-chevron")
+      text
     );
     value.addEventListener("click", () =>
       this.pickFont(scope, values, current, value)

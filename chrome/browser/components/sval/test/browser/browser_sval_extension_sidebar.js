@@ -175,8 +175,8 @@ async function sidebarShowing(sidebarId) {
     TestUtils.waitForCondition(
       () =>
         sidebarId
-          ? SidebarController.currentID === sidebarId
-          : !SidebarController.isOpen,
+          ? window.SvalSidebar.currentID === sidebarId
+          : !window.SvalSidebar.isOpen,
       sidebarId ? "the extension's sidebar showing" : "the sidebar closing"
     ),
     10_000,
@@ -185,16 +185,16 @@ async function sidebarShowing(sidebarId) {
 }
 
 add_task(async function a_sidebar_stays_shut_at_install() {
-  Assert.ok(!SidebarController.isOpen, "no sidebar shows to start with");
-  const show = sinon.spy(SidebarController, "show");
+  Assert.ok(!window.SvalSidebar.isOpen, "no sidebar shows to start with");
+  const show = sinon.spy(window.SvalSidebar, "show");
   atTaskEnd(() => show.restore());
   const { sidebarId } = await installExtension("install", { sidebar: true });
   Assert.ok(
-    SidebarController.sidebars.has(sidebarId),
+    window.SvalSidebar.sidebars.has(sidebarId),
     "the extension's sidebar is there to open"
   );
   Assert.ok(show.notCalled, "installing the extension opens no sidebar");
-  Assert.ok(!SidebarController.isOpen, "and no sidebar shows");
+  Assert.ok(!window.SvalSidebar.isOpen, "and no sidebar shows");
 });
 
 add_task(async function no_sidebar_no_item() {
@@ -210,7 +210,7 @@ add_task(async function the_buttons_menu_shows_and_closes_the_sidebar() {
   const { extension, widgetId, sidebarId } = await installExtension("button", {
     sidebar: true,
   });
-  atTaskEnd(() => SidebarController.hide());
+  atTaskEnd(() => window.SvalSidebar.hide());
   let item = await openButtonMenu(widgetId);
   Assert.ok(!item.hidden, "the button's menu offers View in Sidebar");
   Assert.ok(
@@ -231,7 +231,7 @@ add_task(async function the_rows_menu_shows_and_closes_the_sidebar() {
   const { extension, id, sidebarId } = await installExtension("row", {
     sidebar: true,
   });
-  atTaskEnd(() => SidebarController.hide());
+  atTaskEnd(() => window.SvalSidebar.hide());
   let item = await openRowMenu(id);
   Assert.ok(!item.hidden, "the row's menu offers View in Sidebar");
   Assert.ok(

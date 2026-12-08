@@ -2,7 +2,7 @@
  * Copyright 2026 Ellm Tree, Inc. */
 
 /**
- * The Workspace panel and Firefox's sidebar sliding in and out beside the
+ * The Workspace panel and the sidebar sliding in and out beside the
  * page (`sval-header.css`, panel slide).
  *
  * Every frame of a slide is a transform, which the compositor runs without
@@ -90,13 +90,12 @@ export function slides(el) {
 }
 
 /**
- * Slides the panel or the sidebar in or out beside the page, as Firefox's
- * own sidebar does (`SidebarController._animateSidebarContainer`). The box
- * is lifted out of the layout for the slide and put back once it is shown.
+ * Slides the panel or the sidebar in or out beside the page. The box is
+ * lifted out of the layout for the slide and put back once it is shown.
  * Its width is measured as it goes, because a person may have resized it. A
  * slide started mid-slide reverses it from where box and page stand.
  *
- * @param {Element} el `#sval-panel-container` or `#sidebar-box`.
+ * @param {Element} el `#sval-panel-container` or `#sval-sidebar`.
  * @param {boolean} shown Whether it ends shown.
  * @param {Function} [onHidden] Called once it has slid out.
  */
@@ -439,7 +438,7 @@ function lift(el) {
  * (`--sval-push-<id>`, `sval-header.css`), so the panel and the sidebar can
  * slide at once.
  *
- * @param {Element} el `#sval-panel-container` or `#sidebar-box`.
+ * @param {Element} el `#sval-panel-container` or `#sval-sidebar`.
  * @param {number} by CSS pixels; 0 is where the layout puts it.
  * @param {boolean} [now] Whether it gets there without moving, as the layout
  *   changes under it.
@@ -494,7 +493,7 @@ function edge(el, by, now = false) {
   }
   // The edge's own rules stay on while it moves back to where the layout
   // puts it, and go once no box has it anywhere else.
-  const elsewhere = ["sval-panel-container", "sidebar-box"].some(id =>
+  const elsewhere = ["sval-panel-container", "sval-sidebar"].some(id =>
     box.style.getPropertyValue(`--sval-edge-${id}`)
   );
   if (now && !elsewhere) {
@@ -530,7 +529,7 @@ function instantly(now, targets, change) {
  * where a page is drawn from, while `el` is lifted out of the layout; or
  * lets it take the tab box's width (`sval-header.css`, panel slide).
  *
- * @param {Element} el `#sval-panel-container` or `#sidebar-box`.
+ * @param {Element} el `#sval-panel-container` or `#sval-sidebar`.
  * @param {boolean} held
  * @param {number} [width] CSS pixels; the width the tab box has by default.
  */
@@ -559,7 +558,7 @@ function pin(el, held, width) {
  * the page has painted there at its new size; a page widened mid-slide has a
  * cover that moves with it instead.
  *
- * @param {Element} el `#sval-panel-container` or `#sidebar-box`.
+ * @param {Element} el `#sval-panel-container` or `#sval-sidebar`.
  * @param {?("grow"|"shrink"|"rest"|"cover")} how Null once the slide is
  *   over.
  */
@@ -1005,7 +1004,7 @@ function shifted(el) {
  * This box's share of the page's offset as the page is drawn now: the whole
  * offset less the other box's share, which `push` holds.
  *
- * @param {Element} el `#sval-panel-container` or `#sidebar-box`.
+ * @param {Element} el `#sval-panel-container` or `#sval-sidebar`.
  * @returns {number} CSS pixels.
  */
 function pushed(el) {
@@ -1016,7 +1015,7 @@ function pushed(el) {
     return 0;
   }
   const other =
-    el.id === "sidebar-box" ? "sval-panel-container" : "sidebar-box";
+    el.id === "sval-sidebar" ? "sval-panel-container" : "sval-sidebar";
   return (
     shifted(panels) -
     (parseFloat(box.style.getPropertyValue(`--sval-push-${other}`)) || 0)

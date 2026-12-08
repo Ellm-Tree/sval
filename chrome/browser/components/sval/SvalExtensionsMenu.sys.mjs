@@ -427,7 +427,7 @@ function applyShowIn(popup, id) {
 
 /**
  * The sidebar of an extension in `win`: the one ext-sidebarAction.js
- * registers (`SidebarController.registerExtension`) for each window the
+ * registers (`SvalSidebar.registerExtension`) for each window the
  * extension can reach.
  *
  * @param {Window} win A browser window.
@@ -439,7 +439,7 @@ function sidebarOf(win, id) {
   if (!id) {
     return null;
   }
-  for (const [commandID, sidebar] of win.SidebarController.sidebars) {
+  for (const [commandID, sidebar] of win.SvalSidebar.extensionSidebars) {
     if (sidebar.extensionId === id) {
       return commandID;
     }
@@ -506,13 +506,13 @@ export const SvalExtensionsMenu = {
       type: "checkbox",
       autocheck: false,
       hidden: !sidebar,
-      checked: !!sidebar && win.SidebarController.currentID === sidebar,
+      checked: !!sidebar && win.SvalSidebar.currentID === sidebar,
     };
   },
 
   /**
    * Shows the sidebar of an extension in `win`, or closes it while it is
-   * the one showing (`SidebarController.toggle`).
+   * the one showing (`SvalSidebar.toggle`).
    *
    * @param {Window} win A browser window.
    * @param {string} id The extension's id.
@@ -520,7 +520,7 @@ export const SvalExtensionsMenu = {
   toggleSidebar(win, id) {
     const sidebar = sidebarOf(win, id);
     if (sidebar) {
-      win.SidebarController.toggle(sidebar);
+      win.SvalSidebar.toggle(sidebar);
     }
   },
 

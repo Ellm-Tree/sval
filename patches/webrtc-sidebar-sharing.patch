@@ -1,0 +1,26 @@
+Sval: No error when an extension's sidebar shares the camera or microphone
+
+WebRTCParent tells SidebarController._permissions about a sidebar
+page's sharing, but only a sidebar flagged for permissions creates
+_permissions, and Sval has none. Each time an extension's sidebar page
+started or stopped using the camera or microphone, the call threw a
+TypeError.
+
+diff --git a/browser/actors/WebRTCParent.sys.mjs b/browser/actors/WebRTCParent.sys.mjs
+index e1036e8e1c..4cdefde8e7 100644
+--- a/browser/actors/WebRTCParent.sys.mjs
++++ b/browser/actors/WebRTCParent.sys.mjs
+@@ -168,11 +168,10 @@ export class WebRTCParent extends JSWindowActorParent {
+       });
+     }
+ 
++    // Sval: no sidebar of Sval's shows a page's permissions, so a sidebar
++    // page's sharing is kept on its browser alone.
+     if (isSidebarBrowser(browser)) {
+       browser._sharingState = { webRTC: state };
+-      browser.browsingContext.topChromeWindow.SidebarController?._permissions.updateFromBrowserState(
+-        browser._sharingState
+-      );
+     }
+   }
+ 

@@ -101,19 +101,19 @@ async function linkTo(markup, text = "rates fell sharply") {
 async function sidebarPage() {
   await BrowserTestUtils.waitForCondition(
     () =>
-      SidebarController.isOpen &&
-      SidebarController.currentID === "viewMarkupSidebar" &&
-      SidebarController.browser.contentDocument?.readyState === "complete",
+      window.SvalSidebar.isOpen &&
+      window.SvalSidebar.currentID === "viewMarkupSidebar" &&
+      window.SvalSidebar.browser.contentDocument?.readyState === "complete",
     "the Markup sidebar shows"
   );
-  const box = document.getElementById("sidebar-box");
+  const box = document.getElementById("sval-sidebar");
   // A click lands where the sidebar stands once it has slid in.
   await BrowserTestUtils.waitForCondition(
     () =>
       !box.hasAttribute("sval-sliding") && !box.hasAttribute("sval-collapsed"),
     "the sidebar finished sliding in"
   );
-  return SidebarController.browser.contentDocument;
+  return window.SvalSidebar.browser.contentDocument;
 }
 
 /**
@@ -130,7 +130,7 @@ async function leave(browser) {
   );
   SvalMarkupUI.exit(browser);
   await BrowserTestUtils.waitForCondition(
-    () => !SidebarController.isOpen,
+    () => !window.SvalSidebar.isOpen,
     "the Markup sidebar goes with the mode"
   );
 }

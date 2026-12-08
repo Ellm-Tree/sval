@@ -92,13 +92,13 @@ async function showArchivedTabs(id, { all = false } = {}) {
   let panel;
   await TestUtils.waitForCondition(() => {
     panel =
-      SidebarController.browser.contentDocument?.querySelector(
+      window.SvalSidebar.browser.contentDocument?.querySelector(
         "sval-history-panel"
       );
     return (
       panel?.hasUpdated &&
       panel.list === "archived" &&
-      !document.getElementById("sidebar-box").hasAttribute("sval-overlay")
+      !document.getElementById("sval-sidebar").hasAttribute("sval-overlay")
     );
   }, "Archived Tabs shows, slid in");
   if (all) {

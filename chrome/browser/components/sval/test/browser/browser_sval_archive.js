@@ -340,11 +340,7 @@ add_task(async function another_devices_archived_tab_is_listed_and_restores() {
     "and no tab comes back into Workspace 2"
   );
 
-  SidebarController.hide();
-  await TestUtils.waitForCondition(
-    () => !SidebarController.isOpen,
-    "the sidebar closes"
-  );
+  await within(window.SvalSidebar.hide(), 10_000, "the sidebar closes");
 });
 
 add_task(async function a_click_restores_an_archived_tab_into_a_peek() {
@@ -533,11 +529,7 @@ add_task(async function another_devices_entry_at_a_file_offers_no_restore() {
     ),
     "and no tab is made at its address"
   );
-  SidebarController.hide();
-  await TestUtils.waitForCondition(
-    () => !SidebarController.isOpen,
-    "the sidebar closes"
-  );
+  await within(window.SvalSidebar.hide(), 10_000, "the sidebar closes");
 });
 
 add_task(async function a_private_window_offers_no_archive_and_adds_none() {

@@ -8,10 +8,10 @@
 /**
  * Each edge that resizes something takes a press anywhere across the line a
  * person sees: from just inside the page, across the gap the page's frame
- * leaves, to just inside the box it resizes. The workspace panel, Firefox's
+ * leaves, to just inside the box it resizes. The workspace panel, the
  * sidebar and a split's divider each stand at a page's edge. The panel's
- * edge and the sidebar's splitter stop at their box, whose scrollbar runs
- * along that edge, and the panel's scrollbar takes a drag there.
+ * edge and the sidebar's stop at their box, whose scrollbar runs along that
+ * edge, and the panel's scrollbar takes a drag there.
  */
 
 /** How far either side of the gap a press still lands on the edge. */
@@ -143,21 +143,20 @@ add_task(async function the_panels_overlay_scrollbar_is_the_trees() {
   await SpecialPowers.popPrefEnv();
 });
 
-add_task(async function the_sidebars_splitter_reaches_the_page() {
-  await SidebarController.show("viewHistorySidebar");
-  registerCleanupFunction(() => SidebarController.hide());
-  const box = document.getElementById("sidebar-box");
+add_task(async function the_sidebars_edge_reaches_the_page() {
+  await within(
+    window.SvalSidebar.show("viewHistorySidebar"),
+    10_000,
+    "History showing"
+  );
+  const box = document.getElementById("sval-sidebar");
   await TestUtils.waitForCondition(
     () => !box.hasAttribute("sval-overlay"),
     "the sidebar has slid in"
   );
-  const splitter = document.getElementById("sidebar-splitter");
-  assertStopsAtBox(splitter, box, "the sidebar's splitter");
-  SidebarController.hide();
-  await TestUtils.waitForCondition(
-    () => !SidebarController.isOpen,
-    "the sidebar closes"
-  );
+  const handle = box.querySelector(":scope > .sval-sidebar-resizer");
+  withEdgeChecks(() => assertStopsAtBox(handle, box, "the sidebar's edge"));
+  await within(window.SvalSidebar.hide(), 10_000, "the sidebar closes");
 });
 
 add_task(async function a_splits_divider_reaches_both_pages() {

@@ -1061,6 +1061,8 @@ run-if = ["os == 'mac'"]
 
 ["browser_sval_shortcut_hints.js"]
 
+["browser_sval_sidebar.js"]
+
 ["browser_sval_site_controls.js"]
 
 ["browser_sval_site_controls_elements.js"]

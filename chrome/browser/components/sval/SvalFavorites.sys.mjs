@@ -8,7 +8,7 @@
  * The engine's favorites document is the only store
  * (`SvalFavoritesStore`, favorites-native spec §3.1). What Sval replaces is
  * Firefox's bookmark UI around Places: the address bar's star and its edit
- * panel, the bookmarks menus, sidebar and shortcuts. Each is either pointed
+ * panel, the bookmarks menus and shortcuts. Each is either pointed
  * at a favorite here or taken away, so "favorite" is the only name a person
  * meets, and nothing reads Places' empty bookmark roots.
  *
@@ -17,6 +17,7 @@
  */
 
 import { SvalLog } from "moz-src:///browser/components/sval/SvalLog.sys.mjs";
+import { HISTORY_SIDEBAR } from "moz-src:///browser/components/sval/SvalSidebar.sys.mjs";
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
@@ -55,19 +56,14 @@ export const BOOKMARKLETS_PREF = "browser.sval.favorites.bookmarklets";
  * only that. The page's "Bookmark Page"
  * item is the header's button and its shortcut, and "Bookmark Link…" has
  * Sval's own item beside it. This Frame's "Bookmark This Frame" has none.
- * The sidebar's bookmarks entries open Firefox's bookmark tree beside the
- * panel's.
  *
  * Firefox shows some of these again as their menu opens (`nsContextMenu`'s
- * `showItem`) or makes them late (`SidebarController`), so they are hidden
- * again on every `popupshowing`.
+ * `showItem`), so they are hidden again on every `popupshowing`.
  */
 const HIDDEN_ITEMS = [
   "context-bookmarkpage",
   "context-bookmarklink",
   "context-bookmarkframe",
-  "menu_bookmarksSidebar",
-  "sidebar-switcher-bookmarks",
   // Sending a page to another device needs a Firefox Account, which Sval does
   // not have (favorites-native spec §15.4).
   "context-sendpagetodevice",
@@ -75,27 +71,12 @@ const HIDDEN_ITEMS = [
 ];
 
 /**
- * Items of Firefox's Places context menu, as the History sidebar draws it,
- * that make or manage a bookmark through Firefox's own dialogs or the
- * Library. The page menu's "Add Link to Favorites" and the header's button
- * are Sval's ways to make a favorite.
- */
-const HIDDEN_PLACES_ITEMS = [
-  "placesContext_createBookmark",
-  "placesContext_new:bookmark",
-  "placesContext_new:folder",
-  "placesContext_new:separator",
-  "placesContext_showAllBookmarks",
-];
-
-/**
  * Shortcuts that open Firefox's bookmark UI and nothing of Sval's: the
- * bookmarks sidebar and the dialog that bookmarks every tab. A workspace is
- * already the saved set of its tabs (import spec §2). The Library's bookmarks
- * shortcut stays, because {@link SvalFavorites._replaceLibrary} sends it to
- * the Favorites menu.
+ * dialog that bookmarks every tab. A workspace is already the saved set of
+ * its tabs (import spec §2). The Library's bookmarks shortcut stays, because
+ * {@link SvalFavorites._replaceLibrary} sends it to the Favorites menu.
  */
-const DISABLED_KEYS = ["viewBookmarksSidebarKb", "bookmarkAllTabsKb"];
+const DISABLED_KEYS = ["bookmarkAllTabsKb"];
 const DISABLED_COMMANDS = ["Browser:BookmarkAllTabs"];
 
 /**
@@ -530,7 +511,6 @@ export const SvalFavorites = {
       });
     }
     this._replaceLibrary(win);
-    win.addEventListener("SidebarShown", () => this._hidePlacesItems(win));
   },
 
   /**
@@ -545,7 +525,7 @@ export const SvalFavorites = {
   _replaceLibrary(win) {
     win.PlacesCommandHook.showPlacesOrganizer = item => {
       if (item === "History") {
-        win.SidebarController.show("viewHistorySidebar");
+        win.SvalSidebar.show(HISTORY_SIDEBAR);
         return;
       }
       // A window without the panel (a popup) has no Favorites to show.
@@ -553,28 +533,6 @@ export const SvalFavorites = {
         win.SvalPanel.openFavorites();
       }
     };
-  },
-
-  /**
-   * Hides {@link HIDDEN_PLACES_ITEMS} in the sidebar's own document, which
-   * carries its own copy of the Places context menu.
-   *
-   * @param {Window} win A browser window.
-   */
-  _hidePlacesItems(win) {
-    const doc = win.SidebarController.browser?.contentDocument;
-    const menu = doc?.getElementById("placesContext");
-    if (!menu || menu._svalHidden) {
-      return;
-    }
-    menu._svalHidden = true;
-    // `ignore-item` keeps `PlacesController.buildContextMenu` from showing
-    // them again, and leaves them out when it decides which separators show.
-    for (const id of HIDDEN_PLACES_ITEMS) {
-      const item = doc.getElementById(id);
-      item?.setAttribute("ignore-item", "true");
-      item?.setAttribute("hidden", "true");
-    }
   },
 
   /**

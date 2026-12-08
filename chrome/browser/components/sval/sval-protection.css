@@ -276,10 +276,6 @@
   --sval-glyph: var(--sval-icon-site-camera);
 }
 
-.sval-prot-glyph[data-icon="sc-chevron-down"] {
-  --sval-glyph: var(--sval-icon-site-expand);
-}
-
 .sval-prot-glyph[data-icon="ep-scissors"] {
   --sval-glyph: var(--sval-icon-snip);
 }
@@ -1559,7 +1555,7 @@ button.sval-prot-row {
   font-weight: 700;
 }
 
-/* A menu's value: a pill holding the answer and the chevron after it. */
+/* A menu's value: a pill holding the answer and `sval-button`'s caret. */
 .sval-site-value {
   --sval-button-height: 28px;
   --sval-button-display: inline-flex;
@@ -1568,12 +1564,6 @@ button.sval-prot-row {
   --sval-button-padding-inline-end: 6px;
   --sval-button-font-size: 13px;
   flex: none;
-}
-
-.sval-site-chevron {
-  width: 14px;
-  height: 14px;
-  mask-size: 14px;
 }
 
 .sval-site-clear {

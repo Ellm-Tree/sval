@@ -1205,14 +1205,14 @@ add_task(async function nothing_opens_the_library() {
   // The Library opens synchronously from `openDialog`, so by the time the
   // sidebar these lead to is there, it would be too.
   await TestUtils.waitForCondition(
-    () => SidebarController.currentID === "viewHistorySidebar",
+    () => window.SvalSidebar.currentID === "viewHistorySidebar",
     "history opens in the sidebar"
   );
   Assert.ok(
     !Services.wm.getMostRecentWindow("Places:Organizer"),
     "no Library window"
   );
-  SidebarController.hide();
+  await within(window.SvalSidebar.hide(), 10_000, "History closing");
   await closeMenus();
 });
 

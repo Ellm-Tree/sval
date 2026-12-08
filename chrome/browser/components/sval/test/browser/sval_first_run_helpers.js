@@ -342,7 +342,6 @@ function keepFirstRunPrefs() {
     "browser.sval.agents.pageTools.enabled",
     "browser.sval.passwordManager",
     "browser.shell.checkDefaultBrowser",
-    "sidebar.position_start",
     "sidebar.revamp"
   );
 }

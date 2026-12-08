@@ -133,10 +133,9 @@ async function checkTogglesShowTheirState(win, where) {
       "the header's colours settle"
     );
   const hideHistory = async () => {
-    win.SidebarController.hide();
+    win.SvalSidebar.hide();
     await TestUtils.waitForCondition(
-      async () =>
-        !win.SidebarController.isOpen && !(await heardPressed(history)),
+      async () => !win.SvalSidebar.isOpen && !(await heardPressed(history)),
       "the history button is heard as off"
     );
   };
@@ -146,7 +145,7 @@ async function checkTogglesShowTheirState(win, where) {
     await inTheme(win, dark);
     try {
       Assert.ok(await heardPressed(panel), "the panel toggle is pressed");
-      await win.SidebarController.show("viewHistorySidebar");
+      await win.SvalSidebar.show("viewHistorySidebar");
       await TestUtils.waitForCondition(
         () => heardPressed(history),
         "the history button is heard as pressed"
@@ -183,7 +182,7 @@ async function checkTogglesShowTheirState(win, where) {
         );
       }
     } finally {
-      if (win.SidebarController.isOpen) {
+      if (win.SvalSidebar.isOpen) {
         await hideHistory();
       }
       if (!(await heardPressed(panel))) {

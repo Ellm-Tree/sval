@@ -109,7 +109,6 @@ add_task(async function settings_offer_no_firefox_tab_settings() {
       );
       for (const id of [
         "tabsInteraction",
-        "browserLayoutRadioGroup",
         "warnCloseMultiple",
         "linkTargeting",
         "openAppLinksNextToActiveTab",

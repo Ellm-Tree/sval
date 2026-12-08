@@ -54,21 +54,19 @@
   container: sval-panel / inline-size;
 }
 
-/* A page's element in full screen fills the window alone, as Firefox's
-   sidebar leaves it (`fullscreen-and-pointerlock.css`). */
+/* A page's element in full screen fills the window alone, as the sidebar
+   leaves it (`sval-sidebar.css`). */
 :root[inDOMFullscreen] #sval-panel-container {
   visibility: collapse;
 }
 
-/* The panel's side. Firefox's sidebar writes an inline `order` on each of
-   `#browser`'s children, reversed while the sidebar stands at the end
-   (`SidebarController.setPosition`), which would carry the panel across the
-   window; the panel keeps its side over it. */
+/* The panel's side: before the page, or after it. The sidebar takes the
+   other (`sval-sidebar.css`). */
 #browser > #sval-panel-container {
-  order: -1 !important;
+  order: -1;
 
   &[sval-placement="right"] {
-    order: 1000 !important;
+    order: 1;
   }
 }
 
@@ -2262,7 +2260,7 @@
     /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
     background: var(--sval-tint-accent-fill, var(--sval-tint-fill));
 
-    & :is(body, #browser, #tabbrowser-tabbox, #tabbrowser-tabpanels, #navigator-toolbox, #sval-panel-container, #sidebar-box) {
+    & :is(body, #browser, #tabbrowser-tabbox, #tabbrowser-tabpanels, #navigator-toolbox, #sval-panel-container, #sval-sidebar) {
       background: transparent;
     }
 

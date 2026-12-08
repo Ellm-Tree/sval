@@ -457,70 +457,6 @@ index dd3ddca33e..d5b429c4f1 100644
    /* Certificates tab
     * security.default_personal_cert
     *   - a string:
-diff --git a/browser/components/sidebar/browser-sidebar.js b/browser/components/sidebar/browser-sidebar.js
-index 35a0dbfd13..6581b7da3d 100644
---- a/browser/components/sidebar/browser-sidebar.js
-+++ b/browser/components/sidebar/browser-sidebar.js
-@@ -16,7 +16,6 @@ const toolsNameMap = {
-   viewHistorySidebar: "history",
-   viewBookmarksSidebar: "bookmarks",
-   viewOpenTabsSidebar: "opentabs",
--  viewCPMSidebar: "passwords",
- };
- const EXPAND_ON_HOVER_DEBOUNCE_TIMEOUT_MS = 1000;
- const LAUNCHER_SPLITTER_WIDTH = 4;
-@@ -158,23 +157,6 @@ var SidebarController = {
-       ],
-     ]);
- 
--    this.registerPrefSidebar(
--      "browser.contextual-password-manager.enabled",
--      "viewCPMSidebar",
--      {
--        name: "passwords",
--        elementId: "sidebar-switcher-megalist",
--        url: "chrome://global/content/megalist/megalist.html",
--        menuId: "menu_megalistSidebar",
--        menuL10nId: "menu-view-contextual-password-manager",
--        revampL10nId: "sidebar-menu-contextual-password-manager-label",
--        iconUrl: "chrome://browser/skin/login.svg",
--        gleanEvent: Glean.contextualManager.sidebarToggle,
--        gleanClickEvent: Glean.sidebar.passwordsIconClick,
--        recordSidebarVersion: true,
--      }
--    );
--
-     if (this.sidebarRevampEnabled) {
-       this.registerPrefSidebar(
-         "sidebar.openTabsPanel.enabled",
-@@ -852,14 +834,7 @@ var SidebarController = {
-     if (!this.sidebarRevampEnabled) {
-       this._state.launcherVisible = false;
-       document.getElementById("sidebar-header").hidden = false;
--
--      // Ensure CPM isn't shown.
--      const cpmMenuItem = document.querySelector("#sidebar-switcher-megalist");
-       this.lastOpenedId = this.DEFAULT_SIDEBAR_ID;
--      // The menu item can get removed or may not be created yet
--      if (cpmMenuItem) {
--        cpmMenuItem.hidden = true;
--      }
-     }
-     if (!this._sidebars.get(this.lastOpenedId)) {
-       this.lastOpenedId = this.DEFAULT_SIDEBAR_ID;
-@@ -1094,12 +1069,7 @@ var SidebarController = {
-     }
- 
-     if (!this.sidebarRevampEnabled) {
--      const cpmMenuItem = document.querySelector("#sidebar-switcher-megalist");
-       this.lastOpenedId = this.DEFAULT_SIDEBAR_ID;
--      // The menu item can get removed or may not be created yet
--      if (cpmMenuItem) {
--        cpmMenuItem.hidden = true;
--      }
-     }
- 
-     return this.show(commandID, triggerNode);
 diff --git a/browser/components/sidebar/sidebar-customize.mjs b/browser/components/sidebar/sidebar-customize.mjs
 index d5ea5a27bc..be4585791a 100644
 --- a/browser/components/sidebar/sidebar-customize.mjs
@@ -702,21 +638,6 @@ index 3c264eb420..c2666acbb1 100644
  sidebar-menu-more-tools-label =
    .label = More tools
  
-diff --git a/browser/themes/shared/sidebar.css b/browser/themes/shared/sidebar.css
-index b29c6164d8..b8c7adfb7c 100644
---- a/browser/themes/shared/sidebar.css
-+++ b/browser/themes/shared/sidebar.css
-@@ -25,10 +25,6 @@
-   &[sidebarcommand="viewGenaiChatSidebar"] {
-     min-width: 400px;
-   }
--
--  &[sidebarcommand="viewCPMSidebar"] {
--    min-width: 260px;
--  }
- }
- 
- #sidebar-container,
 diff --git a/browser/themes/shared/toolbarbutton-icons.css b/browser/themes/shared/toolbarbutton-icons.css
 index da6025d91f..2b3182eb0e 100644
 --- a/browser/themes/shared/toolbarbutton-icons.css

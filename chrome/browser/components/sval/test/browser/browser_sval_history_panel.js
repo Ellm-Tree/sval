@@ -73,12 +73,12 @@ add_task(async function the_history_button_toggles_the_sidebar() {
   button.doCommand();
   await TestUtils.waitForCondition(
     () =>
-      SidebarController.isOpen && SidebarController.currentID === SIDEBAR_ID,
+      window.SvalSidebar.isOpen && window.SvalSidebar.currentID === SIDEBAR_ID,
     "the History panel opens"
   );
   await TestUtils.waitForCondition(
     () =>
-      SidebarController.browser.contentDocument?.documentURI ===
+      window.SvalSidebar.browser.contentDocument?.documentURI ===
       "chrome://browser/content/sval/history-panel.html",
     "on Sval's own page"
   );
@@ -88,7 +88,7 @@ add_task(async function the_history_button_toggles_the_sidebar() {
   );
   button.doCommand();
   await TestUtils.waitForCondition(
-    () => !SidebarController.isOpen,
+    () => !window.SvalSidebar.isOpen,
     "and closes again"
   );
   await TestUtils.waitForCondition(
@@ -107,7 +107,7 @@ add_task(async function a_slide_to_where_the_box_is_ends_at_once() {
     "moz-src:///browser/components/sval/SvalSlide.sys.mjs"
   );
   await showHistory();
-  const box = document.getElementById("sidebar-box");
+  const box = document.getElementById("sval-sidebar");
   const out = Promise.withResolvers();
   slide(box, false, out.resolve);
   await within(out.promise, 10_000, "the sidebar slides out");
@@ -124,39 +124,34 @@ add_task(async function a_slide_to_where_the_box_is_ends_at_once() {
 });
 
 add_task(async function the_sidebar_slides_in_and_out_as_the_panel_does() {
-  const box = document.getElementById("sidebar-box");
-  const shown = SidebarController.show(SIDEBAR_ID);
+  const box = document.getElementById("sval-sidebar");
+  const shown = window.SvalSidebar.show(SIDEBAR_ID);
   await TestUtils.waitForCondition(
     () => box.hasAttribute("sval-overlay"),
     "the sidebar starts out over the page"
   );
   await shown;
   await showHistory();
-  SidebarController.hide();
+  const hidden = window.SvalSidebar.hide();
+  Assert.ok(!window.SvalSidebar.isOpen, "a hide closes it at once");
   await TestUtils.waitForCondition(
     () => box.hasAttribute("sval-collapsed"),
-    "a hide slides it out"
+    "and slides it out"
   );
-  Assert.ok(SidebarController.isOpen, "first, before it closes");
-  await TestUtils.waitForCondition(
-    () => !SidebarController.isOpen,
-    "and closes once out"
-  );
+  Assert.ok(!box.hidden, "first, before it goes");
+  await within(hidden, 10_000, "the sidebar going once out");
+  Assert.ok(box.hidden, "it goes once out");
   Assert.ok(
     !box.hasAttribute("sval-overlay") && !box.hasAttribute("sval-collapsed"),
     "leaving nothing for the next showing"
   );
 });
 
-add_task(async function the_sidebar_shows_no_header() {
+add_task(async function the_sidebar_shows_no_top_row() {
   await showHistory();
   Assert.ok(
-    document.getElementById("sidebar-switcher-target").hidden,
-    "the switcher button is hidden"
-  );
-  Assert.ok(
-    !document.getElementById("sidebar-header").checkVisibility(),
-    "and the header with it, its title and close button included"
+    !document.getElementById("sval-sidebar-header").checkVisibility(),
+    "with no extension sidebar, History's sidebar has no top row"
   );
   await hideHistory();
 });
@@ -165,7 +160,7 @@ add_task(async function the_sidebar_opens_opposite_the_panel() {
   const settings = SvalPanel.settings;
   const original = settings.placement;
   const content = document.getElementById("tabbrowser-tabbox");
-  const box = document.getElementById("sidebar-box");
+  const box = document.getElementById("sval-sidebar");
   const panel = document.getElementById("sval-panel-container");
   await showHistory();
   for (const side of ["left", "right"]) {
@@ -206,7 +201,7 @@ add_task(async function the_sidebar_starts_as_low_as_the_page() {
   const page = gBrowser.selectedBrowser
     .closest(".browserSidebarContainer")
     .getBoundingClientRect();
-  const sidebar = SidebarController.browser.getBoundingClientRect();
+  const sidebar = window.SvalSidebar.browser.getBoundingClientRect();
   Assert.greater(page.top, 0, "the page stands below the window's top");
   sameLength(sidebar.top, page.top, "the sidebar's top meets the page's");
   await hideHistory();
@@ -555,7 +550,7 @@ add_task(async function a_narrow_sidebar_keeps_every_part_inside() {
   await threeVisits();
   const panel = await showHistory();
   atTaskEnd(() => hideHistory());
-  const box = document.getElementById("sidebar-box");
+  const box = document.getElementById("sval-sidebar");
   const width = box.style.width;
   atTaskEnd(() => {
     box.style.width = width;

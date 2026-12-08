@@ -6,13 +6,17 @@
  * the mode, entering and leaving it from every entry point, and the Markup
  * sidebar that shows while the selected tab is in it.
  *
- * The sidebar is Firefox's, as History's is (`markup-sidebar.patch`), so
- * it opens on the side opposite the Workspace panel and slides as History
- * does. Its page, `markup-sidebar.html`, lists the page's markup. Closing
- * the sidebar leaves the mode.
+ * The sidebar is the window's one sidebar (`SvalSidebar`), as History's is,
+ * so it opens on the side opposite the Workspace panel and slides as
+ * History does. Its page, `markup-sidebar.html`, lists the page's markup.
+ * Closing the sidebar leaves the mode.
  */
 
 import { SvalLog } from "moz-src:///browser/components/sval/SvalLog.sys.mjs";
+import {
+  MARKUP_SIDEBAR,
+  SIDEBAR_CHANGED,
+} from "moz-src:///browser/components/sval/SvalSidebar.sys.mjs";
 import { MARKUP_KEY } from "moz-src:///browser/components/sval/SvalKeys.sys.mjs";
 import {
   ESCAPE_TOPIC,
@@ -40,13 +44,12 @@ export const ACTOR = "SvalMarkup";
 /** The feature's name, as its button, menus and sidebar say it. */
 export const MARKUP_NAME = "Markup";
 
-/** The sidebar's id in `SidebarController.sidebars`. */
-export const SIDEBAR_ID = "viewMarkupSidebar";
+/** The sidebar's id in `SvalSidebar.sidebars`. */
+export const SIDEBAR_ID = MARKUP_SIDEBAR;
 
 /** Notified with the browser as subject when its tab enters or leaves the mode. */
 export const MODE_TOPIC = "sval-markup-mode";
 
-const SWITCHER_ITEM_ID = "sidebar-switcher-markup";
 const CONTEXT_ITEM_ID = "sval-context-markup";
 
 /** Browsers to enter the mode on once their page has loaded. */
@@ -60,7 +63,8 @@ export const OPEN_PREF = "browser.sval.markup.open";
 /**
  * Windows whose Markup sidebar shows. The sidebar is the mode: while it
  * shows, the window's selected tab is in the mode, however the sidebar
- * came to show, a window restoring the one it last showed included.
+ * came to show, a window restoring the one it last showed included
+ * (`SIDEBAR_CHANGED`).
  */
 const showing = new WeakSet();
 
@@ -113,21 +117,24 @@ export const SvalMarkupUI = {
   },
 
   /**
-   * Readies a window: the item that names the sidebar in Firefox's sidebar
-   * switcher, and keeping the sidebar to the selected tab's mode.
+   * Readies a window: the mode following the sidebar, and the sidebar
+   * following the selected tab's mode.
    *
    * @param {Window} win
    */
   initWindow(win) {
     const doc = win.document;
-    const menu = doc.getElementById("sidebarMenu-popup");
-    if (menu && !doc.getElementById(SWITCHER_ITEM_ID)) {
-      const item = doc.createXULElement("menuitem");
-      item.id = SWITCHER_ITEM_ID;
-      item.setAttribute("label", MARKUP_NAME);
-      item.hidden = true;
-      menu.append(item);
-    }
+    // The window may have restored the sidebar before this ran.
+    const followSidebar = () => {
+      const shows = win.SvalSidebar?.currentID === SIDEBAR_ID;
+      if (shows && !showing.has(win)) {
+        this.sidebarShown(win);
+      } else if (!shows && showing.has(win)) {
+        this.sidebarGone(win);
+      }
+    };
+    win.addEventListener(SIDEBAR_CHANGED, followSidebar);
+    followSidebar();
     addContextItem(win);
     const tab = buildTab(win);
     const draw = () => drawTab(win, tab);
@@ -176,7 +183,7 @@ export const SvalMarkupUI = {
     }
     // The tab stands in the page's corner, which moves while the sidebar
     // slides (`SvalSlide`), so it drops out of sight until the slide ends.
-    const sidebar = doc.getElementById("sidebar-box");
+    const sidebar = doc.getElementById("sval-sidebar");
     if (sidebar) {
       watching.observe(sidebar, { attributeFilter: ["sval-sliding"] });
     }
@@ -299,7 +306,7 @@ export const SvalMarkupUI = {
     }
     lazy.SvalElementPicker.stop(browser);
     tools.set(win, "text");
-    win.SidebarController?.show(SIDEBAR_ID).catch(err =>
+    win.SvalSidebar?.show(SIDEBAR_ID).catch(err =>
       SvalLog.warn(
         `markup: the sidebar did not show: ${SvalLog.errorName(err)}`
       )
@@ -315,7 +322,7 @@ export const SvalMarkupUI = {
     if (!this.isOn(browser)) {
       return;
     }
-    browser.documentGlobal.SidebarController?.hide();
+    browser.documentGlobal.SvalSidebar?.hide();
   },
 
   /**
@@ -333,21 +340,18 @@ export const SvalMarkupUI = {
   },
 
   /**
-   * The Markup sidebar's page loaded: the sidebar shows, so the selected tab
-   * is in the mode.
+   * The Markup sidebar shows, so the selected tab is in the mode.
    *
    * @param {Window} win
    */
-  sidebarLoaded(win) {
+  sidebarShown(win) {
     showing.add(win);
     this.selected(win);
   },
 
   /**
    * The Markup sidebar is going: the person closed it, or another sidebar
-   * took its place. Its page loading again while the sidebar stays Markup's
-   * (`SidebarController._show` sets the page's address each time it shows)
-   * is neither, and the page that loads says so again.
+   * took its place.
    *
    * @param {Window} win
    */
@@ -368,7 +372,7 @@ export const SvalMarkupUI = {
   selected(win) {
     const browser = lazy.SvalTabs.selectedBrowser(win);
     if (showing.has(win) && browser && !this.offered(browser)) {
-      win.SidebarController?.hide();
+      win.SvalSidebar?.hide();
       return;
     }
     const now = this.isOn(browser) ? browser : null;
@@ -570,7 +574,7 @@ function drawTab(win, tab) {
   const covered =
     status?.hasAttribute("mirror") && !status.hasAttribute("inactive");
   const sliding = win.document
-    .getElementById("sidebar-box")
+    .getElementById("sval-sidebar")
     ?.hasAttribute("sval-sliding");
   tab.toggleAttribute("inactive", n === 0 || !!covered || !!sliding);
 }

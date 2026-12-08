@@ -83,7 +83,7 @@ add_task(async function the_panel_toggle_slides_the_panel_out_and_in() {
 
 add_task(async function a_see_through_window_slides_as_a_plain_one_does() {
   const root = document.documentElement;
-  const boxes = ["sval-panel-container", "sidebar-box", "tabbrowser-tabbox"];
+  const boxes = ["sval-panel-container", "sval-sidebar", "tabbrowser-tabbox"];
   const transitions = () =>
     boxes.map(id => {
       const style = getComputedStyle(document.getElementById(id));

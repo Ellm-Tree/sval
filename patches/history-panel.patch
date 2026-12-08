@@ -3,9 +3,8 @@ Sval: the History sidebar shows Sval's own History panel
 Sval draws History with its own page, history-panel.html, in place of
 Firefox's historySidebar.xhtml and its Places tree, whose rows cannot hold
 a Workspace's chip, draw no rounded focus ring and open a folder only on a
-double click. SidebarController keeps hosting it, so the switcher and the
-extensions' sidebars work as before. Firefox's page goes with its jar
-entries, its theme actor match and the test of its search.
+double click. Firefox's page goes with its jar entries, its theme actor
+match and the test of its search.
 
 diff --git a/browser/components/DesktopActorRegistry.sys.mjs b/browser/components/DesktopActorRegistry.sys.mjs
 index 40e9f99c23..a1dced1f1f 100644
@@ -45,19 +44,3 @@ index 2cfa309a1b..15fa3293d7 100644
  ["browser_library_bookmark_clear_visits.js"]
  
  ["browser_library_bookmark_move.js"]
-diff --git a/browser/components/sidebar/browser-sidebar.js b/browser/components/sidebar/browser-sidebar.js
-index ccdc5f7d07..050f54d918 100644
---- a/browser/components/sidebar/browser-sidebar.js
-+++ b/browser/components/sidebar/browser-sidebar.js
-@@ -115,9 +115,8 @@ var SidebarController = {
-         this.makeSidebar({
-           name: "history",
-           elementId: "sidebar-switcher-history",
--          url: this.sidebarRevampEnabled
--            ? "chrome://browser/content/sidebar/sidebar-history.html"
--            : "chrome://browser/content/places/historySidebar.xhtml",
-+          // Sval: Sval's own History panel (SvalHistorySidebar).
-+          url: "chrome://browser/content/sval/history-panel.html",
-           menuId: "menu_historySidebar",
-           triggerButtonId: "appMenuViewHistorySidebar",
-           keyId: "key_gotoHistory",

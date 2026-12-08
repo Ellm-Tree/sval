@@ -1430,6 +1430,21 @@ Each entry gives:
   menu out. Firefox always has every one of these menus, so it meets no
   failure of its own. Not submitted.
 
+### WebRTC throws for an extension sidebar's camera or microphone
+
+- **Patch**: `patches/webrtc-sidebar-sharing.patch`
+- **Mozilla bug**: none filed.
+- **Defect**: `WebRTCParent.updateIndicators` calls
+  `SidebarController?._permissions.updateFromBrowserState` for any page
+  `isSidebarBrowser` finds in the sidebar. `SidebarController._show`
+  creates `_permissions` only for a sidebar flagged `permissions`, so an
+  extension's sidebar page that shares the camera or microphone throws a
+  TypeError on each change, after the window's sharing state is updated.
+- **Evidence**: read from the code. Sval has no sidebar flagged
+  `permissions`, so its patch removes the call.
+- **Upstream**: `_permissions?.updateFromBrowserState`, with a test that
+  shares the camera from an extension's sidebar. Not submitted.
+
 ## Worked around in Sval's code, Mozilla's code unchanged
 
 ### A page asking to stay is discarded when it answers late

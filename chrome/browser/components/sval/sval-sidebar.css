@@ -1,0 +1,99 @@
+/* SPDX-License-Identifier: AGPL-3.0-only WITH AdditionRef-sval-app-store
+ * Copyright 2026 Ellm Tree, Inc. */
+
+/*
+ * The sidebar (`SvalSidebar.sys.mjs`): its box beside the page, its top
+ * row, its page and its edge. Its slide and the page's frame beside it are
+ * the panel's, in `sval-header.css`.
+ */
+
+/* The sidebar opens as wide as the panel, which fits History's two
+ * Workspace views side by side, and wears the chrome's colour beside the
+ * page's frame, so the page's edge is the one line between them. Its
+ * content stands clear of the window's margin on its outer side. */
+#sval-sidebar {
+  width: var(--size-sidebar);
+  /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
+  min-width: 14em;
+  max-width: 75vw;
+  position: relative;
+  color: var(--sidebar-text-color);
+  background-color: var(--sidebar-background-color);
+  /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
+  padding-block-end: var(--sval-window-margin);
+  /* On the panel's other side: after the page, or before it while the
+     panel stands after it (`sval-panel.css`). */
+  order: 1;
+  /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
+  padding-inline: 0 var(--sval-window-margin);
+
+  &[sval-placement="left"] {
+    order: -1;
+    /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
+    padding-inline: var(--sval-window-margin) 0;
+  }
+}
+
+/* A page's element in full screen fills the window alone. */
+:root[inDOMFullscreen] #sval-sidebar {
+  visibility: collapse;
+}
+
+/* The top row lines its pill and its close button up with History's search
+ * field and View button, at the inset History's page gives it
+ * (`SvalHistorySidebar.alignHeader`). */
+#sval-sidebar-header {
+  gap: var(--space-small);
+  padding-block: var(--space-small);
+  padding-inline: var(--sval-sidebar-inset, var(--space-small));
+}
+
+/* The pill gives up its label's end before the close button its room. */
+#sval-sidebar-name {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+#sval-sidebar-close {
+  margin-inline-start: auto;
+}
+
+#sval-sidebar-stack,
+#sval-sidebar-browser {
+  flex: 1;
+}
+
+/* A dialog a sidebar page opens (`TabDialogBox`) has the sidebar's width
+ * alone, so it keeps no margin at its sides. */
+#sval-sidebar-stack > .dialogStack > .dialogTemplate > .dialogBox {
+  margin-inline: 0;
+}
+
+/* The edge a drag resizes the sidebar by (`SvalEdge`), on the side that faces
+ * the page, as the panel's is (`sval-panel.css`): from the sidebar's edge,
+ * across the gap the page's frame leaves, to a little inside the page, and
+ * above the window's margin, which resizes the window. */
+.sval-sidebar-resizer {
+  position: absolute;
+  /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
+  inset-block: 0 var(--sval-window-margin);
+  inset-inline: calc(-1 * var(--sval-frame-gap) - var(--space-xsmall)) 100%;
+  cursor: ew-resize;
+  /* Over `#tabbrowser-tabbox`, which browser.css lifts to 2. */
+  z-index: 3;
+
+  #sval-sidebar[sval-placement="left"] > & {
+    inset-inline: 100% calc(-1 * var(--sval-frame-gap) - var(--space-xsmall));
+  }
+
+  &:focus-visible {
+    outline: var(--focus-outline-width) solid var(--focus-outline-color);
+    outline-offset: calc(-1 * var(--focus-outline-width));
+  }
+}
+
+/* A drag keeps the resize cursor and selects nothing on its way. */
+#sval-sidebar[sval-resizing] {
+  cursor: ew-resize;
+  user-select: none;
+}

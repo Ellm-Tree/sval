@@ -7,7 +7,7 @@
  * keeps nothing of its own, and leaves the mode when it goes.
  */
 
-const { SvalMarkupUI, MODE_TOPIC, SIDEBAR_ID, SHOWN_PREF, OPEN_PREF } =
+const { SvalMarkupUI, MODE_TOPIC, SHOWN_PREF, OPEN_PREF } =
   ChromeUtils.importESModule(
     "moz-src:///browser/components/sval/SvalMarkupUI.sys.mjs"
   );
@@ -384,18 +384,9 @@ window.addEventListener(
     Services.prefs.removeObserver(SHOWN_PREF, drawVisibility);
     Services.prefs.removeObserver(OPEN_PREF, drawVisibility);
     SvalTabs.removeTabListener(win, "TabSelect", draw);
-    // Another sidebar took this one's place. A page loading again in the
-    // sidebar still Markup's is followed by its own load.
-    if (win.SidebarController?.currentID !== SIDEBAR_ID) {
-      SvalMarkupUI.sidebarGone(win);
-    }
   },
   { once: true }
 );
-// The sidebar is closing.
-window.addEventListener("SidebarWillHide", () => SvalMarkupUI.sidebarGone(win));
-// The sidebar shows, so its window's selected tab is in the mode.
 document.querySelector(".share").setAttribute("icon", iconURL("markup-share"));
 document.querySelector(".save").setAttribute("icon", iconURL("markup-save"));
-SvalMarkupUI.sidebarLoaded(win);
 draw();

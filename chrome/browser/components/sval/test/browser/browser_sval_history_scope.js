@@ -198,7 +198,7 @@ add_task(async function a_narrow_row_keeps_its_title_over_the_chips_name() {
     () => chipOf(panel, THERE) === "Research Projects",
     "the page wears its Workspace's chip"
   );
-  const box = document.getElementById("sidebar-box");
+  const box = document.getElementById("sval-sidebar");
   const width = box.style.width;
   atTaskEnd(() => {
     box.style.width = width;

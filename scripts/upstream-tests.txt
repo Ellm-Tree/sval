@@ -67,9 +67,19 @@ browser/components/extensions/test/browser/browser_ext_browserAction_popup_prelo
 browser/components/extensions/test/browser/browser_ext_browserAction_popup_resize.js  # covers sval-toolbar-markup, extension-button-default-area, extensions-button-always-shows
 browser/components/extensions/test/browser/browser_ext_browserAction_simple.js  # covers sval-toolbar-markup, extension-button-default-area, extensions-button-always-shows
 browser/components/extensions/test/browser/browser_ext_browserAction_telemetry.js  # covers sval-toolbar-markup, extension-button-default-area, extensions-button-always-shows
+browser/components/extensions/test/browser/browser_ext_commands_execute_sidebar_action.js  # covers own-sidebar
 browser/components/extensions/test/browser/browser_ext_find.js  # covers extension-blocked-sites-js
 browser/components/extensions/test/browser/browser_ext_menus.js  # covers ext-menus-test-awaits-bookmark-menu
+browser/components/extensions/test/browser/browser_ext_menus_viewType.js  # covers own-sidebar
 browser/components/extensions/test/browser/browser_ext_sessions_window_tab_value.js  # covers extension-tab-values-kept
+browser/components/extensions/test/browser/browser_ext_sidebarAction_browser_style.js  # covers own-sidebar
+browser/components/extensions/test/browser/browser_ext_sidebarAction_click.js  # covers own-sidebar
+browser/components/extensions/test/browser/browser_ext_sidebarAction_context.js  # covers own-sidebar
+browser/components/extensions/test/browser/browser_ext_sidebarAction_contextMenu.js  # covers own-sidebar
+browser/components/extensions/test/browser/browser_ext_sidebarAction_httpAuth.js  # covers own-sidebar
+browser/components/extensions/test/browser/browser_ext_sidebarAction_runtime.js  # covers own-sidebar
+browser/components/extensions/test/browser/browser_ext_sidebarAction_tabs.js  # covers own-sidebar
+browser/components/extensions/test/browser/browser_ext_sidebar_requestPermission.js  # covers own-sidebar
 browser/components/extensions/test/browser/browser_ext_tabs_autoDiscardable.js  # covers sessionstore-keeps-undiscardable
 browser/components/extensions/test/browser/browser_ext_tabs_capture_blur.js  # covers extension-blocked-sites-js
 browser/components/extensions/test/browser/browser_ext_tabs_onUpdated.js  # covers ext-tabs-test-windows-without-leftovers, mochitest-files-start-without-leftovers

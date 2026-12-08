@@ -31,22 +31,6 @@ add_task(function removed_synced_tabs_files_do_not_ship() {
   }
 });
 
-add_task(async function the_sidebar_has_no_synced_tabs_panel() {
-  await SidebarController.promiseInitialized;
-  Assert.ok(
-    SidebarController.sidebars.has("viewHistorySidebar"),
-    "the sidebar registers its history panel"
-  );
-  Assert.ok(
-    !SidebarController.sidebars.has("viewTabsSidebar"),
-    "the sidebar registers no synced tabs panel"
-  );
-  Assert.ok(
-    !document.getElementById("sidebar-switcher-tabs"),
-    "the sidebar's switcher has no synced tabs item"
-  );
-});
-
 add_task(function webrtc_events_reach_their_listeners() {
   const { webrtcUI } = ChromeUtils.importESModule(
     "resource:///modules/webrtcUI.sys.mjs"

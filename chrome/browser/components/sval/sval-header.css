@@ -1775,40 +1775,16 @@ button.sval-notice-row {
   }
 }
 
-/* ------------------------------------------------------------ sidebar header */
-
-/*
- * The sidebar's header holds its title, its close button and the switcher
- * `SvalHistorySidebar` hides while no extension has a sidebar. Without the
- * switcher, History is the one sidebar, and the header's history button
- * already names and closes it, so the header gives its row to the list.
- */
-#sidebar-header:has(> #sidebar-switcher-target[hidden]) {
-  display: none;
-}
-
-/* The switcher and the close button line up with the History page's search
- * field and View button, at the inset `SvalHistorySidebar` reads from it. */
-#sidebar-header {
-  padding-inline: var(--sval-sidebar-inset, 8px);
-}
-
-/* History's item in the switcher's menu carries the icon the switcher shows
- * for it (`sidebar.css`), as each extension's item carries its own. */
-#sidebar-switcher-history {
-  --menuitem-icon: url(chrome://browser/skin/history.svg);
-}
-
 /* ---------------------------------------------------------------- panel slide */
 
 /*
- * `slide` (`SvalSlide.sys.mjs`) slides the panel, and Firefox's sidebar on
- * its other side, beside the page rather than resizing the page each frame:
+ * `slide` (`SvalSlide.sys.mjs`) slides the panel, and the sidebar on its
+ * other side, beside the page rather than resizing the page each frame:
  * [sval-overlay] lifts the box out of the layout so the page changes width
  * once, and box and page move by transforms, which the compositor runs
  * without layout. Both share one motion so they read as one kind of thing.
  */
-:is(#sval-panel-container, #sidebar-box)[sval-overlay] {
+:is(#sval-panel-container, #sval-sidebar)[sval-overlay] {
   position: absolute;
   inset-block: 0;
   inset-inline-start: 0;
@@ -1822,7 +1798,7 @@ button.sval-notice-row {
   z-index: 3;
 }
 
-:is(#sval-panel-container[sval-placement="right"], #sidebar-box[sidebar-positionend])[sval-overlay] {
+:is(#sval-panel-container, #sval-sidebar)[sval-placement="right"][sval-overlay] {
   inset-inline: auto 0;
   border-inline-end: none;
   border-inline-start: var(--sval-slide-gutter, 0) solid var(--toolbar-background-color);
@@ -1830,25 +1806,25 @@ button.sval-notice-row {
 
 /* A box slides out as far as the page's edge beside it moves (`lift`,
    `SvalSlide`), or its whole width before it has been lifted. */
-:is(#sval-panel-container, #sidebar-box) {
+:is(#sval-panel-container, #sval-sidebar) {
   --sval-slide-out: calc(-1 * var(--sval-slide-reach, 100%));
   transition:
     transform var(--sval-slide-dur) var(--sval-slide-ease),
     opacity var(--sval-slide-dur) var(--sval-slide-ease);
 
   &:-moz-locale-dir(rtl),
-  &:is([sval-placement="right"], [sidebar-positionend]) {
+  &[sval-placement="right"] {
     --sval-slide-out: var(--sval-slide-reach, 100%);
   }
 
-  &:is([sval-placement="right"], [sidebar-positionend]):-moz-locale-dir(rtl) {
+  &[sval-placement="right"]:-moz-locale-dir(rtl) {
     --sval-slide-out: calc(-1 * var(--sval-slide-reach, 100%));
   }
 }
 
 /* The box fades as it slides. What stands behind it is the chrome, in the
  * box's own colour, so the fade reads as its contents fading. */
-:is(#sval-panel-container, #sidebar-box)[sval-collapsed] {
+:is(#sval-panel-container, #sval-sidebar)[sval-collapsed] {
   transform: translateX(var(--sval-slide-out));
   opacity: 0;
   visibility: hidden;
@@ -2008,7 +1984,7 @@ button.sval-notice-row {
  * back with the page.
  */
 #tabbrowser-tabbox[sval-edge] {
-  --sval-edge: calc(var(--sval-edge-sval-panel-container, 0px) + var(--sval-edge-sidebar-box, 0px));
+  --sval-edge: calc(var(--sval-edge-sval-panel-container, 0px) + var(--sval-edge-sval-sidebar, 0px));
   translate: calc(-1 * var(--sval-edge));
   transition: translate var(--sval-slide-dur) var(--sval-slide-ease);
 
@@ -2217,7 +2193,7 @@ button.sval-notice-row {
  * layout puts it, so its clip below stands still while what it holds moves,
  * and the compositor runs the whole slide. */
 #tabbrowser-tabbox {
-  --sval-push: calc(var(--sval-push-sval-panel-container, 0px) + var(--sval-push-sidebar-box, 0px));
+  --sval-push: calc(var(--sval-push-sval-panel-container, 0px) + var(--sval-push-sval-sidebar, 0px));
 
   > :not(#sval-viewport-fill) {
     translate: var(--sval-push);
@@ -2234,50 +2210,8 @@ button.sval-notice-row {
 
 /* A pushed page passes under a box on its other side, which stays over it as
  * the sliding box does. */
-#browser:has(> [sval-overlay]) > :is(#sval-panel-container, #sidebar-box, #sidebar-splitter):not([sval-overlay]) {
+#browser:has(> [sval-overlay]) > :is(#sval-panel-container, #sval-sidebar):not([sval-overlay]) {
   z-index: 3;
-}
-
-/* The sidebar's splitter takes no room while the sidebar is lifted, so the
- * page changes width once, as it does for the panel. */
-#browser:has(> #sidebar-box[sval-overlay]) > #sidebar-splitter {
-  display: none;
-}
-
-/* The sidebar opens as wide as the panel, which fits the History sidebar's
- * two workspace views side by side. Its content stands clear of the
- * window's margin. */
-#sidebar-box {
-  width: var(--size-sidebar);
-  padding-inline-start: var(--sval-window-margin);
-  padding-block-end: var(--sval-window-margin);
-
-  &[sidebar-positionend] {
-    padding-inline: 0 var(--sval-window-margin);
-  }
-}
-
-/* The sidebar wears the chrome's colour beside the page's frame, as the
- * workspace panel does, so the page's edge is the one line between them.
- * Without `sidebar.revamp` Firefox draws a 1px border on the splitter's side
- * that faces the page (`.sidebar-splitter`, `sidebar.css`). */
-#browser > #sidebar-splitter {
-  border-inline-width: 0;
-
-  /* A press takes the splitter from the sidebar's edge, across the page's
-     gap (page frame, below), to a little inside the page. It stops at the
-     sidebar's edge because the sidebar page's scrollbar runs along it
-     there. It overlaps the page by its margin and keeps `--splitter-width`
-     of room (`sidebar.css`), so the layout stays as Firefox has it. A
-     splitter draws no pseudo-element (`nsSplitterFrame` is a leaf frame). */
-  width: calc(var(--splitter-width) + var(--sval-frame-gap) + 4px);
-  /* The window's margin below resizes the window (window edges, below). */
-  margin-block-end: var(--sval-window-margin);
-  margin-inline: 0 calc(-1 * var(--sval-frame-gap) - 4px);
-
-  #sidebar-box[sidebar-positionend] + & {
-    margin-inline: calc(-1 * var(--sval-frame-gap) - 4px) 0;
-  }
 }
 
 /* ---------------------------------------------------------------- page frame */
@@ -2310,7 +2244,7 @@ button.sval-notice-row {
 
   #browser:is(
       :has(> #sval-panel-container:not([hidden], [sval-overlay], [sval-placement="right"])),
-      :has(> #sidebar-box:not([hidden], [sval-overlay], [sidebar-positionend]))
+      :has(> #sval-sidebar:not([hidden], [sval-overlay], [sval-placement="right"]))
     )
     & {
     --sval-frame-start: var(--sval-frame-gap);
@@ -2318,7 +2252,7 @@ button.sval-notice-row {
 
   #browser:is(
       :has(> #sval-panel-container[sval-placement="right"]:not([hidden], [sval-overlay])),
-      :has(> #sidebar-box[sidebar-positionend]:not([hidden], [sval-overlay]))
+      :has(> #sval-sidebar[sval-placement="right"]:not([hidden], [sval-overlay]))
     )
     & {
     --sval-frame-end: var(--sval-frame-gap);
@@ -2326,7 +2260,7 @@ button.sval-notice-row {
 
   #browser:is(
       :has(> #sval-panel-container[sval-placement="right"][sval-overlay]:not([hidden])),
-      :has(> #sidebar-box[sidebar-positionend][sval-overlay]:not([hidden]))
+      :has(> #sval-sidebar[sval-placement="right"][sval-overlay]:not([hidden]))
     )
     > #tabbrowser-tabbox[sval-pinned]
     > & {
@@ -2335,7 +2269,7 @@ button.sval-notice-row {
 
   #browser:is(
       :has(> #sval-panel-container[sval-overlay]:not([hidden], [sval-placement="right"])),
-      :has(> #sidebar-box[sval-overlay]:not([hidden], [sidebar-positionend]))
+      :has(> #sval-sidebar[sval-overlay]:not([hidden], [sval-placement="right"]))
     )
     > #tabbrowser-tabbox[sval-pinned]
     > & {
@@ -3445,8 +3379,8 @@ screenshots-buttons {
     --sval-status-drop: 0px;
   }
 
-  :is(#sval-panel-container, #sidebar-box),
-  :is(#sval-panel-container, #sidebar-box)[sval-collapsed],
+  :is(#sval-panel-container, #sval-sidebar),
+  :is(#sval-panel-container, #sval-sidebar)[sval-collapsed],
   #sval-panel-container[sval-collapsed][sval-reveal],
   #sval-panel-container[sval-collapsed][sval-reveal="shown"],
   #tabbrowser-tabbox > *,

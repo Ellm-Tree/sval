@@ -222,15 +222,15 @@ add_task(async function history_from_a_peek_opens_in_the_ordinary_window() {
   await within(
     TestUtils.waitForCondition(
       () =>
-        SidebarController.currentID === "viewHistorySidebar" &&
-        SidebarController.isOpen &&
+        window.SvalSidebar.currentID === "viewHistorySidebar" &&
+        window.SvalSidebar.isOpen &&
         Services.focus.activeWindow === window,
       "History open in the ordinary window, in front"
     ),
     10_000,
     "History opening"
   );
-  SidebarController.hide();
+  await within(window.SvalSidebar.hide(), 10_000, "History closing");
   Assert.equal(SvalPeek.windows().length, 1, "and no other Peek opens");
 });
 

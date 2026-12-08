@@ -133,7 +133,7 @@ add_task(async function the_menu_lists_its_items_in_order() {
     MENU_IDS.forget,
   ]);
   Assert.ok(
-    !SidebarController.browser.contentDocument.getElementById("placesContext"),
+    !window.SvalSidebar.browser.contentDocument.getElementById("placesContext"),
     "Firefox's Places menu is not in the page"
   );
   await closePopup(menu);

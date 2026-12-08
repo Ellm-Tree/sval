@@ -129,7 +129,7 @@ add_setup(async () => {
 async function leave(browser) {
   SvalMarkupUI.exit(browser);
   await BrowserTestUtils.waitForCondition(
-    () => !SidebarController.isOpen,
+    () => !window.SvalSidebar.isOpen,
     "the Markup sidebar goes with the mode"
   );
 }
@@ -138,14 +138,14 @@ async function leave(browser) {
 async function sidebarPage() {
   await BrowserTestUtils.waitForCondition(
     () =>
-      SidebarController.isOpen &&
-      SidebarController.currentID === "viewMarkupSidebar" &&
-      SidebarController.browser.contentDocument?.documentURI ===
+      window.SvalSidebar.isOpen &&
+      window.SvalSidebar.currentID === "viewMarkupSidebar" &&
+      window.SvalSidebar.browser.contentDocument?.documentURI ===
         "chrome://browser/content/sval/markup-sidebar.html" &&
-      SidebarController.browser.contentDocument.readyState === "complete",
+      window.SvalSidebar.browser.contentDocument.readyState === "complete",
     "the Markup sidebar shows"
   );
-  return SidebarController.browser.contentDocument;
+  return window.SvalSidebar.browser.contentDocument;
 }
 
 add_task(async function a_note_left_empty_stays_a_highlight() {
@@ -214,7 +214,7 @@ add_task(async function a_note_left_empty_stays_a_highlight() {
   );
   await BrowserTestUtils.waitForCondition(
     () =>
-      SidebarController.browser.contentDocument.querySelectorAll("li[data-id]")
+      window.SvalSidebar.browser.contentDocument.querySelectorAll("li[data-id]")
         .length === 1,
     "the sidebar lists it"
   );
@@ -225,7 +225,7 @@ add_task(async function a_note_left_empty_stays_a_highlight() {
     () => BrowserTestUtils.isVisible(done),
     "the sidebar's Done shows"
   );
-  const sidebarBox = document.getElementById("sidebar-box");
+  const sidebarBox = document.getElementById("sval-sidebar");
   await BrowserTestUtils.waitForCondition(
     () =>
       !sidebarBox.hasAttribute("sval-sliding") &&
@@ -239,7 +239,7 @@ add_task(async function a_note_left_empty_stays_a_highlight() {
     "Done leaves the mode"
   );
   await BrowserTestUtils.waitForCondition(
-    () => !SidebarController.isOpen,
+    () => !window.SvalSidebar.isOpen,
     "the sidebar goes with the mode"
   );
   await removeAll();
@@ -278,7 +278,7 @@ add_task(async function a_note_the_page_lost_still_opens() {
     () => row()?.querySelector('.away[data-away="lost"]'),
     "the note's row stays with the comments, marked as not found"
   );
-  const sidebarBox = document.getElementById("sidebar-box");
+  const sidebarBox = document.getElementById("sval-sidebar");
   await BrowserTestUtils.waitForCondition(
     () =>
       !sidebarBox.hasAttribute("sval-sliding") &&
@@ -490,7 +490,7 @@ add_task(async function a_note_takes_typing_the_page_never_sees() {
     "Esc on the page leaves the mode"
   );
   await BrowserTestUtils.waitForCondition(
-    () => !SidebarController.isOpen,
+    () => !window.SvalSidebar.isOpen,
     "the sidebar goes with the mode"
   );
   await removeAll();
@@ -658,7 +658,7 @@ add_task(async function a_card_saves_with_save_and_replies_with_send() {
   const eye = document.querySelector("#sval-markup-tab .shown");
   SvalMarkupUI.enter(browser);
   const sidebar = await sidebarPage();
-  const sidebarBox = document.getElementById("sidebar-box");
+  const sidebarBox = document.getElementById("sval-sidebar");
   await BrowserTestUtils.waitForCondition(
     () =>
       !sidebarBox.hasAttribute("sval-sliding") &&
@@ -800,10 +800,10 @@ add_task(async function the_mode_outlasts_its_sidebar_s_page_loading_again() {
   );
   SvalMarkupUI.enter(browser);
   await sidebarPage();
-  const first = SidebarController.browser.contentDocument;
-  SidebarController.browser.reload();
+  const first = window.SvalSidebar.browser.contentDocument;
+  window.SvalSidebar.browser.reload();
   await BrowserTestUtils.waitForCondition(
-    () => SidebarController.browser.contentDocument !== first,
+    () => window.SvalSidebar.browser.contentDocument !== first,
     "the sidebar's page loads again"
   );
   await sidebarPage();
@@ -850,7 +850,7 @@ add_task(async function the_sidebar_showing_is_the_mode() {
     "the page says hello"
   );
   // As a window does on opening, showing the sidebar it last showed.
-  await SidebarController.show("viewMarkupSidebar");
+  await window.SvalSidebar.show("viewMarkupSidebar");
   await sidebarPage();
   await BrowserTestUtils.waitForCondition(
     () => SvalMarkupUI.isOn(browser),
@@ -867,7 +867,7 @@ add_task(async function the_sidebar_showing_is_the_mode() {
     "its tools work"
   );
   is((await pageSaw(browser)).pointers, before.pointers, "the page saw none");
-  SidebarController.hide();
+  window.SvalSidebar.hide();
   await BrowserTestUtils.waitForCondition(
     () => !SvalMarkupUI.isOn(browser),
     "the sidebar closing takes the tab out of the mode"
@@ -900,7 +900,7 @@ add_task(async function the_sidebar_s_switches_show_and_open_notes() {
   );
   SvalMarkupUI.enter(browser);
   const sidebar = await sidebarPage();
-  const box = document.getElementById("sidebar-box");
+  const box = document.getElementById("sval-sidebar");
   await BrowserTestUtils.waitForCondition(
     () =>
       !box.hasAttribute("sval-sliding") && !box.hasAttribute("sval-collapsed"),
@@ -1022,7 +1022,7 @@ add_task(async function a_done_to_do_leaves_the_page_unless_asked_for() {
     () => !done.hidden && sidebar.querySelector("[data-section=todo]").hidden,
     "the sidebar lists it under Completed To-dos"
   );
-  const sidebarBox = document.getElementById("sidebar-box");
+  const sidebarBox = document.getElementById("sval-sidebar");
   await BrowserTestUtils.waitForCondition(
     () =>
       !sidebarBox.hasAttribute("sval-sliding") &&
