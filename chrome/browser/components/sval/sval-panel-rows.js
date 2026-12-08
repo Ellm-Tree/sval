@@ -312,6 +312,9 @@
         transparent: this.undo.transparentIds(),
         pendingName: id => this._observer?.pendingName(id),
         preview: this._groupPreview,
+        drawnOver: new Map(
+          [...this.extensionGroupColors()].map(([id, { color }]) => [id, color])
+        ),
       });
     },
 

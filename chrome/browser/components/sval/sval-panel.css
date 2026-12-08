@@ -1344,6 +1344,9 @@
     :root[data-sval-tint] & {
       /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
       background-color: var(--sval-tint-selected);
+      /* An extension's selected tab ink, or one solved on its selected
+         colour (`SvalColor.extensionLook`); else the panel's. */
+      color: var(--sval-tint-selected-ink, currentColor);
 
       &:hover {
         /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */

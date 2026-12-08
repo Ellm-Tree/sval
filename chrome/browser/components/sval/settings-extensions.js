@@ -3,13 +3,18 @@
 
 /**
  * Settings' Extensions category: the installed extensions,
- * each with its on/off switch, and an extension's page at
+ * each with its on/off switch, the installed theme add-ons, and an
+ * extension's page at
  * `about:preferences#extensions-extension?id=<id>`, which holds what
  * about:addons' detail view shows: the extension's own settings page, its
  * shortcuts, its updates and what it is. `&card=<key>` scrolls the page to
  * one card. Every way into about:addons lands here
  * (`SvalAddonsNav.openInSettings`). The Keyboard shortcuts category lists
  * extensions' shortcuts and leads to each extension's card for them.
+ *
+ * Themes are listed under the extensions, at `#extensions-themes`, where a
+ * theme's own address in about:addons leads too. A theme has no page: what
+ * it does is its colours, which show once it is on.
  *
  * Every change goes through the add-on manager as about:addons makes it
  * (`addon-card.mjs`, `addon-details.mjs`, `addon-permissions-list.mjs`), and
@@ -34,6 +39,7 @@
       "resource://gre/modules/ExtensionShortcuts.sys.mjs",
     ShortcutUtils: "resource://gre/modules/ShortcutUtils.sys.mjs",
     SvalLog: "moz-src:///browser/components/sval/SvalLog.sys.mjs",
+    iconURL: "moz-src:///browser/components/sval/SvalIcons.sys.mjs",
     SvalUpdateDelay:
       "moz-src:///browser/components/sval/SvalUpdateDelay.sys.mjs",
     SvalExtensionSites:
@@ -55,10 +61,14 @@
 
   const CATEGORY = "extensions";
   const SUBCATEGORY = "extension?";
+  const THEMES = "themes";
   const KEYBOARD_PANE = "keyboard";
 
   /** The confirmation that asks to remove an extension, by its `data-state`. */
   const REMOVE_STATE = "remove-extension";
+
+  /** The confirmation that asks to remove a theme, by its `data-state`. */
+  const REMOVE_THEME_STATE = "remove-theme";
 
   /** about:addons' `PRIVATE_BROWSING_PERMS` (`addon-card.mjs`). */
   const PRIVATE_BROWSING = {
@@ -112,6 +122,19 @@
   const listed = addon =>
     !addon.hidden &&
     !(addon.pendingOperations & lazy.AddonManager.PENDING_UNINSTALL);
+
+  /**
+   * The themes the category lists: those the user installed. The add-on
+   * manager's built-in themes are left out. Its default theme is what shows
+   * while every other theme is off, and it can be neither turned off nor
+   * removed (`AddonWrapper.permissions`). The others are Firefox's, which
+   * about:addons installs as its Themes list opens
+   * (`BuiltInThemes.ensureBuiltInThemes`).
+   *
+   * @param {object} addon
+   * @returns {boolean}
+   */
+  const listedTheme = addon => listed(addon) && !addon.isBuiltin;
 
   /**
    * A command's shortcut as about:addons writes it (`getShortcutValue` in
@@ -267,6 +290,13 @@
           "Extensions you install show in this list."
         ),
         message: ui._statusLine({ id: "sval-extensions-message" }),
+        themes: byId("sval-themes-list"),
+        themesHeading: byId("sval-themes-heading"),
+        themesEmpty: ui._emptyState(
+          "No themes yet",
+          "Themes you install show in this list."
+        ),
+        themesMessage: ui._statusLine({ id: "sval-themes-message" }),
         page: byId("sval-extension-page"),
         description: byId("sval-extension-description"),
         facts: byId("sval-extension-facts"),
@@ -277,6 +307,11 @@
       this._els.empty.id = "sval-extensions-empty";
       this._els.empty.hidden = true;
       this._els.list.before(this._els.empty, this._els.message);
+      this._els.themesHeading.querySelector("img").src =
+        lazy.iconURL("colorshift");
+      this._els.themesEmpty.id = "sval-themes-empty";
+      this._els.themesEmpty.hidden = true;
+      this._els.themes.before(this._els.themesEmpty, this._els.themesMessage);
       document.l10n.addResourceIds(["toolkit/about/aboutAddons.ftl"]);
 
       byId("sval-extensions-install").addEventListener("click", () =>
@@ -286,13 +321,19 @@
       find.href = Services.urlFormatter.formatURLPref(
         "extensions.getAddons.link.url"
       );
-      find.addEventListener("click", event => {
-        event.preventDefault();
-        window.browsingContext.topChromeWindow.openTrustedLinkIn(
-          find.href,
-          "tab"
-        );
-      });
+      const findThemes = byId("sval-themes-find");
+      findThemes.href = Services.urlFormatter.formatURLPref(
+        "lightweightThemes.getMoreURL"
+      );
+      for (const link of [find, findThemes]) {
+        link.addEventListener("click", event => {
+          event.preventDefault();
+          window.browsingContext.topChromeWindow.openTrustedLinkIn(
+            link.href,
+            "tab"
+          );
+        });
+      }
 
       const head = ui._subPageHead({
         id: "sval-extension",
@@ -346,18 +387,30 @@
       return addons.filter(listed).sort((a, b) => a.name.localeCompare(b.name));
     },
 
-    /** Redraws the list, the page that shows, and the shortcuts. */
+    /** The themes the category lists, by name. */
+    async _themes() {
+      const addons = await lazy.AddonManager.getAddonsByTypes(["theme"]);
+      return addons
+        .filter(listedTheme)
+        .sort((a, b) => a.name.localeCompare(b.name));
+    },
+
+    /** Redraws the lists, the page that shows, and the shortcuts. */
     draw() {
-      this._draw().catch(err =>
+      this._drawing = this._draw().catch(err =>
         lazy.SvalLog.warn(
           `the extensions did not load: ${lazy.SvalLog.errorName(err)}`
         )
       );
     },
 
+    /** Settles once the latest draw has finished. */
+    _drawing: null,
+
     async _draw() {
       const ticket = ++this._drawn;
       const extensions = await this._extensions();
+      const themes = await this._themes();
       const shown = this._shown
         ? (extensions.find(addon => addon.id === this._shown) ?? null)
         : null;
@@ -373,6 +426,8 @@
       ui._keepFocus(els.list, () =>
         els.list.replaceChildren(...extensions.map(addon => this._row(addon)))
       );
+      els.themesEmpty.hidden = !!themes.length;
+      ui._keepFocus(els.themes, () => this._placeThemeRows(themes));
       if (this._shown && !shown) {
         // Removed from elsewhere while its page showed.
         this._showList(this._leavePage());
@@ -389,13 +444,13 @@
     /**
      * @param {object} addon
      * @param {number} size In CSS pixels.
-     * @returns {Element} The extension's icon, or the generic one.
+     * @param {string} [generic] The icon of an add-on without one.
+     * @returns {Element} The add-on's icon, or `generic`.
      */
-    _icon(addon, size) {
+    _icon(addon, size, generic = GENERIC_ICON) {
       return this._ui._el("img", {
         src:
-          lazy.AddonManager.getPreferredIconURL(addon, size, window) ||
-          GENERIC_ICON,
+          lazy.AddonManager.getPreferredIconURL(addon, size, window) || generic,
         alt: "",
       });
     },
@@ -495,6 +550,113 @@
         }
       });
       return row;
+    },
+
+    /**
+     * Puts a row in the themes list for each theme. A row whose theme shows
+     * as it did stays in place: switching one theme makes the add-on
+     * manager switch others, the default theme among them, and each switch
+     * redraws, which would otherwise replace the row under the pointer.
+     *
+     * @param {object[]} themes
+     */
+    _placeThemeRows(themes) {
+      const list = this._els.themes;
+      const kept = new Map(
+        [...list.children].map(row => [row.dataset.themeId, row])
+      );
+      const rows = themes.map(addon => {
+        const row = kept.get(addon.id);
+        return row?.dataset.shows === this._themeShows(addon)
+          ? row
+          : this._themeRow(addon);
+      });
+      if (
+        rows.length !== list.children.length ||
+        rows.some((row, i) => row !== list.children[i])
+      ) {
+        list.replaceChildren(...rows);
+      }
+    },
+
+    /**
+     * @param {object} addon
+     * @returns {string} What a theme's row shows of it.
+     */
+    _themeShows(addon) {
+      return JSON.stringify([
+        addon.name,
+        addon.description,
+        addon.userDisabled,
+        addon.permissions,
+        lazy.AddonManager.getPreferredIconURL(addon, 18, window),
+      ]);
+    },
+
+    /**
+     * A theme's row: its switch and its Remove. Turning a theme on turns
+     * the theme that was on off, and turning it off puts back the default
+     * theme, so the window shows its Workspace's colours again
+     * (`XPIDatabase.updateAddonDisabledState`).
+     *
+     * @param {object} addon
+     * @returns {Element}
+     */
+    _themeRow(addon) {
+      const ui = this._ui;
+      const toggle = this._enabledSwitch(
+        addon,
+        `theme-enabled:${addon.id}`,
+        addon.name
+      );
+      const end = ui._el(
+        "span",
+        { slot: "end", className: "sval-agent-row-end" },
+        toggle
+      );
+      if (can(addon, lazy.AddonManager.PERM_CAN_UNINSTALL)) {
+        const remove = ui._el(
+          "sval-button",
+          {
+            size: "small",
+            ariaLabel: `Remove ${addon.name}`,
+            dataset: { svalKey: `theme-remove:${addon.id}` },
+          },
+          "Remove"
+        );
+        remove.addEventListener("click", () =>
+          this.askToRemove(addon, {
+            state: REMOVE_THEME_STATE,
+            message: this._els.themesMessage,
+          })
+        );
+        end.append(remove);
+      }
+      return ui._el(
+        "sval-row",
+        {
+          className: "sval-extension",
+          dataset: { themeId: addon.id, shows: this._themeShows(addon) },
+        },
+        ui._el(
+          "span",
+          { className: "sval-agent-tile sval-extension-tile" },
+          this._icon(addon, 18, lazy.iconURL("colorshift"))
+        ),
+        ui._el(
+          "span",
+          { className: "sval-agent-words" },
+          ui._el("span", { className: "sval-agent-label" }, addon.name),
+          addon.description
+            ? ui._el(
+                "span",
+                { className: "sval-note sval-extension-line" },
+                addon.description
+              )
+            : null
+        ),
+        end
+      );
     },
 
     /**
@@ -665,21 +827,30 @@
     },
 
     /**
-     * Opens the extension's page the address names. Any other part, or an
-     * extension the category doesn't list, shows the list.
+     * Opens the extension's page the address names, or the themes. A
+     * theme's page is the themes. Any other part, or an extension the
+     * category doesn't list, shows the list.
      *
-     * @param {?string} subcategory `extension?id=…`, or null.
+     * @param {?string} subcategory `extension?id=…`, `themes`, or null.
+     * @returns {boolean} Whether it showed what the address names, which
+     *   `SvalSettingsPage.show` leaves be.
      */
     showSubcategory(subcategory) {
       if (!subcategory) {
         this._showList(this._leavePage());
-        return;
+        return false;
+      }
+      if (subcategory === THEMES) {
+        this._leavePage();
+        this._showThemes();
+        return true;
       }
       this._open(subcategory).catch(err =>
         lazy.SvalLog.warn(
           `an extension's page did not open: ${lazy.SvalLog.errorName(err)}`
         )
       );
+      return true;
     },
 
     async _open(subcategory) {
@@ -687,6 +858,12 @@
         ? new URLSearchParams(subcategory.slice(SUBCATEGORY.length)).get("id")
         : null;
       const addon = id && (await lazy.AddonManager.getAddonByID(id));
+      if (addon?.type === "theme") {
+        this._leavePage();
+        history.replaceState(history.state, "", `#${CATEGORY}-${THEMES}`);
+        this._showThemes();
+        return;
+      }
       if (!addon || addon.type !== "extension" || !listed(addon)) {
         this._showList(this._leavePage());
         return;
@@ -779,6 +956,17 @@
         "settings-page-title"
       );
       return id;
+    },
+
+    /**
+     * Scrolls to the themes and moves focus to their heading, once the
+     * lists above them are drawn and have taken their height.
+     */
+    async _showThemes() {
+      await this._drawing;
+      const heading = this._els.themesHeading;
+      heading.closest("section").scrollIntoView({ block: "start" });
+      heading.focus({ preventScroll: true });
     },
 
     /**
@@ -1651,15 +1839,21 @@
      * Asks whether to remove `addon`, and removes it at once on a yes.
      *
      * @param {object} addon
+     * @param {object} [where]
+     * @param {string} [where.state] The confirmation's `data-state`.
+     * @param {Element} [where.message] The status line that says it went.
      */
-    async askToRemove(addon) {
+    async askToRemove(
+      addon,
+      { state = REMOVE_STATE, message = this._els.message } = {}
+    ) {
       const ui = this._ui;
       const { ok } = await ui._confirm({
         title: `Remove ${addon.name}?`,
         body: `Sval deletes ${addon.name} and its data from this device.`,
         ok: "Remove",
         tone: "danger",
-        state: REMOVE_STATE,
+        state,
       });
       if (!ok) {
         return;
@@ -1672,7 +1866,7 @@
         );
         return;
       }
-      ui._say(this._els.message, `Removed ${addon.name}.`);
+      ui._say(message, `Removed ${addon.name}.`);
       if (this._shown === addon.id) {
         this._backToList();
       }

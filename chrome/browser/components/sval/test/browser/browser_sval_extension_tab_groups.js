@@ -19,6 +19,9 @@ const SvalTree = ChromeUtils.importESModule(
 const { ExtensionParent } = ChromeUtils.importESModule(
   "resource://gre/modules/ExtensionParent.sys.mjs"
 );
+const { GROUP_COLORS_PREF } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/sval/SvalExtensionGroupColors.sys.mjs"
+);
 
 /**
  * @param {object} tab
@@ -397,7 +400,17 @@ add_task(async function an_extension_edits_and_moves_a_group() {
   );
   let tree = await nodes();
   Assert.equal(tree[group].content.name, "Reading", "renamed in the tree");
-  Assert.equal(tree[group].appearance?.color, "blue", "recoloured");
+  // An extension's colour is drawn over the group's own on this device, and
+  // never written into the tree (`SvalExtensionGroupColors`).
+  const drawn = () => SvalPanel.extensionGroupColors().get(group)?.color;
+  atTaskEnd(() => Services.prefs.clearUserPref(GROUP_COLORS_PREF));
+  Assert.equal(drawn(), "blue", "recoloured on this device");
+  Assert.equal(
+    tree[group].appearance?.color ?? null,
+    null,
+    "and not in the tree"
+  );
+  Services.prefs.clearUserPref(GROUP_COLORS_PREF);
 
   await SvalPanel.engine.mutate({
     kind: "setAppearance",
@@ -410,14 +423,14 @@ add_task(async function an_extension_edits_and_moves_a_group() {
   const custom = await call(extension, "tabGroups.get", groupId);
   Assert.equal(custom.color, "red", "a custom colour reports the closest");
   await call(extension, "tabGroups.update", groupId, { color: custom.color });
-  Assert.deepEqual(
-    (await nodes())[group].appearance?.color,
-    { h: 30, c: 0.15 },
+  Assert.equal(
+    drawn(),
+    undefined,
     "naming back the colour it reports keeps the custom one"
   );
   await call(extension, "tabGroups.update", groupId, { color: "grey" });
   tree = await nodes();
-  Assert.equal(tree[group].appearance?.color, "gray", "grey is Sval's gray");
+  Assert.equal(drawn(), "gray", "grey is Sval's gray");
   Assert.equal(
     SvalPanel._rowElementFor(group).getAttribute("aria-expanded"),
     "false",

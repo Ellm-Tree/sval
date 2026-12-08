@@ -212,7 +212,6 @@ stem-popup-positioned.patch
 popup-shadow-follows-appearance.patch
 popups-stay-in-window.patch
 tab-strip-stays-hidden.patch
-addon-refusal-notification-id.patch
 header-popovers-slide.patch
 webrtc-blocked-request-notify.patch
 permission-refused-notify.patch
@@ -570,6 +569,7 @@ downloads-history-addresses.patch
 remove-about-downloads.patch
 remove-about-downloads.delete
 history-without-downloads.patch
+theme-colours-drawn-by-sval.patch
 extension-disable-menu-item.patch
 own-ctrl-tab.patch
 own-ctrl-tab.delete

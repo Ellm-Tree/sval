@@ -86,6 +86,11 @@ add_task(function add_ons_views_have_places_in_settings() {
     null,
     "dictionaries keep the add-ons page"
   );
+  Assert.equal(
+    settingsPaneFor("addons://list/theme"),
+    "extensions-themes",
+    "themes are listed in Extensions"
+  );
 });
 
 add_task(async function the_add_ons_manager_opens_settings() {

@@ -7,11 +7,14 @@
  * patch hands to `openInSettings`: the Tools menu, an extension's Manage
  * Extension, an install's prompt, an extension asking for its options or
  * its shortcuts. Each lands on the matching place in Settings' Extensions
- * or Keyboard shortcuts category. The kinds of add-on Settings doesn't list
- * (dictionaries, language packs, plugins) keep the add-ons page.
+ * or Keyboard shortcuts category, a theme on Extensions' Themes. The kinds
+ * of add-on Settings doesn't list (dictionaries, language packs, plugins)
+ * keep the add-ons page.
  *
  * The add-ons page, reached by its address, gets a row that leads back to
- * Settings in its tab, so the tab's Back and Forward move between them.
+ * Settings in its tab, so the tab's Back and Forward move between them. Its
+ * Themes list, which its own sidebar opens without `openAddonsMgr`, takes
+ * the tab to Settings' themes.
  */
 
 import { SvalChromePages } from "moz-src:///browser/components/sval/SvalChromePages.sys.mjs";
@@ -29,6 +32,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
 
 const ADDONS_URL = "about:addons";
 const SETTINGS_URL = "about:preferences";
+const THEMES_PANE = "extensions-themes";
 
 let started = false;
 
@@ -51,7 +55,10 @@ export function settingsPaneFor(view) {
     case "search":
       return "extensions";
     case "list":
-      return ["extension", "theme"].includes(param) ? "extensions" : null;
+      if (param === "extension") {
+        return "extensions";
+      }
+      return param === "theme" ? THEMES_PANE : null;
     case "detail":
       return extension(
         decodeURIComponent(param),
@@ -211,6 +218,12 @@ function mountAddonsPage(doc) {
     },
     { once: true }
   );
+  // In place of the view's history entry, so Back skips the view.
+  doc.addEventListener("view-selected", event => {
+    if (event.detail?.type === "list" && event.detail.param === "theme") {
+      win.location.replace(`${SETTINGS_URL}#${THEMES_PANE}`);
+    }
+  });
 }
 
 export const SvalAddonsNav = {

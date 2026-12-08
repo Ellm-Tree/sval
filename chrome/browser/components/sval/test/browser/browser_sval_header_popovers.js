@@ -7,7 +7,7 @@
  * The popovers that grow from the button that opened them (messages spec
  * §9.4, `SvalStem` and `sval-stem.css`): the header's
  * notices, extensions, downloads and site-settings panels, the workspace
- * panel's Favorites menu, the refused-install doorhanger on the extensions
+ * panel's Favorites menu, Firefox's permission prompt on the extensions
  * button, and the media prompt on the media button. The Workspace menu
  * opens over its button instead (`browser_sval_switcher_menu.js`).
  */
@@ -16,8 +16,6 @@ ChromeUtils.defineESModuleGetters(this, {
   AddonManager: "resource://gre/modules/AddonManager.sys.mjs",
   AppMenuNotifications: "resource://gre/modules/AppMenuNotifications.sys.mjs",
   ExtensionTestCommon: "resource://testing-common/ExtensionTestCommon.sys.mjs",
-  REFUSED_NOTIFICATION:
-    "moz-src:///browser/components/sval/SvalExtensionCompat.sys.mjs",
   SITE_BRANCH: "moz-src:///browser/components/sval/SvalSiteProtections.sys.mjs",
   SvalSiteProtections:
     "moz-src:///browser/components/sval/SvalSiteProtections.sys.mjs",
@@ -764,12 +762,12 @@ add_task(async function a_menu_on_the_other_side_lets_go() {
   );
 });
 
-add_task(async function a_refused_install_grows_from_the_extensions_button() {
+add_task(async function a_permission_prompt_grows_from_the_extensions_button() {
   const xpi = ExtensionTestCommon.generateXPI({
     manifest: {
-      browser_specific_settings: { gecko: { id: "theme@sval.invalid" } },
-      name: "Red",
-      theme: { colors: { frame: "#ff0000", tab_background_text: "#000" } },
+      browser_specific_settings: { gecko: { id: "prompted@sval.invalid" } },
+      name: "Prompted",
+      permissions: ["tabs"],
     },
   });
   registerCleanupFunction(() => xpi.remove(false));
@@ -778,19 +776,24 @@ add_task(async function a_refused_install_grows_from_the_extensions_button() {
   await whileOpen(
     "notification-popup",
     () => {
-      install.install().catch(() => {});
+      AddonManager.installAddonFromAOMWithOptions(
+        browser,
+        gBrowser.currentURI,
+        install,
+        {}
+      );
     },
     (popup, root) => {
       Assert.ok(
-        PopupNotifications.getNotification(REFUSED_NOTIFICATION, browser),
-        "the refusal's doorhanger"
+        PopupNotifications.getNotification("addon-webext-permissions", browser),
+        "Firefox's permission prompt"
       );
       Assert.equal(root.id, "unified-extensions-button");
       checkGrows(popup, root);
     },
     () =>
       PopupNotifications.getNotification(
-        REFUSED_NOTIFICATION,
+        "addon-webext-permissions",
         browser
       )?.remove()
   );

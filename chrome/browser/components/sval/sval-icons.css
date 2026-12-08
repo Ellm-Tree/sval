@@ -105,7 +105,6 @@
   --sval-icon-fingerprinting: url("chrome://browser/content/sval/protection-icons/pr-fingerprint.svg");
   --sval-icon-ads: url("chrome://browser/content/sval/protection-icons/pr-ads.svg");
   --sval-icon-blocked: url("chrome://browser/content/sval/icons/shield-ban.svg");
-  --sval-icon-refused: url("chrome://browser/content/sval/icons/ban.svg");
   --sval-icon-page-error: url("chrome://browser/content/sval/icons/shield-off.svg");
   --sval-icon-sync: url("chrome://browser/content/sval/icons/cloud.svg");
   --sval-icon-links: url("chrome://browser/content/sval/icons/route.svg");

@@ -89,7 +89,7 @@ export const PANES = [
     names: ["accessibility"],
     sections: [
       "svalPanelSide",
-      "appearance",
+      "svalAppearance",
       "svalAddressBar",
       "svalAddressPins",
       { heading: "Accessibility" },
@@ -156,6 +156,7 @@ export const PANES = [
       "svalExtensionPage",
       "svalExtensionUpdates",
       "svalExtensions",
+      "svalThemes",
       "svalExtensionInstall",
     ],
   },

@@ -21,8 +21,6 @@ ChromeUtils.defineESModuleGetters(this, {
     "moz-src:///browser/components/sval/SvalExtensionButtonMenu.sys.mjs",
   ExtensionCommon: "resource://gre/modules/ExtensionCommon.sys.mjs",
   ExtensionTestCommon: "resource://testing-common/ExtensionTestCommon.sys.mjs",
-  REFUSED_NOTIFICATION:
-    "moz-src:///browser/components/sval/SvalExtensionCompat.sys.mjs",
   SvalBatterySaver:
     "moz-src:///browser/components/sval/SvalBatterySaver.sys.mjs",
   MODE_PREF: "moz-src:///browser/components/sval/SvalBatterySaver.sys.mjs",
@@ -718,9 +716,9 @@ add_task(async function firefoxs_panels_stay_inside() {
   );
   const xpi = ExtensionTestCommon.generateXPI({
     manifest: {
-      browser_specific_settings: { gecko: { id: "theme@sval.invalid" } },
-      name: "Red",
-      theme: { colors: { frame: "#ff0000", tab_background_text: "#000" } },
+      browser_specific_settings: { gecko: { id: "prompted@sval.invalid" } },
+      name: "Prompted",
+      permissions: ["tabs"],
     },
   });
   registerCleanupFunction(() => xpi.remove(false));
@@ -729,12 +727,18 @@ add_task(async function firefoxs_panels_stay_inside() {
     win,
     "notification-popup",
     async () => {
+      // Firefox's permission prompt, on the extensions button.
       const install = await AddonManager.getInstallForFile(xpi);
-      install.install().catch(() => {});
+      AddonManager.installAddonFromAOMWithOptions(
+        browser,
+        win.gBrowser.currentURI,
+        install,
+        {}
+      );
     },
     () =>
       win.PopupNotifications.getNotification(
-        REFUSED_NOTIFICATION,
+        "addon-webext-permissions",
         browser
       )?.remove(),
     "a doorhanger"

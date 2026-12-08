@@ -248,6 +248,30 @@ function registerHomepage() {
 }
 
 /**
+ * Appearance's Theme: Firefox's light or dark choice, with a way to the
+ * theme add-ons, which Extensions lists. Firefox's own way to them is a
+ * section of its own that names Firefox and opens the add-ons page.
+ */
+function registerAppearance() {
+  Preferences.addSetting({
+    id: "svalManageThemes",
+    onUserClick: () => window.SvalSettingsPage.open("extensions", "themes"),
+  });
+  const group = SettingGroupManager.get("appearance");
+  SettingGroupManager.registerGroup("svalAppearance", {
+    ...group,
+    items: [
+      ...group.items,
+      {
+        id: "svalManageThemes",
+        control: "moz-box-button",
+        controlAttrs: { id: "sval-manage-themes", label: "Manage themes" },
+      },
+    ],
+  });
+}
+
+/**
  * Search and Launcher's suggestions: Firefox's address bar group, whose
  * heading is its first item's, under a heading of the section's own that
  * names the Launcher, where they show, so it is not taken for Appearance's
@@ -433,6 +457,7 @@ export function registerSections() {
   registerWebsiteLanguage();
   registerSpellCheck();
   registerHomepage();
+  registerAppearance();
   registerAddressBarSuggestions();
   registerSearchTerms();
 }

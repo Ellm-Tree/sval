@@ -682,6 +682,9 @@ export function colorKey(color) {
   if (typeof color === "string") {
     return color;
   }
+  if (color.rgb) {
+    return `rgb:${color.rgb.join(",")}`;
+  }
   const key = [color.h, color.c, color.l, color.mode].join("|");
   return color.to
     ? `${key}>${[color.to.h, color.to.c, color.to.l].join("|")}@${color.a ?? ""}`
@@ -844,8 +847,11 @@ const UNTINTED = { dark: hexToRgb("#0a1140"), light: hexToRgb("#eef2fc") };
  * appearance stays the same in both. No colour is Sval's own window: its
  * navy in dark and its blue white in light (`sval-tokens.css`).
  *
+ * An extension's colour, `{rgb}` (`SvalExtensionTheme`), is shown exactly in
+ * both appearances: the extension chose it for the window as it stands.
+ *
  * @param {string|object|null} color A preset, a Workspace's custom colour,
- *   or null for none.
+ *   an extension's `{rgb}`, or null for none.
  * @param {"dark"|"light"} scheme
  * @param {boolean} more
  * @returns {number[]} gamma sRGB.
@@ -853,6 +859,9 @@ const UNTINTED = { dark: hexToRgb("#0a1140"), light: hexToRgb("#eef2fc") };
 export function windowTint(color, scheme, more) {
   if (!color) {
     return UNTINTED[scheme];
+  }
+  if (color.rgb) {
+    return color.rgb;
   }
   if (isPreset(color)) {
     const tints = PRESET_TINTS[color];
@@ -1574,6 +1583,224 @@ export function surfaceLook(rgb, more) {
   };
 }
 
+// ------------------------------------------------------------ extensions
+
+/**
+ * The theme keys of an extension's colours (`SvalExtensionTheme`) that
+ * change the window's look itself. Any other key lays a property over the
+ * window's own palette, so a window with none of these keeps the look its
+ * Workspace gives it.
+ */
+export const EXTENSION_LOOK_KEYS = Object.freeze([
+  "frame",
+  "tab_background_text",
+  "toolbar",
+  "toolbar_text",
+  "icons",
+  "toolbar_field",
+  "toolbar_field_text",
+  "toolbar_field_border_focus",
+  "tab_selected",
+  "tab_text",
+]);
+
+// WCAG 2's 3:1 for what is not text (1.4.11): an icon, an edge, a ring.
+const NON_TEXT = { w: 3, lc: 0 };
+
+// `fill` laid at its alpha over the opaque `under`, as CSS draws it.
+const laidOver = (under, { rgb, alpha }) =>
+  quantize(under.map((v, i) => (1 - alpha) * v + alpha * rgb[i]));
+
+/**
+ * A window look with an extension's colours laid over it. The extension's
+ * own `frame` is the look's colour already (`{rgb}`, {@link windowTint}).
+ * Each other key replaces the role it names, and a text or icon colour is
+ * used only where it reads on the surface it lands on, at Sval's targets;
+ * elsewhere the role keeps the colour solved for that surface. A surface an
+ * extension sets has its text solved on it again. A key the window has no
+ * role for is left out.
+ *
+ * Without a look of its own, a window keeps its palette unless the
+ * extension sets a key in {@link EXTENSION_LOOK_KEYS}, which gives it the
+ * look of Sval's own colour to lay that key over. Its other keys are
+ * checked against that look, which is drawn in the colours the palette
+ * shows.
+ *
+ * @param {object|null} look {@link windowLook}'s answer for the window, or
+ *   null for a window in its own palette.
+ * @param {{[key: string]: {rgb: number[], alpha: number}}} colors By the
+ *   theme's manifest key, gamma sRGB.
+ * @param {{scheme: "dark"|"light", more?: boolean}} context As
+ *   {@link windowLook} takes it.
+ * @returns {{look: object|null, properties: {[name: string]: string}}} The
+ *   look to draw, null for the palette, and the custom properties laid over
+ *   whichever is drawn. A look carries those properties as `extra`, which
+ *   {@link windowProperties} writes with its own.
+ */
+export function extensionLook(look, colors, context) {
+  const R = requirements(context.more ?? false);
+  const has = key => !!colors[key];
+  const rgbOf = key => colors[key]?.rgb;
+  const own =
+    look ??
+    windowLook(
+      { color: { rgb: UNTINTED[context.scheme] } },
+      { ...context, seeThrough: null }
+    );
+  const base = { ...own, surfaces: { ...own.surfaces } };
+  const extra = {};
+  const S = base.surfaces.window;
+  const reads = (key, surfaces, req) =>
+    has(key) && [surfaces].flat().every(on => meets(rgbOf(key), on, req));
+  const solvedOn = (surface, req) => {
+    const [, C, h] = base.lch;
+    return solveInk(h, Math.min(C, 0.02), surface, req, sideFor(surface, req));
+  };
+  const inkFor = (key, surface, req, fallback) =>
+    reads(key, surface, req) ? rgbOf(key) : fallback;
+
+  if (reads("tab_background_text", S, R.body)) {
+    base.strong = rgbOf("tab_background_text");
+  }
+  // A colour of the toolbar's that sits on the window unseen leaves the
+  // clusters the wash solved for them, so they still stand apart.
+  if (has("toolbar") && meets(rgbOf("toolbar"), S, R.line)) {
+    base.cluster = { rgb: rgbOf("toolbar"), alpha: 1 };
+  }
+  const cluster = spanOfAll(base.stops.map(rgb => laidOver(rgb, base.cluster)));
+  if (reads("toolbar_text", cluster, R.body)) {
+    extra["--sval-cluster-ink"] = css(rgbOf("toolbar_text"));
+  } else if (
+    (base.cluster !== own.cluster || base.strong !== own.strong) &&
+    !meets(base.strong, cluster, R.body)
+  ) {
+    extra["--sval-cluster-ink"] = css(solvedOn(cluster, R.body));
+  }
+
+  if (has("toolbar_field")) {
+    base.field = rgbOf("toolbar_field");
+    base.surfaces.field = solid(base.field);
+    base.fieldInk = solvedOn(base.surfaces.field, R.body);
+    base.fieldMuted = solvedOn(base.surfaces.field, R.muted);
+  }
+  const FS = base.surfaces.field;
+  base.fieldInk = inkFor("toolbar_field_text", FS, R.body, base.fieldInk);
+
+  if (reads("icons", [S, cluster, FS], NON_TEXT)) {
+    extra["--sval-control-fill"] = css(rgbOf("icons"));
+  }
+  if (reads("toolbar_field_border_focus", S, NON_TEXT)) {
+    base.focus = rgbOf("toolbar_field_border_focus");
+  }
+
+  const selected = rgbOf("tab_selected");
+  if (selected && css(selected) !== css(base.tint)) {
+    // Hovered, it steps a little further from the window, as Sval's own
+    // selected row does.
+    const [L, C, h] = toOklch(selected);
+    base.selected = selected;
+    base.selectedHover = quantize(
+      oklch(L + (L >= base.lch[0] ? 0.03 : -0.03), C, h)
+    );
+    base.surfaces.selected = solid(base.selected);
+    base.surfaces.selectedHover = solid(base.selectedHover);
+  }
+  const rows = [base.surfaces.selected, base.surfaces.selectedHover];
+  if (reads("tab_text", rows, R.body)) {
+    base.selectedInk = rgbOf("tab_text");
+  } else if (
+    (base.selected !== own.selected || base.strong !== own.strong) &&
+    !rows.every(on => meets(base.strong, on, R.body))
+  ) {
+    base.selectedInk = solvedOn(
+      spanOfAll([base.selected, base.selectedHover]),
+      R.body
+    );
+  }
+
+  if (reads("tab_line", S, NON_TEXT)) {
+    extra["--sval-accent"] = css(rgbOf("tab_line"));
+  }
+  if (reads("toolbar_field_border", S, NON_TEXT)) {
+    extra["--sval-pill-border"] = css(rgbOf("toolbar_field_border"));
+  }
+  for (const [key, name] of [
+    ["button_background_hover", "--sval-wash"],
+    ["button_background_active", "--sval-wash-strong"],
+  ]) {
+    // A wash that lands on the selected row's colour would hide which row
+    // is selected.
+    if (
+      has(key) &&
+      css(laidOver(base.tint, colors[key])) !== css(base.selected)
+    ) {
+      extra[name] = css(rgbOf(key), colors[key].alpha);
+    }
+  }
+
+  // What floats is opaque (`sval-header.css`), so a popup takes the colour
+  // whole. What a popup holds, the Launcher's rows and the system's own
+  // controls among it, takes the scheme of the window's text, so a popup
+  // whose text would sit on the other side keeps the window's popup colour.
+  const popup =
+    has("popup") && sideFor(solid(rgbOf("popup")), R.body) === base.side
+      ? rgbOf("popup")
+      : null;
+  if (popup) {
+    base.surfaces.popup = solid(popup);
+    extra["--sval-popup-bg"] = css(popup);
+    extra["--panel-background-color"] = css(popup);
+    extra["--sval-popup-image"] = "none";
+  }
+  const P = base.surfaces.popup;
+  const popupInk = inkFor(
+    "popup_text",
+    P,
+    R.body,
+    meets(base.strong, P, R.body) ? base.strong : solvedOn(P, R.body)
+  );
+  if (popup || has("popup_text") || base.strong !== own.strong) {
+    extra["--panel-text-color"] = css(popupInk);
+  }
+  if (has("popup_border")) {
+    extra["--panel-border-color"] = css(
+      rgbOf("popup_border"),
+      colors.popup_border.alpha
+    );
+  }
+  // The address bar's text while it has the focus in its pill. Typed into
+  // the Launcher, it is the Launcher's own, solved for the card.
+  if (reads("toolbar_field_text_focus", FS, R.body)) {
+    extra["--toolbar-field-text-color-focus"] = css(
+      rgbOf("toolbar_field_text_focus")
+    );
+  }
+  for (const [key, inkKey, name] of [
+    ["popup_highlight", "popup_highlight_text", "--sval-popup-highlight"],
+    [
+      "toolbar_field_highlight",
+      "toolbar_field_highlight_text",
+      "--sval-field-highlight",
+    ],
+  ]) {
+    if (!has(key)) {
+      continue;
+    }
+    const H = solid(rgbOf(key));
+    extra[name] = css(rgbOf(key));
+    extra[`${name}-ink`] = css(inkFor(inkKey, H, R.body, solvedOn(H, R.body)));
+  }
+  if (reads("icons_attention", [S, P], NON_TEXT)) {
+    extra["--sval-dl-accent"] = css(rgbOf("icons_attention"));
+  }
+
+  const changes = !!look || EXTENSION_LOOK_KEYS.some(has);
+  return {
+    look: changes ? { ...base, extra } : null,
+    properties: extra,
+  };
+}
+
 /**
  * A window look as the custom properties its document draws with
  * (`sval-panel.css`, window tint; `sval-header.css`; `sval-dialog.css`).
@@ -1635,6 +1862,10 @@ export function windowProperties(look) {
     "--sval-tint-alpha": String(+(1 - look.transparency / 2).toFixed(4)),
     "--sval-surface-dark": look.block.surfaceDark ? "1" : "0",
     "--sval-block-dir": String(look.block.dir),
+    ...(look.selectedInk
+      ? { "--sval-tint-selected-ink": css(look.selectedInk) }
+      : {}),
+    ...look.extra,
   };
 }
 
@@ -2404,6 +2635,8 @@ export const SvalColor = Object.freeze({
   toOklch,
   untintedSurface,
   windowLook,
+  extensionLook,
+  EXTENSION_LOOK_KEYS,
   windowProperties,
   windowTint,
   windowTints,

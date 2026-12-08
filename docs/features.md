@@ -676,7 +676,9 @@ do.
 - **Extensions that group tabs.** An extension that organizes tabs into
   groups can see and change the groups in your Workspace. A group the
   extension makes appears in the Workspace, and the extension's changes to
-  your groups sync to your other devices like your own edits.
+  your groups sync to your other devices like your own edits. A color the
+  extension gives a group shows only on this device and goes away when you
+  remove the extension.
 - **Disable an extension.** Choose Disable Extension… in an extension's
   menu and confirm, and the extension stops working on every site until
   you turn the extension back on in Settings › Extensions.
@@ -696,7 +698,14 @@ do.
   has an Enabled on checkbox for the site you're on, and your choices sync
   to your other devices. An extension can also stay off everywhere except
   the sites you turn the extension on for, like a developer tool.
-- **Themes.** Sval draws its own colors, so it refuses to install themes.
+- **Themes and extension colors.** A theme recolors Sval on this device,
+  and so does an extension like Adaptive Tab Bar Color that changes the
+  browser's colors. Sval uses a theme's text colors only where the text
+  stays readable and leaves out the theme's pictures. Your Workspace's own
+  color comes back when you remove the theme or the extension, and private
+  windows and agents' windows ignore themes. Turn themes on or off in
+  Settings › Extensions › Themes, where only one theme can be on at a time
+  and Remove deletes a theme you no longer want.
 - **Extensions that use containers.** Sval has no containers, so the parts
   of an extension that use containers don't work. The extension still
   installs, and the extensions menu warns you.

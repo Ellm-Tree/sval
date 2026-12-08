@@ -126,7 +126,7 @@ Object.assign(SvalPanel, {
     this._applyAgentMarking(agent, mark);
     // The home page takes the colour of the workspace its tab is in
     // (pins spec §9), so it hears whenever this window's changes.
-    const shown = `${current}|${SvalColor.colorKey(shownLook.color)}|${shownLook.transparency}|${this._blockSurfaceKey()}`;
+    const shown = `${current}|${SvalColor.colorKey(shownLook.color)}|${shownLook.transparency}|${this._blockSurfaceKey()}|${this.extensionTheme()?.key ?? ""}`;
     if (shown !== this._shownWorkspace) {
       this._shownWorkspace = shown;
       Services.obs.notifyObservers(window, WINDOW_WORKSPACE_TOPIC);

@@ -1281,9 +1281,9 @@ sval-choice {
   animation: sval-spin 900ms linear infinite;
 }
 
-/* The paired agents, the AI apps and the extensions: a row each, a
-   divider between two. */
-:is(#sval-agents-list, #sval-agent-clients-list, #sval-extensions-list) {
+/* The paired agents, the AI apps, the extensions and the themes: a row
+   each, a divider between two. */
+:is(#sval-agents-list, #sval-agent-clients-list, #sval-extensions-list, #sval-themes-list) {
   --sval-row-padding-block: var(--space-large);
 
   > sval-row + sval-row {
@@ -3116,6 +3116,12 @@ dialog.sval-confirm[data-state="forget"] > sval-dialog {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* Focus lands on the heading when an address or Manage themes leads to
+   the themes, for a screen reader to read from; the heading is no control. */
+#sval-themes-heading:focus {
+  outline: none;
 }
 
 .sval-extensions-foot {

@@ -265,7 +265,7 @@ add_task(async function the_address_bar_display_is_a_setting() {
   const own = ui.view.sectionOf(radio("domain").getRootNode().host);
   Assert.equal(
     sections[sections.indexOf(own) - 1],
-    "appearance",
+    "svalAppearance",
     "after Theme"
   );
   const exampleTail = () =>
@@ -673,7 +673,7 @@ add_task(async function no_firefox_home_link_and_one_default_browser() {
         `the ${id} group showing`
       );
     await view.show("appearance");
-    await drawn("appearance");
+    await drawn("svalAppearance");
     const home = view.byId("related-settings-home-link");
     Assert.ok(!home?.checkVisibility(), "no link to Firefox Home");
 

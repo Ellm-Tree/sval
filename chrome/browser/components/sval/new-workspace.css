@@ -58,6 +58,35 @@
   }
 }
 
+/* The bubble above the colours that says an extension's colours show in
+ * place of the one chosen: a warning glyph and the sentence in the
+ * dialog's text ink, on the dialog's well. It wraps to the width the
+ * colours give the card, and never widens it. */
+.sval-nw-override {
+  display: flex;
+  contain: inline-size;
+  gap: 10px;
+  margin: 0;
+  padding: 10px 14px;
+  border: 1px solid var(--sval-dialog-well-border);
+  border-radius: 12px;
+  background-color: var(--sval-dialog-well);
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--sval-dialog-text);
+
+  &::before {
+    content: "";
+    flex: none;
+    width: 16px;
+    height: 16px;
+    margin-block-start: 2px;
+    background: center / contain no-repeat var(--sval-icon-warning);
+    -moz-context-properties: fill;
+    fill: currentColor;
+  }
+}
+
 /* A secondary button like the dialog's others. It sits 2px above the row's
  * bottom so it centres on the 44px name field beside it. */
 .sval-nw-emoji {

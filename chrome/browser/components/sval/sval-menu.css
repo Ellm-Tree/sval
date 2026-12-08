@@ -185,8 +185,10 @@ menupopup:not([sval-stem]) {
   --sval-menu-border: var(--sval-menu-edge, var(--sval-border));
   --sval-menu-separator: color-mix(in srgb, currentColor 25%, transparent);
   --sval-menu-disabled: color-mix(in srgb, currentColor 40%, transparent);
-  --sval-menu-hover: -moz-menuhover;
-  --sval-menu-hover-text: -moz-menuhovertext;
+  /* An extension's highlight, with its text solved on it
+     (`SvalColor.extensionLook`), else the system's. */
+  --sval-menu-hover: var(--sval-popup-highlight, -moz-menuhover);
+  --sval-menu-hover-text: var(--sval-popup-highlight-ink, -moz-menuhovertext);
   --sval-menu-hover-disabled: -moz-menuhoverdisabled;
   --sval-menu-radius: 6px;
   --sval-menu-padding: 4px;

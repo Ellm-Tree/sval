@@ -10,10 +10,15 @@
  * edit of the Workspace tree, the same batch the panel writes for it
  * (`SvalPanelModel`), so it syncs like the user's own.
  *
+ * An extension's colour for a group is the exception: it is drawn over
+ * the group's own on this device and never written into the tree
+ * (`SvalExtensionGroupColors`).
+ *
  * The API's events report what changed between the window's view as last
  * reported and its view now, for a change from any source: the tree read
  * anew (`SvalTreeSnapshot.onTree`), the window showing another Workspace,
- * or a fold (`COLLAPSE_TOPIC`).
+ * a fold (`COLLAPSE_TOPIC`) or an extension's colour
+ * (`GROUP_COLORS_TOPIC`).
  */
 
 import { ExtensionUtils } from "resource://gre/modules/ExtensionUtils.sys.mjs";
@@ -22,6 +27,10 @@ import {
   colorOf,
   nearestPreset,
 } from "moz-src:///browser/components/sval/SvalColor.sys.mjs";
+import {
+  GROUP_COLORS_TOPIC,
+  SvalExtensionGroupColors,
+} from "moz-src:///browser/components/sval/SvalExtensionGroupColors.sys.mjs";
 import { COLLAPSE_TOPIC } from "moz-src:///browser/components/sval/SvalLocalSettings.sys.mjs";
 import { SvalLog } from "moz-src:///browser/components/sval/SvalLog.sys.mjs";
 import {
@@ -147,13 +156,18 @@ export function groupsIn(nodes, workspace, byParent = childrenByParent(nodes)) {
  * @param {object} nodes The document's `nodes` map.
  * @param {string} id A group id.
  * @param {boolean} collapsed Whether this device's panel folds it.
+ * @param {Map<string, {color: string}>} [colors] The colours extensions
+ *   draw over groups (`SvalExtensionGroupColors.drawn`), which the group
+ *   reports in place of its own.
  * @returns {{id: number, title: string, color: string, collapsed: boolean}}
  */
-export function groupInfo(nodes, id, collapsed) {
+export function groupInfo(nodes, id, collapsed, colors = new Map()) {
   return {
     id: idOfGroup(id),
     title: nodes[id].content?.name ?? "",
-    color: extensionColorOf(appearanceOf(nodes, id).color),
+    color: extensionColorOf(
+      colors.get(id)?.color ?? appearanceOf(nodes, id).color
+    ),
     collapsed,
   };
 }
@@ -227,8 +241,8 @@ export function emptiedGroupOps(nodes, targets) {
 }
 
 /**
- * What changed between two views of one window, each `{ ws, nodes, folded }`
- * or null for a window that showed nothing: the groups that appeared, the
+ * What changed between two views of one window, each `{ ws, nodes, folded,
+ * colors }` or null for a window that showed nothing: the groups that appeared, the
  * groups that went, those whose details changed and those moved in the tree.
  *
  * @param {object|null} before
@@ -247,8 +261,8 @@ export function changesBetween(before, now) {
     if (!wasSet.has(id)) {
       continue;
     }
-    const a = groupInfo(before.nodes, id, before.folded.has(id));
-    const b = groupInfo(now.nodes, id, now.folded.has(id));
+    const a = groupInfo(before.nodes, id, before.folded.has(id), before.colors);
+    const b = groupInfo(now.nodes, id, now.folded.has(id), now.colors);
     if (
       a.title !== b.title ||
       a.color !== b.color ||
@@ -321,9 +335,10 @@ function nodeIdOf(win, tab) {
 
 /**
  * @param {Window} win
- * @returns {{ws: string, nodes: object, folded: Set<string>}|null} The
- *   window's groups as they stand: the Workspace it shows, the tree as last
- *   read and the groups its panel folds. Null while it shows none.
+ * @returns {{ws: string, nodes: object, folded: Set<string>,
+ *   colors: Map}|null} The window's groups as they stand: the Workspace it
+ *   shows, the tree as last read, the groups its panel folds and the
+ *   colours extensions draw over groups. Null while it shows none.
  */
 function viewOf(win) {
   const panel = win.SvalPanel;
@@ -338,6 +353,7 @@ function viewOf(win) {
     folded: new Set(
       groupsIn(nodes, ws).filter(id => panel.settings.isCollapsed(id))
     ),
+    colors: SvalExtensionGroupColors.drawn(),
   };
 }
 
@@ -348,7 +364,10 @@ function viewOf(win) {
  * @returns {object} The group as the API reports it, with its window.
  */
 function infoIn(win, view, id) {
-  return { ...groupInfo(view.nodes, id, view.folded.has(id)), window: win };
+  return {
+    ...groupInfo(view.nodes, id, view.folded.has(id), view.colors),
+    window: win,
+  };
 }
 
 /**
@@ -480,6 +499,10 @@ function report(win) {
   const before = reported.get(win) ?? null;
   const now = viewOf(win);
   reported.set(win, now);
+  // A group deleted from the tree takes the colour an extension gave it.
+  if (now && !win.SvalPanel.inMemory) {
+    SvalExtensionGroupColors.forgetGone(id => now.nodes[id]?.kind === GROUP);
+  }
   const { created, removed, updated, moved } = changesBetween(before, now);
   for (const id of created) {
     emit("created", infoIn(win, now, id));
@@ -552,6 +575,7 @@ export const SvalExtensionGroups = {
     });
     Services.obs.addObserver(win => report(win), lazy.WORKSPACE_SHOWN_TOPIC);
     Services.obs.addObserver(reportAll, COLLAPSE_TOPIC);
+    Services.obs.addObserver(reportAll, GROUP_COLORS_TOPIC);
     Services.obs.addObserver(win => {
       if (reported.has(win)) {
         closed(win);
@@ -695,36 +719,30 @@ export const SvalExtensionGroups = {
 
   /**
    * `tabGroups.update`: renames, recolours or folds a group. A colour is
-   * written only when it is not the one the group reports already, so a
-   * custom colour the user chose stays through an update that names it
-   * back.
+   * drawn over the group's own on this device (`SvalExtensionGroupColors`),
+   * and only when it is not the one the group reports already, so a custom
+   * colour the user chose shows through an update that names it back.
    *
    * @param {number} groupId
    * @param {{collapsed?: boolean, color?: string, title?: string}} changes
+   * @param {string} extension The id of the extension that asks.
    * @returns {Promise<object>} The group as it then stands.
    */
-  async update(groupId, { collapsed, color, title }) {
+  async update(groupId, { collapsed, color, title }, extension) {
     const { win, nodes, id } = locate(groupId);
-    const held = groupInfo(nodes, id, false);
+    const held = groupInfo(nodes, id, false, SvalExtensionGroupColors.drawn());
     const ops = [];
     if (title !== null && title !== undefined && title !== held.title) {
       ops.push({ kind: "rename", id, name: title });
-    }
-    if (color !== null && color !== undefined && color !== held.color) {
-      const { emoji, transparency } = appearanceOf(nodes, id);
-      ops.push({
-        kind: "setAppearance",
-        id,
-        color: svalColorOf(color),
-        emoji,
-        transparency,
-      });
     }
     await write(win, ops, settings => {
       if (typeof collapsed === "boolean") {
         settings.setCollapsed(id, collapsed);
       }
     });
+    if (color !== null && color !== undefined && color !== held.color) {
+      SvalExtensionGroupColors.set(id, svalColorOf(color), extension);
+    }
     return this.get(groupId);
   },
 

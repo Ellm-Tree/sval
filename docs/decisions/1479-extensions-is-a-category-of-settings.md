@@ -5,9 +5,9 @@
 ## Context
 
 Firefox's Settings reach extensions through a footer link, which leaves
-Settings for about:addons. Sval installs no themes (`SvalThemes`) and has no
-plugins, so about:addons lists extensions alone. Settings installs one
-extension (the password manager card), Firefox keeps extensions' shortcuts
+Settings for about:addons. Sval has no plugins, so about:addons lists
+extensions and themes. Settings installs one extension (the password
+manager card), Firefox keeps extensions' shortcuts
 apart from the Keyboard shortcuts category, and the Agents category manages
 installed things with permissions.
 
@@ -43,4 +43,6 @@ remote browser inside Settings, which Gecko allows only for the addresses
 `nsFrameLoader` lists, so about:preferences is on that list. How long updates
 wait, and installing a waiting one, are in the category
 ([1653](1653-extension-updates-wait.md)). A typed about:addons still opens
-Firefox's page, for dictionaries, with a way back to Settings.
+Firefox's page, for dictionaries, with a way back to Settings. Themes are
+listed in the category, under the extensions, and about:addons' Themes
+leads there.

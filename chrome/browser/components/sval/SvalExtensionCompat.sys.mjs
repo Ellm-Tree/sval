@@ -6,8 +6,6 @@
  * asks for and never from a list of extension ids
  * (extension-compatibility spec §2):
  *
- * - A theme is refused: Sval draws its own colours (`SvalThemes`). Its
- *   install is cancelled and a doorhanger on the extensions button says why.
  * - An extension asking for `tabHide` or `contextualIdentities` installs,
  *   then one notice warns of what does not work in Sval, until the user
  *   answers it. A `tabHide` extension sees only the workspace on screen.
@@ -17,10 +15,6 @@
  *
  * The notices are the extensions button's (`SvalExtensionNotices`), worded
  * as messages spec §6 gives them.
- *
- * An install is refused through the add-on manager's install listener rather
- * than an `ExtensionSettings` policy, whose blocklist would do the same but
- * makes every settings page say the browser is managed by an organisation.
  */
 
 import { SvalLog } from "moz-src:///browser/components/sval/SvalLog.sys.mjs";
@@ -31,18 +25,7 @@ const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
   AddonManager: "resource://gre/modules/AddonManager.sys.mjs",
   BrowserWindowTracker: "resource:///modules/BrowserWindowTracker.sys.mjs",
-  iconURL: "moz-src:///browser/components/sval/SvalIcons.sys.mjs",
-  SvalTabs: "moz-src:///browser/components/sval/SvalTabs.sys.mjs",
 });
-
-/**
- * The id of the doorhanger that says an install was refused.
- * `gXPInstallObserver.NOTIFICATION_IDS` (`browser-addons.js`) names it, as
- * Firefox requires of a doorhanger on the extensions button
- * (`gUnifiedExtensions.getPopupAnchorID`); being there also removes the
- * refusal when a page enters full screen.
- */
-export const REFUSED_NOTIFICATION = "sval-install-refused";
 
 /** The permission behind `browser.contextualIdentities`, Firefox's containers. */
 export const CONTAINERS_PERMISSION = "contextualIdentities";
@@ -124,41 +107,6 @@ function remove(addon, then) {
   };
 }
 
-/**
- * Says why an install was refused, in a doorhanger on the extensions button,
- * where Firefox shows its install prompt (messages spec §6). It replaces the
- * download's "addon-progress" doorhanger, which a download that is cancelled
- * leaves up.
- */
-function noticeRefused() {
-  const win = lazy.BrowserWindowTracker.getTopWindow();
-  if (!win) {
-    return;
-  }
-  const { PopupNotifications, gUnifiedExtensions } = win;
-  const browser = lazy.SvalTabs.selectedBrowser(win);
-  const progress = PopupNotifications.getNotification(
-    "addon-progress",
-    browser
-  );
-  if (progress) {
-    PopupNotifications.remove(progress);
-  }
-  PopupNotifications.show(
-    browser,
-    REFUSED_NOTIFICATION,
-    "Sval doesn't support themes.",
-    gUnifiedExtensions.getPopupAnchorID(browser, win),
-    { label: "OK", accessKey: "O", callback() {} },
-    null,
-    {
-      popupIconURL: lazy.iconURL("refused"),
-      removeOnDismissal: true,
-      popupOptions: { position: "bottomright topright" },
-    }
-  );
-}
-
 function markWarned(id) {
   const warned = warnedIds();
   if (!warned.includes(id)) {
@@ -227,69 +175,13 @@ export async function warnUnanswered() {
  * Sval's answer for an add-on, by the rules above.
  *
  * @param {object|null} addon An `AddonWrapper`.
- * @returns {"refused"|"warned"|"works"} `refused` for one Sval refuses,
- *   `warned` for one Sval warns of at install.
+ * @returns {"warned"|"works"} `warned` for one Sval warns of at install.
  */
 export function verdictOf(addon) {
-  if (addon?.type === "theme") {
-    return "refused";
-  }
   return warningOf(addon) ? "warned" : "works";
 }
 
-/**
- * @param {AddonInstall} install
- * @returns {boolean}
- */
-function refuses(install) {
-  return install.type === "theme" || verdictOf(install.addon) === "refused";
-}
-
-/**
- * Refuses `install` with a doorhanger, unless it updates an extension the user
- * already has turned off: the add-on manager checks those for updates too,
- * and an answer nobody asked for says nothing new.
- *
- * @param {AddonInstall} install
- */
-function refuse(install) {
-  if (!install.existingAddon?.userDisabled) {
-    noticeRefused();
-  }
-}
-
 const installListener = {
-  /**
-   * A download holds its manifest from here, before Firefox's install prompt,
-   * so a refused add-on is refused before the user is asked to add it.
-   *
-   * @param {AddonInstall} install
-   * @returns {boolean}
-   */
-  onDownloadEnded(install) {
-    if (!refuses(install)) {
-      return true;
-    }
-    refuse(install);
-    install.cancel();
-    return false;
-  },
-
-  /**
-   * An install from a file has no download, so this is where it is refused.
-   * Returning false cancels the install (`AddonInstall.startInstall`).
-   *
-   * @param {AddonInstall} install
-   * @returns {boolean}
-   */
-  onInstallStarted(install) {
-    if (!refuses(install)) {
-      return true;
-    }
-    refuse(install);
-    return false;
-  },
-
   onInstallEnded(install, addon) {
     if (addon?.type === "extension") {
       warn(addon, { open: true });
@@ -300,7 +192,7 @@ const installListener = {
 let started = false;
 
 export const SvalExtensionCompat = {
-  /** Starts deciding installs, and warns of what is unanswered. Idempotent. */
+  /** Starts warning at installs, and of what is unanswered. Idempotent. */
   start() {
     if (started) {
       return;

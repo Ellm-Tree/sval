@@ -4,9 +4,9 @@
 /**
  * Sval's header: the window's chrome above and beside the page, drawn by
  * `sval-header.css`. `SvalToolbar` builds the toolbar in it; this module
- * loads the header's sheets, holds Firefox's default theme, grows the
- * header's popovers from their buttons (`SvalStem`), keeps the menu bar
- * shown where the window draws it, and starts the toolbar's controls.
+ * loads the header's sheets, grows the header's popovers from their
+ * buttons (`SvalStem`), keeps the menu bar shown where the window draws
+ * it, and starts the toolbar's controls.
  */
 
 import { SvalFavorites } from "moz-src:///browser/components/sval/SvalFavorites.sys.mjs";
@@ -38,7 +38,7 @@ import {
 } from "moz-src:///browser/components/sval/SvalBatterySaver.sys.mjs";
 import { SvalExtensionCompat } from "moz-src:///browser/components/sval/SvalExtensionCompat.sys.mjs";
 import { SvalExtensionNotices } from "moz-src:///browser/components/sval/SvalExtensionNotices.sys.mjs";
-import { SvalThemes } from "moz-src:///browser/components/sval/SvalThemes.sys.mjs";
+import { SvalExtensionGroupColors } from "moz-src:///browser/components/sval/SvalExtensionGroupColors.sys.mjs";
 import { SvalReloadMenu } from "moz-src:///browser/components/sval/SvalReloadMenu.sys.mjs";
 import { SvalUpdateDelay } from "moz-src:///browser/components/sval/SvalUpdateDelay.sys.mjs";
 import { SvalExtensionSites } from "moz-src:///browser/components/sval/SvalExtensionSites.sys.mjs";
@@ -127,16 +127,16 @@ export const SvalHeader = {
   _initialized: false,
 
   /**
-   * Starts what the header's extensions and theme need, once per session,
-   * before the first window builds its toolbars.
+   * Starts what the header's extensions need, once per session, before
+   * the first window builds its toolbars.
    */
   init() {
     if (this._initialized) {
       return;
     }
     this._initialized = true;
-    SvalThemes.start();
     SvalExtensionCompat.start();
+    SvalExtensionGroupColors.start();
     SvalUpdateDelay.start();
     SvalExtensionSites.start();
     SvalExtensionWorkspaces.start();

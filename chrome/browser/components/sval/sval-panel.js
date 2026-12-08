@@ -692,6 +692,12 @@ var SvalPanel = {
         choiceLabel: "moz-src:///browser/components/sval/SvalArchive.sys.mjs",
         SvalClock: "moz-src:///browser/components/sval/SvalClock.sys.mjs",
         SvalColor: "moz-src:///browser/components/sval/SvalColor.sys.mjs",
+        SvalExtensionGroupColors:
+          "moz-src:///browser/components/sval/SvalExtensionGroupColors.sys.mjs",
+        GROUP_COLORS_TOPIC:
+          "moz-src:///browser/components/sval/SvalExtensionGroupColors.sys.mjs",
+        SvalExtensionTheme:
+          "moz-src:///browser/components/sval/SvalExtensionTheme.sys.mjs",
         SvalDeviceNames:
           "moz-src:///browser/components/sval/SvalDeviceNames.sys.mjs",
         SvalDownloadWorkspaces:

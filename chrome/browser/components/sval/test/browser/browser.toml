@@ -492,6 +492,8 @@ run-if = ["os == 'mac'"]
 
 ["browser_sval_extension_tab_values.js"]
 
+["browser_sval_extension_theme.js"]
+
 ["browser_sval_extension_update_wait.js"]
 
 ["browser_sval_extension_workspaces.js"]
@@ -1175,6 +1177,8 @@ run-if = ["os == 'mac'"]
 ["browser_sval_test_waits.js"]
 
 ["browser_sval_theme_setting.js"]
+
+["browser_sval_themes_settings.js"]
 
 ["browser_sval_tls_alert_error.js"]
 

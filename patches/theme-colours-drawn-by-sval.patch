@@ -1,0 +1,39 @@
+Sval: a theme's colours reach the window through Sval's own look
+
+LightweightThemeConsumer writes a theme's colours as inline custom
+properties on the window's root, under Firefox's variable names, and
+picks the window's light or dark scheme from the theme. Sval draws its
+chrome from its own roles, solved for contrast over the Workspace's
+colour, so Firefox's variables recoloured only the parts of the window
+that happened to read them, and a dynamic theme took the scheme away
+from Settings' Theme.
+
+The consumer still receives every theme and keeps choosing the variant
+and following forced colours. SvalExtensionTheme keeps each window's
+theme and answers with the theme the consumer styles the window with,
+so the window is styled as for no theme and Sval lays the colours over
+its own look.
+
+diff --git a/toolkit/modules/LightweightThemeConsumer.sys.mjs b/toolkit/modules/LightweightThemeConsumer.sys.mjs
+index 51b30b07cd..54e1b66672 100644
+--- a/toolkit/modules/LightweightThemeConsumer.sys.mjs
++++ b/toolkit/modules/LightweightThemeConsumer.sys.mjs
+@@ -14,6 +14,8 @@ ChromeUtils.defineESModuleGetters(lazy, {
+   BuiltInThemeConfig: "resource:///modules/BuiltInThemeConfig.sys.mjs",
+   LightweightThemeManager:
+     "resource://gre/modules/LightweightThemeManager.sys.mjs",
++  SvalExtensionTheme:
++    "moz-src:///browser/components/sval/SvalExtensionTheme.sys.mjs",
+ });
+ 
+ // Whether the content and chrome areas should always use the same color
+@@ -325,6 +327,9 @@ LightweightThemeConsumer.prototype = {
+ 
+     // Store user's theme before replacing with privateThemeData.
+     this._lastData = themeData;
++    // Sval: Sval draws a theme's colours on the window itself, so the window
++    // is styled as for the theme SvalExtensionTheme answers with.
++    themeData = lazy.SvalExtensionTheme.take(this._win, themeData);
+     let isPrivateThemeActive = false;
+ 
+     const shouldMakePrivateWindowDark =

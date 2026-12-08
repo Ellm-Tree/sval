@@ -964,7 +964,9 @@ export class SvalTabSwitcher {
     return {
       id: groupId,
       name: group.content?.name ?? "",
-      color: lazy.colorOf(group.appearance?.color, "group"),
+      color:
+        this.#win.SvalPanel.extensionGroupColors().get(groupId)?.color ??
+        lazy.colorOf(group.appearance?.color, "group"),
       emoji: group.appearance?.emoji ?? null,
       agent: false,
     };

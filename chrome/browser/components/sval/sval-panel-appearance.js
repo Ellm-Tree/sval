@@ -248,26 +248,96 @@ Object.assign(SvalPanel, {
 
   /**
    * The window's look in the current appearance for `color` at
-   * `transparency` (`SvalColor.windowLook`), or null for none. A private
-   * window has none: it wears Sval's private colours (`sval-header.css`)
-   * whatever its Workspace's colour and transparency.
+   * `transparency` (`SvalColor.windowLook`), with the colours an
+   * extension's theme gives the window laid over it
+   * ({@link extensionTheme}), or null for none. A private window has none:
+   * it wears Sval's private colours (`sval-header.css`) whatever its
+   * Workspace's colour and transparency.
    *
    * @param {string|object|null} color
    * @param {number} [transparency]
    * @returns {object|null}
    */
   windowLookOf(color, transparency = 0) {
+    return this._lookOf(color, transparency).look;
+  },
+
+  /**
+   * What {@link windowLookOf} answers, with the colour the look is drawn
+   * from, which is the extension's frame where its theme sets one, and the
+   * properties the theme lays over a window that keeps its palette
+   * (`SvalColor.extensionLook`).
+   *
+   * @param {string|object|null} color
+   * @param {number} transparency
+   * @returns {{look: object|null, color: string|object|null,
+   *   properties: object}}
+   */
+  _lookOf(color, transparency) {
+    const { SvalColor } = this._modules;
     if (this._modules.PrivateBrowsingUtils.isWindowPrivate(window)) {
+      return { look: null, color: null, properties: {} };
+    }
+    const context = {
+      scheme: this._scheme(),
+      more: this._moreContrast(),
+      seeThrough: this.seeThrough(),
+    };
+    const theme = this.extensionTheme();
+    const frame = theme?.colors.frame;
+    const base = frame ? { rgb: frame.rgb } : color;
+    const look = SvalColor.windowLook({ color: base, transparency }, context);
+    if (!theme) {
+      return { look, color: look ? base : null, properties: {} };
+    }
+    const key = `${SvalColor.colorKey(base)}|${transparency}|${context.scheme}|${context.more}|${context.seeThrough}`;
+    if (this._extensionLooks?.theme !== theme) {
+      this._extensionLooks = { theme, byKey: new Map() };
+    }
+    let answer = this._extensionLooks.byKey.get(key);
+    if (!answer) {
+      const laid = SvalColor.extensionLook(look, theme.colors, context);
+      answer = { ...laid, color: laid.look ? base : null };
+      this._extensionLooks.byKey.set(key, answer);
+    }
+    return answer;
+  },
+
+  /**
+   * The colours extensions draw over groups in this window
+   * (`SvalExtensionGroupColors.drawn`), none in a private window or an
+   * agent's, which ignore every extension's colours ({@link extensionTheme}).
+   *
+   * @returns {Map<string, {color: string, extension: string}>} By group.
+   */
+  extensionGroupColors() {
+    if (
+      this._modules.PrivateBrowsingUtils.isWindowPrivate(window) ||
+      this._agentLabel
+    ) {
+      return new Map();
+    }
+    return this._modules.SvalExtensionGroupColors.drawn();
+  },
+
+  /**
+   * The colours an extension's theme gives this window
+   * (`SvalExtensionTheme.colorsOf`), or null. A private window and an
+   * agent's ignore every extension's colours: a private window wears Sval's
+   * private colours, and an agent's the agent's hue (agent-control spec
+   * §6).
+   *
+   * @returns {{id: string, name: string, colors: object}|null}
+   */
+  extensionTheme() {
+    if (
+      this._modules.PrivateBrowsingUtils.isWindowPrivate(window) ||
+      this._agentLabel ||
+      (!this._nodes && document.documentElement.hasAttribute("data-sval-agent"))
+    ) {
       return null;
     }
-    return this._modules.SvalColor.windowLook(
-      { color, transparency },
-      {
-        scheme: this._scheme(),
-        more: this._moreContrast(),
-        seeThrough: this.seeThrough(),
-      }
-    );
+    return this._modules.SvalExtensionTheme.colorsOf(window, this._scheme());
   },
 
   /**
@@ -297,13 +367,21 @@ Object.assign(SvalPanel, {
     // What a ring's drag laid (`_turnWindow`), which the properties below
     // carry.
     root.style.removeProperty("background-image");
-    const look = this.windowLookOf(color, transparency);
+    const shown = this._lookOf(color, transparency);
+    const { look } = shown;
     this.windowLook = look;
-    this.windowColor = look ? color : null;
+    this.windowColor = shown.color;
     for (const name of this._tintProperties ?? []) {
       root.style.removeProperty(name);
     }
     this._tintProperties = [];
+    const properties = look
+      ? this._modules.SvalColor.windowProperties(look)
+      : shown.properties;
+    for (const [name, value] of Object.entries(properties)) {
+      root.style.setProperty(name, value);
+      this._tintProperties.push(name);
+    }
     if (!look) {
       root.removeAttribute("data-sval-tint");
       root.removeAttribute("data-sval-ink");
@@ -313,11 +391,6 @@ Object.assign(SvalPanel, {
       root.removeAttribute("windowsmica");
       return;
     }
-    const properties = this._modules.SvalColor.windowProperties(look);
-    for (const [name, value] of Object.entries(properties)) {
-      root.style.setProperty(name, value);
-      this._tintProperties.push(name);
-    }
     root.setAttribute("data-sval-tint", "true");
     root.setAttribute("data-sval-ink", look.side);
     root.toggleAttribute("data-sval-see-through", !!look.accent);
@@ -325,8 +398,12 @@ Object.assign(SvalPanel, {
     // draws across the whole window (`sval-panel.css`).
     root.toggleAttribute("data-sval-fade", look.fade);
     // Some of what is behind the window shows, which the window's menus
-    // follow (`sval-menu.css`); at no transparency the window is opaque.
-    root.toggleAttribute("data-sval-translucent", look.transparency > 0);
+    // follow (`sval-menu.css`); at no transparency the window is opaque,
+    // and so are the menus of a window whose extension colours its popups.
+    root.toggleAttribute(
+      "data-sval-translucent",
+      look.transparency > 0 && !("--sval-popup-bg" in properties)
+    );
     root.toggleAttribute(
       "windowsmica",
       look.material === "acrylic" || look.material === "blur"
@@ -461,6 +538,15 @@ Object.assign(SvalPanel, {
     }
     this._watchingAppearance = true;
     window.addEventListener("activate", () => this._keepLook());
+    // `LightweightThemeConsumer` has handed the window's theme to
+    // `SvalExtensionTheme`, or taken it away.
+    window.addEventListener("windowlwthemeupdate", () => {
+      if (this._nodes) {
+        this.render();
+      } else if (this._tintArgs) {
+        this._applyWindowTint(...this._tintArgs);
+      }
+    });
     for (const query of [
       "(prefers-color-scheme: dark)",
       "(prefers-contrast: more)",
@@ -530,9 +616,10 @@ Object.assign(SvalPanel, {
    * @param {{color: object, transparency: number}} look
    */
   _turnWindow(look) {
-    const turned = this.windowLookOf(look.color, look.transparency);
+    const shown = this._lookOf(look.color, look.transparency);
+    const turned = shown.look;
     this.windowLook = turned;
-    this.windowColor = look.color;
+    this.windowColor = shown.color;
     this._shownLook = look;
     document.documentElement.style.backgroundImage =
       turned.accentFill ?? turned.fill;

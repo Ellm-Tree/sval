@@ -936,6 +936,30 @@
       </section>
     </section>
 
+    <!-- The installed theme add-ons, drawn by `settings-extensions.js`.
+         `#extensions-themes` scrolls here, the place about:addons' themes
+         and Appearance's Manage themes lead to. -->
+    <section data-sval-pane="svalThemes" class="sval-settings">
+      <section
+        id="sval-themes"
+        class="sval-card sval-agents-card"
+        aria-labelledby="sval-themes-heading"
+        data-subcategory="themes"
+      >
+        <h2 id="sval-themes-heading" class="sval-heading-brand" tabindex="-1">
+          <img alt="" />
+          Themes
+        </h2>
+        <sval-list
+          id="sval-themes-list"
+          aria-labelledby="sval-themes-heading"
+        ></sval-list>
+        <div class="sval-extensions-foot">
+          <sval-link id="sval-themes-find">Find more themes</sval-link>
+        </div>
+      </section>
+    </section>
+
     <!-- A paired agent's page, in the site page's form: its permissions
          (agent-control spec §5.2), drawn by `settings-agent-policy.js`.
          While it shows, the category's other sections are hidden. -->

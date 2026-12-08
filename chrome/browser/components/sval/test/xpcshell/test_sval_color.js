@@ -1350,3 +1350,57 @@ add_task(function a_gradients_inks_hold_at_every_angle() {
     }
   }
 });
+
+/**
+ * An extension's frame is the window's colour exactly, in both appearances,
+ * and a text colour of the extension's that would not read on it is
+ * replaced by one solved for it.
+ */
+add_task(function an_extension_frame_is_shown_exactly() {
+  const frame = [0x1b / 255, 0x1f / 255, 0x3a / 255];
+  const unreadable = [0x20 / 255, 0x24 / 255, 0x44 / 255];
+  for (const scheme of SCHEMES) {
+    const context = { scheme, more: false };
+    const look = SvalColor.windowLook({ color: { rgb: frame } }, context);
+    Assert.equal(
+      SvalColor.css(look.tint),
+      SvalColor.css(frame),
+      `${scheme}: the frame unchanged`
+    );
+    const { look: laid } = SvalColor.extensionLook(
+      look,
+      {
+        frame: { rgb: frame, alpha: 1 },
+        tab_background_text: { rgb: unreadable, alpha: 1 },
+      },
+      context
+    );
+    Assert.equal(laid.strong, look.strong, `${scheme}: the solved ink stays`);
+  }
+});
+
+/**
+ * A theme that sets only keys laid over the palette leaves a window in its
+ * own palette, and a popup colour on the other side from the window's text
+ * is left out.
+ */
+add_task(function a_partial_extension_theme_keeps_the_palette() {
+  for (const scheme of SCHEMES) {
+    const context = { scheme, more: false };
+    const light = [1, 0.95, 0.97];
+    const { look, properties } = SvalColor.extensionLook(
+      null,
+      {
+        popup: { rgb: light, alpha: 1 },
+        tab_line: { rgb: [0.25, 0.32, 0.71], alpha: 1 },
+      },
+      context
+    );
+    Assert.equal(look, null, `${scheme}: the window keeps its palette`);
+    Assert.equal(
+      "--sval-popup-bg" in properties,
+      scheme === "light",
+      `${scheme}: a light popup only on a light window`
+    );
+  }
+});

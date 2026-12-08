@@ -293,9 +293,14 @@ Object.assign(SvalPanel, {
     const { DEVICE_NAMES_TOPIC } = this._modules;
     const onDevices = () => this.render();
     Services.obs.addObserver(onDevices, DEVICE_NAMES_TOPIC);
+    // An extension coloured a group, or its colours went with it.
+    const { GROUP_COLORS_TOPIC } = this._modules;
+    const onGroupColors = () => this.render();
+    Services.obs.addObserver(onGroupColors, GROUP_COLORS_TOPIC);
     this._forgetControlListener = () => {
       Services.obs.removeObserver(onControl, SvalAgentControl.CONTROL_TOPIC);
       Services.obs.removeObserver(onDevices, DEVICE_NAMES_TOPIC);
+      Services.obs.removeObserver(onGroupColors, GROUP_COLORS_TOPIC);
     };
 
     await this._startFromSync(remembered);

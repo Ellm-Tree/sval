@@ -67,7 +67,7 @@ const GROUPS = {
   ],
   workspaces: ["svalHomepage", "svalTabArchive", "importBrowserData"],
   appearance: [
-    "appearance",
+    "svalAppearance",
     "zoom",
     "fonts",
     "contrast",

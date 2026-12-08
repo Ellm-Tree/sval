@@ -58,7 +58,10 @@ const SvalNewWorkspace = {
    * spec §5). `focus` is `emoji` when the dialog reopens from the picker, so
    * focus returns to the button that opened it. `save` is the opener's write
    * of the fields, and `lookError` is true when the dialog reopens from the
-   * picker with the colour and emoji not saved.
+   * picker with the colour and emoji not saved. `overriddenBy`, for an edit,
+   * is the name of the extension whose colours the window or the group
+   * shows in place of its own (`SvalExtensionTheme`,
+   * `SvalExtensionGroupColors`).
    */
   _args: null,
 
@@ -92,6 +95,7 @@ const SvalNewWorkspace = {
     }
     const title = document.getElementById("sval-nw-title");
     title.after(...SvalWorkspaceForm.fields(document));
+    this._noteOverride();
     this._els = {
       form: document.querySelector(".sval-nw"),
       lookError: document.getElementById("sval-nw-look-error"),
@@ -172,6 +176,24 @@ const SvalNewWorkspace = {
     card.defaultFocus =
       this._args.focus === "emoji" ? this._form.els.emoji : this._form.els.name;
     card.focusDefault();
+  },
+
+  /**
+   * Says above the colours that an extension's colours show in place of
+   * the one chosen here, which is saved all the same.
+   */
+  _noteOverride() {
+    const name = this._args.overriddenBy;
+    if (!name) {
+      return;
+    }
+    const note = document.createElementNS("http://www.w3.org/1999/xhtml", "p");
+    note.className = "sval-nw-override";
+    note.dataset.extension = name;
+    note.textContent = this._args.tintsWindow
+      ? `${name} is overriding these colors. Transparency still applies.`
+      : `${name} is overriding this color.`;
+    document.querySelector(".sval-nw-color").before(note);
   },
 
   /**

@@ -142,15 +142,16 @@ innermost group that holds the tab.
   name holds the tabs in the first tab's place in your Workspace. When the
   first tab is already in a group, the new group goes right after that
   group. The Workspace panel shows the new group as "Untitled group".
-- **Changes to a group.** When an extension renames, recolors, or moves a
-  group, or moves a tab in or out of a group, the change syncs to your
-  other devices like your own edits. A group the extension folds stays
-  folded only on this device.
+- **Changes to a group.** When an extension renames or moves a group, or
+  moves a tab in or out of a group, the change syncs to your other devices
+  like your own edits. A group the extension folds stays folded only on
+  this device.
 - **Empty groups.** Sval deletes a group once an extension moves the last
   tab out of the group and the group holds no other group.
 - **Colors.** An extension knows the nine colors Firefox offers. A black
   group or one with a custom color shows to the extension as the closest
-  of those nine.
+  of those nine. A color the extension gives a group covers the group's
+  own color only on this device, until you remove the extension.
 - **Windows.** An extension can't move a tab or a group to another window.
 
 </Since>
@@ -219,6 +220,21 @@ The list shows every extension by name, with its description.
   computer.
 
 - **Find more extensions.** addons.mozilla.org opens in a new tab.
+
+<Since v="0.1.0-rc.13">
+
+### Themes
+
+The list shows every theme you installed by name, with its description.
+**Manage themes** in Settings › Appearance › Theme opens this list too.
+
+- **The switch.** The theme turns on or off. Turning on a theme turns off
+  the theme that was on, and the window goes back to your Workspace's own
+  color when every theme is off.
+- **Remove.** Sval deletes the theme from this device.
+- **Find more themes.** The themes on addons.mozilla.org open in a new tab.
+
+</Since>
 
 ### Installing from websites
 
@@ -321,10 +337,42 @@ Each extension with shortcuts has its own group that lists its shortcuts.
 **Change** opens the extension's page at its Keyboard shortcuts for this
 extension card, where the shortcuts change.
 
+<Since v="0.1.0-rc.13">
+
+## Themes and extension colors
+
+Themes and extensions like Adaptive Tab Bar Color recolor Sval's window,
+menus, and address bar on this device. Your Workspace's own color comes
+back when you remove the theme or the extension.
+
+- **Readable text.** Sval uses a theme's text and icon colors only where
+  the text and icons stay readable, and picks a readable color everywhere
+  else.
+- **Partial themes.** A theme that sets only some colors leaves the rest of
+  the window in your Workspace's color.
+- **Light or dark.** Settings › Appearance › Theme still chooses light or
+  dark for Sval and for websites. A theme that has dark colors shows the
+  dark colors when Sval is dark.
+- **What Sval leaves out.** Sval shows a theme's colors and leaves out the
+  theme's pictures.
+- **Private and agent windows.** Private windows and agents' windows keep
+  Sval's own colors.
+- **The Edit dialog.** A Workspace's Edit dialog names the theme or
+  extension that is coloring the window, and a group's Edit dialog names
+  the extension that chose the group's color. Sval saves the color you
+  choose and shows the color once the theme or extension is off.
+- **Installed themes.** Settings › Extensions › Themes lists your themes.
+
+</Since>
+
 ## Extensions Sval doesn't install
+
+<Until v="0.1.0-rc.13">
 
 - **Themes.** Sval draws its own colors. When you try to install a theme,
   Sval says "Sval doesn't support themes."
+
+</Until>
 
 <Until v="0.1.0-rc.13">
 

@@ -976,6 +976,10 @@ export function isDeviceWorkspace(nodes, id) {
  * @param {?{id: string, color: string|object|null}} [options.preview] A
  *   colour the Edit dialog is trying on group `id`, already filtered, drawn
  *   in place of the group's own.
+ * @param {Map<string, string|object>} [options.drawnOver] The colours
+ *   extensions draw over groups, by group, already filtered, each drawn in
+ *   place of the group's own and of a colour the Edit dialog tries
+ *   (`SvalExtensionGroupColors`).
  * @returns {object[]} `{ id, kind, name, url, color, tint, emoji, depth, setsize,
  *   posinset, hasChildren, expanded, showsSelection, firstShown, count, chain }`,
  *   in the order they are drawn. `firstShown` marks the first row drawn among
@@ -1007,6 +1011,7 @@ export function rows(
     transparent = new Set(),
     pendingName = () => undefined,
     preview = null,
+    drawnOver = new Map(),
   }
 ) {
   const byParent = childrenByParent(nodes);
@@ -1129,9 +1134,10 @@ export function rows(
       const hasChildren = CONTAINER_KINDS.has(kind) && !!children.length;
       const expanded = hasChildren && !isCollapsed(id);
       const color =
-        preview?.id === id
+        drawnOver.get(id) ??
+        (preview?.id === id
           ? preview.color
-          : colorOf(node.appearance?.color, "group");
+          : colorOf(node.appearance?.color, "group"));
       const tint = color ?? inherited;
       // Every coloured group from the outermost down to this row, so the panel
       // can draw a group inside a group as a surface inside a surface.

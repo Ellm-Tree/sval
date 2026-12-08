@@ -33,7 +33,9 @@
   align-items: center;
   color: inherit;
   -moz-context-properties: fill, fill-opacity;
-  fill: currentColor;
+  /* An extension's icon colour, where it reads on every surface a
+     control stands on (`SvalColor.extensionLook`); else the text's. */
+  fill: var(--sval-control-fill, currentColor);
   fill-opacity: 1;
 }
 
@@ -208,6 +210,9 @@
     border-radius: 999px;
     background-color: var(--sval-cluster-bg);
     box-shadow: var(--sval-cluster-shadow);
+    /* An extension's toolbar ink, solved on the cluster
+       (`SvalColor.extensionLook`), else the row's. */
+    color: var(--sval-cluster-ink, currentColor);
   }
 
   /* The records' set shows while any of its controls does. */
@@ -732,6 +737,14 @@
 /* A click on the field floats the Launcher (`SvalToolbar`). */
 #sval-panel-container > #sval-toolbar #urlbar:not([focused]) .urlbar-input {
   cursor: text;
+}
+
+/* An extension's selection colour in the address bar's pill, with its text
+   solved on it (`SvalColor.extensionLook`), else the system's. The
+   Launcher draws its own (`sval-launcher.css`). */
+#urlbar:not([sval-launcher-floating]) .urlbar-input:focus::selection {
+  background-color: var(--sval-field-highlight, Highlight);
+  color: var(--sval-field-highlight-ink, HighlightText);
 }
 
 /* ---------------------------------------------------------------- joined */

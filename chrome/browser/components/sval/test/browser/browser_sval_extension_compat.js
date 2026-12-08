@@ -5,11 +5,10 @@
 
 /**
  * Extensions that Sval's changes break (`SvalExtensionCompat`, extension-
- * compatibility spec): a refused theme and its doorhanger, the warnings for
- * an extension that hides tabs or asks for containers, hidden tabs in the
- * panel, and the sidebar switcher for extension sidebars. A refused install
- * is answered by a doorhanger on the extensions button; the other notices are
- * read from the extensions panel, where the user sees them.
+ * compatibility spec): the warnings for an extension that hides tabs or asks
+ * for containers, hidden tabs in the panel, and the sidebar switcher for
+ * extension sidebars. The notices are read from the extensions panel, where
+ * the user sees them.
  */
 
 /* import-globals-from head.js */
@@ -25,9 +24,6 @@ ChromeUtils.defineESModuleGetters(this, {
   ExtensionControlledPopup:
     "resource:///modules/ExtensionControlledPopup.sys.mjs",
   ExtensionTestCommon: "resource://testing-common/ExtensionTestCommon.sys.mjs",
-  HttpServer: "resource://testing-common/httpd.sys.mjs",
-  REFUSED_NOTIFICATION:
-    "moz-src:///browser/components/sval/SvalExtensionCompat.sys.mjs",
   removeNotice: "moz-src:///browser/components/sval/SvalAppNotices.sys.mjs",
   WARNED_PREF: "moz-src:///browser/components/sval/SvalExtensionCompat.sys.mjs",
   warnUnanswered:
@@ -71,37 +67,6 @@ async function installXPI(manifest) {
   return { install, ended: ended.promise, cancelled: cancelled.promise };
 }
 
-/**
- * Waits for the refusal's doorhanger on the selected tab, checks the button
- * it anchors on and that the download's progress doorhanger is gone, then
- * takes it down and checks the extensions panel carries no line for it.
- */
-async function assertRefused() {
-  const browser = gBrowser.selectedBrowser;
-  const refused = await TestUtils.waitForCondition(
-    () => PopupNotifications.getNotification(REFUSED_NOTIFICATION, browser),
-    "the refusal's doorhanger"
-  );
-  Assert.equal(refused.anchorID, "unified-extensions-button");
-  Assert.ok(refused.mainAction, "with a button that dismisses it");
-  Assert.equal(
-    PopupNotifications.getNotification("addon-progress", browser),
-    null,
-    "no download progress is left beside it"
-  );
-  refused.remove();
-  Assert.equal(
-    PopupNotifications.getNotification(REFUSED_NOTIFICATION, browser),
-    null,
-    "the doorhanger is taken down"
-  );
-  await TestUtils.waitForCondition(
-    () => !gUnifiedExtensions.button.open,
-    "the extensions button is released"
-  );
-  Assert.equal((await linesNow()).length, 0, "and the panel has no line");
-}
-
 function gecko(id) {
   return { browser_specific_settings: { gecko: { id } } };
 }
@@ -124,21 +89,6 @@ function whenUninstalled(id) {
     AddonManager.addAddonListener(listener);
   });
 }
-
-add_task(async function a_theme_is_refused_at_the_extensions_button() {
-  const { cancelled } = await installXPI({
-    ...gecko("theme@sval.invalid"),
-    name: "Red",
-    theme: { colors: { frame: "#ff0000", tab_background_text: "#000" } },
-  });
-  await within(cancelled, 10_000, "the theme's install being cancelled");
-  Assert.equal(
-    await AddonManager.getAddonByID("theme@sval.invalid"),
-    null,
-    "the theme was not installed"
-  );
-  await assertRefused();
-});
 
 add_task(async function a_containers_extension_installs_with_a_warning() {
   const id = "containers@sval.invalid";
@@ -198,38 +148,6 @@ add_task(async function an_extension_asking_for_both_gets_one_warning() {
   await waitForLines(0, "and the warning goes");
   Assert.equal(await AddonManager.getAddonByID(id), null, "it is gone");
   Services.prefs.clearUserPref(WARNED_PREF);
-});
-
-add_task(async function a_download_is_refused_before_it_asks_to_install() {
-  const xpi = ExtensionTestCommon.generateXPI({
-    manifest: {
-      ...gecko("downloaded-theme@sval.invalid"),
-      name: "Fetched Red",
-      theme: { colors: { frame: "#ff0000", tab_background_text: "#000" } },
-    },
-  });
-  registerCleanupFunction(() => xpi.remove(false));
-  // Served over HTTP: a file's address installs without a download.
-  const server = new HttpServer();
-  server.registerFile("/red.xpi", xpi);
-  server.start(-1);
-  registerCleanupFunction(() => new Promise(resolve => server.stop(resolve)));
-  const install = await AddonManager.getInstallForURL(
-    `http://localhost:${server.identity.primaryPort}/red.xpi`
-  );
-  let started = false;
-  const cancelled = new Promise(resolve =>
-    install.addListener({
-      onInstallStarted: () => {
-        started = true;
-      },
-      onDownloadCancelled: resolve,
-    })
-  );
-  install.install().catch(() => {});
-  await within(cancelled, 10_000, "the download being cancelled");
-  Assert.ok(!started, "the install never started, so nothing was prompted");
-  await assertRefused();
 });
 
 add_task(async function an_installed_containers_extension_stays_on() {

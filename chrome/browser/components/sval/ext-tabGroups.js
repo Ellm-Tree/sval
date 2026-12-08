@@ -141,7 +141,11 @@
           update: async (groupId, changes) => {
             this.get(groupId);
             return convert(
-              await lazy.SvalExtensionGroups.update(groupId, changes)
+              await lazy.SvalExtensionGroups.update(
+                groupId,
+                changes,
+                extension.id
+              )
             );
           },
 

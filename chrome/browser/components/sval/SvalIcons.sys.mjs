@@ -125,7 +125,6 @@ export const ICONS = Object.freeze({
   fingerprinting: "protection-icons/pr-fingerprint.svg",
   ads: "protection-icons/pr-ads.svg",
   blocked: "icons/shield-ban.svg",
-  refused: "icons/ban.svg",
   "page-error": "icons/shield-off.svg",
 
   // Settings' categories and rows.

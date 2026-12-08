@@ -4,8 +4,8 @@
 "use strict";
 
 /**
- * Sval's header (`SvalHeader`), its toolbar (`SvalToolbar`) and the default
- * theme it holds (`SvalThemes`), in a real window.
+ * Sval's header (`SvalHeader`) and its toolbar (`SvalToolbar`), in a real
+ * window.
  */
 
 /* import-globals-from sval_header_helpers.js */
@@ -16,11 +16,9 @@ Services.scriptloader.loadSubScript(
 );
 
 ChromeUtils.defineESModuleGetters(this, {
-  AddonManager: "resource://gre/modules/AddonManager.sys.mjs",
   SvalHeader: "moz-src:///browser/components/sval/SvalHeader.sys.mjs",
   CustomizableUI:
     "moz-src:///browser/components/customizableui/CustomizableUI.sys.mjs",
-  DEFAULT_THEME_ID: "moz-src:///browser/components/sval/SvalThemes.sys.mjs",
   SET_CONTROLS: "moz-src:///browser/components/sval/SvalToolbar.sys.mjs",
   EXTENSION_BUTTON_MENU_ID:
     "moz-src:///browser/components/sval/SvalExtensionButtonMenu.sys.mjs",
@@ -322,24 +320,6 @@ add_task(async function a_non_web_page_shows_its_full_address() {
   });
 });
 
-add_task(async function another_theme_never_stays_enabled() {
-  // Starting a theme gives it an internal address of its own, which Firefox
-  // keeps after the theme is disabled (`UUIDMap` in Extension.sys.mjs).
-  keepPrefs("extensions.webextensions.uuids");
-  const dark = await AddonManager.getAddonByID(
-    "firefox-compact-dark@mozilla.org"
-  );
-  Assert.ok(dark, "Firefox's built-in dark theme is present to try");
-  await dark.enable();
-  await TestUtils.waitForCondition(
-    () =>
-      Services.prefs.getCharPref("extensions.activeThemeID") ===
-      DEFAULT_THEME_ID,
-    "the default theme is put back"
-  );
-  Assert.ok(!dark.isActive, "the other theme is disabled again");
-});
-
 add_task(async function a_private_window_wears_the_private_header() {
   const win = await within(
     BrowserTestUtils.openNewBrowserWindow({ private: true }),
@@ -353,25 +333,6 @@ add_task(async function a_private_window_wears_the_private_header() {
     20_000,
     "the private window's closing"
   );
-});
-
-add_task(async function the_theme_list_shows_extensions_instead() {
-  await BrowserTestUtils.withNewTab("about:addons", async browser => {
-    await TestUtils.waitForCondition(
-      () => browser.contentWindow?.gViewController?.currentViewId,
-      "the add-ons page shows a view"
-    );
-    const win = browser.contentWindow;
-    await within(win.promiseInitialized, 10_000, "the add-ons page's start");
-    win.loadView("addons://list/theme");
-    await TestUtils.waitForCondition(
-      () =>
-        win.gViewController.currentViewId === "addons://list/extension" &&
-        win.document.querySelector("addon-list")?.getAttribute("type") ===
-          "extension",
-      "the extensions list is shown"
-    );
-  });
 });
 
 /**

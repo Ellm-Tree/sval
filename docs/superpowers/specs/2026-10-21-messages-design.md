@@ -196,11 +196,6 @@ answers it.
 A password manager that failed to install is tried again as soon as the
 network comes back, as well as at the next launch.
 
-**Refused at install.** An install Sval refuses is answered where Firefox
-shows its install prompt, on the extensions button:
-
-- A theme: "Sval doesn't support themes." OK.
-
 Firefox's add-on import offer is not shown: Sval's import brings no
 extensions, so nothing stages one.
 
@@ -313,8 +308,8 @@ draws the whole joined shape, around the button's face, down the stem and
 around the panel, as one filled path stroked once, so the edge keeps one
 width and one line at any display scale. The button keeps only its fill,
 which matches the popover's, and shows through the popover's window. One
-rule in `sval-header.css` covers all four, the doorhanger that answers a
-refused install from the extensions button, and the panel's workspace
+rule in `sval-header.css` covers all four, Firefox's doorhangers on the
+extensions button, and the panel's workspace
 switcher and Favorites dropdowns, which take the same attachment from the
 button that opens them. A dropdown that is not attached keeps its own deeper
 shadow.

@@ -504,6 +504,7 @@ Object.assign(SvalPanel, {
           colorLocked: "Agent Workspaces keep their own color.",
         }),
         ...(ownArchive && { autoArchive: ownArchive }),
+        overriddenBy: this._overriddenBy(row.id),
         save,
         preview,
       });
@@ -524,6 +525,27 @@ Object.assign(SvalPanel, {
     }
     this._focusRow(row.id);
     this._publishSoon();
+  },
+
+  /**
+   * The name of the extension whose colours show in place of a Workspace's
+   * or a group's own while the Edit dialog changes them: a Workspace's,
+   * the extension whose theme colours this window ({@link extensionTheme});
+   * a group's, the extension that coloured it
+   * ({@link extensionGroupColors}). Null when none does.
+   *
+   * @param {string} id A Workspace or group id.
+   * @returns {string|null}
+   */
+  _overriddenBy(id) {
+    const { WORKSPACE } = this._modules.SvalTree;
+    if (this._nodes[id]?.kind === WORKSPACE) {
+      return this.extensionTheme()?.name ?? null;
+    }
+    const extension = this.extensionGroupColors().get(id)?.extension;
+    return extension
+      ? (WebExtensionPolicy.getByID(extension)?.name ?? extension)
+      : null;
   },
 
   /**
