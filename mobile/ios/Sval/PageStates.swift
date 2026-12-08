@@ -23,6 +23,10 @@ final class PageStates {
         /// (`Page.historyPages`), which WebKit's opaque state gives no
         /// way to read.
         var pages: [String] = []
+        /// The jar of the page the state was taken from. Its form data and
+        /// pages were the jar's sites', so a page in another jar loads its
+        /// address afresh (isolated workspaces spec §5).
+        var jar: PageJar = .shared
     }
 
     /// The most tab states kept on disk, the oldest written going first:
@@ -48,14 +52,14 @@ final class PageStates {
     /// Keeps the state of a page let go for `id`, and on disk when it is a
     /// tab's that isn't private.
     func keep(_ id: String, state: Any, address: String?, isTab: Bool, isPrivate: Bool, savedPage: URL? = nil,
-              pages: [String] = []) {
-        held[id] = Saved(state: state, address: address, savedPage: savedPage, pages: pages)
+              pages: [String] = [], jar: PageJar = .shared) {
+        held[id] = Saved(state: state, address: address, savedPage: savedPage, pages: pages, jar: jar)
         guard let data = Self.onDisk(state, isTab: isTab, isPrivate: isPrivate) else {
             written[id] = nil
             disk.remove(id)
             return
         }
-        write(id, data, address: address, pages: pages)
+        write(id, data, address: address, pages: pages, jar: jar)
     }
 
     /// Writes the state of tab `id`'s live page, unless it is unchanged
@@ -63,10 +67,10 @@ final class PageStates {
     /// written.
     @discardableResult
     func save(_ id: String, state: Any, address: String?, isTab: Bool, isPrivate: Bool,
-              pages: [String] = []) -> Bool {
+              pages: [String] = [], jar: PageJar = .shared) -> Bool {
         guard let data = Self.onDisk(state, isTab: isTab, isPrivate: isPrivate),
               written[id] != Self.digest(data) else { return false }
-        write(id, data, address: address, pages: pages)
+        write(id, data, address: address, pages: pages, jar: jar)
         return true
     }
 
@@ -78,9 +82,9 @@ final class PageStates {
         return state as? Data
     }
 
-    private func write(_ id: String, _ data: Data, address: String?, pages: [String]) {
+    private func write(_ id: String, _ data: Data, address: String?, pages: [String], jar: PageJar) {
         written[id] = Self.digest(data)
-        disk.write(id, Disk.Stored(state: data, address: address, pages: pages))
+        disk.write(id, Disk.Stored(state: data, address: address, pages: pages, jar: jar))
     }
 
     private static func digest(_ data: Data) -> Int {
@@ -92,7 +96,9 @@ final class PageStates {
     /// The state kept for `id`, from memory or disk.
     func saved(_ id: String) -> Saved? {
         if let saved = held[id] { return saved }
-        return disk.read(id).map { Saved(state: $0.state, address: $0.address, pages: $0.pages ?? []) }
+        return disk.read(id).map {
+            Saved(state: $0.state, address: $0.address, pages: $0.pages ?? [], jar: $0.jar ?? .shared)
+        }
     }
 
     /// The state kept for `id`, for a page made for it. The memory's copy
@@ -148,6 +154,9 @@ private final class Disk: @unchecked Sendable {
         let state: Data
         let address: String?
         var pages: [String]?
+        /// Optional, so a file without one still reads, as the shared
+        /// jar's.
+        var jar: PageJar?
     }
 
     private let directory: URL

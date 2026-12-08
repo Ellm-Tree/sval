@@ -149,11 +149,13 @@ extension AppModel {
         return try? JSONSerialization.jsonObject(with: Data(color.utf8))
     }
 
-    func saveLook(_ row: OutlineRow, name: String, emoji: String?, color: String?) async -> Bool {
+    func saveLook(_ row: OutlineRow, name: String, emoji: String?, color: String?,
+                  isolated: Bool? = nil) async -> Bool {
         let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty else { return false }
         var ops: [[String: Any]] = []
         if name != row.name { ops.append(["kind": "rename", "id": row.id, "name": name]) }
+        if let isolated, let op = isolationOp(row.id, isolated: isolated) { ops.append(op) }
         if emoji != row.emoji || color != row.color {
             var look: [String: Any] = ["kind": "setAppearance", "id": row.id]
             look["emoji"] = emoji
@@ -277,12 +279,13 @@ extension AppModel {
         return await edit(ops) ? id : nil
     }
 
-    /// Makes a workspace, last in the order, and returns its id.
-    func addWorkspace(named name: String, emoji: String?, color: String?) async -> String? {
+    /// Makes a workspace, last in the order, isolated or shared, and
+    /// returns its id.
+    func addWorkspace(named name: String, emoji: String?, color: String?, isolated: Bool = false) async -> String? {
         let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty else { return nil }
         let id = UUID().uuidString.lowercased()
-        var ops: [[String: Any]] = [["kind": "addWorkspace", "name": name, "id": id]]
+        var ops: [[String: Any]] = [["kind": "addWorkspace", "name": name, "id": id, "isolated": isolated]]
         if emoji != nil || color != nil {
             var appearance: [String: Any] = ["kind": "setAppearance", "id": id]
             appearance["emoji"] = emoji
@@ -346,6 +349,37 @@ extension AppModel {
         let staying = siblings.filter { !members.contains($0) }
         let at = siblings.prefix { $0 != anchor }.filter { !members.contains($0) }.count
         return (at > 0 ? staying[at - 1] : nil, at < staying.count ? staying[at] : nil)
+    }
+
+    /// Isolates Workspace `id` or stops isolating it (isolated workspaces
+    /// spec §5). The flag is the one the desktop writes, so it syncs both
+    /// ways, and every device's pages of the Workspace follow it
+    /// (`Browser.keepInJars`).
+    @discardableResult
+    func setIsolation(_ id: String, isolated: Bool) async -> Bool {
+        guard let op = isolationOp(id, isolated: isolated) else { return false }
+        return await edit(op)
+    }
+
+    /// The write that makes Workspace `id` isolated or shared, or nil when
+    /// it is that already or has no jar to choose: the private session's
+    /// store is its own.
+    private func isolationOp(_ id: String, isolated: Bool) -> [String: Any]? {
+        guard let row = row(id), row.kind == .workspace, !isPrivate(id), row.isolated != isolated else { return nil }
+        return ["kind": "setIsolation", "id": id, "isolated": isolated]
+    }
+
+    /// How many tabs a move of `rows` into Workspace `destination`, or a
+    /// group in it, takes into another cookie jar: those from another
+    /// Workspace when either is isolated, since two Workspaces share a jar
+    /// only when neither is (isolated workspaces spec §6).
+    func tabsCrossingJar(_ rows: [OutlineRow], to destination: String) -> Int {
+        guard let target = row(destination) else { return 0 }
+        return outermost(rows).reduce(0) { count, moving in
+            guard let source = workspace(of: moving.id).flatMap(row), source.id != target.id,
+                  source.isolated || target.isolated else { return count }
+            return count + (moving.kind == .tab ? 1 : tree.inside(moving.id).tabs)
+        }
     }
 
     /// Puts Workspace `id` between `before` and `after` in the order every

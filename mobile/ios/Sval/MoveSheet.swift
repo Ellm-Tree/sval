@@ -32,6 +32,16 @@ struct MoveSheet: View {
     /// the group.
     @State private var naming: LookTarget?
     @State private var putBack: [[String: Any]] = []
+    /// A move into a Workspace with another cookie jar, while it is asked
+    /// (isolated workspaces spec §6).
+    @State private var crossing: Crossing?
+
+    /// A move that reloads its tabs in another jar, and what it does once
+    /// confirmed.
+    private struct Crossing {
+        let text: ConfirmText
+        let go: () -> Void
+    }
 
     private var theme: Theme { Theme(scheme, tint: sheetTint) }
     private var home: String? { rows.first.flatMap { model.workspace(of: $0.id) } }
@@ -85,6 +95,7 @@ struct MoveSheet: View {
             // likeliest place to move within.
             if let home { openWorkspaces.insert(home) }
         }
+        .asks($crossing, \.text) { $0.go() }
         .sheet(item: $naming) { target in
             LookEditor(target: target, onClose: { naming = nil }) { id in
                 guard let group = model.row(id) else { return }
@@ -113,7 +124,7 @@ struct MoveSheet: View {
         let current = rows.allSatisfy { $0.parentId == workspace.id }
         let open = openWorkspaces.contains(workspace.id)
         return HStack(spacing: 0) {
-            Button { Task { await move(to: workspace) } } label: {
+            Button { move(to: workspace) } label: {
                 HStack(spacing: Space.rowGap) {
                     WorkspaceTile(workspace: workspace, size: Tile.row)
                     Text(WorkspaceTile.name(workspace))
@@ -151,7 +162,7 @@ struct MoveSheet: View {
 
     private func destination(_ target: OutlineRow, text: String, icon: String, pad: CGFloat) -> some View {
         DestinationRow(text: text, icon: icon, indent: pad, current: rows.allSatisfy { $0.parentId == target.id },
-                       theme: theme) { Task { await move(to: target) } }
+                       theme: theme) { move(to: target) }
     }
 
     /// The groups in a Workspace in tree order, without the rows moving or
@@ -168,7 +179,21 @@ struct MoveSheet: View {
         }
     }
 
-    private func move(to target: OutlineRow) async {
+    /// Runs `go`, a move into Workspace `workspace` or a group in it, once
+    /// the user agrees when the move takes tabs into another jar. A move
+    /// between Workspaces that share one asks nothing.
+    private func confirmingJar(into workspace: String, _ go: @escaping () -> Void) {
+        let tabs = model.tabsCrossingJar(rows, to: workspace)
+        guard tabs > 0, let row = model.row(workspace) else { return go() }
+        crossing = Crossing(text: .moveAcrossJars(name: WorkspaceTile.name(row), tabs: tabs), go: go)
+    }
+
+    private func move(to target: OutlineRow) {
+        guard let workspace = model.workspace(of: target.id) else { return }
+        confirmingJar(into: workspace) { Task { await moving(to: target) } }
+    }
+
+    private func moving(to target: OutlineRow) async {
         guard let undo = await model.move(rows, to: target.id) else { return }
         dismiss()
         toasts.show(Toast(text: "Moved to \(describe(target))") {
@@ -180,8 +205,10 @@ struct MoveSheet: View {
     /// New Group…: the group is named first, as the desktop's is, and
     /// made with the rows in it in one write; Cancel writes nothing.
     private func nameNewGroup(in workspace: String) {
-        putBack = model.returnOps(for: model.outermost(rows))
-        naming = .newGroup(parent: workspace, members: rows.map(\.id))
+        confirmingJar(into: workspace) {
+            putBack = model.returnOps(for: model.outermost(rows))
+            naming = .newGroup(parent: workspace, members: rows.map(\.id))
+        }
     }
 
     /// "✈️ Travel › Lyon": the Workspace, and the group when there is one.

@@ -64,7 +64,9 @@ extension Browser {
         let kept = page.keptState
         let first = model.children(of: workspace).first?.id
         guard let id = await model.addTab(to: workspace, url: url, before: first) else { return nil }
-        if let kept { keepOffloaded(id, state: kept.state, address: url.absoluteString, pages: kept.pages) }
+        if let kept {
+            keepOffloaded(id, state: kept.state, address: url.absoluteString, pages: kept.pages, jar: page.store.jar)
+        }
         // The page stays in front only if it was: unpinning a pin behind
         // files its page as a tab and leaves the front alone.
         if front { select(id) }
@@ -91,7 +93,8 @@ extension Browser {
         guard let workspace = model.workspace(of: tab.id) else { return }
         let key = Self.pinKey(guid, in: workspace)
         if let page = pages[tab.id], let kept = page.keptState {
-            keepOffloaded(key, state: kept.state, address: kept.address, pages: kept.pages, from: page)
+            keepOffloaded(key, state: kept.state, address: kept.address, pages: kept.pages, jar: page.store.jar,
+                          from: page)
         }
         frontTabs[workspace] = key
     }
@@ -110,7 +113,7 @@ extension Browser {
             Diagnostics.log("pins: a link to another site opens as a tab")
             Task { await self.openNewTab(url, in: workspace) }
         }
-        if let restored = offloaded.take(key) {
+        if let restored = takeSaved(key, in: page.store.jar) {
             page.restore(restored.state, at: restored.address, pages: restored.pages)
             page.startsSaved(restored.savedPage ?? restored.address.flatMap(URL.init(string:)))
         } else if let url {

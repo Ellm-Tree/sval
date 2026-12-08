@@ -14,12 +14,17 @@ struct HeaderMenu: View, Equatable {
     let editable: Bool
     let groups: Bool
     let editsWorkspace: Bool
+    /// Whether the Workspace keeps a cookie jar of its own.
+    let isolated: Bool
     let onEditTabs: () -> Void
     let onEditWorkspace: () -> Void
+    /// Asks to isolate the Workspace, or to stop.
+    let onIsolate: () -> Void
     let onNewGroup: () -> Void
 
     static func == (a: HeaderMenu, b: HeaderMenu) -> Bool {
-        a.layout == b.layout && a.workspaceId == b.workspaceId && a.editable == b.editable && a.groups == b.groups && a.editsWorkspace == b.editsWorkspace
+        a.layout == b.layout && a.workspaceId == b.workspaceId && a.editable == b.editable && a.groups == b.groups
+            && a.editsWorkspace == b.editsWorkspace && a.isolated == b.isolated
     }
 
     var body: some View {
@@ -35,6 +40,12 @@ struct HeaderMenu: View, Equatable {
                            action: onEditTabs)
                     if editsWorkspace {
                         Button("Edit Workspace…", systemImage: "pencil", action: onEditWorkspace)
+                        // The desktop's labels for the Workspace menu's
+                        // entries (`SvalPanelSwitcher`).
+                        Button(action: onIsolate) {
+                            Label(isolated ? "Stop isolating Workspace…" : "Isolate Workspace…",
+                                  image: "workspace-isolated")
+                        }
                     }
                 }
                 if groups {

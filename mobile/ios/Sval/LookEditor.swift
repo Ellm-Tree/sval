@@ -42,6 +42,10 @@ struct LookEditor: View {
     @State private var color: String?
     @State private var saving = false
     @State private var deleting: OutlineRow?
+    /// Whether the Workspace is to keep a cookie jar of its own.
+    @State private var isolated: Bool
+    /// The isolation change Save asks about first.
+    @State private var isolating: IsolationChange?
     /// The one custom colour, kept while a preset is chosen (16a).
     @State private var custom: DesktopColor.Custom?
     @FocusState private var nameFocused: Bool
@@ -57,10 +61,12 @@ struct LookEditor: View {
             _name = State(initialValue: "")
             _emoji = State(initialValue: "")
             _color = State(initialValue: nil)
+            _isolated = State(initialValue: false)
         case .edit(let row):
             _name = State(initialValue: row.name)
             _emoji = State(initialValue: row.emoji ?? "")
             _color = State(initialValue: row.color)
+            _isolated = State(initialValue: row.isolated)
         }
     }
 
@@ -80,6 +86,12 @@ struct LookEditor: View {
         case .newGroup, .mergeGroup: false
         case .edit(let row): row.kind == .workspace
         }
+    }
+
+    /// Whether the sheet offers isolation: for a Workspace, but never the
+    /// private session's, whose store is its own.
+    private var choosesJar: Bool {
+        isWorkspace && !(editing.map { model.isPrivate($0.id) } ?? false)
     }
 
     private var title: String {
@@ -140,6 +152,17 @@ struct LookEditor: View {
                 ColorSection(color: $color, custom: $custom, isWorkspace: isWorkspace, surface: surface,
                              sheet: sheet, theme: Theme(scheme, tint: workspaceColor), name: name,
                              emoji: emoji.isEmpty ? nil : emoji) { nameFocused = false }
+                if choosesJar {
+                    Section {
+                        // The desktop's New Workspace words
+                        // (`new-workspace.xhtml`).
+                        Toggle(isOn: $isolated) {
+                            Text("Isolate this Workspace")
+                            Text("Sites in this Workspace get their own sign-ins and can’t see yours from other Workspaces.")
+                        }
+                    }
+                    .listRowBackground(look.field)
+                }
                 if let editing, isWorkspace {
                     Section {
                         Button("Delete This Workspace…", systemImage: "trash", role: .destructive) {
@@ -196,6 +219,9 @@ struct LookEditor: View {
             // A new one is named first; an edit opens on its look.
             if editing == nil { nameFocused = true }
         }
+        // An edit that changes the Workspace's jar asks first, as the
+        // desktop's Isolate Workspace does: every tab in it reloads.
+        .asks($isolating, \.text) { _ in commit() }
     }
 
     private func emojiTile(_ look: Look) -> some View {
@@ -239,12 +265,23 @@ struct LookEditor: View {
 
     private func save() {
         guard !saving, !name.trimmingCharacters(in: .whitespaces).isEmpty else { return }
+        if let editing, choosesJar, isolated != editing.isolated {
+            isolating = IsolationChange(workspace: editing.id, name: name.trimmingCharacters(in: .whitespaces),
+                                        isolated: isolated)
+            return
+        }
+        commit()
+    }
+
+    private func commit() {
+        guard !saving else { return }
         saving = true
         Task {
             let picked = emoji.isEmpty ? nil : emoji
             switch target {
             case .edit(let row):
-                if await model.saveLook(row, name: name, emoji: picked, color: color) { onClose() }
+                if await model.saveLook(row, name: name, emoji: picked, color: color,
+                                        isolated: choosesJar ? isolated : nil) { onClose() }
             case .newGroup(let parent, let members):
                 if let id = await model.addGroup(named: name, emoji: picked, color: color, in: parent,
                                                  holding: members.compactMap(model.row)) {
@@ -257,7 +294,7 @@ struct LookEditor: View {
                     onCreated(id)
                 }
             case .newWorkspace:
-                if let id = await model.addWorkspace(named: name, emoji: picked, color: color) {
+                if let id = await model.addWorkspace(named: name, emoji: picked, color: color, isolated: isolated) {
                     onClose()
                     onCreated(id)
                 }

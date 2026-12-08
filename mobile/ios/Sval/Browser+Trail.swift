@@ -185,7 +185,7 @@ extension Browser {
     /// Makes pin `pin`'s page under `key` afresh at the page `page` shows,
     /// with no history of its own and the saved page `page` had (pins
     /// spec §5).
-    private func remakePinWithoutHistory(_ key: String, _ pin: PinRow, _ page: Page) {
+    func remakePinWithoutHistory(_ key: String, _ pin: PinRow, _ page: Page) {
         let at = page.view.url
         let savedPage = page.savedPage
         offloaded.forget(key)
@@ -201,8 +201,9 @@ extension Browser {
     /// Makes tab `row`'s page afresh at the page `page` shows, with no
     /// history of its own, borrowing the trail of `row` less `urls`: the
     /// node's may not have been cleaned yet when the delete came from
-    /// another device.
-    private func remakeWithoutHistory(_ row: OutlineRow, _ page: Page, dropping urls: Set<String>) {
+    /// another device. The new page is in `store`, or else in `page`'s.
+    func remakeWithoutHistory(_ row: OutlineRow, _ page: Page, dropping urls: Set<String>,
+                              store: PageStore? = nil, why: String = "a page in its history was deleted") {
         let id = row.id
         let at = page.view.url ?? page.keptState?.address.flatMap(URL.init(string:))
         offloaded.forget(id)
@@ -220,7 +221,7 @@ extension Browser {
         }
         // Loading the page it showed again is no visit (`navigated`).
         restoring.insert(id)
-        remake(id, loading: at, why: "a page in its history was deleted", keepingHistory: false)
+        remake(id, loading: at, why: why, keepingHistory: false, store: store)
         if id == currentTabId { refreshState() }
     }
 

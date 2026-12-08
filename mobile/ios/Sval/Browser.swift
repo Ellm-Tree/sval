@@ -83,18 +83,8 @@ final class Browser {
 
     // MARK: Private session
 
-    /// The private session's WebKit store: cookies, cache and site storage
-    /// in memory, shared by the session's tabs as a private window's are,
-    /// and dropped with it. WebKit keeps one per store, so a store is made
-    /// once a session and never again (Firefox for iOS,
-    /// `DefaultWKEngineConfigurationProvider`).
-    @ObservationIgnored private var sessionStore: WKWebsiteDataStore?
-    var privateStore: WKWebsiteDataStore {
-        if let sessionStore { return sessionStore }
-        let store = WKWebsiteDataStore.nonPersistent()
-        sessionStore = store
-        return store
-    }
+    /// The WebKit store of each jar the pages use.
+    @ObservationIgnored let stores = WebStores()
 
     #if DEBUG
     /// Loads `html` into a tab's page, for the privacy check alone.
@@ -185,7 +175,7 @@ final class Browser {
         }
         frontTabs = frontTabs.filter { !ids.contains($0.value) }
         downloads.endPrivateSession()
-        sessionStore = nil
+        stores.endPrivateSession()
         PageZoom.endSession()
         let wasPrivate = currentTabId.map(ids.contains) ?? false || workspaceId.map(ids.contains) ?? false
         if wasPrivate {
@@ -216,8 +206,11 @@ final class Browser {
     /// another device's. WebKit requires the page made with the
     /// configuration it passes (`UIDelegate::UIClient::createNewPage`),
     /// which keeps the opener's session and its `window.opener`, so a
-    /// sign-in window can hand its result back.
-    func openWindow(from opener: String, configuration: WKWebViewConfiguration,
+    /// sign-in window can hand its result back. The window's page is in
+    /// `store`, its opener's jar, until its tab is in the tree, and is made
+    /// again in the jar of its tab's Workspace if that is another
+    /// (`keepInJars`).
+    func openWindow(from opener: String, store: PageStore, configuration: WKWebViewConfiguration,
                     for action: WKNavigationAction) -> WKWebView? {
         // A phone number or mail link that asks for a new tab goes to its
         // app, and no tab opens.
@@ -234,8 +227,7 @@ final class Browser {
         let id = UUID().uuidString.lowercased()
         windowsOpening[id] = OpeningWindow(parent: parent, opener: opener)
         openers[id] = opener
-        let page = makePage(id, address: nil, opens: nil, pin: false,
-                            privately: model.isPrivate(opener), configuration: configuration)
+        let page = makePage(id, address: nil, opens: nil, pin: false, store: store, configuration: configuration)
         Diagnostics.log("tabs: a page opened a window")
         // A window opened on a blank page gets its tab once a script sends
         // it to a web address (`navigated`).
@@ -624,7 +616,8 @@ final class Browser {
             Diagnostics.log("tabs: a page let go: \(why)")
             pages.removeValue(forKey: id)
             if let kept = page.keptState {
-                keepOffloaded(id, state: kept.state, address: kept.address, pages: kept.pages, from: page)
+                keepOffloaded(id, state: kept.state, address: kept.address, pages: kept.pages,
+                              jar: page.store.jar, from: page)
             }
             page.close()
             media[id] = nil
@@ -638,18 +631,20 @@ final class Browser {
 
     /// Keeps the state of `id`'s page let go. A private tab's page is told
     /// by the session's ids or, once its tab has left them, by the page.
-    /// `pages` are the addresses of the state's Back and Forward lists.
-    func keepOffloaded(_ id: String, state: Any, address: String?, pages: [String], from page: Page? = nil) {
+    /// `pages` are the addresses of the state's Back and Forward lists, and
+    /// `jar` the jar of the page it was taken from.
+    func keepOffloaded(_ id: String, state: Any, address: String?, pages: [String], jar: PageJar,
+                       from page: Page? = nil) {
         offloaded.keep(id, state: state, address: address, isTab: model.row(id)?.kind == .tab,
                        isPrivate: model.isPrivate(id) || page?.isPrivate == true, savedPage: page?.savedPage,
-                       pages: pages)
+                       pages: pages, jar: jar)
     }
 
     /// Tab `id`'s history as its live page holds it, or else as it was
     /// kept when its page was let go.
-    func keptHistory(_ id: String) -> (state: Any, pages: [String])? {
-        if let kept = pages[id]?.keptState { return (kept.state, kept.pages) }
-        return offloaded.saved(id).map { ($0.state, $0.pages) }
+    func keptHistory(_ id: String) -> (state: Any, pages: [String], jar: PageJar)? {
+        if let page = pages[id], let kept = page.keptState { return (kept.state, kept.pages, page.store.jar) }
+        return offloaded.saved(id).map { ($0.state, $0.pages, $0.jar) }
     }
 
     /// Returns once every page state written so far is on disk.
@@ -669,7 +664,7 @@ final class Browser {
         if isPrivate { return .isPrivate }
         guard let kept = page.keptState else { return .empty }
         return offloaded.save(id, state: kept.state, address: kept.address, isTab: true, isPrivate: isPrivate,
-                              pages: kept.pages)
+                              pages: kept.pages, jar: page.store.jar)
             ? .written : .unchanged
     }
 
@@ -885,10 +880,13 @@ final class Browser {
     final class ClosedHistory {
         private(set) var state: Any?
         private(set) var pages: [String]
+        /// The jar of the page the state was taken from.
+        let jar: PageJar
 
-        init(_ kept: (state: Any, pages: [String])?) {
+        init(_ kept: (state: Any, pages: [String], jar: PageJar)?) {
             state = kept?.state
             pages = kept?.pages ?? []
+            jar = kept?.jar ?? .shared
         }
 
         /// Whether the history or `current`, the address the tab showed,
@@ -991,7 +989,8 @@ final class Browser {
         for (index, id) in ids.enumerated() {
             let history = entry.histories[index]
             if let state = history.state {
-                keepOffloaded(id, state: state, address: entry.panes[index].url, pages: history.pages)
+                keepOffloaded(id, state: state, address: entry.panes[index].url, pages: history.pages,
+                              jar: history.jar)
             }
         }
         Diagnostics.log("splits: a closed split of \(ids.count) reopened")
@@ -1010,7 +1009,8 @@ final class Browser {
             return
         }
         if let state = entry.history.state {
-            keepOffloaded(id, state: state, address: entry.row.url, pages: entry.history.pages)
+            keepOffloaded(id, state: state, address: entry.row.url, pages: entry.history.pages,
+                          jar: entry.history.jar)
         }
         Diagnostics.log("tabs: a closed tab reopened, history \(entry.history.state == nil ? "lost" : "kept")")
         select(id)
@@ -1110,14 +1110,13 @@ final class Browser {
         if offset > 0, view.canGoForward { view.goForward() }
     }
     /// Clear Browsing Data: every site's cookies, storage and cache in the
-    /// store every tab but a private one uses, the sites' icons, the tabs'
+    /// stores every tab but a private one uses, the sites' icons, the tabs'
     /// pictures and the tabs' saved page states. The tree, history and
     /// settings stay, and so does the private session, whose store is its
     /// own. A page still open keeps its history, and writes its state again
     /// as it next settles or the app leaves the front.
     func clearBrowsingData() async {
-        await WKWebsiteDataStore.default().removeData(
-            ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince: .distantPast)
+        await WebStores.clearAll()
         SiteIcons.shared.forgetAll()
         PagePreviews.shared.forgetSaved()
         offloaded.forgetAll(keeping: model.isPrivate)

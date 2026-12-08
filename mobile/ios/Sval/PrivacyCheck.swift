@@ -57,7 +57,7 @@ enum PrivacyCheck {
     /// saved is then removed.
     private static func control(html: String, base: URL, marker: String) async {
         let control = marker + "control"
-        let view = WKWebView(frame: .zero, configuration: WKWebViewConfiguration())
+        let view = WKWebView(frame: .zero, configuration: WebStores.configuration(in: .shared))
         view.loadHTMLString(html.replacingOccurrences(of: marker, with: control), baseURL: base)
         try? await Task.sleep(for: .seconds(8))
         let found = await Task.detached { scan(for: Data(control.utf8)) }.value

@@ -291,7 +291,8 @@ extension Browser {
         Diagnostics.log("tabs: a page let go for its media: \(why)")
         pages.removeValue(forKey: id)
         if let kept = page.keptState {
-            keepOffloaded(id, state: kept.state, address: kept.address, pages: kept.pages, from: page)
+            keepOffloaded(id, state: kept.state, address: kept.address, pages: kept.pages, jar: page.store.jar,
+                          from: page)
         }
         page.close()
         media[id] = nil
@@ -331,16 +332,18 @@ extension Browser {
     /// Makes `id`'s page again for the video and audio choice of where it
     /// is, or of `url`, which it then loads, keeping its history unless
     /// `keepingHistory` is false. WebKit fixes a page's playback rule when
-    /// it is made.
-    func remake(_ id: String, loading url: URL?, why: String, keepingHistory: Bool = true) {
+    /// it is made. The page is made in `store`, or else in the jar the old
+    /// page was in.
+    func remake(_ id: String, loading url: URL?, why: String, keepingHistory: Bool = true,
+                store: PageStore? = nil) {
         guard let site = url ?? pages[id]?.view.url, let old = pages.removeValue(forKey: id) else { return }
         Diagnostics.log("tabs: a page made again: \(why)")
         let kept = keepingHistory ? old.keptState : nil
         old.close()
         media[id] = nil
-        // The page's own privacy, fixed when it was made: the session's
-        // ids no longer hold a tab that is closing.
-        let page = makePage(id, address: nil, opens: nil, pin: false, at: site, privately: old.isPrivate)
+        // The page's own jar, fixed when it was made: the session's ids no
+        // longer hold a tab that is closing.
+        let page = makePage(id, address: nil, opens: nil, pin: false, at: site, store: store ?? old.store)
         if let kept {
             page.restore(kept.state, at: kept.address, pages: kept.pages)
             if url == nil { restoring.insert(id) }
@@ -453,15 +456,19 @@ extension Browser {
         }
         // A page with no history of its own here starts from the node's
         // Back and Forward lists.
-        if offloaded.saved(row.id) == nil { borrowTrail(row.id, from: row) }
-        return makePage(row.id, address: row.url, opens: Self.openable(row), pin: false)
+        let store = pageStore(for: row.id)
+        if offloaded.saved(row.id)?.jar != store.jar { borrowTrail(row.id, from: row) }
+        return makePage(row.id, address: row.url, opens: Self.openable(row), pin: false, store: store)
     }
 
-    /// A page for `id`, put back as it was let go when it was at `address`,
-    /// or else loading `opens`.
+    /// A page for `id`, in `store` or else the store of the jar `id`
+    /// belongs in, put back as it was let go when it was at `address`, or
+    /// else loading `opens`. A state let go in another jar is dropped
+    /// (`takeSaved`).
     func makePage(_ id: String, address: String?, opens: URL?, pin: Bool, at site: URL? = nil,
-                          privately: Bool? = nil, configuration: WKWebViewConfiguration? = nil) -> Page {
-        let isPrivate = privately ?? model.isPrivate(id)
+                  store given: PageStore? = nil, configuration: WKWebViewConfiguration? = nil) -> Page {
+        let store = given ?? pageStore(for: id)
+        let isPrivate = store.jar == .privateSession
         let rules = model.siteRules(private: isPrivate)
         let host = site?.host() ?? offloaded.saved(id)?.address.flatMap(URL.init(string:))?.host() ?? opens?.host()
         // A page made at another site than its tab's visit ends the visit.
@@ -469,7 +476,7 @@ extension Browser {
         visits[id] = visit
         let page = Page(tabId: id, media: visit == nil ? rules.media(for: host) : .allow, visit: visit,
                         reportsTouch: pin,
-                        privateStore: isPrivate ? privateStore : nil,
+                        store: store,
                         configuration: configuration) { [weak self] action, webView in
             JavaScriptRules.allowed(action, in: webView, settings: self?.model.settings ?? [:])
         } onNavigate: { [weak self] tabId, url, title, isPrivate, fromHistory in
@@ -546,7 +553,7 @@ extension Browser {
         page.protected = rules.protectionsOn(for: host ?? "")
         page.loadsUnder(blocker)
         page.onNewWindow = { [weak self] configuration, action in
-            self?.openWindow(from: id, configuration: configuration, for: action)
+            self?.openWindow(from: id, store: store, configuration: configuration, for: action)
         }
         page.onCloseWindow = { [weak self] in self?.closeWindow(id) }
         // Made while the view is drawn; the bar takes its state after.
@@ -556,7 +563,7 @@ extension Browser {
         // moved the tab, or the app ended between the tree taking a new
         // address and the state's write landing.
         guard !pin else { return page }
-        let saved = offloaded.take(id)
+        let saved = takeSaved(id, in: store.jar)
         if let saved, saved.address == address {
             page.restore(saved.state, at: saved.address, pages: saved.pages)
             // Put back as it was: no new visit (`navigated`).

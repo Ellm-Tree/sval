@@ -13,6 +13,10 @@ import WebKit
 final class Page: NSObject, WKNavigationDelegate {
     /// Whether this is a private tab's page, which keeps nothing on disk.
     let isPrivate: Bool
+    /// The jar the page was made in, with its store. WebKit fixes a page's
+    /// store when it is made, so a page whose jar changes is made again
+    /// (`Browser.keepInJars`).
+    let store: PageStore
     /// The view's UI delegate, which the view holds weakly.
     private let panels: PagePanels
     /// Makes the page for a window this page opens, or nil to open none.
@@ -219,8 +223,8 @@ final class Page: NSObject, WKNavigationDelegate {
         media: SiteRules.Media,
         visit: Visit? = nil,
         reportsTouch: Bool = false,
-        privateStore: WKWebsiteDataStore? = nil,
-        configuration given: WKWebViewConfiguration? = nil,
+        store given: PageStore? = nil,
+        configuration: WKWebViewConfiguration? = nil,
         scriptAllowed: @escaping @MainActor (WKNavigationAction, WKWebView) -> Bool,
         onNavigate: @escaping @MainActor (String, URL, String, Bool, Bool) -> Void,
         onState: @escaping @MainActor () -> Void,
@@ -230,22 +234,26 @@ final class Page: NSObject, WKNavigationDelegate {
         self.media = media
         self.visit = visit
         self.scriptAllowed = scriptAllowed
-        let configuration = given ?? WKWebViewConfiguration()
+        // The shared store unless the caller names one: a default argument
+        // can't read the main actor's `PageStore.shared`.
+        let store = given ?? .shared
+        self.store = store
+        let passed = configuration
+        let configuration = WebStores.configuration(passed, in: store)
         // WebKit's configuration for a new window is a copy of the opener's,
         // which shares its content controller (`API::PageConfiguration::copy`),
         // and a handler added twice to one controller raises. The page gets
         // a controller of its own: WebKit checks only that the view is
         // related to its opener (`UIDelegate::UIClient::createNewPage`).
-        if given != nil {
+        if passed != nil {
             configuration.userContentController = WKUserContentController()
             configuration.mediaTypesRequiringUserActionForPlayback =
                 WKWebViewConfiguration().mediaTypesRequiringUserActionForPlayback
         }
         // A private tab keeps cookies, cache and site storage in the
         // session's store, in memory, which WebKit writes nowhere.
-        isPrivate = privateStore != nil
+        isPrivate = store.jar == .privateSession
         panels = isPrivate ? PrivatePagePanels() : PagePanels()
-        if let privateStore { configuration.websiteDataStore = privateStore }
         configuration.allowsInlineMediaPlayback = true
         // Phone numbers and addresses in a page's text become links, as in
         // Safari: a tap calls or opens Maps.

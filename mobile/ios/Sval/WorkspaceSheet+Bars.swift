@@ -49,9 +49,13 @@ extension WorkspaceSheet {
                 ToolbarItem(placement: .topBarTrailing) {
                     HeaderMenu(layout: $layout, workspaceId: workspace.id, editable: workspace.agent == nil,
                                groups: model.makesGroups(in: workspace.id),
-                               editsWorkspace: !isPrivateSession,
+                               editsWorkspace: !isPrivateSession, isolated: workspace.isolated,
                                onEditTabs: { editing = true },
                                onEditWorkspace: { editLook(of: workspace.id) },
+                               onIsolate: {
+                                   isolating = IsolationChange(workspace: workspace.id, name: WorkspaceTile.name(workspace),
+                                                               isolated: !workspace.isolated)
+                               },
                                onNewGroup: { look = .newGroup(parent: workspace.id) })
                         .equatable()
                 }

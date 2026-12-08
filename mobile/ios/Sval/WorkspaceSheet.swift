@@ -39,6 +39,8 @@ struct WorkspaceSheet: View {
         if let row = model.row(id) { look = .edit(row) }
     }
     @State var moving: OutlineRow?
+    /// Isolating the Workspace shown or stopping, while it is asked.
+    @State var isolating: IsolationChange?
     @State var deletingGroup: OutlineRow?
     /// The tab or split Split With… makes a split of.
     @State var splittingWith: OutlineRow?
@@ -164,6 +166,9 @@ struct WorkspaceSheet: View {
                 .tintedSheet(model.tint(of: workspace))
                 .presentationDetents([.large])
             }
+        }
+        .asks($isolating, \.text) { change in
+            Task { await model.setIsolation(change.workspace, isolated: change.isolated) }
         }
         .confirmationDialog(
             deletingGroup.map { "Delete “\(name($0))”?" } ?? "",

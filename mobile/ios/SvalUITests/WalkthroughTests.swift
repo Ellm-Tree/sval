@@ -724,6 +724,65 @@ final class WalkthroughTests: XCTestCase {
         XCTAssertTrue(labelled("Swift").waitForExistence(timeout: 5), "Undo brings the tab back")
     }
 
+    /// Isolates Workspace `name` from its ••• menu, saying yes to the
+    /// confirm.
+    private func isolate(_ name: String) {
+        app.buttons[name].firstMatch.tap()
+        let options = app.buttons["Workspace options"].firstMatch
+        waitUntil("\(name)'s ••• menu takes a tap") { options.isHittable }
+        options.tap()
+        let item = app.buttons["Isolate Workspace…"].firstMatch
+        XCTAssertTrue(item.waitForExistence(timeout: 5), "\(name)'s menu offers Isolate Workspace…")
+        item.tap()
+        let yes = app.buttons["Isolate Workspace"].firstMatch
+        XCTAssertTrue(yes.waitForExistence(timeout: 5), "Isolate Workspace… asks first")
+        yes.tap()
+        waitUntil("\(name) is isolated") { self.isolated(name) }
+    }
+
+    /// Opens Move to… from `row`'s swipe and picks Workspace `name`.
+    private func moveRow(_ row: XCUIElement, to name: String) {
+        swipeOpen(row)
+        let move = app.collectionViews.buttons["Move to…"]
+        XCTAssertTrue(move.waitForExistence(timeout: 5), "the row's swipe offers Move to…")
+        move.tap()
+        XCTAssertTrue(app.navigationBars["Move to…"].waitForExistence(timeout: 5), "Move to… opens")
+        // The strip's tile of the same name lies under the sheet.
+        let target = app.buttons.matching(identifier: name).allElementsBoundByIndex.last { $0.isHittable }
+        XCTAssertNotNil(target, "Move to… offers \(name)")
+        target?.tap()
+    }
+
+    /// Move to… asks before a tab goes into an isolated Workspace, and
+    /// moves a tab between two shared Workspaces without asking.
+    func testMoveAsksIntoIsolatedWorkspace() {
+        openWorkList()
+        isolate("Reading")
+        app.buttons["Work"].firstMatch.tap()
+        XCTAssertTrue(labelled("Swift").waitForExistence(timeout: 10), "Work's list shows")
+        moveRow(labelled("Swift"), to: "Reading")
+        let ask = app.staticTexts["Move this tab to “Reading”?"]
+        XCTAssertTrue(ask.waitForExistence(timeout: 5), "a move into an isolated Workspace asks first")
+        shot("move-confirm")
+        let yes = app.buttons["Move"].firstMatch
+        XCTAssertTrue(yes.exists, "the confirm's action is Move")
+        yes.tap()
+        XCTAssertTrue(app.navigationBars["Move to…"].waitForNonExistence(timeout: 5), "the yes closes Move to…")
+        XCTAssertTrue(labelled("Swift").waitForNonExistence(timeout: 5), "Swift leaves Work")
+        app.buttons["Reading"].firstMatch.tap()
+        XCTAssertTrue(labelled("Swift").waitForExistence(timeout: 10), "Swift lands in Reading")
+        app.buttons["Work"].firstMatch.tap()
+        XCTAssertTrue(labelled("Wikipedia").waitForExistence(timeout: 10), "Work's list shows")
+        moveRow(labelled("Wikipedia"), to: "Travel")
+        XCTAssertTrue(app.navigationBars["Move to…"].waitForNonExistence(timeout: 5),
+                      "a move between shared Workspaces closes Move to… at once")
+        XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Move this tab'")).firstMatch.exists,
+                       "a move between shared Workspaces asks nothing")
+        XCTAssertTrue(labelled("Wikipedia").waitForNonExistence(timeout: 5), "Wikipedia leaves Work")
+        app.buttons["Travel"].firstMatch.tap()
+        XCTAssertTrue(labelled("Wikipedia").waitForExistence(timeout: 10), "Wikipedia lands in Travel")
+    }
+
     /// A group's row closes and opens it.
     func testListGroupToggle() {
         openWorkList()
@@ -903,9 +962,18 @@ final class WalkthroughTests: XCTestCase {
         sleep(1)
         XCTAssertEqual(app.sliders.count, 0, "a preset shows no sliders")
         shot("edit-preset-light")
-        app.buttons["Custom color"].firstMatch.tap()
+        let custom = app.buttons["Custom color"].firstMatch
+        custom.tap()
         sleep(1)
-        app.swipeUp()
+        // Below the sliders lie Gradient, Isolate this Workspace and Delete
+        // This Workspace, more than the half-height sheet shows, so a flick
+        // coasts past the sliders and the lazy list lets them go. A drag
+        // that stops where it lifts takes Custom's row to the sheet's top,
+        // with the sliders under it.
+        let top = app.navigationBars["Edit Workspace"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 1))
+            .withOffset(CGVector(dx: 0, dy: 40))
+        custom.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            .press(forDuration: 0.05, thenDragTo: top, withVelocity: .default, thenHoldForDuration: 0.3)
         sleep(1)
         XCTAssertEqual(app.sliders.count, 3, "Custom shows Hue, Intensity and Shade")
         shot("edit-custom")
@@ -975,6 +1043,79 @@ final class WalkthroughTests: XCTestCase {
         sleep(1)
         shot("picked-reopened")
         XCTAssertTrue(app.sliders["Hue"].exists, "the Workspace holds the custom colour saved")
+    }
+
+    /// Whether the strip's tile for Workspace `name` reads as isolated.
+    private func isolated(_ name: String) -> Bool {
+        (app.buttons[name].firstMatch.value as? String)?.contains("Isolated") == true
+    }
+
+    /// Cancels the confirm showing with a tap on `outside`, which the
+    /// confirm doesn't cover. An action sheet drawn as a popover has no
+    /// Cancel button, and a tap outside it cancels. A tap in the status
+    /// bar reaches neither.
+    private func cancelConfirm(outside: XCUIElement) {
+        let cancel = app.buttons["Cancel"].firstMatch
+        if cancel.exists {
+            cancel.tap()
+        } else {
+            outside.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        }
+    }
+
+    /// Opens Edit Workspace from the ••• menu of the Workspace showing,
+    /// and turns Isolate this Workspace on.
+    private func editTurningIsolationOn(_ options: XCUIElement) -> (editor: XCUIElement, toggle: XCUIElement) {
+        options.tap()
+        let edit = app.buttons["Edit Workspace…"].firstMatch
+        XCTAssertTrue(edit.waitForExistence(timeout: 5), "the menu offers Edit Workspace…")
+        XCTAssertTrue(app.buttons["Isolate Workspace…"].exists, "a shared Workspace's menu offers Isolate Workspace…")
+        edit.tap()
+        let editor = app.navigationBars["Edit Workspace"]
+        XCTAssertTrue(editor.waitForExistence(timeout: 5), "Edit Workspace opens")
+        let toggle = app.switches.matching(NSPredicate(format: "label BEGINSWITH 'Isolate this Workspace'")).firstMatch
+        scroll(to: toggle, in: app.collectionViews.containing(.textField, identifier: "Name").firstMatch)
+        XCTAssertEqual(toggle.value as? String, "0", "a shared Workspace opens with the switch off")
+        // The switch sits at the row's trailing end, and a tap on the
+        // row's text leaves it as it was.
+        toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
+        waitUntil("the switch turns on") { toggle.value as? String == "1" }
+        return (editor, toggle)
+    }
+
+    /// Edit Workspace's Isolate this Workspace asks on Save: Cancel keeps
+    /// the sheet and the Workspace shared, and a yes isolates it, after
+    /// which the ••• menu offers to stop.
+    func testEditWorkspaceIsolateAsksOnSave() {
+        openWorkList()
+        let options = app.buttons["Workspace options"].firstMatch
+        var (editor, toggle) = editTurningIsolationOn(options)
+        editor.buttons["Save"].tap()
+        let ask = app.staticTexts["Isolate the “Work” Workspace?"]
+        XCTAssertTrue(ask.waitForExistence(timeout: 5), "Save asks before isolating")
+        XCTAssertTrue(app.buttons["Isolate Workspace"].exists, "the confirm's action is Isolate Workspace")
+        shot("isolate-confirm")
+        cancelConfirm(outside: editor)
+        XCTAssertTrue(ask.waitForNonExistence(timeout: 5), "Cancel closes the confirm")
+        XCTAssertTrue(editor.exists, "Cancel keeps Edit Workspace open")
+        XCTAssertEqual(toggle.value as? String, "1", "Cancel keeps the switch as it was set")
+        // The sheet covers the strip, so the Workspace is read once the
+        // sheet closes.
+        editor.buttons["Close"].tap()
+        XCTAssertTrue(editor.waitForNonExistence(timeout: 5), "Close closes Edit Workspace")
+        XCTAssertFalse(isolated("Work"), "Cancel leaves the Workspace shared")
+        (editor, toggle) = editTurningIsolationOn(options)
+        editor.buttons["Save"].tap()
+        let yes = app.buttons["Isolate Workspace"].firstMatch
+        XCTAssertTrue(yes.waitForExistence(timeout: 5), "Save asks again")
+        yes.tap()
+        XCTAssertTrue(editor.waitForNonExistence(timeout: 5), "the yes saves and closes Edit Workspace")
+        waitUntil("the Workspace is isolated") { self.isolated("Work") }
+        options.tap()
+        XCTAssertTrue(app.buttons["Stop isolating Workspace…"].firstMatch.waitForExistence(timeout: 5),
+                      "an isolated Workspace's menu offers Stop isolating Workspace…")
+        XCTAssertFalse(app.buttons["Isolate Workspace…"].exists, "and not Isolate Workspace…")
+        shot("isolated-menu")
     }
 
     /// Setup's folder choice and server form, on an app with no folder:

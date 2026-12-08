@@ -55,9 +55,9 @@ final class ContentRulesTests: XCTestCase {
         try? FileManager.default.removeItem(at: storeURL)
     }
 
-    /// The classes hidden on a page at `address`.
-    private func hidden(at address: String) async throws -> Set<String> {
-        let configuration = WKWebViewConfiguration()
+    /// The classes hidden on a page at `address`, in `store`.
+    private func hidden(at address: String, in store: PageStore? = nil) async throws -> Set<String> {
+        let configuration = WebStores.configuration(in: store ?? .shared)
         for list in lists { configuration.userContentController.add(list) }
         let view = WKWebView(frame: CGRect(x: 0, y: 0, width: 320, height: 640), configuration: configuration)
         let loaded = Loaded()
@@ -107,6 +107,19 @@ final class ContentRulesTests: XCTestCase {
     func testARuleForEntitiesAloneHidesNowhere() async throws {
         let site = try await hidden(at: "https://www.figma.com/")
         XCTAssertFalse(site.contains("vipbox"))
+    }
+
+    /// The lists hide in an isolated Workspace's store as in the shared
+    /// one: WebKit applies a page's rule lists whatever its store.
+    func testRulesHideInAnIsolatedWorkspacesStore() async throws {
+        let jar = PageJar.workspace(UUID().uuidString.lowercased())
+        addTeardownBlock {
+            if let identifier = jar.identifier { try? await WKWebsiteDataStore.remove(forIdentifier: identifier) }
+        }
+        let isolated = try await hidden(at: "https://news.example.com/", in: WebStores().store(for: jar))
+        let shared = try await hidden(at: "https://news.example.com/")
+        XCTAssertEqual(isolated, shared)
+        XCTAssertTrue(isolated.contains("specific"))
     }
 }
 

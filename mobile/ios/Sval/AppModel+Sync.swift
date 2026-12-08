@@ -283,6 +283,9 @@ extension AppModel {
             browser.reconcile()
             PagePreviews.shared.keep(only: Browser.pictured(rows, pins: pinsByWorkspace))
         }
+        // A Workspace's isolation is a change of its row's content.
+        if treeChange != .none || pinsChanged { browser.keepInJars() }
+        browser.pruneJars()
         await browser.offloadHiddenWorkspaces()
         Signposts.refresh.endInterval("pages", pages)
         Signposts.refresh.endInterval("refreshRows", refresh, "\(self.rows.count) rows")

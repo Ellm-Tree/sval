@@ -20,7 +20,8 @@ final class PageStatesTests: XCTestCase {
     private func makePage(privately: Bool = false) -> Page {
         let configuration = WKWebViewConfiguration()
         configuration.setURLSchemeHandler(LocalPages(), forURLScheme: LocalPages.scheme)
-        return Page(tabId: "tab", media: .allow, privateStore: privately ? .nonPersistent() : nil,
+        let store = privately ? PageStore(jar: .privateSession, data: .nonPersistent()) : .shared
+        return Page(tabId: "tab", media: .allow, store: store,
                     configuration: configuration, scriptAllowed: { _, _ in true },
                     onNavigate: { _, _, _, _, _ in }, onState: {}, onScroll: { _, _ in })
     }
@@ -103,6 +104,16 @@ final class PageStatesTests: XCTestCase {
         await written(states)
         XCTAssertEqual(states.saved("tab")?.pages, ["a", "c"])
         XCTAssertEqual(PageStates(directory: directory).saved("tab")?.pages, ["a", "c"])
+    }
+
+    /// A state keeps the jar of the page it was taken from, on disk too,
+    /// so a page made in another jar doesn't take it back.
+    func testAStateKeepsItsJarOnDisk() async {
+        let states = PageStates(directory: directory)
+        states.keep("tab", state: Data([1]), address: "b", isTab: true, isPrivate: false, jar: .workspace("w"))
+        await written(states)
+        XCTAssertEqual(states.saved("tab")?.jar, .workspace("w"))
+        XCTAssertEqual(PageStates(directory: directory).saved("tab")?.jar, .workspace("w"))
     }
 
     func testAPinsStateStaysInMemory() async {
