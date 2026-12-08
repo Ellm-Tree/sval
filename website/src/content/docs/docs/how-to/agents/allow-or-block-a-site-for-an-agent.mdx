@@ -4,6 +4,8 @@ description: Answer Sval when an agent wants a new site, or set a rule for a sit
 ---
 
 import Screenshot from "../../../../../components/Screenshot.astro";
+import Since from "../../../../../components/docs/Since.astro";
+import Until from "../../../../../components/docs/Until.astro";
 
 Each agent has its own rules for sites. Sval asks you the first time an
 agent opens a site, and your answer becomes a rule for that site. You can
@@ -14,7 +16,17 @@ you never want it on your bank's site.
 
 ## Answer when an agent opens a new site
 
+<Until v="0.1.0-rc.13">
+
 Sval brings the agent's window forward and asks you there.
+
+</Until>
+
+<Since v="0.1.0-rc.13">
+
+Sval's question opens under the Notices button in the window you're using.
+
+</Since>
 
 1. Read which site the agent wants to open.
 2. Optional: where the alert shows **Remember for**, choose the address

@@ -54,6 +54,19 @@ const isStopped = e => e.code === "stopped_by_user";
 const STOP_ICON = "chrome://browser/content/sval/agent-stop.svg";
 
 /**
+ * The user, who pressed a control in the agent's window, answers there: the
+ * line of the agent's question in that window, once it is in front.
+ *
+ * @param {Element} browser The agent's tab's browser.
+ * @returns {Promise<Element>}
+ */
+async function answeringIn(browser) {
+  const win = browser.ownerGlobal;
+  await within(SimpleTest.promiseFocus(win), 10_000, "the agent's window");
+  return alertIn(win);
+}
+
+/**
  * Stop refuses the agent's calls, on every tab of its workspace, and Resume
  * takes its place on the card until pressed. The overlay stays up, and the
  * workspace stays the agent's.
@@ -132,12 +145,12 @@ add_task(async function stop_is_reached_and_pressed_from_the_keyboard() {
  * Stop is cancelled: allowing the site afterwards does not move the tab.
  */
 add_task(async function stop_cancels_a_load_waiting_on_the_user() {
-  const { call, tab, win, browser, stop } = await stopSetup();
+  const { call, tab, browser, stop } = await stopSetup();
   const pending = call("navigate_tab", { tab, to: ORG_PAGE });
   pending.catch(() => {});
-  const doc = await alertIn(win);
+  await alertIn();
   stop.click();
-  await choose(doc, "allow");
+  await choose(await answeringIn(browser), "allow");
   await Assert.rejects(
     pending,
     isStopped,

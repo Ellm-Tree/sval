@@ -128,7 +128,7 @@ add_task(async function denying_pairs_nothing() {
   const agent = await connectAgent();
   const before = await agentsWorkspaces();
   const id = agent.pairing();
-  (await pairingAlert()).querySelector(".sval-ap-deny").click();
+  (await pairingAlert()).querySelector('[data-choice="deny"]').click();
   const { result } = await agent.reply(id);
   Assert.equal(errorOf(result), "pairing_denied");
   Assert.ok(!agent.client.frames.some(f => f.ctl?.paired), "no secret");
@@ -137,7 +137,7 @@ add_task(async function denying_pairs_nothing() {
 
 add_task(async function concurrent_pairing_requests_share_one_alert() {
   const agent = await connectAgent();
-  const alerts = countAlerts(window);
+  const alerts = countAlerts();
   const first = agent.pairing();
   const second = agent.pairing();
   await pair(await pairingAlert());
@@ -280,7 +280,7 @@ add_task(async function a_paired_agent_renames_its_workspace_for_a_new_task() {
 add_task(async function one_launch_pairs_once_and_two_pair_twice() {
   const launch = freshLaunch();
   const same = [await connectAgent({ launch }), await connectAgent({ launch })];
-  const alerts = countAlerts(window);
+  const alerts = countAlerts();
   const { ids, doc } = await pairTogether(same);
   await pair(doc);
   for (const [i, agent] of same.entries()) {
@@ -337,7 +337,7 @@ add_task(async function a_denied_shared_pairing_denies_both() {
   ];
   const before = await agentsWorkspaces();
   const { ids, doc } = await pairTogether(agents);
-  doc.querySelector(".sval-ap-deny").click();
+  doc.querySelector('[data-choice="deny"]').click();
   for (const [i, agent] of agents.entries()) {
     Assert.equal(errorOf((await agent.reply(ids[i])).result), "pairing_denied");
   }
@@ -359,9 +359,9 @@ add_task(async function a_shared_pairing_survives_one_side_closing() {
   const { record } = await agents[1].paired();
   Assert.ok(record, "the open side is paired");
   Assert.deepEqual(
-    (await agentsWorkspaces()).filter(ws => !before.includes(ws)),
-    record.workspaces.map(w => w.workspaceId),
-    "in one workspace"
+    (await agentsWorkspaces()).filter(ws => !before.includes(ws)).sort(),
+    record.workspaces.map(w => w.workspaceId).sort(),
+    "the workspaces made are the agent's"
   );
 });
 

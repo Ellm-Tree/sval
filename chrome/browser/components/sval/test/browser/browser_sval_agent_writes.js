@@ -25,24 +25,26 @@ add_setup(async function () {
 const FETCH = /button "Send by fetch" \[(e\d+)\]/;
 
 add_task(async function deny_cancels_a_fetch_the_click_sent() {
-  const { call, win, alerts, tab, ref } = await writesSetup();
+  const { call, alerts, tab, ref } = await writesSetup();
   const seen = requestsTo("/sval-fetch");
   const clicked = call("click_element", { tab, ref: ref(FETCH) });
-  const doc = await alertIn(win);
+  const doc = await alertIn();
   Assert.equal(
-    doc.querySelector(".sval-aa").dataset.kind,
+    doc.dataset.kind,
     "writes",
     "the alert asks about the writes the agent's input sent"
   );
   Assert.ok(
-    doc.getElementById("sval-aa-question").textContent.includes(AGENT_LABEL),
+    doc
+      .querySelector(".sval-request-question")
+      .textContent.includes(AGENT_LABEL),
     "it names the agent"
   );
-  Assert.ok(!doc.getElementById("sval-aa-detail").hidden, "it says why");
+  Assert.ok(!doc.querySelector(".sval-request-detail").hidden, "it says why");
   Assert.deepEqual(heldRequests(doc), [
     { method: "POST", target: "example.com", path: "/sval-fetch" },
   ]);
-  const buttons = [...doc.querySelectorAll("sval-dialog [data-choice]")];
+  const buttons = [...doc.querySelectorAll("[data-choice]")];
   Assert.deepEqual(
     buttons.map(b => b.dataset.choice),
     ["allow", "allow_always", "deny_always", "deny"],
@@ -51,11 +53,6 @@ add_task(async function deny_cancels_a_fetch_the_click_sent() {
   Assert.ok(
     buttons.slice(1, 3).every(b => b.textContent.includes("example.com")),
     "the always choices name the site"
-  );
-  Assert.equal(
-    doc.activeElement?.dataset.choice,
-    "deny",
-    "Deny is the default"
   );
   Assert.equal(seen.started, 1, "the request started");
   Assert.deepEqual(seen.stopped, [], "and waits for the user");
@@ -72,13 +69,13 @@ add_task(async function deny_cancels_a_fetch_the_click_sent() {
 });
 
 add_task(async function allow_lets_a_form_post_through_and_the_page_moves() {
-  const { call, win, tab, browser, ref } = await writesSetup();
+  const { call, tab, browser, ref } = await writesSetup();
   const seen = requestsTo("/sval-form");
   const clicked = call("click_element", {
     tab,
     ref: ref(/button "Sign in" \[(e\d+)\]/),
   });
-  const doc = await alertIn(win);
+  const doc = await alertIn();
   Assert.deepEqual(heldRequests(doc), [
     { method: "POST", target: "example.com", path: "/sval-form" },
   ]);
@@ -98,16 +95,16 @@ add_task(async function allow_lets_a_form_post_through_and_the_page_moves() {
  * the same button asks again.
  */
 add_task(async function allow_covers_one_action() {
-  const { call, win, alerts, tab, ref } = await writesSetup();
+  const { call, alerts, tab, ref } = await writesSetup();
   const seen = requestsTo("/sval-fetch");
   const first = call("click_element", { tab, ref: ref(FETCH) });
-  await choose(await alertIn(win), "allow");
+  await choose(await alertIn(), "allow");
   Assert.equal((await first).writes, "allowed");
   // The stops are listed in the order they come, and an allowed request can
   // still be on the network when the next one is cancelled.
   await stopped(seen, 1);
   const second = call("click_element", { tab, ref: ref(FETCH) });
-  const doc = await alertIn(win);
+  const doc = await alertIn();
   Assert.equal(alerts.opened, 2, "the next click's write asks again");
   await choose(doc, "deny");
   Assert.equal((await second).writes, "denied");
@@ -122,10 +119,10 @@ add_task(async function allow_covers_one_action() {
  * task or any later one.
  */
 add_task(async function always_denying_a_site_makes_it_read_only() {
-  const { call, store, agent, win, alerts, tab, ref } = await writesSetup();
+  const { call, store, agent, alerts, tab, ref } = await writesSetup();
   const seen = requestsTo("/sval-fetch");
   const first = call("click_element", { tab, ref: ref(FETCH) });
-  await choose(await alertIn(win), "deny_always");
+  await choose(await alertIn(), "deny_always");
   Assert.equal((await first).writes, "denied");
   Assert.equal(
     store.policyOf(agent.agentId).sites["example.com"],
@@ -145,10 +142,10 @@ add_task(async function always_denying_a_site_makes_it_read_only() {
  * later one.
  */
 add_task(async function always_allowing_a_site_makes_it_full_access() {
-  const { call, store, agent, win, alerts, tab, ref } = await writesSetup();
+  const { call, store, agent, alerts, tab, ref } = await writesSetup();
   const seen = requestsTo("/sval-fetch");
   const first = call("click_element", { tab, ref: ref(FETCH) });
-  await choose(await alertIn(win), "allow_always");
+  await choose(await alertIn(), "allow_always");
   Assert.equal((await first).writes, "allowed");
   Assert.equal(
     store.policyOf(agent.agentId).sites["example.com"],
@@ -293,10 +290,10 @@ add_task(async function a_blank_popup_writes_at_its_makers_level() {
  * site blocked meanwhile has its writes denied whatever the answer.
  */
 add_task(async function always_never_overwrites_a_blocked_site() {
-  const { call, store, agent, win, tab, ref } = await writesSetup();
+  const { call, store, agent, tab, ref } = await writesSetup();
   const seen = requestsTo("/sval-fetch");
   const clicked = call("click_element", { tab, ref: ref(FETCH) });
-  const doc = await alertIn(win);
+  const doc = await alertIn();
   await store.setSiteLevel(agent.agentId, "example.com", "blocked");
   await choose(doc, "allow_always");
   Assert.equal((await clicked).writes, "denied");

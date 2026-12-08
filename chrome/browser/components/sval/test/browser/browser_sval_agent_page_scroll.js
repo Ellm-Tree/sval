@@ -57,8 +57,8 @@ async function writesWhenScrolled(browser) {
  * @param {string} kind The alert's `data-kind`.
  */
 async function denyTheScrollsWrite(win, kind) {
-  const doc = await alertIn(win);
-  Assert.equal(doc.querySelector(".sval-aa").dataset.kind, kind);
+  const doc = await alertIn();
+  Assert.equal(doc.dataset.kind, kind);
   Assert.deepEqual(
     heldRequests(doc),
     [{ method: "POST", target: "example.com", path: "/sval-fetch" }],

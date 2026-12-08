@@ -22,12 +22,18 @@ import {
   updateLines,
   watchNotices,
 } from "moz-src:///browser/components/sval/SvalAppNotices.sys.mjs";
+import {
+  pendingRequests,
+  watchRequests,
+} from "moz-src:///browser/components/sval/SvalAgentAlerts.sys.mjs";
+import { drawRequest } from "moz-src:///browser/components/sval/SvalAgentRequestLine.sys.mjs";
 import { htmlElement } from "moz-src:///browser/components/sval/SvalDom.sys.mjs";
 import { SvalPopover } from "moz-src:///browser/components/sval/SvalPopover.sys.mjs";
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
   AppMenuNotifications: "resource://gre/modules/AppMenuNotifications.sys.mjs",
+  PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
 });
 
 export const NOTICES_BUTTON_ID = "sval-notices-button";
@@ -36,8 +42,37 @@ export const NOTICES_PANEL_ID = "sval-notices-panel";
 /** Per window, its popover once built. */
 const panels = new WeakMap();
 
-/** The `AppMenuNotifications` notices the popover has opened itself for. */
+/**
+ * The `AppMenuNotifications` notices and agents' requests the popover has
+ * opened itself for.
+ */
 const opened = new WeakSet();
+
+/** Per popover, what stops the holds of the request lines it shows. */
+const holds = new WeakMap();
+
+/**
+ * @param {Window} win
+ * @returns {object[]} The agents' requests `win` shows: none in a private
+ *   window, where an agent has no business.
+ */
+function requestsFor(win) {
+  return lazy.PrivateBrowsingUtils.isWindowPrivate(win)
+    ? []
+    : pendingRequests();
+}
+
+/**
+ * Stops the holds of the request lines `panel` shows.
+ *
+ * @param {Element} panel
+ */
+function stopHolds(panel) {
+  for (const stop of holds.get(panel) ?? []) {
+    stop();
+  }
+  holds.delete(panel);
+}
 
 /**
  * A button that closes the popover, then runs `action`. It closes first
@@ -114,11 +149,25 @@ function drawLine(panel, line) {
   );
 }
 
-function fill(panel, lines) {
+/**
+ * Draws the popover's lines: agents' requests first, oldest first, then the
+ * notices. A request's line is drawn afresh each time, and its hold starts
+ * over, so a line that moves under the pointer never takes a click meant for
+ * the one that stood there.
+ *
+ * @param {Element} panel
+ * @param {object[]} lines From `updateLines`.
+ * @param {object[]} requests From `requestsFor`.
+ */
+function fill(panel, lines, requests) {
+  stopHolds(panel);
+  const win = panel.documentGlobal;
+  const drawn = requests.map(request => drawRequest(win, request));
   const list = htmlElement(
     panel.ownerDocument,
     "div",
     {},
+    ...drawn.map(({ line }) => line),
     ...lines.map(line => drawLine(panel, line))
   );
   // Drawn again as a notice comes or goes while open, the list keeps its
@@ -127,6 +176,10 @@ function fill(panel, lines) {
     panel.state === "open" ? (panel.firstElementChild?.scrollTop ?? 0) : 0;
   panel.replaceChildren(list);
   list.scrollTop = scrolled;
+  holds.set(
+    panel,
+    drawn.map(({ start }) => start())
+  );
 }
 
 /**
@@ -149,8 +202,12 @@ function panelFor(win) {
     attributes: { flip: "slide", orient: "vertical" },
     // Grows from its button, reaching past it as the header's popovers do.
     stem: { hang: true },
-    onShowing: () => fill(handle.popup, updateLines(win)),
-    onHidden: () => handle.popup.removeAttribute("noautohide"),
+    onShowing: () => fill(handle.popup, updateLines(win), requestsFor(win)),
+    onHidden: () => {
+      stopHolds(handle.popup);
+      handle.popup.removeAttribute("noautohide");
+      handle.popup.removeAttribute("noautofocus");
+    },
   });
   panels.set(win, handle);
   return handle;
@@ -166,9 +223,17 @@ export const SvalNoticesButton = {
   startWindow(win) {
     const update = () => this.update(win);
     const forget = watchNotices(update);
+    const forgetRequests = watchRequests(update);
     // A notice raised while no window was active opens on the next one.
     win.addEventListener("activate", update);
-    win.addEventListener("unload", forget, { once: true });
+    win.addEventListener(
+      "unload",
+      () => {
+        forget();
+        forgetRequests();
+      },
+      { once: true }
+    );
     this.update(win);
   },
 
@@ -181,31 +246,41 @@ export const SvalNoticesButton = {
    */
   update(win) {
     const lines = updateLines(win);
+    const requests = requestsFor(win);
+    const any = !!(lines.length || requests.length);
     const button = win.document.getElementById(NOTICES_BUTTON_ID);
     if (button) {
-      button.hidden = !lines.length;
-      button.toggleAttribute("badged", !!lines.length);
+      button.hidden = !any;
+      button.toggleAttribute("badged", any);
     }
     const panel = panels.get(win)?.popup;
     if (!panel || panel.state === "closed" || panel.state === "hiding") {
-      const fresh = lazy.AppMenuNotifications.notifications.filter(
-        notice =>
-          !opened.has(notice) &&
-          lines.some(line => line.key === notice.id && !line.banner)
-      );
+      const fresh = [
+        ...requests.filter(request => !opened.has(request)),
+        ...lazy.AppMenuNotifications.notifications.filter(
+          notice =>
+            !opened.has(notice) &&
+            lines.some(line => line.key === notice.id && !line.banner)
+        ),
+      ];
       if (
         fresh.length &&
         Services.focus.activeWindow === win &&
         button?.checkVisibility()
       ) {
         fresh.forEach(notice => opened.add(notice));
-        panelFor(win).popup.setAttribute("noautohide", "true");
+        const { popup } = panelFor(win);
+        popup.setAttribute("noautohide", "true");
+        // A panel opened without it clears the window's focus
+        // (`nsXULPopupManager::ShowPopupCallback`), and the user's typing in
+        // the page would stop reaching it.
+        popup.setAttribute("noautofocus", "true");
         this.open(win);
       }
       return;
     }
-    if (lines.length) {
-      fill(panel, lines);
+    if (any) {
+      fill(panel, lines, requests);
     } else {
       panel.hidePopup();
     }

@@ -176,18 +176,8 @@ async function startShim() {
  * @param {string} launchDir Where the shim was started.
  */
 async function pairInAlert(launchDir) {
-  // The alert opens in the top window, which an earlier task's agent window
-  // may be.
-  const doc = await TestUtils.waitForCondition(() => {
-    for (const w of Services.wm.getEnumerator("navigator:browser")) {
-      const d = w.gDialogBox?.dialog?._frame.contentDocument;
-      if (d?.getElementById("sval-ap-question")?.textContent) {
-        return d;
-      }
-    }
-    return null;
-  }, "the pairing alert draws");
-  const facts = [...doc.getElementById("sval-ap-facts").children].map(
+  const doc = await agentPairingLine();
+  const facts = [...doc.querySelector(".sval-request-list").children].map(
     li => li.textContent
   );
   Assert.ok(facts[0].includes("End to end"), "the alert says the task");

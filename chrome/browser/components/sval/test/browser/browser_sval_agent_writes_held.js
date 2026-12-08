@@ -34,7 +34,7 @@ const FETCH = /button "Send by fetch" \[(e\d+)\]/;
  * unasked.
  */
 add_task(async function a_write_the_page_delays_past_the_window_is_held() {
-  const { call, raw, alerts, win, tab, browser, ref } = await writesSetup();
+  const { call, raw, alerts, tab, browser, ref } = await writesSetup();
   const seen = requestsTo("/sval-late");
   const result = await call("click_element", {
     tab,
@@ -46,7 +46,7 @@ add_task(async function a_write_the_page_delays_past_the_window_is_held() {
   await SpecialPowers.spawn(browser, [], () =>
     content.postMessage("late", "*")
   );
-  const doc = await alertIn(win);
+  const doc = await alertIn();
   Assert.equal(alerts.opened, 1, "the delayed write is asked about");
   Assert.deepEqual(heldRequests(doc), [
     { method: "POST", target: "example.com", path: "/sval-late" },
@@ -69,7 +69,7 @@ add_task(async function a_write_the_page_delays_past_the_window_is_held() {
  * `not_focusable`.
  */
 add_task(async function a_failed_type_still_reports_its_writes() {
-  const { raw, win, tab, browser, ref } = await writesSetup();
+  const { raw, tab, browser, ref } = await writesSetup();
   const seen = requestsTo("/sval-keyed");
   await SpecialPowers.spawn(browser, [], () => {
     const doc = content.document;
@@ -91,7 +91,7 @@ add_task(async function a_failed_type_still_reports_its_writes() {
     ref: ref(/textbox "Email" \[(e\d+)\]/),
     text: "abc",
   });
-  const doc = await alertIn(win);
+  const doc = await alertIn();
   Assert.deepEqual(heldRequests(doc), [
     { method: "POST", target: "example.com", path: "/sval-keyed" },
   ]);
@@ -113,7 +113,7 @@ add_task(async function a_failed_type_still_reports_its_writes() {
  * stop starting: a handler that awaits a slow read and then writes is held.
  */
 add_task(async function a_write_after_a_slow_read_is_still_held() {
-  const { call, win, tab, browser, ref } = await writesSetup();
+  const { call, tab, browser, ref } = await writesSetup();
   const seen = requestsTo("/sval-fetch");
   const slow = ROOT + "sval_agent_slow.sjs";
   const key = crypto.randomUUID();
@@ -135,7 +135,7 @@ add_task(async function a_write_after_a_slow_read_is_still_held() {
   // waited only for requests to stop starting.
   await timePassed(performance.now(), 3 * QUIET_MS, "the read outlasts quiet");
   await fetch(`${slow}?release=${key}`);
-  const doc = await alertIn(win);
+  const doc = await alertIn();
   Assert.deepEqual(heldRequests(doc), [
     { method: "POST", target: "example.com", path: "/sval-fetch" },
   ]);

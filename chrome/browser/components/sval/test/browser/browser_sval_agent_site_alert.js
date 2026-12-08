@@ -10,8 +10,12 @@
 /**
  * Site policy (agent-control spec §5.2), asked of the user: the generic alert,
  * what Allow and Deny record, a level Sval does not know, one alert at a
- * time per page, and the window an alert asks in.
+ * time per page, and the window an alert is tied to.
  */
+
+const { pendingRequests } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/sval/SvalAgentAlerts.sys.mjs"
+);
 
 Services.scriptloader.loadSubScript(
   getRootDirectory(gTestPath) + "sval_agent_sites_helpers.js",
@@ -23,7 +27,7 @@ add_setup(async function () {
   SvalAgents.registerPageActorForTests();
 });
 
-/** The generic alert: text set as text, the default focused, Escape. */
+/** The generic alert: text set as text, the safe answer first. */
 add_task(async function the_alert_shows_outside_text_as_text() {
   const answer = ask(window, {
     question: "<b>Agent</b> wants to open <i>example.org</i>.",
@@ -36,21 +40,24 @@ add_task(async function the_alert_shows_outside_text_as_text() {
     defaultChoice: "deny",
   });
   const doc = await alertIn(window);
-  const question = doc.getElementById("sval-aa-question");
+  const question = doc.querySelector(".sval-request-question");
   Assert.equal(
     question.textContent,
     "<b>Agent</b> wants to open <i>example.org</i>."
   );
   Assert.equal(question.children.length, 0, "no markup was parsed");
-  Assert.equal(doc.getElementById("sval-aa-detail").textContent, "<img src=x>");
+  Assert.equal(
+    doc.querySelector(".sval-request-detail").textContent,
+    "<img src=x>"
+  );
   Assert.equal(doc.querySelectorAll("img").length, 0);
-  const items = [...doc.querySelectorAll("#sval-aa-items > li")];
+  const items = [...doc.querySelectorAll(".sval-request-list > li")];
   Assert.deepEqual(
     items.map(li => li.textContent),
     ["<u>one</u>", "two"]
   );
   Assert.equal(doc.querySelectorAll("u").length, 0);
-  const buttons = [...doc.querySelectorAll("sval-dialog [data-choice]")];
+  const buttons = [...doc.querySelectorAll("[data-choice]")];
   Assert.deepEqual(
     buttons.map(b => [b.dataset.choice, b.textContent]),
     [
@@ -59,12 +66,8 @@ add_task(async function the_alert_shows_outside_text_as_text() {
     ],
     "the safe answer first, the grant last"
   );
-  await TestUtils.waitForCondition(
-    () => doc.activeElement?.dataset.choice === "deny",
-    "the default choice has focus"
-  );
-  EventUtils.synthesizeKey("KEY_Escape", {}, doc.defaultView);
-  Assert.equal(await answer, "deny", "a dismissed alert is the default");
+  await choose(doc, "deny");
+  Assert.equal(await answer, "deny");
 });
 
 add_task(async function the_alert_answers_the_choice_made() {
@@ -78,10 +81,10 @@ add_task(async function the_alert_answers_the_choice_made() {
   });
   const doc = await alertIn(window);
   Assert.ok(
-    doc.getElementById("sval-aa-detail").hidden,
+    !doc.querySelector(".sval-request-detail"),
     "no detail, none shown"
   );
-  Assert.ok(doc.getElementById("sval-aa-items").hidden, "no items, none shown");
+  Assert.ok(!doc.querySelector(".sval-request-list"), "no items, none shown");
   await choose(doc, "allow");
   Assert.equal(await answer, "allow");
 });
@@ -97,12 +100,14 @@ add_task(async function the_alert_with_no_window_says_so() {
 
 /** Allow opens the site and records it, so the next open asks nothing. */
 add_task(async function a_new_site_is_asked_about_once() {
-  const { agent, store, call, win, alerts } = await agentSetup();
+  const { agent, store, call, alerts } = await agentSetup();
   const opening = call("open_tab", { url: PAGE });
-  const doc = await alertIn(win);
-  Assert.equal(doc.querySelector(".sval-aa").dataset.kind, "site");
+  const doc = await alertIn();
+  Assert.equal(doc.dataset.kind, "site");
   Assert.ok(
-    doc.getElementById("sval-aa-question").textContent.includes("example.com"),
+    doc
+      .querySelector(".sval-request-question")
+      .textContent.includes("example.com"),
     "the alert names the site"
   );
   await choose(doc, "allow");
@@ -119,9 +124,9 @@ add_task(async function a_new_site_is_asked_about_once() {
 });
 
 add_task(async function a_denied_site_stays_blocked() {
-  const { agent, store, call, win, alerts } = await agentSetup();
+  const { agent, store, call, alerts } = await agentSetup();
   const opening = call("open_tab", { url: PAGE });
-  await choose(await alertIn(win), "deny");
+  await choose(await alertIn(), "deny");
   Assert.equal((await opening).status, 403, "Deny refuses the load");
   Assert.equal(store.policyOf(agent.agentId).sites["example.com"], "blocked");
   Assert.equal((await call("open_tab", { url: PAGE2 })).status, 403);
@@ -135,7 +140,7 @@ add_task(async function a_denied_site_stays_blocked() {
  * has moved on from the load that asked.
  */
 add_task(async function a_page_raises_one_alert_at_a_time() {
-  const { tabs, agent, store, call, win, alerts } = await agentSetup({
+  const { tabs, agent, store, call, alerts } = await agentSetup({
     sites: { "example.com": "full" },
   });
   const { tab } = await call("open_tab", { url: LINKS });
@@ -145,7 +150,7 @@ add_task(async function a_page_raises_one_alert_at_a_time() {
   // superseded first never does, and the last is never superseded, so it
   // must be refused, not held, for the tab to settle.
   await clickIn(browser, "#new");
-  await alertIn(win);
+  await alertIn();
   await SpecialPowers.spawn(browser, [], () =>
     content.document.getElementById("flood").click()
   );
@@ -160,17 +165,17 @@ add_task(async function a_page_raises_one_alert_at_a_time() {
     "the page's loads have all ended"
   );
   Assert.equal(alerts.opened, 1, "one alert for eleven new sites");
-  const doc = await alertIn(win);
+  const doc = await alertIn();
   // The alert is the first load's, the page's link to a new site.
   const named = "example.net";
   Assert.ok(
-    doc.getElementById("sval-aa-question").textContent.includes(named),
+    doc.querySelector(".sval-request-question").textContent.includes(named),
     "the alert names the site the page asked for first"
   );
   await choose(doc, "allow");
   await TestUtils.waitForCondition(
-    () => !win.gDialogBox.isOpen,
-    "the alert closed"
+    () => !pendingRequests().length,
+    "the alert is answered"
   );
   await TestUtils.waitForCondition(
     () => store.policyOf(agent.agentId).sites[named],
@@ -190,17 +195,17 @@ add_task(async function a_page_raises_one_alert_at_a_time() {
  * asked, so the page's next load of that site asks nothing.
  */
 add_task(async function an_allow_stands_after_the_load_that_asked_ends() {
-  const { tabs, agent, store, call, win, alerts } = await agentSetup({
+  const { tabs, agent, store, call, alerts } = await agentSetup({
     sites: { "example.com": "full" },
   });
   const { tab } = await call("open_tab", { url: LINKS });
   const { browser } = await tabs.tabIn(agent, tab);
   await clickIn(browser, "#new");
-  const doc = await alertIn(win);
+  const doc = await alertIn();
   // The agent's navigation stops the load in flight, the one held for the
   // alert (`SvalAgentTabs.navigate`).
   await call("navigate_tab", { tab, to: LINKS });
-  Assert.ok(win.gDialogBox.isOpen, "the alert is still up");
+  Assert.equal(pendingRequests().length, 1, "the alert is still up");
   await choose(doc, "allow");
   await TestUtils.waitForCondition(
     () => store.policyOf(agent.agentId).sites["example.net"],
@@ -222,14 +227,14 @@ add_task(async function an_allow_stands_after_the_load_that_asked_ends() {
  * one alert, and its one answer serves them all.
  */
 add_task(async function one_site_asked_at_once_raises_one_alert() {
-  const { tabs, agent, call, win, alerts } = await agentSetup({
+  const { tabs, agent, call, alerts } = await agentSetup({
     sites: { "example.com": "full" },
   });
   const { tab } = await call("open_tab", { url: LINKS });
   const { browser } = await tabs.tabIn(agent, tab);
   const loaded = BrowserTestUtils.browserLoaded(browser, false, NET_PAGE);
   await clickIn(browser, "#new");
-  const doc = await alertIn(win);
+  const doc = await alertIn();
   const opening = [
     call("open_tab", { url: NET_PAGE }),
     call("open_tab", { url: `${NET_PAGE}?again` }),
@@ -246,13 +251,13 @@ add_task(async function one_site_asked_at_once_raises_one_alert() {
 
 /**
  * A link that would open a window under `browser.link.open_newwindow` 2
- * opens a tab in the agent's window, and asks about its new site there: no
- * window opens, and the user's window is never asked. Sval locks the pref at
+ * opens a tab in the agent's window, and asks about its new site once: no
+ * window opens. Sval locks the pref at
  * 3, and a page asks for the same featureless window while the user holds
  * Shift (`nsWindowWatcher::IsWindowOpenLocationModified`), which an agent's
  * click cannot, so the pref stands in for it here.
  */
-add_task(async function a_new_tabs_alert_asks_in_the_agents_window() {
+add_task(async function a_new_tabs_alert_opens_no_window() {
   Services.prefs.unlockPref("browser.link.open_newwindow");
   await SpecialPowers.pushPrefEnv({
     set: [["browser.link.open_newwindow", 2]],
@@ -264,7 +269,6 @@ add_task(async function a_new_tabs_alert_asks_in_the_agents_window() {
   const { agent, gate, call, win, alerts } = await agentSetup({
     sites: { "example.com": "full" },
   });
-  const userAlerts = countAlerts(window);
   const { tab } = await call("open_tab", { url: LINKS });
   const ref = await refFor(
     call,
@@ -276,8 +280,8 @@ add_task(async function a_new_tabs_alert_asks_in_the_agents_window() {
   // The new tab's load is the click's, and it waits on the alert, so the
   // click's action window stays open until the alert is answered.
   const clicked = call("click_element", { tab, ref });
-  const doc = await alertIn(win);
-  Assert.equal(alerts.opened, 1, "one alert, in the agent's window");
+  const doc = await alertIn();
+  Assert.equal(alerts.opened, 1, "one alert");
   await choose(doc, "allow");
   await clicked;
   let opened;
@@ -293,5 +297,4 @@ add_task(async function a_new_tabs_alert_asks_in_the_agents_window() {
     ),
     "no window opened"
   );
-  Assert.equal(userAlerts.opened, 0, "the user's window was not asked");
 });

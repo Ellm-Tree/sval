@@ -800,7 +800,7 @@ Four levels, each of which Sval can enforce:
 
 Each agent has a **default level** (initially "Ask before writes") and
 **per-site exceptions** keyed by registrable domain. A **"new sites: ask first"**
-switch, on by default, raises "Claude Code wants to open ebay.com. Allow / Deny"
+switch, on by default, raises "Agent “Claude Code” wants to open ebay.com. Allow / Deny"
 the first time the agent loads a site with no exception. Allow adds the site at
 the default level; Deny adds it as Blocked.
 
@@ -829,7 +829,7 @@ is Blocked, which refuses it as it refuses every new site. Sites on the
 internet get the default the user chose; a router's admin page, a NAS or a
 development server is not one of those, and a prompt-injected agent could
 otherwise reach it under "Allow all sites". The alert names where the site
-is: "Claude Code wants to open 192.168.1.1, a device on your local network."
+is: "Agent “Claude Code” wants to open 192.168.1.1, a device on your local network."
 or "…, a service on this computer.", with Allow and Deny alone, since "Allow
 all sites" would leave the site with no rule, and so asking again. Allow
 records the site at the default level, Deny as Blocked. A site is local by
@@ -867,12 +867,12 @@ per site, not per file. Apps are decided once per site and scheme:
 
 | Permission | Asked | Allow | Deny |
 |---|---|---|---|
-| Downloads | The first time a page whose site has no `downloads` entry starts a download in an agent's tab, or the PDF viewer's Save is pressed in one: "Claude Code wants to download files from shop.example." | Every download from that site saves without asking, to the user's download folder, under the name Firefox picks. | Every download from that site is cancelled without asking. |
-| Uploads | An `upload_file` on a page whose top-level site does not deny uploads, unless every file lies in a folder its entry allows and none is hidden: "Claude Code wants to upload files from your computer to shop.example." The alert lists the full resolved path of every file the call sends, and names the folders Always allow adds: the folders of the files no folder of the entry allows. Under it the user picks what Always allow covers: "This folder only", the default, or "This folder and the folders inside it". | Allow sends that call's files. Always allow also adds those folders to the site's entry with the scope the user picked, and a later `upload_file` whose files all lie in the entry's folders goes ahead (decision 0129). | `upload_file` on that site fails with `policy_denied` without asking. |
-| Console | The first time a `get_console_messages` call reads a page whose site has no `console` entry: "Claude Code wants to read the messages shop.example writes to its developer console." The detail says sites sometimes write account details, sign-in codes or what the user types there, and that Sval remembers the answer for the site. | The agent reads the console of every page on the site without asking. | `get_console_messages` on that site fails with `console_denied` without asking. Closing the alert any other way is Deny. |
-| Markup | The first time an agent reads, adds, replies to or removes Markup Notes on a site with no `markup` entry, a read of a page with no notes included: "Claude Code wants to read and add Markup Notes on shop.example." Sval remembers the answer for the site, or for the host the user picks. | The agent reads the site's notes, adds notes and replies, and removes its own on every page of the site without asking. | Markup calls on that site fail with `markup_denied` without asking. Closing the alert any other way is Deny. |
-| Notes | The first time an agent removes a note it didn't add: "Claude Code wants to remove Markup Notes it didn't add." Remembered for the agent. | The agent removes others' notes on every page without asking. | The call fails with `notes_denied` without asking. Closing the alert any other way is Deny. |
-| Apps | The first time a page in an agent's tab asks to open an address whose scheme Gecko hands to another application, and the site that asked has no entry for that scheme: "Claude Code wants to open an app from zoom.us." The alert names the scheme, the application the address would open in when Gecko knows one, and the full address. | Allow opens that address. Always allow also records the scheme as allowed for the site, and its later addresses from that site open without asking. | Deny opens nothing. Always deny records the scheme as denied for the site, and its later addresses open nothing without asking. |
+| Downloads | The first time a page whose site has no `downloads` entry starts a download in an agent's tab, or the PDF viewer's Save is pressed in one: "Agent “Claude Code” wants to download files from shop.example." | Every download from that site saves without asking, to the user's download folder, under the name Firefox picks. | Every download from that site is cancelled without asking. |
+| Uploads | An `upload_file` on a page whose top-level site does not deny uploads, unless every file lies in a folder its entry allows and none is hidden: "Agent “Claude Code” wants to upload files from your computer to shop.example." The alert lists the full resolved path of every file the call sends, and names the folders Always allow adds: the folders of the files no folder of the entry allows. Under it the user picks what Always allow covers: "This folder only", the default, or "This folder and the folders inside it". | Allow sends that call's files. Always allow also adds those folders to the site's entry with the scope the user picked, and a later `upload_file` whose files all lie in the entry's folders goes ahead (decision 0129). | `upload_file` on that site fails with `policy_denied` without asking. |
+| Console | The first time a `get_console_messages` call reads a page whose site has no `console` entry: "Agent “Claude Code” wants to read the messages shop.example writes to its developer console." The detail says sites sometimes write account details, sign-in codes or what the user types there, and that Sval remembers the answer for the site. | The agent reads the console of every page on the site without asking. | `get_console_messages` on that site fails with `console_denied` without asking. |
+| Markup | The first time an agent reads, adds, replies to or removes Markup Notes on a site with no `markup` entry, a read of a page with no notes included: "Agent “Claude Code” wants to read and add Markup Notes on shop.example." Sval remembers the answer for the site, or for the host the user picks. | The agent reads the site's notes, adds notes and replies, and removes its own on every page of the site without asking. | Markup calls on that site fail with `markup_denied` without asking. |
+| Notes | The first time an agent removes a note it didn't add: "Agent “Claude Code” wants to remove Markup Notes it didn't add." Remembered for the agent. | The agent removes others' notes on every page without asking. | The call fails with `notes_denied` without asking. |
+| Apps | The first time a page in an agent's tab asks to open an address whose scheme Gecko hands to another application, and the site that asked has no entry for that scheme: "Agent “Claude Code” wants to open an app from zoom.us." The alert names the scheme, the application the address would open in when Gecko knows one, and the full address. | Allow opens that address. Always allow also records the scheme as allowed for the site, and its later addresses from that site open without asking. | Deny opens nothing. Always deny records the scheme as denied for the site, and its later addresses open nothing without asking. |
 
 **Which site a download belongs to** is the site of the document that triggered
 its request (`loadInfo.triggeringPrincipal`), then the site recorded when the
@@ -917,7 +917,7 @@ control of opens apps as the user's.
 A launch waits for the answer with no timeout, since no tool call waits on it. A
 tab holds one apps alert at a time; a further launch in that tab while it is up
 opens nothing and is not asked about, so a page cannot fill the screen with
-alerts. Closing the window under the alert, or agent access closing, opens
+alerts. Closing the agent's window under the alert, or agent access closing, opens
 nothing and records nothing.
 
 Always allow for uploads covers folders, never the whole disk, because the
@@ -1029,7 +1029,7 @@ suspends the matching channels, the same mechanism the WebExtension `webRequest`
 API uses to block (`toolkit/components/extensions/webrequest/WebRequest.sys.mjs`).
 
 **The alert.** Everything held during one action becomes one alert, with one
-item for each request: "Claude Code is about to send: POST shop.com/api/order, POST
+item for each request: "Agent “Claude Code” is about to send: POST shop.com/api/order, POST
 analytics.example/collect." Each item names the request's own target and path, so
 the user sees what is sent where. The alert lists the first 20 and counts the rest.
 The choices are Allow, Deny, "Allow writes on this site for this task", and
@@ -1116,30 +1116,35 @@ tool asks for the user's tabs: an agent reads and acts only where it works.
 
 ### 5.6 Alerts while Sval is in the background
 
-Alerts appear in the agent's window, and an OS notification points the user
-there. Every alert is browser UI.
+Every alert is a line in the notices popover of every browser window that is
+not private (decision 3116), drawn by `SvalAgentRequestLine`. The popover opens
+itself in the active window without taking the focus, and stays open until the
+user answers or closes it. A panel opened without `noautofocus` clears the
+window's focus (`nsXULPopupManager::ShowPopupCallback`), which would cut off the
+user's typing in the page. When no Sval window is active, Sval raises the top
+window and calls `getAttention`, and the popover opens as that window
+activates. Several alerts show at once, oldest first, and an answer in one window
+removes the line from every window. Closing the popover answers nothing.
 
-**Every site, write, file and apps alert opens in the agent's own full window**, never in the
-window the page's content is in. That window can be a popup the page can move,
-resize or close, which would take the alert with it, or a window of the user's the
-content is about to leave.
+**Every site, write, file and apps alert is tied to the agent's own full window**,
+never to the window the page's content is in. That window can be a popup the page
+can move, resize or close, or a window of the user's the content is about to
+leave. The pairing alert is tied to no window.
 
 **Allow has Firefox's dialog enable delay.** Every choice but the default is
-disabled until the alert has been shown and focused for
-`security.dialog_enable_delay`, as Firefox's own prompts are. An alert can open
-under a click the user meant for the page, and that click must not land on a grant.
-Deny is never delayed, and Escape always answers Deny. While the delay holds the
-grants, a line below the buttons says "Allow unlocks a moment after this alert is in
-front", because on macOS the click that brings Sval forward lands on the still-disabled
-Allow. The line sits below the buttons so they never move as they enable. The pairing
-alert has the same delay: a page cannot raise it, but it is a grant.
+disabled until the window has been in front for `security.dialog_enable_delay`,
+as Firefox's own prompts are (`EnableDelayHelper`). An alert can open under a
+click the user meant for the page, and that click must not land on a grant. The
+window's activation stands for the dialog's focus, since the page holds the
+focus, and the delay starts over each time the window comes to the front or
+the lines are drawn again. Each held grant shows its fill sweeping across it
+over the delay. Deny is never delayed. The pairing alert has the same delay: a
+page cannot raise it, but it is a grant.
 
-**Closing the window under an alert records nothing, and is not a Deny.** A dialog
-queued behind another settles only when the window opens it next, so in a window
-that closes it would hang, and a dialog that was showing would answer with its
-default. Sval treats both as no answer: nothing is recorded, a held load is refused,
-held writes are cancelled, and a tool call fails with `no_window`. A retry raises a
-fresh alert.
+**Closing the agent's window under an alert records nothing, and is not a
+Deny.** What the alert asks about goes with the window, so its line is
+withdrawn: nothing is recorded, a held load is refused, held writes are
+cancelled, and a tool call fails with `no_window`. A retry raises a fresh alert.
 
 **A tool call waits for the user's answer, and the answer carries it on.** An
 agent blocked on an alert must hear the answer when it happens; a call that gives

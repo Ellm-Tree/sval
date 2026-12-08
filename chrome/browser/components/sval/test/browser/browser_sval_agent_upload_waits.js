@@ -24,11 +24,11 @@ Services.scriptloader.loadSubScript(
  * answer, and Allow gives the files.
  */
 add_task(async function a_waiting_upload_goes_ahead_when_the_user_allows() {
-  const { callWithProgress, win, tab, browser, many } = await uploadSetup();
+  const { callWithProgress, tab, browser, many } = await uploadSetup();
   const { paths } = await filesNamed("a.txt");
   const uploading = callWithProgress("upload_file", { tab, ref: many, paths });
   const flag = settledFlag(uploading.result);
-  const doc = await alertIn(win);
+  const doc = await alertIn();
   await TestUtils.waitForCondition(
     () => uploading.progress.length,
     "the call reports progress"
@@ -45,13 +45,13 @@ add_task(async function a_waiting_upload_goes_ahead_when_the_user_allows() {
  * same files.
  */
 add_task(async function a_late_allow_is_kept_for_the_retry() {
-  const { call, callWithProgress, win, alerts, tab, browser, many } =
+  const { call, callWithProgress, alerts, tab, browser, many } =
     await uploadSetup();
   const { paths } = await filesNamed("a.txt");
   const first = callWithProgress("upload_file", { tab, ref: many, paths });
-  const doc = await alertIn(win);
+  const doc = await alertIn();
   await first.cancel();
-  Assert.ok(win.gDialogBox.isOpen, "the alert stays up");
+  Assert.equal(pendingAlerts(), 1, "the alert stays up");
   const retry = callWithProgress("upload_file", { tab, ref: many, paths });
   await TestUtils.waitForCondition(
     () => retry.progress.length,
@@ -60,10 +60,7 @@ add_task(async function a_late_allow_is_kept_for_the_retry() {
   Assert.equal(alerts.opened, 1, "on the same alert");
   await retry.cancel();
   await choose(doc, "allow");
-  await TestUtils.waitForCondition(
-    () => !win.gDialogBox.isOpen,
-    "the alert closes"
-  );
+  await TestUtils.waitForCondition(() => !pendingAlerts(), "the alert closes");
   Assert.deepEqual(
     (await call("upload_file", { tab, ref: many, paths })).files,
     ["a.txt"],
@@ -81,12 +78,12 @@ add_task(async function a_late_allow_is_kept_for_the_retry() {
 add_task(
   { skip_if: () => AppConstants.platform == "win" },
   async function a_link_pointed_elsewhere_meanwhile_uploads_nothing() {
-    const { call, win, tab, browser, many } = await uploadSetup();
+    const { call, tab, browser, many } = await uploadSetup();
     const { dir, paths } = await filesNamed("first.txt", "second.txt");
     const link = PathUtils.join(dir, "link.txt");
     await symlink(paths[0], link);
     const uploading = call("upload_file", { tab, ref: many, paths: [link] });
-    const doc = await alertIn(win);
+    const doc = await alertIn();
     await IOUtils.remove(link);
     await symlink(paths[1], link);
     await choose(doc, "allow");
@@ -101,7 +98,7 @@ add_task(
  * and is not performed. The upload's alert lists its own write alone.
  */
 add_task(async function a_click_during_an_upload_waits_and_is_refused() {
-  const { callWithProgress, raw, call, store, agent, win, tab, browser, many } =
+  const { callWithProgress, raw, call, store, agent, tab, browser, many } =
     await uploadSetup({ sites: { "example.com": "ask-before-writes" } });
   await SpecialPowers.spawn(browser, [], () => {
     const doc = content.document;
@@ -144,7 +141,7 @@ add_task(async function a_click_during_an_upload_waits_and_is_refused() {
     "0",
     "and was not performed"
   );
-  const doc = await alertIn(win);
+  const doc = await alertIn();
   Assert.deepEqual(
     heldRequests(doc),
     [{ method: "POST", target: "example.com", path: "/sval-upload-sent" }],
@@ -156,7 +153,7 @@ add_task(async function a_click_during_an_upload_waits_and_is_refused() {
 
 /** A page may send on `change`, so the upload is an input like a click. */
 add_task(async function a_page_that_sends_on_change_is_gated() {
-  const { call, win, store, agent, tab, browser, many } = await uploadSetup();
+  const { call, store, agent, tab, browser, many } = await uploadSetup();
   await store.setSiteLevel(agent.agentId, "example.com", "ask-before-writes");
   await SpecialPowers.spawn(browser, [], () => {
     content.document.getElementById("many").addEventListener("change", () =>
@@ -169,7 +166,7 @@ add_task(async function a_page_that_sends_on_change_is_gated() {
   const { dir, paths } = await filesNamed("a.txt");
   await store.allowUploadFolders(agent.agentId, "example.com", [dir], false);
   const uploading = call("upload_file", { tab, ref: many, paths });
-  const doc = await alertIn(win);
+  const doc = await alertIn();
   Assert.deepEqual(
     heldRequests(doc),
     [{ method: "POST", target: "example.com", path: "/sval-upload" }],
@@ -181,13 +178,15 @@ add_task(async function a_page_that_sends_on_change_is_gated() {
 
 /** The alert names every file Allow would send, the most a call takes. */
 add_task(async function the_alert_names_every_file() {
-  const { call, win, tab, many } = await uploadSetup();
+  const { call, tab, many } = await uploadSetup();
   const names = Array.from({ length: 20 }, (_, i) => `f${i}.txt`);
   const { paths } = await filesNamed(...names);
   const uploading = call("upload_file", { tab, ref: many, paths });
-  const doc = await alertIn(win);
+  const doc = await alertIn();
   Assert.deepEqual(
-    [...doc.querySelectorAll("#sval-aa-items li")].map(li => li.textContent),
+    [...doc.querySelectorAll(".sval-request-list li")].map(
+      li => li.textContent
+    ),
     paths.map(resolved)
   );
   await choose(doc, "deny");
@@ -200,10 +199,10 @@ add_task(async function the_alert_names_every_file() {
  * is when the user answers.
  */
 add_task(async function the_files_are_read_after_the_user_allows() {
-  const { call, win, tab, browser, many } = await uploadSetup();
+  const { call, tab, browser, many } = await uploadSetup();
   const { paths } = await filesNamed("first.txt");
   const uploading = call("upload_file", { tab, ref: many, paths });
-  const doc = await alertIn(win);
+  const doc = await alertIn();
   await IOUtils.writeUTF8(paths[0], "written while the user decided");
   await choose(doc, "allow");
   Assert.deepEqual((await uploading).files, ["first.txt"]);
@@ -222,12 +221,12 @@ add_task(async function the_files_are_read_after_the_user_allows() {
 add_task(
   { skip_if: () => AppConstants.platform == "win" },
   async function a_link_pointed_elsewhere_meanwhile_uploads_nothing() {
-    const { call, win, tab, browser, many } = await uploadSetup();
+    const { call, tab, browser, many } = await uploadSetup();
     const { dir, paths } = await filesNamed("first.txt", "second.txt");
     const link = PathUtils.join(dir, "link.txt");
     await symlink(paths[0], link);
     const uploading = call("upload_file", { tab, ref: many, paths: [link] });
-    const doc = await alertIn(win);
+    const doc = await alertIn();
     await IOUtils.remove(link);
     await symlink(paths[1], link);
     await choose(doc, "allow");
@@ -241,10 +240,10 @@ add_task(
  * checked again after Allow, and stops.
  */
 add_task(async function a_site_blocked_while_the_user_decides_gets_nothing() {
-  const { call, win, store, agent, tab, browser, many } = await uploadSetup();
+  const { call, store, agent, tab, browser, many } = await uploadSetup();
   const { paths } = await filesNamed("a.txt");
   const uploading = call("upload_file", { tab, ref: many, paths });
-  const doc = await alertIn(win);
+  const doc = await alertIn();
   await store.setSiteLevel(agent.agentId, "example.com", "blocked");
   await choose(doc, "allow");
   await Assert.rejects(
@@ -265,11 +264,11 @@ add_task(async function a_site_blocked_while_the_user_decides_gets_nothing() {
  * that moved to another site while the user decided gets nothing.
  */
 add_task(async function a_tab_that_moved_on_meanwhile_gets_nothing() {
-  const { call, win, store, agent, tab, browser, many } = await uploadSetup();
+  const { call, store, agent, tab, browser, many } = await uploadSetup();
   await store.setSiteLevel(agent.agentId, "example.org", "full");
   const { paths } = await filesNamed("a.txt");
   const uploading = call("upload_file", { tab, ref: many, paths });
-  const doc = await alertIn(win);
+  const doc = await alertIn();
   const elsewhere =
     ROOT.replace("https://example.com", "https://example.org") +
     "sval_agent_page.html";

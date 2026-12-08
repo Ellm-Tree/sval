@@ -142,7 +142,7 @@ add_task(async function a_file_in_the_profile_is_refused() {
 add_task(
   { skip_if: () => AppConstants.platform == "win" },
   async function a_symlink_is_judged_and_sent_as_its_target() {
-    const { call, win, tab, browser, many } = await uploadSetup();
+    const { call, tab, browser, many } = await uploadSetup();
     const { dir, paths } = await filesNamed("real.txt");
     const intoProfile = PathUtils.join(dir, "photo.jpg");
     const inProfile = PathUtils.join(
@@ -165,9 +165,11 @@ add_task(
       ref: many,
       paths: [harmless],
     });
-    const doc = await alertIn(win);
+    const doc = await alertIn();
     Assert.deepEqual(
-      [...doc.querySelectorAll("#sval-aa-items li")].map(li => li.textContent),
+      [...doc.querySelectorAll(".sval-request-list li")].map(
+        li => li.textContent
+      ),
       [resolved(paths[0])],
       "the alert names the file the link points at"
     );

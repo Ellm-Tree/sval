@@ -1625,6 +1625,109 @@ button.sval-notice-row {
   }
 }
 
+/* An agent's request (`SvalAgentRequestLine`): a notice whose tile holds
+   the agent's robot, its question in bold, what it names in a well, and its
+   pills, held through the dialog delay, on a row beneath. More than two
+   answers stack, each the line's full width. */
+.sval-request {
+  --sval-button-height: 32px;
+  --sval-button-border-width: 0;
+  --sval-button-font-size: 13px;
+  --sval-button-font-weight: 600;
+  --sval-button-padding-inline: 14px;
+  --sval-button-focus-offset: -2px;
+  --sval-button-secondary-fill: var(--sval-wash);
+  --sval-button-secondary-ink: var(--sval-text);
+  --sval-button-secondary-hover-fill: var(--sval-wash-strong);
+  --sval-button-primary-fill: var(--sval-action);
+  --sval-button-primary-border: var(--sval-action);
+  --sval-button-primary-ink: #ffffff;
+
+  > .sval-notice-body {
+    flex: 1;
+  }
+}
+
+.sval-request-tile::before {
+  background-image: url("chrome://browser/content/sval/agent-robot.svg");
+}
+
+.sval-request-question {
+  margin: 0;
+  font: 600 13px/1.4 var(--sval-font);
+  overflow-wrap: anywhere;
+}
+
+.sval-request-detail {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--sval-muted);
+  overflow-wrap: anywhere;
+}
+
+.sval-request-list {
+  margin: 0;
+  padding: 8px 12px 8px 28px;
+  border-radius: 12px;
+  background-color: var(--sval-wash);
+  font-size: 12px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.sval-request-kind {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  line-height: 1.4;
+
+  > span:first-child {
+    flex: 1;
+    min-width: 0;
+  }
+}
+
+.sval-request-iso-pill {
+  flex: none;
+  height: 20px;
+  padding: 0 8px;
+  border-radius: 999px;
+  background-color: var(--sval-accent);
+  color: #ffffff;
+  font: 600 12px/20px var(--sval-font);
+
+  &[hidden] {
+    display: none;
+  }
+}
+
+.sval-request-override {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.sval-request-label {
+  display: block;
+  margin-block-end: 4px;
+  font: 600 12px/1.4 var(--sval-font);
+}
+
+.sval-request-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+
+  &[data-stacked] {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
+
 #unified-extensions-panel .unified-extensions-item {
   border-radius: 14px;
   min-height: 40px;

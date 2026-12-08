@@ -31,6 +31,7 @@ MOZ_SRC_FILES += [
     "SvalAgentPermissions.sys.mjs",
     "SvalAgentPolicy.sys.mjs",
     "SvalAgentPolite.sys.mjs",
+    "SvalAgentRequestLine.sys.mjs",
     "SvalAgentResult.sys.mjs",
     "SvalAgentRouting.sys.mjs",
     "SvalAgents.sys.mjs",

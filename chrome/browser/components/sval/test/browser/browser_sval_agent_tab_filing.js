@@ -46,7 +46,7 @@ add_task(async function a_tab_from_an_agent_popup_lands_in_its_workspace() {
     popupNode = popupWin.SvalPanel.observer?.nodeIdFor(popupTab);
     return popupNode;
   }, "the popup's tab is filed");
-  const userAlerts = countAlerts(window);
+  const alerts = countAlerts();
 
   // A `_blank` link (no opener, `crossGroupOpener` only), then
   // `window.open` (an opener the page can use).
@@ -96,7 +96,7 @@ add_task(async function a_tab_from_an_agent_popup_lands_in_its_workspace() {
       "the agent's tab list has it"
     );
   }
-  Assert.equal(userAlerts.opened, 0, "no alert in the user's window");
+  Assert.equal(alerts.opened, 0, "no agent alert");
 });
 
 /**
@@ -394,7 +394,7 @@ add_task(async function a_tab_torn_off_into_the_users_workspace_is_let_go() {
     () => gate.agentOf(moved) === null,
     "the tab is let go"
   );
-  const alerts = countAlerts(userWin);
+  const alerts = countAlerts();
   const before = structuredClone(store.policyOf(agent.agentId));
 
   let loaded = BrowserTestUtils.browserLoaded(moved, false, "about:license");
@@ -459,7 +459,7 @@ add_task(async function a_tab_the_user_takes_is_theirs_for_good() {
     [],
     "the agent's tab list no longer has it"
   );
-  const alerts = countAlerts(userWin);
+  const alerts = countAlerts();
   const before = structuredClone(store.policyOf(agent.agentId));
   for (const url of [ORG_PAGE, NET_PAGE, LINKS]) {
     const loaded = BrowserTestUtils.browserLoaded(taken, false, url);

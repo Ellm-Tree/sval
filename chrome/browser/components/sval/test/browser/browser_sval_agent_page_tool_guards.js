@@ -31,16 +31,16 @@ add_setup(async function () {
  * too: the tool's whole run is gated, however many windows it takes.
  */
 add_task(async function every_write_of_a_running_tool_is_judged() {
-  const { call, tab, win } = await toolsSetup({ siteTools: "allow" });
+  const { call, tab } = await toolsSetup({ siteTools: "allow" });
   const calling = call("call_page_tool", { tab, name: "twice", input: {} });
-  await choose(await alertIn(win), "allow");
+  await choose(await alertIn(), "allow");
   await TestUtils.waitForCondition(
-    () => !win.gDialogBox.isOpen,
+    () => !pendingAlerts(),
     "the first alert closes"
   );
-  const second = await alertIn(win);
+  const second = await alertIn();
   Assert.strictEqual(
-    second.querySelector(".sval-aa").dataset.kind,
+    second.dataset.kind,
     "writes",
     "the second write is asked about"
   );
@@ -55,13 +55,13 @@ add_task(async function every_write_of_a_running_tool_is_judged() {
  * one falls between the call's windows, and the guard refuses it.
  */
 add_task(async function a_write_between_windows_is_refused() {
-  const { call, tab, win, tabs, agent } = await toolsSetup({
+  const { call, tab, tabs, agent } = await toolsSetup({
     siteTools: "allow",
   });
   const posts = requestsTo(POST_PATH);
   const { browser } = await tabs.tabIn(agent, tab);
   const calling = call("call_page_tool", { tab, name: "gap", input: {} });
-  const doc = await alertIn(win);
+  const doc = await alertIn();
   // The tool's second write goes, and ends, while the alert is up: the first
   // is still held.
   await postAgain(browser);
@@ -79,7 +79,7 @@ add_task(async function a_write_between_windows_is_refused() {
  */
 add_task(async function a_tool_waiting_on_a_dialog_is_answered() {
   const made = await dialogsSetup({ level: "ask-before-writes" });
-  const { store, agent, win, tab } = made;
+  const { store, agent, tab } = made;
   await store.setPageTools(agent.agentId, "on");
   await store.setPageToolSite(agent.agentId, "example.com", "allow");
   const call = async (name, args) => {
@@ -100,9 +100,9 @@ add_task(async function a_tool_waiting_on_a_dialog_is_answered() {
   });
   Assert.ok(answer.dialog_open, "the call answers with the dialog open");
   const answering = call("answer_dialog", { tab, accept: true });
-  const doc = await alertIn(win);
+  const doc = await alertIn();
   Assert.strictEqual(
-    doc.querySelector(".sval-aa").dataset.kind,
+    doc.dataset.kind,
     "writes",
     "the write the answer set off is asked about"
   );

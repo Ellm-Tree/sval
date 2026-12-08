@@ -118,6 +118,7 @@ import { AppConstants } from "resource://gre/modules/AppConstants.sys.mjs";
 import { SvalLog } from "moz-src:///browser/components/sval/SvalLog.sys.mjs";
 import { WORKSPACES_MENU_ID } from "moz-src:///browser/components/sval/SvalMenuBar.sys.mjs";
 import { MENU_ID_ATTR } from "moz-src:///browser/components/sval/SvalMenu.sys.mjs";
+import { NOTICES_PANEL_ID } from "moz-src:///browser/components/sval/SvalNoticesButton.sys.mjs";
 import {
   AGENT_ACTIVITY_TOPIC,
   AGENT_ACTED_TOPIC,
@@ -232,6 +233,18 @@ const RING_PULSES = 2;
  */
 function inMenuBar(popup) {
   return !!popup?.closest?.("#main-menubar");
+}
+
+/**
+ * The notices popover holds the agents' requests, which the user answers in
+ * whichever window is in front, this one included, so it goes through the
+ * overlay.
+ *
+ * @param {Element} target
+ * @returns {boolean} Whether `target` is in the notices popover.
+ */
+function inNotices(target) {
+  return !!target?.closest?.(`#${NOTICES_PANEL_ID}`);
 }
 
 /**
@@ -583,6 +596,7 @@ export class AgentWindowMarking {
             )) ||
           (this.#holds(event) &&
             !inMenuBar(event.target) &&
+            !inNotices(event.target) &&
             !(
               event.target.localName === "tooltip" &&
               this.#card()?.contains(event.target.triggerNode)
@@ -627,7 +641,8 @@ export class AgentWindowMarking {
       target.hasAttribute(LAYER_ATTRIBUTE) ||
       (this.#blocking() &&
         target.ownerDocument === this.#win.document &&
-        !this.#overlay.contains(target))
+        !this.#overlay.contains(target) &&
+        !inNotices(target))
     ) {
       this.#focusCard();
     }
@@ -732,7 +747,8 @@ export class AgentWindowMarking {
   /**
    * @param {Event} event
    * @returns {boolean} Whether the overlay holds `event` back: it is up, and
-   *   the event is the window's own. An event in a frame of Sval's chrome,
+   *   the event is the window's own and outside the notices popover
+   *   (`inNotices`). An event in a frame of Sval's chrome,
    *   such as a page dialog's (`TabDialogBox`), reaches the window through
    *   the frame (its chrome event handler), and is that frame's own: the
    *   user cannot reach the frame under the overlay, and the agent answers a
@@ -741,7 +757,8 @@ export class AgentWindowMarking {
   #holds(event) {
     return (
       this.#blocking() &&
-      event.originalTarget?.ownerDocument === this.#win.document
+      event.originalTarget?.ownerDocument === this.#win.document &&
+      !inNotices(event.target)
     );
   }
 
@@ -1223,7 +1240,7 @@ export class AgentWindowMarking {
   /**
    * Suppresses the window's permission prompts while the overlay is up, or
    * shows the ones still pending, and closes every other popup open as it
-   * goes up but the menu bar's.
+   * goes up but the menu bar's and the notices popover.
    *
    * @param {boolean} held
    */
@@ -1239,7 +1256,8 @@ export class AgentWindowMarking {
     for (const popup of doc.querySelectorAll("panel, menupopup, tooltip")) {
       if (
         (popup.state === "open" || popup.state === "showing") &&
-        !inMenuBar(popup)
+        !inMenuBar(popup) &&
+        !inNotices(popup)
       ) {
         popup.hidePopup();
       }

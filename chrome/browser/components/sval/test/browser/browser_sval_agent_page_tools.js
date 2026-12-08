@@ -38,11 +38,11 @@ async function toolNames(call, tab) {
 }
 
 add_task(async function a_site_is_asked_about_once() {
-  const { call, tab, win, alerts } = await toolsSetup();
+  const { call, tab, alerts } = await toolsSetup();
   const listing = call("list_page_tools", { tab });
-  const doc = await alertIn(win);
-  const kind = doc.querySelector(".sval-aa").dataset.kind;
-  const asked = doc.getElementById("sval-aa-question").textContent;
+  const doc = await alertIn();
+  const kind = doc.dataset.kind;
+  const asked = doc.querySelector(".sval-request-question").textContent;
   await choose(doc, "allow");
   const { tools } = await listing;
   Assert.equal(kind, "page-tools", "the alert asks about the site's tools");
@@ -70,9 +70,9 @@ add_task(async function a_site_is_asked_about_once() {
 });
 
 add_task(async function a_denied_site_offers_nothing() {
-  const { call, tab, win, alerts } = await toolsSetup();
+  const { call, tab, alerts } = await toolsSetup();
   const listing = call("list_page_tools", { tab });
-  await choose(await alertIn(win), "deny");
+  await choose(await alertIn(), "deny");
   Assert.equal((await listing).error, "policy_denied");
   const before = alerts.opened;
   Assert.equal((await call("list_page_tools", { tab })).error, "policy_denied");
@@ -134,7 +134,7 @@ add_task(async function a_read_only_tool_runs_without_asking() {
  * site's tools, or the same name with a changed definition, asks.
  */
 add_task(async function always_allows_one_tool_as_it_is_defined() {
-  const { call, tab, win, alerts, tabs, agent } = await toolsSetup({
+  const { call, tab, alerts, tabs, agent } = await toolsSetup({
     siteTools: "allow",
   });
   const posts = requestsTo(POST_PATH);
@@ -143,13 +143,13 @@ add_task(async function always_allows_one_tool_as_it_is_defined() {
     name: "order",
     input: { item: "boots" },
   });
-  const doc = await alertIn(win);
-  Assert.equal(doc.querySelector(".sval-aa").dataset.kind, "page-tool-call");
-  const text = doc.body.textContent;
+  const doc = await alertIn();
+  Assert.equal(doc.dataset.kind, "page-tool-call");
+  const text = doc.textContent;
   Assert.ok(text.includes("order"), "the alert names the tool");
   Assert.ok(text.includes(ORDER_DESCRIPTION), "and what the site says");
   Assert.ok(text.includes('"item": "boots"'), "and the input");
-  const buttons = [...doc.querySelectorAll("sval-dialog [data-choice]")];
+  const buttons = [...doc.querySelectorAll("[data-choice]")];
   Assert.deepEqual(
     buttons.map(b => b.dataset.choice),
     ["allow", "allow_always", "deny_always", "deny"]
@@ -174,7 +174,7 @@ add_task(async function always_allows_one_tool_as_it_is_defined() {
   Assert.equal(alerts.opened, before, "the same tool is not asked about");
 
   const other = call("call_page_tool", { tab, name: "broken", input: {} });
-  await choose(await alertIn(win), "deny");
+  await choose(await alertIn(), "deny");
   Assert.equal((await other).error, "policy_denied");
   Assert.equal(alerts.opened, before + 1, "another of its tools asks");
 
@@ -191,9 +191,9 @@ add_task(async function always_allows_one_tool_as_it_is_defined() {
     `);
   });
   const changed = call("call_page_tool", { tab, name: "order", input: {} });
-  const asked = await alertIn(win);
+  const asked = await alertIn();
   Assert.ok(
-    asked.body.textContent.includes(redefined),
+    asked.textContent.includes(redefined),
     "the tool redefined under the same name asks again"
   );
   await choose(asked, "deny");
@@ -220,12 +220,12 @@ add_task(async function an_input_too_long_to_show_is_not_asked_about() {
 });
 
 add_task(async function allow_answers_for_one_call() {
-  const { call, tab, win, alerts } = await toolsSetup({ siteTools: "allow" });
+  const { call, tab, alerts } = await toolsSetup({ siteTools: "allow" });
   const first = call("call_page_tool", { tab, name: "order", input: {} });
-  await choose(await alertIn(win), "allow");
+  await choose(await alertIn(), "allow");
   Assert.deepEqual((await first).result, { status: 200 });
   const second = call("call_page_tool", { tab, name: "order", input: {} });
-  const doc = await alertIn(win);
+  const doc = await alertIn();
   Assert.equal(alerts.opened, 2, "the next call asks again");
   await choose(doc, "deny");
   Assert.equal((await second).error, "policy_denied");
@@ -233,11 +233,11 @@ add_task(async function allow_answers_for_one_call() {
 
 /** Always deny blocks the site's tools: the agent cannot see them. */
 add_task(async function always_deny_blocks_the_sites_tools() {
-  const { call, tab, win, store, agent } = await toolsSetup({
+  const { call, tab, store, agent } = await toolsSetup({
     siteTools: "allow",
   });
   const calling = call("call_page_tool", { tab, name: "order", input: {} });
-  await choose(await alertIn(win), "deny_always");
+  await choose(await alertIn(), "deny_always");
   Assert.equal((await calling).error, "policy_denied");
   Assert.equal(
     store.policyOf(agent.agentId).pageToolSites["example.com"],
@@ -251,11 +251,11 @@ add_task(async function always_deny_blocks_the_sites_tools() {
 });
 
 add_task(async function a_lying_read_only_tool_meets_the_write_gate() {
-  const { call, tab, win } = await toolsSetup({ siteTools: "allow" });
+  const { call, tab } = await toolsSetup({ siteTools: "allow" });
   const calling = call("call_page_tool", { tab, name: "peek", input: {} });
-  const doc = await alertIn(win);
+  const doc = await alertIn();
   Assert.strictEqual(
-    doc.querySelector(".sval-aa").dataset.kind,
+    doc.dataset.kind,
     "writes",
     "the write alert, not the call alert"
   );
@@ -288,7 +288,7 @@ add_task(async function a_read_only_site_refuses_writes() {
 
 /** Under ask, every call asks, even one that only reads. */
 add_task(async function ask_asks_about_every_call() {
-  const { call, tab, win } = await toolsSetup({
+  const { call, tab } = await toolsSetup({
     setting: "ask",
     siteTools: "allow",
   });
@@ -297,9 +297,9 @@ add_task(async function ask_asks_about_every_call() {
     name: "search",
     input: { q: "x" },
   });
-  const doc = await alertIn(win);
+  const doc = await alertIn();
   Assert.ok(
-    !doc.querySelector('sval-dialog [data-choice="allow_always"]'),
+    !doc.querySelector('[data-choice="allow_always"]'),
     "no Always under ask"
   );
   await choose(doc, "allow");
@@ -307,9 +307,9 @@ add_task(async function ask_asks_about_every_call() {
 });
 
 add_task(async function failures_name_themselves() {
-  const { call, tab, win } = await toolsSetup({ siteTools: "allow" });
+  const { call, tab } = await toolsSetup({ siteTools: "allow" });
   const calling = call("call_page_tool", { tab, name: "broken", input: {} });
-  await choose(await alertIn(win), "allow");
+  await choose(await alertIn(), "allow");
   const broken = await calling;
   Assert.equal(broken.error, "page_tool_failed");
   Assert.ok(broken.message.includes("no stock"), "the page's words, cleaned");

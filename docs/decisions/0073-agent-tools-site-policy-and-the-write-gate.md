@@ -74,10 +74,11 @@ its actions send. Spec: `docs/superpowers/specs/2026-10-06-agent-control-design.
   tab takes no focus.
 - Taking a tab back works whether or not agent access is on. A tab taken out is
   released for good.
-- Every alert opens in the agent's own full window, because a page can move,
-  resize or close a popup.
+- Every alert is tied to the agent's own full window, because a page can
+  move, resize or close a popup. Decision 3116 says where the alert shows.
 - Allow waits out `security.dialog_enable_delay`; Deny never does.
-- Closing the window under an alert records nothing and is not a Deny.
+- Closing the agent's window under an alert records nothing and is not a
+  Deny.
 
 ## Consequences
 

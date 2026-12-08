@@ -242,15 +242,17 @@ add_task(async function a_fetch_redirect_does_not_move_a_downloads_start() {
  * opens itself names no page that started it.
  */
 add_task(async function a_download_with_no_known_start_asks() {
-  const { call, win, tab } = await downloadsSetup({ downloads: "allow" });
+  const { call, tab } = await downloadsSetup({ downloads: "allow" });
   const navigating = call("navigate_tab", {
     tab,
     to: `${DOWNLOAD_SJS}?name=unknown.pdf&pdf`,
   });
-  const doc = await alertIn(win);
-  Assert.equal(doc.querySelector(".sval-aa").dataset.kind, "downloads");
+  const doc = await alertIn();
+  Assert.equal(doc.dataset.kind, "downloads");
   Assert.ok(
-    doc.getElementById("sval-aa-question").textContent.includes("example.com"),
+    doc
+      .querySelector(".sval-request-question")
+      .textContent.includes("example.com"),
     "it names the site sval has"
   );
   await choose(doc, "allow");

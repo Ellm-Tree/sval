@@ -13,7 +13,7 @@ const { makeTempDir, tempPath } = ChromeUtils.importESModule(
 
 /* exported dialogShown, closeDialog, rightClickOpens, chooseMenuItem, AGENT_LABEL, svalKeys, ROOT, PAGE, PAGE2, PAGE2_TITLE, LINKS, ORG_PAGE, NET_PAGE, POST_PATH,
             atTaskEnd,
-            countAlerts, alertIn, heldRequests, choose, pair, closeLeftoverDialog,
+            countAlerts, alertIn, pendingAlerts, heldRequests, choose, pair, agentPairingLine, requestLineIn, closeLeftoverDialog,
             openedDialog, clickInDialog, openedSvalDialog, pressDialogButton,
             solidWindows,
             agentSetup, agentAccessForTask, agentAccessOff,
@@ -467,6 +467,7 @@ async function noOtherBrowsers() {
             Assert.ok(false, `${func.name}'s teardown failed: ${err}`);
           }
         }
+        withdrawLeftoverRequests();
         await closeWhatTheTaskOpened(func.name, windows, tabs);
         await settleHelper(func.name);
       }
@@ -1316,27 +1317,29 @@ async function filedAt(tab) {
 }
 
 /**
- * Counts the dialogs `win` opens from now on, queued ones included. Each
- * dialog `gDialogBox` shows is a `SubDialog` of its own, which fires
- * `dialogopen` as it draws and again whenever it is measured again
- * (`SubDialog.resizeDialog`), so each dialog is counted once. One that
- * is still loading is `gDialogBox.dialog` already, and one waiting its turn
- * is in `gDialogBox._queued`.
+ * Counts the agents' requests raised from now on (`SvalAgentAlerts`). Each
+ * request is a line in every window's notices popover, so the count is the
+ * same whichever window a test watches.
  *
- * @param {Window} win
  * @returns {{opened: number}}
  */
-function countAlerts(win) {
-  const { gDialogBox } = win;
-  const earlier = new Set([gDialogBox.dialog, ...gDialogBox._queued]);
-  const drawn = new Set();
-  const onOpen = event => drawn.add(event.detail.dialog);
-  win.addEventListener("dialogopen", onOpen, true);
-  atTaskEnd(() => win.removeEventListener("dialogopen", onOpen, true));
+function countAlerts() {
+  const { pendingRequests, watchRequests } = ChromeUtils.importESModule(
+    "moz-src:///browser/components/sval/SvalAgentAlerts.sys.mjs"
+  );
+  const earlier = new Set(pendingRequests());
+  const raised = new Set();
+  const stop = watchRequests(() => {
+    for (const request of pendingRequests()) {
+      if (!earlier.has(request)) {
+        raised.add(request);
+      }
+    }
+  });
+  atTaskEnd(stop);
   return {
     get opened() {
-      const all = new Set([...drawn, gDialogBox.dialog, ...gDialogBox._queued]);
-      return [...all].filter(d => d && !earlier.has(d)).length;
+      return raised.size;
     },
   };
 }
@@ -1344,12 +1347,12 @@ function countAlerts(win) {
 /**
  * The requests a write alert lists, each as the data its row carries.
  *
- * @param {Document} doc The alert.
+ * @param {Element} doc The alert's line (`alertIn`).
  * @returns {object[]} `{method, target, path}` for each request, and
  *   `{more}` for the count of those it leaves out.
  */
 function heldRequests(doc) {
-  return [...doc.querySelectorAll("#sval-aa-items li")].map(li => ({
+  return [...doc.querySelectorAll(".sval-request-list li")].map(li => ({
     ...li.dataset,
   }));
 }
@@ -1456,27 +1459,77 @@ async function closeDialog(dialog, act, what) {
 }
 
 /**
- * Waits for the generic alert to draw in `win`.
+ * The line of the oldest agent's request of `kind` in `win`'s notices
+ * popover, once it has drawn. The popover opens itself only in the active
+ * window, so this opens it where it is closed, as the user would with the
+ * notices button.
  *
  * @param {Window} win
- * @returns {Promise<Document>}
+ * @param {"ask"|"pair"} kind
+ * @returns {Promise<Element>}
  */
-async function alertIn(win) {
-  // Some alerts follow a page's deliberately slow request, so this waits up
-  // to 20s.
+async function requestLineIn(win, kind) {
+  const { pendingRequests } = ChromeUtils.importESModule(
+    "moz-src:///browser/components/sval/SvalAgentAlerts.sys.mjs"
+  );
+  const { SvalNoticesButton } = ChromeUtils.importESModule(
+    "moz-src:///browser/components/sval/SvalNoticesButton.sys.mjs"
+  );
+  // Some requests follow a page's deliberately slow request, so this waits
+  // up to 20s.
   await TestUtils.waitForCondition(
-    () => win.gDialogBox.isOpen,
-    "alert opens",
+    () => pendingRequests().some(r => r.kind === kind),
+    `a ${kind} request is raised`,
     100,
     200
   );
-  await dialogShown(win.gDialogBox.dialog, "the alert's load");
-  let doc;
+  const { popup } = SvalNoticesButton.popoverOf(win);
+  let line;
   await TestUtils.waitForCondition(() => {
-    doc = win.gDialogBox.dialog?._frame.contentDocument;
-    return doc?.querySelector("sval-dialog [data-choice]");
-  }, "the alert has drawn");
-  return doc;
+    if (popup.state === "closed") {
+      SvalNoticesButton.open(win);
+    }
+    line =
+      popup.state === "open" &&
+      popup.querySelector(`.sval-request[data-request="${kind}"]`);
+    return line;
+  }, `the ${kind} request's line draws`);
+  return line;
+}
+
+/**
+ * Waits for an agent's question to draw in `win`'s notices popover.
+ *
+ * @param {Window} [win] The window to read it in: the test's own unless
+ *   given. Every window that is not private shows it.
+ * @returns {Promise<Element>} The question's line.
+ */
+async function alertIn(win = window) {
+  return requestLineIn(win, "ask");
+}
+
+/**
+ * @returns {number} How many agents' questions wait for the user's answer,
+ *   in every window alike.
+ */
+function pendingAlerts() {
+  const { pendingRequests } = ChromeUtils.importESModule(
+    "moz-src:///browser/components/sval/SvalAgentAlerts.sys.mjs"
+  );
+  return pendingRequests().filter(r => r.kind === "ask").length;
+}
+
+/**
+ * Withdraws the agents' requests a task left unanswered, as their window
+ * closing does, so the next task starts with none.
+ */
+function withdrawLeftoverRequests() {
+  const { pendingRequests } = ChromeUtils.importESModule(
+    "moz-src:///browser/components/sval/SvalAgentAlerts.sys.mjs"
+  );
+  for (const request of pendingRequests()) {
+    request.answer(null);
+  }
 }
 
 /**
@@ -1793,35 +1846,38 @@ async function clickInDialog(el, what) {
 }
 
 /**
- * Clicks the choice `id` in the alert `doc` draws, once it can be clicked:
+ * Clicks the choice `id` in a request's line, once it can be clicked:
  * every choice but the default waits out the dialog delay.
  *
- * @param {Document} doc
+ * @param {Element} doc The line (`alertIn`).
  * @param {string} id
  */
 async function choose(doc, id) {
-  const button = doc.querySelector(`sval-dialog [data-choice="${id}"]`);
+  const button = doc.querySelector(`[data-choice="${id}"]`);
   await TestUtils.waitForCondition(() => !button.disabled, `${id} is enabled`);
   button.click();
 }
 
 /**
- * Clicks Pair in the pairing alert `doc` draws, once it can be clicked. The
- * alert's content is drawn before `SubDialog` shows it (`dialogShown`). Pair
- * waits out the dialog delay, which `EnableDelayHelper` runs from a timer it
- * starts only while the alert's window is in front, so Pair can still be
- * disabled when the alert has drawn, and a click on it then does nothing.
+ * Clicks Pair in the pairing request's line, once it can be clicked. Pair
+ * waits out the dialog delay, which `EnableDelayHelper` runs from a timer
+ * it starts only while the window is in front, so Pair can still be
+ * disabled when the line has drawn, and a click on it then does nothing.
  *
- * @param {Document} doc
+ * @param {Element} line The line (`agentPairingLine`).
  */
-async function pair(doc) {
-  const frame = doc.defaultView.browsingContext.embedderElement;
-  const dialog = frame.documentGlobal.gDialogBox.dialog;
-  Assert.equal(dialog?._frame, frame, "the pairing alert is the open dialog");
-  await dialogShown(dialog, "the pairing alert's load");
-  const allow = doc.querySelector(".sval-ap-allow");
-  await TestUtils.waitForCondition(() => !allow.disabled, "Pair is enabled");
-  allow.click();
+async function pair(line) {
+  await choose(line, "allow");
+}
+
+/**
+ * Waits for the pairing request's line in `win`'s notices popover.
+ *
+ * @param {Window} [win] The test's own window unless given.
+ * @returns {Promise<Element>}
+ */
+async function agentPairingLine(win = window) {
+  return requestLineIn(win, "pair");
 }
 
 /**
@@ -2516,20 +2572,17 @@ async function agentAccessOff() {
 }
 
 /**
- * Waits for the pairing alert in whichever window it opened, the top one
- * (`askToPair`), and answers it with Pair.
+ * Waits for the pairing request and answers it with Pair in the window in
+ * front, as the user would: Pair's delay runs only in the active window, so
+ * in a window behind an agent's it never ends.
  */
 async function pairInAlertAnywhere() {
-  const doc = await TestUtils.waitForCondition(() => {
-    for (const w of Services.wm.getEnumerator("navigator:browser")) {
-      const d = w.gDialogBox?.dialog?._frame.contentDocument;
-      if (d?.querySelector(".sval-ap-allow")) {
-        return d;
-      }
-    }
-    return null;
-  }, "the pairing alert draws");
-  await pair(doc);
+  const active = Services.focus.activeWindow;
+  const front =
+    active?.gBrowser && !PrivateBrowsingUtils.isWindowPrivate(active)
+      ? active
+      : window;
+  await pair(await agentPairingLine(front));
 }
 
 /**
@@ -2750,7 +2803,7 @@ async function agentSetup({
     return { ...made, win: null, alerts: null };
   }
   const win = await tabs.windowFor(ws, { open: true });
-  const alerts = countAlerts(win);
+  const alerts = countAlerts();
   return { ...made, win, alerts };
 }
 

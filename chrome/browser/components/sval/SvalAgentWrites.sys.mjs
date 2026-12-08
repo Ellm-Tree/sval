@@ -1038,7 +1038,7 @@ export function createWriteGate({
       const answered = answerOf(
         await ask(await whereToAsk(agent), {
           kind: detail === LATE_DETAIL ? "late-writes" : "writes",
-          question: `${agent.label} is about to send:`,
+          question: `Agent “${agent.label}” is about to send:`,
           detail,
           items: itemsOf(batch),
           choices,

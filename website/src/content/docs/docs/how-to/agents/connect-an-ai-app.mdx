@@ -4,6 +4,8 @@ description: Let an AI app on your computer, like Claude Code or Cursor, browse 
 ---
 
 import Screenshot from "../../../../../components/Screenshot.astro";
+import Since from "../../../../../components/docs/Since.astro";
+import Until from "../../../../../components/docs/Until.astro";
 
 Sval has no AI of its own. An AI app on your computer can browse for you
 through Sval MCP, the MCP server that comes with Sval. To set that up you
@@ -27,8 +29,20 @@ Sval adds itself to the app's settings. The app's row then says
 
 ## Approve the app the first time
 
+<Until v="0.1.0-rc.13">
+
 The first time the app asks to use Sval, Sval shows **Pair “Claude Code”
 with Sval?** in the window you're using.
+
+</Until>
+
+<Since v="0.1.0-rc.13">
+
+The first time the app asks to use Sval, **Pair agent “Claude Code” with Sval?**
+opens under the Notices button in the window you're using, and you can
+answer from any window that isn't private.
+
+</Since>
 
 1. Check the details under the question: the app's task, which app it is,
    the folder it started in, and when.
@@ -50,9 +64,23 @@ The app gets its own Workspace, in a window that opens behind yours.
 - The app asks for one of two kinds of Workspace. A shared Workspace uses
   your sign-ins on every site. An isolated Workspace starts signed out of
   every site. To pick the other kind, check the box in the pairing alert.
+
+<Until v="0.1.0-rc.13">
+
 - The **Pair** button turns on a moment after the alert comes to the front.
   That way a stray key press can't approve an app. To refuse the app,
   select **Deny** or press Escape.
+
+</Until>
+
+<Since v="0.1.0-rc.13">
+
+- The **Pair** button turns on a moment after Sval's window comes to the
+  front, so a click meant for the page can't approve an app. To refuse the
+  app, select **Deny**.
+
+</Since>
+
 - When the app needs Sval and Sval is closed, the app starts Sval in the
   background.
 - Agent access is a setting of this device. It doesn't sync.

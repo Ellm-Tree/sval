@@ -126,7 +126,7 @@ add_task(async function answering_with_no_dialog_open_is_no_dialog() {
  */
 add_task(async function accepting_a_confirm_holds_the_write_it_sends() {
   const setup = await dialogsSetup({ level: "ask-before-writes" });
-  const { call, win, tab } = setup;
+  const { call, tab } = setup;
   const ref = await buttonRunning(
     setup,
     "if (confirm('Delete it?')) fetch('https://example.com/sval-delete', {method: 'POST', body: 'x'})"
@@ -134,7 +134,7 @@ add_task(async function accepting_a_confirm_holds_the_write_it_sends() {
   const clicked = await call("click_element", { tab, ref });
   Assert.equal(clicked.writes, "none", "nothing was sent before the answer");
   const answering = call("answer_dialog", { tab, accept: true });
-  const doc = await alertIn(win);
+  const doc = await alertIn();
   Assert.deepEqual(
     heldRequests(doc),
     [{ method: "POST", target: "example.com", path: "/sval-delete" }],
@@ -224,15 +224,17 @@ async function frameConfirm(setup) {
  */
 add_task(async function an_undecided_frames_dialog_asks_about_its_site() {
   const setup = await dialogsSetup();
-  const { raw, call, tab, browser, win } = setup;
+  const { raw, call, tab, browser } = setup;
   const frame = await frameConfirm(setup);
   const refused = bodyOf(await raw("get_snapshot", { tab }));
   Assert.deepEqual(refused.dialog, { type: "withheld", message: "" });
   const answering = call("answer_dialog", { tab, accept: true });
-  const doc = await alertIn(win);
-  Assert.equal(doc.querySelector(".sval-aa").dataset.kind, "site");
+  const doc = await alertIn();
+  Assert.equal(doc.dataset.kind, "site");
   Assert.ok(
-    doc.getElementById("sval-aa-question").textContent.includes("example.org"),
+    doc
+      .querySelector(".sval-request-question")
+      .textContent.includes("example.org"),
     "the user is asked about the frame's site"
   );
   await choose(doc, "deny");

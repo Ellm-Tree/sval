@@ -70,9 +70,6 @@ export default {
     {
       "bare-click": 2,
     },
-  "browser/components/sval/test/browser/browser_sval_agent_pairing.js": {
-    "bare-key": 3,
-  },
   "browser/components/sval/test/browser/browser_sval_agent_quick_peek.js": {
     "bare-click": 1,
   },
@@ -81,12 +78,6 @@ export default {
   },
   "browser/components/sval/test/browser/browser_sval_agent_settings_tools.js": {
     "bare-key": 1,
-  },
-  "browser/components/sval/test/browser/browser_sval_agent_site_alert.js": {
-    "bare-key": 1,
-  },
-  "browser/components/sval/test/browser/browser_sval_agent_site_scope.js": {
-    "bare-key": 5,
   },
   "browser/components/sval/test/browser/browser_sval_agent_stop.js": {
     "bare-click": 2,
@@ -190,7 +181,6 @@ export default {
     },
   "browser/components/sval/test/browser/browser_sval_dialog_hold.js": {
     "bare-click": 1,
-    "bare-key": 4,
   },
   "browser/components/sval/test/browser/browser_sval_dialog_pages.js": {
     "bare-key": 8,

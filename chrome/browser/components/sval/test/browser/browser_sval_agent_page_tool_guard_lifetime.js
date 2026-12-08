@@ -36,22 +36,21 @@ add_setup(async function () {
  *
  * @param {object} setup `toolsSetup`'s.
  * @param {Function} setup.callWithProgress
- * @param {Window} setup.win
  * @param {string} tab
  * @param {string} name
  * @param {object} [input]
- * @returns {Promise<Document>} The alert, still open.
+ * @returns {Promise<Element>} The alert's line, still open.
  */
 async function callThenStopWaiting(
-  { callWithProgress, win },
+  { callWithProgress },
   tab,
   name,
   input = {}
 ) {
   const calling = callWithProgress("call_page_tool", { tab, name, input });
-  const doc = await alertIn(win);
+  const doc = await alertIn();
   await calling.cancel();
-  Assert.ok(win.gDialogBox.isOpen, "the alert stays up");
+  Assert.equal(pendingAlerts(), 1, "the alert stays up");
   return doc;
 }
 
@@ -79,7 +78,7 @@ add_task(async function a_tool_left_running_sends_nothing_more() {
  */
 add_task(async function a_late_allow_once_lets_the_same_call_run() {
   const setup = await toolsSetup({ siteTools: "allow" });
-  const { call, tab, win, alerts } = setup;
+  const { call, tab, alerts } = setup;
   const doc = await callThenStopWaiting(setup, tab, "order", { item: "x" });
   const meanwhile = await call("call_page_tool", {
     tab,
@@ -92,10 +91,7 @@ add_task(async function a_late_allow_once_lets_the_same_call_run() {
     "the tab waits on the open call alert"
   );
   await choose(doc, "allow");
-  await TestUtils.waitForCondition(
-    () => !win.gDialogBox.isOpen,
-    "the alert closes"
-  );
+  await TestUtils.waitForCondition(() => !pendingAlerts(), "the alert closes");
   const before = alerts.opened;
   const again = await call("call_page_tool", {
     tab,
@@ -113,7 +109,7 @@ add_task(async function a_late_allow_once_lets_the_same_call_run() {
     name: "order",
     input: { item: "z" },
   });
-  await choose(await alertIn(win), "deny");
+  await choose(await alertIn(), "deny");
   Assert.equal(alerts.opened, before + 1, "another call is asked again");
   Assert.equal((await other).result, undefined, "and does not run");
 });

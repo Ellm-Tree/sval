@@ -154,8 +154,8 @@ export const SITE = {
   alert: (agent, { site, place }) => ({
     kind: place ? `site-${place}` : "site",
     question: place
-      ? `${agent.label} wants to open ${site}, ${PLACE_WORDS[place]}.`
-      : `${agent.label} wants to open ${site}.`,
+      ? `Agent “${agent.label}” wants to open ${site}, ${PLACE_WORDS[place]}.`
+      : `Agent “${agent.label}” wants to open ${site}.`,
     choices: (place ? CHOICES : SITE_CHOICES).map(c => ({ ...c })),
   }),
   allows: new Set(["allow", "allow_all"]),
@@ -237,7 +237,7 @@ export const DOWNLOADS = {
   shares: ({ site, action }) => [site, action],
   alert: (agent, { site }, scope) => ({
     kind: "downloads",
-    question: `${agent.label} wants to download files from ${site}.`,
+    question: `Agent “${agent.label}” wants to download files from ${site}.`,
     choices: scope
       ? withAlways("Always allow downloads", "Always deny downloads")
       : withAlways(
@@ -270,7 +270,7 @@ export const UPLOADS = {
   shares: ({ site, filePaths }) => [site, filePaths],
   alert: (agent, { site, filePaths, folders }, scope) => ({
     kind: "uploads",
-    question: `${agent.label} wants to upload files from your computer to ${site}.`,
+    question: `Agent “${agent.label}” wants to upload files from your computer to ${site}.`,
     detail: `Allow sends these files only. Always allow also lets ${agent.label} send ${site} files from ${folders.join(", ")} without asking again, as chosen below. Hidden files still ask. Now it asks to send:`,
     items: filePaths,
     choices: scope
@@ -320,7 +320,7 @@ export const CONSOLE = {
   shares: ({ site }) => [site],
   alert: (agent, { site }, scope) => ({
     kind: "console",
-    question: `${agent.label} wants to read the messages ${site} writes to its developer console.`,
+    question: `Agent “${agent.label}” wants to read the messages ${site} writes to its developer console.`,
     detail: scope
       ? "Sites sometimes write account details, sign-in codes, or what you type there. Sval remembers your answer. You can change it in Settings › Agents."
       : `Sites sometimes write account details, sign-in codes, or what you type there. Sval remembers your answer for ${site}. You can change it in Settings › Agents.`,
@@ -354,7 +354,7 @@ export const MARKUP = {
   shares: ({ site }) => [site],
   alert: (agent, { site }, scope) => ({
     kind: "markup",
-    question: `${agent.label} wants to read and add Markup Notes on ${site}.`,
+    question: `Agent “${agent.label}” wants to read and add Markup Notes on ${site}.`,
     detail: scope
       ? "Sval remembers your answer. You can change it in Settings › Agents."
       : `Sval remembers your answer for ${site}. You can change it in Settings › Agents.`,
@@ -389,7 +389,7 @@ export const REMOVE_NOTES = {
   shares: () => [],
   alert: agent => ({
     kind: "notes",
-    question: `${agent.label} wants to remove Markup Notes it didn't add.`,
+    question: `Agent “${agent.label}” wants to remove Markup Notes it didn't add.`,
     detail:
       "Sval remembers your answer. You can change it in Settings › Agents.",
     choices: allowOrDeny(),
@@ -438,7 +438,7 @@ export const APP = {
     const from = scope ? "" : ` from ${site}`;
     return {
       kind: "app",
-      question: `${agent.label} wants to open an app from ${site}.`,
+      question: `Agent “${agent.label}” wants to open an app from ${site}.`,
       detail: appName
         ? `${site} asks to open a ${scheme} link with ${appName}. Allow opens this link only:`
         : `${site} asks to open a ${scheme} link in another app. Allow opens this link only:`,
@@ -487,7 +487,7 @@ export const SITE_TOOLS = {
     const count = names.length === 1 ? "1 tool" : `${names.length} tools`;
     return {
       kind: "page-tools",
-      question: `${site} offers ${count} to ${agent.label}: ${shown}${more}. Let ${agent.label} see and use them?`,
+      question: `${site} offers ${count} to agent “${agent.label}”: ${shown}${more}. Let ${agent.label} see and use them?`,
       detail: `${site} wrote these tools and their descriptions. Sval still asks before a tool sends anything your settings for ${site} ask about.`,
       choices: allowOrDeny(),
     };
@@ -564,7 +564,7 @@ export const SITE_TOOL_CALL = {
     });
     return {
       kind: "page-tool-call",
-      question: `${agent.label} wants to use ${site}'s tool "${tool.name}".`,
+      question: `Agent “${agent.label}” wants to use ${site}'s tool "${tool.name}".`,
       detail: `${site}'s own code runs this tool, and it can do anything your account on ${site} can do. ${site} describes it as: ${tool.description || "(no description)"}`,
       items: [`It would send: ${sent}`],
       choices,

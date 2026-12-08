@@ -135,7 +135,7 @@ add_task(async function the_page_refuses_input_while_a_dialog_holds_it() {
 add_task(
   async function a_dialog_opened_while_the_user_decides_stops_an_upload() {
     const setup = await dialogsSetup();
-    const { raw, call, win, tab, browser } = setup;
+    const { raw, call, tab, browser } = setup;
     const dir = await makeTempDir("sval-agent-upload");
     atTaskEnd(() => IOUtils.remove(dir, { recursive: true }));
     const path = PathUtils.join(dir, "a.txt");
@@ -150,7 +150,7 @@ add_task(
     const { snapshot } = await call("get_snapshot", { tab });
     const ref = snapshot.match(/"Up" \[(e\d+)\]/)[1];
     const uploading = raw("upload_file", { tab, ref, paths: [path] });
-    const doc = await alertIn(win);
+    const doc = await alertIn();
     await SpecialPowers.spawn(browser, [], () => {
       content.setTimeout(() => content.confirm("Meanwhile"), 0);
     });
@@ -158,8 +158,6 @@ add_task(
       () => setup.dialogs.openDialog(browser),
       "the page's confirm is up"
     );
-    // The confirm took focus, and the alert's grants wait for it again.
-    win.gDialogBox.dialog._frame.contentWindow.focus();
     await choose(doc, "allow");
     const result = JSON.parse((await uploading).content[0].text);
     Assert.equal(result.error, "dialog_open", "the upload stops");

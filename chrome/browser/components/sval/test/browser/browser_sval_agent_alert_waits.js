@@ -22,35 +22,14 @@ add_setup(async function () {
 });
 
 /**
- * The agent's window with an alert open, once there is one.
- *
- * @param {string} workspaceId
- * @returns {Promise<Window>}
- */
-function agentWindowAsking(workspaceId) {
-  return TestUtils.waitForCondition(() => {
-    for (const w of Services.wm.getEnumerator("navigator:browser")) {
-      if (
-        SvalWindowWorkspace.of(w).id === workspaceId &&
-        w.gDialogBox?.isOpen
-      ) {
-        return w;
-      }
-    }
-    return null;
-  }, "the agent's window asks");
-}
-
-/**
  * A call with a progress token that a retry joins: the alert stays open
  * while both wait, the retry opens no second alert, and the answer is
  * recorded and carries both on.
  */
 add_task(async function a_retry_joins_the_alert_a_call_waits_on() {
-  const { agent, store, call, callWithProgress, win, alerts } =
-    await agentSetup();
+  const { agent, store, call, callWithProgress, alerts } = await agentSetup();
   const first = callWithProgress("open_tab", { url: PAGE });
-  const doc = await alertIn(win);
+  const doc = await alertIn();
   await TestUtils.waitForCondition(
     () => first.progress.length,
     "the first call waits"
@@ -60,9 +39,8 @@ add_task(async function a_retry_joins_the_alert_a_call_waits_on() {
     () => retry.progress.length,
     "the retry waits"
   );
-  Assert.ok(win.gDialogBox.isOpen, "the alert stays open");
+  Assert.equal(pendingAlerts(), 1, "the one alert stays open");
   Assert.equal(alerts.opened, 1, "the retry attached to the same alert");
-  Assert.equal(win.gDialogBox._queued.length, 0, "nothing queued behind it");
   await choose(doc, "allow");
   Assert.equal((await first.result).url, PAGE);
   Assert.equal((await retry.result).url, PAGE);
@@ -76,9 +54,9 @@ add_task(async function a_retry_joins_the_alert_a_call_waits_on() {
 
 /** Deny ends a call that carries a progress token at once. */
 add_task(async function deny_ends_a_waiting_open_tab() {
-  const { callWithProgress, win } = await agentSetup();
+  const { callWithProgress } = await agentSetup();
   const denied = callWithProgress("open_tab", { url: NET_PAGE });
-  const doc = await alertIn(win);
+  const doc = await alertIn();
   await TestUtils.waitForCondition(
     () => denied.progress.length,
     "the call waits"

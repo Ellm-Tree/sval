@@ -2,15 +2,15 @@
  * Copyright 2026 Ellm Tree, Inc. */
 
 /**
- * The alerts agents raise (agent-control spec §5.1, §5.2): the Pair/Deny
- * alert a pairing request raises, and a generic alert that asks one question
- * with a choice of answers. Each is a window-modal `gDialogBox` dialog, the
- * same primitive as `SvalNewWorkspace`. `gDialogBox` queues a dialog opened
- * while another is showing, so two questions never draw over each other.
+ * The alerts agents raise (agent-control spec §5.1, §5.2, §5.6): the
+ * Pair/Deny request a pairing raises, and a generic one that asks one
+ * question with a choice of answers. Each is a line in the notices popover
+ * (`SvalAgentRequestLine`), which opens itself in the window the user is
+ * using. The agent's own window is usually behind the user's, and a
+ * window-modal dialog would block the window the user browses in.
  */
 
 import { SvalLog } from "moz-src:///browser/components/sval/SvalLog.sys.mjs";
-import { openSvalDialogPage } from "moz-src:///browser/components/sval/SvalDialog.sys.mjs";
 import {
   clearInterval,
   clearTimeout,
@@ -23,9 +23,6 @@ ChromeUtils.defineESModuleGetters(lazy, {
   BrowserWindowTracker: "resource:///modules/BrowserWindowTracker.sys.mjs",
   PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
 });
-
-const DIALOG_URL = "chrome://browser/content/sval/agent-pair.xhtml";
-const ALERT_URL = "chrome://browser/content/sval/agent-alert.xhtml";
 
 /**
  * How many seconds a tool call waits for the user's answer to an alert, as
@@ -52,7 +49,7 @@ export function approvalWaitMs() {
 export const PROGRESS_EVERY_MS = 10_000;
 
 /** What a waiting call's progress says, which the agent's client shows. */
-export const WAITING_MESSAGE = "Waiting for you to answer Sval's alert";
+export const WAITING_MESSAGE = "Waiting for you to answer in Sval";
 
 /**
  * How many of one connection's calls may wait for the user at once. Each
@@ -296,36 +293,100 @@ export class ApprovalWait {
 }
 
 /**
- * Waits for a dialog `win.gDialogBox` was asked to open, or for `win` to go
- * away first.
+ * The requests waiting for the user's answer, oldest first. Each is a line
+ * in the notices popover of every browser window that is not private
+ * (`SvalNoticesButton`), so the user answers in whichever window they are
+ * using. A request leaves the list once it is answered, or once the window
+ * it is tied to closes.
  *
- * A dialog queued behind another settles only when the window opens it
- * next (`gDialogBox._openNextDialog`, from a timer of the window's own), so
- * in a window that closes it would never settle. The one showing does
- * settle, as closed any other way, which is not an answer anybody gave.
- * Both are a window that went away.
- *
- * @param {Window} win
- * @param {Promise} closed What `gDialogBox.open` returned.
- * @returns {Promise<boolean>} Whether the dialog was closed in a window that
- *   is still open.
+ * @type {Array<{kind: string, args: object, settle: (result: object|null) => void}>}
  */
-async function closedInPlace(win, closed) {
-  let onUnload;
-  const gone = new Promise(resolve => {
-    onUnload = resolve;
-    win.addEventListener("unload", onUnload, { once: true });
-  });
-  try {
-    if ((await Promise.race([closed.then(() => true), gone])) !== true) {
-      return false;
-    }
-  } finally {
+const requests = [];
+
+/** Told whenever a request comes or goes. */
+const watchers = new Set();
+
+function changed() {
+  for (const fn of [...watchers]) {
     try {
-      win.removeEventListener("unload", onUnload);
-    } catch {}
+      fn();
+    } catch (err) {
+      SvalLog.warn(`a request watcher failed: ${SvalLog.errorName(err)}`);
+    }
   }
-  return !win.closed;
+}
+
+/**
+ * @returns {object[]} The requests waiting for an answer, oldest first. Each
+ *   is `{kind, args, answer(result)}`: `kind` is `"pair"` or `"ask"`, `args`
+ *   what the line shows, and `answer` settles the request.
+ */
+export function pendingRequests() {
+  return requests.slice();
+}
+
+/**
+ * @param {() => void} fn Told whenever a request comes or goes.
+ * @returns {() => void} Stops telling it.
+ */
+export function watchRequests(fn) {
+  watchers.add(fn);
+  return () => watchers.delete(fn);
+}
+
+/**
+ * Adds a request, draws the user's attention to Sval, and waits for the
+ * answer.
+ *
+ * @param {"pair"|"ask"} kind
+ * @param {object} args What the line shows.
+ * @param {Window|null} tiedTo A window whose closing withdraws the request.
+ * @returns {Promise<object|null>} What the user answered, or null once
+ *   `tiedTo` closed first.
+ */
+function raise(kind, args, tiedTo) {
+  return new Promise(resolve => {
+    let onUnload = null;
+    const request = {
+      kind,
+      args,
+      answer(result) {
+        const at = requests.indexOf(request);
+        if (at === -1) {
+          return;
+        }
+        requests.splice(at, 1);
+        if (onUnload) {
+          tiedTo.removeEventListener("unload", onUnload);
+        }
+        resolve(result);
+        changed();
+      },
+    };
+    if (tiedTo) {
+      onUnload = () => request.answer(null);
+      tiedTo.addEventListener("unload", onUnload, { once: true });
+    }
+    requests.push(request);
+    changed();
+    const top = topWindow();
+    if (top) {
+      drawAttention(top);
+    }
+  });
+}
+
+/**
+ * The window the user is using, which a request's line opens in: never a
+ * private one, where an agent has no business. Under permanent private
+ * browsing `getTopWindow` ignores `private`
+ * (`BrowserWindowTracker.getTopWindow`), so the window is checked too.
+ *
+ * @returns {Window|null}
+ */
+function topWindow() {
+  const win = lazy.BrowserWindowTracker.getTopWindow({ private: false });
+  return win && !lazy.PrivateBrowsingUtils.isWindowPrivate(win) ? win : null;
 }
 
 /**
@@ -335,15 +396,13 @@ async function closedInPlace(win, closed) {
  * @param {string[]} [facts] Lines of what Sval knows of the agent beside the
  *   name it gave (`launchLines`).
  * @param {boolean} [isolated] Whether the agent asked for an isolated
- *   workspace, which the alert offers and the user may change.
+ *   workspace, which the line offers and the user may change.
  * @param {boolean} [again] Whether the app has a pairing on record, whose
- *   policy and workspaces this one keeps (`SvalAgentStore.pair`). The alert
+ *   policy and workspaces this one keeps (`SvalAgentStore.pair`). The line
  *   says so.
  * @returns {Promise<{action: "allow"|"deny"|"no_window", isolated?: boolean}>}
- *   `isolated` is the kind the user allowed. A dialog closed any other way
- *   is a deny. With no browser window to show it in, or with the
- *   window closed before the user answered, the user gave no answer, which
- *   is `no_window`.
+ *   `isolated` is the kind the user allowed. With no browser window to ask
+ *   in, the user gave no answer, which is `no_window`.
  */
 export async function askToPair(
   label,
@@ -351,35 +410,23 @@ export async function askToPair(
   isolated = false,
   again = false
 ) {
-  // Never over a private window: an agent has no business there. Under
-  // permanent private browsing `getTopWindow` ignores `private`
-  // (`BrowserWindowTracker.getTopWindow`), so the window is checked too.
-  const win = lazy.BrowserWindowTracker.getTopWindow({ private: false });
-  if (!win || lazy.PrivateBrowsingUtils.isWindowPrivate(win)) {
+  if (!topWindow()) {
     return { action: "no_window" };
   }
-  const args = { label, facts, isolated, again, result: null };
-  const closed = openSvalDialogPage(win, DIALOG_URL, args);
-  if (!closed) {
-    return { action: "no_window" };
-  }
-  drawAttention(win);
-  if (!(await closedInPlace(win, closed))) {
-    return { action: "no_window" };
-  }
-  return args.result ?? { action: "deny" };
+  return raise("pair", { label, facts, isolated, again }, null);
 }
 
 /**
- * Asks the user one question in `win`, and waits for the answer.
+ * Asks the user one question, and waits for the answer.
  *
  * Everything shown is set as text, never parsed as markup: a question names
  * an agent and a site, and both come from outside Sval.
  *
- * @param {Window|null} win The browser window to ask in.
+ * @param {Window|null} win The agent's window. Its closing withdraws the
+ *   question, since what it asks about goes with it.
  * @param {object} options
- * @param {string} [options.kind] What the alert asks about, set on the form
- *   as `data-kind`.
+ * @param {string} [options.kind] What the question asks about, set on its
+ *   line as `data-kind`.
  * @param {string} options.question
  * @param {string} [options.detail] A line below the question.
  * @param {Array<string|{text: string, data: object}>} [options.items] A
@@ -387,8 +434,7 @@ export async function askToPair(
  *   attributes.
  * @param {Array<{id: string, label: string}>} options.choices One button
  *   each: the default first, then the others in this order.
- * @param {string} options.defaultChoice The id that has focus, and the answer
- *   when the alert is closed any other way.
+ * @param {string} options.defaultChoice The answer that grants nothing.
  * @param {{label: string, value: string, choices: Array<{id: string, label: string}>}} [options.options]
  *   One radio each above the buttons, `value` checked to begin with. They
  *   grant nothing themselves: the caller reads the one checked with the
@@ -397,10 +443,10 @@ export async function askToPair(
  *   The "Remember for" menu above the buttons (host-scoped rules spec §4),
  *   `value` picked to begin with. Like `options`, it grants nothing itself.
  * @returns {Promise<string|{choice: string, option: string, scope: string}>}
- *   The id chosen, `defaultChoice` when the alert was dismissed, or
- *   `"no_window"` when there was no window to ask in, or the window closed
- *   before the user answered. With `options` or `scope`, that id as
- *   `choice`, the radio checked as `option` and the menu's pick as `scope`.
+ *   The id chosen, or `"no_window"` when there was no window, or the
+ *   agent's window closed before the user answered. With `options` or
+ *   `scope`, that id as `choice`, the radio checked as `option` and the
+ *   menu's pick as `scope`.
  */
 export async function ask(
   win,
@@ -408,53 +454,41 @@ export async function ask(
 ) {
   const picked = (given, from) =>
     from?.choices.some(o => o.id === given) ? given : (from?.value ?? null);
-  const answer = choice =>
+  const answer = (choice, result = null) =>
     options || scope
       ? {
           choice,
-          option: picked(args?.option, options),
-          scope: picked(args?.scope, scope),
+          option: picked(result?.option, options),
+          scope: picked(result?.scope, scope),
         }
       : choice;
-  let args = null;
-  if (!win || win.closed) {
+  if (!win || win.closed || !topWindow()) {
     return answer("no_window");
   }
-  args = {
-    kind,
-    question,
-    detail,
-    items,
-    choices,
-    defaultChoice,
-    options,
-    option: options?.value ?? null,
-    scopes: scope,
-    scope: scope?.value ?? null,
-    result: null,
-  };
-  const closed = openSvalDialogPage(win, ALERT_URL, args);
-  if (!closed) {
-    return answer("no_window");
-  }
-  drawAttention(win);
-  if (!(await closedInPlace(win, closed))) {
+  const result = await raise(
+    "ask",
+    { kind, question, detail, items, choices, defaultChoice, options, scope },
+    win
+  );
+  if (!result) {
     return answer("no_window");
   }
   return answer(
-    choices.some(c => c.id === args.result) ? args.result : defaultChoice
+    choices.some(c => c.id === result.choice) ? result.choice : defaultChoice,
+    result
   );
 }
 
 /**
- * Brings the alert, or a workspace an agent handed the user, to the user's
+ * Brings a request, or a workspace an agent handed the user, to the user's
  * notice. An agent asks while Sval is usually behind the agent's own app, and
- * an alert nobody sees holds the agent's call.
- * `focus` raises the alert's window. `getAttention` still signals wherever
- * that raise is refused. Neither is worth losing the alert over, so a throw
- * is only logged.
+ * a request nobody sees holds the agent's call.
+ * `focus` raises the window, whose activation opens the notices popover.
+ * `getAttention` still signals wherever that raise is refused. Neither is
+ * worth losing the request over, so a throw is only logged.
  *
- * @param {Window} win The window the alert, or the workspace, is in.
+ * @param {Window} win The window the request shows in, or the workspace is
+ *   in.
  */
 export function drawAttention(win) {
   for (const method of ["focus", "getAttention"]) {

@@ -122,36 +122,20 @@ async function connectAgent({ launch = freshLaunch() } = {}) {
 }
 
 /**
- * The pairing alert open in any window, once it has loaded: `agent-pair.js`
- * wires its buttons at `DOMContentLoaded`, which can come after the parser
- * has drawn them.
+ * The pairing request's line, once it has drawn (`agentPairingLine`).
  *
- * @returns {Promise<Document>}
+ * @returns {Promise<Element>}
  */
 async function pairingAlert() {
-  let doc;
-  await TestUtils.waitForCondition(() => {
-    for (const w of Services.wm.getEnumerator("navigator:browser")) {
-      const d = w.gDialogBox?.dialog?._frame.contentDocument;
-      if (d?.querySelector(".sval-ap-allow") && d.readyState === "complete") {
-        doc = d;
-        return true;
-      }
-    }
-    return false;
-  }, "the pairing alert draws");
-  atTaskEnd(closeLeftoverDialog);
-  return doc;
+  return agentPairingLine();
 }
 
-/** @returns {boolean} Whether any browser window has a dialog open. */
+/** @returns {boolean} Whether any agent's request waits for an answer. */
 function alertOpenAnywhere() {
-  for (const w of Services.wm.getEnumerator("navigator:browser")) {
-    if (w.gDialogBox?.isOpen) {
-      return true;
-    }
-  }
-  return false;
+  const { pendingRequests } = ChromeUtils.importESModule(
+    "moz-src:///browser/components/sval/SvalAgentAlerts.sys.mjs"
+  );
+  return !!pendingRequests().length;
 }
 
 /**

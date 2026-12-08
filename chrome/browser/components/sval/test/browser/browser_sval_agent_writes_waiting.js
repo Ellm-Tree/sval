@@ -30,11 +30,11 @@ const FETCH = /button "Send by fetch" \[(e\d+)\]/;
  * given.
  */
 add_task(async function a_waiting_click_hears_the_answer_about_its_writes() {
-  const { callWithProgress, win, tab, ref } = await writesSetup();
+  const { callWithProgress, tab, ref } = await writesSetup();
   const seen = requestsTo("/sval-fetch");
   const clicked = callWithProgress("click_element", { tab, ref: ref(FETCH) });
   const flag = settledFlag(clicked.result);
-  const doc = await alertIn(win);
+  const doc = await alertIn();
   await TestUtils.waitForCondition(
     () => clicked.progress.length,
     "the call reports progress"
@@ -56,7 +56,7 @@ add_task(async function a_waiting_click_hears_the_answer_about_its_writes() {
  * asking again (spec §5.6).
  */
 add_task(async function a_second_input_while_one_waits_is_refused_at_once() {
-  const { callWithProgress, raw, win, alerts, tab, browser, ref } =
+  const { callWithProgress, raw, alerts, tab, browser, ref } =
     await writesSetup();
   const seen = requestsTo("/sval-fetch");
   await SpecialPowers.spawn(browser, [], () => {
@@ -68,7 +68,7 @@ add_task(async function a_second_input_while_one_waits_is_refused_at_once() {
   });
   const first = callWithProgress("click_element", { tab, ref: ref(FETCH) });
   const flag = settledFlag(first.result);
-  const doc = await alertIn(win);
+  const doc = await alertIn();
   const again = await raw("click_element", { tab, ref: ref(FETCH) });
   Assert.strictEqual(again.isError, true);
   const body = JSON.parse(again.content[0].text);
@@ -93,16 +93,16 @@ add_task(async function a_second_input_while_one_waits_is_refused_at_once() {
   Assert.ok(Components.isSuccessCode(seen.stopped[0]), "Allow sent it");
 
   const third = callWithProgress("click_element", { tab, ref: ref(FETCH) });
-  await choose(await alertIn(win), "deny");
+  await choose(await alertIn(), "deny");
   Assert.equal((await third.result).writes, "denied");
   Assert.equal(alerts.opened, 2, "a new write asks again");
 });
 
 add_task(async function access_going_off_ends_a_wait_about_writes() {
-  const { callWithProgress, win, tab, ref } = await writesSetup();
+  const { callWithProgress, tab, ref } = await writesSetup();
   const clicked = callWithProgress("click_element", { tab, ref: ref(FETCH) });
   const flag = settledFlag(clicked.result);
-  await alertIn(win);
+  await alertIn();
   await TestUtils.waitForCondition(
     () => clicked.progress.length,
     "the call waits"
@@ -113,8 +113,8 @@ add_task(async function access_going_off_ends_a_wait_about_writes() {
     () => flag.settled,
     "access going off ends the wait"
   );
-  if (win.gDialogBox.isOpen) {
-    await choose(await alertIn(win), "deny");
+  if (pendingAlerts()) {
+    await choose(await alertIn(), "deny");
   }
 });
 
@@ -123,12 +123,12 @@ add_task(async function access_going_off_ends_a_wait_about_writes() {
  * write held and the alert up, and a later Allow lets the write go.
  */
 add_task(async function a_call_that_stops_waiting_leaves_the_write_held() {
-  const { callWithProgress, win, tab, ref } = await writesSetup();
+  const { callWithProgress, tab, ref } = await writesSetup();
   const seen = requestsTo("/sval-fetch");
   const clicked = callWithProgress("click_element", { tab, ref: ref(FETCH) });
-  const doc = await alertIn(win);
+  const doc = await alertIn();
   await clicked.cancel();
-  Assert.ok(win.gDialogBox.isOpen, "the alert stays up");
+  Assert.equal(pendingAlerts(), 1, "the alert stays up");
   Assert.equal(seen.started, 1);
   Assert.deepEqual(seen.stopped, [], "the write is still held");
   await choose(doc, "allow");

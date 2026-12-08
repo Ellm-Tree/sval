@@ -38,7 +38,6 @@
   --sval-dialog-muted: var(--sval-palette-ink-400);
   --sval-dialog-icon-bg: rgb(var(--sval-palette-wash-dark) / 0.12);
   --sval-dialog-icon-ink: var(--sval-palette-ink-200);
-  --sval-dialog-iso-pill-ink: var(--sval-palette-ink-950);
   --sval-dialog-field: rgba(6, 10, 46, 0.72);
   --sval-dialog-field-border: var(--sval-palette-ink-400);
   --sval-dialog-focus: var(--sval-palette-neon);
@@ -76,7 +75,6 @@
       --sval-dialog-muted: #525e91;
       --sval-dialog-icon-bg: rgb(var(--sval-palette-wash-light) / 0.08);
       --sval-dialog-icon-ink: var(--sval-palette-ink-700);
-      --sval-dialog-iso-pill-ink: #ffffff;
       --sval-dialog-field: #ffffff;
       --sval-dialog-field-border: var(--sval-palette-ink-500);
       --sval-dialog-focus: var(--sval-palette-blue);
@@ -131,7 +129,6 @@
     --sval-dialog-shadow: 0 40px 100px rgb(var(--sval-palette-wash-light) / 0.28), 0 12px 32px rgb(var(--sval-palette-wash-light) / 0.14);
     --sval-dialog-icon-bg: rgb(var(--sval-palette-wash-light) / 0.08);
     --sval-dialog-icon-ink: var(--sval-palette-ink-700);
-    --sval-dialog-iso-pill-ink: #ffffff;
     --sval-dialog-well: rgb(var(--sval-palette-wash-light) / 0.06);
     --sval-dialog-well-border: rgb(var(--sval-palette-wash-light) / 0.14);
     --sval-dialog-danger: var(--sval-palette-red);
@@ -154,7 +151,6 @@
     --sval-dialog-muted: #a79fd0;
     --sval-dialog-icon-bg: rgba(166, 140, 255, 0.14);
     --sval-dialog-icon-ink: #e2dcff;
-    --sval-dialog-iso-pill-ink: #140a34;
     --sval-dialog-field: rgba(6, 3, 26, 0.72);
     --sval-dialog-field-border: #a79fd0;
     --sval-dialog-well: rgba(166, 140, 255, 0.06);
@@ -293,19 +289,6 @@ sval-dialog [hidden] {
   }
 }
 
-/* The pairing alert's request line, with the pill when the answer isolates. */
-.sval-ap-request {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  color: var(--sval-dialog-text);
-
-  > span:first-child {
-    flex: 1;
-    min-width: 0;
-  }
-}
-
 .sval-dialog-details {
   display: grid;
   grid-template-columns: max-content minmax(0, 1fr);
@@ -328,19 +311,6 @@ sval-dialog [hidden] {
     font-weight: 500;
     overflow-wrap: anywhere;
   }
-}
-
-/* A list in the same well, for what an agent's alert names. */
-.sval-dialog-list {
-  margin: 0;
-  padding: 12px 14px 12px 32px;
-  border: 1px solid var(--sval-dialog-well-border);
-  border-radius: 14px;
-  background: var(--sval-dialog-well);
-  font-size: 13px;
-  line-height: 1.4;
-  font-weight: 500;
-  overflow-wrap: anywhere;
 }
 
 /* ------------------------------------------------------------ the checkbox */
@@ -436,43 +406,15 @@ fieldset.sval-dialog-well {
   color: var(--sval-dialog-body);
 }
 
-/* The box that marks an isolated workspace (isolated workspaces spec §10),
- * alone and in its "Isolated" pill. */
-.sval-dialog-iso-glyph,
-.sval-dialog-iso-pill::before {
+/* The box that marks an isolated workspace (isolated workspaces spec §10). */
+.sval-dialog-iso-glyph {
   content: "";
   flex: none;
   width: 14px;
   height: 14px;
   background: currentColor;
   mask: url("chrome://browser/content/sval/workspace-isolated.svg") center / contain no-repeat;
-}
-
-.sval-dialog-iso-glyph {
   color: var(--sval-dialog-icon-ink);
-}
-
-.sval-dialog-iso-pill {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  height: 20px;
-  padding: 0 7px 0 5px;
-  border-radius: 999px;
-  font-size: 12px;
-  font-weight: 600;
-  background: var(--sval-dialog-icon-ink);
-  color: var(--sval-dialog-iso-pill-ink);
-
-  &::before {
-    width: 11px;
-    height: 11px;
-  }
-
-  &[hidden] {
-    display: none;
-  }
 }
 
 /* ------------------------------------------------------------ the buttons */
@@ -516,140 +458,6 @@ fieldset.sval-dialog-well {
   --sval-button-disabled-opacity: 1;
 }
 
-/* ------------------------------------------------------------ the scope menu */
-
-/* "Remember for [host]": where an agent's answer is saved (host-scoped rules
- * spec §4). The menu opens in the card's flow, under its button, since the
- * dialog's frame clips anything drawn past the card. */
-.sval-dialog-scope {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-}
-
-.sval-dialog-scope-label {
-  flex: none;
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--sval-dialog-body);
-}
-
-.sval-dialog-scope-button {
-  appearance: none;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  box-sizing: border-box;
-  min-width: 0;
-  height: 28px;
-  margin: 0;
-  padding: 0 6px 0 11px;
-  border: 0;
-  border-radius: 999px;
-  background: var(--sval-dialog-secondary);
-  color: var(--sval-dialog-text);
-  font: 600 13px var(--sval-font);
-
-  &:hover,
-  &[aria-expanded="true"] {
-    background: var(--sval-dialog-secondary-hover);
-  }
-
-  &[aria-expanded="true"] {
-    box-shadow: inset 0 0 0 1px var(--sval-dialog-muted);
-  }
-
-  &:focus-visible {
-    outline: 2px solid var(--sval-dialog-focus);
-    outline-offset: 2px;
-  }
-}
-
-.sval-dialog-scope-value {
-  min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-.sval-dialog-scope-chevron {
-  flex: none;
-  width: 14px;
-  height: 14px;
-  background: currentColor;
-  mask: var(--sval-icon-site-expand) center / 14px no-repeat;
-}
-
-.sval-dialog-scope-menu {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  box-sizing: border-box;
-  width: 250px;
-  max-width: 100%;
-  margin-top: -12px;
-  padding: 6px;
-  border: 1px solid var(--sval-dialog-border);
-  border-radius: 16px;
-  background: var(--sval-dialog-card);
-  background-image: var(--sval-dialog-card-image, none);
-  outline: none;
-}
-
-.sval-dialog-scope-option {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  box-sizing: border-box;
-  min-height: 44px;
-  padding: 6px 10px;
-  border-radius: 10px;
-
-  &[aria-selected="true"],
-  &[data-active] {
-    background: var(--sval-dialog-secondary);
-  }
-
-  .sval-dialog-scope-menu:focus-visible > &[data-active] {
-    outline: 2px solid var(--sval-dialog-focus);
-    outline-offset: -2px;
-  }
-}
-
-.sval-dialog-scope-check {
-  flex: none;
-  width: 16px;
-  height: 16px;
-  background: var(--sval-icon-dialog-check) center / 16px no-repeat;
-  -moz-context-properties: fill;
-  fill: currentColor;
-  visibility: hidden;
-
-  [aria-selected="true"] > & {
-    visibility: visible;
-  }
-}
-
-.sval-dialog-scope-words {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  min-width: 0;
-}
-
-.sval-dialog-scope-name {
-  font-size: 14px;
-  font-weight: 500;
-  overflow-wrap: anywhere;
-}
-
-.sval-dialog-scope-sub {
-  font-size: 12.5px;
-  line-height: 1.4;
-  color: var(--sval-dialog-muted);
-}
-
 /* ------------------------------------------------------------ high contrast */
 
 /* Windows high contrast. A dialog is a chrome document, which a
@@ -674,7 +482,6 @@ fieldset.sval-dialog-well {
     --sval-dialog-muted: CanvasText;
     --sval-dialog-icon-bg: Canvas;
     --sval-dialog-icon-ink: CanvasText;
-    --sval-dialog-iso-pill-ink: Canvas;
     --sval-dialog-field: Field;
     --sval-dialog-field-border: ButtonText;
     --sval-dialog-focus: CanvasText;

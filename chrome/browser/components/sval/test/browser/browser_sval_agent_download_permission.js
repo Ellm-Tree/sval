@@ -57,20 +57,14 @@ function noDownloadDialogs() {
 
 add_task(async function the_first_download_waits_and_allow_saves_only_it() {
   const checkDialogs = noDownloadDialogs();
-  const { call, win, alerts, store, agent, dir, browser } =
-    await downloadsSetup();
+  const { call, alerts, store, agent, dir, browser } = await downloadsSetup();
   await pageRuns(browser, download("report.txt"));
-  const doc = await alertIn(win);
-  Assert.equal(doc.querySelector(".sval-aa").dataset.kind, "downloads");
-  const question = doc.getElementById("sval-aa-question").textContent;
+  const doc = await alertIn();
+  Assert.equal(doc.dataset.kind, "downloads");
+  const question = doc.querySelector(".sval-request-question").textContent;
   Assert.ok(
     question.includes(AGENT_LABEL) && question.includes("example.com"),
     "the alert names the agent and the site"
-  );
-  Assert.equal(
-    doc.activeElement?.dataset.choice,
-    "deny",
-    "Deny is the default"
   );
   await listedAs(call, "report.txt", "awaiting_approval");
   const final = PathUtils.join(dir, "report.txt");
@@ -89,7 +83,7 @@ add_task(async function the_first_download_waits_and_allow_saves_only_it() {
   );
 
   await pageRuns(browser, download("second.txt"));
-  const again = await alertIn(win);
+  const again = await alertIn();
   Assert.equal(alerts.opened, 2, "the next download asks again");
   await choose(again, "deny");
   await listedAs(call, "second.txt", "denied");
@@ -97,10 +91,10 @@ add_task(async function the_first_download_waits_and_allow_saves_only_it() {
 });
 
 add_task(async function always_allow_saves_the_sites_later_downloads_unasked() {
-  const { call, win, alerts, store, agent, browser } = await downloadsSetup();
+  const { call, alerts, store, agent, browser } = await downloadsSetup();
   await pageRuns(browser, download("first.txt"));
-  const doc = await alertIn(win);
-  const buttons = [...doc.querySelectorAll("sval-dialog [data-choice]")];
+  const doc = await alertIn();
+  const buttons = [...doc.querySelectorAll("[data-choice]")];
   Assert.deepEqual(
     buttons.map(b => b.dataset.choice),
     ["allow", "allow_always", "deny_always", "deny"]
@@ -118,17 +112,17 @@ add_task(async function always_allow_saves_the_sites_later_downloads_unasked() {
 });
 
 add_task(async function deny_cancels_it_and_always_deny_the_rest_unasked() {
-  const { call, win, alerts, store, agent, dir, browser, list } =
+  const { call, alerts, store, agent, dir, browser, list } =
     await downloadsSetup();
   await pageRuns(browser, download("no.txt"));
-  await choose(await alertIn(win), "deny");
+  await choose(await alertIn(), "deny");
   await listedAs(call, "no.txt", "denied");
   Assert.ok(
     !("example.com" in store.policyOf(agent.agentId).downloads),
     "Deny is not saved for the site"
   );
   await pageRuns(browser, download("again.txt"));
-  await choose(await alertIn(win), "deny_always");
+  await choose(await alertIn(), "deny_always");
   await listedAs(call, "again.txt", "denied");
   Assert.equal(store.policyOf(agent.agentId).downloads["example.com"], "deny");
   await pageRuns(browser, download("third.txt"));
@@ -257,9 +251,9 @@ add_task(async function the_users_own_downloads_are_never_listed() {
 /** A site blocked while the user decides downloads nothing, whatever the answer. */
 add_task(
   async function a_site_blocked_while_the_user_decides_downloads_nothing() {
-    const { call, win, store, agent, dir, browser } = await downloadsSetup();
+    const { call, store, agent, dir, browser } = await downloadsSetup();
     await pageRuns(browser, download("late.txt"));
-    const doc = await alertIn(win);
+    const doc = await alertIn();
     await store.setSiteLevel(agent.agentId, "example.com", "blocked");
     await choose(doc, "allow");
     await TestUtils.waitForCondition(async () => {
@@ -284,9 +278,9 @@ add_task(
 
 /** Switching agent access off cancels a download that waits for the user. */
 add_task(async function access_off_cancels_a_held_download() {
-  const { call, win, dir, browser, list } = await downloadsSetup();
+  const { call, dir, browser, list } = await downloadsSetup();
   await pageRuns(browser, download("held.txt"));
-  await alertIn(win);
+  await alertIn();
   await listedAs(call, "held.txt", "awaiting_approval");
   await agentAccessOff();
   await TestUtils.waitForCondition(

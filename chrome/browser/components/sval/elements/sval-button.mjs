@@ -23,7 +23,7 @@ import { MozLitElement } from "chrome://global/content/lit-utils.mjs";
  * - `disabled`: as a native button's.
  * - `held`: disabled while its own fill sweeps across it over
  *   `--sval-button-hold-time`, for a grant held through the dialog delay
- *   (`sval-dialog-hold.js`). {@link hold} starts the sweep over.
+ *   (`SvalAgentRequestLine.holdGrants`). {@link hold} starts the sweep over.
  * - `busy`: working on what a press started: a spinner before the label,
  *   `aria-busy` on the inner button, and no press reaches a listener. It
  *   stays in the tab order unless `disabled` takes it out.

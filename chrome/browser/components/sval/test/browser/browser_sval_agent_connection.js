@@ -24,6 +24,9 @@ const { setPageTimeoutForTests } = ChromeUtils.importESModule(
 const { setPolite } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalAgentPolite.sys.mjs"
 );
+const { pendingRequests } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/sval/SvalAgentAlerts.sys.mjs"
+);
 
 const agentDir = () => PathUtils.join(PathUtils.profileDir, "sval-agents");
 
@@ -126,7 +129,7 @@ async function workspaceIds() {
 
 /**
  * Takes down, when the task ends, what a task's agent made: its connection,
- * an alert left open, its pairing and its workspace.
+ * a request left unanswered, its pairing and its workspace.
  *
  * @param {object} c What `connectUnpaired` returned.
  * @param {Set<string>} before The workspaces from before the task.
@@ -134,10 +137,7 @@ async function workspaceIds() {
 function takeDownAtTaskEnd(c, before) {
   atTaskEnd(async () => {
     c.close();
-    if (gDialogBox.isOpen) {
-      gDialogBox.dialog.close();
-      await TestUtils.waitForCondition(() => !gDialogBox.isOpen, "closed");
-    }
+    withdrawLeftoverRequests();
     for (const id of await workspaceIds()) {
       if (before.has(id)) {
         continue;
@@ -178,14 +178,7 @@ add_task(async function waiting_calls_leave_the_connection_free() {
     "answered while the pairing waits"
   );
   Assert.equal(c.replyTo(2), undefined, "the pairing still waits");
-  await TestUtils.waitForCondition(
-    () =>
-      gDialogBox.dialog?._frame.contentDocument?.querySelector(
-        ".sval-ap-allow"
-      ),
-    "the pairing alert draws"
-  );
-  await pair(gDialogBox.dialog._frame.contentDocument);
+  await pair(await agentPairingLine());
   Assert.ok(!(await c.reply(2)).result.isError, "Allow paired the agent");
 
   const open = (id, progressToken) =>
@@ -206,16 +199,13 @@ add_task(async function waiting_calls_leave_the_connection_free() {
 
   const created = [...(await workspaceIds())].filter(id => !before.has(id));
   Assert.equal(created.length, 1, "pairing made the agent's workspace");
-  const agentWin = await TestUtils.waitForCondition(() => {
-    for (const w of Services.wm.getEnumerator("navigator:browser")) {
-      if (SvalWindowWorkspace.of(w).id === created[0] && w.gDialogBox?.isOpen) {
-        return w;
-      }
-    }
-    return null;
-  }, "the agent's window asks");
-  Assert.equal(agentWin.gDialogBox._queued.length, 0, "one alert for both");
-  await choose(await alertIn(agentWin), "allow");
+  const line = await alertIn();
+  Assert.equal(
+    pendingRequests().filter(r => r.kind === "ask").length,
+    1,
+    "one request for both"
+  );
+  await choose(line, "allow");
   for (const id of [4, 6]) {
     const reply = await c.reply(id);
     Assert.ok(!reply.result.isError, `call ${id} carried on`);
@@ -237,25 +227,17 @@ add_task(async function a_busy_page_leaves_the_connection_free() {
     name: "request_shared_pairing",
     arguments: { task: "Test task" },
   });
-  const doc = await TestUtils.waitForCondition(() => {
-    const d = gDialogBox.dialog?._frame.contentDocument;
-    return d?.querySelector(".sval-ap-allow") ? d : null;
-  }, "the pairing alert draws");
+  const doc = await agentPairingLine();
   await pair(doc);
   Assert.ok(!(await c.reply(2)).result.isError, "paired");
   const [created] = [...(await workspaceIds())].filter(id => !before.has(id));
 
   c.call(3, "tools/call", { name: "open_tab", arguments: { url: PAGE2 } });
-  const agentWin = await TestUtils.waitForCondition(() => {
-    for (const w of Services.wm.getEnumerator("navigator:browser")) {
-      if (SvalWindowWorkspace.of(w).id === created && w.gDialogBox?.isOpen) {
-        return w;
-      }
-    }
-    return null;
-  }, "the agent's window asks about the site");
-  await choose(await alertIn(agentWin), "allow");
+  await choose(await alertIn(), "allow");
   const { tab } = JSON.parse((await c.reply(3)).result.content[0].text);
+  const agentWin = [...Services.wm.getEnumerator("navigator:browser")].find(
+    w => SvalWindowWorkspace.of(w).id === created
+  );
   const browser = agentWin.gBrowser.selectedBrowser;
   Assert.equal(browser.currentURI.spec, PAGE2, "the agent's tab");
 
@@ -305,17 +287,14 @@ add_task(async function an_agents_task_names_its_workspace() {
     name: "request_shared_pairing",
     arguments: { task: "Fix login redirect", model: "Opus 5.5" },
   });
-  const doc = await TestUtils.waitForCondition(() => {
-    // The button is in the markup; the question is written at
-    // DOMContentLoaded, with the facts.
-    const d = gDialogBox.dialog?._frame.contentDocument;
-    return d?.getElementById("sval-ap-question")?.textContent ? d : null;
-  }, "the pairing alert draws");
+  const doc = await agentPairingLine();
   Assert.ok(
-    doc.getElementById("sval-ap-question").textContent.includes("claude-code"),
+    doc
+      .querySelector(".sval-request-question")
+      .textContent.includes("claude-code"),
     "the alert names the agent by its client"
   );
-  const facts = [...doc.getElementById("sval-ap-facts").children].map(
+  const facts = [...doc.querySelector(".sval-request-list").children].map(
     li => li.textContent
   );
   Assert.equal(facts.length, 4, "the task, client, folder and start");
@@ -388,10 +367,7 @@ add_task(async function a_burst_of_actions_on_one_site_queues_then_refuses() {
     name: "request_shared_pairing",
     arguments: { task: "Test task" },
   });
-  const doc = await TestUtils.waitForCondition(() => {
-    const d = gDialogBox.dialog?._frame.contentDocument;
-    return d?.querySelector(".sval-ap-allow") ? d : null;
-  }, "the pairing alert draws");
+  const doc = await agentPairingLine();
   await pair(doc);
   Assert.ok(!(await c.reply(2)).result.isError, "paired");
   const [created] = [...(await workspaceIds())].filter(id => !before.has(id));
@@ -407,15 +383,7 @@ add_task(async function a_burst_of_actions_on_one_site_queues_then_refuses() {
   // are counted from the burst.
   setPolite(agentId, false);
   c.call(3, "tools/call", { name: "open_tab", arguments: { url: PAGE2 } });
-  const agentWin = await TestUtils.waitForCondition(() => {
-    for (const w of Services.wm.getEnumerator("navigator:browser")) {
-      if (SvalWindowWorkspace.of(w).id === created && w.gDialogBox?.isOpen) {
-        return w;
-      }
-    }
-    return null;
-  }, "the agent's window asks about the site");
-  await choose(await alertIn(agentWin), "allow");
+  await choose(await alertIn(), "allow");
   const { tab } = JSON.parse((await c.reply(3)).result.content[0].text);
   setPolite(agentId, true);
 

@@ -124,7 +124,7 @@ add_task(async function a_read_only_site_still_refuses_a_beacon() {
  * sends is held like the page's own.
  */
 add_task(async function a_write_from_a_frame_of_the_agents_page_is_held() {
-  const { call, win, tab, browser } = await ownSetup();
+  const { call, tab, browser } = await ownSetup();
   await SpecialPowers.spawn(browser, [PAGE2], async src => {
     const doc = content.document;
     const frame = doc.createElement("iframe");
@@ -152,7 +152,7 @@ add_task(async function a_write_from_a_frame_of_the_agents_page_is_held() {
   const ref = snapshot.match(/button "Tell the frame" \[(e\d+)\]/)[1];
   const seen = requestsTo("/sval-fetch");
   const clicked = call("click_element", { tab, ref });
-  const doc = await alertIn(win);
+  const doc = await alertIn();
   Assert.deepEqual(heldRequests(doc), [
     { method: "POST", target: "example.com", path: "/sval-fetch" },
   ]);
@@ -168,7 +168,7 @@ add_task(async function a_write_from_a_frame_of_the_agents_page_is_held() {
  * the one kind of request a page's own navigation does not cancel.
  */
 add_task(async function a_write_the_old_page_sends_as_it_leaves_is_held() {
-  const { call, win, tab, browser } = await ownSetup();
+  const { call, tab, browser } = await ownSetup();
   await SpecialPowers.spawn(browser, [], () => {
     const button = content.document.createElement("button");
     button.textContent = "Send and leave";
@@ -183,7 +183,7 @@ add_task(async function a_write_the_old_page_sends_as_it_leaves_is_held() {
   const { snapshot } = await call("get_snapshot", { tab });
   const ref = snapshot.match(/button "Send and leave" \[(e\d+)\]/)[1];
   const clicked = call("click_element", { tab, ref });
-  const doc = await alertIn(win);
+  const doc = await alertIn();
   Assert.deepEqual(
     heldRequests(doc),
     [{ method: "POST", target: "example.com", path: "/sval-fetch" }],
@@ -206,7 +206,7 @@ add_task(async function a_popup_of_another_sites_page_writes_on_its_own() {
     set: [["dom.disable_open_during_load", false]],
   });
   atTaskEnd(() => SpecialPowers.popPrefEnv());
-  const { call, agent, alerts, win, tab, browser } = await ownSetup();
+  const { call, agent, alerts, tab, browser } = await ownSetup();
   await SpecialPowers.spawn(browser, [ORG_ANALYTICS], src => {
     const button = content.document.createElement("button");
     button.textContent = "Open the article";
@@ -255,7 +255,7 @@ add_task(async function a_popup_of_another_sites_page_writes_on_its_own() {
   const send = await refFor(call, popupNode, /button "Send" \[(e\d+)\]/);
   const sent = requestsTo("/sval-fetch");
   const input = call("click_element", { tab: popupNode, ref: send });
-  const doc = await alertIn(win);
+  const doc = await alertIn();
   Assert.deepEqual(
     heldRequests(doc),
     [{ method: "POST", target: "example.com", path: "/sval-fetch" }],
@@ -273,7 +273,7 @@ add_task(async function a_popup_of_another_sites_page_writes_on_its_own() {
  * judged as the click's (spec §5.3).
  */
 add_task(async function a_form_posted_into_a_new_window_is_held() {
-  const { call, win, tab, browser } = await ownSetup();
+  const { call, tab, browser } = await ownSetup();
   await SpecialPowers.spawn(browser, [], () => {
     const form = content.document.createElement("form");
     form.method = "post";
@@ -288,7 +288,7 @@ add_task(async function a_form_posted_into_a_new_window_is_held() {
   const ref = snapshot.match(/button "Post it" \[(e\d+)\]/)[1];
   const seen = requestsTo("/sval-form");
   const clicked = call("click_element", { tab, ref });
-  const doc = await alertIn(win);
+  const doc = await alertIn();
   Assert.deepEqual(
     heldRequests(doc),
     [{ method: "POST", target: "example.com", path: "/sval-form" }],
@@ -315,7 +315,7 @@ async function writeThroughPopup(onclick, path = "/sval-fetch") {
     set: [["dom.disable_open_during_load", false]],
   });
   atTaskEnd(() => SpecialPowers.popPrefEnv());
-  const { call, agent, win, tab, browser } = await ownSetup();
+  const { call, agent, tab, browser } = await ownSetup();
   await SpecialPowers.spawn(browser, [onclick], handler => {
     const button = content.document.createElement("button");
     button.textContent = "Open and write";
@@ -334,7 +334,7 @@ async function writeThroughPopup(onclick, path = "/sval-fetch") {
     agent.workspaceId,
     "the popup is in the agent's workspace"
   );
-  return { doc: await alertIn(win), clicked, seen };
+  return { doc: await alertIn(), clicked, seen };
 }
 
 /**
@@ -373,7 +373,7 @@ add_task(async function a_popups_write_after_its_opener_is_gone_is_held() {
     set: [["dom.disable_open_during_load", false]],
   });
   atTaskEnd(() => SpecialPowers.popPrefEnv());
-  const { call, win, tab, browser } = await ownSetup();
+  const { call, tab, browser } = await ownSetup();
   await SpecialPowers.spawn(browser, [], () => {
     const button = content.document.createElement("button");
     button.textContent = "Open";
@@ -409,7 +409,7 @@ add_task(async function a_popups_write_after_its_opener_is_gone_is_held() {
       body: "x",
     });
   });
-  const doc = await alertIn(win);
+  const doc = await alertIn();
   Assert.deepEqual(
     heldRequests(doc),
     [{ method: "POST", target: "example.com", path: "/sval-fetch" }],

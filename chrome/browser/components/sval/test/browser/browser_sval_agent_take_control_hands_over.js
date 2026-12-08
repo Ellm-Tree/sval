@@ -39,6 +39,19 @@ add_setup(async function () {
 });
 
 /**
+ * The user, who pressed a control in the agent's window, answers there: the
+ * line of the agent's question in that window, once it is in front.
+ *
+ * @param {Element} browser The agent's tab's browser.
+ * @returns {Promise<Element>}
+ */
+async function answeringIn(browser) {
+  const win = browser.ownerGlobal;
+  await within(SimpleTest.promiseFocus(win), 10_000, "the agent's window");
+  return alertIn(win);
+}
+
+/**
  * Take control needs a press of the button: a click on the button, or Enter
  * or Space on the focused button. A click elsewhere on the overlay, or a key
  * on the overlay itself, does nothing.
@@ -215,13 +228,13 @@ add_task(async function take_control_stops_a_form_between_fields() {
  * site keeps the tab where it is, whatever the answer.
  */
 add_task(async function take_control_while_a_load_waits_keeps_the_tab() {
-  const { call, tab, win, browser } = await layerSetup();
+  const { call, tab, browser } = await layerSetup();
   const pending = call("navigate_tab", { tab, to: ORG_PAGE });
   pending.catch(() => {});
-  const doc = await alertIn(win);
+  await alertIn();
   partsOf(browser).card.querySelector(".sval-agent-take").click();
   Assert.ok(isUserInControl(browser.browsingContext.browserId));
-  await choose(doc, "allow");
+  await choose(await answeringIn(browser), "allow");
   await Assert.rejects(
     pending,
     e => e.code === "user_in_control",
@@ -454,7 +467,7 @@ add_task(async function a_download_from_a_taken_tab_is_the_users() {
  * after the user takes the tab is still held for the user to answer.
  */
 add_task(async function a_write_the_agents_click_set_off_is_still_held() {
-  const { call, tab, browser, win } = await layerSetup({
+  const { call, tab, browser } = await layerSetup({
     sites: { "example.com": "ask-before-writes" },
   });
   await SpecialPowers.spawn(browser, [], () => {
@@ -477,7 +490,7 @@ add_task(async function a_write_the_agents_click_set_off_is_still_held() {
     return answer;
   };
   const pending = call("click_element", { tab, ref });
-  const doc = await alertIn(win);
+  const doc = await alertIn();
   Assert.equal(posts.started, 1, "the write was sent");
   Assert.deepEqual(posts.stopped, [], "and is held");
   await choose(doc, "deny");
@@ -496,7 +509,7 @@ add_task(async function a_write_the_agents_click_set_off_is_still_held() {
  * tab does, and says nothing of the page the user is on.
  */
 add_task(async function a_write_alert_up_at_the_take_still_decides() {
-  const { call, tab, browser, win } = await layerSetup({
+  const { call, tab, browser } = await layerSetup({
     sites: { "example.com": "ask-before-writes" },
   });
   await call("navigate_tab", { tab, to: PAGE });
@@ -504,7 +517,7 @@ add_task(async function a_write_alert_up_at_the_take_still_decides() {
   const ref = await refFor(call, tab, /button "Send by fetch" \[(e\d+)\]/);
   const pending = call("click_element", { tab, ref });
   pending.catch(() => {});
-  const doc = await alertIn(win);
+  const doc = await alertIn();
   pressTakeControl(browser);
   Assert.deepEqual(posts.stopped, [], "the write is still held");
   await choose(doc, "deny");
@@ -529,21 +542,22 @@ add_task(async function a_write_alert_up_at_the_take_still_decides() {
  * load never skips its alert because the user took the tab.
  */
 add_task(async function an_agents_held_load_does_not_go_on_as_the_users() {
-  const { call, tab, browser, win } = await layerSetup();
+  const { call, tab, browser } = await layerSetup();
   // example.com is allowed, and redirects to example.org, which is not.
   const pending = call("navigate_tab", {
     tab,
     to: `${ROOT}sval_agent_redirect.sjs?${encodeURIComponent(ORG_PAGE)}`,
   });
   pending.catch(() => {});
-  const doc = await alertIn(win);
+  await alertIn();
   pressTakeControl(browser);
   await Assert.rejects(
     pending,
     e => e.code === "user_in_control",
     "the navigation answers user_in_control"
   );
-  await noLoadStarts(browser, () => choose(doc, "allow"), "Allow");
+  const inFront = await answeringIn(browser);
+  await noLoadStarts(browser, () => choose(inFront, "allow"), "Allow");
   Assert.equal(browser.currentURI.spec, INPUT, "the tab did not move");
 });
 
@@ -552,11 +566,11 @@ add_task(async function an_agents_held_load_does_not_go_on_as_the_users() {
  * takes the tab goes on as the user's, unasked.
  */
 add_task(async function a_pages_held_load_goes_on_as_the_users() {
-  const { browser, win } = await layerSetup();
+  const { browser } = await layerSetup();
   await SpecialPowers.spawn(browser, [ORG_PAGE], url => {
     content.location.href = url;
   });
-  const doc = await alertIn(win);
+  const doc = await alertIn();
   const loaded = BrowserTestUtils.browserLoaded(browser, false, ORG_PAGE);
   pressTakeControl(browser);
   await within(loaded, 10_000, "the tab's load");
@@ -569,7 +583,7 @@ add_task(async function a_pages_held_load_goes_on_as_the_users() {
  * takes the tab, is the agent's and is cancelled.
  */
 add_task(async function a_load_the_agents_click_set_off_is_cancelled() {
-  const { call, tab, browser, win } = await layerSetup();
+  const { call, tab, browser } = await layerSetup();
   await SpecialPowers.spawn(browser, [ORG_PAGE], url => {
     const link = content.document.createElement("a");
     link.href = url;
@@ -579,9 +593,10 @@ add_task(async function a_load_the_agents_click_set_off_is_cancelled() {
   const ref = await refFor(call, tab, /link "Elsewhere" \[(e\d+)\]/);
   const pending = call("click_element", { tab, ref });
   pending.catch(() => {});
-  const doc = await alertIn(win);
+  await alertIn();
   pressTakeControl(browser);
-  await noLoadStarts(browser, () => choose(doc, "allow"), "Allow");
+  const inFront = await answeringIn(browser);
+  await noLoadStarts(browser, () => choose(inFront, "allow"), "Allow");
   Assert.equal(
     browser.currentURI.spec,
     INPUT,

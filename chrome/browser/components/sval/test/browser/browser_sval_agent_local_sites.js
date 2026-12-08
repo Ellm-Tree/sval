@@ -47,29 +47,29 @@ function loopbackPage() {
 }
 
 /**
- * @param {Document} doc An alert.
+ * @param {Element} doc An alert's line.
  * @returns {string[]} Its buttons' choices, in order.
  */
 function choicesIn(doc) {
-  return [...doc.querySelectorAll("sval-dialog [data-choice]")].map(
-    b => b.dataset.choice
-  );
+  return [...doc.querySelectorAll("[data-choice]")].map(b => b.dataset.choice);
 }
 
 add_task(
   async function a_loopback_address_asks_under_a_default_that_does_not() {
     const url = loopbackPage();
-    const { agent, store, call, win } = await agentSetup();
+    const { agent, store, call } = await agentSetup();
     await store.setDefault(agent.agentId, "full");
     const opening = call("open_tab", { url });
-    const doc = await alertIn(win);
+    const doc = await alertIn();
     Assert.equal(
-      doc.querySelector(".sval-aa").dataset.kind,
+      doc.dataset.kind,
       "site-computer",
       "the alert asks about a service on this computer"
     );
     Assert.ok(
-      doc.getElementById("sval-aa-question").textContent.includes("127.0.0.1"),
+      doc
+        .querySelector(".sval-request-question")
+        .textContent.includes("127.0.0.1"),
       "and names it"
     );
     Assert.deepEqual(
@@ -89,10 +89,10 @@ add_task(
 
 add_task(async function a_denied_local_address_is_blocked() {
   const url = loopbackPage();
-  const { agent, store, call, win, alerts } = await agentSetup();
+  const { agent, store, call, alerts } = await agentSetup();
   await store.setDefault(agent.agentId, "read-only");
   const opening = call("open_tab", { url });
-  await choose(await alertIn(win), "deny");
+  await choose(await alertIn(), "deny");
   Assert.equal((await opening).status, 403, "Deny refuses the load");
   Assert.equal(store.policyOf(agent.agentId).sites["127.0.0.1"], "blocked");
   Assert.equal((await call("open_tab", { url })).status, 403);

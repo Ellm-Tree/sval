@@ -82,18 +82,18 @@ function requestsToUrl(url) {
  * and the user is asked about it.
  *
  * @param {object} setup `writesSetup`'s result.
- * @returns {Promise<Document>} The alert.
+ * @returns {Promise<Element>} The alert's line.
  */
 async function askedAboutALateWrite(setup) {
-  const { call, win, tab, ref } = setup;
+  const { call, tab, ref } = setup;
   const result = await call("click_element", { tab, ref: ref(LATER) });
   Assert.equal(result.writes, "none", "nothing was written during the click");
   await sendLate(setup.browser);
-  return alertIn(win);
+  return alertIn();
 }
 
 /**
- * @param {Document} doc An alert.
+ * @param {Element} doc An alert's line.
  * @returns {object[]} The requests it lists (`heldRequests`).
  */
 const listed = doc => heldRequests(doc);
@@ -104,12 +104,12 @@ const listed = doc => heldRequests(doc);
  */
 add_task(async function allow_refuses_a_target_blocked_meanwhile() {
   const setup = await writesSetup();
-  const { call, store, agent, win, tab, browser } = setup;
+  const { call, store, agent, tab, browser } = setup;
   await call("scroll_page", { tab, direction: "down" });
   const cross = "https://example.org/sval-cross";
   const toOrg = requestsToUrl(cross);
   await pageWritesTo(browser, cross);
-  const doc = await alertIn(win);
+  const doc = await alertIn();
   Assert.deepEqual(listed(doc), [
     { method: "POST", target: "example.org", path: "/sval-cross" },
   ]);

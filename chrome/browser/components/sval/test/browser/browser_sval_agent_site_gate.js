@@ -103,17 +103,19 @@ add_task(async function a_new_tabs_first_redirect_is_checked() {
 });
 
 add_task(async function a_page_going_to_a_new_site_waits_for_allow() {
-  const { tabs, agent, store, call, win } = await agentSetup({
+  const { tabs, agent, store, call } = await agentSetup({
     sites: { "example.com": "full" },
   });
   const { tab } = await call("open_tab", { url: LINKS });
   const { browser } = await tabs.tabIn(agent, tab);
   const loaded = BrowserTestUtils.browserLoaded(browser, false, NET_PAGE);
   await clickIn(browser, "#new");
-  const doc = await alertIn(win);
-  Assert.equal(doc.querySelector(".sval-aa").dataset.kind, "site");
+  const doc = await alertIn();
+  Assert.equal(doc.dataset.kind, "site");
   Assert.ok(
-    doc.getElementById("sval-aa-question").textContent.includes("example.net"),
+    doc
+      .querySelector(".sval-request-question")
+      .textContent.includes("example.net"),
     "the alert names the site"
   );
   // The alert is up, so the load is held: the page is still the one that
@@ -137,7 +139,7 @@ add_task(async function a_page_going_to_a_new_site_is_stopped_by_deny() {
   const { tab } = await call("open_tab", { url: LINKS });
   const { browser } = await tabs.tabIn(agent, tab);
   await clickIn(browser, "#new");
-  await choose(await alertIn(win), "deny");
+  await choose(await alertIn(), "deny");
   await refused(stops, browser, NET_PAGE);
   await blockedPage(browser);
   Assert.equal(browser.currentURI.spec, NET_PAGE);
@@ -322,7 +324,7 @@ add_task(async function a_users_own_tab_is_never_gated() {
     sites: { "example.com": "full", "example.org": "blocked" },
   });
   await call("open_tab", { url: LINKS });
-  const alerts = countAlerts(window);
+  const alerts = countAlerts();
   const before = structuredClone(store.policyOf(agent.agentId));
   await BrowserTestUtils.withNewTab({ gBrowser, url: LINKS }, async browser => {
     Assert.equal(gate.agentOf(browser), null);

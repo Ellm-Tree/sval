@@ -61,15 +61,10 @@ async function messagesOnceThere(call, tab, count) {
 }
 
 add_task(async function a_denied_site_gives_no_messages() {
-  const { call, win, alerts, store, agent, tab } = await consoleSetup();
+  const { call, alerts, store, agent, tab } = await consoleSetup();
   const asking = call("get_console_messages", { tab });
-  const doc = await alertIn(win);
-  Assert.equal(doc.querySelector(".sval-aa").dataset.kind, "console");
-  Assert.equal(
-    doc.activeElement?.dataset.choice,
-    "deny",
-    "Deny is the default"
-  );
+  const doc = await alertIn();
+  Assert.equal(doc.dataset.kind, "console");
   await choose(doc, "deny");
   await Assert.rejects(
     asking,
@@ -86,9 +81,9 @@ add_task(async function a_denied_site_gives_no_messages() {
 });
 
 add_task(async function an_allowed_site_gives_the_pages_messages() {
-  const { call, win, alerts, store, agent, tab } = await consoleSetup();
+  const { call, alerts, store, agent, tab } = await consoleSetup();
   const asking = call("get_console_messages", { tab });
-  await choose(await alertIn(win), "allow");
+  await choose(await alertIn(), "allow");
   await asking;
   Assert.equal(store.policyOf(agent.agentId).console["example.com"], "allow");
 
@@ -124,7 +119,7 @@ add_task(async function an_allowed_site_gives_the_pages_messages() {
     url: `${CONSOLE_PAGE.replace("://example.com/", "://example.org/")}?b`,
   });
   const otherAsking = call("get_console_messages", { tab: other.tab });
-  await choose(await alertIn(win), "deny");
+  await choose(await alertIn(), "deny");
   await Assert.rejects(otherAsking, e => e.code === "console_denied");
   Assert.equal(alerts.opened, 2, "a grant is per site");
 });
@@ -134,12 +129,11 @@ add_task(async function an_allowed_site_gives_the_pages_messages() {
  * up with nothing decided, and an Allow given then is kept for the site.
  */
 add_task(async function a_late_allow_is_kept_for_the_site() {
-  const { call, callWithProgress, win, store, agent, tab } =
-    await consoleSetup();
+  const { call, callWithProgress, store, agent, tab } = await consoleSetup();
   const asking = callWithProgress("get_console_messages", { tab });
-  const doc = await alertIn(win);
+  const doc = await alertIn();
   await asking.cancel();
-  Assert.ok(win.gDialogBox.isOpen, "the alert stays up");
+  Assert.equal(pendingAlerts(), 1, "the alert stays up");
   Assert.ok(
     !Object.hasOwn(store.policyOf(agent.agentId).console, "example.com"),
     "nothing is decided yet"
@@ -154,7 +148,7 @@ add_task(async function a_late_allow_is_kept_for_the_site() {
 });
 
 add_task(async function another_tabs_messages_never_appear() {
-  const { call, win, tab, store, agent } = await consoleSetup();
+  const { call, tab, store, agent } = await consoleSetup();
   await store.setFilePermission(
     agent.agentId,
     "console",
@@ -168,7 +162,7 @@ add_task(async function another_tabs_messages_never_appear() {
     read.messages.every(m => !m.text.includes(" b")),
     "the first tab holds none of the second tab's messages"
   );
-  Assert.ok(!win.gDialogBox.isOpen, "an allowed site raises no alert");
+  Assert.equal(pendingAlerts(), 0, "an allowed site raises no alert");
 });
 
 add_task(async function a_cursor_reads_only_what_came_since() {

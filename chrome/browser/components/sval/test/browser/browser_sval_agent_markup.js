@@ -82,8 +82,8 @@ function userNote(exact, note = {}) {
  * @param {"allow"|"deny"} choice
  */
 async function answer(win, kind, choice) {
-  const doc = await alertIn(win);
-  Assert.equal(doc.querySelector(".sval-aa").dataset.kind, kind);
+  const doc = await alertIn();
+  Assert.equal(doc.dataset.kind, kind);
   await choose(doc, choice);
 }
 

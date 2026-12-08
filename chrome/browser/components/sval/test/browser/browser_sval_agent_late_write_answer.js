@@ -39,7 +39,7 @@ function sendLate(browser) {
 }
 
 /**
- * @param {Document} doc An alert.
+ * @param {Element} doc An alert's line.
  * @returns {object[]} The requests it lists (`heldRequests`).
  */
 const listed = doc => heldRequests(doc);
@@ -61,23 +61,23 @@ function pageWrites(browser, path) {
  * and the user is asked about it.
  *
  * @param {object} setup `writesSetup`'s result.
- * @returns {Promise<Document>} The alert.
+ * @returns {Promise<Element>} The alert's line.
  */
 async function askedAboutALateWrite(setup) {
-  const { call, win, tab, ref } = setup;
+  const { call, tab, ref } = setup;
   const result = await call("click_element", { tab, ref: ref(LATER) });
   Assert.equal(result.writes, "none", "nothing was written during the click");
   await sendLate(setup.browser);
-  return alertIn(win);
+  return alertIn();
 }
 
 add_task(async function allow_sends_only_the_late_writes_it_lists() {
   const setup = await writesSetup();
-  const { alerts, browser, win } = setup;
+  const { alerts, browser } = setup;
   const late = requestsTo("/sval-late");
   const doc = await askedAboutALateWrite(setup);
   Assert.equal(
-    doc.querySelector(".sval-aa").dataset.kind,
+    doc.dataset.kind,
     "late-writes",
     "the alert asks about writes sent after the agent was done"
   );
@@ -90,7 +90,7 @@ add_task(async function allow_sends_only_the_late_writes_it_lists() {
 
   const autosave = requestsTo("/sval-autosave");
   await pageWrites(browser, "/sval-autosave");
-  const again = await alertIn(win);
+  const again = await alertIn();
   Assert.equal(alerts.opened, 2, "the page's next late write asks again");
   Assert.deepEqual(listed(again), [
     { method: "POST", target: "example.com", path: "/sval-autosave" },
@@ -103,7 +103,7 @@ add_task(async function allow_sends_only_the_late_writes_it_lists() {
 
 add_task(async function deny_refuses_only_the_late_writes_it_lists() {
   const setup = await writesSetup();
-  const { alerts, browser, win } = setup;
+  const { alerts, browser } = setup;
   const late = requestsTo("/sval-late");
   await choose(await askedAboutALateWrite(setup), "deny");
   await stopped(late);
@@ -111,7 +111,7 @@ add_task(async function deny_refuses_only_the_late_writes_it_lists() {
 
   const autosave = requestsTo("/sval-autosave");
   await pageWrites(browser, "/sval-autosave");
-  const again = await alertIn(win);
+  const again = await alertIn();
   Assert.equal(alerts.opened, 2, "the page's next late write asks again");
   await choose(again, "allow");
   await stopped(autosave);
@@ -125,7 +125,7 @@ add_task(async function deny_refuses_only_the_late_writes_it_lists() {
  */
 add_task(async function a_write_sent_while_the_alert_is_up_asks_for_itself() {
   const setup = await writesSetup();
-  const { alerts, browser, win } = setup;
+  const { alerts, browser } = setup;
   const late = requestsTo("/sval-late");
   const beat = requestsTo("/sval-beat");
   const doc = await askedAboutALateWrite(setup);
@@ -145,7 +145,7 @@ add_task(async function a_write_sent_while_the_alert_is_up_asks_for_itself() {
     () => alerts.opened === 2,
     "the waiting write is asked about"
   );
-  const next = await alertIn(win);
+  const next = await alertIn();
   Assert.deepEqual(listed(next), [
     { method: "POST", target: "example.com", path: "/sval-beat" },
   ]);
@@ -155,11 +155,11 @@ add_task(async function a_write_sent_while_the_alert_is_up_asks_for_itself() {
 });
 
 add_task(async function allow_on_the_agents_click_sends_only_its_writes() {
-  const { call, alerts, win, tab, browser, ref } = await writesSetup();
+  const { call, alerts, tab, browser, ref } = await writesSetup();
   const clicked = call("click_element", { tab, ref: ref(FETCH) });
-  const doc = await alertIn(win);
+  const doc = await alertIn();
   Assert.equal(
-    doc.querySelector(".sval-aa").dataset.kind,
+    doc.dataset.kind,
     "writes",
     "the alert asks about the writes the agent's click sent"
   );
@@ -168,7 +168,7 @@ add_task(async function allow_on_the_agents_click_sends_only_its_writes() {
 
   const autosave = requestsTo("/sval-autosave");
   await pageWrites(browser, "/sval-autosave");
-  const again = await alertIn(win);
+  const again = await alertIn();
   Assert.equal(alerts.opened, 2, "the page's later autosave asks");
   await choose(again, "deny");
   await stopped(autosave);
@@ -180,7 +180,7 @@ add_task(async function always_allow_sends_the_sites_later_writes_unasked() {
   const { alerts, browser, store, agent } = setup;
   const late = requestsTo("/sval-late");
   const doc = await askedAboutALateWrite(setup);
-  const buttons = [...doc.querySelectorAll("sval-dialog [data-choice]")];
+  const buttons = [...doc.querySelectorAll("[data-choice]")];
   Assert.deepEqual(
     buttons.map(b => b.dataset.choice),
     ["allow", "allow_always", "deny_always", "deny"]

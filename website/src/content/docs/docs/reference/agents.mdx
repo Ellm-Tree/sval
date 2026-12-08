@@ -141,15 +141,28 @@ permissions.
 ## The pairing alert
 
 The first time an app asks to use Sval, Sval shows
-**Pair “…” with Sval?**. The alert lists the app's task, the app, the
+
+<Until v="0.1.0-rc.13">
+
+**Pair “…” with Sval?**.
+
+</Until>
+
+<Since v="0.1.0-rc.13">
+
+**Pair agent “…” with Sval?**.
+
+</Since>
+
+The alert lists the app's task, the app, the
 folder the app started in, and when.
 
 - The line in the box says which kind of Workspace the app asked for. A
-  shared Workspace has your sign-ins. An isolated Workspace is signed out
-  of every site.
+  shared Workspace has your sign-ins, and an isolated Workspace is signed
+  out of every site.
 - The check box picks the other kind.
 - **Pair.** Sval approves the app for every session from then on. The
-  button works a moment after the alert comes to the front.
+  button works a moment after Sval's window comes to the front.
 - **Deny.** Sval refuses the app.
 
 ## The agent's window
@@ -194,8 +207,22 @@ the agent needs from you.
 
 ## Questions Sval asks about an agent
 
-Sval asks in the agent's window and brings that window forward. When the
-address is part of a larger site, **Remember for** chooses whether your
+<Until v="0.1.0-rc.13">
+
+Sval asks in the agent's window and brings that window forward.
+
+</Until>
+
+<Since v="0.1.0-rc.13">
+
+Each question opens under the Notices button in the window you're using,
+and you can answer the question from any window that isn't private. When
+several questions are waiting, Sval lists all of them with the oldest at the
+top.
+
+</Since>
+
+When the address is part of a larger site, **Remember for** chooses whether your
 answer covers that address or the whole site.
 
 - **A new site:** **Allow**, **Allow all sites, read only**, or **Deny**.

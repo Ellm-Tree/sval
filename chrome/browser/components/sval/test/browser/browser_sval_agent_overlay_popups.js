@@ -9,8 +9,8 @@
 /**
  * The window's own popups are native widgets drawn above an agent's overlay,
  * where the user could click them without taking control. While the overlay
- * is up none opens, one already open closes, and a page's permission prompt
- * waits until the user takes control.
+ * is up none opens but the notices popover, one already open closes, and a
+ * page's permission prompt waits until the user takes control.
  */
 
 Services.scriptloader.loadSubScript(
@@ -108,4 +108,25 @@ add_task(async function the_windows_panels_do_not_show_over_the_overlay() {
   win.DownloadsPanel.showPanel();
   await within(showing, 10_000, "the downloads panel's popupshowing");
   Assert.equal(panel.state, "closed", "and it stays closed");
+});
+
+/**
+ * An agent's request opens in the notices popover of the window in front,
+ * over the overlay, and the user answers it there.
+ */
+add_task(async function an_agents_request_shows_over_the_overlay() {
+  const { win, browser } = await layerSetup();
+  Assert.ok(!partsOf(browser).overlay.hidden, "the overlay is up");
+  const { SvalNoticesButton } = ChromeUtils.importESModule(
+    "moz-src:///browser/components/sval/SvalNoticesButton.sys.mjs"
+  );
+  const { popup } = SvalNoticesButton.popoverOf(win);
+  const shown = BrowserTestUtils.waitForEvent(popup, "popupshown");
+  const other = agentSetup({ openWindow: false });
+  await within(shown, 10_000, "the notices popover opening over the overlay");
+  const { agent } = await other;
+  Assert.ok(
+    SvalAgents.store.agents().some(a => a.agentId === agent.agentId),
+    "Pair in the agent's window pairs the agent"
+  );
 });

@@ -186,18 +186,22 @@ add_task(async function a_users_tab_opens_the_app_unasked() {
 
 add_task(async function the_first_launch_of_a_scheme_asks() {
   const setup = await appsSetup();
-  const { win, alerts, store, agent, ref } = setup;
+  const { alerts, store, agent, ref } = setup;
   launched.length = 0;
 
   let handling = agentClicks(setup, ref("Open the app"));
-  let doc = await alertIn(win);
-  Assert.equal(doc.querySelector(".sval-aa").dataset.kind, "app");
+  let doc = await alertIn();
+  Assert.equal(doc.dataset.kind, "app");
   Assert.ok(
-    doc.getElementById("sval-aa-question").textContent.includes("example.com"),
+    doc
+      .querySelector(".sval-request-question")
+      .textContent.includes("example.com"),
     "the alert names the site that asked"
   );
   Assert.deepEqual(
-    [...doc.querySelectorAll("#sval-aa-items li")].map(li => li.textContent),
+    [...doc.querySelectorAll(".sval-request-list li")].map(
+      li => li.textContent
+    ),
     [EXTERNAL],
     "and shows the address"
   );
@@ -206,13 +210,13 @@ add_task(async function the_first_launch_of_a_scheme_asks() {
   Assert.deepEqual(launched, [], "Deny opens nothing");
 
   handling = agentClicks(setup, ref("Open the app"));
-  await choose(await alertIn(win), "allow");
+  await choose(await alertIn(), "allow");
   await within(await handling, 10_000, "the allowed launch");
   Assert.deepEqual(launched, [EXTERNAL], "Allow opens it");
   Assert.equal(store.policyOf(agent.agentId).apps["example.com"], undefined);
 
   handling = agentClicks(setup, ref("Open the app"));
-  await choose(await alertIn(win), "allow_always");
+  await choose(await alertIn(), "allow_always");
   await within(await handling, 10_000, "the always allowed launch");
   Assert.deepEqual(store.policyOf(agent.agentId).apps["example.com"], {
     [SCHEME]: "allow",
@@ -230,10 +234,10 @@ add_task(async function the_first_launch_of_a_scheme_asks() {
 
 add_task(async function always_deny_covers_the_scheme() {
   const setup = await appsSetup();
-  const { win, alerts, store, agent, ref } = setup;
+  const { alerts, store, agent, ref } = setup;
   launched.length = 0;
   const handling = agentClicks(setup, ref("Open the app"));
-  await choose(await alertIn(win), "deny_always");
+  await choose(await alertIn(), "deny_always");
   await within(await handling, 10_000, "the denied launch");
   Assert.deepEqual(store.policyOf(agent.agentId).apps["example.com"], {
     [SCHEME]: "deny",
@@ -271,7 +275,7 @@ add_task(async function a_frame_is_judged_by_its_site_and_its_top() {
     set: [["dom.block_external_protocol_in_iframes", false]],
   });
   const setup = await appsSetup({ "example.com": "full" });
-  const { browser, win, alerts, store, agent } = setup;
+  const { browser, alerts, store, agent } = setup;
   await SpecialPowers.spawn(browser, [ORG_PAGE], async page => {
     const frame = content.document.getElementById("ext");
     const loaded = new Promise(resolve =>
@@ -296,10 +300,12 @@ add_task(async function a_frame_is_judged_by_its_site_and_its_top() {
   launched.length = 0;
 
   const asked = launchInFrame();
-  const doc = await alertIn(win);
-  Assert.equal(doc.querySelector(".sval-aa").dataset.kind, "app");
+  const doc = await alertIn();
+  Assert.equal(doc.dataset.kind, "app");
   Assert.ok(
-    doc.getElementById("sval-aa-question").textContent.includes("example.org"),
+    doc
+      .querySelector(".sval-request-question")
+      .textContent.includes("example.org"),
     "the alert names the frame's site"
   );
   await choose(doc, "deny");
@@ -318,11 +324,11 @@ add_task(async function a_frame_is_judged_by_its_site_and_its_top() {
 
 add_task(async function a_frame_or_window_on_the_agents_click_asks() {
   const setup = await appsSetup();
-  const { win, ref } = setup;
+  const { ref } = setup;
   launched.length = 0;
   for (const name of ["In a frame", "In a window"]) {
     const handling = agentClicks(setup, ref(name));
-    const doc = await alertIn(win);
+    const doc = await alertIn();
     await choose(doc, "deny");
     await within(await handling, 10_000, `${name}: the launch`);
   }
@@ -336,20 +342,20 @@ add_task(async function a_scheme_gecko_does_not_expose_asks_too() {
   const setup = await appsSetup();
   launched.length = 0;
   const handling = agentClicks(setup, setup.ref("Open the app"));
-  await choose(await alertIn(setup.win), "deny");
+  await choose(await alertIn(), "deny");
   await within(await handling, 10_000, "the link's launch");
   Assert.deepEqual(launched, [], "a link click asks like any launch");
 });
 
 add_task(async function one_apps_alert_at_a_time_per_tab() {
   const setup = await appsSetup();
-  const { win, alerts, browser } = setup;
+  const { alerts, browser } = setup;
   launched.length = 0;
   const first = nextHandling();
   await SpecialPowers.spawn(browser, [], () =>
     content.document.getElementById("app").click()
   );
-  const doc = await alertIn(win);
+  const doc = await alertIn();
   const second = nextHandling();
   await SpecialPowers.spawn(browser, [], () =>
     content.document.getElementById("app").click()

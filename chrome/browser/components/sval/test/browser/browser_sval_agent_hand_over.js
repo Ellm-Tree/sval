@@ -275,8 +275,8 @@ add_task(async function a_handed_tab_on_an_undecided_site_asks_first() {
     "the tab list says the site waits on the user"
   );
   const reading = setup.call("get_snapshot", { tab: id });
-  const doc = await alertIn(setup.win);
-  Assert.equal(doc.querySelector(".sval-aa").dataset.kind, "site");
+  const doc = await alertIn();
+  Assert.equal(doc.dataset.kind, "site");
   await choose(doc, "allow");
   Assert.ok((await reading).snapshot, "the read goes ahead once allowed");
   Assert.ok(
@@ -301,7 +301,7 @@ add_task(async function waiting_on_a_handed_tab_asks_about_its_site() {
     "the tab is filed under the agent's workspace"
   );
   const waiting = setup.call("wait_for_text", { tab: id, text: "Sign in" });
-  await choose(await alertIn(setup.win), "allow");
+  await choose(await alertIn(), "allow");
   Assert.ok((await waiting).found, "the wait goes ahead once allowed");
 });
 

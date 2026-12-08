@@ -26,10 +26,10 @@ add_setup(async function () {
  * history, and a denied one never is.
  */
 add_task(async function a_denied_download_leaves_no_history() {
-  const { call, win, browser, list } = await downloadsSetup();
+  const { call, browser, list } = await downloadsSetup();
   const url = `${DOWNLOAD_SJS}?name=history.txt`;
   await pageRuns(browser, `location.href = ${JSON.stringify(url)};`);
-  const doc = await alertIn(win);
+  const doc = await alertIn();
   Assert.ok(!(await PlacesUtils.history.hasVisits(url)), "not in history");
   Assert.deepEqual(await list.getAll(), [], "nor in the downloads list");
   await choose(doc, "deny");
@@ -43,7 +43,7 @@ add_task(async function a_denied_download_keeps_the_users_own_visit() {
   const { PlacesTestUtils } = ChromeUtils.importESModule(
     "resource://testing-common/PlacesTestUtils.sys.mjs"
   );
-  const { call, win, browser } = await downloadsSetup();
+  const { call, browser } = await downloadsSetup();
   const url = `${DOWNLOAD_SJS}?name=visited.txt`;
   await PlacesTestUtils.addVisits({
     url,
@@ -51,7 +51,7 @@ add_task(async function a_denied_download_keeps_the_users_own_visit() {
   });
   atTaskEnd(() => PlacesUtils.history.remove(url));
   await pageRuns(browser, `location.href = ${JSON.stringify(url)};`);
-  await choose(await alertIn(win), "deny");
+  await choose(await alertIn(), "deny");
   await listedAs(call, "visited.txt", "denied");
   const visits =
     (await PlacesUtils.history.fetch(url, { includeVisits: true }))?.visits ??
@@ -68,7 +68,7 @@ add_task(async function a_denied_download_keeps_the_users_own_visit() {
  * record of where the user saved the same address stays as it was.
  */
 add_task(async function a_denied_download_keeps_the_users_own_download_note() {
-  const { call, win, dir, browser } = await downloadsSetup();
+  const { call, dir, browser } = await downloadsSetup();
   const url = `${DOWNLOAD_SJS}?name=shared.txt`;
   const usersFile = Services.io.newFileURI(
     new FileUtils.File(PathUtils.join(dir, "mine.txt"))
@@ -88,7 +88,7 @@ add_task(async function a_denied_download_keeps_the_users_own_download_note() {
     )?.annotations.get("downloads/destinationFileURI");
 
   await pageRuns(browser, `location.href = ${JSON.stringify(url)};`);
-  const doc = await alertIn(win);
+  const doc = await alertIn();
   Assert.equal(
     await note(),
     usersFile,
@@ -105,13 +105,13 @@ add_task(async function a_denied_download_keeps_the_users_own_download_note() {
  *
  * @param {object} setup What `downloadsSetup` returned.
  * @param {string} name
- * @returns {Promise<Document>} The alert.
+ * @returns {Promise<Element>} The alert's line.
  */
 async function streaming(setup, name) {
-  const { win, browser, dir } = setup;
+  const { browser, dir } = setup;
   const url = `${ROOT}sval_agent_stream.sjs?name=${name}`;
   await pageRuns(browser, `location.href = ${JSON.stringify(url)};`);
-  const doc = await alertIn(win);
+  const doc = await alertIn();
   await TestUtils.waitForCondition(async () => {
     for (const path of await IOUtils.getChildren(dir)) {
       if ((await IOUtils.stat(path)).size > 0) {
