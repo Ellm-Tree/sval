@@ -86,13 +86,8 @@ async function downloadsGoToATempFolder() {
     ],
   });
   const list = await Downloads.getList(Downloads.ALL);
-  const panel = document.getElementById("downloadsPanel");
   atTaskEnd(async () => {
-    if (panel.state !== "closed") {
-      const hidden = BrowserTestUtils.waitForPopupEvent(panel, "hidden");
-      DownloadsPanel.hidePanel();
-      await within(hidden, 10_000, "the downloads panel closing");
-    }
+    await closeDownloadsPanel();
     for (const download of await list.getAll()) {
       await download.finalize(true).catch(() => {});
       await list.remove(download);
@@ -126,10 +121,7 @@ function windowsOpening() {
  */
 function panelOpens() {
   return within(
-    BrowserTestUtils.waitForPopupEvent(
-      document.getElementById("downloadsPanel"),
-      "shown"
-    ),
+    downloadsPanelEvent(),
     30_000,
     "the Downloads panel opening on its own"
   );
@@ -153,15 +145,14 @@ async function announcedHere(list, url, shown) {
   }, `${url} is downloaded`);
   await shown;
   Assert.ok(
-    BrowserTestUtils.isVisible(document.getElementById("downloads-button")),
+    BrowserTestUtils.isVisible(
+      document.getElementById("sval-downloads-button")
+    ),
     "the header's downloads button shows"
   );
   const name = PathUtils.filename(download.target.path);
   await TestUtils.waitForCondition(
-    () =>
-      [...DownloadsView.richListBox.itemChildren].some(
-        row => row.querySelector(".downloadTarget")?.value === name
-      ),
+    () => listedIn(window).includes(name),
     "the panel lists it"
   );
   return download;
@@ -282,15 +273,15 @@ async function clickLinkIn(win, url) {
  * @returns {string[]} The file names `win`'s Downloads panel lists.
  */
 function listedIn(win) {
-  return [...win.DownloadsView.richListBox.itemChildren].map(
-    row => row.querySelector(".downloadTarget")?.value
-  );
+  return [
+    ...(win.document.getElementById("sval-downloads-list")?.children ?? []),
+  ].map(row => row.querySelector(".sval-download-name").textContent);
 }
 
 add_task(async function a_download_from_a_peeks_page_shows_in_the_peek() {
   const list = await downloadsGoToATempFolder();
   const peek = await peekShows(RED);
-  const button = () => peek.document.getElementById("downloads-button");
+  const button = () => peek.document.getElementById("sval-downloads-button");
   Assert.ok(
     !BrowserTestUtils.isVisible(button()),
     "a Peek with no downloads of its own shows no downloads button"
@@ -298,7 +289,7 @@ add_task(async function a_download_from_a_peeks_page_shows_in_the_peek() {
 
   await clickLinkIn(peek, `${BASE}/attachment`);
   await TestUtils.waitForCondition(
-    () => peek.document.getElementById("downloadsPanel")?.state === "open",
+    () => downloadsPanelState(peek) === "open",
     "the Peek's Downloads panel opens on its own"
   );
   Assert.ok(BrowserTestUtils.isVisible(button()), "its downloads button shows");
@@ -307,7 +298,7 @@ add_task(async function a_download_from_a_peeks_page_shows_in_the_peek() {
     "the Peek's panel lists the download"
   );
   Assert.notEqual(
-    document.getElementById("downloadsPanel")?.state,
+    downloadsPanelState(),
     "open",
     "the window behind the Peek opens no panel"
   );
@@ -322,20 +313,13 @@ add_task(async function a_download_from_a_peeks_page_shows_in_the_peek() {
     "both are downloaded"
   );
   Assert.ok(!peek.closed, "the Peek stays open on its page");
-  Assert.ok(
-    peek.document.getElementById("sval-downloads-views") === null ||
-      !BrowserTestUtils.isVisible(
-        peek.document.getElementById("sval-downloads-views")
-      ),
+  Assert.equal(
+    peek.document.getElementById("sval-downloads-views"),
+    null,
     "the panel offers no switch between workspaces"
   );
 
-  const panelHidden = BrowserTestUtils.waitForPopupEvent(
-    peek.document.getElementById("downloadsPanel"),
-    "hidden"
-  );
-  peek.DownloadsPanel.hidePanel();
-  await within(panelHidden, 10_000, "the Peek's Downloads panel closing");
+  await closeDownloadsPanel(peek);
   const narrowest = 720;
   peek.resizeBy(narrowest - peek.innerWidth, 0);
   await TestUtils.waitForCondition(
@@ -346,7 +330,7 @@ add_task(async function a_download_from_a_peeks_page_shows_in_the_peek() {
   Assert.ok(
     doc
       .getElementById("sval-toolbar")
-      .contains(doc.getElementById("downloads-button")),
+      .contains(doc.getElementById("sval-downloads-button")),
     "at the narrowest, the downloads button stays in the row"
   );
   const main = doc.getElementById("sval-peek-open-main");

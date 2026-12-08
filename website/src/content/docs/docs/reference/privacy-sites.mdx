@@ -110,6 +110,19 @@ address Choices for shows:
 - **Permissions.** This lists the site's permissions. They apply in every
   Workspace.
 
+<Since v="0.1.0-rc.13">
+
+- **Downloads.** This setting decides which of the site's downloads go
+  through. **Ask** is the default and lets the site start one download for
+  each click from you, along with the site's first download. Sval stops
+  each later download that starts without a click and asks you about the
+  download in the Downloads list. **Allow** lets every download through,
+  while **Block** stops every download from the site, even a download you
+  start with a click, and lists the stopped downloads in the Downloads
+  list.
+
+</Since>
+
 - **Site data.** The card gives the total the site stores on this device,
   and a row with a size and a **Clear** button for each place that holds
   the site's data. The shared cookie jar holds what every shared Workspace

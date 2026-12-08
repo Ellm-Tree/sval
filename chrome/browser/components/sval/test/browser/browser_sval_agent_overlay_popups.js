@@ -83,13 +83,11 @@ add_task(async function a_permission_prompt_waits_for_take_control() {
  */
 add_task(async function the_windows_panels_do_not_show_over_the_overlay() {
   const { win, browser } = await layerSetup();
-  const doc = win.document;
   await takeControlOf(win, browser);
 
-  const panel = doc.getElementById("downloadsPanel");
-  const shown = BrowserTestUtils.waitForEvent(panel, "popupshown");
-  win.DownloadsPanel.showPanel();
-  await within(shown, 10_000, "the downloads panel opening");
+  const shown = downloadsPanelEvent(win);
+  win.SvalDownloadsPanel.open(win);
+  const panel = await within(shown, 10_000, "the downloads panel opening");
 
   const hidden = BrowserTestUtils.waitForEvent(panel, "popuphidden");
   partsOf(browser).bar.querySelector(".sval-agent-give").click();
@@ -105,7 +103,7 @@ add_task(async function the_windows_panels_do_not_show_over_the_overlay() {
       return true;
     }
   );
-  win.DownloadsPanel.showPanel();
+  win.SvalDownloadsPanel.open(win);
   await within(showing, 10_000, "the downloads panel's popupshowing");
   Assert.equal(panel.state, "closed", "and it stays closed");
 });

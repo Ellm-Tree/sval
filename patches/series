@@ -249,8 +249,6 @@ windows-own-names.patch
 geo-delegate-test-awaits-each-answer.patch
 cert-override-test-per-jar.patch
 hsts-test-per-jar.patch
-download-spam-test-workspace-lists.patch
-download-spam-test-cleanup.patch
 download-open-from-closing-popup.patch
 allowlist-principal-test-private-jars.patch
 sessionstore-test-windows-without-leftovers.patch
@@ -272,7 +270,6 @@ extensions-menu-row-message.patch
 sval-reserved-keys.patch
 devtools-inspector-copy-address.patch
 content-thin-scrollbars.patch
-peek-downloads-button.patch
 overflow-hidden-node-returns.patch
 context-menu-shortcuts.patch
 widget-shifted-plus-shortcut.patch
@@ -523,7 +520,6 @@ settings-downloads-open-list.patch
 sval-toolbar-markup.patch
 remove-home-button-placement.patch
 extension-button-default-area.patch
-downloads-button-in-sval-toolbar.patch
 remove-firefox-toolbar-customization.patch
 telemetry-nav-bar-without-address.patch
 remove-extensions-discover-button.patch
@@ -579,4 +575,6 @@ ext-menus-test-awaits-bookmark-menu.patch
 own-ctrl-tab.patch
 own-ctrl-tab.delete
 popup-notification-hidden-access-keys.patch
+sval-downloads-panel.patch
+sval-downloads-panel.delete
 find-previous-key-mac-only.patch

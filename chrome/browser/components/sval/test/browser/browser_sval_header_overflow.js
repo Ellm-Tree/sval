@@ -260,12 +260,7 @@ add_setup(async function () {
   // does: nothing in between may log an error.
   failOnConsoleErrors();
   await SpecialPowers.pushPrefEnv({
-    set: [
-      [PINS_PREF, JSON.stringify(["javascript", "snip"])],
-      ["browser.download.autohideButton", false],
-    ],
-    // Firefox records the first press of the downloads button.
-    clear: [["browser.engagement.downloads-button.has-used"]],
+    set: [[PINS_PREF, JSON.stringify(["javascript", "snip"])]],
   });
 });
 
@@ -445,7 +440,7 @@ add_task(async function a_control_that_shows_late_leaves_in_its_order() {
   const width = window.outerWidth;
   atTaskEnd(() => sizeTo(window, width));
   await openTab("https://example.com/");
-  const downloads = document.getElementById("downloads-button");
+  const downloads = document.getElementById("sval-downloads-button");
   await sizeTo(window, 1300);
   downloads.hidden = true;
   atTaskEnd(() => {
@@ -453,7 +448,7 @@ add_task(async function a_control_that_shows_late_leaves_in_its_order() {
   });
   await sizeTo(window, 0);
   Assert.ok(
-    ROW_LEAVE.slice(ROW_LEAVE.indexOf("downloads-button") + 1).some(id =>
+    ROW_LEAVE.slice(ROW_LEAVE.indexOf("sval-downloads-button") + 1).some(id =>
       overflowed(window, document.getElementById(id))
     ),
     "controls after the hidden downloads button have left"
@@ -471,18 +466,21 @@ add_task(async function overflowed_controls_work_from_the_panel() {
   await sizeTo(window, 0);
   const button = overflowButton(window);
 
-  for (const id of ["downloads-button", "sval-favorite-button"]) {
+  for (const id of ["sval-downloads-button", "sval-favorite-button"]) {
     Assert.ok(
       overflowed(window, document.getElementById(id)),
       `${id} is in the overflow panel at the minimum`
     );
   }
 
-  const downloads = document.getElementById("downloadsPanel");
   await openOverflow(window);
-  const downloadsShown = BrowserTestUtils.waitForEvent(downloads, "popupshown");
-  document.getElementById("downloads-button").click();
-  await within(downloadsShown, 5_000, "the downloads panel's popupshown");
+  const downloadsShown = downloadsPanelEvent();
+  document.getElementById("sval-downloads-button").click();
+  const downloads = await within(
+    downloadsShown,
+    5_000,
+    "the downloads panel's popupshown"
+  );
   Assert.ok(
     button.contains(downloads.anchorNode),
     "the downloads panel opens from »"

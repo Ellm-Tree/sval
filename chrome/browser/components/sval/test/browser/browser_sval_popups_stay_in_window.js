@@ -675,27 +675,24 @@ add_task(async function a_long_downloads_list_scrolls_inside() {
     await DownloadHistory.addDownloadToHistory(download);
     await DownloadHistory.updateMetaData(download);
   }
-  const panel = win.document.getElementById("downloadsPanel");
-  const list = win.document.getElementById("downloadsListBox");
-  const shown = BrowserTestUtils.waitForPopupEvent(panel, "shown");
-  win.DownloadsPanel.showPanel();
-  await within(shown, 10_000, "the downloads panel opening");
+  const shown = downloadsPanelEvent(win);
+  win.SvalDownloadsPanel.open(win);
+  const panel = await within(shown, 10_000, "the downloads panel opening");
+  const list = win.document.getElementById("sval-downloads-list");
   await TestUtils.waitForCondition(
-    () => list.itemCount === count,
+    () => list.children.length === count,
     "the panel lists every download"
   );
   await checkInside(panel, "a long downloads list");
   Assert.greater(list.scrollHeight, list.clientHeight, "the list scrolls");
-  const last = list.getItemAtIndex(count - 1);
-  list.ensureElementIsVisible(last);
+  const last = list.children[count - 1];
+  last.scrollIntoView({ block: "nearest" });
   await TestUtils.waitForCondition(() => {
     const box = list.getBoundingClientRect();
     const row = last.getBoundingClientRect();
     return row.bottom <= box.bottom + SLACK && row.top >= box.top - SLACK;
   }, "the last download scrolls into view");
-  const hidden = BrowserTestUtils.waitForPopupEvent(panel, "hidden");
-  win.DownloadsPanel.hidePanel();
-  await within(hidden, 10_000, "the downloads panel closing");
+  await closeDownloadsPanel(win);
 });
 
 add_task(async function firefoxs_panels_stay_inside() {
@@ -709,9 +706,9 @@ add_task(async function firefoxs_panels_stay_inside() {
   );
   await whileOpenById(
     win,
-    "downloadsPanel",
-    () => win.DownloadsPanel.showPanel(),
-    () => win.DownloadsPanel.hidePanel(),
+    DOWNLOADS_PANEL_ID,
+    () => win.SvalDownloadsPanel.open(win),
+    () => win.SvalDownloadsPanel.close(win),
     "the downloads panel"
   );
   const xpi = ExtensionTestCommon.generateXPI({

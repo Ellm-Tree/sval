@@ -93,6 +93,7 @@ support-files = [
   "sval_header_helpers.js",
   "sval_header_toggle_helpers.js",
   "sval_downloads_helpers.js",
+  "sval_download_held.sjs",
   "sval_history_helpers.js",
   "sval_fp_cores_worker.js",
   "sval_javascript_frame.html",
@@ -328,6 +329,8 @@ run-if = ["os == 'mac'"]
 
 ["browser_sval_archive_settings.js"]
 
+["browser_sval_auto_downloads.js"]
+
 ["browser_sval_back_after_address_bar_load.js"]
 
 ["browser_sval_back_to_opener.js"]
@@ -440,7 +443,13 @@ run-if = ["os == 'mac'"]
 
 ["browser_sval_dictionaries.js"]
 
+["browser_sval_downloads_blocked.js"]
+
+["browser_sval_downloads_button.js"]
+
 ["browser_sval_downloads_one_record.js"]
+
+["browser_sval_downloads_panel.js"]
 
 ["browser_sval_downloads_start_paths.js"]
 

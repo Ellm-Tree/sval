@@ -111,13 +111,6 @@ pref("privacy.userContext.extension", "", locked);         // upstream: ""
 // so opening a second favorite never replaces the first.
 pref("browser.tabs.loadBookmarksInTabs", true);            // upstream: false
 
-// ---------------------------------------------------------------- header
-
-// The downloads button sits in the header's page pill between the favorite
-// and history buttons (SvalHeader.sys.mjs), so it shows before the first
-// download too.
-pref("browser.download.autohideButton", false);            // upstream: true
-
 // ---------------------------------------------------------------- window
 
 // Escape leaves full screen on every platform through SvalFullScreen.sys.mjs,

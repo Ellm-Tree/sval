@@ -422,7 +422,7 @@ add_task(async function the_header_order_puts_notices_before_downloads() {
   const ids = [
     "unified-extensions-button",
     "sval-notices-button",
-    "downloads-button",
+    "sval-downloads-button",
   ];
   const toolbar = document.getElementById("sval-toolbar");
   const order = [...toolbar.querySelectorAll(ids.map(id => `#${id}`).join())];

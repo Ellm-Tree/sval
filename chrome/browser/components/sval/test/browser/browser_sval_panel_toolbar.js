@@ -249,7 +249,7 @@ function assertWashesConcentric(inPanel) {
     "sval-panel-button",
     EXTENSIONS_BUTTON_ID,
     "sval-notices-button",
-    "downloads-button",
+    "sval-downloads-button",
     "sval-history-button",
     "back-button",
     "forward-button",
@@ -1107,16 +1107,11 @@ add_task(async function the_extensions_button_opens_its_menu_from_the_panel() {
 add_task(async function downloads_open_upward_from_the_footer() {
   await toolbarInPanel(true);
   await moveWindowOnScreen();
-  const button = document.getElementById("downloads-button");
-  const panel = document.getElementById("downloadsPanel");
-  const shown = BrowserTestUtils.waitForPopupEvent(panel, "shown");
+  const button = document.getElementById("sval-downloads-button");
+  const shown = downloadsPanelEvent();
   await clickOn(button, "the Downloads button");
-  await within(shown, 10_000, "the Downloads panel");
-  atTaskEnd(async () => {
-    const hidden = BrowserTestUtils.waitForPopupEvent(panel, "hidden");
-    panel.hidePopup();
-    await within(hidden, 10_000, "the Downloads panel closing");
-  });
+  const panel = await within(shown, 10_000, "the Downloads panel");
+  atTaskEnd(() => closeDownloadsPanel());
   await TestUtils.waitForCondition(
     () =>
       panel.getAttribute("sval-stem") === "placed" &&

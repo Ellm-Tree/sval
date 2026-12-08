@@ -3,43 +3,62 @@
 
 @import url("chrome://browser/content/sval/sval-icons.css");
 
-/* The Downloads panel in Sval's popup style, with the workspace views
-   (`SvalDownloadsPanel`). Loaded into a window when its panel is first set
-   up. Its sizes and colours are Sval's design system's own values
-   (`sval-tokens.css`), which are Sval's brand rather than Firefox's design
-   tokens. Its accent, `--sval-dl-accent`, is the window's (`sval-header.css`). */
+/* The Downloads panel (`SvalDownloadsPanel`) and its rows
+   (`SvalDownloadRow`). Its colours are the window's popup roles
+   (`sval-header.css`), so a tinted window's panel wears its tint, and its
+   accent, `--sval-dl-accent`, is the one the downloads button shares. */
 /* stylelint-disable stylelint-plugin-mozilla/use-design-tokens */
 
-#downloadsPanel {
-  --sval-dl-surface: light-dark(#ffffff, rgba(10, 17, 64, 0.97));
-  --sval-dl-border: light-dark(rgb(var(--sval-palette-wash-light) / 0.14), rgb(var(--sval-palette-wash-dark) / 0.1));
-  --sval-dl-text: light-dark(var(--sval-palette-ink-950), #ffffff);
-  --sval-dl-muted: light-dark(var(--sval-palette-ink-500), var(--sval-palette-ink-400));
-  --sval-dl-label: light-dark(var(--sval-palette-ink-700), var(--sval-palette-ink-200));
-  --sval-dl-hover: light-dark(rgb(var(--sval-palette-wash-light) / 0.08), rgb(var(--sval-palette-wash-dark) / 0.1));
-  --sval-dl-track: light-dark(rgb(var(--sval-palette-wash-light) / 0.06), rgb(var(--sval-palette-wash-dark) / 0.06));
-  --sval-dl-selected: light-dark(#ffffff, rgb(var(--sval-palette-wash-dark) / 0.16));
-  --sval-dl-selected-shadow: light-dark(0 1px 2px rgb(var(--sval-palette-wash-light) / 0.16), 0 0 0 1px rgb(var(--sval-palette-wash-light) / 0.08));
-  --sval-dl-selected-ink: light-dark(var(--sval-palette-ink-950), #ffffff);
-  --sval-dl-segment-ink: light-dark(#3a4673, var(--sval-palette-ink-300));
-  --sval-dl-tile: light-dark(rgb(var(--sval-palette-wash-light) / 0.08), rgb(var(--sval-palette-wash-dark) / 0.12));
-  --sval-dl-progress-track: light-dark(rgb(var(--sval-palette-wash-light) / 0.12), rgb(var(--sval-palette-wash-dark) / 0.16));
-  --sval-dl-danger: light-dark(var(--sval-palette-red), var(--sval-palette-red-invert));
-  --sval-dl-secondary: light-dark(rgb(var(--sval-palette-wash-light) / 0.07), rgb(var(--sval-palette-wash-dark) / 0.1));
-  --sval-dl-disc-mix: light-dark(24%, 30%);
-  --panel-background: var(--sval-dl-surface);
-  --panel-border-color: var(--sval-dl-border);
-  --panel-box-shadow: var(--sval-popup-shadow);
+#sval-downloads-panel {
+  --panel-padding: 6px;
+  --panel-width: 400px;
   --panel-border-radius: 20px;
+  --sval-dl-ink: var(--panel-text-color);
+  --sval-dl-muted: var(--sval-muted);
+  --sval-dl-hover: var(--sval-wash);
+  --sval-dl-press: var(--sval-wash-strong);
+  --sval-dl-track: var(--sval-wash);
+  --sval-dl-tile: var(--sval-wash);
+  --sval-dl-focus: var(--sval-focus);
+  --sval-dl-danger: light-dark(var(--sval-palette-red), var(--sval-palette-red-invert));
+  --sval-dl-warning: light-dark(#9a6700, #ffc53d);
+  --sval-dl-disc-mix: light-dark(24%, 30%);
+  --sval-dl-row-height: 56px;
+  --sval-dl-icon-size: 32px;
+  --sval-dl-button-size: 32px;
+  --sval-button-height: 36px;
+  --sval-button-border-width: 0;
+  --sval-button-font-size: 14px;
+  --sval-button-font-weight: 600;
+  --sval-button-focus: var(--sval-dl-focus);
+  --sval-button-focus-offset: -2px;
+  --sval-button-secondary-fill: var(--sval-wash);
+  --sval-button-secondary-ink: var(--sval-dl-ink);
+  --sval-button-secondary-hover-fill: var(--sval-wash-strong);
+  --sval-button-secondary-press-fill: var(--sval-wash-strong);
+  --sval-button-primary-fill: var(--sval-dl-accent);
+  --sval-button-primary-border: var(--sval-dl-accent);
+  --sval-button-primary-ink: light-dark(#ffffff, var(--sval-palette-ink-950));
+  font-family: var(--sval-font);
+  font-size: 13px;
+  color: var(--sval-dl-ink);
 }
 
-#downloadsPanel-mainView {
-  width: 400px;
-  padding: 6px;
-  font-family: var(--sval-font);
+/* The list and the review each fill the panel in turn. Only the list
+   scrolls, so the switch and Clear list stay in place over a long list. */
+#sval-downloads-panel > .sval-downloads-view {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+
+  &[hidden] {
+    display: none;
+  }
 }
 
 #sval-downloads-views {
+  flex: none;
   margin: 2px 2px 6px;
   --sval-choice-track-width: 100%;
   --sval-choice-track-fill: var(--sval-dl-track);
@@ -50,159 +69,283 @@
   --sval-choice-segment-font-size: 13px;
   --sval-choice-segment-font-weight: 500;
   --sval-choice-segment-hover-fill: transparent;
-  --sval-choice-segment-on-fill: var(--sval-dl-selected);
-  --sval-choice-segment-on-ink: var(--sval-dl-selected-ink);
-  --sval-choice-segment-on-shadow: var(--sval-dl-selected-shadow);
-  --sval-choice-ink: var(--sval-dl-segment-ink);
+  --sval-choice-segment-on-fill: var(--sval-popup-bg);
+  --sval-choice-segment-on-ink: var(--sval-dl-ink);
+  --sval-choice-segment-on-shadow: 0 1px 2px rgb(var(--sval-palette-wash-light) / 0.16), 0 0 0 1px rgb(var(--sval-palette-wash-light) / 0.06);
+  --sval-choice-ink: var(--sval-dl-muted);
   --sval-choice-font-family: var(--sval-font);
-  --sval-choice-focus-outline: 2px solid var(--sval-dl-accent);
+  --sval-choice-focus-outline: 2px solid var(--sval-dl-focus);
   --sval-choice-focus-outline-offset: -2px;
 }
 
-/* The list holds every download history keeps, so it scrolls inside the
-   panel, which stays inside the window. The view container stretches to the
-   room the panel leaves it. Firefox holds it there with `max-height: 100%`
-   under `align-items: flex-start`, and Gecko drops that percentage when the
-   popup's content box has a max-height and no height
-   (`mTreatBSizeAsIndefinite` in `nsFlexContainerFrame`), which leaves the
-   container as tall as the whole list. */
-#downloadsPanel-multiView > .panel-viewcontainer {
-  align-self: stretch;
-}
-
-#downloadsPanel-mainView > .panel-view-body-unscrollable {
+#sval-downloads-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
   min-height: 0;
-}
-
-#downloadsListBox {
   overflow-y: auto;
-}
+  scrollbar-width: thin;
 
-/* Rows: one height in both views. */
-#downloadsListBox > richlistitem {
-  min-height: 56px;
-  height: 56px;
-  margin: 0 0 2px;
-  padding: 0 6px 0 10px;
-  border-radius: 14px;
-  position: relative;
-
-  &:hover {
-    background-color: var(--sval-dl-hover);
-  }
-
-  & .downloadMainArea {
-    gap: 12px;
-  }
-
-  & .downloadTypeIcon {
-    width: 32px;
-    height: 32px;
-    margin: 0;
-  }
-
-  & .downloadTarget {
-    color: var(--sval-dl-text);
-    font-size: 14px;
-    line-height: 20px;
-    font-weight: 500;
-  }
-
-  & .downloadDetails {
-    color: var(--sval-dl-muted);
-    font-size: 12px;
-    line-height: 16px;
-    margin-top: 2px;
-    opacity: 1;
-  }
-
-  & .downloadProgress {
-    position: absolute;
-    inset-inline: 54px 50px;
-    bottom: 5px;
-    height: 3px;
-    margin: 0;
-    border-radius: 2px;
-    background: var(--sval-dl-progress-track);
-
-    &::-moz-progress-bar {
-      border-radius: 2px;
-      background: var(--sval-dl-accent);
-    }
-  }
-
-  & .downloadButton {
-    width: 32px;
-    height: 32px;
-    border-radius: 50%;
-  }
-}
-
-.sval-downloads-remove {
-  appearance: none;
-  flex: none;
-  width: 28px;
-  height: 28px;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  border-radius: 50%;
-  background: url("chrome://global/skin/icons/close.svg") center / 14px no-repeat;
-  -moz-context-properties: fill;
-  fill: var(--sval-dl-muted);
-
-  &:hover {
-    background-color: var(--sval-dl-hover);
-    fill: var(--sval-dl-text);
-  }
-
-  /* A download that has not stopped keeps its cancel button alone
-     (`DownloadsViewUI.DownloadElementShell`). */
-  richlistitem:is([state="-1"], [state="0"]) > & {
+  &[hidden] {
     display: none;
   }
 }
 
-/* Under All Workspaces, the workspace a row is from leads its status line. */
-.downloadContainer:has(> .sval-downloads-from) {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-content: center;
+/* A row: the file's icon, its name over its status line, its progress
+   along the bottom, then its buttons. The row is a list row, so it keeps a
+   rounded box; its buttons are circles. */
+.sval-download {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  min-height: var(--sval-dl-row-height);
+  padding-inline-end: 6px;
+  border-radius: 14px;
 
-  & > .downloadTarget,
-  & > .downloadProgress {
-    grid-column: 1 / -1;
+  &:hover {
+    background-color: var(--sval-dl-hover);
   }
 
-  & > .sval-downloads-from {
-    grid-row: 2;
-    grid-column: 1;
-  }
-
-  & > .downloadDetails {
-    grid-row: 2;
-    grid-column: 2;
-    min-width: 0;
+  &:has(> .sval-download-main:hover:active) {
+    background-color: var(--sval-dl-press);
   }
 }
 
+.sval-download-main {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 12px;
+  align-self: stretch;
+  min-width: 0;
+  padding-inline-start: 10px;
+  border-radius: 14px;
+  outline: none;
+  cursor: default;
+
+  &:focus-visible {
+    outline: 2px solid var(--sval-dl-focus);
+    outline-offset: -2px;
+  }
+}
+
+.sval-download-icon {
+  flex: none;
+  width: var(--sval-dl-icon-size);
+  height: var(--sval-dl-icon-size);
+}
+
+.sval-download-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.sval-download-name {
+  overflow: hidden;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 20px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sval-download-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  color: var(--sval-dl-muted);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.sval-download-status {
+  overflow: hidden;
+  min-width: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+
+  .sval-download[data-state="review"] & {
+    color: var(--sval-dl-warning);
+  }
+
+  .sval-download:is([data-state="blocked"], [data-state="failed"]) & {
+    color: var(--sval-dl-danger);
+  }
+}
+
+/* Progress, along the bottom of the row under the name. */
+.sval-download-progress {
+  position: absolute;
+  inset-inline: calc(10px + var(--sval-dl-icon-size) + 12px) calc(6px + var(--sval-dl-button-size) + 8px);
+  bottom: 5px;
+  height: 3px;
+  overflow: hidden;
+  border-radius: 2px;
+  background-color: var(--sval-dl-track);
+  pointer-events: none;
+
+  &[hidden] {
+    display: none;
+  }
+
+  .sval-download[data-state="paused"] > & > .sval-download-progress-bar {
+    background-color: var(--sval-dl-muted);
+  }
+
+  &[data-indeterminate] > .sval-download-progress-bar {
+    width: 30%;
+
+    @media not (prefers-reduced-motion) {
+      animation: sval-download-indeterminate 1.4s ease-in-out infinite;
+    }
+  }
+}
+
+.sval-download-progress-bar {
+  display: block;
+  height: 100%;
+  border-radius: 2px;
+  background-color: var(--sval-dl-accent);
+}
+
+@keyframes sval-download-indeterminate {
+  from {
+    transform: translateX(-100%);
+  }
+
+  to {
+    transform: translateX(340%);
+  }
+}
+
+/* The row's buttons and the review's back button: circles, with their
+   hover, press and focus ring round too. */
+:is(.sval-download-action, .sval-downloads-remove, #sval-downloads-review-back) {
+  appearance: none;
+  flex: none;
+  width: var(--sval-dl-button-size);
+  height: var(--sval-dl-button-size);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  color: var(--sval-dl-muted);
+  background-color: transparent;
+  background-position: center;
+  background-size: 16px;
+  background-repeat: no-repeat;
+  -moz-context-properties: fill;
+  fill: currentColor;
+  outline: none;
+
+  &:hover {
+    color: var(--sval-dl-ink);
+    background-color: var(--sval-dl-hover);
+  }
+
+  &:hover:active {
+    background-color: var(--sval-dl-press);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--sval-dl-focus);
+    outline-offset: -2px;
+  }
+
+  &[hidden] {
+    display: none;
+  }
+}
+
+.sval-download-action {
+  &[data-command="show"] {
+    background-image: var(--sval-icon-folder);
+  }
+
+  &[data-command="cancel"] {
+    background-image: var(--sval-icon-stop);
+  }
+
+  &[data-command="retry"] {
+    background-image: var(--sval-icon-reload);
+  }
+
+  &[data-command="review"] {
+    background-image: var(--sval-icon-next);
+  }
+}
+
+.sval-downloads-remove {
+  background-image: var(--sval-icon-close);
+}
+
+/* A site's downloads Sval stopped (`SvalAutoDownloads`): what the site
+   tried, why Sval stopped it, and the choices, under a warning glyph. */
+.sval-download-stopped {
+  align-items: flex-start;
+  gap: 12px;
+  padding: 10px;
+  outline: none;
+
+  &:focus-visible {
+    outline: 2px solid var(--sval-dl-focus);
+    outline-offset: -2px;
+  }
+
+  & > .sval-download-text {
+    flex: 1;
+  }
+
+  & .sval-download-name,
+  & .sval-download-status {
+    white-space: normal;
+  }
+
+  & .sval-download-status {
+    color: var(--sval-dl-muted);
+  }
+}
+
+.sval-download-stopped-icon {
+  flex: none;
+  width: var(--sval-dl-icon-size);
+  height: var(--sval-dl-icon-size);
+  background: var(--sval-icon-warning) center / 22px no-repeat;
+  -moz-context-properties: fill;
+  fill: var(--sval-dl-warning);
+}
+
+.sval-download-stopped-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+  --sval-button-small-height: 28px;
+  --sval-button-font-size: 13px;
+  --sval-button-padding-inline: 12px;
+}
+
+/* A panel that opened itself as a download started holds its rows for a
+   moment (`SvalDownloadsPanel`, hold). */
+#sval-downloads-list[data-held] > .sval-download {
+  opacity: 0.6;
+}
+
+/* Under All Workspaces, the Workspace a row is from leads its status
+   line. */
 .sval-downloads-from {
   display: flex;
+  flex: none;
   align-items: center;
   gap: 5px;
   max-width: 132px;
-  margin-top: 2px;
-  color: var(--sval-dl-label);
-  font-size: 12px;
+  color: var(--sval-dl-ink);
   font-weight: 600;
-  line-height: 16px;
-
-  &::after {
-    content: "·";
-    padding: 0 5px;
-    color: var(--sval-dl-muted);
-    font-weight: 400;
-  }
 }
 
 .sval-downloads-from-name {
@@ -224,31 +367,30 @@
   width: 16px;
   height: 16px;
   border-radius: 50%;
-  background: var(--sval-dl-tile);
+  background-color: var(--sval-dl-tile);
   font-size: 10px;
   line-height: 1;
 
   .sval-downloads-from[data-color] > & {
-    background: color-mix(in srgb, var(--sval-dl-from-color) var(--sval-dl-disc-mix), transparent);
+    background-color: color-mix(in srgb, var(--sval-dl-from-color) var(--sval-dl-disc-mix), transparent);
   }
 
   /* The Workspace's mark (`SvalWorkspaceEntries.workspaceIcon`). */
-  &[data-mark]::before,
-  .sval-downloads-from[data-kind="deleted"] > &::before {
+  &[data-mark]::before {
     content: "";
     width: 10px;
     height: 10px;
-    background-color: var(--sval-dl-label);
+    background-color: currentColor;
     mask: var(--sval-dl-mark) center / contain no-repeat;
   }
 
   .sval-downloads-from[data-kind="deleted"] > &::before {
+    content: "";
     width: 9px;
     height: 9px;
-    mask: none;
     background: var(--sval-icon-delete) center / contain no-repeat;
     -moz-context-properties: fill;
-    fill: var(--sval-dl-label);
+    fill: currentColor;
   }
 }
 
@@ -266,25 +408,25 @@
 }
 
 .sval-downloads-empty-icon {
+  display: grid;
+  place-items: center;
   width: 40px;
   height: 40px;
   margin-bottom: 6px;
   border-radius: 12px;
-  background: var(--sval-dl-tile);
+  background-color: var(--sval-dl-tile);
 
   &::before {
     content: "";
-    display: block;
     width: 20px;
     height: 20px;
-    margin: 10px;
-    background-color: var(--sval-dl-label);
-    mask: url("chrome://browser/skin/downloads/downloads.svg") center / contain no-repeat;
+    background: var(--sval-icon-downloads) center / contain no-repeat;
+    -moz-context-properties: fill;
+    fill: var(--sval-dl-ink);
   }
 }
 
 .sval-downloads-empty-title {
-  color: var(--sval-dl-text);
   font-size: 15px;
   font-weight: 600;
 }
@@ -292,96 +434,117 @@
 .sval-downloads-empty-body {
   max-width: 280px;
   color: var(--sval-dl-muted);
-  font-size: 13px;
   line-height: 1.5;
 }
 
 .sval-downloads-empty-show {
-  appearance: none;
-  height: 32px;
-  margin: 10px 0 0;
-  padding: 0 16px;
-  border: 0;
-  border-radius: 999px;
-  background: var(--sval-dl-secondary);
-  color: var(--sval-dl-text);
-  font: inherit;
-  font-size: 13px;
-  font-weight: 600;
+  margin-top: 10px;
+}
+
+#sval-downloads-footer {
+  display: flex;
+  flex: none;
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--panel-border-color);
 
   &[hidden] {
     display: none;
   }
 
-  &:focus-visible {
-    outline: 2px solid var(--sval-dl-accent);
+  & > sval-button {
+    flex: 1;
+    --sval-button-min-width: 100%;
   }
 }
 
-#downloadsFooterButtons {
-  flex-flow: row wrap;
-  gap: 0 4px;
+/* The review of a held-back download. */
+#sval-downloads-review {
+  gap: 8px;
+  padding: 6px 10px 10px;
+  overflow-y: auto;
+}
 
-  & > toolbarseparator {
-    flex-basis: 100%;
-    margin: 6px 4px;
-    border-color: var(--sval-dl-border);
+.sval-downloads-review-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-inline-start: -6px;
+}
+
+#sval-downloads-review-back {
+  background-image: var(--sval-icon-back);
+}
+
+.sval-downloads-review-icon {
+  width: 24px;
+  height: 24px;
+  background: var(--sval-icon-warning) center / contain no-repeat;
+  -moz-context-properties: fill;
+  fill: var(--sval-dl-warning);
+
+  #sval-downloads-review[data-verdict="Malware"] & {
+    fill: var(--sval-dl-danger);
+  }
+}
+
+#sval-downloads-review-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 22px;
+}
+
+#sval-downloads-review-body {
+  margin: 0;
+  color: var(--sval-dl-muted);
+  line-height: 1.5;
+}
+
+#sval-downloads-review-learn-more {
+  align-self: flex-start;
+  color: var(--sval-dl-accent);
+  border-radius: 4px;
+
+  &:focus-visible {
+    outline: 2px solid var(--sval-dl-focus);
+    outline-offset: 2px;
   }
 
-  & > #sval-downloads-clear {
-    flex: 1 1 0;
-    min-height: 40px;
-    margin: 0;
-    padding: 0 12px;
-    border-radius: 999px;
-    font-size: 14px;
-    font-weight: 500;
-    justify-content: center;
+  &[hidden] {
+    display: none;
   }
+}
+
+.sval-downloads-review-buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 8px;
 }
 
 @media (forced-colors) {
-  #downloadsPanel {
-    --sval-dl-surface: Canvas;
-    --sval-dl-border: CanvasText;
-    --panel-box-shadow: none;
-    --sval-dl-text: CanvasText;
+  #sval-downloads-panel {
+    --sval-dl-ink: CanvasText;
     --sval-dl-muted: CanvasText;
-    --sval-dl-label: CanvasText;
+    --sval-dl-hover: transparent;
+    --sval-dl-press: transparent;
     --sval-dl-track: Canvas;
-    --sval-dl-selected: Highlight;
-    --sval-dl-selected-shadow: none;
-    --sval-dl-selected-ink: HighlightText;
-    --sval-dl-segment-ink: CanvasText;
     --sval-dl-tile: Canvas;
-    --sval-dl-accent: Highlight;
-    --sval-dl-progress-track: CanvasText;
+    --sval-dl-focus: Highlight;
     --sval-dl-danger: CanvasText;
-    --sval-dl-secondary: ButtonFace;
+    --sval-dl-warning: CanvasText;
+    --sval-dl-accent: Highlight;
   }
 
-  #sval-downloads-views {
+  #sval-downloads-views,
+  .sval-download-progress,
+  .sval-downloads-from-disc {
     border: 1px solid CanvasText;
   }
 
-  #downloadsListBox > richlistitem:hover {
-    background-color: transparent;
+  .sval-download:hover,
+  :is(.sval-download-action, .sval-downloads-remove, #sval-downloads-review-back):hover {
     outline: 1px solid Highlight;
-  }
-
-  .sval-downloads-remove:hover {
-    background-color: transparent;
-    outline: 1px solid Highlight;
-  }
-
-  .sval-downloads-from-disc,
-  .sval-downloads-from[data-color] > .sval-downloads-from-disc {
-    background: transparent;
-    border: 1px solid CanvasText;
-  }
-
-  .sval-downloads-empty-show {
-    border: 1px solid ButtonText;
-    color: ButtonText;
   }
 }

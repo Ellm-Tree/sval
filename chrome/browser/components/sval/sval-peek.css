@@ -69,15 +69,9 @@
   }
 }
 
-/* The downloads button shows while the Peek has downloads of its own
-   (`SvalDownloadWorkspaces`, `DownloadsButton` autohiding it), alone in the
-   records' pill. Its panel lists only the Peek's, so the switch between
-   workspaces has nothing to switch. */
-:root[svalpeek] #sval-toolbar-records:not(:has(#downloads-button:not([hidden]))) {
-  display: none;
-}
-
-:root[svalpeek] #sval-downloads-views {
+/* The Downloads button shows while the Peek has downloads of its own
+   (`SvalDownloadsButton`), alone in the records' pill. */
+:root[svalpeek] #sval-toolbar-records:not(:has(#sval-downloads-button:not([hidden]))) {
   display: none;
 }
 

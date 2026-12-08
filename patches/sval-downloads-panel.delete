@@ -1,0 +1,48 @@
+# Firefox's Downloads panel: its markup, its script, its sheets and the
+# module that drew its rows. Sval draws the panel itself.
+browser/components/downloads/content/downloads.css
+browser/components/downloads/content/downloads.js
+browser/components/downloads/content/downloadsPanel.inc.xhtml
+browser/components/downloads/DownloadsViewUI.sys.mjs
+browser/themes/linux/downloads/downloads.css
+browser/themes/osx/downloads/downloads.css
+browser/themes/windows/downloads/downloads.css
+browser/themes/shared/downloads/download-blockedStates.css
+browser/themes/shared/downloads/downloads.inc.css
+browser/themes/shared/downloads/progressmeter.css
+# Tests of Firefox's panel, its rows and its menu.
+browser/components/downloads/test/browser/browser_basic_functionality.js
+browser/components/downloads/test/browser/browser_blocked_and_deleted_status.js
+browser/components/downloads/test/browser/browser_download_failed_msg.js
+browser/components/downloads/test/browser/browser_download_is_clickable.js
+browser/components/downloads/test/browser/browser_download_opens_on_click.js
+browser/components/downloads/test/browser/browser_download_opens_policy.js
+browser/components/downloads/test/browser/browser_download_spam_protection.js
+browser/components/downloads/test/browser/browser_downloads_context_menu_always_open_similar_files.js
+browser/components/downloads/test/browser/browser_downloads_context_menu_delete_file.js
+browser/components/downloads/test/browser/browser_downloads_context_menu_selection.js
+browser/components/downloads/test/browser/browser_downloads_keynav.js
+browser/components/downloads/test/browser/browser_downloads_panel_block.js
+browser/components/downloads/test/browser/browser_downloads_panel_context_menu.js
+browser/components/downloads/test/browser/browser_downloads_panel_ctrl_click.js
+browser/components/downloads/test/browser/browser_downloads_panel_disable_items.js
+browser/components/downloads/test/browser/browser_downloads_panel_dontshow.js
+browser/components/downloads/test/browser/browser_downloads_panel_focus.js
+browser/components/downloads/test/browser/browser_downloads_panel_height.js
+browser/components/downloads/test/browser/browser_downloads_panel_opens.js
+browser/components/downloads/test/browser/browser_first_download_panel.js
+browser/components/downloads/test/browser/browser_overflow_anchor.js
+browser/components/downloads/test/browser/browser_pdfjs_preview.js
+browser/components/downloads/test/browser/test_spammy_page.html
+# Firefox's downloads button: its script, its sheet and its animations.
+browser/components/downloads/content/indicator.js
+browser/themes/shared/downloads/indicator.css
+browser/themes/shared/downloads/notification-finish-animation.svg
+browser/themes/shared/downloads/notification-start-animation.svg
+# Tests of Firefox's button.
+browser/components/downloads/test/browser/browser_downloads_autohide.js
+browser/components/downloads/test/browser/browser_indicatorDrop.js
+# Firefox's grouping of a site's blocked automatic downloads in the
+# Downloads panel. Sval stops them with a notice (SvalAutoDownloads).
+browser/components/downloads/DownloadSpamProtection.sys.mjs
+uriloader/exthandler/tests/mochitest/browser_download_spam_permissions.js

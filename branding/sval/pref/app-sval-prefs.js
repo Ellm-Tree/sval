@@ -103,6 +103,10 @@ pref("privacy.partition.network_state.connection_with_proxy", true);
 // carries no "Mute website notifications while sharing" checkbox
 // (WebRTCParent's prompt).
 pref("privacy.webrtc.allowSilencingNotifications", false); // upstream: true
+// A site may download a file on its own once; after that its downloads
+// without a click wait for the user (Settings, the site's page), and Sval
+// says so in a notice (SvalAutoDownloads).
+pref("browser.download.enable_spam_prevention", true); // upstream: false
 
 // On macOS, MediaManager opens a voice input stream as soon as a page asks
 // for the microphone, before the person answers Sval's prompt. Opening it is

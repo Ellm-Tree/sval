@@ -23,17 +23,6 @@ ChromeUtils.defineESModuleGetters(this, {
 
 registerCleanupFunction(() => AppMenuNotifications.removeNotification(/.*/));
 
-// A click on the downloads button's foot reaches the button where the
-// platform passes a press in the popover's shadow to the window below, and
-// pressing it records that it was used (`SET_USAGE_PREF_BUTTONS` in
-// BrowserUsageTelemetry.sys.mjs). Undone when the file ends, so no later
-// file starts with it set.
-add_setup(async function () {
-  await SpecialPowers.pushPrefEnv({
-    clear: [["browser.engagement.downloads-button.has-used"]],
-  });
-});
-
 // Sval's default window is see-through where the system allows it, where a
 // popover draws its button's face again over the system's backdrop
 // (`SvalStem`): the file checks the solid look.
@@ -529,8 +518,8 @@ add_task(async function a_popover_at_the_window_edge_stays_in_the_window() {
     "the screen reaches past the window"
   );
   await whileOpen(
-    "downloadsPanel",
-    () => DownloadsPanel.showPanel(),
+    DOWNLOADS_PANEL_ID,
+    () => SvalDownloadsPanel.open(window),
     (panel, root) => {
       const face = onScreen(faceOf(root));
       // The content reaches 32px past its button, and its shadow
@@ -558,9 +547,9 @@ add_task(async function a_popover_at_the_window_edge_stays_in_the_window() {
         "and still reaches the end of its button"
       );
     },
-    () => DownloadsPanel.hidePanel()
+    () => SvalDownloadsPanel.close(window)
   );
-  const panel = document.getElementById("downloadsPanel");
+  const panel = document.getElementById(DOWNLOADS_PANEL_ID);
   Assert.equal(panel.style.marginLeft, "", "the popover lets go of its move");
   Assert.equal(panel.style.marginRight, "");
 });
@@ -640,14 +629,14 @@ add_task(async function a_popover_at_the_screen_edge_stays_in_the_window() {
 
 add_task(async function the_downloads_panel_grows_from_its_button() {
   await whileOpen(
-    "downloadsPanel",
-    () => DownloadsPanel.showPanel(),
+    DOWNLOADS_PANEL_ID,
+    () => SvalDownloadsPanel.open(window),
     (panel, root) => {
-      Assert.equal(root.id, "downloads-button");
+      Assert.equal(root.id, "sval-downloads-button");
       Assert.ok(root.hasAttribute("open"), "open");
       checkGrows(panel, root);
     },
-    () => DownloadsPanel.hidePanel()
+    () => SvalDownloadsPanel.close(window)
   );
 });
 
@@ -1049,9 +1038,9 @@ function stemPopovers() {
       close: panel => PanelMultiView.hidePopup(panel),
     },
     {
-      id: "downloadsPanel",
-      open: () => DownloadsPanel.showPanel(),
-      close: () => DownloadsPanel.hidePanel(),
+      id: DOWNLOADS_PANEL_ID,
+      open: () => SvalDownloadsPanel.open(window),
+      close: () => SvalDownloadsPanel.close(window),
     },
     { id: "sval-site-menu", open: () => siteMenuButton.click() },
     {
@@ -1391,10 +1380,10 @@ add_task(async function each_toolbar_popover_stays_inside_a_small_window() {
       open: () => document.getElementById("sval-site-menu-button").click(),
     },
     {
-      id: "downloadsPanel",
-      button: "downloads-button",
-      open: () => DownloadsPanel.showPanel(),
-      close: () => DownloadsPanel.hidePanel(),
+      id: DOWNLOADS_PANEL_ID,
+      button: "sval-downloads-button",
+      open: () => SvalDownloadsPanel.open(window),
+      close: () => SvalDownloadsPanel.close(window),
     },
   ];
   for (const { id, button, open, close } of popovers) {

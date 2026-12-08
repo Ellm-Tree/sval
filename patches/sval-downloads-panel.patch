@@ -1,0 +1,1019 @@
+Sval: the Downloads panel and its button are Sval's own
+
+Sval draws the Downloads panel (`SvalDownloadsPanel`) and the header's
+Downloads button (`SvalDownloadsButton`) itself, so the window holds
+none of Firefox's: no markup, no script, no sheets. What opened Firefox's
+panel or told its button opens Sval's, the lint configs stop naming
+their files, and the downloads tests that stay lose the helpers that
+drove Firefox's.
+
+diff --git a/browser/base/content/browser-commands.js b/browser/base/content/browser-commands.js
+index 3676ad9629..7657c3c225 100644
+--- a/browser/base/content/browser-commands.js
++++ b/browser/base/content/browser-commands.js
+@@ -582,7 +582,7 @@ var BrowserCommands = {
+ 
+   downloadsUI() {
+     // Sval: the Downloads panel is the one list of downloads.
+-    DownloadsPanel.showPanel(true);
++    SvalDownloadsPanel.open(window, { manual: true, key: true });
+   },
+ 
+   forceEncodingDetection() {
+diff --git a/browser/base/content/browser-init.js b/browser/base/content/browser-init.js
+index f96ed22b5d..67368a5ac5 100644
+--- a/browser/base/content/browser-init.js
++++ b/browser/base/content/browser-init.js
+@@ -578,11 +578,6 @@ var gBrowserInit = {
+ 
+     ReducedProtectionNotification.observePref();
+ 
+-    // The object handling the downloads indicator is initialized here in the
+-    // delayed startup function, but the actual indicator element is not loaded
+-    // unless there are downloads to be displayed.
+-    DownloadsButton.initializeIndicator();
+-
+     if (AppConstants.platform != "macosx") {
+       updateEditUIVisibility();
+       let placesContext = document.getElementById("placesContext");
+diff --git a/browser/base/content/browser.js b/browser/base/content/browser.js
+index be7b408722..ff81944031 100644
+--- a/browser/base/content/browser.js
++++ b/browser/base/content/browser.js
+@@ -34,6 +34,9 @@ ChromeUtils.defineESModuleGetters(this, {
+   DownloadUtils: "resource://gre/modules/DownloadUtils.sys.mjs",
+   DownloadsCommon:
+     "moz-src:///browser/components/downloads/DownloadsCommon.sys.mjs",
++  // Sval: the Downloads panel is Sval's own.
++  SvalDownloadsPanel:
++    "moz-src:///browser/components/sval/SvalDownloadsPanel.sys.mjs",
+   E10SUtils: "resource://gre/modules/E10SUtils.sys.mjs",
+   ExtensionsUI: "resource:///modules/ExtensionsUI.sys.mjs",
+   HomePage: "resource:///modules/HomePage.sys.mjs",
+@@ -199,23 +202,6 @@ XPCOMUtils.defineLazyScriptGetter(
+   "gBrowserThumbnails",
+   "chrome://browser/content/browser-thumbnails.js"
+ );
+-XPCOMUtils.defineLazyScriptGetter(
+-  this,
+-  [
+-    "DownloadsPanel",
+-    "DownloadsOverlayLoader",
+-    "DownloadsView",
+-    "DownloadsViewUI",
+-    "DownloadsViewController",
+-    "DownloadsBlockedSubview",
+-  ],
+-  "chrome://browser/content/downloads/downloads.js"
+-);
+-XPCOMUtils.defineLazyScriptGetter(
+-  this,
+-  ["DownloadsButton", "DownloadsIndicatorView"],
+-  "chrome://browser/content/downloads/indicator.js"
+-);
+ XPCOMUtils.defineLazyScriptGetter(
+   this,
+   "gEditItemOverlay",
+diff --git a/browser/base/content/browser.xhtml b/browser/base/content/browser.xhtml
+index c5e3e26d4e..4f6d5ed550 100644
+--- a/browser/base/content/browser.xhtml
++++ b/browser/base/content/browser.xhtml
+@@ -28,10 +28,6 @@
+       both "content" and "skin" packages, which bug 1385444 will unify later. -->
+   <link rel="stylesheet" href="chrome://global/skin/global.css" />
+ 
+-  <link
+-    rel="stylesheet"
+-    href="chrome://browser/content/downloads/downloads.css"
+-  />
+   <link rel="stylesheet" href="chrome://browser/content/places/places.css" />
+   <link
+     rel="stylesheet"
+@@ -43,7 +39,6 @@
+     rel="stylesheet"
+     href="chrome://browser/skin/customizableui/panelUI.css"
+   />
+-  <link rel="stylesheet" href="chrome://browser/skin/downloads/downloads.css" />
+   <link rel="stylesheet" href="chrome://browser/skin/translations/panel.css" />
+   <link rel="stylesheet" href="chrome://browser/skin/places/tree-icons.css" />
+   <link rel="stylesheet" href="chrome://browser/skin/places/editBookmark.css" />
+diff --git a/browser/base/content/main-popupset.inc.xhtml b/browser/base/content/main-popupset.inc.xhtml
+index 3267ee3284..739e83b07d 100644
+--- a/browser/base/content/main-popupset.inc.xhtml
++++ b/browser/base/content/main-popupset.inc.xhtml
+@@ -396,7 +396,6 @@
+ #include popup-notifications.inc.xhtml
+ 
+ #include ../../components/customizableui/content/panelUI.inc.xhtml
+-#include ../../components/downloads/content/downloadsPanel.inc.xhtml
+ #include ../../components/translations/content/selectTranslationsPanel.inc.xhtml
+ #include ../../components/translations/content/fullPageTranslationsPanel.inc.xhtml
+ #include ../../components/tabbrowser/content/browser-allTabsMenu.inc.xhtml
+diff --git a/browser/base/content/navigator-toolbox.inc.xhtml b/browser/base/content/navigator-toolbox.inc.xhtml
+index 15eaf84eec..1f2561e87b 100644
+--- a/browser/base/content/navigator-toolbox.inc.xhtml
++++ b/browser/base/content/navigator-toolbox.inc.xhtml
+@@ -239,28 +239,6 @@
+       </html:moz-urlbar>
+     </toolbaritem>
+ 
+-    <toolbarbutton id="downloads-button"
+-                   class="sval-control"
+-                   delegatesanchor="true"
+-                   badged="true"
+-                   key="key_openDownloads"
+-                   data-l10n-id="navbar-downloads"
+-                   hidden="true"
+-                   tooltip="dynamic-shortcut-tooltip">
+-      <box id="downloads-indicator-anchor"
+-             consumeanchor="downloads-button">
+-        <image id="downloads-indicator-icon"/>
+-      </box>
+-      <box class="toolbarbutton-animatable-box" id="downloads-indicator-progress-outer">
+-        <box id="downloads-indicator-progress-inner"/>
+-      </box>
+-      <box class="toolbarbutton-animatable-box" id="downloads-indicator-start-box">
+-        <image class="toolbarbutton-animatable-image" id="downloads-indicator-start-image"/>
+-      </box>
+-      <box class="toolbarbutton-animatable-box" id="downloads-indicator-finish-box">
+-        <image class="toolbarbutton-animatable-image" id="downloads-indicator-finish-image"/>
+-      </box>
+-    </toolbarbutton>
+   </hbox>
+ 
+   <!-- Sval: the pinned extension buttons and the extensions button, which
+diff --git a/browser/base/content/navigator-toolbox.js b/browser/base/content/navigator-toolbox.js
+index a3874fd1d4..5442316d07 100644
+--- a/browser/base/content/navigator-toolbox.js
++++ b/browser/base/content/navigator-toolbox.js
+@@ -92,7 +92,6 @@ document.addEventListener(
+       let element = event.target.closest(`
+         #alltabs-button,
+         #pageActionButton,
+-        #downloads-button,
+         #fxa-toolbar-menu-button,
+         #unified-extensions-button,
+         #library-button
+@@ -110,10 +109,6 @@ document.addEventListener(
+           BrowserPageActions.mainButtonClicked(event);
+           break;
+ 
+-        case "downloads-button":
+-          DownloadsIndicatorView.onCommand(event);
+-          break;
+-
+         case "fxa-toolbar-menu-button":
+           gSync.toggleAccountPanel(element, event);
+           break;
+@@ -262,7 +257,6 @@ document.addEventListener(
+         #translations-button,
+         #alltabs-button,
+         #pageActionButton,
+-        #downloads-button,
+         #fxa-toolbar-menu-button,
+         #unified-extensions-button,
+         #library-button,
+@@ -318,10 +312,6 @@ document.addEventListener(
+           BrowserPageActions.mainButtonClicked(event);
+           break;
+ 
+-        case "downloads-button":
+-          DownloadsIndicatorView.onCommand(event);
+-          break;
+-
+         case "fxa-toolbar-menu-button":
+           gSync.toggleAccountPanel(element, event);
+           break;
+diff --git a/browser/components/BrowserComponents.manifest b/browser/components/BrowserComponents.manifest
+index 1c83b08c1d..580ce2850e 100644
+--- a/browser/components/BrowserComponents.manifest
++++ b/browser/components/BrowserComponents.manifest
+@@ -34,7 +34,6 @@ category browser-window-domcontentloaded chrome://browser/content/browser-addons
+ category browser-window-load-before-sessionstore-init chrome://browser/content/browser-captivePortal.js CaptivePortalWatcher.init
+ category browser-window-load-before-sessionstore-init resource:///modules/ZoomUI.sys.mjs ZoomUI.init
+ category browser-window-load-before-sessionstore-init chrome://browser/content/sidebar/browser-sidebar.js SidebarController.init
+-category browser-window-load-before-sessionstore-init chrome://browser/content/downloads/indicator.js DownloadsButton.init
+ 
+ # The category manager uses the entry name (the URL below) as a unique key
+ # per category, so consumers sharing the same module need a `#<id>` suffix
+@@ -62,7 +61,6 @@ category browser-window-unload-begin chrome://browser/content/browser-customtitl
+ category browser-window-unload-begin moz-src:///browser/themes/ToolbarIconColor.sys.mjs ToolbarIconColor.uninit
+ category browser-window-unload-begin chrome://browser/content/browser.js gUIDensity.uninit
+ 
+-category browser-window-unload chrome://browser/content/downloads/indicator.js DownloadsButton.uninit
+ category browser-window-unload chrome://browser/content/sidebar/browser-sidebar.js SidebarController.uninit
+ category browser-window-unload chrome://browser/content/browser-captivePortal.js CaptivePortalWatcher.uninit
+ category browser-window-unload moz-src:///browser/components/customkeys/CustomKeys.sys.mjs CustomKeys.uninitWindow
+diff --git a/browser/components/customizableui/content/panelUI.inc.xhtml b/browser/components/customizableui/content/panelUI.inc.xhtml
+index 88e08e7a09..4d653b227c 100644
+--- a/browser/components/customizableui/content/panelUI.inc.xhtml
++++ b/browser/components/customizableui/content/panelUI.inc.xhtml
+@@ -223,13 +223,6 @@
+               class="customize-context-addToPanel"
+               data-l10n-id="customize-menu-add-to-overflowmenu"/>
+   </menupopup>
+-
+-  <panel id="downloads-button-autohide-panel"
+-         role="group"
+-         type="arrow">
+-    <checkbox id="downloads-button-autohide-checkbox"
+-              data-l10n-id="customize-mode-downloads-button-autohide" checked="true"/>
+-  </panel>
+ </html:template>
+ 
+ <panel id="appMenu-popup"
+diff --git a/browser/components/customizableui/content/panelUI.js b/browser/components/customizableui/content/panelUI.js
+index 1922eaee8c..5abba86a14 100644
+--- a/browser/components/customizableui/content/panelUI.js
++++ b/browser/components/customizableui/content/panelUI.js
+@@ -778,7 +778,7 @@ const PanelUI = {
+ 
+   _onLibraryCommand(aEvent) {
+     let button = aEvent.target;
+-    let { BookmarkingUI, DownloadsPanel } = button.documentGlobal;
++    let { BookmarkingUI, SvalDownloadsPanel } = button.documentGlobal;
+     switch (button.id) {
+       case "appMenu-library-bookmarks-button":
+         BookmarkingUI.showSubView(button);
+@@ -787,7 +787,7 @@ const PanelUI = {
+         this.showSubView("PanelUI-history", button);
+         break;
+       case "appMenu-library-downloads-button":
+-        DownloadsPanel.showDownloadsHistory();
++        SvalDownloadsPanel.open(button.documentGlobal, { manual: true });
+         break;
+     }
+   },
+diff --git a/browser/components/downloads/DownloadSpamProtection.sys.mjs b/browser/components/downloads/DownloadSpamProtection.sys.mjs
+index d12cd2f132..22198682b5 100644
+--- a/browser/components/downloads/DownloadSpamProtection.sys.mjs
++++ b/browser/components/downloads/DownloadSpamProtection.sys.mjs
+@@ -19,6 +19,8 @@ ChromeUtils.defineESModuleGetters(lazy, {
+   Downloads: "resource://gre/modules/Downloads.sys.mjs",
+   DownloadsCommon:
+     "moz-src:///browser/components/downloads/DownloadsCommon.sys.mjs",
++  SvalDownloadsPanel:
++    "moz-src:///browser/components/sval/SvalDownloadsPanel.sys.mjs",
+ });
+ 
+ /**
+@@ -132,7 +134,8 @@ class WindowSpamProtection {
+       this._window === lazy.BrowserWindowTracker.getTopWindow()
+     ) {
+       // If there are no active downloads, open the downloads panel.
+-      this._window.DownloadsPanel.showPanel();
++      // Sval: the Downloads panel is Sval's own.
++      lazy.SvalDownloadsPanel.open(this._window);
+     } else {
+       // Otherwise, flash a taskbar/dock icon notification if available.
+       this._window.getAttention();
+diff --git a/browser/components/downloads/DownloadsCommon.sys.mjs b/browser/components/downloads/DownloadsCommon.sys.mjs
+index 1aed086f19..d9e3efd053 100644
+--- a/browser/components/downloads/DownloadsCommon.sys.mjs
++++ b/browser/components/downloads/DownloadsCommon.sys.mjs
+@@ -29,6 +29,10 @@ import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
+ const lazy = {};
+ 
+ ChromeUtils.defineESModuleGetters(lazy, {
++  SvalDownloadsButton:
++    "moz-src:///browser/components/sval/SvalDownloadsButton.sys.mjs",
++  SvalDownloadsPanel:
++    "moz-src:///browser/components/sval/SvalDownloadsPanel.sys.mjs",
+   SvalDownloadWorkspaces:
+     "moz-src:///browser/components/sval/SvalDownloadWorkspaces.sys.mjs",
+   SvalLinkDownloads:
+@@ -1023,11 +1027,11 @@ DownloadsDataCtor.prototype = {
+         browserWin != Services.focus.activeWindow)
+     ) {
+       DownloadsCommon.log("Showing new download notification.");
+-      browserWin.DownloadsIndicatorView.showEventNotification(aType);
++      lazy.SvalDownloadsButton.notify(browserWin, aType);
+       return;
+     }
+     this.panelHasShownBefore = true;
+-    browserWin.DownloadsPanel.showPanel();
++    lazy.SvalDownloadsPanel.open(browserWin);
+   },
+ };
+ 
+diff --git a/browser/components/downloads/jar.mn b/browser/components/downloads/jar.mn
+index 7c4d19ce6d..c3d7f0cbcf 100644
+--- a/browser/components/downloads/jar.mn
++++ b/browser/components/downloads/jar.mn
+@@ -3,6 +3,3 @@
+ # file, You can obtain one at http://mozilla.org/MPL/2.0/.
+ 
+ browser.jar:
+-        content/browser/downloads/downloads.css          (content/downloads.css)
+-        content/browser/downloads/downloads.js           (content/downloads.js)
+-        content/browser/downloads/indicator.js           (content/indicator.js)
+diff --git a/browser/components/downloads/moz.build b/browser/components/downloads/moz.build
+index 81cf01e3f7..9cd1cd277f 100644
+--- a/browser/components/downloads/moz.build
++++ b/browser/components/downloads/moz.build
+@@ -11,10 +11,8 @@ JAR_MANIFESTS += ["jar.mn"]
+ 
+ MOZ_SRC_FILES += [
+     "DownloadsCommon.sys.mjs",
+-    "DownloadSpamProtection.sys.mjs",
+     "DownloadsTaskbar.sys.mjs",
+     "DownloadsViewableInternally.sys.mjs",
+-    "DownloadsViewUI.sys.mjs",
+ ]
+ 
+ toolkit = CONFIG["MOZ_WIDGET_TOOLKIT"]
+diff --git a/browser/components/downloads/test/browser/browser.toml b/browser/components/downloads/test/browser/browser.toml
+index a7d6df7148..1b0a02e593 100644
+--- a/browser/components/downloads/test/browser/browser.toml
++++ b/browser/components/downloads/test/browser/browser.toml
+@@ -1,20 +1,8 @@
+ [DEFAULT]
+ support-files = ["head.js"]
+ 
+-["browser_blocked_and_deleted_status.js"]
+-
+-["browser_basic_functionality.js"]
+-
+ ["browser_confirm_unblock_download.js"]
+ 
+-["browser_download_failed_msg.js"]
+-
+-["browser_download_is_clickable.js"]
+-
+-["browser_download_opens_on_click.js"]
+-
+-["browser_download_opens_policy.js"]
+-
+ ["browser_download_overwrite.js"]
+ support-files = [
+   "foo.txt",
+@@ -22,13 +10,6 @@ support-files = [
+   "!/toolkit/content/tests/browser/common/mockTransfer.js",
+ ]
+ 
+-["browser_download_spam_protection.js"]
+-skip-if = [
+-  "os == 'win' && os_version == '11.26100' && arch == 'x86_64' && asan", # Bug 1775779
+-  "os == 'win' && os_version == '11.26200' && arch == 'x86_64' && asan", # Bug 1775779
+-]
+-support-files = ["test_spammy_page.html"]
+-
+ ["browser_download_starts_in_tmp.js"]
+ 
+ ["browser_download_succeeds_with_inaccessible_tmp.js"]
+@@ -36,53 +17,14 @@ run-if = [
+   "os != 'win'", # Due to chmod the test only makes sense on Unix-like.
+ ]
+ 
+-["browser_downloads_autohide.js"]
+-
+-["browser_downloads_context_menu_always_open_similar_files.js"]
+-
+-["browser_downloads_context_menu_delete_file.js"]
+-
+-["browser_downloads_context_menu_selection.js"]
+-
+ ["browser_downloads_jsonview.js"]
+ support-files = ["cookies-json.sjs"]
+ skip-if = [
+   "os == 'linux' && os_version == '24.04' && arch == 'x86_64' && display == 'x11' && socketprocess_networking", # Bug 1929561
+ ]
+ 
+-["browser_downloads_keynav.js"]
+-
+-["browser_downloads_panel_block.js"]
+-
+-["browser_downloads_panel_context_menu.js"]
+-
+-["browser_downloads_panel_ctrl_click.js"]
+-
+-["browser_downloads_panel_disable_items.js"]
+-support-files = [
+-  "foo.txt",
+-  "foo.txt^headers^",
+-]
+-
+-["browser_downloads_panel_dontshow.js"]
+-
+-["browser_downloads_panel_focus.js"]
+-
+-["browser_downloads_panel_height.js"]
+-
+-["browser_downloads_panel_opens.js"]
+-skip-if = [
+-  "os == 'win' && os_version == '11.26200' && asan", # Bug 2019745
+-]
+-support-files = [
+-  "foo.txt",
+-  "foo.txt^headers^",
+-]
+-
+ ["browser_downloads_taskbar.js"]
+ 
+-["browser_first_download_panel.js"]
+-
+ ["browser_iframe_gone_mid_download.js"]
+ 
+ ["browser_image_mimetype_issues.js"]
+@@ -93,10 +35,4 @@ support-files = [
+   "blank.JPG",
+ ]
+ 
+-["browser_indicatorDrop.js"]
+-
+-["browser_overflow_anchor.js"]
+-
+-["browser_pdfjs_preview.js"]
+-
+ ["browser_tempfilename.js"]
+diff --git a/browser/components/downloads/test/browser/browser_tempfilename.js b/browser/components/downloads/test/browser/browser_tempfilename.js
+index e4dae6d944..7113992840 100644
+--- a/browser/components/downloads/test/browser/browser_tempfilename.js
++++ b/browser/components/downloads/test/browser/browser_tempfilename.js
+@@ -4,6 +4,9 @@
+ "use strict";
+ 
+ add_task(async function test_tempfilename() {
++  // Sval: a download an earlier file left on the list would be the first
++  // the view below hears of.
++  await task_resetState();
+   startServer();
+   let downloadURL = httpUrl("interruptible.txt");
+   let list = await Downloads.getList(Downloads.PUBLIC);
+diff --git a/browser/components/downloads/test/browser/head.js b/browser/components/downloads/test/browser/head.js
+index 6390569c75..03547a42fd 100644
+--- a/browser/components/downloads/test/browser/head.js
++++ b/browser/components/downloads/test/browser/head.js
+@@ -8,6 +8,8 @@
+ // Globals
+ 
+ ChromeUtils.defineESModuleGetters(this, {
++  // Sval: downloads.js, which gave the window this global, is gone.
++  DownloadIntegration: "resource://gre/modules/DownloadIntegration.sys.mjs",
+   Downloads: "resource://gre/modules/Downloads.sys.mjs",
+   DownloadsCommon:
+     "moz-src:///browser/components/downloads/DownloadsCommon.sys.mjs",
+@@ -138,48 +140,12 @@ async function createDownloadedFile(pathname, contents) {
+   return file;
+ }
+ 
+-async function openContextMenu(itemElement, win = window) {
+-  let popupShownPromise = BrowserTestUtils.waitForEvent(
+-    itemElement.ownerDocument,
+-    "popupshown"
+-  );
+-  EventUtils.synthesizeMouseAtCenter(
+-    itemElement,
+-    {
+-      type: "contextmenu",
+-      button: 2,
+-    },
+-    win
+-  );
+-  let { target } = await popupShownPromise;
+-  return target;
+-}
+-
+ function promiseFocus() {
+   return new Promise(resolve => {
+     waitForFocus(resolve);
+   });
+ }
+ 
+-function promisePanelOpened() {
+-  if (DownloadsPanel.panel && DownloadsPanel.panel.state == "open") {
+-    return Promise.resolve();
+-  }
+-
+-  return new Promise(resolve => {
+-    // Hook to wait until the panel is shown.
+-    let originalOnPopupShown = DownloadsPanel._onPopupShown;
+-    DownloadsPanel._onPopupShown = function () {
+-      DownloadsPanel._onPopupShown = originalOnPopupShown;
+-      originalOnPopupShown.apply(this, arguments);
+-
+-      // Defer to the next tick of the event loop so that we don't continue
+-      // processing during the DOM event handler itself.
+-      setTimeout(resolve, 0);
+-    };
+-  });
+-}
+-
+ function promiseDownloadFinished(list) {
+   return new Promise(resolve => {
+     list.addView({
+@@ -216,8 +182,6 @@ async function task_resetState() {
+     transition: PlacesUtils.history.TRANSITIONS.DOWNLOAD,
+   });
+ 
+-  DownloadsPanel.hidePanel();
+-
+   await promiseFocus();
+ }
+ 
+@@ -266,20 +230,6 @@ async function task_addDownloads(aItems) {
+   }
+ }
+ 
+-async function task_openPanel() {
+-  await promiseFocus();
+-
+-  let promise = promisePanelOpened();
+-  DownloadsPanel.showPanel();
+-  await promise;
+-
+-  await BrowserTestUtils.waitForMutationCondition(
+-    DownloadsView.richListBox,
+-    { attributeFilter: ["disabled"] },
+-    () => !DownloadsView.richListBox.hasAttribute("disabled")
+-  );
+-}
+-
+ async function setDownloadDir() {
+   let tmpDir = PathUtils.join(
+     PathUtils.tempDir,
+@@ -422,19 +372,6 @@ function httpUrl(aFileName) {
+   );
+ }
+ 
+-function openLibrary(aLeftPaneRoot) {
+-  let library = window.openDialog(
+-    "chrome://browser/content/places/places.xhtml",
+-    "",
+-    "chrome,toolbar=yes,dialog=no,resizable",
+-    aLeftPaneRoot
+-  );
+-
+-  return new Promise(resolve => {
+-    waitForFocus(resolve, library);
+-  });
+-}
+-
+ /**
+  * Waits for a download to reach its progress, in case it has not
+  * reached the expected progress already.
+diff --git a/browser/locales/en-US/chrome/browser/sitePermissions.properties b/browser/locales/en-US/chrome/browser/sitePermissions.properties
+index 91b5c68426..5ccad948ec 100644
+--- a/browser/locales/en-US/chrome/browser/sitePermissions.properties
++++ b/browser/locales/en-US/chrome/browser/sitePermissions.properties
+@@ -41,6 +41,7 @@ permission.screen.label = Share the screen
+ # Short form for (permission to) "Choose and change audio output devices".
+ permission.speaker.label = Select speakers
+ permission.install.label = Install add-ons
++permission.automatic-download.label = Downloads
+ permission.popup-only.label = Open pop-up windows
+ permission.popup-and-framebusting.label = Pop-ups and third-party redirects
+ permission.framebusting-only.label = Third-party redirects
+diff --git a/browser/modules/SitePermissions.sys.mjs b/browser/modules/SitePermissions.sys.mjs
+index b09b1355de..193b8ea259 100644
+--- a/browser/modules/SitePermissions.sys.mjs
++++ b/browser/modules/SitePermissions.sys.mjs
+@@ -1007,6 +1007,10 @@ let gPermissions = {
+       },
+     },
+ 
++    // Sval: a site's downloads, which Gecko checks before each one
++    // (`nsExternalAppHandler::IsDownloadSpam`).
++    "automatic-download": {},
++
+     install: {
+       getDefault() {
+         return Services.prefs.getBoolPref("xpinstall.whitelist.required")
+diff --git a/browser/themes/linux/jar.mn b/browser/themes/linux/jar.mn
+index ef67df1aae..3e72aa9f94 100644
+--- a/browser/themes/linux/jar.mn
++++ b/browser/themes/linux/jar.mn
+@@ -11,6 +11,5 @@ browser.jar:
+   skin/classic/browser/monitor-border.png
+   skin/classic/browser/pageInfo.png
+   skin/classic/browser/customizableui/panelUI.css (customizableui/panelUI.css)
+-  skin/classic/browser/downloads/downloads.css        (downloads/downloads.css)
+   skin/classic/browser/places/organizer.css           (places/organizer.css)
+   skin/classic/browser/preferences/alwaysAsk.png      (preferences/alwaysAsk.png)
+diff --git a/browser/themes/osx/jar.mn b/browser/themes/osx/jar.mn
+index 72bb900722..8689de03ee 100644
+--- a/browser/themes/osx/jar.mn
++++ b/browser/themes/osx/jar.mn
+@@ -7,7 +7,6 @@ browser.jar:
+ #include ../shared/jar.inc.mn
+   skin/classic/browser/browser.css
+   skin/classic/browser/customizableui/panelUI.css    (customizableui/panelUI.css)
+-  skin/classic/browser/downloads/downloads.css              (downloads/downloads.css)
+   skin/classic/browser/monitor-base.png
+   skin/classic/browser/monitor-border.png
+   skin/classic/browser/places/organizer.css                 (places/organizer.css)
+diff --git a/browser/themes/shared/browser-shared.css b/browser/themes/shared/browser-shared.css
+index a35f21efec..e0bc406c82 100644
+--- a/browser/themes/shared/browser-shared.css
++++ b/browser/themes/shared/browser-shared.css
+@@ -6,7 +6,6 @@
+ @import url("chrome://browser/skin/browser-colors.css");
+ @import url("chrome://browser/skin/addons/extension-controlled.css");
+ @import url("chrome://browser/skin/addons/unified-extensions.css");
+-@import url("chrome://browser/skin/downloads/indicator.css");
+ @import url("chrome://browser/skin/tabbrowser/content-area.css");
+ @import url("chrome://browser/skin/tabbrowser/fullscreen-and-pointerlock.css");
+ @import url("chrome://browser/skin/tabbrowser/tab.tokens.css");
+diff --git a/browser/themes/shared/jar.inc.mn b/browser/themes/shared/jar.inc.mn
+index b8e3a8967e..426fc203d4 100644
+--- a/browser/themes/shared/jar.inc.mn
++++ b/browser/themes/shared/jar.inc.mn
+@@ -52,13 +52,7 @@
+   skin/classic/browser/customizableui/density-normal.svg       (../shared/customizableui/density-normal.svg)
+   skin/classic/browser/customizableui/density-touch.svg        (../shared/customizableui/density-touch.svg)
+   skin/classic/browser/customizableui/whimsy.png               (../shared/customizableui/whimsy.png)
+-  skin/classic/browser/downloads/download-blockedStates.css    (../shared/downloads/download-blockedStates.css)
+-  skin/classic/browser/downloads/downloads.inc.css             (../shared/downloads/downloads.inc.css)
+   skin/classic/browser/downloads/downloads.svg                 (../shared/downloads/downloads.svg)
+-  skin/classic/browser/downloads/indicator.css                 (../shared/downloads/indicator.css)
+-  skin/classic/browser/downloads/notification-finish-animation.svg       (../shared/downloads/notification-finish-animation.svg)
+-  skin/classic/browser/downloads/notification-start-animation.svg        (../shared/downloads/notification-start-animation.svg)
+-  skin/classic/browser/downloads/progressmeter.css             (../shared/downloads/progressmeter.css)
+   skin/classic/browser/drm-icon.svg                            (../shared/drm-icon.svg)
+   skin/classic/browser/notification-icons/autoplay-media.svg                (../shared/notification-icons/autoplay-media.svg)
+   skin/classic/browser/notification-icons/autoplay-media-blocked.svg        (../shared/notification-icons/autoplay-media-blocked.svg)
+diff --git a/browser/themes/shared/tabbrowser/tabs.css b/browser/themes/shared/tabbrowser/tabs.css
+index 0cc81dc251..c599d74c54 100644
+--- a/browser/themes/shared/tabbrowser/tabs.css
++++ b/browser/themes/shared/tabbrowser/tabs.css
+@@ -160,7 +160,6 @@
+   > #nav-bar-customization-target {
+     > #personal-bookmarks,
+     > #home-button,
+-    > #downloads-button,
+     > #bookmarks-menu-button {
+       pointer-events: auto;
+     }
+diff --git a/browser/themes/shared/toolbarbutton-icons.css b/browser/themes/shared/toolbarbutton-icons.css
+index 6ea12de503..fe6828a72c 100644
+--- a/browser/themes/shared/toolbarbutton-icons.css
++++ b/browser/themes/shared/toolbarbutton-icons.css
+@@ -55,10 +55,6 @@
+   list-style-image: url("chrome://browser/skin/history.svg");
+ }
+ 
+-#downloads-button {
+-  list-style-image: url("chrome://browser/skin/downloads/downloads.svg");
+-}
+-
+ #open-file-button {
+   list-style-image: url("chrome://browser/skin/open.svg");
+ }
+diff --git a/browser/themes/shared/toolbarbuttons.css b/browser/themes/shared/toolbarbuttons.css
+index 3bb118b1f2..be7c625ce4 100644
+--- a/browser/themes/shared/toolbarbuttons.css
++++ b/browser/themes/shared/toolbarbuttons.css
+@@ -72,7 +72,6 @@
+   #stop-reload-button,
+   #customizableui-special-spring1,
+   #customizableui-special-spring2,
+-  #downloads-button,
+   #unified-extensions-button,
+   .unified-extensions-item,
+   #save-page-button,
+diff --git a/browser/themes/windows/jar.mn b/browser/themes/windows/jar.mn
+index 5371acc727..a85fd43265 100644
+--- a/browser/themes/windows/jar.mn
++++ b/browser/themes/windows/jar.mn
+@@ -11,7 +11,6 @@ browser.jar:
+   skin/classic/browser/monitor-border.png
+   skin/classic/browser/pageInfo.png
+   skin/classic/browser/customizableui/panelUI.css       (customizableui/panelUI.css)
+-  skin/classic/browser/downloads/downloads.css                 (downloads/downloads.css)
+   skin/classic/browser/notification-icons/camera.png           (notification-icons/camera.png)
+   skin/classic/browser/notification-icons/microphone.png       (notification-icons/microphone.png)
+   skin/classic/browser/notification-icons/screen.png           (notification-icons/screen.png)
+diff --git a/eslint-file-globals.config.mjs b/eslint-file-globals.config.mjs
+index 226f974f73..2231d1413c 100644
+--- a/eslint-file-globals.config.mjs
++++ b/eslint-file-globals.config.mjs
+@@ -107,8 +107,6 @@ export default [
+       "browser/base/content/main-popupset.js",
+       "browser/base/content/navigator-toolbox.js",
+       "browser/base/content/nonbrowser-mac.js",
+-      "browser/components/downloads/content/downloads.js",
+-      "browser/components/downloads/content/indicator.js",
+       "browser/components/places/content/browserPlacesViews.js",
+       "browser/components/places/content/places-commands.js",
+       "browser/components/places/content/places-menupopup.js",
+diff --git a/stylelint-rollouts.config.js b/stylelint-rollouts.config.js
+index 95ca973295..dfb53bfe32 100644
+--- a/stylelint-rollouts.config.js
++++ b/stylelint-rollouts.config.js
+@@ -20,7 +20,6 @@ module.exports = [
+       "browser/base/content/aboutDialog.css",
+       "browser/base/content/pageinfo/pageInfo.css",
+       "browser/components/contextualidentity/content/usercontext.css",
+-      "browser/components/downloads/content/downloads.css",
+       "browser/components/enterprisepolicies/content/aboutPolicies.css",
+       "browser/components/firefoxview/fxview-empty-state.css",
+       "browser/components/firefoxview/fxview-tab-row.css",
+@@ -57,10 +56,6 @@ module.exports = [
+       "browser/themes/shared/blockedSite.css",
+       "browser/themes/shared/contextmenu.css",
+       "browser/themes/shared/customizableui/panelUI-shared.css",
+-      "browser/themes/shared/downloads/download-blockedStates.css",
+-      "browser/themes/shared/downloads/downloads.inc.css",
+-      "browser/themes/shared/downloads/indicator.css",
+-      "browser/themes/shared/downloads/progressmeter.css",
+       "browser/themes/shared/identity-credential-notification.css",
+       "browser/themes/shared/notification-icons.css",
+       "browser/themes/shared/pageInfo.css",
+@@ -89,7 +84,6 @@ module.exports = [
+       "browser/themes/shared/webRTC-indicator.css",
+       "browser/themes/windows/browser.css",
+       "browser/themes/windows/customizableui/panelUI.css",
+-      "browser/themes/windows/downloads/downloads.css",
+       "browser/themes/windows/places/organizer.css",
+       "browser/tools/mozscreenshots/mozscreenshots/extension/lib/mozscreenshots-style.css",
+       "devtools/client/aboutdebugging/src/base.css",
+diff --git a/toolkit/components/downloads/DownloadIntegration.sys.mjs b/toolkit/components/downloads/DownloadIntegration.sys.mjs
+index 49eae5aea0..9d8f898fe3 100644
+--- a/toolkit/components/downloads/DownloadIntegration.sys.mjs
++++ b/toolkit/components/downloads/DownloadIntegration.sys.mjs
+@@ -18,8 +18,6 @@ const lazy = {};
+ ChromeUtils.defineESModuleGetters(lazy, {
+   AsyncShutdown: "resource://gre/modules/AsyncShutdown.sys.mjs",
+   DeferredTask: "resource://gre/modules/DeferredTask.sys.mjs",
+-  DownloadSpamProtection:
+-    "moz-src:///browser/components/downloads/DownloadSpamProtection.sys.mjs",
+   DownloadStore: "resource://gre/modules/DownloadStore.sys.mjs",
+   DownloadUIHelper: "resource://gre/modules/DownloadUIHelper.sys.mjs",
+   DownloadsCommon:
+@@ -124,7 +122,6 @@ const kObserverTopics = [
+   "network:offline-about-to-go-offline",
+   "network:offline-status-changed",
+   "xpcom-will-shutdown",
+-  "blocked-automatic-download",
+ ];
+ 
+ /**
+@@ -1051,16 +1048,6 @@ export var DownloadIntegration = {
+     return Services.dirsvc.get(name, Ci.nsIFile).path;
+   },
+ 
+-  /**
+-   * Initializes the DownloadSpamProtection instance.
+-   * This is used to observe and group multiple automatic downloads.
+-   */
+-  _initializeDownloadSpamProtection() {
+-    if (!this.downloadSpamProtection) {
+-      this.downloadSpamProtection = new lazy.DownloadSpamProtection();
+-    }
+-  },
+-
+   /**
+    * Register the downloads interruption observers.
+    *
+@@ -1483,15 +1470,6 @@ var DownloadObserver = {
+           Services.obs.removeObserver(this, topic);
+         }
+         break;
+-      case "blocked-automatic-download":
+-        if (AppConstants.MOZ_BUILD_APP == "browser") {
+-          DownloadIntegration._initializeDownloadSpamProtection();
+-          DownloadIntegration.downloadSpamProtection.update(
+-            aData,
+-            aSubject.topChromeWindow
+-          );
+-        }
+-        break;
+     }
+   },
+ 
+diff --git a/toolkit/components/pdfjs/test/browser_pdfjs_download_button.js b/toolkit/components/pdfjs/test/browser_pdfjs_download_button.js
+index 0631e33e31..fba08187a7 100644
+--- a/toolkit/components/pdfjs/test/browser_pdfjs_download_button.js
++++ b/toolkit/components/pdfjs/test/browser_pdfjs_download_button.js
+@@ -88,7 +88,7 @@ add_task(async function test_downloading_pdf_nonprivate_window() {
+ 
+       // See bug 1739348 - don't show panel for downloads that opened dialogs
+       ok(
+-        !DownloadsPanel.isPanelShowing,
++        !SvalDownloadsPanel.isShowing(window),
+         "The download panel did not open, since the file picker was shown already"
+       );
+ 
+diff --git a/tools/@types/generated/lib.gecko.modules.d.ts b/tools/@types/generated/lib.gecko.modules.d.ts
+index 784cf85071..57c7af6ba6 100644
+--- a/tools/@types/generated/lib.gecko.modules.d.ts
++++ b/tools/@types/generated/lib.gecko.modules.d.ts
+@@ -290,11 +290,9 @@ export interface Modules {
+   "moz-src:///browser/components/customizableui/CustomizableUI.sys.mjs": typeof import("moz-src:///browser/components/customizableui/CustomizableUI.sys.mjs"),
+   "moz-src:///browser/components/customizableui/PanelMultiView.sys.mjs": typeof import("moz-src:///browser/components/customizableui/PanelMultiView.sys.mjs"),
+   "moz-src:///browser/components/customkeys/CustomKeys.sys.mjs": typeof import("moz-src:///browser/components/customkeys/CustomKeys.sys.mjs"),
+-  "moz-src:///browser/components/downloads/DownloadSpamProtection.sys.mjs": typeof import("moz-src:///browser/components/downloads/DownloadSpamProtection.sys.mjs"),
+   "moz-src:///browser/components/downloads/DownloadsCommon.sys.mjs": typeof import("moz-src:///browser/components/downloads/DownloadsCommon.sys.mjs"),
+   "moz-src:///browser/components/downloads/DownloadsMacFinderProgress.sys.mjs": typeof import("moz-src:///browser/components/downloads/DownloadsMacFinderProgress.sys.mjs"),
+   "moz-src:///browser/components/downloads/DownloadsTaskbar.sys.mjs": typeof import("moz-src:///browser/components/downloads/DownloadsTaskbar.sys.mjs"),
+-  "moz-src:///browser/components/downloads/DownloadsViewUI.sys.mjs": typeof import("moz-src:///browser/components/downloads/DownloadsViewUI.sys.mjs"),
+   "moz-src:///browser/components/downloads/DownloadsViewableInternally.sys.mjs": typeof import("moz-src:///browser/components/downloads/DownloadsViewableInternally.sys.mjs"),
+   "moz-src:///browser/components/genai/LinkPreview.sys.mjs": typeof import("moz-src:///browser/components/genai/LinkPreview.sys.mjs"),
+   "moz-src:///browser/components/genai/LinkPreviewModel.sys.mjs": typeof import("moz-src:///browser/components/genai/LinkPreviewModel.sys.mjs"),
+diff --git a/tools/lint/eslint.yml b/tools/lint/eslint.yml
+index 347170c957..471b64c723 100644
+--- a/tools/lint/eslint.yml
++++ b/tools/lint/eslint.yml
+@@ -15,8 +15,6 @@ eslint:
+         # Files that can influence global variables
+         - 'browser/base/content/utilityOverlay.js'
+         - 'browser/components/customizableui/content/panelUI.js'
+-        - 'browser/components/downloads/content/downloads.js'
+-        - 'browser/components/downloads/content/indicator.js'
+         - 'testing/mochitest/tests/SimpleTest/EventUtils.js'
+         - 'testing/mochitest/tests/SimpleTest/GleanTest.js'
+         - 'testing/mochitest/tests/SimpleTest/MockObjects.js'
+diff --git a/tools/lint/eslint/eslint-plugin-mozilla/lib/environments/browser-window.mjs b/tools/lint/eslint/eslint-plugin-mozilla/lib/environments/browser-window.mjs
+index 9abe980768..2e6dffab14 100644
+--- a/tools/lint/eslint/eslint-plugin-mozilla/lib/environments/browser-window.mjs
++++ b/tools/lint/eslint/eslint-plugin-mozilla/lib/environments/browser-window.mjs
+@@ -21,8 +21,6 @@ import { getScriptGlobals } from "./utils.mjs";
+ // These are scripts not loaded from browser-main.js or global-scripts.js
+ // but via other includes.
+ const EXTRA_SCRIPTS = [
+-  "browser/components/downloads/content/downloads.js",
+-  "browser/components/downloads/content/indicator.js",
+   "toolkit/content/customElements.js",
+   "toolkit/content/editMenuOverlay.js",
+ ];
+diff --git a/uriloader/exthandler/nsExternalHelperAppService.cpp b/uriloader/exthandler/nsExternalHelperAppService.cpp
+index 12def1d6cc..83fbea6e45 100644
+--- a/uriloader/exthandler/nsExternalHelperAppService.cpp
++++ b/uriloader/exthandler/nsExternalHelperAppService.cpp
+@@ -1953,6 +1953,27 @@ NS_IMETHODIMP nsExternalAppHandler::OnStartRequest(nsIRequest* request) {
+   return NS_OK;
+ }
+ 
++// Sval: uses up the click in `aTop`'s tab, as
++// WindowContext::ConsumeTransientUserGestureActivation does in the page's own
++// process, and returns whether there was one to use. A load records only
++// that a click was recent, so this keeps one click to one download.
++static bool UseClick(BrowsingContext* aTop) {
++  bool used = false;
++  aTop->PreOrderWalk([&](BrowsingContext* aContext) {
++    WindowContext* window = aContext->GetCurrentWindowContext();
++    if (!window || window->GetUserActivationState() !=
++                       UserActivation::State::FullActivated) {
++      return;
++    }
++    UserActivation::StateAndModifiers state(
++        window->GetUserActivationStateAndModifiers());
++    state.SetState(UserActivation::State::HasBeenActivated);
++    (void)window->SetUserActivationStateAndModifiers(state.GetRawData());
++    used = true;
++  });
++  return used;
++}
++
+ bool nsExternalAppHandler::IsDownloadSpam(nsIChannel* aChannel) {
+   nsCOMPtr<nsILoadInfo> loadInfo = aChannel->LoadInfo();
+   nsCOMPtr<nsIPermissionManager> permissionManager =
+@@ -1962,48 +1983,52 @@ bool nsExternalAppHandler::IsDownloadSpam(nsIChannel* aChannel) {
+   constexpr auto type = "automatic-download"_ns;
+   nsCOMPtr<nsIPermission> permission;
+ 
++  // Sval: an agent's tab has its downloads decided by the agent's own rules
++  // (nsISvalAgentFiles).
++  RefPtr<BrowsingContext> browsingContext;
++  loadInfo->GetBrowsingContext(getter_AddRefs(browsingContext));
++  if (browsingContext && browsingContext->Top()->GetSvalAgentTab()) {
++    return false;
++  }
++
+   permissionManager->GetPermissionObject(principal, type, exactHostMatch,
+                                          getter_AddRefs(permission));
+-
++  uint32_t capability = nsIPermissionManager::UNKNOWN_ACTION;
+   if (permission) {
+-    uint32_t capability;
+     permission->GetCapability(&capability);
+-    if (capability == nsIPermissionManager::DENY_ACTION) {
+-      mCanceled = true;
+-      aChannel->Cancel(NS_ERROR_ABORT);
+-      return true;
+-    }
+-    if (capability == nsIPermissionManager::ALLOW_ACTION) {
+-      return false;
+-    }
+-    // If no action is set (i.e: null), we set PROMPT_ACTION by default,
+-    // which will notify the Downloads UI to open the panel on the next request.
+-    if (capability == nsIPermissionManager::PROMPT_ACTION) {
+-      nsCOMPtr<nsIObserverService> observerService =
+-          mozilla::services::GetObserverService();
+-      RefPtr<BrowsingContext> browsingContext;
+-      loadInfo->GetBrowsingContext(getter_AddRefs(browsingContext));
+-
+-      nsAutoCString cStringURI;
+-      loadInfo->TriggeringPrincipal()->GetPrePath(cStringURI);
+-      observerService->NotifyObservers(
+-          browsingContext, "blocked-automatic-download",
+-          NS_ConvertASCIItoUTF16(cStringURI.get()).get());
+-      // FIXME: In order to escape memory leaks, currently we cancel blocked
+-      // downloads. This is temporary solution, because download data should be
+-      // kept in order to restart the blocked download.
+-      mCanceled = true;
+-      aChannel->Cancel(NS_ERROR_ABORT);
+-      // End cancel
+-      return true;
+-    }
+   }
+-  if (!loadInfo->GetHasValidUserGestureActivation()) {
++  if (capability == nsIPermissionManager::ALLOW_ACTION) {
++    return false;
++  }
++  // Sval: a site's first download goes through and leaves the site at Ask,
++  // so each later one needs a click of its own, and Block stops every
++  // download from the site, clicks included. A load with no browsing context
++  // comes from the browser's own code, whose gesture is the user's press in
++  // Sval's window, so it passes Block too.
++  if (capability == nsIPermissionManager::UNKNOWN_ACTION) {
+     permissionManager->AddFromPrincipal(
+         principal, type, nsIPermissionManager::PROMPT_ACTION,
+         nsIPermissionManager::EXPIRE_NEVER, 0 /* expire time */);
+   }
+-
++  if (loadInfo->GetHasValidUserGestureActivation() &&
++      (!browsingContext || (capability != nsIPermissionManager::DENY_ACTION &&
++                            UseClick(browsingContext->Top())))) {
++    return false;
++  }
++  // Sval: a download its site's permission stops, blocked or asked for, is
++  // reported with the channel it came on, whose address, principal and
++  // referrer start it again if the user allows it.
++  if (capability == nsIPermissionManager::DENY_ACTION ||
++      capability == nsIPermissionManager::PROMPT_ACTION) {
++    nsCOMPtr<nsIObserverService> observerService =
++        mozilla::services::GetObserverService();
++    observerService->NotifyObservers(
++        aChannel, "sval-automatic-download-stopped",
++        capability == nsIPermissionManager::DENY_ACTION ? u"block" : u"ask");
++    mCanceled = true;
++    aChannel->Cancel(NS_ERROR_ABORT);
++    return true;
++  }
+   return false;
+ }
+ 
+diff --git a/uriloader/exthandler/tests/mochitest/browser.toml b/uriloader/exthandler/tests/mochitest/browser.toml
+index 9b3e187bfb..d7124f903c 100644
+--- a/uriloader/exthandler/tests/mochitest/browser.toml
++++ b/uriloader/exthandler/tests/mochitest/browser.toml
+@@ -76,9 +76,6 @@ support-files = [
+   "file_green.webp^headers^",
+ ]
+ 
+-["browser_download_spam_permissions.js"]
+-support-files = ["test_spammy_page.html"]
+-
+ ["browser_download_urlescape.js"]
+ support-files = [
+   "file_with@@funny_name.png",
+diff --git a/uriloader/exthandler/tests/mochitest/browser_download_open_with_internal_handler.js b/uriloader/exthandler/tests/mochitest/browser_download_open_with_internal_handler.js
+index a9f190172b..b9a6f0fa70 100644
+--- a/uriloader/exthandler/tests/mochitest/browser_download_open_with_internal_handler.js
++++ b/uriloader/exthandler/tests/mochitest/browser_download_open_with_internal_handler.js
+@@ -78,6 +78,20 @@ add_setup(async function () {
+       ["browser.helperApps.showOpenOptionForViewableInternally", true],
+     ],
+   });
++  // Sval: the page downloads one file after another on its own, which Sval
++  // asks about from the second; the user has allowed it for the site.
++  const site =
++    Services.scriptSecurityManager.createContentPrincipalFromOrigin(
++      "https://example.com"
++    );
++  Services.perms.addFromPrincipal(
++    site,
++    "automatic-download",
++    Services.perms.ALLOW_ACTION
++  );
++  registerCleanupFunction(() =>
++    Services.perms.removeFromPrincipal(site, "automatic-download")
++  );
+ 
+   // Restore handlers after the whole test has run
+   const registerRestoreHandler = function (type, ext) {
+diff --git a/uriloader/exthandler/tests/mochitest/browser_shows_where_to_save_dialog.js b/uriloader/exthandler/tests/mochitest/browser_shows_where_to_save_dialog.js
+index 04753e21ed..15064cdedd 100644
+--- a/uriloader/exthandler/tests/mochitest/browser_shows_where_to_save_dialog.js
++++ b/uriloader/exthandler/tests/mochitest/browser_shows_where_to_save_dialog.js
+@@ -27,12 +27,13 @@ add_setup(async function () {
+   });
+ 
+   registerCleanupFunction(async () => {
+-    let hiddenPromise = BrowserTestUtils.waitForEvent(
+-      DownloadsPanel.panel,
+-      "popuphidden"
+-    );
+-    DownloadsPanel.hidePanel();
+-    await hiddenPromise;
++    // Sval: the Downloads panel is Sval's own, made as it first opens.
++    let panel = SvalDownloadsPanel.popupOf(window);
++    if (panel && panel.state != "closed") {
++      let hiddenPromise = BrowserTestUtils.waitForEvent(panel, "popuphidden");
++      SvalDownloadsPanel.close(window);
++      await hiddenPromise;
++    }
+     MockFilePicker.cleanup();
+   });
+ });

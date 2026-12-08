@@ -32,6 +32,8 @@ ChromeUtils.defineESModuleGetters(lazy, {
     "moz-src:///browser/components/sval/SvalWindowWorkspace.sys.mjs",
   isPeek: "moz-src:///browser/components/sval/SvalPeek.sys.mjs",
   SvalPeek: "moz-src:///browser/components/sval/SvalPeek.sys.mjs",
+  SvalDownloadsPanel:
+    "moz-src:///browser/components/sval/SvalDownloadsPanel.sys.mjs",
   SvalPrivateJars: "moz-src:///browser/components/sval/SvalPrivateJars.sys.mjs",
   SvalTabs: "moz-src:///browser/components/sval/SvalTabs.sys.mjs",
   BrowserWindowTracker: "resource:///modules/BrowserWindowTracker.sys.mjs",
@@ -426,7 +428,7 @@ export function listAll(win, all) {
   } else {
     listingAll.delete(win);
   }
-  win.DownloadsView?.svalRelist?.();
+  lazy.SvalDownloadsPanel.relist(win);
 }
 
 /**
@@ -437,7 +439,7 @@ export function listAll(win, all) {
  */
 export function workspaceShown(win) {
   listingAll.delete(win);
-  win.DownloadsView?.svalRelist?.();
+  lazy.SvalDownloadsPanel.relist(win);
   indicatorData.get(win)?.svalRefilter();
 }
 

@@ -308,9 +308,9 @@ add_task(async function the_extensions_panel() {
 add_task(async function the_downloads_panel() {
   await solidThenSeeThrough(
     window,
-    "downloadsPanel",
-    () => DownloadsPanel.showPanel(),
-    () => DownloadsPanel.hidePanel(),
+    DOWNLOADS_PANEL_ID,
+    () => SvalDownloadsPanel.open(window),
+    () => SvalDownloadsPanel.close(window),
     "the downloads panel"
   );
 });
@@ -488,9 +488,9 @@ add_task(async function each_firefox_panel_is_filled_as_a_popover_is() {
         popup => PanelMultiView.hidePopup(popup),
       ],
       [
-        "downloadsPanel",
-        () => DownloadsPanel.showPanel(),
-        () => DownloadsPanel.hidePanel(),
+        DOWNLOADS_PANEL_ID,
+        () => SvalDownloadsPanel.open(window),
+        () => SvalDownloadsPanel.close(window),
       ],
     ]) {
       await whileOpen(

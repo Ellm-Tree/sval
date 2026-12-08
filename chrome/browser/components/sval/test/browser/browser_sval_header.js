@@ -114,7 +114,7 @@ add_task(async function the_toolbars_controls_open_no_firefox_menu() {
   atTaskEnd(() => document.removeEventListener("popupshowing", onShowing));
   for (const id of [
     "home-button",
-    "downloads-button",
+    "sval-downloads-button",
     "unified-extensions-button",
     "sval-panel-button",
   ]) {

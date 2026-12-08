@@ -70,7 +70,7 @@ add_task(async function a_download_is_listed_in_its_own_workspace() {
     "Research"
   );
   Assert.ok(
-    there.getAttribute("aria-description").includes("Research"),
+    (await descriptionOf("there.txt")).includes("Research"),
     "its description names the workspace"
   );
 
@@ -127,10 +127,8 @@ add_task(async function with_no_downloads_anywhere_the_panel_says_so() {
   );
   Assert.ok(empty().querySelector(".sval-downloads-empty-show").hidden);
   Assert.ok(
-    BrowserTestUtils.isHidden(
-      document.querySelector("#downloadsFooterButtons > toolbarseparator")
-    ),
-    "and no footer divider with no Clear list under it"
+    BrowserTestUtils.isHidden(document.getElementById("sval-downloads-footer")),
+    "and no footer with no Clear list in it"
   );
 });
 
@@ -149,10 +147,7 @@ add_task(async function a_deleted_workspaces_download_says_so() {
     label.querySelector(".sval-downloads-from-name").textContent,
     "the label names where it came from"
   );
-  Assert.ok(
-    rowOf("orphan.txt").getAttribute("aria-description"),
-    "and the row describes it"
-  );
+  Assert.ok(await descriptionOf("orphan.txt"), "and the row describes it");
 });
 
 /**
@@ -162,8 +157,7 @@ add_task(async function a_deleted_workspaces_download_says_so() {
  */
 add_task(async function a_download_is_announced_only_where_its_workspace_is() {
   await downloadsGoToATempFolder();
-  const panel = document.getElementById("downloadsPanel");
-  const button = document.getElementById("downloads-button");
+  const button = document.getElementById("sval-downloads-button");
   const { win } = await secondWindow("Research");
   // This window is the one in front, which Firefox alone would tell.
   await within(SimpleTest.promiseFocus(window), 10_000, "this window's focus");
@@ -181,10 +175,14 @@ add_task(async function a_download_is_announced_only_where_its_workspace_is() {
   watch.observe(button, { attributeFilter: ["attention", "notification"] });
   await pageDownloads(win, "elsewhere.txt");
   watch.disconnect();
-  Assert.equal(panel.state, "closed", "this window's panel stays closed");
+  Assert.equal(
+    downloadsPanelState(),
+    "closed",
+    "this window's panel stays closed"
+  );
   Assert.deepEqual(changed, [], "and nothing is announced on its button");
 
-  const shown = BrowserTestUtils.waitForPopupEvent(panel, "shown");
+  const shown = downloadsPanelEvent();
   await pageDownloads(window, "here.txt");
   await within(shown, 10_000, "this workspace's download opening the panel");
   await openDownloads();
@@ -198,8 +196,7 @@ add_task(async function a_download_is_announced_only_where_its_workspace_is() {
  */
 add_task(async function an_agents_download_stays_out_of_the_users_window() {
   await downloadsGoToATempFolder();
-  const panel = document.getElementById("downloadsPanel");
-  const button = document.getElementById("downloads-button");
+  const button = document.getElementById("sval-downloads-button");
   const setup = await agentSetup({ sites: { "example.com": "full" } });
   await setup.store.setFilePermission(
     setup.agent.agentId,
@@ -225,7 +222,11 @@ add_task(async function an_agents_download_stays_out_of_the_users_window() {
       ),
     "the agent's download finishes"
   );
-  Assert.equal(panel.state, "closed", "the user's panel stays closed");
+  Assert.equal(
+    downloadsPanelState(),
+    "closed",
+    "the user's panel stays closed"
+  );
   Assert.ok(!button.hasAttribute("attention"), "and the button is quiet");
 
   await SvalPanel.refresh();
@@ -240,7 +241,7 @@ add_task(async function an_agents_download_stays_out_of_the_users_window() {
     "Test Agent"
   );
   Assert.ok(
-    rowOf("agent.txt").getAttribute("aria-description").includes("Test Agent"),
+    (await descriptionOf("agent.txt")).includes("Test Agent"),
     "the row's description names the agent"
   );
 });
@@ -365,22 +366,20 @@ add_task(async function clear_list_clears_only_the_listed_downloads() {
   Assert.ok(BrowserTestUtils.isVisible(clearButton()), "Clear list shows");
   Assert.ok(
     BrowserTestUtils.isVisible(
-      document.querySelector("#downloadsFooterButtons > toolbarseparator")
+      document.getElementById("sval-downloads-footer")
     ),
-    "under the footer's divider"
+    "in the footer"
   );
 
-  clearButton().doCommand();
+  await clickOn(clearButton(), "Clear list");
   await TestUtils.waitForCondition(
     () => !empty().hidden,
     "this workspace's list is empty"
   );
   Assert.ok(BrowserTestUtils.isHidden(clearButton()), "Clear list hides");
   Assert.ok(
-    BrowserTestUtils.isHidden(
-      document.querySelector("#downloadsFooterButtons > toolbarseparator")
-    ),
-    "with its divider"
+    BrowserTestUtils.isHidden(document.getElementById("sval-downloads-footer")),
+    "with its footer"
   );
   Assert.ok(empty().hasAttribute("elsewhere"), "the other's is kept");
 
@@ -390,7 +389,7 @@ add_task(async function clear_list_clears_only_the_listed_downloads() {
     "All Workspaces lists the other workspace's"
   );
   Assert.deepEqual(listedNames(), ["there.txt"]);
-  clearButton().doCommand();
+  await clickOn(clearButton(), "Clear list");
   await TestUtils.waitForCondition(
     () => listedNames().length === 0,
     "All Workspaces clears every workspace's"

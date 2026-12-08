@@ -120,16 +120,12 @@ add_task(async function each_private_window_lists_its_own_downloads() {
       [a, 1],
       [b, 0],
     ]) {
-      const panel = win.document.getElementById("downloadsPanel");
-      const shown = BrowserTestUtils.waitForPopupEvent(panel, "shown");
-      win.DownloadsPanel.showPanel();
+      const shown = downloadsPanelEvent(win);
+      win.SvalDownloadsPanel.open(win);
       await within(shown, 10_000, "the downloads panel opening");
-      await TestUtils.waitForCondition(
-        () => !win.DownloadsView.loading,
-        "the panel listing"
-      );
+      // The panel opens once its list has told it of every download.
       Assert.equal(
-        win.DownloadsView.richListBox.itemChildren.length,
+        win.document.getElementById("sval-downloads-list").children.length,
         count,
         count ? "the window lists its download" : "another lists none of it"
       );
@@ -137,9 +133,7 @@ add_task(async function each_private_window_lists_its_own_downloads() {
         !win.document.getElementById("sval-downloads-views"),
         "with no view of other windows' downloads"
       );
-      const hidden = BrowserTestUtils.waitForPopupEvent(panel, "hidden");
-      win.DownloadsPanel.hidePanel();
-      await within(hidden, 10_000, "the downloads panel closing");
+      await closeDownloadsPanel(win);
     }
   } finally {
     if (download) {

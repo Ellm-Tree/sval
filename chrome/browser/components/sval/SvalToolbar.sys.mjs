@@ -85,6 +85,7 @@ import {
   NOTICES_BUTTON_ID,
   SvalNoticesButton,
 } from "moz-src:///browser/components/sval/SvalNoticesButton.sys.mjs";
+import { DOWNLOADS_BUTTON_ID } from "moz-src:///browser/components/sval/SvalDownloadsButton.sys.mjs";
 import {
   BUTTON_ID as BATTERY_SAVER_BUTTON_ID,
   SvalBatterySaver,
@@ -106,6 +107,8 @@ import {
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
   FLOATING: "moz-src:///browser/components/sval/SvalLauncher.sys.mjs",
+  SvalDownloadsPanel:
+    "moz-src:///browser/components/sval/SvalDownloadsPanel.sys.mjs",
   SvalMarkupUI: "moz-src:///browser/components/sval/SvalMarkupUI.sys.mjs",
   PanelMultiView:
     "moz-src:///browser/components/customizableui/PanelMultiView.sys.mjs",
@@ -235,7 +238,7 @@ export const SET_CONTROLS = Object.freeze({
   [SETS.PAGE]: [TRANSLATE_BUTTON_ID, READER_BUTTON_ID, FAVORITE_BUTTON_ID],
   [SETS.BATTERY]: [BATTERY_SAVER_BUTTON_ID],
   [SETS.TOOLS]: [SPLIT_BUTTON_ID],
-  records: [NOTICES_BUTTON_ID, "downloads-button", HISTORY_BUTTON_ID],
+  records: [NOTICES_BUTTON_ID, DOWNLOADS_BUTTON_ID, HISTORY_BUTTON_ID],
 });
 
 /**
@@ -250,7 +253,7 @@ export const ROW_LEAVE = Object.freeze([
   BATTERY_SAVER_BUTTON_ID,
   SPLIT_BUTTON_ID,
   HISTORY_BUTTON_ID,
-  "downloads-button",
+  DOWNLOADS_BUTTON_ID,
   READER_BUTTON_ID,
   FAVORITE_BUTTON_ID,
   CLEAN_ADDRESS_BUTTON_ID,
@@ -308,7 +311,7 @@ export const SET_LEAVE = Object.freeze({
   },
   [SETS.BATTERY]: { leave: [BATTERY_SAVER_BUTTON_ID] },
   [SETS.TOOLS]: { leave: [SPLIT_BUTTON_ID] },
-  records: { leave: [HISTORY_BUTTON_ID, "downloads-button"] },
+  records: { leave: [HISTORY_BUTTON_ID, DOWNLOADS_BUTTON_ID] },
 });
 
 /**
@@ -630,6 +633,27 @@ function buildHistory(doc) {
 }
 
 /**
+ * The Downloads button (`SvalDownloadsButton` draws what it shows), which
+ * opens the Downloads panel.
+ *
+ * @param {Document} doc
+ * @returns {Element}
+ */
+function buildDownloads(doc) {
+  const node = button(doc, {
+    id: DOWNLOADS_BUTTON_ID,
+    label: "Downloads",
+    command: event =>
+      lazy.SvalDownloadsPanel.open(doc.defaultView, {
+        manual: true,
+        key: fromKeyboard(event),
+      }),
+  });
+  keepKeyDescribed(node, "key_openDownloads", "Downloads");
+  return node;
+}
+
+/**
  * The private badge, drawn only in a private window. Firefox's own
  * indicator sits outside the toolbar, where it cannot take this place.
  *
@@ -766,6 +790,7 @@ const BUILDERS = {
         }),
     }),
   [HISTORY_BUTTON_ID]: buildHistory,
+  [DOWNLOADS_BUTTON_ID]: buildDownloads,
   // Shown while `SvalNoticesButton.update` finds a notice for its window.
   [NOTICES_BUTTON_ID]: doc =>
     button(doc, {
@@ -1692,8 +1717,8 @@ class Toolbar {
     const hides = id => peek && id === MARKUP_BUTTON_ID;
     this.measureShown();
     // What has left is the start of the order. A control that shows after
-    // controls behind it left, as Firefox's downloads button does at the
-    // window's delayed startup, joins them.
+    // controls behind it left, as a Peek's Downloads button does once it
+    // has a download, joins them.
     const last = Math.max(
       0,
       ...[...this.left.keys()].map(id => order.indexOf(id))

@@ -133,7 +133,7 @@ add_task(async function a_pdf_saved_on_an_allowed_site_is_saved_unasked() {
     "the save is the agent's workspace's download"
   );
   Assert.equal(
-    document.getElementById("downloadsPanel").state,
+    downloadsPanelState(),
     "closed",
     "and opens no Downloads panel in the user's window"
   );

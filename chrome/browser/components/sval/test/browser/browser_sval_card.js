@@ -210,14 +210,11 @@ add_task(async function save_image_puts_a_png_in_downloads() {
   );
   // The download opens the Downloads panel (`browser.download.alwaysOpenPanel`),
   // which would otherwise stay open and take a later file's Escape.
-  const panel = document.getElementById("downloadsPanel");
   await TestUtils.waitForCondition(
-    () => panel?.state === "open",
+    () => downloadsPanelState() === "open",
     "the saved image shows in the Downloads panel"
   );
-  const hidden = BrowserTestUtils.waitForPopupEvent(panel, "hidden");
-  DownloadsPanel.hidePanel();
-  await within(hidden, 10_000, "the Downloads panel closing");
+  await closeDownloadsPanel();
 });
 
 /**

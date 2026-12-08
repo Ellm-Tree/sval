@@ -806,15 +806,10 @@ add_task(async function a_download_in_an_agents_tab_is_the_agents() {
   // (`browser.download.alwaysOpenPanel`), which would otherwise take the next
   // file's Escape.
   await TestUtils.waitForCondition(
-    () => document.getElementById("downloadsPanel")?.state === "open",
+    () => downloadsPanelState() === "open",
     "the user's download shows in their Downloads panel"
   );
-  const hidden = BrowserTestUtils.waitForPopupEvent(
-    document.getElementById("downloadsPanel"),
-    "hidden"
-  );
-  DownloadsPanel.hidePanel();
-  await within(hidden, 10_000, "the Downloads panel closing");
+  await closeDownloadsPanel();
   Assert.deepEqual(
     (await call("list_downloads", {})).downloads.map(d => d.file_name),
     ["agents.txt"],

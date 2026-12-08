@@ -148,12 +148,6 @@ async function pinnedExtension(name) {
   });
 }
 
-add_setup(async function () {
-  await SpecialPowers.pushPrefEnv({
-    set: [["browser.download.autohideButton", false]],
-  });
-});
-
 add_task(async function the_row_above_the_page_spaces_its_items() {
   await pinnedExtension("one");
   await pinnedExtension("two");
@@ -161,7 +155,7 @@ add_task(async function the_row_above_the_page_spaces_its_items() {
   atTaskEnd(() => BrowserTestUtils.removeTab(tab));
   await toolbarFitted(window);
   Assert.ok(
-    document.getElementById("downloads-button").checkVisibility(),
+    document.getElementById("sval-downloads-button").checkVisibility(),
     "the downloads button shows"
   );
   const row = document.getElementById("sval-toolbar");

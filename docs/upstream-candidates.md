@@ -2310,25 +2310,6 @@ Each entry gives:
 - **Upstream**: the patch reads `iconUrl` and wraps it in `url()`, as
   `_setExtensionAttributes` does for the menu's items.
 
-### The download spam test's cleanup throws when the test fails early
-
-- **Patch**: `patches/download-spam-test-cleanup.patch`
-- **Mozilla bug**: none filed.
-- **Defect**: in `browser_download_spam_protection.js`,
-  `check_download_spam_ui` registers a cleanup that names `newTab` and
-  `browserWin2` before the task declares them with `let`. A failure before
-  the second window opens makes the cleanup throw a `ReferenceError` on its
-  first line, so it leaves the first window's spam entry and open panel,
-  the finished download and the test tab behind.
-- **Evidence**: one failure of the task's first panel check on Linux took
-  down the eight downloads tests after it in the same run:
-  `browser_download_starts_in_tmp.js` saved into the spam test's folder,
-  `browser_downloads_panel_block.js` got spam verdicts, and the panel and
-  context menu tests timed out. With the patch, a forced failure of that
-  check fails the spam test alone, and the tests after it pass.
-- **Upstream**: the patch declares both before the cleanup and skips what
-  the task never made. Mozilla's tip has the same cleanup.
-
 ### A download from a popup can open behind the page that opened the popup
 
 - **Patch**: `patches/download-open-from-closing-popup.patch`

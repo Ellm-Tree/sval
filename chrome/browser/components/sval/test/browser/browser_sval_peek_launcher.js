@@ -209,14 +209,11 @@ add_task(async function settings_from_a_peek_open_in_the_ordinary_window() {
 
 add_task(async function downloads_from_a_peek_open_in_the_ordinary_window() {
   const win = await aPeek();
-  const panel = document.getElementById("downloadsPanel");
-  const shown = BrowserTestUtils.waitForPopupEvent(panel, "shown");
+  const shown = downloadsPanelEvent();
   await runFromLauncher(win, "downloads");
   await within(shown, 10_000, "the ordinary window's Downloads panel opening");
   Assert.equal(SvalPeek.windows().length, 1, "and no other Peek opens");
-  const hidden = BrowserTestUtils.waitForPopupEvent(panel, "hidden");
-  DownloadsPanel.hidePanel();
-  await within(hidden, 10_000, "the Downloads panel closing");
+  await closeDownloadsPanel();
 });
 
 add_task(async function history_from_a_peek_opens_in_the_ordinary_window() {

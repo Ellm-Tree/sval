@@ -60,11 +60,6 @@ async function reveal(ui, toggle) {
 const on = pref => Services.prefs.getBoolPref(pref);
 
 add_task(async function a_press_writes_the_pref_and_a_change_shows() {
-  // A private window's Downloads panel asks about deleting its files until
-  // this records an answer from either place.
-  await SpecialPowers.pushPrefEnv({
-    set: [["browser.download.deletePrivate.chosen", false]],
-  });
   const ui = await openSettings();
   for (const [id, pref, inverted = false] of SWITCHES) {
     const toggle = ui.byId(id);
@@ -84,12 +79,6 @@ add_task(async function a_press_writes_the_pref_and_a_change_shows() {
     EventUtils.synthesizeMouseAtCenter(fieldInner(toggle), {}, ui.page);
     Assert.equal(on(pref), !before, `pressing ${id} writes ${pref}`);
     Assert.equal(toggle.checked, on(pref) !== inverted, "and it shows");
-    if (id === "sval-private-delete-downloads") {
-      Assert.ok(
-        on("browser.download.deletePrivate.chosen"),
-        "the press is an answer the Downloads panel no longer asks for"
-      );
-    }
 
     Services.prefs.setBoolPref(pref, before);
     await TestUtils.waitForCondition(

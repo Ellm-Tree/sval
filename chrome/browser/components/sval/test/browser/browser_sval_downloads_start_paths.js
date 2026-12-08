@@ -122,6 +122,26 @@ add_task(async function a_pdf_viewer_save_is_kept() {
   await keptAfterRestart(download, PathUtils.filename(download.target.path));
 });
 
+/**
+ * The user clicks a link to a file the page in `tab` made. A click, since
+ * Sval asks about the later downloads a site starts on its own.
+ *
+ * @param {Element} tab
+ * @param {string} name
+ */
+async function clicksAMadeFile(tab, name) {
+  await SpecialPowers.spawn(tab.linkedBrowser, [name], fileName => {
+    SpecialPowers.wrap(content.document).notifyUserGestureActivation();
+    const a = content.document.createElement("a");
+    a.href = content.URL.createObjectURL(
+      new content.Blob(["made here"], { type: "text/plain" })
+    );
+    a.download = fileName;
+    content.document.body.append(a);
+    a.click();
+  });
+}
+
 add_task(async function a_file_a_page_makes_is_kept() {
   await downloadsGoToATempFolder();
   const tab = await within(
@@ -129,15 +149,7 @@ add_task(async function a_file_a_page_makes_is_kept() {
     10_000,
     "the page loading"
   );
-  await SpecialPowers.spawn(tab.linkedBrowser, [], () => {
-    const a = content.document.createElement("a");
-    a.href = content.URL.createObjectURL(
-      new content.Blob(["made here"], { type: "text/plain" })
-    );
-    a.download = "made.txt";
-    content.document.body.append(a);
-    a.click();
-  });
+  await clicksAMadeFile(tab, "made.txt");
   const download = await finished(named("made.txt"));
   Assert.ok(download.source.url.startsWith("blob:"), "from a blob: address");
   Assert.ok(
@@ -173,6 +185,9 @@ async function forgottenAfterRestart(
     10_000,
     "the page loading"
   );
+  // Each start is the site's first download, which goes through without
+  // a click (`SvalAutoDownloads`).
+  Services.perms.removeByType("automatic-download");
   await start(tab, name);
   const download = await finished(named(name));
   Assert.ok(

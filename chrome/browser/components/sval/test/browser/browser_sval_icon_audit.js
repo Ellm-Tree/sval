@@ -196,8 +196,8 @@ add_task(async function the_downloads_panel_with_a_download() {
   registerCleanupFunction(() => DownloadsCommon.deleteDownload(download));
   await within(download.start(), 10_000, "the download finishing");
   await openPage(SITE);
-  await auditPopup("downloads panel", "downloadsPanel", () =>
-    DownloadsPanel.showPanel()
+  await auditPopup("downloads panel", DOWNLOADS_PANEL_ID, () =>
+    SvalDownloadsPanel.open(window)
   );
 });
 

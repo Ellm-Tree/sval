@@ -198,16 +198,7 @@
       );
       prefSetting(
         "svalPrivateDeleteDownloads",
-        "browser.download.deletePrivate",
-        {
-          // The Downloads panel of a private window asks this once, until the
-          // user has answered here or there (`PrivateDownloadsSubview.choose`).
-          onUserChange: () =>
-            Services.prefs.setBoolPref(
-              "browser.download.deletePrivate.chosen",
-              true
-            ),
-        }
+        "browser.download.deletePrivate"
       );
       prefSetting("svalBookmarklets", lazy.BOOKMARKLETS_PREF);
 

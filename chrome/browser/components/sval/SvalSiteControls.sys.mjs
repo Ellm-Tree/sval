@@ -123,6 +123,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
   SvalMenu: "moz-src:///browser/components/sval/SvalMenu.sys.mjs",
   SvalPopover: "moz-src:///browser/components/sval/SvalPopover.sys.mjs",
   SvalSiteData: "moz-src:///browser/components/sval/SvalSiteData.sys.mjs",
+  SvalTabVisits: "moz-src:///browser/components/sval/SvalTabVisits.sys.mjs",
   SvalTabs: "moz-src:///browser/components/sval/SvalTabs.sys.mjs",
   SvalMarkupUI: "moz-src:///browser/components/sval/SvalMarkupUI.sys.mjs",
   PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
@@ -393,14 +394,6 @@ const MEDIA_NOTIFICATION = "sval-media";
 const MEDIA_ANCHOR = "sval-media-anchor";
 
 /**
- * browser -> this visit's media: `{site, value, principals}`, `value`
- * "allow" or "block" and `principals` the origins it was written for. What
- * the tab holds now is Gecko's grant (`grantOf`), which its expiry or a
- * reload's `clearTemporaryBlockPermissions` can take away.
- */
-const visits = new WeakMap();
-
-/**
  * browser -> the devices the loaded page asked for and was refused because
  * they are blocked for its site: a Set of "camera", "microphone" and
  * "screen", from `WebRTCParent`'s `sval-webrtc-blocked` notification.
@@ -660,26 +653,6 @@ export function mediaNameOf(media) {
 }
 
 /**
- * Writes this visit's media for the tab's page, scoped to the tab, which
- * Gecko's gate reads ahead of the site's own permission.
- *
- * @param {Element} browser
- * @param {nsIPrincipal} principal
- * @param {"allow"|"block"} value
- */
-function grantVisit(browser, principal, value) {
-  Services.perms.addFromPrincipalForBrowser(
-    principal,
-    MEDIA_PERMISSION,
-    value === "allow"
-      ? Ci.nsIPermissionManager.ALLOW_ACTION
-      : Ci.nsIPermissionManager.DENY_ACTION,
-    browser.browserId,
-    lazy.SitePermissions.temporaryPermissionExpireTime
-  );
-}
-
-/**
  * The media grant scoped to the tab for its page, which Gecko's gate reads
  * ahead of the site's own permission (`GetSiteAutoplayPermission` in
  * AutoplayPolicy.cpp).
@@ -709,17 +682,24 @@ function grantOf(browser, principal = browser.contentPrincipal) {
 
 /**
  * Starts the tab's visit with media allowed or stopped for its page, in place
- * of any visit it had.
+ * of any visit it had. What the tab holds now is Gecko's grant (`grantOf`),
+ * which its expiry or a reload's `clearTemporaryBlockPermissions` can take
+ * away.
  *
  * @param {Element} browser
  * @param {string} site
  * @param {"allow"|"block"} value
  */
 function startVisit(browser, site, value) {
-  endVisit(browser);
-  const principal = browser.contentPrincipal;
-  visits.set(browser, { site, value, principals: [principal] });
-  grantVisit(browser, principal, value);
+  lazy.SvalTabVisits.start(browser, MEDIA_PERMISSION, {
+    site,
+    value:
+      value === "allow"
+        ? Ci.nsIPermissionManager.ALLOW_ACTION
+        : Ci.nsIPermissionManager.DENY_ACTION,
+    principal: browser.contentPrincipal,
+    expireTime: lazy.SitePermissions.temporaryPermissionExpireTime,
+  });
 }
 
 /**
@@ -728,18 +708,7 @@ function startVisit(browser, site, value) {
  * @param {Element} browser
  */
 function endVisit(browser) {
-  const visit = visits.get(browser);
-  if (!visit) {
-    return;
-  }
-  visits.delete(browser);
-  for (const principal of visit.principals) {
-    Services.perms.removeFromPrincipalForBrowser(
-      principal,
-      MEDIA_PERMISSION,
-      browser.browserId
-    );
-  }
+  lazy.SvalTabVisits.end(browser, MEDIA_PERMISSION);
 }
 
 /**
@@ -1114,7 +1083,7 @@ class SiteControls {
     ) {
       return;
     }
-    const visit = visits.get(browser);
+    const visit = lazy.SvalTabVisits.of(browser, MEDIA_PERMISSION);
     if (!visit) {
       return;
     }
@@ -1132,14 +1101,14 @@ class SiteControls {
       endVisit(browser);
       return;
     }
-    const principal = Services.scriptSecurityManager.createContentPrincipal(
-      uri,
-      browser.contentPrincipal.originAttributes
+    lazy.SvalTabVisits.cover(
+      browser,
+      MEDIA_PERMISSION,
+      Services.scriptSecurityManager.createContentPrincipal(
+        uri,
+        browser.contentPrincipal.originAttributes
+      )
     );
-    if (!visit.principals.some(p => p.equals(principal))) {
-      visit.principals.push(principal);
-      grantVisit(browser, principal, visit.value);
-    }
   }
 
   /**

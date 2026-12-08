@@ -200,15 +200,12 @@ add_task(async function a_private_download_never_reaches_history() {
 });
 
 add_task(async function tools_downloads_opens_the_panel() {
-  const panel = document.getElementById("downloadsPanel");
   const before = gBrowser.tabs.length;
-  const shown = BrowserTestUtils.waitForPopupEvent(panel, "shown");
+  const shown = downloadsPanelEvent();
   document.getElementById("Tools:Downloads").doCommand();
   await within(shown, 10_000, "the Downloads panel opening");
   Assert.equal(gBrowser.tabs.length, before, "and no tab");
-  const hidden = BrowserTestUtils.waitForPopupEvent(panel, "hidden");
-  DownloadsPanel.hidePanel();
-  await within(hidden, 10_000, "the Downloads panel closing");
+  await closeDownloadsPanel();
 });
 
 add_task(async function firefoxs_downloads_page_is_gone() {

@@ -7,6 +7,11 @@ const { makeTempDir, tempPath } = ChromeUtils.importESModule(
   "resource://testing-common/SvalTestTemp.sys.mjs"
 ).SvalTestTemp;
 
+// The toolbar, which every browser test reaches by name.
+ChromeUtils.defineESModuleGetters(this, {
+  SvalToolbar: "moz-src:///browser/components/sval/SvalToolbar.sys.mjs",
+});
+
 /* `SvalPanel` is a global of the chrome window, declared by a classic script the
  * window loads rather than by a module this file can import. */
 /* import-globals-from ../../sval-panel.js */
@@ -785,6 +790,10 @@ async function noOtherBrowsers() {
         keptPrefs.pop()();
       }
     }
+    // Gecko asks before a site's second download without a click, and keeps
+    // the first one's mark for good (`nsExternalAppHandler::IsDownloadSpam`),
+    // so one file's downloads would hold up the next file's.
+    Services.perms.removeByType("automatic-download");
     for (const win of atStart ? browserWindows() : []) {
       if (win !== window && !win.closed) {
         await within(
@@ -4668,6 +4677,9 @@ const NOT_BUTTON_SHAPED = [
   ".sval-switcher",
   "#sval-panel-corner-button",
   ".sval-favorites",
+  // A download's press area is its row in the Downloads panel's list, and a
+  // list row keeps its rounded box.
+  ".sval-download-main",
 ];
 
 /**
@@ -4854,4 +4866,66 @@ function checkButtonShapes(root, where) {
     Assert.ok(false, `${where}: ${fault}`);
   }
   Assert.greater(checked, 0, `${where}: ${checked} buttons' shapes checked`);
+}
+
+/**
+ * The id of the Downloads panel (`SvalDownloadsPanel`), which a window
+ * builds the first time it opens.
+ */
+const DOWNLOADS_PANEL_ID = "sval-downloads-panel";
+
+/**
+ * @param {Window} [win]
+ * @param {"shown"|"hidden"} [type]
+ * @returns {Promise<Element>} Resolves with `win`'s Downloads panel when it
+ *   next shows or hides. Listening on the window catches the first opening,
+ *   which builds the panel.
+ */
+function downloadsPanelEvent(win = window, type = "shown") {
+  return new Promise(resolve =>
+    win.addEventListener(`popup${type}`, function onEvent(event) {
+      if (event.target.id === DOWNLOADS_PANEL_ID) {
+        win.removeEventListener(`popup${type}`, onEvent);
+        resolve(event.target);
+      }
+    })
+  );
+}
+
+/**
+ * @param {Window} [win]
+ * @returns {string} The state of `win`'s Downloads panel: "closed" before
+ *   it is first built.
+ */
+function downloadsPanelState(win = window) {
+  return win.document.getElementById(DOWNLOADS_PANEL_ID)?.state ?? "closed";
+}
+
+/**
+ * Closes `win`'s Downloads panel, if it is open.
+ *
+ * @param {Window} [win]
+ */
+async function closeDownloadsPanel(win = window) {
+  if (win.closed) {
+    return;
+  }
+  // An opening on its way, such as a download's, finishes first: a popup
+  // closed while it shows fires its `popupshown` all the same.
+  if (
+    win.SvalDownloadsPanel.isShowing(win) &&
+    !["open", "hiding"].includes(downloadsPanelState(win))
+  ) {
+    await within(
+      downloadsPanelEvent(win),
+      10_000,
+      "the Downloads panel opening"
+    );
+  }
+  if (downloadsPanelState(win) === "closed") {
+    return;
+  }
+  const hidden = downloadsPanelEvent(win, "hidden");
+  win.SvalDownloadsPanel.close(win);
+  await within(hidden, 10_000, "the Downloads panel closing");
 }

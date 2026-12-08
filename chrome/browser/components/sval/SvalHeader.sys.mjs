@@ -9,6 +9,8 @@
  * it, and starts the toolbar's controls.
  */
 
+import { SvalAutoDownloads } from "moz-src:///browser/components/sval/SvalAutoDownloads.sys.mjs";
+import { SvalDownloadsButton } from "moz-src:///browser/components/sval/SvalDownloadsButton.sys.mjs";
 import { SvalFavorites } from "moz-src:///browser/components/sval/SvalFavorites.sys.mjs";
 import { SvalLoadLine } from "moz-src:///browser/components/sval/SvalLoadLine.sys.mjs";
 import { SvalSearchFlip } from "moz-src:///browser/components/sval/SvalSearchFlip.sys.mjs";
@@ -39,6 +41,7 @@ import {
 import { SvalExtensionCompat } from "moz-src:///browser/components/sval/SvalExtensionCompat.sys.mjs";
 import { SvalExtensionNotices } from "moz-src:///browser/components/sval/SvalExtensionNotices.sys.mjs";
 import { SvalExtensionGroupColors } from "moz-src:///browser/components/sval/SvalExtensionGroupColors.sys.mjs";
+import { SvalTabVisits } from "moz-src:///browser/components/sval/SvalTabVisits.sys.mjs";
 import { SvalReloadMenu } from "moz-src:///browser/components/sval/SvalReloadMenu.sys.mjs";
 import { SvalUpdateDelay } from "moz-src:///browser/components/sval/SvalUpdateDelay.sys.mjs";
 import { SvalExtensionSites } from "moz-src:///browser/components/sval/SvalExtensionSites.sys.mjs";
@@ -60,7 +63,7 @@ const HEADER_CSS = "chrome://browser/content/sval/sval-header.css";
 
 /**
  * The popovers that grow from the button that opened them (messages spec
- * §9.4, `SvalStem`): the header's », notices, extensions, downloads,
+ * §9.4, `SvalStem`): the header's », notices, extensions,
  * site-settings, translate and Privacy and Security panels, each reaching
  * 32px past its button.
  */
@@ -71,7 +74,6 @@ const STEM_HOSTS = new Set([
   BATTERY_SAVER_PANEL_ID,
   PROTECTION_PANEL_ID,
   "unified-extensions-panel",
-  "downloadsPanel",
   SITE_MENU_ID,
 ]);
 
@@ -210,6 +212,9 @@ export const SvalHeader = {
     SvalSearchFlip.startWindow(win);
     SvalSiteStylePanel.startWindow(win);
     SvalNoticesButton.startWindow(win);
+    SvalDownloadsButton.startWindow(win);
+    SvalAutoDownloads.startWindow(win);
+    SvalTabVisits.startWindow(win);
     SvalBatterySaver.startWindow(win);
     SvalExtensionNotices.startWindow(win);
     SvalAddressDisplay.startWindow(win);

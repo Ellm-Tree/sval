@@ -812,11 +812,8 @@ add_task(async function firefoxs_quick_action_buttons_never_show() {
     "no row of buttons"
   );
   Assert.ok(!SvalLauncherTestUtils.showsActionButtons(window), "and no button");
-  const panel = document.getElementById("downloadsPanel");
-  const shown = BrowserTestUtils.waitForPopupEvent(panel, "shown");
+  const shown = downloadsPanelEvent();
   enterOn(commandRow(rows, "downloads"));
   await within(shown, 10_000, "the Downloads panel opening");
-  const hidden = BrowserTestUtils.waitForPopupEvent(panel, "hidden");
-  DownloadsPanel.hidePanel();
-  await within(hidden, 10_000, "the Downloads panel closing");
+  await closeDownloadsPanel();
 });

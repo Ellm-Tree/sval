@@ -2,7 +2,7 @@ Sval: remove Firefox chrome Sval never shows
 
 The Firefox View and list-all-tabs buttons, the separator under the
 bookmarks menu's toolbar item, the nav bar's private-browsing label and
-pre-tabs spacer, the downloads panel's empty text, the urlbar search-mode
+pre-tabs spacer, the urlbar search-mode
 dropmarker, the bookmark star, the search one-offs, about:addons' Themes
 category and about:support's Studies and Remote Experiments sections. Sval
 replaces or drops each. Their readers outside tests take a missing element:
@@ -113,19 +113,6 @@ index 7b2ac0dc17..f87796d500 100644
              <!-- Bookmarks toolbar items -->
            </menupopup>
          </menu>
-diff --git a/browser/components/downloads/content/downloadsPanel.inc.xhtml b/browser/components/downloads/content/downloadsPanel.inc.xhtml
-index deb6d013d5..7653c81c21 100644
---- a/browser/components/downloads/content/downloadsPanel.inc.xhtml
-+++ b/browser/components/downloads/content/downloadsPanel.inc.xhtml
-@@ -109,8 +109,6 @@
-                      data-l10n-id="downloads-panel-items"
-                      data-l10n-attrs="style"
-                      context="downloadsContextMenu"/>
--        <description id="emptyDownloads"
--                     data-l10n-id="downloads-panel-empty"/>
-       </vbox>
-       <vbox id="downloadsFooter">
-         <stack>
 diff --git a/browser/components/taskbartabs/TaskbarTabsChrome.sys.mjs b/browser/components/taskbartabs/TaskbarTabsChrome.sys.mjs
 index 2f876c6acb..d9e37064bb 100644
 --- a/browser/components/taskbartabs/TaskbarTabsChrome.sys.mjs

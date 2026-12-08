@@ -446,78 +446,56 @@
   --sval-dl-accent: light-dark(var(--sval-palette-blue), var(--sval-palette-neon));
 }
 
-/* Firefox's finish animation slides a strip of its own frames across the
-   button (`indicator.css`). Sval's glyph fades in and out in their place,
-   under the animation name `DownloadsIndicatorView._showNotification` waits
-   for before it clears the button's state. */
-#downloads-indicator-finish-image,
-#downloads-button[animate][notification="finish"] > .toolbarbutton-badge-stack > #downloads-indicator-finish-box > #downloads-indicator-finish-image {
-  list-style-image: var(--sval-icon-download-finished);
-  width: 20px;
-  transform: none;
+/* The Downloads button (`SvalDownloadsButton`) follows the Workspace the
+   window shows: a ring round its glyph for its downloads' progress, the
+   header's dot when one wants the user's attention, and a short movement
+   when one starts or finishes with the panel closed. */
+#sval-downloads-button {
+  --sval-dl-ring-track: light-dark(rgb(var(--sval-palette-wash-light) / 0.12), rgb(var(--sval-palette-wash-dark) / 0.16));
+  list-style-image: var(--sval-icon-downloads);
+  position: relative;
+
+  /* Under a popover's stem the button is the stem's face, which draws
+     no adornment (`sval-stem.css`). */
+  &[progress]:not([sval-stem], [sval-stem-anchor])::before {
+    content: "";
+    position: absolute;
+    inset: 2px;
+    border-radius: 50%;
+    background: conic-gradient(var(--sval-dl-accent) var(--sval-dl-progress), var(--sval-dl-ring-track) 0);
+    mask: radial-gradient(circle, transparent 12px, #000 12.5px);
+    pointer-events: none;
+  }
+
+  &[notification="start"] > .toolbarbutton-icon {
+    animation: sval-downloads-start 0.6s var(--sval-ease);
+  }
+
+  &[notification="finish"] > .toolbarbutton-icon {
+    list-style-image: var(--sval-icon-download-finished);
+    animation: sval-downloads-finish 0.9s var(--sval-ease);
+  }
 }
 
-@keyframes downloadsButtonFinishedNotification {
+@keyframes sval-downloads-start {
+  30% {
+    transform: translateY(4px);
+  }
+}
+
+@keyframes sval-downloads-finish {
   from,
   to {
-    opacity: 0;
-  }
-
-  20%,
-  80% {
     opacity: 1;
   }
-}
 
-/* The downloads button follows the workspace the window shows
-   (`SvalDownloadWorkspaces`): a ring for its downloads' progress, and the
-   accent with a dot once one has finished. */
-#downloads-button {
-  --sval-dl-ring-track: light-dark(rgb(var(--sval-palette-wash-light) / 0.12), rgb(var(--sval-palette-wash-dark) / 0.16));
-
-  & > .toolbarbutton-badge-stack > #downloads-indicator-progress-outer {
-    top: calc(50% - 14px);
-    left: calc(50% - 14px);
-    width: 28px;
-    height: 28px;
-    border: 0;
-  }
-
-  & #downloads-indicator-progress-inner {
-    width: 28px;
-    height: 28px;
-    background: conic-gradient(var(--sval-dl-accent) var(--download-progress-pcent), var(--sval-dl-ring-track) 0);
-    mask: radial-gradient(circle, transparent 12px, #000 12.5px);
-  }
-
-  /* Firefox hides the glyph while the ring shows (`indicator.css`); the
-     ring's 24px hole holds it. */
-  &[progress]:not([notification]) > .toolbarbutton-badge-stack > #downloads-indicator-anchor > #downloads-indicator-icon {
-    visibility: visible;
-  }
-
-  &[attention="success"] > .toolbarbutton-badge-stack {
-    & > #downloads-indicator-anchor > #downloads-indicator-icon {
-      fill: var(--sval-dl-accent);
-    }
-
-    &::after {
-      content: "";
-      position: absolute;
-      top: 2px;
-      inset-inline-end: 2px;
-      width: 8px;
-      height: 8px;
-      box-sizing: border-box;
-      border: 2px solid var(--sval-window-color);
-      border-radius: 50%;
-      background: var(--sval-dl-accent);
-    }
+  50% {
+    opacity: 0.35;
   }
 }
 
 @media (forced-colors) {
-  #downloads-button {
+  #sval-downloads-button {
     --sval-dl-accent: Highlight;
     --sval-dl-ring-track: CanvasText;
   }
@@ -1330,7 +1308,12 @@
    reads on every window colour. `--sval-dot-at` is the dot's centre from
    the icon's top and end; `--sval-dot-in` is the icon's inset in its
    button. */
-:is(#sval-notices-button[badged], #unified-extensions-button:is([sval-notice], [attention], [sval-page-action]), #sval-media-button[sval-media="asked"]) {
+:is(
+  #sval-notices-button[badged],
+  #unified-extensions-button:is([sval-notice], [attention], [sval-page-action]),
+  #sval-media-button[sval-media="asked"],
+  #sval-downloads-button[attention]
+) {
   --sval-dot-at: 6px;
   --sval-dot-in: 0px;
   position: relative;
@@ -3552,7 +3535,7 @@ screenshots-buttons {
       #sval-site-menu-button,
       #reader-mode-button,
       #sval-favorite-button,
-      #downloads-button,
+      #sval-downloads-button,
       #sval-history-button,
       #unified-extensions-button,
       #sval-overflow-button,

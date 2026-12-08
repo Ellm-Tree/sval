@@ -16,7 +16,12 @@ const SvalDownloadWorkspaces = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalDownloadWorkspaces.sys.mjs"
 );
 
+const { DownloadIntegration } = ChromeUtils.importESModule(
+  "resource://gre/modules/DownloadIntegration.sys.mjs"
+);
+
 const DOWNLOAD_URL = ROOT + "sval_agent_download.sjs";
+const HELD_URL = ROOT + "sval_download_held.sjs";
 
 /**
  * Takes every download off the session's list, and every download's record
@@ -109,11 +114,17 @@ async function pageDownloads(win, name) {
       .then(all =>
         all.find(d => PathUtils.filename(d.target.path ?? "") === name)
       );
+  // A person's click, as a person downloads: a download a page starts on
+  // its own is asked about after its site's first (`SvalAutoDownloads`).
   await SpecialPowers.spawn(
     tab.linkedBrowser,
     [`${DOWNLOAD_URL}?name=${name}`],
     url => {
-      content.eval(`location.href = ${JSON.stringify(url)};`);
+      SpecialPowers.wrap(content.document).notifyUserGestureActivation();
+      const link = content.document.createElement("a");
+      link.href = url;
+      content.document.body.append(link);
+      link.click();
     }
   );
   let download;
@@ -125,41 +136,50 @@ async function pageDownloads(win, name) {
 }
 
 /**
- * Opens `win`'s Downloads panel if it is not open already, and closes it
- * when the task ends.
+ * @param {Window} [win]
+ * @returns {?Element} `win`'s Downloads panel, once it has opened once.
+ */
+const downloadsPopup = (win = window) =>
+  win.document.getElementById(DOWNLOADS_PANEL_ID);
+
+/**
+ * Opens `win`'s Downloads panel as the downloads button does, if it is not
+ * open already, and closes it when the task ends.
  *
  * @param {Window} [win]
+ * @param {object} [options] `SvalDownloadsPanel.open`'s.
  */
-async function openDownloads(win = window) {
-  const panel = win.document.getElementById("downloadsPanel");
+async function openDownloads(win = window, options = { manual: true }) {
   atTaskEnd(async () => {
     if (!win.closed) {
       // A window keeps its view while it shows the same workspace.
-      win.document
-        .querySelector('#sval-downloads-views > [value="false"]')
-        ?.click();
+      SvalDownloadWorkspaces.listAll(win, false);
     }
-    if (!win.closed && panel.state !== "closed") {
-      const hidden = BrowserTestUtils.waitForPopupEvent(panel, "hidden");
-      win.DownloadsPanel.hidePanel();
-      await within(hidden, 10_000, "the downloads panel closing");
-    }
+    await closeDownloadsPanel(win);
   });
-  if (panel.state === "open") {
+  if (downloadsPopup(win)?.state === "open") {
     return;
   }
-  const shown = BrowserTestUtils.waitForPopupEvent(panel, "shown");
-  win.DownloadsPanel.showPanel();
+  const shown = downloadsPanelEvent(win);
+  win.SvalDownloadsPanel.open(win, options);
   await within(shown, 10_000, "the downloads panel opening");
 }
+
+/**
+ * @param {Window} [win]
+ * @returns {Element[]} The rows `win`'s panel lists, top first.
+ */
+const downloadRows = (win = window) => [
+  ...(win.document.getElementById("sval-downloads-list")?.children ?? []),
+];
 
 /**
  * @param {Window} [win]
  * @returns {string[]} The file names `win`'s panel lists, top first.
  */
 const listedNames = (win = window) =>
-  [...win.DownloadsView.richListBox.itemChildren].map(row =>
-    row.querySelector(".downloadTarget").getAttribute("value")
+  downloadRows(win).map(
+    row => row.querySelector(".sval-download-name").textContent
   );
 
 /**
@@ -168,9 +188,20 @@ const listedNames = (win = window) =>
  * @returns {Element} The row listing the file `name`.
  */
 const rowOf = (name, win = window) =>
-  [...win.DownloadsView.richListBox.itemChildren].find(
-    row => row.querySelector(".downloadTarget").getAttribute("value") === name
+  downloadRows(win).find(
+    row => row.querySelector(".sval-download-name").textContent === name
   );
+
+/**
+ * @param {string} name
+ * @param {Window} [win]
+ * @returns {Promise<string>} What a reader hears of the row listing `name`
+ *   after its name.
+ */
+async function descriptionOf(name, win = window) {
+  const main = rowOf(name, win).querySelector(".sval-download-main");
+  return (await accessibleOf(main)).description;
+}
 
 const segment = (all, win = window) =>
   win.document.querySelector(
@@ -254,4 +285,32 @@ async function keptAfterRestart(download, name, { win = window, all } = {}) {
     () => rowOf(name, win),
     `${name} is listed after a restart`
   );
+}
+
+/**
+ * Starts a download of `name` that stops halfway until `release` is called,
+ * from a server that lets it go on after a pause.
+ *
+ * @param {string} name
+ * @returns {Promise<{download: object, release: Function}>}
+ */
+async function heldDownload(name) {
+  const key = `${name}-${Date.now()}`;
+  const dir = Services.prefs.getStringPref("browser.download.dir");
+  const path = PathUtils.join(dir, name);
+  const download = await Downloads.createDownload({
+    source: `${HELD_URL}?hold=${key}&name=${name}`,
+    target: { path, partFilePath: `${path}.part` },
+  });
+  download.tryToKeepPartialData = true;
+  const list = await Downloads.getList(Downloads.PUBLIC);
+  await list.add(download);
+  download.start().catch(() => {});
+  const release = () => fetch(`${HELD_URL}?release=${key}`);
+  atTaskEnd(release);
+  await TestUtils.waitForCondition(
+    () => download.currentBytes > 0,
+    `${name} is under way`
+  );
+  return { download, release };
 }

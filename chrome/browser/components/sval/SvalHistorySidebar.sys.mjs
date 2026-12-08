@@ -81,7 +81,7 @@ export const MENU_IDS = Object.freeze({
   forget: "sval-history-forget",
 });
 
-/** What a Workspace no longer in the tree is called (`SvalDownloadsPanel`). */
+/** What a Workspace no longer in the tree is called (`SvalDownloadRow`). */
 export const DELETED_WORKSPACE = "Deleted Workspace";
 
 /** Windows that asked for the History panel on Archived Tabs. */

@@ -508,7 +508,7 @@ add_task(async function import_opens_svals_import() {
 });
 
 add_task(function downloads_shows_before_any_download() {
-  const button = document.getElementById("downloads-button");
+  const button = document.getElementById("sval-downloads-button");
   Assert.ok(!button.hidden, "the downloads button is in the row");
   Assert.greater(
     button.getBoundingClientRect().width,

@@ -234,8 +234,7 @@ add_task(async function the_users_own_downloads_are_never_listed() {
     "a new tab's load"
   );
   atTaskEnd(() => BrowserTestUtils.removeTab(userTab));
-  const panel = document.getElementById("downloadsPanel");
-  const shown = BrowserTestUtils.waitForPopupEvent(panel, "shown");
+  const shown = downloadsPanelEvent();
   await pageRuns(userTab.linkedBrowser, download("mine.txt"));
   await within(shown, 10_000, "the user's download opening their panel");
   await TestUtils.waitForCondition(
@@ -243,7 +242,7 @@ add_task(async function the_users_own_downloads_are_never_listed() {
     "the user's download finished"
   );
   Assert.deepEqual(await agentDownloads(call), [], "the agent sees none of it");
-  const hidden = BrowserTestUtils.waitForPopupEvent(panel, "hidden");
+  const hidden = downloadsPanelEvent(window, "hidden");
   EventUtils.synthesizeKey("KEY_Escape");
   await within(hidden, 10_000, "the user closing their panel");
 });

@@ -39,12 +39,6 @@ const { SvalAgents } = ChromeUtils.importESModule(
 add_setup(async function () {
   await within(SvalPanel.started, 10_000, "the panel's startup");
   SvalAgents.registerPageActorForTests();
-  // Pressing the downloads button records that it was used
-  // (`SET_USAGE_PREF_BUTTONS` in BrowserUsageTelemetry.sys.mjs). Undone when
-  // the file ends, so no later file starts with it set.
-  await SpecialPowers.pushPrefEnv({
-    clear: [["browser.engagement.downloads-button.has-used"]],
-  });
 });
 
 add_task(function every_tool_that_says_what_it_does_says_what_it_did() {
@@ -229,7 +223,6 @@ add_task(async function the_users_input_does_not_reach_the_window() {
   // The panel draws its rows afresh, so the row is looked up at each press.
   const row = () => win.SvalPanel._rowElementFor(other);
   await TestUtils.waitForCondition(row, "the other tab's row is drawn");
-  const downloadsPanel = doc.getElementById("downloadsPanel");
   let menus = 0;
   const onShown = () => menus++;
   doc.addEventListener("popupshown", onShown, true);
@@ -238,13 +231,11 @@ add_task(async function the_users_input_does_not_reach_the_window() {
   const tryAll = async () => {
     await EventUtils.synthesizeMouseAtCenter(row(), {}, win);
     await EventUtils.synthesizeMouseAtCenter(
-      doc.getElementById("downloads-button"),
+      doc.getElementById("sval-downloads-button"),
       {},
       win
     );
-    if (downloadsPanel && downloadsPanel.state !== "closed") {
-      downloadsPanel.hidePopup();
-    }
+    await closeDownloadsPanel(win);
     await EventUtils.synthesizeMouseAtCenter(
       doc.getElementById("nav-bar-customization-target"),
       { type: "contextmenu", button: 2 },
@@ -318,15 +309,15 @@ add_task(async function the_users_input_does_not_reach_the_window() {
     doc,
     "popupshown",
     true,
-    e => e.target.id === "downloadsPanel"
+    e => e.target.id === DOWNLOADS_PANEL_ID
   );
   await EventUtils.synthesizeMouseAtCenter(
-    doc.getElementById("downloads-button"),
+    doc.getElementById("sval-downloads-button"),
     {},
     win
   );
   await within(shown, 10_000, "the popupshown event");
-  const panel = doc.getElementById("downloadsPanel");
+  const panel = doc.getElementById(DOWNLOADS_PANEL_ID);
   const hidden = BrowserTestUtils.waitForEvent(panel, "popuphidden");
   panel.hidePopup();
   await within(hidden, 10_000, "the popuphidden event");

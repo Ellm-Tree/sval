@@ -77,7 +77,7 @@
     content: none !important;
   }
 
-  & :is(.toolbarbutton-badge, #downloads-indicator-progress-outer, .sval-prot-count, .sval-prot-dot):not(:is(panel, menupopup) *) {
+  & :is(.toolbarbutton-badge, .sval-prot-count, .sval-prot-dot):not(:is(panel, menupopup) *) {
     display: none !important;
   }
 
