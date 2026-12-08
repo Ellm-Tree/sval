@@ -1,0 +1,21 @@
+Sval: wait for the bookmark menu to close in browser_ext_menus.js
+
+test_bookmarkContextMenu chooses its extension's item and unloads the
+extension without waiting for the menu to close. The item's command runs
+on a later turn (nsXULMenuCommandEvent::Run), so placesContext can still
+be open when test_onclick_frameid starts, and that task then waits for
+its click until the file times out.
+
+diff --git a/browser/components/extensions/test/browser/browser_ext_menus.js b/browser/components/extensions/test/browser/browser_ext_menus.js
+index 0f2b6487af..e6004ea56a 100644
+--- a/browser/components/extensions/test/browser/browser_ext_menus.js
++++ b/browser/components/extensions/test/browser/browser_ext_menus.js
+@@ -101,7 +101,7 @@ add_task(async function test_bookmarkContextMenu() {
+   is(item.label, "blarg", "Menu item label is correct");
+   await ext.awaitMessage("hello"); // onShown listener fired
+ 
+-  closeChromeContextMenu("placesContext", item);
++  await closeChromeContextMenu("placesContext", item);
+   await ext.unload();
+   await toggleBookmarksToolbar(false);
+ });

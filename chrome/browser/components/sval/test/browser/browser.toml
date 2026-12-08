@@ -504,6 +504,8 @@ run-if = ["os == 'mac'"]
 
 ["browser_sval_extensions_menu_page_action.js"]
 
+["browser_sval_extensions_menu_page_action_items.js"]
+
 ["browser_sval_extensions_menu_pinned.js"]
 
 ["browser_sval_extensions_menu_site_switch.js"]
@@ -519,6 +521,8 @@ run-if = ["os == 'mac'"]
 ["browser_sval_favorites_extensions.js"]
 
 ["browser_sval_favorites_menu.js"]
+
+["browser_sval_favorites_menu_extension_items.js"]
 
 ["browser_sval_favorites_menu_pins.js"]
 

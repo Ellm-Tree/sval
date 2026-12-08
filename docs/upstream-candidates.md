@@ -571,6 +571,23 @@ Each entry gives:
   place of 3.4, and passes.
 - **Upstream**: one bug, with the patch as it is. Not submitted.
 
+### browser_ext_menus.js leaves the bookmark menu open
+
+- **Patch**: `patches/ext-menus-test-awaits-bookmark-menu.patch`
+- **Mozilla bug**: none filed.
+- **Defect**: `test_bookmarkContextMenu` chooses its extension's item in
+  `placesContext` and unloads the extension without waiting for the menu
+  to hide. `nsXULMenuCommandEvent::Run` runs on a later turn and hides the
+  menu only through the item's `GetContainingPopupElement`, so an unload
+  that takes the item out first leaves the menu open. That reading of the
+  code is unconfirmed by a run. `test_onclick_frameid` then waits for its
+  click until the file times out.
+- **Evidence**: on macOS, Sval's build timed out in `test_onclick_frameid`
+  in six of nine runs, with `placesContext` still open when the task
+  started. The failure showed with and without Sval's changes to the
+  menus. Awaiting `closeChromeContextMenu` passes the file.
+- **Upstream**: one bug, with the one-line patch. Not submitted.
+
 ### Native messaging reports a write to a host that stopped reading
 
 - **Patch**: `patches/native-messaging-closed-host.patch`

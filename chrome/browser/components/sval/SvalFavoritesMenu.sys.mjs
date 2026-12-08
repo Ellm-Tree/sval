@@ -414,6 +414,35 @@ export const SvalFavoritesMenu = {
       pin ||
       !lazy.SvalWindowWorkspace.of(win).id ||
       !!win.SvalPanel.inMemory;
+    this._addExtensionItems(menu, target);
+  },
+
+  /**
+   * Has the menus API add extensions' `bookmark` items for the favorite,
+   * folder or separator the menu opened on, as Firefox's bookmark menus
+   * have it do (`menuTracker.handleEvent` in ext-menus.js). Its builder
+   * hears `on-build-contextmenu`, adds the items at the menu's end, fires
+   * `menus.onShown`, hands `menus.onClicked` the guid as `bookmarkId`, and
+   * takes the items out as the menu hides. The guid is the id the
+   * `bookmarks` API gives the item, and a pin, which that API never shows,
+   * gets none.
+   *
+   * @param {Element} menu
+   * @param {object|null} target What the menu opened on (`targetOf`).
+   */
+  _addExtensionItems(menu, target) {
+    if (
+      !target ||
+      lazy.SvalFavoritesStore.readyInstance?.isWithin(
+        target.guid,
+        lazy.PINS_ROOT
+      )
+    ) {
+      return;
+    }
+    const subject = { menu, bookmarkId: target.guid, onBookmark: true };
+    subject.wrappedJSObject = subject;
+    Services.obs.notifyObservers(subject, "on-build-contextmenu");
   },
 
   /**

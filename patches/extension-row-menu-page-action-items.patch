@@ -1,0 +1,26 @@
+Sval: add an extension's page action items to its row's menu
+
+Sval draws an extension's page action on its row of the extensions menu
+and has no menu of the page action's own, so the menus API's
+page_action items had nowhere to show. The row's menu takes them when it
+opens on the page action, or on the row of an extension without a
+browser action.
+
+diff --git a/browser/base/content/browser-addons.js b/browser/base/content/browser-addons.js
+index 6e0c6d89df..4c18b89d84 100644
+--- a/browser/base/content/browser-addons.js
++++ b/browser/base/content/browser-addons.js
+@@ -2730,10 +2730,9 @@ var gUnifiedExtensions = {
+     // Sval: where the extension is pinned, the Workspaces its button shows in.
+     lazy.SvalExtensionsMenu.updateShowIn(menu, id, widgetId, pinButton);
+ 
+-    const browserAction = this.browserActionFor(WebExtensionPolicy.getByID(id));
+-    if (browserAction) {
+-      browserAction.updateContextMenu(menu);
+-    }
++    // Sval: the row's page action has no menu of its own, so its items go
++    // in this one.
++    lazy.SvalExtensionsMenu.addActionItems(window, menu, id);
+   },
+ 
+   // This is registered on the top-level unified extensions context menu.

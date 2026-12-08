@@ -14,6 +14,7 @@ import { CustomizableUI } from "moz-src:///browser/components/customizableui/Cus
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
   AddonManager: "resource://gre/modules/AddonManager.sys.mjs",
+  ExtensionParent: "resource://gre/modules/ExtensionParent.sys.mjs",
   openSvalDialog: "moz-src:///browser/components/sval/SvalDialog.sys.mjs",
   OriginControls: "resource://gre/modules/ExtensionPermissions.sys.mjs",
   PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
@@ -877,6 +878,49 @@ export const SvalExtensionsMenu = {
         }
       });
       before.before(button);
+    }
+  },
+
+  /**
+   * Has the menus API add the extension's own items for one of its buttons
+   * to its row's context menu, as Firefox has each button's menu do
+   * (`updateContextMenu` in ext-browserAction.js, `handleEvent` in
+   * ext-pageAction.js). A right-click on the row's page action
+   * ({@link addPageActions}) is that action's menu. Anywhere else in the row
+   * the menu is the browser action's, or the page action's while the row
+   * shows one for an extension without a browser action. An extension with
+   * both can give each button its own copy of an item, and one menu holding
+   * both sets would list that item twice.
+   *
+   * @param {Window} win A browser window.
+   * @param {Element} menu The row's context menu, showing.
+   * @param {string} id The extension's id.
+   */
+  addActionItems(win, menu, id) {
+    const policy = WebExtensionPolicy.getByID(id);
+    const extension = policy?.extension;
+    if (!extension) {
+      return;
+    }
+    const onPageAction = !!menu.triggerNode?.closest?.(".sval-page-action");
+    const browserAction =
+      !onPageAction && win.gUnifiedExtensions.browserActionFor(policy);
+    if (browserAction) {
+      browserAction.updateContextMenu(menu);
+      return;
+    }
+    if (
+      (extension.hasPermission("menus") ||
+        extension.hasPermission("contextMenus")) &&
+      win.BrowserPageActions.shownExtensionActions().some(
+        action => action.extensionID === id
+      )
+    ) {
+      lazy.ExtensionParent.apiManager.global.actionContextMenu({
+        extension,
+        onPageAction: true,
+        menu,
+      });
     }
   },
 };
