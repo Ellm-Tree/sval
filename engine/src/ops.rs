@@ -429,6 +429,65 @@ fn parse_setting_value(json: Option<String>) -> Result<Option<serde_json::Value>
     }
 }
 
+/// The most bytes a Markup page's address may hold. A page is the address
+/// a person browsed, and no browser address runs past this in practice.
+const MAX_MARKUP_PAGE: usize = 8 * 1024;
+
+/// The most bytes one note's record may hold as JSON. The largest a
+/// person writes is a few paragraphs, and every device stores and syncs each
+/// record whole.
+const MAX_ANNOTATION: usize = 32 * 1024;
+
+/// The address a Markup page is keyed by: neither empty nor longer than
+/// [`MAX_MARKUP_PAGE`].
+pub(crate) fn parse_markup_page(page: &str) -> Result<&str, Invalid> {
+    if page.is_empty() || page.len() > MAX_MARKUP_PAGE {
+        return Err(Invalid::new(
+            Reason::BadMarkupPage,
+            format!(
+                "a Markup page is an address of 1 to {MAX_MARKUP_PAGE} bytes: got {}",
+                page.len()
+            ),
+        ));
+    }
+    Ok(page)
+}
+
+/// A note's record: JSON text holding an object of at most
+/// [`MAX_ANNOTATION`] bytes.
+fn parse_annotation(json: &str) -> Result<serde_json::Value, Invalid> {
+    if json.len() > MAX_ANNOTATION {
+        return Err(Invalid::new(
+            Reason::BadAnnotation,
+            format!(
+                "a note's record holds at most {MAX_ANNOTATION} bytes: got {}",
+                json.len()
+            ),
+        ));
+    }
+    match serde_json::from_str::<serde_json::Value>(json) {
+        Ok(value @ serde_json::Value::Object(_)) => Ok(value),
+        Ok(other) => Err(Invalid::new(
+            Reason::BadAnnotation,
+            format!("a note's record is a JSON object: got {other}"),
+        )),
+        Err(err) => Err(Invalid::new(
+            Reason::BadAnnotation,
+            format!("a note's record must be JSON: {err}"),
+        )),
+    }
+}
+
+/// Refuses a node that is not a note: the note setters write fields
+/// no other kind carries.
+fn require_markup_note(doc: &Document, id: NodeId) -> Result<(), Failure> {
+    match doc.node(id) {
+        Some(node) if node.kind == NodeKind::MarkupNote => Ok(()),
+        Some(_) => Err(Invalid::new(Reason::NotAMarkupNote, format!("not a note: {id}")).into()),
+        None => require_node(doc, id),
+    }
+}
+
 /// A favorite-document node kind from the host: `favorite`, `folder` or
 /// `separator`. Any other kind belongs to another document.
 fn parse_favorite_kind(kind: &str) -> Result<NodeKind, Invalid> {
@@ -679,6 +738,21 @@ pub(crate) enum Op {
     /// A tab was selected: it is touched when its touch is an hour old or
     /// more (idle-tab archive spec §4.1).
     MarkUsed { id: String },
+    /// A note in the `markup` document (markup spec §1), at the fresh
+    /// id the host minted. With a `parent` it is a reply to that note;
+    /// without one it goes under the page node for `page`, added when the
+    /// document has none. `annotation_json` is the W3C record as JSON text.
+    AddMarkupNote {
+        id: String,
+        page: String,
+        parent: Option<String>,
+        annotation_json: String,
+        offset: Option<crate::types::Offset>,
+    },
+    /// A note's whole record, stamping the content group only.
+    SetMarkupNote { id: String, annotation_json: String },
+    /// Where a note's card sits, stamping the placement group only.
+    SetMarkupNoteOffset { id: String, x: f64, y: f64 },
     /// Deletes a node and everything beneath it: closing a tab, or deleting
     /// a group, a workspace or a Favorites folder with its contents. It
     /// stamps nothing, because a deletion leaves no record (spec §5.4).
@@ -991,6 +1065,40 @@ pub(crate) fn apply_op(
             let id = doc.add_favorite(kind, guid, parent, before, after, name, url, by, now);
             mark_local(doc, id, local);
             Ok(Applied::added(id))
+        }
+        Op::AddMarkupNote {
+            id,
+            page,
+            parent,
+            annotation_json,
+            offset,
+        } => {
+            let id = parse_id(&id)?;
+            let page = parse_markup_page(&page)?;
+            let parent = parse_optional_id(parent)?;
+            let annotation = parse_annotation(&annotation_json)?;
+            if let Some(parent) = parent {
+                require_markup_note(doc, parent)?;
+            }
+            require_unused(doc, id)?;
+            doc.add_markup_note(id, page, parent, annotation, offset, by, now);
+            Ok(Applied::added(id))
+        }
+        Op::SetMarkupNote {
+            id,
+            annotation_json,
+        } => {
+            let id = parse_id(&id)?;
+            let annotation = parse_annotation(&annotation_json)?;
+            require_markup_note(doc, id)?;
+            doc.set_markup_note(id, annotation, by, now);
+            Ok(Applied::default())
+        }
+        Op::SetMarkupNoteOffset { id, x, y } => {
+            let id = parse_id(&id)?;
+            require_markup_note(doc, id)?;
+            doc.set_markup_note_offset(id, crate::types::Offset { x, y }, by, now);
+            Ok(Applied::default())
         }
         Op::MovePinsToRoot => {
             let moved = crate::pins::move_pins_to_root(doc, by);

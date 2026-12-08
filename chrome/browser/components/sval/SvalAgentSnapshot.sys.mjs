@@ -245,6 +245,15 @@ export class RefTable {
   }
 
   /**
+   * @param {Element} element
+   * @returns {string|null} The ref a snapshot gave `element`, without giving
+   *   it one.
+   */
+  refOf(element) {
+    return this.#byElement.get(element) ?? null;
+  }
+
+  /**
    * The element `ref` names, while it is still in `document`.
    *
    * @param {Document} document

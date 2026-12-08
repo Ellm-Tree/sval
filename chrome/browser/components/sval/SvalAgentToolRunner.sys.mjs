@@ -49,6 +49,8 @@ import { MAX_UPLOAD_BYTES } from "moz-src:///browser/components/sval/SvalAgentUp
 const complete = (gate, sites, dialogs) =>
   typeof gate?.act === "function" &&
   typeof sites?.allowLoad === "function" &&
+  typeof sites?.askAboutPage === "function" &&
+  typeof sites?.askAboutSite === "function" &&
   typeof sites?.checkPage === "function" &&
   typeof sites?.checkSite === "function" &&
   typeof sites?.allowUpload === "function" &&
@@ -56,6 +58,9 @@ const complete = (gate, sites, dialogs) =>
   typeof sites?.listDownloads === "function" &&
   typeof sites?.allowConsole === "function" &&
   typeof sites?.consoleAllowed === "function" &&
+  typeof sites?.allowMarkup === "function" &&
+  typeof sites?.markupAllowed === "function" &&
+  typeof sites?.allowRemovingNotes === "function" &&
   typeof sites?.allowPageTools === "function" &&
   typeof sites?.pageToolsAllowed === "function" &&
   typeof sites?.decidePageToolCall === "function" &&
@@ -196,10 +201,12 @@ export function createToolRunner(parts = null) {
         await call.enter(args.tab, tool.page);
       }
       const result = await tool.run(call, args);
+      call.ended(!result.failed);
       return throttledMs
         ? withFields(result, { throttled_ms: throttledMs })
         : result;
     } catch (err) {
+      call.ended(false);
       if (throttledMs && err instanceof ToolError) {
         err.details = { ...err.details, throttled_ms: throttledMs };
       }

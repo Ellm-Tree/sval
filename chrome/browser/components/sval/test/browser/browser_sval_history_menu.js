@@ -124,6 +124,7 @@ add_task(async function the_menu_lists_its_items_in_order() {
     MENU_IDS.peek,
     MENU_IDS.quickPeek,
     MENU_IDS.split,
+    MENU_IDS.markup,
     "-",
     MENU_IDS.copy,
     MENU_IDS.copyClean,
@@ -224,6 +225,36 @@ add_task(async function quick_peek_follows_its_setting() {
   Assert.ok(!item.hidden, "with Quick Peek turned off, the item stays");
   Assert.ok(item.disabled, "and is unavailable");
   await closePopup(menu);
+});
+
+add_task(async function markup_opens_the_page_in_the_mode() {
+  const { SvalMarkupUI } = ChromeUtils.importESModule(
+    "moz-src:///browser/components/sval/SvalMarkupUI.sys.mjs"
+  );
+  await visit([{ uri: VISITED, title: "Menu page" }]);
+  const panel = await showHistory();
+  atTaskEnd(() => hideHistory());
+  const menu = await rowMenu(panel, VISITED);
+  const before = gBrowser.selectedTab;
+  await chooseMenuItem(itemOf(menu, MENU_IDS.markup), menu, "Create Markup");
+  await TestUtils.waitForCondition(
+    () =>
+      gBrowser.selectedTab !== before &&
+      SvalMarkupUI.isOn(gBrowser.selectedBrowser),
+    "the page opens in a tab of its own, in Markup"
+  );
+  is(
+    gBrowser.selectedBrowser.currentURI.spec,
+    VISITED,
+    "the tab shows the row's page"
+  );
+  const opened = gBrowser.selectedTab;
+  SvalMarkupUI.exit(gBrowser.selectedBrowser);
+  await TestUtils.waitForCondition(
+    () => !SvalMarkupUI.isOn(opened.linkedBrowser),
+    "leaving Markup"
+  );
+  BrowserTestUtils.removeTab(opened);
 });
 
 add_task(async function copy_and_clean_copy_take_the_address() {

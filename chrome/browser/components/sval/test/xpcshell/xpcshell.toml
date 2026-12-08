@@ -223,6 +223,10 @@ run-if = [
   "os == 'mac'",
 ]
 
+["test_sval_markup_share.js"]
+
+["test_sval_markup_store.js"]
+
 ["test_sval_mirror.js"]
 
 ["test_sval_my_filters_lines.js"]

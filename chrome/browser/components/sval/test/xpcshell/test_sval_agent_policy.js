@@ -17,6 +17,7 @@ const {
   siteOfPrincipal,
   levelFor,
   localPlaceOf,
+  notePermissionOf,
   POLICY_MAPS,
   ruledNames,
   ruleOf,
@@ -261,7 +262,8 @@ add_task(function a_local_site_with_no_rule_asks_under_any_open_default() {
 
 /**
  * A rule Sval cannot read is no rule: its site follows the default (spec
- * §5.2). An unknown default, and a sites value that is not a map, ask.
+ * §5.2). An unknown default is Sval's own, which asks, and a sites value
+ * that is not a map holds no rule, so every site follows the default.
  */
 add_task(function an_unreadable_value_follows_the_default() {
   Assert.deepEqual(
@@ -286,9 +288,9 @@ add_task(function an_unreadable_value_follows_the_default() {
     "an unknown default asks"
   );
   Assert.deepEqual(
-    levelFor({ default: "read-only", sites: ["full"] }, "0"),
-    { level: "ask-before-writes", known: false, asks: true },
-    "a sites value that is not a map holds nothing, and asks"
+    levelFor({ default: "read-only", sites: ["full"] }, "a.example"),
+    { level: "read-only", known: false, asks: false },
+    "a sites value that is not a map holds nothing, so the default decides"
   );
   Assert.deepEqual(
     levelFor(null, "a.example"),
@@ -486,8 +488,8 @@ add_task(function unreadable_rules_are_deleted_and_follow_the_default() {
   Assert.deepEqual(lost.policy.sites, {});
   Assert.equal(
     lost.policy.default,
-    "ask",
-    "a sites value that is not a map makes every site ask"
+    "full",
+    "a sites value that is not a map leaves the user's default"
   );
   Assert.deepEqual(
     cleanPolicy("garbage").policy,
@@ -829,6 +831,7 @@ const ENTRIES = {
   downloads: "allow",
   uploads: { folders: [{ path: "/a", subfolders: false }] },
   console: "deny",
+  markup: "allow",
   apps: { mailto: "allow" },
   pageToolSites: "allow",
   pageToolGrants: { search: "a".repeat(64) },
@@ -867,6 +870,7 @@ add_task(function a_site_s_rule_is_its_own_entry_in_each_map() {
     downloads: "allow",
     uploads: ENTRIES.uploads,
     console: "deny",
+    markup: "allow",
     apps: ENTRIES.apps,
     toolSite: "allow",
     grants: ENTRIES.pageToolGrants,
@@ -874,7 +878,7 @@ add_task(function a_site_s_rule_is_its_own_entry_in_each_map() {
   Assert.notEqual(rule.uploads, policy.uploads["a.example"], "a copy");
   Assert.deepEqual(
     Object.keys(ruleOf(policy, "a.example", map => !map.tools)),
-    ["level", "downloads", "uploads", "console", "apps"]
+    ["level", "downloads", "uploads", "console", "markup", "apps"]
   );
   Assert.deepEqual(ruleOf(policy, "c.example"), {}, "no rule of its own");
   Assert.deepEqual(ruleOf(null, "a.example"), {});
@@ -941,6 +945,7 @@ add_task(function file_defaults_answer_for_sites_with_no_entry() {
     downloads: {},
     uploads: {},
     console: {},
+    markup: {},
     apps: {},
     fileDefaults: { downloads: "allow", uploads: { folders: [docs] } },
   });
@@ -963,4 +968,24 @@ add_task(function file_defaults_answer_for_sites_with_no_entry() {
     !("fileDefaults" in cleanPolicy({ fileDefaults: { apps: "deny" } }).policy),
     "defaults left with nothing are deleted"
   );
+});
+
+/**
+ * An agent's answers about notes ask until the user gives one Sval can
+ * read (markup spec §6.2).
+ */
+add_task(function note_answers_ask_until_read() {
+  Assert.equal(notePermissionOf(DEFAULT_POLICY, "removeNotes"), "ask");
+  Assert.equal(
+    notePermissionOf({ removeNotes: "allow" }, "removeNotes"),
+    "allow"
+  );
+  let { policy } = cleanPolicy({ removeNotes: "maybe" });
+  Assert.ok(
+    !("removeNotes" in policy),
+    "an answer Sval cannot read asks again"
+  );
+  ({ policy } = cleanPolicy({ removeNotes: "deny" }));
+  Assert.equal(policy.removeNotes, "deny");
+  Assert.deepEqual(policy.markup, {}, "and a policy reads notes per site");
 });

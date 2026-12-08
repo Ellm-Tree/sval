@@ -71,6 +71,13 @@ import {
 } from "moz-src:///browser/components/sval/SvalAgentControl.sys.mjs";
 import { detect } from "moz-src:///browser/components/sval/SvalAgentChallenge.sys.mjs";
 
+const lazy = {};
+// Lazy: the Markup tools import this module.
+ChromeUtils.defineESModuleGetters(lazy, {
+  closeShownNote:
+    "moz-src:///browser/components/sval/SvalAgentToolsMarkup.sys.mjs",
+});
+
 /**
  * What an input's query settles with when a `confirm` or `prompt` opened
  * before the page answered it.
@@ -219,6 +226,8 @@ export class ToolCall {
     this.session = session;
     this.agent = session.agent;
     this.task = task;
+    /** Where the call told a window what it is doing (`report`). */
+    this.reported = null;
   }
 
   /**
@@ -238,6 +247,7 @@ export class ToolCall {
     );
     this.tab = tab;
     this.browser = found.browser;
+    lazy.closeShownNote(found.browser);
     if (this.tool.activity && !this.tool.namesWhereItGoes) {
       this.report();
     }
@@ -251,7 +261,21 @@ export class ToolCall {
    *   own, as for a load.
    */
   report(site) {
+    this.reported = { browser: this.browser, site };
     reportActivity(this.browser, this.tool.activity, site);
+  }
+
+  /**
+   * Tells the window the call has ended: what it did, when it succeeded,
+   * and nothing when it failed, since it did nothing the line could name.
+   *
+   * @param {boolean} succeeded
+   */
+  ended(succeeded) {
+    if (this.reported) {
+      const { browser, site } = this.reported;
+      reportActivity(browser, succeeded ? this.tool.did : "", site, false);
+    }
   }
 
   /**
@@ -263,6 +287,11 @@ export class ToolCall {
    */
   async enter(tab, needs) {
     await this.find(tab);
+    // Asking can wait minutes on the user, so the checks that read the
+    // page come after it.
+    if (needs.site) {
+      await this.askAboutPage();
+    }
     if (needs.dialog) {
       this.refuseIfDialogOpen();
     }
@@ -275,8 +304,18 @@ export class ToolCall {
       // site the agent may not read meanwhile. A reading tool asks the
       // page's actor in the same turn as this check, so what it reads is
       // what was judged; an input is judged again as it goes (`gate.act`).
+      await this.askAboutPage();
       this.checkPage();
     }
+  }
+
+  /**
+   * Asks the user about the page's site when the agent has no decision for
+   * it, as a tab the user handed over or browsed in shows a site the agent
+   * never loaded.
+   */
+  async askAboutPage() {
+    await this.sites.askAboutPage(this.agent, this.task, this.browser);
   }
 
   /** Throws unless the agent may open the site the tab shows now. */

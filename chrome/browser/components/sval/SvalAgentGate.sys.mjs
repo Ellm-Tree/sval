@@ -242,6 +242,8 @@ import {
   createAsker,
   decideSiteToolCall,
   DOWNLOADS,
+  MARKUP,
+  REMOVE_NOTES,
   SITE,
   SITE_TOOL_CALL,
   SITE_TOOLS,
@@ -464,6 +466,20 @@ export async function mayOpenApp(uri, principal, bc, appName) {
   }
   return true;
 }
+
+/**
+ * A site the agent has no decision for, which a tool on the tab asks the
+ * user about as it enters.
+ *
+ * @param {string} site
+ * @returns {ToolError}
+ */
+const undecided = site =>
+  new ToolError(
+    "site_undecided",
+    `The user hasn't decided on ${site} for this agent yet. Call a tool on this tab again, and Sval asks them.`,
+    { reason: "undecided" }
+  );
 
 const denied = site =>
   new ToolError(
@@ -1499,11 +1515,55 @@ export function createAgentGate({
     if (asker.byHostRules(SITE, agent, { site })) {
       throw refusedByHostRules();
     }
-    throw new ToolError(
-      "policy_denied",
-      `${site} has not been allowed for this agent. Tell the user, and don't look for another way to reach it.`,
-      { reason: "not_allowed" }
-    );
+    // No decision is neither a yes nor a no. A tool on the tab asks about
+    // the site (`askAboutPage`); a listing, a result's tab block or a page
+    // that moved since the tool asked reports the site as undecided.
+    throw undecided(site);
+  }
+
+  /**
+   * Asks the user about `site` when the agent has no decision for it, as
+   * a first load of the site does, and records the answer. A site with a
+   * decision is left to it.
+   *
+   * @param {object} agent
+   * @param {object} task
+   * @param {string|null|undefined} site A site from `hostOf`; null for
+   *   about:blank, undefined for one Sval could not work out.
+   */
+  async function askAboutSite(agent, task, site) {
+    if (
+      typeof site !== "string" ||
+      decideLoad(store.policyOf(agent.agentId), site) !== "ask"
+    ) {
+      return;
+    }
+    if (asker.byHostRules(SITE, agent, { site })) {
+      throw refusedByHostRules();
+    }
+    await awaitAnswer({
+      wait: waitOf(task),
+      answer: () =>
+        asker.alert(SITE, agent, { site, place: localPlaceOf(site) }).answer,
+      awaiting: SITE.awaiting({ site }),
+      closing,
+    });
+  }
+
+  /**
+   * Asks about the site of the page `browser` shows, which the agent did
+   * not load itself when the user handed the tab over or browsed in it
+   * while in control (`askAboutSite`).
+   *
+   * @param {object} agent
+   * @param {object} task
+   * @param {object} browser
+   */
+  async function askAboutPage(agent, task, browser) {
+    const windowGlobal = browser.browsingContext?.currentWindowGlobal;
+    if (windowGlobal) {
+      await askAboutSite(agent, task, hostOfDocument(windowGlobal));
+    }
   }
 
   /**
@@ -1811,6 +1871,42 @@ export function createAgentGate({
     },
 
     /**
+     * Whether the agent may read and add the Markup Notes on pages of
+     * `site`, asking the user the first time (markup spec §6.1), as
+     * `allowConsole` does.
+     *
+     * @param {object} agent
+     * @param {string} site
+     * @param {object} [task] The call's task, carrying its wait.
+     * @returns {Promise<void>} Every refusal throws a `ToolError`.
+     */
+    async allowMarkup(agent, site, task) {
+      await asker.permit(MARKUP, agent, { site }, waitOf(task));
+    },
+
+    /**
+     * @param {object} agent
+     * @param {string} site
+     * @returns {boolean} Whether the agent may read the Markup Notes on
+     *   `site` now, read again once they are, as `consoleAllowed` is.
+     */
+    markupAllowed(agent, site) {
+      return asker.decision(MARKUP, agent, { site }) === "allow";
+    },
+
+    /**
+     * Whether the agent may remove Markup Notes it did not add, asking the
+     * user the first time (markup spec §6.2).
+     *
+     * @param {object} agent
+     * @param {object} [task] The call's task, carrying its wait.
+     * @returns {Promise<void>} Every refusal throws a `ToolError`.
+     */
+    async allowRemovingNotes(agent, task) {
+      await asker.permit(REMOVE_NOTES, agent, {}, waitOf(task));
+    },
+
+    /**
      * Waits for the next download decided in tab `browserId`: from now, so
      * a decision made while a navigation runs is caught, and for `ms` more
      * once `start` is called. It settles with null after that, or on
@@ -2004,19 +2100,7 @@ export function createAgentGate({
       if (asker.byHostRules(SITE, agent, { site })) {
         throw refusedByHostRules();
       }
-      if (decideLoad(store.policyOf(agent.agentId), site) === "ask") {
-        const answer = await awaitAnswer({
-          wait: waitOf(task),
-          answer: () =>
-            asker.alert(SITE, agent, { site, place: localPlaceOf(site) })
-              .answer,
-          awaiting: SITE.awaiting({ site }),
-          closing,
-        });
-        if (answer === "allow") {
-          return true;
-        }
-      }
+      await askAboutSite(agent, task, site);
       // Read again: a refusal at the alert is recorded as the site blocked,
       // and a policy gone with the agent unpaired is no block to show.
       const current = store.policyOf(agent.agentId);
@@ -2027,8 +2111,12 @@ export function createAgentGate({
       if (decision === "deny" && current && !closed) {
         return "blocked";
       }
-      throw denied(site);
+      throw decision === "ask" ? undecided(site) : denied(site);
     },
+
+    askAboutPage,
+
+    askAboutSite,
 
     checkPage,
 

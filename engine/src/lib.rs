@@ -116,6 +116,9 @@ pub mod types;
 mod archive_tests;
 
 #[cfg(test)]
+mod markup_tests;
+
+#[cfg(test)]
 mod favorites_tests;
 
 #[cfg(test)]

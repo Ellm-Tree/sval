@@ -44,6 +44,11 @@ python3 "$REPO_ROOT/scripts/check-mask-icons.py" || mask_status=$?
 icons_status=0
 python3 "$REPO_ROOT/scripts/check-icons.py" || icons_status=$?
 
+# The docs' Markup Notes format page is the text Sval gives agents
+# (scripts/check-markup-format.py says why).
+format_status=0
+python3 "$REPO_ROOT/scripts/check-markup-format.py" || format_status=$?
+
 # The iPhone app's copy of the filter lists Sval knows, against the
 # desktop's (scripts/generate-ios-blocking-lists.py says why).
 catalog_status=0
@@ -239,6 +244,10 @@ fi
 if [[ "$branding_status" -ne 0 ]]; then
   echo "error: scripts/branding-inventory.sh found Firefox art that docs/firefox-assets.md does not decide" >&2
   exit "$branding_status"
+fi
+if [[ "$format_status" -ne 0 ]]; then
+  echo "error: scripts/check-markup-format.py found the docs' Markup Notes format page out of step with markup-format.md" >&2
+  exit "$format_status"
 fi
 if [[ "$wire_status" -ne 0 ]]; then
   echo "error: scripts/check-agent-wire.py found Sval and sval-mcp stating their wire differently" >&2

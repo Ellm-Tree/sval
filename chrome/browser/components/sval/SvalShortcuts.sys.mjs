@@ -44,6 +44,7 @@ import { ShortcutUtils } from "resource://gre/modules/ShortcutUtils.sys.mjs";
 import {
   COPY_ADDRESS_KEY,
   LAUNCHER_KEY,
+  MARKUP_KEY,
   MENU_KEYS,
   MODE_KEYS,
   MODE_NAMES,
@@ -67,6 +68,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
   SvalPeek: "moz-src:///browser/components/sval/SvalPeek.sys.mjs",
   SvalSiteControls:
     "moz-src:///browser/components/sval/SvalSiteControls.sys.mjs",
+  SvalMarkupUI: "moz-src:///browser/components/sval/SvalMarkupUI.sys.mjs",
   SvalSiteStylePanel:
     "moz-src:///browser/components/sval/SvalSiteStylePanel.sys.mjs",
   setZeroG: "moz-src:///browser/components/sval/SvalToolbar.sys.mjs",
@@ -376,6 +378,7 @@ export const RENAMED_KEYS = {
   [MODE_KEYS.remove]: { title: MODE_NAMES.remove },
   [MODE_KEYS.snip]: { title: MODE_NAMES.snip },
   [STYLE_KEY]: { title: STYLE_NAME },
+  [MARKUP_KEY]: { title: "Create or exit Markup" },
   [COPY_ADDRESS_KEY]: { title: "Copy the page’s address" },
   // The View menu's item reads Enter or Exit by the state it finds.
   [ZERO_G_KEY]: { title: "Zero-G" },
@@ -520,6 +523,7 @@ export const SvalShortcuts = {
       ...Object.values(MODE_KEYS),
       NEW_WORKSPACE_KEY,
       STYLE_KEY,
+      MARKUP_KEY,
     ]) {
       const key = doc.createXULElement("key");
       key.id = id;
@@ -573,6 +577,10 @@ export const SvalShortcuts = {
       }
       if (event.target.id === STYLE_KEY) {
         lazy.SvalSiteStylePanel.open(win, { focus: true });
+        return;
+      }
+      if (event.target.id === MARKUP_KEY) {
+        lazy.SvalMarkupUI.toggle(win);
         return;
       }
       const mode = modeOfKey(event.target.id);

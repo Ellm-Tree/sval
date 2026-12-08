@@ -4,6 +4,7 @@ description: Pause an agent, use its tabs yourself, then give the Workspace back
 ---
 
 import Screenshot from "../../../../../components/Screenshot.astro";
+import Since from "../../../../../components/docs/Since.astro";
 
 When you take control, the agent pauses and its Workspace is yours to use.
 When you're done, you give the Workspace back and the agent carries on.
@@ -43,6 +44,15 @@ Workspace.**
 - An agent can't complete a check that asks whether you're human. When a
   page asks for that check, the card in the agent's window tells you and
   asks you to take control.
+
+<Since v="0.1.0-rc.13">
+
+- An agent can also hand you its Workspace when the next step is yours,
+  such as signing in or reviewing the agent's Markup Notes. The bar above
+  the page says what the agent is waiting for, and the agent carries on
+  once you give the Workspace back.
+
+</Since>
 - A Quick Peek you open in the agent's window belongs to the agent too, so the
   agent can read and use it.
 - To leave an agent's window without taking control, choose one of your

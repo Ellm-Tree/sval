@@ -34,6 +34,7 @@ add_task(function context_menu_items_depend_on_row_kind() {
       "favorite",
       "copyMarkdownLink",
       "styleSite",
+      "markup",
       "createSplitSeparator",
       "createSplit",
       "addToSplit",
@@ -49,7 +50,7 @@ add_task(function context_menu_items_depend_on_row_kind() {
     ],
     "a tab is a leaf: a new tab beside it, a copy of it, rename and its undoing, the moves, Pin and Pin " +
       "to This Workspace, Add to Favorites, copy as a Markdown link, style " +
-      "its site, a " +
+      "its site, Markup on its page, a " +
       "split beside it or one to join, unload, keep loaded, the media button'sentry, close, " +
       "then Archive and Never archive, " +
       "each block of like entries after a separator, and no colour or " +

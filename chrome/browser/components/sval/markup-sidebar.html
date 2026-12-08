@@ -1,0 +1,103 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: AGPL-3.0-only WITH AdditionRef-sval-app-store
+   - Copyright 2026 Ellm Tree, Inc. -->
+<!-- The Markup sidebar (markup spec §3.1): the selected tab's page's
+   - markup in page order, opened in Firefox's sidebar while the tab is in
+   - Markup mode (`SvalMarkupUI`). -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src chrome:; object-src 'none'"
+    />
+    <meta name="color-scheme" content="light dark" />
+    <title>Markup Notes</title>
+    <link rel="stylesheet" href="chrome://global/skin/global.css" />
+    <link
+      rel="stylesheet"
+      href="chrome://browser/content/sval/markup-sidebar.css"
+    />
+    <script
+      type="module"
+      src="chrome://browser/content/sval/elements/sval-elements.mjs"
+    ></script>
+    <script
+      type="module"
+      src="chrome://browser/content/sval/markup-sidebar.mjs"
+    ></script>
+  </head>
+  <body>
+    <header class="head">
+      <span class="glyph markup" aria-hidden="true"></span>
+      <h1 class="title">Markup Notes</h1>
+      <sval-button
+        type="icon"
+        class="share"
+        data-action="share"
+        aria-label="Share Markup Notes"
+        title="Share Markup Notes"
+      ></sval-button>
+      <sval-button type="primary" data-action="done">Done</sval-button>
+    </header>
+    <div class="actions">
+      <sval-choice class="tools" look="segments" aria-label="Tool">
+        <sval-choice-option value="text" title="Text">
+          <span slot="icon" class="glyph text"></span>Text
+        </sval-choice-option>
+        <sval-choice-option value="element" title="Element">
+          <span slot="icon" class="glyph element"></span>Element
+        </sval-choice-option>
+        <sval-choice-option value="page" title="Page">
+          <span slot="icon" class="glyph page"></span>Page
+        </sval-choice-option>
+      </sval-choice>
+    </div>
+    <section class="shared" hidden>
+      <header class="shared-head">
+        <span class="name">Shared notes</span><span class="count"></span>
+        <sval-button type="primary" size="small" data-action="keep">
+          Keep
+        </sval-button>
+      </header>
+      <ol class="list"></ol>
+    </section>
+    <p class="empty" hidden>
+      Drag across text with Text, or click part of the page with Element.
+    </p>
+    <details class="section" data-section="todo" open hidden>
+      <summary>
+        <span class="name">To-dos</span><span class="count"></span>
+      </summary>
+      <ol class="list"></ol>
+    </details>
+    <details class="section" data-section="comment" open hidden>
+      <summary>
+        <span class="name">Comments</span><span class="count"></span>
+      </summary>
+      <ol class="list"></ol>
+    </details>
+    <details class="section" data-section="highlight" open hidden>
+      <summary>
+        <span class="name">Highlights</span><span class="count"></span>
+      </summary>
+      <ol class="list"></ol>
+    </details>
+    <details class="section done-section" data-section="done" hidden>
+      <summary>
+        <span class="name">Completed To-dos</span><span class="count"></span
+        ><sval-switch
+          class="show-done"
+          aria-label="Show completed to-dos on the page"
+          title="Show on the page"
+        ></sval-switch>
+      </summary>
+      <ol class="list"></ol>
+    </details>
+    <footer class="foot" hidden>
+      <sval-button type="quiet" size="small" data-action="remove-all">
+        Clear Markup Notes
+      </sval-button>
+    </footer>
+  </body>
+</html>

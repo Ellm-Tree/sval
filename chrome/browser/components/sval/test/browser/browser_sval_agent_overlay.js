@@ -31,7 +31,7 @@ const { activityText } = ChromeUtils.importESModule(
 const { TOOLS } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalAgentToolTable.sys.mjs"
 );
-const doing = name => TOOLS.find(tool => tool.name === name).activity;
+const did = name => TOOLS.find(tool => tool.name === name).did;
 const { SvalAgents } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalAgents.sys.mjs"
 );
@@ -47,6 +47,12 @@ add_setup(async function () {
   });
 });
 
+add_task(function every_tool_that_says_what_it_does_says_what_it_did() {
+  for (const tool of TOOLS.filter(t => t.activity)) {
+    Assert.ok(tool.did, `${tool.name} says what it did`);
+  }
+});
+
 /**
  * The capsule says what the agent is doing in the selected tab, and where;
  * another tab's activity waits until that tab is selected.
@@ -59,19 +65,37 @@ add_task(async function the_overlay_says_what_the_agent_is_doing() {
   const host = browser.currentURI.hostPort;
   Assert.equal(
     status(),
-    activityText(doing("get_snapshot"), host),
-    "a read names the page's site"
+    activityText(did("get_snapshot"), host),
+    "a read that has ended says what it did, and on which site"
   );
   Assert.ok(status().includes(host), "the line names the site");
   await call("scroll_page", { tab, direction: "down" });
-  Assert.equal(status(), activityText(doing("scroll_page"), host));
+  Assert.equal(status(), activityText(did("scroll_page"), host));
+
+  const waiting = call("wait_for_text", { tab, text: "Arrived" });
+  const doing = TOOLS.find(t => t.name === "wait_for_text").activity;
+  await BrowserTestUtils.waitForCondition(
+    () => status() === activityText(doing, host),
+    "a call that runs says what the agent is doing"
+  );
+  await SpecialPowers.spawn(browser, [], () =>
+    content.document.body.append("Arrived")
+  );
+  await within(waiting, 10_000, "the text's arrival");
+  Assert.equal(status(), activityText(did("wait_for_text"), host));
+  await Assert.rejects(
+    call("click_element", { tab, ref: "e99999" }),
+    e => !!e.code
+  );
+  Assert.equal(status(), "", "a failed call leaves nothing it did");
+  await call("scroll_page", { tab, direction: "down" });
 
   const { tab: other } = await call("open_tab", { url: PAGE });
   Assert.ok(other, "the agent opened another tab");
   await showTab(win, win.gBrowser.getTabForBrowser(browser));
   Assert.equal(
     status(),
-    activityText(doing("scroll_page"), host),
+    activityText(did("scroll_page"), host),
     "each tab keeps its own line, shown when it is selected"
   );
   Assert.equal(

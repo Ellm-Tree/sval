@@ -110,8 +110,8 @@ add_task(function a_value_sval_does_not_know_follows_the_default() {
   );
   Assert.equal(
     decideLoad(policy({ sites: "garbage", default: "full" }), "example.org"),
-    "ask",
-    "a sites value that is not a map asks"
+    "allow",
+    "a sites value that is not a map holds no rule, so the default decides"
   );
   Assert.equal(
     decideLoad(policy({ default: "Full" }), "example.org"),
@@ -1133,23 +1133,21 @@ add_task(async function an_allowed_action_sends_its_writes_unless_read_only() {
 });
 
 /**
- * A tool reads a page only on a site the agent may open now: one the user
- * has not answered about yet is refused like a blocked one, in words that
- * say it was not allowed rather than that it was blocked.
+ * A page on a site the user has not answered about, as a tab handed to the
+ * agent shows, is neither allowed nor refused: reading it waits for the
+ * user's answer, asked as a first load asks, and the answer is recorded.
  */
-add_task(async function a_page_on_an_unanswered_site_is_refused() {
-  const { gate, asked } = await gateWith({
+add_task(async function a_page_on_an_unanswered_site_asks_the_user() {
+  const { gate, asked, sites } = await gateWith({
     fields: { sites: { "example.com": "full", "example.org": "blocked" } },
+    answer: () => "allow",
   });
   Assert.strictEqual(gate.checkSite(AGENT, "example.com"), true);
   Assert.strictEqual(gate.checkSite(AGENT, null), true, "no site, no check");
   Assert.throws(
     () => gate.checkSite(AGENT, "example.net"),
-    e =>
-      e instanceof ToolError &&
-      e.code === "policy_denied" &&
-      e.details?.reason === "not_allowed",
-    "a site nobody answered about is refused"
+    e => e instanceof ToolError && e.details?.reason === "undecided",
+    "a site nobody answered about is undecided, not refused"
   );
   Assert.throws(
     () => gate.checkSite(AGENT, "example.org"),
@@ -1157,9 +1155,18 @@ add_task(async function a_page_on_an_unanswered_site_is_refused() {
       e instanceof ToolError &&
       e.code === "policy_denied" &&
       e.details?.reason === "blocked",
-    "and so is a blocked one"
+    "a blocked one is refused"
   );
-  Assert.equal(asked.length, 0, "and nothing is asked: a read is no load");
+  Assert.equal(asked.length, 0, "checking asks nothing");
+
+  await gate.askAboutSite(AGENT, callTask(), "example.org");
+  await gate.askAboutSite(AGENT, callTask(), "example.com");
+  Assert.equal(asked.length, 0, "a site with a decision is not asked about");
+
+  await gate.askAboutSite(AGENT, callTask(), "example.net");
+  Assert.equal(asked.length, 1, "the undecided one is asked about");
+  Assert.strictEqual(gate.checkSite(AGENT, "example.net"), true);
+  Assert.ok("example.net" in sites(), "and the answer is recorded");
 });
 
 /**

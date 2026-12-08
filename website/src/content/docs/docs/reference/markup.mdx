@@ -1,0 +1,143 @@
+---
+title: Markup
+description: What each Markup control does, from the Markup Notes sidebar and a note's card to the notes on a page and Settings › Sites.
+since: 0.1.0-rc.13
+---
+
+Markup pins to-dos, comments, and highlights to a page. Sval keeps the notes
+with the page's address and syncs them to your other devices.
+
+## The Markup Notes sidebar
+
+The sidebar opens on the side of the window away from the Workspace panel,
+and the page narrows to make room. While the sidebar is open, the page is in
+Markup, and clicks on the page make notes.
+
+- **Share Markup Notes.** Sval copies a link that carries the page's notes,
+  or saves the notes in a `.sval` file when the notes don't fit in a link.
+- **Done.** Sval ends Markup, as pressing Escape or closing the sidebar also
+  does.
+- **Text**, **Element**, and **Page.** Your choice sets what a new note pins
+  to, and Text is chosen each time Markup starts.
+  - **Text:** a note pins to the text you drag across, the word you
+    double-click, or the paragraph you triple-click.
+  - **Element:** a note pins to the part of the page you click. A slider in
+    the card widens the note to a larger part that holds the one you
+    clicked.
+  - **Page:** a card opens for the whole page. While Page is chosen, each
+    click on the page opens another page note.
+- **Shared notes.** The section lists the notes from a link or a `.sval`
+  file you opened, and **Keep** saves every note in the section.
+
+The page's own notes come next, in the order they appear on the page:
+
+- **To-dos.** The section lists the to-dos you haven't checked off.
+- **Comments.** The section lists the notes with words that aren't to-dos.
+- **Highlights.** The section lists the notes with no words.
+- **Completed To-dos.** The section lists the to-dos you've checked off and
+  starts folded. Turning on the switch in the section's header shows
+  checked-off to-dos on the page.
+
+Each row shows what the note says and when the note was made, with a
+**Delete** button, and a to-do's row also has the to-do's box. A note whose
+text or part of the page is gone, or hidden for now, stays in its kind's
+section and comes last there. The
+note's row then has a mark next to the time: a broken link for **Not found
+on this page**, or a crossed eye for **Hidden on the page now**. Selecting a
+row scrolls to the note and opens the note's card. Sval leaves out a section
+with no notes in it.
+
+**Clear Markup Notes** is at the end of the list. Sval asks **Clear Markup
+Notes on this page?**, then deletes every note on the page and the notes'
+replies from every device.
+
+## A note's card
+
+- **To-do or Comment.** The choice sets the note's kind, and a new note
+  starts as a to-do. Someone else's note shows the author's name in place of
+  the choice.
+- **The box.** On a to-do, the box checks the to-do off or reopens the
+  to-do.
+- **The note's field.** Enter or **Save** saves the note, and Shift+Enter
+  starts a new line. The time the note was made shows below the field.
+- **Replies.** Each reply shows its author and when it was made, and your
+  own replies say **You**. Checking off a to-do adds a reply that says
+  **Marked done**, and reopening the to-do adds one that says **Reopened**.
+- **Reply.** The field at the bottom of the card sends a reply when you
+  press Enter or select the send button.
+- **Delete.** Sval deletes the note with the note's replies.
+
+Dragging a card by its top moves the card, and Sval keeps the card where you
+put it. Escape closes the card and drops a note you haven't saved.
+
+## Notes on the page
+
+Highlights and outlines are pink with a dark edge, so they show on any page.
+Markup draws them in a layer of Sval's own over the page, and the page's
+scripts can't read the layer.
+
+- **Markers.** A marker on the page's left edge sits level with each note's
+  text or part of the page, and a right-to-left page has the markers on the
+  page's right edge. The marker's icon shows the note's kind: an open to-do,
+  a checked-off to-do, a comment, a highlight, or a page note. Markers that
+  would overlap stack down.
+- **Markers at the top of the edge.** Page notes stack at the top of the
+  markers' edge. A note whose text or part of the page is gone, or hidden for
+  now as in a closed menu, stacks after them, and its card says why.
+- **A marker's tip.** Pointing at a marker shows what the note says, who
+  wrote the note, and when.
+- **Selecting a marker.** Sval opens the note's card.
+- **Shared notes.** A shared note's marker and card have a dashed pink edge.
+
+## The Markup Notes count
+
+On a page with notes, the page's bottom-right corner shows these controls:
+
+- **The count.** Selecting the count, such as **3 Markup Notes**, starts
+  Markup on the page.
+- **Open All Markup Notes.** Every note with words opens at once next to
+  what the note is pinned to, until **Close All Markup Notes** closes the
+  notes. The choice stays on this device.
+- **Hide Markup Notes.** Highlights and markers leave every page until **Show
+  Markup Notes** brings them back. This choice syncs to your other devices.
+- **Share Markup Notes.** The button works as the sidebar's Share Markup
+  Notes does.
+
+## Other ways to start Markup
+
+- **Markup in the address bar.** The Markup button is pinned to the address
+  bar at first.
+- **Create Markup in a menu.** Create Markup is in the page's right-click
+  menu and a tab's menu as well as the Tab menu and the site settings menu.
+  On a page in Markup the item reads **Exit Markup**.
+- **The Launcher.** The Launcher has **Create Markup** and **Exit Markup**.
+- **History.** **Create Markup** in a page's menu in History opens the page
+  in a new tab, then starts Markup.
+- **Create or exit Markup.** Settings › Keyboard shortcuts lists this
+  command with no shortcut until you give the command one.
+
+Private windows don't offer Markup, because Sval keeps nothing from a
+private window.
+
+## Settings › Sites
+
+A site's page has a **Markup Notes** card that lists each of the site's
+pages with notes and how many notes each page has. Each page has an **Open**
+button that opens the page in a new tab. **Clear Markup Notes** deletes
+every note on every page of the site once you confirm. A site with no notes
+shows **No Markup Notes**.
+
+## Agents
+
+An agent can read the notes on a page in the agent's own Workspace, add
+notes and replies, and check off to-dos. Each note an agent adds names the
+agent and shows the agent's app icon. Sval asks you the first time an agent
+uses Markup Notes on a site, and again the first time an agent wants to
+remove a note the agent didn't add.
+
+## Related pages
+
+- [Mark up a page](/docs/how-to/markup/mark-up-a-page/)
+- [Share Markup Notes](/docs/how-to/markup/share-markup-notes/)
+- [Agent settings and controls](/docs/reference/agents/)
+- [The Markup Notes format](/docs/reference/markup-format/)

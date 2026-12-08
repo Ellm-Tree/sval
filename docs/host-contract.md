@@ -822,6 +822,36 @@ Two devices' Favorites meeting for the first time keep both devices'
 favorites and folders, same-named or not. Repair files a stranded favorite
 under Favorites, never under a workspace.
 
+### Markup
+
+A host keeps markup in a document named `markup` (markup spec §1). A
+page is a root node keyed by the page's address, as the host decides it, and
+its markup are its children. A reply is a child of the note it answers.
+
+- `markupPageId(page)` is the node id of the page node for `page`: a
+  UUIDv5, so every device derives the same id.
+
+- `{ kind: "addMarkupNote", id, page, parent?, annotationJson, offset? }` adds
+  the note `id`, a fresh id the host mints, holding the W3C record
+  `annotationJson`, a JSON object as text of at most 32 KiB. With `parent`
+  it is a reply to that note; without one it goes under the page node for
+  `page`, added when the document has none. `page` is 1 to 8 KiB.
+  `offset` is `{ x, y }`. Every node above the new note is touched, so a
+  peer that deleted its page or its note unseen keeps them.
+- `{ kind: "setMarkupNote", id, annotationJson }` replaces a note's record,
+  stamping the content group only.
+- `{ kind: "setMarkupNoteOffset", id, x, y }` sets where its card sits,
+  stamping the placement group only, so a drag and an edit made on two
+  devices both survive.
+- Refusals: `bad_markup_page`, `bad_annotation` and `not_a_markup_note`, a
+  `parent` or an `id` that is not a note.
+- `remove(id)` deletes a note with its replies. A host removes a page
+  node in the same batch as its last note.
+- `markup(page)` returns every note on the page, replies included, as
+  `[{ id, replyTo, order, annotation, offset, contentAt, placementAt }]`,
+  `replyTo` null for a note of the page's own, ordered by `replyTo` and
+  then by `order`.
+
 ### History
 
 A host syncs history in one document per ISO week, named `history-YYYY-Www`,

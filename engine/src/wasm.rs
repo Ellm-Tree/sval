@@ -58,13 +58,26 @@ use crate::host::{
     group_code_for_display, own_device_path, run_archive_idle, run_archive_now, run_archive_peek,
     run_import_archived, run_mark_restored, run_restore, run_sync_to, seal_pairing_core,
 };
-use crate::ops::{apply_json, parse_device_id, parse_favorite_guid, parse_timestamp, remove};
+use crate::ops::{
+    apply_json, parse_device_id, parse_favorite_guid, parse_markup_page, parse_timestamp, remove,
+};
 use crate::sync::{FileCopies, Target};
 use crate::types::Document;
-use crate::views::{archived_json, favorites_json, settings_json, shards_json, visits_json};
+use crate::views::{
+    archived_json, favorites_json, markup_json, markup_pages_json, settings_json, shards_json,
+    visits_json,
+};
 use js_sys::{Array, Uint8Array};
 use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::*;
+
+/// The node id of the page node for the address `page` in the `markup`
+/// document (markup spec §1).
+#[wasm_bindgen(js_name = markupPageId)]
+pub fn markup_page_id(page: &str) -> Result<String, JsValue> {
+    let page = parse_markup_page(page).map_err(to_js_err)?;
+    Ok(crate::types::markup_page_id(page).to_string())
+}
 
 /// The node id of the favorite whose guid is `guid` (favorites-native spec
 /// §3).
@@ -401,6 +414,20 @@ impl SvalDocument {
     /// among siblings.
     pub fn favorites(&self) -> Result<String, JsValue> {
         favorites_json(&self.0).map_err(to_js_err)
+    }
+
+    /// Every note on the page `page`, replies included, as a JSON array of
+    /// `{ id, replyTo, order, annotation, offset, contentAt, placementAt }`,
+    /// ordered by `replyTo` and then by order among siblings.
+    pub fn markup(&self, page: &str) -> Result<String, JsValue> {
+        markup_json(&self.0, page).map_err(to_js_err)
+    }
+
+    /// Every page with notes, as a JSON array of `{ page, notes }`, `notes`
+    /// counting a page's own notes, ordered by address.
+    #[wasm_bindgen(js_name = markupPages)]
+    pub fn markup_pages(&self) -> Result<String, JsValue> {
+        markup_pages_json(&self.0).map_err(to_js_err)
     }
 
     /// Every visit as a JSON array of `{ id, url, title, visitedAt,
@@ -1133,6 +1160,27 @@ mod binding_tests {
         );
         let settings: serde_json::Value = serde_json::from_str(&doc.settings().unwrap()).unwrap();
         assert_eq!(settings, json!({"sval.search": "ddg"}));
+    }
+
+    #[test]
+    fn a_markup_note_added_through_the_boundary_reads_back_through_it() {
+        let mut doc = SvalDocument::new();
+        let page = "https://example.com/a";
+        let id = "00000000-0000-4000-8000-0000000000c1";
+        let op = json!({ "kind": "addMarkupNote", "id": id, "page": page,
+                         "annotationJson": r#"{"motivation":"commenting"}"# });
+        apply(&mut doc, op, 1.0);
+        let rows: Vec<serde_json::Value> =
+            serde_json::from_str(&doc.markup(page).unwrap()).unwrap();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0]["id"], id);
+        assert_eq!(rows[0]["annotation"]["motivation"], "commenting");
+        let pages: serde_json::Value = serde_json::from_str(&doc.markup_pages().unwrap()).unwrap();
+        assert_eq!(pages, json!([{ "page": page, "notes": 1 }]));
+        assert_eq!(
+            markup_page_id(page).unwrap(),
+            crate::types::markup_page_id(page).to_string()
+        );
     }
 
     #[test]

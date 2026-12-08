@@ -464,7 +464,13 @@ Object.assign(SvalPanel, {
     // The workspace this window shows tries each colour on the window
     // itself, and a group on its rows; a closed dialog puts their own
     // colour back.
-    const live = node.kind === WORKSPACE && row.id === this._workspace.id;
+    // An agent's Workspace wears the agent's colour on every window
+    // (`sval-panel.css`), so its own colour is not offered.
+    const agents =
+      node.kind === WORKSPACE &&
+      this._modules.SvalPanelModel.agentLabelOf(this._nodes, row.id) !== null;
+    const live =
+      node.kind === WORKSPACE && row.id === this._workspace.id && !agents;
     const group = node.kind === this._modules.SvalTree.GROUP;
     let preview;
     if (live) {
@@ -494,6 +500,9 @@ Object.assign(SvalPanel, {
         color: held.color,
         transparency: SvalColor.transparencyOf(held.transparency),
         emoji: held.emoji ?? "",
+        ...(agents && {
+          colorLocked: "Agent Workspaces keep their own color.",
+        }),
         ...(ownArchive && { autoArchive: ownArchive }),
         save,
         preview,
@@ -1392,7 +1401,9 @@ Object.assign(SvalPanel, {
    * @param {string} agent The agent's label.
    * @returns {Promise<{ok: boolean, history: boolean, tabs: string[]}>}
    *   whether to go ahead, whether the user chose to include the history,
-   *   and the tab nodes that move.
+   *   and the tab nodes that move. A tick of the notes' checkbox is
+   *   recorded here, before the move, so the agent is not asked about
+   *   notes the user just let it read (markup spec §6.3).
    */
   async _confirmHandToAgent(id, destination, agent) {
     const nodes = this._nodes;
@@ -1405,17 +1416,23 @@ Object.assign(SvalPanel, {
       signIns = "shared";
     }
     let history = false;
-    if (signIns === "kept") {
-      const { SvalFirefox } = this._modules;
-      const held = [];
-      for (const win of Services.wm.getEnumerator("navigator:browser")) {
-        for (const n of tabs) {
-          const tab = win.SvalPanel?.observer?.tabFor(n);
-          if (tab) {
-            held.push([win, tab]);
-          }
+    const held = [];
+    for (const win of Services.wm.getEnumerator("navigator:browser")) {
+      for (const n of tabs) {
+        const tab = win.SvalPanel?.observer?.tabFor(n);
+        if (tab) {
+          held.push([win, tab]);
         }
       }
+    }
+    // Only an agent paired with this device has a policy to record in.
+    const store = this._modules.SvalAgents.store;
+    const paired = store?.agentOfWorkspace(destination) ?? null;
+    const notes = paired
+      ? this._modules.notesInTabs(held.map(([, tab]) => tab.linkedBrowser))
+      : { count: 0, sites: [] };
+    if (signIns === "kept") {
+      const { SvalFirefox } = this._modules;
       for (const [win, tab] of held) {
         if (SvalFirefox.isLazy(tab)) {
           continue;
@@ -1436,10 +1453,18 @@ Object.assign(SvalPanel, {
         agent,
         tabs.length,
         signIns,
-        history
+        history,
+        notes.count
       )
     );
-    return { ok: answer.ok, history: history && !!answer.checked, tabs };
+    if (answer.ok && notes.count && answer.checked?.notes) {
+      await store.allowMarkupOn(paired.agentId, notes.sites);
+    }
+    return {
+      ok: answer.ok,
+      history: history && !!answer.checked?.history,
+      tabs,
+    };
   },
 
   /**

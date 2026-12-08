@@ -12,8 +12,9 @@
  * the tool whose input raised one returns as soon as it opens, and
  * `answer_dialog` answers it through the write gate, for a dialog whose page
  * and frame are on sites the agent may act on. A dialog from a frame of a
- * Blocked or undecided site, a refused site or a frame of unknown site is the
- * user's to answer.
+ * site the user hasn't decided on asks the user about that site first. One
+ * from a frame of a Blocked site, a refused site or a frame of unknown site
+ * is the user's to answer.
  *
  * `browser_sval_agent_dialog_holds_the_tab.js` covers what an open dialog
  * holds back.
@@ -217,20 +218,28 @@ async function frameConfirm(setup) {
 }
 
 /**
- * A dialog from a frame of a site the user has not decided on is the user's
- * to answer, as a Blocked frame's is: its answer resumes that site's script,
- * which the user never let the agent act on. Its words stay withheld.
+ * A dialog from a frame of a site the user has not decided on asks the user
+ * about that site first: its answer resumes that site's script. Deny keeps
+ * the dialog the user's to answer, and its words stay withheld meanwhile.
  */
-add_task(async function an_undecided_frames_dialog_is_the_users() {
+add_task(async function an_undecided_frames_dialog_asks_about_its_site() {
   const setup = await dialogsSetup();
-  const { raw, call, tab, browser } = setup;
+  const { raw, call, tab, browser, win } = setup;
   const frame = await frameConfirm(setup);
   const refused = bodyOf(await raw("get_snapshot", { tab }));
   Assert.deepEqual(refused.dialog, { type: "withheld", message: "" });
+  const answering = call("answer_dialog", { tab, accept: true });
+  const doc = await alertIn(win);
+  Assert.equal(doc.querySelector(".sval-aa").dataset.kind, "site");
+  Assert.ok(
+    doc.getElementById("sval-aa-question").textContent.includes("example.org"),
+    "the user is asked about the frame's site"
+  );
+  await choose(doc, "deny");
   await Assert.rejects(
-    call("answer_dialog", { tab, accept: true }),
+    answering,
     e => e.code === "policy_denied" && /example\.org/.test(e.message),
-    "the answer is refused, naming the frame's site"
+    "a denied site's dialog is refused, naming the site"
   );
   Assert.equal(dialogsUp(browser), 1, "the confirm stays up for the user");
   Assert.equal(

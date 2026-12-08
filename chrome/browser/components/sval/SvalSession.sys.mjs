@@ -13,6 +13,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
   SvalEngine: "moz-src:///browser/components/sval/SvalEngine.sys.mjs",
   SvalFolderUpkeep:
     "moz-src:///browser/components/sval/SvalFolderUpkeep.sys.mjs",
+  SvalMarkupStore: "moz-src:///browser/components/sval/SvalMarkup.sys.mjs",
   SvalFavoritesStore:
     "moz-src:///browser/components/sval/SvalFavoritesStore.sys.mjs",
   SvalHistorySync: "moz-src:///browser/components/sval/SvalHistorySync.sys.mjs",
@@ -181,6 +182,13 @@ export const SvalSession = {
     lazy.SvalFavoritesStore.startFor(engine).catch(err =>
       lazy.SvalLog.warn(
         `favorites did not start, and tab sync goes on: ${lazy.SvalLog.errorName(err)}`
+      )
+    );
+    // Markup are the profile's from its engine's start, so a page opened
+    // at once shows its own (markup spec §1).
+    lazy.SvalMarkupStore.startFor(engine).catch(err =>
+      lazy.SvalLog.warn(
+        `markup did not start, and tab sync goes on: ${lazy.SvalLog.errorName(err)}`
       )
     );
     // History begins past first run. Device names go through the settings

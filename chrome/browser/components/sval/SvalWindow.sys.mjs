@@ -13,6 +13,7 @@
 
 import { AppConstants } from "resource://gre/modules/AppConstants.sys.mjs";
 import { PrivateBrowsingUtils } from "resource://gre/modules/PrivateBrowsingUtils.sys.mjs";
+import { SvalMarkupUI } from "moz-src:///browser/components/sval/SvalMarkupUI.sys.mjs";
 import { SvalEmailMenu } from "moz-src:///browser/components/sval/SvalEmailMenu.sys.mjs";
 import { SvalExtensionButtonMenu } from "moz-src:///browser/components/sval/SvalExtensionButtonMenu.sys.mjs";
 import { SvalFullScreen } from "moz-src:///browser/components/sval/SvalFullScreen.sys.mjs";
@@ -497,6 +498,7 @@ export const SvalWindow = {
       }
       SvalHeader.startWindow(win);
       SvalPagePopup.startWindow(win);
+      SvalMarkupUI.initWindow(win);
     };
     Services.obs.addObserver(started, "browser-delayed-startup-finished");
   },

@@ -20,6 +20,19 @@
   --sval-icon-full-screen: url("chrome://browser/content/sval/icons/maximize.svg");
   --sval-icon-exit-full-screen: url("chrome://browser/content/sval/icons/minimize.svg");
   --sval-icon-zero-g: url("chrome://browser/content/sval/icons/app-window.svg");
+  --sval-icon-markup: url("chrome://browser/content/sval/icons/highlighter.svg");
+  --sval-icon-markup-text: url("chrome://browser/content/sval/icons/text-cursor.svg");
+  --sval-icon-markup-element: url("chrome://browser/content/sval/icons/mouse-pointer-2.svg");
+  --sval-icon-markup-comment: url("chrome://browser/content/sval/icons/message-square-text.svg");
+  --sval-icon-markup-page: url("chrome://browser/content/sval/icons/file-text.svg");
+  --sval-icon-markup-todo: url("chrome://browser/content/sval/icons/list-todo.svg");
+  --sval-icon-markup-open: url("chrome://browser/content/sval/icons/square.svg");
+  --sval-icon-markup-done: url("chrome://browser/content/sval/icons/square-check.svg");
+  --sval-icon-markup-share: url("chrome://browser/content/sval/icons/share.svg");
+  --sval-icon-markup-person: url("chrome://browser/content/sval/icons/user-round.svg");
+  --sval-icon-markup-lost: url("chrome://browser/content/sval/icons/link-2-off.svg");
+  --sval-icon-markup-hidden: url("chrome://browser/content/sval/icons/eye-off.svg");
+  --sval-icon-markup-closed: url("chrome://browser/content/sval/icons/message-square.svg");
   --sval-icon-panel-on-right: url("chrome://browser/content/sval/icons/panel-right.svg");
   --sval-icon-split: url("chrome://browser/content/sval/header-icons/split.svg");
   --sval-icon-pin: url("chrome://browser/content/sval/icons/pin.svg");
@@ -166,6 +179,7 @@
   --sval-icon-two-finger-swipe: url("chrome://browser/content/sval/sync-icons/two-finger-swipe.svg");
   --sval-icon-add: url("chrome://browser/content/sval/icons/plus.svg");
   --sval-icon-check: url("chrome://browser/content/sval/icons/check.svg");
+  --sval-icon-send: url("chrome://browser/content/sval/icons/arrow-up.svg");
   --sval-icon-close: url("chrome://browser/content/sval/icons/x.svg");
   --sval-icon-undo: url("chrome://browser/content/sval/icons/undo-2.svg");
   --sval-icon-edit: url("chrome://browser/content/sval/dialog-icons/pencil.svg");

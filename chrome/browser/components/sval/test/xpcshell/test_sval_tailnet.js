@@ -332,8 +332,15 @@ add_task(async function the_default_rules_let_agents_act_on_every_site() {
     downloads: {},
     uploads: {},
     console: {},
+    markup: {},
     apps: {},
     pageTools: "off",
+    fileDefaults: {
+      downloads: "deny",
+      uploads: "deny",
+      console: "deny",
+      markup: "deny",
+    },
   });
   Assert.deepEqual(DEFAULT_ALLOWED, [{ kind: "owner" }]);
   Assert.equal(DEFAULT_RULES.isolated, true);
@@ -352,12 +359,14 @@ add_task(async function each_site_of_its_own_decides_over_every_site() {
     downloads: { "example.com": "deny", "192.168.1.7": "allow" },
     uploads: { "example.com": "deny", "192.168.1.7": { folders } },
     console: { "example.com": "allow", "192.168.1.7": "deny" },
+    markup: {},
     apps: {},
     pageTools: "off",
     fileDefaults: {
       downloads: "allow",
       uploads: { folders },
       console: "allow",
+      markup: "deny",
     },
   });
 });

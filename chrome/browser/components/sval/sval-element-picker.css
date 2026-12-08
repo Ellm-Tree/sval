@@ -18,11 +18,15 @@
 @import url("chrome://browser/content/sval/sval-scope.css");
 @import url("chrome://browser/content/sval/sval-icons.css");
 
+/* Each tool that picks an element has its own colour and line, so a page
+   with Markup Notes on it never reads as picked: Remove from this site is
+   red and dashed, Snip orange and solid, and Markup's Element tool pink
+   (`sval-markup.css`). */
 .overlay {
-  --remove-edge: #1f6bff;
-  --remove-fill: rgba(31, 107, 255, 0.14);
-  --remove-hatch: rgba(31, 107, 255, 0.24);
-  --remove-label-bg: #1f6bff;
+  --remove-edge: #e5484d;
+  --remove-fill: rgba(229, 72, 77, 0.12);
+  --remove-hatch: rgba(229, 72, 77, 0.22);
+  --remove-label-bg: #e5484d;
   --remove-label-ink: #ffffff;
   --remove-halo-in: #ffffff;
   --remove-halo-out: #03051a;
@@ -205,7 +209,7 @@
 
 .mark {
   position: fixed;
-  border: 2px solid var(--remove-edge);
+  border: 2px dashed var(--remove-edge);
   border-radius: 3px;
   background: var(--remove-fill);
   box-shadow:
@@ -226,6 +230,7 @@
 
 .overlay[mode="snip"] .mark {
   border-color: var(--snip-edge);
+  border-style: solid;
   background: var(--snip-fill);
 }
 

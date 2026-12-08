@@ -75,6 +75,7 @@ export const openTab = {
   page: null,
   actsOn: args => agentSiteOf(args.url),
   activity: "Opening a tab",
+  did: "Opened a tab",
   async run(call, { url }) {
     // Refused before a window opens for it, or the user is asked about
     // its site.
@@ -151,6 +152,7 @@ export const navigateTab = {
       : agentSiteOf(args.to);
   },
   activity: "Going to a page",
+  did: "Went to a page",
   namesWhereItGoes: true,
   async run(call, { tab, to }) {
     const { browser } = call;

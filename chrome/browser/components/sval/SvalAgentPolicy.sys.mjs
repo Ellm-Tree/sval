@@ -300,7 +300,7 @@ export function uploadFoldersOf(entry) {
 }
 
 /**
- * @param {"downloads"|"uploads"|"console"} kind
+ * @param {"downloads"|"uploads"|"console"|"markup"} kind
  * @param {unknown} value
  * @returns {"allow"|"deny"|null} What a `kind` entry holding `value`
  *   decides, or null for a value Sval cannot read. A download or a console
@@ -396,10 +396,21 @@ export function appPermissionFor(policy, host, scheme) {
 
 /**
  * The per-site permissions of their own, beside the level, that answer
- * `"allow"` or `"deny"`: files to and from the site, and reading what its
- * pages write to the console (spec §5.2).
+ * `"allow"` or `"deny"`: files to and from the site, reading what its
+ * pages write to the console (spec §5.2), and reading and adding its
+ * pages' Markup Notes (markup spec §6.1).
  */
-export const FILE_KINDS = ["downloads", "uploads", "console"];
+export const FILE_KINDS = ["downloads", "uploads", "console", "markup"];
+
+/**
+ * An agent's own answers about Markup Notes on every page (markup spec
+ * §6.2): removing notes someone else added. Each is `"ask"` until the user
+ * answers.
+ */
+export const NOTE_PERMISSIONS = Object.freeze(["removeNotes"]);
+
+/** What each of `NOTE_PERMISSIONS` can hold. */
+export const NOTE_ANSWERS = Object.freeze(["ask", "allow", "deny"]);
 
 /** Whether an agent may use sites' tools (site-tools spec §4.1, layer B). */
 export const PAGE_TOOLS_SETTINGS = Object.freeze(["off", "ask", "on"]);
@@ -526,6 +537,7 @@ export const DEFAULT_POLICY = Object.freeze({
   downloads: Object.freeze({}),
   uploads: Object.freeze({}),
   console: Object.freeze({}),
+  markup: Object.freeze({}),
   apps: Object.freeze({}),
 });
 
@@ -548,20 +560,22 @@ function isRuleName(name) {
  * - An entry is named by a site or by a host under its site, as
  *   `scopeOfHost` names them. One named by anything else,
  *   `www.` of a site included, is deleted, as no lookup reaches it.
- * - A site, download, upload, console or apps entry Sval cannot read is
- *   deleted, so the name follows the names above it (`mostSpecificRule`)
- *   or the agent's default, and Sval asks again about what none of them
- *   decides. An upload folder or an app scheme Sval cannot read is deleted
- *   from its entry.
+ * - A site, download, upload, console, markup or apps entry Sval cannot
+ *   read is deleted, so the name follows the names above it
+ *   (`mostSpecificRule`) or the agent's default, and Sval asks again about
+ *   what none of them decides. An upload folder or an app scheme Sval
+ *   cannot read is deleted from its entry.
  * - An answer about a site's tools, or a remembered tool, that Sval cannot
  *   read is deleted, so Sval asks again. A setting for sites' tools it
  *   cannot read is `"ask"` (site-tools spec §4.1). A site-tools field the
  *   policy does not hold stays absent.
+ * - An answer about adding or removing notes that Sval cannot read is
+ *   deleted, so Sval asks again.
  * - A `fileDefaults` answer Sval cannot read is deleted, so a site with no
  *   entry of its own asks again, and `fileDefaults` left with no answer is
  *   deleted.
- * - A per-site map that is not a map is replaced by an empty one. For
- *   `sites`, the default becomes `"ask"` as for a default Sval cannot read.
+ * - A per-site map that is not a map is replaced by an empty one, so
+ *   each site follows the user's default.
  *
  * Only a hand-edited `agents.json` holds anything Sval cannot read, or one a
  * later build wrote, which is left as it is.
@@ -592,9 +606,6 @@ export function cleanPolicy(stored) {
     const entries = mapOf(policy[map]);
     if (!entries) {
       policy[map] = {};
-      if (map === "sites") {
-        policy.default = "ask";
-      }
       continue;
     }
     const kept = Object.entries(entries).flatMap(([name, value]) => {
@@ -626,6 +637,11 @@ export function cleanPolicy(stored) {
     !PAGE_TOOLS_SETTINGS.includes(policy.pageTools)
   ) {
     policy.pageTools = "ask";
+  }
+  for (const name of NOTE_PERMISSIONS) {
+    if (policy[name] !== undefined && !NOTE_ANSWERS.includes(policy[name])) {
+      delete policy[name];
+    }
   }
   if (!DEFAULTS.includes(policy.default)) {
     policy.default = "ask";
@@ -733,11 +749,10 @@ export function localPlaceOf(site) {
  *   has not seen can hold: `asks` says whether its first visit asks the
  *   user, under an `"ask"` default or for a local site (`localPlaceOf`)
  *   under any default but `"blocked"`, and its level is the default level,
- *   or `DEFAULT_LEVEL` while it asks. A sites value that is not a map asks,
- *   as `cleanPolicy` makes it.
+ *   or `DEFAULT_LEVEL` while it asks. A sites value that is not a map
+ *   holds no rule.
  */
 export function levelFor(policy, host) {
-  const sites = mapOf(policy?.sites);
   const level = ruleFor(policy, "sites", host, value =>
     LEVELS.includes(value) ? value : null
   );
@@ -749,7 +764,6 @@ export function levelFor(policy, host) {
   // (spec §5.2): the user chose that default for sites on the internet.
   const asks =
     defaultOf(policy) === "ask" ||
-    (!sites && policy?.sites !== undefined && policy?.sites !== null) ||
     (defaultOf(policy) !== "blocked" && localPlaceOf(site) !== null);
   return {
     level: asks ? DEFAULT_LEVEL : defaultLevelOf(policy),
@@ -763,7 +777,7 @@ export function levelFor(policy, host) {
  * site entry's shape, or null when it holds none Sval can read.
  *
  * @param {object|null|undefined} policy
- * @param {"downloads"|"uploads"|"console"} kind
+ * @param {"downloads"|"uploads"|"console"|"markup"} kind
  * @returns {unknown}
  */
 function fileDefaultOf(policy, kind) {
@@ -775,7 +789,7 @@ function fileDefaultOf(policy, kind) {
 
 /**
  * @param {object|null|undefined} policy
- * @param {"downloads"|"uploads"|"console"} kind
+ * @param {"downloads"|"uploads"|"console"|"markup"} kind
  * @param {string} host A host or a site.
  * @returns {"allow"|"deny"|null} What the user decided for the most
  *   specific name along `host`'s scope chain with an entry Sval can read,
@@ -826,6 +840,16 @@ export function decideLoad(policy, host) {
     return "ask";
   }
   return level === "blocked" ? "deny" : "allow";
+}
+
+/**
+ * @param {object|null|undefined} policy
+ * @param {"removeNotes"} name One of `NOTE_PERMISSIONS`.
+ * @returns {"ask"|"allow"|"deny"} What the user answered, `"ask"` until
+ *   they have.
+ */
+export function notePermissionOf(policy, name) {
+  return NOTE_ANSWERS.includes(policy?.[name]) ? policy[name] : "ask";
 }
 
 /**

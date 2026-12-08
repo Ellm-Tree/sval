@@ -262,8 +262,8 @@ SPDX-License-Identifier = "MIT"
 # The icons that Lucide derives from Feather (arrow-left, check,
 # chevron-down, chevron-right, chevron-up, alert-circle, help-circle,
 # more-horizontal, sidebar, plus, search, download,
-# external-link, link, maximize, minimize, moon and x, as Feather names
-# them), which Lucide's license puts under Feather's MIT license. Each
+# external-link, link, maximize, minimize, moon, square and x, as Feather
+# names them), which Lucide's license puts under Feather's MIT license. Each
 # stroke is set to `context-fill`.
 [[annotations]]
 path = [
@@ -272,6 +272,7 @@ path = [
   "chrome/browser/components/sval/icons/chevron-down.svg",
   "chrome/browser/components/sval/icons/chevron-right.svg",
   "chrome/browser/components/sval/icons/chevron-up.svg",
+  "chrome/browser/components/sval/icons/arrow-up.svg",
   "chrome/browser/components/sval/icons/circle-alert.svg",
   "chrome/browser/components/sval/icons/circle-help.svg",
   "chrome/browser/components/sval/icons/download.svg",
@@ -284,6 +285,7 @@ path = [
   "chrome/browser/components/sval/icons/panel-left.svg",
   "chrome/browser/components/sval/icons/plus.svg",
   "chrome/browser/components/sval/icons/search.svg",
+  "chrome/browser/components/sval/icons/square.svg",
   "chrome/browser/components/sval/icons/x.svg",
   "chrome/browser/components/sval/notification-icons/chevron-down.svg",
 ]

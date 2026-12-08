@@ -447,15 +447,16 @@ export async function ask(
 }
 
 /**
- * Brings the alert to the user's notice. An agent asks while Sval is usually
- * behind the agent's own app, and an alert nobody sees holds the agent's call.
+ * Brings the alert, or a workspace an agent handed the user, to the user's
+ * notice. An agent asks while Sval is usually behind the agent's own app, and
+ * an alert nobody sees holds the agent's call.
  * `focus` raises the alert's window. `getAttention` still signals wherever
  * that raise is refused. Neither is worth losing the alert over, so a throw
  * is only logged.
  *
- * @param {Window} win The window the alert is in.
+ * @param {Window} win The window the alert, or the workspace, is in.
  */
-function drawAttention(win) {
+export function drawAttention(win) {
   for (const method of ["focus", "getAttention"]) {
     try {
       win[method]();

@@ -296,6 +296,10 @@
   --sval-glyph: var(--sval-icon-clean-address);
 }
 
+.sval-prot-glyph[data-icon="ep-markup"] {
+  --sval-glyph: var(--sval-icon-markup);
+}
+
 .sval-prot-glyph[data-icon="ep-pin"] {
   --sval-glyph: var(--sval-icon-pin);
 }

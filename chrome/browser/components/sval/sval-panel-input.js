@@ -148,6 +148,7 @@ Object.assign(SvalPanel, {
       copyMarkdownLink: () => this._copyMarkdownLink(row),
       duplicate: () => this._duplicateTab(row),
       styleSite: () => this._styleSite(row),
+      markup: () => this._markup(row),
       unload: () => this._modules.unloadTabs(window, this._tabsUnder(row)),
       keepLoaded: () => this._toggleKeepLoaded(row),
       clearLabel: () => this.setTabLabel(row.id, null),
@@ -315,6 +316,24 @@ Object.assign(SvalPanel, {
     }
     this._modules.SvalTabs.selectTab(window, tab);
     this._modules.SvalSiteStylePanel.open(window, { focus: true });
+  },
+
+  /**
+   * Enters Markup on `row`'s tab, selecting it, or leaves it.
+   *
+   * @param {object} row A tab's row.
+   */
+  _markup(row) {
+    const browser = this._observer?.tabFor(row.id)?.linkedBrowser;
+    if (!browser) {
+      return;
+    }
+    const markup = this._modules.SvalMarkupUI;
+    if (markup.isOn(browser)) {
+      markup.exit(browser);
+    } else {
+      markup.enter(browser);
+    }
   },
 
   /**

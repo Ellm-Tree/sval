@@ -352,6 +352,7 @@ which reach a page's own WebMCP tools, are in the site tools spec.
 |---|---|---|
 | `list_tabs` | Lists tabs in its own workspace | |
 | `set_task(task)` | Names its workspace for the work it is doing | |
+| `hand_to_user(message)` | Hands its workspace to the user with what it needs from them, and waits until they give it back (§6) | |
 | `open_tab(url)` | Opens a new tab in its workspace and waits for load | Site alert, if the site is new (§5.2) |
 | `close_tab(tab)` | Closes a tab in its workspace | |
 | `navigate_tab(tab, url \| back \| forward \| reload)` | Waits for load | Site alert, if new |
@@ -369,6 +370,11 @@ which reach a page's own WebMCP tools, are in the site tools spec.
 | `answer_dialog(tab, accept, text?)` | Answers the `confirm` or `prompt` dialog open in the tab; `text` fills a prompt (§4.1) | Write alert, if it causes writes |
 | `upload_file(tab, ref, paths)` | Gives a file input the named local files | Upload alert, if the site is undecided (§5.2) |
 | `get_console_messages(tab, cursor?, max_messages?)` | What the tab's page wrote to its console, oldest first, from a cursor (§4.5) | Console alert, if the site is undecided (§5.2) |
+| `get_markup_notes(tab)` | The page's Markup Notes as W3C records, each with its author, a to-do's state, its anchor, whether the page still has it and its element's ref (markup spec §6.1) | Markup alert, if the site is undecided |
+| `add_markup_note(tab, quote \| ref, note?, todo?)` | Pins a note, signed by the agent, to text or an element (markup spec §6.2) | Markup alert, if the site is undecided |
+| `reply_to_markup_note(tab, note_id, note?, todo?)` | Replies to a note as the agent; `todo` ticks off or reopens a to-do | Markup alert, if the site is undecided |
+| `remove_markup_note(tab, note_id)` | Removes a note with its replies, or one reply | Markup alert, if the site is undecided; Notes alert, the first time the note is not the agent's |
+| `get_markup_note_format()` | Sval's reference for its notes' format (markup spec §6.4) | |
 | `list_downloads()` | The agent's downloads: file name, saved path, state, bytes | Download alert when a page on an undecided site starts one (§5.2) |
 
 ### 4.1 Rules every tool follows
@@ -525,8 +531,8 @@ which reach a page's own WebMCP tools, are in the site tools spec.
   now it fails with `policy_denied`, and the agent can close the tab, or the user
   can answer in the agent's window. The same holds for the frame that raised the
   dialog: a frame from a Blocked site, or one whose site Sval cannot work out, is
-  the user's to answer. A frame from a site merely not yet allowed can be answered,
-  with its words withheld. An input that reaches a page while a dialog holds it is
+  the user's to answer. A frame from a site the user hasn't decided on is asked
+  about first, as a page's site is (§5.2). An input that reaches a page while a dialog holds it is
   refused there, so it never lands after the answer on whatever the page moved
   under it.
 - **Acting tools time out.** An acting tool (`click_element`, `type_text`,
@@ -827,15 +833,17 @@ is judged as the public site it names; Sval does not check where a load
 connects.
 
 Policy never syncs. **A value Sval cannot read counts as no decision.** A site
-whose level Sval does not know is a site the agent has never visited, so the next
-load asks first, even with "new sites: ask first" off, because the entry shows the
-user decided something about the site. Until the user answers, a damaged entry
-counts as "Ask before writes" whatever the default level is, so a page of that
-site already open has its writes held. No decision never grants more than asking
-does. A `downloads`, `uploads`, `console` or `apps` entry Sval does not know asks again; in
+whose level Sval cannot read has no rule, and follows the default the user chose.
+No decision never grants more than asking does, and never refuses either: a
+missing or unreadable record implies nothing, and the default decides. A tab the
+agent did not load itself, one the user handed over or browsed in while in
+control, shows a site the agent may have no decision for. The agent's first tool
+call on that tab asks the user, as a first load does, and records the answer. A
+`downloads`, `uploads`, `console` or `apps` entry Sval does not know asks again; in
 an `uploads` entry that is each folder, and in an `apps` entry each scheme. An
-unreadable default level is "Ask before writes", and an unreadable
-`askForNewSites` is on. Treating damage as Blocked would lock the agent out of a
+unreadable default is Sval's own, which asks first, and so is an unreadable
+`askForNewSites`. A `sites` value that is not a map holds no rule, and leaves the
+user's default as it is. Treating damage as Blocked would lock the agent out of a
 site the user allowed, with nothing to tell the user why. Treating it as new puts
 the decision back in front of the user, and only a hand-edited `agents.json` can
 hold such a value. A write keeps every field Sval does not know.
@@ -851,6 +859,8 @@ per site, not per file. Apps are decided once per site and scheme:
 | Downloads | The first time a page whose site has no `downloads` entry starts a download in an agent's tab, or the PDF viewer's Save is pressed in one: "Claude Code wants to download files from shop.example." | Every download from that site saves without asking, to the user's download folder, under the name Firefox picks. | Every download from that site is cancelled without asking. |
 | Uploads | An `upload_file` on a page whose top-level site does not deny uploads, unless every file lies in a folder its entry allows and none is hidden: "Claude Code wants to upload files from your computer to shop.example." The alert lists the full resolved path of every file the call sends, and names the folders Always allow adds: the folders of the files no folder of the entry allows. Under it the user picks what Always allow covers: "This folder only", the default, or "This folder and the folders inside it". | Allow sends that call's files. Always allow also adds those folders to the site's entry with the scope the user picked, and a later `upload_file` whose files all lie in the entry's folders goes ahead (decision 0129). | `upload_file` on that site fails with `policy_denied` without asking. |
 | Console | The first time a `get_console_messages` call reads a page whose site has no `console` entry: "Claude Code wants to read the messages shop.example writes to its developer console." The detail says sites sometimes write account details, sign-in codes or what the user types there, and that Sval remembers the answer for the site. | The agent reads the console of every page on the site without asking. | `get_console_messages` on that site fails with `console_denied` without asking. Closing the alert any other way is Deny. |
+| Markup | The first time an agent reads, adds, replies to or removes Markup Notes on a site with no `markup` entry, a read of a page with no notes included: "Claude Code wants to read and add Markup Notes on shop.example." Sval remembers the answer for the site, or for the host the user picks. | The agent reads the site's notes, adds notes and replies, and removes its own on every page of the site without asking. | Markup calls on that site fail with `markup_denied` without asking. Closing the alert any other way is Deny. |
+| Notes | The first time an agent removes a note it didn't add: "Claude Code wants to remove Markup Notes it didn't add." Remembered for the agent. | The agent removes others' notes on every page without asking. | The call fails with `notes_denied` without asking. Closing the alert any other way is Deny. |
 | Apps | The first time a page in an agent's tab asks to open an address whose scheme Gecko hands to another application, and the site that asked has no entry for that scheme: "Claude Code wants to open an app from zoom.us." The alert names the scheme, the application the address would open in when Gecko knows one, and the full address. | Allow opens that address. Always allow also records the scheme as allowed for the site, and its later addresses from that site open without asking. | Deny opens nothing. Always deny records the scheme as denied for the site, and its later addresses open nothing without asking. |
 
 **Which site a download belongs to** is the site of the document that triggered
@@ -1157,9 +1167,11 @@ at a glance and without reading, whether an agent is working in it.
   leading robot, shows neither in the switcher or the window title, and every user
   window carries its own title preface, so no page title can make a user window
   read as an agent's.
-- **Window.** A striped band along the toolbar and a frame in charcoal and grey,
-  stark and drained of colour, darker than any workspace tint a user can pick, so
-  the window reads as somewhere the user does not work. The window under the
+- **Window.** A striped band along the toolbar and a frame in grey, drained of
+  colour, so the window reads as somewhere the user does not work. Edit
+  Workspace shows an agent's Workspace's colour locked, with "Agent Workspaces
+  keep their own color." as its tooltip: the agent's grey is the colour of
+  every window it works in. The window under the
   overlay shows in greyscale. **Take control** is the one bright thing in it.
   Sval draws it with its own CSS (`sval-panel.css`, `:root[data-sval-agent]`).
   Firefox's own remote-control cue (`:root[remotecontrol]`) is not reused,
@@ -1234,9 +1246,22 @@ at a glance and without reading, whether an agent is working in it.
   the window commands the overlay lets through. A page's permission prompt
   waits, suppressed as Firefox suppresses it under a tab dialog, and shows once
   the user takes control.
+- **Handed to the user.** An agent whose next step is the user's, such as
+  reviewing its Markup Notes or signing in, calls `hand_to_user` with what it
+  needs, in at most 120 characters. The workspace becomes the user's as after
+  Take control, and the bar above the page reads "<agent> is waiting for you:
+  <message>", tinted apart from the bar Take control shows. Sval raises the
+  window and asks the system for the user's attention, as an alert does
+  (§5.6). The call waits as long as an alert does for the user to give the
+  workspace back, and answers `given_back`. Stop answers the call with
+  `stopped_by_user`, and a wait that runs out answers `user_in_control` and
+  leaves the bar as it is.
 - **Activity.** While a tool call runs, the overlay's card says what the agent
-  is doing ("Clicking 'Place order'"). A stopped agent's card says nothing of
-  it. `set_task` names the agent's workspace for the work it is doing.
+  is doing ("Clicking · example.com"). Once the call succeeds it says what the
+  agent did ("Clicked · example.com"), until the agent's next call there,
+  since between calls the agent may be thinking, waiting or done. A failed
+  call leaves the line empty. A stopped agent's card says nothing of it.
+  `set_task` names the agent's workspace for the work it is doing.
 - **Stop.** A large Stop button, with a square stop glyph, sits on the
   overlay's card next to Take control, because the toolbar is beneath the
   overlay. Pressed, it refuses every call the agent makes, `list_tabs` and
@@ -1374,7 +1399,7 @@ the profile with no listener is `access_off`, and no Sval at all is
 | A reply over 1 MiB | `result_too_large`, for that call alone; the connection stays open. |
 | A tool or dependency failed | `internal_error` naming only the error's name, as a tool error for `tools/call` and as JSON-RPC `-32603` for other requests. The message stays out because it can carry a path and the agent's model reads it. |
 | A method Sval does not implement | JSON-RPC `-32601`. |
-| Policy refusal | `policy_denied`, naming the site and saying whether it is blocked or not yet allowed. |
+| Policy refusal | `policy_denied`, naming the site the user blocked. A site with no decision is no refusal: a tool on its tab asks the user (§5.2), and `site_undecided` answers only when the page moved to such a site after the call entered the tab. |
 | An address that is not `http`, `https` or `about:blank` | `unsupported_url`. |
 | Tab outside the workspace | `not_controlled`. |
 | Ref from an older document | `stale_ref`. |

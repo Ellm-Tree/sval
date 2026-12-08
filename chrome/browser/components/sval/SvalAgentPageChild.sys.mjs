@@ -30,6 +30,14 @@ import {
   SOURCE_CHUNK_MAX,
   cap,
 } from "moz-src:///browser/components/sval/SvalAgentSnapshot.sys.mjs";
+import {
+  describeElement,
+  describeRange,
+  findElement,
+  findQuote,
+  fragmentNamesElement,
+  labelOf,
+} from "moz-src:///browser/components/sval/SvalMarkupAnchors.sys.mjs";
 
 const lazy = {};
 
@@ -54,6 +62,7 @@ const CHALLENGE_ANSWERS =
 const MAX_WAIT_MS = 30_000;
 
 const STALE_REF = { error: "stale_ref" };
+const ANCHOR_NOT_FOUND = { error: "anchor_not_found" };
 const NO_DOCUMENT = { error: "no_document" };
 const PAGE_CHANGED = { error: "page_changed" };
 const NOT_VISIBLE = { error: "not_visible" };
@@ -551,6 +560,10 @@ export class SvalAgentPageChild extends JSWindowActorChild {
         return this.#draw(data ?? {});
       case "challenge":
         return this.#challenge();
+      case "markupAnchors":
+        return this.#markupAnchors(data ?? {});
+      case "markupTarget":
+        return this.#markupTarget(data ?? {});
     }
     return null;
   }
@@ -595,6 +608,80 @@ export class SvalAgentPageChild extends JSWindowActorChild {
     } finally {
       windowUtils.microTaskLevel = microTaskLevel;
     }
+  }
+
+  /**
+   * Where each of a page's notes is (markup spec §6.1), found as Markup
+   * finds them to draw them, with the ref a snapshot gave the element it
+   * sits on, or the nearest element around it with one.
+   *
+   * @param {{selectors: Array<object[]|null>}} data Each note's W3C
+   *   selectors, null for a note on the page as a whole.
+   * @returns {{fragmentNamesElement: boolean, anchors: Array<{found:
+   *   boolean, ref?: string}>}|object}
+   */
+  #markupAnchors({ selectors }) {
+    const document = this.document;
+    if (!document?.documentElement) {
+      return NO_DOCUMENT;
+    }
+    const anchors = (Array.isArray(selectors) ? selectors : []).map(each => {
+      if (!each) {
+        return { found: true };
+      }
+      const range = findQuote(document, each);
+      let at = range?.startContainer ?? findElement(document, each);
+      if (!at) {
+        return { found: false };
+      }
+      for (; at; at = at.parentNode) {
+        const ref = Element.isInstance(at) ? this.#refs.refOf(at) : null;
+        if (ref) {
+          return { found: true, ref };
+        }
+      }
+      return { found: true };
+    });
+    return { fragmentNamesElement: fragmentNamesElement(document), anchors };
+  }
+
+  /**
+   * The W3C selectors of what an agent pins a note to (markup spec §6.2):
+   * the text a quote names, with its context and position as a person's
+   * selection records them, or the element a ref names.
+   *
+   * @param {{quote?: {exact: string, prefix?: string, suffix?: string},
+   *   ref?: string}} data
+   * @returns {{fragmentNamesElement: boolean, selector: object[], label:
+   *   string|null}|object}
+   */
+  #markupTarget({ quote, ref }) {
+    const document = this.document;
+    if (!document?.documentElement) {
+      return NO_DOCUMENT;
+    }
+    let selector = null;
+    let label = null;
+    if (quote) {
+      const range = findQuote(document, [
+        { type: "TextQuoteSelector", ...quote },
+      ]);
+      selector = range ? describeRange(range) : null;
+    } else {
+      const element = this.#refs.resolve(document, ref);
+      if (element) {
+        selector = describeElement(element);
+        label = labelOf(element);
+      }
+    }
+    if (!selector) {
+      return ANCHOR_NOT_FOUND;
+    }
+    return {
+      fragmentNamesElement: fragmentNamesElement(document),
+      selector,
+      label,
+    };
   }
 
   /**
@@ -1200,7 +1287,11 @@ export class SvalAgentPageChild extends JSWindowActorChild {
       // The parent reserved only this many numbers for the snapshot.
       throw new Error("snapshot handed out more refs than reserved");
     }
-    return { ...outline, nextRef };
+    return {
+      ...outline,
+      nextRef,
+      fragmentNamesElement: fragmentNamesElement(document),
+    };
   }
 
   /**

@@ -1003,6 +1003,12 @@
   list-style-image: var(--sval-icon-snip);
 }
 
+/* Markup' button, which `SvalSiteControls` shows while it is pinned,
+   pressed while the tab is in Markup mode. */
+#sval-markup-button {
+  list-style-image: var(--sval-icon-markup);
+}
+
 /* Colorshift's button, which `SvalSiteControls` shows while it is pinned,
    pressed while Colorshift is open. */
 #sval-colorshift-button {
@@ -1019,6 +1025,7 @@
   :is(
     #sval-remove-button[aria-pressed="true"],
     #sval-snip-button[aria-pressed="true"],
+    #sval-markup-button[aria-pressed="true"],
     #sval-colorshift-button[aria-pressed="true"],
     #reader-mode-button[readeractive]
   )
@@ -1031,6 +1038,7 @@
   :is(
     #sval-remove-button[aria-pressed="true"],
     #sval-snip-button[aria-pressed="true"],
+    #sval-markup-button[aria-pressed="true"],
     #sval-colorshift-button[aria-pressed="true"],
     #reader-mode-button[readeractive]
   ):hover
@@ -2664,7 +2672,7 @@ split-view-footer {
  * turns its far side into the page's foot. A full-screen element shows a
  * page on its own unframed.
  */
-#statuspanel {
+:is(#statuspanel, #sval-markup-tab) {
   --sval-status-r: 8px;
   --sval-status-h: 24px;
   --sval-status-edge: var(--sval-cluster-border);
@@ -2778,7 +2786,7 @@ split-view-footer {
     transition: border-end-start-radius 0s 160ms;
   }
 
-  &:has(#statuspanel[mirror]:not([inactive])) {
+  &:has(#statuspanel[mirror]:not([inactive]), #sval-markup-tab:not([inactive], [hidden])) {
     border-end-end-radius: 0;
     transition: border-end-end-radius 0s 160ms;
   }
@@ -2797,6 +2805,13 @@ split-view-footer {
  * the label's width (`--sval-status-w`). A pane carries the tab's rise
  * (`--sval-status-hole-drop`) so the cut moves with the tab.
  *
+ * The Markup tab stands in the page's other corner, the one the link
+ * preview takes while `[mirror]`, and is cut the same way beside it:
+ * `SvalMarkupUI.initWindow` writes its label's width (`--sval-markup-w`), and
+ * a pane carries its rise (`--sval-markup-hole-drop`). Each cut is a tab's
+ * height and a fillet below the frame's edge while its tab is out of sight,
+ * so the two never meet.
+ *
  * Screenshots' buttons hang from the page's top corner as a tab of the same
  * kind (screenshots, below), cut the same way in the same mask, which a
  * second mask on the same boxes would replace. `SvalHeader.startWindow`
@@ -2809,8 +2824,14 @@ split-view-footer {
   initial-value: 32px;
 }
 
+@property --sval-markup-hole-drop {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 32px;
+}
+
 :root[data-sval-see-through]:not([inDOMFullscreen]) {
-  #statuspanel {
+  :is(#statuspanel, #sval-markup-tab) {
     --sval-status-bg: transparent;
   }
 
@@ -2823,10 +2844,17 @@ split-view-footer {
        edge, as `#statuspanel[inactive]` places it, and below a split pane's
        footer, which it rises from. */
     --sval-status-hole-drop: calc(32px + var(--sval-status-foot, 0px));
-    transition: --sval-status-hole-drop 160ms var(--sval-ease);
+    --sval-markup-hole-drop: 32px;
+    transition:
+      --sval-status-hole-drop 160ms var(--sval-ease),
+      --sval-markup-hole-drop 160ms var(--sval-ease);
 
-    &:has(> .browserContainer > .browserStack > #statuspanel:not([inactive])) {
+    &:has(> .browserContainer > .browserStack > #statuspanel:not([inactive], [hidden])) {
       --sval-status-hole-drop: 0px;
+    }
+
+    &:has(> .browserContainer > .browserStack > #sval-markup-tab:not([inactive], [hidden])) {
+      --sval-markup-hole-drop: 0px;
     }
 
     &:has(> .browserContainer > .browserStack > split-view-footer:not([hidden])) {
@@ -2835,7 +2863,10 @@ split-view-footer {
   }
 
   #tabbrowser-tabpanels
-    > .browserSidebarContainer:is(:has(> .browserContainer > .browserStack > #statuspanel:not([hidden])), :has(> .screenshotsPagePanel:not([hidden]))) {
+    > .browserSidebarContainer:is(
+      :has(> .browserContainer > .browserStack > :is(#statuspanel, #sval-markup-tab):not([hidden])),
+      :has(> .screenshotsPagePanel:not([hidden]))
+    ) {
     --sval-hole-r: 8px;
     --sval-hole-h: 24px;
     --sval-hole-ring: 7px;
@@ -2845,6 +2876,13 @@ split-view-footer {
     --sval-hole-far: right;
     --sval-hole-corner: 0 100%;
     --sval-hole-fillet: 100% 0;
+    /* The Markup tab's cut, in the corner `[mirror]` names. */
+    --sval-mark-w: var(--sval-markup-w, 0px);
+    --sval-mark-d: var(--sval-markup-hole-drop);
+    --sval-mark-side: right;
+    --sval-mark-far: left;
+    --sval-mark-corner: 100% 100%;
+    --sval-mark-fillet: 0 0;
     --sval-shot-on: 0;
     --sval-shot-r: 8px;
     --sval-shot-side: right;
@@ -2873,6 +2911,13 @@ split-view-footer {
       --sval-hole-fillet: 0 0;
     }
 
+    &:-moz-locale-dir(rtl) {
+      --sval-mark-side: left;
+      --sval-mark-far: right;
+      --sval-mark-corner: 0 100%;
+      --sval-mark-fillet: 100% 0;
+    }
+
     &::after,
     > .browserContainer > .browserStack > browser,
     > .browserContainer:not(:has(> findbar:not([hidden])))::before {
@@ -2881,12 +2926,20 @@ split-view-footer {
         radial-gradient(circle at var(--sval-hole-corner), #000 var(--sval-hole-r), transparent var(--sval-hole-r)),
         radial-gradient(circle at var(--sval-hole-fillet), transparent var(--sval-hole-ring), #000 var(--sval-hole-ring)),
         radial-gradient(circle at var(--sval-hole-fillet), transparent var(--sval-hole-ring), #000 var(--sval-hole-ring)), linear-gradient(#000 0 0),
+        linear-gradient(#000 0 0), radial-gradient(circle at var(--sval-mark-corner), #000 var(--sval-hole-r), transparent var(--sval-hole-r)),
+        radial-gradient(circle at var(--sval-mark-fillet), transparent var(--sval-hole-ring), #000 var(--sval-hole-ring)),
+        radial-gradient(circle at var(--sval-mark-fillet), transparent var(--sval-hole-ring), #000 var(--sval-hole-ring)), linear-gradient(#000 0 0),
         linear-gradient(#000 0 0), radial-gradient(circle at var(--sval-shot-corner), #000 var(--sval-shot-r), transparent var(--sval-shot-r)),
         radial-gradient(circle at var(--sval-shot-fillet), transparent calc(var(--sval-shot-r) - 1px), #000 calc(var(--sval-shot-r) - 1px)),
         radial-gradient(circle at var(--sval-shot-fillet), transparent calc(var(--sval-shot-r) - 1px), #000 calc(var(--sval-shot-r) - 1px));
       mask-size:
         100% 100%,
-        calc(var(--sval-hole-w) - var(--sval-hole-r)) var(--sval-hole-h),
+        max(0px, var(--sval-hole-w) - var(--sval-hole-r)) var(--sval-hole-h),
+        var(--sval-hole-r) calc(var(--sval-hole-h) - var(--sval-hole-r)),
+        var(--sval-hole-r) var(--sval-hole-r),
+        calc(var(--sval-hole-ring) + 1px) calc(var(--sval-hole-ring) + 1px),
+        calc(var(--sval-hole-ring) + 1px) calc(var(--sval-hole-ring) + 1px),
+        max(0px, var(--sval-mark-w) - var(--sval-hole-r)) var(--sval-hole-h),
         var(--sval-hole-r) calc(var(--sval-hole-h) - var(--sval-hole-r)),
         var(--sval-hole-r) var(--sval-hole-r),
         calc(var(--sval-hole-ring) + 1px) calc(var(--sval-hole-ring) + 1px),
@@ -2905,6 +2958,11 @@ split-view-footer {
         var(--sval-hole-side) calc(var(--sval-hole-w) - var(--sval-hole-r)) bottom calc(var(--sval-hole-h) - var(--sval-hole-r) - var(--sval-hole-d)),
         var(--sval-hole-side) 0 bottom calc(var(--sval-hole-h) - 1px - var(--sval-hole-d)),
         var(--sval-hole-side) calc(var(--sval-hole-w) - 1px) bottom calc(0px - var(--sval-hole-d)),
+        var(--sval-mark-side) 0 bottom calc(0px - var(--sval-mark-d)),
+        var(--sval-mark-side) calc(var(--sval-mark-w) - var(--sval-hole-r)) bottom calc(0px - var(--sval-mark-d)),
+        var(--sval-mark-side) calc(var(--sval-mark-w) - var(--sval-hole-r)) bottom calc(var(--sval-hole-h) - var(--sval-hole-r) - var(--sval-mark-d)),
+        var(--sval-mark-side) 0 bottom calc(var(--sval-hole-h) - 1px - var(--sval-mark-d)),
+        var(--sval-mark-side) calc(var(--sval-mark-w) - 1px) bottom calc(0px - var(--sval-mark-d)),
         var(--sval-shot-side) 0 top 0,
         var(--sval-shot-side) max(0px, var(--sval-shot-w, 0px) - var(--sval-shot-r)) top 0,
         var(--sval-shot-side) max(0px, var(--sval-shot-w, 0px) - var(--sval-shot-r)) top max(0px, var(--sval-shot-h, 0px) - var(--sval-shot-r)),
@@ -2913,7 +2971,7 @@ split-view-footer {
       mask-repeat: no-repeat;
       /* The page less the union of the tabs' pieces. A shorter list would
          repeat, subtracting every other piece. */
-      mask-composite: subtract, add, add, add, add, add, add, add, add, add, add;
+      mask-composite: subtract, add, add, add, add, add, add, add, add, add, add, add, add, add, add, add;
     }
 
     /* The label's lines run on under the fillets, whose rings take over
@@ -2930,6 +2988,20 @@ split-view-footer {
         0 0,
         var(--sval-hole-side) 0 top 0,
         var(--sval-hole-far) 0 bottom 0;
+      mask-repeat: no-repeat;
+      mask-composite: subtract, add, add;
+    }
+
+    #sval-markup-tab-label {
+      mask-image: linear-gradient(#000 0 0), linear-gradient(#000 0 0), linear-gradient(#000 0 0);
+      mask-size:
+        100% 100%,
+        calc(var(--sval-hole-ring) + 1px) 1px,
+        1px calc(var(--sval-hole-ring) + 1px);
+      mask-position:
+        0 0,
+        var(--sval-mark-side) 0 top 0,
+        var(--sval-mark-far) 0 bottom 0;
       mask-repeat: no-repeat;
       mask-composite: subtract, add, add;
     }
@@ -2953,7 +3025,7 @@ split-view-footer {
   }
 }
 
-#statuspanel-label {
+:is(#statuspanel-label, #sval-markup-tab-label) {
   /* The chrome's scheme, which the chrome's colours are picked in, where
      Firefox gives the label the page's. */
   color-scheme: inherit;
@@ -2974,17 +3046,133 @@ split-view-footer {
   /* The far side leaves room for the second fillet, which the panel's clip
      would otherwise cut. */
   #statuspanel:not([mirror]) > &:-moz-locale-dir(ltr),
-  #statuspanel[mirror] > &:-moz-locale-dir(rtl) {
+  :is(#statuspanel, #sval-markup-tab)[mirror] > &:-moz-locale-dir(rtl) {
     border-right-width: 1px;
     border-top-right-radius: var(--sval-status-r);
     margin-right: var(--sval-status-ring);
   }
 
   #statuspanel:not([mirror]) > &:-moz-locale-dir(rtl),
-  #statuspanel[mirror] > &:-moz-locale-dir(ltr) {
+  :is(#statuspanel, #sval-markup-tab)[mirror] > &:-moz-locale-dir(ltr) {
     border-left-width: 1px;
     border-top-left-radius: var(--sval-status-r);
     margin-left: var(--sval-status-ring);
+  }
+}
+
+/*
+ * The markup tab (`SvalMarkupUI`, markup spec §4): the status panel's
+ * tab, in its treatment above, at the page's far corner, where the link
+ * preview stands while the pointer is over it. It says how many markup
+ * the page has, enters the mode, and shows or hides them. Unlike the link
+ * preview it takes the pointer, so only its label does.
+ */
+#sval-markup-tab {
+  position: absolute;
+  bottom: 0;
+  inset-inline-end: 0;
+  max-width: calc(100% - 5px);
+  padding-top: 2em;
+  pointer-events: none;
+
+  &[hidden] {
+    display: none;
+  }
+}
+
+#sval-markup-tab-label {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  padding: 0 4px;
+  pointer-events: auto;
+
+  > button[hidden] {
+    display: none;
+  }
+
+  > button {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    /* Standing on the tab's foot, a few pixels clear of its top line. */
+    height: calc(var(--sval-status-h) - 4px);
+    margin: 0;
+    padding: 0 8px;
+    border: 0;
+    border-radius: var(--border-radius-circle);
+    background: transparent;
+    color: inherit;
+    font: inherit;
+
+    &:hover {
+      background: var(--sval-hover-bg, color-mix(in srgb, currentColor 12%, transparent));
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--focus-outline-color);
+      outline-offset: -2px;
+    }
+
+    &::before {
+      content: "";
+      width: 16px;
+      height: 16px;
+      background: currentColor;
+      mask: center / 16px no-repeat;
+    }
+  }
+
+  > .count::before {
+    mask-image: var(--sval-icon-markup);
+  }
+
+  > .open-all {
+    width: calc(var(--sval-status-h) - 4px);
+    padding: 0;
+    justify-content: center;
+
+    &::before {
+      mask-image: var(--sval-icon-markup-comment);
+    }
+
+    /* Its icon says the notes' state, as the eye's does: an empty bubble
+       while they are closed, one with lines while they are open. */
+    &[aria-pressed="false"]::before {
+      mask-image: var(--sval-icon-markup-closed);
+    }
+
+    &:disabled {
+      opacity: 0.4;
+    }
+  }
+
+  > .share {
+    width: calc(var(--sval-status-h) - 4px);
+    padding: 0;
+    justify-content: center;
+
+    &::before {
+      mask-image: var(--sval-icon-markup-share);
+    }
+
+    &:disabled {
+      opacity: 0.4;
+    }
+  }
+
+  > .shown {
+    width: calc(var(--sval-status-h) - 4px);
+    padding: 0;
+    justify-content: center;
+
+    &::before {
+      mask-image: var(--sval-icon-eye);
+    }
+
+    &[aria-pressed="false"]::before {
+      mask-image: var(--sval-icon-hide-element);
+    }
   }
 }
 
@@ -3235,7 +3423,7 @@ screenshots-buttons {
      keeps them and takes a Canvas ring inside. */
   :is(#sval-toolbar, #sval-toolbar-records, #sval-overflow-list, #sval-zero-g-pill)
     :is(
-      :is(#sval-panel-button, #sval-history-button, #sval-remove-button, #sval-snip-button, #sval-colorshift-button)[aria-pressed="true"],
+      :is(#sval-panel-button, #sval-history-button, #sval-remove-button, #sval-snip-button, #sval-markup-button, #sval-colorshift-button)[aria-pressed="true"],
       #reader-mode-button[readeractive]
     ):hover
     > .toolbarbutton-icon {
@@ -3255,6 +3443,7 @@ screenshots-buttons {
       #sval-javascript-button,
       #sval-remove-button,
       #sval-snip-button,
+      #sval-markup-button,
       #sval-colorshift-button,
       #sval-clean-address-button,
       #sval-site-menu-button,

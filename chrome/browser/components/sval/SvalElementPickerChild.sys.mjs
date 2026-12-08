@@ -32,6 +32,7 @@ import {
   networkLine,
 } from "moz-src:///browser/components/sval/SvalElementRules.sys.mjs";
 import {
+  SvalDepthSlider,
   SvalElementPointing,
   h,
   icon,
@@ -343,24 +344,12 @@ class PickerOverlay {
   #buildCard() {
     const doc = this.#document;
     const p = this.#parts;
-    p.depthName = h(doc, "span", { id: "depth-name", class: "depth-name" });
-    p.selector = h(doc, "span", { id: "selector", class: "depth-selector" });
-    p.fill = h(doc, "div", { class: "fill" });
-    p.thumb = h(doc, "div", { class: "thumb" });
-    p.track = h(doc, "div", { class: "track" }, p.fill);
-    p.slider = h(
-      doc,
-      "div",
-      {
-        id: "slider",
-        class: "slider",
-        role: "slider",
-        tabindex: "0",
-        "aria-label": "How much to remove",
-        "aria-valuemin": "1",
-      },
-      p.track
-    );
+    p.depth = new SvalDepthSlider(doc, "How much to remove", {
+      name: "depth-name",
+      selector: "selector",
+      slider: "slider",
+    });
+    p.slider = p.depth.slider;
     p.count = h(doc, "span", { id: "count", "aria-live": "polite" });
     p.hideRule = h(doc, "div", { class: "rule" });
     p.networkRule = h(doc, "div", { class: "rule" });
@@ -435,20 +424,7 @@ class PickerOverlay {
         p.title,
         h(doc, "kbd", { class: "kbd", "aria-hidden": "true" }, "Esc")
       ),
-      h(
-        doc,
-        "div",
-        { class: "depth" },
-        h(doc, "div", { class: "depth-line" }, p.depthName, p.selector),
-        p.slider,
-        h(
-          doc,
-          "div",
-          { class: "ends", "aria-hidden": "true" },
-          h(doc, "span", {}, "Narrower"),
-          h(doc, "span", {}, "Wider")
-        )
-      ),
+      p.depth.element,
       h(
         doc,
         "div",
@@ -798,20 +774,7 @@ class PickerOverlay {
   }
 
   #buildStops() {
-    const p = this.#parts;
-    for (const old of p.track.querySelectorAll(".stop")) {
-      old.remove();
-    }
-    p.thumb.remove();
-    const doc = this.#document;
-    const last = Math.max(this.#stops.length - 1, 1);
-    p.stops = this.#stops.map((_, i) => {
-      const stop = h(doc, "div", { class: "stop" });
-      stop.style.left = `${(i / last) * 100}%`;
-      return stop;
-    });
-    p.track.append(...p.stops, p.thumb);
-    p.slider.setAttribute("aria-valuemax", String(this.#stops.length));
+    this.#parts.depth.setStops(this.#stops.length);
   }
 
   /**
@@ -826,20 +789,8 @@ class PickerOverlay {
     this.#index = Math.min(Math.max(index, 0), this.#stops.length - 1);
     const el = this.#stops[this.#index];
     const p = this.#parts;
-    const name = nameOf(el);
     this.#selector = selectorFor(el);
-    p.depthName.textContent = name;
-    p.depthName.dataset.element = el.localName;
-    p.selector.textContent = this.#selector;
-    p.selector.title = this.#selector;
-    const at = `${(this.#index / Math.max(this.#stops.length - 1, 1)) * 100}%`;
-    p.fill.style.width = at;
-    p.thumb.style.left = at;
-    p.stops.forEach((stop, i) =>
-      stop.toggleAttribute("reached", i <= this.#index)
-    );
-    p.slider.setAttribute("aria-valuenow", String(this.#index + 1));
-    p.slider.setAttribute("aria-valuetext", `${name}, ${this.#selector}`);
+    p.depth.show(this.#index, nameOf(el), this.#selector, el.localName);
 
     let matches;
     try {
@@ -901,13 +852,10 @@ class PickerOverlay {
    * @param {number} x
    */
   #slideTo(x) {
-    const rect = this.#parts.track.getBoundingClientRect();
-    const last = this.#stops.length - 1;
-    if (!rect.width || last < 1) {
-      return;
+    const index = this.#parts.depth.indexAt(x);
+    if (index !== null) {
+      this.#setStop(index);
     }
-    const ratio = Math.min(Math.max((x - rect.left) / rect.width, 0), 1);
-    this.#setStop(Math.round(ratio * last));
   }
 
   /**

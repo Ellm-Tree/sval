@@ -327,10 +327,14 @@ export function policyFromRules(rules) {
   const each = value =>
     Object.fromEntries(own.map(([name, s]) => [name, value(s)]));
   const answer = on => (on ? "allow" : "deny");
+  // Each switch the owner turned off is recorded as a refusal, so the
+  // policy states every answer the owner gave.
+  // Markup Notes are the owner's own, which no rule hands to an agent.
   const defaults = {
-    ...(rules.downloads && { downloads: "allow" }),
-    ...(rules.uploadsFolder && { uploads: folderEntry(rules.uploadsFolder) }),
-    ...(rules.console && { console: "allow" }),
+    downloads: answer(rules.downloads),
+    uploads: rules.uploadsFolder ? folderEntry(rules.uploadsFolder) : "deny",
+    console: answer(rules.console),
+    markup: "deny",
   };
   return {
     version: POLICY_VERSION,
@@ -344,9 +348,10 @@ export function policyFromRules(rules) {
       s.uploadsFolder ? folderEntry(s.uploadsFolder) : "deny"
     ),
     console: each(s => answer(s.console)),
+    markup: {},
     apps: {},
     pageTools: "off",
-    ...(Object.keys(defaults).length && { fileDefaults: defaults }),
+    fileDefaults: defaults,
   };
 }
 

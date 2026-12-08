@@ -68,6 +68,7 @@ import {
 } from "moz-src:///browser/components/sval/SvalKeys.sys.mjs";
 import {
   CLEAN_ADDRESS_BUTTON_ID,
+  MARKUP_BUTTON_ID,
   CLEAN_ADDRESS_NAME,
   JAVASCRIPT_BUTTON_ID,
   KIND_NAMES,
@@ -105,6 +106,7 @@ import {
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
   FLOATING: "moz-src:///browser/components/sval/SvalLauncher.sys.mjs",
+  SvalMarkupUI: "moz-src:///browser/components/sval/SvalMarkupUI.sys.mjs",
   PanelMultiView:
     "moz-src:///browser/components/customizableui/PanelMultiView.sys.mjs",
   PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
@@ -225,6 +227,7 @@ export const SET_CONTROLS = Object.freeze({
     JAVASCRIPT_BUTTON_ID,
     REMOVE_BUTTON_ID,
     SNIP_BUTTON_ID,
+    MARKUP_BUTTON_ID,
     COLORSHIFT_BUTTON_ID,
     CLEAN_ADDRESS_BUTTON_ID,
     SITE_MENU_BUTTON_ID,
@@ -252,6 +255,7 @@ export const ROW_LEAVE = Object.freeze([
   FAVORITE_BUTTON_ID,
   CLEAN_ADDRESS_BUTTON_ID,
   COLORSHIFT_BUTTON_ID,
+  MARKUP_BUTTON_ID,
   SNIP_BUTTON_ID,
   REMOVE_BUTTON_ID,
   JAVASCRIPT_BUTTON_ID,
@@ -261,6 +265,16 @@ export const ROW_LEAVE = Object.freeze([
   "home-button",
   "stop-reload-button",
   "forward-button",
+]);
+
+/**
+ * A Peek's row order. A Peek has no » (`sval-peek.css`), so its Markup
+ * button leaves first, out of sight, where the site menu's Create Markup
+ * reaches it, and the row then gives way as any window's does.
+ */
+const PEEK_ROW_LEAVE = Object.freeze([
+  MARKUP_BUTTON_ID,
+  ...ROW_LEAVE.filter(id => id !== MARKUP_BUTTON_ID),
 ]);
 
 /**
@@ -282,6 +296,7 @@ export const SET_LEAVE = Object.freeze({
     leave: [
       CLEAN_ADDRESS_BUTTON_ID,
       COLORSHIFT_BUTTON_ID,
+      MARKUP_BUTTON_ID,
       SNIP_BUTTON_ID,
       REMOVE_BUTTON_ID,
       JAVASCRIPT_BUTTON_ID,
@@ -689,6 +704,12 @@ const BUILDERS = {
           "snip",
           fromKeyboard(event)
         ),
+    }),
+  [MARKUP_BUTTON_ID]: doc =>
+    button(doc, {
+      id: MARKUP_BUTTON_ID,
+      label: "Markup",
+      command: () => lazy.SvalMarkupUI.toggle(doc.defaultView),
     }),
   [COLORSHIFT_BUTTON_ID]: doc =>
     button(doc, {
@@ -1661,23 +1682,26 @@ class Toolbar {
    * The row: the address shrinks to its narrowest first, then the pinned
    * extension buttons leave (`sval-toolbar.css` gives `#nav-bar` the
    * smaller share to shrink by), then the controls in {@link ROW_LEAVE}'s
-   * order. A control comes back, the last in that order first, once the room
+   * order, or a Peek's in {@link PEEK_ROW_LEAVE}'s. A control comes back, the last in that order first, once the room
    * the address and the extension buttons could give up holds it. A fit
    * that finds the row as it should be moves nothing.
    */
   fitRow() {
+    const peek = this.doc.documentElement.hasAttribute("svalpeek");
+    const order = peek ? PEEK_ROW_LEAVE : ROW_LEAVE;
+    const hides = id => peek && id === MARKUP_BUTTON_ID;
     this.measureShown();
     // What has left is the start of the order. A control that shows after
     // controls behind it left, as Firefox's downloads button does at the
     // window's delayed startup, joins them.
     const last = Math.max(
       0,
-      ...[...this.left.keys()].map(id => ROW_LEAVE.indexOf(id))
+      ...[...this.left.keys()].map(id => order.indexOf(id))
     );
-    for (const id of ROW_LEAVE.slice(0, last)) {
+    for (const id of order.slice(0, last)) {
       const node = this.doc.getElementById(id);
       if (node && !this.left.has(id) && this.isShown(node)) {
-        this.leave(id, false);
+        this.leave(id, hides(id));
       }
     }
     if (!this.rowOverflows()) {
@@ -1686,7 +1710,7 @@ class Toolbar {
       const gone = new Set(this.left.keys());
       let slack = Math.max(0, this.addressRoom()) + this.wordsRoom();
       const back = [...this.left.keys()].sort(
-        (a, b) => ROW_LEAVE.indexOf(b) - ROW_LEAVE.indexOf(a)
+        (a, b) => order.indexOf(b) - order.indexOf(a)
       );
       for (const id of back) {
         gone.delete(id);
@@ -1713,13 +1737,13 @@ class Toolbar {
     // above overfilled ends the same fit here, so no fit leaves the row
     // past its end.
     this.giveExtensions(-this.rowDeficit());
-    for (const id of ROW_LEAVE) {
+    for (const id of order) {
       if (!this.rowOverflows()) {
         break;
       }
       const node = this.doc.getElementById(id);
       if (node && !this.left.has(id) && this.isShown(node)) {
-        this.leave(id, false);
+        this.leave(id, hides(id));
         this.drawOverflow();
       }
     }

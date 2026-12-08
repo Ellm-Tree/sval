@@ -27,6 +27,8 @@ import {
   GRANT_HASH,
   isAppScheme,
   LEVELS,
+  NOTE_ANSWERS,
+  NOTE_PERMISSIONS,
   PAGE_TOOL_SITE_ANSWERS,
   PAGE_TOOLS_SETTINGS,
   POLICY_MAPS,
@@ -767,12 +769,14 @@ export class SvalAgentStore {
   }
 
   /**
-   * Records whether the agent may download files from a site or read its
-   * console, or that it may not upload files to it (spec §5.2). Uploads are
-   * allowed only from folders (`allowUploadFolders`).
+   * Records whether the agent may download files from a site, read its
+   * console, read and add its pages' Markup Notes, or that it may not upload
+   * files to
+   * it (spec §5.2). Uploads are allowed only from folders
+   * (`allowUploadFolders`).
    *
    * @param {string} agentId
-   * @param {"downloads"|"uploads"|"console"} kind
+   * @param {"downloads"|"uploads"|"console"|"markup"} kind
    * @param {string} site
    * @param {"allow"|"deny"} value
    */
@@ -782,6 +786,23 @@ export class SvalAgentStore {
     }
     await this.#editPolicy(agentId, policy =>
       withEntry(policy, kind, site, value)
+    );
+  }
+
+  /**
+   * Lets the agent read and add the Markup Notes on each of `sites`, in one
+   * write,
+   * as a hand-over's checkbox does (markup spec §6.3).
+   *
+   * @param {string} agentId
+   * @param {string[]} sites
+   */
+  async allowMarkupOn(agentId, sites) {
+    await this.#editPolicy(agentId, policy =>
+      sites.reduce(
+        (next, site) => withEntry(next, "markup", site, "allow"),
+        policy
+      )
     );
   }
 
@@ -925,11 +946,11 @@ export class SvalAgentStore {
   }
 
   /**
-   * Removes one site's download, upload or console permission, so Sval asks
-   * again.
+   * Removes one site's download, upload, console or markup permission, so
+   * Sval asks again.
    *
    * @param {string} agentId
-   * @param {"downloads"|"uploads"|"console"} kind
+   * @param {"downloads"|"uploads"|"console"|"markup"} kind
    * @param {string} site
    */
   async removeFilePermission(agentId, kind, site) {
@@ -937,6 +958,30 @@ export class SvalAgentStore {
       throw new Error("unknown file permission");
     }
     await this.#editPolicy(agentId, policy => withoutEntry(policy, kind, site));
+  }
+
+  /**
+   * Records the user's answer about the agent removing notes someone else
+   * added (markup spec §6.2). `"ask"` forgets it, so
+   * Sval asks again.
+   *
+   * @param {string} agentId
+   * @param {"removeNotes"} name
+   * @param {"ask"|"allow"|"deny"} value
+   */
+  async setNotePermission(agentId, name, value) {
+    if (!NOTE_PERMISSIONS.includes(name) || !NOTE_ANSWERS.includes(value)) {
+      throw new Error("unknown note permission");
+    }
+    await this.#editPolicy(agentId, policy => {
+      const next = { ...policy };
+      if (value === "ask") {
+        delete next[name];
+      } else {
+        next[name] = value;
+      }
+      return next;
+    });
   }
 
   /**

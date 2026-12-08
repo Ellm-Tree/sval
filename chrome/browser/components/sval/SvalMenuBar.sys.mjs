@@ -53,6 +53,7 @@ import {
   NEW_WORKSPACE_KEY,
   PANEL_MENU_ITEM_ID,
   PANEL_TOGGLE_KEY,
+  MARKUP_KEY,
   STYLE_KEY,
   ZERO_G_KEY,
   ZERO_G_MENU_ITEM_ID,
@@ -93,6 +94,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
     "moz-src:///browser/components/sval/SvalSiteControls.sys.mjs",
   SvalSiteStylePanel:
     "moz-src:///browser/components/sval/SvalSiteStylePanel.sys.mjs",
+  SvalMarkupUI: "moz-src:///browser/components/sval/SvalMarkupUI.sys.mjs",
   SvalTabs: "moz-src:///browser/components/sval/SvalTabs.sys.mjs",
   SvalWindowWorkspace:
     "moz-src:///browser/components/sval/SvalWindowWorkspace.sys.mjs",
@@ -123,6 +125,9 @@ export const MODE_MENU_ITEMS = [
 
 /** The Tab menu's item that opens the site style editor. */
 export const STYLE_MENU_ITEM_ID = "sval-menu-site-style";
+
+/** The Tab menu's Markup item, which enters or leaves the mode. */
+export const MARKUP_MENU_ITEM_ID = "sval-menu-markup";
 
 /** The Tab menu's item that opens Firefox's screenshot tool. */
 export const SCREENSHOT_MENU_ITEM_ID = "sval-menu-screenshot";
@@ -787,6 +792,12 @@ function tabMenu(win) {
       attributes: { id: STYLE_MENU_ITEM_ID },
     },
     {
+      id: "markup",
+      label: "Create Markup",
+      key: { id: MARKUP_KEY },
+      attributes: { id: MARKUP_MENU_ITEM_ID },
+    },
+    {
       id: "screenshot",
       // Worded by Sval: a window other than a browser window has none of
       // the page menu's strings.
@@ -845,6 +856,19 @@ function tabMenu(win) {
         "disabled",
         !panel || !lazy.SvalSiteStylePanel.offered(win)
       );
+      const markup = item("markup");
+      const browser = panel ? lazy.SvalTabs.selectedBrowser(win) : null;
+      markup.hidden = false;
+      markup.setAttribute(
+        "label",
+        browser && lazy.SvalMarkupUI.isOn(browser)
+          ? "Exit Markup"
+          : "Create Markup"
+      );
+      markup.toggleAttribute(
+        "disabled",
+        !browser || !lazy.SvalMarkupUI.offered(browser)
+      );
       const screenshot = item("screenshot");
       screenshot.hidden = !lazy.ScreenshotsUtils.screenshotsEnabled;
       screenshot.toggleAttribute("disabled", !panel);
@@ -862,6 +886,8 @@ function tabMenu(win) {
         );
       } else if (id === "styleSiteEditor") {
         lazy.SvalSiteStylePanel.open(win, { focus: true });
+      } else if (id === "markup") {
+        lazy.SvalMarkupUI.toggle(win);
       } else if (id !== "screenshot") {
         win.SvalPanel?.rowMenu.runBarCommand(event);
       }

@@ -26,6 +26,7 @@ import initWasm, {
   sealPairing,
   openPairing,
   pairingExpiresAt,
+  markupPageId,
   favoriteId,
   settingId,
   visitId,
@@ -1069,6 +1070,43 @@ class SvalSyncWorker {
   }
 
   /**
+   * Every note on page `page` in document `documentName`, replies
+   * included, as the engine's `markup()` lists them (markup spec §1).
+   *
+   * @param {string} documentName The document name.
+   * @param {string} page The page's address.
+   * @returns {Promise<object[]>}
+   */
+  async markup(documentName, page) {
+    return this.#enqueue(() => {
+      const doc = this.#registered(documentName);
+      try {
+        return JSON.parse(doc.markup(page));
+      } catch (err) {
+        throw new SvalError(`sval: ${describe(err)}`, err);
+      }
+    });
+  }
+
+  /**
+   * Every page with notes in document `documentName`, as the engine's
+   * `markupPages()` lists them (markup spec §1.1).
+   *
+   * @param {string} documentName The document name.
+   * @returns {Promise<Array<{page: string, notes: number}>>}
+   */
+  async markupPages(documentName) {
+    return this.#enqueue(() => {
+      const doc = this.#registered(documentName);
+      try {
+        return JSON.parse(doc.markupPages());
+      } catch (err) {
+        throw new SvalError(`sval: ${describe(err)}`, err);
+      }
+    });
+  }
+
+  /**
    * Every visit in document `documentName`, oldest first, as the engine's
    * `visits()` lists them (host contract §10).
    *
@@ -1460,6 +1498,22 @@ class SvalSyncWorker {
         throw new SvalError(`sval: the restore failed: ${describe(err)}`, err);
       }
     });
+  }
+
+  /**
+   * The node id of the page node for `page` in the `markup` document
+   * (host contract §10).
+   *
+   * @param {string} page The page's address.
+   * @returns {Promise<string>}
+   */
+  async markupPageId(page) {
+    await this.#ensureReady();
+    try {
+      return markupPageId(page);
+    } catch (err) {
+      throw new SvalError(`sval: ${describe(err)}`, err);
+    }
   }
 
   /**

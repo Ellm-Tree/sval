@@ -1,0 +1,285 @@
+/* SPDX-License-Identifier: AGPL-3.0-only WITH AdditionRef-sval-app-store
+ * Copyright 2026 Ellm Tree, Inc. */
+
+/* The Markup sidebar's page (`markup-sidebar.html`), drawn as the
+ * History sidebar draws its own (`history-sidebar.css`): the panel's type,
+ * rows as tall as the panel's and a neutral wash on hover. Its buttons and
+ * its choice of tool are Sval's elements, in their own look. */
+
+@import url("chrome://browser/content/sval/sval-type.css");
+@import url("chrome://browser/content/sval/sval-roles.css");
+@import url("chrome://browser/content/sval/sval-icons.css");
+
+:root {
+  --focus-outline-color: var(--sval-focus);
+  background: transparent;
+}
+
+body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-small);
+  margin: 0;
+  padding: var(--space-small);
+  /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens -- The History sidebar's size: no token is a step up from an inherited size. */
+  font-size: calc(1em + 2px);
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-small);
+}
+
+.title {
+  flex: 1;
+  margin: 0;
+  font-size: var(--font-size-large);
+  font-weight: var(--font-weight-bold);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-small);
+  container-type: inline-size;
+}
+
+/* Too narrow for the tools' words, the tools show their icons alone, and
+ * their words stay their names (`sval-choice-option`'s label part). */
+@container (max-width: 260px) {
+  .tools sval-choice-option::part(label) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+/* Completed To-dos' switch, in its header after the count. A press on it
+ * toggles the switch, its own control, and leaves the section as it is. */
+.done-section > summary > .show-done {
+  flex: none;
+  margin-inline-start: var(--space-small);
+}
+
+.empty {
+  margin: 0;
+  color: var(--text-color-deemphasized);
+}
+
+.glyph {
+  flex: none;
+  width: var(--size-item-small);
+  height: var(--size-item-small);
+  background: currentColor;
+  mask: center / contain no-repeat;
+
+  &.markup {
+    mask-image: var(--sval-icon-markup);
+  }
+
+  &.text {
+    mask-image: var(--sval-icon-markup-text);
+  }
+
+  &.page {
+    mask-image: var(--sval-icon-markup-page);
+  }
+
+  &.element {
+    mask-image: var(--sval-icon-markup-element);
+  }
+}
+
+/* A section's header folds it away: a chevron that turns, its name and its
+ * count. */
+.section > summary {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xsmall);
+  min-height: var(--size-item-large);
+  padding-inline: var(--space-xsmall);
+  border-radius: var(--border-radius-medium);
+  list-style: none;
+  font-weight: var(--font-weight-bold);
+  cursor: pointer;
+
+  &::-webkit-details-marker {
+    display: none;
+  }
+
+  &::before {
+    content: "";
+    width: var(--size-item-small);
+    height: var(--size-item-small);
+    background: currentColor;
+    mask: var(--sval-icon-expand) center / contain no-repeat;
+    rotate: -90deg;
+    transition: rotate var(--sval-dur-fast, 120ms);
+  }
+
+  &:hover {
+    background: var(--background-color-dimmed);
+  }
+
+  &:focus-visible {
+    outline: var(--focus-outline-width, 2px) solid var(--focus-outline-color);
+  }
+
+  > .name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  > .count {
+    margin-inline-start: auto;
+    color: var(--text-color-deemphasized);
+    font-weight: var(--font-weight);
+  }
+}
+
+.section[open] > summary::before {
+  rotate: none;
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xsmall);
+  min-height: var(--size-item-large);
+  padding-inline: var(--space-small) 0;
+  border-radius: var(--border-radius-medium);
+  cursor: pointer;
+
+  &:hover {
+    background: var(--background-color-dimmed);
+  }
+}
+
+/* A row with no to-do's box starts its words where a to-do's start, after
+ * the box (`sval-button`'s icon type, as tall as it is wide). */
+li:not(:has(> [data-action="toggle-done"])) > .words {
+  margin-inline-start: calc(var(--sval-button-height, 34px) + var(--space-xsmall));
+}
+
+/* The row's words are the button that opens its note, drawn as the row's
+ * text inside the row's rounded box. */
+.words {
+  appearance: none;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: stretch;
+  min-width: 0;
+  margin: 0;
+  padding-block: var(--space-xxsmall);
+  padding-inline: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: inherit;
+
+  &:focus-visible {
+    outline: var(--focus-outline-width, 2px) solid var(--focus-outline-color);
+    outline-offset: -2px;
+  }
+}
+
+.excerpt {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.foot[hidden] {
+  display: none;
+}
+
+.foot {
+  display: flex;
+  justify-content: flex-end;
+  padding-block-start: var(--space-xsmall);
+  border-block-start: 1px solid var(--border-color-deemphasized, currentColor);
+}
+
+.when {
+  color: var(--text-color-deemphasized);
+  font-size: var(--font-size-small);
+}
+
+/* A note's time, and beside it the mark of a note whose anchor the page
+ * doesn't show: lost, or hidden for now. */
+.meta {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xxsmall);
+}
+
+.away {
+  width: var(--icon-size-xsmall);
+  height: var(--icon-size-xsmall);
+  color: var(--text-color-deemphasized);
+  background-color: currentColor;
+  mask: var(--sval-icon-markup-lost) center / contain no-repeat;
+
+  &[data-away="hidden"] {
+    mask-image: var(--sval-icon-markup-hidden);
+  }
+}
+
+/* Notes from the page's link, above the page's own, with Keep: set apart
+ * in the accent's wash, since nobody vouches for what a link says. */
+.shared {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xxsmall);
+  padding: var(--space-xsmall);
+  border-radius: var(--border-radius-medium);
+  background: color-mix(in srgb, var(--sval-accent, AccentColor) 12%, transparent);
+
+  &[hidden] {
+    display: none;
+  }
+}
+
+.shared-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xsmall);
+  min-height: var(--size-item-large);
+  padding-inline-start: var(--space-xsmall);
+  font-weight: var(--font-weight-bold);
+
+  > .count {
+    color: var(--text-color-deemphasized);
+    font-weight: var(--font-weight);
+  }
+
+  > sval-button {
+    margin-inline-start: auto;
+  }
+}
+
+.who {
+  overflow: hidden;
+  color: var(--text-color-deemphasized);
+  font-size: var(--font-size-small);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

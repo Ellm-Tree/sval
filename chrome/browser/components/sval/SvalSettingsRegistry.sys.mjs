@@ -30,6 +30,7 @@ import { SYNC_RULES as PEEK_RULES } from "moz-src:///browser/components/sval/Sva
 import { SYNC_RULES as LINK_RULES } from "moz-src:///browser/components/sval/SvalLinkRules.sys.mjs";
 import { SYNC_RULES as SITE_STYLE_RULES } from "moz-src:///browser/components/sval/SvalSiteStyles.sys.mjs";
 import { SYNC_RULES as CARD_RULES } from "moz-src:///browser/components/sval/SvalCard.sys.mjs";
+import { SYNC_RULES as NOTE_RULES } from "moz-src:///browser/components/sval/SvalMarkup.sys.mjs";
 import { SYNC_RULES as UPDATE_DELAY_RULES } from "moz-src:///browser/components/sval/SvalUpdateDelay.sys.mjs";
 
 const lazy = {};
@@ -129,6 +130,7 @@ export const SvalSettingsRegistry = Object.freeze({
     ...LINK_RULES,
     ...SITE_STYLE_RULES,
     ...CARD_RULES,
+    ...NOTE_RULES,
     ...ONE_WAY_RULES,
     ...HOME_PAGE_RULES,
     ...BLOCKING_RULES,
@@ -177,6 +179,8 @@ export const SvalSettingsRegistry = Object.freeze({
       "browser.sval.adblock.level",
       "browser.sval.adblock.pageRules",
       "browser.sval.breachWarnings",
+      "browser.sval.markup.author",
+      "browser.sval.markup.shown",
       "browser.sval.card",
       "browser.sval.extensions.updateWaitDays",
       "browser.sval.home.favorites",

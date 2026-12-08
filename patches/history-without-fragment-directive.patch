@@ -1,0 +1,42 @@
+Sval: global history leaves out an address's fragment directive
+
+A link's fragment directive can carry what a person wrote about the page:
+the text it highlights, and Markup Notes shared in the link. History kept
+the address whole, so those words sat in History as text, and synced with
+it. A visit and its title are recorded for the address without the
+directive. Session history keeps the whole address, so Back and Forward
+bring the highlights back.
+
+diff --git a/docshell/base/nsDocShell.cpp b/docshell/base/nsDocShell.cpp
+index 894253ce97..4800afedbf 100644
+--- a/docshell/base/nsDocShell.cpp
++++ b/docshell/base/nsDocShell.cpp
+@@ -11675,7 +11675,14 @@ void nsDocShell::SaveLastVisit(nsIChannel* aChannel, nsIURI* aURI,
+           IHistory::REDIRECT_SOURCE | IHistory::REDIRECT_SOURCE_UPGRADED;
+     }
+ 
+-    (void)history->VisitURI(aWidget, aURI, aPreviousURI, visitURIFlags,
++    // A fragment directive can carry what a person wrote about the page,
++    // which global history keeps out. Session history keeps the whole
++    // address, so going back shows it again.
++    nsCOMPtr<nsIURI> uri = aURI;
++    FragmentDirective::ParseAndRemoveFragmentDirectiveFromFragment(uri);
++    nsCOMPtr<nsIURI> previousURI = aPreviousURI;
++    FragmentDirective::ParseAndRemoveFragmentDirectiveFromFragment(previousURI);
++    (void)history->VisitURI(aWidget, uri, previousURI, visitURIFlags,
+                             aBrowsingContext->BrowserId());
+   }
+ }
+@@ -12814,7 +12821,11 @@ void nsDocShell::UpdateGlobalHistoryTitle(nsIURI* aURI) {
+   }
+ 
+   if (nsCOMPtr<IHistory> history = components::History::Service()) {
+-    history->SetURITitle(aURI, mTitle);
++    // Titled as InternalAddURIVisit recorded it, without its fragment
++    // directive.
++    nsCOMPtr<nsIURI> uri = aURI;
++    FragmentDirective::ParseAndRemoveFragmentDirectiveFromFragment(uri);
++    history->SetURITitle(uri, mTitle);
+   }
+ }
+ 

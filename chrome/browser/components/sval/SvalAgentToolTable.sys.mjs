@@ -38,6 +38,9 @@
  *   tab, have none and are never held back.
  * @property {string} [activity] What the window's overlay says the agent
  *   is doing while the tool is in a tab.
+ * @property {string} [did] What the overlay says once the call has
+ *   succeeded, until the agent's next call there: the agent may be
+ *   thinking or done, and the line never claims an action still runs.
  * @property {boolean} [namesWhereItGoes] The tool reports its activity
  *   itself, with the site it goes to (`ToolCall.report`).
  * @property {(call: ToolCall, args: object) => Promise<ToolResult>} run
@@ -73,8 +76,16 @@ import {
   listPageTools,
 } from "moz-src:///browser/components/sval/SvalAgentToolsSite.sys.mjs";
 import {
+  addNote,
+  getMarkup,
+  getNoteFormat,
+  removeNote,
+  replyToNote,
+} from "moz-src:///browser/components/sval/SvalAgentToolsMarkup.sys.mjs";
+import {
   closeWindow,
   deleteWorkspace,
+  handToUser,
   listTabs,
   requestIsolatedPairing,
   requestSharedPairing,
@@ -100,6 +111,7 @@ export const SESSION_TOOLS = Object.freeze([
 /** @type {ReadonlyArray<Tool>} */
 export const TOOLS = Object.freeze([
   ...SESSION_TOOLS,
+  handToUser,
   openTab,
   closeTab,
   navigateTab,
@@ -117,6 +129,11 @@ export const TOOLS = Object.freeze([
   answerDialog,
   uploadFile,
   getConsoleMessages,
+  getMarkup,
+  addNote,
+  replyToNote,
+  removeNote,
+  getNoteFormat,
   listDownloads,
   listPageTools,
   callPageTool,

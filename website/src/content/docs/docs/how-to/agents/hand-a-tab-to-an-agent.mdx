@@ -3,6 +3,8 @@ title: Hand a tab to an agent
 description: Move one of your tabs into an agent's Workspace so the agent can read it and act in it.
 ---
 
+import Since from "../../../../../components/docs/Since.astro";
+
 An agent sees only the tabs in its own Workspace. To give the agent a page
 you already have open, move the tab into the agent's Workspace.
 
@@ -31,6 +33,15 @@ in it.
 - You can hand over a group, or several selected tabs, the same way. Sval
   asks once for all of them.
 - Once the agent has the tab, the tab follows the agent's rules for sites.
+
+<Since v="0.1.0-rc.13">
+
+- When the page has Markup Notes, the dialog also has a checked box that
+  lets the agent read and add Markup Notes on the page's site. Moving the
+  tab with the box checked sets the agent's rule for the site to allow
+  Markup Notes, so Sval doesn't ask you about the site's notes.
+
+</Since>
 
 ## Related pages
 

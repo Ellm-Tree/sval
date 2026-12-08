@@ -41,13 +41,13 @@ add_setup(async function () {
  */
 async function answerHandOver(ok, checked = false) {
   const doc = await dialogIn(window, "sval-dialog sval-button");
-  const check = doc.querySelector(".sval-dialog-check");
+  const check = doc.querySelector('.sval-dialog-check[data-id="history"]');
   const asked = {
     state: doc.querySelector("sval-dialog").state,
-    history: !check.hidden,
+    history: !!check && !check.hidden,
   };
-  const box = check.querySelector("sval-checkbox");
-  if (!check.hidden && box.checked !== checked) {
+  const box = check?.querySelector("sval-checkbox");
+  if (asked.history && box.checked !== checked) {
     box.click();
   }
   doc.querySelector(`[data-button="${ok ? "ok" : "cancel"}"]`).click();
@@ -253,6 +253,56 @@ add_task(async function confirming_hands_the_tab_to_the_agent() {
     () => browser.browsingContext?.svalAgentTab,
     "and its pages get WebMCP"
   );
+});
+
+/**
+ * A handed tab shows a site the agent never loaded. Having no decision for
+ * it is neither a yes nor a no: the agent's first call on the tab asks the
+ * user, as a first load does, records the answer, and goes ahead.
+ */
+add_task(async function a_handed_tab_on_an_undecided_site_asks_first() {
+  const setup = await agentSetup();
+  const { id } = await usersTab();
+  await moveVia(id, setup.ws);
+  await answerHandOver(true);
+  await TestUtils.waitForCondition(
+    async () => (await treeNodes())[id]?.placement.parent === setup.ws,
+    "the tab is filed under the agent's workspace"
+  );
+  const { tabs } = await setup.call("list_tabs", {});
+  Assert.ok(
+    tabs.find(t => t.tab === id)?.site_undecided,
+    "the tab list says the site waits on the user"
+  );
+  const reading = setup.call("get_snapshot", { tab: id });
+  const doc = await alertIn(setup.win);
+  Assert.equal(doc.querySelector(".sval-aa").dataset.kind, "site");
+  await choose(doc, "allow");
+  Assert.ok((await reading).snapshot, "the read goes ahead once allowed");
+  Assert.ok(
+    "example.com" in setup.store.policyOf(setup.agent.agentId).sites,
+    "the answer is recorded"
+  );
+  await setup.call("get_snapshot", { tab: id });
+  Assert.equal(setup.alerts.opened, 1, "and the next call asks nothing");
+});
+
+/**
+ * `wait_for_text`, which enters no page of its own, asks about a handed
+ * tab's undecided site too, and then waits on the page.
+ */
+add_task(async function waiting_on_a_handed_tab_asks_about_its_site() {
+  const setup = await agentSetup();
+  const { id } = await usersTab();
+  await moveVia(id, setup.ws);
+  await answerHandOver(true);
+  await TestUtils.waitForCondition(
+    async () => (await treeNodes())[id]?.placement.parent === setup.ws,
+    "the tab is filed under the agent's workspace"
+  );
+  const waiting = setup.call("wait_for_text", { tab: id, text: "Sign in" });
+  await choose(await alertIn(setup.win), "allow");
+  Assert.ok((await waiting).found, "the wait goes ahead once allowed");
 });
 
 add_task(async function a_released_tab_arrives_without_its_history() {
@@ -479,5 +529,47 @@ add_task(async function a_selection_is_handed_over_after_one_question() {
     markedAtMove,
     [true, true],
     "each tab was marked before the move"
+  );
+});
+
+/**
+ * A tab whose page holds the user's Markup Notes asks, ticked, to let the
+ * agent read them, and the tick lets it read the site's notes without
+ * asking again (markup spec §6.3).
+ */
+add_task(async function a_tab_with_notes_offers_to_let_the_agent_read_them() {
+  const { SvalMarkupStore } = ChromeUtils.importESModule(
+    "moz-src:///browser/components/sval/SvalMarkup.sys.mjs"
+  );
+  const { SvalMarkupParent } = ChromeUtils.importESModule(
+    "moz-src:///browser/components/sval/SvalMarkupParent.sys.mjs"
+  );
+  const markup = SvalMarkupStore.instance;
+  await markup.removeAll(PAGE);
+  // The user's author id is minted with their first note.
+  registerCleanupFunction(() =>
+    Services.prefs.clearUserPref("browser.sval.markup.author")
+  );
+  registerCleanupFunction(() =>
+    within(markup.removeAll(PAGE), 10_000, "the notes' removal")
+  );
+  await markup.add(PAGE, { text: "for the agent" });
+  const setup = await agentSetup({ sites: { "example.com": "full" } });
+  const { tab, id } = await usersTab();
+  await TestUtils.waitForCondition(
+    () => SvalMarkupParent.of(tab.linkedBrowser)?.markup.length === 1,
+    "the page shows its note"
+  );
+  await moveVia(id, setup.ws);
+  const doc = await dialogIn(window, "sval-dialog sval-button");
+  const notes = doc.querySelector('.sval-dialog-check[data-id="notes"]');
+  Assert.ok(notes && !notes.hidden, "the question offers the page's notes");
+  Assert.ok(notes.querySelector("sval-checkbox").checked, "ticked");
+  await clickOn(doc.querySelector('[data-button="ok"]'), "Hand Over");
+  await TestUtils.waitForCondition(
+    () =>
+      setup.store.policyOf(setup.agent.agentId).markup?.["example.com"] ===
+      "allow",
+    "the agent may read the site's notes"
   );
 });

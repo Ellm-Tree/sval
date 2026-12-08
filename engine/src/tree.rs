@@ -562,6 +562,16 @@ pub fn repair_unreachable_ancestry_knowing(doc: &mut Document, known: &KnownPlac
                     if matches!(node.kind, NodeKind::Unknown(_)) {
                         break None;
                     }
+                    // A note has no place in a workspace or under
+                    // Favorites, and its own page cannot be told from it
+                    // alone, so one whose parent is gone is left where it
+                    // is, on no page. Adding a note touches every node
+                    // above it, so a merge keeps a thread's parents.
+                    if node.kind == NodeKind::MarkupNote
+                        && node.placement.parent.is_none_or(|p| doc.node(p).is_none())
+                    {
+                        break None;
+                    }
                     if let Some(pos) = visited.iter().position(|&v| v == current) {
                         break Some(pos);
                     }
@@ -837,7 +847,8 @@ fn is_a_root(id: NodeId, kind: &NodeKind) -> bool {
         | NodeKind::Setting
         | NodeKind::Visit
         | NodeKind::Shard
-        | NodeKind::Archived => true,
+        | NodeKind::Archived
+        | NodeKind::MarkupPage => true,
         NodeKind::Folder => crate::types::is_favorite_root(id),
         _ => false,
     }
@@ -1014,6 +1025,7 @@ mod tests {
                 visit: None,
                 archived: None,
                 shares: None,
+                annotation: None,
                 local: false,
                 trail: None,
                 extra: Default::default(),
@@ -1023,6 +1035,7 @@ mod tests {
             placement: Placement {
                 parent,
                 order: FractionalIndex::default(),
+                offset: None,
                 extra: Default::default(),
             },
             placement_at: 0,

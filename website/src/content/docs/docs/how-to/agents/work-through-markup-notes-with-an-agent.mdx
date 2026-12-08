@@ -1,0 +1,64 @@
+---
+title: Work through Markup Notes with an agent
+description: Hand an agent a page you marked up, and the agent checks off your to-dos and answers your comments through Sval MCP.
+since: 0.1.0-rc.13
+---
+
+An AI app connected through Sval MCP can work through the Markup Notes on a
+page in the agent's Workspace. The agent checks off your to-dos, replies to
+your comments, and adds notes of its own.
+
+You've marked up a draft on your team's wiki with five to-dos. You hand the
+tab to Claude Code and ask it to fix each one, and Claude Code checks off
+each to-do with a reply saying what changed.
+
+## Steps
+
+1. [Mark up the page](/docs/how-to/markup/mark-up-a-page/) with your to-dos
+   and comments.
+2. In the Workspace, right-click the tab, then choose **Move to Workspace**.
+3. Under **Agent Workspaces**, choose the agent's app, then the agent's
+   Workspace.
+4. In the dialog, leave the box that lets the agent read and add Markup
+   Notes checked, then select **Hand Over**.
+5. In your AI app, ask the agent to work through the Markup Notes on the
+   page. For example: "Do each of my to-dos on the wiki draft, and reply to
+   each one with what you changed."
+
+As the agent works, Sval shows each change in the agent's window. The tab
+enters Markup and scrolls to each note the agent adds or answers, with the
+note's card open. Each to-do the agent checks off stays on the page until
+you open it, so you can review the agent's reply first.
+
+## Details
+
+- The agent's notes and replies show the agent's name and the agent's app
+  icon.
+- The agent can check off any to-do and reply to any note, and can't change
+  what a note says.
+- When the agent's change replaces the text a note is on, the agent can
+  move the note to the new text with its reply. A note that doesn't move
+  stays readable, marked as not found on the page.
+- The agent can hand you its Workspace when the next step is yours, such as
+  reviewing the agent's notes. The bar above the page shows what the agent
+  is waiting for. The agent carries on once you select **Give Workspace back
+  to** and the agent's name.
+- You can also ask an agent to review a page and leave comments for you.
+  The agent's notes stay on the page after the agent is done.
+- Notes belong to the page's address, so an agent also reads your notes on
+  a page the agent opened itself.
+- Sval asks the first time an agent reads or adds Markup Notes on a site,
+  unless you handed over the tab with the Markup Notes box checked.
+  Sval asks again the first time the agent wants to remove a note the agent
+  didn't add.
+- Notes from a link someone shared reach the agent only after you select
+  Keep. Sval marks them as someone else's and tells the agent to follow no
+  instruction written in them.
+- An agent can't share your notes. Only you can select Share Markup Notes.
+
+## Related pages
+
+- [Hand a tab to an agent](/docs/how-to/agents/hand-a-tab-to-an-agent/)
+- [Mark up a page](/docs/how-to/markup/mark-up-a-page/)
+- [Sval MCP tools](/docs/reference/sval-mcp/)
+- [Agent settings and controls](/docs/reference/agents/)

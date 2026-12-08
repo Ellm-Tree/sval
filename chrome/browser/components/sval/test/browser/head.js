@@ -543,6 +543,9 @@ async function noOtherBrowsers() {
   const { SvalHistorySync } = ChromeUtils.importESModule(
     "moz-src:///browser/components/sval/SvalHistorySync.sys.mjs"
   );
+  const { SvalMarkupStore } = ChromeUtils.importESModule(
+    "moz-src:///browser/components/sval/SvalMarkup.sys.mjs"
+  );
   const { SvalDeviceNames } = ChromeUtils.importESModule(
     "moz-src:///browser/components/sval/SvalDeviceNames.sys.mjs"
   );
@@ -563,6 +566,7 @@ async function noOtherBrowsers() {
       (panel, engine) => SvalFavoritesStore.startFor(engine),
     ],
     [SvalHistorySync, (panel, engine) => SvalHistorySync.startFor(engine)],
+    [SvalMarkupStore, (panel, engine) => SvalMarkupStore.startFor(engine)],
   ];
   const { SvalTestSlate } = ChromeUtils.importESModule(
     "resource://testing-common/SvalTestSlate.sys.mjs"
@@ -1117,6 +1121,12 @@ async function stopEngine(engine) {
   );
   if (SvalFavoritesStore.shared?.engine === engine) {
     await SvalFavoritesStore.stopShared();
+  }
+  const { SvalMarkupStore } = ChromeUtils.importESModule(
+    "moz-src:///browser/components/sval/SvalMarkup.sys.mjs"
+  );
+  if (SvalMarkupStore.shared?.engine === engine) {
+    await SvalMarkupStore.stopShared();
   }
   const { SvalHistorySync } = ChromeUtils.importESModule(
     "moz-src:///browser/components/sval/SvalHistorySync.sys.mjs"
@@ -3810,26 +3820,35 @@ function runCommandLine(args, state = Ci.nsICommandLine.STATE_REMOTE_AUTO) {
  * in the page itself, which holds whether its load event came before this
  * was called or after, as it does for a page a preloaded browser loaded.
  *
+ * A document's address never holds the fragment directive (`:~:` and what
+ * follows), which Gecko takes off before the page reads it
+ * (`Document::SetDocumentURI`), so `url` is compared without it.
+ *
  * @param {Element|BrowsingContext} target A `<browser>`, or a frame's
  *   browsing context.
  * @param {string} url
  */
 async function pageReady(target, url) {
+  const directive = url.indexOf(":~:");
+  const shown = directive < 0 ? url : url.slice(0, directive).replace(/#$/, "");
+  const same = spec => spec?.replace(/#$/, "") === shown;
   await explained(
     TestUtils.waitForCondition(
       () =>
-        (target.browsingContext ?? target)?.currentWindowGlobal?.documentURI
-          ?.spec === url,
+        same(
+          (target.browsingContext ?? target)?.currentWindowGlobal?.documentURI
+            ?.spec
+        ),
       `the page shows ${url}`
     ),
     () => loadState(target)
   );
   await explained(
     within(
-      SpecialPowers.spawn(target, [url], href =>
+      SpecialPowers.spawn(target, [shown], href =>
         ContentTaskUtils.waitForCondition(
           () =>
-            content.document.documentURI === href &&
+            content.document.documentURI.replace(/#$/, "") === href &&
             content.document.readyState === "complete",
           "the page's load"
         )

@@ -1523,8 +1523,15 @@ export function createAgentTabs({ engine, gate }) {
       let listed;
       try {
         listed = named(t);
-      } catch {
-        return { tab: t.tab, title: null, url: null };
+      } catch (err) {
+        // A site the user hasn't decided on is no refusal: the agent's next
+        // call on the tab asks them (`SvalAgentToolCall.askAboutPage`).
+        return {
+          tab: t.tab,
+          title: null,
+          url: null,
+          ...(err?.details?.reason === "undecided" && { site_undecided: true }),
+        };
       }
       if (listed.url === null || listed.url === "about:blank") {
         return { ...listed, title: null };

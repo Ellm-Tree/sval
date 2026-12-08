@@ -561,16 +561,19 @@ export const SvalFavoritesMenu = {
       const answer = await lazy.openSvalDialog(win, {
         title: `Open ${plural(urls.length, "tab", "tabs")}?`,
         body: "Opening this many at once may slow Sval down.",
-        checkbox: {
-          label: "Warn me when opening multiple tabs might slow down Sval",
-          checked: true,
-        },
+        checkboxes: [
+          {
+            id: "warn",
+            label: "Warn me when opening multiple tabs might slow down Sval",
+            checked: true,
+          },
+        ],
         primary: "Open tabs",
       });
       if (!answer.ok) {
         return;
       }
-      if (!answer.checked) {
+      if (!answer.checked.warn) {
         Services.prefs.setBoolPref(WARN_ON_OPEN_PREF, false);
       }
     }

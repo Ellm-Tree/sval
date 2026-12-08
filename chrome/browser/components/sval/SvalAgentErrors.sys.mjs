@@ -42,7 +42,10 @@ export const ERRORS = Object.freeze({
   // What the user decides.
   awaiting_approval: null,
   policy_denied: null,
+  site_undecided: null,
   console_denied: null,
+  markup_denied: null,
+  notes_denied: null,
   download_denied: null,
   page_tools_off:
     "The user has not let sites offer tools to agents. They can turn it on in Sval's Agents settings.",
@@ -88,6 +91,14 @@ export const ERRORS = Object.freeze({
   no_such_option: "That list has no option with that value or label.",
   unknown_key:
     "Each key must be one character or one of Enter, Tab, Escape, Backspace, Delete, ArrowUp, ArrowDown, ArrowLeft, ArrowRight, Home, End, PageUp, PageDown or Space.",
+
+  // Markup Notes.
+  no_markup:
+    "This page can't hold Markup Notes, because Markup Notes go only on http and https pages outside a private window.",
+  note_not_found:
+    "This page has no note or reply with that id. Call get_markup_notes for the page's current notes and replies.",
+  anchor_not_found:
+    "The page doesn't show that quote, or the ref is from an older snapshot. Check the quote against the page, or call get_snapshot for current refs.",
 
   // A page's dialog.
   dialog_open:

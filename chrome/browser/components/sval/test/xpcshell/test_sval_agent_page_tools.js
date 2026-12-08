@@ -197,6 +197,7 @@ add_task(function loading_a_policy_drops_what_it_cannot_read() {
     downloads: {},
     uploads: {},
     console: {},
+    markup: {},
     apps: {},
   });
   Assert.ok(!untouched.changed, "a policy without the fields is left alone");

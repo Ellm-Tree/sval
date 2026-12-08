@@ -146,13 +146,16 @@ one write. Each place a local agent would ask gets a fixed answer:
 | A site of its own (Advanced) | Its own access, Read and act or Only read, and Allow or Deny for downloads, uploads and its console |
 | A site agents can't open (Advanced) | Blocked |
 | Site tools (WebMCP) | Always refused |
+| Markup Notes | Always refused: the notes are the owner's |
 | Reaching a device on the local network | Only a device whose address is a site of its own |
 | Opening an app | Always refused |
 | Camera, microphone, screen, location | Always refused |
 
 The every-site access is the policy's default level, and the every-site
-downloads, uploads and console answers are its `fileDefaults`, which a
-site's own entries decide over. A site of its own always holds an answer
+downloads, uploads, console and Markup Notes answers are its `fileDefaults`,
+which a site's own entries decide over. A switch that is off is recorded as
+a refusal, so the policy states each answer rather than leaving one
+unanswered. A site of its own always holds an answer
 for each. A site agents can't open holds a Blocked level alone. Only the
 levels that never ask are offered, since an unattended agent's question is
 a refusal.

@@ -98,7 +98,15 @@
    (header signals spec §1), in the pressed look: the header's ink as a
    chip, the glyph in the header's colour. The JavaScript button says on
    or off with its glyph alone. */
-:is(#sval-panel-button, #sval-panel-corner-button, #sval-history-button, #sval-remove-button, #sval-snip-button, #sval-colorshift-button)[aria-pressed="true"],
+:is(
+  #sval-panel-button,
+  #sval-panel-corner-button,
+  #sval-history-button,
+  #sval-remove-button,
+  #sval-snip-button,
+  #sval-markup-button,
+  #sval-colorshift-button
+)[aria-pressed="true"],
 #reader-mode-button[readeractive] {
   > .toolbarbutton-icon {
     background-color: var(--sval-on-bg);

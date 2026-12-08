@@ -120,10 +120,12 @@ import { WORKSPACES_MENU_ID } from "moz-src:///browser/components/sval/SvalMenuB
 import { MENU_ID_ATTR } from "moz-src:///browser/components/sval/SvalMenu.sys.mjs";
 import {
   AGENT_ACTIVITY_TOPIC,
+  AGENT_ACTED_TOPIC,
   CONTROL_TOPIC,
   forgetControl,
   giveBack,
   giveBackWorkspace,
+  handedOverMessage,
   holdWorkspace,
   isGivingBack,
   isAgentLoadDispatch,
@@ -481,6 +483,7 @@ export class AgentWindowMarking {
     Services.obs.addObserver(this, CONTROL_TOPIC);
     Services.obs.addObserver(this, CHALLENGE_TOPIC);
     Services.obs.addObserver(this, AGENT_ACTIVITY_TOPIC);
+    Services.obs.addObserver(this, AGENT_ACTED_TOPIC);
     Services.obs.addObserver(this, POLITE_TOPIC);
     Services.prefs.addObserver(POLITE_RATE_PREF, this);
   }
@@ -508,6 +511,7 @@ export class AgentWindowMarking {
     Services.obs.removeObserver(this, CONTROL_TOPIC);
     Services.obs.removeObserver(this, CHALLENGE_TOPIC);
     Services.obs.removeObserver(this, AGENT_ACTIVITY_TOPIC);
+    Services.obs.removeObserver(this, AGENT_ACTED_TOPIC);
     Services.obs.removeObserver(this, POLITE_TOPIC);
     Services.prefs.removeObserver(POLITE_RATE_PREF, this);
   }
@@ -676,11 +680,13 @@ export class AgentWindowMarking {
       this.#showPolite();
       return;
     }
-    if (topic === AGENT_ACTIVITY_TOPIC) {
+    if (topic === AGENT_ACTIVITY_TOPIC || topic === AGENT_ACTED_TOPIC) {
       if (subject?.ownerDocument === this.#win.document) {
         this.#activity.set(subject, String(data));
         this.#showActivity();
+        // The ring pulses as the agent acts, never as a call ends.
         if (
+          topic === AGENT_ACTIVITY_TOPIC &&
           lazy.SvalTabs.hasTabStrip(this.#win) &&
           subject === lazy.SvalTabs.selectedBrowser(this.#win)
         ) {
@@ -1079,6 +1085,17 @@ export class AgentWindowMarking {
       bar.querySelector(".sval-agent-give-text"),
       `Give Workspace back to ${this.#label}`
     );
+    // An agent that handed the user its workspace says what it needs.
+    const asked = handedOverMessage(workspace);
+    const said = bar.querySelector(".sval-agent-text");
+    this.#setText(
+      said,
+      asked
+        ? `${this.#label} is waiting for you: ${asked}`
+        : "You control this Workspace."
+    );
+    said.title = asked ? said.textContent : "";
+    bar.toggleAttribute("data-handed", !!asked);
 
     const user = isUserInControl(id);
     bar.hidden = !user;

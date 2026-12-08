@@ -12,6 +12,26 @@
 
 import { politeRules } from "moz-src:///browser/components/sval/SvalAgentPolite.sys.mjs";
 
+const lazy = {};
+ChromeUtils.defineESModuleGetters(lazy, {
+  drawAttention: "moz-src:///browser/components/sval/SvalAgentAlerts.sys.mjs",
+  handToUser: "moz-src:///browser/components/sval/SvalAgentControl.sys.mjs",
+  json: "moz-src:///browser/components/sval/SvalAgentResult.sys.mjs",
+  stoppedByUser: "moz-src:///browser/components/sval/SvalAgentControl.sys.mjs",
+  tooManyWaiting: "moz-src:///browser/components/sval/SvalAgentAsk.sys.mjs",
+  untilGivenBack: "moz-src:///browser/components/sval/SvalAgentControl.sys.mjs",
+  untilStopped: "moz-src:///browser/components/sval/SvalAgentControl.sys.mjs",
+  userInControl: "moz-src:///browser/components/sval/SvalAgentControl.sys.mjs",
+  windowForWorkspace:
+    "moz-src:///browser/components/sval/SvalAgentTabs.sys.mjs",
+});
+
+/**
+ * The most characters of what an agent asks of the user as it hands them
+ * its workspace: one line of the bar above the page.
+ */
+export const MAX_HAND_MESSAGE_CHARS = 120;
+
 /** The most characters of the task an agent states that Sval keeps. */
 export const MAX_TASK_CHARS = 48;
 /** The most characters of the model an agent states that Sval keeps. */
@@ -110,7 +130,7 @@ export const listTabs = {
   name: "list_tabs",
   title: "List tabs",
   description:
-    "List the tabs in your workspace, each with its tab id, title and URL. user_in_control: true means the user has taken over your workspace. human_verification: true means a tab is waiting for the user to complete a check.",
+    "List the tabs in your workspace, each with its tab id, title and URL. user_in_control: true means the user has taken over your workspace. human_verification: true means a tab is waiting for the user to complete a check. site_undecided: true means the user hasn't decided on the tab's site yet, and your next call on the tab asks them.",
   inputSchema: EMPTY_INPUT,
   annotations: { readOnlyHint: true },
   page: null,
@@ -193,4 +213,59 @@ export const deleteWorkspace = {
   },
   page: null,
   run: call => call.session.deleteWorkspace(),
+};
+
+export const handToUser = {
+  name: "hand_to_user",
+  title: "Hand your workspace to the user",
+  description:
+    "Give the user your workspace with a message saying what you need from them, and wait until they give the workspace back. Call hand_to_user when the next step is the user's, such as reviewing your Markup Notes, signing in or picking between options. Once the call returns, take a new snapshot, since the user may have changed the page.",
+  inputSchema: {
+    type: "object",
+    properties: {
+      message: {
+        type: "string",
+        minLength: 1,
+        maxLength: MAX_HAND_MESSAGE_CHARS,
+        description:
+          'What you need the user to do, in one sentence that speaks to them as "you". Sval shows it after "<your name> is waiting for you:".',
+      },
+    },
+    required: ["message"],
+    additionalProperties: false,
+  },
+  annotations: {
+    readOnlyHint: false,
+    destructiveHint: false,
+    openWorldHint: false,
+  },
+  page: null,
+  async run(call, { message }) {
+    const { workspaceId } = call.agent;
+    const { wait } = call.task;
+    if (wait.full) {
+      throw lazy.tooManyWaiting();
+    }
+    const stop = lazy.untilStopped(workspaceId);
+    if (stop.stopped) {
+      throw lazy.stoppedByUser();
+    }
+    const win = await lazy.windowForWorkspace(workspaceId, { open: true });
+    lazy.handToUser(workspaceId, message.trim());
+    if (win) {
+      lazy.drawAttention(win);
+    }
+    const givenBack = lazy.untilGivenBack(workspaceId);
+    try {
+      // A wait that runs out leaves the workspace the user's, with what
+      // the agent asked still above the page.
+      await wait.until(Promise.race([givenBack.promise, stop.promise]), () => {
+        throw lazy.userInControl();
+      });
+    } finally {
+      givenBack.done();
+      stop.done();
+    }
+    return lazy.json({ given_back: true });
+  },
 };

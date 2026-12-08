@@ -1,0 +1,719 @@
+/* SPDX-License-Identifier: AGPL-3.0-only WITH AdditionRef-sval-app-store
+ * Copyright 2026 Ellm Tree, Inc. */
+
+/*
+ * What Markup draws in the page's anonymous content (`SvalMarkupChild`):
+ * highlights, margin markers, the open card, and the tail or curve that ties
+ * it to its anchor (markup spec §3, §4). Nothing of Sval's chrome reaches a page, so
+ * the card takes the window's colours from the parent as `--ws-*`: the
+ * Workspace's colour and ink, the address bar's fill for its fields, and the
+ * accent. Each has a fallback for a page that has not heard them yet.
+ *
+ * Everything is placed in the viewport's coordinates and redrawn as the page
+ * scrolls, so every layer is fixed and lets the pointer through, but for the
+ * markers and the card, which take it.
+ */
+/* stylelint-disable stylelint-plugin-mozilla/use-design-tokens */
+
+@import url("chrome://browser/content/sval/sval-icons.css");
+
+.markup {
+  --surface: var(--ws-surface, #0a1140);
+  --ink: var(--ws-ink, #ffffff);
+  --field: var(--ws-field, rgba(166, 232, 255, 0.12));
+  --border: var(--ws-border, rgba(166, 232, 255, 0.28));
+  --accent: var(--ws-accent, #5cf2ff);
+  --muted: color-mix(in srgb, var(--ink) 66%, transparent);
+  --hover: color-mix(in srgb, var(--ink) 12%, transparent);
+  /* Markup's own colour, and a dark edge every line it draws on the page
+     carries, so one of the two stands out on any page. */
+  --markup: #ff2d87;
+  --edge: rgba(42, 6, 24, 0.85);
+  --highlight: rgba(255, 45, 135, 0.22);
+  --highlight-todo: rgba(255, 45, 135, 0.32);
+  --shadow: 0 0 0 1px rgba(3, 5, 26, 0.25), 0 12px 36px rgba(3, 5, 26, 0.45);
+  --font: system-ui, sans-serif;
+
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  font: 13px/1.4 var(--font);
+  color: var(--ink);
+}
+
+.layer {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+}
+
+/* The element picker's overlay holds only the element tool's outline. */
+.overlay.pointing {
+  pointer-events: none;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+/* A to-do just done fades off the page (`FADE_MS`). */
+[data-fading] {
+  animation: markup-fade 600ms ease-out forwards;
+  pointer-events: none !important;
+}
+
+@keyframes markup-fade {
+  to {
+    opacity: 0;
+  }
+}
+
+.highlight,
+.pinned {
+  position: fixed;
+  border-radius: 2px;
+}
+
+/* A text note is outlined as an element's is, thinner: pink between two
+   dark edges. */
+.highlight {
+  background: var(--highlight);
+  outline: 2px solid var(--markup);
+  outline-offset: 1px;
+  box-shadow: 0 0 0 4px var(--edge);
+
+  &[data-todo] {
+    background: var(--highlight-todo);
+  }
+
+  &.preview {
+    outline: 1px dashed var(--markup);
+    box-shadow: none;
+  }
+}
+
+/* An element's outline: pink between two dark edges. */
+.pinned {
+  outline: 3px solid var(--markup);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 6px var(--edge);
+}
+
+.highlight[data-open="true"] {
+  outline-width: 3px;
+}
+
+.pinned[data-open="true"] {
+  outline-width: 4px;
+}
+
+/* Markup's Element tool picks in Markup's colour, with a solid line. */
+.overlay.pointing {
+  --remove-edge: var(--markup);
+  --remove-fill: color-mix(in srgb, var(--markup) 12%, transparent);
+  --remove-hatch: color-mix(in srgb, var(--markup) 22%, transparent);
+  --remove-label-bg: var(--markup);
+
+  .mark {
+    border-style: solid;
+  }
+}
+
+/* In the mode a highlight or an outline opens its card. */
+.markup[mode] :is(.highlight, .pinned):not(.preview) {
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+.line {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+
+  > path {
+    fill: none;
+    stroke-linecap: round;
+  }
+
+  /* The card's colour under the curve keeps it legible over any page. */
+  > .halo {
+    stroke: var(--surface);
+    stroke-opacity: 0.7;
+    stroke-width: 4;
+  }
+
+  > .stroke {
+    stroke: var(--markup);
+    stroke-width: 2;
+  }
+
+  > circle {
+    fill: var(--markup);
+    stroke: var(--surface);
+    stroke-width: 1;
+  }
+}
+
+/* A tab that grows out of the page area's edge, level with its note, in
+   the chrome's colour and with the frame's line, so the page's own colours
+   never touch it. Its glyph, in the chrome's ink, says what the note is,
+   and a shared note's tab has a dashed pink edge (markup spec §2.1). */
+.marker {
+  position: fixed;
+  width: 30px;
+  height: 34px;
+  margin: -17px 0 0;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-inline-start: 0;
+  border-start-end-radius: 10px;
+  border-end-end-radius: 10px;
+  background: var(--surface);
+  box-shadow:
+    0 0 0 1px rgba(3, 5, 26, 0.25),
+    0 4px 14px rgba(3, 5, 26, 0.55);
+  pointer-events: auto;
+  cursor: pointer;
+
+  &[data-side="end"] {
+    border-inline-start: 1px solid var(--border);
+    border-inline-end: 0;
+    border-radius: 10px 0 0 10px;
+  }
+
+  &::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: var(--ink);
+    mask: var(--sval-icon-markup-comment) center / 18px no-repeat;
+  }
+
+  /* The glyph says what the note is. */
+  &[data-kind="todo"]::before {
+    mask-image: var(--sval-icon-markup-todo);
+  }
+
+  &[data-kind="done"]::before {
+    mask-image: var(--sval-icon-markup-done);
+  }
+
+  &[data-kind="highlight"]::before {
+    mask-image: var(--sval-icon-markup);
+  }
+
+  &[data-kind="page"]::before {
+    mask-image: var(--sval-icon-markup-page);
+  }
+
+  &[data-shared] {
+    border-style: dashed;
+    border-color: var(--markup);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+}
+
+.note-card {
+  /* The element picker's slider (`SvalDepthSlider`), in the card's colours. */
+  --well: var(--field);
+  --well-border: transparent;
+  --level-dot: color-mix(in srgb, var(--ink) 30%, transparent);
+  --level-ring: transparent;
+  --slider-fill: var(--accent);
+  --slider-thumb: #ffffff;
+  --slider-thumb-edge: var(--accent);
+  --text-muted: var(--muted);
+  --focus-ring: var(--accent);
+  --overlay-surface: var(--surface);
+  --font-mono: ui-monospace, monospace;
+  --dur-instant: 90ms;
+  --ease-standard: cubic-bezier(0.4, 0, 0.2, 1);
+
+  position: fixed;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  box-sizing: border-box;
+  width: 300px;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--shadow);
+  pointer-events: auto;
+}
+
+/* A square turned on its corner, centred on the card's edge, whose outer
+   half is the tail: the card's fill, and its line on the two outer sides.
+   Its inner half falls in the card's padding and covers the card's line
+   where the tail leaves it. */
+.tail {
+  --size: 10px;
+  position: absolute;
+  box-sizing: border-box;
+  width: var(--size);
+  height: var(--size);
+  border: 0 solid var(--border);
+  background: var(--surface);
+  rotate: 45deg;
+
+  &[data-side="left"],
+  &[data-side="right"] {
+    top: calc(var(--along) - var(--size) / 2 - 1px);
+  }
+
+  &[data-side="top"],
+  &[data-side="bottom"] {
+    left: calc(var(--along) - var(--size) / 2 - 1px);
+  }
+
+  &[data-side="left"] {
+    left: calc(-1px - var(--size) / 2);
+    border-width: 0 0 1px 1px;
+  }
+
+  &[data-side="right"] {
+    right: calc(-1px - var(--size) / 2);
+    border-width: 1px 1px 0 0;
+  }
+
+  &[data-side="top"] {
+    top: calc(-1px - var(--size) / 2);
+    border-width: 1px 0 0 1px;
+  }
+
+  &[data-side="bottom"] {
+    bottom: calc(-1px - var(--size) / 2);
+    border-width: 0 1px 1px 0;
+  }
+}
+
+/* A note shown open while every note is: who wrote it, when, and the start
+   of what it says, in the card's colours and pointing at its anchor as the
+   card does. Choosing it opens its card. */
+.bubble {
+  position: fixed;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  box-sizing: border-box;
+  width: max-content;
+  max-width: 240px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--shadow);
+  pointer-events: auto;
+  cursor: pointer;
+
+  &:hover {
+    border-color: var(--accent);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  > .said {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+}
+
+.bubble-head {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+
+  > .who {
+    font-size: 11px;
+    font-weight: 600;
+  }
+
+  > .when {
+    margin-inline-start: auto;
+  }
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  cursor: grab;
+}
+
+.author {
+  flex: 1;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* To-do or Comment: one pill holding two pills, the chosen one filled. */
+.segmented {
+  display: flex;
+  padding: 2px;
+  border-radius: 15px;
+  background: var(--field);
+}
+
+.segment {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 13px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+
+  &:hover {
+    color: var(--ink);
+  }
+
+  &[aria-checked="true"] {
+    background: var(--accent);
+    color: var(--surface);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+  }
+}
+
+.glyph {
+  width: 14px;
+  height: 14px;
+  background: currentColor;
+  mask: center / 14px no-repeat;
+
+  &.todo {
+    mask-image: var(--sval-icon-markup-todo);
+  }
+
+  &.comment {
+    mask-image: var(--sval-icon-markup-comment);
+  }
+}
+
+/* Icon-only buttons are circles, their hover and focus too. */
+.circle {
+  position: relative;
+  flex: none;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  cursor: pointer;
+
+  &::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: var(--muted);
+    mask: center / 16px no-repeat;
+  }
+
+  &:hover {
+    background: var(--hover);
+
+    &::before {
+      background: var(--ink);
+    }
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+  }
+}
+
+.head > .delete {
+  margin-inline-start: auto;
+}
+
+.delete::before {
+  mask-image: var(--sval-icon-delete);
+}
+
+.close::before {
+  mask-image: var(--sval-icon-close);
+}
+
+.pill {
+  height: 28px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--accent);
+  color: var(--surface);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+
+  &:hover {
+    background: color-mix(in srgb, var(--accent) 85%, var(--ink));
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  &:disabled {
+    background: var(--field);
+    color: var(--muted);
+    cursor: default;
+  }
+}
+
+.send {
+  background: var(--accent);
+
+  &::before {
+    background: var(--surface);
+    mask-image: var(--sval-icon-send);
+  }
+
+  &:hover {
+    background: color-mix(in srgb, var(--accent) 85%, var(--ink));
+
+    &::before {
+      background: var(--surface);
+    }
+  }
+
+  &:disabled {
+    background: var(--field);
+    cursor: default;
+
+    &::before {
+      background: var(--muted);
+    }
+  }
+}
+
+.state::before {
+  mask-image: var(--sval-icon-markup-open);
+}
+
+.state[aria-pressed="true"]::before {
+  mask-image: var(--sval-icon-markup-done);
+  background: var(--accent);
+}
+
+.body {
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+
+  > .field,
+  > .text {
+    flex: 1;
+  }
+}
+
+.field,
+.reply-field {
+  box-sizing: border-box;
+  width: 100%;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: var(--field);
+  color: inherit;
+  font: inherit;
+
+  &::placeholder {
+    color: var(--muted);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: -1px;
+  }
+}
+
+.field {
+  min-height: 64px;
+  padding: 8px 10px;
+  resize: vertical;
+}
+
+.edit-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+
+  > .save {
+    margin-inline-start: auto;
+  }
+}
+
+.when {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+/* A detached note's card says why its note stacks with the page notes:
+   the page lost its anchor, or the anchor is hidden now (markup spec §5). */
+.detached {
+  margin: 0 0 6px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.foot {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+
+  > .reply-field {
+    flex: 1;
+    height: 30px;
+    padding: 0 10px;
+  }
+}
+
+.text,
+.said {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.thread {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+
+  &:empty {
+    display: none;
+  }
+}
+
+.reply {
+  padding-inline-start: 8px;
+  border-inline-start: 2px solid var(--border);
+
+  &[data-status="done"] {
+    border-inline-start-color: var(--accent);
+  }
+}
+
+.reply-head {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+
+  > .who {
+    font-size: 11px;
+    font-weight: 600;
+  }
+
+  > .when {
+    margin-inline-start: auto;
+  }
+
+  > .delete {
+    width: 24px;
+    height: 24px;
+
+    &::before {
+      mask-size: 14px;
+    }
+  }
+}
+
+/* An agent's mark before its name (markup spec §6.2). */
+.brand {
+  width: 12px;
+  height: 12px;
+  margin-inline-end: 4px;
+  vertical-align: -2px;
+}
+
+/* A person's icon before the name a shared note claims (markup spec
+ * §7.2). */
+.person {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  margin-inline-end: 4px;
+  background: currentColor;
+  mask: var(--sval-icon-markup-person) center / contain no-repeat;
+  vertical-align: -2px;
+}
+
+/* A shared note's card, kept or not, has a dashed edge (markup spec
+ * §7.3). */
+.note-card[data-shared] {
+  border: 1px dashed var(--markup);
+}
+
+/* A tab's tip: what its note says, who wrote it and when, in the card's
+   colours, beside the tab. */
+.tip {
+  position: fixed;
+  max-width: 260px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  color: var(--ink);
+  translate: 0 -50%;
+  pointer-events: none;
+
+  > p {
+    margin: 0;
+  }
+
+  > .said {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    overflow-wrap: anywhere;
+  }
+
+  > .by,
+  > .when {
+    display: block;
+    margin-top: 4px;
+    color: var(--muted);
+    font-size: 12px;
+  }
+
+  > .by + .when {
+    margin-top: 0;
+  }
+}

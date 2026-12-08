@@ -1,0 +1,104 @@
+Sval: open .sval files, which hold a page's Markup Notes
+
+Share Markup Notes saves a page's notes in a .sval file when they are too
+many for a link, and opening the file in Sval shows them on their page.
+macOS learns the file type from the app bundle, which declares it and
+names Sval its owner, and Windows from the installer, which associates
+.sval with Sval as it does .svg and takes the association away on
+uninstall. The file opens in a tab, where Sval reads it.
+
+diff --git a/browser/app/macbuild/Contents/Info.plist.in b/browser/app/macbuild/Contents/Info.plist.in
+index 8f7d397f33..f2194f4eec 100644
+--- a/browser/app/macbuild/Contents/Info.plist.in
++++ b/browser/app/macbuild/Contents/Info.plist.in
+@@ -6,6 +6,20 @@
+ 	<string>English</string>
+ 	<key>CFBundleDocumentTypes</key>
+ 	<array>
++		<dict>
++			<key>CFBundleTypeIconFile</key>
++			<string>document.icns</string>
++			<key>CFBundleTypeName</key>
++			<string>Markup Notes</string>
++			<key>CFBundleTypeRole</key>
++			<string>Viewer</string>
++			<key>LSHandlerRank</key>
++			<string>Owner</string>
++			<key>LSItemContentTypes</key>
++			<array>
++				<string>app.sval.markup-notes</string>
++			</array>
++		</dict>
+ 		<dict>
+ 			<key>CFBundleTypeExtensions</key>
+ 			<array>
+@@ -306,5 +320,29 @@
+ 
+   <key>NSNetworkVolumesUsageDescription</key>
+   <string>@MAC_APP_NAME@ needs access to network volumes to open and save files at your request.</string>
++	<key>UTExportedTypeDeclarations</key>
++	<array>
++		<dict>
++			<key>UTTypeIdentifier</key>
++			<string>app.sval.markup-notes</string>
++			<key>UTTypeDescription</key>
++			<string>Markup Notes</string>
++			<key>UTTypeConformsTo</key>
++			<array>
++				<string>public.json</string>
++			</array>
++			<key>UTTypeTagSpecification</key>
++			<dict>
++				<key>public.filename-extension</key>
++				<array>
++					<string>sval</string>
++				</array>
++				<key>public.mime-type</key>
++				<array>
++					<string>text/vnd.sval.markup+json</string>
++				</array>
++			</dict>
++		</dict>
++	</array>
+ </dict>
+ </plist>
+diff --git a/browser/installer/windows/nsis/shared.nsh b/browser/installer/windows/nsis/shared.nsh
+index 1ef2a6d14a..82475ffce5 100755
+--- a/browser/installer/windows/nsis/shared.nsh
++++ b/browser/installer/windows/nsis/shared.nsh
+@@ -329,6 +329,7 @@ FunctionEnd
+   ${AddAssociationIfNoneExist} ".svg" "SvalHTML$5"
+   ${AddAssociationIfNoneExist} ".webp"  "SvalHTML$5"
+   ${AddAssociationIfNoneExist} ".avif" "SvalHTML$5"
++  ${AddAssociationIfNoneExist} ".sval" "SvalHTML$5"
+ 
+   ${AddAssociationIfNoneExist} ".pdf" "SvalPDF$5"
+ 
+@@ -425,6 +426,7 @@ FunctionEnd
+   WriteRegStr ${RegKey} "$0\Capabilities\FileAssociations" ".svg"   "SvalHTML$2"
+   WriteRegStr ${RegKey} "$0\Capabilities\FileAssociations" ".webp"  "SvalHTML$2"
+   WriteRegStr ${RegKey} "$0\Capabilities\FileAssociations" ".avif"  "SvalHTML$2"
++  WriteRegStr ${RegKey} "$0\Capabilities\FileAssociations" ".sval"  "SvalHTML$2"
+ 
+   WriteRegStr ${RegKey} "$0\Capabilities\FileAssociations" ".pdf"   "SvalPDF$2"
+ 
+@@ -493,6 +495,7 @@ FunctionEnd
+     ${WriteApplicationsSupportedType} ${RegKey} ".png"
+     ${WriteApplicationsSupportedType} ${RegKey} ".rdf"
+     ${WriteApplicationsSupportedType} ${RegKey} ".shtml"
++    ${WriteApplicationsSupportedType} ${RegKey} ".sval"
+     ${WriteApplicationsSupportedType} ${RegKey} ".svg"
+     ${WriteApplicationsSupportedType} ${RegKey} ".webm"
+     ${WriteApplicationsSupportedType} ${RegKey} ".webp"
+diff --git a/browser/installer/windows/nsis/uninstaller.nsi b/browser/installer/windows/nsis/uninstaller.nsi
+index c07e9900df..9faf8b20a3 100755
+--- a/browser/installer/windows/nsis/uninstaller.nsi
++++ b/browser/installer/windows/nsis/uninstaller.nsi
+@@ -513,6 +513,7 @@ Section "Uninstall"
+   ${un.RegCleanFileHandler}  ".svg"   "SvalHTML-$AppUserModelID"
+   ${un.RegCleanFileHandler}  ".webp"  "SvalHTML-$AppUserModelID"
+   ${un.RegCleanFileHandler}  ".avif"  "SvalHTML-$AppUserModelID"
++  ${un.RegCleanFileHandler}  ".sval"  "SvalHTML-$AppUserModelID"
+ 
+   ${un.RegCleanFileHandler}  ".pdf"   "SvalPDF-$AppUserModelID"
+ 

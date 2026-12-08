@@ -296,7 +296,7 @@ add_task(async function the_default_focus_follows_the_dialog() {
 add_task(async function tab_keeps_the_focus_inside_the_dialog() {
   const { answer, doc } = await opened({
     closeButton: true,
-    checkbox: { label: "Don't ask again" },
+    checkboxes: [{ id: "quiet", label: "Don't ask again" }],
   });
   const modal = document.getElementById("window-modal-dialog");
   const inside = () => {
@@ -319,7 +319,10 @@ add_task(async function tab_keeps_the_focus_inside_the_dialog() {
   }
   Assert.greaterOrEqual(seen.size, 3, "and goes round its controls");
   EventUtils.synthesizeKey("KEY_Escape", {}, doc.defaultView);
-  Assert.deepEqual(await answerOf(answer), { ok: false, checked: false });
+  Assert.deepEqual(await answerOf(answer), {
+    ok: false,
+    checked: { quiet: false },
+  });
 });
 
 add_task(async function the_accessibility_api_reads_the_question() {

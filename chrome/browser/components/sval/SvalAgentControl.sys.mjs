@@ -213,6 +213,9 @@ export function holdWorkspace(workspaceId, held) {
   if (!settings) {
     throw new Error("the settings that keep takes are not read yet");
   }
+  if (!held) {
+    handedOver.delete(workspaceId);
+  }
   if (settings.isUserHeld(workspaceId) === held) {
     return;
   }
@@ -379,27 +382,34 @@ export function isAgentLoadDispatch() {
 export const AGENT_ACTIVITY_TOPIC = "sval-agent-activity";
 
 /**
+ * Notified as `AGENT_ACTIVITY_TOPIC` is, as a tool's call ends in the tab,
+ * with the line for what it did, or nothing.
+ */
+export const AGENT_ACTED_TOPIC = "sval-agent-acted";
+
+/**
  * The overlay's line for a tool acting on a page: what it is doing, and the
  * site, so the user sees where as well as what.
  *
- * @param {string} doing What the tool is doing (its `activity`,
- *   `SvalAgentToolTable`).
+ * @param {string} doing What the tool is doing or did (its `activity` or
+ *   `did`, `SvalAgentToolTable`), or nothing.
  * @param {string} [site] The page's host and port, if it has one.
  * @returns {string}
  */
 export function activityText(doing, site) {
-  return site ? `${doing} · ${site}` : doing;
+  return doing && site ? `${doing} · ${site}` : doing;
 }
 
 /**
  * Tells `browser`'s window what an agent's tool is doing in it.
  *
  * @param {Element} browser
- * @param {string} doing The tool's `activity`.
+ * @param {string} doing The tool's `activity` or `did`, or nothing.
  * @param {string} [site] The site it acts on, when that is not the page's
  *   own, as for a load.
+ * @param {boolean} [acting] False for the line a call leaves as it ends.
  */
-export function reportActivity(browser, doing, site) {
+export function reportActivity(browser, doing, site, acting = true) {
   let host = site;
   if (host === undefined) {
     try {
@@ -410,7 +420,7 @@ export function reportActivity(browser, doing, site) {
   }
   Services.obs.notifyObservers(
     browser,
-    AGENT_ACTIVITY_TOPIC,
+    acting ? AGENT_ACTIVITY_TOPIC : AGENT_ACTED_TOPIC,
     activityText(doing, host)
   );
 }
@@ -473,6 +483,66 @@ export function refuseIfUserHolds(browser) {
   if (isAgentStopped(id)) {
     throw stoppedByUser();
   }
+}
+
+/**
+ * What each agent asked of the user as it handed its workspace to them
+ * (`handToUser`), by workspace id, kept until the user gives the workspace
+ * back. Only a waiting call reads it, so a restart has none to keep.
+ *
+ * @type {Map<string, string>}
+ */
+const handedOver = new Map();
+
+/**
+ * An agent hands its workspace to the user with what it needs from them:
+ * the workspace is the user's as after Take control, and every window
+ * showing it says what the agent asked (`CONTROL_TOPIC`).
+ *
+ * @param {string} workspaceId
+ * @param {string} message
+ * @throws {Error} When there are no settings to keep the take in.
+ */
+export function handToUser(workspaceId, message) {
+  holdWorkspace(workspaceId, true);
+  handedOver.set(workspaceId, message);
+  Services.obs.notifyObservers(null, CONTROL_TOPIC, "0");
+}
+
+/**
+ * @param {string} workspaceId
+ * @returns {?string} What the agent asked of the user as it handed them the
+ *   workspace, while they hold it.
+ */
+export function handedOverMessage(workspaceId) {
+  return handedOver.get(workspaceId) ?? null;
+}
+
+/**
+ * A promise that settles once the user gives back `workspaceId`, at once if
+ * they don't hold it. `done` stops the wait.
+ *
+ * @param {string} workspaceId
+ * @returns {{promise: Promise<void>, done: Function}}
+ */
+export function untilGivenBack(workspaceId) {
+  const { promise, resolve } = Promise.withResolvers();
+  let listening = true;
+  const done = () => {
+    if (listening) {
+      listening = false;
+      Services.obs.removeObserver(check, CONTROL_TOPIC);
+    }
+  };
+  const check = () => {
+    if (!isWorkspaceHeld(workspaceId)) {
+      done();
+      resolve();
+    }
+  };
+  Services.obs.addObserver(check, CONTROL_TOPIC);
+  check();
+  return { promise, done };
 }
 
 let givingBack = null;

@@ -141,11 +141,11 @@ add_setup(async function () {
   isnot(SvalBlocking.level, "off", "ad blocking is on");
 });
 
-add_task(async function the_pins_default_to_javascript_and_the_snip() {
+add_task(async function the_pins_default_to_javascript_snip_and_markup() {
   is(
     Services.prefs.getDefaultBranch("").getStringPref(PINS_PREF),
-    '["javascript","snip"]',
-    "JavaScript and Snip are pinned and Remove from this site is not"
+    '["javascript","snip","markup"]',
+    "JavaScript, Snip and Markup are pinned and Remove from this site is not"
   );
   ok(SvalSettingsRegistry.SYNCED_PREFS.includes(PINS_PREF), "the pins sync");
 });

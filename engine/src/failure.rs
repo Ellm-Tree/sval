@@ -76,6 +76,9 @@ pub(crate) enum Reason {
     PeekEntry,
     WrongIdCount,
     NoTokensRequested,
+    BadMarkupPage,
+    BadAnnotation,
+    NotAMarkupNote,
 }
 
 impl Reason {
@@ -123,6 +126,9 @@ impl Reason {
             Reason::PeekEntry => "peek_entry",
             Reason::WrongIdCount => "wrong_id_count",
             Reason::NoTokensRequested => "no_tokens_requested",
+            Reason::BadMarkupPage => "bad_markup_page",
+            Reason::BadAnnotation => "bad_annotation",
+            Reason::NotAMarkupNote => "not_a_markup_note",
         }
     }
 }

@@ -108,6 +108,12 @@ export const MODE_KEYS = {
 export const STYLE_KEY = "sval-key-site-style";
 
 /**
+ * Markup's `<key>` (`SvalMarkupUI`), which enters or leaves the mode on the
+ * selected tab and has no key until the user gives it one (markup spec §2).
+ */
+export const MARKUP_KEY = "sval-key-markup";
+
+/**
  * The site style editor's name, which the site menu, the shortcuts pane and
  * the editor itself use. A menu item that opens it adds "…".
  */

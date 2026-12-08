@@ -6,8 +6,8 @@
  * `window.arguments[0]` carries. It answers through that object's `result`:
  * `{ button, value }`, where `button` is the id of the button pressed. A
  * dialog closed any other way, Escape included, leaves `result` null, which
- * the opener reads as a cancel. The checkbox's state is kept in its
- * `checked` as it changes.
+ * the opener reads as a cancel. Each checkbox's state is kept in its
+ * `checked`, by the checkbox's id, as it changes.
  *
  * Every string is set as text, never parsed as markup: a title can name a
  * workspace, a tab or a site, and none of those is Sval's.
@@ -41,11 +41,14 @@ const SvalDialogPage = {
     if (!input && Array.isArray(args.details) && args.details.length) {
       this._details(args.details);
     }
-    const check = args.checkbox ? this._checkbox(args.checkbox) : null;
-    // Kept as it changes, so a dialog closed without a button, Escape
-    // included, still answers with it.
-    check?.addEventListener("change", () => {
-      args.checked = check.checked;
+    const checks = Array.isArray(args.checkboxes) ? args.checkboxes : [];
+    checks.forEach((each, i) => {
+      const box = this._checkbox(each, i);
+      // Kept as it changes, so a dialog closed without a button, Escape
+      // included, still answers with it.
+      box.addEventListener("change", () => {
+        args.checked[each.id] = box.checked;
+      });
     });
 
     const buttons = new Map();
@@ -220,8 +223,16 @@ const SvalDialogPage = {
     list.hidden = false;
   },
 
-  _checkbox({ label, checked }) {
-    const wrap = document.querySelector(".sval-dialog-check");
+  _checkbox({ id, label, checked }, index) {
+    // The page holds one checkbox, and each after it is a copy placed
+    // after the last.
+    const all = document.querySelectorAll(".sval-dialog-check");
+    let wrap = all[0];
+    if (index > 0) {
+      wrap = all[0].cloneNode(true);
+      all[all.length - 1].after(wrap);
+    }
+    wrap.dataset.id = String(id ?? "");
     wrap.querySelector(".sval-dialog-check-label").textContent = String(
       label ?? ""
     );

@@ -34,6 +34,11 @@ import {
 } from "moz-src:///browser/components/sval/SvalAgentToolSchema.sys.mjs";
 import { setTimeout } from "resource://gre/modules/Timer.sys.mjs";
 
+const lazy = {};
+ChromeUtils.defineESModuleGetters(lazy, {
+  noteCount: "moz-src:///browser/components/sval/SvalAgentToolsMarkup.sys.mjs",
+});
+
 /** How many console messages one call answers unless it asks for fewer. */
 const CONSOLE_LIMIT_DEFAULT = 100;
 /**
@@ -72,7 +77,7 @@ export const getSnapshot = {
   name: "get_snapshot",
   title: "Read a page",
   description:
-    "Read a page as an outline, one element per line, with a ref like [e12] for each element you can act on. Pass ref or viewport_only to read less of a long page.",
+    "Read a page as an outline, one element per line, with a ref like [e12] for each element you can act on. Pass ref or viewport_only to read less of a long page. When the page has Markup Notes, the first line says how many.",
   inputSchema: input(
     {
       tab: TAB,
@@ -92,16 +97,26 @@ export const getSnapshot = {
   annotations: READ_ONLY,
   page: PAGE,
   activity: "Reading the page",
+  did: "Finished reading the page",
   async run(call, { tab, ref, viewport_only }) {
     const { browser } = call;
-    const { text, truncated } = await pageActor(browser).snapshot({
+    const { text, truncated, fragmentNamesElement } = await pageActor(
+      browser
+    ).snapshot({
       ref,
       viewportOnly: viewport_only,
     });
+    // The count alone, which says nothing the notes say, so an agent knows
+    // to ask for them (markup spec §6.1).
+    const notes = await lazy.noteCount(call, fragmentNamesElement);
+    let first = "";
+    if (notes) {
+      first = `This page has ${notes === 1 ? "1 Markup Note" : `${notes} Markup Notes`}. Call get_markup_notes to read ${notes === 1 ? "it" : "them"}.\n`;
+    }
     return call.reply({
       tab,
       ...call.shown(),
-      snapshot: text,
+      snapshot: first + text,
       truncated,
     });
   },
@@ -116,6 +131,7 @@ export const getScreenshot = {
   annotations: READ_ONLY,
   page: SEEN,
   activity: "Looking at the page",
+  did: "Looked at the page",
   async run(call) {
     const { browser } = call;
     const data = await screenshot(browser, {
@@ -150,6 +166,7 @@ export const getPageSource = {
   annotations: READ_ONLY,
   page: PAGE,
   activity: "Reading the page",
+  did: "Finished reading the page",
   async run(call, { tab, ref, offset = 0, max_chars }) {
     const { browser } = call;
     const source = await pageActor(browser).source({
@@ -192,6 +209,7 @@ export const getPageText = {
   annotations: READ_ONLY,
   page: PAGE,
   activity: "Reading the page",
+  did: "Finished reading the page",
   async run(call, { tab, ref, offset = 0, max_chars }) {
     const { browser } = call;
     const page = await pageActor(browser).text({
@@ -225,6 +243,7 @@ export const waitForText = {
   annotations: READ_ONLY,
   page: null,
   activity: "Waiting for the page",
+  did: "Waited for the page",
   async run(call, { tab, text, timeout_ms = DEFAULT_WAIT_MS }) {
     const deadline = Date.now() + timeout_ms;
     for (;;) {
@@ -232,6 +251,9 @@ export const waitForText = {
       // may not read since the last one. A tab between pages has no
       // document to check yet, which is waited out like a page change.
       const { browser } = await call.find(tab);
+      // A tab handed over shows a site the agent never loaded, which this
+      // tool, entering no page itself, asks about here.
+      await call.askAboutPage();
       call.refuseIfDialogOpen();
       const left = deadline - Date.now();
       try {
@@ -292,6 +314,7 @@ export const getConsoleMessages = {
   annotations: READ_ONLY,
   page: PAGE,
   activity: "Reading the console",
+  did: "Finished reading the console",
   async run(
     call,
     { tab, cursor, max_messages: limit = CONSOLE_LIMIT_DEFAULT }

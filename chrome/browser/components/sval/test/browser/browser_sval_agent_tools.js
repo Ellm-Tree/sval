@@ -92,8 +92,18 @@ function parameterNames(schema) {
  * name a parameter it hands back for other tools to take.
  */
 add_task(function no_description_names_a_parameter_its_tool_does_not_take() {
-  const everyday = new Set(["to", "text", "input", "name", "tab", "url"]);
-  const returns = { get_snapshot: ["ref"] };
+  const everyday = new Set([
+    "to",
+    "text",
+    "input",
+    "name",
+    "tab",
+    "url",
+    "note",
+    "exact",
+    "message",
+  ]);
+  const returns = { get_snapshot: ["ref"], get_markup_notes: ["ref"] };
   const definitions = [...OWN_TOOLS, ...SITE_TOOLS];
   const all = new Set(
     definitions.flatMap(d => [...parameterNames(d.inputSchema)])
@@ -156,6 +166,20 @@ add_task(async function every_tool_is_defined_for_an_agent() {
     } else if (moves.includes(definition.name)) {
       expected = { ...expected, destructiveHint: false };
     } else if (definition.name === "close_tab") {
+      expected = {
+        readOnlyHint: false,
+        destructiveHint: false,
+        openWorldHint: false,
+      };
+    } else if (
+      ["add_markup_note", "reply_to_markup_note"].includes(definition.name)
+    ) {
+      // A note is Sval's own data: the page sees nothing of it.
+      expected = { ...expected, destructiveHint: false, openWorldHint: false };
+    } else if (definition.name === "remove_markup_note") {
+      expected = { ...expected, openWorldHint: false };
+    } else if (definition.name === "hand_to_user") {
+      // Only who holds the workspace changes, and the user gives it back.
       expected = {
         readOnlyHint: false,
         destructiveHint: false,

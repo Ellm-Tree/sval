@@ -52,12 +52,12 @@ index 602ccdeb17..c0e02c2cf4 100644
 +      icon: "sval",
 +      title: promptTitle,
 +      body: promptMessage,
-+      checkbox: { label: askLabel },
++      checkboxes: [{ id: "ask", label: askLabel }],
 +      primary: yesButton,
 +      secondary: notNowButton,
 +    });
 +    let buttonNumClicked = answer.ok ? 0 : 1;
-+    let checkboxState = !!answer.checked;
++    let checkboxState = !!answer.checked?.ask;
      if (buttonNumClicked == 0) {
        // We must explicitly await pinning to the taskbar before
        // trying to set as default. If we fall back to setting

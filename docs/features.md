@@ -265,6 +265,50 @@ do.
   window unless you turn on Show website notifications from private windows in
   the same Settings page.
 
+## Markup
+
+- **Notes on a page.** Markup pins to-dos and comments to text, to any part
+  of a page, or to the page as a whole. A note with no words is a highlight.
+  Notes belong to the page's address, so they show wherever you open the page
+  and sync to your other devices.
+- **Starting Markup.** Choose Create Markup in the page's right-click menu or
+  a tab's menu, in the Tab menu or in the Launcher. Create Markup in a page's
+  menu in History opens the page first, and the site settings menu has a
+  Markup button you can pin to the toolbar. To end Markup, choose Done or
+  press Esc, or close the Markup Notes sidebar.
+- **Making a note.** With Text, drag across text or double-click a word or
+  triple-click a paragraph. With Element, click part of the page and widen
+  the note to the parts around it with the slider. With Page, write about the
+  whole page. Enter or Save keeps the note and Shift+Enter starts a new line.
+- **To-dos and comments.** A note is a to-do or a comment, and you can reply
+  to either. A to-do you check off leaves the page and moves to Completed
+  To-dos, and the Completed To-dos switch shows checked-off to-dos on the page
+  again. A to-do someone else checks off, like an agent, stays on the page
+  until you open it. Each note and reply shows when you made it, and has a
+  Delete button.
+- **The Markup Notes sidebar** lists the page's notes by kind, and choosing a
+  note scrolls the page to the note. A note whose text the page no longer
+  has, or hides for now as in a closed menu, shows at the top of the page's
+  edge with the page notes. Clear Markup Notes asks first, then deletes every
+  note on the page.
+- **Outside Markup,** notes show as highlights with markers next to them. The
+  page's corner shows how many notes the page has, with buttons to start
+  Markup, open every note at once, or hide notes on every page.
+- **In Settings,** each site's page in Settings › Sites lists the site's
+  pages that have notes, and Clear Markup Notes deletes every note on the
+  site.
+- **Share Markup Notes.** The Share Markup Notes button copies a link to the
+  page, and the link carries the page's notes. Anyone can open the page from
+  the link, and a browser without Sval highlights the text the notes are on.
+  When a page has too many notes for a link, Share Markup Notes saves the
+  notes in a `.sval` file instead.
+- **Opening a link with notes.** Sval opens the page in Markup and lists the
+  link's notes under Shared notes, each with the name and Sval Card the
+  note's author claims. Sval saves none of the link's notes until you choose
+  Keep, so delete any note you don't want first. Double-click a `.sval` file
+  to open it in Sval, which shows the file's notes the same way. History
+  records the page's address without the notes.
+
 ## Address bar and Launcher
 
 - **The Launcher.** Press ⌘L (Ctrl+L) to open the Launcher. As you type, it
@@ -714,13 +758,23 @@ do.
   developer console messages to help debug a site. Sites sometimes write
   account details there, so Sval asks you the first time an agent wants a
   site's console.
+- **Let an agent read and write Markup Notes.** An agent can read the notes
+  on a page in the agent's Workspace, check off to-dos, and add notes and
+  replies that show the agent's name and app icon. When the agent changes the
+  text a note is on, the agent can move the note to the new text. Sval asks
+  you the first time an agent reads or adds Markup Notes on a site. Sval asks again the
+  first time the agent wants to remove a note someone else added.
 - **Hand a tab to an agent** with Move to Workspace. Sval asks first and says
-  whether the agent gets your sign-ins.
+  whether the agent gets your sign-ins. On a page with Markup Notes, a
+  checkbox lets the agent read and add the notes on the page's whole site.
 - **Take control.** Pause an agent, use its tabs yourself, and hand them back.
   Until you pause the agent, your typing and clicks don't reach its tabs.
   When you have control and choose Settings in the agent's window, Settings
   opens as a tab in the agent's Workspace. Giving the Workspace back closes
   Settings.
+- **An agent can hand you its Workspace.** The agent waits until you select
+  Give Workspace back, and a line above the page says what the agent needs,
+  such as a review of its Markup Notes.
 - **Camera, microphone, screen, and location in agent tabs.** Sval always
   asks you before an agent's page uses your camera, microphone, screen, or
   location.
@@ -770,8 +824,9 @@ of them. Websites can't take over Sval's shortcuts.
   selects or deselects a row and Escape clears the selection.
 - **F6 and Shift+F6** move between the address bar, the Workspace panel, and
   the page.
-- New Workspace, separating a Split, Remove from this site, Snip, and
-  Colorshift this site have no key until you give them one.
+- These commands have no key until you give them one: New Workspace,
+  separating a Split, Remove from this site and Snip, Colorshift this site
+  and Create or exit Markup.
 
 ## Developer experience
 

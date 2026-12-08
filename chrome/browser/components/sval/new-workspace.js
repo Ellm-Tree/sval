@@ -155,6 +155,9 @@ const SvalNewWorkspace = {
       onPickEmoji: () => this._finish("pickEmoji"),
       panel,
     });
+    if (this._args.colorLocked) {
+      this._lockColor(this._args.colorLocked);
+    }
     // The card reads the window's colour as it fits the box (`fitFrame`),
     // and the choice is painted over that.
     Promise.resolve(document.mozSubdialogReady).then(() => this._syncTint());
@@ -169,6 +172,24 @@ const SvalNewWorkspace = {
     card.defaultFocus =
       this._args.focus === "emoji" ? this._form.els.emoji : this._form.els.name;
     card.focusDefault();
+  },
+
+  /**
+   * Keeps the colour as it is: the section takes no input, and a veil over
+   * it says why when the pointer rests on it.
+   *
+   * @param {string} why
+   */
+  _lockColor(why) {
+    const section = this._els.form.querySelector(".sval-nw-color");
+    for (const child of section.children) {
+      child.inert = true;
+    }
+    section.toggleAttribute("data-locked", true);
+    const veil = document.createElement("div");
+    veil.className = "sval-nw-color-veil";
+    veil.title = why;
+    section.append(veil);
   },
 
   /**

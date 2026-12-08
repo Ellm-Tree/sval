@@ -1,0 +1,34 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-only WITH AdditionRef-sval-app-store
+   - Copyright 2026 Ellm Tree, Inc. -->
+
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>Markup page</title>
+    <style>
+      body { font: 16px/1.5 sans-serif; margin: 40px; max-width: 520px; }
+      #chart { width: 200px; height: 120px; background: #9bd; }
+    </style>
+  </head>
+  <body>
+    <h1 id="top">Quarterly report</h1>
+    <!-- A collapsed menu repeating the claim's words, which a quote passes over. -->
+    <nav hidden>Why rates fell sharply</nav>
+    <p id="claim">The report claims that rates fell sharply in the second half.</p>
+    <p id="other">Analysts expect the bank to hold steady through spring.</p>
+    <p><a id="away" href="sval_agent_page2.html">Read the full analysis</a></p>
+    <div id="chart"></div>
+    <script>
+      // What the page itself sees while markup are made on it.
+      window.seen = { keys: 0, pointers: 0, clicks: 0 };
+      for (const type of ["keydown", "keypress", "keyup", "input"]) {
+        document.addEventListener(type, () => window.seen.keys++, true);
+      }
+      for (const type of ["pointerdown", "mousedown", "mouseup"]) {
+        document.addEventListener(type, () => window.seen.pointers++, true);
+      }
+      document.addEventListener("click", () => window.seen.clicks++, true);
+    </script>
+  </body>
+</html>

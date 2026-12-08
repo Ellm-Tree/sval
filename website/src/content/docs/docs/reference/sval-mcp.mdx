@@ -1,0 +1,106 @@
+---
+title: Sval MCP tools
+description: Every tool Sval MCP gives an AI app, from reading and clicking a page to Workspaces, site tools, and Markup Notes.
+---
+
+import Since from "../../../../components/docs/Since.astro";
+
+Sval MCP is the MCP server an AI app runs to use Sval. Once you pair the
+app, each tool works only in the agent's own Workspace and follows the rules
+you set for the agent's app. To set up an app, see
+[Connect an AI app](/docs/how-to/agents/connect-an-ai-app/).
+
+## Pairing
+
+| Tool | What it does |
+|---|---|
+| `request_isolated_pairing` | Asks you to pair the agent's app with Sval in an isolated Workspace, where sites see none of your sign-ins. |
+| `request_shared_pairing` | Asks you to pair the agent's app with Sval in a shared Workspace, where sites see the accounts you're signed in to elsewhere in Sval. |
+
+## The agent's Workspace
+
+| Tool | What it does |
+|---|---|
+| `set_task` | Names the agent's Workspace for the task the agent is doing, and makes the Workspace when the agent has none. |
+| `use_workspace` | Goes back to a Workspace from an earlier session, with the Workspace's tabs. |
+| `list_tabs` | Lists the Workspace's tabs, and says whether you've taken control or a tab is waiting for you to prove you're human. |
+| `close_window` | Closes the agent's window. The Workspace keeps its tabs, and the window opens again when the agent next uses a tab. |
+| `delete_workspace` | Deletes the Workspace and closes every tab in it. The tool's description tells the agent to delete the Workspace only when you ask or agree. |
+
+<Since v="0.1.0-rc.13">
+
+`hand_to_user` gives you the agent's Workspace with a message saying what
+the agent needs, such as a review of its Markup Notes. The agent waits until
+you select **Give Workspace back to** and the agent's name.
+
+</Since>
+
+## Tabs
+
+| Tool | What it does |
+|---|---|
+| `open_tab` | Opens an `http` or `https` address in a new tab in the agent's Workspace. |
+| `navigate_tab` | Loads an address in one of the agent's tabs, or goes back, forward, or reloads. |
+| `close_tab` | Closes one of the agent's tabs. |
+
+## Reading a page
+
+| Tool | What it does |
+|---|---|
+| `get_snapshot` | Reads the page as an outline, with a reference for each element the agent can act on. |
+| `get_screenshot` | Takes a picture of the part of the page in view. |
+| `get_page_text` | Reads the text the page shows. |
+| `get_page_source` | Reads the page's HTML. Passwords come back blank. |
+| `wait_for_text` | Waits until the page shows some text. |
+| `get_console_messages` | Reads what the page wrote to its console. Sval asks you the first time the agent reads a site's console. |
+| `list_downloads` | Lists the downloads the agent's tabs started. Sval saves each download in your download folder and never opens it. |
+
+## Acting on a page
+
+These tools follow the agent's access level for the site whenever an action
+makes the page send something, such as a form. On a Read only site Sval
+cancels what the page would send, and on an Ask before writes site Sval asks
+you first.
+
+| Tool | What it does |
+|---|---|
+| `click_element` | Clicks an element. |
+| `type_text` | Types into a field. |
+| `fill_form` | Types into several fields in order. |
+| `select_option` | Chooses options in a list. |
+| `press_keys` | Presses keys such as Enter, Tab, or the arrow keys. |
+| `scroll_page` | Scrolls the page, or scrolls an element into view. |
+| `answer_dialog` | Answers a confirm or a prompt the page opened. |
+| `upload_file` | Gives a file field files from your computer. Sval asks you first, unless you always allow uploads to the site from those folders. |
+
+## Site tools
+
+An agent gets these tools while Settings › Agents lets sites offer tools
+and the agent's Site tools setting isn't Off.
+
+| Tool | What it does |
+|---|---|
+| `list_page_tools` | Lists the tools the page offers agents. Sval asks you the first time a site offers the agent tools. |
+| `call_page_tool` | Runs one of the page's tools. |
+
+<Since v="0.1.0-rc.13">
+
+## Markup Notes
+
+Sval asks you the first time the agent reads or adds Markup Notes on a site.
+
+| Tool | What it does |
+|---|---|
+| `get_markup_notes` | Reads the page's notes and replies, with each one's author and whether each to-do is checked off. |
+| `add_markup_note` | Adds a to-do, a comment, or a highlight, pinned to text or to an element. The note shows the agent's name and app icon. |
+| `reply_to_markup_note` | Replies to a note, and can check off a to-do or reopen it. It can also move the note to new text or a new element, when the agent's change replaced what the note was on. |
+| `remove_markup_note` | Removes a note with its replies, or one reply. Sval asks you the first time the agent wants to remove a note the agent didn't add. |
+| `get_markup_note_format` | Reads [the Markup Notes format](/docs/reference/markup-format/). |
+
+</Since>
+
+## Related pages
+
+- [Connect an AI app](/docs/how-to/agents/connect-an-ai-app/)
+- [Agents](/docs/explanation/agents/)
+- [Agent settings and controls](/docs/reference/agents/)

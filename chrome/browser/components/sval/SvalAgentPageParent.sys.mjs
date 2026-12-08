@@ -38,6 +38,7 @@ export const PAGE_ACTOR = "SvalAgentPage";
  */
 const CHILD_CODES = new Set([
   "stale_ref",
+  "anchor_not_found",
   "no_document",
   "page_changed",
   "not_visible",
@@ -268,18 +269,21 @@ export class SvalAgentPageParent extends JSWindowActorParent {
    *   alone, and the whole document when absent.
    * @param {boolean} [options.viewportOnly] Lists only what shows in the
    *   viewport.
-   * @returns {Promise<{text: string, refs: number, truncated: boolean}>}
+   * @returns {Promise<{text: string, refs: number, truncated: boolean,
+   *   fragmentNamesElement: boolean}>} `fragmentNamesElement` is whether
+   *   the address's fragment names an element (`SvalMarkupAnchors`).
    */
   async snapshot({ ref, viewportOnly } = {}) {
     const tab = this.browsingContext.browserId;
     const firstRef = nextRefs.get(tab) ?? 1;
     const reserved = firstRef + MAX_NEW_REFS;
     nextRefs.set(tab, reserved);
-    const { text, refs, truncated, nextRef } = await this.#ask("snapshot", {
-      firstRef,
-      ref,
-      viewportOnly,
-    });
+    const { text, refs, truncated, nextRef, fragmentNamesElement } =
+      await this.#ask("snapshot", {
+        firstRef,
+        ref,
+        viewportOnly,
+      });
     if (
       nextRefs.get(tab) === reserved &&
       Number.isSafeInteger(nextRef) &&
@@ -288,7 +292,12 @@ export class SvalAgentPageParent extends JSWindowActorParent {
     ) {
       nextRefs.set(tab, nextRef);
     }
-    return { text, refs, truncated };
+    return {
+      text,
+      refs,
+      truncated,
+      fragmentNamesElement: !!fragmentNamesElement,
+    };
   }
 
   /**
@@ -408,6 +417,28 @@ export class SvalAgentPageParent extends JSWindowActorParent {
    */
   upload({ ref, files }) {
     return this.#ask("upload", { ref, files });
+  }
+
+  /**
+   * Where each of a page's Markup Notes is (`SvalMarkupAnchors`), and the
+   * ref of the element each sits on.
+   *
+   * @param {Array<object[]|null>} selectors Each note's selectors.
+   * @returns {Promise<{fragmentNamesElement: boolean, anchors: object[]}>}
+   */
+  markupAnchors(selectors) {
+    return this.#ask("markupAnchors", { selectors });
+  }
+
+  /**
+   * The selectors of the text or element an agent pins a note to.
+   *
+   * @param {{quote?: object, ref?: string}} target
+   * @returns {Promise<{fragmentNamesElement: boolean, selector: object[],
+   *   label: string|null}>}
+   */
+  markupTarget(target) {
+    return this.#ask("markupTarget", target);
   }
 
   /**

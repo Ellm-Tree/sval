@@ -723,6 +723,12 @@ add_task(async function the_row_fits_at_every_width_down_to_the_minimum() {
       [],
       `at ${width}px nothing moves to the overflow menu`
     );
+    // Markup's button gives way first, out of sight, where the site menu
+    // reaches it, so it shows only while the row has room for it.
+    const markup = doc.getElementById("sval-markup-button");
+    if (width === widths[0]) {
+      Assert.ok(markup.checkVisibility(), `at ${width}px Markup shows`);
+    }
     const main = doc.getElementById("sval-peek-open-main");
     Assert.lessOrEqual(
       main.scrollWidth,

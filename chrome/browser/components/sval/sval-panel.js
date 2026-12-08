@@ -636,6 +636,8 @@ var SvalPanel = {
         AgentWindowMarking:
           "moz-src:///browser/components/sval/SvalAgentMarking.sys.mjs",
         SvalAgents: "moz-src:///browser/components/sval/SvalAgents.sys.mjs",
+        notesInTabs:
+          "moz-src:///browser/components/sval/SvalAgentToolsMarkup.sys.mjs",
         brandURL: "moz-src:///browser/components/sval/SvalAgentBrands.sys.mjs",
         modelBrandOf:
           "moz-src:///browser/components/sval/SvalAgentBrands.sys.mjs",
@@ -677,6 +679,7 @@ var SvalPanel = {
           "moz-src:///browser/components/sval/SvalTabActions.sys.mjs",
         SvalSiteStylePanel:
           "moz-src:///browser/components/sval/SvalSiteStylePanel.sys.mjs",
+        SvalMarkupUI: "moz-src:///browser/components/sval/SvalMarkupUI.sys.mjs",
         styleScopeOf:
           "moz-src:///browser/components/sval/SvalSiteStylePanel.sys.mjs",
         STYLE_KEY: "moz-src:///browser/components/sval/SvalKeys.sys.mjs",

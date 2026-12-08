@@ -124,6 +124,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
   SvalPopover: "moz-src:///browser/components/sval/SvalPopover.sys.mjs",
   SvalSiteData: "moz-src:///browser/components/sval/SvalSiteData.sys.mjs",
   SvalTabs: "moz-src:///browser/components/sval/SvalTabs.sys.mjs",
+  SvalMarkupUI: "moz-src:///browser/components/sval/SvalMarkupUI.sys.mjs",
   PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
   SitePermissions: "resource:///modules/SitePermissions.sys.mjs",
   ZoomUI: "resource:///modules/ZoomUI.sys.mjs",
@@ -140,12 +141,15 @@ export const REMOVE_BUTTON_ID = "sval-remove-button";
 export const SNIP_BUTTON_ID = "sval-snip-button";
 export const JAVASCRIPT_BUTTON_ID = "sval-javascript-button";
 export const CLEAN_ADDRESS_BUTTON_ID = "sval-clean-address-button";
+export const MARKUP_BUTTON_ID = "sval-markup-button";
+/** Markup's name, as its button and the site menu say it. */
+const MARKUP_NAME = "Markup";
 /** The clean address button's name, as its tooltip and the menu's row say it. */
 export const CLEAN_ADDRESS_NAME = "Copy Clean Address";
 
 /**
  * Which buttons sit in the site controls: a JSON array of "javascript",
- * "remove", "snip", "colorshift" and "clean-address". Syncs, and is global. Media, the live devices and the
+ * "remove", "snip", "markup", "colorshift" and "clean-address". Syncs, and is global. Media, the live devices and the
  * site menu button always show (header signals spec §3).
  */
 export const PINS_PREF = "browser.sval.siteControls.toolbarButtons";
@@ -155,6 +159,7 @@ const PINNABLE = [
   "javascript",
   "remove",
   "snip",
+  "markup",
   "colorshift",
   "clean-address",
 ];
@@ -777,6 +782,11 @@ class SiteControls {
      * closed, so the hint that confirms it shows on the address bar.
      */
     this.pendingCopy = false;
+    /**
+     * Whether the Markup row was chosen, entering or leaving the mode
+     * once the menu has closed.
+     */
+    this.pendingMarkup = false;
     /** Counts the lists asked for, so only the last answer is drawn. */
     this.countRun = 0;
     /** selector -> how many elements it last matched on the page. */
@@ -817,6 +827,10 @@ class SiteControls {
     if (this.pendingCopy) {
       this.pendingCopy = false;
       copyCleanAddress(this.win);
+    }
+    if (this.pendingMarkup) {
+      this.pendingMarkup = false;
+      lazy.SvalMarkupUI.toggle(this.win);
     }
   }
 
@@ -1000,6 +1014,7 @@ class SiteControls {
     lifetime.topic(PERMISSION_REFUSED_TOPIC, onRefused);
     lifetime.topic(BLOCKING_TOPIC, update);
     lifetime.topic(MODE_TOPIC, onMode);
+    lifetime.topic("sval-markup-mode", onMode);
     lifetime.topic(SNIPS_TOPIC, onSnips);
     lifetime.pref(MEDIA_DEFAULT_PREF, update);
     lifetime.pref(PINS_PREF, update);
@@ -1316,6 +1331,7 @@ class SiteControls {
     if (clean) {
       clean.hidden = !pins.includes("clean-address");
     }
+    this.drawMarkup(pins, browser);
     for (const { mode, buttonId, name } of MODE_ROWS) {
       const button = doc.getElementById(buttonId);
       if (!button) {
@@ -1352,6 +1368,38 @@ class SiteControls {
           0
         )
       );
+    }
+  }
+
+  /**
+   * Draws the Markup button while pinned: pressed while the tab is in
+   * Markup mode, and dimmed, with the reason in its tooltip, on a page that
+   * takes no markup.
+   *
+   * @param {string[]} pins From `pinsOf`.
+   * @param {Element} browser The selected tab's browser.
+   */
+  drawMarkup(pins, browser) {
+    const button = this.doc.getElementById(MARKUP_BUTTON_ID);
+    if (!button) {
+      return;
+    }
+    button.hidden = !pins.includes("markup");
+    const offered = lazy.SvalMarkupUI.offered(browser);
+    const on = lazy.SvalMarkupUI.isOn(browser);
+    let tip = MARKUP_NAME;
+    if (!offered) {
+      tip = `${MARKUP_NAME} (not on this page)`;
+    } else if (on) {
+      tip = `${MARKUP_NAME}: on. Click to leave.`;
+    }
+    button.setAttribute("aria-label", tip);
+    button.setAttribute("tooltiptext", tip);
+    button.setAttribute("aria-pressed", String(on));
+    if (offered) {
+      button.removeAttribute("aria-disabled");
+    } else {
+      button.setAttribute("aria-disabled", "true");
     }
   }
 
@@ -1906,6 +1954,7 @@ class SiteControls {
       this.elementsSection(media),
       this.styleSection(media),
       this.addressSection(media),
+      this.markupSection(media),
       this.mediaSection(media),
       this.javascriptSection(media),
       this.keepLinksSection(media),
@@ -2211,6 +2260,68 @@ class SiteControls {
           words
         ),
         this.pinButton("clean-address", pinsOf().includes("clean-address"))
+      )
+    );
+  }
+
+  /**
+   * The Markup section: a row that enters Markup mode on the page, or
+   * leaves it, with a button to pin it to the address bar.
+   *
+   * @param {object} media From `mediaOf`.
+   */
+  markupSection(media) {
+    const { doc } = this;
+    const offered = lazy.SvalMarkupUI.offered(media.browser);
+    const on = lazy.SvalMarkupUI.isOn(media.browser);
+    const words = htmlElement(
+      doc,
+      "span",
+      { className: "sval-prot-sub", id: "sval-site-markup-sub" },
+      offered
+        ? "Highlights, to-dos, and comments on this page"
+        : "You can't mark up this page"
+    );
+    const main = htmlElement(
+      doc,
+      "button",
+      {
+        type: "button",
+        className: "sval-site-element-main",
+        id: "sval-site-markup",
+        attrs: offered ? {} : { "aria-disabled": "true" },
+      },
+      on ? "Exit Markup" : "Create Markup"
+    );
+    main.ariaDescribedByElements = [words];
+    main.addEventListener("click", () => {
+      if (offered) {
+        this.pendingMarkup = true;
+        this.panel.hidePopup();
+      }
+    });
+    return htmlElement(
+      doc,
+      "div",
+      {
+        className: "sval-site-section",
+        id: "sval-site-markup-section",
+        attrs: { role: "group" },
+      },
+      this.heading(MARKUP_NAME),
+      htmlElement(
+        doc,
+        "div",
+        { className: "sval-site-element" },
+        glyph(doc, "ep-markup", "sval-prot-row-icon"),
+        htmlElement(
+          doc,
+          "div",
+          { className: "sval-prot-row-words" },
+          main,
+          words
+        ),
+        this.pinButton("markup", pinsOf().includes("markup"))
       )
     );
   }

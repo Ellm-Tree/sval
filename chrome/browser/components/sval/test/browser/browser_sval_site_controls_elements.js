@@ -241,7 +241,7 @@ add_setup(async function () {
   Services.prefs.clearUserPref(PINS_PREF);
 });
 
-add_task(async function by_default_javascript_and_the_snip_button_show() {
+add_task(async function by_default_javascript_snip_and_markup_show() {
   await BrowserTestUtils.withNewTab(SITE_PAGE, async () => {
     ok(!byId("sval-javascript-button").hidden, "JavaScript is pinned");
     ok(buttonFor("remove").hidden, "Remove from this site is not pinned");
@@ -249,10 +249,16 @@ add_task(async function by_default_javascript_and_the_snip_button_show() {
     is(buttonFor("snip").dataset.offer, "ok", "and offered");
     is(buttonFor("snip").getAttribute("aria-pressed"), "false");
     ok(buttonFor("colorshift").hidden, "Colorshift is not pinned");
+    ok(!buttonFor("markup").hidden, "Markup is pinned");
     Assert.strictEqual(
       buttonFor("snip").nextElementSibling,
+      buttonFor("markup"),
+      "Markup' place follows Snip"
+    );
+    Assert.strictEqual(
+      buttonFor("markup").nextElementSibling,
       buttonFor("colorshift"),
-      "Colorshift's place follows Snip"
+      "Colorshift's place follows Markup"
     );
     ok(buttonFor("clean-address").hidden, "Copy Clean Address is not pinned");
     Assert.strictEqual(
@@ -279,7 +285,7 @@ add_task(async function pinning_from_the_menu_shows_the_button() {
       pinButton.click();
       Assert.deepEqual(
         pinned().sort(),
-        ["javascript", "remove", "snip"],
+        ["javascript", "markup", "remove", "snip"],
         "the pref moved"
       );
       ok(!buttonFor("remove").hidden, "the button shows");
@@ -292,17 +298,21 @@ add_task(async function pinning_from_the_menu_shows_the_button() {
       byId("sval-site-pin-remove").click();
       Assert.deepEqual(
         pinned(),
-        ["javascript", "snip"],
+        ["javascript", "snip", "markup"],
         "unpinning takes it out"
       );
       ok(buttonFor("remove").hidden, "and the button goes");
       byId("sval-site-pin-snip").click();
-      Assert.deepEqual(pinned(), ["javascript"], "Snip can be unpinned too");
+      Assert.deepEqual(
+        pinned(),
+        ["javascript", "markup"],
+        "Snip can be unpinned too"
+      );
       ok(buttonFor("snip").hidden, "and its button goes");
       const javascript = byId("sval-site-pin-javascript");
       is(javascript.getAttribute("aria-pressed"), "true", "JavaScript's pin");
       javascript.click();
-      Assert.deepEqual(pinned(), [], "JavaScript can be unpinned");
+      Assert.deepEqual(pinned(), ["markup"], "JavaScript can be unpinned");
       ok(buttonFor("javascript").hidden, "and its button goes");
       ok(byId("sval-site-js"), "while its section stays in the menu");
     } finally {
@@ -435,7 +445,11 @@ add_task(async function a_private_window_turns_off_hide_an_element() {
       byId("sval-site-element-remove", win).click();
       is(SvalElementPicker.active(browser), null, "the row starts nothing");
       byId("sval-site-pin-remove", win).click();
-      Assert.deepEqual(pinned(), ["javascript", "snip"], "the pin still works");
+      Assert.deepEqual(
+        pinned(),
+        ["javascript", "snip", "markup"],
+        "the pin still works"
+      );
     } finally {
       await closeMenu(win);
     }

@@ -232,6 +232,7 @@ add_task(async function tab_acts_on_the_selected_tab() {
       "sval-menu-element-picker",
       "sval-menu-snip",
       "sval-menu-site-style",
+      "sval-menu-markup",
       "sval-menu-screenshot",
     ],
     "Copy Address, the row menu's entries for one tab, then the page's tools"
@@ -265,6 +266,7 @@ add_task(async function tab_acts_on_the_selected_tab() {
       "sval-menu-element-picker",
       "sval-menu-snip",
       "sval-menu-site-style",
+      "sval-menu-markup",
       "sval-menu-screenshot",
     ],
     "a selected pin is offered Copy Address and Unpin Tab"

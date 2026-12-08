@@ -50,6 +50,8 @@ ChromeUtils.defineESModuleGetters(lazy, {
     "moz-src:///browser/components/sval/SvalHistorySidebar.sys.mjs",
   SvalLog: "moz-src:///browser/components/sval/SvalLog.sys.mjs",
   SvalMenu: "moz-src:///browser/components/sval/SvalMenu.sys.mjs",
+  SvalMarkupUI: "moz-src:///browser/components/sval/SvalMarkupUI.sys.mjs",
+  takesMarkup: "moz-src:///browser/components/sval/SvalMarkup.sys.mjs",
   SvalTabDragOut: "moz-src:///browser/components/sval/SvalTabDragOut.sys.mjs",
   pageSubject: "moz-src:///browser/components/sval/SvalTabDragOut.sys.mjs",
   SvalVisitWorkspaces:
@@ -1345,6 +1347,11 @@ export class SvalHistoryPanel extends MozLitElement {
             .catch(fail("opening in this Workspace failed"));
         }
         break;
+      case lazy.MENU_IDS.markup:
+        lazy.SvalMarkupUI.openAndEnter(win, row.url).catch(
+          fail("opening in Markup failed")
+        );
+        break;
       case lazy.MENU_IDS.openThere:
         if (archived) {
           sidebar.restoreToItsWorkspace(win, row.entry);
@@ -1728,6 +1735,13 @@ export function buildRowMenu(
       id: lazy.MENU_IDS.split,
       label: "Split with This Tab",
       disabled: refused,
+    },
+    // Opens the page in this Workspace in the mode (markup spec §2). Notes
+    // sync, so a private window takes none.
+    {
+      id: lazy.MENU_IDS.markup,
+      label: "Create Markup",
+      hidden: priv || row.type === "archived" || !lazy.takesMarkup(row.url),
     },
     "separator",
     { id: lazy.MENU_IDS.copy, label: "Copy Address" },

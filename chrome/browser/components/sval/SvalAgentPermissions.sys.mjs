@@ -63,6 +63,7 @@ import {
   filePermissionFor,
   grantMatches,
   levelFor,
+  notePermissionOf,
   pageToolSiteOf,
   pageToolsSettingOf,
 } from "moz-src:///browser/components/sval/SvalAgentPolicy.sys.mjs";
@@ -209,7 +210,7 @@ export const SITE = {
  * to it, or of its console (spec §5.2). A Blocked site does none of them,
  * whatever its entry, and an entry Sval cannot read asks again.
  *
- * @param {"downloads"|"uploads"|"console"} kind
+ * @param {"downloads"|"uploads"|"console"|"markup"} kind
  * @returns {(policy: object|null, subject: {site: string}) =>
  *   "allow"|"deny"|"ask"}
  */
@@ -338,6 +339,74 @@ export const CONSOLE = {
     ),
   awaiting: ({ site }) =>
     `Sval is asking the user whether this agent may read ${site}'s console. Ask them to answer in Sval, then call again.`,
+};
+
+/**
+ * Reading and adding the Markup Notes on a site's pages, replies and the
+ * agent's own removals included (markup spec §6.1). The subject is
+ * `{site}`. Either answer is recorded for the site, as the console's is.
+ *
+ * @type {Permission}
+ */
+export const MARKUP = {
+  name: "markup",
+  decide: onSite("markup"),
+  shares: ({ site }) => [site],
+  alert: (agent, { site }, scope) => ({
+    kind: "markup",
+    question: `${agent.label} wants to read and add Markup Notes on ${site}.`,
+    detail: scope
+      ? "Sval remembers your answer. You can change it in Settings › Agents."
+      : `Sval remembers your answer for ${site}. You can change it in Settings › Agents.`,
+    choices: allowOrDeny(),
+  }),
+  allows: new Set(["allow"]),
+  async record({ store, agent, name, allowing }) {
+    const value = allowing ? "allow" : "deny";
+    await store.setFilePermission(agent.agentId, "markup", name, value);
+    SvalLog.info(`agent ${agent.agentId}: markup on a site set to ${value}`);
+  },
+  refused: ({ site }) =>
+    new ToolError(
+      "markup_denied",
+      `The user has not allowed this agent to read or add Markup Notes on ${site}.`
+    ),
+  awaiting: ({ site }) =>
+    `Sval is asking the user whether this agent may read and add Markup Notes on ${site}. Ask them to answer in Sval, then call again.`,
+};
+
+/**
+ * Removing Markup Notes the agent did not add: the user's, another
+ * person's, or another agent's (markup spec §6.2). Asked once and
+ * remembered for the agent. The subject is `{}`: every caller shares the
+ * agent's one alert.
+ *
+ * @type {Permission}
+ */
+export const REMOVE_NOTES = {
+  name: "removeNotes",
+  decide: policy => (policy ? notePermissionOf(policy, "removeNotes") : "deny"),
+  shares: () => [],
+  alert: agent => ({
+    kind: "notes",
+    question: `${agent.label} wants to remove Markup Notes it didn't add.`,
+    detail:
+      "Sval remembers your answer. You can change it in Settings › Agents.",
+    choices: allowOrDeny(),
+  }),
+  allows: new Set(["allow"]),
+  async record({ store, agent, allowing }) {
+    const value = allowing ? "allow" : "deny";
+    await store.setNotePermission(agent.agentId, "removeNotes", value);
+    SvalLog.info(`agent ${agent.agentId}: removeNotes set to ${value}`);
+  },
+  refused: () =>
+    new ToolError(
+      "notes_denied",
+      "The user has not allowed this agent to remove notes it didn't add."
+    ),
+  awaiting: () =>
+    "Sval is asking the user whether this agent may remove notes it didn't add. Ask them to answer in Sval, then call again.",
 };
 
 /**
@@ -589,7 +658,9 @@ export function createAsker({ store, ask, whereToAsk, isClosed, closing }) {
    */
   async function asked(permission, agent, subject, win) {
     const { site } = subject;
-    const scope = scopeMenuOf(site);
+    // A permission for the agent as a whole names no site, and its alert
+    // has no "Remember for" menu.
+    const scope = site === undefined ? undefined : scopeMenuOf(site);
     const answered = await ask(await win, {
       ...permission.alert(agent, subject, scope),
       defaultChoice: "deny",

@@ -27,6 +27,19 @@ pub fn setting_id(key: &str) -> NodeId {
 /// with the same text never name the same node (favorites-native spec §16).
 pub const FAVORITE_NAMESPACE: Uuid = Uuid::from_u128(0x3e9a7c51_0d24_4f86_b1e3_5a7c9e2d4f60);
 
+/// The namespace every Markup page's node id is derived under (markup
+/// spec §1). Fixed forever, and distinct from the others, so a page's address
+/// never names the same node as a setting key or a favorite's guid.
+pub const MARKUP_PAGE_NAMESPACE: Uuid = Uuid::from_u128(0x7b48374b_5590_4219_a372_b324846603ef);
+
+/// The node id of the page `page` in the `markup` document: UUIDv5 under
+/// [`MARKUP_PAGE_NAMESPACE`]. `page` is the address the host decided is the
+/// page (markup spec §1). Deterministic, so two devices that each add a
+/// page's first note write one page node, never two.
+pub fn markup_page_id(page: &str) -> NodeId {
+    Uuid::new_v5(&MARKUP_PAGE_NAMESPACE, page.as_bytes())
+}
+
 /// The guids of the favorites document's roots: Favorites, Favorites Menu
 /// and Other Favorites, named as Places names the same roots
 /// (favorites-native spec §5.1), and the pins root. They are
@@ -215,6 +228,12 @@ pub enum NodeKind {
     /// root, as a visit is. It is never a tab: no merge moves a node between
     /// documents or changes its kind.
     Archived,
+    /// A page in the `markup` document: a root whose `url` is the page's
+    /// address and whose children are its markup (markup spec §1).
+    MarkupPage,
+    /// A note, in the `markup` document. Under a page it is a note of
+    /// its own, and under a note it is a reply to it.
+    MarkupNote,
     /// A kind written by a newer build, held under the name it arrived with.
     Unknown(String),
 }
@@ -241,6 +260,8 @@ impl NodeKind {
             NodeKind::Visit => "visit",
             NodeKind::Shard => "shard",
             NodeKind::Archived => "archived",
+            NodeKind::MarkupPage => "markupPage",
+            NodeKind::MarkupNote => "markupNote",
             NodeKind::Unknown(name) => name,
         }
     }
@@ -267,6 +288,8 @@ impl<'de> Deserialize<'de> for NodeKind {
             "visit" => NodeKind::Visit,
             "shard" => NodeKind::Shard,
             "archived" => NodeKind::Archived,
+            "markupPage" => NodeKind::MarkupPage,
+            "markupNote" => NodeKind::MarkupNote,
             _ => NodeKind::Unknown(name),
         })
     }
@@ -337,6 +360,12 @@ pub struct Content {
     /// on every other kind.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub shares: Option<Vec<f64>>,
+    /// A note's record: the W3C Web Annotation the host wrote, without its
+    /// target's page, which is the page node's `url` (markup spec §1). The
+    /// engine checks only that it is a JSON object and stores it as sent.
+    /// Absent on every other kind.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub annotation: Option<serde_json::Value>,
     /// Whether the node's address may not leave this device, so the node is
     /// held in this device's profile copy only. The host sets
     /// it on every write that carries an address; the engine never reads an
@@ -496,8 +525,21 @@ pub struct Placement {
     pub parent: Option<NodeId>,
     #[serde(with = "fractional_index::stringify")]
     pub order: fractional_index::FractionalIndex,
+    /// Where a note's card sits, from its anchor's box (markup spec §1).
+    /// Placement, beside the parent, because dragging a card is moving it, and
+    /// an edit to its text on another device never competes with the drag.
+    /// Absent on every other kind, and on a note whose card never moved.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub offset: Option<Offset>,
     #[serde(flatten)]
     pub extra: BTreeMap<String, serde_json::Value>,
+}
+
+/// A note card's offset from its anchor, in CSS pixels.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct Offset {
+    pub x: f64,
+    pub y: f64,
 }
 
 /// The state fact group: what state the node is in, as distinct from what it
@@ -1016,6 +1058,7 @@ impl Document {
         let placement = Placement {
             parent,
             order,
+            offset: None,
             extra: BTreeMap::new(),
         };
         let node = Node::fresh(kind, content, placement, by, now);
@@ -1419,6 +1462,109 @@ impl Document {
         id
     }
 
+    /// Adds the note `id` holding `annotation`, under `parent` when it is a
+    /// reply and under the page node for `page` when it is not, and adds that
+    /// page node when this document has none (markup spec §1). A new note
+    /// goes after its siblings.
+    ///
+    /// Every node above it is touched: adding a note is work inside its
+    /// page and its thread, so a peer that deleted either unseen keeps them,
+    /// and a reply never arrives without the note it answers (spec §5.4).
+    #[allow(clippy::too_many_arguments)]
+    pub fn add_markup_note(
+        &mut self,
+        id: NodeId,
+        page: &str,
+        parent: Option<NodeId>,
+        annotation: serde_json::Value,
+        offset: Option<Offset>,
+        by: crate::store::DeviceId,
+        now: Timestamp,
+    ) -> NodeId {
+        let parent = match parent {
+            Some(parent) => parent,
+            None => {
+                let page_id = markup_page_id(page);
+                if self.node(page_id).is_none() {
+                    self.insert_root(NodeKind::MarkupPage, page_id, by, now, |content| {
+                        content.url = Some(page.to_string());
+                    });
+                }
+                page_id
+            }
+        };
+        self.insert_node(
+            NodeKind::MarkupNote,
+            "",
+            Some(parent),
+            None,
+            None,
+            id,
+            by,
+            now,
+        );
+        if let Some(node) = self.node_mut(id) {
+            node.content.annotation = Some(annotation);
+            node.placement.offset = offset;
+        }
+        let mut at = Some(parent);
+        for _ in 0..self.nodes.len() {
+            let Some(above) = at else { break };
+            self.touch(above, by, now);
+            at = self.node(above).and_then(|n| n.placement.parent);
+        }
+        id
+    }
+
+    /// The page node a note hangs from, through every reply above it, or
+    /// `None` when its chain reaches no page. The walk stops at a cycle a
+    /// merge left.
+    pub fn page_of_markup_note(&self, id: NodeId) -> Option<NodeId> {
+        let mut at = self.node(id)?.placement.parent;
+        for _ in 0..self.nodes.len() {
+            let above = self.node(at?)?;
+            match above.kind {
+                NodeKind::MarkupPage => return at,
+                NodeKind::MarkupNote => at = above.placement.parent,
+                _ => return None,
+            }
+        }
+        None
+    }
+
+    /// Sets note `id`'s record, stamping the content group and nothing
+    /// else, so a drag of its card on another device never competes with it.
+    pub fn set_markup_note(
+        &mut self,
+        id: NodeId,
+        annotation: serde_json::Value,
+        by: crate::store::DeviceId,
+        now: Timestamp,
+    ) {
+        if let Some(node) = self.node_mut(id) {
+            node.content.annotation = Some(annotation);
+            node.content_at = now;
+            node.content_by = Some(by);
+        }
+    }
+
+    /// Sets where note `id`'s card sits, stamping the placement group and
+    /// keeping the note's parent and order, so an edit to its text on
+    /// another device never competes with the drag.
+    pub fn set_markup_note_offset(
+        &mut self,
+        id: NodeId,
+        offset: Offset,
+        by: crate::store::DeviceId,
+        now: Timestamp,
+    ) {
+        if let Some(node) = self.node_mut(id) {
+            node.placement.offset = Some(offset);
+            node.placement_at = now;
+            node.placement_by = Some(by);
+        }
+    }
+
     /// Whether `id` is a pin: a node under the pins root, at any depth
     /// (pins-root spec §4). The walk stops at a cycle a merge left.
     pub fn is_pin(&self, id: NodeId) -> bool {
@@ -1610,6 +1756,7 @@ impl Document {
         let placement = Placement {
             parent: None,
             order: fractional_index::FractionalIndex::default(),
+            offset: None,
             extra: BTreeMap::new(),
         };
         let node = Node::fresh(kind, content, placement, by, now);
@@ -1690,6 +1837,7 @@ pub(crate) mod test_support {
                 visit: None,
                 archived: None,
                 shares: None,
+                annotation: None,
                 local: false,
                 trail: None,
                 extra: BTreeMap::new(),
@@ -1699,6 +1847,7 @@ pub(crate) mod test_support {
             placement: Placement {
                 parent: None,
                 order: fractional_index::FractionalIndex::default(),
+                offset: None,
                 extra: BTreeMap::new(),
             },
             placement_at: 0,
@@ -1852,6 +2001,7 @@ pub(crate) mod test_support {
                     visit: None,
                     archived: None,
                     shares: None,
+                    annotation: None,
                     local: false,
                     trail: None,
                     extra: BTreeMap::new(),
@@ -1861,6 +2011,7 @@ pub(crate) mod test_support {
                 placement: Placement {
                     parent: None,
                     order: fractional_index::FractionalIndex::default(),
+                    offset: None,
                     extra: BTreeMap::new(),
                 },
                 placement_at: 0,
@@ -1907,6 +2058,7 @@ pub(crate) mod test_support {
                         visit: None,
                         archived: None,
                         shares: None,
+                        annotation: None,
                         local: false,
                         trail: None,
                         extra: BTreeMap::new(),
@@ -1916,6 +2068,7 @@ pub(crate) mod test_support {
                     placement: Placement {
                         parent: Some(ws),
                         order: fractional_index::FractionalIndex::new_after(&prev_order),
+                        offset: None,
                         extra: BTreeMap::new(),
                     },
                     placement_at: 0,
@@ -2093,6 +2246,7 @@ pub(crate) mod test_support {
                             visit: None,
                             archived: None,
                             shares: None,
+                            annotation: None,
                             local: false,
                             trail: None,
                             extra: BTreeMap::new(),
@@ -2102,6 +2256,7 @@ pub(crate) mod test_support {
                         placement: Placement {
                             parent: Some(ids[0]),
                             order: fractional_index::FractionalIndex::default(),
+                            offset: None,
                             extra: BTreeMap::new(),
                         },
                         placement_at: PUBLISHED_AT + 1,
@@ -2308,7 +2463,9 @@ mod tests {
                 NodeKind::Separator => Some(NodeKind::Visit),
                 NodeKind::Visit => Some(NodeKind::Shard),
                 NodeKind::Shard => Some(NodeKind::Archived),
-                NodeKind::Archived => Some(NodeKind::Unknown("from_the_future".into())),
+                NodeKind::Archived => Some(NodeKind::MarkupPage),
+                NodeKind::MarkupPage => Some(NodeKind::MarkupNote),
+                NodeKind::MarkupNote => Some(NodeKind::Unknown("from_the_future".into())),
                 NodeKind::Unknown(_) => None,
             }
         }

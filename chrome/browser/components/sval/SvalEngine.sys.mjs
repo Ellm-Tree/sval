@@ -2717,6 +2717,30 @@ export class SvalEngine extends SvalWorkerClient {
   }
 
   /**
+   * Every note on page `page` in document `name`, replies included, as
+   * `{ id, replyTo, order, annotation, offset, contentAt, placementAt }`,
+   * ordered by `replyTo` and then by order (markup spec §1).
+   *
+   * @param {string} name The document name.
+   * @param {string} page The page's address.
+   * @returns {Promise<object[]>}
+   */
+  async markup(name, page) {
+    return this.post("markup", [name, page]);
+  }
+
+  /**
+   * Every page with notes in document `name`, as `{ page, notes }`, `notes`
+   * counting a page's own notes, ordered by address.
+   *
+   * @param {string} name The document name.
+   * @returns {Promise<Array<{page: string, notes: number}>>}
+   */
+  async markupPages(name) {
+    return this.post("markupPages", [name]);
+  }
+
+  /**
    * Every visit in document `name`, oldest first, as `{ id, url, title,
    * visitedAt, transition, device }`, `device` being the hex id of the device
    * that made it.
@@ -2982,6 +3006,16 @@ export class SvalEngine extends SvalWorkerClient {
    */
   async visitId(url, visitedAt) {
     return this.post("visitId", [this.#deviceId, url, visitedAt]);
+  }
+
+  /**
+   * The node id of the page node for `page` in the `markup` document.
+   *
+   * @param {string} page The page's address.
+   * @returns {Promise<string>}
+   */
+  async markupPageId(page) {
+    return this.post("markupPageId", [page]);
   }
 
   /** This device's id as the engine spells it: 32 lowercase hex digits. */

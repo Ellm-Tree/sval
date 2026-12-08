@@ -123,16 +123,21 @@ add_task(async function the_pinned_card_follows_the_pins() {
   ok(pressed(snip), "so is Snip");
   ok(!pressed(picker), "Remove from this site is not");
 
+  // Markup is pinned by default too, and the card offers no switch for it.
   picker.click();
   Assert.deepEqual(
     SvalSiteControls.pins(),
-    ["javascript", "remove", "snip"],
+    ["javascript", "remove", "snip", "markup"],
     "pinning Remove from this site adds it"
   );
   await until(() => pressed(picker), "the pin drawing pinned");
   javascript.click();
   snip.click();
-  Assert.deepEqual(SvalSiteControls.pins(), ["remove"], "and unpinning");
+  Assert.deepEqual(
+    SvalSiteControls.pins(),
+    ["remove", "markup"],
+    "and unpinning"
+  );
 
   SvalSiteControls.setPinned("snip", true);
   await until(() => pressed(snip), "the pin following the site menu's pin");

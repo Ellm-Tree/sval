@@ -137,6 +137,79 @@ pub(crate) fn favorites_json(doc: &Document) -> Result<String, Failure> {
     Ok(serde_json::to_string(&rows)?)
 }
 
+/// One note, as a host reads it (markup spec §1).
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct JsMarkupNote {
+    id: String,
+    /// The note it answers, or null for a note of the page's own.
+    reply_to: Option<String>,
+    order: String,
+    annotation: Option<serde_json::Value>,
+    offset: Option<crate::types::Offset>,
+    content_at: Timestamp,
+    placement_at: Timestamp,
+}
+
+/// Every note on the page `page`, replies included, ordered by the note
+/// each answers and then by order among siblings. A page this document holds
+/// no node for has none.
+pub(crate) fn markup_json(doc: &Document, page: &str) -> Result<String, Failure> {
+    let root = crate::types::markup_page_id(page);
+    let mut rows: Vec<JsMarkupNote> = doc
+        .nodes
+        .iter()
+        .filter(|(_, n)| n.kind == NodeKind::MarkupNote)
+        .filter(|(id, _)| doc.page_of_markup_note(**id) == Some(root))
+        .map(|(id, n)| JsMarkupNote {
+            id: id.to_string(),
+            reply_to: n
+                .placement
+                .parent
+                .filter(|p| *p != root)
+                .map(|p| p.to_string()),
+            order: n.placement.order.to_string(),
+            annotation: n.content.annotation.clone(),
+            offset: n.placement.offset,
+            content_at: n.content_at,
+            placement_at: n.placement_at,
+        })
+        .collect();
+    rows.sort_by(|a, b| (&a.reply_to, &a.order, &a.id).cmp(&(&b.reply_to, &b.order, &b.id)));
+    Ok(serde_json::to_string(&rows)?)
+}
+
+/// A page with notes, as a host lists them (markup spec §1.1).
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct JsMarkupPage {
+    page: String,
+    /// Its notes of its own, replies left out.
+    notes: usize,
+}
+
+/// Every page this document holds notes for, as `{ page, notes }`, ordered
+/// by address. A page node without an address is left out: its page can't
+/// be told.
+pub(crate) fn markup_pages_json(doc: &Document) -> Result<String, Failure> {
+    let mut rows: Vec<JsMarkupPage> = doc
+        .nodes
+        .iter()
+        .filter(|(_, n)| n.kind == NodeKind::MarkupPage)
+        .filter_map(|(id, n)| {
+            let page = n.content.url.clone()?;
+            let notes = doc
+                .nodes
+                .values()
+                .filter(|c| c.kind == NodeKind::MarkupNote && c.placement.parent == Some(*id))
+                .count();
+            Some(JsMarkupPage { page, notes })
+        })
+        .collect();
+    rows.sort_by(|a, b| a.page.cmp(&b.page));
+    Ok(serde_json::to_string(&rows)?)
+}
+
 /// One Archive entry, as a host reads it (idle-tab archive spec §6.2).
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]

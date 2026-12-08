@@ -1070,16 +1070,19 @@ async function openInWorkspace(win, workspaceId, { newWindow = false } = {}) {
       const answer = await lazy.openSvalDialog(win, {
         title: `Open in ${title}?`,
         body: `${why}, so this page reloads with ${title}'s sign-ins, and you may need to sign in again. The page loses its back history and anything typed into it.`,
-        checkbox: {
-          label:
-            "Do not remind me about links reloading in Isolated Workspaces",
-        },
+        checkboxes: [
+          {
+            id: "quiet",
+            label:
+              "Do not remind me about links reloading in Isolated Workspaces",
+          },
+        ],
         primary: "Open",
       });
       if (!answer.ok || win.closed) {
         return;
       }
-      if (answer.checked) {
+      if (answer.checked.quiet) {
         Services.prefs.setBoolPref(WARN_RELOAD_PREF, false);
       }
     }

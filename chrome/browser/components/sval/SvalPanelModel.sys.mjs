@@ -2784,7 +2784,8 @@ export function contextMenuItems(
   // A window with one temporary workspace (private-windows spec) cannot
   // delete the one, has no other to move a row to, shows no pins (pins spec
   // §7), files nothing in Favorites (`SvalFavorites.toggle`), saves no
-  // site style (`styleScopeOf`) and names no tab.
+  // site style (`styleScopeOf`), takes no notes (markup spec rules) and
+  // names no tab.
   if (temporary || agent) {
     offered.delete("archive");
     offered.delete("neverArchive");
@@ -2799,6 +2800,7 @@ export function contextMenuItems(
       "pinHere",
       "favorite",
       "styleSite",
+      "markup",
     ]) {
       offered.delete(command);
     }
@@ -2836,7 +2838,7 @@ const CONTEXT_MENU_BLOCKS = [
   ],
   [
     "keepSeparator",
-    ["pin", "pinHere", "favorite", "copyMarkdownLink", "styleSite"],
+    ["pin", "pinHere", "favorite", "copyMarkdownLink", "styleSite", "markup"],
   ],
   ["createSplitSeparator", ["createSplit", "addToSplit"]],
   ["loadSeparator", ["unload", "keepLoaded", "media"]],
@@ -2872,6 +2874,7 @@ function baseContextMenuItems(kind) {
         "favorite",
         "copyMarkdownLink",
         "styleSite",
+        "markup",
         "unload",
         "keepLoaded",
         "media",
@@ -3050,11 +3053,21 @@ export function moveAcrossJarsText(name, tabs) {
  *   one from an isolated workspace of the user's.
  * @param {boolean} [history] Whether a tab moves with back and forward
  *   history the user made, which the dialog then offers to include.
+ * @param {number} [notes] How many Markup Notes the tabs' pages hold, which
+ *   the dialog then offers to let the agent read and add to, ticked (markup
+ *   spec §6.3).
  * @returns {{icon: string, state: string, title: string, body: string,
  *   warning: string, primary: string,
- *   checkbox?: {label: string, checked: boolean}}} `state` is `signIns`.
+ *   checkboxes: Array<{id: string, label: string, checked: boolean}>}}
+ *   `state` is `signIns`.
  */
-export function handToAgentText(agent, tabs, signIns, history = false) {
+export function handToAgentText(
+  agent,
+  tabs,
+  signIns,
+  history = false,
+  notes = 0
+) {
   const one = tabs === 1;
   const warnings = {
     kept: `${one ? "The tab keeps" : "The tabs keep"} your sign-ins, so ${agent} can use them.`,
@@ -3072,17 +3085,35 @@ export function handToAgentText(agent, tabs, signIns, history = false) {
       : `${agent} can read the tabs and act in them.`,
     warning: warnings[signIns],
     primary: "Hand Over",
-    ...(history
-      ? {
-          checkbox: {
-            label: one
-              ? "Include the pages you visited earlier in this tab"
-              : "Include the pages you visited earlier in these tabs",
-            checked: false,
-          },
-        }
-      : {}),
+    checkboxes: [
+      ...(history
+        ? [
+            {
+              id: "history",
+              label: one
+                ? "Include the pages you visited earlier in this tab"
+                : "Include the pages you visited earlier in these tabs",
+              checked: false,
+            },
+          ]
+        : []),
+      ...(notes
+        ? [{ id: "notes", label: notesLabel(agent, one), checked: true }]
+        : []),
+    ],
   };
+}
+
+/**
+ * @param {string} agent
+ * @param {boolean} one Whether one tab moves.
+ * @returns {string} The hand-over's checkbox that lets the agent read and
+ *   add the Markup Notes on the pages' sites.
+ */
+function notesLabel(agent, one) {
+  return one
+    ? `Let ${agent} read and add Markup Notes on this page’s site`
+    : `Let ${agent} read and add Markup Notes on these pages’ sites`;
 }
 
 /**

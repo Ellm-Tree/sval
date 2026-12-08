@@ -170,7 +170,7 @@ pref("browser.sval.adblock.myFiltersTrustedHere", "");
 // Which buttons are pinned in the site controls, a JSON array of
 // "javascript", "remove" (Remove from this site) and "snip" (Snip).
 // Global, and synced (SvalSiteControls).
-pref("browser.sval.siteControls.toolbarButtons", '["javascript","snip"]');
+pref("browser.sval.siteControls.toolbarButtons", '["javascript","snip","markup"]');
 // The ids of the extensions whose install warning the user has answered, a
 // JSON array (SvalExtensionCompat). Local, as the extensions installed are.
 pref("browser.sval.extensions.warned", "[]");
@@ -591,6 +591,18 @@ pref("browser.sval.siteStyles", "");
 // The user's card (`SvalCard`), a JSON record. Empty until the first time
 // Settings or an Arc import makes one. Synced.
 pref("browser.sval.card", "");
+// The user's author id on markup (`SvalMarkup`), a `urn:uuid:` minted the
+// first time they make one. Empty until then. Synced.
+pref("browser.sval.markup.author", "");
+// Whether pages show their markup outside Markup mode (`SvalMarkup`).
+// Synced.
+pref("browser.sval.markup.shown", true);
+// Whether every note on a page shows open, each as a bubble by its anchor
+// (`SvalMarkupChild`), the Markup tab's Open All.
+pref("browser.sval.markup.open", false);
+// Whether done to-dos still show on the page (`SvalMarkupChild`), the
+// Markup sidebar's Completed To-dos switch.
+pref("browser.sval.markup.showDone", false);
 // This device's name, which other devices' history and agent workspaces show
 // (history-sync spec §3.1). Empty reads as the computer's name.
 pref("browser.sval.device.name", "");

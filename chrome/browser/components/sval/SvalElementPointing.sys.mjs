@@ -122,6 +122,136 @@ export function sizeOf(el) {
   return `${Math.round(rect.width)} × ${Math.round(rect.height)}`;
 }
 
+/**
+ * How much of the page a choice takes, from the element itself out through
+ * its parents: its name and selector over a track of one stop per element,
+ * from Narrower to Wider. Remove from this site and Markup's element notes
+ * share it, so the two read and move alike. The owner takes the pointer and
+ * the keys, and asks {@link indexAt} which stop a point on it is.
+ */
+export class SvalDepthSlider {
+  /** @type {Element} the whole control: the line, the track and its ends. */
+  element;
+  /** @type {Element} the track's focusable element. */
+  slider;
+  #name;
+  #selector;
+  #fill;
+  #thumb;
+  #track;
+  #stops = [];
+
+  /**
+   * @param {Document} document
+   * @param {string} label Names what the slider chooses, for assistive tech.
+   * @param {object} [ids] Ids for the name, the selector and the slider.
+   * @param {string} [ids.name]
+   * @param {string} [ids.selector]
+   * @param {string} [ids.slider]
+   */
+  constructor(document, label, ids = {}) {
+    const doc = document;
+    this.#name = h(doc, "span", { id: ids.name, class: "depth-name" });
+    this.#selector = h(doc, "span", {
+      id: ids.selector,
+      class: "depth-selector",
+    });
+    this.#fill = h(doc, "div", { class: "fill" });
+    this.#thumb = h(doc, "div", { class: "thumb" });
+    this.#track = h(doc, "div", { class: "track" }, this.#fill);
+    this.slider = h(
+      doc,
+      "div",
+      {
+        id: ids.slider,
+        class: "slider",
+        role: "slider",
+        tabindex: "0",
+        "aria-label": label,
+        "aria-valuemin": "1",
+      },
+      this.#track
+    );
+    this.element = h(
+      doc,
+      "div",
+      { class: "depth" },
+      h(doc, "div", { class: "depth-line" }, this.#name, this.#selector),
+      this.slider,
+      h(
+        doc,
+        "div",
+        { class: "ends", "aria-hidden": "true" },
+        h(doc, "span", {}, "Narrower"),
+        h(doc, "span", {}, "Wider")
+      )
+    );
+  }
+
+  /** @returns {Element} the track, which the stops sit along. */
+  get track() {
+    return this.#track;
+  }
+
+  /**
+   * Lays out `count` stops along the track.
+   *
+   * @param {number} count
+   */
+  setStops(count) {
+    for (const old of this.#stops) {
+      old.remove();
+    }
+    this.#thumb.remove();
+    const doc = this.#track.ownerDocument;
+    const last = Math.max(count - 1, 1);
+    this.#stops = Array.from({ length: count }, (_, i) => {
+      const stop = h(doc, "div", { class: "stop" });
+      stop.style.left = `${(i / last) * 100}%`;
+      return stop;
+    });
+    this.#track.append(...this.#stops, this.#thumb);
+    this.slider.setAttribute("aria-valuemax", String(count));
+  }
+
+  /**
+   * Shows stop `index` chosen, named `name` and selected by `selector`.
+   *
+   * @param {number} index
+   * @param {string} name
+   * @param {string} selector
+   * @param {string} [element] The chosen element's tag.
+   */
+  show(index, name, selector, element = "") {
+    this.#name.textContent = name;
+    this.#name.dataset.element = element;
+    this.#selector.textContent = selector;
+    this.#selector.title = selector;
+    const at = `${(index / Math.max(this.#stops.length - 1, 1)) * 100}%`;
+    this.#fill.style.width = at;
+    this.#thumb.style.left = at;
+    this.#stops.forEach((stop, i) =>
+      stop.toggleAttribute("reached", i <= index)
+    );
+    this.slider.setAttribute("aria-valuenow", String(index + 1));
+    this.slider.setAttribute("aria-valuetext", `${name}, ${selector}`);
+  }
+
+  /**
+   * @param {number} x A point's distance from the viewport's left.
+   * @returns {?number} the stop nearest `x`, or null with fewer than two.
+   */
+  indexAt(x) {
+    const rect = this.#track.getBoundingClientRect();
+    const last = this.#stops.length - 1;
+    if (!rect.width || last < 1) {
+      return null;
+    }
+    const ratio = Math.min(Math.max((x - rect.left) / rect.width, 0), 1);
+    return Math.round(ratio * last);
+  }
+}
+
 /** The outline, label and bar the picker and the snip point with. */
 export class SvalElementPointing {
   #window;

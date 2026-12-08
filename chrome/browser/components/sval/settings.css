@@ -1176,6 +1176,23 @@ sval-choice {
   --sval-glyph-icon: var(--sval-icon-javascript);
 }
 
+.sval-glyph-markup {
+  --sval-glyph-icon: var(--sval-icon-markup);
+}
+
+/* Clear Markup Notes, at the end of the card under its list. */
+.sval-site-markup-foot {
+  display: flex;
+  justify-content: flex-end;
+}
+
+/* A page with Markup Notes on its site's page: its address on one line. */
+.sval-site-markup-page {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .sval-glyph-pin {
   --sval-glyph-icon: var(--sval-icon-pin);
 }

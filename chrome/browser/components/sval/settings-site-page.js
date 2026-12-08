@@ -30,6 +30,9 @@
   const lazy = {};
   ChromeUtils.defineESModuleGetters(lazy, {
     DownloadUtils: "resource://gre/modules/DownloadUtils.sys.mjs",
+    MARKUP_CHANGED_TOPIC:
+      "moz-src:///browser/components/sval/SvalMarkup.sys.mjs",
+    SvalMarkupStore: "moz-src:///browser/components/sval/SvalMarkup.sys.mjs",
     OriginControls: "resource://gre/modules/ExtensionPermissions.sys.mjs",
     SvalExtensionSites:
       "moz-src:///browser/components/sval/SvalExtensionSites.sys.mjs",
@@ -135,6 +138,7 @@
     "_siteCardKeepLinks",
     "_siteCardHidden",
     "_siteCardStyle",
+    "_siteCardMarkup",
     "_siteCardExtensions",
     "_siteCardWhole",
     "_siteCardPermissions",
@@ -386,6 +390,11 @@
         this._redrawSiteCard("data");
         count();
         this._redrawStoredSites();
+      });
+      lifetime.topic(lazy.MARKUP_CHANGED_TOPIC, () => {
+        if (this._sitePage.site) {
+          this._readSiteMarkup(this._sitePage.site);
+        }
       });
       const extensionSites = () => {
         this._redrawSiteCard("extensions");
@@ -706,6 +715,7 @@
       title.removeAttribute("data-l10n-id");
       document.title = `${scope ?? site} · Settings`;
       this._readSiteData();
+      this._readSiteMarkup(site);
       this._countSite(site);
       this._drawSitePage();
       els.title.focus({ preventScroll: true });
@@ -1837,6 +1847,146 @@
         );
       }
       return card;
+    },
+
+    /**
+     * Reads the pages of `site` with Markup Notes, then redraws their card.
+     *
+     * @param {string} site
+     */
+    async _readSiteMarkup(site) {
+      let pages = [];
+      try {
+        const store = lazy.SvalMarkupStore.instance;
+        pages = store ? await store.pagesOn(site) : [];
+      } catch (err) {
+        lazy.SvalLog.warn(
+          `reading a site's Markup Notes failed: ${lazy.SvalLog.errorName(err)}`
+        );
+      }
+      if (this._sitePage.site !== site) {
+        return;
+      }
+      this._sitePage.markup = pages;
+      this._redrawSiteCard("markup");
+    },
+
+    /**
+     * Markup Notes: each page of the site with notes, how many, a way to
+     * open it, and Clear Markup Notes for the site. Absent in a private window,
+     * which takes no notes.
+     *
+     * @param {string} site
+     * @returns {?Element}
+     */
+    _siteCardMarkup(site) {
+      if (inPrivateWindow()) {
+        return null;
+      }
+      const pages = this._sitePage.markup ?? [];
+      const card = ui._el(
+        "section",
+        {
+          className: "sval-card sval-site-card",
+          ariaLabelledby: "sval-site-markup-label",
+          dataset: { siteCard: "markup" },
+        },
+        this._siteCardHead("markup", "Markup Notes", "", "markup")
+      );
+      if (!pages.length) {
+        card.append(
+          ui._emptyState(
+            "No Markup Notes",
+            "Notes you make on this site's pages with Markup appear here."
+          )
+        );
+        return card;
+      }
+      const list = ui._el("sval-list", {
+        className: "sval-site-markup-list",
+        ariaLabelledby: "sval-site-markup-label",
+      });
+      for (const { page, notes } of pages) {
+        const open = ui._el(
+          "sval-button",
+          {
+            size: "small",
+            ariaLabel: `Open ${page}`,
+            dataset: { svalKey: `markup-open:${page}` },
+          },
+          "Open"
+        );
+        open.addEventListener("click", () =>
+          window.browsingContext.topChromeWindow?.openTrustedLinkIn(page, "tab")
+        );
+        list.append(
+          ui._el(
+            "sval-row",
+            { className: "sval-site-markup-row" },
+            ui._el(
+              "span",
+              { className: "sval-sites-hidden-words-col" },
+              ui._el(
+                "span",
+                { className: "sval-site-markup-page", title: page },
+                page.replace(/^https?:\/\//, "")
+              ),
+              ui._el(
+                "span",
+                { className: "sval-note sval-sites-hidden-sub" },
+                counted(notes, "note")
+              )
+            ),
+            open
+          )
+        );
+      }
+      const all = ui._el(
+        "sval-button",
+        {
+          type: "quiet",
+          size: "small",
+          className: "sval-site-markup-clear",
+          dataset: { svalKey: "markup-clear" },
+        },
+        "Clear Markup Notes"
+      );
+      all.addEventListener("click", () => this._askDeleteMarkup(site));
+      card.append(
+        list,
+        ui._el("div", { className: "sval-site-markup-foot" }, all)
+      );
+      return card;
+    },
+
+    /**
+     * Asks, then deletes every note on every page of `site`.
+     *
+     * @param {string} site
+     */
+    async _askDeleteMarkup(site) {
+      const total = (this._sitePage.markup ?? []).reduce(
+        (sum, row) => sum + row.notes,
+        0
+      );
+      const { answer } = window.SvalBlockingSettings._ask({
+        title: `Clear Markup Notes on ${site}?`,
+        body: `${counted(total, "note")} and their replies will be deleted from every device.`,
+        ok: "Clear",
+        tone: "danger",
+        icon: "trash",
+        state: "markup-clear",
+      });
+      if (!(await answer).ok) {
+        return;
+      }
+      try {
+        await lazy.SvalMarkupStore.instance.removeOn(site);
+      } catch (err) {
+        lazy.SvalLog.warn(
+          `deleting a site's Markup Notes failed: ${lazy.SvalLog.errorName(err)}`
+        );
+      }
     },
 
     /**

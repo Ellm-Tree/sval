@@ -1,0 +1,28 @@
+Sval: Add Markup to the sidebars
+
+Markup mode lists a page's markup in the sidebar History and extension
+sidebars use, so it has the same box, side, slide and switcher. The map of
+built-in sidebars is where a sidebar of the browser's own is named.
+
+diff --git a/browser/components/sidebar/browser-sidebar.js b/browser/components/sidebar/browser-sidebar.js
+index ccdc5f7d07..050bd0bd74 100644
+--- a/browser/components/sidebar/browser-sidebar.js
++++ b/browser/components/sidebar/browser-sidebar.js
+@@ -132,6 +132,17 @@ var SidebarController = {
+           recordSidebarVersion: true,
+         }),
+       ],
++      [
++        "viewMarkupSidebar",
++        this.makeSidebar({
++          name: "markup",
++          elementId: "sidebar-switcher-markup",
++          url: "chrome://browser/content/sval/markup-sidebar.html",
++          iconUrl: ChromeUtils.importESModule(
++            "moz-src:///browser/components/sval/SvalIcons.sys.mjs"
++          ).iconURL("markup"),
++        }),
++      ],
+       [
+         "viewBookmarksSidebar",
+         this.makeSidebar({

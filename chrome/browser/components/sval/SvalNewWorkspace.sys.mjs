@@ -32,6 +32,8 @@ const DIALOG_URL = "chrome://browser/content/sval/new-workspace.xhtml";
  *   archiving idle tabs, for an edit.
  *   `focus: "emoji"` starts on the Emoji button, for the dialog shown again
  *   after the picker.
+ *   `colorLocked` keeps the colour as it is, the section dimmed with the
+ *   string as its tooltip, for an agent's Workspace.
  *   `save(fields)` writes the fields while Save waits, and answers
  *   `{ ok: true }` or `{ ok: false, field: "look" }`. A refused look keeps the
  *   dialog open with the colour and emoji as chosen, for Save to try again.

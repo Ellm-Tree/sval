@@ -63,3 +63,19 @@
 .sval-nw-emoji {
   margin-bottom: 2px;
 }
+
+/* An agent's Workspace keeps the agent's colour: the colour section is
+ * dimmed, takes no input, and its veil carries the reason as a tooltip. */
+.sval-nw-color[data-locked] {
+  position: relative;
+
+  > :not(.sval-nw-color-veil) {
+    opacity: 0.4;
+  }
+}
+
+.sval-nw-color-veil {
+  position: absolute;
+  inset: 0;
+  cursor: not-allowed;
+}

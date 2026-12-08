@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- This Source Code Form is subject to the terms of the Mozilla Public
+   - License, v. 2.0. If a copy of the MPL was not distributed with this
+   - file, You can obtain one at http://mozilla.org/MPL/2.0/. -->
+<!-- The file type of a page's Markup Notes, which Sval opens. A text/
+   - type, which Gecko shows as plain text where it would offer an
+   - application/ type it doesn't know as a download. -->
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <mime-type type="text/vnd.sval.markup+json">
+    <comment>Markup Notes</comment>
+    <sub-class-of type="application/json"/>
+    <glob pattern="*.sval"/>
+  </mime-type>
+</mime-info>

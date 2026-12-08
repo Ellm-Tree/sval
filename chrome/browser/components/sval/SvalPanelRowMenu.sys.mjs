@@ -16,6 +16,7 @@
 
 import {
   MENU_KEYS,
+  MARKUP_KEY,
   STYLE_KEY,
 } from "moz-src:///browser/components/sval/SvalKeys.sys.mjs";
 import {
@@ -52,6 +53,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
   canUnload: "moz-src:///browser/components/sval/SvalTabActions.sys.mjs",
   isKeptLoaded: "moz-src:///browser/components/sval/SvalTabActions.sys.mjs",
   styleScopeOf: "moz-src:///browser/components/sval/SvalSiteStylePanel.sys.mjs",
+  SvalMarkupUI: "moz-src:///browser/components/sval/SvalMarkupUI.sys.mjs",
   SvalTabs: "moz-src:///browser/components/sval/SvalTabs.sys.mjs",
 });
 
@@ -157,6 +159,9 @@ function rowItems(labels = {}) {
     item("copyMarkdownLink", "Copy Markdown Link"),
     // Shown where the row's page can have a style (`#syncStyle`).
     item("styleSite", "Colorshift This Site…", { id: STYLE_KEY }),
+    // Labelled for the row's tab, and shown where its page takes notes,
+    // on every `popupshowing` (`#syncMarkup`).
+    item("markup", "Create Markup", { id: MARKUP_KEY }),
     separator("createSplitSeparator"),
     item("createSplit", "Create Split", splitKey),
     // Filled each time the menu opens, with the splits that have room.
@@ -406,6 +411,7 @@ export class SvalPanelRowMenu {
       this.#syncMedia(menu, row);
       this.#syncFavorite(menu, row);
       this.#syncStyle(menu, row);
+      this.#syncMarkup(menu, row);
     }
     if (row?.split) {
       this.#syncSplit(menu, row);
@@ -456,6 +462,26 @@ export class SvalPanelRowMenu {
     }
     const tab = this.#view.observer?.tabFor(row.id);
     item.hidden = !tab || !lazy.styleScopeOf(tab.linkedBrowser);
+  }
+
+  /**
+   * Shows Markup where `row`'s page takes notes, as Exit Markup while its
+   * tab is in the mode.
+   *
+   * @param {Element} menu
+   * @param {object} row
+   */
+  #syncMarkup(menu, row) {
+    const item = itemOf(menu, "markup");
+    if (!item || item.hidden) {
+      return;
+    }
+    const browser = this.#view.observer?.tabFor(row.id)?.linkedBrowser;
+    item.hidden = !lazy.SvalMarkupUI.offered(browser);
+    item.setAttribute(
+      "label",
+      lazy.SvalMarkupUI.isOn(browser) ? "Exit Markup" : "Create Markup"
+    );
   }
 
   /**

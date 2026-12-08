@@ -74,6 +74,7 @@ export const MENU_IDS = Object.freeze({
   peek: "sval-history-open-peek",
   quickPeek: "sval-history-open-quick-peek",
   split: "sval-history-split",
+  markup: "sval-history-markup",
   copy: "sval-history-copy",
   copyClean: "sval-history-copy-clean",
   delete: "sval-history-delete",

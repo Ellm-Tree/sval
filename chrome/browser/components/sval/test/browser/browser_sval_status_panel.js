@@ -54,9 +54,12 @@ function cuts() {
   );
 }
 
-/** The size of the cut under Screenshots' buttons' box, as `w h`. */
+/**
+ * The size of the cut under Screenshots' buttons' box, as `w h`: the first
+ * of its pieces, after the page and the status and Markup tabs' five each.
+ */
 function buttonsCut() {
-  return getComputedStyle(gBrowser.selectedBrowser).maskSize.split(", ")[6];
+  return getComputedStyle(gBrowser.selectedBrowser).maskSize.split(", ")[11];
 }
 
 /** Where the label's body is cut from the page, as `x y`. */
@@ -91,8 +94,8 @@ add_task(async function a_see_through_window_shows_itself_through_the_tab() {
     );
     Assert.deepEqual(
       cuts(),
-      [11, 11, 11],
-      "the page, the frame's edge and the backdrop are cut in the tab's shape"
+      [16, 16, 16],
+      "the page, the frame's edge and the backdrop are cut in the tab's shape, beside the Markup tab's and Screenshots' (`sval-header.css`)"
     );
     await TestUtils.waitForCondition(
       () =>
@@ -137,7 +140,7 @@ add_task(async function screenshots_buttons_show_a_see_through_window() {
     );
     Assert.deepEqual(
       cuts(),
-      [11, 11, 11],
+      [16, 16, 16],
       "the page, the frame's edge and the backdrop are cut in the tab's shape"
     );
     await waitForCondition(() => {

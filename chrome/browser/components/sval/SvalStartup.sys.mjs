@@ -14,6 +14,7 @@
  */
 
 import { SvalAddonsNav } from "moz-src:///browser/components/sval/SvalAddonsNav.sys.mjs";
+import { SvalMarkupUI } from "moz-src:///browser/components/sval/SvalMarkupUI.sys.mjs";
 import { SvalClock } from "moz-src:///browser/components/sval/SvalClock.sys.mjs";
 import { start as startFingerprinting } from "moz-src:///browser/components/sval/SvalFingerprinting.sys.mjs";
 import { SvalFavoritesProvider } from "moz-src:///browser/components/sval/SvalFavoritesProvider.sys.mjs";
@@ -56,6 +57,9 @@ export const SvalStartup = {
     // Before any page loads, so a page shown in Zero-G can take the room
     // above it.
     SvalZeroGRoom.registerActor();
+    // Before any page loads, so a page with markup shows them from its
+    // first paint.
+    SvalMarkupUI.registerActor();
     SvalHomePage.watchNewTabs();
     SvalHistorySync.watchClears();
     // Before any window's address bar or home page field queries.

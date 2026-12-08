@@ -80,7 +80,8 @@ export function openSvalDialogPage(win, url, args = {}) {
  *   reason instead.
  * @param {Array<[string, string]>} [options.details] Key and value rows,
  *   shown when there is no field.
- * @param {{label: string, checked?: boolean}} [options.checkbox]
+ * @param {Array<{id: string, label: string, checked?: boolean}>}
+ *   [options.checkboxes] Checkboxes under the text, in order.
  * @param {string} options.primary The primary button's label: a verb.
  * @param {string|null} [options.secondary] The cancelling button's label,
  *   or null for none.
@@ -95,12 +96,12 @@ export function openSvalDialogPage(win, url, args = {}) {
  *   for a press of `ok` or `extra` before it answers. Returning true keeps
  *   the dialog up, for a button that acts in place.
  * @returns {Promise<{ok: boolean, extra?: boolean, value?: string,
- *   checked?: boolean}>} `ok` for the primary button, with the field's
- *   untrimmed value when there is one. `extra` for the third answer.
- *   Anything else, Escape included, and a window with no dialog box, is
- *   `{ok: false}`. Every answer, Escape included, carries the checkbox's
- *   state when there is one, because a "Don't ask again" holds whatever the
- *   answer.
+ *   checked?: {[id: string]: boolean}}>} `ok` for the primary button, with
+ *   the field's untrimmed value when there is one. `extra` for the third
+ *   answer. Anything else, Escape included, and a window with no dialog
+ *   box, is `{ok: false}`. Every answer, Escape included, carries each
+ *   checkbox's state by its id when there are any, because a "Don't ask
+ *   again" holds whatever the answer.
  */
 export async function openSvalDialog(
   win,
@@ -115,7 +116,7 @@ export async function openSvalDialog(
     closeButton = false,
     field,
     details,
-    checkbox,
+    checkboxes = [],
     primary,
     secondary = "Cancel",
     extra,
@@ -141,17 +142,17 @@ export async function openSvalDialog(
     closeButton,
     field,
     details,
-    checkbox,
+    checkboxes,
     onOpen,
     onButton,
-    checked: !!checkbox?.checked,
+    checked: Object.fromEntries(checkboxes.map(c => [c.id, !!c.checked])),
     buttons,
     focus,
     result: null,
   };
   // A window with no modal box has nowhere to ask, which reads as a cancel.
   await openSvalDialogPage(win, DIALOG_URL, args);
-  const checked = checkbox ? { checked: !!args.checked } : {};
+  const checked = checkboxes.length ? { checked: { ...args.checked } } : {};
   switch (args.result?.button) {
     case "ok":
       return {

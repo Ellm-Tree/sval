@@ -480,6 +480,7 @@ addons-open-in-settings.patch
 adopt-tab-selects-before-swap.patch
 troubleshoot-disk-space-unreadable.patch
 sidebar-switcher-icon.patch
+markup-sidebar.patch
 prompt-sval-dialog.patch
 remove-site-data-list.patch
 remove-site-data-list.delete
@@ -555,6 +556,8 @@ history-panel.delete
 menu-item-right-click.patch
 own-clear-history.patch
 own-clear-history.delete
+history-without-fragment-directive.patch
+markup-file-type.patch
 remove-firefox-tab-menu.patch
 remove-firefox-tab-menu.delete
 remove-firefox-toolbar-menu.patch

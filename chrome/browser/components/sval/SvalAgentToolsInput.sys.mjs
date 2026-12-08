@@ -52,6 +52,7 @@ export const clickElement = {
   page: PAGE,
   actsOn: ON_PAGE,
   activity: "Clicking",
+  did: "Clicked",
   run: (call, { ref }) =>
     call.input(page => page.click({ ref }), { settle: true }),
 };
@@ -76,6 +77,7 @@ export const typeText = {
   page: PAGE,
   actsOn: ON_PAGE,
   activity: "Typing",
+  did: "Typed",
   run: (call, { ref, text, clear = true }) =>
     call.input(page => page.type({ ref, text, clear }), {
       says: done => ({ value: done.value }),
@@ -104,6 +106,7 @@ export const fillForm = {
   page: PAGE,
   actsOn: ON_PAGE,
   activity: "Filling in a form",
+  did: "Filled in a form",
   async run(call, { tab, fields }) {
     const { browser } = call;
     const page = pageActor(browser);
@@ -162,6 +165,7 @@ export const selectOption = {
   page: PAGE,
   actsOn: ON_PAGE,
   activity: "Choosing an option",
+  did: "Chose an option",
   run: (call, { ref, values }) =>
     call.input(page => page.select({ ref, values })),
 };
@@ -185,6 +189,7 @@ export const pressKeys = {
   page: PAGE,
   actsOn: ON_PAGE,
   activity: "Pressing keys",
+  did: "Pressed keys",
   run: (call, { keys }) =>
     call.input(page => page.press({ keys }), { settle: true }),
 };
@@ -207,6 +212,7 @@ export const scrollPage = {
   page: PAGE,
   actsOn: ON_PAGE,
   activity: "Scrolling",
+  did: "Scrolled",
   check({ ref, direction, amount }) {
     if ((ref === undefined) === (direction === undefined)) {
       throw new ToolError(
@@ -242,6 +248,7 @@ export const answerDialog = {
   page: ASKING,
   actsOn: ON_PAGE,
   activity: "Answering the page",
+  did: "Answered a dialog",
   async run(call, { tab, accept, text }) {
     // A refused agent can still close the tab, and the user can answer the
     // dialog in the agent's window.
@@ -252,10 +259,10 @@ export const answerDialog = {
     }
     // The answer resumes the script of the frame that asked, so the
     // frame's site must be one the agent may act on now too: a frame from
-    // a site that is Blocked, or that the user has not yet decided on, is
-    // the user's to answer, and so is one whose site Sval could not work
-    // out (undefined), since unknown is never allowed. A blank frame
-    // nothing wrote into has no site (null). The top page's site was
+    // a Blocked site is the user's to answer, one the user hasn't decided
+    // on is asked about first, and one whose site Sval could not work out
+    // (undefined) is the user's, since unknown is never allowed. A blank
+    // frame nothing wrote into has no site (null). The top page's site was
     // checked as the call entered the tab (`ASKING`).
     const [, frameSite] = open.sites;
     if (frameSite === undefined) {
@@ -263,6 +270,12 @@ export const answerDialog = {
         "policy_denied",
         "Sval cannot tell which site asked this, so the dialog is the user's to answer."
       );
+    }
+    await call.sites.askAboutSite(call.agent, call.task, frameSite);
+    // The user can take minutes to answer, and the dialog checked may have
+    // gone, or another opened in its place.
+    if (call.dialogs.openDialog(browser) !== open) {
+      throw noDialog();
     }
     try {
       call.sites.checkSite(call.agent, frameSite);
@@ -317,6 +330,7 @@ export const uploadFile = {
   page: PAGE,
   actsOn: ON_PAGE,
   activity: "Uploading a file",
+  did: "Uploaded a file",
   async run(call, { tab, ref, paths }) {
     const { browser } = call;
     const checked = await checkedFiles(paths, call.maxUploadBytes);

@@ -111,6 +111,23 @@ permissions.
   - **Remove rule:** Sval removes the site's rule. **Undo** puts the rule
     back.
 
+  <Since v="0.1.0-rc.13">
+
+  - **Markup Notes:** Ask, Allow, or Deny. The one answer lets the agent
+    read the notes on the site's pages and add notes and replies. The same
+    answer lets the agent check off to-dos and remove the notes the agent
+    added.
+
+  </Since>
+
+<Since v="0.1.0-rc.13">
+
+- **Markup Notes › Remove notes the agent didn't add.** On every site, Ask,
+  Allow, or Deny decides whether the agent can remove notes that you, other
+  people, or other agents added.
+
+</Since>
+
 - **Unpair.** Sval disconnects the agent and deletes its permissions.
 
 ## Settings › Agents › Advanced › WebDriver
@@ -164,6 +181,10 @@ While the agent has control, Settings from the menu bar of its window opens
 in one of your own windows. Once you take control, Settings opens as a tab
 in the agent's Workspace, and closes when you give the Workspace back.
 
+When the agent hands you its Workspace, the bar replaces **You control this
+Workspace.** with the agent's name and **is waiting for you:**, then what
+the agent needs from you.
+
 </Since>
 
 ## Questions Sval asks about an agent
@@ -188,6 +209,15 @@ answer covers that address or the whole site.
   kind of link.
 - **A site's tools:** Sval asks whether the agent can see the site's
   tools. Then, for each call, Sval asks whether the tool can run.
+
+<Since v="0.1.0-rc.13">
+
+- **Markup Notes:** Allow or Deny. Sval asks the first time the agent reads
+  or adds Markup Notes on a site, and remembers your answer for the site.
+- **Removing notes the agent didn't add:** Allow or Deny. Sval remembers
+  your answer for every site.
+
+</Since>
 
 ## The Workspace panel and the Launcher
 

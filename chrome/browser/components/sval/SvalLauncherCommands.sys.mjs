@@ -59,6 +59,7 @@ const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
   SvalLauncher: "moz-src:///browser/components/sval/SvalLauncher.sys.mjs",
   setZeroG: "moz-src:///browser/components/sval/SvalToolbar.sys.mjs",
+  SvalMarkupUI: "moz-src:///browser/components/sval/SvalMarkupUI.sys.mjs",
   zeroG: "moz-src:///browser/components/sval/SvalToolbar.sys.mjs",
   workspaceName:
     "moz-src:///browser/components/sval/SvalWorkspaceEntries.sys.mjs",
@@ -704,6 +705,30 @@ export const COMMANDS = [
   },
 
   // This site.
+  {
+    id: "create-markup",
+    l10nId: "launcher-command-create-markup",
+    icon: "markup",
+    synonymsL10nId: "launcher-command-create-markup-synonyms",
+    keyId: null,
+    available: win => {
+      const browser = lazy.SvalTabs.selectedBrowser(win);
+      return (
+        lazy.SvalMarkupUI.offered(browser) && !lazy.SvalMarkupUI.isOn(browser)
+      );
+    },
+    run: win => lazy.SvalMarkupUI.toggle(win),
+  },
+  {
+    id: "exit-markup",
+    l10nId: "launcher-command-exit-markup",
+    icon: "markup",
+    synonymsL10nId: "launcher-command-exit-markup-synonyms",
+    keyId: null,
+    available: win =>
+      lazy.SvalMarkupUI.isOn(lazy.SvalTabs.selectedBrowser(win)),
+    run: win => lazy.SvalMarkupUI.toggle(win),
+  },
   {
     id: "site-privacy",
     l10nId: "launcher-command-site-privacy",

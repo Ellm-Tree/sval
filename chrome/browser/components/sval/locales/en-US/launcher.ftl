@@ -139,6 +139,15 @@ launcher-command-enter-full-screen-description = Fill the whole screen with the 
 launcher-command-exit-full-screen = Exit full screen
 launcher-command-exit-full-screen-synonyms = fullscreen, leave, restore
 launcher-command-exit-full-screen-description = Shrink the window back from filling the screen
+launcher-command-create-markup = Create Markup
+launcher-command-create-markup-synonyms = markup, annotate, mark up, callouts, highlight, note, notes, comment, to-do, todo, feedback
+launcher-command-create-markup-description = Highlight text and pin to-dos and comments to this page
+# Shown in a small confirmation next to Share Markup Notes once a link to the
+# page, with the page's Markup Notes in it, is on the clipboard.
+markup-share-link-done = Link copied with Markup Notes
+launcher-command-exit-markup = Exit Markup
+launcher-command-exit-markup-synonyms = markup, annotate, mark up, done, leave
+launcher-command-exit-markup-description = Stop marking up this page
 launcher-command-enter-zero-g = Enter Zero-G
 launcher-command-enter-zero-g-synonyms = zero g, zerog, floating address bar, immersive, distraction free, focus, glass
 launcher-command-enter-zero-g-description = Hide the Workspace panel and float the address bar over the page

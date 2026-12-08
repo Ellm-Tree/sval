@@ -2350,7 +2350,7 @@ menucaption.sval-devices-caption::before {
   --sval-agent-veil: color-mix(in srgb, var(--color-gray-100) 55%, transparent);
 
   @media not ((prefers-contrast) or (forced-colors)) {
-    --sval-agent-tint: color-mix(in srgb, var(--color-gray-90) 40%, var(--color-gray-100));
+    --sval-agent-tint: var(--color-gray-80);
 
     color-scheme: dark;
     --toolbox-background-color: var(--sval-agent-tint);
@@ -2826,6 +2826,9 @@ browser[sval-agent-layer] {
 
 .sval-agent-bar {
   order: -2;
+  /* The pane sets the bar's width: what the bar holds never widens the
+     pane past its panel, which would push the page's far edge out of view. */
+  contain: inline-size;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -2845,6 +2848,15 @@ browser[sval-agent-layer] {
 .sval-agent-bar .sval-agent-text {
   flex: 1;
   min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The agent handed the user its workspace and waits for them. */
+.sval-agent-bar[data-handed] {
+  background: color-mix(in srgb, var(--sval-palette-blue) 22%, var(--toolbar-background-color));
+  font-weight: 600;
 }
 
 /* The agent's name has no length limit, so in a narrow pane the button

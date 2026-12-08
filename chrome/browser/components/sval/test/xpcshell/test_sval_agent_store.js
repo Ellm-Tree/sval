@@ -721,6 +721,37 @@ add_task(async function console_permissions_are_kept_per_agent_and_site() {
   );
 });
 
+/**
+ * The answers about Markup Notes are kept per agent: removing others' notes
+ * for the agent as a whole, reading and adding notes per site.
+ */
+add_task(async function markup_answers_are_kept() {
+  const path = freshPath("markup");
+  const store = await SvalAgentStore.open(path);
+  const { agentId } = await store.pair({ label: "A", workspaceId: "ws" });
+  await store.setNotePermission(agentId, "removeNotes", "deny");
+  await store.allowMarkupOn(agentId, ["a.example", "b.example"]);
+  let policy = (await SvalAgentStore.open(path)).policyOf(agentId);
+  Assert.equal(policy.removeNotes, "deny");
+  Assert.deepEqual(policy.markup, {
+    "a.example": "allow",
+    "b.example": "allow",
+  });
+
+  await store.setNotePermission(agentId, "removeNotes", "ask");
+  policy = store.policyOf(agentId);
+  Assert.ok(!("removeNotes" in policy), "Ask forgets the answer");
+  await Assert.rejects(
+    store.setNotePermission(agentId, "addNotes", "allow"),
+    /note permission/,
+    "adding is a site's answer"
+  );
+  await Assert.rejects(
+    store.setNotePermission(agentId, "removeNotes", "maybe"),
+    /note permission/
+  );
+});
+
 /** Site tools' answers are kept per agent, and a site's removal takes them. */
 add_task(async function site_tools_answers_are_kept_and_removed() {
   const path = freshPath("page-tools");

@@ -30,6 +30,8 @@
       "moz-src:///browser/components/sval/SvalAgentPolicy.sys.mjs",
     iconURL: "moz-src:///browser/components/sval/SvalIcons.sys.mjs",
     levelFor: "moz-src:///browser/components/sval/SvalAgentPolicy.sys.mjs",
+    notePermissionOf:
+      "moz-src:///browser/components/sval/SvalAgentPolicy.sys.mjs",
     PlacesUtils: "resource://gre/modules/PlacesUtils.sys.mjs",
     PAGE_TOOL_SITE_ANSWERS:
       "moz-src:///browser/components/sval/SvalAgentPolicy.sys.mjs",
@@ -52,7 +54,7 @@
 
   /**
    * @param {object|null} policy
-   * @param {"downloads"|"uploads"|"console"} kind
+   * @param {"downloads"|"uploads"|"console"|"markup"} kind
    * @param {string} name
    * @returns {"allow"|"deny"|null} The rule's own answer for `kind`.
    */
@@ -133,8 +135,33 @@
     },
   };
 
-  /** The policy maps a site rule's file, console and app settings set. */
-  const AGENT_FILE_AND_APP_MAPS = ["downloads", "uploads", "console", "apps"];
+  /** The policy maps a site rule's file, console, markup and app settings set. */
+  const AGENT_FILE_AND_APP_MAPS = [
+    "downloads",
+    "uploads",
+    "console",
+    "markup",
+    "apps",
+  ];
+
+  /**
+   * The agent's own answers about Markup Notes on every page (markup spec
+   * §6.2), each with its label and what it decides.
+   */
+  const AGENT_NOTE_PERMISSIONS = [
+    [
+      "removeNotes",
+      "Remove notes the agent didn't add",
+      "Whether the agent can remove notes that you, other people, or other agents added.",
+    ],
+  ];
+
+  /** What each answer about notes reads as. */
+  const NOTE_ANSWER_LABELS = [
+    ["ask", "Ask"],
+    ["allow", "Allow"],
+    ["deny", "Deny"],
+  ];
 
   /** What an app scheme's answer reads as in Settings. */
   const APP_ANSWERS = [
@@ -459,6 +486,7 @@
         this._pageToolsOn()
           ? this._agentPageTools(id, policy)
           : this._pageToolsHint(id),
+        this._agentNotes(id, policy),
         rules
       );
     },
@@ -501,6 +529,46 @@
           { className: "sval-note" },
           `${label}: ${what}${current === "off" ? "" : " A site's own rule below can allow or block that site's tools."}`
         )
+      );
+    },
+
+    /**
+     * The agent's own answers about Markup Notes: removing notes it didn't
+     * add. Each is Ask, Allow or Deny.
+     *
+     * @param {string} id The agent's id.
+     * @param {object} policy
+     * @returns {Element}
+     */
+    _agentNotes(id, policy) {
+      const rows = AGENT_NOTE_PERMISSIONS.map(([name, label, what]) => {
+        const choices = this._choice(
+          {
+            className: "sval-agent-notes",
+            name: `sval-agent-${name}-${id}`,
+            ariaLabel: label,
+          },
+          NOTE_ANSWER_LABELS.map(([value, text]) =>
+            this._el(
+              "sval-choice-option",
+              { value, dataset: { svalKey: `${name}:${id}:${value}` } },
+              text
+            )
+          ),
+          lazy.notePermissionOf(policy, name)
+        );
+        choices.addEventListener("change", () =>
+          this._changePolicy(store =>
+            store.setNotePermission(id, name, choices.value)
+          )
+        );
+        return this._ruleSetting(label, what, choices);
+      });
+      return this._el(
+        "fieldset",
+        { className: "sval-agent-fieldset" },
+        this._el("legend", {}, "Markup Notes"),
+        ...rows
       );
     },
 
@@ -740,6 +808,7 @@
           : "upload files"
       );
       put(ownFilePermission(policy, "console", site), "read the console");
+      put(ownFilePermission(policy, "markup", site), "use Markup Notes");
       const apps = lazy.appsOf(policy.apps?.[site]);
       if (apps === "deny") {
         cannot.push("open other apps");
@@ -968,6 +1037,11 @@
           "Console",
           "Whether the agent can read what the site's pages write to the console.",
           this._fileSelect(id, policy, site, "console", "Console")
+        ),
+        this._ruleSetting(
+          "Markup Notes",
+          "Whether the agent can read the notes on the site's pages, add notes and replies, check off to-dos, and remove the agent's own notes.",
+          this._fileSelect(id, policy, site, "markup", "Markup Notes")
         ),
         this._ruleSetting(
           "Apps",
@@ -1216,7 +1290,7 @@
      * @param {string} id The agent's id.
      * @param {object} policy
      * @param {string} site
-     * @param {"downloads"|"uploads"|"console"} kind
+     * @param {"downloads"|"uploads"|"console"|"markup"} kind
      * @param {string} label The setting's name.
      * @returns {Element}
      */
