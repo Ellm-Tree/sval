@@ -76,7 +76,7 @@ class FakeAddons {
   byId(id) {
     return Promise.resolve(this.installed.get(id) ?? null);
   }
-  extensions() {
+  addons() {
     return Promise.resolve([...this.installed.values()]);
   }
   listen(listener) {
@@ -166,10 +166,14 @@ add_task(function the_branch_syncs_through_settings_sync() {
   );
 });
 
-add_task(function only_an_amo_extension_in_the_profile_qualifies() {
+add_task(function only_an_amo_extension_or_theme_in_the_profile_qualifies() {
   Assert.ok(isSyncable(addon("a@test")), "an AMO extension qualifies");
+  Assert.ok(
+    isSyncable(addon("t@test", { type: "theme" })),
+    "an AMO theme qualifies"
+  );
   const refused = {
-    "a theme": { type: "theme" },
+    "a dictionary": { type: "dictionary" },
     "an add-on outside the profile": { scope: AddonManager.SCOPE_APPLICATION },
     "an add-on the add-on manager vetoes": { isSyncable: false },
     "a sideloaded add-on": { foreignInstall: true },
@@ -196,20 +200,44 @@ add_task(function an_entry_holds_its_id_name_and_state() {
     Services.prefs.setStringPref(INSTALLED_BRANCH + id, value);
   set(
     "good@test",
-    JSON.stringify({ id: "good@test", name: "Good", enabled: false })
+    JSON.stringify({
+      id: "good@test",
+      type: "extension",
+      name: "Good",
+      enabled: false,
+    })
   );
   set(
     "other@test",
-    JSON.stringify({ id: "good@test", name: "x", enabled: true })
+    JSON.stringify({
+      id: "good@test",
+      type: "extension",
+      name: "x",
+      enabled: true,
+    })
   );
   set("bad@test", "not json");
   set(
+    "kind@test",
+    JSON.stringify({
+      id: "kind@test",
+      type: "dictionary",
+      name: "Kind",
+      enabled: true,
+    })
+  );
+  set(
     "typed@test",
-    JSON.stringify({ id: "typed@test", name: 3, enabled: true })
+    JSON.stringify({
+      id: "typed@test",
+      type: "extension",
+      name: 3,
+      enabled: true,
+    })
   );
   Assert.deepEqual(
     entries(Services.prefs),
-    [{ id: "good@test", name: "Good", enabled: false }],
+    [{ id: "good@test", type: "extension", name: "Good", enabled: false }],
     "only a well-formed entry naming its own extension is read"
   );
 });
@@ -217,14 +245,22 @@ add_task(function an_entry_holds_its_id_name_and_state() {
 add_task(async function the_first_start_writes_each_qualifying_extension() {
   const addons = new FakeAddons([
     addon("amo@test"),
+    addon("theme@test", { type: "theme", userDisabled: true }),
     addon("file@test", { source: "file:///tmp/x.xpi" }),
   ]);
   const store = new FakeStore();
   await started(addons, store);
   Assert.deepEqual(entry("amo@test"), {
     id: "amo@test",
+    type: "extension",
     name: "Name of amo@test",
     enabled: true,
+  });
+  Assert.deepEqual(entry("theme@test"), {
+    id: "theme@test",
+    type: "theme",
+    name: "Name of theme@test",
+    enabled: false,
   });
   Assert.equal(entry("file@test"), null, "a file's extension has no entry");
   Assert.ok(store.isSettingSeeded(SEED_KEY), "the seed is recorded");
@@ -296,7 +332,7 @@ add_task(async function a_cleared_entry_removes_only_an_extension_that_syncs() {
   for (const id of ["guard2@test", "gone@test"]) {
     Services.prefs.setStringPref(
       INSTALLED_BRANCH + id,
-      JSON.stringify({ id, name: id, enabled: true })
+      JSON.stringify({ id, type: "extension", name: id, enabled: true })
     );
   }
   // Another device removes both from every device. The clears are followed
@@ -326,12 +362,43 @@ add_task(async function on_and_off_follow_the_entry_both_ways() {
   // Another device turns it on: settings sync sets the entry's pref.
   Services.prefs.setStringPref(
     INSTALLED_BRANCH + "switch@test",
-    JSON.stringify({ id: "switch@test", name: ext.name, enabled: true })
+    JSON.stringify({
+      id: "switch@test",
+      type: "extension",
+      name: ext.name,
+      enabled: true,
+    })
   );
   await within(
     waitForCondition(() => !ext.userDisabled, "the extension turns on"),
     5000,
     "the extension following its entry"
+  );
+});
+
+add_task(async function a_theme_turns_on_as_another_device_chose() {
+  const local = new FakeAddons();
+  const theme = local.switchable(
+    addon("theme@test", { type: "theme", userDisabled: true })
+  );
+  local.installed.set(theme.id, theme);
+  await started(local);
+  Assert.equal(entry("theme@test").type, "theme", "the theme has its entry");
+
+  // Another device turns the theme on: settings sync sets the entry's pref.
+  Services.prefs.setStringPref(
+    INSTALLED_BRANCH + "theme@test",
+    JSON.stringify({
+      id: "theme@test",
+      type: "theme",
+      name: theme.name,
+      enabled: true,
+    })
+  );
+  await within(
+    waitForCondition(() => !theme.userDisabled, "the theme turns on"),
+    5000,
+    "the theme following its entry"
   );
 });
 
@@ -350,7 +417,7 @@ add_task(
     for (const id of ["guard@test", "synced@test"]) {
       Services.prefs.setStringPref(
         INSTALLED_BRANCH + id,
-        JSON.stringify({ id, name: id, enabled: false })
+        JSON.stringify({ id, type: "extension", name: id, enabled: false })
       );
     }
     await within(
@@ -370,7 +437,12 @@ add_task(async function the_list_names_what_this_device_lacks() {
   const sync = await started(addons);
   Services.prefs.setStringPref(
     INSTALLED_BRANCH + "there@test",
-    JSON.stringify({ id: "there@test", name: "There", enabled: true })
+    JSON.stringify({
+      id: "there@test",
+      type: "extension",
+      name: "There",
+      enabled: true,
+    })
   );
   Assert.deepEqual(
     (await sync.otherDevices()).map(e => e.id),
@@ -431,13 +503,18 @@ add_task(async function an_entry_and_its_removal_reach_the_other_device() {
   const pref = INSTALLED_BRANCH + "both@test";
   a.prefs.setStringPref(
     pref,
-    JSON.stringify({ id: "both@test", name: "Both", enabled: true })
+    JSON.stringify({
+      id: "both@test",
+      type: "extension",
+      name: "Both",
+      enabled: true,
+    })
   );
   await a.pass();
   await b.pass();
   Assert.deepEqual(
     entryOf(b.prefs, pref),
-    { id: "both@test", name: "Both", enabled: true },
+    { id: "both@test", type: "extension", name: "Both", enabled: true },
     "the other device has the entry"
   );
 

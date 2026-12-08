@@ -461,10 +461,10 @@
     _revealOthers: false,
 
     /**
-     * Draws the extensions on the user's other devices that this device
-     * lacks (extension sync spec §4), each with its Add.
+     * Draws the extensions and themes on the user's other devices that this
+     * device lacks (extension sync spec §4), each with its Add.
      *
-     * @param {object[]} others `{ id, name }` each, by name.
+     * @param {object[]} others `{ id, type, name }` each, by name.
      */
     _drawOthers(others) {
       const { _ui: ui, _els: els } = this;
@@ -494,8 +494,8 @@
     },
 
     /**
-     * @param {{id: string, name: string}} entry
-     * @returns {Element} The extension's row in the other devices' list.
+     * @param {{id: string, type: string, name: string}} entry
+     * @returns {Element} The add-on's row in the other devices' list.
      */
     _otherRow(entry) {
       const ui = this._ui;
@@ -522,7 +522,13 @@
         ui._el(
           "span",
           { className: "sval-agent-tile sval-extension-tile" },
-          ui._el("img", { src: GENERIC_ICON, alt: "" })
+          ui._el("img", {
+            src:
+              entry.type === "theme"
+                ? lazy.iconURL("colorshift")
+                : GENERIC_ICON,
+            alt: "",
+          })
         ),
         ui._el(
           "span",

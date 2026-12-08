@@ -4,8 +4,8 @@
 "use strict";
 
 /**
- * Removing a synced extension while another device syncs asks whether to
- * remove it from this device or from every device (extension sync spec
+ * Removing a synced extension or theme while another device syncs asks
+ * whether to remove it from this device or from every device (extension sync spec
  * §6). With no other device, removing asks as it always has.
  */
 
@@ -38,29 +38,42 @@ const ID = "synced@sval.test";
 const NAME = "Synced";
 const OTHER_DEVICE = "00112233445566778899aabbccddeeff";
 
+const THEME_ID = "synced-theme@sval.test";
+
 /**
- * Installs an extension that syncs: from a file, since the harness can't
+ * Installs an add-on that syncs: from a file, since the harness can't
  * reach addons.mozilla.org, with the record of where it came from an AMO
  * install has. Its entry stands, as on a device that is syncing it.
+ *
+ * @param {object} [options]
+ * @param {string} [options.id]
+ * @param {boolean} [options.theme] A theme in place of an extension.
  */
-async function installSynced() {
-  const xpi = AddonTestUtils.createTempWebExtensionFile({
-    manifest: { name: NAME, browser_specific_settings: { gecko: { id: ID } } },
-  });
-  const started = AddonTestUtils.promiseWebExtensionStartup(ID);
+async function installSynced({ id = ID, theme = false } = {}) {
+  const manifest = { name: NAME, browser_specific_settings: { gecko: { id } } };
+  if (theme) {
+    manifest.theme = { colors: { frame: "#123456" } };
+  }
+  const xpi = AddonTestUtils.createTempWebExtensionFile({ manifest });
   const install = await AddonManager.getInstallForFile(xpi);
+  const installed = AddonTestUtils.promiseInstallEvent("onInstallEnded");
   await install.install();
-  await within(started, 10_000, "the extension starting");
-  XPIDatabase.setAddonProperties(await XPIDatabase.getVisibleAddonForID(ID), {
+  await within(installed, 10_000, "the add-on installing");
+  XPIDatabase.setAddonProperties(await XPIDatabase.getVisibleAddonForID(id), {
     sourceURI: "https://addons.mozilla.org/firefox/downloads/file/1/x.xpi",
   });
   atTaskEnd(async () => {
-    await (await AddonManager.getAddonByID(ID))?.uninstall();
-    Services.prefs.clearUserPref(INSTALLED_BRANCH + ID);
+    await (await AddonManager.getAddonByID(id))?.uninstall();
+    Services.prefs.clearUserPref(INSTALLED_BRANCH + id);
   });
   Services.prefs.setStringPref(
-    INSTALLED_BRANCH + ID,
-    JSON.stringify({ id: ID, name: NAME, enabled: true })
+    INSTALLED_BRANCH + id,
+    JSON.stringify({
+      id,
+      type: theme ? "theme" : "extension",
+      name: NAME,
+      enabled: true,
+    })
   );
 }
 
@@ -184,6 +197,44 @@ add_task(async function all_devices_clears_the_entry() {
     await installedIs(false, "the extension leaves this device");
   });
   Assert.equal(entry(), null, "and leaves every other device");
+});
+
+add_task(async function removing_a_theme_asks_too() {
+  await installSynced({ id: THEME_ID, theme: true });
+  await anotherDevice();
+  await BrowserTestUtils.withNewTab(
+    "about:preferences#extensions-themes",
+    async browser => {
+      const button = await within(
+        TestUtils.waitForCondition(
+          () =>
+            browser.contentDocument?.querySelector(
+              `[data-sval-key="theme-remove:${CSS.escape(THEME_ID)}"]`
+            ),
+          "the theme's Remove"
+        ),
+        10_000,
+        "the themes list showing the theme"
+      );
+      await clickOn(button, "Remove");
+      const asked = await svalDialogAsking(window, REMOVE_WHERE_STATE);
+      Assert.ok(asked.warning.hidden, "a theme has no synced settings to lose");
+      await pressDialogButton(asked.doc, "ok");
+      await within(
+        TestUtils.waitForCondition(
+          async () => !(await AddonManager.getAddonByID(THEME_ID)),
+          "the theme leaves this device"
+        ),
+        10_000,
+        "the theme leaving this device"
+      );
+    }
+  );
+  Assert.equal(
+    entryOf(Services.prefs, INSTALLED_BRANCH + THEME_ID),
+    null,
+    "and leaves every other device"
+  );
 });
 
 add_task(async function the_extensions_menu_asks_too() {

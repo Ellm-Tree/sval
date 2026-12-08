@@ -2,11 +2,11 @@
  * Copyright 2026 Ellm Tree, Inc. */
 
 /**
- * Which extensions the user has, synced to their other devices (extension
- * sync spec §3). Each extension that qualifies is one pref of
+ * Which extensions and themes the user has, synced to their other devices
+ * (extension sync spec §3). Each add-on that qualifies is one pref of
  * {@link INSTALLED_BRANCH}, which settings sync carries as a setting of its
  * own (settings-sync spec §4.4). A device lists the entries it has no
- * extension for in Settings › Extensions, where the user adds each one, and
+ * add-on for in Settings › Extensions, where the user adds each one, and
  * says so on the extensions button until the user turns that off.
  * Nothing installs itself: any device that holds the sync key can write an
  * entry, and an extension can read every site. Removing an extension asks
@@ -31,7 +31,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
   showNotice: "moz-src:///browser/components/sval/SvalAppNotices.sys.mjs",
 });
 
-/** One pref per extension: `{ id, name, enabled }` as JSON. */
+/** One pref per add-on: `{ id, type, name, enabled }` as JSON. */
 export const INSTALLED_BRANCH = "browser.sval.extensions.installed.";
 
 /**
@@ -55,24 +55,52 @@ export const OTHER_DEVICES_PART = "otherDevices";
 /** The notice's key in `SvalAppNotices`. */
 export const NOTICE_KEY = "extensions-on-other-devices";
 
+/**
+ * The add-on types that sync: Firefox Sync's `AddonsStore._syncableTypes`
+ * (services/sync/modules/engines/addons.sys.mjs).
+ */
+export const SYNCED_TYPES = ["extension", "theme"];
+
 /** Where an extension that syncs was installed from. */
 const AMO_HOST = "addons.mozilla.org";
 
 /** The dialog that asks where to remove an extension from, by `state`. */
 export const REMOVE_WHERE_STATE = "remove-extension-where";
 
-const REMOVE_WHERE_BODY =
-  "Your other devices keep the extension unless you remove the extension from all devices.";
+/**
+ * What the dialog says, by add-on type. A theme keeps no `storage.sync`
+ * data, so removing one everywhere deletes no settings.
+ */
+const REMOVE_WHERE = {
+  extension: {
+    body: "Your other devices keep the extension unless you remove the extension from all devices.",
+    warning:
+      "Removing the extension from all devices also deletes the extension's synced settings.",
+  },
+  theme: {
+    body: "Your other devices keep the theme unless you remove the theme from all devices.",
+  },
+};
 
-const REMOVE_WHERE_WARNING =
-  "Removing the extension from all devices also deletes the extension's synced settings.";
-
-const NOTICE_TEXT =
-  "You have extensions on your other devices that aren't on this device.";
+/** The notice's words, by which types the other devices' add-ons are. */
+const NOTICE = {
+  extension: {
+    text: "You have extensions on your other devices that aren't on this device.",
+    show: "Show Extensions",
+  },
+  theme: {
+    text: "You have themes on your other devices that aren't on this device.",
+    show: "Show Themes",
+  },
+  both: {
+    text: "You have extensions and themes on your other devices that aren't on this device.",
+    show: "Show Extensions",
+  },
+};
 
 /**
  * Whether an installed add-on syncs: Firefox Sync's `isAddonSyncable`
- * (services/sync/modules/engines/addons.sys.mjs) for an extension, with its
+ * (services/sync/modules/engines/addons.sys.mjs) for an extension or theme, with its
  * AddonRepository check made on the add-on's own `sourceURI`, since Sval
  * turns the repository's cache off (`extensions.getAddons.cache.enabled`).
  * That check is `isSourceURITrusted` against Firefox's default trusted host.
@@ -86,7 +114,7 @@ export function isSyncable(addon) {
   const source = addon?.sourceURI;
   return (
     !!addon &&
-    addon.type === "extension" &&
+    SYNCED_TYPES.includes(addon.type) &&
     !!(addon.scope & lazy.AddonManager.SCOPE_PROFILE) &&
     !!addon.isSyncable &&
     !addon.foreignInstall &&
@@ -102,7 +130,7 @@ export function isSyncable(addon) {
  *
  * @param {nsIPrefBranch} prefs
  * @param {string} pref
- * @returns {?{id: string, name: string, enabled: boolean}}
+ * @returns {?{id: string, type: string, name: string, enabled: boolean}}
  */
 export function entryOf(prefs, pref) {
   if (!pref.startsWith(INSTALLED_BRANCH)) {
@@ -117,12 +145,13 @@ export function entryOf(prefs, pref) {
   const id = pref.slice(INSTALLED_BRANCH.length);
   if (
     value?.id !== id ||
+    !SYNCED_TYPES.includes(value.type) ||
     typeof value.name !== "string" ||
     typeof value.enabled !== "boolean"
   ) {
     return null;
   }
-  return { id, name: value.name, enabled: value.enabled };
+  return { id, type: value.type, name: value.name, enabled: value.enabled };
 }
 
 /**
@@ -140,7 +169,7 @@ export function entries(prefs) {
 function addonManager() {
   return {
     byId: id => lazy.AddonManager.getAddonByID(id),
-    extensions: () => lazy.AddonManager.getAddonsByTypes(["extension"]),
+    addons: () => lazy.AddonManager.getAddonsByTypes(SYNCED_TYPES),
     listen(listener) {
       lazy.AddonManager.addAddonListener(listener);
       lazy.AddonManager.addInstallListener(listener);
@@ -178,7 +207,7 @@ export class SvalExtensionSync {
   /**
    * @param {object} [options] Test seams.
    * @param {nsIPrefBranch} [options.prefs]
-   * @param {object} [options.addons] `{ byId, extensions, listen }`.
+   * @param {object} [options.addons] `{ byId, addons, listen }`.
    * @param {Function} [options.openSettings] Opens Settings at the list.
    * @param {Function} [options.store] Resolves to the `SvalLocalSettings`
    *   store the seed is recorded in. Defaults to the profile's.
@@ -218,7 +247,7 @@ export class SvalExtensionSync {
     };
     const store = await this.#store();
     if (!store.isSettingSeeded(SEED_KEY)) {
-      for (const addon of await this.#addons.extensions()) {
+      for (const addon of await this.#addons.addons()) {
         if (isSyncable(addon) && !this.#entry(addon.id)) {
           this.#write(addon);
         }
@@ -350,6 +379,7 @@ export class SvalExtensionSync {
       INSTALLED_BRANCH + addon.id,
       JSON.stringify({
         id: addon.id,
+        type: addon.type,
         name: addon.name,
         enabled: !addon.userDisabled,
       })
@@ -427,10 +457,11 @@ export class SvalExtensionSync {
       lazy.removeNotice(NOTICE_KEY);
       return;
     }
-    const missing = (await this.otherDevices()).map(entry => entry.id);
+    const others = await this.otherDevices();
     if (check !== this.#checks || !this.#stopListening) {
       return;
     }
+    const missing = others.map(entry => entry.id);
     if (!missing.length) {
       this.#noticed.clear();
       lazy.removeNotice(NOTICE_KEY);
@@ -440,10 +471,12 @@ export class SvalExtensionSync {
       return;
     }
     this.#noticed = new Set(missing);
-    lazy.showNotice(NOTICE_KEY, NOTICE_TEXT, [
+    const types = new Set(others.map(entry => entry.type));
+    const words = NOTICE[types.size > 1 ? "both" : [...types][0]];
+    lazy.showNotice(NOTICE_KEY, words.text, [
       {
         key: "show",
-        label: "Show Extensions",
+        label: words.show,
         run: () => this.#openSettings(),
       },
       {
@@ -496,13 +529,14 @@ export class SvalExtensionSync {
     if (!sync.asksWhere(addon)) {
       return null;
     }
+    const { body, warning } = REMOVE_WHERE[addon.type];
     const answer = await lazy.openSvalDialog(win, {
       icon: "trash",
       tone: "danger",
       state: REMOVE_WHERE_STATE,
       title: `Remove ${addon.name}?`,
-      body: REMOVE_WHERE_BODY,
-      warning: REMOVE_WHERE_WARNING,
+      body,
+      warning,
       extra: "Remove from This Device",
       primary: "Remove from All Devices",
     });

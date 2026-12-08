@@ -27,6 +27,7 @@ off, and the filters the extension keeps in `storage.sync` arrive with it.
 |---|---|
 | **Which extensions the user has is a synced branch, one pref per extension** (`browser.sval.extensions.installed.<id>`). | A list-shaped setting is a branch (settings-sync spec §4.4). Two devices that add different extensions both keep theirs, and a removal is a reset that stands. |
 | **What qualifies is Firefox Sync's `isAddonSyncable`**, with its repository check made on the add-on's own `sourceURI`. | Mozilla decided which add-ons are a user's to carry. Sval sets `extensions.getAddons.cache.enabled` false, so the AddonRepository has no record to check; the add-on's `sourceURI` is the same fact, checked as `isSourceURITrusted` checks it. |
+| **Themes sync as extensions do**, and the theme that is on follows as an extension's on/off does. | Firefox Sync carries both types (`AddonsStore._syncableTypes`). Turning a theme on turns the one that was on off, so each device ends on the same theme. A theme keeps no `storage.sync` data, so removing one from all devices deletes no settings and the question says none. |
 | **A synced extension is offered and never installs itself.** Add installs through Firefox's permission prompt. | Decision 3081: any device holding the key writes entries, and an extension reaches every site. |
 | **A device writes entries for the extensions it already has once, then only when an install finishes.** | A device that keeps an extension another device removed must not bring its entry back at its next launch. |
 | **On/off follows an entry only for an extension that syncs.** | A sideloaded or policy-installed extension with the same id is not the user's synced extension, and another device must not switch it off. |
@@ -48,11 +49,13 @@ off, and the filters the extension keeps in `storage.sync` arrive with it.
 `SvalSession` after settings sync.
 
 - **An entry** is `browser.sval.extensions.installed.<id>`, a string pref
-  holding `{id, name, enabled}` as JSON. `id` repeats the pref's suffix and
-  must match it. addons.mozilla.org's latest-release address,
+  holding `{id, type, name, enabled}` as JSON. `id` repeats the pref's
+  suffix and must match it, and `type` is `extension` or `theme`.
+  addons.mozilla.org's latest-release address,
   `/firefox/downloads/latest/<id>/latest.xpi`, takes an add-on's id as well
   as its slug, so the id is all another device needs to fetch it.
-- **Qualifies:** type `extension`, `SCOPE_PROFILE`, `isSyncable`, not
+- **Qualifies:** type `extension` or `theme`, Firefox Sync's
+  `_syncableTypes`, `SCOPE_PROFILE`, `isSyncable`, not
   `foreignInstall`, not installed by enterprise policy
   (`installTelemetryInfo.source`), and a `sourceURI` that is https on
   `addons.mozilla.org`.
@@ -80,7 +83,9 @@ off, and the filters the extension keeps in `storage.sync` arrive with it.
   is cancelled before the prompt. Declined, nothing installs and the row
   stays. A failed download says so in the section's status line.
 - **The notice** shows on the extensions button while an entry lacks an
-  extension here, with Show Extensions and Don't Show Again. Either answer
+  add-on here, with Show Extensions and Don't Show Again. It names
+  extensions, themes, or both, by the entries missing, and says Show Themes
+  when only themes are. Either answer
   takes it away. Show Extensions opens Settings at the section, and the
   notice returns only for an extension it has not been shown for. Don't
   Show Again sets `browser.sval.extensions.otherDevicesNotice.off`, which is
@@ -189,6 +194,5 @@ off, and the filters the extension keeps in `storage.sync` arrive with it.
 
 ## 9. Out of scope
 
-- Themes.
 - Extensions from anywhere but addons.mozilla.org.
 - `storage.local`, and an extension's IndexedDB.

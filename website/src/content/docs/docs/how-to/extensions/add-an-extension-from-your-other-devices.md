@@ -30,6 +30,11 @@ keeps in sync storage, and turns on or off to match your other devices.
   this device, and the list stays in Settings › Extensions.
 - When you turn an extension off or on, the extension follows on each
   device that has the extension.
+- The list shows your themes from addons.mozilla.org too. A theme's prompt
+  has only the **Add** button, with no list of what the theme can do. The
+  theme you turn on is on for each device that has the theme. When you
+  remove a theme while another device is syncing, Sval asks whether to
+  remove the theme from this device only or from all your devices.
 - When you remove an extension while another device is syncing, Sval asks
   whether to remove the extension from this device only or from all your
   devices. An extension you remove from this device alone is listed under

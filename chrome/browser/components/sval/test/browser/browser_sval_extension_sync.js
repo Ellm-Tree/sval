@@ -4,8 +4,8 @@
 "use strict";
 
 /**
- * Extensions from the user's other devices (extension sync spec §4): Settings
- * › Extensions lists the ones this device lacks, Add installs one only
+ * Extensions and themes from the user's other devices (extension sync spec
+ * §4): Settings › Extensions lists the ones this device lacks, Add installs one only
  * through Firefox's permission prompt, and the extensions button's notice
  * leads there until the user turns it off.
  */
@@ -21,8 +21,9 @@ Services.scriptloader.loadSubScript(
 ChromeUtils.defineESModuleGetters(this, {
   AddonManager: "resource://gre/modules/AddonManager.sys.mjs",
   SvalAddons: "moz-src:///browser/components/sval/SvalAddons.sys.mjs",
+  XPIDatabase: "resource://gre/modules/addons/XPIDatabase.sys.mjs",
 });
-const { INSTALLED_BRANCH, NOTICE_KEY, NOTICE_OFF_PREF } =
+const { INSTALLED_BRANCH, NOTICE_KEY, NOTICE_OFF_PREF, entryOf } =
   ChromeUtils.importESModule(
     "moz-src:///browser/components/sval/SvalExtensionSync.sys.mjs"
   );
@@ -39,21 +40,32 @@ keepPrefs("extensions.webextensions.uuids");
 
 const ID = "elsewhere@sval.test";
 const OTHER_ID = "later@sval.test";
+const THEME_ID = "theme-elsewhere@sval.test";
 
 /**
  * addons.mozilla.org is out of the harness's reach, so its address for
  * an extension leads to a file that is the extension, as AMO's would.
  */
 add_setup(function serveFromAFile() {
-  const xpi = AddonTestUtils.createTempWebExtensionFile({
-    manifest: {
-      name: "Elsewhere",
-      browser_specific_settings: { gecko: { id: ID } },
-      permissions: ["<all_urls>"],
-    },
-  });
+  const files = {
+    [ID]: AddonTestUtils.createTempWebExtensionFile({
+      manifest: {
+        name: "Elsewhere",
+        browser_specific_settings: { gecko: { id: ID } },
+        permissions: ["<all_urls>"],
+      },
+    }),
+    [THEME_ID]: AddonTestUtils.createTempWebExtensionFile({
+      manifest: {
+        name: "Theme Elsewhere",
+        browser_specific_settings: { gecko: { id: THEME_ID } },
+        theme: { colors: { frame: "#123456", tab_background_text: "#fff" } },
+      },
+    }),
+  };
   const amoUrl = SvalAddons.amoUrl;
-  SvalAddons.amoUrl = () => Services.io.newFileURI(xpi).spec;
+  SvalAddons.amoUrl = id =>
+    Services.io.newFileURI(files[decodeURIComponent(id)] ?? files[ID]).spec;
   registerCleanupFunction(() => (SvalAddons.amoUrl = amoUrl));
 });
 
@@ -62,10 +74,16 @@ add_setup(function serveFromAFile() {
  *
  * @param {string} id
  * @param {string} name
+ * @param {string} [type]
  */
-async function entryFromAnotherDevice(id, name) {
+async function entryFromAnotherDevice(id, name, type = "extension") {
   await SpecialPowers.pushPrefEnv({
-    set: [[INSTALLED_BRANCH + id, JSON.stringify({ id, name, enabled: true })]],
+    set: [
+      [
+        INSTALLED_BRANCH + id,
+        JSON.stringify({ id, type, name, enabled: true }),
+      ],
+    ],
   });
 }
 
@@ -103,16 +121,19 @@ async function otherDevicesRow(browser, id) {
 }
 
 /**
- * Resolves with Firefox's permission prompt once it shows.
+ * Resolves with Firefox's install prompt once it shows: the permission
+ * prompt for an extension, the confirmation for a theme, which asks for no
+ * permissions.
  *
+ * @param {string} [id] The prompt's notification id.
  * @returns {Promise<Element>} the prompt's `popupnotification`.
  */
-function permissionPrompt() {
+function permissionPrompt(id = "addon-webext-permissions") {
   const { panel } = PopupNotifications;
   return within(
     new Promise(resolve => {
       const shown = () => {
-        if (PopupNotifications.getNotification("addon-webext-permissions")) {
+        if (PopupNotifications.getNotification(id)) {
           panel.removeEventListener("popupshown", shown);
           resolve(panel.firstElementChild);
         }
@@ -157,6 +178,47 @@ add_task(async function add_installs_through_the_permission_prompt() {
           `#sval-extensions-list [data-extension-id="${CSS.escape(ID)}"]`
         ),
         "the extension is in the Installed list"
+      );
+    }
+  );
+});
+
+add_task(async function add_installs_a_theme_through_the_prompt() {
+  await entryFromAnotherDevice(THEME_ID, "Theme Elsewhere", "theme");
+  uninstallAtTaskEnd(THEME_ID);
+  await BrowserTestUtils.withNewTab(
+    "about:preferences#extensions-otherDevices",
+    async browser => {
+      const row = await otherDevicesRow(browser, THEME_ID);
+      const prompted = permissionPrompt("addon-install-confirmation");
+      await clickOn(row.querySelector("sval-button"), "Add");
+      const prompt = await prompted;
+      const installed = AddonTestUtils.promiseInstallEvent("onInstallEnded");
+      prompt.button.click();
+      await within(installed, 10_000, "the theme installing");
+      clearNotices();
+
+      await within(
+        TestUtils.waitForCondition(
+          () =>
+            browser.contentDocument.querySelector(
+              `#sval-themes-list [data-theme-id="${CSS.escape(THEME_ID)}"]`
+            ),
+          "the theme in the Themes list"
+        ),
+        10_000,
+        "the added theme showing in Themes"
+      );
+      await within(
+        TestUtils.waitForCondition(
+          () =>
+            !browser.contentDocument.querySelector(
+              `#sval-extensions-other-list [data-extension-id="${CSS.escape(THEME_ID)}"]`
+            ),
+          "the theme leaves the other devices' list"
+        ),
+        10_000,
+        "the added theme leaving the other devices' list"
       );
     }
   );
@@ -255,4 +317,87 @@ add_task(async function dont_show_again_keeps_the_notice_away() {
     !extensionsButton().hasAttribute("sval-notice"),
     "and the button has no badge"
   );
+});
+
+/**
+ * Installs a theme that syncs, off: from a file, with the record of where
+ * it came from an AMO install has, and its entry, as on a device syncing it.
+ *
+ * @param {string} id
+ * @returns {Promise<object>} The theme's `AddonWrapper`.
+ */
+async function syncedTheme(id) {
+  const xpi = AddonTestUtils.createTempWebExtensionFile({
+    manifest: {
+      name: id,
+      browser_specific_settings: { gecko: { id } },
+      theme: { colors: { frame: "#123456" } },
+    },
+  });
+  const install = await AddonManager.getInstallForFile(xpi);
+  await within(install.install(), 10_000, "the theme installing");
+  XPIDatabase.setAddonProperties(await XPIDatabase.getVisibleAddonForID(id), {
+    sourceURI: "https://addons.mozilla.org/firefox/downloads/file/1/x.xpi",
+  });
+  atTaskEnd(async () => {
+    await (await AddonManager.getAddonByID(id))?.uninstall();
+    Services.prefs.clearUserPref(INSTALLED_BRANCH + id);
+  });
+  const theme = await AddonManager.getAddonByID(id);
+  await theme.disable();
+  Services.prefs.setStringPref(
+    INSTALLED_BRANCH + id,
+    JSON.stringify({ id, type: "theme", name: id, enabled: false })
+  );
+  return theme;
+}
+
+/**
+ * Waits for `id`'s entry to say the theme is on or off.
+ *
+ * @param {string} id
+ * @param {boolean} enabled
+ * @param {string} what
+ */
+async function entrySays(id, enabled, what) {
+  await within(
+    TestUtils.waitForCondition(
+      () => entryOf(Services.prefs, INSTALLED_BRANCH + id)?.enabled === enabled,
+      what
+    ),
+    10_000,
+    what
+  );
+}
+
+add_task(async function one_theme_on_follows_between_devices() {
+  const dusk = await syncedTheme("dusk@sval.test");
+  const dawn = await syncedTheme("dawn@sval.test");
+  const defaultTheme = await AddonManager.getAddonByID(
+    "default-theme@mozilla.org"
+  );
+  atTaskEnd(() => defaultTheme.enable());
+
+  // Turning a theme on here turns the one that was on off, and both
+  // entries say so for the other devices.
+  await dusk.enable();
+  await entrySays(dusk.id, true, "the theme turned on is on everywhere");
+  await dawn.enable();
+  await entrySays(dawn.id, true, "the next theme is on everywhere");
+  await entrySays(dusk.id, false, "and the theme it replaced is off");
+
+  // Another device turns the first theme back on.
+  Services.prefs.setStringPref(
+    INSTALLED_BRANCH + dusk.id,
+    JSON.stringify({ id: dusk.id, type: "theme", name: dusk.id, enabled: true })
+  );
+  await within(
+    TestUtils.waitForCondition(
+      async () => (await AddonManager.getAddonByID(dusk.id)).isActive,
+      "the theme the other device chose is on"
+    ),
+    10_000,
+    "this device following the other's theme"
+  );
+  await entrySays(dawn.id, false, "and the theme it replaced is off here too");
 });
