@@ -9,10 +9,10 @@
 
 /**
  * Which paths an upload refuses without asking the user (agent-control
- * spec §4.4, §5.2): paths that name no file on this computer's drives, an
- * element that takes no files, too much at once, and any file in Sval's
- * profile or in a directory holding a Gecko profile, however the path
- * reaches it; and the paths like those that are sent.
+ * spec §4.4, §5.2): paths that name no file on this computer's drives, too
+ * much at once, and any file in Sval's profile or in a directory holding a
+ * Gecko profile, however the path reaches it; and the paths like those that
+ * are sent.
  */
 
 Services.scriptloader.loadSubScript(
@@ -21,7 +21,7 @@ Services.scriptloader.loadSubScript(
 );
 
 add_task(async function bad_files_and_other_elements_are_refused_unasked() {
-  const { call, alerts, tab, many, one, plain } = await uploadSetup();
+  const { call, alerts, tab, many, one } = await uploadSetup();
   const { dir, paths } = await filesNamed("a.txt", "b.txt");
   // A drive path with forward slashes is relative off Windows, and a
   // root-relative one is relative on Windows.
@@ -50,7 +50,6 @@ add_task(async function bad_files_and_other_elements_are_refused_unasked() {
     ["a directory", { ref: many, paths: [dir] }, "bad_file"],
     ["two files for one", { ref: one, paths }, "bad_file"],
     ["no files", { ref: many, paths: [] }, "bad_file"],
-    ["a button", { ref: plain, paths: [paths[0]] }, "not_file_input"],
   ]) {
     await Assert.rejects(
       call("upload_file", { tab, ...args }),

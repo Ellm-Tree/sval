@@ -71,6 +71,15 @@ const PRESS_INTERCEPTED = { error: "press_intercepted" };
 const NOT_CLICKABLE = { error: "not_clickable" };
 const OPENS_FILE_PICKER = { error: "opens_file_picker" };
 const NOT_FILE_INPUT = { error: "not_file_input" };
+const OPENS_NO_PICKER = { error: "opens_no_picker" };
+const PAGE_UNRESPONSIVE = { error: "page_unresponsive" };
+
+/** What Gecko tells observers as a file input's picker starts to open. */
+const PICKER_OPENING = "file-input-picker-opening";
+/** How long after a click a page has to open its file input. */
+const PICKER_WAIT_MS = 500;
+/** How long a refused picker takes, at most, to come back to the page. */
+const PICKER_ANSWER_MS = 5000;
 const DIALOG_OPEN = { error: "dialog_open" };
 
 /** What `#input` throws when a dialog holds the page. */
@@ -712,6 +721,22 @@ export class SvalAgentPageChild extends JSWindowActorChild {
     if (opensFilePicker(el)) {
       return OPENS_FILE_PICKER;
     }
+    return (await this.#clickOn(el, { picker: false })) ?? { ref };
+  }
+
+  /**
+   * Clicks `el` where a person would, once it is in view and nothing covers
+   * it.
+   *
+   * @param {Element} el
+   * @param {object} options
+   * @param {boolean} options.picker Whether the click may land on a file
+   *   input or a label for one. Only `upload_file` lets it, to learn which
+   *   input the element opens.
+   * @returns {Promise<object|null>} The answer that says why the click was
+   *   refused, or null once it is made.
+   */
+  async #clickOn(el, { picker }) {
     // Instantly, so the box read next is where the element ends up even on
     // a page that scrolls smoothly.
     el.scrollIntoView({
@@ -729,7 +754,7 @@ export class SvalAgentPageChild extends JSWindowActorChild {
     // The checks and both halves of the click run in this one callback, so
     // no page script runs between a check and the event it allows except
     // the press's own handlers, which the second check is for.
-    const refused = await this.#input(async win => {
+    return this.#input(async win => {
       const point = inViewCentre(rect, win);
       if (!point) {
         return NOT_VISIBLE;
@@ -739,7 +764,7 @@ export class SvalAgentPageChild extends JSWindowActorChild {
         return CLICK_INTERCEPTED;
       }
       // What the click lands on can be a label of its own inside `el`.
-      if (opensFilePicker(el.ownerDocument.elementFromPoint(x, y))) {
+      if (!picker && opensFilePicker(el.ownerDocument.elementFromPoint(x, y))) {
         return OPENS_FILE_PICKER;
       }
       await lazy.event.synthesizeMouseAtPoint(x, y, { type: "mousedown" }, win);
@@ -768,7 +793,6 @@ export class SvalAgentPageChild extends JSWindowActorChild {
       await lazy.event.synthesizeMouseAtPoint(x, y, { type: "mouseup" }, win);
       return null;
     });
-    return refused ?? { ref };
   }
 
   /**
@@ -940,32 +964,117 @@ export class SvalAgentPageChild extends JSWindowActorChild {
   }
 
   /**
-   * @param {unknown} ref
+   * @param {Element} el A file input.
    * @param {number} count How many files it is to take.
-   * @returns {Element|object} The file input `ref` names, if it can take
-   *   `count` files, or the answer that says why not. A disabled input is
-   *   one a person could not use either.
+   * @returns {object|null} The answer that says why `el` cannot take
+   *   `count` files, or null when it can. A disabled input is one a person
+   *   could not use either.
    */
-  #fileInputFor(ref, count) {
-    const el = this.#element(ref);
-    if (!Element.isInstance(el)) {
-      return el;
-    }
-    if (!isFileInput(el)) {
-      return NOT_FILE_INPUT;
-    }
+  #refusesFiles(el, count) {
     if (el.disabled) {
       return NOT_EDITABLE;
     }
     if (!Number.isInteger(count) || count < 1 || (count > 1 && !el.multiple)) {
       return BAD_FILE;
     }
-    return el;
+    return null;
   }
 
+  /**
+   * Checks `ref` before the user is asked about an upload. A ref to another
+   * element is checked only for being one a click could reach: which input
+   * it opens is learnt by clicking it, which waits for the user's answer.
+   *
+   * @param {{ref: unknown, count: number}} options
+   * @returns {object}
+   */
   #fileInput({ ref, count }) {
-    const el = this.#fileInputFor(ref, count);
-    return Element.isInstance(el) ? {} : el;
+    const el = this.#element(ref);
+    if (!Element.isInstance(el)) {
+      return el;
+    }
+    if (!isFileInput(el)) {
+      return FRAME_LIKE.has(el.localName) ? NOT_FILE_INPUT : {};
+    }
+    return this.#refusesFiles(el, count) ?? {};
+  }
+
+  /**
+   * The file input a click on `el` opens. Pages commonly hide their file
+   * input and open it from a button of their own with `click()`, sometimes
+   * on an input they never put in the document. Gecko names the input
+   * whose picker is opening (`HTMLInputElement::InitFilePicker`), the
+   * notification WebDriver BiDi's `input.fileDialogOpened` is made from.
+   *
+   * No picker shows: `refusesFilePicker` turns down every picker in a tab
+   * an agent controls, and the input then fires `cancel`. The page is
+   * given files in place of a choice, so that `cancel` is kept from it, and
+   * the files are given once it has come, after the picker has closed.
+   *
+   * @param {Element} el
+   * @returns {Promise<Element|object>} The input, or the answer that says
+   *   why there is none.
+   */
+  async #inputOpenedBy(el) {
+    const document = this.document;
+    const { promise: cancelled, resolve } = Promise.withResolvers();
+    let opened = null;
+    const observer = subject => {
+      if (
+        opened ||
+        !isFileInput(subject) ||
+        subject.ownerDocument !== document
+      ) {
+        return;
+      }
+      opened = subject;
+      // Listened for where the event starts its way to the input, so the
+      // page's own listeners on the way never see it: the window root for an
+      // input in the document, and the root of a shadow tree or of an input
+      // outside the document, which a `cancel` does not leave.
+      const root = subject.getRootNode();
+      const target = root === document ? this.contentWindow.windowRoot : root;
+      const swallow = event => {
+        if (event.target !== subject) {
+          return;
+        }
+        event.stopImmediatePropagation();
+        target.removeEventListener("cancel", swallow, true);
+        resolve();
+      };
+      target.addEventListener("cancel", swallow, true);
+    };
+    Services.obs.addObserver(observer, PICKER_OPENING);
+    let refused;
+    try {
+      refused = await this.#clickOn(el, { picker: true });
+      if (!refused && !opened) {
+        // A page can open its input from a microtask or a timer the click
+        // started.
+        await new Promise(r => lazy.setTimeout(r, PICKER_WAIT_MS));
+      }
+    } finally {
+      Services.obs.removeObserver(observer, PICKER_OPENING);
+    }
+    if (refused) {
+      return refused;
+    }
+    if (!opened) {
+      return OPENS_NO_PICKER;
+    }
+    let timer;
+    const late = new Promise(r => {
+      timer = lazy.setTimeout(() => r(true), PICKER_ANSWER_MS);
+    });
+    const timedOut = await Promise.race([cancelled, late]);
+    lazy.clearTimeout(timer);
+    if (timedOut) {
+      // Only a tab the user took back shows its picker, and then the picker
+      // is theirs.
+      this.#refuseIfHeld();
+      return PAGE_UNRESPONSIVE;
+    }
+    return opened;
   }
 
   /**
@@ -973,6 +1082,8 @@ export class SvalAgentPageChild extends JSWindowActorChild {
    * (remote/webdriver-bidi/modules/windowglobal/input.sys.mjs):
    * `mozSetFileArray`, then the `input` and `change` events a picker fires.
    * The parent made the files from bytes it read (`SvalAgentPageParent.upload`).
+   * A ref to another element gives its files to the input a click on it
+   * opens (`#inputOpenedBy`).
    *
    * @param {{ref: string, files: File[]}} options
    * @returns {Promise<object>}
@@ -981,9 +1092,22 @@ export class SvalAgentPageChild extends JSWindowActorChild {
     if (!Array.isArray(files) || !files.every(f => File.isInstance(f))) {
       return BAD_FILE;
     }
-    const el = this.#fileInputFor(ref, files.length);
+    let el = this.#element(ref);
     if (!Element.isInstance(el)) {
       return el;
+    }
+    if (!isFileInput(el)) {
+      if (FRAME_LIKE.has(el.localName)) {
+        return NOT_FILE_INPUT;
+      }
+      el = await this.#inputOpenedBy(el);
+      if (!Element.isInstance(el)) {
+        return el;
+      }
+    }
+    const refused = this.#refusesFiles(el, files.length);
+    if (refused) {
+      return refused;
     }
     await this.#input(win => {
       el.mozSetFileArray(files);

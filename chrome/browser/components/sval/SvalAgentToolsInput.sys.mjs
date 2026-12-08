@@ -313,7 +313,7 @@ export const answerDialog = {
 export const uploadFile = {
   name: "upload_file",
   title: "Upload files",
-  description: `Give a file input, by ref, files from the user's computer by absolute path, as if the user picked them. Sval asks the user first, unless they always allow uploads to that site from those folders. ${WRITES}`,
+  description: `Give a file input files from the user's computer by absolute path, as if the user picked them. The ref is the file input, or the button or label that opens it when the page hides its input. Sval asks the user first, unless they always allow uploads to that site from those folders. ${WRITES}`,
   inputSchema: input(
     {
       tab: TAB,

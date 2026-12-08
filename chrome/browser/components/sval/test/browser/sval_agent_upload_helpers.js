@@ -94,8 +94,7 @@ async function uploadSetup(options) {
     const holder = doc.createElement("div");
     holder.innerHTML =
       "<input type=file id=many multiple aria-label=Many>" +
-      "<input type=file id=one aria-label=One>" +
-      "<button id=plain>Plain</button>";
+      "<input type=file id=one aria-label=One>";
     doc.body.prepend(holder);
     doc.body.dataset.events = "";
     for (const input of doc.querySelectorAll("input[type=file]")) {
@@ -114,7 +113,6 @@ async function uploadSetup(options) {
     browser,
     many: ref(/"Many" \[(e\d+)\]/),
     one: ref(/"One" \[(e\d+)\]/),
-    plain: ref(/button "Plain" \[(e\d+)\]/),
   };
 }
 

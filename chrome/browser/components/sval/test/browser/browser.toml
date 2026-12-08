@@ -294,6 +294,8 @@ run-if = ["os == 'mac'"]
 
 ["browser_sval_agent_tools.js"]
 
+["browser_sval_agent_upload_buttons.js"]
+
 ["browser_sval_agent_upload_grants.js"]
 
 ["browser_sval_agent_upload_refusals.js"]

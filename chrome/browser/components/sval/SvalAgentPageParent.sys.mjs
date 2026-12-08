@@ -60,7 +60,8 @@ const CHILD_CODES = new Set([
 /**
  * Child answers the agent sees under another code, each with its own
  * explanation: a click refused after the press is still an intercepted
- * click, and an element that opens a file picker is not clickable.
+ * click, an element that opens a file picker is not clickable, and one that
+ * opens none is no file input.
  */
 const RENAMED = {
   press_intercepted: [
@@ -70,6 +71,10 @@ const RENAMED = {
   opens_file_picker: [
     "not_clickable",
     "That element opens a file chooser, which Sval does not open for agents. Give the file input its files with upload_file.",
+  ],
+  opens_no_picker: [
+    "not_file_input",
+    "That element is not a file input, and clicking it opened no file chooser. Nothing was uploaded. Give upload_file the file input, or the button that opens it.",
   ],
 };
 
@@ -392,8 +397,8 @@ export class SvalAgentPageParent extends JSWindowActorParent {
   }
 
   /**
-   * Checks that `ref` names a file input that takes `count` files, before
-   * anyone is asked about the upload.
+   * Checks that `ref` names a file input that takes `count` files, or an
+   * element that might open one, before anyone is asked about the upload.
    *
    * @param {{ref: string, count: number}} options
    * @returns {Promise<object>}
@@ -403,8 +408,9 @@ export class SvalAgentPageParent extends JSWindowActorParent {
   }
 
   /**
-   * Gives the file input `ref` names `files`, as a person picking them
-   * would, and fires its `input` and `change` events. The files are made in
+   * Gives the file input `ref` names, or the one a click on it opens,
+   * `files`, as a person picking them would, and fires its `input` and
+   * `change` events. The files are made in
    * the parent from bytes it read (`SvalAgentUploads`, `checkedFiles`) and cross
    * to the page's process with the query, which structured-clones a `File`
    * (JSWindowActor messages carry blobs). The page's process never opens a

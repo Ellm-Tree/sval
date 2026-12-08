@@ -639,7 +639,14 @@ file input fails with `not_clickable` and points it at `upload_file`.
 `upload_file(tab, ref, paths)` gives the input its files the way WebDriver's file
 upload does (`File.createFromFileName`, then `mozSetFileArray`, in
 `remote/webdriver-bidi/modules/windowglobal/input.sys.mjs`), and fires the page's
-`input` and `change` events. It needs the upload permission for the top-level
+`input` and `change` events. Pages commonly hide their file input and open it
+from a button of their own, so the ref may also name the button or label: once the
+user has allowed the upload, Sval clicks it, takes the input whose picker Gecko
+reports opening (`file-input-picker-opening`, which WebDriver BiDi's
+`input.fileDialogOpened` is made from), keeps the refused picker's `cancel` from
+the page, and gives that input the files. An input the page never put in the
+document works the same way. A click that opens no picker fails with
+`not_file_input`. It needs the upload permission for the top-level
 page's site (§5.2). Each path must be absolute and name a regular file the user can
 read. Each path is resolved through symbolic links first, and the page gets the
 file the link points at. A directory, a missing file, more than one path for an
