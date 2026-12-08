@@ -236,6 +236,28 @@ if [[ "$(uname -s)" == Darwin ]]; then
   mkdir -p "$MOZ_APP_DATA" "$MOZ_LOCAL_APP_DATA"
 fi
 
+# A test's download goes to the preferred downloads directory, and on macOS
+# its `.part` file goes there too
+# (`DownloadIntegration.getTemporaryDownloadsDirectory`). On the prefs'
+# defaults that is the user's own Downloads folder, so each run downloads
+# into a directory of its own, removed with the run. Gecko reads
+# MOZ_DEFAULT_PREFS as default prefs in each process it starts, over its own
+# defaults (`Preferences::GetInstanceForService`), so the browser and
+# xpcshell of every suite take them. A default stays in force when a test
+# clears the download prefs it set, and `--compare-preferences` sees nothing
+# left changed. nsIFile refuses a Windows path holding a forward slash, and
+# the pref's string escapes each backslash.
+RUN_DOWNLOADS="$RUN_TEMP/downloads"
+mkdir -p "$RUN_DOWNLOADS"
+case "$(uname -s)" in
+  MSYS_NT* | MINGW*)
+    RUN_DOWNLOADS="$(cygpath -w "$RUN_DOWNLOADS")"
+    RUN_DOWNLOADS="${RUN_DOWNLOADS//\\/\\\\}"
+    ;;
+esac
+export MOZ_DEFAULT_PREFS="pref(\"browser.download.folderList\", 2);
+pref(\"browser.download.dir\", \"$RUN_DOWNLOADS\");"
+
 # When a test times out on macOS or Linux, the mochitest harness profiles the
 # hung browser for ten seconds through the profiler's SIGUSR1 and SIGUSR2
 # handlers, and the profiler writes the result to MOZ_UPLOAD_DIR, falling back
