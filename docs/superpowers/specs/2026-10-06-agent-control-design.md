@@ -646,7 +646,11 @@ reports opening (`file-input-picker-opening`, which WebDriver BiDi's
 `input.fileDialogOpened` is made from), keeps the refused picker's `cancel` from
 the page, and gives that input the files. An input the page never put in the
 document works the same way. A click that opens no picker fails with
-`not_file_input`. It needs the upload permission for the top-level
+`not_file_input`. A label for a hidden file input is listed in the snapshot as a
+button named by its text, because it is the one thing on the page an agent can
+upload through. A `click_element` whose click makes the page ask for a picker
+answers with `file_chooser`, which points the agent at `upload_file` with the same
+ref. It needs the upload permission for the top-level
 page's site (§5.2). Each path must be absolute and name a regular file the user can
 read. Each path is resolved through symbolic links first, and the page gets the
 file the link points at. A directory, a missing file, more than one path for an

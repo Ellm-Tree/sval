@@ -721,7 +721,22 @@ export class SvalAgentPageChild extends JSWindowActorChild {
     if (opensFilePicker(el)) {
       return OPENS_FILE_PICKER;
     }
-    return (await this.#clickOn(el, { picker: false })) ?? { ref };
+    // A page's own `click()` on a hidden file input asks for a picker that
+    // the click above cannot foresee. The picker is refused, and the answer
+    // tells the agent the element opens one (`#inputOpenedBy`).
+    const document = this.document;
+    let filePicker = false;
+    const observer = subject => {
+      filePicker ||= isFileInput(subject) && subject.ownerDocument === document;
+    };
+    Services.obs.addObserver(observer, PICKER_OPENING);
+    let refused;
+    try {
+      refused = await this.#clickOn(el, { picker: false });
+    } finally {
+      Services.obs.removeObserver(observer, PICKER_OPENING);
+    }
+    return refused ?? (filePicker ? { ref, filePicker } : { ref });
   }
 
   /**

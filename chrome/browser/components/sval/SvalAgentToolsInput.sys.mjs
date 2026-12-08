@@ -54,7 +54,16 @@ export const clickElement = {
   activity: "Clicking",
   did: "Clicked",
   run: (call, { ref }) =>
-    call.input(page => page.click({ ref }), { settle: true }),
+    call.input(page => page.click({ ref }), {
+      settle: true,
+      says: done =>
+        done.filePicker
+          ? {
+              file_chooser:
+                "The click asked for a file chooser, which Sval does not open for agents. To upload, give upload_file the same ref.",
+            }
+          : {},
+    }),
 };
 
 export const typeText = {

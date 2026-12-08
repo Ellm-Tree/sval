@@ -478,6 +478,23 @@ function roleOf(el) {
 }
 
 /**
+ * Whether `el` is a label for a file input the outline leaves out because
+ * it is hidden. Pages hide the input and style its label as the button, so
+ * the label is the one element an agent can name to upload through.
+ *
+ * @param {Element} el
+ * @returns {boolean}
+ */
+function labelsHiddenFileInput(el) {
+  const control = el.localName === "label" ? el.control : null;
+  return (
+    control?.localName === "input" &&
+    control.type === "file" &&
+    !control.checkVisibility(VISIBILITY)
+  );
+}
+
+/**
  * @param {Element} el
  * @param {Budget} budget
  * @returns {string} the text of the elements `aria-labelledby` names.
@@ -832,6 +849,9 @@ export function snapshotOf(
       shown = el.checkVisibility(VISIBILITY);
     }
     let role = shown ? roleOf(el) : null;
+    if (shown && !role && labelsHiddenFileInput(el)) {
+      role = "button";
+    }
     if (shown && !role && isClickable(el, context, display, cursor)) {
       role = CLICKABLE;
     }

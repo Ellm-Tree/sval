@@ -70,7 +70,7 @@ const RENAMED = {
   ],
   opens_file_picker: [
     "not_clickable",
-    "That element opens a file chooser, which Sval does not open for agents. Give the file input its files with upload_file.",
+    "That element opens a file chooser, which Sval does not open for agents. Nothing was clicked. To upload, give upload_file the same ref.",
   ],
   opens_no_picker: [
     "not_file_input",

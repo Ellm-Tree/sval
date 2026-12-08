@@ -33,14 +33,17 @@ async function buttonSetup(dir) {
     const doc = content.document;
     const holder = doc.createElement("div");
     // A button that opens the hidden input beside it, as React Aria's
-    // `FileTrigger` does; a label around a hidden input; a button that
-    // opens an input it never puts in the document; and one that opens
-    // nothing.
+    // `FileTrigger` does; a label around a hidden input; a label styled as
+    // the button for an input it names, which is transparent; a button
+    // that opens an input it never puts in the document; and one that
+    // opens nothing.
     holder.innerHTML =
       "<button onclick='this.nextElementSibling.click()'>Add photos</button>" +
       "<input type=file id=sibling multiple style='display:none'>" +
       "<label><span role=button>Choose file</span>" +
       "<input type=file id=labelled hidden></label>" +
+      "<label for=styled>Upload photo</label>" +
+      "<input type=file id=styled style='opacity:0'>" +
       "<button id=attach>Attach</button>" +
       "<button>Nothing</button>";
     doc.body.prepend(holder);
@@ -55,6 +58,7 @@ async function buttonSetup(dir) {
     };
     record(doc.getElementById("sibling"));
     record(doc.getElementById("labelled"));
+    record(doc.getElementById("styled"));
     doc.getElementById("attach").addEventListener("click", () => {
       const input = doc.createElement("input");
       input.type = "file";
@@ -74,6 +78,7 @@ async function buttonSetup(dir) {
     ...setup,
     sibling: ref(/button "Add photos" \[(e\d+)\]/),
     labelled: ref(/button "Choose file" \[(e\d+)\]/),
+    styled: ref(/button "Upload photo" \[(e\d+)\]/),
     attach: ref(/button "Attach" \[(e\d+)\]/),
     nothing: ref(/button "Nothing" \[(e\d+)\]/),
   };
@@ -86,7 +91,7 @@ const cancelsIn = browser =>
 
 add_task(async function a_button_gives_its_hidden_input_the_files() {
   const { paths, dir } = await filesNamed("a.txt", "b.txt");
-  const { call, tab, browser, sibling, labelled, attach } =
+  const { call, tab, browser, sibling, labelled, styled, attach } =
     await buttonSetup(dir);
 
   const result = await call("upload_file", { tab, ref: sibling, paths });
@@ -98,6 +103,9 @@ add_task(async function a_button_gives_its_hidden_input_the_files() {
 
   await call("upload_file", { tab, ref: labelled, paths: [paths[0]] });
   Assert.deepEqual(await filesIn(browser, "labelled"), ["a.txt"]);
+
+  await call("upload_file", { tab, ref: styled, paths: [paths[1]] });
+  Assert.deepEqual(await filesIn(browser, "styled"), ["b.txt"]);
 
   await call("upload_file", { tab, ref: attach, paths: [paths[1]] });
   Assert.equal(
@@ -113,7 +121,7 @@ add_task(async function a_button_gives_its_hidden_input_the_files() {
   Assert.equal(
     await eventsIn(browser),
     "sibling:input sibling:change labelled:input labelled:change " +
-      "detached:input detached:change",
+      "styled:input styled:change detached:input detached:change",
     "each input saw its files picked"
   );
   Assert.equal(await cancelsIn(browser), 0, "the page saw no cancel");
@@ -134,4 +142,37 @@ add_task(async function a_button_that_opens_no_input_is_refused() {
   );
   Assert.deepEqual(await filesIn(browser, "labelled"), [], "nothing was given");
   Assert.equal(await cancelsIn(browser), 0, "the page saw no cancel");
+});
+
+/**
+ * A click on an element that opens a hidden file input says so, and names
+ * `upload_file`, whether the page opens the input from its own script or
+ * the element is a label for it.
+ */
+add_task(async function a_click_that_asks_for_a_file_chooser_says_so() {
+  const { dir } = await filesNamed("a.txt");
+  const { call, tab, browser, sibling, styled, attach, nothing } =
+    await buttonSetup(dir);
+  for (const [what, ref] of [
+    ["a button that opens the input beside it", sibling],
+    ["a button that opens an input outside the document", attach],
+  ]) {
+    const before = await cancelsIn(browser);
+    const result = await call("click_element", { tab, ref });
+    Assert.ok(result.file_chooser, `${what} says it asked for a chooser`);
+    await TestUtils.waitForCondition(
+      async () => (await cancelsIn(browser)) > before,
+      `${what} had its chooser turned down`
+    );
+  }
+  Assert.equal(
+    (await call("click_element", { tab, ref: nothing })).file_chooser,
+    undefined,
+    "a button that opens nothing says nothing of a chooser"
+  );
+  await Assert.rejects(
+    call("click_element", { tab, ref: styled }),
+    e => e.code === "not_clickable",
+    "a label for a file input is not clicked"
+  );
 });
