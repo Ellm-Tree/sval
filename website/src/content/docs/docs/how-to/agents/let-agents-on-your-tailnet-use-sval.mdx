@@ -4,6 +4,8 @@ description: Let AI agents on your other computers use Sval through Tailscale, a
 ---
 
 import Screenshot from "../../../../../components/Screenshot.astro";
+import Since from "../../../../../components/docs/Since.astro";
+import Until from "../../../../../components/docs/Until.astro";
 
 Sval can join your Tailscale network (your tailnet) as a device of its own,
 so AI agents on your other computers can use Sval. The computer running Sval
@@ -17,7 +19,19 @@ desktop while you're away.
 ## Turn on access through Tailscale
 
 1. Open Settings › Agents.
+
+<Until v="0.1.0-rc.13">
+
 2. Under Agent control, turn on **Let AI agents on this computer use Sval**.
+
+</Until>
+
+<Since v="0.1.0-rc.13">
+
+2. Under Agent access, turn on **Let AI agents on this computer use Sval**.
+
+</Since>
+
 3. Under Agent access through Tailscale, turn on **Let AI agents on your
    tailnet use Sval**.
 4. Select **Sign In to Tailscale**.

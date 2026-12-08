@@ -4,6 +4,8 @@ description: Pause or mute a tab, a group, or a Workspace, and use the media con
 ---
 
 import Screenshot from "../../../../../components/Screenshot.astro";
+import Since from "../../../../../components/docs/Since.astro";
+import Until from "../../../../../components/docs/Until.astro";
 
 While a tab plays sound, a pause button shows on the tab's row.
 The
@@ -49,8 +51,20 @@ keeps playing in a Picture-in-Picture window. Select the video's tab again,
 and the window closes.
 
 1. Go to Settings › General.
+
+<Until v="0.1.0-rc.13">
+
 2. Under Media, turn off **Keep playing videos in Picture-in-Picture when
    switching tabs**.
+
+</Until>
+
+<Since v="0.1.0-rc.13">
+
+2. Under Media, turn off **Move a playing video to Picture-in-Picture when
+   you switch tabs**.
+
+</Since>
 
 In the Picture-in-Picture window, select **Minimize** to close the window
 without switching tabs. The video keeps playing in the video's own tab.

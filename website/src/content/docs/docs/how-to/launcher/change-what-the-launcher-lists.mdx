@@ -4,11 +4,26 @@ description: Reorder the Launcher's sections, change how many rows each one show
 ---
 
 import Screenshot from "../../../../../components/Screenshot.astro";
+import Since from "../../../../../components/docs/Since.astro";
+import Until from "../../../../../components/docs/Until.astro";
+
+<Until v="0.1.0-rc.13">
 
 As you type, the Launcher lists what matches in sections: Open tabs, Pins
 and Favorites, Commands, History, and Search suggestions. You choose the
 order of the sections, how many rows each one shows, and which ones show at
 all.
+
+</Until>
+
+<Since v="0.1.0-rc.13">
+
+The Launcher sorts the matches for what you type into five sections: Open
+tabs, Pins and Favorites, Sval Commands, History, and Search suggestions.
+You choose the order of the sections and how many rows each section shows,
+and you can turn off a section you don't want.
+
+</Since>
 
 You switch between tabs far more often than you search, so you want more
 open tabs and no search suggestions.
@@ -18,20 +33,54 @@ open tabs and no search suggestions.
 ## Steps
 
 1. Open Settings › Search and Launcher.
+
+<Until v="0.1.0-rc.13">
+
 2. Under Launcher sections, find the section you want to change.
 3. In the menu next to the section's name, choose how many rows it shows.
 4. To move the section, select **Move up** or **Move down**.
 5. To take the section out of the Launcher, select **Hide**.
 
+</Until>
+
+<Since v="0.1.0-rc.13">
+
+2. Under Launcher, find the section you want to change.
+3. In the menu next to the section's name, choose how many rows the
+   section shows.
+4. To move the section, drag the grip at the start of the section's row.
+5. To take the section out of the Launcher, turn off the section's switch.
+
+</Since>
+
 The Launcher uses the new order and limits the next time you type in it.
 
 ## Details
+
+<Until v="0.1.0-rc.13">
 
 - A hidden section moves to the end of the list, marked **Not shown**.
   Select **Show** to put it back, last in the order.
 - Choosing **None** keeps a section in its place with no rows.
 - To start with, Open tabs shows 4 rows and History shows 5. Pins and
   Favorites, Commands, and Search suggestions show 3 rows each.
+
+</Until>
+
+<Since v="0.1.0-rc.13">
+
+- A section you turn off moves to the end of the list. Turning the
+  section's switch back on puts the section last in the order.
+- With the keyboard, move focus to a section's grip, then press the Up or
+  Down arrow key to move the section.
+- To start with, Open tabs shows 4 rows and History shows 5. Pins and
+  Favorites, Sval Commands, and Search suggestions show 3 rows each.
+- While Search suggestions is on, Sval sends what you type to your default
+  search engine. **Show search suggestions in private windows too** sits
+  under Search suggestions and starts off.
+
+</Since>
+
 - The limits apply while you type. With nothing typed, or in a command's
   list of choices, the Launcher lists every row that fits.
 - The first row is the one Enter opens. It always shows, whatever you

@@ -9,15 +9,39 @@ import Until from "../../../../components/docs/Until.astro";
 Settings › Sites holds the defaults every site gets. It also lists every
 site you made a choice for.
 
+<Until v="0.1.0-rc.13">
+
 ## Defaults
+
+</Until>
+
+<Since v="0.1.0-rc.13">
+
+## Defaults for every site
+
+</Since>
 
 Every site gets these settings until you make a choice for it.
 
 - **Run JavaScript on every site.** This switch is on by default. The
   JavaScript button in the address bar turns JavaScript on or off for one
   site.
+
+<Until v="0.1.0-rc.13">
+
 - **Video and audio.** This offers **Always allow**, **Ask first**, and
   **Always deny**. It starts on Ask first.
+
+</Until>
+
+<Since v="0.1.0-rc.13">
+
+- **Video and audio that starts on its own.** This offers **Always
+  allow**, **Ask first**, and **Always deny**. The setting starts on Ask
+  first.
+
+</Since>
+
 - **Permissions.** Each permission has a row with the same choices as the
   site settings menu: **Ask**, **Allow**, or **Block**. Pop-ups offer
   **Allow** or **Block**, and start blocked. The other permissions start on
@@ -55,6 +79,7 @@ last until you close the window and never sync.
   choices.
 
 </Until>
+
 <Since v="0.1.0-rc.13">
 
 - **Remove** puts the site's choices back on the defaults and keeps its

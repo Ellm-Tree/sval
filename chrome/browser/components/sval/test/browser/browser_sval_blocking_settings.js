@@ -8,9 +8,9 @@
 
 /**
  * Privacy and protection's blocking card (protections spec §1.5): the
- * levels, read-only curated lists, an edit that switches to Custom from the
+ * levels, the lists that only Custom shows, the switch to Custom from a
  * level's lists with Undo, the confirmation that leaves Custom, allowing a
- * synced trusted list, and the allowed domains.
+ * synced trusted list, and the allowed domains in the card's Advanced.
  */
 
 Services.scriptloader.loadSubScript(
@@ -92,7 +92,24 @@ const listRows = ui => [
     .querySelectorAll("sval-list > sval-row[data-sval-list]"),
 ];
 
-add_task(async function levels_render_and_curated_lists_are_read_only() {
+/**
+ * Opens the card's Advanced, where the allowed domains are, as a person
+ * does.
+ *
+ * @param {object} ui From `openBlocking`.
+ * @returns {Element} the allowed domains' part.
+ */
+function openAllowed(ui) {
+  const allowed = ui.byId("sval-allowed");
+  const advanced = ui.view.advancedOf(allowed);
+  if (!advanced.open) {
+    ui.view.summaryOf(advanced).click();
+  }
+  Assert.ok(allowed.checkVisibility(), "Advanced shows the allowed domains");
+  return allowed;
+}
+
+add_task(async function levels_render_and_only_custom_shows_lists() {
   await atBalanced();
   const ui = await openBlocking();
   Assert.deepEqual(
@@ -102,20 +119,32 @@ add_task(async function levels_render_and_curated_lists_are_read_only() {
   );
   Assert.ok(levelRadio(ui, "balanced").checked, "Balanced is the one shown");
 
-  const rows = listRows(ui);
+  const lists = ui.byId("sval-blocking-lists");
+  Assert.deepEqual(listRows(ui), [], "a level's own lists are not drawn");
+  Assert.ok(
+    !lists.querySelector('[data-sval-key="add-list"]'),
+    "and no list can be added to them"
+  );
+  Assert.ok(!lists.querySelector("sval-switch"), "nor one switched on or off");
+
+  levelRadio(ui, "custom").click();
+  await TestUtils.waitForCondition(
+    () => SvalBlocking.level === "custom" && listRows(ui).length,
+    "Custom draws the lists"
+  );
   Assert.deepEqual(
-    rows.map(row => row.dataset.svalList).sort(),
-    [...SvalBlocking.listsForLevel("balanced")].sort(),
-    "the rows are Balanced's lists"
+    listRows(ui)
+      .map(row => row.dataset.svalList)
+      .sort(),
+    SvalBlocking.catalog()
+      .map(list => list.id)
+      .sort(),
+    "every list Sval knows"
   );
   Assert.ok(
-    rows.every(row => {
-      const toggle = row.querySelector("sval-switch");
-      return toggle.checked && toggle.disabled;
-    }),
-    "each shows on, and none can be switched"
+    lists.querySelector('[data-sval-key="add-list"]').checkVisibility(),
+    "and offers to add one"
   );
-  Assert.ok(ui.byId("sval-blocking-customize"), "Customize lists is offered");
 });
 
 add_task(async function an_edit_under_balanced_switches_to_custom_with_undo() {
@@ -123,10 +152,10 @@ add_task(async function an_edit_under_balanced_switches_to_custom_with_undo() {
   const balanced = SvalBlocking.listsForLevel("balanced");
   const ui = await openBlocking();
 
-  ui.byId("sval-blocking-customize").click();
+  levelRadio(ui, "custom").click();
   await TestUtils.waitForCondition(
     () => SvalBlocking.level === "custom",
-    "Customize lists switches to Custom"
+    "choosing Custom switches to Custom"
   );
   Assert.deepEqual(
     [...SvalBlocking.listsForLevel("custom")].sort(),
@@ -168,7 +197,7 @@ add_task(async function an_edit_under_balanced_switches_to_custom_with_undo() {
 add_task(async function undo_restores_balanced() {
   await atBalanced();
   const ui = await openBlocking();
-  ui.byId("sval-blocking-customize").click();
+  levelRadio(ui, "custom").click();
   const status = ui.byId("sval-blocking-status");
   let undo;
   await TestUtils.waitForCondition(() => {
@@ -221,7 +250,16 @@ add_task(async function leaving_custom_for_strict_confirms() {
 add_task(async function an_allowed_domain_is_kept() {
   await atBalanced();
   const ui = await openBlocking();
-  const allowed = ui.byId("sval-allowed");
+  Assert.ok(
+    !ui.byId("sval-allowed").checkVisibility(),
+    "the allowed domains wait in the card's Advanced"
+  );
+  Assert.equal(
+    ui.view.sectionOf(ui.view.advancedOf(ui.byId("sval-allowed"))),
+    "svalBlocking",
+    "which is the blocking card's own"
+  );
+  const allowed = openAllowed(ui);
   allowed.querySelector('[data-sval-key="add-domain"]').click();
   const input = allowed.querySelector(".sval-add-input");
   Assert.ok(input, "the add row opens");
@@ -240,12 +278,14 @@ add_task(async function an_allowed_domain_is_kept() {
 
 /**
  * Each add row's field keeps a label above it while the user types: the
- * list address, the allowed domain and the site. The label is the name a
- * screen reader gives the field.
+ * list address, which Custom offers, the allowed domain and the site. The
+ * label is the name a screen reader gives the field.
  */
 add_task(async function each_add_row_labels_its_field() {
   await atBalanced();
+  await SvalBlocking.customize();
   const ui = await openBlocking();
+  openAllowed(ui);
   const rows = [
     ["privacy", "sval-blocking-lists", "add-list"],
     ["privacy", "sval-allowed", "add-domain"],
@@ -381,9 +421,10 @@ function focusPage(ui) {
 }
 
 /**
- * A keyboard user keeps their place while the card redraws: Customize
- * lists hands focus to the Undo it offers, a list's switch keeps it when
- * pressed, and Undo hands it to the level it went back to.
+ * A keyboard user keeps their place while the card redraws: choosing
+ * Custom leaves focus on the level chosen, with its Undo offered, a list's
+ * switch keeps it when pressed, and Undo hands it to the level it went back
+ * to.
  */
 add_task(async function the_keyboard_keeps_its_place_in_the_lists() {
   await atBalanced();
@@ -391,17 +432,24 @@ add_task(async function the_keyboard_keeps_its_place_in_the_lists() {
   const doc = ui.page.document;
   await focusPage(ui);
 
-  ui.byId("sval-blocking-customize").focus();
-  EventUtils.synthesizeKey("KEY_Enter", {}, ui.page);
+  levelRadio(ui, "custom").focus();
+  EventUtils.synthesizeKey(" ", {}, ui.page);
   await TestUtils.waitForCondition(
     () =>
       SvalBlocking.level === "custom" &&
-      doc.activeElement.dataset.svalKey === "blocking-undo",
-    "Customize lists hands focus to its Undo"
+      ui
+        .byId("sval-blocking-status")
+        .querySelector('[data-sval-key="blocking-undo"]'),
+    "choosing Custom from the keyboard offers its Undo"
+  );
+  Assert.equal(
+    levelRadio(ui, "custom").getRootNode().activeElement,
+    levelRadio(ui, "custom"),
+    "and leaves the focus on the level chosen"
   );
   Assert.ok(
-    ui.byId("sval-blocking-status").contains(doc.activeElement),
-    "the Undo in the card's status line"
+    doc.activeElement.contains(levelRadio(ui, "custom").getRootNode().host),
+    "which the page's focus is on"
   );
 
   const id = SvalBlocking.listsForLevel("balanced")[0];
@@ -426,7 +474,7 @@ add_task(async function undo_hands_focus_to_the_level_it_restored() {
   await atBalanced();
   const ui = await openBlocking();
   await focusPage(ui);
-  ui.byId("sval-blocking-customize").click();
+  levelRadio(ui, "custom").click();
   let undo;
   await TestUtils.waitForCondition(
     () => (undo = ui.byId("sval-blocking-status").querySelector("sval-button")),
@@ -457,6 +505,7 @@ add_task(async function removing_a_domain_hands_focus_to_undo_and_back() {
   await SvalBlocking.addAllowedDomain("cdn.example.com");
   const ui = await openBlocking();
   const doc = ui.page.document;
+  openAllowed(ui);
   const status = ui.byId("sval-allowed-status");
   Assert.ok(!status.hasChildNodes(), "nothing to say yet");
   const acc = await accessibleOf(status);
@@ -499,7 +548,9 @@ add_task(async function removing_a_domain_hands_focus_to_undo_and_back() {
  */
 add_task(async function the_add_rows_fit_twice_the_text_size() {
   await atBalanced();
+  await SvalBlocking.customize();
   const ui = await openBlocking();
+  openAllowed(ui);
   atTwiceTheText(ui);
   for (const [category, id, button] of [
     ["privacy", "sval-blocking-lists", "add-list"],

@@ -6,10 +6,9 @@
 /**
  * Settings' reorderable lists are Sval's `sval-list`s of `sval-row`s, with
  * `sval-button`s in their rows and no element of Firefox's: the website
- * languages, the search engines and the pages new windows open. Moving a
- * row by its keys or by a drag writes the new order where the list's
- * config keeps it: the accepted languages, the engines' order and the home
- * page.
+ * languages and the search engines. Moving a row by its keys or by a drag
+ * writes the new order where the list's config keeps it: the accepted
+ * languages and the engines' order.
  */
 
 const { SearchService } = ChromeUtils.importESModule(
@@ -19,7 +18,6 @@ const { SearchService } = ChromeUtils.importESModule(
 add_setup(failOnConsoleErrors);
 
 const LANGUAGES = "intl.accept_languages";
-const HOME_PAGE = "browser.startup.homepage";
 
 /**
  * Checks that list setting `id` draws its rows as Sval's: a reorderable
@@ -262,64 +260,5 @@ add_task(async function search_engines_are_reordered() {
   await TestUtils.waitForCondition(
     async () => (await names()).join() === dragged.join(),
     "a drag moves the third engine first"
-  );
-});
-
-add_task(async function pages_for_new_windows_are_added_moved_and_removed() {
-  const pages = [
-    "https://example.com/first",
-    "https://example.com/second",
-    "https://example.com/third",
-  ];
-  await SpecialPowers.pushPrefEnv({ set: [[HOME_PAGE, pages.join("|")]] });
-  const view = await openPane("homepage");
-  const id = "customHomepageBoxGroup";
-  await view.settingDrawn(id);
-  await TestUtils.waitForCondition(
-    () => view.movableRows(id).length === 3,
-    "a row for each page"
-  );
-  drawnAsSvals(view, id);
-  const homePage = () => Services.prefs.getStringPref(HOME_PAGE).split("|");
-
-  await view.moveRowByKeys(id, 2, -1);
-  await TestUtils.waitForCondition(
-    () => homePage().join() === [pages[0], pages[2], pages[1]].join(),
-    "Ctrl+Shift+Up moves the last page up"
-  );
-  await TestUtils.waitForCondition(
-    () => view.focusedRow(id) === view.movableRows(id)[1],
-    "and the focus moves with its row, drawn afresh at its place"
-  );
-
-  await view.dragRow(id, 0, 2, "after");
-  await TestUtils.waitForCondition(
-    () => homePage().join() === [pages[2], pages[1], pages[0]].join(),
-    "a drag moves the first page last"
-  );
-
-  const field = view.byId("customHomepageAddUrlInput");
-  field.value = "https://example.com/added";
-  field.dispatchEvent(new view.window.Event("change", { bubbles: true }));
-  view.byId("customHomepageAddAddressButton").click();
-  await TestUtils.waitForCondition(
-    () => homePage().includes("https://example.com/added"),
-    "an address typed is added"
-  );
-  await TestUtils.waitForCondition(
-    () => view.movableRows(id).length === 4,
-    "with a row of its own"
-  );
-
-  const remove = view
-    .movableRows(id)[0]
-    .querySelector('sval-button[data-action="delete"]');
-  Assert.ok(remove?.checkVisibility(), "each page's row shows a Remove button");
-  const was = homePage();
-  remove.scrollIntoView({ block: "center" });
-  await clickOn(remove, "the remove");
-  await TestUtils.waitForCondition(
-    () => homePage().join() === was.slice(1).join(),
-    "Remove takes the page out"
   );
 });

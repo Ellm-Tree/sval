@@ -202,9 +202,19 @@
       );
       prefSetting("svalBookmarklets", lazy.BOOKMARKLETS_PREF);
 
+      // Firefox's tracking protection prefs that Enhanced Tracking
+      // Protection's pages reached (protections spec §3.3), which the
+      // Tracking section's Advanced holds (`settings-fingerprinting.js`).
+      this.trackingItems = SWITCHES.map(([id]) => ({
+        id: settingOf(id),
+        advanced: true,
+        controlAttrs: { id, label: SWITCH_LABELS.get(id) },
+      }));
+
       SettingGroupManager.registerGroups({
         svalBreaches: {
           headingLevel: 2,
+          icon: "site-alert",
           controlAttrs: {
             label: "Data breach warnings",
             searchkeywords: "breach pwned leak",
@@ -226,6 +236,7 @@
         // private window.
         svalPrivateWindows: {
           headingLevel: 2,
+          icon: "private",
           controlAttrs: {
             label: "Private windows",
             searchkeywords: "private notifications downloads",
@@ -235,7 +246,9 @@
               id: "svalPrivateNotifications",
               controlAttrs: {
                 id: "sval-private-notifications",
-                label: "Show website notifications from private windows",
+                label: "Let websites send notifications from private windows",
+                description:
+                  "Your system shows each notification outside the private window, and keeps the notification after the window closes.",
               },
             },
             {
@@ -248,23 +261,9 @@
             },
           ],
         },
-        // Firefox's tracking protection prefs that Enhanced Tracking
-        // Protection's pages reached, which Sval's sections replace
-        // (protections spec §3.3).
-        svalMoreTracking: {
-          headingLevel: 2,
-          subcategory: "tracking",
-          controlAttrs: {
-            label: "More tracking protection",
-            searchkeywords: "tracking query parameters redirect referrer",
-          },
-          items: SWITCHES.map(([id]) => ({
-            id: settingOf(id),
-            controlAttrs: { id, label: SWITCH_LABELS.get(id) },
-          })),
-        },
         svalBookmarklets: {
           headingLevel: 2,
+          icon: "favorite",
           controlAttrs: {
             label: "Bookmarklets",
             searchkeywords: "bookmarklet javascript favorites",

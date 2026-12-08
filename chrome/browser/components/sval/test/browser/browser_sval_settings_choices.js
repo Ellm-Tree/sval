@@ -150,7 +150,12 @@ add_task(async function each_choice_is_a_named_group_in_its_look() {
     const shown = choice.pref === SWITCHER_PREF ? "strip" : choice.values[0];
     Assert.equal(group.value, shown, "showing its pref");
   }
-  for (const section of ["svalAddressBar", "svalPanelSide"]) {
+  for (const section of [
+    "svalPanel",
+    "svalSwitcherCard",
+    "svalAddressBar",
+    "svalAddressDisplay",
+  ]) {
     Assert.equal(
       ui.view.section(section).querySelectorAll('input[type="radio"]').length,
       0,

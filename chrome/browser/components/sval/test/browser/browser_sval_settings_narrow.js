@@ -67,7 +67,16 @@ function misfits(view) {
       }
       const box = el.getBoundingClientRect();
       if (box.width && box.right > edge + SLACK) {
-        found.push(`${el.localName}#${el.id} past its card`);
+        // An element with no id is named by what a person would know it
+        // by: its section, and the key or the setting it belongs to.
+        const where = [
+          view.sectionOf(el),
+          el.closest("sval-setting")?.dataset.settingId,
+          el.dataset.svalKey ?? el.dataset.action,
+        ].filter(Boolean);
+        found.push(
+          `${el.localName}#${el.id}${el.id ? "" : ` (${where.join(", ")})`} past its card`
+        );
       }
     }
   }
@@ -88,6 +97,43 @@ function misfits(view) {
 }
 
 /**
+ * What in category `pane` reaches past the page's right edge, which is what
+ * scrolls the page sideways: the outermost elements that do, each named by
+ * its section.
+ *
+ * @param {object} view
+ * @param {string} pane
+ * @param {Element} main The element that scrolls the categories.
+ * @returns {string[]}
+ */
+function pastThePage(view, pane, main) {
+  const edge = main.getBoundingClientRect().left + main.clientWidth;
+  // The Workspace switcher's previews draw a strip cut off at its edge.
+  const past = el =>
+    el.checkVisibility() &&
+    !el.closest("[class*='sval-pv']") &&
+    el.getBoundingClientRect().width > 0 &&
+    el.getBoundingClientRect().right > edge + SLACK;
+  const holderOf = el => el.parentElement ?? el.getRootNode().host;
+  const sectionOf = el => {
+    for (let at = el; at; at = holderOf(at)) {
+      const id = view.sectionOf(at);
+      if (id) {
+        return id;
+      }
+    }
+    return pane;
+  };
+  // Shadow trees included: a control's own parts can be what reaches out.
+  return allElementsUnder(view.paneElement(pane))
+    .filter(el => past(el) && !(holderOf(el) && past(holderOf(el))))
+    .map(
+      el =>
+        `${el.localName}#${el.id}.${[...el.classList].join(".")} in ${sectionOf(el)}`
+    );
+}
+
+/**
  * Checks every category of Settings in a window `width` wide.
  *
  * @param {number} width
@@ -98,9 +144,6 @@ async function fitsAt(width) {
   atTaskEnd(() => view.close());
   const main = view.document.getElementById("sval-settings-main");
   for (const pane of Object.keys(SvalSettingsTestUtils.PANES)) {
-    if (pane === "homepage") {
-      continue;
-    }
     await view.show(pane);
     const shown = view.paneElement(pane);
     for (const advanced of shown.querySelectorAll("sval-advanced")) {
@@ -116,6 +159,11 @@ async function fitsAt(width) {
     }
     await within(view.window.document.fonts.ready, 5_000, "the page's fonts");
     Assert.deepEqual(misfits(view), [], `${pane} fits ${width}px`);
+    Assert.deepEqual(
+      pastThePage(view, pane, main),
+      [],
+      `nothing in ${pane} reaches past the page at ${width}px`
+    );
     Assert.lessOrEqual(
       main.scrollWidth,
       main.clientWidth + SLACK,

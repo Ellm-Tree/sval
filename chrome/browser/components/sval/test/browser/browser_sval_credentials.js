@@ -98,10 +98,10 @@ add_task(async function password_settings_offer_the_password_manager_choice() {
         const choice = view.byId("sval-password-manager");
         return (
           choice?.checkVisibility() &&
-          view.paneOf(choice) === "privacy" &&
+          view.paneOf(choice) === "passwords" &&
           choice
         );
-      }, "the old Passwords and autofill address shows the password manager in Privacy and protection");
+      }, "the old Passwords and autofill address shows the password manager in Passwords");
       Assert.ok(
         group.checkVisibility(),
         "showing there, inside the category's own pane"
@@ -146,7 +146,7 @@ add_task(async function arrowing_through_the_managers_installs_nothing() {
   registerCleanupFunction(() => AddonManager.removeInstallListener(listener));
 
   await BrowserTestUtils.withNewTab(
-    { gBrowser, url: "about:preferences#privacy" },
+    { gBrowser, url: "about:preferences#passwords" },
     async browser => {
       const page = browser.contentWindow;
       const doc = page.document;

@@ -24,15 +24,18 @@ add_setup(async function () {
 });
 
 /**
- * Sval's sections in Firefox's categories: the panel side at the top of
- * Appearance, and ad blocking at the top of Privacy and protection.
+ * The parts people open Settings for sit where the category's name says:
+ * the panel's side in Appearance's Workspace panel card, and ad blocking at
+ * the top of Privacy and protection.
  */
 add_task(async function sval_sections_sit_in_their_categories() {
   await panelWithFolder(null);
   const ui = await openSettings();
-  for (const [pane, control] of [
-    ["appearance", 'sval-choice[name="sval-side"]'],
-    ["privacy", 'sval-choice[name="sval-blocking-level"]'],
+  // Each with the place its card has among the category's cards: the
+  // Workspace panel's follows the theme, and blocking comes first.
+  for (const [pane, control, section, place] of [
+    ["appearance", 'sval-choice[name="sval-side"]', "svalPanel", 1],
+    ["privacy", 'sval-choice[name="sval-blocking-level"]', "svalBlocking", 0],
   ]) {
     await ui.view.show(pane);
     const el = () => ui.page.document.querySelector(control);
@@ -40,56 +43,73 @@ add_task(async function sval_sections_sit_in_their_categories() {
       () => el()?.checkVisibility(),
       `${control} shows in ${pane}`
     );
-    const [first] = ui.view.sectionIds(pane);
-    Assert.equal(
-      first,
-      ui.view.sectionOf(el()),
-      "under the category's heading"
-    );
+    Assert.equal(ui.view.sectionOf(el()), section, `in ${section}`);
     Assert.equal(ui.view.paneOf(el()), pane, "inside the category");
+    Assert.equal(
+      ui.view.sectionIds(pane).indexOf(section),
+      place,
+      `${section} is card ${place + 1} of ${pane}`
+    );
   }
 });
 
-/** Where each of Firefox's setting groups that Sval moves is shown. */
+/**
+ * Where each section is shown, Firefox's under Sval's own ids among them,
+ * a category's Advanced sections included.
+ */
 const GROUPS = {
   general: [
     "svalDefaultBrowser",
-    "svalWarnings",
-    "browserLanguage",
+    "svalHome",
+    "svalConfirmations",
+    "svalBrowserLanguage",
     "svalWebsiteLanguage",
     "translations",
-    "svalSpellCheck",
-    "downloads",
-    "applications",
-    "pageNavigation",
-    "media",
-    "performance",
+    "svalSpelling",
+    "svalMedia",
+    "svalPerformance",
   ],
-  workspaces: ["svalHomepage", "svalTabArchive", "importBrowserData"],
   appearance: [
     "svalAppearance",
-    "zoom",
-    "fonts",
-    "contrast",
-    "keyboardAndScrolling",
-    "motionAndLink",
+    "svalPanel",
+    "svalSwitcherCard",
+    "svalAddressBar",
+    "svalAddressDisplay",
+    "svalAddressPins",
+    "svalZoom",
+    "svalFonts",
+    "svalColors",
+    "svalScrolling",
+    "svalKeyboardNav",
   ],
+  tabs: ["svalTabArchive", "svalTabSwitching"],
+  links: ["svalLinksApps", "svalLinksInPages", "svalLinkRules"],
+  search: ["svalSearchEngines", "svalLauncher", "svalAddressBarSuggestions"],
+  downloads: ["svalDownloadFolder", "svalFileTypes"],
   privacy: [
-    "svalCookies",
-    "history2",
-    "httpsOnly",
-    "browsingProtection",
-    "certificates",
-    "networkProxy",
+    "svalBlocking",
+    "svalTracking",
+    "svalFingerprinting",
+    "svalHttpsOnly",
+    "svalSecureDns",
+    "svalDangerous",
+    "svalBreaches",
+    "svalBookmarklets",
+    "svalCertificates",
+    "svalProxy",
   ],
+  browsingData: ["svalHistory", "svalCookies", "svalPrivateWindows"],
+  passwords: ["svalPasswords"],
+  about: ["svalAppUpdates", "svalHelp", "svalImportExport"],
 };
 
 /**
- * Each moved group is in its category and in no other, and the groups Sval
+ * Each section is in its category and in no other, and the groups Sval
  * shows nowhere are gone: Firefox Home's switches, the links between
  * categories, the link to a connection page of its own, Firefox Accounts
- * and their sync, and Firefox's Tabs group, whose settings Sval keeps are in
- * General and Links.
+ * and their sync, Firefox's Tabs group, whose settings Sval keeps are in
+ * General and Links, and each of Firefox's groups Sval shows under an id
+ * of its own.
  */
 add_task(async function each_group_is_in_its_category_alone() {
   await panelWithFolder(null);
@@ -114,6 +134,27 @@ add_task(async function each_group_is_in_its_category_alone() {
     "cookiesAndSiteData2",
     "permissions",
     "tabs",
+    "browserLanguage",
+    "media",
+    "performance",
+    "downloads",
+    "applications",
+    "zoom",
+    "fonts",
+    "contrast",
+    "keyboardAndScrolling",
+    "motionAndLink",
+    "pageNavigation",
+    "searchSuggestions",
+    "searchShortcuts",
+    "httpsOnly",
+    "browsingProtection",
+    "history2",
+    "certificates",
+    "networkProxy",
+    "updates",
+    "support",
+    "importBrowserData",
   ]) {
     Assert.ok(!ui.view.section(id), `${id} is not shown`);
   }
@@ -124,12 +165,13 @@ add_task(async function each_group_is_in_its_category_alone() {
 });
 
 /**
- * Each setting sits in the category people look for it in: Workspaces has
- * the home page's Pins switch in the home page section, then pins,
- * then import and export with the complete export; Links has the pins' Quick Peek
- * switch; Search and Launcher has the Launcher's sections; Appearance has
- * the address bar buttons after the address bar card, and an Accessibility
- * heading over Firefox's accessibility groups.
+ * Each setting sits in the category people look for it in: General has the
+ * home page's Pins switch in New tabs; Appearance has the rows of pins in
+ * the Workspace panel's card, the address bar buttons after the address
+ * bar's cards, and an Accessibility heading over Firefox's accessibility
+ * groups; Tabs has idle tabs, then switching; About Sval has import and
+ * export with the complete export; Links has the pins' Quick Peek switch;
+ * Search and Launcher has the Launcher's sections.
  */
 add_task(async function moved_settings_sit_where_people_look() {
   await panelWithFolder(null);
@@ -148,29 +190,35 @@ add_task(async function moved_settings_sit_where_people_look() {
     Assert.equal(ui.view.paneOf(el), pane, `${selector} is in ${pane}`);
     return el;
   };
-
-  const favorites = await shownIn("workspaces", "#sval-home-favorites");
-  const pins = await shownIn("workspaces", "#sval-pins-lines");
   const group = id => ui.view.section(id);
+
+  const favorites = await shownIn("general", "#sval-home-favorites");
   Assert.ok(
-    group("svalHomepage").contains(favorites),
-    "the home page's Pins switch is in the home page section"
+    group("svalHome").contains(favorites),
+    "the home page's Pins switch is in New tabs"
   );
+  const pins = await shownIn("appearance", "#sval-pins-lines");
   Assert.ok(
-    follows(favorites, group("svalTabArchive")),
-    "idle tabs follow Favorites"
+    group("svalPanel").contains(pins),
+    "the rows of pins are in the Workspace panel's card"
   );
-  Assert.ok(follows(group("svalTabArchive"), pins), "pins follow idle tabs");
-  Assert.ok(
-    follows(pins, group("importBrowserData")),
-    "import and export come last"
+  await ui.view.show("tabs");
+  Assert.deepEqual(
+    ui.view.sectionIds("tabs"),
+    ["svalTabArchive", "svalTabSwitching"],
+    "Tabs has idle tabs, then switching"
   );
-  const exportAll = await shownIn("workspaces", "#data-export-all");
+
+  const exportAll = await shownIn("about", "#data-export-all");
   Assert.ok(
-    group("importBrowserData").contains(exportAll),
+    group("svalImportExport").contains(exportAll),
     "the complete export is in the import and export group"
   );
   Assert.ok(!doc.getElementById("sval-export-all"), "and nowhere else");
+  Assert.ok(
+    follows(group("svalHelp"), group("svalImportExport")),
+    "import and export come after Help"
+  );
   exportAll.click();
   const exportPage = await TestUtils.waitForCondition(() => {
     const d = gDialogBox.isOpen
@@ -196,21 +244,24 @@ add_task(async function moved_settings_sit_where_people_look() {
   Assert.deepEqual(
     ui.view
       .sectionIds("appearance")
-      .filter(id => ["svalAddressBar", "svalAddressPins"].includes(id)),
-    ["svalAddressBar", "svalAddressPins"],
-    "the address bar buttons follow the address bar card"
+      .filter(id =>
+        ["svalAddressBar", "svalAddressDisplay", "svalAddressPins"].includes(id)
+      ),
+    ["svalAddressBar", "svalAddressDisplay", "svalAddressPins"],
+    "the address bar buttons follow the address bar's cards"
   );
   const [heading] = ui.view.headings("appearance");
   Assert.ok(heading?.checkVisibility(), "Appearance shows a heading");
   const sections = ui.view.sections("appearance");
   Assert.equal(
     sections.find(section => follows(heading, section)),
-    group("zoom"),
+    group("svalZoom"),
     "over zoom"
   );
-  for (const id of ["fonts", "contrast", "keyboardAndScrolling"]) {
+  for (const id of ["svalFonts", "svalColors", "svalScrolling"]) {
     Assert.ok(follows(heading, group(id)), `${id} is under it`);
   }
+  Assert.ok(follows(heading, group("svalKeyboardNav")), "with the keyboard");
 });
 
 /**
@@ -275,8 +326,8 @@ add_task(async function general_has_one_default_browser_section() {
 
 /**
  * The settings Sval keeps from Firefox's Tabs group sit where people look for
- * them: General's Warnings asks before the quit key quits, where there is
- * one, and offers the many-tabs warning back once it was turned off, and
+ * them: General's Confirmations asks before the quit key quits, where there
+ * is one, and offers the many-tabs warning back once it was turned off, and
  * Links' "Links in pages" chooses whether a new tab takes the focus. Each
  * sets Firefox's own pref.
  */
@@ -293,7 +344,7 @@ add_task(async function the_tab_settings_sval_keeps_sit_where_people_look() {
   await ui.view.show("general");
   const inWarnings = id => {
     const el = ui.view.setting(id);
-    return el && ui.view.sectionOf(el) === "svalWarnings" ? el : null;
+    return el && ui.view.sectionOf(el) === "svalConfirmations" ? el : null;
   };
   const many = await TestUtils.waitForCondition(
     () =>

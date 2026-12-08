@@ -1,9 +1,11 @@
 ---
 title: Choose how much Sval blocks
-description: Pick the level of ad and tracker blocking, from No Blocking to Strict Blocking.
+description: Pick the level of ad and tracker blocking, from none to strict.
 ---
 
 import Screenshot from "../../../../../components/Screenshot.astro";
+import Since from "../../../../../components/docs/Since.astro";
+import Until from "../../../../../components/docs/Until.astro";
 
 Sval blocks ads and trackers with filter lists. The level you choose decides
 which lists Sval uses.
@@ -16,12 +18,26 @@ want Sval to block more of them.
 ## Steps
 
 1. Open Settings › Privacy and protection.
+
+<Until v="0.1.0-rc.13">
+
 2. Under Ad and tracker blocking, choose a **Level**.
+
+</Until>
+
+<Since v="0.1.0-rc.13">
+
+2. Under Ad and tracker blocking, in **Blocking level**, choose **Off**,
+   **Balanced**, **Strict**, or **Custom**.
+
+</Since>
 
 The line under the levels describes the level you chose. The change takes
 effect the next time a page loads.
 
 ## Details
+
+<Until v="0.1.0-rc.13">
 
 - **Balanced Blocking.** A new install starts on this level. It blocks ads
   and trackers with lists that rarely break sites.
@@ -36,17 +52,51 @@ effect the next time a page loads.
 - On any level other than Custom, the card shows the lists in use and who
   publishes each one. Sval downloads each list from its publisher and keeps
   the list updated.
+
+</Until>
+
+<Since v="0.1.0-rc.13">
+
+- **Balanced.** A new install starts on this level. Balanced blocks ads
+  and trackers, and rarely breaks a site.
+
+- **Strict.** This level blocks more, such as social media buttons and
+  scam sites. Some sites might break.
+
+- **Off.** Sval's ad and tracker blocking is off.
+- **Custom.** You start from the lists of the level you were on, then
+  switch lists on or off and add your own, as
+  [Add a filter list](/docs/how-to/privacy/add-a-filter-list/) describes.
+- The card shows the filter lists only while the level is Custom. On every
+  level, Sval downloads each list in use from the list's publisher and
+  keeps the list updated.
+
+</Since>
+
 - Sval checks a list for an update when the list's publisher says the copy
   is out of date. Sval waits at least 12 hours between checks of a list,
   and never more than about 15 days. Sval checks only while it's open. If
   a check fell due while Sval was closed, Sval checks a few minutes after
   you open it.
 
+<Until v="0.1.0-rc.13">
+
 - On every level except No Blocking, Sval strips tracking parameters from
-  the addresses you open. A tracking parameter is the part of an address
-  that tells a site which ad, email, or post you came from. Sval takes the
-  parameters from Mozilla's list and from the parameters the lists in use
-  strip on every site. The parameters change when those lists update.
+  the addresses you open.
+
+</Until>
+
+<Since v="0.1.0-rc.13">
+
+- On every level except Off, Sval strips tracking parameters from the
+  addresses you open.
+
+</Since>
+
+- A tracking parameter is the part of an address that tells a site which
+  ad, email, or post you came from. Sval takes the parameters from
+  Mozilla's list and from the parameters the lists in use strip on every
+  site. The parameters change when those lists update.
 
 - Your level syncs to your other devices.
 - When you leave Custom for another level, Sval asks first, because the new
@@ -60,8 +110,20 @@ effect the next time a page loads.
   Sval keeps using the copy it last downloaded.
 - **Couldn't load this list. Nothing from it is blocked yet.** Sval has never
   downloaded the list. Sval tries again by itself.
+
+<Until v="0.1.0-rc.13">
+
 - **A site breaks after you choose Strict Blocking.** Turn off protections
   for that site, or go back to **Balanced Blocking**.
+
+</Until>
+
+<Since v="0.1.0-rc.13">
+
+- **A site breaks after you choose Strict.** Turn off protections for that
+  site, or go back to **Balanced**.
+
+</Since>
 
 ## Related pages
 

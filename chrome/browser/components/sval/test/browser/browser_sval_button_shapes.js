@@ -99,6 +99,14 @@ add_task(async function settings_buttons_are_circles_and_pills() {
     ].filter(d => d.checkVisibility());
     disclosures.forEach(d => (d.open = true));
     await Promise.all(disclosures.map(d => d.updateComplete));
+    if (pane === "tabs") {
+      // Tabs holds switches and selects alone, so the check has nothing to
+      // read there, and says so once a button joins them.
+      const { faults, checked } = buttonShapeFaults(view.paneElement(pane));
+      Assert.deepEqual(faults, [], "Settings, tabs: no rounded rectangle");
+      Assert.equal(checked, 0, "Settings, tabs: no button to check");
+      continue;
+    }
     checkButtonShapes(view.window.document, `Settings, ${pane}`);
   }
 });

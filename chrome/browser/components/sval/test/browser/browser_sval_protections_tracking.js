@@ -7,11 +7,11 @@
 /* import-globals-from sval_preferences_helpers.js */
 
 /**
- * Firefox's tracking protection in Privacy and protection (fingerprinting
- * spec §3): Sval's cards replace Enhanced Tracking Protection, every pref its
- * pages reached is a control of Sval's, in the Fingerprinting card, Cookies
- * and site data or the category's Advanced, their addresses land there, and
- * none of its UI shows anywhere else.
+ * Firefox's tracking protection in Settings (fingerprinting spec §3): Sval's
+ * cards replace Enhanced Tracking Protection, every pref its pages reached
+ * is a control of Sval's, in the Fingerprinting card, History and data's
+ * Cookies and site data or the Tracking card's Advanced, their addresses
+ * land on the Tracking card, and none of its UI shows anywhere else.
  */
 
 Services.scriptloader.loadSubScript(
@@ -93,7 +93,7 @@ function etpSurfaces(ui) {
 add_task(async function tracking_protection_is_gone() {
   const ui = await openProtections();
   await TestUtils.waitForCondition(
-    () => ui.view.section("history2"),
+    () => ui.view.section("svalHttpsOnly"),
     "Firefox's groups are drawn"
   );
   Assert.deepEqual(etpSurfaces(ui), [], "none in Privacy and protection");
@@ -101,14 +101,18 @@ add_task(async function tracking_protection_is_gone() {
   await ui.view.search("enhanced tracking protection");
   Assert.deepEqual(etpSurfaces(ui), [], "search finds none");
   Assert.ok(
-    !ui.view.section("svalMoreTracking").checkVisibility(),
+    !ui.view.section("svalTracking").checkVisibility(),
     "and does not take its name for Sval's tracking settings"
   );
 
   await ui.view.search("tracking parameters");
-  const card = ui.view.section("svalMoreTracking");
+  const card = ui.view.section("svalTracking");
   Assert.ok(card.checkVisibility(), "sval's tracking settings are found");
   Assert.equal(ui.view.paneOf(card), "privacy", "under Privacy and protection");
+  Assert.ok(
+    ui.byId("sval-query-stripping").checkVisibility(),
+    "with the card's Advanced open on the setting found"
+  );
   Assert.deepEqual(etpSurfaces(ui), [], "and nothing of its");
   await ui.view.show("privacy");
 });
@@ -116,17 +120,23 @@ add_task(async function tracking_protection_is_gone() {
 /**
  * What Enhanced Tracking Protection's pages reached is Sval's, each a control
  * of Sval's: fingerprinting protection in the Fingerprinting card, the cookie
- * choice in Cookies and site data, and a switch for each other pref in the
- * category's Advanced. What ran on Disconnect's
+ * choice in History and data's Cookies and site data, and a switch for each
+ * other pref in the Tracking card's Advanced. What ran on Disconnect's
  * lists is not offered, since Sval runs none of them. Firefox's level reads
  * custom once a pref moves, and never moves one back.
  */
 add_task(async function the_rest_is_in_privacy_and_protection() {
   clearSwitchPrefs();
   const ui = await openProtections();
-  const more = ui.view.section("svalMoreTracking");
+  Assert.ok(!ui.view.section("svalMoreTracking"), "no card of their own");
+  const more = ui.byId("sval-query-stripping");
   Assert.ok(!more.checkVisibility(), "the tracking settings are advanced");
-  const advanced = ui.byId("sval-privacy-advanced");
+  const advanced = ui.view.advancedOf(more);
+  Assert.equal(
+    ui.view.sectionOf(advanced),
+    "svalTracking",
+    "in the Tracking card's own Advanced"
+  );
   ui.view.summaryOf(advanced).click();
   Assert.ok(more.checkVisibility(), "opening it shows them");
 
@@ -145,10 +155,6 @@ add_task(async function the_rest_is_in_privacy_and_protection() {
     );
   }
 
-  const choose = (select, value) => {
-    select.value = value;
-    select.dispatchEvent(new ui.page.Event("change", { bubbles: true }));
-  };
   const fp = ui.byId("sval-fp-windows");
   Assert.equal(
     ui.view.sectionOf(fp),
@@ -156,14 +162,19 @@ add_task(async function the_rest_is_in_privacy_and_protection() {
     "fingerprinting protection's windows are in the Fingerprinting section"
   );
   Assert.equal(fp.value, "all", "fingerprinting protection in every window");
-  choose(fp, "private");
+  await pickOption(fp, "private");
   Assert.ok(
     !Services.prefs.getBoolPref("privacy.fingerprintingProtection") &&
       Services.prefs.getBoolPref("privacy.fingerprintingProtection.pbmode"),
     "private windows only"
   );
 
-  const group = ui.view.section("svalCookies");
+  await ui.view.show("browsingData");
+  const group = await TestUtils.waitForCondition(
+    () => ui.view.section("svalCookies"),
+    "History and data draws the cookies' card"
+  );
+  Assert.equal(ui.view.paneOf(group), "browsingData", "in History and data");
   const cookies = await TestUtils.waitForCondition(
     () => group.querySelector("sval-select#svalCookieBehavior"),
     "the cookie choice is drawn"
@@ -187,13 +198,17 @@ add_task(async function the_rest_is_in_privacy_and_protection() {
     Services.prefs.getIntPref("network.cookie.cookieBehavior"),
     "cookies read their behaviour"
   );
-  choose(cookies, String(Ci.nsICookieService.BEHAVIOR_REJECT_FOREIGN));
+  await pickOption(
+    cookies,
+    String(Ci.nsICookieService.BEHAVIOR_REJECT_FOREIGN)
+  );
   Assert.equal(
     Services.prefs.getIntPref("network.cookie.cookieBehavior"),
     Ci.nsICookieService.BEHAVIOR_REJECT_FOREIGN,
     "and write it"
   );
   clearSwitchPrefs();
+  await ui.view.show("privacy");
 
   Assert.equal(Services.prefs.getStringPref(CATEGORY), "standard");
   const stripping = ui.byId("sval-query-stripping");
@@ -277,7 +292,7 @@ add_task(async function its_addresses_land_on_the_tracking_settings() {
     );
     await ui.view.visit(address, "privacy");
     await TestUtils.waitForCondition(
-      () => ui.view.section("svalMoreTracking").checkVisibility(),
+      () => ui.view.section("svalTracking").checkVisibility(),
       `#${address} shows the tracking settings`
     );
   }

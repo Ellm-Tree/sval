@@ -4,6 +4,8 @@ description: Put the address bar across the top of the window, at the top of the
 ---
 
 import Screenshot from "../../../../../components/Screenshot.astro";
+import Since from "../../../../../components/docs/Since.astro";
+import Until from "../../../../../components/docs/Until.astro";
 
 You can move the address bar into the Workspace panel so the page runs the
 full height of the window, or float the address bar over the page in
@@ -17,8 +19,21 @@ for the page.
 ## Steps
 
 1. Open Settings › Appearance.
+
+<Until v="0.1.0-rc.13">
+
 2. Under Workspace panel, in **Address bar placement**, choose **At the
    top of the window**, **In the Workspace panel**, or **Zero-G**.
+
+</Until>
+
+<Since v="0.1.0-rc.13">
+
+2. Under Address bar and toolbar, in **Where the address bar and toolbar
+   sit**, choose **At the top of the window**, **In the Workspace panel**,
+   or **Zero-G**.
+
+</Since>
 
 ## Details
 

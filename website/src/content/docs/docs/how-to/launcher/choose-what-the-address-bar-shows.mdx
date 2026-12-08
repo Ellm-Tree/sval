@@ -4,6 +4,8 @@ description: Show the site name alone, the site with its path, or the full addre
 ---
 
 import Screenshot from "../../../../../components/Screenshot.astro";
+import Since from "../../../../../components/docs/Since.astro";
+import Until from "../../../../../components/docs/Until.astro";
 
 When you're not typing in the address bar, it shows a short form of the
 page's address. You choose how much of the address you see.
@@ -16,8 +18,20 @@ which page you're on.
 ## Steps
 
 1. Open Settings › Appearance.
+
+<Until v="0.1.0-rc.13">
+
 2. Under Address bar, select **Site name**, **Site and path**, or **Full
    address**.
+
+</Until>
+
+<Since v="0.1.0-rc.13">
+
+2. Under Addresses in the address bar, select **Site name**, **Site and
+   path**, or **Full address**.
+
+</Since>
 
 The example under the choices shows how an address looks with each one.
 

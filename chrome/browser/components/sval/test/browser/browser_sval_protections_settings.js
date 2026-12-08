@@ -96,12 +96,12 @@ async function openProtections() {
 }
 
 /**
- * Opens the fingerprinting and signals sections' Advanced.
+ * Opens the Fingerprinting and Tracking sections' Advanced.
  *
  * @param {object} ui From `openProtections`.
  */
 function showEverything(ui) {
-  for (const id of ["svalFingerprinting", "svalSignals"]) {
+  for (const id of ["svalFingerprinting", "svalTracking"]) {
     ui.view.section(id).querySelector("sval-advanced").open = true;
   }
 }
@@ -122,24 +122,15 @@ const fpDrawn = ui =>
   );
 
 /**
- * Privacy and protection is one category, in the order a person reads it:
- * Sval's cards and Firefox's groups together, then Advanced.
+ * The topics a person sees in category `pane`, outside any Advanced: each
+ * section, and each card in a section of Sval's markup.
+ *
+ * @param {object} ui From `openProtections`.
+ * @param {string} pane
+ * @returns {string[]}
  */
-add_task(async function privacy_and_protection_holds_its_topics_in_order() {
-  const ui = await openProtections();
-  Assert.ok(
-    ui.view.nav().every(entry => entry.separator || entry.pane),
-    "Protections is no category of its own"
-  );
-  await TestUtils.waitForCondition(
-    () =>
-      ui.view.section("history2") &&
-      ui.byId("sval-privacy-advanced")?.checkVisibility(),
-    "the category's groups are drawn"
-  );
-  // The topics a person sees, outside Advanced: each section, and each card
-  // in a section of Sval's.
-  const topics = ui.view.sections("privacy").flatMap(section => {
+function topicsOf(ui, pane) {
+  return ui.view.sections(pane).flatMap(section => {
     const cards = [...section.querySelectorAll(".sval-card")].filter(
       card =>
         card.checkVisibility() &&
@@ -150,24 +141,63 @@ add_task(async function privacy_and_protection_holds_its_topics_in_order() {
       ? cards.map(card => card.id || card.getAttribute("aria-labelledby"))
       : [ui.view.sectionId(section)];
   });
+}
+
+/**
+ * Privacy and protection is one category, in the order a person reads it,
+ * under three headings: blocking and tracking, connections and warnings,
+ * then Advanced. Passwords and what Sval remembers are categories of their
+ * own.
+ */
+add_task(async function privacy_and_protection_holds_its_topics_in_order() {
+  const ui = await openProtections();
+  Assert.ok(
+    ui.view.nav().every(entry => entry.separator || entry.pane),
+    "Protections is no category of its own"
+  );
+  await TestUtils.waitForCondition(
+    () =>
+      ui.view.section("svalHttpsOnly") &&
+      ui.byId("sval-privacy-advanced")?.checkVisibility(),
+    "the category's groups are drawn"
+  );
   Assert.deepEqual(
-    topics,
+    topicsOf(ui, "privacy"),
     [
       "svalBlocking",
-      "svalCookies",
+      "svalTracking",
       "svalFingerprinting",
-      "svalSignals",
-      "httpsOnly",
+      "svalHttpsOnly",
       "svalSecureDns",
+      "svalDangerous",
       "svalBreaches",
-      "browsingProtection",
-      "sval-password-manager-heading",
-      ...(ui.byId("sval-security-keys").hidden ? [] : ["sval-security-keys"]),
-      "history2",
-      "svalPrivateWindows",
     ],
-    "blocking, cookies, fingerprinting, signals, HTTPS-Only and Secure DNS, breach warnings and browsing protection, passwords, history, private windows"
+    "blocking, tracking and fingerprinting, secure connections and Secure DNS, dangerous sites and breach warnings"
   );
+  const follows = (first, second) =>
+    !!(
+      first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING
+    );
+  const headings = ui.view.headings("privacy");
+  Assert.equal(headings.length, 3, "under three headings");
+  Assert.ok(
+    headings.every(heading => heading.checkVisibility()),
+    "each of them shown"
+  );
+  // Each heading stands over the first section of its part.
+  for (const [i, first] of [
+    "svalBlocking",
+    "svalHttpsOnly",
+    "svalDangerous",
+  ].entries()) {
+    Assert.equal(
+      ui.view
+        .sections("privacy")
+        .find(section => follows(headings[i], section)),
+      ui.view.section(first),
+      `heading ${i + 1} is over ${first}`
+    );
+  }
   Assert.equal(
     ui.view.paneElement("privacy").querySelector(".sval-settings-sections")
       .lastElementChild,
@@ -185,8 +215,32 @@ add_task(async function privacy_and_protection_holds_its_topics_in_order() {
   );
   Assert.deepEqual(
     inAdvanced.map(el => el.id || ui.view.sectionId(el)),
-    ["svalMoreTracking", "svalBookmarklets", "certificates", "networkProxy"],
-    "Advanced holds more tracking protection, bookmarklets, certificates and the proxy"
+    ["svalBookmarklets", "svalCertificates", "svalProxy"],
+    "Advanced holds bookmarklets, certificates and the proxy"
+  );
+
+  await ui.view.show("passwords");
+  await TestUtils.waitForCondition(
+    () => ui.byId("sval-password-manager")?.checkVisibility(),
+    "Passwords draws the password manager"
+  );
+  Assert.deepEqual(
+    topicsOf(ui, "passwords"),
+    [
+      "sval-password-manager-heading",
+      ...(ui.byId("sval-security-keys").hidden ? [] : ["sval-security-keys"]),
+    ],
+    "Passwords holds the password manager, then security keys"
+  );
+  await ui.view.show("browsingData");
+  await TestUtils.waitForCondition(
+    () => ui.view.section("svalHistory")?.checkVisibility(),
+    "History and data draws History"
+  );
+  Assert.deepEqual(
+    topicsOf(ui, "browsingData"),
+    ["svalHistory", "svalCookies", "svalPrivateWindows"],
+    "History and data holds history, cookies and private windows"
   );
 });
 
@@ -299,8 +353,8 @@ add_task(async function shown_settings_write_their_prefs() {
 
   const gpc = setting("gpc");
   Assert.ok(
-    ui.view.section("svalSignals").contains(gpc),
-    "GPC is in the Privacy signals section"
+    ui.view.section("svalTracking").contains(gpc),
+    "GPC is in the Tracking section"
   );
   Assert.ok(gpc.checked, "GPC starts on");
   gpc.click();
@@ -620,8 +674,8 @@ add_task(function a_switch_turns_off_under_a_hand_set_all_targets() {
 });
 
 /**
- * Privacy signals has the one Global Privacy Control, and Do Not Track in
- * the card's Advanced.
+ * Tracking has the one Global Privacy Control, and Do Not Track in the
+ * card's Advanced.
  */
 add_task(async function privacy_signals_hold_gpc_and_dnt() {
   clearAll();
@@ -633,15 +687,15 @@ add_task(async function privacy_signals_hold_gpc_and_dnt() {
     "one Global Privacy Control"
   );
   await TestUtils.waitForCondition(
-    () => ui.view.section("history2"),
+    () => ui.view.section("svalHttpsOnly"),
     "Firefox's groups are drawn"
   );
   Assert.ok(!doc.getElementById("gpcEnabled"), "and none of Firefox's");
 
   const dnt = () => ui.pane.querySelector('[data-sval-setting="dnt"]');
   await TestUtils.waitForCondition(
-    () => ui.view.section("svalSignals").checkVisibility() && dnt(),
-    "Privacy signals is showing"
+    () => ui.view.section("svalTracking").checkVisibility() && dnt(),
+    "Tracking is showing"
   );
   Assert.ok(!dnt().checkVisibility(), "Do Not Track is advanced");
   showEverything(ui);

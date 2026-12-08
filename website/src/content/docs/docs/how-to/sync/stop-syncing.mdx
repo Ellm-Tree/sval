@@ -3,6 +3,9 @@ title: Stop syncing on this device
 description: Keep your Workspaces on this device only, and stop using the sync folder.
 ---
 
+import Since from "../../../../../components/docs/Since.astro";
+import Until from "../../../../../components/docs/Until.astro";
+
 When you stop syncing, this device stops using the sync folder. Your Workspaces stay on
 the device as they are.
 
@@ -12,7 +15,19 @@ before you wipe it.
 ## Steps
 
 1. Open Settings › Sync and devices.
+
+<Until v="0.1.0-rc.13">
+
 2. Under Sync, select **Stop Syncing**.
+
+</Until>
+
+<Since v="0.1.0-rc.13">
+
+2. Under Sync, select **Stop syncing**.
+
+</Since>
+
 3. In the dialog, select **Stop syncing**.
 
 The Sync card says "Sync is off" and offers the ways to choose a folder.

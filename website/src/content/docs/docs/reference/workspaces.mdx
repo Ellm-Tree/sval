@@ -25,15 +25,39 @@ window's title starts with the Workspace's emoji and name.
 - When you right-click the switcher, the Workspace menu opens for the
   Workspace you're in.
 
+<Until v="0.1.0-rc.13">
+
 - When you swipe sideways over the Workspace panel, the window goes to the
   Workspace before or after the current one, in the list's order. A swipe
   skips device Workspaces and Agent Workspaces. Settings › Keyboard shortcuts has a switch that
   turns swiping off.
 
+</Until>
+
+<Since v="0.1.0-rc.13">
+
+- When you swipe sideways over the Workspace panel, the window goes to the
+  Workspace before or after the current one, in the list's order. A swipe
+  skips device Workspaces and Agent Workspaces. Settings › Tabs has a
+  switch that turns swiping off.
+
+</Since>
+
 ## The strip
+
+<Until v="0.1.0-rc.13">
 
 If you choose Strip in Settings › Appearance › Workspace panel, the strip
 takes the place of the switcher's button.
+
+</Until>
+
+<Since v="0.1.0-rc.13">
+
+If you choose Strip in Settings › Appearance › Workspace switcher, the
+strip takes the place of the switcher's button.
+
+</Since>
 
 The strip shows all your Workspaces in a row, in the list's order. The Workspace you're in is marked
 as the selected tab is, with a bar at its start.
@@ -52,9 +76,20 @@ as the selected tab is, with a bar at its start.
   to the Workspace before or after the current one. Home and End switch to
   the first and the last. Enter or Space opens the list of Workspaces.
 
+<Until v="0.1.0-rc.13">
+
 - **The mouse wheel.** The wheel slides the strip or switches Workspaces,
   whichever you chose in Settings › Appearance › Workspace panel ›
   Scrolling over the strip.
+
+</Until>
+
+<Since v="0.1.0-rc.13">
+
+- **The mouse wheel.** The wheel slides the strip or switches Workspaces,
+  whichever you chose in Settings › Appearance › Workspace switcher.
+
+</Since>
 
 - **The dots.** These show under the strip when your Workspaces don't fit
   in it. The long dot is the Workspace you're in. When the dots don't fit, a line takes their place, with a mark where the Workspace you're in is.
@@ -199,6 +234,57 @@ emoji, and color.
 
 Agent Workspaces have no Archive idle tabs choice.
 
+<Since v="0.1.0-rc.13">
+
+## Settings › Appearance › Workspace switcher
+
+**Show your Workspaces as** offers Menu and Strip, and the strip's three
+choices sit under Strip.
+
+- **Menu.** The switcher is a button that names the Workspace you're in,
+  and selecting the button opens the list of Workspaces. Menu is the
+  default.
+- **Strip.** The strip shows all your Workspaces in a row.
+- **Workspace names in the strip.** The strip names Every Workspace, Only
+  the current Workspace, or None as you choose, and Settings shows
+  this choice only while Strip is chosen. With None you point at a
+  Workspace's icon to see the Workspace's name.
+- **Where a Workspace's name sits.** Under the icon makes the strip taller
+  and gives each name the same width, while Next to the icon makes the
+  strip shorter so a short name takes less room. Settings shows this
+  choice only while the strip shows names.
+- **Scrolling over the strip with a mouse or trackpad.** With Slides the
+  strip, the mouse wheel moves the strip without switching Workspaces, and
+  the strip slides back when you move the pointer away. With Switches
+  Workspaces, the wheel moves the window one Workspace at a time and stops
+  at your first and last Workspace. Settings shows this choice only while
+  Strip is chosen.
+
+## Settings › Tabs › Idle tabs
+
+- **Archive idle tabs in Workspaces.** Sval moves tabs you haven't used for
+  a while out of their Workspace and into History, under Archived tabs.
+  Sval leaves alone the tabs in groups and Splits, and any tab set to Never
+  archive. This setting is off by default.
+- **A tab is idle after.** This sets how long a tab can go unused: 12
+  hours, 24 hours, 7 days, or 30 days. The setting starts at 7 days.
+- **Also archive tabs in groups and Splits.** Sval archives idle tabs in
+  groups too, and archives a Split once every tab in the Split is idle. A
+  group stays in the Workspace after its last tab goes. This setting is off
+  by default and dimmed while Archive idle tabs in Workspaces is off.
+- **Keep archived tabs for.** This sets how long History keeps an archived
+  tab: 7, 30, or 90 days. The setting starts at 30 days.
+
+These settings sync to your other devices. When a Workspace's Edit
+Workspace dialog is set to anything other than Use Default, the Workspace
+follows the dialog's choice in place of **A tab is idle after**. The
+settings for idle Peeks are in
+[Settings › Links](/docs/reference/links/#links-from-other-apps).
+
+</Since>
+
+<Until v="0.1.0-rc.13">
+
 ## Settings › Appearance › Workspace panel › Workspace switcher
 
 - **Menu.** The switcher is a button that names the Workspace you're in,
@@ -243,6 +329,8 @@ Agent Workspaces have no Archive idle tabs choice.
 These settings sync to your other devices. Any choice other than Use
 Default in a Workspace's Edit Workspace dialog takes the place of the After
 menu under Archive idle tabs in Workspaces.
+
+</Until>
 
 ## A tab's menu in the Workspace
 

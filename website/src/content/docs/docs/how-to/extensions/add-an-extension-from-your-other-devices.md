@@ -17,8 +17,9 @@ desktop.
 2. Under On your other devices, select **Add** next to the extension.
 3. In the prompt that lists what the extension can do, select **Add**.
 
-The extension moves to the Installed list with the settings the extension
-keeps in sync storage, and turns on or off to match your other devices.
+The extension moves to the Installed extensions list with the settings the
+extension keeps in sync storage, and turns on or off to match your other
+devices.
 
 ## Details
 

@@ -174,6 +174,20 @@ export class SvalSelect extends SvalFormControl {
     return this.choices.some(([, , , icon]) => icon);
   }
 
+  /**
+   * Whether the select draws its list itself: a choice carries an icon, or
+   * the page asks for it (`data-sval-own-lists` on its root). The system's
+   * list of a `<select>` is drawn in the browser window, in the Workspace's
+   * colour, which a page that keeps its own colour, as Settings does, would
+   * not match.
+   */
+  get ownList() {
+    return (
+      this.hasIcons ||
+      this.ownerDocument.documentElement.hasAttribute("data-sval-own-lists")
+    );
+  }
+
   /** The `<option selected>`, else the first enabled choice. */
   #defaultChoice() {
     if (this.#marked !== null) {
@@ -239,7 +253,7 @@ export class SvalSelect extends SvalFormControl {
     this.commit();
   }
 
-  /** Opens the list of a select whose choices carry icons. */
+  /** Opens the list of a select that draws its own ({@link ownList}). */
   async openList() {
     if (this.#list || this.isDisabled) {
       return;
@@ -338,7 +352,7 @@ export class SvalSelect extends SvalFormControl {
   }
 
   controlTemplate() {
-    if (this.hasIcons) {
+    if (this.ownList) {
       return this.buttonTemplate();
     }
     return html`<select

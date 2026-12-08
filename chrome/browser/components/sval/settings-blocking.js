@@ -40,18 +40,21 @@
 
   /** Each blocking level's name and what it does (protections spec §1.3). */
   const BLOCKING_LEVELS = {
-    off: { label: "No Blocking", desc: "Nothing is blocked." },
+    off: {
+      label: "No Blocking",
+      desc: "Sval's ad and tracker blocking is off.",
+    },
     balanced: {
       label: "Balanced Blocking",
-      desc: "Blocks ads and trackers with lists that rarely break sites.",
+      desc: "Blocks ads and trackers, and rarely breaks a site.",
     },
     strict: {
       label: "Strict Blocking",
-      desc: "Adds lists that block more, including trackers in links, social widgets, and scam sites. Some sites may break.",
+      desc: "Blocks more, such as social media buttons and scam sites. Some sites may break.",
     },
     custom: {
       label: "Custom",
-      desc: "Pick any of the lists Sval knows, and add your own by address.",
+      desc: "You choose which lists of ads and trackers Sval blocks, and can add your own.",
     },
   };
 
@@ -118,17 +121,18 @@
       SettingGroupManager.registerGroups({
         svalBlocking: {
           headingLevel: 2,
+          icon: "ads",
           controlAttrs: {
             label: "Ad and tracker blocking",
             description:
-              "Sval blocks ads and trackers with filter lists. Changes take effect the next time a page loads.",
+              "Sval blocks ads and the trackers that follow you from site to site. Changes apply the next time a page loads.",
             searchkeywords:
               "ads adblock trackers filter lists ublock allowed domains",
           },
           items: [
             part("svalBlockingLevel"),
             part("svalBlockingLists"),
-            part("svalAllowedDomains"),
+            part("svalAllowedDomains", { advanced: true }),
             part("svalMyFilters", { advanced: true }),
             {
               id: "svalMyFiltersTrusted",
@@ -249,9 +253,7 @@
           }
           ui._setText(
             this._els.blockingLevelDesc,
-            `${BLOCKING_LEVELS[level]?.label ?? ""}: ${
-              BLOCKING_LEVELS[level]?.desc ?? ""
-            }`
+            BLOCKING_LEVELS[level]?.desc ?? ""
           );
           this._describeBlockingLists(level);
           this._describeAllowed(level);
@@ -449,8 +451,9 @@
     },
 
     /**
-     * The lists: under a curated level its lists, read-only; under Custom
-     * every list Sval knows, by category, each with a switch.
+     * The lists: under a curated level its lists, read-only and folded
+     * shut; under Custom every list Sval knows, by category, each with a
+     * switch.
      *
      * @param {string} level
      */
@@ -473,95 +476,62 @@
       const body = this._els.blockingLists;
       body.textContent = "";
 
-      const add = ui._el(
-        "sval-button",
-        { size: "small", dataset: { svalKey: "add-list" } },
-        "Add list"
-      );
-      add.disabled = !!view.adding;
-      add.addEventListener("click", () => {
-        this._blockingView.adding = { text: "", category: "other" };
-        this._describeBlocking();
-        body.querySelector(".sval-add-input")?.focus();
-      });
-      body.append(
-        ui._el(
-          "div",
-          { className: "sval-blocking-head" },
-          ui._el("h3", {}, "Lists"),
-          add
-        )
-      );
-      if (view.adding) {
-        body.append(this._blockingAddRow(catalog));
-      }
-
-      if (!shown.length) {
-        body.append(
-          custom
-            ? ui._emptyState(
-                "No lists yet",
-                "Nothing is blocked until you add a list by its address."
-              )
-            : ui._emptyState(
-                "No lists in use",
-                "Blocking is off. Choose a level to use its lists."
-              )
-        );
-      }
-
-      // One list per category, named by its heading.
-      const lists = ui._el("div", { className: "sval-blocking-lists" });
-      let list = null;
-      const labels = new Map(bb.CATEGORIES.map(c => [c.id, c.label]));
-      for (const entry of shown) {
-        if (entry.category !== list?.dataset.category) {
-          const id = `sval-blocking-category-${entry.category}`;
-          list = ui._el("sval-list", {
-            className: "sval-blocking-list",
-            ariaLabelledby: id,
-            dataset: { category: entry.category },
-          });
-          lists.append(
-            ui._el(
-              "h4",
-              { className: "sval-eyebrow sval-blocking-category", id },
-              labels.get(entry.category) ?? "Other"
-            ),
-            list
-          );
-        }
-        list.append(this._blockingRow(entry, custom, active.has(entry.id)));
-      }
-      body.append(lists);
-
-      if (!custom) {
-        const known = catalog.length;
-        const note = shown.length
-          ? `Sval chooses ${BLOCKING_LEVELS[level].label}'s lists and keeps them updated. Sval knows ${known} lists. Choose Customize lists to pick from them or add your own.`
-          : `Sval knows ${known} lists. Choose Customize lists to pick from them or add your own.`;
-        const customize = ui._el(
+      // A level chooses its own lists, which only Custom shows and changes.
+      if (custom) {
+        const add = ui._el(
           "sval-button",
-          {
-            type: "quiet",
-            size: "small",
-            id: "sval-blocking-customize",
-            dataset: { svalKey: "customize" },
-          },
-          "Customize lists"
+          { size: "small", dataset: { svalKey: "add-list" } },
+          "Add list"
         );
-        customize.addEventListener("click", () =>
-          this.chooseBlockingLevel("custom")
-        );
+        add.disabled = !!view.adding;
+        add.addEventListener("click", () => {
+          this._blockingView.adding = { text: "", category: "other" };
+          this._describeBlocking();
+          body.querySelector(".sval-add-input")?.focus();
+        });
         body.append(
           ui._el(
-            "p",
-            { className: "sval-note sval-blocking-ro" },
-            ui._el("span", {}, note),
-            " ",
-            customize
+            "div",
+            { className: "sval-blocking-head" },
+            ui._el("h3", {}, "Filter lists"),
+            add
           )
         );
+        if (view.adding) {
+          body.append(this._blockingAddRow(catalog));
+        }
+        if (!shown.length) {
+          body.append(
+            ui._emptyState(
+              "No lists yet",
+              "Nothing is blocked until you add a list by its address."
+            )
+          );
+        }
+        // One list per category, named by its heading.
+        const lists = ui._el("div", { className: "sval-blocking-lists" });
+        let list = null;
+        const labels = new Map(bb.CATEGORIES.map(c => [c.id, c.label]));
+        for (const entry of shown) {
+          if (entry.category !== list?.dataset.category) {
+            const id = `sval-blocking-category-${entry.category}`;
+            list = ui._el("sval-list", {
+              className: "sval-blocking-list",
+              ariaLabelledby: id,
+              dataset: { category: entry.category },
+            });
+            lists.append(
+              ui._el(
+                "h4",
+                { className: "sval-eyebrow sval-blocking-category", id },
+                labels.get(entry.category) ?? "Other"
+              ),
+              list
+            );
+          }
+          list.append(this._blockingRow(entry, custom, active.has(entry.id)));
+        }
+        body.append(lists);
       }
 
       const undo = view.undo;
@@ -950,9 +920,9 @@
           { className: "sval-note" },
           `${
             level === "off"
-              ? "Blocking is off, so these have no effect now. "
+              ? "Blocking is off, so allowed domains have no effect now. "
               : ""
-          }Sval never blocks requests to these domains, on any site. To turn protections off for one site, use its page in Settings › Sites.`
+          }Sval lets through everything from the domains on this list, whichever site you're on. To turn blocking off for one site, go to Settings › Sites and open the site.`
         )
       );
       if (view.alAdding) {
@@ -962,7 +932,7 @@
         body.append(
           ui._emptyState(
             "No allowed domains yet",
-            "Add one when a list blocks something a site needs."
+            "Add a domain when blocking breaks something a site needs."
           )
         );
       }

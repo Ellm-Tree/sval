@@ -3,6 +3,9 @@ title: Stop Sval blocking a domain
 description: Add a domain Sval never blocks, at any level and on every site.
 ---
 
+import Since from "../../../../../components/docs/Since.astro";
+import Until from "../../../../../components/docs/Until.astro";
+
 Sval never blocks a domain you allow, on any site and at any level.
 
 A list blocks the domain your bank's site loads its sign-in page from, and
@@ -11,9 +14,23 @@ you can't sign in.
 ## Steps
 
 1. Open Settings › Privacy and protection.
+
+<Until v="0.1.0-rc.13">
+
 2. Under Allowed domains, select **Add domain**.
 3. In **Domain**, type the domain or paste an address.
 4. Select **Add**.
+
+</Until>
+
+<Since v="0.1.0-rc.13">
+
+2. Under Ad and tracker blocking, open **Advanced**.
+3. Under Allowed domains, select **Add domain**.
+4. In **Domain**, type the domain or paste an address.
+5. Select **Add**.
+
+</Since>
 
 Sval never blocks requests to that domain or any address under it.
 

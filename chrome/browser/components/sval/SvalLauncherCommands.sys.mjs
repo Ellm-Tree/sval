@@ -270,19 +270,22 @@ function firefoxAction(id, key, keyId = null, { ordinary = false } = {}) {
 }
 
 /**
- * The Settings panes, by their address and their name in the nav
- * (`settings-pane.js`' `NAV_ORDER`). Agents is reached through Agent control
+ * The Settings categories, by their address, in the nav's order
+ * (`settings-panes-config.mjs`). Agents is reached through Agent access
  * settings, one of the agent commands.
  */
 const SETTINGS_PANES = [
   { id: "general", pane: "general" },
-  { id: "workspaces", pane: "workspaces" },
-  { id: "links", pane: "links" },
-  { id: "sync", pane: "devices" },
   { id: "appearance", pane: "appearance" },
+  { id: "tabs", pane: "tabs" },
+  { id: "links", pane: "links" },
   { id: "search", pane: "search" },
+  { id: "downloads", pane: "downloads" },
   { id: "privacy", pane: "privacy" },
+  { id: "history", pane: "browsingData" },
+  { id: "passwords", pane: "passwords" },
   { id: "sites", pane: "sites" },
+  { id: "sync", pane: "devices" },
   { id: "keyboard", pane: "keyboard" },
 ];
 

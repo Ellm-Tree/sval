@@ -39,7 +39,7 @@
     QUICK_PEEK_CLICK_PREF:
       "moz-src:///browser/components/sval/SvalQuickPeek.sys.mjs",
     QUICK_PEEK_PREF: "moz-src:///browser/components/sval/SvalQuickPeek.sys.mjs",
-    clickText: "moz-src:///browser/components/sval/SvalKeys.sys.mjs",
+    clickCaps: "moz-src:///browser/components/sval/SvalKeys.sys.mjs",
     quickPeekClick: "moz-src:///browser/components/sval/SvalQuickPeek.sys.mjs",
     SvalColor: "moz-src:///browser/components/sval/SvalColor.sys.mjs",
     SvalLinkRules: "moz-src:///browser/components/sval/SvalLinkRules.sys.mjs",
@@ -120,7 +120,7 @@
         // The click is the Keyboard shortcuts category's to choose.
         setup: emitChange => observe(lazy.QUICK_PEEK_CLICK_PREF, emitChange),
         getControlConfig: (config, _deps, setting) => {
-          const click = lazy.clickText(lazy.quickPeekClick());
+          const click = lazy.clickCaps(lazy.quickPeekClick());
           return describedAs(
             config,
             setting.value
@@ -135,9 +135,11 @@
       SettingGroupManager.registerGroups({
         svalLinksApps: {
           headingLevel: 2,
+          icon: "open-external",
           controlAttrs: {
             label: "Links from other apps",
-            searchkeywords: "peek external links warn reload isolated",
+            searchkeywords:
+              "peek external links warn reload isolated archive idle",
           },
           items: [
             {
@@ -151,15 +153,19 @@
                   id: "svalPeekWarnReload",
                   controlAttrs: {
                     id: "sval-peek-warn-reload",
-                    label: "Warn before opening Peeks in Isolated Workspaces",
+                    label: "Warn before a Peek's page reloads",
+                    description:
+                      "A Peek's page has to reload to open in a Workspace with different sign-ins, such as an Isolated Workspace. The page loses what you typed, and you may need to sign in again.",
                   },
                 },
               ],
             },
+            window.SvalArchiveSettings.peekItem,
           ],
         },
         svalLinksInPages: {
           headingLevel: 2,
+          icon: "link",
           controlAttrs: {
             label: "Links in pages",
             searchkeywords: "quick peek pins new tab background focus",
@@ -179,18 +185,18 @@
               id: "switchToNewTabs",
               controlAttrs: {
                 id: "sval-switch-to-new-tabs",
-                label:
-                  "When you open a link or media in a new tab, switch to the new tab",
+                label: "When a link opens in a new tab, switch to the new tab",
               },
             },
           ],
         },
         svalLinkRules: {
           headingLevel: 2,
+          icon: "links",
           controlAttrs: {
             label: "Link Docking",
             description:
-              "When a link from another app matches a rule, the link skips the Peek and opens as a new tab in the Workspace the first matching rule names.",
+              "A rule sends a site's links from other apps to the Workspace you choose. A matching link opens in a Peek with the Workspace's sign-ins, and the Peek's button moves the page into the Workspace. With Peeks off, the link opens as a new tab in the Workspace. Sval uses the first rule that matches.",
             searchkeywords: "rules routing dock workspace",
           },
           items: [
@@ -834,7 +840,7 @@
         name: isAdd ? "Add a rule" : `Edit rule ${at + 1}`,
         placeholder: "notion.so",
         text: draft.text,
-        inputs: [kind, workspace],
+        inputs: [kind, { label: "Open in", input: workspace }],
         read: text => {
           const { saving, error, words } = judge(text);
           return { can: !!saving, error, words };

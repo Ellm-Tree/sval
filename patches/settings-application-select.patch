@@ -2,14 +2,25 @@ Sval: Files and applications choose with Sval's select
 
 Each file type's action was Firefox's select, whose list is Firefox's.
 It is Sval's select, as every other choice in Settings, whose list is
-Sval's, with each action's icon. Its choices are options carrying the
-icon in `icon`.
+Sval's. A type and its actions show their names alone: their icons were
+the system's 16px file and app icons beside two of Firefox's own
+pictures, which no other list in Settings has.
 
 diff --git a/browser/components/preferences/config/downloads.mjs b/browser/components/preferences/config/downloads.mjs
 index 3e0c761244..51a1c5ffd8 100644
 --- a/browser/components/preferences/config/downloads.mjs
 +++ b/browser/components/preferences/config/downloads.mjs
-@@ -958,8 +958,9 @@ export class ApplicationListItem {
+@@ -948,18 +948,14 @@ export class ApplicationListItem {
+       document.createElement("moz-box-item")
+     );
+ 
+-    const iconSrc = this.handlerInfoWrapper._getIcon(16, 1);
+-    if (iconSrc) {
+-      this.node.setAttribute("iconsrc", iconSrc);
+-    }
+-
+     this.setOrRemoveAttributes([[null, "type", this.handlerInfoWrapper.type]]);
+ 
      let typeDescription = this.handlerInfoWrapper.typeDescription;
      await setLocalizedLabel(this.node, typeDescription);
  
@@ -20,7 +31,7 @@ index 3e0c761244..51a1c5ffd8 100644
      );
      this.actionsMenu.slot = "actions";
      this.actionsMenu.classList.add("actionsMenu");
-@@ -995,13 +996,13 @@ export class ApplicationListItem {
+@@ -995,13 +991,10 @@ export class ApplicationListItem {
      l10nIdArgs = {},
    }) {
      const option = /** @type {ApplicationFileHandlerItemActionsMenuOption} */ (
@@ -30,13 +41,12 @@ index 3e0c761244..51a1c5ffd8 100644
      value = value ? value : this.actionsMenuOptionCount++ + "";
      option.setAttribute("value", value);
      document.l10n.setAttributes(option, l10nId, l10nIdArgs);
-     if (iconSrc) {
+-    if (iconSrc) {
 -      option.setAttribute("iconsrc", iconSrc);
-+      option.setAttribute("icon", iconSrc);
-     }
+-    }
      const action =
        handlerActionNumber || handlerActionNumber === 0
-@@ -1598,7 +1599,7 @@ const ApplicationsHandler = (function () {
+@@ -1598,7 +1591,7 @@ const ApplicationsHandler = (function () {
        try {
          var handlerInfo = handlerItem.handlerInfoWrapper;
          const selectedOption = handlerItem.actionsMenu.querySelector(
@@ -45,7 +55,7 @@ index 3e0c761244..51a1c5ffd8 100644
          );
          let action = parseInt(selectedOption.getAttribute("action"));
  
-@@ -1672,7 +1673,7 @@ const ApplicationsHandler = (function () {
+@@ -1672,7 +1665,7 @@ const ApplicationsHandler = (function () {
  
              let actionsMenu = handlerItem.actionsMenu;
              for (const [idx, menuItem] of [

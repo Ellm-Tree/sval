@@ -620,7 +620,7 @@
 
     /**
      * The line under the heading while the node is signed in: which tailnet
-     * it is on, and as whom, in Agent control's look.
+     * it is on, and as whom, in Agent access's look.
      *
      * @param {object} seen From `_readTailnet`.
      */
@@ -659,7 +659,7 @@
           { id: "sval-tailnet-state", dataset: { state: status.state } },
           words
         );
-      // Connecting shows the spinner Agent control's loading line has.
+      // Connecting shows the spinner Agent access's loading line has.
       const connecting = () => {
         const line = say("Connecting to your tailnet…");
         line.classList.add("sval-agents-loading");

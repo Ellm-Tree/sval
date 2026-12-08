@@ -3,6 +3,9 @@ title: Delete an agent's Workspace
 description: Remove an agent's Workspace and its tabs, or choose when Sval deletes unused ones for you.
 ---
 
+import Since from "../../../../../components/docs/Since.astro";
+import Until from "../../../../../components/docs/Until.astro";
+
 Each session of an AI app gets its own Workspace, so agent Workspaces add
 up. You can delete an agent's Workspace yourself. Sval also deletes the
 Workspaces no session has used for a while.
@@ -21,7 +24,19 @@ tabs anymore.
 ## Choose when unused Workspaces go
 
 1. Open Settings › Agents.
+
+<Until v="0.1.0-rc.13">
+
 2. Under Agent control, choose a time in **Delete unused agent Workspaces**.
+
+</Until>
+
+<Since v="0.1.0-rc.13">
+
+2. Under Limits for every agent, choose a time in **Delete unused agent
+   Workspaces**.
+
+</Since>
 
 The choices are **After 7 days**, **After 30 days**, **After 90 days**,
 and **Never**. The setting starts at After 30 days.

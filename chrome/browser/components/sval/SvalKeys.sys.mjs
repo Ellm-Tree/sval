@@ -205,6 +205,64 @@ export function clickText(modifiers) {
   return AppConstants.platform === "macosx" ? `${held}-click` : `${held}click`;
 }
 
+/**
+ * What brackets a key's name in a line of Settings' words: an invisible
+ * separator, which a row draws its key caps from and a screen reader does
+ * not say.
+ */
+export const KEY_CAP_MARK = "\u2063";
+
+/**
+ * What stands between two key caps of one shortcut: nothing on macOS, whose
+ * modifiers are glyphs, and the "+" the other platforms join their words
+ * with.
+ */
+export const CAPS_JOINER = AppConstants.platform === "macosx" ? "" : "+";
+
+/**
+ * A shortcut `ShortcutUtils` spelled, one entry per key: each of macOS's
+ * modifier glyphs then the key, or the words another platform joins with
+ * "+".
+ *
+ * @param {string} text As {@link shortcutText} answers.
+ * @returns {string[]}
+ */
+export function capsOf(text) {
+  if (AppConstants.platform === "macosx") {
+    const held = text.match(/^[⌃⌥⇧⌘]*/u)[0];
+    const rest = text.slice(held.length);
+    return [...held, ...(rest ? [rest] : [])];
+  }
+  return text.split(/\+(?=.)/).filter(Boolean);
+}
+
+/**
+ * Keys as words a Settings row draws as key caps, one cap per key.
+ *
+ * @param {string[]} caps As {@link shortcutCaps} or {@link capsOf} answers.
+ * @returns {string}
+ */
+export function markedCaps(caps) {
+  return caps
+    .map(cap => `${KEY_CAP_MARK}${cap}${KEY_CAP_MARK}`)
+    .join(CAPS_JOINER);
+}
+
+/**
+ * {@link clickText} with its modifiers as key caps.
+ *
+ * @param {string} modifiers As a `<key>`'s `modifiers`.
+ * @returns {string}
+ */
+export function clickCaps(modifiers) {
+  const text = clickText(modifiers);
+  const at = text.length - "click".length;
+  const mac = AppConstants.platform === "macosx";
+  // The modifiers end in the "-" or "+" that joins them to the click.
+  const held = text.slice(0, at - 1);
+  return `${markedCaps(capsOf(held))}${mac ? "-" : "+"}click`;
+}
+
 /** The key glyphs the design draws on macOS, which spells the rest. */
 const MAC_KEYS = Object.freeze({
   VK_RETURN: "↵",

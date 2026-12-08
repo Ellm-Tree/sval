@@ -77,6 +77,12 @@ const HOME_PAGE_RULES = Object.freeze({
     accepts: isSyncableHomePage,
     staysOnDevice: value => !isSyncableHomePage(value),
   }),
+  // The address new tabs open: a web page's, or none.
+  "browser.sval.newTab.url": Object.freeze({
+    accepts: value => value === "" || lazy.SvalHomePage.isWebAddress(value),
+    staysOnDevice: value =>
+      value !== "" && !lazy.SvalHomePage.isWebAddress(value),
+  }),
 });
 
 /**
@@ -186,6 +192,7 @@ export const SvalSettingsRegistry = Object.freeze({
       "browser.sval.card",
       "browser.sval.extensions.updateWaitDays",
       "browser.sval.home.favorites",
+      "browser.sval.newTab.url",
       "browser.sval.launcher.limit.commands",
       "browser.sval.launcher.limit.favorites",
       "browser.sval.launcher.limit.history",

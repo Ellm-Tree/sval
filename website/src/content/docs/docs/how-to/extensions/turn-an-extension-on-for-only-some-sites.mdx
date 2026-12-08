@@ -3,6 +3,9 @@ title: Turn an extension on for only some sites
 description: Keep an extension off on every site, then turn it on for the sites you choose.
 ---
 
+import Since from "../../../../../components/docs/Since.astro";
+import Until from "../../../../../components/docs/Until.astro";
+
 You can keep an extension off on every site and turn the extension on only
 where you want it, so it can't read or change anything on the rest.
 
@@ -12,7 +15,19 @@ stay away from every other site you visit.
 ## Steps
 
 1. Open Settings › Extensions.
+
+<Until v="0.1.0-rc.13">
+
 2. Under Installed, select the extension's name.
+
+</Until>
+
+<Since v="0.1.0-rc.13">
+
+2. Under Installed extensions, select the extension's name.
+
+</Since>
+
 3. In the menu at the top of the Sites card, choose **Only these sites**.
 4. Type the site's address in the field under the list.
 5. Select **Add**.

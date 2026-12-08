@@ -19,8 +19,13 @@ for (const url of [
   ChromeUtils.importESModule(url, { global: "current" });
 }
 
+const { iconURL } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/sval/SvalIcons.sys.mjs"
+);
+
 /**
- * One section of a Settings category: a card with its heading, at most one
+ * One section of a Settings category: a card with its heading, which wears
+ * the icon its config names (`icon`, a name in `SvalIcons`), at most one
  * line under it, and a row per setting, drawn from the section's config
  * (`SettingGroupConfig`, as `SettingGroupManager` holds it). Every section
  * drawn from a config is one of these, Firefox's and Sval's alike, so a
@@ -138,8 +143,15 @@ export class SvalSettingsSection extends MozLitElement {
       aria-labelledby=${ifDefined(words.label ? heading : undefined)}
     >
       ${words.label
-        ? html`<h2 class="sval-settings-section-title" id=${heading}>
-            ${words.label}
+        ? html`<h2
+            class=${this.config.icon
+              ? "sval-settings-section-title sval-heading-icon"
+              : "sval-settings-section-title"}
+            id=${heading}
+          >
+            ${this.config.icon
+              ? html`<img src=${iconURL(this.config.icon)} alt="" />`
+              : nothing}${words.label}
           </h2>`
         : nothing}
       ${words.description

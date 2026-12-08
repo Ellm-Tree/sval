@@ -40,15 +40,20 @@
       "moz-src:///browser/components/sval/SvalQuickPeek.sys.mjs",
     QUICK_PEEK_CLICKS:
       "moz-src:///browser/components/sval/SvalQuickPeek.sys.mjs",
-    PANEL_GROUP: "moz-src:///browser/components/sval/SvalShortcuts.sys.mjs",
     QUICK_PEEK_PREF: "moz-src:///browser/components/sval/SvalQuickPeek.sys.mjs",
     quickPeekClickText:
       "moz-src:///browser/components/sval/SvalShortcuts.sys.mjs",
-    shortcutText: "moz-src:///browser/components/sval/SvalKeys.sys.mjs",
+    CAPS_JOINER: "moz-src:///browser/components/sval/SvalKeys.sys.mjs",
+    capsOf: "moz-src:///browser/components/sval/SvalKeys.sys.mjs",
+    markedCaps: "moz-src:///browser/components/sval/SvalKeys.sys.mjs",
+    shortcutCaps: "moz-src:///browser/components/sval/SvalKeys.sys.mjs",
     SWIPE_WORKSPACES_PREF:
       "moz-src:///browser/components/sval/SvalKeys.sys.mjs",
     SvalLog: "moz-src:///browser/components/sval/SvalLog.sys.mjs",
   });
+
+  /** What a row shows in a key's place while it has none. */
+  const NOT_KEYS = new Set(["", "None", "Off"]);
 
   const SvalKeyboardSettings = {
     _actor: null,
@@ -78,23 +83,38 @@
     },
 
     /**
-     * Declares the switches the Workspace panel's group holds
-     * (`svalKeyboardPanel`), which the list puts in that group as it draws.
+     * Declares Tabs' Switching tabs and Workspaces section: the tab
+     * preview, Ctrl+Tab's order and the swipe between Workspaces.
      */
     register() {
       // Ctrl+Tab's order (`SvalCtrlTab`): by use, or by place in the panel.
       // Ctrl+Tab is no `<key>`, so the list does not draw it, and the switch
       // spells it as this platform does.
-      const ctrlTab = lazy.shortcutText({
-        modifiers: "control",
-        keycode: "VK_TAB",
-      });
+      const ctrlTab = lazy.markedCaps(
+        lazy.shortcutCaps({ modifiers: "control", keycode: "VK_TAB" })
+      );
       prefSetting("svalCtrlTabRecent", "browser.ctrlTab.sortByRecentlyUsed");
       // A sideways scroll over the panel (`SvalPanelSwitcher`).
       prefSetting("svalSwipeWorkspaces", lazy.SWIPE_WORKSPACES_PREF);
       window.SettingGroupManager.registerGroups({
-        svalKeyboardPanel: {
+        svalTabSwitching: {
+          headingLevel: 2,
+          icon: "switch-tab",
+          controlAttrs: {
+            label: "Switching tabs and Workspaces",
+            searchkeywords:
+              "tab preview hover ctrl tab recent swipe workspaces",
+          },
           items: [
+            {
+              id: "tabHoverPreview",
+              controlAttrs: {
+                id: "sval-hover-preview",
+                label: "Show a preview when you point at a tab",
+                description:
+                  "The preview also shows when you move to a tab with the keyboard.",
+              },
+            },
             {
               id: "svalCtrlTabRecent",
               controlAttrs: {
@@ -243,22 +263,13 @@
 
     async draw() {
       const arranged = lazy.arrange(await this._firefoxKeys(), this._chromeDoc);
-      const panelGroup = arranged.findIndex(
-        group => group.title === lazy.PANEL_GROUP
-      );
       const groups = await this._translated(arranged);
-      const switches = document.getElementById("sval-keys-panel-switches");
       const sections = groups.map((group, g) => {
         const headingId = `sval-keys-group-${g}`;
-        // The switches move with each drawing, so a redrawn list keeps them.
-        if (g === panelGroup) {
-          switches.hidden = false;
-        }
         return ui._el(
           "section",
           { className: "sval-card sval-keys-group", ariaLabelledby: headingId },
           ui._el("h2", { id: headingId }, group.title),
-          g === panelGroup ? switches : null,
           this.table(
             headingId,
             group.entries.map((entry, i) =>
@@ -627,10 +638,24 @@
      * @param {string} text
      */
     _showShortcut(cell, text) {
+      // A click's own word, and the word for no key, are no key's name.
+      const click = text.match(/[-+]click$/)?.[0] ?? "";
+      const keys = click ? text.slice(0, -click.length) : text;
+      // Two shortcuts spelled in one line are words, as no key is.
+      if (NOT_KEYS.has(text) || / or /.test(keys)) {
+        cell.replaceChildren(text);
+        return;
+      }
       cell.replaceChildren(
-        ...text
-          .split(/(?<=\+)/)
-          .flatMap((part, i) => (i ? [ui._el("wbr"), part] : [part]))
+        ...lazy
+          .capsOf(keys)
+          .flatMap((cap, i) => [
+            i ? lazy.CAPS_JOINER : null,
+            i ? ui._el("wbr") : null,
+            ui._el("kbd", { className: "sval-keycap" }, cap),
+          ])
+          .filter(Boolean),
+        click
       );
     },
 

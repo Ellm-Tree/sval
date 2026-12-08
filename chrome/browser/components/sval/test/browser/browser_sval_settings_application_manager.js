@@ -4,7 +4,7 @@
 "use strict";
 
 /**
- * General's Files and applications: a file type's Manage apps opens
+ * Downloads' Files and apps: a file type's Manage apps opens
  * Firefox's application manager over Settings, which lists the apps the
  * type can open in and removes the one the user picks.
  */
@@ -62,7 +62,7 @@ add_setup(function () {
 
 add_task(async function manage_apps_lists_the_app_and_removes_it() {
   const ui = await openSvalSettings();
-  await ui.view.show("general");
+  await ui.view.show("downloads");
   const doc = ui.page.document;
   let menu;
   await within(

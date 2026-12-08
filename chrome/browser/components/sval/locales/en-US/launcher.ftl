@@ -44,7 +44,7 @@ launcher-result-tab-name =
 
 # The heading above the commands the address bar lists.
 launcher-section-commands =
-    .label = Commands
+    .label = Sval Commands
 
 # A workspace's row: Enter goes to it.
 # Variables:
@@ -174,25 +174,31 @@ launcher-command-javascript-synonyms = js, scripts, javascript
 launcher-command-give-back = Give Workspace back
 launcher-command-give-back-synonyms = agent, return control
 launcher-command-give-back-description = Hand the Workspace back to the agent you took control from
-launcher-command-agent-settings = Agent control settings
+launcher-command-agent-settings = Agent access settings
 launcher-command-agent-settings-synonyms = agents, mcp, pairing
 launcher-command-agent-settings-description = Turn agent access on, connect AI apps, and choose what each paired agent can do
 launcher-command-settings-general = General settings
-launcher-command-settings-general-description = Set { -brand-short-name } as your default browser, and change languages, downloads, and performance
-launcher-command-settings-workspaces = Workspaces & Tabs settings
-launcher-command-settings-workspaces-description = Change the home page, pins, and when idle tabs are archived
+launcher-command-settings-general-description = Set { -brand-short-name } as your default browser, and change the home page, languages, and performance
+launcher-command-settings-appearance = Appearance settings
+launcher-command-settings-appearance-description = Change the theme, the window layout, the address bar, zoom, fonts, and contrast
+launcher-command-settings-tabs = Tabs settings
+launcher-command-settings-tabs-description = Change when idle tabs are archived and how you switch between tabs
 launcher-command-settings-links = Links settings
 launcher-command-settings-links-description = Choose where links from other apps and in pages open
-launcher-command-settings-sync = Sync and devices settings
-launcher-command-settings-sync-description = Sync your Workspaces and see your devices
-launcher-command-settings-appearance = Appearance settings
-launcher-command-settings-appearance-description = Change the Workspace panel, the address bar, zoom, fonts, and contrast
 launcher-command-settings-search = Search and Launcher settings
 launcher-command-settings-search-description = Choose your search engine and what the Launcher suggests
+launcher-command-settings-downloads = Downloads settings
+launcher-command-settings-downloads-description = Choose where files are saved and what opens each kind of file
 launcher-command-settings-privacy = Privacy and protection settings
-launcher-command-settings-privacy-description = Change blocking, cookies, passwords, and history
+launcher-command-settings-privacy-description = Change ad and tracker blocking, fingerprinting protection, and secure connections
+launcher-command-settings-history = History and data settings
+launcher-command-settings-history-description = Choose what { -brand-short-name } remembers, and clear cookies and site data
+launcher-command-settings-passwords = Passwords settings
+launcher-command-settings-passwords-description = Choose your password manager and manage security keys
 launcher-command-settings-sites = Sites settings
 launcher-command-settings-sites-description = See and change what each site can use
+launcher-command-settings-sync = Sync and devices settings
+launcher-command-settings-sync-description = Sync your Workspaces and see your devices
 launcher-command-settings-keyboard = Keyboard shortcuts settings
 launcher-command-settings-keyboard-description = See and change { -brand-short-name }’s keyboard shortcuts
 launcher-command-settings-synonyms = preferences, options
@@ -334,28 +340,15 @@ launcher-tour-tip = Tip: Press <kbd>{ $key }</kbd> to search, switch tabs, or ru
 
 ## Settings › Search and Launcher › Launcher sections (launcher spec §5).
 
-launcher-settings-heading = Launcher sections
-launcher-settings-note = Choose which sections the Launcher shows, their order, and how many rows each one shows.
+launcher-settings-heading = Launcher
+launcher-settings-note = Choose what the Launcher lists as you type, and how many rows of each. Drag a row to change the order.
 # Variables:
 #   $section (String) - the section's heading, as "Open tabs".
 launcher-settings-rows =
     .aria-label = Rows of { $section }
-launcher-settings-none = None
-# Variables:
-#   $section (String) - the section's heading.
-launcher-settings-move-up = Move up
-    .aria-label = Move { $section } up
-# Variables:
-#   $section (String) - the section's heading.
-launcher-settings-move-down = Move down
-    .aria-label = Move { $section } down
-# Beside a section the address bar does not list.
-launcher-settings-not-shown = Not shown
-# Variables:
-#   $section (String) - the section's heading.
-launcher-settings-show = Show
-    .aria-label = Show { $section }
-# Variables:
-#   $section (String) - the section's heading.
-launcher-settings-hide = Hide
-    .aria-label = Hide { $section }
+# Under Search suggestions: what turning them on sends.
+launcher-settings-suggestions-note = Sval sends what you type to your default search engine.
+# Under Sval Commands: what a command is.
+launcher-settings-commands-note = Things Sval can do, such as New Workspace or Copy clean address.
+# The switch under Search suggestions.
+launcher-settings-private = Show search suggestions in private windows too

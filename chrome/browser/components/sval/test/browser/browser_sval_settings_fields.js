@@ -19,6 +19,16 @@ Services.scriptloader.loadSubScript(
   this
 );
 
+// The blocking level and the prefs Sval and Firefox derive from it, as this
+// file found them: a task that reads the filter lists chooses Custom, the
+// one level that draws them.
+keepPrefs(
+  "browser.sval.adblock.",
+  "privacy.trackingprotection.",
+  "privacy.query_stripping.",
+  "browser.contentblocking.category"
+);
+
 /**
  * Whether `field` shows an error and is marked invalid to assistive
  * technology.
@@ -75,7 +85,32 @@ add_task(async function the_device_name_is_kept_on_enter() {
   await SpecialPowers.pushPrefEnv({ set: [["browser.sval.device.name", ""]] });
   const ui = await openSettings();
   await ui.view.show("sync");
-  const name = ui.byId("sval-device-name");
+  const name = await TestUtils.waitForCondition(
+    () => ui.byId("sval-device-name"),
+    "the list of devices drawn"
+  );
+  // The name is this device's row, the first of the list of devices, with
+  // the other devices after it or a line that says there are none.
+  const { SvalDeviceNames } = ChromeUtils.importESModule(
+    "moz-src:///browser/components/sval/SvalDeviceNames.sys.mjs"
+  );
+  const list = ui.byId("sval-device-list");
+  const row = name.closest("sval-row");
+  Assert.equal(list.firstElementChild, row, "this device's row comes first");
+  Assert.equal(row.dataset.device, "this", "and says it is this device's");
+  Assert.equal(ui.view.sectionOf(list), "svalYourDevices", "in Your devices");
+  Assert.ok(!ui.view.holds("svalDeviceName"), "the name is no setting's row");
+  const others = SvalDeviceNames.others();
+  Assert.equal(
+    list.children.length,
+    1 + others.length,
+    "a row for each other device follows"
+  );
+  Assert.equal(
+    !!ui.byId("sval-device-empty").textContent.trim(),
+    !others.length,
+    "and with none, a line says so"
+  );
   name.scrollIntoView();
   await typeInto(name, "Desk  Mac");
   Assert.equal(
@@ -107,6 +142,11 @@ add_task(async function a_refused_domain_says_so_on_its_field() {
 });
 
 add_task(async function a_list_address_that_is_not_https_says_so() {
+  // Only Custom draws the lists, and offers to add one.
+  const { SvalBlocking } = ChromeUtils.importESModule(
+    "moz-src:///browser/components/sval/SvalBlocking.sys.mjs"
+  );
+  await SvalBlocking.customize();
   const ui = await openSettings();
   await ui.view.show("privacy");
   const lists = ui.byId("sval-blocking-lists");

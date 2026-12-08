@@ -5,6 +5,7 @@ description: What the address bar and the Launcher show, the keys they answer, a
 
 import Screenshot from "../../../../components/Screenshot.astro";
 import Since from "../../../../components/docs/Since.astro";
+import Until from "../../../../components/docs/Until.astro";
 
 The Launcher is the address bar, opened over the page. What you type in
 the Launcher can go to a page, search the web, switch to an open tab in
@@ -15,9 +16,22 @@ page lists the same rows and answers the same keys.
 
 ## The address bar
 
+<Until v="0.1.0-rc.13">
+
 The address bar sits where you chose in Settings › Appearance › Workspace
 panel › **Address bar placement**. While you're not typing, the address
 bar shows the page's address the way you chose in Settings › Appearance › Address bar.
+
+</Until>
+
+<Since v="0.1.0-rc.13">
+
+The address bar sits where you chose in Settings › Appearance › Address
+bar and toolbar. While you're not typing, the address bar shows as much of
+the page's address as you chose in Settings › Appearance › Addresses in
+the address bar.
+
+</Since>
 
 On the results page of a search you made, the address bar shows what you
 searched for. The link button at its end shows the page's address, and the
@@ -81,8 +95,21 @@ match equally closely come in this order until you change it:
   Workspace.
 - **Pins and Favorites.** This section lists up to 3 of your pins and
   Favorites.
+
+<Until v="0.1.0-rc.13">
+
 - **Commands.** This section lists up to 3 of Sval's commands whose names
   match.
+
+</Until>
+
+<Since v="0.1.0-rc.13">
+
+- **Sval Commands.** This section lists up to 3 of Sval's commands whose
+  names match.
+
+</Since>
+
 - **History.** This section lists up to 5 pages you've visited.
 - **Search suggestions.** This section lists up to 3 suggestions from your
   search engine.
@@ -168,11 +195,25 @@ apply to the tab you're on are left out. The commands are:
 
 </Since>
 
+<Until v="0.1.0-rc.13">
+
 - **Agents:** Give Workspace back and Agent control settings.
 
 - **Settings:** General, Workspaces & Tabs, Links, Sync and devices,
   Appearance, Search and Launcher, Privacy and protection, Sites, and
   Keyboard shortcuts settings.
+
+</Until>
+
+<Since v="0.1.0-rc.13">
+
+- **Agents:** Give Workspace back and Agent access settings.
+
+- **Settings:** General, Appearance, Tabs, Links, Search and Launcher,
+  Downloads, Privacy and protection, History and data, Passwords, Sites,
+  Sync and devices, and Keyboard shortcuts settings.
+
+</Since>
 
 - **More:** these commands open a page or a window, or act on the page
   you're on or on Sval.
@@ -200,6 +241,8 @@ tabs. The command shows at the start of the field.
 - Backspace in the empty field, Escape, or the **Back** button takes you
   back to the first list.
 
+<Until v="0.1.0-rc.13">
+
 ## Settings › Search and Launcher › Launcher sections
 
 Launcher sections lists the sections in the order the Launcher shows
@@ -212,11 +255,52 @@ them. The sections the Launcher doesn't show come last.
   the end of the list, marked **Not shown**. Its **Show** button puts it
   back.
 
+</Until>
+
+<Since v="0.1.0-rc.13">
+
+## Settings › Search and Launcher › Launcher
+
+The Launcher card lists the sections in the Launcher's order, and the
+sections you turned off come last.
+
+- **The switch.** Each section has a switch. While the switch is off, the
+  Launcher doesn't list the section.
+- **The rows menu.** The menu next to a section's switch sets how many
+  rows the section lists, from 1 to 10.
+- **The grip.** Dragging the grip at the start of a row moves the section
+  up or down in the order. The Up and Down arrow keys move the section too
+  while the grip has focus.
+- **Show search suggestions in private windows too.** This switch sits
+  under Search suggestions while Search suggestions is on. With search
+  suggestions on, Sval sends what you type to your default search engine.
+
+</Since>
+
 These limits apply while you type. When you've typed nothing, or typed %,
 or you're in a command's list of choices, the Launcher lists every row
 that fits. These settings sync to your other devices.
 
+<Since v="0.1.0-rc.13">
+
+## Settings › Search and Launcher › Before you type
+
+Before you type, the Launcher lists your recent tabs, and **Frequent
+sites** and **Recent searches** each turn one more section on or off.
+
+</Since>
+
+<Until v="0.1.0-rc.13">
+
 ## Settings › Appearance › Address bar
+
+</Until>
+
+<Since v="0.1.0-rc.13">
+
+## Settings › Appearance › Addresses in the address bar
+
+</Since>
 
 - **Site name.** You see the site alone. This is the default.
 - **Site and path.** You also see the path, without anything after a ?.
@@ -226,9 +310,38 @@ that fits. These settings sync to your other devices.
 
 An example under the choices shows how each one looks.
 
+<Until v="0.1.0-rc.13">
+
 - **Show search terms in the address bar on results pages.** While this
   is on, a search engine's results page shows your search words in the
   address bar in place of its address. The switch is on by default.
+
+</Until>
+
+<Since v="0.1.0-rc.13">
+
+- **On a search results page, show your search words in place of the
+  address.** While this is on, a search engine's results page shows your
+  search words in the address bar in place of the page's address. The
+  switch is on by default.
+
+## Settings › Appearance › Address bar buttons
+
+Each switch puts a button in the address bar on every site. You can also
+pin a button from the Site settings menu.
+
+- **JavaScript.** The button turns JavaScript on or off for the site
+  you're on, then reloads the tab.
+- **Remove from this site.** The button removes part of a site every time
+  you visit, as a rule in My filters.
+- **Snip.** The button removes part of the open page until you reload.
+- **Markup.** The button adds to-dos, comments, and highlights to the page
+  for you to share.
+- **Colorshift.** The button changes how the site you're on looks for you.
+- **Copy Clean Address.** The button copies the page's address without the
+  tracking codes that sites add to links.
+
+</Since>
 
 ## Reader View
 

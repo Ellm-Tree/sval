@@ -152,14 +152,14 @@ add_task(async function each_choice_writes_its_mode_and_shows_the_resolver() {
   await fieldDrawn(select);
   Assert.equal(select.value, QUAD9, "Quad9 is pre-selected");
   Assert.deepEqual(
-    [...fieldInner(select).options].map(o => o.value),
+    select.choices.map(([value]) => value),
     [QUAD9, CLOUDFLARE, "custom"],
     "Quad9, Cloudflare or a custom URL"
   );
   await translated(...select.querySelectorAll("option"), select);
   await fieldDrawn(select);
   Assert.ok(
-    [...fieldInner(select).options].every(o => o.label),
+    select.choices.every(([, label]) => label),
     "each named"
   );
   const acc = await accessibleOf(fieldInner(select));
@@ -273,7 +273,7 @@ add_task(async function privacy_and_protection_has_no_doh_group() {
   const ui = await openCard();
   await ui.view.show("privacy");
   await TestUtils.waitForCondition(() => {
-    const https = ui.view.section("httpsOnly");
+    const https = ui.view.section("svalHttpsOnly");
     return https && ui.view.paneOf(https) === "privacy";
   }, "Privacy and protection drew its groups");
   Assert.ok(

@@ -97,38 +97,56 @@ add_task(async function the_pinned_card_follows_the_pins() {
   const ui = await openPane(
     "appearance",
     ({ byId }) => byId("sval-address-pin-snip")?.checkVisibility(),
-    "Appearance's Pinned to the address bar card"
+    "Appearance's Address bar buttons card"
   );
-  const javascript = ui.byId("sval-address-pin-javascript");
-  const snip = ui.byId("sval-address-pin-snip");
-  const picker = ui.byId("sval-address-pin-remove");
-  const pressed = pin => pin.checked;
+  // Every button a person can pin, in the order the address bar holds them.
+  const KEYS = [
+    "javascript",
+    "remove",
+    "snip",
+    "markup",
+    "colorshift",
+    "clean-address",
+  ];
+  const pin = key => ui.byId(`sval-address-pin-${key}`);
+  const javascript = pin("javascript");
+  const snip = pin("snip");
+  const picker = pin("remove");
+  const pressed = el => el.checked;
+  const stored = () => JSON.parse(Services.prefs.getStringPref(PINS_PREF));
   Assert.ok(
     (await ui.view.sectionHeading("svalAddressPins")).label,
     "the card is titled"
   );
   Assert.deepEqual(
     ui.view.settingIds("svalAddressPins"),
-    [
-      "svalAddressPin-javascript",
-      "svalAddressPin-remove",
-      "svalAddressPin-snip",
-    ],
-    "JavaScript, Remove from this site, then Snip"
+    KEYS.map(key => `svalAddressPin-${key}`),
+    "a row for each button that can be pinned, in the address bar's order"
   );
-  for (const pin of [javascript, picker, snip]) {
-    Assert.equal(pin.localName, "sval-switch", `${pin.id} is a switch`);
+  for (const key of KEYS) {
+    Assert.equal(pin(key).localName, "sval-switch", `${key} is a switch`);
+    Assert.ok(pin(key).checkVisibility(), "which shows");
+    Assert.equal(
+      pressed(pin(key)),
+      SvalSiteControls.pins().includes(key),
+      `and says whether ${key} is pinned`
+    );
   }
   ok(pressed(javascript), "JavaScript is pinned by default");
   ok(pressed(snip), "so is Snip");
+  ok(pressed(pin("markup")), "and Markup");
   ok(!pressed(picker), "Remove from this site is not");
 
-  // Markup is pinned by default too, and the card offers no switch for it.
   picker.click();
   Assert.deepEqual(
     SvalSiteControls.pins(),
     ["javascript", "remove", "snip", "markup"],
     "pinning Remove from this site adds it"
+  );
+  Assert.deepEqual(
+    stored(),
+    ["javascript", "remove", "snip", "markup"],
+    "in the pref the site menu's pins write"
   );
   await until(() => pressed(picker), "the pin drawing pinned");
   javascript.click();
@@ -137,6 +155,23 @@ add_task(async function the_pinned_card_follows_the_pins() {
     SvalSiteControls.pins(),
     ["remove", "markup"],
     "and unpinning"
+  );
+
+  // Each of the other switches writes the same pref.
+  for (const key of ["markup", "colorshift", "clean-address"]) {
+    const was = stored().includes(key);
+    pin(key).scrollIntoView({ block: "center" });
+    await clickOn(pin(key), `${key}'s switch`);
+    await until(
+      () => stored().includes(key) === !was,
+      `${key}'s switch writes the pins`
+    );
+    await until(() => pressed(pin(key)) === !was, "and draws its new state");
+  }
+  Assert.deepEqual(
+    stored(),
+    ["remove", "colorshift", "clean-address"],
+    "the pins as the switches left them, in the address bar's order"
   );
 
   SvalSiteControls.setPinned("snip", true);

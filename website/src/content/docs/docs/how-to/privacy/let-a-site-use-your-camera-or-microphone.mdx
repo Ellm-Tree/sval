@@ -3,6 +3,9 @@ title: Let a site use your camera or microphone
 description: Answer a site's request for your camera, microphone, or screen, mute the camera or microphone during a call, and stop sharing your screen.
 ---
 
+import Since from "../../../../../components/docs/Since.astro";
+import Until from "../../../../../components/docs/Until.astro";
+
 When a site wants your camera or microphone, Sval asks you first. While the
 site uses your camera or microphone, a button shows in the address bar. You
 can mute the camera or microphone from that button.
@@ -50,8 +53,21 @@ microphone, or screen, and selecting a tab in the list takes you to the tab.
   Permissions, choose a new answer next to Use the camera or Use the
   microphone. To clear the permission, select the ×. The tab reloads when
   you close the menu.
+
+<Until v="0.1.0-rc.13">
+
 - To block every site from asking, open Settings › Sites. Under Defaults,
   set Camera or Microphone to **Block**.
+
+</Until>
+
+<Since v="0.1.0-rc.13">
+
+- To block every site from asking, open Settings › Sites. Under Defaults
+  for every site, set **Use the camera** or **Use the microphone** to
+  **Block**.
+
+</Since>
 
 ## Related pages
 

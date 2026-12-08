@@ -203,14 +203,14 @@
       ui._setText(
         this._els.offerFolder,
         root
-          ? `Sval shows a code for the new device. Both devices must sync ` +
-              `with ${named}.`
+          ? `Sval shows a code to type on the new device. Both devices ` +
+              `must sync with ${named}.`
           : ""
       );
       ui._setText(
         this._els.offerWhere,
-        "On the new device, go to Settings › Sync and devices › Enter code…, " +
-          "then type the code."
+        "On the new device, go to Settings › Sync and devices, choose " +
+          "Enter code…, and type this code."
       );
       this._els.offerFolder.title = root ?? "";
     },

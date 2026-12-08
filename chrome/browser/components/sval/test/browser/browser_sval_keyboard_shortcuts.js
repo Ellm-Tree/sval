@@ -230,6 +230,19 @@ add_task(function the_panel_keys_listed_are_the_panel_keys() {
   Assert.greater(checked, 10, "the panel's keys were checked");
 });
 
+/**
+ * The keys a shortcut's cell shows, as `ShortcutUtils` spells them. The
+ * cell draws a cap for each key, which macOS sets side by side and the
+ * other platforms join with "+". What follows the caps, such as a click's
+ * own word, is text.
+ *
+ * @param {Element} cell A `.sval-keys-shortcut`.
+ * @returns {string}
+ */
+function shortcutOf(cell) {
+  return cell.textContent;
+}
+
 /** Waits for the pane's list and returns its rows as `{ title, shortcut, id }`. */
 async function openKeyboardPane() {
   const ui = await openPane(
@@ -243,7 +256,7 @@ async function openKeyboardPane() {
         row,
         id: row.dataset.id,
         title: row.querySelector("th").textContent,
-        shortcut: row.querySelector(".sval-keys-shortcut").textContent,
+        shortcut: shortcutOf(row.querySelector(".sval-keys-shortcut")),
         group: row.closest("section").querySelector("h2").textContent,
         section: row.closest("section"),
       })
@@ -314,29 +327,59 @@ add_task(async function the_pane_lists_sval_and_firefox_keys_in_sval_words() {
 });
 
 /**
- * Asserts that `toggle` is shown in the Workspace panel's group of keys.
+ * Opens Settings on Tabs once Switching tabs and Workspaces shows.
  *
- * @param {HTMLInputElement} toggle
+ * @returns {Promise<object>} `openSettings`' answer.
  */
-function assertInPanelGroup(toggle) {
-  Assert.ok(toggle.checkVisibility(), "the switch is shown");
-  Assert.ok(
-    toggle
-      .closest(".sval-keys-group")
-      ?.querySelector(`.sval-keys-row[data-id="${PANEL_TOGGLE_KEY}"]`),
-    "in the Workspace panel's group"
+function openSwitching() {
+  return openPane(
+    "tabs",
+    ({ view }) => view.section("svalTabSwitching")?.checkVisibility(),
+    "Tabs shows Switching tabs and Workspaces"
   );
 }
 
-add_task(async function the_pane_switches_ctrl_tab_order() {
-  const PREF = "browser.ctrlTab.sortByRecentlyUsed";
-  const { ui } = await openKeyboardPane();
-  const toggle = ui.byId("sval-ctrl-tab-recent");
-  assertInPanelGroup(toggle);
-  const key = AppConstants.platform === "macosx" ? "⌃Tab" : "Ctrl+Tab";
+/**
+ * Asserts that `toggle` is shown in Tabs' Switching tabs and Workspaces,
+ * and nowhere among the keys.
+ *
+ * @param {object} ui From `openSwitching`.
+ * @param {HTMLInputElement} toggle
+ */
+function assertInSwitching(ui, toggle) {
+  Assert.ok(toggle.checkVisibility(), "the switch is shown");
+  Assert.equal(
+    ui.view.sectionOf(toggle),
+    "svalTabSwitching",
+    "in Switching tabs and Workspaces"
+  );
+  Assert.equal(ui.view.paneOf(toggle), "tabs", "which is in Tabs");
   Assert.ok(
-    ui.view.settingLabel("svalCtrlTabRecent").textContent.startsWith(key),
-    "it names the key as this platform does"
+    !ui.view.paneElement("keyboard").querySelector("sval-switch"),
+    "and Keyboard shortcuts holds no switch"
+  );
+}
+
+add_task(async function tabs_switches_ctrl_tab_order() {
+  const PREF = "browser.ctrlTab.sortByRecentlyUsed";
+  const ui = await openSwitching();
+  const toggle = ui.byId("sval-ctrl-tab-recent");
+  assertInSwitching(ui, toggle);
+  // The label draws a cap for each key, and starts with them.
+  const label = ui.view.settingLabel("svalCtrlTabRecent");
+  const caps = [...label.querySelectorAll("kbd.sval-keycap")].map(
+    cap => cap.textContent
+  );
+  Assert.deepEqual(
+    caps,
+    AppConstants.platform === "macosx" ? ["⌃", "Tab"] : ["Ctrl", "Tab"],
+    "it names the key as this platform does, a cap for each key"
+  );
+  Assert.ok(
+    label.textContent
+      .trim()
+      .startsWith(caps.join(AppConstants.platform === "macosx" ? "" : "+")),
+    "at the start of its words"
   );
   Assert.ok(toggle.checked, "Ctrl+Tab goes by use to begin with");
   toggle.click();
@@ -353,11 +396,11 @@ add_task(async function the_pane_switches_ctrl_tab_order() {
   );
 });
 
-add_task(async function the_pane_switches_workspace_swipes() {
+add_task(async function tabs_switches_workspace_swipes() {
   const PREF = "browser.sval.panel.swipeWorkspaces";
-  const { ui } = await openKeyboardPane();
+  const ui = await openSwitching();
   const toggle = ui.byId("sval-swipe-workspaces");
-  assertInPanelGroup(toggle);
+  assertInSwitching(ui, toggle);
   Assert.ok(toggle.checked, "a swipe over the panel switches to begin with");
   toggle.click();
   registerCleanupFunction(() => Services.prefs.clearUserPref(PREF));
@@ -484,7 +527,7 @@ add_task(async function a_key_changed_in_the_pane_is_the_key() {
   // arrives after the parent has set the window's key.
   await TestUtils.waitForCondition(
     () =>
-      row.querySelector(".sval-keys-shortcut").textContent ===
+      shortcutOf(row.querySelector(".sval-keys-shortcut")) ===
       ShortcutUtils.prettifyShortcut(key),
     "and the pane says so"
   );

@@ -210,7 +210,7 @@ add_task(async function clear_clears_the_time_range_chosen() {
 add_task(async function settings_clear_data_opens_it() {
   const ui = await openSettings();
   atTaskEnd(() => BrowserTestUtils.removeTab(ui.tab));
-  await ui.view.show("privacy");
+  await ui.view.show("browsingData");
   const button = await TestUtils.waitForCondition(
     () => ui.view.section("svalCookies")?.querySelector("#clearSiteDataButton"),
     "Settings' Clear Data"

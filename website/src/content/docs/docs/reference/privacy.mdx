@@ -3,6 +3,9 @@ title: Privacy and protection
 description: What each setting in Settings › Privacy and protection does, from ad and tracker blocking to Secure DNS.
 ---
 
+import Since from "../../../../components/docs/Since.astro";
+import Until from "../../../../components/docs/Until.astro";
+
 Settings › Privacy and protection holds the settings that apply to every
 site. You make choices for a single site with the controls in the address
 bar. Settings › Sites lists those choices.
@@ -12,7 +15,21 @@ bar. Settings › Sites lists those choices.
 - [Settings › Sites](/docs/reference/privacy-sites/) covers the defaults
   for every site and each site's own page.
 
+<Since v="0.1.0-rc.13">
+
+- [Settings › History and data](#settings--history-and-data) covers
+  history, cookies, and private windows.
+- [Passwords](/docs/reference/passwords/) covers Settings › Passwords.
+
+The cards in Settings › Privacy and protection sit under three headings:
+Blocking and tracking, Connections, and Warnings. Advanced holds
+Bookmarklets, Certificates, and Proxy.
+
+</Since>
+
 ## Ad and tracker blocking
+
+<Until v="0.1.0-rc.13">
 
 Sval blocks ads and trackers with filter lists. Your changes apply the next
 time a page loads.
@@ -43,6 +60,42 @@ time a page loads.
 - **Allowed domains.** This lists the domains Sval never blocks, at any
   level. **Add domain** adds a domain.
 
+</Until>
+
+<Since v="0.1.0-rc.13">
+
+Sval blocks ads and the trackers that follow you from site to site. Your
+changes apply the next time a page loads.
+
+- **Blocking level.** The level decides which filter lists Sval uses. At
+  every level except Off, Sval also strips tracking parameters from the
+  addresses you open. Sval takes the parameters from Mozilla's list and
+  from the parameters the lists in use strip on every site.
+  - **Off.** Sval's ad and tracker blocking is off.
+  - **Balanced.** Sval blocks ads and trackers, and rarely breaks a site.
+    A new install starts on this level.
+  - **Strict.** Sval blocks more, such as social media buttons and scam
+    sites. Some sites might break.
+  - **Custom.** You choose which filter lists Sval uses, and can add your
+    own lists by address. Custom starts from the lists of the level you
+    were on.
+
+- **Filter lists.** The lists show only while the level is Custom, in
+  groups named for what the lists block. Each list has a switch and names
+  the list's license or address.
+
+  The groups are Ads, Trackers, Annoyances, Scams and malware, Site fixes,
+  and Other.
+
+- **Add list.** This button shows while the level is Custom and adds a
+  list by the list's address.
+- **Trust this list.** This shows on a list you added. After you confirm,
+  the list can run trusted scriptlets.
+- **Allow on this device.** This shows on a list you added on another
+  device. The list downloads on this device only once you allow it.
+
+</Since>
+
 The level, the lists, and the allowed domains sync to your other devices.
 
 ### Hidden trackers
@@ -52,6 +105,8 @@ record called a CNAME that points the address to the tracker's servers.
 Hiding a tracker this way is called CNAME cloaking. Blocking lists match a
 request by its address, so they miss a cloaked tracker.
 
+<Until v="0.1.0-rc.13">
+
 At every level but No Blocking, Sval looks up the DNS record of each request
 that your lists didn't already block. Sval skips the page itself and requests
 to the page's own address. If the address points to another site, Sval
@@ -60,7 +115,28 @@ called CNAME uncloaking. Sval needs that lookup to connect anyway, so the
 check contacts no extra servers. When you use a proxy, Sval skips this
 check.
 
+</Until>
+
+<Since v="0.1.0-rc.13">
+
+At every level but Off, Sval looks up the DNS record of each request that
+your lists didn't already block. Sval skips the page itself and requests
+to the page's own address. If the address points to another site, Sval
+checks that site against your lists before Sval connects. This check is
+called CNAME uncloaking. Sval needs that lookup to connect anyway, so the
+check contacts no extra servers. When you use a proxy, Sval skips this
+check.
+
+</Since>
+
 ### Advanced
+
+<Since v="0.1.0-rc.13">
+
+- **Allowed domains.** This lists the domains Sval never blocks, at any
+  level. **Add domain** adds a domain.
+
+</Since>
 
 - **My filters.** This field holds your own rules, one per line, in
   uBlock Origin's syntax. **Save** saves your rules. Your rules sync to your other
@@ -72,6 +148,8 @@ check.
   default.
 - **Use trusted scriptlets from uBlock Origin's lists and the lists you
   trust.** This is on by default.
+
+<Until v="0.1.0-rc.13">
 
 ## Cookies and site data
 
@@ -86,6 +164,30 @@ check.
   exceptions** each open a dialog for that task.
 - **Clear cookies and site data every time you close Sval.** Sval clears
   cookies and site data each time you quit.
+
+</Until>
+
+<Since v="0.1.0-rc.13">
+
+<a id="privacy-signals"></a>
+
+## Tracking
+
+- **Global Privacy Control.** Sval tells sites not to sell or share your
+  data, and in some places the law requires sites to honor the signal.
+  Global Privacy Control is on by default.
+
+Under Advanced:
+
+- **Strip tracking parameters from the addresses you open.** This switch
+  is on at every blocking level except Off.
+- **Block redirect tracking.** This switch is off by default.
+- **Never send a page's full address to the next site you go to.** This
+  switch is off by default.
+- **Do Not Track.** Sval asks sites not to track you, and nothing requires
+  sites to honor the signal. Do Not Track is off by default.
+
+</Since>
 
 ## Fingerprinting
 
@@ -134,6 +236,8 @@ Under Compatibility, **Mozilla's compatibility fixes** is off by default.
 When you turn it on, Sval weakens protection on Google's and Bing's sites,
 following a list Mozilla publishes.
 
+<Until v="0.1.0-rc.13">
+
 ## Privacy signals
 
 - **Global Privacy Control.** Sval tells sites not to sell or share your
@@ -151,6 +255,29 @@ are **Enable HTTPS-Only Mode in all windows**, **Enable HTTPS-Only Mode in
 private windows only**, and **Don't enable HTTPS-Only Mode**. The first one
 is the default. **Manage Exceptions…** lists the sites you let open
 without a secure connection.
+
+</Until>
+
+<Since v="0.1.0-rc.13">
+
+<a id="https-only-mode"></a>
+
+## Secure connections
+
+Sval opens the secure version of every site that has one. A secure
+connection keeps others on your network from reading or changing a page.
+When a site has no secure version, Sval shows a warning first, and you
+choose whether to open the site. Asking before the site loads is called
+HTTPS-Only Mode.
+
+- **Ask before loading a site that has no secure connection.** The setting
+  starts on **In every window**, and the other choices are **Only in
+  private windows** and **Never**. With Never, Sval loads a site without
+  asking when the site has no secure connection.
+- **Sites allowed to load without a secure connection.** This lists the
+  sites you let open without a secure connection.
+
+</Since>
 
 - When you open a site from the warning, Sval doesn't warn you about it
   again until you quit Sval.
@@ -179,11 +306,29 @@ every site and syncs to your other devices.
 - **Internal names.** This lists domains that always use your network's
   DNS.
 
+<Since v="0.1.0-rc.13">
+
+<a id="deceptive-content-and-dangerous-software-protection"></a>
+
+## Dangerous sites and downloads
+
+Sval checks sites and downloads against lists of known scams and harmful
+software.
+
+- **Block dangerous and deceptive sites.** Sval warns you before it opens
+  a site known for scams or malware. This is on by default.
+- **Block dangerous downloads** and **Warn about unwanted and uncommon
+  software** sit under Block dangerous and deceptive sites.
+
+</Since>
+
 ## Data breach warnings
 
 **Warn about sites with a data breach in the last year** is on by default.
 Sval checks sites against Have I Been Pwned's list of breaches, downloaded
 from Mozilla. When this is off, Sval doesn't download the list.
+
+<Until v="0.1.0-rc.13">
 
 ## Deceptive content and dangerous software protection
 
@@ -225,3 +370,56 @@ The choices are **Remember history**,
   connections, and the security devices that hold them.
 - **Proxy settings.** You set how Sval connects to the internet through a
   proxy.
+
+</Until>
+
+<Since v="0.1.0-rc.13">
+
+## Advanced
+
+- Under Bookmarklets, **Run bookmarklets from Favorites** is on by default.
+- **Certificates.** A certificate proves that a secure connection reaches
+  the real website. **Trust the root certificates installed on this
+  computer** lets Sval trust the certificates that security software and
+  work computers install. **Manage certificates** and **Manage security
+  devices** open the certificates Sval knows and the devices that hold
+  certificates.
+- **Proxy.** **Configure proxy** sets how Sval connects to the internet
+  through a proxy, such as a proxy your workplace runs.
+
+## Settings › History and data
+
+### History
+
+This card sets what Sval remembers after you close Sval. The choices
+are **Remember history**, **Remember only what you choose**, and **Never
+remember history**, which makes every window work like a private window.
+
+<a id="cookies-and-site-data"></a>
+
+### Cookies and site data
+
+- **Cookies.** This sets which cookies sites can set. The choices are
+  **Allow every cookie**, **Keep each site's cookies to that site**,
+  **Block cookies from trackers**, and **Block cookies from sites you
+  haven't visited**. You can also choose **Block cookies from other sites**
+  or **Block every cookie**. The setting starts on Keep each site's
+  cookies to that site.
+- The size line says how much space site data and the cache take up.
+- **Clear browsing data.** A dialog opens where you choose what to clear.
+- **Clear cookies and site data every time you close Sval.** Sval clears
+  cookies and site data each time you quit.
+
+### Private windows
+
+- **Let websites send notifications from private windows.** Sites can show
+  notifications from a private window while this is on, and it's off by
+  default. Your system shows each notification outside the private window
+  and keeps the notification after the window closes.
+
+- **Delete files downloaded in a private window when the window
+  closes.** When a private window closes, Sval deletes the files you
+  downloaded in the window. While this is off, which is the default, the
+  files stay on your computer.
+
+</Since>

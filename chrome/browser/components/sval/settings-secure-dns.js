@@ -86,10 +86,11 @@
       SettingGroupManager.registerGroups({
         [GROUP_ID]: {
           headingLevel: 2,
+          icon: "site-network",
           controlAttrs: {
             label: "Secure DNS",
             description:
-              "This setting controls how Sval looks up every site you visit.",
+              "Choose how Sval looks up the address of every site you visit.",
             searchkeywords: "dns doh trr dns over https resolver ech",
           },
           items: [

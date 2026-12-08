@@ -26,9 +26,34 @@
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
   SvalColor: "moz-src:///browser/components/sval/SvalColor.sys.mjs",
+  SvalPreferences: "moz-src:///browser/components/sval/SvalPreferences.sys.mjs",
+  SvalTabs: "moz-src:///browser/components/sval/SvalTabs.sys.mjs",
 });
 
 const THEME_ATTRIBUTES = ["data-sval-agent", "privatebrowsingmode"];
+
+/**
+ * Whether the page `frame`'s box covers is Settings: the tab its box
+ * belongs to, or the selected tab under a box of the window's own.
+ * Settings keeps Sval's own colour in every Workspace, and so does a
+ * dialog over it.
+ *
+ * @param {Element} frame A dialog's frame.
+ * @returns {boolean}
+ */
+function overSettings(frame) {
+  const win = frame.documentGlobal;
+  const inBrowserWindow =
+    win.document.documentElement.getAttribute("windowtype") ===
+    "navigator:browser";
+  const browser =
+    frame
+      .closest(".browserSidebarContainer")
+      ?.querySelector("browser:not(.dialogFrame)") ??
+    (inBrowserWindow ? lazy.SvalTabs.selectedBrowser(win) : null);
+  const spec = browser?.currentURI?.spec;
+  return !!spec && lazy.SvalPreferences.isPreferencesURL(spec);
+}
 
 /** How far a frosted box blurs what lies under it, in CSS pixels. */
 export const FROST_BLUR = 24;
@@ -443,7 +468,9 @@ export function fitFrame(doc) {
   }
   const panel = frame.documentGlobal.SvalPanel;
   const state = stateOf(doc);
-  const tinted = browserRoot.hasAttribute("data-sval-tint");
+  const settings = overSettings(frame);
+  root.toggleAttribute("data-sval-settings", settings);
+  const tinted = !settings && browserRoot.hasAttribute("data-sval-tint");
   state.color = tinted ? (panel?.windowColor ?? null) : null;
   state.transparency = tinted ? (panel?.windowLook?.transparency ?? 0) : 0;
   // Whether the window can see through, whatever it shows now, so a

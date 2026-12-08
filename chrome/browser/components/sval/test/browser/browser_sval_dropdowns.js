@@ -12,11 +12,12 @@
  * its chosen row marked by a check, see-through in a see-through window
  * and solid with Sval's drawn shadow in an opaque one, and inside the
  * window. An HTML `<select>`'s list is `#ContentSelectDropdown` in the top
- * window (`SelectParent`): `sval-select` in Settings, its site page and
- * Sites' defaults, a Sval dialog's, and a web page's. A XUL menulist's list
- * is drawn in its own document, as Firefox's own panes in Settings draw
- * theirs, and so is the list of a `sval-select` whose choices carry icons,
- * as Settings' default engine's.
+ * window (`SelectParent`): a Sval dialog's `sval-select`, and a web page's.
+ * A XUL menulist's list is drawn in its own document, as Firefox's own
+ * panes in Settings draw theirs, and so is the list of every `sval-select`
+ * in Settings, its site page and Sites' defaults among them: Settings keeps
+ * its own colour in every Workspace, so its lists are drawn on its own
+ * surface, never in the window's colour.
  */
 
 Services.scriptloader.loadSubScript(
@@ -280,7 +281,7 @@ function checkSurface(popup, accent, what) {
 }
 
 /**
- * Each select in Settings, opened in turn, solid and see-through.
+ * Each native select, opened in turn, solid and see-through.
  *
  * @param {Array<[string, () => Element]>} selects Each one's name and its
  *   native `<select>`.
@@ -309,12 +310,63 @@ async function checkSelects(selects) {
   }
 }
 
+/**
+ * Each of Settings' selects, opened in turn in an opaque window and in a
+ * see-through one. Its list is a Sval menu of the page's own, on the page's
+ * opaque surface whatever the window's colour, and never the window's
+ * select dropdown.
+ *
+ * @param {Array<[string, () => Element]>} selects Each one's name and its
+ *   `sval-select`.
+ */
+async function checkOwnLists(selects) {
+  for (const [what, select] of selects) {
+    for (const transparency of [0, 0.4]) {
+      const seeThrough = !!windowLook(transparency);
+      const name = `${what}${seeThrough ? ", in a see-through window" : ""}`;
+      const el = select();
+      Assert.ok(el.ownList, `${name}: it draws its own list`);
+      Assert.equal(
+        fieldInner(el).localName,
+        "button",
+        `${name}: a button stands for the select`
+      );
+      // A Sval menu in the page's own document, which is solid as the page
+      // is.
+      const reference = await menuLook(el.ownerDocument, el);
+      const shown = BrowserTestUtils.waitForEvent(el, "sval-select-shown");
+      el.scrollIntoView({ block: "center" });
+      await clickOn(fieldInner(el), name);
+      await within(shown, 10_000, `${name}: its list showing`);
+      const popup = el.listPopup;
+      Assert.equal(
+        popup.parentElement.localName,
+        "menulist",
+        `${name}: its list is a dropdown's`
+      );
+      Assert.equal(
+        popup.ownerDocument,
+        el.ownerDocument,
+        `${name}: drawn in the page's own document`
+      );
+      Assert.notEqual(
+        document.querySelector("#ContentSelectDropdown > menupopup")?.state,
+        "open",
+        `${name}: the window's select dropdown stays shut`
+      );
+      checkList(popup, reference, name);
+      checkSurface(popup, null, name);
+      await closeList(popup);
+    }
+  }
+}
+
 add_task(async function the_default_engines_list_is_a_sval_menu() {
   await panelWithFolder(null);
   const ui = await openSettings();
   await ui.view.show("search");
-  // Its options carry the engines' icons, which a native select's list
-  // draws none of, so `sval-select` opens a Sval dropdown of its own.
+  // Its options carry the engines' icons, in the Sval dropdown of its own
+  // that every select in Settings opens.
   const engine = await ui.view.settingDrawn("defaultEngineNormal");
   Assert.equal(ui.view.paneOf(engine), "search", "in Search");
   Assert.equal(engine.localName, "sval-select", "the engine's sval-select");
@@ -348,8 +400,9 @@ add_task(async function settings_selects_open_a_sval_menu() {
   ui.page.SvalSettingsUI._openAdvanced(lines);
   await fieldDrawn(lines);
   Assert.ok(lines.checkVisibility(), "the pins' select shows");
-  await checkSelects([
-    ["Appearance's pins lines, a sval-select", () => fieldInner(lines)],
+  Assert.ok(!lines.hasIcons, "a select whose choices carry no icons");
+  await checkOwnLists([
+    ["Appearance's pins lines, a sval-select", () => lines],
   ]);
 });
 
@@ -365,7 +418,7 @@ add_task(async function sites_selects_open_a_sval_menu() {
     "Sites' camera default"
   );
   await fieldDrawn(camera);
-  await checkSelects([["Sites' camera default", () => fieldInner(camera)]]);
+  await checkOwnLists([["Sites' camera default", () => camera]]);
 });
 
 add_task(async function a_site_pages_select_opens_a_sval_menu() {
@@ -387,8 +440,8 @@ add_task(async function a_site_pages_select_opens_a_sval_menu() {
     "the site page's video and audio choice"
   );
   await fieldDrawn(media);
-  await checkSelects([
-    ["the site page's video and audio choice", () => fieldInner(media)],
+  await checkOwnLists([
+    ["the site page's video and audio choice", () => media],
   ]);
 });
 

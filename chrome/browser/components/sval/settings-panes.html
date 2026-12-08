@@ -18,7 +18,9 @@
          `settings-blocking.js` declares holds as rows: the level, the lists,
          the allowed domains and, in its Advanced, My filters. -->
     <div data-sval-part="svalBlockingLevel" class="sval-blocking-level">
-      <span id="sval-blocking-level-label" class="sval-lead">Level</span>
+      <span id="sval-blocking-level-label" class="sval-lead"
+        >Blocking level</span
+      >
       <sval-choice
         id="sval-blocking-level"
         name="sval-blocking-level"
@@ -27,13 +29,13 @@
         aria-describedby="sval-blocking-level-desc"
       >
         <sval-choice-option value="off" data-sval-key="level:off"
-          >No Blocking</sval-choice-option
+          >Off</sval-choice-option
         >
         <sval-choice-option value="balanced" data-sval-key="level:balanced"
-          >Balanced Blocking</sval-choice-option
+          >Balanced</sval-choice-option
         >
         <sval-choice-option value="strict" data-sval-key="level:strict"
-          >Strict Blocking</sval-choice-option
+          >Strict</sval-choice-option
         >
         <sval-choice-option value="custom" data-sval-key="level:custom"
           >Custom</sval-choice-option
@@ -154,7 +156,7 @@
         class="sval-card"
         aria-labelledby="sval-sites-heading"
       >
-        <h2 id="sval-sites-heading">Your sites</h2>
+        <h2 id="sval-sites-heading" data-sval-icon="sites">Your sites</h2>
         <div id="sval-sites-private"></div>
         <div id="sval-sites-tools"></div>
         <p
@@ -186,7 +188,7 @@
         id="sval-storage"
         aria-labelledby="sval-storage-heading"
       >
-        <h2 id="sval-storage-heading">Sync</h2>
+        <h2 id="sval-storage-heading" data-sval-icon="folder-sync">Sync</h2>
 
         <!-- The state as one row: the footer's icon for it, its words, and
              its actions, the one primary first and Stop Syncing last. The
@@ -530,15 +532,15 @@
     </section>
 
     <!-- The Devices section's own parts (`settings-devices.js` declares
-         the section). The names every other device publishes (history-sync
-         spec §3.1), under the section's Other devices heading. -->
-    <div data-sval-part="svalOtherDevicesList">
+         the section). This device, then the names every other device
+         publishes (history-sync spec §3.1). -->
+    <div data-sval-part="svalDevicesList" class="sval-card-group">
       <sval-list
         id="sval-device-list"
         class="sval-device-list"
-        aria-labelledby="sval-setting-svalOtherDevices-label"
+        aria-label="Your devices"
       ></sval-list>
-      <div id="sval-device-empty"></div>
+      <p id="sval-device-empty" class="sval-note"></p>
     </div>
 
     <!--
@@ -554,7 +556,6 @@
     >
       <!-- Offered on a device that syncs: only it holds a key to give. -->
       <div id="sval-pairing-start" class="sval-card-group" hidden="hidden">
-        <p id="sval-offer-folder" class="sval-lead"></p>
         <div class="sval-actions">
           <sval-button
             id="sval-pairing-open"
@@ -564,19 +565,20 @@
             Add a device…
           </sval-button>
         </div>
+        <p id="sval-offer-folder" class="sval-note"></p>
       </div>
 
       <!-- This device offers its key: the code, at once. -->
       <div
         id="sval-path-offer-steps"
-        class="sval-card-group sval-flow"
+        class="sval-well sval-flow"
         role="group"
         hidden="hidden"
         aria-labelledby="sval-offer-heading"
       >
         <h3 id="sval-offer-heading">Add a device</h3>
 
-        <div id="sval-offer-live" hidden="hidden">
+        <div id="sval-offer-live" class="sval-flow-steps" hidden="hidden">
           <p id="sval-offer-where" class="sval-lead"></p>
           <div class="sval-code-row">
             <!-- Read-only rather than static text: focusable, selectable with
@@ -590,15 +592,15 @@
               aria-label="One-time code"
             ></sval-field>
             <sval-button id="sval-offer-copy">Copy</sval-button>
+            <!-- `role="timer"` is a live region whose implicit `aria-live` is
+                     `off`: readable on demand, never announced each second. -->
+            <span
+              id="sval-offer-countdown"
+              class="sval-note"
+              role="timer"
+              aria-live="off"
+            ></span>
           </div>
-          <!-- `role="timer"` is a live region whose implicit `aria-live` is
-                   `off`: readable on demand, never announced each second. -->
-          <p
-            id="sval-offer-countdown"
-            class="sval-note"
-            role="timer"
-            aria-live="off"
-          ></p>
           <p class="sval-note">
             The code can take a few minutes to reach the new device. Keep
             Settings open until the new device is syncing.
@@ -633,7 +635,7 @@
         class="sval-card"
         aria-labelledby="sval-key-heading"
       >
-        <h2 id="sval-key-heading">Sync key</h2>
+        <h2 id="sval-key-heading" data-sval-icon="password">Sync key</h2>
         <div class="sval-actions">
           <sval-button id="sval-backup-save" data-command="saveBackup">
             Save a backup…
@@ -652,24 +654,10 @@
       </section>
     </section>
 
-    <!-- Workspaces' archiving of idle tabs, drawn by `sval-settings-section` from the
+    <!-- Tabs' archiving of idle tabs, drawn by `sval-settings-section` from the
          config `settings-archive.js` registers. -->
     <section data-sval-pane="svalTabArchive" class="sval-settings">
       <sval-settings-section group-id="svalTabArchive"></sval-settings-section>
-    </section>
-
-    <!-- General's warnings, drawn by `sval-settings-section` from the config
-         `settings-warnings.js` registers. -->
-    <section data-sval-pane="svalWarnings" class="sval-settings">
-      <sval-settings-section group-id="svalWarnings"></sval-settings-section>
-    </section>
-
-    <!-- General's Battery Saver, drawn by `sval-settings-section` from the config `settings-battery-saver.js`
-         registers. -->
-    <section data-sval-pane="svalBatterySaver" class="sval-settings">
-      <sval-settings-section
-        group-id="svalBatterySaver"
-      ></sval-settings-section>
     </section>
 
     <!-- Appearance's Address bar section (`settings-appearance.js`
@@ -689,7 +677,9 @@
         class="sval-card"
         aria-labelledby="sval-password-manager-heading"
       >
-        <h2 id="sval-password-manager-heading">Password manager</h2>
+        <h2 id="sval-password-manager-heading" data-sval-icon="password">
+          Password manager
+        </h2>
         <p class="sval-lead">
           Sval doesn't keep passwords. Choose yours, and Sval adds its
           extension.
@@ -729,7 +719,9 @@
         aria-labelledby="sval-security-keys-heading"
         hidden=""
       >
-        <h2 id="sval-security-keys-heading">Security keys</h2>
+        <h2 id="sval-security-keys-heading" data-sval-icon="site-key">
+          Security keys
+        </h2>
         <p class="sval-lead">
           Set a hardware security key's PIN, see and remove the passkeys it
           holds, and add fingerprints.
@@ -740,23 +732,24 @@
       </section>
     </section>
 
-    <!-- Search and Launcher's Launcher sections, after its search
-         suggestions. -->
+    <!-- Search and Launcher's Launcher, after its search engines. -->
     <section data-sval-pane="svalLauncher" class="sval-settings">
-      <!-- The Launcher's sections (launcher spec §5): their order and how
-           many rows each lists, `SvalLauncherPrefs`' prefs, drawn by
+      <!-- The Launcher's sections (launcher spec §5): which it lists, their
+           order and how many rows each lists, drawn by
            `settings-appearance.js`, in `sval/launcher.ftl`'s words. -->
       <section class="sval-card" aria-labelledby="sval-launcher-heading">
-        <h2
-          id="sval-launcher-heading"
-          data-l10n-id="launcher-settings-heading"
-        ></h2>
+        <!-- Fluent writes the heading's words into the span, so the icon
+             the page gives the heading stays. -->
+        <h2 id="sval-launcher-heading" data-sval-icon="command">
+          <span data-l10n-id="launcher-settings-heading"></span>
+        </h2>
         <p
           id="sval-launcher-note"
-          class="sval-lead"
+          class="sval-note"
           data-l10n-id="launcher-settings-note"
         ></p>
         <sval-list
+          reorderable
           id="sval-launcher-sections"
           class="sval-launcher-sections"
           aria-labelledby="sval-launcher-heading"
@@ -858,19 +851,6 @@
          (`SvalShortcuts`). `settings-keyboard.js` draws the list as the pane
          first shows. -->
     <section data-sval-pane="svalKeyboard" class="sval-settings">
-      <!-- The switches of the Workspace panel's group (`svalKeyboardPanel`),
-           which `settings-keyboard.js` puts in that group as it draws the
-           list. -->
-      <div
-        id="sval-keys-panel-switches"
-        class="sval-keys-switches"
-        hidden="hidden"
-      >
-        <sval-settings-section
-          group-id="svalKeyboardPanel"
-          bare=""
-        ></sval-settings-section>
-      </div>
       <div id="sval-keys-list" class="sval-keys-list"></div>
       <div class="sval-keys-foot">
         <sval-button id="sval-keys-reset-all">
@@ -922,7 +902,9 @@
         class="sval-card sval-agents-card"
         aria-labelledby="sval-extensions-heading"
       >
-        <h2 id="sval-extensions-heading">Installed</h2>
+        <h2 id="sval-extensions-heading" data-sval-icon="extensions">
+          Installed extensions
+        </h2>
         <sval-list
           id="sval-extensions-list"
           aria-labelledby="sval-extensions-heading"
@@ -999,7 +981,7 @@
       </section>
     </section>
 
-    <!-- Agent control's status line (`svalAgentAccess`), which
+    <!-- Agent access's status line (`svalAgentAccess`), which
          `settings-agents.js` fills. -->
     <div data-sval-part="svalAgentsStatus"></div>
 
@@ -1012,9 +994,11 @@
         class="sval-card"
         aria-labelledby="sval-agent-clients-heading"
       >
-        <h2 id="sval-agent-clients-heading">Connect an AI app</h2>
-        <!-- Collapsed, as the Tailscale card's own setup instructions are;
-             `settings-agents.js` gives its summary the apps' marks. -->
+        <h2 id="sval-agent-clients-heading" data-sval-icon="plugins">
+          Connect an AI app
+        </h2>
+        <!-- `settings-agents.js` gives its summary the apps' marks, and
+             opens it with the page while no agent is listed. -->
         <sval-advanced
           id="sval-agent-clients-setup"
           label="Setup instructions for AI apps"
@@ -1082,7 +1066,9 @@
         class="sval-card sval-agents-card"
         aria-labelledby="sval-agents-paired-heading"
       >
-        <h2 id="sval-agents-paired-heading">Paired agents</h2>
+        <h2 id="sval-agents-paired-heading" data-sval-icon="agents-on">
+          Paired agents
+        </h2>
         <p id="sval-agents-off" class="sval-note" hidden="hidden">
           Agent access is off. Turn it on to see and change your paired agents.
           Sval keeps their pairings and permissions.

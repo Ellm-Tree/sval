@@ -7,7 +7,8 @@
  * rest of Settings. Every one is a synced pref (`SvalArchive`,
  * `SvalPeek`): checking a box chooses its default time, and how long the
  * Archive keeps a tab is always offered, because a workspace's own choice can
- * archive while the box is clear.
+ * archive while the box is clear. The Peeks' rows sit in Links, under the
+ * Peek switch (`peekItem`).
  *
  * `settings-page.mjs` loads this as a classic script into Settings and calls
  * `register` once Firefox's settings exist.
@@ -99,15 +100,33 @@
         set: days => Number(days),
       });
 
+      // Links' section holds this row, under the Peek switch.
+      this.peekItem = {
+        id: "svalPeekArchive",
+        controlAttrs: { label: "Archive idle Peeks" },
+        items: [
+          {
+            id: "svalPeekArchiveAfter",
+            control: "sval-select",
+            controlAttrs: { label: "A Peek is idle after" },
+            options: IDLE_CHOICES.filter(minutes => minutes).map(minutes => ({
+              value: String(minutes),
+              controlAttrs: { label: PEEK_TIMES[minutes] },
+            })),
+          },
+        ],
+      };
+
       SettingGroupManager.registerGroups({
         [GROUP_ID]: {
           headingLevel: 2,
+          icon: "archived",
           controlAttrs: {
             label: "Idle tabs",
             description:
               "Tabs you haven't used on any device leave their Workspace. You'll find them in History, under Archived Tabs.",
             searchkeywords:
-              "archive idle tabs auto close unused groups splits peek never",
+              "archive idle tabs auto close unused groups splits never",
           },
           items: [
             {
@@ -117,36 +136,19 @@
                 {
                   id: "svalAutoArchiveAfter",
                   control: "sval-select",
-                  controlAttrs: { label: "After" },
+                  controlAttrs: { label: "A tab is idle after" },
                   options: ARCHIVE_TIMES.map(time => ({
                     value: time.value,
-                    controlAttrs: { label: time.label },
+                    controlAttrs: { label: time.label.toLowerCase() },
                   })),
                 },
                 {
                   id: "svalArchiveGroupsAndSplits",
                   controlAttrs: {
-                    label: "Also archive tabs in groups and splits",
+                    label: "Also archive tabs in groups and Splits",
                     description:
-                      'You can always set tabs to "Never archive" so they don\'t get auto-archived.',
+                      "A tab you set to Never archive stays in its Workspace.",
                   },
-                },
-              ],
-            },
-            {
-              id: "svalPeekArchive",
-              controlAttrs: { label: "Archive idle Peeks" },
-              items: [
-                {
-                  id: "svalPeekArchiveAfter",
-                  control: "sval-select",
-                  controlAttrs: { label: "After" },
-                  options: IDLE_CHOICES.filter(minutes => minutes).map(
-                    minutes => ({
-                      value: String(minutes),
-                      controlAttrs: { label: PEEK_TIMES[minutes] },
-                    })
-                  ),
                 },
               ],
             },

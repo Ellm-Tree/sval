@@ -38,7 +38,19 @@ Peek with an **Open in Home Workspace** button.
 3. In **Match by**, choose **Site** or **Address contains**.
 4. Type the site, like fastmail.com, or part of an address, like
    codeberg.org/acme.
+
+<Until v="0.1.0-rc.13">
+
 5. In **Workspace**, choose the Workspace.
+
+</Until>
+
+<Since v="0.1.0-rc.13">
+
+5. In **Open in**, choose the Workspace.
+
+</Since>
+
 6. Select **Add**.
 
 The line under the form says what the rule will do before you add it, like
@@ -63,6 +75,7 @@ Workspace."
 - Sval tries the rules in order, and the first rule that matches wins. If a
   rule above always matches first, the rule below it says
   **This rule never applies.**
+
 <Until v="0.1.0-rc.13">
 
 - The link opens as a new tab in the window that shows the Workspace. If no

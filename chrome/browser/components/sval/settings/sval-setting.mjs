@@ -17,6 +17,27 @@ import { textOf } from "chrome://browser/content/sval/settings/settings-text.mjs
 
 /** @import { Setting } from "chrome://global/content/preferences/Setting.mjs" */
 
+const { KEY_CAP_MARK } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/sval/SvalKeys.sys.mjs"
+);
+
+/**
+ * A row's words with each key they name (`markedCaps`) as a key cap.
+ *
+ * @param {string} words
+ * @returns {string|Array}
+ */
+function withKeyCaps(words) {
+  if (!words?.includes(KEY_CAP_MARK)) {
+    return words;
+  }
+  return words
+    .split(KEY_CAP_MARK)
+    .map((part, i) =>
+      i % 2 ? html`<kbd class="sval-keycap">${part}</kbd>` : part
+    );
+}
+
 const { iconURL } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalIcons.sys.mjs"
 );
@@ -547,13 +568,13 @@ export class SvalSetting extends MozLitElement {
         class="sval-setting-label"
         id=${ifDefined(idBase && `${idBase}-label`)}
         for=${labelFor}
-        >${words.label}</label
+        >${withKeyCaps(words.label)}</label
       >`;
     } else if (words.label) {
       label = html`<span
         class="sval-setting-label"
         id=${ifDefined(idBase && `${idBase}-label`)}
-        >${words.label}</span
+        >${withKeyCaps(words.label)}</span
       >`;
     }
     const description =
@@ -561,7 +582,9 @@ export class SvalSetting extends MozLitElement {
         ? html`<span
             class="sval-setting-description"
             id=${ifDefined(idBase && `${idBase}-description`)}
-            >${words.description}${this.supportLinkTemplate(config)}</span
+            >${withKeyCaps(words.description)}${this.supportLinkTemplate(
+              config
+            )}</span
           >`
         : nothing;
     if (label === nothing && description === nothing) {

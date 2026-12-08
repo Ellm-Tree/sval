@@ -3,6 +3,9 @@ title: Set your own keyword for a search engine
 description: Give a search engine a keyword of your own, like yt, to search it without typing @.
 ---
 
+import Since from "../../../../../components/docs/Since.astro";
+import Until from "../../../../../components/docs/Until.astro";
+
 Every search engine Sval comes with has a keyword that starts with `@`. You
 can give an engine a keyword of your own too. Your keyword doesn't need an
 `@`.
@@ -12,8 +15,21 @@ You search YouTube often and want to type `yt` instead of `@yt`.
 ## Steps
 
 1. Open Settings › Search and Launcher.
+
+<Until v="0.1.0-rc.13">
+
 2. Under Additional search engines, find the engine. Its keywords show
    under its name.
+
+</Until>
+
+<Since v="0.1.0-rc.13">
+
+2. Under Search engines, find the engine. The engine's keywords show under
+   the engine's name.
+
+</Since>
+
 3. On the engine's row, select **Edit search engine**, the pencil button.
 4. In **Keyword (optional)**, type your keyword, like `yt`.
 5. Select **Save Engine**.

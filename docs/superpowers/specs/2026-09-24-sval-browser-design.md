@@ -1911,46 +1911,65 @@ so settings are one place
 ([0082](../../decisions/0082-settings-is-svals-own-page.md)). Sval's `jar.mn` serves its page at the chrome
 address Firefox's page had, which both addresses load. The nav, in order:
 
-- **General**: the default browser, the warnings before quitting and before
-  opening many tabs, Battery Saver, languages, spell check, downloads, files
-  and applications, page navigation, media and performance.
-- **Workspaces** (Firefox's Home): the home page and whether it shows
-  Favorites, archiving idle tabs, pins, and import and export, the complete
-  export included.
-- **Links**: links from other apps, peeks, a pin's links to other sites,
-  whether a new tab takes focus, and routing rules. A link that asks for a
-  new window opens a tab, from a page or from another app, and Sval offers
-  no choice of it, because a new window takes another workspace (§10.7).
-- **Sync and devices**: a Sync card (the folder, its sync status and Sync
-  now), a Devices card (this device's name, the other devices and Add a
-  device), then an Advanced holding the sync key.
-- **Appearance**: the panel's side, the theme, the address bar and its
-  buttons, then Firefox's accessibility groups (zoom, fonts, contrast,
-  keyboard and scrolling, motion) under an Accessibility heading.
-- **Search and Launcher**: the engine, Kagi, suggestions and the Launcher's
-  sections.
-- **Privacy and protection** (Firefox's Privacy and security): blocking,
-  cookies and site data, fingerprinting, privacy signals, HTTPS-Only and
-  Secure DNS, breach warnings and browsing protection, passwords and security
-  keys, history, then an Advanced holding the rest of the tracking switches,
-  bookmarklets, certificates and the proxy
+- **General**: the default browser; New tabs (what a new tab opens with:
+  the home page, a blank page or a page whose address the user gives, which
+  a Workspace with no tabs starts on too, and whether the home page shows
+  pins); Confirmations (the questions before quitting and before
+  opening many tabs); Sval's language, Website language and Spelling, each
+  a card; Media; and Battery and performance, which holds Battery Saver and
+  hardware acceleration.
+- **Appearance**: the theme; the Workspace panel (its side, the hidden
+  panel's edge, the rows of pins); the Workspace switcher, with the strip's
+  own choices under the choice of the strip; where the address bar and
+  toolbar sit; how the address bar shows an address; the buttons pinned to
+  the address bar; then, under an Accessibility heading, Zoom, Fonts,
+  Colors and links, Scrolling and Keyboard on web pages, each built from
+  Firefox's accessibility settings.
+- **Tabs**: archiving idle tabs, and Switching tabs and Workspaces (tab
+  previews, Ctrl+Tab's order, the swipe between Workspaces).
+- **Links**: links from other apps, Peeks and archiving idle Peeks, a pin's
+  links to other sites, whether a new tab takes focus, and routing rules. A
+  link that asks for a new window opens a tab, from a page or from another
+  app, and Sval offers no choice of it, because a new window takes another
+  workspace (§10.7).
+- **Search and Launcher**: the search engines, headed by the default; Kagi;
+  the Launcher, one list of its sections, each with a switch, its rows and
+  a grip that orders it, where a section's switch also turns its source off
+  everywhere the Launcher suggests from it; and what an empty Launcher
+  lists.
+- **Downloads**: where files are saved, and files and applications.
+- **Privacy and protection** (Firefox's Privacy and security), its cards
+  under three headings: Blocking and tracking (blocking, tracking,
+  fingerprinting), Connections (secure connections, Secure DNS) and
+  Warnings (dangerous sites and downloads, breaches); then an Advanced
+  holding bookmarklets, certificates and the proxy
   ([1484](../../decisions/1484-privacy-and-protection-and-sites.md)).
+- **History and data**: history, cookies and site data, and private
+  windows, which left Privacy and protection so that neither category is
+  a long page.
+- **Passwords**: the password manager and security keys.
 - **Sites**: the defaults every site gets (JavaScript, video and audio, each
   permission's default, pop-ups), then every site with a choice, each row
   saying what differs and leading to its page, the one place its choices
   and permissions are made, the extensions that reach it among them
   ([1484](../../decisions/1484-privacy-and-protection-and-sites.md),
   [1659](../../decisions/1659-extension-site-switch.md)).
-- **Extensions**: how long extension updates wait, the installed extensions
-  and each one's page, which lists the sites it is off on
+- **Extensions**: the installed extensions and each one's page, which lists
+  the sites it is off on, the themes, then how long extension updates wait
+  and installing from websites
   ([1479](../../decisions/1479-extensions-is-a-category-of-settings.md),
   [1653](../../decisions/1653-extension-updates-wait.md),
   [1659](../../decisions/1659-extension-site-switch.md)).
-- **Agents** (agent access), each paired agent's permissions on a page of its
-  own, then **Keyboard shortcuts**.
+- **Agents**: agent access, connecting an AI app, the paired agents, each
+  with its permissions on a page of its own, access through Tailscale, then
+  the limits every agent keeps to.
+- **Sync and devices**: a Sync card (the folder, its sync status and Sync
+  now), a Devices card (this device's name, the other devices and Add a
+  device), then an Advanced holding the sync key.
+- **Keyboard shortcuts**.
 - **About**, after a separator: updates and release candidates, the support
-  links, and an Advanced holding the diagnostics log level and the way to
-  `about:config`.
+  links, import and export, the complete export included, and an Advanced
+  holding the diagnostics log level and the way to `about:config`.
 
 A setting sits where a person looks for its topic, whichever of Firefox's
 categories held it.
@@ -1976,7 +1995,7 @@ opens one only when there is none.
 
 It holds, at minimum: where workspaces are stored and the control to change it;
 both ends of device pairing; sync state and the manual "Sync now" of §6.4; the
-idle-tab archive's choices (§10.2). Import and export live in the Workspaces
+idle-tab archive's choices (§10.2). Import and export live in the About
 category (`2026-10-08-import-design.md` §5).
 
 **Settings copy is short.** A heading, at most one line under it, and the
@@ -1991,13 +2010,15 @@ It has a Lucide icon, and its motion stops under `prefers-reduced-motion`.
 **Advanced settings are one pattern.** A category with advanced settings ends
 in one collapsed **Advanced** disclosure holding them, each in a card of its
 own: Sync and devices (the sync key's backup, restore and setting up sync
-again), Privacy and protection (more tracking protection, bookmarklets, and
-Firefox's certificate and proxy groups), Agents (WebDriver) and About (the
-log level and `about:config`). Where moving an advanced control out
+again), Privacy and protection (bookmarklets, and Firefox's certificate and
+proxy groups), Agents (WebDriver) and About (the log level and
+`about:config`). Where moving an advanced control out
 would part it from what it changes, its card ends in an Advanced disclosure of
-its own instead: blocking's (My filters, page rules, trusted scriptlets),
+its own instead: blocking's (the allowed domains, My filters, page rules,
+trusted scriptlets),
 fingerprinting's (each group's switches, which Strict and Restore also set)
-and Privacy signals' (Do Not Track). Whether one is open is not kept. Settings
+and Tracking's (the rest of the tracking switches and Do Not Track). A
+blocking level's lists, which can't be changed, are folded the same way. Whether one is open is not kept. Settings
 search opens them, so a match inside one shows.
 
 **Like interactions look alike.** Every empty list says so the same way: a

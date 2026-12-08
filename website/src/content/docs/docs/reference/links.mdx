@@ -17,6 +17,8 @@ Workspace.
   Workspace. This setting is on by default. When it's off, links from
   other apps open as a new tab in the frontmost window.
 
+<Until v="0.1.0-rc.13">
+
 - **Warn before opening Peeks in Isolated Workspaces.** Sval asks before a
   Peek's page reloads to open in another Workspace, which happens when that
   Workspace is isolated or the Peek is signed in as another Workspace. This
@@ -25,6 +27,25 @@ Workspace.
 Both settings sync to your other devices. **Archive idle Peeks** in
 [Settings › Workspaces & Tabs › Idle tabs](/docs/reference/workspaces/#settings--workspaces--tabs--idle-tabs)
 sets how long an idle Peek stays open.
+
+</Until>
+
+<Since v="0.1.0-rc.13">
+
+- **Warn before a Peek's page reloads.** Sval asks before a Peek's page
+  reloads to open in another Workspace, which happens when that Workspace
+  is isolated or the Peek is signed in as another Workspace. This setting
+  is on by default and dimmed while Peeks are off.
+- **Archive idle Peeks.** Sval closes a Peek you haven't used for a while
+  and moves the Peek's page to History, under Archived tabs. This setting
+  is on by default.
+- **A Peek is idle after.** This sets how long a Peek can go unused: 1
+  hour, 6 hours, 1 day, or 1 week. The menu starts at 6 hours and is dimmed
+  while Archive idle Peeks is off.
+
+These settings sync to your other devices.
+
+</Since>
 
 ## Links in pages
 
@@ -37,9 +58,21 @@ sets how long an idle Peek stays open.
 - **Open links to other sites from a pin in a Quick Peek.** When a link in a pin
   leads to another site, the link opens in a Quick Peek.
 
+<Until v="0.1.0-rc.13">
+
 - **When you open a link or media in a new tab, switch to the new tab.**
   When this setting is off, the new tab opens in the background and the
   current tab stays in front.
+
+</Until>
+
+<Since v="0.1.0-rc.13">
+
+- **When a link opens in a new tab, switch to the new tab.** When this
+  setting is off, the new tab opens in the background and the current tab
+  stays in front.
+
+</Since>
 
 ## Link Docking
 
@@ -81,8 +114,21 @@ line under the heading says whether the rules sync.
   spaces.
 - The text field takes the site or the text. For **Site**, you can paste
   a whole address.
+
+<Until v="0.1.0-rc.13">
+
 - **Workspace.** This lists your Workspaces, except Agent Workspaces. An
   isolated Workspace is marked "(isolated)".
+
+</Until>
+
+<Since v="0.1.0-rc.13">
+
+- **Open in.** This lists your Workspaces, except Agent Workspaces. An
+  isolated Workspace is marked "(isolated)".
+
+</Since>
+
 - A line under the form says what the rule will do, or why you can't save
   it. The line warns you when a rule above would always match first. It
   also warns you when the new rule would stop a rule below from ever

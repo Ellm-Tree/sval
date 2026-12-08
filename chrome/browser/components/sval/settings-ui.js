@@ -367,7 +367,10 @@
      * @param {string} [row.placeholder]
      * @param {string} [row.text] What the field holds.
      * @param {boolean} [row.mono] Whether the field's text is code.
-     * @param {Element[]} [row.inputs] Other inputs, after the field.
+     * @param {Array<Element|{label: string, input: Element}>} [row.inputs]
+     *   Other inputs: an element sits after the field, and one with a label
+     *   takes a line of its own under the field, which puts Add and Cancel
+     *   on the row's last line.
      * @param {function(string): {can: boolean, error?: string, words?: string}} row.read
      *   Whether `text` can be added: `error` shows on the field, `words`
      *   under the row.
@@ -448,20 +451,30 @@
       });
       add.addEventListener("click", submit);
       cancel.addEventListener("click", () => onCancel());
+      const beside = inputs.filter(each => Element.isInstance(each));
+      const lines = inputs.filter(each => !Element.isInstance(each));
+      const line = (...children) =>
+        this._el("div", { className: "sval-add-row-controls" }, ...children);
       const row = this._el(
         "div",
         { className: "sval-add-row", role: "group", ariaLabel: name },
         this._fieldLabel(input, label),
-        this._el(
-          "div",
-          { className: "sval-add-row-controls" },
-          input,
-          ...inputs,
-          add,
-          cancel
-        ),
-        preview
+        ...(lines.length
+          ? [
+              line(input, ...beside),
+              ...lines.flatMap(each => {
+                each.input.id ||= `${id}-${lines.indexOf(each)}`;
+                return [
+                  this._fieldLabel(each.input, each.label),
+                  line(each.input),
+                ];
+              }),
+              preview,
+              line(add, cancel),
+            ]
+          : [line(input, ...beside, add, cancel), preview])
       );
+      row.toggleAttribute("data-lines", !!lines.length);
       row.describe = describe;
       describe();
       return row;

@@ -4,6 +4,8 @@ description: Put every Workspace in a row above your tabs, so you switch with on
 ---
 
 import Screenshot from "../../../../../components/Screenshot.astro";
+import Since from "../../../../../components/docs/Since.astro";
+import Until from "../../../../../components/docs/Until.astro";
 
 Your Workspaces can sit in a strip above your tabs, so you switch the window
 to another Workspace by selecting that Workspace in the strip.
@@ -16,9 +18,23 @@ each one a click away.
 ## Steps
 
 1. Open Settings › Appearance.
+
+<Until v="0.1.0-rc.13">
+
 2. Under Workspace panel, in **Workspace switcher**, choose **Strip**.
 
+</Until>
+
+<Since v="0.1.0-rc.13">
+
+2. Under Workspace switcher, in **Show your Workspaces as**, choose
+   **Strip**.
+
+</Since>
+
 ## Choose what the strip shows
+
+<Until v="0.1.0-rc.13">
 
 In Settings › Appearance › Workspace panel:
 
@@ -28,6 +44,22 @@ In Settings › Appearance › Workspace panel:
 - **Name position.** Choose **Under the icon** or **Next to the icon**.
 - **Scrolling over the strip.** Choose **Slides the strip** or **Switches
   Workspaces** for the mouse wheel.
+
+</Until>
+
+<Since v="0.1.0-rc.13">
+
+In Settings › Appearance › Workspace switcher, under **Strip**:
+
+- **Workspace names in the strip.** Choose **Every Workspace**, **Only the
+  current Workspace**, or **None**. With **None**, point at a Workspace's
+  icon to see the Workspace's name.
+- **Where a Workspace's name sits.** Choose **Under the icon** or **Next
+  to the icon**.
+- **Scrolling over the strip with a mouse or trackpad.** Choose **Slides
+  the strip** or **Switches Workspaces**.
+
+</Since>
 
 ## Details
 

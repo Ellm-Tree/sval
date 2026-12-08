@@ -275,7 +275,7 @@ add_task(async function the_popover_links_to_the_setting() {
   );
   const view = await SvalSettingsTestUtils.ready(tab);
   await TestUtils.waitForCondition(() => {
-    const section = view.section("svalBatterySaver");
+    const section = view.section("svalPerformance");
     return section?.checkVisibility() && view.paneOf(section) === "general";
   }, "General shows Battery Saver");
   const choice = view.setting("svalBatterySaverMode");

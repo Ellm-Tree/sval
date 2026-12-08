@@ -4259,7 +4259,7 @@ function pageFor(input) {
     reveal: via === "folder",
     change: true,
     stop: {
-      label: "Stop Syncing",
+      label: "Stop syncing",
       title: `Stop syncing with ${name}?`,
       body:
         `Your Workspaces stay on ${computer}. ${capitalized(computer)} ` +

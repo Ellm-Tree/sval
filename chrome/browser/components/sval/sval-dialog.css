@@ -94,6 +94,13 @@
     }
   }
 
+  /* A dialog over Settings: the card is a card of Settings, in every
+ * Workspace (`SvalDialogBox.fitFrame`). */
+  :root[data-sval-settings] {
+    --sval-dialog-card: var(--sval-raised, var(--sval-surface));
+    --sval-menu-bg: var(--sval-raised, var(--sval-surface));
+  }
+
   /* A tinted workspace's window: the card is the window's colour, with every
  * colour drawn on it solved for it (`SvalColor`), which `SvalDialogBox`
  * sets here. Its washes, shadows and alert inks

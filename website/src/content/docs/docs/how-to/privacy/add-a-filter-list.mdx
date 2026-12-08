@@ -3,6 +3,9 @@ title: Add a filter list
 description: Switch on a list Sval knows, or add any filter list by its address.
 ---
 
+import Since from "../../../../../components/docs/Since.astro";
+import Until from "../../../../../components/docs/Until.astro";
+
 Sval knows more filter lists than its blocking levels use. Under Custom, you
 can switch on any list Sval knows. You can also add other lists by their
 address.
@@ -13,6 +16,9 @@ list that blocks a site's pop-ups.
 ## Switch on a list Sval knows
 
 1. Open Settings › Privacy and protection.
+
+<Until v="0.1.0-rc.13">
+
 2. Under Ad and tracker blocking, select **Customize lists**.
 3. Under Lists, turn on the switch next to the list.
 
@@ -20,13 +26,43 @@ Your level changes to Custom, starting from the lists you had. Once you're
 on Custom, every list has its own switch, so you can skip step 2. To go
 back, select **Undo** in the message under the lists.
 
+</Until>
+
+<Since v="0.1.0-rc.13">
+
+2. Under Ad and tracker blocking, in **Blocking level**, choose
+   **Custom**.
+3. Under Filter lists, turn on the switch next to the list.
+
+Custom starts from the lists of the level you were on, and every list has
+a switch. To go back to the level you were on, select **Undo** in the
+message under the lists.
+
+</Since>
+
 ## Add a list by its address
+
+<Until v="0.1.0-rc.13">
 
 1. Open Settings › Privacy and protection.
 2. Under Ad and tracker blocking, select **Add list**.
 3. In **List address**, paste the list's address.
 4. In the menu next to it, choose what the list blocks.
 5. Select **Add**.
+
+</Until>
+
+<Since v="0.1.0-rc.13">
+
+1. Open Settings › Privacy and protection.
+2. Under Ad and tracker blocking, in **Blocking level**, choose
+   **Custom**.
+3. Next to Filter lists, select **Add list**.
+4. In **List address**, paste the list's address.
+5. In the menu next to the address, choose what the list blocks.
+6. Select **Add**.
+
+</Since>
 
 Sval downloads the list and keeps it updated. Sval names the list from the
 title inside it. The list shows **Added by you**.
@@ -36,8 +72,14 @@ title inside it. The list shows **Added by you**.
 - A list's address has to start with https://.
 - The menu files the list under Ads, Trackers, Annoyances, Scams and malware,
   Site fixes, or Other.
+
+<Until v="0.1.0-rc.13">
+
 - If you add a list while you're on another level, Sval switches you to
   **Custom**.
+
+</Until>
+
 - Under Custom, you can remove a list you added. Select the × at the end of
   the list's row. The message under the lists then offers **Undo**.
 - Lists you add sync to your other devices. On each of those devices, select

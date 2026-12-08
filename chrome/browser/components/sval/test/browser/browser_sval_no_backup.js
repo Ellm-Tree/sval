@@ -49,7 +49,7 @@ add_task(async function settings_shows_no_backup_section() {
     );
     await view.show("general");
     await TestUtils.waitForCondition(
-      () => view.section("downloads"),
+      () => view.section("svalPerformance"),
       "General builds its groups"
     );
     Assert.ok(!view.section("backup"), "General has no Backup group");

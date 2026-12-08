@@ -24,17 +24,19 @@ import {
 
 /**
  * Each category by the name a test uses, and the id the page's address
- * names it by. `homepage` is Workspaces' page of home page addresses.
+ * names it by.
  */
 const PANES = Object.freeze({
   general: "general",
-  workspaces: "workspaces",
-  homepage: "customHomepage",
-  links: "links",
-  sync: "devices",
   appearance: "appearance",
+  tabs: "tabs",
+  links: "links",
   search: "search",
+  downloads: "downloads",
+  sync: "devices",
   privacy: "privacy",
+  browsingData: "browsingData",
+  passwords: "passwords",
   sites: "sites",
   extensions: "extensions",
   agents: "agents",
@@ -625,9 +627,9 @@ class SettingsPage {
    */
   async choose(id, label) {
     const control = await this.settingDrawn(id);
-    if (control.hasIcons) {
-      // A select whose options show icons lists them in a Sval dropdown of
-      // its own, opened with a click.
+    if (control.ownList) {
+      // Settings' selects list their options in a Sval dropdown of their
+      // own, opened with a click.
       const list = await this.openList(id);
       const item = [...list.children].find(
         el => el.getAttribute("label") === label

@@ -8,7 +8,7 @@ const { SvalSettingsRegistry } = ChromeUtils.importESModule(
 );
 
 add_task(function the_list_has_every_synced_pref() {
-  Assert.equal(SvalSettingsRegistry.SYNCED_PREFS.length, 163);
+  Assert.equal(SvalSettingsRegistry.SYNCED_PREFS.length, 164);
 });
 
 // Synced prefs that have no default on the default branch of an xpcshell run.
@@ -98,6 +98,40 @@ add_task(function no_dropped_pref_is_listed() {
     Assert.ok(
       !SvalSettingsRegistry.SYNCED_PREFS.includes(name),
       `${name} is dropped by spec §5.2`
+    );
+  }
+});
+
+// A new tab's address opens with whatever the device gives a new tab, so a
+// synced one is a web page's address, or none.
+add_task(function a_new_tab_address_is_a_web_page_or_none() {
+  const rule = SvalSettingsRegistry.VALUE_RULES["browser.sval.newTab.url"];
+  for (const value of [
+    "",
+    "https://start.example/",
+    "http://start.example/page?q=1#top",
+  ]) {
+    Assert.ok(rule.accepts(value), `accepts ${JSON.stringify(value)}`);
+    Assert.ok(
+      !rule.staysOnDevice(value),
+      `and publishes ${JSON.stringify(value)}`
+    );
+  }
+  for (const value of [
+    "javascript:alert(1)",
+    "chrome://browser/content/browser.xhtml",
+    "data:text/html,<h1>Sign in</h1>",
+    "file:///Users/me/start.html",
+    "about:home",
+    "start.example",
+    true,
+    7,
+    null,
+  ]) {
+    Assert.ok(!rule.accepts(value), `refuses ${JSON.stringify(value)}`);
+    Assert.ok(
+      rule.staysOnDevice(value),
+      `and keeps ${JSON.stringify(value)} on its device`
     );
   }
 });

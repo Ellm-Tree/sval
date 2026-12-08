@@ -13,7 +13,17 @@ you set for that app.
 
 <Screenshot name="features-agent-workspaces" frame="rounded" alt="The Workspace switcher showing an agent’s Workspaces, one for each task, like Find Lisbon restaurants" />
 
+<Until v="0.1.0-rc.13">
+
 ## Settings › Agents › Agent control
+
+</Until>
+
+<Since v="0.1.0-rc.13">
+
+## Settings › Agents › Agent access
+
+</Since>
 
 - **Let AI agents on this computer use Sval.** This switch turns agent
   access on or off, and agent access stays off until you turn it on here
@@ -25,6 +35,9 @@ you set for that app.
   of its own, like searching a store or adding to a cart, and a site offers
   the site's tools only in an agent's Workspace. This setting is off by
   default, and you can change it only while agent access is on.
+
+<Until v="0.1.0-rc.13">
+
 - **Speed limit for polite agents.** This sets how many actions a second
   an agent takes on one site while **Be polite** is checked on the agent's
   card. The setting takes a whole number from 1 to 100, and starts at 1.
@@ -36,6 +49,8 @@ you set for that app.
   its tabs once no session has used the Workspace for the time you choose.
   The choices are **After 7 days**, **After 30 days**, **After 90 days**,
   and **Never**. It starts at After 30 days.
+
+</Until>
 
 ## Settings › Agents › Connect an AI app
 
@@ -130,6 +145,23 @@ permissions.
 </Since>
 
 - **Unpair.** Sval disconnects the agent and deletes its permissions.
+
+<Since v="0.1.0-rc.13">
+
+## Settings › Agents › Limits for every agent
+
+- **Speed limit for polite agents.** This sets how many actions a second
+  an agent takes on one site while **Be polite** is checked on the agent's
+  card. The setting takes a whole number from 1 to 100, and starts at 1.
+- **How long agents wait for your answer.** This sets how long an agent
+  waits when Sval asks you about one of the agent's requests. The six
+  choices run from 5 minutes to 12 hours, and the setting starts at 1 hour.
+- **Delete unused agent Workspaces.** Sval deletes an agent's Workspace and
+  the Workspace's tabs once no session has used the Workspace for the time
+  you choose. The choices are **After 7 days**, **After 30 days**, **After
+  90 days**, and **Never**. The setting starts at After 30 days.
+
+</Since>
 
 ## Settings › Agents › Advanced › WebDriver
 
@@ -264,8 +296,19 @@ answer covers that address or the whole site.
   Next comes one item, the app's name followed by **Permissions…**, which
   opens the app's page in Settings › Agents.
 
+<Until v="0.1.0-rc.13">
+
 - In the Launcher, **Give Workspace back** returns a Workspace you took
   control of. **Agent control settings** opens Settings › Agents.
+
+</Until>
+
+<Since v="0.1.0-rc.13">
+
+- In the Launcher, **Give Workspace back** returns a Workspace you took
+  control of. **Agent access settings** opens Settings › Agents.
+
+</Since>
 
 <Until v="0.1.0-rc.13">
 

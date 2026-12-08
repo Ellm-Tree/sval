@@ -27,6 +27,7 @@ const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
   SvalWindowWorkspace:
     "moz-src:///browser/components/sval/SvalWindowWorkspace.sys.mjs",
+  AboutNewTab: "resource:///modules/AboutNewTab.sys.mjs",
   PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
   SvalTabs: "moz-src:///browser/components/sval/SvalTabs.sys.mjs",
 });
@@ -36,6 +37,15 @@ ChromeUtils.defineESModuleGetters(lazy, {
  * spec §2). A synced setting: it says what the user wants on their home page.
  */
 export const HOME_FAVORITES_PREF = "browser.sval.home.favorites";
+
+/**
+ * The address new tabs open in place of the home page, where the user gave
+ * one in Settings. Empty for none. A synced setting.
+ */
+export const NEW_TAB_URL_PREF = "browser.sval.newTab.url";
+
+/** Whether the address new tabs open is the one {@link NEW_TAB_URL_PREF} gave. */
+let ownNewTabAddress = false;
 
 /** The addresses that show the home page. */
 const HOME_PAGE_URLS = new Set([
@@ -133,6 +143,24 @@ export const SvalHomePage = {
    */
   isHomePage(url) {
     return HOME_PAGE_URLS.has(String(url ?? "").replace(/[?#].*$/, ""));
+  },
+
+  /**
+   * Whether `url` is a web page's address, the only kind a new tab opens
+   * from the setting ({@link NEW_TAB_URL_PREF}).
+   *
+   * @param {*} url
+   * @returns {boolean}
+   */
+  isWebAddress(url) {
+    try {
+      return (
+        typeof url === "string" &&
+        ["http:", "https:"].includes(new URL(url).protocol)
+      );
+    } catch {
+      return false;
+    }
   },
 
   /**
@@ -264,5 +292,28 @@ export const SvalHomePage = {
         }
       });
     }, NEW_TAB_TOPIC);
+  },
+
+  /**
+   * Has new tabs open the address the user chose ({@link NEW_TAB_URL_PREF}),
+   * the way an extension's new tab page is set (`AboutNewTab.newTabURL`),
+   * which Gecko keeps for the session alone. Follows the setting, and takes
+   * back only an address it set itself, so an extension's page stays.
+   */
+  watchNewTabAddress() {
+    const apply = () => {
+      const url = Services.prefs.getStringPref(NEW_TAB_URL_PREF, "");
+      // The setting syncs and can be edited by hand, so anything but a web
+      // page's address is no address.
+      if (this.isWebAddress(url)) {
+        lazy.AboutNewTab.newTabURL = url;
+        ownNewTabAddress = true;
+      } else if (ownNewTabAddress) {
+        lazy.AboutNewTab.resetNewTabURL();
+        ownNewTabAddress = false;
+      }
+    };
+    Services.prefs.addObserver(NEW_TAB_URL_PREF, apply);
+    apply();
   },
 };

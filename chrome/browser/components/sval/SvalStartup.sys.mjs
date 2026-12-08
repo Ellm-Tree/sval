@@ -61,6 +61,7 @@ export const SvalStartup = {
     // first paint.
     SvalMarkupUI.registerActor();
     SvalHomePage.watchNewTabs();
+    SvalHomePage.watchNewTabAddress();
     SvalHistorySync.watchClears();
     // Before any window's address bar or home page field queries.
     SvalFavoritesProvider.register();

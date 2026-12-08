@@ -67,7 +67,7 @@ add_setup(function the_choice_is_put_back() {
 });
 
 /**
- * Turns on Archive idle tabs in Settings › Workspaces & Tabs, as a person does.
+ * Turns on Archive idle tabs in Settings › Tabs, as a person does.
  *
  * @returns {Promise<object>} what the group shows: `{ after, keep }`.
  */
@@ -75,9 +75,9 @@ async function turnOnInSettings() {
   // From the default, whatever an earlier task chose.
   Services.prefs.clearUserPref(AUTO_ARCHIVE_PREF);
   const { view } = await openPane(
-    "workspaces",
+    "tabs",
     ({ view: v }) => v.setting("svalAutoArchive")?.checkVisibility(),
-    "Idle tabs is showing in Workspaces"
+    "Idle tabs is showing in Tabs"
   );
   const control = id => view.setting(id);
   Assert.ok(

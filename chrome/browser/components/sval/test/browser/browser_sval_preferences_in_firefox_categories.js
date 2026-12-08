@@ -7,14 +7,13 @@
 /* import-globals-from sval_preferences_helpers.js */
 
 /**
- * The settings Sval adds to about:preferences' own categories (spec §10.8): the
- * search engine's one control in Search and Launcher, with the Launcher's
+ * The settings Sval adds to Settings' categories (spec §10.8): the search
+ * engine's one control in Search and Launcher, with the Launcher's
  * sections, ad blocking first in Privacy and protection with the
- * bookmarklets switch in its Advanced, the address bar's host in Appearance, the release
- * candidates switch, the log level, about:config and the privacy link in About,
- * the home page's
- * Favorites… button, and
- * what Firefox's own categories keep or lose.
+ * bookmarklets switch in its Advanced, the private windows' card in History
+ * and data, the address bar's host and its buttons in Appearance, the
+ * release candidates switch, the log level, about:config and the privacy
+ * link in About, and what Firefox's own categories keep or lose.
  * `browser_sval_preferences_layout.js` and
  * `browser_sval_preferences_sync_and_agents.js` cover the rest of the page;
  * their shared helpers are in `sval_preferences_helpers.js`.
@@ -33,8 +32,7 @@ const { SearchService } = ChromeUtils.importESModule(
  * One topic, one place: the search engine is chosen only in Firefox's Search
  * category, and Kagi's card sits there beside it while Kagi is the engine.
  */
-// Setting the home page from Settings changes no toolbar of Sval's, and
-// logs nothing in the window it is set from or in one opened after.
+// No setting here logs an error in the window it is set from.
 add_setup(failOnConsoleErrors);
 
 add_task(async function the_search_engine_has_one_control() {
@@ -172,30 +170,28 @@ add_task(async function bookmarklets_are_an_advanced_setting() {
 });
 
 /**
- * Privacy and protection has a Private windows card under History, whose
- * switch is Gecko's pref for notifications in private windows, off as Sval
- * ships it.
+ * History and data has a Private windows card, its last, whose switch is
+ * Gecko's pref for notifications in private windows, off as Sval ships it.
  */
 add_task(async function private_window_notifications_are_a_setting() {
   const PREF = "dom.webnotifications.privateBrowsing.enabled";
   await panelWithFolder(null);
   const ui = await openSettings();
-  await ui.view.show("privacy");
+  await ui.view.show("browsingData");
   const toggle = () => ui.byId("sval-private-notifications");
   await TestUtils.waitForCondition(
     () => toggle()?.checkVisibility(),
-    "Privacy and protection shows the private windows switch"
+    "History and data shows the private windows switch"
   );
-  const card = toggle().closest(".sval-card");
-  const history = ui.view.section("history2");
-  Assert.ok(
-    history.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING,
-    "the card comes after History"
+  Assert.equal(
+    ui.view.sectionOf(toggle()),
+    "svalPrivateWindows",
+    "in the Private windows card"
   );
-  Assert.ok(
-    card.compareDocumentPosition(ui.byId("sval-privacy-advanced")) &
-      Node.DOCUMENT_POSITION_FOLLOWING,
-    "and before Advanced"
+  Assert.deepEqual(
+    ui.view.sectionIds("browsingData"),
+    ["svalHistory", "svalCookies", "svalPrivateWindows"],
+    "which comes after History and the cookies"
   );
   Assert.ok(!toggle().checked, "off by default");
   toggle().click();
@@ -215,11 +211,11 @@ add_task(async function deleting_private_downloads_is_a_setting() {
   const PREF = "browser.download.deletePrivate";
   await panelWithFolder(null);
   const ui = await openSettings();
-  await ui.view.show("privacy");
+  await ui.view.show("browsingData");
   const toggle = () => ui.byId("sval-private-delete-downloads");
   await TestUtils.waitForCondition(
     () => toggle()?.checkVisibility(),
-    "Privacy and protection shows the switch"
+    "History and data shows the switch"
   );
   Assert.equal(
     ui.view.sectionOf(toggle()),
@@ -237,8 +233,8 @@ add_task(async function deleting_private_downloads_is_a_setting() {
 });
 
 /**
- * Appearance holds the address bar's display choice, after Theme, and each
- * segment is the pref.
+ * Appearance holds the address bar's display choice, in the card after the
+ * address bar's place, and each segment is the pref.
  */
 add_task(async function the_address_bar_display_is_a_setting() {
   await panelWithFolder(null);
@@ -256,10 +252,11 @@ add_task(async function the_address_bar_display_is_a_setting() {
   );
   const sections = ui.view.sectionIds("appearance");
   const own = ui.view.sectionOf(radio("domain").getRootNode().host);
+  Assert.equal(own, "svalAddressDisplay", "in a card of its own");
   Assert.equal(
     sections[sections.indexOf(own) - 1],
-    "svalAppearance",
-    "after Theme"
+    "svalAddressBar",
+    "after the address bar's place"
   );
   const exampleTail = () =>
     ui.byId("sval-urlbar-example").querySelector(".sval-urlbar-tail")
@@ -284,31 +281,105 @@ add_task(async function the_address_bar_display_is_a_setting() {
 });
 
 /**
- * Search and Launcher lists the Launcher's sections in their order, each with its
- * limit (launcher spec §5): moving one writes the order, a limit writes the
- * section's pref, and a change from elsewhere redraws the list.
+ * Search and Launcher lists the Launcher's sections in their order (launcher
+ * spec §5), each with how many rows it lists and a switch: moving a row
+ * writes the order, a limit writes the section's pref, a switch takes the
+ * section out of the order and turns off the sources it suggests from, and
+ * a change from elsewhere redraws the list.
  */
 add_task(async function the_launchers_sections_are_settings() {
-  await panelWithFolder(null);
-  registerCleanupFunction(() => {
-    for (const name of [
-      "browser.sval.launcher.order",
-      "browser.sval.launcher.limit.history",
-    ]) {
-      Services.prefs.clearUserPref(name);
+  const ORDER = "browser.sval.launcher.order";
+  const LIMIT = "browser.sval.launcher.limit.";
+  const PRIVATE = "browser.search.suggest.enabled.private";
+  // Firefox's prefs for whether the Launcher suggests from a section's
+  // source at all.
+  const SOURCES = {
+    tabs: ["browser.urlbar.suggest.openpage"],
+    favorites: ["browser.urlbar.suggest.bookmark"],
+    commands: [],
+    history: ["browser.urlbar.suggest.history"],
+    suggestions: [
+      "browser.search.suggest.enabled",
+      "browser.urlbar.suggest.searches",
+    ],
+  };
+  const KEYS = Object.keys(SOURCES);
+  const sourcedNow = key =>
+    SOURCES[key].map(name => Services.prefs.getBoolPref(name));
+  const touched = [
+    ORDER,
+    PRIVATE,
+    ...KEYS.map(key => LIMIT + key),
+    ...Object.values(SOURCES).flat(),
+  ];
+  // The switches write these through the page, so the task puts each back
+  // as it found it. The harness's profile turns search suggestions off.
+  const found = touched.map(name => [
+    name,
+    Services.prefs.prefHasUserValue(name) ? userValueOf(name) : undefined,
+  ]);
+  atTaskEnd(() => {
+    for (const [name, value] of found) {
+      if (value === undefined) {
+        Services.prefs.clearUserPref(name);
+      } else {
+        setUserValue(name, value);
+      }
     }
   });
+  Assert.deepEqual(
+    sourcedNow("suggestions"),
+    [false, false],
+    "the harness starts with search suggestions off"
+  );
+  await panelWithFolder(null);
   const ui = await openSettings();
   await ui.view.show("search");
-  const list = () => ui.byId("sval-launcher-sections");
+  const ID = "sval-launcher-sections";
+  const list = () => ui.byId(ID);
+  const row = key =>
+    list().querySelector(`.sval-launcher-section[data-section="${key}"]`);
+  const toggle = key =>
+    row(key)?.querySelector('sval-switch[data-role="show"]');
+  const limit = key =>
+    row(key)?.querySelector('sval-select[data-role="limit"]');
+  const order = () => Services.prefs.getCharPref(ORDER);
+  const sourced = sourcedNow;
+  /** Each section's row, top to bottom: its key and the limit it shows. */
   const rows = () =>
-    [...list().querySelectorAll(".sval-launcher-section")].map(row => [
-      row.dataset.section,
-      row.querySelector("sval-select").value,
-    ]);
+    [...list().querySelectorAll(".sval-launcher-section")]
+      .filter(el => KEYS.includes(el.dataset.section))
+      .map(el => [
+        el.dataset.section,
+        limit(el.dataset.section).hidden
+          ? null
+          : limit(el.dataset.section).value,
+      ]);
+  const flip = async (key, what) => {
+    const control = toggle(key);
+    control.scrollIntoView({ block: "center" });
+    await clickOn(control, what);
+  };
+  // The list draws again after each pref a switch writes, on a later turn,
+  // so a section's row is read once the list shows it on or off: its
+  // switch, and its limit, which only a section that is on offers.
+  const drawnAs = (key, on, what) =>
+    TestUtils.waitForCondition(
+      () =>
+        toggle(key)?.checked === on &&
+        limit(key).hidden === !on &&
+        ui.view.movableRows(ID).includes(row(key)) ===
+          order().split(",").includes(key),
+      what
+    );
   await TestUtils.waitForCondition(
-    () => list()?.checkVisibility() && rows().length === 5,
+    () => list()?.checkVisibility() && rows().length === KEYS.length,
     "Search and Launcher lists the sections"
+  );
+  Assert.equal(
+    ui.view.sectionOf(list()),
+    "svalLauncher",
+    "in the Launcher's card"
   );
   Assert.deepEqual(
     rows(),
@@ -317,77 +388,161 @@ add_task(async function the_launchers_sections_are_settings() {
       ["favorites", "3"],
       ["commands", "3"],
       ["history", "5"],
-      ["suggestions", "3"],
+      ["suggestions", null],
     ],
-    "in the default order, with the default limits"
+    "in the default order, with the default limits of those switched on"
   );
+  for (const key of KEYS) {
+    Assert.equal(
+      toggle(key).checked,
+      key !== "suggestions",
+      `${key}'s switch says whether the Launcher lists it`
+    );
+    Assert.deepEqual(
+      limit(key).choices.map(([value]) => value),
+      ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10"],
+      `${key} lists one row to ten, and no choice of none`
+    );
+    Assert.ok(
+      !row(key).querySelector("sval-button, button"),
+      `${key}'s row has no button to move, show or hide it`
+    );
+  }
 
-  const history = () => list().querySelectorAll(".sval-launcher-section")[3];
-  const up = history().querySelector("[data-role=up]");
-  up.focus();
-  up.click();
-  Assert.equal(
-    Services.prefs.getCharPref("browser.sval.launcher.order"),
-    "tabs,favorites,history,commands,suggestions",
+  const at = key =>
+    ui.view.movableRows(ID).findIndex(el => el.dataset.section === key);
+  await ui.view.moveRowByKeys(ID, at("history"), -1);
+  await TestUtils.waitForCondition(
+    () => order() === "tabs,favorites,history,commands,suggestions",
     "moving History up writes the order"
   );
   await TestUtils.waitForCondition(
     () => rows()[2][0] === "history",
     "the list follows"
   );
-  Assert.equal(
-    ui.page.document.activeElement?.dataset.key,
-    "history",
-    "focus stays on History's control"
+  await TestUtils.waitForCondition(
+    () => ui.view.focusedRow(ID)?.dataset.section === "history",
+    "and the focus stays on History's row"
   );
 
-  const limit = list().querySelectorAll("sval-select")[2];
-  await pickOption(limit, "1");
+  await pickOption(limit("history"), "1");
   Assert.equal(
-    Services.prefs.getIntPref("browser.sval.launcher.limit.history"),
+    Services.prefs.getIntPref(`${LIMIT}history`),
     1,
     "a limit writes its section's pref"
   );
 
-  Services.prefs.clearUserPref("browser.sval.launcher.order");
-  Services.prefs.clearUserPref("browser.sval.launcher.limit.history");
+  Services.prefs.clearUserPref(ORDER);
+  Services.prefs.clearUserPref(`${LIMIT}history`);
   await TestUtils.waitForCondition(
     () => rows()[3][0] === "history" && rows()[3][1] === "5",
     "a change from elsewhere redraws the list"
   );
 
-  // A section left out of the order is not shown, and says so.
-  const row = key =>
-    list().querySelector(`.sval-launcher-section[data-section="${key}"]`);
-  row("commands").querySelector("[data-role=hide]").click();
-  Assert.equal(
-    Services.prefs.getCharPref("browser.sval.launcher.order"),
-    "tabs,favorites,history,suggestions",
-    "Hide leaves it out of the order"
-  );
+  // A section's switch takes it out of the Launcher: out of the order, and
+  // off at its source, so it is suggested nowhere.
+  await flip("history", "History's switch");
   await TestUtils.waitForCondition(
-    () => row("commands")?.hasAttribute("data-not-shown"),
-    "it is listed last, as not shown"
+    () => order() === "tabs,favorites,commands,suggestions",
+    "off leaves History out of the order"
   );
-  Assert.equal(
-    ui.page.document.l10n.getAttributes(
-      row("commands").querySelector(".sval-note")
-    ).id,
-    "launcher-settings-not-shown",
-    "in words"
+  Assert.deepEqual(sourced("history"), [false], "and turns its source off");
+  await drawnAs(
+    "history",
+    false,
+    "the list draws History off, with no limit to choose"
+  );
+  Assert.deepEqual(
+    rows().map(([key]) => key),
+    ["tabs", "favorites", "commands", "suggestions", "history"],
+    "a section left out is listed last"
   );
   Assert.ok(
-    !row("commands").querySelector("[data-role=up], [data-role=down]"),
-    "and moves with none of the rest"
+    !ui.view.movableRows(ID).includes(row("history")),
+    "and has no place to be moved to"
   );
-  const last = row("suggestions").querySelector("[data-role=down]");
-  Assert.ok(last.disabled, "the last section shown moves down no further");
-  row("commands").querySelector("[data-role=show]").click();
+  await flip("history", "History's switch");
+  await TestUtils.waitForCondition(
+    () => order() === "tabs,favorites,commands,suggestions,history",
+    "on lists it again, after the others"
+  );
+  Assert.deepEqual(sourced("history"), [true], "from its source");
+  await drawnAs("history", true, "with its limit back");
+
+  // Sval's commands have no source of Firefox's: the order alone.
+  await flip("commands", "the commands' switch");
+  await TestUtils.waitForCondition(
+    () => order() === "tabs,favorites,suggestions,history",
+    "off leaves the commands out of the order"
+  );
+  await drawnAs("commands", false, "the list draws the commands off");
+  await flip("commands", "the commands' switch");
+  await TestUtils.waitForCondition(
+    () => order() === "tabs,favorites,suggestions,history,commands",
+    "and on lists them again"
+  );
+  await drawnAs("commands", true, "the list draws the commands on");
+
+  // Search suggestions write both of Firefox's prefs, and hold the choice
+  // for private windows while they are on.
+  const privately = () => row("suggestions-private");
+  Assert.ok(!privately(), "suggestions that are off offer no private row");
+  await flip("suggestions", "the suggestions' switch");
+  await TestUtils.waitForCondition(
+    () => sourced("suggestions").every(Boolean),
+    "on turns suggestions on at both sources"
+  );
   Assert.equal(
-    Services.prefs.getCharPref("browser.sval.launcher.order"),
-    "tabs,favorites,history,suggestions,commands",
-    "Show lists it after the others"
+    order(),
+    "tabs,favorites,suggestions,history,commands",
+    "at the place they kept in the order"
   );
+  await drawnAs("suggestions", true, "the list draws suggestions on");
+  await TestUtils.waitForCondition(
+    () => privately()?.checkVisibility(),
+    "with a row for private windows under them"
+  );
+  Assert.equal(limit("suggestions").value, "3", "three rows by default");
+  Assert.ok(
+    !privately().querySelector("sval-select"),
+    "the private windows' row is a switch alone"
+  );
+  const inPrivate = privately().querySelector('sval-switch[data-role="show"]');
+  Assert.ok(!inPrivate.checked, "off as Firefox ships it");
+  inPrivate.scrollIntoView({ block: "center" });
+  await clickOn(inPrivate, "the private windows' switch");
+  await TestUtils.waitForCondition(
+    () => Services.prefs.getBoolPref(PRIVATE),
+    "on shows suggestions in private windows"
+  );
+  Assert.equal(
+    order(),
+    "tabs,favorites,suggestions,history,commands",
+    "and leaves the order alone"
+  );
+
+  // The list draws again with the private windows' choice.
+  await TestUtils.waitForCondition(() => {
+    const again = privately()?.querySelector('sval-switch[data-role="show"]');
+    return again && again !== inPrivate && again.checked;
+  }, "the private windows' switch is drawn on");
+  await flip("suggestions", "the suggestions' switch");
+  await TestUtils.waitForCondition(
+    () => order() === "tabs,favorites,history,commands",
+    "off leaves suggestions out of the order"
+  );
+  Assert.deepEqual(sourced("suggestions"), [false, false], "at both sources");
+  await TestUtils.waitForCondition(
+    () => !privately(),
+    "and the private windows' row goes"
+  );
+  await drawnAs("suggestions", false, "the list draws suggestions off");
+  await flip("suggestions", "the suggestions' switch");
+  await TestUtils.waitForCondition(
+    () => order() === "tabs,favorites,history,commands,suggestions",
+    "on lists suggestions again, after the others"
+  );
+  Assert.deepEqual(sourced("suggestions"), [true, true], "from both sources");
 });
 
 /**
@@ -410,7 +565,7 @@ add_task(async function release_candidates_is_a_setting_in_about() {
   const sections = ui.view.sectionIds("about");
   Assert.equal(
     sections[sections.indexOf(ui.view.sectionOf(toggle())) - 1],
-    "updates",
+    "svalAppUpdates",
     "after Firefox's update settings"
   );
   Assert.ok(!toggle().checked, "off by default");
@@ -450,119 +605,6 @@ add_task(async function about_has_the_log_level_in_its_advanced() {
     () => select.value === "Warn",
     "a change from elsewhere moves the select"
   );
-});
-
-/**
- * The home page's Favorites… button opens Favorites as a menu at the button:
- * a favorite sets the home page, and a folder each favorite in it.
- */
-add_task(async function the_home_page_takes_favorites() {
-  await panelWithFolder(null);
-  const { SvalFavoritesStore } = ChromeUtils.importESModule(
-    "moz-src:///browser/components/sval/SvalFavoritesStore.sys.mjs"
-  );
-  const store = await within(
-    SvalFavoritesStore.startFor(SvalPanel.engine),
-    10_000,
-    "the profile's Favorites"
-  );
-  const ONE = "https://example.com/one";
-  const TWO = "https://example.com/two";
-  const THREE = "https://example.com/three";
-  const PINNED = "https://example.com/pinned";
-  const made = await store.insertTree(
-    [
-      { title: "One", url: ONE },
-      {
-        title: "Pages",
-        children: [
-          { title: "Two", url: TWO },
-          { title: "Three", url: THREE },
-        ],
-      },
-    ],
-    { pins: [{ title: "Pinned", url: PINNED }] }
-  );
-  atTaskEnd(async () => {
-    for (const guid of made) {
-      await store.delete(guid);
-    }
-  });
-  const [, folder] = made;
-  await SpecialPowers.pushPrefEnv({
-    set: [["browser.startup.homepage", "about:home"]],
-  });
-  const ui = await openSettings();
-  await ui.view.show("homepage");
-  const button = () => ui.byId("customHomepageReplaceWithBookmarksButton");
-  await TestUtils.waitForCondition(() => button(), "the home page's page");
-
-  const menu = async () => {
-    const opened = TestUtils.waitForCondition(
-      () => ui.byId("sval-use-favorite-menu")?.state === "open",
-      "the button opens Favorites as a menu"
-    );
-    button().click();
-    await opened;
-    return ui.byId("sval-use-favorite-menu");
-  };
-  const homePage = () =>
-    Services.prefs.getStringPref("browser.startup.homepage");
-
-  let popup = await menu();
-  Assert.ok(
-    !ui.page.gSubDialog._topDialog,
-    "and no dialog of Firefox's bookmarks"
-  );
-  const one = await TestUtils.waitForCondition(() =>
-    popup.querySelector("menuitem[label='One']")
-  );
-  popup.activateItem(one);
-  await TestUtils.waitForCondition(
-    () => homePage() === ONE,
-    "a favorite becomes the home page"
-  );
-
-  // The pins follow Favorites, under a heading (pins-root spec §6).
-  popup = await menu();
-  const pinned = await TestUtils.waitForCondition(() =>
-    popup.querySelector("menuitem[label='Pinned']")
-  );
-  const items = [...popup.children].filter(el => !el.hidden);
-  const caption = items.findIndex(el => el.localName === "menucaption");
-  Assert.greater(caption, 0, "a heading after Favorites");
-  Assert.equal(items.indexOf(pinned), caption + 1, "with the pins under it");
-  popup.activateItem(pinned);
-  await TestUtils.waitForCondition(
-    () => homePage() === PINNED,
-    "a pin becomes the home page"
-  );
-
-  popup = await menu();
-  const pages = popup.querySelector(`menu[data-guid="${folder}"]`);
-  const shown = BrowserTestUtils.waitForPopupEvent(pages.menupopup, "shown");
-  pages.openMenu(true);
-  await within(shown, 10_000, "the folder's submenu showing");
-  const all = await TestUtils.waitForCondition(() =>
-    pages.menupopup.querySelector(`[data-pick-folder="${folder}"]`)
-  );
-  pages.menupopup.activateItem(all);
-  await TestUtils.waitForCondition(
-    () => homePage() === `${TWO}|${THREE}`,
-    "a folder makes each favorite in it a home page"
-  );
-  Assert.equal(
-    document.getElementById("home-button").closest(".sval-set")?.dataset.set,
-    "nav",
-    "Home stays in the toolbar's Navigation set"
-  );
-  const win = await within(
-    BrowserTestUtils.openNewBrowserWindow(),
-    10_000,
-    "a window opening"
-  );
-  await within(BrowserTestUtils.closeWindow(win), 10_000, "the window closing");
-  await SpecialPowers.popPrefEnv();
 });
 
 /**
@@ -638,7 +680,7 @@ add_task(async function about_links_to_the_privacy_policy() {
     () => link()?.checkVisibility(),
     "About shows the privacy link"
   );
-  Assert.equal(ui.view.sectionOf(link()), "support", "in the support links");
+  Assert.equal(ui.view.sectionOf(link()), "svalHelp", "in the support links");
   const { href, newTab } = ui.view.link("supportPrivacy");
   Assert.equal(
     href,
@@ -649,8 +691,8 @@ add_task(async function about_links_to_the_privacy_policy() {
 });
 
 /**
- * Appearance links to no Firefox Home, and the default browser is offered in
- * General alone, not again under Workspaces.
+ * Appearance links to no Firefox Home, and the default browser is offered
+ * once in General, not again beside the home page's settings.
  */
 add_task(async function no_firefox_home_link_and_one_default_browser() {
   await BrowserTestUtils.withNewTab("about:preferences", async browser => {
@@ -670,11 +712,16 @@ add_task(async function no_firefox_home_link_and_one_default_browser() {
     const home = view.byId("related-settings-home-link");
     Assert.ok(!home?.checkVisibility(), "no link to Firefox Home");
 
-    await view.show("workspaces");
-    await drawn("svalHomepage");
+    await view.show("general");
+    await drawn("svalHome");
     Assert.ok(
       !view.section("defaultBrowserHome"),
-      "General alone offers the default browser"
+      "the home page's settings offer no default browser"
+    );
+    Assert.equal(
+      view.sectionCount("svalDefaultBrowser"),
+      1,
+      "which General offers once"
     );
   });
 });
@@ -687,19 +734,24 @@ add_task(async function copy_copies_the_text_you_select() {
   await panelWithFolder(null);
   const ui = await openSettings();
   await ui.view.show("appearance");
-  const text = ui.view.section("svalAddressBar").querySelector("h2");
+  // A card's line of words: its heading starts with the card's icon, which
+  // a click would land on.
+  const text = () =>
+    ui.view
+      .section("svalPanel")
+      ?.querySelector(".sval-settings-section-description");
   await TestUtils.waitForCondition(
-    () => text?.checkVisibility(),
+    () => text()?.checkVisibility(),
     "Appearance shows its cards"
   );
   // A person scrolls to text below the window's bottom before clicking it.
-  text.scrollIntoView({ block: "center", behavior: "instant" });
+  text().scrollIntoView({ block: "center", behavior: "instant" });
   ui.view.searchField.focus();
   // A click on text selects it; the text is no control, which the a11y
   // checks require of whatever a click lands on.
   AccessibilityUtils.setEnv({ mustHaveAccessibleRule: false });
   for (let clickCount = 1; clickCount <= 3; clickCount++) {
-    EventUtils.synthesizeMouse(text, 4, 4, { clickCount }, ui.page);
+    EventUtils.synthesizeMouse(text(), 4, 4, { clickCount }, ui.page);
   }
   AccessibilityUtils.resetEnv();
   const selected = ui.page.getSelection().toString();

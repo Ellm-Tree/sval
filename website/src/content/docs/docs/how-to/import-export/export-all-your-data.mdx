@@ -3,6 +3,9 @@ title: Export all your Sval data
 description: Save everything Sval keeps on this device as one ZIP file of plain JSON.
 ---
 
+import Since from "../../../../../components/docs/Since.astro";
+import Until from "../../../../../components/docs/Until.astro";
+
 Sval can save your Workspaces, Favorites, history, and settings from this
 device in one file. You can read the file without Sval.
 
@@ -11,7 +14,17 @@ tools.
 
 ## Steps
 
+<Until v="0.1.0-rc.13">
+
 1. Open Settings › Workspaces & Tabs.
+
+</Until>
+
+<Since v="0.1.0-rc.13">
+
+1. Open Settings › About Sval.
+
+</Since>
 
 2. Under Import and export, select **Export all Sval data**.
 3. Select **Export…**.

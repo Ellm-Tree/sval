@@ -167,6 +167,14 @@
   --sval-icon-dark: url("chrome://browser/content/sval/icons/moon.svg");
   --sval-icon-theme-auto: url("chrome://browser/content/sval/icons/sun-moon.svg");
   --sval-icon-spellcheck: url("chrome://browser/content/sval/icons/spell-check.svg");
+  --sval-icon-language: url("chrome://browser/content/sval/header-icons/languages.svg");
+  --sval-icon-zoom: url("chrome://browser/content/sval/icons/search.svg");
+  --sval-icon-fonts: url("chrome://browser/content/sval/icons/text-cursor.svg");
+  --sval-icon-address-bar: url("chrome://browser/content/sval/icons/link.svg");
+  --sval-icon-suggestions: url("chrome://browser/content/sval/icons/message-square-text.svg");
+  --sval-icon-files: url("chrome://browser/content/sval/icons/file-text.svg");
+  --sval-icon-proxy: url("chrome://browser/content/sval/icons/route.svg");
+  --sval-icon-confirmations: url("chrome://browser/content/sval/icons/circle-help.svg");
   --sval-icon-plugins: url("chrome://browser/content/sval/icons/plug.svg");
   --sval-icon-policies: url("chrome://browser/content/sval/icons/file-check.svg");
   --sval-icon-policy-docs: url("chrome://browser/content/sval/icons/file-text.svg");

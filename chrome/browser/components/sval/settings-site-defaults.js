@@ -197,8 +197,9 @@
       SettingGroupManager.registerGroups({
         [GROUP_ID]: {
           headingLevel: 2,
+          icon: "site-settings",
           controlAttrs: {
-            label: "Defaults",
+            label: "Defaults for every site",
             description:
               "A site follows these defaults until you make a choice for the site.",
             searchkeywords:
@@ -217,7 +218,10 @@
             {
               id: "svalSiteMedia",
               control: "sval-choice",
-              controlAttrs: { label: "Video and audio", look: "segments" },
+              controlAttrs: {
+                label: "Video and audio that starts on its own",
+                look: "segments",
+              },
               options: lazy.MEDIA_CHOICES.map(([value, label]) => ({
                 value,
                 controlAttrs: { label },

@@ -102,10 +102,10 @@ add_task(async function sites_holds_the_defaults_then_the_list() {
   const ui = await openSites();
   const nav = ui.view.nav();
   const sites = nav.findIndex(entry => entry.pane === "sites");
-  Assert.equal(
-    sites,
-    nav.findIndex(entry => entry.pane === "privacy") + 1,
-    "Sites follows Privacy and protection in the nav"
+  Assert.deepEqual(
+    nav.slice(sites - 3, sites).map(entry => entry.pane),
+    ["privacy", "browsingData", "passwords"],
+    "Sites follows Privacy and protection, History and data and Passwords in the nav"
   );
   const named = nav[sites].label;
   Assert.ok(named, "the nav names the category");

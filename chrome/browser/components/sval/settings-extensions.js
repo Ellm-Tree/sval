@@ -196,11 +196,14 @@
       SettingGroupManager.registerGroups({
         [this.INSTALL_GROUP_ID]: {
           headingLevel: 2,
+          icon: "import",
           controlAttrs: { label: "Installing from websites" },
           items: [
             {
               id: "warnAddonInstall",
-              l10nId: "permissions-addon-install-warning3",
+              controlAttrs: {
+                label: "Warn when a website tries to install an extension",
+              },
               items: [
                 {
                   id: "addonExceptions",
@@ -240,6 +243,7 @@
       SettingGroupManager.registerGroups({
         [this.UPDATES_GROUP_ID]: {
           headingLevel: 2,
+          icon: "update",
           controlAttrs: {
             label: "Extension updates",
             searchkeywords: "extension update wait delay days",

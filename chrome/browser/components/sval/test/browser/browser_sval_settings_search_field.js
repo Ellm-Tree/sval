@@ -10,8 +10,8 @@
  * Settings' own fields of Firefox's are Sval's: the search box is a search
  * `sval-field` (`settings.xhtml`) that searches as typed,
  * empties with its clear button and takes the focus with its text selected
- * from Find in Settings; the home page's address field is a `sval-field`
- * that adds the address it holds. No rule of Firefox's sheets reaches
+ * from Find in Settings; the address a new tab opens is a `sval-field`
+ * that keeps the address it holds. No rule of Firefox's sheets reaches
  * either.
  */
 
@@ -111,31 +111,37 @@ add_task(async function settings_search_is_a_sval_field() {
   );
 });
 
-add_task(async function the_home_page_address_is_a_sval_field() {
+add_task(async function the_new_tab_address_is_a_sval_field() {
+  const NEW_TAB_URL = "browser.sval.newTab.url";
   await SpecialPowers.pushPrefEnv({
-    set: [["browser.startup.homepage", "about:home"]],
+    set: [
+      [NEW_TAB_URL, "https://example.com/"],
+      ["browser.startup.homepage", "https://example.com/"],
+    ],
   });
   const ui = await openSettings();
-  await ui.view.show("homepage");
+  await ui.view.show("general");
   const field = await TestUtils.waitForCondition(
-    () => ui.byId("customHomepageAddUrlInput"),
-    "the home page's address field"
+    () =>
+      ui.byId("sval-new-tab-address")?.checkVisibility() &&
+      ui.byId("sval-new-tab-address"),
+    "the address a new tab opens"
   );
   await fieldDrawn(field);
   Assert.equal(field.localName, "sval-field", "the address is a sval-field");
-  await translated(field);
-  Assert.ok(field.placeholder, "Fluent gives it its placeholder");
+  Assert.equal(field, ui.view.setting("svalNewTabAddress"), "the setting's");
+  Assert.ok(field.placeholder, "with an example for its placeholder");
+  Assert.equal(field.value, "https://example.com/", "holding the address");
   assertNoFirefoxSheet(field, "the address");
-  await typeInto(field, "https://example.com/");
-  ui.byId("customHomepageAddAddressButton").click();
+  await typeInto(field, "https://example.org/start");
+  await keyOn(field, "KEY_Enter", "the address field");
   await TestUtils.waitForCondition(
     () =>
-      Services.prefs.getStringPref("browser.startup.homepage") ===
-      "https://example.com/",
-    "Add address makes it the home page"
+      Services.prefs.getStringPref(NEW_TAB_URL) === "https://example.org/start",
+    "Enter keeps the address typed"
   );
   await TestUtils.waitForCondition(
-    () => field.value === "",
-    "and empties the field"
+    () => field.value === "https://example.org/start",
+    "and the field shows it"
   );
 });

@@ -327,6 +327,9 @@ add_task(async function the_session_link_field_is_labelled() {
   const acc = await accessibleOf(fieldInner(field));
   Assert.equal(acc.name, text, "the label names the field");
   Assert.equal(fieldInner(field).type, "password", "the link is hidden");
+  // Kagi's card is under the list of search engines, below the window's
+  // foot, and a person scrolls to its field before pressing the eye.
+  field.scrollIntoView({ block: "center" });
   Assert.ok(await pressReveal(field), "the eye shows it");
   Assert.ok(!(await pressReveal(field)), "and hides it again");
 });

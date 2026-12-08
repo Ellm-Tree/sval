@@ -7,10 +7,10 @@
 /* import-globals-from sval_preferences_helpers.js */
 
 /**
- * Settings › Workspaces & Tabs › Idle tabs (archive controls spec §2): archiving
- * tabs in groups and splits waits for archiving in Workspaces and stays off
- * until the user turns it on, and archiving idle Peeks has its own box and
- * time there, gone from the Links pane.
+ * Settings › Tabs › Idle tabs (archive controls spec §2): archiving tabs in
+ * groups and splits waits for archiving in Workspaces and stays off until
+ * the user turns it on. Archiving idle Peeks has its own box and time in
+ * Links, under the Peek switch.
  */
 
 Services.scriptloader.loadSubScript(
@@ -39,17 +39,32 @@ add_setup(async function () {
 });
 
 /**
- * Opens Settings on Workspaces once Idle tabs shows.
+ * Opens Settings on Tabs once Idle tabs shows.
  *
  * @returns {Promise<Function>} which finds a setting's control by its id.
  */
 async function openIdleTabs() {
   const { view } = await openPane(
-    "workspaces",
-    ({ view: v }) => v.setting("svalPeekArchive")?.checkVisibility(),
-    "Idle tabs is showing in Workspaces"
+    "tabs",
+    ({ view: v }) => v.setting("svalAutoArchive")?.checkVisibility(),
+    "Idle tabs is showing in Tabs"
   );
   return id => view.setting(id);
+}
+
+/**
+ * Opens Settings on Links once the Peeks' archive row shows.
+ *
+ * @returns {Promise<object>} `{ view, control }`, `control` finding a
+ *   setting's control by its id.
+ */
+async function openIdlePeeks() {
+  const { view } = await openPane(
+    "links",
+    ({ view: v }) => v.setting("svalPeekArchive")?.checkVisibility(),
+    "Archive idle Peeks is showing in Links"
+  );
+  return { view, control: id => view.setting(id) };
 }
 
 add_task(async function groups_and_splits_wait_for_workspace_archiving() {
@@ -112,7 +127,7 @@ add_task(async function idle_peeks_have_their_own_box_and_time() {
     360,
     "an idle Peek is archived after 6 hours by default"
   );
-  const control = await openIdleTabs();
+  const { control } = await openIdlePeeks();
   const box = control("svalPeekArchive");
   const after = control("svalPeekArchiveAfter");
   Assert.ok(box.checked, "Archive idle Peeks starts checked");
@@ -120,7 +135,7 @@ add_task(async function idle_peeks_have_their_own_box_and_time() {
   await fieldDrawn(after);
   Assert.equal(after.value, "360", "showing 6 hours");
   Assert.deepEqual(
-    [...fieldInner(after).options].map(option => option.value),
+    after.choices.map(([value]) => value),
     ["60", "360", "1440", "10080"],
     "the times on offer, and Never left to the box"
   );
@@ -154,16 +169,24 @@ add_task(async function idle_peeks_have_their_own_box_and_time() {
   await SvalSettingsTestUtils.closeAll();
 });
 
-add_task(async function the_links_pane_no_longer_holds_the_peek_time() {
-  const ui = await openSettings();
-  await ui.view.show("links");
-  await TestUtils.waitForCondition(
-    () => ui.byId("sval-peek")?.checkVisibility(),
-    "the Links pane is showing"
-  );
+add_task(async function the_peeks_archive_is_set_in_links_alone() {
+  const { view } = await openIdlePeeks();
+  for (const id of ["svalPeekArchive", "svalPeekArchiveAfter"]) {
+    Assert.equal(
+      view.sectionOf(view.setting(id)),
+      "svalLinksApps",
+      `${id} is under Links from other apps`
+    );
+    Assert.ok(
+      !view.settingIds("svalTabArchive").includes(id),
+      `and Idle tabs holds no ${id}`
+    );
+  }
   Assert.ok(
-    !ui.byId("sval-peek-idle"),
-    "a Peek's idle time is set only in Idle tabs"
+    !view
+      .section("svalTabArchive")
+      .querySelector(`#sval-setting-svalPeekArchive`),
+    "shown or hidden"
   );
   await SvalSettingsTestUtils.closeAll();
 });

@@ -21,8 +21,8 @@
   --sval-card-hover: var(--sval-settings-card-hover);
   /* The site page's own colours (site page design, "Tokens"). */
   --settings-warn: #9a6700;
-  --settings-warn-bg: rgba(154, 103, 0, 0.07);
-  --settings-warn-border: rgba(154, 103, 0, 0.3);
+  --settings-warn-bg: rgba(154, 103, 0, 0.1);
+  --settings-warn-border: rgba(154, 103, 0, 0.45);
   --settings-note-bg: rgba(31, 107, 255, 0.06);
   --settings-note-border: rgba(31, 107, 255, 0.24);
   /* The page's one colour for a problem, an error or a refusal, and its
@@ -54,8 +54,8 @@
 @media (prefers-color-scheme: dark) {
   :root {
     --settings-warn: #ffc53d;
-    --settings-warn-bg: rgba(255, 197, 61, 0.1);
-    --settings-warn-border: rgba(255, 197, 61, 0.32);
+    --settings-warn-bg: rgba(255, 197, 61, 0.16);
+    --settings-warn-border: rgba(255, 197, 61, 0.55);
     --settings-note-bg: rgba(92, 242, 255, 0.07);
     --settings-note-border: rgba(92, 242, 255, 0.26);
     --danger-outline-border: rgba(255, 138, 144, 0.5);
@@ -135,10 +135,13 @@
 
 /* A card's title after the mark of the service it is about. The trim
    above is for text, so it is undone where the title is a row. */
+.sval-card h2.sval-heading-icon,
 .sval-card h2.sval-heading-brand {
   display: flex;
   align-items: center;
   gap: var(--space-small);
+  /* A long word breaks where the card is narrower than the word. */
+  overflow-wrap: anywhere;
 
   > img {
     flex: none;
@@ -157,6 +160,17 @@
 .sval-field-label,
 .sval-field-label {
   display: block;
+}
+
+/* A heading inside a card names the rows under it: a row's size, in the
+   title's ink and weight, so it reads as over them and under the card's
+   title. */
+.sval-card h3,
+.sval-setting-group-label {
+  color: var(--sval-ink);
+  font-size: var(--settings-text-size);
+  font-weight: 600;
+  line-height: var(--settings-line-height);
 }
 
 /* A row's own words, which say what its control does. */
@@ -229,9 +243,24 @@
   font-size: var(--settings-note-size);
   line-height: var(--settings-line-height);
 
+  /* A warning shows its sign before its words. */
   &:is([data-tone="warn"], [data-tone="error"]) {
+    position: relative;
+    padding-inline-start: calc(var(--space-medium) + 18px + var(--space-small));
     border-color: var(--settings-warn-border);
     background: var(--settings-warn-bg);
+
+    &::before {
+      content: "";
+      position: absolute;
+      inset-block-start: calc(var(--space-small) + 0.1em);
+      inset-inline-start: var(--space-medium);
+      width: 18px;
+      height: 18px;
+      background: var(--sval-icon-warning) center / contain no-repeat;
+      -moz-context-properties: fill;
+      fill: var(--settings-warn);
+    }
   }
 
   &[data-tone="error"] {
@@ -262,6 +291,18 @@
    wrap under it. */
 .sval-add-row > .sval-field-label {
   font-size: var(--settings-note-size);
+}
+
+/* An add row whose inputs take lines of their own: each label sits close
+   over its input, apart from the input above it, and the buttons sit apart
+   from the last input. */
+.sval-add-row[data-lines] {
+  padding: var(--space-large);
+}
+
+.sval-add-row[data-lines] > .sval-field-label:not(:first-child),
+.sval-add-row[data-lines] > .sval-add-row-controls:last-child {
+  margin-block-start: var(--space-small);
 }
 
 .sval-add-row-controls,
@@ -324,6 +365,58 @@ sval-row[disabled] {
 :is(.sval-pane, dialog) :is(button, input, summary, a):focus-visible {
   outline: var(--focus-outline);
   outline-offset: var(--focus-outline-offset);
+}
+
+/* Add a device's steps, each apart from the next, in a box of their own
+   under the list of devices. */
+.sval-flow {
+  gap: var(--space-medium);
+  padding: var(--space-large);
+}
+
+.sval-flow-steps {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-medium);
+}
+
+/* The code's own announcement repeats the countdown beside the code, so
+   it is for a screen reader alone. */
+#sval-offer-status[data-state="ready"] {
+  position: absolute;
+  clip-path: inset(50%);
+  overflow: hidden;
+  width: 1px;
+  height: 1px;
+  white-space: nowrap;
+}
+
+/* The devices, one to a row in a box: its picture, then its name, which
+   this device's row holds in a field. */
+.sval-device-list {
+  --sval-row-padding-block: var(--space-small);
+  --sval-row-padding-inline: var(--space-large);
+  --sval-row-min-height: 52px;
+  --sval-row-gap: var(--space-medium);
+  --sval-row-divider: 1px solid var(--sval-border-subtle);
+
+  border: 1px solid var(--sval-border);
+  border-radius: 12px;
+}
+
+.sval-device-row:first-child {
+  --sval-row-divider: none;
+}
+
+.sval-device-row > .sval-device-name {
+  flex: 1;
+  --sval-field-width: min(100%, 22em);
+}
+
+.sval-devices {
+  display: flex;
+  flex-direction: column;
+  gap: var(--settings-row-gap);
 }
 
 /* The device flow takes the place of the button that opens it. */
@@ -1122,17 +1215,28 @@ sval-choice {
   font-weight: 600;
 }
 
-/* The Launcher's sections, in order: each one's name, its limit and the
-   buttons that move it. */
+/* The Launcher's sections, in order: each one's name, its limit and its
+   switch. */
 /* A row wraps, so at a large text size its controls go under its name and
    the pane keeps to the window's width (WCAG 2.2 1.4.10). */
 .sval-launcher-section {
   --sval-row-wrap: wrap;
   --sval-row-gap: var(--space-small);
+  --sval-row-min-height: 44px;
 
-  > .sval-lead {
+  > .sval-lead,
+  > .sval-launcher-words {
     flex: 1 1 auto;
     margin: 0;
+  }
+
+  > .sval-launcher-words {
+    display: flex;
+    flex-direction: column;
+
+    > .sval-lead {
+      margin: 0;
+    }
   }
 }
 
@@ -2069,10 +2173,13 @@ dialog .sval-dropbox-folders {
   border-block-start: 1px solid var(--sval-border-subtle);
 }
 
+/* The button goes under the heading where the card is too narrow for
+   both. */
 .sval-blocking-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-medium);
+  gap: var(--space-small) var(--space-medium);
 }
 
 .sval-card .sval-blocking-head h3 {
@@ -2109,13 +2216,6 @@ dialog .sval-dropbox-folders {
   margin-block-start: var(--space-xxsmall);
 }
 
-.sval-blocking-ro {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-small) var(--space-medium);
-}
-
 /* A list's row in the blocking section: its name and what it says about
    itself, beside its switch. */
 .sval-blocking-words {
@@ -2145,13 +2245,6 @@ dialog .sval-dropbox-folders {
   display: flex;
   flex-direction: column;
   gap: var(--space-xlarge);
-}
-
-.sval-keys-switches:not([hidden]) {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-large);
-  margin-block-end: var(--space-large);
 }
 
 .sval-keys-table {
@@ -2480,6 +2573,13 @@ dialog .sval-dropbox-folders {
   .sval-links-tile {
     opacity: 0.55;
   }
+}
+
+/* Link Docking's button, then its rules or the form that adds one. */
+.sval-link-rules {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-medium);
 }
 
 .sval-pane sval-select.sval-links-workspace-select {

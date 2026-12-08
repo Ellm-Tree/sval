@@ -4,6 +4,8 @@ description: Add a site's search to Sval when the engine you want isn't listed.
 ---
 
 import Screenshot from "../../../../../components/Screenshot.astro";
+import Since from "../../../../../components/docs/Since.astro";
+import Until from "../../../../../components/docs/Until.astro";
 
 If a site puts your search in its address, you can add the site as a
 search engine. Then you can search the site from the address bar, or make
@@ -14,15 +16,38 @@ You search Codeberg often and want to reach its search from the address bar.
 ## Steps
 
 1. Open Settings › Search and Launcher.
+
+<Until v="0.1.0-rc.13">
+
 2. Under Additional search engines, select **Add search engine**.
+
+</Until>
+
+<Since v="0.1.0-rc.13">
+
+2. Under Search engines, select **Add search engine**.
+
+</Since>
+
 3. In **Search engine name**, type a name.
 4. In **URL with %s in place of search term**, type the search's address,
    with %s where the words go.
 5. Optional: in **Keyword (optional)**, type a short word, like cb.
 6. Select **Add Engine**.
 
+<Until v="0.1.0-rc.13">
+
 The engine shows in the list under Additional search engines, and in the
 Default search engine menu.
+
+</Until>
+
+<Since v="0.1.0-rc.13">
+
+The engine shows in the list under Search engines, and in the **Default
+search engine** menu.
+
+</Since>
 
 <Screenshot name="docs-add-a-search-engine" frame="rounded" maxWidth={560} alt="The Add Search Engine dialog with the name Codeberg, the address https://codeberg.org/explore/repos?q=%s, and the keyword cb" />
 

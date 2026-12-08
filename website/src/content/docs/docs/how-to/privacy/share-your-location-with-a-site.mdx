@@ -3,6 +3,9 @@ title: Share your location with a site
 description: Answer a site's request for your location, and block or allow it later from the location button.
 ---
 
+import Since from "../../../../../components/docs/Since.astro";
+import Until from "../../../../../components/docs/Until.astro";
+
 When a site asks for your location, a location button shows next to the
 site controls. You answer from there.
 
@@ -31,8 +34,20 @@ site. Either way, the page reloads.
 - Sval gets your location from your operating system alone.
 - In an agent's tab, Sval asks you even on a site where you allowed
   location, and doesn't offer to remember your answer.
+
+<Until v="0.1.0-rc.13">
+
 - To block every site from asking, open Settings › Sites. Under Defaults,
   set Location to **Block**.
+
+</Until>
+
+<Since v="0.1.0-rc.13">
+
+- To block every site from asking, open Settings › Sites. Under Defaults
+  for every site, set **Access your location** to **Block**.
+
+</Since>
 
 ## Related pages
 

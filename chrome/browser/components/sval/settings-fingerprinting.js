@@ -2,8 +2,8 @@
  * Copyright 2026 Ellm Tree, Inc. */
 
 /**
- * Privacy and protection's Fingerprinting and Privacy signals sections,
- * declared as `svalFingerprinting` and `svalSignals`: a setting for each of
+ * Privacy and protection's Fingerprinting and Tracking sections,
+ * declared as `svalFingerprinting` and `svalTracking`: a setting for each of
  * the settings `SvalFingerprinting` describes, the fingerprinting choice
  * `SvalPrivacySettings` adds, Strict, and Restore with its Undo. Each
  * group's own switches are in the Fingerprinting section's Advanced, under
@@ -308,10 +308,11 @@
       SettingGroupManager.registerGroups({
         svalFingerprinting: {
           headingLevel: 2,
+          icon: "fingerprinting",
           controlAttrs: {
             label: "Fingerprinting",
             description:
-              "Sval's defaults make you look like other Sval users and rarely break sites.",
+              "Fingerprinting is how a site recognizes your device without cookies, from details such as screen size, fonts, and graphics. Sval's protection makes your device look like other people's, and rarely breaks a site.",
             searchkeywords: "fingerprinting rfp canvas webgl strict",
           },
           items: [
@@ -362,17 +363,26 @@
               })),
           ],
         },
-        // What Sval tells sites: a group of `SvalFingerprinting`'s in a
-        // section of its own.
-        svalSignals: {
+        // What Sval tells sites, a group of `SvalFingerprinting`'s, with
+        // the rest of Firefox's tracking protection in its Advanced.
+        svalTracking: {
           headingLevel: 2,
+          icon: "trackers",
+          subcategory: "tracking",
           controlAttrs: {
-            label: "Privacy signals",
-            searchkeywords: "gpc global privacy control do not track dnt",
+            label: "Tracking",
+            searchkeywords:
+              "gpc global privacy control do not track dnt tracking query parameters redirect referrer",
           },
-          items: signals.shown.map(setting =>
-            shownItem(setting, setting.advanced ? { advanced: true } : {})
-          ),
+          items: [
+            ...signals.shown
+              .filter(setting => !setting.advanced)
+              .map(setting => shownItem(setting)),
+            ...window.SvalPrivacySettings.trackingItems,
+            ...signals.shown
+              .filter(setting => setting.advanced)
+              .map(setting => shownItem(setting, { advanced: true })),
+          ],
         },
       });
     },

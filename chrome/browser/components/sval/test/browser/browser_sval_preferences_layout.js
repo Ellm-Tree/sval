@@ -80,15 +80,18 @@ add_task(async function a_plain_open_lands_on_svals_sync_category() {
  */
 const NAV = [
   "general",
-  "workspaces",
-  "links",
-  "sync",
   "appearance",
+  "tabs",
+  "links",
   "search",
+  "downloads",
   "privacy",
+  "browsingData",
+  "passwords",
   "sites",
   "extensions",
   "agents",
+  "sync",
   "keyboard",
 ];
 
@@ -125,7 +128,8 @@ add_task(async function every_nav_category_opens() {
 
 /**
  * An address naming a category Sval folded into another lands on that
- * category, with the section it named.
+ * category, with the section it named, and one naming a card by the
+ * category that held it before lands on the category that holds the card.
  */
 add_task(async function old_addresses_land_where_their_topic_is() {
   await panelWithFolder(await makeTempDir("sval-shared"));
@@ -140,22 +144,36 @@ add_task(async function old_addresses_land_where_their_topic_is() {
     ["svalProtections-sites", "sites"],
     ["permissionsData", "sites"],
     ["privacy-permissions", "sites"],
-    ["svalWorkspaces", "workspaces"],
-    ["tabsBrowsing", "workspaces"],
+    ["svalWorkspaces", "tabs"],
+    ["workspaces", "tabs"],
+    ["home", "general"],
     ["languages", "general"],
-    ["downloads", "general"],
+    ["downloads", "downloads"],
     ["accessibility", "appearance"],
     ["privacy-trackingprotection", "privacy"],
-    ["passwordsAutofill", "privacy"],
-    ["privacy-logins", "privacy"],
+    ["privacy-sitedata", "browsingData"],
+    ["passwordsAutofill", "passwords"],
+    ["tabsBrowsing", "tabs"],
+    ["privacy-logins", "passwords"],
   ];
-  for (const [address, pane] of landings) {
+  // Each address is tried, so one that lands elsewhere is named with where
+  // it went, beside every other.
+  const landed = [];
+  for (const [address] of landings) {
     await ui.view.show("search");
     await TestUtils.waitForCondition(
       () => ui.view.shownPane === "search",
       "away first"
     );
-    await ui.view.visit(address, pane);
+    // The page goes to the address on its hashchange, which comes on a
+    // later task.
+    const shown = BrowserTestUtils.waitForEvent(
+      ui.page.document,
+      "sval-settings-shown"
+    );
+    ui.page.location.hash = address;
+    await within(shown, 10_000, `#${address} showing a category`);
+    landed.push([address, ui.view.shownPane]);
     // With no code to enter in this state, the address it named puts the
     // caret on the Sync card's way forward.
     if (address === "svalDevices-claim") {
@@ -165,6 +183,11 @@ add_task(async function old_addresses_land_where_their_topic_is() {
       );
     }
   }
+  Assert.deepEqual(
+    landed,
+    landings,
+    "each address lands on the category that holds its topic"
+  );
 });
 
 /**
@@ -185,6 +208,58 @@ add_task(async function a_site_pages_old_address_opens_it_in_sites() {
     ui.view.address,
     SvalSettingsTestUtils.address("sites", "site?host=example.com"),
     "at its address in Sites"
+  );
+});
+
+/**
+ * A page under a category is an entry of its own in the tab's history, so
+ * the browser's Back returns from it to the category that opened it, and
+ * to no category shown before that one.
+ */
+add_task(async function back_from_a_categorys_page_returns_to_the_category() {
+  await panelWithFolder(null);
+  const ui = await openSettings();
+  const doc = ui.page.document;
+  const shows = pane =>
+    within(
+      BrowserTestUtils.waitForEvent(
+        doc,
+        "sval-settings-shown",
+        false,
+        event => event.detail.pane === pane
+      ),
+      10_000,
+      `${pane} showing`
+    );
+  await ui.view.show("sync");
+  await ui.view.show("browsingData");
+  Assert.equal(ui.view.shownPane, "browsingData", "History and data shows");
+
+  // As Firefox's settings open History's page (`gotoPref`).
+  const opened = shows("history");
+  ui.page.gotoPref("history");
+  await opened;
+  const page = ui.byId("sval-pane-history");
+  Assert.ok(page.checkVisibility(), "History's page shows");
+  Assert.ok(!ui.view.isShown("browsingData"), "in the category's place");
+  Assert.equal(
+    ui.view.navEntry("browsingData").getAttribute("aria-current"),
+    "page",
+    "with its category still the nav's current one"
+  );
+
+  const back = shows("browsingData");
+  ui.page.history.back();
+  await back;
+  await TestUtils.waitForCondition(
+    () => ui.view.isShown("browsingData"),
+    "Back returns to History and data"
+  );
+  Assert.ok(!page.checkVisibility(), "from History's page");
+  Assert.equal(
+    ui.view.address,
+    SvalSettingsTestUtils.address("browsingData"),
+    "at the category's address"
   );
 });
 
@@ -253,13 +328,13 @@ add_task(async function search_finds_moved_and_advanced_settings() {
   const ui = await openSettings();
   const search = query => ui.view.search(query);
 
-  await search("zoom text only");
-  const zoom = ui.view.section("zoom");
+  await search("zoom");
+  const zoom = ui.view.section("svalZoom");
   Assert.ok(zoom.checkVisibility(), "a moved group is found");
   Assert.equal(ui.view.paneOf(zoom), "appearance", "under its new category");
 
   await search("certificates");
-  const certificates = ui.view.section("certificates");
+  const certificates = ui.view.section("svalCertificates");
   Assert.ok(certificates.checkVisibility(), "an advanced group is found");
   Assert.ok(
     ui.byId("sval-privacy-advanced").open,

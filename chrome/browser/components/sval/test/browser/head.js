@@ -3780,17 +3780,36 @@ async function pickChoice(choice, value) {
 }
 
 /**
- * Chooses `value` in `select` as a person's pick in its dropdown does: the
- * dropdown sets the native select's choice, and its closing calls
+ * Chooses `value` in `select` as a person's pick in its dropdown does. A
+ * select that draws its own list (`ownList`), as each of Settings' does,
+ * opens it at a click, and a click on a row picks the row. A native select's
+ * dropdown sets the select's choice, and its closing calls
  * `userFinishedInteracting`, which fires `input` and `change`
- * (`SelectChild`'s `Forms:DismissedDropDown`). The dropdown itself is a
- * popup the parent draws, so this starts where it hands back.
+ * (`SelectChild`'s `Forms:DismissedDropDown`). That dropdown is a popup the
+ * parent draws, so the pick starts where it hands back.
  *
  * @param {Element} select A `sval-select`.
  * @param {string} value
  */
 async function pickOption(select, value) {
   await fieldDrawn(select);
+  if (select.ownList) {
+    const shown = BrowserTestUtils.waitForEvent(select, "sval-select-shown");
+    select.scrollIntoView({ block: "center" });
+    await clickOn(fieldInner(select), "the select");
+    await within(shown, 5_000, "the select's list showing");
+    const list = select.listPopup;
+    const item = [...list.querySelectorAll(":scope > menuitem")][
+      select.choices.findIndex(([choice]) => choice === value)
+    ];
+    Assert.ok(item, `the select offers ${value}`);
+    const hidden = BrowserTestUtils.waitForPopupEvent(list, "hidden");
+    // As a click on the row does (`XULPopupElement.activateItem`).
+    list.activateItem(item);
+    await within(hidden, 5_000, "the select's list closing");
+    await fieldDrawn(select);
+    return;
+  }
   const inner = fieldInner(select);
   inner.focus();
   const before = inner.selectedIndex;

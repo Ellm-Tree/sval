@@ -92,8 +92,8 @@ const FIREFOX_ELEMENTS = [
  * shows the category of Sval's that holds the section.
  */
 const FIREFOX_PANE_OF = new Map([
-  ["applications", "paneDownloads"],
-  ["history2", "panePrivacy"],
+  ["svalFileTypes", "paneDownloads"],
+  ["svalHistory", "panePrivacy"],
   ["historyAdvanced", "panePrivacy"],
 ]);
 
@@ -129,9 +129,7 @@ const PANE_SCRIPTS = [
   ["settings-cookies.js", "SvalCookiesSettings"],
   ["settings-site-defaults.js", "SvalSiteDefaultsSettings"],
   ["settings-archive.js", "SvalArchiveSettings"],
-  ["settings-warnings.js", "SvalWarningsSettings"],
   ["settings-battery-saver.js", "SvalBatterySaverSettings"],
-  ["settings-favorites.js"],
   ["settings-keyboard.js", "SvalKeyboardSettings"],
   ["settings-extensions.js", "SvalExtensionsSettings"],
   ["settings-links.js", "SvalLinksSettings"],
@@ -174,6 +172,12 @@ function paneIdOf(alias) {
 }
 
 /**
+ * Parts of a category in Firefox's page whose topic is a category of its
+ * own in Sval's, by the address that named them.
+ */
+const MOVED_PARTS = new Map([["privacy-logins", "passwords"]]);
+
+/**
  * The category and the part of it an address's hash names. A category
  * Settings doesn't know goes to General.
  *
@@ -194,6 +198,10 @@ function parseRoute(hash) {
   const friendly = /^pane[A-Z]/.test(category)
     ? category[4].toLowerCase() + category.slice(5)
     : category;
+  const moved = MOVED_PARTS.get(`${friendly}-${part}`);
+  if (moved) {
+    return { pane: moved, part: null };
+  }
   const movedPart = part && LEGACY_PANE_MAPPINGS.has(`${friendly}-${part}`);
   const direct = paneIdOf(category);
   if (direct && !movedPart) {
@@ -295,7 +303,16 @@ function hostGlobal(global, get) {
 function defineHostGlobals() {
   window.Preferences = Preferences;
   window.SettingGroupManager = SettingGroupManager;
-  window.gotoPref = route => SvalSettingsPage.go(route ?? location.hash);
+  // A page under a category is an entry of its own, so the browser's Back
+  // returns from it to the category that opened it.
+  window.gotoPref = route => {
+    const { pane, part } = parseRoute(
+      String(route ?? location.hash).replace(/^#/, "")
+    );
+    return ALL.get(pane)?.parent
+      ? SvalSettingsPage.open(pane, part)
+      : SvalSettingsPage.go(route ?? location.hash);
+  };
   window.srdSectionEnabled = () => true;
   window.gAppUpdater = null;
   window.createDefaultBrowserConfig = () => ({ items: [] });
@@ -463,7 +480,16 @@ export const SvalSettingsPage = {
    */
   async go(route) {
     await mounted;
-    const { pane, part } = parseRoute((route ?? "").replace(/^#/, ""));
+    const parsed = parseRoute((route ?? "").replace(/^#/, ""));
+    const { part } = parsed;
+    // An address may name a card by the category that held it before the
+    // card moved to another.
+    const card = part && `[data-subcategory="${CSS.escape(part)}"]`;
+    const pane =
+      card && !this.panes.get(parsed.pane)?.querySelector(card)
+        ? ([...this.panes].find(([, el]) => el.querySelector(card))?.[0] ??
+          parsed.pane)
+        : parsed.pane;
     const hash = part ? `#${pane}-${part}` : `#${pane}`;
     // The bare address is General's, and stays as it was opened.
     const bare = !location.hash && hash === `#${PANES[0].id}`;
@@ -588,11 +614,13 @@ export const SvalSettingsPage = {
         }
       }
       for (const advanced of el.querySelectorAll("sval-advanced")) {
+        // One that holds no settings matches by its own words.
         const show =
           !words ||
           !!advanced.querySelector(
             "[data-search-hit], sval-setting:not([data-search-miss])"
-          );
+          ) ||
+          (!advanced.querySelector("sval-setting") && matches(advanced, words));
         advanced.toggleAttribute("data-search-miss", !show);
         if (words && show && !advanced.open) {
           advanced.open = true;
@@ -937,10 +965,17 @@ async function loadMarkup() {
     );
   }
   for (const section of parsed.querySelectorAll("[data-sval-pane]")) {
-    SvalSettingsPage.markup.set(
-      section.dataset.svalPane,
-      document.importNode(section, true)
-    );
+    const card = document.importNode(section, true);
+    // A card's heading wears the icon it names, as a declared section's
+    // does (`sval-settings-section`).
+    for (const heading of card.querySelectorAll("h2[data-sval-icon]")) {
+      const icon = document.createElement("img");
+      icon.src = lazy.iconURL(heading.dataset.svalIcon);
+      icon.alt = "";
+      heading.classList.add("sval-heading-icon");
+      heading.prepend(icon);
+    }
+    SvalSettingsPage.markup.set(section.dataset.svalPane, card);
   }
 }
 

@@ -4,6 +4,8 @@ description: Type part of a command's name to make a Workspace, move a tab, spli
 ---
 
 import Screenshot from "../../../../../components/Screenshot.astro";
+import Since from "../../../../../components/docs/Since.astro";
+import Until from "../../../../../components/docs/Until.astro";
 
 Besides opening pages, the Launcher runs Sval's commands. Type a few
 letters of what you want to do, then pick the command from the list.
@@ -17,7 +19,18 @@ reaching for the mouse.
 
 1. Press <kbd>⌘L</kbd> (<kbd>Ctrl+L</kbd> on Windows and Linux).
 2. Type part of the command's name, like "move" or "new wor".
+
+<Until v="0.1.0-rc.13">
+
 3. Under Commands, select the command.
+
+</Until>
+
+<Since v="0.1.0-rc.13">
+
+3. Under Sval Commands, select the command.
+
+</Since>
 
 The command runs on the tab you're on.
 
@@ -45,8 +58,21 @@ name, then select
 
 - A command with its own shortcut shows the shortcut in the line under the
   list, next to **Runs it from anywhere**.
+
+<Until v="0.1.0-rc.13">
+
 - The Commands section lists up to 3 commands. The full list of commands
   is in [Address bar and Launcher](/docs/reference/launcher/#commands).
+
+</Until>
+
+<Since v="0.1.0-rc.13">
+
+- The Sval Commands section lists up to 3 commands. The full list of
+  commands is in [Address bar and Launcher](/docs/reference/launcher/#commands).
+
+</Since>
+
 - To leave a command's list, press Escape, or press Backspace in the
   empty field.
 

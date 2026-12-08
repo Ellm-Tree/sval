@@ -502,24 +502,63 @@ sval-setting {
   min-width: min(var(--settings-text-min), 100%);
 }
 
-/* The label over a control that takes the row's width names it as a
-   title does. */
-[data-place="below"] > .sval-setting-text > .sval-setting-label {
-  color: var(--sval-ink);
-  font-weight: 600;
-}
-
 .sval-setting-support {
   font-size: var(--settings-note-size);
 }
 
-/* Settings nested under a row, indented under it. */
+/* A setting's notice: its words, then the button that puts it away at its
+   top corner. */
+.sval-setting-row.sval-notice {
+  flex-direction: row;
+  align-items: flex-start;
+  gap: var(--space-small);
+
+  > .sval-setting-text {
+    flex: 1;
+  }
+
+  > .sval-setting-dismiss {
+    flex: none;
+  }
+}
+
+/* Files and applications' search field. The list is a handful of rows,
+   which need no search of their own, and Firefox's code for the list reads
+   the field, so it stays in the page. */
+#sval-setting-applicationsFilter {
+  display: none;
+}
+
+/* A key's name in a row's words or in Keyboard shortcuts' list, as a key
+   cap. */
+.sval-keycap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-width: 1.7em;
+  height: 1.7em;
+  margin-inline: 1px;
+  padding: 0 0.45em;
+  border-radius: 6px;
+  background: var(--sval-sunken);
+  box-shadow: inset 0 0 0 1px var(--sval-border);
+  font: inherit;
+  font-size: 0.85em;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* Settings nested under a row, indented under it along a line that ties
+   them to it. */
 .sval-setting-nested {
   display: flex;
   flex-direction: column;
   gap: var(--settings-row-gap);
   margin-block-start: var(--space-medium);
-  padding-inline-start: var(--space-xlarge);
+  margin-inline-start: var(--space-small);
+  padding-inline-start: var(--space-large);
+  border-inline-start: 2px solid var(--sval-border-subtle);
 }
 
 sval-choice-option > .sval-setting-nested {
@@ -530,6 +569,13 @@ sval-choice-option > .sval-setting-nested {
   display: flex;
   flex-direction: column;
   gap: var(--settings-row-gap);
+}
+
+/* A group after other rows starts under a line, so its heading is seen
+   to open a part of the card. */
+sval-setting + sval-setting > .sval-setting-group {
+  padding-block-start: var(--space-large);
+  border-block-start: 1px solid var(--sval-border-subtle);
 }
 
 /* A row a press on which opens something, and a list's rows: bordered, as
@@ -571,6 +617,21 @@ sval-choice-option > .sval-setting-nested {
 .sval-setting-list > moz-box-item {
   --box-border: none;
   --box-border-radius: 0;
+}
+
+/* Firefox's update rows each draw a box item inside themselves, which
+   takes its edges from the element that holds it. */
+.sval-setting-list :is(update-state, update-information) {
+  --box-border-inline-start: none;
+  --box-border-inline-end: none;
+  --box-border-block-start: none;
+  --box-border-block-end: none;
+  --box-border-radius-start: 0;
+  --box-border-radius-end: 0;
+}
+
+.sval-setting-list update-information {
+  --box-border-block-start: 1px solid var(--sval-border-subtle);
 }
 
 .sval-setting-list > moz-box-item + moz-box-item {

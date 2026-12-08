@@ -237,6 +237,7 @@ prefs; `SvalSettingsRegistry.SYNCED_PREFS` is the whole list.
 | `browser.formfill.enable` | |
 | `browser.menu.showViewImageInfo` | |
 | `browser.newtabpage.enabled` | |
+| `browser.sval.newTab.url` | The address new tabs open, when the user chose one. Only a web page's address applies. |
 | `browser.newtabpage.pinned` | The user's pinned shortcuts. |
 | `browser.newtabpage.activity-stream.feeds.section.highlights` | |
 | `browser.newtabpage.activity-stream.feeds.topsites` | |

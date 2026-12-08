@@ -4,6 +4,8 @@ description: What each control in Settings › Sync and devices does, and what t
 ---
 
 import Screenshot from "../../../../components/Screenshot.astro";
+import Since from "../../../../components/docs/Since.astro";
+import Until from "../../../../components/docs/Until.astro";
 
 Sval syncs through a folder you choose, and encrypts everything it puts
 there with a key only your devices have. Settings › Sync and devices holds
@@ -13,10 +15,23 @@ the folder, this device's name, adding a device, and the sync key.
 
 ## Sync
 
+<Until v="0.1.0-rc.13">
+
 The top row of the Sync card shows the sync indicator's icon and words,
 then the buttons for the current state, with **Stop Syncing** last. The
 first button is the most likely fix. The sync folder comes under the row.
 While no folder is chosen, the Sync card offers three ways to sync.
+
+</Until>
+
+<Since v="0.1.0-rc.13">
+
+The top row of the Sync card shows the sync indicator's icon and words,
+then the buttons for the current state, with **Stop syncing** last. The
+first button is the most likely fix. The sync folder comes under the row.
+While no folder is chosen, the Sync card offers three ways to sync.
+
+</Since>
 
 - **A folder on this computer…** You choose a folder every device can
   reach, such as a folder in iCloud Drive.
@@ -37,9 +52,22 @@ While no folder is chosen, the Sync card offers three ways to sync.
   your sync key" until you save a backup.
 - **Sync now.** Sval syncs straight away, and the Sync card says **Sval
   couldn't sync.** when the sync fails.
+
+<Until v="0.1.0-rc.13">
+
 - **Stop Syncing.** After you confirm, this computer
   stops syncing and keeps every Workspace while Sval forgets the sign-in for
   an SMB server or Dropbox.
+
+</Until>
+
+<Since v="0.1.0-rc.13">
+
+- **Stop syncing.** After you confirm, this computer stops syncing and
+  keeps every Workspace while Sval forgets the sign-in for an SMB server
+  or Dropbox.
+
+</Since>
 
 When something needs you, the Sync card names the problem and offers the
 fix. In the table, *folder* stands for the sync folder's name.
@@ -95,11 +123,31 @@ dialog.
 **Restore** checks the backup key against the Workspaces in the sync folder
 and closes the dialog once Sval restores the sync key.
 
+<Until v="0.1.0-rc.13">
+
 ## Devices
 
 - **Device name.** Other devices show the device name next to agent
   Workspaces. The name doesn't sync.
 - **Other devices.** The names of your other devices.
+
+</Until>
+
+<Since v="0.1.0-rc.13">
+
+## Your devices
+
+The Your devices card lists the devices that are syncing your Workspaces,
+with this device first.
+
+- **This device.** The first row holds this device's name in a field, and
+  your other devices show the name you type in the field.
+- Each of your other devices has a row with the device's name. Until
+  another device syncs, the card reads "No other device is syncing with
+  this device yet."
+
+</Since>
+
 - **Add a device…** The button shows while this computer is syncing. Sval
   shows a one-time code at once.
 

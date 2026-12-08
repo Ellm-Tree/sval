@@ -4,6 +4,8 @@ description: Let a page play video and audio for one visit, or choose what a sit
 ---
 
 import Screenshot from "../../../../../components/Screenshot.astro";
+import Since from "../../../../../components/docs/Since.astro";
+import Until from "../../../../../components/docs/Until.astro";
 
 Out of the box, every site is on Ask first. Nothing plays, with sound or
 without, until you allow it. When a page tries to play, Sval asks whether
@@ -46,8 +48,20 @@ page can play.
 ## Change the default for every site
 
 1. Open Settings › Sites.
+
+<Until v="0.1.0-rc.13">
+
 2. Under Defaults, in **Video and audio**, choose **Always allow**,
    **Ask first**, or **Always deny**.
+
+</Until>
+
+<Since v="0.1.0-rc.13">
+
+2. Under Defaults for every site, in **Video and audio that starts on its
+   own**, choose **Always allow**, **Ask first**, or **Always deny**.
+
+</Since>
 
 ## Details
 

@@ -3,6 +3,9 @@ title: Play video from streaming services
 description: Turn on DRM so Netflix, Disney+, Spotify, and other streaming services play in Sval.
 ---
 
+import Since from "../../../../../components/docs/Since.astro";
+import Until from "../../../../../components/docs/Until.astro";
+
 Sval plays video and music from Netflix, Disney+, Spotify, and other
 services that protect what they stream with DRM. Sval downloads Google's
 Widevine for DRM the first time a site needs DRM and you agree.
@@ -19,15 +22,38 @@ The page reloads. Sval downloads Widevine, and the video or music plays.
 ## Turn DRM off or on in Settings
 
 1. Go to Settings › General.
+
+<Until v="0.1.0-rc.13">
+
 2. Under Media, turn **Play DRM-controlled content** off or on.
+
+</Until>
+
+<Since v="0.1.0-rc.13">
+
+2. Under Media, turn **Play copy-protected video (DRM)** off or on.
+
+</Since>
 
 ## Details
 
 - Sval asks only once. After you select **Enable DRM**, every site that
   needs DRM plays without asking.
 - Until you agree, Sval doesn't download Widevine or contact Google for it.
+
+<Until v="0.1.0-rc.13">
+
 - **Play DRM-controlled content** syncs to your other computers, so DRM is
   on or off on all of them.
+
+</Until>
+
+<Since v="0.1.0-rc.13">
+
+- **Play copy-protected video (DRM)** syncs to your other computers, so
+  DRM is on or off on every computer.
+
+</Since>
 
 ## If something goes wrong
 

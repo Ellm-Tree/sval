@@ -230,12 +230,12 @@ add_task(async function settings_lists_the_dictionary_and_offers_more() {
   atTaskEnd(() => view.close());
   await view.show("general");
   await TestUtils.waitForCondition(
-    () => view.section("svalSpellCheck")?.checkVisibility(),
+    () => view.section("svalSpelling")?.checkVisibility(),
     "General shows Spell check"
   );
   await view.settingDrawn("downloadDictionaries");
   Assert.deepEqual(
-    view.settingIds("svalSpellCheck"),
+    view.settingIds("svalSpelling"),
     ["checkSpelling", "svalDictionaries", "downloadDictionaries"],
     "Spell check holds the switch, the dictionaries and a link to more"
   );
@@ -317,8 +317,8 @@ add_task(async function removing_the_dictionary_takes_its_language_away() {
   remove.click();
   await within(uninstalled, 10_000, "Remove uninstalling the dictionary");
   await TestUtils.waitForCondition(
-    () => !view.setting("svalDictionaries")?.checkVisibility(),
-    "and Spell check lists no dictionary"
+    () => !dictionaryRow(view),
+    "and Spell check lists the dictionary no more"
   );
   Assert.equal(
     await within(AddonManager.getAddonByID(ID), 5_000, "the lookup"),

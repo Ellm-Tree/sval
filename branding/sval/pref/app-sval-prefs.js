@@ -531,6 +531,10 @@ pref("browser.sval.loadHistoryInTabs", true);
 pref("browser.sval.favorites.bookmarklets", true);
 // The home page shows the row of pinned Favorites (home-favorites spec §2).
 pref("browser.sval.home.favorites", true);
+// The address new tabs open, where the user gave one in Settings › General
+// (`SvalHomePage.watchNewTabAddress`). Empty for the home page or a blank
+// page, which `browser.newtabpage.enabled` chooses between. Synced.
+pref("browser.sval.newTab.url", "");
 // The hidden Workspace panel slides in over the page while the pointer rests
 // at the window's edge on its side (SvalPanelReveal). Device-local, as the
 // panel's side is, since it answers to this device's screen.

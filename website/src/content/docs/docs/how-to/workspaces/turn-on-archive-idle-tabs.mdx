@@ -4,6 +4,8 @@ description: Have Sval put away tabs you haven't used in a while, for every Work
 ---
 
 import Screenshot from "../../../../../components/Screenshot.astro";
+import Since from "../../../../../components/docs/Since.astro";
+import Until from "../../../../../components/docs/Until.astro";
 
 When Archive idle tabs in Workspaces is on, Sval moves tabs you haven't used
 for a set time out of their Workspace and into History, under Archived tabs.
@@ -14,20 +16,45 @@ to. You want the old ones gone without closing each one yourself.
 
 ## Turn it on for every Workspace
 
+<Until v="0.1.0-rc.13">
+
 1. Open Settings › Workspaces & Tabs.
 2. Under Idle tabs, turn on **Archive idle tabs in Workspaces**.
 3. In **After** under **Archive idle tabs in Workspaces**, choose how long
    a tab can go unused.
+
+</Until>
+
+<Since v="0.1.0-rc.13">
+
+1. Open Settings › Tabs.
+2. Under Idle tabs, turn on **Archive idle tabs in Workspaces**.
+3. In **A tab is idle after**, choose how long a tab can go unused.
+
+</Since>
 
 ## Archive tabs in groups and Splits too
 
 Sval can archive idle tabs in groups and Splits too, once you turn on a
 second switch under Archive idle tabs in Workspaces.
 
+<Until v="0.1.0-rc.13">
+
 1. Open Settings › Workspaces & Tabs.
 2. Under Idle tabs, turn on **Archive idle tabs in Workspaces**.
 3. Under **Archive idle tabs in Workspaces**, turn on **Also archive tabs in
    groups and splits**.
+
+</Until>
+
+<Since v="0.1.0-rc.13">
+
+1. Open Settings › Tabs.
+2. Under Idle tabs, turn on **Archive idle tabs in Workspaces**.
+3. Under **Archive idle tabs in Workspaces**, turn on **Also archive tabs in
+   groups and Splits**.
+
+</Since>
 
 ## Choose a different time for one Workspace
 
@@ -42,13 +69,27 @@ tabs in Workspaces is off in Settings.
 
 ## Details
 
+<Until v="0.1.0-rc.13">
+
 - Archive idle tabs in Workspaces starts off. Turning the switch on sets
   After to 7 Days, and you can change After to 12 Hours, 24 Hours, or 30 Days
   at any time.
 
+</Until>
+
+<Since v="0.1.0-rc.13">
+
+- Archive idle tabs in Workspaces starts off. Turning the switch on sets
+  **A tab is idle after** to 7 days, and you can change the time to 12
+  hours, 24 hours, or 30 days at any time.
+
+</Since>
+
 - A tab counts as used when you stay on the tab for a few seconds after
   going to it, clicking in the page, or typing there. A use on any of your
   devices counts.
+
+<Until v="0.1.0-rc.13">
 
 - Sval never archives these tabs:
   - A tab set to Never archive in the tab's menu.
@@ -64,11 +105,42 @@ tabs in Workspaces is off in Settings.
   whole. A group stays in the Workspace after Sval archives every tab in the
   group.
 
+</Until>
+
+<Since v="0.1.0-rc.13">
+
+- Sval never archives these tabs:
+  - A tab set to Never archive in the tab's menu.
+  - A tab in a group or a Split, unless you turned on **Also archive tabs in
+    groups and Splits**.
+  - A tab you're looking at in any window.
+  - A tab that's playing sound.
+  - A tab kept awake with Keep Awake.
+  - A tab in Picture-in-Picture or a call.
+  - A tab holding text you typed.
+- With **Also archive tabs in groups and Splits** on, Sval archives a
+  Split only when every tab in the Split is idle, and the Split comes back
+  whole. A group stays in the Workspace after Sval archives every tab in the
+  group.
+
+</Since>
+
 - **Keep archived tabs for.** This setting decides how long History keeps
   an archived tab: 7, 30, or 90 days. The setting starts at 30 days.
 
+<Until v="0.1.0-rc.13">
+
 - Every setting under Settings › Workspaces & Tabs › Idle tabs syncs to
   your other devices.
+
+</Until>
+
+<Since v="0.1.0-rc.13">
+
+- Every setting under Settings › Tabs › Idle tabs syncs to your other
+  devices.
+
+</Since>
 
 - Tabs in a private window are never archived.
 

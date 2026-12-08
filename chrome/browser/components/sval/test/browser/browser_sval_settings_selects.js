@@ -10,7 +10,9 @@
  * Settings' selects that are one pref each show the pref when the pane
  * opens, and a pick in each writes it: the rows of pins, how long an
  * agent's alert waits, how long an unused agent Workspace is kept, and where
- * fingerprinting protection runs.
+ * fingerprinting protection runs. None of their choices carries an icon,
+ * and each still opens a list of its own in the page, as every select in
+ * Settings does.
  */
 
 Services.scriptloader.loadSubScript(
@@ -24,7 +26,7 @@ Services.scriptloader.loadSubScript(
 const SELECTS = [
   {
     id: "sval-pins-lines",
-    pane: "workspaces",
+    pane: "appearance",
     pick: "2",
     pref: "browser.sval.pins.lines",
     read: () => String(Services.prefs.getIntPref("browser.sval.pins.lines")),
@@ -104,10 +106,27 @@ add_task(async function each_select_shows_and_writes_its_pref() {
     ui.page.SvalSettingsUI._openAdvanced(select);
     await fieldDrawn(select);
     Assert.equal(select.value, read(), `${id} shows its setting`);
-    Assert.equal(fieldInner(select).value, read(), "and draws it");
+    Assert.ok(!select.hasIcons, `${id}'s choices carry no icons`);
+    Assert.ok(select.ownList, "and it draws its own list");
+    const button = fieldInner(select);
+    Assert.equal(button.localName, "button", "from a button of its own");
+    const labelOf = value =>
+      select.choices.find(([choice]) => choice === value)[1];
+    Assert.equal(
+      button.querySelector(".label").textContent,
+      labelOf(read()),
+      "which shows the choice"
+    );
     Assert.notEqual(pick, read(), `${id} starts somewhere else than ${pick}`);
+    // Opens the list with a click and picks from it, as a person does.
     await pickOption(select, pick);
-    Assert.equal(read(), pick, `a pick in ${id} writes its setting`);
+    Assert.equal(read(), pick, `a pick in ${id}'s list writes its setting`);
     Assert.equal(select.dataset.value, pick, "and the select shows it");
+    Assert.equal(
+      fieldInner(select).querySelector(".label").textContent,
+      labelOf(pick),
+      "by its label"
+    );
+    Assert.equal(select.listPopup, null, "with its list closed");
   }
 });

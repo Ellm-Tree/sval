@@ -62,18 +62,18 @@ async function openClients() {
 }
 
 /**
- * The setup instructions start collapsed, under a summary that names them
- * and shows the mark of each app they cover.
+ * The setup instructions open with the page while it lists no agent, under
+ * a summary that names them and shows the mark of each app they cover.
  */
-add_task(async function the_setup_instructions_start_collapsed() {
+add_task(async function the_setup_instructions_open_while_no_agent_is_paired() {
   const { page, view } = await openSvalSettings();
   await view.show("agents");
   const setup = page.document.getElementById("sval-agent-clients-setup");
   await setup.updateComplete;
-  Assert.ok(!setup.open, "collapsed");
+  Assert.ok(setup.open, "open");
   Assert.ok(
-    !page.document.getElementById("sval-agent-clients-list").checkVisibility(),
-    "the apps wait for it to open"
+    page.document.getElementById("sval-agent-clients-list").checkVisibility(),
+    "with the apps showing"
   );
   const marks = [
     ...setup.shadowRoot.querySelectorAll("summary .marks img"),
@@ -96,6 +96,30 @@ add_task(async function the_setup_instructions_start_collapsed() {
         img => img.complete && img.naturalWidth > 0
       ),
     "every mark loads"
+  );
+  BrowserTestUtils.removeTab(gBrowser.selectedTab);
+});
+
+/** Once an agent is paired, the page opens with the instructions collapsed. */
+add_task(async function the_setup_instructions_start_collapsed_with_an_agent() {
+  const { SvalAgents } = ChromeUtils.importESModule(
+    "moz-src:///browser/components/sval/SvalAgents.sys.mjs"
+  );
+  await SpecialPowers.pushPrefEnv({ set: [[SvalAgents.PREF, true]] });
+  await TestUtils.waitForCondition(() => SvalAgents.store, "access is open");
+  const { agentId } = await SvalAgents.store.pair({
+    label: "Codex",
+    workspaceId: "gone",
+  });
+  atTaskEnd(() => SvalAgents.unpair(agentId));
+  const { page, view } = await openSvalSettings();
+  await view.show("agents");
+  const setup = page.document.getElementById("sval-agent-clients-setup");
+  await setup.updateComplete;
+  Assert.ok(!setup.open, "collapsed");
+  Assert.ok(
+    !page.document.getElementById("sval-agent-clients-list").checkVisibility(),
+    "the apps wait for it to open"
   );
   BrowserTestUtils.removeTab(gBrowser.selectedTab);
 });

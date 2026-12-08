@@ -3,6 +3,9 @@ title: Install an extension update now
 description: Skip the wait on an extension update Sval is holding.
 ---
 
+import Since from "../../../../../components/docs/Since.astro";
+import Until from "../../../../../components/docs/Until.astro";
+
 When Sval finds an extension update, it waits 7 days before installing it. An
 extension can change hands, or start doing harm through an update. The wait
 gives Mozilla time to find a harmful update and turn it off before it
@@ -13,7 +16,19 @@ Sval is holding an extension update with a fix you've been waiting for.
 ## Steps
 
 1. Open Settings › Extensions.
+
+<Until v="0.1.0-rc.13">
+
 2. Under Installed, select the extension's name.
+
+</Until>
+
+<Since v="0.1.0-rc.13">
+
+2. Under Installed extensions, select the extension's name.
+
+</Since>
+
 3. In the Update waiting row, select **Update now**.
 
 If the update asks for new permissions, Sval asks you first.

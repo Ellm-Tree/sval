@@ -15,7 +15,7 @@
 
 {
   const ui = window.SvalSettingsUI;
-  const { isPrivateOnly, prefSetting } = window.SvalSettingsHelpers;
+  const { isPrivateOnly } = window.SvalSettingsHelpers;
 
   const lazy = {};
   ChromeUtils.defineESModuleGetters(lazy, {
@@ -73,8 +73,7 @@
     /**
      * Turns off every control of Sync and devices, its dialogs' included:
      * storage, syncing, pairing and the device's name have nothing to act
-     * on. The Sync card's state says why (`SvalPanelModel.syncPage`). The
-     * device name's setting is disabled too, so a redraw keeps it off.
+     * on. The Sync card's state says why (`SvalPanelModel.syncPage`).
      */
     _showPrivateOnly() {
       const controls =
@@ -145,88 +144,101 @@
       window.SvalSettingsPage.go(`${CATEGORY}-${part}`);
     },
 
-    /** The names the other devices published, or that there are none. */
-    _describeOtherDevices() {
-      const { deviceList, deviceEmpty } = this._els;
-      const others = lazy.SvalDeviceNames.others();
-      const shown = [...deviceList.children].map(row => row.textContent);
-      if (shown.join("\n") !== others.join("\n")) {
-        deviceList.replaceChildren(
-          ...others.map(name => ui._el("sval-row", {}, name))
+    /**
+     * This device's row, the first in the list of devices: its name in a
+     * field, which the other devices list it by. A name equal to the
+     * computer's is stored as none, so it follows the computer's if that
+     * changes.
+     *
+     * @returns {Element}
+     */
+    _thisDeviceRow() {
+      const shown = () =>
+        Services.prefs.getStringPref(lazy.DEVICE_NAME_PREF, "") ||
+        lazy.computerName();
+      const field = ui._el("sval-field", {
+        id: "sval-device-name",
+        className: "sval-device-name",
+        value: shown(),
+        placeholder: lazy.computerName(),
+        attrs: { maxlength: "64", spellcheck: "false", autocomplete: "off" },
+        disabled: isPrivateOnly(),
+        ariaLabel: "This device's name",
+        ariaDescribedby: "sval-device-this",
+      });
+      field.addEventListener("change", () => {
+        const name = field.value.replace(/\s+/g, " ").trim();
+        Services.prefs.setStringPref(
+          lazy.DEVICE_NAME_PREF,
+          name === lazy.computerName() ? "" : name
         );
-      }
-      deviceList.hidden = !others.length;
-      if (!others.length !== !!deviceEmpty.firstChild) {
-        deviceEmpty.replaceChildren(
-          ...(others.length
-            ? []
-            : [
-                ui._emptyState(
-                  "No other devices",
-                  "Devices you add show in this list."
-                ),
-              ])
-        );
-      }
+        field.value = shown();
+      });
+      return ui._el(
+        "sval-row",
+        { className: "sval-device-row", dataset: { device: "this" } },
+        ui._glyph("laptop"),
+        field,
+        ui._el(
+          "span",
+          { className: "sval-note", id: "sval-device-this", slot: "end" },
+          "This device"
+        )
+      );
     },
 
     /**
-     * Declares the Devices section: this device's name, the other devices'
-     * names, and Add a device's flow, the last two Sval's own parts.
+     * The devices: this one, then the names the other devices published,
+     * or that there are none.
+     */
+    _describeOtherDevices() {
+      const { deviceList, deviceEmpty } = this._els;
+      const others = lazy.SvalDeviceNames.others();
+      // This device's row stays as it is, with what is being typed in it.
+      const [mine, ...rows] = deviceList.children;
+      if (!mine) {
+        deviceList.append(this._thisDeviceRow());
+      }
+      const shown = rows.map(row => row.textContent);
+      if (shown.join("\n") !== others.join("\n")) {
+        for (const row of rows) {
+          row.remove();
+        }
+        deviceList.append(
+          ...others.map(name =>
+            ui._el(
+              "sval-row",
+              { className: "sval-device-row" },
+              ui._glyph("laptop"),
+              ui._el("span", { className: "sval-lead" }, name)
+            )
+          )
+        );
+      }
+      ui._setText(
+        deviceEmpty,
+        others.length ? "" : "No other device is syncing with this device yet."
+      );
+    },
+
+    /**
+     * Declares the Devices section: the list of devices and Add a device's
+     * flow, both Sval's own parts.
      */
     register() {
-      const { Preferences, SettingGroupManager, SvalSettingsPage } = window;
-      // Other devices show the name beside the agent Workspaces that came
-      // from this one. It is device-local, and this device alone publishes
-      // it. A name equal to the computer's is stored as none, so it follows
-      // the computer's if that changes.
-      prefSetting("svalDeviceName", lazy.DEVICE_NAME_PREF, {
-        type: "string",
-        get: name => name || lazy.computerName(),
-        set: typed => {
-          const name = String(typed).replace(/\s+/g, " ").trim();
-          return name === lazy.computerName() ? "" : name;
-        },
-        // A tidied name the pref already holds changes nothing, so the field
-        // is drawn again with it.
-        onUserChange: (_value, _deps, setting) => setting.onChange(),
-        disabled: isPrivateOnly,
-      });
-      Preferences.addSetting({ id: "svalOtherDevices" });
+      const { SettingGroupManager, SvalSettingsPage } = window;
       SettingGroupManager.registerGroups({
         svalYourDevices: {
           headingLevel: 2,
+          icon: "device",
           controlAttrs: {
-            label: "Devices",
+            label: "Your devices",
+            description:
+              "These devices are syncing your Workspaces. Your other devices show the name you type for this device.",
             searchkeywords: "device name other devices add a device code",
           },
           items: [
-            {
-              id: "svalDeviceName",
-              control: "sval-field",
-              controlAttrs: {
-                id: "sval-device-name",
-                label: "Device name",
-                description:
-                  "Other devices show the device name next to agent Workspaces.",
-                placeholder: lazy.computerName(),
-                size: "code",
-                maxlength: "64",
-                spellcheck: "false",
-                autocomplete: "off",
-              },
-            },
-            {
-              id: "svalOtherDevices",
-              control: "moz-fieldset",
-              controlAttrs: { label: "Other devices" },
-              items: [
-                SvalSettingsPage.partItem(
-                  "svalOtherDevicesList",
-                  "svalOtherDevicesList"
-                ),
-              ],
-            },
+            SvalSettingsPage.partItem("svalDevicesList", "svalDevicesList"),
             SvalSettingsPage.partItem("svalAddDevice", "svalAddDevice"),
           ],
         },

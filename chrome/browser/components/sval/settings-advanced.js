@@ -73,6 +73,7 @@
       SettingGroupManager.registerGroups({
         svalUpdates: {
           headingLevel: 2,
+          icon: "update",
           controlAttrs: {
             label: "Release candidates",
             searchkeywords: "release candidate beta updates",
@@ -91,6 +92,7 @@
         },
         svalLogLevel: {
           headingLevel: 2,
+          icon: "profiler",
           controlAttrs: {
             label: "Diagnostics log level",
             searchkeywords: "log console debug diagnostics",
@@ -112,6 +114,7 @@
         },
         svalAboutConfig: {
           headingLevel: 2,
+          icon: "settings",
           controlAttrs: {
             label: "Advanced preferences",
             description: "A wrong value in about:config can break Sval.",
@@ -130,6 +133,7 @@
         },
         svalTroubleshooting: {
           headingLevel: 2,
+          icon: "info",
           controlAttrs: {
             label: "Troubleshooting information",
             description:

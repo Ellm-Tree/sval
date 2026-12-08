@@ -4,6 +4,8 @@ description: Turn a site's JavaScript off or on from the address bar, or turn it
 ---
 
 import Screenshot from "../../../../../components/Screenshot.astro";
+import Since from "../../../../../components/docs/Since.astro";
+import Until from "../../../../../components/docs/Until.astro";
 
 To turn JavaScript on or off for the site you're on, use the JavaScript
 button in the address bar. To turn JavaScript off for every site, use
@@ -25,7 +27,19 @@ it.
 ## Turn it off for every site
 
 1. Open Settings › Sites.
+
+<Until v="0.1.0-rc.13">
+
 2. Under Defaults, turn off **Run JavaScript on every site**.
+
+</Until>
+
+<Since v="0.1.0-rc.13">
+
+2. Under Defaults for every site, turn off **Run JavaScript on every
+   site**.
+
+</Since>
 
 Sites you allowed with the JavaScript button still run JavaScript.
 

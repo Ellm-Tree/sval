@@ -5,8 +5,8 @@
 
 /**
  * Settings draws a message's words as text, so the markup some of Firefox's
- * messages hold, such as the `<strong>` around the size in Privacy and
- * protection's line about the space sites use, never shows as characters.
+ * messages hold, such as the `<strong>` around the size in History and
+ * data's line about the space sites use, never shows as characters.
  */
 
 /* import-globals-from head.js */
@@ -16,7 +16,7 @@ add_setup(failOnConsoleErrors);
 add_task(async function the_site_data_size_shows_no_markup() {
   const view = await SvalSettingsTestUtils.open();
   atTaskEnd(() => view.close());
-  await view.show("privacy");
+  await view.show("browsingData");
   await view.settingDrawn("siteDataSize");
   const row = () => view.document.getElementById("sval-setting-siteDataSize");
   // The line reads "calculating" until the size is known, and then names

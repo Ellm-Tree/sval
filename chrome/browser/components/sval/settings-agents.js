@@ -206,7 +206,7 @@
      */
     _afterLeave: null,
 
-    /** Declares Agent control and WebDriver. */
+    /** Declares Agent access, Limits and WebDriver. */
     register() {
       const { SettingGroupManager, SvalSettingsPage } = window;
       prefSetting("svalAgentsEnabled", lazy.SvalAgents.PREF);
@@ -242,8 +242,9 @@
         // nothing listens.
         svalAgentAccess: {
           headingLevel: 2,
+          icon: "agents",
           controlAttrs: {
-            label: "Agent control",
+            label: "Agent access",
             searchkeywords: "ai agents mcp automation access",
           },
           items: [
@@ -270,6 +271,18 @@
                 },
               ],
             },
+          ],
+        },
+        // What holds every agent: its pace, how long it waits for an
+        // answer, and when its unused Workspace goes.
+        svalAgentLimits: {
+          headingLevel: 2,
+          icon: "performance",
+          controlAttrs: {
+            label: "Limits for every agent",
+            searchkeywords: "agents polite speed wait answer delete workspaces",
+          },
+          items: [
             // "Be polite" on an agent's overlay holds the agent to this many
             // actions a second on each site. The user can untick it there.
             {
@@ -315,6 +328,7 @@
         // its own (`SvalWebDriver`).
         svalWebDriver: {
           headingLevel: 2,
+          icon: "command",
           controlAttrs: {
             label: "WebDriver",
             searchkeywords: "webdriver automation cookies logins",
@@ -418,11 +432,15 @@
       lifetime.topic(lazy.SvalAgents.STATE_TOPIC, redraw);
 
       this._describeAgents();
+      // The setup instructions open with the page while it lists no agent.
+      byId("sval-agent-clients-setup").open = !this._pairedAgents(
+        lazy.SvalAgents.store
+      ).length;
       this._drawClients();
     },
 
     /**
-     * A status line in Agent control's look: a mark of whether agents can
+     * A status line in Agent access's look: a mark of whether agents can
      * connect, then the words.
      *
      * @param {string} id

@@ -87,6 +87,7 @@
         [GROUP_ID]: {
           subcategory: "sitedata",
           headingLevel: 2,
+          icon: "cookies",
           iconSrc: "chrome://browser/skin/controlcenter/3rdpartycookies.svg",
           controlAttrs: {
             label: "Cookies and site data",

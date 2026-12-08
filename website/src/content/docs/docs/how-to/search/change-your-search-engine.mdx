@@ -4,6 +4,8 @@ description: Pick the engine Sval searches with from the address bar, the Launch
 ---
 
 import Screenshot from "../../../../../components/Screenshot.astro";
+import Since from "../../../../../components/docs/Since.astro";
+import Until from "../../../../../components/docs/Until.astro";
 
 Your default search engine is the one Sval uses when you type something
 that isn't an address. You picked it when you first set up Sval, and you
@@ -16,7 +18,18 @@ You've been using DuckDuckGo and want to try Startpage for a week.
 ## Steps
 
 1. Open Settings › Search and Launcher.
+
+<Until v="0.1.0-rc.13">
+
 2. Under Default search engine, choose an engine from the menu.
+
+</Until>
+
+<Since v="0.1.0-rc.13">
+
+2. Under Search engines, in **Default search engine**, choose an engine.
+
+</Since>
 
 Your next search uses the new engine.
 
@@ -30,9 +43,22 @@ Your next search uses the new engine.
 - Your choice syncs to your other devices.
 - The address bar, the Launcher, and the home page's search field all
   search with the same engine.
+
+<Until v="0.1.0-rc.13">
+
 - To search once with another engine, type its keyword and a space before
   your search. Settings › Search and Launcher lists each engine's keyword
   under Additional search engines.
+
+</Until>
+
+<Since v="0.1.0-rc.13">
+
+- To search once with another engine, type the engine's keyword and a
+  space before your search. Settings › Search and Launcher lists each
+  engine's keyword under Search engines.
+
+</Since>
 - If you choose Kagi, sign in to Kagi as well. See
   [Sign in to Kagi](/docs/how-to/search/sign-in-to-kagi/).
 

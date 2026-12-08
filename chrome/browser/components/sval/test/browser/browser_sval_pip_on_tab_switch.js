@@ -124,7 +124,7 @@ add_task(async function the_settings_switch_turns_it_off() {
     "general",
     ({ view: v }) => {
       const control = v.setting(id);
-      return control?.checkVisibility() && v.sectionOf(control) === "media";
+      return control?.checkVisibility() && v.sectionOf(control) === "svalMedia";
     },
     "the switch showing in General's Media group"
   );

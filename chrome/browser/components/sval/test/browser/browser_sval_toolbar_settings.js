@@ -9,7 +9,7 @@
 /**
  * The two choices Firefox offered from its toolbar's menu, which Sval's
  * toolbar does not have: whether the Downloads list opens as a download
- * starts (Settings › General) and whether the toolbar hides in full screen
+ * starts (Settings › Downloads) and whether the toolbar hides in full screen
  * (Settings › Appearance). Each switch shows its pref, writes it and
  * follows a change made elsewhere, and full screen follows its switch,
  * already set as the window enters it and flipped while it is in it.
@@ -26,7 +26,7 @@ const { AUTOHIDE_PREF } = ChromeUtils.importESModule(
 
 const SWITCHES = [
   {
-    pane: "general",
+    pane: "downloads",
     setting: "alwaysOpenPanel",
     pref: "browser.download.alwaysOpenPanel",
   },

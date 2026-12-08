@@ -222,6 +222,11 @@ add_task(async function a_setting_changed_elsewhere_shows_and_locks() {
     );
   }
   Assert.ok(toggle.checked && fieldInner(toggle).checked, "the switch follows");
-  Assert.equal(fieldInner(select).value, "300", "the select follows");
+  Assert.equal(select.value, "300", "the select follows");
+  Assert.equal(
+    fieldInner(select).querySelector(".label").textContent,
+    select.choices.find(([value]) => value === "300")[1],
+    "and draws its choice"
+  );
   Assert.equal(fieldInner(field).value, "9", "the field follows");
 });

@@ -3,6 +3,9 @@ title: Let an extension run in private windows
 description: Allow an extension to work in private windows, or stop it.
 ---
 
+import Since from "../../../../../components/docs/Since.astro";
+import Until from "../../../../../components/docs/Until.astro";
+
 An extension doesn't run in private windows until you let it. Once it
 runs in a private window, the extension can see what you do there.
 
@@ -11,7 +14,19 @@ You want your password manager to fill in sign-ins in private windows too.
 ## Steps
 
 1. Open Settings › Extensions.
+
+<Until v="0.1.0-rc.13">
+
 2. Under Installed, select the extension's name.
+
+</Until>
+
+<Since v="0.1.0-rc.13">
+
+2. Under Installed extensions, select the extension's name.
+
+</Since>
+
 3. Under Extension, turn on **Run in private windows**.
 
 The extension restarts so the change takes effect.

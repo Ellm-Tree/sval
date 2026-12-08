@@ -4,6 +4,7 @@ description: How the Settings page is laid out, how Find in Settings works, and 
 ---
 
 import Since from "../../../../components/docs/Since.astro";
+import Until from "../../../../components/docs/Until.astro";
 
 Settings is one page that holds every setting in Sval.
 
@@ -23,24 +24,95 @@ Settings is one page that holds every setting in Sval.
   the page reads "Your browser is being managed by your organization." and
   selecting that notice opens the policies in a new tab.
 
+<Since v="0.1.0-rc.13">
+
+## Settings › General › New tabs
+
+- **New tabs open with.** A new tab opens with **Sval Home**, **A blank
+  page**, or **A page you choose**. A Workspace with no tabs starts with a
+  new tab, so your choice covers an empty Workspace too.
+- **The page's address.** This field shows while **A page you choose** is
+  chosen, and every new tab opens the web page at the address you type.
+  Sval adds "https://" to an address that has none.
+- **Show pins on Sval Home.** While this switch is on, your pins show as
+  tiles on Sval Home.
+
+</Since>
+
 ## Settings › General › Website language
+
+<Until v="0.1.0-rc.13">
 
 Sval asks websites for pages in the languages in this list, in the order
 the list shows.
 
+</Until>
+
+<Since v="0.1.0-rc.13">
+
+A website that comes in several languages uses the first language in the
+**Languages, in order** list. Websites fall back to the other languages
+only while **Tell sites all your languages** is on in Settings › Privacy
+and protection › Fingerprinting.
+
+</Since>
+
 - **Add language.** A list of languages opens with a search field, and the
   language you pick goes to the top of the list.
+
+<Until v="0.1.0-rc.13">
 
 ## Settings › General › Spell check
 
 - **Installed dictionaries.** This lists the dictionaries you've installed.
   The remove button next to a dictionary's name uninstalls the dictionary.
 
+</Until>
+
+<Since v="0.1.0-rc.13">
+
+## Settings › General › Spelling
+
+- **Installed dictionaries.** This lists every dictionary Sval checks your
+  spelling with. A built-in dictionary reads **Comes with Sval**, and a
+  dictionary you installed has a remove button next to its name.
+- **Get more dictionaries.** The dictionaries on addons.mozilla.org open.
+
+## Settings › General › Media
+
+- **Control what's playing with media keys.** While this switch is on, the
+  play and pause key and the next and previous track keys control the
+  video or music playing in Sval. The keys on your keyboard or headset
+  work while another app is in front. The switch is on by default.
+
+## Settings › General › Battery and performance
+
+- **Turn on Battery Saver.** See
+  [Use Battery Saver](/docs/how-to/tabs/use-battery-saver/).
+- **Use hardware acceleration.** While this switch is on, Sval draws pages
+  and video with your computer's graphics chip. The switch is on by
+  default. Turning hardware acceleration off helps when pages look wrong
+  or video stutters, and the change applies once you restart Sval.
+
+</Since>
+
 ## Settings › Appearance › Theme
+
+<Until v="0.1.0-rc.13">
 
 - **Automatic, Light, or Dark.** This chooses whether Sval is light or
   dark, and **Automatic** follows your computer. Websites that support
   both follow your choice.
+
+</Until>
+
+<Since v="0.1.0-rc.13">
+
+- **Follow system, Light, or Dark.** This chooses whether Sval is light or
+  dark, and **Follow system** follows your computer. Websites that have a
+  dark version follow your choice.
+
+</Since>
 
 <Since v="0.1.0-rc.13">
 

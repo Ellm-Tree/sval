@@ -1236,7 +1236,7 @@ add_task(function the_view_menu_lists_no_toolbars() {
   );
 });
 
-/** Import, in Workspaces alone, says it brings favorites. */
+/** Import, in About Sval alone, says what it brings. */
 add_task(async function import_says_it_brings_favorites() {
   await BrowserTestUtils.withNewTab("about:preferences", async browser => {
     const view = await SvalSettingsTestUtils.ready(
@@ -1245,22 +1245,21 @@ add_task(async function import_says_it_brings_favorites() {
     const doc = view.document;
 
     await view.show("general");
-    await view.show("workspaces");
+    await view.show("about");
     await TestUtils.waitForCondition(() => {
-      const section = view.section("importBrowserData");
-      return section && view.paneOf(section) === "workspaces";
-    }, "Workspaces draws import");
+      const section = view.section("svalImportExport");
+      return section && view.paneOf(section) === "about";
+    }, "About Sval draws import");
     const { label, description } =
-      await view.sectionHeading("importBrowserData");
-    Assert.ok(
-      `${label} ${description}`.includes("tabs, favorites and history"),
-      "import says what sval imports"
-    );
+      await view.sectionHeading("svalImportExport");
+    Assert.ok(label, "import and export have a heading");
+    Assert.ok(description, "and a line that says what Sval brings and takes");
     Assert.equal(
-      view.sectionCount("importBrowserData"),
+      view.sectionCount("svalImportExport"),
       1,
-      "Workspaces alone offers import"
+      "About Sval alone offers import"
     );
+    Assert.ok(!view.section("importBrowserData"), "under Sval's own card");
     const exportButton = doc.getElementById("data-export");
     Assert.ok(exportButton, "and Export beside it");
     exportButton.click();

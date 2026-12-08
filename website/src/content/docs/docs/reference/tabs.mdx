@@ -5,6 +5,7 @@ description: What each part of the Workspace panel does, from the Favorites butt
 
 import Screenshot from "../../../../components/Screenshot.astro";
 import Since from "../../../../components/docs/Since.astro";
+import Until from "../../../../components/docs/Until.astro";
 
 Each Workspace keeps your tabs, groups, Splits, and pins. The Workspace
 panel shows them down one side of the window. This page goes through the
@@ -61,9 +62,21 @@ set by dragging. The row shows only when there are pins.
 - Right-clicking the row next to the pins shows **New Pin Folder…**. It
   asks for a name, then adds an empty pin folder at the end of the row.
 
+<Until v="0.1.0-rc.13">
+
 - Settings › Workspaces & Tabs › Pins sets how many lines of tiles show.
   When there are more pins than fit, the last tile reads "+" and the number
   of pins left over, and selecting the tile opens the rest.
+
+</Until>
+
+<Since v="0.1.0-rc.13">
+
+- Settings › Appearance › Workspace panel sets how many lines of tiles
+  show. When there are more pins than fit, the last tile reads "+" and the
+  number of pins left over, and selecting the tile opens the rest.
+
+</Since>
 
 - While you drag a tab and the row has no pins, the empty space reads
   **Drop to pin**.
@@ -330,6 +343,57 @@ The bar at the top of a Quick Peek shows the page's address. It also shows these
   From a pin, the page goes at the end of the Workspace, outside any group.
 - The close button closes the Quick Peek, as Escape does.
 
+<Since v="0.1.0-rc.13">
+
+## Settings › Appearance › Workspace panel
+
+- **Side of the window.** Left or Right puts the Workspace panel on that
+  side of every window, and each device keeps its own choice.
+- **Show the hidden Workspace panel at the window's edge.** While the
+  Workspace panel is hidden, it slides in over the page when you hold the
+  pointer at the edge of the window on the Workspace panel's side. This is
+  on by default. Each device keeps its own choice.
+- **Rows of pins to show.** This sets how many lines of pins show: 1, 2, 3,
+  4, 6, or 8. The setting starts at 4.
+
+## Settings › Appearance › Workspace switcher
+
+**Show your Workspaces as** sets whether you switch Workspaces from a
+menu or from a strip. [Workspaces](/docs/reference/workspaces/) lists each
+choice.
+
+## Settings › Appearance › Address bar and toolbar
+
+- **Where the address bar and toolbar sit.** **At the top of the window**
+  is the default and puts the address bar and its buttons in a row across
+  the top of the window. With **In the Workspace panel**, the address bar
+  and its buttons sit at the top of the Workspace panel, and the page runs
+  the full height of the window. See
+  [Choose where the address bar goes](/docs/how-to/launcher/choose-where-the-address-bar-goes/).
+  With **Zero-G**, the Workspace panel hides, and the address bar and the
+  site's controls float in a glass bar at the top of the page. See
+  [Use Zero-G](/docs/how-to/tabs/use-zero-g/).
+
+- **Hide the toolbar in full screen.** While the switch is on, the toolbar
+  slides away in full screen to give the page the whole screen, and comes
+  back when you move the pointer to the top. The switch is off by default on
+  a Mac and on in Windows and Linux.
+
+## Settings › Tabs › Switching tabs and Workspaces
+
+- **Show a preview when you point at a tab.** While this is on, a tab's
+  preview shows next to the Workspace panel. The switch is on by default.
+- The card's other two switches set what <kbd>⌃Tab</kbd> does and whether a
+  sideways swipe switches Workspaces.
+  [Keyboard shortcuts](/docs/reference/shortcuts/) describes both.
+
+The settings for a new tab's page are in
+[Settings › General › New tabs](/docs/reference/settings/#settings--general--new-tabs).
+
+</Since>
+
+<Until v="0.1.0-rc.13">
+
 ## Settings › Appearance › Workspace panel
 
 - **Address bar placement.** **At the top of the window** is the default
@@ -374,6 +438,8 @@ The bar at the top of a Quick Peek shows the page's address. It also shows these
   New windows is set to Pages you choose.
 - **Show pins on the home page.** While this switch is on, your pins show
   as tiles on the home page.
+
+</Until>
 
 ## Settings › Links › Links in pages
 
@@ -439,7 +505,17 @@ The bar at the top of a Quick Peek shows the page's address. It also shows these
 
 </Since>
 
+<Until v="0.1.0-rc.13">
+
 ## Settings › General › Save files to
+
+</Until>
+
+<Since v="0.1.0-rc.13">
+
+## Settings › Downloads › Saving downloads
+
+</Since>
 
 - **Open the Downloads list when a download starts.** While the switch is
   on, the Downloads list opens from the toolbar each time a download starts.

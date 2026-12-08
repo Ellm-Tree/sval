@@ -376,7 +376,7 @@ export const GROUPS = Object.freeze([
       targets(
         "all-languages",
         "Tell sites all your languages",
-        "Off: sites see only your first language. On: sites can offer your other languages, and you're easier to tell apart.",
+        "Lets sites offer your other languages, and makes you easier to track. While off, sites see only your first language.",
         // The target is in Sval's string and absent from RFPTargetsDefault.inc,
         // so off writes it back.
         { on: ["-LanguagesPrimaryOnly"], off: ["+LanguagesPrimaryOnly"] }
@@ -399,7 +399,7 @@ export const GROUPS = Object.freeze([
       targets(
         "real-cores",
         "Report the real CPU core count",
-        "Off: each site sees its own count, between half your cores and all of them. On: heavy web apps may run faster, and you're easier to tell apart.",
+        "Heavy web apps may run faster, and you're easier to track. While off, each site sees a different count, between half your cores and all your cores.",
         // NavigatorHWConcurrencyRandomized is in Sval's string and absent from
         // RFPTargetsDefault.inc, and takes precedence over the tiers. On
         // leaves it out and takes the tiers away; off writes it back.

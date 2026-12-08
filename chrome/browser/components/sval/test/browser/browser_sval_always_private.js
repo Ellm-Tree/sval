@@ -145,8 +145,15 @@ add_task(async function settings_says_nothing_is_saved() {
     }
     // Nothing in the category acts: not the device's name, not a field or
     // a switch in its sections or their dialogs.
-    const name = await view.settingDrawn("svalDeviceName");
-    Assert.equal(name.id, "sval-device-name", "the device name is drawn");
+    const name = await TestUtils.waitForCondition(
+      () => view.byId("sval-device-name"),
+      "the device name is drawn"
+    );
+    Assert.equal(
+      name.closest("sval-row")?.dataset.device,
+      "this",
+      "in this device's row of the list of devices"
+    );
     const controls = [
       ...view
         .paneElement("sync")

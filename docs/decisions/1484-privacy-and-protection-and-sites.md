@@ -18,12 +18,16 @@ One topic has one category.
 - **Privacy and protection** is Firefox's Privacy and security category,
   renamed, and Sval's Protections category is part of it. Firefox's id,
   `privacy`, is the one kept, so every link of Firefox's own lands there.
-  Sval's cards sit between Firefox's groups in the order a person reads them:
-  blocking, cookies and site data, fingerprinting, privacy signals, HTTPS-Only
-  and Secure DNS, breach warnings and browsing protection, passwords and
-  security keys, history, then Advanced. Fingerprinting protection's windows
-  are a row of the Fingerprinting card, and the cookie choice heads one
-  Cookies and site data card built from Firefox's own site data controls.
+  Sval's cards sit with Firefox's groups under five headings, in the order a
+  person reads them: Blocking and tracking (blocking, tracking,
+  fingerprinting), Connections (HTTPS-Only, Secure DNS), Warnings (browsing
+  protection, breach warnings), Signing in (passwords and security keys),
+  History and data (cookies and site data, history, private windows), then
+  Advanced. A flat run of a dozen cards can't be scanned, and a second
+  category would part settings people look for together. Fingerprinting
+  protection's windows are a row of the Fingerprinting card, and the cookie
+  choice heads one Cookies and site data card built from Firefox's own site
+  data controls.
 - **Sites** follows it, a category of Sval's: the defaults every site gets
   (JavaScript, video and audio, each permission's default as Firefox's own
   dialog writes it, pop-ups and pausing notifications), then one list of every

@@ -248,6 +248,8 @@ until you've seen the notices.
 
 ## Settings › Extensions
 
+<Until v="0.1.0-rc.13">
+
 ### Extension updates
 
 - **Days to wait before installing extension updates.** When Sval finds an
@@ -256,6 +258,14 @@ until you've seen the notices.
   longest wait is 365 days. Your other devices use the same number.
 
 ### Installed
+
+</Until>
+
+<Since v="0.1.0-rc.13">
+
+### Installed extensions
+
+</Since>
 
 The list shows every extension by name, with its description.
 
@@ -293,12 +303,31 @@ The list shows every theme you installed by name, with its description.
   devices.
 - **Find more themes.** The themes on addons.mozilla.org open in a new tab.
 
+### Extension updates
+
+- **Days to wait before installing extension updates.** When Sval finds an
+  update, Sval waits this many days before installing the update. The
+  setting starts at 7 and takes any number from 0 to 365, and 0 installs
+  updates right away. Your other devices use the same number.
+
 </Since>
 
 ### Installing from websites
 
+<Until v="0.1.0-rc.13">
+
 - **Show warning when websites try to install extensions.** Sval asks you
   before a website installs an extension.
+
+</Until>
+
+<Since v="0.1.0-rc.13">
+
+- **Warn when a website tries to install an extension.** Sval asks you
+  before a website installs an extension.
+
+</Since>
+
 - **Choose which websites can install extensions.** You see the list of
   sites that can install extensions without the warning.
 

@@ -4,6 +4,8 @@ description: Make Ctrl+Tab go to the next tab in the Workspace instead of the on
 ---
 
 import Screenshot from "../../../../../components/Screenshot.astro";
+import Since from "../../../../../components/docs/Since.astro";
+import Until from "../../../../../components/docs/Until.astro";
 
 <kbd>⌃Tab</kbd> (<kbd>Ctrl+Tab</kbd> on Windows and Linux) switches to the tab you used last in
 this Workspace. You can make the shortcut go to the next tab in the Workspace
@@ -14,8 +16,20 @@ walk down that list.
 
 ## Steps
 
+<Until v="0.1.0-rc.13">
+
 1. Open Settings › Keyboard shortcuts.
 2. In the Workspace panel group, turn off the switch for <kbd>Ctrl+Tab</kbd> switches to recently used tabs.
+
+</Until>
+
+<Since v="0.1.0-rc.13">
+
+1. Open Settings › Tabs.
+2. Under Switching tabs and Workspaces, turn off the switch for
+   <kbd>Ctrl+Tab</kbd> switches to recently used tabs.
+
+</Since>
 
 On a Mac, the switch reads <kbd>⌃Tab</kbd> switches to recently used tabs. With the
 switch off, <kbd>⌃Tab</kbd> goes to the next tab in the Workspace.

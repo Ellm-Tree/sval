@@ -34,6 +34,16 @@ const { SvalJavascript, SITE_BRANCH: JS_BRANCH } = ChromeUtils.importESModule(
 );
 
 // No page is ever served from these names, so nothing else holds them.
+// The blocking level and the prefs Sval and Firefox derive from it, as this
+// file found them: the task that reads the filter lists chooses Custom, the
+// one level that draws them.
+keepPrefs(
+  "browser.sval.adblock.",
+  "privacy.trackingprotection.",
+  "privacy.query_stripping.",
+  "browser.contentblocking.category"
+);
+
 const SITE = "sval-lists-test.com";
 const HOST = `app.${SITE}`;
 const OTHER = "sval-lists-other.com";
@@ -184,15 +194,22 @@ add_task(async function sites_is_a_list_of_rows_and_links() {
 });
 
 add_task(async function blocking_lists_are_lists_of_rows() {
+  // Only Custom draws the filter lists.
+  const { SvalBlocking } = ChromeUtils.importESModule(
+    "moz-src:///browser/components/sval/SvalBlocking.sys.mjs"
+  );
+  await SvalBlocking.customize();
   const ui = await openSettings();
   await ui.view.show("privacy");
-  const lists = await TestUtils.waitForCondition(
-    () =>
-      ui.page.document.querySelectorAll(
-        "#sval-blocking-lists sval-list.sval-blocking-list"
-      ),
-    "blocking's lists"
+  const drawn = () =>
+    ui.page.document.querySelectorAll(
+      "#sval-blocking-lists sval-list.sval-blocking-list"
+    );
+  await TestUtils.waitForCondition(
+    () => drawn().length,
+    "Custom draws blocking's lists"
   );
+  const lists = drawn();
   Assert.greater(lists.length, 0, "blocking's lists are sval-lists");
   const [list] = lists;
   const acc = await accessibleOf(list);

@@ -817,3 +817,81 @@ add_task(async function firefoxs_quick_action_buttons_never_show() {
   await within(shown, 10_000, "the Downloads panel opening");
   await closeDownloadsPanel();
 });
+
+/**
+ * Settings has a command for each category of its nav, in the nav's order,
+ * but Extensions, Agents and About Sval, which other commands open. Each
+ * opens Settings at its category.
+ */
+add_task(async function a_settings_command_opens_its_category() {
+  const { COMMANDS } = ChromeUtils.importESModule(
+    "moz-src:///browser/components/sval/SvalLauncherCommands.sys.mjs"
+  );
+  const PREFIX = "settings-";
+  const ids = COMMANDS.filter(command => command.id.startsWith(PREFIX)).map(
+    command => command.id.slice(PREFIX.length)
+  );
+  Assert.deepEqual(
+    ids,
+    [
+      "general",
+      "appearance",
+      "tabs",
+      "links",
+      "search",
+      "downloads",
+      "privacy",
+      "history",
+      "passwords",
+      "sites",
+      "sync",
+      "keyboard",
+    ],
+    "a command for each category, in the nav's order"
+  );
+  const nameOf = id =>
+    fluentText("sval/launcher.ftl", `launcher-command-${PREFIX}${id}`);
+  for (const id of ids) {
+    Assert.ok(nameOf(id), `${id}'s command has a name`);
+    Assert.ok(
+      fluentText(
+        "sval/launcher.ftl",
+        `launcher-command-${PREFIX}${id}-description`
+      ),
+      "and says what its category changes"
+    );
+  }
+
+  // A page in the tab, so Settings opens in a tab of its own.
+  await aTab();
+  let view = null;
+  for (const [id, pane] of [
+    ["tabs", "tabs"],
+    ["downloads", "downloads"],
+    ["history", "browsingData"],
+    ["passwords", "passwords"],
+  ]) {
+    const row = commandRow(await rowsFor(nameOf(id)), PREFIX + id);
+    Assert.ok(row, `typing its name lists ${id}'s command`);
+    const opened =
+      !view &&
+      BrowserTestUtils.waitForNewTab(
+        gBrowser,
+        spec => SvalSettingsTestUtils.isSettingsURL(spec),
+        true
+      );
+    enterOn(row);
+    if (!view) {
+      const tab = expectOpened(
+        await within(opened, 15_000, "Settings opening in a tab")
+      );
+      view = await SvalSettingsTestUtils.ready(tab);
+      atTaskEnd(() => view.close());
+    }
+    await TestUtils.waitForCondition(
+      () => view.shownPane === pane && view.isShown(pane),
+      `${id}'s command shows Settings at ${pane}`
+    );
+    Assert.equal(gBrowser.selectedTab, view.tab, "in the tab the window shows");
+  }
+});
