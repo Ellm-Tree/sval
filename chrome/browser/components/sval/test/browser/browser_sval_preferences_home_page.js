@@ -81,19 +81,9 @@ add_task(async function new_tabs_is_one_card_in_general() {
   for (const id of ["home", "svalHomepage", "svalCustomHomepage"]) {
     Assert.ok(!view.section(id), `no ${id} section`);
   }
-  for (const id of [
-    "homepageNewWindows",
-    "homepageRestoreDefaults",
-    "homepageGoToCustomHomepageUrlPanel",
-  ]) {
-    Assert.ok(
-      !view.byId(`sval-setting-${id}`),
-      `Firefox's ${id} row is not drawn`
-    );
-  }
   Assert.ok(
-    !view.byId("sval-pane-customHomepage"),
-    "and no page of home page addresses"
+    !view.byId("sval-setting-homepageNewWindows"),
+    "Firefox's choice for new windows is not drawn"
   );
   const choice = await view.settingDrawn("svalNewTabs");
   const values = choice.choices.map(([value]) => value);

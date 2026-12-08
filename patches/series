@@ -206,7 +206,6 @@ permission-is-default.patch
 panel-list-panel-background.patch
 settings-doh-aliases.patch
 home-settings-in-preferences.patch
-settings-home-use-favorite.patch
 popups-anchor-in-sval-header.patch
 stem-popup-positioned.patch
 popup-shadow-follows-appearance.patch

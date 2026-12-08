@@ -166,13 +166,6 @@ async function openTailnetCard(win) {
     () => !toggle.disabled,
     "the Tailscale switch can be used"
   );
-  // The apps Sval connects to are listed above this card once their
-  // settings are read, which moves the card down the page. A task that
-  // points at the card waits for them, so the card has come to rest.
-  await TestUtils.waitForCondition(
-    () => doc.getElementById("sval-agent-clients-list").children.length,
-    "the apps listed above the card"
-  );
   return { doc, page, byId: id => doc.getElementById(id) };
 }
 

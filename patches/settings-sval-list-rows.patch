@@ -1,28 +1,9 @@
-Sval: Remove works in Settings' lists of pages and languages
+Sval: Remove works in Settings' list of website languages
 
-Settings draws the pages new windows open and the website languages as
-Sval's lists, whose rows are `sval-row`s and whose buttons are
-`sval-button`s. Removing a page checked that the button pressed was a
-`moz-button`, so it did nothing, and removing a language looked for its
-row as a `moz-box-item` to move the focus, so it threw once the language
-was gone.
+Settings draws the website languages as Sval's list, whose rows are
+`sval-row`s. Removing a language looked for its row as a `moz-box-item`
+to move the focus, so it threw once the language was gone.
 
-diff --git a/browser/components/preferences/config/home-startup.mjs b/browser/components/preferences/config/home-startup.mjs
-index cdc49ba668..52e9a4c875 100644
---- a/browser/components/preferences/config/home-startup.mjs
-+++ b/browser/components/preferences/config/home-startup.mjs
-@@ -802,10 +802,7 @@ function setupCustomHomepageGroup() {
-         homepageDisplayPref.value
-       );
- 
--      if (
--        e.target.localName === "moz-button" &&
--        e.target.getAttribute("data-action") === "delete"
--      ) {
-+      if (e.target.getAttribute("data-action") === "delete") {
-         let index = Number(e.target.dataset.index);
-         if (Number.isInteger(index) && index >= 0 && index < urls.length) {
-           urls.splice(index, 1);
 diff --git a/browser/components/preferences/config/languages.mjs b/browser/components/preferences/config/languages.mjs
 index 16a339d894..826b6a056a 100644
 --- a/browser/components/preferences/config/languages.mjs

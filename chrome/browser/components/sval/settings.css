@@ -1395,6 +1395,13 @@ sval-choice {
   }
 }
 
+/* An app's row drawn before its settings are read keeps the line its note
+   takes, so the row has its height from the start. */
+.sval-agent-client[data-state="reading"] .sval-note {
+  display: block;
+  min-height: 1lh;
+}
+
 .sval-agent-row-end {
   display: flex;
   align-items: center;

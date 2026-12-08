@@ -19,10 +19,12 @@ const { SvalAgentClients, shimPath } = ChromeUtils.importESModule(
 
 let home;
 
-add_setup(async function a_machine_with_only_cursor() {
-  home = await makeTempDir("sval-clients-ui");
-  await IOUtils.makeDirectory(PathUtils.join(home, ".cursor"));
-  SvalAgentClients.setEnvForTests({
+/**
+ * @param {object} [changes] What differs from the file's machine.
+ * @returns {object} The machine `SvalAgentClients` reads, in `home`.
+ */
+function machine(changes = {}) {
+  return {
     platform: AppConstants.platform,
     home,
     appData: PathUtils.join(home, "AppData"),
@@ -32,9 +34,25 @@ add_setup(async function a_machine_with_only_cursor() {
     recordPath: PathUtils.join(home, "clients.json"),
     find: async () => null,
     run: async () => ({ exitCode: 0, output: "" }),
-  });
+    ...changes,
+  };
+}
+
+add_setup(async function a_machine_with_only_cursor() {
+  home = await makeTempDir("sval-clients-ui");
+  await IOUtils.makeDirectory(PathUtils.join(home, ".cursor"));
+  SvalAgentClients.setEnvForTests(machine());
   registerCleanupFunction(() => SvalAgentClients.setEnvForTests(null));
 });
+
+/**
+ * @param {Element} list The list of apps.
+ * @returns {number} How many apps' settings are still being read.
+ */
+function appsBeingRead(list) {
+  return [...list.children].filter(row => row.dataset.state === "reading")
+    .length;
+}
 
 /**
  * Opens Agents settings, opens the setup instructions, and waits for its
@@ -51,8 +69,8 @@ async function openClients() {
   await setup.updateComplete;
   const list = doc.getElementById("sval-agent-clients-list");
   await TestUtils.waitForCondition(
-    () => list.children.length === 5,
-    "every app sval knows is listed"
+    () => list.children.length === 5 && !appsBeingRead(list),
+    "every app sval knows is listed, with its settings read"
   );
   const row = label =>
     [...list.children].find(
@@ -120,6 +138,41 @@ add_task(async function the_setup_instructions_start_collapsed_with_an_agent() {
   Assert.ok(
     !page.document.getElementById("sval-agent-clients-list").checkVisibility(),
     "the apps wait for it to open"
+  );
+  BrowserTestUtils.removeTab(gBrowser.selectedTab);
+});
+
+/**
+ * Every app has its row before its settings are read, so the card under the
+ * list stays where it is when the answers come.
+ */
+add_task(async function the_card_below_keeps_its_place_while_apps_are_read() {
+  let found;
+  const finding = new Promise(resolve => (found = resolve));
+  SvalAgentClients.setEnvForTests(machine({ find: () => finding }));
+  atTaskEnd(() => SvalAgentClients.setEnvForTests(machine()));
+  const { page, view } = await openSvalSettings();
+  await view.show("agents");
+  const doc = page.document;
+  await doc.getElementById("sval-agent-clients-setup").updateComplete;
+  const list = doc.getElementById("sval-agent-clients-list");
+  Assert.equal(list.children.length, 5, "every app has its row");
+  Assert.equal(appsBeingRead(list), 5, "before its settings are read");
+  const drawn = () =>
+    Promise.all([...list.children].map(row => row.updateComplete));
+  const below = doc.getElementById("sval-agents-paired");
+  await drawn();
+  const before = below.getBoundingClientRect().top;
+  found(null);
+  await TestUtils.waitForCondition(
+    () => !appsBeingRead(list),
+    "the apps' settings are read"
+  );
+  await drawn();
+  sameLength(
+    below.getBoundingClientRect().top,
+    before,
+    "the card under the list is where it was"
   );
   BrowserTestUtils.removeTab(gBrowser.selectedTab);
 });

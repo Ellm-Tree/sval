@@ -488,6 +488,16 @@
       els.clientsPath.value = shim;
       els.clientsJson.value = lazy.SvalAgentClients.snippet(shim);
       els.clientsGnome.hidden = !lazy.SvalAgentClients.opensInFrontOnGnome();
+      const list = els.clientsList;
+      // Each app has its row before its settings are read, so the cards
+      // below the list keep their place when the answer comes.
+      if (!list.children.length) {
+        list.replaceChildren(
+          ...lazy.CLIENTS.map(({ id, label }) =>
+            this._clientRow({ id, label, state: "reading" })
+          )
+        );
+      }
       let clients;
       try {
         clients = await lazy.SvalAgentClients.list();
@@ -497,7 +507,6 @@
         );
         clients = [];
       }
-      const list = els.clientsList;
       this._keepFocus(list, () =>
         list.replaceChildren(...clients.map(client => this._clientRow(client)))
       );
@@ -518,7 +527,10 @@
       };
       let note = words[client.state];
       let state = client.state;
-      if (!client.available) {
+      const reading = state === "reading";
+      if (reading) {
+        note = "";
+      } else if (!client.available) {
         note = "Not found on this computer.";
         state = "missing";
       } else if (client.problem) {
@@ -537,7 +549,7 @@
           this._el("span", { className: "sval-note" }, note)
         )
       );
-      if (client.available && !client.problem) {
+      if (!reading && client.available && !client.problem) {
         const connected = client.state === "connected";
         let word = connected ? "Disconnect" : "Connect";
         if (client.state === "broken") {
