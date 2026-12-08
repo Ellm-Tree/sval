@@ -176,6 +176,7 @@ branch, and `SvalSettingsRegistry.SYNCED_BRANCHES` lists the branches:
 | `browser.sval.adblock.userList.` | list the user added, by id | `{url, category}` as JSON, with `trusted`, which takes effect on a device once its user trusts the list there (design spec §10.3) |
 | `browser.sval.adblock.allowedDomain.` | allowed domain | `true` |
 | `browser.sval.extensions.offOn.` | site | the ids of the extensions off there, sorted (extension controls spec, Part 2) |
+| `browser.sval.extensions.installed.` | extension or theme, by id | `{id, type, name, enabled}` as JSON (extension sync spec §3, decision 3081) |
 | `browser.sval.adblock.myFilter.` | line of My filters, by its key | `{line, order}` as JSON (§4.5) |
 
 - **The key is the pref's name**, so `setting_id` gives every device the same
@@ -338,8 +339,8 @@ prefs; `SvalSettingsRegistry.SYNCED_PREFS` is the whole list.
 | `browser.taskbar.previews.enable` | Windows taskbar tab previews; Sval's panel is the tab surface. |
 | `privacy.userContext.enabled` | Containers are Sval's per-workspace design (§10.1). |
 | `privacy.userContext.newTabContainerOnLeftClick.enabled` | As above. |
-| `extensions.activeThemeID` | Names a theme add-on, and Sval does not sync add-ons; a device without the theme would be left on none. |
-| `addons.ignoreUserEnabledChanges` | Part of Firefox Sync's add-on sync, which Sval does not have. |
+| `extensions.activeThemeID` | Names a theme another device may lack, which would leave it on none. The theme that is on syncs as its entry's `enabled` (§4.4, decision 3081). |
+| `addons.ignoreUserEnabledChanges` | Part of Firefox Sync's add-on sync. Sval syncs add-ons through its own branch (§4.4, decision 3081). |
 | `services.sync.syncedTabs.showRemoteIcons` | Firefox Sync's own UI. |
 | `pref.downloads.disable_button.edit_actions` | An administrator's UI lock, not a user choice. |
 | `pref.privacy.disable_button.cookie_exceptions` | An administrator's UI lock, not a user choice. |
@@ -391,7 +392,6 @@ prefs; `SvalSettingsRegistry.SYNCED_PREFS` is the whole list.
 
 ## 8. Out of scope
 
-- Syncing add-ons or themes.
 - Per-setting or global opt-out.
 - Settings UI. Each setting's control in Sval's settings page is first run's and
   each feature's own work.

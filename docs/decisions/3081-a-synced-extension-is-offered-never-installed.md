@@ -21,7 +21,8 @@ code with that reach on every device the user has.
   extension qualifies on Firefox Sync's terms (`isAddonSyncable`): an
   extension in the profile, not sideloaded, installed from
   addons.mozilla.org. An enterprise policy's extensions and built-in
-  extensions never sync.
+  extensions never sync. A theme qualifies on the same terms, as Firefox
+  Sync carries themes with extensions.
 - **A synced extension never installs itself.** Settings › Extensions lists
   the extensions on the user's other devices that this device lacks, each
   with Add. Add downloads the extension from addons.mozilla.org and installs
@@ -33,7 +34,9 @@ code with that reach on every device the user has.
   in Settings stays.
 - **On and off follow the other devices**, for an extension that syncs. A
   sideloaded or policy-installed extension with the same id is never
-  switched from another device.
+  switched from another device. The theme that is on follows the same way:
+  turning a theme on turns the one that was on off, so every device that
+  has the theme ends on it.
 - **Removing a synced extension asks where, while another device syncs:**
   from this device only, or from all devices. This device only leaves the
   other devices' copies and the extension's synced data alone. All devices
