@@ -11,8 +11,10 @@
  */
 /* stylelint-disable stylelint-plugin-mozilla/use-design-tokens */
 
+/* The dropdown is no containing block of its own, so its open menu is
+   placed against the surface's (`ScopeDropdown`'s `place`), past any box
+   between the two that scrolls or clips. */
 .sval-scope {
-  position: relative;
   min-width: 0;
   max-width: 100%;
 }
@@ -112,13 +114,16 @@
   mask-repeat: no-repeat;
 }
 
+/* As wide as its longest choice, up to the width `place` leaves it. */
 .sval-scope-menu {
+  position: absolute;
+  z-index: 10;
   display: flex;
   flex-direction: column;
   gap: 2px;
   box-sizing: border-box;
-  width: var(--sval-scope-menu-width, 290px);
-  max-width: calc(100vw - 16px);
+  width: max-content;
+  overflow-y: auto;
   padding: 6px;
   border: 1px solid var(--sval-scope-border, var(--sval-wash-strong));
   border-radius: 16px;
@@ -133,21 +138,10 @@
   &[hidden] {
     display: none;
   }
-
-  .sval-scope[data-flow="over"] > & {
-    position: absolute;
-    inset-inline-start: 0;
-    top: calc(100% + 4px);
-    z-index: 10;
-  }
-
-  .sval-scope[data-flow="inline"] > & {
-    margin-top: 4px;
-    box-shadow: none;
-  }
 }
 
 .sval-scope-option {
+  flex: none;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -188,10 +182,17 @@
   min-width: 0;
 }
 
+/* A choice's two lines stay one line each, ending in an ellipsis where the
+   menu is too narrow for them. */
+:is(.sval-scope-name, .sval-scope-sub) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .sval-scope-name {
   font-size: 14px;
   font-weight: 500;
-  overflow-wrap: anywhere;
 }
 
 .sval-scope-sub {

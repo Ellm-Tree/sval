@@ -569,7 +569,7 @@ do.
   Security button, or the extensions menu starts with that address alone. Pick
   "All of example.com" to make the choice for every address on the site. An
   address keeps the choices you made for it alone and takes everything else
-  from its site. Removals, Colorshift, extension switches, and agent rules
+  from its site. Removals, Colorshift, extension checkboxes, and agent rules
   offer the same choice.
 - **Camera and microphone.** When a site asks for your camera or microphone,
   choose Allow, Always allow, or Block. While a site uses them you can mute
@@ -677,6 +677,9 @@ do.
   groups can see and change the groups in your Workspace. A group the
   extension makes appears in the Workspace, and the extension's changes to
   your groups sync to your other devices like your own edits.
+- **Disable an extension.** Choose Disable Extension… in an extension's
+  menu and confirm, and the extension stops working on every site until
+  you turn the extension back on in Settings › Extensions.
 - **What extensions keep on a tab stays with the tab.** An extension can
   keep notes on a tab, such as where the tab sits in the extension's tree of
   tabs. Each tab gets the notes back when you switch to another Workspace
@@ -690,9 +693,9 @@ do.
   update. Change the wait in Settings › Extensions, or install an update at
   once with Update now.
 - **Turn an extension off on a site.** Each extension in the extensions menu
-  has a switch for the site you're on. An extension can also stay off
-  everywhere except the sites you turn it on for, like a developer tool.
-  Your switches sync.
+  has an Enabled on checkbox for the site you're on, and your choices sync
+  to your other devices. An extension can also stay off everywhere except
+  the sites you turn the extension on for, like a developer tool.
 - **Themes.** Sval draws its own colors, so it refuses to install themes.
 - **Extensions that use containers.** Sval has no containers, so the parts
   of an extension that use containers don't work. The extension still

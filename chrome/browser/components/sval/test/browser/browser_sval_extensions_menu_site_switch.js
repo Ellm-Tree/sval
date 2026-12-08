@@ -6,9 +6,10 @@
 /* globals browser */
 
 /**
- * Each extension's row in the toolbar's extensions menu has a switch for the
- * site in the current tab (`SvalExtensionsMenu`), which replaces Firefox's
- * site access items in the row's menu.
+ * Each extension's row in the toolbar's extensions menu has an "Enabled on"
+ * checkbox for the site in the current tab (`SvalExtensionsMenu`), which
+ * replaces Firefox's site access items in the row's menu, and the row's menu
+ * disables the extension everywhere once the user confirms.
  */
 
 const { SvalExtensionSites } = ChromeUtils.importESModule(
@@ -96,15 +97,23 @@ function rowOf(panel) {
 }
 
 function switchOf(panel) {
-  return rowOf(panel)?.querySelector("moz-toggle.sval-site-switch") ?? null;
+  return rowOf(panel)?.querySelector("sval-checkbox.sval-site-enabled") ?? null;
+}
+
+/**
+ * @param {Element} panel
+ * @returns {Element|null} The scope dropdown on the extension's row.
+ */
+function scopeOf(panel) {
+  return rowOf(panel)?.querySelector(".sval-site-line .sval-scope") ?? null;
 }
 
 add_task(async function test_switch_shows_state() {
   await loadExtension();
   await openLoaded(COM);
   let panel = await openMenu();
-  Assert.ok(switchOf(panel), "the row has a switch");
-  Assert.ok(switchOf(panel).pressed, "on by default");
+  Assert.ok(switchOf(panel), "the row has a checkbox");
+  Assert.ok(switchOf(panel).checked, "ticked by default");
   Assert.ok(!rowOf(panel).hasAttribute("data-sval-site-off"));
   const hidden = BrowserTestUtils.waitForPopupEvent(panel, "hidden");
   PanelMultiView.hidePopup(panel);
@@ -112,7 +121,7 @@ add_task(async function test_switch_shows_state() {
 
   await SvalExtensionSites.setOff(ID, "example.com", true);
   panel = await openMenu();
-  Assert.ok(!switchOf(panel).pressed, "off once turned off");
+  Assert.ok(!switchOf(panel).checked, "unticked once turned off");
   Assert.ok(rowOf(panel).hasAttribute("data-sval-site-off"));
 });
 
@@ -120,14 +129,15 @@ add_task(async function test_switch_has_its_own_labelled_line() {
   await loadExtension();
   await openLoaded(COM);
   const panel = await openMenu();
-  const toggle = switchOf(panel);
-  Assert.ok(toggle.label.includes("example.com"), "its label names the site");
+  const box = switchOf(panel);
+  const lead = rowOf(panel).querySelector(".sval-site-enabled-lead");
+  Assert.equal(lead.control, box, "its label names the checkbox");
   await TestUtils.waitForCondition(
-    () => toggle.labelEl?.getBoundingClientRect().width > 0,
+    () => lead.getBoundingClientRect().width > 0,
     "the label showing"
   );
-  const line = toggle.closest(".sval-site-line");
-  Assert.ok(line, "the switch has a line of its own");
+  const line = box.closest(".sval-site-line");
+  Assert.ok(line, "the checkbox has a line of its own");
   const wrapper = rowOf(panel).querySelector(
     ".unified-extensions-item-row-wrapper"
   );
@@ -141,7 +151,7 @@ add_task(async function test_switch_has_its_own_labelled_line() {
   const nameStart =
     name.getBoundingClientRect().left + parseFloat(nameStyle.paddingLeft);
   sameLength(
-    toggle.buttonEl.getBoundingClientRect().left,
+    box.getBoundingClientRect().left,
     nameStart,
     "and lined up with the extension's name"
   );
@@ -184,7 +194,7 @@ add_task(async function test_message_says_what_it_can_do() {
   );
   Assert.ok(message.checkVisibility(), "and says it");
   Assert.ok(!firefoxMessageShows(panel), "in place of Firefox's message");
-  switchOf(panel).buttonEl.click();
+  await clickOn(switchOf(panel), "the checkbox");
   await TestUtils.waitForCondition(
     () => message.dataset.svalCan === "",
     "the message saying it can't reach the site once off"
@@ -228,15 +238,30 @@ add_task(async function test_message_lists_only_what_it_declares() {
   Assert.equal(messageOf(panel).dataset.svalCan, "pages");
 });
 
+add_task(async function test_label_ticks_the_checkbox() {
+  await loadExtension();
+  await openLoaded(COM);
+  const panel = await openMenu();
+  await clickOn(
+    rowOf(panel).querySelector(".sval-site-enabled-lead"),
+    "the checkbox's label"
+  );
+  await TestUtils.waitForCondition(
+    () => SvalExtensionSites.isOff(ID, "example.com"),
+    "a click on the label turning it off"
+  );
+  Assert.ok(!switchOf(panel).checked, "the checkbox shows off");
+});
+
 add_task(async function test_switch_turns_off_and_reloads() {
   await loadExtension();
   const tab = await openLoaded(COM);
   const panel = await openMenu();
   const reloaded = BrowserTestUtils.browserLoaded(tab.linkedBrowser);
-  switchOf(panel).buttonEl.click();
+  await clickOn(switchOf(panel), "the checkbox");
   await within(reloaded, 10_000, "the site's tab reloading");
   Assert.ok(SvalExtensionSites.isOff(ID, "example.com"), "stored as off");
-  Assert.ok(!switchOf(panel).pressed, "the switch shows off");
+  Assert.ok(!switchOf(panel).checked, "the checkbox shows off");
   Assert.ok(
     !(await SpecialPowers.spawn(tab.linkedBrowser, [], () =>
       content.document.documentElement.hasAttribute("data-sval-cs")
@@ -251,14 +276,14 @@ add_task(async function test_a_host_switch_leaves_its_site_and_siblings() {
   atTaskEnd(() => SvalExtensionSites.removeAll("test1.example.com"));
   const tab = await openLoaded(COM.replace("example.com", "test1.example.com"));
   const panel = await openMenu();
-  const scope = panel.querySelector(".sval-ext-scope .sval-scope");
+  const scope = scopeOf(panel);
   Assert.equal(
     scope?.dataset.scope,
     "test1.example.com",
     "it opens at the host"
   );
   const reloaded = BrowserTestUtils.browserLoaded(tab.linkedBrowser);
-  switchOf(panel).buttonEl.click();
+  await clickOn(switchOf(panel), "the checkbox");
   await within(reloaded, 10_000, "the host's tab reloading");
   Assert.ok(
     SvalExtensionSites.isOff(ID, "test1.example.com"),
@@ -270,25 +295,51 @@ add_task(async function test_a_host_switch_leaves_its_site_and_siblings() {
     "on for another host"
   );
 
-  panel.querySelector("#sval-ext-scope-button").click();
-  panel
-    .querySelector("#sval-ext-scope-menu [data-scope='example.com']")
-    .click();
-  Assert.equal(
-    panel.querySelector(".sval-ext-scope .sval-scope").dataset.scope,
-    "example.com",
-    "picking the site moves the switches there"
+  const rowBefore = rowOf(panel).getBoundingClientRect();
+  await clickOn(scopeOf(panel).querySelector(".sval-scope-button"), "scope");
+  const menu = scopeOf(panel).querySelector(".sval-scope-menu");
+  const open = menu.getBoundingClientRect();
+  const view = rowOf(panel).closest("panelview").getBoundingClientRect();
+  const rowAfter = rowOf(panel).getBoundingClientRect();
+  Assert.lessOrEqual(
+    open.right,
+    view.right,
+    "the open menu ends inside the extensions menu"
   );
-  Assert.ok(switchOf(panel).pressed, "which shows the site's state");
-  Assert.ok(panel.querySelector("#sval-ext-keeps"), "and what the host keeps");
+  Assert.greaterOrEqual(open.left, view.left, "and starts inside it");
+  Assert.lessOrEqual(open.bottom, view.bottom, "and above its bottom");
+  sameLength(
+    rowAfter.height,
+    rowBefore.height,
+    "the open menu floats over the row without growing it"
+  );
+  Assert.equal(
+    getComputedStyle(menu).position,
+    "absolute",
+    "drawn over the menu's content"
+  );
+  await clickOn(
+    scopeOf(panel).querySelector("[data-scope='example.com']"),
+    "the site's choice"
+  );
+  Assert.equal(
+    scopeOf(panel).dataset.scope,
+    "example.com",
+    "picking the site moves the row's checkbox there"
+  );
+  Assert.ok(switchOf(panel).checked, "which shows the site's state");
+  Assert.ok(
+    rowOf(panel).querySelector(".sval-site-line > .sval-scope-keeps"),
+    "and that the host keeps its own"
+  );
 });
 
 add_task(async function test_no_scope_on_a_plain_site() {
   await loadExtension();
   await openLoaded(COM);
   const panel = await openMenu();
-  Assert.ok(switchOf(panel), "the row has a switch");
-  Assert.ok(!panel.querySelector(".sval-ext-scope"), "and no scope line");
+  Assert.ok(switchOf(panel), "the row has a checkbox");
+  Assert.ok(!scopeOf(panel), "and no scope dropdown");
 });
 
 add_task(async function test_no_switch_without_site() {
@@ -299,7 +350,7 @@ add_task(async function test_no_switch_without_site() {
     "a blank tab"
   );
   const panel = await openMenu();
-  Assert.ok(!switchOf(panel), "no switch where the tab has no site");
+  Assert.ok(!switchOf(panel), "no checkbox where the tab has no site");
 });
 
 add_task(async function test_no_switch_in_private_window() {
@@ -315,7 +366,7 @@ add_task(async function test_no_switch_in_private_window() {
   await openLoaded(COM, win);
   const panel = await openMenu(win);
   Assert.ok(rowOf(panel), "the extension is listed");
-  Assert.ok(!switchOf(panel), "with no switch in a private window");
+  Assert.ok(!switchOf(panel), "with no checkbox in a private window");
 });
 
 add_task(async function test_no_origin_controls_items() {
@@ -324,11 +375,11 @@ add_task(async function test_no_origin_controls_items() {
   await openLoaded(COM);
   const panel = await openMenu();
   const menu = document.getElementById("unified-extensions-context-menu");
-  // Firefox's items, without Sval's Pin to Toolbar in, which the menu's
-  // first opening adds (`SvalExtensionsMenu.updateShowIn`).
+  // Firefox's items, without Sval's own, which the menu's first opening
+  // adds (`SvalExtensionsMenu`'s `update…` methods).
   const firefoxItems = () =>
     [...menu.children].filter(
-      el => !el.classList.contains("sval-extension-show-in")
+      el => ![...el.classList].some(name => name.startsWith("sval-extension-"))
     ).length;
   const before = firefoxItems();
   const shown = BrowserTestUtils.waitForPopupEvent(menu, "shown");
@@ -352,11 +403,71 @@ add_task(async function test_pinned_row_takes_no_switch_to_toolbar() {
   ).widget.id;
   atTaskEnd(() => gUnifiedExtensions.pinToToolbar(widgetId, false));
   gUnifiedExtensions.pinToToolbar(widgetId, true);
-  const toggle = document
+  const box = document
     .getElementById(widgetId)
-    .querySelector("moz-toggle.sval-site-switch");
+    .querySelector("sval-checkbox.sval-site-enabled");
   Assert.ok(
-    !toggle?.checkVisibility(),
-    "the toolbar shows no switch on the pinned button"
+    !box?.checkVisibility(),
+    "the toolbar shows no checkbox on the pinned button"
   );
+});
+
+/**
+ * Opens the extension's row menu in the open extensions menu and picks
+ * Disable Extension….
+ *
+ * @param {Element} panel
+ */
+async function pickDisable(panel) {
+  const menu = document.getElementById("unified-extensions-context-menu");
+  const shown = BrowserTestUtils.waitForPopupEvent(menu, "shown");
+  await clickOn(
+    rowOf(panel).querySelector(".unified-extensions-item-menu-button"),
+    ".unified-extensions-item-menu-button"
+  );
+  await within(shown, 10_000, "the row's menu opening");
+  const item = menu.querySelector(".sval-extension-disable");
+  await TestUtils.waitForCondition(
+    () => !item.disabled,
+    "Disable Extension… enabled"
+  );
+  menu.activateItem(item);
+}
+
+add_task(async function test_disable_asks_then_disables() {
+  await loadExtension();
+  await openLoaded(COM);
+  let panel = await openMenu();
+  await pickDisable(panel);
+  let asked = await svalDialogAsking(window, "disable-extension");
+  asked.cancel.click();
+  await svalDialogClosed(window, asked, "the dialog closing on Cancel");
+  let addon = await AddonManager.getAddonByID(ID);
+  Assert.ok(addon.isActive, "Cancel leaves it enabled");
+
+  panel = await openMenu();
+  await pickDisable(panel);
+  asked = await svalDialogAsking(window, "disable-extension");
+  const disabled = new Promise(resolve => {
+    const listener = {
+      onDisabled(each) {
+        if (each.id === ID) {
+          AddonManager.removeAddonListener(listener);
+          resolve();
+        }
+      },
+    };
+    AddonManager.addAddonListener(listener);
+  });
+  asked.ok.click();
+  await within(disabled, 10_000, "the extension disabling");
+  addon = await AddonManager.getAddonByID(ID);
+  Assert.ok(addon.userDisabled, "Disable turns it off everywhere");
+  if (panel.state !== "closed") {
+    const hidden = BrowserTestUtils.waitForPopupEvent(panel, "hidden");
+    PanelMultiView.hidePopup(panel);
+    await within(hidden, 10_000, "the extensions menu closing");
+  }
+  panel = await openMenu();
+  Assert.ok(!rowOf(panel), "and it leaves the extensions menu");
 });

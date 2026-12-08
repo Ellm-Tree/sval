@@ -3476,55 +3476,54 @@ screenshots-buttons {
   }
 }
 
-/* An extension's switch for the selected tab's site, on a line of its own
-   in its row of the extensions menu (`SvalExtensionsMenu`), lined up with
-   the extension's name: the row's button padding, the icon and its gap
-   (`unified-extensions.css`). A row pinned to the toolbar takes its line
-   along, and the toolbar shows none. */
+/* An extension's "Enabled on" checkbox for the selected tab's site, on a
+   line of its own in its row of the extensions menu (`SvalExtensionsMenu`),
+   lined up with the extension's name: the row's button padding, the icon
+   and its gap (`unified-extensions.css`). A row pinned to the toolbar takes
+   its line along, and the toolbar shows none. */
 #unified-extensions-panel .unified-extensions-item:has(> .sval-site-line) {
   flex-wrap: wrap;
 }
 
 .unified-extensions-item > .sval-site-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  column-gap: 8px;
   flex-basis: 100%;
   padding-block: 2px 6px;
   padding-inline-start: calc(var(--panel-menuitem-padding-inline) + var(--uei-icon-size) + 6px + 0.5em);
+  --sval-field-check-size: 16px;
+  --sval-field-check-radius: 5px;
+  --sval-field-check-margin-block-start: 6px;
 }
 
 toolbar .unified-extensions-item > .sval-site-line {
   display: none;
 }
 
-/* The extensions menu's "Run on" line on a host with a choice of scope
-   (`SvalExtensionsMenu`): where the switches below it are saved. Its menu
-   opens in the line's flow, since the panel clips one drawn past it. */
-.sval-ext-scope-box {
+.sval-site-enabled-words {
   display: flex;
-  flex-direction: column;
-  padding: 4px var(--panel-menuitem-padding-inline) 6px;
-}
-
-.sval-ext-scope {
-  display: flex;
+  flex: 1;
   align-items: flex-start;
   gap: 6px;
   min-width: 0;
 }
 
-.sval-ext-scope-lead {
+.sval-site-enabled-lead {
   flex: none;
   font-size: 13px;
-  font-weight: 500;
   line-height: 28px;
 }
 
-.sval-ext-scope-box > .sval-scope-keeps {
-  padding: 4px 0 0;
+.sval-site-line > .sval-scope-keeps {
+  flex-basis: 100%;
+  padding: 2px 0 0;
 }
 
 /* An extension the user turned off for the selected tab's page
    (`updateButton`, extension-workspaces-js.patch): its button and its row in
-   the extensions menu show it off. The row's Run on switch, pin and menu
+   the extensions menu show it off. The row's checkbox, pin and menu
    stay as they are. */
 :is(toolbarbutton, .unified-extensions-item)[sval-site-off] :is(.toolbarbutton-icon, .unified-extensions-item-icon),
 .unified-extensions-item[data-sval-site-off] .unified-extensions-item-icon {

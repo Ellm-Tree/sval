@@ -22,8 +22,7 @@ longer reach.
 
 ## Details
 
-- The **Run on** switch in the extensions menu also turns the extension on
-  for the site you're on.
+- The extensions menu also turns the extension on for the site you're on.
 - Choosing **Only these sites** empties a list of sites the extension was
   off on, since the extension is now off on them anyway. Choosing **Every
   site** empties the list too.

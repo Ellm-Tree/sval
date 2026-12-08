@@ -3,7 +3,8 @@
 
 /**
  * The context menu of an extension's button in the toolbar: the extension's
- * own items for its button, then Manage Extension, Remove Extension, Pin to
+ * own items for its button, then Manage Extension, Disable Extension…,
+ * Remove Extension, Pin to
  * Toolbar, the Workspaces the pinned button shows in and View in Sidebar.
  *
  * The buttons are `CustomizableUI`'s, in `#nav-bar` (`SvalToolbar`). A
@@ -106,6 +107,7 @@ export const SvalExtensionButtonMenu = {
     }
     return [
       { id: "manage", label: "Manage Extension" },
+      { id: "disable", label: "Disable Extension…" },
       { id: "remove", label: "Remove Extension" },
       "separator",
       // A button in the toolbar is pinned, so the item is ticked and
@@ -128,7 +130,8 @@ export const SvalExtensionButtonMenu = {
    * (`gUnifiedExtensions.updateContextMenu`). The menus API fires
    * `menus.onShown`, hands `menus.onClicked` the selected tab, and takes the
    * items out as the menu hides (`gMenuBuilder` in ext-menus.js). Remove
-   * Extension is disabled once the add-on says it cannot be removed.
+   * Extension and Disable Extension… are disabled once the add-on says it
+   * cannot be removed or disabled.
    *
    * @param {Window} win
    * @param {Element} popup
@@ -143,6 +146,10 @@ export const SvalExtensionButtonMenu = {
       remove.disabled = !(
         addon?.permissions & lazy.AddonManager.PERM_CAN_UNINSTALL
       );
+    });
+    const disable = popup.querySelector('[data-sval-menu-id="disable"]');
+    lazy.SvalExtensionsMenu.canDisable(target.id).then(can => {
+      disable.disabled = !can;
     });
     const policy = WebExtensionPolicy.getByID(target.id);
     win.gUnifiedExtensions.browserActionFor(policy)?.updateContextMenu(popup);
@@ -161,6 +168,9 @@ export const SvalExtensionButtonMenu = {
     switch (id) {
       case "manage":
         win.BrowserAddonUI.manageAddon(target.id, "browserAction");
+        break;
+      case "disable":
+        lazy.SvalExtensionsMenu.confirmDisable(win, target.id);
         break;
       case "remove":
         win.BrowserAddonUI.removeAddon(target.id, "browserAction");

@@ -85,6 +85,7 @@ export class ScopeDropdown {
   #active = 0;
   #onPick;
   #escape = null;
+  #scroll = null;
 
   /**
    * @param {Document} doc
@@ -96,8 +97,6 @@ export class ScopeDropdown {
    * @param {string} options.current The name of the scope shown.
    * @param {"title"|"pill"} [options.look] A surface's title, or a pill
    *   that finishes a line's words.
-   * @param {boolean} [options.inline] Opens the menu in the surface's flow,
-   *   where the surface would clip a menu drawn over it.
    * @param {Element[]} [options.labelledBy] What names the button before
    *   its value; the value alone otherwise.
    * @param {(name: string) => void} options.onPick Called with the name of
@@ -105,15 +104,7 @@ export class ScopeDropdown {
    */
   constructor(
     doc,
-    {
-      id,
-      choices,
-      current,
-      look = "title",
-      inline = false,
-      labelledBy = [],
-      onPick,
-    }
+    { id, choices, current, look = "title", labelledBy = [], onPick }
   ) {
     this.#doc = doc;
     this.#choices = choices;
@@ -186,7 +177,7 @@ export class ScopeDropdown {
       "div",
       {
         className: "sval-scope",
-        dataset: { look, flow: inline ? "inline" : "over" },
+        dataset: { look },
       },
       this.button,
       this.menu
@@ -239,11 +230,85 @@ export class ScopeDropdown {
       return;
     }
     this.menu.hidden = false;
+    this.#place();
     this.button.setAttribute("aria-expanded", "true");
     this.#mark(this.#currentIndex);
     this.menu.focus({ focusVisible: true });
     if (this.#escape) {
       this.#doc.defaultView.addEventListener("keydown", this.#escape, true);
+      this.#doc.defaultView.addEventListener("scroll", this.#scroll, true);
+    }
+  }
+
+  /**
+   * Places the open menu over the surface, against its containing block,
+   * which is the surface's own since `.sval-scope` is none, so no box
+   * between the two that scrolls or clips cuts the menu off. The menu stays
+   * inside the outermost of those boxes, which is what the surface shows of
+   * itself: under the button, or over it where only that side has room, and
+   * from the button's start edge, or its end edge where the menu would pass
+   * the box's. A choice cut short by the box's width shows its whole text
+   * as its tooltip.
+   */
+  #place() {
+    const { menu } = this;
+    const win = this.#doc.defaultView;
+    for (const prop of ["left", "top", "max-width", "max-height"]) {
+      menu.style.removeProperty(prop);
+    }
+    const holder = menu.offsetParent;
+    if (!holder) {
+      return;
+    }
+    let bounds = holder;
+    for (
+      let el = this.root.parentElement ?? this.root.getRootNode().host;
+      el && el !== holder;
+      el = el.parentElement ?? el.getRootNode().host
+    ) {
+      const { overflowX, overflowY } = win.getComputedStyle(el);
+      if (overflowX !== "visible" || overflowY !== "visible") {
+        bounds = el;
+      }
+    }
+    const MARGIN = 8;
+    const GAP = 4;
+    const box = bounds.getBoundingClientRect();
+    menu.style.maxWidth = `${Math.max(0, box.width - 2 * MARGIN)}px`;
+    const button = this.button.getBoundingClientRect();
+    const { width, height } = menu.getBoundingClientRect();
+    const rtl = win.getComputedStyle(this.root).direction === "rtl";
+    const fromStart = rtl ? button.right - width : button.left;
+    const fromEnd = rtl ? button.left : button.right - width;
+    const fits = left =>
+      left >= box.left + MARGIN && left + width <= box.right - MARGIN;
+    let left = fits(fromStart) || !fits(fromEnd) ? fromStart : fromEnd;
+    left = Math.max(
+      box.left + MARGIN,
+      Math.min(left, box.right - MARGIN - width)
+    );
+    const below = box.bottom - MARGIN - (button.bottom + GAP);
+    const above = button.top - GAP - (box.top + MARGIN);
+    const down = height <= below || below >= above;
+    const room = Math.max(0, down ? below : above);
+    if (height > room) {
+      menu.style.maxHeight = `${room}px`;
+    }
+    const top = down
+      ? button.bottom + GAP
+      : button.top - GAP - Math.min(height, room);
+    const origin = holder.getBoundingClientRect();
+    menu.style.left = `${left - origin.left - holder.clientLeft + holder.scrollLeft}px`;
+    menu.style.top = `${top - origin.top - holder.clientTop + holder.scrollTop}px`;
+    for (const option of this.#options) {
+      const cut = [
+        ...option.querySelectorAll(".sval-scope-name, .sval-scope-sub"),
+      ].some(line => line.scrollWidth > line.clientWidth);
+      if (cut) {
+        option.title = option.querySelector(".sval-scope-words").innerText;
+      } else {
+        option.removeAttribute("title");
+      }
     }
   }
 
@@ -254,6 +319,7 @@ export class ScopeDropdown {
   close({ focus = false } = {}) {
     if (this.#escape) {
       this.#doc.defaultView?.removeEventListener("keydown", this.#escape, true);
+      this.#doc.defaultView?.removeEventListener("scroll", this.#scroll, true);
     }
     if (!this.isOpen) {
       return;
@@ -361,11 +427,17 @@ export class ScopeDropdown {
    * Hands the dropdown its own events, in a document whose events reach
    * their targets. Escape is taken at the window, ahead of a panel's popup
    * manager, which closes the whole panel on it (`nsXULPopupManager`'s
-   * capturing key listener on the document), while the menu is open.
+   * capturing key listener on the document), while the menu is open. A
+   * scroll closes the open menu, which `place` put where the button was.
    *
    * @returns {this}
    */
   listen() {
+    this.#scroll = event => {
+      if (!this.menu.contains(event.originalTarget)) {
+        this.close();
+      }
+    };
     this.#escape = event => {
       if (!this.root.isConnected) {
         this.close();

@@ -818,5 +818,4 @@
   --sval-scope-border: var(--overlay-border);
   --sval-scope-shadow: var(--overlay-shadow);
   --sval-scope-focus: var(--focus-ring);
-  --sval-scope-menu-width: 280px;
 }

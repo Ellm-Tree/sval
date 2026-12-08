@@ -1,0 +1,22 @@
+Sval: Disable Extension… in an extension's row menu
+
+The row menu in the extensions menu gets a Disable Extension… item before
+Remove Extension, drawn by SvalExtensionsMenu, which asks before it
+disables the extension everywhere.
+
+diff --git a/browser/base/content/browser-addons.js b/browser/base/content/browser-addons.js
+index 6e0c6d89df..ccab8b3d5b 100644
+--- a/browser/base/content/browser-addons.js
++++ b/browser/base/content/browser-addons.js
+@@ -2723,8 +2723,10 @@ var gUnifiedExtensions = {
+       }
+     }
+ 
+-    // Sval: the row's site switch takes the place of Firefox's site access
++    // Sval: the row's site checkbox takes the place of Firefox's site access
+     // items, which Sval does not build.
++    // Sval: Disable Extension…, which asks before it disables.
++    lazy.SvalExtensionsMenu.updateDisableItem(menu, id, removeButton);
+     // Sval: View in Sidebar, for an extension with a sidebar.
+     lazy.SvalExtensionsMenu.updateSidebarItem(menu, id, moveUp);
+     // Sval: where the extension is pinned, the Workspaces its button shows in.

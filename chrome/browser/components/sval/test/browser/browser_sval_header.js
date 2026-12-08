@@ -164,8 +164,8 @@ add_task(async function an_extension_button_keeps_its_own_menu() {
     [...menu.children]
       .filter(item => item.localName === "menuitem" && !item.hidden)
       .map(item => item.dataset.svalMenuId),
-    ["manage", "remove", "pin"],
-    "Manage, Remove and Pin to Toolbar"
+    ["manage", "disable", "remove", "pin"],
+    "Manage, Disable, Remove and Pin to Toolbar"
   );
 });
 

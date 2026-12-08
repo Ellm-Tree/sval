@@ -117,8 +117,8 @@ add_task(async function a_pinned_buttons_menu_names_its_items() {
   );
   Assert.deepEqual(
     items.map(item => item.dataset.svalMenuId),
-    ["manage", "remove", "pin"],
-    "the menu offers Manage, Remove and Pin"
+    ["manage", "disable", "remove", "pin"],
+    "the menu offers Manage, Disable, Remove and Pin"
   );
   for (const item of items) {
     Assert.ok(

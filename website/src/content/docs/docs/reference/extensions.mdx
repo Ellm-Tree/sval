@@ -13,7 +13,7 @@ limit where they run.
 
 ## The extensions menu
 
-<Screenshot name="features-extensions" maxWidth={480} frame="rounded" alt="The extensions menu on theverge.com: each extension shows what it can do on this site, with a Run on theverge.com switch" />
+<Screenshot name="features-extensions" maxWidth={480} frame="rounded" alt="The extensions menu on theverge.com: each extension shows what it can do on this site" />
 
 The **Extensions** button on the toolbar opens the extensions menu. The
 button shows a dot when an extension offers a button for the page you're
@@ -27,8 +27,20 @@ a site, each extension that can reach the site also shows these:
   connections, read and change the site's cookies, or see which pages of
   the site you open. When the extension is off for the site, the row says
   "Can't see or change anything".
+
+<Until v="0.1.0-rc.13">
+
 - **Run on.** This switch turns the extension on or off for the site. When
   you turn the extension off, the site's tabs reload.
+
+</Until>
+
+<Since v="0.1.0-rc.13">
+
+- **Enabled on.** This checkbox turns the extension on or off for the site.
+  When you turn the extension off, the site's tabs reload.
+
+</Since>
 
 A row can also show these:
 
@@ -39,6 +51,8 @@ A row can also show these:
   the button is there, this reads **Unpin from the toolbar**. A pinned
   extension stays in the menu.
 
+<Until v="0.1.0-rc.13">
+
 Some addresses, such as app.fastmail.com, have a part before the site's
 name. On those pages, a Run on line at the top of the menu
 chooses what the switches cover: that address alone, or
@@ -46,6 +60,20 @@ chooses what the switches cover: that address alone, or
 
 In private windows, the menu doesn't show what an extension can do or the
 Run on switch.
+
+</Until>
+
+<Since v="0.1.0-rc.13">
+
+Some addresses, such as app.fastmail.com, have a part before the site's
+name. On those pages, the Enabled on label holds a menu that chooses what
+each extension's checkbox covers: that address alone or
+**All of fastmail.com**.
+
+In private windows, the menu doesn't show what an extension can do or the
+Enabled on checkbox.
+
+</Since>
 
 The menu leaves out an extension that you keep to other Workspaces.
 
@@ -64,6 +92,15 @@ An extension's menu opens when you right-click the extension's button or
 select the menu button on the extension's row in the extensions menu.
 While the extension's button on the toolbar has focus, <kbd>Shift+F10</kbd>
 or the Menu key opens the menu too.
+
+</Since>
+
+<Since v="0.1.0-rc.13">
+
+- **Disable Extension…** Sval asks first, then turns the extension off on
+  every site, and the extension leaves the extensions menu and the
+  toolbar. The extension's switch in Settings › Extensions turns the
+  extension back on.
 
 </Since>
 

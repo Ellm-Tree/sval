@@ -13,6 +13,8 @@ import { CustomizableUI } from "moz-src:///browser/components/customizableui/Cus
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
+  AddonManager: "resource://gre/modules/AddonManager.sys.mjs",
+  openSvalDialog: "moz-src:///browser/components/sval/SvalDialog.sys.mjs",
   OriginControls: "resource://gre/modules/ExtensionPermissions.sys.mjs",
   PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
   SvalExtensionSites:
@@ -49,29 +51,19 @@ function scopeOfSelectedTab(win) {
 }
 
 /**
- * window -> the site its open menu's switches were moved to, picked in the
- * menu's "Run on" dropdown. The menu opens at the host each time.
+ * window -> extension id -> the site its row's checkbox was moved to, picked
+ * in the row's scope dropdown. Each row opens at the host each time the
+ * menu opens.
  */
 const pickedSites = new WeakMap();
 
 /**
- * Draws the menu's "Run on" line in `view` on a host with a choice of
- * scope (host-scoped rules spec §4), with the line naming the switches the
- * host keeps at the site's scope.
+ * Forgets the sites picked in `win`'s menu once the menu closes.
  *
  * @param {Window} win
  * @param {Element} view The menu's panelview.
- * @param {{site: string, host: string}} scope
- * @param {string} at The scope the switches are saved at.
- * @param {string[]} kept The names of the extensions the host keeps a
- *   switch of its own for.
  */
-function drawScopeLine(win, view, scope, at, kept) {
-  const doc = win.document;
-  const list = view.querySelector(".unified-extensions-list");
-  if (!list) {
-    return;
-  }
+function resetPickedOnClose(win, view) {
   const panel = view.closest("panel");
   if (panel && !panel.svalScopeReset) {
     panel.svalScopeReset = true;
@@ -81,42 +73,83 @@ function drawScopeLine(win, view, scope, at, kept) {
       }
     });
   }
+}
+
+/**
+ * Builds the line under an extension's row that says whether the
+ * extension is enabled on the selected tab's page: a checkbox labelled
+ * "Enabled on" and the scope it is saved at. On a host with a choice of
+ * scope (host-scoped rules spec §4) the scope is a dropdown of the host and
+ * its site, and at the site's scope a note says when the host keeps a
+ * choice of its own for the extension, which the site's does not reach.
+ *
+ * @param {Window} win
+ * @param {Element} view The menu's panelview.
+ * @param {object} options
+ * @param {string} options.id The extension's id.
+ * @param {string} options.name The extension's name.
+ * @param {{site: string, host: string, choice: boolean}} options.scope
+ * @param {string} options.at The scope the checkbox is saved at.
+ * @param {boolean} options.off Whether the extension is off there.
+ * @param {(enabled: boolean) => void} options.onChange
+ * @returns {Element} The line.
+ */
+function enabledLine(win, view, { id, name, scope, at, off, onChange }) {
+  const doc = win.document;
   const html = "http://www.w3.org/1999/xhtml";
-  const lead = doc.createElementNS(html, "span");
-  lead.className = "sval-ext-scope-lead";
-  lead.textContent = "Run on";
-  const dropdown = new lazy.ScopeDropdown(doc, {
-    id: "sval-ext-scope",
-    choices: lazy.scopeChoices(scope),
-    current: at,
-    look: "pill",
-    inline: true,
-    labelledBy: [lead],
-    onPick: name => {
-      if (name === scope.site) {
-        pickedSites.set(win, name);
-      } else {
-        pickedSites.delete(win);
-      }
-      SvalExtensionsMenu.addSwitches(win, view);
-      doc.getElementById("sval-ext-scope-button")?.focus();
-    },
-  }).listen();
+  const key = `sval-ext-${id.replace(/[^\w-]/g, "_")}`;
+  const box = doc.createElementNS(html, "sval-checkbox");
+  box.className = "sval-site-enabled";
+  box.id = `${key}-enabled`;
+  box.checked = !off;
+  box.addEventListener("change", () => onChange(box.checked));
+  const lead = doc.createElementNS(html, "label");
+  lead.className = "sval-site-enabled-lead";
+  lead.htmlFor = box.id;
+  lead.id = `${key}-lead`;
   const line = doc.createElementNS(html, "div");
-  line.className = "sval-ext-scope";
-  line.append(lead, dropdown.root);
-  const keeps = at === scope.site ? lazy.keepsLine(scope.host, kept) : null;
-  const box = doc.createElementNS(html, "div");
-  box.className = "sval-ext-scope-box";
-  box.append(line);
-  if (keeps) {
+  line.className = "sval-site-line";
+  const words = doc.createElementNS(html, "div");
+  words.className = "sval-site-enabled-words";
+  if (scope.choice) {
+    lead.textContent = "Enabled on";
+    const dropdown = new lazy.ScopeDropdown(doc, {
+      id: `${key}-scope`,
+      choices: lazy.scopeChoices(scope),
+      current: at,
+      look: "pill",
+      labelledBy: [lead],
+      onPick: picked => {
+        const sites = pickedSites.get(win) ?? new Map();
+        if (picked === scope.site) {
+          sites.set(id, picked);
+        } else {
+          sites.delete(id);
+        }
+        pickedSites.set(win, sites);
+        resetPickedOnClose(win, view);
+        SvalExtensionsMenu.addSwitches(win, view);
+        doc.getElementById(`${key}-scope-button`)?.focus();
+      },
+    }).listen();
+    words.append(lead, dropdown.root);
+    box.setAttribute("aria-labelledby", `${lead.id} ${key}-scope-value`);
+  } else {
+    lead.textContent = `Enabled on ${at}`;
+    words.append(lead);
+  }
+  line.append(box, words);
+  const kept =
+    at === scope.site &&
+    lazy.SvalExtensionSites.ruleFor(id, scope.host) &&
+    lazy.keepsLine(scope.host, [name]);
+  if (kept) {
     const note = doc.createElementNS(html, "span");
     note.className = "sval-scope-keeps";
-    note.id = "sval-ext-keeps";
-    note.textContent = keeps;
-    box.append(note);
+    note.textContent = kept;
+    line.append(note);
   }
-  list.before(box);
+  return line;
 }
 
 /**
@@ -522,6 +555,74 @@ export const SvalExtensionsMenu = {
   },
 
   /**
+   * Asks in `win` whether to disable an extension, and disables it on a
+   * yes. A disabled extension leaves the extensions menu and the toolbar,
+   * and Settings' Extensions page turns it back on.
+   *
+   * @param {Window} win A browser window.
+   * @param {string} id The extension's id.
+   */
+  async confirmDisable(win, id) {
+    const addon = await lazy.AddonManager.getAddonByID(id);
+    if (!addon) {
+      return;
+    }
+    const { ok } = await lazy.openSvalDialog(win, {
+      state: "disable-extension",
+      title: `Disable ${addon.name}?`,
+      body: `${addon.name} will leave the extensions menu and won't work on any site. You can turn ${addon.name} back on in Settings › Extensions.`,
+      primary: "Disable",
+    });
+    if (ok) {
+      await addon.disable();
+    }
+  },
+
+  /**
+   * Whether the add-on lets the user disable it: one an enterprise policy
+   * installed may not.
+   *
+   * @param {string} id The extension's id.
+   * @returns {Promise<boolean>}
+   */
+  async canDisable(id) {
+    const addon = await lazy.AddonManager.getAddonByID(id);
+    return !!(addon?.permissions & lazy.AddonManager.PERM_CAN_DISABLE);
+  },
+
+  /**
+   * Gives the context menu of an extension's row in the extensions menu a
+   * Disable Extension… item before `before`, disabled for an add-on that
+   * cannot be disabled.
+   *
+   * @param {Element} menu The context menu's `menupopup`.
+   * @param {?string} id The extension's id, if the menu is an extension's.
+   * @param {Element} before The item it goes before.
+   */
+  updateDisableItem(menu, id, before) {
+    const doc = menu.ownerDocument;
+    const win = doc.defaultView;
+    let item = menu.querySelector(":scope > .sval-extension-disable");
+    if (!item) {
+      item = doc.createXULElement("menuitem");
+      item.className = "sval-extension-disable";
+      item.setAttribute("label", "Disable Extension…");
+      item.addEventListener("command", () =>
+        this.confirmDisable(win, item.dataset.extensionId)
+      );
+      before.before(item);
+    }
+    item.hidden = !id;
+    if (id) {
+      item.dataset.extensionId = id;
+      item.disabled = false;
+      this.canDisable(id).then(can => {
+        item.disabled = !can;
+      });
+    }
+  },
+
+  /**
    * Gives the context menu of an extension's row in the extensions menu a
    * "Show in" submenu after `after` while the extension is pinned (spec
    * §2.2), and hides it otherwise.
@@ -657,27 +758,21 @@ export const SvalExtensionsMenu = {
   },
 
   /**
-   * Gives each row of the menu in `view` a labelled switch for the selected
-   * tab's host, or its site once picked in the menu's "Run on" line, on a
-   * line of its own under the extension's name and
-   * message, for an extension that can reach the site
-   * (`OriginControls.getState`). Turning it hands the change to every
-   * process, then reloads the site's tabs, whose pages hold what the
-   * extension put there. A row of an extension that is off carries
-   * `data-sval-site-off`.
+   * Gives each row of the menu in `view` an "Enabled on" checkbox for the
+   * selected tab's host, or its site once picked in the row's dropdown, on
+   * a line of its own under the extension's name and message, for an
+   * extension that can reach the site (`OriginControls.getState`). Ticking
+   * it hands the change to every process, then reloads the site's tabs,
+   * whose pages hold what the extension put there. A row of an extension
+   * that is off carries `data-sval-site-off`.
    *
    * @param {Window} win A browser window.
    * @param {Element} view The menu's panelview.
    */
   addSwitches(win, view) {
     const scope = scopeOfSelectedTab(win);
-    const at =
-      scope && pickedSites.get(win) === scope.site ? scope.site : scope?.host;
-    const site = scope && lazy.scopePhrase(scope, at);
+    const picked = pickedSites.get(win);
     const tab = lazy.SvalTabs.selectedTab(win);
-    view.querySelector(".sval-ext-scope-box")?.remove();
-    const kept = [];
-    let switches = 0;
     for (const row of view.querySelectorAll(".unified-extensions-item")) {
       row.querySelector(":scope > .sval-site-line")?.remove();
       row.querySelector(".sval-site-message")?.remove();
@@ -685,42 +780,39 @@ export const SvalExtensionsMenu = {
       const id = idOf(row);
       const policy = id && WebExtensionPolicy.getByID(id);
       if (
-        !site ||
+        !scope ||
         !policy ||
         lazy.OriginControls.getState(policy, tab).noAccess
       ) {
         continue;
       }
+      const at = picked?.get(id) === scope.site ? scope.site : scope.host;
+      const site = lazy.scopePhrase(scope, at);
       const off = lazy.SvalExtensionSites.isOff(id, at);
-      if (lazy.SvalExtensionSites.ruleFor(id, scope.host)) {
-        kept.push(policy.name);
-      }
-      switches++;
       markOff(row, off);
       const can = capabilitiesOn(
         policy,
         lazy.SvalTabs.selectedBrowser(win).currentURI
       );
       showCapabilities(row, off ? [] : can, site);
-      const toggle = win.document.createElement("moz-toggle");
-      toggle.className = "sval-site-switch";
-      toggle.pressed = !off;
-      toggle.label = `Run on ${site}`;
-      toggle.setAttribute("title", `Run ${policy.name} on ${site}`);
-      toggle.addEventListener("toggle", () => {
-        markOff(row, !toggle.pressed);
-        showCapabilities(row, toggle.pressed ? can : [], site);
-        lazy.SvalExtensionSites.setOff(id, at, !toggle.pressed)
-          .then(() => lazy.SvalExtensionSites.reloadSite(at))
-          .catch(err =>
-            lazy.SvalLog.warn(
-              `an extension's site switch did not apply: ${lazy.SvalLog.errorName(err)}`
-            )
-          );
+      const line = enabledLine(win, view, {
+        id,
+        name: policy.name,
+        scope,
+        at,
+        off,
+        onChange: enabled => {
+          markOff(row, !enabled);
+          showCapabilities(row, enabled ? can : [], site);
+          lazy.SvalExtensionSites.setOff(id, at, !enabled)
+            .then(() => lazy.SvalExtensionSites.reloadSite(at))
+            .catch(err =>
+              lazy.SvalLog.warn(
+                `an extension's site checkbox did not apply: ${lazy.SvalLog.errorName(err)}`
+              )
+            );
+        },
       });
-      const line = win.document.createElement("div");
-      line.className = "sval-site-line";
-      line.append(toggle);
       const wrapper = row.querySelector(
         ":scope > .unified-extensions-item-row-wrapper"
       );
@@ -729,9 +821,6 @@ export const SvalExtensionsMenu = {
       } else {
         row.append(line);
       }
-    }
-    if (scope?.choice && switches) {
-      drawScopeLine(win, view, scope, at, kept);
     }
   },
 
