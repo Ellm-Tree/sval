@@ -480,18 +480,32 @@ function roleOf(el) {
 /**
  * Whether `el` is a label for a file input the outline leaves out because
  * it is hidden. Pages hide the input and style its label as the button, so
- * the label is the one element an agent can name to upload through.
+ * the label is the one element an agent can name to upload through. A
+ * label that holds a shown element clicked as a whole, such as the page's
+ * own button, is left to that element, which opens the same input.
  *
  * @param {Element} el
  * @returns {boolean}
  */
 function labelsHiddenFileInput(el) {
   const control = el.localName === "label" ? el.control : null;
-  return (
-    control?.localName === "input" &&
-    control.type === "file" &&
-    !control.checkVisibility(VISIBILITY)
-  );
+  if (
+    control?.localName !== "input" ||
+    control.type !== "file" ||
+    control.checkVisibility(VISIBILITY)
+  ) {
+    return false;
+  }
+  for (const inner of el.querySelectorAll("*")) {
+    if (
+      inner !== control &&
+      CLICK_TARGETS.has(roleOf(inner)) &&
+      inner.checkVisibility(VISIBILITY)
+    ) {
+      return false;
+    }
+  }
+  return true;
 }
 
 /**

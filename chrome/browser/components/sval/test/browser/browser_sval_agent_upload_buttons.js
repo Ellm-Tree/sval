@@ -176,3 +176,15 @@ add_task(async function a_click_that_asks_for_a_file_chooser_says_so() {
     "a label for a file input is not clicked"
   );
 });
+
+/**
+ * A label around a hidden file input and a button of the page's own is one
+ * control, listed once.
+ */
+add_task(async function a_label_and_its_button_are_listed_once() {
+  const { dir } = await filesNamed("a.txt");
+  const { call, tab } = await buttonSetup(dir);
+  const { snapshot } = await call("get_snapshot", { tab });
+  const lines = snapshot.split("\n").filter(l => l.includes('"Choose file"'));
+  Assert.equal(lines.length, 1, "the control is listed once");
+});
