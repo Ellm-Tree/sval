@@ -20,10 +20,11 @@ While no folder is chosen, the Sync card offers three ways to sync.
 
 - **A folder on this computer…** You choose a folder every device can
   reach, such as a folder in iCloud Drive.
-- **A folder on an SMB server…** You sign in to a file server and name a
-  folder on the server.
+- **A folder on an SMB server…** You sign in to a file server, such as a
+  NAS, and name a folder on the server. You don't need to connect to the
+  server in your computer's file manager first.
 - **A folder in Dropbox…** You sign in to Dropbox and choose a Dropbox
-  folder.
+  folder. Sval syncs with the folder without the Dropbox app running.
 - **Sync folder.** The folder's name and place. For a cloud service Sval
   recognizes, like iCloud Drive or OneDrive, Sval shows the service's name
   and the folder's name.
@@ -58,6 +59,11 @@ fix. In the table, *folder* stands for the sync folder's name.
 | Waiting for the sync key | **Enter code…**, **Restore from a backup…** |
 | Another device is using *folder* | **Enter code…**, **Dismiss** |
 | Can't sync with another device | **Check for updates…** |
+
+Sval keeps the sync key locked with an item in the Keychain on a Mac,
+Credential Manager on Windows, or the keyring on Linux. When the item is
+missing or belongs to another copy of Sval, Sval can't unlock the saved
+sync key.
 
 When Sval's sync helper stops responding, the Sync card says **Sval's sync
 helper isn't responding** and offers **Try again**. When another device's
@@ -143,6 +149,10 @@ windows aren't saved or synced.
 
 ## When you first set up Sval
 
+The Welcome to Sval dialog opens with a short tour of Workspaces, the
+Launcher, and how Sval protects your privacy. **Skip** in the tour takes
+you straight to the question "Is this your first time using Sval?"
+
 - **I'm new to Sval.** Sval sets up this computer and keeps your Workspaces
   on this computer only. On the last step, **Set up sync** opens
   Settings › Sync and devices, where you choose a folder to sync with.
@@ -151,6 +161,19 @@ windows aren't saved or synced.
 - **Restore from a backup.** On the code step, Sval takes the backup key in
   place of a code. Sval checks the backup key against the Workspaces in the
   sync folder.
+
+If you're new to Sval and import nothing, the next screen, Name your first
+Workspace, asks for the Workspace's name, color, and emoji. Sval then asks
+for your search engine and your password manager, and asks how much to
+block if you're new to Sval. The A few more things screen then asks which
+side the Workspace panel goes on, whether AI apps can use Sval, and whether
+Sval is your default browser.
+
+- **Skip setup.** Sval keeps the choices you've made so far. When you skip
+  before naming your first Workspace, Sval names the Workspace "Default
+  Workspace" and gives the Workspace an emoji.
+- **The last step.** Setup ends with your
+  [Sval Card](/docs/how-to/import-export/see-your-sval-card/).
 
 ## Related pages
 

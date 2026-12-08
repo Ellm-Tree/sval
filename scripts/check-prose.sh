@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: AGPL-3.0-only WITH AdditionRef-sval-app-store
 # Copyright 2026 Ellm Tree, Inc.
 #
-# Check the website's docs, docs/features.md and README.md, or the files
+# Check the website's docs and README.md, or the files
 # given as arguments, against docs/writing-style.md with Vale, after a
 # self-test that every rule still flags what it should and passes its near
 # misses. scripts/check-rhythm.py then checks the rhythm between sentences
@@ -55,7 +55,7 @@ fi
 if (($#)); then
   paths=("$@")
 else
-  paths=("$REPO_ROOT/website/src/content" "$REPO_ROOT/docs/features.md" "$REPO_ROOT/README.md")
+  paths=("$REPO_ROOT/website/src/content" "$REPO_ROOT/README.md")
 fi
 for path in "${paths[@]}"; do
   if [[ ! -e "$path" ]]; then

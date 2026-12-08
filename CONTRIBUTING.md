@@ -60,7 +60,7 @@ and `TRADEMARKS.md` covers Sval's name and logo.
   https://gitlab.com/sval-browser/sval. Build and run Sval as `README.md`
   describes, and run the tests for what you changed through
   `scripts/test.sh` and the lint gate through `scripts/lint.sh`. A change to
-  a user-facing feature updates `docs/features.md`.
+  a user-facing feature updates its page in `website/src/content/docs/`.
 
   GitLab's CI runs the lint gate and the engine's tests. Once it passes, a
   maintainer labels the merge request `in review`, reads the change and

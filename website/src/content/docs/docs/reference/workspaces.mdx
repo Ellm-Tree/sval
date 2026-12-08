@@ -4,6 +4,8 @@ description: What each Workspace control does, from the switcher above your tabs
 ---
 
 import Screenshot from "../../../../components/Screenshot.astro";
+import Since from "../../../../components/docs/Since.astro";
+import Until from "../../../../components/docs/Until.astro";
 
 Each Workspace keeps its own tabs and groups. A window shows one Workspace
 at a time. You make, change, and remove Workspaces with the controls below.
@@ -110,7 +112,8 @@ Workspace you're in is in bold.
 
 - **Devices.** After your own Workspaces, the list shows the Workspace each
   of your phones and tablets keeps, with a phone icon and the number of tabs
-  in it. You can't drag a device Workspace.
+  in it. You can open, rename, or delete a device Workspace like any other
+  Workspace, but you can't drag a device Workspace.
 
 - **Agent Workspaces.** After your own Workspaces, the list shows the
   Workspaces that agents work in.
@@ -262,6 +265,8 @@ An Agent Workspace and a private window have neither item.
 
 ## History › Archived tabs
 
+<Until v="0.1.0-rc.13">
+
 In the History sidebar, **View › Archived tabs** lists the tabs Sval
 archived, newest first. Each row shows the page, the Workspace the tab came
 from, and when Sval archived the tab. Selecting a row puts the tab back in
@@ -269,4 +274,17 @@ its Workspace. A tab you've put back stays in the list, dimmed.
 
 A page from a Peek shows Peek where a tab shows its Workspace, and
 selecting the page's row opens the page in a new Peek.
+
+</Until>
+
+<Since v="0.1.0-rc.13">
+
+**Archived Tabs** at the top of History lists the tabs Sval archived with
+the newest first. Each row shows the page and the Workspace the tab came
+from along with when Sval archived the tab. Selecting a row opens the page
+in a Peek. In **All Workspaces**, a tab's **Open in** item, followed by
+the tab's Workspace, puts the tab back where the tab was, in the same
+group. A tab you've put back or opened stays dimmed in the list.
+
+</Since>
 

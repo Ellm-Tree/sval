@@ -3,7 +3,7 @@
 Sval has two kinds of writing, with different readers and different rules.
 
 - **User-facing writing** is anything a person using Sval reads: UI strings
-  (`.ftl`), `docs/features.md`, the README, release notes, error messages and
+  (`.ftl`), the docs site, the README, release notes, error messages and
   dialogs. Its readers are technical and non-technical.
 - **Internal writing** is comments, specs, decision records and other docs
   for people working on Sval. `CONTRIBUTING.md`'s "Comments" section holds its
@@ -139,8 +139,8 @@ friend.
 
 ## Check before anyone reads it
 
-- **Vale.** `scripts/check-prose.sh` checks the docs site, `docs/features.md`,
-  and the README for the rules a pattern can catch. The rules are in
+- **Vale.** `scripts/check-prose.sh` checks the docs site and the
+  README for the rules a pattern can catch. The rules are in
   `website/vale/Sval/`. `lint.sh` and CI run the check, and a Claude Code hook
   runs it on each of those files an agent edits.
 - **Rhythm.** `scripts/check-rhythm.py` flags runs of clipped sentences,
@@ -305,9 +305,9 @@ Each version's notes are one file,
 `website/src/content/releases/<version>.md`, written before the release is
 tagged. The notes are a list of entries and nothing else. The website takes
 the release's date and Firefox ESR version from the release itself, so the
-file holds neither. `scripts/release-notes-draft.py` lists the change to
-`docs/features.md` and every pull request merged since the last release,
-grouped by the type each title starts with. Pick from it the changes most
+file holds neither. `scripts/release-notes-draft.py` lists every pull
+request merged since the last release, grouped by the type each title
+starts with, and the docs pages that changed. Pick from it the changes most
 people using Sval will notice.
 
 - **One entry per change, and each change in one entry.** A headline or a
@@ -342,10 +342,3 @@ people using Sval will notice.
 | Pause or play a tab from its media button. (under a headline saying the same) | Music and video keep playing when you switch Workspaces. To pause, skip, or seek, use the controls at the bottom of the Workspace panel. |
 | Fixed ad blocking lost when it is turned off and straight back on. | Ads stay blocked after you turn ad blocking off and back on. |
 | Agents wait for every call up to the user's limit. | Agents gave up waiting for your answer after 50 seconds. Agents now wait as long as you set in Settings › Agents. |
-
-## What belongs in `docs/features.md`
-
-List what a person using Sval would notice and want to know. Leave out
-visual polish, bug fixes, edge cases and implementation details. A change
-that only makes something look or work better than before needs no entry
-unless it changes what the user can do.

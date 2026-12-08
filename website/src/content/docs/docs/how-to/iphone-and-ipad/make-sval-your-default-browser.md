@@ -8,7 +8,7 @@ Links you tap in other apps open in Sval once you make Sval your default
 browser on your iPhone or iPad.
 
 A friend sends you a link in Messages, and the link opens in a new Sval tab
-in your Workspace.
+in your iPhone's or iPad's own Workspace.
 
 ## Steps
 

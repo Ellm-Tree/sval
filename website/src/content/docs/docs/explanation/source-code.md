@@ -41,7 +41,10 @@ Some files in the repository are under other licenses:
   and art of its own.
 
 [LICENSING.md](https://gitlab.com/sval-browser/sval/-/blob/main/LICENSING.md)
-lists which license covers which files.
+lists which license covers which files. In Sval, `about:license` holds the
+full text of every license.
+
+Sval and Ellm Tree, Inc. are not associated with Mozilla.
 
 ## The source of each release
 

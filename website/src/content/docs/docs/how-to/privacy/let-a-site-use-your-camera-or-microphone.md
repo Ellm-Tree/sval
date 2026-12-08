@@ -1,6 +1,6 @@
 ---
 title: Let a site use your camera or microphone
-description: Answer a site's request for your camera or microphone, and mute them during a call.
+description: Answer a site's request for your camera, microphone, or screen, mute the camera or microphone during a call, and stop sharing your screen.
 ---
 
 When a site wants your camera or microphone, Sval asks you first. While the
@@ -23,6 +23,21 @@ the site. Block refuses the request.
 
 The button shows that the device is muted. The site gets black frames or
 silence. To unmute, select the button again. The site doesn't ask again.
+
+## Share your screen
+
+Sval asks every time a site wants to share your screen, and Sval never
+remembers your answer. On macOS 14 or later and on Linux with Wayland,
+**Allow** opens your system's own picker for the window or screen.
+
+To stop sharing on macOS 14 or later, use the screen sharing icon in the
+menu bar. On Windows, on older versions of macOS, and on Linux without
+Wayland, you'll find **Stop Sharing** in the bar at the top of your screen.
+
+## Find a tab that's using a device
+
+View › Tabs sharing devices lists every tab that is using your camera,
+microphone, or screen, and selecting a tab in the list takes you to the tab.
 
 ## Details
 

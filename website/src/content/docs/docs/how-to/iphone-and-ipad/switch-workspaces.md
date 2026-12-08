@@ -47,6 +47,8 @@ there.
 - Swiping the bar and sliding on the Workspace button skip the private
   Workspace, which opens from the Private tile in the strip. See
   [Browse privately](/docs/how-to/iphone-and-ipad/browse-privately/).
+- Swiping the bar starts at your iPhone's or iPad's own Workspace and skips
+  each agent's Workspace, which you open from the strip.
 
 ## Related pages
 

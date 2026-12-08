@@ -6,7 +6,7 @@
 # release's notes (docs/writing-style.md, "Release notes"): every pull request
 # merged into main since the newest v* tag, grouped by its title's type
 # (CONTRIBUTING.md, "Commit messages") and marking those that changed only
-# what no user sees, then the change to docs/features.md. It writes nothing;
+# what no user sees, then the docs pages that changed. It writes nothing;
 # a person writes the notes.
 #
 # Usage: scripts/release-notes-draft.py [<since-tag>]
@@ -24,12 +24,13 @@ spec = importlib.util.spec_from_file_location(
 check = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(check)
 
-# Tests, CI, and the scripts and docs only developers read. docs/features.md
-# and the website are what a user reads.
+# Tests, CI, and the scripts and docs only developers read. The website is
+# what a user reads.
 INTERNAL = re.compile(
     r"(^|/)tests?/|^\.forgejo/|^ci/|^scripts/|^CLAUDE\.md$|^README\.md$"
-    r"|^docs/(?!features\.md$)|^REUSE\.toml$|^renovate\.json$"
+    r"|^docs/|^REUSE\.toml$|^renovate\.json$"
 )
+DOCS = "website/src/content/docs"
 MERGE = re.compile(r"^Merge pull request '(.*)' \((#\d+)\)")
 
 
@@ -59,10 +60,8 @@ def main():
         if entries:
             print(f"{kind}:")
             print("\n".join(entries) + "\n")
-    print(f"\ndocs/features.md since {since}:")
-    for line in git("diff", f"{since}..origin/main", "--", "docs/features.md").splitlines():
-        if line[:1] in "+-" and line[:3] not in ("+++", "---"):
-            print(line)
+    print(f"\nDocs pages changed since {since}:")
+    print(git("diff", "--stat", f"{since}..origin/main", "--", DOCS), end="")
 
 
 main()

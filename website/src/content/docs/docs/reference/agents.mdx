@@ -16,14 +16,15 @@ you set for that app.
 ## Settings › Agents › Agent control
 
 - **Let AI agents on this computer use Sval.** This switch turns agent
-  access on or off. Agent access stays off until you turn it on, here or
-  when you first set up Sval. While agent access is off, no app can
+  access on or off, and agent access stays off until you turn it on here
+  or when you first set up Sval. While agent access is off, no app can
   connect. Each device has its own setting.
 - The line under the switch says whether access is on and how many agents
   are paired. If access couldn't start, the line says why.
 - **Let sites offer tools to agents.** A website can offer agents actions
-  of its own, like searching a store or adding to a cart. This setting is
-  off by default. You can change it only while agent access is on.
+  of its own, like searching a store or adding to a cart, and a site offers
+  the site's tools only in an agent's Workspace. This setting is off by
+  default, and you can change it only while agent access is on.
 - **Speed limit for polite agents.** This sets how many actions a second
   an agent takes on one site while **Be polite** is checked on the agent's
   card. The setting takes a whole number from 1 to 100, and starts at 1.
@@ -154,9 +155,13 @@ folder the app started in, and when.
 ## The agent's window
 
 Each session's Workspace shows in a window of its own. The window opens
-behind the window you're using. The Workspace's name is the app's
-name, with the app's icon in place of an emoji. An app Sval doesn't know
-gets a robot. The window's title is the Workspace's name.
+behind the window you're using. The Workspace is named for the agent's
+task, and the window's title is the Workspace's name. The app's icon stands in place of an emoji, and an app Sval doesn't
+know gets a robot.
+
+The switcher lists each agent's Workspaces under the agent's app. Each
+Workspace in the list shows the agent's task, then the folder the agent
+works in, the model, and when the agent last used the Workspace.
 
 In the switcher, the Workspaces menu, Move to Workspace, and the strip's
 list of an app's Workspaces, each Workspace shows the icon of the model its

@@ -1,0 +1,51 @@
+---
+title: Settings
+description: How the Settings page is laid out, how Find in Settings works, and the general settings for languages, spell check, and light or dark.
+---
+
+import Since from "../../../../components/docs/Since.astro";
+
+Settings is one page that holds every setting in Sval.
+
+## The Settings page
+
+- **Categories.** The categories run down the side of the page, and
+  selecting a category shows the category's settings.
+- **Switches.** Every setting you turn on or off has a switch.
+- **A site, an extension, or an agent.** When you select a site, extension,
+  or agent in a category's list, a page about your selection takes the
+  category's place.
+- **Find in Settings.** As you type in the field, Settings shows only the
+  matching settings grouped by category and opens any Advanced section that
+  holds a match.
+- **Settings your organization manages.** When your organization sets a
+  policy, Settings leaves out each setting the policy locks. The side of
+  the page reads "Your browser is being managed by your organization." and
+  selecting that notice opens the policies in a new tab.
+
+## Settings › General › Website language
+
+Sval asks websites for pages in the languages in this list, in the order
+the list shows.
+
+- **Add language.** A list of languages opens with a search field, and the
+  language you pick goes to the top of the list.
+
+## Settings › General › Spell check
+
+- **Installed dictionaries.** This lists the dictionaries you've installed.
+  The remove button next to a dictionary's name uninstalls the dictionary.
+
+## Settings › Appearance › Theme
+
+- **Automatic, Light, or Dark.** This chooses whether Sval is light or
+  dark, and **Automatic** follows your computer. Websites that support
+  both follow your choice.
+
+<Since v="0.1.0-rc.13">
+
+- **Manage themes.** This opens Settings › Extensions › Themes, with the
+  themes you've installed. See
+  [Themes and extension colors](/docs/reference/extensions/#themes-and-extension-colors).
+
+</Since>

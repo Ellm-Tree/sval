@@ -1,6 +1,6 @@
 ---
 name: prose-reviewer
-description: Reviews new or changed user-facing text in Sval (docs pages, docs/features.md, the README, release notes, UI strings, social posts) against docs/writing-style.md, for the faults Vale and check-rhythm.py can't catch. Give it the files, or the diff, to review.
+description: Reviews new or changed user-facing text in Sval (docs pages, the README, release notes, UI strings, social posts) against docs/writing-style.md, for the faults Vale and check-rhythm.py can't catch. Give it the files, or the diff, to review.
 tools: Read, Grep, Glob, Bash
 ---
 
@@ -33,7 +33,7 @@ reads:
 - A closing sentence that sums up what the paragraph already said.
 - An "X, not Y" contrast in any form, or a comparison with another browser.
 - A claim the page doesn't back with what Sval does. Check the claim against
-  `docs/features.md` or the code, and flag any you can't confirm.
+  the code, and flag any you can't confirm.
 - A UI name that doesn't match what Sval shows. `scripts/check-ui-labels.py`
   catches bold names in steps. Check the others with `git grep`.
 - A page that breaks its kind's shape in "Docs pages", like a how-to that

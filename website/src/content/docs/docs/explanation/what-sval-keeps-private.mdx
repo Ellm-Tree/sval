@@ -64,26 +64,27 @@ in Settings › Privacy and protection.
 
 Out of the box, Sval contacts these services, each for a reason:
 
-- **Sval's update server.** Sval checks for updates once a day. The
-  request reveals only your release channel and platform.
+- **Sval's update server.** Sval checks `download.sval.app` for updates
+  once a day. The request reveals only your release channel and platform.
 - **The publishers of your filter lists.** Sval contacts them to keep
   blocking up to date. Sval fetches a list you add the same way it loads a
   page you open. When you add a list on another device, this device
   downloads the list only once you allow it here.
-- **Mozilla's Remote Settings.** Sval checks every hour for data that
-  protects you. The checks cover revoked certificates, blocked extensions
-  and drivers, tracking protection data and the site fixes it needs, cookie
-  banner rules, password rules, translation models, and the breach list. Each request
-  carries your IP address and nothing about your browsing. Sval downloads
-  nothing else from Remote Settings.
+- **Mozilla's Remote Settings.** Every hour Sval checks for data that
+  protects you, such as revoked certificates, blocked extensions and
+  drivers, and tracking protection data with the site fixes that protection
+  needs. The checks also bring cookie banner rules and password rules along with
+  translation models and the breach list. Each request carries your IP
+  address and nothing about your browsing, and Sval downloads nothing else
+  from Remote Settings.
 - **addons.mozilla.org.** Sval checks for updates to your extensions. The
   check tells addons.mozilla.org which extensions you have installed.
 - **Google Safe Browsing.** Sval uses Safe Browsing for the lists of
   dangerous sites, with its own key.
 - **Your search engine.** Your search engine suggests searches as you type,
-  so it sees what you type before you search. DuckDuckGo is the default.
-  You can turn suggestions off in Settings › Search. Private windows keep
-  suggestions off.
+  so it sees what you type before you search. DuckDuckGo is the default,
+  and you can turn suggestions off in Settings › Search and Launcher.
+  Private windows keep suggestions off.
 - **Cisco's OpenH264 codec.** Sval downloads the codec once per release, so
   video calls work on sites that use H.264. Cisco has to distribute the
   codec for licensing reasons.

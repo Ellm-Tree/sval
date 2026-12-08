@@ -16,7 +16,8 @@ hand in a build you started with scripts/run.sh. -->
 ## Before you send your merge request
 
 - [ ] `scripts/lint.sh` passes.
-- [ ] A change to a user-facing feature updates `docs/features.md`.
+- [ ] A change to a user-facing feature updates its page in
+      `website/src/content/docs/`.
 - [ ] A change to the design spec or to a decision in `docs/decisions/` says
       so in this merge request.
 - [ ] I have the right to send this change under the license of the files it
