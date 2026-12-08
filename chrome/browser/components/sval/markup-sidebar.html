@@ -38,6 +38,13 @@
         aria-label="Share Markup Notes"
         title="Share Markup Notes"
       ></sval-button>
+      <sval-button
+        type="icon"
+        class="save"
+        data-action="save"
+        aria-label="Save Markup Notes as a File…"
+        title="Save Markup Notes as a File…"
+      ></sval-button>
       <sval-button type="primary" data-action="done">Done</sval-button>
     </header>
     <div class="actions">
@@ -52,6 +59,19 @@
           <span slot="icon" class="glyph page"></span>Page
         </sval-choice-option>
       </sval-choice>
+    </div>
+    <div class="visibility">
+      <div class="visibility-row">
+        <span class="glyph shown" aria-hidden="true"></span>
+        <sval-switch class="shown" label="Show Markup"></sval-switch>
+      </div>
+      <div class="visibility-row">
+        <span class="glyph open-all" aria-hidden="true"></span>
+        <sval-switch
+          class="open-all"
+          label="Open All Markup Notes"
+        ></sval-switch>
+      </div>
     </div>
     <section class="shared" hidden>
       <header class="shared-head">

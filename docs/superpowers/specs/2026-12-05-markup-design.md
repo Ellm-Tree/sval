@@ -213,8 +213,9 @@ are (`markup-sidebar.patch`), so it opens on the side opposite the
 Workspace panel, narrows the page instead of covering it, and slides as
 History does. Closing it leaves the mode.
 
-- **Its head** is the Markup icon and "Markup Notes", with Done, which
-  leaves the mode. Its buttons and its choice of tool are Sval's own
+- **Its head** is the Markup icon and "Markup Notes", with Share Markup
+  Notes and Save Markup Notes as a File (§7.1), and Done, which leaves the
+  mode. Its buttons and its choice of tool are Sval's own
   elements (`sval-button`, `sval-choice`), so they look and behave as every
   other Sval button does.
 - **Tools:** Text, Element and Page, one choice in segments, the
@@ -234,6 +235,11 @@ History does. Closing it leaves the mode.
   - **Page:** choosing it opens a card for the page as a whole, and
     while it is chosen a click on the page opens another, or closes the
     card open.
+- **Show Markup and Open All Markup Notes,** two labelled switches under
+  the tools, each after the icon its Markup tab button shows for its
+  state, set the prefs the tab's eye and Open All set (§4), so a switch
+  and its button always agree. Open All is disabled
+  while notes are hidden, as the tab's is.
 - **The list** is in sections, each under a header that folds it away:
   To-dos, the open ones; Comments; Highlights; and last Completed To-dos,
   folded at first, whose header has a switch that shows done to-dos on the
@@ -550,7 +556,11 @@ directive:
   a download. A `.sval` file opened in a tab opens its page in the file's
   place, with the file's notes shown as a link's are.
   The user chose the file, so it needs no text directive, and its notes
-  pass the same checks. The figure comes from
+  pass the same checks. Save Markup Notes as a File, in the sidebar's head,
+  saves this file for any page with notes of its own, whatever a link
+  could carry, and is disabled where Share is. Either save names the file
+  for the page's title and " - Markup Notes", and its type is Sval Markup
+  Notes. The figure comes from
   §12's measurements and the 4,096-character limit of Telegram and of the
   WhatsApp Business API, and is to be confirmed by testing each app (§10).
 

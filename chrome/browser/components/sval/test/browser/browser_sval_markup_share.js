@@ -511,6 +511,66 @@ add_task(async function too_many_notes_for_a_link_share_a_file() {
   await store().removeAll(NOTES_PAGE);
 });
 
+add_task(async function save_as_a_file_saves_notes_a_link_could_carry() {
+  const { tempPath } = ChromeUtils.importESModule(
+    "resource://testing-common/SvalTestTemp.sys.mjs"
+  ).SvalTestTemp;
+  const path = tempPath("sval-saved", ".sval");
+  const MockFilePicker = SpecialPowers.MockFilePicker;
+  MockFilePicker.init(window.browsingContext);
+  atTaskEnd(() => MockFilePicker.cleanup());
+  let named;
+  MockFilePicker.showCallback = picker => {
+    named = picker.defaultString;
+  };
+  const { FileUtils } = ChromeUtils.importESModule(
+    "resource://gre/modules/FileUtils.sys.mjs"
+  );
+  MockFilePicker.setFiles([new FileUtils.File(path)]);
+  MockFilePicker.returnValue = MockFilePicker.returnOK;
+
+  await store().add(NOTES_PAGE, {
+    selector: [
+      {
+        type: "TextQuoteSelector",
+        exact: "rates fell",
+        prefix: "",
+        suffix: "",
+      },
+    ],
+    text: "Source?",
+  });
+  const browser = await openAndShow(NOTES_PAGE);
+  Assert.ok(
+    (await SvalMarkupParent.of(browser).share()).url,
+    "a note Share puts in a link"
+  );
+  SvalMarkupUI.enter(browser);
+  const sidebar = await sidebarPage();
+  await clickOn(
+    sidebar.querySelector(".save"),
+    "the sidebar's Save Markup Notes as a File"
+  );
+  // The file is whole once it reads as JSON.
+  let file;
+  await BrowserTestUtils.waitForCondition(async () => {
+    try {
+      file = JSON.parse(await IOUtils.readUTF8(path));
+      return true;
+    } catch {
+      return false;
+    }
+  }, "the file written");
+  Assert.ok(
+    named.endsWith(" - Markup Notes.sval"),
+    "a .sval file, named for the page's notes"
+  );
+  Assert.equal(file.first.items.length, 1, "the page's note");
+  Assert.equal(file.first.items[0].target.source, NOTES_PAGE);
+  await leave(browser);
+  await store().removeAll(NOTES_PAGE);
+});
+
 add_task(async function a_markup_file_opens_its_page_with_its_notes() {
   const { tempPath } = ChromeUtils.importESModule(
     "resource://testing-common/SvalTestTemp.sys.mjs"

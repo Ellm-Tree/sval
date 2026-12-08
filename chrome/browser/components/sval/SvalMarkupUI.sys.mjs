@@ -52,8 +52,10 @@ const CONTEXT_ITEM_ID = "sval-context-markup";
 /** Browsers to enter the mode on once their page has loaded. */
 const entering = new WeakSet();
 const TAB_ID = "sval-markup-tab";
-const SHOWN_PREF = "browser.sval.markup.shown";
-const OPEN_PREF = "browser.sval.markup.open";
+/** Whether pages show their notes: the markup tab's eye and the sidebar's switch. */
+export const SHOWN_PREF = "browser.sval.markup.shown";
+/** Whether pages open every note's card: Open All, in the tab and the sidebar. */
+export const OPEN_PREF = "browser.sval.markup.open";
 
 /**
  * Windows whose Markup sidebar shows. The sidebar is the mode: while it
@@ -399,22 +401,20 @@ export const SvalMarkupUI = {
       lazy.copyAndConfirm(win, shared.url, "markup-share-link-done", anchor);
       return;
     }
-    const picker = Cc["@mozilla.org/filepicker;1"].createInstance(
-      Ci.nsIFilePicker
-    );
-    picker.init(
-      win.browsingContext,
-      "Save Markup Notes as a File",
-      Ci.nsIFilePicker.modeSave
-    );
-    picker.appendFilter("Markup Notes", "*.sval");
-    picker.defaultString = `${fileNameOf(browser.contentTitle)}.sval`;
-    const result = await new Promise(resolve => picker.open(resolve));
-    if (
-      result === Ci.nsIFilePicker.returnOK ||
-      result === Ci.nsIFilePicker.returnReplace
-    ) {
-      await IOUtils.writeUTF8(picker.file.path, shared.file);
+    await saveAs(browser, shared.file);
+  },
+
+  /**
+   * Saves the page's notes in a `.sval` file where the user chooses (markup
+   * spec §7.1), however few they are.
+   *
+   * @param {Element} browser
+   * @returns {Promise<void>}
+   */
+  async saveFile(browser) {
+    const file = await SvalMarkupParent.of(browser)?.file();
+    if (browser?.documentGlobal && file) {
+      await saveAs(browser, file);
     }
   },
 
@@ -621,9 +621,37 @@ async function openFile(browser, url) {
 }
 
 /**
+ * Asks where to save a `.sval` file, named for the page, and writes it.
+ *
+ * @param {Element} browser The tab whose notes the file holds.
+ * @param {string} file The file's contents.
+ * @returns {Promise<void>}
+ */
+async function saveAs(browser, file) {
+  const picker = Cc["@mozilla.org/filepicker;1"].createInstance(
+    Ci.nsIFilePicker
+  );
+  picker.init(
+    browser.documentGlobal.browsingContext,
+    "Save Markup Notes as a File",
+    Ci.nsIFilePicker.modeSave
+  );
+  picker.appendFilter("Sval Markup Notes", `*.${FILE_EXTENSION}`);
+  picker.defaultString = `${fileNameOf(browser.contentTitle)}.${FILE_EXTENSION}`;
+  const result = await new Promise(resolve => picker.open(resolve));
+  if (
+    result === Ci.nsIFilePicker.returnOK ||
+    result === Ci.nsIFilePicker.returnReplace
+  ) {
+    await IOUtils.writeUTF8(picker.file.path, file);
+  }
+}
+
+/**
  * @param {string} title A page's title.
- * @returns {string} The title as a file's name: without the characters a
- *   file system refuses, at most 100 characters, "Markup Notes" for none.
+ * @returns {string} The name of a file of the page's notes: the title, at
+ *   most 100 characters of it and without the characters a file system
+ *   refuses, then " - Markup Notes"; "Markup Notes" for no title.
  */
 function fileNameOf(title) {
   const name = String(title ?? "")
@@ -631,7 +659,7 @@ function fileNameOf(title) {
     .replace(/[\\/:*?"<>|\u0000-\u001f]+/g, " ")
     .trim()
     .slice(0, 100);
-  return name || "Markup Notes";
+  return name ? `${name} - Markup Notes` : "Markup Notes";
 }
 
 function tellPage(browser) {

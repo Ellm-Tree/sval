@@ -597,6 +597,7 @@ browser.jar:
     content/browser/sval/icons/spell-check.svg (icons/spell-check.svg)
     content/browser/sval/icons/plug.svg (icons/plug.svg)
     content/browser/sval/icons/file-check.svg (icons/file-check.svg)
+    content/browser/sval/icons/file-down.svg (icons/file-down.svg)
     content/browser/sval/icons/file-text.svg (icons/file-text.svg)
     content/browser/sval/icons/activity.svg (icons/activity.svg)
     content/browser/sval/icons/scale.svg (icons/scale.svg)

@@ -875,6 +875,82 @@ add_task(async function the_sidebar_showing_is_the_mode() {
   BrowserTestUtils.removeTab(tab);
 });
 
+add_task(async function the_sidebar_s_switches_show_and_open_notes() {
+  await removeAll();
+  await store().add(MARKUP_PAGE, {
+    selector: [
+      {
+        type: "TextQuoteSelector",
+        exact: "rates fell sharply",
+        prefix: "",
+        suffix: "",
+      },
+    ],
+    text: "Source?",
+  });
+  atTaskEnd(() => {
+    Services.prefs.clearUserPref("browser.sval.markup.shown");
+    Services.prefs.clearUserPref("browser.sval.markup.open");
+  });
+  const tab = await openPage(MARKUP_PAGE);
+  const browser = tab.linkedBrowser;
+  await BrowserTestUtils.waitForCondition(
+    () => SvalMarkupParent.of(browser)?.markup.length === 1,
+    "the page has its note"
+  );
+  SvalMarkupUI.enter(browser);
+  const sidebar = await sidebarPage();
+  const box = document.getElementById("sidebar-box");
+  await BrowserTestUtils.waitForCondition(
+    () =>
+      !box.hasAttribute("sval-sliding") && !box.hasAttribute("sval-collapsed"),
+    "the sidebar finished sliding in"
+  );
+  const show = sidebar.querySelector("sval-switch.shown");
+  const openAll = sidebar.querySelector("sval-switch.open-all");
+  const eye = document.querySelector("#sval-markup-tab .shown");
+  ok(show.checked, "Show is on");
+  ok(!openAll.checked && !openAll.disabled, "Open All is off, and can be on");
+
+  await clickOn(show.inputEl, "the sidebar's Show switch");
+  await BrowserTestUtils.waitForCondition(
+    async () => (await drawnState(browser))?.highlights === 0,
+    "Show off hides the note's highlight"
+  );
+  is(eye.getAttribute("aria-pressed"), "false", "the eye follows");
+  ok(openAll.disabled, "Open All waits for notes to show");
+
+  await clickOn(eye, "the eye");
+  await BrowserTestUtils.waitForCondition(
+    () => show.checked && !openAll.disabled,
+    "the switch follows the eye"
+  );
+
+  await clickOn(openAll.inputEl, "the sidebar's Open All switch");
+  await BrowserTestUtils.waitForCondition(
+    () =>
+      SpecialPowers.spawn(
+        browser,
+        [],
+        () =>
+          content.windowGlobalChild
+            .getActor("SvalMarkup")
+            .drawn.querySelectorAll(".bubble").length === 1
+      ),
+    "Open All shows the note open"
+  );
+  is(
+    document
+      .querySelector("#sval-markup-tab .open-all")
+      .getAttribute("aria-pressed"),
+    "true",
+    "the tab's Open All follows"
+  );
+  await leave(browser);
+  await removeAll();
+  BrowserTestUtils.removeTab(tab);
+});
+
 add_task(async function a_done_to_do_leaves_the_page_unless_asked_for() {
   await removeAll();
   const id = await store().add(MARKUP_PAGE, {

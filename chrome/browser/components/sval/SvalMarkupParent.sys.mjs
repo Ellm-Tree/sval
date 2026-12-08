@@ -483,6 +483,22 @@ export class SvalMarkupParent extends JSWindowActorParent {
       : { file: lazy.shareFile(notes) };
   }
 
+  /**
+   * The page's notes as a `.sval` file's contents (markup spec §7.1), the
+   * file Share saves for notes too many for a link. Null for a page with
+   * no notes of its own.
+   *
+   * @returns {Promise<?string>}
+   */
+  async file() {
+    const store = this.#store;
+    if (!this.#page || !store || this.#private) {
+      return null;
+    }
+    const notes = await store.markup(this.#page);
+    return notes.length ? lazy.shareFile(notes) : null;
+  }
+
   /** Reads the page's markup again and tells the page. */
   async refresh() {
     const store = this.#store;

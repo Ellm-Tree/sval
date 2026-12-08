@@ -29,6 +29,7 @@
   --sval-icon-markup-open: url("chrome://browser/content/sval/icons/square.svg");
   --sval-icon-markup-done: url("chrome://browser/content/sval/icons/square-check.svg");
   --sval-icon-markup-share: url("chrome://browser/content/sval/icons/share.svg");
+  --sval-icon-markup-save: url("chrome://browser/content/sval/icons/file-down.svg");
   --sval-icon-markup-person: url("chrome://browser/content/sval/icons/user-round.svg");
   --sval-icon-markup-lost: url("chrome://browser/content/sval/icons/link-2-off.svg");
   --sval-icon-markup-hidden: url("chrome://browser/content/sval/icons/eye-off.svg");

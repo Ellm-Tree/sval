@@ -45,6 +45,7 @@ export const ICONS = Object.freeze({
   "markup-open": "icons/square.svg",
   "markup-done": "icons/square-check.svg",
   "markup-share": "icons/share.svg",
+  "markup-save": "icons/file-down.svg",
   "markup-person": "icons/user-round.svg",
   "markup-lost": "icons/link-2-off.svg",
   "markup-hidden": "icons/eye-off.svg",

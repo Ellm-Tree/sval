@@ -46,6 +46,47 @@ body {
   container-type: inline-size;
 }
 
+/* Show and Open All, each a labelled switch across the panel after the
+ * markup tab's icon for its state, which the tab's button shows alone. */
+.visibility {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xsmall);
+}
+
+.visibility-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-small);
+
+  > sval-switch {
+    flex: 1;
+  }
+}
+
+.glyph {
+  &.shown {
+    mask-image: var(--sval-icon-eye);
+
+    &[data-off] {
+      mask-image: var(--sval-icon-hide-element);
+    }
+  }
+
+  &.open-all {
+    mask-image: var(--sval-icon-markup-comment);
+
+    &[data-off] {
+      mask-image: var(--sval-icon-markup-closed);
+    }
+
+    /* As its switch is drawn while disabled. */
+    &[data-disabled] {
+      opacity: var(--button-opacity-disabled);
+    }
+  }
+}
+
 /* Too narrow for the tools' words, the tools show their icons alone, and
  * their words stay their names (`sval-choice-option`'s label part). */
 @container (max-width: 260px) {

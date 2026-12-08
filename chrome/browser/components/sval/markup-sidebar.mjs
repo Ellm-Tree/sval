@@ -7,9 +7,10 @@
  * keeps nothing of its own, and leaves the mode when it goes.
  */
 
-const { SvalMarkupUI, MODE_TOPIC, SIDEBAR_ID } = ChromeUtils.importESModule(
-  "moz-src:///browser/components/sval/SvalMarkupUI.sys.mjs"
-);
+const { SvalMarkupUI, MODE_TOPIC, SIDEBAR_ID, SHOWN_PREF, OPEN_PREF } =
+  ChromeUtils.importESModule(
+    "moz-src:///browser/components/sval/SvalMarkupUI.sys.mjs"
+  );
 const { SvalMarkupParent, PAGE_MARKUP_TOPIC } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalMarkupParent.sys.mjs"
 );
@@ -268,6 +269,24 @@ function draw() {
   );
   document.querySelector(".foot").hidden = !kept;
   document.querySelector(".share").disabled = !kept;
+  document.querySelector(".save").disabled = !kept;
+  drawVisibility();
+}
+
+/** The switches for the prefs the markup tab's eye and Open All set too. */
+function drawVisibility() {
+  const shown = Services.prefs.getBoolPref(SHOWN_PREF, true);
+  const opened = Services.prefs.getBoolPref(OPEN_PREF, false);
+  document.querySelector("sval-switch.shown").checked = shown;
+  const openAll = document.querySelector("sval-switch.open-all");
+  openAll.checked = opened;
+  // Open notes show only while notes show.
+  openAll.disabled = !shown;
+  // Each icon is the markup tab's button's for the same state.
+  document.querySelector(".glyph.shown").toggleAttribute("data-off", !shown);
+  const openIcon = document.querySelector(".glyph.open-all");
+  openIcon.toggleAttribute("data-off", !opened);
+  openIcon.toggleAttribute("data-disabled", !shown);
 }
 
 const SHOW_DONE_PREF = "browser.sval.markup.showDone";
@@ -277,6 +296,17 @@ document
   .addEventListener("change", event =>
     Services.prefs.setBoolPref(SHOW_DONE_PREF, event.currentTarget.checked)
   );
+
+for (const [selector, pref] of [
+  ["sval-switch.shown", SHOWN_PREF],
+  ["sval-switch.open-all", OPEN_PREF],
+]) {
+  document
+    .querySelector(selector)
+    .addEventListener("change", event =>
+      Services.prefs.setBoolPref(pref, event.currentTarget.checked)
+    );
+}
 
 document.querySelector(".tools").addEventListener("change", event => {
   SvalMarkupUI.setTool(browser(), event.currentTarget.value);
@@ -309,6 +339,9 @@ document.addEventListener("click", event => {
     case "share":
       SvalMarkupUI.share(browser(), button);
       return;
+    case "save":
+      SvalMarkupUI.saveFile(browser());
+      return;
     case "toggle-done": {
       const note = actor()?.markup.find(c => c.id === id);
       actor()?.write("Markup:Reply", {
@@ -340,12 +373,16 @@ const onChange = subject => {
 };
 Services.obs.addObserver(onChange, PAGE_MARKUP_TOPIC);
 Services.obs.addObserver(onChange, MODE_TOPIC);
+Services.prefs.addObserver(SHOWN_PREF, drawVisibility);
+Services.prefs.addObserver(OPEN_PREF, drawVisibility);
 SvalTabs.addTabListener(win, "TabSelect", draw);
 window.addEventListener(
   "unload",
   () => {
     Services.obs.removeObserver(onChange, PAGE_MARKUP_TOPIC);
     Services.obs.removeObserver(onChange, MODE_TOPIC);
+    Services.prefs.removeObserver(SHOWN_PREF, drawVisibility);
+    Services.prefs.removeObserver(OPEN_PREF, drawVisibility);
     SvalTabs.removeTabListener(win, "TabSelect", draw);
     // Another sidebar took this one's place. A page loading again in the
     // sidebar still Markup's is followed by its own load.
@@ -359,5 +396,6 @@ window.addEventListener(
 window.addEventListener("SidebarWillHide", () => SvalMarkupUI.sidebarGone(win));
 // The sidebar shows, so its window's selected tab is in the mode.
 document.querySelector(".share").setAttribute("icon", iconURL("markup-share"));
+document.querySelector(".save").setAttribute("icon", iconURL("markup-save"));
 SvalMarkupUI.sidebarLoaded(win);
 draw();

@@ -19,7 +19,7 @@ index 8f7d397f33..f2194f4eec 100644
 +			<key>CFBundleTypeIconFile</key>
 +			<string>document.icns</string>
 +			<key>CFBundleTypeName</key>
-+			<string>Markup Notes</string>
++			<string>Sval Markup Notes</string>
 +			<key>CFBundleTypeRole</key>
 +			<string>Viewer</string>
 +			<key>LSHandlerRank</key>
@@ -42,7 +42,7 @@ index 8f7d397f33..f2194f4eec 100644
 +			<key>UTTypeIdentifier</key>
 +			<string>app.sval.markup-notes</string>
 +			<key>UTTypeDescription</key>
-+			<string>Markup Notes</string>
++			<string>Sval Markup Notes</string>
 +			<key>UTTypeConformsTo</key>
 +			<array>
 +				<string>public.json</string>
