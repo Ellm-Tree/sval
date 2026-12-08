@@ -9,10 +9,17 @@
 *.sh text eol=lf
 series text eol=lf
 
-# Every pull request that adds a patch appends one line to the series, and
-# two appends at one place are a conflict to plain three-way merge. `union`
-# keeps both lines. Forgejo checks pull requests with `git merge-tree` in a
-# bare repository, which reads this file only with `attr.tree = HEAD` in its
-# git config; the server sets that. Two patches whose order matters still
-# fail in `apply-patches.sh`, not silently.
+# Each file below is a list that pull requests add entries to, and two
+# additions at one place are a conflict to plain three-way merge. `union`
+# keeps both sides' lines, each side's block whole. Forgejo checks pull
+# requests with `git merge-tree` in a bare repository, which reads this file
+# only with `attr.tree = HEAD` in its git config; the server sets that. The
+# merge queue and the conflict checks read it from the commit they merge
+# onto. A union that goes wrong fails loudly: two patches whose order matters
+# fail in `apply-patches.sh`, and a manifest entry kept twice fails to parse.
 patches/series merge=union
+docs/upstream-candidates.md merge=union
+scripts/upstream-tests.txt merge=union
+scripts/network-contact/allowed-hosts.txt merge=union
+chrome/browser/components/sval/test/browser/browser.toml merge=union
+chrome/browser/components/blu/test/browser/browser.toml merge=union
