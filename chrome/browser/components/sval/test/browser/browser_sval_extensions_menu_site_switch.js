@@ -336,10 +336,15 @@ add_task(async function test_a_host_switch_leaves_its_site_and_siblings() {
 
 add_task(async function test_no_scope_on_a_plain_site() {
   await loadExtension();
+  await SvalExtensionSites.setOff(ID, "example.com", true);
   await openLoaded(COM);
   const panel = await openMenu();
   Assert.ok(switchOf(panel), "the row has a checkbox");
   Assert.ok(!scopeOf(panel), "and no scope dropdown");
+  Assert.ok(
+    !rowOf(panel).querySelector(".sval-scope-keeps"),
+    "nor a note that the site keeps its own choice"
+  );
 });
 
 add_task(async function test_no_switch_without_site() {

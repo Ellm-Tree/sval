@@ -140,6 +140,7 @@ function enabledLine(win, view, { id, name, scope, at, off, onChange }) {
   }
   line.append(box, words);
   const kept =
+    scope.choice &&
     at === scope.site &&
     lazy.SvalExtensionSites.ruleFor(id, scope.host) &&
     lazy.keepsLine(scope.host, [name]);
