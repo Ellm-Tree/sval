@@ -1,0 +1,21 @@
+Sval: Find Previous leaves Ctrl+Shift+G to Zero-G on Windows and Linux
+
+Zero-G's key is Control+Shift+G on every platform. On Windows and Linux,
+Accel is Control, so Firefox's Find Previous key is the same keys. Find
+Previous keeps Shift+F3 there (key_findPrevious2), and Cmd+Shift+G on
+macOS.
+
+diff --git a/browser/base/content/browser-sets.inc.xhtml b/browser/base/content/browser-sets.inc.xhtml
+index 77f75f0926..f887240359 100644
+--- a/browser/base/content/browser-sets.inc.xhtml
++++ b/browser/base/content/browser-sets.inc.xhtml
+@@ -256,8 +256,8 @@
+ #endif
+     <key id="key_find" data-l10n-id="find-shortcut" command="cmd_find" modifiers="accel"/>
+     <key id="key_findAgain" data-l10n-id="search-find-again-shortcut" command="cmd_findAgain" modifiers="accel"/>
+-    <key id="key_findPrevious" data-l10n-id="search-find-again-shortcut" command="cmd_findPrevious" modifiers="accel,shift"/>
+ #ifdef XP_MACOSX
++    <key id="key_findPrevious" data-l10n-id="search-find-again-shortcut" command="cmd_findPrevious" modifiers="accel,shift"/>
+     <key id="key_findSelection" data-l10n-id="search-find-selection-shortcut" command="cmd_findSelection" modifiers="accel"/>
+ #endif
+     <key id="key_findAgain2" data-l10n-id="search-find-again-shortcut-alt" command="cmd_findAgain"/>

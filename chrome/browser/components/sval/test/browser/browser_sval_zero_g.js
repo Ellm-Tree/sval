@@ -313,3 +313,18 @@ add_task(async function launcher_opens_from_the_key_and_the_pill() {
   await open("the key");
   await open("a click on the pill");
 });
+
+add_task(async function zero_g_key_enters_and_leaves() {
+  atTaskEnd(() => Services.prefs.clearUserPref(ZERO_G_PREF));
+  const inZeroG = () => document.documentElement.hasAttribute("sval-zero-g");
+  Assert.ok(!inZeroG(), "the window starts outside Zero-G");
+  const press = () =>
+    keyOn(window, "g", "the window", { ctrlKey: true, shiftKey: true });
+  await press();
+  await TestUtils.waitForCondition(inZeroG, "Control+Shift+G entering Zero-G");
+  await press();
+  await TestUtils.waitForCondition(
+    () => !inZeroG(),
+    "Control+Shift+G leaving Zero-G"
+  );
+});

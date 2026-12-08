@@ -545,7 +545,7 @@ export const SvalShortcuts = {
     const zeroGKey = doc.createXULElement("key");
     zeroGKey.id = ZERO_G_KEY;
     zeroGKey.setAttribute("key", "G");
-    zeroGKey.setAttribute("modifiers", "control,alt");
+    zeroGKey.setAttribute("modifiers", "control,shift");
     zeroGKey.setAttribute("reserved", "true");
     keyset.append(zeroGKey);
     for (const { keycode, modifiers } of F6_KEYS) {

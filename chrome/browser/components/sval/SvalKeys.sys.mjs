@@ -50,9 +50,9 @@ export const NEW_PEEK_KEY = "sval-key-new-peek";
 export const NEW_PEEK_MENU_ITEM_ID = "sval-menu-new-peek";
 
 /**
- * Zero-G's `<key>`, Control+Alt+G on every platform: one key that enters
- * and leaves it. On Windows, where a keyboard layout types a character with
- * Ctrl+Alt+G, Gecko reads the keys as AltGr, as it does New Peek's.
+ * Zero-G's `<key>`, Control+Shift+G on every platform: one key that enters
+ * and leaves it. Control+Alt with a letter is AltGr on Windows, where some
+ * keyboard layouts type a character with it.
  */
 export const ZERO_G_KEY = "sval-key-zero-g";
 

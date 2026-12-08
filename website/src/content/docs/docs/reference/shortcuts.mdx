@@ -5,6 +5,7 @@ description: Sval's own keyboard shortcuts on macOS, Windows, and Linux, the bro
 
 import Screenshot from "../../../../components/Screenshot.astro";
 import Since from "../../../../components/docs/Since.astro";
+import Until from "../../../../components/docs/Until.astro";
 
 Sval has shortcuts of its own for the Launcher, the Workspace panel, pins, Splits,
 Favorites, and Peeks. Sval also changes some everyday shortcuts.
@@ -65,9 +66,21 @@ in a new window.
 
 ## Zero-G
 
+<Until v="0.1.0-rc.13">
+
 | Command | macOS | Windows and Linux |
 |---|---|---|
 | Zero-G | <kbd>⌃⌥G</kbd> | <kbd>Ctrl+Alt+G</kbd> |
+
+</Until>
+
+<Since v="0.1.0-rc.13">
+
+| Command | macOS | Windows and Linux |
+|---|---|---|
+| Zero-G | <kbd>⌃⇧G</kbd> | <kbd>Ctrl+Shift+G</kbd> |
+
+</Since>
 
 In Zero-G, the Workspace panel's shortcut slides the Workspace panel over
 the page until you pick a tab, click outside the Workspace panel, or press
@@ -191,7 +204,7 @@ shortcut until you give the command one.
 | Reload without the cache | <kbd>⇧⌘R</kbd> | <kbd>Ctrl+Shift+R</kbd> | <kbd>Ctrl+Shift+R</kbd> |
 | Stop loading | <kbd>Esc</kbd> | <kbd>Esc</kbd> | <kbd>Esc</kbd> |
 | Find in page | <kbd>⌘F</kbd> | <kbd>Ctrl+F</kbd> | <kbd>Ctrl+F</kbd> |
-| Find again, find previous | <kbd>⌘G</kbd>, <kbd>⇧⌘G</kbd> | <kbd>Ctrl+G</kbd> or <kbd>F3</kbd>, <kbd>Ctrl+Shift+G</kbd> or <kbd>Shift+F3</kbd> | <kbd>Ctrl+G</kbd> or <kbd>F3</kbd>, <kbd>Ctrl+Shift+G</kbd> or <kbd>Shift+F3</kbd> |
+| Find again, find previous | <kbd>⌘G</kbd>, <kbd>⇧⌘G</kbd> | <kbd>Ctrl+G</kbd> or <kbd>F3</kbd>, <kbd>Shift+F3</kbd> | <kbd>Ctrl+G</kbd> or <kbd>F3</kbd>, <kbd>Shift+F3</kbd> |
 | Zoom in | <kbd>⌘+</kbd> | <kbd>Ctrl+=</kbd> | <kbd>Ctrl+=</kbd> |
 | Zoom out | <kbd>⌘−</kbd> | <kbd>Ctrl+−</kbd> | <kbd>Ctrl+−</kbd> |
 | Actual size | <kbd>⌘0</kbd> | <kbd>Ctrl+0</kbd> | <kbd>Ctrl+0</kbd> |

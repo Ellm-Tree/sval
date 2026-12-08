@@ -4,6 +4,8 @@ description: Let the page fill every window, with the address bar floating in a 
 ---
 
 import Screenshot from "../../../../../components/Screenshot.astro";
+import Since from "../../../../../components/docs/Since.astro";
+import Until from "../../../../../components/docs/Until.astro";
 
 In Zero-G, the page fills the window. The Workspace panel hides, and the
 address bar and the site's controls float in a glass bar at the top of the
@@ -15,7 +17,17 @@ You're writing in a web app and want nothing on screen but the page.
 
 ## Steps
 
+<Until v="0.1.0-rc.13">
+
 1. Press <kbd>⌃⌥G</kbd> (<kbd>Ctrl+Alt+G</kbd> on Windows and Linux).
+
+</Until>
+
+<Since v="0.1.0-rc.13">
+
+1. Press <kbd>⌃⇧G</kbd> (<kbd>Ctrl+Shift+G</kbd> on Windows and Linux).
+
+</Since>
 
 Every window goes into Zero-G. Press the same keys to leave Zero-G, and the
 address bar and the Workspace panel go back to where you had them.

@@ -579,3 +579,4 @@ ext-menus-test-awaits-bookmark-menu.patch
 own-ctrl-tab.patch
 own-ctrl-tab.delete
 popup-notification-hidden-access-keys.patch
+find-previous-key-mac-only.patch
