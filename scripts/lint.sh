@@ -87,6 +87,7 @@ python3 "$REPO_ROOT/scripts/check-css-tokens-test.py" || checker_status=$?
 python3 "$REPO_ROOT/scripts/check-agent-wire-test.py" || checker_status=$?
 python3 "$REPO_ROOT/scripts/check-ui-labels-test.py" || checker_status=$?
 python3 "$REPO_ROOT/scripts/check-push-in-queue-test.py" || checker_status=$?
+python3 "$REPO_ROOT/scripts/check-installer-network-test.py" || checker_status=$?
 
 # The self-tests of any scripts/ci-*.py present.
 for test in "$REPO_ROOT"/scripts/ci-*-test.py; do
@@ -208,6 +209,10 @@ python3 "$REPO_ROOT/scripts/check-css-tokens.py" || tokens_status=$?
 # Firefox strings.
 labels_status=0
 python3 "$REPO_ROOT/scripts/check-ui-labels.py" || labels_status=$?
+# The Windows installer and uninstaller send nothing to Mozilla, which the
+# network-contact test cannot see (scripts/check-installer-network.py says why).
+installer_status=0
+python3 "$REPO_ROOT/scripts/check-installer-network.py" || installer_status=$?
 
 if [[ "$license_status" -ne 0 ]]; then
   echo "error: scripts/check-licenses.py found files without the right license notice" >&2
@@ -228,6 +233,10 @@ fi
 if [[ "$prose_status" -ne 0 ]]; then
   echo "error: scripts/check-prose.sh found what docs/writing-style.md bans" >&2
   exit "$prose_status"
+fi
+if [[ "$installer_status" -ne 0 ]]; then
+  echo "error: scripts/check-installer-network.py found the Windows installer contacting Mozilla" >&2
+  exit "$installer_status"
 fi
 if [[ "$tokens_status" -ne 0 ]]; then
   echo "error: scripts/check-css-tokens.py found a custom property that nothing reads" >&2

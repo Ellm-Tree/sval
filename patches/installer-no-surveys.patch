@@ -1,0 +1,319 @@
+Sval: The Windows installer and uninstaller open no Mozilla survey
+
+The uninstaller's finish page had a box, "Tell Mozilla why you
+uninstalled Sval", that opened Mozilla's survey on qsurvey.mozilla.com
+with Sval's version and the Windows version in its address. The
+installer's cancel prompt offered a survey on kampyle.com to Mozilla's
+funnelcake builds. Sval asks nothing on Mozilla's behalf, so the box, its
+string, the code that opens each survey and the page name only the cancel
+survey read all go. Without the box, the finish page has fields 4 and 5
+only as its reboot buttons, so un.ShowFinish colors them only when a
+reboot is required.
+
+diff --git a/browser/installer/windows/nsis/installer.nsi b/browser/installer/windows/nsis/installer.nsi
+index 9b64e69fb9..469eea4d40 100755
+--- a/browser/installer/windows/nsis/installer.nsi
++++ b/browser/installer/windows/nsis/installer.nsi
+@@ -47,7 +47,6 @@ Var AddPrivateBrowsingSC
+ Var InstallMaintenanceService
+ Var InstallOptionalExtensions
+ Var ExtensionRecommender
+-Var PageName
+ Var PreventRebootRequired
+ Var RegisterDefaultAgent
+ ; Will be the registry hive that we are going to write things like class keys
+@@ -66,8 +65,6 @@ Var DefaultInstDir
+ ; are a member of the Administrators group.
+ !define NONADMIN_ELEVATE
+ 
+-!define AbortSurveyURL "http://www.kampyle.com/feedback_form/ff-feedback-form.php?site_code=8166124&form_id=12116&url="
+-
+ ; Other included files may depend upon these includes!
+ ; The following includes are provided by NSIS.
+ !include FileFunc.nsh
+@@ -810,72 +807,15 @@ Section "-InstallEndCleanup"
+ SectionEnd
+ 
+ ################################################################################
+-# Install Abort Survey Functions
++# Install Abort Functions
+ 
+ Function CustomAbort
+-  ${If} "${AB_CD}" == "en-US"
+-  ${AndIf} "$PageName" != ""
+-  ${AndIf} ${FileExists} "$EXEDIR\core\distribution\distribution.ini"
+-    ReadINIStr $0 "$EXEDIR\core\distribution\distribution.ini" "Global" "about"
+-    ClearErrors
+-    ${WordFind} "$0" "Funnelcake" "E#" $1
+-    ${Unless} ${Errors}
+-      ; Yes = fill out the survey and exit, No = don't fill out survey and exit,
+-      ; Cancel = don't exit.
+-      MessageBox MB_YESNO|MB_ICONEXCLAMATION \
+-                 "Would you like to tell us why you are canceling this installation?" \
+-                 IDYes +1 IDNO CustomAbort_finish
+-      ${If} "$PageName" == "Welcome"
+-          GetFunctionAddress $0 AbortSurveyWelcome
+-      ${ElseIf} "$PageName" == "Options"
+-          GetFunctionAddress $0 AbortSurveyOptions
+-      ${ElseIf} "$PageName" == "Directory"
+-          GetFunctionAddress $0 AbortSurveyDirectory
+-      ${ElseIf} "$PageName" == "Shortcuts"
+-          GetFunctionAddress $0 AbortSurveyShortcuts
+-      ${ElseIf} "$PageName" == "Summary"
+-          GetFunctionAddress $0 AbortSurveySummary
+-      ${EndIf}
+-      ClearErrors
+-      ${GetParameters} $1
+-      ${GetOptions} "$1" "/UAC:" $2
+-      ${If} ${Errors}
+-        Call $0
+-      ${Else}
+-        UAC::ExecCodeSegment $0
+-      ${EndIf}
+-
+-      CustomAbort_finish:
+-      Return
+-    ${EndUnless}
+-  ${EndIf}
+-
+   MessageBox MB_YESNO|MB_ICONEXCLAMATION "$(MOZ_MUI_TEXT_ABORTWARNING)" \
+              IDYES +1 IDNO +2
+   Return
+   Abort
+ FunctionEnd
+ 
+-Function AbortSurveyWelcome
+-  ExecShell "open" "${AbortSurveyURL}step1"
+-FunctionEnd
+-
+-Function AbortSurveyOptions
+-  ExecShell "open" "${AbortSurveyURL}step2"
+-FunctionEnd
+-
+-Function AbortSurveyDirectory
+-  ExecShell "open" "${AbortSurveyURL}step3"
+-FunctionEnd
+-
+-Function AbortSurveyShortcuts
+-  ExecShell "open" "${AbortSurveyURL}step4"
+-FunctionEnd
+-
+-Function AbortSurveySummary
+-  ExecShell "open" "${AbortSurveyURL}step5"
+-FunctionEnd
+-
+ ################################################################################
+ # Helper Functions
+ 
+@@ -1077,7 +1017,6 @@ BrandingText " "
+ # Page pre, show, and leave functions
+ 
+ Function preWelcome
+-  StrCpy $PageName "Welcome"
+   ${If} ${FileExists} "$EXEDIR\core\distribution\modern-wizard.bmp"
+     Delete "$PLUGINSDIR\modern-wizard.bmp"
+     CopyFiles /SILENT "$EXEDIR\core\distribution\modern-wizard.bmp" "$PLUGINSDIR\modern-wizard.bmp"
+@@ -1117,7 +1056,6 @@ Function preOptions
+   GetDlgItem $0 $HWNDPARENT 1038
+   SetCtlColors $0 SYSCLR:WINDOWTEXT SYSCLR:WINDOW
+ 
+-  StrCpy $PageName "Options"
+   ${If} ${FileExists} "$EXEDIR\core\distribution\modern-header.bmp"
+     Delete "$PLUGINSDIR\modern-header.bmp"
+     CopyFiles /SILENT "$EXEDIR\core\distribution\modern-header.bmp" "$PLUGINSDIR\modern-header.bmp"
+@@ -1148,7 +1086,6 @@ Function leaveOptions
+ FunctionEnd
+ 
+ Function preDirectory
+-  StrCpy $PageName "Directory"
+   ${PreDirectoryCommon}
+ 
+   StrCpy $DefaultInstDir $INSTDIR
+@@ -1162,7 +1099,6 @@ Function leaveDirectory
+ FunctionEnd
+ 
+ Function preShortcuts
+-  StrCpy $PageName "Shortcuts"
+   ${CheckCustomCommon}
+   !insertmacro MUI_HEADER_TEXT "$(SHORTCUTS_PAGE_TITLE)" "$(SHORTCUTS_PAGE_SUBTITLE)"
+   !insertmacro MUI_INSTALLOPTIONS_DISPLAY "shortcuts.ini"
+@@ -1215,7 +1151,6 @@ Function preComponents
+     DeleteRegValue HKLM "Software\Mozilla" "${BrandShortName}InstallerTest"
+   ${EndIf}
+ 
+-  StrCpy $PageName "Components"
+   ${CheckCustomCommon}
+   !insertmacro MUI_HEADER_TEXT "$(COMPONENTS_PAGE_TITLE)" "$(COMPONENTS_PAGE_SUBTITLE)"
+   !insertmacro MUI_INSTALLOPTIONS_DISPLAY "components.ini"
+@@ -1235,7 +1170,6 @@ FunctionEnd
+ 
+ !ifdef MOZ_OPTIONAL_EXTENSIONS
+ Function preExtensions
+-  StrCpy $PageName "Extensions"
+   ${CheckCustomCommon}
+ 
+   ; Abort if no optional extensions configured in distribution/setup.ini
+@@ -1347,7 +1281,6 @@ FunctionEnd
+ !endif
+ 
+ Function preSummary
+-  StrCpy $PageName "Summary"
+   ; Setup the summary.ini file for the Custom Summary Page
+   WriteINIStr "$PLUGINSDIR\summary.ini" "Settings" NumFields "3"
+ 
+@@ -1425,7 +1358,6 @@ FunctionEnd
+ ; When we add an optional action to the finish page the cancel button is
+ ; enabled. This disables it and leaves the finish button as the only choice.
+ Function preFinish
+-  StrCpy $PageName ""
+   ${EndInstallLog} "${BrandFullName}"
+   !insertmacro MUI_INSTALLOPTIONS_WRITE "ioSpecial.ini" "settings" "cancelenabled" "0"
+ 
+@@ -1464,7 +1396,6 @@ Function .onInit
+   StrCpy $DefaultInstDir $INSTDIR
+ 
+ 
+-  StrCpy $PageName ""
+   StrCpy $LANGUAGE 0
+   ${SetBrandNameVars} "$EXEDIR\core\distribution\setup.ini"
+ 
+diff --git a/browser/installer/windows/nsis/uninstaller.nsi b/browser/installer/windows/nsis/uninstaller.nsi
+index 6725089536..5bf986b974 100755
+--- a/browser/installer/windows/nsis/uninstaller.nsi
++++ b/browser/installer/windows/nsis/uninstaller.nsi
+@@ -40,7 +40,6 @@ ManifestDPIAware true
+ 
+ Var TmpVal
+ Var MaintCertKey
+-Var ShouldOpenSurvey
+ Var ShouldPromptForRefresh
+ Var RefreshRequested
+ ; AddTaskbarSC is defined here in order to silence warnings from inside
+@@ -142,8 +141,6 @@ OutFile "helper.exe"
+ !endif
+ ShowUnInstDetails nevershow
+ 
+-!define URLUninstallSurvey "https://qsurvey.mozilla.com/s3/FF-Desktop-Post-Uninstall?channel=${UpdateChannel}&version=${AppVersion}&osversion="
+-
+ ; Support for the profile refresh feature
+ !define URLProfileRefreshHelp "https://support.mozilla.org/kb/refresh-firefox-reset-add-ons-and-settings"
+ 
+@@ -191,10 +188,6 @@ UninstPage custom un.preConfirm
+ !insertmacro MUI_UNPAGE_INSTFILES
+ 
+ ; Finish Page
+-!define MUI_FINISHPAGE_SHOWREADME
+-!define MUI_FINISHPAGE_SHOWREADME_NOTCHECKED
+-!define MUI_FINISHPAGE_SHOWREADME_TEXT $(UN_SURVEY_CHECKBOX_LABEL)
+-!define MUI_FINISHPAGE_SHOWREADME_FUNCTION un.Survey
+ !define MUI_PAGE_CUSTOMFUNCTION_PRE un.preFinish
+ !define MUI_PAGE_CUSTOMFUNCTION_SHOW un.showFinish
+ !insertmacro MUI_UNPAGE_FINISH
+@@ -205,15 +198,6 @@ ChangeUI IDD_VERIFY "${NSISDIR}\Contrib\UIs\default.exe"
+ ################################################################################
+ # Helper Functions
+ 
+-Function un.Survey
+-  ; We can't actually call ExecInExplorer here because it's going to have to
+-  ; make some marshalled COM calls and those are not allowed from within a
+-  ; synchronous message handler (where we currently are); we'll be thrown
+-  ; RPC_E_CANTCALLOUT_ININPUTSYNCCALL if we try. So all we can do is record
+-  ; that we need to make the call later, which we'll do from un.onGUIEnd.
+-  StrCpy $ShouldOpenSurvey "1"
+-FunctionEnd
+-
+ ; This function is used to uninstall the maintenance service if the
+ ; application currently being uninstalled is the last application to use the
+ ; maintenance service.
+@@ -912,17 +896,6 @@ Function un.preConfirm
+ FunctionEnd
+ 
+ Function un.preFinish
+-  ; Need to give the survey (readme) checkbox a few extra DU's of height
+-  ; to accommodate a potentially multi-line label. If the reboot flag is set,
+-  ; then we're not showing the survey checkbox and Field 4 is the "reboot now"
+-  ; radio button; setting it to go from 90 to 120 (instead of 90 to 100) would
+-  ; cover up Field 5 which is "reboot later", running from 110 to 120. For
+-  ; whatever reason child windows get created at the bottom of the z-order, so
+-  ; 4 overlaps 5.
+-  ${IfNot} ${RebootFlag}
+-    WriteINIStr "$PLUGINSDIR\ioSpecial.ini" "Field 4" Bottom "120"
+-  ${EndIf}
+-
+   ; We don't want the header bitmap showing on the finish page.
+   GetDlgItem $0 $HWNDPARENT 1046
+   ShowWindow $0 ${SW_HIDE}
+@@ -939,16 +912,15 @@ Function un.ShowFinish
+   ; scaling if the display is scaled at anything above 100%.
+   ${un.ChangeMUISidebarImage} "$PLUGINSDIR\modern-wizard.bmp"
+ 
+-  ; Either Fields 4 and 5 are the reboot option radio buttons, or Field 4 is
+-  ; the survey checkbox and Field 5 doesn't exist. Either way, we need to
+-  ; clear the theme from them before we can set their background colors.
+-  ReadINIStr $0 "$PLUGINSDIR\ioSpecial.ini" "Field 4" "HWND"
+-  System::Call 'uxtheme::SetWindowTheme(i $0, w " ", w " ")'
+-  SetCtlColors $0 SYSCLR:WINDOWTEXT SYSCLR:WINDOW
++  ; Fields 4 and 5 are the reboot option radio buttons, which the page shows
++  ; only when a reboot is required. Their theme has to be cleared before
++  ; their background colors can be set.
++  ${If} ${RebootFlag}
++    ReadINIStr $0 "$PLUGINSDIR\ioSpecial.ini" "Field 4" "HWND"
++    System::Call 'uxtheme::SetWindowTheme(i $0, w " ", w " ")'
++    SetCtlColors $0 SYSCLR:WINDOWTEXT SYSCLR:WINDOW
+ 
+-  ClearErrors
+-  ReadINIStr $0 "$PLUGINSDIR\ioSpecial.ini" "Field 5" "HWND"
+-  ${IfNot} ${Errors}
++    ReadINIStr $0 "$PLUGINSDIR\ioSpecial.ini" "Field 5" "HWND"
+     System::Call 'uxtheme::SetWindowTheme(i $0, w " ", w " ")'
+     SetCtlColors $0 SYSCLR:WINDOWTEXT SYSCLR:WINDOW
+   ${EndIf}
+@@ -974,7 +946,6 @@ Function un.onInit
+   System::Call 'kernel32::SetDllDirectoryW(w "")'
+ 
+   StrCpy $LANGUAGE 0
+-  StrCpy $ShouldOpenSurvey "0"
+ 
+   ${un.UninstallUnOnInitCommon}
+ 
+@@ -1023,27 +994,4 @@ FunctionEnd
+ 
+ Function un.onGUIEnd
+   ${un.OnEndCommon}
+-
+-  ${If} $ShouldOpenSurvey == "1"
+-    ; Though these values are sometimes incorrect due to bug 444664 it happens
+-    ; so rarely it isn't worth working around it by reading the registry values.
+-    ${WinVerGetMajor} $0
+-    ${WinVerGetMinor} $1
+-    ${WinVerGetBuild} $2
+-    ${WinVerGetServicePackLevel} $3
+-    StrCpy $R1 "${URLUninstallSurvey}$0.$1.$2.$3"
+-
+-    ; We can't just open the URL normally because we are most likely running
+-    ; elevated without an unelevated process to redirect through, and we're
+-    ; not going to go around starting elevated web browsers. But to start an
+-    ; unelevated process directly from here we need a pretty nasty hack; see
+-    ; the ExecInExplorer plugin code itself for the details.
+-    ; If we were the default browser and we've now been uninstalled, we need
+-    ; to take steps to make sure the user doesn't see an "open with" dialog;
+-    ; they're helping us out by answering this survey, they don't need more
+-    ; friction.
+-    ; Windows 10 always seems to just clear the default browser, so for it
+-    ; we'll manually invoke Edge using Edge's custom URI scheme.
+-    ExecInExplorer::Exec "microsoft-edge:$R1"
+-  ${EndIf}
+ FunctionEnd
+diff --git a/browser/locales/en-US/installer/custom.properties b/browser/locales/en-US/installer/custom.properties
+index 7131042afb..95befb685b 100644
+--- a/browser/locales/en-US/installer/custom.properties
++++ b/browser/locales/en-US/installer/custom.properties
+@@ -73,8 +73,6 @@ STATUS_INSTALL_APP=Installing $BrandShortName…
+ STATUS_UNINSTALL_MAIN=Uninstalling $BrandShortName…
+ STATUS_CLEANUP=A Little Housekeeping…
+ 
+-UN_SURVEY_CHECKBOX_LABEL=Tell Mozilla why you uninstalled $BrandShortName
+-
+ # _DESC strings support approximately 65 characters per line.
+ # One line
+ OPTIONS_SUMMARY=Choose the type of setup you prefer, then click Next.

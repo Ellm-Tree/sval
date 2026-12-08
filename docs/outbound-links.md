@@ -68,6 +68,10 @@ starting with the base (`aboutNetError.mjs`, `net-error-card.mjs`).
 | about:policies documentation | hardcoded firefox-admin-docs.mozilla.org | Removed: policy names are plain text (`policies-no-mozilla-docs-links.patch`) |
 | about:credits, about:rights | their about: modules opened mozilla.org | Removed: neither name is registered (`no-mozilla-credits-rights-pages.patch`) |
 | Windows Settings › Apps, Sval's entry: support and about links | `HelpLink` and `URLInfoAbout` in `branding/sval/branding.nsi`, which the installer writes to Sval's uninstall key (`shared.nsh`) | sval.app |
+| Windows installer's message that Windows or the processor is unsupported | `URLSystemRequirements` in `branding/sval/branding.nsi` | sval.app's download page, which lists each platform's requirements |
+| Windows uninstaller's finish page: "Tell Mozilla why you uninstalled" | hardcoded qsurvey.mozilla.com | Removed (`installer-no-surveys.patch`) |
+| Windows installer's cancel prompt: survey for Mozilla's funnelcake builds | hardcoded kampyle.com | Removed (`installer-no-surveys.patch`) |
+| Windows uninstaller's "Refresh Sval Instead?" page and its "Learn more" | hardcoded support.mozilla.org | Removed with the page: Sval offers no profile reset (`uninstaller-no-refresh.patch`) |
 | New tab widgets' "Learn more" | hardcoded in newtab | Removed: about:home and about:newtab show Sval's home page (`sval-home-page.patch`), which has no links |
 
 ## Firefox's tab notions

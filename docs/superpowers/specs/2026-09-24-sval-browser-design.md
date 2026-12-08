@@ -2262,6 +2262,14 @@ a time:
   user ticks the box on the crashed-tab page or in the crash reporter, both
   unticked by default, and a report the user sends goes to
   `feedback.sval.app`.
+- **The Windows installer's and uninstaller's pings**
+  (`incoming.telemetry.mozilla.org`). Every install sent Mozilla the
+  Windows version, locale, whether the user is an administrator, the
+  default browser and how long each installer page took, and every
+  uninstall sent any uninstall ping it found. The network-contact test
+  launches the browser and never runs the installer, so
+  `scripts/check-installer-network.py`, in the lint gate, fails on any
+  installer file that names the host or posts a request.
 - **Seeded top sites and DNS prefetch.** Every new tab looked up six sites the
   user never chose; prefetch also lets any page make Sval resolve hosts the user
   never visits.

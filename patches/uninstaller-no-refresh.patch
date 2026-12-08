@@ -1,0 +1,249 @@
+Sval: The uninstaller offers no profile refresh
+
+When the uninstaller found a default profile for the installation, its
+welcome page offered to refresh the profile instead, with a help link to
+Mozilla's support site. The Refresh button launched the browser with
+-reset-profile -migration, which nsAppRunner carries out without asking
+ResetProfile.resetSupported. The reset builds the new profile through
+FirefoxProfileMigrator, which copies only Firefox's own files, so Sval's
+settings and state would stay behind in the old profile. Sval offers no
+reset anywhere. The uninstaller also looked for the profile in
+%APPDATA%\Mozilla\Firefox\installs.ini, Firefox's file, which never lists
+Sval's profiles. The prompt, its strings, its help link and the profile
+lookup only it read all go.
+
+diff --git a/browser/installer/windows/nsis/uninstaller.nsi b/browser/installer/windows/nsis/uninstaller.nsi
+index 5bf986b974..cf06a6835d 100755
+--- a/browser/installer/windows/nsis/uninstaller.nsi
++++ b/browser/installer/windows/nsis/uninstaller.nsi
+@@ -40,8 +40,6 @@ ManifestDPIAware true
+ 
+ Var TmpVal
+ Var MaintCertKey
+-Var ShouldPromptForRefresh
+-Var RefreshRequested
+ ; AddTaskbarSC is defined here in order to silence warnings from inside
+ ; MigrateTaskBarShortcut and is not intended to be used here.
+ ; See Bug 1329869 for more.
+@@ -141,12 +139,6 @@ OutFile "helper.exe"
+ !endif
+ ShowUnInstDetails nevershow
+ 
+-; Support for the profile refresh feature
+-!define URLProfileRefreshHelp "https://support.mozilla.org/kb/refresh-firefox-reset-add-ons-and-settings"
+-
+-; Arguments to add to the command line when launching FileMainEXE for profile refresh
+-!define ArgsProfileRefresh "-reset-profile -migration -uninstaller-profile-refresh"
+-
+ ################################################################################
+ # Modern User Interface - MUI
+ 
+@@ -259,50 +251,6 @@ Function un.UninstallServiceIfNotUsed
+   Pop $0
+ FunctionEnd
+ 
+-Function un.LaunchAppForRefresh
+-  Push $0
+-  Push $1
+-  ; Set the current working directory to the installation directory
+-  SetOutPath "$INSTDIR"
+-  ClearErrors
+-  ${GetParameters} $0
+-  ${GetOptions} "$0" "/UAC:" $1
+-  ${If} ${Errors}
+-    ${ExecAndWaitForInputIdle} "$\"$INSTDIR\${FileMainEXE}$\" ${ArgsProfileRefresh}"
+-  ${Else}
+-    GetFunctionAddress $0 un.LaunchAppForRefreshFromElevatedProcess
+-    UAC::ExecCodeSegment $0
+-  ${EndIf}
+-  Pop $1
+-  Pop $0
+-FunctionEnd
+-
+-Function un.LaunchAppForRefreshFromElevatedProcess
+-  ; Set the current working directory to the installation directory
+-  SetOutPath "$INSTDIR"
+-  ${ExecAndWaitForInputIdle} "$\"$INSTDIR\${FileMainEXE}$\" ${ArgsProfileRefresh}"
+-FunctionEnd
+-
+-Function un.LaunchRefreshHelpPage
+-  Push $0
+-  Push $1
+-  ClearErrors
+-  ${GetParameters} $0
+-  ${GetOptions} "$0" "/UAC:" $1
+-  ${If} ${Errors}
+-    Call un.OpenRefreshHelpURL
+-  ${Else}
+-    GetFunctionAddress $0 un.OpenRefreshHelpURL
+-    UAC::ExecCodeSegment $0
+-  ${EndIf}
+-  Pop $1
+-  Pop $0
+-FunctionEnd
+-
+-Function un.OpenRefreshHelpURL
+-  ExecShell "open" "${URLProfileRefreshHelp}"
+-FunctionEnd
+-
+ ################################################################################
+ # Install Sections
+ ; Empty section required for the installer to compile as an uninstaller
+@@ -706,43 +654,6 @@ Function un.preWelcome
+   ; We don't want the header bitmap showing on the welcome page.
+   GetDlgItem $0 $HWNDPARENT 1046
+   ShowWindow $0 ${SW_HIDE}
+-
+-  ${If} $ShouldPromptForRefresh == "1"
+-    ; Note: INI strings added here (rather than overwriting an existing value)
+-    ; should be removed in un.leaveWelcome, since ioSpecial.ini is reused
+-    ; for the Finish page.
+-
+-    ; Replace title and body text
+-    WriteINIStr "$PLUGINSDIR\ioSpecial.ini" "Field 2" Text "$(UN_REFRESH_PAGE_TITLE)"
+-    ; Convert to translate newlines, this includes $PLUGINSDIR internally.
+-    !insertmacro INSTALLOPTIONS_WRITE_UNCONVERT "ioSpecial.ini" "Field 3" Text "$(UN_REFRESH_PAGE_EXPLANATION)"
+-
+-    ; Make room for the link and button
+-    StrCpy $0 "148"
+-    WriteINIStr "$PLUGINSDIR\ioSpecial.ini" "Field 3" Bottom  $0
+-
+-    ; Show the help link
+-    IntOp $1 $0 + 14
+-    WriteINIStr "$PLUGINSDIR\ioSpecial.ini" "Field 4" Type    "link"
+-    WriteINIStr "$PLUGINSDIR\ioSpecial.ini" "Field 4" Text    "$(UN_REFRESH_LEARN_MORE)"
+-    WriteINIStr "$PLUGINSDIR\ioSpecial.ini" "Field 4" Left    "120"
+-    WriteINIStr "$PLUGINSDIR\ioSpecial.ini" "Field 4" Top     $0
+-    WriteINIStr "$PLUGINSDIR\ioSpecial.ini" "Field 4" Right   "315"
+-    WriteINIStr "$PLUGINSDIR\ioSpecial.ini" "Field 4" Bottom  $1
+-    WriteINIStr "$PLUGINSDIR\ioSpecial.ini" "Field 4" Flags   "NOTIFY"
+-
+-    ; Show the refresh button.
+-    IntOp $2 $1 + 14
+-    WriteINIStr "$PLUGINSDIR\ioSpecial.ini" "Field 5" Type    "button"
+-    WriteINIStr "$PLUGINSDIR\ioSpecial.ini" "Field 5" Text    "$(UN_REFRESH_BUTTON)"
+-    WriteINIStr "$PLUGINSDIR\ioSpecial.ini" "Field 5" Left    "120"
+-    WriteINIStr "$PLUGINSDIR\ioSpecial.ini" "Field 5" Top     $1
+-    WriteINIStr "$PLUGINSDIR\ioSpecial.ini" "Field 5" Right   "240"
+-    WriteINIStr "$PLUGINSDIR\ioSpecial.ini" "Field 5" Bottom  $2
+-    WriteINIStr "$PLUGINSDIR\ioSpecial.ini" "Field 5" Flags   "NOTIFY"
+-
+-    WriteINIStr "$PLUGINSDIR\ioSpecial.ini" "Settings" NumFields 5
+-  ${EndIf}
+ FunctionEnd
+ 
+ Function un.ShowWelcome
+@@ -756,32 +667,12 @@ Function un.ShowWelcome
+   ReadINIStr $0 "$PLUGINSDIR\ioSpecial.ini" "Field 3" "HWND"
+   SetCtlColors $0 SYSCLR:WINDOWTEXT SYSCLR:WINDOW
+ 
+-  ${If} $ShouldPromptForRefresh == "1"
+-    ; Field 4 is the profile refresh help link
+-    ReadINIStr $0 "$PLUGINSDIR\ioSpecial.ini" "Field 4" "HWND"
+-    SetCtlColors $0 SYSCLR:HOTLIGHT SYSCLR:WINDOW
+-  ${EndIf}
+-
+   ; We need to overwrite the sidebar image so that we get it drawn with proper
+   ; scaling if the display is scaled at anything above 100%.
+   ${un.ChangeMUISidebarImage} "$PLUGINSDIR\modern-wizard.bmp"
+ FunctionEnd
+ 
+ Function un.leaveWelcome
+-  StrCpy $RefreshRequested "0"
+-
+-  ${If} $ShouldPromptForRefresh == "1"
+-    ReadINIStr $0 "$PLUGINSDIR\ioSpecial.ini" "Settings" "State"
+-    ${If} $0 == "5"
+-      ; Refresh button
+-      StrCpy $RefreshRequested "1"
+-    ${ElseIf} $0 == "4"
+-      ; Launch refresh help link, stay on this page
+-      Call un.LaunchRefreshHelpPage
+-      Abort
+-    ${EndIf}
+-  ${EndIf}
+-
+   ${If} ${FileExists} "$INSTDIR\${FileMainEXE}"
+     Banner::show /NOUNLOAD "$(BANNER_CHECK_EXISTING)"
+ 
+@@ -803,34 +694,14 @@ Function un.leaveWelcome
+       ; abort leaving the value of $TmpVal set to "FoundAppWindow".
+       StrCpy $TmpVal "FoundAppWindow"
+ 
+-      ${If} $RefreshRequested == "1"
+-        ${un.ManualCloseAppPrompt} "${MainWindowClass}" "$(WARN_MANUALLY_CLOSE_APP_REFRESH)"
+-        ${un.ManualCloseAppPrompt} "${DialogWindowClass}" "$(WARN_MANUALLY_CLOSE_APP_REFRESH)"
+-      ${Else}
+-        ${un.ManualCloseAppPrompt} "${MainWindowClass}" "$(WARN_MANUALLY_CLOSE_APP_UNINSTALL)"
+-        ${un.ManualCloseAppPrompt} "${DialogWindowClass}" "$(WARN_MANUALLY_CLOSE_APP_UNINSTALL)"
+-      ${EndIf}
++      ${un.ManualCloseAppPrompt} "${MainWindowClass}" "$(WARN_MANUALLY_CLOSE_APP_UNINSTALL)"
++      ${un.ManualCloseAppPrompt} "${DialogWindowClass}" "$(WARN_MANUALLY_CLOSE_APP_UNINSTALL)"
+       ; If the message window is not found set $TmpVal to "true" so the restart
+       ; required message is displayed.
+-      ; In the case of a refresh request the restart required message will not be displayed;
+-      ; we're not trying to change the installation, so files in use only matter if the
+-      ; window is shown.
+       StrCpy $TmpVal "true"
+     ${EndIf}
+   ${EndIf}
+ 
+-  ${If} $RefreshRequested == "1"
+-    Call un.LaunchAppForRefresh
+-    Quit
+-  ${EndIf}
+-
+-  ${If} $ShouldPromptForRefresh == "1"
+-    ; Remove the custom controls.
+-    WriteINIStr "$PLUGINSDIR\ioSpecial.ini" "Settings" NumFields 3
+-    DeleteIniSec "$PLUGINSDIR\ioSpecial.ini" "Field 4"
+-    DeleteIniSec "$PLUGINSDIR\ioSpecial.ini" "Field 5"
+-  ${EndIf}
+-
+   ; Bring back the header bitmap for the next pages.
+   GetDlgItem $0 $HWNDPARENT 1046
+   ShowWindow $0 ${SW_SHOW}
+@@ -952,19 +823,6 @@ Function un.onInit
+   ; setup the application model id registration value
+   ${un.InitHashAppModelId} "$INSTDIR" "Software\Mozilla\${AppName}\TaskBarIDs"
+ 
+-  ; Find a default profile for this install.
+-  SetShellVarContext current
+-  ${un.FindInstallSpecificProfile}
+-  Pop $1
+-  GetFullPathName $1 $1
+-
+-  ; If there is an existing default profile, offer profile refresh.
+-  StrCpy $ShouldPromptForRefresh "0"
+-  StrCpy $RefreshRequested "0"
+-  ${If} $1 != ""
+-    StrCpy $ShouldPromptForRefresh "1"
+-  ${EndIf}
+-
+   !insertmacro InitInstallOptionsFile "unconfirm.ini"
+ FunctionEnd
+ 
+diff --git a/browser/locales/en-US/installer/custom.properties b/browser/locales/en-US/installer/custom.properties
+index 95befb685b..ececfe97c0 100644
+--- a/browser/locales/en-US/installer/custom.properties
++++ b/browser/locales/en-US/installer/custom.properties
+@@ -48,7 +48,6 @@ ICONS_STARTMENU=In my &Start menu Programs folder
+ ICONS_TASKBAR=On my &taskbar
+ WARN_MANUALLY_CLOSE_APP_INSTALL=$BrandShortName must be closed to proceed with the installation.\n\nPlease close $BrandShortName to continue.
+ WARN_MANUALLY_CLOSE_APP_UNINSTALL=$BrandShortName must be closed to proceed with the uninstall.\n\nPlease close $BrandShortName to continue.
+-WARN_MANUALLY_CLOSE_APP_REFRESH=$BrandShortName must be closed to proceed with the refresh.\n\nPlease close $BrandShortName to continue.
+ WARN_WRITE_ACCESS=You don’t have access to write to the installation directory.\n\nClick OK to select a different directory.
+ WARN_DISK_SPACE=You don’t have sufficient disk space to install to this location.\n\nClick OK to select a different location.
+ WARN_MIN_SUPPORTED_OSVER_MSG=Sorry, $BrandShortName can’t be installed. This version of $BrandShortName requires ${MinSupportedVer} or newer. Please click the OK button for additional information.
+@@ -62,11 +61,6 @@ ERROR_CREATE_DIRECTORY_SUFFIX=Click Cancel to stop the installation or\nRetry to
+ UN_CONFIRM_PAGE_TITLE=Uninstall $BrandFullName
+ UN_CONFIRM_UNINSTALLED_FROM=$BrandShortName will be uninstalled from the following location:
+ 
+-UN_REFRESH_PAGE_TITLE=Refresh $BrandShortName Instead?
+-UN_REFRESH_PAGE_EXPLANATION=If you’re having problems with $BrandShortName, a refresh can help.\n\nThis will restore the default settings and remove add-ons. Start fresh for optimal performance.
+-UN_REFRESH_LEARN_MORE=&Learn more
+-UN_REFRESH_BUTTON=&Refresh $BrandShortName
+-
+ BANNER_CHECK_EXISTING=Checking existing installation…
+ 
+ STATUS_INSTALL_APP=Installing $BrandShortName…

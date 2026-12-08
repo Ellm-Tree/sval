@@ -1,0 +1,547 @@
+Sval: The Windows installer and uninstaller send nothing to Mozilla
+
+Every install and every uninstall posted a telemetry ping to
+incoming.telemetry.mozilla.org: the installer from .onGUIEnd, or at the
+end of a silent install, through nsJSON's HTTP request, and the
+uninstaller through HttpPostFile, with any uninstall ping it found.
+Sval sends no telemetry and contacts only the hosts it names. Both pings
+go at the source: the calls, the functions that build them, the
+submission URL defines, the timings, results and post-signing data that
+existed only to fill them, and the stub's call and tests. The installer
+build stops copying the HttpPostFile plugin. installation_telemetry.json
+stays, because the post-update desktop launcher check reads its
+installer_type and from_msi.
+
+diff --git a/browser/installer/windows/Makefile.in b/browser/installer/windows/Makefile.in
+index 40ed8f6ac8..dfb63d67b2 100644
+--- a/browser/installer/windows/Makefile.in
++++ b/browser/installer/windows/Makefile.in
+@@ -31,9 +31,7 @@ INSTALLER_FILES = \
+   nsis/shared.nsh \
+   nsis/control_utils.nsh \
+   nsis/postupdate_helper.nsh \
+-  nsis/telemetry.nsh \
+   nsis/test_stub.nsi \
+-  nsis/test_telemetry.nsh \
+   nsis/desktop_launcher_helpers.nsh \
+   stub.tag \
+   $(NULL)
+diff --git a/browser/installer/windows/docs/FullInstaller.rst b/browser/installer/windows/docs/FullInstaller.rst
+index fe57fb97c8..7f9ba4c95e 100644
+--- a/browser/installer/windows/docs/FullInstaller.rst
++++ b/browser/installer/windows/docs/FullInstaller.rst
+@@ -6,8 +6,6 @@ The full installer is actually responsible for installing the browser; it's what
+ 
+ The full installer's main script is :searchfox:`installer.nsi <browser/installer/windows/nsis/installer.nsi>`, but most of the heavy lifting is done by the shared functions in :searchfox:`common.nsh <toolkit/mozapps/installer/windows/nsis/common.nsh>`.
+ 
+-If it was not launched by the :doc:`StubInstaller`, an :ref:`Install Ping` is sent when the installer exits.
+-
+ The installer writes ``installation_telemetry.json`` to the install location, this is read by Firefox in order to send a telemetry event, see the event definition in :searchfox:`Events.yaml <toolkit/components/telemetry/Events.yaml>` (category ``installation``, event name ``first_seen``) for a description of the properties. There is also an ``install_timestamp`` property, which is saved in the profile to determine whether there has been a new installation; this is not sent as part of the ping.
+ 
+ The full installer can also access NSIS plugins written in C++, see :doc:`building NSIS plugins <NSISPlugins>` for more information.
+diff --git a/browser/installer/windows/docs/Helper.rst b/browser/installer/windows/docs/Helper.rst
+index 6029fc6b12..ee0c5af3a8 100644
+--- a/browser/installer/windows/docs/Helper.rst
++++ b/browser/installer/windows/docs/Helper.rst
+@@ -12,7 +12,6 @@ The uninstaller may be the most straightforward of the installer components. The
+ * If the application directory is empty after that, then it is removed, but it's left alone if any files are still present.
+ * If the copy of Firefox that was just uninstalled is the only one that was using the maintenance service, the maintenance service uninstaller is also run.
+ * Any BITS jobs from this installation of Firefox are cancelled.
+-* The first :ref:`"uninstall" ping` found is uploaded, and all uninstall pings are deleted (for this installation).
+ 
+ Note that profiles and any other user-generated files (e.g., crash reports) are specifically not uninstalled.
+ 
+diff --git a/browser/installer/windows/nsis/Makefile.in b/browser/installer/windows/nsis/Makefile.in
+index f36bd27a15..f58ad92e44 100644
+--- a/browser/installer/windows/nsis/Makefile.in
++++ b/browser/installer/windows/nsis/Makefile.in
+@@ -19,8 +19,6 @@ TEST_STUB_INSTALLER_DEPS := \
+ 	control_utils.nsh \
+ 	install_dir_helpers.nsh \
+ 	postupdate_helper.nsh \
+-	telemetry.nsh \
+-	test_telemetry.nsh \
+ 	defines.nsi.in \
+ 	$(NULL)
+ 
+diff --git a/browser/installer/windows/nsis/defines.nsi.in b/browser/installer/windows/nsis/defines.nsi.in
+index c0df60ded1..ccd847152c 100644
+--- a/browser/installer/windows/nsis/defines.nsi.in
++++ b/browser/installer/windows/nsis/defines.nsi.in
+@@ -171,13 +171,4 @@ VIAddVersionKey "ProductVersion"  "${AppVersion}"
+ # least 15 MB additional for working room.
+ !define APPROXIMATE_REQUIRED_SPACE_MB "145"
+ 
+-# Constants for parts of the telemetry submission URL
+-!define TELEMETRY_BASE_URL https://incoming.telemetry.mozilla.org/submit
+-!define TELEMETRY_NAMESPACE firefox-installer
+-!define TELEMETRY_INSTALL_PING_VERSION 1
+-!define TELEMETRY_INSTALL_PING_DOCTYPE install
+-
+-!define TELEMETRY_UNINSTALL_PING_NAMESPACE telemetry
+-!define TELEMETRY_UNINSTALL_PING_DOCTYPE uninstall
+-
+ !define URLWinPre10NeedsEsr115 https://support.mozilla.org/kb/firefox-users-windows-7-8-and-81-moving-extended-support
+diff --git a/browser/installer/windows/nsis/installer.nsi b/browser/installer/windows/nsis/installer.nsi
+index 2f380431e9..9b64e69fb9 100755
+--- a/browser/installer/windows/nsis/installer.nsi
++++ b/browser/installer/windows/nsis/installer.nsi
+@@ -54,19 +54,8 @@ Var RegisterDefaultAgent
+ ; into. This will generally be HKLM if running with elevation, otherwise HKCU.
+ Var RegHive
+ 
+-; Telemetry ping fields
+-Var SetAsDefault
+-Var HadOldInstall
+ Var InstallExisted
+ Var DefaultInstDir
+-Var IntroPhaseStart
+-Var OptionsPhaseStart
+-Var InstallPhaseStart
+-Var FinishPhaseStart
+-Var FinishPhaseEnd
+-Var InstallResult
+-Var LaunchedNewApp
+-Var PostSigningData
+ 
+ ; By defining NO_STARTMENU_DIR an installer that doesn't provide an option for
+ ; an application's Start Menu PROGRAMS directory and doesn't define the
+@@ -114,7 +103,6 @@ VIAddVersionKey "OriginalFilename" "setup.exe"
+ !insertmacro CheckForFilesInUse
+ !insertmacro CleanMaintenanceServiceLogs
+ !insertmacro CopyFilesFromDir
+-!insertmacro CopyPostSigningData
+ !insertmacro CreateRegKey
+ !insertmacro GetFirstInstallPath
+ !insertmacro GetLongPath
+@@ -142,9 +130,6 @@ VIAddVersionKey "OriginalFilename" "setup.exe"
+ 
+ !include shared.nsh
+ 
+-!define TELEMETRY_FULL_INSTALLER
+-!include telemetry.nsh
+-
+ ; Helper macros for ui callbacks. Insert these after shared.nsh
+ !insertmacro CheckCustomCommon
+ !insertmacro InstallEndCleanupCommon
+@@ -232,7 +217,6 @@ Page custom preSummary leaveSummary
+ !define MUI_FINISHPAGE_RUN_TEXT $(LAUNCH_TEXT)
+ !define MUI_PAGE_CUSTOMFUNCTION_PRE preFinish
+ !define MUI_PAGE_CUSTOMFUNCTION_SHOW showFinish
+-!define MUI_PAGE_CUSTOMFUNCTION_LEAVE postFinish
+ !insertmacro MUI_PAGE_FINISH
+ 
+ ; Use the default dialog for IDD_VERIFY for a simple Banner
+@@ -243,9 +227,6 @@ ChangeUI IDD_VERIFY "${NSISDIR}\Contrib\UIs\default.exe"
+ 
+ ; Cleanup operations to perform at the start of the installation.
+ Section "-InstallStartCleanup"
+-  System::Call "kernel32::GetTickCount()l .s"
+-  Pop $InstallPhaseStart
+-
+   SetDetailsPrint both
+   DetailPrint $(STATUS_CLEANUP)
+   SetDetailsPrint none
+@@ -766,28 +747,6 @@ Section "-InstallEndCleanup"
+   DetailPrint "$(STATUS_CLEANUP)"
+   SetDetailsPrint none
+ 
+-  ; Maybe copy the post-signing data?
+-  ${GetParameters} $0
+-  ClearErrors
+-  ; We don't get post-signing data from the MSI.
+-  ${GetOptions} $0 "/LaunchedFromMSI" $1
+-  ${If} ${Errors}
+-    ; The stub will handle copying the data if it ran us.
+-    ClearErrors
+-    ${GetOptions} $0 "/LaunchedFromStub" $1
+-    ${If} ${Errors}
+-      ; We're being run standalone, copy the data.
+-      ${CopyPostSigningData}
+-      Pop $PostSigningData
+-    ${Else}
+-      ; If we see this value in telemetry, it means that we were expecting the stub installer
+-      ; to send telemetry for this installation, but the full installer (also?) sent telemetry
+-      StrCpy $PostSigningData "full_installer:unexpected"
+-    ${EndIf}
+-  ${Else}
+-    StrCpy $PostSigningData "msi:none"
+-  ${EndIf}
+-
+   ; Adds a pinned Task Bar shortcut (see MigrateTaskBarShortcut for details).
+   ${MigrateTaskBarShortcut} "$AddTaskbarSC"
+ 
+@@ -848,14 +807,6 @@ Section "-InstallEndCleanup"
+   ${EndIf}
+ 
+   Call WriteInstallationTelemetryData
+-
+-  StrCpy $InstallResult "success"
+-
+-  ; When we're using the GUI, .onGUIEnd sends the ping, but of course that isn't
+-  ; invoked when we're running silently.
+-  ${If} ${Silent}
+-    Call SendPingIfApplicable
+-  ${EndIf}
+ SectionEnd
+ 
+ ################################################################################
+@@ -991,13 +942,7 @@ Function LaunchApp
+   ${GetParameters} $0
+   ${GetOptions} "$0" "/UAC:" $1
+   ${If} ${Errors}
+-    ClearErrors
+     ${ExecAndWaitForInputIdle} "$\"$INSTDIR\${FileMainEXE}$\" -first-startup"
+-    ${If} ${Errors}
+-      StrCpy $LaunchedNewApp false
+-    ${Else}
+-      StrCpy $LaunchedNewApp true
+-    ${EndIf}
+   ${Else}
+     GetFunctionAddress $0 LaunchAppFromElevatedProcess
+     UAC::ExecCodeSegment $0
+@@ -1008,29 +953,7 @@ Function LaunchAppFromElevatedProcess
+   ; Set our current working directory to the application's install directory
+   ; otherwise the 7-Zip temp directory will be in use and won't be deleted.
+   SetOutPath "$INSTDIR"
+-  ClearErrors
+   ${ExecAndWaitForInputIdle} "$\"$INSTDIR\${FileMainEXE}$\" -first-startup"
+-  ${If} ${Errors}
+-    StrCpy $LaunchedNewApp false
+-  ${Else}
+-    StrCpy $LaunchedNewApp true
+-  ${EndIf}
+-FunctionEnd
+-
+-; Send a telemetry ping to the server if needed.
+-;
+-; We do _not_ want to send the ping if we were launched by the stub installer,
+-; since we'd be double-counting the number of installations. The stub installer
+-; is repsonsible for sending the ping in that case.
+-Function SendPingIfApplicable
+-  ClearErrors
+-  ${GetParameters} $0
+-  ${GetOptions} $0 "/LaunchedFromStub" $0
+-  ${If} ${Errors}
+-    GetFunctionAddress $0 PrepareFullInstallPing
+-    Push $0
+-    Call SendTelemetryPing
+-  ${EndIf}
+ FunctionEnd
+ 
+ ; Record data about this installation for use in in-app Telemetry pings.
+@@ -1038,11 +961,6 @@ FunctionEnd
+ ; This should be run only after a successful installation, as it will
+ ; pull data from $INSTDIR\application.ini.
+ ;
+-; Unlike the install ping or post-signing data, which is only sent/written by
+-; the full installer when it is not run by the stub (since the stub has more
+-; information), this will always be recorded by the full installer, to reduce
+-; duplication and ensure consistency.
+-;
+ ; Note: Should be assumed to clobber all $0, $1, etc registers.
+ !define JSONSet `nsJSON::Set /tree installation_data`
+ Function WriteInstallationTelemetryData
+@@ -1066,9 +984,8 @@ Function WriteInstallationTelemetryData
+   ${EndIf}
+   ${JSONSet} "admin_user" /value $1
+ 
+-  ; Note: This is not the same as $HadOldInstall, which looks for any install
+-  ; in the registry. $InstallExisted is true only if this run of the installer
+-  ; is replacing an existing main EXE.
++  ; $InstallExisted is true only if this run of the installer is replacing an
++  ; existing main EXE.
+   ${If} $InstallExisted != ""
+     ${JSONSet} "install_existed" /value $InstallExisted
+   ${EndIf}
+@@ -1169,9 +1086,6 @@ Function preWelcome
+   ; We don't want the header bitmap showing on the welcome page.
+   GetDlgItem $0 $HWNDPARENT 1046
+   ShowWindow $0 ${SW_HIDE}
+-
+-  System::Call "kernel32::GetTickCount()l .s"
+-  Pop $IntroPhaseStart
+ FunctionEnd
+ 
+ Function showWelcome
+@@ -1196,9 +1110,6 @@ Function leaveWelcome
+ FunctionEnd
+ 
+ Function preOptions
+-  System::Call "kernel32::GetTickCount()l .s"
+-  Pop $OptionsPhaseStart
+-
+   ; The header and subheader on the wizard pages don't get the correct text
+   ; color by default for some reason, even though the other controls do.
+   GetDlgItem $0 $HWNDPARENT 1037
+@@ -1514,9 +1425,6 @@ FunctionEnd
+ ; When we add an optional action to the finish page the cancel button is
+ ; enabled. This disables it and leaves the finish button as the only choice.
+ Function preFinish
+-  System::Call "kernel32::GetTickCount()l .s"
+-  Pop $FinishPhaseStart
+-
+   StrCpy $PageName ""
+   ${EndInstallLog} "${BrandFullName}"
+   !insertmacro MUI_INSTALLOPTIONS_WRITE "ioSpecial.ini" "settings" "cancelenabled" "0"
+@@ -1544,11 +1452,6 @@ Function showFinish
+   SetCtlColors $0 SYSCLR:WINDOWTEXT SYSCLR:WINDOW
+ FunctionEnd
+ 
+-Function postFinish
+-  System::Call "kernel32::GetTickCount()l .s"
+-  Pop $FinishPhaseEnd
+-FunctionEnd
+-
+ ################################################################################
+ # Initialization Functions
+ 
+@@ -1557,20 +1460,8 @@ Function .onInit
+   ; This only effects LoadLibrary calls and not implicitly loaded DLLs.
+   System::Call 'kernel32::SetDllDirectoryW(w "")'
+ 
+-  ; Initialize the variables used for telemetry
+-  StrCpy $SetAsDefault true
+-  StrCpy $HadOldInstall false
+   StrCpy $InstallExisted ""
+   StrCpy $DefaultInstDir $INSTDIR
+-  StrCpy $IntroPhaseStart 0
+-  StrCpy $OptionsPhaseStart 0
+-  StrCpy $InstallPhaseStart 0
+-  StrCpy $FinishPhaseStart 0
+-  StrCpy $FinishPhaseEnd 0
+-  StrCpy $InstallResult "cancel"
+-  StrCpy $LaunchedNewApp false
+-  ; initialize postSigningData to explicitly say that it comes from the full installer
+-  StrCpy $PostSigningData "full_installer:unset"
+ 
+ 
+   StrCpy $PageName ""
+@@ -1616,10 +1507,7 @@ Function .onInit
+ !endif
+ 
+   ${GetExistingInstallPath} $0
+-  ${If} "$0" == ""
+-    StrCpy $HadOldInstall false
+-  ${Else}
+-    StrCpy $HadOldInstall true
++  ${If} "$0" != ""
+     ${UseExistingInstallPathIfNoInstallDirArg} $0
+   ${EndIf}
+ 
+@@ -1809,5 +1697,4 @@ FunctionEnd
+ 
+ Function .onGUIEnd
+   ${OnEndCommon}
+-  Call SendPingIfApplicable
+ FunctionEnd
+diff --git a/browser/installer/windows/nsis/stub.nsh b/browser/installer/windows/nsis/stub.nsh
+index 507d3237fa..bc6d436680 100644
+--- a/browser/installer/windows/nsis/stub.nsh
++++ b/browser/installer/windows/nsis/stub.nsh
+@@ -270,9 +270,6 @@ Var ArchToInstall
+ !insertmacro ITBL3Create
+ !insertmacro UnloadUAC
+ 
+-!define TELEMETRY_STUB_INSTALLER
+-!include telemetry.nsh
+-
+ VIAddVersionKey "FileDescription" "${BrandShortName} Installer"
+ VIAddVersionKey "OriginalFilename" "setup-stub.exe"
+ 
+@@ -785,10 +782,6 @@ Function SendPing
+     StrCpy $EndInstallPhaseTickCount "$EndFinishPhaseTickCount"
+   ${EndIf}
+ 
+-  GetFunctionAddress $0 PrepareStubInstallPing
+-  Push $0
+-  Call SendTelemetryPing
+-
+   ; The following will exit the installer
+   SetAutoClose true
+   StrCpy $R9 "2"
+diff --git a/browser/installer/windows/nsis/test_stub.nsi b/browser/installer/windows/nsis/test_stub.nsi
+index 54aec033a8..87ae1a0b5d 100644
+--- a/browser/installer/windows/nsis/test_stub.nsi
++++ b/browser/installer/windows/nsis/test_stub.nsi
+@@ -123,8 +123,6 @@ Var MockLocalAppDataFolder
+ !macroend
+ !define GetLocalAppDataFolder "!insertmacro MockGetLocalAppDataFolder"
+ 
+-!define GenerateUUID "Push 'THIS_IS_A_UNIQUE_ID_FOR_TESTING'"
+-
+ !include stub.nsh
+ !include desktop_launcher_helpers.nsh
+ !include install_dir_helpers.nsh
+@@ -135,8 +133,6 @@ Var MockCommandLine
+ !macroend
+ !define /redef GetRawCommandLine "!insertmacro MockGetRawCommandLine"
+ 
+-!include test_telemetry.nsh
+-
+ ; .onInit is responsible for running the tests
+ Function .onInit
+     Call AttachConsole
+@@ -203,8 +199,6 @@ Function .onInit
+     ${UnitTest} TestShouldInstallDesktopLauncherFailure
+     ${UnitTest} TestShouldInstallDesktopLauncherSuccess
+ 
+-    Call TelemetryTests
+-
+     ${If} $TestFailureCount = 0
+         ; On success, write the success metric and jump to the end
+         FileWrite $Stdout "All stub installer tests passed"
+diff --git a/browser/installer/windows/nsis/uninstaller.nsi b/browser/installer/windows/nsis/uninstaller.nsi
+index 9faf8b20a3..6725089536 100755
+--- a/browser/installer/windows/nsis/uninstaller.nsi
++++ b/browser/installer/windows/nsis/uninstaller.nsi
+@@ -9,8 +9,6 @@
+ #   http://searchfox.org/firefox-main/source/other-licenses/nsis/Contrib/BitsUtils
+ # CityHash
+ #   http://searchfox.org/firefox-main/source/other-licenses/nsis/Contrib/CityHash
+-# HttpPostFile
+-#   http://searchfox.org/firefox-main/source/other-licenses/nsis/Contrib/HttpPostFile
+ # ShellLink
+ #   http://nsis.sourceforge.net/ShellLink_plug-in
+ # UAC
+@@ -43,9 +41,6 @@ ManifestDPIAware true
+ Var TmpVal
+ Var MaintCertKey
+ Var ShouldOpenSurvey
+-Var ShouldSendPing
+-Var InstalledVersion
+-Var InstalledBuildID
+ Var ShouldPromptForRefresh
+ Var RefreshRequested
+ ; AddTaskbarSC is defined here in order to silence warnings from inside
+@@ -324,80 +319,6 @@ Function un.OpenRefreshHelpURL
+   ExecShell "open" "${URLProfileRefreshHelp}"
+ FunctionEnd
+ 
+-Function un.SendUninstallPing
+-  ; Notably, we only check the non-private AUMID here. There's no good reason
+-  ; to send the uninstall ping twice.
+-  ${If} $AppUserModelID == ""
+-    Return
+-  ${EndIf}
+-
+-  Push $0   ; $0 = Find handle
+-  Push $1   ; $1 = Found ping file name
+-  Push $2   ; $2 = Directory containing the pings
+-  Push $3   ; $3 = Ping file name filespec
+-  Push $4   ; $4 = Offset of ID in file name
+-  Push $5   ; $5 = URL, POST result
+-  Push $6   ; $6 = Full path to the ping file
+-
+-  Call un.GetCommonDirectory
+-  Pop $2
+-
+-  ; The ping ID is in the file name, so that we can get it for the submission URL
+-  ; without having to parse the ping. Since we don't know the exact name, use FindFirst
+-  ; to locate the file.
+-  ; Format is uninstall_ping_$AppUserModelID_$PingUUID.json
+-
+-  ; File name base
+-  StrCpy $3 "uninstall_ping_$AppUserModelID_"
+-  ; Get length of the fixed prefix, this is the offset of ping ID in the file name
+-  StrLen $4 $3
+-  ; Finish building filespec
+-  StrCpy $3 "$2\$3*.json"
+-
+-  ClearErrors
+-  FindFirst $0 $1 $3
+-  ; Build the full path
+-  StrCpy $6 "$2\$1"
+-
+-  ${IfNot} ${Errors}
+-    ; Copy the ping ID, starting after $AppUserModelID_, ending 5 from the end to remove .json
+-    StrCpy $5 $1 -5 $4
+-
+-    ; Build the full submission URL from the ID
+-    ; https://docs.telemetry.mozilla.org/concepts/pipeline/http_edge_spec.html#special-handling-for-firefox-desktop-telemetry
+-    ; It's possible for the path components to disagree with the contents of the ping,
+-    ; but this should be rare, and shouldn't affect the collection.
+-    StrCpy $5 "${TELEMETRY_BASE_URL}/${TELEMETRY_UNINSTALL_PING_NAMESPACE}/$5/${TELEMETRY_UNINSTALL_PING_DOCTYPE}/${AppName}/$InstalledVersion/${UpdateChannel}/$InstalledBuildID?v=4"
+-
+-    HttpPostFile::Post $6 "Content-Type: application/json$\r$\n" $5
+-    ; Pop the result. This could indicate an error if it's something other than
+-    ; "success", but we don't have any recovery path here anyway.
+-    Pop $5
+-
+-    ${Do}
+-      Delete $6
+-
+-      ; Continue to delete any other pings from this install. Only the first found will be sent:
+-      ; there should only be one ping, if there are more than one then something has gone wrong,
+-      ; it seems preferable to not try to send them all.
+-      ClearErrors
+-      FindNext $0 $1
+-      ; Build the full path
+-      StrCpy $6 "$2\$1"
+-    ${LoopUntil} ${Errors}
+-
+-    FindClose $0
+-  ${Endif}
+-
+-  Pop $6
+-  Pop $5
+-  Pop $4
+-  Pop $3
+-  Pop $2
+-  Pop $1
+-  Pop $0
+-FunctionEnd
+-
+ ################################################################################
+ # Install Sections
+ ; Empty section required for the installer to compile as an uninstaller
+@@ -990,16 +911,6 @@ Function un.preConfirm
+   !insertmacro MUI_INSTALLOPTIONS_SHOW
+ FunctionEnd
+ 
+-Function un.onUninstSuccess
+-  ; Send a ping at un.onGUIEnd, to avoid freezing the GUI.
+-  StrCpy $ShouldSendPing "1"
+-
+-  ${If} ${Silent}
+-    ; If this is a silent uninstall then un.onGUIEnd doesn't run, so do it now.
+-    Call un.SendUninstallPing
+-  ${EndIf}
+-FunctionEnd
+-
+ Function un.preFinish
+   ; Need to give the survey (readme) checkbox a few extra DU's of height
+   ; to accommodate a potentially multi-line label. If the reboot flag is set,
+@@ -1083,10 +994,6 @@ Function un.onInit
+     StrCpy $ShouldPromptForRefresh "1"
+   ${EndIf}
+ 
+-  ; Load version info for uninstall ping (sent after uninstall is complete)
+-  ReadINIStr $InstalledVersion "$INSTDIR\application.ini" "App" "Version"
+-  ReadINIStr $InstalledBuildID "$INSTDIR\application.ini" "App" "BuildID"
+-
+   !insertmacro InitInstallOptionsFile "unconfirm.ini"
+ FunctionEnd
+ 
+@@ -1139,9 +1046,4 @@ Function un.onGUIEnd
+     ; we'll manually invoke Edge using Edge's custom URI scheme.
+     ExecInExplorer::Exec "microsoft-edge:$R1"
+   ${EndIf}
+-
+-  ; Finally send the ping, there's no GUI to freeze in case it is slow.
+-  ${If} $ShouldSendPing == "1"
+-    Call un.SendUninstallPing
+-  ${EndIf}
+ FunctionEnd
+diff --git a/toolkit/mozapps/installer/windows/nsis/makensis.mk b/toolkit/mozapps/installer/windows/nsis/makensis.mk
+index 3fe2e5cdf8..1ac64e6350 100755
+--- a/toolkit/mozapps/installer/windows/nsis/makensis.mk
++++ b/toolkit/mozapps/installer/windows/nsis/makensis.mk
+@@ -36,7 +36,6 @@ CUSTOM_NSIS_PLUGINS = \
+ 	CertCheck.dll \
+ 	CityHash.dll \
+ 	ExecInExplorer.dll \
+-	HttpPostFile.dll \
+ 	InetBgDL.dll \
+ 	InvokeShellVerb.dll \
+ 	liteFirewallW.dll \
