@@ -589,3 +589,4 @@ remove-firefox-calculator.patch
 remove-firefox-calculator.delete
 launcher-answer-card.patch
 unit-converter-plurals.patch
+no-telemetry-test-asserts.patch

@@ -349,12 +349,7 @@ add_task(async function the_results_page_shows_its_engines_icon() {
 
 add_task(async function the_panels_engine_button_opens_the_picker() {
   await SpecialPowers.pushPrefEnv({
-    set: [
-      ["browser.sval.toolbar.inPanel", true],
-      // Firefox marks Home as taken out of `#nav-bar` once it moves
-      // (`BrowserUsageTelemetry`).
-      ["browser.engagement.home-button.has-removed", false],
-    ],
+    set: [["browser.sval.toolbar.inPanel", true]],
   });
   atTaskEnd(() => SpecialPowers.popPrefEnv());
   const tab = await searchInNewTab();

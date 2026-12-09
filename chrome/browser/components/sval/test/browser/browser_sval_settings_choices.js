@@ -111,8 +111,6 @@ async function appearance() {
       [STRIP_NAMES_PREF],
       [STRIP_NAMES_AT_PREF],
       [WHEEL_PREF],
-      // Moving the toolbar into the panel moves the Home button out of it.
-      ["browser.engagement.home-button.has-removed"],
     ],
   });
   const ui = await openPane(

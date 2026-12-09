@@ -348,12 +348,7 @@ async function checkGrowsFromColumnButton(side) {
   await appDataInTemp();
   atTaskEnd(() => discardFeedbackDraft());
   await SpecialPowers.pushPrefEnv({
-    set: [
-      ["browser.sval.toolbar.inPanel", true],
-      // Firefox marks Home as taken out of `#nav-bar` once it moves
-      // (`BrowserUsageTelemetry`).
-      ["browser.engagement.home-button.has-removed", false],
-    ],
+    set: [["browser.sval.toolbar.inPanel", true]],
   });
   atTaskEnd(() => SpecialPowers.popPrefEnv());
   await SvalPanel.placePanel(side);

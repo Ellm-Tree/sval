@@ -1,0 +1,1204 @@
+Sval: Drop telemetry asserts from inherited tests
+
+Sval records no telemetry (CONTRIBUTING.md rule 4), so an assert on a
+Glean metric, a legacy histogram or a crash ping checks nothing Sval
+does. Each such assert goes, and a test is never made to pass by turning
+recording on. A task that checked only telemetry goes whole: Remote
+Settings' uptake reports, the crash ping and submit-attempt histogram
+tasks, and the shutdown phase only the last ping task needed. Every
+behaviour assert stays.
+
+diff --git a/security/manager/ssl/tests/unit/test_cert_overrides.js b/security/manager/ssl/tests/unit/test_cert_overrides.js
+index 5a459a8927..a9672f34f4 100644
+--- a/security/manager/ssl/tests/unit/test_cert_overrides.js
++++ b/security/manager/ssl/tests/unit/test_cert_overrides.js
+@@ -12,132 +12,6 @@
+ 
+ do_get_profile();
+ 
+-// Enable the collection (during test) for all products so even products
+-// that don't collect the data will be able to run the test without failure.
+-Services.prefs.setBoolPref(
+-  "toolkit.telemetry.testing.overrideProductsCheck",
+-  true
+-);
+-
+-function check_telemetry() {
+-  let histogram = Glean.ssl.certErrorOverrides.testGetValue();
+-  equal(histogram.values[0] || 0, 0, "Should have 0 unclassified values");
+-  equal(
+-    histogram.values[2],
+-    9,
+-    "Actual and expected SEC_ERROR_UNKNOWN_ISSUER values should match"
+-  );
+-  equal(
+-    histogram.values[3],
+-    1,
+-    "Actual and expected SEC_ERROR_CA_CERT_INVALID values should match"
+-  );
+-  equal(
+-    histogram.values[4] || 0,
+-    0,
+-    "Actual and expected SEC_ERROR_UNTRUSTED_ISSUER values should match"
+-  );
+-  equal(
+-    histogram.values[5],
+-    1,
+-    "Actual and expected SEC_ERROR_EXPIRED_ISSUER_CERTIFICATE values should match"
+-  );
+-  equal(
+-    histogram.values[6] || 0,
+-    0,
+-    "Actual and expected SEC_ERROR_UNTRUSTED_CERT values should match"
+-  );
+-  equal(
+-    histogram.values[7] || 0,
+-    0,
+-    "Actual and expected SEC_ERROR_INADEQUATE_KEY_USAGE values should match"
+-  );
+-  equal(
+-    histogram.values[8],
+-    2,
+-    "Actual and expected SEC_ERROR_CERT_SIGNATURE_ALGORITHM_DISABLED values should match"
+-  );
+-  equal(
+-    histogram.values[9],
+-    gIsDebugBuild ? 9 : 8,
+-    "Actual and expected SSL_ERROR_BAD_CERT_DOMAIN values should match"
+-  );
+-  equal(
+-    histogram.values[10],
+-    1,
+-    "Actual and expected SEC_ERROR_EXPIRED_CERTIFICATE values should match"
+-  );
+-  equal(
+-    histogram.values[11],
+-    2,
+-    "Actual and expected MOZILLA_PKIX_ERROR_CA_CERT_USED_AS_END_ENTITY values should match"
+-  );
+-  equal(
+-    histogram.values[12],
+-    1,
+-    "Actual and expected MOZILLA_PKIX_ERROR_V1_CERT_USED_AS_CA values should match"
+-  );
+-  equal(
+-    histogram.values[13],
+-    1,
+-    "Actual and expected MOZILLA_PKIX_ERROR_INADEQUATE_KEY_SIZE values should match"
+-  );
+-  equal(
+-    histogram.values[14],
+-    1,
+-    "Actual and expected MOZILLA_PKIX_ERROR_NOT_YET_VALID_CERTIFICATE values should match"
+-  );
+-  equal(
+-    histogram.values[15],
+-    1,
+-    "Actual and expected MOZILLA_PKIX_ERROR_NOT_YET_VALID_ISSUER_CERTIFICATE values should match"
+-  );
+-  equal(
+-    histogram.values[16],
+-    2,
+-    "Actual and expected SEC_ERROR_INVALID_TIME values should match"
+-  );
+-  equal(
+-    histogram.values[17],
+-    1,
+-    "Actual and expected MOZILLA_PKIX_ERROR_EMPTY_ISSUER_NAME values should match"
+-  );
+-  equal(
+-    histogram.values[19],
+-    4,
+-    "Actual and expected MOZILLA_PKIX_ERROR_SELF_SIGNED_CERT values should match"
+-  );
+-  equal(
+-    histogram.values[20],
+-    1,
+-    "Actual and expected MOZILLA_PKIX_ERROR_MITM_DETECTED values should match"
+-  );
+-
+-  let keySizeHistogram = Glean.cert.chainKeySizeStatus.testGetValue();
+-  equal(
+-    keySizeHistogram.values[0] || 0,
+-    0,
+-    "Actual and expected unchecked key size values should match"
+-  );
+-  equal(
+-    keySizeHistogram.values[1],
+-    gIsDebugBuild ? 17 : 15,
+-    "Actual and expected successful verifications of 2048-bit keys should match"
+-  );
+-  equal(
+-    keySizeHistogram.values[2] || 0,
+-    0,
+-    "Actual and expected successful verifications of 1024-bit keys should match"
+-  );
+-  equal(
+-    keySizeHistogram.values[3],
+-    70,
+-    "Actual and expected verification failures unrelated to key size should match"
+-  );
+-
+-  run_next_test();
+-}
+-
+ // Internally, specifying "port" -1 is the same as port 443. This tests that.
+ function run_port_equivalency_test(inPort, outPort) {
+   Assert.ok(
+@@ -190,9 +64,6 @@ function run_port_equivalency_test(inPort, outPort) {
+ }
+ 
+ function run_test() {
+-  Services.fog.initializeFOG();
+-  Services.fog.testResetFOG();
+-
+   run_port_equivalency_test(-1, 443);
+   run_port_equivalency_test(443, -1);
+ 
+@@ -211,7 +82,7 @@ function run_test() {
+   add_distrust_tests();
+ 
+   add_test(function () {
+-    fakeOCSPResponder.stop(check_telemetry);
++    fakeOCSPResponder.stop(run_next_test);
+   });
+ 
+   run_next_test();
+diff --git a/services/settings/test/unit/head_settings.js b/services/settings/test/unit/head_settings.js
+index 2acf4813eb..09136ac2d5 100644
+--- a/services/settings/test/unit/head_settings.js
++++ b/services/settings/test/unit/head_settings.js
+@@ -17,7 +17,6 @@ ChromeUtils.defineESModuleGetters(this, {
+   setTimeout: "resource://gre/modules/Timer.sys.mjs",
+   SharedUtils: "resource://services-settings/SharedUtils.sys.mjs",
+   SyncHistory: "resource://services-settings/SyncHistory.sys.mjs",
+-  TelemetryTestUtils: "resource://testing-common/TelemetryTestUtils.sys.mjs",
+   TestUtils: "resource://testing-common/TestUtils.sys.mjs",
+   UptakeTelemetry: "resource://services-settings/UptakeTelemetry.sys.mjs",
+   Utils: "resource://services-settings/Utils.sys.mjs",
+@@ -30,40 +29,3 @@ function arrayEqual(a, b) {
+ add_setup(function () {
+   Services.fog.initializeFOG();
+ });
+-
+-function enableUptakeMetric() {
+-  Services.fog.applyServerKnobsConfig(
+-    JSON.stringify({
+-      metrics_enabled: {
+-        "uptake.remotecontent.result.uptake_remotesettings": true,
+-      },
+-    })
+-  );
+-}
+-
+-function assertTelemetryEvents(expectedEvents) {
+-  const events =
+-    Glean.uptakeRemotecontentResult.uptakeRemotesettings.testGetValue() ?? [];
+-  const receivedValues = events.map(e => e.extra.value);
+-  Assert.equal(
+-    events.length,
+-    expectedEvents.length,
+-    `number of uptake events (${receivedValues})`
+-  );
+-  for (let i = 0; i < expectedEvents.length; i++) {
+-    for (const [key, expected] of Object.entries(expectedEvents[i])) {
+-      if (typeof expected === "function") {
+-        Assert.ok(
+-          expected(events[i].extra[key]),
+-          `event[${i}].extra.${key} passes validator`
+-        );
+-      } else {
+-        Assert.equal(
+-          events[i].extra[key],
+-          expected,
+-          `event[${i}].extra.${key}`
+-        );
+-      }
+-    }
+-  }
+-}
+diff --git a/services/settings/test/unit/test_remote_settings.js b/services/settings/test/unit/test_remote_settings.js
+index 8dfc718a39..3e4e3a8753 100644
+--- a/services/settings/test/unit/test_remote_settings.js
++++ b/services/settings/test/unit/test_remote_settings.js
+@@ -24,11 +24,6 @@ async function clear_state() {
+   client._listeners.set("sync", []);
+ 
+   await clientWithDump.db.clear();
+-
+-  // Clear events snapshot.
+-  Services.telemetry.snapshotEvents(Ci.nsITelemetry.DATASET_ALL_CHANNELS, true);
+-  Services.fog.testResetFOG();
+-  enableUptakeMetric();
+ }
+ 
+ add_task(() => {
+@@ -164,15 +159,6 @@ add_task(async function test_throws_when_network_is_offline() {
+       error = e;
+     }
+     equal(error.name, "NetworkOfflineError");
+-
+-    assertTelemetryEvents([
+-      {
+-        value: UptakeTelemetry.STATUS.SYNC_START,
+-      },
+-      {
+-        value: UptakeTelemetry.STATUS.NETWORK_OFFLINE_ERROR,
+-      },
+-    ]);
+   } finally {
+     Services.io.offline = backupOffline;
+   }
+@@ -198,14 +184,6 @@ add_task(async function test_sync_event_is_sent_even_if_up_to_date() {
+ 
+   ok(!!received.current.length, "Dump records are listed as created");
+   equal(received.current.length, received.created.length);
+-  assertTelemetryEvents([
+-    {
+-      value: UptakeTelemetry.STATUS.SYNC_START,
+-    },
+-    {
+-      value: UptakeTelemetry.STATUS.UP_TO_DATE,
+-    },
+-  ]);
+ });
+ add_task(clear_state);
+ 
+@@ -925,222 +903,6 @@ add_task(async function test_all_listeners_are_executed_if_one_fails() {
+ });
+ add_task(clear_state);
+ 
+-add_task(async function test_telemetry_reports_up_to_date() {
+-  await client.maybeSync(2000);
+-
+-  const expectedTelemetry = [
+-    {
+-      value: UptakeTelemetry.STATUS.SYNC_START,
+-    },
+-    {
+-      value: UptakeTelemetry.STATUS.SUCCESS,
+-    },
+-  ];
+-  assertTelemetryEvents(expectedTelemetry);
+-
+-  await client.maybeSync(3000);
+-
+-  // No Telemetry was sent.
+-  assertTelemetryEvents(
+-    expectedTelemetry.concat([
+-      {
+-        value: UptakeTelemetry.STATUS.SYNC_START,
+-      },
+-      {
+-        value: UptakeTelemetry.STATUS.UP_TO_DATE,
+-      },
+-    ])
+-  );
+-});
+-add_task(clear_state);
+-
+-add_task(async function test_telemetry_if_sync_succeeds() {
+-  // We test each client because Telemetry requires preleminary declarations.
+-  await client.maybeSync(2000);
+-
+-  assertTelemetryEvents([
+-    {
+-      value: UptakeTelemetry.STATUS.SYNC_START,
+-    },
+-    {
+-      value: UptakeTelemetry.STATUS.SUCCESS,
+-    },
+-  ]);
+-});
+-add_task(clear_state);
+-
+-add_task(
+-  async function test_synchronization_duration_is_reported_in_uptake_status() {
+-    await client.maybeSync(2000);
+-
+-    assertTelemetryEvents([
+-      {
+-        value: UptakeTelemetry.STATUS.SYNC_START,
+-        source: client.identifier,
+-        trigger: "manual",
+-      },
+-      {
+-        value: UptakeTelemetry.STATUS.SUCCESS,
+-        source: client.identifier,
+-        trigger: "manual",
+-        duration: d => parseInt(d) > 0,
+-      },
+-    ]);
+-  }
+-);
+-add_task(clear_state);
+-
+-add_task(async function test_telemetry_reports_if_application_fails() {
+-  client.on("sync", () => {
+-    throw new Error("boom");
+-  });
+-
+-  try {
+-    await client.maybeSync(2000);
+-  } catch (e) {}
+-
+-  assertTelemetryEvents([
+-    {
+-      value: UptakeTelemetry.STATUS.SYNC_START,
+-    },
+-    {
+-      value: UptakeTelemetry.STATUS.APPLY_ERROR,
+-    },
+-  ]);
+-});
+-add_task(clear_state);
+-
+-add_task(async function test_telemetry_reports_if_sync_fails() {
+-  await client.db.importChanges({}, 9999);
+-
+-  try {
+-    await client.maybeSync(10000);
+-  } catch (e) {}
+-
+-  assertTelemetryEvents([
+-    {
+-      value: UptakeTelemetry.STATUS.SYNC_START,
+-    },
+-    {
+-      value: UptakeTelemetry.STATUS.SERVER_ERROR,
+-    },
+-  ]);
+-});
+-add_task(clear_state);
+-
+-add_task(async function test_telemetry_reports_if_parsing_fails() {
+-  await client.db.importChanges({}, 10000);
+-
+-  try {
+-    await client.maybeSync(10001);
+-  } catch (e) {}
+-
+-  assertTelemetryEvents([
+-    {
+-      value: UptakeTelemetry.STATUS.SYNC_START,
+-    },
+-    {
+-      value: UptakeTelemetry.STATUS.PARSE_ERROR,
+-    },
+-  ]);
+-});
+-add_task(clear_state);
+-
+-add_task(async function test_telemetry_reports_if_fetching_signature_fails() {
+-  await client.db.importChanges({}, 11000);
+-
+-  try {
+-    await client.maybeSync(11001);
+-  } catch (e) {}
+-
+-  assertTelemetryEvents([
+-    {
+-      value: UptakeTelemetry.STATUS.SYNC_START,
+-    },
+-    {
+-      value: UptakeTelemetry.STATUS.SERVER_ERROR,
+-    },
+-  ]);
+-});
+-add_task(clear_state);
+-
+-add_task(async function test_telemetry_reports_unknown_errors() {
+-  const backup = client.db.getLastModified;
+-  client.db.getLastModified = () => {
+-    throw new Error("Internal");
+-  };
+-
+-  try {
+-    await client.maybeSync(2000);
+-  } catch (e) {}
+-
+-  client.db.getLastModified = backup;
+-  assertTelemetryEvents([
+-    {
+-      value: UptakeTelemetry.STATUS.SYNC_START,
+-    },
+-    {
+-      value: UptakeTelemetry.STATUS.UNKNOWN_ERROR,
+-    },
+-  ]);
+-});
+-add_task(clear_state);
+-
+-add_task(async function test_telemetry_reports_indexeddb_as_custom_1() {
+-  const backup = client.db.getLastModified;
+-  const msg =
+-    "IndexedDB getLastModified() The operation failed for reasons unrelated to the database itself";
+-  client.db.getLastModified = () => {
+-    throw new Error(msg);
+-  };
+-
+-  try {
+-    await client.maybeSync(2000);
+-  } catch (e) {}
+-
+-  client.db.getLastModified = backup;
+-  assertTelemetryEvents([
+-    {
+-      value: UptakeTelemetry.STATUS.SYNC_START,
+-    },
+-    {
+-      value: UptakeTelemetry.STATUS.CUSTOM_1_ERROR,
+-    },
+-  ]);
+-});
+-add_task(clear_state);
+-
+-add_task(async function test_telemetry_reports_error_name_as_event_nightly() {
+-  const backup = client.db.getLastModified;
+-  client.db.getLastModified = () => {
+-    const e = new Error("Some unknown error");
+-    e.name = "ThrownError";
+-    throw e;
+-  };
+-
+-  try {
+-    await client.maybeSync(2000);
+-  } catch (e) {}
+-
+-  assertTelemetryEvents([
+-    {
+-      value: UptakeTelemetry.STATUS.SYNC_START,
+-      source: client.identifier,
+-      trigger: "manual",
+-    },
+-    {
+-      value: UptakeTelemetry.STATUS.UNKNOWN_ERROR,
+-      source: client.identifier,
+-      trigger: "manual",
+-      errorName: "ThrownError",
+-      duration: d => parseInt(d) >= 0,
+-    },
+-  ]);
+-
+-  client.db.getLastModified = backup;
+-});
+-add_task(clear_state);
+-
+ add_task(async function test_bucketname_changes_when_preview_mode_is_enabled() {
+   equal(client.bucketName, "main");
+ 
+diff --git a/services/settings/test/unit/test_remote_settings_poll.js b/services/settings/test/unit/test_remote_settings_poll.js
+index 38eda2654c..886535e472 100644
+--- a/services/settings/test/unit/test_remote_settings_poll.js
++++ b/services/settings/test/unit/test_remote_settings_poll.js
+@@ -16,7 +16,6 @@ const PREF_LAST_ETAG = "services.settings.last_etag";
+ const PREF_CLOCK_SKEW_SECONDS = "services.settings.clock_skew_seconds";
+ 
+ // Telemetry report result.
+-const TELEMETRY_SOURCE_POLL = "settings-changes-monitoring";
+ const TELEMETRY_SOURCE_SYNC = "settings-sync";
+ const CHANGES_PATH = "/v1" + Utils.CHANGES_PATH;
+ 
+@@ -34,11 +33,6 @@ async function clear_state() {
+   Services.prefs.setIntPref(PREF_CLOCK_SKEW_SECONDS, 0);
+   Services.prefs.clearUserPref(PREF_LAST_ETAG);
+ 
+-  // Clear events snapshot.
+-  Services.telemetry.snapshotEvents(Ci.nsITelemetry.DATASET_ALL_CHANNELS, true);
+-  Services.fog.testResetFOG();
+-  enableUptakeMetric();
+-
+   // Clear sync history.
+   await new SyncHistory("").clear();
+ }
+@@ -97,24 +91,6 @@ add_task(async function test_an_event_is_sent_on_start() {
+ });
+ add_task(clear_state);
+ 
+-add_task(async function test_offline_is_reported_if_relevant() {
+-  const offlineBackup = Services.io.offline;
+-  try {
+-    Services.io.offline = true;
+-
+-    await RemoteSettings.pollChanges();
+-
+-    assertTelemetryEvents([
+-      {
+-        value: UptakeTelemetry.STATUS.NETWORK_OFFLINE_ERROR,
+-      },
+-    ]);
+-  } finally {
+-    Services.io.offline = offlineBackup;
+-  }
+-});
+-add_task(clear_state);
+-
+ add_task(async function test_check_success() {
+   const serverTime = 8000;
+ 
+@@ -170,20 +146,6 @@ add_task(async function test_check_success() {
+   Assert.equal(Services.prefs.getStringPref(PREF_LAST_ETAG), "1100");
+   // check the last_update is updated
+   Assert.equal(Services.prefs.getIntPref(PREF_LAST_UPDATE), serverTime / 1000);
+-
+-  // ensure that we've accumulated the correct telemetry
+-  assertTelemetryEvents([
+-    {
+-      value: UptakeTelemetry.STATUS.SUCCESS,
+-      source: TELEMETRY_SOURCE_POLL,
+-      trigger: "manual",
+-    },
+-    {
+-      value: UptakeTelemetry.STATUS.SUCCESS,
+-      source: TELEMETRY_SOURCE_SYNC,
+-      trigger: "manual",
+-    },
+-  ]);
+ });
+ add_task(clear_state);
+ 
+@@ -256,18 +218,6 @@ add_task(async function test_check_up_to_date() {
+   Assert.ok(!maybeSyncCalled, "maybeSync should not be called");
+   // Last update is overwritten
+   Assert.equal(Services.prefs.getIntPref(PREF_LAST_UPDATE), serverTime / 1000);
+-
+-  // ensure that we've accumulated the correct telemetry
+-  assertTelemetryEvents([
+-    {
+-      value: UptakeTelemetry.STATUS.UP_TO_DATE,
+-      source: TELEMETRY_SOURCE_POLL,
+-    },
+-    {
+-      value: UptakeTelemetry.STATUS.SUCCESS,
+-      source: TELEMETRY_SOURCE_SYNC,
+-    },
+-  ]);
+ });
+ add_task(clear_state);
+ 
+@@ -348,81 +298,6 @@ add_task(async function test_client_last_check_is_saved() {
+ });
+ add_task(clear_state);
+ 
+-add_task(async function test_age_of_data_is_reported_in_uptake_status() {
+-  const serverTime = 1552323900000;
+-  const recordsTimestamp = serverTime - 3600 * 1000;
+-  server.registerPathHandler(
+-    CHANGES_PATH,
+-    serveChangesEntries(serverTime, [
+-      {
+-        id: "b6ba7fab-a40a-4d03-a4af-6b627f3c5b36",
+-        last_modified: recordsTimestamp,
+-        host: "localhost",
+-        bucket: "main",
+-        collection: "some-entry",
+-      },
+-    ])
+-  );
+-
+-  await RemoteSettings.pollChanges();
+-
+-  assertTelemetryEvents([
+-    {
+-      value: UptakeTelemetry.STATUS.SUCCESS,
+-      source: TELEMETRY_SOURCE_POLL,
+-      age: "3600",
+-      trigger: "manual",
+-    },
+-    {
+-      value: UptakeTelemetry.STATUS.SUCCESS,
+-      source: TELEMETRY_SOURCE_SYNC,
+-      trigger: "manual",
+-      timestamp: `${recordsTimestamp}`,
+-      duration: d => !!d,
+-    },
+-  ]);
+-});
+-add_task(clear_state);
+-
+-add_task(
+-  async function test_synchronization_duration_is_reported_in_uptake_status() {
+-    server.registerPathHandler(
+-      CHANGES_PATH,
+-      serveChangesEntries(10000, [
+-        {
+-          id: "b6ba7fab-a40a-4d03-a4af-6b627f3c5b36",
+-          last_modified: 42,
+-          host: "localhost",
+-          bucket: "main",
+-          collection: "some-entry",
+-        },
+-      ])
+-    );
+-    const c = RemoteSettings("some-entry");
+-    // Simulate a synchronization that lasts 1 sec.
+-    // eslint-disable-next-line mozilla/no-arbitrary-setTimeout
+-    c.maybeSync = () => new Promise(resolve => setTimeout(resolve, 1000));
+-
+-    await RemoteSettings.pollChanges();
+-
+-    assertTelemetryEvents([
+-      {
+-        value: UptakeTelemetry.STATUS.SUCCESS,
+-        source: TELEMETRY_SOURCE_POLL,
+-        trigger: "manual",
+-        age: a => !!a,
+-      },
+-      {
+-        value: UptakeTelemetry.STATUS.SUCCESS,
+-        source: TELEMETRY_SOURCE_SYNC,
+-        trigger: "manual",
+-        duration: d => parseInt(d) >= 1000,
+-      },
+-    ]);
+-  }
+-);
+-add_task(clear_state);
+-
+ add_task(async function test_success_with_partial_list() {
+   function partialList(request, response) {
+     const entries = [
+@@ -520,12 +395,6 @@ add_task(async function test_server_bad_json() {
+     error = e;
+   }
+   Assert.ok(/JSON.parse: unexpected character/.test(error.message));
+-
+-  assertTelemetryEvents([
+-    {
+-      value: UptakeTelemetry.STATUS.PARSE_ERROR,
+-    },
+-  ]);
+ });
+ add_task(clear_state);
+ 
+@@ -544,12 +413,6 @@ add_task(async function test_server_bad_content_type() {
+     error = e;
+   }
+   Assert.ok(/Unexpected content-type/.test(error.message));
+-
+-  assertTelemetryEvents([
+-    {
+-      value: UptakeTelemetry.STATUS.CONTENT_ERROR,
+-    },
+-  ]);
+ });
+ add_task(clear_state);
+ 
+@@ -606,33 +469,6 @@ add_task(async function test_server_error() {
+   Assert.ok(/Polling for changes failed/.test(error.message));
+   // When an error occurs, last update was not overwritten.
+   Assert.equal(Services.prefs.getIntPref(PREF_LAST_UPDATE), 42);
+-  // ensure that we've accumulated the correct telemetry
+-  assertTelemetryEvents([
+-    {
+-      value: UptakeTelemetry.STATUS.SERVER_ERROR,
+-    },
+-  ]);
+-});
+-add_task(clear_state);
+-
+-add_task(async function test_server_error_5xx() {
+-  function simulateErrorResponse(request, response) {
+-    response.setHeader("Date", new Date(3000).toUTCString());
+-    response.setHeader("Content-Type", "text/html; charset=UTF-8");
+-    response.write("<html></html>");
+-    response.setStatusLine(null, 504, "Gateway Timeout");
+-  }
+-  server.registerPathHandler(CHANGES_PATH, simulateErrorResponse);
+-
+-  try {
+-    await RemoteSettings.pollChanges();
+-  } catch (e) {}
+-
+-  assertTelemetryEvents([
+-    {
+-      value: UptakeTelemetry.STATUS.SERVER_ERROR,
+-    },
+-  ]);
+ });
+ add_task(clear_state);
+ 
+@@ -726,15 +562,6 @@ add_task(async function test_client_error() {
+   Assert.ok(/Corrupted/.test(error.message), "original client error is thrown");
+   // When an error occurs, last etag was not overwritten.
+   Assert.equal(Services.prefs.getIntPref(PREF_LAST_ETAG), 42);
+-  // ensure that we've accumulated the correct telemetry
+-  assertTelemetryEvents([
+-    {
+-      value: UptakeTelemetry.STATUS.SUCCESS,
+-    },
+-    {
+-      value: UptakeTelemetry.STATUS.SYNC_ERROR,
+-    },
+-  ]);
+ });
+ add_task(clear_state);
+ 
+@@ -848,31 +675,11 @@ add_task(
+     }
+     Assert.ok(!notificationObserved, "Not notified yet");
+ 
+-    // Clear events snapshot.
+-    Services.telemetry.snapshotEvents(
+-      Ci.nsITelemetry.DATASET_ALL_CHANNELS,
+-      true
+-    );
+-    Services.fog.testResetFOG();
+-    enableUptakeMetric();
+-
+     // Fail again once. Will now notify.
+     try {
+       await RemoteSettings.pollChanges();
+     } catch (e) {}
+     Assert.ok(notificationObserved, "Broken sync notified");
+-    // Uptake event to notify broken sync is sent.
+-    assertTelemetryEvents([
+-      {
+-        value: UptakeTelemetry.STATUS.SUCCESS,
+-      },
+-      {
+-        value: UptakeTelemetry.STATUS.SYNC_ERROR,
+-      },
+-      {
+-        value: UptakeTelemetry.STATUS.SYNC_BROKEN_ERROR,
+-      },
+-    ]);
+ 
+     // Synchronize successfully.
+     notificationObserved = false;
+@@ -1005,40 +812,6 @@ add_task(async function test_backoff() {
+ 
+   // Backoff tracking preference was cleared.
+   Assert.ok(!Services.prefs.prefHasUserValue(PREF_SETTINGS_SERVER_BACKOFF));
+-
+-  assertTelemetryEvents([
+-    {
+-      value: UptakeTelemetry.STATUS.UP_TO_DATE,
+-    },
+-    {
+-      value: UptakeTelemetry.STATUS.SUCCESS,
+-    },
+-    {
+-      value: UptakeTelemetry.STATUS.BACKOFF,
+-    },
+-    {
+-      value: UptakeTelemetry.STATUS.SUCCESS,
+-    },
+-    {
+-      value: UptakeTelemetry.STATUS.SUCCESS,
+-    },
+-  ]);
+-});
+-add_task(clear_state);
+-
+-add_task(async function test_network_error() {
+-  // Simulate a network error (to check telemetry report).
+-  Services.prefs.setStringPref(PREF_SETTINGS_SERVER, "http://localhost:42/v1");
+-  try {
+-    await RemoteSettings.pollChanges();
+-  } catch (e) {}
+-
+-  // ensure that we've accumulated the correct telemetry
+-  assertTelemetryEvents([
+-    {
+-      value: UptakeTelemetry.STATUS.NETWORK_ERROR,
+-    },
+-  ]);
+ });
+ add_task(clear_state);
+ 
+@@ -1281,10 +1054,5 @@ add_task(async function test_stale_startup_timestamp() {
+ 
+   Assert.equal(error, undefined);
+   Assert.equal(Services.prefs.getStringPref(PREF_LAST_ETAG), "42");
+-  assertTelemetryEvents([
+-    {
+-      value: UptakeTelemetry.STATUS.STALE_EXPECTED,
+-    },
+-  ]);
+ });
+ add_task(clear_state);
+diff --git a/toolkit/components/crashes/tests/xpcshell/test_crash_manager.js b/toolkit/components/crashes/tests/xpcshell/test_crash_manager.js
+index 62f6aac588..f8481ba30e 100644
+--- a/toolkit/components/crashes/tests/xpcshell/test_crash_manager.js
++++ b/toolkit/components/crashes/tests/xpcshell/test_crash_manager.js
+@@ -9,9 +9,6 @@ const { AppConstants } = ChromeUtils.importESModule(
+ const { CrashManager } = ChromeUtils.importESModule(
+   "resource://gre/modules/CrashManager.sys.mjs"
+ );
+-const { TelemetryArchiveTesting } = ChromeUtils.importESModule(
+-  "resource://testing-common/TelemetryArchiveTesting.sys.mjs"
+-);
+ const { configureLogging, getManager, sleep } = ChromeUtils.importESModule(
+   "resource://testing-common/CrashManagerTest.sys.mjs"
+ );
+@@ -31,7 +28,6 @@ DUMMY_DATE_2.setMilliseconds(0);
+ function run_test() {
+   do_get_profile();
+   configureLogging();
+-  TelemetryArchiveTesting.setup();
+   // Initialize FOG for glean tests
+   Services.fog.initializeFOG();
+ 
+@@ -81,27 +77,6 @@ add_task(async function test_valid_process() {
+   Assert.ok(m.isValidProcessType("main"));
+ });
+ 
+-add_task(async function test_process_ping() {
+-  let m = await getManager();
+-  Assert.ok(m, "CrashManager obtained.");
+-
+-  Assert.ok(!m.isPingAllowed(42));
+-  Assert.ok(!m.isPingAllowed(null));
+-  Assert.ok(!m.isPingAllowed("default"));
+-  Assert.ok(!m.isPingAllowed("ipdlunittest"));
+-  Assert.ok(!m.isPingAllowed("tab"));
+-
+-  Assert.ok(m.isPingAllowed("content"));
+-  Assert.ok(m.isPingAllowed("forkserver"));
+-  Assert.ok(m.isPingAllowed("gmplugin"));
+-  Assert.ok(m.isPingAllowed("gpu"));
+-  Assert.ok(m.isPingAllowed("main"));
+-  Assert.ok(m.isPingAllowed("rdd"));
+-  Assert.ok(m.isPingAllowed("socket"));
+-  Assert.ok(m.isPingAllowed("utility"));
+-  Assert.ok(m.isPingAllowed("vr"));
+-});
+-
+ // Unsubmitted dump files on disk are detected properly.
+ add_task(async function test_pending_dumps() {
+   let m = await getManager();
+@@ -263,9 +238,6 @@ add_task(async function test_prune_old() {
+ 
+ add_task(async function test_schedule_maintenance() {
+   let m = await getManager();
+-  // Make sure the cleanupPings() maintenance is run (though we can't test much
+-  // more about it).
+-  m._disableGleanPing = false;
+   await m.createEventsFile("1", "crash.main.3", DUMMY_DATE, "id1", "{}");
+ 
+   let oldDate = new Date(
+@@ -277,7 +249,6 @@ add_task(async function test_schedule_maintenance() {
+   let crashes = await m.getCrashes();
+   Assert.equal(crashes.length, 1);
+   Assert.equal(crashes[0].id, "id1");
+-  Assert.ok(m._cleanupPingsResult);
+ });
+ 
+ const crashId = "3cb67eba-0dc7-6f78-6a569a0e-172287ec";
+@@ -288,8 +259,6 @@ const sha256Hash =
+ const stackTraces = "{}";
+ 
+ add_task(async function test_main_crash_event_file() {
+-  let ac = new TelemetryArchiveTesting.Checker();
+-  await ac.promiseInit();
+   let theEnvironment = TelemetryEnvironment.currentEnvironment;
+   const sessionId = "be66af2f-2ee5-4330-ae95-44462dfbdf0c";
+ 
+@@ -298,7 +267,6 @@ add_task(async function test_main_crash_event_file() {
+   theEnvironment.testValue = 'MyValue"';
+ 
+   let m = await getManager();
+-  m._disableGleanPing = false;
+   const metadata = JSON.stringify({
+     ProductName: productName,
+     ProductID: productId,
+@@ -332,22 +300,17 @@ add_task(async function test_main_crash_event_file() {
+   Assert.equal(crashes[0].metadata.StackTraces, stackTraces);
+   Assert.deepEqual(crashes[0].crashDate, DUMMY_DATE);
+ 
+-  Assert.ok(m._gleanPingPromise, "ping submitted for found crash");
+-
+   count = await m.aggregateEventsFiles();
+   Assert.equal(count, 0);
+ });
+ 
+ add_task(async function test_main_crash_event_file_noenv() {
+-  let ac = new TelemetryArchiveTesting.Checker();
+-  await ac.promiseInit();
+   const metadata = JSON.stringify({
+     ProductName: productName,
+     ProductID: productId,
+   });
+ 
+   let m = await getManager();
+-  m._disableGleanPing = false;
+   await m.createEventsFile(
+     crashId,
+     "crash.main.3",
+@@ -369,8 +332,6 @@ add_task(async function test_main_crash_event_file_noenv() {
+   });
+   Assert.deepEqual(crashes[0].crashDate, DUMMY_DATE);
+ 
+-  Assert.ok(m._gleanPingPromise, "ping submitted for found crash");
+-
+   count = await m.aggregateEventsFiles();
+   Assert.equal(count, 0);
+ });
+@@ -466,42 +427,6 @@ add_task(
+   }
+ );
+ 
+-add_task(async function test_sendUnsubmittedPings() {
+-  let m = await getManager();
+-
+-  let store = await m._getStore();
+-  store.addCrash(
+-    m.processTypes[Ci.nsIXULRuntime.PROCESS_TYPE_DEFAULT],
+-    m.CRASH_TYPE_CRASH,
+-    "unsubmitted-crash",
+-    DUMMY_DATE,
+-    {}
+-  );
+-  store.addCrash(
+-    m.processTypes[Ci.nsIXULRuntime.PROCESS_TYPE_DEFAULT],
+-    m.CRASH_TYPE_CRASH,
+-    "submitted-crash",
+-    DUMMY_DATE,
+-    {}
+-  );
+-  Assert.ok(store.setPingSubmitted("submitted-crash"));
+-
+-  {
+-    const crashes = store.crashesWithoutPingSubmissions();
+-    Assert.equal(crashes.length, 1);
+-    Assert.equal(crashes[0].id, "unsubmitted-crash");
+-  }
+-
+-  m._disableGleanPing = false;
+-
+-  await m.sendUnsubmittedPings();
+-
+-  Assert.ok(m._gleanPingPromise);
+-  await m._gleanPingPromise;
+-
+-  Assert.equal(store.crashesWithoutPingSubmissions().length, 0);
+-});
+-
+ add_task(async function test_addCrash() {
+   let m = await getManager();
+ 
+@@ -736,52 +661,6 @@ add_task(async function test_addCrash() {
+   );
+ });
+ 
+-add_task(async function test_glean_crash_ping() {
+-  let m = await getManager();
+-  m._disableGleanPing = false;
+-
+-  let id = await m.createDummyDump();
+-
+-  await m.addCrash(
+-    m.processTypes[Ci.nsIXULRuntime.PROCESS_TYPE_CONTENT],
+-    m.CRASH_TYPE_CRASH,
+-    id,
+-    DUMMY_DATE,
+-    {}
+-  );
+-  Assert.ok(m._gleanPingPromise);
+-  await m._gleanPingPromise;
+-
+-  // Tests for all fields are in the crashping crate. We forward the
+-  // annotations directly to the crash reporter to submit using the crashping
+-  // crate.
+-});
+-
+-const TELEMETRY_ENABLE_PREF = "datareporting.healthreport.uploadEnabled";
+-
+-add_task(async function test_glean_crash_ping_disabled_by_telemetry_pref() {
+-  let m = await getManager();
+-  m._disableGleanPing = false;
+-
+-  const originalPref = Services.prefs.getBoolPref(TELEMETRY_ENABLE_PREF);
+-  Services.prefs.setBoolPref(TELEMETRY_ENABLE_PREF, false);
+-
+-  try {
+-    let id = await m.createDummyDump();
+-
+-    await m.addCrash(
+-      m.processTypes[Ci.nsIXULRuntime.PROCESS_TYPE_CONTENT],
+-      m.CRASH_TYPE_CRASH,
+-      id,
+-      DUMMY_DATE,
+-      {}
+-    );
+-    Assert.equal(m._gleanPingPromise, null);
+-  } finally {
+-    Services.prefs.setBoolPref(TELEMETRY_ENABLE_PREF, originalPref);
+-  }
+-});
+-
+ add_task(async function test_generateSubmissionID() {
+   let m = await getManager();
+ 
+@@ -908,84 +787,3 @@ add_task(async function test_addCrashWrong() {
+   crashes = await m.getCrashes();
+   Assert.equal(crashes.length, 0);
+ });
+-
+-add_task(async function test_telemetryHistogram() {
+-  let Telemetry = Services.telemetry;
+-  let h = Telemetry.getKeyedHistogramById("PROCESS_CRASH_SUBMIT_ATTEMPT");
+-  h.clear();
+-  Telemetry.clearScalars();
+-  Services.fog.testResetFOG();
+-
+-  let m = await getManager();
+-  let processTypes = [];
+-  let crashTypes = [];
+-
+-  // Gather all process types
+-  for (let field in m.processTypes) {
+-    if (m.isPingAllowed(m.processTypes[field])) {
+-      processTypes.push(m.processTypes[field]);
+-    }
+-  }
+-
+-  // Gather all crash types
+-  for (let field in m) {
+-    if (field.startsWith("CRASH_TYPE_")) {
+-      crashTypes.push(m[field]);
+-    }
+-  }
+-
+-  let keysCount = 0;
+-  let keys = [];
+-
+-  for (let processType of processTypes) {
+-    for (let crashType of crashTypes) {
+-      let key = processType + "-" + crashType;
+-
+-      keys.push(key);
+-      Glean.crash.submitAttempt[key].add(1);
+-      keysCount++;
+-    }
+-  }
+-
+-  // Ensure that we have generated some crash, otherwise it could indicate
+-  // something silently regressing
+-  Assert.greater(keysCount, 2);
+-
+-  // Check that we have the expected keys.
+-  let snap = h.snapshot();
+-  Assert.equal(
+-    Object.keys(snap).length,
+-    keysCount,
+-    "Some crash types have not been recorded, see the list in Histograms.json"
+-  );
+-  Assert.deepEqual(
+-    Object.keys(snap).sort(),
+-    keys.sort(),
+-    "Some crash types do not match"
+-  );
+-});
+-
+-add_task(async function start_shutdown() {
+-  Services.startup.advanceShutdownPhase(
+-    Services.startup.SHUTDOWN_PHASE_APPSHUTDOWNCONFIRMED
+-  );
+-});
+-
+-// NOTE: Any tests after this point will behave as if the browser is shutting
+-// down.
+-
+-add_task(async function test_pings_not_submitted_during_shutdown() {
+-  let m = await getManager();
+-  await m.addCrash(
+-    m.processTypes[Ci.nsIXULRuntime.PROCESS_TYPE_DEFAULT],
+-    m.CRASH_TYPE_CRASH,
+-    "shutdown-crash",
+-    DUMMY_DATE,
+-    {}
+-  );
+-
+-  let store = await m._getStore();
+-  const crashes = store.crashesWithoutPingSubmissions();
+-  Assert.equal(crashes.length, 1);
+-  Assert.equal(crashes[0].id, "shutdown-crash");
+-});
+diff --git a/toolkit/components/extensions/test/xpcshell/test_ext_native_messaging.js b/toolkit/components/extensions/test/xpcshell/test_ext_native_messaging.js
+index b1dd3a7e72..732fe96494 100644
+--- a/toolkit/components/extensions/test/xpcshell/test_ext_native_messaging.js
++++ b/toolkit/components/extensions/test/xpcshell/test_ext_native_messaging.js
+@@ -1013,15 +1013,6 @@ async function expectTerminateBackgroundToResetIdle({ extension, contextId }) {
+     "Parent proxy context should have active native app ports tracked"
+   );
+ 
+-  Services.fog.testResetFOG();
+-  assertGleanLabeledMetricEmpty({
+-    metricId: "eventPageIdleResult",
+-    gleanMetric: Glean.extensionsCounters.eventPageIdleResult,
+-    gleanMetricLabels: GLEAN_EVENTPAGE_IDLE_RESULT_CATEGORIES,
+-  });
+-  // TODO: asserting eventPageIdleResultByAddonid GleanDualLabeledCounter
+-  // is empty (currently blocked on Bug 2026013).
+-
+   info("Trigger background script idle timeout and expect to be reset");
+   const promiseResetIdle = promiseExtensionEvent(
+     extension,
+@@ -1035,32 +1026,6 @@ async function expectTerminateBackgroundToResetIdle({ extension, contextId }) {
+     contextId,
+     "Initial background context is still available as expected"
+   );
+-
+-  // TODO(Bug 2028892): replace this assertion with the assertGleanLabeledMetric
+-  // call that follows it once the underlying issue with testGetValue
+-  // for labeled_* metrics.
+-  Assert.equal(
+-    Glean.extensionsCounters.eventPageIdleResult.reset_nativeapp.testGetValue(),
+-    1,
+-    "Got the expected value for reset_nativeapp counter"
+-  );
+-  // assertGleanLabeledMetric({
+-  //   metricId: "eventPageIdleResult",
+-  //   gleanMetric: Glean.extensionsCounters.eventPageIdleResult,
+-  //   gleanMetricLabels: GLEAN_EVENTPAGE_IDLE_RESULT_CATEGORIES,
+-  //   ignoreNonExpectedLabels: true, // Only check values on the labels listed below.
+-  //   expectedLabelsValue: {
+-  //     reset_nativeapp: 1,
+-  //   },
+-  // });
+-
+-  Assert.equal(
+-    Glean.extensionsCounters.eventPageIdleResultByAddonid
+-      .get(extension.id, "reset_nativeapp")
+-      ?.testGetValue(),
+-    1,
+-    `Got the expected value for extension ${extension.id} reset_nativeapp counter`
+-  );
+ }
+ 
+ async function testSendNativeMessage({ extension, contextId }) {
+diff --git a/toolkit/components/pictureinpicture/tests/browser_keyboardShortcut.js b/toolkit/components/pictureinpicture/tests/browser_keyboardShortcut.js
+index 6984fe7d4f..b2f83205fa 100644
+--- a/toolkit/components/pictureinpicture/tests/browser_keyboardShortcut.js
++++ b/toolkit/components/pictureinpicture/tests/browser_keyboardShortcut.js
+@@ -15,7 +15,6 @@ add_task(async function test_pip_keyboard_shortcut() {
+       gBrowser,
+     },
+     async browser => {
+-      Services.fog.testResetFOG();
+       await ensureVideosReady(browser);
+ 
+       // In test-page.html, the "with-controls" video is the first one that
+@@ -52,10 +51,6 @@ add_task(async function test_pip_keyboard_shortcut() {
+ 
+       await ensureMessageAndClosePiP(browser, VIDEO_ID, pipWin, false);
+ 
+-      await Services.fog.testFlushAllChildren();
+-      let ev = Glean.pictureinpicture.openedMethodShortcut.testGetValue();
+-      Assert.equal(ev.length, 1);
+-
+       // Reopen PiP Window
+       pipWin = await triggerPictureInPicture(browser, VIDEO_ID);
+       await videoReady;
+@@ -83,9 +78,6 @@ add_task(async function test_pip_keyboard_shortcut() {
+       await BrowserTestUtils.windowClosed(pipWin);
+ 
+       ok(pipWin.closed, "Picture-in-Picture window closed.");
+-
+-      ev = Glean.pictureinpicture.closedMethodShortcut.testGetValue();
+-      Assert.equal(ev.length, 1);
+     }
+   );
+ });

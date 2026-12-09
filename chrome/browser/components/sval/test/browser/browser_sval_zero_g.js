@@ -50,13 +50,8 @@ const TALL_PAGE =
 /** Turns Zero-G on until the task ends, and waits for the panel to hide. */
 async function enterZeroG() {
   await within(SvalPanel.started, 10_000, "the panel's startup");
-  // Firefox marks Home as taken out of `#nav-bar` once it moves
-  // (`BrowserUsageTelemetry`), which the file puts back.
   await SpecialPowers.pushPrefEnv({
-    set: [
-      [ZERO_G_PREF, true],
-      ["browser.engagement.home-button.has-removed", false],
-    ],
+    set: [[ZERO_G_PREF, true]],
   });
   atTaskEnd(() => SpecialPowers.popPrefEnv());
   // The hidden panel stays lifted out of the layout (`slide`, `SvalSlide`).
@@ -100,10 +95,7 @@ add_task(
   async function corner_keeps_the_window_buttons_in_place() {
     await within(SvalPanel.started, 10_000, "the panel's startup");
     await SpecialPowers.pushPrefEnv({
-      set: [
-        [IN_PANEL_PREF, true],
-        ["browser.engagement.home-button.has-removed", false],
-      ],
+      set: [[IN_PANEL_PREF, true]],
     });
     atTaskEnd(() => SpecialPowers.popPrefEnv());
     const container = document.getElementById("sval-panel-container");

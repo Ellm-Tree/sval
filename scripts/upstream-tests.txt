@@ -73,7 +73,6 @@ browser/components/extensions/test/browser/browser_ext_browserAction_popup_prelo
 browser/components/extensions/test/browser/browser_ext_browserAction_popup_preload_smoketest.js  # covers sval-toolbar-markup, extension-button-default-area, extensions-button-always-shows
 browser/components/extensions/test/browser/browser_ext_browserAction_popup_resize.js  # covers sval-toolbar-markup, extension-button-default-area, extensions-button-always-shows
 browser/components/extensions/test/browser/browser_ext_browserAction_simple.js  # covers sval-toolbar-markup, extension-button-default-area, extensions-button-always-shows
-browser/components/extensions/test/browser/browser_ext_browserAction_telemetry.js  # covers sval-toolbar-markup, extension-button-default-area, extensions-button-always-shows
 browser/components/extensions/test/browser/browser_ext_commands_execute_sidebar_action.js  # covers own-sidebar
 browser/components/extensions/test/browser/browser_ext_find.js  # covers extension-blocked-sites-js
 browser/components/extensions/test/browser/browser_ext_menus.js  # covers own-page-menu, ext-menus-test-awaits-bookmark-menu
@@ -260,7 +259,6 @@ toolkit/components/resistfingerprinting/tests/browser/browser_fingerprintingWebC
 toolkit/components/resistfingerprinting/tests/browser/browser_fpp_protections_matrix_2.js  # covers fpp-matrix-tests-private-scope
 toolkit/components/resistfingerprinting/tests/browser/browser_js_locale.js privacy.fingerprintingProtection.overrides=@default@,-LanguagesPrimaryOnly  # covers fp-languages-primary-only; Settings, Fingerprinting: "Tell sites all my languages" on
 toolkit/components/resistfingerprinting/tests/chrome/test_spoof_english.html  # covers fp-languages-primary-only
-toolkit/components/url-classifier/tests/browser/browser_check_channel_helper_telemetry.js  # covers content-classifier-skips-url-classifier
 toolkit/components/url-classifier/tests/browser/browser_consentmanager_annotation.js privacy.trackingprotection.urlclassifier.disable_for_channel_classifier=false  # covers content-classifier-skips-url-classifier; about:config: the URL classifier's tracking features, which the content classifier stands in for
 toolkit/components/url-classifier/tests/mochitest/test_trackingprotection_bug1157081.html privacy.trackingprotection.urlclassifier.disable_for_channel_classifier=false  # covers content-classifier-skips-url-classifier; about:config: the URL classifier's tracking features, which the content classifier stands in for
 toolkit/components/windowwatcher/test/browser_new_content_window_chromeflags.js  # covers agent-window-in-background, sval-agent-new-windows, sval-agent-routing

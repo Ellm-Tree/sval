@@ -687,12 +687,7 @@ add_task(async function the_translate_panel_grows_from_its_chip() {
 add_task(async function the_protection_panel_grows_from_the_panels_address() {
   await within(SvalPanel.started, 10_000, "the panel's startup");
   await SpecialPowers.pushPrefEnv({
-    // Firefox marks Home as taken out of `#nav-bar` once it moves
-    // (`BrowserUsageTelemetry`), which the file puts back.
-    set: [
-      ["browser.sval.toolbar.inPanel", true],
-      ["browser.engagement.home-button.has-removed", false],
-    ],
+    set: [["browser.sval.toolbar.inPanel", true]],
   });
   atTaskEnd(() => SpecialPowers.popPrefEnv());
   await BrowserTestUtils.withNewTab("https://example.com/", async () => {
