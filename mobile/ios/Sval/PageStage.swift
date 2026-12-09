@@ -64,7 +64,11 @@ final class PageStage: UIView {
 
     override func willRemoveSubview(_ subview: UIView) {
         super.willRemoveSubview(subview)
-        guard !arranging, pages.contains(where: { $0 === subview }) else { return }
+        // A stage being released lets its pages go here, and a weak
+        // reference to it then stops the app. Such a stage has no
+        // superview, which would hold it, and one out of the view tree
+        // shows nothing until `show` arranges it.
+        guard superview != nil, !arranging, pages.contains(where: { $0 === subview }) else { return }
         DispatchQueue.main.async { [weak self] in self?.arrange() }
     }
 
