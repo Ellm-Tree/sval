@@ -205,6 +205,11 @@ impl Store for SmbStore {
 
     /// A temporary file beside the target, renamed over it, so a reader
     /// never sees half a file (spec §6.3).
+    ///
+    /// `write_file_pipelined` sends its FLUSH on its own. `write_file` sends
+    /// it inside a compound after the CREATE and WRITE, and macOS's SMB
+    /// server answers that FLUSH with `STATUS_FILE_CLOSED`, so the write
+    /// would fail every time.
     fn write(&mut self, path: &str, bytes: &[u8]) -> Result<()> {
         let (parent, name) = path.rsplit_once('/').unwrap_or(("", path));
         let temporary = join(parent, &temporary_name(name));
@@ -212,7 +217,12 @@ impl Store for SmbStore {
         let written = {
             let (t, b) = (full_temporary.clone(), bytes.to_vec());
             self.with_session(|session| {
-                Box::pin(async move { session.client.write_file(&session.tree, &t, &b).await })
+                Box::pin(async move {
+                    session
+                        .client
+                        .write_file_pipelined(&session.tree, &t, &b)
+                        .await
+                })
             })
         };
         match written {
@@ -221,7 +231,12 @@ impl Store for SmbStore {
                 self.make_dirs(parent)?;
                 let (t, b) = (full_temporary.clone(), bytes.to_vec());
                 self.with_session(|session| {
-                    Box::pin(async move { session.client.write_file(&session.tree, &t, &b).await })
+                    Box::pin(async move {
+                        session
+                            .client
+                            .write_file_pipelined(&session.tree, &t, &b)
+                            .await
+                    })
                 })?;
             }
             Err(err) => return Err(err),

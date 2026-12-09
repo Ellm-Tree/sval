@@ -34,3 +34,4 @@ mobile/ios/Generated/
 mobile/ios/build*/
 mobile/ios/*.xcodeproj/
 mobile/uniffi-bindgen/target/
+mobile/sval-mobile/target/

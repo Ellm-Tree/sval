@@ -150,10 +150,12 @@ impl SmbFolder {
             );
             Box::pin(async move {
                 // Directories are made only when the write finds one missing,
-                // which is once per document and device.
+                // which is once per document and device. The write sends its
+                // FLUSH on its own: macOS's SMB server answers a FLUSH inside
+                // `write_file`'s compound with `STATUS_FILE_CLOSED`.
                 if let Err(e) = session
                     .client
-                    .write_file(&session.tree, &temporary, &bytes)
+                    .write_file_pipelined(&session.tree, &temporary, &bytes)
                     .await
                 {
                     if e.kind() != ErrorKind::NotFound {
@@ -171,7 +173,7 @@ impl SmbFolder {
                     }
                     session
                         .client
-                        .write_file(&session.tree, &temporary, &bytes)
+                        .write_file_pipelined(&session.tree, &temporary, &bytes)
                         .await?;
                 }
                 session

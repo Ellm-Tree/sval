@@ -509,7 +509,11 @@ fn every_operation_works_against_a_real_smb_server() {
     let listed = ask(json!({ "op": "readDir", "path": "sval-live/ws", "suffix": ".json" }));
     assert_eq!(
         listed["entries"],
-        json!([{ "name": "a.json", "copy": "0" }]),
+        json!([{
+            "name": "a.json",
+            "copy": "0",
+            "sha256": "a97b629a5b1da759586c3353a9bc284bf673970d8eca56e11e556b715c329614",
+        }]),
         "{listed}"
     );
     assert_eq!(fs::read(requests.join("files-live-1/0")).unwrap(), b"two!");
