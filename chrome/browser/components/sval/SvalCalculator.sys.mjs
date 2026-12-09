@@ -352,9 +352,12 @@ function numberForms(value, locale) {
   const forms = [];
   const exact = fraction(v);
   if (exact) {
+    const words = exact.replace("-", "−");
+    const drawn = words.split(/[\s−]/).at(-1);
     forms.push({
       label: { id: "launcher-answer-form-fraction" },
-      value: exact.replace("-", "−"),
+      value: words,
+      fractions: [[words.length - drawn.length, drawn.length]],
       copy: exact,
     });
   }
@@ -708,16 +711,19 @@ function isSign(tokens, i) {
 /**
  * Echoes a sum as the card shows it above its answer: × ÷ − for the typed
  * signs, a power of a whole number raised, and √ and π for their words. A
- * mixed number shows as typed, as "9 3/16", and every other `/` is a
+ * written fraction is a fraction the hosts draw, and every other `/` is a
  * division and shows as ÷, so the echo is the sum that was worked out.
  * Each operation's sign is a highlight, which the hosts draw in the accent.
  *
  * @param {object[]} tokens
- * @returns {{text: string, highlights: Array<[number, number]>}}
+ * @returns {{text: string, highlights: Array<[number, number]>, fractions:
+ *   Array<[number, number]>}} `fractions` being where each "n/d" a host
+ *   draws as a fraction sits.
  */
 function echo(tokens) {
   let text = "";
   const highlights = [];
+  const fractions = [];
   const sign = glyph => {
     text = `${text.trimEnd()} `;
     highlights.push([text.length, glyph.length]);
@@ -726,6 +732,14 @@ function echo(tokens) {
   for (let i = 0; i < tokens.length; i++) {
     const token = tokens[i];
     const next = tokens[i + 1];
+    if (token.fraction) {
+      const { whole, n, d } = token.fraction;
+      const drawn = `${n}/${d}`;
+      text += whole === null ? "" : `${whole} `;
+      fractions.push([text.length, drawn.length]);
+      text += drawn;
+      continue;
+    }
     if (token.type == "num") {
       text += token.raw.replace(/\s+/g, " ");
       continue;
@@ -788,6 +802,7 @@ function echo(tokens) {
   return {
     text: text.trim(),
     highlights: highlights.map(([at, n]) => [at - lead, n]),
+    fractions: fractions.map(([at, n]) => [at - lead, n]),
   };
 }
 
@@ -1296,9 +1311,11 @@ function startsConversionOrDate(text) {
  *   written in, the app's by default.
  * @returns {object} `{status: "answer", answer}`, `{status: "unfinished",
  *   expr}` or `{status: "none"}`. An answer is `{kind, heading, expr: {text,
- *   highlights}, value, unit, meta, copy, number, forms: [{label, value,
- *   copy}]}`; `heading`, a `unit`, `meta`, a form's `label` and a form's
- *   `value` may be a message, and a null `copy` is the words shown.
+ *   highlights, fractions}, value, unit, meta, copy, number, forms: [{label,
+ *   value, fractions, copy}]}`, `fractions` being where each "n/d" a host
+ *   draws as a fraction sits, and absent where there is none. `heading`, a
+ *   `unit`, `meta`, a form's `label` and a form's `value` may be a message,
+ *   and a null `copy` is the words shown.
  */
 export function evaluate(
   text,

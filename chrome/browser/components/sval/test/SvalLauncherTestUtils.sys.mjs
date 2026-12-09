@@ -331,10 +331,12 @@ class LauncherRow {
    * on another row: what was typed, the answer and its unit, the line
    * under it, whether it is the last answer kept while the text is
    * unfinished, and its other forms, each by its button's name, with
-   * whether Tab has selected it.
+   * whether Tab has selected it. The echo and each form list the fractions
+   * they draw, each with whether its numerator stands above its
+   * denominator.
    *
-   * @returns {?{expr: string, value: string, unit: string, meta: string,
-   *   unfinished: boolean, forms: object[]}}
+   * @returns {?{expr: string, exprFractions: object[], value: string, unit:
+   *   string, meta: string, unfinished: boolean, forms: object[]}}
    */
   get answer() {
     if (this.#result.payload.dynamicType !== "svalAnswer") {
@@ -342,8 +344,21 @@ class LauncherRow {
     }
     const text = selector =>
       this.#parts.querySelector(selector)?.textContent ?? "";
+    const fractionsIn = el =>
+      [...(el?.querySelectorAll(".sval-fraction") ?? [])].map(fraction => {
+        const [top, , bottom] = fraction.children;
+        return {
+          text: fraction.textContent,
+          raised:
+            top.getBoundingClientRect().bottom <
+            bottom.getBoundingClientRect().bottom,
+        };
+      });
     return {
       expr: text(".sval-answer-expr"),
+      exprFractions: fractionsIn(
+        this.#parts.querySelector(".sval-answer-expr")
+      ),
       value: text("[name=number]"),
       unit: text("[name=unit]"),
       meta: text("[name=meta]"),
@@ -353,6 +368,7 @@ class LauncherRow {
           name: el.dataset.name,
           label: el.querySelector(".sval-answer-form-label").textContent,
           value: el.lastChild.textContent,
+          fractions: fractionsIn(el),
           selected: el.hasAttribute("selected"),
         })
       ),

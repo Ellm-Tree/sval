@@ -286,6 +286,62 @@ add_task(async function equals_lists_recent_calculations() {
 });
 
 /**
+ * A mixed number's fraction is drawn as a fraction, its numerator above its
+ * denominator, in the echo and in the Fraction pill, in the address bar and
+ * in Home's field. A division keeps its ÷, and the fraction keeps its text.
+ */
+add_task(async function written_fractions_are_drawn() {
+  const sum = "9 3/16 + 1/8";
+  const shown = {
+    expr: "9 3/16 + 1 ÷ 8",
+    exprFractions: [{ text: "3/16", raised: true }],
+    fraction: "9 5/16",
+    fractions: [{ text: "5/16", raised: true }],
+  };
+  const [card] = await rowsFor(sum);
+  const { answer } = card;
+  // A decimal's first form is its Fraction (`SvalCalculator`).
+  Assert.deepEqual(
+    {
+      expr: answer.expr,
+      exprFractions: answer.exprFractions,
+      fraction: answer.forms[0].value,
+      fractions: answer.forms[0].fractions,
+    },
+    shown,
+    "the address bar draws the fractions"
+  );
+
+  const urlbar = await closeUrlbarWithItems();
+  const { tab } = await homeTab();
+  const browser = tab.linkedBrowser;
+  await typeInHomeField(browser, sum);
+  await untilHomeLists(browser, urlbar);
+  const home = await SpecialPowers.spawn(browser, [], () => {
+    const fractionsIn = el =>
+      [...el.querySelectorAll(".sval-fraction")].map(fraction => {
+        const [top, , bottom] = fraction.children;
+        return {
+          text: fraction.textContent,
+          raised:
+            top.getBoundingClientRect().bottom <
+            bottom.getBoundingClientRect().bottom,
+        };
+      });
+    const drawn = content.document.querySelector(".suggestions .sval-answer");
+    const expr = drawn.querySelector(".sval-answer-expr");
+    const form = drawn.querySelector(".sval-answer-form-value");
+    return {
+      expr: expr.textContent,
+      exprFractions: fractionsIn(expr),
+      fraction: form.textContent,
+      fractions: fractionsIn(form),
+    };
+  });
+  Assert.deepEqual(home, shown, "Home's field draws them the same");
+});
+
+/**
  * Home's field draws the same card as the address bar, Tab reaches its
  * forms, and Enter copies the form selected.
  */

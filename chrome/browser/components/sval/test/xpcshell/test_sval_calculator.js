@@ -28,6 +28,15 @@ function valueOf(text, options) {
   return answer(text, options).value;
 }
 
+/**
+ * @param {{text: string, fractions: Array<[number, number]>}} shown An echo
+ *   or a form.
+ * @returns {string[]} the stretches of its text the hosts draw as fractions.
+ */
+function drawnIn({ text, value, fractions }) {
+  return fractions.map(([at, n]) => (text ?? value).substr(at, n));
+}
+
 function formsOf(text) {
   return Object.fromEntries(
     answer(text).forms.map(form => [form.label.id ?? form.label, form])
@@ -145,15 +154,22 @@ add_task(function test_written_fractions() {
   );
   Assert.equal(valueOf("12*3(4+9*1/2)"), "306", "a division in a sum");
 
-  for (const [text, shown] of [
-    ["9  3/16 * 2", "9 3/16 × 2"],
-    ["9½ + 1", "9½ + 1"],
-    ["2 13⁄16 + 1", "2 13⁄16 + 1"],
-    ["96 / (3/16)", "96 ÷ (3 ÷ 16)"],
-    ["96 / 3/16", "96 ÷ 3 ÷ 16"],
+  for (const [text, shown, drawn] of [
+    ["9  3/16 * 2", "9 3/16 × 2", ["3/16"]],
+    ["9½ + 1", "9 1/2 + 1", ["1/2"]],
+    ["2 13⁄16 + 1 3/8", "2 13/16 + 1 3/8", ["13/16", "3/8"]],
+    ["96 / (3/16)", "96 ÷ (3 ÷ 16)", []],
+    ["96 / 3/16", "96 ÷ 3 ÷ 16", []],
   ]) {
-    Assert.equal(answer(text).expr.text, shown, `"${text}" shows as typed`);
+    const { expr } = answer(text);
+    Assert.equal(expr.text, shown, `"${text}" shows as it is worked out`);
+    Assert.deepEqual(drawnIn(expr), drawn, `"${text}" draws its fractions`);
   }
+  Assert.deepEqual(
+    drawnIn(evaluate("9 1/2 *", { locale: LOCALE }).expr),
+    ["1/2"],
+    "an unfinished sum draws its fractions"
+  );
   Assert.equal(valueOf("96 / (3/16)"), "512", "a division by a fraction");
   for (const [text, shown] of [
     ["12*3(4+9*3/16)", "12 × 3(4 + 9 × 3 ÷ 16)"],
@@ -197,6 +213,18 @@ add_task(function test_forms_of_a_decimal() {
     formsOf("7 / 4")["launcher-answer-form-fraction"].value,
     "1 3/4"
   );
+  for (const [text, drawn] of [
+    ["7 / 8", "7/8"],
+    ["7 / 4", "3/4"],
+    ["-7 / 4", "3/4"],
+    ["-7 / 8", "7/8"],
+  ]) {
+    Assert.deepEqual(
+      drawnIn(formsOf(text)["launcher-answer-form-fraction"]),
+      [drawn],
+      `the Fraction of "${text}" draws its fraction`
+    );
+  }
   Assert.ok(
     !("launcher-answer-form-fraction" in formsOf("1 / 67")),
     "no fraction when no denominator up to 64 is exact"

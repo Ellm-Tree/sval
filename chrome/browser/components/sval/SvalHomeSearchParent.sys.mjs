@@ -1138,7 +1138,11 @@ export class SvalHomeSearchParent extends JSWindowActorParent {
       } else if (kind == "answer") {
         title = { value: payload.value, highlights: [] };
       } else if (kind == "recent-calculation") {
-        title = { value: payload.title, highlights: payload.titleHighlights };
+        title = {
+          value: payload.title,
+          highlights: payload.titleHighlights,
+          fractions: payload.titleFractions,
+        };
       } else if (titleMessage || kind == "tip") {
         title = { value: payload.title ?? "", highlights: [] };
       } else {
@@ -1193,6 +1197,7 @@ export class SvalHomeSearchParent extends JSWindowActorParent {
           : null,
         title: title.value ?? "",
         titleHighlights: title.highlights ?? [],
+        titleFractions: title.fractions ?? [],
         url: url.value ?? "",
         urlHighlights: url.highlights ?? [],
         icon: kind == "url" || kind == "tab" ? payload.url : null,
@@ -1216,6 +1221,7 @@ export class SvalHomeSearchParent extends JSWindowActorParent {
             ? {
                 expr: payload.expr,
                 exprHighlights: payload.exprHighlights,
+                exprFractions: payload.exprFractions,
                 value: payload.value,
                 unit: payload.unit ?? "",
                 meta: payload.meta ?? "",
@@ -1226,6 +1232,7 @@ export class SvalHomeSearchParent extends JSWindowActorParent {
                     name: form.name,
                     label: form.label,
                     value: form.value,
+                    fractions: form.fractions,
                   })),
               }
             : null,

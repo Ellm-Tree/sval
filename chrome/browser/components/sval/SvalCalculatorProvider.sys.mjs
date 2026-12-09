@@ -134,7 +134,12 @@ async function wordAnswer(answer, source) {
     forms: forms.map((f, i) => {
       const label = formWords[2 * i];
       const formValue = formWords[2 * i + 1];
-      return { label, value: formValue, copy: f.copy ?? formValue };
+      return {
+        label,
+        value: formValue,
+        fractions: f.fractions ?? [],
+        copy: f.copy ?? formValue,
+      };
     }),
   };
 }
@@ -166,6 +171,7 @@ async function cardFor(queryContext, answer, unfinished = null) {
       kind: answer.kind,
       expr: expr.text,
       exprHighlights: expr.highlights,
+      exprFractions: expr.fractions ?? [],
       value: answer.value,
       unit: answer.unit,
       meta,
@@ -185,6 +191,7 @@ async function cardFor(queryContext, answer, unfinished = null) {
           name: `form-${i}`,
           label: form.label,
           value: form.value,
+          fractions: form.fractions,
           copy: form.copy,
         })),
       ],
@@ -230,6 +237,7 @@ async function recentRows(queryContext) {
           expression: value,
           title: answer.expr.text,
           titleHighlights: answer.expr.highlights,
+          titleFractions: answer.expr.fractions ?? [],
           answer: `= ${[answer.value, answer.unit].filter(Boolean).join(" ")}`,
         },
       })
@@ -341,13 +349,18 @@ export class SvalCalculatorProvider extends UrlbarProvider {
         title: {
           textContent: payload.title,
           highlights: payload.titleHighlights,
+          fractions: payload.titleFractions,
         },
         action: { textContent: payload.answer },
       };
     }
     return {
       card: { attributes: { unfinished: payload.unfinished } },
-      expr: { textContent: payload.expr, highlights: payload.exprHighlights },
+      expr: {
+        textContent: payload.expr,
+        highlights: payload.exprHighlights,
+        fractions: payload.exprFractions,
+      },
       number: { textContent: payload.value },
       unit: { textContent: payload.unit ?? "" },
       meta: { textContent: payload.meta ?? "" },

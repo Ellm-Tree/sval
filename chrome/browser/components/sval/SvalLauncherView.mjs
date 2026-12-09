@@ -125,6 +125,45 @@ function isRecentSearch(result) {
 }
 
 /**
+ * Draws each "n/d" that `fractions` names in `el`'s text as a fraction, as
+ * Home's page draws it (`home.js`). The fraction keeps its text, so a screen
+ * reader reads it as it was typed.
+ *
+ * @param {Element} el Whose text holds the fractions, in its own text nodes.
+ * @param {Array<[number, number]>} [fractions] `[start, length]` pairs, in
+ *   `el`'s text.
+ */
+function drawFractions(el, fractions = []) {
+  for (const [start, size] of fractions) {
+    let offset = 0;
+    for (const node of el.childNodes) {
+      const chars = node.textContent.length;
+      if (
+        node.nodeType == node.TEXT_NODE &&
+        start >= offset &&
+        start + size <= offset + chars
+      ) {
+        const words = node.splitText(start - offset);
+        words.splitText(size);
+        const [n, d] = words.data.split("/");
+        const fraction = el.ownerDocument.createElement("span");
+        fraction.className = "sval-fraction";
+        const numerator = el.ownerDocument.createElement("span");
+        numerator.textContent = n;
+        const slash = el.ownerDocument.createElement("span");
+        slash.textContent = "/";
+        const denominator = el.ownerDocument.createElement("span");
+        denominator.textContent = d;
+        fraction.append(numerator, slash, denominator);
+        words.replaceWith(fraction);
+        break;
+      }
+      offset += chars;
+    }
+  }
+}
+
+/**
  * One address bar's list, its `UrlbarInput`'s `view`.
  */
 export class SvalLauncherView {
@@ -1582,6 +1621,7 @@ export class SvalLauncherView {
           change.textContent,
           change.highlights
         );
+        drawFractions(el, change.fractions);
       }
     }
   }
@@ -1669,6 +1709,8 @@ export class SvalLauncherView {
    * @param {string} [button.label] The small label of a form of the answer
    *   card (`SvalCalculatorProvider`), drawn before its `value`.
    * @param {string} [button.value] A form's words.
+   * @param {Array<[number, number]>} [button.fractions] Where `value`'s
+   *   fractions sit, which the button draws as fractions.
    * @param {boolean} [button.keyboardInaccessible] Whether only the mouse
    *   reaches it.
    * @returns {Element} a new button of `row`, after its option.
@@ -1676,7 +1718,16 @@ export class SvalLauncherView {
   #button(
     row,
     key,
-    { l10n, url, command, input, label, value: words, keyboardInaccessible }
+    {
+      l10n,
+      url,
+      command,
+      input,
+      label,
+      value: words,
+      fractions = [],
+      keyboardInaccessible,
+    }
   ) {
     const button = this.#element(
       "span",
@@ -1689,7 +1740,9 @@ export class SvalLauncherView {
       button.classList.add("sval-answer-form");
       this.#element("span", "sval-answer-form-label", button).textContent =
         label;
-      button.append(words);
+      const value = this.#element("span", "sval-answer-form-value", button);
+      value.textContent = words;
+      drawFractions(value, fractions);
     }
     button.id = `${row.id}-button-${key}`;
     button.dataset.name = key;

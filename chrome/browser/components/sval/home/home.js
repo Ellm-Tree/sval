@@ -356,6 +356,45 @@ function appendHighlighted(parent, text, highlights) {
 }
 
 /**
+ * Draws each "n/d" that `fractions` names in `el`'s text as a fraction, as
+ * the address bar's view draws it (`SvalLauncherView.mjs`). The fraction
+ * keeps its text, so a screen reader reads it as it was typed.
+ *
+ * @param {Element} el Whose text holds the fractions, in its own text nodes.
+ * @param {Array<[number, number]>} [fractions] `[start, length]` pairs, in
+ *   `el`'s text.
+ */
+function drawFractions(el, fractions = []) {
+  for (const [start, size] of fractions) {
+    let offset = 0;
+    for (const node of el.childNodes) {
+      const chars = node.textContent.length;
+      if (
+        node.nodeType == Node.TEXT_NODE &&
+        start >= offset &&
+        start + size <= offset + chars
+      ) {
+        const words = node.splitText(start - offset);
+        words.splitText(size);
+        const [n, d] = words.data.split("/");
+        const fraction = document.createElement("span");
+        fraction.className = "sval-fraction";
+        const numerator = document.createElement("span");
+        numerator.textContent = n;
+        const slash = document.createElement("span");
+        slash.textContent = "/";
+        const denominator = document.createElement("span");
+        denominator.textContent = d;
+        fraction.append(numerator, slash, denominator);
+        words.replaceWith(fraction);
+        break;
+      }
+      offset += chars;
+    }
+  }
+}
+
+/**
  * One row, drawn from what the actor sends for it: the address bar's title,
  * address and action, an open tab's name with its workspace, a pin's or
  * Favorite's mark, a choice's "Current" tag and a command's key.
@@ -427,6 +466,7 @@ function rowElement(row, i) {
   // A recent calculation's signs are in the accent, as on the answer card.
   title.classList.toggle("sval-answer-expr", row.kind === "recent-calculation");
   appendHighlighted(title, row.title, row.titleHighlights);
+  drawFractions(title, row.titleFractions);
 
   option.append(image, title);
   if (row.url && !row.heuristic) {
@@ -533,11 +573,9 @@ function answerElement(row, i, option) {
   };
   const top = add("div", "sval-answer-top", option);
   const body = add("div", "sval-answer-body", top);
-  appendHighlighted(
-    add("div", "sval-answer-expr", body),
-    answer.expr,
-    answer.exprHighlights
-  );
+  const expr = add("div", "sval-answer-expr", body);
+  appendHighlighted(expr, answer.expr, answer.exprHighlights);
+  drawFractions(expr, answer.exprFractions);
   const value = add("div", "sval-answer-value", body);
   value.append(answer.value);
   add("span", "sval-answer-unit", value).textContent = answer.unit;
@@ -548,12 +586,14 @@ function answerElement(row, i, option) {
   copy.setAttribute("aria-label", copyLabel);
   copy.title = copyLabel;
   const pills = add("div", "sval-answer-forms", option);
-  for (const { name, label, value: words } of answer.forms) {
+  for (const { name, label, value: words, fractions } of answer.forms) {
     const pill = add("span", "sval-answer-form", pills);
     pill.setAttribute("role", "button");
     pill.dataset.name = name;
     add("span", "sval-answer-form-label", pill).textContent = label;
-    pill.append(words);
+    const shown = add("span", "sval-answer-form-value", pill);
+    shown.textContent = words;
+    drawFractions(shown, fractions);
   }
   return option;
 }

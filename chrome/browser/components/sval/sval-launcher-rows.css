@@ -317,6 +317,30 @@
   margin-inline-start: 8px;
 }
 
+/* A written fraction, as a tape measure marks one: its numerator small and
+   raised, its denominator small and on the line, about the slash. */
+.sval-fraction {
+  white-space: nowrap;
+
+  > span:nth-child(odd) {
+    font-size: 0.62em;
+    line-height: 0;
+  }
+
+  > span:first-child {
+    vertical-align: 0.5em;
+  }
+
+  > span:last-child {
+    vertical-align: -0.05em;
+  }
+
+  > span:nth-child(2) {
+    margin-inline: -0.02em;
+    font-size: 0.9em;
+  }
+}
+
 /* An other form: its kind, small and uppercase, then its words. */
 .sval-answer-form {
   display: inline-flex;
