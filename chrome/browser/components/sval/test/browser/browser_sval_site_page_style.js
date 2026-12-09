@@ -51,7 +51,7 @@ const subOf = ui =>
 
 /**
  * @param {object} ui From `partsOf`.
- * @returns {string[]} The labels of the "Choices for" list.
+ * @returns {string[]} The labels of the "Applies to" list.
  */
 const choicesOf = ui =>
   (ui.byId("sval-site-scope-select")?.options ?? []).map(([, label]) => label);

@@ -514,11 +514,16 @@ add_task(async function site_settings_opens_the_sites_page_with_the_setting() {
   const select = await TestUtils.waitForCondition(
     () =>
       ui.document.querySelector(
-        `[data-sval-key="site-perm:${SITE}:${AUTOMATIC}"]`
+        `[data-sval-key="site-perm:example.com:${AUTOMATIC}"]`
       ),
     "with the setting for downloads the site starts on its own"
   );
   Assert.equal(select.value, "", "on its default, Ask");
+  Assert.equal(
+    ui.byId("sval-site-scope-select").value,
+    "example.com",
+    "at the address the files came from"
+  );
   Assert.ok(row.isConnected, "the row waits for an answer still");
 });
 

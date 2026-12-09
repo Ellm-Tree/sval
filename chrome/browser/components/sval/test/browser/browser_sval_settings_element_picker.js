@@ -346,7 +346,9 @@ add_task(async function manage_sites_arrives_filtered() {
     );
     ok(!rowOf(ui, "example.com"), "other sites are filtered out");
 
-    SvalProtectionButton.forWindow(window).manageSite(SITE, { hidden: true });
+    SvalProtectionButton.forWindow(window).manageSite(SITE, {
+      section: "hidden",
+    });
     await until(
       () =>
         ui.byId("sval-site-page").checkVisibility() &&

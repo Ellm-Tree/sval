@@ -31,22 +31,21 @@ static nsresult Decide(nsIDomainSet* aFlip, nsIDomainSet* aKeep, nsIURI* aName,
   return NS_OK;
 }
 
-nsresult SvalPolicyAllowsScript(nsIDomainPolicy* aPolicy, nsIURI* aURI,
-                                bool aDefault, bool* aAllowed) {
-  *aAllowed = aDefault;
-  nsCOMPtr<nsIDomainSet> block, superBlock, allow, superAllow;
-  aPolicy->GetBlocklist(getter_AddRefs(block));
-  aPolicy->GetSuperBlocklist(getter_AddRefs(superBlock));
-  aPolicy->GetAllowlist(getter_AddRefs(allow));
-  aPolicy->GetSuperAllowlist(getter_AddRefs(superAllow));
-  nsIDomainSet* flip = aDefault ? block : allow;
-  nsIDomainSet* keep = aDefault ? allow : block;
-  nsIDomainSet* superFlip = aDefault ? superBlock : superAllow;
-  nsIDomainSet* superKeep = aDefault ? superAllow : superBlock;
+namespace {
 
-  bool decided = false;
-  nsresult rv = Decide(flip, keep, aURI, aDefault, &decided, aAllowed);
-  if (NS_FAILED(rv) || decided) {
+struct Lists {
+  nsCOMPtr<nsIDomainSet> mFlip, mKeep, mSuperFlip, mSuperKeep;
+};
+
+}  // namespace
+
+// The entry for aURI's own name in the exact lists, or failing that the
+// entry in the super lists for its host or the nearest name above it.
+static nsresult DecideAlong(const Lists& aLists, nsIURI* aURI, bool aDefault,
+                            bool* aDecided, bool* aAllowed) {
+  nsresult rv =
+      Decide(aLists.mFlip, aLists.mKeep, aURI, aDefault, aDecided, aAllowed);
+  if (NS_FAILED(rv) || *aDecided) {
     return rv;
   }
   // A URI with no host, such as a null principal's, names no domain.
@@ -59,8 +58,9 @@ nsresult SvalPolicyAllowsScript(nsIDomainPolicy* aPolicy, nsIURI* aURI,
   }
   nsCOMPtr<nsIURI> name = aURI;
   while (true) {
-    rv = Decide(superFlip, superKeep, name, aDefault, &decided, aAllowed);
-    if (NS_FAILED(rv) || decided) {
+    rv = Decide(aLists.mSuperFlip, aLists.mSuperKeep, name, aDefault, aDecided,
+                aAllowed);
+    if (NS_FAILED(rv) || *aDecided) {
       return rv;
     }
     int32_t dot = host.FindChar('.');
@@ -71,6 +71,33 @@ nsresult SvalPolicyAllowsScript(nsIDomainPolicy* aPolicy, nsIURI* aURI,
     rv = NS_MutateURI(aURI).SetHost(host).Finalize(name);
     NS_ENSURE_SUCCESS(rv, rv);
   }
+}
+
+nsresult SvalPolicyAllowsScript(nsIDomainPolicy* aPolicy, nsIURI* aURI,
+                                bool aDefault, bool* aAllowed) {
+  *aAllowed = aDefault;
+  nsCOMPtr<nsIDomainSet> block, superBlock, allow, superAllow;
+  aPolicy->GetBlocklist(getter_AddRefs(block));
+  aPolicy->GetSuperBlocklist(getter_AddRefs(superBlock));
+  aPolicy->GetAllowlist(getter_AddRefs(allow));
+  aPolicy->GetSuperAllowlist(getter_AddRefs(superAllow));
+  const Lists lists{aDefault ? block : allow, aDefault ? allow : block,
+                    aDefault ? superBlock : superAllow,
+                    aDefault ? superAllow : superBlock};
+
+  // A port other than the scheme's own can be a server of its own, so the
+  // entries naming the page's port decide before those naming its host alone.
+  bool decided = false;
+  nsresult rv = DecideAlong(lists, aURI, aDefault, &decided, aAllowed);
+  int32_t port = -1;
+  if (NS_FAILED(rv) || decided || NS_FAILED(aURI->GetPort(&port)) ||
+      port == -1) {
+    return rv;
+  }
+  nsCOMPtr<nsIURI> portless;
+  rv = NS_MutateURI(aURI).SetPort(-1).Finalize(portless);
+  NS_ENSURE_SUCCESS(rv, rv);
+  return DecideAlong(lists, portless, aDefault, &decided, aAllowed);
 }
 
 }  // namespace mozilla

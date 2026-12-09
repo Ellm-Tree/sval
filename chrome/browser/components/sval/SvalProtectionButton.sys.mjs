@@ -1067,6 +1067,17 @@ function httpPrincipalOf(browser) {
 }
 
 /**
+ * @param {Element} browser
+ * @returns {string} The name the page's exception from HTTPS-Only Mode is
+ *   saved under: its host, with its port where the page is on one, since
+ *   the exception is a permission of that one origin.
+ */
+function httpNameOf(browser) {
+  const principal = httpPrincipalOf(browser);
+  return principal.URI.port === -1 ? principal.host : principal.hostPort;
+}
+
+/**
  * Opens the page's http address in place of HTTPS-Only Mode's warning,
  * once an exception lets it load.
  *
@@ -1107,7 +1118,7 @@ function openForNow(browser) {
  * @param {Element} browser
  */
 function openAlways(browser) {
-  const { host } = httpPrincipalOf(browser);
+  const host = httpNameOf(browser);
   if (!SvalSiteProtections.canChooseFor(host)) {
     return;
   }
@@ -2176,7 +2187,7 @@ export class ProtectionButton {
 
     if (httpsOnlyActive(state.isPrivate)) {
       const exception = this.httpsOnlyPermission(state.browser);
-      const host = httpPrincipalOf(state.browser).host;
+      const host = httpNameOf(state.browser);
       const canAlways =
         !state.isPrivate && SvalSiteProtections.canChooseFor(host);
       if (exception > 0) {
@@ -2329,7 +2340,7 @@ export class ProtectionButton {
       pills.append(now);
     }
     if (always) {
-      const host = httpPrincipalOf(browser).host;
+      const host = httpNameOf(browser);
       const button = htmlElement(
         doc,
         "sval-button",
@@ -2368,9 +2379,7 @@ export class ProtectionButton {
   httpsOnlySwitch(state) {
     const { doc } = this;
     const { browser, isPrivate } = state;
-    const saved = SvalSiteProtections.insecureFor(
-      httpPrincipalOf(browser).host
-    );
+    const saved = SvalSiteProtections.insecureFor(httpNameOf(browser));
     const locked =
       isPrivate && (saved || this.httpsOnlyPermission(browser) === 1);
     let words =
@@ -2401,7 +2410,7 @@ export class ProtectionButton {
     toggle.addEventListener("change", () => {
       const principal = httpPrincipalOf(browser);
       if (saved) {
-        SvalSiteProtections.setInsecure(principal.host, false);
+        SvalSiteProtections.setInsecure(httpNameOf(browser), false);
       }
       lazy.SitePermissions.removeFromPrincipal(
         principal,
@@ -2993,15 +3002,19 @@ export class ProtectionButton {
    *
    * @param {string} site
    * @param {object} [options]
-   * @param {boolean} [options.hidden] Scrolls to its hidden elements.
+   * @param {"hidden"|"permissions"} [options.section] The card the page
+   *   scrolls to.
+   * @param {string} [options.address] The address of the site the page
+   *   shows, as `addressForURI` gives one; the whole site without it.
    */
-  manageSite(site, { hidden = false } = {}) {
-    const section = hidden ? "hidden" : undefined;
-    const query = new URLSearchParams(
-      section ? { host: site, section } : { host: site }
-    );
+  manageSite(site, { section, address } = {}) {
+    const query = new URLSearchParams({
+      host: site,
+      ...(address ? { scope: address } : {}),
+      ...(section ? { section } : {}),
+    });
     this.openSettings(`about:preferences#sites-site?${query}`, page =>
-      page.SvalSitePageSettings.showSite(site, { section })
+      page.SvalSitePageSettings.showSite(site, { section, scope: address })
     );
   }
 

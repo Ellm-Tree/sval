@@ -323,7 +323,7 @@ add_task(async function the_default_install_grant_reads_as_a_default() {
     "the site's page"
   );
   const select = ui.page.document.querySelector(
-    '[data-sval-key="site-perm:https://addons.mozilla.org:install"]'
+    '[data-sval-key="site-perm:addons.mozilla.org:install"]'
   );
   Assert.equal(select.value, "", "the grant is the row's Default");
   Assert.equal(
@@ -335,7 +335,7 @@ add_task(async function the_default_install_grant_reads_as_a_default() {
   const name = (await accessibleOf(fieldInner(select))).name;
   Assert.ok(
     name.includes("addons.mozilla.org") && name != "addons.mozilla.org",
-    "named for the permission and its host"
+    "named for the permission and its address"
   );
   choose(select, String(Services.perms.DENY_ACTION));
   Assert.equal(
@@ -375,11 +375,13 @@ add_task(async function every_control_on_a_sites_page_is_labelled() {
     () => ui.page.SvalSitePageSettings._sitePage.held !== null,
     "the site's holdings counted"
   );
+  // An address has a row for every permission, where the whole site lists
+  // only the saved ones.
+  ui.page.SvalSitePageSettings.showSite(SITE, { scope: SITE });
   const cards = ui.byId("sval-site-cards");
-  const home = `https://${SITE}`;
   for (const id of ["camera", "geo", "install", "popup", "cookie"]) {
     Assert.ok(
-      cards.querySelector(`[data-sval-key="site-perm:${home}:${id}"]`),
+      cards.querySelector(`[data-sval-key="site-perm:${SITE}:${id}"]`),
       `a row for ${id}`
     );
   }

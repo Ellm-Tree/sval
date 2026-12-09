@@ -1,0 +1,77 @@
+Sval: an extension's switch for one port of a host decides in that port's tabs
+
+A rule can name a host with a port ("192.168.1.7:8443"), since two ports of
+one host can be two unrelated servers. The callers that ask whether an
+extension is off in a tab hand over the top-level page's host with its port,
+where that is other than the scheme's own, and SvalHostInSites takes an entry
+naming the port before one naming the host alone (SvalBlockedSites.cpp). A
+cookie belongs to a host on every port, so the cookies API still asks by host.
+
+diff --git a/toolkit/components/extensions/WebExtensionPolicy.cpp b/toolkit/components/extensions/WebExtensionPolicy.cpp
+index 5228633878..c00690f10e 100644
+--- a/toolkit/components/extensions/WebExtensionPolicy.cpp
++++ b/toolkit/components/extensions/WebExtensionPolicy.cpp
+@@ -1258,7 +1258,7 @@ void DocInfo::TopLevelHost(nsACString& aHost) const {
+   if (IsTopLevel()) {
+     // A document's principal names its host where its URL has none, as for
+     // an about:blank or blob: document a page made.
+-    aHost = GetWindow() ? PrincipalURL().Host() : URL().Host();
++    SvalNameOfURI(GetWindow() ? PrincipalURL().URI() : URL().URI(), aHost);
+     return;
+   }
+   struct Matcher {
+diff --git a/toolkit/components/extensions/parent/ext-tabs-base.js b/toolkit/components/extensions/parent/ext-tabs-base.js
+index 0e6dbe2042..f9b37b2899 100644
+--- a/toolkit/components/extensions/parent/ext-tabs-base.js
++++ b/toolkit/components/extensions/parent/ext-tabs-base.js
+@@ -264,8 +264,9 @@ class TabBase {
+ 
+   /**
+    * @property {string|null} svalBlockedHost
+-   *        Sval: the host of the tab's top-level site when the user turned
+-   *        the extension off there, else null.
++   *        Sval: the host of the tab's top-level site, with its port where
++   *        it has one, when the user turned the extension off there, else
++   *        null.
+    *        @readonly
+    */
+   get svalBlockedHost() {
+@@ -279,7 +280,10 @@ class TabBase {
+     if (!uri?.schemeIs("http") && !uri?.schemeIs("https")) {
+       return null;
+     }
+-    return this.extension.policy.blockedOnTopSite(uri.host) ? uri.host : null;
++    // A rule can be for one port of a host, so the name carries the port
++    // where it is other than the scheme's own.
++    let name = uri.hostPort;
++    return this.extension.policy.blockedOnTopSite(name) ? name : null;
+   }
+ 
+   /**
+diff --git a/toolkit/components/extensions/parent/ext-webNavigation.js b/toolkit/components/extensions/parent/ext-webNavigation.js
+index 213f6b600c..e7aa4b01ca 100644
+--- a/toolkit/components/extensions/parent/ext-webNavigation.js
++++ b/toolkit/components/extensions/parent/ext-webNavigation.js
+@@ -176,7 +176,8 @@ this.webNavigation = class extends ExtensionAPIPersistent {
+         // the site. A top-level navigation is judged by where it goes.
+         let svalHost = "";
+         try {
+-          svalHost = new URL(data.url).hostname;
++          // A rule can be for one port of a host.
++          svalHost = new URL(data.url).host;
+         } catch {}
+         let svalTab = tabManager.getWrapper(tab);
+         if (
+diff --git a/toolkit/components/extensions/webrequest/ChannelWrapper.cpp b/toolkit/components/extensions/webrequest/ChannelWrapper.cpp
+index 52e6e90591..fd4c370f9c 100644
+--- a/toolkit/components/extensions/webrequest/ChannelWrapper.cpp
++++ b/toolkit/components/extensions/webrequest/ChannelWrapper.cpp
+@@ -698,7 +698,7 @@ bool ChannelWrapper::Matches(
+ bool ChannelWrapper::BlockedFor(const WebExtensionPolicy& aExtension) const {
+   nsAutoCString host;
+   if (Type() == MozContentPolicyType::Main_frame) {
+-    host = FinalURLInfo().Host();
++    SvalNameOfURI(FinalURLInfo().URI(), host);
+   } else if (nsCOMPtr<nsILoadInfo> loadInfo = GetLoadInfo()) {
+     nsCOMPtr<nsICookieJarSettings> settings;
+     (void)loadInfo->GetCookieJarSettings(getter_AddRefs(settings));

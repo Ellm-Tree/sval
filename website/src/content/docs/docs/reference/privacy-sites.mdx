@@ -92,10 +92,25 @@ last until you close the window and never sync.
 
 ## A site's page
 
+<Until v="0.1.0-rc.13">
+
 **Choices for** shows once an address on the site has choices of its own.
 It picks the whole site or one address. **Add an address…** adds
 another address. Until an address has choices, the **More** button next to
 the site's name offers **Add an address…**.
+
+</Until>
+<Since v="0.1.0-rc.13">
+
+**Applies to** picks the whole site or one address on the site. An address
+can be a name like `nas.example.com`, or include a port number, like
+`192.168.1.7:8443`. Each port keeps its own choices, so `192.168.1.7:8443`
+and `192.168.1.7:9000` can differ. The Applies to menu appears once an address on the
+site has choices of its own or a saved permission. **Add an address…** adds
+another address, with or without a port. Until the Applies to menu appears, the
+**More** button next to the site's name offers **Add an address…**.
+
+</Since>
 
 - **Protections.** The choices are **Default**, protections off,
   fingerprinting protection off, and protections on without Mozilla's fix.
@@ -109,6 +124,13 @@ the site's name offers **Add an address…**.
   **Blocked**.
 - **Removed elements.** This lists what you removed with Remove from this
   site.
+
+<Since v="0.1.0-rc.13">
+
+  With `192.168.1.7:8443` chosen in Applies to, the card lists what you
+  removed on every port of `192.168.1.7`.
+
+</Since>
 
 - **Colorshift.** This says what the site's saved Colorshift changes, such
   as "Blue tint, dark theme, serif font". **Remove** deletes the saved
@@ -129,13 +151,24 @@ the site's name offers **Add an address…**.
 - **Extensions.** This lists the extensions you turned off or on for the
   site.
 
+<Until v="0.1.0-rc.13">
+
 The cards under For all of example.com cover the whole site, whichever
 address Choices for shows:
 
 - **Permissions.** This lists the site's permissions. They apply in every
   Workspace.
 
+</Until>
 <Since v="0.1.0-rc.13">
+
+- **Permissions.** Sval saves each permission for one address, so
+  `127.0.0.1:8080` and `127.0.0.1:9090` keep separate permissions. With an
+  address chosen in Applies to, the card has a row for every permission,
+  and each row sets the permission for the chosen address alone. With Whole
+  site chosen, the card lists only the saved permissions, grouped
+  under the address that holds each permission. Selecting an address's name
+  shows the address in the Applies to menu. Permissions apply in every Workspace.
 
 - **Downloads.** This setting decides which of the site's downloads go
   through. **Ask** is the default and lets the site start one download for
@@ -145,6 +178,13 @@ address Choices for shows:
   while **Block** stops every download from the site, even a download you
   start with a click, and lists the stopped downloads in the Downloads
   list.
+
+Permissions is the first card when the chosen address is `example.com` or
+`www.example.com`. The cards after Permissions then sit under a heading that
+says what the cards' choices cover, such as Whole site.
+
+The last cards on the page cover the whole site, whichever address the
+Applies to menu shows:
 
 </Since>
 

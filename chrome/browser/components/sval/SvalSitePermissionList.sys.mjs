@@ -5,14 +5,19 @@
  * A site's permissions as the site page lists them (site page spec §3), and
  * the permission constants the site menu (`SvalSiteControls`) shares with it.
  *
- * A row is one permission on one origin, as Firefox's permission manager keys
- * it: a change to a row writes that origin alone. Permissions a private
- * window holds are never listed, because the page never lists private data.
+ * A row is one permission at one address (`addressForURI`): a host and its
+ * port, so each port of a host has rows of its own. A change to a row
+ * writes the address's https and http origins alike, which is every origin
+ * Firefox's permission manager keys under that address. Permissions a
+ * private window holds are never listed, because the page never lists
+ * private data.
  */
 
 import {
+  addressForURI,
+  addressOrigins,
+  compareAddresses,
   siteForURI,
-  siteOrigins,
 } from "moz-src:///browser/components/sval/SvalSite.sys.mjs";
 
 const lazy = {};
@@ -105,8 +110,8 @@ export function permissionLabel(type) {
 
 /**
  * @param {{type: string, capability: number, isDefault: boolean}} perm
- * @param {?string} host The host it is held for, named when it is not the
- *   site's own.
+ * @param {?string} host The address it is held for, named when it is not
+ *   the site's own.
  * @returns {string} What a held permission lets the site do, in a phrase
  *   for the Sites list, such as "Use the camera: allowed". One the defaults
  *   file grants says so, since the user never chose it.
@@ -164,7 +169,7 @@ function siteOfPrincipal(principal) {
 
 /**
  * @param {string} id
- * @returns {number} Where the permission sorts among one origin's rows.
+ * @returns {number} Where the permission sorts among one address's rows.
  */
 function rank(id) {
   const listed = LISTED_PERMISSIONS.indexOf(id);
@@ -172,125 +177,183 @@ function rank(id) {
 }
 
 /**
- * @param {object} a
- * @param {object} b
- * @returns {number} Rows of other origins by host, then permission.
+ * @param {string} a A permission's type.
+ * @param {string} b A permission's type.
+ * @returns {number} Their order among one address's rows: the listed
+ *   permissions, the others by label, then the cookie exception.
  */
-function byHostThenPermission(a, b) {
-  const order = (x, y) => (x > y) - (x < y);
+function byPermission(a, b) {
+  const last = id => id === COOKIE_PERMISSION;
   return (
-    order(a.principal.host, b.principal.host) ||
-    rank(a.id) - rank(b.id) ||
-    order(a.id, b.id) ||
-    order(a.origin, b.origin)
+    last(a) - last(b) ||
+    rank(a) - rank(b) ||
+    (permissionLabel(a) ?? a).localeCompare(permissionLabel(b) ?? b)
   );
 }
 
 /**
- * A site's permissions in the page's order: on the site's own https address,
- * the listed permissions, then every other permission Page Info offers, by
- * label, each held or at its default, then whatever else that address
- * holds; every permission another origin under the site holds, by host then
- * permission; then the cookie exception, offered on the site's own https
- * address even when unset.
+ * @param {string} address
+ * @returns {Array<{scheme: string, principal: nsIPrincipal}>} The origins a
+ *   permission at the address is kept under, https first.
+ */
+function originsOf(address) {
+  return addressOrigins(address).map(uri => ({
+    scheme: uri.scheme,
+    principal: Services.scriptSecurityManager.createContentPrincipal(uri, {}),
+  }));
+}
+
+/**
+ * One permission at one address. The address's https and http origins make
+ * one row while they agree, or only one of them holds the permission. Where
+ * the two hold different answers each has a row of its own, named by its
+ * `scheme`, so neither answer is hidden behind the other.
+ *
+ * @param {string} address
+ * @param {string} id The permission's type.
+ * @param {Array<{scheme: string, principal: nsIPrincipal}>} origins From
+ *   `originsOf`.
+ * @returns {Array<{id: string, address: string, scheme: ?string,
+ *   principals: nsIPrincipal[], state: number, held: boolean,
+ *   isDefault: boolean}>} `principals` are the origins a change writes;
+ *   `held` when the user chose the state; `isDefault` when the state is the
+ *   defaults file's grant (`nsIPermission.isDefault`).
+ */
+function rowsOf(address, id, origins) {
+  const stored = origins
+    .map(origin => ({
+      ...origin,
+      perm: Services.perms.getPermissionObject(origin.principal, id, true),
+    }))
+    .filter(origin => origin.perm);
+  const row = (scheme, principals, perm) => ({
+    id,
+    address,
+    scheme,
+    principals,
+    state: perm ? perm.capability : lazy.SitePermissions.getDefault(id),
+    held: !!perm && !perm.isDefault,
+    isDefault: !!perm?.isDefault,
+  });
+  const [first, second] = stored;
+  if (
+    second &&
+    (first.perm.capability !== second.perm.capability ||
+      first.perm.isDefault !== second.perm.isDefault)
+  ) {
+    return stored.map(({ scheme, principal, perm }) =>
+      row(scheme, [principal], perm)
+    );
+  }
+  return [
+    row(
+      null,
+      origins.map(origin => origin.principal),
+      first?.perm
+    ),
+  ];
+}
+
+/**
+ * @param {string} site As `siteOf` cuts one.
+ * @returns {Map<string, Set<string>>} The types of permission each address
+ *   of the site holds, by address.
+ */
+function heldByAddress(site) {
+  const held = new Map();
+  for (const perm of shownPermissions()) {
+    if (siteOfPrincipal(perm.principal) !== site) {
+      continue;
+    }
+    const address = addressForURI(perm.principal.URI);
+    held.set(address, (held.get(address) ?? new Set()).add(perm.type));
+  }
+  return held;
+}
+
+/**
+ * @param {string} site As `siteOf` cuts one.
+ * @returns {string[]} Every address of the site that holds a permission a
+ *   row would show, in `compareAddresses`' order.
+ */
+export function addressesWithPermissions(site) {
+  return [...heldByAddress(site).keys()].sort(compareAddresses);
+}
+
+/**
+ * Every permission one address can hold, in the page's order: the listed
+ * permissions, then every other permission Page Info offers and any other
+ * the address holds, by label, each held or at its default; then the cookie
+ * exception, offered even when unset.
+ *
+ * @param {string} address As `addressForURI` gives one.
+ * @returns {object[]} Rows, as `rowsOf` makes them.
+ */
+export function permissionsAt(address) {
+  const SP = lazy.SitePermissions;
+  const origins = originsOf(address);
+  const kept = new Set(origins.map(origin => origin.principal.origin));
+  const held = shownPermissions()
+    .filter(perm => kept.has(perm.principal.origin))
+    .map(perm => perm.type);
+  const offered = SP.listPermissions().filter(
+    id => shown(id) && !HELD_ONLY_PERMISSIONS.has(id)
+  );
+  const ids = new Set([
+    ...LISTED_PERMISSIONS,
+    ...offered,
+    ...held,
+    COOKIE_PERMISSION,
+  ]);
+  return [...ids]
+    .sort(byPermission)
+    .flatMap(id => rowsOf(address, id, origins));
+}
+
+/**
+ * The permissions a site's addresses hold, and nothing they could hold.
  *
  * @param {string} site As `siteOf` cuts one.
- * @returns {Array<{id: string, origin: string, principal: nsIPrincipal,
- *   state: number, own: boolean, isDefault: boolean}>} `own` when the origin
- *   is the site's own https or http address; `isDefault` when the
- *   permission is the defaults file's grant (`nsIPermission.isDefault`).
+ * @returns {Array<{address: string, rows: object[]}>} Each address holding
+ *   a permission, in `compareAddresses`' order, with a row per permission it
+ *   holds, as `rowsOf` makes them.
  */
-export function permissionsFor(site) {
-  const SP = lazy.SitePermissions;
-  const [home] = siteOrigins(site, ["https"]);
-  const homeOrigin = home?.prePath;
-  const ownOrigins = new Set(
-    siteOrigins(site, ["https", "http"]).map(uri => uri.prePath)
-  );
-  const rowOf = perm => ({
-    id: perm.type,
-    origin: perm.principal.originNoSuffix,
-    principal: perm.principal,
-    state: perm.capability,
-    own: ownOrigins.has(perm.principal.originNoSuffix),
-    isDefault: perm.isDefault,
-  });
-  const held = shownPermissions()
-    .filter(perm => siteOfPrincipal(perm.principal) === site)
-    .map(rowOf);
-
-  const homeRows = held.filter(row => row.origin === homeOrigin);
-  const homePrincipal = home
-    ? Services.scriptSecurityManager.createContentPrincipal(home, {})
-    : null;
-  const unset = id => ({
-    id,
-    origin: homeOrigin,
-    principal: homePrincipal,
-    state: SP.getDefault(id),
-    own: true,
-    isDefault: false,
-  });
-  const heldAtHome = id => homeRows.find(row => row.id === id);
-
-  const offered = [
-    ...LISTED_PERMISSIONS,
-    ...SP.listPermissions()
-      .filter(
-        id =>
-          shown(id) &&
-          !LISTED_PERMISSIONS.includes(id) &&
-          !HELD_ONLY_PERMISSIONS.has(id) &&
-          id !== COOKIE_PERMISSION
-      )
-      .sort((a, b) => permissionLabel(a).localeCompare(permissionLabel(b))),
-  ];
-  const rows = [];
-  if (homePrincipal) {
-    for (const id of offered) {
-      rows.push(heldAtHome(id) ?? unset(id));
-    }
-    for (const row of homeRows) {
-      if (!offered.includes(row.id) && row.id !== COOKIE_PERMISSION) {
-        rows.push(row);
-      }
-    }
-  }
-  const elsewhere = held.filter(row => row.origin !== homeOrigin);
-  rows.push(
-    ...elsewhere
-      .filter(row => row.id !== COOKIE_PERMISSION)
-      .sort(byHostThenPermission)
-  );
-  if (homePrincipal) {
-    rows.push(heldAtHome(COOKIE_PERMISSION) ?? unset(COOKIE_PERMISSION));
-  }
-  rows.push(
-    ...elsewhere
-      .filter(row => row.id === COOKIE_PERMISSION)
-      .sort(byHostThenPermission)
-  );
-  return rows;
+export function savedPermissions(site) {
+  return [...heldByAddress(site)]
+    .sort(([a], [b]) => compareAddresses(a, b))
+    .map(([address, ids]) => {
+      const origins = originsOf(address);
+      return {
+        address,
+        rows: [...ids]
+          .sort(byPermission)
+          .flatMap(id => rowsOf(address, id, origins)),
+      };
+    });
 }
 
 /**
- * Saves a row's permission on its own origin.
+ * Saves a row's permission on each origin of its address.
  *
- * @param {object} row From `permissionsFor`.
+ * @param {object} row From `permissionsAt` or `savedPermissions`.
  * @param {number} state A `SitePermissions` state other than UNKNOWN, which
  *   is no choice: `clearPermission` gives the row its default.
  */
 export function setPermission(row, state) {
-  lazy.SitePermissions.setForPrincipal(row.principal, row.id, state);
+  for (const principal of row.principals) {
+    lazy.SitePermissions.setForPrincipal(principal, row.id, state);
+  }
 }
 
 /**
- * Removes a row's permission from its own origin.
+ * Removes a row's permission from each origin of its address.
  *
- * @param {object} row From `permissionsFor`.
+ * @param {object} row From `permissionsAt` or `savedPermissions`.
  */
 export function clearPermission(row) {
-  lazy.SitePermissions.removeFromPrincipal(row.principal, row.id);
+  for (const principal of row.principals) {
+    lazy.SitePermissions.removeFromPrincipal(principal, row.id);
+  }
 }
 
 /**

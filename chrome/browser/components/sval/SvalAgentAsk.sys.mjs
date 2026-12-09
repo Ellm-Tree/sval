@@ -9,7 +9,11 @@
 
 import { MAX_WAITING_CALLS } from "moz-src:///browser/components/sval/SvalAgentAlerts.sys.mjs";
 import { ToolError } from "moz-src:///browser/components/sval/SvalAgentErrors.sys.mjs";
-import { scopeOfHost } from "moz-src:///browser/components/sval/SvalSite.sys.mjs";
+import {
+  NARROW_SUB,
+  WIDE_SUB,
+} from "moz-src:///browser/components/sval/SvalScopeMenu.sys.mjs";
+import { scopeOfName } from "moz-src:///browser/components/sval/SvalSite.sys.mjs";
 
 export const CHOICES = Object.freeze([
   Object.freeze({ id: "allow", label: "Allow" }),
@@ -19,7 +23,7 @@ export const CHOICES = Object.freeze([
 /**
  * The "Remember for" menu of an alert whose answer is saved for `host`
  * (host-scoped rules spec §4): the host, picked to begin with, and its whole
- * site. A host that offers no choice (`scopeOfHost`) has no menu, and its
+ * site. A host that offers no choice (`scopeOfName`) has no menu, and its
  * answer is saved for it.
  *
  * @param {string} host A host as `hostOf` names it.
@@ -27,19 +31,15 @@ export const CHOICES = Object.freeze([
  *   `ask`'s `scope`.
  */
 export function scopeMenuOf(host) {
-  const scope = scopeOfHost(host);
+  const scope = scopeOfName(host);
   if (!scope?.choice) {
     return undefined;
   }
   return {
     value: scope.host,
     choices: [
-      { id: scope.host, label: scope.host, sub: `Only on ${scope.host}` },
-      {
-        id: scope.site,
-        label: `All of ${scope.site}`,
-        sub: `Everywhere on ${scope.site}`,
-      },
+      { id: scope.host, label: scope.host, sub: NARROW_SUB },
+      { id: scope.site, label: scope.site, sub: WIDE_SUB },
     ],
   };
 }

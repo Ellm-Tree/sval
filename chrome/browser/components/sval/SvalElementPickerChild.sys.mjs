@@ -43,7 +43,6 @@ import { SvalLog } from "moz-src:///browser/components/sval/SvalLog.sys.mjs";
 import {
   ScopeDropdown,
   scopeChoices,
-  scopePhrase,
 } from "moz-src:///browser/components/sval/SvalScopeMenu.sys.mjs";
 import { clearTimeout, setTimeout } from "resource://gre/modules/Timer.sys.mjs";
 
@@ -743,7 +742,7 @@ class PickerOverlay {
       h(doc, "span", { class: "card-title-words" }, "Remove from"),
       this.#scopeMenu.root
     );
-    p.hide.textContent = `Remove from ${scopePhrase(this.#scope, at)}`;
+    p.hide.textContent = `Remove from ${at}`;
   }
 
   /**
@@ -1262,9 +1261,7 @@ class PickerOverlay {
   #showToast(refusal) {
     const doc = this.#document;
     let glyph = this.#snip ? "scissors" : "check";
-    let text = this.#snip
-      ? SNIPPED
-      : `Removed from ${scopePhrase(this.#scope, this.#at)}`;
+    let text = this.#snip ? SNIPPED : `Removed from ${this.#at}`;
     const buttons = [];
     if (refusal) {
       glyph = "eraser";

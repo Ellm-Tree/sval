@@ -98,9 +98,10 @@ import { SvalLog } from "moz-src:///browser/components/sval/SvalLog.sys.mjs";
 
 import {
   SITE_SCHEMES,
+  inheritedRule,
   mostSpecificRule,
   scopeChain,
-  scopeOfHost,
+  scopeOfName,
   siteForURI,
   siteOrigins,
 } from "moz-src:///browser/components/sval/SvalSite.sys.mjs";
@@ -215,18 +216,20 @@ export const REMOTE_OVERRIDES_PREF =
 /**
  * @param {string} name
  * @returns {boolean} Whether `name` is a site as `siteOf` cuts one, or a
- *   host under it that a rule can be saved for (`scopeOfHost`).
+ *   narrower name under it that a rule can be saved for (`scopeOfName`).
  */
 function isScopeName(name) {
-  const [uri] = siteOrigins(name, ["https"]);
+  const [uri] = siteOrigins(name, SITE_SCHEMES);
   return (
-    !!uri && (siteForURI(uri) === name || scopeOfHost(uri.host)?.host === name)
+    !!uri &&
+    (siteForURI(uri) === name || scopeOfName(uri.hostPort)?.host === name)
   );
 }
 
 /**
  * @param {string} name
- * @returns {boolean} Whether `name` is a host under its site.
+ * @returns {boolean} Whether `name` is narrower than its site: a host under
+ *   it, or a name on one port.
  */
 function isHost(name) {
   return scopeChain(name).length > 1;
@@ -527,7 +530,7 @@ export const SvalSiteProtections = {
    * One field as `host` gets it: from the most specific name above it that
    * holds the field.
    *
-   * @param {string} host A host or a site, as `scopeOfHost` names it.
+   * @param {string} host A host or a site, as `scopeOfName` names it.
    * @param {"protections"|"media"|"exceptions"} field
    * @param {number|null} [session]
    * @returns {*} The field's value, undefined where no name holds it.
@@ -547,10 +550,11 @@ export const SvalSiteProtections = {
    * @returns {*}
    */
   inheritedFor(name, field, session = null) {
-    const above = scopeChain(name)[1];
-    const value =
-      above === undefined ? undefined : this.resolvedFor(above, field, session);
-    return value ?? this._fieldDefault(field);
+    const found = inheritedRule(
+      name,
+      above => this.ruleFor(above, session)[field]
+    );
+    return found?.rule ?? this._fieldDefault(field);
   },
 
   /**
@@ -564,7 +568,7 @@ export const SvalSiteProtections = {
   },
 
   /**
-   * @param {string} host A host or a site, as `scopeOfHost` names it.
+   * @param {string} host A host or a site, as `scopeOfName` names it.
    * @param {number|null} [session]
    * @returns {"on"|"off"|"fingerprinting"|"full"}
    */
@@ -573,7 +577,7 @@ export const SvalSiteProtections = {
   },
 
   /**
-   * @param {string} host A host or a site, as `scopeOfHost` names it.
+   * @param {string} host A host or a site, as `scopeOfName` names it.
    * @param {number|null} [session]
    * @returns {"ask"|"allow"|"block"} What the host gets: the choice of the
    *   most specific name above it, or the default's where none has one.
@@ -583,7 +587,7 @@ export const SvalSiteProtections = {
   },
 
   /**
-   * @param {string} host A host or a site, as `scopeOfHost` names it.
+   * @param {string} host A host or a site, as `scopeOfName` names it.
    * @returns {string[]} The ids of the fingerprinting exceptions the host
    *   gets, from `SvalFingerprinting.SITE_EXCEPTIONS`.
    */
@@ -801,7 +805,10 @@ export const SvalSiteProtections = {
     const principals = sitePrincipals(name, session);
     const expire = Ci.nsIPermissionManager.EXPIRE_SESSION;
     const decide = (principal, field) =>
-      mostSpecificRule(principal.host, n => this.ruleFor(n, session)[field]);
+      mostSpecificRule(
+        principal.hostPort,
+        n => this.ruleFor(n, session)[field]
+      );
     if (before.protections !== after.protections) {
       const type = allowListType(session);
       const all = [...principals, ...this._principalsWith(type, name, session)];
@@ -874,15 +881,19 @@ export const SvalSiteProtections = {
         principal =>
           sessionOfPrincipal(principal) === session &&
           !!siteOfPrincipal(principal) &&
-          scopeChain(principal.host).includes(name)
+          scopeChain(principal.hostPort).includes(name)
       );
   },
 
   /**
-   * Gives an origin the media choice of the most specific name above it, if
-   * it lacks it: Gecko matches the media permission to the exact origin, and
-   * a choice is for a whole site or host. Called as a top-level page starts
-   * to load, before its document exists.
+   * Gives an origin the choices of the most specific name above it, where
+   * Gecko would not find them. Gecko matches the media permission to the
+   * exact origin, and a choice is for a whole site or host. Gecko asks the
+   * protections' allow list for a page's host and port, and walks up its
+   * host with that port (`ContentBlockingAllowList::RecomputePrincipal`,
+   * `PermissionManager::GetPermissionHashKey`), so a page on a port never
+   * reaches a rule saved without one. Called as a top-level page starts to
+   * load, before its document exists.
    *
    * @param {nsIPrincipal} principal The page's principal.
    */
@@ -890,8 +901,9 @@ export const SvalSiteProtections = {
     if (!siteOfPrincipal(principal)) {
       return;
     }
+    this._coverProtections(principal);
     const media = this.resolvedFor(
-      principal.host,
+      principal.hostPort,
       "media",
       sessionOfPrincipal(principal)
     );
@@ -908,6 +920,53 @@ export const SvalSiteProtections = {
       Services.perms.addFromPrincipal(
         principal,
         MEDIA_PERMISSION,
+        action,
+        Ci.nsIPermissionManager.EXPIRE_SESSION
+      );
+    }
+  },
+
+  /**
+   * Gives a page on a port its allow list entry, as `_applyName` would
+   * write it, for the rule of the most specific name above it.
+   *
+   * @param {nsIPrincipal} principal The page's principal.
+   */
+  _coverProtections(principal) {
+    if (principal.URI.port === -1) {
+      return;
+    }
+    const session = sessionOfPrincipal(principal);
+    const [listed] = sitePrincipals(principal.hostPort, session).filter(each =>
+      each.schemeIs("https")
+    );
+    if (!listed) {
+      return;
+    }
+    const found = mostSpecificRule(
+      principal.hostPort,
+      name => this.ruleFor(name, session).protections
+    );
+    const { ALLOW_ACTION, DENY_ACTION, UNKNOWN_ACTION } =
+      Ci.nsIPermissionManager;
+    let action = UNKNOWN_ACTION;
+    if (found?.rule === "off") {
+      action = ALLOW_ACTION;
+    } else if (found && isHost(found.name)) {
+      action = DENY_ACTION;
+    }
+    const type = allowListType(session);
+    if (
+      Services.perms.testExactPermissionFromPrincipal(listed, type) === action
+    ) {
+      return;
+    }
+    if (action === UNKNOWN_ACTION) {
+      Services.perms.removeFromPrincipal(listed, type);
+    } else {
+      Services.perms.addFromPrincipal(
+        listed,
+        type,
         action,
         Ci.nsIPermissionManager.EXPIRE_SESSION
       );

@@ -11,7 +11,7 @@
  * only its owner can open (`makePrivateDirectory`).
  *
  * Each `site` a policy setter takes names the rule it writes: a site, or a
- * host under its site, as `scopeOfHost` names them. The
+ * host under its site, as `scopeOfName` names them. The
  * policy's lookups walk from a host to its site (`mostSpecificRule`).
  */
 

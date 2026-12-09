@@ -22,8 +22,8 @@
  */
 
 import {
+  inheritedRule,
   mostSpecificRule,
-  scopeChain,
   scopeOf,
 } from "moz-src:///browser/components/sval/SvalSite.sys.mjs";
 
@@ -98,7 +98,7 @@ export const SvalKeepLinks = {
   },
 
   /**
-   * @param {string} host A host or a site, as `scopeOfHost` names it.
+   * @param {string} host A host or a site, as `scopeOfName` names it.
    * @returns {boolean} Whether the rule is on for a page of `host`: the rule
    *   of the most specific name above it, off where none has one.
    */
@@ -114,8 +114,7 @@ export const SvalKeepLinks = {
    * @returns {boolean}
    */
   inheritedFor(name) {
-    const above = scopeChain(name)[1];
-    return above !== undefined && this.onFor(above);
+    return inheritedRule(name, above => this.ruleFor(above))?.rule === "on";
   },
 
   /**

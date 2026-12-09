@@ -36,7 +36,10 @@
  * as the session.
  */
 
-import { siteForURI } from "moz-src:///browser/components/sval/SvalSite.sys.mjs";
+import {
+  addressForURI,
+  siteForURI,
+} from "moz-src:///browser/components/sval/SvalSite.sys.mjs";
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
@@ -437,13 +440,25 @@ export const SvalAutoDownloads = {
   },
 
   /**
-   * Site Settings: opens the site's page in Settings. The row stays until
-   * it is answered.
+   * Site Settings: opens the site's page in Settings at its permissions.
+   * The page shows one address's permissions at a time, so it opens at the
+   * address the row's files came from, or at the whole site for a row that
+   * gathers more than one address. The row stays until it is answered.
    *
    * @param {Window} win
    * @param {string} site
    */
   openSettings(win, site) {
-    lazy.SvalProtectionButton.forWindow(win)?.manageSite(site);
+    const addresses = new Set();
+    for (const files of sitesOf(win).get(site)?.tabs.values() ?? []) {
+      for (const { principal } of files) {
+        addresses.add(addressForURI(principal.URI));
+      }
+    }
+    const [address] = addresses.size === 1 ? addresses : [];
+    lazy.SvalProtectionButton.forWindow(win)?.manageSite(site, {
+      section: "permissions",
+      address: address ?? undefined,
+    });
   },
 };

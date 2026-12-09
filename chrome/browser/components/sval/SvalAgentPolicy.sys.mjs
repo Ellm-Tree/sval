@@ -16,7 +16,7 @@ import { ToolError } from "moz-src:///browser/components/sval/SvalAgentErrors.sy
 import {
   mostSpecificRule,
   scopeChain,
-  scopeOfHost,
+  scopeOfName,
 } from "moz-src:///browser/components/sval/SvalSite.sys.mjs";
 
 export const LEVELS = ["blocked", "read-only", "ask-before-writes", "full"];
@@ -40,7 +40,7 @@ const REFUSED = () =>
 /**
  * @param {string} urlString
  * @returns {{site: string, host: string, choice: boolean}|null} The scopes
- *   of an address an agent may open (`scopeOfHost`), or null for
+ *   of an address an agent may open (`scopeOfName`), or null for
  *   about:blank. Every other address is refused.
  */
 function scopeOfAddress(urlString) {
@@ -56,7 +56,7 @@ function scopeOfAddress(urlString) {
   if (uri.scheme !== "http" && uri.scheme !== "https") {
     throw REFUSED();
   }
-  const scope = scopeOfHost(uri.host);
+  const scope = scopeOfName(uri.host);
   if (!scope) {
     throw REFUSED();
   }
@@ -74,7 +74,7 @@ export function agentSiteOf(urlString) {
 
 /**
  * The name an agent's rules are looked up by for an address: its host as
- * `scopeOfHost` names a host rule, which is the site where the host offers
+ * `scopeOfName` names a host rule, which is the site where the host offers
  * no choice. The policy's lookups walk from it to the site
  * (`mostSpecificRule`), so it decides wherever a site would.
  *
@@ -148,7 +148,7 @@ const AGENT_BLOCKED_ORIGIN = "about:agentblocked";
  * @param {nsIURI|null|undefined} [failedURI] The address of the load whose
  *   failure the document reports, from the parent's failed channel.
  * @returns {{site: string, host: string, choice: boolean}|null} The
- *   scopes (`scopeOfHost`), or null for a page with no site.
+ *   scopes (`scopeOfName`), or null for a page with no site.
  */
 function scopeOfPrincipal(principal, documentURI, failedURI) {
   // A page at a `blob:` or `data:` address is one a page made of itself.
@@ -544,10 +544,10 @@ export const DEFAULT_POLICY = Object.freeze({
 /**
  * @param {string} name A key of one of the policy's per-site maps.
  * @returns {boolean} Whether a lookup can reach a rule saved under it: a
- *   site, or a host under its site that offers a choice (`scopeOfHost`).
+ *   site, or a host under its site that offers a choice (`scopeOfName`).
  */
 function isRuleName(name) {
-  return scopeOfHost(name)?.host === name;
+  return scopeOfName(name)?.host === name;
 }
 
 /**
@@ -558,7 +558,7 @@ function isRuleName(name) {
  * - A policy with no version Sval can read is given `POLICY_VERSION`.
  * - A default Sval cannot read is `"ask"`, Sval's own default.
  * - An entry is named by a site or by a host under its site, as
- *   `scopeOfHost` names them. One named by anything else,
+ *   `scopeOfName` names them. One named by anything else,
  *   `www.` of a site included, is deleted, as no lookup reaches it.
  * - A site, download, upload, console, markup or apps entry Sval cannot
  *   read is deleted, so the name follows the names above it

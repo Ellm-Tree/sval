@@ -195,6 +195,96 @@ add_task(function a_hosts_fingerprinting_exception() {
   clearRules();
 });
 
+add_task(function a_ports_choices_are_that_ports_alone() {
+  SvalSiteProtections.setProtections("192.168.1.7:8443", "off");
+  SvalSiteProtections.setMedia("192.168.1.7:8443", "allow");
+  Assert.deepEqual(SvalSiteProtections.ruleFor("192.168.1.7:8443"), {
+    protections: "off",
+    media: "allow",
+  });
+  Assert.equal(allowList("https://192.168.1.7:8443"), ALLOW_ACTION, "the port");
+  Assert.equal(media("http://192.168.1.7:8443"), ALLOW_ACTION, "its media");
+  Assert.equal(
+    allowList("https://192.168.1.7:9000"),
+    UNKNOWN_ACTION,
+    "another port keeps its protections"
+  );
+  Assert.equal(
+    allowList("https://192.168.1.7"),
+    UNKNOWN_ACTION,
+    "and so does the host's own port"
+  );
+  Assert.equal(SvalSiteProtections.protectionsFor("192.168.1.7:8443"), "off");
+  Assert.equal(SvalSiteProtections.protectionsFor("192.168.1.7:9000"), "on");
+  Assert.equal(SvalSiteProtections.mediaFor("192.168.1.7:8443"), "allow");
+  clearRules();
+});
+
+add_task(function a_port_follows_its_host_until_it_has_a_choice() {
+  SvalSiteProtections.setProtections("192.168.1.7", "off");
+  SvalSiteProtections.setMedia("192.168.1.7", "allow");
+  Assert.equal(SvalSiteProtections.protectionsFor("192.168.1.7:8443"), "off");
+  SvalSiteProtections.setProtections("192.168.1.7:9000", "off");
+  Assert.deepEqual(
+    SvalSiteProtections.ruleFor("192.168.1.7:9000"),
+    {},
+    "off, as its host is, stores nothing"
+  );
+
+  SvalSiteProtections.coverOrigin(principalOf("http://192.168.1.7:8443"));
+  Assert.equal(
+    allowList("https://192.168.1.7:8443"),
+    ALLOW_ACTION,
+    "a page on a port takes its host's protections as it loads"
+  );
+  Assert.equal(
+    media("http://192.168.1.7:8443"),
+    ALLOW_ACTION,
+    "and its media choice"
+  );
+
+  SvalSiteProtections.setProtections("192.168.1.7:8443", "on");
+  Assert.deepEqual(SvalSiteProtections.ruleFor("192.168.1.7:8443"), {
+    protections: "on",
+  });
+  Assert.equal(
+    allowList("https://192.168.1.7:8443"),
+    DENY_ACTION,
+    "the port's own choice beats its host's"
+  );
+
+  SvalSiteProtections.setRule("192.168.1.7:8443", null);
+  Assert.equal(
+    allowList("https://192.168.1.7:8443"),
+    ALLOW_ACTION,
+    "the port's reset gives it its host's again"
+  );
+  SvalSiteProtections.setProtections("192.168.1.7", "on");
+  Assert.equal(
+    allowList("https://192.168.1.7:8443"),
+    UNKNOWN_ACTION,
+    "the host's choice goes from its ports"
+  );
+  clearRules();
+});
+
+add_task(function a_ports_fingerprinting_exception() {
+  SvalSiteProtections.setExceptions("app.example.com:8443", ["fonts"]);
+  const entries = JSON.parse(
+    Services.prefs.getDefaultBranch("").getStringPref(OVERRIDE_PREFS[0], "")
+  );
+  Assert.deepEqual(
+    entries.map(entry => entry.firstPartyDomain),
+    ["app.example.com:8443"],
+    "the port's entry is named by the host and its port"
+  );
+  Assert.deepEqual(SvalSiteProtections.exceptionsFor("app.example.com:8443"), [
+    "fonts",
+  ]);
+  Assert.deepEqual(SvalSiteProtections.exceptionsFor("app.example.com"), []);
+  clearRules();
+});
+
 add_task(function rules_list_sites_and_hosts() {
   SvalSiteProtections.setMedia("example.com", "allow");
   SvalSiteProtections.setMedia("app.example.com", "block");
@@ -202,9 +292,14 @@ add_task(function rules_list_sites_and_hosts() {
     SITE_BRANCH + "www.example.com",
     JSON.stringify({ media: "block" })
   );
+  Services.prefs.setStringPref(
+    SITE_BRANCH + "www.example.com:8443",
+    JSON.stringify({ media: "block" })
+  );
+  SvalSiteProtections.setMedia("example.com:8443", "block");
   Assert.deepEqual(
     [...SvalSiteProtections.rules().keys()],
-    ["app.example.com", "example.com"],
+    ["app.example.com", "example.com", "example.com:8443"],
     "a name that is no scope of its own, as www. of a site, is dropped"
   );
   clearRules();

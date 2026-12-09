@@ -828,7 +828,7 @@ sval-choice {
   --sval-row-gap: var(--space-large);
   --sval-row-padding-block: var(--space-medium);
 
-  &:not(.sval-site-row + *, :is(.sval-site-card-head, .sval-site-data-head, .sval-site-exceptions-head) + *) {
+  &:not(.sval-site-row + *, :is(.sval-site-card-head, .sval-site-data-head, .sval-site-exceptions-head, .sval-site-address-head) + *) {
     --sval-row-padding-block: 0 var(--space-medium);
   }
 
@@ -836,13 +836,15 @@ sval-choice {
     --sval-row-padding-block: var(--space-medium) 0;
   }
 
-  &:not(.sval-site-row + *, :is(.sval-site-card-head, .sval-site-data-head, .sval-site-exceptions-head) + *):not(:has(+ .sval-site-row)) {
+  &:not(.sval-site-row + *, :is(.sval-site-card-head, .sval-site-data-head, .sval-site-exceptions-head, .sval-site-address-head) + *):not(
+      :has(+ .sval-site-row)
+    ) {
     --sval-row-padding-block: 0;
   }
 }
 
 .sval-site-row + .sval-site-row,
-:is(.sval-site-card-head, .sval-site-data-head, .sval-site-exceptions-head) + .sval-site-row {
+:is(.sval-site-card-head, .sval-site-data-head, .sval-site-exceptions-head, .sval-site-address-head) + .sval-site-row {
   --sval-row-divider: 1px solid var(--sval-border-subtle);
 }
 
@@ -2614,7 +2616,7 @@ dialog .sval-dropbox-folders {
   margin-inline-start: auto;
 }
 
-/* "Choices for": the scope the cards above the whole site's heading show. */
+/* "Applies to": the scope the cards above the whole site's heading show. */
 .sval-site-scope:not([hidden]) {
   display: flex;
   flex-direction: column;
@@ -2846,6 +2848,25 @@ sval-permission-default {
   border-block-start: 1px solid var(--sval-border-subtle);
 }
 
+/* An address's name over the permissions saved for it, set off from the
+   rows above it as two rows are. */
+.sval-pane h3.sval-site-address-head {
+  margin: var(--space-medium) 0 0;
+  padding-block-start: var(--space-medium);
+  border-block-start: 1px solid var(--sval-border-subtle);
+  font-family: var(--sval-mono);
+  font-size: var(--settings-note-size);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.sval-pane .sval-site-perm-none {
+  margin: var(--space-medium) 0 0;
+  color: var(--sval-ink-body);
+  font-size: var(--settings-note-size);
+  line-height: var(--settings-line-height);
+}
+
 .sval-site-data-head {
   display: flex;
   flex-wrap: wrap;
@@ -2866,7 +2887,7 @@ sval-permission-default {
   flex: none;
 }
 
-:is(.sval-site-card-head, .sval-site-data-head, .sval-site-exceptions-head) + .sval-site-row {
+:is(.sval-site-card-head, .sval-site-data-head, .sval-site-exceptions-head, .sval-site-address-head) + .sval-site-row {
   margin-block-start: var(--space-medium);
 }
 
@@ -3058,7 +3079,8 @@ dialog.sval-confirm[data-state="forget"] > sval-dialog {
   min-width: 0;
 }
 
-/* The origin a row writes, when it is not the site's https address. */
+/* The scheme a permission's row writes, where an address's http and https
+   origins hold different answers. */
 .sval-site-host {
   overflow: hidden;
   box-sizing: border-box;

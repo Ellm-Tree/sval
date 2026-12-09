@@ -33,6 +33,8 @@ const { SvalBlocking } = ChromeUtils.importESModule(
 const SITE = "sval-hosts-test.com";
 const HOST = `app.${SITE}`;
 const OTHER_HOST = `nas.${SITE}`;
+const PORT = `${SITE}:8443`;
+const HOST_PORT = `${HOST}:9000`;
 
 function reset() {
   clearPrefBranches(SITE_BRANCH, JS_BRANCH);
@@ -78,7 +80,7 @@ function differs(ui, name) {
 
 /**
  * @param {object} ui
- * @returns {?Element} The "Choices for" select.
+ * @returns {?Element} The "Applies to" select.
  */
 function scopeSelect(ui) {
   const select = ui.byId("sval-site-scope-select");
@@ -120,6 +122,71 @@ add_task(async function host_rows_sit_under_their_site() {
     rowOf(ui, HOST).querySelector(".sval-sites-host-site"),
     "the host's name sets its site's part apart"
   );
+});
+
+add_task(async function a_port_has_a_row_and_choices_of_its_own() {
+  reset();
+  SvalJavascript.setEnabled(PORT, false);
+  SvalSiteProtections.setMedia(HOST_PORT, "allow");
+  const { page, ui } = await openSites();
+  await until(() => rowOf(ui, PORT), "the port's row");
+  const rows = rowsOf(ui);
+  const at = rows.findIndex(([name]) => name === SITE);
+  Assert.deepEqual(
+    rows.slice(at, at + 3),
+    [
+      [SITE, "1"],
+      [HOST_PORT, "2"],
+      [PORT, "2"],
+    ],
+    "each port's row follows its site's, a level down"
+  );
+  is(differs(ui, PORT), "javascript:block", "the port says only its own");
+  is(differs(ui, HOST_PORT), "media:allow", "and so does a host's port");
+  is(
+    rowOf(ui, PORT).querySelector(".sval-agent-site").textContent,
+    PORT,
+    "the row is named by the site and its port"
+  );
+  is(
+    rowOf(ui, HOST_PORT).querySelector(".sval-agent-site").textContent,
+    HOST_PORT,
+    "and a host's by the host and its port"
+  );
+
+  rowOf(ui, PORT).querySelector(".sval-sites-link").click();
+  await untilSitePage(page, SITE);
+  await until(() => scopeSelect(ui)?.value === PORT, "the port's scope");
+  const javascript = ui.byKey("site-javascript");
+  is(javascript.value, "block", "the port's own choice");
+  ok(!("default" in javascript.dataset), "marked as its own");
+
+  change(ui.byKey("site-protections"), "off");
+  await until(
+    () => SvalSiteProtections.rules().get(PORT)?.protections === "off",
+    "the port's protections"
+  );
+  ok(!SvalSiteProtections.rules().has(SITE), "the site has none");
+
+  change(scopeSelect(ui), "+all");
+  await until(
+    () => ui.byKey("site-javascript").value !== "block",
+    "the site's own choice at its scope"
+  );
+  ok(!SvalJavascript.rules().has(SITE), "which the port's left alone");
+});
+
+add_task(async function add_site_with_a_port_opens_its_scope() {
+  reset();
+  const { page, ui } = await openSites();
+  ui.byKey("add-site").click();
+  await until(() => ui.byKey("adding-site"), "the add row's field");
+  const input = ui.byKey("adding-site");
+  input.value = `https://${PORT}/admin`;
+  input.dispatchEvent(new Event("input"));
+  ui.byKey("adding-site-add").click();
+  await untilSitePage(page, SITE);
+  await until(() => scopeSelect(ui)?.value === PORT, "the port's scope");
 });
 
 add_task(async function a_site_with_only_host_choices_has_no_reset() {
@@ -255,7 +322,7 @@ add_task(async function the_site_page_edits_a_hosts_own_choices() {
   );
   ok(!SvalSiteProtections.rules().has(SITE), "the site has none");
 
-  change(scopeSelect(ui), SITE);
+  change(scopeSelect(ui), "+all");
   await until(
     () => ui.byKey("site-javascript").value === "block",
     "the site's own choice at its scope"

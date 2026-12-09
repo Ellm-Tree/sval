@@ -16,40 +16,53 @@
  */
 
 import { htmlElement } from "moz-src:///browser/components/sval/SvalDom.sys.mjs";
+import { hostOfName } from "moz-src:///browser/components/sval/SvalSite.sys.mjs";
+
+/** What the narrow scope covers, under its name in a list of scopes. */
+export const NARROW_SUB = "This address only";
+/** What the site's scope covers, under its name or in place of it. */
+export const WIDE_SUB = "Whole site";
 
 /**
  * @param {{site: string, host: string, choice: boolean}} scope As
- *   `scopeOfHost` gives it.
- * @param {string} name The host or the site.
- * @returns {string} The scope's name as a title or an option shows it.
- */
-export function scopeLabel(scope, name) {
-  return scope.choice && name === scope.site ? `All of ${scope.site}` : name;
-}
-
-/**
- * @param {{site: string, host: string, choice: boolean}} scope
- * @param {string} name The host or the site.
- * @returns {string} The scope's name inside a sentence.
- */
-export function scopePhrase(scope, name) {
-  return scope.choice && name === scope.site ? `all of ${scope.site}` : name;
-}
-
-/**
- * @param {{site: string, host: string, choice: boolean}} scope
+ *   `scopeOfName` gives it.
  * @returns {Array<{name: string, label: string, sub: string}>} The
- *   dropdown's options, host first.
+ *   dropdown's options, narrowest first. Each is named by its own name, and
+ *   the line under it says how far it reaches.
  */
 export function scopeChoices(scope) {
   return [
-    { name: scope.host, label: scope.host, sub: `Only on ${scope.host}` },
-    {
-      name: scope.site,
-      label: scopeLabel(scope, scope.site),
-      sub: `Everywhere on ${scope.site}`,
-    },
+    { name: scope.host, label: scope.host, sub: NARROW_SUB },
+    { name: scope.site, label: scope.site, sub: WIDE_SUB },
   ];
+}
+
+/**
+ * @param {string} name A scope narrower than its site, as `scopeOfName`
+ *   names it.
+ * @returns {string} Where a page there gets a setting the name lacks.
+ */
+export function followsWords(name) {
+  const host = hostOfName(name);
+  if (host === name) {
+    return `Anything not set for ${name} follows the whole site.`;
+  }
+  const port = name.slice(name.lastIndexOf(":") + 1);
+  return `Anything not set for port ${port} follows ${host}.`;
+}
+
+/**
+ * @param {string} name A scope narrower than its site.
+ * @returns {string} What a setting saved there covers, and where the page
+ *   gets one it lacks: the line under a field that takes the name.
+ */
+export function coversWords(name) {
+  const host = hostOfName(name);
+  const covers =
+    host === name
+      ? `Settings for ${name} cover every address under ${name}.`
+      : `Settings for ${name} cover port ${name.slice(name.lastIndexOf(":") + 1)} alone.`;
+  return `${covers} ${followsWords(name)}`;
 }
 
 /**

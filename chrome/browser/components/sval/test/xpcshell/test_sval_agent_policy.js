@@ -31,7 +31,7 @@ const {
   mostSpecificRule,
   scopeChain,
   scopeOf,
-  scopeOfHost,
+  scopeOfName,
 } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalSite.sys.mjs"
 );
@@ -689,7 +689,7 @@ add_task(function a_host_under_its_site_offers_a_choice_of_scope() {
     host: "nas.example.org",
     choice: true,
   });
-  Assert.deepEqual(scopeOfHost("a.me.github.io"), {
+  Assert.deepEqual(scopeOfName("a.me.github.io"), {
     site: "me.github.io",
     host: "a.me.github.io",
     choice: true,
@@ -703,7 +703,7 @@ add_task(function a_host_under_its_site_offers_a_choice_of_scope() {
     ["localhost", "localhost"],
   ]) {
     Assert.deepEqual(
-      scopeOfHost(host),
+      scopeOfName(host),
       { site, host: site, choice: false },
       `${host} has nothing to choose`
     );

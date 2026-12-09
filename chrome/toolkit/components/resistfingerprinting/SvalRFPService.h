@@ -110,10 +110,12 @@ class SvalRFPService final {
                                                        uint32_t aRealCount);
 
   // The first-party domain a first-party load of aFirstPartyURI takes its
-  // overrides from: the URI's host, or the nearest name above it short of
-  // aDomain, that has a first-party key in aOverrides, so a host's own entry
-  // beats its site's. aDomain holds the URI's base domain, and keeps it where
-  // no such name has one. aIsBaseline picks the keys' baseline suffix.
+  // overrides from: the nearest name with a first-party key in aOverrides,
+  // so a narrower entry beats its site's. The names are the URI's host and
+  // each name above it down to aDomain, first with a colon and the URI's port
+  // after each where that is other than its scheme's own, then without it and
+  // short of aDomain. aDomain holds the URI's base domain, and keeps it where
+  // no such name has a key. aIsBaseline picks the keys' baseline suffix.
   static void NarrowFirstPartyDomain(
       const nsTHashMap<nsCStringHashKey, RFPTargetSet>& aOverrides,
       nsIURI* aFirstPartyURI, bool aIsBaseline, nsACString& aDomain);

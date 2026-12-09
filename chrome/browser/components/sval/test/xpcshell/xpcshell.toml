@@ -438,6 +438,8 @@ requesttimeoutfactor = 2
 head = "shared_folder_head.js"
 requesttimeoutfactor = 2
 
+["test_sval_site_names.js"]
+
 ["test_sval_site_protections_hosts.js"]
 
 ["test_sval_site_protections_migrated.js"]

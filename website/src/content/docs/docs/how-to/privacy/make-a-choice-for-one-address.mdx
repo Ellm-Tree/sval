@@ -11,6 +11,14 @@ A choice you make for a site can cover one address, like `nas.example.com`,
 or all of `example.com`. For any choice you haven't made for the address
 itself, the address follows the site.
 
+<Since v="0.1.0-rc.13">
+
+An address can also include a port, like `192.168.1.7:8443`. A choice for
+`192.168.1.7:8443` covers port 8443 alone, so two servers on one machine can
+keep different choices.
+
+</Since>
+
 Your home server is at `nas.example.com`. You want JavaScript on for that
 address, while the rest of `example.com` keeps it off.
 
@@ -18,7 +26,7 @@ address, while the rest of `example.com` keeps it off.
 
 1. Go to a page on the address, such as `nas.example.com`.
 2. Select the Privacy and Security button or the **Site settings** button.
-3. In the title, choose the address or All of example.com.
+3. In the title, choose the address or the whole site.
 4. Make the choice.
 
 The site settings menu, the Privacy and Security panel, the extensions menu,
@@ -35,9 +43,22 @@ and the Remove from this site card all start on the address you're on.
 5. Select **Add**.
 6. Make the choice in the cards that follow.
 
+<Until v="0.1.0-rc.13">
+
 Your choices cover that address and every address under it. Once the site
 has an address with its own choices, the site's page shows **Choices for**
 in place of More. **Add an address…** is then the last item in Choices for.
+
+</Until>
+<Since v="0.1.0-rc.13">
+
+Your choices for `nas.example.com` also cover every address under
+`nas.example.com`. Once the site
+has an address with its own choices or a saved permission, the site's page
+shows **Applies to** in place of More. **Add an address…** is then the
+last item in Applies to.
+
+</Since>
 
 ## Details
 
@@ -56,17 +77,48 @@ in place of More. **Add an address…** is then the last item in Choices for.
 
 </Since>
 
+<Until v="0.1.0-rc.13">
+
 - On a site's page, **Choices for** picks the address you're changing, and
   the Permissions and Site data cards under For all of example.com always
   cover the whole site.
+
+</Until>
+<Since v="0.1.0-rc.13">
+
+- On a site's page, **Applies to** picks the address you're changing, and
+  the Site data card always covers the whole site.
+
+</Since>
 
 - While the menu is set to the whole site, a line names the choices the
   address you're on keeps for itself. For example, the line can say
   "app.example.com keeps its own JavaScript choice." The site's choice doesn't reach that address.
 - The JavaScript button changes the choice for the address you're on.
+<Until v="0.1.0-rc.13">
+
 - `www.example.com` and `example.com` count as the same address.
 - Site permissions such as camera and location always belong to the exact
   address that asked.
+
+</Until>
+<Since v="0.1.0-rc.13">
+
+- For any choice you haven't made for `nas.example.com:8443`, the address
+  follows `example.com:8443`, then `nas.example.com`, then `example.com`.
+- Remove from this site removes an element on every port of the address,
+  and an agent's access to a site covers every port too.
+- `www.example.com` and `example.com` share every choice except
+  permissions.
+- Site permissions such as camera and location belong to the exact address
+  and port that asked, so `127.0.0.1:8080` and `127.0.0.1:9090` keep
+  separate permissions, as do `www.example.com` and `example.com`.
+- On a site's page in Settings › Sites, choose an address in
+  **Applies to** to change the address's permissions. When the address
+  isn't listed, choose **Add an address…** and type the address, with the
+  port if the address has one.
+
+</Since>
 
 ## Related pages
 

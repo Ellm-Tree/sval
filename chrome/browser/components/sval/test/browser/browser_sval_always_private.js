@@ -425,6 +425,16 @@ add_task(async function the_site_page_edits_the_windows_own_choices() {
     "moz-src:///browser/components/sval/SvalSiteProtections.sys.mjs"
   );
   const session = gBrowser.defaultUserContextId;
+  // The whole site's Permissions card lists only what an address holds.
+  const principal = Services.scriptSecurityManager.createContentPrincipal(
+    Services.io.newURI("https://example.org"),
+    {}
+  );
+  Services.perms.addFromPrincipal(
+    principal,
+    "camera",
+    Services.perms.ALLOW_ACTION
+  );
   const tab = SvalPanel.openSettingsPage();
   try {
     const view = await SvalSettingsTestUtils.ready(tab);
@@ -471,6 +481,7 @@ add_task(async function the_site_page_edits_the_windows_own_choices() {
   } finally {
     BrowserTestUtils.removeTab(tab);
     SvalSiteProtections.setRule("example.org", null, session);
+    Services.perms.removeFromPrincipal(principal, "camera");
   }
 });
 

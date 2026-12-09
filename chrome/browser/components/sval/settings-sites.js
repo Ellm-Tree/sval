@@ -36,7 +36,10 @@
     linesForScope:
       "moz-src:///browser/components/sval/SvalElementRules.sys.mjs",
     showAgain: "moz-src:///browser/components/sval/SvalElementRules.sys.mjs",
-    scopeOfHost: "moz-src:///browser/components/sval/SvalSite.sys.mjs",
+    addressOfEntry: "moz-src:///browser/components/sval/SvalSite.sys.mjs",
+    coversWords: "moz-src:///browser/components/sval/SvalScopeMenu.sys.mjs",
+    hostOfName: "moz-src:///browser/components/sval/SvalSite.sys.mjs",
+    scopeOfName: "moz-src:///browser/components/sval/SvalSite.sys.mjs",
     siteOfEntry: "moz-src:///browser/components/sval/SvalSite.sys.mjs",
   });
   // `SvalFingerprinting.sys.mjs` exports functions rather than one object of that
@@ -449,13 +452,19 @@
     },
 
     /**
-     * @param {string} host
+     * @param {string} host A name narrower than its site: a host under it,
+     *   or either on one port.
      * @param {string} site The host's site.
      * @param {string} key The link's `data-sval-key`.
      * @returns {Element} The host's name, its site's part muted, leading to
      *   its site's page at the host's scope.
      */
     _hostLink(host, site, key) {
+      const bare = lazy.hostOfName(host);
+      const port = bare === host ? "" : host.slice(host.lastIndexOf(":"));
+      const under = bare === site ? "" : bare.slice(0, -site.length - 1);
+      // An IPv6 literal is in brackets before a port, as an address has it.
+      const shownSite = port && site.includes(":") ? `[${site}]` : site;
       const link = ui._el(
         "sval-link",
         {
@@ -467,8 +476,13 @@
         ui._el(
           "span",
           { className: "sval-agent-site", title: host },
-          host.slice(0, -site.length - 1),
-          ui._el("span", { className: "sval-sites-host-site" }, `.${site}`)
+          under,
+          ui._el(
+            "span",
+            { className: "sval-sites-host-site" },
+            under ? `.${site}` : shownSite
+          ),
+          port
         )
       );
       link.addEventListener("click", event => {
@@ -531,7 +545,7 @@
               },
             },
             window.SvalSitePageSettings._siteRowWords(differences, stored) ||
-              `Choices only for addresses on ${name}`
+              "Settings only for addresses on this site"
           )
         )
       );
@@ -637,7 +651,7 @@
         const principal = perm.principal;
         const host = origins.has(principal.originNoSuffix)
           ? null
-          : principal.host;
+          : principal.hostPort;
         words.push([
           `${perm.type}:${perm.capability}${host ? `@${host}` : ""}${
             perm.isDefault ? ":default" : ""
@@ -672,7 +686,6 @@
      * @returns {Element}
      */
     _siteAddRow() {
-      const scopeOf = read => lazy.scopeOfHost(read.host);
       return ui._addRow({
         id: "sval-sites-add-input",
         key: "adding-site",
@@ -681,7 +694,7 @@
         placeholder: "ebay.co.uk",
         text: this._sitesView.adding.text,
         read: text => {
-          const read = lazy.siteOfEntry(text);
+          const read = lazy.addressOfEntry(text);
           if (read.error === "empty") {
             return { can: false, words: "Type a site, or paste an address." };
           }
@@ -691,24 +704,24 @@
               error: "Enter a site like ebay.co.uk, or paste an address.",
             };
           }
+          const scope = lazy.scopeOfName(read.address);
           return {
             can: true,
-            words:
-              !read.error && scopeOf(read).choice
-                ? `Choices for ${read.host} cover every address under ${read.host}. Other choices come from ${read.site}.`
-                : `Choices for ${read.site} cover every address under ${read.site}.`,
+            words: scope.choice
+              ? lazy.coversWords(scope.host)
+              : `Settings for ${read.site} cover every address on ${read.site}.`,
           };
         },
         onInput: text => {
           this._sitesView.adding = { text };
         },
         onAdd: text => {
-          const read = lazy.siteOfEntry(text);
+          const read = lazy.addressOfEntry(text);
           this._sitesView = { ...this._sitesView, adding: null };
           this._describeSites();
-          // A host with a choice of its own opens at its scope on its site's
-          // page (host-scoped rules spec §5).
-          const scope = scopeOf(read);
+          // A host or a port with a choice of its own opens at its scope on
+          // its site's page (host-scoped rules spec §5).
+          const scope = lazy.scopeOfName(read.address);
           window.SvalSitePageSettings.showSite(
             read.site,
             scope.choice ? { scope: scope.host } : {}

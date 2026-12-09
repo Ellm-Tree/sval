@@ -40,7 +40,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
   forgetSite: "moz-src:///browser/components/sval/SvalElementRules.sys.mjs",
   permissionCount:
     "moz-src:///browser/components/sval/SvalSitePermissionList.sys.mjs",
-  scopeOfHost: "moz-src:///browser/components/sval/SvalSite.sys.mjs",
+  scopeOfName: "moz-src:///browser/components/sval/SvalSite.sys.mjs",
   siteOf: "moz-src:///browser/components/sval/SvalSite.sys.mjs",
   siteOfEntry: "moz-src:///browser/components/sval/SvalSite.sys.mjs",
   siteOrigins: "moz-src:///browser/components/sval/SvalSite.sys.mjs",
@@ -258,7 +258,7 @@ function clearData(site, flags) {
 function scopesOf(site, names) {
   const scopes = new Set([site]);
   for (const name of names) {
-    if (lazy.scopeOfHost(name)?.site === site) {
+    if (lazy.scopeOfName(name)?.site === site) {
       scopes.add(name);
     }
   }
@@ -304,7 +304,7 @@ async function agentRulesOf(site) {
 function namesSite(rule, site) {
   return (
     rule.kind === lazy.SvalLinkRules.SITE &&
-    lazy.scopeOfHost(rule.value)?.site === site
+    lazy.scopeOfName(rule.value)?.site === site
   );
 }
 
@@ -314,7 +314,7 @@ function namesSite(rule, site) {
  */
 function allowedDomainsOf(site) {
   return lazy.SvalBlocking.allowedDomains().filter(
-    domain => lazy.scopeOfHost(domain)?.site === site
+    domain => lazy.scopeOfName(domain)?.site === site
   );
 }
 
@@ -592,7 +592,7 @@ function drawConfirm(view) {
           doc,
           "span",
           { className: "sval-forget-part" },
-          `Choices for addresses on ${site}`
+          `Settings for addresses on ${site}`
         ),
         el(
           doc,

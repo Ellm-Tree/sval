@@ -28,6 +28,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
     "moz-src:///browser/components/sval/SvalExtensionWorkspaces.sys.mjs",
   SvalExtensionWorkspaces:
     "moz-src:///browser/components/sval/SvalExtensionWorkspaces.sys.mjs",
+  inheritedRule: "moz-src:///browser/components/sval/SvalSite.sys.mjs",
   mostSpecificRule: "moz-src:///browser/components/sval/SvalSite.sys.mjs",
   onTree: "moz-src:///browser/components/sval/SvalTreeSnapshot.sys.mjs",
   scopeChain: "moz-src:///browser/components/sval/SvalSite.sys.mjs",
@@ -135,7 +136,7 @@ export const SvalExtensionSites = {
 
   /**
    * @param {string} id
-   * @param {string} host A host or a site, as `scopeOfHost` names it.
+   * @param {string} host A host or a site, as `scopeOfName` names it.
    * @returns {boolean} Whether `id` is off on `host`: the switch of the most
    *   specific name above it, on where none has one.
    */
@@ -169,7 +170,7 @@ export const SvalExtensionSites = {
     }
     const named = names()
       .filter(name => this.ruleFor(id, name))
-      .sort((a, b) => a.split(".").length - b.split(".").length);
+      .sort((a, b) => lazy.scopeChain(a).length - lazy.scopeChain(b).length);
     for (const name of named) {
       if ((this.ruleFor(id, name) === "off") === this.inheritedOff(id, name)) {
         this.setOff(id, name, this.inheritedOff(id, name));
@@ -185,8 +186,8 @@ export const SvalExtensionSites = {
    *   own: as the nearest name above it has it.
    */
   inheritedOff(id, name) {
-    const above = lazy.scopeChain(name)[1];
-    return above === undefined ? this.offByDefault(id) : this.isOff(id, above);
+    const rule = lazy.inheritedRule(name, above => this.ruleFor(id, above));
+    return rule ? rule.rule === "off" : this.offByDefault(id);
   },
 
   /**
@@ -309,7 +310,7 @@ export const SvalExtensionSites = {
         }
         let host = "";
         try {
-          host = tab.linkedBrowser.currentURI.host;
+          host = tab.linkedBrowser.currentURI.hostPort;
         } catch {}
         if (host && lazy.scopeChain(host).includes(name)) {
           lazy.SvalTabs.reloadTab(win, tab);
@@ -341,7 +342,7 @@ export const SvalExtensionSites = {
     ) {
       return true;
     }
-    return this.isOff(id, browser.currentURI.host);
+    return this.isOff(id, browser.currentURI.hostPort);
   },
 
   /**

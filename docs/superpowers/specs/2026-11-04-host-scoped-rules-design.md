@@ -1,4 +1,4 @@
-# Rules for one host or the whole site
+# Rules for one host, one port or the whole site
 
 **Status:** Approved.
 **Date:** 2026-11-04
@@ -10,23 +10,33 @@
 ## 1. What it is
 
 A rule made on `nas.example.com` can cover that host alone or all of
-`example.com`. The person chooses where they make the rule, and the host
-is where every surface starts. A host rule beats the site's rule for that
-host (decision 1980).
+`example.com`, and a rule made on `192.168.1.7:8443` can cover that port
+alone or all of `192.168.1.7`. The person chooses where they make the rule,
+and the narrower name is where every surface starts. A host rule beats the
+site's rule for that host, and a port's rule beats both (decision 1980).
 
 ## 2. The model
 
-- **A scope is a site or a host.** The site is `siteOf`'s. A host is
-  `nsIURI.host` with its trailing dot stripped, as `siteOfHost` reads it.
-  A host rule covers the host and every name under it, which is how each
-  engine below matches a domain already.
-- **No choice is offered where there is nothing to choose:** when the host
-  is the site, when it is `www.` and the site (a rule from
-  `www.example.com` is a site rule), for an IP address and `localhost`, and
-  for a host that is itself a public suffix, such as `github.io`.
+- **A scope is a site, a host, or either on one port.** The site is
+  `siteOf`'s. A host is `nsIURI.host` with its trailing dot stripped, as
+  `siteOfHost` reads it. A host rule covers the host and every name under
+  it, which is how each engine below matches a domain already.
+- **A port scope is named `host:port`,** as `nsIURI.hostPort` writes it: an
+  IPv6 literal in brackets, and no port where it is the scheme's own, so
+  `https://example.com:443` is `example.com`. A port rule covers that port
+  alone, on its host and on every name under it. `scopeOfName` names a
+  page's scopes and `scopeChain` the names a lookup walks.
+- **No choice is offered where there is nothing to choose:** on a page
+  whose port is its scheme's own, when the host is the site, when it is
+  `www.` and the site (a rule from `www.example.com` is a site rule), for
+  an IP address and `localhost`, and for a host that is itself a public
+  suffix, such as `github.io`. A page on any other port always has the
+  choice: its host and port, or the site.
 - **The most specific rule wins, control by control.** A lookup walks from
   the page's host up through its parent names to the site and takes the
-  first rule it finds for that control. The protections rule's fields
+  first rule it finds for that control. For a page on a port it first
+  walks the same names with the port after each, so a port's rule beats
+  every rule saved without one. The protections rule's fields
   (`protections`, `media`, `exceptions`) are separate controls: a host rule
   holding only `media` leaves the site's `protections` in force.
 - **A host rule may equal the default.** It is stored when it differs from
@@ -38,9 +48,10 @@ host (decision 1980).
   not set that control, and never replaces a host's own.
 - **A host's choices are undone by its Reset** in Settings (§5). No control
   offers to fall back to the site.
-- **Two scopes are offered:** the host the page is on, and the site. A host
-  rule for a name between them (`home.example.com`) is reached from the
-  site page's Add an address.
+- **Two scopes are offered:** the narrowest name the page has, its host or
+  its host and port, and the site. A rule for a name between them
+  (`home.example.com`, or `nas.example.com` from a page on
+  `nas.example.com:8443`) is reached from the site page's Add an address.
 - **Private windows** keep host rules in memory as they keep site rules.
 
 ## 3. Each control
@@ -55,14 +66,20 @@ host (decision 1980).
 - `linesForSite`, `sitesInFilters` and the Sites list read a line named by a
   host under that host's site. A line naming a host under a public suffix
   is grouped under the host, which is its own site.
+- **A removal rule has no port scope.** Filter syntax names a host and has
+  no way to name a port. On a page on a port the picker offers the host's
+  scopes (`hostScopeForURI`), and the surfaces list the host's lines.
 
 ### JavaScript
 
-- One pref per scope: `browser.sval.javascript.site.<site or host>`.
-- `_apply` puts each rule in the super list of its choice.
+- One pref per scope: `browser.sval.javascript.site.<name>`.
+- `_apply` puts each rule in the super list of its choice, under the
+  name's http and https addresses, port included.
 - **Gecko patch:** `PolicyAllowsScript` checks both directions and takes
   the entry of the most specific name, so a host's "allow" beats its site's
   "block" whatever `javascript.enabled` is. The patch is the lookup alone.
+  The domain policy's sets keep an entry's port, and the lookup asks for a
+  page's port and then for its host (`SvalPolicyAllowsScript`).
 
 ### Protections, video and audio
 
@@ -76,19 +93,27 @@ host (decision 1980).
   needed.
 - **Video and audio:** `coverOrigin` copies the most specific rule onto the
   exact origin.
+- **A page on a port** reaches a rule saved without one through
+  `coverOrigin` too. Gecko asks the allow list for the page's host and
+  port and walks up its host with that port
+  (`ContentBlockingAllowList::RecomputePrincipal`), so the page's own
+  origin takes the entry of the most specific name as it starts to load.
 
 ### Fingerprinting exceptions
 
-- The overrides' `firstPartyDomain` takes the host.
+- The overrides' `firstPartyDomain` takes the rule's name, a port's
+  included.
 - **Gecko patch:** `nsRFPService`'s override lookup tries the first party's
-  host and its parent names before its base domain.
+  host and its parent names before its base domain, each with the page's
+  port first.
 
 ### Extension switches
 
-- One pref per scope: `browser.sval.extensions.offOn.<site or host>`.
-- **Gecko patch:** `SvalTopLevelSite` reads the top-level document's host,
-  and `SvalHostInSites` matches it as it matches a host today. The partition
-  key holds only the base domain, so it cannot answer for a host.
+- One pref per scope: `browser.sval.extensions.offOn.<name>`.
+- **Gecko patch:** `SvalTopLevelHost` reads the top-level document's host
+  and port, and `SvalHostInSites` takes the entry of the most specific
+  name, those naming the port first. The partition key holds only the base
+  domain and the port, so it cannot answer for a host.
 
 ### Agent site levels and file permissions
 
@@ -100,12 +125,14 @@ host (decision 1980).
   their site, indented.
 - The first-visit prompt names the host the agent opened. Its "Remember
   for" select starts at the host and covers both Allow and Deny.
+- An agent's levels have no port scope: they are keyed by host.
 
 ### Not scoped
 
 - **Cookies and site data**, Clear, Clear everywhere and Forget this site
   (decision 1980).
-- **Firefox's permissions**, which are per origin.
+- **Firefox's permissions**, which belong to one address, port included
+  (decision 3101).
 - **Link rules and allowed domains**, which are per host already.
 
 ## 4. Where the scope is chosen
@@ -114,12 +141,14 @@ host (decision 1980).
 
 - **Where a surface has a domain title** (the site menu, the protection
   panel), the title is the dropdown: the current scope's name
-  (`nas.example.com` or `All of example.com`) and a 16px chevron.
-- **Its options**, host first: the host, sub "Only on nas.example.com",
-  and `All of example.com`, sub "Everywhere on example.com". The current
-  one is checked.
-- **It opens at the host** on every surface, whether or not the host holds
-  a choice yet.
+  (`nas.example.com`, `192.168.1.7:8443` or `example.com`) and a 16px
+  chevron.
+- **Its options**, narrowest first: the host or the port, sub "This
+  address only", and the site, sub "Whole site". Each is named by its own
+  name, and its sub line says how far it reaches. The current one is
+  checked.
+- **It opens at the narrowest name** on every surface, whether or not that
+  name holds a choice yet.
 - **On a host with nothing to choose** (§2) the title is plain text and the
   surface is as it was.
 - **Metrics:** min height 32px, padding 3px 6px 3px 8px, margin-left -8px
@@ -144,7 +173,7 @@ host (decision 1980).
 
 - **The site menu.** The dropdown covers Elements, Video and audio, and
   JavaScript, with the sub line "Changes reload the tab". The hidden row
-  reads "Removal rules for nas.example.com" or "Removal rules for all of example.com",
+  reads "Removal rules for nas.example.com" or "Removal rules for example.com",
   counting the rules saved at that scope ("Removal rules for this site" where there
   is no choice). "Remove from this site…" reads "Remove an element…" on a
   host with a choice, since the picker card picks its own scope. The
@@ -159,20 +188,22 @@ host (decision 1980).
   with no choice. Its options read as the dropdown's do. The button reads
   `Remove from ${scope}` and the toast `Removed from ${scope}`. The scope
   is not remembered between removals.
-- **Show again** on a host, for a rule the whole site holds, offers "Show
-  on all of example.com", which deletes the rule, and "Show on
-  nas.example.com only", which adds `host#@#selector` to My filters.
+- **Show again** on a host, for a rule the whole site holds, offers "Delete
+  the rule for the whole site", which deletes the rule, and "Turn off the
+  rule on nas.example.com", which adds `host#@#selector` to My filters.
   Anywhere else it acts at once.
 - **The extensions menu.** The dropdown finishes the switch's label: "Run
-  on [All of example.com ▾]".
+  on [example.com ▾]".
 - **The agent prompts** carry "Remember for [host ▾]" (§3).
-- **Launcher commands** ("Block JavaScript") act at the host's scope.
+- **Launcher commands** ("Block JavaScript") act at the narrowest scope
+  the page has.
 
 ## 5. Settings
 
 - **Sites list:** host rows sit under their site's in one list, indented
   22px, each a list item at `aria-level=2`, 44px tall where a site's row is
-  52px. The site part of a host's name is muted, at weight 500. A host row
+  52px. A port's row sits there too, named `host:port`. The site part of a
+  row's name is muted, at weight 500. A host row
   shows only the host's own choices, and "—" for everything it inherits.
   A row lists each extension switch saved for its own name by the
   extension's name: "Bitwarden off", or "Bitwarden on" for a host that
@@ -181,24 +212,34 @@ host (decision 1980).
   Reset, which clears every choice of that row's own, JavaScript and
   extension switches included, and Undo puts them back. A site's Reset
   leaves its hosts' choices. A site with host
-  rules and none of its own reads "Choices only for addresses on example.com" and has no Reset.
-- **Site page:** a "Choices for" select under the site's name lists "All
-  of example.com · N choices", each host with choices with its count, and
-  "Add an address…". It shows when the site has host choices or the address
-  carries `&scope=<host>`; otherwise Add an address is in the page's ⋯ menu. At
-  a host's scope each control shows what applies, and a value the host
-  inherits reads muted, as a default does. One hint beside the select
-  reads "Everything else comes from example.com." Protections,
-  JavaScript, Hidden elements and Extensions follow the scope. Under them a
-  rule and the heading "For all of example.com" lead Permissions, Cookies
-  and site data, and Forget this site.
-- **Add site** takes an address. A host under a site opens the site's page
-  at the host's scope.
+  rules and none of its own reads "Set only for addresses on example.com" and has no Reset.
+- **Site page:** an "Applies to" select under the site's name lists "Whole
+  site", each host and each port with choices, each address
+  holding a permission (decision 3101), and "Add an address…", which takes
+  a port. It shows when it has an
+  address to list or the page's own address carries `&scope=<address>`;
+  otherwise Add an address is in the page's ⋯ menu. At a host's scope each
+  control shows what applies, and a value the host inherits reads muted, as
+  a default does. One hint beside the select reads "Anything not set here
+  follows the whole site." The cards are in order of what each covers,
+  narrowest first, and a rule and a heading, "Whole site", lead each run
+  of cards that covers more than the address in view:
+  - At a host or a port with choices of its own, Protections, JavaScript,
+    Hidden elements, Extensions and Permissions are that address's, and
+    the heading leads Cookies and site data, and Forget this site. At a
+    port, Hidden elements lists its host's rules and says they apply on
+    every port.
+  - At any other address, the site's own name or `www.` of it,
+    Permissions alone is the address's and stands first. The heading names
+    the host or the site the cards of choices cover, and where that is a
+    host a second heading leads the whole site's cards.
+- **Add site** takes an address. A host under a site, or a port, opens the
+  site's page at that scope.
 - **Forget this site** lists the host rules among the parts it removes.
 
 ## 6. Sync
 
-Prefs named by a host sync through the branches that carry site prefs
+Prefs named by a host or a port sync through the branches that carry site prefs
 (`SYNCED_BRANCHES`). Agent policies stay on the device.
 
 ## 7. Out of scope

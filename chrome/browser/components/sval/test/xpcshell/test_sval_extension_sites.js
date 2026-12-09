@@ -170,6 +170,102 @@ add_task(async function test_a_host_switch_beats_its_sites() {
   clearAll();
 });
 
+add_task(async function test_a_port_switch_is_that_ports_alone() {
+  const extension = ExtensionTestUtils.loadExtension({
+    manifest: { browser_specific_settings: { gecko: { id: A } } },
+    useAddonManager: "permanent",
+  });
+  await extension.startup();
+  const policy = WebExtensionPolicy.getByID(A);
+
+  await SvalExtensionSites.setOff(A, "192.168.1.7:8443", true);
+  Assert.equal(SvalExtensionSites.ruleFor(A, "192.168.1.7:8443"), "off");
+  Assert.ok(SvalExtensionSites.isOff(A, "192.168.1.7:8443"));
+  Assert.ok(!SvalExtensionSites.isOff(A, "192.168.1.7:9000"));
+  Assert.ok(!SvalExtensionSites.isOff(A, "192.168.1.7"));
+  Assert.deepEqual([...policy.blockedSites], ["192.168.1.7:8443"]);
+  Assert.ok(policy.blockedOnTopSite("192.168.1.7:8443"), "off on the port");
+  Assert.ok(!policy.blockedOnTopSite("192.168.1.7:9000"), "on at another");
+  Assert.ok(!policy.blockedOnTopSite("192.168.1.7"), "and at the host's own");
+
+  await SvalExtensionSites.setOff(A, "192.168.1.7:8443", false);
+  await SvalExtensionSites.setOff(A, "192.168.1.7", true);
+  Assert.ok(
+    policy.blockedOnTopSite("192.168.1.7:8443"),
+    "the host's switch reaches its ports"
+  );
+  await SvalExtensionSites.setOff(A, "192.168.1.7:9000", true);
+  Assert.equal(
+    SvalExtensionSites.ruleFor(A, "192.168.1.7:9000"),
+    undefined,
+    "off, as its host is, stores nothing"
+  );
+  await SvalExtensionSites.setOff(A, "192.168.1.7:8443", false);
+  Assert.equal(SvalExtensionSites.ruleFor(A, "192.168.1.7:8443"), "on");
+  Assert.deepEqual(
+    [...policy.blockedSites].sort(),
+    ["192.168.1.7", "~192.168.1.7:8443"],
+    "the policy holds the port it runs on"
+  );
+  Assert.ok(
+    !policy.blockedOnTopSite("192.168.1.7:8443"),
+    "the port's switch beats its host's"
+  );
+  Assert.ok(policy.blockedOnTopSite("192.168.1.7:9000"), "another port is off");
+
+  await SvalExtensionSites.setOff(A, "192.168.1.7", false);
+  await SvalExtensionSites.setOff(A, "[::1]:8080", true);
+  Assert.ok(policy.blockedOnTopSite("[::1]:8080"), "an IPv6 address's port");
+  Assert.ok(!policy.blockedOnTopSite("[::1]"), "and its own port");
+  await extension.unload();
+  clearAll();
+});
+
+add_task(async function test_content_scripts_follow_the_top_level_port() {
+  const server = AddonTestUtils.createHttpServer({
+    hosts: ["ports.example.com"],
+  });
+  const other = AddonTestUtils.createHttpServer();
+  for (const each of [server, other]) {
+    each.registerPathHandler("/page", (request, response) => {
+      response.setHeader("Content-Type", "text/html");
+      response.write("<p>page</p>");
+    });
+  }
+  const { primaryPort: port } = other.identity;
+  other.identity.add("http", "ports.example.com", port);
+  const extension = ExtensionTestUtils.loadExtension({
+    manifest: {
+      browser_specific_settings: { gecko: { id: A } },
+      content_scripts: [
+        { matches: ["http://ports.example.com/*"], js: ["ran.js"] },
+      ],
+    },
+    files: { "ran.js": "browser.test.sendMessage('ran', location.href)" },
+    useAddonManager: "permanent",
+  });
+  await extension.startup();
+  await SvalExtensionSites.setOff(A, `ports.example.com:${port}`, true);
+
+  // Each page's scripts run before its load ends, so the first message names
+  // the first page that ran one.
+  const ported = await ExtensionTestUtils.loadContentPage(
+    `http://ports.example.com:${port}/page`
+  );
+  await ported.close();
+  const plain = await ExtensionTestUtils.loadContentPage(
+    "http://ports.example.com/page"
+  );
+  Assert.equal(
+    await extension.awaitMessage("ran"),
+    "http://ports.example.com/page",
+    "nothing ran on the port, and the host's own port runs it"
+  );
+  await plain.close();
+  await extension.unload();
+  clearAll();
+});
+
 add_task(async function test_content_scripts_follow_the_top_level_host() {
   const server = AddonTestUtils.createHttpServer({
     hosts: ["app.example.com", "other.example.com"],

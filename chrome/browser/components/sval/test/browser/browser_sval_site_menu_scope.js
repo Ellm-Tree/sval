@@ -24,6 +24,10 @@ const PATH = "/browser/browser/components/sval/test/browser/";
 const HOST_PAGE = `https://test1.example.com${PATH}sval_javascript_page.html`;
 const SIBLING_PAGE = `https://test2.example.com${PATH}sval_javascript_page.html`;
 const SITE_PAGE = `https://example.com${PATH}sval_javascript_page.html`;
+/* eslint-disable sdl/no-insecure-url */
+const PORT_PAGE = `http://example.org:8000${PATH}sval_javascript_page.html`;
+const OWN_PORT_PAGE = `http://example.org${PATH}sval_javascript_page.html`;
+/* eslint-enable sdl/no-insecure-url */
 
 add_setup(async function () {
   registerCleanupFunction(() => {
@@ -145,6 +149,43 @@ add_task(async function the_site_s_scope_reaches_a_sibling_host() {
   });
   await BrowserTestUtils.withNewTab(SIBLING_PAGE, async browser => {
     Assert.ok(!(await scriptRan(browser)), "and so does another host");
+  });
+});
+
+add_task(async function a_port_is_a_scope_of_its_own() {
+  atTaskEnd(() => clearPrefBranches(JS_BRANCH));
+  await BrowserTestUtils.withNewTab(PORT_PAGE, async browser => {
+    Assert.ok(await scriptRan(browser), "the port's page runs script");
+    await openMenu();
+    Assert.equal(scopeShown(), "example.org:8000", "it opens at the port");
+    Assert.ok(
+      menu().querySelector("[data-scope='example.org']"),
+      "and offers the whole site"
+    );
+    await flipJavascript(browser);
+    Assert.equal(SvalJavascript.ruleFor("example.org:8000"), "block");
+    Assert.ok(!SvalJavascript.hasRule("example.org"), "not the site");
+    Assert.ok(!(await scriptRan(browser)), "the port's page runs none");
+  });
+  await BrowserTestUtils.withNewTab(OWN_PORT_PAGE, async browser => {
+    Assert.ok(await scriptRan(browser), "the site's own port still runs it");
+    await openMenu();
+    Assert.ok(!byId("sval-site-scope-button"), "with no scope to choose");
+  });
+});
+
+add_task(async function a_port_follows_its_site_until_it_has_a_choice() {
+  SvalJavascript.setEnabled("example.org", false);
+  atTaskEnd(() => clearPrefBranches(JS_BRANCH));
+  await BrowserTestUtils.withNewTab(PORT_PAGE, async browser => {
+    Assert.ok(!(await scriptRan(browser)), "the site's block reaches the port");
+    await openMenu();
+    await flipJavascript(browser);
+    Assert.equal(SvalJavascript.ruleFor("example.org:8000"), "allow");
+    Assert.ok(await scriptRan(browser), "the port's own choice wins");
+  });
+  await BrowserTestUtils.withNewTab(OWN_PORT_PAGE, async browser => {
+    Assert.ok(!(await scriptRan(browser)), "the site's own port stays off");
   });
 });
 

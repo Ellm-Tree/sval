@@ -218,15 +218,40 @@ void SvalRFPService::NarrowFirstPartyDomain(
   // The keys nsRFPService::CreateOverrideDomainKey makes for a first-party
   // entry, {domain} and {domain, *}, joined by FP_OVERRIDES_DOMAIN_KEY_DELIMITER.
   const char* suffix = aIsBaseline ? ",1" : ",0";
-  nsAutoCString under(".");
-  under.Append(aDomain);
-  while (StringEndsWith(host, under)) {
-    nsAutoCString key(host);
+  const auto hasEntry = [&](const nsACString& aName) {
+    nsAutoCString key(aName);
     key.Append(suffix);
-    nsAutoCString wildcard(host);
+    nsAutoCString wildcard(aName);
     wildcard.Append(",*");
     wildcard.Append(suffix);
-    if (aOverrides.Contains(key) || aOverrides.Contains(wildcard)) {
+    return aOverrides.Contains(key) || aOverrides.Contains(wildcard);
+  };
+  nsAutoCString under(".");
+  under.Append(aDomain);
+
+  // A port other than the scheme's own can be a server of its own, so an
+  // entry naming the page's port, from its host up to its base domain, beats
+  // every entry naming a host alone.
+  int32_t port = -1;
+  if (NS_SUCCEEDED(aFirstPartyURI->GetPort(&port)) && port != -1) {
+    nsAutoCString name(host);
+    while (name.Equals(aDomain) || StringEndsWith(name, under)) {
+      nsAutoCString ported(name);
+      ported.Append(':');
+      ported.AppendInt(port);
+      if (hasEntry(ported)) {
+        aDomain.Assign(ported);
+        return;
+      }
+      if (name.Equals(aDomain)) {
+        break;
+      }
+      name.Cut(0, name.FindChar('.') + 1);
+    }
+  }
+
+  while (StringEndsWith(host, under)) {
+    if (hasEntry(host)) {
       aDomain.Assign(host);
       return;
     }

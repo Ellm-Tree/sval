@@ -66,6 +66,7 @@ import {
   SITE_BRANCH as KEEP_LINKS_BRANCH,
 } from "moz-src:///browser/components/sval/SvalKeepLinks.sys.mjs";
 import {
+  hostScopeForURI,
   scopeChain,
   scopeForURI,
   siteForURI,
@@ -74,7 +75,6 @@ import {
   ScopeDropdown,
   keepsLine,
   scopeChoices,
-  scopePhrase,
 } from "moz-src:///browser/components/sval/SvalScopeMenu.sys.mjs";
 import {
   BUTTON_ID as PROTECTION_BUTTON_ID,
@@ -594,6 +594,8 @@ export function mediaOf(win, browser = lazy.SvalTabs.selectedBrowser(win)) {
     site,
     host,
     scope,
+    // A removal rule is a filter line, which names a host and never a port.
+    rules: hostScopeForURI(browser.currentURI),
     isPrivate,
     session,
     choice,
@@ -2317,7 +2319,7 @@ class SiteControls {
     for (const row of MODE_ROWS) {
       // The picker's card picks its own scope on a host with a choice.
       const shown =
-        row.mode === "remove" && media.scope.choice
+        row.mode === "remove" && media.rules.choice
           ? { ...row, label: "Remove an element…" }
           : row;
       section.append(this.elementRow(media, shown, pins.includes(row.mode)));
@@ -2443,7 +2445,7 @@ class SiteControls {
         "span",
         { className: "sval-site-hidden-label" },
         media.scope.choice
-          ? `Removal rules for ${scopePhrase(media.scope, scopeName)}`
+          ? `Removal rules for ${scopeName}`
           : "Removal rules for this site"
       ),
       htmlElement(
@@ -2478,7 +2480,7 @@ class SiteControls {
       event.preventDefault();
       this.panel.hidePopup();
       SvalProtectionButton.forWindow(this.win)?.manageSite(media.site, {
-        hidden: true,
+        section: "hidden",
       });
     });
     inner.append(link);
@@ -2532,7 +2534,7 @@ class SiteControls {
           "span",
           { className: "sval-prot-sub sval-site-hidden-from" },
           entry.scope === media.site
-            ? `Set for all of ${media.site}`
+            ? "Set for the whole site"
             : `Set for ${entry.scope}`
         )
       );
@@ -2557,7 +2559,7 @@ class SiteControls {
       let title = "Delete this rule";
       if (entry.excepted) {
         title = "Delete this rule or turn it back on";
-      } else if (entry.kind == "hide" && entry.scope !== media.host) {
+      } else if (entry.kind == "hide" && entry.scope !== media.rules.host) {
         title = "Delete or turn off this rule";
       }
       const show = htmlElement(
@@ -2595,7 +2597,7 @@ class SiteControls {
       return "Stops a download on this site";
     }
     if (entry.excepted) {
-      return `Turned off on ${media.host}`;
+      return `Turned off on ${media.rules.host}`;
     }
     return matchesWords(this.counted.get(entry.shown));
   }
@@ -2651,7 +2653,7 @@ class SiteControls {
    * @param {boolean} keyboard Whether the keyboard pressed the button.
    */
   showAgain(media, entry, at, anchor, keyboard) {
-    if (entry.kind == "hide" && entry.scope !== media.host) {
+    if (entry.kind == "hide" && entry.scope !== media.rules.host) {
       this.askShowAgain(media, entry, at, anchor);
       return;
     }
@@ -2677,7 +2679,8 @@ class SiteControls {
    */
   askShowAgain(media, entry, at, anchor) {
     const { doc } = this;
-    const chain = scopeChain(media.host);
+    const { host } = media.rules;
+    const chain = scopeChain(host);
     const everywhere = () => {
       const next = showAgainIn(SvalBlocking.myFilters, entry.line, entry.scope);
       return next === null
@@ -2685,21 +2688,21 @@ class SiteControls {
         : (hideAgain(next, chain, entry.shown) ?? next);
     };
     const ruleScope =
-      entry.scope === media.site ? `all of ${media.site}` : entry.scope;
+      entry.scope === media.site ? "the whole site" : entry.scope;
     const choices = [
       ["everywhere", `Delete the rule for ${ruleScope}`, everywhere],
       entry.excepted
         ? [
             "hide-here",
-            `Turn the rule back on for ${media.host}`,
+            `Turn the rule back on for ${host}`,
             () => hideAgain(SvalBlocking.myFilters, chain, entry.shown),
           ]
         : [
             "here",
-            `Turn off the rule on ${media.host}`,
+            `Turn off the rule on ${host}`,
             () =>
               appendLines(SvalBlocking.myFilters, [
-                exceptionLine(media.host, entry.shown),
+                exceptionLine(host, entry.shown),
               ]),
           ],
     ];
@@ -2769,7 +2772,7 @@ class SiteControls {
       doc,
       "site-media",
       media.scope.choice
-        ? `Video and audio on ${scopePhrase(media.scope, at)}`
+        ? `Video and audio on ${at}`
         : "Video and audio on this site",
       MEDIA_CHOICES.map(([value, text]) => ({ value, text })),
       SvalSiteProtections.mediaFor(at, media.session),
@@ -2859,7 +2862,7 @@ class SiteControls {
       checked: on,
       attrs: {
         "aria-label": media.scope.choice
-          ? `JavaScript on ${scopePhrase(media.scope, at)}`
+          ? `JavaScript on ${at}`
           : "JavaScript on this site",
         ...(media.isPrivate ? { "aria-disabled": "true" } : {}),
       },

@@ -2,7 +2,7 @@
  * Copyright 2026 Ellm Tree, Inc. */
 
 import {
-  scopeOf,
+  hostScopeForURI,
   siteOf,
 } from "moz-src:///browser/components/sval/SvalSite.sys.mjs";
 import { SvalBlocking } from "moz-src:///browser/components/sval/SvalBlocking.sys.mjs";
@@ -88,7 +88,7 @@ function write(text) {
  * Writes the rules the picker's child asks for. The child names the scope,
  * the page's host or its site, and the parent takes it only
  * where it is one of the two its own record of the document gives
- * (`scopeOf`). Every write checks availability again, because the window or
+ * (`hostScopeForURI`). Every write checks availability again, because the window or
  * the site's protections can change while the picker is open.
  */
 export class SvalElementPickerParent extends JSWindowActorParent {
@@ -148,7 +148,7 @@ export class SvalElementPickerParent extends JSWindowActorParent {
    * @param {string} [message.selector]
    * @param {?string} [message.url] The address of the element's resource.
    * @param {string} [message.scope] The page's host or its site, as
-   *   `scopeOf` names them; the site where none is given.
+   *   `hostScopeForURI` names them; the site where none is given.
    */
   #save({ selector, url, scope } = {}) {
     if (
@@ -162,7 +162,7 @@ export class SvalElementPickerParent extends JSWindowActorParent {
     if (!this.#running() || availabilityOf(this.browsingContext) != "ok") {
       return { ok: false, error: "unavailable" };
     }
-    const scopes = scopeOf(this.manager.documentURI.spec);
+    const scopes = hostScopeForURI(this.manager.documentURI);
     if (!scopes) {
       return { ok: false, error: "unavailable" };
     }

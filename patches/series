@@ -426,6 +426,7 @@ extension-workspaces-js.patch
 extension-tab-groups.patch
 extension-tab-groups.delete
 extension-off-shows-off.patch
+extension-sites-by-port.patch
 mac-dmg-helper-name.patch
 remove-normandy.patch
 remove-normandy.delete

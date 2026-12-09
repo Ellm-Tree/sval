@@ -27,8 +27,7 @@ instead. The tab doesn't reload.
   them with a window size.
 - Your choice syncs to your other devices, the iPhone app included.
 - On an address like `shop.example.com`, the switch covers that address
-  alone. To cover all of `example.com`, pick All of example.com in the
-  menu's title.
+  alone. To cover the whole site, pick the site's name in the menu's title.
 - You can't change Keep links in this tab in a private window, because Sval
   saves and syncs the choice.
 - The site's page in Settings › Sites has the same switch.

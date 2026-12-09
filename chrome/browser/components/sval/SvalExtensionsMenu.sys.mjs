@@ -31,7 +31,6 @@ ChromeUtils.defineESModuleGetters(lazy, {
   ScopeDropdown: "moz-src:///browser/components/sval/SvalScopeMenu.sys.mjs",
   keepsLine: "moz-src:///browser/components/sval/SvalScopeMenu.sys.mjs",
   scopeChoices: "moz-src:///browser/components/sval/SvalScopeMenu.sys.mjs",
-  scopePhrase: "moz-src:///browser/components/sval/SvalScopeMenu.sys.mjs",
 });
 
 /** The boxes of a "Show in" submenu (`showInItems`). */
@@ -789,14 +788,13 @@ export const SvalExtensionsMenu = {
         continue;
       }
       const at = picked?.get(id) === scope.site ? scope.site : scope.host;
-      const site = lazy.scopePhrase(scope, at);
       const off = lazy.SvalExtensionSites.isOff(id, at);
       markOff(row, off);
       const can = capabilitiesOn(
         policy,
         lazy.SvalTabs.selectedBrowser(win).currentURI
       );
-      showCapabilities(row, off ? [] : can, site);
+      showCapabilities(row, off ? [] : can, at);
       const line = enabledLine(win, view, {
         id,
         name: policy.name,
@@ -805,7 +803,7 @@ export const SvalExtensionsMenu = {
         off,
         onChange: enabled => {
           markOff(row, !enabled);
-          showCapabilities(row, enabled ? can : [], site);
+          showCapabilities(row, enabled ? can : [], at);
           lazy.SvalExtensionSites.setOff(id, at, !enabled)
             .then(() => lazy.SvalExtensionSites.reloadSite(at))
             .catch(err =>

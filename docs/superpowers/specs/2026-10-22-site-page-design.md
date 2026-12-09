@@ -118,29 +118,34 @@ JavaScript pane keeps its list of sites.
 
 ### Permissions
 
-- Every permission Firefox's Page Info offers for a site
+- A permission belongs to one address of the site (decision 3101): a host,
+  with its port where the port is other than the scheme's own
+  (`addressForURI`). The section shows the address "Applies to" has in
+  view.
+- At an address: every permission Firefox's Page Info offers
   (`SitePermissions.listPermissions()` with a label, less
   `open-protocol-handler`, which is held per scheme), held or at its
   default: the site menu's always-listed ones first (`LISTED_PERMISSIONS`:
-  camera, microphone, location, notifications, pop-ups), the rest by label,
-  then any other the site holds, except those the site menu leaves out
-  (`UNLISTED_PERMISSIONS`). Installing extensions is one of them, named
+  camera, microphone, location, notifications, pop-ups), then the rest and
+  any other the address holds, by label, except those the site menu leaves
+  out (`UNLISTED_PERMISSIONS`). Installing extensions is one of them, named
   "Install extensions".
+- At the whole site: only the permissions the site's addresses hold, each
+  under a heading that names its address and shows that address when
+  chosen; a line when no address holds any.
 - Each select offers Default, then `SitePermissions.getAvailableStates`'
   order (Ask, Allow, Block) less Unknown. Default names what the site gets
   without a choice of its own: the default for every site, or the grant
   Sval's defaults file (`permissions.manager.defaultsUrl`) gives that
-  origin, which `nsIPermission.isDefault` tells from the user's. Choosing
+  address, which `nsIPermission.isDefault` tells from the user's. Choosing
   Default removes the user's choice, and the permission manager restores
   the grant.
 - The cookie exception (`cookie` permission: allow, allow for the session,
   block), which Firefox's Manage Exceptions edits.
-- A permission belongs to a site when `siteOf` of its principal's origin is
-  the site. The section lists one row per permission per origin, and names
-  the host on a row whose host is not the site itself (`mail.example.com`,
-  a port). A change writes to that row's origin alone. A permission not yet
-  set is written for the site's own origins (`siteOrigins` in
-  `SvalJavascript`, as JavaScript choices are).
+- An address belongs to a site when `siteOf` of its origin is the site. An
+  address's https and http origins are one row, and a change writes both
+  (`addressOrigins`). Where the two hold different answers each has a row,
+  with a chip naming its scheme, and a change writes that origin alone.
 - Each permission is read and written through Firefox's `SitePermissions`.
   Permissions are not kept per jar (`permissions.isolateBy.userContext` is
   false), so a permission applies in every workspace; the section says so

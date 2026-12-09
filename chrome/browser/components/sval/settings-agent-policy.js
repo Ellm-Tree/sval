@@ -39,7 +39,7 @@
       "moz-src:///browser/components/sval/SvalAgentPolicy.sys.mjs",
     ruledNames: "moz-src:///browser/components/sval/SvalAgentPolicy.sys.mjs",
     ruleOf: "moz-src:///browser/components/sval/SvalAgentPolicy.sys.mjs",
-    scopeOfHost: "moz-src:///browser/components/sval/SvalSite.sys.mjs",
+    scopeOfName: "moz-src:///browser/components/sval/SvalSite.sys.mjs",
     siteOfEntry: "moz-src:///browser/components/sval/SvalSite.sys.mjs",
     uploadFoldersOf:
       "moz-src:///browser/components/sval/SvalAgentPolicy.sys.mjs",
@@ -84,7 +84,7 @@
    * @param {string} name A rule's name.
    * @returns {string} The site it is under: itself for a site.
    */
-  const siteOfRule = name => lazy.scopeOfHost(name)?.site ?? name;
+  const siteOfRule = name => lazy.scopeOfName(name)?.site ?? name;
 
   /**
    * What each default and level is called, and what it does, in the order
@@ -1484,7 +1484,7 @@
     /**
      * The row that adds a site rule (`_addRow`): what the user types is read
      * as a site (`siteOfEntry`), and the line under it says what the rule
-     * will cover. A host that offers a choice of scope (`scopeOfHost`) shows
+     * will cover. A host that offers a choice of scope (`scopeOfName`) shows
      * a select of the host and its whole site, starting at the host
      * (host-scoped rules spec §3). A site that has a rule already offers a
      * way to show it. The row's `data-reading` and `data-site` say what it
@@ -1541,7 +1541,7 @@
       // host offers no choice or the select picks the site.
       const reading = text => {
         const read = lazy.siteOfEntry(text);
-        const scope = read.host ? lazy.scopeOfHost(read.host) : null;
+        const scope = read.host ? lazy.scopeOfName(read.host) : null;
         const choice = !!scope?.choice;
         const name =
           choice && this._agentView.adding?.scope !== "site"
@@ -1557,7 +1557,7 @@
         if (choice) {
           scopeSelect.options = [
             ["host", scope.host],
-            ["site", `All of ${scope.site}`],
+            ["site", "Whole site"],
           ];
           scopeSelect.value =
             this._agentView.adding?.scope === "site" ? "site" : "host";

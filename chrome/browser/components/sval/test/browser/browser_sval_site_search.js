@@ -128,7 +128,7 @@ add_task(async function a_permission_only_site_has_a_row_and_opens() {
   ui.doc.documentElement.getBoundingClientRect();
   row().querySelector(".sval-sites-link").click();
   const page = await untilSitePage(ui.page, NOTIFY);
-  const key = `site-perm:https://${NOTIFY}:desktop-notification`;
+  const key = `site-perm:${NOTIFY}:desktop-notification`;
   await until(() => page.byKey(key), "the permission's row on the page");
   is(page.byKey(key).value, String(Services.perms.ALLOW_ACTION), "Allow");
   change(page.byKey(key), String(Services.perms.DENY_ACTION));

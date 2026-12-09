@@ -5,16 +5,19 @@
  * A site's page in Settings › Sites (site page spec): everything Sval keeps
  * for one site, at `about:preferences#sites-site?host=<site>`. The host is
  * a site as `siteOfEntry` cuts one; any other host shows the Sites list
- * instead. `&scope=<host>` shows the choices of one host under the site
- * (host-scoped rules spec §5): the cards above `_siteCardWhole` follow it, and
- * the rest stay the site's.
+ * instead. `&scope=<address>` shows one address of the site: a host, with
+ * its port where it has one. The Permissions card is that address's alone,
+ * and the cards of choices follow the host under the site the address is on
+ * (host-scoped rules spec §5). `_siteCardsOf` orders the cards by what each
+ * covers.
  *
  * The page is a part of the Sites category (`SvalSettingsPage.registerParts`):
  * opened from inside Settings it is a history entry of its own, which the
  * browser's Back leaves, and opened by an address it takes that entry.
  *
- * The page's cards are drawn by the methods `SITE_CARDS` names, in order,
- * each from the stores the Sites card and the site menu write.
+ * Each card is drawn by a method `CHOICE_CARDS` or `WHOLE_CARDS` names, or
+ * by `_siteCardPermissions`, from the stores the Sites card and the site
+ * menu write.
  *
  * `settings-page.mjs` loads this as a classic script into Settings, where it
  * is `SvalSitePageSettings`, after the Sites list's script, whose rows say
@@ -59,6 +62,11 @@
     SITE_BRANCH:
       "moz-src:///browser/components/sval/SvalSiteProtections.sys.mjs",
     BLOCKING_TOPIC: "moz-src:///browser/components/sval/SvalBlocking.sys.mjs",
+    addressOfEntry: "moz-src:///browser/components/sval/SvalSite.sys.mjs",
+    coversWords: "moz-src:///browser/components/sval/SvalScopeMenu.sys.mjs",
+    followsWords: "moz-src:///browser/components/sval/SvalScopeMenu.sys.mjs",
+    hostOfName: "moz-src:///browser/components/sval/SvalSite.sys.mjs",
+    compareAddresses: "moz-src:///browser/components/sval/SvalSite.sys.mjs",
     siteOfEntry: "moz-src:///browser/components/sval/SvalSite.sys.mjs",
     siteOrigins: "moz-src:///browser/components/sval/SvalSite.sys.mjs",
     siteForURI: "moz-src:///browser/components/sval/SvalSite.sys.mjs",
@@ -72,9 +80,13 @@
     SvalBlocking: "moz-src:///browser/components/sval/SvalBlocking.sys.mjs",
     linesForScope:
       "moz-src:///browser/components/sval/SvalElementRules.sys.mjs",
-    scopeOfHost: "moz-src:///browser/components/sval/SvalSite.sys.mjs",
+    scopeOfName: "moz-src:///browser/components/sval/SvalSite.sys.mjs",
     SitePermissions: "resource:///modules/SitePermissions.sys.mjs",
-    permissionsFor:
+    addressesWithPermissions:
+      "moz-src:///browser/components/sval/SvalSitePermissionList.sys.mjs",
+    permissionsAt:
+      "moz-src:///browser/components/sval/SvalSitePermissionList.sys.mjs",
+    savedPermissions:
       "moz-src:///browser/components/sval/SvalSitePermissionList.sys.mjs",
     setPermission:
       "moz-src:///browser/components/sval/SvalSitePermissionList.sys.mjs",
@@ -128,11 +140,10 @@
   const SUBCATEGORY = "site?";
 
   /**
-   * The cards, top to bottom, each a method returning its card or null. Those
-   * above `_siteCardWhole`'s heading follow the scope; those below it are the
-   * whole site's.
+   * The cards of choices, top to bottom, each a method returning its card or
+   * null. They show the choices of the site, or of the host in view.
    */
-  const SITE_CARDS = [
+  const CHOICE_CARDS = [
     "_siteCardProtections",
     "_siteCardJavascript",
     "_siteCardKeepLinks",
@@ -140,13 +151,15 @@
     "_siteCardStyle",
     "_siteCardMarkup",
     "_siteCardExtensions",
-    "_siteCardWhole",
-    "_siteCardPermissions",
-    "_siteCardData",
-    "_siteCardForget",
   ];
 
-  /** The "Choices for" select's value for Add a host. */
+  /** The cards that cover the whole site, whatever address is in view. */
+  const WHOLE_CARDS = ["_siteCardData", "_siteCardForget"];
+
+  /** The "Applies to" select's value for the whole site. */
+  const ALL = "+all";
+
+  /** The "Applies to" select's value for Add an address. */
   const ADD_HOST = "+add-host";
 
   /** The topic the permission manager notifies of every change. */
@@ -202,15 +215,18 @@
 
   const SvalSitePageSettings = {
     /**
-     * The page's view: the site it shows, or null; the host under it whose
-     * choices it shows, or null for the site's; the Add a host field's text
-     * while it is open; a Colorshift style removed here, `{ name, values }`,
+     * The page's view: the site it shows, or null; the address of the site
+     * in view, or null for the whole site; the host under the site whose
+     * choices the cards of choices show, which is the address's host where
+     * that host can hold choices of its own, or null for the site's; the Add
+     * an address field's text while it is open; a Colorshift style removed here, `{ name, values }`,
      * which Undo puts back; whether the site holds anything Forget would
      * clear (null until counted); the site whose icon `icon` is; a failed
      * Forget, and whether stored data is still being read.
      */
     _sitePage: {
       site: null,
+      address: null,
       scope: null,
       addingHost: null,
       removedStyle: null,
@@ -296,7 +312,7 @@
         back: "Sites",
         onBack: () => this._backToSites(),
       });
-      // Holds Add a host while the page has no "Choices for" select
+      // Holds Add an address while the page has no "Applies to" select
       // (host-scoped rules spec §5).
       const more = ui._el("moz-button", {
         id: "sval-site-more",
@@ -649,12 +665,12 @@
      * @param {object} [options]
      * @param {"hidden"} [options.section] The card to scroll to, if the page
      *   has it.
-     * @param {string} [options.scope] A host under the site, whose choices
-     *   the page shows.
+     * @param {string} [options.scope] An address of the site, which the
+     *   page shows.
      */
     showSite(site, { section, scope } = {}) {
       if (this._sitePage.site === site) {
-        if ((scope ?? null) !== this._sitePage.scope) {
+        if ((scope ?? null) !== this._sitePage.address) {
           this._setSiteScope(scope ?? null);
         }
         this._scrollSitePage(section);
@@ -680,10 +696,9 @@
         window.SvalSitesSettings.showSites();
         return;
       }
-      // A scope that is no host of the site with a choice of its own shows
-      // the site's choices.
-      const scope = this._hostOf(site, params.get("scope") ?? "");
-      const hash = `#${CATEGORY}-${subcategoryOf(site, { scope })}`;
+      // A scope that is no address of the site shows the whole site.
+      const { address, scope } = this._placeOf(site, params.get("scope") ?? "");
+      const hash = `#${CATEGORY}-${subcategoryOf(site, { scope: address })}`;
       if (location.hash !== hash) {
         history.replaceState(history.state, "", hash);
       }
@@ -692,6 +707,7 @@
         this._sitePage = {
           ...page,
           site,
+          address,
           scope,
           addingHost: null,
           removedStyle: null,
@@ -701,9 +717,10 @@
           slow: false,
           failedJars: new Set(),
         };
-      } else if (page.scope !== scope) {
+      } else if (page.address !== address) {
         this._sitePage = {
           ...page,
+          address,
           scope,
           addingHost: null,
           removedStyle: null,
@@ -713,7 +730,7 @@
       ui._showSubPage(els.page, true);
       const title = document.querySelector("title");
       title.removeAttribute("data-l10n-id");
-      document.title = `${scope ?? site} · Settings`;
+      document.title = `${address ?? site} · Settings`;
       this._readSiteData();
       this._readSiteMarkup(site);
       this._countSite(site);
@@ -737,13 +754,28 @@
     /**
      * @param {string} site
      * @param {string} text An address or a host, as typed or in `&scope=`.
-     * @returns {?string} The host it names, when that is a host under `site`
-     *   that can hold a choice of its own (`scopeOfHost`), or null.
+     * @returns {?string} The name it has choices of its own under, when it
+     *   is narrower than `site`: a host under it, or either on one port
+     *   (`scopeOfName`). Null for any other text.
      */
     _hostOf(site, text) {
-      const { host } = lazy.siteOfEntry(text);
-      const scope = host ? lazy.scopeOfHost(host) : null;
+      const { address } = lazy.addressOfEntry(text);
+      const scope = address ? lazy.scopeOfName(address) : null;
       return scope?.choice && scope.site === site ? scope.host : null;
+    },
+
+    /**
+     * @param {string} site
+     * @param {string} text An address, as typed or in `&scope=`.
+     * @returns {{address: ?string, scope: ?string}} The address it names
+     *   when that is one of `site`, and the host whose choices the address
+     *   follows where that host can hold choices of its own (`_hostOf`).
+     */
+    _placeOf(site, text) {
+      const read = lazy.addressOfEntry(text);
+      return read.site === site
+        ? { address: read.address, scope: this._hostOf(site, text) }
+        : { address: null, scope: null };
     },
 
     /**
@@ -756,18 +788,20 @@
     },
 
     /**
-     * Shows the choices of `scope`, or the site's with null, in place, and
-     * keeps the scope in the address so a reload comes back to it.
+     * Shows one address of the site, or the whole site with null, in place,
+     * and keeps the address in the page's own so a reload comes back to it.
      *
-     * @param {?string} scope
+     * @param {?string} text An address of the site.
      */
-    _setSiteScope(scope) {
+    _setSiteScope(text) {
       const site = this._sitePage.site;
       if (!site) {
         return;
       }
+      const { address, scope } = this._placeOf(site, text ?? "");
       this._sitePage = {
         ...this._sitePage,
+        address,
         scope,
         addingHost: null,
         removedStyle: null,
@@ -775,9 +809,9 @@
       history.replaceState(
         history.state,
         "",
-        `#${CATEGORY}-${subcategoryOf(site, { scope })}`
+        `#${CATEGORY}-${subcategoryOf(site, { scope: address })}`
       );
-      document.title = `${scope ?? site} · Settings`;
+      document.title = `${address ?? site} · Settings`;
       const els = this._siteEls;
       const fromBar = els.scope.contains(document.activeElement);
       this._drawSitePage();
@@ -786,12 +820,15 @@
       }
     },
 
-    /** Focuses the "Choices for" select. */
+    /** Focuses the "Applies to" select. */
     _focusScopeSelect() {
       this._siteEls.scope.querySelector("sval-select")?.focus();
     },
 
-    /** Opens the Add a host field, from the select or the ⋯ menu. */
+    /**
+     * Opens the Add an address field, from the select, the ⋯ menu or the
+     * Permissions card.
+     */
     _openAddHost() {
       if (!this._sitePage.site) {
         return;
@@ -802,9 +839,26 @@
     },
 
     /**
-     * The "Choices for" select, with the hint at a host's scope and the Add
-     * a host field while it is open, or nothing while the site has no host
-     * with choices and none is shown; then Add a host is in the ⋯ menu.
+     * @param {string} site
+     * @returns {string[]} The addresses "Applies to" lists: each host with
+     *   choices of its own, each address holding a permission, and the
+     *   address in view.
+     */
+    _siteAddresses(site) {
+      const { address } = this._sitePage;
+      return [
+        ...new Set([
+          ...this._siteHosts(site),
+          ...lazy.addressesWithPermissions(site),
+          ...(address ? [address] : []),
+        ]),
+      ].sort(lazy.compareAddresses);
+    },
+
+    /**
+     * The "Applies to" select, with the hint at a host's scope and the Add
+     * an address field while it is open, or nothing while the site has no
+     * address to list; then Add an address is in the ⋯ menu.
      */
     _drawSiteScope() {
       const page = this._sitePage;
@@ -813,11 +867,7 @@
       if (!site || !els) {
         return;
       }
-      const hosts = this._siteHosts(site);
-      if (page.scope && !hosts.includes(page.scope)) {
-        hosts.push(page.scope);
-        hosts.sort();
-      }
+      const hosts = this._siteAddresses(site);
       const shown = !!hosts.length || !!page.addingHost;
       els.more.hidden = shown;
       els.scope.hidden = !shown;
@@ -832,20 +882,20 @@
 
     /**
      * @param {string} site
-     * @param {string[]} hosts The hosts the select lists.
-     * @returns {Element[]} The select's row, then the Add a host field.
+     * @param {string[]} hosts The addresses the select lists.
+     * @returns {Element[]} The select's row, then the Add an address field.
      */
     _siteScopeParts(site, hosts) {
       const page = this._sitePage;
-      const current = page.scope ?? site;
+      const current = page.address ?? ALL;
       const select = ui._el("sval-select", {
         id: "sval-site-scope-select",
         className: "sval-site-scope-select",
-        ariaLabel: "Choices for",
+        ariaLabel: "Applies to",
         dataset: { svalKey: "site-scope" },
       });
       select.options = [
-        [site, `All of ${site}`],
+        [ALL, "Whole site"],
         ...hosts.map(host => [host, host]),
         [ADD_HOST, "Add an address…"],
       ];
@@ -856,7 +906,7 @@
           this._openAddHost();
           return;
         }
-        this._setSiteScope(select.value === site ? null : select.value);
+        this._setSiteScope(select.value === ALL ? null : select.value);
       });
 
       const row = ui._el(
@@ -865,14 +915,17 @@
         ui._el(
           "span",
           { className: "sval-site-scope-label", ariaHidden: "true" },
-          "Choices for"
+          "Applies to"
         ),
         select,
-        page.scope
+        // An address that is a host with choices of its own; any other
+        // address has the heading over the cards of choices to say whose
+        // they are.
+        page.scope && page.scope === page.address
           ? ui._el(
               "span",
               { className: "sval-site-scope-hint" },
-              `Other choices come from ${site}.`
+              lazy.followsWords(page.scope)
             )
           : null
       );
@@ -880,8 +933,8 @@
     },
 
     /**
-     * The Add a host field: a host under the site, which the page then
-     * shows the choices of.
+     * The Add an address field: an address of the site, which the page then
+     * shows.
      *
      * @param {string} site
      * @returns {Element}
@@ -901,31 +954,34 @@
         key: "site-add-host",
         label: `Address on ${site}`,
         name: "Add an address",
-        placeholder: `app.${site}`,
+        placeholder: this._siteAddressExample(site),
         text: this._sitePage.addingHost.text,
         read: text => {
-          const host = this._hostOf(site, text);
-          if (host) {
+          const { address, scope } = this._placeOf(site, text);
+          if (address && address === scope) {
             return {
               can: true,
-              words: `Choices for ${host} cover every address under ${host}. Other choices come from ${site}.`,
+              words: lazy.coversWords(scope),
+            };
+          }
+          if (address) {
+            return {
+              can: true,
+              words: `Permissions are saved for ${address} alone. Other settings cover ${scope ?? "the whole site"}.`,
             };
           }
           if (!text.trim()) {
             return { can: false, words: `Type an address on ${site}.` };
           }
-          return {
-            can: false,
-            error: `Enter an address on ${site} other than ${site} itself.`,
-          };
+          return { can: false, error: `Enter an address on ${site}.` };
         },
         onInput: text => {
           this._sitePage.addingHost = { text };
         },
         onAdd: text => {
-          const host = this._hostOf(site, text);
-          if (host) {
-            this._setSiteScope(host);
+          const { address } = this._placeOf(site, text);
+          if (address) {
+            this._setSiteScope(address);
           }
         },
         onCancel: close,
@@ -935,33 +991,85 @@
     },
 
     /**
-     * The rule and heading that lead the cards covering the whole site,
-     * shown while the "Choices for" select is.
-     *
      * @param {string} site
-     * @returns {?Element}
+     * @returns {string} An address of the site to show in the empty Add an
+     *   address field: a name under the site where the site can have one,
+     *   and a port of the site otherwise, as for an IP address.
      */
-    _siteCardWhole(site) {
-      if (this._siteEls.scope.hidden) {
-        return null;
-      }
+    _siteAddressExample(site) {
+      const under = `app.${site}`;
+      return this._hostOf(site, under) === under
+        ? under
+        : `${site.includes(":") ? `[${site}]` : site}:8080`;
+    },
+
+    /**
+     * The rule and heading that lead the cards covering more than the
+     * address in view.
+     *
+     * @param {string} name The site, or the host, the cards after it cover.
+     * @param {string} key The heading's `data-site-card`.
+     * @returns {Element}
+     */
+    _siteWhole(name, key) {
+      const { site } = this._sitePage;
       return ui._el(
         "div",
         {
           className: "sval-site-whole",
-          dataset: { siteCard: "whole" },
+          dataset: { siteCard: key },
         },
         ui._el(
           "h2",
           { className: "sval-eyebrow sval-site-whole-title" },
-          `For all of ${site}`
+          name === site ? "Whole site" : `For ${name}`
         ),
         ui._el(
           "p",
           { className: "sval-site-whole-note" },
-          `These settings cover all of ${site}.`
+          name === site
+            ? `These settings cover every address on ${site}.`
+            : `Anything not set for ${name} follows the whole site.`
         )
       );
+    },
+
+    /**
+     * The page's cards in order, by what each covers, narrowest first: the
+     * address in view, the host its choices follow, then the whole site. A
+     * heading leads each run of cards that covers more than the address.
+     *
+     * Permissions are the address's alone. At an address that is a host
+     * with choices of its own, the cards of choices cover that same name
+     * and stand with Permissions. At any other address, a port or the
+     * site's own name, the cards of choices cover the host or the site, so
+     * Permissions stands first and a heading names what the rest cover.
+     *
+     * @param {string} site
+     * @returns {Element[]}
+     */
+    _siteCardsOf(site) {
+      const { address, scope } = this._sitePage;
+      const draw = names => names.map(name => this[name](site));
+      const permissions = this._siteCardPermissions(site);
+      const cards =
+        address && address !== scope
+          ? [
+              permissions,
+              this._siteWhole(scope ?? site, "choices"),
+              ...draw(CHOICE_CARDS),
+              scope ? this._siteWhole(site, "whole") : null,
+              ...draw(WHOLE_CARDS),
+            ]
+          : [
+              ...draw(CHOICE_CARDS),
+              permissions,
+              this._siteEls.scope.hidden
+                ? null
+                : this._siteWhole(site, "whole"),
+              ...draw(WHOLE_CARDS),
+            ];
+      return cards.filter(Boolean);
     },
 
     /**
@@ -978,6 +1086,7 @@
       this._sitePage = {
         ...this._sitePage,
         site: null,
+        address: null,
         scope: null,
         addingHost: null,
         removedStyle: null,
@@ -1087,7 +1196,7 @@
      * page when the card comes or goes.
      *
      * @param {string} name The card's `data-site-card`, after which its
-     *   method in `SITE_CARDS` is named.
+     *   method is named.
      */
     _redrawSiteCard(name) {
       const site = this._sitePage.site;
@@ -1123,10 +1232,7 @@
       const cards = this._siteEls.cards;
       ui._keepFocus(
         cards,
-        () =>
-          cards.replaceChildren(
-            ...SITE_CARDS.map(name => this[name](site)).filter(Boolean)
-          ),
+        () => cards.replaceChildren(...this._siteCardsOf(site)),
         next,
         take
       );
@@ -1140,7 +1246,7 @@
       const page = this._sitePage;
       const els = this._siteEls;
       ui._setText(els.title, page.site);
-      ui._setText(els.nothing, `Sval holds nothing for ${page.site}.`);
+      ui._setText(els.nothing, `Nothing is saved for ${page.site}.`);
       els.nothing.hidden = page.held !== false;
       els.note.hidden = !inPrivateWindow();
       els.alert.hidden = !page.failed;
@@ -1575,15 +1681,20 @@
     },
 
     /**
-     * Permissions, one row per permission on one origin, written to that
-     * origin alone through `SitePermissions`. Plain text in a private
-     * window.
+     * Permissions. At an address, a row for every permission the address
+     * can hold, written to that address alone through `SitePermissions`. At
+     * the whole site, only the permissions its addresses hold, under the
+     * address each is saved for, since no one address stands for the site.
+     * Plain text in a private window.
      *
      * @param {string} site
      * @returns {Element}
      */
     _siteCardPermissions(site) {
-      const [home] = lazy.siteOrigins(site, ["https"]);
+      const { address } = this._sitePage;
+      const parts = address
+        ? lazy.permissionsAt(address).map(row => this._sitePermissionRow(row))
+        : this._sitePermissionGroups(site);
       return ui._el(
         "section",
         {
@@ -1596,12 +1707,51 @@
           "Permissions",
           "These apply in every Workspace."
         ),
-        ...lazy
-          .permissionsFor(site)
-          .map(row =>
-            this._sitePermissionRow(row, row.origin !== home?.prePath)
-          )
+        ...parts
       );
+    },
+
+    /**
+     * @param {string} site
+     * @returns {Element[]} Each address holding a permission, as a heading
+     *   that shows the address and the rows of what it holds, or a line
+     *   saying no address holds any.
+     */
+    _sitePermissionGroups(site) {
+      const groups = lazy.savedPermissions(site);
+      const parts = groups.flatMap(({ address, rows }) => {
+        const link = ui._el(
+          "sval-link",
+          {
+            look: "plain",
+            href: `#${CATEGORY}-${subcategoryOf(site, { scope: address })}`,
+            dataset: { svalKey: `site-address:${address}` },
+          },
+          address
+        );
+        link.addEventListener("click", event => {
+          event.preventDefault();
+          this._setSiteScope(address);
+          this._focusScopeSelect();
+        });
+        return [
+          ui._el("h3", { className: "sval-site-address-head" }, link),
+          ...rows.map(row => this._sitePermissionRow(row, { named: true })),
+        ];
+      });
+      if (!groups.length) {
+        parts.push(
+          ui._el(
+            "p",
+            {
+              className: "sval-site-perm-none",
+              dataset: { svalKey: "site-perm-none" },
+            },
+            `No permissions are saved for ${site}.`
+          )
+        );
+      }
+      return parts;
     },
 
     /**
@@ -1630,33 +1780,30 @@
     },
 
     /**
-     * One permission on one origin. Default is the site holding no choice of
-     * the user's: the default for every site, or the defaults file's grant
-     * for this origin, which removing the user's choice restores
-     * (`PermissionManager::AddInternal`). A choice equal to the default is
-     * still kept, so it holds when the default changes
-     * (`SitePermissions.setForPrincipal`).
+     * One permission at one address. Default is the address holding no
+     * choice of the user's: the default for every site, or the defaults
+     * file's grant for the address, which removing the user's choice
+     * restores (`PermissionManager::AddInternal`). A choice equal to the
+     * default for every site is kept only for cookies
+     * (`SitePermissions.setForPrincipal`), so any other reads Default.
      *
-     * @param {object} row From `permissionsFor`.
-     * @param {boolean} elsewhere Whether the origin is other than the
-     *   site's https address, so the row names it.
+     * @param {object} row From `permissionsAt` or `savedPermissions`.
+     * @param {object} [options]
+     * @param {boolean} [options.named] Whether the row stands among other
+     *   addresses' rows, so its control's name says which address it is for.
      * @returns {Element}
      */
-    _sitePermissionRow(row, elsewhere) {
+    _sitePermissionRow(row, { named = false } = {}) {
       const SP = lazy.SitePermissions;
       const cookie = row.id === "cookie";
       const label = lazy.permissionLabel(row.id);
-      const stored = Services.perms.getPermissionObject(
-        row.principal,
-        row.id,
-        true
-      );
-      const held = !!stored && !stored.isDefault;
-      const host = row.origin.startsWith("https://")
-        ? row.origin.slice("https://".length)
-        : row.origin;
-      const name = elsewhere ? `${label} for ${host}` : label;
-      const key = `perm:${row.origin}:${row.id}`;
+      const key = ["perm", row.address, row.id, row.scheme]
+        .filter(Boolean)
+        .join(":");
+      let name = row.scheme ? `${label} on ${row.scheme} pages` : label;
+      if (named) {
+        name = `${name} for ${row.address}`;
+      }
 
       const words = cookie
         ? new Map([
@@ -1672,7 +1819,7 @@
           .filter(state => state !== SP.UNKNOWN && words.has(state))
           .map(state => [String(state), words.get(state)]),
       ];
-      let value = held ? String(row.state) : "";
+      let value = row.held ? String(row.state) : "";
       if (!choices.some(([choice]) => choice === value)) {
         value = "";
       }
@@ -1700,13 +1847,11 @@
         ),
         label
       );
-      if (elsewhere) {
+      // The address's http and https origins hold different answers, so
+      // each row says which of the two it is.
+      if (row.scheme) {
         shown.append(
-          ui._el(
-            "span",
-            { className: "sval-site-host", title: row.origin },
-            host
-          )
+          ui._el("span", { className: "sval-site-host" }, row.scheme)
         );
       }
       let sub = "";
@@ -1784,12 +1929,16 @@
      * Removed elements: every line of My filters saved for the site or the
      * host in view, newest first, as the Sites card lists them. At a host's
      * scope a line under it says how many of the site's own apply there too.
+     * A line names a host and has no way to name a port, so at a port the
+     * card lists its host's lines and says they cover every port.
      *
      * @param {string} site
      * @returns {Element}
      */
     _siteCardHidden(site) {
-      const scope = this._sitePage.scope;
+      const named = this._sitePage.scope;
+      const bare = named ? lazy.hostOfName(named) : site;
+      const scope = bare === site ? null : bare;
       const text = lazy.SvalBlocking.myFilters;
       const lines = lazy.linesForScope(text, scope ?? site);
       const inherited = scope ? lazy.linesForScope(text, site).length : 0;
@@ -1798,7 +1947,7 @@
             ui._el(
               "p",
               { className: "sval-site-hidden-foot" },
-              `${counted(inherited, "rule")} for all of ${site} also apply here.`
+              `${scope} also follows ${counted(inherited, "rule")} for the whole site.`
             ),
           ]
         : [];
@@ -1809,7 +1958,14 @@
           ariaLabelledby: "sval-site-hidden-label",
           dataset: { siteCard: "hidden" },
         },
-        this._siteCardHead("hidden", "Removed elements", "", "eraser")
+        this._siteCardHead(
+          "hidden",
+          "Removed elements",
+          named && named !== bare
+            ? `Removed elements stay removed on every port of ${bare}.`
+            : "",
+          "eraser"
+        )
       );
       if (!lines.length) {
         card.append(
@@ -2056,7 +2212,7 @@
           this._siteCardHead(
             "style",
             "Colorshift",
-            `${lazy.describeStyle(applied.values)}. This Colorshift is saved for ${applied.scope === site ? `all of ${site}` : applied.scope}.`,
+            `${lazy.describeStyle(applied.values)}. This Colorshift is saved for ${applied.scope === site ? "the whole site" : applied.scope}.`,
             "palette"
           )
         );

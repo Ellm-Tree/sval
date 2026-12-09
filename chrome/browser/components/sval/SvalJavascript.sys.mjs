@@ -14,18 +14,20 @@
  * a page with script off parses `<noscript>` as a browser with script off
  * does.
  *
- * A rule is for a site, as `siteOf` cuts one, or for a host under it,
- * and lives in the super lists, so it covers every name
- * under it. Gecko takes the entry of the most specific name in either
- * direction (Sval's `script-policy-most-specific` patch), so a host's rule
- * beats its site's whatever the default. A site that is itself a public
- * suffix, such as `github.io`, has each name under it as a site of its own,
- * so its rule lives in the exact lists and covers that host alone. The lists match a
- * scheme and host, whatever the port (Sval's `domain-policy-hostless-uris`
- * patch), so each site is entered for http and for https. A frame follows its
- * own site's rule, the frame's realm being made with the frame's principal.
+ * A rule is for a site, as `siteOf` cuts one, for a host under it, or for
+ * either on one port (`scopeOfName`), and lives in the super lists, so it
+ * covers every name under it. Gecko takes the entry of the most specific name
+ * in either direction (Sval's `script-policy-most-specific` patch), so a
+ * host's rule beats its site's whatever the default, and a port's beats its
+ * host's. A site that is itself a public suffix, such as `github.io`, has
+ * each name under it as a site of its own, so its rule lives in the exact
+ * lists and covers that host alone. The lists match a scheme, host and port,
+ * so each name is entered for http and for https, and a page on a port other
+ * than its scheme's own is asked for with the port and then without it. A
+ * frame follows its own site's rule, the frame's realm being made with the
+ * frame's principal.
  *
- * Each rule is a pref of its own, `SITE_BRANCH` and the site or host,
+ * Each rule is a pref of its own, `SITE_BRANCH` and the rule's name,
  * holding `"allow"` or `"block"`. Settings sync carries each as a setting of its own,
  * with `javascript.enabled` itself, so two devices that set rules for
  * different sites both keep them. Both lists hold their rules whatever the
@@ -35,8 +37,9 @@
 import { SvalLog } from "moz-src:///browser/components/sval/SvalLog.sys.mjs";
 import {
   SITE_SCHEMES,
+  hostOfName,
+  inheritedRule,
   mostSpecificRule,
-  scopeChain,
   siteOrigins,
 } from "moz-src:///browser/components/sval/SvalSite.sys.mjs";
 
@@ -63,12 +66,13 @@ function isRule(rule) {
 }
 
 /**
- * @param {string} site
- * @returns {boolean} Whether the site is itself a public suffix.
+ * @param {string} name A rule's name.
+ * @returns {boolean} Whether its host is itself a public suffix.
  */
-function isPublicSuffix(site) {
+function isPublicSuffix(name) {
+  const host = hostOfName(name);
   try {
-    return Services.eTLD.getPublicSuffixFromHost(site) === site;
+    return Services.eTLD.getPublicSuffixFromHost(host) === host;
   } catch {
     return false;
   }
@@ -153,7 +157,7 @@ export const SvalJavascript = {
   },
 
   /**
-   * @param {string} host A host or a site, as `scopeOfHost` names it.
+   * @param {string} host A host or a site, as `scopeOfName` names it.
    * @returns {boolean} Whether a page of `host` runs script, as the policy
    *   has it: the rule of the most specific name above it, or the default.
    */
@@ -170,8 +174,8 @@ export const SvalJavascript = {
    * @returns {boolean}
    */
   inheritedFor(name) {
-    const above = scopeChain(name)[1];
-    return above === undefined ? this.defaultEnabled() : this.enabledFor(above);
+    const found = inheritedRule(name, above => this.ruleFor(above));
+    return found ? found.rule === "allow" : this.defaultEnabled();
   },
 
   /**

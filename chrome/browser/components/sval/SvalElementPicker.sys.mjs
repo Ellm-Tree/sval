@@ -13,7 +13,7 @@
  */
 
 import {
-  scopeOf,
+  hostScopeForURI,
   siteOf,
 } from "moz-src:///browser/components/sval/SvalSite.sys.mjs";
 
@@ -202,7 +202,7 @@ export const SvalElementPicker = {
     const actor = browser.browsingContext.currentWindowGlobal.getActor(ACTOR);
     setMode(browser, mode, actor);
     try {
-      const scope = scopeOf(browser.browsingContext.currentURI.spec);
+      const scope = hostScopeForURI(browser.browsingContext.currentURI);
       await actor.sendQuery("SvalElementPicker:Start", {
         mode,
         site: scope.site,

@@ -9,7 +9,7 @@
  * A line belongs to a scope, a site or a host under it, when
  * the scope is one of its plain domains: the left of `##` or `#?#` in a
  * cosmetic rule, the `domain=` option of a network rule. A site's lines are
- * its own and its hosts', each host grouped under `scopeOfHost`'s site. A
+ * its own and its hosts', each host grouped under `scopeOfName`'s site. A
  * `~` entry, an exception (`#@#`, `@@`), a scriptlet (`+js(`), an HTML filter
  * (`^`) and any other cosmetic form (`#@?#`, `#$#`, `#%#`) never belong to
  * it: they are not hidden elements. A `#@#` line naming a scope is the
@@ -18,7 +18,7 @@
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
-  scopeOfHost: "moz-src:///browser/components/sval/SvalSite.sys.mjs",
+  scopeOfName: "moz-src:///browser/components/sval/SvalSite.sys.mjs",
 });
 
 const COSMETIC = /^([^#\s]*)(##|#\?#)(.+)$/;
@@ -88,10 +88,10 @@ function parse(line) {
 /**
  * @param {string} domain A plain domain of a line, lowercased.
  * @returns {?string} The site it is grouped under, or null for a name
- *   `scopeOfHost` cannot classify.
+ *   `scopeOfName` cannot classify.
  */
 function siteOfDomain(domain) {
-  return HOST.test(domain) ? (lazy.scopeOfHost(domain)?.site ?? null) : null;
+  return HOST.test(domain) ? (lazy.scopeOfName(domain)?.site ?? null) : null;
 }
 
 /**
@@ -261,7 +261,7 @@ export function linesForSite(text, site) {
  * @returns {Map<string, Array<{index: number, line: string, kind: string,
  *   shown: string, scope: string}>>} Each lowercased site, with its lines
  *   and its hosts' newest first. A site no line names is not in the map. A
- *   domain `scopeOfHost` cannot classify is a key of its own.
+ *   domain `scopeOfName` cannot classify is a key of its own.
  */
 export function linesBySite(text) {
   let bySite = new Map();
