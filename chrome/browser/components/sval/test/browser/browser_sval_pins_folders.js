@@ -565,3 +565,44 @@ add_task(async function a_pin_dragged_within_its_popover_moves_there() {
   );
   Assert.equal(panel.state, "open", "the popover stays open");
 });
+
+/**
+ * A pin dropped in the row shows its icon and name again even when its
+ * drag's `dragend` never reaches the row, as when Gecko ends the drag
+ * session without one (`nsBaseDragService::FireDragEventAtSource`).
+ */
+add_task(async function a_dropped_pin_shows_again_without_its_dragend() {
+  forgetFavorites();
+  await aTab();
+  const a = await pinFavorite(PAGE2, "A");
+  const b = await pinFavorite(LINKS_PAGE, "B");
+  const c = await pinFavorite(`${PAGE}?c=1`, "C");
+  await TestUtils.waitForCondition(
+    () => rowGuids().join() === [a, b, c].join(),
+    "three pins"
+  );
+  await clickTile(c, `${PAGE}?c=1`);
+  const dataTransfer = new DataTransfer();
+  const send = (type, element, at) => {
+    const rect = element.getBoundingClientRect();
+    element.dispatchEvent(
+      new DragEvent(type, {
+        bubbles: true,
+        cancelable: true,
+        clientX: rect.left + rect.width * at,
+        clientY: rect.top + rect.height / 2,
+        dataTransfer,
+      })
+    );
+  };
+  send("dragstart", tileOf(c), 0.5);
+  send("dragover", tileOf(a), 0.05);
+  send("drop", tileOf(a), 0.05);
+  await TestUtils.waitForCondition(
+    () => rowGuids().join() === [c, a, b].join(),
+    "C moves to the front"
+  );
+  const slot = tileOf(c).closest(".sval-pin-slot");
+  Assert.ok(!slot.hasAttribute("data-dragging"), "C is out of its drag look");
+  Assert.ok(slot.hasAttribute("data-wide"), "and still the selected pin");
+});

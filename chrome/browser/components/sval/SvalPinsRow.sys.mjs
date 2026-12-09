@@ -652,6 +652,12 @@ export class SvalPinsRow {
           selectedGuid,
           index: slot ? slots.indexOf(slot) : -1,
         });
+        // A drag can end without a `dragend` at its tile, so each draw
+        // takes the drag look from the drag the row holds.
+        el.toggleAttribute(
+          "data-dragging",
+          !!slot && this.#drag?.pin === slot.guid
+        );
         wanted.set(key, el);
         return el;
       });
