@@ -1,0 +1,2859 @@
+Sval: Strip telemetry recording from DevTools
+
+Sval sends no telemetry, so the toolbox, inspector, console, network
+monitor, accessibility panel and DevTools startup spent CPU and patch
+surface timing, counting and recording events nothing reads. The
+recording calls go, with the timers, counters and middleware hookups
+that only fed them.
+
+diff --git a/devtools/client/aboutdebugging/aboutdebugging.js b/devtools/client/aboutdebugging/aboutdebugging.js
+index f06bd2b605..41d1149e10 100644
+--- a/devtools/client/aboutdebugging/aboutdebugging.js
++++ b/devtools/client/aboutdebugging/aboutdebugging.js
+@@ -87,9 +87,6 @@ const AboutDebugging = {
+     this.store = configureStore();
+     this.actions = bindActionCreators(actions, this.store.dispatch);
+ 
+-    const width = this.getRoundedViewportWidth();
+-    this.actions.recordTelemetryEvent("open_adbg", { width });
+-
+     await l10n.init([
+       "branding/brand.ftl",
+       "devtools/client/aboutdebugging.ftl",
+@@ -152,9 +149,6 @@ const AboutDebugging = {
+   },
+ 
+   async destroy() {
+-    const width = this.getRoundedViewportWidth();
+-    this.actions.recordTelemetryEvent("close_adbg", { width });
+-
+     const state = this.store.getState();
+     const currentRuntimeId = state.runtimes.selectedRuntimeId;
+     if (currentRuntimeId) {
+@@ -178,13 +172,6 @@ const AboutDebugging = {
+   get mount() {
+     return document.getElementById("mount");
+   },
+-
+-  /**
+-   * Computed viewport width, rounded at 50px. Used for telemetry events.
+-   */
+-  getRoundedViewportWidth() {
+-    return Math.ceil(window.outerWidth / 50) * 50;
+-  },
+ };
+ 
+ window.addEventListener(
+diff --git a/devtools/client/aboutdebugging/src/actions/debug-targets.js b/devtools/client/aboutdebugging/src/actions/debug-targets.js
+index d16ef82a53..8632541cbf 100644
+--- a/devtools/client/aboutdebugging/src/actions/debug-targets.js
++++ b/devtools/client/aboutdebugging/src/actions/debug-targets.js
+@@ -61,8 +61,6 @@ const {
+   RUNTIMES,
+ } = require("resource://devtools/client/aboutdebugging/src/constants.js");
+ 
+-const Actions = require("resource://devtools/client/aboutdebugging/src/actions/index.js");
+-
+ function getTabForUrl(url) {
+   for (const navigator of Services.wm.getEnumerator("navigator:browser")) {
+     for (const browser of navigator.gBrowser.browsers) {
+@@ -79,7 +77,7 @@ function getTabForUrl(url) {
+ }
+ 
+ function inspectDebugTarget(type, id) {
+-  return async ({ dispatch, getState }) => {
++  return async ({ getState }) => {
+     const runtime = getCurrentRuntime(getState().runtimes);
+ 
+     if (
+@@ -119,13 +117,6 @@ function inspectDebugTarget(type, id) {
+         window.open(url);
+       }
+     }
+-
+-    dispatch(
+-      Actions.recordTelemetryEvent("inspect", {
+-        target_type: type.toUpperCase(),
+-        runtime_type: runtime.type,
+-      })
+-    );
+   };
+ }
+ 
+diff --git a/devtools/client/aboutdebugging/src/create-store.js b/devtools/client/aboutdebugging/src/create-store.js
+index 3e82f4abdf..e153dcc931 100644
+--- a/devtools/client/aboutdebugging/src/create-store.js
++++ b/devtools/client/aboutdebugging/src/create-store.js
+@@ -31,7 +31,6 @@ const {
+ } = require("resource://devtools/client/aboutdebugging/src/reducers/ui-state.js");
+ const debugTargetListenerMiddleware = require("resource://devtools/client/aboutdebugging/src/middleware/debug-target-listener.js");
+ const errorLoggingMiddleware = require("resource://devtools/client/aboutdebugging/src/middleware/error-logging.js");
+-const eventRecordingMiddleware = require("resource://devtools/client/aboutdebugging/src/middleware/event-recording.js");
+ const extensionComponentDataMiddleware = require("resource://devtools/client/aboutdebugging/src/middleware/extension-component-data.js");
+ const processComponentDataMiddleware = require("resource://devtools/client/aboutdebugging/src/middleware/process-component-data.js");
+ const tabComponentDataMiddleware = require("resource://devtools/client/aboutdebugging/src/middleware/tab-component-data.js");
+@@ -63,7 +62,6 @@ function configureStore() {
+     simpleConsoleLogger,
+     debugTargetListenerMiddleware,
+     errorLoggingMiddleware,
+-    eventRecordingMiddleware,
+     extensionComponentDataMiddleware,
+     processComponentDataMiddleware,
+     tabComponentDataMiddleware,
+diff --git a/devtools/client/accessibility/components/AccessibilityRow.js b/devtools/client/accessibility/components/AccessibilityRow.js
+index d5314b63c3..554c08029f 100644
+--- a/devtools/client/accessibility/components/AccessibilityRow.js
++++ b/devtools/client/accessibility/components/AccessibilityRow.js
+@@ -257,10 +257,6 @@ class AccessibilityRow extends Component {
+   }
+ 
+   async printToJSON() {
+-    Glean.devtoolsAccessibility.accessibleContextMenuItemActivated[
+-      "print-to-json"
+-    ].add(1);
+-
+     const snapshot = await this.props.member.object.snapshot();
+     openDocLink(
+       `${JSON_URL_PREFIX}${encodeURIComponent(JSON.stringify(snapshot))}`
+@@ -285,8 +281,6 @@ class AccessibilityRow extends Component {
+     );
+ 
+     menu.popup(e.screenX, e.screenY, this.props.toolboxDoc);
+-
+-    Glean.devtoolsAccessibility.accessibleContextMenuOpened.add(1);
+   }
+ 
+   /**
+diff --git a/devtools/client/accessibility/components/AccessibilityTreeFilter.js b/devtools/client/accessibility/components/AccessibilityTreeFilter.js
+index 540bcb5eb9..d4dcbef70d 100644
+--- a/devtools/client/accessibility/components/AccessibilityTreeFilter.js
++++ b/devtools/client/accessibility/components/AccessibilityTreeFilter.js
+@@ -67,8 +67,6 @@ class AccessibilityTreeFilter extends Component {
+     const { audit: auditFunc, dispatch, filters } = this.props;
+ 
+     if (filterKey !== FILTERS.NONE && !filters[filterKey]) {
+-      Glean.devtoolsAccessibility.auditActivated[filterKey].add(1);
+-
+       dispatch(actions.auditing(filterKey));
+       await dispatch(actions.audit(auditFunc, filterKey));
+     }
+diff --git a/devtools/client/accessibility/components/Accessible.js b/devtools/client/accessibility/components/Accessible.js
+index 03920bf24c..cde658a56a 100644
+--- a/devtools/client/accessibility/components/Accessible.js
++++ b/devtools/client/accessibility/components/Accessible.js
+@@ -250,8 +250,6 @@ class Accessible extends Component {
+   }
+ 
+   async selectNode(nodeFront, reason = "accessibility") {
+-    Glean.devtoolsAccessibility.nodeInspectedCount.add(1);
+-
+     if (!this.props.toolbox) {
+       return;
+     }
+diff --git a/devtools/client/accessibility/components/SimulationMenuButton.js b/devtools/client/accessibility/components/SimulationMenuButton.js
+index af2d90534f..ff9c7e23c6 100644
+--- a/devtools/client/accessibility/components/SimulationMenuButton.js
++++ b/devtools/client/accessibility/components/SimulationMenuButton.js
+@@ -79,8 +79,6 @@ class SimulationMenuButton extends Component {
+     const { dispatch, simulation, simulate: simulateFunc } = this.props;
+ 
+     if (!simulation[simKey]) {
+-      Glean.devtoolsAccessibility.simulationActivated[simKey].add(1);
+-
+       dispatch(actions.simulate(simulateFunc, [simKey]));
+       return;
+     }
+diff --git a/devtools/client/accessibility/panel.js b/devtools/client/accessibility/panel.js
+index 5c1fa8301b..091c835c00 100644
+--- a/devtools/client/accessibility/panel.js
++++ b/devtools/client/accessibility/panel.js
+@@ -46,8 +46,6 @@ class AccessibilityPanel extends EventEmitter {
+   #toolbox;
+   #commands;
+   #opening;
+-  #telemetry;
+-  #timerID;
+   #destroyed;
+ 
+   constructor(iframeWindow, toolbox, commands) {
+@@ -62,8 +60,6 @@ class AccessibilityPanel extends EventEmitter {
+       this.onNewAccessibleFrontSelected.bind(this);
+     this.onAccessibilityInspectorUpdated =
+       this.onAccessibilityInspectorUpdated.bind(this);
+-    this.updateA11YServiceDurationTimer =
+-      this.updateA11YServiceDurationTimer.bind(this);
+     this.forceUpdatePickerButton = this.forceUpdatePickerButton.bind(this);
+     this.onLifecycleEvent = this.onLifecycleEvent.bind(this);
+   }
+@@ -87,9 +83,6 @@ class AccessibilityPanel extends EventEmitter {
+     const { promise, resolve } = Promise.withResolvers();
+     this.initializedPromise = promise;
+ 
+-    this.#telemetry = this.#toolbox.telemetry;
+-    this.panelWin.gTelemetry = this.#telemetry;
+-
+     this.#toolbox.on("select", this.onPanelVisibilityChange);
+ 
+     this.panelWin.EVENTS = EVENTS;
+@@ -115,9 +108,6 @@ class AccessibilityPanel extends EventEmitter {
+       shutdown: this.onLifecycleEvent,
+     });
+ 
+-    // Start recording the duration where a11y service is enabled via the proxy.
+-    this.updateA11YServiceDurationTimer();
+-
+     // Resolve the `this.initializedPromise`
+     resolve();
+ 
+@@ -149,7 +139,6 @@ class AccessibilityPanel extends EventEmitter {
+   }
+ 
+   onLifecycleEvent() {
+-    this.updateA11YServiceDurationTimer();
+     this.forceUpdatePickerButton();
+   }
+ 
+@@ -237,26 +226,11 @@ class AccessibilityPanel extends EventEmitter {
+     });
+   }
+ 
+-  updateA11YServiceDurationTimer() {
+-    if (this.accessibilityProxy.enabled) {
+-      this.#timerID = Glean.devtools.accessibilityServiceTimeActive.start();
+-    } else if (this.#timerID) {
+-      Glean.devtools.accessibilityServiceTimeActive.stopAndAccumulate(
+-        this.#timerID
+-      );
+-      this.#timerID = null;
+-    }
+-  }
+-
+   selectAccessible(accessibleFront) {
+     this.postContentMessage("selectAccessible", accessibleFront);
+   }
+ 
+-  selectAccessibleForNode(nodeFront, reason) {
+-    if (reason) {
+-      Glean.devtoolsAccessibility.selectAccessibleForNode[reason].add(1);
+-    }
+-
++  selectAccessibleForNode(nodeFront) {
+     this.postContentMessage("selectNodeAccessible", nodeFront);
+   }
+ 
+@@ -347,9 +321,6 @@ class AccessibilityPanel extends EventEmitter {
+       this.picker = null;
+     }
+ 
+-    this.#telemetry = null;
+-    this.panelWin.gTelemetry = null;
+-
+     this.emit("destroyed");
+   }
+ }
+diff --git a/devtools/client/accessibility/picker.js b/devtools/client/accessibility/picker.js
+index 19d6b6cf5c..02e9121c79 100644
+--- a/devtools/client/accessibility/picker.js
++++ b/devtools/client/accessibility/picker.js
+@@ -34,10 +34,6 @@ class Picker {
+     return this.toolbox.pickerButton;
+   }
+ 
+-  get _telemetry() {
+-    return this._panel._telemetry;
+-  }
+-
+   release() {
+     this._panel = null;
+   }
+@@ -148,7 +144,6 @@ class Picker {
+     this.pickerButton.isChecked = false;
+ 
+     await this.accessibilityProxy.cancelPick();
+-    this._telemetry.toolClosed("accessibility_picker", this);
+     this.emit("picker-stopped");
+   }
+ 
+@@ -174,7 +169,6 @@ class Picker {
+       this.onPickerAccessibleCanceled
+     );
+ 
+-    this._telemetry.toolOpened("accessibility_picker", this);
+     this.emit("picker-started");
+   }
+ 
+diff --git a/devtools/client/application/initializer.js b/devtools/client/application/initializer.js
+index 953ce2ee46..e7467b73d2 100644
+--- a/devtools/client/application/initializer.js
++++ b/devtools/client/application/initializer.js
+@@ -72,7 +72,7 @@ window.Application = {
+     this._commands = commands;
+     this.client = commands.client;
+ 
+-    this.store = configureStore(toolbox.telemetry);
++    this.store = configureStore();
+     this.actions = bindActionCreators(actions, this.store.dispatch);
+ 
+     services.init(this.toolbox);
+diff --git a/devtools/client/application/src/create-store.js b/devtools/client/application/src/create-store.js
+index 2ff3032dd5..2dd8e15fea 100644
+--- a/devtools/client/application/src/create-store.js
++++ b/devtools/client/application/src/create-store.js
+@@ -10,7 +10,6 @@ const {
+ const {
+   thunk,
+ } = require("resource://devtools/client/shared/redux/middleware/thunk.js");
+-const eventTelemetryMiddleware = require("resource://devtools/client/application/src/middleware/event-telemetry.js");
+ 
+ const {
+   applyMiddleware,
+@@ -33,7 +32,7 @@ const {
+   UiState,
+ } = require("resource://devtools/client/application/src/reducers/ui-state.js");
+ 
+-function configureStore(telemetry) {
++function configureStore() {
+   // Prepare initial state.
+   const initialState = {
+     manifest: new ManifestState(),
+@@ -42,11 +41,7 @@ function configureStore(telemetry) {
+     workers: new WorkersState(),
+   };
+ 
+-  const middleware = applyMiddleware(
+-    ignore,
+-    thunk(),
+-    eventTelemetryMiddleware(telemetry)
+-  );
++  const middleware = applyMiddleware(ignore, thunk());
+ 
+   return createStore(rootReducer, initialState, middleware);
+ }
+diff --git a/devtools/client/debugger/src/main.js b/devtools/client/debugger/src/main.js
+index 080a42df26..afce449f3e 100644
+--- a/devtools/client/debugger/src/main.js
++++ b/devtools/client/debugger/src/main.js
+@@ -6,7 +6,6 @@ import * as firefox from "./client/firefox";
+ 
+ import { asyncStore, verifyPrefSchema, prefs } from "./utils/prefs";
+ import { setupHelper } from "./utils/dbg";
+-import { setToolboxTelemetry } from "./utils/telemetry";
+ 
+ import {
+   bootstrapApp,
+@@ -120,10 +119,6 @@ export async function bootstrap({
+ }) {
+   verifyPrefSchema();
+ 
+-  // Set telemetry at the very beginning as some actions fired from this function might
+-  // record events.
+-  setToolboxTelemetry(panel.toolbox.telemetry);
+-
+   const initialState = await loadInitialState(commands);
+   const workers = bootstrapWorkers(panelWorkers);
+ 
+diff --git a/devtools/client/debugger/src/utils/telemetry.js b/devtools/client/debugger/src/utils/telemetry.js
+index 0e0c8766bb..5ff5353cd4 100644
+--- a/devtools/client/debugger/src/utils/telemetry.js
++++ b/devtools/client/debugger/src/utils/telemetry.js
+@@ -3,65 +3,17 @@
+  * file, You can obtain one at <http://mozilla.org/MPL/2.0/>. */
+ 
+ /**
+- * Usage:
+- *
+- * import { recordEvent } from "src/utils/telemetry";
+- *
+- * // Event without extra properties
+- * recordEvent("add_breakpoint");
+- *
+- * // Event with extra properties
+- * recordEvent("pause", {
+- *   "reason": "debugger-statement",
+- *   "collapsed_callstacks": 1
+- * });
+- *
+- * // If the properties are in multiple code paths and you can't send them all
+- * // in one go you will need to use the full telemetry API.
+- *
+- * const Telemetry = require("devtools/client/shared/telemetry");
+- *
+- * const telemetry = new Telemetry();
+- *
+- * // Prepare the event and define which properties to expect.
+- * //
+- * // NOTE: You CAN send properties before preparing the event.
+- * //
+- *  telemetry.preparePendingEvent(this, "pause", "debugger", null, [
+- *   "reason", "collapsed_callstacks"
+- * ]);
+- *
+- * // Elsewhere in another codepath send the reason property
+- * telemetry.addEventProperty(
+- *   this, "pause", "debugger", null, "reason", "debugger-statement"
+- * );
+- *
+- * // Elsewhere in another codepath send the collapsed_callstacks property
+- * telemetry.addEventProperty(
+- *   this, "pause", "debugger", null, "collapsed_callstacks", 1
+- * );
++ * Collects the debugger's events for its node tests, which read them from
++ * window.dbg._telemetry.
+  */
+ 
+ import { isNode } from "./environment";
+ 
+-let telemetry;
+-
+-if (isNode()) {
+-  const Telemetry = require("resource://devtools/client/shared/telemetry.js");
+-  telemetry = new Telemetry();
+-}
+-
+-export function setToolboxTelemetry(toolboxTelemetry) {
+-  telemetry = toolboxTelemetry;
+-}
+-
+ /**
+  * @memberof utils/telemetry
+  * @static
+  */
+ export function recordEvent(eventName, fields = {}) {
+-  telemetry.recordEvent(eventName, "debugger", null, fields);
+-
+   if (isNode()) {
+     const { events } = window.dbg._telemetry;
+     if (!events[eventName]) {
+diff --git a/devtools/client/framework/browser-menus.js b/devtools/client/framework/browser-menus.js
+index 77748f1caf..dfd71d3238 100644
+--- a/devtools/client/framework/browser-menus.js
++++ b/devtools/client/framework/browser-menus.js
+@@ -29,14 +29,6 @@ loader.lazyRequireGetter(
+   "resource://devtools/client/framework/devtools-browser.js",
+   true
+ );
+-loader.lazyRequireGetter(
+-  this,
+-  "Telemetry",
+-  "resource://devtools/client/shared/telemetry.js"
+-);
+-
+-let telemetry = null;
+-
+ // Keep list of inserted DOM Elements in order to remove them on unload
+ // Maps browser xul document => list of DOM Elements
+ const FragmentsCache = new Map();
+@@ -110,8 +102,7 @@ function createToolMenuElements(toolDefinition, doc) {
+   const oncommand = async function (id, event) {
+     try {
+       const window = event.target.ownerDocument.defaultView;
+-      await gDevToolsBrowser.selectToolCommand(window, id, ChromeUtils.now());
+-      sendEntryPointTelemetry(window);
++      await gDevToolsBrowser.selectToolCommand(window, id);
+     } catch (e) {
+       console.error(`Exception while opening ${id}: ${e}\n${e.stack}`);
+     }
+@@ -132,29 +123,6 @@ function createToolMenuElements(toolDefinition, doc) {
+   return menuitem;
+ }
+ 
+-/**
+- * Send entry point telemetry explaining how the devtools were launched when
+- * launched from the System Menu.. This functionality also lives inside
+- * `devtools/startup/devtools-startup.js` but that codepath is only used the
+- * first time a toolbox is opened for a tab.
+- */
+-function sendEntryPointTelemetry(window) {
+-  if (!telemetry) {
+-    telemetry = new Telemetry();
+-  }
+-
+-  telemetry.addEventProperty(window, "open", "tools", null, "shortcut", "");
+-
+-  telemetry.addEventProperty(
+-    window,
+-    "open",
+-    "tools",
+-    null,
+-    "entrypoint",
+-    "SystemMenu"
+-  );
+-}
+-
+ /**
+  * Create xul menuitem, key elements for a given tool.
+  * And then insert them into browser DOM.
+diff --git a/devtools/client/framework/browser-toolbox/Launcher.sys.mjs b/devtools/client/framework/browser-toolbox/Launcher.sys.mjs
+index 1168772a41..5f80070aa7 100644
+--- a/devtools/client/framework/browser-toolbox/Launcher.sys.mjs
++++ b/devtools/client/framework/browser-toolbox/Launcher.sys.mjs
+@@ -34,7 +34,6 @@ XPCOMUtils.defineLazyServiceGetters(lazy, {
+   ],
+ });
+ 
+-const Telemetry = require("resource://devtools/client/shared/telemetry.js");
+ const EventEmitter = require("resource://devtools/shared/event-emitter.js");
+ 
+ const processes = new Set();
+@@ -83,7 +82,6 @@ export class BrowserToolboxLauncher extends EventEmitter {
+   #listener;
+   #loader;
+   #port;
+-  #telemetry = new Telemetry();
+ 
+   /**
+    * Constructor for creating a process that will hold a chrome toolbox.
+@@ -358,8 +356,6 @@ export class BrowserToolboxLauncher extends EventEmitter {
+       .then(proc => {
+         this.#dbgProcess = proc;
+ 
+-        this.#telemetry.toolOpened("jsbrowserdebugger", this);
+-
+         dumpn("Chrome toolbox is now running...");
+         this.emit("run", this, proc, this.#dbgProfilePath);
+ 
+@@ -424,8 +420,6 @@ export class BrowserToolboxLauncher extends EventEmitter {
+     this.#dbgProcess.stdout.close();
+     await this.#dbgProcess.kill();
+ 
+-    this.#telemetry.toolClosed("jsbrowserdebugger", this);
+-
+     dumpn("Chrome toolbox is now closed...");
+     processes.delete(this);
+ 
+@@ -434,7 +428,6 @@ export class BrowserToolboxLauncher extends EventEmitter {
+       releaseDistinctSystemPrincipalLoader(this);
+     }
+     this.#loader = null;
+-    this.#telemetry = null;
+   }
+ }
+ 
+diff --git a/devtools/client/framework/devtools-browser.js b/devtools/client/framework/devtools-browser.js
+index 811a619ba8..52ff6bbbef 100644
+--- a/devtools/client/framework/devtools-browser.js
++++ b/devtools/client/framework/devtools-browser.js
+@@ -84,7 +84,7 @@ var gDevToolsBrowser = (exports.gDevToolsBrowser = {
+    * of there
+    */
+   // used by browser-sets.inc.xhtml, command
+-  toggleToolboxCommand(gBrowser, startTime) {
++  toggleToolboxCommand(gBrowser) {
+     const toolbox = gDevTools.getToolboxForTab(gBrowser.selectedTab);
+ 
+     // If a toolbox exists, using toggle from the Main window :
+@@ -94,7 +94,7 @@ var gDevToolsBrowser = (exports.gDevToolsBrowser = {
+     if (isDocked) {
+       gDevTools.closeToolboxForTab(gBrowser.selectedTab);
+     } else {
+-      gDevTools.showToolboxForTab(gBrowser.selectedTab, { startTime });
++      gDevTools.showToolboxForTab(gBrowser.selectedTab);
+     }
+   },
+ 
+@@ -196,7 +196,7 @@ var gDevToolsBrowser = (exports.gDevToolsBrowser = {
+    * Used when: - registering a new tool
+    *            - new xul window, to add menu items
+    */
+-  async selectToolCommand(win, toolId, startTime) {
++  async selectToolCommand(win, toolId) {
+     if (gDevToolsBrowser._isAboutDevtoolsToolbox(win)) {
+       const toolbox = gDevToolsBrowser._getAboutDevtoolsToolbox(win);
+       await toolbox.selectTool(toolId, "key_shortcut");
+@@ -229,7 +229,6 @@ var gDevToolsBrowser = (exports.gDevToolsBrowser = {
+       await gDevTools
+         .showToolboxForTab(tab, {
+           raise: !toolDefinition.preventRaisingOnKey,
+-          startTime,
+           toolId,
+         })
+         .then(newToolbox => {
+@@ -254,11 +253,8 @@ var gDevToolsBrowser = (exports.gDevToolsBrowser = {
+    *         are:
+    *         - `toolId` used to identify a toolbox's panel like inspector or webconsole,
+    *         - `id` used to identify any other key shortcuts like about:debugging
+-   * @param {number} startTime
+-   *        Optional, indicates the time at which the key event fired. This is a
+-   *        `ChromeUtils.now()` timing.
+    */
+-  async onKeyShortcut(window, key, startTime) {
++  async onKeyShortcut(window, key) {
+     // Avoid to open devtools when the about:devtools-toolbox page is showing
+     // on the window now.
+     if (
+@@ -270,17 +266,17 @@ var gDevToolsBrowser = (exports.gDevToolsBrowser = {
+ 
+     // If this is a toolbox's panel key shortcut, delegate to selectToolCommand
+     if (key.toolId) {
+-      await gDevToolsBrowser.selectToolCommand(window, key.toolId, startTime);
++      await gDevToolsBrowser.selectToolCommand(window, key.toolId);
+       return;
+     }
+     // Otherwise implement all other key shortcuts individually here
+     switch (key.id) {
+       case "toggleToolbox":
+-        gDevToolsBrowser.toggleToolboxCommand(window.gBrowser, startTime);
++        gDevToolsBrowser.toggleToolboxCommand(window.gBrowser);
+         break;
+       case "toggleToolboxF12":
+         if (Services.prefs.getBoolPref(DEVTOOLS_F12_ENABLED_PREF, true)) {
+-          gDevToolsBrowser.toggleToolboxCommand(window.gBrowser, startTime);
++          gDevToolsBrowser.toggleToolboxCommand(window.gBrowser);
+         }
+         break;
+       case "browserToolbox":
+diff --git a/devtools/client/framework/devtools.js b/devtools/client/framework/devtools.js
+index 2a1fb03da0..11e0950cd8 100644
+--- a/devtools/client/framework/devtools.js
++++ b/devtools/client/framework/devtools.js
+@@ -49,12 +49,6 @@ loader.lazyRequireGetter(
+   true
+ );
+ 
+-loader.lazyRequireGetter(
+-  this,
+-  "Telemetry",
+-  "resource://devtools/client/shared/telemetry.js"
+-);
+-
+ const {
+   defaultTools: DefaultTools,
+   defaultThemes: DefaultThemes,
+@@ -80,7 +74,6 @@ const DEVTOOLS_ALWAYS_ON_TOP = "devtools.toolbox.alwaysOnTop";
+ class DevTools extends EventEmitter {
+   #commandsPromiseByWebExtId;
+   #creatingToolboxes;
+-  #telemetry;
+   #themes;
+   #toolboxesPerCommands;
+   #tools;
+@@ -111,8 +104,6 @@ class DevTools extends EventEmitter {
+     // List of toolboxes that are still in process of creation
+     this.#creatingToolboxes = new Map(); // Map<commands, toolbox Promise>
+ 
+-    this.#telemetry = new Telemetry();
+-
+     // List of all commands of debugged local Web Extension.
+     this.#commandsPromiseByWebExtId = new Map(); // Map<extensionId, commands>
+ 
+@@ -493,12 +484,6 @@ class DevTools extends EventEmitter {
+     }
+   }
+ 
+-  /**
+-   * Boolean, true, if we never opened a toolbox.
+-   * Used to implement the telemetry tracking toolbox opening.
+-   */
+-  #firstShowToolbox = true;
+-
+   /**
+    * Show a Toolbox for a given "commands" (either by creating a new one, or if a
+    * toolbox already exists for the commands, by bringing to the front the
+@@ -522,9 +507,6 @@ class DevTools extends EventEmitter {
+    *        The type of host (bottom, window, left, right)
+    * @param {object} options.hostOptions
+    *        Options for host specifically
+-   * @param {number} options.startTime
+-   *        Indicates the time at which the user event related to
+-   *        this toolbox opening started. This is a `ChromeUtils.now()` timing.
+    * @param {string} options.reason
+    *        Reason the tool was opened
+    * @param {boolean} options.raise
+@@ -539,7 +521,6 @@ class DevTools extends EventEmitter {
+       toolId,
+       toolOptions,
+       hostType,
+-      startTime,
+       raise = true,
+       reason = "toolbox_show",
+       hostOptions,
+@@ -578,28 +559,8 @@ class DevTools extends EventEmitter {
+       this.#creatingToolboxes.set(commands, toolboxPromise);
+       toolbox = await toolboxPromise;
+       this.#creatingToolboxes.delete(commands);
+-
+-      if (startTime) {
+-        this.logToolboxOpenTime(toolbox, startTime);
+-      }
+-      this.#firstShowToolbox = false;
+     }
+ 
+-    // We send the "enter" width here to ensure it is always sent *after*
+-    // the "open" event.
+-    const width = Math.ceil(toolbox.win.outerWidth / 50) * 50;
+-    const panelName = this.makeToolIdHumanReadable(
+-      toolId || toolbox.defaultToolId
+-    );
+-    this.#telemetry.addEventProperty(
+-      toolbox,
+-      "enter",
+-      panelName,
+-      null,
+-      "width",
+-      width
+-    );
+-
+     return toolbox;
+   }
+ 
+@@ -625,15 +586,7 @@ class DevTools extends EventEmitter {
+    */
+   async showToolboxForTab(
+     tab,
+-    {
+-      toolId,
+-      toolOptions,
+-      hostType,
+-      startTime,
+-      raise,
+-      reason,
+-      hostOptions,
+-    } = {}
++    { toolId, toolOptions, hostType, raise, reason, hostOptions } = {}
+   ) {
+     // Popups are debugged via the toolbox of their opener document/tab.
+     // So avoid opening dedicated toolbox for them.
+@@ -666,7 +619,6 @@ class DevTools extends EventEmitter {
+       toolId,
+       toolOptions,
+       hostType,
+-      startTime,
+       raise,
+       reason,
+       hostOptions,
+@@ -710,60 +662,6 @@ class DevTools extends EventEmitter {
+     });
+   }
+ 
+-  /**
+-   * Log telemetry related to toolbox opening.
+-   * Two distinct probes are logged. One for cold startup, when we open the very first
+-   * toolbox. This one includes devtools framework loading. And a second one for all
+-   * subsequent toolbox opening, which should all be faster.
+-   * These two probes are indexed by Tool ID.
+-   *
+-   * @param {string} toolbox
+-   *        Toolbox instance.
+-   * @param {number} startTime
+-   *        Indicates the time at which the user event related to the toolbox
+-   *        opening started. This is a `ChromeUtils.now()` timing.
+-   */
+-  logToolboxOpenTime(toolbox, startTime) {
+-    const toolId = toolbox.currentToolId || toolbox.defaultToolId;
+-    const delay = ChromeUtils.now() - startTime;
+-    const panelName = this.makeToolIdHumanReadable(toolId);
+-
+-    if (this.#firstShowToolbox) {
+-      Glean.devtools.coldToolboxOpenDelay[toolId].accumulateSingleSample(delay);
+-    } else {
+-      Glean.devtools.warmToolboxOpenDelay[toolId].accumulateSingleSample(delay);
+-    }
+-    const browserWin = toolbox.topWindow;
+-    this.#telemetry.addEventProperty(
+-      browserWin,
+-      "open",
+-      "tools",
+-      null,
+-      "first_panel",
+-      panelName
+-    );
+-  }
+-
+-  makeToolIdHumanReadable(toolId) {
+-    if (/^[0-9a-fA-F]{40}_temporary-addon/.test(toolId)) {
+-      return "temporary-addon";
+-    }
+-
+-    let matches = toolId.match(
+-      /^_([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})_/
+-    );
+-    if (matches && matches.length === 2) {
+-      return matches[1];
+-    }
+-
+-    matches = toolId.match(/^_?(.*)-\d+-\d+-devtools-panel$/);
+-    if (matches && matches.length === 2) {
+-      return matches[1];
+-    }
+-
+-    return toolId;
+-  }
+-
+   /**
+    * Unconditionally create a new Toolbox instance for the provided commands.
+    * See `showToolbox` for the arguments' jsdoc.
+@@ -886,13 +784,10 @@ class DevTools extends EventEmitter {
+    * @param {ElementIdentifier} domReference
+    *        Identifier generated by ContentDOMReference. It is a unique pair of
+    *        BrowsingContext ID and a numeric ID.
+-   * @param {number} startTime
+-   *        Optional, indicates the time at which the user event related to this node
+-   *        inspection started. This is a `ChromeUtils.now()` timing.
+    * @return {Promise} a promise that resolves when the node is selected in the inspector
+    *         markup view.
+    */
+-  async inspectNode(tab, domReference, startTime) {
++  async inspectNode(tab, domReference) {
+     const toolboxWasOpened = !!gDevTools.getToolboxForTab(tab);
+     const toolbox = await gDevTools.showToolboxForTab(tab, {
+       toolId: "inspector",
+@@ -900,7 +795,6 @@ class DevTools extends EventEmitter {
+         defaultStartupNodeDomReference: domReference,
+         defaultStartupNodeSelectionReason: "browser-context-menu",
+       },
+-      startTime,
+       reason: "inspect_dom",
+     });
+     // See showToolboxForTab for when the tab can't be debugged.
+@@ -947,16 +841,12 @@ class DevTools extends EventEmitter {
+    * @param {ElementIdentifier} domReference
+    *        Identifier generated by ContentDOMReference. It is a unique pair of
+    *        BrowsingContext ID and a numeric ID.
+-   * @param {number} startTime
+-   *        Optional, indicates the time at which the user event related to this
+-   *        node inspection started. This is a `ChromeUtils.now()` timing.
+    * @return {Promise} a promise that resolves when the accessible object is
+    *         selected in the accessibility inspector.
+    */
+-  async inspectA11Y(tab, domReference, startTime) {
++  async inspectA11Y(tab, domReference) {
+     const toolbox = await gDevTools.showToolboxForTab(tab, {
+       toolId: "accessibility",
+-      startTime,
+     });
+     // See showToolboxForTab for when the tab can't be debugged.
+     if (!toolbox) {
+@@ -973,7 +863,7 @@ class DevTools extends EventEmitter {
+     // tells us it has been done.
+     const a11yPanel = toolbox.getCurrentPanel();
+     const onSelected = a11yPanel.once("new-accessible-front-selected");
+-    a11yPanel.selectAccessibleForNode(nodeFront, "browser-context-menu");
++    a11yPanel.selectAccessibleForNode(nodeFront);
+     await onSelected;
+   }
+ 
+diff --git a/devtools/client/framework/toolbox-options.js b/devtools/client/framework/toolbox-options.js
+index 831fbe0db8..9e798e3bec 100644
+--- a/devtools/client/framework/toolbox-options.js
++++ b/devtools/client/framework/toolbox-options.js
+@@ -84,7 +84,6 @@ class OptionsPanel extends EventEmitter {
+ 
+     this.toolbox = toolbox;
+     this.commands = commands;
+-    this.telemetry = toolbox.telemetry;
+ 
+     this.setupToolsList = this.setupToolsList.bind(this);
+ 
+@@ -254,7 +253,7 @@ class OptionsPanel extends EventEmitter {
+     // Signal tool registering/unregistering globally (for the tools registered
+     // globally) and per toolbox (for the tools registered to a single toolbox).
+     // This event handler expect this to be binded to the related checkbox element.
+-    const onCheckboxClick = function (telemetry, tool) {
++    const onCheckboxClick = function (tool) {
+       // Set the kill switch pref boolean to true
+       Services.prefs.setBoolPref(tool.visibilityswitch, this.checked);
+ 
+@@ -263,8 +262,6 @@ class OptionsPanel extends EventEmitter {
+           this.checked ? "tool-registered" : "tool-unregistered",
+           tool.id
+         );
+-        // Record which tools were registered and unregistered.
+-        Glean.devtoolsTool.registered[tool.id].set(this.checked);
+       }
+     };
+ 
+@@ -294,7 +291,7 @@ class OptionsPanel extends EventEmitter {
+ 
+       checkboxInput.addEventListener(
+         "change",
+-        onCheckboxClick.bind(checkboxInput, this.telemetry, tool)
++        onCheckboxClick.bind(checkboxInput, tool)
+       );
+ 
+       checkboxLabel.appendChild(checkboxInput);
+diff --git a/devtools/client/framework/toolbox-tabs-order-manager.js b/devtools/client/framework/toolbox-tabs-order-manager.js
+index 63d9893d95..55509e97dc 100644
+--- a/devtools/client/framework/toolbox-tabs-order-manager.js
++++ b/devtools/client/framework/toolbox-tabs-order-manager.js
+@@ -187,12 +187,6 @@ class ToolboxTabsOrderManager {
+ 
+     if (this.isOrderUpdated) {
+       await this.saveOrderPreference();
+-
+-      // Log which tabs reordered. The question we want to answer is:
+-      // "How frequently are the tabs re-ordered, also which tabs get re-ordered?"
+-      const toolId =
+-        this.dragTarget.dataset.extensionId || this.dragTarget.dataset.id;
+-      Glean.devtoolsToolbox.tabsReordered[toolId].add(1);
+     }
+ 
+     this.eventTarget.removeEventListener("mousemove", this.onMouseMove);
+diff --git a/devtools/client/framework/toolbox.js b/devtools/client/framework/toolbox.js
+index 7170c6c9b3..c3e59e2cb2 100644
+--- a/devtools/client/framework/toolbox.js
++++ b/devtools/client/framework/toolbox.js
+@@ -364,7 +364,6 @@ class Toolbox extends EventEmitter {
+       this.updateToolboxButtonsVisibility.bind(this);
+     this.selectTool = this.selectTool.bind(this);
+     this._renderToolboxButtons = this._renderToolboxButtons.bind(this);
+-    this._pingTelemetrySelectTool = this._pingTelemetrySelectTool.bind(this);
+     this.toggleSplitConsole = this.toggleSplitConsole.bind(this);
+     this.toggleOptions = this.toggleOptions.bind(this);
+     this._onTargetAvailable = this._onTargetAvailable.bind(this);
+@@ -1066,7 +1065,7 @@ class Toolbox extends EventEmitter {
+ 
+       this._buildButtons();
+ 
+-      this._pingTelemetry();
++      this._markEverOpened();
+ 
+       // The isToolSupported check needs to happen after the target is
+       // remoted, otherwise we could have done it in the toolbox constructor
+@@ -1106,23 +1105,6 @@ class Toolbox extends EventEmitter {
+       let splitConsolePromise = Promise.resolve();
+       if (Services.prefs.getBoolPref(SPLITCONSOLE_OPEN_PREF)) {
+         splitConsolePromise = this.openSplitConsole();
+-        this.telemetry.addEventProperty(
+-          this.topWindow,
+-          "open",
+-          "tools",
+-          null,
+-          "splitconsole",
+-          true
+-        );
+-      } else {
+-        this.telemetry.addEventProperty(
+-          this.topWindow,
+-          "open",
+-          "tools",
+-          null,
+-          "splitconsole",
+-          false
+-        );
+       }
+ 
+       await Promise.all([
+@@ -1598,76 +1580,8 @@ class Toolbox extends EventEmitter {
+     return this._sourceMapURLService;
+   }
+ 
+-  // Return HostType id for telemetry
+-  _getTelemetryHostId() {
+-    switch (this.hostType) {
+-      case Toolbox.HostType.BOTTOM:
+-        return 0;
+-      case Toolbox.HostType.RIGHT:
+-        return 1;
+-      case Toolbox.HostType.WINDOW:
+-        return 2;
+-      case Toolbox.HostType.BROWSERTOOLBOX:
+-        return 3;
+-      case Toolbox.HostType.LEFT:
+-        return 4;
+-      case Toolbox.HostType.PAGE:
+-        return 5;
+-      default:
+-        return 9;
+-    }
+-  }
+-
+-  // Return HostType string for telemetry
+-  _getTelemetryHostString() {
+-    switch (this.hostType) {
+-      case Toolbox.HostType.BOTTOM:
+-        return "bottom";
+-      case Toolbox.HostType.LEFT:
+-        return "left";
+-      case Toolbox.HostType.RIGHT:
+-        return "right";
+-      case Toolbox.HostType.WINDOW:
+-        return "window";
+-      case Toolbox.HostType.PAGE:
+-        return "page";
+-      case Toolbox.HostType.BROWSERTOOLBOX:
+-        return "other";
+-      default:
+-        return "bottom";
+-    }
+-  }
+-
+-  _pingTelemetry() {
++  _markEverOpened() {
+     Services.prefs.setBoolPref("devtools.everOpened", true);
+-    this.telemetry.toolOpened("toolbox", this);
+-
+-    Glean.devtools.toolboxHost.accumulateSingleSample(
+-      this._getTelemetryHostId()
+-    );
+-
+-    // Log current theme. The question we want to answer is:
+-    // "What proportion of users use which themes?"
+-    const currentTheme = Services.prefs.getCharPref("devtools.theme");
+-    Glean.devtools.currentTheme[currentTheme].add(1);
+-
+-    const browserWin = this.topWindow;
+-    this.telemetry.preparePendingEvent(browserWin, "open", "tools", null, [
+-      "entrypoint",
+-      "first_panel",
+-      "host",
+-      "shortcut",
+-      "splitconsole",
+-      "width",
+-    ]);
+-    this.telemetry.addEventProperty(
+-      browserWin,
+-      "open",
+-      "tools",
+-      null,
+-      "host",
+-      this._getTelemetryHostString()
+-    );
+   }
+ 
+   /**
+@@ -3062,12 +2976,12 @@ class Toolbox extends EventEmitter {
+    *
+    * @param {string} id
+    *        The id of the tool to switch to
+-   * @param {string} reason
++   * @param {string} _reason
+    *        Reason the tool was opened
+    * @param {object} options
+    *        Object that will be passed to the panel
+    */
+-  selectTool(id, reason = "unknown", options) {
++  selectTool(id, _reason, options) {
+     this.emit("panel-changed");
+ 
+     if (this.currentToolId == id) {
+@@ -3094,16 +3008,10 @@ class Toolbox extends EventEmitter {
+ 
+     // Check if the tool exists.
+     if (
+-      this.panelDefinitions.find(definition => definition.id === id) ||
+-      id === "options" ||
+-      this.additionalToolDefinitions.get(id)
++      !this.panelDefinitions.find(definition => definition.id === id) &&
++      id !== "options" &&
++      !this.additionalToolDefinitions.get(id)
+     ) {
+-      if (this.currentToolId) {
+-        this.telemetry.toolClosed(this.currentToolId, this);
+-      }
+-
+-      this._pingTelemetrySelectTool(id, reason);
+-    } else {
+       throw new Error("No tool found");
+     }
+ 
+@@ -3141,70 +3049,6 @@ class Toolbox extends EventEmitter {
+     this.component.setToolboxButtons(this.toolbarButtons);
+   }
+ 
+-  _pingTelemetrySelectTool(id, reason) {
+-    const width = Math.ceil(this.win.outerWidth / 50) * 50;
+-    const panelName = this.getTelemetryPanelNameOrOther(id);
+-    const prevPanelName = this.getTelemetryPanelNameOrOther(this.currentToolId);
+-    const cold = !this.getPanel(id);
+-    const pending = ["host", "width", "start_state", "panel_name", "cold"];
+-
+-    // On first load this.currentToolId === undefined so we need to skip sending
+-    // a devtools.main.exit telemetry event.
+-    if (this.currentToolId) {
+-      this.telemetry.recordEvent("exit", prevPanelName, null, {
+-        host: this._hostType,
+-        width,
+-        panel_name: prevPanelName,
+-        next_panel: panelName,
+-        reason,
+-      });
+-    }
+-
+-    this.telemetry.addEventProperties(this.topWindow, "open", "tools", null, {
+-      width,
+-    });
+-
+-    if (id === "webconsole") {
+-      pending.push("message_count");
+-    }
+-
+-    this.telemetry.preparePendingEvent(this, "enter", panelName, null, pending);
+-
+-    this.telemetry.addEventProperties(this, "enter", panelName, null, {
+-      host: this._hostType,
+-      start_state: reason,
+-      panel_name: panelName,
+-      cold,
+-    });
+-
+-    if (reason !== "initial_panel") {
+-      const width = Math.ceil(this.win.outerWidth / 50) * 50;
+-      this.telemetry.addEventProperty(
+-        this,
+-        "enter",
+-        panelName,
+-        null,
+-        "width",
+-        width
+-      );
+-    }
+-
+-    // Cold webconsole event message_count is handled in
+-    // devtools/client/webconsole/webconsole-wrapper.js
+-    if (!cold && id === "webconsole") {
+-      this.telemetry.addEventProperty(
+-        this,
+-        "enter",
+-        "webconsole",
+-        null,
+-        "message_count",
+-        0
+-      );
+-    }
+-
+-    this.telemetry.toolOpened(id, this);
+-  }
+-
+   /**
+    * Focus a tool's panel by id
+    *
+@@ -3316,10 +3160,6 @@ class Toolbox extends EventEmitter {
+         return;
+       }
+       this.component.setIsSplitConsoleActive(true);
+-      this.telemetry.recordEvent("activate", "split_console", null, {
+-        host: this._getTelemetryHostString(),
+-        width: Math.ceil(this.win.outerWidth / 50) * 50,
+-      });
+       this.emit("split-console");
+       if (focusConsoleInput) {
+         this.focusConsoleInput();
+@@ -3341,11 +3181,6 @@ class Toolbox extends EventEmitter {
+     this._refreshConsoleDisplay();
+     this.component.setIsSplitConsoleActive(false);
+ 
+-    this.telemetry.recordEvent("deactivate", "split_console", null, {
+-      host: this._getTelemetryHostString(),
+-      width: Math.ceil(this.win.outerWidth / 50) * 50,
+-    });
+-
+     this.emit("split-console");
+ 
+     if (this._lastFocusedElement) {
+@@ -3487,32 +3322,6 @@ class Toolbox extends EventEmitter {
+     }
+ 
+     this.updateToolboxButtonsVisibility({ fromWillNavigate: true });
+-
+-    const toolId = this.currentToolId;
+-    // For now, only inspector, webconsole, netmonitor and accessibility fire "reloaded" event
+-    if (
+-      toolId != "inspector" &&
+-      toolId != "webconsole" &&
+-      toolId != "netmonitor" &&
+-      toolId != "accessibility"
+-    ) {
+-      return;
+-    }
+-
+-    const start = this.win.performance.now();
+-    const panel = this.getPanel(toolId);
+-    // Ignore the timing if the panel is still loading
+-    if (!panel) {
+-      return;
+-    }
+-
+-    await panel.once("reloaded");
+-    // The toolbox may have been destroyed while the panel was reloading
+-    if (this.isDestroying()) {
+-      return;
+-    }
+-    const delay = this.win.performance.now() - start;
+-    Glean.devtools.toolboxPageReloadDelay[toolId].accumulateSingleSample(delay);
+   }
+ 
+   /**
+@@ -3966,9 +3775,6 @@ class Toolbox extends EventEmitter {
+     this.focusTool(this.currentToolId, true);
+ 
+     this.emit("host-changed");
+-    Glean.devtools.toolboxHost.accumulateSingleSample(
+-      this._getTelemetryHostId()
+-    );
+ 
+     this.component.setCurrentHostType(hostType);
+   }
+@@ -4389,7 +4195,6 @@ class Toolbox extends EventEmitter {
+ 
+     // We normally handle toolClosed from selectTool() but in the event of the
+     // toolbox closing we need to handle it here instead.
+-    this.telemetry.toolClosed(this.currentToolId, this);
+ 
+     this._lastFocusedElement = null;
+     this._pausedTargets = null;
+@@ -4445,7 +4250,6 @@ class Toolbox extends EventEmitter {
+     }
+ 
+     this.browserRequire = null;
+-    this._toolNames = null;
+ 
+     // Reset preferences set by the toolbox, then remove the preference front.
+     const onResetPreference = this.resetPreference().then(() => {
+@@ -4496,22 +4300,6 @@ class Toolbox extends EventEmitter {
+ 
+     // We need to grab a reference to win before this._host is destroyed.
+     const win = this.win;
+-    const host = this._getTelemetryHostString();
+-    const width = Math.ceil(win.outerWidth / 50) * 50;
+-    const prevPanelName = this.getTelemetryPanelNameOrOther(this.currentToolId);
+-
+-    this.telemetry.toolClosed("toolbox", this);
+-    this.telemetry.recordEvent("exit", prevPanelName, null, {
+-      host,
+-      width,
+-      panel_name: this.getTelemetryPanelNameOrOther(this.currentToolId),
+-      next_panel: "none",
+-      reason: "toolbox_close",
+-    });
+-    this.telemetry.recordEvent("close", "tools", null, {
+-      host,
+-      width,
+-    });
+ 
+     // Wait for the preferences to be reset before destroying the target descriptor (which will destroy the preference front)
+     const onceDestroyed = new Promise(resolve => {
+@@ -4981,30 +4769,6 @@ class Toolbox extends EventEmitter {
+     return extInfo && Services.prefs.getBoolPref(extInfo.pref, false);
+   }
+ 
+-  /**
+-   * Returns a panel id in the case of built in panels or "other" in the case of
+-   * third party panels. This is necessary due to limitations in addon id strings,
+-   * the permitted length of event telemetry property values and what we actually
+-   * want to see in our telemetry.
+-   *
+-   * @param {string} id
+-   *        The panel id we would like to process.
+-   */
+-  getTelemetryPanelNameOrOther(id) {
+-    if (!this._toolNames) {
+-      const definitions = gDevTools.getToolDefinitionArray();
+-      const definitionIds = definitions.map(definition => definition.id);
+-
+-      this._toolNames = new Set(definitionIds);
+-    }
+-
+-    if (!this._toolNames.has(id)) {
+-      return "other";
+-    }
+-
+-    return id;
+-  }
+-
+   /**
+    * Sets basic information on the DebugTargetInfo component
+    */
+diff --git a/devtools/client/fronts/inspector.js b/devtools/client/fronts/inspector.js
+index 6f3d5a866e..19d6c20f74 100644
+--- a/devtools/client/fronts/inspector.js
++++ b/devtools/client/fronts/inspector.js
+@@ -235,12 +235,6 @@ class InspectorFront extends FrontClassWithSpec(inspectorSpec) {
+       ...options,
+       screenshot,
+     });
+-
+-    if (options?.fromMenu) {
+-      Glean.devtools.menuEyedropperOpenedCount.add(1);
+-    } else {
+-      Glean.devtools.eyedropperOpenedCount.add(1);
+-    }
+   }
+ 
+   /**
+diff --git a/devtools/client/inspector/fonts/fonts.js b/devtools/client/inspector/fonts/fonts.js
+index 14e42908ac..bcde152908 100644
+--- a/devtools/client/inspector/fonts/fonts.js
++++ b/devtools/client/inspector/fonts/fonts.js
+@@ -659,27 +659,6 @@ class FontInspector {
+     );
+   }
+ 
+-  /**
+-   * Upon a new node selection, log some interesting telemetry probes.
+-   */
+-  logTelemetryProbesOnNewNode() {
+-    const { fontEditor } = this.store.getState();
+-
+-    // Log data about the currently edited font (if any).
+-    // Note that the edited font is always the first one from the fontEditor.fonts array.
+-    const editedFont = fontEditor.fonts[0];
+-    if (!editedFont) {
+-      return;
+-    }
+-
+-    const nbOfAxes = editedFont.variationAxes
+-      ? editedFont.variationAxes.length
+-      : 0;
+-    Glean.devtoolsInspector.fonteditorFontTypeDisplayed[
+-      !nbOfAxes ? "nonvariable" : "variable"
+-    ].add(1);
+-  }
+-
+   /**
+    * Sync the Rule view with the latest styles from the page. Called in a debounced way
+    * (see constructor) after property changes are applied directly to the CSS style rule
+@@ -788,11 +767,9 @@ class FontInspector {
+     }
+ 
+     if (this.isPanelVisible()) {
+-      Promise.all([this.update(), this.refreshFontEditor()])
+-        .then(() => {
+-          this.logTelemetryProbesOnNewNode();
+-        })
+-        .catch(e => console.error(e));
++      Promise.all([this.update(), this.refreshFontEditor()]).catch(e =>
++        console.error(e)
++      );
+     }
+   }
+ 
+diff --git a/devtools/client/inspector/grids/grid-inspector.js b/devtools/client/inspector/grids/grid-inspector.js
+index 5d9c400189..7db2b37ad9 100644
+--- a/devtools/client/inspector/grids/grid-inspector.js
++++ b/devtools/client/inspector/grids/grid-inspector.js
+@@ -63,7 +63,6 @@ class GridInspector {
+     this.document = window.document;
+     this.inspector = inspector;
+     this.store = inspector.store;
+-    this.telemetry = inspector.telemetry;
+ 
+     // Maximum number of grid highlighters that can be displayed.
+     this.maxHighlighters = Services.prefs.getIntPref(
+@@ -332,14 +331,6 @@ class GridInspector {
+ 
+     const currentUrl = this.inspector.currentTarget.url;
+ 
+-    // Log how many CSS Grid elements DevTools sees.
+-    if (currentUrl != this.inspector.previousURL) {
+-      Glean.devtoolsInspector.numberOfCssGridsInAPage.accumulateSingleSample(
+-        gridFronts.length
+-      );
+-      this.inspector.previousURL = currentUrl;
+-    }
+-
+     // Get the hostname, if there is no hostname, fall back on protocol
+     // ex: `data:` uri, and `about:` pages
+     const hostname =
+diff --git a/devtools/client/inspector/inspector.js b/devtools/client/inspector/inspector.js
+index 13d4567be4..a393b60e1f 100644
+--- a/devtools/client/inspector/inspector.js
++++ b/devtools/client/inspector/inspector.js
+@@ -185,7 +185,6 @@ class Inspector extends EventEmitter {
+   #defaultNode;
+   #watchedResources;
+   #highlighters;
+-  #newRootStart;
+   #markupFrame;
+   #markupBox;
+   #isThreePaneModeEnabled;
+@@ -278,10 +277,6 @@ class Inspector extends EventEmitter {
+       onAvailable: this.onResourceAvailable,
+     });
+ 
+-    // Store the URL of the target page prior to navigation in order to ensure
+-    // telemetry counts in the Grid Inspector are not double counted on reload.
+-    this.previousURL = this.currentTarget.url;
+-
+     // Note: setupSidebar() really has to be called after the first target has
+     // been processed, so that the cssProperties getter works.
+     // But the rest could be moved before the watch* calls.
+@@ -301,13 +296,6 @@ class Inspector extends EventEmitter {
+     this.selection.on("new-node-front", this.#onNewSelection);
+     this.selection.on("detached-front", this.#onDetached);
+ 
+-    // Log the 3 pane inspector setting on inspector open. The question we want to answer
+-    // is:
+-    // "What proportion of users use the 3 pane vs 2 pane inspector on inspector open?"
+-    Glean.devtoolsInspector.threePaneEnabled[this.isThreePaneModeEnabled].add(
+-      1
+-    );
+-
+     return this;
+   }
+ 
+@@ -412,9 +400,6 @@ class Inspector extends EventEmitter {
+    * Reset the inspector on new root mutation.
+    */
+   async onRootNodeAvailable(rootNodeFront) {
+-    // Record new-root timing for telemetry
+-    this.#newRootStart = this.panelWin.performance.now();
+-
+     this.selection.setNodeFront(null);
+     this.#destroyMarkup();
+ 
+@@ -521,18 +506,6 @@ class Inspector extends EventEmitter {
+     await onExpand;
+ 
+     this.emit("reloaded");
+-
+-    // Record the time between new-root event and inspector fully loaded.
+-    if (this.#newRootStart) {
+-      // Only log the timing when inspector is not destroyed and is in foreground.
+-      if (this.toolbox && this.toolbox.currentToolId == "inspector") {
+-        const delay = this.panelWin.performance.now() - this.#newRootStart;
+-        Glean.devtoolsInspector.newRootToReloadDelay.accumulateSingleSample(
+-          delay
+-        );
+-      }
+-      this.#newRootStart = null;
+-    }
+   }
+ 
+   async #initInspectorFront(targetFront) {
+@@ -1715,7 +1688,6 @@ class Inspector extends EventEmitter {
+     executeSoon(() => {
+       try {
+         selfUpdate(this.selection.nodeFront);
+-        Glean.devtoolsInspector.nodeSelectionCount.add(1);
+       } catch (ex) {
+         console.error(ex);
+       }
+diff --git a/devtools/client/inspector/markup/markup-context-menu.js b/devtools/client/inspector/markup/markup-context-menu.js
+index 2d8096157a..a40ce185f1 100644
+--- a/devtools/client/inspector/markup/markup-context-menu.js
++++ b/devtools/client/inspector/markup/markup-context-menu.js
+@@ -43,7 +43,6 @@ class MarkupContextMenu {
+     this.inspector = markup.inspector;
+     this.selection = this.inspector.selection;
+     this.target = this.inspector.currentTarget;
+-    this.telemetry = this.inspector.telemetry;
+     this.toolbox = this.inspector.toolbox;
+     this.walker = this.inspector.walker;
+   }
+@@ -53,7 +52,6 @@ class MarkupContextMenu {
+     this.inspector = null;
+     this.selection = null;
+     this.target = null;
+-    this.telemetry = null;
+     this.toolbox = null;
+     this.walker = null;
+   }
+@@ -329,10 +327,7 @@ class MarkupContextMenu {
+     // Select the accessible object in the panel and wait for the event that
+     // tells us it has been done.
+     const onSelected = a11yPanel.once("new-accessible-front-selected");
+-    a11yPanel.selectAccessibleForNode(
+-      this.selection.nodeFront,
+-      "inspector-context-menu"
+-    );
++    a11yPanel.selectAccessibleForNode(this.selection.nodeFront);
+     await onSelected;
+   }
+ 
+diff --git a/devtools/client/inspector/markup/markup.js b/devtools/client/inspector/markup/markup.js
+index bc475df064..013e7c97e1 100644
+--- a/devtools/client/inspector/markup/markup.js
++++ b/devtools/client/inspector/markup/markup.js
+@@ -259,7 +259,6 @@ class MarkupView extends EventEmitter {
+     this.win = this._frame.contentWindow;
+     this.doc = this._frame.contentDocument;
+     this._elt = this.doc.getElementById("root");
+-    this.telemetry = this.inspector.telemetry;
+     this._breakpointIDsInLocalState = new Map();
+     this._containersToUpdate = new Map();
+ 
+@@ -2252,7 +2251,6 @@ class MarkupView extends EventEmitter {
+         this.htmlEditor = new HTMLEditor(this.doc);
+       }
+       this.htmlEditor.show(container.tagLine, oldValue);
+-      const start = this.telemetry.msSystemNow();
+       this.htmlEditor.once("popuphidden", (commit, value) => {
+         // Need to focus the <html> element instead of the frame / window
+         // in order to give keyboard focus back to doc (from editor).
+@@ -2265,12 +2263,6 @@ class MarkupView extends EventEmitter {
+             this.updateNodeInnerHTML(node, value, oldValue);
+           }
+         }
+-
+-        const end = this.telemetry.msSystemNow();
+-        this.telemetry.recordEvent("edit_html", "inspector", null, {
+-          made_changes: commit,
+-          time_open: end - start,
+-        });
+       });
+ 
+       this.emit("begin-editing");
+diff --git a/devtools/client/inspector/markup/views/element-editor.js b/devtools/client/inspector/markup/views/element-editor.js
+index 0cd9b18d10..56867afc65 100644
+--- a/devtools/client/inspector/markup/views/element-editor.js
++++ b/devtools/client/inspector/markup/views/element-editor.js
+@@ -1188,8 +1188,6 @@ class ElementEditor {
+         );
+       }
+     }
+-
+-    Glean.devtoolsMarkupScrollableBadge.clicked.add(1);
+   }
+ 
+   /**
+diff --git a/devtools/client/inspector/markup/views/markup-container.js b/devtools/client/inspector/markup/views/markup-container.js
+index 4ccf6730ac..0f4f95ceec 100644
+--- a/devtools/client/inspector/markup/views/markup-container.js
++++ b/devtools/client/inspector/markup/views/markup-container.js
+@@ -88,10 +88,6 @@ class MarkupContainer {
+ 
+     // Marking the node as shown or hidden
+     this.updateIsDisplayed();
+-
+-    if (node.isShadowRoot) {
+-      Glean.devtoolsShadowdom.shadowRootDisplayed.set(true);
+-    }
+   }
+ 
+   buildMarkup() {
+@@ -358,10 +354,6 @@ class MarkupContainer {
+     if (this.showExpander) {
+       this.tagLine.setAttribute("aria-expanded", this.expanded);
+     }
+-
+-    if (this.node.isShadowRoot) {
+-      Glean.devtoolsShadowdom.shadowRootExpanded.set(true);
+-    }
+   }
+ 
+   /**
+diff --git a/devtools/client/inspector/markup/views/slotted-node-container.js b/devtools/client/inspector/markup/views/slotted-node-container.js
+index 051298f80d..6a6fb28a2e 100644
+--- a/devtools/client/inspector/markup/views/slotted-node-container.js
++++ b/devtools/client/inspector/markup/views/slotted-node-container.js
+@@ -35,7 +35,6 @@ class SlottedNodeContainer extends MarkupContainer {
+   _revealFromSlot() {
+     const reason = "reveal-from-slot";
+     this.markup.inspector.selection.setNodeFront(this.node, { reason });
+-    Glean.devtoolsShadowdom.revealLinkClicked.set(true);
+   }
+ 
+   _onKeyDown(event) {
+diff --git a/devtools/client/inspector/rules/views/rule-editor.js b/devtools/client/inspector/rules/views/rule-editor.js
+index 4915f6402f..9ab4416ff6 100644
+--- a/devtools/client/inspector/rules/views/rule-editor.js
++++ b/devtools/client/inspector/rules/views/rule-editor.js
+@@ -86,7 +86,6 @@ class RuleEditor extends EventEmitter {
+     this.ruleView = ruleView;
+     this.doc = this.ruleView.styleDocument;
+     this.toolbox = this.ruleView.inspector.toolbox;
+-    this.telemetry = this.toolbox.telemetry;
+     this.rule = rule;
+     this.options = options;
+ 
+@@ -1184,8 +1183,6 @@ class RuleEditor extends EventEmitter {
+     // Blur the editor field now and deal with adding declarations later when
+     // the field gets destroyed (see #newPropertyDestroy)
+     this.editor.input.blur();
+-
+-    this.telemetry.recordEvent("edit_rule", "ruleview");
+   };
+ 
+   /**
+diff --git a/devtools/client/inspector/rules/views/text-property-editor.js b/devtools/client/inspector/rules/views/text-property-editor.js
+index 897a94d187..ba02050194 100644
+--- a/devtools/client/inspector/rules/views/text-property-editor.js
++++ b/devtools/client/inspector/rules/views/text-property-editor.js
+@@ -115,7 +115,6 @@ class TextPropertyEditor {
+     this.#elementsWithPendingClicks = options.elementsWithPendingClicks;
+ 
+     this.toolbox = this.ruleView.inspector.toolbox;
+-    this.telemetry = this.toolbox.telemetry;
+ 
+     this.#onValidate = this.ruleView.debounce(this.#previewValue, 10, this);
+ 
+@@ -1404,7 +1403,6 @@ class TextPropertyEditor {
+   #onEnableChanged = event => {
+     this.prop.setEnabled(this.enable.checked);
+     event.stopPropagation();
+-    this.telemetry.recordEvent("edit_rule", "ruleview");
+   };
+ 
+   /**
+@@ -1494,8 +1492,6 @@ class TextPropertyEditor {
+       return;
+     }
+ 
+-    this.telemetry.recordEvent("edit_rule", "ruleview");
+-
+     // Remove a property if the name is empty
+     if (!value.trim()) {
+       this.remove(direction);
+@@ -1596,8 +1592,6 @@ class TextPropertyEditor {
+       this.#removeDraggingCapacity();
+     }
+ 
+-    this.telemetry.recordEvent("edit_rule", "ruleview");
+-
+     // First, set this property value (common case, only modified a property)
+     const onPropertySet = this.prop.setValue(val.value, val.priority, {
+       reverting: !commit,
+diff --git a/devtools/client/inspector/shared/highlighters-overlay.js b/devtools/client/inspector/shared/highlighters-overlay.js
+index 6a6e4ce596..de6cd70e84 100644
+--- a/devtools/client/inspector/shared/highlighters-overlay.js
++++ b/devtools/client/inspector/shared/highlighters-overlay.js
+@@ -89,27 +89,6 @@ const HIGHLIGHTER_EVENTS = {
+   },
+ };
+ 
+-// Tool IDs mapped by highlighter type. Used to log telemetry for opening & closing tools.
+-const GLEAN_TOOL_IDS = {
+-  [TYPES.FLEXBOX]: "flexbox_highlighter",
+-  [TYPES.GRID]: "grid_highlighter",
+-};
+-
+-// Glean counter names mapped by highlighter type. Used to log telemetry about highlighter triggers.
+-const GLEAN_COUNTER_NAMES = {
+-  [TYPES.FLEXBOX]: {
+-    layout: "devtoolsLayoutFlexboxhighlighter",
+-    markup: "devtoolsMarkupFlexboxhighlighter",
+-    rule: "devtoolsRulesFlexboxhighlighter",
+-  },
+-
+-  [TYPES.GRID]: {
+-    grid: "devtoolsGridGridinspector",
+-    markup: "devtoolsMarkupGridinspector",
+-    rule: "devtoolsRulesGridinspector",
+-  },
+-};
+-
+ /**
+  * HighlightersOverlay manages the visibility of highlighters in the Inspector.
+  */
+@@ -123,7 +102,6 @@ class HighlightersOverlay extends EventEmitter {
+     this.inspector = inspector;
+     this.store = this.inspector.store;
+ 
+-    this.telemetry = this.inspector.telemetry;
+     this.maxGridHighlighters = Services.prefs.getIntPref(
+       "devtools.gridinspector.maxHighlighters"
+     );
+@@ -247,8 +225,8 @@ class HighlightersOverlay extends EventEmitter {
+    * Optionally run some operations right after showing a highlighter of a given type,
+    * but before notifying consumers by emitting the "highlighter-shown" event.
+    *
+-   * This is a chance to run some non-essential operations like: logging telemetry data,
+-   * storing metadata about the highlighter to enable restoring it after refresh, etc.
++   * This is a chance to run some non-essential operations like storing metadata about
++   * the highlighter to enable restoring it after refresh.
+    *
+    * @param  {string} type
+    *          Highlighter type shown.
+@@ -258,24 +236,6 @@ class HighlightersOverlay extends EventEmitter {
+    *          Optional object with options passed to the highlighter.
+    */
+   #afterShowHighlighterTypeForNode(type, nodeFront, options) {
+-    switch (type) {
+-      // Log telemetry for showing the flexbox and grid highlighters.
+-      case TYPES.FLEXBOX:
+-      case TYPES.GRID: {
+-        const toolID = GLEAN_TOOL_IDS[type];
+-        if (toolID) {
+-          this.telemetry.toolOpened(toolID, this);
+-        }
+-
+-        const counterName = GLEAN_COUNTER_NAMES[type]?.[options?.trigger];
+-        if (counterName) {
+-          Glean[counterName].opened.add(1);
+-        }
+-
+-        break;
+-      }
+-    }
+-
+     // Set metadata necessary to restore the active highlighter upon page refresh.
+     if (type === TYPES.FLEXBOX) {
+       const { url } = this.target;
+@@ -358,40 +318,6 @@ class HighlightersOverlay extends EventEmitter {
+     return skipShow;
+   }
+ 
+-  /**
+-   * Optionally run some operations before hiding a highlighter of a given type.
+-   * Runs only if a highlighter of that type exists.
+-   *
+-   * @param {string} type
+-   *         highlighter type
+-   * @return {Promise}
+-   */
+-  #beforeHideHighlighterType(type) {
+-    switch (type) {
+-      // Log telemetry for hiding the flexbox and grid highlighters.
+-      case TYPES.FLEXBOX:
+-      case TYPES.GRID: {
+-        const toolID = GLEAN_TOOL_IDS[type];
+-        const conditions = {
+-          [TYPES.FLEXBOX]: () => {
+-            // always stop the timer when the flexbox highlighter is about to be hidden.
+-            return true;
+-          },
+-          [TYPES.GRID]: () => {
+-            // stop the timer only once the last grid highlighter is about to be hidden.
+-            return this.gridHighlighters.size === 1;
+-          },
+-        };
+-
+-        if (toolID && conditions[type].call(this)) {
+-          this.telemetry.toolClosed(toolID, this);
+-        }
+-
+-        break;
+-      }
+-    }
+-  }
+-
+   /**
+    * Get the maximum number of possible active highlighter instances of a given type.
+    *
+@@ -629,7 +555,6 @@ class HighlightersOverlay extends EventEmitter {
+     // Remove any metadata used to restore this highlighter type on page refresh.
+     this.#restorableHighlighters.delete(type);
+     this.#activeHighlighters.delete(type);
+-    this.#beforeHideHighlighterType(type);
+     await highlighter.hide();
+ 
+     // Emit any type-specific highlighter hidden event for tests
+@@ -873,8 +798,6 @@ class HighlightersOverlay extends EventEmitter {
+    *         String name matching "layout", "markup" or "rule" to indicate where the
+    *         flexbox highlighter was toggled on from. "layout" represents the layout view.
+    *         "markup" represents the markup view. "rule" represents the rule view.
+-   *         Will be passed as an option even though the highlighter doesn't use it
+-   *         in order to log telemetry in #afterShowHighlighterTypeForNode()
+    */
+   async showFlexboxHighlighter(node, options, trigger) {
+     const color = await this.getFlexboxHighlighterColor(node);
+@@ -1194,7 +1117,6 @@ class HighlightersOverlay extends EventEmitter {
+       await this.hideParentGridHighlighter(parentGridNode);
+     }
+ 
+-    this.#beforeHideHighlighterType(TYPES.GRID);
+     // Don't just hide the highlighter, destroy the front instance to release memory.
+     // If another highlighter is shown later, a new front will be created.
+     highlighter.destroy();
+@@ -1978,7 +1900,6 @@ class HighlightersOverlay extends EventEmitter {
+     this.inspector = null;
+     this.state = null;
+     this.store = null;
+-    this.telemetry = null;
+ 
+     this.geometryEditorHighlighterShown = null;
+     this.hoveredHighlighterShown = null;
+diff --git a/devtools/client/inspector/shared/tooltips-overlay.js b/devtools/client/inspector/shared/tooltips-overlay.js
+index c3e6fef664..05234a6405 100644
+--- a/devtools/client/inspector/shared/tooltips-overlay.js
++++ b/devtools/client/inspector/shared/tooltips-overlay.js
+@@ -87,7 +87,6 @@ const PREF_IMAGE_TOOLTIP_SIZE = "devtools.inspector.imagePreviewTooltipSize";
+ 
+ // Types of existing tooltips
+ const TOOLTIP_ATTR_TYPE = "attr";
+-const TOOLTIP_CSS_COMPATIBILITY = "css-compatibility";
+ const TOOLTIP_CSS_EXPLAINERS = "css-explainers";
+ const TOOLTIP_CSS_QUERY_CONTAINER = "css-query-info";
+ const TOOLTIP_CSS_SELECTOR_WARNINGS = "css-selector-warnings";
+@@ -359,8 +358,6 @@ class TooltipsOverlay {
+         );
+       }
+ 
+-      this.sendOpenScalarToTelemetry(type);
+-
+       return true;
+     }
+ 
+@@ -369,8 +366,6 @@ class TooltipsOverlay {
+       const nodeFront = inspector.selection.nodeFront;
+       await this.#setFontPreviewTooltip(font, nodeFront);
+ 
+-      this.sendOpenScalarToTelemetry(type);
+-
+       if (nodeInfo.type === VIEW_NODE_FONT_TYPE) {
+         // If the hovered element is on the font family span, anchor
+         // the tooltip on the whole property value instead.
+@@ -402,8 +397,6 @@ class TooltipsOverlay {
+         variableName: value,
+       });
+ 
+-      this.sendOpenScalarToTelemetry(type);
+-
+       return true;
+     }
+ 
+@@ -441,8 +434,6 @@ class TooltipsOverlay {
+         nodeCompatibilityInfo,
+         this.getTooltip("interactiveTooltip")
+       );
+-
+-      this.sendOpenScalarToTelemetry(TOOLTIP_CSS_COMPATIBILITY);
+       return true;
+     }
+ 
+@@ -471,8 +462,6 @@ class TooltipsOverlay {
+         this.getTooltip("interactiveTooltip")
+       );
+ 
+-      this.sendOpenScalarToTelemetry(type);
+-
+       return true;
+     }
+ 
+@@ -490,8 +479,6 @@ class TooltipsOverlay {
+         this.getTooltip("interactiveTooltip")
+       );
+ 
+-      this.sendOpenScalarToTelemetry(type);
+-
+       // We want the tooltip to be displayed if a child of the condition element is hovered
+       // (for example the "jump to" button), but we want the tooltip to always be anchored
+       // to the condition element as we're using the .tooltip-anchor class to style the
+@@ -511,8 +498,6 @@ class TooltipsOverlay {
+         nodeInfo.value,
+         this.getTooltip("interactiveTooltip")
+       );
+-
+-      this.sendOpenScalarToTelemetry(type);
+       return functionEl;
+     }
+ 
+@@ -522,24 +507,12 @@ class TooltipsOverlay {
+         this.getTooltip("interactiveTooltip")
+       );
+ 
+-      this.sendOpenScalarToTelemetry(type);
+-
+       return true;
+     }
+ 
+     return false;
+   }
+ 
+-  /**
+-   * Send a telemetry Scalar showing that a tooltip of `type` has been opened.
+-   *
+-   * @param {string} type
+-   *        The node type from `devtools/client/inspector/shared/node-types` or the Tooltip type.
+-   */
+-  sendOpenScalarToTelemetry(type) {
+-    Glean.devtoolsTooltip.shown[type].add(1);
+-  }
+-
+   /**
+    * Set the content of the preview tooltip to display an image preview. The image URL can
+    * be relative, a call will be made to the debuggee to retrieve the image content as an
+diff --git a/devtools/client/inspector/toolsidebar.js b/devtools/client/inspector/toolsidebar.js
+index 021b821b2f..a774fb906d 100644
+--- a/devtools/client/inspector/toolsidebar.js
++++ b/devtools/client/inspector/toolsidebar.js
+@@ -15,10 +15,6 @@ class ToolSidebar extends EventEmitter {
+     this.#toolPanel = panel;
+     this.#options = options;
+ 
+-    if (!options.disableTelemetry) {
+-      this.#telemetry = this.#toolPanel.telemetry;
+-    }
+-
+     if (this.#options.hideTabstripe) {
+       this.#tabbox.setAttribute("hidetabs", "true");
+     }
+@@ -35,8 +31,6 @@ class ToolSidebar extends EventEmitter {
+   #panelDoc;
+   #tabbar;
+   #tabbox;
+-  #telemetry;
+-  #toolNames;
+   #toolPanel;
+ 
+   // React
+@@ -215,70 +209,12 @@ class ToolSidebar extends EventEmitter {
+       return;
+     }
+ 
+-    const previousTool = this.#currentTool;
+     this.#currentTool = id;
+ 
+-    this.updateTelemetryOnChange(id, previousTool);
+     this.emit(this.#currentTool + "-selected");
+     this.emit("select", this.#currentTool);
+   }
+ 
+-  /**
+-   * Log toolClosed and toolOpened events on telemetry.
+-   *
+-   * @param  {string} currentToolId
+-   *         id of the tool being selected.
+-   * @param  {string} previousToolId
+-   *         id of the previously selected tool.
+-   */
+-  updateTelemetryOnChange(currentToolId, previousToolId) {
+-    if (currentToolId === previousToolId || !this.#telemetry) {
+-      // Skip telemetry if the tool id did not change or telemetry is unavailable.
+-      return;
+-    }
+-
+-    currentToolId = this.getTelemetryPanelNameOrOther(currentToolId);
+-
+-    if (previousToolId) {
+-      previousToolId = this.getTelemetryPanelNameOrOther(previousToolId);
+-      this.#telemetry.toolClosed(previousToolId, this);
+-
+-      this.#telemetry.recordEvent("sidepanel_changed", "inspector", null, {
+-        oldpanel: previousToolId,
+-        newpanel: currentToolId,
+-        os: this.#telemetry.osNameAndVersion,
+-      });
+-    }
+-    this.#telemetry.toolOpened(currentToolId, this);
+-  }
+-
+-  /**
+-   * Returns a panel id in the case of built in panels or "other" in the case of
+-   * third party panels. This is necessary due to limitations in addon id strings,
+-   * the permitted length of event telemetry property values and what we actually
+-   * want to see in our telemetry.
+-   *
+-   * @param {string} id
+-   *        The panel id we would like to process.
+-   */
+-  getTelemetryPanelNameOrOther(id) {
+-    if (!this.#toolNames) {
+-      // Get all built in tool ids. We identify third party tool ids by checking
+-      // for a "-", which shows it originates from an addon.
+-      const ids = this.#tabbar.state.tabs.map(({ id: toolId }) => {
+-        return toolId.includes("-") ? "other" : toolId;
+-      });
+-
+-      this.#toolNames = new Set(ids);
+-    }
+-
+-    if (!this.#toolNames.has(id)) {
+-      return "other";
+-    }
+-
+-    return id;
+-  }
+-
+   /**
+    * Show the sidebar.
+    *
+@@ -316,16 +252,11 @@ class ToolSidebar extends EventEmitter {
+ 
+     this.emit("destroy");
+ 
+-    if (this.#currentTool && this.#telemetry) {
+-      this.#telemetry.toolClosed(this.#currentTool, this);
+-    }
+-
+     this.#toolPanel.emit("sidebar-destroyed", this);
+ 
+     this.ReactDOM.unmountComponentAtNode(this.#tabbox);
+ 
+     this.#tabbox = null;
+-    this.#telemetry = null;
+     this.#panelDoc = null;
+     this.#toolPanel = null;
+   }
+diff --git a/devtools/client/menus.js b/devtools/client/menus.js
+index 837e99fbfa..88b2ab507d 100644
+--- a/devtools/client/menus.js
++++ b/devtools/client/menus.js
+@@ -70,10 +70,7 @@ exports.menuitems = [
+     oncommand(event) {
+       try {
+         const window = event.target.ownerDocument.defaultView;
+-        gDevToolsBrowser.toggleToolboxCommand(
+-          window.gBrowser,
+-          ChromeUtils.now()
+-        );
++        gDevToolsBrowser.toggleToolboxCommand(window.gBrowser);
+       } catch (e) {
+         console.error(`Exception while opening the toolbox: ${e}\n${e.stack}`);
+       }
+diff --git a/devtools/client/netmonitor/src/api.js b/devtools/client/netmonitor/src/api.js
+index f945ab5785..0b128aa1a0 100644
+--- a/devtools/client/netmonitor/src/api.js
++++ b/devtools/client/netmonitor/src/api.js
+@@ -56,11 +56,7 @@ class NetMonitorAPI extends EventEmitter {
+     this.toolbox = toolbox;
+ 
+     // Configure store/state object.
+-    this.store = configureStore(
+-      this.connector,
+-      this.toolbox.commands,
+-      this.toolbox.telemetry
+-    );
++    this.store = configureStore(this.connector, this.toolbox.commands);
+     this.actions = bindActionCreators(Actions, this.store.dispatch);
+ 
+     // Register listener for new requests (utilized by WebExtension API).
+diff --git a/devtools/client/netmonitor/src/create-store.js b/devtools/client/netmonitor/src/create-store.js
+index 38423e709f..f0d8dc2674 100644
+--- a/devtools/client/netmonitor/src/create-store.js
++++ b/devtools/client/netmonitor/src/create-store.js
+@@ -28,7 +28,6 @@ const {
+ const batching = require("resource://devtools/client/netmonitor/src/middleware/batching.js");
+ const prefs = require("resource://devtools/client/netmonitor/src/middleware/prefs.js");
+ const throttling = require("resource://devtools/client/netmonitor/src/middleware/throttling.js");
+-const eventTelemetry = require("resource://devtools/client/netmonitor/src/middleware/event-telemetry.js");
+ const requestBlocking = require("resource://devtools/client/netmonitor/src/middleware/request-blocking.js");
+ 
+ // Reducers
+@@ -62,7 +61,7 @@ const {
+ /**
+  * Configure state and middleware for the Network monitor tool.
+  */
+-function configureStore(connector, commands, telemetry) {
++function configureStore(connector, commands) {
+   // Prepare initial state.
+   const initialState = {
+     filters: new Filters(getFiltersState()),
+@@ -89,7 +88,6 @@ function configureStore(connector, commands, telemetry) {
+     prefs,
+     batching,
+     throttling(connector),
+-    eventTelemetry(connector, telemetry),
+     waitUntilService
+   );
+ 
+diff --git a/devtools/client/responsive/index.js b/devtools/client/responsive/index.js
+index 4eb45f576e..f72cc35ac9 100644
+--- a/devtools/client/responsive/index.js
++++ b/devtools/client/responsive/index.js
+@@ -11,7 +11,6 @@ const { require } = BrowserLoader({
+   baseURI: "resource://devtools/client/responsive/",
+   window,
+ });
+-const Telemetry = require("resource://devtools/client/shared/telemetry.js");
+ 
+ const {
+   createFactory,
+@@ -51,13 +50,9 @@ window.require = require;
+ message.post(window, "script-init");
+ 
+ const bootstrap = {
+-  telemetry: new Telemetry(),
+-
+   store: null,
+ 
+   async init() {
+-    this.telemetry.toolOpened("responsive", this);
+-
+     const store = (this.store = Store());
+     const provider = createElement(Provider, { store }, App());
+     this._root = document.querySelector("#root");
+@@ -78,9 +73,6 @@ const bootstrap = {
+     ReactDOM.unmountComponentAtNode(this._root);
+ 
+     this.store = null;
+-
+-    this.telemetry.toolClosed("responsive", this);
+-    this.telemetry = null;
+   },
+ 
+   /**
+diff --git a/devtools/client/responsive/manager.js b/devtools/client/responsive/manager.js
+index fa1c878479..7122c63847 100644
+--- a/devtools/client/responsive/manager.js
++++ b/devtools/client/responsive/manager.js
+@@ -34,23 +34,12 @@ loader.lazyRequireGetter(
+   "resource://devtools/client/shared/components/NotificationBox.js",
+   true
+ );
+-loader.lazyRequireGetter(
+-  this,
+-  "gDevTools",
+-  "resource://devtools/client/framework/devtools.js",
+-  true
+-);
+ loader.lazyRequireGetter(
+   this,
+   "gDevToolsBrowser",
+   "resource://devtools/client/framework/devtools-browser.js",
+   true
+ );
+-loader.lazyRequireGetter(
+-  this,
+-  "Telemetry",
+-  "resource://devtools/client/shared/telemetry.js"
+-);
+ 
+ /**
+  * ResponsiveUIManager is the external API for the browser UI, etc. to use when
+@@ -64,14 +53,6 @@ class ResponsiveUIManager extends EventEmitter {
+     this.handleMenuCheck = this.handleMenuCheck.bind(this);
+   }
+ 
+-  get telemetry() {
+-    if (!this._telemetry) {
+-      this._telemetry = new Telemetry();
+-    }
+-
+-    return this._telemetry;
+-  }
+-
+   /**
+    * Toggle the responsive UI for a tab.
+    *
+@@ -111,26 +92,17 @@ class ResponsiveUIManager extends EventEmitter {
+    *        The main browser chrome window.
+    * @param tab
+    *        The browser tab.
+-   * @param options
+-   *        Other options associated with opening.  Currently includes:
+-   *        - `trigger`: String denoting the UI entry point, such as:
+-   *          - `toolbox`:  Toolbox Button
+-   *          - `menu`:     Browser Tools menu item
+-   *          - `shortcut`: Keyboard shortcut
+    * @return Promise
+    *         Resolved to the ResponsiveUI instance for this tab when opening is
+    *         complete.
+    */
+-  async openIfNeeded(window, tab, options = {}) {
++  async openIfNeeded(window, tab) {
+     if (!this.isActiveForTab(tab)) {
+       this.initMenuCheckListenerFor(window);
+ 
+       const ui = new ResponsiveUI(this, window, tab);
+       this.activeTabs.set(tab, ui);
+ 
+-      // Explicitly not await on telemetry to avoid delaying RDM opening
+-      this.recordTelemetryOpen(window, tab, options);
+-
+       await gDevToolsBrowser.loadBrowserStyleSheet(window);
+       await this.setMenuCheckFor(tab, window);
+       await ui.initialize();
+@@ -140,32 +112,6 @@ class ResponsiveUIManager extends EventEmitter {
+     return this.getResponsiveUIForTab(tab);
+   }
+ 
+-  /**
+-   * Record all telemetry probes related to RDM opening.
+-   */
+-  recordTelemetryOpen(window, tab, options) {
+-    // Track whether a toolbox was opened before RDM was opened.
+-    const toolbox = gDevTools.getToolboxForTab(tab);
+-    const hostType = toolbox ? toolbox.hostType : "none";
+-    const hasToolbox = !!toolbox;
+-
+-    if (hasToolbox) {
+-      Glean.devtoolsResponsive.toolboxOpenedFirst.add(1);
+-    }
+-
+-    this.telemetry.recordEvent("activate", "responsive_design", null, {
+-      host: hostType,
+-      width: Math.ceil(window.outerWidth / 50) * 50,
+-    });
+-
+-    // Track opens keyed by the UI entry point used.
+-    let { trigger } = options;
+-    if (!trigger) {
+-      trigger = "unknown";
+-    }
+-    Glean.devtoolsResponsive.openTrigger[trigger].add(1);
+-  }
+-
+   /**
+    * Closes the responsive UI, if not already closed.
+    *
+@@ -199,23 +145,9 @@ class ResponsiveUIManager extends EventEmitter {
+       }
+       this.emit("off", { tab });
+       await this.setMenuCheckFor(tab, window);
+-
+-      // Explicitly not await on telemetry to avoid delaying RDM closing
+-      this.recordTelemetryClose(window, tab);
+     }
+   }
+ 
+-  recordTelemetryClose(window, tab) {
+-    const toolbox = gDevTools.getToolboxForTab(tab);
+-
+-    const hostType = toolbox ? toolbox.hostType : "none";
+-
+-    this.telemetry.recordEvent("deactivate", "responsive_design", null, {
+-      host: hostType,
+-      width: Math.ceil(window.outerWidth / 50) * 50,
+-    });
+-  }
+-
+   /**
+    * Returns true if responsive UI is active for a given tab.
+    *
+diff --git a/devtools/client/shared/components/AppErrorBoundary.js b/devtools/client/shared/components/AppErrorBoundary.js
+index ee4159602e..d8e61aea7a 100644
+--- a/devtools/client/shared/components/AppErrorBoundary.js
++++ b/devtools/client/shared/components/AppErrorBoundary.js
+@@ -12,12 +12,6 @@ const PropTypes = require("resource://devtools/client/shared/vendor/react-prop-t
+ const dom = require("resource://devtools/client/shared/vendor/react-dom-factories.js");
+ const { div, h1, h2, h3, p, a, button } = dom;
+ 
+-loader.lazyRequireGetter(
+-  this,
+-  "Telemetry",
+-  "resource://devtools/client/shared/telemetry.js"
+-);
+-
+ // Localized strings for (devtools/client/locales/en-US/components.properties)
+ loader.lazyGetter(this, "L10N", function () {
+   const { LocalizationHelper } = require("resource://devtools/shared/l10n.js");
+@@ -53,10 +47,6 @@ class AppErrorBoundary extends Component {
+     };
+   }
+ 
+-  // Keep a flag to avoid submitting extra pings in case several components
+-  // fail in cascade.
+-  #pingSubmitted = false;
+-
+   constructor(props) {
+     super(props);
+ 
+@@ -200,26 +190,6 @@ class AppErrorBoundary extends Component {
+       errorStack: error.stack,
+       errorInfo: validInfo,
+     });
+-
+-    if (this.#pingSubmitted) {
+-      // If the component already sent the telemetry ping for this session, skip
+-      // recording a new event.
+-      return;
+-    }
+-
+-    const extras = Telemetry.sanitizeEventExtras(
+-      {
+-        component_stack: validInfo.componentStack || "",
+-        error_name: error.name,
+-        stack: error.stack || "",
+-      },
+-      "devtoolsMain.toolboxComponentError",
+-      // Allow up to 500 characters for each extra value (maximum value
+-      // supported by Glean events).
+-      { limit: 500 }
+-    );
+-    Glean.devtoolsMain.toolboxComponentError.record(extras);
+-    this.#pingSubmitted = true;
+   }
+ 
+   // Manually called by devtools code when an exception is triggered before
+@@ -239,37 +209,6 @@ class AppErrorBoundary extends Component {
+       showToolboxCloseButton,
+       toolbox,
+     });
+-
+-    if (this.#pingSubmitted) {
+-      // If the component already sent the telemetry ping for this session, skip
+-      // recording a new event.
+-      return;
+-    }
+-
+-    const descriptorFront = toolbox.commands?.descriptorFront;
+-    const extras = Telemetry.sanitizeEventExtras(
+-      {
+-        descriptor_type: descriptorFront?.descriptorType,
+-        error_name: exception.name,
+-        host_type: toolbox.hostType,
+-        is_destroying: toolbox.isDestroying(),
+-        is_local_tab: descriptorFront?.isLocalTab,
+-        is_window_closed: !!toolbox.win?.closed,
+-        packet_error: serverPacket.error,
+-        packet_target: serverPacket.from,
+-        packet_type: clientPacket.type,
+-        server_stack: serverPacket.stack || "",
+-        server_content_process_stack: serverPacket.contentProcessStack || "",
+-        session_id: toolbox.sessionId,
+-        stack: exception.stack || "",
+-      },
+-      "devtoolsMain.toolboxServerError",
+-      // Allow up to 500 characters for each extra value (maximum value
+-      // supported by Glean events).
+-      { limit: 500 }
+-    );
+-    Glean.devtoolsMain.toolboxServerError.record(extras);
+-    this.#pingSubmitted = true;
+   }
+ 
+   getBugLink() {
+diff --git a/devtools/client/shared/components/object-inspector/components/ObjectInspector.js b/devtools/client/shared/components/object-inspector/components/ObjectInspector.js
+index 05edca9b23..7dfc9df4e7 100644
+--- a/devtools/client/shared/components/object-inspector/components/ObjectInspector.js
++++ b/devtools/client/shared/components/object-inspector/components/ObjectInspector.js
+@@ -90,7 +90,6 @@ class ObjectInspector extends Component {
+     closeObjectInspector: PropTypes.func,
+     nodeExpand: PropTypes.func,
+     nodeCollapse: PropTypes.func,
+-    recordTelemetryEvent: PropTypes.func,
+     setExpanded: PropTypes.func,
+     focusable: PropTypes.bool,
+     onFocus: PropTypes.func,
+@@ -272,7 +271,6 @@ class ObjectInspector extends Component {
+     const {
+       nodeExpand,
+       nodeCollapse,
+-      recordTelemetryEvent,
+       setExpanded,
+       roots,
+     } = this.props;
+@@ -280,9 +278,6 @@ class ObjectInspector extends Component {
+     if (expand === true) {
+       const actor = getActor(item, roots);
+       nodeExpand(item, actor, this.props);
+-      if (recordTelemetryEvent) {
+-        recordTelemetryEvent("object_expanded");
+-      }
+     } else {
+       nodeCollapse(item);
+     }
+diff --git a/devtools/client/shared/widgets/tooltip/SwatchColorPickerTooltip.js b/devtools/client/shared/widgets/tooltip/SwatchColorPickerTooltip.js
+index a38844fc4a..76edc4f656 100644
+--- a/devtools/client/shared/widgets/tooltip/SwatchColorPickerTooltip.js
++++ b/devtools/client/shared/widgets/tooltip/SwatchColorPickerTooltip.js
+@@ -281,8 +281,6 @@ class SwatchColorPickerTooltip extends SwatchBasedEditorTooltip {
+   _openEyeDropper() {
+     const { inspectorFront, toolbox } = this.inspector;
+ 
+-    Glean.devtools.pickerEyedropperOpenedCount.add(1);
+-
+     // cancelling picker(if it is already selected) on opening eye-dropper
+     toolbox.nodePicker.stop({ canceled: true });
+ 
+diff --git a/devtools/client/webconsole/browser-console.js b/devtools/client/webconsole/browser-console.js
+index fdbed6034f..4be26df407 100644
+--- a/devtools/client/webconsole/browser-console.js
++++ b/devtools/client/webconsole/browser-console.js
+@@ -7,11 +7,6 @@
+ const WebConsole = require("resource://devtools/client/webconsole/webconsole.js");
+ const { Utils } = require("resource://devtools/client/webconsole/utils.js");
+ 
+-loader.lazyRequireGetter(
+-  this,
+-  "Telemetry",
+-  "resource://devtools/client/shared/telemetry.js"
+-);
+ loader.lazyRequireGetter(
+   this,
+   "BrowserConsoleManager",
+@@ -34,7 +29,6 @@ loader.lazyRequireGetter(
+ class BrowserConsole extends WebConsole {
+   #bcInitializer = null;
+   #bcDestroyer = null;
+-  #telemetry;
+   /**
+    * @class
+    * @param object commands
+@@ -46,8 +40,6 @@ class BrowserConsole extends WebConsole {
+    */
+   constructor(commands, iframeWindow, chromeWindow) {
+     super(null, commands, iframeWindow, chromeWindow, true);
+-
+-    this.#telemetry = new Telemetry();
+   }
+ 
+   /**
+@@ -65,8 +57,6 @@ class BrowserConsole extends WebConsole {
+       // Only add the shutdown observer if we've opened a Browser Console window.
+       ShutdownObserver.init();
+ 
+-      this.#telemetry.toolOpened("browserconsole", this);
+-
+       await super.init(false);
+ 
+       // Reports the console as created only after everything is done,
+@@ -89,8 +79,6 @@ class BrowserConsole extends WebConsole {
+     }
+ 
+     this.#bcDestroyer = (async () => {
+-      this.#telemetry.toolClosed("browserconsole", this);
+-
+       this.commands.targetCommand.destroy();
+       await super.destroy();
+       await this.currentTarget.destroy();
+diff --git a/devtools/client/webconsole/service-container.js b/devtools/client/webconsole/service-container.js
+index 913875b88e..38f290d68f 100644
+--- a/devtools/client/webconsole/service-container.js
++++ b/devtools/client/webconsole/service-container.js
+@@ -36,7 +36,6 @@ function setupServiceContainer({
+     // NOTE these methods are proxied currently because the
+     // service container is passed down the tree. These methods should eventually
+     // be moved to redux actions.
+-    recordTelemetryEvent: (event, extra = {}) => hud.recordEvent(event, extra),
+     openLink: (url, e) => hud.openLink(url, e),
+     openNodeInInspector: grip => hud.openNodeInInspector(grip),
+     getInputSelection: () => hud.getInputSelection(),
+diff --git a/devtools/client/webconsole/store.js b/devtools/client/webconsole/store.js
+index 496b9def46..fa83770579 100644
+--- a/devtools/client/webconsole/store.js
++++ b/devtools/client/webconsole/store.js
+@@ -36,7 +36,6 @@ const {
+ const {
+   ignore,
+ } = require("resource://devtools/client/shared/redux/middleware/ignore.js");
+-const eventTelemetry = require("resource://devtools/client/webconsole/middleware/event-telemetry.js");
+ const historyPersistence = require("resource://devtools/client/webconsole/middleware/history-persistence.js");
+ const performanceMarker = require("resource://devtools/client/webconsole/middleware/performance-marker.js");
+ const {
+@@ -112,8 +111,7 @@ function configureStore(webConsoleUI, options = {}) {
+       prefsService,
+       ...options.thunkArgs,
+     }),
+-    historyPersistence.bind(null, webConsoleUI),
+-    eventTelemetry.bind(null, options.telemetry)
++    historyPersistence.bind(null, webConsoleUI)
+   );
+ 
+   const store = createStore(
+diff --git a/devtools/client/webconsole/utils/object-inspector.js b/devtools/client/webconsole/utils/object-inspector.js
+index 53821b82eb..752fb18ddf 100644
+--- a/devtools/client/webconsole/utils/object-inspector.js
++++ b/devtools/client/webconsole/utils/object-inspector.js
+@@ -92,7 +92,6 @@ function getObjectInspector(
+     standalone: true,
+     roots,
+     onViewSourceInDebugger: serviceContainer.onViewSourceInDebugger,
+-    recordTelemetryEvent: serviceContainer.recordTelemetryEvent,
+     openLink: serviceContainer.openLink,
+     sourceMapURLService: serviceContainer.sourceMapURLService,
+     customFormat: override.customFormat !== false,
+diff --git a/devtools/client/webconsole/webconsole-wrapper.js b/devtools/client/webconsole/webconsole-wrapper.js
+index 191def4ee0..c4e95eacfd 100644
+--- a/devtools/client/webconsole/webconsole-wrapper.js
++++ b/devtools/client/webconsole/webconsole-wrapper.js
+@@ -99,8 +99,6 @@ class WebConsoleWrapper extends EventEmitter {
+     this.queuedMessageUpdates = [];
+     this.queuedRequestUpdates = [];
+     this.throttledDispatchPromise = null;
+-
+-    this.telemetry = this.hud.telemetry;
+   }
+ 
+   #serviceContainer;
+@@ -117,8 +115,6 @@ class WebConsoleWrapper extends EventEmitter {
+ 
+     return new Promise(resolve => {
+       store = configureStore(this.webConsoleUI, {
+-        // We may not have access to the toolbox (e.g. in the browser console).
+-        telemetry: this.telemetry,
+         thunkArgs: {
+           webConsoleUI,
+           hud: this.hud,
+@@ -428,21 +424,6 @@ class WebConsoleWrapper extends EventEmitter {
+           actions.messagesAdd(this.queuedMessageAdds, null, ui.persistLogs)
+         );
+ 
+-        const { length } = this.queuedMessageAdds;
+-
+-        // This telemetry event is only useful when we have a toolbox so only
+-        // send it when we have one.
+-        if (this.toolbox) {
+-          this.telemetry.addEventProperty(
+-            this.toolbox,
+-            "enter",
+-            "webconsole",
+-            null,
+-            "message_count",
+-            length
+-          );
+-        }
+-
+         this.queuedMessageAdds = [];
+ 
+         if (this.queuedMessageUpdates.length) {
+diff --git a/devtools/client/webconsole/webconsole.js b/devtools/client/webconsole/webconsole.js
+index 5900d0b5ae..63ffbdcbda 100644
+--- a/devtools/client/webconsole/webconsole.js
++++ b/devtools/client/webconsole/webconsole.js
+@@ -34,7 +34,6 @@ loader.lazyRequireGetter(
+   "resource://devtools/shared/DevToolsUtils.js"
+ );
+ const EventEmitter = require("resource://devtools/shared/event-emitter.js");
+-const Telemetry = require("resource://devtools/client/shared/telemetry.js");
+ 
+ var gHudId = 0;
+ const isMacOS = Services.appinfo.OS === "Darwin";
+@@ -77,9 +76,6 @@ class WebConsole extends EventEmitter {
+     this.browserWindow = DevToolsUtils.getTopWindow(this.chromeWindow);
+     this.isBrowserConsole = isBrowserConsole;
+ 
+-    // On the browser console, where we don't have a toolbox, we instantiate a dedicated Telemetry instance.
+-    this.telemetry = toolbox?.telemetry || new Telemetry();
+-
+     const element = this.browserWindow.document.documentElement;
+     if (element.getAttribute("windowtype") != gDevTools.chromeWindowType) {
+       this.browserWindow = Services.wm.getMostRecentWindow(
+@@ -90,10 +86,6 @@ class WebConsole extends EventEmitter {
+     this._destroyer = null;
+   }
+ 
+-  recordEvent(event, extra = {}) {
+-    this.telemetry.recordEvent(event, "webconsole", null, extra);
+-  }
+-
+   get currentTarget() {
+     return this.commands.targetCommand.targetFront;
+   }
+@@ -368,8 +360,6 @@ class WebConsole extends EventEmitter {
+   async onViewSourceInDebugger({ id, url, line, column }) {
+     if (this.toolbox) {
+       await this.toolbox.viewSourceInDebugger(url, line, column, id);
+-
+-      this.recordEvent("jump_to_source");
+       this.emitForTests("source-in-debugger-opened");
+     }
+   }
+@@ -379,7 +369,6 @@ class WebConsole extends EventEmitter {
+       return;
+     }
+     await this.toolbox.viewStyleSourceByURL(url, line, column);
+-    this.recordEvent("jump_to_source");
+   }
+ 
+   async openNetworkPanel(requestId) {
+diff --git a/devtools/startup/DevToolsShim.sys.mjs b/devtools/startup/DevToolsShim.sys.mjs
+index efd4c25201..f88d114e8e 100644
+--- a/devtools/startup/DevToolsShim.sys.mjs
++++ b/devtools/startup/DevToolsShim.sys.mjs
+@@ -9,18 +9,6 @@ ChromeUtils.defineLazyGetter(lazy, "DevToolsStartup", () => {
+   ).wrappedJSObject;
+ });
+ 
+-// We don't want to spend time initializing the full loader here so we create
+-// our own lazy require.
+-ChromeUtils.defineLazyGetter(lazy, "Telemetry", function () {
+-  const { require } = ChromeUtils.importESModule(
+-    "resource://devtools/shared/loader/Loader.sys.mjs"
+-  );
+-  // eslint-disable-next-line no-shadow
+-  const Telemetry = require("devtools/client/shared/telemetry");
+-
+-  return Telemetry;
+-});
+-
+ const DEVTOOLS_POLICY_DISABLED_PREF = "devtools.policy.disabled";
+ 
+ function removeItem(array, callback) {
+@@ -42,13 +30,6 @@ export const DevToolsShim = {
+   _gDevTools: null,
+   listeners: [],
+ 
+-  get telemetry() {
+-    if (!this._telemetry) {
+-      this._telemetry = new lazy.Telemetry();
+-    }
+-    return this._telemetry;
+-  },
+-
+   /**
+    * Returns true if DevTools are enabled. This now only depends on the policy.
+    * TODO: Merge isEnabled and isDisabledByPolicy.
+@@ -186,7 +167,7 @@ export const DevToolsShim = {
+       return;
+     }
+ 
+-    this.initDevTools("SessionRestore");
++    this.initDevTools();
+     this._gDevTools.restoreDevToolsSession(session);
+   },
+ 
+@@ -212,14 +193,9 @@ export const DevToolsShim = {
+       return Promise.resolve();
+     }
+ 
+-    // Record the timing at which this event started in order to compute later in
+-    // gDevTools.showToolbox, the complete time it takes to open the toolbox.
+-    // i.e. especially take `DevToolsStartup.initDevTools` into account.
+-    const startTime = ChromeUtils.now();
+-
+-    this.initDevTools("ContextMenu");
++    this.initDevTools();
+ 
+-    return this._gDevTools.inspectA11Y(tab, domReference, startTime);
++    return this._gDevTools.inspectA11Y(tab, domReference);
+   },
+ 
+   /**
+@@ -239,14 +215,9 @@ export const DevToolsShim = {
+       return Promise.resolve();
+     }
+ 
+-    // Record the timing at which this event started in order to compute later in
+-    // gDevTools.showToolbox, the complete time it takes to open the toolbox.
+-    // i.e. especially take `DevToolsStartup.initDevTools` into account.
+-    const startTime = ChromeUtils.now();
+-
+-    this.initDevTools("ContextMenu");
++    this.initDevTools();
+ 
+-    return this._gDevTools.inspectNode(tab, domReference, startTime);
++    return this._gDevTools.inspectNode(tab, domReference);
+   },
+ 
+   _onDevToolsRegistered() {
+@@ -261,40 +232,14 @@ export const DevToolsShim = {
+   /**
+    * Initialize DevTools via DevToolsStartup if needed. This method throws if DevTools are
+    * not enabled.
+-   *
+-   * @param {string} [reason]
+-   *        optional, if provided should be a valid entry point for DEVTOOLS_ENTRY_POINT
+-   *        in toolkit/components/telemetry/Histograms.json
+-   *        and devtools:entry_point in devtools/client/shared/metrics.yaml
+    */
+-  initDevTools(reason) {
++  initDevTools() {
+     if (!this.isEnabled()) {
+       throw new Error("DevTools are not enabled and can not be initialized.");
+     }
+ 
+-    if (reason) {
+-      const window = Services.wm.getMostRecentBrowserWindow();
+-
+-      this.telemetry.addEventProperty(
+-        window,
+-        "open",
+-        "tools",
+-        null,
+-        "shortcut",
+-        ""
+-      );
+-      this.telemetry.addEventProperty(
+-        window,
+-        "open",
+-        "tools",
+-        null,
+-        "entrypoint",
+-        reason
+-      );
+-    }
+-
+     if (!this.isInitialized()) {
+-      lazy.DevToolsStartup.initDevTools(reason);
++      lazy.DevToolsStartup.initDevTools();
+     }
+   },
+ };
+diff --git a/devtools/startup/DevToolsStartup.sys.mjs b/devtools/startup/DevToolsStartup.sys.mjs
+index ecf74dd6b2..a5d7c20ab7 100644
+--- a/devtools/startup/DevToolsStartup.sys.mjs
++++ b/devtools/startup/DevToolsStartup.sys.mjs
+@@ -41,18 +41,6 @@ ChromeUtils.defineESModuleGetters(lazy, {
+   WebChannel: "resource://gre/modules/WebChannel.sys.mjs",
+ });
+ 
+-// We don't want to spend time initializing the full loader here so we create
+-// our own lazy require.
+-ChromeUtils.defineLazyGetter(lazy, "Telemetry", function () {
+-  const { require } = ChromeUtils.importESModule(
+-    "resource://devtools/shared/loader/Loader.sys.mjs"
+-  );
+-  // eslint-disable-next-line no-shadow
+-  const Telemetry = require("devtools/client/shared/telemetry");
+-
+-  return Telemetry;
+-});
+-
+ ChromeUtils.defineLazyGetter(lazy, "KeyShortcutsBundle", function () {
+   return new Localization(["devtools/startup/key-shortcuts.ftl"], true);
+ });
+@@ -320,20 +308,6 @@ export class DevToolsStartup {
+    */
+   initialized = false;
+ 
+-  /**
+-   * Boolean flag to check if the devtools initialization was already sent to telemetry.
+-   * We only want to record one devtools entry point per Firefox run, but we are not
+-   * interested in all the entry points.
+-   */
+-  recorded = false;
+-
+-  get telemetry() {
+-    if (!this._telemetry) {
+-      this._telemetry = new lazy.Telemetry();
+-    }
+-    return this._telemetry;
+-  }
+-
+   /**
+    * Flag that indicates if the developer toggle was already added to customizableUI.
+    */
+@@ -377,7 +351,7 @@ export class DevToolsStartup {
+       // keyboard shortcuts UI.
+       Services.obs.addObserver(() => {
+         // Initialize DevTools to create all menuitems in the system menu.
+-        this.initDevTools("CustomKeysUI");
++        this.initDevTools();
+       }, "customkeys-ui-showing");
+       /* eslint-enable mozilla/balanced-observers */
+ 
+@@ -473,7 +447,7 @@ export class DevToolsStartup {
+       return;
+     }
+ 
+-    const require = this.initDevTools("CommandLine");
++    const require = this.initDevTools();
+     const { gDevTools } = require("devtools/client/framework/devtools");
+     const toolbox = gDevTools.getToolboxForTab(window.gBrowser.selectedTab);
+     // Ignore the url if there is no devtools currently opened for the current tab
+@@ -587,13 +561,6 @@ export class DevToolsStartup {
+   onFirstWindowReady(window) {
+     if (this.devtoolsFlag) {
+       this.handleDevToolsFlag(window);
+-
+-      // In the case of the --jsconsole and --jsdebugger command line parameters
+-      // there was no browser window when they were processed so we act on the
+-      // this.commandline flag instead.
+-      if (this.commandLine) {
+-        this.sendEntryPointTelemetry("CommandLine");
+-      }
+     }
+     this.setSlowScriptDebugHandler();
+   }
+@@ -684,7 +651,7 @@ export class DevToolsStartup {
+   addDevToolsItemsToSubview(subview) {
+     // Initialize DevTools to create all menuitems in the system menu before
+     // trying to copy them.
+-    this.initDevTools("HamburgerMenu");
++    this.initDevTools();
+ 
+     // Populate the subview with whatever menuitems are in the developer
+     // menu. We skip menu elements, because the menu panel has no way
+@@ -793,7 +760,7 @@ export class DevToolsStartup {
+     const menu = window.document.getElementById("browserToolsMenu");
+     const onPopupShowing = () => {
+       menu.removeEventListener("popupshowing", onPopupShowing);
+-      this.initDevTools("SystemMenu");
++      this.initDevTools();
+     };
+     menu.addEventListener("popupshowing", onPopupShowing);
+   }
+@@ -926,15 +893,11 @@ export class DevToolsStartup {
+         return;
+       }
+ 
+-      // Record the timing at which this event started in order to compute later in
+-      // gDevTools.showToolbox, the complete time it takes to open the toolbox.
+-      // i.e. especially take `initDevTools` into account.
+-      const startTime = ChromeUtils.now();
+-      const require = this.initDevTools("KeyShortcut", key);
++      const require = this.initDevTools();
+       const {
+         gDevToolsBrowser,
+       } = require("devtools/client/framework/devtools-browser");
+-      await gDevToolsBrowser.onKeyShortcut(window, key, startTime);
++      await gDevToolsBrowser.onKeyShortcut(window, key);
+     } catch (e) {
+       console.error(`Exception while trigerring key ${key}: ${e}\n${e.stack}`);
+     }
+@@ -970,13 +933,7 @@ export class DevToolsStartup {
+     return k;
+   }
+ 
+-  initDevTools(reason, key = "") {
+-    // In the case of the --jsconsole and --jsdebugger command line parameters
+-    // there is no browser window yet so we don't send any telemetry yet.
+-    if (reason !== "CommandLine") {
+-      this.sendEntryPointTelemetry(reason, key);
+-    }
+-
++  initDevTools() {
+     this.initialized = true;
+     const { require } = ChromeUtils.importESModule(
+       "resource://devtools/shared/loader/Loader.sys.mjs"
+@@ -991,7 +948,7 @@ export class DevToolsStartup {
+   handleConsoleFlag(cmdLine) {
+     const window = Services.wm.getMostRecentWindow("devtools:webconsole");
+     if (!window) {
+-      const require = this.initDevTools("CommandLine");
++      const require = this.initDevTools();
+       const {
+         BrowserConsoleManager,
+       } = require("devtools/client/webconsole/browser-console-manager");
+@@ -1008,7 +965,7 @@ export class DevToolsStartup {
+ 
+   // Open the toolbox on the selected tab once the browser starts up.
+   async handleDevToolsFlag(window) {
+-    const require = this.initDevTools("CommandLine");
++    const require = this.initDevTools();
+     const { gDevTools } = require("devtools/client/framework/devtools");
+     await gDevTools.showToolboxForTab(window.gBrowser.selectedTab);
+   }
+@@ -1185,71 +1142,6 @@ export class DevToolsStartup {
+     }
+   }
+ 
+-  /**
+-   * Send entry point telemetry explaining how the devtools were launched. This
+-   * functionality also lives inside `devtools/client/framework/browser-menus.js`
+-   * because this codepath is only used the first time a toolbox is opened for a
+-   * tab.
+-   *
+-   * @param {string} reason
+-   *        One of "KeyShortcut", "SystemMenu", "HamburgerMenu", "ContextMenu",
+-   *        "CommandLine".
+-   * @param {string} key
+-   *        The key used by a key shortcut.
+-   */
+-  sendEntryPointTelemetry(reason, key = "") {
+-    if (!reason) {
+-      return;
+-    }
+-
+-    let keys = "";
+-
+-    if (reason === "KeyShortcut") {
+-      let { modifiers, shortcut } = key;
+-
+-      modifiers = modifiers.replace(",", "+");
+-
+-      if (shortcut.startsWith("VK_")) {
+-        shortcut = shortcut.substr(3);
+-      }
+-
+-      keys = `${modifiers}+${shortcut}`;
+-    }
+-
+-    const window = Services.wm.getMostRecentBrowserWindow();
+-
+-    this.telemetry.addEventProperty(
+-      window,
+-      "open",
+-      "tools",
+-      null,
+-      "shortcut",
+-      keys
+-    );
+-    this.telemetry.addEventProperty(
+-      window,
+-      "open",
+-      "tools",
+-      null,
+-      "entrypoint",
+-      reason
+-    );
+-
+-    if (this.recorded) {
+-      return;
+-    }
+-
+-    // Only save the first call for each firefox run as next call
+-    // won't necessarely start the tool. For example key shortcuts may
+-    // only change the currently selected tool.
+-    try {
+-      Glean.devtools.entryPoint[reason].add(1);
+-    } catch (e) {
+-      dump("DevTools telemetry entry point failed: " + e + "\n");
+-    }
+-    this.recorded = true;
+-  }
+-
+   /**
+    * Hook the debugger tool to the "Debug Script" button of the slow script dialog.
+    */
+@@ -1302,7 +1194,7 @@ export class DevToolsStartup {
+    * @param {XULFrameElement} tab
+    */
+   async slowScriptDebugHandler(tab) {
+-    const require = this.initDevTools("SlowScript");
++    const require = this.initDevTools();
+     const { gDevTools } = require("devtools/client/framework/devtools");
+     const toolbox = await gDevTools.showToolboxForTab(tab, {
+       toolId: "jsdebugger",
