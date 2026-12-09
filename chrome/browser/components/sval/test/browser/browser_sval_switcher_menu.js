@@ -11,7 +11,8 @@
  * The Workspace menu opens over the switcher, listing every Workspace once,
  * in its own place, the current one included. Picking one closes the menu on
  * the Workspace picked. The keyboard's ring shows on a row only once a key
- * is pressed in the menu.
+ * is pressed in the menu. The pointer opens a row's submenu from the caret
+ * at its end alone; the keyboard opens it from anywhere.
  */
 
 Services.scriptloader.loadSubScript(
@@ -138,5 +139,68 @@ add_task(async function the_ring_follows_the_keyboard_alone() {
 
   EventUtils.synthesizeMouseAtCenter(active, { type: "mousemove" });
   Assert.equal(ring(active), "none", "and the pointer takes it away");
+  await closeSwitcher(menu);
+});
+
+add_task(async function an_entrys_submenu_opens_from_its_caret_alone() {
+  const { ids } = await withSwitcherPanel({ workspaces: 2 });
+  const [first, second] = ids.workspaces;
+  const menu = await openSwitcher();
+  const [entry] = switcherEntries(menu, [second]);
+  const submenu = entry.menupopup;
+  const caret = entry.querySelector(":scope > .sval-switcher-caret");
+  Assert.ok(caret, "the entry ends in a caret");
+
+  info("the pointer on the entry's name");
+  // Heard after the switcher's own listener, which comes first.
+  const asked = BrowserTestUtils.waitForEvent(
+    menu,
+    "popupshowing",
+    true,
+    event => event.target === submenu
+  );
+  EventUtils.synthesizeMouse(entry, 4, entry.clientHeight / 2, {
+    type: "mousemove",
+  });
+  const showing = await within(asked, 10_000, "Gecko's hover timer");
+  Assert.ok(showing.defaultPrevented, "the name leaves the submenu shut");
+
+  info("the pointer on the caret");
+  let shown = BrowserTestUtils.waitForPopupEvent(submenu, "shown");
+  EventUtils.synthesizeMouseAtCenter(caret, { type: "mousemove" });
+  await within(shown, 10_000, "the caret opening the submenu");
+  Assert.ok(entry.hasAttribute("sval-caret-hover"), "the caret is filled");
+  let hidden = BrowserTestUtils.waitForPopupEvent(submenu, "hidden");
+  submenu.hidePopup();
+  await within(hidden, 10_000, "the submenu closing");
+
+  info("a click on the caret");
+  EventUtils.synthesizeMouse(entry, 4, entry.clientHeight / 2, {
+    type: "mousemove",
+  });
+  shown = BrowserTestUtils.waitForPopupEvent(submenu, "shown");
+  await clickOn(caret, "the caret");
+  await within(shown, 10_000, "the click opening the submenu");
+  Assert.equal(menu.state, "open", "the switcher stays open");
+  Assert.equal(
+    SvalWindowWorkspace.of(window).id,
+    first,
+    "the click picks no workspace"
+  );
+  hidden = BrowserTestUtils.waitForPopupEvent(submenu, "hidden");
+  submenu.hidePopup();
+  await within(hidden, 10_000, "the submenu closing");
+
+  info("the keyboard, with the pointer on the name");
+  EventUtils.synthesizeMouse(entry, 4, entry.clientHeight / 2, {
+    type: "mousemove",
+  });
+  await TestUtils.waitForCondition(
+    () => entry.hasAttribute("_moz-menuactive"),
+    "the pointer on the entry"
+  );
+  shown = BrowserTestUtils.waitForPopupEvent(submenu, "shown");
+  await keyOn(menu, "KEY_ArrowRight", "Right arrow on the entry");
+  await within(shown, 10_000, "Right arrow opening the submenu");
   await closeSwitcher(menu);
 });

@@ -24,7 +24,8 @@
  * - A tab's or group's row has button.sval-row-audio before its close
  *   button, shown while the row carries data-media ("pause", "mute", "play"
  *   or "unmute", what a press does); a switcher entry,
- *   menu[data-workspace-id], has button.sval-switcher-audio the same way.
+ *   menu[data-workspace-id], has button.sval-switcher-audio the same way,
+ *   then span.sval-switcher-caret, which opens its submenu.
  * - The last visible row of a coloured group's block carries
  *   data-sval-group-end, so the block's bottom corners round.
  */
@@ -1889,6 +1890,55 @@
 
 :is(.sval-row-audio, .sval-switcher-audio):hover {
   background: var(--background-color-dimmed);
+}
+
+/* A switcher entry's caret segment: the end of the row, split off by a
+ * divider that runs the row's full height. The pointer opens the entry's
+ * submenu from anywhere in it (`SvalPanelSwitcher`). It takes no pointer
+ * events, so Gecko's hover and press reach the entry, and the entry
+ * carries `sval-caret-hover` while the pointer is over it. It stands in for
+ * the submenu arrow every other `menu` draws. */
+#sval-workspace-menu menu[data-workspace-id]::after {
+  display: none;
+}
+
+.sval-switcher-caret {
+  display: flex;
+  flex: none;
+  align-self: stretch;
+  align-items: center;
+  /* Out over the row's padding to its top, bottom and end edges, so the
+     divider and the hover fill span the row. */
+  margin-block: calc(-1 * var(--panel-menuitem-padding-block));
+  margin-inline: var(--space-small) calc(-1 * var(--panel-menuitem-padding-inline));
+  padding-inline: var(--space-small);
+  /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
+  border-inline-start: 1px solid var(--sval-menu-separator);
+  border-start-end-radius: var(--panel-menuitem-border-radius);
+  border-end-end-radius: var(--panel-menuitem-border-radius);
+  pointer-events: none;
+
+  &::after {
+    content: "";
+    width: var(--size-item-small);
+    height: var(--size-item-small);
+    background-image: url("chrome://global/skin/icons/arrow-right.svg");
+    background-position: center;
+    /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
+    background-size: var(--sval-menu-arrow-size);
+    background-repeat: no-repeat;
+    -moz-context-properties: fill, fill-opacity;
+    fill: currentColor;
+    fill-opacity: var(--sval-menu-arrow-opacity);
+  }
+
+  &:-moz-locale-dir(rtl)::after {
+    background-image: url("chrome://global/skin/icons/arrow-left.svg");
+  }
+}
+
+#sval-workspace-menu menu:is([sval-caret-hover], [open]) > .sval-switcher-caret {
+  background-color: var(--background-color-dimmed);
 }
 
 /* -------------------------------------------------------------- split */

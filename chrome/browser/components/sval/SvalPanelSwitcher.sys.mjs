@@ -143,6 +143,12 @@ export class SvalPanelSwitcher {
   #workspaceMenu = null;
 
   /**
+   * The workspace entry the pointer last moved or pressed on, and whether
+   * on its caret (`#onSwitcherPointer`); null once a key is pressed.
+   */
+  #pointer = null;
+
+  /**
    * @param {Window} win The panel's chrome window.
    * @param {PanelView} view
    */
@@ -208,7 +214,66 @@ export class SvalPanelSwitcher {
       "false"
     );
     this.#opener = null;
+    this.#pointer = null;
     menu.removeAttribute("sval-keys");
+  }
+
+  /**
+   * Notes where the pointer is on a workspace entry, and fills the caret
+   * it is over. The caret takes no pointer events, so Gecko's own hover
+   * and press still reach the entry and open its submenu
+   * (`XULButtonElement::PostHandleEventForMenus` answers only an event
+   * aimed at the `menu` itself); `#onEntrySubmenuShowing` lets that open
+   * through from the caret alone.
+   *
+   * @param {MouseEvent} event `mousemove` or `mousedown` in the switcher.
+   */
+  #onSwitcherPointer(event) {
+    const entry = event.target.closest?.("menu[data-workspace-id]");
+    // A move inside the entry's own submenu leaves the entry as it was.
+    if (entry && event.target.closest("menupopup") !== entry.parentElement) {
+      return;
+    }
+    const caret = entry?.querySelector(":scope > .sval-switcher-caret");
+    let onCaret = false;
+    if (caret) {
+      const box = caret.getBoundingClientRect();
+      onCaret = caret.matches(":-moz-locale-dir(rtl)")
+        ? event.clientX <= box.right
+        : event.clientX >= box.left;
+    }
+    const menu = this.#view.els.switcherMenu;
+    for (const el of menu.querySelectorAll("menu[sval-caret-hover]")) {
+      if (el !== entry || !onCaret) {
+        el.removeAttribute("sval-caret-hover");
+      }
+    }
+    if (onCaret) {
+      entry.setAttribute("sval-caret-hover", "");
+    }
+    this.#pointer = entry ? { entry, onCaret } : null;
+  }
+
+  /**
+   * A workspace entry's submenu opens from its caret, by hover or press,
+   * or from the keyboard. The pointer on the rest of the entry picks the
+   * workspace (`#onSwitcherMouseUp`), so Gecko's open from there is
+   * cancelled before anything fills the submenu.
+   *
+   * @param {Event} event `popupshowing` in the switcher, in the capture
+   *   phase.
+   */
+  #onEntrySubmenuShowing(event) {
+    const entry = event.target.parentElement;
+    if (
+      entry?.localName === "menu" &&
+      entry.dataset.workspaceId &&
+      this.#pointer?.entry === entry &&
+      !this.#pointer.onCaret
+    ) {
+      event.preventDefault();
+      event.stopPropagation();
+    }
   }
 
   /**
@@ -239,9 +304,17 @@ export class SvalPanelSwitcher {
     menu.addEventListener("contextmenu", event =>
       this.#onMenuContextMenu(event)
     );
+    menu.addEventListener(
+      "popupshowing",
+      event => this.#onEntrySubmenuShowing(event),
+      true
+    );
     menu.addEventListener("popupshowing", event =>
       this.#onSwitcherShowing(event)
     );
+    for (const type of ["mousemove", "mousedown"]) {
+      menu.addEventListener(type, event => this.#onSwitcherPointer(event));
+    }
     menu.addEventListener("popuphidden", event => this.#onMenuHidden(event));
     menu.addEventListener("command", event => this.#onSwitcherCommand(event));
     menu.addEventListener("mouseup", event => this.#onSwitcherMouseUp(event));
@@ -338,7 +411,9 @@ export class SvalPanelSwitcher {
    *
    * **Each entry's submenu acts on its workspace**: "Open in New Window",
    * then the workspace menu's own entries, which the arrow keys reach as the
-   * mouse does (spec §10.5). A right-click on an entry opens the workspace
+   * mouse does (spec §10.5). The mouse opens it from the caret at the
+   * entry's end, past a divider, so the rest of the entry only picks the
+   * workspace (`#onEntrySubmenuShowing`). A right-click on an entry opens the workspace
    * menu for it. An entry is a `menu`, which Gecko opens and never runs as a
    * command (`XULButtonElement::PostHandleEventForMenus`,
    * `HandleEnterKeyPress`), so `#onSwitcherMouseUp` and
@@ -431,6 +506,17 @@ export class SvalPanelSwitcher {
         audio.setAttribute("tabindex", "-1");
         audio.setAttribute("aria-hidden", "true");
         el.append(audio);
+      }
+      // After the media button, at the entry's end: the submenu opens
+      // from here alone (`#onEntrySubmenuShowing`).
+      if (!el.querySelector(":scope > .sval-switcher-caret")) {
+        const caret = this.#window.document.createElementNS(
+          "http://www.w3.org/1999/xhtml",
+          "span"
+        );
+        caret.className = "sval-switcher-caret";
+        caret.setAttribute("aria-hidden", "true");
+        el.append(caret);
       }
       this.#paintEntrySound(el);
     }
@@ -675,6 +761,11 @@ export class SvalPanelSwitcher {
       );
       return;
     }
+    // A press on the caret opens the entry's submenu, and its release
+    // stays in the menu.
+    if (this.#pointer?.onCaret) {
+      return;
+    }
     // A release inside an entry's submenu is that item's own `command`.
     // An app's menu of agent workspaces holds entries of its own.
     const popup = event.target.closest?.("menupopup");
@@ -705,6 +796,8 @@ export class SvalPanelSwitcher {
     const menu = this.#view.els.switcherMenu;
     if (menu.state === "open") {
       menu.setAttribute("sval-keys", "");
+      // The keyboard opens an entry's submenu wherever the pointer is.
+      this.#pointer = null;
     }
     if (event.key !== "Enter" || menu.state !== "open") {
       return;
