@@ -1071,6 +1071,7 @@ export function rows(
       firstShown: index === 0,
       count: 0,
       chain: place.chain,
+      ...(nodes[pane].lifecycle?.isolated ? { isolated: true } : {}),
     })),
   });
 
@@ -1162,6 +1163,8 @@ export function rows(
         count: hasChildren ? countTabs(id) : 0,
         chain,
         ...(sibling.inSplit ? { inSplit: sibling.inSplit } : {}),
+        // A tab with a cookie jar of its own (isolated tabs spec §5).
+        ...(kind === TAB && node.lifecycle?.isolated ? { isolated: true } : {}),
       });
       firstShown = false;
       if (showsSelection) {
@@ -2790,11 +2793,18 @@ export function contextMenuItems(
   // A window with one temporary workspace (private-windows spec) cannot
   // delete the one, has no other to move a row to, shows no pins (pins spec
   // §7), files nothing in Favorites (`SvalFavorites.toggle`), saves no
-  // site style (`styleScopeOf`), takes no notes (markup spec rules) and
-  // names no tab.
+  // site style (`styleScopeOf`), takes no notes (markup spec rules), names
+  // no tab and keeps no tab's jar of its own (`SvalWorkspaceJar`). An
+  // agent's tab keeps its Workspace's jar (isolated tabs spec §2).
   if (temporary || agent) {
-    offered.delete("archive");
-    offered.delete("neverArchive");
+    for (const command of [
+      "archive",
+      "neverArchive",
+      "isolateTab",
+      "shareTab",
+    ]) {
+      offered.delete(command);
+    }
   }
   if (temporary) {
     for (const command of [
@@ -2847,6 +2857,7 @@ const CONTEXT_MENU_BLOCKS = [
     ["pin", "pinHere", "favorite", "copyMarkdownLink", "styleSite", "markup"],
   ],
   ["createSplitSeparator", ["createSplit", "addToSplit"]],
+  ["isolateSeparator", ["isolateTab", "shareTab"]],
   ["loadSeparator", ["unload", "keepLoaded", "media"]],
   ["closeSeparator", ["close", "deleteGroup", "deleteWorkspace"]],
   ["archiveSeparator", ["archive", "neverArchive"]],
@@ -2881,6 +2892,8 @@ function baseContextMenuItems(kind) {
         "copyMarkdownLink",
         "styleSite",
         "markup",
+        "isolateTab",
+        "shareTab",
         "unload",
         "keepLoaded",
         "media",
@@ -3021,6 +3034,71 @@ export function isolationText(name, isolated) {
         primary: "Stop isolating",
         tone: "danger",
       };
+}
+
+/** What Isolate Tab can do with the sign-ins on the tab's site. */
+export const ISOLATE_SIGN_INS = Object.freeze({
+  move: "move",
+  copy: "copy",
+  signedOut: "signedOut",
+});
+
+/**
+ * What the dialog says before a tab is isolated (isolated tabs spec §4),
+ * with its choice of what becomes of the sign-ins on the tab's site: moved
+ * into the tab's new jar, copied there, or left behind. A page with no site
+ * has no sign-ins to choose for.
+ *
+ * @param {string|null} site The tab's site, as `siteOf` names it.
+ * @returns {{title: string, body: string, primary: string, choices?:
+ *   object}}
+ */
+export function isolateTabText(site) {
+  const text = {
+    title: "Isolate this tab?",
+    body: "An isolated tab keeps sign-ins apart from the Workspace.",
+    primary: "Isolate",
+  };
+  if (!site) {
+    return text;
+  }
+  return {
+    ...text,
+    choices: {
+      label: `Sign-ins on ${site}`,
+      options: [
+        {
+          id: ISOLATE_SIGN_INS.move,
+          label: `Move ${site} sign-ins to the tab`,
+        },
+        {
+          id: ISOLATE_SIGN_INS.copy,
+          label: `Copy ${site} sign-ins to the tab`,
+        },
+        {
+          id: ISOLATE_SIGN_INS.signedOut,
+          label: `Start signed out of ${site}`,
+        },
+      ],
+      value: ISOLATE_SIGN_INS.move,
+    },
+  };
+}
+
+/**
+ * What the confirm says before an isolated tab stops being isolated
+ * (isolated tabs spec §5). A danger dialog: the tab's own jar goes, with
+ * its sign-ins and site data (`SvalWorkspaceJar.prune`).
+ *
+ * @returns {{title: string, body: string, primary: string, tone: string}}
+ */
+export function shareTabText() {
+  return {
+    title: "Stop isolating this tab?",
+    body: "The tab reloads with your Workspace’s sign-ins, and Sval deletes the tab’s own sign-ins and site data.",
+    primary: "Stop isolating",
+    tone: "danger",
+  };
 }
 
 /**

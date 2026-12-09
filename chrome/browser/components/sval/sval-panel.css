@@ -21,6 +21,7 @@
  *   button.sval-newtab.is-folder > span.sval-label ("New group").
  * - Every row carries aria-level (rails key off it) and, for groups,
  *   an optional span.sval-row-count after the name (shown when collapsed).
+ * - An isolated tab's row has span.sval-row-isolated after its name.
  * - A tab's or group's row has button.sval-row-audio before its close
  *   button, shown while the row carries data-media ("pause", "mute", "play"
  *   or "unmute", what a press does); a switcher entry,
@@ -1849,6 +1850,29 @@
 .sval-row-close:hover {
   background: var(--background-color-dimmed);
 }
+
+/* An isolated tab's mark (isolated tabs spec §5): the isolated Workspace's
+   box, in `sval-iso-pill.css`'s ink, with no name or colour. */
+/* stylelint-disable stylelint-plugin-mozilla/use-design-tokens */
+.sval-row-isolated {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: var(--size-item-small);
+  height: var(--size-item-small);
+  border-radius: var(--border-radius-circle);
+  background: light-dark(var(--sval-palette-ink-700), var(--sval-palette-ink-200));
+  color: light-dark(#ffffff, var(--sval-palette-ink-950));
+
+  &::before {
+    content: "";
+    width: var(--size-item-xsmall);
+    height: var(--size-item-xsmall);
+    background: currentColor;
+    mask: url("chrome://browser/content/sval/workspace-isolated.svg") center / contain no-repeat;
+  }
+}
+/* stylelint-enable stylelint-plugin-mozilla/use-design-tokens */
 
 .sval-row-audio,
 .sval-switcher-audio {

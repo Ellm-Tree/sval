@@ -7,7 +7,8 @@
  * `{ button, value }`, where `button` is the id of the button pressed. A
  * dialog closed any other way, Escape included, leaves `result` null, which
  * the opener reads as a cancel. Each checkbox's state is kept in its
- * `checked`, by the checkbox's id, as it changes.
+ * `checked`, by the checkbox's id, and the chosen option's id in its
+ * `choice`, as they change.
  *
  * Every string is set as text, never parsed as markup: a title can name a
  * workspace, a tab or a site, and none of those is Sval's.
@@ -50,6 +51,13 @@ const SvalDialogPage = {
         args.checked[each.id] = box.checked;
       });
     });
+
+    if (args.choices) {
+      const group = this._choices(args.choices);
+      group.addEventListener("change", () => {
+        args.choice = group.value;
+      });
+    }
 
     const buttons = new Map();
     // What the opener may change while the dialog is up (`onOpen` in
@@ -240,6 +248,20 @@ const SvalDialogPage = {
     box.checked = !!checked;
     wrap.hidden = false;
     return box;
+  },
+
+  _choices({ label, options, value }) {
+    const group = document.querySelector(".sval-dialog-choices");
+    group.setAttribute("aria-label", String(label ?? ""));
+    for (const { id, label: text } of options ?? []) {
+      const option = document.createElement("sval-choice-option");
+      option.value = String(id);
+      option.textContent = String(text ?? "");
+      group.append(option);
+    }
+    group.value = String(value ?? "");
+    group.hidden = false;
+    return group;
   },
 
   _finish(args, button, input = null) {

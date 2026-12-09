@@ -3,9 +3,24 @@ title: What an isolated Workspace keeps apart
 description: An isolated Workspace has its own cookies and site data, kept on each device, and why its tabs reload when that changes.
 ---
 
+import Since from "../../../../components/docs/Since.astro";
+import Until from "../../../../components/docs/Until.astro";
+
 Websites remember who you are with cookies and other data they store in
-your browser. Sval keeps that data in a store. Which store a tab uses
-depends on the tab's Workspace.
+your browser. Sval keeps that data in a store.
+
+<Until v="0.1.0-rc.13">
+
+Which store a tab uses depends on the tab's Workspace.
+
+</Until>
+
+<Since v="0.1.0-rc.13">
+
+Which store a tab uses depends on the tab's Workspace, unless you isolate the
+tab.
+
+</Since>
 
 ## Shared and isolated
 
@@ -13,15 +28,42 @@ Every Workspace starts out shared. All shared Workspaces use one store, so
 when you sign in to Fastmail in Home, Fastmail sees you as signed in from
 Work too.
 
+<Until v="0.1.0-rc.13">
+
 An isolated Workspace has a store of its own. Every tab in that Workspace
-uses the store, and no other tab does. Sites in an isolated Workspace can't
+uses the store, and no other tab does.
+
+</Until>
+
+<Since v="0.1.0-rc.13">
+
+An isolated Workspace has a store of its own. Every tab in that Workspace
+uses the store, except an isolated tab, and no other tab does.
+
+</Since>
+
+Sites in an isolated Workspace can't
 see the sign-ins you made in your other Workspaces. Sites in your other
 Workspaces can't see the sign-ins you made in the isolated one. That's how
 you can be signed in to two accounts on the same site at once, one in each
 Workspace.
 
+<Until v="0.1.0-rc.13">
+
 You isolate a whole Workspace. You can't isolate a single tab, and a tab
 always uses the store of the Workspace it's in.
+
+</Until>
+
+<Since v="0.1.0-rc.13">
+
+You can also isolate a single tab, which gets a store of its own and keeps
+the store when you move the tab to another Workspace. A sign-in window that a
+page in the tab opens uses the tab's store, so the sign-in finishes in the
+tab. A link you open from the tab in a new tab uses the Workspace's store.
+When you close the tab, Sval deletes the tab's store.
+
+</Since>
 
 ## Why tabs reload
 
@@ -55,3 +97,9 @@ Isolating a Workspace doesn't change that.
 - [Isolate a Workspace](/docs/how-to/workspaces/isolate-a-workspace/)
 - [Move a tab to another Workspace](/docs/how-to/workspaces/move-a-tab-to-another-workspace/)
 - [How sync works](/docs/explanation/sync/)
+
+<Since v="0.1.0-rc.13">
+
+- [Isolate a tab](/docs/how-to/tabs/isolate-a-tab/)
+
+</Since>

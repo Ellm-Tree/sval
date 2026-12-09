@@ -626,6 +626,30 @@ fn a_restore_puts_the_tab_back_between_its_neighbours() {
 }
 
 #[test]
+fn an_isolated_tab_comes_back_isolated_under_its_new_id() {
+    let (mut tree, mut archive) = (tree_with_tabs(), Document::new());
+    tree.set_isolation(uid(11), true, dev_a(), 2);
+    archive_now(&mut tree, &mut archive, &[uid(11), uid(12)], dev_a(), 3).unwrap();
+    assert!(record_of(&archive, 11).isolated);
+    assert!(!record_of(&archive, 12).isolated);
+
+    for (entry, id) in [(11, 90), (12, 91)] {
+        restore(
+            &mut tree,
+            &mut archive,
+            archived_id(uid(entry)),
+            uid(WS),
+            &[uid(id)],
+            dev_b(),
+            4,
+        )
+        .unwrap();
+    }
+    assert!(tree.node(uid(90)).unwrap().lifecycle.isolated);
+    assert!(!tree.node(uid(91)).unwrap().lifecycle.isolated);
+}
+
+#[test]
 fn a_restore_without_its_neighbours_or_workspace_goes_at_the_end() {
     let (mut tree, mut archive) = (tree_with_tabs(), Document::new());
     let (mut last_active, empty) = (BTreeMap::new(), BTreeSet::new());

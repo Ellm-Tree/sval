@@ -13,6 +13,13 @@ import { siteOf } from "moz-src:///browser/components/sval/SvalSite.sys.mjs";
 /** How many lines the row shows before its last slot becomes "+N". Synced. */
 export const PINS_LINES_PREF = "browser.sval.pins.lines";
 
+/**
+ * What an isolated pin's mark means, in its tile's tooltip, in the pins row
+ * and on the home page.
+ */
+export const ISOLATED_PIN_TEXT =
+  "Isolated: sites in this pin can’t see your other sign-ins";
+
 /** Whether a link to another site opens in a Quick Peek over its pin. Synced. */
 export const PINS_QUICK_PEEK_PREF = "browser.sval.pins.quickPeekLinks";
 

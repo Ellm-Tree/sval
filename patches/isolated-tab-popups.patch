@@ -1,0 +1,51 @@
+Sval: open a page's declined tab with a live opener as a popup window
+
+A page in an isolated tab, a tab with a cookie jar of its own, that
+opens a tab with window.open and no window features keeps a live opener,
+so Gecko gives the tab the opener's origin attributes. Tabs opened from
+an isolated tab take their window's jar, so such a tab would be cut off
+from the page that opened it, which a sign-in waits on. Sval's chrome
+declines the tab in createContentWindowInFrame, and CommonCreateWindow
+then opens the window it opens when no window can take a tab. This opens
+that window as a popup, the window a page asks for with window
+features, when the page keeps a live opener, so the window stays on the
+isolated tab's jar and shows the one page that opened it. An agent's tab
+and a private window's open the window they would have.
+
+diff --git a/dom/ipc/ContentParent.cpp b/dom/ipc/ContentParent.cpp
+index 4de467e1cf..20a757d02e 100644
+--- a/dom/ipc/ContentParent.cpp
++++ b/dom/ipc/ContentParent.cpp
+@@ -5470,6 +5470,7 @@ mozilla::ipc::IPCResult ContentParent::CommonCreateWindow(
+                         nsIWebBrowserChrome::CHROME_FISSION_WINDOW)) ==
+           nsIWebBrowserChrome::CHROME_ALL;
+ 
++  bool svalPopup = false;
+   if (aOpenLocation == nsIBrowserDOMWindow::OPEN_NEWTAB ||
+       aOpenLocation == nsIBrowserDOMWindow::OPEN_NEWTAB_BACKGROUND ||
+       aOpenLocation == nsIBrowserDOMWindow::OPEN_NEWTAB_FOREGROUND ||
+@@ -5507,6 +5508,14 @@ mozilla::ipc::IPCResult ContentParent::CommonCreateWindow(
+     } else if (NS_SUCCEEDED(aResult) && !frameLoaderOwner) {
+       // Fall through to the normal window opening code path when there is no
+       // window which we can open a new tab in.
++      // Sval: a page's tab with a live opener that the chrome opens in no
++      // tab opens as a popup window, as a page's window with features does.
++      // Sval's chrome declines such a tab for a page in a tab with a cookie
++      // jar of its own, whose tabs keep no opener's jar. An agent's tab and a
++      // private window's open the window they would have.
++      svalPopup = aSetOpener && !svalOfferNewWindow &&
++                  !(topBC && topBC->GetSvalAgentTab()) &&
++                  !aOriginAttributes.IsPrivateBrowsing();
+       aOpenLocation = nsIBrowserDOMWindow::OPEN_NEWWINDOW;
+     } else {
+       *aWindowIsNew = false;
+@@ -5527,6 +5536,9 @@ mozilla::ipc::IPCResult ContentParent::CommonCreateWindow(
+ 
+   WindowFeatures features;
+   features.Tokenize(aFeatures);
++  if (svalPopup) {
++    features.Tokenize("popup"_ns);
++  }
+ 
+   aResult = pwwatch->OpenWindowWithRemoteTab(
+       thisBrowserHost, features, aModifiers, aCalledFromJS, aParent.FullZoom(),

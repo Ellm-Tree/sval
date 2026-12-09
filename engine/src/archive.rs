@@ -501,6 +501,7 @@ fn archive_units(
                 }),
                 group: (unit.parent != unit.workspace).then_some(unit.parent),
                 peek: None,
+                isolated: node.lifecycle.isolated,
                 closed_at: now,
                 device: by,
                 extra: BTreeMap::new(),
@@ -571,6 +572,7 @@ pub fn add_imported(
                 split: None,
                 group: None,
                 peek: None,
+                isolated: false,
                 closed_at: no_later_than(entry.closed_at, now),
                 device: by,
                 extra: BTreeMap::new(),
@@ -635,6 +637,7 @@ pub fn add_peek(
             jar: peek.jar,
             extra: BTreeMap::new(),
         }),
+        isolated: false,
         closed_at: now,
         device: by,
         extra: BTreeMap::new(),
@@ -677,6 +680,7 @@ struct Page {
     url: Option<String>,
     icon: Option<String>,
     local: bool,
+    isolated: bool,
 }
 
 /// What a restore made: the tabs, in pane order, the split that holds them
@@ -824,6 +828,7 @@ pub fn restore(
             url: n.content.url.clone(),
             icon: n.content.icon.clone(),
             local: n.content.local,
+            isolated: n.content.archived.as_ref().is_some_and(|a| a.isolated),
         })
         .collect();
 
@@ -849,6 +854,9 @@ pub fn restore(
         if let Some(node) = tree.node_mut(*id) {
             node.content.icon = page.icon;
             node.content.local = page.local;
+            // Part of the lifecycle group the add stamped. The new id names a
+            // new jar, so the tab comes back isolated and signed out.
+            node.lifecycle.isolated = page.isolated;
             if !split {
                 node.placement.order = order.clone();
             }

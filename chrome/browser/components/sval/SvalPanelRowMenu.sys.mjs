@@ -73,12 +73,16 @@ const TAB_MENU_LABELS = {
   rename: "Rename Tab…",
   clearLabel: "Remove Tab Name",
   pin: "Pin Tab",
+  unpin: "Unpin",
   pinHere: "Pin Tab to This Workspace",
   moveBefore: "Move Tab Up",
   moveAfter: "Move Tab Down",
   moveToGroup: "Move to Group",
   moveToWorkspace: "Move to Workspace",
   copyMarkdownLink: "Copy Markdown Link",
+  isolateSeparator: "",
+  isolateTab: "Isolate Tab…",
+  shareTab: "Stop Isolating Tab…",
   unload: "Put Tab to Sleep",
   keepLoaded: "Keep Tab Awake",
   splitSeparator: "",
@@ -166,6 +170,11 @@ function rowItems(labels = {}) {
     item("createSplit", "Create Split", splitKey),
     // Filled each time the menu opens, with the splits that have room.
     submenu("addToSplit", "Add to Split"),
+    separator("isolateSeparator"),
+    // One of the two shows, for whether the tab has a jar of its own
+    // (`#syncIsolation`).
+    item("isolateTab", "Isolate Tab…"),
+    item("shareTab", "Stop Isolating Tab…"),
     separator("loadSeparator"),
     item("unload", "Put to Sleep"),
     checkItem("keepLoaded", "Keep Awake"),
@@ -194,13 +203,18 @@ function rowItems(labels = {}) {
 /**
  * The menu bar's Tab menu's entries (`SvalMenuBar`): the row menu's that act
  * on one tab, labelled as the menu bar labels its items, for
- * `SvalPanelRowMenu.syncBar` to fit to the selected tab.
+ * `SvalPanelRowMenu.syncBar` to fit to the selected tab. Unpin is the
+ * Tab menu's alone: a selected pin has no row, and the pin's own menu has
+ * the entry (`SvalPinsRow`).
  *
  * @returns {Array<object>}
  */
 export function tabMenuItems() {
   const items = new Map(rowItems(TAB_MENU_LABELS).map(item => [item.id, item]));
-  return Object.keys(TAB_MENU_LABELS).map(command => items.get(command));
+  return Object.keys(TAB_MENU_LABELS).map(
+    command =>
+      items.get(command) ?? { id: command, label: TAB_MENU_LABELS[command] }
+  );
 }
 
 /**
@@ -397,6 +411,9 @@ export class SvalPanelRowMenu {
       clearLabel.hidden = !this.#view.nodes[row?.id]?.appearance?.label;
     }
     this.#syncArchive(menu, row, several);
+    if (row) {
+      this.#syncIsolation(menu, row);
+    }
     if (several) {
       this.#syncSelection(menu, several);
       return;
@@ -446,6 +463,24 @@ export class SvalPanelRowMenu {
     archive.dataset.takes = takes;
     archive.toggleAttribute("disabled", !lazy.SvalArchive.instance?.ready);
     never.toggleAttribute("checked", neverArchived(this.#view.nodes, ids));
+  }
+
+  /**
+   * Shows Isolate Tab… on a tab that shares its Workspace's jar, and Stop
+   * Isolating Tab… on one with a jar of its own.
+   *
+   * @param {Element} menu
+   * @param {object} row
+   */
+  #syncIsolation(menu, row) {
+    const isolate = itemOf(menu, "isolateTab");
+    const share = itemOf(menu, "shareTab");
+    if (!isolate || isolate.hidden) {
+      return;
+    }
+    const isolated = this.#view.nodes[row.id]?.lifecycle?.isolated === true;
+    isolate.hidden = isolated;
+    share.hidden = !isolated;
   }
 
   /**
@@ -793,7 +828,7 @@ export class SvalPanelRowMenu {
   /**
    * Fits the Tab menu's entries to the selected tab: its row's, or for a
    * selected pin, which has no row (pins spec §4), Move Pin to Favorites
-   * alone.
+   * and Unpin alone.
    *
    * @param {Element} menu The Tab menu's `menupopup`.
    */
@@ -807,6 +842,7 @@ export class SvalPanelRowMenu {
       pin ? "Move Pin to Favorites" : TAB_MENU_LABELS.pin
     );
     pinItem.dataset.pinned = String(!!pin);
+    itemOf(menu, "unpin").hidden = !pin;
     if (pin) {
       pinItem.hidden = false;
       itemOf(menu, "pinHere").hidden = true;
@@ -826,10 +862,13 @@ export class SvalPanelRowMenu {
     }
     const pin = this.#view.pins?.selectedPin;
     if (pin) {
-      if (event.target.getAttribute(MENU_ID_ATTR) === "pin") {
+      const command = event.target.getAttribute(MENU_ID_ATTR);
+      if (command === "pin") {
         this.#view.guard("moveToFavorites", () =>
           this.#view.pins.moveToFavoritesGuid(pin.guid)
         );
+      } else if (command === "unpin") {
+        this.#view.guard("unpin", () => this.#view.pins.unpin(pin));
       }
       return;
     }

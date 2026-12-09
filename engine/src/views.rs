@@ -99,6 +99,8 @@ struct JsFavorite {
     added: Option<Timestamp>,
     /// Whether its address stays on this device.
     local: bool,
+    /// Whether a pin keeps a cookie jar of its own (isolated tabs spec §5).
+    isolated: bool,
 }
 
 /// Every favorite, folder and separator, ordered by parent and then by
@@ -131,6 +133,7 @@ pub(crate) fn favorites_json(doc: &Document) -> Result<String, Failure> {
             placement_at: n.placement_at,
             added: n.content.added,
             local: n.content.local,
+            isolated: n.lifecycle.isolated,
         })
         .collect();
     rows.sort_by(|a, b| (&a.parent, &a.order, &a.id).cmp(&(&b.parent, &b.order, &b.id)));

@@ -1,0 +1,85 @@
+Sval: tabs opened from an isolated tab take their window's jar
+
+An isolated tab has a cookie jar of its own, and only what a page in it
+opens with a live opener, which Gecko keeps in the opener's origin
+attributes, shares that jar. Firefox gives every tab opened from a link
+its opener's jar: tabbrowser's addTab inherits openerTab's, and the
+chrome's link paths pass the jar they read off the page
+(ClickHandlerParent, nsContextMenu). addTab asks SvalIsolatedTabs for the
+jar, which hands such a tab its window's jar. A caller that keeps the jar
+it asked for, as a Quick Peek of the tab's link does, says so with
+svalKeepJar.
+
+A page's tab is made in the page's own process with the page's origin
+attributes before the chrome is asked (ContentChild::ProvideWindowCommon),
+so createContentWindowInFrame asks SvalIsolatedTabs first: a tab with no
+opener is refused and its address opened again as a new tab of the
+window's jar, and one with a live opener gets no element, which opens a
+popup window (isolated-tab-popups.patch).
+
+diff --git a/browser/components/tabbrowser/content/tabbrowser.js b/browser/components/tabbrowser/content/tabbrowser.js
+index edf80af76f..2f068e86fd 100644
+--- a/browser/components/tabbrowser/content/tabbrowser.js
++++ b/browser/components/tabbrowser/content/tabbrowser.js
+@@ -146,6 +146,8 @@
+         // Sval: a private window's session (SvalPrivateJars).
+         SvalPrivateJars:
+           "moz-src:///browser/components/sval/SvalPrivateJars.sys.mjs",
++        SvalIsolatedTabs:
++          "moz-src:///browser/components/sval/SvalIsolatedTabs.sys.mjs",
+         SvalWebDriver:
+           "moz-src:///browser/components/sval/SvalWebDriver.sys.mjs",
+         TabMetrics:
+@@ -3072,6 +3074,8 @@
+         schemelessInput,
+         hasValidUserGestureActivation = false,
+         textDirectiveUserActivation = false,
++        // Sval: the jar asked for stands (SvalIsolatedTabs.jarOfNewTab).
++        svalKeepJar = false,
+       } = {}
+     ) {
+       // all callers of addTab that pass a params object need to pass
+@@ -3115,6 +3119,12 @@
+         (openerBrowser && this.getTabForBrowser(openerBrowser)) ||
+         (relatedToCurrent && this.selectedTab) ||
+         null;
++      // Sval: a tab opened from an isolated tab takes its window's jar.
++      userContextId = this.SvalIsolatedTabs.jarOfNewTab(this, userContextId, {
++        openerTab,
++        openWindowInfo,
++        keepJar: svalKeepJar,
++      });
+ 
+       // When overflowing, new tabs are scrolled into view smoothly, which
+       // doesn't go well together with the width transition. So we skip the
+diff --git a/browser/modules/BrowserDOMWindow.sys.mjs b/browser/modules/BrowserDOMWindow.sys.mjs
+index 6f984a9f8f..022d489e25 100644
+--- a/browser/modules/BrowserDOMWindow.sys.mjs
++++ b/browser/modules/BrowserDOMWindow.sys.mjs
+@@ -13,6 +13,8 @@ ChromeUtils.defineESModuleGetters(lazy, {
+   SvalPrivateJars: "moz-src:///browser/components/sval/SvalPrivateJars.sys.mjs",
+   SvalAgentRouting:
+     "moz-src:///browser/components/sval/SvalAgentRouting.sys.mjs",
++  SvalIsolatedTabs:
++    "moz-src:///browser/components/sval/SvalIsolatedTabs.sys.mjs",
+   NimbusFeatures: "resource://nimbus/ExperimentAPI.sys.mjs",
+   URILoadingHelper: "resource:///modules/URILoadingHelper.sys.mjs",
+ });
+@@ -438,6 +440,17 @@ export class BrowserDOMWindow {
+    * @type {nsIBrowserDOMWindow["createContentWindowInFrame"]}
+    */
+   createContentWindowInFrame(aURI, aParams, aWhere, aFlags, aName) {
++    // Sval: a tab a page in an isolated tab asks for opens in the window's
++    // jar, or as a popup window.
++    const svalIsland = lazy.SvalIsolatedTabs.routeNewTab(
++      this,
++      aURI,
++      aParams,
++      aWhere
++    );
++    if (svalIsland !== undefined) {
++      return svalIsland;
++    }
+     // Sval: a tab an agent's page asks for opens in the agent's window.
+     const svalRouted = lazy.SvalAgentRouting.routeNewTab(
+       this,

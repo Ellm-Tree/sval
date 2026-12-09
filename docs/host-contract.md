@@ -189,7 +189,7 @@ result is empty.
 creates the workspace isolated (isolated workspaces spec §2) under the same
 `lifecycle_at` as the add; absent or `false`, it is shared.
 
-`{ kind: "addTab", parent, name, url, id, before?, after?, local? }` adds
+`{ kind: "addTab", parent, name, url, id, before?, after?, local?, isolated? }` adds
 a tab under `parent`. `before` and `after` are the siblings it goes between,
 as in `moveNode`; with neither, it goes last. A tab opened mid-strip is filed
 where it sits in the one add, so no peer reads it at the end of its parent
@@ -229,13 +229,17 @@ order are its panes from left to right. Moving a pane within its split, as
 "Move Pane Left" does, is a `moveNode` into the same split. A host reads a
 split as a node of kind `"split"` (§10).
 
-`{ kind: "setIsolation", id, isolated }` sets a workspace's
-`lifecycle.isolated`, stamping only `lifecycle_at`/`lifecycle_by` and carrying
-`pinned` over; `content`, `placement` and `appearance` stay byte-identical. It
-throws `no_such_node` for an unknown id and `invalid_argument` for a node that
-is not a workspace. The document holds only the flag: the cookie jar it
-selects is each device's own (isolated workspaces spec §4). A host reads the
-flag as `lifecycle.isolated` on the node, absent meaning `false`.
+`{ kind: "setIsolation", id, isolated }` sets a workspace's, a tab's or a
+pin's `lifecycle.isolated`, stamping only `lifecycle_at`/`lifecycle_by` and
+carrying `pinned` over; `content`, `placement` and `appearance` stay
+byte-identical. It throws `no_such_node` for an unknown id and
+`invalid_argument` (`not_a_workspace`) for any other node. The document holds
+only the flag: the cookie jar it selects is each device's own (isolated
+workspaces spec §4, isolated tabs spec §2). A host reads the flag as
+`lifecycle.isolated` on the node, absent meaning `false`. `addTab` takes
+`isolated?` too, which makes the tab isolated in the write that adds it. An
+Archive entry records `isolated` for a tab archived with a jar of its own, and
+a restore makes the new tab isolated.
 
 ```
 {

@@ -1565,10 +1565,15 @@ engine's contract tests are the cases of
 
 **A workspace is shared or isolated.** Shared is the default and uses the
 profile's default cookie jar. Every tab in an isolated workspace uses that
-workspace's own jar, and no other tab does; there is no per-tab isolation.
+workspace's own jar, and no other tab does, save an isolated tab.
 The choice is made in the new-workspace dialog and changed from the
 workspace's menu, which reopens its tabs in the new jar after a confirmation.
 Moving a tab between workspaces with different jars asks first.
+
+**One tab can be isolated** (decision 2137): it has a jar of its own in any
+workspace, with no name or colour, and its row is marked. Only what its page
+opens with a live opener shares that jar. Closing or archiving it deletes the
+jar's data. `2026-12-07-isolated-tabs-design.md` has the mechanism.
 
 **The flag syncs and the jar stays local** (§3.3). The workspace's `isolated`
 lifecycle field syncs; each device makes its own jar the first time it needs
@@ -1576,7 +1581,8 @@ one, so users sign in once per device in each isolated workspace. Deleting an
 isolated workspace clears its jar on every device.
 
 **Firefox's container tabs are removed** as a user-visible feature, with their
-prefs locked off, and the word "container" appears nowhere in Sval's UI.
+prefs locked off, and the word "container" appears nowhere in Sval's UI. An
+extension's containers are isolated workspaces (decision 2137).
 `2026-10-14-isolated-workspaces-design.md` has the mechanism.
 
 ### 10.2 Archiving idle tabs

@@ -262,6 +262,8 @@ add_task(async function a_link_offers_the_ways_to_open_it() {
       "context-openlinkintab",
       "context-openlinkinsplitview",
       "sval-context-quick-peek-link",
+      "sval-context-open-link-workspace",
+      "sval-context-open-link-isolated",
       "context-openlink",
       "context-openlinkprivate",
       "sval-context-favorite-link",

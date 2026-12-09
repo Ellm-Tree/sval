@@ -244,6 +244,10 @@ Object.assign(SvalPanel, {
         return this._setIsolation(row.id, true);
       case "shareWorkspace":
         return this._setIsolation(row.id, false);
+      case "isolateTab":
+        return this._setTabIsolation(row.id, true);
+      case "shareTab":
+        return this._setTabIsolation(row.id, false);
       case "moveBefore":
       case "moveAfter":
       case "moveIn":

@@ -1727,6 +1727,7 @@ export const SvalPeek = {
   isPeek,
   destinationChoices,
   openInFirstWorkspace,
+  showWorkspace,
 
   /**
    * @param {Window} win A Peek.

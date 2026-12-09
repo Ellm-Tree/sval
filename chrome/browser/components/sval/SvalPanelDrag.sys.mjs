@@ -18,7 +18,9 @@
  * dragged in from another window does, and opens there as a new tab
  * (`SvalTabDragOut.openDroppedPage`). History says so in this process as
  * its drag starts ({@link SvalPanelDrag.pageDragStarted}), so no drag from
- * a page can pass for one.
+ * a page can pass for one. A pin dragged from the pins row lands the same
+ * way, and is unpinned there (`SvalPinsRow.unpin`): the pins row says so as
+ * its drag starts ({@link SvalPanelDrag.pinDragStarted}).
  *
  * The panel makes one of these for its window, and it listens on the tree
  * the panel builds.
@@ -116,6 +118,8 @@ const AUTOSCROLL_STEP_PX = 8;
  * @property {() => Promise<void>} refresh Reads the tree again and redraws.
  * @property {() => void} publishSoon Starts a sync pass soon.
  * @property {() => void} pinsDragEnded Tells the pins row a drag is over.
+ * @property {(guid: string, place: object) => Promise<void>} unpin Unpins a
+ *   pin, its page filed at `place` (`SvalPinsRow.unpinGuid`).
  */
 
 /** One window's drags in its Workspace panel's tree. */
@@ -383,7 +387,8 @@ export class SvalPanelDrag {
     this.paint();
     if (plan) {
       event.preventDefault();
-      event.dataTransfer.dropEffect = drag.page ? "copy" : "move";
+      event.dataTransfer.dropEffect =
+        drag.page && !drag.page.pin ? "copy" : "move";
     }
   }
 
@@ -409,7 +414,8 @@ export class SvalPanelDrag {
 
   /**
    * The page History is dragging over this window, `{ url, title, icon,
-   * entry }`, from its `dragstart` to its `dragend`, or null.
+   * entry }`, or the pin the pins row is dragging, `{ pin }` with its guid,
+   * from its `dragstart` to its `dragend`, or null.
    */
   #page = null;
 
@@ -420,6 +426,16 @@ export class SvalPanelDrag {
    */
   pageDragStarted(page) {
     this.#page = page;
+  }
+
+  /**
+   * The pins row starts dragging the pin `guid`, which a drop on the tree
+   * unpins.
+   *
+   * @param {string} guid
+   */
+  pinDragStarted(guid) {
+    this.#page = { pin: guid };
   }
 
   /**
@@ -711,6 +727,19 @@ export class SvalPanelDrag {
     }
     event.preventDefault();
     const { plan, id } = drag;
+    if (drag.page?.pin) {
+      // The pin's tile can leave the row before its `dragend`.
+      this.#page = null;
+      this.#drag = null;
+      this.paint();
+      if (plan.move) {
+        const [{ newParent, before, after }] = plan.move;
+        this.#view.guard("unpin", () =>
+          this.#view.unpin(drag.page.pin, { newParent, before, after })
+        );
+      }
+      return;
+    }
     if (drag.page) {
       this.#drag = null;
       this.paint();
@@ -829,7 +858,10 @@ export class SvalPanelDrag {
     }
   }
 
-  /** Ends a page's drag from History, which its own `dragend` ends. */
+  /**
+   * Ends a page's drag from History, or a pin's from the pins row, which its
+   * own `dragend` ends.
+   */
   pageDragEnded() {
     this.#page = null;
     if (this.#drag?.page) {

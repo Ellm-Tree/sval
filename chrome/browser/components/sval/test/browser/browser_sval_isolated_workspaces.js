@@ -236,9 +236,9 @@ add_task(async function an_isolated_workspaces_tabs_share_a_jar_of_their_own() {
 
 /**
  * An extension asking for containers installs in Sval (extension
- * compatibility spec §2) and runs beside an isolated workspace. Its
- * containers calls fail where it can catch them, and its startup's write to
- * the locked containers pref leaves the workspace's tabs and jar alone.
+ * compatibility spec §2) and finds an isolated Workspace as a container
+ * (isolated tabs spec §6). Its startup's write to the locked containers pref
+ * leaves the workspace's tabs and jar alone.
  */
 add_task(async function a_containers_extension_leaves_the_workspace_alone() {
   const id = await workspace({ isolated: true, urls: [PAGE_A] });
@@ -310,14 +310,14 @@ add_task(async function a_containers_extension_leaves_the_workspace_alone() {
     return within(extension.awaitMessage(what), 10_000, `the ${what} answer`);
   };
 
-  const query = await ask("query");
-  Assert.ok(
-    query.error || !query.value.length,
-    "the containers API rejects in the extension, or finds none"
-  );
   // The workspace's jar is a hidden identity, which the tabs API names as
   // it names any container (extension compatibility spec §1).
   const store = `firefox-container-${jar}`;
+  const query = await ask("query");
+  Assert.ok(
+    query.value?.some(found => found.cookieStoreId === store),
+    "the extension finds the isolated Workspace as a container"
+  );
   Assert.deepEqual(
     await ask("stores", PAGE_A),
     { value: [store] },

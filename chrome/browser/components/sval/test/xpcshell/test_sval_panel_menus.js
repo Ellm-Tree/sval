@@ -38,6 +38,9 @@ add_task(function context_menu_items_depend_on_row_kind() {
       "createSplitSeparator",
       "createSplit",
       "addToSplit",
+      "isolateSeparator",
+      "isolateTab",
+      "shareTab",
       "loadSeparator",
       "unload",
       "keepLoaded",
@@ -51,7 +54,7 @@ add_task(function context_menu_items_depend_on_row_kind() {
     "a tab is a leaf: a new tab beside it, a copy of it, rename and its undoing, the moves, Pin and Pin " +
       "to This Workspace, Add to Favorites, copy as a Markdown link, style " +
       "its site, Markup on its page, a " +
-      "split beside it or one to join, unload, keep loaded, the media button'sentry, close, " +
+      "split beside it or one to join, a jar of its own or the Workspace's, unload, keep loaded, the media button'sentry, close, " +
       "then Archive and Never archive, " +
       "each block of like entries after a separator, and no colour or " +
       "emoji, which would need a row wide enough to show them"
@@ -122,6 +125,14 @@ add_task(function context_menu_items_depend_on_row_kind() {
         ["archiveSeparator", "archive", "neverArchive"].includes(item)
       ),
       "an agent's tab is never archived, so its menu offers neither entry"
+    );
+  }
+  for (const options of [{ agent: true }, { temporary: true }]) {
+    Assert.ok(
+      !contextMenuItems(TAB, options).some(item =>
+        ["isolateSeparator", "isolateTab", "shareTab"].includes(item)
+      ),
+      "an agent's tab and a private window's keep their Workspace's jar"
     );
   }
   Assert.deepEqual(

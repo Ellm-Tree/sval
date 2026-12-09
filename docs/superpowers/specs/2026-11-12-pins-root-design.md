@@ -35,7 +35,8 @@ Favorite and its pin.
 | **The pins root's order is the row's order.** The tree order replaces the `home_order` field. | One order, kept by the tree's own moves. |
 | **The favorite button, the Favorites menus and the extensions' bookmarks API read only the Favorites root.** | Decision 0137. A pin is not a favorite. |
 | **"Pin" on a favorite copies it into the pins root.** The favorite stays where it is. | The two collections are independent. |
-| **"Move to Favorites" on a pin or a pinned folder moves it into the Favorites root.** It replaces Unpin. | Outside the pins root, the Favorites root is the only place to keep the pin. |
+| **"Move to Favorites" on a pin or a pinned folder moves it into the Favorites root.** | Outside the pins root, the Favorites root is the only place to keep the pin. |
+| **"Unpin" on a pin deletes it and makes its page a tab in the window's Workspace.** Dropping a pin on the tab list does the same at the drop. | A pin made from a tab goes back to being a tab, with no Favorite left behind. |
 | **Folders are made in the row.** | The Favorites menus don't show pins, so the pins row needs its own way to make folders. |
 
 ### 3.1 Rejected approaches
@@ -78,7 +79,8 @@ Pins spec §4 stands. Added to it:
 - **The row's context menu** has "New Folder…", which adds an empty folder
   at the end of the row.
 - **A pin's menu** (pins spec §8) has "Move to Folder ›", listing the row's
-  folders, after Show in ›. Its "Unpin" becomes "Move to Favorites".
+  folders, after Show in ›. Its "Unpin" stays, before "Move to
+  Favorites", and a pin folder's menu has no Unpin.
 - **A folder tile's menu:** Show in › · separator · Rename… · separator ·
   Move Contents to Row · Move to Favorites · Delete. Move Contents to Row
   moves the folder's contents to the row where the folder stood, then
@@ -89,6 +91,13 @@ Pins spec §4 stands. Added to it:
 - **Move to Favorites** moves the pin or folder to the end of the Favorites
   root and clears its scope. The pin's open page becomes a normal tab at the
   top of the tab list, as with Unpin (pins spec §8). Undo reverses the move.
+- **Unpin** deletes the pin, in the row or a pin folder, and its page in
+  this window becomes a normal tab at the top of the tab list, opened at the
+  pin's address when the pin had no page there. A pin folder it leaves
+  holding one pin or none goes, as a move out of it does. Dragging a pin
+  onto the tab list unpins it, its page filed where it is dropped. The
+  delete is made at once, and Undo puts the pin back with its scope, its
+  page its page again.
 - **Pin**, in the Favorites context menu, copies the favorite or folder into
   the pins root at the end of the row, with new guids. The menu offers no
   "Pin" for a favorite whose address a pin already has.

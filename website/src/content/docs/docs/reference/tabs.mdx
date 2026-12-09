@@ -59,6 +59,14 @@ set by dragging. The row shows only when there are pins.
 - Dropping a pin on the middle of a pin folder's tile moves the pin into
   the pin folder. Dragging a pin from the open pin folder onto the row
   takes the pin out of the pin folder.
+
+<Since v="0.1.0-rc.13">
+
+- Dropping a pin on the list of tabs unpins the pin, and the pin's page
+  becomes a tab where you drop the pin.
+
+</Since>
+
 - Right-clicking the row next to the pins shows **New Pin Folder…**. It
   asks for a name, then adds an empty pin folder at the end of the row.
 
@@ -303,6 +311,15 @@ moves with it.
   row, and Move to Pin Folder shows only when the row has one.
 - **Rename…** This changes the pin's name.
 - **Edit address…** This changes the address the pin goes back to.
+
+<Since v="0.1.0-rc.13">
+
+- **Unpin.** The pin leaves the pins row, and the pin's page becomes a
+  tab at the top of the list of tabs. Undo in the message that follows
+  brings the pin back.
+
+</Since>
+
 - **Move to Favorites.** The pin leaves the pins row and goes to the end of
   your Favorites. Sval forgets which Workspaces you chose for the pin. If
   the pin's page is open, the page becomes a tab at the top of the list of

@@ -11,7 +11,8 @@
  *
  * DOM: .sval-pins > .sval-pins-lines > .sval-pins-line (a grid) >
  * .sval-pin-slot > button.sval-pin, then a .sval-pin-refresh or
- * .sval-pin-audio button beside it; .sval-pins-drop, .sval-pins-drop-line
+ * .sval-pin-audio button beside it and an isolated pin's
+ * span.sval-pin-isolated; .sval-pins-drop, .sval-pins-drop-line
  * and .sval-pins-hairline after the lines.
  */
 /* stylelint-disable stylelint-plugin-mozilla/use-design-tokens */
@@ -271,6 +272,36 @@
 
   &:focus-visible {
     outline: 2px solid var(--sval-focus);
+  }
+}
+
+/* An isolated pin: the isolated Workspace's box, in `sval-iso-pill.css`'s
+   ink, at the bottom end corner, as an isolated Workspace's tile wears it
+   (`.sval-strip-isolated`). */
+.sval-pin-isolated {
+  position: absolute;
+  bottom: -3px;
+  inset-inline-end: -3px;
+  width: 14px;
+  height: 14px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: light-dark(var(--sval-palette-ink-700), var(--sval-palette-ink-200));
+  color: light-dark(#ffffff, var(--sval-palette-ink-950));
+  box-shadow: 0 0 0 2px var(--sval-pin-panel);
+  pointer-events: none;
+
+  .sval-pins-popover & {
+    box-shadow: 0 0 0 2px var(--panel-background-color);
+  }
+
+  &::before {
+    content: "";
+    width: 9px;
+    height: 9px;
+    background: currentColor;
+    mask: url("chrome://browser/content/sval/workspace-isolated.svg") center / contain no-repeat;
   }
 }
 

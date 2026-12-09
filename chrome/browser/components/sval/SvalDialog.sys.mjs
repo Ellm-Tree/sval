@@ -82,6 +82,9 @@ export function openSvalDialogPage(win, url, args = {}) {
  *   shown when there is no field.
  * @param {Array<{id: string, label: string, checked?: boolean}>}
  *   [options.checkboxes] Checkboxes under the text, in order.
+ * @param {{label: string, options: Array<{id: string, label: string}>,
+ *   value: string}} [options.choices] One choice among a few, as radios
+ *   under the text, named by `label`, with the option `value` chosen.
  * @param {string} options.primary The primary button's label: a verb.
  * @param {string|null} [options.secondary] The cancelling button's label,
  *   or null for none.
@@ -96,8 +99,9 @@ export function openSvalDialogPage(win, url, args = {}) {
  *   for a press of `ok` or `extra` before it answers. Returning true keeps
  *   the dialog up, for a button that acts in place.
  * @returns {Promise<{ok: boolean, extra?: boolean, value?: string,
- *   checked?: {[id: string]: boolean}}>} `ok` for the primary button, with
- *   the field's untrimmed value when there is one. `extra` for the third
+ *   choice?: string, checked?: {[id: string]: boolean}}>} `ok` for the
+ *   primary button, with the field's untrimmed value when there is one and
+ *   the chosen option's id when there are choices. `extra` for the third
  *   answer. Anything else, Escape included, and a window with no dialog
  *   box, is `{ok: false}`. Every answer, Escape included, carries each
  *   checkbox's state by its id when there are any, because a "Don't ask
@@ -117,6 +121,7 @@ export async function openSvalDialog(
     field,
     details,
     checkboxes = [],
+    choices,
     primary,
     secondary = "Cancel",
     extra,
@@ -143,6 +148,8 @@ export async function openSvalDialog(
     field,
     details,
     checkboxes,
+    choices,
+    choice: choices?.value,
     onOpen,
     onButton,
     checked: Object.fromEntries(checkboxes.map(c => [c.id, !!c.checked])),
@@ -158,6 +165,7 @@ export async function openSvalDialog(
       return {
         ok: true,
         ...(field ? { value: args.result.value } : {}),
+        ...(choices ? { choice: args.choice } : {}),
         ...checked,
       };
     case "extra":

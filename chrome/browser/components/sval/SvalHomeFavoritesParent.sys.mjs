@@ -27,6 +27,7 @@ import {
 import { WINDOW_WORKSPACE_TOPIC } from "moz-src:///browser/components/sval/SvalPanelModel.sys.mjs";
 import { WORKSPACE } from "moz-src:///browser/components/sval/SvalTree.sys.mjs";
 import {
+  ISOLATED_PIN_TEXT,
   pinOf,
   slotsIn,
 } from "moz-src:///browser/components/sval/SvalPinsModel.sys.mjs";
@@ -217,7 +218,11 @@ export class SvalHomeFavoritesParent extends JSWindowActorParent {
     const tiles =
       store && enabled ? this.#shownHere(store.home()).map(withIcon) : [];
     try {
-      this.sendAsyncMessage("Row", { enabled, tiles });
+      this.sendAsyncMessage("Row", {
+        enabled,
+        tiles,
+        isolatedText: ISOLATED_PIN_TEXT,
+      });
     } catch {
       // The page went away while the row was read.
     }

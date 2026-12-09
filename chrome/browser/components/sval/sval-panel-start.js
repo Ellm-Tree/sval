@@ -269,6 +269,7 @@ Object.assign(SvalPanel, {
       settings: this._settings,
     });
     this._listenToEngine();
+    this._watchCloseCommand();
 
     // Each window redraws when an agent's workspace is added; `SvalAgents`
     // runs the one pass that publishes it, which every window draws through
@@ -314,14 +315,25 @@ Object.assign(SvalPanel, {
    * agent's popup is handed its workspace before this runs
    * (`SvalAgentTabRegistry` `onWindowBeforeShow`).
    *
+   * A popup in an isolated tab's jar is ephemeral, the island's own
+   * (`SvalIsolatedTabs`), and files nothing in the opener's Workspace.
+   *
    * @returns {string|null} The workspace, or null for a full window, a
-   *   popup with no opener, and one whose opener is in no workspace.
+   *   popup with no opener, one whose opener is in no workspace, and one on
+   *   an isolated tab's island.
    */
   _openerWorkspace() {
     if (window.toolbar.visible) {
       return null;
     }
     const bc = this._modules.SvalTabs.selectedBrowser(window)?.browsingContext;
+    if (
+      this._modules.SvalWorkspaceJar.isOwnJar(
+        bc?.originAttributes?.userContextId ?? 0
+      )
+    ) {
+      return null;
+    }
     const opener = (bc?.crossGroupOpener ?? bc?.opener)?.top;
     return this._modules.workspaceOfBrowser(opener?.embedderElement) ?? null;
   },

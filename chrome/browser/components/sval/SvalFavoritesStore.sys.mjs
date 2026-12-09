@@ -430,8 +430,8 @@ export class SvalFavoritesStore {
   /**
    * The pins (pins spec §4) and the home page's row (home-favorites spec
    * §3), which are one list: the pins root's children in its order, a
-   * folder with its contents, as `{ guid, kind, name, url, local, scope,
-   * children }`. Separators, bookmarklets and refused addresses are left
+   * folder with its contents, as `{ guid, id, isolated, kind, name, url,
+   * local, scope, children }`. Separators, bookmarklets and refused addresses are left
    * out: a bookmarklet would run on the home page itself, even pinned from
    * another device.
    *
@@ -442,8 +442,12 @@ export class SvalFavoritesStore {
       row.kind !== "separator" &&
       !(row.url && isBookmarklet(row.url)) &&
       !row.refused;
+    // A pin's page opens in the jar its `id` and `isolated` name
+    // (`SvalWorkspaceJar.pinJar`).
     const tile = (row, depth = 0) => ({
       guid: row.guid,
+      id: row.id,
+      isolated: row.isolated,
       kind: row.kind,
       name: row.name,
       url: row.url ?? null,
@@ -481,6 +485,8 @@ export class SvalFavoritesStore {
    * @param {boolean} [what.local] The `local` mark of the node `url` was
    *   copied from, for an address this device did not just produce
    *   (`SvalEngine`'s `markLocal`).
+   * @param {boolean} [what.isolated] For a pin, whether it has a cookie jar
+   *   of its own (isolated tabs spec §5).
    * @returns {Promise<string|null>} The favorite's guid, or null when it was
    *   one already.
    */
@@ -494,6 +500,7 @@ export class SvalFavoritesStore {
     beforeUndo = null,
     undoable = true,
     local,
+    isolated = false,
   }) {
     const address = normalUrl(url);
     return this.#write(async () => {
@@ -519,6 +526,9 @@ export class SvalFavoritesStore {
       ];
       if (scope?.length && parentGuid === PINS_ROOT) {
         ops.push({ kind: "setPinScope", id, scope: [...scope] });
+      }
+      if (isolated && this.isWithin(parentGuid, PINS_ROOT)) {
+        ops.push({ kind: "setIsolation", id, isolated: true });
       }
       return {
         ops,
@@ -802,10 +812,18 @@ export class SvalFavoritesStore {
       }
       const scoped = !!row.pinScope;
       const left = await this.#pinFolderLeftOps(row, FAVORITES_ROOT);
+      // A jar of its own is a pin's too, and the pass after deletes its data
+      // (`SvalWorkspaceJar.prunePins`).
+      const isolation = isolated => ({
+        kind: "setIsolation",
+        id: row.id,
+        isolated,
+      });
       return {
         ops: [
           // The scope is a pin's, and only a pin takes one.
           ...(scoped ? [{ kind: "setPinScope", id: row.id, scope: null }] : []),
+          ...(row.isolated ? [isolation(false)] : []),
           {
             kind: "moveNode",
             id: row.id,
@@ -820,9 +838,47 @@ export class SvalFavoritesStore {
           ...(scoped
             ? [{ kind: "setPinScope", id: row.id, scope: row.pinScope }]
             : []),
+          ...(row.isolated ? [isolation(true)] : []),
         ],
         changed: [guid, ...left.changed],
         removed: left.removed,
+        answerEntry: true,
+      };
+    });
+  }
+
+  /**
+   * Deletes the pin `guid`, in the row or a pin folder, for Unpin, which
+   * makes its page a tab, as one change. A pin folder it leaves holding one
+   * pin or none goes, as {@link movePin} has it.
+   *
+   * @param {string} guid
+   * @returns {Promise<object|null>} the change's Undo entry, for
+   *   {@link undoChange}, or null when nothing changed.
+   */
+  unpin(guid) {
+    return this.#write(async () => {
+      const row = this.get(guid);
+      if (!row?.url || !this.isPinned(guid)) {
+        return { ops: [] };
+      }
+      const left = await this.#pinFolderLeftOps(row, null);
+      // A node added again takes no scope or isolation, so they come back
+      // after it.
+      return {
+        ops: [{ kind: "remove", id: row.id }, ...left.ops],
+        undo: [
+          ...left.undo,
+          await this.#readdOp(row, true),
+          ...(row.pinScope
+            ? [{ kind: "setPinScope", id: row.id, scope: row.pinScope }]
+            : []),
+          ...(row.isolated
+            ? [{ kind: "setIsolation", id: row.id, isolated: true }]
+            : []),
+        ],
+        changed: left.changed,
+        removed: [guid, ...left.removed],
         answerEntry: true,
       };
     });
@@ -1453,6 +1509,7 @@ export class SvalFavoritesStore {
         name: row.name ?? "",
         url: row.url ?? null,
         pinScope: row.pinScope ?? null,
+        isolated: !!row.isolated,
         added: row.added,
         contentAt: row.contentAt,
         placementAt: row.placementAt,

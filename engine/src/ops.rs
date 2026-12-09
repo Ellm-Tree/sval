@@ -359,12 +359,20 @@ fn require_visit(doc: &Document, id: NodeId) -> Result<(), Failure> {
     }
 }
 
-/// Refuses a node that is not a workspace, for a call only a workspace can
-/// take. `id` is known to be in the document.
-pub(crate) fn require_workspace(doc: &Document, id: NodeId) -> Result<(), Failure> {
+/// Refuses a node with no cookie jar to choose: anything but a workspace, a
+/// tab or a pin. `id` is known to be in the document.
+fn require_isolatable(doc: &Document, id: NodeId) -> Result<(), Failure> {
     match doc.node(id) {
-        Some(node) if node.kind == crate::types::NodeKind::Workspace => Ok(()),
-        _ => Err(Invalid::new(Reason::NotAWorkspace, format!("not a workspace: {id}")).into()),
+        Some(node)
+            if matches!(node.kind, NodeKind::Workspace | NodeKind::Tab) || doc.is_pin(id) =>
+        {
+            Ok(())
+        }
+        _ => Err(Invalid::new(
+            Reason::NotAWorkspace,
+            format!("not a workspace, tab or pin: {id}"),
+        )
+        .into()),
     }
 }
 
@@ -561,9 +569,10 @@ pub(crate) enum Op {
     /// A device's own workspace, marked with the writing
     /// device.
     AddDeviceWorkspace { name: String, id: String },
-    /// Whether a workspace's tabs use a cookie jar of their own (isolated
-    /// workspaces spec §5). Only the lifecycle group is stamped, so it never
-    /// competes with a rename or a recolour made elsewhere (spec §5.1).
+    /// Whether a workspace's tabs, or one tab or pin, use a cookie jar of
+    /// their own (isolated workspaces spec §5, isolated tabs spec §2). Only
+    /// the lifecycle group is stamped, so it never competes with a rename or
+    /// a recolour made elsewhere (spec §5.1).
     SetIsolation {
         id: String,
         #[serde(default, deserialize_with = "null_as_default")]
@@ -595,6 +604,9 @@ pub(crate) enum Op {
         after: Option<String>,
         #[serde(default, deserialize_with = "null_as_default")]
         local: bool,
+        /// A tab with a cookie jar of its own from its creation (isolated
+        /// tabs spec §2), as `AddWorkspace` takes `isolated`.
+        isolated: Option<bool>,
     },
     MoveNode {
         id: String,
@@ -848,11 +860,11 @@ pub(crate) fn apply_op(
             Ok(Applied::added(id))
         }
         Op::SetIsolation { id, isolated } => {
-            // Only a workspace has a cookie jar to choose (isolated
-            // workspaces spec §5).
+            // A workspace, a tab and a pin have a cookie jar to choose
+            // (isolated workspaces spec §5, isolated tabs spec §2).
             let id = parse_id(&id)?;
             require_node(doc, id)?;
-            require_workspace(doc, id)?;
+            require_isolatable(doc, id)?;
             doc.set_isolation(id, isolated, by, now);
             Ok(Applied::default())
         }
@@ -901,6 +913,7 @@ pub(crate) fn apply_op(
             before,
             after,
             local,
+            isolated,
         } => {
             let parent = parse_id(&parent)?;
             let id = parse_id(&id)?;
@@ -918,6 +931,7 @@ pub(crate) fn apply_op(
                 crate::tree::insert_tab_between(doc, parent, before, after, name, url, id, by, now);
             }
             mark_local(doc, id, local);
+            isolate_at_creation(doc, id, isolated);
             Ok(Applied::added(id))
         }
         Op::MoveNode {
@@ -1277,7 +1291,7 @@ pub(crate) fn remove(doc: &mut Document, id: &str) -> Result<(), Failure> {
     Ok(())
 }
 
-/// Marks a workspace just added as isolated. The flag is part of the
+/// Marks a workspace or tab just added as isolated. The flag is part of the
 /// lifecycle group the add already stamped, so it shares that stamp: a
 /// second write at the same instant would be one write described twice.
 fn isolate_at_creation(doc: &mut Document, id: NodeId, isolated: Option<bool>) {

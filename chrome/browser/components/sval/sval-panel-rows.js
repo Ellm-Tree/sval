@@ -48,6 +48,10 @@
    */
   const UNOPENABLE_TEXT = "Can't open on this device";
 
+  /** What an isolated tab's mark means, in its tooltip. */
+  const ISOLATED_TAB_TEXT =
+    "Isolated: sites in this tab can’t see your other sign-ins";
+
   /** What a card sets to step off a block of its own lightness. */
   const CARD_STEP_PROPERTIES = [
     "--sval-on-l",
@@ -846,6 +850,9 @@
         } else if (el.getAttribute("data-loaded") === "false") {
           parts.push("not loaded");
         }
+        if (row.isolated) {
+          parts.push("isolated");
+        }
         if (this._agentLabel) {
           parts.push(
             this._modules.SvalAgentControl.isWorkspaceHeld(this._workspace.id)
@@ -1037,6 +1044,17 @@
       name.className = "sval-row-name";
       this._paintRowText(name, row);
       el.append(name);
+
+      // An isolated tab's mark, the isolated Workspace's box with no name
+      // (isolated tabs spec §5). The description says what it means
+      // (`_describeRow`).
+      if (row.isolated) {
+        const mark = this._html("span");
+        mark.className = "sval-row-isolated";
+        mark.setAttribute("aria-hidden", "true");
+        mark.title = ISOLATED_TAB_TEXT;
+        el.append(mark);
+      }
 
       // Shown while what the row stands for plays sound, or holds media it
       // paused or muted (spec §10.7). Its menu's entry is the keyboard's way

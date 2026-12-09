@@ -23,16 +23,16 @@ async function closeContextMenu(menu) {
 
 /**
  * The commands a row's menu shows while nothing plays, on a tab nobody
- * renamed: the media entry shows only for a row with sound
- * (`SvalPanelRowMenu`), and Remove Name only on a tab with a name of the
- * user's.
+ * renamed or isolated: the media entry shows only for a row with sound
+ * (`SvalPanelRowMenu`), Remove Name only on a tab with a name of the
+ * user's, and Stop Isolating Tab… only on a tab with a jar of its own.
  *
  * @param {string} kind A `NodeKind`.
  * @returns {string[]}
  */
 function silentMenuItems(kind) {
   return SvalPanelModel.contextMenuItems(kind).filter(
-    command => command !== "media" && command !== "clearLabel"
+    command => !["media", "clearLabel", "shareTab"].includes(command)
   );
 }
 

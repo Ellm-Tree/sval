@@ -8,6 +8,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
   ensureCard: "moz-src:///browser/components/sval/SvalCard.sys.mjs",
   SvalAgents: "moz-src:///browser/components/sval/SvalAgents.sys.mjs",
   SvalClock: "moz-src:///browser/components/sval/SvalClock.sys.mjs",
+  SvalContainers: "moz-src:///browser/components/sval/SvalContainers.sys.mjs",
   SvalArchive: "moz-src:///browser/components/sval/SvalArchive.sys.mjs",
   SvalDeviceNames: "moz-src:///browser/components/sval/SvalDeviceNames.sys.mjs",
   SvalEngine: "moz-src:///browser/components/sval/SvalEngine.sys.mjs",
@@ -165,6 +166,8 @@ export const SvalSession = {
     }
 
     lazy.SvalFolderUpkeep.startFor(engine, settings);
+    // Extensions hear of containers made, changed and deleted from the tree.
+    lazy.SvalContainers.start();
 
     // Agent access (agent-control spec §3.2). One listener per process.
     lazy.SvalAgents.start({

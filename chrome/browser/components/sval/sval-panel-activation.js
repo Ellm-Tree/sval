@@ -109,11 +109,15 @@ Object.assign(SvalPanel, {
     if (!node?.content?.url) {
       return;
     }
+    // An isolated tab opens in its own jar, every other tab in the jar the
+    // window's new tabs take.
     this._modules.SvalRestore.materialise(
       window,
       node,
       row.id,
-      this._modules.SvalTabs.defaultUserContextId(window) ?? 0
+      !this._isPrivate && node.lifecycle?.isolated
+        ? this._modules.SvalWorkspaceJar.tabJar(row.id)
+        : (this._modules.SvalTabs.defaultUserContextId(window) ?? 0)
     );
   },
 

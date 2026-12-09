@@ -4,6 +4,8 @@ description: Put back tabs you closed together, or a group, pin, or Workspace yo
 ---
 
 import Screenshot from "../../../../../components/Screenshot.astro";
+import Since from "../../../../../components/docs/Since.astro";
+import Until from "../../../../../components/docs/Until.astro";
 
 When you close several tabs at once, or delete a group, a pin, or a
 Workspace, a message at the bottom of the Workspace panel offers
@@ -35,8 +37,22 @@ The tabs, group, pin, or Workspace come back where they were.
 - If you close the window or quit Sval while the message shows, the change
   is made for good.
 - Your other devices hear about the change only once the message goes.
+
+<Until v="0.1.0-rc.13">
+
 - Closing a single tab shows no message. <kbd>⇧⌘T</kbd> (<kbd>Ctrl+Shift+T</kbd> on Windows and
   Linux) reopens the tab you closed last.
+
+</Until>
+
+<Since v="0.1.0-rc.13">
+
+- Closing a single isolated tab outside a Split shows the message too, and
+  Undo brings the tab back signed in. Closing any other single tab shows no
+  message, and <kbd>⇧⌘T</kbd> (<kbd>Ctrl+Shift+T</kbd> on Windows and
+  Linux) reopens the tab you closed last.
+
+</Since>
 
 ## Related pages
 

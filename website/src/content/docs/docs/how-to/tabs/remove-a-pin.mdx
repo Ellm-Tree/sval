@@ -4,15 +4,41 @@ description: Keep a pin's site as a Favorite, or delete the pin.
 ---
 
 import Screenshot from "../../../../../components/Screenshot.astro";
+import Since from "../../../../../components/docs/Since.astro";
+import Until from "../../../../../components/docs/Until.astro";
+
+<Until v="0.1.0-rc.13">
 
 Moving a pin to Favorites takes the pin out of the pins row and puts its
 site at the end of your Favorites. Deleting a pin removes it from the pins
 row.
 
+</Until>
+
+<Since v="0.1.0-rc.13">
+
+Unpinning a pin turns the pin's page back into a tab in your Workspace.
+Moving a pin to Favorites puts the pin's site at the end of your Favorites,
+and deleting a pin removes the pin from the pins row.
+
+</Since>
+
 You pinned a Codeberg project for a week of work on it, and the work is
 done.
 
 <Screenshot name="docs-pin-menu" frame="rounded" maxWidth={400} alt="The Roon pin's menu, with Move to Favorites and Delete at the bottom" />
+
+<Since v="0.1.0-rc.13">
+
+## Make it a tab again
+
+1. In the pins row, right-click the pin, then choose **Unpin**.
+
+The pin leaves the pins row, and the pin's page becomes a tab at the top of
+your Workspace's tabs. To choose where the tab goes, drag the pin from the
+pins row and drop the pin between two tabs or on a group in your Workspace.
+
+</Since>
 
 ## Keep it as a Favorite
 
@@ -43,10 +69,26 @@ Deleting a pin never deletes a Favorite with the same address.
   pins and lose the pin folder, choose **Move Contents to Row**.
 - A pin inside a pin folder has no Move to Favorites of its own. Delete
   removes that pin from the pin folder.
+
 - To take back a Move to Favorites, select **Undo** in the message at the
   bottom of the Workspace panel. The message stays for 8 seconds. The pin
   goes back to its place in the row, and its open page becomes the pin's
   page again.
+
+<Since v="0.1.0-rc.13">
+
+- Unpin acts on the pin in every Workspace, and the pin's page becomes
+  a tab in the Workspace you unpinned the pin from. A message at the bottom
+  of the Workspace panel offers **Undo** for 8 seconds.
+- While a pin is selected, the menu bar's Tab menu has **Unpin** too.
+- When the pin's page isn't open, Unpin opens the pin's saved page in
+  the new tab.
+- When you unpin a pin from a pin folder that holds two pins, the other pin
+  takes the pin folder's place in the pins row.
+- When you unpin an isolated pin, the pin's page becomes an isolated tab
+  that keeps the pin's sign-ins.
+
+</Since>
 
 ## Related pages
 

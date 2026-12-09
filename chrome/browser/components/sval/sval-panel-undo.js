@@ -30,9 +30,9 @@ Object.assign(SvalPanel, {
    * Holds back the delete of nodes in the document: several tabs, a group,
    * or a Workspace, with everything inside each.
    *
-   * Their rows leave at once. Their tabs in this window are hidden and
-   * unloaded, so a deleted tab plays nothing and holds no memory while the
-   * message shows; the tab on screen hands over first to the tab a close
+   * Their rows leave at once. Their tabs in this window are hidden, and
+   * unloaded once the message shows, so a deleted tab plays nothing and
+   * holds no memory while the message shows; the tab on screen hands over first to the tab a close
    * would land on (`_findTabToBlurTo`), or to a new home tab when they are
    * every tab the window has (`keepOneTab`). A Workspace the window shows
    * is left as a switch leaves one (`SvalWindowWorkspace.resolve`), and any of
@@ -86,22 +86,29 @@ Object.assign(SvalPanel, {
       if (workspace) {
         this._refreshOtherWindows();
       }
-      const tabs = workspace ? this._tabsOfNodes(going) : pending.tabs;
-      await Promise.all(
-        tabs.map(tab =>
-          this._modules.SvalFirefox.unloadForDelete(tab.documentGlobal, tab)
-        )
-      );
-      // A tab sharing the camera, microphone or screen refuses the hide
-      // until the unload has stopped it.
-      if (!pending.settled) {
-        for (const tab of pending.tabs) {
-          if (!tab.closing && !tab.hidden) {
-            this._modules.SvalFirefox.hideForDelete(window, tab);
-          }
+    });
+    // The unload follows the message, since it waits for each page's
+    // process to hand over the page's session state
+    // (`SvalFirefox.unloadForDelete`). Undo, or the delete made first,
+    // leaves the tabs to them.
+    if (pending.settled) {
+      return;
+    }
+    const tabs = workspace ? this._tabsOfNodes(going) : pending.tabs;
+    await Promise.all(
+      tabs.map(tab =>
+        this._modules.SvalFirefox.unloadForDelete(tab.documentGlobal, tab)
+      )
+    );
+    // A tab sharing the camera, microphone or screen refuses the hide
+    // until the unload has stopped it.
+    if (!pending.settled) {
+      for (const tab of pending.tabs) {
+        if (!tab.closing && !tab.hidden) {
+          this._modules.SvalFirefox.hideForDelete(window, tab);
         }
       }
-    });
+    }
   },
 
   /**

@@ -23,6 +23,7 @@ import { SvalPinPages } from "moz-src:///browser/components/sval/SvalPinPages.sy
 import { SvalScope } from "moz-src:///browser/components/sval/SvalScope.sys.mjs";
 import { isPin } from "moz-src:///browser/components/sval/SvalPinTab.sys.mjs";
 import {
+  ISOLATED_PIN_TEXT,
   NARROW_PANEL_PX,
   PINS_LINES_PREF,
   PINS_QUICK_PEEK_PREF,
@@ -76,6 +77,8 @@ ChromeUtils.defineESModuleGetters(lazy, {
   setTimeout: "resource://gre/modules/Timer.sys.mjs",
   clearTimeout: "resource://gre/modules/Timer.sys.mjs",
   SvalTabs: "moz-src:///browser/components/sval/SvalTabs.sys.mjs",
+  SvalWorkspaceJar:
+    "moz-src:///browser/components/sval/SvalWorkspaceJar.sys.mjs",
 });
 
 /** A pin dragged along the row, or out of a pin folder's popover. */
@@ -251,6 +254,32 @@ export async function deletePin(guid) {
 }
 
 /**
+ * Marks an isolated pin's tile as an isolated tab's row is marked
+ * (isolated tabs spec §5): the isolated Workspace's box at the tile's
+ * corner, which the tile's description and tooltip put in words.
+ *
+ * @param {Element} slot The tile's `.sval-pin-slot`.
+ * @param {Element} tile Its `button.sval-pin`.
+ * @param {object|null} pin The pin the tile shows, which may be isolated.
+ */
+function markIsolated(slot, tile, pin) {
+  if (!pin?.isolated) {
+    return;
+  }
+  const mark = htmlElement(slot.ownerDocument, "span", {
+    className: "sval-pin-isolated",
+  });
+  mark.setAttribute("aria-hidden", "true");
+  slot.append(mark);
+  const said = tile.getAttribute("aria-description");
+  tile.setAttribute(
+    "aria-description",
+    said ? `${said}, isolated` : "isolated"
+  );
+  tile.title += `\n${ISOLATED_PIN_TEXT}`;
+}
+
+/**
  * The caption a folder's tile, wide with one of its pins, names the folder
  * by over the pin's name, as a named split names itself over its panes.
  *
@@ -387,7 +416,11 @@ export class SvalPinsRow {
 
     this.#pages = SvalPinPages.for(win, {
       workspaceId: () => lazy.SvalWindowWorkspace.of(this.#window).id,
-      jar: () => lazy.SvalTabs.defaultUserContextId(win) ?? 0,
+      jar: pin =>
+        lazy.SvalWorkspaceJar.pinJar(
+          pin,
+          lazy.SvalTabs.defaultUserContextId(win) ?? 0
+        ),
       onChange: () => this.#pagesChanged(),
       onViewed: (workspaceId, guid) =>
         this.#panel.notePinViewed(workspaceId, guid),
@@ -817,6 +850,9 @@ export class SvalPinsRow {
     if (pin?.local) {
       tile.title += `\n${lazy.LOCAL_TOOLTIP}`;
     }
+    // The slot itself: a pin folder is no pin and wears no mark, as on the
+    // home page.
+    markIsolated(el, tile, slot);
     if (state?.playing && !folder) {
       const audio = htmlElement(doc, "button", { className: "sval-pin-audio" });
       audio.type = "button";
@@ -1038,7 +1074,7 @@ export class SvalPinsRow {
         this.#onDragStart(event);
         break;
       case "dragend":
-        this.dragEnded();
+        this.#pinDragEnded();
         break;
       case "dragover":
         this.#onDragOver(event);
@@ -1341,8 +1377,9 @@ export class SvalPinsRow {
         event.dataTransfer.effectAllowed = "move";
         this.#drag = { pin: item.guid, kind: item.kind };
         cell.setAttribute("data-dragging", "true");
+        this.#pinDragStarted(item);
       });
-      tile.addEventListener("dragend", () => this.dragEnded());
+      tile.addEventListener("dragend", () => this.#pinDragEnded());
       if (item.kind === "folder") {
         cell.setAttribute("data-folder", "true");
         const plate = htmlElement(doc, "span", { className: "sval-pin-plate" });
@@ -1370,6 +1407,7 @@ export class SvalPinsRow {
         );
         tile.append(this.#iconElement(item, "sval-pin-icon"));
         tile.addEventListener("click", () => this.select(item));
+        markIsolated(cell, tile, item);
       }
       tile.addEventListener("contextmenu", event => {
         event.preventDefault();
@@ -1659,6 +1697,7 @@ export class SvalPinsRow {
         label: "Move Contents to Row",
         hidden: !(folder && top),
       },
+      { id: "unpin", label: "Unpin", hidden: folder },
       { id: "moveToFavorites", label: "Move to Favorites", hidden: !top },
       { id: "delete", label: "Delete" },
     ];
@@ -1693,6 +1732,9 @@ export class SvalPinsRow {
         return;
       case "moveContents":
         await lazy.SvalFavoritesStore.readyInstance?.moveContentsOut(pin.guid);
+        return;
+      case "unpin":
+        await this.unpin(pin);
         return;
       case "moveToFavorites":
         await this.moveToFavorites(pin);
@@ -1745,14 +1787,79 @@ export class SvalPinsRow {
 
   /**
    * Moves a pin or a pin folder to the end of Favorites (pins-root spec
-   * §6). An open page becomes a normal tab at the top of the tab list. The
-   * move is made at once, and the panel's Undo message offers to take it
-   * back ({@link #undoMoveToFavorites}), so its commit has nothing left to
-   * make.
+   * §6). An open page becomes a normal tab at the top of the tab list.
    *
    * @param {object} pin
+   * @returns {Promise<void>}
    */
-  async moveToFavorites(pin) {
+  moveToFavorites(pin) {
+    const name =
+      pin.name ?? lazy.SvalFavoritesStore.readyInstance?.get(pin.guid)?.name;
+    return this.#takeOut(
+      pin,
+      store => store.moveToFavorites(pin.guid),
+      `Moved “${name}” to Favorites`
+    );
+  }
+
+  /**
+   * Unpins the pin `guid`, in the row or a pin folder, as {@link unpin}.
+   *
+   * @param {string} guid
+   * @param {object|null} [place] As {@link unpin} takes it.
+   * @returns {Promise<void>}
+   */
+  unpinGuid(guid, place = null) {
+    const pin = pinOf(this.slots, guid);
+    return pin ? this.unpin(pin, place) : Promise.resolve();
+  }
+
+  /**
+   * Unpin (pins-root spec §6): the pin goes, and its page becomes a tab
+   * of this window's Workspace, opened at the pin's address when the pin had
+   * no page here. An isolated pin's page becomes an isolated tab that keeps
+   * the pin's sign-ins.
+   *
+   * @param {object} pin A pin, in the row or a pin folder.
+   * @param {object|null} [place] Where a drop on the tab list put it, as
+   *   `SvalPanelModel.dropTarget` names a place; the top of the list
+   *   without one.
+   * @returns {Promise<void>}
+   */
+  async unpin(pin, place = null) {
+    if (pin.kind === "folder" || !pin.url) {
+      return;
+    }
+    const had = !!this.#pages.tabOf(pin.guid);
+    this.#pages.open(pin);
+    await this.#takeOut(
+      pin,
+      store => store.unpin(pin.guid),
+      `Unpinned “${pin.name || pin.url}”`,
+      { place, opened: !had }
+    );
+  }
+
+  /**
+   * Takes a pin or a pin folder out of the row with `write`, the store's
+   * one change. Each open page in this Workspace becomes a tab, filed at
+   * `place` or at the top of the tab list. The change is made at once, and
+   * the panel's Undo message offers to take it back
+   * ({@link #undoTakeOut}), so its commit has nothing left to make. A
+   * change the store did not make, as when another device deleted the
+   * pin first, leaves each page its pin's, closes the page `opened` for
+   * it, and offers nothing to take back.
+   *
+   * @param {object} pin
+   * @param {(store: object) => Promise<object|null>} write Makes the change
+   *   and answers its Undo entry, or null when it made none.
+   * @param {string} text The Undo message's.
+   * @param {object} [options]
+   * @param {object|null} [options.place]
+   * @param {boolean} [options.opened] Whether the caller opened the pin's
+   *   page for the change.
+   */
+  async #takeOut(pin, write, text, { place = null, opened = false } = {}) {
     const released = [];
     for (const guid of guidsOf(pin)) {
       const was = SvalPinPages.pageOfTab(this.#pages.tabOf(guid));
@@ -1763,33 +1870,37 @@ export class SvalPinsRow {
     }
     const store = lazy.SvalFavoritesStore.readyInstance;
     let entry = null;
-    let moved = false;
     try {
-      entry = (await store?.moveToFavorites(pin.guid)) ?? null;
-      moved = !!store;
+      entry = store ? ((await write(store)) ?? null) : null;
     } finally {
-      if (moved) {
+      if (entry) {
         // Released, each page is a tab no node describes until it is filed.
+        // An isolated pin's page becomes an isolated tab, signed in.
         const observer = this.#panel.observer;
         for (const { tab } of released.toReversed()) {
-          await observer?.fileTab(tab, { atTop: true });
+          lazy.SvalWorkspaceJar.givePinJarToTab(tab.userContextId);
+          await observer?.fileTab(tab, place ? { place } : { atTop: true });
         }
       } else {
-        // The pin stayed in the row, so its pages stay its pages.
+        // The pin stayed as it was, so its pages stay its pages.
         for (const { tab, was } of released) {
           if (!tab.closing) {
             this.#pages.take(tab, was, was);
             lazy.SvalPins.tellPage(tab);
           }
         }
+        if (opened) {
+          this.#pages.close(pin.guid);
+        }
       }
     }
-    const name =
-      pin.name ?? lazy.SvalFavoritesStore.readyInstance?.get(pin.guid)?.name;
+    if (!entry) {
+      return;
+    }
     await this.#panel.undo.defer(
-      `Moved “${name}” to Favorites`,
+      text,
       {
-        undo: () => this.#undoMoveToFavorites(pin.guid, entry, released),
+        undo: () => this.#undoTakeOut(pin.guid, entry, released),
         commit: () => [],
       },
       () => {}
@@ -1797,16 +1908,16 @@ export class SvalPinsRow {
   }
 
   /**
-   * The panel's Undo of Move to Favorites: the pin is back at its place in
-   * the row with its scope, and each page the move made a tab leaves the
+   * The panel's Undo of {@link #takeOut}: the pin is back at its place in
+   * the row with its scope, and each page the change made a tab leaves the
    * tree and is the pin's page again, as it was. A tab closed or moved to
    * another window meanwhile stays where it is.
    *
-   * @param {string} guid The pin or pin folder moved.
-   * @param {object|null} entry The move's Undo entry in the store.
+   * @param {string} guid The pin or pin folder taken out.
+   * @param {object|null} entry The change's Undo entry in the store.
    * @param {Array<{tab: object, was: object}>} released
    */
-  async #undoMoveToFavorites(guid, entry, released) {
+  async #undoTakeOut(guid, entry, released) {
     const store = lazy.SvalFavoritesStore.readyInstance;
     if (entry) {
       await store?.undoChange(entry);
@@ -1822,7 +1933,15 @@ export class SvalPinsRow {
       }
       this.#pages.take(tab, was, was);
       lazy.SvalPins.tellPage(tab);
-      await observer?.unfile(tab);
+      const tabId = lazy.SvalWorkspaceJar.identityOf(tab.userContextId)?.tabId;
+      const unfiled = observer?.unfile(tab);
+      // The pin, isolated again, takes back the sign-ins its page kept as a
+      // tab, once the tab carries no node id (`pinTab`).
+      const pin = store.get(was.guid);
+      if (tabId && pin?.isolated) {
+        lazy.SvalWorkspaceJar.giveTabJarToPin(tabId, pin.id);
+      }
+      await unfiled;
     }
   }
 
@@ -1867,6 +1986,7 @@ export class SvalPinsRow {
       event.dataTransfer.effectAllowed = "move";
       this.#drag = { pin: slot.guid, kind: slot.kind };
       tile.closest(".sval-pin-slot").setAttribute("data-dragging", "true");
+      this.#pinDragStarted(slot);
       return;
     }
     // A drag from the tree, which the panel's own listener on the tree has
@@ -1877,6 +1997,24 @@ export class SvalPinsRow {
     ) {
       this.render();
     }
+  }
+
+  /**
+   * Tells the tab list a pin's drag has started, so a drop there unpins it
+   * (`SvalPanelDrag.pinDragStarted`). A pin folder unpins nothing.
+   *
+   * @param {object} slot The pin or pin folder dragged.
+   */
+  #pinDragStarted(slot) {
+    if (slot.kind !== "folder") {
+      this.#panel.drag?.pinDragStarted(slot.guid);
+    }
+  }
+
+  /** Ends a pin's drag, from its tile's `dragend`, here and in the tab list. */
+  #pinDragEnded() {
+    this.#panel.drag?.pageDragEnded();
+    this.dragEnded();
   }
 
   /**
@@ -2076,6 +2214,8 @@ export class SvalPinsRow {
     const beforeUndo = async () => {
       const page = made && this.#pages.release(made);
       if (page) {
+        // An isolated pin's page goes back an isolated tab, signed in.
+        lazy.SvalWorkspaceJar.givePinJarToTab(page.userContextId);
         await this.#panel.observer?.fileTab(page, { atTop: true });
       }
     };
@@ -2102,6 +2242,8 @@ export class SvalPinsRow {
       duplicate: true,
       beforeUndo,
       local,
+      // An isolated tab makes an isolated pin.
+      isolated: node.lifecycle?.isolated === true,
     });
     // A folder another device deleted takes nothing, and the tab stays one.
     if (!guid) {
@@ -2113,7 +2255,14 @@ export class SvalPinsRow {
     if (tab && !tab.closing) {
       this.#pages.take(tab, { guid, url, name: name || url });
       lazy.SvalPins.tellPage(tab);
-      await observer.unfile(tab);
+      const unfiled = observer.unfile(tab);
+      // The pin keeps the tab's sign-ins. Handed over once the tab carries
+      // no node id, so `keepTabsInJar` never makes the tab a new jar.
+      const pinId = store.get(guid)?.id;
+      if (node.lifecycle?.isolated === true && pinId) {
+        lazy.SvalWorkspaceJar.giveTabJarToPin(id, pinId);
+      }
+      await unfiled;
     }
     return guid;
   }

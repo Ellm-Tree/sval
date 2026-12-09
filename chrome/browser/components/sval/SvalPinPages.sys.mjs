@@ -106,7 +106,8 @@ export class SvalPinPages {
    * @param {object} options
    * @param {() => string|null} options.workspaceId The workspace the window
    *   shows.
-   * @param {() => number} options.jar The `userContextId` its tabs open in.
+   * @param {(pin: object) => number} options.jar The `userContextId` a pin's
+   *   page opens in.
    * @param {Function} options.onChange Called whenever what the row draws of
    *   a page may have changed: selection, load, title, place, sound.
    * @param {Function} [options.onViewed] Called with `(workspaceId, guid)`
@@ -282,9 +283,10 @@ export class SvalPinPages {
    */
   select(pin) {
     let page = this.#pages.get(this.#key(pin.guid));
-    // A workspace isolated or shared since keeps its pages in no jar of its
-    // own; the pin starts again in the jar its tabs use.
-    if (page && page.tab.userContextId !== this.#jar()) {
+    // A workspace isolated or shared since, or a pin isolated or shared
+    // since, keeps its pages in no jar of its own; the pin starts again in
+    // the jar its page uses now.
+    if (page && page.tab.userContextId !== this.#jar(pin)) {
       this.#close(page);
       page = null;
     }
@@ -295,6 +297,20 @@ export class SvalPinPages {
     page.name = pin.name;
     SvalTabs.selectTab(this.#window, page.tab);
     return page.tab;
+  }
+
+  /**
+   * The pin's page in this workspace, opened in the background at its saved
+   * address when it has none, for a caller that makes the page a tab
+   * ({@link release}).
+   *
+   * @param {object} pin
+   * @returns {object|null} its tab.
+   */
+  open(pin) {
+    return (
+      (this.#pages.get(this.#key(pin.guid)) ?? this.#open(pin))?.tab ?? null
+    );
   }
 
   /**
@@ -312,7 +328,7 @@ export class SvalPinPages {
       tab = SvalTabs.addTrustedTab(win, pin.url, {
         inBackground: true,
         skipAnimation: true,
-        userContextId: this.#jar(),
+        userContextId: this.#jar(pin),
       });
     } catch (err) {
       SvalLog.warn(`a pin's page did not open: ${SvalLog.errorName(err)}`);

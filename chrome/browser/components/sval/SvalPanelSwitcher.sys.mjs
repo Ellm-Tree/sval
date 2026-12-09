@@ -1607,6 +1607,30 @@ export class SvalPanelSwitcher {
   }
 
   /**
+   * The page menu's Open Link in Workspace › (`SvalIsolatedTabs`): every
+   * Workspace of the user's, this window's included, each with its isolated
+   * mark (`markIsolatedItem`), its id as its data. A device's and an
+   * agent's Workspace take no link: a link from another app passes them
+   * over too (`SvalPeek.openInFirstWorkspace`).
+   *
+   * @returns {Array<object>}
+   */
+  openLinkItems() {
+    return this.list()
+      .filter(item => SvalWorkspaceEntries.usersOwn(item))
+      .map(item => {
+        const el = {
+          id: `openLinkWorkspace:${item.id}`,
+          data: item.id,
+          attributes: {},
+        };
+        SvalWorkspaceEntries.labelWorkspaceEntry(el, item);
+        SvalWorkspaceEntries.markIsolatedItem(el, item, this.#view.nodes);
+        return el;
+      });
+  }
+
+  /**
    * Fills the menu bar's Workspaces menu (`SvalMenuBar`): its own items,
    * then every workspace the switcher lists, this window's checked, each
    * `workspace:` and its id, then the workspace menu's commands on this

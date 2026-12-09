@@ -1,0 +1,86 @@
+---
+title: Isolate a tab
+description: Give one tab its own cookies and sign-ins, so you can use a second account on a site without a second Workspace.
+since: 0.1.0-rc.13
+---
+
+An isolated tab keeps its own cookies and sign-ins, apart from the rest of
+its Workspace. Sites in the tab can't see your other sign-ins, and when you
+close the tab, Sval deletes what the sites stored in the tab.
+
+You're signed in to your work Codeberg account in your Work Workspace. You
+isolate a tab and sign in to your personal account in the isolated tab, so
+both accounts are open side by side in Work.
+
+## Isolate a tab
+
+1. In the Workspace, right-click the tab.
+2. Choose **Isolate Tab…**.
+3. In the dialog, pick what happens to the sign-ins on the tab's site, then
+   select **Isolate**. The tab reloads and shows a box next to the tab's
+   name.
+
+For a tab showing Gmail, the choices name google.com:
+
+- **Move google.com sign-ins to the tab.** The tab stays signed in to the
+  site, and the rest of the Workspace is signed out of the site.
+- **Copy google.com sign-ins to the tab.** The tab and the rest of the
+  Workspace share one sign-in to the site, so signing out in either place
+  can sign you out in both.
+- **Start signed out of google.com.** The tab has no sign-ins on the site,
+  which leaves the tab free for a second account while the rest of the
+  Workspace stays signed in.
+
+## Open a link in an isolated tab
+
+1. On the page, right-click the link.
+2. Choose **Open Link in Isolated Tab**.
+
+The link opens in a new isolated tab.
+
+## Stop isolating a tab
+
+1. In the Workspace, right-click the tab.
+2. Choose **Stop Isolating Tab…**.
+3. In the dialog, select **Stop isolating**.
+
+The tab reloads with your Workspace's sign-ins, and Sval deletes what the
+sites stored in the isolated tab.
+
+## Details
+
+- A sign-in window that a page in the tab opens uses the tab's sign-ins, so
+  the sign-in finishes in the tab. A Quick Peek of the tab's links does too.
+- A link you open from the tab in a new tab, or that the page opens in a
+  new tab, uses your Workspace's sign-ins.
+- When you close an isolated tab that isn't in a Split, a message at the
+  bottom of the Workspace panel offers **Undo** for 8 seconds. Undo brings
+  the tab back signed in, and once the message goes, Sval deletes the tab's
+  sign-ins and site data.
+- When you archive an isolated tab, Sval deletes the tab's sign-ins and site
+  data. A tab you get back from the Archive is still isolated, and you sign
+  in again.
+- Whether a tab is isolated syncs to your other devices. The sign-ins don't,
+  so you sign in once on each device.
+- Duplicating an isolated tab opens a separate isolated tab sharing the
+  original tab's sign-ins, and signing out of a site in either tab can
+  sign you out in both. When you sign in to a site afterward, only the
+  tab you used is signed in.
+- An isolated tab stays isolated when you move it to another Workspace, and
+  Sval doesn't ask first.
+- When you pin an isolated tab, the pin is isolated too and keeps the tab's
+  sign-ins. The pin's tile shows an isolated tab's box at the tile's corner,
+  in the pins row and on the home page.
+- When you unpin an isolated pin, the pin's page becomes an isolated tab
+  that keeps the pin's sign-ins.
+- When you move an isolated pin to Favorites, the favorite isn't isolated.
+  The pin's open page becomes an isolated tab that keeps the pin's sign-ins,
+  and with no open page Sval deletes the pin's sign-ins.
+- A private window's tabs can't be isolated: a private window already keeps
+  its own sign-ins.
+
+## Related pages
+
+- [Isolate a Workspace](/docs/how-to/workspaces/isolate-a-workspace/)
+- [What an isolated Workspace keeps apart](/docs/explanation/isolated-workspaces/)
+- [Open a link in another Workspace](/docs/how-to/tabs/open-a-link-in-another-workspace/)

@@ -384,6 +384,8 @@ run-if = ["os == 'mac'"]
 
 ["browser_sval_console_origin.js"]
 
+["browser_sval_containers_api.js"]
+
 ["browser_sval_content_scrollbars.js"]
 
 ["browser_sval_context_menu_keys.js"]
@@ -647,6 +649,9 @@ run-if = ["os == 'mac'"]
 ["browser_sval_import_a11y.js"]
 
 ["browser_sval_info_pages.js"]
+
+["browser_sval_isolated_tabs.js"]
+support-files = ["sval_isolated_links.html"]
 
 ["browser_sval_isolated_workspaces.js"]
 

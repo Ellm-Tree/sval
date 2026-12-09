@@ -361,15 +361,15 @@ const chromeRestoreAdapter = {
    * tabbrowser walk every tab already in the strip (`#insertTabAtIndex`).
    *
    * @param {DOMWindow} window The chrome window to open in.
-   * @param {Array<{node: object, id: string, lastActive: ?number}>} entries
-   *   Tab nodes from the document, with their ids and when this device last
-   *   looked at each.
-   * @param {number} userContextId The jar of the nodes' workspace.
+   * @param {Array<{node: object, id: string, lastActive: ?number,
+   *   userContextId: number}>} entries Tab nodes from the document, with
+   *   their ids, when this device last looked at each, and the jar each
+   *   opens in.
    * @returns {Array<?object>} each entry's tab, or null for one
    *   {@link openRestoredTab} would open none for.
    */
-  openRestoredTabs(window, entries, userContextId) {
-    const states = entries.map(({ node, id, lastActive }) =>
+  openRestoredTabs(window, entries) {
+    const states = entries.map(({ node, id, lastActive, userContextId }) =>
       tabState(
         node,
         id,
@@ -786,11 +786,10 @@ export const SvalRestore = {
     }
 
     // Every tab of the workspace opens in the workspace's jar (isolated
-    // workspaces spec §4), so restoring needs nothing stored per tab.
-    const userContextId = lazy.SvalWorkspaceJar.userContextIdFor(
-      nodes,
-      options.workspaceId
-    );
+    // workspaces spec §4), and an isolated tab in its own (isolated tabs
+    // spec §2), which the tree says per tab.
+    const jarOf = id =>
+      lazy.SvalWorkspaceJar.userContextIdOfTab(nodes, id, options.workspaceId);
     // A window opened on a page of its own keeps that page on screen, as
     // Firefox's restore keeps it (`openedOnPage`), so it asks `show` nothing.
     const onPage = adapter.openedOnPage?.(window) ?? false;
@@ -802,16 +801,17 @@ export const SvalRestore = {
       const tab = open.get(id);
       if (tab) {
         adopted.push(id);
-        adapter.matchNode?.(window, tab, nodes[id], id, userContextId);
+        adapter.matchNode?.(window, tab, nodes[id], id, jarOf(id));
       } else {
         opening.push({
           node: nodes[id],
           id,
           lastActive: options.lastActive?.(id) ?? null,
+          userContextId: jarOf(id),
         });
       }
     }
-    const made = adapter.openRestoredTabs(window, opening, userContextId);
+    const made = adapter.openRestoredTabs(window, opening);
     opening.forEach(({ id }, i) => {
       if (made[i]) {
         open.set(id, made[i]);

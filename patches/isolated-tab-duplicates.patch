@@ -1,0 +1,48 @@
+Sval: a copy of an isolated tab takes a jar of its own
+
+An isolated tab has a cookie jar named for its own node, and no other
+tab may name it. Duplicate, a copying drag of a tab and a middle-click on
+Back, Forward or Reload all copy a tab through duplicateTab, which opened
+the copy in the original's jar: Sval filed it as an ordinary tab and
+reopened it in its Workspace's jar at the blank page it showed before
+its state was restored. duplicateTab asks SvalIsolatedTabs for the jar,
+which gives a copy of an isolated tab or pin's page a new jar of its
+own, holding the original's cookies, so the copy is filed as an isolated
+tab and opens signed in as the original is. The session state restored
+into the copy names that jar too, so the copy comes back in it after a
+restart, and its closed-tab entry goes with that jar's data.
+
+diff --git a/browser/components/sessionstore/SessionStore.sys.mjs b/browser/components/sessionstore/SessionStore.sys.mjs
+--- a/browser/components/sessionstore/SessionStore.sys.mjs
++++ b/browser/components/sessionstore/SessionStore.sys.mjs
+@@ -200,6 +200,8 @@
+   TabStateFlusher: "resource:///modules/sessionstore/TabStateFlusher.sys.mjs",
+   setTimeout: "resource://gre/modules/Timer.sys.mjs",
+   SvalPreferences: "moz-src:///browser/components/sval/SvalPreferences.sys.mjs",
++  SvalIsolatedTabs:
++    "moz-src:///browser/components/sval/SvalIsolatedTabs.sys.mjs",
+ });
+ 
+ ChromeUtils.defineLazyGetter(lazy, "blankURI", () => {
+@@ -4180,7 +4182,9 @@
+     }
+ 
+     // Create a new tab.
+-    let userContextId = aTab.getAttribute("usercontextid") || "";
++    // Sval: a copy of an isolated tab takes a jar of its own.
++    let svalJar = lazy.SvalIsolatedTabs.jarOfCopy(aTab);
++    let userContextId = svalJar ?? (aTab.getAttribute("usercontextid") || "");
+ 
+     let tabOptions = {
+       userContextId,
+@@ -4237,6 +4241,10 @@
+         Math.min(tabState.index, tabState.entries.length)
+       );
+       tabState.pinned = false;
++      // Sval: the copy's session state names its own jar.
++      if (svalJar !== null) {
++        tabState.userContextId = svalJar;
++      }
+ 
+       if (inBackground === false) {
+         aWindow.gBrowser.selectedTab = newTab;

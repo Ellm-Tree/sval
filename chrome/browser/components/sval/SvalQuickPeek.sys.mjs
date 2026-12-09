@@ -228,6 +228,9 @@ class QuickPeek {
         inBackground: true,
         skipAnimation: true,
         userContextId: owner.userContextId,
+        // An isolated tab's Quick Peek stays in its jar, as a page the tab
+        // shows (`SvalIsolatedTabs`).
+        svalKeepJar: true,
         charset: owner.linkedBrowser.characterSet,
         referrerInfo: load.referrerInfo,
         triggeringPrincipal: load.triggeringPrincipal,
@@ -631,7 +634,10 @@ class QuickPeek {
 
   /**
    * Keeps the page: as a tab right after the owner, or in a split with it,
-   * in the workspace the window shows, and in the jar it already has.
+   * in the workspace the window shows. A tab kept from an isolated tab's
+   * Quick Peek leaves that tab's jar for the Workspace's (`SvalTabs`
+   * `#keepInJar`), as every tab opened from an isolated tab does
+   * (`SvalIsolatedTabs`).
    *
    * @param {object} options
    * @param {boolean} options.split Whether to split it with the owner.

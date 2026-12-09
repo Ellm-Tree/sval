@@ -42,7 +42,7 @@ ChromeUtils.defineESModuleGetters(this, {
             viewingAGroupedTab, writesSetup, chooseNewWorkspace, chooseNewGroup,
             nodeNamed, noOtherBrowsers, keyCopyIn, fieldInner, typeInto,
             pickOption, fieldDrawn, clickLabel, pressReveal, choiceDrawn,
-            choiceRadio, choiceOption, pickChoice */
+            choiceRadio, choiceOption, pickChoice, isolateFromRow */
 
 const { SvalWindowWorkspace } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalWindowWorkspace.sys.mjs"
@@ -1448,6 +1448,25 @@ async function svalDialogClosed(win, asked, what) {
     () => win.gDialogBox.dialog !== asked.dialog,
     what
   );
+}
+
+/**
+ * Isolate Tab… on tab `id`, from its row, answering the dialog that asks
+ * what becomes of the sign-ins on the tab's site: `choice` picked as a
+ * person picks it, or the dialog's own, then Isolate.
+ *
+ * @param {string} id A tab's node id in this window's Workspace.
+ * @param {string|null} [choice] An `ISOLATE_SIGN_INS` value.
+ * @returns {Promise<void>} once the command has run.
+ */
+async function isolateFromRow(id, choice = null) {
+  const done = SvalPanel.run("isolateTab", SvalPanel._rowFor(id));
+  const asked = await svalDialogAsking(window, "isolate-tab");
+  if (choice) {
+    await pickChoice(asked.doc.querySelector(".sval-dialog-choices"), choice);
+  }
+  await clickOn(asked.ok, "Isolate");
+  await within(done, 10_000, "Isolate Tab");
 }
 
 /**

@@ -574,6 +574,9 @@ ext-menus-test-awaits-bookmark-menu.patch
 own-ctrl-tab.patch
 own-ctrl-tab.delete
 popup-notification-hidden-access-keys.patch
+isolated-tab-children.patch
+containers-are-isolated-workspaces.patch
+isolated-tab-popups.patch
 sval-downloads-panel.patch
 sval-downloads-panel.delete
 find-previous-key-mac-only.patch
@@ -586,6 +589,7 @@ remove-firefox-sidebar-extras.delete
 webrtc-sidebar-sharing.patch
 own-sidebar.patch
 own-sidebar.delete
+isolated-tab-duplicates.patch
 remove-firefox-calculator.patch
 remove-firefox-calculator.delete
 launcher-answer-card.patch

@@ -139,6 +139,8 @@ ChromeUtils.defineESModuleGetters(lazy, {
   isPeek: "moz-src:///browser/components/sval/SvalPeek.sys.mjs",
   REOPENED_DETAIL: "moz-src:///browser/components/sval/SvalPeek.sys.mjs",
   SvalHistorySync: "moz-src:///browser/components/sval/SvalHistorySync.sys.mjs",
+  SvalFavoritesStore:
+    "moz-src:///browser/components/sval/SvalFavoritesStore.sys.mjs",
   SvalRestore: "moz-src:///browser/components/sval/SvalRestore.sys.mjs",
   SvalWebDriver: "moz-src:///browser/components/sval/SvalWebDriver.sys.mjs",
   SvalWorkspaceJar:
@@ -183,6 +185,13 @@ const FORMER_WORKSPACE_KEY = "sval-former-workspace";
  * writes (`getEncodedKey` in `ext-sessions.js`).
  */
 const EXTENSION_VALUE_PREFIX = "extension:";
+
+/**
+ * The session-store key on a closing tab whose node was isolated, so undo
+ * close tab brings it back isolated (isolated tabs spec §4). Its jar is gone
+ * by then, deleted with the node, so the jar it closed in cannot say.
+ */
+const FORMER_ISOLATED_KEY = "sval-former-isolated";
 
 /**
  * How long a burst of tab activity is allowed to keep coalescing before a sync
@@ -906,6 +915,15 @@ const chromeTabAdapter = {
   },
 
   /**
+   * Files on a closing `tab` that its node was isolated.
+   *
+   * @param {object} tab A Firefox tab.
+   */
+  setFormerIsolated(tab) {
+    lazy.SessionStore.setCustomTabValue(tab, FORMER_ISOLATED_KEY, "true");
+  },
+
+  /**
    * @param {DOMWindow} window A chrome window.
    * @returns {object[]} the tabs Firefox keeps as closed in `window`, the
    *   latest first, each `{ closedId, state, title }`.
@@ -1267,12 +1285,55 @@ const chromeTabAdapter = {
   },
 
   /**
-   * Removes the jars no workspace uses (`SvalWorkspaceJar.prune`).
+   * The `userContextId` of the jar tab node `id` uses in `workspaceId`: its
+   * own when it is isolated, the workspace's otherwise
+   * (`SvalWorkspaceJar.userContextIdOfTab`).
+   *
+   * @param {object} nodes The document's nodes, by id.
+   * @param {string} id
+   * @param {string} workspaceId
+   * @returns {number}
+   */
+  jarForTab(nodes, id, workspaceId) {
+    return lazy.SvalWorkspaceJar.userContextIdOfTab(nodes, id, workspaceId);
+  },
+
+  /**
+   * An empty jar of its own for tab node `id` (`SvalWorkspaceJar.freshTabJar`).
+   *
+   * @param {string} id
+   * @returns {number}
+   */
+  freshTabJar(id) {
+    return lazy.SvalWorkspaceJar.freshTabJar(id);
+  },
+
+  /**
+   * @param {object} tab A Firefox tab.
+   * @returns {string|null} the id of the tab node whose own jar `tab` is in,
+   *   or null for any other jar.
+   */
+  ownJarOf(tab) {
+    return (
+      lazy.SvalWorkspaceJar.identityOf(tab.userContextId ?? 0)?.tabId ?? null
+    );
+  },
+
+  /**
+   * Removes the jars no workspace, tab or pin uses (`SvalWorkspaceJar.prune`,
+   * `SvalWorkspaceJar.prunePins`).
    *
    * @param {object} nodes The document's nodes, by id.
    */
   pruneJars(nodes) {
     lazy.SvalWorkspaceJar.prune(nodes);
+    // A pin's jar goes as an unpinned or deleted pin's page leaves it.
+    const store = lazy.SvalFavoritesStore.readyInstance;
+    if (store) {
+      lazy.SvalWorkspaceJar.prunePins(
+        store.all().filter(row => store.isPinned(row.guid))
+      );
+    }
   },
 
   /**
@@ -1785,6 +1846,22 @@ const closedUnwatched = new WeakMap();
  * @type {WeakMap<object, number>}
  */
 const watchers = new WeakMap();
+
+/**
+ * `place`, while its parent is in `nodes` and within `workspaceId`. The
+ * engine orders a tab between the neighbours it still holds
+ * (`order_between`), so a neighbour gone since needs no check here.
+ *
+ * @param {object} nodes The document's nodes, by id.
+ * @param {{newParent: string, before: string|null, after: string|null}} place
+ * @param {string} workspaceId
+ * @returns {object|null} the place, or null.
+ */
+function placeIn(nodes, place, workspaceId) {
+  return nodes[place.newParent] && isWithin(nodes, place.newParent, workspaceId)
+    ? place
+    : null;
+}
 
 /**
  * Watches one chrome window. Created by {@link SvalTabs.attach}.
@@ -2535,20 +2612,27 @@ class SvalTabObserver {
     }
     const { state, title } = closed[index];
     const nodes = latestNodes(this.#engine) ?? {};
-    const jar =
-      this.#engine.isPrivate || !this.#adapter.jarFor
-        ? null
+    const id = state?.extData?.[NODE_ID_KEY] || this.#newId();
+    // An isolated tab comes back isolated and signed out: in an empty jar of
+    // its own, which files it isolated (`#addTab`).
+    const isolated =
+      state?.extData?.[FORMER_ISOLATED_KEY] === "true" &&
+      !!this.#adapter.freshTabJar;
+    let jar = null;
+    if (!this.#engine.isPrivate && this.#adapter.jarFor) {
+      jar = isolated
+        ? this.#adapter.freshTabJar(id)
         : this.#adapter.jarFor(nodes, this.#workspaceId);
+    }
     const recorded = state?.userContextId ?? 0;
     if (
       jar === null ||
-      jar === recorded ||
+      (!isolated && jar === recorded) ||
       this.#adapter.isClientsJar?.(recorded)
     ) {
       return this.#adapter.undoClose(window, index);
     }
     const url = urlOfState(state);
-    const id = state?.extData?.[NODE_ID_KEY] || this.#newId();
     this.#adapter.forgetClosed(window, index);
     if (!url) {
       return null;
@@ -2594,6 +2678,9 @@ class SvalTabObserver {
     const parent = id ? nodes?.[id]?.placement?.parent : null;
     if (parent) {
       this.#adapter.setFormerParent?.(tab, parent);
+    }
+    if (id && nodes?.[id]?.lifecycle?.isolated) {
+      this.#adapter.setFormerIsolated?.(tab);
     }
     this.#adapter.setFormerWorkspace?.(
       tab,
@@ -2892,14 +2979,22 @@ class SvalTabObserver {
    *   under that tab's parent, whatever the panel has selected.
    * @param {boolean} [options.atTop] File it in the workspace itself, as the
    *   user's own new tab is, between its neighbours in the strip.
+   * @param {object} [options.place] File it at a drop's place, as
+   *   `SvalPanelModel.dropTarget` names one: `{ newParent, before, after }`.
+   *   A place no longer within the workspace is passed over for the top.
    * @returns {Promise<string|null>} the tab's node id once it is filed, or
    *   null when it left the window first.
    */
-  fileTab(tab, { beside = null, atTop = false } = {}) {
+  fileTab(tab, { beside = null, atTop = false, place = null } = {}) {
     this.#arriving.add(tab);
     return this.#queue.run(async () => {
       try {
-        await this.#reconcile(tab, { restored: false, beside, atTop });
+        await this.#reconcile(tab, {
+          restored: false,
+          beside,
+          atTop: atTop || !!place,
+          place,
+        });
       } finally {
         this.#arriving.delete(tab);
       }
@@ -3031,6 +3126,9 @@ class SvalTabObserver {
       if (parent) {
         this.#adapter.setFormerParent?.(tab, parent);
       }
+      if (nodes?.[id]?.lifecycle?.isolated) {
+        this.#adapter.setFormerIsolated?.(tab);
+      }
       this.#adapter.setFormerWorkspace?.(
         tab,
         workspaceOfNode(nodes ?? {}, id) ?? this.#workspaceId
@@ -3062,6 +3160,8 @@ class SvalTabObserver {
       return null;
     }
     const workspace = workspaceOfNode(nodes, id) ?? this.#workspaceId;
+    // An isolated tab's own jar would be made only to be deleted again, and
+    // the tab never loads, so it waits in its workspace's jar.
     const jar =
       this.#engine.isPrivate || !this.#adapter.jarFor
         ? 0
@@ -3675,8 +3775,9 @@ class SvalTabObserver {
 
   /**
    * Every tab of an isolated workspace uses the workspace's jar, and no other
-   * tab does (isolated workspaces spec §2). A tab can still be in another
-   * jar: Firefox's recently-closed list reopens a tab in the jar it closed
+   * tab does (isolated workspaces spec §2), save an isolated tab, which uses
+   * a jar of its own wherever it is (isolated tabs spec §2). A tab can still
+   * be in another jar: Firefox's recently-closed list reopens a tab in the jar it closed
    * in, a window opened from an isolated tab inherits its jar, and a
    * workspace's jar changes when it is isolated or stops being isolated.
    * Gecko cannot move a live tab between jars, so the tab is reopened at its
@@ -3718,7 +3819,9 @@ class SvalTabObserver {
     if (!workspace || tab.closing) {
       return;
     }
-    const jar = this.#adapter.jarFor(nodes, workspace);
+    const jar = this.#adapter.jarForTab
+      ? this.#adapter.jarForTab(nodes, id, workspace)
+      : this.#adapter.jarFor(nodes, workspace);
     const current = this.#adapter.userContextId(tab);
     // Whether the tab is still here is asked last: it reads the window's
     // tabs, and `keepTabsInJar` asks this of every tab after each redraw.
@@ -4135,6 +4238,7 @@ class SvalTabObserver {
    *   workspace (`isFromOutside`), and so belongs to no group in this one.
    * @param {object} [options.beside] A tab of this window's that `tab` is
    *   filed beside, under its parent, in place of where `newTabParent` says.
+   * @param {object} [options.place] As `fileTab` takes it.
    */
   async #reconcile(
     tab,
@@ -4145,6 +4249,7 @@ class SvalTabObserver {
       atTop = false,
       outside = false,
       beside = null,
+      place: dropPlace = null,
     }
   ) {
     // Work queued behind a busy queue can run after the tab has left: closed,
@@ -4288,13 +4393,21 @@ class SvalTabObserver {
     // another one or none (`SvalWindowWorkspace.resolve`). The tab `keepOneTab`
     // opens meanwhile stays unfiled: filed under the gone workspace, it would
     // carry an id with no node.
-    const shown = (await this.#latestTree())[this.#workspaceId];
-    if (this.#gone(tab) || !shown) {
+    const latest = await this.#latestTree();
+    if (this.#gone(tab) || !latest[this.#workspaceId]) {
       return;
     }
-    const id = this.#newId();
+    const at = dropPlace && placeIn(latest, dropPlace, this.#workspaceId);
+    if (at) {
+      parent = at.newParent;
+    }
+    // A tab opened in a jar of its own takes the id that jar is named for
+    // (`SvalIsolatedTabs.openLinkIsolated`), once, as does an isolated pin's
+    // page made a tab (`SvalWorkspaceJar.givePinJarToTab`).
+    const own = this.#adapter.ownJarOf?.(tab);
+    const id = own && !latest[own] && !adding.has(own) ? own : this.#newId();
     this.#setNodeId(tab, id);
-    await this.#addTab(tab, id, parent);
+    await this.#addTab(tab, id, parent, at);
   }
 
   /**
@@ -4405,9 +4518,17 @@ class SvalTabObserver {
     }
     // Tagged now, so the copy never stands for its original's node: its own,
     // when that is in the document or being added to it, else a new id, which
-    // stands for nothing until `#settleCopy` adds its node.
-    const kept = own && (this.#nodes()[own] || adding.has(own)) ? own : null;
-    const copy = kept ?? this.#newId();
+    // stands for nothing until `#settleCopy` adds its node. A copy opened in
+    // a jar of its own takes the id that jar is named for, as `#reconcile`
+    // gives it, so it is filed isolated in that jar
+    // (`SvalIsolatedTabs.jarOfCopy`): the session store can restore the
+    // copy's values before its `TabOpen` is filed.
+    const nodes = this.#nodes();
+    const kept = own && (nodes[own] || adding.has(own)) ? own : null;
+    const jarOwn = this.#adapter.ownJarOf?.(tab);
+    const named =
+      jarOwn && !nodes[jarOwn] && !adding.has(jarOwn) ? jarOwn : null;
+    const copy = kept ?? named ?? this.#newId();
     this.#setNodeId(tab, copy);
     filedIds.set(tab, copy);
     this.#arriving.add(tab);
@@ -4600,11 +4721,14 @@ class SvalTabObserver {
     if (intoAgent && !nodes[ws].agent) {
       return;
     }
+    // An isolated tab keeps its own jar in any workspace, so it never
+    // crosses one.
     if (
       !intoAgent &&
       !this.#engine.isPrivate &&
       this.#adapter.jarFor &&
       this.#adapter.confirmJarCrossing &&
+      !nodes[id]?.lifecycle?.isolated &&
       this.#adapter.jarFor(nodes, ws) !==
         this.#adapter.jarFor(nodes, this.#workspaceId)
     ) {
@@ -4684,14 +4808,16 @@ class SvalTabObserver {
     return tab.closing === true || !this.#adapter.holds(this.#window, tab);
   }
 
-  async #addTab(tab, id, parent) {
+  async #addTab(tab, id, parent, place = null) {
     filedIds.set(tab, id);
     // A tab opened at the end of the strip goes after its parent's last
     // child, which is where the engine puts a tab given no neighbours. One
     // opened in the middle, from a link say, is filed between its
-    // neighbours in the same add.
+    // neighbours in the same add, and one dropped between rows between the
+    // rows it was dropped between.
     const add = into => {
-      const { before, after } = this.#neighbours(tab, into);
+      const { before, after } =
+        place?.newParent === into ? place : this.#neighbours(tab, into);
       return this.#engine.mutate({
         kind: "addTab",
         parent: into,
@@ -4699,6 +4825,11 @@ class SvalTabObserver {
         url: this.#adapter.openingUrl(tab),
         id,
         ...(this.#adapter.isInCall?.(tab) ? { local: true } : {}),
+        // A tab Sval opened in the jar named for its own node is an isolated
+        // tab, in the same write that adds it: Open Link in Isolated Tab, an
+        // isolated tab handed back from the recently-closed list and an
+        // isolated pin's page made a tab.
+        ...(this.#adapter.ownJarOf?.(tab) === id ? { isolated: true } : {}),
         ...(after ? { before, after } : {}),
         now: this.#now(),
       });
@@ -5902,6 +6033,25 @@ export const SvalTabs = {
   },
 
   /**
+   * How many tabs of every browser window use `userContextId`, leaving out
+   * tabs on their way out (`SvalWorkspaceJar`).
+   *
+   * @param {number} userContextId
+   * @returns {number}
+   */
+  countInJar(userContextId) {
+    let count = 0;
+    for (const win of Services.wm.getEnumerator("navigator:browser")) {
+      for (const tab of win.closed ? [] : (win.gBrowser?.tabs ?? [])) {
+        if (!tab.closing && tab.userContextId === userContextId) {
+          count++;
+        }
+      }
+    }
+    return count;
+  },
+
+  /**
    * Sets {@link defaultUserContextId}.
    *
    * @param {Window} window A browser window.
@@ -6315,6 +6465,7 @@ export const SvalTabs = {
         formerParent: undefined,
         setFormerParent: undefined,
         setFormerWorkspace: undefined,
+        setFormerIsolated: undefined,
       };
       options = { ...options, adapter };
     }

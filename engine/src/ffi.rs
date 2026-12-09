@@ -104,7 +104,7 @@ pub struct OutlineRow {
     /// The device whose own Workspace this is, as its 16
     /// bytes; absent for every other Workspace.
     pub device: Option<Vec<u8>>,
-    /// Whether this Workspace keeps a cookie jar of its own.
+    /// Whether this Workspace, tab or pin keeps a cookie jar of its own.
     pub isolated: bool,
     /// A split's pane widths, one percentage per pane in pane order
     /// (split-view spec §5.1); absent means equal widths.

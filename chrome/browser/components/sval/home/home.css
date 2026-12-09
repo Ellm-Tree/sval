@@ -867,6 +867,35 @@ main {
   height: var(--fav-icon);
 }
 
+/* An isolated pin: the isolated Workspace's box, in `sval-iso-pill.css`'s
+   ink, at the well's bottom end corner, as the pins row draws it
+   (`.sval-pin-isolated`). */
+.fav-well:has(> .fav-isolated) {
+  position: relative;
+}
+
+.fav-isolated {
+  position: absolute;
+  bottom: -4px;
+  inset-inline-end: -4px;
+  width: 18px;
+  height: 18px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: light-dark(var(--sval-palette-ink-700), var(--sval-palette-ink-200));
+  color: light-dark(#ffffff, var(--sval-palette-ink-950));
+  border: 1px solid var(--border-default);
+
+  &::before {
+    content: "";
+    width: 11px;
+    height: 11px;
+    background: currentColor;
+    mask: url("chrome://browser/content/sval/workspace-isolated.svg") center / contain no-repeat;
+  }
+}
+
 .fav-letter {
   color: var(--home-letter);
   font: 600 26px / 1 var(--sval-font);

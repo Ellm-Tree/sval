@@ -1,0 +1,32 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-only WITH AdditionRef-sval-app-store
+   - Copyright 2026 Ellm Tree, Inc. -->
+
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>Isolated tab links</title>
+  </head>
+  <body>
+    <p><a id="link" href="sval_agent_page2.html?link">A page</a></p>
+    <p>
+      <a id="blank" href="sval_agent_page2.html?blank" target="_blank"
+        >A page in a new tab</a
+      >
+    </p>
+    <p><button id="open">A page with an opener</button></p>
+    <p><button id="popup">A popup with an opener</button></p>
+    <script>
+      document.getElementById("open").onclick = () => {
+        window.opened = window.open("sval_agent_page2.html?open");
+      };
+      document.getElementById("popup").onclick = () => {
+        window.opened = window.open(
+          "sval_agent_page2.html?popup",
+          "_blank",
+          "popup,width=400,height=400"
+        );
+      };
+    </script>
+  </body>
+</html>

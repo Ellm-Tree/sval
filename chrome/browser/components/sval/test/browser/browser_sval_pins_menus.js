@@ -238,6 +238,7 @@ add_task(async function the_pins_menu_and_show_in() {
     "rename",
     "editAddress",
     "-",
+    "unpin",
     "moveToFavorites",
     "delete",
   ]);
@@ -412,6 +413,223 @@ add_task(async function the_panels_undo_brings_a_pin_moved_to_favorites_back() {
   Assert.ok(
     !SvalPanel._els.undoRegion.querySelector(".sval-undo"),
     "and the message goes"
+  );
+});
+
+/**
+ * @returns {string|null} the node id of the tab list's first row.
+ */
+function topRowId() {
+  return SvalPanel._rows[0]?.id ?? null;
+}
+
+/**
+ * Unpin deletes the pin and makes its open page a tab at the top of
+ * the tab list at once, leaving no Favorite (pins-root spec §6), and the
+ * panel's Undo message takes it back: the pin in its place with the
+ * Workspaces it shows in, and the tab its page again, the same browser.
+ */
+add_task(async function unpin_tab_makes_the_pins_page_a_tab() {
+  forgetFavorites();
+  const { store } = pinsFixture;
+  await aTab();
+  const first = await pinFavorite(PAGE2, "First");
+  const last = await pinFavorite(ORG_PAGE, "Last");
+  const { tab, id } = await aTab(LINKS_PAGE);
+  const guid = await SvalPanel.pins.pinTab(id, {
+    afterGuid: first,
+    beforeGuid: last,
+  });
+  const scope = [SvalWindowWorkspace.of(window).id];
+  await store.setPinScope(guid, scope);
+  await TestUtils.waitForCondition(
+    () => rowGuids().join() === [first, guid, last].join(),
+    "three pins, the tab's in the middle"
+  );
+  const page = await clickTile(guid, LINKS_PAGE);
+  Assert.equal(page, tab, "the pin's page is the tab pinned");
+  const browser = page.linkedBrowser;
+
+  await pickMenuItem(await pinMenuOn(tileOf(guid)), "unpin");
+  await TestUtils.waitForCondition(() => !tileOf(guid), "the pin goes");
+  Assert.equal(store.get(guid), null, "deleted, with no Favorite left");
+  await TestUtils.waitForCondition(
+    () => SvalPanel.observer.nodeIdFor(page),
+    "its page is a tab at once"
+  );
+  const made = SvalPanel.observer.nodeIdFor(page);
+  await tabNodes();
+  await TestUtils.waitForCondition(
+    () => topRowId() === made,
+    "at the top of the tab list"
+  );
+  Assert.equal(gBrowser.selectedTab, page, "still on screen");
+
+  const undo = SvalPanel._els.undoRegion.querySelector(
+    '.sval-undo [data-command="undo"]'
+  );
+  Assert.ok(undo, "the panel offers Undo");
+  await clickOn(undo, "Undo");
+  await TestUtils.waitForCondition(
+    () => rowGuids().join() === [first, guid, last].join(),
+    "the pin comes back, in its place"
+  );
+  Assert.deepEqual(store.pinScopeOf(guid), scope, "showing where it did");
+  await TestUtils.waitForCondition(
+    async () => !(await tabNodes()).some(node => node.id === made),
+    "the tab Unpin made leaves the tab list"
+  );
+  Assert.equal(selectedPinGuid(), guid, "the pin is selected");
+  Assert.equal(
+    SvalPinPages.of(window).tabOf(guid)?.linkedBrowser,
+    browser,
+    "its page is the same browser"
+  );
+});
+
+/**
+ * Unpin on a pin with no page here opens the pin's address as a tab,
+ * and on a pin inside a pin folder takes the pin out of the folder, which
+ * goes once it holds one pin.
+ */
+add_task(async function unpin_tab_opens_a_pin_with_no_page() {
+  forgetFavorites();
+  const { store } = pinsFixture;
+  await aTab();
+  const folder = await pinsFolder("Folder");
+  const inside = await pinFavorite(LINKS_PAGE, "Links", {
+    parentGuid: folder,
+  });
+  const other = await pinFavorite(PAGE2, "Other", { parentGuid: folder });
+  await TestUtils.waitForCondition(
+    () => tileOf(folder),
+    "the pin folder shows"
+  );
+  Assert.ok(!SvalPinPages.of(window).tabOf(inside), "the pin has no page");
+  const opened = BrowserTestUtils.waitForNewTab(gBrowser, LINKS_PAGE);
+  await SvalPanel.pins.unpinGuid(inside);
+  const tab = await within(opened, 10_000, "the pin's page opening");
+  expectOpened(tab);
+  await TestUtils.waitForCondition(
+    () => SvalPanel.observer.nodeIdFor(tab),
+    "a tab of the pin's address"
+  );
+  await tabNodes();
+  Assert.equal(
+    topRowId(),
+    SvalPanel.observer.nodeIdFor(tab),
+    "at the top of the tab list"
+  );
+  Assert.equal(store.get(inside), null, "the pin is deleted");
+  await TestUtils.waitForCondition(
+    () => !store.get(folder) && store.isPinned(other),
+    "the pin folder goes, its last pin in the row"
+  );
+});
+
+/**
+ * Unpin on a pin another device deleted first changes nothing: no tab,
+ * no page left open and no Undo message.
+ */
+add_task(async function unpin_on_a_pin_deleted_elsewhere_does_nothing() {
+  forgetFavorites();
+  const { store } = pinsFixture;
+  // An earlier task's message goes, so a message here is this task's.
+  await within(SvalPanel.undo.commit(), 10_000, "an earlier message going");
+  await aTab();
+  const guid = await pinFavorite(LINKS_PAGE, "Links");
+  await untilPinShows(guid);
+  const pin = SvalPanel.pins.pinOf(guid);
+  await store.delete(guid, { undoable: false });
+  await TestUtils.waitForCondition(() => !tileOf(guid), "the pin goes");
+  const ofAddress = async () =>
+    (await tabNodes()).filter(node => node.content?.url === LINKS_PAGE).length;
+  const before = await ofAddress();
+  await SvalPanel.pins.unpin(pin);
+  Assert.equal(await ofAddress(), before, "no tab of the pin's address");
+  Assert.deepEqual(
+    pinTabs().filter(tab => !tab.closing),
+    [],
+    "no pin's page left open"
+  );
+  Assert.ok(
+    !SvalPanel._els.undoRegion.querySelector(".sval-undo"),
+    "and no Undo message"
+  );
+});
+
+/**
+ * @param {string} type
+ * @param {Element} element
+ * @param {DataTransfer} dataTransfer
+ * @param {number} [down] How far down `element` the pointer is.
+ * @returns {DragEvent}
+ */
+function dragAt(type, element, dataTransfer, down = 0.5) {
+  const rect = element.getBoundingClientRect();
+  const event = new DragEvent(type, {
+    bubbles: true,
+    cancelable: true,
+    clientX: rect.left + rect.width / 2,
+    clientY: rect.top + rect.height * down,
+    dataTransfer,
+  });
+  element.dispatchEvent(event);
+  return event;
+}
+
+/**
+ * A pin dragged onto the tab list is unpinned, its page a tab where it is
+ * dropped.
+ */
+add_task(async function a_pin_dropped_on_the_tab_list_is_unpinned_there() {
+  forgetFavorites();
+  const { store } = pinsFixture;
+  const { id: one } = await aTab(PAGE2);
+  const { id: two } = await aTab(ORG_PAGE);
+  const { tab, id } = await aTab(LINKS_PAGE);
+  const guid = await SvalPanel.pins.pinTab(id);
+  await untilPinShows(guid);
+  await TestUtils.waitForCondition(
+    () => !SvalPanel._rowFor(id),
+    "the pinned tab leaves the tab list"
+  );
+  const at = rowId => SvalPanel._rows.findIndex(row => row.id === rowId);
+  // Dropped on the top of the lower of the two, which has a row above it,
+  // the page lands somewhere the top of the list is not.
+  const lower = at(one) > at(two) ? one : two;
+
+  const dataTransfer = new DataTransfer();
+  const tile = tileOf(guid);
+  dragAt("dragstart", tile, dataTransfer);
+  const target = SvalPanel._rowElementFor(lower);
+  // A pin, as any page dragged in, lands between rows: a row's middle,
+  // where a tab makes a Split or a group, places it beside the row.
+  Assert.ok(
+    dragAt("dragover", target, dataTransfer, 0.5).defaultPrevented,
+    "a row's middle takes the pin"
+  );
+  Assert.ok(SvalPanel._els.dropMark.hidden, "with no Split or group mark");
+  Assert.ok(!SvalPanel._els.dropLine.hidden, "and a line where it goes");
+  Assert.ok(
+    dragAt("dragover", target, dataTransfer, 0.1).defaultPrevented,
+    "the tab list takes the pin"
+  );
+  Assert.ok(!SvalPanel._els.dropLine.hidden, "a line marks where it goes");
+  dragAt("drop", target, dataTransfer, 0.1);
+  dragAt("dragend", tile, dataTransfer);
+
+  await TestUtils.waitForCondition(() => !tileOf(guid), "the pin goes");
+  Assert.equal(store.get(guid), null, "deleted");
+  let made;
+  await TestUtils.waitForCondition(
+    () => (made = SvalPanel.observer.nodeIdFor(tab)),
+    "its page is a tab"
+  );
+  await tabNodes();
+  await TestUtils.waitForCondition(
+    () => at(made) > 0 && at(made) + 1 === at(lower),
+    "right above the row it was dropped on the top of"
   );
 });
 

@@ -198,6 +198,7 @@ var SvalPanel = {
         refresh: () => panel.refresh(),
         publishSoon: () => panel._publishSoon(),
         pinsDragEnded: () => panel._pins?.dragEnded(),
+        unpin: (guid, place) => panel._pins?.unpinGuid(guid, place),
       });
     }
     return this._dragPart;
@@ -766,6 +767,8 @@ var SvalPanel = {
         shortcutText: "moz-src:///browser/components/sval/SvalKeys.sys.mjs",
         clickText: "moz-src:///browser/components/sval/SvalKeys.sys.mjs",
         describeError: "moz-src:///browser/components/sval/SvalLog.sys.mjs",
+        SvalIsolatedTabs:
+          "moz-src:///browser/components/sval/SvalIsolatedTabs.sys.mjs",
         SvalKeyJoin: "moz-src:///browser/components/sval/SvalKeyJoin.sys.mjs",
         SvalPairing: "moz-src:///browser/components/sval/SvalPairing.sys.mjs",
         SvalPairingLook:

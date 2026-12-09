@@ -6,12 +6,10 @@
  * asks for and never from a list of extension ids
  * (extension-compatibility spec §2):
  *
- * - An extension asking for `tabHide` or `contextualIdentities` installs,
- *   then one notice warns of what does not work in Sval, until the user
- *   answers it. A `tabHide` extension sees only the workspace on screen.
- *   Sval has no containers, so `contextualIdentities` calls fail and the
- *   rest of such an extension works.
- * - Anything else installs silently.
+ * - An extension asking for `tabHide` installs, then a notice warns that it
+ *   sees only the workspace on screen, until the user answers it.
+ * - Anything else installs silently. One asking for `contextualIdentities`
+ *   works: its containers are isolated Workspaces (`SvalContainers`).
  *
  * The notices are the extensions button's (`SvalExtensionNotices`), worded
  * as messages spec §6 gives them.
@@ -29,9 +27,6 @@ ChromeUtils.defineESModuleGetters(lazy, {
     "moz-src:///browser/components/sval/SvalExtensionSync.sys.mjs",
 });
 
-/** The permission behind `browser.contextualIdentities`, Firefox's containers. */
-export const CONTAINERS_PERMISSION = "contextualIdentities";
-
 /** The permission behind `tabs.hide` and `tabs.show`. */
 export const TAB_HIDE_PERMISSION = "tabHide";
 
@@ -45,26 +40,16 @@ export const WARNED_PREF = "browser.sval.extensions.warned";
  * The permissions Sval warns of, each with the kind of warning that names it
  * in a notice's key, in the order a key lists them.
  */
-const WARNED_PERMISSIONS = [
-  [TAB_HIDE_PERMISSION, "tab-hide"],
-  [CONTAINERS_PERMISSION, "containers"],
-];
+const WARNED_PERMISSIONS = [[TAB_HIDE_PERMISSION, "tab-hide"]];
 
 /**
  * A warning's words for an extension named `name`, by the kinds it warns of
- * joined with "+". An extension asking for both permissions gets one notice
- * with words of its own.
+ * joined with "+".
  */
 const WARNING_TEXT = {
   "tab-hide": name =>
     `${name} may not work as expected in Sval. It only sees tabs in the ` +
     `current Workspace.`,
-  containers: name =>
-    `Sval has no containers, so parts of ${name} that use containers won't ` +
-    `work.`,
-  "tab-hide+containers": name =>
-    `Sval has no containers, so parts of ${name} that use containers won't ` +
-    `work, and ${name} sees only the tabs in the current Workspace.`,
 };
 
 /**

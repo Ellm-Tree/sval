@@ -628,11 +628,88 @@ Object.assign(SvalPanel, {
     }
     const several = this.selection.around(row);
     if (!several) {
-      return this._close(row.id);
+      return this._closeTab(row.id);
     }
     return this._closesSelection(several)
       ? this._deferRemoval(`Closed ${several.length} tabs`, several)
       : undefined;
+  },
+
+  /**
+   * Closes tab `id`. An isolated tab's delete waits behind the Undo message
+   * (isolated tabs spec §4): the pass after the delete removes the tab's
+   * own jar with its sign-ins, and Firefox forgets the jar's closed tabs
+   * with it (`SessionStore._forgetTabsWithUserContextId`), so Undo Close
+   * Tab can't bring the tab back signed in. Any other tab closes at once.
+   *
+   * @param {string} id A tab's node id.
+   * @returns {Promise<void>}
+   */
+  _closeTab(id) {
+    return this._holdsClose(id)
+      ? this._deferRemoval("Closed an isolated tab", [id])
+      : this._close(id);
+  },
+
+  /**
+   * Whether closing tab `id` waits behind the Undo message
+   * ({@link _closeTab}). A pane closes with its split's own change
+   * (`SvalTabObserver`'s split act), which the held delete does not make.
+   *
+   * @param {string} id A node id.
+   * @returns {boolean}
+   */
+  _holdsClose(id) {
+    const { TAB } = this._modules.SvalTree;
+    return (
+      this._nodes[id]?.kind === TAB &&
+      this._modules.SvalWorkspaceJar.isIsolated(this._nodes, id) &&
+      !this._modules.SvalPanelModel.isPane(this._nodes, id)
+    );
+  },
+
+  /**
+   * Close Tab, from its key and the menu bar alike, on an isolated tab
+   * closes it as the panel's Close does ({@link _closeTab}). The command
+   * reaches Firefox's listener on `mainCommandSet` (browser-sets.js), so
+   * a capturing listener there runs before it, and after the window's
+   * own, such as a Quick Peek's. The window's last tab is left to Firefox:
+   * it takes the window with it, which keeps its node
+   * (`SvalTabObserver`).
+   */
+  _watchCloseCommand() {
+    if (this._closeCommandWatched) {
+      return;
+    }
+    this._closeCommandWatched = true;
+    document.getElementById("mainCommandSet")?.addEventListener(
+      "command",
+      event => {
+        if (event.target?.id !== "cmd_close" || event.defaultPrevented) {
+          return;
+        }
+        const { SvalTabs } = this._modules;
+        const tab = SvalTabs.selectedTab(window);
+        const id = this._observer?.nodeIdFor(tab);
+        if (
+          !id ||
+          !this._holdsClose(id) ||
+          !SvalTabs.allTabs(window).some(
+            other => other !== tab && !other.closing
+          )
+        ) {
+          return;
+        }
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        this._closeTab(id).catch(err =>
+          this._modules.SvalLog.warn(
+            `an isolated tab did not close: ${this._modules.describeError(err)}`
+          )
+        );
+      },
+      true
+    );
   },
 
   /**
@@ -1297,6 +1374,84 @@ Object.assign(SvalPanel, {
   },
 
   /**
+   * Gives tab `id` a cookie jar of its own, with the sign-ins on its site
+   * moved or copied there as the user chooses, or takes it back into its
+   * Workspace's (isolated tabs spec §2, §4) once the user has agreed to
+   * lose the tab's own sign-ins. The write goes first: the tab reloads in
+   * its new jar from the refresh it causes, here and on every other device
+   * (`keepTabsInJar`), and a jar no tab names any more goes with its data
+   * at the pass after (`SvalWorkspaceJar.prune`). The sign-ins go into the
+   * new jar between the two, once the tree holds the tab isolated, so the
+   * jar is made from a read that names it and holds them as the tab
+   * reloads.
+   *
+   * @param {string} id A tab's id.
+   * @param {boolean} isolated What to make it.
+   */
+  async _setTabIsolation(id, isolated) {
+    const { TAB } = this._modules.SvalTree;
+    const { SvalPanelModel, SvalWorkspaceJar } = this._modules;
+    const settled = () =>
+      this._inMemory ||
+      this._nodes[id]?.kind !== TAB ||
+      SvalWorkspaceJar.isIsolated(this._nodes, id) === isolated;
+    if (settled()) {
+      return;
+    }
+    const tab = this._observer?.tabFor(id) ?? null;
+    const site = isolated ? this._modules.siteOf(this._tabUrl(id, tab)) : null;
+    const answer = await this._modules.openSvalDialog(
+      window,
+      isolated
+        ? { ...SvalPanelModel.isolateTabText(site), state: "isolate-tab" }
+        : { ...SvalPanelModel.shareTabText(), state: "stop-isolating-tab" }
+    );
+    // The tab may have closed, or changed on another device, while the
+    // dialog was up.
+    if (!answer.ok || settled()) {
+      return;
+    }
+    // The jar the sign-ins are in: the one the tab's page uses.
+    const from =
+      tab?.userContextId ??
+      SvalWorkspaceJar.userContextIdFor(this._nodes, this._workspace.id);
+    await this._engine.mutate({
+      kind: "setIsolation",
+      id,
+      isolated,
+      now: this._modules.SvalClock.now(),
+    });
+    const { move, signedOut } = SvalPanelModel.ISOLATE_SIGN_INS;
+    if (site && answer.choice && answer.choice !== signedOut) {
+      this._modules.SvalIsolatedTabs.carrySignIns(
+        from,
+        SvalWorkspaceJar.tabJar(id),
+        { site, move: answer.choice === move }
+      );
+    }
+    await this.refresh();
+    this._publishSoon();
+  },
+
+  /**
+   * The address tab `id` shows: its tab's own, which the node's follows a
+   * moment behind, or the node's.
+   *
+   * @param {string} id A tab's id.
+   * @param {object|null} tab Its Firefox tab, when this window holds one.
+   * @returns {string}
+   */
+  _tabUrl(id, tab) {
+    const { SvalFirefox } = this._modules;
+    if (tab && !tab.closing) {
+      return SvalFirefox.isLazy(tab)
+        ? (SvalFirefox.lazyUrl(tab) ?? this._nodes[id]?.content?.url ?? "")
+        : tab.linkedBrowser.currentURI.spec;
+    }
+    return this._nodes[id]?.content?.url ?? "";
+  },
+
+  /**
    * Asks before a move takes a tab or group into a workspace with another
    * cookie jar (isolated workspaces spec §6): it opens there fresh, and may
    * have to sign in again. Moves between workspaces sharing a jar ask
@@ -1322,16 +1477,20 @@ Object.assign(SvalPanel, {
   ) {
     const { moveAcrossJarsText } = this._modules.SvalPanelModel;
     const { WORKSPACE } = this._modules.SvalTree;
-    if (!this._crossesJar(nodes, source, destination, made)) {
+    // An isolated tab keeps its own jar in any Workspace.
+    const crossing = this._tabsMoving(nodes, id).filter(
+      tab => !this._modules.SvalWorkspaceJar.isIsolated(nodes, tab)
+    );
+    if (
+      !crossing.length ||
+      !this._crossesJar(nodes, source, destination, made)
+    ) {
       return true;
     }
     const name = destination
       ? nodes[destination]?.content?.name || this._untitled(WORKSPACE)
       : made.name;
-    const { title, body, primary } = moveAcrossJarsText(
-      name,
-      this._tabsMoving(nodes, id).length
-    );
+    const { title, body, primary } = moveAcrossJarsText(name, crossing.length);
     const answer = await this._modules.openSvalDialog(window, {
       title,
       body,

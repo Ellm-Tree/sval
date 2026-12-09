@@ -220,6 +220,8 @@ add_task(async function tab_acts_on_the_selected_tab() {
       "moveToGroup",
       "moveToWorkspace",
       "copyMarkdownLink",
+      "-",
+      "isolateTab",
       "unload",
       "keepLoaded",
       "-",
@@ -262,6 +264,7 @@ add_task(async function tab_acts_on_the_selected_tab() {
     [
       "sval-menu-copy-address",
       "pin",
+      "unpin",
       "-",
       "sval-menu-element-picker",
       "sval-menu-snip",
@@ -269,17 +272,32 @@ add_task(async function tab_acts_on_the_selected_tab() {
       "sval-menu-markup",
       "sval-menu-screenshot",
     ],
-    "a selected pin is offered Copy Address and Unpin Tab"
+    "a selected pin is offered Copy Address, Move Pin to Favorites and Unpin"
   );
   Assert.equal(
     menuItem({ popup }, "pin").dataset.pinned,
     "true",
-    "which unpins it"
+    "Pin Tab's item moves the pin to Favorites"
   );
+  menuItem({ popup }, "unpin").doCommand();
+  await TestUtils.waitForCondition(
+    () => !rowGuids().length && SvalPanel.observer.nodeIdFor(tab),
+    "Unpin makes the pin's page a tab again"
+  );
+  Assert.ok(!isPin(tab), "no pin's page");
+
+  showing("sval-tab-menu-popup");
+  Assert.ok(menuItem({ popup }, "unpin").hidden, "a tab has no Unpin");
+  menuItem({ popup }, "pin").doCommand();
+  await TestUtils.waitForCondition(
+    () => rowGuids().length === 1 && selectedPinGuid() === rowGuids()[0],
+    "Pin Tab pins it again"
+  );
+  showing("sval-tab-menu-popup");
   menuItem({ popup }, "pin").doCommand();
   await TestUtils.waitForCondition(
     () => !rowGuids().length,
-    "Unpin Tab unpins it"
+    "Move Pin to Favorites takes the pin from the row"
   );
 });
 

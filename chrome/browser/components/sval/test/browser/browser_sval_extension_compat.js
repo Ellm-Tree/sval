@@ -5,10 +5,10 @@
 
 /**
  * Extensions that Sval's changes break (`SvalExtensionCompat`, extension-
- * compatibility spec): the warnings for an extension that hides tabs or asks
- * for containers, hidden tabs in the panel, and the sidebar's top row for
- * extension sidebars. The notices are read from the extensions panel, where
- * the user sees them.
+ * compatibility spec): the warning for an extension that hides tabs, none
+ * for one that asks for containers, hidden tabs in the panel, and the
+ * sidebar's top row for extension sidebars. The notices are read from the
+ * extensions panel, where the user sees them.
  */
 
 /* import-globals-from head.js */
@@ -90,9 +90,8 @@ function whenUninstalled(id) {
   });
 }
 
-add_task(async function a_containers_extension_installs_with_a_warning() {
+add_task(async function a_containers_extension_installs_silently() {
   const id = "containers@sval.invalid";
-  const shown = extensionsPanelShown();
   const { ended } = await installXPI({
     ...gecko(id),
     name: "Boxes",
@@ -100,33 +99,17 @@ add_task(async function a_containers_extension_installs_with_a_warning() {
   });
   const addon = await within(ended, 10_000, "the install completing");
   Assert.ok(addon.isActive, "the extension is installed and running");
-  await shown;
-  const [line] = await waitForLines(1, "a warning is shown");
-  Assert.equal(
-    line.dataset.key,
-    `containers:${id}`,
-    "the notice is the containers warning"
-  );
-  Assert.equal(line.dataset.addonId, id, "about the extension");
-  Assert.equal(buttons(line).length, 2, "Remove and Keep");
+  Assert.equal((await linesNow()).length, 0, "with no notice");
   Assert.ok(
     !Services.prefs.getBoolPref("privacy.userContext.enabled"),
-    "containers stay off while it runs"
+    "Firefox's containers stay off while it runs"
   );
-  await clickOn(buttons(line)[1], "Keep");
-  await waitForLines(0, "Keep takes it away");
-  Assert.ok(
-    (await AddonManager.getAddonByID(id)).isActive,
-    "and keeps the extension"
-  );
-
   const uninstalled = whenUninstalled(id);
   await addon.uninstall();
   await within(uninstalled, 10_000, "the extension uninstalling");
-  Services.prefs.clearUserPref(WARNED_PREF);
 });
 
-add_task(async function an_extension_asking_for_both_gets_one_warning() {
+add_task(async function an_extension_asking_for_both_is_warned_of_tab_hide() {
   const id = "both@sval.invalid";
   const shown = extensionsPanelShown();
   const { ended } = await installXPI({
@@ -139,8 +122,8 @@ add_task(async function an_extension_asking_for_both_gets_one_warning() {
   const [line] = await waitForLines(1, "one warning is shown");
   Assert.equal(
     line.dataset.key,
-    `tab-hide+containers:${id}`,
-    "the notice warns of both"
+    `tab-hide:${id}`,
+    "the notice warns of tabHide alone"
   );
   const uninstalled = whenUninstalled(id);
   await clickOn(buttons(line)[0], "Remove");
@@ -150,7 +133,7 @@ add_task(async function an_extension_asking_for_both_gets_one_warning() {
   Services.prefs.clearUserPref(WARNED_PREF);
 });
 
-add_task(async function an_installed_containers_extension_stays_on() {
+add_task(async function an_installed_containers_extension_is_not_warned_of() {
   // A temporary install does not pass the install listener, so it stands in
   // for an extension a profile brought with it.
   const id = "imported-containers@sval.invalid";
@@ -163,24 +146,13 @@ add_task(async function an_installed_containers_extension_stays_on() {
     },
   });
   await extension.startup();
-
   await warnUnanswered();
-  const [line] = await waitForLines(1, "the next start warns of it");
-  Assert.equal(
-    line.dataset.key,
-    `containers:${id}`,
-    "the notice is the containers warning"
-  );
-  const addon = await AddonManager.getAddonByID(id);
-  Assert.ok(addon.isActive, "the extension stays on");
+  Assert.equal((await linesNow()).length, 0, "the next start warns of nothing");
   Assert.ok(
-    !Services.prefs.getBoolPref("privacy.userContext.enabled"),
-    "and containers stay off"
+    (await AddonManager.getAddonByID(id)).isActive,
+    "and the extension stays on"
   );
-  await clickOn(buttons(line)[1], "Keep");
-  await waitForLines(0, "Keep answers it");
   await extension.unload();
-  Services.prefs.clearUserPref(WARNED_PREF);
 });
 
 add_task(async function a_tab_hide_extension_installs_with_a_warning_once() {

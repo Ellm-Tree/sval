@@ -38,6 +38,8 @@
   let tiles = [];
   // The pinned folder whose panel is open, and the folders opened inside it.
   let path = [];
+  // An isolated pin's tooltip line, as the pins row's (`ISOLATED_PIN_TEXT`).
+  let isolatedText = "";
   // The tile that holds the row's one tab stop.
   let current = 0;
 
@@ -52,6 +54,7 @@
     if (type === "Row") {
       enabled = data.enabled;
       tiles = data.tiles;
+      isolatedText = data.isolatedText ?? "";
       render();
     } else if (type === "MoveBy") {
       const index = tiles.findIndex(t => t.guid === data.guid);
@@ -176,6 +179,13 @@
     } else {
       well.append(iconFor(tile, "fav-icon"));
     }
+    // An isolated pin wears the isolated Workspace's box at its corner, as
+    // in the pins row (isolated tabs spec §5).
+    if (tile.isolated && tile.kind !== "folder") {
+      const mark = document.createElement("span");
+      mark.className = "fav-isolated";
+      well.append(mark);
+    }
     return well;
   }
 
@@ -227,6 +237,10 @@
     el.dataset.guid = tile.guid;
     el.dataset.kind = tile.kind;
     el.title = tile.name?.trim() || tile.url || "";
+    if (tile.isolated && tile.kind !== "folder") {
+      el.title += `\n${isolatedText}`;
+      el.setAttribute("aria-description", "isolated");
+    }
     el.append(wellFor(tile), labelFor(tile));
     return el;
   }

@@ -53,6 +53,8 @@ ChromeUtils.defineESModuleGetters(lazy, {
   SvalEmailMenu: "moz-src:///browser/components/sval/SvalEmailMenu.sys.mjs",
   SvalFavorites: "moz-src:///browser/components/sval/SvalFavorites.sys.mjs",
   SvalFirefox: "moz-src:///browser/components/sval/SvalFirefox.sys.mjs",
+  SvalIsolatedTabs:
+    "moz-src:///browser/components/sval/SvalIsolatedTabs.sys.mjs",
   SvalLog: "moz-src:///browser/components/sval/SvalLog.sys.mjs",
   SvalMarkupUI: "moz-src:///browser/components/sval/SvalMarkupUI.sys.mjs",
   SvalQuickPeek: "moz-src:///browser/components/sval/SvalQuickPeek.sys.mjs",
@@ -75,6 +77,8 @@ const ROLES_CSS = "chrome://browser/content/sval/sval-roles.css";
 
 /** Sval's items, by id. */
 export const QUICK_PEEK_LINK_ITEM_ID = "sval-context-quick-peek-link";
+export const LINK_WORKSPACE_MENU_ID = "sval-context-open-link-workspace";
+export const LINK_ISOLATED_ITEM_ID = "sval-context-open-link-isolated";
 export const FAVORITE_LINK_ITEM_ID = "sval-context-favorite-link";
 export const EMAIL_ITEM_ID = "sval-context-email";
 export const STYLE_CONTEXT_ITEM_ID = "sval-context-site-style";
@@ -469,6 +473,8 @@ function linkItems(win, menu, ctx) {
     !tab?.pinned;
   const quickPeek =
     !!ctx?.browserWindow && lazy.SvalQuickPeek.linkFromMenu(menu);
+  const elsewhere =
+    !!ctx?.browserWindow && lazy.SvalIsolatedTabs.offersLinkItems(win, menu);
   const plainLink =
     !!ctx &&
     ((menu.onLink &&
@@ -513,6 +519,24 @@ function linkItems(win, menu, ctx) {
           lazy.SvalQuickPeek.open(link.browser, link.load);
         }
       },
+    }),
+    // The user's own Workspaces, each with its isolated mark
+    // (`SvalPanelSwitcher.openLinkItems`), and the link as a new tab with
+    // a jar of its own (isolated tabs spec §5).
+    entry(LINK_WORKSPACE_MENU_ID, {
+      hidden: !elsewhere,
+      label: "Open Link in Workspace",
+      items: elsewhere
+        ? win.SvalPanel.switcher.openLinkItems().map(item => ({
+            ...item,
+            run: m => lazy.SvalIsolatedTabs.openLinkInWorkspace(m, item.data),
+          }))
+        : [],
+    }),
+    entry(LINK_ISOLATED_ITEM_ID, {
+      hidden: !elsewhere,
+      label: "Open Link in Isolated Tab",
+      run: m => lazy.SvalIsolatedTabs.openLinkIsolated(win, m),
     }),
     entry("context-openlink", {
       hidden: !opens || ctx.isPrivate,

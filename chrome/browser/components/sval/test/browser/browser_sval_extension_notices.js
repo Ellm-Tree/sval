@@ -162,7 +162,7 @@ async function installFromFile(xpi, id) {
 }
 
 /**
- * Raises the warning Sval gives an extension asking for containers, as it
+ * Raises the warning Sval gives an extension asking for `tabHide`, as it
  * does at startup for one a profile brought (`warnUnanswered`). A temporary
  * install does not pass Sval's install listener, so the panel stays closed.
  * The warning's answer is forgotten when the task ends.
@@ -171,13 +171,13 @@ async function installFromFile(xpi, id) {
  * @param {string} name
  * @returns {Promise<string>} the notice's key.
  */
-async function containersNotice(id, name) {
-  const xpi = xpiFor(id, name, { permissions: ["contextualIdentities"] });
+async function tabHideNotice(id, name) {
+  const xpi = xpiFor(id, name, { permissions: ["tabHide"] });
   uninstallAtTaskEnd(id);
   atTaskEnd(() => Services.prefs.clearUserPref(WARNED_PREF));
   await AddonManager.installTemporaryAddon(xpi);
   await warnUnanswered();
-  return `containers:${id}`;
+  return `tab-hide:${id}`;
 }
 
 async function badged(on, win = window) {
@@ -266,16 +266,16 @@ add_task(async function an_install_opens_the_panel_with_its_message() {
   await closeExtensionsPanel();
 });
 
-add_task(async function a_containers_extension_shows_a_warning_well() {
+add_task(async function a_tab_hide_extension_shows_a_warning_well() {
   const id = "boxes@sval.invalid";
-  const key = await containersNotice(id, "Boxes");
+  const key = await tabHideNotice(id, "Boxes");
   await badged(true);
 
   const [bar] = await waitForBars(1, "the warning is shown");
   Assert.equal(
     bar.dataset.key,
     key,
-    "the warning that Sval has no containers for the extension"
+    "the warning that the extension sees one Workspace's tabs"
   );
   Assert.stringContains(text(bar), "Boxes", "naming it");
   Assert.equal(barButtons(bar).length, 2, "with Remove, then Keep");
@@ -331,7 +331,7 @@ add_task(
     // the front once the other has finished starting.
     await within(other.SvalPanel.started, 10_000, "the other window's panel");
     await within(SimpleTest.promiseFocus(window), 10_000, "the window's focus");
-    const key = await containersNotice("badge@sval.invalid", "Badge");
+    const key = await tabHideNotice("badge@sval.invalid", "Badge");
     await badged(true);
     await badged(true, other);
     Assert.stringContains(
@@ -464,7 +464,7 @@ add_task(async function firefoxs_sideload_alert_keeps_its_action() {
 });
 
 add_task(async function a_key_press_opens_the_panel_with_focus_inside() {
-  await containersNotice("keys@sval.invalid", "Keys");
+  await tabHideNotice("keys@sval.invalid", "Keys");
   await badged(true);
   const button = extensionsButton();
   button.setAttribute("tabindex", "-1");

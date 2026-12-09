@@ -15,7 +15,7 @@ lose the thing they exist to do:
 | Sval change | Effect on the extensions API |
 |---|---|
 | Sval draws its own chrome (decisions 0093, 0093b) | A theme colours Sval's own roles, and only its colours (§3). |
-| No containers (isolated workspaces §9) | `contextualIdentities` calls reject, because `privacy.userContext.enabled` is locked off. `create` checks no pref, so it still makes a container. `cookieStoreId` shows Sval's private workspace jars, as `firefox-container-<id>`, and `tabs.query` finds a workspace's tabs by it. |
+| Containers are isolated workspaces (decision 2137) | `contextualIdentities` makes, lists, changes and deletes the user's isolated workspaces (isolated tabs spec §6). `cookieStoreId` names a workspace's jar, as `firefox-container-<id>`, and `tabs.query` and `tabs.create` find and open a workspace's tabs by it. |
 | Sval owns the tabs (decisions 0049–0051) | `browser.tabs` works, but switching workspace closes the outgoing tabs and they come back with new ids. Tabs of inactive workspaces are not Firefox tabs, so queries never see them. |
 | Sval's tab panel | Draws its own rows, so it must honour `tabs.hide` itself (§5). |
 | Sval's groups | `tabGroups`, `tabs.group` and a tab's `groupId` read and edit Sval's groups, and Firefox's tab groups are gone (§9). |
@@ -27,16 +27,13 @@ Sval decides from what an extension asks for, never from a list of extension
 ids. Sval keeps no list of known extensions.
 
 1. **Installed, with a warning.** Any extension whose manifest asks for the
-   `tabHide` or the `contextualIdentities` permission.
-   - `tabHide`: such extensions manage tabs as groups or sets, and Sval's
-     workspaces change what they see.
-   - `contextualIdentities`: Sval has no containers, so the extension's
-     containers calls fail. Many extensions use containers only as an extra,
-     such as one that copies a tab's container name when the API exists and
-     catches the error. The rest of such an extension works. The add-on's
-     startup turns containers on, which the pref lock from isolated
-     workspaces §9 ignores, so no isolated workspace's tab or jar is touched.
-2. **Installed, silently.** Everything else, theme add-ons included.
+   `tabHide` permission: such extensions manage tabs as groups or sets, and
+   Sval's workspaces change what they see.
+2. **Installed, silently.** Everything else, theme add-ons and an extension
+   asking for `contextualIdentities` included: its containers are isolated
+   workspaces. Its startup turns Firefox's containers on, which the pref lock
+   from isolated workspaces §9 ignores, so no workspace's tab or jar is
+   touched.
 
 Tab-strip replacements that ask for neither permission (Tree Style Tab,
 Sidebery) fall in tier 2. They work, alongside Sval's panel.
@@ -114,10 +111,8 @@ Manage themes opens it.
 
 The install completes as usual, including Firefox's permission prompt. Then
 Sval opens the extensions panel on a notice (messages spec §6) with
-**Remove** and **Keep** buttons. For `tabHide` it says the extension sees
-only the current workspace's tabs, and for `contextualIdentities` that Sval
-has no containers, so the parts of the extension that use them won't work.
-An extension asking for both gets one notice that says both. Remove
+**Remove** and **Keep** buttons. It says the extension sees only the current
+workspace's tabs. Remove
 uninstalls it. The answer is recorded per extension id. An unanswered
 warning shows again at the next start, which also warns of an extension a
 profile imported from Firefox brought with it.

@@ -485,6 +485,11 @@ pub struct Archived {
     /// `workspace` is the nil id.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub peek: Option<ArchivedPeek>,
+    /// Whether the tab had a cookie jar of its own. A restore brings it back
+    /// with a new jar, so it comes back isolated and signed out (isolated
+    /// tabs spec §4).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub isolated: bool,
     /// When the tab was archived.
     pub closed_at: Timestamp,
     pub device: crate::store::DeviceId,
@@ -561,10 +566,11 @@ pub struct Lifecycle {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub pinned: bool,
     /// A workspace whose tabs use a cookie jar of their own (isolated
-    /// workspaces spec §2). It is the workspace's state, so it lives here
-    /// beside `pinned`, where a rename or a recolour never competes with it.
-    /// Absent reads as `false`: a file written before the field existed holds
-    /// only shared workspaces.
+    /// workspaces spec §2), or a tab or pin with a jar of its own (isolated
+    /// tabs spec §2). It is the node's state, so it lives here beside
+    /// `pinned`, where a rename or a recolour never competes with it. Absent
+    /// reads as `false`: a file written before the field existed holds only
+    /// shared workspaces and tabs.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub isolated: bool,
     /// A pinned favorite's place in the row of a profile written before the
@@ -1357,7 +1363,7 @@ impl Document {
         }
     }
 
-    /// Sets whether workspace `id` is isolated, stamping `lifecycle_at` and
+    /// Sets whether workspace, tab or pin `id` is isolated, stamping `lifecycle_at` and
     /// `lifecycle_by` and nothing else.
     ///
     /// The lifecycle group is the unit, as in [`Self::set_content`], so the
@@ -1367,7 +1373,7 @@ impl Document {
     /// recolour on another (spec §5.1).
     ///
     /// A no-op if `id` isn't a node here; the WASM boundary rejects an unknown
-    /// id, and a node that is not a workspace, first.
+    /// id, and a node that is not a workspace, tab or pin, first.
     pub fn set_isolation(
         &mut self,
         id: NodeId,

@@ -656,7 +656,6 @@ mod tests {
 mod binding_tests {
     use super::*;
     use crate::ops::parse_id;
-    use crate::ops::require_workspace;
     use crate::store::DeviceId;
     use crate::types::NodeKind;
     use serde_json::json;
@@ -800,21 +799,6 @@ mod binding_tests {
         assert_eq!(
             parse_id("not-a-uuid").unwrap_err().reason,
             Reason::BadNodeId
-        );
-    }
-
-    #[test]
-    fn require_workspace_accepts_only_a_workspace() {
-        let mut doc = Document::new();
-        let ws = uuid::Uuid::from_u128(1);
-        let group = uuid::Uuid::from_u128(2);
-        doc.add_workspace("W", None, ws, DeviceId::from_bytes(DEVICE), 1);
-        doc.add_group(ws, "G", None, group, DeviceId::from_bytes(DEVICE), 1);
-        assert_eq!(require_workspace(&doc, ws), Ok(()));
-        let err = require_workspace(&doc, group).unwrap_err();
-        assert_eq!(
-            (err.code, err.reason),
-            ("invalid_argument", Some(Reason::NotAWorkspace))
         );
     }
 
@@ -1045,6 +1029,60 @@ mod binding_tests {
                 .lifecycle
                 .pin_scope,
             Some([id(1)].into_iter().collect())
+        );
+    }
+
+    #[test]
+    fn a_tab_and_a_pin_take_a_jar_of_their_own_and_a_group_does_not() {
+        let mut doc = SvalDocument::new();
+        apply(
+            &mut doc,
+            json!({ "kind": "addWorkspace", "name": "W", "id": id(1) }),
+            1.0,
+        );
+        let isolated = json!({
+            "kind": "addTab", "parent": id(1), "name": "T", "url": "https://t.example/",
+            "id": id(2), "isolated": true,
+        });
+        apply(&mut doc, isolated, 2.0);
+        let tab = node(&doc, 2).unwrap();
+        assert!(tab.lifecycle.isolated);
+        assert_eq!(tab.lifecycle_at, tab.content_at, "one write stamps both");
+        add_tab(&mut doc, 3, 2.0);
+        assert!(!node(&doc, 3).unwrap().lifecycle.isolated);
+
+        let on = json!({ "kind": "setIsolation", "id": id(3), "isolated": true });
+        apply(&mut doc, on, 3.0);
+        assert!(node(&doc, 3).unwrap().lifecycle.isolated);
+        let off = json!({ "kind": "setIsolation", "id": id(2), "isolated": false });
+        apply(&mut doc, off, 3.0);
+        assert!(!node(&doc, 2).unwrap().lifecycle.isolated);
+
+        let group = json!({ "kind": "addGroup", "parent": id(1), "name": "G", "id": id(4) });
+        apply(&mut doc, group, 4.0);
+        let refused = json!({ "kind": "setIsolation", "id": id(4), "isolated": true });
+        let err = apply_json(&mut doc.0, &refused.to_string(), &DEVICE, 5.0).unwrap_err();
+        assert_eq!(err.reason, Some(Reason::NotAWorkspace), "{err:?}");
+        assert!(!node(&doc, 4).unwrap().lifecycle.isolated);
+
+        let pins = json!({
+            "kind": "addFavorite", "favoriteKind": "folder", "guid": crate::types::PINS_GUID,
+            "name": "",
+        });
+        let pins = apply(&mut doc, pins, 6.0)["id"].clone();
+        let pin = json!({
+            "kind": "addFavorite", "favoriteKind": "favorite", "guid": "page00000002",
+            "parent": pins, "name": "P", "url": "https://p.example/",
+        });
+        let pin = apply(&mut doc, pin, 6.0)["id"].as_str().unwrap().to_owned();
+        let on = json!({ "kind": "setIsolation", "id": pin, "isolated": true });
+        apply(&mut doc, on, 7.0);
+        assert!(
+            doc.0
+                .node(parse_id(&pin).unwrap())
+                .unwrap()
+                .lifecycle
+                .isolated
         );
     }
 

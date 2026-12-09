@@ -1,0 +1,347 @@
+Sval: map Firefox's container extension API onto isolated Workspaces
+
+Sval has no containers of Firefox's: privacy.userContext.enabled stays
+locked off and its UI is gone. An isolated Workspace is Sval's container,
+so contextualIdentities lists, makes, renames, recolours, orders and
+deletes isolated Workspaces, and its events follow the Workspace tree,
+through SvalContainers. A container's cookieStoreId names its Workspace's
+jar, which the cookies API reads as any container's. A tab reports its
+Workspace's store, an isolated tab's included, and tabs.create with a
+container's store opens the tab in that Workspace's window. Firefox's
+public identities, its four default containers among them, are no
+container here.
+
+diff --git a/browser/components/extensions/parent/ext-tabs.js b/browser/components/extensions/parent/ext-tabs.js
+index 63edb9e583..7b559f3846 100644
+--- a/browser/components/extensions/parent/ext-tabs.js
++++ b/browser/components/extensions/parent/ext-tabs.js
+@@ -15,6 +15,7 @@ ChromeUtils.defineESModuleGetters(this, {
+   SessionStore: "resource:///modules/sessionstore/SessionStore.sys.mjs",
+   SvalExtensionGroups:
+     "moz-src:///browser/components/sval/SvalExtensionGroups.sys.mjs",
++  SvalContainers: "moz-src:///browser/components/sval/SvalContainers.sys.mjs",
+ });
+ 
+ ChromeUtils.defineLazyGetter(this, "strBundle", function () {
+@@ -702,7 +703,19 @@ this.tabs = class extends ExtensionAPIPersistent {
+             } else {
+               resolve(window);
+             }
+-          }).then(window => {
++          }).then(async window => {
++            // Sval: a container's tab opens in its Workspace's window
++            // (SvalContainers), once the extension may use the container.
++            if (isContainerCookieStoreId(createProperties.cookieStoreId)) {
++              getUserContextIdForCookieStoreId(
++                extension,
++                createProperties.cookieStoreId,
++                PrivateBrowsingUtils.isBrowserPrivate(window.gBrowser)
++              );
++              window = await SvalContainers.windowFor(
++                createProperties.cookieStoreId
++              );
++            }
+             let url;
+ 
+             let options = { triggeringPrincipal: context.principal };
+diff --git a/toolkit/components/extensions/parent/ext-contextualIdentities.js b/toolkit/components/extensions/parent/ext-contextualIdentities.js
+index ae9fe44b0c..58a5934907 100644
+--- a/toolkit/components/extensions/parent/ext-contextualIdentities.js
++++ b/toolkit/components/extensions/parent/ext-contextualIdentities.js
+@@ -4,15 +4,12 @@
+ 
+ "use strict";
+ 
++// Sval: a container is an isolated Workspace (SvalContainers).
+ ChromeUtils.defineESModuleGetters(this, {
+   ContextualIdentityService:
+     "resource://gre/modules/ContextualIdentityService.sys.mjs",
++  SvalContainers: "moz-src:///browser/components/sval/SvalContainers.sys.mjs",
+ });
+-XPCOMUtils.defineLazyPreferenceGetter(
+-  this,
+-  "containersEnabled",
+-  "privacy.userContext.enabled"
+-);
+ 
+ var { ExtensionPreferencesManager } = ChromeUtils.importESModule(
+   "resource://gre/modules/ExtensionPreferencesManager.sys.mjs"
+@@ -43,21 +40,8 @@ function getContainerColor(colorName) {
+   return colorCode;
+ }
+ 
+-const convertIdentity = identity => {
+-  let result = {
+-    name: ContextualIdentityService.getUserContextLabel(identity.userContextId),
+-    icon: identity.icon,
+-    iconUrl: getContainerIcon(identity.icon),
+-    color: identity.color,
+-    colorCode: getContainerColor(identity.color),
+-    cookieStoreId: getCookieStoreIdForContainer(identity.userContextId),
+-  };
+-
+-  return result;
+-};
+-
+ const checkAPIEnabled = () => {
+-  if (!containersEnabled) {
++  if (!SvalContainers.enabled) {
+     throw new ExtensionError("Contextual identities are currently disabled");
+   }
+ };
+@@ -121,9 +105,9 @@ this.contextualIdentities = class extends ExtensionAPIPersistent {
+   }
+ 
+   PERSISTENT_EVENTS = {
+-    onCreated: this.eventRegistrar("contextual-identity-created"),
+-    onUpdated: this.eventRegistrar("contextual-identity-updated"),
+-    onRemoved: this.eventRegistrar("contextual-identity-deleted"),
++    onCreated: this.eventRegistrar(SvalContainers.CREATED_TOPIC),
++    onUpdated: this.eventRegistrar(SvalContainers.UPDATED_TOPIC),
++    onRemoved: this.eventRegistrar(SvalContainers.REMOVED_TOPIC),
+   };
+ 
+   onStartup() {
+@@ -148,35 +132,12 @@ this.contextualIdentities = class extends ExtensionAPIPersistent {
+       contextualIdentities: {
+         async get(cookieStoreId) {
+           checkAPIEnabled();
+-          let containerId = getContainerForCookieStoreId(cookieStoreId);
+-          if (!containerId) {
+-            throw new ExtensionError(
+-              `Invalid contextual identity: ${cookieStoreId}`
+-            );
+-          }
+-
+-          let identity =
+-            ContextualIdentityService.getPublicIdentityFromId(containerId);
+-          return convertIdentity(identity);
++          return SvalContainers.get(cookieStoreId);
+         },
+ 
+         async query(details) {
+           checkAPIEnabled();
+-          let identities = [];
+-          ContextualIdentityService.getPublicIdentities().forEach(identity => {
+-            if (
+-              details.name &&
+-              ContextualIdentityService.getUserContextLabel(
+-                identity.userContextId
+-              ) != details.name
+-            ) {
+-              return;
+-            }
+-
+-            identities.push(convertIdentity(identity));
+-          });
+-
+-          return identities;
++          return SvalContainers.query(details);
+         },
+ 
+         async getSupportedColors() {
+@@ -196,65 +157,13 @@ this.contextualIdentities = class extends ExtensionAPIPersistent {
+         },
+ 
+         async create(details) {
+-          // Lets prevent making containers that are not valid
+-          getContainerIcon(details.icon);
+-          getContainerColor(details.color);
+-
+-          let identity = ContextualIdentityService.create(
+-            details.name,
+-            details.icon,
+-            ContextualIdentityService.resolveContainerColor(details.color)
+-          );
+-          return convertIdentity(identity);
++          checkAPIEnabled();
++          return SvalContainers.create(details);
+         },
+ 
+         async update(cookieStoreId, details) {
+           checkAPIEnabled();
+-          let containerId = getContainerForCookieStoreId(cookieStoreId);
+-          if (!containerId) {
+-            throw new ExtensionError(
+-              `Invalid contextual identity: ${cookieStoreId}`
+-            );
+-          }
+-
+-          let identity =
+-            ContextualIdentityService.getPublicIdentityFromId(containerId);
+-          if (!identity) {
+-            throw new ExtensionError(
+-              `Invalid contextual identity: ${cookieStoreId}`
+-            );
+-          }
+-
+-          if (details.name !== null) {
+-            identity.name = details.name;
+-          }
+-
+-          if (details.color !== null) {
+-            getContainerColor(details.color);
+-            identity.color = ContextualIdentityService.resolveContainerColor(
+-              details.color
+-            );
+-          }
+-
+-          if (details.icon !== null) {
+-            getContainerIcon(details.icon);
+-            identity.icon = details.icon;
+-          }
+-
+-          if (
+-            !ContextualIdentityService.update(
+-              identity.userContextId,
+-              identity.name,
+-              identity.icon,
+-              identity.color
+-            )
+-          ) {
+-            throw new ExtensionError(
+-              `Contextual identity failed to update: ${cookieStoreId}`
+-            );
+-          }
+-
+-          return convertIdentity(identity);
++          return SvalContainers.update(cookieStoreId, details);
+         },
+ 
+         async move(cookieStoreIds, position) {
+@@ -267,64 +176,12 @@ this.contextualIdentities = class extends ExtensionAPIPersistent {
+             return;
+           }
+ 
+-          const totalIds =
+-            ContextualIdentityService.getPublicIdentities().length;
+-          if (position < -1 || position > totalIds - cookieStoreIds.length) {
+-            throw new ExtensionError(`Moving to invalid position ${position}`);
+-          }
+-
+-          let userContextIds = [];
+-          cookieStoreIds.forEach((cookieStoreId, index) => {
+-            if (cookieStoreIds.indexOf(cookieStoreId) !== index) {
+-              throw new ExtensionError(
+-                `Duplicate contextual identity: ${cookieStoreId}`
+-              );
+-            }
+-
+-            let containerId = getContainerForCookieStoreId(cookieStoreId);
+-            if (!containerId) {
+-              throw new ExtensionError(
+-                `Invalid contextual identity: ${cookieStoreId}`
+-              );
+-            }
+-
+-            userContextIds.push(containerId);
+-          });
+-
+-          if (!ContextualIdentityService.move(userContextIds, position)) {
+-            throw new ExtensionError(
+-              `Contextual identities failed to move: ${cookieStoreIds}`
+-            );
+-          }
++          await SvalContainers.move(cookieStoreIds, position);
+         },
+ 
+         async remove(cookieStoreId) {
+           checkAPIEnabled();
+-          let containerId = getContainerForCookieStoreId(cookieStoreId);
+-          if (!containerId) {
+-            throw new ExtensionError(
+-              `Invalid contextual identity: ${cookieStoreId}`
+-            );
+-          }
+-
+-          let identity =
+-            ContextualIdentityService.getPublicIdentityFromId(containerId);
+-          if (!identity) {
+-            throw new ExtensionError(
+-              `Invalid contextual identity: ${cookieStoreId}`
+-            );
+-          }
+-
+-          // We have to create the identity object before removing it.
+-          let convertedIdentity = convertIdentity(identity);
+-
+-          if (!ContextualIdentityService.remove(identity.userContextId)) {
+-            throw new ExtensionError(
+-              `Contextual identity failed to remove: ${cookieStoreId}`
+-            );
+-          }
+-
+-          return convertedIdentity;
++          return SvalContainers.remove(cookieStoreId);
+         },
+ 
+         onCreated: new EventManager({
+diff --git a/toolkit/components/extensions/parent/ext-tabs-base.js b/toolkit/components/extensions/parent/ext-tabs-base.js
+index 0e6dbe2042..fabdda65c4 100644
+--- a/toolkit/components/extensions/parent/ext-tabs-base.js
++++ b/toolkit/components/extensions/parent/ext-tabs-base.js
+@@ -6,16 +6,11 @@
+ ChromeUtils.defineESModuleGetters(this, {
+   ExtensionDocumentId: "resource://gre/modules/ExtensionDocumentId.sys.mjs",
+   PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
++  SvalContainers: "moz-src:///browser/components/sval/SvalContainers.sys.mjs",
+   SvalExtensionWorkspaces:
+     "moz-src:///browser/components/sval/SvalExtensionWorkspaces.sys.mjs",
+ });
+ 
+-XPCOMUtils.defineLazyPreferenceGetter(
+-  this,
+-  "containersEnabled",
+-  "privacy.userContext.enabled"
+-);
+-
+ var { DefaultMap, DefaultWeakMap, ExtensionError, parseMatchPatterns } =
+   ExtensionUtils;
+ 
+@@ -2646,7 +2641,8 @@ function getUserContextIdForCookieStoreId(
+         `Contextual identities are unavailable in permanent private browsing mode`
+       );
+     }
+-    if (!containersEnabled) {
++    // Sval: containers are isolated Workspaces (SvalContainers).
++    if (!SvalContainers.enabled) {
+       throw new ExtensionError(`Contextual identities are currently disabled`);
+     }
+     let userContextId = getContainerForCookieStoreId(cookieStoreId);
+diff --git a/toolkit/components/extensions/parent/ext-toolkit.js b/toolkit/components/extensions/parent/ext-toolkit.js
+index 637c1e5aa3..770abf8f48 100644
+--- a/toolkit/components/extensions/parent/ext-toolkit.js
++++ b/toolkit/components/extensions/parent/ext-toolkit.js
+@@ -12,8 +12,7 @@
+             EventManager, URL */
+ 
+ ChromeUtils.defineESModuleGetters(this, {
+-  ContextualIdentityService:
+-    "resource://gre/modules/ContextualIdentityService.sys.mjs",
++  SvalContainers: "moz-src:///browser/components/sval/SvalContainers.sys.mjs",
+ });
+ 
+ XPCOMUtils.defineLazyGlobalGetters(this, ["URL"]);
+@@ -36,8 +35,10 @@ global.getCookieStoreIdForTab = function (data, tab) {
+     return PRIVATE_STORE;
+   }
+ 
+-  if (tab.userContextId) {
+-    return getCookieStoreIdForContainer(tab.userContextId);
++  // Sval: a tab's store is its Workspace's (SvalContainers).
++  let userContextId = SvalContainers.userContextIdOfTab(tab);
++  if (userContextId) {
++    return getCookieStoreIdForContainer(userContextId);
+   }
+ 
+   return DEFAULT_STORE;
+@@ -82,7 +83,8 @@ global.getContainerForCookieStoreId = function (storeId) {
+     return parseInt(containerId, 10);
+   } // TODO: Bug 1643740, support ContextualIdentityService on Android
+ 
+-  if (ContextualIdentityService.getPublicIdentityFromId(containerId)) {
++  // Sval: a container is an isolated Workspace's jar (SvalContainers).
++  if (SvalContainers.isContainerJar(containerId)) {
+     return parseInt(containerId, 10);
+   }
+ 

@@ -11,8 +11,8 @@
 A workspace is Sval's unit of isolation. Each workspace is **shared** or
 **isolated** (main spec §10.1), and an isolated workspace gets a cookie jar of
 its own. Firefox's container tabs are gone as a user-visible feature, and the
-word "container" appears in Sval's UI only in the warning for an extension
-that asks for containers (extension compatibility spec §4).
+word "container" appears nowhere in Sval's UI. An extension's container is an
+isolated workspace (decision 2137, isolated tabs spec §6).
 
 A Firefox container is a named, coloured cookie jar that any number of tabs can
 share. Its tabs sit mixed in with every other tab, marked only by a coloured
@@ -24,8 +24,8 @@ workspace already gathers its tabs, so it carries the jar instead.
 - **A workspace is shared or isolated.** Shared is the default and uses the
   profile's default jar (`userContextId` 0).
 - **Every tab in an isolated workspace uses that workspace's jar,** and no
-  other tab does. There is no per-tab isolation: a tab never has a jar other
-  than its workspace's.
+  other tab does, save an isolated tab, which has a jar of its own in any
+  workspace (isolated tabs spec §2).
 - **The jar is local** (decision 0006). The workspace's isolated flag syncs;
   each device makes its own jar the first time it needs one, because an
   identity's `userContextId` belongs to one profile. A user signs in once per
@@ -57,10 +57,11 @@ workspace already gathers its tabs, so it carries the jar instead.
   workspace's `userContextId` at creation: the new-tab button and Cmd+T, a
   Favorite, history, an external link from the OS, an agent's tab, a tab
   restored from the tree, and undo-close. A link opened from a tab inherits the
-  tab's jar, as Firefox already does. A test opens a tab by each path in an
-  isolated workspace and checks its `originAttributes`.
-- **Restore.** The jar comes from the workspace, so the tree stores nothing per
-  tab.
+  tab's jar, as Firefox already does, save from an isolated tab (isolated
+  tabs spec §2). A test opens a tab by each path in an isolated workspace and
+  checks its `originAttributes`.
+- **Restore.** The jar comes from the workspace, or from the tab for an
+  isolated tab, which the tree records.
 - **Deleting an isolated workspace** removes its identity and clears its data
   (`Services.clearData.deleteDataFromOriginAttributesPattern` with its
   `userContextId`). Each device does this when the workspace leaves its
@@ -140,7 +141,7 @@ still show in about:config, marked locked:
 
 | Pref | Value | What it removes |
 |---|---|---|
-| `privacy.userContext.enabled` | `false` | Tab context "Open in New Container Tab", link context "Open Link in New Container Tab", File → New Container Tab, the new-tab button's container menu, the all-tabs menu's "New container tab", "Open in Container Tab" in the address bar, history, sidebar, bookmarks and synced tabs, and the `contextualIdentities` extensions API |
+| `privacy.userContext.enabled` | `false` | Tab context "Open in New Container Tab", link context "Open Link in New Container Tab", File → New Container Tab, the new-tab button's container menu, the all-tabs menu's "New container tab", "Open in Container Tab" in the address bar, history, sidebar, bookmarks and synced tabs. The `contextualIdentities` extensions API reads Sval's answer and maps onto isolated workspaces (isolated tabs spec §6) |
 | `privacy.userContext.ui.enabled` | `false` | Settings → Tabs "Enable Container Tabs" and its Containers pane |
 | `privacy.userContext.newTabContainerOnLeftClick.enabled` | `false` | The new-tab button asking for a container |
 | `privacy.userContext.extension` | `""` | An add-on claiming the containers setting |
@@ -174,6 +175,6 @@ on every tint and an uncoloured workspace has none. `sval-iso-pill.css` and
 
 ## 11. Out of scope
 
-- Isolating a single tab.
-- More than one jar per workspace, or two workspaces sharing one isolated jar.
+- More than one shared jar per workspace, or two workspaces sharing one
+  isolated jar. A single isolated tab is the isolated tabs spec's.
 - Moving a tab's history or site storage between jars.
