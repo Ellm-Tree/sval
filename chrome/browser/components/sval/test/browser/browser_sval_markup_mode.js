@@ -956,7 +956,7 @@ add_task(async function the_sidebar_s_title_keeps_to_one_line() {
   const browser = tab.linkedBrowser;
   SvalMarkupUI.enter(browser);
   const sidebar = await sidebarPage();
-  const box = document.getElementById("sidebar-box");
+  const box = document.getElementById("sval-sidebar");
   await BrowserTestUtils.waitForCondition(
     () =>
       !box.hasAttribute("sval-sliding") && !box.hasAttribute("sval-collapsed"),
