@@ -1,0 +1,2871 @@
+Sval: Stop recording telemetry in the address bar and search
+
+Sval records no telemetry (CONTRIBUTING.md rule 4), so the address bar's
+engagement, exposure, bounce and timing events, the search service's
+engine counts and default-engine events, and every search count reach a
+recorder that drops them. The engagement events built strings from every
+visible result on each pick, and bounce tracking queried Places on each
+tab close and history navigation after an address bar pick, only to
+report it. They go, with the state, arguments and helpers only they used.
+What providers act on stays: the address bar still tells each provider
+of an engagement, and typeFromElement still names the picked element.
+
+diff --git a/browser/actors/ContentSearchParent.sys.mjs b/browser/actors/ContentSearchParent.sys.mjs
+index 13e14757b9..6ceb553dfc 100644
+--- a/browser/actors/ContentSearchParent.sys.mjs
++++ b/browser/actors/ContentSearchParent.sys.mjs
+@@ -5,8 +5,6 @@
+ const lazy = {};
+ 
+ ChromeUtils.defineESModuleGetters(lazy, {
+-  BrowserSearchTelemetry:
+-    "moz-src:///browser/components/search/BrowserSearchTelemetry.sys.mjs",
+   BrowserUtils: "resource://gre/modules/BrowserUtils.sys.mjs",
+   ConfigSearchEngine:
+     "moz-src:///toolkit/components/search/ConfigSearchEngine.sys.mjs",
+@@ -252,14 +250,6 @@ export let ContentSearch = {
+       };
+       win.openTrustedLinkIn(submission.uri.spec, where, params);
+     }
+-    lazy.BrowserSearchTelemetry.recordSearch(
+-      browser,
+-      engine,
+-      data.healthReportKey,
+-      {
+-        selection: data.selection,
+-      }
+-    );
+   },
+ 
+   async getSuggestions(engineName, searchString, browser) {
+diff --git a/browser/components/BrowserContentHandler.sys.mjs b/browser/components/BrowserContentHandler.sys.mjs
+index 8ebf7d0054..f3f2db69f1 100644
+--- a/browser/components/BrowserContentHandler.sys.mjs
++++ b/browser/components/BrowserContentHandler.sys.mjs
+@@ -388,7 +388,6 @@ async function doSearch(searchText, cmdLine) {
+       lazy.PrivateBrowsingUtils.isWindowPrivate(win),
+     triggeringPrincipal: lazy.gSystemPrincipal,
+     policyContainer: win.gBrowser.selectedBrowser.policyContainer,
+-    sapSource: "system",
+   }).catch(console.error);
+ }
+ 
+diff --git a/browser/components/BrowserGlue.sys.mjs b/browser/components/BrowserGlue.sys.mjs
+index 30db19431e..6598030f78 100644
+--- a/browser/components/BrowserGlue.sys.mjs
++++ b/browser/components/BrowserGlue.sys.mjs
+@@ -9,8 +9,6 @@ const lazy = {};
+ 
+ ChromeUtils.defineESModuleGetters(lazy, {
+   AddonManager: "resource://gre/modules/AddonManager.sys.mjs",
+-  BrowserSearchTelemetry:
+-    "moz-src:///browser/components/search/BrowserSearchTelemetry.sys.mjs",
+   BrowserUtils: "resource://gre/modules/BrowserUtils.sys.mjs",
+   BrowserUsageTelemetry: "resource:///modules/BrowserUsageTelemetry.sys.mjs",
+   BrowserWindowTracker: "resource:///modules/BrowserWindowTracker.sys.mjs",
+@@ -248,27 +246,6 @@ BrowserGlue.prototype = {
+         // the UI has gone should be finalized in _onQuitApplicationGranted.
+         this._dispose();
+         break;
+-      case "keyword-search": {
+-        // This notification is broadcast by the docshell when it "fixes up" a
+-        // URI that it's been asked to load into a keyword search.
+-        let engine = null;
+-        try {
+-          engine = lazy.SearchService.getEngineById(
+-            subject.QueryInterface(Ci.nsISupportsString).data
+-          );
+-        } catch (ex) {
+-          console.error(ex);
+-        }
+-        let win = lazy.BrowserWindowTracker.getTopWindow({
+-          allowFromInactiveWorkspace: true,
+-        });
+-        lazy.BrowserSearchTelemetry.recordSearch(
+-          win.gBrowser.selectedBrowser,
+-          engine,
+-          "urlbar"
+-        );
+-        break;
+-      }
+       case "xpi-signature-changed": {
+         let disabledAddons = JSON.parse(data).disabled;
+         let addons = await lazy.AddonManager.getAddonsByIDs(disabledAddons);
+@@ -321,7 +298,6 @@ BrowserGlue.prototype = {
+       "places-init-complete",
+       "handle-xul-text-link",
+       "profile-before-change",
+-      "keyword-search",
+       "restart-in-safe-mode",
+       "xpi-signature-changed",
+       "handlersvc-store-initialized",
+diff --git a/browser/components/extensions/parent/ext-search.js b/browser/components/extensions/parent/ext-search.js
+index 61f88ed4f7..355e37531b 100644
+--- a/browser/components/extensions/parent/ext-search.js
++++ b/browser/components/extensions/parent/ext-search.js
+@@ -95,7 +95,6 @@ this.search = class extends ExtensionAPI {
+             engine,
+             tab,
+             triggeringPrincipal: context.principal,
+-            sapSource: "webextension",
+           });
+         },
+ 
+@@ -114,7 +113,6 @@ this.search = class extends ExtensionAPI {
+             where,
+             tab,
+             triggeringPrincipal: context.principal,
+-            sapSource: "webextension",
+           });
+         },
+       },
+diff --git a/browser/components/search/SearchUIUtils.sys.mjs b/browser/components/search/SearchUIUtils.sys.mjs
+index fd6aeb8aab..a72bac2132 100644
+--- a/browser/components/search/SearchUIUtils.sys.mjs
++++ b/browser/components/search/SearchUIUtils.sys.mjs
+@@ -16,8 +16,6 @@ import { AppConstants } from "resource://gre/modules/AppConstants.sys.mjs";
+ import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
+ 
+ const lazy = XPCOMUtils.declareLazy({
+-  BrowserSearchTelemetry:
+-    "moz-src:///browser/components/search/BrowserSearchTelemetry.sys.mjs",
+   BrowserUtils: "resource://gre/modules/BrowserUtils.sys.mjs",
+   BrowserWindowTracker: "resource:///modules/BrowserWindowTracker.sys.mjs",
+   ConfigSearchEngine:
+@@ -28,7 +26,6 @@ const lazy = XPCOMUtils.declareLazy({
+   SearchEngineInstallError:
+     "moz-src:///toolkit/components/search/SearchUtils.sys.mjs",
+   SearchService: "moz-src:///toolkit/components/search/SearchService.sys.mjs",
+-  SearchUtils: "moz-src:///toolkit/components/search/SearchUtils.sys.mjs",
+   SearchUIUtilsL10n: () => {
+     return new Localization(["browser/search.ftl", "branding/brand.ftl"]);
+   },
+@@ -403,8 +400,6 @@ export var SearchUIUtils = {
+    *   A `SearchUtils.URL_TYPE` value indicating the type of search that should
+    *   be performed. A falsey value is equivalent to
+    *   `SearchUtils.URL_TYPE.SEARCH`, which will perform a usual web search.
+-   * @param {keyof typeof lazy.BrowserSearchTelemetry.KNOWN_SEARCH_SOURCES} options.sapSource
+-   *   The search access point source.
+    * @param {boolean} [options.avoidBrowserFocus]
+    *   When loading into the current tab, skip focusing the target browser
+    *   element so keyboard focus stays where it was. Used by callers (e.g.
+@@ -422,7 +417,6 @@ export var SearchUIUtils = {
+     engine,
+     tab,
+     searchUrlType,
+-    sapSource,
+     avoidBrowserFocus = false,
+   }) {
+     if (!triggeringPrincipal) {
+@@ -460,13 +454,6 @@ export var SearchUIUtils = {
+         triggeringSearchEngine: engine.name,
+       },
+     });
+-
+-    lazy.BrowserSearchTelemetry.recordSearch(
+-      window.gBrowser.selectedBrowser,
+-      engine,
+-      sapSource,
+-      { searchUrlType }
+-    );
+   },
+ 
+   /**
+@@ -536,10 +523,6 @@ export var SearchUIUtils = {
+       ),
+       policyContainer,
+       inBackground,
+-      sapSource:
+-        searchUrlType == lazy.SearchUtils.URL_TYPE.VISUAL_SEARCH
+-          ? "contextmenu_visual"
+-          : "contextmenu",
+     });
+   },
+ };
+diff --git a/browser/components/search/content/autocomplete-popup.js b/browser/components/search/content/autocomplete-popup.js
+index 3ebd43a3fe..6b8933ac8b 100644
+--- a/browser/components/search/content/autocomplete-popup.js
++++ b/browser/components/search/content/autocomplete-popup.js
+@@ -8,8 +8,6 @@
+ {
+   const lazy = {};
+   ChromeUtils.defineESModuleGetters(lazy, {
+-    BrowserSearchTelemetry:
+-      "moz-src:///browser/components/search/BrowserSearchTelemetry.sys.mjs",
+     BrowserUtils: "resource://gre/modules/BrowserUtils.sys.mjs",
+     SearchOneOffs: "moz-src:///browser/components/search/SearchOneOffs.sys.mjs",
+     SearchService: "moz-src:///toolkit/components/search/SearchService.sys.mjs",
+@@ -186,8 +184,6 @@
+         return;
+       }
+ 
+-      this.searchbar.telemetrySelectedIndex = this.selectedIndex;
+-
+       // Check for unmodified left-click, and use default behavior
+       if (
+         aEvent.button == 0 &&
+@@ -200,12 +196,6 @@
+         return;
+       }
+ 
+-      // Check for middle-click or modified clicks on the search bar
+-      lazy.BrowserSearchTelemetry.recordSearchSuggestionSelectionMethod(
+-        aEvent,
+-        this.selectedIndex
+-      );
+-
+       // Handle search bar popup clicks
+       let search = this.input.controller.getValueAt(this.selectedIndex);
+ 
+diff --git a/browser/components/search/content/searchbar.js b/browser/components/search/content/searchbar.js
+index 43a4689e94..ac2a9b8fda 100644
+--- a/browser/components/search/content/searchbar.js
++++ b/browser/components/search/content/searchbar.js
+@@ -12,8 +12,6 @@
+   const lazy = {};
+ 
+   ChromeUtils.defineESModuleGetters(lazy, {
+-    BrowserSearchTelemetry:
+-      "moz-src:///browser/components/search/BrowserSearchTelemetry.sys.mjs",
+     BrowserUtils: "resource://gre/modules/BrowserUtils.sys.mjs",
+     FormHistory: "resource://gre/modules/FormHistory.sys.mjs",
+     SearchService: "moz-src:///toolkit/components/search/SearchService.sys.mjs",
+@@ -93,7 +91,6 @@
+ 
+       this._ignoreFocus = false;
+       this._engines = null;
+-      this.telemetrySelectedIndex = -1;
+     }
+ 
+     connectedCallback() {
+@@ -355,19 +352,6 @@
+       let textBox = this._textbox;
+       let textValue = textBox.value;
+ 
+-      let selectedIndex = this.telemetrySelectedIndex;
+-      let isOneOff = false;
+-
+-      lazy.BrowserSearchTelemetry.recordSearchSuggestionSelectionMethod(
+-        aEvent,
+-        selectedIndex
+-      );
+-
+-      if (selectedIndex == -1) {
+-        isOneOff =
+-          this.textbox.popup.oneOffButtons.eventTargetIsAOneOff(aEvent);
+-      }
+-
+       if (aWhere === "tab" && !!aParams.inBackground) {
+         // Keep the focus in the search bar.
+         aParams.avoidBrowserFocus = true;
+@@ -380,11 +364,10 @@
+         this._needBrowserFocusAtEnterKeyUp = true;
+       }
+ 
+-      // This is a one-off search only if oneOffRecorded is true.
+-      this.doSearch(textValue, aWhere, aEngine, aParams, isOneOff);
++      this.doSearch(textValue, aWhere, aEngine, aParams);
+     }
+ 
+-    doSearch(aData, aWhere, aEngine, aParams, isOneOff = false) {
++    doSearch(aData, aWhere, aEngine, aParams) {
+       let textBox = this._textbox;
+       let engine = aEngine || this.currentEngine;
+ 
+@@ -408,14 +391,6 @@
+ 
+       let submission = engine.getSubmission(aData, null);
+ 
+-      // If we hit here, we come either from a one-off, a plain search or a suggestion.
+-      const details = {
+-        isOneOff,
+-        isSuggestion: !isOneOff && this.telemetrySelectedIndex != -1,
+-      };
+-
+-      this.telemetrySelectedIndex = -1;
+-
+       // null parameter below specifies HTML response for search
+       let params = {
+         postData: submission.postData,
+@@ -429,27 +404,6 @@
+         }
+       }
+ 
+-      if (aWhere == "tab") {
+-        gBrowser.tabContainer.addEventListener(
+-          "TabOpen",
+-          event =>
+-            lazy.BrowserSearchTelemetry.recordSearch(
+-              event.target.linkedBrowser,
+-              engine,
+-              "searchbar",
+-              details
+-            ),
+-          { once: true }
+-        );
+-      } else {
+-        lazy.BrowserSearchTelemetry.recordSearch(
+-          gBrowser.selectedBrowser,
+-          engine,
+-          "searchbar",
+-          details
+-        );
+-      }
+-
+       openTrustedLinkIn(submission.uri.spec, aWhere, params);
+     }
+ 
+@@ -541,7 +495,6 @@
+         this._needBrowserFocusAtEnterKeyUp = true;
+       }
+ 
+-      lazy.BrowserSearchTelemetry.recordSearchForm(engine, "searchbar");
+       openTrustedLinkIn(searchForm, where, params);
+     }
+ 
+@@ -929,7 +882,6 @@
+           engine = oneOff.engine;
+         }
+         if (this.textbox.popupSelectedIndex != -1) {
+-          this.telemetrySelectedIndex = this.textbox.popupSelectedIndex;
+           this.textbox.popupSelectedIndex = -1;
+         }
+         this.handleSearchCommand(event, engine);
+diff --git a/browser/components/urlbar/ActionsProviderQuickActions.sys.mjs b/browser/components/urlbar/ActionsProviderQuickActions.sys.mjs
+index 43bd295fc4..d5f45d1757 100644
+--- a/browser/components/urlbar/ActionsProviderQuickActions.sys.mjs
++++ b/browser/components/urlbar/ActionsProviderQuickActions.sys.mjs
+@@ -86,7 +86,6 @@ class ProviderQuickActions extends ActionsProvider {
+         icon: action.icon,
+         dataset: {
+           action: key,
+-          inputLength: queryContext.trimmedSearchString.length,
+         },
+       });
+     });
+@@ -115,8 +114,6 @@ class ProviderQuickActions extends ActionsProvider {
+ 
+   pickAction(queryContext, controller, element) {
+     let action = element.dataset.action;
+-    let inputLength = Math.min(element.dataset.inputLength, 10);
+-    Glean.urlbarQuickaction.picked[`${action}-${inputLength}`].add(1);
+     let options = this.#actions.get(action).onPick(queryContext, controller);
+     if (options?.focusContent) {
+       controller.browserWindow.gBrowser.selectedBrowser.focus();
+diff --git a/browser/components/urlbar/MerinoClient.sys.mjs b/browser/components/urlbar/MerinoClient.sys.mjs
+index 9eca155bde..0768ebf11b 100644
+--- a/browser/components/urlbar/MerinoClient.sys.mjs
++++ b/browser/components/urlbar/MerinoClient.sys.mjs
+@@ -742,14 +742,6 @@ export class MerinoClient {
+     }
+ 
+     let elapsedMs = ChromeUtils.now() - startMs;
+-    let label = response.status.toString();
+-    if (useOhttp) {
+-      label += "_ohttp";
+-    }
+-    Glean.urlbarMerino.latencyByResponseStatus[label].accumulateSamples([
+-      elapsedMs,
+-    ]);
+-
+     return { response, elapsedMs };
+   }
+ 
+diff --git a/browser/components/urlbar/UrlbarController.sys.mjs b/browser/components/urlbar/UrlbarController.sys.mjs
+index 11ac289beb..60f0b4ca38 100644
+--- a/browser/components/urlbar/UrlbarController.sys.mjs
++++ b/browser/components/urlbar/UrlbarController.sys.mjs
+@@ -5,7 +5,6 @@
+ import { AppConstants } from "resource://gre/modules/AppConstants.sys.mjs";
+ 
+ /**
+- * @import {BrowserSearchTelemetry} from "moz-src:///browser/components/search/BrowserSearchTelemetry.sys.mjs"
+  * @import {ProvidersManager} from "moz-src:///browser/components/urlbar/UrlbarProvidersManager.sys.mjs"
+  * @import {SvalLauncherView} from "chrome://browser/content/sval/SvalLauncherView.mjs"
+  * @import {WindowMode} from "moz-src:///browser/components/urlbar/content/UrlbarInput.mjs"
+@@ -14,16 +13,11 @@ import { AppConstants } from "resource://gre/modules/AppConstants.sys.mjs";
+ const lazy = {};
+ 
+ ChromeUtils.defineESModuleGetters(lazy, {
+-  ExtensionUtils: "resource://gre/modules/ExtensionUtils.sys.mjs",
+-  Interactions: "moz-src:///browser/components/places/Interactions.sys.mjs",
+   ProvidersManager:
+     "moz-src:///browser/components/urlbar/UrlbarProvidersManager.sys.mjs",
+   SearchService: "moz-src:///toolkit/components/search/SearchService.sys.mjs",
+   UrlbarPrefs: "moz-src:///browser/components/urlbar/UrlbarPrefs.sys.mjs",
+-  UrlbarProviderSemanticHistorySearch:
+-    "moz-src:///browser/components/urlbar/UrlbarProviderSemanticHistorySearch.sys.mjs",
+   UrlbarUtils: "moz-src:///browser/components/urlbar/UrlbarUtils.sys.mjs",
+-  UrlUtils: "resource://gre/modules/UrlUtils.sys.mjs",
+ });
+ 
+ ChromeUtils.defineLazyGetter(lazy, "logger", () =>
+@@ -147,10 +141,6 @@ export class UrlbarController {
+     let contextWrapper = (this._lastQueryContextWrapper = { queryContext });
+ 
+     queryContext.lastResultCount = 0;
+-    queryContext.firstTimerId =
+-      Glean.urlbar.autocompleteFirstResultTime.start();
+-    queryContext.sixthTimerId =
+-      Glean.urlbar.autocompleteSixthResultTime.start();
+ 
+     // For proper functionality we must ensure this notification is fired
+     // synchronously, as soon as startQuery is invoked, but after any
+@@ -187,11 +177,6 @@ export class UrlbarController {
+ 
+     let { queryContext } = this._lastQueryContextWrapper;
+ 
+-    Glean.urlbar.autocompleteFirstResultTime.cancel(queryContext.firstTimerId);
+-    queryContext.firstTimerId = 0;
+-    Glean.urlbar.autocompleteSixthResultTime.cancel(queryContext.sixthTimerId);
+-    queryContext.sixthTimerId = 0;
+-
+     this.manager.cancelQuery(queryContext);
+     this.notify(NOTIFICATIONS.QUERY_CANCELLED, queryContext);
+     this.notify(NOTIFICATIONS.QUERY_FINISHED, queryContext);
+@@ -203,19 +188,6 @@ export class UrlbarController {
+    * @param {UrlbarQueryContext} queryContext The query details.
+    */
+   receiveResults(queryContext) {
+-    if (queryContext.lastResultCount < 1 && queryContext.results.length >= 1) {
+-      Glean.urlbar.autocompleteFirstResultTime.stopAndAccumulate(
+-        queryContext.firstTimerId
+-      );
+-      queryContext.firstTimerId = 0;
+-    }
+-    if (queryContext.lastResultCount < 6 && queryContext.results.length >= 6) {
+-      Glean.urlbar.autocompleteSixthResultTime.stopAndAccumulate(
+-        queryContext.sixthTimerId
+-      );
+-      queryContext.sixthTimerId = 0;
+-    }
+-
+     if (queryContext.firstResultChanged) {
+       // Notify the input so it can make adjustments based on the first result.
+       if (this.input.onFirstResult(queryContext.results[0])) {
+@@ -801,9 +773,6 @@ class TelemetryEvent {
+    */
+   constructor(controller) {
+     this._controller = controller;
+-    lazy.UrlbarPrefs.addObserver(this);
+-    this.#readPingPrefs();
+-    this._lastSearchDetailsForDisableSuggestTracking = null;
+   }
+ 
+   /**
+@@ -1018,13 +987,6 @@ class TelemetryEvent {
+       );
+     }
+ 
+-    // numWords is not a perfect measurement, since it will return an incorrect
+-    // value for languages that do not use spaces or URLs containing spaces in
+-    // its query parameters, for example.
+-    let { numChars, numWords, searchWords } = this._parseSearchString(
+-      details.searchString
+-    );
+-
+     let internalDetails = {
+       ...details,
+       event,
+@@ -1035,35 +997,6 @@ class TelemetryEvent {
+ 
+     let { queryContext } = this._controller._lastQueryContextWrapper || {};
+ 
+-    this.#recordSearchEngagementTelemetry(method, startEventInfo, {
+-      action,
+-      numChars,
+-      numWords,
+-      searchWords,
+-      provider: internalDetails.provider,
+-      searchSource: internalDetails.searchSource,
+-      searchMode: internalDetails.searchMode,
+-      selIndex: internalDetails.selIndex,
+-      selType: internalDetails.selType,
+-      pickedActionKey: internalDetails.pickedActionKey,
+-      windowMode: internalDetails.windowMode,
+-    });
+-
+-    if (!internalDetails.isSessionOngoing) {
+-      this.#recordExposures(queryContext);
+-    }
+-
+-    const visibleResults = this._controller.view?.visibleResults ?? [];
+-
+-    // Start tracking for a disable event if there was a Suggest result
+-    // during an engagement or abandonment event.
+-    if (
+-      (method == "engagement" || method == "abandonment") &&
+-      visibleResults.some(r => r.providerName == "UrlbarProviderQuickSuggest")
+-    ) {
+-      this.startTrackingDisableSuggest(event, internalDetails);
+-    }
+-
+     try {
+       this._controller.manager.notifyEngagementChange(
+         method,
+@@ -1072,509 +1005,11 @@ class TelemetryEvent {
+         this._controller
+       );
+     } catch (error) {
+-      // We handle and report any error here to avoid hitting the record()
+-      // handler, that would look like we didn't send telemetry at all.
++      // Reported here so the error does not reach the record() handler.
+       console.error(error);
+     }
+   }
+ 
+-  /**
+-   * Converts a search source string to a sap string.
+-   * Both are the same concept but they have slightly different values.
+-   * The sap string is used in urlbar.* telemetry.
+-   *
+-   * @see {BrowserSearchTelemetry.KNOWN_SEARCH_SOURCES} For an overview
+-   * of the available values of search source and which telemetry uses it.
+-   *
+-   * @param {string} searchSource
+-   *   The search source string to convert.
+-   * @returns {null|"urlbar"|"searchbar"|"handoff"|"urlbar_newtab"|"urlbar_addonpage"}
+-   *   The sap value for urlbar.* telemetry or null if the browser window
+-   *   already started closing. In that case, no telemetry should be recorded.
+-   */
+-  #searchSourceToSap(searchSource) {
+-    let browserWindow = this._controller.browserWindow;
+-    if (searchSource === "urlbar_handoff") {
+-      return "handoff";
+-    }
+-    // TODO (bug 2024630): Ideally, we would not add every new SAP here.
+-    if (searchSource === "searchbar") {
+-      return "searchbar";
+-    }
+-    if (browserWindow.closed) {
+-      // If the browser window has already started closing, then we bail-out.
+-      // We would rather return no telemetry than have telemetry with an
+-      // incorrect SAP. Generally, this should only happen in tests, since
+-      // the timing would need to be very close for the code not to have got
+-      // here before the user started closing the window.
+-      return null;
+-    }
+-    if (browserWindow.isBlankPageURL(browserWindow.gBrowser.currentURI.spec)) {
+-      return "urlbar_newtab";
+-    }
+-    if (lazy.ExtensionUtils.isExtensionUrl(browserWindow.gBrowser.currentURI)) {
+-      return "urlbar_addonpage";
+-    }
+-    return "urlbar";
+-  }
+-
+-  /**
+-   * Records the relevant telemetry information for the given parameters.
+-   *
+-   * @param {"abandonment" | "engagement" | "disable" | "bounce"} method
+-   * @param {{interactionType: any, searchString: string }} startEventInfo
+-   * @param {object} details
+-   * @param {string} details.action
+-   *   The type of action that caused this event. This may be recorded in the
+-   *   engagement_type field of the event.
+-   * @param {number} details.numWords
+-   *   The length of words used for the search.
+-   * @param {number} details.numChars
+-   *   The length of string used for the search. It includes whitespaces.
+-   * @param {string} details.provider
+-   *   The name of the `UrlbarProvider` that provided the selected result.
+-   * @param {string[]} details.searchWords
+-   *   The search words entered, used to determine if the search has been refined.
+-   * @param {string} details.searchSource
+-   *   The source of the search event.
+-   * @param {object} details.searchMode
+-   *   The searchMode object to record.
+-   * @param {number} details.selIndex
+-   *   The index of the selected result.
+-   * @param {string} details.selType
+-   *   The Type of the selected element, undefined for "blur".
+-   *   One of "unknown", "autofill", "visiturl", "bookmark", "help", "history",
+-   *   "keyword", "searchengine", "searchsuggestion", "switchtab", "remotetab",
+-   *   "extension", "oneoff", "dismiss".
+-   * @param {string|null} [details.pickedActionKey]
+-   *   The `data-action` of the action button the user picked, when selType is
+-   *   "action". Used to disambiguate which action was picked in the global
+-   *   actions row, which can contain multiple action buttons.
+-   * @param {number} [details.viewTime]
+-   *   The length of the view time in milliseconds.
+-   * @param {WindowMode} [details.windowMode]
+-   *   The window mode: classic or private.
+-   */
+-  #recordSearchEngagementTelemetry(
+-    method,
+-    startEventInfo,
+-    {
+-      action,
+-      numWords,
+-      numChars,
+-      provider,
+-      searchWords,
+-      searchSource,
+-      searchMode,
+-      selIndex,
+-      selType,
+-      pickedActionKey = null,
+-      viewTime = 0,
+-      windowMode,
+-    }
+-  ) {
+-    let sap = this.#searchSourceToSap(searchSource);
+-    if (!sap) {
+-      return;
+-    }
+-    searchMode = searchMode ?? this._controller.input.searchMode;
+-
+-    // Distinguish user typed search strings from persisted search terms.
+-    const interaction = this.#getInteractionType(
+-      method,
+-      startEventInfo,
+-      searchSource,
+-      searchWords,
+-      searchMode
+-    );
+-    const search_mode = this.#getSearchMode(searchMode);
+-    const currentResults = this._controller.view?.visibleResults ?? [];
+-    let numResults = currentResults.length;
+-    let groups = currentResults
+-      .map(r => lazy.UrlbarUtils.searchEngagementTelemetryGroup(r))
+-      .join(",");
+-    let results = currentResults
+-      .map(r => lazy.UrlbarUtils.searchEngagementTelemetryType(r))
+-      .join(",");
+-    let actions = currentResults
+-      .map(r => lazy.UrlbarUtils.searchEngagementTelemetryAction(r))
+-      .filter(v => v)
+-      .join(",");
+-    let available_semantic_sources = this.#getAvailableSemanticSources().join();
+-    const search_engine_default_id =
+-      lazy.SearchService.defaultEngine.telemetryId;
+-
+-    switch (method) {
+-      case "engagement": {
+-        let selected_result = lazy.UrlbarUtils.searchEngagementTelemetryType(
+-          currentResults[selIndex],
+-          selType
+-        );
+-
+-        if (selType == "action") {
+-          let actionKey = lazy.UrlbarUtils.searchEngagementTelemetryAction(
+-            currentResults[selIndex],
+-            pickedActionKey
+-          );
+-          selected_result = `action_${actionKey}`;
+-        }
+-
+-        if (
+-          selected_result === "input_field" &&
+-          !this._controller.view?.isOpen
+-        ) {
+-          numResults = 0;
+-          groups = "";
+-          results = "";
+-        }
+-
+-        let eventInfo = {
+-          sap,
+-          interaction,
+-          search_mode,
+-          n_chars: numChars.toString(),
+-          n_words: numWords.toString(),
+-          n_results: numResults.toString(),
+-          selected_position: (selIndex + 1).toString(),
+-          selected_result,
+-          provider,
+-          engagement_type:
+-            selType === "help" ||
+-            selType === "dismiss" ||
+-            selType === "ask_button" ||
+-            selType === "navigate_button" ||
+-            selType === "search_button"
+-              ? selType
+-              : action,
+-          search_engine_default_id,
+-          groups,
+-          results,
+-          actions,
+-          available_semantic_sources,
+-          window_mode: windowMode,
+-        };
+-        lazy.logger.info(`engagement event:`, eventInfo);
+-        Glean.urlbar.engagement.record(eventInfo);
+-        break;
+-      }
+-      case "abandonment": {
+-        let eventInfo = {
+-          abandonment_type: action,
+-          sap,
+-          interaction,
+-          search_mode,
+-          n_chars: numChars.toString(),
+-          n_words: numWords.toString(),
+-          n_results: numResults.toString(),
+-          search_engine_default_id,
+-          groups,
+-          results,
+-          actions,
+-          available_semantic_sources,
+-          window_mode: windowMode,
+-        };
+-        lazy.logger.info(`abandonment event:`, eventInfo);
+-        Glean.urlbar.abandonment.record(eventInfo);
+-        break;
+-      }
+-      case "disable": {
+-        const previousEvent =
+-          action == "blur" || action == "tab_switch"
+-            ? "abandonment"
+-            : "engagement";
+-        let selected_result = "none";
+-        if (previousEvent == "engagement") {
+-          selected_result = lazy.UrlbarUtils.searchEngagementTelemetryType(
+-            currentResults[selIndex],
+-            selType
+-          );
+-        }
+-        let eventInfo = {
+-          sap,
+-          interaction,
+-          search_mode,
+-          search_engine_default_id,
+-          n_chars: numChars.toString(),
+-          n_words: numWords.toString(),
+-          n_results: numResults.toString(),
+-          selected_result,
+-          results,
+-          feature: "suggest",
+-          window_mode: windowMode,
+-        };
+-        lazy.logger.info(`disable event:`, eventInfo);
+-        Glean.urlbar.disable.record(eventInfo);
+-        break;
+-      }
+-      case "bounce": {
+-        let selected_result = lazy.UrlbarUtils.searchEngagementTelemetryType(
+-          currentResults[selIndex],
+-          selType
+-        );
+-        let eventInfo = {
+-          sap,
+-          interaction,
+-          search_mode,
+-          search_engine_default_id,
+-          n_chars: numChars.toString(),
+-          n_words: numWords.toString(),
+-          n_results: numResults.toString(),
+-          selected_result,
+-          selected_position: (selIndex + 1).toString(),
+-          provider,
+-          engagement_type:
+-            selType === "help" || selType === "dismiss" ? selType : action,
+-          results,
+-          view_time: viewTime.toString(),
+-          threshold: lazy.UrlbarPrefs.get(
+-            "events.bounce.maxSecondsFromLastSearch"
+-          ),
+-          window_mode: windowMode,
+-        };
+-        lazy.logger.info(`bounce event:`, eventInfo);
+-        Glean.urlbar.bounce.record(eventInfo);
+-        break;
+-      }
+-      default: {
+-        console.error(`Unknown telemetry event method: ${method}`);
+-      }
+-    }
+-  }
+-
+-  /**
+-   * Retrieves available semantic search sources.
+-   * Ensure it is the provider initializing the semantic manager, since it
+-   * provides the right configuration for the singleton.
+-   *
+-   * @returns {Array<string>} Array of found sources, will contain just "none"
+-   *   if no sources were found.
+-   */
+-  #getAvailableSemanticSources() {
+-    let sources = [];
+-    try {
+-      const semanticManager =
+-        lazy.UrlbarProviderSemanticHistorySearch.semanticManager;
+-      if (semanticManager.canUseSemanticSearch) {
+-        sources.push("history");
+-      }
+-    } catch (e) {
+-      lazy.logger.error("Error getting the semantic manager:", e);
+-    }
+-    if (!sources.length) {
+-      sources.push("none");
+-    }
+-    return sources;
+-  }
+-
+-  /**
+-   * @param {UrlbarQueryContext} queryContext
+-   */
+-  #recordExposures(queryContext) {
+-    let exposures = this.#exposures;
+-    this.#exposures = [];
+-    this.#tentativeExposures = [];
+-    if (!exposures.length) {
+-      return;
+-    }
+-    let sap = this.#searchSourceToSap(this._controller.input.getSearchSource());
+-    if (!sap) {
+-      // Window started closing.
+-      return;
+-    }
+-
+-    let terminalByType = new Map();
+-    let keywordExposureRecorded = false;
+-    for (let { weakResult, resultType, keyword } of exposures) {
+-      let terminal = false;
+-      let result = weakResult.get();
+-      if (result) {
+-        this.#exposureResults.delete(result);
+-
+-        let endResults = result.isHiddenExposure
+-          ? queryContext.results
+-          : this._controller.view?.visibleResults;
+-        terminal = endResults?.includes(result);
+-      }
+-
+-      terminalByType.set(resultType, terminal);
+-
+-      // Record the `keyword_exposure` event if there's a keyword.
+-      if (keyword) {
+-        let data = {
+-          keyword,
+-          terminal: terminal.toString(),
+-          result: resultType,
+-          sap,
+-        };
+-        lazy.logger.debug("Recording keyword_exposure event", data);
+-        Glean.urlbar.keywordExposure.record(data);
+-        keywordExposureRecorded = true;
+-      }
+-    }
+-
+-    // Record the `exposure` event.
+-    let tuples = [...terminalByType].sort((a, b) => a[0].localeCompare(b[0]));
+-    let exposure = {
+-      results: tuples.map(t => t[0]).join(","),
+-      terminal: tuples.map(t => t[1]).join(","),
+-      sap,
+-    };
+-    lazy.logger.debug("Recording exposure event", exposure);
+-    Glean.urlbar.exposure.record(exposure);
+-
+-    // Submit the `urlbar-keyword-exposure` ping if any keyword exposure events
+-    // were recorded above.
+-    if (keywordExposureRecorded) {
+-      GleanPings.urlbarKeywordExposure.submit();
+-    }
+-  }
+-
+-  /**
+-   * Registers an exposure for a result in the current urlbar session, if the
+-   * result should record exposure telemetry. All exposures that are added
+-   * during a session are recorded in the `exposure` event at the end of the
+-   * session. If keyword exposures are enabled, they will be recorded in the
+-   * `urlbar-keyword-exposure` ping at the end of the session as well. Exposures
+-   * are cleared at the end of each session and do not carry over.
+-   *
+-   * @param {UrlbarResult} result An exposure will be added for this result if
+-   *        exposures are enabled for its result type.
+-   * @param {UrlbarQueryContext} queryContext The query context associated with
+-   *        the result.
+-   */
+-  addExposure(result, queryContext) {
+-    if (result.exposureTelemetry) {
+-      this.#addExposureInternal(result, queryContext);
+-    }
+-  }
+-
+-  /**
+-   * Registers a tentative exposure for a result in the current urlbar session.
+-   * Exposures that remain tentative at the end of the session are discarded and
+-   * are not recorded in the exposure event.
+-   *
+-   * @param {UrlbarResult} result A tentative exposure will be added for this
+-   *        result if exposures are enabled for its result type.
+-   * @param {UrlbarQueryContext} queryContext The query context associated with
+-   *        the result.
+-   */
+-  addTentativeExposure(result, queryContext) {
+-    if (result.exposureTelemetry) {
+-      this.#tentativeExposures.push({
+-        weakResult: Cu.getWeakReference(result),
+-        weakQueryContext: Cu.getWeakReference(queryContext),
+-      });
+-    }
+-  }
+-
+-  /**
+-   * Converts all tentative exposures that were added and not yet discarded
+-   * during the current urlbar session into actual exposures that will be
+-   * recorded at the end of the session.
+-   */
+-  acceptTentativeExposures() {
+-    if (this.#tentativeExposures.length) {
+-      for (let { weakResult, weakQueryContext } of this.#tentativeExposures) {
+-        let result = weakResult.get();
+-        let queryContext = weakQueryContext.get();
+-        if (result && queryContext) {
+-          this.#addExposureInternal(result, queryContext);
+-        }
+-      }
+-      this.#tentativeExposures = [];
+-    }
+-  }
+-
+-  /**
+-   * Discards all tentative exposures that were added and not yet accepted
+-   * during the current urlbar session.
+-   */
+-  discardTentativeExposures() {
+-    if (this.#tentativeExposures.length) {
+-      this.#tentativeExposures = [];
+-    }
+-  }
+-
+-  #addExposureInternal(result, queryContext) {
+-    // If we haven't added an exposure for this result, add it now. The view can
+-    // add exposures for the same results again and again due to the nature of
+-    // its update process, but we should record at most one exposure per result.
+-    if (!this.#exposureResults.has(result)) {
+-      this.#exposureResults.add(result);
+-      let resultType = lazy.UrlbarUtils.searchEngagementTelemetryType(result);
+-      this.#exposures.push({
+-        resultType,
+-        weakResult: Cu.getWeakReference(result),
+-        keyword:
+-          !queryContext.isPrivate &&
+-          lazy.UrlbarPrefs.get("keywordExposureResults").has(resultType)
+-            ? queryContext.trimmedLowerCaseSearchString
+-            : null,
+-      });
+-    }
+-  }
+-
+-  #getInteractionType(
+-    method,
+-    startEventInfo,
+-    searchSource,
+-    searchWords,
+-    searchMode
+-  ) {
+-    if (searchMode?.entry === "topsites_newtab") {
+-      return "topsite_search";
+-    }
+-
+-    let interaction = startEventInfo.interactionType;
+-    if (
+-      (interaction === "returned" || interaction === "restarted") &&
+-      this._isRefined(new Set(searchWords), this.#previousSearchWordsSet)
+-    ) {
+-      interaction = "refined";
+-    }
+-
+-    if (searchSource === "urlbar_persisted") {
+-      switch (interaction) {
+-        case "returned": {
+-          interaction = "persisted_search_terms";
+-          break;
+-        }
+-        case "restarted":
+-        case "refined": {
+-          interaction = `persisted_search_terms_${interaction}`;
+-          break;
+-        }
+-      }
+-    }
+-
+-    if (
+-      (method === "engagement" &&
+-        lazy.UrlbarPrefs.isPersistedSearchTermsEnabled()) ||
+-      method === "abandonment"
+-    ) {
+-      this.#previousSearchWordsSet = new Set(searchWords);
+-    } else if (method === "engagement") {
+-      this.#previousSearchWordsSet = null;
+-    }
+-
+-    return interaction;
+-  }
+-
+-  #getSearchMode(searchMode) {
+-    if (!searchMode) {
+-      return "";
+-    }
+-
+-    if (searchMode.engineName) {
+-      return "search_engine";
+-    }
+-
+-    const source = lazy.UrlbarUtils.LOCAL_SEARCH_MODES.find(
+-      m => m.source == searchMode.source
+-    )?.telemetryLabel;
+-    return source ?? "unknown";
+-  }
+-
+   #getActionFromEvent(event, details, defaultInteractionType) {
+     if (!event) {
+       return defaultInteractionType === "dropped" ? "drop_go" : "paste_go";
+@@ -1611,52 +1046,6 @@ class TelemetryEvent {
+     return "enter";
+   }
+ 
+-  _parseSearchString(searchString) {
+-    let numChars = searchString.length.toString();
+-    let searchWords = searchString
+-      .substring(0, lazy.UrlbarUtils.MAX_TEXT_LENGTH)
+-      .trim()
+-      .split(lazy.UrlUtils.REGEXP_SPACES)
+-      .filter(t => t);
+-    let numWords = searchWords.length.toString();
+-
+-    return {
+-      numChars,
+-      numWords,
+-      searchWords,
+-    };
+-  }
+-
+-  /**
+-   * Checks whether re-searched by modifying some of the keywords from the
+-   * previous search. Concretely, returns true if there is intersects between
+-   * both keywords, otherwise returns false. Also, returns false even if both
+-   * are the same.
+-   *
+-   * @param {Set} currentSet The current keywords.
+-   * @param {Set} [previousSet] The previous keywords.
+-   * @returns {boolean} true if current searching are refined.
+-   */
+-  _isRefined(currentSet, previousSet = null) {
+-    if (!previousSet) {
+-      return false;
+-    }
+-
+-    const intersect = (setA, setB) => {
+-      let count = 0;
+-      for (const word of setA.values()) {
+-        if (setB.has(word)) {
+-          count += 1;
+-        }
+-      }
+-      return count > 0 && count != setA.size;
+-    };
+-
+-    return (
+-      intersect(currentSet, previousSet) || intersect(previousSet, currentSet)
+-    );
+-  }
+-
+   _getStartInteractionType(event, searchString) {
+     if (event.interactionType) {
+       return event.interactionType;
+@@ -1712,322 +1101,6 @@ class TelemetryEvent {
+     return lazy.UrlbarUtils.telemetryTypeFromResult(result);
+   }
+ 
+-  /**
+-   * Reset the internal state. This function is used for only when testing.
+-   */
+-  reset() {
+-    this.#previousSearchWordsSet = null;
+-  }
+-
+-  /**
+-   * Prefs to record in telemetry.
+-   *
+-   * If a pref is a `fallbackPref` for a Nimbus variable, list the variable
+-   * instead of the pref. That way, the metric will record the variable value
+-   * when the variable is defined and the pref value otherwise.
+-   */
+-  #PING_PREFS = {
+-    maxRichResults: Glean.urlbar.prefMaxResults,
+-    quickSuggestOnlineAvailable: Glean.urlbar.prefSuggestOnlineAvailable,
+-    "quicksuggest.online.enabled": Glean.urlbar.prefSuggestOnlineEnabled,
+-    "suggest.quicksuggest.all": Glean.urlbar.prefSuggestAll,
+-    "suggest.quicksuggest.sponsored": Glean.urlbar.prefSuggestSponsored,
+-    "suggest.topsites": Glean.urlbar.prefSuggestTopsites,
+-  };
+-
+-  #readPingPrefs() {
+-    for (const p of Object.keys(this.#PING_PREFS)) {
+-      this.#recordPref(p);
+-    }
+-  }
+-
+-  #recordPref(pref) {
+-    const metric = this.#PING_PREFS[pref];
+-    if (metric) {
+-      metric.set(lazy.UrlbarPrefs.get(pref));
+-    }
+-
+-    switch (pref) {
+-      case "suggest.quicksuggest.all":
+-      case "suggest.quicksuggest.sponsored":
+-      case "quicksuggest.enabled":
+-        if (!lazy.UrlbarPrefs.get(pref)) {
+-          this.handleDisableSuggest();
+-        }
+-        break;
+-    }
+-  }
+-
+-  onPrefChanged(pref) {
+-    this.#recordPref(pref);
+-  }
+-
+-  onNimbusChanged(variable) {
+-    this.#recordPref(variable);
+-  }
+-
+   // Used to avoid re-entering `record()`.
+   #handlingRecord = false;
+-
+-  #previousSearchWordsSet = null;
+-
+-  // These properties are used to record exposure telemetry. For general info on
+-  // exposures, see [1]. For keyword exposures, see [2] and [3]. Here's a
+-  // summary of how a result flows through the exposure telemetry code path:
+-  //
+-  // 1. The view makes the result's row visible and calls `addExposure()` for
+-  //    it. (Or, if the result is a hidden exposure, the view would have made
+-  //    its row visible.)
+-  // 2. If exposure telemetry should be recorded for the result, we push its
+-  //    telemetry type and some other data onto `#exposures`. If keyword
+-  //    exposures are enabled, we also include the search string in the data. We
+-  //    use `#exposureResults` to efficiently make sure we add at most one
+-  //    exposure per result to `#exposures`.
+-  // 3. At the end of a session, we record a single `exposure` event that
+-  //    includes all unique telemetry types in the `#exposures` data. We also
+-  //    record one `keyword_exposure` event per search string in the data, with
+-  //    each search string recorded as the `keyword` for that exposure. We clear
+-  //    `#exposures` so that the data does not carry over into the next session.
+-  //
+-  // `#tentativeExposures` supports hidden exposures and is necessary due to how
+-  // the view updates itself. When the view creates a row for a normal result,
+-  // the row can start out hidden, and it's only unhidden if the query finishes
+-  // without being canceled. When the view encounters a hidden-exposure result,
+-  // it doesn't actually create a row for it, but if the hypothetical row would
+-  // have started out visible, the view will call `addExposure()`. If the
+-  // hypothetical row would have started out hidden, the view will call
+-  // `addTentativeExposure()` and we'll add the result to `#tentativeExposures`.
+-  // Once the query finishes and the view unhides its rows, it will call
+-  // `acceptTentativeExposures()`, finally registering exposures for all such
+-  // hidden-exposure results in the query. If instead the query is canceled, the
+-  // view will remove its hidden rows and call `discardTentativeExposures()`.
+-  //
+-  // [1] https://dictionary.telemetry.mozilla.org/apps/firefox_desktop/metrics/urlbar_exposure
+-  // [2] https://dictionary.telemetry.mozilla.org/apps/firefox_desktop/pings/urlbar-keyword-exposure
+-  // [3] https://dictionary.telemetry.mozilla.org/apps/firefox_desktop/metrics/urlbar_keyword_exposure
+-  #exposures = [];
+-  #tentativeExposures = [];
+-  #exposureResults = new WeakSet();
+-
+-  /**
+-   * Start tracking a potential disable suggest event after user has seen a
+-   * suggest result.
+-   *
+-   * @param {event} event
+-   *   A DOM event.
+-   * @param {InternalActionDetails} details
+-   *   An object describing interaction details.
+-   */
+-  startTrackingDisableSuggest(event, details) {
+-    this._lastSearchDetailsForDisableSuggestTracking = {
+-      // The time when a user interacts a suggest result, either through
+-      // an engagement or an abandonment.
+-      interactionTime: this.getCurrentTime(),
+-      event,
+-      details,
+-    };
+-  }
+-
+-  handleDisableSuggest() {
+-    let state = this._lastSearchDetailsForDisableSuggestTracking;
+-    if (
+-      !state ||
+-      this.getCurrentTime() - state.interactionTime >
+-        lazy.UrlbarPrefs.get("events.disableSuggest.maxSecondsFromLastSearch") *
+-          1000
+-    ) {
+-      this._lastSearchDetailsForDisableSuggestTracking = null;
+-      return;
+-    }
+-
+-    let event = state.event;
+-    let details = state.details;
+-
+-    let startEventInfo = {
+-      interactionType: this._getStartInteractionType(
+-        event,
+-        details.searchString
+-      ),
+-      searchString: details.searchString,
+-    };
+-
+-    if (
+-      !event &&
+-      startEventInfo.interactionType != "pasted" &&
+-      startEventInfo.interactionType != "dropped"
+-    ) {
+-      // If no event is passed, we must be executing either paste&go or drop&go.
+-      throw new Error("Event must be defined, unless input was pasted/dropped");
+-    }
+-    if (!details) {
+-      throw new Error("Invalid event details: " + details);
+-    }
+-
+-    let action = this.#getActionFromEvent(
+-      event,
+-      details,
+-      startEventInfo.interactionType
+-    );
+-
+-    let { numChars, numWords, searchWords } = this._parseSearchString(
+-      details.searchString
+-    );
+-
+-    details.provider = details.result?.providerName;
+-    details.selIndex = details.result?.rowIndex ?? -1;
+-
+-    this.#recordSearchEngagementTelemetry("disable", startEventInfo, {
+-      action,
+-      numChars,
+-      numWords,
+-      searchWords,
+-      provider: details.provider,
+-      searchSource: details.searchSource,
+-      searchMode: details.searchMode,
+-      selIndex: details.selIndex,
+-      selType: details.selType,
+-      windowMode: details.windowMode,
+-    });
+-
+-    this._lastSearchDetailsForDisableSuggestTracking = null;
+-  }
+-
+-  getCurrentTime() {
+-    return ChromeUtils.now();
+-  }
+-
+-  /**
+-   * Start tracking a potential bounce event after the user has engaged
+-   * with a URL bar result.
+-   *
+-   * @param {object} browser
+-   *   The browser object.
+-   * @param {event} event
+-   *   A DOM event.
+-   * @param {ActionDetails} details
+-   *   An object describing interaction details.
+-   */
+-  async startTrackingBounceEvent(browser, event, details) {
+-    let state = this._controller.input.getBrowserState(browser);
+-    let startEventInfo = this._startEventInfo;
+-
+-    // If we are already tracking a bounce, then another engagement
+-    // could possibly lead to a bounce.
+-    if (state.bounceEventTracking) {
+-      await this.handleBounceEventTrigger(browser);
+-    }
+-
+-    state.bounceEventTracking = {
+-      startTime: Date.now(),
+-      pickEvent: event,
+-      resultDetails: details,
+-      startEventInfo,
+-    };
+-  }
+-
+-  /**
+-   * Handle a bounce event trigger.
+-   * These include closing the tab/window and navigating away via
+-   * browser chrome (this includes clicking on history or bookmark entries,
+-   * and engaging with the URL bar).
+-   *
+-   * @param {object} browser
+-   *   The browser object.
+-   */
+-  async handleBounceEventTrigger(browser) {
+-    let state = this._controller.input.getBrowserState(browser);
+-    if (state.bounceEventTracking) {
+-      const interactions =
+-        (await lazy.Interactions.getRecentInteractionsForBrowser(browser)) ??
+-        [];
+-
+-      // handleBounceEventTrigger() can run concurrently, so we bail out
+-      // if a prior async invocation has already cleared bounceEventTracking.
+-      if (!state.bounceEventTracking) {
+-        return;
+-      }
+-
+-      let totalViewTime = 0;
+-      for (let interaction of interactions) {
+-        if (interaction.created_at >= state.bounceEventTracking.startTime) {
+-          totalViewTime += interaction.totalViewTime || 0;
+-        }
+-      }
+-
+-      // If the total view time when the user navigates away after a
+-      // URL bar interaction is less than the threshold of
+-      // events.bounce.maxSecondsFromLastSearch, we record a bounce event.
+-      // If totalViewTime is 0, that means the page didn't load yet, so
+-      // we wouldn't record a bounce event.
+-      if (
+-        totalViewTime != 0 &&
+-        totalViewTime <
+-          lazy.UrlbarPrefs.get("events.bounce.maxSecondsFromLastSearch") * 1000
+-      ) {
+-        this.recordBounceEvent(browser, totalViewTime);
+-      }
+-
+-      state.bounceEventTracking = null;
+-    }
+-  }
+-
+-  /**
+-   * Record a bounce event
+-   *
+-   * @param {object} browser
+-   *   The browser object.
+-   * @param {number} viewTime
+-   *  The time spent on a tab after a URL bar engagement before
+-   *  navigating away via browser chrome or closing the tab.
+-   */
+-  recordBounceEvent(browser, viewTime) {
+-    let state = this._controller.input.getBrowserState(browser);
+-    let event = state.bounceEventTracking.pickEvent;
+-    let details = state.bounceEventTracking.resultDetails;
+-
+-    let startEventInfo = state.bounceEventTracking.startEventInfo;
+-
+-    if (!startEventInfo) {
+-      return;
+-    }
+-
+-    if (
+-      !event &&
+-      startEventInfo.interactionType != "pasted" &&
+-      startEventInfo.interactionType != "dropped"
+-    ) {
+-      // If no event is passed, we must be executing either paste&go or drop&go.
+-      throw new Error("Event must be defined, unless input was pasted/dropped");
+-    }
+-    if (!details) {
+-      throw new Error("Invalid event details: " + details);
+-    }
+-
+-    let action = this.#getActionFromEvent(
+-      event,
+-      details,
+-      startEventInfo.interactionType
+-    );
+-
+-    let { numChars, numWords, searchWords } = this._parseSearchString(
+-      details.searchString
+-    );
+-
+-    details.provider = details.result?.providerName;
+-    details.selIndex = details.result?.rowIndex ?? -1;
+-
+-    this.#recordSearchEngagementTelemetry("bounce", startEventInfo, {
+-      action,
+-      numChars,
+-      numWords,
+-      searchWords,
+-      provider: details.provider,
+-      searchSource: details.searchSource,
+-      searchMode: details.searchMode,
+-      selIndex: details.selIndex,
+-      selType: details.selType,
+-      viewTime: viewTime / 1000,
+-      windowMode: details.windowMode,
+-    });
+-  }
+ }
+diff --git a/browser/components/urlbar/UrlbarProviderGlobalActions.sys.mjs b/browser/components/urlbar/UrlbarProviderGlobalActions.sys.mjs
+index 1b0babccac..bdff8d65d9 100644
+--- a/browser/components/urlbar/UrlbarProviderGlobalActions.sys.mjs
++++ b/browser/components/urlbar/UrlbarProviderGlobalActions.sys.mjs
+@@ -111,7 +111,6 @@ export class UrlbarProviderGlobalActions extends UrlbarProvider {
+     let payload = {
+       actionsResults,
+       dynamicType: DYNAMIC_TYPE_NAME,
+-      inputLength: queryContext.searchString.length,
+       input: query,
+       showOnboardingLabel,
+       query,
+@@ -161,7 +160,6 @@ export class UrlbarProviderGlobalActions extends UrlbarProvider {
+         tag: "span",
+         classList: ["urlbarView-action-btn"],
+         attributes: {
+-          inputLength: result.payload.inputLength,
+           "data-action": action.key,
+           role: "button",
+         },
+diff --git a/browser/components/urlbar/UrlbarProviderSearchSuggestions.sys.mjs b/browser/components/urlbar/UrlbarProviderSearchSuggestions.sys.mjs
+index 05ba155f12..6f1eb28cd3 100644
+--- a/browser/components/urlbar/UrlbarProviderSearchSuggestions.sys.mjs
++++ b/browser/components/urlbar/UrlbarProviderSearchSuggestions.sys.mjs
+@@ -380,7 +380,6 @@ export class UrlbarProviderSearchSuggestions extends UrlbarProvider {
+         break;
+       case RESULT_MENU_COMMANDS.TRENDING_BLOCK:
+         lazy.UrlbarPrefs.set("suggest.trending", false);
+-        this.#recordTrendingBlockedTelemetry();
+         this.#replaceTrendingResultWithAcknowledgement(controller);
+         break;
+     }
+@@ -650,13 +649,6 @@ export class UrlbarProviderSearchSuggestions extends UrlbarProvider {
+     );
+   }
+ 
+-  /*
+-   * Send telemetry to indicating trending results have been hidden.
+-   */
+-  #recordTrendingBlockedTelemetry() {
+-    Glean.urlbarTrending.block.add(1);
+-  }
+-
+   /*
+    * Remove all the trending results and show an acknowledgement that the
+    * trending suggestions have been turned off.
+diff --git a/browser/components/urlbar/UrlbarProviderTopSites.sys.mjs b/browser/components/urlbar/UrlbarProviderTopSites.sys.mjs
+index 07e1cd2040..15a18cb5fb 100644
+--- a/browser/components/urlbar/UrlbarProviderTopSites.sys.mjs
++++ b/browser/components/urlbar/UrlbarProviderTopSites.sys.mjs
+@@ -301,18 +301,6 @@ export class UrlbarProviderTopSites extends UrlbarProvider {
+     }
+   }
+ 
+-  onImpression(state, queryContext, controller, providerVisibleResults) {
+-    if (queryContext.isPrivate) {
+-      return;
+-    }
+-
+-    providerVisibleResults.forEach(({ index, result }) => {
+-      if (result?.payload.isSponsored) {
+-        Glean.contextualServicesTopsites.impression[`urlbar_${index}`].add(1);
+-      }
+-    });
+-  }
+-
+   /**
+    * Once initialized, contains an array of weak
+    * references of top sites listener functions.
+diff --git a/browser/components/urlbar/UrlbarUtils.sys.mjs b/browser/components/urlbar/UrlbarUtils.sys.mjs
+index e940e30645..ca7ec9a53e 100644
+--- a/browser/components/urlbar/UrlbarUtils.sys.mjs
++++ b/browser/components/urlbar/UrlbarUtils.sys.mjs
+@@ -1323,15 +1323,11 @@ export var UrlbarUtils = {
+    * @typedef {object} BackspaceInfo
+    * @property {number?} count
+    *   How many times the origin or URL had its autofill cleared.
+-   * @property {number?} blockedAt
+-   *   How long ago the origin or URL was blocked from backspacing.
+    */
+ 
+   /**
+-   * LRU map tracking adaptive autofill backspace dismissals through their
+-   * lifecycle: pre-block (counting backspaces toward the threshold) and
+-   * post-block (timestamp used by re-integration telemetry to measure how
+-   * long until the user returned to the same destination).
++   * LRU map counting adaptive autofill backspace dismissals toward the
++   * threshold that blocks autofill.
+    *
+    * Keyed by "<scope>:<host>" where scope is "origin" or "page" and host
+    * has any leading "www." stripped, matching how blockOriginAutofill
+@@ -1342,9 +1338,6 @@ export var UrlbarUtils = {
+    * _BACKSPACE_BLOCKS_MAX are evicted. State does not survive
+    * restart.
+    *
+-   * Re-integration after restart, or more than _BACKSPACE_BLOCK_MAX_AGE_HOURS
+-   * after the block, does not record a sample.
+-   *
+    * @type {Map<string, BackspaceInfo>}
+    */
+   _backspaceBlocks: new Map(),
+@@ -1354,9 +1347,6 @@ export var UrlbarUtils = {
+   // from the database.
+   _lastRecordAutofillBackspacePromise: Promise.resolve(),
+ 
+-  // Maximum age of a tracked block, in hours.
+-  _BACKSPACE_BLOCK_MAX_AGE_HOURS: 24,
+-
+   // Maximum number of blocked origins that can be stored at one time.
+   _BACKSPACE_BLOCKS_MAX: 512,
+ 
+@@ -1394,9 +1384,7 @@ export var UrlbarUtils = {
+   /**
+    * Records a backspace in the LRU map for the autofill URL. Increments
+    * (or creates) the entry's count and when the count reaches the
+-   * `autoFill.backspaceThreshold` pref calls blockAutofill and records the
+-   * entry's blockedAt so re-integration telemetry can sample the unblock
+-   * delay later.
++   * `autoFill.backspaceThreshold` pref calls blockAutofill.
+    *
+    * @param {string} url
+    *   The autofill result URL whose backspace is being recorded.
+@@ -1412,18 +1400,11 @@ export var UrlbarUtils = {
+       return;
+     }
+ 
+-    let entry = this._backspaceBlocks.get(key) ?? {
+-      count: 0,
+-      blockedAt: null,
+-    };
+-    if (entry.blockedAt) {
+-      delete entry.blockedAt;
+-    }
++    let entry = this._backspaceBlocks.get(key) ?? { count: 0 };
+     let newCount = (entry.count ?? 0) + 1;
+ 
+     if (newCount >= lazy.UrlbarPrefs.get("autoFill.backspaceThreshold")) {
+       delete entry.count;
+-      entry.blockedAt = Date.now();
+       await this.blockAutofill(
+         url,
+         Date.now() + lazy.UrlbarPrefs.get("autoFill.backspaceBlockDurationMs")
+@@ -1445,44 +1426,6 @@ export var UrlbarUtils = {
+     }
+   },
+ 
+-  /**
+-   * Retrieves and deletes the recorded backspace block for the given URL, if
+-   * any. Only the timestamp matching the URL's level (origin vs. url) is
+-   * returned and removed; any other-level timestamp for the same host is
+-   * preserved. If the matching timestamp is older than
+-   * BACKSPACE_BLOCK_MAX_AGE_HOURS, this returns null. (The timestamp is
+-   * removed either way.)
+-   *
+-   * @param {string} url
+-   *   The URL whose block is being cleared.
+-   * @returns {?{blockedAt: number, level: "origin" | "url"}}
+-   *   The matching timestamp and level if a fresh block existed,
+-   *   null otherwise.
+-   */
+-  getBackspaceBlock(url) {
+-    let key = this._backspaceBlockKey(url);
+-    if (!key) {
+-      return null;
+-    }
+-
+-    let entry = this._backspaceBlocks.get(key);
+-    if (!entry?.blockedAt) {
+-      return null;
+-    }
+-
+-    // Consume the timestamp so a later call returns null for this URL.
+-    this._backspaceBlocks.delete(key);
+-
+-    // If the timestamp is too old, don't report it.
+-    let ageHours = (Date.now() - entry.blockedAt) / (60 * 60 * 1000);
+-    if (ageHours > this._BACKSPACE_BLOCK_MAX_AGE_HOURS) {
+-      return null;
+-    }
+-    /** @type {"origin" | "url"} */
+-    let level = this.isOriginUrl(url) ? "origin" : "url";
+-    return { blockedAt: entry.blockedAt, level };
+-  },
+-
+   /**
+    * Clears the in-progress backspace count for the URL's scope.
+    *
+diff --git a/browser/components/urlbar/content/SearchModeSwitcher.mjs b/browser/components/urlbar/content/SearchModeSwitcher.mjs
+index f82a04e0a6..f44605add3 100644
+--- a/browser/components/urlbar/content/SearchModeSwitcher.mjs
++++ b/browser/components/urlbar/content/SearchModeSwitcher.mjs
+@@ -125,10 +125,6 @@ export class SearchModeSwitcher {
+     this.#input.controller.engagementEvent.discard();
+     await this.#buildSearchModeList();
+     this.#input.view.close({ showFocusBorder: false });
+-
+-    if (this.#input.sapName == "urlbar") {
+-      Glean.urlbarUnifiedsearchbutton.opened.add(1);
+-    }
+   }
+ 
+   /**
+@@ -140,10 +136,6 @@ export class SearchModeSwitcher {
+ 
+   #openPreferences() {
+     this.#input.window.openPreferences("paneSearch");
+-
+-    if (this.#input.sapName == "urlbar") {
+-      Glean.urlbarUnifiedsearchbutton.picked.settings.add(1);
+-    }
+   }
+ 
+   /**
+@@ -737,10 +729,6 @@ export class SearchModeSwitcher {
+     this.#input.search(restrict + " " + this.#getSearchString(), {
+       searchModeEntry: "searchbutton",
+     });
+-
+-    if (this.#input.sapName == "urlbar") {
+-      Glean.urlbarUnifiedsearchbutton.picked.local_search.add(1);
+-    }
+   }
+ 
+   /**
+@@ -777,15 +765,6 @@ export class SearchModeSwitcher {
+         inBackground: true,
+       });
+     }
+-
+-    if (this.#input.sapName == "urlbar") {
+-      // TODO do we really need to distinguish here?
+-      Glean.urlbarUnifiedsearchbutton.picked[
+-        searchEngine instanceof lazy.ConfigSearchEngine
+-          ? "builtin_search"
+-          : "addon_search"
+-      ].add(1);
+-    }
+   }
+ 
+   /**
+@@ -890,9 +869,6 @@ export class SearchModeSwitcher {
+       });
+     };
+     Services.obs.addObserver(observer, topic);
+-    if (this.#input.sapName == "urlbar") {
+-      Glean.urlbarUnifiedsearchbutton.picked.addon_search.add(1);
+-    }
+ 
+     await lazy.SearchUIUtils.addOpenSearchEngine(
+       engine.uri,
+diff --git a/browser/components/urlbar/content/UrlbarInput.mjs b/browser/components/urlbar/content/UrlbarInput.mjs
+index 6720167440..b1acad24dc 100644
+--- a/browser/components/urlbar/content/UrlbarInput.mjs
++++ b/browser/components/urlbar/content/UrlbarInput.mjs
+@@ -16,6 +16,7 @@ import { SvalLauncherView } from "chrome://browser/content/sval/SvalLauncherView
+ import { UrlbarShared } from "chrome://browser/content/urlbar/UrlbarShared.mjs";
+ 
+ /**
++ * @import { BrowserSearchTelemetry } from "moz-src:///browser/components/search/BrowserSearchTelemetry.sys.mjs"
+  * @import { SearchOneOffs } from "moz-src:///browser/components/search/SearchOneOffs.sys.mjs"
+  * @import { SearchEngine } from "moz-src:///toolkit/components/search/SearchEngine.sys.mjs"
+  * @import { SuggestBackendMerino } from "moz-src:///browser/components/urlbar/private/SuggestBackendMerino.sys.mjs"
+@@ -47,8 +48,6 @@ import { UrlbarShared } from "chrome://browser/content/urlbar/UrlbarShared.mjs";
+ const lazy = XPCOMUtils.declareLazy({
+   AppProvidedConfigEngine:
+     "moz-src:///toolkit/components/search/ConfigSearchEngine.sys.mjs",
+-  BrowserSearchTelemetry:
+-    "moz-src:///browser/components/search/BrowserSearchTelemetry.sys.mjs",
+   BrowserUIUtils: "resource:///modules/BrowserUIUtils.sys.mjs",
+   BrowserUtils: "resource://gre/modules/BrowserUtils.sys.mjs",
+   ConfigSearchEngine:
+@@ -1077,12 +1076,6 @@ ${
+       // unavailable when back to the tab.
+       this.getBrowserState(browser).isUnifiedSearchButtonAvailable = false;
+     }
+-
+-    // Using browser navigation buttons should potentially trigger a bounce
+-    // telemetry event.
+-    if (webProgress.loadType & Ci.nsIDocShell.LOAD_CMD_HISTORY) {
+-      this.controller.engagementEvent.handleBounceEventTrigger(browser);
+-    }
+   }
+ 
+   /**
+@@ -1246,22 +1239,6 @@ ${
+         oneOffParams.engine,
+         searchString
+       );
+-      if (oneOffParams.openWhere == "tab") {
+-        this.window.gBrowser.tabContainer.addEventListener(
+-          "TabOpen",
+-          tabEvent =>
+-            this._recordSearch(
+-              oneOffParams.engine,
+-              event,
+-              {},
+-              tabEvent.target.linkedBrowser
+-            ),
+-          { once: true }
+-        );
+-      } else {
+-        this._recordSearch(oneOffParams.engine, event);
+-      }
+-
+       lazy.UrlbarUtils.addToFormHistory(
+         this,
+         searchString,
+@@ -1350,14 +1327,9 @@ ${
+     // TODO (Bug 1604927): If the urlbar results are restricted to a specific
+     // engine, here we must search with that specific engine; indeed the
+     // docshell wouldn't know about our engine restriction.
+-    // Also remember to invoke this._recordSearch, after replacing url with
+-    // the appropriate engine submission url.
+     let browser = this.window.gBrowser.selectedBrowser;
+     let lastLocationChange = browser.lastLocationChange;
+ 
+-    // Increment rate denominator measuring how often Address Bar handleCommand fallback path is hit.
+-    Glean.urlbar.heuristicResultMissing.addToDenominator(1);
+-
+     lazy.UrlbarUtils.getHeuristicResultFor(url, this)
+       .then(newResult => {
+         // Because this happens asynchronously, we must verify that the browser
+@@ -1377,9 +1349,6 @@ ${
+           // The urlbar should still allow to search or visit the typed string,
+           // so that the user can look for help to resolve the problem.
+ 
+-          // Increment rate numerator measuring how often Address Bar handleCommand fallback path is hit.
+-          Glean.urlbar.heuristicResultMissing.addToNumerator(1);
+-
+           let flags =
+             Ci.nsIURIFixup.FIXUP_FLAG_FIX_SCHEME_TYPOS |
+             Ci.nsIURIFixup.FIXUP_FLAG_ALLOW_KEYWORD_LOOKUP;
+@@ -1435,7 +1404,6 @@ ${
+     let state = this.getBrowserState(this.window.gBrowser.selectedBrowser);
+     if (anchorElement?.closest("#urlbar") && state.persist?.shouldPersist) {
+       this.handleRevert();
+-      Glean.urlbarPersistedsearchterms.revertByPopupCount.add(1);
+     }
+   }
+ 
+@@ -1844,24 +1812,6 @@ ${
+           result.payload.engine
+         );
+ 
+-        if (where == "tab") {
+-          // The TabOpen event is fired synchronously so tabEvent.target
+-          // is guaranteed to be our new search tab.
+-          this.window.gBrowser.tabContainer.addEventListener(
+-            "TabOpen",
+-            tabEvent =>
+-              this._recordSearch(
+-                engine,
+-                event,
+-                actionDetails,
+-                tabEvent.target.linkedBrowser
+-              ),
+-            { once: true }
+-          );
+-        } else {
+-          this._recordSearch(engine, event, actionDetails);
+-        }
+-
+         if (
+           this.#isAddressbar &&
+           !actionDetails.isFormHistory &&
+@@ -2062,41 +2012,10 @@ ${
+         let clear = isOrigin
+           ? lazy.UrlbarUtils.clearOriginAutofillBlock(url)
+           : lazy.UrlbarUtils.clearOriginPageAutofillBlock(url);
+-        clear
+-          .then(wasBlocked => {
+-            if (!wasBlocked) {
+-              return;
+-            }
+-            let level = isOrigin ? "origin" : "url";
+-            Glean.urlbarAutofill.reintegration[level].add(1);
+-
+-            // For backspace-induced blocks, record the unblock delay: fast
+-            // unblocks suggest the original block was accidental.
+-            let entry = lazy.UrlbarUtils.getBackspaceBlock(url);
+-            if (entry?.level === level) {
+-              Glean.urlbarAutofill.reintegrationAfterBackspace[
+-                level
+-              ].accumulateSingleSample(Date.now() - entry.blockedAt);
+-            }
+-          })
+-          .catch(console.error);
++        clear.catch(console.error);
+       }
+     }
+ 
+-    this.controller.engagementEvent
+-      .startTrackingBounceEvent(browser, event, {
+-        result,
+-        element,
+-        searchString: this._lastSearchString,
+-        selType: this.controller.engagementEvent.typeFromElement(
+-          result,
+-          element
+-        ),
+-        searchSource: this.getSearchSource(event),
+-        windowMode: this.windowMode,
+-      })
+-      .catch(lazy.logger.error);
+-
+     this.controller.engagementEvent.record(event, {
+       result,
+       element,
+@@ -2578,24 +2497,6 @@ ${
+         searchEngine,
+         trimmedValue
+       );
+-      if (where.startsWith("tab")) {
+-        // The TabOpen event is fired synchronously so tabEvent.target
+-        // is guaranteed to be our new search tab.
+-        this.window.gBrowser.tabContainer.addEventListener(
+-          "TabOpen",
+-          tabEvent =>
+-            this._recordSearch(
+-              searchEngine,
+-              event,
+-              {},
+-              tabEvent.target.linkedBrowser
+-            ),
+-          { once: true }
+-        );
+-      } else {
+-        this._recordSearch(searchEngine, event);
+-      }
+-
+       if (where == "current") {
+         // Enter search mode so:
+         // - in the urlbar, persisted search terms work
+@@ -2616,7 +2517,6 @@ ${
+       }
+     } else {
+       url = searchEngine.searchForm;
+-      lazy.BrowserSearchTelemetry.recordSearchForm(searchEngine, this.#sapName);
+       if (this.#isAddressbar && where == "current") {
+         this.inputField.value = url;
+         this.selectionStart = -1;
+@@ -2712,11 +2612,6 @@ ${
+    *   Pass the selected browser for the searchbar.
+    */
+   async setSearchMode(searchMode, browser) {
+-    let currentSearchMode = this.getSearchMode(browser);
+-    let areSearchModesSame =
+-      (!currentSearchMode && !searchMode) ||
+-      lazy.ObjectUtils.deepEqual(currentSearchMode, searchMode);
+-
+     // Exit search mode if the passed-in engine is invalid or hidden.
+     let engine;
+     if (searchMode?.engineName) {
+@@ -2796,13 +2691,6 @@ ${
+         // when switching back to the current tab and across sessions.
+         this.userTypedValue = this.untrimmedValue;
+         this.valueIsTyped = true;
+-        if (!searchMode.isPreview && !areSearchModesSame) {
+-          try {
+-            lazy.BrowserSearchTelemetry.recordSearchMode(searchMode);
+-          } catch (ex) {
+-            console.error(ex);
+-          }
+-        }
+       }
+     }
+     Services.obs.notifyObservers(null, "urlbar-searchmodechanged");
+@@ -3190,7 +3078,7 @@ ${
+    * @param {Event} [event]
+    *   The event that triggered this query.
+    *   This is not needed for urlbar.* telemetry.
+-   * @returns {keyof typeof lazy.BrowserSearchTelemetry.KNOWN_SEARCH_SOURCES}
++   * @returns {keyof typeof BrowserSearchTelemetry.KNOWN_SEARCH_SOURCES}
+    *   The source name.
+    */
+   getSearchSource(event) {
+@@ -3933,57 +3821,6 @@ ${
+     this.view.panel.removeAttribute("action-override");
+   }
+ 
+-  /**
+-   * Records in telemetry that a search is being loaded, and
+-   * updates an incremental total number of searches in a pref.
+-   *
+-   * @param {SearchEngine} engine
+-   *   The engine to generate the query for.
+-   * @param {Event} event
+-   *   The event that triggered this query.
+-   * @param {object} [searchActionDetails]
+-   *   The details associated with this search query.
+-   * @param {boolean} [searchActionDetails.isSuggestion]
+-   *   True if this query was initiated from a suggestion from the search engine.
+-   * @param {boolean} [searchActionDetails.alias]
+-   *   True if this query was initiated via a search alias.
+-   * @param {boolean} [searchActionDetails.isFormHistory]
+-   *   True if this query was initiated from a form history result.
+-   * @param {string} [searchActionDetails.url]
+-   *   The url this query was triggered with.
+-   * @param {MozBrowser} [browser]
+-   *   The browser where the search is being opened.
+-   *   Defaults to the window's selected browser.
+-   */
+-  _recordSearch(
+-    engine,
+-    event,
+-    searchActionDetails = {},
+-    browser = this.window.gBrowser.selectedBrowser
+-  ) {
+-    const isOneOff = this.view.oneOffSearchButtons?.eventTargetIsAOneOff(event);
+-    const searchSource = this.getSearchSource(event);
+-
+-    // Record when the user uses the search bar to be
+-    // used for message targeting. This is arbitrarily capped
+-    // at 100, only to prevent the number from growing ifinitely.
+-    const totalSearches = Services.prefs.getIntPref(
+-      "browser.search.totalSearches"
+-    );
+-    const totalSearchesCap = 100;
+-    if (totalSearches < totalSearchesCap) {
+-      Services.prefs.setIntPref(
+-        "browser.search.totalSearches",
+-        totalSearches + 1
+-      );
+-    }
+-
+-    lazy.BrowserSearchTelemetry.recordSearch(browser, engine, searchSource, {
+-      ...searchActionDetails,
+-      isOneOff,
+-    });
+-  }
+-
+   /**
+    * Shortens the given value, usually by removing http:// and trailing slashes.
+    *
+@@ -4050,7 +3887,6 @@ ${
+     }
+ 
+     let suffix = Services.locale.urlFixupSuffix;
+-    Glean.urlfixup.suffix.get("urlbar", suffix).add(1);
+     if (!suffix.endsWith("/")) {
+       suffix += "/";
+     }
+@@ -4253,9 +4089,6 @@ ${
+         this.window.SitePermissions.clearTemporaryBlockPermissions(browser);
+       }
+     }
+-
+-    // Specifies that the URL load was initiated by the URL bar.
+-    params.initiatedByURLBar = true;
+   }
+ 
+   /**
+@@ -4998,10 +4831,6 @@ ${
+     state.persist.shouldPersist = shouldPersist;
+     this.toggleAttribute("persistsearchterms", state.persist.shouldPersist);
+ 
+-    if (state.persist.shouldPersist && !isSameDocument) {
+-      Glean.urlbarPersistedsearchterms.viewCount.add(1);
+-    }
+-
+     return shouldPersist;
+   }
+ 
+@@ -5518,16 +5347,6 @@ ${
+   }
+ 
+   _on_input(event) {
+-    if (
+-      this._autofillPlaceholder &&
+-      this.value === this.userTypedValue &&
+-      (event.inputType === "deleteContentBackward" ||
+-        event.inputType === "deleteContentForward")
+-    ) {
+-      // Take a telemetry if user deleted whole autofilled value.
+-      Glean.urlbar.autofillDeletion.add(1);
+-    }
+-
+     if (
+       lazy.UrlbarPrefs.get("autoFill.adaptiveHistory.enabled") &&
+       event.inputType?.startsWith("deleteContent") &&
+@@ -5829,11 +5648,7 @@ ${
+     this._afterTabSelectAndFocusChange();
+   }
+ 
+-  _on_TabClose(event) {
+-    this.controller.engagementEvent.handleBounceEventTrigger(
+-      event.target.linkedBrowser
+-    );
+-
++  _on_TabClose() {
+     if (this.view.isOpen) {
+       // Refresh results when a tab is closed while the results view is open.
+       // This prevents switch-to-tab results from remaining in the results
+diff --git a/browser/components/urlbar/private/AmpSuggestions.sys.mjs b/browser/components/urlbar/private/AmpSuggestions.sys.mjs
+index 2945bb0093..3bd9b17c51 100644
+--- a/browser/components/urlbar/private/AmpSuggestions.sys.mjs
++++ b/browser/components/urlbar/private/AmpSuggestions.sys.mjs
+@@ -12,18 +12,11 @@ ChromeUtils.defineESModuleGetters(lazy, {
+   QuickSuggest: "moz-src:///browser/components/urlbar/QuickSuggest.sys.mjs",
+   rawSuggestionUrlMatches:
+     "moz-src:///toolkit/components/uniffi-bindgen-gecko-js/components/generated/RustSuggest.sys.mjs",
+-  Region: "resource://gre/modules/Region.sys.mjs",
+   UrlbarPrefs: "moz-src:///browser/components/urlbar/UrlbarPrefs.sys.mjs",
+   UrlbarResult: "chrome://browser/content/urlbar/UrlbarResult.mjs",
+   UrlbarUtils: "moz-src:///browser/components/urlbar/UrlbarUtils.sys.mjs",
+ });
+ 
+-const CONTEXTUAL_SERVICES_PING_TYPES = {
+-  QS_BLOCK: "quicksuggest-block",
+-  QS_IMPRESSION: "quicksuggest-impression",
+-  QS_SELECTION: "quicksuggest-click",
+-};
+-
+ const TIMESTAMP_TEMPLATE = "%YYYYMMDDHH%";
+ const TIMESTAMP_LENGTH = 10;
+ const TIMESTAMP_REGEXP = /^\d{10}$/;
+@@ -32,10 +25,6 @@ const TIMESTAMP_REGEXP = /^\d{10}$/;
+  * A feature that manages AMP suggestions.
+  */
+ export class AmpSuggestions extends SuggestProvider {
+-  // Serializes `quick-suggest` ping submissions so that pings are submitted in
+-  // the order they were initiated.
+-  #lastPingSubmission = Promise.resolve();
+-
+   get enablingPreferences() {
+     return [
+       "ampFeatureGate",
+@@ -84,26 +73,6 @@ export class AmpSuggestions extends SuggestProvider {
+     return "adm_sponsored";
+   }
+ 
+-  enable(enabled) {
+-    // NOTE: The lines below related to the deletion-request ping are
+-    // intentionally commented out so that the ping is never enabled. The ping
+-    // should be removed at the same time the `context_id` metric is removed.
+-    // See bug 2056936, bug 2056943, and bug 2059566.
+-
+-    if (enabled) {
+-      GleanPings.quickSuggest.setEnabled(true);
+-      // GleanPings.quickSuggestDeletionRequest.setEnabled(true);
+-    } else {
+-      // Submit the `deletion-request` ping. Both it and the `quick-suggest`
+-      // ping must remain enabled in order for it to be successfully submitted
+-      // and uploaded. That's fine: It's harmless for both pings to remain
+-      // enabled until shutdown, and they won't be submitted again since AMP
+-      // suggestions are now disabled. On restart they won't be enabled again.
+-      //
+-      // this.#submitQuickSuggestDeletionRequestPing();
+-    }
+-  }
+-
+   makeResult(queryContext, suggestion, searchString) {
+     if (
+       this.showLessFrequentlyCount &&
+@@ -212,22 +181,6 @@ export class AmpSuggestions extends SuggestProvider {
+     return commands;
+   }
+ 
+-  onImpression(state, queryContext, controller, featureResults, details) {
+-    // For the purpose of the `quick-suggest` impression ping, "impression"
+-    // means that one of these suggestions was visible at the time of an
+-    // engagement regardless of the engagement type or engagement result, so
+-    // submit the ping if `state` is "engagement".
+-    if (state == "engagement") {
+-      for (let result of featureResults) {
+-        this.#submitQuickSuggestImpressionPing({
+-          result,
+-          queryContext,
+-          details,
+-        });
+-      }
+-    }
+-  }
+-
+   onEngagement(queryContext, controller, details, searchString) {
+     let { result } = details;
+ 
+@@ -253,34 +206,6 @@ export class AmpSuggestions extends SuggestProvider {
+         break;
+       }
+     }
+-
+-    // A `quick-suggest` impression ping must always be submitted on engagement
+-    // regardless of engagement type. Normally we do that in `onImpression()`,
+-    // but that's not called when the session remains ongoing, so in that case,
+-    // submit the impression ping now.
+-    if (details.isSessionOngoing) {
+-      this.#submitQuickSuggestImpressionPing({ queryContext, result, details });
+-    }
+-
+-    // Submit the `quick-suggest` engagement ping.
+-    let pingData;
+-    switch (details.selType) {
+-      case "quicksuggest":
+-        pingData = {
+-          pingType: CONTEXTUAL_SERVICES_PING_TYPES.QS_SELECTION,
+-          reportingUrl: result.payload.sponsoredClickUrl,
+-        };
+-        break;
+-      case "dismiss":
+-        pingData = {
+-          pingType: CONTEXTUAL_SERVICES_PING_TYPES.QS_BLOCK,
+-          iabCategory: result.payload.sponsoredIabCategory,
+-        };
+-        break;
+-    }
+-    if (pingData) {
+-      this.#submitQuickSuggestPing({ queryContext, result, ...pingData });
+-    }
+   }
+ 
+   incrementShowLessFrequentlyCount() {
+@@ -348,62 +273,6 @@ export class AmpSuggestions extends SuggestProvider {
+     return TIMESTAMP_REGEXP.test(maybeTimestamp);
+   }
+ 
+-  #submitQuickSuggestPing({ queryContext, result, pingType, ...pingData }) {
+-    if (queryContext.isPrivate) {
+-      return Promise.resolve();
+-    }
+-
+-    // Chain this submission to the previous one so that pings are always
+-    // submitted in the order they were initiated.
+-    let submission = this.#lastPingSubmission.then(async () => {
+-      let allPingData = {
+-        pingType,
+-        // Suggest initialization awaits `Region.init()`, so safe to assume
+-        // it's already been initialized here.
+-        country: lazy.Region.home,
+-        ...pingData,
+-        matchType: result.isBestMatch ? "best-match" : "firefox-suggest",
+-        // Always use lowercase to make the reporting consistent.
+-        advertiser: result.payload.sponsoredAdvertiser.toLocaleLowerCase(),
+-        blockId: result.payload.sponsoredBlockId,
+-        improveSuggestExperience:
+-          lazy.UrlbarPrefs.get("quickSuggestOnlineAvailable") &&
+-          lazy.UrlbarPrefs.get("quicksuggest.online.enabled"),
+-        // `position` is 1-based, unlike `rowIndex`, which is zero-based.
+-        position: result.rowIndex + 1,
+-        suggestedIndex: result.suggestedIndex.toString(),
+-        suggestedIndexRelativeToGroup: !!result.isSuggestedIndexRelativeToGroup,
+-        requestId: result.payload.requestId,
+-        source: result.payload.source,
+-      };
+-
+-      for (let [gleanKey, value] of Object.entries(allPingData)) {
+-        let glean = Glean.quickSuggest[gleanKey];
+-        if (value !== undefined && value !== "") {
+-          glean.set(value);
+-        }
+-      }
+-      GleanPings.quickSuggest.submit();
+-    });
+-
+-    // Ensure the queue keeps working even if this submission fails.
+-    this.#lastPingSubmission = submission.catch(console.error);
+-    return submission;
+-  }
+-
+-  #submitQuickSuggestImpressionPing({ queryContext, result, details }) {
+-    return this.#submitQuickSuggestPing({
+-      result,
+-      queryContext,
+-      pingType: CONTEXTUAL_SERVICES_PING_TYPES.QS_IMPRESSION,
+-      isClicked:
+-        // `selType` == "quicksuggest" if the result itself was clicked. It will
+-        // be a command name if a command was clicked, e.g., "dismiss".
+-        result == details.result && details.selType == "quicksuggest",
+-      reportingUrl: result.payload.sponsoredImpressionUrl,
+-    });
+-  }
+-
+   /**
+    * Some AMP suggestion URL properties include timestamp templates that must be
+    * replaced with timestamps at query time. This method replaces them in place.
+diff --git a/browser/components/urlbar/private/SuggestBackendRust.sys.mjs b/browser/components/urlbar/private/SuggestBackendRust.sys.mjs
+index 3035ffe9c5..b637929ed0 100644
+--- a/browser/components/urlbar/private/SuggestBackendRust.sys.mjs
++++ b/browser/components/urlbar/private/SuggestBackendRust.sys.mjs
+@@ -202,7 +202,7 @@ export class SuggestBackendRust extends SuggestBackend {
+     }
+ 
+     // Do the query.
+-    const { suggestions, queryTimes } = await this.#store.queryWithMetrics(
++    const { suggestions } = await this.#store.queryWithMetrics(
+       new lazy.SuggestionQuery({
+         providers: [...uniqueProviders],
+         keyword: searchString,
+@@ -212,11 +212,6 @@ export class SuggestBackendRust extends SuggestBackend {
+       })
+     );
+ 
+-    // Update query telemetry.
+-    for (let { label, value } of queryTimes) {
+-      Glean.suggest.queryTime[label].accumulateSingleSample(value);
+-    }
+-
+     // Build the list of suggestions to return.
+     let liftedSuggestions = [];
+     for (let s of suggestions) {
+@@ -684,7 +679,7 @@ export class SuggestBackendRust extends SuggestBackend {
+ 
+       this.logger.debug("Starting ingest", { type });
+       try {
+-        const metrics = await this.#store.ingest(
++        await this.#store.ingest(
+           new lazy.SuggestIngestionConstraints({
+             providers: [provider],
+             providerConstraints: providerConstraints
+@@ -692,12 +687,6 @@ export class SuggestBackendRust extends SuggestBackend {
+               : null,
+           })
+         );
+-        for (let { label, value } of metrics.downloadTimes) {
+-          Glean.suggest.ingestDownloadTime[label].accumulateSingleSample(value);
+-        }
+-        for (let { label, value } of metrics.ingestionTimes) {
+-          Glean.suggest.ingestTime[label].accumulateSingleSample(value);
+-        }
+       } catch (error) {
+         // Ingest can throw a `SuggestApiError` subclass called `Other` with a
+         // `reason` message, which is very helpful for diagnosing problems with
+diff --git a/browser/modules/URILoadingHelper.sys.mjs b/browser/modules/URILoadingHelper.sys.mjs
+index 2b4a7b5083..18e1acde5b 100644
+--- a/browser/modules/URILoadingHelper.sys.mjs
++++ b/browser/modules/URILoadingHelper.sys.mjs
+@@ -654,18 +654,6 @@ export const URILoadingHelper = {
+       }
+     }
+ 
+-    // Potentially trigger a URL bar telemetry bounce event when navigating
+-    // away from a page using the browser chrome.
+-    // We avoid triggering for URL bar initiated loads since this gets called
+-    // right after a result is picked and the bounce event tracking is started.
+-    // We instead check for potential URL bar initiated bounce events directly
+-    // in gURLBar.controller.engagementEvent.startTrackingBounceEvent().
+-    if (!params.initiatedByURLBar && targetBrowser) {
+-      w.gURLBar.controller.engagementEvent.handleBounceEventTrigger(
+-        targetBrowser
+-      );
+-    }
+-
+     if (
+       !params.avoidBrowserFocus &&
+       !focusUrlBar &&
+diff --git a/toolkit/components/search/AddonSearchEngine.sys.mjs b/toolkit/components/search/AddonSearchEngine.sys.mjs
+index 972b42eb14..14459e25cd 100644
+--- a/toolkit/components/search/AddonSearchEngine.sys.mjs
++++ b/toolkit/components/search/AddonSearchEngine.sys.mjs
+@@ -8,15 +8,9 @@ import { SearchEngine } from "moz-src:///toolkit/components/search/SearchEngine.
+ import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
+ 
+ const lazy = XPCOMUtils.declareLazy({
+-  AddonManager: "resource://gre/modules/AddonManager.sys.mjs",
+   ExtensionParent: "resource://gre/modules/ExtensionParent.sys.mjs",
+   SearchService: "moz-src:///toolkit/components/search/SearchService.sys.mjs",
+   SearchUtils: "moz-src:///toolkit/components/search/SearchUtils.sys.mjs",
+-  logConsole: () =>
+-    console.createInstance({
+-      prefix: "AddonSearchEngine",
+-      maxLogLevel: lazy.SearchUtils.loggingEnabled ? "Debug" : "Warn",
+-    }),
+ });
+ 
+ /**
+@@ -119,59 +113,6 @@ export class AddonSearchEngine extends SearchEngine {
+     return this.#extensionID;
+   }
+ 
+-  /**
+-   * Checks to see if this engine's settings are in sync with what the add-on
+-   * manager has, and reports the results to telemetry.
+-   */
+-  async checkAndReportIfSettingsValid() {
+-    let addon = await lazy.AddonManager.getAddonByID(this.#extensionID);
+-
+-    if (!addon) {
+-      lazy.logConsole.debug(
+-        `Add-on ${this.#extensionID} for search engine ${this.name} is not installed!`
+-      );
+-      Glean.browserSearchinit.engineInvalidWebextension[this.#extensionID].set(
+-        1
+-      );
+-    } else if (!addon.isActive) {
+-      lazy.logConsole.debug(
+-        `Add-on ${this.#extensionID} for search engine ${this.name} is not active!`
+-      );
+-      Glean.browserSearchinit.engineInvalidWebextension[this.#extensionID].set(
+-        2
+-      );
+-    } else {
+-      let policy = await AddonSearchEngine.getWebExtensionPolicy(
+-        this.#extensionID
+-      );
+-      let providerSettings =
+-        policy.extension.manifest?.chrome_settings_overrides?.search_provider;
+-
+-      if (!providerSettings) {
+-        lazy.logConsole.debug(
+-          `Add-on ${this.#extensionID} for search engine ${this.name} no longer has an engine defined`
+-        );
+-        Glean.browserSearchinit.engineInvalidWebextension[
+-          this.#extensionID
+-        ].set(4);
+-      } else if (this.name != providerSettings.name) {
+-        lazy.logConsole.debug(
+-          `Add-on ${this.#extensionID} for search engine ${this.name} has a different name!`
+-        );
+-        Glean.browserSearchinit.engineInvalidWebextension[
+-          this.#extensionID
+-        ].set(5);
+-      } else if (!this.checkSearchUrlMatchesManifest(providerSettings)) {
+-        lazy.logConsole.debug(
+-          `Add-on ${this.#extensionID} for search engine ${this.name} has out-of-date manifest!`
+-        );
+-        Glean.browserSearchinit.engineInvalidWebextension[
+-          this.#extensionID
+-        ].set(6);
+-      }
+-    }
+-  }
+-
+   /**
+    * Initializes the engine based on the manifest and other values.
+    *
+diff --git a/toolkit/components/search/SearchService.sys.mjs b/toolkit/components/search/SearchService.sys.mjs
+index 56dd365337..548827c46a 100644
+--- a/toolkit/components/search/SearchService.sys.mjs
++++ b/toolkit/components/search/SearchService.sys.mjs
+@@ -546,9 +546,6 @@ export const SearchService = new (class SearchService {
+   async runBackgroundChecks() {
+     await this.init();
+     await this.#migrateLegacyEngines();
+-    await this.#checkWebExtensionEngines();
+-    await this.#addOpenSearchTelemetry();
+-    this.#updateEngineTotalsTelemetry();
+   }
+ 
+   /**
+@@ -1598,8 +1595,6 @@ export const SearchService = new (class SearchService {
+   async #init() {
+     lazy.logConsole.debug("init");
+ 
+-    const timerId = Glean.searchService.startupTime.start();
+-
+     this.#doPreInitWork();
+ 
+     let initSection;
+@@ -1617,18 +1612,6 @@ export const SearchService = new (class SearchService {
+       this.#maybeThrowErrorInTest(initSection);
+       await this.#loadEngines(settings, refinedConfig);
+     } catch (ex) {
+-      if (ex.message.startsWith("Addon manager")) {
+-        if (
+-          !Services.startup.shuttingDown &&
+-          ex.message != "Addon manager shutting down"
+-        ) {
+-          Glean.searchService.initializationStatus.failedLoadSettingsAddonManager.add();
+-        }
+-      } else {
+-        Glean.searchService.initializationStatus[`failed${initSection}`].add();
+-      }
+-      Glean.searchService.startupTime.cancel(timerId);
+-
+       lazy.logConsole.error("#init: failure initializing search:", ex);
+       this.#initializationStatus = "failed";
+       this.#initDeferredPromise.reject(ex);
+@@ -1646,8 +1629,6 @@ export const SearchService = new (class SearchService {
+     // We will however, rebuild the settings on next start up if we detect
+     // it is necessary.
+     if (Services.startup.shuttingDown) {
+-      Glean.searchService.startupTime.cancel(timerId);
+-
+       let ex = new Error("Abandoning search service init due to shutting down");
+       this.#initializationStatus = "failed";
+       this.#initDeferredPromise.reject(ex);
+@@ -1655,19 +1636,12 @@ export const SearchService = new (class SearchService {
+     }
+ 
+     this.#initializationStatus = "success";
+-    if (!this._settings.lastGetCorrupt) {
+-      Glean.searchService.initializationStatus.success.add();
+-    } else {
+-      Glean.searchService.initializationStatus.settingsCorrupt.add();
++    if (this._settings.lastGetCorrupt) {
+       this._showSearchSettingsResetNotificationBox(this.defaultEngine.name);
+     }
+     this.#initDeferredPromise.resolve();
+     this.#addObservers();
+ 
+-    Glean.searchService.startupTime.stopAndAccumulate(timerId);
+-
+-    this.#recordDefaultEngineTelemetryData();
+-
+     Services.obs.notifyObservers(
+       null,
+       lazy.SearchUtils.TOPIC_SEARCH_SERVICE,
+@@ -2239,10 +2213,10 @@ export const SearchService = new (class SearchService {
+    *
+    * @param {object} settings
+    *   The user's current saved settings.
+-   * @param {Values<typeof this.CHANGE_REASON>} changeReason
++   * @param {Values<typeof this.CHANGE_REASON>} _changeReason
+    *   The reason reload engines is being called.
+    */
+-  async _reloadEngines(settings, changeReason) {
++  async _reloadEngines(settings, _changeReason) {
+     // Capture the current engine state, in case we need to notify below.
+     let prevCurrentEngine = this.#currentEngine;
+     let prevPrivateEngine = this.#currentPrivateEngine;
+@@ -2410,12 +2384,6 @@ export const SearchService = new (class SearchService {
+     // If the defaultEngine has changed between the previous load and this one,
+     // dispatch the appropriate notifications.
+     if (prevCurrentEngine && this.defaultEngine !== prevCurrentEngine) {
+-      this.#updateTelemetryDueToDefaultEngineChange(
+-        false,
+-        prevCurrentEngine,
+-        this.defaultEngine,
+-        changeReason
+-      );
+       lazy.SearchUtils.notifyAction(
+         this.#currentEngine,
+         lazy.SearchUtils.MODIFIED_TYPE.DEFAULT
+@@ -2449,12 +2417,6 @@ export const SearchService = new (class SearchService {
+       prevPrivateEngine &&
+       this.defaultPrivateEngine !== prevPrivateEngine
+     ) {
+-      this.#updateTelemetryDueToDefaultEngineChange(
+-        true,
+-        prevPrivateEngine,
+-        this.defaultPrivateEngine,
+-        changeReason
+-      );
+       lazy.SearchUtils.notifyAction(
+         this.#currentPrivateEngine,
+         lazy.SearchUtils.MODIFIED_TYPE.DEFAULT_PRIVATE
+@@ -2979,145 +2941,6 @@ export const SearchService = new (class SearchService {
+     lazy.logConsole.debug("Migrate legacy engines complete");
+   }
+ 
+-  /**
+-   * Checks if Search Engines associated with WebExtensions are valid and
+-   * up-to-date, and reports them via telemetry if not.
+-   *
+-   * Run during the background checks.
+-   */
+-  async #checkWebExtensionEngines() {
+-    lazy.logConsole.debug("Running check on WebExtension engines");
+-
+-    for (let engine of this._engines.values()) {
+-      if (engine instanceof lazy.AddonSearchEngine) {
+-        await engine.checkAndReportIfSettingsValid();
+-      }
+-    }
+-    lazy.logConsole.debug("WebExtension engine check complete");
+-  }
+-
+-  /**
+-   * Counts the number of secure, insecure, securely updated and insecurely
+-   * updated OpenSearch engines the user has installed and reports those
+-   * counts via telemetry.
+-   *
+-   * Run during the background checks.
+-   */
+-  async #addOpenSearchTelemetry() {
+-    let totalSecure = 0;
+-    let totalInsecure = 0;
+-    let totalWithSecureUpdates = 0;
+-    let totalWithInsecureUpdates = 0;
+-
+-    let engine;
+-    let searchURI;
+-    let updateURI;
+-    for (let elem of this._engines) {
+-      engine = elem[1];
+-      if (engine instanceof lazy.OpenSearchEngine) {
+-        searchURI = engine.searchURLWithNoTerms;
+-        updateURI = engine.updateURI;
+-
+-        if (lazy.SearchUtils.isSecureURIForOpenSearch(searchURI)) {
+-          totalSecure++;
+-        } else {
+-          totalInsecure++;
+-        }
+-
+-        if (updateURI && lazy.SearchUtils.isSecureURIForOpenSearch(updateURI)) {
+-          totalWithSecureUpdates++;
+-        } else if (updateURI) {
+-          totalWithInsecureUpdates++;
+-        }
+-      }
+-    }
+-
+-    Glean.browserSearchinit.secureOpensearchEngineCount.set(totalSecure);
+-    Glean.browserSearchinit.insecureOpensearchEngineCount.set(totalInsecure);
+-    Glean.browserSearchinit.secureOpensearchUpdateCount.set(
+-      totalWithSecureUpdates
+-    );
+-    Glean.browserSearchinit.insecureOpensearchUpdateCount.set(
+-      totalWithInsecureUpdates
+-    );
+-  }
+-
+-  /**
+-   * Counts and reports the number of installed search engines with different
+-   * metrics for visible and hidden search engines.
+-   *
+-   * Run during the background checks, or when the list of engines changes.
+-   */
+-  #updateEngineTotalsTelemetry() {
+-    /** @type {(keyof typeof Glean.searchCounts.totals)[]} */
+-    const SEARCH_COUNTS_TOTALS_LABELS = [
+-      "addon",
+-      "appProvidedConfig",
+-      "userInstalledConfig",
+-      "openSearch",
+-      "policy",
+-      "user",
+-    ];
+-
+-    /** @type {Map<keyof typeof Glean.searchCounts.totals, number>} */
+-    let totals = new Map(SEARCH_COUNTS_TOTALS_LABELS.map(l => [l, 0]));
+-    let disabledEngines = 0;
+-    let hiddenFromOneOffs = 0;
+-    for (let engine of this._engines.values()) {
+-      // For engines that are hidden, aka disabled, we only need to record that
+-      // fact.
+-      // This does mean that for users that previously have hidden the engine
+-      // and turned off the one-off button option, we won't record the fact
+-      // that the one-off was turned off as well. However, in the case the fact
+-      // it is hidden is more important than the fact it was also hidden from
+-      // the one-offs.
+-      if (engine.hidden) {
+-        disabledEngines++;
+-        continue;
+-      }
+-
+-      if (engine.hideOneOffButton) {
+-        hiddenFromOneOffs++;
+-      }
+-
+-      /** @type {?keyof typeof Glean.searchCounts.totals} */
+-      let key;
+-      switch (true) {
+-        case engine instanceof lazy.AppProvidedConfigEngine:
+-          key = "appProvidedConfig";
+-          break;
+-        case engine instanceof lazy.UserInstalledConfigEngine:
+-          key = "userInstalledConfig";
+-          break;
+-        case engine instanceof lazy.AddonSearchEngine:
+-          key = "addon";
+-          break;
+-        case engine instanceof lazy.OpenSearchEngine:
+-          key = "openSearch";
+-          break;
+-        case engine instanceof lazy.PolicySearchEngine:
+-          key = "policy";
+-          break;
+-        case engine instanceof lazy.UserSearchEngine:
+-          key = "user";
+-          break;
+-      }
+-      if (key) {
+-        totals.set(key, totals.getOrInsert(key, 0) + 1);
+-      } else {
+-        lazy.logConsole.error(
+-          "Failed to report type of search engine for",
+-          engine.id
+-        );
+-      }
+-    }
+-    Glean.searchCounts.hiddenEngines.disabled.set(disabledEngines);
+-    Glean.searchCounts.hiddenEngines.oneOff.set(hiddenFromOneOffs);
+-    for (let [label, value] of totals.entries()) {
+-      Glean.searchCounts.totals[label].set(value);
+-    }
+-  }
+-
+   /**
+    * Creates and adds a WebExtension based engine. It is expected that this
+    * function is only called after initialisation has completed, or at a stage
+@@ -3376,10 +3199,10 @@ export const SearchService = new (class SearchService {
+    *   check the "separatePrivateDefault" preference - that is up to the caller.
+    * @param {SearchEngine} newEngine
+    *   The search engine to select.
+-   * @param {Values<typeof this.CHANGE_REASON>} changeReason
++   * @param {Values<typeof this.CHANGE_REASON>} _changeReason
+    *   The reason for the default search engine change.
+    */
+-  #setEngineDefault(privateMode, newEngine, changeReason) {
++  #setEngineDefault(privateMode, newEngine, _changeReason) {
+     if (!(newEngine instanceof lazy.SearchEngine)) {
+       throw new TypeError("newEngine is not a SearchEngine instance");
+     }
+@@ -3450,17 +3273,6 @@ export const SearchService = new (class SearchService {
+       newId
+     );
+ 
+-    // Only do this if we're initialized though - this function can get called
+-    // during initalization.
+-    if (this.isInitialized) {
+-      this.#updateTelemetryDueToDefaultEngineChange(
+-        privateMode,
+-        currentEngine,
+-        newCurrentEngine,
+-        changeReason
+-      );
+-    }
+-
+     lazy.SearchUtils.notifyAction(
+       newCurrentEngine,
+       lazy.SearchUtils.MODIFIED_TYPE[
+@@ -3477,7 +3289,7 @@ export const SearchService = new (class SearchService {
+     }
+   }
+ 
+-  #onSeparateDefaultPrefChanged(prefName, previousValue, currentValue) {
++  #onSeparateDefaultPrefChanged() {
+     // Clear out the sorted engines settings, so that we re-sort it if necessary.
+     this._cachedSortedEngines = null;
+     // We should notify if the normal default, and the currently saved private
+@@ -3490,25 +3302,6 @@ export const SearchService = new (class SearchService {
+         lazy.SearchUtils.MODIFIED_TYPE.DEFAULT_PRIVATE
+       );
+     }
+-
+-    let eventReason = prefName.endsWith("separatePrivateDefault.ui.enabled")
+-      ? this.CHANGE_REASON.USER_PRIVATE_PREF_ENABLED
+-      : this.CHANGE_REASON.USER_PRIVATE_SPLIT;
+-    if (!previousValue && currentValue) {
+-      this.#updateTelemetryDueToDefaultEngineChange(
+-        true,
+-        null,
+-        this._getEngineDefault(true),
+-        eventReason
+-      );
+-    } else {
+-      this.#updateTelemetryDueToDefaultEngineChange(
+-        true,
+-        this._getEngineDefault(true),
+-        null,
+-        eventReason
+-      );
+-    }
+   }
+ 
+   /**
+@@ -3591,97 +3384,6 @@ export const SearchService = new (class SearchService {
+     return engineInfo;
+   }
+ 
+-  /**
+-   * Records the telemetry event when the default engine has changed, and
+-   * also updates the related non-event probes.
+-   *
+-   * @param {boolean} isPrivate
+-   *   True if this is a event about a private engine.
+-   * @param {SearchEngine} [previousEngine]
+-   *   The previously default search engine.
+-   * @param {SearchEngine} [newEngine]
+-   *   The new default search engine.
+-   * @param {Values<typeof this.CHANGE_REASON>} changeReason
+-   *   The reason for the default search engine change
+-   */
+-  #updateTelemetryDueToDefaultEngineChange(
+-    isPrivate,
+-    previousEngine,
+-    newEngine,
+-    changeReason = this.CHANGE_REASON.UNKNOWN
+-  ) {
+-    let engineInfo;
+-    // If we are toggling the separate private browsing settings, we might not
+-    // have an engine to record.
+-    if (newEngine) {
+-      engineInfo = this.#getEngineInfo(newEngine);
+-    }
+-
+-    let submissionURL = engineInfo?.submissionURL ?? "";
+-    /** @type {Parameters<typeof Glean.searchEngineDefault.changed.record>[0]} */
+-    let extraArgs = {
+-      // In docshell tests, the previous engine does not exist, so we allow
+-      // for the previousEngine to be undefined.
+-      previous_engine_id: previousEngine?.telemetryId ?? "",
+-      new_engine_id: engineInfo?.telemetryId ?? "",
+-      new_display_name: engineInfo?.name ?? "",
+-      new_load_path: engineInfo?.loadPath ?? "",
+-      // Glean has a limit of 100 characters.
+-      new_submission_url: submissionURL.slice(0, 100),
+-      change_reason: changeReason,
+-    };
+-    if (isPrivate) {
+-      Glean.searchEnginePrivate.changed.record(extraArgs);
+-    } else {
+-      Glean.searchEngineDefault.changed.record(extraArgs);
+-    }
+-    this.#recordDefaultEngineTelemetryData();
+-  }
+-
+-  /**
+-   * Records the user's current default engine (normal and private) data to
+-   * telemetry.
+-   */
+-  #recordDefaultEngineTelemetryData() {
+-    let engineInfo = this.#getEngineInfo(this.defaultEngine);
+-
+-    Glean.searchEngineDefault.providerId.set(engineInfo.providerId);
+-    Glean.searchEngineDefault.partnerCode.set(engineInfo.partnerCode);
+-    Glean.searchEngineDefault.overriddenByThirdParty.set(
+-      engineInfo.overriddenByThirdParty
+-    );
+-    Glean.searchEngineDefault.engineId.set(engineInfo.telemetryId);
+-    Glean.searchEngineDefault.displayName.set(engineInfo.name);
+-    Glean.searchEngineDefault.loadPath.set(engineInfo.loadPath);
+-    Glean.searchEngineDefault.submissionUrl.set(
+-      engineInfo.submissionURL ?? "blank:"
+-    );
+-
+-    if (this.#separatePrivateDefault) {
+-      let privateEngineInfo = this.#getEngineInfo(this.defaultPrivateEngine);
+-
+-      Glean.searchEnginePrivate.providerId.set(privateEngineInfo.providerId);
+-      Glean.searchEnginePrivate.partnerCode.set(privateEngineInfo.partnerCode);
+-      Glean.searchEnginePrivate.overriddenByThirdParty.set(
+-        privateEngineInfo.overriddenByThirdParty
+-      );
+-      Glean.searchEnginePrivate.engineId.set(privateEngineInfo.telemetryId);
+-      Glean.searchEnginePrivate.displayName.set(privateEngineInfo.name);
+-      Glean.searchEnginePrivate.loadPath.set(privateEngineInfo.loadPath);
+-      Glean.searchEnginePrivate.submissionUrl.set(
+-        privateEngineInfo.submissionURL ?? "blank:"
+-      );
+-    } else {
+-      Glean.searchEnginePrivate.providerId.set("");
+-      Glean.searchEnginePrivate.partnerCode.set("");
+-      Glean.searchEnginePrivate.overriddenByThirdParty.set(false);
+-      Glean.searchEnginePrivate.engineId.set("");
+-      Glean.searchEnginePrivate.displayName.set("");
+-      Glean.searchEnginePrivate.loadPath.set("");
+-      Glean.searchEnginePrivate.submissionUrl.set("blank:");
+-    }
+-  }
+-
+   /**
+    * This function is called at the beginning of search service init.
+    * If the error type set in a test environment matches errorType
+@@ -3835,30 +3537,10 @@ export const SearchService = new (class SearchService {
+       case lazy.SearchUtils.TOPIC_ENGINE_MODIFIED: {
+         switch (verb) {
+           case lazy.SearchUtils.MODIFIED_TYPE.ADDED:
+-            this.#parseSubmissionMap = null;
+-            this.#updateEngineTotalsTelemetry();
+-            break;
+-          case lazy.SearchUtils.MODIFIED_TYPE.CHANGED: {
+-            let engine = /** @type {SearchEngine} */ (subject.wrappedJSObject);
+-            if (
+-              engine == this.defaultEngine ||
+-              engine == this.defaultPrivateEngine
+-            ) {
+-              this.#updateTelemetryDueToDefaultEngineChange(
+-                engine != this.defaultEngine,
+-                engine,
+-                engine,
+-                this.CHANGE_REASON.ENGINE_UPDATE
+-              );
+-            }
+-            this.#parseSubmissionMap = null;
+-            this.#updateEngineTotalsTelemetry();
+-            break;
+-          }
++          case lazy.SearchUtils.MODIFIED_TYPE.CHANGED:
+           case lazy.SearchUtils.MODIFIED_TYPE.REMOVED:
+             // Invalidate the map used to parse URLs to search engines.
+             this.#parseSubmissionMap = null;
+-            this.#updateEngineTotalsTelemetry();
+             break;
+         }
+         break;
+diff --git a/toolkit/components/search/SearchSuggestionController.sys.mjs b/toolkit/components/search/SearchSuggestionController.sys.mjs
+index 54a8450ba5..b5985c0731 100644
+--- a/toolkit/components/search/SearchSuggestionController.sys.mjs
++++ b/toolkit/components/search/SearchSuggestionController.sys.mjs
+@@ -9,8 +9,6 @@ const HTTP_OK = 200;
+ const REMOTE_TIMEOUT_DEFAULT = 500;
+ 
+ const lazy = XPCOMUtils.declareLazy({
+-  ConfigSearchEngine:
+-    "moz-src:///toolkit/components/search/ConfigSearchEngine.sys.mjs",
+   FormHistory: "resource://gre/modules/FormHistory.sys.mjs",
+   SearchService: "moz-src:///toolkit/components/search/SearchService.sys.mjs",
+   SearchUtils: "moz-src:///toolkit/components/search/SearchUtils.sys.mjs",
+@@ -84,8 +82,6 @@ const lazy = XPCOMUtils.declareLazy({
+  *   Indicates if this request context is awaiting local results.
+  * @property {XMLHttpRequest} [request]
+  *   The request for this suggestion context.
+- * @property {number} gleanTimerId
+- *   The identifier of the Glean timer that is measuring latency of the request.
+  * @property {nsITimer} timer
+  *   A timer that is monitoring the connection for timeouts.
+  * @property {boolean} [aborted]
+@@ -323,7 +319,6 @@ export class SearchSuggestionController {
+       inPrivateBrowsing,
+       restrictToEngine,
+       searchString,
+-      gleanTimerId: 0,
+       timer: Cc["@mozilla.org/timer;1"].createInstance(Ci.nsITimer),
+       userContextId,
+     };
+@@ -417,32 +412,6 @@ export class SearchSuggestionController {
+     return { localResults: results };
+   }
+ 
+-  /**
+-   * Records per-engine telemetry after a search has finished.
+-   *
+-   * @param {SuggestionRequestContext} context
+-   *   The search context.
+-   */
+-  #reportTelemetryForEngine(context) {
+-    // If the timer id has been reset, then we have already handled telemetry.
+-    // This might occur in the context of an abort or or cancel.
+-    if (context.gleanTimerId) {
+-      let engineId =
+-        context.engine instanceof lazy.ConfigSearchEngine
+-          ? context.engine.id
+-          : "other";
+-      // Stop the latency stopwatch.
+-      if (context.aborted) {
+-        Glean.searchSuggestions.latency[engineId].cancel(context.gleanTimerId);
+-      } else {
+-        Glean.searchSuggestions.latency[engineId].stopAndAccumulate(
+-          context.gleanTimerId
+-        );
+-      }
+-      context.gleanTimerId = 0;
+-    }
+-  }
+-
+   /**
+    * Fetch suggestions from the search engine over the network, using Oblivious
+    * HTTP or normal HTTP(s) as available.
+@@ -502,7 +471,6 @@ export class SearchSuggestionController {
+ 
+     request.addEventListener("load", () => {
+       context.timer.cancel();
+-      this.#reportTelemetryForEngine(context);
+       if (!this.#context || context != this.#context || context.aborted) {
+         deferredResponse.resolve(
+           "Got HTTP response after the request was cancelled"
+@@ -535,7 +503,6 @@ export class SearchSuggestionController {
+ 
+     request.addEventListener("error", () => {
+       this.#context.errorWasReceived = true;
+-      this.#reportTelemetryForEngine(context);
+       deferredResponse.resolve("HTTP error");
+     });
+ 
+@@ -543,7 +510,6 @@ export class SearchSuggestionController {
+     // shouldn't return local or remote results for existing searches.
+     request.addEventListener("abort", () => {
+       context.timer.cancel();
+-      this.#reportTelemetryForEngine(context);
+       deferredResponse.reject(
+         `HTTP request aborted for ${submission.uri.spec}}`
+       );
+@@ -555,13 +521,6 @@ export class SearchSuggestionController {
+       request.send();
+     }
+ 
+-    context.gleanTimerId =
+-      Glean.searchSuggestions.latency[
+-        context.engine instanceof lazy.ConfigSearchEngine
+-          ? context.engine.id
+-          : "other"
+-      ].start();
+-
+     return deferredResponse.promise;
+   }
+   /**

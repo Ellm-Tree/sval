@@ -596,3 +596,4 @@ launcher-answer-card.patch
 unit-converter-plurals.patch
 no-telemetry-test-asserts.patch
 no-telemetry-browser-chrome.patch
+no-telemetry-urlbar-search.patch
