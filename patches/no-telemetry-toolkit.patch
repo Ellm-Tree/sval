@@ -1,0 +1,2757 @@
+Sval: Strip telemetry recording from the rest of toolkit
+
+Sval sends no telemetry, so DoH, Places, passwords, downloads, popup
+notifications, thumbnails, Safe Browsing, region detection, the find
+bar and split view spent CPU timing, counting and recording events
+nothing reads. The recording calls go, with the timers, counters and
+state that only fed them. DoH also stops hashing the network ID with
+the client ID, which it did only for its report.
+
+diff --git a/toolkit/components/antitracking/PurgeTrackerService.sys.mjs b/toolkit/components/antitracking/PurgeTrackerService.sys.mjs
+index 5139d82bec..2e843c701b 100644
+--- a/toolkit/components/antitracking/PurgeTrackerService.sys.mjs
++++ b/toolkit/components/antitracking/PurgeTrackerService.sys.mjs
+@@ -147,9 +147,7 @@ PurgeTrackerService.prototype = {
+     let hasInteraction = this._baseDomainsWithInteraction.has(
+       principal.baseDomain
+     );
+-    // Exit early unless we want to see if we're dealing with a tracker,
+-    // for telemetry.
+-    if (hasInteraction && !Services.telemetry.canRecordPrereleaseData) {
++    if (hasInteraction) {
+       lazy.logger.debug(`${origin} has user interaction, exiting.`);
+       return;
+     }
+@@ -161,30 +159,8 @@ PurgeTrackerService.prototype = {
+       return;
+     }
+ 
+-    if (hasInteraction) {
+-      let expireTimeMs = this._baseDomainsWithInteraction.get(
+-        principal.baseDomain
+-      );
+-
+-      // Collect how much longer the user interaction will be valid for, in hours.
+-      let timeRemaining = Math.floor(
+-        (expireTimeMs - Date.now()) / 1000 / 60 / 60 / 24
+-      );
+-      Glean.cookiePurging.trackersUserInteractionRemainingDays.accumulateSingleSample(
+-        timeRemaining
+-      );
+-
+-      this._telemetryData.notPurged.add(principal.baseDomain);
+-
+-      lazy.logger.debug(`${origin} is a tracker with interaction, exiting.`);
+-      return;
+-    }
+-
+     let isAllowedThirdParty = false;
+-    if (
+-      lazy.gConsiderEntityList ||
+-      Services.telemetry.canRecordPrereleaseData
+-    ) {
++    if (lazy.gConsiderEntityList) {
+       for (let firstPartyPrincipal of this._principalsWithInteraction) {
+         if (
+           await this.isAllowedThirdParty(
+@@ -216,8 +192,6 @@ PurgeTrackerService.prototype = {
+       );
+     });
+     lazy.logger.log(`Data deleted from:`, origin);
+-
+-    this._telemetryData.purged.add(principal.baseDomain);
+   },
+ 
+   resetPurgeList() {
+@@ -230,30 +204,6 @@ PurgeTrackerService.prototype = {
+     );
+   },
+ 
+-  submitTelemetry() {
+-    let { purged, notPurged, durationIntervals } = this._telemetryData;
+-    let now = Date.now();
+-    let lastPurge = Number(
+-      Services.prefs.getStringPref("privacy.purge_trackers.last_purge", now)
+-    );
+-    let hoursBetween = Math.floor((now - lastPurge) / 1000 / 60 / 60);
+-    Glean.cookiePurging.intervalHours.accumulateSingleSample(hoursBetween);
+-
+-    Services.prefs.setStringPref(
+-      "privacy.purge_trackers.last_purge",
+-      now.toString()
+-    );
+-    Glean.cookiePurging.originsPurged.accumulateSingleSample(purged.size);
+-    Glean.cookiePurging.trackersWithUserInteraction.accumulateSingleSample(
+-      notPurged.size
+-    );
+-
+-    let duration = durationIntervals
+-      .map(([start, end]) => end - start)
+-      .reduce((acc, cur) => acc + cur, 0);
+-    Glean.cookiePurging.duration.accumulateSingleSample(duration);
+-  },
+-
+   /*
+    * Checks Cookie Permission a given 2 principals
+    * if either prinicpial cookie permissions are to prevent purging
+@@ -359,12 +309,6 @@ PurgeTrackerService.prototype = {
+     );
+ 
+     if (this._firstIteration) {
+-      this._telemetryData = {
+-        durationIntervals: [],
+-        purged: new Set(),
+-        notPurged: new Set(),
+-      };
+-
+       this._baseDomainsWithInteraction = new Map();
+       this._principalsWithInteraction = [];
+       for (let perm of Services.perms.getAllWithTypePrefix(
+@@ -378,11 +322,6 @@ PurgeTrackerService.prototype = {
+       }
+     }
+ 
+-    // Record how long this iteration took for telemetry.
+-    // This is a tuple of start and end time, the second
+-    // part will be added at the end of this function.
+-    let duration = [ChromeUtils.now()];
+-
+     /**
+      * We record the creationTime of the last cookie we looked at and
+      * start from there next time. This way even if new cookies are added or old ones are deleted we
+@@ -502,16 +441,12 @@ PurgeTrackerService.prototype = {
+       saved_date
+     );
+ 
+-    duration.push(ChromeUtils.now());
+-    this._telemetryData.durationIntervals.push(duration);
+-
+     // We've reached the end, no need to repeat again until next idle-daily.
+     if (!cookies.length || cookies.length < 100) {
+       lazy.logger.log(
+         "All cookie purging finished, resetting list until tomorrow."
+       );
+       this.resetPurgeList();
+-      this.submitTelemetry();
+       this._firstIteration = true;
+       return;
+     }
+diff --git a/toolkit/components/antitracking/TrackingDBService.sys.mjs b/toolkit/components/antitracking/TrackingDBService.sys.mjs
+index 9673bfc39b..fe6ab130f1 100644
+--- a/toolkit/components/antitracking/TrackingDBService.sys.mjs
++++ b/toolkit/components/antitracking/TrackingDBService.sys.mjs
+@@ -355,9 +355,6 @@ TrackingDBService.prototype = {
+           // cookie which is not a tracking cookie. These should not be added to the database.
+           let type = this.identifyType(log[thirdParty]);
+           if (type) {
+-            // Send the blocked event to Telemetry
+-            Glean.contentblocking.trackersBlockedCount.add(1);
+-
+             // today is a date "YYY-MM-DD" which can compare with what is
+             // already saved in the database.
+             let today = new Date().toISOString().split("T")[0];
+diff --git a/toolkit/components/cleardata/ClearDataService.sys.mjs b/toolkit/components/cleardata/ClearDataService.sys.mjs
+index 9ab00bb05b..bad3c7924d 100644
+--- a/toolkit/components/cleardata/ClearDataService.sys.mjs
++++ b/toolkit/components/cleardata/ClearDataService.sys.mjs
+@@ -2529,7 +2529,6 @@ ClearDataService.prototype = Object.freeze({
+ 
+     gPBMCleanupInProgress = true;
+ 
+-    let timerId = Glean.privateBrowsingCleanup.duration.start();
+     let collector = new PBMCleanupCollector();
+ 
+     // Fire the notification with collector as subject. Sync observers
+@@ -2542,19 +2541,13 @@ ClearDataService.prototype = Object.freeze({
+     collector.promise
+       .then(hadFailures => {
+         gPBMCleanupInProgress = false;
+-        Glean.privateBrowsingCleanup.duration.stopAndAccumulate(timerId);
+-        Glean.privateBrowsingCleanup.errorRate.addToDenominator(1);
+         if (hadFailures) {
+-          Glean.privateBrowsingCleanup.errorRate.addToNumerator(1);
+           console.error("PBM cleanup: one or more observers reported failure");
+         }
+         aCallback.onDataDeleted(hadFailures ? 1 : 0);
+       })
+       .catch(e => {
+         gPBMCleanupInProgress = false;
+-        Glean.privateBrowsingCleanup.duration.cancel(timerId);
+-        Glean.privateBrowsingCleanup.errorRate.addToDenominator(1);
+-        Glean.privateBrowsingCleanup.errorRate.addToNumerator(1);
+         console.error("PBM cleanup error:", e);
+         aCallback.onDataDeleted(1);
+       });
+diff --git a/toolkit/components/contextualidentity/ContextualIdentityService.sys.mjs b/toolkit/components/contextualidentity/ContextualIdentityService.sys.mjs
+index e3707b7327..2f33955c47 100644
+--- a/toolkit/components/contextualidentity/ContextualIdentityService.sys.mjs
++++ b/toolkit/components/contextualidentity/ContextualIdentityService.sys.mjs
+@@ -268,10 +268,6 @@ _ContextualIdentityService.prototype = {
+         this.notifyAllContainersCleared();
+         this.resetDefault();
+       }
+-
+-      Glean.containers.containersEnabled.record({
+-        enabled: contextualIdentitiesEnabled,
+-      });
+     }
+   },
+ 
+@@ -294,10 +290,6 @@ _ContextualIdentityService.prototype = {
+       }
+     );
+ 
+-    Glean.containers.containerProfileLoaded.record({
+-      containers: this.getPublicUserContextIds().length,
+-    });
+-
+     Services.obs.notifyObservers(
+       null,
+       "contextual-identity-service-load-finished"
+@@ -415,10 +407,6 @@ _ContextualIdentityService.prototype = {
+       "contextual-identity-created"
+     );
+ 
+-    Glean.containers.containerCreated.record({
+-      container_id: userContextId.toString(),
+-    });
+-
+     return Cu.cloneInto(identity, {});
+   },
+ 
+@@ -448,10 +436,6 @@ _ContextualIdentityService.prototype = {
+       );
+     }
+ 
+-    Glean.containers.containerModified.record({
+-      container_id: userContextId.toString(),
+-    });
+-
+     return !!identity;
+   },
+ 
+@@ -509,10 +493,6 @@ _ContextualIdentityService.prototype = {
+     this.saveSoon();
+     Services.obs.notifyObservers(deletedOutput, "contextual-identity-deleted");
+ 
+-    Glean.containers.containerDeleted.record({
+-      container_id: userContextId.toString(),
+-    });
+-
+     return true;
+   },
+ 
+diff --git a/toolkit/components/doh/DoHConfig.sys.mjs b/toolkit/components/doh/DoHConfig.sys.mjs
+index 199ac3ab4b..72c082e36a 100644
+--- a/toolkit/components/doh/DoHConfig.sys.mjs
++++ b/toolkit/components/doh/DoHConfig.sys.mjs
+@@ -255,7 +255,7 @@ export const DoHConfigController = {
+     });
+   },
+ 
+-  updateRegionIfChanged(trigger) {
++  updateRegionIfChanged() {
+     let oldRegion = Services.prefs.getStringPref(
+       `${kGlobalPrefBranch}.home-region`,
+       undefined
+@@ -266,11 +266,6 @@ export const DoHConfigController = {
+         `${kGlobalPrefBranch}.home-region`,
+         newRegion
+       );
+-      Glean.doh.regionChanged.record({
+-        old_region: oldRegion || "unknown",
+-        new_region: newRegion,
+-        trigger,
+-      });
+       this.notifyNewConfig();
+     }
+   },
+@@ -278,7 +273,7 @@ export const DoHConfigController = {
+   // Performs a region check when the timezone changes
+   async getRegionAndNotify() {
+     await lazy.Region._fetchRegion();
+-    this.updateRegionIfChanged("timezone-changed");
++    this.updateRegionIfChanged();
+   },
+ 
+   observe(subject, topic, data) {
+@@ -302,7 +297,7 @@ export const DoHConfigController = {
+         }
+         break;
+       case "idle-daily":
+-        this.updateRegionIfChanged("idle-daily");
++        this.updateRegionIfChanged();
+         break;
+       case "default-timezone-changed":
+         this.getRegionAndNotify();
+diff --git a/toolkit/components/doh/DoHController.sys.mjs b/toolkit/components/doh/DoHController.sys.mjs
+index d85a9fa203..29830c32f3 100644
+--- a/toolkit/components/doh/DoHController.sys.mjs
++++ b/toolkit/components/doh/DoHController.sys.mjs
+@@ -13,7 +13,6 @@ const lazy = {};
+ 
+ ChromeUtils.defineESModuleGetters(lazy, {
+   AsyncShutdown: "resource://gre/modules/AsyncShutdown.sys.mjs",
+-  ClientID: "resource://gre/modules/ClientID.sys.mjs",
+   DoHConfigController: "moz-src:///toolkit/components/doh/DoHConfig.sys.mjs",
+   Heuristics: "moz-src:///toolkit/components/doh/DoHHeuristics.sys.mjs",
+   NimbusFeatures: "resource://nimbus/ExperimentAPI.sys.mjs",
+@@ -119,28 +118,6 @@ const kLinkStatusChangedTopic = "network:link-status-changed";
+ const kConnectivityTopic = "network:captive-portal-connectivity-changed";
+ const kPrefChangedTopic = "nsPref:changed";
+ 
+-// Helper function to hash the network ID concatenated with telemetry client ID.
+-// This prevents us from being able to tell if 2 clients are on the same network.
+-function getHashedNetworkID() {
+-  let currentNetworkID = lazy.gNetworkLinkService.networkID;
+-  if (!currentNetworkID) {
+-    return "";
+-  }
+-
+-  let hasher = Cc["@mozilla.org/security/hash;1"].createInstance(
+-    Ci.nsICryptoHash
+-  );
+-
+-  hasher.init(Ci.nsICryptoHash.SHA256);
+-  // Concat the client ID with the network ID before hashing.
+-  let clientNetworkID = lazy.ClientID.getClientID() + currentNetworkID;
+-  hasher.update(
+-    clientNetworkID.split("").map(c => c.charCodeAt(0)),
+-    clientNetworkID.length
+-  );
+-  return hasher.finish(true);
+-}
+-
+ export const DoHController = {
+   _heuristicsAreEnabled: false,
+ 
+@@ -152,11 +129,6 @@ export const DoHController = {
+     Services.prefs.addObserver(NETWORK_TRR_URI_PREF, this);
+ 
+     if (lazy.DoHConfigController.currentConfig.enabled) {
+-      // At init time set these heuristics to false if we may run heuristics
+-      for (let key of lazy.Heuristics.Telemetry.heuristicNames()) {
+-        Glean.networking.dohHeuristicEverTripped[key].set(false);
+-      }
+-
+       await this.maybeEnableHeuristics();
+     } else if (Services.prefs.getBoolPref(FIRST_RUN_PREF, false)) {
+       await this.rollback();
+@@ -223,24 +195,15 @@ export const DoHController = {
+     if (policyResult != "no_policy_set") {
+       switch (policyResult) {
+         case "policy_without_doh":
+-          Glean.networking.dohHeuristicsResult.set(
+-            lazy.Heuristics.Telemetry.enterprisePresent
+-          );
+           await this.setState("policyDisabled");
+           break;
+         case "disable_doh":
+-          Glean.networking.dohHeuristicsResult.set(
+-            lazy.Heuristics.Telemetry.enterpriseDisabled
+-          );
+           await this.setState("policyDisabled");
+           break;
+         case "enable_doh":
+           // The TRR mode has already been set, so theoretically we should not get here.
+           // XXX: should we skip heuristics or continue?
+           // TODO: Make sure we use the correct URL if the policy defines one.
+-          Glean.networking.dohHeuristicsResult.set(
+-            lazy.Heuristics.Telemetry.enterpriseEnabled
+-          );
+           break;
+       }
+       Services.prefs.setBoolPref(SKIP_HEURISTICS_PREF, true);
+@@ -276,7 +239,7 @@ export const DoHController = {
+ 
+       Services.prefs.setStringPref(ROLLOUT_URI_PREF, uri || "");
+     }
+-    this.runHeuristicsThrottled("startup");
++    this.runHeuristicsThrottled();
+     Services.obs.addObserver(this, kLinkStatusChangedTopic);
+     Services.obs.addObserver(this, kConnectivityTopic);
+ 
+@@ -325,7 +288,7 @@ export const DoHController = {
+     // extended period, we still want to run heuristics, since the extended
+     // throttle implies we had a non-zero number of attempts before extension.
+     if (this._runsWhileThrottling > 0 || this._wasThrottleExtended) {
+-      this.runHeuristicsThrottled("throttled");
++      this.runHeuristicsThrottled();
+     }
+ 
+     this._wasThrottleExtended = false;
+@@ -335,7 +298,7 @@ export const DoHController = {
+     }
+   },
+ 
+-  runHeuristicsThrottled(evaluateReason) {
++  runHeuristicsThrottled() {
+     // _throttleHeuristics returns true if we've already witnessed a run and the
+     // timeout period hasn't lapsed yet. If it does so, we suppress this run.
+     if (this._throttleHeuristics()) {
+@@ -345,16 +308,12 @@ export const DoHController = {
+     // _throttleHeuristics returned false - we're good to run heuristics.
+     // At this point the timer has been started and subsequent calls will be
+     // suppressed if it hasn't fired yet.
+-    this.runHeuristics(evaluateReason);
++    this.runHeuristics();
+   },
+ 
+-  async runHeuristics(evaluateReason) {
++  async runHeuristics() {
+     let start = Date.now();
+ 
+-    Glean.networking.dohHeuristicsAttempts.add(1);
+-    Glean.networking.dohHeuristicsResult.set(
+-      lazy.Heuristics.Telemetry.incomplete
+-    );
+     let results = await lazy.Heuristics.run();
+ 
+     if (
+@@ -368,9 +327,6 @@ export const DoHController = {
+       // during this heuristics run. We simply discard the results in this case.
+       // Same thing if there was another heuristics run triggered or if we have
+       // detected a locked captive portal while this one was ongoing.
+-      Glean.networking.dohHeuristicsResult.set(
+-        lazy.Heuristics.Telemetry.ignored
+-      );
+       return;
+     }
+ 
+@@ -378,86 +334,16 @@ export const DoHController = {
+       ? lazy.Heuristics.DISABLE_DOH
+       : lazy.Heuristics.ENABLE_DOH;
+ 
+-    let getCaptiveStateString = () => {
+-      switch (lazy.gCaptivePortalService.state) {
+-        case lazy.gCaptivePortalService.NOT_CAPTIVE:
+-          return "not_captive";
+-        case lazy.gCaptivePortalService.UNLOCKED_PORTAL:
+-          return "unlocked";
+-        case lazy.gCaptivePortalService.LOCKED_PORTAL:
+-          return "locked";
+-        default:
+-          return "unknown";
+-      }
+-    };
+-
+-    let resultsForTelemetry = {
+-      evaluateReason,
+-      steeredProvider: "",
+-      captiveState: getCaptiveStateString(),
+-      // NOTE: This might not yet be available after a network change. We mainly
+-      // care about the startup case though - we want to look at whether the
+-      // heuristics result is consistent for networkIDs often seen at startup.
+-      // TODO: Use this data to implement cached results to use early at startup.
+-      networkID: getHashedNetworkID(),
+-    };
+-
+     if (results.steeredProvider) {
+       Services.dns.setDetectedTrrURI(results.steeredProvider.uri);
+-      resultsForTelemetry.steeredProvider = results.steeredProvider.id;
+     }
+ 
+     this.setHeuristicResult(Ci.nsITRRSkipReason.TRR_UNSET);
+     if (decision === lazy.Heuristics.DISABLE_DOH) {
+-      Glean.networking.dohHeuristicsResult.set(
+-        lazy.Heuristics.Telemetry.fromResults(results)
+-      );
+       await this.setState("disabled");
+     } else {
+-      Glean.networking.dohHeuristicsResult.set(lazy.Heuristics.Telemetry.pass);
+-      Glean.networking.dohHeuristicsPassCount.add(1);
+       await this.setState("enabled");
+     }
+-
+-    // For telemetry, we group the heuristics results into three categories.
+-    // Only heuristics with a DISABLE_DOH result are included.
+-    // Each category is finally included in the event as a comma-separated list.
+-    let canaries = [];
+-    let filtering = [];
+-    let enterprise = [];
+-    let platform = [];
+-
+-    for (let [heuristicName, result] of Object.entries(results)) {
+-      if (result !== lazy.Heuristics.DISABLE_DOH) {
+-        continue;
+-      }
+-
+-      if (["canary", "zscalerCanary"].includes(heuristicName)) {
+-        canaries.push(heuristicName);
+-      } else if (
+-        ["browserParent", "google", "youtube"].includes(heuristicName)
+-      ) {
+-        filtering.push(heuristicName);
+-      } else if (
+-        ["policy", "modifiedRoots", "thirdPartyRoots"].includes(heuristicName)
+-      ) {
+-        enterprise.push(heuristicName);
+-      } else if (["vpn", "proxy", "nrpt"].includes(heuristicName)) {
+-        platform.push(heuristicName);
+-      }
+-
+-      if (lazy.Heuristics.Telemetry.heuristicNames().includes(heuristicName)) {
+-        Glean.networking.dohHeuristicEverTripped[heuristicName].set(true);
+-      }
+-    }
+-
+-    resultsForTelemetry.canaries = canaries.join(",");
+-    resultsForTelemetry.filtering = filtering.join(",");
+-    resultsForTelemetry.enterprise = enterprise.join(",");
+-    resultsForTelemetry.platform = platform.join(",");
+-    resultsForTelemetry.value = decision;
+-
+-    Glean.doh.evaluateV2Heuristics.record(resultsForTelemetry);
+   },
+ 
+   async setState(state) {
+@@ -497,33 +383,6 @@ export const DoHController = {
+         }
+         break;
+     }
+-
+-    Glean.doh["state" + state[0].toUpperCase() + state.slice(1)].record({
+-      value: "null",
+-    });
+-
+-    let modePref = Services.prefs.getIntPref(NETWORK_TRR_MODE_PREF, 0);
+-    if (state == "manuallyDisabled") {
+-      if (
+-        modePref == Ci.nsIDNSService.MODE_TRRFIRST ||
+-        modePref == Ci.nsIDNSService.MODE_TRRONLY
+-      ) {
+-        Glean.networking.dohHeuristicsResult.set(
+-          lazy.Heuristics.Telemetry.manuallyEnabled
+-        );
+-      } else if (
+-        Services.prefs.getStringPref("doh-rollout.doorhanger-decision", "") ==
+-        "UIDisabled"
+-      ) {
+-        Glean.networking.dohHeuristicsResult.set(
+-          lazy.Heuristics.Telemetry.optOut
+-        );
+-      } else {
+-        Glean.networking.dohHeuristicsResult.set(
+-          lazy.Heuristics.Telemetry.manuallyDisabled
+-        );
+-      }
+-    }
+   },
+ 
+   async disableHeuristics(state) {
+@@ -599,17 +458,14 @@ export const DoHController = {
+       }
+     }
+ 
+-    let setDryRunResultAndRecordTelemetry = trrUri => {
++    let setDryRunResult = trrUri => {
+       Services.prefs.setStringPref(TRR_SELECT_DRY_RUN_RESULT_PREF, trrUri);
+-      Glean.securityDohTrrPerformance.trrselectDryrunresult.record({
+-        value: trrUri.substring(0, 40), // Telemetry payload max length
+-      });
+     };
+ 
+     if (lazy.kIsInAutomation) {
+-      // For mochitests, just record telemetry with a dummy result.
++      // For mochitests, just set a dummy result.
+       // TRRPerformance.sys.mjs is tested in xpcshell.
+-      setDryRunResultAndRecordTelemetry("https://example.com/dns-query");
++      setDryRunResult("https://example.com/dns-query");
+       return;
+     }
+ 
+@@ -624,7 +480,7 @@ export const DoHController = {
+           trr => trr.uri
+         );
+       let racer = new TRRRacer(() => {
+-        setDryRunResultAndRecordTelemetry(racer.getFastestTRR(true));
++        setDryRunResult(racer.getFastestTRR(true));
+         resolve();
+       }, trrList);
+       racer.run();
+@@ -719,7 +575,7 @@ export const DoHController = {
+     // The network is up and we don't know that we're in a locked portal.
+     // Run heuristics. If we detect a portal later, we'll run heuristics again
+     // when it's unlocked. In that case, this run will likely have failed.
+-    this.runHeuristicsThrottled("netchange");
++    this.runHeuristicsThrottled();
+   },
+ 
+   onConnectivityAvailable() {
+@@ -728,6 +584,6 @@ export const DoHController = {
+       return;
+     }
+ 
+-    this.runHeuristicsThrottled("connectivity");
++    this.runHeuristicsThrottled();
+   },
+ };
+diff --git a/toolkit/components/doh/TRRPerformance.sys.mjs b/toolkit/components/doh/TRRPerformance.sys.mjs
+index b9ba7555b5..60fa6f8f11 100644
+--- a/toolkit/components/doh/TRRPerformance.sys.mjs
++++ b/toolkit/components/doh/TRRPerformance.sys.mjs
+@@ -196,29 +196,6 @@ export class LookupAggregator {
+       return;
+     }
+ 
+-    for (let { domain, trr, status, time, retryCount } of this.results) {
+-      if (
+-        !(
+-          lazy.kPopularDomains.includes(domain) ||
+-          domain.includes(lazy.kCanonicalDomain)
+-        )
+-      ) {
+-        console.error("Expected known domain for reporting, got ", domain);
+-        return;
+-      }
+-
+-      Glean.securityDohTrrPerformance.resolvedRecord.record({
+-        value: "success",
+-        domain,
+-        trr,
+-        status,
+-        time,
+-        retryCount,
+-        networkUnstable: this.networkUnstable,
+-        captivePortal: this.captivePortal,
+-      });
+-    }
+-
+     this.onCompleteCallback();
+   }
+ }
+diff --git a/toolkit/components/downloads/DownloadCore.sys.mjs b/toolkit/components/downloads/DownloadCore.sys.mjs
+index e0381a3185..3441c4f382 100644
+--- a/toolkit/components/downloads/DownloadCore.sys.mjs
++++ b/toolkit/components/downloads/DownloadCore.sys.mjs
+@@ -716,12 +716,6 @@ Download.prototype = {
+       );
+     }
+ 
+-    if (this.error?.becauseBlockedByReputationCheck) {
+-      Glean.downloads.userActionOnBlockedDownload[
+-        this.error.reputationCheckVerdict
+-      ].accumulateSingleSample(2); // unblock
+-    }
+-
+     if (
+       this.error?.reputationCheckVerdict == DownloadError.BLOCK_VERDICT_INSECURE
+     ) {
+@@ -847,12 +841,6 @@ Download.prototype = {
+       );
+     }
+ 
+-    if (this.error?.becauseBlockedByReputationCheck) {
+-      Glean.downloads.userActionOnBlockedDownload[
+-        this.error.reputationCheckVerdict
+-      ].accumulateSingleSample(1); // confirm block
+-    }
+-
+     if (!this.hasBlockedData) {
+       return Promise.reject(
+         new Error(
+@@ -2807,12 +2795,6 @@ DownloadCopySaver.prototype = {
+     let downloadErrorVerdict = kVerdictMap[permissionResult.verdict] || "";
+     permissionResult.verdict = downloadErrorVerdict;
+     if (permissionResult.shouldBlock) {
+-      if (permissionResult.check === REPUTATION_CHECK) {
+-        Glean.downloads.userActionOnBlockedDownload[
+-          downloadErrorVerdict
+-        ].accumulateSingleSample(0);
+-      }
+-
+       let newProperties = { progress: 100, hasPartialData: false };
+ 
+       // We will remove the potentially dangerous file if instructed by
+diff --git a/toolkit/components/downloads/DownloadLegacy.sys.mjs b/toolkit/components/downloads/DownloadLegacy.sys.mjs
+index a60af5ed30..cf721f96e2 100644
+--- a/toolkit/components/downloads/DownloadLegacy.sys.mjs
++++ b/toolkit/components/downloads/DownloadLegacy.sys.mjs
+@@ -402,10 +402,6 @@ DownloadLegacyTransfer.prototype = {
+     // it is already canceled, so we need to generate and attach the
+     // corresponding error to the download.
+     if (aDownloadClassification == Ci.nsITransfer.DOWNLOAD_POTENTIALLY_UNSAFE) {
+-      Glean.downloads.userActionOnBlockedDownload[
+-        lazy.DownloadError.BLOCK_VERDICT_INSECURE
+-      ].accumulateSingleSample(0);
+-
+       serialisedDownload.errorObj = {
+         becauseBlockedByReputationCheck: true,
+         reputationCheckVerdict: lazy.DownloadError.BLOCK_VERDICT_INSECURE,
+diff --git a/toolkit/components/downloads/DownloadList.sys.mjs b/toolkit/components/downloads/DownloadList.sys.mjs
+index 8e6d1987c3..e5ba6cd5ac 100644
+--- a/toolkit/components/downloads/DownloadList.sys.mjs
++++ b/toolkit/components/downloads/DownloadList.sys.mjs
+@@ -394,8 +394,6 @@ export class DownloadCombinedList extends DownloadList {
+       extension = "other";
+     }
+ 
+-    Glean.downloads.addedFileExtension.record({ value: extension });
+-
+     if (download.source.isPrivate) {
+       return this._privateList.add(download);
+     }
+diff --git a/toolkit/components/enterprisepolicies/EnterprisePoliciesParent.sys.mjs b/toolkit/components/enterprisepolicies/EnterprisePoliciesParent.sys.mjs
+index 4c9e31349f..41c926e119 100644
+--- a/toolkit/components/enterprisepolicies/EnterprisePoliciesParent.sys.mjs
++++ b/toolkit/components/enterprisepolicies/EnterprisePoliciesParent.sys.mjs
+@@ -157,11 +157,6 @@ EnterprisePoliciesManager.prototype = {
+     Services.prefs.setBoolPref(PREF_POLICIES_APPLIED, true);
+   },
+ 
+-  _reportEnterpriseTelemetry() {
+-    Glean.policies.count.set(Object.keys(this._parsedPolicies || {}).length);
+-    Glean.policies.isEnterprise.set(this.isEnterprise);
+-  },
+-
+   /**
+    * Build the policies provider. Every available source (JSON, platform)
+    * is added to a single CombinedProvider, in increasing order of precedence.
+@@ -382,8 +377,6 @@ EnterprisePoliciesManager.prototype = {
+         break;
+ 
+       case "distribution-customization-complete":
+-        this._reportEnterpriseTelemetry();
+-
+         // Notify the test observer when the last message
+         // is received.
+         Services.obs.notifyObservers(
+diff --git a/toolkit/components/gfx/SanityTest.sys.mjs b/toolkit/components/gfx/SanityTest.sys.mjs
+index 842f616c40..7e60f02a50 100644
+--- a/toolkit/components/gfx/SanityTest.sys.mjs
++++ b/toolkit/components/gfx/SanityTest.sys.mjs
+@@ -24,13 +24,6 @@ const TIMEOUT_SEC = 20;
+ 
+ const MEDIA_ENGINE_PREF = "media.wmf.media-engine.enabled";
+ 
+-// Glean.gfx.sanityTest values
+-const TEST_PASSED = 0;
+-const TEST_FAILED_RENDER = 1;
+-const TEST_FAILED_VIDEO = 2;
+-const TEST_CRASHED = 3;
+-const TEST_TIMEOUT = 4;
+-
+ function testPixel(ctx, x, y, r, g, b, a, fuzz) {
+   var data = ctx.getImageData(x, y, 1, 1);
+ 
+@@ -45,9 +38,7 @@ function testPixel(ctx, x, y, r, g, b, a, fuzz) {
+   return false;
+ }
+ 
+-function reportResult(val) {
+-  Glean.gfx.sanityTest.accumulateSingleSample(val);
+-
++function reportResult() {
+   Services.prefs.setBoolPref(RUNNING_PREF, false);
+   Services.prefs.savePrefFile(null);
+ }
+@@ -172,16 +163,16 @@ function testCompositor(test, win, ctx) {
+   var testPassed = true;
+ 
+   if (!verifyLayersRendering(ctx)) {
+-    reportResult(TEST_FAILED_RENDER);
++    reportResult();
+     testPassed = false;
+   } else if (!verifyVideoRendering(ctx)) {
+-    reportResult(TEST_FAILED_VIDEO);
++    reportResult();
+     Services.prefs.setBoolPref(DISABLE_VIDEO_PREF, true);
+     testPassed = false;
+   }
+ 
+   if (testPassed) {
+-    reportResult(TEST_PASSED);
++    reportResult();
+   }
+ 
+   return testPassed;
+@@ -203,7 +194,7 @@ var listener = {
+     this.utils = this.win.windowUtils;
+     setTimeout(TIMEOUT_SEC * 1000, () => {
+       if (this.win) {
+-        reportResult(TEST_TIMEOUT);
++        reportResult();
+         this.endTest();
+       }
+     });
+@@ -310,7 +301,7 @@ SanityTest.prototype = {
+ 
+     if (Services.prefs.getBoolPref(RUNNING_PREF, false)) {
+       Services.prefs.setBoolPref(DISABLE_VIDEO_PREF, true);
+-      reportResult(TEST_CRASHED);
++      reportResult();
+       return false;
+     }
+ 
+diff --git a/toolkit/components/passwordmgr/LoginCSVImport.sys.mjs b/toolkit/components/passwordmgr/LoginCSVImport.sys.mjs
+index 660f26b75d..d9cbf885b6 100644
+--- a/toolkit/components/passwordmgr/LoginCSVImport.sys.mjs
++++ b/toolkit/components/passwordmgr/LoginCSVImport.sys.mjs
+@@ -173,18 +173,6 @@ export class LoginCSVImport {
+         reportRow.field_name = csvFieldToColumnMap.get(reportRow.field_name);
+       }
+     }
+-
+-    // Record quantity and duration telemetry.
+-    try {
+-      for (let reportRow of report) {
+-        let { result } = reportRow;
+-        Glean.pwmgr.importLoginsFromFileCategorical[
+-          result.includes("error") ? "error" : result
+-        ].add(1);
+-      }
+-    } catch (ex) {
+-      console.error(ex);
+-    }
+     LoginCSVImport.lastImportReport = report;
+     return report;
+   }
+diff --git a/toolkit/components/passwordmgr/LoginHelper.sys.mjs b/toolkit/components/passwordmgr/LoginHelper.sys.mjs
+index b79fc07c68..e988664e2a 100644
+--- a/toolkit/components/passwordmgr/LoginHelper.sys.mjs
++++ b/toolkit/components/passwordmgr/LoginHelper.sys.mjs
+@@ -417,7 +417,6 @@ export const LoginHelper = {
+     );
+     this.debug = Services.prefs.getBoolPref("signon.debug");
+     this.enabled = Services.prefs.getBoolPref("signon.rememberSignons");
+-    Glean.pwmgr.savingEnabled.set(this.enabled);
+     this.storageEnabled = Services.prefs.getBoolPref(
+       "signon.storeSignons",
+       true
+@@ -1508,20 +1507,12 @@ export const LoginHelper = {
+       await lazy.OSKeyStore.ensureLoggedIn(messageText, captionText, win, false)
+     ).authenticated;
+ 
+-    Glean.pwmgr.promptShownOsReauth.record({
+-      trigger: "toggle_pref_os_auth",
+-      result: isAuthorized ? "success" : "fail_user_canceled",
+-    });
+-
+     if (!isAuthorized) {
+       return;
+     }
+ 
+     // If osReauthCheckbox is checked enable osauth.
+     LoginHelper.setOSAuthEnabled(checked);
+-    Glean.pwmgr.requireOsReauthToggle.record({
+-      toggle_state: checked,
+-    });
+   },
+ 
+   async verifyUserOSAuth(
+@@ -1561,14 +1552,14 @@ export const LoginHelper = {
+    * @param expirationTime Optional timestamp indicating next required re-authentication
+    * @param messageText Formatted and localized string to be displayed when the OS auth dialog is used.
+    * @param captionText Formatted and localized string to be displayed when the OS auth dialog is used.
+-   * @param reason The reason for requesting reauthentication, used for telemetry.
++   * @param _reason The reason for requesting reauthentication.
+    */
+   async requestReauth(
+     browser,
+     expirationTime,
+     messageText,
+     captionText,
+-    reason
++    _reason
+   ) {
+     let isAuthorized = false;
+     let telemetryEvent;
+@@ -1611,25 +1602,13 @@ export const LoginHelper = {
+     // Use the OS auth dialog if there is no primary password
+     // or if primary password is already unlocked and os auth is enabled.
+     if (isOSAuthEnabled && (!token.hasPassword || token.isLoggedIn)) {
+-      let result;
+-      try {
+-        isAuthorized = await this.verifyUserOSAuth(
+-          OS_AUTH_FOR_PASSWORDS_BOOL_PREF,
+-          messageText,
+-          captionText,
+-          browser.documentGlobal,
+-          false
+-        );
+-        result = isAuthorized ? "success" : "fail_user_canceled";
+-      } catch (ex) {
+-        result = "fail_error";
+-        throw ex;
+-      } finally {
+-        Glean.pwmgr.promptShownOsReauth.record({
+-          trigger: reason,
+-          result,
+-        });
+-      }
++      isAuthorized = await this.verifyUserOSAuth(
++        OS_AUTH_FOR_PASSWORDS_BOOL_PREF,
++        messageText,
++        captionText,
++        browser.documentGlobal,
++        false
++      );
+       let value = lazy.OSKeyStore.canReauth()
+         ? "success"
+         : "success_unsupported_platform";
+diff --git a/toolkit/components/passwordmgr/LoginManager.sys.mjs b/toolkit/components/passwordmgr/LoginManager.sys.mjs
+index 8c24cdd878..00c76a0c88 100644
+--- a/toolkit/components/passwordmgr/LoginManager.sys.mjs
++++ b/toolkit/components/passwordmgr/LoginManager.sys.mjs
+@@ -293,7 +293,7 @@ LoginManager.prototype = {
+     login,
+     privateContextWithoutExplicitConsent,
+     loginType,
+-    filled
++    _filled
+   ) {
+     lazy.log.debug(
+       "Recording password use",
+@@ -304,8 +304,6 @@ LoginManager.prototype = {
+       // don't record non-interactive use in private browsing
+       await this._storage.recordPasswordUseAsync(login);
+     }
+-
+-    Glean.pwmgr["savedLoginUsed" + loginType].record({ filled });
+   },
+ 
+   /**
+diff --git a/toolkit/components/passwordmgr/LoginManagerRustMirror.sys.mjs b/toolkit/components/passwordmgr/LoginManagerRustMirror.sys.mjs
+index 674cf5568c..94bf9e9c2b 100644
+--- a/toolkit/components/passwordmgr/LoginManagerRustMirror.sys.mjs
++++ b/toolkit/components/passwordmgr/LoginManagerRustMirror.sys.mjs
+@@ -7,18 +7,6 @@ ChromeUtils.defineESModuleGetters(lazy, {
+   LoginHelper: "resource://gre/modules/LoginHelper.sys.mjs",
+ });
+ 
+-const rustMirrorTelemetryVersion = "8";
+-
+-/* Normalize different errors */
+-function normalizeRustStorageErrorMessage(error) {
+-  const message = error?.message || String(error);
+-
+-  return message
+-    .replace(/^reason: /, "")
+-    .replace(/^Invalid login: /, "")
+-    .replace(/\{[0-9a-fA-F-]{36}\}/, "{UUID}");
+-}
+-
+ // Replace an origin's scheme with `moz-pwmngr-fixed-<prefix extracted from
+ // login guid>://`.
+ // Used during migration when two JSON logins collapse onto the same Rust dedup
+@@ -33,89 +21,8 @@ function rewriteOriginToFixedScheme(origin, guid) {
+   return `moz-pwmngr-fixed-${id}://${origin.slice(idx + 3)}`;
+ }
+ 
+-//Normalize a Unix timestamp (ms) to the first day of its month at 00:00 UTC
+-function roundToMonthUTC(timestampMs) {
+-  if (!timestampMs) {
+-    return null;
+-  }
+-
+-  const d = new Date(timestampMs);
+-  return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1, 0, 0, 0, 0);
+-}
+-
+-function recordMirrorFailure(runId, operation, error, login = null) {
+-  // lookup poisoned status
+-  const poisoned = Services.prefs.getBoolPref(
+-    "signon.rustMirror.poisoned",
+-    false
+-  );
+-
+-  const data = {
+-    metric_version: rustMirrorTelemetryVersion,
+-    run_id: runId,
+-    operation,
+-    poisoned,
+-
+-    error_message: normalizeRustStorageErrorMessage(error),
+-
+-    is_deleted: false,
+-
+-    has_origin: false,
+-    has_form_action_origin: false,
+-    has_http_realm: false,
+-
+-    time_created: null,
+-    time_last_used: null,
+-  };
+-
+-  if (login) {
+-    const timeCreated = roundToMonthUTC(login.timeCreated);
+-    const timeLastUsed = roundToMonthUTC(login.timeLastUsed);
+-    data.is_deleted = login.deleted;
+-
+-    data.has_origin = !!login.origin;
+-    data.has_form_action_origin = !!login.formActionOrigin;
+-    data.has_http_realm = !!login.httpRealm;
+-
+-    data.time_created = timeCreated;
+-    data.time_last_used = timeLastUsed;
+-  }
+-
+-  Glean.pwmgr.rustWriteFailure.record(data);
+-
+-  // set poisoned status on error
+-  if (!poisoned) {
+-    Services.prefs.setBoolPref("signon.rustMirror.poisoned", true);
+-  }
+-}
+-
+-function recordMirrorStatus(runId, operation, status) {
+-  Glean.pwmgr.rustMirrorStatus.record({
+-    metric_version: rustMirrorTelemetryVersion,
+-    run_id: runId,
+-    operation,
+-    status,
+-  });
+-}
+-
+-function recordMigrationStatus(
+-  runId,
+-  duration,
+-  numberOfLoginsToMigrate,
+-  numberOfLoginsMigrated,
+-  numberOfLoginsQuarantined
+-) {
+-  const had_errors = numberOfLoginsMigrated < numberOfLoginsToMigrate;
+-
+-  Glean.pwmgr.rustMigrationStatus.record({
+-    metric_version: rustMirrorTelemetryVersion,
+-    run_id: runId,
+-    duration_ms: duration,
+-    number_of_logins_to_migrate: numberOfLoginsToMigrate,
+-    number_of_logins_migrated: numberOfLoginsMigrated,
+-    number_of_logins_quarantined: numberOfLoginsQuarantined,
+-    had_errors,
+-  });
++function markMirrorPoisoned() {
++  Services.prefs.setBoolPref("signon.rustMirror.poisoned", true);
+ }
+ 
+ export class LoginManagerRustMirror {
+@@ -211,10 +118,8 @@ export class LoginManagerRustMirror {
+       return;
+     }
+ 
+-    const runId = Services.uuid.generateUUID();
+     let loginToModify;
+     let newLoginData;
+-    let status = "success";
+ 
+     switch (eventName) {
+       case "addLogin":
+@@ -223,11 +128,9 @@ export class LoginManagerRustMirror {
+           await this.#rustStorage.addLoginsAsync([subject]);
+           this.#logger.log(`added login ${subject.guid}.`);
+         } catch (e) {
+-          status = "failure";
+-          recordMirrorFailure(runId, "add", e, subject);
++          markMirrorPoisoned();
+           this.#logger.error("mirror-error:", e);
+         }
+-        recordMirrorStatus(runId, "add", status);
+         break;
+ 
+       case "modifyLogin":
+@@ -238,11 +141,9 @@ export class LoginManagerRustMirror {
+           await this.#rustStorage.modifyLoginAsync(loginToModify, newLoginData);
+           this.#logger.log(`modified login ${loginToModify.guid}.`);
+         } catch (e) {
+-          status = "failure";
+-          recordMirrorFailure(runId, "modify", e, newLoginData);
++          markMirrorPoisoned();
+           this.#logger.error("error: modifyLogin:", e);
+         }
+-        recordMirrorStatus(runId, "modify", status);
+         break;
+ 
+       case "removeLogin":
+@@ -251,11 +152,9 @@ export class LoginManagerRustMirror {
+           await this.#rustStorage.removeLoginAsync(subject);
+           this.#logger.log(`removed login ${subject.guid}.`);
+         } catch (e) {
+-          status = "failure";
+-          recordMirrorFailure(runId, "remove", e, subject);
++          markMirrorPoisoned();
+           this.#logger.error("error: removeLogin:", e);
+         }
+-        recordMirrorStatus(runId, "remove", status);
+         break;
+ 
+       case "removeAllLogins":
+@@ -264,11 +163,9 @@ export class LoginManagerRustMirror {
+           await this.#rustStorage.removeAllLoginsAsync();
+           this.#logger.log("removed all logins.");
+         } catch (e) {
+-          status = "failure";
+           this.#logger.error("error: removeAllLogins:", e);
+-          recordMirrorFailure(runId, "remove-all", e);
++          markMirrorPoisoned();
+         }
+-        recordMirrorStatus(runId, "remove-all", status);
+         break;
+ 
+       // re-migrate on importLogins event
+@@ -287,16 +184,9 @@ export class LoginManagerRustMirror {
+             `added ${subject.guid} to potentially vulnerable passwords.`
+           );
+         } catch (e) {
+-          status = "failure";
+-          recordMirrorFailure(
+-            runId,
+-            "addPotentiallyVulnerablePassword",
+-            e,
+-            subject
+-          );
++          markMirrorPoisoned();
+           this.#logger.error("mirror-error:", e);
+         }
+-        recordMirrorStatus(runId, "addPotentiallyVulnerablePassword", status);
+         break;
+ 
+       case "clearAllPotentiallyVulnerablePasswords":
+@@ -305,19 +195,9 @@ export class LoginManagerRustMirror {
+           await this.#rustStorage.clearAllPotentiallyVulnerablePasswords();
+           this.#logger.log("cleared all potentially vulnerable passwords");
+         } catch (e) {
+-          status = "failure";
+-          recordMirrorFailure(
+-            runId,
+-            "clearAllPotentiallyVulnerablePasswords",
+-            e
+-          );
++          markMirrorPoisoned();
+           this.#logger.error("mirror-error:", e);
+         }
+-        recordMirrorStatus(
+-          runId,
+-          "clearAllPotentiallyVulnerablePasswords",
+-          status
+-        );
+         break;
+ 
+       default:
+@@ -376,8 +256,6 @@ export class LoginManagerRustMirror {
+     // consistancy.
+     this.#migrationInProgress = true;
+ 
+-    const t0 = Date.now();
+-    const runId = Services.uuid.generateUUID();
+     let numberOfLoginsToMigrate = 0;
+     let numberOfLoginsMigrated = 0;
+     let numberOfLoginsQuarantined = 0;
+@@ -426,7 +304,7 @@ export class LoginManagerRustMirror {
+           duplicates.push(rescued);
+         } else {
+           this.#logger.error("error during migration:", error.message);
+-          recordMirrorFailure(runId, "migration", error, login);
++          markMirrorPoisoned();
+         }
+       }
+ 
+@@ -435,13 +313,13 @@ export class LoginManagerRustMirror {
+         true
+       );
+ 
+-      for (const [i, { error }] of duplicatesResults.entries()) {
++      for (const { error } of duplicatesResults) {
+         if (error) {
+           this.#logger.error(
+             "error during migration of rescued duplicate:",
+             error.message
+           );
+-          recordMirrorFailure(runId, "migration", error, duplicates[i]);
++          markMirrorPoisoned();
+         } else {
+           numberOfLoginsMigrated += 1;
+           numberOfLoginsQuarantined += 1;
+@@ -484,14 +362,6 @@ export class LoginManagerRustMirror {
+       Services.prefs.setBoolPref("signon.rustMirror.poisoned", true);
+       this.#logger.error("migration error:", e);
+     } finally {
+-      const duration = Date.now() - t0;
+-      recordMigrationStatus(
+-        runId,
+-        duration,
+-        numberOfLoginsToMigrate,
+-        numberOfLoginsMigrated,
+-        numberOfLoginsQuarantined
+-      );
+       this.#migrationInProgress = false;
+ 
+       // Notify about the finished migration. This is used in tests.
+diff --git a/toolkit/components/passwordmgr/storage-json.sys.mjs b/toolkit/components/passwordmgr/storage-json.sys.mjs
+index 8d9162c3a0..6d452e036d 100644
+--- a/toolkit/components/passwordmgr/storage-json.sys.mjs
++++ b/toolkit/components/passwordmgr/storage-json.sys.mjs
+@@ -303,7 +303,6 @@ export class LoginManagerStorage_json {
+     });
+     this._store.saveSoon();
+ 
+-    Glean.pwmgr.numSavedPasswords.set(await this.countLoginsAsync("", "", ""));
+     return loginClone;
+   }
+ 
+@@ -380,7 +379,6 @@ export class LoginManagerStorage_json {
+       }
+     }
+ 
+-    Glean.pwmgr.numSavedPasswords.set(await this.countLoginsAsync("", "", ""));
+     if (this.#isActive) {
+       lazy.LoginHelper.notifyStorageChanged("removeLogin", storedLogin);
+     }
+diff --git a/toolkit/components/passwordmgr/storage-rust.sys.mjs b/toolkit/components/passwordmgr/storage-rust.sys.mjs
+index 3b60cf67e4..2b7766cf02 100644
+--- a/toolkit/components/passwordmgr/storage-rust.sys.mjs
++++ b/toolkit/components/passwordmgr/storage-rust.sys.mjs
+@@ -447,9 +447,6 @@ export class LoginManagerRustStorage {
+     );
+ 
+     if (this.#isActive) {
+-      Glean.pwmgr.numSavedPasswords.set(
+-        await this.countLoginsAsync("", "", "")
+-      );
+       for (const item of result) {
+         const login = continueOnDuplicates ? item.login : item;
+         if (login) {
+@@ -710,9 +707,6 @@ export class LoginManagerRustStorage {
+     }
+ 
+     if (this.#isActive) {
+-      Glean.pwmgr.numSavedPasswords.set(
+-        await this.countLoginsAsync("", "", "")
+-      );
+       lazy.LoginHelper.notifyStorageChanged("removeLogin", login);
+     }
+   }
+diff --git a/toolkit/components/places/BookmarkHTMLUtils.sys.mjs b/toolkit/components/places/BookmarkHTMLUtils.sys.mjs
+index d4de0a7c63..e65308a57b 100644
+--- a/toolkit/components/places/BookmarkHTMLUtils.sys.mjs
++++ b/toolkit/components/places/BookmarkHTMLUtils.sys.mjs
+@@ -198,14 +198,11 @@ export var BookmarkHTMLUtils = Object.freeze({
+    */
+   async exportToFile(aFilePath) {
+     let [bookmarks, count] = await lazy.PlacesBackups.getBookmarksTree();
+-    let timerId = Glean.places.exportTohtml.start();
+ 
+     // Report the time taken to convert the tree to HTML.
+     let exporter = new BookmarkExporter(bookmarks);
+     await exporter.exportToFile(aFilePath);
+ 
+-    Glean.places.exportTohtml.stopAndAccumulate(timerId);
+-
+     return count;
+   },
+ 
+diff --git a/toolkit/components/places/BookmarkJSONUtils.sys.mjs b/toolkit/components/places/BookmarkJSONUtils.sys.mjs
+index b6dfc8f82d..0665dbe093 100644
+--- a/toolkit/components/places/BookmarkJSONUtils.sys.mjs
++++ b/toolkit/components/places/BookmarkJSONUtils.sys.mjs
+@@ -153,9 +153,7 @@ export var BookmarkJSONUtils = {
+   async exportToFile(aFilePath, aOptions = {}) {
+     let [bookmarks, count] = await lazy.PlacesBackups.getBookmarksTree();
+     // Report the time taken to convert the tree to JSON.
+-    let timerId = Glean.places.backupsTojson.start();
+     let jsonString = JSON.stringify(bookmarks);
+-    Glean.places.backupsTojson.stopAndAccumulate(timerId);
+ 
+     // Use "base64url" as this may be part of a filename.
+     let hash = PlacesUtils.sha256(jsonString, { format: "base64url" });
+diff --git a/toolkit/components/places/PlacesBackups.sys.mjs b/toolkit/components/places/PlacesBackups.sys.mjs
+index a571f51067..cb402b2869 100644
+--- a/toolkit/components/places/PlacesBackups.sys.mjs
++++ b/toolkit/components/places/PlacesBackups.sys.mjs
+@@ -297,8 +297,6 @@ export var PlacesBackups = {
+    * Returns whether a recent enough backup exists, using these heuristic: if
+    * a backup exists, it should be newer than the last browser session date,
+    * otherwise it should not be older than maxDays.
+-   * If the backup is older than the last session, the calculated time is
+-   * reported to telemetry.
+    *
+    * @param {object} [options={}]
+    * @param {number} [options.maxDays]
+@@ -318,8 +316,6 @@ export var PlacesBackups = {
+       return true;
+     }
+     let backupAge = Math.round((profileLastUse - lastBackupTime) / 86400000);
+-    // Telemetry the age of the last available backup.
+-    Glean.places.backupsDaysfromlast.accumulateSingleSample(backupAge);
+     return backupAge <= maxDays;
+   },
+ 
+@@ -539,7 +535,6 @@ export var PlacesBackups = {
+    *   - children: array of child items in a folder
+    */
+   async getBookmarksTree() {
+-    let timerId = Glean.places.backupsBookmarkstree.start();
+     let root = await lazy.PlacesUtils.promiseBookmarksTree(
+       lazy.PlacesUtils.bookmarks.rootGuid,
+       {
+@@ -547,7 +542,6 @@ export var PlacesBackups = {
+       }
+     );
+ 
+-    Glean.places.backupsBookmarkstree.stopAndAccumulate(timerId);
+     return [root, root.itemsCount];
+   },
+ };
+diff --git a/toolkit/components/places/PlacesDBUtils.sys.mjs b/toolkit/components/places/PlacesDBUtils.sys.mjs
+index da9ec9483e..453d851389 100644
+--- a/toolkit/components/places/PlacesDBUtils.sys.mjs
++++ b/toolkit/components/places/PlacesDBUtils.sys.mjs
+@@ -40,14 +40,12 @@ export var PlacesDBUtils = {
+       this.removeOldCorruptDBs,
+       this.deleteOrphanPreviews,
+     ];
+-    let timerId = Glean.places.idleMaintenanceTime.start();
+     let taskStatusMap = await PlacesDBUtils.runTasks(tasks);
+ 
+     Services.prefs.setIntPref(
+       "places.database.lastMaintenance",
+       Math.floor(Date.now() / 1000)
+     );
+-    Glean.places.idleMaintenanceTime.stopAndAccumulate(timerId);
+     return taskStatusMap;
+   },
+ 
+diff --git a/toolkit/components/places/PlacesExpiration.sys.mjs b/toolkit/components/places/PlacesExpiration.sys.mjs
+index 126a444a82..76a541bc21 100644
+--- a/toolkit/components/places/PlacesExpiration.sys.mjs
++++ b/toolkit/components/places/PlacesExpiration.sys.mjs
+@@ -791,9 +791,6 @@ nsPlacesExpiration.prototype = {
+     return this._expireOnIdle;
+   },
+ 
+-  // Number of expiration steps needed to reach a CLEAN status.
+-  _telemetrySteps: 1,
+-
+   /**
+    * Expires visits and orphans.
+    *
+@@ -841,9 +838,6 @@ nsPlacesExpiration.prototype = {
+     }
+ 
+     if (this._mostRecentExpiredVisitDays) {
+-      Glean.places.mostRecentExpiredVisit.accumulateSingleSample(
+-        this._mostRecentExpiredVisitDays
+-      );
+       delete this._mostRecentExpiredVisitDays;
+     }
+ 
+@@ -851,24 +845,9 @@ nsPlacesExpiration.prototype = {
+       // Adapt the aggressivity of steps based on the status of history.
+       // A dirty history will return all the entries we are expecting bringing
+       // our countdown to zero, while a clean one will not.
+-      let oldStatus = this.status;
+       this.status =
+         this._expectedResultsCount == 0 ? STATUS.DIRTY : STATUS.CLEAN;
+ 
+-      // Collect or send telemetry data.
+-      if (this.status == STATUS.DIRTY) {
+-        this._telemetrySteps++;
+-      } else {
+-        // Avoid reporting the common cases where the database is clean, or
+-        // a single step is needed.
+-        if (oldStatus == STATUS.DIRTY) {
+-          Glean.places.expirationStepsToClean.accumulateSingleSample(
+-            this._telemetrySteps
+-          );
+-        }
+-        this._telemetrySteps = 1;
+-      }
+-
+       delete this._expectedResultsCount;
+     }
+ 
+diff --git a/toolkit/components/places/PlacesFrecencyRecalculator.sys.mjs b/toolkit/components/places/PlacesFrecencyRecalculator.sys.mjs
+index 2daba82629..fedeb17875 100644
+--- a/toolkit/components/places/PlacesFrecencyRecalculator.sys.mjs
++++ b/toolkit/components/places/PlacesFrecencyRecalculator.sys.mjs
+@@ -192,15 +192,9 @@ export class PlacesFrecencyRecalculator {
+     if (this.#task.isFinalized || this.#pausedForTesting) {
+       return;
+     }
+-    let timerId = Glean.places.frecencyRecalcChunkTime.start();
+     try {
+-      if (await this.recalculateSomeFrecencies()) {
+-        Glean.places.frecencyRecalcChunkTime.stopAndAccumulate(timerId);
+-      } else {
+-        Glean.places.frecencyRecalcChunkTime.cancel(timerId);
+-      }
++      await this.recalculateSomeFrecencies();
+     } catch (ex) {
+-      Glean.places.frecencyRecalcChunkTime.cancel(timerId);
+       console.error(ex);
+       lazy.logger.error(ex);
+     }
+@@ -436,7 +430,6 @@ export class PlacesFrecencyRecalculator {
+    */
+   async decay() {
+     lazy.logger.trace("Decay adaptive history.");
+-    let timerId = Glean.places.idleFrecencyDecayTime.start();
+     try {
+       let db = await lazy.PlacesUtils.promiseUnsafeWritableDBConnection();
+       // Decay potentially unused adaptive entries (e.g. those that are at 1)
+@@ -455,10 +448,7 @@ export class PlacesFrecencyRecalculator {
+           ),
+         }
+       );
+-
+-      Glean.places.idleFrecencyDecayTime.stopAndAccumulate(timerId);
+     } catch (ex) {
+-      Glean.places.idleFrecencyDecayTime.cancel(timerId);
+       console.error(ex);
+       lazy.logger.error(ex);
+     }
+diff --git a/toolkit/components/places/PlacesSemanticHistoryDatabase.sys.mjs b/toolkit/components/places/PlacesSemanticHistoryDatabase.sys.mjs
+index 63845d19cc..effe71f343 100644
+--- a/toolkit/components/places/PlacesSemanticHistoryDatabase.sys.mjs
++++ b/toolkit/components/places/PlacesSemanticHistoryDatabase.sys.mjs
+@@ -413,9 +413,6 @@ export class PlacesSemanticHistoryDatabase {
+         , 1)
+     `);
+     let wasted = rows[0].getResultByIndex(0);
+-    Glean.places.databaseSemanticHistoryWastedPercentage.set(
+-      Math.round(wasted * 100)
+-    );
+     return wasted;
+   }
+ 
+@@ -434,7 +431,6 @@ export class PlacesSemanticHistoryDatabase {
+    *
+    */
+   async #defragmentDatabase() {
+-    let timer = Glean.places.databaseSemanticHistoryDefragmentTime.start();
+     await this.#conn.executeTransaction(async () => {
+       await this.#conn.execute(`
+           ALTER TABLE vec_history RENAME TO old_vec_history
+@@ -455,7 +451,6 @@ export class PlacesSemanticHistoryDatabase {
+     await this.#conn.execute(`
+       VACUUM
+     `);
+-    Glean.places.databaseSemanticHistoryDefragmentTime.stopAndAccumulate(timer);
+   }
+ 
+   /**
+@@ -465,7 +460,6 @@ export class PlacesSemanticHistoryDatabase {
+    * This is used in the V3 migration to create the internal bit index.
+    */
+   async reindexDatabase() {
+-    let timer = Glean.places.databaseSemanticHistoryReindexTime.start();
+     await this.#conn.execute(`
+         ALTER TABLE vec_history RENAME TO old_vec_history
+         `);
+@@ -478,7 +472,6 @@ export class PlacesSemanticHistoryDatabase {
+     await this.#conn.execute(`
+         DROP TABLE old_vec_history
+       `);
+-    Glean.places.databaseSemanticHistoryReindexTime.stopAndAccumulate(timer);
+   }
+ 
+   /**
+diff --git a/toolkit/components/places/PlacesSemanticHistoryManager.sys.mjs b/toolkit/components/places/PlacesSemanticHistoryManager.sys.mjs
+index 2b04d12ca1..65cfc4bbf4 100644
+--- a/toolkit/components/places/PlacesSemanticHistoryManager.sys.mjs
++++ b/toolkit/components/places/PlacesSemanticHistoryManager.sys.mjs
+@@ -143,8 +143,6 @@ const COMPLETED_EMBEDDINGS_MINIMUM = 10;
+ 
+ // Number of recent chunk durations kept to decide whether to throttle indexing.
+ const CHUNK_LATENCY_MONITORING_WINDOW = 9;
+-// How often (in update-task runs) to report the embeddings count to telemetry.
+-const GLEAN_REPORT_DB_SIZE_FREQUENCY = 40;
+ const ONE_MiB = 1024 * 1024;
+ // minimum title length threshold; Usage len(title || description) > MIN_TITLE_LENGTH
+ const MIN_TITLE_LENGTH = 4;
+@@ -176,10 +174,8 @@ class PlacesSemanticHistoryManager {
+   enoughEntries = false;
+   #shutdownProgress = { state: "Not started" };
+   #deferredTaskInterval = DEFERRED_TASK_INTERVAL_MS;
+-  #lastMaxChunksCount = 0;
+   #recentChunkTimes = [];
+   #indexingBlocked = false;
+-  #reportDbSizeModCounter = 0;
+ 
+   /**
+    * Checks if a value is an array or a typed array.
+@@ -533,24 +529,6 @@ class PlacesSemanticHistoryManager {
+     return null;
+   }
+ 
+-  /**
+-   * Reports the number of stored embeddings to telemetry, roughly once every
+-   * GLEAN_REPORT_DB_SIZE_FREQUENCY update-task runs to avoid querying the DB on
+-   * every run.
+-   *
+-   * @param {OpenedConnection} conn a SQLite connection to the database.
+-   */
+-  async #maybeReportEntriesCount(conn) {
+-    if (this.#reportDbSizeModCounter++ % GLEAN_REPORT_DB_SIZE_FREQUENCY == 0) {
+-      const [row] = await conn.execute(
+-        `SELECT COUNT(*) AS c FROM vec_history_mapping`
+-      );
+-      Glean.places.databaseSemanticHistoryNumEntries.set(
+-        row.getResultByName("c")
+-      );
+-    }
+-  }
+-
+   /**
+    * Creates or updates the DeferredTask for managing updates to the semantic DB.
+    */
+@@ -599,8 +577,6 @@ class PlacesSemanticHistoryManager {
+             return;
+           }
+ 
+-          await this.#maybeReportEntriesCount(conn);
+-
+           this.#prevPagesRankChangedCount = pagesRankChangedCount;
+           const startTime = ChromeUtils.now();
+ 
+@@ -613,28 +589,11 @@ class PlacesSemanticHistoryManager {
+           let { count: deleteCount, results: deleteRows } =
+             await this.findDeletesChunk(conn);
+ 
+-          // We already have startTime for profile markers, so just use it
+-          // instead of tracking timer within the distribution.
+-          Glean.places.semanticHistoryFindChunksTime.accumulateSingleSample(
+-            ChromeUtils.now() - startTime
+-          );
+-
+           lazy.logger.info(
+             `Total rows to add: ${addCount}, delete: ${deleteCount}`
+           );
+ 
+           if (addCount || deleteCount) {
+-            let chunkTimer =
+-              Glean.places.semanticHistoryChunkCalculateTime.start();
+-
+-            let chunksCount =
+-              Math.ceil(addCount / this.#chunkSize) +
+-              Math.ceil(deleteCount / this.#chunkSize);
+-            if (chunksCount > this.#lastMaxChunksCount) {
+-              this.#lastMaxChunksCount = chunksCount;
+-              Glean.places.semanticHistoryMaxChunksCount.set(chunksCount);
+-            }
+-
+             const chunkStart = ChromeUtils.now();
+             await this.updateVectorDB(conn, addRows, deleteRows);
+             this.#recordChunkTime(ChromeUtils.now() - chunkStart);
+@@ -643,10 +602,6 @@ class PlacesSemanticHistoryManager {
+               startTime,
+               "Details about updateVectorDB event"
+             );
+-
+-            Glean.places.semanticHistoryChunkCalculateTime.stopAndAccumulate(
+-              chunkTimer
+-            );
+           }
+ 
+           if (addCount > this.#chunkSize || deleteCount > this.#chunkSize) {
+@@ -658,7 +613,6 @@ class PlacesSemanticHistoryManager {
+               // the next decision is based on the new chunk size's performance.
+               const recentTimes = this.#recentChunkTimes.join(", ");
+               this.#recentChunkTimes = [];
+-              Glean.places.semanticHistoryIndexingStopped[throttle].add(1);
+               this.#pendingUpdates = true;
+               if (throttle == FAILSAFE_THROTTLE_ID) {
+                 // Hard stop: block indexing for the rest of the session. The
+diff --git a/toolkit/components/thumbnails/BackgroundPageThumbs.sys.mjs b/toolkit/components/thumbnails/BackgroundPageThumbs.sys.mjs
+index 70f6c00e78..d3d2aafedd 100644
+--- a/toolkit/components/thumbnails/BackgroundPageThumbs.sys.mjs
++++ b/toolkit/components/thumbnails/BackgroundPageThumbs.sys.mjs
+@@ -22,7 +22,7 @@ import {
+   PageThumbsStorage,
+ } from "resource://gre/modules/PageThumbs.sys.mjs";
+ 
+-// possible FX_THUMBNAILS_BG_CAPTURE_DONE_REASON_2 telemetry values
++// Reasons a capture finishes, passed to its callbacks.
+ const TEL_CAPTURE_DONE_OK = 0;
+ const TEL_CAPTURE_DONE_TIMEOUT = 1;
+ // 2 and 3 were used when we had special handling for private-browsing.
+@@ -93,10 +93,6 @@ export const BackgroundPageThumbs = {
+     this._captureQueue = this._captureQueue || [];
+     this._capturesByURL = this._capturesByURL || new Map();
+ 
+-    Glean.thumbnails.queueSizeOnCapture.accumulateSingleSample(
+-      this._captureQueue.length
+-    );
+-
+     // We want to avoid duplicate captures for the same URL.  If there is an
+     // existing one, we just add the callback to that one and we are done.
+     let existing = this._capturesByURL.get(url);
+@@ -541,7 +537,6 @@ function Capture(url, captureCallback, options) {
+   this.timedOut = false;
+   this.options = options;
+   this.id = Capture.nextID++;
+-  this.creationDate = new Date();
+   this.doneCallbacks = [];
+   if (options.onDone) {
+     this.doneCallbacks.push(options.onDone);
+@@ -559,11 +554,6 @@ Capture.prototype = {
+    * @param browser  The thumbnail browser.
+    */
+   start(browser) {
+-    this.startDate = new Date();
+-    Glean.thumbnails.captureQueueTime.accumulateSingleSample(
+-      this.startDate - this.creationDate
+-    );
+-
+     let fallbackTimeout = Cu.isInAutomation
+       ? TESTING_CAPTURE_TIMEOUT
+       : DEFAULT_CAPTURE_TIMEOUT;
+@@ -586,8 +576,6 @@ Capture.prototype = {
+       return;
+     }
+ 
+-    this._pageLoadStartTime = new Date();
+-
+     BackgroundPageThumbs._expectingAboutBlank = false;
+ 
+     let thumbnailsActor = browser.browsingContext.currentWindowGlobal.getActor(
+@@ -660,21 +648,13 @@ Capture.prototype = {
+ 
+     this.redirectTimer = null;
+ 
+-    let pageLoadTime = new Date() - this._pageLoadStartTime;
+-    let canvasDrawStartTime = new Date();
+-
+     let canvas = PageThumbs.createCanvas(aBrowser.documentGlobal, 1, 1);
+     try {
+-      await PageThumbs.captureToCanvas(
+-        aBrowser,
+-        canvas,
+-        {
+-          isBackgroundThumb: true,
+-          isImage: this.options.isImage,
+-          backgroundColor: this.options.backgroundColor,
+-        },
+-        true
+-      );
++      await PageThumbs.captureToCanvas(aBrowser, canvas, {
++        isBackgroundThumb: true,
++        isImage: this.options.isImage,
++        backgroundColor: this.options.backgroundColor,
++      });
+     } catch (ex) {
+       this._done(
+         aBrowser,
+@@ -686,8 +666,6 @@ Capture.prototype = {
+       return;
+     }
+ 
+-    let canvasDrawTime = new Date() - canvasDrawStartTime;
+-
+     let contentType =
+       (this.options.dontStore && this.options.contentType) ||
+       PageThumbs.contentType;
+@@ -697,10 +675,7 @@ Capture.prototype = {
+       }, contentType);
+     });
+ 
+-    this._done(aBrowser, imageData, TEL_CAPTURE_DONE_OK, {
+-      pageLoadTime,
+-      canvasDrawTime,
+-    });
++    this._done(aBrowser, imageData, TEL_CAPTURE_DONE_OK);
+   },
+ 
+   /**
+@@ -726,7 +701,7 @@ Capture.prototype = {
+     this._browser.stop();
+   },
+ 
+-  _done(browser, imageData, reason, telemetry) {
++  _done(browser, imageData, reason) {
+     // Note that _done will be called only once, by either receiveMessage or
+     // notify, since it calls destroy here, which cancels the timeout timer and
+     // removes the didCapture message listener.
+@@ -737,18 +712,6 @@ Capture.prototype = {
+       throw new Error("A done reason must be given.");
+     }
+ 
+-    Glean.thumbnails.captureDoneReason2.accumulateSingleSample(reason);
+-
+-    if (telemetry) {
+-      // Telemetry is currently disabled in the content process (bug 680508).
+-      Glean.thumbnails.capturePageLoadTime.accumulateSingleSample(
+-        telemetry.pageLoadTime
+-      );
+-      Glean.thumbnails.captureCanvasDrawTime.accumulateSingleSample(
+-        telemetry.canvasDrawTime
+-      );
+-    }
+-
+     let done = (info = null) => {
+       captureCallback(this, reason);
+       for (let callback of doneCallbacks) {
+diff --git a/toolkit/components/thumbnails/PageThumbs.sys.mjs b/toolkit/components/thumbnails/PageThumbs.sys.mjs
+index cbfdd93c1a..b0f248c718 100644
+--- a/toolkit/components/thumbnails/PageThumbs.sys.mjs
++++ b/toolkit/components/thumbnails/PageThumbs.sys.mjs
+@@ -221,10 +221,8 @@ export var PageThumbs = {
+    *   fullViewport - request that a screenshot for the viewport be
+    *     captured. This makes it possible to get a screenshot that reflects
+    *     the current scroll position of aBrowser.
+-   * @param aSkipTelemetry skip recording telemetry
+    */
+-  async captureToCanvas(aBrowser, aCanvas, aArgs, aSkipTelemetry = false) {
+-    let telemetryCaptureTime = new Date();
++  async captureToCanvas(aBrowser, aCanvas, aArgs) {
+     let args = {
+       fullScale: aArgs ? aArgs.fullScale : false,
+       isImage: aArgs ? aArgs.isImage : false,
+@@ -237,14 +235,7 @@ export var PageThumbs = {
+       fullViewport: aArgs?.fullViewport ?? false,
+     };
+ 
+-    return this._captureToCanvas(aBrowser, aCanvas, args).then(() => {
+-      if (!aSkipTelemetry) {
+-        Glean.thumbnails.captureTime.accumulateSingleSample(
+-          new Date() - telemetryCaptureTime
+-        );
+-      }
+-      return aCanvas;
+-    });
++    return this._captureToCanvas(aBrowser, aCanvas, args).then(() => aCanvas);
+   },
+ 
+   /**
+@@ -567,11 +558,7 @@ export var PageThumbs = {
+     aData,
+     aNoOverwrite
+   ) {
+-    let telemetryStoreTime = new Date();
+     await PageThumbsStorage.writeData(aFinalURL, aData, aNoOverwrite);
+-    Glean.thumbnails.storeTime.accumulateSingleSample(
+-      new Date() - telemetryStoreTime
+-    );
+ 
+     Services.obs.notifyObservers(null, "page-thumbnail:create", aFinalURL);
+     // We've been redirected. Create a copy of the current thumbnail for
+diff --git a/toolkit/components/url-classifier/UrlClassifierHashCompleter.sys.mjs b/toolkit/components/url-classifier/UrlClassifierHashCompleter.sys.mjs
+index 9e77741ecf..3109f6ee1a 100644
+--- a/toolkit/components/url-classifier/UrlClassifierHashCompleter.sys.mjs
++++ b/toolkit/components/url-classifier/UrlClassifierHashCompleter.sys.mjs
+@@ -45,116 +45,6 @@ function log(...stuff) {
+   dump(Services.urlFormatter.trimSensitiveURLs(msg) + "\n");
+ }
+ 
+-// Map the HTTP response code to a Telemetry bucket
+-// https://developers.google.com/safe-browsing/developers_guide_v2?hl=en
+-// eslint-disable-next-line complexity
+-function httpStatusToBucket(httpStatus) {
+-  var statusBucket;
+-  switch (httpStatus) {
+-    case 100:
+-    case 101:
+-      // Unexpected 1xx return code
+-      statusBucket = 0;
+-      break;
+-    case 200:
+-      // OK - Data is available in the HTTP response body.
+-      statusBucket = 1;
+-      break;
+-    case 201:
+-    case 202:
+-    case 203:
+-    case 205:
+-    case 206:
+-      // Unexpected 2xx return code
+-      statusBucket = 2;
+-      break;
+-    case 204:
+-      // No Content - There are no full-length hashes with the requested prefix.
+-      statusBucket = 3;
+-      break;
+-    case 300:
+-    case 301:
+-    case 302:
+-    case 303:
+-    case 304:
+-    case 305:
+-    case 307:
+-    case 308:
+-      // Unexpected 3xx return code
+-      statusBucket = 4;
+-      break;
+-    case 400:
+-      // Bad Request - The HTTP request was not correctly formed.
+-      // The client did not provide all required CGI parameters.
+-      statusBucket = 5;
+-      break;
+-    case 401:
+-    case 402:
+-    case 405:
+-    case 406:
+-    case 407:
+-    case 409:
+-    case 410:
+-    case 411:
+-    case 412:
+-    case 414:
+-    case 415:
+-    case 416:
+-    case 417:
+-    case 421:
+-    case 426:
+-    case 428:
+-    case 429:
+-    case 431:
+-    case 451:
+-      // Unexpected 4xx return code
+-      statusBucket = 6;
+-      break;
+-    case 403:
+-      // Forbidden - The client id is invalid.
+-      statusBucket = 7;
+-      break;
+-    case 404:
+-      // Not Found
+-      statusBucket = 8;
+-      break;
+-    case 408:
+-      // Request Timeout
+-      statusBucket = 9;
+-      break;
+-    case 413:
+-      // Request Entity Too Large - Bug 1150334
+-      statusBucket = 10;
+-      break;
+-    case 500:
+-    case 501:
+-    case 510:
+-      // Unexpected 5xx return code
+-      statusBucket = 11;
+-      break;
+-    case 502:
+-    case 504:
+-    case 511:
+-      // Local network errors, we'll ignore these.
+-      statusBucket = 12;
+-      break;
+-    case 503:
+-      // Service Unavailable - The server cannot handle the request.
+-      // Clients MUST follow the backoff behavior specified in the
+-      // Request Frequency section.
+-      statusBucket = 13;
+-      break;
+-    case 505:
+-      // HTTP Version Not Supported - The server CANNOT handle the requested
+-      // protocol major version.
+-      statusBucket = 14;
+-      break;
+-    default:
+-      statusBucket = 15;
+-  }
+-  return statusBucket;
+-}
+-
+ class FullHashMatch {
+   constructor(table, hash, duration) {
+     this.tableName = table;
+@@ -391,9 +281,6 @@ class HashCompleterRequestBase {
+     // Multiple partial hashes can be associated with the same tables
+     // so we use a map here.
+     this.tableNames = new Map();
+-
+-    this.telemetryProvider = "";
+-    this.telemetryClockStart = 0;
+   }
+ 
+   QueryInterface = ChromeUtils.generateQI([
+@@ -428,11 +315,6 @@ class HashCompleterRequestBase {
+     if (!this.tableNames.has(aTableName)) {
+       this.tableNames.set(aTableName);
+     }
+-
+-    // Get the telemetry provider from the table name.
+-    if (this.telemetryProvider == "") {
+-      this.telemetryProvider = lazy.gUrlUtil.getTelemetryProvider(aTableName);
+-    }
+   }
+ 
+   // This is called by the HashCompleter to find if a partial hash is already
+@@ -476,9 +358,6 @@ class HashCompleterRequestBase {
+     // channel.
+     if (this.channel && this.channel.isPending()) {
+       log("cancelling request to " + this.gethashUrl + " (timeout)\n");
+-      Glean.urlclassifier.completeTimeout
+-        .get(this.telemetryProvider, true)
+-        .add(1);
+       this.channel.cancel(Cr.NS_BINDING_ABORTED);
+     }
+   }
+@@ -526,7 +405,6 @@ class HashCompleterRequestBase {
+     let timeout = Services.prefs.getIntPref("urlclassifier.gethash.timeout_ms");
+     this.timer_.initWithCallback(this, timeout, this.timer_.TYPE_ONE_SHOT);
+     channel.asyncOpen(this);
+-    this.telemetryClockStart = Date.now();
+   }
+ 
+   // This should be implemented by the subclasses to build the channel URL.
+@@ -600,13 +478,6 @@ class HashCompleterRequestBase {
+     // At this point no data is available for us and we have no reason to
+     // terminate the connection, so we do nothing until |onStopRequest|.
+     this.completer.setNextGethashTime(this.gethashUrl, 0);
+-
+-    if (this.telemetryClockStart > 0) {
+-      let msecs = Date.now() - this.telemetryClockStart;
+-      Glean.urlclassifier.completeServerResponseTime[
+-        this.telemetryProvider
+-      ].accumulateSingleSample(msecs);
+-    }
+   }
+ 
+   onStopRequest(aRequest, aStatusCode) {
+@@ -617,8 +488,6 @@ class HashCompleterRequestBase {
+       this.timer_ = null;
+     }
+ 
+-    this.telemetryClockStart = 0;
+-
+     if (this.#shuttingDown) {
+       throw Components.Exception("", Cr.NS_ERROR_ABORT);
+     }
+@@ -646,9 +515,6 @@ class HashCompleterRequestBase {
+         btoa(this.response)
+     );
+ 
+-    Glean.urlclassifier.completeRemoteStatus2[
+-      this.telemetryProvider
+-    ].accumulateSingleSample(httpStatusToBucket(httpStatus));
+     if (httpStatus == 400) {
+       dump(
+         "Safe Browsing server returned a 400 during completion: request= " +
+@@ -661,10 +527,6 @@ class HashCompleterRequestBase {
+       );
+     }
+ 
+-    Glean.urlclassifier.completeTimeout
+-      .get(this.telemetryProvider, false)
+-      .add(1);
+-
+     // Notify the RequestBackoff once a response is received.
+     this.completer.finishRequest(this, httpStatus);
+ 
+@@ -690,7 +552,6 @@ class HashCompleterRequestBase {
+       this.#shuttingDown = true;
+       if (this.channel) {
+         this.channel.cancel(Cr.NS_ERROR_ABORT);
+-        this.telemetryClockStart = 0;
+       }
+ 
+       Services.obs.removeObserver(this, "quit-application");
+diff --git a/toolkit/content/widgets/findbar.js b/toolkit/content/widgets/findbar.js
+index ff9bb99e4c..52d9e8ec9d 100644
+--- a/toolkit/content/widgets/findbar.js
++++ b/toolkit/content/widgets/findbar.js
+@@ -557,7 +557,6 @@
+       if (highlight !== this._highlightAll) {
+         this._highlightAll = highlight;
+         if (!fromPrefObserver) {
+-          Glean.findbar.highlightAll.add(1);
+           Services.prefs.setBoolPref("findbar.highlightAll", highlight);
+         }
+       }
+@@ -615,7 +614,6 @@
+       this._find();
+ 
+       this._dispatchFindEvent("casesensitivitychange");
+-      Glean.findbar.matchCase.add(1);
+     }
+ 
+     /**
+@@ -669,8 +667,6 @@
+       this._find();
+ 
+       this._dispatchFindEvent("diacriticmatchingchange");
+-
+-      Glean.findbar.matchDiacritics.add(1);
+     }
+ 
+     /**
+@@ -706,7 +702,6 @@
+         // Just set the pref; our observer will change the find bar behavior.
+         Services.prefs.setBoolPref("findbar.entireword", entireWord);
+ 
+-        Glean.findbar.wholeWords.add(1);
+         return;
+       }
+ 
+@@ -733,7 +728,6 @@
+ 
+       this._updateFindUI();
+       if (this.hidden) {
+-        Glean.findbar.shown.add(1);
+         this.removeAttribute("noanim");
+         this.hidden = false;
+ 
+@@ -1199,12 +1193,6 @@
+      *                               otherwise.
+      */
+     onFindAgainCommand(findPrevious) {
+-      if (findPrevious) {
+-        Glean.findbar.findPrev.add(1);
+-      } else {
+-        Glean.findbar.findNext.add(1);
+-      }
+-
+       let findString =
+         this._browser.finder.searchString || this._findField.value;
+       if (!findString) {
+diff --git a/toolkit/content/widgets/tabbox.js b/toolkit/content/widgets/tabbox.js
+index 96c2ac7f46..4cdd5f065b 100644
+--- a/toolkit/content/widgets/tabbox.js
++++ b/toolkit/content/widgets/tabbox.js
+@@ -139,7 +139,6 @@
+ 
+       switch (action) {
+         case ShortcutUtils.CYCLE_TABS:
+-          Glean.browserUiInteraction.keyboard["ctrl-tab"].add(1);
+           Services.prefs.setBoolPref(
+             "browser.engagement.ctrlTab.has-used",
+             true
+@@ -282,22 +281,13 @@
+      * @type {XULElement[]}
+      */
+     #splitViewSplitters = [];
+-    #splitterWasDragging = false;
+     #splitterAriaUpdateTask = null;
+     #splitViewSplitterObserver = new MutationObserver(records => {
+       for (const { target } of records) {
+         const splitterState = target.getAttribute("state");
+         if (splitterState === "dragging") {
+-          this.#splitterWasDragging = true;
+           gBrowser.activeSplitView.resetRightPanelWidth();
+         } else {
+-          const wasDragging = this.#splitterWasDragging;
+-          this.#splitterWasDragging = false;
+-          if (wasDragging) {
+-            window.promiseDocumentFlushed(() =>
+-              this.#recordSplitViewResizeTelemetry()
+-            );
+-          }
+           this.#splitterAriaUpdateTask.arm();
+         }
+       }
+@@ -328,23 +318,6 @@
+       this.#splitterAriaUpdateTask.finalize();
+     }
+ 
+-    #recordSplitViewResizeTelemetry() {
+-      if (!this.#splitViewPanels.length) {
+-        return;
+-      }
+-
+-      const leftPanel = document.getElementById(this.#splitViewPanels[0]);
+-      if (!leftPanel) {
+-        return;
+-      }
+-
+-      const leftWidth = leftPanel.getBoundingClientRect().width;
+-      const totalWidth = this.getBoundingClientRect().width;
+-      const widthPercentage = Math.round((leftWidth / totalWidth) * 100);
+-
+-      Glean.splitview.resize.record({ width: widthPercentage });
+-    }
+-
+     handleEvent(e) {
+       const browser =
+         e.currentTarget.tagName === "browser"
+@@ -413,12 +386,8 @@
+       splitter.setAttribute("tabindex", "0");
+       splitter.setAttribute("role", "separator");
+       splitter.setAttribute("data-l10n-id", "tab-splitview-splitter");
+-      this.#splitterWasDragging = false;
+       splitter.addEventListener("command", () => {
+         gBrowser.activeSplitView.resetRightPanelWidth();
+-        window.promiseDocumentFlushed(() =>
+-          this.#recordSplitViewResizeTelemetry()
+-        );
+         this.#splitterAriaUpdateTask.arm();
+       });
+       this.#splitViewSplitterObserver.observe(splitter, {
+@@ -691,12 +660,6 @@
+         return;
+       }
+ 
+-      let stopwatchid = this.container.getAttribute("stopwatchid");
+-      let timerId;
+-      if (stopwatchid) {
+-        timerId = Glean.browserTimings[stopwatchid].start();
+-      }
+-
+       // Call this before setting the 'ignorefocus' attribute because this
+       // will pass on focus if the formerly selected tab was focused as well.
+       this.container._selectNewTab(this);
+@@ -714,10 +677,6 @@
+         this.setAttribute("ignorefocus", "true");
+         setTimeout(tab => tab.removeAttribute("ignorefocus"), 0, this);
+       }
+-
+-      if (stopwatchid) {
+-        Glean.browserTimings[stopwatchid].stopAndAccumulate(timerId);
+-      }
+     }
+ 
+     /**
+diff --git a/toolkit/modules/FirstStartup.sys.mjs b/toolkit/modules/FirstStartup.sys.mjs
+index c66abff6c7..568e8c68a6 100644
+--- a/toolkit/modules/FirstStartup.sys.mjs
++++ b/toolkit/modules/FirstStartup.sys.mjs
+@@ -46,16 +46,10 @@ export var FirstStartup = {
+       // In this case, we actually don't want to do any FirstStartup work,
+       // since a pre-existing profile was detected (presumably, we entered here
+       // because a user re-installed via the stub installer when there existed
+-      // previous user profiles on the file system). We do, however, want to
+-      // measure how often this occurs.
+-      Glean.firstStartup.statusCode.set(this.NOT_STARTED);
+-      Glean.firstStartup.newProfile.set(false);
+-      GleanPings.firstStartup.submit();
++      // previous user profiles on the file system).
+       return;
+     }
+ 
+-    Glean.firstStartup.newProfile.set(true);
+-
+     this._state = this.IN_PROGRESS;
+     const timeout = Services.prefs.getIntPref(PREF_TIMEOUT, 30000); // default to 30 seconds
+     let startingTime = ChromeUtils.now();
+@@ -63,17 +57,10 @@ export var FirstStartup = {
+ 
+     let promises = [];
+ 
+-    let deleteTasksEndTime = null;
+     if (AppConstants.MOZ_UPDATE_AGENT) {
+       // It's technically possible for a previous installation to leave an old
+       // OS-level scheduled task around.  Start fresh.
+-      promises.push(
+-        lazy.TaskScheduler.deleteAllTasks()
+-          .catch(() => {})
+-          .finally(() => {
+-            deleteTasksEndTime = ChromeUtils.now();
+-          })
+-      );
++      promises.push(lazy.TaskScheduler.deleteAllTasks().catch(() => {}));
+     }
+ 
+     // Very important things that need to run before we launch the first window
+@@ -90,15 +77,12 @@ export var FirstStartup = {
+       PREF_CATEGORY_TASKS,
+       false
+     );
+-    let categoryTasksEndTime = null;
+     if (CATEGORY_TASKS_ENABLED) {
+       promises.push(
+         lazy.BrowserUtils.callModulesFromCategory({
+           categoryName: CATEGORY_NAME,
+           profileMarker: "first-startup-new-profile-tasks",
+           idleDispatch: false,
+-        }).finally(() => {
+-          categoryTasksEndTime = ChromeUtils.now();
+         })
+       );
+     }
+@@ -117,22 +101,6 @@ export var FirstStartup = {
+       }
+       return false;
+     });
+-
+-    if (AppConstants.MOZ_UPDATE_AGENT) {
+-      Glean.firstStartup.deleteTasksTime.set(
+-        Math.ceil(deleteTasksEndTime || ChromeUtils.now() - startingTime)
+-      );
+-    }
+-
+-    if (CATEGORY_TASKS_ENABLED) {
+-      Glean.firstStartup.categoryTasksTime.set(
+-        Math.ceil(categoryTasksEndTime || ChromeUtils.now() - startingTime)
+-      );
+-    }
+-
+-    Glean.firstStartup.statusCode.set(this._state);
+-    Glean.firstStartup.elapsed.set(this.elapsed);
+-    GleanPings.firstStartup.submit();
+   },
+ 
+   get state() {
+diff --git a/toolkit/modules/GMPInstallManager.sys.mjs b/toolkit/modules/GMPInstallManager.sys.mjs
+index 347c35ec57..81d9bd4a92 100644
+--- a/toolkit/modules/GMPInstallManager.sys.mjs
++++ b/toolkit/modules/GMPInstallManager.sys.mjs
+@@ -213,60 +213,6 @@ GMPInstallManager.prototype = {
+     return Ci.nsIContentSignatureVerifier.ContentSignatureProdRoot;
+   },
+ 
+-  /**
+-   * Records telemetry results on if fetching update.xml from Balrog succeeded
+-   * when content signature was used to verify the response from Balrog.
+-   *
+-   * @param didGetAddonList
+-   *        A boolean indicating if an update.xml containing the addon list was
+-   *        successfully fetched (true) or not (false).
+-   * @param err
+-   *        The error that was thrown (if it exists) for the failure case. This
+-   *        is expected to have a addonCheckerErr member which provides further
+-   *        information on why the addon checker failed.
+-   */
+-  recordUpdateXmlTelemetryForContentSignature(didGetAddonList, err = null) {
+-    let log = getScopedLogger(
+-      "GMPInstallManager.recordUpdateXmlTelemetryForContentSignature"
+-    );
+-    try {
+-      if (didGetAddonList) {
+-        Glean.gmp.updateXmlFetchResult.content_sig_success.add(1);
+-        return;
+-      }
+-      // All remaining cases are failure cases.
+-      if (!err?.addonCheckerErr) {
+-        // Unknown error case. If this is happening we should audit error paths
+-        // to identify why we're not getting an error, or not getting it
+-        // labelled.
+-        Glean.gmp.updateXmlFetchResult.content_sig_unknown_error.add(1);
+-        return;
+-      }
+-      const errorToHistogramMap = {
+-        [ProductAddonChecker.NETWORK_REQUEST_ERR]:
+-          "content_sig_net_request_error",
+-        [ProductAddonChecker.NETWORK_TIMEOUT_ERR]: "content_sig_net_timeout",
+-        [ProductAddonChecker.ABORT_ERR]: "content_sig_abort",
+-        [ProductAddonChecker.VERIFICATION_MISSING_DATA_ERR]:
+-          "content_sig_missing_data",
+-        [ProductAddonChecker.VERIFICATION_FAILED_ERR]: "content_sig_failed",
+-        [ProductAddonChecker.VERIFICATION_INVALID_ERR]: "content_sig_invalid",
+-        [ProductAddonChecker.XML_PARSE_ERR]: "content_sig_xml_parse_error",
+-      };
+-      let metricID =
+-        errorToHistogramMap[err.addonCheckerErr] ?? "content_sig_unknown_error";
+-      let metric = Glean.gmp.updateXmlFetchResult[metricID];
+-      metric.add(1);
+-    } catch (e) {
+-      // We don't expect this path to be hit, but we don't want telemetry
+-      // failures to break GMP updates, so catch any issues here and let the
+-      // update machinery continue.
+-      log.error(
+-        `Failed to record telemetry result of getProductAddonList, got error: ${e}`
+-      );
+-    }
+-  },
+-
+   /**
+    * Performs an addon check.
+    *
+@@ -311,11 +257,8 @@ GMPInstallManager.prototype = {
+         /* verifyContentSignature */ true,
+         trustedContentSignatureRoot
+       );
+-
+-      this.recordUpdateXmlTelemetryForContentSignature(true);
+     } catch (err) {
+       success = false;
+-      this.recordUpdateXmlTelemetryForContentSignature(false, err);
+     }
+ 
+     let localSources = getLocalSources();
+diff --git a/toolkit/modules/JSONFile.sys.mjs b/toolkit/modules/JSONFile.sys.mjs
+index 397991e4af..99b56af813 100644
+--- a/toolkit/modules/JSONFile.sys.mjs
++++ b/toolkit/modules/JSONFile.sys.mjs
+@@ -231,7 +231,6 @@ JSONFile.prototype = {
+       // In the event that the file exists, but an exception is thrown because it cannot be read,
+       // we store it as a .corrupt file for debugging purposes.
+ 
+-      this._recordTelemetry("error_" + (ex.name?.toLowerCase() ?? "unknown"));
+       if (!(DOMException.isInstance(ex) && ex.name == "NotFoundError")) {
+         console.error(ex);
+ 
+@@ -243,7 +242,6 @@ JSONFile.prototype = {
+             0o600
+           );
+           await IOUtils.move(this.path, uniquePath);
+-          this._recordTelemetry("invalid_json");
+         } catch (e2) {
+           console.error(e2);
+         }
+@@ -273,7 +271,6 @@ JSONFile.prototype = {
+           if (this.dataReady) {
+             return;
+           }
+-          this._recordTelemetry("used_backup");
+         } catch (e3) {
+           if (!(DOMException.isInstance(e3) && e3.name == "NotFoundError")) {
+             console.error(e3);
+@@ -466,20 +463,6 @@ JSONFile.prototype = {
+     this.data = this._dataPostProcessor ? this._dataPostProcessor(data) : data;
+   },
+ 
+-  _recordTelemetry(value) {
+-    switch (this.sanitizedBasename) {
+-      case "logins":
+-        Glean.jsonfile.loadLogins.record({ value });
+-        break;
+-      case "autofillprofiles":
+-        Glean.jsonfile.loadAutofillprofiles.record({ value });
+-        break;
+-
+-      default:
+-      // Avoid recording cases telemetry does not know about.
+-    }
+-  },
+-
+   /**
+    * Finishes persisting data to disk and resets all state for this file.
+    *
+diff --git a/toolkit/modules/NewTabUtils.sys.mjs b/toolkit/modules/NewTabUtils.sys.mjs
+index d445857e01..2c4f72737f 100644
+--- a/toolkit/modules/NewTabUtils.sys.mjs
++++ b/toolkit/modules/NewTabUtils.sys.mjs
+@@ -44,9 +44,6 @@ const HISTORY_RESULTS_LIMIT = 100;
+ // The maximum number of links Links.getLinks will return.
+ const LINKS_GET_LINKS_LIMIT = 100;
+ 
+-// The idle-daily telemetry topic.
+-const TOPIC_IDLE_DAILY = "idle-daily";
+-
+ // Some default query limit for Activity Stream requests
+ const ACTIVITY_STREAM_DEFAULT_LIMIT = 12;
+ 
+@@ -1863,42 +1860,6 @@ var Links = {
+ 
+ Links.compareLinks = Links.compareLinks.bind(Links);
+ 
+-/**
+- * Singleton used to collect telemetry data.
+- *
+- */
+-var Telemetry = {
+-  /**
+-   * Initializes object.
+-   */
+-  init: function Telemetry_init() {
+-    Services.obs.addObserver(this, TOPIC_IDLE_DAILY);
+-  },
+-
+-  uninit: function Telemetry_uninit() {
+-    Services.obs.removeObserver(this, TOPIC_IDLE_DAILY);
+-  },
+-
+-  /**
+-   * Collects data.
+-   */
+-  _collect: function Telemetry_collect() {
+-    Glean.newtabPage.pinnedSitesCount.accumulateSingleSample(
+-      PinnedLinks.links.length
+-    );
+-    Glean.newtabPage.blockedSitesCount.accumulateSingleSample(
+-      Object.keys(BlockedLinks.links).length
+-    );
+-  },
+-
+-  /**
+-   * Listens for idle-daily telemetry trigger.
+-   */
+-  observe: function Telemetry_observe() {
+-    this._collect();
+-  },
+-};
+-
+ /**
+  * Singleton that checks if a given link should be displayed on about:newtab
+  * or if we should rather not do it for security reasons. URIs that inherit
+@@ -2003,7 +1964,6 @@ export var NewTabUtils = {
+     if (!this._initialized) {
+       this._initialized = true;
+       ExpirationFilter.init();
+-      Telemetry.init();
+       return true;
+     }
+     return false;
+@@ -2011,7 +1971,6 @@ export var NewTabUtils = {
+ 
+   uninit: function NewTabUtils_uninit() {
+     if (this.initialized) {
+-      Telemetry.uninit();
+       BlockedLinks.removeObservers();
+     }
+   },
+diff --git a/toolkit/modules/OsEnvironment.sys.mjs b/toolkit/modules/OsEnvironment.sys.mjs
+index 80e2199a46..062c912b7a 100644
+--- a/toolkit/modules/OsEnvironment.sys.mjs
++++ b/toolkit/modules/OsEnvironment.sys.mjs
+@@ -50,11 +50,9 @@ export let OsEnvironment = {
+         OsEnvironment.Policy.windowsVersionHasAppSourcesFeature();
+     } catch (ex) {
+       console.error(ex);
+-      Glean.osEnvironment.allowedAppSources.set("Error");
+       return;
+     }
+     if (!haveAppSourcesFeature) {
+-      Glean.osEnvironment.allowedAppSources.set("NoSuchFeature");
+       return;
+     }
+ 
+@@ -63,7 +61,6 @@ export let OsEnvironment = {
+       allowedAppSources = OsEnvironment.Policy.getAllowedAppSources();
+     } catch (ex) {
+       console.error(ex);
+-      Glean.osEnvironment.allowedAppSources.set("Error");
+       return;
+     }
+     if (allowedAppSources === undefined) {
+@@ -85,7 +82,5 @@ export let OsEnvironment = {
+     if (!expectedValues.includes(allowedAppSources)) {
+       allowedAppSources = "Error";
+     }
+-
+-    Glean.osEnvironment.allowedAppSources.set(allowedAppSources);
+   },
+ };
+diff --git a/toolkit/modules/PopupNotifications.sys.mjs b/toolkit/modules/PopupNotifications.sys.mjs
+index 79753b363f..1b86a1e782 100644
+--- a/toolkit/modules/PopupNotifications.sys.mjs
++++ b/toolkit/modules/PopupNotifications.sys.mjs
+@@ -24,19 +24,9 @@ const FULLSCREEN_TRANSITION_TIME_SHOWN_OFFSET_MS = 2000;
+ // SECURITY_DELAY_EXTENSION_CAP_MULTIPLIER * the configured delay.
+ const SECURITY_DELAY_EXTENSION_CAP_MULTIPLIER = 20;
+ 
+-// Enumerated values for the POPUP_NOTIFICATION_STATS telemetry histogram.
+-const TELEMETRY_STAT_OFFERED = 0;
+-const TELEMETRY_STAT_ACTION_1 = 1;
+-const TELEMETRY_STAT_ACTION_2 = 2;
+-// const TELEMETRY_STAT_ACTION_3 = 3;
+-const TELEMETRY_STAT_ACTION_LAST = 4;
+-// const TELEMETRY_STAT_DISMISSAL_CLICK_ELSEWHERE = 5;
++// The removal reason passed to callbacks when a notification leaves with its
++// page.
+ const TELEMETRY_STAT_REMOVAL_LEAVE_PAGE = 6;
+-// const TELEMETRY_STAT_DISMISSAL_CLOSE_BUTTON = 7;
+-const TELEMETRY_STAT_OPEN_SUBMENU = 10;
+-const TELEMETRY_STAT_LEARN_MORE = 11;
+-
+-const TELEMETRY_STAT_REOPENED_OFFSET = 20;
+ const lazy = {};
+ 
+ XPCOMUtils.defineLazyPreferenceGetter(lazy, "buttonDelay", PREF_SECURITY_DELAY);
+@@ -118,7 +108,6 @@ function Notification(
+   // Will become a boolean when manually toggled by the user.
+   this._checkboxChecked = null;
+   this.wasDismissed = false;
+-  this.recordedTelemetryStats = new Set();
+   this.isPrivate = PrivateBrowsingUtils.isWindowPrivate(
+     this.browser.documentGlobal
+   );
+@@ -150,7 +139,6 @@ Notification.prototype = {
+   set dismissed(value) {
+     this._dismissed = value;
+     if (value) {
+-      // Keep the dismissal into account when recording telemetry.
+       this.wasDismissed = true;
+     }
+   },
+@@ -199,44 +187,6 @@ Notification.prototype = {
+   reshow() {
+     this.owner._reshowNotifications(this.anchorElement, this.browser);
+   },
+-
+-  /**
+-   * Adds a value to the specified metric, that must be labeled by ID.
+-   */
+-  _recordTelemetry(metricName, value) {
+-    if (this.isPrivate && !this.options.recordTelemetryInPrivateBrowsing) {
+-      // The reason why we don't record telemetry in private windows is because
+-      // the available actions can be different from regular mode. The main
+-      // difference is that all of the persistent permission options like
+-      // "Always remember" aren't there, so they really need to be handled
+-      // separately to avoid skewing results. For notifications with the same
+-      // choices, there would be no reason not to record in private windows as
+-      // well, but it's just simpler to use the same check for everything.
+-      return;
+-    }
+-    let metric = Glean.popupNotification[metricName];
+-    metric["(all)"].accumulateSingleSample(value);
+-    metric[this.id].accumulateSingleSample(value);
+-  },
+-
+-  /**
+-   * Adds an enumerated value to the POPUP_NOTIFICATION_STATS histogram,
+-   * ensuring that it is recorded at most once for each distinct Notification.
+-   *
+-   * Statistics for reopened notifications are recorded in separate buckets.
+-   *
+-   * @param value
+-   *        One of the TELEMETRY_STAT_ constants.
+-   */
+-  _recordTelemetryStat(value) {
+-    if (this.wasDismissed) {
+-      value += TELEMETRY_STAT_REOPENED_OFFSET;
+-    }
+-    if (!this.recordedTelemetryStats.has(value)) {
+-      this.recordedTelemetryStats.add(value);
+-      this._recordTelemetry("stats", value);
+-    }
+-  },
+ };
+ 
+ /**
+@@ -379,7 +329,7 @@ export function PopupNotifications(tabbrowser, panel, iconBox, options = {}) {
+     this.tabbrowser.tabContainer.addEventListener("TabClose", aEvent => {
+       // If the tab was just closed and we have notifications associated with it,
+       // then the notifications were closed because of the tab removal. We need to
+-      // record this event in telemetry and fire the removal callback.
++      // fire the removal callback.
+       this.nextRemovalReason = TELEMETRY_STAT_REMOVAL_LEAVE_PAGE;
+       let notifications = this.getNotificationsForBrowser(
+         aEvent.target.linkedBrowser
+@@ -391,7 +341,6 @@ export function PopupNotifications(tabbrowser, panel, iconBox, options = {}) {
+           this.nextRemovalReason,
+           /* withoutUserResponse = */ true
+         );
+-        notification._recordTelemetryStat(this.nextRemovalReason);
+       }
+     });
+   }
+@@ -803,7 +752,6 @@ PopupNotifications.prototype = {
+         return true;
+       }
+ 
+-      notification._recordTelemetryStat(this.nextRemovalReason);
+       this._fireCallback(
+         notification,
+         NOTIFICATION_EVENT_REMOVED,
+@@ -1213,8 +1161,6 @@ PopupNotifications.prototype = {
+ 
+       const hasSecondaryActions = n.mainAction && n.secondaryActions.length;
+       if (hasSecondaryActions) {
+-        let telemetryStatId = TELEMETRY_STAT_ACTION_2;
+-
+         let secondaryAction = n.secondaryActions[0];
+         popupnotification.setAttribute(
+           "secondarybuttonlabel",
+@@ -1230,7 +1176,6 @@ PopupNotifications.prototype = {
+           // Sval: options.actionButtons shows each further action as a
+           // button of its own, between the secondary and the primary one.
+           if (n.options.actionButtons) {
+-            action.telemetryStatId = telemetryStatId;
+             continue;
+           }
+           let item = doc.createXULElement("menuitem");
+@@ -1240,13 +1185,6 @@ PopupNotifications.prototype = {
+           item.action = action;
+ 
+           menuitems.push(item);
+-
+-          // We can only record a limited number of actions in telemetry. If
+-          // there are more, the latest are all recorded in the last bucket.
+-          item.action.telemetryStatId = telemetryStatId;
+-          if (telemetryStatId < TELEMETRY_STAT_ACTION_LAST) {
+-            telemetryStatId++;
+-          }
+         }
+       }
+       popupnotification.toggleAttribute(
+@@ -1423,13 +1361,6 @@ PopupNotifications.prototype = {
+         this.panel.removeAttribute("noautohide");
+       }
+ 
+-      notificationsToShow.forEach(function (n) {
+-        // Record that the notification was actually displayed on screen.
+-        // Notifications that were opened a second time or that were originally
+-        // shown with "options.dismissed" will be recorded in a separate bucket.
+-        n._recordTelemetryStat(TELEMETRY_STAT_OFFERED);
+-      }, this);
+-
+       // We're about to open the panel while in a full screen transition or
+       // during pointer lock. Extend the security delay to avoid clickjacking.
+       if (
+@@ -1908,20 +1839,9 @@ PopupNotifications.prototype = {
+         return;
+       }
+ 
+-      // Record the time of the first notification dismissal if the main action
+-      // was not triggered in the meantime.
+-      let timeSinceShown = ChromeUtils.now() - notificationObj.timeShown;
+-      if (
+-        !notificationObj.wasDismissed &&
+-        !notificationObj.recordedTelemetryMainAction
+-      ) {
+-        notificationObj._recordTelemetry("dismissal", timeSinceShown);
+-      }
+-
+       // Do not mark the notification as dismissed or fire NOTIFICATION_EVENT_DISMISSED
+       // if the notification is removed.
+       if (notificationObj.options.removeOnDismissal) {
+-        notificationObj._recordTelemetryStat(this.nextRemovalReason);
+         this._remove(notificationObj, /* withoutUserResponse = */ true);
+       } else {
+         notificationObj.dismissed = true;
+@@ -2006,13 +1926,10 @@ PopupNotifications.prototype = {
+     // Resolve the action being invoked up front so we can honor per-action
+     // flags such as disableSecurityDelay before the security-delay check.
+     let action = notification.mainAction;
+-    let telemetryStatId = TELEMETRY_STAT_ACTION_1;
+     if (type == "secondarybuttoncommand") {
+       action = notification.secondaryActions?.[0];
+-      telemetryStatId = TELEMETRY_STAT_ACTION_2;
+     } else if (type == "actionbuttoncommand") {
+       action = actionButtonAction;
+-      telemetryStatId = action.telemetryStatId;
+     }
+ 
+     // Receiving a button event means the notification should have been shown.
+@@ -2027,26 +1944,10 @@ PopupNotifications.prototype = {
+       notification.timeShownWithoutClickExtensions = notification.timeShown;
+     }
+ 
+-    if (type == "dropmarkerpopupshown") {
+-      notification._recordTelemetryStat(TELEMETRY_STAT_OPEN_SUBMENU);
++    if (type == "dropmarkerpopupshown" || type == "learnmoreclick") {
+       return;
+     }
+ 
+-    if (type == "learnmoreclick") {
+-      notification._recordTelemetryStat(TELEMETRY_STAT_LEARN_MORE);
+-      return;
+-    }
+-
+-    if (type == "buttoncommand") {
+-      // Record the total timing of the main action since the notification was
+-      // created, even if the notification was dismissed in the meantime.
+-      let timeSinceCreated = ChromeUtils.now() - notification.timeCreated;
+-      if (!notification.recordedTelemetryMainAction) {
+-        notification.recordedTelemetryMainAction = true;
+-        notification._recordTelemetry("mainAction", timeSinceCreated);
+-      }
+-    }
+-
+     if (
+       type == "buttoncommand" ||
+       type == "secondarybuttoncommand" ||
+@@ -2093,8 +1994,6 @@ PopupNotifications.prototype = {
+       }
+     }
+ 
+-    notification._recordTelemetryStat(telemetryStatId);
+-
+     if (action) {
+       try {
+         action.callback.call(undefined, {
+@@ -2127,8 +2026,6 @@ PopupNotifications.prototype = {
+     let notificationEl = getNotificationFromElement(target);
+     event.stopPropagation();
+ 
+-    target.notification._recordTelemetryStat(target.action.telemetryStatId);
+-
+     try {
+       target.action.callback.call(undefined, {
+         checkboxChecked: notificationEl.checkbox.checked,
+diff --git a/toolkit/modules/Region.sys.mjs b/toolkit/modules/Region.sys.mjs
+index 77308ba9f4..01c317d0e2 100644
+--- a/toolkit/modules/Region.sys.mjs
++++ b/toolkit/modules/Region.sys.mjs
+@@ -189,7 +189,6 @@ class RegionDetector {
+     this.#home = Services.prefs.getCharPref(REGION_PREF, null);
+     if (this.#home) {
+       // On startup, ensure the Glean probe knows the home region from preferences.
+-      Glean.region.homeRegion.set(this.#home);
+     } else {
+       promises.push(this.#idleDispatch(() => this._fetchRegion()));
+     }
+@@ -226,14 +225,11 @@ class RegionDetector {
+     if (this._retryCount >= MAX_RETRIES) {
+       return;
+     }
+-    let startTime = Date.now();
+-    let telemetryResult = this.TELEMETRY.SUCCESS;
+     let result = null;
+ 
+     try {
+       result = await this.#getRegion();
+     } catch (err) {
+-      telemetryResult = this.TELEMETRY[err.message] || this.TELEMETRY.ERROR;
+       log.error("Failed to fetch region", err);
+       if (lazy.retryTimeout) {
+         this._retryCount++;
+@@ -243,17 +239,13 @@ class RegionDetector {
+       }
+     }
+ 
+-    let took = Date.now() - startTime;
+     if (result) {
+       await this.#storeRegion(result);
+     }
+-    Glean.region.fetchTime.accumulateSingleSample(took);
+-
+-    Glean.region.fetchResult.accumulateSingleSample(telemetryResult);
+   }
+ 
+   /**
+-   * Validate then store the region and report telemetry.
++   * Validate then store the region.
+    *
+    * @param {string} region
+    *   The region to store.
+@@ -263,14 +255,8 @@ class RegionDetector {
+     // If it's a US region, but not a US timezone, we don't store
+     // the value. This works because no region defaults to
+     // ZZ (unknown) in nsURLFormatter
+-    if (region != "US") {
+-      this._setCurrentRegion(region);
+-      Glean.region.storeRegionResult.setForRestOfWorld.add();
+-    } else if (isTimezoneUS) {
++    if (region != "US" || isTimezoneUS) {
+       this._setCurrentRegion(region);
+-      Glean.region.storeRegionResult.setForUnitedStates.add();
+-    } else {
+-      Glean.region.storeRegionResult.ignoredUnitedStatesIncorrectTimezone.add();
+     }
+   }
+ 
+@@ -348,7 +334,6 @@ class RegionDetector {
+     log.info("Updating home region:", region);
+     this.#home = region;
+     Services.prefs.setCharPref("browser.search.region", region);
+-    Glean.region.homeRegion.set(region);
+     if (notify) {
+       Services.obs.notifyObservers(
+         this.#createSupportsString(region),
+diff --git a/toolkit/modules/ServiceRequest.sys.mjs b/toolkit/modules/ServiceRequest.sys.mjs
+index 7424189282..76223830cf 100644
+--- a/toolkit/modules/ServiceRequest.sys.mjs
++++ b/toolkit/modules/ServiceRequest.sys.mjs
+@@ -49,7 +49,6 @@ const PROXY_CONFIG_TYPES = [
+ function recordEvent(service, source = {}) {
+   try {
+     source.value = service;
+-    Glean.serviceRequest.bypassProxyInfo.record(source);
+   } catch (err) {
+     // If the telemetry throws just log the error so it doesn't break any
+     // functionality.
+diff --git a/toolkit/modules/Sqlite.sys.mjs b/toolkit/modules/Sqlite.sys.mjs
+index 153f43dbfe..364f6d075e 100644
+--- a/toolkit/modules/Sqlite.sys.mjs
++++ b/toolkit/modules/Sqlite.sys.mjs
+@@ -859,10 +859,6 @@ ConnectionData.prototype = Object.freeze({
+               // Otherwise the function didn't resolve before the timeout, or
+               // generated an unexpected error. Then we rollback.
+               if (ex.becauseTimedOut) {
+-                let caller_module = caller.split(":", 1)[0];
+-                Glean.mozstorage.sqlitejsmTransactionTimeout[caller_module].add(
+-                  1
+-                );
+                 this._logger.error(
+                   `The transaction requested by ${caller} timed out. Rolling back`,
+                   ex
+diff --git a/toolkit/mozapps/handling/ContentDispatchChooser.sys.mjs b/toolkit/mozapps/handling/ContentDispatchChooser.sys.mjs
+index 269cc52c7c..c63069aa59 100644
+--- a/toolkit/mozapps/handling/ContentDispatchChooser.sys.mjs
++++ b/toolkit/mozapps/handling/ContentDispatchChooser.sys.mjs
+@@ -89,12 +89,6 @@ export class nsContentDispatchChooser {
+       aHandler.alwaysAskBeforeHandling = true;
+     }
+ 
+-    if ("mailto" === aURI.scheme) {
+-      Glean.protocolhandlerMailto.visit.record({
+-        triggered_externally: aTriggeredExternally,
+-      });
+-    }
+-
+     // Skip the dialog if a preferred application is set and the caller has
+     // permission.
+     if (

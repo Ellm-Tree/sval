@@ -601,3 +601,4 @@ no-telemetry-addons.patch
 no-telemetry-media.patch
 no-telemetry-update.patch
 no-telemetry-devtools.patch
+no-telemetry-toolkit.patch
