@@ -1,0 +1,923 @@
+Sval: Stop recording telemetry in the update service
+
+Sval records no telemetry (CONTRIBUTING.md rule 4), so the update
+service's check, download, state and BITS codes and the update
+notification counts reach a recorder that drops them. Each background
+check also ran a chain of eligibility checks only to report which one
+failed. They go, with the state, arguments and helpers only they used.
+The background update task's own Glean ping stays with the task, which
+initializes and submits it in a process of its own.
+
+diff --git a/toolkit/mozapps/update/BackgroundUpdate.sys.mjs b/toolkit/mozapps/update/BackgroundUpdate.sys.mjs
+index cc8916b2e0..3189165175 100644
+--- a/toolkit/mozapps/update/BackgroundUpdate.sys.mjs
++++ b/toolkit/mozapps/update/BackgroundUpdate.sys.mjs
+@@ -270,8 +270,6 @@ export var BackgroundUpdate = {
+       reasons.push(this.REASON.MANUAL_UPDATE_ONLY);
+     }
+ 
+-    await this._recordGleanMetrics(reasons);
+-
+     return reasons;
+   },
+ 
+@@ -326,8 +324,6 @@ export var BackgroundUpdate = {
+       }
+     }
+ 
+-    await this._recordGleanMetrics(reasons);
+-
+     return reasons;
+   },
+ 
+@@ -463,9 +459,6 @@ export var BackgroundUpdate = {
+       `${SLUG}: checking eligibility before scheduling background update task`
+     );
+ 
+-    // datetime with an empty parameter records 'now'
+-    Glean.backgroundUpdate.timeLastUpdateScheduled.set();
+-
+     let previousEnabled;
+     let successfullyReadPrevious;
+     try {
+@@ -842,38 +835,6 @@ export var BackgroundUpdate = {
+     return defaultProfileTargetingSnapshot;
+   },
+ 
+-  /**
+-   * Local helper function to record all reasons why the background updater is
+-   * not used with Glean. This function will only track the first 20 reasons.
+-   *
+-   * @param {[string]} [reasons]
+-   *        a list of BackgroundUpdate.REASON values (=> string)
+-   */
+-  async _recordGleanMetrics(reasons) {
+-    // Record Glean metrics with all the reasons why the update was impossible.
+-    for (const [key, value] of Object.entries(this.REASON)) {
+-      if (reasons.includes(value)) {
+-        Glean.backgroundUpdate.reasonsToNotUpdate.add(key);
+-      }
+-    }
+-  },
+-
+-  getDaysSinceLastBrowsed(
+-    defaultProfileTargetingSnapshot,
+-    { nowSeconds = Math.floor(Date.now() / 1000) } = {}
+-  ) {
+-    let environment = defaultProfileTargetingSnapshot?.environment;
+-    if (!environment || !environment.currentDate) {
+-      return 0;
+-    }
+-
+-    let secondsSince =
+-      nowSeconds -
+-      Math.floor(new Date(environment.currentDate).getTime() / 1000);
+-    let daysSince = Math.floor(secondsSince / (60 * 60 * 24));
+-    return Math.max(-1, daysSince);
+-  },
+-
+   /**
+    * Runs the specified function with the actions that ought to be performed
+    * as arguments.
+diff --git a/toolkit/mozapps/update/UpdateListener.sys.mjs b/toolkit/mozapps/update/UpdateListener.sys.mjs
+index 9f88d94dba..1bc327aff6 100644
+--- a/toolkit/mozapps/update/UpdateListener.sys.mjs
++++ b/toolkit/mozapps/update/UpdateListener.sys.mjs
+@@ -218,30 +218,15 @@ export var UpdateListener = {
+   },
+ 
+   showUpdateNotification(type, mainAction, mainActionDismiss, options = {}) {
+-    const addTelemetry = metric => {
+-      // No telemetry for the "downloading" state.
+-      if (type !== "downloading") {
+-        // Histogram category labels can't have dashes in them.
+-        let telemetryType = type.replaceAll("-", "");
+-        metric[telemetryType].add();
+-      }
+-    };
+     let action = {
+-      callback(win, fromDoorhanger) {
+-        if (fromDoorhanger) {
+-          addTelemetry(Glean.update.notificationMainActionDoorhanger);
+-        } else {
+-          addTelemetry(Glean.update.notificationMainActionMenu);
+-        }
++      callback(win) {
+         mainAction(win);
+       },
+       dismiss: mainActionDismiss,
+     };
+ 
+     let secondaryAction = {
+-      callback() {
+-        addTelemetry(Glean.update.notificationDismissed);
+-      },
++      callback() {},
+       dismiss: true,
+     };
+     lazy.AppMenuNotifications.showNotification(
+@@ -250,11 +235,6 @@ export var UpdateListener = {
+       secondaryAction,
+       options
+     );
+-    if (options.dismissed) {
+-      addTelemetry(Glean.update.notificationBadgeShown);
+-    } else {
+-      addTelemetry(Glean.update.notificationShown);
+-    }
+   },
+ 
+   showRestartNotification(update, dismissed) {
+diff --git a/toolkit/mozapps/update/UpdateService.sys.mjs b/toolkit/mozapps/update/UpdateService.sys.mjs
+index ac1facfb25..89b47ebbde 100644
+--- a/toolkit/mozapps/update/UpdateService.sys.mjs
++++ b/toolkit/mozapps/update/UpdateService.sys.mjs
+@@ -3,14 +3,8 @@
+  * You can obtain one at http://mozilla.org/MPL/2.0/. */
+ 
+ import { AppConstants } from "resource://gre/modules/AppConstants.sys.mjs";
+-import { AUSTLMY } from "resource://gre/modules/UpdateTelemetry.sys.mjs";
+-
+-import {
+-  Bits,
+-  BitsRequest,
+-  BitsUnknownError,
+-  BitsVerificationError,
+-} from "resource://gre/modules/Bits.sys.mjs";
++
++import { Bits, BitsRequest } from "resource://gre/modules/Bits.sys.mjs";
+ import { FileUtils } from "resource://gre/modules/FileUtils.sys.mjs";
+ import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
+ 
+@@ -197,7 +191,6 @@ const ERR_UPDATER_CRASHED = 89;
+ const ERR_OLDER_VERSION_OR_SAME_BUILD = 90;
+ const ERR_UPDATE_STATE_NONE = 91;
+ const ERR_CHANNEL_CHANGE = 92;
+-const INVALID_UPDATER_STATE_CODE = 98;
+ const INVALID_UPDATER_STATUS_CODE = 99;
+ 
+ const SILENT_UPDATE_NEEDED_ELEVATION_ERROR = 105;
+@@ -250,11 +243,6 @@ const HTTP_ERROR_OFFSET = 1000;
+ // attempting to access a job created by a different user.
+ const HRESULT_E_ACCESSDENIED = -2147024891;
+ 
+-// HRESULT for HTTP 406 defined in bitsmsg.rs as:
+-// pub const BG_E_HTTP_ERROR_406: DWORD = 0x80190196;
+-// Represented in JavaScript as signed 32-bit integer
+-const BG_E_HTTP_ERROR_406 = -2145844842;
+-
+ const DOWNLOAD_CHUNK_SIZE = 300000; // bytes
+ 
+ // The number of consecutive failures when updating using the service before
+@@ -1129,7 +1117,6 @@ function onStateAccessFailure(file, ex) {
+     );
+ 
+     if (lockoutCount >= maxLockoutCount && fileAgeMs >= maxFileAgeMs) {
+-      Glean.update.stateWriteFailure.add();
+       // Create an empty Update object for messaging.
+       let update = new Update(null);
+       LOG("onStateAccessFailure: reporting permission issue");
+@@ -1882,73 +1869,6 @@ async function handleFallbackToCompleteUpdate() {
+   }
+ }
+ 
+-function pingStateAndStatusCodes(aUpdate, aStartup, aStatus) {
+-  let patchType = AUSTLMY.PATCH_UNKNOWN;
+-  if (aUpdate && aUpdate.selectedPatch && aUpdate.selectedPatch.type) {
+-    if (aUpdate.selectedPatch.type == "complete") {
+-      patchType = AUSTLMY.PATCH_COMPLETE;
+-    } else if (aUpdate.selectedPatch.type == "partial") {
+-      patchType = AUSTLMY.PATCH_PARTIAL;
+-    }
+-  }
+-
+-  let suffix = patchType + (aStartup ? AUSTLMY.STARTUP : AUSTLMY.STAGE);
+-  let stateCode = 0;
+-  let parts = aStatus.split(":");
+-  if (parts.length) {
+-    switch (parts[0]) {
+-      case STATE_NONE:
+-        stateCode = 2;
+-        break;
+-      case STATE_DOWNLOADING:
+-        stateCode = 3;
+-        break;
+-      case STATE_PENDING:
+-        stateCode = 4;
+-        break;
+-      case STATE_PENDING_SERVICE:
+-        stateCode = 5;
+-        break;
+-      case STATE_APPLYING:
+-        stateCode = 6;
+-        break;
+-      case STATE_APPLIED:
+-        stateCode = 7;
+-        break;
+-      case STATE_APPLIED_SERVICE:
+-        stateCode = 9;
+-        break;
+-      case STATE_SUCCEEDED:
+-        stateCode = 10;
+-        break;
+-      case STATE_DOWNLOAD_FAILED:
+-        stateCode = 11;
+-        break;
+-      case STATE_FAILED:
+-        stateCode = 12;
+-        break;
+-      case STATE_PENDING_ELEVATE:
+-        stateCode = 13;
+-        break;
+-      // Note: Do not use stateCode 14 here. It is defined in
+-      // UpdateTelemetry.sys.mjs
+-      default:
+-        stateCode = 1;
+-    }
+-
+-    if (parts[0] == STATE_FAILED) {
+-      // Record a missing or non-numeric error code rather than nothing.
+-      AUSTLMY.pingStatusErrorCode(
+-        suffix,
+-        parseInt(parts[1]) || INVALID_UPDATER_STATUS_CODE
+-      );
+-    } else if (parts.length > 1) {
+-      AUSTLMY.pingStatusErrorCode(suffix, INVALID_UPDATER_STATE_CODE);
+-    }
+-  }
+-  AUSTLMY.pingStateCode(suffix, stateCode);
+-}
+-
+ /**
+  * This returns true if the passed update is the same version or older than the
+  * version and build ID values passed. Otherwise it returns false.
+@@ -2696,12 +2616,6 @@ export class UpdateService {
+    */
+   _retryTimer = null;
+ 
+-  /**
+-   * Whether or not a background update check was initiated by the
+-   * application update timer notification.
+-   */
+-  _isNotify = true;
+-
+   /**
+    * UpdateService
+    * A Service for managing the discovery and installation of software updates.
+@@ -2853,8 +2767,7 @@ export class UpdateService {
+       return;
+     }
+     const readyUpdateDir = getReadyUpdateDir();
+-    // pingStateAndStatusCodes() needs the error code after the colon
+-    // (ex. "failed: 7"), so keep the untruncated status too.
++    // A failed status carries its error code after the colon (ex. "failed: 7").
+     const fullStatus = readStatusFile(readyUpdateDir);
+     const statusParts = fullStatus.split(":");
+     const status = statusParts[0];
+@@ -2906,8 +2819,6 @@ export class UpdateService {
+           update.statusText =
+             lazy.gUpdateBundle.GetStringFromName("statusFailed");
+         }
+-        let newStatus = STATE_FAILED + ": " + ERR_UPDATE_STATE_NONE;
+-        pingStateAndStatusCodes(updates[0], true, newStatus);
+       }
+ 
+       await cleanupActiveUpdates();
+@@ -3015,8 +2926,6 @@ export class UpdateService {
+         update.statusText =
+           lazy.gUpdateBundle.GetStringFromName("statusFailed");
+       }
+-      let newStatus = STATE_FAILED + ": " + ERR_CHANNEL_CHANGE;
+-      pingStateAndStatusCodes(updates[0], true, newStatus);
+       await cleanupActiveUpdates();
+       return;
+     }
+@@ -3070,9 +2979,6 @@ export class UpdateService {
+         tooOldUpdate.statusText =
+           lazy.gUpdateBundle.GetStringFromName("statusFailed");
+         tooOldUpdate.errorCode = ERR_OLDER_VERSION_OR_SAME_BUILD;
+-        // This could be split out to report telemetry for each case.
+-        let newStatus = STATE_FAILED + ": " + ERR_OLDER_VERSION_OR_SAME_BUILD;
+-        pingStateAndStatusCodes(tooOldUpdate, true, newStatus);
+         // Cleanup both updates regardless of which one is too old. It's
+         // exceedingly unlikely that a user could end up in a state where one
+         // update is acceptable and the other isn't. And it makes this function
+@@ -3082,13 +2988,6 @@ export class UpdateService {
+       }
+     }
+ 
+-    pingStateAndStatusCodes(
+-      status == STATE_DOWNLOADING
+-        ? lazy.UM.internal.downloadingUpdate
+-        : lazy.UM.internal.readyUpdate,
+-      true,
+-      fullStatus
+-    );
+     if (lazy.UM.internal.downloadingUpdate || status == STATE_DOWNLOADING) {
+       if (status == STATE_SUCCEEDED) {
+         // If we successfully installed an update while we were downloading
+@@ -3411,14 +3310,10 @@ export class UpdateService {
+     if (update.errorCode == NETWORK_ERROR_OFFLINE) {
+       // Register an online observer to try again
+       this._registerOnlineObserver();
+-      if (this._pingSuffix) {
+-        AUSTLMY.pingCheckCode(this._pingSuffix, AUSTLMY.CHK_OFFLINE);
+-      }
+       return;
+     }
+ 
+     // Send the error code to telemetry
+-    AUSTLMY.pingCheckExError(this._pingSuffix, update.errorCode);
+     update.errorCode = BACKGROUNDCHECK_MULTIPLE_FAILURES;
+     let errCount = Services.prefs.getIntPref(
+       PREF_APP_UPDATE_BACKGROUNDERRORS,
+@@ -3455,7 +3350,6 @@ export class UpdateService {
+         "update-error",
+         "check-attempts-exceeded"
+       );
+-      AUSTLMY.pingCheckCode(this._pingSuffix, AUSTLMY.CHK_GENERAL_ERROR_PROMPT);
+     } else {
+       LOG(
+         "UpdateService:onCheckComplete - notifying observers of error. " +
+@@ -3466,7 +3360,6 @@ export class UpdateService {
+         "update-error",
+         "check-attempt-failed"
+       );
+-      AUSTLMY.pingCheckCode(this._pingSuffix, AUSTLMY.CHK_GENERAL_ERROR_SILENT);
+     }
+   }
+ 
+@@ -3520,167 +3413,32 @@ export class UpdateService {
+    *          The timer that fired
+    */
+   async notify(_timer) {
+-    await this._checkForBackgroundUpdates(true);
++    await this._checkForBackgroundUpdates();
+   }
+ 
+   /**
+    * See nsIUpdateService.idl
+    */
+   async checkForBackgroundUpdates() {
+-    return this._checkForBackgroundUpdates(false);
+-  }
+-
+-  // The suffix used for background update check glean metric names.
+-  get _pingSuffix() {
+-    if (lazy.UM.internal.readyUpdate) {
+-      // Once an update has been downloaded, all later updates will be reported
+-      // to telemetry as subsequent updates. We move the first update into
+-      // readyUpdate as soon as the download is complete, so any update checks
+-      // after readyUpdate is no longer null are subsequent update checks.
+-      return AUSTLMY.SUBSEQUENT;
+-    }
+-    return this._isNotify ? AUSTLMY.NOTIFY : AUSTLMY.EXTERNAL;
++    return this._checkForBackgroundUpdates();
+   }
+ 
+   /**
+    * Checks for updates in the background.
+-   *
+-   * @param   isNotify
+-   *          Whether or not a background update check was initiated by the
+-   *          application update timer notification.
+    */
+-  async _checkForBackgroundUpdates(isNotify) {
++  async _checkForBackgroundUpdates() {
+     await this.init();
+ 
+-    if (!this.disabled && AppConstants.NIGHTLY_BUILD) {
+-      // Scalar ID: update.suppress_prompts
+-      AUSTLMY.pingSuppressPrompts();
+-    }
+     if (this.disabled || this.manualUpdateOnly) {
+-      // Return immediately if we are disabled by policy. Otherwise, just the
+-      // telemetry we try to collect below can potentially trigger a restart
+-      // prompt if the update directory isn't writable. And we shouldn't be
+-      // telling the user about update failures if update is disabled.
+-      // See Bug 1599590.
+-      // Note that we exit unconditionally here if we are only doing manual
+-      // update checks, because manual update checking uses a completely
+-      // different code path (AppUpdater.sys.mjs creates its own nsIUpdateChecker),
+-      // bypassing this function completely.
+-      if (!this.disabledForTesting) {
+-        // This can cause some problems for tests that aren't setup properly for
+-        // this.
+-        AUSTLMY.pingCheckCode(this._pingSuffix, AUSTLMY.CHK_DISABLED_BY_POLICY);
+-      }
++      // Return immediately if we are disabled by policy, or if we are only
++      // doing manual update checks: manual update checking uses a completely
++      // different code path (AppUpdater.sys.mjs creates its own
++      // nsIUpdateChecker), bypassing this function completely.
+       return false;
+     }
+ 
+-    this._isNotify = isNotify;
+-
+-    // Glean metric names:
+-    // Glean.update.pingCountExternal
+-    // Glean.update.pingCountNotify
+-    // Glean.update.pingCountSubsequent
+-    Glean.update["pingCount" + this._pingSuffix].add();
+-
+-    // Glean metric names:
+-    // Glean.update.unableToApplyExternal
+-    // Glean.update.unableToApplyNotify
+-    // Glean.update.unableToApplySubsequent
+-    if (!getCanApplyUpdates()) {
+-      Glean.update["unableToApply" + this._pingSuffix].add();
+-    }
+-
+-    // Glean metric names:
+-    // Glean.update.cannotStageExternal
+-    // Glean.update.cannotStageNotify
+-    // Glean.update.cannotStageSubsequent
+-    if (!getCanApplyUpdates()) {
+-      Glean.update["cannotStage" + this._pingSuffix].add();
+-    }
+-    if (AppConstants.platform == "win") {
+-      // labeled counter metric names:
+-      // Glean.update.canUseBitsExternal
+-      // Glean.update.canUseBitsNotify
+-      // Glean.update.canUseBitsSubsequent
+-      Glean.update["canUseBits" + this._pingSuffix][getCanUseBits()].add();
+-    }
+-    // Glean metric names:
+-    // Glean.update.invalidLastupdatetimeExternal
+-    // Glean.update.invalidLastupdatetimeNotify
+-    // Glean.update.invalidLastupdatetimeSubsequent
+-    // Glean.update.lastNotifyIntervalDaysExternal
+-    // Glean.update.lastNotifyIntervalDaysNotify
+-    // Glean.update.lastNotifyIntervalDaysSubsequent
+-    AUSTLMY.pingLastUpdateTime(this._pingSuffix);
+-    // Glean metric names:
+-    // Glean.update.notPrefUpdateAutoExternal
+-    // Glean.update.notPrefUpdateAutoNotify
+-    // Glean.update.notPrefUpdateAutoSubsequent
+-    lazy.UpdateUtils.getAppUpdateAutoEnabled().then(enabled => {
+-      if (!enabled) {
+-        Glean.update["notPrefUpdateAuto" + this._pingSuffix].add();
+-      }
+-    });
+-    // Glean metric names:
+-    // Glean.update.notPrefUpdateStagingEnabledExternal
+-    // Glean.update.notPrefUpdateStagingEnabledNotify
+-    // Glean.update.notPrefUpdateStagingEnabledSubsequent
+-    AUSTLMY.pingBoolPref(
+-      Glean.update["notPrefUpdateStagingEnabled" + this._pingSuffix],
+-      PREF_APP_UPDATE_STAGING_ENABLED,
+-      true,
+-      true
+-    );
+-    if (AppConstants.platform == "win" || AppConstants.platform == "macosx") {
+-      // Glean metric names:
+-      // Glean.update.prefUpdateCancelationsExternal
+-      // Glean.update.prefUpdateCancelationsNotify
+-      // Glean.update.prefUpdateCancelationsSubsequent
+-      AUSTLMY.pingIntPref(
+-        Glean.update["prefUpdateCancelations" + this._pingSuffix],
+-        PREF_APP_UPDATE_CANCELATIONS,
+-        0,
+-        0
+-      );
+-    }
+-    if (AppConstants.MOZ_MAINTENANCE_SERVICE) {
+-      // Glean metric names:
+-      // Glean.update.notPrefUpdateServiceEnabledExternal
+-      // Glean.update.notPrefUpdateServiceEnabledNotify
+-      // Glean.update.notPrefUpdateServiceEnabledSubsequent
+-      AUSTLMY.pingBoolPref(
+-        Glean.update["notPrefUpdateServiceEnabled" + this._pingSuffix],
+-        PREF_APP_UPDATE_SERVICE_ENABLED,
+-        true
+-      );
+-      // Glean metric names:
+-      // Glean.update.prefServiceErrorsExternal
+-      // Glean.update.prefServiceErrorsNotify
+-      // Glean.update.prefServiceErrorsSubsequent
+-      AUSTLMY.pingIntPref(
+-        Glean.update["prefServiceErrors" + this._pingSuffix],
+-        PREF_APP_UPDATE_SERVICE_ERRORS,
+-        0,
+-        0
+-      );
+-      if (AppConstants.platform == "win") {
+-        // Glean metric names:
+-        // Glean.update.serviceInstalledExternal
+-        // Glean.update.serviceInstalledNotify
+-        // Glean.update.serviceInstalledSubsequent
+-        // Glean.update.serviceManuallyUninstalledExternal
+-        // Glean.update.serviceManuallyUninstalledNotify
+-        // Glean.update.serviceManuallyUninstalledSubsequent
+-        AUSTLMY.pingServiceInstallStatus(
+-          this._pingSuffix,
+-          isServiceInstalled()
+-        );
+-      }
+-    }
+-
+     // If a download is in progress or the patch has been staged do nothing.
+     if (this.isDownloading) {
+-      AUSTLMY.pingCheckCode(this._pingSuffix, AUSTLMY.CHK_IS_DOWNLOADING);
+       return false;
+     }
+ 
+@@ -3697,7 +3455,6 @@ export class UpdateService {
+       lazy.UM.internal.readyUpdate.selectedPatch &&
+       lazy.UM.internal.readyUpdate.selectedPatch.type == "complete"
+     ) {
+-      AUSTLMY.pingCheckCode(this._pingSuffix, AUSTLMY.CHK_IS_DOWNLOADED);
+       return false;
+     }
+ 
+@@ -3708,38 +3465,11 @@ export class UpdateService {
+     // finished downloading, but can't be moved yet. It's simpler to just not
+     // start a new update if the old one is still staging.
+     if (this.currentState == Ci.nsIApplicationUpdateService.STATE_STAGING) {
+-      AUSTLMY.pingCheckCode(this._pingSuffix, AUSTLMY.CHK_IS_DOWNLOADED);
+       return false;
+     }
+ 
+     // Asynchronously kick off update checking
+     (async () => {
+-      let validUpdateURL = true;
+-      try {
+-        await lazy.CheckSvc.getUpdateURL(lazy.CheckSvc.BACKGROUND_CHECK);
+-      } catch (e) {
+-        validUpdateURL = false;
+-      }
+-
+-      // The following checks are done here so they can be differentiated from
+-      // foreground checks.
+-      if (!lazy.UpdateUtils.OSVersion) {
+-        AUSTLMY.pingCheckCode(this._pingSuffix, AUSTLMY.CHK_NO_OS_VERSION);
+-      } else if (!lazy.UpdateUtils.ABI) {
+-        AUSTLMY.pingCheckCode(this._pingSuffix, AUSTLMY.CHK_NO_OS_ABI);
+-      } else if (!validUpdateURL) {
+-        AUSTLMY.pingCheckCode(
+-          this._pingSuffix,
+-          AUSTLMY.CHK_INVALID_DEFAULT_URL
+-        );
+-      } else if (!hasUpdateMutex()) {
+-        AUSTLMY.pingCheckCode(this._pingSuffix, AUSTLMY.CHK_NO_MUTEX);
+-      } else if (isOtherInstanceRunning()) {
+-        AUSTLMY.pingCheckCode(this._pingSuffix, AUSTLMY.CHK_OTHER_INSTANCE);
+-      } else if (!this.canCheckForUpdates) {
+-        AUSTLMY.pingCheckCode(this._pingSuffix, AUSTLMY.CHK_UNABLE_TO_CHECK);
+-      }
+-
+       let check = lazy.CheckSvc.checkForUpdates(lazy.CheckSvc.BACKGROUND_CHECK);
+       await this.onCheckComplete(await check.result);
+     })();
+@@ -3758,7 +3488,6 @@ export class UpdateService {
+    */
+   #selectUpdate(updates) {
+     if (!updates.length) {
+-      AUSTLMY.pingCheckCode(this._pingSuffix, AUSTLMY.CHK_NO_UPDATE_FOUND);
+       return null;
+     }
+ 
+@@ -3771,7 +3500,6 @@ export class UpdateService {
+     var majorUpdate = null;
+     var minorUpdate = null;
+     var vc = Services.vc;
+-    let lastCheckCode = AUSTLMY.CHK_NO_COMPAT_UPDATE_FOUND;
+ 
+     for (const update of updates) {
+       // Ignore updates for older versions of the application and updates for
+@@ -3782,7 +3510,6 @@ export class UpdateService {
+             "update's application version is not greater than the current " +
+             "application version"
+         );
+-        lastCheckCode = AUSTLMY.CHK_UPDATE_PREVIOUS_VERSION;
+         continue;
+       }
+ 
+@@ -3792,7 +3519,6 @@ export class UpdateService {
+             "update's application version is not greater than that of the " +
+             "currently downloaded update"
+         );
+-        lastCheckCode = AUSTLMY.CHK_UPDATE_PREVIOUS_VERSION;
+         continue;
+       }
+ 
+@@ -3801,7 +3527,6 @@ export class UpdateService {
+           "UpdateService:selectUpdate - skipping update because no partial " +
+             "patch is available and an update has already been downloaded."
+         );
+-        lastCheckCode = AUSTLMY.CHK_NO_PARTIAL_PATCH;
+         continue;
+       }
+ 
+@@ -3831,7 +3556,6 @@ export class UpdateService {
+             "UpdateService:selectUpdate - skipping unknown update type: " +
+               update.type
+           );
+-          lastCheckCode = AUSTLMY.CHK_UPDATE_INVALID_TYPE;
+           break;
+       }
+     }
+@@ -3876,10 +3600,6 @@ export class UpdateService {
+                 "number of elevation attempts."
+             );
+             update.elevationFailure = true;
+-            AUSTLMY.pingCheckCode(
+-              this._pingSuffix,
+-              AUSTLMY.CHK_ELEVATION_DISABLED_FOR_VERSION
+-            );
+           } else if (vc.compare(rejectedVersion, update.appVersion) == 0) {
+             LOG(
+               "UpdateService:selectUpdate - the user requires elevation to " +
+@@ -3887,10 +3607,6 @@ export class UpdateService {
+                 "version."
+             );
+             update.elevationFailure = true;
+-            AUSTLMY.pingCheckCode(
+-              this._pingSuffix,
+-              AUSTLMY.CHK_ELEVATION_OPTOUT_FOR_VERSION
+-            );
+           } else {
+             LOG(
+               "UpdateService:selectUpdate - the user requires elevation to " +
+@@ -3912,8 +3628,6 @@ export class UpdateService {
+           Services.prefs.clearUserPref(PREF_APP_UPDATE_ELEVATE_NEVER);
+         }
+       }
+-    } else if (!update) {
+-      AUSTLMY.pingCheckCode(this._pingSuffix, lastCheckCode);
+     }
+ 
+     return update;
+@@ -3938,12 +3652,10 @@ export class UpdateService {
+     // Return early if there's an active update. The user is already aware and
+     // is downloading or performed some user action to prevent notification.
+     if (lazy.UM.internal.downloadingUpdate) {
+-      AUSTLMY.pingCheckCode(this._pingSuffix, AUSTLMY.CHK_HAS_ACTIVEUPDATE);
+       return;
+     }
+ 
+     if (this.disabled) {
+-      AUSTLMY.pingCheckCode(this._pingSuffix, AUSTLMY.CHK_DISABLED_BY_POLICY);
+       LOG(
+         "UpdateService:_selectAndInstallUpdate - not prompting because " +
+           "update is disabled"
+@@ -3963,7 +3675,6 @@ export class UpdateService {
+           "status: unsupported"
+       );
+       Services.obs.notifyObservers(update, "update-available", "unsupported");
+-      AUSTLMY.pingCheckCode(this._pingSuffix, AUSTLMY.CHK_UNSUPPORTED);
+       return;
+     }
+ 
+@@ -3974,7 +3685,6 @@ export class UpdateService {
+           "topic: update-available, status: cant-apply"
+       );
+       Services.obs.notifyObservers(null, "update-available", "cant-apply");
+-      AUSTLMY.pingCheckCode(this._pingSuffix, AUSTLMY.CHK_UNABLE_TO_APPLY);
+       return;
+     }
+ 
+@@ -4000,7 +3710,6 @@ export class UpdateService {
+           "install is disabled. Notifying observers. topic: update-available, " +
+           "status: show-prompt"
+       );
+-      AUSTLMY.pingCheckCode(this._pingSuffix, AUSTLMY.CHK_SHOWPROMPT_PREF);
+       Services.obs.notifyObservers(update, "update-available", "show-prompt");
+       return;
+     }
+@@ -4017,7 +3726,6 @@ export class UpdateService {
+       );
+       await cleanupDownloadingUpdate();
+     }
+-    AUSTLMY.pingCheckCode(this._pingSuffix, AUSTLMY.CHK_DOWNLOAD_UPDATE);
+   }
+ 
+   /**
+@@ -5076,7 +4784,6 @@ export class UpdateManager {
+       }
+ 
+       var status = readStatusFile(getReadyUpdateDir());
+-      pingStateAndStatusCodes(update, false, status);
+       LOG(`UpdateManager:refreshUpdateStatus - status = ${status}`);
+ 
+       let parts = status.split(":");
+@@ -5476,7 +5183,6 @@ export class CheckerService {
+           updatePin = policies.AppUpdatePin;
+ 
+           // Scalar ID: update.version_pin
+-          AUSTLMY.pingPinPolicy(updatePin);
+         }
+       }
+     }
+@@ -6054,10 +5760,6 @@ class Downloader {
+   _verifyDownload() {
+     LOG("Downloader:_verifyDownload called");
+     if (!this._request) {
+-      AUSTLMY.pingDownloadCode(
+-        this.isCompleteUpdate,
+-        AUSTLMY.DWNLD_ERR_VERIFY_NO_REQUEST
+-      );
+       return false;
+     }
+ 
+@@ -6067,10 +5769,6 @@ class Downloader {
+     // Ensure that the file size matches the expected file size.
+     if (destination.fileSize != this._patch.size) {
+       LOG("Downloader:_verifyDownload downloaded size != expected size.");
+-      AUSTLMY.pingDownloadCode(
+-        this.isCompleteUpdate,
+-        AUSTLMY.DWNLD_ERR_VERIFY_PATCH_SIZE_NOT_EQUAL
+-      );
+       return false;
+     }
+ 
+@@ -6278,11 +5976,7 @@ class Downloader {
+         );
+       })
+       .finally(() => {
+-        let timerId = this._langPackTimeout.gleanTimerId;
+         this._langPackTimeout = null;
+-        if (timerId) {
+-          Glean.update.langpackOvertime.stopAndAccumulate(timerId);
+-        }
+       });
+ 
+     LangPackUpdates.set(
+@@ -6357,7 +6051,6 @@ class Downloader {
+   async downloadUpdate(update) {
+     LOG("Downloader:downloadUpdate");
+     if (!update) {
+-      AUSTLMY.pingDownloadCode(undefined, AUSTLMY.DWNLD_ERR_NO_UPDATE);
+       throw Components.Exception("", Cr.NS_ERROR_NULL_POINTER);
+     }
+ 
+@@ -6370,7 +6063,6 @@ class Downloader {
+     this._patch = await this._selectPatch(update);
+     if (!this._patch) {
+       LOG("Downloader:downloadUpdate - no patch to download");
+-      AUSTLMY.pingDownloadCode(undefined, AUSTLMY.DWNLD_ERR_NO_UPDATE_PATCH);
+       return Ci.nsIApplicationUpdateService.DOWNLOAD_FAILURE_GENERIC;
+     }
+     // The update and the patch implement nsIWritablePropertyBag. Expose that
+@@ -6537,8 +6229,6 @@ class Downloader {
+ 
+         this._pendingRequest = null;
+ 
+-        AUSTLMY.pingBitsError(this.isCompleteUpdate, error);
+-
+         // Try download again with nsIIncrementalDownload
+         return this.downloadUpdate(this._update);
+       }
+@@ -6746,10 +6436,6 @@ class Downloader {
+           " is higher than patch size: " +
+           this._patch.size
+       );
+-      AUSTLMY.pingDownloadCode(
+-        this.isCompleteUpdate,
+-        AUSTLMY.DWNLD_ERR_PATCH_SIZE_LARGER
+-      );
+       this.cancel(Cr.NS_ERROR_UNEXPECTED);
+       return;
+     }
+@@ -6764,10 +6450,6 @@ class Downloader {
+           " is not equal to expected patch size: " +
+           this._patch.size
+       );
+-      AUSTLMY.pingDownloadCode(
+-        this.isCompleteUpdate,
+-        AUSTLMY.DWNLD_ERR_PATCH_SIZE_NOT_EQUAL
+-      );
+       this.cancel(Cr.NS_ERROR_UNEXPECTED);
+       return;
+     }
+@@ -6842,7 +6524,6 @@ class Downloader {
+       LOG("Downloader:onStopRequest - downloader: BITS, status: " + status);
+     }
+ 
+-    let bitsCompletionError;
+     if (this.usingBits) {
+       if (Components.isSuccessCode(status)) {
+         try {
+@@ -6852,7 +6533,6 @@ class Downloader {
+             "Downloader:onStopRequest - Unable to complete BITS download: " + e
+           );
+           status = Cr.NS_ERROR_FAILURE;
+-          bitsCompletionError = e;
+         }
+       } else {
+         // BITS jobs that failed to complete should still have cancel called on
+@@ -6903,8 +6583,6 @@ class Downloader {
+     );
+     if (Components.isSuccessCode(status)) {
+       if (this._verifyDownload()) {
+-        AUSTLMY.pingDownloadCode(this.isCompleteUpdate, AUSTLMY.DWNLD_SUCCESS);
+-
+         LOG(
+           "Downloader:onStopRequest - Clearing readyUpdate in preparation of " +
+             "moving downloadingUpdate into readyUpdate."
+@@ -6938,7 +6616,6 @@ class Downloader {
+         }
+ 
+         if (migratedToReadyUpdate) {
+-          AUSTLMY.pingMoveResult(AUSTLMY.MOVE_RESULT_SUCCESS);
+           state = getBestPendingState();
+           shouldShowPrompt = !getCanStageUpdates();
+ 
+@@ -6958,7 +6635,6 @@ class Downloader {
+             "Downloader:onStopRequest - failed to move the downloading " +
+               "update to the ready update directory."
+           );
+-          AUSTLMY.pingMoveResult(AUSTLMY.MOVE_RESULT_UNKNOWN_FAILURE);
+ 
+           state = STATE_DOWNLOAD_FAILED;
+           status = Cr.NS_ERROR_FILE_COPY_OR_MOVE_FAILED;
+@@ -6996,10 +6672,6 @@ class Downloader {
+       // calling downloadUpdate on the active update which continues
+       // downloading the file from where it was.
+       LOG("Downloader:onStopRequest - offline, register online observer: true");
+-      AUSTLMY.pingDownloadCode(
+-        this.isCompleteUpdate,
+-        AUSTLMY.DWNLD_RETRY_OFFLINE
+-      );
+       shouldRegisterOnlineObserver = true;
+       deleteActiveUpdate = false;
+ 
+@@ -7016,15 +6688,6 @@ class Downloader {
+       this.updateService._consecutiveSocketErrors < maxFail
+     ) {
+       LOG("Downloader:onStopRequest - socket error, shouldRetrySoon: true");
+-      let dwnldCode = AUSTLMY.DWNLD_RETRY_CONNECTION_REFUSED;
+-      if (status == Cr.NS_ERROR_NET_TIMEOUT) {
+-        dwnldCode = AUSTLMY.DWNLD_RETRY_NET_TIMEOUT;
+-      } else if (status == Cr.NS_ERROR_NET_RESET) {
+-        dwnldCode = AUSTLMY.DWNLD_RETRY_NET_RESET;
+-      } else if (status == Cr.NS_ERROR_DOCUMENT_NOT_CACHED) {
+-        dwnldCode = AUSTLMY.DWNLD_ERR_DOCUMENT_NOT_CACHED;
+-      }
+-      AUSTLMY.pingDownloadCode(this.isCompleteUpdate, dwnldCode);
+       shouldRetrySoon = true;
+       deleteActiveUpdate = false;
+     } else if (status != Cr.NS_BINDING_ABORTED && status != Cr.NS_ERROR_ABORT) {
+@@ -7038,12 +6701,6 @@ class Downloader {
+         LOG("Downloader:onStopRequest - non-verification failure");
+       }
+ 
+-      let dwnldCode = AUSTLMY.DWNLD_ERR_BINDING_ABORTED;
+-      if (status == Cr.NS_ERROR_ABORT) {
+-        dwnldCode = AUSTLMY.DWNLD_ERR_ABORT;
+-      }
+-      AUSTLMY.pingDownloadCode(this.isCompleteUpdate, dwnldCode);
+-
+       // Some sort of other failure, log this in the |statusText| property
+       state = STATE_DOWNLOAD_FAILED;
+ 
+@@ -7079,29 +6736,6 @@ class Downloader {
+         deleteActiveUpdate = false;
+         shouldRetrySoon = true;
+       }
+-
+-      // Send BITS Telemetry
+-      if (Components.isSuccessCode(status)) {
+-        AUSTLMY.pingBitsSuccess(this.isCompleteUpdate);
+-      } else {
+-        let error;
+-        if (bitsCompletionError) {
+-          error = bitsCompletionError;
+-        } else if (status == Cr.NS_ERROR_CORRUPTED_CONTENT) {
+-          error = new BitsVerificationError();
+-        } else {
+-          error = request.transferError;
+-          if (!error) {
+-            error = new BitsUnknownError();
+-          } else if (
+-            error.codeType == Ci.nsIBits.ERROR_CODE_TYPE_HRESULT &&
+-            error.code == BG_E_HTTP_ERROR_406
+-          ) {
+-            Glean.update.blocked.add();
+-          }
+-        }
+-        AUSTLMY.pingBitsError(this.isCompleteUpdate, error);
+-      }
+     }
+ 
+     LOG("Downloader:onStopRequest - setting state to: " + state);
+@@ -7293,11 +6927,6 @@ class Downloader {
+     // If we're still waiting on language pack updates then run a timer to time
+     // out the attempt after an appropriate amount of time.
+     if (this._langPackTimeout) {
+-      // Start a timer to measure how much longer it takes for the language
+-      // packs to stage.
+-      this._langPackTimeout.gleanTimerId =
+-        Glean.update.langpackOvertime.start();
+-
+       lazy.setTimeout(
+         this._langPackTimeout,
+         Services.prefs.getIntPref(
+@@ -7635,7 +7264,6 @@ class RestartOnLastWindowClosed {
+     }
+ 
+     LOG("RestartOnLastWindowClosed.#maybeRestartBrowser - Restarting now");
+-    Glean.update.noWindowAutoRestarts.add(1);
+     Services.startup.quit(
+       Ci.nsIAppStartup.eAttemptQuit |
+         Ci.nsIAppStartup.eRestart |
