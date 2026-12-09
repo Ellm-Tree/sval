@@ -598,3 +598,4 @@ no-telemetry-test-asserts.patch
 no-telemetry-browser-chrome.patch
 no-telemetry-urlbar-search.patch
 no-telemetry-addons.patch
+no-telemetry-media.patch

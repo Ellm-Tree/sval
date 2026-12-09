@@ -1,0 +1,2505 @@
+Sval: Stop recording telemetry in translations, PDFs, Reader View and more
+
+Sval records no telemetry (CONTRIBUTING.md rule 4), so the telemetry in
+translations, the PDF viewer, Reader View, Picture-in-Picture, printing
+and crash submission reaches a recorder that drops it. Some of it cost
+real work: the translations engine parsed each translated HTML fragment
+again and split it into words to count them, and about:translations and
+the selection panel counted words as well, only to report the counts.
+They go, with the state, arguments and helpers only they used, and the
+messages that carried the reports to the parent process.
+
+diff --git a/browser/base/content/main-popupset.js b/browser/base/content/main-popupset.js
+index 0460b5148f..e4a1ca3f9a 100644
+--- a/browser/base/content/main-popupset.js
++++ b/browser/base/content/main-popupset.js
+@@ -144,9 +144,6 @@ document.addEventListener(
+         case "sharing-tabs-warning-panel":
+           gSharedTabWarning.sharedTabWarningShown();
+           break;
+-        case "full-page-translations-panel-settings-menupopup":
+-          FullPageTranslationsPanel.handleSettingsPopupShownEvent();
+-          break;
+       }
+     });
+ 
+@@ -158,14 +155,6 @@ document.addEventListener(
+           break;
+       }
+     });
+-
+-    mainPopupSet.addEventListener("popuphidden", event => {
+-      switch (event.target.id) {
+-        case "full-page-translations-panel-settings-menupopup":
+-          FullPageTranslationsPanel.handleSettingsPopupHiddenEvent();
+-          break;
+-      }
+-    });
+   },
+   { once: true }
+ );
+diff --git a/browser/components/translations/content/fullPageTranslationsPanel.js b/browser/components/translations/content/fullPageTranslationsPanel.js
+index 7c470d2d84..7ff2c0a9a9 100644
+--- a/browser/components/translations/content/fullPageTranslationsPanel.js
++++ b/browser/components/translations/content/fullPageTranslationsPanel.js
+@@ -262,7 +262,6 @@ var FullPageTranslationsPanel = new (class {
+ 
+       panel.addEventListener("command", this);
+       panel.addEventListener("click", this);
+-      panel.addEventListener("popupshown", this);
+       panel.addEventListener("popuphidden", this);
+ 
+       const settingsButton = document.getElementById(
+@@ -884,10 +883,6 @@ var FullPageTranslationsPanel = new (class {
+         return;
+       }
+ 
+-      TranslationsParent.telemetry()
+-        .fullPagePanel()
+-        .onChangeFromLanguage(target.value);
+-
+       const selectedFrom = target.value;
+ 
+       // Compute only if "to" Language is not set
+@@ -923,11 +918,6 @@ var FullPageTranslationsPanel = new (class {
+    */
+   onChangeToLanguage(event) {
+     const { target } = event;
+-    if (target?.value) {
+-      TranslationsParent.telemetry()
+-        .fullPagePanel()
+-        .onChangeToLanguage(target.value);
+-    }
+     this.onChangeLanguages();
+     // Update the manually selected language when the user changes the target language.
+     this.#manuallySelectedToLanguage = target.value;
+@@ -952,7 +942,6 @@ var FullPageTranslationsPanel = new (class {
+    * within the translations panel.
+    */
+   onLearnMoreLink() {
+-    TranslationsParent.telemetry().fullPagePanel().onLearnMoreLink();
+     FullPageTranslationsPanel.close();
+   }
+ 
+@@ -960,7 +949,6 @@ var FullPageTranslationsPanel = new (class {
+    * Handler for clicking the learn more link from the gear menu.
+    */
+   onAboutTranslations() {
+-    TranslationsParent.telemetry().fullPagePanel().onAboutTranslations();
+     PanelMultiView.hidePopup(this.elements.panel);
+     const window =
+       gBrowser.selectedBrowser.browsingContext.top.embedderElement
+@@ -992,11 +980,7 @@ var FullPageTranslationsPanel = new (class {
+       true /* force this view to be shown */
+     );
+ 
+-    await this.#openPanelPopup(this.elements.appMenuButton, {
+-      event,
+-      viewName: "defaultView",
+-      maintainFlow: true,
+-    });
++    this.#openPanelPopup(this.elements.appMenuButton, event);
+   }
+ 
+   /**
+@@ -1012,139 +996,25 @@ var FullPageTranslationsPanel = new (class {
+   }
+ 
+   /**
+-   * Handle telemetry events when buttons are invoked in the panel.
+-   *
+-   * @param {Event} event
+-   */
+-  handlePanelButtonEvent(event) {
+-    const {
+-      cancelButton,
+-      changeSourceLanguageButton,
+-      dismissErrorButton,
+-      restoreButton,
+-      translateButton,
+-    } = this.elements;
+-    switch (event.target.id) {
+-      case cancelButton.id: {
+-        TranslationsParent.telemetry().fullPagePanel().onCancelButton();
+-        break;
+-      }
+-      case changeSourceLanguageButton.id: {
+-        TranslationsParent.telemetry()
+-          .fullPagePanel()
+-          .onChangeSourceLanguageButton();
+-        break;
+-      }
+-      case dismissErrorButton.id: {
+-        TranslationsParent.telemetry().fullPagePanel().onDismissErrorButton();
+-        break;
+-      }
+-      case restoreButton.id: {
+-        TranslationsParent.telemetry().fullPagePanel().onRestorePageButton();
+-        break;
+-      }
+-      case translateButton.id: {
+-        TranslationsParent.telemetry().fullPagePanel().onTranslateButton();
+-        break;
+-      }
+-    }
+-  }
+-
+-  /**
+-   * Handle telemetry events when popups are shown in the panel.
+-   *
+-   * @param {Event} event
+-   */
+-  handlePanelPopupShownEvent(event) {
+-    const { panel, fromMenuList, toMenuList } = this.elements;
+-    switch (event.target.id) {
+-      case panel.id: {
+-        // This telemetry event is invoked externally because it requires
+-        // extra logic about from where the panel was opened and whether
+-        // or not the flow should be maintained or started anew.
+-        break;
+-      }
+-      case fromMenuList.firstChild.id: {
+-        TranslationsParent.telemetry().fullPagePanel().onOpenFromLanguageMenu();
+-        break;
+-      }
+-      case toMenuList.firstChild.id: {
+-        TranslationsParent.telemetry().fullPagePanel().onOpenToLanguageMenu();
+-        break;
+-      }
+-    }
+-  }
+-
+-  /**
+-   * Handle telemetry events when popups are hidden in the panel.
++   * Resets the panel's state once its popup is hidden.
+    *
+    * @param {Event} event
+    */
+   handlePanelPopupHiddenEvent(event) {
+-    const { panel, fromMenuList, toMenuList } = this.elements;
+-    switch (event.target.id) {
+-      case panel.id: {
+-        TranslationsParent.telemetry().fullPagePanel().onClose();
+-        this.#isPopupOpen = false;
+-        this.elements.error.hidden = true;
+-        break;
+-      }
+-      case fromMenuList.firstChild.id: {
+-        TranslationsParent.telemetry()
+-          .fullPagePanel()
+-          .onCloseFromLanguageMenu();
+-        break;
+-      }
+-      case toMenuList.firstChild.id: {
+-        TranslationsParent.telemetry().fullPagePanel().onCloseToLanguageMenu();
+-        break;
+-      }
++    if (event.target.id === this.elements.panel.id) {
++      this.#isPopupOpen = false;
++      this.elements.error.hidden = true;
+     }
+   }
+ 
+-  /**
+-   * Handle telemetry events when the settings menu is shown.
+-   */
+-  handleSettingsPopupShownEvent() {
+-    TranslationsParent.telemetry().fullPagePanel().onOpenSettingsMenu();
+-  }
+-
+-  /**
+-   * Handle telemetry events when the settings menu is hidden.
+-   */
+-  handleSettingsPopupHiddenEvent() {
+-    TranslationsParent.telemetry().fullPagePanel().onCloseSettingsMenu();
+-  }
+-
+   /**
+    * Opens the Translations panel popup at the given target.
+    *
+    * @param {object} target - The target element at which to open the popup.
+-   * @param {object} telemetryData
+-   * @param {string} telemetryData.event
+-   *   The trigger event for opening the popup.
+-   * @param {string} telemetryData.viewName
+-   *   The name of the view shown by the panel.
+-   * @param {boolean} telemetryData.autoShow
+-   *   True if the panel was automatically opened, otherwise false.
+-   * @param {boolean} telemetryData.maintainFlow
+-   *   Whether or not to maintain the flow of telemetry.
++   * @param {Event} [event] - The trigger event for opening the popup.
+    */
+-  async #openPanelPopup(
+-    target,
+-    { event = null, viewName = null, autoShow = false, maintainFlow = false }
+-  ) {
+-    const { panel, appMenuButton } = this.elements;
+-    const openedFromAppMenu = target.id === appMenuButton.id;
+-    const { docLangTag } = await this.#getCachedDetectedLanguages();
+-
+-    TranslationsParent.telemetry().fullPagePanel().onOpen({
+-      viewName,
+-      autoShow,
+-      docLangTag,
+-      maintainFlow,
+-      openedFromAppMenu,
+-    });
++  #openPanelPopup(target, event = null) {
++    const { panel } = this.elements;
+ 
+     this.#isPopupOpen = true;
+ 
+@@ -1165,16 +1035,14 @@ var FullPageTranslationsPanel = new (class {
+    * Opens the FullPageTranslationsPanel.
+    *
+    * @param {Event} event
+-   * @param {boolean} reportAsAutoShow
+-   *   True to report to telemetry that the panel was opened automatically, otherwise false.
+    */
+-  async open(event, reportAsAutoShow = false) {
++  async open(event) {
+     if (this.#openPromise) {
+       // There is already an open event happening, do not open.
+       return;
+     }
+ 
+-    this.#openPromise = this.#openImpl(event, reportAsAutoShow);
++    this.#openPromise = this.#openImpl(event);
+     this.#openPromise.finally(() => {
+       this.#openPromise = null;
+     });
+@@ -1193,7 +1061,7 @@ var FullPageTranslationsPanel = new (class {
+    *
+    * @param {Event} event
+    */
+-  async #openImpl(event, reportAsAutoShow) {
++  async #openImpl(event) {
+     event.stopPropagation();
+     if (
+       (event.type == "click" && event.button != 0) ||
+@@ -1235,12 +1103,7 @@ var FullPageTranslationsPanel = new (class {
+ 
+     this.console?.log(`Showing a translation panel`, gBrowser.currentURI.spec);
+ 
+-    await this.#openPanelPopup(targetButton, {
+-      event,
+-      autoShow: reportAsAutoShow,
+-      viewName: requestedLanguagePair ? "revisitView" : "defaultView",
+-      maintainFlow: false,
+-    });
++    this.#openPanelPopup(targetButton, event);
+   }
+ 
+   /**
+@@ -1330,7 +1193,6 @@ var FullPageTranslationsPanel = new (class {
+    * Redirect the user to about:preferences
+    */
+   openManageLanguages() {
+-    TranslationsParent.telemetry().fullPagePanel().onManageLanguages();
+     const window =
+       gBrowser.selectedBrowser.browsingContext.top.embedderElement
+         .documentGlobal;
+@@ -1375,11 +1237,7 @@ var FullPageTranslationsPanel = new (class {
+     }
+     const pageAction =
+       this.getCheckboxPageActionFor().alwaysTranslateLanguage();
+-    const toggledOn =
+-      TranslationsParent.toggleAlwaysTranslateLanguagePref(langTags);
+-    TranslationsParent.telemetry()
+-      .fullPagePanel()
+-      .onAlwaysTranslateLanguage(docLangTag, toggledOn);
++    TranslationsParent.toggleAlwaysTranslateLanguagePref(langTags);
+     this.#updateSettingsMenuLanguageCheckboxStates();
+     await this.#doPageAction(pageAction);
+   }
+@@ -1388,10 +1246,7 @@ var FullPageTranslationsPanel = new (class {
+    * Toggle offering translations.
+    */
+   async onAlwaysOfferTranslations() {
+-    const toggledOn = TranslationsParent.toggleAutomaticallyPopupPref();
+-    TranslationsParent.telemetry()
+-      .fullPagePanel()
+-      .onAlwaysOfferTranslations(toggledOn);
++    TranslationsParent.toggleAutomaticallyPopupPref();
+   }
+ 
+   /**
+@@ -1405,11 +1260,7 @@ var FullPageTranslationsPanel = new (class {
+       throw new Error("Expected to have a document language tag.");
+     }
+     const pageAction = this.getCheckboxPageActionFor().neverTranslateLanguage();
+-    const toggledOn =
+-      TranslationsParent.toggleNeverTranslateLanguagePref(docLangTag);
+-    TranslationsParent.telemetry()
+-      .fullPagePanel()
+-      .onNeverTranslateLanguage(docLangTag, toggledOn);
++    TranslationsParent.toggleNeverTranslateLanguagePref(docLangTag);
+     this.#updateSettingsMenuLanguageCheckboxStates();
+     await this.#doPageAction(pageAction);
+   }
+@@ -1421,12 +1272,9 @@ var FullPageTranslationsPanel = new (class {
+    */
+   async onNeverTranslateSite() {
+     const pageAction = this.getCheckboxPageActionFor().neverTranslateSite();
+-    const toggledOn = await TranslationsParent.getTranslationsActor(
++    await TranslationsParent.getTranslationsActor(
+       gBrowser.selectedBrowser
+     ).toggleNeverTranslateSitePermissions();
+-    TranslationsParent.telemetry()
+-      .fullPagePanel()
+-      .onNeverTranslateSite(toggledOn);
+     this.#updateSettingsMenuSiteCheckboxStates();
+     await this.#doPageAction(pageAction);
+   }
+@@ -1487,11 +1335,7 @@ var FullPageTranslationsPanel = new (class {
+     const targetButton = button.hidden ? this.elements.appMenuButton : button;
+ 
+     // Re-open the menu on an error.
+-    await this.#openPanelPopup(targetButton, {
+-      autoShow: true,
+-      viewName: "errorView",
+-      maintainFlow: true,
+-    });
++    this.#openPanelPopup(targetButton);
+   }
+ 
+   /**
+@@ -1543,20 +1387,15 @@ var FullPageTranslationsPanel = new (class {
+           case "full-page-translations-panel-unsupported-learn-more-link":
+             this.onLearnMoreLink();
+             break;
+-          default:
+-            this.handlePanelButtonEvent(event);
+         }
+         break;
+       }
+-      case "popupshown":
+-        this.handlePanelPopupShownEvent(event);
+-        break;
+       case "popuphidden":
+         this.handlePanelPopupHiddenEvent(event);
+         break;
+       case "TranslationsParent:OfferTranslation": {
+         if (Services.wm.getMostRecentBrowserWindow()?.gBrowser === gBrowser) {
+-          this.open(event, /* reportAsAutoShow */ true);
++          this.open(event);
+         }
+         break;
+       }
+diff --git a/browser/components/translations/content/selectTranslationsPanel.js b/browser/components/translations/content/selectTranslationsPanel.js
+index bcac71039f..00276c265e 100644
+--- a/browser/components/translations/content/selectTranslationsPanel.js
++++ b/browser/components/translations/content/selectTranslationsPanel.js
+@@ -103,32 +103,6 @@ var SelectTranslationsPanel = new (class {
+    */
+   #alignmentPosition = "";
+ 
+-  /**
+-   * A value to cache the most recent state that caused the panel's UI to update.
+-   *
+-   * The event-driven nature of this code can sometimes make redundant calls to
+-   * idempotent UI updates, however the telemetry data is not idempotent and will
+-   * be double counted.
+-   *
+-   * This value allows us to avoid double-counting telemetry if we're making a
+-   * redundant call to a UI update.
+-   *
+-   * @type {string}
+-   */
+-  #mostRecentUIPhase = "closed";
+-
+-  /**
+-   * A cached value for the count of words in the source text as determined by the Intl.Segmenter
+-   * for the currently selected from-language, which is reported to telemetry. This prevents us
+-   * from having to allocate resource for the segmenter multiple times if the user changes the target
+-   * language.
+-   *
+-   * This value should be invalidated when the panel opens and when the from-language is changed.
+-   *
+-   * @type {number}
+-   */
+-  #sourceTextWordCount = undefined;
+-
+   /**
+    * Cached information about the document's detected language and the user's
+    * current language settings, useful for populating telemetry events.
+@@ -437,7 +411,6 @@ var SelectTranslationsPanel = new (class {
+    */
+   close() {
+     PanelMultiView.hidePopup(this.elements.panel);
+-    this.#mostRecentUIPhase = "closed";
+   }
+ 
+   /**
+@@ -545,7 +518,6 @@ var SelectTranslationsPanel = new (class {
+    * @param {string} sourceText - The text to translate.
+    * @param {boolean} isTextSelected - True if the text comes from a selection, false if it comes from a hyperlink.
+    * @param {Promise} langPairPromise - Promise resolving to language pair data for initializing dropdowns.
+-   * @param {boolean} maintainFlow - Whether the telemetry flow-id should be persisted or assigned a new id.
+    *
+    * @returns {Promise<void>}
+    */
+@@ -555,8 +527,7 @@ var SelectTranslationsPanel = new (class {
+     screenY,
+     sourceText,
+     isTextSelected,
+-    langPairPromise,
+-    maintainFlow = false
++    langPairPromise
+   ) {
+     if (this.#isOpen()) {
+       await this.#forceReopen(
+@@ -570,21 +541,7 @@ var SelectTranslationsPanel = new (class {
+       return;
+     }
+ 
+-    const { sourceLanguage, targetLanguage } = await langPairPromise;
+-    const { docLangTag } = this.#getLanguageInfo();
+-
+-    TranslationsParent.telemetry()
+-      .selectTranslationsPanel()
+-      .onOpen({
+-        maintainFlow,
+-        docLangTag,
+-        sourceLanguage,
+-        targetLanguage,
+-        textSource: isTextSelected ? "selection" : "hyperlink",
+-      });
+-
+     try {
+-      this.#sourceTextWordCount = undefined;
+       this.#initializeEventListeners();
+       await this.#ensureLangListsBuilt();
+       await Promise.all([
+@@ -763,10 +720,6 @@ var SelectTranslationsPanel = new (class {
+    * Opens the settings menu popup at the settings button gear-icon.
+    */
+   #openSettingsPopup() {
+-    TranslationsParent.telemetry()
+-      .selectTranslationsPanel()
+-      .onOpenSettingsMenu();
+-
+     const { settingsButton } = this.elements;
+     const popup = settingsButton.ownerDocument.getElementById(
+       "select-translations-panel-settings-menupopup"
+@@ -779,10 +732,6 @@ var SelectTranslationsPanel = new (class {
+    * Opens the "About translation in Firefox" Mozilla support page in a new tab.
+    */
+   onAboutTranslations() {
+-    TranslationsParent.telemetry()
+-      .selectTranslationsPanel()
+-      .onAboutTranslations();
+-
+     this.close();
+     const window =
+       gBrowser.selectedBrowser.browsingContext.top.embedderElement
+@@ -802,10 +751,6 @@ var SelectTranslationsPanel = new (class {
+    * Opens the Translations section of about:preferences in a new tab.
+    */
+   openTranslationsSettingsPage() {
+-    TranslationsParent.telemetry()
+-      .selectTranslationsPanel()
+-      .onTranslationSettings();
+-
+     this.close();
+     const window =
+       gBrowser.selectedBrowser.browsingContext.top.embedderElement
+@@ -1176,7 +1121,6 @@ var SelectTranslationsPanel = new (class {
+     const { panel } = this.elements;
+     switch (target.id) {
+       case panel.id: {
+-        TranslationsParent.telemetry().selectTranslationsPanel().onClose();
+         this.#changeStateToClosed();
+         this.#removeActiveTranslationListeners();
+         break;
+@@ -1224,7 +1168,6 @@ var SelectTranslationsPanel = new (class {
+    * Handles events when the panels select from-language is changed.
+    */
+   onChangeFromLanguage() {
+-    this.#sourceTextWordCount = undefined;
+     this.#updateConditionalUIEnabledState();
+   }
+ 
+@@ -1249,7 +1192,6 @@ var SelectTranslationsPanel = new (class {
+    * Handles events when the panel's cancel button is clicked.
+    */
+   onClickCancelButton() {
+-    TranslationsParent.telemetry().selectTranslationsPanel().onCancelButton();
+     this.close();
+   }
+ 
+@@ -1257,8 +1199,6 @@ var SelectTranslationsPanel = new (class {
+    * Handles events when the panel's copy button is clicked.
+    */
+   onClickCopyButton() {
+-    TranslationsParent.telemetry().selectTranslationsPanel().onCopyButton();
+-
+     try {
+       ClipboardHelper.copyString(this.getTranslatedText());
+     } catch (error) {
+@@ -1273,7 +1213,6 @@ var SelectTranslationsPanel = new (class {
+    * Handles events when the panel's done button is clicked.
+    */
+   onClickDoneButton() {
+-    TranslationsParent.telemetry().selectTranslationsPanel().onDoneButton();
+     this.close();
+   }
+ 
+@@ -1282,16 +1221,9 @@ var SelectTranslationsPanel = new (class {
+    */
+   onClickTranslateButton() {
+     const { fromMenuList, tryAnotherSourceMenuList } = this.elements;
+-    const { detectedLanguage, targetLanguage } = this.#translationState;
+ 
+     fromMenuList.value = tryAnotherSourceMenuList.value;
+ 
+-    TranslationsParent.telemetry().selectTranslationsPanel().onTranslateButton({
+-      detectedLanguage,
+-      sourceLanguage: fromMenuList.value,
+-      targetLanguage,
+-    });
+-
+     this.#maybeRequestTranslation();
+   }
+ 
+@@ -1299,10 +1231,6 @@ var SelectTranslationsPanel = new (class {
+    * Handles events when the panel's translate-full-page button is clicked.
+    */
+   onClickTranslateFullPageButton() {
+-    TranslationsParent.telemetry()
+-      .selectTranslationsPanel()
+-      .onTranslateFullPageButton();
+-
+     const { panel } = this.elements;
+     const languagePair = this.#getSelectedLanguagePair();
+ 
+@@ -1335,8 +1263,6 @@ var SelectTranslationsPanel = new (class {
+    * Handles events when the panel's try-again button is clicked.
+    */
+   onClickTryAgainButton() {
+-    TranslationsParent.telemetry().selectTranslationsPanel().onTryAgainButton();
+-
+     switch (this.phase()) {
+       case "translation-failure": {
+         // If the translation failed, we just need to try translating again.
+@@ -1365,8 +1291,7 @@ var SelectTranslationsPanel = new (class {
+               screenY,
+               sourceText,
+               isTextSelected,
+-              langPairPromise,
+-              /* maintainFlow */ true
++              langPairPromise
+             ),
+           { once: true }
+         );
+@@ -1951,8 +1876,6 @@ var SelectTranslationsPanel = new (class {
+     this.#handlePrimaryUIChanges(phase);
+     this.#handleCopyButtonChanges(phase);
+     this.#handleTextAreaBackgroundChanges(phase);
+-
+-    this.#mostRecentUIPhase = phase;
+   }
+ 
+   /**
+@@ -2036,12 +1959,6 @@ var SelectTranslationsPanel = new (class {
+    * Displays the panel content for when the language dropdowns fail to populate.
+    */
+   #displayInitFailureMessage() {
+-    if (this.#mostRecentUIPhase !== "init-failure") {
+-      TranslationsParent.telemetry()
+-        .selectTranslationsPanel()
+-        .onInitializationFailureMessage();
+-    }
+-
+     const {
+       cancelButton,
+       copyButton,
+@@ -2077,14 +1994,6 @@ var SelectTranslationsPanel = new (class {
+    * Displays the panel content for when a translation fails to complete.
+    */
+   #displayTranslationFailureMessage() {
+-    if (this.#mostRecentUIPhase !== "translation-failure") {
+-      const { sourceLanguage, targetLanguage } =
+-        this.#getSelectedLanguagePair();
+-      TranslationsParent.telemetry()
+-        .selectTranslationsPanel()
+-        .onTranslationFailureMessage({ sourceLanguage, targetLanguage });
+-    }
+-
+     const {
+       cancelButton,
+       copyButton,
+@@ -2131,13 +2040,6 @@ var SelectTranslationsPanel = new (class {
+   #displayUnsupportedLanguageMessage() {
+     const { detectedLanguage } = this.#translationState;
+ 
+-    if (this.#mostRecentUIPhase !== "unsupported") {
+-      const { docLangTag } = this.#getLanguageInfo();
+-      TranslationsParent.telemetry()
+-        .selectTranslationsPanel()
+-        .onUnsupportedLanguageMessage({ docLangTag, detectedLanguage });
+-    }
+-
+     const { unsupportedLanguageMessageBar, tryAnotherSourceMenuList } =
+       this.elements;
+     const languageDisplayNames =
+@@ -2233,8 +2135,6 @@ var SelectTranslationsPanel = new (class {
+       return;
+     }
+ 
+-    const { docLangTag } = this.#getLanguageInfo();
+-    const sourceText = this.getSourceText();
+     const translationId = ++this.#translationId;
+ 
+     TranslationsParent.storeMostRecentTargetLanguage(targetLanguage);
+@@ -2269,65 +2169,6 @@ var SelectTranslationsPanel = new (class {
+         this.console?.error(error);
+         this.#changeStateToTranslationFailure();
+       });
+-
+-    try {
+-      if (!this.#sourceTextWordCount) {
+-        this.#sourceTextWordCount = TranslationsParent.countWords(
+-          sourceLanguage,
+-          sourceText
+-        );
+-      }
+-    } catch (error) {
+-      // Failed to create an Intl.Segmenter for the sourceLanguage.
+-      // Continue on to report undefined to telemetry.
+-      this.console?.warn(error);
+-    }
+-
+-    TranslationsParent.telemetry().onTranslate({
+-      docLangTag,
+-      sourceLanguage,
+-      targetLanguage,
+-      autoTranslate: false,
+-      requestTarget: "select",
+-      sourceTextCodeUnits: sourceText.length,
+-      sourceTextWordCount: this.#sourceTextWordCount,
+-    });
+-  }
+-
+-  /**
+-   * Reports to telemetry whether the source language or the target language has
+-   * changed based on whether the currently selected language is different
+-   * than the corresponding language that is stored in the panel's state.
+-   */
+-  #maybeReportLanguageChangeToTelemetry() {
+-    const previous = this.#translationState;
+-    const selected = this.#getSelectedLanguagePair();
+-
+-    if (
+-      !TranslationsUtils.langTagsMatch(
+-        selected.sourceLanguage,
+-        previous.sourceLanguage
+-      )
+-    ) {
+-      const { docLangTag } = this.#getLanguageInfo();
+-      TranslationsParent.telemetry()
+-        .selectTranslationsPanel()
+-        .onChangeFromLanguage({
+-          previousLangTag: previous.sourceLanguage,
+-          currentLangTag: selected.sourceLanguage,
+-          docLangTag,
+-        });
+-    }
+-    if (
+-      !TranslationsUtils.langTagsMatch(
+-        selected.targetLanguage,
+-        previous.targetLanguage
+-      )
+-    ) {
+-      TranslationsParent.telemetry()
+-        .selectTranslationsPanel()
+-        .onChangeToLanguage(selected.targetLanguage);
+-    }
+   }
+ 
+   /**
+@@ -2348,7 +2189,6 @@ var SelectTranslationsPanel = new (class {
+           case "focus":
+           case "popuphidden": {
+             callback = () => {
+-              this.#maybeReportLanguageChangeToTelemetry();
+               this.#maybeRequestTranslation();
+             };
+             break;
+@@ -2356,7 +2196,6 @@ var SelectTranslationsPanel = new (class {
+           case "keypress": {
+             callback = event => {
+               if (event.key === "Enter") {
+-                this.#maybeReportLanguageChangeToTelemetry();
+                 this.#maybeRequestTranslation();
+               }
+             };
+diff --git a/toolkit/actors/PictureInPictureChild.sys.mjs b/toolkit/actors/PictureInPictureChild.sys.mjs
+index fb67a73c0c..959f74adf0 100644
+--- a/toolkit/actors/PictureInPictureChild.sys.mjs
++++ b/toolkit/actors/PictureInPictureChild.sys.mjs
+@@ -166,7 +166,6 @@ export class PictureInPictureLauncherChild extends JSWindowActorChild {
+           this.togglePictureInPicture({
+             video: event.target,
+             reason: event.detail?.reason,
+-            eventExtraKeys: event.detail?.eventExtraKeys,
+           });
+         }
+         break;
+@@ -197,19 +196,13 @@ export class PictureInPictureLauncherChild extends JSWindowActorChild {
+    * @param {HTMLVideoElement} pipObject.video
+    * @param {string} pipObject.reason What toggled PiP, e.g. "shortcut"
+    * @param {PictureInPictureWindow} pipObject.pictureInPictureWindow The PictureInPictureWindow instance, exposed via webidl
+-   * @param {object} pipObject.eventExtraKeys Extra telemetry keys to record
+    * @param {boolean} autoFocus Autofocus the PiP window (default: true)
+    *
+    * @returns {Promise<void>}
+    *   Resolved once the new Picture-in-Picture window has been requested.
+    */
+   async togglePictureInPicture(pipObject, autoFocus = true) {
+-    let {
+-      video,
+-      reason,
+-      pictureInPictureWindow,
+-      eventExtraKeys = {},
+-    } = pipObject;
++    let { video, reason, pictureInPictureWindow } = pipObject;
+     if (video.isCloningElementVisually) {
+       // The only way we could have entered here for the same video is if
+       // we are toggling via the context menu or via the urlbar button,
+@@ -277,14 +270,6 @@ export class PictureInPictureLauncherChild extends JSWindowActorChild {
+       volume: PictureInPictureChild.videoWrapper.getVolume(video),
+       autoFocus,
+     });
+-
+-    // Some tests don't bother setting a reason.
+-    if (reason) {
+-      Glean.pictureinpicture["openedMethod" + reason].record({
+-        firstTimeToggle: !Services.prefs.getBoolPref(TOGGLE_HAS_USED_PREF),
+-        ...eventExtraKeys,
+-      });
+-    }
+     await res;
+   }
+ 
+@@ -1335,9 +1320,6 @@ export class PictureInPictureToggleChild extends JSWindowActorChild {
+       !toggle.hasAttribute("hidden")
+     ) {
+       const hasUsedPiP = Services.prefs.getBoolPref(TOGGLE_HAS_USED_PREF);
+-      Glean.pictureinpicture.sawToggleToggle.record({
+-        firstTime: !hasUsedPiP,
+-      });
+       // only record if this is the first time seeing the toggle
+       if (!hasUsedPiP) {
+         lazy.NimbusFeatures.pictureinpicture.recordExposureEvent();
+@@ -2787,11 +2769,7 @@ export class PictureInPictureChild extends JSWindowActorChild {
+   }
+ 
+   set isSubtitlesEnabled(val) {
+-    if (val) {
+-      Glean.pictureinpicture.subtitlesShownSubtitles.record({
+-        webVTTSubtitles: !!this.getWeakVideo().textTracks?.length,
+-      });
+-    } else {
++    if (!val) {
+       this.sendAsyncMessage("PictureInPicture:DisableSubtitlesButton");
+     }
+     this.#subtitlesEnabled = val;
+diff --git a/toolkit/components/crashes/CrashManager.in.sys.mjs b/toolkit/components/crashes/CrashManager.in.sys.mjs
+index a9366fe53b..eb3bcb85d3 100644
+--- a/toolkit/components/crashes/CrashManager.in.sys.mjs
++++ b/toolkit/components/crashes/CrashManager.in.sys.mjs
+@@ -1293,11 +1293,10 @@ CrashStore.prototype = Object.freeze({
+       let encoder = new TextEncoder();
+       let data = encoder.encode(JSON.stringify(normalized));
+       try {
+-        let size = await IOUtils.write(this._storePath, data, {
++        await IOUtils.write(this._storePath, data, {
+           tmpPath: this._storePath + ".tmp",
+           compress: true,
+         });
+-        Glean.crash.compressedStoreSize.accumulate(size);
+       } catch (ex) {
+         // This operation might fail during shutdown, tough luck.
+         console.error(ex);
+@@ -1603,16 +1602,12 @@ CrashStore.prototype = Object.freeze({
+    * @return boolean True if the attempt was recorded.
+    */
+   addSubmissionAttempt(crashID, submissionID, date) {
+-    let [submission, crash] = this._ensureSubmissionRecord(
+-      crashID,
+-      submissionID
+-    );
++    let [submission] = this._ensureSubmissionRecord(crashID, submissionID);
+     if (!submission) {
+       return false;
+     }
+ 
+     submission.requestDate = date;
+-    Glean.crash.submitAttempt[crash.type].add(1);
+     return true;
+   },
+ 
+@@ -1631,7 +1626,6 @@ CrashStore.prototype = Object.freeze({
+ 
+     submission.responseDate = date;
+     submission.result = result;
+-    Glean.crash.submitSuccess.get(crash.type, result == "ok").add(1);
+     return true;
+   },
+ 
+diff --git a/toolkit/components/pdfjs/content/PdfStreamConverter.sys.mjs b/toolkit/components/pdfjs/content/PdfStreamConverter.sys.mjs
+index 4d76863c12..63a898219c 100644
+--- a/toolkit/components/pdfjs/content/PdfStreamConverter.sys.mjs
++++ b/toolkit/components/pdfjs/content/PdfStreamConverter.sys.mjs
+@@ -32,7 +32,6 @@ ChromeUtils.defineESModuleGetters(lazy, {
+   NetUtil: "resource://gre/modules/NetUtil.sys.mjs",
+   NetworkManager: "resource://pdf.js/PdfJsNetwork.sys.mjs",
+   PdfJs: "resource://pdf.js/PdfJs.sys.mjs",
+-  PdfJsTelemetryContent: "resource://pdf.js/PdfJsTelemetry.sys.mjs",
+   PdfSandbox: "resource://pdf.js/PdfSandbox.sys.mjs",
+   PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
+ });
+@@ -1239,8 +1238,6 @@ PdfStreamConverter.prototype = {
+       aRequest.setResponseHeader("Link", "", false);
+     }
+ 
+-    lazy.PdfJsTelemetryContent.onViewerIsUsed();
+-
+     // The document will be loaded via the stream converter as html,
+     // but since we may have come here via a download or attachment
+     // that was opened directly, force the content disposition to be
+diff --git a/toolkit/components/pdfjs/content/PdfjsParent.sys.mjs b/toolkit/components/pdfjs/content/PdfjsParent.sys.mjs
+index 867a89f7ea..0e77ca107b 100644
+--- a/toolkit/components/pdfjs/content/PdfjsParent.sys.mjs
++++ b/toolkit/components/pdfjs/content/PdfjsParent.sys.mjs
+@@ -14,7 +14,6 @@
+  */
+ 
+ import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
+-import { PdfJsTelemetry } from "resource://pdf.js/PdfJsTelemetry.sys.mjs";
+ import { playSound } from "resource://gre/modules/FinderSound.sys.mjs";
+ 
+ const lazy = {};
+@@ -140,8 +139,6 @@ export class PdfjsParent extends JSWindowActorParent {
+     ) {
+       Services.prefs.setBoolPref("pdfjs.enableAltText", false);
+     }
+-
+-    this._updatedPreference();
+   }
+ 
+   didDestroy() {
+@@ -169,8 +166,6 @@ export class PdfjsParent extends JSWindowActorParent {
+         return this._reportText(aMsg);
+       case "PDFJS:Parent:recordExposure":
+         return this._recordExposure();
+-      case "PDFJS:Parent:reportTelemetry":
+-        return this._reportTelemetry(aMsg);
+       case "PDFJS:Parent:mlGuess":
+         return this._mlGuess(aMsg);
+       case "PDFJS:Parent:setPreferences":
+@@ -179,8 +174,6 @@ export class PdfjsParent extends JSWindowActorParent {
+         return this._loadAIEngine(aMsg);
+       case "PDFJS:Parent:mlDelete":
+         return this._mlDelete(aMsg);
+-      case "PDFJS:Parent:updatedPreference":
+-        return this._updatedPreference(aMsg);
+       case "PDFJS:Parent:handleSignature":
+         return this._handleSignature(aMsg);
+     }
+@@ -317,32 +310,6 @@ export class PdfjsParent extends JSWindowActorParent {
+     }
+   }
+ 
+-  _updatedPreference() {
+-    PdfJsTelemetry.report({
+-      type: "editing",
+-      data: {
+-        type: "stamp",
+-        action: "pdfjs.image.alt_text_edit",
+-        data: {
+-          ask_to_edit:
+-            Services.prefs.getBoolPref("pdfjs.enableAltText", false) &&
+-            Services.prefs.getBoolPref(
+-              "pdfjs.enableNewAltTextWhenAddingImage",
+-              false
+-            ),
+-          ai_generation:
+-            Services.prefs.getBoolPref("pdfjs.enableAltText", false) &&
+-            Services.prefs.getBoolPref("pdfjs.enableGuessAltText", false) &&
+-            Services.prefs.getBoolPref(
+-              "pdfjs.enableAltTextModelDownload",
+-              false
+-            ) &&
+-            Services.prefs.getBoolPref("browser.ml.enable", false),
+-        },
+-      },
+-    });
+-  }
+-
+   _setPreferences({ data }) {
+     if (!data || typeof data !== "object") {
+       return;
+@@ -376,18 +343,12 @@ export class PdfjsParent extends JSWindowActorParent {
+     lazy.NimbusFeatures.pdfjs.recordExposureEvent({ once: true });
+   }
+ 
+-  _reportTelemetry({ data }) {
+-    PdfJsTelemetry.report(data);
+-  }
+-
+   async _mlGuess({ data }) {
+     const { service, request } = data ?? {};
+     if (service !== IMAGE_TO_TEXT_TASK || !validateMLGuessRequest(request)) {
+       return null;
+     }
+     try {
+-      const now = ChromeUtils.now();
+-
+       let response;
+       if (Cu.isInAutomation) {
+         response = { output: "In Automation" };
+@@ -395,17 +356,6 @@ export class PdfjsParent extends JSWindowActorParent {
+         const engine = await this.#createAIEngine(service, null);
+         response = await engine.run(request);
+       }
+-
+-      const time = ChromeUtils.now() - now;
+-      const length = response?.output.length ?? 0;
+-      PdfJsTelemetry.report({
+-        type: "editing",
+-        data: {
+-          type: "stamp",
+-          action: "pdfjs.image.alt_text.model_result",
+-          data: { time, length },
+-        },
+-      });
+       return response;
+     } catch (e) {
+       console.error("Failed to run AI engine", e);
+@@ -419,37 +369,13 @@ export class PdfjsParent extends JSWindowActorParent {
+     }
+ 
+     if (Cu.isInAutomation) {
+-      PdfJsTelemetry.report({
+-        type: "editing",
+-        data: {
+-          type: "stamp",
+-          action: "pdfjs.image.alt_text.model_download_start",
+-        },
+-      });
+-      PdfJsTelemetry.report({
+-        type: "editing",
+-        data: {
+-          type: "stamp",
+-          action: "pdfjs.image.alt_text.model_download_complete",
+-        },
+-      });
+       return true;
+     }
+ 
+-    let hasDownloadStarted = false;
+     const self = this;
+     const timeoutCallback = () => {
+       lazy.clearTimeout(timeoutId);
+       timeoutId = null;
+-      if (hasDownloadStarted) {
+-        PdfJsTelemetry.report({
+-          type: "editing",
+-          data: {
+-            type: "stamp",
+-            action: "pdfjs.image.alt_text.model_download_error",
+-          },
+-        });
+-      }
+       if (!listenToProgress) {
+         return;
+       }
+@@ -464,7 +390,7 @@ export class PdfjsParent extends JSWindowActorParent {
+     };
+     let timeoutId = lazy.setTimeout(timeoutCallback, ML_ENGINE_MAX_TIMEOUT);
+     const aggregator = new lazy.MultiProgressAggregator({
+-      progressCallback({ ok, total, totalLoaded, statusText, type }) {
++      progressCallback({ ok, total, totalLoaded, statusText }) {
+         if (timeoutId !== null) {
+           lazy.clearTimeout(timeoutId);
+           timeoutId = lazy.setTimeout(timeoutCallback, ML_ENGINE_MAX_TIMEOUT);
+@@ -473,19 +399,6 @@ export class PdfjsParent extends JSWindowActorParent {
+           this.progressCallback = null;
+           return;
+         }
+-        if (
+-          !hasDownloadStarted &&
+-          type === lazy.Progress.ProgressType.DOWNLOAD
+-        ) {
+-          hasDownloadStarted = true;
+-          PdfJsTelemetry.report({
+-            type: "editing",
+-            data: {
+-              type: "stamp",
+-              action: "pdfjs.image.alt_text.model_download_start",
+-            },
+-          });
+-        }
+         const finished = statusText === lazy.Progress.ProgressStatusText.DONE;
+         if (listenToProgress) {
+           self.sendAsyncMessage("PDFJS:Child:handleEvent", {
+@@ -500,21 +413,6 @@ export class PdfjsParent extends JSWindowActorParent {
+           });
+         }
+         if (finished) {
+-          if (
+-            hasDownloadStarted &&
+-            type === lazy.Progress.ProgressType.DOWNLOAD
+-          ) {
+-            PdfJsTelemetry.report({
+-              type: "editing",
+-              data: {
+-                type: "stamp",
+-                action: `pdfjs.image.alt_text.model_download_${
+-                  ok ? "complete" : "error"
+-                }`,
+-              },
+-            });
+-          }
+-
+           lazy.clearTimeout(timeoutId);
+           // Once we're done, we can remove the progress callback.
+           this.progressCallback = null;
+@@ -532,13 +430,6 @@ export class PdfjsParent extends JSWindowActorParent {
+     if (service !== IMAGE_TO_TEXT_TASK) {
+       return null;
+     }
+-    PdfJsTelemetry.report({
+-      type: "editing",
+-      data: {
+-        type: "stamp",
+-        action: "pdfjs.image.alt_text.model_deleted",
+-      },
+-    });
+     if (Cu.isInAutomation) {
+       return null;
+     }
+diff --git a/toolkit/components/pictureinpicture/PictureInPicture.sys.mjs b/toolkit/components/pictureinpicture/PictureInPicture.sys.mjs
+index ce1ce79bfd..8673b72762 100644
+--- a/toolkit/components/pictureinpicture/PictureInPicture.sys.mjs
++++ b/toolkit/components/pictureinpicture/PictureInPicture.sys.mjs
+@@ -228,10 +228,6 @@ export var PictureInPicture = {
+   // Tracks the 1 pip window we allow to exist from video.requestPictureInPicture()
+   apiPipWindow: null,
+ 
+-  // Tracks the number of open player windows for Telemetry tracking.
+-  currentPlayerCount: 0,
+-  maxConcurrentPlayerCount: 0,
+-
+   // Maps auto pip browser to PictureInPictureParent actor
+   weakAutoPipBrowserToParent: new WeakMap(),
+ 
+@@ -264,7 +260,6 @@ export var PictureInPicture = {
+       }
+       case "TabSelect": {
+         this.unpipAutoPipBrowser(event);
+-        this.updatePlayingDurationHistograms();
+         break;
+       }
+     }
+@@ -280,12 +275,6 @@ export var PictureInPicture = {
+       ? this.browserWeakMap.get(browser)
+       : 0;
+     this.browserWeakMap.set(browser, count + 1);
+-
+-    // If a browser is being added to the browserWeakMap, that means its
+-    // probably a good time to make sure the playing duration histograms
+-    // are up-to-date, as it means that we've either opened a new PiP
+-    // player window, or moved the originating tab to another window.
+-    this.updatePlayingDurationHistograms();
+   },
+ 
+   /**
+@@ -403,43 +392,6 @@ export var PictureInPicture = {
+     }
+   },
+ 
+-  updatePlayingDurationHistograms() {
+-    // A tab switch occurred in a browser window with one more tabs that have
+-    // PiP player windows associated with them.
+-    for (let win of Services.wm.getEnumerator(WINDOW_TYPE)) {
+-      let browser = this.weakWinToBrowser.get(win);
+-      let gBrowser = browser.getTabBrowser();
+-      if (gBrowser?.selectedBrowser == browser) {
+-        // If there are any background stopwatches running for this window, finish
+-        // them and switch to foreground.
+-        if (win._backgroundTabTimerId) {
+-          Glean.pictureinpicture.backgroundTabPlayingDuration.stopAndAccumulate(
+-            win._backgroundTabTimerId
+-          );
+-          win._backgroundTabTimerId = null;
+-        }
+-        if (!win._foregroundTabTimerId) {
+-          win._foregroundTabTimerId =
+-            Glean.pictureinpicture.foregroundTabPlayingDuration.start();
+-        }
+-      } else {
+-        // If there are any foreground stopwatches running for this window, finish
+-        // them and switch to background.
+-        if (win._foregroundTabTimerId) {
+-          Glean.pictureinpicture.foregroundTabPlayingDuration.stopAndAccumulate(
+-            win._foregroundTabTimerId
+-          );
+-          win._foregroundTabTimerId = null;
+-        }
+-
+-        if (!win._backgroundTabTimerId) {
+-          win._backgroundTabTimerId =
+-            Glean.pictureinpicture.backgroundTabPlayingDuration.start();
+-        }
+-      }
+-    }
+-  },
+-
+   /**
+    * Called when the browser UI handles the View:PictureInPicture command via
+    * the keyboard.
+@@ -531,11 +483,9 @@ export var PictureInPicture = {
+    *   Additional data required to complete a close operation on a PiP window
+    * @param {PictureInPictureParent} closeData.actorRef
+    *   The PictureInPictureParent actor associated with the PiP window being closed
+-   * @param {string} closeData.reason
+-   *   The reason for closing this PiP window
+    */
+   async closeSinglePipWindow(closeData) {
+-    const { reason, actorRef } = closeData;
++    const { actorRef } = closeData;
+     const win = this.getWeakPipPlayer(actorRef);
+     if (!win) {
+       return;
+@@ -550,7 +500,6 @@ export var PictureInPicture = {
+     this.removePiPBrowserFromWeakMap(this.weakWinToBrowser.get(win));
+     this.weakAutoPipBrowserToParent.delete(this.weakWinToBrowser.get(win));
+ 
+-    Glean.pictureinpicture["closedMethod" + reason].record();
+     await this.closePipWindow(win);
+   },
+ 
+@@ -583,14 +532,10 @@ export var PictureInPicture = {
+   /**
+    * Closes PIP window that was opened via the Picture-in-Picture API.
+    * Current PIP API implementation has chosen to only support 1 window at a time.
+-   *
+-   * @param {string} reason
+-   *   The reason for closing these windows (for telemetry)
+    */
+-  async closeApiPipWindowIfOpen(reason = "Api") {
++  async closeApiPipWindowIfOpen() {
+     const pipApiWindow = this.apiPipWindow?.get();
+     if (pipApiWindow) {
+-      Glean.pictureinpicture["closedMethod" + reason].record();
+       await this.closePipWindow(pipApiWindow);
+       this.apiPipWindow = null;
+     }
+@@ -639,15 +584,6 @@ export var PictureInPicture = {
+       await this.closeApiPipWindowIfOpen();
+     }
+ 
+-    this.currentPlayerCount += 1;
+-    this.maxConcurrentPlayerCount = Math.max(
+-      this.maxConcurrentPlayerCount,
+-      this.currentPlayerCount
+-    );
+-    Glean.pictureinpicture.mostConcurrentPlayers.set(
+-      this.maxConcurrentPlayerCount
+-    );
+-
+     let browser = wgp.browsingContext.top.embedderElement;
+     let parentWin = browser.documentGlobal;
+ 
+@@ -690,15 +626,6 @@ export var PictureInPicture = {
+ 
+     Services.prefs.setBoolPref(TOGGLE_HAS_USED_PREF, true);
+ 
+-    Glean.pictureinpicture.createPlayer.record({
+-      value: pipId,
+-      width: win.innerWidth,
+-      height: win.innerHeight,
+-      screenX: win.screenX,
+-      screenY: win.screenY,
+-      ccEnabled: videoData.ccEnabled,
+-      webVTTSubtitles: videoData.webVTTSubtitles,
+-    });
+     await setupPromise;
+   },
+ 
+@@ -726,26 +653,9 @@ export var PictureInPicture = {
+    * @param {Window} window
+    */
+   unload(window) {
+-    Glean.pictureinpicture.windowOpenDuration.stopAndAccumulate(
+-      window._openDurationTimerId
+-    );
+-
+-    if (window._backgroundTabTimerId) {
+-      Glean.pictureinpicture.backgroundTabPlayingDuration.stopAndAccumulate(
+-        window._backgroundTabTimerId
+-      );
+-      window._backgroundTabTimerId = null;
+-    } else if (window._foregroundTabTimerId) {
+-      Glean.pictureinpicture.foregroundTabPlayingDuration.stopAndAccumulate(
+-        window._foregroundTabTimerId
+-      );
+-      window._foregroundTabTimerId = null;
+-    }
+-
+     let browser = this.weakWinToBrowser.get(window);
+     this.removeOriginatingWinFromWeakMap(browser);
+ 
+-    this.currentPlayerCount -= 1;
+     // Saves the location of the Picture in Picture window
+     this.savePosition(window);
+     this.clearPipTabIcon(window);
+@@ -806,9 +716,6 @@ export var PictureInPicture = {
+       null
+     );
+ 
+-    pipWindow._openDurationTimerId =
+-      Glean.pictureinpicture.windowOpenDuration.start();
+-
+     pipWindow.windowUtils.setResizeMargin(RESIZE_MARGIN_PX);
+ 
+     // If the window is Private the icon will have already been set when
+@@ -1278,7 +1185,6 @@ export var PictureInPicture = {
+ 
+   hideToggle() {
+     Services.prefs.setBoolPref(TOGGLE_ENABLED_PREF, false);
+-    Glean.pictureinpictureSettings.disablePlayer.record();
+   },
+ 
+   /**
+diff --git a/toolkit/components/pictureinpicture/content/player.js b/toolkit/components/pictureinpicture/content/player.js
+index 9e848fcf39..7a4b16be0e 100644
+--- a/toolkit/components/pictureinpicture/content/player.js
++++ b/toolkit/components/pictureinpicture/content/player.js
+@@ -364,10 +364,6 @@ let Player = {
+ 
+     this.resizeDebouncer = new DeferredTask(() => {
+       this.alignEndControlsButtonTooltips();
+-      this.recordEvent("resize", {
+-        width: window.outerWidth,
+-        height: window.outerHeight,
+-      });
+     }, RESIZE_DEBOUNCE_RATE_MS);
+ 
+     this.computeAndSetMinimumSize(window.outerWidth, window.outerHeight);
+@@ -768,9 +764,6 @@ let Player = {
+ 
+       case "fullscreen": {
+         this.fullscreenModeToggle();
+-        this.recordEvent("fullscreen", {
+-          enter: !this.isFullscreen,
+-        });
+         break;
+       }
+ 
+@@ -1365,19 +1358,6 @@ let Player = {
+     return document.fullscreenElement == document.body;
+   },
+ 
+-  /**
+-   * Used for recording telemetry in Picture-in-Picture.
+-   *
+-   * @param {string} type
+-   *   The type of PiP event being recorded.
+-   * @param {object} args
+-   *   The data to pass to telemetry when the event is recorded.
+-   */
+-  recordEvent(type, args) {
+-    args.value = this.id;
+-    Glean.pictureinpicture[type + "Player"].record(args);
+-  },
+-
+   /**
+    * Send a message to PiPChild to adjust the subtitles position
+    * so that subtitles are visible when showing video controls.
+diff --git a/toolkit/components/printing/content/print.js b/toolkit/components/printing/content/print.js
+index d9204f2817..b21d4a52b1 100644
+--- a/toolkit/components/printing/content/print.js
++++ b/toolkit/components/printing/content/print.js
+@@ -163,8 +163,6 @@ var PrintEventHandler = {
+   _noPreviewUpdateSettings: new Set(["numCopies", "printDuplex"]),
+ 
+   async init() {
+-    Glean.printing.previewOpenedTm.add(1);
+-
+     this.printPreviewEl =
+       ourBrowser.parentElement.querySelector("print-preview");
+ 
+@@ -298,14 +296,12 @@ var PrintEventHandler = {
+       // system dialog the title will be used to generate the prepopulated
+       // filename in the file picker.
+       settings.title = this.activeTitle;
+-      Glean.printing.dialogOpenedViaPreviewTm.add(1);
+       const doPrint = await this._showPrintDialog(
+         window,
+         this.hasSelection,
+         settings
+       );
+       if (!doPrint) {
+-        Glean.printing.dialogViaPreviewCancelledTm.add(1);
+         window.close();
+         return;
+       }
+@@ -447,7 +443,6 @@ var PrintEventHandler = {
+   },
+ 
+   cancelPrint() {
+-    Glean.printing.previewCancelledTm.add(1);
+     window.close();
+   },
+ 
+@@ -622,7 +617,6 @@ var PrintEventHandler = {
+   async onUserSettingsChange(changedSettings = {}) {
+     let previewableChange = false;
+     for (let [setting, value] of Object.entries(changedSettings)) {
+-      Glean.printing.settingsChanged[setting].add(1);
+       // Update the list of user-changed settings, which we attempt to maintain
+       // across printer changes.
+       this._userChangedSettings[setting] = value;
+@@ -1055,7 +1049,6 @@ var PrintEventHandler = {
+ 
+   reportPrintingError(aMessage) {
+     logger.debug("reportPrintingError:", aMessage);
+-    Glean.printing.error[aMessage].add(1);
+   },
+ 
+   /**
+diff --git a/toolkit/components/printing/content/printUtils.js b/toolkit/components/printing/content/printUtils.js
+index 6960316532..07e77f2c2d 100644
+--- a/toolkit/components/printing/content/printUtils.js
++++ b/toolkit/components/printing/content/printUtils.js
+@@ -425,8 +425,6 @@ var PrintUtils = {
+       title,
+       msg
+     );
+-
+-    Glean.printing.error[this._getErrorCodeForNSResult(nsresult)].add(1);
+   },
+ 
+   getPrintSettings(aPrinterName, aDefaultsOnly, aAllowPseudoPrinter = true) {
+diff --git a/toolkit/components/reader/AboutReader.sys.mjs b/toolkit/components/reader/AboutReader.sys.mjs
+index 360c98d1ba..cc32e457fb 100644
+--- a/toolkit/components/reader/AboutReader.sys.mjs
++++ b/toolkit/components/reader/AboutReader.sys.mjs
+@@ -156,7 +156,6 @@ export var AboutReader = function (
+   doc.addEventListener("mousedown", this);
+   doc.addEventListener("keydown", this);
+   doc.addEventListener("click", this);
+-  doc.addEventListener("blur", this, true);
+   doc.addEventListener("touchstart", this);
+ 
+   win.addEventListener("pagehide", this);
+@@ -543,16 +542,6 @@ AboutReader.prototype = {
+   },
+ 
+   handleEvent(aEvent) {
+-    // To avoid buttons that are programmatically clicked being counted twice,
+-    // and account for controls that don't fire click events, define a set of
+-    // blur only telemetry ids.
+-    const blurTelemetryIds = new Set([
+-      "colors-menu-custom-tab",
+-      "left-align-button",
+-      "font-type-selector",
+-      "font-weight-selector",
+-    ]);
+-
+     if (!aEvent.isTrusted) {
+       return;
+     }
+@@ -577,32 +566,11 @@ AboutReader.prototype = {
+         }
+         break;
+       case "click": {
+-        let clickTelemetryId =
+-          target.attributes.getNamedItem(`data-telemetry-id`)?.value;
+-
+-        if (clickTelemetryId && !blurTelemetryIds.has(clickTelemetryId)) {
+-          Glean.readermode.buttonClick.record({
+-            label: clickTelemetryId,
+-          });
+-        }
+-
+         if (target.classList.contains("dropdown-toggle")) {
+           this._toggleDropdownClicked(aEvent);
+         }
+         break;
+       }
+-      case "blur":
+-        if (HTMLElement.isInstance(target)) {
+-          let blurTelemetryId =
+-            target.attributes.getNamedItem(`data-telemetry-id`)?.value;
+-
+-          if (blurTelemetryId && blurTelemetryIds.has(blurTelemetryId)) {
+-            Glean.readermode.buttonClick.record({
+-              label: blurTelemetryId,
+-            });
+-          }
+-        }
+-        break;
+       case "scroll": {
+         let lastHeight = this._lastHeight;
+         let { windowUtils } = this._win;
+diff --git a/toolkit/components/reader/ReaderMode.sys.mjs b/toolkit/components/reader/ReaderMode.sys.mjs
+index 3e58acc902..422dcdc84e 100644
+--- a/toolkit/components/reader/ReaderMode.sys.mjs
++++ b/toolkit/components/reader/ReaderMode.sys.mjs
+@@ -2,16 +2,6 @@
+  * License, v. 2.0. If a copy of the MPL was not distributed with this file,
+  * You can obtain one at http://mozilla.org/MPL/2.0/. */
+ 
+-// Constants for telemetry.
+-const DOWNLOAD_SUCCESS = 0;
+-const DOWNLOAD_ERROR_XHR = 1;
+-const DOWNLOAD_ERROR_NO_DOC = 2;
+-
+-const PARSE_SUCCESS = 0;
+-const PARSE_ERROR_TOO_MANY_ELEMENTS = 1;
+-const PARSE_ERROR_WORKER = 2;
+-const PARSE_ERROR_NO_ARTICLE = 3;
+-
+ // Class names to preserve in the readerized output. We preserve these class
+ // names so that rules in aboutReader.css can match them.
+ const CLASSES_TO_PRESERVE = [
+@@ -44,21 +34,11 @@ const gIsFirefoxDesktop =
+ export var ReaderMode = {
+   DEBUG: 0,
+ 
+-  // For time spent telemetry
+-  enterTime: undefined,
+-  leaveTime: undefined,
+-
+   /**
+    * Enter the reader mode by going forward one step in history if applicable,
+    * if not, append the about:reader page in the history instead.
+    */
+   enterReaderMode(docShell, win) {
+-    this.enterTime = Date.now();
+-
+-    Glean.readermode.viewOn.record({
+-      subcategory: "feature",
+-    });
+-
+     let url = win.document.location.href;
+     let readerURL = "about:reader?url=" + encodeURIComponent(url);
+ 
+@@ -71,24 +51,6 @@ export var ReaderMode = {
+    * if not, append the original page in the history instead.
+    */
+   leaveReaderMode(docShell, win) {
+-    this.leaveTime = Date.now();
+-
+-    // Measured in seconds (whole number)
+-    let timeSpentInReaderMode = Math.floor(
+-      (this.leaveTime - this.enterTime) / 1000
+-    );
+-
+-    // Measured as percentage (whole number)
+-    let scrollPosition = Math.floor(
+-      ((win.scrollY + win.innerHeight) / win.document.body.clientHeight) * 100
+-    );
+-
+-    Glean.readermode.viewOff.record({
+-      subcategory: "feature",
+-      reader_time: `${timeSpentInReaderMode}`,
+-      scroll_position: `${scrollPosition}`,
+-    });
+-
+     let url = win.document.location.href;
+     let originalURL = this.getOriginalUrl(url);
+     let webNav = docShell.QueryInterface(Ci.nsIWebNavigation);
+@@ -248,9 +210,6 @@ export var ReaderMode = {
+       xhr.onload = () => {
+         if (xhr.status !== 200) {
+           reject("Reader mode XHR failed with status: " + xhr.status);
+-          Glean.readermode.downloadResult.accumulateSingleSample(
+-            DOWNLOAD_ERROR_XHR
+-          );
+           return;
+         }
+ 
+@@ -258,9 +217,6 @@ export var ReaderMode = {
+           xhr.responseType === "text" ? xhr.responseText : xhr.responseXML;
+         if (!doc) {
+           reject("Reader mode XHR didn't return a document");
+-          Glean.readermode.downloadResult.accumulateSingleSample(
+-            DOWNLOAD_ERROR_NO_DOC
+-          );
+           return;
+         }
+ 
+@@ -286,11 +242,6 @@ export var ReaderMode = {
+           doc.querySelector("pre").textContent = initialText;
+         }
+ 
+-        // We treat redirects as download successes here:
+-        Glean.readermode.downloadResult.accumulateSingleSample(
+-          DOWNLOAD_SUCCESS
+-        );
+-
+         let result = { doc };
+         if (xhr.responseType != "document") {
+           result.textPlainDoc = true;
+@@ -331,9 +282,6 @@ export var ReaderMode = {
+             numTags +
+             " elements found"
+         );
+-        Glean.readermode.parseResult.accumulateSingleSample(
+-          PARSE_ERROR_TOO_MANY_ELEMENTS
+-        );
+         return null;
+       }
+     }
+@@ -387,14 +335,10 @@ export var ReaderMode = {
+       ]);
+     } catch (e) {
+       console.error("Error in ReaderWorker: ", e);
+-      Glean.readermode.parseResult.accumulateSingleSample(PARSE_ERROR_WORKER);
+     }
+ 
+     if (!article) {
+       this.log("Worker did not return an article");
+-      Glean.readermode.parseResult.accumulateSingleSample(
+-        PARSE_ERROR_NO_ARTICLE
+-      );
+       return null;
+     }
+ 
+@@ -417,7 +361,6 @@ export var ReaderMode = {
+ 
+     this._assignReadTime(article);
+ 
+-    Glean.readermode.parseResult.accumulateSingleSample(PARSE_SUCCESS);
+     return article;
+   },
+ 
+diff --git a/toolkit/components/translations/TranslationsFeature.sys.mjs b/toolkit/components/translations/TranslationsFeature.sys.mjs
+index 56a21f9aeb..c9542f8958 100644
+--- a/toolkit/components/translations/TranslationsFeature.sys.mjs
++++ b/toolkit/components/translations/TranslationsFeature.sys.mjs
+@@ -22,8 +22,6 @@ ChromeUtils.defineESModuleGetters(lazy, {
+   TranslationsUtils:
+     "chrome://global/content/translations/TranslationsUtils.mjs",
+   EngineProcess: "chrome://global/content/ml/EngineProcess.sys.mjs",
+-  TranslationsTelemetry:
+-    "chrome://global/content/translations/TranslationsTelemetry.sys.mjs",
+   TranslationsParent: "resource://gre/actors/TranslationsParent.sys.mjs",
+ });
+ 
+@@ -137,7 +135,6 @@ export class TranslationsFeature extends AIFeature {
+       lazy.EngineProcess.destroyTranslationsEngine(),
+       TranslationsFeature.#deleteAllArtifacts(),
+     ]);
+-    lazy.TranslationsTelemetry.onFeatureReset();
+   }
+ 
+   /**
+@@ -154,7 +151,6 @@ export class TranslationsFeature extends AIFeature {
+ 
+     Services.prefs.setStringPref(AI_CONTROL_TRANSLATIONS_PREF, "enabled");
+     Services.prefs.setBoolPref(TRANSLATIONS_ENABLE_PREF, true);
+-    lazy.TranslationsTelemetry.onFeatureEnable();
+   }
+ 
+   /**
+@@ -176,7 +172,6 @@ export class TranslationsFeature extends AIFeature {
+       lazy.EngineProcess.destroyTranslationsEngine(),
+       TranslationsFeature.#deleteAllArtifacts(),
+     ]);
+-    lazy.TranslationsTelemetry.onFeatureDisable();
+   }
+ 
+   /**
+diff --git a/toolkit/components/translations/actors/AboutTranslationsChild.sys.mjs b/toolkit/components/translations/actors/AboutTranslationsChild.sys.mjs
+index 8f9fbcd6f8..a91ede5d7b 100644
+--- a/toolkit/components/translations/actors/AboutTranslationsChild.sys.mjs
++++ b/toolkit/components/translations/actors/AboutTranslationsChild.sys.mjs
+@@ -158,7 +158,6 @@ export class AboutTranslationsChild extends JSWindowActorChild {
+       "AT_identifyLanguage",
+       "AT_getDisplayName",
+       "AT_getScriptDirection",
+-      "AT_telemetry",
+       "RPMGetFormatURLPref",
+     ];
+     for (const name of fns) {
+@@ -335,17 +334,4 @@ export class AboutTranslationsChild extends JSWindowActorChild {
+   AT_getScriptDirection(locale) {
+     return Services.intl.getScriptDirection(locale);
+   }
+-
+-  /**
+-   * Sends telemetry data to the TranslationsEngine.
+-   *
+-   * @param {string} telemetryFunctionName - The name of the telemetry function.
+-   * @param {object} telemetryData - The data associated with the telemetry event.
+-   */
+-  AT_telemetry(telemetryFunctionName, telemetryData) {
+-    this.sendAsyncMessage("AboutTranslations:Telemetry", {
+-      telemetryFunctionName,
+-      telemetryData,
+-    });
+-  }
+ }
+diff --git a/toolkit/components/translations/actors/AboutTranslationsParent.sys.mjs b/toolkit/components/translations/actors/AboutTranslationsParent.sys.mjs
+index b6036e7ad7..62d01c0d3b 100644
+--- a/toolkit/components/translations/actors/AboutTranslationsParent.sys.mjs
++++ b/toolkit/components/translations/actors/AboutTranslationsParent.sys.mjs
+@@ -151,23 +151,6 @@ export class AboutTranslationsParent extends JSWindowActorParent {
+         await lazy.TranslationsFeature.enable();
+         return undefined;
+       }
+-      case "AboutTranslations:Telemetry": {
+-        const { telemetryFunctionName, telemetryData } = data;
+-        const aboutTranslationsTelemetry =
+-          lazy.TranslationsParent.telemetry().aboutTranslationsPage();
+-        const telemetryFunction =
+-          aboutTranslationsTelemetry[telemetryFunctionName];
+-
+-        if (typeof telemetryFunction !== "function") {
+-          throw new Error(
+-            `Unknown AboutTranslationsTelemetry function name '${telemetryFunctionName}'`
+-          );
+-        }
+-
+-        telemetryFunction(telemetryData);
+-
+-        return undefined;
+-      }
+       default: {
+         throw new Error("Unknown AboutTranslations message: " + name);
+       }
+diff --git a/toolkit/components/translations/actors/TranslationsEngineChild.sys.mjs b/toolkit/components/translations/actors/TranslationsEngineChild.sys.mjs
+index c4fce4b053..02b7e91f4e 100644
+--- a/toolkit/components/translations/actors/TranslationsEngineChild.sys.mjs
++++ b/toolkit/components/translations/actors/TranslationsEngineChild.sys.mjs
+@@ -148,36 +148,6 @@ export class TranslationsEngineChild extends JSProcessActorChild {
+     lazy.console.error(...args);
+   }
+ 
+-  /**
+-   * Reports translation engine performance data to telemetry.
+-   *
+-   * @param {object} data
+-   * @param {string} data.sourceLanguage - The BCP-47 language tag of the source text.
+-   * @param {string} data.targetLanguage - The BCP-47 language tag of the target text.
+-   * @param {number} data.totalInferenceSeconds - Total total seconds spent in active translation inference.
+-   * @param {number} data.totalTranslatedWords - Total total count of words that were translated.
+-   * @param {number} data.totalCompletedRequests - Total total count of completed translation requests.
+-   */
+-  TE_reportEnginePerformance({
+-    sourceLanguage,
+-    targetLanguage,
+-    totalInferenceSeconds,
+-    totalTranslatedWords,
+-    totalCompletedRequests,
+-  }) {
+-    if (this.#isDestroyed) {
+-      return;
+-    }
+-
+-    this.sendAsyncMessage("TranslationsEngine:ReportEnginePerformance", {
+-      sourceLanguage,
+-      targetLanguage,
+-      totalInferenceSeconds,
+-      totalTranslatedWords,
+-      totalCompletedRequests,
+-    });
+-  }
+-
+   /**
+    * @param {LanguagePair} languagePair
+    *
+diff --git a/toolkit/components/translations/actors/TranslationsEngineParent.sys.mjs b/toolkit/components/translations/actors/TranslationsEngineParent.sys.mjs
+index dc72a89fbd..3156d01d19 100644
+--- a/toolkit/components/translations/actors/TranslationsEngineParent.sys.mjs
++++ b/toolkit/components/translations/actors/TranslationsEngineParent.sys.mjs
+@@ -5,8 +5,6 @@
+ const lazy = {};
+ ChromeUtils.defineESModuleGetters(lazy, {
+   TranslationsParent: "resource://gre/actors/TranslationsParent.sys.mjs",
+-  TranslationsTelemetry:
+-    "chrome://global/content/translations/TranslationsTelemetry.sys.mjs",
+ });
+ 
+ /**
+@@ -48,31 +46,9 @@ export class TranslationsEngineParent extends JSProcessActorParent {
+         const { languagePair } = data;
+ 
+         /** @type {Promise<TranslationsEnginePayload>} */
+-        const payloadPromise =
+-          lazy.TranslationsParent.getTranslationsEnginePayload(languagePair);
+-
+-        payloadPromise.catch(error => {
+-          lazy.TranslationsParent.telemetry().onError(String(error));
+-        });
+-
+-        return payloadPromise;
+-      }
+-      case "TranslationsEngine:ReportEnginePerformance": {
+-        const {
+-          sourceLanguage,
+-          targetLanguage,
+-          totalInferenceSeconds,
+-          totalTranslatedWords,
+-          totalCompletedRequests,
+-        } = data;
+-        lazy.TranslationsTelemetry.onReportEnginePerformance({
+-          sourceLanguage,
+-          targetLanguage,
+-          totalInferenceSeconds,
+-          totalTranslatedWords,
+-          totalCompletedRequests,
+-        });
+-        return undefined;
++        return lazy.TranslationsParent.getTranslationsEnginePayload(
++          languagePair
++        );
+       }
+       case "TranslationsEngine:ReportEngineStatus": {
+         const { innerWindowId, status } = data;
+diff --git a/toolkit/components/translations/actors/TranslationsParent.sys.mjs b/toolkit/components/translations/actors/TranslationsParent.sys.mjs
+index c5e51e4650..e11cbc829c 100644
+--- a/toolkit/components/translations/actors/TranslationsParent.sys.mjs
++++ b/toolkit/components/translations/actors/TranslationsParent.sys.mjs
+@@ -45,7 +45,6 @@ const USE_LEXICAL_SHORTLIST_PREF = "browser.translations.useLexicalShortlist";
+  * @property {boolean} automaticallyPopupPref
+  * @property {any} BrowserHandler
+  * @property {typeof import("resource://services-settings/remote-settings.sys.mjs").RemoteSettings} RemoteSettings
+- * @property {typeof import("chrome://global/content/translations/TranslationsTelemetry.sys.mjs").TranslationsTelemetry} TranslationsTelemetry
+  * @property {typeof import("chrome://global/content/ml/EngineProcess.sys.mjs").EngineProcess} EngineProcess
+  */
+ 
+@@ -104,8 +103,6 @@ ChromeUtils.defineESModuleGetters(lazy, {
+   setTimeout: "resource://gre/modules/Timer.sys.mjs",
+   TranslationsFeature:
+     "chrome://global/content/translations/TranslationsFeature.sys.mjs",
+-  TranslationsTelemetry:
+-    "chrome://global/content/translations/TranslationsTelemetry.sys.mjs",
+   TranslationsUtils:
+     "chrome://global/content/translations/TranslationsUtils.mjs",
+   EngineProcess: "chrome://global/content/ml/EngineProcess.sys.mjs",
+@@ -833,15 +830,6 @@ export class TranslationsParent extends JSWindowActorParent {
+    */
+   static NEVER_TRANSLATE_LANGS_PREF = NEVER_TRANSLATE_LANGS_PREF;
+ 
+-  /**
+-   * Telemetry functions for Translations
+-   *
+-   * @returns {TranslationsTelemetry}
+-   */
+-  static telemetry() {
+-    return lazy.TranslationsTelemetry;
+-  }
+-
+   /**
+    * TODO(Bug 1834306) - Cu.isInAutomation doesn't recognize Marionette and RemoteAgent
+    * tests.
+@@ -1197,21 +1185,6 @@ export class TranslationsParent extends JSWindowActorParent {
+     TranslationsParent.#hostsOffered = new Set();
+   }
+ 
+-  /**
+-   * Returns the word count of the text for a given language.
+-   *
+-   * @param {string} langTag - A BCP-47 language tag.
+-   * @param {string} text - The text for which to count words.
+-   *
+-   * @returns {number} - The count of words in the text.
+-   * @throws If a segmenter could not be created for the given language tag.
+-   */
+-  static countWords(langTag, text) {
+-    const segmenter = new Intl.Segmenter(langTag, { granularity: "word" });
+-    const segments = Array.from(segmenter.segment(text));
+-    return segments.filter(segment => segment.isWordLike).length;
+-  }
+-
+   /**
+    * Retrieves the Translations actor from the current browser context.
+    *
+@@ -3717,8 +3690,6 @@ export class TranslationsParent extends JSWindowActorParent {
+       return;
+     }
+ 
+-    const { docLangTag } = detectedLanguages;
+-
+     if (!this.innerWindowId) {
+       throw new Error(
+         "The innerWindowId for the TranslationsParent was not available."
+@@ -3745,14 +3716,6 @@ export class TranslationsParent extends JSWindowActorParent {
+ 
+     this.languageState.requestedLanguagePair = languagePair;
+ 
+-    TranslationsParent.telemetry().onTranslate({
+-      docLangTag,
+-      sourceLanguage,
+-      targetLanguage,
+-      autoTranslate: reportAsAutoTranslate,
+-      requestTarget: "full_page",
+-    });
+-
+     TranslationsParent.storeMostRecentTargetLanguage(targetLanguage);
+ 
+     let isFindBarOpen;
+@@ -3799,7 +3762,6 @@ export class TranslationsParent extends JSWindowActorParent {
+       );
+       return;
+     }
+-    TranslationsParent.telemetry().onRestorePage();
+ 
+     const browser = this.#getBrowserFromContext();
+     if (!browser) {
+@@ -3921,29 +3883,6 @@ export class TranslationsParent extends JSWindowActorParent {
+       result.confident = false;
+     }
+ 
+-    const htmlLangAttribute =
+-      this.languageState?.detectedLanguages?.htmlLangAttribute ?? null;
+-    const identifiedLanguage = result.language;
+-
+-    TranslationsParent.telemetry().onIdentifyPageLanguage({
+-      htmlLangAttribute,
+-      identifiedLanguage,
+-      langTagsMatch: htmlLangAttribute
+-        ? lazy.TranslationsUtils.langTagsMatch(
+-            htmlLangAttribute,
+-            identifiedLanguage
+-          )
+-        : null,
+-      isLangAttributeValid: htmlLangAttribute
+-        ? lazy.TranslationsUtils.isLangTagValid(htmlLangAttribute)
+-        : null,
+-      extractedCodeUnits: pageText.length,
+-      extractionTime,
+-      identificationTime,
+-      totalTime: extractionTime + identificationTime,
+-      confident: result.confident,
+-    });
+-
+     return result;
+   }
+ 
+diff --git a/toolkit/components/translations/content/about-translations.mjs b/toolkit/components/translations/content/about-translations.mjs
+index 63397d648d..2675dce7c9 100644
+--- a/toolkit/components/translations/content/about-translations.mjs
++++ b/toolkit/components/translations/content/about-translations.mjs
+@@ -9,7 +9,7 @@
+ /* global AT_getAppLocaleAsBCP47, AT_getSupportedLanguages, AT_log, AT_getScriptDirection,
+    AT_getDisplayName, AT_logError, AT_createTranslationsPort, AT_isHtmlTranslation,
+    AT_isTranslationEngineSupported, AT_isInAutomation, AT_identifyLanguage, AT_clearSourceText,
+-   AT_telemetry, AT_isEnabledStateManagedByPolicy, AT_enableTranslationsFeature */
++   AT_isEnabledStateManagedByPolicy, AT_enableTranslationsFeature */
+ 
+ import { Translator } from "chrome://global/content/translations/Translator.mjs";
+ 
+@@ -33,16 +33,6 @@ window.THROTTLE_DELAY = 200;
+  */
+ window.DEBOUNCE_DELAY = 400;
+ 
+-/**
+- * This is the delay for throttling translation-request telemetry in about:translations.
+- *
+- * These events will trigger at most once per interval, unless the throttle
+- * is manually reset by context changes (e.g. source clear or language change).
+- *
+- * Applying this on the window allows tests to override the delay milliseconds.
+- */
+-window.TRANSLATION_REQUEST_TELEMETRY_THROTTLE_DELAY = 5_000;
+-
+ /**
+  * This is the default duration, in milliseconds, that the copy button remains
+  * in the "copied" state before reverting back to its default state.
+@@ -183,27 +173,6 @@ class AboutTranslations {
+    */
+   #copyButtonResetTimeoutId = null;
+ 
+-  /**
+-   * A timeout id for throttling translation-request telemetry.
+-   *
+-   * @type {number | null}
+-   */
+-  #translationRequestTelemetryThrottleTimeoutId = null;
+-
+-  /**
+-   * The word-count segmenter for the current source language.
+-   *
+-   * @type {Intl.Segmenter | null}
+-   */
+-  #wordCountSegmenter = null;
+-
+-  /**
+-   * The language tag of the current word-count segmenter.
+-   *
+-   * @type {string}
+-   */
+-  #wordCountSegmenterLanguageTag = "";
+-
+   /**
+    * An optional delay override for resetting the copy button.
+    *
+@@ -283,10 +252,6 @@ class AboutTranslations {
+   constructor(isTranslationsEngineSupported) {
+     this.#isTranslationsEngineSupported = isTranslationsEngineSupported;
+ 
+-    AT_telemetry("onOpen", {
+-      maintainFlow: false,
+-    });
+-
+     if (!isTranslationsEngineSupported) {
+       this.#readyPromiseWithResolvers.reject();
+       this.#showUnsupportedInfoMessage();
+@@ -658,7 +623,6 @@ class AboutTranslations {
+   #onUnblockFeatureButton = async () => {
+     const { unblockFeatureButton } = this.elements;
+     unblockFeatureButton.setAttribute("disabled", "true");
+-    AT_telemetry("onUnblockFeature");
+ 
+     try {
+       await AT_enableTranslationsFeature();
+@@ -688,16 +652,12 @@ class AboutTranslations {
+ 
+     event.preventDefault();
+     this.#clearSourceText();
+-
+-    AT_telemetry("onClearSourceTextButton");
+   };
+ 
+   /**
+    * Handles clicks on the swap-languages button.
+    */
+   #onSwapLanguagesButton = () => {
+-    AT_telemetry("onSwapButton");
+-    this.#clearTranslationRequestTelemetryThrottle();
+     this.#disableSwapLanguagesButton();
+     this.#maybeSwapLanguages();
+     this.#updateURLFromUI();
+@@ -714,7 +674,6 @@ class AboutTranslations {
+ 
+     this.#updateURLFromUI();
+     this.#resetDetectLanguageOptionText();
+-    this.#clearTranslationRequestTelemetryThrottle();
+ 
+     if (previouslyDetectedLanguageWasExplicitlySelected) {
+       // This represents the case where we were previously on the "Detect language"
+@@ -734,7 +693,6 @@ class AboutTranslations {
+    * Handles change events on the target-language selector.
+    */
+   #onTargetLanguageChange = () => {
+-    this.#clearTranslationRequestTelemetryThrottle();
+     this.#disableSwapLanguagesButton();
+     this.#updateURLFromUI();
+     this.#maybeRequestTranslation({ allowFromErrorState: true });
+@@ -778,7 +736,6 @@ class AboutTranslations {
+    * Handles retry clicks from the translation error message.
+    */
+   #onTranslationErrorRetry = () => {
+-    AT_telemetry("onTryAgainButton");
+     this.#maybeRequestTranslation({ allowFromErrorState: true });
+   };
+ 
+@@ -806,7 +763,6 @@ class AboutTranslations {
+       return;
+     }
+ 
+-    AT_telemetry("onCopyButton");
+     this.#showCopyButtonCopiedState();
+   };
+ 
+@@ -1005,9 +961,6 @@ class AboutTranslations {
+     }
+ 
+     messageBar.hidden = !visible;
+-    if (visible) {
+-      this.#recordTopLevelMessageBarTelemetry(messageBar);
+-    }
+ 
+     const eventNames =
+       this.#getTopLevelMessageBarVisibilityEventNames(messageBar);
+@@ -1018,44 +971,6 @@ class AboutTranslations {
+     dispatchTestEvent(visible ? eventNames.shown : eventNames.hidden);
+   }
+ 
+-  /**
+-   * Records telemetry when a top-level message bar is shown.
+-   *
+-   * @param {HTMLElement} messageBar
+-   */
+-  #recordTopLevelMessageBarTelemetry(messageBar) {
+-    const {
+-      unsupportedInfoMessage,
+-      policyDisabledInfoMessage,
+-      languageLoadErrorMessage,
+-      featureBlockedInfoMessage,
+-    } = this.elements;
+-
+-    switch (messageBar) {
+-      case unsupportedInfoMessage: {
+-        AT_telemetry("onUnsupportedInfoMessage");
+-        return;
+-      }
+-      case policyDisabledInfoMessage: {
+-        AT_telemetry("onPolicyDisabledInfoMessage");
+-        return;
+-      }
+-      case languageLoadErrorMessage: {
+-        AT_telemetry("onLanguageLoadErrorMessage");
+-        return;
+-      }
+-      case featureBlockedInfoMessage: {
+-        AT_telemetry("onFeatureBlockedInfoMessage");
+-        return;
+-      }
+-      default: {
+-        AT_logError(
+-          `Unexpected top-level message bar for telemetry: ${messageBar.id || "<no-id>"}`
+-        );
+-      }
+-    }
+-  }
+-
+   /**
+    * Returns test events for top-level message bar visibility changes.
+    *
+@@ -1155,8 +1070,6 @@ class AboutTranslations {
+       detectedLanguageUnsupportedHeading,
+       detectedLanguageUnsupportedMessage,
+     } = this.elements;
+-    const wasHidden = detectedLanguageUnsupportedMessage.hidden;
+-
+     const languageLabel =
+       this.#detectedLanguageDisplayName || this.#detectedLanguage;
+     if (languageLabel) {
+@@ -1173,9 +1086,6 @@ class AboutTranslations {
+     }
+ 
+     detectedLanguageUnsupportedMessage.hidden = false;
+-    if (wasHidden) {
+-      this.#recordUnsupportedLanguageMessageTelemetry();
+-    }
+     this.#requestSectionHeightsUpdate({ scheduleCallback: false });
+     document.l10n
+       .translateFragment(detectedLanguageUnsupportedMessage)
+@@ -1206,7 +1116,6 @@ class AboutTranslations {
+       return;
+     }
+ 
+-    this.#clearTranslationRequestTelemetryThrottle();
+     targetSection.classList.add("has-translation-error");
+     translationErrorMessage.hidden = false;
+     this.#disableSwapLanguagesButton();
+@@ -1373,7 +1282,6 @@ class AboutTranslations {
+     this.#updateSourceScriptDirection();
+ 
+     if (previousDetectedLanguage !== detectedLanguage) {
+-      this.#clearTranslationRequestTelemetryThrottle();
+       dispatchTestEvent("AboutTranslationsTest:DetectedLanguageUpdated", {
+         language: detectedLanguage,
+       });
+@@ -1658,17 +1566,6 @@ class AboutTranslations {
+     this.#getCopyButtonResetDelay();
+   }
+ 
+-  /**
+-   * Clears translation-request telemetry throttling for automated tests.
+-   */
+-  testClearTranslationRequestTelemetryThrottle() {
+-    if (!AT_isInAutomation()) {
+-      throw new Error("Test-only function called outside of automation.");
+-    }
+-
+-    this.#clearTranslationRequestTelemetryThrottle();
+-  }
+-
+   /**
+    * If the currently selected language pair is determined to be swappable,
+    * swaps the active source language with the active target language,
+@@ -1752,135 +1649,6 @@ class AboutTranslations {
+     return Boolean(this.elements.sourceSectionTextArea.value);
+   }
+ 
+-  /**
+-   * Returns the configured throttle delay for translation-request telemetry.
+-   *
+-   * @returns {number}
+-   */
+-  #getTranslationRequestTelemetryThrottleDelay() {
+-    const delay = Number(window.TRANSLATION_REQUEST_TELEMETRY_THROTTLE_DELAY);
+-    return Number.isFinite(delay) && delay >= 0 ? delay : 5_000;
+-  }
+-
+-  /**
+-   * Clears the active translation-request telemetry throttle timer.
+-   */
+-  #clearTranslationRequestTelemetryThrottle() {
+-    if (this.#translationRequestTelemetryThrottleTimeoutId !== null) {
+-      clearTimeout(this.#translationRequestTelemetryThrottleTimeoutId);
+-      this.#translationRequestTelemetryThrottleTimeoutId = null;
+-    }
+-  }
+-
+-  /**
+-   * Determines whether translation-request telemetry should be recorded now.
+-   *
+-   * @returns {boolean}
+-   */
+-  #shouldRecordTranslationRequestTelemetry() {
+-    if (this.#translationRequestTelemetryThrottleTimeoutId !== null) {
+-      return false;
+-    }
+-
+-    this.#translationRequestTelemetryThrottleTimeoutId = setTimeout(() => {
+-      this.#translationRequestTelemetryThrottleTimeoutId = null;
+-    }, this.#getTranslationRequestTelemetryThrottleDelay());
+-
+-    return true;
+-  }
+-
+-  /**
+-   * Counts the words in the text for the given language tag.
+-   *
+-   * @param {string} text - The text for which to count words.
+-   * @param {string | null} [languageTag=null] - An optional BCP-47 language tag.
+-   *
+-   * @returns {number | null} The count of words in the text, or null when no language tag is available.
+-   */
+-  #countWords(text, languageTag = null) {
+-    if (!languageTag) {
+-      return null;
+-    }
+-
+-    let segmenter = this.#wordCountSegmenter;
+-
+-    if (
+-      // We have not yet cached a word segmenter.
+-      !segmenter ||
+-      // Our cached segmenter no longer matches the source language.
+-      this.#wordCountSegmenterLanguageTag !== languageTag
+-    ) {
+-      segmenter = new Intl.Segmenter(languageTag, { granularity: "word" });
+-      this.#wordCountSegmenter = segmenter;
+-      this.#wordCountSegmenterLanguageTag = languageTag;
+-    }
+-
+-    const segments = Array.from(segmenter.segment(text));
+-    return segments.filter(segment => segment.isWordLike).length;
+-  }
+-
+-  /**
+-   * Records a translation-request telemetry event when the throttle allows it.
+-   *
+-   * @param {object} data
+-   * @param {string} data.sourceLanguage
+-   * @param {string} data.targetLanguage
+-   * @param {string} data.sourceText
+-   */
+-  async #maybeRecordTranslationRequestTelemetry({
+-    sourceLanguage,
+-    targetLanguage,
+-    sourceText,
+-  }) {
+-    if (!this.#shouldRecordTranslationRequestTelemetry()) {
+-      return;
+-    }
+-
+-    let sourceTextWordCount;
+-    try {
+-      sourceTextWordCount = this.#countWords(sourceText, sourceLanguage);
+-    } catch (error) {
+-      AT_logError(error);
+-    }
+-
+-    try {
+-      AT_telemetry("onTranslate", {
+-        autoTranslate: false,
+-        sourceLanguage,
+-        targetLanguage,
+-        sourceTextCodeUnits: sourceText.length,
+-        sourceTextWordCount,
+-      });
+-    } catch (error) {
+-      AT_logError(error);
+-    }
+-  }
+-
+-  /**
+-   * Records an unsupported-language-message telemetry event.
+-   */
+-  #recordUnsupportedLanguageMessageTelemetry() {
+-    const sourceText = this.#getSourceText();
+-    const detectedLanguage = this.#detectedLanguage;
+-
+-    let sourceTextWordCount;
+-    try {
+-      sourceTextWordCount = this.#countWords(sourceText, detectedLanguage);
+-    } catch (error) {
+-      AT_logError(error);
+-    }
+-
+-    try {
+-      AT_telemetry("onUnsupportedLanguageMessage", {
+-        detectedLanguage,
+-        sourceTextCodeUnits: sourceText.length,
+-        sourceTextWordCount,
+-      });
+-    } catch (error) {
+-      AT_logError(error);
+-    }
+-  }
+-
+   /**
+    * Shows or hides the source clear button based on whether the textarea has text.
+    */
+@@ -1928,7 +1696,6 @@ class AboutTranslations {
+     this.#requestSectionHeightsUpdate({ scheduleCallback: false });
+ 
+     if (!value && hadValueBefore) {
+-      this.#clearTranslationRequestTelemetryThrottle();
+       dispatchTestEvent("AboutTranslationsTest:ClearSourceText");
+     }
+ 
+@@ -2027,8 +1794,6 @@ class AboutTranslations {
+     const targetLanguage = urlParams.get("trg");
+     const sourceText = urlParams.get("text") ?? "";
+     const { sourceLanguageSelector, targetLanguageSelector } = this.elements;
+-    const previousSourceLanguage = sourceLanguageSelector.value;
+-    const previousTargetLanguage = targetLanguageSelector.value;
+ 
+     sourceLanguageSelector.value = "detect";
+     targetLanguageSelector.value = "";
+@@ -2050,13 +1815,6 @@ class AboutTranslations {
+       targetLanguageSelector.value = targetLanguage;
+     }
+ 
+-    if (
+-      sourceLanguageSelector.value !== previousSourceLanguage ||
+-      targetLanguageSelector.value !== previousTargetLanguage
+-    ) {
+-      this.#clearTranslationRequestTelemetryThrottle();
+-    }
+-
+     this.#setSourceText(sourceText);
+   }
+ 
+@@ -2236,7 +1994,6 @@ class AboutTranslations {
+       );
+ 
+       if (!sourceText) {
+-        this.#clearTranslationRequestTelemetryThrottle();
+         this.#setTargetText("");
+ 
+         if (this.#isDetectLanguageSelected()) {
+@@ -2352,12 +2109,6 @@ class AboutTranslations {
+         translationId,
+       });
+ 
+-      void this.#maybeRecordTranslationRequestTelemetry({
+-        sourceLanguage: selectedLanguagePair.sourceLanguage,
+-        targetLanguage: selectedLanguagePair.targetLanguage,
+-        sourceText,
+-      });
+-
+       const startTime = performance.now();
+       const translationRequest = this.#translator.translate(
+         sourceText,
+diff --git a/toolkit/components/translations/content/translations-engine.sys.mjs b/toolkit/components/translations/content/translations-engine.sys.mjs
+index 52ff8827d3..09cac8f9e3 100644
+--- a/toolkit/components/translations/content/translations-engine.sys.mjs
++++ b/toolkit/components/translations/content/translations-engine.sys.mjs
+@@ -104,9 +104,6 @@ function TE_requestEnginePayload(...args) {
+   }
+   return actor.TE_requestEnginePayload(...args);
+ }
+-function TE_reportEnginePerformance(...args) {
+-  return getEngineActor()?.TE_reportEnginePerformance(...args);
+-}
+ function TE_reportEngineStatus(...args) {
+   return getEngineActor()?.TE_reportEngineStatus(...args);
+ }
+@@ -157,13 +154,6 @@ export class TranslationsEngine {
+    */
+   static #cachedEngines = new Map();
+ 
+-  /**
+-   * A DOMParser instance used for parsing HTML strings into DOM objects.
+-   *
+-   * @type {DOMParser}
+-   */
+-  static #domParser = new DOMParser();
+-
+   /**
+    * The ID of a timer that keeps the engine alive in the cache.
+    *
+@@ -188,34 +178,6 @@ export class TranslationsEngine {
+    */
+   #messageId = 0;
+ 
+-  /**
+-   * The total count of completed translation requests.
+-   *
+-   * @type {number}
+-   */
+-  #totalCompletedRequests = 0;
+-
+-  /**
+-   * The total count of words translated across all requests.
+-   *
+-   * @type {number}
+-   */
+-  #totalTranslatedWords = 0;
+-
+-  /**
+-   * The total milliseconds spent in active translation inference.
+-   *
+-   * @type {number}
+-   */
+-  #totalInferenceMilliseconds = 0;
+-
+-  /**
+-   * A word segmenter instance corresponding to the language of the source text.
+-   *
+-   * @type {Intl.Segmenter | null}
+-   */
+-  #wordSegmenter = null;
+-
+   /**
+    * Returns a getter function that will create a translations engine on the first
+    * call, and then return the cached one. After a timeout when the engine hasn't
+@@ -322,7 +284,6 @@ export class TranslationsEngine {
+   terminate = (force = false) => {
+     const message = `Terminating translations engine "${this.languagePairKey}".`;
+ 
+-    this.#maybeReportEnginePerformance();
+     TE_addProfilerMarker({ message });
+     TE_log(message);
+     this.#worker.terminate();
+@@ -362,28 +323,6 @@ export class TranslationsEngine {
+     }
+   }
+ 
+-  /**
+-   * Reports this engine's performance metrics to telemetry if it
+-   * has completed at least one successful translation request.
+-   */
+-  #maybeReportEnginePerformance() {
+-    if (!this.#totalCompletedRequests) {
+-      // This engine did not translate any requests to completion.
+-      // There is nothing to report.
+-      return;
+-    }
+-
+-    const { sourceLanguage, targetLanguage } = this.languagePair;
+-
+-    TE_reportEnginePerformance({
+-      sourceLanguage,
+-      targetLanguage,
+-      totalInferenceSeconds: this.#totalInferenceMilliseconds / 1000,
+-      totalTranslatedWords: this.#totalTranslatedWords,
+-      totalCompletedRequests: this.#totalCompletedRequests,
+-    });
+-  }
+-
+   /**
+    * Construct and initialize the worker.
+    *
+@@ -413,14 +352,6 @@ export class TranslationsEngine {
+       };
+       this.#worker.addEventListener("message", onMessage);
+ 
+-      try {
+-        this.#wordSegmenter = new Intl.Segmenter(this.sourceLanguage, {
+-          granularity: "word",
+-        });
+-      } catch (error) {
+-        reject(error);
+-      }
+-
+       // Schedule the first timeout for keeping the engine alive.
+       this.keepAlive();
+     });
+@@ -453,31 +384,6 @@ export class TranslationsEngine {
+     );
+   }
+ 
+-  /**
+-   * Counts the number of words in the given source text.
+-   *
+-   * @param {string} sourceText - The text to be counted.
+-   * @param {boolean} isHTML - Whether to parse the text as HTML.
+-   * @returns {number} - The total count of word-like segments in the text.
+-   */
+-  #countWords(sourceText, isHTML) {
+-    if (isHTML) {
+-      sourceText = TranslationsEngine.#domParser.parseFromString(
+-        sourceText,
+-        "text/html"
+-      ).documentElement.textContent;
+-    }
+-
+-    let wordCount = 0;
+-    for (const { isWordLike } of this.#wordSegmenter.segment(sourceText)) {
+-      if (isWordLike) {
+-        wordCount += 1;
+-      }
+-    }
+-
+-    return wordCount;
+-  }
+-
+   /**
+    * The implementation for translation. Use translateText or translateHTML for the
+    * public API.
+@@ -516,14 +422,7 @@ export class TranslationsEngine {
+           // can queue up at once, and then it can take minutes to resolve them all.
+           this.keepAlive();
+ 
+-          const { targetText, inferenceMilliseconds } = data;
+-
+-          resolve(targetText);
+-
+-          const sourceTextWordCount = this.#countWords(sourceText, isHTML);
+-          this.#totalInferenceMilliseconds += inferenceMilliseconds;
+-          this.#totalTranslatedWords += sourceTextWordCount;
+-          this.#totalCompletedRequests += 1;
++          resolve(data.targetText);
+         }
+         if (data.type === "translation-error") {
+           reject(data.error);
+diff --git a/toolkit/crashreporter/CrashSubmit.sys.mjs b/toolkit/crashreporter/CrashSubmit.sys.mjs
+index 7f92c66e45..e620474f6b 100644
+--- a/toolkit/crashreporter/CrashSubmit.sys.mjs
++++ b/toolkit/crashreporter/CrashSubmit.sys.mjs
+@@ -217,15 +217,8 @@ Submitter.prototype = {
+           };
+           let err = xhrStatus(xhr.status);
+           if (err.length && err.startsWith("Discarded=")) {
+-            // Place the error code after, otherwise JS will complain we start
+-            // with a number when dealing with the telemetry value on JS side
+-            const errMsg = `${err.split("Discarded=")[1]}_${xhr.status}`;
+-            Glean.crashSubmission.collectorErrors[errMsg].add();
+             failmsg = `received bad response: ${xhr.status} ${err}`;
+           }
+-          if (xhr.status === 0) {
+-            Glean.crashSubmission.channelStatus[xhr.channel.status].add();
+-          }
+         }
+         let submitted = !!ret.CrashID;
+         let p = Promise.resolve();
+@@ -299,12 +292,9 @@ Submitter.prototype = {
+     switch (status) {
+       case SUCCESS:
+         this.resolveSubmitStatusPromise(ret.CrashID);
+-        Glean.crashSubmission.success.add(1);
+         break;
+       case FAILED:
+         this.rejectSubmitStatusPromise(`${FAILED}: ${ret}`);
+-        Glean.crashSubmission.failureEvent.record({ id: this.id, reason: ret });
+-        Glean.crashSubmission.failure.add(1);
+         break;
+       default:
+       // no callbacks invoked.
