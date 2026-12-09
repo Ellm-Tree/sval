@@ -660,8 +660,10 @@ extension AppModel {
     }
 
     /// Opens a link another app hands Sval, as its default browser, in a new
-    /// tab in front, over setup if it shows.
-    func openIncoming(_ url: URL) async {
+    /// tab in front, over setup if it shows. The share sheet's Open in Sval
+    /// hands its link wrapped in `OpenInSval`'s scheme.
+    func openIncoming(_ link: URL) async {
+        let url = OpenInSval.page(in: link) ?? link
         guard Self.opensHere(url.absoluteString) else { return }
         linksArrived += 1
         settingUp = false
