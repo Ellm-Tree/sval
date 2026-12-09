@@ -196,7 +196,7 @@
           controlAttrs: {
             label: "Link Docking",
             description:
-              "A rule sends a site's links from other apps to the Workspace you choose. A matching link opens in a Peek with the Workspace's sign-ins, and the Peek's button moves the page into the Workspace. With Peeks off, the link opens as a new tab in the Workspace. Sval uses the first rule that matches.",
+              "A rule sends a site's links from other apps to the Workspace you choose. A matching link opens in a Peek with the Workspace's sign-ins, and the Peek's button moves the page into the Workspace. When Peeks are off or the rule has Skip the Peek on, the link opens as a new tab in the Workspace. Sval uses the first rule that matches.",
             searchkeywords: "rules routing dock workspace",
           },
           items: [
@@ -225,6 +225,7 @@
             kind: lazy.SvalLinkRules.SITE,
             text: "",
             workspace: this._choices()[0]?.id ?? "",
+            tab: false,
           },
           editing: null,
           msg: "",
@@ -240,6 +241,8 @@
           this.drawRules();
         }
       });
+      // Skip the Peek is off limits while Peeks are off.
+      lifetime.pref(lazy.ENABLED_PREF, () => this.drawRules());
       // Workspaces are deleted and renamed in a browser window, so coming
       // back to this one is when they may have changed.
       window.addEventListener("focus", () => this.drawRules());
@@ -496,13 +499,25 @@
         dataset: { workspace: choice?.id ?? "" },
       });
       if (choice) {
+        const name = el(
+          "span",
+          { className: "sval-links-workspace-name" },
+          lazy.workspaceTitle(choice.name)
+        );
         where.append(
           this._tile(choice),
-          el(
-            "span",
-            { className: "sval-links-workspace-name" },
-            lazy.workspaceTitle(choice.name)
-          )
+          rule.tab
+            ? el(
+                "span",
+                { className: "sval-agent-words" },
+                name,
+                el(
+                  "span",
+                  { className: "sval-note sval-links-tab" },
+                  "Opens as a tab"
+                )
+              )
+            : name
         );
         if (choice.isolated) {
           where.append(
@@ -546,6 +561,7 @@
             kind: rule.kind,
             text: rule.value,
             workspace: choice ? rule.workspace : "",
+            tab: !!rule.tab,
           },
           adding: null,
           msg: "",
@@ -690,7 +706,7 @@
      *
      * @param {object[]} rules
      * @param {Map<string, object>} byId
-     * @param {object} draft `{ kind, text, workspace }`, as typed.
+     * @param {object} draft `{ kind, text, workspace, tab }`, as typed.
      * @param {number} at Where the rule is or will be.
      * @param {boolean} isAdd
      * @returns {Element}
@@ -727,6 +743,13 @@
         ]),
       ];
       workspace.value = draft.workspace;
+      const peekOn = Services.prefs.getBoolPref(lazy.ENABLED_PREF, true);
+      const tab = el("sval-switch", {
+        label: "Skip the Peek",
+        checked: draft.tab,
+        disabled: !peekOn,
+        dataset: { svalKey: `${prefix}-tab` },
+      });
       const ids = new Set(byId.keys());
 
       /**
@@ -777,16 +800,29 @@
         if (!choice) {
           return { saving: null, error: "", words: "Choose a Workspace." };
         }
-        const saving = { kind: kind.value, value, workspace: workspace.value };
+        const saving = {
+          kind: kind.value,
+          value,
+          workspace: workspace.value,
+          tab: tab.checked,
+        };
+        const name = lazy.workspaceTitle(choice.name);
+        let opens = `in a Peek signed in as ${name}`;
+        if (!peekOn) {
+          opens = `as a new tab in ${name}`;
+        } else if (tab.checked) {
+          opens = `as a new tab in ${name}, bypassing the usual Peek window`;
+        }
         const parts = [
-          `${
+          `When another app opens ${
             site
-              ? `Links from other apps to ${value} and its subdomains`
-              : `Links from other apps whose address contains "${value}"`
-          } dock in ${lazy.workspaceTitle(choice.name)}${
-            choice.isolated ? ", which is isolated." : "."
-          }`,
+              ? `a link to ${value} or a subdomain of ${value}`
+              : `a link with "${value}" in the address`
+          }, Sval opens the page ${opens}.`,
         ];
+        if (choice.isolated) {
+          parts.push(`${name} is isolated.`);
+        }
         const above = rules
           .slice(0, at)
           .findIndex(
@@ -831,6 +867,7 @@
           kind: kind.value,
           text,
           workspace: workspace.value,
+          tab: tab.checked,
         };
       };
       const row = ui()._addRow({
@@ -840,7 +877,7 @@
         name: isAdd ? "Add a rule" : `Edit rule ${at + 1}`,
         placeholder: "notion.so",
         text: draft.text,
-        inputs: [kind, { label: "Open in", input: workspace }],
+        inputs: [kind, { label: "Open in", input: workspace }, { input: tab }],
         read: text => {
           const { saving, error, words } = judge(text);
           return { can: !!saving, error, words };
@@ -885,14 +922,15 @@
         field.placeholder =
           kind.value === lr.SITE ? "notion.so" : "github.com/acme";
       };
-      for (const select of [kind, workspace]) {
-        select.addEventListener("change", () => {
+      for (const control of [kind, workspace, tab]) {
+        control.addEventListener("change", () => {
           describeKind();
           keep(field.value);
           row.describe();
         });
-        // Escape in a select leaves the row, as it does from the field.
-        select.addEventListener("keydown", event => {
+        // Escape in a select or the switch leaves the row, as it does from
+        // the field.
+        control.addEventListener("keydown", event => {
           if (event.key === "Escape") {
             event.preventDefault();
             event.stopPropagation();

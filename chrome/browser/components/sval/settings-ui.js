@@ -367,10 +367,11 @@
      * @param {string} [row.placeholder]
      * @param {string} [row.text] What the field holds.
      * @param {boolean} [row.mono] Whether the field's text is code.
-     * @param {Array<Element|{label: string, input: Element}>} [row.inputs]
-     *   Other inputs: an element sits after the field, and one with a label
-     *   takes a line of its own under the field, which puts Add and Cancel
-     *   on the row's last line.
+     * @param {Array<Element|{label?: string, input: Element}>} [row.inputs]
+     *   Other inputs: an element sits after the field, and one in an object
+     *   takes a line of its own under the field, under its label if it has
+     *   one, which puts Add and Cancel on the row's last line. An input that
+     *   labels itself, such as `sval-switch`, comes without one.
      * @param {function(string): {can: boolean, error?: string, words?: string}} row.read
      *   Whether `text` can be added: `error` shows on the field, `words`
      *   under the row.
@@ -464,10 +465,9 @@
               line(input, ...beside),
               ...lines.flatMap(each => {
                 each.input.id ||= `${id}-${lines.indexOf(each)}`;
-                return [
-                  this._fieldLabel(each.input, each.label),
-                  line(each.input),
-                ];
+                return each.label
+                  ? [this._fieldLabel(each.input, each.label), line(each.input)]
+                  : [line(each.input)];
               }),
               preview,
               line(add, cancel),

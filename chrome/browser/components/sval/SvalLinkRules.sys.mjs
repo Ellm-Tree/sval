@@ -5,7 +5,8 @@
  * Link routing's rules (link routing spec §6): each sends the links from
  * other apps that match it straight to a workspace, the first match in the
  * list winning. A rule matches a site, its subdomains included, or an
- * address that contains some text.
+ * address that contains some text. A rule may skip the Peek: its links
+ * open as a tab in its workspace while Peeks are on.
  *
  * The rules are one synced setting, a JSON list in {@link RULES_PREF}, so
  * the list's order travels with it and a reorder on one device is the order
@@ -94,13 +95,27 @@ function isRule(rule) {
       ? /^[a-z0-9._:-]+$/.test(rule.value)
       : containsValue(rule.value) === rule.value) &&
     typeof rule.workspace === "string" &&
-    rule.workspace !== ""
+    rule.workspace !== "" &&
+    (rule.tab === undefined || rule.tab === true)
   );
 }
 
 /**
+ * A rule as it is saved: the `tab` flag only on a rule that skips the Peek.
+ *
+ * @param {object} rule
+ * @returns {object}
+ */
+function saved(rule) {
+  const { kind, value, workspace } = rule;
+  return rule.tab
+    ? { kind, value, workspace, tab: true }
+    : { kind, value, workspace };
+}
+
+/**
  * @param {string} text The pref's value.
- * @returns {object[]|null} its rules, `{ kind, value, workspace }`, or null
+ * @returns {object[]|null} its rules, `{ kind, value, workspace, tab? }`, or null
  *   when it is not a list of rules.
  */
 function parse(text) {
@@ -116,7 +131,7 @@ function parse(text) {
   if (!Array.isArray(list) || !list.every(isRule)) {
     return null;
   }
-  return list.map(({ kind, value, workspace }) => ({ kind, value, workspace }));
+  return list.map(saved);
 }
 
 /** What `SvalSettingsSync` lets a synced list of rules be. */
@@ -149,12 +164,7 @@ export function setRules(list) {
     Services.prefs.clearUserPref(RULES_PREF);
     return;
   }
-  Services.prefs.setStringPref(
-    RULES_PREF,
-    JSON.stringify(
-      list.map(({ kind, value, workspace }) => ({ kind, value, workspace }))
-    )
-  );
+  Services.prefs.setStringPref(RULES_PREF, JSON.stringify(list.map(saved)));
 }
 
 /**
@@ -246,15 +256,13 @@ export function describe(rule) {
 }
 
 /**
- * The workspaces the rules send a link to, in the order they are tried.
+ * The rules a link matches, in the order they are tried.
  *
  * @param {nsIURI} uri An http or https address.
- * @returns {string[]} workspace ids, first match first.
+ * @returns {object[]} first match first.
  */
-export function workspacesFor(uri) {
-  return rules()
-    .filter(rule => matches(rule, uri))
-    .map(rule => rule.workspace);
+export function rulesFor(uri) {
+  return rules().filter(rule => matches(rule, uri));
 }
 
 export const SvalLinkRules = {
@@ -268,7 +276,7 @@ export const SvalLinkRules = {
   matches,
   ruleValue,
   rules,
+  rulesFor,
   setRules,
   siteValue,
-  workspacesFor,
 };

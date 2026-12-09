@@ -44,8 +44,9 @@ export const CATEGORY_ENTRY = "l-sval-external-links";
 
 /**
  * Where a page from another app opens: in a Peek of its own, docked in the
- * workspace a Link Docking rule names when one matches; in a rule's
- * workspace; in the frontmost ordinary window; or, as null, where Firefox
+ * workspace a Link Docking rule names when one matches, or as a tab there
+ * when that rule skips the Peek; in a rule's workspace; in the frontmost
+ * ordinary window; or, as null, where Firefox
  * opens it. Only a web page goes anywhere but Firefox's way; a file, or
  * anything else a command line can name, is Firefox's.
  *
@@ -54,14 +55,15 @@ export const CATEGORY_ENTRY = "l-sval-external-links";
  * on, a matching page opens in a Peek docked in the rule's workspace, and
  * with it off, as a tab in that workspace. Which of a match's workspaces
  * still exists is read from the tree as the page opens, so a rule's
- * workspace may turn out to be gone: the page then goes where it would have
- * gone with no rule. With the Peek on, an address whose file extension
+ * workspace may turn out to be gone: the next match applies, with its own
+ * choice of Peek or tab, and with none left the page goes where it would
+ * have gone with no rule. With the Peek on, an address whose file extension
  * names a type Gecko does not show is a download, and goes to a rule's
  * workspace or the frontmost ordinary window, where the Downloads panel
  * announces it (`SvalLinkDownloads`).
  *
  * @param {nsIURI} uri
- * @returns {{kind: "quick", workspaces: string[]}
+ * @returns {{kind: "quick", rules: object[]}
  *   |{kind: "rule", workspaces: string[]}|{kind: "window"}|null}
  */
 export function destinationFor(uri) {
@@ -69,10 +71,11 @@ export function destinationFor(uri) {
     return null;
   }
   const enabled = Services.prefs.getBoolPref(lazy.ENABLED_PREF, false);
-  const workspaces = lazy.SvalLinkRules.workspacesFor(uri);
+  const rules = lazy.SvalLinkRules.rulesFor(uri);
   if (enabled && lazy.SvalLinkDownloads.rendersInline(uri)) {
-    return { kind: "quick", workspaces };
+    return { kind: "quick", rules };
   }
+  const workspaces = rules.map(rule => rule.workspace);
   if (workspaces.length) {
     return { kind: "rule", workspaces };
   }
@@ -111,8 +114,20 @@ function openAsFirefoxDoes(uri) {
 }
 
 /**
+ * @param {object} destination From {@link destinationFor}.
+ * @returns {boolean} whether it may open as a Peek and nothing else: a
+ *   rule that skips the Peek needs a window.
+ */
+function peekOnly(destination) {
+  return (
+    destination.kind === "quick" && !destination.rules.some(rule => rule.tab)
+  );
+}
+
+/**
  * Opens one page where {@link destinationFor} sent it: in a Peek, docked in
- * the first of its rules' workspaces still there; in the first of those
+ * the first of its rules' workspaces still there, or as a tab in that
+ * workspace when its rule skips the Peek; in the first of those
  * workspaces; or else as Firefox does.
  *
  * @param {nsIURI} uri
@@ -121,7 +136,18 @@ function openAsFirefoxDoes(uri) {
  */
 async function openAt(uri, destination) {
   if (destination.kind === "quick") {
-    await lazy.SvalPeek.openDocked(uri, destination.workspaces);
+    const workspaces = destination.rules.map(rule => rule.workspace);
+    if (!peekOnly(destination)) {
+      const first = await lazy.SvalPeek.firstDestination(workspaces);
+      const winner = destination.rules.find(rule => rule.workspace === first);
+      if (
+        winner?.tab &&
+        (await lazy.SvalPeek.openInFirstWorkspace(uri, [first]))
+      ) {
+        return;
+      }
+    }
+    await lazy.SvalPeek.openDocked(uri, workspaces);
     return;
   }
   if (
@@ -236,7 +262,7 @@ const handler = {
     if (
       cmdLine.state === Ci.nsICommandLine.STATE_INITIAL_LAUNCH &&
       !leftToFirefox &&
-      taken.every(([, destination]) => destination.kind === "quick")
+      taken.every(([, destination]) => peekOnly(destination))
     ) {
       // A launch for pages that each open in a Peek opens the Peeks alone.
       // The session waits for the user's first window

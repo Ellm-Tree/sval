@@ -10,7 +10,8 @@
  * Link Docking (link routing spec §6, §7): rules made in Settings › Links
  * dock a link from another app in a workspace, the first match winning. The
  * link opens in a Peek signed in as that workspace, whose open button offers
- * it first, or, with the Peek off, as a tab in it. A link no rule docks
+ * it first, or, with the Peek off or a rule that skips it, as a tab in
+ * it. A link no rule docks
  * opens in an ordinary Peek. Every link arrives as a command line holding
  * `-url`, which these tests run through the registered command-line
  * handlers in their category's order, as `nsCommandLine::Run` does.
@@ -24,7 +25,12 @@ Services.scriptloader.loadSubScript(
 const { SvalPeek } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalPeek.sys.mjs"
 );
-const { RULES_PREF, setRules } = ChromeUtils.importESModule(
+const {
+  RULES_PREF,
+  SYNC_RULES,
+  rules: savedRules,
+  setRules,
+} = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalLinkRules.sys.mjs"
 );
 const { SvalWorkspaceJar } = ChromeUtils.importESModule(
@@ -158,6 +164,26 @@ async function routedTo(workspaceId) {
     "the page opens as a tab in the rule's workspace"
   );
   return expectOpened(gBrowser.selectedTab);
+}
+
+/**
+ * A link from another app, opened as a tab in a rule's workspace with no
+ * Peek.
+ *
+ * @param {string} workspaceId The rule's workspace.
+ * @returns {Promise<Element>} the tab.
+ */
+async function openedAsTab(workspaceId) {
+  runCommandLine(["-url", ROUTED]);
+  await TestUtils.waitForCondition(
+    () =>
+      SvalWindowWorkspace.of(window).id === workspaceId &&
+      gBrowser.selectedTab.linkedBrowser.currentURI.spec === ROUTED,
+    "the link opens as a tab in the rule's workspace"
+  );
+  const tab = expectOpened(gBrowser.selectedTab);
+  Assert.equal(SvalPeek.windows().length, 0, "no Peek opened");
+  return tab;
 }
 
 /**
@@ -386,15 +412,7 @@ add_task(async function with_the_peek_off_a_docked_link_opens_as_a_tab() {
   atTaskEnd(() => SpecialPowers.popPrefEnv());
   const work = await workspace("Work");
   rulesAre([{ kind: "site", value: "example.com", workspace: work }]);
-  runCommandLine(["-url", ROUTED]);
-  await TestUtils.waitForCondition(
-    () =>
-      SvalWindowWorkspace.of(window).id === work &&
-      gBrowser.selectedTab.linkedBrowser.currentURI.spec === ROUTED,
-    "the link opens as a tab in the rule's workspace"
-  );
-  expectOpened(gBrowser.selectedTab);
-  Assert.equal(SvalPeek.windows().length, 0, "no Peek opened");
+  await openedAsTab(work);
 });
 
 add_task(async function with_no_rule_matching_a_link_opens_a_peek() {
@@ -541,4 +559,70 @@ add_task(async function editing_a_rule_changes_where_its_links_open() {
     "the edited rule opens in its new workspace"
   );
   await routedTo(work);
+});
+
+add_task(async function a_rule_that_skips_the_peek_opens_a_tab() {
+  const work = await workspace("Work");
+  rulesAre([
+    { kind: "site", value: "example.com", workspace: work, tab: true },
+  ]);
+  Assert.ok(
+    SYNC_RULES[RULES_PREF].accepts(Services.prefs.getStringPref(RULES_PREF)),
+    "a synced rule that skips the Peek is accepted"
+  );
+  await openedAsTab(work);
+});
+
+add_task(async function the_rule_that_applies_decides_on_the_peek() {
+  const work = await workspace("Work");
+  const gone = await deletedWorkspace();
+  rulesAre([
+    { kind: "site", value: "example.com", workspace: gone, tab: true },
+    { kind: "contains", value: "?routed", workspace: work },
+  ]);
+  await routedTo(work);
+});
+
+add_task(async function skip_the_peek_is_set_in_a_rules_form() {
+  const work = await workspace("Work");
+  rulesAre([{ kind: "site", value: "example.com", workspace: work }]);
+  const ui = await openLinks();
+  ruleRows(ui)[0]
+    .querySelector('[data-sval-key="edit:site:example.com"]')
+    .click();
+  const form = ui
+    .byId("sval-link-rules-body")
+    .querySelector('[data-form="editing"]');
+  form.querySelector('[data-sval-key="editing-rule-tab"]').click();
+  form.querySelector('[data-sval-key="editing-rule-add"]').click();
+  Assert.deepEqual(
+    savedRules(),
+    [{ kind: "site", value: "example.com", workspace: work, tab: true }],
+    "the rule skips the Peek"
+  );
+  Assert.ok(
+    ruleRows(ui)[0].querySelector(".sval-links-tab"),
+    "its row says it opens as a tab"
+  );
+  await openedAsTab(work);
+});
+
+add_task(async function with_the_peek_off_skip_the_peek_is_off_limits() {
+  const work = await workspace("Work");
+  rulesAre([{ kind: "site", value: "example.com", workspace: work }]);
+  const ui = await openLinks();
+  ui.byId("sval-link-rules-add").click();
+  const toggle = () =>
+    ui
+      .byId("sval-link-rules-body")
+      .querySelector('[data-sval-key="adding-rule-tab"]');
+  Assert.ok(!toggle().disabled, "it can be turned on with Peeks on");
+  await SpecialPowers.pushPrefEnv({
+    set: [["browser.sval.peek.enabled", false]],
+  });
+  atTaskEnd(() => SpecialPowers.popPrefEnv());
+  await TestUtils.waitForCondition(
+    () => toggle()?.disabled,
+    "it is disabled once Peeks are off"
+  );
 });

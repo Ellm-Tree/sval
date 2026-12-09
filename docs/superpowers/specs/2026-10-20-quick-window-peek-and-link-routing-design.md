@@ -177,13 +177,15 @@ the path when the quick window is off and no rule matches.
 
 ## 6. Link routing
 
-- A rule: a site, or "address contains" text, and a workspace.
+- A rule: a site, or "address contains" text, a workspace, and whether it
+  skips the quick window.
 - Rules are checked in list order. The first match wins.
 - With the quick window on, a match opens the link in a quick window
   docked in the rule's workspace (§2): the page loads in that workspace's
   jar, and the open button names that workspace while it is still one a
-  link may open in. With the quick window off, a match opens the link as a
-  new tab in the rule's workspace, in that workspace's jar: in the window
+  link may open in. With the quick window off, or a rule that skips it, a
+  match opens the link as a new tab in the rule's workspace, in that
+  workspace's jar: in the window
   showing the workspace, or in the frontmost Sval window switched to it.
   A download address goes to the rule's workspace either way.
 - Rules apply only to links from other apps (§3). They apply whether the
@@ -192,7 +194,8 @@ the path when the quick window is off and no rule matches.
   JSON list (`browser.sval.links.rules`), so a reorder travels with it.
   `SvalLinkRules.sys.mjs` reads each rule's workspace from the tree each time.
 - A rule naming a deleted workspace stays in the list, marked as having no
-  workspace, until the user edits or deletes it.
+  workspace, until the user edits or deletes it. The next rule that matches
+  applies, and its own choice decides whether the quick window opens.
 
 ## 7. Settings (Settings › Links)
 

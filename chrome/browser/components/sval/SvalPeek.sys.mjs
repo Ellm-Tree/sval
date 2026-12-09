@@ -1883,6 +1883,21 @@ export const SvalPeek = {
   },
 
   /**
+   * The first of `workspaceIds` that is still a destination
+   * ({@link destinationChoices}), as {@link SvalPeek.openDocked} picks it.
+   *
+   * @param {string[]} workspaceIds
+   * @returns {Promise<?string>} its id, or null with none of them one.
+   */
+  async firstDestination(workspaceIds) {
+    if (!workspaceIds.length) {
+      return null;
+    }
+    const id = (await destinations(workspaceIds))?.choices[0]?.id;
+    return workspaceIds.includes(id) ? id : null;
+  },
+
+  /**
    * Opens a page from another app in a Peek docked in the first of
    * `workspaceIds` that is still a destination ({@link destinationChoices}):
    * its page is in that workspace's jar, so it is signed in as the
@@ -1893,7 +1908,7 @@ export const SvalPeek = {
    *
    * @param {nsIURI} uri
    * @param {string[]} workspaceIds The matching rules' workspaces, in the
-   *   order to try them (`SvalLinkRules.workspacesFor`).
+   *   order to try them (`SvalLinkRules.rulesFor`).
    * @returns {Promise<Window>}
    */
   async openDocked(uri, workspaceIds) {

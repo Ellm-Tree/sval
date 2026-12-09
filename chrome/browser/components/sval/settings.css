@@ -2564,7 +2564,8 @@ dialog .sval-dropbox-folders {
   font-weight: 600;
 }
 
-.sval-links-none .sval-note {
+.sval-links-none .sval-note,
+.sval-links-tab {
   font-size: var(--settings-note-size);
   line-height: var(--settings-line-height);
 }

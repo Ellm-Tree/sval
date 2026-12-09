@@ -48,14 +48,35 @@ Peek with an **Open in Home Workspace** button.
 <Since v="0.1.0-rc.13">
 
 5. In **Open in**, choose the Workspace.
+6. To have matching links open as a new tab in the Workspace, turn on
+   **Skip the Peek**.
+7. Select **Add**.
 
 </Since>
 
+<Until v="0.1.0-rc.13">
+
 6. Select **Add**.
+
+</Until>
+
+<Until v="0.1.0-rc.13">
 
 The line under the form says what the rule will do before you add it, like
 "Links from other apps to fastmail.com and its subdomains dock in Home
 Workspace."
+
+</Until>
+
+<Since v="0.1.0-rc.13">
+
+Before you add the rule, the line under the form says what the rule will
+do:
+
+> When another app opens a link to fastmail.com or a subdomain of
+> fastmail.com, Sval opens the page in a Peek signed in as Home Workspace.
+
+</Since>
 
 ## Change or remove a rule
 
@@ -91,9 +112,10 @@ Workspace."
 - The arrow next to the Peek's button lists your other Workspaces. When the
   rule's Workspace is isolated, the page reloads to move into any other
   Workspace.
-- When Peeks are off, the link opens as a new tab in the window that shows
-  the rule's Workspace. If no window shows the Workspace, your frontmost
-  window switches to the rule's Workspace.
+- When Peeks are off or the rule has **Skip the Peek** on, the link opens
+  as a new tab in the window that shows the rule's Workspace. If no window
+  shows the Workspace, your frontmost window switches to the rule's
+  Workspace.
 - A link to an installer or another file skips the Peek and downloads in the
   rule's Workspace.
 
