@@ -4,6 +4,8 @@ description: Give a command a new shortcut, give one to a command that has none,
 ---
 
 import Screenshot from "../../../../../components/Screenshot.astro";
+import Since from "../../../../../components/docs/Since.astro";
+import Until from "../../../../../components/docs/Until.astro";
 
 Sval lists every shortcut in Settings › Keyboard shortcuts. You can change
 most shortcuts. You can also give a shortcut to a command that starts with
@@ -11,7 +13,17 @@ none, like New Workspace.
 
 You make Workspaces often and want a key for New Workspace.
 
+<Until v="0.1.0-rc.13">
+
 <Screenshot name="docs-keyboard-shortcuts" alt="Settings › Keyboard shortcuts, with Change and Clear next to each shortcut you can change" />
+
+</Until>
+
+<Since v="0.1.0-rc.13">
+
+<Screenshot name="docs-keyboard-shortcuts-v2" frame="rounded" maxWidth={600} alt="Settings › Keyboard shortcuts: the Launcher group, with Change and Clear next to Open the Launcher" />
+
+</Since>
 
 ## Steps
 

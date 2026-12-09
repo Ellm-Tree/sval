@@ -4,6 +4,8 @@ description: Turn on Strict fingerprinting protection, change single protections
 ---
 
 import Screenshot from "../../../../../components/Screenshot.astro";
+import Since from "../../../../../components/docs/Since.astro";
+import Until from "../../../../../components/docs/Until.astro";
 
 Fingerprinting protection limits what sites can learn about your browser and
 device. Sval's defaults make you look like other Sval users and rarely break
@@ -12,7 +14,17 @@ sites. In Settings, you can protect more, or less.
 You want sites to learn as little as possible about your computer, and you
 accept that some sites might break.
 
+<Until v="0.1.0-rc.13">
+
 <Screenshot name="docs-fingerprinting" frame="rounded" maxWidth={600} alt="Settings › Privacy and protection › Fingerprinting, with protection on in every window and Strict fingerprinting protection off" />
+
+</Until>
+
+<Since v="0.1.0-rc.13">
+
+<Screenshot name="docs-fingerprinting-v2" frame="rounded" maxWidth={600} alt="Settings › Privacy and protection › Fingerprinting, with Fingerprinting protection set to In every window and Strict fingerprinting protection off" />
+
+</Since>
 
 ## Turn on Strict fingerprinting protection
 
