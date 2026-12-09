@@ -1,0 +1,1438 @@
+Sval: Strip telemetry recording from Settings, screenshots and more
+
+Sval sends no telemetry, so Settings, screenshots, the default-browser
+and protocol-handler prompts, blocked-site pages, DRM playback, taskbar
+tabs, migration and the shortcuts page spent CPU recording events
+nothing reads. DRM playback queried the decryption modules on each
+start only to report their abilities, and each screenshot copy or save
+asked the page for counts it only reported. The recording calls go,
+with the state and messages that only fed them.
+
+diff --git a/browser/actors/BlockedSiteParent.sys.mjs b/browser/actors/BlockedSiteParent.sys.mjs
+index 1a34e9cf1e..e13163dba0 100644
+--- a/browser/actors/BlockedSiteParent.sys.mjs
++++ b/browser/actors/BlockedSiteParent.sys.mjs
+@@ -116,54 +116,23 @@ export class BlockedSiteParent extends EscapablePageParent {
+         this._onAboutBlocked(
+           msg.data.elementId,
+           msg.data.reason,
+-          this.browsingContext === this.browsingContext.top,
+           msg.data.blockedInfo
+         );
+         break;
+     }
+   }
+ 
+-  _onAboutBlocked(elementId, reason, isTopFrame, blockedInfo) {
++  _onAboutBlocked(elementId, reason, blockedInfo) {
+     let browser = this.browsingContext.top.embedderElement;
+     if (!browser) {
+       return;
+     }
+-    // Depending on what page we are displaying here (malware/phishing/unwanted)
+-    // use the right strings and links for each.
+-    let bucketName = "";
+-    let sendTelemetry = false;
+-    if (reason === "malware") {
+-      sendTelemetry = true;
+-      bucketName = "WARNING_MALWARE_PAGE_";
+-    } else if (reason === "phishing") {
+-      sendTelemetry = true;
+-      bucketName = "WARNING_PHISHING_PAGE_";
+-    } else if (reason === "unwanted") {
+-      sendTelemetry = true;
+-      bucketName = "WARNING_UNWANTED_PAGE_";
+-    } else if (reason === "harmful") {
+-      sendTelemetry = true;
+-      bucketName = "WARNING_HARMFUL_PAGE_";
+-    }
+-    let nsISecTel = Ci.IUrlClassifierUITelemetry;
+-    bucketName += isTopFrame ? "TOP_" : "FRAME_";
+-
+     switch (elementId) {
+       case "goBackButton":
+-        if (sendTelemetry) {
+-          Glean.urlclassifier.uiEvents.accumulateSingleSample(
+-            nsISecTel[bucketName + "GET_ME_OUT_OF_HERE"]
+-          );
+-        }
+         this.leaveErrorPage(browser, /* Never go back */ false);
+         break;
+       case "ignore_warning_link":
+         if (Services.prefs.getBoolPref("browser.safebrowsing.allowOverride")) {
+-          if (sendTelemetry) {
+-            Glean.urlclassifier.uiEvents.accumulateSingleSample(
+-              nsISecTel[bucketName + "IGNORE_WARNING"]
+-            );
+-          }
+           this.ignoreWarningLink(reason, blockedInfo);
+         }
+         break;
+diff --git a/browser/actors/EncryptedMediaParent.sys.mjs b/browser/actors/EncryptedMediaParent.sys.mjs
+index 8bdeba9b88..6ae8dd149d 100644
+--- a/browser/actors/EncryptedMediaParent.sys.mjs
++++ b/browser/actors/EncryptedMediaParent.sys.mjs
+@@ -108,7 +108,6 @@ export class EncryptedMediaParent extends JSWindowActorParent {
+         if (keySystem != "org.w3.clearkey") {
+           this.showPopupNotificationForSuccess(browser, keySystem);
+         }
+-        this.reportEMEDecryptionProbe();
+         // ... and bail!
+         return;
+ 
+@@ -274,42 +273,4 @@ export class EncryptedMediaParent extends JSWindowActorParent {
+       options
+     );
+   }
+-
+-  async reportEMEDecryptionProbe() {
+-    let hasHardwareDecryption = false;
+-    let hasSoftwareClearlead = false;
+-    let hasHardwareClearlead = false;
+-    let hasWMF = false;
+-
+-    // Get CDM capabilities from the GMP process.
+-    let infos = [];
+-    let cdmInfo = await ChromeUtils.getGMPContentDecryptionModuleInformation();
+-    infos.push(...cdmInfo);
+-
+-    // Get CDM capabilities from the MFCDM process, if exists.
+-    if (ChromeUtils.getWMFContentDecryptionModuleInformation !== undefined) {
+-      hasWMF = true;
+-      cdmInfo = await ChromeUtils.getWMFContentDecryptionModuleInformation();
+-      infos.push(...cdmInfo);
+-    }
+-
+-    for (let info of infos) {
+-      if (info.isHardwareDecryption) {
+-        hasHardwareDecryption = true;
+-      }
+-      if (info.clearlead) {
+-        if (info.isHardwareDecryption) {
+-          hasHardwareClearlead = true;
+-        } else {
+-          hasSoftwareClearlead = true;
+-        }
+-      }
+-    }
+-    Glean.mediadrm.decryption.has_hardware_decryption.set(
+-      hasHardwareDecryption
+-    );
+-    Glean.mediadrm.decryption.has_hardware_clearlead.set(hasHardwareClearlead);
+-    Glean.mediadrm.decryption.has_software_clearlead.set(hasSoftwareClearlead);
+-    Glean.mediadrm.decryption.has_wmf.set(hasWMF);
+-  }
+ }
+diff --git a/browser/actors/ScreenshotsComponentChild.sys.mjs b/browser/actors/ScreenshotsComponentChild.sys.mjs
+index 2e74e290fb..63160dfef6 100644
+--- a/browser/actors/ScreenshotsComponentChild.sys.mjs
++++ b/browser/actors/ScreenshotsComponentChild.sys.mjs
+@@ -60,7 +60,7 @@ export class ScreenshotsComponentChild extends JSWindowActorChild {
+       case "Screenshots:ShowOverlay":
+         return this.startScreenshotsOverlay();
+       case "Screenshots:HideOverlay":
+-        return this.endScreenshotsOverlay(message.data);
++        return this.endScreenshotsOverlay();
+       case "Screenshots:isOverlayShowing":
+         return this.overlay?.initialized;
+       case "Screenshots:getFullPageBounds":
+@@ -69,8 +69,6 @@ export class ScreenshotsComponentChild extends JSWindowActorChild {
+         return this.getVisibleBounds();
+       case "Screenshots:getDocumentTitle":
+         return this.getDocumentTitle();
+-      case "Screenshots:GetMethodsUsed":
+-        return this.getMethodsUsed();
+       case "Screenshots:RemoveEventListeners":
+         return this.removeEventListeners();
+       case "Screenshots:AddEventListeners":
+@@ -147,11 +145,6 @@ export class ScreenshotsComponentChild extends JSWindowActorChild {
+         this.sendOverlaySelection({ hasSelection, overlayState });
+         break;
+       }
+-      case "Screenshots:RecordEvent": {
+-        let { eventName, args } = event.detail;
+-        Glean.screenshots[eventName].record(args);
+-        break;
+-      }
+       case "Screenshots:ShowPanel":
+         this.sendAsyncMessage("Screenshots:ShowPanel");
+         break;
+@@ -183,7 +176,7 @@ export class ScreenshotsComponentChild extends JSWindowActorChild {
+   requestCopyScreenshot(region) {
+     region.devicePixelRatio = this.contentWindow.devicePixelRatio;
+     this.sendAsyncMessage("Screenshots:CopyScreenshot", { region });
+-    this.endScreenshotsOverlay({ doNotResetMethods: true });
++    this.endScreenshotsOverlay();
+   }
+ 
+   /**
+@@ -197,7 +190,7 @@ export class ScreenshotsComponentChild extends JSWindowActorChild {
+       title: this.getDocumentTitle(),
+       region,
+     });
+-    this.endScreenshotsOverlay({ doNotResetMethods: true });
++    this.endScreenshotsOverlay();
+   }
+ 
+   getDocumentTitle() {
+@@ -208,12 +201,6 @@ export class ScreenshotsComponentChild extends JSWindowActorChild {
+     this.sendAsyncMessage("Screenshots:OverlaySelection", data);
+   }
+ 
+-  getMethodsUsed() {
+-    let methodsUsed = this.#overlay.methodsUsed;
+-    this.#overlay.resetMethodsUsed();
+-    return methodsUsed;
+-  }
+-
+   focusOverlay(direction) {
+     this.contentWindow.focus();
+     this.#overlay.focus(direction);
+@@ -329,10 +316,10 @@ export class ScreenshotsComponentChild extends JSWindowActorChild {
+   /**
+    * Removes event listeners and the screenshots overlay.
+    */
+-  endScreenshotsOverlay(options = {}) {
++  endScreenshotsOverlay() {
+     this.removeEventListeners();
+ 
+-    this.overlay?.tearDown(options);
++    this.overlay?.tearDown();
+     this.#resizeTask?.disarm();
+     this.#scrollTask?.disarm();
+   }
+diff --git a/browser/components/DefaultBrowserCheck.sys.mjs b/browser/components/DefaultBrowserCheck.sys.mjs
+index 673f69750e..c552d10402 100644
+--- a/browser/components/DefaultBrowserCheck.sys.mjs
++++ b/browser/components/DefaultBrowserCheck.sys.mjs
+@@ -100,20 +100,13 @@ export var DefaultBrowserCheck = {
+       shellService.shouldCheckDefaultBrowser = false;
+       Services.prefs.setCharPref("browser.shell.userDisabledDefaultCheck", now);
+     }
+-
+-    try {
+-      let resultEnum = buttonNumClicked * 2 + !checkboxState;
+-      Glean.browser.setDefaultResult.accumulateSingleSample(resultEnum);
+-    } catch (ex) {
+-      /* Don't break if Telemetry is acting up. */
+-    }
+   },
+ 
+   /**
+    * Checks if the default browser check prompt will be shown.
+    *
+    * @param {boolean} isStartupCheck
+-   *   If true, prefs will be set and telemetry will be recorded.
++   *   If true, prefs will be set.
+    * @returns {boolean} True if the default browser check prompt will be shown.
+    */
+   async willCheckDefaultBrowser(isStartupCheck) {
+@@ -144,7 +137,7 @@ export var DefaultBrowserCheck = {
+       shellService.shouldCheckDefaultBrowser;
+ 
+     // Even if we shouldn't check the default browser, we still continue when
+-    // isStartupCheck = true to set prefs and telemetry.
++    // isStartupCheck = true to set prefs.
+     if (!shouldCheck && !isStartupCheck) {
+       return false;
+     }
+@@ -172,11 +165,10 @@ export var DefaultBrowserCheck = {
+ 
+     // Don't show the prompt if we're already the default browser.
+     let isDefault = false;
+-    let isDefaultError = false;
+     try {
+       isDefault = shellService.isDefaultBrowser(isStartupCheck, false);
+     } catch (ex) {
+-      isDefaultError = true;
++      console.error(ex);
+     }
+ 
+     if (isDefault && isStartupCheck) {
+@@ -212,25 +204,6 @@ export var DefaultBrowserCheck = {
+       }
+     }
+ 
+-    if (isStartupCheck) {
+-      try {
+-        // Report default browser status on startup to telemetry
+-        // so we can track whether we are the default.
+-        Glean.browser.isUserDefault[isDefault ? "true" : "false"].add();
+-        Glean.browser.isUserDefaultError[
+-          isDefaultError ? "true" : "false"
+-        ].add();
+-        Glean.browser.setDefaultAlwaysCheck[
+-          shouldCheck ? "true" : "false"
+-        ].add();
+-        Glean.browser.setDefaultDialogPromptRawcount.accumulateSingleSample(
+-          promptCount
+-        );
+-      } catch (ex) {
+-        /* Don't break the default prompt if telemetry is broken. */
+-      }
+-    }
+-
+     return willPrompt;
+   },
+ };
+diff --git a/browser/components/DesktopActorRegistry.sys.mjs b/browser/components/DesktopActorRegistry.sys.mjs
+index 67852a9472..db6b173f81 100644
+--- a/browser/components/DesktopActorRegistry.sys.mjs
++++ b/browser/components/DesktopActorRegistry.sys.mjs
+@@ -286,11 +286,7 @@ let JSWINDOWACTORS = {
+     },
+     includeChrome: true,
+     allFrames: true,
+-    matches: [
+-      "about:home",
+-      "about:newtab",
+-      "about:opentabs",
+-    ],
++    matches: ["about:home", "about:newtab", "about:opentabs"],
+     remoteTypes: ["parent", "privilegedabout"],
+   },
+ 
+@@ -402,7 +398,6 @@ let JSWINDOWACTORS = {
+         "Screenshots:Download": {},
+         "Screenshots:HidePanel": {},
+         "Screenshots:OverlaySelection": {},
+-        "Screenshots:RecordEvent": {},
+         "Screenshots:ShowPanel": {},
+         "Screenshots:FocusPanel": {},
+       },
+diff --git a/browser/components/customkeys/content/customkeys.js b/browser/components/customkeys/content/customkeys.js
+index 2ff4734f05..625a26f543 100644
+--- a/browser/components/customkeys/content/customkeys.js
++++ b/browser/components/customkeys/content/customkeys.js
+@@ -116,7 +116,6 @@ async function onAction(event) {
+   const row = event.target.closest("tr");
+   const keyId = row.dataset.id;
+   if (event.target.className == "reset") {
+-    Glean.browserCustomkeys.actions.reset.add();
+     const data = await RPMSendQuery("CustomKeys:GetDefaultKey", keyId);
+     if (await maybeHandleConflict(data)) {
+       const newData = await RPMSendQuery("CustomKeys:ResetKey", keyId);
+@@ -124,7 +123,6 @@ async function onAction(event) {
+       notifyUpdate();
+     }
+   } else if (event.target.className == "change") {
+-    Glean.browserCustomkeys.actions.change.add();
+     // The "editing" class will cause the Change button to be replaced by a
+     // labelled input for the new key.
+     row.classList.add("editing");
+@@ -133,7 +131,6 @@ async function onAction(event) {
+     RPMSendAsyncMessage("CustomKeys:CaptureKey", true);
+     row.querySelector(".new").focus();
+   } else if (event.target.className == "clear") {
+-    Glean.browserCustomkeys.actions.clear.add();
+     const newData = await RPMSendQuery("CustomKeys:ClearKey", keyId);
+     updateKey(row, newData);
+     notifyUpdate();
+@@ -192,7 +189,6 @@ function onSearchInput(event) {
+ }
+ 
+ async function onResetAll() {
+-  Glean.browserCustomkeys.actions.reset_all.add();
+   if (
+     !window.confirm(
+       await document.l10n.formatValue("customkeys-reset-all-confirm")
+@@ -224,4 +220,3 @@ RPMAddMessageListener("CustomKeys:CapturedKey", onKey);
+ table.addEventListener("focusout", onFocusLost);
+ document.getElementById("search").addEventListener("input", onSearchInput);
+ document.getElementById("resetAll").addEventListener("click", onResetAll);
+-Glean.browserCustomkeys.opened.add();
+diff --git a/browser/components/distribution.sys.mjs b/browser/components/distribution.sys.mjs
+index a541c45c15..241a5a3d28 100644
+--- a/browser/components/distribution.sys.mjs
++++ b/browser/components/distribution.sys.mjs
+@@ -398,7 +398,6 @@ DistributionCustomizer.prototype = {
+       distroID == "MozillaOnline" &&
+       Services.prefs.getBoolPref("distribution.mozillaonline.ignore", false)
+     ) {
+-      Glean.distribution.mozillaonlineIgnored.set(true);
+       this.__defineGetter__("_ini", () => null);
+       return this._checkCustomizationComplete();
+     }
+diff --git a/browser/components/migration/MigratorBase.sys.mjs b/browser/components/migration/MigratorBase.sys.mjs
+index 7a922a3e3b..ffec3ed766 100644
+--- a/browser/components/migration/MigratorBase.sys.mjs
++++ b/browser/components/migration/MigratorBase.sys.mjs
+@@ -309,23 +309,6 @@ export class MigratorBase {
+       });
+     };
+ 
+-    let browserKey = this.constructor.key;
+-
+-    let collectQuantityTelemetry = () => {
+-      for (let resourceType of Object.keys(
+-        lazy.MigrationUtils._importQuantities
+-      )) {
+-        let metricName = resourceType + "Quantity";
+-        try {
+-          Glean.browserMigration[metricName][browserKey].accumulateSingleSample(
+-            lazy.MigrationUtils._importQuantities[resourceType]
+-          );
+-        } catch (ex) {
+-          console.error(metricName, ": ", ex);
+-        }
+-      }
+-    };
+-
+     let collectMigrationTelemetry = resourceType => {
+       // We don't want to collect this if the migration is occurring due to a
+       // profile refresh.
+@@ -404,8 +387,6 @@ export class MigratorBase {
+               resourcesGroupedByItems.delete(migrationType);
+ 
+               if (resourcesGroupedByItems.size == 0) {
+-                collectQuantityTelemetry();
+-
+                 notify("Migration:Ended");
+               }
+             }
+diff --git a/browser/components/preferences/config/languages.mjs b/browser/components/preferences/config/languages.mjs
+index 826b6a056a..5b9ce1de14 100644
+--- a/browser/components/preferences/config/languages.mjs
++++ b/browser/components/preferences/config/languages.mjs
+@@ -7,7 +7,6 @@ import { SettingGroupManager } from "chrome://browser/content/preferences/config
+ 
+ const {
+   LangPackMatcher, // preferences.js
+-  TAB_SESSION_ID, // preferences.js
+   gotoPref, // preferences.js
+   canShowAiFeature, // main.js
+ } = window;
+@@ -128,39 +127,12 @@ export const Multilingual = {
+     return Multilingual.TransitionType.RestartRequired;
+   },
+ 
+-  /**
+-   * @param {string} method
+-   * @param {any} value
+-   */
+-  recordTelemetry(method, value = null) {
+-    if (method == "apply") {
+-      Glean.intlUiBrowserLanguage.applyMain.record();
+-    } else if (method == "reorder") {
+-      Glean.intlUiBrowserLanguage.reorderMain.record();
+-    } else if (method == "add") {
+-      // This isn't in the dialog, but only one or the other is available.
+-      Glean.intlUiBrowserLanguage.addDialog.record({
+-        installId: String(value),
+-        // value is telemetryId which was a msSinceProcessStart string of when
+-        // the dialog opened. Using the new UUID for this tab makes sense.
+-        value: TAB_SESSION_ID,
+-      });
+-    } else if (method == "search") {
+-      Glean.intlUiBrowserLanguage.searchMain.record({ value });
+-    } else if (method == "manage") {
+-      Glean.intlUiBrowserLanguage.manageMain.record({ value });
+-    }
+-  },
+-
+   /**
+    * @param {LocaleCode[]} locales
+    */
+   applyAndRestart(locales) {
+     Services.locale.requestedLocales = locales;
+ 
+-    // Record the change in telemetry before we restart.
+-    this.recordTelemetry("apply");
+-
+     // Restart with the new locale.
+     let cancelQuit = Cc["@mozilla.org/supports-PRBool;1"].createInstance(
+       Ci.nsISupportsPRBool
+@@ -184,9 +156,7 @@ export const Multilingual = {
+     try {
+       await LangPackMatcher.ensureLangPackInstalled(
+         langpack,
+-        "about:preferences",
+-        /** @param {any} installId */
+-        installId => this.recordTelemetry("add", installId)
++        "about:preferences"
+       );
+     } catch (e) {
+       return false;
+@@ -343,11 +313,6 @@ class BrowserLanguagesSetting extends Preferences.AsyncSetting {
+       this.emitChange();
+       return;
+     }
+-    if (!locale.langpack) {
+-      // Previously installed locales don't have a langpack, this is a reorder.
+-      // Telemetry for the add case is recorded during install.
+-      Multilingual.recordTelemetry("reorder");
+-    }
+     let newLocales = Array.from(
+       new Set([code, ...Services.locale.requestedLocales]).values()
+     );
+@@ -367,7 +332,6 @@ class BrowserLanguagesSetting extends Preferences.AsyncSetting {
+    */
+   async setFallback(code) {
+     let locales = await this.get();
+-    Multilingual.recordTelemetry("reorder");
+     this.#updateLocales([locales[0], code]);
+   }
+ 
+diff --git a/browser/components/preferences/config/privacy.mjs b/browser/components/preferences/config/privacy.mjs
+index a5e455e92f..001c2f1200 100644
+--- a/browser/components/preferences/config/privacy.mjs
++++ b/browser/components/preferences/config/privacy.mjs
+@@ -1493,12 +1493,10 @@ class WarningSettingConfig {
+     switch (event.target.id) {
+       case "reset": {
+         this.reset();
+-        Glean.securityPreferencesWarnings.warningFixed.record();
+         break;
+       }
+       case "dismiss": {
+         this.dismiss();
+-        Glean.securityPreferencesWarnings.warningDismissed.record();
+         break;
+       }
+     }
+@@ -2486,23 +2484,6 @@ Preferences.addSetting({
+   // for the mismatch of control-to-pref.
+   deps: ["dohFallbackIfCustom", "dohMode", "dohURL"],
+   disabled: ({ dohMode }) => dohMode.locked,
+-  onUserChange: (val, deps) => {
+-    let value = null;
+-    if (val == "default") {
+-      value = "dohDefaultRadio";
+-    } else if (val == "off") {
+-      value = "dohOffRadio";
+-    } else if (val == "custom" && deps.dohFallbackIfCustom.value) {
+-      value = "dohStrictRadio";
+-    } else if (val == "custom" && !deps.dohFallbackIfCustom.value) {
+-      value = "dohEnabledRadio";
+-    }
+-    if (value) {
+-      Glean.securityDohSettings.modeChangedButton.record({
+-        value,
+-      });
+-    }
+-  },
+   get: (_val, deps) => {
+     switch (deps.dohMode.value) {
+       case Ci.nsIDNSService.MODE_NATIVEONLY:
+@@ -2569,17 +2550,6 @@ Preferences.addSetting({
+   // for the mismatch of control-to-pref.
+   deps: ["dohMode"],
+   disabled: ({ dohMode }) => dohMode.locked,
+-  onUserChange: val => {
+-    if (val) {
+-      Glean.securityDohSettings.modeChangedButton.record({
+-        value: "dohStrictRadio",
+-      });
+-    } else {
+-      Glean.securityDohSettings.modeChangedButton.record({
+-        value: "dohEnabledRadio",
+-      });
+-    }
+-  },
+   get: (val, deps) => {
+     // If we are in a custom mode, we need to get the value from the Setting
+     if (deps.dohMode.value == Ci.nsIDNSService.MODE_TRRONLY) {
+@@ -2630,11 +2600,6 @@ Preferences.addSetting({
+   id: "dohProviderSelect",
+   deps: ["dohURL", "dohCustomProvider", "dohDefaultURL", "dohMode"],
+   disabled: ({ dohMode, dohURL }) => dohMode.locked || dohURL.locked,
+-  onUserChange: value => {
+-    Glean.securityDohSettings.providerChoiceValue.record({
+-      value,
+-    });
+-  },
+   getControlConfig(config) {
+     let options = [];
+ 
+@@ -3172,9 +3137,6 @@ Preferences.addSetting({
+       etpCustomFingerprintingProtectionEnabledPBM.value = false;
+     }
+   },
+-  onUserChange(value) {
+-    Glean.privacyUiFppClick.checkbox.record({ checked: value });
+-  },
+ });
+ 
+ Preferences.addSetting({
+@@ -3215,7 +3177,4 @@ Preferences.addSetting({
+       etpCustomFingerprintingProtectionEnabledPBM.value = true;
+     }
+   },
+-  onUserChange(value) {
+-    Glean.privacyUiFppClick.menu.record({ value });
+-  },
+ });
+diff --git a/browser/components/preferences/config/tabs-browsing.mjs b/browser/components/preferences/config/tabs-browsing.mjs
+index 69039b0f06..2d86b91772 100644
+--- a/browser/components/preferences/config/tabs-browsing.mjs
++++ b/browser/components/preferences/config/tabs-browsing.mjs
+@@ -171,12 +171,6 @@ Preferences.addSetting({
+       ? Ci.nsIBrowserDOMWindow.OPEN_NEWTAB_AFTER_CURRENT
+       : setting.pref.defaultValue;
+   },
+-  onUserChange: checked => {
+-    Glean.linkHandling.openNextToActiveTabSettingsEnabled.set(checked);
+-    Glean.linkHandling.openNextToActiveTabSettingsChange.record({
+-      checked,
+-    });
+-  },
+ });
+ /**
+  * browser.tabs.warnOnOpen - bool
+@@ -365,21 +359,11 @@ Preferences.addSetting({
+     Services.prefs.getBoolPref(
+       "media.videocontrols.picture-in-picture.enabled"
+     ),
+-  onUserChange(checked) {
+-    if (!checked) {
+-      Glean.pictureinpictureSettings.disableSettings.record();
+-    }
+-  },
+ });
+ Preferences.addSetting({
+   id: "pictureInPictureEnableWhenSwitchingTabs",
+   pref: "media.videocontrols.picture-in-picture.enable-when-switching-tabs.enabled",
+   deps: ["pictureInPictureToggleEnabled"],
+-  onUserChange(checked) {
+-    if (checked) {
+-      Glean.pictureinpictureSettings.enableAutotriggerSettings.record();
+-    }
+-  },
+ });
+ Preferences.addSetting({
+   id: "playDRMContent",
+diff --git a/browser/components/preferences/dialogs/connection.js b/browser/components/preferences/dialogs/connection.js
+index c39d0684db..f32b28f49a 100644
+--- a/browser/components/preferences/dialogs/connection.js
++++ b/browser/components/preferences/dialogs/connection.js
+@@ -6,16 +6,6 @@
+ /* import-globals-from /toolkit/content/preferencesBindings.js */
+ /* import-globals-from ../extensionControlled.js */
+ 
+-const proxyService = Ci.nsIProtocolProxyService;
+-
+-const PROXY_TYPES_MAP_REVERSE = new Map([
+-  [proxyService.PROXYCONFIG_DIRECT, "DIRECT"],
+-  [proxyService.PROXYCONFIG_MANUAL, "MANUAL"],
+-  [proxyService.PROXYCONFIG_PAC, "PAC"],
+-  [proxyService.PROXYCONFIG_WPAD, "WPAD"],
+-  [proxyService.PROXYCONFIG_SYSTEM, "SYSTEM"],
+-]);
+-
+ Preferences.addAll([
+   // Add network.proxy.autoconfig_url before network.proxy.type so they're
+   // both initialized when network.proxy.type initialization triggers a call to
+@@ -88,13 +78,6 @@ var gConnectionsDialog = {
+   beforeAccept(event) {
+     var proxyTypePref = Preferences.get("network.proxy.type");
+ 
+-    // collect "network.proxy.type" to glean metrics
+-    let proxyTypePrefStr =
+-      PROXY_TYPES_MAP_REVERSE.get(proxyTypePref.value) || "OTHER";
+-    Glean.networkProxySettings.proxyTypePreference.record({
+-      value: proxyTypePrefStr,
+-    });
+-
+     if (proxyTypePref.value == 2) {
+       this.doAutoconfigURLFixup();
+       return;
+diff --git a/browser/components/protocolhandler/WebProtocolHandlerRegistrar.sys.mjs b/browser/components/protocolhandler/WebProtocolHandlerRegistrar.sys.mjs
+index fd41f8627d..558967a965 100644
+--- a/browser/components/protocolhandler/WebProtocolHandlerRegistrar.sys.mjs
++++ b/browser/components/protocolhandler/WebProtocolHandlerRegistrar.sys.mjs
+@@ -609,7 +609,6 @@ WebProtocolHandlerRegistrar.prototype = {
+                   1000 +
+                   Date.now()
+               );
+-              Glean.protocolhandlerMailto.promptClicked.dismiss_os_default.add();
+             }
+           },
+         },
+@@ -624,11 +623,9 @@ WebProtocolHandlerRegistrar.prototype = {
+                 aURI.spec
+               );
+               this._setProtocolHandlerDefault(aProtocol, currentHandler);
+-              Glean.protocolhandlerMailto.promptClicked.set_local_default.add();
+ 
+               if (this._canSetOSDefault(aProtocol)) {
+                 if (this._setOSDefault(aProtocol)) {
+-                  Glean.protocolhandlerMailto.promptClicked.set_os_default.add();
+                   newitem.messageL10nId =
+                     "protocolhandler-mailto-handler-confirm";
+                   newitem.removeChild(newitem.buttonContainer);
+@@ -639,14 +636,12 @@ WebProtocolHandlerRegistrar.prototype = {
+ 
+                 // if anything goes wrong with setting the OS default, we want
+                 // to be informed so that we can fix it.
+-                Glean.protocolhandlerMailto.promptClicked.set_os_default_error.add();
+                 return false;
+               }
+ 
+               // if the installation does not have an install hash, we cannot
+               // set the OS default, but mailto links from within the browser
+               // should still work.
+-              Glean.protocolhandlerMailto.promptClicked.set_os_default_impossible.add();
+               return false;
+             },
+           },
+@@ -667,14 +662,12 @@ WebProtocolHandlerRegistrar.prototype = {
+                   1000 +
+                   Date.now()
+               );
+-              Glean.protocolhandlerMailto.promptClicked.dismiss_os_default.add();
+               return false;
+             },
+           },
+         ]
+       );
+ 
+-      Glean.protocolhandlerMailto.handlerPromptShown.os_default.add();
+       // remove the icon from the infobar, which is automatically assigned
+       // after its priority, because the priority is also an indicator which
+       // type of bar it is, e.g. a warning or error:
+diff --git a/browser/components/screenshots/ScreenshotsOverlayChild.sys.mjs b/browser/components/screenshots/ScreenshotsOverlayChild.sys.mjs
+index 0e197f1365..697378d63e 100644
+--- a/browser/components/screenshots/ScreenshotsOverlayChild.sys.mjs
++++ b/browser/components/screenshots/ScreenshotsOverlayChild.sys.mjs
+@@ -63,7 +63,6 @@ XPCOMUtils.defineLazyPreferenceGetter(
+   "download"
+ );
+ 
+-const REGION_CHANGE_THRESHOLD = 5;
+ const SCROLL_BY_EDGE = 20;
+ 
+ export class ScreenshotsOverlay {
+@@ -77,7 +76,6 @@ export class ScreenshotsOverlay {
+   #lastClientX;
+   #lastClientY;
+   #previousDimensions;
+-  #methodsUsed;
+ 
+   get markup() {
+     let accelString = ShortcutUtils.getModifierString("accel");
+@@ -185,10 +183,6 @@ export class ScreenshotsOverlay {
+     return this.#state;
+   }
+ 
+-  get methodsUsed() {
+-    return this.#methodsUsed;
+-  }
+-
+   constructor(contentDocument) {
+     this.document = contentDocument;
+     this.window = contentDocument.documentGlobal;
+@@ -196,7 +190,6 @@ export class ScreenshotsOverlay {
+     this.windowDimensions = new WindowDimensions();
+     this.selectionRegion = new Region(this.windowDimensions);
+     this.hoverElementRegion = new Region(this.windowDimensions);
+-    this.resetMethodsUsed();
+ 
+     let [downloadKey, copyKey] = lazy.overlayLocalization.formatMessagesSync([
+       { id: "screenshots-component-download-key" },
+@@ -278,11 +271,8 @@ export class ScreenshotsOverlay {
+   /**
+    * Removes all event listeners and removes the overlay from the Anonymous Content
+    */
+-  tearDown(options = {}) {
++  tearDown() {
+     if (this.#content) {
+-      if (!(options.doNotResetMethods === true)) {
+-        this.resetMethodsUsed();
+-      }
+       try {
+         this.document.removeAnonymousContent(this.#content);
+       } catch (e) {
+@@ -294,15 +284,6 @@ export class ScreenshotsOverlay {
+     this.#setState("");
+   }
+ 
+-  resetMethodsUsed() {
+-    this.#methodsUsed = {
+-      element: 0,
+-      region: 0,
+-      move: 0,
+-      resize: 0,
+-    };
+-  }
+-
+   focus(direction) {
+     if (direction === "backward") {
+       this.previewCancelButton.focus({ focusVisible: true });
+@@ -1182,11 +1163,6 @@ export class ScreenshotsOverlay {
+    * @param {object} options (optional) Options for calling start of state method
+    */
+   #setState(newState, options = {}) {
+-    if (this.#state === STATES.SELECTED && newState === STATES.CROSSHAIRS) {
+-      this.#dispatchEvent("Screenshots:RecordEvent", {
+-        eventName: "startedOverlayRetry",
+-      });
+-    }
+     if (newState !== this.#state) {
+       this.#dispatchEvent("Screenshots:OverlaySelection", {
+         hasSelection: [
+@@ -1293,7 +1269,7 @@ export class ScreenshotsOverlay {
+    * Hide the buttons container.
+    * Store the width and height of the current selected region.
+    * The dimensions will be used when moving the region along the edge of the
+-   * page and for recording telemetry.
++   * page.
+    */
+   resizingStart() {
+     this.hideButtonsContainer();
+@@ -1518,10 +1494,6 @@ export class ScreenshotsOverlay {
+     if (this.hoverElementRegion.isRegionValid) {
+       this.selectionRegion.dimensions = this.hoverElementRegion.dimensions;
+       this.#setState(STATES.SELECTED, options);
+-      this.#dispatchEvent("Screenshots:RecordEvent", {
+-        eventName: "selectedElement",
+-      });
+-      this.#methodsUsed.element += 1;
+     } else {
+       this.#setState(STATES.CROSSHAIRS);
+     }
+@@ -1539,8 +1511,7 @@ export class ScreenshotsOverlay {
+       bottom: pageY,
+     };
+     this.#setState(STATES.SELECTED);
+-    this.maybeRecordRegionSelected();
+-    this.#methodsUsed.region += 1;
++    this.#rememberDimensions();
+   }
+ 
+   /**
+@@ -1553,28 +1524,11 @@ export class ScreenshotsOverlay {
+   resizingDragEnd(pageX, pageY) {
+     this.resizingDrag(pageX, pageY);
+     this.#setState(STATES.SELECTED);
+-    this.maybeRecordRegionSelected();
+-    if (this.#moverId === "highlight") {
+-      this.#methodsUsed.move += 1;
+-    } else {
+-      this.#methodsUsed.resize += 1;
+-    }
++    this.#rememberDimensions();
+   }
+ 
+-  maybeRecordRegionSelected() {
++  #rememberDimensions() {
+     let { width, height } = this.selectionRegion.dimensions;
+-
+-    if (
+-      !this.#previousDimensions ||
+-      (Math.abs(this.#previousDimensions.width - width) >
+-        REGION_CHANGE_THRESHOLD &&
+-        Math.abs(this.#previousDimensions.height - height) >
+-          REGION_CHANGE_THRESHOLD)
+-    ) {
+-      this.#dispatchEvent("Screenshots:RecordEvent", {
+-        eventName: "selectedRegionSelection",
+-      });
+-    }
+     this.#previousDimensions = { width, height };
+   }
+ 
+diff --git a/browser/components/screenshots/ScreenshotsUtils.sys.mjs b/browser/components/screenshots/ScreenshotsUtils.sys.mjs
+index c642355922..c5ca31a042 100644
+--- a/browser/components/screenshots/ScreenshotsUtils.sys.mjs
++++ b/browser/components/screenshots/ScreenshotsUtils.sys.mjs
+@@ -204,7 +204,6 @@ export var ScreenshotsUtils = {
+   browserToScreenshotsState: new WeakMap(),
+   tabContainerToScreenshotsCount: new WeakMap(),
+   initialized: false,
+-  methodsUsed: {},
+ 
+   /**
+    * Figures out which of various states the screenshots UI is in, for the given browser.
+@@ -227,10 +226,6 @@ export var ScreenshotsUtils = {
+     return UIPhases.CLOSED;
+   },
+ 
+-  resetMethodsUsed() {
+-    this.methodsUsed = { fullpage: 0, visible: 0 };
+-  },
+-
+   monitorScreenshotsPref() {
+     if (lazy.SCREENSHOTS_ENABLED) {
+       this.initialize();
+@@ -247,7 +242,6 @@ export var ScreenshotsUtils = {
+         return;
+       }
+       ScreenshotsCustomizableWidget.init();
+-      this.resetMethodsUsed();
+       Services.obs.addObserver(this, "menuitem-screenshot");
+       this.initialized = true;
+       if (Cu.isInAutomation) {
+@@ -538,7 +532,7 @@ export var ScreenshotsUtils = {
+    * Notify screenshots when screenshot command is used.
+    *
+    * @param window The current window the screenshot command was used.
+-   * @param type The type of screenshot taken. Used for telemetry.
++   * @param type The type of screenshot taken.
+    */
+   notify(window, type) {
+     Services.obs.notifyObservers(
+@@ -565,7 +559,7 @@ export var ScreenshotsUtils = {
+    * Show the Screenshots UI and start the capture flow
+    *
+    * @param browser The current browser.
+-   * @param reason [string] Optional reason string passed along when recording telemetry events
++   * @param reason [string] Optional reason the screenshot started
+    */
+   start(browser, reason = "") {
+     const uiPhase = this.getUIPhase(browser);
+@@ -609,7 +603,6 @@ export var ScreenshotsUtils = {
+     this.closeDialogBox(browser);
+     this.closePanel(browser);
+     this.closeOverlay(browser);
+-    this.resetMethodsUsed();
+ 
+     const gBrowser = browser.getTabBrowser();
+     // Only attempt to restore focus if we're exiting to the same browser.
+@@ -644,8 +637,7 @@ export var ScreenshotsUtils = {
+    *
+    * @param browser The current browser.
+    */
+-  cancel(browser, reason) {
+-    this.recordTelemetryEvent("canceled" + reason);
++  cancel(browser, _reason) {
+     this.exit(browser);
+   },
+ 
+@@ -809,7 +801,7 @@ export var ScreenshotsUtils = {
+    * Set a flag so we don't try to exit when preview dialog next closes.
+    *
+    * @param browser The current browser.
+-   * @param reason [string] Optional reason string passed along when recording telemetry events
++   * @param reason [string] Optional reason the screenshot started
+    */
+   scheduleRetry(browser, reason) {
+     let perBrowserState = this.browserToScreenshotsState.get(browser);
+@@ -969,10 +961,9 @@ export var ScreenshotsUtils = {
+    *
+    * @param browser The current browser.
+    */
+-  showPanelAndOverlay(browser, data) {
++  showPanelAndOverlay(browser, _data) {
+     let actor = this.getActor(browser);
+     actor.sendAsyncMessage("Screenshots:ShowOverlay");
+-    this.recordTelemetryEvent("started" + data);
+     return this.openPanel(browser);
+   },
+ 
+@@ -1180,7 +1171,6 @@ export var ScreenshotsUtils = {
+           { id: "screenshots-too-large-error-details" },
+         ]);
+       this.showAlertMessage(errorTitle.value, errorMessage.value);
+-      this.recordTelemetryEvent("failedScreenshotTooLarge");
+     }
+   },
+ 
+@@ -1194,7 +1184,6 @@ export var ScreenshotsUtils = {
+   async takeScreenshot(browser, type) {
+     this.closePanel(browser);
+     this.closeOverlay(browser, {
+-      doNotResetMethods: true,
+       highlightRegions: true,
+     });
+ 
+@@ -1229,8 +1218,6 @@ export var ScreenshotsUtils = {
+       SCREENSHOTS_LAST_SCREENSHOT_METHOD_PREF,
+       lastUsedMethod
+     );
+-    this.methodsUsed[lastUsedMethod] += 1;
+-    this.recordTelemetryEvent("selected" + type);
+ 
+     if (Cu.isInAutomation) {
+       Services.obs.notifyObservers(null, "screenshots-preview-ready");
+@@ -1345,9 +1332,8 @@ export var ScreenshotsUtils = {
+    *
+    * @param blob The image data
+    * @param browser The current browser
+-   * @param eventName For telemetry
+    */
+-  async copyScreenshot(blob, browser, eventName) {
++  async copyScreenshot(blob, browser) {
+     // Guard against missing image data.
+     if (!blob) {
+       return;
+@@ -1358,15 +1344,6 @@ export var ScreenshotsUtils = {
+ 
+     this.showCopiedConfirmationHint(browser);
+ 
+-    let extra = await this.getActor(browser).sendQuery(
+-      "Screenshots:GetMethodsUsed"
+-    );
+-    this.recordTelemetryEvent("copy" + eventName, {
+-      ...extra,
+-      ...this.methodsUsed,
+-    });
+-    this.resetMethodsUsed();
+-
+     Services.prefs.setStringPref(SCREENSHOTS_LAST_SAVED_METHOD_PREF, "copy");
+   },
+ 
+@@ -1393,10 +1370,9 @@ export var ScreenshotsUtils = {
+    * @param title The title of the current page or null and getFilename will get the title
+    * @param blobURL The image data
+    * @param browser The current browser
+-   * @param eventName For telemetry
+    * @returns true if the download succeeds, otherwise false
+    */
+-  async downloadScreenshot(title, blobURL, browser, eventName) {
++  async downloadScreenshot(title, blobURL, browser) {
+     // Guard against missing image data.
+     if (!blobURL) {
+       return false;
+@@ -1434,15 +1410,6 @@ export var ScreenshotsUtils = {
+       return false;
+     }
+ 
+-    let extra = await this.getActor(browser).sendQuery(
+-      "Screenshots:GetMethodsUsed"
+-    );
+-    this.recordTelemetryEvent("download" + eventName, {
+-      ...extra,
+-      ...this.methodsUsed,
+-    });
+-    this.resetMethodsUsed();
+-
+     Services.prefs.setStringPref(
+       SCREENSHOTS_LAST_SAVED_METHOD_PREF,
+       "download"
+@@ -1450,10 +1417,6 @@ export var ScreenshotsUtils = {
+ 
+     return true;
+   },
+-
+-  recordTelemetryEvent(name, args) {
+-    Glean.screenshots[name].record(args);
+-  },
+ };
+ 
+ export const ScreenshotsCustomizableWidget = {
+diff --git a/browser/components/screenshots/screenshots-preview.mjs b/browser/components/screenshots/screenshots-preview.mjs
+index 4b40270d04..e1650f19d8 100644
+--- a/browser/components/screenshots/screenshots-preview.mjs
++++ b/browser/components/screenshots/screenshots-preview.mjs
+@@ -97,7 +97,6 @@ class ScreenshotsPreview extends MozLitElement {
+         break;
+       case "cancel":
+         this.close();
+-        lazy.ScreenshotsUtils.recordTelemetryEvent("canceledPreviewCancel");
+         break;
+       case "copy":
+         this.saveToClipboard();
+diff --git a/browser/components/shell/ShellService.sys.mjs b/browser/components/shell/ShellService.sys.mjs
+index 29cf1f76cf..2985cbe745 100644
+--- a/browser/components/shell/ShellService.sys.mjs
++++ b/browser/components/shell/ShellService.sys.mjs
+@@ -9,7 +9,6 @@ const lazy = {};
+ 
+ ChromeUtils.defineESModuleGetters(lazy, {
+   NimbusFeatures: "resource://nimbus/ExperimentAPI.sys.mjs",
+-  ScheduledTask: "resource://gre/modules/ScheduledTask.sys.mjs",
+   Subprocess: "resource://gre/modules/Subprocess.sys.mjs",
+   WindowsSetDefaultRedirect:
+     "moz-src:///browser/components/shell/WindowsSetDefaultRedirect.sys.mjs",
+@@ -302,50 +301,32 @@ let ShellServiceInternal = {
+ 
+     lazy.log.info("Setting Firefox as default using UserChoice");
+ 
+-    let telemetryResult = "ErrOther";
++    const impossibleReason = this._userChoiceImpossibleTelemetryResult();
++    if (impossibleReason == "ErrProgID") {
++      throw new Error("checkAllProgIDsExist() failed");
++    }
++    if (impossibleReason == "ErrHash") {
++      throw new Error("checkBrowserUserChoiceHashes() failed");
++    }
+ 
+-    try {
+-      telemetryResult =
+-        this._userChoiceImpossibleTelemetryResult() ?? "ErrOther";
+-      if (telemetryResult == "ErrProgID") {
+-        throw new Error("checkAllProgIDsExist() failed");
+-      }
+-      if (telemetryResult == "ErrHash") {
+-        throw new Error("checkBrowserUserChoiceHashes() failed");
+-      }
++    const aumi = lazy.XreDirProvider.getInstallHash();
+ 
+-      const aumi = lazy.XreDirProvider.getInstallHash();
+-
+-      telemetryResult = "ErrLaunchExe";
+-      const extraFileExtensions = [];
+-      if (
+-        lazy.NimbusFeatures.shellService.getVariable("setDefaultPDFHandler")
+-      ) {
+-        if (this._shouldSetDefaultPDFHandler()) {
+-          lazy.log.info("Setting Firefox as default PDF handler");
+-          extraFileExtensions.push(".pdf", "SvalPDF");
+-        } else {
+-          lazy.log.info("Not setting Firefox as default PDF handler");
+-        }
+-      }
+-      try {
+-        await this.defaultAgent.setDefaultBrowserUserChoiceAsync(
+-          aumi,
+-          extraFileExtensions
+-        );
+-      } catch (err) {
+-        telemetryResult = "ErrOther";
+-        this._throwForWDBAResult(err.result || Cr.NS_ERROR_FAILURE);
+-      }
+-      telemetryResult = "Success";
+-    } catch (ex) {
+-      if (ex instanceof WDBAError) {
+-        telemetryResult = ex.telemetryResult;
++    const extraFileExtensions = [];
++    if (lazy.NimbusFeatures.shellService.getVariable("setDefaultPDFHandler")) {
++      if (this._shouldSetDefaultPDFHandler()) {
++        lazy.log.info("Setting Firefox as default PDF handler");
++        extraFileExtensions.push(".pdf", "SvalPDF");
++      } else {
++        lazy.log.info("Not setting Firefox as default PDF handler");
+       }
+-
+-      throw ex;
+-    } finally {
+-      Glean.browser.setDefaultUserChoiceResult[telemetryResult].add(1);
++    }
++    try {
++      await this.defaultAgent.setDefaultBrowserUserChoiceAsync(
++        aumi,
++        extraFileExtensions
++      );
++    } catch (err) {
++      this._throwForWDBAResult(err.result || Cr.NS_ERROR_FAILURE);
+     }
+   },
+ 
+@@ -389,19 +370,11 @@ let ShellServiceInternal = {
+   },
+ 
+   async setAsDefault() {
+-    let setAsDefaultError = false;
+     try {
+       await ShellService.setDefaultBrowser(false);
+     } catch (ex) {
+-      setAsDefaultError = true;
+       console.error(ex);
+     }
+-    // Here isUserDefault and setUserDefaultError appear
+-    // to be inverse of each other, but that is only because this function is
+-    // called when the browser is set as the default. During startup we record
+-    // the isUserDefault value without recording setUserDefaultError.
+-    Glean.browser.isUserDefault[!setAsDefaultError ? "true" : "false"].add();
+-    Glean.browser.setDefaultError[setAsDefaultError ? "true" : "false"].add();
+   },
+ 
+   _isWindows11() {
+@@ -448,22 +421,12 @@ let ShellServiceInternal = {
+       return;
+     }
+ 
+-    // Tracks the last method attempted and whether its API call succeeded.
+-    // These feed into the consolidated set_default_pdf_handler_attempt event
+-    // recorded at the bottom of this function.
+-    let method = "user_choice";
+     let success = false;
+ 
+     try {
+       await this.setAsDefaultPDFHandlerUserChoice();
+-      Glean.browser.setDefaultPdfHandlerUserChoiceResult.Success.add(1);
+       success = true;
+     } catch (e) {
+-      const telemetryResult =
+-        e instanceof WDBAError ? e.telemetryResult : "ErrOther";
+-      Glean.browser.setDefaultPdfHandlerUserChoiceResult[telemetryResult].add(
+-        1
+-      );
+       lazy.log.debug(
+         "Setting default by user-choice failed, falling through to open with launcher",
+         e
+@@ -481,7 +444,6 @@ let ShellServiceInternal = {
+         false
+       )
+     ) {
+-      method = "open_with";
+       const openWithArg = this.getBundledPdfFile("confused_fox.pdf").path;
+       // Arm the round-trip: the OS hands `openWithArg` back to Firefox if the user
+       // selects us. We redirect that launch to the bundled PDF); otherwise overrideUri
+@@ -515,35 +477,16 @@ let ShellServiceInternal = {
+ 
+     // PDF default app settings are only available in Windows 11 (build 22000+).
+     if (!success && this._isWindows11()) {
+-      method = "settings";
+       try {
+         this.shellService.launchModernSettingsDialogDefaultApps();
+-        Glean.browser.setDefaultPdfHandlerModernSettingsResult.Success.add(1);
+         success = true;
+       } catch (e) {
+-        Glean.browser.setDefaultPdfHandlerModernSettingsResult.Failure.add(1);
+         lazy.log.debug(
+           "Last attempt to set as default PDF failed through modern settings",
+           e
+         );
+       }
+     }
+-
+-    // Record the consolidated attempt event after a delay. For open_with and
+-    // settings the user is interacting with a launched dialog out-of-process,
+-    // so we wait before sampling isDefaultHandlerFor to give that interaction
+-    // time to complete. For user_choice the wait is unnecessary but harmless.
+-    const waitTimeMs = Services.prefs.getIntPref(
+-      "browser.shell.setDefaultPDFHandler.attemptWaitTimeMs",
+-      30000
+-    );
+-    new lazy.ScheduledTask(() => {
+-      Glean.browser.setDefaultPdfHandlerAttempt.record({
+-        method,
+-        success,
+-        result_is_default: this.isDefaultHandlerFor(".pdf"),
+-      });
+-    }, Date.now() + waitTimeMs).arm();
+   },
+ 
+   /**
+@@ -582,10 +525,6 @@ let ShellServiceInternal = {
+       lazy.WindowsSetDefaultRedirect.TYPE.PROTOCOL
+     );
+ 
+-    // Tracks the last method attempted and whether its API call succeeded.
+-    // These feed into the consolidated set_default_protocol_handler_attempt
+-    // event recorded at the bottom of this function.
+-    let method = "open_with";
+     let success = false;
+     const flags =
+       (this._isWindows11()
+@@ -605,17 +544,10 @@ let ShellServiceInternal = {
+     }
+ 
+     if (!success) {
+-      method = "settings";
+       try {
+         this.shellService.launchModernSettingsDialogDefaultApps();
+-        Glean.browser.setDefaultProtocolHandlerModernSettingsResult.Success.add(
+-          1
+-        );
+         success = true;
+       } catch (e) {
+-        Glean.browser.setDefaultProtocolHandlerModernSettingsResult.Failure.add(
+-          1
+-        );
+         lazy.log.debug(
+           "Last attempt to set as default protocol handler failed through " +
+             "modern settings",
+@@ -623,22 +555,6 @@ let ShellServiceInternal = {
+         );
+       }
+     }
+-
+-    // Record the consolidated attempt event after a delay so the user has
+-    // time to interact with the launched picker or settings dialog before we
+-    // sample isDefaultHandlerFor.
+-    const waitTimeMs = Services.prefs.getIntPref(
+-      "browser.shell.setDefaultProtocolHandler.attemptWaitTimeMs",
+-      30000
+-    );
+-    new lazy.ScheduledTask(() => {
+-      Glean.browser.setDefaultProtocolHandlerAttempt.record({
+-        method,
+-        success,
+-        protocol,
+-        result_is_default: this.isDefaultHandlerFor(protocol),
+-      });
+-    }, Date.now() + waitTimeMs).arm();
+   },
+ 
+   /**
+@@ -799,8 +715,8 @@ let ShellServiceInternal = {
+ 
+   /**
+    * On MSIX builds, checks if Firefox is no longer pinned to
+-   * the Windows Start Menu when it previously was and records
+-   * a Glean event if so.
++   * the Windows Start Menu when it previously was and remembers
++   * the pinned state.
+    *
+    * On non-MSIX builds, this function is a no-op.
+    */
+@@ -814,7 +730,6 @@ let ShellServiceInternal = {
+       Services.prefs.getBoolPref(MSIX_PREVIOUSLY_PINNED_PREF, false)
+     ) {
+       Services.prefs.setBoolPref(MSIX_PREVIOUSLY_PINNED_PREF, isPinned);
+-      Glean.startMenu.manuallyUnpinnedSinceLastLaunch.record();
+     }
+   },
+ 
+diff --git a/browser/components/taskbartabs/TaskbarTabs.sys.mjs b/browser/components/taskbartabs/TaskbarTabs.sys.mjs
+index 9f69f65268..d9edc3191f 100644
+--- a/browser/components/taskbartabs/TaskbarTabs.sys.mjs
++++ b/browser/components/taskbartabs/TaskbarTabs.sys.mjs
+@@ -47,15 +47,9 @@ export const TaskbarTabs = new (class {
+     this.#ready = initRegistry().then(registry => {
+       this.#registry = registry;
+       this.#windowManager = initWindowManager(registry);
+-
+-      this.#updateMetrics();
+     });
+   }
+ 
+-  #updateMetrics() {
+-    Glean.webApp.installedWebAppCount.set(this.#registry.countTaskbarTabs());
+-  }
+-
+   async waitUntilReady() {
+     await this.#ready;
+   }
+@@ -131,8 +125,6 @@ export const TaskbarTabs = new (class {
+     );
+ 
+     if (result.created) {
+-      this.#updateMetrics();
+-
+       let icon = await fetchIconForTaskbarTab(result.taskbarTab, aDetails);
+       result.icon = icon;
+     } else {
+@@ -213,7 +205,6 @@ export const TaskbarTabs = new (class {
+     await this.#ready;
+ 
+     let taskbarTab = this.#registry.removeTaskbarTab(...args);
+-    this.#updateMetrics();
+ 
+     // Don't wait for unpinning to finish.
+     TaskbarTabsPin.unpinTaskbarTab(taskbarTab, this.#registry);
+diff --git a/browser/components/taskbartabs/TaskbarTabsPin.sys.mjs b/browser/components/taskbartabs/TaskbarTabsPin.sys.mjs
+index 7f6935586f..04a2c4c110 100644
+--- a/browser/components/taskbartabs/TaskbarTabsPin.sys.mjs
++++ b/browser/components/taskbartabs/TaskbarTabsPin.sys.mjs
+@@ -52,10 +52,8 @@ export const TaskbarTabsPin = {
+           shortcut
+         );
+       }
+-      Glean.webApp.pin.record({ result: "Success" });
+     } catch (e) {
+       lazy.logConsole.error(`An error occurred while pinning: ${e.message}`);
+-      Glean.webApp.pin.record({ result: e.name ?? "Unknown exception" });
+     }
+   },
+ 
+@@ -67,9 +65,6 @@ export const TaskbarTabsPin = {
+    * @returns {Promise} Resolves once finished.
+    */
+   async unpinTaskbarTab(aTaskbarTab, aRegistry) {
+-    let unpinError = null;
+-    let removalError = null;
+-
+     let isMSIX = lazy.TaskbarTabsUtils.isMSIX();
+     try {
+       lazy.logConsole.info("Unpinning Taskbar Tab from the taskbar.");
+@@ -82,7 +77,6 @@ export const TaskbarTabsPin = {
+         }
+       } catch (e) {
+         lazy.logConsole.error(`Failed to unpin shortcut: ${e.message}`);
+-        unpinError = e;
+       }
+ 
+       let iconFile = getIconFile(aTaskbarTab);
+@@ -118,14 +112,7 @@ export const TaskbarTabsPin = {
+       lazy.logConsole.error(
+         `An error occurred while uninstalling: ${e.message}`
+       );
+-      removalError = e;
+     }
+-
+-    const message = e => (e ? (e.name ?? "Unknown exception") : "Success");
+-    Glean.webApp.unpin.record({
+-      result: message(unpinError),
+-      removal_result: message(removalError),
+-    });
+   },
+ 
+   /**
+diff --git a/browser/components/taskbartabs/TaskbarTabsRegistry.sys.mjs b/browser/components/taskbartabs/TaskbarTabsRegistry.sys.mjs
+index 55b7c4c24f..343bf6378d 100644
+--- a/browser/components/taskbartabs/TaskbarTabsRegistry.sys.mjs
++++ b/browser/components/taskbartabs/TaskbarTabsRegistry.sys.mjs
+@@ -272,7 +272,6 @@ export class TaskbarTabsRegistry {
+ 
+     lazy.logConsole.info(`Created Taskbar Tab with ID ${id}`);
+ 
+-    Glean.webApp.install.record({});
+     this.#emitter.emit(kTaskbarTabsRegistryEvents.created, taskbarTab);
+ 
+     return {
+@@ -298,7 +297,6 @@ export class TaskbarTabsRegistry {
+       lazy.logConsole.info(`Removing Taskbar Tab Id ${tts[i].id}`);
+       let removed = tts.splice(i, 1);
+ 
+-      Glean.webApp.uninstall.record({});
+       this.#emitter.emit(kTaskbarTabsRegistryEvents.removed, removed[0]);
+       return removed[0];
+     }
+diff --git a/browser/components/taskbartabs/TaskbarTabsWindowManager.sys.mjs b/browser/components/taskbartabs/TaskbarTabsWindowManager.sys.mjs
+index d761047552..af56bf6b88 100644
+--- a/browser/components/taskbartabs/TaskbarTabsWindowManager.sys.mjs
++++ b/browser/components/taskbartabs/TaskbarTabsWindowManager.sys.mjs
+@@ -48,8 +48,6 @@ export class TaskbarTabsWindowManager {
+   async replaceTabWithWindow(aTaskbarTab, aTab, aIcon) {
+     let originWindow = aTab.documentGlobal;
+ 
+-    Glean.webApp.moveToTaskbar.record({});
+-
+     // Save the parent window of this tab, so we can revert back if needed.
+     let tabId = getTabId(aTab);
+     let windowId = getWindowId(originWindow);
+@@ -152,9 +150,6 @@ export class TaskbarTabsWindowManager {
+       }
+     }
+ 
+-    this.#attachWindowFocusTelemetry(win);
+-    Glean.webApp.activate.record({});
+-
+     win.focus();
+ 
+     win.gBrowser.tabs.forEach(tab => {
+@@ -205,32 +200,6 @@ export class TaskbarTabsWindowManager {
+     }
+   }
+ 
+-  #attachWindowFocusTelemetry(aWindow) {
+-    let timerId = null;
+-
+-    function focused() {
+-      if (timerId == null) {
+-        timerId = Glean.webApp.usageTime.start();
+-      }
+-    }
+-
+-    function blur() {
+-      if (timerId != null) {
+-        Glean.webApp.usageTime.stopAndAccumulate(timerId);
+-      }
+-
+-      timerId = null;
+-    }
+-
+-    aWindow.addEventListener("focus", focused);
+-    aWindow.addEventListener("blur", blur);
+-    aWindow.addEventListener("unload", blur);
+-
+-    // The window might already have been focused, and at any rate it'll get
+-    // focused. Forcefully trigger focused now to account for that.
+-    focused();
+-  }
+-
+   /**
+    * Reverts a web app to a tab in a regular Firefox window. We will try to use
+    * the window the taskbar tab originated from, if that's not avaliable, we
+@@ -253,8 +222,6 @@ export class TaskbarTabsWindowManager {
+       private: false,
+     });
+ 
+-    Glean.webApp.eject.record({});
+-
+     // A Taskbar Tab should only contain one tab, but iterate over the browser's
+     // tabs just in case one snuck in.
+     for (const tab of aWindow.gBrowser.tabs) {

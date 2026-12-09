@@ -602,3 +602,4 @@ no-telemetry-media.patch
 no-telemetry-update.patch
 no-telemetry-devtools.patch
 no-telemetry-toolkit.patch
+no-telemetry-browser-features.patch
