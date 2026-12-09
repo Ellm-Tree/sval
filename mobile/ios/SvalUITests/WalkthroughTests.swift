@@ -1286,7 +1286,8 @@ final class WalkthroughTests: XCTestCase {
         let field = app.textFields["Pairing code"]
         XCTAssertTrue(field.waitForExistence(timeout: 30), "the pairing code step shows")
         XCTAssertTrue(keyboardShown, "the pairing code field takes the keyboard")
-        sleep(1)
+        let focused = XCTNSPredicateExpectation(predicate: NSPredicate(format: "hasKeyboardFocus == true"), object: field)
+        XCTAssertEqual(XCTWaiter.wait(for: [focused], timeout: 10), .completed, "the pairing code field opens ready to type")
         shot("code-empty")
         app.typeText("abcd")
         sleep(1)

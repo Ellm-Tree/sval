@@ -30,6 +30,26 @@ enum Codes {
         return bare.count == 12 && bare.allSatisfy(backupAlphabet.contains)
     }
 
+    /// A pairing code as typed or pasted, grouped as the desktop shows it
+    /// (`groupCodeEntry`): whatever dashes and spaces it holds go, and one
+    /// dash goes between each group of four, up to twelve characters.
+    /// `caret` is the caret's UTF-16 offset in `text`, and the result's
+    /// stays after the character it followed.
+    static func groupedPairingCode(_ text: String, caret: Int) -> (text: String, caret: Int) {
+        let split = String.Index(utf16Offset: min(max(caret, 0), text.utf16.count), in: text)
+        let before = bare(String(text[..<split])).count
+        let kept = Array(bare(text).prefix(12))
+        let grouped = stride(from: 0, to: kept.count, by: 4)
+            .map { String(kept[$0..<min($0 + 4, kept.count)]) }
+            .joined(separator: "-")
+        let at = min(before, kept.count)
+        // Each full group before the caret adds its dash, except a group
+        // the caret ends, whose dash is still to come.
+        let offset = min(at + max(0, (at + 3) / 4 - 1), grouped.count)
+        let index = grouped.index(grouped.startIndex, offsetBy: offset)
+        return (grouped, grouped.utf16.distance(from: grouped.startIndex, to: index))
+    }
+
     /// A sync key as its backup shows it, in groups of four (`backupCode`,
     /// key-storage spec, "Backup and recovery").
     static func backup(of key: Data) -> String {

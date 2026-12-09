@@ -2,6 +2,7 @@
 // Copyright 2026 Ellm Tree, Inc.
 
 import AuthenticationServices
+import CoreText
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -663,10 +664,10 @@ private struct BackupStep: View {
 private struct CodeStep: View {
     @Environment(AppModel.self) private var model
     @State private var code = ""
-    @State private var selection: TextSelection?
     @State private var backup = false
     @State private var working = false
     @FocusState private var focused: Bool
+    @State private var codeFocused = false
 
     private var failure: JoinError? { working ? nil : model.joinFailure }
 
@@ -709,7 +710,7 @@ private struct CodeStep: View {
             Button(backup ? "Use a Pairing Code Instead" : "Use the Backup Key Instead") {
                 backup.toggle()
                 code = ""
-                focused = true
+                focus()
             }
             .font(.system(.subheadline, weight: .semibold))
             .foregroundStyle(FirstRunStyle.cyan)
@@ -722,54 +723,23 @@ private struct CodeStep: View {
         .padding(.horizontal, FirstRunStyle.side)
         .padding(.bottom, FirstRunStyle.side)
         .hidesKeyboard()
-        .onAppear { focused = true }
+        .onAppear { focus() }
+    }
+
+    /// Puts the keyboard in whichever field the step shows.
+    private func focus() {
+        if backup { focused = true } else { codeFocused = true }
     }
 
     private var bare: String { Codes.bare(code) }
     private var ready: Bool { backup ? bare.count == 52 : bare.count == 12 }
 
     /// The pairing code in one field, grouped in fours with dashes as the
-    /// desktop shows it (`groupCodeEntry`), the caret kept after the
-    /// character it followed.
+    /// desktop shows it (`Codes.groupedPairingCode`).
     private var codeField: some View {
-        TextField("", text: $code, selection: $selection,
-                  prompt: Text("XXXX-XXXX-XXXX").foregroundStyle(FirstRunStyle.prompt))
-            .font(SvalFont.code(.title2, .semibold))
-            .multilineTextAlignment(.center)
-            .keyboardType(.asciiCapable)
-            .textInputAutocapitalization(.characters)
-            .autocorrectionDisabled()
-            .submitLabel(.join)
-            .onSubmit { if ready { join() } }
-            .focused($focused)
-            .tint(FirstRunStyle.cyan)
-            .onChange(of: code) { _, new in group(new) }
+        PairingCodeField(code: $code, focused: $codeFocused, onSubmit: { if ready { join() } })
             .codeField(failed: failure != nil)
-            .accessibilityLabel("Pairing code")
             .padding(.top, 12)
-    }
-
-    /// Regroups the code as typed or pasted: whatever dashes and spaces it
-    /// holds go, and one dash goes between each group of four, up to
-    /// twelve characters.
-    private func group(_ text: String) {
-        let caret: String.Index? = switch selection?.indices {
-        case .selection(let range): range.upperBound
-        default: nil
-        }
-        let before = caret.map { Codes.bare(String(text[..<$0])).count } ?? Codes.bare(text).count
-        let kept = Array(Codes.bare(text).prefix(12))
-        let grouped = stride(from: 0, to: kept.count, by: 4)
-            .map { String(kept[$0..<min($0 + 4, kept.count)]) }
-            .joined(separator: "-")
-        guard grouped != text else { return }
-        code = grouped
-        let at = min(before, kept.count)
-        // Each full group before the caret adds its dash, except a group
-        // the caret ends, whose dash is still to come.
-        let offset = at + max(0, (at + 3) / 4 - 1)
-        let index = grouped.index(grouped.startIndex, offsetBy: min(offset, grouped.count))
-        selection = TextSelection(insertionPoint: index)
     }
 
     /// The backup key in groups of four as it's typed, with a count.
@@ -802,6 +772,7 @@ private struct CodeStep: View {
     private func join() {
         working = true
         focused = false
+        codeFocused = false
         Task {
             await model.join(code: code)
             working = false
@@ -1041,5 +1012,123 @@ private extension View {
             .padding(.vertical, 14)
             .well(FirstRunStyle.well, edge: failed ? FirstRunStyle.danger : FirstRunStyle.cyan, radius: Radius.well,
                   lineWidth: 2)
+    }
+}
+
+/// The pairing code's field, which regroups the code in the same call that
+/// takes each keystroke or paste
+/// (`textField(_:shouldChangeCharactersIn:replacementString:)`). SwiftUI's
+/// `TextField` has no hook that runs before an edit lands, and a regroup
+/// that replaces the field's text after an edit drops keys that arrive
+/// while it does. SwiftUI puts its keyboard bar over its own fields
+/// alone, so this field carries its own Hide Keyboard button.
+private struct PairingCodeField: UIViewRepresentable {
+    @Binding var code: String
+    @Binding var focused: Bool
+    let onSubmit: () -> Void
+
+    func makeUIView(context: Context) -> CodeTextField {
+        let field = CodeTextField()
+        field.delegate = context.coordinator
+        field.font = Self.font
+        field.adjustsFontForContentSizeCategory = true
+        field.textAlignment = .center
+        field.tintColor = UIColor(FirstRunStyle.cyan)
+        field.attributedPlaceholder = NSAttributedString(
+            string: "XXXX-XXXX-XXXX",
+            attributes: [.foregroundColor: UIColor(FirstRunStyle.prompt), .font: Self.font])
+        field.keyboardType = .asciiCapable
+        field.autocapitalizationType = .allCharacters
+        field.autocorrectionType = .no
+        field.spellCheckingType = .no
+        field.smartDashesType = .no
+        field.smartInsertDeleteType = .no
+        field.returnKeyType = .join
+        field.accessibilityLabel = "Pairing code"
+        field.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        field.setContentHuggingPriority(.required, for: .vertical)
+        field.inputAccessoryView = Self.keyboardBar(for: field)
+        return field
+    }
+
+    func updateUIView(_ field: CodeTextField, context: Context) {
+        context.coordinator.parent = self
+        if field.text != code { field.text = code }
+        field.wantsFocus = focused
+        if focused, !field.isFirstResponder, field.window != nil {
+            field.becomeFirstResponder()
+        } else if !focused, field.isFirstResponder {
+            field.resignFirstResponder()
+        }
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator(parent: self) }
+
+    /// JetBrains Mono semibold at the Title 2 size, as `SvalFont.code`
+    /// gives SwiftUI, scaled with Dynamic Type. The face is one variable
+    /// font, so the weight is its `wght` axis.
+    private static var font: UIFont {
+        let weight = 0x7767_6874 // 'wght'
+        let descriptor = UIFontDescriptor(fontAttributes: [
+            .family: "JetBrains Mono",
+            UIFontDescriptor.AttributeName(rawValue: kCTFontVariationAttribute as String): [weight: 600],
+        ])
+        let size = SvalFont.size(of: .title2)
+        return UIFontMetrics(forTextStyle: .title2).scaledFont(for: UIFont(descriptor: descriptor, size: size))
+    }
+
+    /// The bar over the keyboard with Hide Keyboard, as `HidesKeyboard`
+    /// puts over SwiftUI's fields.
+    private static func keyboardBar(for field: UITextField) -> UIToolbar {
+        let bar = UIToolbar()
+        let hide = UIBarButtonItem(image: UIImage(systemName: "keyboard.chevron.compact.down"),
+                                   primaryAction: UIAction { [weak field] _ in field?.resignFirstResponder() })
+        hide.accessibilityLabel = "Hide Keyboard"
+        bar.items = [.flexibleSpace(), hide]
+        bar.sizeToFit()
+        return bar
+    }
+
+    final class Coordinator: NSObject, UITextFieldDelegate {
+        var parent: PairingCodeField
+        init(parent: PairingCodeField) { self.parent = parent }
+
+        func textField(_ field: UITextField, shouldChangeCharactersIn range: NSRange,
+                       replacementString string: String) -> Bool {
+            let text = (field.text ?? "") as NSString
+            let edited = text.replacingCharacters(in: range, with: string)
+            let (grouped, caret) = Codes.groupedPairingCode(edited, caret: range.location + string.utf16.count)
+            field.text = grouped
+            if let position = field.position(from: field.beginningOfDocument, offset: caret) {
+                field.selectedTextRange = field.textRange(from: position, to: position)
+            }
+            parent.code = grouped
+            return false
+        }
+
+        func textFieldShouldReturn(_ field: UITextField) -> Bool {
+            parent.onSubmit()
+            return false
+        }
+
+        func textFieldDidBeginEditing(_ field: UITextField) {
+            if !parent.focused { parent.focused = true }
+        }
+
+        func textFieldDidEndEditing(_ field: UITextField) {
+            if parent.focused { parent.focused = false }
+        }
+    }
+}
+
+/// The pairing code's text field, which takes the keyboard once it is in a
+/// window when its step asked for it before then.
+private final class CodeTextField: UITextField {
+    var wantsFocus = false
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        if wantsFocus, window != nil, !isFirstResponder { becomeFirstResponder() }
     }
 }

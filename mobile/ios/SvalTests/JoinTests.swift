@@ -73,3 +73,27 @@ final class JoinOfferTests: XCTestCase {
         XCTAssertEqual(joinError("ABCD-EFGH-JKMN", in: folder), .noOffer)
     }
 }
+
+/// How the pairing code's field regroups what is typed or pasted, as the
+/// desktop's `groupCodeEntry` does, and where it leaves the caret.
+final class PairingCodeEntryTests: XCTestCase {
+    private func grouped(_ text: String, caret: Int) -> [String] {
+        let result = Codes.groupedPairingCode(text, caret: caret)
+        return [result.text, String(result.caret)]
+    }
+
+    func testTypedLettersAreUppercasedInGroupsOfFour() {
+        XCTAssertEqual(grouped("a", caret: 1), ["A", "1"])
+        XCTAssertEqual(grouped("abcd", caret: 4), ["ABCD", "4"], "the dash waits for the fifth character")
+        XCTAssertEqual(grouped("ABCDe", caret: 5), ["ABCD-E", "6"])
+    }
+
+    func testAPasteKeepsTwelveCharactersAndReadsLAsOne() {
+        XCTAssertEqual(grouped("abcd efgh jkml 99", caret: 17), ["ABCD-EFGH-JKM1", "14"])
+    }
+
+    func testTheCaretStaysAfterTheCharacterItFollowed() {
+        XCTAssertEqual(grouped("ABXCD-EFGH", caret: 3), ["ABXC-DEFG-H", "3"])
+        XCTAssertEqual(grouped("ABCDEFGH", caret: 4), ["ABCD-EFGH", "4"], "a deleted dash comes back after the caret")
+    }
+}
