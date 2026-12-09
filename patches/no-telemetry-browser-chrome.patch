@@ -1,0 +1,2906 @@
+Sval: Stop recording telemetry in tabs, sessions and browser chrome
+
+Sval records no telemetry (CONTRIBUTING.md rule 4), so each Glean call in
+the tab strip, split view, session store, the Library, the sanitizer,
+permission prompts and the window chrome reaches a recorder that drops
+it. The calls still cost a crossing into C++ and a dispatcher task, some
+of them on every tab switch and page load, and explicit tab unload
+gathered every process's memory only to report it. They go, with the
+state, arguments and helpers only they used. Event details other code
+reads, such as a tab move's telemetrySource, stay.
+
+diff --git a/browser/actors/DOMFullscreenParent.sys.mjs b/browser/actors/DOMFullscreenParent.sys.mjs
+index 3ec1dc8cfa..1a9b03d3cf 100644
+--- a/browser/actors/DOMFullscreenParent.sys.mjs
++++ b/browser/actors/DOMFullscreenParent.sys.mjs
+@@ -184,8 +184,6 @@ export class DOMFullscreenParent extends JSWindowActorParent {
+         this.waitingForChildExitFullscreen = false;
+         Services.obs.notifyObservers(window, "fullscreen-painted");
+         this.sendAsyncMessage("DOMFullscreen:Painted", {});
+-        Glean.fullscreen.change.stopAndAccumulate(this.timerId);
+-        this.timerId = null;
+         break;
+       }
+       case "DOMFullscreen:UpdateKeyboardLock": {
+@@ -249,7 +247,6 @@ export class DOMFullscreenParent extends JSWindowActorParent {
+           window.gXPInstallObserver.removeAllNotifications(browser);
+         }
+ 
+-        this.timerId = Glean.fullscreen.change.start();
+         window.FullScreen.enterDomFullscreen(browser, this);
+         this.updateFullscreenWindowReference(window);
+ 
+@@ -262,8 +259,6 @@ export class DOMFullscreenParent extends JSWindowActorParent {
+         break;
+       }
+       case "MozDOMFullscreen:Exited": {
+-        this.timerId = Glean.fullscreen.change.start();
+-
+         // Make sure that the actor has not been destroyed before
+         // accessing its browsing context. Otherwise, a error may
+         // occur and hence cleanupDomFullscreen not executed, resulting
+diff --git a/browser/base/content/browser-addons.js b/browser/base/content/browser-addons.js
+index 113a99de9a..e91014c52d 100644
+--- a/browser/base/content/browser-addons.js
++++ b/browser/base/content/browser-addons.js
+@@ -1079,10 +1079,6 @@ var gXPInstallObserver = {
+         install.install();
+       }
+       installInfo = null;
+-
+-      Glean.securityUi.events.accumulateSingleSample(
+-        Ci.nsISecurityUITelemetry.WARNING_CONFIRM_ADDON_INSTALL_CLICK_THROUGH
+-      );
+     };
+ 
+     let cancelInstallation = () => {
+@@ -1207,10 +1203,6 @@ var gXPInstallObserver = {
+     );
+ 
+     removeNotificationOnEnd(popup, installInfo.installs);
+-
+-    Glean.securityUi.events.accumulateSingleSample(
+-      Ci.nsISecurityUITelemetry.WARNING_CONFIRM_ADDON_INSTALL
+-    );
+   },
+ 
+   // IDs of addon install related notifications, passed by this file
+@@ -1357,9 +1349,6 @@ var gXPInstallObserver = {
+ 
+         options.removeOnDismissal = true;
+         options.persistent = false;
+-        Glean.securityUi.events.accumulateSingleSample(
+-          Ci.nsISecurityUITelemetry.WARNING_ADDON_ASKING_PREVENTED
+-        );
+         let popup = PopupNotifications.show(
+           browser,
+           aTopic,
+@@ -1460,9 +1449,6 @@ var gXPInstallObserver = {
+           let learnMore = doc.getElementById("addon-install-blocked-info");
+           learnMore.setAttribute("support-page", article);
+         };
+-        Glean.securityUi.events.accumulateSingleSample(
+-          Ci.nsISecurityUITelemetry.WARNING_ADDON_ASKING_PREVENTED
+-        );
+ 
+         const [
+           installMsg,
+@@ -1477,10 +1463,6 @@ var gXPInstallObserver = {
+         ]);
+ 
+         const action = buildNotificationAction(installMsg, () => {
+-          Glean.securityUi.events.accumulateSingleSample(
+-            Ci.nsISecurityUITelemetry
+-              .WARNING_ADDON_ASKING_PREVENTED_CLICK_THROUGH
+-          );
+           installInfo.install();
+         });
+ 
+@@ -2638,13 +2620,6 @@ var gUnifiedExtensions = {
+       throw new Error("Tried to open panel whilst a panel was already open!");
+     }
+ 
+-    if (event?.sourceEvent?.target.id === "appMenu-unified-extensions-button") {
+-      Glean.extensionsButton.openViaAppMenu.record({
+-        is_extensions_panel_empty: !this.hasExtensionsInPanel(),
+-        is_extensions_button_visible: !this._button.hidden,
+-      });
+-    }
+-
+     await this.togglePanel(event);
+   },
+ 
+diff --git a/browser/base/content/browser-captivePortal.js b/browser/base/content/browser-captivePortal.js
+index 4f332f0beb..4d6c7703c5 100644
+--- a/browser/base/content/browser-captivePortal.js
++++ b/browser/base/content/browser-captivePortal.js
+@@ -26,9 +26,6 @@ var CaptivePortalWatcher = {
+   // after successful login if we're redirected to the canonicalURL.
+   _previousCaptivePortalTab: null,
+ 
+-  // Stores the time at which the banner was displayed
+-  _bannerDisplayTime: Date.now(),
+-
+   get _captivePortalNotification() {
+     return gNotificationBox.getNotificationWithValue(
+       this.PORTAL_NOTIFICATION_VALUE
+@@ -101,10 +98,8 @@ var CaptivePortalWatcher = {
+         this._captivePortalDetected();
+         break;
+       case "captive-portal-login-abort":
+-        this._captivePortalGone(false);
+-        break;
+       case "captive-portal-login-success":
+-        this._captivePortalGone(true);
++        this._captivePortalGone();
+         break;
+       case "delayed-captive-portal-handled":
+         this._cancelDelayedCaptivePortal();
+@@ -239,24 +234,10 @@ var CaptivePortalWatcher = {
+     Services.obs.addObserver(observer, "captive-portal-check-complete");
+   },
+ 
+-  _captivePortalGone(aSuccess) {
++  _captivePortalGone() {
+     this._cancelDelayedCaptivePortal();
+     this._removeNotification();
+ 
+-    let durationInSeconds = Math.round(
+-      (Date.now() - this._bannerDisplayTime) / 1000
+-    );
+-
+-    if (aSuccess) {
+-      Glean.networking.captivePortalBannerDisplayTime.success.add(
+-        durationInSeconds
+-      );
+-    } else {
+-      Glean.networking.captivePortalBannerDisplayTime.abort.add(
+-        durationInSeconds
+-      );
+-    }
+-
+     if (!this._captivePortalTab) {
+       return;
+     }
+@@ -321,9 +302,6 @@ var CaptivePortalWatcher = {
+       return;
+     }
+ 
+-    Glean.networking.captivePortalBannerDisplayed.add(1);
+-    this._bannerDisplayTime = Date.now();
+-
+     let buttons = [
+       {
+         label: this._browserBundle.GetStringFromName(
+@@ -343,16 +321,6 @@ var CaptivePortalWatcher = {
+     );
+ 
+     let closeHandler = aEventName => {
+-      if (aEventName == "dismissed") {
+-        let durationInSeconds = Math.round(
+-          (Date.now() - this._bannerDisplayTime) / 1000
+-        );
+-
+-        Glean.networking.captivePortalBannerDisplayTime.dismiss.add(
+-          durationInSeconds
+-        );
+-      }
+-
+       if (aEventName != "removed") {
+         return;
+       }
+diff --git a/browser/base/content/browser-commands.js b/browser/base/content/browser-commands.js
+index 7657c3c225..18122bad45 100644
+--- a/browser/base/content/browser-commands.js
++++ b/browser/base/content/browser-commands.js
+@@ -103,13 +103,12 @@ var BrowserCommands = {
+     let newTab = gBrowser.addTrustedTab("about:opentabs");
+     gBrowser.addTabSplitView([gBrowser.selectedTab, newTab], {
+       insertBefore: gBrowser.selectedTab,
+-      trigger: "keyboard_shortcut",
+     });
+     gBrowser.selectedTab = newTab;
+   },
+ 
+   separateTabSplitView() {
+-    gBrowser.selectedTab?.splitview?.unsplitTabs("keyboard_shortcut");
++    gBrowser.selectedTab?.splitview?.unsplitTabs();
+   },
+ 
+   duplicateTab() {
+diff --git a/browser/base/content/browser-fullScreenAndPointerLock.js b/browser/base/content/browser-fullScreenAndPointerLock.js
+index 492efbdf23..a732bf8345 100644
+--- a/browser/base/content/browser-fullScreenAndPointerLock.js
++++ b/browser/base/content/browser-fullScreenAndPointerLock.js
+@@ -612,7 +612,7 @@ var FullScreen = {
+         // If there is no appropriate actor to send the message we have
+         // no way to complete the transition and should abort by exiting
+         // fullscreen.
+-        this._abortEnterFullscreen(aActor);
++        this._abortEnterFullscreen();
+         return;
+       }
+       // Record that the actor is waiting for its child to enter
+@@ -639,7 +639,7 @@ var FullScreen = {
+       // full-screen was made. Cancel full-screen.
+       Services.focus.activeWindow != window
+     ) {
+-      this._abortEnterFullscreen(aActor);
++      this._abortEnterFullscreen();
+       return;
+     }
+ 
+@@ -760,19 +760,13 @@ var FullScreen = {
+     return needToWaitForChildExit;
+   },
+ 
+-  _abortEnterFullscreen(aActor) {
++  _abortEnterFullscreen() {
+     // This function is called synchronously in fullscreen change, so
+     // we have to avoid calling exitFullscreen synchronously here.
+     //
+     // This could reject if we're not currently in fullscreen
+     // so just ignore rejection.
+     setTimeout(() => document.exitFullscreen().catch(() => {}), 0);
+-    if (aActor.timerId) {
+-      // Cancel the stopwatch for any fullscreen change to avoid
+-      // errors if it is started again.
+-      Glean.fullscreen.change.cancel(aActor.timerId);
+-      aActor.timerId = null;
+-    }
+   },
+ 
+   /**
+diff --git a/browser/base/content/browser-init.js b/browser/base/content/browser-init.js
+index 2d9262d006..38ccc96203 100644
+--- a/browser/base/content/browser-init.js
++++ b/browser/base/content/browser-init.js
+@@ -390,7 +390,6 @@ var gBrowserInit = {
+           let tempBlankTab = gBrowser.selectedTab;
+           gBrowser.adoptTabGroup(tabToAdopt, { tabIndex: 0, selectTab: true });
+           gBrowser.removeTab(tempBlankTab);
+-          Glean.tabgroup.groupInteractions.move_window.add(1);
+         } else if (gBrowser.isSplitViewWrapper(tabToAdopt)) {
+           let tempBlankTab = gBrowser.selectedTab;
+           let splitview = gBrowser.adoptSplitView(tabToAdopt, {
+@@ -406,9 +405,6 @@ var gBrowserInit = {
+           }
+           gBrowser.removeTab(tempBlankTab);
+         } else {
+-          if (tabToAdopt.group) {
+-            Glean.tabgroup.tabInteractions.remove_new_window.add();
+-          }
+           gBrowser.swapBrowsersAndCloseOther(gBrowser.selectedTab, tabToAdopt);
+         }
+ 
+@@ -465,10 +461,6 @@ var gBrowserInit = {
+   },
+ 
+   _delayedStartup() {
+-    Glean.browserTimings.startupTimeline.delayedStartupStarted.set(
+-      Services.telemetry.msSinceProcessStart()
+-    );
+-
+     this._cancelDelayedStartup();
+ 
+     this._handleURIToLoad();
+@@ -755,9 +747,6 @@ var gBrowserInit = {
+     this.delayedStartupFinished = true;
+     _resolveDelayedStartup();
+     Services.obs.notifyObservers(window, "browser-delayed-startup-finished");
+-    Glean.browserTimings.startupTimeline.delayedStartupFinished.set(
+-      Services.telemetry.msSinceProcessStart()
+-    );
+     // We've announced that delayed startup has finished. Do not add code past this point.
+   },
+ 
+diff --git a/browser/base/content/browser-places.js b/browser/base/content/browser-places.js
+index 15e202a980..43e5c72d41 100644
+--- a/browser/base/content/browser-places.js
++++ b/browser/base/content/browser-places.js
+@@ -691,10 +691,6 @@ var BookmarksEventHandler = {
+     var target = aEvent.originalTarget;
+     if (target._placesNode) {
+       PlacesUIUtils.openNodeWithEvent(target._placesNode, aEvent);
+-      // Only record interactions through the Bookmarks Toolbar
+-      if (target.closest("#PersonalToolbar")) {
+-        Glean.browserEngagement.bookmarksToolbarBookmarkOpened.add(1);
+-      }
+     }
+   },
+ 
+@@ -1702,9 +1698,6 @@ var BookmarkingUI = {
+             }
+           }
+ 
+-          if (ev.parentGuid === PlacesUtils.bookmarks.toolbarGuid) {
+-            Glean.browserEngagement.bookmarksToolbarBookmarkAdded.add(1);
+-          }
+           if (ev.parentGuid == PlacesUtils.bookmarks.tagsGuid) {
+             StarUI.userHasTags = true;
+           }
+@@ -1747,9 +1740,6 @@ var BookmarkingUI = {
+             ev.oldParentGuid == PlacesUtils.bookmarks.toolbarGuid
+           ) {
+             affectsBookmarksToolbarFolder = true;
+-            if (ev.oldParentGuid != PlacesUtils.bookmarks.toolbarGuid) {
+-              Glean.browserEngagement.bookmarksToolbarBookmarkAdded.add(1);
+-            }
+           }
+           break;
+         case "bookmark-url-changed":
+diff --git a/browser/base/content/browser.js b/browser/base/content/browser.js
+index 283d4b67d4..8c1aca55bb 100644
+--- a/browser/base/content/browser.js
++++ b/browser/base/content/browser.js
+@@ -1543,21 +1543,10 @@ function toOpenWindowByType(inType, uri, features) {
+  * @return a reference to the new window.
+  */
+ function OpenBrowserWindow(options) {
+-  let timerId = Glean.browserTimings.newWindow.start();
+   options ??= {};
+   options.openerWindow ??= window;
+ 
+-  let win = BrowserWindowTracker.openWindow(options);
+-
+-  win.addEventListener(
+-    "MozAfterPaint",
+-    () => {
+-      Glean.browserTimings.newWindow.stopAndAccumulate(timerId);
+-    },
+-    { once: true }
+-  );
+-
+-  return win;
++  return BrowserWindowTracker.openWindow(options);
+ }
+ 
+ /**
+@@ -2550,63 +2539,6 @@ var CombinedStopReload = {
+ };
+ 
+ var TabsProgressListener = {
+-  onStateChange(aBrowser, aWebProgress, aRequest, aStateFlags, aStatus) {
+-    // Collect telemetry data about tab load times.
+-    if (
+-      aWebProgress.isTopLevel &&
+-      (!aRequest.originalURI || aRequest.originalURI.scheme != "about")
+-    ) {
+-      let metricName = "pageLoad";
+-
+-      if (aWebProgress.loadType & Ci.nsIDocShell.LOAD_CMD_RELOAD) {
+-        // loadType is constructed by shifting loadFlags, this is why we need to
+-        // do the same shifting here.
+-        // https://searchfox.org/mozilla-central/rev/11cfa0462a6b5d8c5e2111b8cfddcf78098f0141/docshell/base/nsDocShellLoadTypes.h#22
+-        if (aWebProgress.loadType & (kSkipCacheFlags << 16)) {
+-          metricName = "pageReloadSkipCache";
+-        } else if (aWebProgress.loadType == Ci.nsIDocShell.LOAD_CMD_RELOAD) {
+-          metricName = "pageReloadNormal";
+-        } else {
+-          metricName = "";
+-        }
+-      }
+-
+-      const timerIdField = `_${metricName}TimerId`;
+-      if (aStateFlags & Ci.nsIWebProgressListener.STATE_IS_WINDOW) {
+-        if (aStateFlags & Ci.nsIWebProgressListener.STATE_START) {
+-          if (metricName) {
+-            if (aBrowser[timerIdField]) {
+-              // Oops, we're seeing another start without having noticed the previous stop.
+-              Glean.browserTimings[metricName].cancel(aBrowser[timerIdField]);
+-            }
+-            aBrowser[timerIdField] = Glean.browserTimings[metricName].start();
+-          }
+-          Glean.browserEngagement.totalTopVisits.true.add();
+-        } else if (
+-          aStateFlags & Ci.nsIWebProgressListener.STATE_STOP &&
+-          /* we won't see STATE_START events for pre-rendered tabs */
+-          metricName &&
+-          aBrowser[timerIdField]
+-        ) {
+-          Glean.browserTimings[metricName].stopAndAccumulate(
+-            aBrowser[timerIdField]
+-          );
+-          aBrowser[timerIdField] = null;
+-          BrowserTelemetryUtils.recordSiteOriginTelemetry(browserWindows());
+-        }
+-      } else if (
+-        aStateFlags & Ci.nsIWebProgressListener.STATE_STOP &&
+-        /* we won't see STATE_START events for pre-rendered tabs */
+-        aStatus == Cr.NS_BINDING_ABORTED &&
+-        metricName &&
+-        aBrowser[timerIdField]
+-      ) {
+-        Glean.browserTimings[metricName].cancel(aBrowser[timerIdField]);
+-        aBrowser[timerIdField] = null;
+-      }
+-    }
+-  },
+-
+   onLocationChange(aBrowser, aWebProgress, aRequest, aLocationURI, aFlags) {
+     // Filter out location changes in sub documents.
+     if (!aWebProgress.isTopLevel) {
+@@ -3560,9 +3492,6 @@ function duplicateTabIn(aTab, where, delta) {
+       });
+       break;
+   }
+-  if (aTab.group) {
+-    Glean.tabgroup.tabInteractions.duplicate.add();
+-  }
+ }
+ 
+ var MousePosTracker = {
+diff --git a/browser/components/places/PlacesUIUtils.sys.mjs b/browser/components/places/PlacesUIUtils.sys.mjs
+index dd14ccff0f..f0ebfc7973 100644
+--- a/browser/components/places/PlacesUIUtils.sys.mjs
++++ b/browser/components/places/PlacesUIUtils.sys.mjs
+@@ -348,7 +348,6 @@ class BookmarkState {
+ 
+ export var PlacesUIUtils = {
+   BookmarkState,
+-  _bookmarkToolbarTelemetryListening: false,
+   LAST_USED_FOLDERS_META_KEY: "bookmarks/lastusedfolders",
+ 
+   lastContextMenuTriggerNode: null,
+@@ -855,9 +854,6 @@ export var PlacesUIUtils = {
+       }
+     }
+     if (lazy.OpenInTabsUtils.confirmOpenInTabs(urlsToOpen.length, window)) {
+-      if (window.updateTelemetry) {
+-        window.updateTelemetry(urlsToOpen, true);
+-      }
+       this.openTabset(urlsToOpen, event, window);
+     }
+   },
+@@ -957,9 +953,6 @@ export var PlacesUIUtils = {
+         userContextId,
+         resolveOnContentBrowserCreated,
+       });
+-      if (aWindow.updateTelemetry) {
+-        aWindow.updateTelemetry([aNode]);
+-      }
+     }
+   },
+ 
+diff --git a/browser/components/places/content/browserPlacesViews.js b/browser/components/places/content/browserPlacesViews.js
+index 813f2876d9..6aabc2c21b 100644
+--- a/browser/components/places/content/browserPlacesViews.js
++++ b/browser/components/places/content/browserPlacesViews.js
+@@ -883,7 +883,6 @@ class PlacesToolbar extends PlacesViewBase {
+   #updatingNodesVisibility = false;
+ 
+   constructor(placesUrl, rootElt, viewElt) {
+-    let timerId = Glean.bookmarksToolbar.init.start();
+     super(placesUrl, rootElt, viewElt);
+     this._addEventListeners(this._dragRoot, this._cbEvents, false);
+     this._addEventListeners(
+@@ -913,8 +912,6 @@ class PlacesToolbar extends PlacesViewBase {
+         false
+       );
+     }
+-
+-    Glean.bookmarksToolbar.init.stopAndAccumulate(timerId);
+   }
+ 
+   // Called by PlacesViewBase so we can init properties that class
+diff --git a/browser/components/places/content/places-tree.js b/browser/components/places/content/places-tree.js
+index 712a4812c7..6ca9674e60 100644
+--- a/browser/components/places/content/places-tree.js
++++ b/browser/components/places/content/places-tree.js
+@@ -440,7 +440,6 @@
+       if (folderRestrict) {
+         query.setParents(folderRestrict);
+         options.queryType = options.QUERY_TYPE_BOOKMARKS;
+-        Glean.sidebar.search.bookmarks.add(1);
+       }
+ 
+       options.includeHidden = !!includeHidden;
+diff --git a/browser/components/places/content/places.js b/browser/components/places/content/places.js
+index 1b2fa58b31..725bbbba55 100644
+--- a/browser/components/places/content/places.js
++++ b/browser/components/places/content/places.js
+@@ -166,9 +166,6 @@ var PlacesOrganizer = {
+       if (historyNode.childCount > 0) {
+         this._places.selectNode(historyNode.getChild(0));
+       }
+-      Glean.library.opened.history.add(1);
+-    } else {
+-      Glean.library.opened.bookmarks.add(1);
+     }
+ 
+     // clear the back-stack
+@@ -847,9 +844,6 @@ var PlacesSearchBox = {
+     return document.getElementById("searchFilter");
+   },
+ 
+-  cumulativeHistorySearches: 0,
+-  cumulativeBookmarkSearches: 0,
+-
+   /**
+    * Folders to include when searching.
+    */
+@@ -890,8 +884,6 @@ var PlacesSearchBox = {
+     switch (PlacesSearchBox.filterCollection) {
+       case "bookmarks":
+         currentView.applyFilter(filterString, this.folders);
+-        Glean.library.search.bookmarks.add(1);
+-        this.cumulativeBookmarkSearches++;
+         break;
+       case "history": {
+         let currentOptions = PO.getCurrentOptions();
+@@ -908,11 +900,7 @@ var PlacesSearchBox = {
+           options.includeHidden = true;
+           currentView.load([query], options);
+         } else {
+-          let timerId = Glean.library.historySearchTime.start();
+           currentView.applyFilter(filterString, null, true);
+-          Glean.library.historySearchTime.stopAndAccumulate(timerId);
+-          Glean.library.search.history.add(1);
+-          this.cumulativeHistorySearches++;
+         }
+         break;
+       }
+@@ -1001,33 +989,6 @@ var PlacesSearchBox = {
+   },
+ };
+ 
+-function updateTelemetry(urlsOpened) {
+-  let historyLinks = urlsOpened.filter(
+-    link => !link.isBookmark && !PlacesUtils.nodeIsBookmark(link)
+-  );
+-  if (!historyLinks.length) {
+-    Glean.library.cumulativeBookmarkSearches.accumulateSingleSample(
+-      PlacesSearchBox.cumulativeBookmarkSearches
+-    );
+-
+-    // Clear cumulative search counter
+-    PlacesSearchBox.cumulativeBookmarkSearches = 0;
+-
+-    Glean.library.link.bookmarks.add(urlsOpened.length);
+-    return;
+-  }
+-
+-  // Record cumulative search count before selecting History link from Library
+-  Glean.library.cumulativeHistorySearches.accumulateSingleSample(
+-    PlacesSearchBox.cumulativeHistorySearches
+-  );
+-
+-  // Clear cumulative search counter
+-  PlacesSearchBox.cumulativeHistorySearches = 0;
+-
+-  Glean.library.link.history.add(historyLinks.length);
+-}
+-
+ /**
+  * Functions and data for advanced query builder
+  */
+diff --git a/browser/components/sessionstore/SessionFile.sys.mjs b/browser/components/sessionstore/SessionFile.sys.mjs
+index 5580838acd..063b914d9a 100644
+--- a/browser/components/sessionstore/SessionFile.sys.mjs
++++ b/browser/components/sessionstore/SessionFile.sys.mjs
+@@ -202,11 +202,9 @@ var SessionFileInternal = {
+ 
+     // Attempt to load by order of priority from the various backups
+     for (let key of this.Paths.loadOrder) {
+-      let corrupted = false;
+       let exists = true;
+       try {
+         let path;
+-        let startMs = Date.now();
+ 
+         let options = {};
+         if (useOldExtension) {
+@@ -253,12 +251,6 @@ var SessionFileInternal = {
+             path,
+             ". Wrong format/version: " + JSON.stringify(parsed.version) + "."
+           );
+-          Glean.sessionRestore.backupCanBeLoadedSessionFile.record({
+-            can_load: "false",
+-            path_key: key,
+-            loadfail_reason:
+-              "Wrong format/version: " + JSON.stringify(parsed.version) + ".",
+-          });
+           continue;
+         }
+         result = {
+@@ -267,25 +259,11 @@ var SessionFileInternal = {
+           parsed,
+           useOldExtension,
+         };
+-        Glean.sessionRestore.backupCanBeLoadedSessionFile.record({
+-          can_load: "true",
+-          path_key: key,
+-          loadfail_reason: "N/A",
+-        });
+-        Glean.sessionRestore.corruptFile.false.add();
+-        Glean.sessionRestore.readFile.accumulateSingleSample(
+-          Date.now() - startMs
+-        );
+         lazy.sessionStoreLogger.debug(`Successful file read of ${key} file`);
+         break;
+       } catch (ex) {
+         if (DOMException.isInstance(ex) && ex.name == "NotFoundError") {
+           exists = false;
+-          Glean.sessionRestore.backupCanBeLoadedSessionFile.record({
+-            can_load: "false",
+-            path_key: key,
+-            loadfail_reason: "File doesn't exist.",
+-          });
+           // A file not existing can be normal and expected.
+           lazy.sessionStoreLogger.debug(
+             `Can't read session file which doesn't exist: ${key}`
+@@ -295,33 +273,20 @@ var SessionFileInternal = {
+           ex.name == "NotReadableError"
+         ) {
+           // The file might incorrectly jsonlz4 encoded
+-          // We'll count it as "corrupted".
+           lazy.sessionStoreLogger.error(
+             `NotReadableError when reading session file: ${key}`,
+             ex
+           );
+-          corrupted = true;
+-          Glean.sessionRestore.backupCanBeLoadedSessionFile.record({
+-            can_load: "false",
+-            path_key: key,
+-            loadfail_reason: ` ${ex.name}: Could not read session file`,
+-          });
+         } else if (
+           DOMException.isInstance(ex) &&
+           ex.name == "NotAllowedError"
+         ) {
+           // The file might be inaccessible due to wrong permissions
+-          // or similar failures. We'll just count it as "corrupted".
++          // or similar failures.
+           lazy.sessionStoreLogger.error(
+             `NotAllowedError when reading session file: ${key}`,
+             ex
+           );
+-          corrupted = true;
+-          Glean.sessionRestore.backupCanBeLoadedSessionFile.record({
+-            can_load: "false",
+-            path_key: key,
+-            loadfail_reason: ` ${ex.name}: Could not read session file`,
+-          });
+         } else if (ex instanceof SyntaxError) {
+           lazy.sessionStoreLogger.error(
+             "Corrupt session file (invalid JSON found) ",
+@@ -329,22 +294,10 @@ var SessionFileInternal = {
+             ex.stack
+           );
+           // File is corrupted, try next file
+-          corrupted = true;
+-          Glean.sessionRestore.backupCanBeLoadedSessionFile.record({
+-            can_load: "false",
+-            path_key: key,
+-            loadfail_reason: ` ${ex.name}: Corrupt session file (invalid JSON found)`,
+-          });
+         }
+       } finally {
+         if (exists) {
+           noFilesFound = false;
+-          Glean.sessionRestore.corruptFile[corrupted ? "true" : "false"].add();
+-          Glean.sessionRestore.backupCanBeLoadedSessionFile.record({
+-            can_load: (!corrupted).toString(),
+-            path_key: key,
+-            loadfail_reason: "N/A",
+-          });
+         }
+       }
+     }
+@@ -362,10 +315,6 @@ var SessionFileInternal = {
+       result = r.result;
+     }
+ 
+-    // All files are corrupted if files found but none could deliver a result.
+-    let allCorrupt = !noFilesFound && !result;
+-    Glean.sessionRestore.allFilesCorrupt[allCorrupt ? "true" : "false"].add();
+-
+     if (!result) {
+       // If everything fails, start with an empty session.
+       lazy.sessionStoreLogger.warn(
+@@ -442,18 +391,6 @@ var SessionFileInternal = {
+     // Wait until the write is done.
+     promise = promise.then(
+       msg => {
+-        // Record how long the write took.
+-        if (msg.telemetry.writeFileMs) {
+-          Glean.sessionRestore.writeFile.accumulateSingleSample(
+-            msg.telemetry.writeFileMs
+-          );
+-        }
+-        if (msg.telemetry.fileSizeBytes) {
+-          Glean.sessionRestore.fileSizeBytes.accumulate(
+-            msg.telemetry.fileSizeBytes
+-          );
+-        }
+-
+         this._successes++;
+         if (msg.result.upgradeBackup) {
+           // We have just completed a backup-on-upgrade, store the information
+diff --git a/browser/components/sessionstore/SessionSaver.sys.mjs b/browser/components/sessionstore/SessionSaver.sys.mjs
+index 9141793550..28feeb2d10 100644
+--- a/browser/components/sessionstore/SessionSaver.sys.mjs
++++ b/browser/components/sessionstore/SessionSaver.sys.mjs
+@@ -258,7 +258,6 @@ var SessionSaverInternal = {
+       return Promise.resolve();
+     }
+ 
+-    let timerId = Glean.sessionRestore.collectData.start();
+     let state = lazy.SessionStore.getCurrentState(forceUpdateAllWindows);
+     lazy.PrivacyFilter.filterPrivateWindowsAndTabs(state);
+ 
+@@ -304,7 +303,6 @@ var SessionSaverInternal = {
+     // Clear cookies and storage on clean shutdown.
+     this._maybeClearCookiesAndStorage(state);
+ 
+-    Glean.sessionRestore.collectData.stopAndAccumulate(timerId);
+     return this._writeState(state);
+   },
+ 
+diff --git a/browser/components/sessionstore/SessionStartup.sys.mjs b/browser/components/sessionstore/SessionStartup.sys.mjs
+index 86600ffb51..5ff262f1c3 100644
+--- a/browser/components/sessionstore/SessionStartup.sys.mjs
++++ b/browser/components/sessionstore/SessionStartup.sys.mjs
+@@ -262,16 +262,6 @@ export var SessionStartup = {
+         }
+       }
+ 
+-      // Report shutdown success via telemetry. Shortcoming here are
+-      // being-killed-by-OS-shutdown-logic, shutdown freezing after
+-      // session restore was written, etc.
+-      Glean.sessionRestore.shutdownOk[
+-        this._previousSessionCrashed ? "false" : "true"
+-      ].add();
+-      Glean.sessionRestore.shutdownSuccessSessionStartup.record({
+-        shutdown_ok: this._previousSessionCrashed.toString(),
+-        shutdown_reason: previousSessionCrashedReason,
+-      });
+       lazy.sessionStoreLogger.debug(
+         `Previous shutdown ok? ${this._previousSessionCrashed}, reason: ${previousSessionCrashedReason}`
+       );
+diff --git a/browser/components/sessionstore/SessionStore.sys.mjs b/browser/components/sessionstore/SessionStore.sys.mjs
+index 4ce91232db..1009a25727 100644
+--- a/browser/components/sessionstore/SessionStore.sys.mjs
++++ b/browser/components/sessionstore/SessionStore.sys.mjs
+@@ -162,7 +162,6 @@ const kLastIndex = Number.MAX_SAFE_INTEGER - 1;
+ 
+ import { PrivateBrowsingUtils } from "resource://gre/modules/PrivateBrowsingUtils.sys.mjs";
+ 
+-import { TabMetrics } from "moz-src:///browser/components/tabbrowser/TabMetrics.sys.mjs";
+ import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
+ import { AppConstants } from "resource://gre/modules/AppConstants.sys.mjs";
+ import { GlobalState } from "resource:///modules/sessionstore/GlobalState.sys.mjs";
+@@ -907,16 +906,10 @@ export var SessionStore = {
+    *
+    * @param {string} tabGroupId - The ID of the group to save to
+    * @param {MozTabbrowserTab[]} tabs - The list of tabs to add to the group
+-   * @param {TabMetricsContext} [metricsContext]
+-   *   Optional context to record for metrics purposes.
+    * @returns {SavedTabGroupStateData}
+    */
+-  addTabsToSavedGroup(tabGroupId, tabs, metricsContext) {
+-    return SessionStoreInternal.addTabsToSavedGroup(
+-      tabGroupId,
+-      tabs,
+-      metricsContext
+-    );
++  addTabsToSavedGroup(tabGroupId, tabs) {
++    return SessionStoreInternal.addTabsToSavedGroup(tabGroupId, tabs);
+   },
+ 
+   /**
+@@ -984,28 +977,7 @@ export var SessionStore = {
+    * @returns {MozTabbrowserTabGroup}
+    *   a reference to the restored tab group in a browser window.
+    */
+-  openSavedTabGroup(
+-    tabGroupId,
+-    targetWindow,
+-    { source = TabMetrics.METRIC_SOURCE.UNKNOWN } = {}
+-  ) {
+-    let isVerticalMode = targetWindow.gBrowser.tabContainer.verticalMode;
+-    Glean.tabgroup.reopen.record({
+-      id: tabGroupId,
+-      source,
+-      layout: isVerticalMode
+-        ? TabMetrics.METRIC_TABS_LAYOUT.VERTICAL
+-        : TabMetrics.METRIC_TABS_LAYOUT.HORIZONTAL,
+-      type: TabMetrics.METRIC_REOPEN_TYPE.SAVED,
+-    });
+-    if (source == TabMetrics.METRIC_SOURCE.SUGGEST) {
+-      Glean.tabgroup.groupInteractions.open_suggest.add(1);
+-    } else if (source == TabMetrics.METRIC_SOURCE.TAB_OVERFLOW_MENU) {
+-      Glean.tabgroup.groupInteractions.open_tabmenu.add(1);
+-    } else if (source == TabMetrics.METRIC_SOURCE.RECENT_TABS) {
+-      Glean.tabgroup.groupInteractions.open_recent.add(1);
+-    }
+-
++  openSavedTabGroup(tabGroupId, targetWindow) {
+     return SessionStoreInternal.openSavedTabGroup(tabGroupId, targetWindow);
+   },
+ 
+@@ -1327,9 +1299,6 @@ var SessionStoreInternal = {
+       throw new Error("SessionStore.init() must only be called once!");
+     }
+ 
+-    Glean.sessionRestore.startupTimeline.sessionRestoreInitialized.set(
+-      Services.telemetry.msSinceProcessStart()
+-    );
+     OBSERVING.forEach(function (aTopic) {
+       Services.obs.addObserver(this, aTopic, true);
+     }, this);
+@@ -1346,7 +1315,6 @@ var SessionStoreInternal = {
+    * Initialize the session using the state provided by SessionStartup
+    */
+   initSession() {
+-    let timerId = Glean.sessionRestore.startupInitSession.start();
+     let state;
+     let ss = lazy.SessionStartup;
+     let willRestore = ss.willRestore();
+@@ -1383,9 +1351,6 @@ var SessionStoreInternal = {
+           if (remainingState.windows.length) {
+             LastSession.setState(remainingState);
+           }
+-          Glean.browserEngagement.sessionrestoreInterstitial.deferred_restore.add(
+-            1
+-          );
+         } else {
+           // Get the last deferred session in case the user still wants to
+           // restore it
+@@ -1399,9 +1364,6 @@ var SessionStoreInternal = {
+               `initSession, restoreAsCrashed, crashes: ${this._recentCrashes}`
+             );
+ 
+-            // _needsRestorePage will record sessionrestore_interstitial,
+-            // including the specific reason we decided we needed to show
+-            // about:sessionrestore, if that's what we do.
+             if (this._needsRestorePage(state, this._recentCrashes)) {
+               // replace the crashed session with a restore-page-only session
+               let url = "about:sessionrestore";
+@@ -1417,9 +1379,6 @@ var SessionStoreInternal = {
+               this._hasSingleTabWithURL(state.windows, "about:welcomeback")
+             ) {
+               this._log.debug("initSession, will show about:welcomeback");
+-              Glean.browserEngagement.sessionrestoreInterstitial.shown_only_about_welcomeback.add(
+-                1
+-              );
+               // On a single about:welcomeback URL that crashed, replace about:welcomeback
+               // with about:sessionrestore, to make clear to the user that we crashed.
+               state.windows[0].tabs[0].entries[0].url = "about:sessionrestore";
+@@ -1430,11 +1389,7 @@ var SessionStoreInternal = {
+             }
+           }
+ 
+-          // If we didn't use about:sessionrestore, record that:
+           if (!restoreAsCrashed) {
+-            Glean.browserEngagement.sessionrestoreInterstitial.autorestore.add(
+-              1
+-            );
+             this._log.debug("initSession, will autorestore");
+             this._removeExplicitlyClosedTabs(state);
+           }
+@@ -1488,7 +1443,6 @@ var SessionStoreInternal = {
+       this._prefBranch.setBoolPref("sessionstore.resume_session_once", false);
+     }
+ 
+-    Glean.sessionRestore.startupInitSession.stopAndAccumulate(timerId);
+     return state;
+   },
+ 
+@@ -1593,11 +1547,6 @@ var SessionStoreInternal = {
+       "sessionstore.restore_on_demand"
+     );
+     this._prefBranch.addObserver("sessionstore.restore_on_demand", this, true);
+-
+-    Glean.sessionRestore.newTabOnRestoreEnabled.set(
+-      this._prefBranch.getBoolPref("sessionstore.newTabOnRestore", false)
+-    );
+-    this._prefBranch.addObserver("sessionstore.newTabOnRestore", this, true);
+   },
+ 
+   /**
+@@ -1748,8 +1697,6 @@ var SessionStoreInternal = {
+           return null;
+         }
+ 
+-        let timerId = Glean.sessionRestore.collectSessionHistory.start();
+-
+         let fromIndex = collectFull ? -1 : this._fromIndex;
+         this._fromIndex = kNoIndex;
+ 
+@@ -1770,8 +1717,6 @@ var SessionStoreInternal = {
+           });
+         }
+ 
+-        Glean.sessionRestore.collectSessionHistory.stopAndAccumulate(timerId);
+-
+         return historychange;
+       }
+ 
+@@ -2172,9 +2117,6 @@ var SessionStoreInternal = {
+           );
+           this._deferredAllWindowsRestored.resolve();
+         } else {
+-          Glean.sessionRestore.startupTimeline.sessionRestoreRestoring.set(
+-            Services.telemetry.msSinceProcessStart()
+-          );
+           this._restoreCount = aInitialState.windows
+             ? aInitialState.windows.length
+             : 0;
+@@ -2417,11 +2359,7 @@ var SessionStoreInternal = {
+           if (initialState) {
+             Services.obs.notifyObservers(null, NOTIFY_RESTORING_ON_STARTUP);
+           }
+-          let timerId = Glean.sessionRestore.startupOnloadInitialWindow.start();
+           this.initializeWindow(aWindow, initialState);
+-          Glean.sessionRestore.startupOnloadInitialWindow.stopAndAccumulate(
+-            timerId
+-          );
+ 
+           // Let everyone know we're done.
+           this._deferredInitialized.resolve();
+@@ -2875,8 +2813,6 @@ var SessionStoreInternal = {
+       //    abnormal shutdown) is observed, or
+       // 4. flushAllWindowsAsync completes (hopefully the normal case).
+ 
+-      Glean.sessionRestore.shutdownType.async.add(1);
+-
+       // Set up the list of promises that will signal a complete sessionstore
+       // shutdown: either all data is saved, or we crashed or the message IPC
+       // channel went away in the meantime.
+@@ -2893,17 +2829,11 @@ var SessionStoreInternal = {
+                 this._log.debug(
+                   "Observed abnormal ipc:content-shutdown during shutdown"
+                 );
+-                Glean.sessionRestore.shutdownFlushAllOutcomes.abnormal_content_shutdown.add(
+-                  1
+-                );
+                 deferred.resolve();
+               }
+               break;
+             case "oop-frameloader-crashed":
+               this._log.debug(`Observed topic: ${topic} during shutdown`);
+-              Glean.sessionRestore.shutdownFlushAllOutcomes.oop_frameloader_crashed.add(
+-                1
+-              );
+               deferred.resolve();
+               break;
+           }
+@@ -2953,7 +2883,6 @@ var SessionStoreInternal = {
+         () => isDone
+       );
+     } else {
+-      Glean.sessionRestore.shutdownType.sync.add(1);
+       // We have to shut down NOW, which means we only get to save whatever
+       // we already had cached.
+     }
+@@ -3018,7 +2947,6 @@ var SessionStoreInternal = {
+       this.activeWindowSSiCache = activeWindow.__SSi || "";
+     }
+     DirtyWindows.clear();
+-    Glean.sessionRestore.shutdownFlushAllOutcomes.complete.add(1);
+   },
+ 
+   /**
+@@ -3299,11 +3227,6 @@ var SessionStoreInternal = {
+         );
+         this._closedObjectsChanged = true;
+         break;
+-      case "sessionstore.newTabOnRestore":
+-        Glean.sessionRestore.newTabOnRestoreEnabled.set(
+-          this._prefBranch.getBoolPref("sessionstore.newTabOnRestore", false)
+-        );
+-        break;
+     }
+   },
+ 
+@@ -5610,7 +5533,6 @@ var SessionStoreInternal = {
+ 
+     var activeWindow = this._getTopWindow();
+ 
+-    let timerId = Glean.sessionRestore.collectAllWindowsData.start();
+     if (lazy.RunState.isRunning) {
+       // update the data for all windows with activities since the last save operation.
+       let index = 0;
+@@ -5629,7 +5551,6 @@ var SessionStoreInternal = {
+       }
+       DirtyWindows.clear();
+     }
+-    Glean.sessionRestore.collectAllWindowsData.stopAndAccumulate(timerId);
+ 
+     // An array that at the end will hold all current window data.
+     var total = [];
+@@ -5997,8 +5918,6 @@ var SessionStoreInternal = {
+       this.onLoad(aWindow);
+     }
+ 
+-    let timerId = Glean.sessionRestore.restoreWindow.start();
+-
+     // We're not returning from this before we end up calling restoreTabs
+     // for this window, so make sure we send the SSWindowStateBusy event.
+     this._sendWindowRestoringNotification(aWindow);
+@@ -6183,8 +6102,6 @@ var SessionStoreInternal = {
+ 
+     // set smoothScroll back to the original value
+     arrowScrollbox.smoothScroll = smoothScroll;
+-
+-    Glean.sessionRestore.restoreWindow.stopAndAccumulate(timerId);
+   },
+ 
+   /**
+@@ -7078,8 +6995,7 @@ var SessionStoreInternal = {
+   },
+ 
+   /**
+-   * Update the session start time and send a telemetry measurement
+-   * for the number of days elapsed since the session was started.
++   * Update the session start time.
+    *
+    * @param state
+    *        The session state.
+@@ -7410,24 +7326,11 @@ var SessionStoreInternal = {
+       aState.session.lastUpdate &&
+       Date.now() - aState.session.lastUpdate;
+ 
+-    let decision =
++    return (
+       max_resumed_crashes != -1 &&
+       (aRecentCrashes > max_resumed_crashes ||
+-        (sessionAge && sessionAge >= SIX_HOURS_IN_MS));
+-    if (decision) {
+-      let key;
+-      if (aRecentCrashes > max_resumed_crashes) {
+-        if (sessionAge && sessionAge >= SIX_HOURS_IN_MS) {
+-          key = "shown_many_crashes_old_session";
+-        } else {
+-          key = "shown_many_crashes";
+-        }
+-      } else {
+-        key = "shown_old_session";
+-      }
+-      Glean.browserEngagement.sessionrestoreInterstitial[key].add(1);
+-    }
+-    return decision;
++        (sessionAge && sessionAge >= SIX_HOURS_IN_MS))
++    );
+   },
+ 
+   /**
+@@ -7802,9 +7705,6 @@ var SessionStoreInternal = {
+     if (!newTabOnRestore || !showSetting) {
+       this._log.debug("Exiting early, this feature is disabled");
+ 
+-      Glean.sessionRestore.startupSessionAutoRestored.record({
+-        new_tab_action: "disabled",
+-      });
+       return;
+     }
+ 
+@@ -7813,9 +7713,6 @@ var SessionStoreInternal = {
+         "Exiting early, this window was opened with a cmdline prompt"
+       );
+ 
+-      Glean.sessionRestore.startupSessionAutoRestored.record({
+-        new_tab_action: "preempted",
+-      });
+       return;
+     }
+ 
+@@ -7834,10 +7731,6 @@ var SessionStoreInternal = {
+         windowState.tabs[selectedIndex]
+       );
+       if (this._isNewTabURL(selectedURL)) {
+-        Glean.sessionRestore.startupSessionAutoRestored.record({
+-          new_tab_action: "reused",
+-        });
+-
+         this._log.debug(
+           "Exiting early, the user is already focused on a new tab"
+         );
+@@ -7848,9 +7741,6 @@ var SessionStoreInternal = {
+       let lastTabURL = this._getActiveURLFromTabData(windowState.tabs.at(-1));
+       if (this._isNewTabURL(lastTabURL)) {
+         win.gBrowser.selectedTab = win.gBrowser.visibleTabs.at(-1);
+-        Glean.sessionRestore.startupSessionAutoRestored.record({
+-          new_tab_action: "reused",
+-        });
+ 
+         this._log.debug("Exiting early, the last tab is a new tab already");
+ 
+@@ -7863,9 +7753,6 @@ var SessionStoreInternal = {
+       triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal(),
+     });
+     win.gBrowser.selectedTab = newTab;
+-    Glean.sessionRestore.startupSessionAutoRestored.record({
+-      new_tab_action: "opened",
+-    });
+ 
+     this._log.debug("Successfully injected a new tab to the session");
+   },
+@@ -8160,7 +8047,6 @@ var SessionStoreInternal = {
+       function () {
+         if (beats <= 0) {
+           this._log.debug(`looseTimer of ${delay} timed out`);
+-          Glean.sessionRestore.shutdownFlushAllOutcomes.timed_out.add(1);
+           deferred.resolve();
+         }
+         --beats;
+@@ -8614,10 +8500,9 @@ var SessionStoreInternal = {
+   /**
+    * @param {string} tabGroupId
+    * @param {MozTabbrowserTab[]} tabs
+-   * @param {TabMetricsContext} [metricsContext]
+    * @returns {SavedTabGroupStateData}
+    */
+-  addTabsToSavedGroup(tabGroupId, tabs, metricsContext) {
++  addTabsToSavedGroup(tabGroupId, tabs) {
+     let tabGroupState = this.getSavedTabGroup(tabGroupId);
+     if (!tabGroupState) {
+       throw new Error(`No tab group found with id ${tabGroupId}`);
+@@ -8643,17 +8528,6 @@ var SessionStoreInternal = {
+     tabGroupState.splitViews ??= [];
+     tabGroupState.splitViews.push(...newSplitViewData);
+ 
+-    let isVerticalMode = win.gBrowser.tabContainer.verticalMode;
+-    Glean.tabgroup.addTab.record({
+-      source:
+-        metricsContext?.telemetrySource || TabMetrics.METRIC_SOURCE.UNKNOWN,
+-      tabs: tabs.length,
+-      layout: isVerticalMode
+-        ? TabMetrics.METRIC_TABS_LAYOUT.VERTICAL
+-        : TabMetrics.METRIC_TABS_LAYOUT.HORIZONTAL,
+-      group_type: TabMetrics.METRIC_GROUP_TYPE.SAVED,
+-    });
+-
+     this._notifyOfSavedTabGroupsChange();
+     return tabGroupState;
+   },
+@@ -8745,18 +8619,6 @@ var SessionStoreInternal = {
+     this.forgetClosedTabGroup(source, tabGroupId);
+     sourceWinData.lastClosedTabGroupId = null;
+ 
+-    Glean.tabgroup.groupInteractions.open_recent.add(1);
+-
+-    let isVerticalMode = targetWindow.gBrowser.tabContainer.verticalMode;
+-    Glean.tabgroup.reopen.record({
+-      id: tabGroupId,
+-      source: TabMetrics.METRIC_SOURCE.RECENT_TABS,
+-      type: TabMetrics.METRIC_REOPEN_TYPE.DELETED,
+-      layout: isVerticalMode
+-        ? TabMetrics.METRIC_TABS_LAYOUT.VERTICAL
+-        : TabMetrics.METRIC_TABS_LAYOUT.HORIZONTAL,
+-    });
+-
+     group.select();
+     return group;
+   },
+diff --git a/browser/components/sessionstore/StartupPerformance.sys.mjs b/browser/components/sessionstore/StartupPerformance.sys.mjs
+index 0c9d26289c..fa9318eb2b 100644
+--- a/browser/components/sessionstore/StartupPerformance.sys.mjs
++++ b/browser/components/sessionstore/StartupPerformance.sys.mjs
+@@ -42,11 +42,6 @@ export var StartupPerformance = {
+   // `true` once we are restored
+   _isRestored: false,
+ 
+-  // Statistics on the session we need to restore.
+-  _totalNumberOfEagerTabs: 0,
+-  _totalNumberOfTabs: 0,
+-  _totalNumberOfWindows: 0,
+-
+   init() {
+     for (let topic of OBSERVED_TOPICS) {
+       Services.obs.addObserver(this, topic);
+@@ -73,12 +68,9 @@ export var StartupPerformance = {
+   // Called when restoration starts.
+   // Record the start timestamp, setup the timer and `this._promiseFinished`.
+   // Behavior is unspecified if there was already an ongoing measure.
+-  _onRestorationStarts(isAutoRestore) {
++  _onRestorationStarts() {
+     ChromeUtils.addProfilerMarker("_onRestorationStarts");
+     this._latestRestoredTimeStamp = this._startTimeStamp = Date.now();
+-    this._totalNumberOfEagerTabs = 0;
+-    this._totalNumberOfTabs = 0;
+-    this._totalNumberOfWindows = 0;
+ 
+     // While we may restore several sessions in a single run of the browser,
+     // that's a very unusual case, and not really worth measuring, so let's
+@@ -102,27 +94,6 @@ export var StartupPerformance = {
+           return;
+         }
+ 
+-        // Once we are done restoring tabs, update Telemetry.
+-        let delta = this._latestRestoredTimeStamp - this._startTimeStamp;
+-        if (isAutoRestore) {
+-          Glean.sessionRestore.autoRestoreDurationUntilEagerTabsRestored.accumulateSingleSample(
+-            delta
+-          );
+-        } else {
+-          Glean.sessionRestore.manualRestoreDurationUntilEagerTabsRestored.accumulateSingleSample(
+-            delta
+-          );
+-        }
+-        Glean.sessionRestore.numberOfEagerTabsRestored.accumulateSingleSample(
+-          this._totalNumberOfEagerTabs
+-        );
+-        Glean.sessionRestore.numberOfTabsRestored.accumulateSingleSample(
+-          this._totalNumberOfTabs
+-        );
+-        Glean.sessionRestore.numberOfWindowsRestored.accumulateSingleSample(
+-          this._totalNumberOfWindows
+-        );
+-
+         // Reset
+         this._startTimeStamp = null;
+       } catch (ex) {
+@@ -160,10 +131,8 @@ export var StartupPerformance = {
+     try {
+       switch (topic) {
+         case "sessionstore-restoring-on-startup":
+-          this._onRestorationStarts(true);
+-          break;
+         case "sessionstore-initiating-manual-restore":
+-          this._onRestorationStarts(false);
++          this._onRestorationStarts();
+           break;
+         case "sessionstore-single-window-restored":
+           {
+@@ -195,8 +164,6 @@ export var StartupPerformance = {
+             // Reset the delay, to give the tabs a little (more) time to restore.
+             this._startTimer();
+ 
+-            this._totalNumberOfWindows += 1;
+-
+             // Observe the restoration of all tabs. We assume that all tabs of this
+             // window will have been restored before `COLLECT_RESULTS_AFTER_MS`.
+             // The last call to `observer` will let us determine how long it took
+@@ -212,14 +179,12 @@ export var StartupPerformance = {
+               if (!event.detail.isRemotenessUpdate) {
+                 ChromeUtils.addProfilerMarker("SSTabRestored");
+                 this._latestRestoredTimeStamp = Date.now();
+-                this._totalNumberOfEagerTabs += 1;
+               }
+             };
+             win.gBrowser.tabContainer.addEventListener(
+               "SSTabRestored",
+               observer
+             );
+-            this._totalNumberOfTabs += win.gBrowser.tabContainer.itemCount;
+ 
+             // Once we have finished collecting the results, clean up the observers.
+             this._promiseFinished.then(() => {
+diff --git a/browser/components/tabbrowser/AsyncTabSwitcher.sys.mjs b/browser/components/tabbrowser/AsyncTabSwitcher.sys.mjs
+index 4fc53903ac..99f4347906 100644
+--- a/browser/components/tabbrowser/AsyncTabSwitcher.sys.mjs
++++ b/browser/components/tabbrowser/AsyncTabSwitcher.sys.mjs
+@@ -144,11 +144,6 @@ export class AsyncTabSwitcher {
+     // re-entrancy guard:
+     this._processing = false;
+ 
+-    // For telemetry, keeps track of what most recently cleared
+-    // the loadTimer, which can tell us something about the cause
+-    // of tab switch spinners.
+-    this._loadTimerClearedBy = "none";
+-
+     this._useDumpForLogging = false;
+     this._logInit = false;
+     this._logFlags = [];
+@@ -479,8 +474,6 @@ export class AsyncTabSwitcher {
+             // transaction id for that, and we'll mark when we get notified of its
+             // completion.
+             this.switchPaintId = this.window.windowUtils.lastTransactionId + 1;
+-          } else {
+-            this.noteMakingTabVisibleWithoutLayers();
+           }
+ 
+           this.tabbrowser._adjustFocusAfterTabSwitch(showTab);
+@@ -511,9 +504,8 @@ export class AsyncTabSwitcher {
+     }
+   }
+ 
+-  maybeClearLoadTimer(caller) {
++  maybeClearLoadTimer() {
+     if (this.loadingTab) {
+-      this._loadTimerClearedBy = caller;
+       this.loadingTab = null;
+       if (this.loadTimer) {
+         this.clearTimer(this.loadTimer);
+@@ -602,7 +594,7 @@ export class AsyncTabSwitcher {
+       this.spinnerTab = null;
+     }
+     if (this.loadingTab && !this.loadingTab.linkedBrowser) {
+-      this.maybeClearLoadTimer("preActions");
++      this.maybeClearLoadTimer();
+     }
+   }
+ 
+@@ -628,7 +620,7 @@ export class AsyncTabSwitcher {
+     // synchronously. Clearing this here means that in the next step,
+     // we can load the non-remote browser immediately.
+     if (!this.requestedTab.linkedBrowser.isRemoteBrowser) {
+-      this.maybeClearLoadTimer("postActions");
++      this.maybeClearLoadTimer();
+     }
+ 
+     // If we're not loading anything, try loading the requested tab.
+@@ -782,7 +774,7 @@ export class AsyncTabSwitcher {
+ 
+   // Fires when an ongoing load has taken too long.
+   onLoadTimeout() {
+-    this.maybeClearLoadTimer("onLoadTimeout");
++    this.maybeClearLoadTimer();
+   }
+ 
+   // Fires when the layers become available for a tab.
+@@ -804,7 +796,7 @@ export class AsyncTabSwitcher {
+     this.unwarmTab(tab);
+ 
+     if (this.loadingTab === tab) {
+-      this.maybeClearLoadTimer("onLayersReady");
++      this.maybeClearLoadTimer();
+     }
+   }
+ 
+@@ -879,7 +871,7 @@ export class AsyncTabSwitcher {
+           this.setTabState(tab, this.STATE_UNLOADING);
+         }
+       }
+-      this.maybeClearLoadTimer("onSizeModeOrOcc");
++      this.maybeClearLoadTimer();
+     } else {
+       // We're no longer minimized or occluded. This means we might want
+       // to activate the current tab's docShell.
+@@ -921,7 +913,7 @@ export class AsyncTabSwitcher {
+     // ready yet. Typically it will already be ready
+     // though. If it's not, we're probably in a new window,
+     // in which case we have no other tabs to display anyway.
+-    this.maybeClearLoadTimer("onEndSwapDocShells");
++    this.maybeClearLoadTimer();
+ 
+     let { state: otherState } = this.swapMap.get(otherBrowser);
+ 
+@@ -1178,8 +1170,7 @@ export class AsyncTabSwitcher {
+   }
+ 
+   /*
+-   * Telemetry and Profiler related helpers for recording tab switch
+-   * timing.
++   * Profiler related helpers for marking tab switch timing.
+    */
+ 
+   startTabSwitch() {
+@@ -1406,25 +1397,8 @@ export class AsyncTabSwitcher {
+     }
+   }
+ 
+-  noteMakingTabVisibleWithoutLayers() {
+-    // We're making the tab visible even though we haven't yet got layers for it.
+-    // It's hard to know which composite the layers will first be available in (and
+-    // the parent process might not even get MozAfterPaint delivered for it), so just
+-    // give up measuring this for now. :(
+-    Glean.performanceInteraction.tabSwitchComposite.cancel(
+-      this._tabswitchCompositeTimerId
+-    );
+-    this._tabswitchCompositeTimerId = null;
+-  }
+-
+   notePaint(event) {
+     if (this.switchPaintId != -1 && event.transactionId >= this.switchPaintId) {
+-      if (this._tabswitchCompositeTimerId) {
+-        Glean.performanceInteraction.tabSwitchComposite.stopAndAccumulate(
+-          this._tabswitchCompositeTimerId
+-        );
+-        this._tabswitchCompositeTimerId = null;
+-      }
+       let { innerWindowId } = this.window.windowGlobalChild;
+       ChromeUtils.addProfilerMarker("AsyncTabSwitch:Composited", {
+         innerWindowId,
+@@ -1434,18 +1408,7 @@ export class AsyncTabSwitcher {
+   }
+ 
+   noteStartTabSwitch() {
+-    if (this._tabswitchTotalTimerId) {
+-      Glean.browserTabswitch.total.cancel(this._tabswitchTotalTimerId);
+-    }
+-    this._tabswitchTotalTimerId = Glean.browserTabswitch.total.start();
+-
+-    if (this._tabswitchCompositeTimerId) {
+-      Glean.performanceInteraction.tabSwitchComposite.cancel(
+-        this._tabswitchCompositeTimerId
+-      );
+-    }
+-    this._tabswitchCompositeTimerId =
+-      Glean.performanceInteraction.tabSwitchComposite.start();
++    this._tabSwitchStarted = true;
+     let { innerWindowId } = this.window.windowGlobalChild;
+     ChromeUtils.addProfilerMarker("AsyncTabSwitch:Start", { innerWindowId });
+   }
+@@ -1453,11 +1416,8 @@ export class AsyncTabSwitcher {
+   noteFinishTabSwitch() {
+     // After this point the tab has switched from the content thread's point of view.
+     // The changes will be visible after the next refresh driver tick + composite.
+-    if (this._tabswitchTotalTimerId) {
+-      Glean.browserTabswitch.total.stopAndAccumulate(
+-        this._tabswitchTotalTimerId
+-      );
+-      this._tabswitchTotalTimerId = null;
++    if (this._tabSwitchStarted) {
++      this._tabSwitchStarted = false;
+       let { innerWindowId } = this.window.windowGlobalChild;
+       ChromeUtils.addProfilerMarker("AsyncTabSwitch:Finish", { innerWindowId });
+     }
+@@ -1467,15 +1427,10 @@ export class AsyncTabSwitcher {
+     this.assert(!this.spinnerTab);
+     let browser = this.requestedTab.linkedBrowser;
+     this.assert(browser.isRemoteBrowser);
+-    this._tabswitchSpinnerTimerId =
+-      Glean.browserTabswitch.spinnerVisible.start();
+     let { innerWindowId } = this.window.windowGlobalChild;
+     ChromeUtils.addProfilerMarker("AsyncTabSwitch:SpinnerShown", {
+       innerWindowId,
+     });
+-    Glean.browserTabswitch.spinnerVisibleTrigger[this._loadTimerClearedBy].add(
+-      1
+-    );
+     if (AppConstants.NIGHTLY_BUILD) {
+       Services.obs.notifyObservers(null, "tabswitch-spinner");
+     }
+@@ -1484,15 +1439,9 @@ export class AsyncTabSwitcher {
+   noteSpinnerHidden() {
+     this.assert(this.spinnerTab);
+     this.log("DEBUG: spinner hidden");
+-    Glean.browserTabswitch.spinnerVisible.stopAndAccumulate(
+-      this._tabswitchSpinnerTimerId
+-    );
+-    this._tabswitchSpinnerTimerId = null;
+     let { innerWindowId } = this.window.windowGlobalChild;
+     ChromeUtils.addProfilerMarker("AsyncTabSwitch:SpinnerHidden", {
+       innerWindowId,
+     });
+-    // we do not get a onPaint after displaying the spinner
+-    this._loadTimerClearedBy = "none";
+   }
+ }
+diff --git a/browser/components/tabbrowser/TabUnloader.sys.mjs b/browser/components/tabbrowser/TabUnloader.sys.mjs
+index a6d6c5405f..3d8633b918 100644
+--- a/browser/components/tabbrowser/TabUnloader.sys.mjs
++++ b/browser/components/tabbrowser/TabUnloader.sys.mjs
+@@ -337,7 +337,6 @@ export var TabUnloader = {
+         Services.console.logStringMessage(
+           `TabUnloader discarded <${remoteType}>`
+         );
+-        tabInfo.tab.updateLastUnloadedByTabUnloader();
+         return true;
+       }
+     }
+diff --git a/browser/components/tabbrowser/content/browser-allTabsMenu.js b/browser/components/tabbrowser/content/browser-allTabsMenu.js
+index acac018bbe..5f3b914558 100644
+--- a/browser/components/tabbrowser/content/browser-allTabsMenu.js
++++ b/browser/components/tabbrowser/content/browser-allTabsMenu.js
+@@ -103,13 +103,9 @@ var gTabsPanel = {
+       let { PanelUI } = target.documentGlobal;
+       switch (target.id) {
+         case "allTabsMenu-searchTabs":
+-          Glean.browserUiInteraction.listAllTabsAction.search_tabs.add(1);
+           this.searchTabs();
+           break;
+         case "allTabsMenu-closeDuplicateTabs":
+-          Glean.browserUiInteraction.listAllTabsAction.close_all_duplicates.add(
+-            1
+-          );
+           gBrowser.removeAllDuplicateTabs();
+           break;
+         case "allTabsMenu-containerTabsButton":
+@@ -190,7 +186,6 @@ var gTabsPanel = {
+     }
+     this.init();
+     if (this.canOpen) {
+-      Glean.browserUiInteraction.allTabsPanelEntrypoint[entrypoint].add(1);
+       BrowserUsageTelemetry.recordInteractionEvent(
+         entrypoint,
+         "all-tabs-panel-entrypoint"
+diff --git a/browser/components/tabbrowser/content/drag-and-drop.js b/browser/components/tabbrowser/content/drag-and-drop.js
+index f0353d90ca..99181aa0e6 100644
+--- a/browser/components/tabbrowser/content/drag-and-drop.js
++++ b/browser/components/tabbrowser/content/drag-and-drop.js
+@@ -1312,10 +1312,6 @@
+       }
+ 
+       event.stopPropagation();
+-
+-      if (fromTabList) {
+-        Glean.browserUiInteraction.allTabsPanelDragstartTabEventCount.add(1);
+-      }
+     }
+ 
+     /* In order to to drag tabs between both the pinned arrowscrollbox (pinned tab container)
+diff --git a/browser/components/tabbrowser/content/tab-hover-preview.mjs b/browser/components/tabbrowser/content/tab-hover-preview.mjs
+index 56f7029587..20f0c890e5 100644
+--- a/browser/components/tabbrowser/content/tab-hover-preview.mjs
++++ b/browser/components/tabbrowser/content/tab-hover-preview.mjs
+@@ -633,7 +633,6 @@ class TabGroupPanel extends HoverPanel {
+     this.#group = group;
+     this.#movePanel();
+     this.#updatePanelContent();
+-    Glean.tabgroup.groupInteractions.hover_preview.add();
+ 
+     if (this.panelElement.state == "closed") {
+       this.panelSet.panelOpener.execute(() => {
+diff --git a/browser/components/tabbrowser/content/tab.js b/browser/components/tabbrowser/content/tab.js
+index 99e85bba2b..b127e491cf 100644
+--- a/browser/components/tabbrowser/content/tab.js
++++ b/browser/components/tabbrowser/content/tab.js
+@@ -392,24 +392,6 @@
+       this._lastSeenActive = Date.now();
+     }
+ 
+-    updateLastUnloadedByTabUnloader() {
+-      this._lastUnloaded = Date.now();
+-      Glean.browserEngagement.tabUnloadCount.add(1);
+-    }
+-
+-    recordTimeFromUnloadToReload() {
+-      if (!this._lastUnloaded) {
+-        return;
+-      }
+-
+-      const diff_in_msec = Date.now() - this._lastUnloaded;
+-      Glean.browserEngagement.tabUnloadToReload.accumulateSingleSample(
+-        diff_in_msec / 1000
+-      );
+-      Glean.browserEngagement.tabReloadCount.add(1);
+-      delete this._lastUnloaded;
+-    }
+-
+     on_mouseover(event) {
+       if (!this.visible) {
+         return;
+@@ -544,7 +526,6 @@
+         ) {
+           gBrowser.addTabSplitView([gBrowser.selectedTab, this], {
+             insertBefore: gBrowser.selectedTab,
+-            trigger: "alt_click",
+           });
+         }
+         return;
+diff --git a/browser/components/tabbrowser/content/tabbrowser.js b/browser/components/tabbrowser/content/tabbrowser.js
+index edf80af76f..8329e4f45e 100644
+--- a/browser/components/tabbrowser/content/tabbrowser.js
++++ b/browser/components/tabbrowser/content/tabbrowser.js
+@@ -30,15 +30,6 @@
+   const DIRECTION_BACKWARD = -1;
+   const TAB_LABEL_MAX_LENGTH = 256;
+ 
+-  async function getTotalMemoryUsage() {
+-    const procInfo = await ChromeUtils.requestProcInfo();
+-    let totalMemoryUsage = procInfo.memory;
+-    for (const child of procInfo.children) {
+-      totalMemoryUsage += child.memory;
+-    }
+-    return totalMemoryUsage;
+-  }
+-
+   // Used for links dropped on browser content areas. Can be called with a null
+   // event argument when dropping links in the content process.
+   // handleDroppedLink has the following 2 overloads:
+@@ -1509,10 +1500,7 @@
+ 
+       let newTab = this.getTabForBrowser(newBrowser);
+ 
+-      let timerId;
+       if (!aForceUpdate) {
+-        timerId = Glean.browserTabswitch.update.start();
+-
+         if (gMultiProcessBrowser) {
+           this._asyncTabSwitching = true;
+           this._getSwitcher().requestTab(newTab);
+@@ -1615,7 +1603,6 @@
+       }
+ 
+       if (!this.#previewMode) {
+-        newTab.recordTimeFromUnloadToReload();
+         newTab.updateLastAccessed();
+         oldTab.updateLastAccessed();
+         // if this is the foreground window, update the last-seen timestamps.
+@@ -1738,10 +1725,6 @@
+         });
+         this.dispatchEvent(event);
+       }
+-
+-      if (!aForceUpdate) {
+-        Glean.browserTabswitch.update.stopAndAccumulate(timerId);
+-      }
+     }
+ 
+     _adjustFocusBeforeTabSwitch(oldTab, newTab) {
+@@ -3357,28 +3340,17 @@
+      *   An optional argument that accepts a single tab, which, if passed, will
+      *   cause the split view to be inserted just before this tab in the tab strip. By
+      *   default, the split view will be created at the end of the tab strip.
+-     * @param {string} [options.trigger]
+-     *   The trigger method for creating the split view. Used for telemetry.
+-     *   Valid values: "menu_add", "menu_open".
+      * @param {TabMetricsContext} [options.metricsContext]
+      *   Carried by the TabMove each tab raises as it moves in.
+      */
+     addTabSplitView(
+       tabs,
+-      { id = null, insertBefore = null, trigger = null, metricsContext } = {}
++      { id = null, insertBefore = null, metricsContext } = {}
+     ) {
+       if (!tabs?.length) {
+         throw new Error("Cannot create split view with zero tabs");
+       }
+ 
+-      // Capture group information before tabs are moved
+-      let tabGroupInfo = null;
+-      if (trigger && tabs.length >= 2) {
+-        const primaryGroup = tabs[0]?.group;
+-        const secondaryGroup = tabs[1]?.group;
+-        tabGroupInfo = { primaryGroup, secondaryGroup };
+-      }
+-
+       let splitview = this._createTabSplitView(id);
+       this.tabContainer.insertBefore(
+         splitview,
+@@ -3393,33 +3365,6 @@
+         return null;
+       }
+ 
+-      // Record telemetry for split view creation
+-      if (trigger && tabGroupInfo) {
+-        const tab_layout = this.tabContainer.verticalMode
+-          ? "vertical"
+-          : "horizontal";
+-
+-        let tabgroup;
+-        const { primaryGroup, secondaryGroup } = tabGroupInfo;
+-
+-        if (!primaryGroup && !secondaryGroup) {
+-          tabgroup = "none";
+-        } else if (primaryGroup && secondaryGroup) {
+-          tabgroup =
+-            primaryGroup === secondaryGroup ? "both_same" : "both_different";
+-        } else if (primaryGroup) {
+-          tabgroup = "main";
+-        } else {
+-          tabgroup = "other";
+-        }
+-
+-        Glean.splitview.start.record({
+-          tab_layout,
+-          trigger,
+-          tabgroup,
+-        });
+-      }
+-
+       this.tabContainer.dispatchEvent(
+         new CustomEvent("SplitViewCreated", {
+           bubbles: true,
+@@ -3468,13 +3413,6 @@
+ 
+     openSplitViewMenu(anchorElement) {
+       const menu = document.getElementById("split-view-menu");
+-      const isFromFooter =
+-        anchorElement?.localName === "toolbarbutton" &&
+-        anchorElement?.parentElement?.localName === "split-view-footer";
+-      menu.setAttribute(
+-        "data-trigger-source",
+-        isFromFooter ? "footer" : "icon"
+-      );
+       menu.openPopup(anchorElement, "after_start");
+     }
+ 
+@@ -5089,7 +5027,6 @@
+             this._getSwitcher().warmupTab(toBlurTo);
+           }
+         } else if (!skipPermitUnload && this._hasBeforeUnload(tab)) {
+-          let timerId = Glean.browserTabclose.permitUnloadTime.start();
+           // We need to block while calling permitUnload() because it
+           // processes the event queue and may lead to another removeTab()
+           // call before permitUnload() returns.
+@@ -5101,9 +5038,6 @@
+             tab.linkedBrowser.asyncPermitUnload("dontUnload").then(
+               ({ permitUnload }) => {
+                 tab._pendingPermitUnload = false;
+-                Glean.browserTabclose.permitUnloadTime.stopAndAccumulate(
+-                  timerId
+-                );
+                 if (tab.closing) {
+                   // The tab was closed by the user while we were in permitUnload, don't
+                   // attempt to close it a second time.
+@@ -5125,9 +5059,6 @@
+               err => {
+                 console.error("error while calling asyncPermitUnload", err);
+                 tab._pendingPermitUnload = false;
+-                Glean.browserTabclose.permitUnloadTime.stopAndAccumulate(
+-                  timerId
+-                );
+               }
+             )
+           );
+@@ -5400,15 +5331,6 @@
+         UserInteraction.finish("browser.tabs.opening", window);
+       }
+ 
+-      // Telemetry stopwatches may already be running if removeTab gets
+-      // called again for an already closing tab.
+-      if (!aTab._closeTimeAnimTimerId && !aTab._closeTimeNoAnimTimerId) {
+-        // Speculatevely start both stopwatches now. We'll cancel one of
+-        // the two later depending on whether we're animating.
+-        aTab._closeTimeAnimTimerId = Glean.browserTabclose.timeAnim.start();
+-        aTab._closeTimeNoAnimTimerId = Glean.browserTabclose.timeNoAnim.start();
+-      }
+-
+       // Handle requests for synchronously removing an already
+       // asynchronously closing tab.
+       if (!animate && aTab.closing) {
+@@ -5434,10 +5356,6 @@
+           telemetrySource,
+         })
+       ) {
+-        Glean.browserTabclose.timeAnim.cancel(aTab._closeTimeAnimTimerId);
+-        aTab._closeTimeAnimTimerId = null;
+-        Glean.browserTabclose.timeNoAnim.cancel(aTab._closeTimeNoAnimTimerId);
+-        aTab._closeTimeNoAnimTimerId = null;
+         return;
+       }
+ 
+@@ -5468,17 +5386,10 @@
+         ) /* fade-in transition hasn't been triggered yet */ ||
+         tabWidth == 0 /* fade-in transition hasn't moved yet */
+       ) {
+-        // We're not animating, so we can cancel the animation stopwatch.
+-        Glean.browserTabclose.timeAnim.cancel(aTab._closeTimeAnimTimerId);
+-        aTab._closeTimeAnimTimerId = null;
+         this._endRemoveTab(aTab);
+         return;
+       }
+ 
+-      // We're animating, so we can cancel the non-animation stopwatch.
+-      Glean.browserTabclose.timeNoAnim.cancel(aTab._closeTimeNoAnimTimerId);
+-      aTab._closeTimeNoAnimTimerId = null;
+-
+       aTab.style.maxWidth = ""; // ensure that fade-out transition happens
+       aTab.removeAttribute("fadein");
+       aTab.removeAttribute("bursting");
+@@ -5561,8 +5472,6 @@
+           }
+         }
+ 
+-        let timerId = Glean.browserTabclose.permitUnloadTime.start();
+-
+         // We need to block while calling permitUnload() because it
+         // processes the event queue and may lead to another removeTab()
+         // call before permitUnload() returns.
+@@ -5570,8 +5479,6 @@
+         let { permitUnload } = browser.permitUnload();
+         aTab._pendingPermitUnload = false;
+ 
+-        Glean.browserTabclose.permitUnloadTime.stopAndAccumulate(timerId);
+-
+         // If we were closed during onbeforeunload, we return false now
+         // so we don't (try to) close the same tab again. Of course, we
+         // also stop if the unload was cancelled by the user:
+@@ -5853,22 +5760,6 @@
+ 
+       panel.remove();
+ 
+-      // closeWindow might wait an arbitrary length of time if we're supposed
+-      // to warn about closing the window, so we'll just stop the tab close
+-      // stopwatches here instead.
+-      if (aTab._closeTimeAnimTimerId) {
+-        Glean.browserTabclose.timeAnim.stopAndAccumulate(
+-          aTab._closeTimeAnimTimerId
+-        );
+-        aTab._closeTimeAnimTimerId = null;
+-      }
+-      if (aTab._closeTimeNoAnimTimerId) {
+-        Glean.browserTabclose.timeNoAnim.stopAndAccumulate(
+-          aTab._closeTimeNoAnimTimerId
+-        );
+-        aTab._closeTimeNoAnimTimerId = null;
+-      }
+-
+       if (aCloseWindow) {
+         this.#windowIsClosing = closeWindow(
+           true,
+@@ -5934,14 +5825,11 @@
+       if (unloadBlocked) {
+         return;
+       }
+-      let unloadSelectedTab = false;
+-      let allTabsUnloaded = false;
+       if (tabs.some(tab => tab.selected || tab.splitview?.hasActiveTab)) {
+         // Unloading the currently selected tab.
+         // Need to select a different one before unloading.
+         // Avoid selecting any tab we're unloading now or
+         // any tab that is already unloaded.
+-        unloadSelectedTab = true;
+         let tabsToExclude = tabs.concat(
+           this.tabContainer.allTabs.filter(tab => !tab.linkedPanel)
+         );
+@@ -5956,30 +5844,17 @@
+         if (newTab) {
+           this.selectedTab = newTab;
+         } else {
+-          allTabsUnloaded = true;
+           // all tabs are unloaded - open a new tab
+           this.selectedTab = this.addTrustedTab(BROWSER_NEW_TAB_URL, {
+             skipAnimation: true,
+           });
+         }
+       }
+-      let memoryUsageBeforeUnload = await getTotalMemoryUsage();
+-      let timeBeforeUnload = performance.now();
+-      let numberOfTabsUnloaded = 0;
+       await Promise.all(tabs.map(tab => this.prepareDiscardBrowser(tab)));
+ 
+       for (let tab of tabs) {
+-        numberOfTabsUnloaded += this.discardBrowser(tab, true) ? 1 : 0;
+-      }
+-      let timeElapsed = Math.floor(performance.now() - timeBeforeUnload);
+-      Glean.browserEngagement.tabExplicitUnload.record({
+-        unload_selected_tab: unloadSelectedTab,
+-        all_tabs_unloaded: allTabsUnloaded,
+-        tabs_unloaded: numberOfTabsUnloaded,
+-        memory_before: memoryUsageBeforeUnload,
+-        memory_after: await getTotalMemoryUsage(),
+-        time_to_unload_in_ms: timeElapsed,
+-      });
++        this.discardBrowser(tab, true);
++      }
+     }
+ 
+     /**
+@@ -7294,7 +7169,6 @@
+         index = tabIndex;
+         nextElement = this.tabs.at(tabIndex);
+       }
+-      let tabInGroup = !!aTab.group;
+       let params = {
+         eventDetail: { adoptedTab: aTab },
+         preferredRemoteType: linkedBrowser.remoteType,
+@@ -7341,10 +7215,6 @@
+         return null;
+       }
+ 
+-      if (tabInGroup) {
+-        Glean.tabgroup.tabInteractions.remove_other_window.add();
+-      }
+-
+       return newTab;
+     }
+ 
+@@ -7448,9 +7318,6 @@
+         aRestoreTabImmediately,
+         aOptions
+       );
+-      if (aTab.group) {
+-        Glean.tabgroup.tabInteractions.duplicate.add();
+-      }
+       return newTab;
+     }
+ 
+@@ -8902,18 +8769,15 @@
+       });
+ 
+       this.splitViewCommandSet.addEventListener("command", event => {
+-        const source = document
+-          .getElementById("split-view-menu")
+-          ?.getAttribute("data-trigger-source");
+         switch (event.target.id) {
+           case "splitViewCmd_separateTabs":
+-            this.#activeSplitView.unsplitTabs(`${source}_separate`);
++            this.#activeSplitView.unsplitTabs();
+             break;
+           case "splitViewCmd_reverseTabs":
+-            this.#activeSplitView.reverseTabs(source);
++            this.#activeSplitView.reverseTabs();
+             break;
+           case "splitViewCmd_closeTabs":
+-            this.#activeSplitView.close(`${source}_close`);
++            this.#activeSplitView.close();
+             break;
+         }
+       });
+@@ -9485,13 +9349,6 @@
+             PrivateBrowsingUtils.isWindowPrivate(window)
+           );
+           this._browser.registeredOpenURI = aLocation;
+-
+-          // Record telemetry for URI loads in split view
+-          if (this._tab.splitview && aLocation.spec !== "about:opentabs") {
+-            const index = this._tab.splitview.tabs.indexOf(this._tab);
+-            const label = String(index + 1); // 0 -> "1" (LTR left), 1 -> "2" (LTR right)
+-            Glean.splitview.uriCount[label].add(1);
+-          }
+         }
+ 
+         if (this._tab != gBrowser.selectedTab) {
+diff --git a/browser/components/tabbrowser/content/tabgroup-menu.js b/browser/components/tabbrowser/content/tabgroup-menu.js
+index 04b6a5c492..efd0cda135 100644
+--- a/browser/components/tabbrowser/content/tabgroup-menu.js
++++ b/browser/components/tabbrowser/content/tabgroup-menu.js
+@@ -170,8 +170,6 @@
+     #swatches;
+     #swatchesContainer;
+     #defaultActions;
+-    /** @type {string} */
+-    #initialTabGroupName;
+ 
+     connectedCallback() {
+       if (this._initialized) {
+@@ -249,7 +247,6 @@
+         if (links.length) {
+           BrowserUtils.copyLinks(links);
+         }
+-        Glean.tabgroup.groupInteractions.copy_all_links.add(1);
+         this.close();
+       });
+ 
+@@ -448,7 +445,6 @@
+       if (this.createMode) {
+         this.#keepNewlyCreatedGroup = true;
+       }
+-      this.#initialTabGroupName = this.activeGroup?.label;
+       this.#nameField.focus();
+ 
+       for (const button of Object.values(this.#commandButtons)) {
+@@ -469,9 +465,6 @@
+           });
+         }
+       }
+-      if (this.activeGroup?.label != this.#initialTabGroupName) {
+-        Glean.tabgroup.groupInteractions.rename.add(1);
+-      }
+       this.activeGroup = null;
+     }
+ 
+@@ -507,7 +500,6 @@
+       }
+       if (this.activeGroup) {
+         this.activeGroup.color = aEvent.target.value;
+-        Glean.tabgroup.groupInteractions.change_color.add(1);
+       }
+     }
+ 
+diff --git a/browser/components/tabbrowser/content/tabgroup.js b/browser/components/tabbrowser/content/tabgroup.js
+index e78fa0dec8..ae6b50ccb5 100644
+--- a/browser/components/tabbrowser/content/tabgroup.js
++++ b/browser/components/tabbrowser/content/tabgroup.js
+@@ -685,12 +685,6 @@
+         event.preventDefault();
+         this.collapsed = !this.collapsed;
+         gBrowser.tabGroupMenu.close();
+-
+-        /** @type {GleanCounter} */
+-        let interactionMetric = this.collapsed
+-          ? Glean.tabgroup.groupInteractions.collapse
+-          : Glean.tabgroup.groupInteractions.expand;
+-        interactionMetric.add(1);
+       }
+     }
+ 
+diff --git a/browser/components/tabbrowser/content/tabsplitview.js b/browser/components/tabbrowser/content/tabsplitview.js
+index 38fae61733..93dbbba00f 100644
+--- a/browser/components/tabbrowser/content/tabsplitview.js
++++ b/browser/components/tabbrowser/content/tabsplitview.js
+@@ -39,8 +39,6 @@
+     /** @type {MozTabbrowserTab[]} */
+     #tabs = [];
+ 
+-    #isClosing = false;
+-
+     #isUnsplitting = false;
+ 
+     #shouldMoveAllTabsAtOnce = true;
+@@ -185,7 +183,7 @@
+           ) {
+             // We assume you end up with only one tab in a splitview when the other tab is closed,
+             // in which case, move the remaining tab out via this.unsplitTabs.
+-            this.unsplitTabs("tab_close");
++            this.unsplitTabs();
+           }
+         });
+       }
+@@ -371,44 +369,17 @@
+       if (this.hasActiveTab) {
+         this.#activate();
+       }
+-      // Attempt to update uriCount metric using the resulting tabs collection,
+-      // as tabs may not be added to the splitview if they are pinned etc.
+-      for (let tab of this.tabs) {
+-        let tabURI = tab.linkedBrowser.currentURI.spec;
+-        if (!isBlankPageURL(tabURI) && tabURI !== "about:opentabs") {
+-          // Add to the counter which tracks the number of URIs loaded into splitview tabs
+-          const index = tabs.indexOf(tab);
+-          const label = String(index + 1); // 0 -> "1" (LTR left), 1 -> "2" (LTR right)
+-          Glean.splitview.uriCount[label].add(1);
+-        }
+-      }
+     }
+ 
+     /**
+      * Close about:openTabs and move all tabs out of the split view wrapper;
+      * splitview removal is handled by #observeTabChanges.
+-     *
+-     * @param {string} [trigger]
+-     *   The trigger method for ending the split view. Used for telemetry.
+-     *   Valid values: "menu_separate", "icon_separate", "icon_close", "tab_close", "footer_separate".
+      */
+-    unsplitTabs(trigger = null) {
++    unsplitTabs() {
+       if (this.#isUnsplitting) {
+         return;
+       }
+       this.#isUnsplitting = true;
+-      let telemetryTrigger = this.#isClosing ? null : trigger;
+-      // Record telemetry for split view end
+-      if (telemetryTrigger) {
+-        const tab_layout = gBrowser.tabContainer.verticalMode
+-          ? "vertical"
+-          : "horizontal";
+-
+-        Glean.splitview.end.record({
+-          tab_layout,
+-          trigger: telemetryTrigger,
+-        });
+-      }
+ 
+       // If the split view has about:opentabs open, remove that tab
+       let aboutOpenTabs = this.#tabs.filter(
+@@ -448,11 +419,8 @@
+ 
+     /**
+      * Reverse order of the tabs in the split view wrapper.
+-     *
+-     * @param {string} [trigger]
+-     *   The trigger method for reversing tabs. Used for telemetry.
+      */
+-    reverseTabs(trigger = null) {
++    reverseTabs() {
+       const tabs = this.#tabs;
+       this.#shouldMoveAllTabsAtOnce = false;
+       for (let i = tabs.length - 1; i > 0; i--) {
+@@ -464,31 +432,12 @@
+         gBrowser.showSplitViewPanels(this.#tabs);
+         updateUrlbarButton.arm();
+       }
+-
+-      // Record telemetry
+-      if (trigger) {
+-        Glean.splitview.reverse.record({ trigger });
+-      }
+     }
+ 
+     /**
+      * Close all tabs in the split view wrapper and delete the split view.
+-     *
+-     * @param {string} [trigger]
+-     *   The trigger method for ending the split view. Used for telemetry.
+      */
+-    close(trigger = null) {
+-      // Record telemetry before closing
+-      if (trigger) {
+-        const tab_layout = gBrowser.tabContainer.verticalMode
+-          ? "vertical"
+-          : "horizontal";
+-        Glean.splitview.end.record({
+-          tab_layout,
+-          trigger,
+-        });
+-      }
+-      this.#isClosing = true;
++    close() {
+       gBrowser.removeTabs(this.#tabs);
+     }
+ 
+diff --git a/browser/modules/ContentCrashHandlers.sys.mjs b/browser/modules/ContentCrashHandlers.sys.mjs
+index 5d1da85f24..5fc799f713 100644
+--- a/browser/modules/ContentCrashHandlers.sys.mjs
++++ b/browser/modules/ContentCrashHandlers.sys.mjs
+@@ -122,9 +122,7 @@ export var TabCrashHandler = {
+         // Get and remove the subframe crash info first.
+         let subframeCrashItem = this.getAndRemoveSubframeCrash(childID);
+ 
+-        if (!dumpID) {
+-          Glean.browserContentCrash.dumpUnavailable.add(1);
+-        } else if (AppConstants.MOZ_CRASHREPORTER) {
++        if (dumpID && AppConstants.MOZ_CRASHREPORTER) {
+           this.childMap.set(childID, dumpID);
+ 
+           // If this is a subframe crash, show the crash notification. Only
+@@ -598,7 +596,6 @@ export var TabCrashHandler = {
+     }
+ 
+     if (!message.data.sendReport) {
+-      Glean.browserContentCrash.notSubmitted.add(1);
+       this.prefs.setBoolPref("sendReport", false);
+       return;
+     }
+@@ -706,20 +703,12 @@ export var TabCrashHandler = {
+     return data;
+   },
+ 
+-  onAboutTabCrashedUnload(browser) {
++  onAboutTabCrashedUnload() {
+     if (!this._crashedTabCount) {
+       console.error("Can not decrement crashed tab count to below 0");
+       return;
+     }
+     this._crashedTabCount--;
+-
+-    let childID = this.browserMap.get(browser);
+-
+-    // Make sure to only count once even if there are multiple windows
+-    // that will all show about:tabcrashed.
+-    if (this._crashedTabCount == 0 && childID) {
+-      Glean.browserContentCrash.notSubmitted.add(1);
+-    }
+   },
+ 
+   /**
+@@ -911,7 +900,6 @@ export var UnsubmittedCrashHandler = {
+ 
+     if (reportIDs.length) {
+       this.log.debug("found ", reportIDs.length, " unsubmitted crash reports");
+-      Glean.crashSubmission.pending.add(reportIDs.length);
+       if (this.autoSubmit) {
+         this.log.debug("auto submitted crash reports");
+         this.submitReports(reportIDs, lazy.CrashSubmit.SUBMITTED_FROM_AUTO);
+diff --git a/browser/modules/FaviconLoader.sys.mjs b/browser/modules/FaviconLoader.sys.mjs
+index 9b9a8a5055..9d214a47fc 100644
+--- a/browser/modules/FaviconLoader.sys.mjs
++++ b/browser/modules/FaviconLoader.sys.mjs
+@@ -37,13 +37,6 @@ const BufferedOutputStream = Components.Constructor(
+   "init"
+ );
+ 
+-const SIZES_TELEMETRY_ENUM = {
+-  NO_SIZES: 0,
+-  ANY: 1,
+-  DIMENSION: 2,
+-  INVALID: 3,
+-};
+-
+ const FAVICON_PARSING_TIMEOUT = 100;
+ const FAVICON_RICH_ICON_MIN_WIDTH = 96;
+ const PREFERRED_WIDTH = 16;
+@@ -395,46 +388,16 @@ class FaviconLoad {
+ }
+ 
+ /**
+- * Extract the icon width from the size attribute. It also sends the telemetry
+- * about the size type and size dimension info.
++ * Extract the icon width from the size attribute. Only the first size is
++ * read.
+  *
+  * @param {Array} aSizes An array of strings about size.
+  * @return {number} A width of the icon in pixel.
+  */
+ function extractIconSize(aSizes) {
+-  let width = -1;
+-  let sizesType;
+   const re = /^([1-9][0-9]*)x[1-9][0-9]*$/i;
+-
+-  if (aSizes.length) {
+-    for (let size of aSizes) {
+-      if (size.toLowerCase() == "any") {
+-        sizesType = SIZES_TELEMETRY_ENUM.ANY;
+-        break;
+-      } else {
+-        let values = re.exec(size);
+-        if (values && values.length > 1) {
+-          sizesType = SIZES_TELEMETRY_ENUM.DIMENSION;
+-          width = parseInt(values[1]);
+-          break;
+-        } else {
+-          sizesType = SIZES_TELEMETRY_ENUM.INVALID;
+-          break;
+-        }
+-      }
+-    }
+-  } else {
+-    sizesType = SIZES_TELEMETRY_ENUM.NO_SIZES;
+-  }
+-
+-  // Telemetry probes for measuring the sizes attribute
+-  // usage and available dimensions.
+-  Glean.linkIconSizesAttr.usage.accumulateSingleSample(sizesType);
+-  if (width > 0) {
+-    Glean.linkIconSizesAttr.dimension.accumulateSingleSample(width);
+-  }
+-
+-  return width;
++  let values = aSizes.length ? re.exec(aSizes[0]) : null;
++  return values ? parseInt(values[1]) : -1;
+ }
+ 
+ /**
+diff --git a/browser/modules/HomePage.sys.mjs b/browser/modules/HomePage.sys.mjs
+index bb89881ecb..308300a2e5 100644
+--- a/browser/modules/HomePage.sys.mjs
++++ b/browser/modules/HomePage.sys.mjs
+@@ -232,7 +232,6 @@ export let HomePage = {
+       console.error(
+         `Ignoring homepage setting for ${value} as it is on the ignore list.`
+       );
+-      Glean.homepage.preferenceIgnore.record({ value: "set_blocked" });
+       return false;
+     }
+     Services.prefs.setStringPref(kPrefName, value);
+@@ -336,7 +335,6 @@ export let HomePage = {
+         } else {
+           this.clear();
+         }
+-        Glean.homepage.preferenceIgnore.record({ value: "saved_reset" });
+       }
+     }
+   },
+diff --git a/browser/modules/PermissionUI.sys.mjs b/browser/modules/PermissionUI.sys.mjs
+index 691267bb4e..1baf2dc389 100644
+--- a/browser/modules/PermissionUI.sys.mjs
++++ b/browser/modules/PermissionUI.sys.mjs
+@@ -78,54 +78,6 @@ ChromeUtils.defineESModuleGetters(lazy, {
+   setTimeout: "resource://gre/modules/Timer.sys.mjs",
+ });
+ 
+-// Lazy getter for site categories from pref
+-XPCOMUtils.defineLazyPreferenceGetter(
+-  lazy,
+-  "siteCategories",
+-  "permissions.desktop-notification.telemetry.siteCategories",
+-  "{}",
+-  null,
+-  val => {
+-    // Parse the JSON pref into a Map
+-    // Format: {"domain1":"category1","domain2":"category2",...}
+-    try {
+-      let obj = JSON.parse(val);
+-      return new Map(Object.entries(obj));
+-    } catch (e) {
+-      console.error("Failed to parse site categories pref:", e);
+-      return new Map();
+-    }
+-  }
+-);
+-
+-/**
+- * Get the site category for telemetry based on the domain.
+- *
+- * @param {nsIPrincipal} principal - The principal of the requesting site
+- * @returns {string} The category name or "other" if not in the known list
+- */
+-function getSiteCategory(principal) {
+-  try {
+-    // Check the full host first for specific subdomain matches
+-    // (e.g., "mail.google.com" should match before falling back to "google.com")
+-    let host = principal.URI.host;
+-    if (lazy.siteCategories.has(host)) {
+-      return lazy.siteCategories.get(host);
+-    }
+-
+-    // Fall back to baseDomain (eTLD+1) for general domain matches
+-    // (e.g., "example.com" from "sub.example.com")
+-    let baseDomain = principal.baseDomain;
+-    if (lazy.siteCategories.has(baseDomain)) {
+-      return lazy.siteCategories.get(baseDomain);
+-    }
+-
+-    return "other";
+-  } catch (e) {
+-    return "other";
+-  }
+-}
+-
+ XPCOMUtils.defineLazyServiceGetter(
+   lazy,
+   "IDNService",
+@@ -1398,9 +1350,6 @@ class DesktopNotificationPermissionPrompt extends PermissionPromptForRequest {
+   }
+ 
+   get promptActions() {
+-    // Capture the site category now, while this.principal is still valid
+-    let siteCategory = getSiteCategory(this.principal);
+-
+     let actions = [
+       {
+         label: lazy.gBrowserBundle.GetStringFromName("webNotifications.allow2"),
+@@ -1409,13 +1358,6 @@ class DesktopNotificationPermissionPrompt extends PermissionPromptForRequest {
+         ),
+         action: lazy.SitePermissions.ALLOW,
+         scope: lazy.SitePermissions.SCOPE_PERSISTENT,
+-        callback: () => {
+-          Glean.webNotificationPermission.promptInteraction.record({
+-            site_category: siteCategory,
+-            action: "allow",
+-            is_persistent: true,
+-          });
+-        },
+       },
+     ];
+     if (this.notNowEnabled) {
+@@ -1425,13 +1367,6 @@ class DesktopNotificationPermissionPrompt extends PermissionPromptForRequest {
+           "webNotifications.notNow.accesskey"
+         ),
+         action: lazy.SitePermissions.BLOCK,
+-        callback: () => {
+-          Glean.webNotificationPermission.promptInteraction.record({
+-            site_category: siteCategory,
+-            action: "block",
+-            is_persistent: false,
+-          });
+-        },
+       });
+     }
+ 
+@@ -1453,21 +1388,11 @@ class DesktopNotificationPermissionPrompt extends PermissionPromptForRequest {
+       scope: isBrowserPrivate
+         ? lazy.SitePermissions.SCOPE_SESSION
+         : lazy.SitePermissions.SCOPE_PERSISTENT,
+-      callback: () => {
+-        Glean.webNotificationPermission.promptInteraction.record({
+-          site_category: siteCategory,
+-          action: "block",
+-          is_persistent: true,
+-        });
+-      },
+     });
+     return actions;
+   }
+ 
+   get postPromptActions() {
+-    // Capture the site category now, while this.principal is still valid
+-    let siteCategory = getSiteCategory(this.principal);
+-
+     let actions = [
+       {
+         label: lazy.gBrowserBundle.GetStringFromName("webNotifications.allow2"),
+@@ -1475,13 +1400,6 @@ class DesktopNotificationPermissionPrompt extends PermissionPromptForRequest {
+           "webNotifications.allow2.accesskey"
+         ),
+         action: lazy.SitePermissions.ALLOW,
+-        callback: () => {
+-          Glean.webNotificationPermission.promptInteraction.record({
+-            site_category: siteCategory,
+-            action: "allow",
+-            is_persistent: true,
+-          });
+-        },
+       },
+     ];
+ 
+@@ -1500,76 +1418,9 @@ class DesktopNotificationPermissionPrompt extends PermissionPromptForRequest {
+             "webNotifications.alwaysBlock.accesskey"
+           ),
+       action: lazy.SitePermissions.BLOCK,
+-      callback: () => {
+-        Glean.webNotificationPermission.promptInteraction.record({
+-          site_category: siteCategory,
+-          action: "block",
+-          is_persistent: true,
+-        });
+-      },
+     });
+     return actions;
+   }
+-
+-  prompt() {
+-    // Capture site category early (before this.principal becomes invalid)
+-    let siteCategory = getSiteCategory(this.principal);
+-
+-    // Determine the blocking reason (check most specific to least specific)
+-    let blockReason = null;
+-
+-    // Only check for pre-existing BLOCK if the parent hasn't already handled this
+-    // The parent's prompt() will cancel immediately if state is BLOCK, so we need
+-    // to detect this AFTER the parent runs, not before
+-
+-    // Check for no user gesture (will be blocked by parent)
+-    if (
+-      this.requiresUserInput &&
+-      !this.request.hasValidTransientUserGestureActivation
+-    ) {
+-      blockReason = "no_user_gesture";
+-
+-      Glean.webNotificationPermission.promptBlocked.record({
+-        site_category: siteCategory,
+-        reason: blockReason,
+-      });
+-    }
+-
+-    // Call parent prompt()
+-    return super.prompt();
+-  }
+-
+-  postPrompt() {
+-    Glean.webNotificationPermission.iconShown.record({
+-      site_category: getSiteCategory(this.principal),
+-    });
+-
+-    // Call parent postPrompt()
+-    return super.postPrompt();
+-  }
+-
+-  onShown() {
+-    // Determine if this was triggered by icon click or script
+-    // If requiresUserInput is enabled and the request lacks a user gesture,
+-    // but we're showing the prompt anyway, it means the user clicked the icon
+-    let trigger = "script";
+-    if (
+-      this.requiresUserInput &&
+-      !this.request.hasValidTransientUserGestureActivation
+-    ) {
+-      trigger = "icon_click";
+-
+-      // Record icon_clicked telemetry when user clicks the post-prompt icon
+-      Glean.webNotificationPermission.iconClicked.record({
+-        site_category: getSiteCategory(this.principal),
+-      });
+-    }
+-
+-    Glean.webNotificationPermission.promptShown.record({
+-      site_category: getSiteCategory(this.principal),
+-      trigger,
+-    });
+-  }
+ }
+ 
+ /**
+@@ -2254,5 +2105,4 @@ export const PermissionUI = {
+   StorageAccessPermissionPrompt,
+   LoopbackNetworkPermissionPrompt,
+   LocalNetworkPermissionPrompt,
+-  getSiteCategory,
+ };
+diff --git a/browser/modules/ProcessHangMonitor.sys.mjs b/browser/modules/ProcessHangMonitor.sys.mjs
+index d68553a0bc..82fb50e425 100644
+--- a/browser/modules/ProcessHangMonitor.sys.mjs
++++ b/browser/modules/ProcessHangMonitor.sys.mjs
+@@ -65,12 +65,7 @@ export var ProcessHangMonitor = {
+ 
+   /**
+    * Collection of hang reports that haven't expired or been dismissed
+-   * by the user. These are nsIHangReports. They are mapped to objects
+-   * containing:
+-   * - notificationTime: when (ChromeUtils.now()) we first showed a notification
+-   * - waitCount: how often the user asked to wait for the script to finish
+-   * - lastReportFromChild: when (ChromeUtils.now()) we last got hang info from the
+-   *   child.
++   * by the user. These are nsIHangReports, each mapped to an object.
+    */
+   _activeReports: new Map(),
+ 
+@@ -111,7 +106,6 @@ export var ProcessHangMonitor = {
+         report.endStartingDebugger();
+       }
+ 
+-      this._recordTelemetryForReport(report, "debugging");
+       report.beginStartingDebugger();
+ 
+       let svc = Cc["@mozilla.org/dom/slow-script-debug;1"].getService(
+@@ -132,7 +126,6 @@ export var ProcessHangMonitor = {
+       return;
+     }
+ 
+-    this._recordTelemetryForReport(report, "user-aborted");
+     this.terminateScript(win);
+   },
+ 
+@@ -140,8 +133,7 @@ export var ProcessHangMonitor = {
+    * Terminate the script causing this report. This is done without
+    * updating any report notifications.
+    */
+-  stopHang(report, endReason, backupInfo) {
+-    this._recordTelemetryForReport(report, endReason, backupInfo);
++  stopHang(report) {
+     report.terminateScript();
+   },
+ 
+@@ -154,9 +146,7 @@ export var ProcessHangMonitor = {
+     if (!report) {
+       return;
+     }
+-    // Update the other info we keep.
+     let reportInfo = this._activeReports.get(report);
+-    reportInfo.waitCount++;
+ 
+     // Remove the report from the active list.
+     this.removeActiveReport(report);
+@@ -262,7 +252,7 @@ export var ProcessHangMonitor = {
+    */
+   onQuitApplicationGranted() {
+     this._shuttingDown = true;
+-    this.stopAllHangs("quit-application-granted");
++    this.stopAllHangs();
+     this.updateWindows();
+   },
+ 
+@@ -278,7 +268,7 @@ export var ProcessHangMonitor = {
+         // the hang.
+       }
+       if (!hungBrowserWindow || hungBrowserWindow == win) {
+-        this.stopHang(report, "window-closed");
++        this.stopHang(report);
+         return true;
+       }
+       return false;
+@@ -301,15 +291,15 @@ export var ProcessHangMonitor = {
+     this.updateWindows();
+   },
+ 
+-  stopAllHangs(endReason) {
++  stopAllHangs() {
+     for (let [report] of this._activeReports) {
+-      this.stopHang(report, endReason);
++      this.stopHang(report);
+     }
+ 
+     this._activeReports = new Map();
+ 
+     for (let [pausedReport] of this._pausedReports) {
+-      this.stopHang(pausedReport, endReason);
++      this.stopHang(pausedReport);
+       this.removePausedReport(pausedReport);
+     }
+   },
+@@ -340,62 +330,6 @@ export var ProcessHangMonitor = {
+     return null;
+   },
+ 
+-  /**
+-   * Tell telemetry about the report.
+-   */
+-  _recordTelemetryForReport(report, endReason, backupInfo) {
+-    let info =
+-      this._activeReports.get(report) ||
+-      this._pausedReports.get(report) ||
+-      backupInfo;
+-    if (!info) {
+-      return;
+-    }
+-    try {
+-      let uri_type;
+-      if (report.addonId) {
+-        uri_type = "extension";
+-      } else if (report.scriptFileName?.startsWith("debugger")) {
+-        uri_type = "devtools";
+-      } else {
+-        try {
+-          let url = new URL(report.scriptFileName);
+-          if (url.protocol == "chrome:" || url.protocol == "resource:") {
+-            uri_type = "browser";
+-          } else {
+-            uri_type = "content";
+-          }
+-        } catch (ex) {
+-          console.error(ex);
+-          uri_type = "unknown";
+-        }
+-      }
+-      let uptime = 0;
+-      if (info.notificationTime) {
+-        uptime = ChromeUtils.now() - info.notificationTime;
+-      }
+-      uptime = "" + uptime;
+-      // We combine the duration of the hang in the content process with the
+-      // time since we were last told about the hang in the parent. This is
+-      // not the same as the time we showed a notification, as we only do that
+-      // for the currently selected browser. It's as messy as it is because
+-      // there is no cross-process monotonically increasing timestamp we can
+-      // use. :-(
+-      let hangDuration =
+-        report.hangDuration + ChromeUtils.now() - info.lastReportFromChild;
+-      Glean.slowScriptWarning.shownContent.record({
+-        end_reason: endReason,
+-        hang_duration: hangDuration,
+-        n_tab_deselect: info.deselectCount,
+-        uri_type,
+-        uptime,
+-        wait_count: info.waitCount,
+-      });
+-    } catch (ex) {
+-      console.error(ex);
+-    }
+-  },
+-
+   /**
+    * Remove an active hang report from the active list and cancel the timer
+    * associated with it.
+@@ -428,7 +362,7 @@ export var ProcessHangMonitor = {
+     // we have no opportunity to ask the user whether or not they want
+     // to stop the hang or wait, so we'll opt for stopping the hang.
+     if (!e.hasMoreElements()) {
+-      this.stopAllHangs("no-windows-left");
++      this.stopAllHangs();
+       return;
+     }
+ 
+@@ -451,10 +385,6 @@ export var ProcessHangMonitor = {
+     let report = this.findActiveReport(win.gBrowser.selectedBrowser);
+ 
+     if (report) {
+-      let info = this._activeReports.get(report);
+-      if (info && !info.notificationTime) {
+-        info.notificationTime = ChromeUtils.now();
+-      }
+       this.showNotification(win, report);
+     } else {
+       this.hideNotification(win);
+@@ -620,17 +550,6 @@ export var ProcessHangMonitor = {
+     // If a new tab is selected or if a tab changes remoteness, then
+     // we may need to show or hide a hang notification.
+     if (event.type == "TabSelect" || event.type == "TabRemotenessChange") {
+-      if (event.type == "TabSelect" && event.detail.previousTab) {
+-        // If we've got a notification, check the previous tab's report and
+-        // indicate the user switched tabs while the notification was up.
+-        let r =
+-          this.findActiveReport(event.detail.previousTab.linkedBrowser) ||
+-          this.findPausedReport(event.detail.previousTab.linkedBrowser);
+-        if (r) {
+-          let info = this._activeReports.get(r) || this._pausedReports.get(r);
+-          info.deselectCount++;
+-        }
+-      }
+       this.updateWindow(win);
+     }
+   },
+@@ -640,19 +559,13 @@ export var ProcessHangMonitor = {
+    * before, show a notification for it in all open XUL windows.
+    */
+   reportHang(report) {
+-    let now = ChromeUtils.now();
+     if (this._shuttingDown) {
+-      this.stopHang(report, "shutdown-in-progress", {
+-        lastReportFromChild: now,
+-        waitCount: 0,
+-        deselectCount: 0,
+-      });
++      this.stopHang(report);
+       return;
+     }
+ 
+     // If this hang was already reported reset the timer for it.
+     if (this._activeReports.has(report)) {
+-      this._activeReports.get(report).lastReportFromChild = now;
+       // if this report is in active but doesn't have a notification associated
+       // with it, display a notification.
+       this.updateWindows();
+@@ -661,25 +574,14 @@ export var ProcessHangMonitor = {
+ 
+     // If this hang was already reported and paused by the user ignore it.
+     if (this._pausedReports.has(report)) {
+-      this._pausedReports.get(report).lastReportFromChild = now;
+       return;
+     }
+ 
+-    // On e10s this counts slow-script notice only once.
+-    // This code is not reached on non-e10s.
+-    Glean.dom.slowScriptNoticeCount.add(1);
+-
+-    this._activeReports.set(report, {
+-      deselectCount: 0,
+-      lastReportFromChild: now,
+-      waitCount: 0,
+-    });
++    this._activeReports.set(report, {});
+     this.updateWindows();
+   },
+ 
+   clearHang(report) {
+-    this._recordTelemetryForReport(report, "cleared");
+-
+     this.removeActiveReport(report);
+     this.removePausedReport(report);
+     report.userCanceled();
+diff --git a/browser/modules/ReducedProtectionNotification.sys.mjs b/browser/modules/ReducedProtectionNotification.sys.mjs
+index 2beb6396d9..88a6777975 100644
+--- a/browser/modules/ReducedProtectionNotification.sys.mjs
++++ b/browser/modules/ReducedProtectionNotification.sys.mjs
+@@ -150,14 +150,12 @@ export const ReducedProtectionNotification = {
+         {
+           "l10n-id": "reduced-protection-infobar-never-show-button",
+           callback: () => {
+-            Glean.privacyReducedPageProtection.disableClicked.add(1);
+             Services.prefs.setBoolPref(PREF, false);
+           },
+         },
+         {
+           "l10n-id": "reduced-protection-infobar-reload-button",
+           callback: () => {
+-            Glean.privacyReducedPageProtection.reloadClicked.add(1);
+             const scopedPrefs = aBrowser.browsingContext.scopedPrefs;
+             if (scopedPrefs) {
+               const bc = aBrowser.browsingContext;
+@@ -181,8 +179,6 @@ export const ReducedProtectionNotification = {
+       ]
+     );
+ 
+-    Glean.privacyReducedPageProtection.bannerShown.add(1);
+-
+     if (!this._shownHosts.has(aBrowser)) {
+       this._shownHosts.set(aBrowser, new Set());
+     }
+diff --git a/browser/modules/Sanitizer.sys.mjs b/browser/modules/Sanitizer.sys.mjs
+index dc7a8e89e9..f92f6d0359 100644
+--- a/browser/modules/Sanitizer.sys.mjs
++++ b/browser/modules/Sanitizer.sys.mjs
+@@ -496,15 +496,12 @@ export var Sanitizer = {
+   items: {
+     cache: {
+       async clear(range) {
+-        let timerId = Glean.browserSanitizer.cache.start();
+         await clearData(range, Ci.nsIClearDataService.CLEAR_ALL_CACHES);
+-        Glean.browserSanitizer.cache.stopAndAccumulate(timerId);
+       },
+     },
+ 
+     cookies: {
+       async clear(range, { progress }, clearHonoringExceptions) {
+-        let timerId = Glean.browserSanitizer.cookies.start();
+         // This is true if called by sanitizeOnShutdown.
+         // On shutdown we clear by principal to be able to honor the users exceptions
+         if (clearHonoringExceptions) {
+@@ -528,7 +525,6 @@ export var Sanitizer = {
+           );
+         }
+         await clearData(range, Ci.nsIClearDataService.CLEAR_MEDIA_DEVICES);
+-        Glean.browserSanitizer.cookies.stopAndAccumulate(timerId);
+       },
+     },
+ 
+@@ -574,7 +570,6 @@ export var Sanitizer = {
+         }
+         progress.step = "getAllPrincipals";
+         let principals = await gPrincipalsCollector.getAllPrincipals(progress);
+-        let timerId = Glean.browserSanitizer.history.start();
+         progress.step = "clearing browsing history";
+         await clearData(
+           range,
+@@ -596,14 +591,12 @@ export var Sanitizer = {
+             resolve
+           );
+         });
+-        Glean.browserSanitizer.history.stopAndAccumulate(timerId);
+       },
+     },
+ 
+     formdata: {
+       async clear(range) {
+         let seenException;
+-        let timerId = Glean.browserSanitizer.formdata.start();
+         try {
+           // Clear undo history of all search bars.
+           for (let currentWindow of Services.wm.getEnumerator(
+@@ -651,7 +644,6 @@ export var Sanitizer = {
+           seenException = ex;
+         }
+ 
+-        Glean.browserSanitizer.formdata.stopAndAccumulate(timerId);
+         if (seenException) {
+           throw seenException;
+         }
+@@ -660,27 +652,22 @@ export var Sanitizer = {
+ 
+     downloads: {
+       async clear(range) {
+-        let timerId = Glean.browserSanitizer.downloads.start();
+         await clearData(range, Ci.nsIClearDataService.CLEAR_DOWNLOADS);
+-        Glean.browserSanitizer.downloads.stopAndAccumulate(timerId);
+       },
+     },
+ 
+     sessions: {
+       async clear(range) {
+-        let timerId = Glean.browserSanitizer.sessions.start();
+         await clearData(
+           range,
+           Ci.nsIClearDataService.CLEAR_AUTH_TOKENS |
+             Ci.nsIClearDataService.CLEAR_AUTH_CACHE
+         );
+-        Glean.browserSanitizer.sessions.stopAndAccumulate(timerId);
+       },
+     },
+ 
+     siteSettings: {
+       async clear(range) {
+-        let timerId = Glean.browserSanitizer.sitesettings.start();
+         await clearData(
+           range,
+           Ci.nsIClearDataService.CLEAR_SITE_PERMISSIONS |
+@@ -691,7 +678,6 @@ export var Sanitizer = {
+             Ci.nsIClearDataService.CLEAR_CREDENTIAL_MANAGER_STATE |
+             Ci.nsIClearDataService.CLEAR_FINGERPRINTING_PROTECTION_STATE
+         );
+-        Glean.browserSanitizer.sitesettings.stopAndAccumulate(timerId);
+       },
+     },
+ 
+@@ -747,8 +733,6 @@ export var Sanitizer = {
+ 
+         // If/once we get here, we should actually be able to close all windows.
+ 
+-        let timerId = Glean.browserSanitizer.openwindows.start();
+-
+         // First create a new window. We do this first so that on non-mac, we don't
+         // accidentally close the app by closing all the windows.
+         let handler = Cc["@mozilla.org/browser/clh;1"].getService(
+@@ -803,7 +787,6 @@ export var Sanitizer = {
+             newWindowOpened = true;
+             // If we're the last thing to happen, invoke callback.
+             if (numWindowsClosing == 0) {
+-              Glean.browserSanitizer.openwindows.stopAndAccumulate(timerId);
+               resolve();
+             }
+           };
+@@ -818,7 +801,6 @@ export var Sanitizer = {
+               );
+               // If we're the last thing to happen, invoke callback.
+               if (newWindowOpened) {
+-                Glean.browserSanitizer.openwindows.stopAndAccumulate(timerId);
+                 resolve();
+               }
+             }
+@@ -849,7 +831,6 @@ export var Sanitizer = {
+       async clear(range, { progress }) {
+         progress.step = "getAllPrincipals";
+         let principals = await gPrincipalsCollector.getAllPrincipals(progress);
+-        let timerId = Glean.browserSanitizer.history.start();
+         progress.step = "clearing browsing history";
+         await clearData(
+           range,
+@@ -871,18 +852,14 @@ export var Sanitizer = {
+             resolve
+           );
+         });
+-        Glean.browserSanitizer.history.stopAndAccumulate(timerId);
+ 
+         // clear Downloads
+-        timerId = Glean.browserSanitizer.downloads.start();
+         await clearData(range, Ci.nsIClearDataService.CLEAR_DOWNLOADS);
+-        Glean.browserSanitizer.downloads.stopAndAccumulate(timerId);
+       },
+     },
+ 
+     cookiesAndStorage: {
+       async clear(range, { progress }, clearHonoringExceptions) {
+-        let timerId = Glean.browserSanitizer.cookies.start();
+         // This is true if called by sanitizeOnShutdown.
+         // On shutdown we clear by principal to be able to honor the users exceptions
+         if (clearHonoringExceptions) {
+@@ -902,7 +879,6 @@ export var Sanitizer = {
+           );
+         }
+         await clearData(range, Ci.nsIClearDataService.CLEAR_MEDIA_DEVICES);
+-        Glean.browserSanitizer.cookies.stopAndAccumulate(timerId);
+       },
+     },
+   },
+@@ -963,7 +939,6 @@ async function sanitizeInternal(items, aItemsToClear, options) {
+   // we catch and store them, but continue to sanitize as much as possible.
+   // Callers should check returned errors and give user feedback
+   // about items that could not be sanitized
+-  let timerId = Glean.browserSanitizer.total.start();
+ 
+   let annotateError = (name, ex) => {
+     progress[name] = "failed";
+@@ -1004,7 +979,6 @@ async function sanitizeInternal(items, aItemsToClear, options) {
+   await Promise.all(handles.map(h => h.promise));
+ 
+   log("All sanitizations are complete");
+-  Glean.browserSanitizer.total.stopAndAccumulate(timerId);
+   if (!progress.isShutdown) {
+     removePendingSanitization(uid);
+   }
+diff --git a/browser/modules/SharingUtils.sys.mjs b/browser/modules/SharingUtils.sys.mjs
+index 4f718cf313..25eb90b37d 100644
+--- a/browser/modules/SharingUtils.sys.mjs
++++ b/browser/modules/SharingUtils.sys.mjs
+@@ -322,7 +322,6 @@ class SharingUtilsCls {
+       let { urlToShare: url } = this.getLinkToShare(node);
+       let browser = node.contextBrowserToShare?.get();
+       if (url && browser) {
+-        Glean.qrcode.opened.add(1);
+         this.#showQRCodePanel(node.documentGlobal, browser, url);
+       }
+     } else if (event.target.classList.contains("share-more-button")) {
