@@ -100,6 +100,41 @@ add_task(async function a_double_click_puts_back_the_default_width() {
   Assert.equal(drawnWidth(), start, "and the sidebar takes its default");
 });
 
+/**
+ * A sidebar shown again as it starts to close stays in the window, and
+ * closes when asked next. A close waits for the page's color before it
+ * slides, so a show in that moment comes before the box has moved.
+ */
+add_task(async function a_sidebar_shown_again_as_it_closes_stays_shown() {
+  await showHistory();
+  atTaskEnd(() => within(window.SvalSidebar.hide(), 10_000, "History closing"));
+
+  // The slide a close starts, and every slide after it, ends with the box
+  // at rest, which only a mutation can tell from one that never started.
+  const atRest = new Promise(resolve => {
+    const watch = new MutationObserver(() => {
+      if (!box().hasAttribute("sval-sliding")) {
+        watch.disconnect();
+        resolve();
+      }
+    });
+    watch.observe(box(), { attributeFilter: ["sval-sliding"] });
+  });
+  window.SvalSidebar.hide();
+  await within(window.SvalSidebar.show(HISTORY), 10_000, "History again");
+  await within(atRest, 10_000, "the sidebar at rest");
+  Assert.ok(window.SvalSidebar.isOpen, "History is showing");
+  Assert.ok(
+    !box().hidden && !box().hasAttribute("sval-collapsed"),
+    "and stands in the window"
+  );
+
+  window.SvalSidebar.hide();
+  window.SvalSidebar.show(HISTORY);
+  await within(window.SvalSidebar.hide(), 10_000, "History closing at last");
+  Assert.ok(box().hidden, "the sidebar is out of the window");
+});
+
 add_task(async function a_new_window_opens_with_the_sidebar_closed() {
   await showHistory();
   atTaskEnd(() => within(window.SvalSidebar.hide(), 10_000, "History closing"));

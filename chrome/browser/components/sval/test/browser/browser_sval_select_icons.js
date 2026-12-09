@@ -239,9 +239,10 @@ add_task(async function its_list_stays_inside_a_small_window() {
   atTaskEnd(() =>
     within(BrowserTestUtils.closeWindow(win), 10_000, "the window closing")
   );
-  const resized = BrowserTestUtils.waitForEvent(win, "resize");
-  win.resizeTo(700, 360);
-  await within(resized, 10_000, "the window shrinking");
+  // The panel starts after the window opens (`SvalWindow.delayedStartup`),
+  // and its start restores the window's workspace and lands on a tab of it.
+  await within(win.SvalPanel.started, 40_000, "its panel's startup");
+  await shrinkWindow(win, 700, 360);
   const many = Array.from({ length: 40 }, (_, i) => [
     `${i}`,
     `Engine ${i}`,

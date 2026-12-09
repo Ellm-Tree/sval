@@ -257,7 +257,8 @@ class WindowSidebar {
       return false;
     }
     const box = this.#box;
-    if (this.#leaving) {
+    const takingBack = !!this.#leaving;
+    if (takingBack) {
       this.#leaving = null;
       this.#hidden?.();
       this.#hidden = null;
@@ -271,7 +272,11 @@ class WindowSidebar {
       if (animate && !box.hasAttribute("sval-overlay")) {
         slideIn(box);
       }
-    } else if (box.hasAttribute("sval-collapsed")) {
+    } else if (takingBack || box.hasAttribute("sval-collapsed")) {
+      // A slide out still waiting for the page's color has not moved the
+      // box yet. Left waiting, it starts once the color comes and slides
+      // out the sidebar this show keeps, and the next hide's slide reads as
+      // a second press that cancels both (`slide`).
       slide(box, true);
     }
     this.#changed();

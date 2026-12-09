@@ -83,10 +83,23 @@ async function eligibleVideo() {
  * listening once a video has been in view, from an idle callback
  * (`onIntersection`), so a switch before then would go unseen.
  *
+ * The video stops when the task ends, before the task's teardown takes the
+ * window off its tab: a video still playing would ask for a window of its
+ * own as its page goes hidden, and its tab would close under the request.
+ *
  * @param {object} browser
  * @returns {Promise<string>} `eligibleVideo`'s answer.
  */
 async function startVideo(browser) {
+  atTaskEnd(() =>
+    within(
+      SpecialPowers.spawn(browser, [], () =>
+        content.document.getElementById("sval-pip-video")?.pause()
+      ),
+      10_000,
+      "the video stopping"
+    )
+  );
   const played = await asPage(browser, eligibleVideo);
   await within(
     SpecialPowers.spawn(browser, [], () =>

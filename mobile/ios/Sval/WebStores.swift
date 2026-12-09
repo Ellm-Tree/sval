@@ -82,7 +82,7 @@ final class WebStores {
             session = store
             return PageStore(jar: jar, data: store)
         }
-        let store = opened[identifier] ?? WKWebsiteDataStore(forIdentifier: identifier)
+        let store = opened[identifier] ?? Self.open(identifier)
         opened[identifier] = store
         return PageStore(jar: jar, data: store)
     }
@@ -126,7 +126,7 @@ final class WebStores {
         var removed = 0
         for identifier in await WKWebsiteDataStore.allDataStoreIdentifiers {
             guard let keep = wanted(), !keep.contains(identifier) else { continue }
-            await Self.clear(opened.removeValue(forKey: identifier) ?? WKWebsiteDataStore(forIdentifier: identifier))
+            await Self.clear(opened.removeValue(forKey: identifier) ?? Self.open(identifier))
             guard let keep = wanted(), !keep.contains(identifier) else { continue }
             do {
                 try await WKWebsiteDataStore.remove(forIdentifier: identifier)
@@ -145,8 +145,20 @@ final class WebStores {
     static func clearAll() async {
         await clear(.default())
         for identifier in await WKWebsiteDataStore.allDataStoreIdentifiers {
-            await clear(WKWebsiteDataStore(forIdentifier: identifier))
+            await clear(open(identifier))
         }
+    }
+
+    /// The store with `identifier`, held only by the caller.
+    /// `+[WKWebsiteDataStore dataStoreForIdentifier:]` autoreleases the
+    /// store it returns, and the main thread's pool keeps it alive until
+    /// the run loop next sleeps, which a busy run loop puts off past
+    /// `prune`'s removal. WebKit refuses to remove a store that is alive
+    /// and has a network session
+    /// (`WebsiteDataStore::removeDataStoreWithIdentifier`), so the store is
+    /// made in a pool of its own.
+    private static func open(_ identifier: UUID) -> WKWebsiteDataStore {
+        autoreleasepool { WKWebsiteDataStore(forIdentifier: identifier) }
     }
 
     /// Removes every site's cookies, storage and cache from `store`.

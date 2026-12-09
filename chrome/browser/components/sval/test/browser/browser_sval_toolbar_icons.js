@@ -239,7 +239,13 @@ add_task(async function every_glyph_draws_whole_in_overflow() {
   const tab = await openPage(ARTICLE);
   const width = window.outerWidth;
   atTaskEnd(async () => {
+    // The window stands still at its old size until the window manager
+    // applies a resize, so the wait reads the size itself.
     window.resizeTo(width, window.outerHeight);
+    await TestUtils.waitForCondition(
+      () => lengthsMatch(window.outerWidth, width),
+      "the window widening back"
+    );
     await windowStill(window);
     await toolbarFitted(window);
     BrowserTestUtils.removeTab(tab);
@@ -248,8 +254,7 @@ add_task(async function every_glyph_draws_whole_in_overflow() {
     () => document.getElementById("reader-mode-button").checkVisibility(),
     "the reader button on an article"
   );
-  window.resizeTo(560, window.outerHeight);
-  await windowStill(window);
+  await shrinkWindow(window, 560, window.outerHeight);
   await toolbarFitted(window);
   Assert.ok(
     hasLeft(window, "reader-mode-button"),
