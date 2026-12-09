@@ -640,20 +640,69 @@ shared folder.
 
 ### 8.1 First release
 
-- **Show synced notes** on pages, with the Markup tab as a pill
-  above the toolbar.
+- **Show synced notes** on pages. The phone syncs the `markup` document
+  with the others, and reads a page's notes through the engine's
+  `markupJson` and `markupPagesJson`.
+- **The page's address.** The desktop keeps notes under the page's address
+  without the tracking parameters Firefox's strip-on-share lists name
+  (§1), and the phone has none of those lists. A page on the phone shows
+  the notes of the noted address that differs from it only by leaving out
+  some of its query parameters, the one that keeps the most of them, else
+  of its own address. A note on `item.php` is looked for on
+  `item.php?id=2` too, where its text is seldom found, so nothing draws.
+- **The Markup tab** is a capsule above the bar, "3 Markup Notes", on a
+  page with notes. It opens a sheet drawn as the site menu is: Show Markup
+  and Share Markup Notes, the link's notes under Shared notes with Keep
+  Shared Notes, then To-dos, Comments, Highlights and Completed To-dos. A
+  row opens its note on the page, a to-do's box checks it off, and a swipe
+  deletes it, with Undo.
 - **Open shared links.** With Sval as the default browser, a tapped link
-  reaches Swift as a URL before anything loads. Swift takes `sval=` off and
-  hands WKWebView the rest.
-- **Keep and remove** notes.
+  reaches Swift as a URL before anything loads. On a load Sval starts, a
+  link from another app or a typed address, Swift takes the fragment
+  directive off and hands WKWebView the rest, and the phone scrolls to the
+  link's first note itself, since WebKit's own highlight of a text
+  directive would double Sval's. A load a page starts goes as the page
+  asked, its referrer and its standing kept: a fragment never reaches the
+  server, and WebKit keeps the directive from the page's scripts. Either
+  way the tab takes the notes, and the tab's address, its history and the
+  tree leave the directive out. The notes are
+  unpacked with the desktop's checks (§7.3) and held on the tab until Keep
+  Shared Notes, which writes them as the desktop's Keep does. A shared
+  note whose text the phone's matcher can't find isn't drawn: WebKit
+  doesn't say whether it applied a link's text directives, which the
+  desktop waits for. A link's note shows no app's mark.
+- **Share** makes the link the desktop's Share makes (§7.1), with the
+  page's own notes, in the system's share sheet. WebKit makes no text
+  directives (`createTextDirectiveForRanges` is Gecko's), so the phone
+  writes each note's quote, or a long quote's first and last five words.
+  Notes too many for a link, or with no quote to point at, go as a
+  `.sval` file.
+- **Reply and to-dos.** A kept note's card answers with Reply, in the
+  app's text prompt, and a to-do's box checks it off or opens it again,
+  each a reply as the desktop writes one. The phone mints the user's
+  author id with their first reply, as the desktop does with a first note.
+- **Delete** removes a note with its replies, and its page's node with its
+  last note. Undo writes them back as the document held them.
+- **A private tab** shows notes, and keeps, deletes, replies and shares
+  none, as a private window does.
 - **Anchoring** is Sval's own JavaScript matcher for text quote selectors,
-  in Sval's isolated world (`.defaultClient`), where its other page scripts
-  run. Sval writes it.
+  a port of `SvalMarkupAnchors`, in Sval's isolated world
+  (`.defaultClient`), where its other page scripts run. It reports a
+  note's lines in CSS pixels from the document's top left, one box per
+  line, and finds them again when the page's layout or size changes, or
+  the page comes back from WebKit's back and forward cache.
 - **Drawing is native.** WebKit has no anonymous content: anything inserted
-  in the DOM is the page's to read, whatever world inserted it. Highlights
-  and cards draw in a native layer over the web view that scrolls with the
-  page, from the rectangles the isolated script reports
-  (`Range.getClientRects`).
+  in the DOM is the page's to read, whatever world inserted it. Highlights,
+  an element note's outline, each note's tab and the open note's card draw
+  in a view inside the web view's scroll view, so they scroll and zoom with
+  the page, in the desktop's colours and the Workspace's (§2.1). A tab
+  sits at the visible page's leading edge, level with its note, larger
+  than the desktop's for a finger. A note on the page as a whole stacks at
+  the top. The card names what the note is, who wrote it and when, and
+  shows its replies. The page under a highlight stays the page's to tap
+  and select.
+- **Not in the first release:** adding notes, editing one, Open All, and
+  done to-dos on the page.
 
 ### 8.2 Second release
 

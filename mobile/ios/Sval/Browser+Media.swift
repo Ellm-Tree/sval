@@ -488,6 +488,8 @@ extension Browser {
             fold.pageScrolled(report)
         }
         pages[id] = page
+        page.markup.model = model
+        if let link = carriedMarkup.removeValue(forKey: id) { _ = page.markup.carry(link) }
         page.mediaChoice = { [weak self] host in
             self?.model.siteRules(private: isPrivate).media(for: host) ?? SiteRules(settings: [:]).media(for: host)
         }

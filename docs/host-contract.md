@@ -851,6 +851,9 @@ its markup are its children. A reply is a child of the note it answers.
   `[{ id, replyTo, order, annotation, offset, contentAt, placementAt }]`,
   `replyTo` null for a note of the page's own, ordered by `replyTo` and
   then by `order`.
+- `markupPages()` returns every page with notes as `[{ page, notes }]`,
+  `notes` counting the page's own notes, ordered by address. The phones
+  call these `markupJson(page)` and `markupPagesJson()`.
 
 ### History
 

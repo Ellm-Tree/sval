@@ -209,6 +209,41 @@ add_task(async function a_malformed_payload_is_refused_whole() {
   );
 });
 
+// A link's notes as the iPhone's tests read them too
+// (`MarkupTests.sample` in mobile/ios/SvalTests), so both read one format.
+const PHONE_SAMPLE =
+  "jZKxTsMwFEV_xXoTSLaUpG4TMYAQCyNSBwbLg0ldEmGSKHEF2foh8HP9EvxcPzXdOMPVvYPj-56jcq4U5AkRRaJUFAngGYeX3pmRbT_mL-Prxo7AS94dnNNcQZEQUSRKRZEAnnN4cuawsxAPcqjPSWssskqIKBKlokhgkbzcrLMI2TxYFRqOxtuJ7a1zbGrMOLgZ4h3t58R8YzwLkbVd8KFBUWoO2_4w1vYBq6m84EJmsYpMiItU5Ag8k-4vLlXQwrMdLWs9ayfsSztaJ0QUiVJRJBbzrbIrC6Ex_18xjfuETUJEkSgVRWIxg7xch1aFt3rrdzO7Z8Nd5xvR74WfB3tT3IYlno4_j51x8-QnZr8HW_vT8Rc0ljzPy1XsUCZEFIlSUSQWI6-zK3v-R16b3lk2mHe7_LjWfw";
+
+add_task(async function the_phone_s_sample_link_reads_as_it_does_there() {
+  const notes = recordsOf(await unpack(PHONE_SAMPLE), PAGE);
+  Assert.deepEqual(
+    notes.map(n => n.id),
+    [NOTE, ELEMENT, ON_PAGE]
+  );
+  const [text, element, page] = notes;
+  Assert.equal(text.record.body.value, "Source?");
+  Assert.equal(text.record["sval:status"], "open");
+  Assert.equal(text.record.creator.nickname, "Polar Skywatcher");
+  Assert.deepEqual(text.offset, { x: 12, y: -40 });
+  Assert.equal(text.record.target.selector[0].exact, "rates fell sharply");
+  Assert.deepEqual(text.record.target.selector[1], {
+    type: "TextPositionSelector",
+    start: 27,
+    end: 45,
+  });
+  Assert.deepEqual(
+    text.replies.map(r => [r.id, r.record.target, r.record["sval:status"]]),
+    [
+      [REPLY, `urn:uuid:${NOTE}`, undefined],
+      [ANSWER, `urn:uuid:${REPLY}`, "done"],
+    ]
+  );
+  Assert.equal(element.record.creator["sval:app"], "claude");
+  Assert.equal(element.record.target["sval:label"], "“Analysts expect”");
+  Assert.equal(element.record.motivation, "highlighting");
+  Assert.deepEqual(page.record.target, { source: PAGE });
+});
+
 add_task(async function inflating_stops_at_its_limit() {
   // A megabyte of one character deflates to about a kilobyte.
   const bomb = await encode([1, [], [], "x".repeat(1024 * 1024)]);

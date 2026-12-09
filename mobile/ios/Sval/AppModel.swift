@@ -80,6 +80,12 @@ final class AppModel {
             reindexLauncher()
             updateBlocker()
             browser?.refreshBar()
+            // Show Markup and the user's author id sync with the settings.
+            let markup = [Markup.shownSetting, Markup.authorSetting]
+            if markup.contains(where: { !NSDictionary(dictionary: [$0: settings[$0] ?? NSNull()])
+                .isEqual(to: [$0: oldValue[$0] ?? NSNull()]) }) {
+                Task { await browser?.markupChanged() }
+            }
         }
     }
     /// My filters' lines, parsed once per change of `settings`.
@@ -92,6 +98,8 @@ final class AppModel {
     var favorites: [Favorite] = [] {
         didSet { if favorites != oldValue { reindexLauncher() } }
     }
+    /// Every address with Markup Notes, from the markup document.
+    @ObservationIgnored var markupPages: [String] = []
     /// Each Workspace's pins, in the row's order (pins spec §4, §7).
     var pinsByWorkspace: [String: [PinRow]] = [:] {
         didSet {

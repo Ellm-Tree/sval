@@ -49,8 +49,14 @@ final class Browser {
     let fold = BarFold()
 
     @ObservationIgnored var pages: [String: Page] = [:] {
-        didSet { if Set(oldValue.keys) != Set(pages.keys) { pagesChanged += 1 } }
+        didSet {
+            if Set(oldValue.keys) != Set(pages.keys) { pagesChanged += 1 }
+            if pages.contains(where: { oldValue[$0.key] !== $0.value }) { pagesMade += 1 }
+        }
     }
+    /// Counts the pages made, a tab's page made again included, so a view
+    /// of the page in front's Markup follows the page it shows.
+    private(set) var pagesMade = 0
     /// Counts the pages made and let go, so the window and a split's panes
     /// take up a page made after they last drew: the tab in front's and a
     /// split's panes', at launch, are made once they have drawn without
@@ -707,6 +713,22 @@ final class Browser {
         PagePreviews.shared.take(id, from: page.view, isPrivate: model.isPrivate(id))
     }
 
+    /// The link each new tab was opened with, by its id, whose Markup
+    /// Notes go to its page when it is made.
+    @ObservationIgnored var carriedMarkup: [String: URL] = [:]
+
+    /// Reads every live page's Markup Notes again, after the notes or
+    /// Markup's settings changed.
+    func markupChanged() async {
+        for page in pages.values { await page.markup.reload() }
+    }
+
+    /// The Markup Notes of the page in front.
+    var currentMarkup: PageMarkup? {
+        _ = pagesMade
+        return pages[currentTabId ?? ""]?.markup
+    }
+
     /// The page for the tab in front, if it is loaded (`makeShownPages`).
     func currentPage() -> WKWebView? {
         pages[currentTabId ?? ""]?.view
@@ -854,7 +876,11 @@ final class Browser {
     func openNewTab(_ url: URL, in workspace: String, transition: UInt32 = HistoryPage.link) async {
         guard AppModel.opensHere(url.absoluteString) else { return }
         let last = model.children(of: workspace).last?.id
-        if let id = await model.addTab(to: workspace, url: url, after: last) {
+        // A link's Markup Notes stay out of the tab's address in the tree,
+        // which syncs, and go to its page when it is made.
+        let split = MarkupLink.split(url)
+        if let id = await model.addTab(to: workspace, url: split?.address ?? url, after: last) {
+            if split != nil { carriedMarkup[id] = url }
             visitTransition[id] = transition
             Diagnostics.log("tabs: a new tab at the end of its Workspace, \(model.children(of: workspace).count) at the top level")
             select(id)

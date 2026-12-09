@@ -27,7 +27,7 @@ final class ReadMarksTests: XCTestCase {
     /// gates them.
     private func refresh(_ held: inout Held, _ marks: inout ReadMarks, settings: SvalDocument,
                          favorites: SvalDocument, workspaces: [String: Bool]) {
-        let revisions = Revisions(workspaces: 0, settings: settings.revision(), favorites: favorites.revision())
+        let revisions = Revisions(workspaces: 0, settings: settings.revision(), favorites: favorites.revision(), markup: 0)
         if marks.settingsDue(revisions), marks.keepSettings(at: settings.revision()) {
             held.settings = settings.syncedSettings()
         }
@@ -89,7 +89,7 @@ final class ReadMarksTests: XCTestCase {
         XCTAssertTrue(marks.keepSettings(at: 3))
         XCTAssertTrue(marks.keepPins(at: 5, for: ["w1": false]))
         XCTAssertFalse(marks.keepPins(at: 4, for: ["w2": false]))
-        XCTAssertTrue(marks.pinsDue(Revisions(workspaces: 0, settings: 3, favorites: 5), for: ["w2": false]))
-        XCTAssertFalse(marks.pinsDue(Revisions(workspaces: 0, settings: 3, favorites: 5), for: ["w1": false]))
+        XCTAssertTrue(marks.pinsDue(Revisions(workspaces: 0, settings: 3, favorites: 5, markup: 0), for: ["w2": false]))
+        XCTAssertFalse(marks.pinsDue(Revisions(workspaces: 0, settings: 3, favorites: 5, markup: 0), for: ["w1": false]))
     }
 }

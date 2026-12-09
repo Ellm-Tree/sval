@@ -451,15 +451,16 @@ struct BrowserBar: View {
     }
 }
 
-/// The capsules above the bar: the download under way, then the ask for
-/// video and audio, which stays nearest the bar. Each rises by its own
-/// height and spacing above the one under it.
+/// The capsules above the bar: the page's Markup Notes, the download under
+/// way, then the ask for video and audio, which stays nearest the bar. Each
+/// rises by its own height and spacing above the one under it.
 struct BarNotices: View {
     let colors: BarColors
     let asks: Bool
 
     var body: some View {
         VStack(spacing: Browser.overBarGap) {
+            MarkupCapsule(colors: colors)
             DownloadCapsule(colors: colors)
             if asks { MediaAsk(colors: colors) }
         }

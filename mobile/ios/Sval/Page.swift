@@ -35,6 +35,8 @@ final class Page: NSObject, WKNavigationDelegate {
     }
     let view: WKWebView
     let tabId: String
+    /// The page's Markup Notes (markup spec §8.1).
+    let markup: PageMarkup
     /// The video and audio choice the page was made for. WebKit fixes a
     /// page's playback rule when it is made, so a load of a site with
     /// another choice asks for a new page (`applyMediaChoices`).
@@ -327,7 +329,10 @@ final class Page: NSObject, WKNavigationDelegate {
         }
         #endif
         view = WKWebView(frame: .zero, configuration: configuration)
+        markup = PageMarkup(view: view, isPrivate: isPrivate, tabId: tabId)
         super.init()
+        configuration.userContentController.add(
+            MarkupMoved(page: self), contentWorld: .defaultClient, name: MarkupScript.movedMessage)
         configuration.userContentController.add(
             TypingReport(page: self), contentWorld: .defaultClient, name: Self.typingMessage)
         configuration.userContentController.add(
@@ -369,7 +374,10 @@ final class Page: NSObject, WKNavigationDelegate {
             pending?.cancel()
             pending = Task { [weak self] in
                 try? await Task.sleep(for: Self.settle)
-                guard !Task.isCancelled, let self, let url = view.url else { return }
+                guard !Task.isCancelled, let self, let seen = view.url else { return }
+                // A link's notes stay out of the tab's address, its history
+                // and the tree, which sync.
+                let url = MarkupLink.split(seen)?.address ?? seen
                 onNavigate(self.tabId, url, view.title ?? "", self.isPrivate, self.cameFromHistory(url))
             }
         }
@@ -460,7 +468,10 @@ final class Page: NSObject, WKNavigationDelegate {
     private var appLoading = false
 
     /// Loads `url` for Sval: from the user's address, a tab's or a pin's.
+    /// A link's Markup Notes go to the page's markup, and the page loads
+    /// without them.
     func load(_ url: URL) {
+        let url = markup.carry(url) ?? url
         if waitsForRules {
             waiting.append { [weak self] in self?.load(url) }
             return
@@ -529,6 +540,14 @@ final class Page: NSObject, WKNavigationDelegate {
             decisionHandler(.cancel, preferences)
             rules.onLeave(url)
             return
+        }
+        // A link a page follows to notes (markup spec §7) loads as the page
+        // asked, its referrer and its standing kept: the fragment directive
+        // never reaches the server, and WebKit keeps it from the page's
+        // scripts. The tab takes the notes, and its address leaves them out
+        // (`changed`).
+        if navigationAction.targetFrame?.isMainFrame == true, let url = navigationAction.request.url {
+            _ = markup.carry(url)
         }
         // The rules go in before the document is asked for, so its own
         // requests and everything it loads take its site's protections.
@@ -1134,6 +1153,7 @@ final class Page: NSObject, WKNavigationDelegate {
         if guarding == .block { suspend(.deny) } else { lift([.deny]) }
         typedInto = false
         refusalsLogged.removeAll()
+        markup.committed()
         onLoad?()
         // The old document's frames are gone, with their media.
         mediaFrames.removeAll()
@@ -1374,6 +1394,22 @@ private final class TouchReport: NSObject, WKScriptMessageHandler {
 
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
         MainActor.assumeIsolated { page?.noteTouch() }
+    }
+}
+
+/// The page's layout moved, so its notes are found again.
+private final class MarkupMoved: NSObject, WKScriptMessageHandler {
+    weak var page: Page?
+
+    init(page: Page) {
+        self.page = page
+    }
+
+    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+        MainActor.assumeIsolated {
+            guard let page else { return }
+            Task { await page.markup.locate() }
+        }
     }
 }
 

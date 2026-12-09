@@ -8,6 +8,7 @@ struct Revisions: Equatable, Sendable {
     var workspaces: UInt64
     var settings: UInt64
     var favorites: UInt64
+    var markup: UInt64
 }
 
 /// The revision each document beside the tree was last read at, so a
@@ -17,6 +18,7 @@ struct Revisions: Equatable, Sendable {
 struct ReadMarks {
     private var settings: UInt64?
     private var favorites: UInt64?
+    private var markup: UInt64?
     private var pins: UInt64?
     /// The Workspaces the pins were read for, each with whether it is an
     /// agent's.
@@ -25,6 +27,8 @@ struct ReadMarks {
     func settingsDue(_ revisions: Revisions) -> Bool { settings != revisions.settings }
 
     func favoritesDue(_ revisions: Revisions) -> Bool { favorites != revisions.favorites }
+
+    func markupDue(_ revisions: Revisions) -> Bool { markup != revisions.markup }
 
     /// Whether the favorites moved past the pins read, or the Workspaces
     /// they show in changed.
@@ -37,6 +41,8 @@ struct ReadMarks {
     mutating func keepSettings(at revision: UInt64) -> Bool { Self.keep(&settings, at: revision) }
 
     mutating func keepFavorites(at revision: UInt64) -> Bool { Self.keep(&favorites, at: revision) }
+
+    mutating func keepMarkup(at revision: UInt64) -> Bool { Self.keep(&markup, at: revision) }
 
     mutating func keepPins(at revision: UInt64, for workspaces: [String: Bool]) -> Bool {
         guard Self.keep(&pins, at: revision) else { return false }

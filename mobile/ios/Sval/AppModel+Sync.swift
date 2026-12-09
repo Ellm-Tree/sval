@@ -257,6 +257,13 @@ extension AppModel {
         }
         await keepFavoriteRoots()
         Signposts.refresh.endInterval("favorites", favoring, "\(self.favorites.count) favorites")
+        if marks.markupDue(revisions) {
+            let (revision, pages) = await syncer.markupPages()
+            if current(), marks.keepMarkup(at: revision) {
+                markupPages = pages
+                await browser.markupChanged()
+            }
+        }
         let pinning = Signposts.refresh.beginInterval("pins")
         var pinsChanged = false
         let listed = workspaces
@@ -289,6 +296,18 @@ extension AppModel {
         await browser.offloadHiddenWorkspaces()
         Signposts.refresh.endInterval("pages", pages)
         Signposts.refresh.endInterval("refreshRows", refresh, "\(self.rows.count) rows")
+    }
+
+    /// The noted address whose notes the page at `address` shows
+    /// (`Markup.match`), else `address` itself.
+    func notedAddress(for address: String) -> String {
+        Markup.match(address, in: markupPages) ?? address
+    }
+
+    /// The notes synced for the noted address `page`, replies included.
+    func markup(page: String) async -> [Markup.Row] {
+        guard let syncer else { return [] }
+        return await syncer.markup(page: page)
     }
 
     /// `rows` with each one under the pins root marked a pin.

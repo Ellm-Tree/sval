@@ -15,6 +15,9 @@ let settingsDocument = "settings"
 /// Favorites and pins (`SvalFavoritesStore`'s document).
 let favoritesDocument = "favorites"
 
+/// Markup Notes (`SvalMarkupStore`'s document, markup spec §1).
+let markupDocument = Markup.document
+
 /// Sval's top directory in a shared folder and its mark: nothing is written
 /// into a folder that does not hold it. The engine names it, for every
 /// device alike.
@@ -24,11 +27,11 @@ let topDir = topDirName()
 /// (local-copy spec §4.2): this device's own copy first, then the shared
 /// folder, then the own copy again so it holds what the folder brought.
 actor Syncer {
-    /// The documents this device syncs, by name: the three every pass
+    /// The documents this device syncs, by name: the four every pass
     /// takes, the history index, and the history weeks loaded.
     private var documents: [String: SvalDocument] = [
         workspacesDocument: SvalDocument(), settingsDocument: SvalDocument(),
-        favoritesDocument: SvalDocument(), HistoryWeeks.index: SvalDocument(),
+        favoritesDocument: SvalDocument(), markupDocument: SvalDocument(), HistoryWeeks.index: SvalDocument(),
     ]
     /// When this device last wrote each history week to the shared folder.
     private var publishedAt: [String: Date] = [:]
@@ -128,7 +131,7 @@ actor Syncer {
         _ = try pass(name)
     }
 
-    /// The documents a pass runs, in order: the three every pass takes, the
+    /// The documents a pass runs, in order: the four every pass takes, the
     /// current week, the kept weeks whose index entry changed since this
     /// device merged them, at most `coldPerPass`, newest first, the weeks
     /// changed here and not yet written, at most `coldPerPass` weeks a
@@ -139,7 +142,8 @@ actor Syncer {
         try open(current)
         let weeks = history.weeks(current: current, kept: Set(HistoryWeeks.window()), listed: shards())
         for week in weeks { try open(week) }
-        return [workspacesDocument, settingsDocument, favoritesDocument, current] + weeks + [HistoryWeeks.index]
+        return [workspacesDocument, settingsDocument, favoritesDocument, markupDocument, current] + weeks
+            + [HistoryWeeks.index]
     }
 
     /// Carries every Delete Page that has not reached week `name` into it,
@@ -426,7 +430,21 @@ actor Syncer {
     func revisions() -> Revisions {
         Revisions(workspaces: documents[workspacesDocument]!.revision(),
                   settings: documents[settingsDocument]!.revision(),
-                  favorites: documents[favoritesDocument]!.revision())
+                  favorites: documents[favoritesDocument]!.revision(),
+                  markup: documents[markupDocument]!.revision())
+    }
+
+    /// Every address with Markup Notes, and the revision they were read at.
+    func markupPages() -> (revision: UInt64, pages: [String]) {
+        let document = documents[markupDocument]!
+        let json = (try? document.markupPagesJson()) ?? "[]"
+        let rows = (try? JSONSerialization.jsonObject(with: Data(json.utf8)) as? [[String: Any]]) ?? []
+        return (document.revision(), rows.compactMap { $0["page"] as? String })
+    }
+
+    /// The notes on `page`, replies included, as the engine lists them.
+    func markup(page: String) -> [Markup.Row] {
+        Markup.rows((try? documents[markupDocument]!.markupJson(page: page)) ?? "[]")
     }
 
     /// The weeks the history index lists, newest first.

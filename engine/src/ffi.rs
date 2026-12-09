@@ -13,11 +13,11 @@
 use crate::crypto::Key;
 use crate::failure::Failure;
 use crate::host::{JsSyncReport, own_device_path, run_sync_to};
-use crate::ops::{apply_batch, parse_device_id, parse_timestamp};
+use crate::ops::{apply_batch, parse_device_id, parse_markup_page, parse_timestamp};
 use crate::sync::Target;
 use crate::tree;
 use crate::types::{Document, NodeId, NodeKind};
-use crate::views::{favorites_json, shards_json, visits_json};
+use crate::views::{favorites_json, markup_json, markup_pages_json, shards_json, visits_json};
 use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 use std::sync::{Arc, Mutex, MutexGuard};
 
@@ -161,6 +161,15 @@ pub fn visit_id(device_id: Vec<u8>, url: String, visited_at: f64) -> Result<Stri
 #[uniffi::export]
 pub fn favorite_id(guid: String) -> String {
     crate::types::favorite_id(&guid).to_string()
+}
+
+/// The node id of the page node for the address `page` in the `markup`
+/// document (markup spec §1), which a host removes with the page's last
+/// note.
+#[uniffi::export]
+pub fn markup_page_id(page: String) -> Result<String, EngineError> {
+    let page = parse_markup_page(&page).map_err(refused)?;
+    Ok(crate::types::markup_page_id(page).to_string())
 }
 
 /// Appends every favorite under `folder`, depth first in folder order, each
@@ -428,6 +437,21 @@ impl SvalDocument {
     /// workspace }`, oldest first (history-sync spec §3).
     pub fn visits_json(&self) -> Result<String, EngineError> {
         visits_json(&self.doc()).map_err(EngineError::from)
+    }
+
+    /// Every note on the page `page` of a markup document, replies included,
+    /// as a JSON array of `{ id, replyTo, order, annotation, offset,
+    /// contentAt, placementAt }`, ordered by `replyTo` and then by order
+    /// among siblings.
+    pub fn markup_json(&self, page: String) -> Result<String, EngineError> {
+        markup_json(&self.doc(), &page).map_err(EngineError::from)
+    }
+
+    /// Every page a markup document holds notes for, as a JSON array of
+    /// `{ page, notes }`, `notes` counting a page's own notes, ordered by
+    /// address.
+    pub fn markup_pages_json(&self) -> Result<String, EngineError> {
+        markup_pages_json(&self.doc()).map_err(EngineError::from)
     }
 
     /// Every week the history index lists, as `{ name, changedAt }`,
@@ -2143,6 +2167,39 @@ mod tests {
         assert_eq!(visits[0]["id"], id);
         assert_eq!(visits[0]["title"], "A page");
         assert_eq!(visits[0]["url"], "https://a.example/");
+    }
+
+    /// A phone reads the notes a page holds, and removes the page node with
+    /// its last note by the page's id.
+    #[test]
+    fn a_phone_reads_a_page_s_notes_and_removes_the_page() {
+        let phone = SvalDocument::new();
+        let page = "https://a.example/";
+        let note = "6f1c2a52-6a4e-4f3b-9d7e-2b0f6f3c1a01";
+        let reply = "6f1c2a52-6a4e-4f3b-9d7e-2b0f6f3c1a02";
+        let ops = format!(
+            r#"[{{"kind":"addMarkupNote","id":"{note}","page":"{page}",
+                 "annotationJson":"{{\"bodyValue\":\"Source?\"}}"}},
+               {{"kind":"addMarkupNote","id":"{reply}","page":"{page}","parent":"{note}",
+                 "annotationJson":"{{\"bodyValue\":\"Here\"}}"}}]"#
+        );
+        phone.apply_batch(ops, PHONE.to_vec(), 20.0).unwrap();
+        let notes: serde_json::Value =
+            serde_json::from_str(&phone.markup_json(page.into()).unwrap()).unwrap();
+        assert_eq!(notes[0]["id"], note);
+        assert_eq!(notes[0]["replyTo"], serde_json::Value::Null);
+        assert_eq!(notes[0]["annotation"]["bodyValue"], "Source?");
+        assert_eq!(notes[1]["replyTo"], note);
+        let pages: serde_json::Value =
+            serde_json::from_str(&phone.markup_pages_json().unwrap()).unwrap();
+        assert_eq!(pages[0]["page"], page);
+        assert_eq!(pages[0]["notes"], 1);
+
+        let id = markup_page_id(page.into()).unwrap();
+        let ops = format!(r#"[{{"kind":"remove","id":"{note}"}},{{"kind":"remove","id":"{id}"}}]"#);
+        phone.apply_batch(ops, PHONE.to_vec(), 30.0).unwrap();
+        assert_eq!(phone.markup_json(page.into()).unwrap(), "[]");
+        assert_eq!(phone.markup_pages_json().unwrap(), "[]");
     }
 
     #[test]

@@ -51,6 +51,25 @@ for path in "$here/../../chrome/browser/components/sval/agent-brands/"*.svg; do
 JSON
 done
 
+# Markup's glyphs, under the names the desktop gives them (SvalIcons.sys.mjs).
+chrome="$here/../../chrome/browser/components/sval"
+for pair in markup:icons/highlighter markup-comment:icons/message-square-text markup-todo:icons/list-todo \
+    markup-open:icons/square markup-done:icons/square-check markup-page:icons/file-text \
+    markup-element:icons/mouse-pointer-2 markup-person:icons/user-round markup-lost:icons/link-2-off \
+    markup-hidden:icons/eye-off markup-closed:icons/message-square close:icons/x delete:dialog-icons/trash-2; do
+  name=${pair%%:*}
+  path="$chrome/${pair#*:}.svg"
+  set="$out/$name.imageset"
+  mkdir -p "$set"
+  sed -e 's/stroke="context-fill[^"]*"/stroke="#000"/' -e 's/ stroke-opacity="context-fill-opacity"//' \
+    -e 's/fill="context-fill[^"]*"/fill="#000"/' -e 's/ fill-opacity="context-fill-opacity"//' \
+    "$path" > "$set/$name.svg"
+  cat > "$set/Contents.json" <<JSON
+{"images":[{"filename":"$name.svg","idiom":"universal"}],"info":{"author":"xcode","version":1},
+ "properties":{"preserves-vector-representation":true,"template-rendering-intent":"template"}}
+JSON
+done
+
 # Art drawn as it is, not tinted: the app icon as the desktop's About page
 # shows it, and the home page's starfield. A size, in points, replaces an
 # SVG's own width and height: actool rasterises an SVG at its stated size at
