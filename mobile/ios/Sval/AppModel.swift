@@ -52,6 +52,11 @@ final class AppModel {
     /// Counts the links other apps have opened in Sval. The browser closes
     /// what covers the page at each one, so the link shows.
     var linksArrived = 0
+    /// Whether a new tab asked for from outside the browser
+    /// (`openNewTabFromOutside`) waits for the browser to open the Launcher.
+    /// A flag the browser clears, so an ask made before the browser shows,
+    /// at a cold launch, still opens it.
+    var newTabAsked = false
     /// Whether setup shows over the browser: while the user has it open, on
     /// a folder chosen and not yet synced, on the Workspaces arriving
     /// after a join, and on the default browser step that ends first run.
@@ -124,6 +129,16 @@ final class AppModel {
     /// each document's own copy run off the main thread, and what needs
     /// the engine waits for it (`loadedSyncer`).
     @ObservationIgnored var loadingSyncer: Task<Syncer, Error>?
+    /// The launch's steps up to showing this phone's own Workspace. What
+    /// another app or the Home Screen asks for at a cold launch waits for
+    /// them, so the launch's own Workspace doesn't replace what it showed.
+    @ObservationIgnored var opening: Task<Void, Never>?
+    /// Whether the launch's steps in `opening` have finished.
+    @ObservationIgnored var opened = false
+    /// Whether the launch's sky (`LaunchSky`) covers the browser while a
+    /// launch heads for a New Private Tab. The launch shows the phone's own
+    /// Workspace before the private session can show, which would flash by.
+    var hidesBrowserForPrivate = false
     var source: Source? {
         didSet {
             // Runs from `init` too: `@Observable` makes the assignment there
@@ -254,7 +269,7 @@ final class AppModel {
         let missing = ["Outfit", "JetBrains Mono"].filter { UIFont.fontNames(forFamilyName: $0).isEmpty }
         Diagnostics.log("launch: fonts \(missing.isEmpty ? "loaded" : "missing \(missing.joined(separator: ", "))")")
         #endif
-        Task {
+        let opening = Task {
             _ = await loadedSyncer()
             await refreshRows()
             updateBlocker()
@@ -264,6 +279,11 @@ final class AppModel {
             #endif
             // Sval opens on this phone's own Workspace (round 6).
             if let own = ownWorkspace?.id { browser.showWorkspace(own) }
+            opened = true
+        }
+        self.opening = opening
+        Task {
+            await opening.value
             await refreshHistory()
             await nameThisDevice()
             #if DEBUG

@@ -285,6 +285,25 @@ final class AppModelTests: AppModelTestCase {
         XCTAssertEqual(model.row(tab)?.parentId, shown.id, "the Workspace shown takes a tab that wasn't private")
     }
 
+    /// A new tab asked for from a quick action or a shortcut shows this
+    /// phone's own Workspace, whatever was in front, and a new private tab
+    /// the private session. Each leaves the ask for the browser's Launcher.
+    func testANewTabFromOutsideShowsItsWorkspace() async throws {
+        let model = try await launched(with: Desk())
+        let own = try XCTUnwrap(model.ownWorkspace?.id)
+
+        await model.openNewTabFromOutside(private: true)
+        let session = try XCTUnwrap(model.privateWorkspace)
+        XCTAssertEqual(model.browser.workspaceId, session)
+        XCTAssertTrue(model.newTabAsked)
+        model.newTabAsked = false
+
+        await model.openNewTabFromOutside(private: false)
+        XCTAssertEqual(model.browser.workspaceId, own)
+        XCTAssertTrue(model.newTabAsked)
+        XCTAssertEqual(model.privateWorkspace, session, "the private session stays open behind it")
+    }
+
     /// A launch over a tree the phone already holds opens on its own
     /// Workspace, with that Workspace's tab in front, even where another
     /// Workspace comes first.

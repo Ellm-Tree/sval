@@ -1,20 +1,30 @@
 // SPDX-License-Identifier: AGPL-3.0-only WITH AdditionRef-sval-app-store
 // Copyright 2026 Ellm Tree, Inc.
 
+import AppIntents
 import QuickLook
 import SwiftUI
 import WebKit
 
 @main
 struct SvalApp: App {
-    #if DEBUG
-    /// Hosting the unit tests, the app shows an empty scene and runs no
-    /// model: each test builds its own over edges of its own, and the
-    /// app's would reach the network and the shared state beside them.
-    @State private var model: AppModel? = LaunchOption.given("-svalUnitTestHost") ? nil : AppModel()
-    #else
-    @State private var model: AppModel? = AppModel()
-    #endif
+    @UIApplicationDelegateAdaptor private var delegate: AppDelegate
+    @State private var model: AppModel?
+
+    init() {
+        #if DEBUG
+        // Hosting the unit tests, the app shows an empty scene and runs no
+        // model: each test builds its own over edges of its own, and the
+        // app's would reach the network and the shared state beside them.
+        let model = LaunchOption.given("-svalUnitTestHost") ? nil : AppModel()
+        #else
+        let model: AppModel? = AppModel()
+        #endif
+        _model = State(initialValue: model)
+        // The shortcuts and the quick actions act through this model.
+        if let model { AppDependencyManager.shared.add(dependency: model) }
+        QuickAction.model = model
+    }
 
     var body: some Scene {
         WindowGroup {
@@ -24,6 +34,19 @@ struct SvalApp: App {
                     .environment(model.toasts)
             }
         }
+    }
+}
+
+/// The sky iOS shows while Sval starts (`LaunchScreen.storyboard`), drawn
+/// as the storyboard draws it, for a launch that keeps the browser hidden
+/// past iOS's launch screen.
+struct LaunchSky: View {
+    var body: some View {
+        Color(hex: Palette.ink950)
+            .overlay { Image("starfield").resizable().scaledToFill().opacity(Dim.starfield) }
+            .overlay { Image("mark").resizable().scaledToFit().frame(width: 144, height: 144) }
+            .ignoresSafeArea()
+            .accessibilityHidden(true)
     }
 }
 
@@ -40,6 +63,7 @@ struct RootView: View {
             // Setup covers the browser and never replaces it, so a link
             // from another app always has a browser to open in.
             BrowserView()
+                .overlay { if model.hidesBrowserForPrivate { LaunchSky() } }
                 .fullScreenCover(isPresented: Binding(
                     get: { model.showsSetup },
                     set: { if !$0 { model.settingUp = false; model.offeringDefaultBrowser = false } })) {

@@ -235,6 +235,12 @@ struct BrowserView: View {
         }
         .onChange(of: horizontalSize) { placeWorkspace() }
         .onChange(of: model.linksArrived) { closeForLink() }
+        .onChange(of: model.newTabAsked, initial: true) {
+            guard model.newTabAsked else { return }
+            model.newTabAsked = false
+            closeForLink()
+            enter(.newTab)
+        }
         .sheet(isPresented: $sheetShown, onDismiss: {
             if swappingSheet { swappingSheet = false } else { showingTabs = false }
             workspaceSheetGone()

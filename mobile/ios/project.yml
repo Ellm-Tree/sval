@@ -75,6 +75,15 @@ targets:
           # The share sheet's Open in Sval (`OpenInSval`).
           - CFBundleURLName: app.sval.ios.open
             CFBundleURLSchemes: [sval]
+        # The menu a long press on the Home Screen icon shows
+        # (`QuickAction`).
+        UIApplicationShortcutItems:
+          - UIApplicationShortcutItemType: app.sval.ios.new-tab
+            UIApplicationShortcutItemTitle: New Tab
+            UIApplicationShortcutItemIconSymbolName: plus
+          - UIApplicationShortcutItemType: app.sval.ios.new-private-tab
+            UIApplicationShortcutItemTitle: New Private Tab
+            UIApplicationShortcutItemIconFile: private
         # Apple: NO when an app's encryption is "exempt from export
         # compliance documentation requirements" ("Complying with encryption
         # export regulations"). App Store Connect's questions put the sync's
@@ -120,7 +129,7 @@ targets:
         INFOPLIST_KEY_NSMicrophoneUsageDescription: Sval uses your microphone when a website asks to record audio or start a call.
         INFOPLIST_KEY_NSLocationWhenInUseUsageDescription: Sval shares your location with a website you allow.
         INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription: Sval saves the images you choose to your photo library.
-        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_UILaunchStoryboardName: LaunchScreen
         INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight
         TARGETED_DEVICE_FAMILY: "1,2"
   # The share sheet's Open in Sval, an action extension

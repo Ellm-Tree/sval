@@ -679,6 +679,26 @@ extension AppModel {
         await browser.openNewTab(url, in: workspace)
     }
 
+    /// Opens the Launcher for a new tab, asked for from outside the browser:
+    /// a Home Screen quick action or a shortcut. A new tab opens in this
+    /// phone's own Workspace, as a link from another app does, and a new
+    /// private tab in the private session.
+    func openNewTabFromOutside(private isPrivate: Bool) async {
+        settingUp = false
+        setUpRequested = false
+        if isPrivate, !opened { hidesBrowserForPrivate = true }
+        defer { hidesBrowserForPrivate = false }
+        await opening?.value
+        if isPrivate {
+            guard await showPrivateSession() else { return }
+        } else {
+            guard let workspace = newTabWorkspace(from: nil) else { return }
+            browser.showWorkspace(workspace)
+        }
+        Diagnostics.log("launch: a new \(isPrivate ? "private " : "")tab from outside")
+        newTabAsked = true
+    }
+
     /// Whether the phone can open `url`: a web address.
     nonisolated static func opensHere(_ url: String) -> Bool {
         guard let scheme = URL(string: url)?.scheme?.lowercased() else { return false }
