@@ -1,0 +1,89 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-only WITH AdditionRef-sval-app-store
+   - Copyright 2026 Ellm Tree, Inc. -->
+
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>Page menu</title>
+  </head>
+  <body>
+    <p id="text">Some words on the page to select and search for.</p>
+    <p>
+      <a id="link" href="https://example.org/page-menu-target"
+        >A link to follow</a
+      >
+    </p>
+    <p><a id="mail" href="mailto:someone@example.com">Write to someone</a></p>
+    <p><a id="phone" href="tel:+15555550100">Call someone</a></p>
+    <p>
+      <img
+        id="image"
+        width="40"
+        height="40"
+        alt="A red square"
+        src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg=="
+      />
+    </p>
+    <p>
+      <img
+        id="broken"
+        width="40"
+        height="40"
+        alt="A missing picture"
+        src="sval_page_menu_missing.png"
+      />
+    </p>
+    <p><input id="field" value="typed words" /></p>
+    <p><input id="password" type="password" value="hunter2" /></p>
+    <p><audio id="audio" controls></audio></p>
+    <p><video id="video" width="160" height="90" muted></video></p>
+    <canvas id="source" width="160" height="90" hidden></canvas>
+    <iframe
+      id="frame"
+      width="200"
+      height="60"
+      srcdoc="<p id=inner>Words in a frame.</p>"
+    ></iframe>
+    <script>
+      // A video showing a stream, so the menu offers its media items. Sval may
+      // hold its playing until the person allows it.
+      const canvas = document.getElementById("source");
+      const context = canvas.getContext("2d");
+      let hue = 0;
+      setInterval(() => {
+        hue = (hue + 10) % 360;
+        context.fillStyle = `hsl(${hue} 60% 50%)`;
+        context.fillRect(0, 0, canvas.width, canvas.height);
+      }, 50);
+      const video = document.getElementById("video");
+      video.srcObject = canvas.captureStream();
+      video.play().catch(() => {});
+
+      // A tenth of a second of silence, so the audio has a length and the menu
+      // offers its Speed submenu.
+      const samples = 800;
+      const wav = new DataView(new ArrayBuffer(44 + samples));
+      const text = (at, word) =>
+        [...word].forEach((c, i) => wav.setUint8(at + i, c.charCodeAt(0)));
+      text(0, "RIFF");
+      wav.setUint32(4, 36 + samples, true);
+      text(8, "WAVEfmt ");
+      wav.setUint32(16, 16, true);
+      wav.setUint16(20, 1, true);
+      wav.setUint16(22, 1, true);
+      wav.setUint32(24, 8000, true);
+      wav.setUint32(28, 8000, true);
+      wav.setUint16(32, 1, true);
+      wav.setUint16(34, 8, true);
+      text(36, "data");
+      wav.setUint32(40, samples, true);
+      for (let i = 0; i < samples; i++) {
+        wav.setUint8(44 + i, 128);
+      }
+      document.getElementById("audio").src = URL.createObjectURL(
+        new Blob([wav], { type: "audio/wav" })
+      );
+    </script>
+  </body>
+</html>

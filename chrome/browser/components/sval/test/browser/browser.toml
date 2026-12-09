@@ -109,6 +109,7 @@ support-files = [
   "sval_media_gate_page.html",
   "sval_media_press_page.html",
   "sval_page_dialog_helpers.js",
+  "sval_page_menu.html",
   "sval_page_rules.html",
   "sval_page_rules_beacon.sjs",
   "sval_page_tools_helpers.js",
@@ -801,6 +802,11 @@ run-if = ["os == 'win'", "os == 'mac'"]
 ["browser_sval_on_states.js"]
 
 ["browser_sval_page_font.js"]
+
+["browser_sval_page_menu.js"]
+support-files = ["../../../../../toolkit/components/pdfjs/test/file_pdfjs_test.pdf"]
+
+["browser_sval_page_menu_extensions.js"]
 
 ["browser_sval_page_popup.js"]
 

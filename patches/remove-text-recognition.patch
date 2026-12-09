@@ -71,34 +71,6 @@ index 9e0ef4f14f..0cad4809f2 100644
    toggleRevealPassword(targetIdentifier) {
      this.sendAsyncMessage("ContextMenu:ToggleRevealPassword", {
        targetIdentifier,
-diff --git a/browser/base/content/browser-context.inc.xhtml b/browser/base/content/browser-context.inc.xhtml
-index 1e88421fd6..c7b877f522 100644
---- a/browser/base/content/browser-context.inc.xhtml
-+++ b/browser/base/content/browser-context.inc.xhtml
-@@ -251,9 +251,6 @@
-       <menuitem id="context-sendaudio"
-                 data-l10n-id="main-context-menu-audio-email"
-                 />
--      <menuitem id="context-imagetext"
--                data-l10n-id="main-context-menu-image-copy-text"
--                />
-       <menuitem id="context-viewimageinfo"
-                 hidden="true"
-                 data-l10n-id="main-context-menu-image-info"
-diff --git a/browser/base/content/browser-context.js b/browser/base/content/browser-context.js
-index 042341cecb..e92946f9ea 100644
---- a/browser/base/content/browser-context.js
-+++ b/browser/base/content/browser-context.js
-@@ -153,9 +153,6 @@ document.addEventListener(
-         case "context-sendvideo":
-           gContextMenu.sendMedia();
-           break;
--        case "context-imagetext":
--          gContextMenu.getImageText();
--          break;
-         case "context-viewimageinfo":
-           gContextMenu.viewImageInfo();
-           break;
 diff --git a/browser/base/content/nsContextMenu.sys.mjs b/browser/base/content/nsContextMenu.sys.mjs
 index 0dfa3ffdd6..743a25d248 100644
 --- a/browser/base/content/nsContextMenu.sys.mjs

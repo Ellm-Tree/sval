@@ -11,7 +11,7 @@
  */
 
 const { EMAIL_ITEM_ID } = ChromeUtils.importESModule(
-  "moz-src:///browser/components/sval/SvalEmailMenu.sys.mjs"
+  "moz-src:///browser/components/sval/SvalPageMenu.sys.mjs"
 );
 const { MockRegistrar } = ChromeUtils.importESModule(
   "resource://testing-common/MockRegistrar.sys.mjs"

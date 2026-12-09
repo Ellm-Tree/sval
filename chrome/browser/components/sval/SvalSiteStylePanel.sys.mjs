@@ -1010,24 +1010,18 @@ class StylePanel {
 /** window -> its StylePanel. */
 const panels = new WeakMap();
 
-/** The page context menu's item. */
-export const STYLE_CONTEXT_ITEM_ID = "sval-context-site-style";
-
 export const SvalSiteStylePanel = {
   STYLE_KEY,
   STYLE_MENU_LABEL,
   STYLE_NAME,
 
   /**
-   * Adds the editor's item to the page context menu, after Take
-   * Screenshot and shown where it shows, on a page that can have a style;
-   * and keeps each tab's color scheme following its page's style.
+   * Keeps each tab's color scheme following its page's style.
    *
    * @param {Window} win A browser window, after its delayed startup.
    */
   startWindow(win) {
     SvalSiteStyles.init();
-    const doc = win.document;
     const progress = {
       onLocationChange: (browser, webProgress, request, location, flags) => {
         if (
@@ -1050,35 +1044,14 @@ export const SvalSiteStylePanel = {
       () => lazy.SvalTabs.removeTabsProgressListener(win, progress),
       { once: true }
     );
-    const anchor = doc.getElementById("context-take-screenshot");
-    if (!anchor) {
-      return;
-    }
-    const item = doc.createXULElement("menuitem");
-    item.id = STYLE_CONTEXT_ITEM_ID;
-    item.setAttribute("label", STYLE_MENU_LABEL);
-    item.setAttribute("key", STYLE_KEY);
-    item.hidden = true;
-    anchor.after(item);
-    item.addEventListener("command", () => this.open(win, { focus: true }));
-    // On the window, so it runs after the menu's own `popupshowing`, which
-    // makes `gContextMenu` and decides Take Screenshot.
-    win.addEventListener("popupshowing", event => {
-      if (event.target.id !== "contentAreaContextMenu") {
-        return;
-      }
-      const menu = win.gContextMenu;
-      item.hidden =
-        !menu?.inTabBrowser ||
-        menu.onTextInput ||
-        menu.onLink ||
-        menu.onEditable ||
-        menu.onPassword ||
-        !styleScopeOf(menu.browser);
-      // Firefox placed the menu's separators for the items it showed
-      // (`nsContextMenu.showHideSeparators`), before this ran.
-      event.target.showHideSeparators?.();
-    });
+  },
+
+  /**
+   * @param {Element} browser
+   * @returns {boolean} Whether the page in `browser` can have a style.
+   */
+  offeredIn(browser) {
+    return !!styleScopeOf(browser);
   },
 
   /**

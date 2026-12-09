@@ -1,0 +1,320 @@
+Sval: every menu takes Sval's look from one sheet
+
+Sval's menu sheet (sval-menu.css) styles every menupopup, menu, menuitem,
+menuseparator and menubar, so Firefox's menu sheet goes: widgets.css
+imports Sval's in its place, and the in-content pages' common sheet
+imports it for their dropdown lists. popup.css keeps its panel rules and
+drops the menu ones. The menu rules other sheets carried on top of
+Firefox's menus go with it: the in-content dropdown list's look, macOS's
+in-content check override, Windows' select dropdown padding, arrow
+panels' menu item sizes, and the sidebar's and tab group preview's reads
+of menu sizes nothing defines. The menulist tests read the room a
+menu's negative margin keeps for its shadow from computed style, where
+they assumed Firefox's, and the macOS position test checks what Gecko
+places: the chosen item over the button. The test of popups placed past
+their window's edges goes, since Sval keeps every popup inside its
+window.
+
+diff --git a/browser/themes/shared/sidebar.css b/browser/themes/shared/sidebar.css
+index b8c7adfb7c..cf2d0d6fa6 100644
+--- a/browser/themes/shared/sidebar.css
++++ b/browser/themes/shared/sidebar.css
+@@ -525,7 +525,6 @@ sidebar-main,
+ /* History Menu */
+ #sidebar-history-clear,
+ #sidebar-history-sort-by-heading {
+-  padding: var(--menuitem-padding);
+   &::before {
+     content: unset;
+   }
+diff --git a/browser/themes/shared/tabbrowser/tab-hover-preview.css b/browser/themes/shared/tabbrowser/tab-hover-preview.css
+index 23b0b71b1a..5ba0c0b153 100644
+--- a/browser/themes/shared/tabbrowser/tab-hover-preview.css
++++ b/browser/themes/shared/tabbrowser/tab-hover-preview.css
+@@ -76,8 +76,6 @@
+ }
+ 
+ #tabgroup-panel-content {
+-  max-width: var(--menuitem-max-width);
+-
+   & toolbarbutton.active-tab {
+     font-weight: var(--font-weight-semibold);
+   }
+diff --git a/toolkit/content/widgets.css b/toolkit/content/widgets.css
+index c106799f93..c2417ec722 100644
+--- a/toolkit/content/widgets.css
++++ b/toolkit/content/widgets.css
+@@ -14,8 +14,8 @@
+ @import url("chrome://global/skin/notification.css");
+ @import url("chrome://global/skin/numberinput.css");
+ @import url("chrome://global/skin/popup.css");
+-/* NOTE: menu.css must be after popup.css, since it overrides some general menupopup rules. */
+-@import url("chrome://global/skin/menu.css");
++/* Sval's menus: every menupopup, menu, menuitem, menuseparator and menubar. */
++@import url("chrome://browser/content/sval/sval-menu.css");
+ @import url("chrome://global/skin/popupnotification.css");
+ @import url("chrome://global/skin/radio.css");
+ @import url("chrome://global/skin/richlistbox.css");
+diff --git a/toolkit/themes/osx/global/in-content/common.css b/toolkit/themes/osx/global/in-content/common.css
+index b8d85b17b4..4f254a5e94 100644
+--- a/toolkit/themes/osx/global/in-content/common.css
++++ b/toolkit/themes/osx/global/in-content/common.css
+@@ -12,20 +12,6 @@ xul|tabs {
+   position: static;
+ }
+ 
+-xul|menulist > xul|menupopup:not([position]) {
+-  margin-inline-start: 0;
+-}
+-
+-xul|menupopup > xul|menuitem::after,
+-xul|menupopup > xul|menuitem::before {
+-  content: none;
+-}
+-
+-xul|menulist > xul|menupopup xul|menu,
+-xul|menulist > xul|menupopup xul|menuitem {
+-  padding-inline-end: 34px;
+-}
+-
+ xul|*.checkbox-icon,
+ xul|*.radio-icon {
+   margin-inline-end: 0;
+diff --git a/toolkit/themes/shared/desktop-jar.inc.mn b/toolkit/themes/shared/desktop-jar.inc.mn
+index 9e381d3306..705cdd7c9e 100644
+--- a/toolkit/themes/shared/desktop-jar.inc.mn
++++ b/toolkit/themes/shared/desktop-jar.inc.mn
+@@ -38,7 +38,6 @@
+   skin/classic/global/error-pages.css                      (../../shared/error-pages.css)
+   skin/classic/global/findbar.css                          (../../shared/findbar.css)
+   skin/classic/global/global-shared.css                    (../../shared/global-shared.css)
+-  skin/classic/global/menu.css                             (../../shared/menu.css)
+   skin/classic/global/menulist.css                         (../../shared/menulist.css)
+   skin/classic/global/notification.css                     (../../shared/notification.css)
+   skin/classic/global/numberinput.css                      (../../shared/numberinput.css)
+diff --git a/toolkit/themes/shared/global-shared.css b/toolkit/themes/shared/global-shared.css
+index a5ed45cf6c..afd9d9b20d 100644
+--- a/toolkit/themes/shared/global-shared.css
++++ b/toolkit/themes/shared/global-shared.css
+@@ -68,12 +68,6 @@
+   }
+ }
+ 
+-:is(menupopup, panel):where([type="arrow"]) {
+-  --menuitem-border-radius: var(--panel-menuitem-border-radius);
+-  --menuitem-padding: var(--panel-menuitem-padding);
+-  --menuitem-margin: var(--panel-menuitem-margin);
+-}
+-
+ @media -moz-pref("widget.macos.native-popovers") and (-moz-platform: macos) {
+   panel:not([nonnative]) {
+     background-color: transparent;
+diff --git a/toolkit/themes/shared/in-content/common-shared.css b/toolkit/themes/shared/in-content/common-shared.css
+index 087d356b80..6da85047e2 100644
+--- a/toolkit/themes/shared/in-content/common-shared.css
++++ b/toolkit/themes/shared/in-content/common-shared.css
+@@ -4,6 +4,7 @@
+ 
+ @import url("chrome://global/skin/design-system/tokens-brand.css");
+ @import url("chrome://global/skin/design-system/text-and-typography.css");
++@import url("chrome://browser/content/sval/sval-menu.css");
+ 
+ @namespace html "http://www.w3.org/1999/xhtml";
+ @namespace xul "http://www.mozilla.org/keymaster/gatekeeper/there.is.only.xul";
+@@ -349,48 +350,6 @@ xul|menulist[image]::part(icon) {
+   margin-inline-end: var(--space-xsmall);
+ }
+ 
+-xul|menulist > xul|menupopup {
+-  appearance: none;
+-
+-  /* Reset native styles on Windows and macOS */
+-  border: none;
+-  background-color: transparent;
+-
+-  --panel-background-color: var(--background-color-box);
+-  --panel-border-color: var(--border-color);
+-  --panel-border-radius: 2px;
+-  --panel-text-color: var(--text-color);
+-  --panel-padding: 0;
+-}
+-
+-xul|menulist > xul|menupopup xul|menu,
+-xul|menulist > xul|menupopup xul|menuitem {
+-  appearance: none;
+-  font-size: 1em;
+-  padding-block: var(--space-xsmall);
+-  padding-inline: var(--space-small) var(--space-xxlarge);
+-}
+-
+-xul|menulist > xul|menupopup > xul|menu:not([disabled])[_moz-menuactive="true"],
+-xul|menulist > xul|menupopup > xul|menuitem:not([disabled])[_moz-menuactive="true"] {
+-  color: var(--text-color-list-item-hover);
+-  background-color: var(--background-color-list-item-hover);
+-}
+-
+-xul|menulist > xul|menupopup > xul|menu:not([disabled])[selected],
+-xul|menulist > xul|menupopup > xul|menuitem:not([disabled])[selected] {
+-  color: var(--text-color-accent-primary-selected);
+-  background-color: var(--color-accent-primary-selected);
+-}
+-
+-xul|menulist > xul|menupopup xul|menuseparator {
+-  appearance: none;
+-  margin: 0;
+-  padding: 0;
+-  border-top: 1px solid var(--border-color);
+-  border-bottom: none;
+-}
+-
+ /* textboxes */
+ 
+ html|input:where([type="email"], [type="tel"], [type="text"], [type="password"], [type="url"], [type="number"]),
+diff --git a/toolkit/themes/shared/popup.css b/toolkit/themes/shared/popup.css
+index 5e59143b6b..0e9771aa74 100644
+--- a/toolkit/themes/shared/popup.css
++++ b/toolkit/themes/shared/popup.css
+@@ -4,9 +4,9 @@
+ 
+ @namespace url("http://www.mozilla.org/keymaster/gatekeeper/there.is.only.xul");
+ 
+-/* ::::: menupopup ::::: */
++/* ::::: panel ::::: */
+ 
+-:is(menupopup, panel):where(:not([type="arrow"])) {
++panel:where(:not([type="arrow"])) {
+   --panel-background-color: Menu;
+   --panel-text-color: MenuText;
+   --panel-padding: var(--panel-padding-block) 0;
+@@ -36,7 +36,7 @@
+   }
+ }
+ 
+-:is(menupopup, panel) {
++panel {
+   /* We can always render in the preferred color scheme (unless otherwise
+    * overridden). */
+   color-scheme: light dark;
+diff --git a/toolkit/themes/windows/global/global.css b/toolkit/themes/windows/global/global.css
+index 8ffa5f48a4..30a212c6e5 100644
+--- a/toolkit/themes/windows/global/global.css
++++ b/toolkit/themes/windows/global/global.css
+@@ -88,45 +88,3 @@ xul|separator.groove[orient="vertical"] {
+   width: 0;
+   margin-inline: 0.4em;
+ }
+-
+-/* Content select */
+-
+-#ContentSelectDropdown > menupopup {
+-  font: -moz-list;
+-
+-  > menucaption,
+-  > menuitem {
+-    padding: 0 6px;
+-    border-width: 0;
+-
+-    > .menu-text {
+-      /* Padding should follow the 4/12 ratio, where 12px is the default font-size
+-         with 4px being the preferred padding size. */
+-      padding-block: 0.3333em;
+-    }
+-  }
+-
+-  > menucaption > .menu-text {
+-    font-weight: var(--font-weight-bold);
+-  }
+-
+-  > menuitem[_moz-menuactive="true"][disabled] {
+-    color: GrayText;
+-    background-color: unset;
+-  }
+-
+-  > menuitem[indented] > .menu-text {
+-    padding-inline-start: 20px;
+-  }
+-
+-  > menucaption[disabled] {
+-    color: GrayText;
+-  }
+-}
+-
+-#ContentSelectDropdown > .isOpenedViaTouch > menucaption > .menu-text,
+-#ContentSelectDropdown > .isOpenedViaTouch > menuitem > .menu-text {
+-  /* Touch padding should follow the 11/12 ratio, where 12px is the default
+-     font-size with 11px being the preferred padding size. */
+-  padding-block: 0.9167em;
+-}
+diff --git a/toolkit/content/tests/chrome/test_menulist.xhtml b/toolkit/content/tests/chrome/test_menulist.xhtml
+index ef4920518d..d2a3618c71 100644
+--- a/toolkit/content/tests/chrome/test_menulist.xhtml
++++ b/toolkit/content/tests/chrome/test_menulist.xhtml
+@@ -262,7 +262,16 @@ async function dragScroll()
+   let popup = menulist.menupopup;
+   let getScrollPos = () => popup.scrollBox.scrollbox.scrollTop;
+   let scrollPos = getScrollPos();
+-  let popupRect = popup.getBoundingClientRect();
++  // The visible menu: the popup's box less the room its negative margin
++  // keeps around it for a drawn shadow, which takes no input.
++  let room = Math.max(-parseFloat(getComputedStyle(popup).marginTop), 0);
++  let box = popup.getBoundingClientRect();
++  let popupRect = new DOMRect(
++    box.x + room,
++    box.y + room,
++    box.width - 2 * room,
++    box.height - 2 * room
++  );
+ 
+   // First, check that scrolling does not occur when the mouse is moved over the
+   // anchor button but not the popup yet.
+diff --git a/toolkit/content/tests/chrome/test_menulist_position.xhtml b/toolkit/content/tests/chrome/test_menulist_position.xhtml
+index e0144cdd8e..f4ea22e41f 100644
+--- a/toolkit/content/tests/chrome/test_menulist_position.xhtml
++++ b/toolkit/content/tests/chrome/test_menulist_position.xhtml
+@@ -37,7 +37,7 @@ function inputMargin(el) {
+   // use margin and rely on our knowledge of them matching negative margins
+   // where appropriate.
+   // return parseFloat(cs.getPropertyValue("-moz-window-input-region-margin"));
+-  return ismac ? 0 : Math.max(-parseFloat(cs.marginLeft), 0);
++  return Math.max(-parseFloat(cs.marginLeft), 0);
+ }
+ 
+ function popupShown()
+@@ -51,11 +51,12 @@ function popupShown()
+ 
+   let index = menulist.selectedIndex;
+   if (menulist.selectedItem && navigator.platform.includes("Mac")) {
+-    let menulistlabelrect = menulist.shadowRoot.getElementById("label").getBoundingClientRect();
+-    let mitemlabelrect = menulist.selectedItem.querySelector(".menu-text").getBoundingClientRect();
++    // macOS opens the list with the chosen item over the button
++    // (`nsMenuPopupFrame::AdjustPositionForAnchorAlign`).
++    let mitemrect = menulist.selectedItem.getBoundingClientRect();
+ 
+-    ok(isWithinHalfPixel(menulistlabelrect.top, mitemlabelrect.top),
+-       `Labels vertically aligned for ${index} : ${menulistlabelrect.top} vs. ${mitemlabelrect.top}`);
++    ok(isWithinHalfPixel(menurect.top, mitemrect.top),
++       `Item over the button for ${index} : ${menurect.top} vs. ${mitemrect.top}`);
+ 
+     // Store the current value and reset it afterwards.
+     let current = menulist.selectedIndex;
+diff --git a/toolkit/content/tests/chrome/chrome.toml b/toolkit/content/tests/chrome/chrome.toml
+index 6fac2720d5..b304c6a48b 100644
+--- a/toolkit/content/tests/chrome/chrome.toml
++++ b/toolkit/content/tests/chrome/chrome.toml
+@@ -29,7 +29,6 @@ support-files = [
+   "sample_entireword_latin1.html",
+   "window_browser_drop.xhtml",
+   "window_keys.xhtml",
+-  "window_largemenu.xhtml",
+   "window_panel.xhtml",
+   "window_panel_anchoradjust.xhtml",
+   "window_popup_anchor.xhtml",
+@@ -197,8 +196,6 @@ skip-if = [
+ 
+ ["test_labelcontrol.xhtml"]
+ 
+-["test_largemenu.html"]
+-
+ ["test_maximized_persist.xhtml"]
+ support-files = [
+   "window_maximized_persist.xhtml",

@@ -41,34 +41,11 @@ ChromeUtils.defineESModuleGetters(lazy, {
 
 export const FAVORITE_BUTTON_ID = "sval-favorite-button";
 
-/** The context menu item that adds a link, standing in for Firefox's. */
-export const FAVORITE_LINK_ITEM_ID = "sval-context-favorite-link";
-
 /**
  * Whether a bookmarklet, a favorite whose address is `javascript:`, runs
  * when it is opened. Off, opening one does nothing.
  */
 export const BOOKMARKLETS_PREF = "browser.sval.favorites.bookmarklets";
-
-/**
- * Firefox's bookmark entry points that have no favorite counterpart, hidden.
- * The `hidden` attribute, because macOS draws the menu bar natively and reads
- * only that. The page's "Bookmark Page"
- * item is the header's button and its shortcut, and "Bookmark Link…" has
- * Sval's own item beside it. This Frame's "Bookmark This Frame" has none.
- *
- * Firefox shows some of these again as their menu opens (`nsContextMenu`'s
- * `showItem`), so they are hidden again on every `popupshowing`.
- */
-const HIDDEN_ITEMS = [
-  "context-bookmarkpage",
-  "context-bookmarklink",
-  "context-bookmarkframe",
-  // Sending a page to another device needs a Firefox Account, which Sval does
-  // not have (favorites-native spec §15.4).
-  "context-sendpagetodevice",
-  "context-sendlinktodevice",
-];
 
 /**
  * Shortcuts that open Firefox's bookmark UI and nothing of Sval's: the
@@ -476,19 +453,6 @@ export const SvalFavorites = {
    */
   mount(win) {
     const doc = win.document;
-    this._mountLinkItem(win);
-    const hide = () => {
-      for (const id of HIDDEN_ITEMS) {
-        doc.getElementById(id)?.setAttribute("hidden", "true");
-      }
-    };
-    hide();
-    win.addEventListener("popupshowing", event => {
-      hide();
-      // Firefox placed the menu's separators for the items it showed
-      // (`nsContextMenu.showHideSeparators`), before this ran.
-      event.target.showHideSeparators?.();
-    });
     for (const id of [...DISABLED_KEYS, ...DISABLED_COMMANDS]) {
       doc.getElementById(id)?.setAttribute("disabled", "true");
     }
@@ -536,52 +500,26 @@ export const SvalFavorites = {
   },
 
   /**
-   * "Add Link to Favorites" in the page's context menu, in place of Firefox's
-   * "Bookmark Link…", which opens Firefox's bookmark dialog. It shows exactly
-   * when Firefox's would: `nsContextMenu` still decides that, on the item
-   * `mount` then hides, and this one takes the answer first. The listener is
-   * on the window, so it runs after Firefox's own on the menu, and is added
-   * before `mount`'s, which hides Firefox's item.
+   * Adds the link the page menu `menu` opened on to Favorites, as the page
+   * menu's "Add Link to Favorites" does, asking first for a bookmarklet.
    *
    * @param {Window} win A browser window.
+   * @param {object} menu The window's `nsContextMenu`.
    */
-  _mountLinkItem(win) {
-    const doc = win.document;
-    const firefoxItem = doc.getElementById("context-bookmarklink");
-    if (!firefoxItem) {
+  async addLinkFromMenu(win, menu) {
+    const { linkURL, linkTextStr } = menu;
+    if (!linkURL) {
       return;
     }
-    const item = doc.createXULElement("menuitem");
-    item.id = FAVORITE_LINK_ITEM_ID;
-    item.setAttribute("label", "Add Link to Favorites");
-    item.hidden = true;
-    firefoxItem.after(item);
-    item.addEventListener("command", async () => {
-      const { linkURL, linkTextStr } = win.gContextMenu ?? {};
-      if (!linkURL) {
-        return;
-      }
-      if (
-        this.isBookmarklet(linkURL) &&
-        !(await this.confirmBookmarklet(win))
-      ) {
-        return;
-      }
-      this.add(linkURL, linkTextStr).then(
-        guid => showHint(win, guid ? HINTS.added : HINTS.already),
-        err =>
-          SvalLog.error(`could not add a favorite: ${SvalLog.errorName(err)}`)
-      );
-    });
-    win.addEventListener("popupshowing", event => {
-      if (event.target.id === "contentAreaContextMenu") {
-        item.hidden =
-          firefoxItem.hidden || lazy.PrivateBrowsingUtils.isWindowPrivate(win);
-        // Firefox placed the menu's separators for the items it showed
-        // (`nsContextMenu.showHideSeparators`), before this ran.
-        event.target.showHideSeparators?.();
-      }
-    });
+    if (this.isBookmarklet(linkURL) && !(await this.confirmBookmarklet(win))) {
+      return;
+    }
+    try {
+      const guid = await this.add(linkURL, linkTextStr);
+      showHint(win, guid ? HINTS.added : HINTS.already);
+    } catch (err) {
+      SvalLog.error(`could not add a favorite: ${SvalLog.errorName(err)}`);
+    }
   },
 
   /**

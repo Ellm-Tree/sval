@@ -7,10 +7,9 @@
  * or the user's settings choose for `mailto:` links.
  *
  * It reads only the selection `nsContextMenu` already holds, when the menu
- * opens, and adds nothing to the page, so a page cannot tell it is there.
+ * opens (`SvalPageMenu`), and adds nothing to the page, so a page cannot
+ * tell it is there.
  */
-
-export const EMAIL_ITEM_ID = "sval-context-email";
 
 /** RFC 5321's limit on a whole address. */
 const MAX_ADDRESS = 254;
@@ -67,49 +66,18 @@ export function mailtoFor(address) {
 
 export const SvalEmailMenu = {
   /**
-   * Adds the item to `win`'s page context menu, before its web search item.
-   * It shows when the selection is one email address outside a link: a link
-   * has Firefox's own items for its address.
+   * The address the page menu's "Email <address>" writes to: the selection
+   * `menu` opened on, when it is one email address outside a link, since a
+   * link has its own items for its address. Null where the item does not
+   * show.
    *
-   * @param {Window} win A browser window.
+   * @param {object} menu A window's `nsContextMenu`.
+   * @returns {string|null}
    */
-  mount(win) {
-    const doc = win.document;
-    const anchor = doc.getElementById("context-searchselect");
-    if (!anchor) {
-      return;
-    }
-    const item = doc.createXULElement("menuitem");
-    item.id = EMAIL_ITEM_ID;
-    item.hidden = true;
-    anchor.before(item);
-    const addressOf = menu =>
-      menu?.isTextSelected && !menu.onLink
-        ? emailAddressIn(menu.selectionInfo.fullText)
-        : null;
-    item.addEventListener("command", () => {
-      const menu = win.gContextMenu;
-      const address = addressOf(menu);
-      if (address) {
-        this.compose(address, menu.browser.browsingContext);
-      }
-    });
-    // On the window, so it runs after the menu's own `popupshowing`, which
-    // makes `gContextMenu`.
-    win.addEventListener("popupshowing", event => {
-      if (event.target.id !== "contentAreaContextMenu") {
-        return;
-      }
-      const address = addressOf(win.gContextMenu);
-      item.hidden = !address;
-      if (address) {
-        item.dataset.address = address;
-        item.setAttribute("label", `Email ${address}`);
-      }
-      // Firefox placed the menu's separators for the items it showed
-      // (`nsContextMenu.showHideSeparators`), before this ran.
-      event.target.showHideSeparators?.();
-    });
+  addressFromMenu(menu) {
+    return menu?.isTextSelected && !menu.onLink
+      ? emailAddressIn(menu.selectionInfo.fullText)
+      : null;
   },
 
   /**

@@ -304,14 +304,6 @@ add_task(async function a_link_is_added_to_favorites_from_its_menu() {
       await within(shown, 10_000, "the page's context menu showing");
       const item = document.getElementById("sval-context-favorite-link");
       Assert.ok(!item.hidden, "the link's menu offers Add Link to Favorites");
-      Assert.ok(
-        document.getElementById("context-bookmarklink").hidden,
-        "and not Firefox's Bookmark Link"
-      );
-      Assert.ok(
-        document.getElementById("context-bookmarkpage").hidden,
-        "nor Bookmark Page"
-      );
       const hidden = BrowserTestUtils.waitForPopupEvent(menu, "hidden");
       const notice = await noticeAfter(() => menu.activateItem(item));
       await within(hidden, 10_000, "the page's context menu hiding");
@@ -411,7 +403,7 @@ add_task(async function a_pages_script_link_asks_before_it_is_added() {
   await eraseFavorites();
 });
 
-add_task(async function the_page_menu_offers_no_bookmark_page() {
+add_task(async function off_a_link_the_menu_offers_no_add_link() {
   await BrowserTestUtils.withNewTab(
     { gBrowser, url: "data:text/html,<p id=text>Some text</p>" },
     async browser => {
@@ -424,48 +416,12 @@ add_task(async function the_page_menu_offers_no_bookmark_page() {
       );
       await within(shown, 10_000, "the page's context menu showing");
       Assert.ok(
-        document.getElementById("context-bookmarkpage").hidden,
-        "the page's menu offers no Bookmark Page"
-      );
-      Assert.ok(
         document.getElementById("sval-context-favorite-link").hidden,
-        "and, off a link, no Add Link to Favorites"
+        "off a link, the menu offers no Add Link to Favorites"
       );
       const hidden = BrowserTestUtils.waitForPopupEvent(menu, "hidden");
       menu.hidePopup();
       await within(hidden, 10_000, "the page's context menu hiding");
-    }
-  );
-});
-
-add_task(async function the_frame_menu_offers_no_bookmark_this_frame() {
-  const framed = encodeURIComponent("<p id=text>Framed text</p>");
-  await BrowserTestUtils.withNewTab(
-    {
-      gBrowser,
-      url: `data:text/html,<iframe src="data:text/html,${framed}"></iframe>`,
-    },
-    async browser => {
-      const [frame] = browser.browsingContext.children;
-      const menu = document.getElementById("contentAreaContextMenu");
-      const shown = BrowserTestUtils.waitForPopupEvent(menu, "shown");
-      await BrowserTestUtils.synthesizeMouseAtCenter(
-        "#text",
-        { type: "contextmenu", button: 2 },
-        frame
-      );
-      await within(shown, 10_000, "the frame's context menu showing");
-      Assert.ok(
-        !document.getElementById("frame").hidden,
-        "the menu has This Frame"
-      );
-      Assert.ok(
-        document.getElementById("context-bookmarkframe").hidden,
-        "and This Frame offers no Bookmark This Frame"
-      );
-      const hidden = BrowserTestUtils.waitForPopupEvent(menu, "hidden");
-      menu.hidePopup();
-      await within(hidden, 10_000, "the frame's context menu hiding");
     }
   );
 });

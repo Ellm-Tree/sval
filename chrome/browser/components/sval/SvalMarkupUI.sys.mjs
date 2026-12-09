@@ -17,7 +17,6 @@ import {
   MARKUP_SIDEBAR,
   SIDEBAR_CHANGED,
 } from "moz-src:///browser/components/sval/SvalSidebar.sys.mjs";
-import { MARKUP_KEY } from "moz-src:///browser/components/sval/SvalKeys.sys.mjs";
 import {
   ESCAPE_TOPIC,
   PAGE_MARKUP_TOPIC,
@@ -49,8 +48,6 @@ export const SIDEBAR_ID = MARKUP_SIDEBAR;
 
 /** Notified with the browser as subject when its tab enters or leaves the mode. */
 export const MODE_TOPIC = "sval-markup-mode";
-
-const CONTEXT_ITEM_ID = "sval-context-markup";
 
 /** Browsers to enter the mode on once their page has loaded. */
 const entering = new WeakSet();
@@ -135,7 +132,6 @@ export const SvalMarkupUI = {
     };
     win.addEventListener(SIDEBAR_CHANGED, followSidebar);
     followSidebar();
-    addContextItem(win);
     const tab = buildTab(win);
     const draw = () => drawTab(win, tab);
     const onSelect = () => {
@@ -445,55 +441,6 @@ export const SvalMarkupUI = {
     }
   },
 };
-
-/**
- * The page's context menu item, beside Take Screenshot: Create Markup, or
- * Exit Markup on a page in the mode, shown where the page takes notes and
- * the menu is for the page, not for a field.
- *
- * @param {Window} win
- */
-function addContextItem(win) {
-  const doc = win.document;
-  const anchor = doc.getElementById("context-take-screenshot");
-  if (!anchor || doc.getElementById(CONTEXT_ITEM_ID)) {
-    return;
-  }
-  const item = doc.createXULElement("menuitem");
-  item.id = CONTEXT_ITEM_ID;
-  item.setAttribute("key", MARKUP_KEY);
-  item.hidden = true;
-  anchor.after(item);
-  item.addEventListener("command", () => {
-    const browser = win.gContextMenu?.browser;
-    if (SvalMarkupUI.isOn(browser)) {
-      SvalMarkupUI.exit(browser);
-    } else {
-      SvalMarkupUI.enter(browser);
-    }
-  });
-  // On the window, so it runs after the menu's own `popupshowing`, which
-  // makes `gContextMenu`.
-  win.addEventListener("popupshowing", event => {
-    if (event.target.id !== "contentAreaContextMenu") {
-      return;
-    }
-    const menu = win.gContextMenu;
-    item.hidden =
-      !menu?.inTabBrowser ||
-      menu.onTextInput ||
-      menu.onEditable ||
-      menu.onPassword ||
-      !SvalMarkupUI.offered(menu.browser);
-    item.setAttribute(
-      "label",
-      SvalMarkupUI.isOn(menu?.browser) ? "Exit Markup" : "Create Markup"
-    );
-    // Firefox placed the menu's separators for the items it showed
-    // (`nsContextMenu.showHideSeparators`), before this ran.
-    event.target.showHideSeparators?.();
-  });
-}
 
 /**
  * The markup tab (markup spec §4): how many markup the page has, a

@@ -384,6 +384,7 @@ browser.jar:
     content/browser/sval/sval-panel-sync.js    (sval-panel-sync.js)
     content/browser/sval/sval-panel-folder.js  (sval-panel-folder.js)
     content/browser/sval/sval-panel-pages.js   (sval-panel-pages.js)
+    content/browser/sval/sval-page-menu.js     (sval-page-menu.js)
     content/browser/sval/sval-panel-undo.js    (sval-panel-undo.js)
     content/browser/sval/emoji-picker.xhtml   (emoji-picker.xhtml)
     content/browser/sval/emoji-picker.css     (emoji-picker.css)

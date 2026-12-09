@@ -88,23 +88,6 @@ index 28e8d41f6e..c48b6accd6 100644
  
          let hasValidUserGestureActivation = undefined;
          let textDirectiveUserActivation = undefined;
-diff --git a/browser/base/content/nsContextMenu.sys.mjs b/browser/base/content/nsContextMenu.sys.mjs
-index 5bab8ffea8..dfe1dd4d86 100644
---- a/browser/base/content/nsContextMenu.sys.mjs
-+++ b/browser/base/content/nsContextMenu.sys.mjs
-@@ -1648,7 +1648,11 @@ export class nsContextMenu {
-       const viewSourceBrowser = tabBrowser.getBrowserForTab(tab);
-       if (inNewWindow) {
-         tabBrowser.hideTab(tab);
--        tabBrowser.replaceTabsWithWindow(tab);
-+        // Sval: a private window keeps its tabs (replaceTabsWithWindow), so
-+        // the source shows in this one.
-+        if (!tabBrowser.replaceTabsWithWindow(tab)) {
-+          tabBrowser.showTab(tab);
-+        }
-       }
-       return viewSourceBrowser;
-     };
 diff --git a/browser/components/downloads/DownloadsCommon.sys.mjs b/browser/components/downloads/DownloadsCommon.sys.mjs
 index bc0f50e87c..0290cf68a4 100644
 --- a/browser/components/downloads/DownloadsCommon.sys.mjs

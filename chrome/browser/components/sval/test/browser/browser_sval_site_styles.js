@@ -33,7 +33,7 @@ const { STYLE_KEY } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalKeys.sys.mjs"
 );
 const { STYLE_CONTEXT_ITEM_ID } = ChromeUtils.importESModule(
-  "moz-src:///browser/components/sval/SvalSiteStylePanel.sys.mjs"
+  "moz-src:///browser/components/sval/SvalPageMenu.sys.mjs"
 );
 const { STYLE_MENU_ITEM_ID } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalMenuBar.sys.mjs"

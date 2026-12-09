@@ -4010,6 +4010,46 @@ async function windowStill(win = window) {
 }
 
 /**
+ * @param {Window} win
+ * @returns {number} The window's minimum outer width: its root's
+ *   `min-width` and the frame the platform draws around the root. On
+ *   Windows a normal window keeps a resize border at each side
+ *   (`nsWindow::NormalWindowNonClientOffset`), so its outer minimum is
+ *   wider than the root's.
+ */
+function minOuterWidth(win) {
+  const frame = win.outerWidth - win.innerWidth;
+  const min = parseFloat(
+    win.getComputedStyle(win.document.documentElement).minWidth
+  );
+  return Math.ceil(min) + frame;
+}
+
+/**
+ * Resizes `win` to `width` by `height`, or to its minimum width where
+ * `width` is below it, and waits until it stands still there. A new window
+ * opens at the size the last browser window persisted
+ * (`AppWindow::PersistentAttributesDirty`), which can be an earlier task's
+ * small window, and a resize to the size it has fires no event, so the wait
+ * reads the size.
+ *
+ * @param {Window} win
+ * @param {number} width
+ * @param {number} height
+ */
+async function shrinkWindow(win, width, height) {
+  const target = Math.max(width, minOuterWidth(win));
+  win.resizeTo(target, height);
+  await TestUtils.waitForCondition(
+    () =>
+      lengthsMatch(win.outerWidth, target) &&
+      lengthsMatch(win.outerHeight, height),
+    `the window shrinking to ${target} by ${height}`
+  );
+  await windowStill(win);
+}
+
+/**
  * Keeps `win`'s content on the screen until the task ends, moving the window
  * there and putting it back afterwards. An earlier file can leave a window
  * reaching past the screen, and a native mouse event goes to a point on the

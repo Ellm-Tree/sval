@@ -214,14 +214,7 @@ async function smallHistoryWindow(width = 700, height = 400) {
     within(BrowserTestUtils.closeWindow(win), 10_000, "the window closing")
   );
   await within(win.SvalPanel.started, 40_000, "its panel's startup");
-  win.resizeTo(width, height);
-  await TestUtils.waitForCondition(
-    () =>
-      lengthsMatch(win.outerWidth, width) &&
-      lengthsMatch(win.outerHeight, height),
-    "the window shrinking"
-  );
-  await windowStill(win);
+  await shrinkWindow(win, width, height);
   return win;
 }
 

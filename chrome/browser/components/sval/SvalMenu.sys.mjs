@@ -19,7 +19,8 @@
  *   its accessible reads the key element as it is
  *   (`XULMenuitemAccessible::KeyboardShortcut`);
  * - `acceltext`, `icon`, `disabled`, `hidden`, `type` (`"checkbox"`,
- *   `"radio"` or `"separator"`), `checked`, `autocheck`, `closemenu`,
+ *   `"radio"`, `"separator"`, `"caption"`, or `"group"` for a row of the
+ *   `items` it holds, a `menugroup`), `checked`, `autocheck`, `closemenu`,
  *   `className`, `attributes` (more attributes, such as `aria-label`);
  * - `data`: anything, handed to `onCommand` with the id;
  * - `items`, or `fill: popup => items`, for a submenu, and `onHidden: popup
@@ -106,6 +107,22 @@ function popupSetOf(doc) {
 const LIVE_ATTRS = new Set(["open", "_moz-menuactive", "menuactive"]);
 
 /**
+ * The attributes a Fluent string sets on a XUL item
+ * (`L10nOverlays::IsAttrNameLocalizable`), and its id and arguments, which an
+ * item drawn again with the same string keeps: Fluent translates an element
+ * again only when its id or arguments change.
+ */
+const L10N_ATTRS = new Set([
+  "data-l10n-id",
+  "data-l10n-args",
+  "label",
+  "accesskey",
+  "aria-label",
+  "title",
+  "tooltiptext",
+]);
+
+/**
  * @param {object|string} item
  * @returns {string} the element `item` is drawn as.
  */
@@ -115,6 +132,9 @@ function tagOf(item) {
   }
   if (item.type === "caption") {
     return "menucaption";
+  }
+  if (item.type === "group") {
+    return "menugroup";
   }
   return item.items || item.fill ? "menu" : "menuitem";
 }
@@ -133,13 +153,7 @@ function clearFor(el, item) {
     JSON.stringify(el.ownerDocument.l10n.getAttributes(el).args ?? null) ===
       JSON.stringify(item.l10n.args ?? null);
   for (const { name } of [...el.attributes]) {
-    if (
-      LIVE_ATTRS.has(name) ||
-      (keepL10n &&
-        (name === "data-l10n-id" ||
-          name === "data-l10n-args" ||
-          name === "label"))
-    ) {
+    if (LIVE_ATTRS.has(name) || (keepL10n && L10N_ATTRS.has(name))) {
       continue;
     }
     el.removeAttribute(name);
@@ -164,6 +178,17 @@ function drawItem(el, item, look) {
       el.setAttribute(name, value);
     }
     el.hidden = !!item.hidden;
+    return;
+  }
+  if (el.localName === "menugroup") {
+    if (item.id) {
+      el.setAttribute(MENU_ID_ATTR, item.id);
+    }
+    for (const [name, value] of Object.entries(item.attributes ?? {})) {
+      el.setAttribute(name, value);
+    }
+    el.hidden = !!item.hidden;
+    render(el, item.items);
     return;
   }
   const submenu = el.localName === "menu";
@@ -242,7 +267,7 @@ function drawItem(el, item, look) {
 /**
  * @param {Document} doc
  * @param {?string} [look] `"panel"` for a panel's look, the plain menu's
- *   for `""`, or the look of a menu SvalMenu does not style for null.
+ *   for `""`, or null for no mark, which leaves the plain menu's look.
  * @returns {Element} an empty `menupopup`.
  */
 function popupElement(doc, look = "") {

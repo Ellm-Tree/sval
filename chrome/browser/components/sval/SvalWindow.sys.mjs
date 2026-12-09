@@ -14,7 +14,6 @@
 import { AppConstants } from "resource://gre/modules/AppConstants.sys.mjs";
 import { PrivateBrowsingUtils } from "resource://gre/modules/PrivateBrowsingUtils.sys.mjs";
 import { SvalMarkupUI } from "moz-src:///browser/components/sval/SvalMarkupUI.sys.mjs";
-import { SvalEmailMenu } from "moz-src:///browser/components/sval/SvalEmailMenu.sys.mjs";
 import { SvalExtensionButtonMenu } from "moz-src:///browser/components/sval/SvalExtensionButtonMenu.sys.mjs";
 import { SvalFullScreen } from "moz-src:///browser/components/sval/SvalFullScreen.sys.mjs";
 import { SvalFavorites } from "moz-src:///browser/components/sval/SvalFavorites.sys.mjs";
@@ -24,7 +23,6 @@ import { SvalLauncher } from "moz-src:///browser/components/sval/SvalLauncher.sy
 import { LAUNCHER_FTL } from "moz-src:///browser/components/sval/SvalLauncherTabs.sys.mjs";
 import { SvalPanelReveal } from "moz-src:///browser/components/sval/SvalPanelReveal.sys.mjs";
 import { SvalToolbar } from "moz-src:///browser/components/sval/SvalToolbar.sys.mjs";
-import { SvalQuickPeek } from "moz-src:///browser/components/sval/SvalQuickPeek.sys.mjs";
 import { SvalRestore } from "moz-src:///browser/components/sval/SvalRestore.sys.mjs";
 import { SvalPeek } from "moz-src:///browser/components/sval/SvalPeek.sys.mjs";
 import { SvalPagePopup } from "moz-src:///browser/components/sval/SvalPagePopup.sys.mjs";
@@ -448,8 +446,6 @@ export const SvalWindow = {
     addPaneToSplitOnCommand(doc);
     fitSplitViewMenu(doc);
     SvalFavorites.mount(win);
-    SvalQuickPeek.mountLinkItem(win);
-    SvalEmailMenu.mount(win);
     SvalFullScreen.mount(win);
     // The address bar's view words Sval's rows from the window's own
     // localization (`SvalLauncherView`'s `L10nCache` on `document.l10n`).

@@ -675,3 +675,119 @@ add_task(async function test_fill_can_leave_a_menus_look() {
   Assert.ok(sub.hasAttribute("nonnative"), "never handed to a native menu");
   Assert.equal(sub.getAttribute("data-folder"), "f", "with its attributes");
 });
+
+/**
+ * A menu no Sval code builds, such as one of Firefox's, holding an item, a
+ * line and a submenu, removed when the task ends.
+ *
+ * @returns {Element} its popup.
+ */
+function plainMenu() {
+  const popup = document.createXULElement("menupopup");
+  const item = document.createXULElement("menuitem");
+  item.setAttribute("label", "Item");
+  const line = document.createXULElement("menuseparator");
+  const more = document.createXULElement("menuitem");
+  more.setAttribute("label", "More");
+  const sub = document.createXULElement("menu");
+  sub.setAttribute("label", "Sub");
+  sub.append(document.createXULElement("menupopup"));
+  popup.append(item, line, more, sub);
+  document.getElementById("mainPopupSet").append(popup);
+  atTaskEnd(() => popup.remove());
+  return popup;
+}
+
+add_task(async function test_every_menu_wears_svals_look() {
+  const popup = plainMenu();
+  // The properties Firefox's menu sheets sized and coloured a menu by; none
+  // of them reaches one.
+  popup.style.setProperty("--menuitem-padding", "31px");
+  popup.style.setProperty("--menuitem-border-radius", "13px");
+  popup.style.setProperty("--menu-arrow-size", "37px");
+  popup.style.setProperty("--panel-separator-color", "rgb(255, 0, 0)");
+  popup.style.setProperty("--panel-border-radius", "17px");
+  const shown = BrowserTestUtils.waitForPopupEvent(popup, "shown");
+  popup.openPopup(anchor(), "after_start");
+  await within(shown, 10_000, "a plain menu showing");
+
+  const [item, line, , sub] = popup.children;
+  const tokens = getComputedStyle(popup);
+  const content = popup.shadowRoot.querySelector('[part~="content"]');
+  Assert.equal(
+    getComputedStyle(content).borderTopLeftRadius,
+    tokens.getPropertyValue("--sval-menu-radius").trim(),
+    "the menu takes Sval's corner"
+  );
+  Assert.notEqual(
+    getComputedStyle(item).paddingTop,
+    "31px",
+    "an item takes no padding of Firefox's"
+  );
+  Assert.equal(
+    getComputedStyle(item).borderTopLeftRadius,
+    tokens.getPropertyValue("--sval-menu-item-radius").trim(),
+    "an item takes Sval's corner"
+  );
+  Assert.notEqual(
+    getComputedStyle(line, "::before").borderTopColor,
+    "rgb(255, 0, 0)",
+    "a line takes no colour of Firefox's"
+  );
+  Assert.notEqual(
+    getComputedStyle(sub, "::after").width,
+    "37px",
+    "a submenu's arrow takes no size of Firefox's"
+  );
+  const hidden = BrowserTestUtils.waitForPopupEvent(popup, "hidden");
+  popup.hidePopup();
+  await within(hidden, 10_000, "the plain menu hiding");
+});
+
+add_task(async function test_a_dropdowns_list_wears_svals_look() {
+  const list = document.createXULElement("menulist");
+  const popup = document.createXULElement("menupopup");
+  for (const label of ["One", "Two"]) {
+    const item = document.createXULElement("menuitem");
+    item.setAttribute("label", label);
+    popup.append(item);
+  }
+  list.append(popup);
+  document.getElementById("mainPopupSet").append(list);
+  atTaskEnd(() => list.remove());
+  const shown = BrowserTestUtils.waitForPopupEvent(popup, "shown");
+  list.open = true;
+  await within(shown, 10_000, "the dropdown's list showing");
+  const content = popup.shadowRoot.querySelector('[part~="content"]');
+  Assert.equal(
+    getComputedStyle(content).borderTopLeftRadius,
+    getComputedStyle(popup).getPropertyValue("--sval-menu-radius").trim(),
+    "the list takes Sval's corner"
+  );
+  const hidden = BrowserTestUtils.waitForPopupEvent(popup, "hidden");
+  list.open = false;
+  await within(hidden, 10_000, "the dropdown's list hiding");
+});
+
+add_task(async function test_a_hidden_row_stays_hidden() {
+  const handle = made(
+    SvalMenu.create(document, {
+      items: [
+        {
+          id: "row",
+          type: "group",
+          hidden: true,
+          items: [{ id: "in-row", label: "In the row" }],
+        },
+        { id: "shown", label: "Shown" },
+      ],
+    })
+  );
+  await openMenu(handle, () => handle.openFrom(anchor()));
+  Assert.ok(
+    !handle.item("row").checkVisibility(),
+    "a hidden row of items does not show"
+  );
+  Assert.ok(handle.item("shown").checkVisibility(), "the menu's item shows");
+  await close(handle);
+});

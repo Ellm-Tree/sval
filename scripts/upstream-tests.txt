@@ -27,6 +27,13 @@ accessible/tests/browser/relations/browser_relations_general_002.js  # covers a1
 accessible/tests/browser/relations/browser_shadow_dom_and_custom_elements.js  # covers a11y-shadow-host-prune
 accessible/tests/browser/tree/browser_shadowdom.js  # covers a11y-shadow-host-prune
 accessible/tests/mochitest/treeupdate/test_shadow_slots.html  # covers a11y-shadow-host-prune
+browser/base/content/test/contextMenu/browser_contextmenu_add_search_engine.js  # covers own-page-menu
+browser/base/content/test/contextMenu/browser_contextmenu_contenteditable.js  # covers own-page-menu
+browser/base/content/test/contextMenu/browser_contextmenu_linkopen.js  # covers own-page-menu
+browser/base/content/test/contextMenu/browser_contextmenu_plaintextlinks.js  # covers own-page-menu
+browser/base/content/test/contextMenu/browser_contextmenu_spellcheck.js  # covers own-page-menu
+browser/base/content/test/contextMenu/browser_strip_on_share_link.js  # covers own-page-menu
+browser/base/content/test/contextMenu/browser_view_image.js  # covers own-page-menu
 browser/base/content/test/fullscreen/browser_fullscreen_keyboard_lock_ctrltab.js  # covers own-ctrl-tab
 browser/base/content/test/fullscreen/browser_fullscreen_newwindow.js  # covers sval-fullscreen-menubar-shift
 browser/base/content/test/general/browser_minimize.js  # covers agent-page-shown-while-hidden
@@ -69,6 +76,7 @@ browser/components/extensions/test/browser/browser_ext_browserAction_simple.js  
 browser/components/extensions/test/browser/browser_ext_browserAction_telemetry.js  # covers sval-toolbar-markup, extension-button-default-area, extensions-button-always-shows
 browser/components/extensions/test/browser/browser_ext_commands_execute_sidebar_action.js  # covers own-sidebar
 browser/components/extensions/test/browser/browser_ext_find.js  # covers extension-blocked-sites-js
+browser/components/extensions/test/browser/browser_ext_menus.js  # covers own-page-menu, ext-menus-test-awaits-bookmark-menu
 browser/components/extensions/test/browser/browser_ext_menus.js  # covers ext-menus-test-awaits-bookmark-menu
 browser/components/extensions/test/browser/browser_ext_menus_viewType.js  # covers own-sidebar
 browser/components/extensions/test/browser/browser_ext_sessions_window_tab_value.js  # covers extension-tab-values-kept
@@ -234,6 +242,8 @@ toolkit/components/extensions/test/xpcshell/test_ext_storage_managed.js  # cover
 toolkit/components/extensions/test/xpcshell/test_ext_webRequest_filterResponseData.js  # covers extension-blocked-sites
 toolkit/components/extensions/test/xpcshell/test_native_manifests.js  # covers native-messaging-manifests
 toolkit/components/pdfjs/test/browser_pdfjs_download_button.js  # covers sval-agent-routing, remove-about-downloads, sval-downloads-panel
+toolkit/components/pdfjs/test/browser_pdfjs_editing_contextmenu.js  # covers own-page-menu
+toolkit/components/pdfjs/test/browser_pdfjs_pages_contextmenu.js  # covers own-page-menu
 toolkit/components/pictureinpicture/tests/browser_contextMenu.js media.autoplay.site-permission-only.default=1  # covers agent-pip-player-refused, remove-firefox-pip-urlbar-button; Settings, Sites: "Allow sites to play video and audio" Always allow, so its play() runs
 toolkit/components/pictureinpicture/tests/browser_keyboardShortcut.js  # covers agent-pip-player-refused, pip-single-shortcut, remove-firefox-pip-urlbar-button
 toolkit/components/pictureinpicture/tests/browser_removeVideoElement.js  # covers remove-firefox-pip-urlbar-button
@@ -259,6 +269,9 @@ toolkit/components/windowwatcher/test/browser_popup_features_shift_click.js  # c
 toolkit/content/tests/browser/browser_f7_caret_browsing.js  # covers caret-browsing-question-wording
 toolkit/content/tests/chrome/test_bug366992.xhtml  # covers context-menu-shortcuts
 toolkit/content/tests/chrome/test_edit_contextmenu.html  # covers context-menu-shortcuts
+toolkit/content/tests/chrome/test_menulist.xhtml  # covers own-menu-styles
+toolkit/content/tests/chrome/test_menulist_keynav.xhtml  # covers own-menu-styles
+toolkit/content/tests/chrome/test_menulist_position.xhtml  # covers own-menu-styles
 toolkit/content/tests/chrome/test_notificationbox.xhtml  # covers notification-bar-sval-sheet
 toolkit/modules/subprocess/test/xpcshell/test_subprocess.js  # covers subprocess-kill-after-exit
 toolkit/modules/tests/xpcshell/test_UpdateUtils_url.js  # covers update-release-candidates

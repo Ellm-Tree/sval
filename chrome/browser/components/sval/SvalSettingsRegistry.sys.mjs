@@ -215,7 +215,6 @@ export const SvalSettingsRegistry = Object.freeze({
       "browser.ctrlTab.sortByRecentlyUsed",
       "browser.download.useDownloadDir",
       "browser.formfill.enable",
-      "browser.menu.showViewImageInfo",
       "browser.newtabpage.enabled",
       "browser.newtabpage.pinned",
       "browser.newtabpage.activity-stream.topSitesRows",

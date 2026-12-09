@@ -1,0 +1,4565 @@
+Sval: the page menu is Sval's, built from item data
+
+The menu a right-click in a page opens keeps its popup,
+#contentAreaContextMenu, which ContextMenuParent opens by id, in a
+browser window and in an extension's sidebar. Its items are drawn by a
+script of Sval's (SvalPageMenu) in place of Firefox's markup, and Sval
+decides which show as the menu opens. nsContextMenu stays as the reader
+of the context the actor sends and the holder of the items' actions: its
+constructor reads the context alone, and notifyBuild tells the menus API
+the menu is open once Sval has drawn the items, so extensions add theirs
+to the drawn menu. The items keep Firefox's ids, which the menus API,
+the spell checker and the reload and stop tooltips reach for.
+
+What only Firefox's markup and its show and hide code used goes: the
+markup and its command script, the theme sheet and rules that styled
+its items (the menu wears Sval's own menu look, Back, Forward and
+Reload a row of round buttons where they are icons), nsContextMenu's
+init and show methods,
+pdf.js's own show and hide pass, the separator pass, the sync and
+bookmark code that kept their page menu items, and the strings nothing
+shows. So do the items Sval leaves out and their actions, actor
+messages and strings: Bookmark Page, Bookmark Link, Send Link and Send
+Page to Device, the container items, Search Image, Search in a Private
+Window, View Image Info and its pref, Email Image, Video and Audio,
+This Frame and its items, View Selection Source, View Description and
+Save Video Frame As. Open Link in New Tab opens the link in the page's
+own cookie jar, as the container item it stood beside did for a page in
+one. The tests of those items go with them, and the tests of Firefox's
+whole menu, whose lists name them. The menu tests Sval keeps list the
+menu it shows: no Ask a Chatbot or saved logins items, which Sval
+removes, an Add Search Engine item on a search field in a login form,
+and no check on which of two separators in a row shows, which Sval's
+tidying decides.
+
+diff --git a/browser/actors/ContextMenuChild.sys.mjs b/browser/actors/ContextMenuChild.sys.mjs
+index ee25101b00..855cd2e2db 100644
+--- a/browser/actors/ContextMenuChild.sys.mjs
++++ b/browser/actors/ContextMenuChild.sys.mjs
+@@ -44,13 +44,6 @@ export class ContextMenuChild extends JSWindowActorChild {
+ 
+   receiveMessage(message) {
+     switch (message.name) {
+-      case "ContextMenu:GetFrameTitle": {
+-        let target = lazy.ContentDOMReference.resolve(
+-          message.data.targetIdentifier
+-        );
+-        return Promise.resolve(target.ownerDocument.title);
+-      }
+-
+       case "ContextMenu:Canvas:ToBlobURL": {
+         let target = lazy.ContentDOMReference.resolve(
+           message.data.targetIdentifier
+@@ -138,14 +131,6 @@ export class ContextMenuChild extends JSWindowActorChild {
+         break;
+       }
+ 
+-      case "ContextMenu:ReloadFrame": {
+-        let target = lazy.ContentDOMReference.resolve(
+-          message.data.targetIdentifier
+-        );
+-        target.ownerDocument.location.reload(message.data.forceReload);
+-        break;
+-      }
+-
+       case "ContextMenu:ToggleRevealPassword": {
+         let target = lazy.ContentDOMReference.resolve(
+           message.data.targetIdentifier
+@@ -196,25 +181,6 @@ export class ContextMenuChild extends JSWindowActorChild {
+         return Promise.resolve({ url, formData, charset, method });
+       }
+ 
+-      case "ContextMenu:SaveVideoFrameAsImage": {
+-        let video = lazy.ContentDOMReference.resolve(
+-          message.data.targetIdentifier
+-        );
+-        let canvas = this.document.createElementNS(
+-          "http://www.w3.org/1999/xhtml",
+-          "canvas"
+-        );
+-        canvas.width = video.videoWidth;
+-        canvas.height = video.videoHeight;
+-
+-        let ctxDraw = canvas.getContext("2d");
+-        ctxDraw.drawImage(video, 0, 0);
+-
+-        // Note: if changing the content type, don't forget to update
+-        // consumers that also hardcode this content type.
+-        return Promise.resolve(canvas.toDataURL("image/jpeg", ""));
+-      }
+-
+       case "ContextMenu:SetAsDesktopBackground": {
+         let target = lazy.ContentDOMReference.resolve(
+           message.data.targetIdentifier
+@@ -681,12 +647,6 @@ export class ContextMenuChild extends JSWindowActorChild {
+       disableSetDesktopBackground,
+     };
+ 
+-    if (context.inFrame && !context.inSrcdocFrame) {
+-      data.frameReferrerInfo = lazy.E10SUtils.serializeReferrerInfo(
+-        doc.referrerInfo
+-      );
+-    }
+-
+     if (linkReferrerInfo) {
+       data.linkReferrerInfo =
+         lazy.E10SUtils.serializeReferrerInfo(linkReferrerInfo);
+@@ -732,15 +692,11 @@ export class ContextMenuChild extends JSWindowActorChild {
+     const cleanTarget = Object.create(null);
+ 
+     cleanTarget.ownerDocument = {
+-      // used for nsContextMenu.initLeaveDOMFullScreenItems and
+-      // nsContextMenu.initMediaPlayerItems
++      // The page menu's full screen items.
+       fullscreen: context.target.ownerDocument.fullscreen,
+-
+-      // used for nsContextMenu.initMiscItems
+-      contentType: context.target.ownerDocument.contentType,
+     };
+ 
+-    // used for nsContextMenu.initMediaPlayerItems
++    // The page menu's media items.
+     Object.assign(cleanTarget, {
+       ended: context.target.ended,
+       muted: context.target.muted,
+@@ -763,7 +719,6 @@ export class ContextMenuChild extends JSWindowActorChild {
+       if (context.onVideo) {
+         Object.assign(cleanTarget, {
+           readyState: context.target.readyState,
+-          HAVE_CURRENT_DATA: context.target.HAVE_CURRENT_DATA,
+         });
+       }
+     }
+@@ -837,8 +792,6 @@ export class ContextMenuChild extends JSWindowActorChild {
+     // Initialize context to be sent to nsContextMenu
+     // Keep this consistent with the similar code in nsContextMenu's setContext
+     context.bgImageURL = "";
+-    context.imageDescURL = "";
+-    context.imageInfo = null;
+     context.mediaURL = "";
+     context.webExtBrowserType = "";
+ 
+@@ -848,7 +801,6 @@ export class ContextMenuChild extends JSWindowActorChild {
+     context.isDesignMode = false;
+     context.inFrame = false;
+     context.inPDFViewer = false;
+-    context.inSrcdocFrame = false;
+     context.inSyntheticDoc = false;
+     context.inTabBrowser = true;
+     context.inWebExtBrowser = false;
+@@ -924,7 +876,6 @@ export class ContextMenuChild extends JSWindowActorChild {
+       context.canSpellCheck = false;
+       context.inTabBrowser = false;
+       context.inFrame = false;
+-      context.inSrcdocFrame = false;
+       context.onSpellcheckable = false;
+     }
+   }
+@@ -962,23 +913,6 @@ export class ContextMenuChild extends JSWindowActorChild {
+     ) {
+       context.onImage = true;
+ 
+-      context.imageInfo = {
+-        currentSrc: context.target.currentSrc,
+-        width: context.target.width,
+-        height: context.target.height,
+-        imageText: this.contentWindow.ImageDocument.isInstance(
+-          context.target.ownerDocument
+-        )
+-          ? undefined
+-          : context.target.title || context.target.alt,
+-      };
+-      if (SVGAnimatedLength.isInstance(context.imageInfo.height)) {
+-        context.imageInfo.height = context.imageInfo.height.animVal.value;
+-      }
+-      if (SVGAnimatedLength.isInstance(context.imageInfo.width)) {
+-        context.imageInfo.width = context.imageInfo.width.animVal.value;
+-      }
+-
+       const request = context.target.getRequest(
+         Ci.nsIImageLoadingContent.CURRENT_REQUEST
+       );
+@@ -1023,15 +957,6 @@ export class ContextMenuChild extends JSWindowActorChild {
+         }
+         return "";
+       })();
+-
+-      const descURL = context.target.getAttribute("longdesc");
+-
+-      if (descURL) {
+-        context.imageDescURL = new URL(
+-          descURL,
+-          context.target.ownerDocument.body.baseURI
+-        ).href;
+-      }
+     } else if (
+       this.contentWindow.HTMLCanvasElement.isInstance(context.target)
+     ) {
+@@ -1227,10 +1152,6 @@ export class ContextMenuChild extends JSWindowActorChild {
+ 
+     if (docDefaultView != docDefaultView.top) {
+       context.inFrame = true;
+-
+-      if (context.target.ownerDocument.isSrcdocDocument) {
+-        context.inSrcdocFrame = true;
+-      }
+     }
+ 
+     // if the document is editable, show context menu like in text inputs
+@@ -1243,8 +1164,7 @@ export class ContextMenuChild extends JSWindowActorChild {
+         context.onLoadedImage = false;
+         context.onCompletedImage = false;
+         context.inFrame = false;
+-        context.inSrcdocFrame = false;
+-        context.hasBGImage = false;
++          context.hasBGImage = false;
+         context.isDesignMode = true;
+         context.onEditable = true;
+         context.onSpellcheckable = true;
+diff --git a/browser/actors/ContextMenuParent.sys.mjs b/browser/actors/ContextMenuParent.sys.mjs
+index dfc425b591..f64dfda92a 100644
+--- a/browser/actors/ContextMenuParent.sys.mjs
++++ b/browser/actors/ContextMenuParent.sys.mjs
+@@ -52,13 +52,6 @@ export class ContextMenuParent extends JSWindowActorParent {
+     }
+   }
+ 
+-  reloadFrame(targetIdentifier, forceReload) {
+-    this.sendAsyncMessage("ContextMenu:ReloadFrame", {
+-      targetIdentifier,
+-      forceReload,
+-    });
+-  }
+-
+   toggleRevealPassword(targetIdentifier) {
+     this.sendAsyncMessage("ContextMenu:ToggleRevealPassword", {
+       targetIdentifier,
+@@ -69,10 +62,6 @@ export class ContextMenuParent extends JSWindowActorParent {
+     this.sendAsyncMessage("ContextMenu:ReloadImage", { targetIdentifier });
+   }
+ 
+-  getFrameTitle(targetIdentifier) {
+-    return this.sendQuery("ContextMenu:GetFrameTitle", { targetIdentifier });
+-  }
+-
+   mediaCommand(targetIdentifier, command, data) {
+     let windowGlobal = this.manager.browsingContext.currentWindowGlobal;
+     let browser = windowGlobal.rootFrameLoader.ownerElement;
+@@ -94,12 +83,6 @@ export class ContextMenuParent extends JSWindowActorParent {
+     return this.sendQuery("ContextMenu:Canvas:ToBlob", { targetIdentifier });
+   }
+ 
+-  saveVideoFrameAsImage(targetIdentifier) {
+-    return this.sendQuery("ContextMenu:SaveVideoFrameAsImage", {
+-      targetIdentifier,
+-    });
+-  }
+-
+   setAsDesktopBackground(targetIdentifier) {
+     return this.sendQuery("ContextMenu:SetAsDesktopBackground", {
+       targetIdentifier,
+@@ -148,12 +131,6 @@ export class ContextMenuParent extends JSWindowActorParent {
+     // channel URI in the case we have loaded an error page.
+     let documentURIObject = wgp.browsingContext.currentURI;
+ 
+-    let frameReferrerInfo = data.frameReferrerInfo;
+-    if (frameReferrerInfo) {
+-      frameReferrerInfo =
+-        lazy.E10SUtils.deserializeReferrerInfo(frameReferrerInfo);
+-    }
+-
+     let linkReferrerInfo = data.linkReferrerInfo;
+     if (linkReferrerInfo) {
+       linkReferrerInfo =
+@@ -174,7 +151,6 @@ export class ContextMenuParent extends JSWindowActorParent {
+       docLocation: documentURIObject.spec,
+       charSet: data.charSet,
+       referrerInfo: lazy.E10SUtils.deserializeReferrerInfo(data.referrerInfo),
+-      frameReferrerInfo,
+       linkReferrerInfo,
+       contentType: data.contentType,
+       contentDisposition: data.contentDisposition,
+diff --git a/browser/app/profile/firefox.js b/browser/app/profile/firefox.js
+index 202c7f1e76..492adfb592 100644
+--- a/browser/app/profile/firefox.js
++++ b/browser/app/profile/firefox.js
+@@ -1610,7 +1610,6 @@ pref("services.sync.prefs.sync.browser.ctrlTab.sortByRecentlyUsed", true);
+ pref("services.sync.prefs.sync.browser.download.useDownloadDir", true);
+ pref("services.sync.prefs.sync.browser.formfill.enable", true);
+ pref("services.sync.prefs.sync.browser.link.open_newwindow", true);
+-pref("services.sync.prefs.sync.browser.menu.showViewImageInfo", true);
+ pref("services.sync.prefs.sync.browser.newtabpage.activity-stream.showSearch", true);
+ pref("services.sync.prefs.sync.browser.newtabpage.activity-stream.showSponsored", true);
+ pref("services.sync.prefs.sync.browser.newtabpage.activity-stream.showSponsoredTopSites", true);
+@@ -2838,13 +2837,6 @@ pref("first-startup.category-tasks-enabled", true);
+   pref("app.normandy.test-prefs.string", "");
+ #endif
+ 
+-// Shows 'View Image Info' item in the image context menu
+-#ifdef MOZ_DEV_EDITION
+-  pref("browser.menu.showViewImageInfo", true);
+-#else
+-  pref("browser.menu.showViewImageInfo", false);
+-#endif
+-
+ // Handing URLs to external apps via the "Share URL" menu item could allow a proxy bypass
+ #ifdef MOZ_PROXY_BYPASS_PROTECTION
+   pref("browser.menu.share_url.allow", false);
+diff --git a/browser/base/content/browser-places.js b/browser/base/content/browser-places.js
+index 8ae876e2ec..ce7f9bb469 100644
+--- a/browser/base/content/browser-places.js
++++ b/browser/base/content/browser-places.js
+@@ -1528,7 +1528,6 @@ var BookmarkingUI = {
+     // Update the image for all elements.
+     for (let element of [
+       this.star,
+-      document.getElementById("context-bookmarkpage"),
+       PanelMultiView.getViewNode(document, "panelMenuBookmarkThisPage"),
+       document.getElementById("pageAction-panel-bookmark"),
+     ]) {
+@@ -1587,35 +1586,6 @@ var BookmarkingUI = {
+     if (panelMenuToolbarButton) {
+       document.l10n.setAttributes(panelMenuToolbarButton, panelMenuItemL10nId);
+     }
+-
+-    // Localize the context menu item element.
+-    let contextItem = document.getElementById("context-bookmarkpage");
+-    // On macOS regular menuitems are used and the shortcut isn't added
+-    if (contextItem) {
+-      if (AppConstants.platform == "macosx") {
+-        let contextItemL10nId = isStarred
+-          ? "main-context-menu-edit-bookmark-mac"
+-          : "main-context-menu-bookmark-page-mac";
+-        document.l10n.setAttributes(contextItem, contextItemL10nId);
+-      } else {
+-        let shortcutElem = document.getElementById(
+-          this.BOOKMARK_BUTTON_SHORTCUT
+-        );
+-        if (shortcutElem) {
+-          let shortcut = ShortcutUtils.prettifyShortcut(shortcutElem);
+-          let contextItemL10nId = isStarred
+-            ? "main-context-menu-edit-bookmark-with-shortcut"
+-            : "main-context-menu-bookmark-page-with-shortcut";
+-          let l10nArgs = { shortcut };
+-          document.l10n.setAttributes(contextItem, contextItemL10nId, l10nArgs);
+-        } else {
+-          let contextItemL10nId = isStarred
+-            ? "main-context-menu-edit-bookmark"
+-            : "main-context-menu-bookmark-page";
+-          document.l10n.setAttributes(contextItem, contextItemL10nId);
+-        }
+-      }
+-    }
+   },
+ 
+   showSubView(anchor) {
+diff --git a/browser/base/content/browser-sync.js b/browser/base/content/browser-sync.js
+index 21416c6a4e..f94e07950f 100644
+--- a/browser/base/content/browser-sync.js
++++ b/browser/base/content/browser-sync.js
+@@ -474,8 +474,6 @@ var gSync = {
+   _syncStartTime: 0,
+   _syncAnimationTimer: 0,
+   _obs: ["weave:engine:sync:finish", "quit-application", UIState.ON_UPDATE],
+-  // Track whether send tab exposure events have been recorded for current context menu session
+-  _sendTabExposureRecorded: new Set(),
+ 
+   get log() {
+     if (!this._log) {
+@@ -533,10 +531,6 @@ var gSync = {
+     return this.getSendTabTargets().length === 0;
+   },
+ 
+-  shouldHideSendContextMenuItems(enabled) {
+-    return !enabled || !this.FXA_ENABLED;
+-  },
+-
+   getSendTabTargets() {
+     const targets = [];
+     const state = UIState.get();
+@@ -2050,10 +2044,6 @@ var gSync = {
+     }
+   },
+ 
+-  _resetSendTabExposureTracking() {
+-    this._sendTabExposureRecorded.clear();
+-  },
+-
+   _recordSendTabTelemetry(eventType, deviceCount, contextType, action = null) {
+     const extraParams = {
+       device_count: String(deviceCount),
+@@ -2261,91 +2251,6 @@ var gSync = {
+     fragment.appendChild(signInMenuItem);
+   },
+ 
+-  // "Send Page to Device" and "Send Link to Device" menu items
+-  updateContentContextMenu(contextMenu) {
+-    if (!this.FXA_ENABLED) {
+-      // These items are hidden by default. No need to do anything.
+-      return false;
+-    }
+-    // showSendLink and showSendPage are mutually exclusive
+-    const showSendLink =
+-      contextMenu.onSaveableLink || contextMenu.onPlainTextLink;
+-    const showSendPage =
+-      !showSendLink &&
+-      !(
+-        contextMenu.isContentSelected ||
+-        contextMenu.onImage ||
+-        contextMenu.onCanvas ||
+-        contextMenu.onVideo ||
+-        contextMenu.onAudio ||
+-        contextMenu.onLink ||
+-        contextMenu.onTextInput
+-      );
+-
+-    const targetURI = showSendLink
+-      ? contextMenu.getLinkURI()
+-      : contextMenu.browser.currentURI;
+-    const enabled =
+-      !this.sendTabConfiguredAndLoading &&
+-      BrowserUtils.getShareableURL(targetURI);
+-    const hideItems = this.shouldHideSendContextMenuItems(enabled);
+-
+-    contextMenu.showItem(
+-      "context-sendpagetodevice",
+-      !hideItems && showSendPage
+-    );
+-
+-    let hasOnlyMobileTargets = this.hasOnlyMobileSendTabTargets();
+-    let sendLinkToDevice = document.getElementById("context-sendlinktodevice");
+-    let sendPageToDevice = document.getElementById("context-sendpagetodevice");
+-
+-    sendLinkToDevice.setAttribute(
+-      "data-l10n-id",
+-      hasOnlyMobileTargets
+-        ? "main-context-menu-link-send-to-mobile"
+-        : "main-context-menu-link-send-to-device"
+-    );
+-    sendPageToDevice.setAttribute(
+-      "data-l10n-id",
+-      hasOnlyMobileTargets
+-        ? "main-context-menu-send-to-mobile-2"
+-        : "main-context-menu-send-to-device-2"
+-    );
+-
+-    for (const id of [
+-      "context-sendlinktodevice",
+-      "context-sep-sendlinktodevice",
+-    ]) {
+-      contextMenu.showItem(id, !hideItems && showSendLink);
+-    }
+-
+-    if (!showSendLink && !showSendPage) {
+-      return false;
+-    }
+-
+-    contextMenu.setItemAttr(
+-      showSendPage ? "context-sendpagetodevice" : "context-sendlinktodevice",
+-      "disabled",
+-      !enabled || null
+-    );
+-
+-    if (!hideItems && enabled) {
+-      const targets = this.getSendTabTargets();
+-      const exposureKey = showSendLink ? "link-context" : "page-context";
+-      if (targets.length && !this._sendTabExposureRecorded.has(exposureKey)) {
+-        this._recordSendTabTelemetry(
+-          "send_tab_exposed",
+-          targets.length,
+-          showSendLink ? "link" : "page"
+-        );
+-        this._sendTabExposureRecorded.add(exposureKey);
+-      }
+-    }
+-
+-    // return true if context menu items are visible
+-    return !hideItems && (showSendPage || showSendLink);
+-  },
+-
+   // Functions called by observers
+   onActivityStart() {
+     this._isCurrentlySyncing = true;
+diff --git a/browser/base/content/browser.js b/browser/base/content/browser.js
+index 6e72fea26d..58e43ae526 100644
+--- a/browser/base/content/browser.js
++++ b/browser/base/content/browser.js
+@@ -1722,13 +1722,6 @@ var XULBrowserWindow = {
+     delete this.reloadCommand;
+     return (this.reloadCommand = document.getElementById("Browser:Reload"));
+   },
+-  get _elementsForTextBasedTypes() {
+-    delete this._elementsForTextBasedTypes;
+-    return (this._elementsForTextBasedTypes = [
+-      document.getElementById("context-viewpartialsource-selection"),
+-      document.getElementById("context-print-selection"),
+-    ]);
+-  },
+   get _elementsForFind() {
+     delete this._elementsForFind;
+     return (this._elementsForFind = [
+@@ -1740,7 +1733,6 @@ var XULBrowserWindow = {
+   get _elementsForViewSource() {
+     delete this._elementsForViewSource;
+     return (this._elementsForViewSource = [
+-      document.getElementById("context-viewsource"),
+       document.getElementById("View:PageSource"),
+     ]);
+   },
+@@ -2107,13 +2099,6 @@ var XULBrowserWindow = {
+     let isText =
+       browser.documentContentType &&
+       BrowserUtils.mimeTypeIsTextBased(browser.documentContentType);
+-    for (let element of this._elementsForTextBasedTypes) {
+-      if (isText) {
+-        element.removeAttribute("disabled");
+-      } else {
+-        element.setAttribute("disabled", "true");
+-      }
+-    }
+ 
+     // Always enable find commands in PDF documents, otherwise do it only for
+     // text documents whose location is not in the blacklist.
+diff --git a/browser/base/content/main-popupset.inc.xhtml b/browser/base/content/main-popupset.inc.xhtml
+index 3267ee3284..e43cfa16ed 100644
+--- a/browser/base/content/main-popupset.inc.xhtml
++++ b/browser/base/content/main-popupset.inc.xhtml
+@@ -298,9 +298,8 @@
+ 
+   <menupopup id="contentAreaContextMenu"
+ # read by macOS cocoa code to enable the "services" menu here:
+-             showservicesmenu="true">
+-#include browser-context.inc.xhtml
+-  </menupopup>
++             showservicesmenu="true"/>
++  <script src="chrome://browser/content/sval/sval-page-menu.js"/>
+ 
+   <menupopup id="pictureInPictureToggleContextMenu">
+     <menuitem id="context_HidePictureInPictureToggle"
+diff --git a/browser/base/content/nsContextMenu.sys.mjs b/browser/base/content/nsContextMenu.sys.mjs
+index e9120071ab..97a3d9ee60 100644
+--- a/browser/base/content/nsContextMenu.sys.mjs
++++ b/browser/base/content/nsContextMenu.sys.mjs
+@@ -5,28 +5,13 @@
+ const lazy = {};
+ 
+ ChromeUtils.defineESModuleGetters(lazy, {
+-  BrowserSearchTelemetry:
+-    "moz-src:///browser/components/search/BrowserSearchTelemetry.sys.mjs",
+   BrowserUtils: "resource://gre/modules/BrowserUtils.sys.mjs",
+-  BrowserWindowTracker: "resource:///modules/BrowserWindowTracker.sys.mjs",
+-  ContextualIdentityService:
+-    "resource://gre/modules/ContextualIdentityService.sys.mjs",
+   DevToolsShim: "chrome://devtools-startup/content/DevToolsShim.sys.mjs",
+   E10SUtils: "resource://gre/modules/E10SUtils.sys.mjs",
+   NetUtil: "resource://gre/modules/NetUtil.sys.mjs",
+-  NimbusFeatures: "resource://nimbus/ExperimentAPI.sys.mjs",
+   PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
+-  ScreenshotsUtils:
+-    "moz-src:///browser/components/screenshots/ScreenshotsUtils.sys.mjs",
+   SearchService: "moz-src:///toolkit/components/search/SearchService.sys.mjs",
+-  SearchUIUtils: "moz-src:///browser/components/search/SearchUIUtils.sys.mjs",
+-  SearchUtils: "moz-src:///toolkit/components/search/SearchUtils.sys.mjs",
+   SvalFirefox: "moz-src:///browser/components/sval/SvalFirefox.sys.mjs",
+-  ShortcutUtils: "resource://gre/modules/ShortcutUtils.sys.mjs",
+-  TranslationsParent: "resource://gre/actors/TranslationsParent.sys.mjs",
+-  TranslationsUtils:
+-    "chrome://global/content/translations/TranslationsUtils.mjs",
+-  WebsiteFilter: "resource:///modules/policies/WebsiteFilter.sys.mjs",
+ });
+ 
+ import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
+@@ -41,20 +26,6 @@ ChromeUtils.defineLazyGetter(lazy, "ReferrerInfo", () =>
+   )
+ );
+ 
+-XPCOMUtils.defineLazyPreferenceGetter(
+-  lazy,
+-  "STRIP_ON_SHARE_ENABLED",
+-  "privacy.query_stripping.strip_on_share.enabled",
+-  false
+-);
+-
+-XPCOMUtils.defineLazyPreferenceGetter(
+-  lazy,
+-  "gPrintEnabled",
+-  "print.enabled",
+-  false
+-);
+-
+ XPCOMUtils.defineLazyServiceGetter(
+   lazy,
+   "QueryStringStripper",
+@@ -81,7 +52,7 @@ const ALLOWED_CHROME_IMAGE_URLS = new Set([
+   "chrome://global/skin/illustrations/no-connection.svg",
+ ]);
+ 
+-const IMAGE_ONLY_PROTOCOLS = [
++export const IMAGE_ONLY_PROTOCOLS = [
+   "cached-favicon:",
+   "moz-icon:",
+   "moz-newtab-wallpaper:",
+@@ -92,23 +63,13 @@ const IMAGE_ONLY_PROTOCOLS = [
+ 
+ export class nsContextMenu {
+   /**
+-   * A promise to retrieve the translations language pair
+-   * if the context menu was opened in a context relevant to
+-   * open the SelectTranslationsPanel.
+-   *
+-   * @type {Promise<{sourceLanguage: string, targetLanguage: string}>}
+-   */
+-  #translationsLangPairPromise;
+-
+-  /**
+-   * The value of the `main-context-menu-new-feature-badge` l10n string. Fetched
+-   * lazily.
++   * Reads the context the ContextMenu actor sent for the menu that is
++   * opening. The menu's items are drawn by its owner, which then calls
++   * `notifyBuild`.
+    *
+-   * @type {string}
++   * @param {Element} aXulMenu The page menu's popup.
+    */
+-  #newFeatureBadgeL10nString;
+-
+-  constructor(aXulMenu, aIsShift) {
++  constructor(aXulMenu) {
+     this.window = aXulMenu.documentGlobal;
+     this.document = aXulMenu.ownerDocument;
+ 
+@@ -119,62 +80,65 @@ export class nsContextMenu {
+       return;
+     }
+ 
+-    const { gBrowser } = this.window;
+-
+     this.isContentSelected = !this.selectionInfo.docSelectionIsCollapsed;
+-    if (!aIsShift) {
+-      let tab =
+-        gBrowser && gBrowser.getTabForBrowser
+-          ? gBrowser.getTabForBrowser(this.browser)
+-          : undefined;
+-
+-      let subject = {
+-        menu: aXulMenu,
+-        tab,
+-        timeStamp: this.timeStamp,
+-        isContentSelected: this.isContentSelected,
+-        inFrame: this.inFrame,
+-        isTextSelected: this.isTextSelected,
+-        onTextInput: this.onTextInput,
+-        onLink: this.onLink,
+-        onImage: this.onImage,
+-        onVideo: this.onVideo,
+-        onAudio: this.onAudio,
+-        onCanvas: this.onCanvas,
+-        onEditable: this.onEditable,
+-        onSpellcheckable: this.onSpellcheckable,
+-        onPassword: this.onPassword,
+-        passwordRevealed: this.passwordRevealed,
+-        srcUrl: this.originalMediaURL,
+-        frameUrl: this.contentData ? this.contentData.docLocation : undefined,
+-        pageUrl: this.browser ? this.browser.currentURI.spec : undefined,
+-        linkText: this.linkTextStr,
+-        linkUrl: this.linkURL,
+-        linkURI: this.linkURI,
+-        selectionText: this.isTextSelected
+-          ? this.selectionInfo.fullText
+-          : undefined,
+-        frameId: this.frameID,
+-        webExtBrowserType: this.webExtBrowserType,
+-        webExtContextData: this.contentData
+-          ? this.contentData.webExtContextData
+-          : undefined,
+-      };
+-      subject.wrappedJSObject = subject;
+-      Services.obs.notifyObservers(subject, "on-build-contextmenu");
+-    }
+-
+-    this.viewFrameSourceElement = this.document.getElementById(
+-      "context-viewframesource"
+-    );
+ 
+-    // Reset after "on-build-contextmenu" notification in case selection was
+-    // changed during the notification.
+-    this.isContentSelected = !this.selectionInfo.docSelectionIsCollapsed;
++    // Selected text that is a link's address acts as that link.
+     this.onPlainTextLink = false;
++    if (this.isTextSelected && !this.onLink && this.selectionInfo?.linkURL) {
++      this.linkURL = this.selectionInfo.linkURL;
++      this.linkURI = this.getLinkURI();
++      this.linkTextStr = this.selectionInfo.linkText;
++      this.onPlainTextLink = true;
++    }
++  }
+ 
+-    // Initialize (disable/remove) menu items.
+-    this.initItems(aXulMenu);
++  /**
++   * Tells the menus API the menu is open, so extensions add their items to
++   * the drawn menu.
++   *
++   * @param {Element} aXulMenu The page menu's popup.
++   */
++  notifyBuild(aXulMenu) {
++    const { gBrowser } = this.window;
++    let tab =
++      gBrowser && gBrowser.getTabForBrowser
++        ? gBrowser.getTabForBrowser(this.browser)
++        : undefined;
++
++    let subject = {
++      menu: aXulMenu,
++      tab,
++      timeStamp: this.timeStamp,
++      isContentSelected: this.isContentSelected,
++      inFrame: this.inFrame,
++      isTextSelected: this.isTextSelected,
++      onTextInput: this.onTextInput,
++      onLink: this.onLink,
++      onImage: this.onImage,
++      onVideo: this.onVideo,
++      onAudio: this.onAudio,
++      onCanvas: this.onCanvas,
++      onEditable: this.onEditable,
++      onSpellcheckable: this.onSpellcheckable,
++      onPassword: this.onPassword,
++      passwordRevealed: this.passwordRevealed,
++      srcUrl: this.originalMediaURL,
++      frameUrl: this.contentData ? this.contentData.docLocation : undefined,
++      pageUrl: this.browser ? this.browser.currentURI.spec : undefined,
++      linkText: this.linkTextStr,
++      linkUrl: this.linkURL,
++      linkURI: this.linkURI,
++      selectionText: this.isTextSelected
++        ? this.selectionInfo.fullText
++        : undefined,
++      frameId: this.frameID,
++      webExtBrowserType: this.webExtBrowserType,
++      webExtContextData: this.contentData
++        ? this.contentData.webExtContextData
++        : undefined,
++    };
++    subject.wrappedJSObject = subject;
++    Services.obs.notifyObservers(subject, "on-build-contextmenu");
+   }
+ 
+   setContext() {
+@@ -193,8 +157,6 @@ export class nsContextMenu {
+ 
+     // Assign what's _possibly_ needed from `context` sent by ContextMenuChild.sys.mjs
+     // Keep this consistent with the similar code in ContextMenu's _setContext
+-    this.imageDescURL = context.imageDescURL;
+-    this.imageInfo = context.imageInfo;
+     this.mediaURL = context.mediaURL || context.bgImageURL;
+     this.originalMediaURL = context.originalMediaURL || this.mediaURL;
+     this.webExtBrowserType = context.webExtBrowserType;
+@@ -205,7 +167,6 @@ export class nsContextMenu {
+     this.isDesignMode = context.isDesignMode;
+     this.inFrame = context.inFrame;
+     this.inPDFViewer = context.inPDFViewer;
+-    this.inSrcdocFrame = context.inSrcdocFrame;
+     this.inSyntheticDoc = context.inSyntheticDoc;
+     this.inTabBrowser = context.inTabBrowser;
+     this.inWebExtBrowser = context.inWebExtBrowser;
+@@ -312,105 +273,38 @@ export class nsContextMenu {
+         this.contentData.spellInfo,
+         this.actor.manager
+       );
+-      let canSpell = InlineSpellCheckerUI.canSpellCheck && this.canSpellCheck;
+-      this.showItem("spell-check-enabled", canSpell);
+     }
+ 
+     this.hasTextFragments = context.hasTextFragments;
+     this.textFragmentURL = null;
+ 
+-    this.pdfjsContextMenu = new PdfjsContextMenu(this, context);
++    this.pdfStates = context.pdfStates;
++    this.pdfjsContextMenu = new PdfjsContextMenu(this);
+   } // setContext
+ 
+-  hiding(aXulMenu) {
++  hiding() {
+     if (this.actor) {
+       this.actor.hiding();
+     }
+ 
+-    aXulMenu.showHideSeparators = null;
+-
+     this.contentData = null;
+     this.window.InlineSpellCheckerUI.clearSuggestionsFromMenu();
+     this.window.InlineSpellCheckerUI.clearDictionaryListFromMenu();
+     this.window.InlineSpellCheckerUI.uninit();
+-
+-    // This handler self-deletes, only run it if it is still there:
+-    if (this._onPopupHiding) {
+-      this._onPopupHiding();
+-    }
+-  }
+-
+-  initItems(aXulMenu) {
+-    this.initOpenItems();
+-    this.initNavigationItems();
+-    this.initViewItems();
+-    this.initImageItems();
+-    this.initMiscItems();
+-    this.initSpellingItems();
+-    this.initSaveItems();
+-    this.initSyncItems();
+-    this.initClipboardItems();
+-    this.initMediaPlayerItems();
+-    this.initLeaveDOMFullScreenItems();
+-    this.initViewSourceItems();
+-    this.initScreenshotItem();
+-    this.initPasswordControlItems();
+-    this.initTextFragmentItems();
+-    this.pdfjsContextMenu.initItems();
+-
+-    this.showHideSeparators(aXulMenu);
+-    if (!aXulMenu.showHideSeparators) {
+-      // Set the showHideSeparators function on the menu itself so that
+-      // the extension code (ext-menus.js) can call it after modifying
+-      // the menus.
+-      aXulMenu.showHideSeparators = () => {
+-        this.showHideSeparators(aXulMenu);
+-      };
+-    }
+-  }
+-
+-  initTextFragmentItems() {
+-    const shouldShow =
+-      lazy.TEXT_FRAGMENTS_ENABLED &&
+-      !(
+-        this.inPDFViewer ||
+-        this.inFrame ||
+-        this.onEditable ||
+-        this.browser.currentURI.schemeIs("view-source")
+-      ) &&
+-      (this.hasTextFragments || this.isContentSelected);
+-    this.showItem("context-copy-link-to-highlight", shouldShow);
+-    this.showItem(
+-      "context-copy-clean-link-to-highlight",
+-      shouldShow && lazy.STRIP_ON_SHARE_ENABLED
+-    );
+-
+-    // disables both options by default, while API tries to build a text fragment
+-    this.setItemAttr("context-copy-link-to-highlight", "disabled", true);
+-    this.setItemAttr("context-copy-clean-link-to-highlight", "disabled", true);
+-
+-    // Only show remove option if there are text fragments on the page.
+-    this.showItem("context-sep-highlights", this.hasTextFragments);
+-    this.showItem("context-remove-highlight", this.hasTextFragments);
+   }
+ 
++  /**
++   * Builds a link to the selected text, or the page's highlights, for the
++   * Copy Link to Highlight items.
++   *
++   * @returns {Promise<?string>} The link, or null when none can be built.
++   */
+   async getTextDirective() {
+     if (!lazy.TEXT_FRAGMENTS_ENABLED) {
+-      return;
++      return null;
+     }
+     this.textFragmentURL = await this.actor.getTextDirective();
+-
+-    // enable menu items when a text fragment can be built
+-    if (this.textFragmentURL) {
+-      this.setItemAttr("context-copy-link-to-highlight", "disabled", null);
+-      let link = this.getLinkURI(this.textFragmentURL);
+-      let disabledAttr = this.#canStripParams(link) ? null : true;
+-      this.setItemAttr(
+-        "context-copy-clean-link-to-highlight",
+-        "disabled",
+-        disabledAttr
+-      );
+-    }
++    return this.textFragmentURL;
+   }
+ 
+   async removeAllTextFragments() {
+@@ -428,827 +322,6 @@ export class nsContextMenu {
+     }
+   }
+ 
+-  initOpenItems() {
+-    var isMailtoInternal = false;
+-    if (this.onMailtoLink) {
+-      var mailtoHandler = Cc[
+-        "@mozilla.org/uriloader/external-protocol-service;1"
+-      ]
+-        .getService(Ci.nsIExternalProtocolService)
+-        .getProtocolHandlerInfo("mailto");
+-      isMailtoInternal =
+-        !mailtoHandler.alwaysAskBeforeHandling &&
+-        mailtoHandler.preferredAction == Ci.nsIHandlerInfo.useHelperApp &&
+-        mailtoHandler.preferredApplicationHandler instanceof
+-          Ci.nsIWebHandlerApp;
+-    }
+-
+-    if (
+-      this.isTextSelected &&
+-      !this.onLink &&
+-      this.selectionInfo &&
+-      this.selectionInfo.linkURL
+-    ) {
+-      this.linkURL = this.selectionInfo.linkURL;
+-      this.linkURI = this.getLinkURI();
+-
+-      this.linkTextStr = this.selectionInfo.linkText;
+-      this.onPlainTextLink = true;
+-    }
+-
+-    let { window, document } = this;
+-    var inContainer = false;
+-    if (this.contentData.userContextId) {
+-      inContainer = true;
+-      var item = document.getElementById("context-openlinkincontainertab");
+-
+-      item.setAttribute("data-usercontextid", this.contentData.userContextId);
+-
+-      var label = lazy.ContextualIdentityService.getUserContextLabel(
+-        this.contentData.userContextId
+-      );
+-
+-      document.l10n.setAttributes(
+-        item,
+-        "main-context-menu-open-link-in-container-tab",
+-        {
+-          containerName: label,
+-        }
+-      );
+-    }
+-
+-    var shouldShow =
+-      this.onSaveableLink || isMailtoInternal || this.onPlainTextLink;
+-    var isWindowPrivate = lazy.PrivateBrowsingUtils.isWindowPrivate(window);
+-    let showContainers =
+-      Services.prefs.getBoolPref("privacy.userContext.enabled") &&
+-      lazy.ContextualIdentityService.getPublicIdentities().length;
+-    let showSplitViews = Services.prefs.getBoolPref(
+-      "browser.tabs.splitView.enabled"
+-    );
+-    this.showItem("context-openlink", shouldShow && !isWindowPrivate);
+-    this.showItem(
+-      "context-openlinkprivate",
+-      shouldShow && lazy.PrivateBrowsingUtils.enabled
+-    );
+-    this.showItem("context-openlinkintab", shouldShow && !inContainer);
+-    this.showItem("context-openlinkincontainertab", shouldShow && inContainer);
+-    this.showItem(
+-      "context-openlinkinusercontext-menu",
+-      shouldShow && !isWindowPrivate && showContainers
+-    );
+-    this.showItem("context-openlinkincurrent", this.onPlainTextLink);
+-    let isHiddenTab = !!window.gBrowser?.getTabForBrowser(this.browser)?.hidden;
+-    let isPinnedTab = !!window.gBrowser?.getTabForBrowser(this.browser)?.pinned;
+-    this.showItem(
+-      "context-openlinkinsplitview",
+-      shouldShow &&
+-        showSplitViews &&
+-        lazy.SvalFirefox.linkPaneFits(
+-          window.gBrowser?.getTabForBrowser(this.browser)
+-        ) &&
+-        !isHiddenTab &&
+-        !isPinnedTab
+-    );
+-  }
+-
+-  initNavigationItems() {
+-    var shouldShow =
+-      !(
+-        this.isContentSelected ||
+-        this.onLink ||
+-        this.onImage ||
+-        this.onCanvas ||
+-        this.onVideo ||
+-        this.onAudio ||
+-        this.onTextInput ||
+-        this.window.browsingContext.isDocumentPiP
+-      ) && this.inTabBrowser;
+-    if (AppConstants.platform == "macosx") {
+-      for (let id of [
+-        "context-back",
+-        "context-forward",
+-        "context-reload",
+-        "context-stop",
+-        "context-sep-navigation",
+-      ]) {
+-        this.showItem(id, shouldShow);
+-      }
+-    } else {
+-      this.showItem("context-navigation", shouldShow);
+-    }
+-
+-    let stopped =
+-      this.window.XULBrowserWindow.stopCommand.getAttribute("disabled") ==
+-      "true";
+-
+-    let stopReloadItem = "";
+-    if (shouldShow) {
+-      stopReloadItem = stopped ? "reload" : "stop";
+-    }
+-
+-    this.showItem("context-reload", stopReloadItem == "reload");
+-    this.showItem("context-stop", stopReloadItem == "stop");
+-
+-    let { document } = this;
+-    let initBackForwardMenuItemTooltip = (menuItemId, l10nId, shortcutId) => {
+-      // On macOS regular menuitems are used and the shortcut isn't added
+-      if (AppConstants.platform == "macosx") {
+-        return;
+-      }
+-
+-      let shortcut = document.getElementById(shortcutId);
+-      if (shortcut) {
+-        shortcut = lazy.ShortcutUtils.prettifyShortcut(shortcut);
+-      } else {
+-        // Sidebar doesn't have navigation buttons or shortcuts, but we still
+-        // want to format the menu item tooltip to remove "$shortcut" string.
+-        shortcut = "";
+-      }
+-
+-      let menuItem = document.getElementById(menuItemId);
+-      document.l10n.setAttributes(menuItem, l10nId, { shortcut });
+-    };
+-
+-    initBackForwardMenuItemTooltip(
+-      "context-back",
+-      "main-context-menu-back-2",
+-      "goBackKb"
+-    );
+-
+-    initBackForwardMenuItemTooltip(
+-      "context-forward",
+-      "main-context-menu-forward-2",
+-      "goForwardKb"
+-    );
+-  }
+-
+-  initLeaveDOMFullScreenItems() {
+-    // only show the option if the user is in DOM fullscreen
+-    var shouldShow = this.target.ownerDocument.fullscreen;
+-    this.showItem("context-leave-dom-fullscreen", shouldShow);
+-  }
+-
+-  initSaveItems() {
+-    var shouldShow = !(
+-      this.onTextInput ||
+-      this.onLink ||
+-      this.isContentSelected ||
+-      this.onImage ||
+-      this.onCanvas ||
+-      this.onVideo ||
+-      this.onAudio
+-    );
+-    this.showItem("context-savepage", shouldShow);
+-
+-    // Save link depends on whether we're in a link, or selected text matches valid URL pattern.
+-    this.showItem(
+-      "context-savelink",
+-      this.onSaveableLink || this.onPlainTextLink
+-    );
+-    if (
+-      (this.onSaveableLink || this.onPlainTextLink) &&
+-      Services.policies.status === Services.policies.ACTIVE
+-    ) {
+-      this.setItemAttr(
+-        "context-savelink",
+-        "disabled",
+-        !lazy.WebsiteFilter.isAllowed(this.linkURL)
+-      );
+-    }
+-
+-    // Save video and audio don't rely on whether it has loaded or not.
+-    this.showItem("context-savevideo", this.onVideo);
+-    this.showItem("context-saveaudio", this.onAudio);
+-    this.showItem("context-video-saveimage", this.onVideo);
+-    this.setItemAttr("context-savevideo", "disabled", !this.mediaURL);
+-    this.setItemAttr("context-saveaudio", "disabled", !this.mediaURL);
+-    this.showItem("context-sendvideo", this.onVideo);
+-    this.showItem("context-sendaudio", this.onAudio);
+-    let mediaIsBlob = this.mediaURL.startsWith("blob:");
+-    this.setItemAttr(
+-      "context-sendvideo",
+-      "disabled",
+-      !this.mediaURL || mediaIsBlob
+-    );
+-    this.setItemAttr(
+-      "context-sendaudio",
+-      "disabled",
+-      !this.mediaURL || mediaIsBlob
+-    );
+-
+-    if (
+-      Services.policies.status === Services.policies.ACTIVE &&
+-      !Services.policies.isAllowed("filepickers")
+-    ) {
+-      // When file pickers are disallowed by enterprise policy,
+-      // these items silently fail. So to avoid confusion, we
+-      // disable them.
+-      for (let item of [
+-        "context-savepage",
+-        "context-savelink",
+-        "context-savevideo",
+-        "context-saveaudio",
+-        "context-video-saveimage",
+-        "context-saveaudio",
+-      ]) {
+-        this.setItemAttr(item, "disabled", true);
+-      }
+-    }
+-  }
+-
+-  initImageItems() {
+-    // Reload image depends on an image that's not fully loaded
+-    this.showItem(
+-      "context-reloadimage",
+-      this.onImage && !this.onCompletedImage
+-    );
+-
+-    // Some protocols only return images in an image context and can no longer
+-    // be loaded otherwise.
+-    const mediaURL = URL.parse(this.mediaURL);
+-    const isImageOnlyProtocol =
+-      mediaURL && IMAGE_ONLY_PROTOCOLS.includes(mediaURL.protocol);
+-
+-    // View image depends on having an image that's not standalone
+-    // (or is in a frame), or a canvas. If this isn't an image, check
+-    // if there is a background image.
+-    let showViewImage =
+-      ((this.onImage && (!this.inSyntheticDoc || this.inFrame)) ||
+-        this.onCanvas) &&
+-      !this.inPDFViewer;
+-    let showBGImage =
+-      this.hasBGImage &&
+-      !this.hasMultipleBGImages &&
+-      !this.inSyntheticDoc &&
+-      !this.inPDFViewer &&
+-      !this.isContentSelected &&
+-      !this.onImage &&
+-      !this.onCanvas &&
+-      !this.onVideo &&
+-      !this.onAudio &&
+-      !this.onLink &&
+-      !this.onTextInput;
+-    this.showItem(
+-      "context-viewimage",
+-      (showViewImage || showBGImage) && !isImageOnlyProtocol
+-    );
+-
+-    // Save image depends on having loaded its content.
+-    this.showItem(
+-      "context-saveimage",
+-      (this.onLoadedImage && !isImageOnlyProtocol) || this.onCanvas
+-    );
+-
+-    if (Services.policies.status === Services.policies.ACTIVE) {
+-      // When file pickers are disallowed by enterprise policy,
+-      // this item silently fails. So to avoid confusion, we
+-      // disable it.
+-      this.setItemAttr(
+-        "context-saveimage",
+-        "disabled",
+-        !Services.policies.isAllowed("filepickers")
+-      );
+-    }
+-
+-    // Note: the element doesn't exist on all platforms, but showItem() takes
+-    // care of that by itself.
+-    this.showItem("context-copyimage-contents", this.onImage || this.onCanvas);
+-
+-    // Copy image location depends on whether we're on an image.
+-    this.showItem("context-copyimage", this.onImage || showBGImage);
+-
+-    // Send media URL (but not for canvas, since it's a big data: URL)
+-    this.showItem("context-sendimage", this.onImage || showBGImage);
+-
+-    // View Image Info defaults to false, user can enable
+-    var showViewImageInfo =
+-      this.onImage &&
+-      Services.prefs.getBoolPref("browser.menu.showViewImageInfo", false);
+-
+-    this.showItem("context-viewimageinfo", showViewImageInfo);
+-    // The image info popup is broken for WebExtension popups, since the browser
+-    // is destroyed when the popup is closed.
+-    this.setItemAttr(
+-      "context-viewimageinfo",
+-      "disabled",
+-      this.webExtBrowserType === "popup"
+-    );
+-    // Open the link to more details about the image. Does not apply to
+-    // background images.
+-    this.showItem(
+-      "context-viewimagedesc",
+-      this.onImage && this.imageDescURL !== ""
+-    );
+-
+-    this.showAndFormatVisualSearchContextItem();
+-
+-    // Set as Desktop background depends on whether an image or canvas was
+-    // clicked on, and only works if we have a shell service.
+-    var haveSetDesktopBackground = false;
+-
+-    if (
+-      AppConstants.HAVE_SHELL_SERVICE &&
+-      Services.policies.isAllowed("setDesktopBackground")
+-    ) {
+-      // Only enable Set as Desktop Background if we can get the shell service.
+-      var shell = this.window.getShellService();
+-      if (shell) {
+-        haveSetDesktopBackground = shell.canSetDesktopBackground;
+-      }
+-    }
+-
+-    let canSetDesktopBackground =
+-      haveSetDesktopBackground && (this.onLoadedImage || this.onCanvas);
+-
+-    this.showItem("context-setDesktopBackground", canSetDesktopBackground);
+-
+-    if (canSetDesktopBackground) {
+-      this.document.getElementById("context-setDesktopBackground").disabled =
+-        this.contentData.disableSetDesktopBackground;
+-    }
+-  }
+-
+-  initViewItems() {
+-    // View source is always OK, unless in directory listing.
+-    this.showItem(
+-      "context-viewpartialsource-selection",
+-      !this.inAboutDevtoolsToolbox &&
+-        this.isContentSelected &&
+-        this.selectionInfo.isDocumentLevelSelection
+-    );
+-
+-    this.showItem(
+-      "context-print-selection",
+-      !this.inAboutDevtoolsToolbox &&
+-        this.isContentSelected &&
+-        this.selectionInfo.isDocumentLevelSelection &&
+-        lazy.gPrintEnabled
+-    );
+-
+-    var showViewSource = !(
+-      this.isContentSelected ||
+-      this.onImage ||
+-      this.onCanvas ||
+-      this.onVideo ||
+-      this.onAudio ||
+-      this.onLink ||
+-      this.onTextInput ||
+-      this.window.browsingContext.isDocumentPiP
+-    );
+-
+-    var showInspect =
+-      this.inTabBrowser &&
+-      !this.inAboutDevtoolsToolbox &&
+-      Services.prefs.getBoolPref("devtools.inspector.enabled", true) &&
+-      !Services.prefs.getBoolPref("devtools.policy.disabled", false) &&
+-      !(
+-        this.browser.contentPrincipal?.isSystemPrincipal &&
+-        Services.prefs.prefIsLocked("devtools.chrome.enabled") &&
+-        !Services.prefs.getBoolPref("devtools.chrome.enabled", false)
+-      );
+-
+-    var showInspectA11Y =
+-      showInspect &&
+-      Services.prefs.getBoolPref("devtools.accessibility.enabled", false) &&
+-      Services.prefs.getBoolPref("devtools.enabled", true) &&
+-      (Services.prefs.getBoolPref("devtools.everOpened", false) ||
+-        // Note: this is a legacy usecase, we will remove it in bug 1695257,
+-        // once existing users have had time to set devtools.everOpened
+-        // through normal use, and we've passed an ESR cycle (91).
+-        lazy.DevToolsShim.isDevToolsUser());
+-
+-    this.showItem("context-viewsource", showViewSource);
+-    this.showItem("context-inspect", showInspect);
+-
+-    this.showItem("context-inspect-a11y", showInspectA11Y);
+-
+-    // View video depends on not having a standalone video.
+-    this.showItem(
+-      "context-viewvideo",
+-      this.onVideo && (!this.inSyntheticDoc || this.inFrame)
+-    );
+-    this.setItemAttr("context-viewvideo", "disabled", !this.mediaURL);
+-  }
+-
+-  initMiscItems() {
+-    let { window, document } = this;
+-    // Use "Bookmark Link…" if on a link.
+-    let bookmarkPage = document.getElementById("context-bookmarkpage");
+-    this.showItem(
+-      bookmarkPage,
+-      !(
+-        this.isContentSelected ||
+-        this.onTextInput ||
+-        this.onLink ||
+-        this.onImage ||
+-        this.onVideo ||
+-        this.onAudio ||
+-        this.onCanvas ||
+-        this.inWebExtBrowser ||
+-        this.window.browsingContext.isDocumentPiP
+-      )
+-    );
+-
+-    this.showItem(
+-      "context-bookmarklink",
+-      (this.onLink &&
+-        !this.onMailtoLink &&
+-        !this.onTelLink &&
+-        !this.onMozExtLink) ||
+-        this.onPlainTextLink
+-    );
+-    this.showItem("context-add-engine", this.shouldShowAddEngine());
+-    this.showItem("frame", this.inFrame);
+-
+-    if (this.inFrame) {
+-      // To make it easier to debug the browser running with out-of-process iframes, we
+-      // display the process PID of the iframe in the context menu for the subframe.
+-      let frameOsPid =
+-        this.actor.manager.browsingContext.currentWindowGlobal.osPid;
+-      this.setItemAttr("context-frameOsPid", "label", "PID: " + frameOsPid);
+-    }
+-
+-    this.showAndFormatSearchContextItem();
+-    this.showTranslateSelectionItem();
+-
+-    // srcdoc cannot be opened separately due to concerns about web
+-    // content with about:srcdoc in location bar masquerading as trusted
+-    // chrome/addon content.
+-    // No need to also test for this.inFrame as this is checked in the parent
+-    // submenu.
+-    this.showItem("context-showonlythisframe", !this.inSrcdocFrame);
+-    this.showItem("context-openframeintab", !this.inSrcdocFrame);
+-    this.showItem("context-openframe", !this.inSrcdocFrame);
+-    this.showItem("context-bookmarkframe", !this.inSrcdocFrame);
+-    this.showItem("context-printframe", lazy.gPrintEnabled);
+-    this.showItem("print-frame-sep", lazy.gPrintEnabled);
+-
+-    // Hide menu entries for images, show otherwise
+-    if (this.inFrame) {
+-      this.viewFrameSourceElement.hidden =
+-        !lazy.BrowserUtils.mimeTypeIsTextBased(
+-          this.target.ownerDocument.contentType
+-        );
+-    }
+-
+-    // BiDi UI
+-    this.showItem(
+-      "context-bidi-text-direction-toggle",
+-      this.onTextInput && !this.onNumeric && window.top.gBidiUI
+-    );
+-    this.showItem(
+-      "context-bidi-page-direction-toggle",
+-      !this.onTextInput && window.top.gBidiUI
+-    );
+-  }
+-
+-  initSpellingItems() {
+-    let { document } = this;
+-    let { InlineSpellCheckerUI } = this.window;
+-    var canSpell =
+-      InlineSpellCheckerUI.canSpellCheck &&
+-      !InlineSpellCheckerUI.initialSpellCheckPending &&
+-      this.canSpellCheck;
+-    let showDictionaries = canSpell && InlineSpellCheckerUI.enabled;
+-    var onMisspelling = InlineSpellCheckerUI.overMisspelling;
+-    var showUndo = canSpell && InlineSpellCheckerUI.canUndo();
+-    this.showItem("spell-check-enabled", canSpell);
+-    document
+-      .getElementById("spell-check-enabled")
+-      .toggleAttribute("checked", canSpell && InlineSpellCheckerUI.enabled);
+-
+-    this.showItem("spell-add-to-dictionary", onMisspelling);
+-    this.showItem("spell-undo-add-to-dictionary", showUndo);
+-
+-    // suggestion list
+-    if (onMisspelling) {
+-      var suggestionsSeparator = document.getElementById(
+-        "spell-add-to-dictionary"
+-      );
+-      var numsug = InlineSpellCheckerUI.addSuggestionsToMenu(
+-        suggestionsSeparator.parentNode,
+-        suggestionsSeparator,
+-        this.spellSuggestions
+-      );
+-      this.showItem("spell-no-suggestions", numsug == 0);
+-    } else {
+-      this.showItem("spell-no-suggestions", false);
+-    }
+-
+-    // dictionary list
+-    this.showItem("spell-dictionaries", showDictionaries);
+-    if (canSpell) {
+-      var dictMenu = document.getElementById("spell-dictionaries-menu");
+-      var dictSep = document.getElementById("spell-language-separator");
+-      InlineSpellCheckerUI.addDictionaryListToMenu(dictMenu, dictSep);
+-      this.showItem("spell-add-dictionaries-main", false);
+-    } else if (this.onSpellcheckable) {
+-      // when there is no spellchecker but we might be able to spellcheck
+-      // add the add to dictionaries item. This will ensure that people
+-      // with no dictionaries will be able to download them
+-      this.showItem("spell-add-dictionaries-main", showDictionaries);
+-    } else {
+-      this.showItem("spell-add-dictionaries-main", false);
+-    }
+-  }
+-
+-  initClipboardItems() {
+-    // Copy depends on whether there is selected text.
+-    // Enabling this context menu item is now done through the global
+-    // command updating system
+-    // this.setItemAttr( "context-copy", "disabled", !this.isTextSelected() );
+-    this.window.goUpdateGlobalEditMenuItems();
+-
+-    this.showItem("context-undo", this.onTextInput);
+-    this.showItem("context-redo", this.onTextInput);
+-    this.showItem("context-cut", this.onTextInput);
+-    this.showItem("context-copy", this.isContentSelected || this.onTextInput);
+-    this.showItem("context-paste", this.onTextInput);
+-    this.showItem("context-paste-no-formatting", this.isDesignMode);
+-    this.showItem("context-delete", this.onTextInput);
+-    this.showItem(
+-      "context-selectall",
+-      !(
+-        this.onLink ||
+-        this.onImage ||
+-        this.onVideo ||
+-        this.onAudio ||
+-        this.inSyntheticDoc
+-      ) || this.isDesignMode
+-    );
+-
+-    // XXX dr
+-    // ------
+-    // nsDocumentViewer.cpp has code to determine whether we're
+-    // on a link or an image. we really ought to be using that...
+-
+-    // Copy email link depends on whether we're on an email link.
+-    this.showItem("context-copyemail", this.onMailtoLink);
+-
+-    // Copy phone link depends on whether we're on a phone link.
+-    this.showItem("context-copyphone", this.onTelLink);
+-
+-    // Copy link location depends on whether we're on a non-mailto link.
+-    this.showItem(
+-      "context-copylink",
+-      this.onLink && !this.onMailtoLink && !this.onTelLink
+-    );
+-
+-    // Showing "Copy Clean link" depends on whether the strip-on-share feature is enabled
+-    // and the user is selecting a URL
+-    this.showItem(
+-      "context-stripOnShareLink",
+-      lazy.STRIP_ON_SHARE_ENABLED &&
+-        (this.onLink || this.onPlainTextLink) &&
+-        !this.onMailtoLink &&
+-        !this.onTelLink &&
+-        !this.onMozExtLink &&
+-        !this.isSecureAboutPage()
+-    );
+-
+-    let disabledAttr = this.#canStripParams() ? null : true;
+-    this.setItemAttr("context-stripOnShareLink", "disabled", disabledAttr);
+-
+-    let sendLinkSeparator = this.document.getElementById(
+-      "context-sep-sendlinktodevice"
+-    );
+-    sendLinkSeparator.toggleAttribute("ensureHidden", !this.syncItemsShown);
+-
+-    this.showItem("context-copyvideourl", this.onVideo);
+-    this.showItem("context-copyaudiourl", this.onAudio);
+-    this.setItemAttr("context-copyvideourl", "disabled", !this.mediaURL);
+-    this.setItemAttr("context-copyaudiourl", "disabled", !this.mediaURL);
+-  }
+-
+-  initMediaPlayerItems() {
+-    var onMedia = this.onVideo || this.onAudio;
+-    // Several mutually exclusive items... play/pause, mute/unmute, show/hide
+-    this.showItem(
+-      "context-media-play",
+-      onMedia && (this.target.paused || this.target.ended)
+-    );
+-    this.showItem(
+-      "context-media-pause",
+-      onMedia && !this.target.paused && !this.target.ended
+-    );
+-    this.showItem("context-media-mute", onMedia && !this.target.muted);
+-    this.showItem("context-media-unmute", onMedia && this.target.muted);
+-    this.showItem(
+-      "context-media-playbackrate",
+-      onMedia && this.target.duration != Number.POSITIVE_INFINITY
+-    );
+-    this.showItem("context-media-loop", onMedia);
+-    this.showItem(
+-      "context-media-showcontrols",
+-      onMedia && !this.target.controls
+-    );
+-    this.showItem(
+-      "context-media-hidecontrols",
+-      this.target.controls &&
+-        (this.onVideo || (this.onAudio && !this.inSyntheticDoc))
+-    );
+-    this.showItem(
+-      "context-video-fullscreen",
+-      this.onVideo && !this.target.ownerDocument.fullscreen
+-    );
+-    {
+-      let shouldDisplay =
+-        Services.prefs.getBoolPref(
+-          "media.videocontrols.picture-in-picture.enabled"
+-        ) &&
+-        this.onVideo &&
+-        !this.target.ownerDocument.fullscreen &&
+-        this.target.readyState > 0;
+-      this.showItem("context-video-pictureinpicture", shouldDisplay);
+-    }
+-    this.showItem("context-media-eme-learnmore", this.onDRMMedia);
+-
+-    // Disable them when there isn't a valid media source loaded.
+-    if (onMedia) {
+-      this.setItemAttr(
+-        "context-media-playbackrate-050x",
+-        "checked",
+-        this.target.playbackRate == 0.5
+-      );
+-      this.setItemAttr(
+-        "context-media-playbackrate-100x",
+-        "checked",
+-        this.target.playbackRate == 1.0
+-      );
+-      this.setItemAttr(
+-        "context-media-playbackrate-125x",
+-        "checked",
+-        this.target.playbackRate == 1.25
+-      );
+-      this.setItemAttr(
+-        "context-media-playbackrate-150x",
+-        "checked",
+-        this.target.playbackRate == 1.5
+-      );
+-      this.setItemAttr(
+-        "context-media-playbackrate-200x",
+-        "checked",
+-        this.target.playbackRate == 2.0
+-      );
+-      this.setItemAttr("context-media-loop", "checked", this.target.loop);
+-      var hasError =
+-        this.target.error != null ||
+-        this.target.networkState == this.target.NETWORK_NO_SOURCE;
+-      this.setItemAttr("context-media-play", "disabled", hasError);
+-      this.setItemAttr("context-media-pause", "disabled", hasError);
+-      this.setItemAttr("context-media-mute", "disabled", hasError);
+-      this.setItemAttr("context-media-unmute", "disabled", hasError);
+-      this.setItemAttr("context-media-playbackrate", "disabled", hasError);
+-      this.setItemAttr("context-media-playbackrate-050x", "disabled", hasError);
+-      this.setItemAttr("context-media-playbackrate-100x", "disabled", hasError);
+-      this.setItemAttr("context-media-playbackrate-125x", "disabled", hasError);
+-      this.setItemAttr("context-media-playbackrate-150x", "disabled", hasError);
+-      this.setItemAttr("context-media-playbackrate-200x", "disabled", hasError);
+-      this.setItemAttr("context-media-showcontrols", "disabled", hasError);
+-      this.setItemAttr("context-media-hidecontrols", "disabled", hasError);
+-      if (this.onVideo) {
+-        let canSaveSnapshot =
+-          !this.onDRMMedia &&
+-          this.target.readyState >= this.target.HAVE_CURRENT_DATA;
+-        this.setItemAttr(
+-          "context-video-saveimage",
+-          "disabled",
+-          !canSaveSnapshot
+-        );
+-        this.setItemAttr("context-video-fullscreen", "disabled", hasError);
+-        this.setItemAttr(
+-          "context-video-pictureinpicture",
+-          "checked",
+-          this.onPiPVideo
+-        );
+-        this.setItemAttr(
+-          "context-video-pictureinpicture",
+-          "disabled",
+-          !this.onPiPVideo && hasError
+-        );
+-      }
+-    }
+-  }
+-
+-  initSyncItems() {
+-    this.syncItemsShown = this.window.gSync.updateContentContextMenu(this);
+-  }
+-
+-  initViewSourceItems() {
+-    const getString = aName => {
+-      const { bundle } = this.window.gViewSourceUtils.getPageActor(
+-        this.browser
+-      );
+-      return bundle.GetStringFromName(aName);
+-    };
+-    const showViewSourceItem = (id, check, accesskey) => {
+-      const fullId = `context-viewsource-${id}`;
+-      this.showItem(fullId, onViewSource);
+-      if (!onViewSource) {
+-        return;
+-      }
+-      this.setItemAttr(fullId, "checked", check());
+-      this.setItemAttr(fullId, "label", getString(`context_${id}_label`));
+-      if (accesskey) {
+-        this.setItemAttr(
+-          fullId,
+-          "accesskey",
+-          getString(`context_${id}_accesskey`)
+-        );
+-      }
+-    };
+-
+-    const onViewSource =
+-      !!this.browser.browsingContext.currentWindowGlobal?.documentURI?.schemeIs(
+-        "view-source"
+-      );
+-
+-    showViewSourceItem("goToLine", () => false, true);
+-    showViewSourceItem("wrapLongLines", () =>
+-      Services.prefs.getBoolPref("view_source.wrap_long_lines", false)
+-    );
+-    showViewSourceItem("highlightSyntax", () =>
+-      Services.prefs.getBoolPref("view_source.syntax_highlight", false)
+-    );
+-  }
+-
+-  // Iterate over the visible items on the menu and its submenus and
+-  // hide any duplicated separators next to each other.
+-  // The attribute "ensureHidden" will override this process and keep a particular separator hidden in special cases.
+-  showHideSeparators(aPopup) {
+-    let lastVisibleSeparator = null;
+-    let count = 0;
+-    for (let menuItem of aPopup.children) {
+-      // Skip any items that were added by the page menu.
+-      if (menuItem.hasAttribute("generateditemid")) {
+-        count++;
+-        continue;
+-      }
+-
+-      if (menuItem.localName == "menuseparator") {
+-        // Individual separators can have the `ensureHidden` attribute added to avoid them
+-        // becoming visible. We also set `count` to 0 below because otherwise the
+-        // next separator would be made visible, with the same visual effect.
+-        if (!count || menuItem.hasAttribute("ensureHidden")) {
+-          menuItem.hidden = true;
+-        } else {
+-          menuItem.hidden = false;
+-          lastVisibleSeparator = menuItem;
+-        }
+-
+-        count = 0;
+-      } else if (!menuItem.hidden) {
+-        if (menuItem.localName == "menu" && menuItem.menupopup) {
+-          this.showHideSeparators(menuItem.menupopup);
+-        } else if (menuItem.localName == "menugroup") {
+-          this.showHideSeparators(menuItem);
+-        }
+-        count++;
+-      }
+-    }
+-
+-    // If count is 0 yet lastVisibleSeparator is set, then there must be a separator
+-    // visible at the end of the menu, so hide it. Note that there could be more than
+-    // one but this isn't handled here.
+-    if (!count && lastVisibleSeparator) {
+-      lastVisibleSeparator.hidden = true;
+-    }
+-  }
+-
+-  shouldShowTakeScreenshot() {
+-    let shouldShow =
+-      lazy.ScreenshotsUtils.screenshotsEnabled &&
+-      this.inTabBrowser &&
+-      !this.onTextInput &&
+-      !this.onLink &&
+-      !this.onPlainTextLink &&
+-      !this.onAudio &&
+-      !this.onEditable &&
+-      !this.onPassword;
+-
+-    return shouldShow;
+-  }
+-
+-  initScreenshotItem() {
+-    let shouldShow = this.shouldShowTakeScreenshot();
+-
+-    this.showItem("context-sep-screenshots", shouldShow);
+-    this.showItem("context-take-screenshot", shouldShow);
+-  }
+-
+-  initPasswordControlItems() {
+-    let shouldShow =
+-      this.onPassword && Services.policies.isAllowed("passwordReveal");
+-    if (shouldShow) {
+-      let revealPassword = this.document.getElementById(
+-        "context-reveal-password"
+-      );
+-      revealPassword.toggleAttribute("checked", this.passwordRevealed);
+-    }
+-    this.showItem("context-reveal-password", shouldShow);
+-  }
+-
+   toggleRevealPassword() {
+     this.actor.toggleRevealPassword(this.targetIdentifier);
+   }
+@@ -1348,10 +421,10 @@ export class nsContextMenu {
+     );
+   }
+ 
+-  // Open linked-to URL in a new tab.
+-  openLinkInTab(event) {
++  // Open linked-to URL in a new tab, in the page's own cookie jar.
++  openLinkInTab() {
+     let params = {
+-      userContextId: parseInt(event.target.getAttribute("data-usercontextid")),
++      userContextId: this.contentData.userContextId,
+       ...this._getGlobalHistoryOptions(),
+     };
+ 
+@@ -1391,45 +464,6 @@ export class nsContextMenu {
+     );
+   }
+ 
+-  // Open frame in a new tab.
+-  openFrameInTab() {
+-    this.window.openLinkIn(this.contentData.docLocation, "tab", {
+-      charset: this.contentData.charSet,
+-      triggeringPrincipal: this.browser.contentPrincipal,
+-      policyContainer: this.browser.policyContainer,
+-      referrerInfo: this.contentData.frameReferrerInfo,
+-    });
+-  }
+-
+-  // Reload clicked-in frame.
+-  reloadFrame(aEvent) {
+-    let forceReload = aEvent.shiftKey;
+-    this.actor.reloadFrame(this.targetIdentifier, forceReload);
+-  }
+-
+-  // Open clicked-in frame in its own window.
+-  openFrame() {
+-    this.window.openLinkIn(this.contentData.docLocation, "window", {
+-      charset: this.contentData.charSet,
+-      triggeringPrincipal: this.browser.contentPrincipal,
+-      policyContainer: this.browser.policyContainer,
+-      referrerInfo: this.contentData.frameReferrerInfo,
+-    });
+-  }
+-
+-  // Open clicked-in frame in the same window.
+-  showOnlyThisFrame() {
+-    this.window.urlSecurityCheck(
+-      this.contentData.docLocation,
+-      this.browser.contentPrincipal,
+-      Ci.nsIScriptSecurityManager.DISALLOW_SCRIPT
+-    );
+-    this.window.openWebLinkIn(this.contentData.docLocation, "current", {
+-      referrerInfo: this.contentData.frameReferrerInfo,
+-      triggeringPrincipal: this.browser.contentPrincipal,
+-    });
+-  }
+-
+   takeScreenshot() {
+     Services.obs.notifyObservers(
+       this.window,
+@@ -1438,99 +472,6 @@ export class nsContextMenu {
+     );
+   }
+ 
+-  // View Partial Source
+-  viewPartialSource() {
+-    let { browser } = this;
+-    let openSelectionFn = async () => {
+-      let tabBrowser = this.window.gBrowser;
+-      let relatedToCurrent = tabBrowser?.selectedBrowser === browser;
+-      const inNewWindow = !Services.prefs.getBoolPref("view_source.tab");
+-      // In the case of popups, we need to find a non-popup browser window.
+-      // We might also not have a tabBrowser reference (if this isn't in a
+-      // a tabbrowser scope) or might have a fake/stub tabbrowser reference
+-      // (in the sidebar). Deal with those cases:
+-      if (!tabBrowser || !tabBrowser.addTab || !this.window.toolbar.visible) {
+-        // This returns only non-popup browser windows by default.
+-        let browserWindow =
+-          lazy.BrowserWindowTracker.getTopWindow() ??
+-          (await lazy.BrowserWindowTracker.promiseOpenWindow());
+-        tabBrowser = browserWindow.gBrowser;
+-      }
+-
+-      let tab = tabBrowser.addTab("about:blank", {
+-        relatedToCurrent,
+-        inBackground: inNewWindow,
+-        skipAnimation: inNewWindow,
+-        triggeringPrincipal:
+-          Services.scriptSecurityManager.getSystemPrincipal(),
+-      });
+-      const viewSourceBrowser = tabBrowser.getBrowserForTab(tab);
+-      if (inNewWindow) {
+-        tabBrowser.hideTab(tab);
+-        tabBrowser.replaceTabsWithWindow(tab);
+-      }
+-      return viewSourceBrowser;
+-    };
+-
+-    this.window.gViewSourceUtils.viewPartialSourceInBrowser(
+-      this.actor.browsingContext,
+-      openSelectionFn
+-    );
+-  }
+-
+-  // Open new "view source" window with the frame's URL.
+-  viewFrameSource() {
+-    this.window.BrowserCommands.viewSourceOfDocument({
+-      browser: this.browser,
+-      URL: this.contentData.docLocation,
+-      outerWindowID: this.frameOuterWindowID,
+-    });
+-  }
+-
+-  viewInfo() {
+-    this.window.BrowserCommands.pageInfo(
+-      this.contentData.docLocation,
+-      null,
+-      null,
+-      null,
+-      this.browser
+-    );
+-  }
+-
+-  viewImageInfo() {
+-    this.window.BrowserCommands.pageInfo(
+-      this.contentData.docLocation,
+-      "mediaTab",
+-      this.imageInfo,
+-      null,
+-      this.browser
+-    );
+-  }
+-
+-  viewImageDesc(e) {
+-    this.window.urlSecurityCheck(
+-      this.imageDescURL,
+-      this.principal,
+-      Ci.nsIScriptSecurityManager.DISALLOW_SCRIPT
+-    );
+-    this.window.openUILink(this.imageDescURL, e, {
+-      referrerInfo: this.contentData.referrerInfo,
+-      triggeringPrincipal: this.principal,
+-      triggeringRemoteType: this.remoteType,
+-      policyContainer: this.policyContainer,
+-    });
+-  }
+-
+-  viewFrameInfo() {
+-    this.window.BrowserCommands.pageInfo(
+-      this.contentData.docLocation,
+-      null,
+-      null,
+-      this.actor.browsingContext,
+-      this.browser
+-    );
+-  }
+-
+   reloadImage() {
+     this.window.urlSecurityCheck(
+       this.mediaURL,
+@@ -1595,71 +536,10 @@ export class nsContextMenu {
+     }
+   }
+ 
+-  saveVideoFrameAsImage() {
+-    let isPrivate = lazy.PrivateBrowsingUtils.isBrowserPrivate(this.browser);
+-
+-    let aName = "";
+-    if (this.mediaURL) {
+-      try {
+-        let uri = this.window.makeURI(this.mediaURL);
+-        let url = uri.QueryInterface(Ci.nsIURL);
+-        if (url.fileBaseName) {
+-          aName = decodeURI(url.fileBaseName) + ".jpg";
+-        }
+-      } catch (e) {}
+-    }
+-    if (!aName) {
+-      aName = "snapshot.jpg";
+-    }
+-
+-    // Cache this because we fetch the data async
+-    let referrerInfo = this.contentData.referrerInfo;
+-    let cookieJarSettings = this.contentData.cookieJarSettings;
+-
+-    this.actor.saveVideoFrameAsImage(this.targetIdentifier).then(dataURL => {
+-      // FIXME can we switch this to a blob URL?
+-      this.window.internalSave(
+-        dataURL,
+-        null, // originalURL
+-        null, // document
+-        aName,
+-        null, // content disposition
+-        "image/jpeg", // content type - keep in sync with ContextMenuChild!
+-        true, // bypass cache
+-        "SaveImageTitle",
+-        null, // chosen data
+-        referrerInfo,
+-        cookieJarSettings,
+-        null, // initiating doc
+-        false, // don't skip prompt for where to save
+-        null, // cache key
+-        isPrivate,
+-        this.principal
+-      );
+-    });
+-  }
+-
+   leaveDOMFullScreen() {
+     this.document.exitFullscreen();
+   }
+ 
+-  // Change current window to the URL of the background image.
+-  viewBGImage(e) {
+-    this.window.urlSecurityCheck(
+-      this.bgImageURL,
+-      this.principal,
+-      Ci.nsIScriptSecurityManager.DISALLOW_SCRIPT
+-    );
+-
+-    this.window.openUILink(this.bgImageURL, e, {
+-      referrerInfo: this.contentData.referrerInfo,
+-      forceAllowDataURI: true,
+-      triggeringPrincipal: this.principal,
+-      triggeringRemoteType: this.remoteType,
+-      policyContainer: this.policyContainer,
+-    });
+-  }
+-
+   setDesktopBackground() {
+     if (!Services.policies.isAllowed("setDesktopBackground")) {
+       return;
+@@ -1713,11 +593,6 @@ export class nsContextMenu {
+       });
+   }
+ 
+-  // Save URL of clicked-on frame.
+-  saveFrame() {
+-    this.window.saveBrowser(this.browser, false, this.frameBrowsingContext);
+-  }
+-
+   // Helper function to wait for appropriate MIME-type headers and
+   // then prompt the user with a file picker
+   saveHelper(
+@@ -1940,13 +815,6 @@ export class nsContextMenu {
+     );
+   }
+ 
+-  // Backwards-compatibility wrapper
+-  saveImage() {
+-    if (this.onCanvas || this.onImage) {
+-      this.saveMedia();
+-    }
+-  }
+-
+   // Save URL of the clicked upon image, video, or audio.
+   saveMedia() {
+     let doc = this.ownerDoc;
+@@ -2026,17 +894,6 @@ export class nsContextMenu {
+     }
+   }
+ 
+-  // Backwards-compatibility wrapper
+-  sendImage() {
+-    if (this.onCanvas || this.onImage) {
+-      this.sendMedia();
+-    }
+-  }
+-
+-  sendMedia() {
+-    this.window.MailIntegration.sendMessage(this.mediaURL, "");
+-  }
+-
+   // Generate email address and put it on clipboard.
+   copyEmail() {
+     // Copy the comma-separated list of email addresses only.
+@@ -2148,66 +1005,6 @@ export class nsContextMenu {
+    * Utilities
+    */
+ 
+-  /**
+-   * Show/hide one item (specified via name or the item element itself).
+-   * If the element is not found, then this function finishes silently.
+-   *
+-   * @param {Element | string} aItemOrId The item element or the name of the element
+-   *                                   to show.
+-   * @param {boolean} aShow Set to true to show the item, false to hide it.
+-   */
+-  showItem(aItemOrId, aShow) {
+-    var item =
+-      aItemOrId.constructor == String
+-        ? this.document.getElementById(aItemOrId)
+-        : aItemOrId;
+-    if (item) {
+-      item.hidden = !aShow;
+-    }
+-  }
+-
+-  // Set given attribute of specified context-menu item.  If the
+-  // value is null, then it removes the attribute (which works
+-  // nicely for the disabled attribute).
+-  setItemAttr(aID, aAttr, aVal) {
+-    var elem = this.document.getElementById(aID);
+-    if (!elem) {
+-      return;
+-    }
+-    if (aVal == null) {
+-      // null indicates attr should be removed.
+-      elem.removeAttribute(aAttr);
+-      return;
+-    }
+-    if (typeof aVal == "boolean") {
+-      // TODO(emilio): Replace this with toggleAttribute, but needs test fixes.
+-      if (aVal) {
+-        elem.setAttribute(aAttr, aVal);
+-      } else {
+-        elem.removeAttribute(aAttr);
+-      }
+-      return;
+-    }
+-    // Set attr=val.
+-    elem.setAttribute(aAttr, aVal);
+-  }
+-
+-  // Temporary workaround for DOM api not yet implemented by XUL nodes.
+-  cloneNode(aItem) {
+-    // Create another element like the one we're cloning.
+-    var node = this.document.createElement(aItem.tagName);
+-
+-    // Copy attributes from argument item to the new one.
+-    var attrs = aItem.attributes;
+-    for (var i = 0; i < attrs.length; i++) {
+-      var attr = attrs.item(i);
+-      node.setAttribute(attr.nodeName, attr.nodeValue);
+-    }
+-
+-    // Voila!
+-    return node;
+-  }
+-
+   getLinkURI(url = this.linkURL) {
+     try {
+       return this.window.makeURI(url);
+@@ -2246,7 +1043,7 @@ export class nsContextMenu {
+    *
+    * @returns {boolean}
+    */
+-  #canStripParams(uri = this.linkURI) {
++  canStripParams(uri = this.linkURI) {
+     if (!uri) {
+       return false;
+     }
+@@ -2275,39 +1072,6 @@ export class nsContextMenu {
+     return false;
+   }
+ 
+-  // Kept for addon compat
+-  linkText() {
+-    return this.linkTextStr;
+-  }
+-
+-  // Determines whether or not the separator with the specified ID should be
+-  // shown or not by determining if there are any non-hidden items between it
+-  // and the previous separator.
+-  shouldShowSeparator(aSeparatorID) {
+-    var separator = this.document.getElementById(aSeparatorID);
+-    if (separator) {
+-      var sibling = separator.previousSibling;
+-      while (sibling && sibling.localName != "menuseparator") {
+-        if (!sibling.hidden) {
+-          return true;
+-        }
+-        sibling = sibling.previousSibling;
+-      }
+-    }
+-    return false;
+-  }
+-
+-  shouldShowAddEngine() {
+-    let uri = this.browser.currentURI;
+-
+-    return (
+-      this.onTextInput &&
+-      this.onSearchField &&
+-      (uri.schemeIs("http") || uri.schemeIs("https")) &&
+-      Services.policies.isAllowed("installSearchEngine")
+-    );
+-  }
+-
+   addDictionaries() {
+     var uri = Services.urlFormatter.formatURLPref(
+       "browser.dictionaries.download.url"
+@@ -2333,37 +1097,10 @@ export class nsContextMenu {
+     this.window.openTrustedLinkIn(uri, where);
+   }
+ 
+-  bookmarkThisPage() {
+-    this.window.top.PlacesCommandHook.bookmarkPage().catch(console.error);
+-  }
+-
+-  bookmarkLink() {
+-    this.window.top.PlacesCommandHook.bookmarkLink(
+-      this.linkURL,
+-      this.linkTextStr
+-    ).catch(console.error);
+-  }
+-
+-  addBookmarkForFrame() {
+-    let uri = this.contentData.documentURIObject;
+-
+-    this.actor.getFrameTitle(this.targetIdentifier).then(title => {
+-      this.window.top.PlacesCommandHook.bookmarkLink(uri.spec, title).catch(
+-        console.error
+-      );
+-    });
+-  }
+-
+   savePageAs() {
+     this.window.saveBrowser(this.browser);
+   }
+ 
+-  printFrame() {
+-    this.window.PrintUtils.startPrintWindow(this.actor.browsingContext, {
+-      printFrameOnly: true,
+-    });
+-  }
+-
+   printSelection() {
+     this.window.PrintUtils.startPrintWindow(this.actor.browsingContext, {
+       printSelectionOnly: true,
+@@ -2407,8 +1144,11 @@ export class nsContextMenu {
+    * Opens the SelectTranslationsPanel singleton instance.
+    *
+    * @param {Event} event - The triggering event for opening the panel.
++   * @param {Promise<{sourceLanguage: string, targetLanguage: string}>} langPairPromise
++   *   The language pair `SelectTranslationsPanel.getLangPairPromise` gave for
++   *   `textToTranslate()`.
+    */
+-  openSelectTranslationsPanel(event) {
++  openSelectTranslationsPanel(event, langPairPromise) {
+     const context = this.contentData.context;
+     let screenX = context.screenXDevPx / this.window.devicePixelRatio;
+     let screenY = context.screenYDevPx / this.window.devicePixelRatio;
+@@ -2416,79 +1156,18 @@ export class nsContextMenu {
+       event,
+       screenX,
+       screenY,
+-      this.#getTextToTranslate(),
++      this.textToTranslate(),
+       this.isTextSelected,
+-      this.#translationsLangPairPromise
++      langPairPromise
+     ).catch(console.error);
+   }
+ 
+-  /**
+-   * Localizes the translate-selection menuitem.
+-   *
+-   * The item will either be localized with a target language's display name
+-   * or localized in a generic way without a target language.
+-   *
+-   * @param {Element} translateSelectionItem
+-   * @returns {Promise<void>}
+-   */
+-  async localizeTranslateSelectionItem(translateSelectionItem) {
+-    const { sourceLanguage, targetLanguage } =
+-      await this.#translationsLangPairPromise;
+-
+-    if (targetLanguage) {
+-      if (
+-        lazy.TranslationsUtils.langTagsMatch(sourceLanguage, targetLanguage)
+-      ) {
+-        translateSelectionItem.removeAttribute("target-language");
+-        this.document.l10n.setAttributes(
+-          translateSelectionItem,
+-          this.isTextSelected
+-            ? "main-context-menu-translate-selection"
+-            : "main-context-menu-translate-link-text"
+-        );
+-        return;
+-      }
+-
+-      let displayName;
+-
+-      try {
+-        const languageDisplayNames =
+-          lazy.TranslationsParent.createLanguageDisplayNames();
+-        displayName = languageDisplayNames.of(targetLanguage);
+-      } catch {
+-        // languageDisplayNames.of threw, do nothing.
+-      }
+-
+-      if (displayName) {
+-        translateSelectionItem.setAttribute("target-language", targetLanguage);
+-        this.document.l10n.setAttributes(
+-          translateSelectionItem,
+-          this.isTextSelected
+-            ? "main-context-menu-translate-selection-to-language"
+-            : "main-context-menu-translate-link-text-to-language",
+-          { language: displayName }
+-        );
+-        return;
+-      }
+-    }
+-
+-    // Either no to-language exists, or an error occurred,
+-    // so localize the menuitem without a target language.
+-    translateSelectionItem.removeAttribute("target-language");
+-    this.document.l10n.setAttributes(
+-      translateSelectionItem,
+-      this.isTextSelected
+-        ? "main-context-menu-translate-selection"
+-        : "main-context-menu-translate-link-text"
+-    );
+-  }
+-
+   /**
+    * Fetches text for translation, prioritizing selected text over link text.
+    *
+    * @returns {string} The text to translate.
+    */
+-  #getTextToTranslate() {
++  textToTranslate() {
+     if (this.isTextSelected) {
+       // If there is an active selection, we will always offer to translate.
+       return this.selectionInfo.fullText.trim();
+@@ -2508,311 +1187,4 @@ export class nsContextMenu {
+     // Since the underlying link text is not a URL, we should offer to translate it.
+     return linkText;
+   }
+-
+-  /**
+-   * Displays or hides the translate-selection item in the context menu.
+-   */
+-  showTranslateSelectionItem() {
+-    const translateSelectionItem = this.document.getElementById(
+-      "context-translate-selection"
+-    );
+-    const translationsEnabled = lazy.TranslationsParent.AIFeature.isEnabled;
+-    const selectTranslationsEnabled = Services.prefs.getBoolPref(
+-      "browser.translations.select.enable"
+-    );
+-
+-    const textToTranslate = this.#getTextToTranslate();
+-
+-    translateSelectionItem.hidden =
+-      // Only show the item if the feature is enabled.
+-      !(translationsEnabled && selectTranslationsEnabled) ||
+-      // Only show the item if Translations is supported on this hardware.
+-      !lazy.TranslationsParent.getIsTranslationsEngineSupported() ||
+-      // If there is no text to translate, we have nothing to do.
+-      textToTranslate.length === 0;
+-
+-    if (translateSelectionItem.hidden) {
+-      translateSelectionItem.removeAttribute("target-language");
+-      return;
+-    }
+-
+-    this.#translationsLangPairPromise =
+-      this.window.SelectTranslationsPanel.getLangPairPromise(textToTranslate);
+-    this.localizeTranslateSelectionItem(translateSelectionItem);
+-  }
+-
+-  // Formats the 'Search <engine> for "<selection or link text>"' context menu.
+-  showAndFormatSearchContextItem() {
+-    let selectedText = this.isTextSelected
+-      ? this.selectedText
+-      : this.linkTextStr;
+-
+-    let { document } = this.window;
+-    let menuItem = document.getElementById("context-searchselect");
+-    let menuItemPrivate = document.getElementById(
+-      "context-searchselect-private"
+-    );
+-
+-    let opts = {
+-      isContextRelevant: (this.isTextSelected || this.onLink) && !this.onImage,
+-      searchTerms: selectedText,
+-      searchUrlType: lazy.SearchUtils.URL_TYPE.SEARCH,
+-    };
+-    this.#updateSearchMenuitem({
+-      ...opts,
+-      menuitem: menuItem,
+-    });
+-    this.#updateSearchMenuitem({
+-      ...opts,
+-      menuitem: menuItemPrivate,
+-      isPrivateSearchMenuitem: true,
+-    });
+-
+-    let frameSeparator = document.getElementById("frame-sep");
+-
+-    // Add a divider between "Search X for Y" and "This Frame", and between
+-    // "Search X for Y" and "Check Spelling", but no divider in other cases.
+-    frameSeparator.toggleAttribute(
+-      "ensureHidden",
+-      menuItem.hidden && this.inFrame
+-    );
+-
+-    // If we're not showing the menu items, we can skip formatting the labels.
+-    if (menuItem.hidden && menuItemPrivate.hidden) {
+-      return;
+-    }
+-
+-    // Copied to alert.js' prefillAlertInfo().
+-    // If the JS character after our truncation point is a trail surrogate,
+-    // include it in the truncated string to avoid splitting a surrogate pair.
+-    if (selectedText.length > 15) {
+-      let truncLength = 15;
+-      let truncChar = selectedText[15].charCodeAt(0);
+-      if (truncChar >= 0xdc00 && truncChar <= 0xdfff) {
+-        truncLength++;
+-      }
+-      selectedText =
+-        selectedText.substr(0, truncLength) + Services.locale.ellipsis;
+-    }
+-
+-    const { gNavigatorBundle } = this.window;
+-    // format "Search <engine> for <selection>" string to show in menu
+-    let engineName = lazy.SearchService.defaultEngine.name;
+-    let privateEngineName = lazy.SearchService.defaultPrivateEngine.name;
+-    if (!menuItem.hidden) {
+-      const docIsPrivate = lazy.PrivateBrowsingUtils.isBrowserPrivate(
+-        this.browser
+-      );
+-
+-      let menuLabel = gNavigatorBundle.getFormattedString("contextMenuSearch", [
+-        docIsPrivate ? privateEngineName : engineName,
+-        selectedText,
+-      ]);
+-      menuItem.label = menuLabel;
+-      menuItem.accessKey = gNavigatorBundle.getString(
+-        "contextMenuSearch.accesskey"
+-      );
+-    }
+-
+-    if (!menuItemPrivate.hidden) {
+-      let otherEngine = engineName != privateEngineName;
+-      let accessKey = "contextMenuPrivateSearch.accesskey";
+-      if (otherEngine) {
+-        menuItemPrivate.label = gNavigatorBundle.getFormattedString(
+-          "contextMenuPrivateSearchOtherEngine",
+-          [privateEngineName]
+-        );
+-        accessKey = "contextMenuPrivateSearchOtherEngine.accesskey";
+-      } else {
+-        menuItemPrivate.label = gNavigatorBundle.getString(
+-          "contextMenuPrivateSearch"
+-        );
+-      }
+-      menuItemPrivate.accessKey = gNavigatorBundle.getString(accessKey);
+-    }
+-  }
+-
+-  #updateSearchMenuitem({
+-    menuitem,
+-    isContextRelevant,
+-    searchTerms,
+-    searchUrlType,
+-    isPrivateSearchMenuitem = false,
+-  }) {
+-    if (!menuitem) {
+-      return;
+-    }
+-    if (!lazy.SearchService.hasSuccessfullyInitialized) {
+-      menuitem.hidden = true;
+-      return;
+-    }
+-
+-    if (isPrivateSearchMenuitem && !lazy.PrivateBrowsingUtils.enabled) {
+-      menuitem.hidden = true;
+-      return;
+-    }
+-
+-    let isBrowserPrivate = lazy.PrivateBrowsingUtils.isBrowserPrivate(
+-      this.browser
+-    );
+-    let engine =
+-      isBrowserPrivate || isPrivateSearchMenuitem
+-        ? lazy.SearchService.defaultPrivateEngine
+-        : lazy.SearchService.defaultEngine;
+-
+-    menuitem.hidden =
+-      !isContextRelevant ||
+-      this.inAboutDevtoolsToolbox ||
+-      !engine?.supportsResponseType(searchUrlType) ||
+-      // Don't show the private search item when we're already in a private
+-      // browsing window.
+-      (isPrivateSearchMenuitem &&
+-        (isBrowserPrivate ||
+-          !Services.prefs.getBoolPref(
+-            "browser.search.separatePrivateDefault.ui.enabled"
+-          )));
+-
+-    if (!menuitem.hidden) {
+-      let url = engine.getURLOfType(searchUrlType);
+-      if (
+-        url?.acceptedContentTypes &&
+-        (!this.contentData?.contentType ||
+-          !url.acceptedContentTypes.includes(this.contentData.contentType))
+-      ) {
+-        menuitem.hidden = true;
+-      }
+-    }
+-
+-    if (!menuitem.hidden) {
+-      menuitem.engine = engine;
+-      menuitem.searchTerms = searchTerms;
+-      menuitem.principal = this.principal;
+-      menuitem.policyContainer = this.policyContainer;
+-      menuitem.usePrivate = isPrivateSearchMenuitem || isBrowserPrivate;
+-    }
+-  }
+-
+-  /**
+-   * Shows or hides as appropriate the visual search context menu item:
+-   * "Search Image with {engine}".
+-   */
+-  showAndFormatVisualSearchContextItem() {
+-    let menuitem = this.window.document.getElementById("context-visual-search");
+-    this.#updateSearchMenuitem({
+-      menuitem,
+-      isContextRelevant:
+-        this.onImage &&
+-        this.imageInfo?.currentSrc &&
+-        // Google Lens seems not to support images encoded as data URIs on its
+-        // GET endpoint, so we hide the visual search item for them. If we ever
+-        // add support for its POST endpoint or another visual engine that does
+-        // support data URIs, we should revisit this.
+-        !this.imageInfo.currentSrc.startsWith("data:") &&
+-        !this.contentData.contentDisposition?.startsWith("attachment"),
+-      searchTerms: this.imageInfo?.currentSrc,
+-      searchUrlType: lazy.SearchUtils.URL_TYPE.VISUAL_SEARCH,
+-    });
+-
+-    if (!menuitem.hidden) {
+-      // Record the Nimbus exposure if the menu item is shown *or would have
+-      // been shown* if the feature were enabled.
+-      lazy.NimbusFeatures.search.recordExposureEvent();
+-
+-      // If the feature is not enabled, hide the menu item.
+-      if (
+-        !Services.prefs.getBoolPref("browser.search.visualSearch.featureGate")
+-      ) {
+-        menuitem.hidden = true;
+-        return;
+-      }
+-
+-      let visualSearchUrl = menuitem.engine.getURLOfType(
+-        lazy.SearchUtils.URL_TYPE.VISUAL_SEARCH
+-      );
+-      this.window.document.l10n.setAttributes(
+-        menuitem,
+-        "main-context-menu-visual-search-2",
+-        {
+-          engine: visualSearchUrl.displayName || menuitem.engine.name,
+-        }
+-      );
+-      this.#setNewFeatureBadge(menuitem, visualSearchUrl.isNew());
+-      lazy.BrowserSearchTelemetry.recordSapImpression(
+-        this.browser,
+-        menuitem.engine,
+-        "contextmenu_visual"
+-      );
+-    }
+-  }
+-
+-  /**
+-   * Loads a search engine SERP based on the data that this class previously
+-   * attached to `event.target`, which is expected to be a context menu item.
+-   *
+-   * @param {object} options
+-   *   Options objects.
+-   * @param {Event} options.event
+-   *   The event on a context menu item that triggered the search.
+-   * @param {SearchUtils.URL_TYPE} options.searchUrlType
+-   *   A `SearchUtils.URL_TYPE` value indicating the type of search that should
+-   *   be performed. A falsey value is equivalent to
+-   *   `SearchUtils.URL_TYPE.SEARCH` and will perform a usual web search.
+-   */
+-  loadSearch({ event, searchUrlType = null }) {
+-    let { engine, searchTerms, usePrivate, principal, policyContainer } =
+-      event.target;
+-    lazy.SearchUIUtils.loadSearchFromContext({
+-      event,
+-      engine,
+-      policyContainer,
+-      searchUrlType,
+-      usePrivateWindow: usePrivate,
+-      window: this.window,
+-      searchText: searchTerms,
+-      triggeringPrincipal: principal,
+-    });
+-  }
+-
+-  createContainerMenu(aEvent) {
+-    let createMenuOptions = {
+-      isContextMenu: true,
+-      excludeUserContextId: this.contentData.userContextId,
+-    };
+-    return this.window.createUserContextMenu(aEvent, createMenuOptions);
+-  }
+-
+-  /**
+-   * Sets or removes the `badge` attribute on a menuitem. If it should be set,
+-   * it will be set to the value of the `main-context-menu-new-feature-badge`
+-   * l10n string. If the string has already been cached, the badge is set
+-   * synchronously, so there won't be any visual pop-in. Otherwise the string is
+-   * first fetched and cached, and then the badge is set asynchronously.
+-   *
+-   * This method is async but only for ease of implementation. It doesn't need
+-   * to be awaited unless you need to block until the badge is set.
+-   *
+-   * @param {Element}
+-   *   The menuitem that should be badged.
+-   */
+-  async #setNewFeatureBadge(menuitem, shouldShow) {
+-    menuitem.classList.toggle("badge-new", shouldShow);
+-
+-    if (!shouldShow) {
+-      menuitem.removeAttribute("badge");
+-      return;
+-    }
+-
+-    if (this.#newFeatureBadgeL10nString) {
+-      menuitem.setAttribute("badge", this.#newFeatureBadgeL10nString);
+-      return;
+-    }
+-
+-    let value = await this.window.document.l10n.formatValue(
+-      "main-context-menu-new-feature-badge"
+-    );
+-    if (value) {
+-      this.#newFeatureBadgeL10nString = value;
+-      this.#setNewFeatureBadge(menuitem, shouldShow);
+-    }
+-  }
+ }
+diff --git a/browser/base/content/test/contextMenu/browser.toml b/browser/base/content/test/contextMenu/browser.toml
+index 2b96ff5e8d..a954ab0b33 100644
+--- a/browser/base/content/test/contextMenu/browser.toml
++++ b/browser/base/content/test/contextMenu/browser.toml
+@@ -5,7 +5,6 @@ support-files = [
+   "subtst_contextmenu.html",
+   "subtst_contextmenu_input.html",
+   "subtst_contextmenu_add_search_engine.html",
+-  "subtst_contextmenu_xul.xhtml",
+   "ctxmenu-image.png",
+   "../general/head.js",
+   "../general/audio.ogg",
+@@ -18,15 +17,6 @@ tags = "os_integration"
+ 
+ ["browser_bug1798178.js"]
+ 
+-["browser_contextmenu.js"]
+-support-files = [ "../general/video.webm"  ]
+-tags = "fullscreen"
+-skip-if = [
+-  "os == 'linux' && os_version == '24.04' && arch == 'x86_64' && display == 'x11'",
+-  "os == 'mac' && os_version == '10.15' && arch == 'x86_64' && opt", # Bug 1853186
+-  "os == 'mac' && os_version == '15.30' && arch == 'aarch64' && opt", # Bug 1853186
+-]
+-
+ ["browser_contextmenu_add_search_engine.js"]
+ support-files = ["subtst_contextmenu_add_search_engine.html"]
+ skip-if = [
+@@ -34,40 +24,15 @@ skip-if = [
+   "os == 'linux' && os_version == '24.04' && arch == 'x86_64' && display == 'x11'", # disabled on Linux due to bug 513558
+ ]
+ 
+-["browser_contextmenu_badiframe.js"]
+-https_first_disabled = true
+-skip-if = [
+-  "os == 'linux' && os_version == '24.04' && arch == 'x86_64' && display == 'x11' && socketprocess_networking",
+-  "os == 'win'", # Bug 1719856
+-]
+-
+ ["browser_contextmenu_blocked_image_protocols.js"]
+ support-files = ["file_blocked_image_protocols.html"]
+ 
+-["browser_contextmenu_bookmark_link_text.js"]
+-skip-if = [
+-  "os == 'mac' && os_version == '15.30' && arch == 'aarch64'", # Bug 2019466
+-]
+-
+ ["browser_contextmenu_chrome_images.js"]
+ 
+ ["browser_contextmenu_contenteditable.js"]
+ 
+ ["browser_contextmenu_cross_boundary_selection.js"]
+ 
+-["browser_contextmenu_iframe.js"]
+-support-files = ["test_contextmenu_iframe.html"]
+-skip-if = [
+-  "os == 'linux' && os_version == '22.04' && arch == 'x86_64' && display == 'wayland' && socketprocess_networking",
+-  "os == 'linux' && os_version == '24.04' && arch == 'x86_64' && display == 'x11' && socketprocess_networking",
+-]
+-
+-["browser_contextmenu_input.js"]
+-skip-if = [
+-  "os == 'linux' && os_version == '22.04' && arch == 'x86_64' && display == 'wayland'",
+-  "os == 'linux' && os_version == '24.04' && arch == 'x86_64' && display == 'x11'",
+-]
+-
+ ["browser_contextmenu_inspect.js"]
+ skip-if = [
+   "os == 'linux' && os_version == '22.04' && arch == 'x86_64' && display == 'wayland' && socketprocess_networking",
+diff --git a/browser/base/content/test/contextMenu/browser_contextmenu_add_search_engine.js b/browser/base/content/test/contextMenu/browser_contextmenu_add_search_engine.js
+index 19b40e6b4a..552c2969f1 100644
+--- a/browser/base/content/test/contextMenu/browser_contextmenu_add_search_engine.js
++++ b/browser/base/content/test/contextMenu/browser_contextmenu_add_search_engine.js
+@@ -13,14 +13,6 @@ const chrome_base =
+ const HTTP_URL = example_base + "subtst_contextmenu_add_search_engine.html";
+ const CHROME_URL = chrome_base + "subtst_contextmenu_add_search_engine.html";
+ 
+-const askChatMenu = [
+-  "context-ask-chat",
+-  true,
+-  // Need a blank entry here because the Ask Chat submenu is dynamically built with no ids.
+-  "",
+-  null,
+-];
+-
+ add_task(async function test_setup() {
+   await BrowserTestUtils.openNewForegroundTab(gBrowser, HTTP_URL);
+   const contextmenu_common = chrome_base + "contextmenu_common.js";
+@@ -51,9 +43,6 @@ add_task(async function test_text_input_spellcheck_noform() {
+       null,
+       "---",
+       null,
+-      ...askChatMenu,
+-      "---",
+-      null,
+       "spell-check-enabled",
+       true,
+       "spell-dictionaries",
+@@ -82,9 +71,6 @@ add_task(async function test_text_input_spellcheck_noform() {
+           }
+         );
+       },
+-      awaitOnMenuBuilt: {
+-        id: "context-ask-chat",
+-      },
+     }
+   );
+ });
+@@ -93,10 +79,6 @@ add_task(async function test_text_input_spellcheck_loginform() {
+   await test_contextmenu(
+     "#login_text",
+     [
+-      "manage-saved-logins",
+-      true,
+-      "---",
+-      null,
+       "context-undo",
+       false,
+       "context-redo",
+@@ -116,7 +98,8 @@ add_task(async function test_text_input_spellcheck_loginform() {
+       null,
+       "---",
+       null,
+-      ...askChatMenu,
++      "context-add-engine",
++      null,
+       "---",
+       null,
+       "spell-check-enabled",
+@@ -147,9 +130,6 @@ add_task(async function test_text_input_spellcheck_loginform() {
+           }
+         );
+       },
+-      awaitOnMenuBuilt: {
+-        id: "context-ask-chat",
+-      },
+     }
+   );
+ });
+@@ -179,7 +159,6 @@ add_task(async function test_text_input_spellcheck_searchform() {
+       null,
+       "context-add-engine",
+       null,
+-      ...askChatMenu,
+       "---",
+       null,
+       "spell-check-enabled",
+@@ -210,9 +189,6 @@ add_task(async function test_text_input_spellcheck_searchform() {
+           }
+         );
+       },
+-      awaitOnMenuBuilt: {
+-        id: "context-ask-chat",
+-      },
+     }
+   );
+ });
+@@ -249,9 +225,6 @@ add_task(async function test_searchform_non_http() {
+       null,
+       "---",
+       null,
+-      ...askChatMenu,
+-      "---",
+-      null,
+       "spell-check-enabled",
+       true,
+       "spell-dictionaries",
+@@ -280,9 +253,6 @@ add_task(async function test_searchform_non_http() {
+           }
+         );
+       },
+-      awaitOnMenuBuilt: {
+-        id: "context-ask-chat",
+-      },
+     }
+   );
+ });
+diff --git a/browser/base/content/test/contextMenu/browser_contextmenu_blocked_image_protocols.js b/browser/base/content/test/contextMenu/browser_contextmenu_blocked_image_protocols.js
+index 3e8be004fb..3aaf3eb0a8 100644
+--- a/browser/base/content/test/contextMenu/browser_contextmenu_blocked_image_protocols.js
++++ b/browser/base/content/test/contextMenu/browser_contextmenu_blocked_image_protocols.js
+@@ -55,9 +55,6 @@ add_task(async function test_blocked() {
+         let saveImageItem = document.getElementById("context-saveimage");
+         ok(saveImageItem.hidden, "Save Image menu item should be hidden");
+ 
+-        let sendImageItem = document.getElementById("context-sendimage");
+-        ok(!sendImageItem.hidden, "Send Image menu item should be shown");
+-
+         contextMenu.hidePopup();
+       }
+     );
+diff --git a/browser/base/content/test/contextMenu/browser_contextmenu_contenteditable.js b/browser/base/content/test/contextMenu/browser_contextmenu_contenteditable.js
+index 8f91960408..6069ff070f 100644
+--- a/browser/base/content/test/contextMenu/browser_contextmenu_contenteditable.js
++++ b/browser/base/content/test/contextMenu/browser_contextmenu_contenteditable.js
+@@ -17,16 +17,6 @@ Services.scriptloader.loadSubScript(
+   this
+ );
+ 
+-const askChatMenu = [
+-  "context-ask-chat",
+-  true,
+-  // Need a blank entry here because the Ask Chat submenu is dynamically built with no ids.
+-  "",
+-  null,
+-  "---",
+-  null,
+-];
+-
+ async function openMenuAndPaste(browser, useFormatting) {
+   const kElementToUse = "test-contenteditable-spellcheck-false";
+   let oldText = await SpecialPowers.spawn(browser, [kElementToUse], elemID => {
+@@ -55,15 +45,9 @@ async function openMenuAndPaste(browser, useFormatting) {
+       false,
+       "context-selectall",
+       true,
+-      "---",
+-      null,
+-      ...askChatMenu,
+     ],
+     {
+       keepMenuOpen: true,
+-      awaitOnMenuBuilt: {
+-        id: "context-ask-chat",
+-      },
+     }
+   );
+   let popupHidden = BrowserTestUtils.waitForPopupEvent(contextMenu, "hidden");
+diff --git a/browser/base/content/test/contextMenu/browser_contextmenu_linkopen.js b/browser/base/content/test/contextMenu/browser_contextmenu_linkopen.js
+index 66ab578253..062dbddd1e 100644
+--- a/browser/base/content/test/contextMenu/browser_contextmenu_linkopen.js
++++ b/browser/base/content/test/contextMenu/browser_contextmenu_linkopen.js
+@@ -47,19 +47,6 @@ async function activateContextAndWaitFor(selector, where) {
+       );
+       closeMethod = async win => BrowserTestUtils.closeWindow(win);
+       break;
+-    case "smartwindow":
+-      contextMenuItem += "smartwindow";
+-      openPromise = BrowserTestUtils.waitForNewWindow({ url: TEST_LINK }).then(
+-        win => {
+-          ok(
+-            win.document.documentElement.hasAttribute("ai-window"),
+-            "Should have opened a smart window."
+-          );
+-          return win;
+-        }
+-      );
+-      closeMethod = async win => BrowserTestUtils.closeWindow(win);
+-      break;
+   }
+   let contextMenu = document.getElementById("contentAreaContextMenu");
+   is(contextMenu.state, "closed", "checking if popup is closed");
+@@ -109,21 +96,6 @@ add_setup(async function () {
+   });
+ });
+ 
+-add_task(async function test_select_text_link_smartwindow() {
+-  await SpecialPowers.pushPrefEnv({
+-    set: [["browser.smartwindow.enabled", true]],
+-  });
+-  let testTab = await BrowserTestUtils.openNewForegroundTab(
+-    gBrowser,
+-    RESOURCE_LINK
+-  );
+-  for (let elementID of ["test-link", "test-image-link"]) {
+-    await activateContextAndWaitFor("#" + elementID, "smartwindow");
+-  }
+-  BrowserTestUtils.removeTab(testTab);
+-  await SpecialPowers.popPrefEnv();
+-});
+-
+ add_task(async function test_select_text_link() {
+   let testTab = await BrowserTestUtils.openNewForegroundTab(
+     gBrowser,
+diff --git a/browser/base/content/test/contextMenu/browser_contextmenu_spellcheck.js b/browser/base/content/test/contextMenu/browser_contextmenu_spellcheck.js
+index 2f840c7536..7b3ccedc1f 100644
+--- a/browser/base/content/test/contextMenu/browser_contextmenu_spellcheck.js
++++ b/browser/base/content/test/contextMenu/browser_contextmenu_spellcheck.js
+@@ -14,14 +14,6 @@ const example_base =
+   "http://example.com/browser/browser/base/content/test/contextMenu/";
+ const MAIN_URL = example_base + "subtst_contextmenu_input.html";
+ 
+-const askChatMenu = [
+-  "context-ask-chat",
+-  true,
+-  // Need a blank entry here because the Ask Chat submenu is dynamically built with no ids.
+-  "",
+-  null,
+-];
+-
+ add_task(async function test_setup() {
+   await BrowserTestUtils.openNewForegroundTab(gBrowser, MAIN_URL);
+ 
+@@ -55,9 +47,6 @@ add_task(async function test_text_input_spellcheck() {
+       null,
+       "---",
+       null,
+-      ...askChatMenu,
+-      "---",
+-      null,
+       "spell-check-enabled",
+       true,
+       "spell-dictionaries",
+@@ -86,9 +75,6 @@ add_task(async function test_text_input_spellcheck() {
+           }
+         );
+       },
+-      awaitOnMenuBuilt: {
+-        id: "context-ask-chat",
+-      },
+     }
+   );
+ });
+@@ -121,9 +107,6 @@ add_task(async function test_text_input_spellcheckwrong() {
+       null,
+       "---",
+       null,
+-      ...askChatMenu,
+-      "---",
+-      null,
+       "spell-check-enabled",
+       true,
+       "spell-dictionaries",
+@@ -140,9 +123,6 @@ add_task(async function test_text_input_spellcheckwrong() {
+     ],
+     {
+       waitForSpellCheck: true,
+-      awaitOnMenuBuilt: {
+-        id: "context-ask-chat",
+-      },
+     }
+   );
+ });
+@@ -166,9 +146,6 @@ const kCorrectItems = [
+   null,
+   "---",
+   null,
+-  ...askChatMenu,
+-  "---",
+-  null,
+   "spell-check-enabled",
+   true,
+   "spell-dictionaries",
+@@ -187,9 +164,6 @@ const kCorrectItems = [
+ add_task(async function test_text_input_spellcheckcorrect() {
+   await test_contextmenu("#input_spellcheck_correct", kCorrectItems, {
+     waitForSpellCheck: true,
+-    awaitOnMenuBuilt: {
+-      id: "context-ask-chat",
+-    },
+   });
+ });
+ 
+@@ -197,9 +171,6 @@ add_task(async function test_text_input_spellcheck_deadactor() {
+   await test_contextmenu("#input_spellcheck_correct", kCorrectItems, {
+     waitForSpellCheck: true,
+     keepMenuOpen: true,
+-    awaitOnMenuBuilt: {
+-      id: "context-ask-chat",
+-    },
+   });
+   let wgp = gBrowser.selectedBrowser.browsingContext.currentWindowGlobal;
+ 
+@@ -227,9 +198,6 @@ add_task(async function test_text_input_spellcheck_deadactor() {
+   await test_contextmenu("#input_spellcheck_correct", kCorrectItems, {
+     waitForSpellCheck: true,
+     keepMenuOpen: true,
+-    awaitOnMenuBuilt: {
+-      id: "context-ask-chat",
+-    },
+   });
+ 
+   // Now navigate the tab, after ensuring there's an unload listener, so
+@@ -257,9 +225,6 @@ add_task(async function test_text_input_spellcheck_deadactor() {
+   await test_contextmenu("#input_spellcheck_correct", kCorrectItems, {
+     waitForSpellCheck: true,
+     keepMenuOpen: true,
+-    awaitOnMenuBuilt: {
+-      id: "context-ask-chat",
+-    },
+   });
+ 
+   // Check what happens if the actor stays alive by loading the same page
+@@ -277,16 +242,10 @@ add_task(async function test_text_input_spellcheck_deadactor() {
+   // Check the menu still looks the same:
+   await test_contextmenu("#input_spellcheck_correct", kCorrectItems, {
+     waitForSpellCheck: true,
+-    awaitOnMenuBuilt: {
+-      id: "context-ask-chat",
+-    },
+   });
+   // And test it a last time without any navigation:
+   await test_contextmenu("#input_spellcheck_correct", kCorrectItems, {
+     waitForSpellCheck: true,
+-    awaitOnMenuBuilt: {
+-      id: "context-ask-chat",
+-    },
+   });
+ });
+ 
+@@ -309,9 +268,6 @@ add_task(async function test_text_input_spellcheck_multilingual() {
+   await test_contextmenu("#input_spellcheck_correct", kCorrectItems, {
+     waitForSpellCheck: true,
+     keepMenuOpen: true,
+-    awaitOnMenuBuilt: {
+-      id: "context-ask-chat",
+-    },
+   });
+   sandbox
+     .stub(InlineSpellCheckerUI.mRemote, "dictionaryList")
+@@ -321,11 +277,14 @@ add_task(async function test_text_input_spellcheck_multilingual() {
+     .stub(InlineSpellCheckerUI.mRemote, "currentDictionaries")
+     .get(() => ["en-US"])
+     .set(setterSpy);
+-  // Re-init the spellcheck items:
++  // Re-add the dictionaries the way SvalPageMenu's afterDraw adds them:
++  let dictionaryMenu = document.getElementById("spell-dictionaries-menu");
+   InlineSpellCheckerUI.clearDictionaryListFromMenu();
+-  gContextMenu.initSpellingItems();
++  InlineSpellCheckerUI.addDictionaryListToMenu(
++    dictionaryMenu,
++    document.getElementById("spell-language-separator")
++  );
+ 
+-  let dictionaryMenu = document.getElementById("spell-dictionaries-menu");
+   let menuOpen = BrowserTestUtils.waitForPopupEvent(dictionaryMenu, "shown");
+   dictionaryMenu.parentNode.openMenu(true);
+   await menuOpen;
+diff --git a/browser/base/content/test/contextMenu/contextmenu_common.js b/browser/base/content/test/contextMenu/contextmenu_common.js
+index 165f0750f6..204871d4f9 100644
+--- a/browser/base/content/test/contextMenu/contextmenu_common.js
++++ b/browser/base/content/test/contextMenu/contextmenu_common.js
+@@ -2,7 +2,6 @@
+ /* global contextMenu:true */
+ 
+ var lastElement;
+-const FRAME_OS_PID = "context-frameOsPid";
+ 
+ function openContextMenuFor(element, shiftkey, waitForSpellCheck) {
+   // Context menu should be closed before we open it again.
+@@ -70,7 +69,6 @@ function getVisibleMenuItems(aMenu) {
+       } else if (
+         item.id.indexOf("spell-check-dictionary-") != 0 &&
+         item.id != "spell-no-suggestions" &&
+-        item.id != "spell-add-dictionaries-main" &&
+         item.id != "fill-login-no-logins" &&
+         // Inspect accessibility properties does not have an access key. See
+         // bug 1630717 for more details.
+@@ -79,9 +77,7 @@ function getVisibleMenuItems(aMenu) {
+         item.id != "context-copy-link-to-highlight" &&
+         item.id != "context-copy-clean-link-to-highlight"
+       ) {
+-        if (item.id != FRAME_OS_PID) {
+-          ok(key, "menuitem " + item.id + " has an access key");
+-        }
++        ok(key, "menuitem " + item.id + " has an access key");
+         // These entries already had overlapping access keys and we are keeping
+         // their existing ones to avoid disorienting users by changing them.
+         // The duplicate access keys do work, you just have to hit the access
+@@ -92,7 +88,6 @@ function getVisibleMenuItems(aMenu) {
+         // signed in. See Bug 2035895.
+         const allowedAccessKeyDuplicates = [
+           "context-translate-selection",
+-          "context-sendlinktodevice",
+         ];
+ 
+         if (
+@@ -436,11 +431,6 @@ async function test_contextmenu(selector, menuItems, options = {}) {
+       let inspectItems = [];
+       let hasSeparatorAboveAskChat = false;
+       let viewSourceIndex = menuItems.indexOf("context-viewsource");
+-      if (viewSourceIndex == -1) {
+-        viewSourceIndex = menuItems.indexOf(
+-          "context-viewpartialsource-selection"
+-        );
+-      }
+ 
+       const askChatIndex = menuItems.indexOf("context-ask-chat");
+       const isAskChatLastItem = menuItems.at(-6) === "context-ask-chat";
+diff --git a/browser/base/content/test/general/browser.toml b/browser/base/content/test/general/browser.toml
+index 540454b11e..be5e2457d1 100644
+--- a/browser/base/content/test/general/browser.toml
++++ b/browser/base/content/test/general/browser.toml
+@@ -63,16 +63,6 @@ skip-if = [
+ ["browser_bug406216.js"]
+ # DO NOT ADD MORE TESTS HERE. USE A TOPICAL DIRECTORY INSTEAD.
+ 
+-["browser_bug417483.js"]
+-skip-if = [
+-  "os == 'linux' && os_version == '22.04' && arch == 'x86_64' && display == 'wayland'", # Bug 1444703
+-  "os == 'linux' && os_version == '24.04' && arch == 'x86_64' && display == 'x11'", # Bug 1444703
+-  "os == 'mac' && os_version == '10.15' && arch == 'x86_64'",
+-  "os == 'mac' && os_version == '14.70' && arch == 'x86_64'",
+-  "os == 'mac' && os_version == '15.30' && arch == 'aarch64'",
+-]
+-# DO NOT ADD MORE TESTS HERE. USE A TOPICAL DIRECTORY INSTEAD.
+-
+ ["browser_bug424101.js"]
+ # DO NOT ADD MORE TESTS HERE. USE A TOPICAL DIRECTORY INSTEAD.
+ 
+@@ -195,9 +185,6 @@ skip-if = [
+ https_first_disabled = true
+ # DO NOT ADD MORE TESTS HERE. USE A TOPICAL DIRECTORY INSTEAD.
+ 
+-["browser_bug624734.js"]
+-# DO NOT ADD MORE TESTS HERE. USE A TOPICAL DIRECTORY INSTEAD.
+-
+ ["browser_bug664672.js"]
+ # DO NOT ADD MORE TESTS HERE. USE A TOPICAL DIRECTORY INSTEAD.
+ 
+@@ -213,9 +200,6 @@ support-files = [
+ ["browser_bug710878.js"]
+ # DO NOT ADD MORE TESTS HERE. USE A TOPICAL DIRECTORY INSTEAD.
+ 
+-["browser_bug734076.js"]
+-# DO NOT ADD MORE TESTS HERE. USE A TOPICAL DIRECTORY INSTEAD.
+-
+ ["browser_bug749738.js"]
+ # DO NOT ADD MORE TESTS HERE. USE A TOPICAL DIRECTORY INSTEAD.
+ 
+@@ -431,14 +415,6 @@ support-files = [
+ ]
+ # DO NOT ADD MORE TESTS HERE. USE A TOPICAL DIRECTORY INSTEAD.
+ 
+-["browser_save_video_frame.js"]
+-support-files = [
+-  "web_video.html",
+-  "web_video1.webm",
+-  "web_video1.webm^headers^",
+-]
+-# DO NOT ADD MORE TESTS HERE. USE A TOPICAL DIRECTORY INSTEAD.
+-
+ ["browser_star_hsts.js"]
+ # DO NOT ADD MORE TESTS HERE. USE A TOPICAL DIRECTORY INSTEAD.
+ 
+diff --git a/browser/base/content/test/pageinfo/browser_pageinfo_images.js b/browser/base/content/test/pageinfo/browser_pageinfo_images.js
+index d3d08008ff..b0447460a0 100644
+--- a/browser/base/content/test/pageinfo/browser_pageinfo_images.js
++++ b/browser/base/content/test/pageinfo/browser_pageinfo_images.js
+@@ -46,60 +46,6 @@ add_task(async function test_all_images_mentioned() {
+   );
+ });
+ 
+-add_task(async function test_view_image_info() {
+-  await SpecialPowers.pushPrefEnv({
+-    set: [["browser.menu.showViewImageInfo", true]],
+-  });
+-
+-  await BrowserTestUtils.withNewTab(
+-    TEST_PATH + "all_images.html",
+-
+-    async function (browser) {
+-      let contextMenu = document.getElementById("contentAreaContextMenu");
+-      let viewImageInfo = document.getElementById("context-viewimageinfo");
+-
+-      let imageInfo = await SpecialPowers.spawn(browser, [], () => {
+-        let testImg = content.document.querySelector("img");
+-        return {
+-          src: testImg.src,
+-        };
+-      });
+-
+-      await BrowserTestUtils.synthesizeMouseAtCenter(
+-        "img",
+-        { type: "contextmenu", button: 2 },
+-        browser
+-      );
+-
+-      await BrowserTestUtils.waitForEvent(contextMenu, "popupshown");
+-
+-      let promiseMediaLoad = BrowserTestUtils.domWindowOpened().then(win =>
+-        BrowserTestUtils.waitForEvent(win, "page-info-mediapreview-load")
+-      );
+-
+-      contextMenu.activateItem(viewImageInfo);
+-
+-      let pageInfo = (await promiseMediaLoad).target;
+-      let mediaBrowser = pageInfo.document.getElementById("mediaBrowser");
+-
+-      let previewImageInfo = await SpecialPowers.spawn(mediaBrowser, [], () => {
+-        let img = content.document.querySelector("img");
+-        return {
+-          src: img.src,
+-        };
+-      });
+-
+-      Assert.equal(
+-        previewImageInfo.src,
+-        imageInfo.src,
+-        "selected image is correct"
+-      );
+-
+-      await BrowserTestUtils.closeWindow(pageInfo);
+-    }
+-  );
+-});
+-
+ add_task(async function test_image_size() {
+   await BrowserTestUtils.withNewTab(
+     TEST_PATH + "all_images.html",
+diff --git a/browser/base/content/test/referrer/browser.toml b/browser/base/content/test/referrer/browser.toml
+index 7daf22ec84..ddf4d6b804 100644
+--- a/browser/base/content/test/referrer/browser.toml
++++ b/browser/base/content/test/referrer/browser.toml
+@@ -22,25 +22,6 @@ skip-if = [
+   "os == 'linux' && os_version == '24.04' && arch == 'x86_64' && display == 'x11' && opt && socketprocess_networking", # Bug 1972455
+ ]
+ 
+-["browser_referrer_open_link_in_container_tab.js"]
+-skip-if = [
+-  "os == 'linux' && os_version == '22.04' && arch == 'x86_64' && display == 'wayland'", # Bug 1144816
+-  "os == 'linux' && os_version == '24.04' && arch == 'x86_64' && display == 'x11'", # Bug 1144816
+-]
+-
+-["browser_referrer_open_link_in_container_tab2.js"]
+-https_first_disabled = true
+-skip-if = [
+-  "os == 'linux' && os_version == '22.04' && arch == 'x86_64' && display == 'wayland'", # Bug 1144816
+-  "os == 'linux' && os_version == '24.04' && arch == 'x86_64' && display == 'x11'", # Bug 1144816
+-]
+-
+-["browser_referrer_open_link_in_container_tab3.js"]
+-skip-if = [
+-  "os == 'linux' && os_version == '22.04' && arch == 'x86_64' && display == 'wayland'", # Bug 1144816
+-  "os == 'linux' && os_version == '24.04' && arch == 'x86_64' && display == 'x11'", # Bug 1144816
+-]
+-
+ ["browser_referrer_open_link_in_private.js"]
+ skip-if = [
+   "os == 'linux' && os_version == '22.04' && arch == 'x86_64' && display == 'wayland'", # Bug 1145199
+diff --git a/browser/base/content/test/sync/browser.toml b/browser/base/content/test/sync/browser.toml
+index 8d101f8904..eb1f4fed00 100644
+--- a/browser/base/content/test/sync/browser.toml
++++ b/browser/base/content/test/sync/browser.toml
+@@ -1,13 +1,6 @@
+ [DEFAULT]
+ support-files = ["head.js"]
+ 
+-["browser_contextmenu_sendpage.js"]
+-skip-if = [
+-  "os == 'mac' && os_version == '15.30' && arch == 'aarch64'", # Bug 1886299
+-  "os == 'win' && os_version == '11.26100' && arch == 'x86_64' && opt", # Bug 1886299
+-  "os == 'win' && os_version == '11.26200' && arch == 'x86_64' && opt", # Bug 1886299
+-]
+-
+ ["browser_fxa_badge.js"]
+ 
+ ["browser_fxa_web_channel.js"]
+diff --git a/browser/base/content/webext-panels.xhtml b/browser/base/content/webext-panels.xhtml
+index a81e8bab4d..790591cd1f 100644
+--- a/browser/base/content/webext-panels.xhtml
++++ b/browser/base/content/webext-panels.xhtml
+@@ -1,8 +1,8 @@
+ <?xml version="1.0"?>
+ 
+-# This Source Code Form is subject to the terms of the Mozilla Public
+-# License, v. 2.0. If a copy of the MPL was not distributed with this
+-# file, You can obtain one at http://mozilla.org/MPL/2.0/.
++<!-- This Source Code Form is subject to the terms of the Mozilla Public
++   - License, v. 2.0. If a copy of the MPL was not distributed with this
++   - file, You can obtain one at http://mozilla.org/MPL/2.0/. -->
+ 
+ <?csp default-src chrome:; img-src chrome: data:; ?>
+ 
+@@ -33,12 +33,6 @@
+     <html:link rel="localization" href="browser/sidebar.ftl"/>
+   </linkset>
+ 
+-  <!-- nsContextMenu.initNavigationItems expects these elements -->
+-  <commandset id="mainCommandset">
+-    <command id="Browser:Stop" disabled="true" />
+-    <command id="Browser:Reload" disabled="true" />
+-  </commandset>
+-
+   <popupset id="mainPopupSet">
+     <tooltip id="aHTMLTooltip" page="true"/>
+ 
+@@ -50,11 +44,11 @@
+            overflowpadding="4"
+            norolluponanchor="true" />
+ 
++    <!-- showservicesmenu is read by macOS cocoa code to enable the
++       - "services" menu here. -->
+     <menupopup id="contentAreaContextMenu"
+-# read by macOS cocoa code to enable the "services" menu here:
+-             showservicesmenu="true">
+-#include browser-context.inc.xhtml
+-    </menupopup>
++               showservicesmenu="true"/>
++    <script src="chrome://browser/content/sval/sval-page-menu.js"/>
+   </popupset>
+   <html:sidebar-panel-header id="sidebar-panel-header"/>
+ </window>
+diff --git a/browser/base/jar.mn b/browser/base/jar.mn
+index f47fdb1884..58545b4b6c 100644
+--- a/browser/base/jar.mn
++++ b/browser/base/jar.mn
+@@ -29,7 +29,6 @@ browser.jar:
+         content/browser/browser-addons.js             (content/browser-addons.js)
+         content/browser/browser-captivePortal.js      (content/browser-captivePortal.js)
+         content/browser/browser-commands.js           (content/browser-commands.js)
+-        content/browser/browser-context.js            (content/browser-context.js)
+         content/browser/browser-customization.js      (content/browser-customization.js)
+         content/browser/browser-data-submission-info-bar.js (content/browser-data-submission-info-bar.js)
+         content/browser/browser-fullScreenAndPointerLock.js (content/browser-fullScreenAndPointerLock.js)
+@@ -62,7 +61,7 @@ browser.jar:
+         content/browser/utilityOverlay.js                   (content/utilityOverlay.js)
+         content/browser/webext-panels.css                   (content/webext-panels.css)
+         content/browser/webext-panels.js                    (content/webext-panels.js)
+-*       content/browser/webext-panels.xhtml                 (content/webext-panels.xhtml)
++        content/browser/webext-panels.xhtml                 (content/webext-panels.xhtml)
+         content/browser/navigator-toolbox.js                (content/navigator-toolbox.js)
+         content/browser/nsContextMenu.sys.mjs               (content/nsContextMenu.sys.mjs)
+         content/browser/contentTheme.js                     (content/contentTheme.js)
+diff --git a/browser/components/enterprisepolicies/tests/browser/browser_policy_allowfileselectiondialogs.js b/browser/components/enterprisepolicies/tests/browser/browser_policy_allowfileselectiondialogs.js
+index 4ba4a7cf25..86cd923bd0 100644
+--- a/browser/components/enterprisepolicies/tests/browser/browser_policy_allowfileselectiondialogs.js
++++ b/browser/components/enterprisepolicies/tests/browser/browser_policy_allowfileselectiondialogs.js
+@@ -84,7 +84,6 @@ add_task(async function test_context_menu_items_disabled() {
+       "context-savelink",
+       "context-savevideo",
+       "context-saveaudio",
+-      "context-video-saveimage",
+       "context-saveaudio",
+     ]) {
+       Assert.equal(
+diff --git a/browser/components/extensions/test/browser/browser_ext_optionsPage_popups.js b/browser/components/extensions/test/browser/browser_ext_optionsPage_popups.js
+index eb7d9d5c9f..a9fbe98b23 100644
+--- a/browser/components/extensions/test/browser/browser_ext_optionsPage_popups.js
++++ b/browser/components/extensions/test/browser/browser_ext_optionsPage_popups.js
+@@ -108,12 +108,6 @@ add_task(async function test_tab_options_popups() {
+     "context-copylink",
+   ];
+ 
+-  // Test that the "open link in container" menu is available if the containers are enabled
+-  // (which is the default on Nightly, but not on Beta).
+-  if (Services.prefs.getBoolPref("privacy.userContext.enabled")) {
+-    contextMenuItemIds.push("context-openlinkinusercontext-menu");
+-  }
+-
+   for (const itemID of contextMenuItemIds) {
+     const item = contentAreaContextMenu.querySelector(`#${itemID}`);
+ 
+diff --git a/browser/components/extensions/test/browser/browser_ext_pageAction_contextMenu.js b/browser/components/extensions/test/browser/browser_ext_pageAction_contextMenu.js
+index da12e20d6e..72aaa3a60c 100644
+--- a/browser/components/extensions/test/browser/browser_ext_pageAction_contextMenu.js
++++ b/browser/components/extensions/test/browser/browser_ext_pageAction_contextMenu.js
+@@ -44,7 +44,6 @@ let contextMenuItems = {
+   "inspect-separator": "hidden",
+   "context-inspect": "hidden",
+   "context-inspect-a11y": "hidden",
+-  "context-bookmarkpage": "hidden",
+ };
+ if (AppConstants.platform == "macosx") {
+   contextMenuItems["context-back"] = "hidden";
+diff --git a/browser/components/extensions/test/browser/browser_ext_sidebarAction_contextMenu.js b/browser/components/extensions/test/browser/browser_ext_sidebarAction_contextMenu.js
+index d28c93a04f..0020dfe59e 100644
+--- a/browser/components/extensions/test/browser/browser_ext_sidebarAction_contextMenu.js
++++ b/browser/components/extensions/test/browser/browser_ext_sidebarAction_contextMenu.js
+@@ -44,10 +44,8 @@ const extData = {
+ let contextMenuItems = {
+   "context-sep-navigation": "hidden",
+   "context-viewsource": "",
+-  "inspect-separator": "hidden",
+   "context-inspect": "hidden",
+   "context-inspect-a11y": "hidden",
+-  "context-bookmarkpage": "hidden",
+ };
+ if (AppConstants.platform == "macosx") {
+   contextMenuItems["context-back"] = "hidden";
+diff --git a/browser/components/originattributes/test/browser/browser_firstPartyIsolation_saveAs.js b/browser/components/originattributes/test/browser/browser_firstPartyIsolation_saveAs.js
+index 323253bf0e..d10db10a0c 100644
+--- a/browser/components/originattributes/test/browser/browser_firstPartyIsolation_saveAs.js
++++ b/browser/components/originattributes/test/browser/browser_firstPartyIsolation_saveAs.js
+@@ -28,7 +28,6 @@ const TEST_PATH_PAGE = `${TEST_BASE_PATH}file_favicon.png`;
+ 
+ // For the "Save Frame As" test, we will check the channel of the sub-resource
+ // within the frame. In this case, it is a image.
+-const TEST_PATH_FRAME = `${TEST_BASE_PATH}file_favicon.png`;
+ 
+ let MockFilePicker = SpecialPowers.MockFilePicker;
+ MockFilePicker.init();
+@@ -113,24 +112,6 @@ function createPromiseForTransferComplete() {
+   });
+ }
+ 
+-async function doCommandForFrameType() {
+-  info("Opening the frame sub-menu under the context menu.");
+-  let contextMenu = document.getElementById("contentAreaContextMenu");
+-  let frameMenu = contextMenu.querySelector("#frame");
+-  let frameMenuPopup = frameMenu.menupopup;
+-  let frameMenuPopupPromise = BrowserTestUtils.waitForEvent(
+-    frameMenuPopup,
+-    "popupshown"
+-  );
+-
+-  frameMenu.openMenu(true);
+-  await frameMenuPopupPromise;
+-
+-  info("Triggering the save process.");
+-  let saveFrameCommand = contextMenu.querySelector("#context-saveframe");
+-  frameMenuPopup.activateItem(saveFrameCommand);
+-}
+-
+ add_task(async function test_setup() {
+   // Make sure SearchService is ready for it to be called.
+   await SearchService.init();
+@@ -142,12 +123,6 @@ add_task(async function testContextMenuSaveAs() {
+     { type: "video", path: TEST_PATH_VIDEO, target: "#video1" },
+     { type: "image", path: TEST_PATH_IMAGE, target: "#image1" },
+     { type: "page", path: TEST_PATH_PAGE, target: "body" },
+-    {
+-      type: "frame",
+-      path: TEST_PATH_FRAME,
+-      target: "body",
+-      doCommandFunc: doCommandForFrameType,
+-    },
+   ];
+ 
+   for (const data of TEST_DATA) {
+@@ -164,14 +139,6 @@ add_task(async function testContextMenuSaveAs() {
+ 
+     let browser = gBrowser.selectedBrowser;
+ 
+-    if (data.type === "frame") {
+-      browser = await SpecialPowers.spawn(
+-        tab.linkedBrowser,
+-        [],
+-        () => content.document.getElementById("frame1").browsingContext
+-      );
+-    }
+-
+     info("Open the context menu.");
+     await BrowserTestUtils.synthesizeMouseAtCenter(
+       data.target,
+@@ -197,13 +164,9 @@ add_task(async function testContextMenuSaveAs() {
+     );
+ 
+     // Select "Save As" option from context menu.
+-    if (!data.doCommandFunc) {
+-      let saveElement = document.getElementById(`context-save${data.type}`);
+-      info("Triggering the save process.");
+-      contextMenu.activateItem(saveElement);
+-    } else {
+-      await data.doCommandFunc();
+-    }
++    let saveElement = document.getElementById(`context-save${data.type}`);
++    info("Triggering the save process.");
++    contextMenu.activateItem(saveElement);
+ 
+     info("Waiting for the channel.");
+     await observerPromise;
+diff --git a/browser/components/places/tests/browser/browser.toml b/browser/components/places/tests/browser/browser.toml
+index 15fa3293d7..bc45462908 100644
+--- a/browser/components/places/tests/browser/browser.toml
++++ b/browser/components/places/tests/browser/browser.toml
+@@ -17,11 +17,6 @@ prefs = [
+   "browser.tabs.groups.hoverPreview.enabled=false",
+ ]
+ 
+-["browser_addBookmarkForFrame.js"]
+-skip-if = [
+-  "os == 'linux' && os_version == '24.04' && arch == 'x86_64' && display == 'x11' && socketprocess_networking", # Bug 1775655
+-]
+-
+ ["browser_autoshow_bookmarks_toolbar.js"]
+ 
+ ["browser_bookmarkMenu_hiddenWindow.js"]
+diff --git a/browser/components/places/tests/browser/browser_bookmark_popup.js b/browser/components/places/tests/browser/browser_bookmark_popup.js
+index 97a76b52b4..e763301ffc 100644
+--- a/browser/components/places/tests/browser/browser_bookmark_popup.js
++++ b/browser/components/places/tests/browser/browser_bookmark_popup.js
+@@ -469,44 +469,6 @@ add_task(
+   }
+ );
+ 
+-add_task(async function contextmenu_new_bookmark_keypress_no_autoclose() {
+-  await test_bookmarks_popup({
+-    isNewBookmark: true,
+-    async popupShowFn(browser) {
+-      let contextMenu = win.document.getElementById("contentAreaContextMenu");
+-      let awaitPopupShown = BrowserTestUtils.waitForEvent(
+-        contextMenu,
+-        "popupshown"
+-      );
+-      let awaitPopupHidden = BrowserTestUtils.waitForEvent(
+-        contextMenu,
+-        "popuphidden"
+-      );
+-      await BrowserTestUtils.synthesizeMouseAtCenter(
+-        "body",
+-        {
+-          type: "contextmenu",
+-          button: 2,
+-        },
+-        browser
+-      );
+-      await awaitPopupShown;
+-      contextMenu.activateItem(
+-        win.document.getElementById("context-bookmarkpage")
+-      );
+-      await awaitPopupHidden;
+-    },
+-    popupEditFn() {
+-      EventUtils.sendChar("VK_TAB", win);
+-    },
+-    shouldAutoClose: false,
+-    popupHideFn() {
+-      bookmarkPanel.hidePopup();
+-    },
+-    isBookmarkRemoved: false,
+-  });
+-});
+-
+ add_task(async function bookmarks_menu_new_bookmark_remove_bookmark() {
+   await test_bookmarks_popup({
+     isNewBookmark: true,
+diff --git a/browser/components/places/tests/browser/browser_default_bookmark_location.js b/browser/components/places/tests/browser/browser_default_bookmark_location.js
+index b31e4b2059..6dded6b23b 100644
+--- a/browser/components/places/tests/browser/browser_default_bookmark_location.js
++++ b/browser/components/places/tests/browser/browser_default_bookmark_location.js
+@@ -97,55 +97,6 @@ add_task(async function test_shortcut_location() {
+  * Verify that bookmarks created with the link context menu go to the default
+  * bookmark location.
+  */
+-add_task(async function test_context_menu_link() {
+-  for (let t = 0; t < 2; t++) {
+-    if (t == 1) {
+-      // For the second iteration, ensure that the default folder is invalid first.
+-      await createAndRemoveDefaultFolder();
+-    }
+-
+-    await withBookmarksDialog(
+-      true,
+-      async function openDialog() {
+-        const contextMenu = win.document.getElementById(
+-          "contentAreaContextMenu"
+-        );
+-        is(contextMenu.state, "closed", "checking if popup is closed");
+-        let promisePopupShown = BrowserTestUtils.waitForEvent(
+-          contextMenu,
+-          "popupshown"
+-        );
+-        BrowserTestUtils.synthesizeMouseAtCenter(
+-          "a[href*=config]", // Bookmark about:config
+-          { type: "contextmenu", button: 2 },
+-          win.gBrowser.selectedBrowser
+-        );
+-        await promisePopupShown;
+-        contextMenu.activateItem(
+-          win.document.getElementById("context-bookmarklink")
+-        );
+-      },
+-      async function test(dialogWin) {
+-        let expectedFolder = "BookmarksToolbarFolderTitle";
+-        let expectedFolderName = PlacesUtils.getString(expectedFolder);
+-
+-        let folderPicker = dialogWin.document.getElementById(
+-          "editBMPanel_folderMenuList"
+-        );
+-
+-        // Check the initial state of the folder picker.
+-        await TestUtils.waitForCondition(
+-          () => folderPicker.selectedItem.label == expectedFolderName,
+-          "The folder is the expected one."
+-        );
+-      }
+-    );
+-  }
+-});
+-
+-/**
+- * Verify that if we change the location, we persist that selection.
+- */
+ add_task(async function test_change_location_panel() {
+   await clickBookmarkStar(win);
+ 
+diff --git a/browser/components/search/test/browser/browser.toml b/browser/components/search/test/browser/browser.toml
+index 623ded1234..bd9cce101a 100644
+--- a/browser/components/search/test/browser/browser.toml
++++ b/browser/components/search/test/browser/browser.toml
+@@ -34,15 +34,6 @@ support-files = ["test.html", "test_windows1252.html"]
+ ["browser_contentContextMenu.js"]
+ support-files = ["browser_contentContextMenu.xhtml"]
+ 
+-["browser_contentContextMenu_visualSearch.js"]
+-support-files = [
+-  "browser_contentContextMenu.xhtml",
+-  "ctxmenu-image.png",
+-  "firebird.png",
+-  "firebird.png^headers^",
+-  "search-glass.svg",
+-]
+-
+ ["browser_contentSearch.js"]
+ support-files = [
+   "contentSearchBadImage.xml",
+diff --git a/browser/components/search/test/browser/browser_contentContextMenu.js b/browser/components/search/test/browser/browser_contentContextMenu.js
+index 3a9c7eac2a..1f4cdc922c 100644
+--- a/browser/components/search/test/browser/browser_contentContextMenu.js
++++ b/browser/components/search/test/browser/browser_contentContextMenu.js
+@@ -3,13 +3,6 @@
+  */
+ 
+ add_task(async function () {
+-  await SpecialPowers.pushPrefEnv({
+-    set: [
+-      ["browser.search.separatePrivateDefault", true],
+-      ["browser.search.separatePrivateDefault.ui.enabled", true],
+-    ],
+-  });
+-
+   const url =
+     "http://mochi.test:8888/browser/browser/components/search/test/browser/browser_contentContextMenu.xhtml";
+   await BrowserTestUtils.openNewForegroundTab(gBrowser, url);
+@@ -20,15 +13,6 @@ add_task(async function () {
+     "contentAreaContextMenu"
+   );
+ 
+-  const originalPrivateDefault = await SearchService.getDefaultPrivate();
+-  let otherPrivateDefault;
+-  for (let engine of await SearchService.getVisibleEngines()) {
+-    if (engine.name != originalPrivateDefault.name) {
+-      otherPrivateDefault = engine;
+-      break;
+-    }
+-  }
+-
+   // Tests if the "Search <engine> for '<some terms>'" context menu item is
+   // shown for the given query string of an element. Tests to make sure label
+   // includes the proper search terms.
+@@ -42,108 +26,74 @@ add_task(async function () {
+   //   expectedLabelContents: The menu item label should contain a portion of
+   //                          this string. Will only be tested if shouldBeShown
+   //                          is true.
+-  //   shouldPrivateBeShown: The display state of the Private Window menu item.
+-  //   expectedPrivateLabelContents: The menu item label for the Private Window
+-  //                                 should contain a portion of this string.
+-  //                                 Will only be tested if shouldPrivateBeShown
+-  //                                 is true.
+   let tests = [
+     {
+       id: "link",
+       isSelected: true,
+       shouldBeShown: true,
+       expectedLabelContents: "I'm a link!",
+-      shouldPrivateBeShown: true,
+-      expectedPrivateLabelContents: "Search in",
+     },
+     {
+       id: "link",
+       isSelected: false,
+       shouldBeShown: true,
+       expectedLabelContents: "I'm a link!",
+-      shouldPrivateBeShown: true,
+-      expectedPrivateLabelContents: "Search in",
+     },
+     {
+       id: "longLink",
+       isSelected: true,
+       shouldBeShown: true,
+       expectedLabelContents: "I'm a really lo" + ellipsis,
+-      shouldPrivateBeShown: true,
+-      expectedPrivateLabelContents: "Search in",
+     },
+     {
+       id: "longLink",
+       isSelected: false,
+       shouldBeShown: true,
+       expectedLabelContents: "I'm a really lo" + ellipsis,
+-      shouldPrivateBeShown: true,
+-      expectedPrivateLabelContents: "Search in",
+     },
+     {
+       id: "plainText",
+       isSelected: true,
+       shouldBeShown: true,
+       expectedLabelContents: "Right clicking " + ellipsis,
+-      shouldPrivateBeShown: true,
+-      expectedPrivateLabelContents: "Search in",
+     },
+     {
+       id: "plainText",
+       isSelected: false,
+       shouldBeShown: false,
+-      shouldPrivateBeShown: false,
+     },
+     {
+       id: "mixedContent",
+       isSelected: true,
+       shouldBeShown: true,
+       expectedLabelContents: "I'm some text, " + ellipsis,
+-      shouldPrivateBeShown: true,
+-      expectedPrivateLabelContents: "Search in",
+     },
+     {
+       id: "mixedContent",
+       isSelected: false,
+       shouldBeShown: false,
+-      shouldPrivateBeShown: false,
+     },
+     {
+       id: "partialLink",
+       isSelected: true,
+       shouldBeShown: true,
+       expectedLabelContents: "link selection",
+-      shouldPrivateBeShown: true,
+-      expectedPrivateLabelContents: "Search in",
+     },
+     {
+       id: "partialLink",
+       isSelected: false,
+       shouldBeShown: true,
+       expectedLabelContents: "A partial link " + ellipsis,
+-      shouldPrivateBeShown: true,
+-      expectedPrivateLabelContents: "Search with " + otherPrivateDefault.name,
+-      changePrivateDefaultEngine: true,
+     },
+     {
+       id: "surrogatePair",
+       isSelected: true,
+       shouldBeShown: true,
+       expectedLabelContents: "This character\uD83D\uDD25" + ellipsis,
+-      shouldPrivateBeShown: true,
+-      expectedPrivateLabelContents: "Search with " + otherPrivateDefault.name,
+-      changePrivateDefaultEngine: true,
+     },
+   ];
+ 
+   for (let test of tests) {
+-    if (test.changePrivateDefaultEngine) {
+-      await SearchService.setDefaultPrivate(
+-        otherPrivateDefault,
+-        SearchService.CHANGE_REASON.UNKNOWN
+-      );
+-    }
+-
+     await SpecialPowers.spawn(
+       gBrowser.selectedBrowser,
+       [{ selectElement: test.isSelected ? test.id : null }],
+@@ -192,37 +142,12 @@ add_task(async function () {
+       );
+     }
+ 
+-    menuItem = document.getElementById("context-searchselect-private");
+-    is(
+-      menuItem.hidden,
+-      !test.shouldPrivateBeShown,
+-      "private search context menu item is shown for  '#" + test.id + "' "
+-    );
+-
+-    if (test.shouldPrivateBeShown) {
+-      ok(
+-        menuItem.label.includes(test.expectedPrivateLabelContents),
+-        "Menu item text '" +
+-          menuItem.label +
+-          "' contains the correct search terms '" +
+-          test.expectedPrivateLabelContents +
+-          "'"
+-      );
+-    }
+-
+     let popupHiddenPromise = BrowserTestUtils.waitForEvent(
+       contentAreaContextMenu,
+       "popuphidden"
+     );
+     contentAreaContextMenu.hidePopup();
+     await popupHiddenPromise;
+-
+-    if (test.changePrivateDefaultEngine) {
+-      await SearchService.setDefaultPrivate(
+-        originalPrivateDefault,
+-        SearchService.CHANGE_REASON.UNKNOWN
+-      );
+-    }
+   }
+ 
+   // Cleanup.
+diff --git a/browser/components/search/test/browser/browser_contextmenu.js b/browser/components/search/test/browser/browser_contextmenu.js
+index c99563964b..2ff05def9f 100644
+--- a/browser/components/search/test/browser/browser_contextmenu.js
++++ b/browser/components/search/test/browser/browser_contextmenu.js
+@@ -14,7 +14,6 @@ requestLongerTimeout(3);
+ AddonTestUtils.initMochitest(this);
+ 
+ const ENGINE_ITEM_ID = "context-searchselect";
+-const PRIVATE_ENGINE_ITEM_ID = "context-searchselect-private";
+ 
+ const ENGINE_NAME = "mozSearch";
+ const ENGINE_URL =
+@@ -243,16 +242,13 @@ add_task(async function test() {
+   for (let separatePrivateDefault of [false, true]) {
+     for (let separatePrivateDefaultUiEnabled of [false, true]) {
+       for (let inPrivateWindow of [false, true]) {
+-        for (let checkPrivateItem of [false, true]) {
+-          for (let defaultPrivateEngine of [engine, privateEngine]) {
+-            await computeExpectedAndDoTest({
+-              separatePrivateDefault,
+-              separatePrivateDefaultUiEnabled,
+-              defaultPrivateEngine,
+-              inPrivateWindow,
+-              checkPrivateItem,
+-            });
+-          }
++        for (let defaultPrivateEngine of [engine, privateEngine]) {
++          await computeExpectedAndDoTest({
++            separatePrivateDefault,
++            separatePrivateDefaultUiEnabled,
++            defaultPrivateEngine,
++            inPrivateWindow,
++          });
+         }
+       }
+     }
+@@ -273,16 +269,12 @@ add_task(async function test() {
+  *   The engine to set as the default private engine.
+  * @param {boolean} options.inPrivateWindow
+  *   Whether the test should start in a private window.
+- * @param {boolean} options.checkPrivateItem
+- *   Which menuitem to check. False means the non-private search menuitem, and
+- *   true means the private search menuitem.
+  */
+ async function computeExpectedAndDoTest({
+   separatePrivateDefault,
+   separatePrivateDefaultUiEnabled,
+   defaultPrivateEngine,
+   inPrivateWindow,
+-  checkPrivateItem,
+ }) {
+   // When `separatePrivateDefault.ui.enabled` is false, `setDefaultPrivate()`
+   // will set the non-private default, which would make this test more complex
+@@ -292,38 +284,17 @@ async function computeExpectedAndDoTest({
+     defaultPrivateEngine = null;
+   }
+ 
+-  let expectedShown =
+-    !checkPrivateItem || (!inPrivateWindow && separatePrivateDefaultUiEnabled);
+-
+-  let expectedLabel;
+-  let expectedBaseUrl;
+-  let expectedOpensNewPrivateWindow;
+-  if (expectedShown) {
+-    let shouldUsePrivateEngine =
+-      defaultPrivateEngine && defaultPrivateEngine != engine;
+-
+-    if (checkPrivateItem) {
+-      expectedLabel =
+-        !inPrivateWindow && shouldUsePrivateEngine
+-          ? "Search with " + PRIVATE_ENGINE_NAME + " in a Private Window"
+-          : "Search in a Private Window";
+-      expectedOpensNewPrivateWindow = !inPrivateWindow;
+-    } else {
+-      shouldUsePrivateEngine &&= inPrivateWindow;
+-      let expectedName = shouldUsePrivateEngine
+-        ? PRIVATE_ENGINE_NAME
+-        : ENGINE_NAME;
+-      expectedLabel =
+-        "Search " + expectedName + " for \u201ctest%20search\u201d";
+-      expectedOpensNewPrivateWindow = false;
+-    }
+-
+-    expectedBaseUrl = shouldUsePrivateEngine ? PRIVATE_ENGINE_URL : ENGINE_URL;
+-  }
+-
+-  let itemIdToCheck = checkPrivateItem
+-    ? PRIVATE_ENGINE_ITEM_ID
+-    : ENGINE_ITEM_ID;
++  let expectedShown = true;
++  let shouldUsePrivateEngine =
++    defaultPrivateEngine && defaultPrivateEngine != engine && inPrivateWindow;
++  let expectedName = shouldUsePrivateEngine ? PRIVATE_ENGINE_NAME : ENGINE_NAME;
++  let expectedLabel =
++    "Search " + expectedName + " for \u201ctest%20search\u201d";
++  let expectedOpensNewPrivateWindow = false;
++  let expectedBaseUrl = shouldUsePrivateEngine
++    ? PRIVATE_ENGINE_URL
++    : ENGINE_URL;
++  let itemIdToCheck = ENGINE_ITEM_ID;
+ 
+   await doTest({
+     separatePrivateDefault,
+diff --git a/browser/locales/en-US/browser/browserContext.ftl b/browser/locales/en-US/browser/browserContext.ftl
+index 447bff730e..4062dd8465 100644
+--- a/browser/locales/en-US/browser/browserContext.ftl
++++ b/browser/locales/en-US/browser/browserContext.ftl
+@@ -95,44 +95,6 @@ main-context-menu-page-save =
+ 
+ ## Simple menu items
+ 
+-main-context-menu-bookmark-page =
+-    .aria-label = Bookmark Page…
+-    .accesskey = m
+-    .tooltiptext = Bookmark page
+-
+-# This menuitem is only visible on macOS
+-# Cannot be shown at the same time as main-context-menu-edit-bookmark-mac,
+-# so should probably have the same access key if possible.
+-main-context-menu-bookmark-page-mac =
+-    .label = Bookmark Page…
+-    .accesskey = m
+-
+-# This menuitem is only visible on macOS
+-# Cannot be shown at the same time as main-context-menu-bookmark-page-mac,
+-# so should probably have the same access key if possible.
+-main-context-menu-edit-bookmark-mac =
+-    .label = Edit Bookmark…
+-    .accesskey = m
+-
+-# Variables
+-#   $shortcut (String) - A keyboard shortcut for the add bookmark command.
+-main-context-menu-bookmark-page-with-shortcut =
+-    .aria-label = Bookmark Page…
+-    .accesskey = m
+-    .tooltiptext = Bookmark page ({ $shortcut })
+-
+-main-context-menu-edit-bookmark =
+-    .aria-label = Edit Bookmark…
+-    .accesskey = m
+-    .tooltiptext = Edit bookmark
+-
+-# Variables
+-#   $shortcut (String) - A keyboard shortcut for the edit bookmark command.
+-main-context-menu-edit-bookmark-with-shortcut =
+-    .aria-label = Edit Bookmark…
+-    .accesskey = m
+-    .tooltiptext = Edit bookmark ({ $shortcut })
+-
+ main-context-menu-open-link =
+     .label = Open Link
+     .accesskey = O
+@@ -145,10 +107,6 @@ main-context-menu-open-link-split-view =
+     .label = Open Link in Split View
+     .accesskey = M
+ 
+-main-context-menu-open-link-container-tab =
+-    .label = Open Link in New Container Tab
+-    .accesskey = w
+-
+ main-context-menu-open-link-new-window =
+     .label = Open Link in New Window
+     .accesskey = d
+@@ -157,10 +115,6 @@ main-context-menu-open-link-new-private-window =
+     .label = Open Link in New Private Window
+     .accesskey = P
+ 
+-main-context-menu-bookmark-link-2 =
+-    .label = Bookmark Link…
+-    .accesskey = B
+-
+ main-context-menu-save-link =
+     .label = Save Link As…
+     .accesskey = k
+@@ -296,28 +250,10 @@ main-context-menu-image-save-as =
+     .label = Save Image As…
+     .accesskey = v
+ 
+-main-context-menu-image-email =
+-    .label = Email Image…
+-    .accesskey = g
+-
+ main-context-menu-image-set-image-as-background =
+     .label = Set Image as Desktop Background…
+     .accesskey = S
+ 
+-main-context-menu-image-info =
+-    .label = View Image Info
+-    .accesskey = f
+-
+-main-context-menu-image-desc =
+-    .label = View Description
+-    .accesskey = D
+-
+-# Variables
+-#   $engine (String) - Name of the search engine that will perform the search.
+-main-context-menu-visual-search-2 =
+-    .label = Search Image with { $engine }
+-    .accesskey = e
+-
+ main-context-menu-video-save-as =
+     .label = Save Video As…
+     .accesskey = v
+@@ -326,31 +262,9 @@ main-context-menu-audio-save-as =
+     .label = Save Audio As…
+     .accesskey = v
+ 
+-main-context-menu-video-take-snapshot =
+-    .label = Take Snapshot…
+-    .accesskey = S
+-
+-main-context-menu-video-email =
+-    .label = Email Video…
+-    .accesskey = a
+-
+-main-context-menu-audio-email =
+-    .label = Email Audio…
+-    .accesskey = a
+-
+-main-context-menu-send-to-device-2 =
+-    .label = Send to Device
+-    .accesskey = n
+-
+-main-context-menu-send-to-mobile-2 =
+-    .label = Send to Mobile
+-    .accesskey = n
+-
+ ## Displayed within the send tab submenu to prompt users to sign in, enable sync, pair a device, or troubleshoot device issues.
+ 
+ main-context-menu-send-to-mobile-sign-in = Sign in to Send Tabs
+-main-context-menu-send-to-mobile-enable-sync2 = Enable sync to send a tab
+-main-context-menu-send-to-mobile-connect-phone2 = Connect your phone
+ main-context-menu-send-to-mobile-device-missing2 = Don’t See Your Device?
+ main-context-menu-send-to-mobile-sign-in-from-link = Sign in to Send a Link
+ main-context-menu-send-to-mobile-sign-in-from-page = Sign in to Send a Page
+@@ -367,62 +281,10 @@ main-context-menu-add-engine =
+     .label = Add Search Engine
+     .accesskey = S
+ 
+-main-context-menu-link-send-to-device =
+-    .label = Send Link to Device
+-    .accesskey = n
+-
+-main-context-menu-link-send-to-mobile =
+-    .label = Send Link to Mobile
+-    .accesskey = n
+-
+-main-context-menu-frame =
+-    .label = This Frame
+-    .accesskey = h
+-
+-main-context-menu-frame-show-this =
+-    .label = Show Only This Frame
+-    .accesskey = S
+-
+-main-context-menu-frame-open-tab =
+-    .label = Open Frame in New Tab
+-    .accesskey = T
+-
+-main-context-menu-frame-open-window =
+-    .label = Open Frame in New Window
+-    .accesskey = W
+-
+-main-context-menu-frame-reload =
+-    .label = Reload Frame
+-    .accesskey = R
+-
+-main-context-menu-frame-add-bookmark =
+-    .label = Bookmark Frame…
+-    .accesskey = m
+-
+-main-context-menu-frame-save-as =
+-    .label = Save Frame As…
+-    .accesskey = F
+-
+-main-context-menu-frame-print =
+-    .label = Print Frame…
+-    .accesskey = P
+-
+-main-context-menu-frame-view-source =
+-    .label = View Frame Source
+-    .accesskey = V
+-
+-main-context-menu-frame-view-info =
+-    .label = View Frame Info
+-    .accesskey = I
+-
+ main-context-menu-print-selection-2 =
+     .label = Print Selection…
+     .accesskey = r
+ 
+-main-context-menu-view-selection-source =
+-    .label = View Selection Source
+-    .accesskey = e
+-
+ main-context-menu-take-screenshot =
+     .label = Take Screenshot
+     .accesskey = T
+@@ -450,19 +312,10 @@ main-context-menu-eme-learn-more =
+     .label = Learn more about DRM…
+     .accesskey = D
+ 
+-# Variables
+-#   $containerName (String): The name of the current container
+-main-context-menu-open-link-in-container-tab =
+-    .label = Open Link in New { $containerName } Tab
+-    .accesskey = T
+-
+ main-context-menu-reveal-password =
+     .label = Reveal Password
+     .accesskey = v
+ 
+-# The label of a badge shown in menu items to call out new features.
+-main-context-menu-new-feature-badge = New
+-
+ main-context-menu-pdfjs-copy-page =
+     .label = Copy page
+ 
+diff --git a/browser/locales/en-US/chrome/browser/browser.properties b/browser/locales/en-US/chrome/browser/browser.properties
+index b043b31949..159e2148c7 100644
+--- a/browser/locales/en-US/chrome/browser/browser.properties
++++ b/browser/locales/en-US/chrome/browser/browser.properties
+@@ -11,13 +11,6 @@ openFile=Open File
+ # %2$S is the selection string.
+ contextMenuSearch=Search %1$S for “%2$S”
+ contextMenuSearch.accesskey=S
+-contextMenuPrivateSearch=Search in a Private Window
+-contextMenuPrivateSearch.accesskey=h
+-# LOCALIZATION NOTE (contextMenuPrivateSearchOtherEngine): %S is the search
+-# engine name as set for Private Browsing mode. This label is only used when
+-# this engine is different from the default engine name used in normal mode.
+-contextMenuPrivateSearchOtherEngine=Search with %S in a Private Window
+-contextMenuPrivateSearchOtherEngine.accesskey=h
+ 
+ # bookmark dialog strings
+ 
+diff --git a/browser/themes/linux/browser.css b/browser/themes/linux/browser.css
+index e64636b731..bab2cf8bff 100644
+--- a/browser/themes/linux/browser.css
++++ b/browser/themes/linux/browser.css
+@@ -3,7 +3,6 @@
+  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+ 
+ @import url("chrome://browser/skin/browser-shared.css");
+-@import url("chrome://browser/skin/contextmenu.css");
+ 
+ /**
+  * We still want to do some of the tweaks that browser-colors does, like
+diff --git a/browser/themes/linux/jar.mn b/browser/themes/linux/jar.mn
+index 0a6465a26f..d83446c918 100644
+--- a/browser/themes/linux/jar.mn
++++ b/browser/themes/linux/jar.mn
+@@ -6,7 +6,6 @@ browser.jar:
+ % skin browser classic/1.0 %skin/classic/browser/
+ #include ../shared/jar.inc.mn
+   skin/classic/browser/browser.css
+-  skin/classic/browser/contextmenu.css                (../shared/contextmenu.css)
+   skin/classic/browser/monitor-base.png
+   skin/classic/browser/monitor-border.png
+   skin/classic/browser/pageInfo.png
+diff --git a/browser/themes/windows/browser.css b/browser/themes/windows/browser.css
+index 4af427f45b..671a081e20 100644
+--- a/browser/themes/windows/browser.css
++++ b/browser/themes/windows/browser.css
+@@ -3,7 +3,6 @@
+  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+ 
+ @import url("chrome://browser/skin/browser-shared.css");
+-@import url("chrome://browser/skin/contextmenu.css");
+ 
+ :root[customtitlebar]:not([lwtheme], [builtintheme]) {
+   @media (-moz-windows-accent-color-in-titlebar) and -moz-pref("browser.theme.windows.accent-color-in-tabs.enabled") {
+@@ -262,15 +261,3 @@ menupopup[touchmode] :is(menu, menuitem, menucaption) {
+   padding-block: var(--panel-menuitem-padding-block);
+ }
+ 
+-#contentAreaContextMenu[touchmode] > #context-navigation > menuitem {
+-  /* The navigation menuitems are bigger to begin with because of their inner padding,
+-   * so calculate the padding-block to match normal menuitems height when in touchmode.
+-   * 3.5em is the desired menuitem height (~42px), minus the menuitem actual height devided by 2. */
+-  padding-block: calc((3.5em - 32px) / 2);
+-}
+-
+-/* Other menu separators don't extend all the way to the menu edges, but the
+-   one below the navigation buttons in the content context menu should. */
+-#context-sep-navigation {
+-  padding-inline: 0;
+-}
+diff --git a/browser/themes/windows/jar.mn b/browser/themes/windows/jar.mn
+index 7d44c52adf..4f885e7861 100644
+--- a/browser/themes/windows/jar.mn
++++ b/browser/themes/windows/jar.mn
+@@ -6,7 +6,6 @@ browser.jar:
+ % skin browser classic/1.0 %skin/classic/browser/
+ #include ../shared/jar.inc.mn
+   skin/classic/browser/browser.css
+-  skin/classic/browser/contextmenu.css            (../shared/contextmenu.css)
+   skin/classic/browser/monitor-base.png
+   skin/classic/browser/monitor-border.png
+   skin/classic/browser/pageInfo.png
+diff --git a/eslint-file-globals.config.mjs b/eslint-file-globals.config.mjs
+index d6ee4caca7..d8c32a8edf 100644
+--- a/eslint-file-globals.config.mjs
++++ b/eslint-file-globals.config.mjs
+@@ -89,7 +89,6 @@ export default [
+       "browser/base/content/browser-a11yUtils.js",
+       "browser/base/content/browser-addons.js",
+       "browser/base/content/browser-commands.js",
+-      "browser/base/content/browser-context.js",
+       "browser/base/content/browser-customization.js",
+       "browser/base/content/browser-fullScreenAndPointerLock.js",
+       "browser/base/content/browser-gestureSupport.js",
+diff --git a/toolkit/components/pdfjs/content/PdfjsContextMenu.sys.mjs b/toolkit/components/pdfjs/content/PdfjsContextMenu.sys.mjs
+index 1d9c2e24d1..52cdd4b331 100644
+--- a/toolkit/components/pdfjs/content/PdfjsContextMenu.sys.mjs
++++ b/toolkit/components/pdfjs/content/PdfjsContextMenu.sys.mjs
+@@ -13,135 +13,15 @@
+  * limitations under the License.
+  */
+ 
+-const lazy = {};
+-
+-import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
+-
+-XPCOMUtils.defineLazyPreferenceGetter(
+-  lazy,
+-  "PDFJS_ENABLE_COMMENT",
+-  "pdfjs.enableComment",
+-  false
+-);
+-
++/**
++ * Runs the page menu's pdf.js items in the viewer the menu opened on. Which
++ * of them show is read from the context's `pdfStates`.
++ */
+ export class PdfjsContextMenu {
+   #contextMenu;
+ 
+-  #isInPDFViewer = false;
+-
+-  #isInPDFEditor = false;
+-
+-  #isInPagesEditor = false;
+-
+-  #pdfStates = null;
+-
+-  constructor(aContextMenu, aContext) {
++  constructor(aContextMenu) {
+     this.#contextMenu = aContextMenu;
+-    this.#isInPDFViewer = aContext.inPDFViewer;
+-    this.#pdfStates = aContext.pdfStates;
+-    this.#isInPDFEditor = !!this.#pdfStates?.isEditing;
+-    this.#isInPagesEditor = this.#pdfStates?.hasSelectedPages;
+-  }
+-
+-  initItems() {
+-    const contextMenu = this.#contextMenu;
+-    for (const id of [
+-      "context-pdfjs-undo",
+-      "context-pdfjs-redo",
+-      "context-sep-pdfjs-redo",
+-      "context-pdfjs-cut",
+-      "context-pdfjs-copy",
+-      "context-pdfjs-paste",
+-      "context-pdfjs-delete",
+-      "context-pdfjs-select-all",
+-      "context-sep-pdfjs-select-all",
+-    ]) {
+-      contextMenu.showItem(id, this.#isInPDFEditor);
+-    }
+-    for (const id of [
+-      "context-pdfjs-copy-page",
+-      "context-pdfjs-cut-page",
+-      "context-pdfjs-delete-page",
+-      "context-pdfjs-save-page",
+-      "context-sep-pdfjs-save-page",
+-    ]) {
+-      contextMenu.showItem(id, this.#isInPagesEditor);
+-    }
+-
+-    if (this.#isInPDFViewer && this.#isInPagesEditor) {
+-      contextMenu.showItem("context-savepage", false);
+-      return;
+-    }
+-
+-    if (this.#isInPDFViewer && this.#isInPDFEditor) {
+-      contextMenu.showItem("context-selectall", false);
+-      contextMenu.showItem("context-saveimage", false);
+-    }
+-
+-    const hasSelectedText = this.#pdfStates?.hasSelectedText ?? false;
+-    contextMenu.showItem(
+-      "context-pdfjs-comment-selection",
+-      lazy.PDFJS_ENABLE_COMMENT && hasSelectedText
+-    );
+-    contextMenu.showItem("context-pdfjs-highlight-selection", hasSelectedText);
+-
+-    if (!this.#isInPDFEditor) {
+-      return;
+-    }
+-
+-    const {
+-      isEmpty,
+-      hasSomethingToUndo,
+-      hasSomethingToRedo,
+-      hasSelectedEditor,
+-    } = this.#pdfStates;
+-
+-    const hasEmptyClipboard = !Services.clipboard.hasDataMatchingFlavors(
+-      ["application/pdfjs"],
+-      Ci.nsIClipboard.kGlobalClipboard
+-    );
+-
+-    contextMenu.setItemAttr(
+-      "context-pdfjs-undo",
+-      "disabled",
+-      !hasSomethingToUndo
+-    );
+-    contextMenu.setItemAttr(
+-      "context-pdfjs-redo",
+-      "disabled",
+-      !hasSomethingToRedo
+-    );
+-    contextMenu.setItemAttr(
+-      "context-sep-pdfjs-redo",
+-      "disabled",
+-      !hasSomethingToUndo && !hasSomethingToRedo
+-    );
+-    contextMenu.setItemAttr(
+-      "context-pdfjs-cut",
+-      "disabled",
+-      isEmpty || !hasSelectedEditor
+-    );
+-    contextMenu.setItemAttr(
+-      "context-pdfjs-copy",
+-      "disabled",
+-      isEmpty || !hasSelectedEditor
+-    );
+-    contextMenu.setItemAttr(
+-      "context-pdfjs-paste",
+-      "disabled",
+-      hasEmptyClipboard
+-    );
+-    contextMenu.setItemAttr(
+-      "context-pdfjs-delete",
+-      "disabled",
+-      isEmpty || !hasSelectedEditor
+-    );
+-    contextMenu.setItemAttr("context-pdfjs-select-all", "disabled", isEmpty);
+-    contextMenu.setItemAttr(
+-      "context-sep-pdfjs-select-all",
+-      "disabled",
+-      isEmpty
+-    );
+   }
+ 
+   cmd(aName) {
+diff --git a/toolkit/components/pdfjs/test/browser_pdfjs_pages_contextmenu.js b/toolkit/components/pdfjs/test/browser_pdfjs_pages_contextmenu.js
+index 073e3a890c..c36f9f03fc 100644
+--- a/toolkit/components/pdfjs/test/browser_pdfjs_pages_contextmenu.js
++++ b/toolkit/components/pdfjs/test/browser_pdfjs_pages_contextmenu.js
+@@ -54,7 +54,6 @@ async function getPagesContextMenuItems(
+         "context-pdfjs-cut-page",
+         "context-pdfjs-delete-page",
+         "context-pdfjs-save-page",
+-        "context-sep-pdfjs-save-page",
+       ];
+       let statesChangedPromise;
+       if (waitForStatesChanged) {
+diff --git a/toolkit/components/printing/tests/browser.toml b/toolkit/components/printing/tests/browser.toml
+index 0c8f8dc692..9c39b58559 100644
+--- a/toolkit/components/printing/tests/browser.toml
++++ b/toolkit/components/printing/tests/browser.toml
+@@ -43,8 +43,6 @@ support-files = ["file_link_modulepreload.html"]
+ 
+ ["browser_print_bcg_id_overflow.js"]
+ 
+-["browser_print_context_menu.js"]
+-
+ ["browser_print_coop.js"]
+ support-files = [
+   "file_print_coop_helper.html",
+diff --git a/toolkit/components/viewsource/test/browser/browser.toml b/toolkit/components/viewsource/test/browser/browser.toml
+index d16cda2d78..2632d702cc 100644
+--- a/toolkit/components/viewsource/test/browser/browser.toml
++++ b/toolkit/components/viewsource/test/browser/browser.toml
+@@ -1,20 +1,9 @@
+ [DEFAULT]
+ support-files = [
+   "head.js",
+-  "file_bug464222.html",
+   "file_bug2048851.html",
+ ]
+ 
+-["browser_bug464222.js"]
+-https_first_disabled = true
+-
+-["browser_bug713810.js"]
+-skip-if = [
+-  "os == 'win' && os_version == '11.26100' && arch == 'x86_64' && opt", # Bug 1775668
+-  "os == 'win' && os_version == '11.26200' && arch == 'x86_64' && opt", # Bug 1775668
+-  "os == 'mac' && os_version == '15.30' && arch == 'aarch64'", # Bug 1775668
+-]
+-
+ ["browser_bug2048851.js"]
+ 
+ ["browser_contextmenu.js"]
+@@ -30,15 +19,6 @@ skip-if = [
+ 
+ ["browser_open_docgroup.js"]
+ 
+-["browser_partialsource.js"]
+-skip-if = [
+-  "os == 'mac' && os_version == '10.15' && arch == 'x86_64' && opt", # Bug 1713913 - new Fission platform triage
+-  "os == 'mac' && os_version == '14.70' && arch == 'x86_64' && opt", # Bug 1713913 - new Fission platform triage
+-  "os == 'mac' && os_version == '15.30' && arch == 'aarch64' && opt", # Bug 1713913 - new Fission platform triage
+-]
+-
+-["browser_srcdoc.js"]
+-
+ ["browser_validatefilename.js"]
+ 
+ ["browser_viewsource_newwindow.js"]
+diff --git a/toolkit/components/viewsource/test/browser/browser_contextmenu.js b/toolkit/components/viewsource/test/browser/browser_contextmenu.js
+index dd0e42a886..3df13e433c 100644
+--- a/toolkit/components/viewsource/test/browser/browser_contextmenu.js
++++ b/toolkit/components/viewsource/test/browser/browser_contextmenu.js
+@@ -26,19 +26,6 @@ add_task(async function () {
+   }
+ 
+   gBrowser.removeTab(newTab);
+-
+-  // Selection source in view source tab
+-  expectedData = [];
+-  newTab = await openDocumentSelect(source, "body");
+-  await onViewSourceWindowOpen(window);
+-
+-  contextMenu = document.getElementById("contentAreaContextMenu");
+-
+-  for (let test of expectedData) {
+-    await checkMenuItems(contextMenu, test[0], test[1], test[2], test[3]);
+-  }
+-
+-  gBrowser.removeTab(newTab);
+ });
+ 
+ async function onViewSourceWindowOpen(aWindow) {
+diff --git a/toolkit/components/viewsource/test/browser/browser_viewsource_newwindow.js b/toolkit/components/viewsource/test/browser/browser_viewsource_newwindow.js
+index 1434437ad5..1aa88df8f8 100644
+--- a/toolkit/components/viewsource/test/browser/browser_viewsource_newwindow.js
++++ b/toolkit/components/viewsource/test/browser/browser_viewsource_newwindow.js
+@@ -41,62 +41,3 @@ add_task(async function () {
+     }
+   );
+ });
+-
+-/**
+- * When view_source.tab is set to false, view partial source
+- * should open up in new browser window instead of new tab.
+- */
+-add_task(async function () {
+-  await SpecialPowers.pushPrefEnv({
+-    set: [["view_source.tab", false]],
+-  });
+-
+-  const para = "<p>test</p>";
+-  const source = `<html><body>${para}</body></html>`;
+-  await BrowserTestUtils.withNewTab(
+-    {
+-      url: "data:text/html," + source,
+-      gBrowser,
+-    },
+-    async () => {
+-      let winPromise = waitForNewViewSourceWindow(
+-        "view-source:data:text/html;charset=utf-8,%3Cp%3E%EF%B7%90test%EF%B7%AF%3C%2Fp%3E"
+-      );
+-      await SpecialPowers.spawn(
+-        gBrowser.selectedBrowser,
+-        [],
+-        async function () {
+-          let element = content.document.querySelector("p");
+-          content.getSelection().selectAllChildren(element);
+-        }
+-      );
+-
+-      let contentAreaContextMenuPopup = document.getElementById(
+-        "contentAreaContextMenu"
+-      );
+-      let popupShownPromise = BrowserTestUtils.waitForEvent(
+-        contentAreaContextMenuPopup,
+-        "popupshown"
+-      );
+-      await BrowserTestUtils.synthesizeMouseAtCenter(
+-        "p",
+-        { type: "contextmenu", button: 2 },
+-        gBrowser.selectedBrowser
+-      );
+-      await popupShownPromise;
+-
+-      let popupHiddenPromise = BrowserTestUtils.waitForEvent(
+-        contentAreaContextMenuPopup,
+-        "popuphidden"
+-      );
+-      let item = document.getElementById("context-viewpartialsource-selection");
+-      contentAreaContextMenuPopup.activateItem(item);
+-      await popupHiddenPromise;
+-      dump("Before winPromise");
+-      let win = await winPromise;
+-      dump("After winPromise");
+-      ok(win, "View Partial Source opened up in a new window.");
+-      await BrowserTestUtils.closeWindow(win);
+-    }
+-  );
+-});
+diff --git a/toolkit/components/viewsource/test/browser/head.js b/toolkit/components/viewsource/test/browser/head.js
+index 016b4e8455..b2c294f980 100644
+--- a/toolkit/components/viewsource/test/browser/head.js
++++ b/toolkit/components/viewsource/test/browser/head.js
+@@ -53,86 +53,6 @@ async function openViewSource() {
+   return openViewSourceForBrowser(gBrowser.selectedBrowser);
+ }
+ 
+-/**
+- * Opens a view source tab for a selection (View Selection Source)
+- * within the currently selected browser in gBrowser.
+- *
+- * @param aCSSSelector - used to specify a node within the selection to
+- *                       view the source of. It is expected that this node is
+- *                       within an existing selection.
+- * @param aBrowsingContext - browsing context containing a subframe (optional).
+- * @returns the new tab which shows the source.
+- */
+-async function openViewPartialSource(
+-  aCSSSelector,
+-  aBrowsingContext = gBrowser.selectedBrowser
+-) {
+-  let contentAreaContextMenuPopup = document.getElementById(
+-    "contentAreaContextMenu"
+-  );
+-  let popupShownPromise = BrowserTestUtils.waitForEvent(
+-    contentAreaContextMenuPopup,
+-    "popupshown"
+-  );
+-  await BrowserTestUtils.synthesizeMouseAtCenter(
+-    aCSSSelector,
+-    { type: "contextmenu", button: 2 },
+-    aBrowsingContext
+-  );
+-  await popupShownPromise;
+-
+-  return waitForViewSourceTab(async () => {
+-    let popupHiddenPromise = BrowserTestUtils.waitForEvent(
+-      contentAreaContextMenuPopup,
+-      "popuphidden"
+-    );
+-    let item = document.getElementById("context-viewpartialsource-selection");
+-    contentAreaContextMenuPopup.activateItem(item);
+-    await popupHiddenPromise;
+-  });
+-}
+-
+-/**
+- * Opens a view source tab for a frame (View Frame Source) within the
+- * currently selected browser in gBrowser.
+- *
+- * @param aCSSSelector - used to specify the frame to view the source of.
+- * @returns the new tab which shows the source.
+- */
+-async function openViewFrameSourceTab(aCSSSelector) {
+-  let contentAreaContextMenuPopup = document.getElementById(
+-    "contentAreaContextMenu"
+-  );
+-  let popupShownPromise = BrowserTestUtils.waitForEvent(
+-    contentAreaContextMenuPopup,
+-    "popupshown"
+-  );
+-  await BrowserTestUtils.synthesizeMouseAtCenter(
+-    aCSSSelector,
+-    { type: "contextmenu", button: 2 },
+-    gBrowser.selectedBrowser
+-  );
+-  await popupShownPromise;
+-
+-  let frameContextMenu = document.getElementById("frame");
+-  popupShownPromise = BrowserTestUtils.waitForEvent(
+-    frameContextMenu,
+-    "popupshown"
+-  );
+-  frameContextMenu.openMenu(true);
+-  await popupShownPromise;
+-
+-  return waitForViewSourceTab(async () => {
+-    let popupHiddenPromise = BrowserTestUtils.waitForEvent(
+-      frameContextMenu,
+-      "popuphidden"
+-    );
+-    let item = document.getElementById("context-viewframesource");
+-    frameContextMenu.menupopup.activateItem(item);
+-    await popupHiddenPromise;
+-  });
+-}
+-
+ /**
+  * For a given view source tab, wait for the source loading step to
+  * complete.
+@@ -146,33 +66,6 @@ function waitForSourceLoaded(tab) {
+   );
+ }
+ 
+-/**
+- * Open a new document in a new tab, select part of it, and view the source of
+- * that selection. The document is not closed afterwards.
+- *
+- * @param aURI - url to load
+- * @param aCSSSelector - used to specify a node to select. All of this node's
+- *                       children will be selected.
+- * @returns the new tab which shows the source.
+- */
+-async function openDocumentSelect(aURI, aCSSSelector) {
+-  let tab = await BrowserTestUtils.openNewForegroundTab(gBrowser, aURI);
+-  registerCleanupFunction(function () {
+-    gBrowser.removeTab(tab);
+-  });
+-
+-  await SpecialPowers.spawn(
+-    gBrowser.selectedBrowser,
+-    [{ selector: aCSSSelector }],
+-    async function (arg) {
+-      let element = content.document.querySelector(arg.selector);
+-      content.getSelection().selectAllChildren(element);
+-    }
+-  );
+-
+-  return openViewPartialSource(aCSSSelector);
+-}
+-
+ /**
+  * Open a new document in a new tab and view the source of whole page.
+  * The document is not closed afterwards.

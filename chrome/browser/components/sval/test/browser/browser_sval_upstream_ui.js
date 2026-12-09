@@ -190,30 +190,6 @@ add_task(async function firefox_containers_are_unreachable() {
       );
     }
   );
-
-  await BrowserTestUtils.withNewTab(
-    {
-      gBrowser,
-      url: "data:text/html,<a id='l' href='https://example.com/'>link</a>",
-    },
-    async browser => {
-      const menu = document.getElementById("contentAreaContextMenu");
-      const shown = BrowserTestUtils.waitForPopupEvent(menu, "shown");
-      await BrowserTestUtils.synthesizeMouseAtCenter(
-        "#l",
-        { type: "contextmenu", button: 2 },
-        browser
-      );
-      await within(shown, 5_000, "the content context menu's shown");
-      Assert.ok(
-        document.getElementById("context-openlinkincontainertab").hidden,
-        "a link's menu has no Open Link in New Container Tab"
-      );
-      const hidden = BrowserTestUtils.waitForPopupEvent(menu, "hidden");
-      menu.hidePopup();
-      await within(hidden, 5_000, "the content context menu's hidden");
-    }
-  );
 });
 
 add_task(async function an_installed_engine_is_not_offered_again() {

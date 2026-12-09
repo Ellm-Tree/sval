@@ -57,18 +57,6 @@ async function settled(win) {
 }
 
 /**
- * @param {Window} win
- * @returns {number} The window's minimum outer width.
- */
-function minOuterWidth(win) {
-  const frame = win.outerWidth - win.innerWidth;
-  const min = parseFloat(
-    win.getComputedStyle(win.document.documentElement).minWidth
-  );
-  return Math.ceil(min) + frame;
-}
-
-/**
  * The row's controls that take room, in order.
  *
  * @param {Window} win

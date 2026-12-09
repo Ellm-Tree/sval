@@ -272,7 +272,13 @@ function checkSurface(popup, accent, what) {
     return;
   }
   Assert.equal(style.appearance, "none", `${what}: solid`);
-  Assert.notEqual(content.boxShadow, "none", `${what}: with Sval's shadow`);
+  if (AppConstants.platform == "macosx") {
+    // macOS opens a list over its button, and the list keeps the system's
+    // shadow, with no room for a drawn one to move it off (`sval-menu.css`).
+    Assert.equal(content.boxShadow, "none", `${what}: the system's shadow`);
+  } else {
+    Assert.notEqual(content.boxShadow, "none", `${what}: Sval's shadow`);
+  }
   Assert.equal(
     InspectorUtils.colorToRGBA(content.backgroundColor).a,
     1,
@@ -488,7 +494,7 @@ add_task(async function a_dialogs_select_opens_a_sval_menu() {
 
 add_task(async function a_web_pages_select_opens_a_sval_menu() {
   const url =
-    "data:text/html,<select><option>One</option><option selected>Two</option><option>Three</option></select>";
+    "data:text/html,<select style='margin-top:200px'><option>One</option><option selected>Two</option><option>Three</option></select>";
   windowLook(0);
   await BrowserTestUtils.withNewTab(url, async browser => {
     const reference = await menuLook(
@@ -500,6 +506,23 @@ add_task(async function a_web_pages_select_opens_a_sval_menu() {
     const popup = await within(shown, 10_000, "the page's select list");
     checkList(popup, reference, "a web page's select");
     checkSurface(popup, null, "a web page's select");
+    if (AppConstants.platform == "macosx") {
+      // macOS opens the list with the chosen option over the select, which
+      // sits low enough on the page for the list to open over it.
+      const selectTop = await SpecialPowers.spawn(
+        browser,
+        [],
+        () =>
+          content.mozInnerScreenY +
+          content.document.querySelector("select").getBoundingClientRect().top
+      );
+      const chosen = popup.querySelector(':scope > menuitem[selected="true"]');
+      sameLength(
+        window.mozInnerScreenY + chosen.getBoundingClientRect().top,
+        selectTop,
+        "the chosen option's row over the select"
+      );
+    }
     await closeList(popup);
   });
 });

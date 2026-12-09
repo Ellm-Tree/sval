@@ -554,6 +554,10 @@ own-menu-bar.delete
 webauthn-unreachable-passkeys.patch
 reader-leave-while-loading.patch
 split-view-link-pane.patch
+own-page-menu.patch
+own-page-menu.delete
+own-menu-styles.patch
+own-menu-styles.delete
 extension-storage-sync-changed.patch
 extension-remove-asks-where.patch
 amo-remove-asks-where.patch

@@ -12,10 +12,12 @@
  * Quick Peek at.
  */
 
-const { QUICK_PEEK_LINK_ITEM_ID, QUICK_PEEK_PREF, SvalQuickPeek } =
-  ChromeUtils.importESModule(
-    "moz-src:///browser/components/sval/SvalQuickPeek.sys.mjs"
-  );
+const { QUICK_PEEK_PREF, SvalQuickPeek } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/sval/SvalQuickPeek.sys.mjs"
+);
+const { QUICK_PEEK_LINK_ITEM_ID } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/sval/SvalPageMenu.sys.mjs"
+);
 
 /** A page of links, among them `#link` to QUICK_PEEKED and `#mail`, a mailto. */
 const LINKS_PAGE = ROOT + "sval_quick_peek_links.html";

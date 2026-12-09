@@ -2,53 +2,32 @@
  * Copyright 2026 Ellm Tree, Inc. */
 
 /*
- * Sval's menus (`SvalMenu`). A browser window loads this sheet after
- * `sval-header.css`, and any other document loads it with its first menu.
+ * Every menu in Sval: each `menupopup`, `menu`, `menuitem`, `menucaption`,
+ * `menuseparator` and `menubar`, in browser windows, dialogs, Settings,
+ * devtools and Firefox's own pages, the dropdown lists of a XUL `menulist`
+ * and of a page's `<select>` included. A XUL document has it through
+ * `global.css` (`widgets.css`), an in-content page through `common.css`, a
+ * browser window after `sval-header.css` too (`SvalHeader`), and any other
+ * document with its first `SvalMenu`. Sval draws every menu but macOS's
+ * menu bar, which the system draws from the markup alone
+ * (`widget.macos.native-context-menus`).
  *
- * The first part is every menu's in a browser window, Firefox's own
- * included: the window's popup colours, its text's scheme and the drawn
- * shadow. The rest is the look of a menu SvalMenu builds or fills
- * (`[sval-menu]`): it states each property Firefox's `popup.css` and
- * `menu.css` set on a menu, its items, separators, arrows, checks, icons and
- * accelerator text, so those sheets decide nothing on it. The values are the
- * ones each platform's menus take, so a Sval menu sits among the system's.
+ * The values are the ones each platform's menus take, so a Sval menu sits
+ * among the system's. The colours are the window's popup roles
+ * (`--sval-menu-bg`, `--sval-menu-ink`, `--sval-menu-edge`, which
+ * `sval-header.css` sets), in a document without them Sval's card roles
+ * (`sval-roles.css`), and in a document without those the system's menu
+ * colours.
  *
- * The colours are the window's popup roles (`--sval-menu-bg`,
- * `--sval-menu-ink`, `--sval-menu-edge`, which `sval-header.css` sets), and
- * in a document without them Sval's card roles (`sval-roles.css`).
+ * A sheet gives an item its icon with `--menuitem-icon`, an image URL, and
+ * colours it with `--menuitem-icon-fill`.
  */
 /* stylelint-disable stylelint-plugin-mozilla/use-design-tokens */
 
-/* The palettes are Sval's. Under forced colours the system's menu colours
-   stand, as `popup.css` gives them. `(forced-colors)` for the reason
-   `sval-header.css`'s palettes give. */
+/* A tinted window's menus take the scheme of its text, as the window does
+   (`sval-panel.css`). `(forced-colors)` for the reason `sval-header.css`'s
+   palettes give. */
 @media not (forced-colors) {
-  /* A menu sets the system's colours on itself (`popup.css`), so it is
-   pointed back at the root's, as Firefox's own `.toolbar-menupopup` does.
-   Gecko draws every menu, macOS's context and button menus included
-   (`app-sval-prefs.js`), and on macOS `popup.css` gives it the system
-   menu's appearance and background (`-moz-default-appearance: menupopup`,
-   `Menu`), cleared here. On Windows 11 `menu.css` gives it the system's Mica
-   backdrop, which paints the whole popup window, the room for the drawn
-   shadow included, so that is cleared too, with the square corner it sets. */
-  menupopup {
-    --panel-background-color: inherit;
-    --panel-text-color: inherit;
-    --panel-border-color: inherit;
-
-    @media (-moz-platform: macos) {
-      appearance: none;
-      background-color: transparent;
-    }
-
-    @media (-moz-windows-mica-popups) {
-      appearance: none;
-      --panel-border-radius: inherit;
-    }
-  }
-
-  /* A tinted window's menus take the scheme of its text, as the window
-     does (`sval-panel.css`). */
   :root[data-sval-ink="light"] menupopup {
     color-scheme: dark;
   }
@@ -58,8 +37,8 @@
   }
 }
 
-/* Every menu has a drawn shadow, on macOS too, where `popup.css` leaves menus
- * the window server's faint one. The margin is the popup window's room for
+/* Every menu has a drawn shadow, on macOS too, in place of the window
+ * server's faint one. The margin is the popup window's room for
  * `--sval-menu-shadow`: three deviations of its far layer and its drop. A menu attached to
  * its button by the stem (`[sval-stem]`) takes the stem's margin, edge and
  * shadow instead (`sval-stem.css`, spec §9.4). A document without the
@@ -76,13 +55,30 @@ menupopup:not([sval-stem]) {
   -moz-window-shadow: none;
 }
 
-/* macOS keeps a menu's icons black, for the system to tint as template
- * images (`menu.css`), which suits a menu the system draws. Sval draws every
- * menu but the menu bar's itself (`widget.macos.native-context-menus`), so
- * an icon there takes its item's ink. */
+/* A dropdown's list on macOS keeps the window server's shadow, with no room
+ * kept for a drawn one. macOS opens the list over its button with the
+ * chosen item over the button's label (`POPUPPOSITION_SELECTION`, for a
+ * `menulist` and a page's `<select>`), and Gecko places it by the popup's
+ * margin and by the item's offset from the popup's edge, which counts the
+ * room as well, so a drawn shadow's room would move the list off its
+ * button by that room (`nsMenuPopupFrame::AdjustPositionForAnchorAlign`). */
 @media (-moz-platform: macos) {
-  menupopup:not([nonnative], menubar[native] *) {
-    --menuitem-icon-fill: currentColor;
+  menulist > menupopup:not([sval-stem]) {
+    --panel-box-shadow: none;
+    --panel-box-shadow-margin: 0px;
+    -moz-window-shadow: auto;
+  }
+}
+
+/* An item's icon takes its ink. macOS draws its menu bar's menus itself, and
+ * tints their icons as template images, which are black. */
+menupopup {
+  --menuitem-icon-fill: currentColor;
+}
+
+@media (-moz-platform: macos) {
+  menubar[native] menupopup {
+    --menuitem-icon-fill: black;
   }
 }
 
@@ -129,10 +125,10 @@ menupopup:not([sval-stem]) {
   }
 }
 
-/* ------------------------------------------------------------ Sval's menus */
+/* ------------------------------------------------------------------ menus */
 
 /* An item's corners, which the menu bar's row takes too. */
-:where(menupopup[sval-menu], menulist > menupopup, #main-menubar) {
+:where(menupopup, #main-menubar) {
   --sval-menu-item-radius: 4px;
 
   @media (-moz-platform: macos) and (-moz-mac-tahoe-theme) {
@@ -175,14 +171,13 @@ menupopup:not([sval-stem]) {
   }
 }
 
-/* A Sval menu, and every dropdown's open list: a XUL menulist's popup, and
-   an HTML `<select>`'s, which Gecko draws as `#ContentSelectDropdown` in
-   its top window (`SelectParent`), `sval-select` and `moz-select`
-   included. */
-:is(menupopup[sval-menu], menulist > menupopup) {
-  --sval-menu-surface: var(--sval-menu-bg, var(--sval-raised));
-  --sval-menu-text: var(--sval-menu-ink, var(--sval-ink-body));
-  --sval-menu-border: var(--sval-menu-edge, var(--sval-border));
+/* A menu, a submenu, and every dropdown's open list: a XUL menulist's
+   popup, and an HTML `<select>`'s, which Gecko draws as
+   `#ContentSelectDropdown` in its top window (`SelectParent`). */
+menupopup {
+  --sval-menu-surface: var(--sval-menu-bg, var(--sval-raised, Menu));
+  --sval-menu-text: var(--sval-menu-ink, var(--sval-ink-body, MenuText));
+  --sval-menu-border: var(--sval-menu-edge, var(--sval-border, ThreeDShadow));
   --sval-menu-separator: color-mix(in srgb, currentColor 25%, transparent);
   --sval-menu-disabled: color-mix(in srgb, currentColor 40%, transparent);
   /* An extension's highlight, with its text solved on it
@@ -247,8 +242,8 @@ menupopup:not([sval-stem]) {
     font: -moz-pull-down-menu;
   }
 
-  /* Firefox's menus keep the system's backdrop under forced colours on
-     macOS and on Windows 11 (`popup.css`, `menu.css`). */
+  /* Under forced colours a menu keeps the system's backdrop on macOS and on
+     Windows 11. */
   @media (forced-colors) {
     @media (-moz-platform: macos) {
       appearance: auto;
@@ -312,7 +307,7 @@ menupopup:not([sval-stem]) {
 
   > :is(menu, menuitem) {
     -moz-context-properties: fill;
-    fill: currentColor;
+    fill: var(--menuitem-icon-fill);
 
     &[disabled] {
       color: var(--sval-menu-disabled);
@@ -329,7 +324,7 @@ menupopup:not([sval-stem]) {
     }
   }
 
-  > :is(menuitem[default="true"], menucaption) {
+  > :is(menuitem:is([default="true"], .spell-suggestion), menucaption) {
     font-weight: var(--font-weight-bold);
   }
 
@@ -351,6 +346,61 @@ menupopup:not([sval-stem]) {
       content: "";
       display: block;
       flex: 1;
+    }
+  }
+
+  /* A row of icon buttons (`menugroup`), such as the page menu's Back,
+     Forward and Reload on Windows and Linux. Each is a circle, its hover
+     fill too, and its name is its tooltip and accessible label. */
+  /* A hidden row stays hidden: `xul.css` hides it from a UA sheet, which
+     any display an author sheet gives it outweighs. */
+  > menugroup:not([hidden]) {
+    display: flex;
+    margin: 0;
+    padding: 0;
+  }
+
+  > menugroup > menuitem {
+    flex: 1;
+    justify-content: center;
+    align-items: center;
+    padding: 0;
+    margin: 0;
+    border-radius: 0;
+    max-width: none;
+    list-style-image: none;
+    background-color: transparent;
+    color: inherit;
+    --menuitem-icon: normal;
+
+    > :is(.menu-text, .menu-accel) {
+      display: none;
+    }
+
+    > .menu-icon {
+      display: revert;
+      visibility: inherit;
+      box-sizing: content-box;
+      width: var(--icon-size);
+      height: var(--icon-size);
+      padding: var(--space-small);
+      margin: 0;
+      border-radius: 50%;
+      -moz-context-properties: fill;
+      fill: currentColor;
+    }
+
+    &[mirror]:-moz-locale-dir(rtl) > .menu-icon {
+      transform: scaleX(-1);
+    }
+
+    &[disabled] {
+      color: var(--sval-menu-disabled);
+    }
+
+    &[_moz-menuactive]:not([disabled]) > .menu-icon {
+      color: var(--sval-menu-hover-text);
+      background-color: var(--sval-menu-hover);
     }
   }
 
@@ -507,21 +557,24 @@ menupopup:not([sval-stem]) {
    runs it: Gecko activates and runs an item only for an event whose
    original target is the item (`XULButtonElement::PostHandleEventForMenus`),
    and a press that starts a text selection sends the release to where the
-   selection holds the mouse. A XUL window states both (`menu.css` gives the
-   item's parts no pointer events, `xul.css` its root no selection). A page
-   that loads neither, such as Settings, gets them only here. */
-menupopup[sval-menu],
-menulist > menupopup {
+   selection holds the mouse. A XUL window's root selects no text
+   (`xul.css`); a page such as Settings does. */
+menupopup {
   user-select: none;
 }
 
-:is(menupopup[sval-menu], menulist > menupopup) > :is(menu, menuitem) > :is(.menu-icon, .menu-text, .menu-highlightable-text, .menu-accel) {
+:is(menu, menuitem) > :is(.menu-icon, .menu-text, .menu-highlightable-text, .menu-accel) {
   pointer-events: none;
 }
 
 /* An item draws its label a second time, for the highlighted words some of
-   Firefox's lists show, and only a `highlightable` item shows that copy. */
-:is(menupopup[sval-menu], menulist > menupopup) > menuitem:not([highlightable]) > .menu-highlightable-text {
+   Firefox's lists show, and shows one of the two. */
+.menu-highlightable-text {
+  flex: 1;
+}
+
+menuitem:not([highlightable]) > .menu-highlightable-text,
+menuitem[highlightable] > .menu-text {
   display: none;
 }
 
@@ -558,17 +611,6 @@ menulist > menupopup > menuitem[selected="true"]::before {
   }
 }
 
-/* A select's rows take a Sval menu's padding. Windows' theme pads them, and
-   their words, by rules with an id's weight (`#ContentSelectDropdown` in
-   `global.css`), which outweigh the menu's own. */
-#ContentSelectDropdown > menupopup > :is(menuitem, menucaption) {
-  padding: var(--sval-menu-item-padding);
-
-  > .menu-text {
-    padding-block: 0;
-  }
-}
-
 :root[data-sval-ink="light"] #ContentSelectDropdown {
   color-scheme: dark;
 }
@@ -577,17 +619,37 @@ menulist > menupopup > menuitem[selected="true"]::before {
   color-scheme: light;
 }
 
+/* ---------------------------------------------------------------- menu bar */
+
+/* A menu bar Gecko draws, on Windows and Linux: each menu's name is a row
+   with an item's corners, lit on hover and while its menu is open. macOS
+   draws its menu bar natively (`menubar[native]`). */
+menubar {
+  font: menu;
+
+  > menu {
+    margin: 0;
+    padding: 0.25em 0.5em;
+    border-radius: 4px;
+    background-color: transparent;
+    color: inherit;
+
+    &:is([_moz-menuactive], [open]):not([disabled]) {
+      color: -moz-menuhovertext;
+      background-color: -moz-menuhover;
+    }
+
+    > .menu-text {
+      margin: 0;
+    }
+  }
+}
+
 /* A panel's look (`look: "panel"`), as the Workspace and Favorites menus
    and the strip's agent apps wear it: a menu that opens from the panel and
    reads as one of its popovers, its items spaced and lit as the panel's
    buttons are (the design system's panel and ghost button tokens). */
 menupopup[sval-menu="panel"] {
-  /* The window's panels' colours and corner, which `popup.css` sets afresh
-     on a menu. */
-  --panel-background-color: inherit;
-  --panel-border-color: inherit;
-  --panel-text-color: inherit;
-  --panel-border-radius: inherit;
   --sval-menu-surface: var(--panel-background-color);
   --sval-menu-border: var(--panel-border-color);
   --sval-menu-text: var(--panel-text-color);

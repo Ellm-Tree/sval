@@ -405,7 +405,7 @@ index 2b0b40a636..c0ab6f7cd6 100644
 -  false
 -);
 diff --git a/browser/base/content/webext-panels.xhtml b/browser/base/content/webext-panels.xhtml
-index a81e8bab4d..84c1f4860e 100644
+index 790591cd1..3edff39d6 100644
 --- a/browser/base/content/webext-panels.xhtml
 +++ b/browser/base/content/webext-panels.xhtml
 @@ -24,7 +24,6 @@
@@ -416,23 +416,23 @@ index a81e8bab4d..84c1f4860e 100644
  
      <html:link rel="localization" href="toolkit/branding/brandings.ftl"/>
      <html:link rel="localization" href="toolkit/global/textActions.ftl"/>
-@@ -56,5 +55,4 @@
- #include browser-context.inc.xhtml
-     </menupopup>
+@@ -50,5 +49,4 @@
+                showservicesmenu="true"/>
+     <script src="chrome://browser/content/sval/sval-page-menu.js"/>
    </popupset>
 -  <html:sidebar-panel-header id="sidebar-panel-header"/>
  </window>
 diff --git a/browser/base/jar.mn b/browser/base/jar.mn
-index f47fdb1884..f503da5124 100644
+index 58545b4b6..cdaea350d 100644
 --- a/browser/base/jar.mn
 +++ b/browser/base/jar.mn
-@@ -60,7 +60,6 @@ browser.jar:
+@@ -59,7 +59,6 @@ browser.jar:
          content/browser/safeMode.js                         (content/safeMode.js)
          content/browser/safeMode.xhtml                      (content/safeMode.xhtml)
          content/browser/utilityOverlay.js                   (content/utilityOverlay.js)
 -        content/browser/webext-panels.css                   (content/webext-panels.css)
          content/browser/webext-panels.js                    (content/webext-panels.js)
- *       content/browser/webext-panels.xhtml                 (content/webext-panels.xhtml)
+         content/browser/webext-panels.xhtml                 (content/webext-panels.xhtml)
          content/browser/navigator-toolbox.js                (content/navigator-toolbox.js)
 diff --git a/browser/components/DesktopActorRegistry.sys.mjs b/browser/components/DesktopActorRegistry.sys.mjs
 index a1dced1f1f..67852a9472 100644

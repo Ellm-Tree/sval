@@ -133,53 +133,6 @@ index 0cad4809f2..dfc425b591 100644
        userContextId: wgp.browsingContext.originAttributes.userContextId,
        webExtContextData: data.webExtContextData,
        cookieJarSettings: wgp.cookieJarSettings,
-diff --git a/browser/base/content/browser-context.inc.xhtml b/browser/base/content/browser-context.inc.xhtml
-index 222c8d3611..cb87995c28 100644
---- a/browser/base/content/browser-context.inc.xhtml
-+++ b/browser/base/content/browser-context.inc.xhtml
-@@ -268,22 +268,6 @@
-                 key="key_savePage"
-                 data-l10n-id="main-context-menu-page-save"
-                 />
--      <menu id="fill-login" hidden="true">
--        <menupopup id="fill-login-popup" />
--      </menu>
--      <menuitem id="fill-login-generated-password"
--                data-l10n-id="main-context-menu-suggest-strong-password"
--                hidden="true"
--                />
--      <menuitem id="use-relay-mask"
--                data-l10n-id="main-context-menu-use-relay-mask"
--                hidden="true"
--                />
--      <menuitem id="manage-saved-logins"
--                data-l10n-id="main-context-menu-manage-passwords"
--                hidden="true"
--                />
--      <menuseparator id="passwordmgr-items-separator"/>
-       <menuitem id="context-undo"
-                 key="key_undo"
-                 data-l10n-id="text-action-undo"
-diff --git a/browser/base/content/browser-context.js b/browser/base/content/browser-context.js
-index 59888e0e27..af8b9a91c2 100644
---- a/browser/base/content/browser-context.js
-+++ b/browser/base/content/browser-context.js
-@@ -162,15 +162,6 @@ document.addEventListener(
-         case "context-savepage":
-           gContextMenu.savePageAs();
-           break;
--        case "fill-login-generated-password":
--          gContextMenu.useGeneratedPassword();
--          break;
--        case "use-relay-mask":
--          gContextMenu.useRelayMask();
--          break;
--        case "manage-saved-logins":
--          gContextMenu.openPasswordManager();
--          break;
-         case "context-reveal-password":
-           gContextMenu.toggleRevealPassword();
-           break;
 diff --git a/browser/base/content/browser.js b/browser/base/content/browser.js
 index 1cebd6cc68..42cbbf37b4 100644
 --- a/browser/base/content/browser.js

@@ -191,6 +191,7 @@ MOZ_SRC_FILES += [
     "SvalPageAddress.sys.mjs",
     "SvalPageCanvas.sys.mjs",
     "SvalPageCanvasChild.sys.mjs",
+    "SvalPageMenu.sys.mjs",
     "SvalPagePopup.sys.mjs",
     "SvalPageRules.sys.mjs",
     "SvalPageRulesChild.sys.mjs",

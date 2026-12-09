@@ -96,9 +96,6 @@ export const QUICK_PEEK_CLICKS = Object.freeze([
   "alt,shift",
 ]);
 
-/** The page context menu's item that Quick Peeks at a link. */
-export const QUICK_PEEK_LINK_ITEM_ID = "sval-context-quick-peek-link";
-
 const QUICK_PEEK_CSS = "chrome://browser/content/sval/sval-quick-peek.css";
 
 const SPLIT_FULL_TIP = `Split View holds ${SPLIT_MAX_PANES} pages, and this Split is full`;
@@ -756,58 +753,30 @@ export const SvalQuickPeek = {
   },
 
   /**
-   * "Open Link in Quick Peek" in the page's context menu, after Firefox's "Open
-   * Link in Split View". It shows for a link the Quick Peek's click would Quick Peek at:
-   * one Firefox can open (`nsContextMenu`'s `onSaveableLink`, which leaves
+   * What the page menu's "Open Link in Quick Peek" opens: the link `menu`
+   * opened on, when the Quick Peek's click would Quick Peek at it. That is a
+   * link Firefox can open (`nsContextMenu`'s `onSaveableLink`, which leaves
    * out `mailto:`, `tel:` and `javascript:`), in a web page, that the
-   * document may load, where {@link canOpen} agrees. Choosing it opens what
-   * the click opens.
+   * document may load, where {@link canOpen} agrees.
    *
-   * @param {Window} win A browser window.
+   * @param {object} menu A window's `nsContextMenu`.
+   * @returns {{browser: Element, load: object}|null} what to pass {@link open},
+   *   or null where the item does not show.
    */
-  mountLinkItem(win) {
-    const doc = win.document;
-    const anchor = doc.getElementById("context-openlinkinsplitview");
-    if (!anchor) {
-      return;
+  linkFromMenu(menu) {
+    if (!menu?.onSaveableLink) {
+      return null;
     }
-    const item = doc.createXULElement("menuitem");
-    item.id = QUICK_PEEK_LINK_ITEM_ID;
-    item.className = "context-menu-open-link";
-    item.setAttribute("label", "Open Link in Quick Peek");
-    item.hidden = true;
-    anchor.after(item);
-    const quickPeekOf = menu => {
-      if (!menu?.onSaveableLink) {
-        return null;
-      }
-      const wgp = menu.actor.manager;
-      const browser = webBrowserOf(wgp);
-      const load =
-        browser &&
-        lazy.loadOf(wgp, {
-          href: menu.linkURL,
-          referrerInfo: menu.contentData.linkReferrerInfo,
-          policyContainer: menu.policyContainer,
-        });
-      return load && this.canOpen(browser) ? { browser, load } : null;
-    };
-    item.addEventListener("command", () => {
-      const quickPeek = quickPeekOf(win.gContextMenu);
-      if (quickPeek) {
-        this.open(quickPeek.browser, quickPeek.load);
-      }
-    });
-    // On the window, so it runs after the menu's own `popupshowing`, which
-    // makes `gContextMenu`.
-    win.addEventListener("popupshowing", event => {
-      if (event.target.id === "contentAreaContextMenu") {
-        item.hidden = !quickPeekOf(win.gContextMenu);
-        // Firefox placed the menu's separators for the items it showed
-        // (`nsContextMenu.showHideSeparators`), before this ran.
-        event.target.showHideSeparators?.();
-      }
-    });
+    const wgp = menu.actor.manager;
+    const browser = webBrowserOf(wgp);
+    const load =
+      browser &&
+      lazy.loadOf(wgp, {
+        href: menu.linkURL,
+        referrerInfo: menu.contentData.linkReferrerInfo,
+        policyContainer: menu.policyContainer,
+      });
+    return load && this.canOpen(browser) ? { browser, load } : null;
   },
 
   /**
