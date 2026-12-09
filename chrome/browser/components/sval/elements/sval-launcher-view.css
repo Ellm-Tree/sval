@@ -201,7 +201,7 @@
 }
 
 /* A tip's own buttons, with words. */
-::slotted(.urlbarView-button:not(:empty):not(.urlbarView-button-result-menu)) {
+::slotted(.urlbarView-button:not(:empty, .urlbarView-button-result-menu, .sval-answer-form)) {
   flex-shrink: 0;
   min-width: 6em;
   min-height: 16px;
@@ -214,8 +214,8 @@
   text-align: center;
 }
 
-::slotted(.urlbarView-button:not(:empty):not(.urlbarView-button-result-menu)[primary]),
-::slotted(.urlbarView-button:not(:empty):not(.urlbarView-button-result-menu)[selected]) {
+::slotted(.urlbarView-button:not(:empty, .urlbarView-button-result-menu, .sval-answer-form)[primary]),
+::slotted(.urlbarView-button:not(:empty, .urlbarView-button-result-menu, .sval-answer-form)[selected]) {
   color: var(--sval-launcher-on-accent, #ffffff);
   background-color: var(--sval-launcher-accent);
 }
@@ -592,21 +592,32 @@
   white-space: nowrap;
 }
 
-/* The calculator's and unit conversion's answer, with what Enter does. */
-.urlbarView-dynamic-calculator-action,
-.urlbarView-dynamic-unitConversion-action {
-  font-size: 0.85em;
-  font-weight: normal;
-
-  &::before {
-    content: "\2014";
-    margin: 0 0.6em;
-    opacity: 0.6;
-  }
+/* The answer card (`SvalCalculatorProvider`): its option holds what was
+   typed, the answer and the line about it, with Copy at the line's end and
+   the pills of its other forms wrapping under them. `sval-launcher-rows.css`
+   draws the parts. */
+:host(sval-launcher-row[dynamicType="svalAnswer"]) {
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 14px 18px 14px 22px;
+  background-image: var(--sval-launcher-answer-wash);
 }
 
-:host(:not([selected])) :is(.urlbarView-dynamic-calculator-action, .urlbarView-dynamic-unitConversion-action) {
-  visibility: collapse;
+:host([dynamicType="svalAnswer"]) ::slotted(sval-launcher-option) {
+  flex: 1 1 calc(100% - 50px);
+  margin-block-end: 6px;
+}
+
+:host(sval-launcher-option[dynamicType="svalAnswer"]) {
+  display: block;
+  min-height: 0;
+  padding: 0;
+}
+
+/* Enter copies, which the card's Copy button shows. */
+:host([dynamicType="svalAnswer"]) .sval-launcher-end {
+  display: none;
 }
 
 /* ---------------------------------------------------------------- Sval's parts */

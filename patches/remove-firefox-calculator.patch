@@ -1,0 +1,599 @@
+Sval: Remove Firefox's calculator and unit conversion rows
+
+Sval's own provider answers sums, unit conversions, data sizes and date
+sums in one card, and calls the converters in `unitconverters/` for the
+units, temperatures and time zones they know. Firefox's two providers go
+with their registrations, prefs, Nimbus variables, string, telemetry
+names, the muxer's dedupe against them, and their tests.
+
+diff --git a/browser/app/profile/firefox.js b/browser/app/profile/firefox.js
+index 202c7f1e76..8213b4ecc3 100644
+--- a/browser/app/profile/firefox.js
++++ b/browser/app/profile/firefox.js
+@@ -406,7 +406,6 @@ pref("browser.urlbar.suggest.remotetab",            true);
+ pref("browser.urlbar.suggest.searches",             true);
+ pref("browser.urlbar.suggest.topsites",             true);
+ pref("browser.urlbar.suggest.engines",              true);
+-pref("browser.urlbar.suggest.calculator",           true);
+ pref("browser.urlbar.suggest.recentsearches",       true);
+ pref("browser.urlbar.suggest.quickactions",         true);
+ 
+@@ -576,9 +575,6 @@ pref("browser.urlbar.quicksuggest.mlInitDelaySeconds", 0);
+ // See `QuickSuggest.SETTINGS_UI` for values.
+ pref("browser.urlbar.quicksuggest.settingsUi", 1);
+ 
+-// Whether unit conversion is enabled.
+-pref("browser.urlbar.unitConversion.enabled", true);
+-
+ // Whether to show search suggestions before general results like history and
+ // bookmarks.
+ pref("browser.urlbar.showSearchSuggestionsFirst", true);
+diff --git a/browser/components/urlbar/UrlbarMuxerStandard.sys.mjs b/browser/components/urlbar/UrlbarMuxerStandard.sys.mjs
+index b5fd6f1147..e14757242d 100644
+--- a/browser/components/urlbar/UrlbarMuxerStandard.sys.mjs
++++ b/browser/components/urlbar/UrlbarMuxerStandard.sys.mjs
+@@ -140,7 +140,6 @@ class MuxerUnifiedComplete extends UrlbarMuxer {
+       // is a search result.  All strings in the set are lowercased.
+       suggestions: new Set(),
+       canAddTabToSearch: true,
+-      hasUnitConversionResult: false,
+       maxHeuristicResultSpan: 0,
+       maxTabToSearchResultSpan: 0,
+       // When you add state, update _copyState() as necessary.
+@@ -1154,18 +1153,6 @@ class MuxerUnifiedComplete extends UrlbarMuxer {
+       return false;
+     }
+ 
+-    // Google search engine might suggest a result for unit conversion with
+-    // format that starts with "= ". If our UnitConversion can provide the
+-    // result, we discard the suggestion of Google in order to deduplicate.
+-    if (
+-      result.type == UrlbarUtils.RESULT_TYPE.SEARCH &&
+-      result.payload.engine == "Google" &&
+-      result.payload.suggestion?.startsWith("= ") &&
+-      state.hasUnitConversionResult
+-    ) {
+-      return false;
+-    }
+-
+     // Discard results that have an embedded "url" param with the same value
+     // as another result's url
+     if (result.payload.url) {
+@@ -1348,9 +1335,6 @@ class MuxerUnifiedComplete extends UrlbarMuxer {
+       state.quickSuggestResult ??= result;
+     }
+ 
+-    state.hasUnitConversionResult ||=
+-      result.providerName == "UrlbarProviderUnitConversion";
+-
+     // Keep track of result urls to dedupe results with the same url embedded
+     // in its query string
+     if (result.payload.url) {
+diff --git a/browser/components/urlbar/UrlbarPrefs.sys.mjs b/browser/components/urlbar/UrlbarPrefs.sys.mjs
+index c9be8c7dac..a3c8526fbc 100644
+--- a/browser/components/urlbar/UrlbarPrefs.sys.mjs
++++ b/browser/components/urlbar/UrlbarPrefs.sys.mjs
+@@ -516,9 +516,6 @@ const PREF_URLBAR_DEFAULTS = /** @type {PreferenceDefinition[]} */ ([
+   // Whether results will include the user's bookmarks.
+   ["suggest.bookmark", true],
+ 
+-  // Whether results will include a calculator.
+-  ["suggest.calculator", false],
+-
+   // Whether results will include clipboard results.
+   ["suggest.clipboard", true],
+ 
+@@ -637,12 +634,6 @@ const PREF_URLBAR_DEFAULTS = /** @type {PreferenceDefinition[]} */ ([
+   // Remove redundant portions from URLs.
+   ["trimURLs", true],
+ 
+-  // Whether unit conversion is enabled.
+-  ["unitConversion.enabled", false],
+-
+-  // The index where we show unit conversion results.
+-  ["unitConversion.suggestedIndex", 1],
+-
+   // Untrim url, when urlbar is focused.
+   // Note: This pref will be removed once the feature is stable.
+   ["untrimOnUserInteraction.featureGate", false],
+diff --git a/browser/components/urlbar/UrlbarProvidersManager.sys.mjs b/browser/components/urlbar/UrlbarProvidersManager.sys.mjs
+index 3d3f33a652..b58c2e3f59 100644
+--- a/browser/components/urlbar/UrlbarProvidersManager.sys.mjs
++++ b/browser/components/urlbar/UrlbarProvidersManager.sys.mjs
+@@ -63,12 +63,6 @@ var localProviderModules = [
+       "moz-src:///browser/components/urlbar/UrlbarProviderAutofill.sys.mjs",
+     supportedSAPs: ["urlbar"],
+   },
+-  {
+-    name: "UrlbarProviderCalculator",
+-    module:
+-      "moz-src:///browser/components/urlbar/UrlbarProviderCalculator.sys.mjs",
+-    supportedSAPs: ["searchbar", "urlbar"],
+-  },
+   {
+     name: "UrlbarProviderClipboard",
+     module:
+@@ -182,12 +176,6 @@ var localProviderModules = [
+       "moz-src:///browser/components/urlbar/UrlbarProviderTopSites.sys.mjs",
+     supportedSAPs: ["urlbar"],
+   },
+-  {
+-    name: "UrlbarProviderUnitConversion",
+-    module:
+-      "moz-src:///browser/components/urlbar/UrlbarProviderUnitConversion.sys.mjs",
+-    supportedSAPs: ["searchbar", "urlbar"],
+-  },
+ ];
+ 
+ // List of available local muxers, each is implemented in its own jsm module.
+diff --git a/browser/components/urlbar/UrlbarUtils.sys.mjs b/browser/components/urlbar/UrlbarUtils.sys.mjs
+index 7c20f0e3d5..e940e30645 100644
+--- a/browser/components/urlbar/UrlbarUtils.sys.mjs
++++ b/browser/components/urlbar/UrlbarUtils.sys.mjs
+@@ -2107,12 +2107,8 @@ export var UrlbarUtils = {
+     switch (result.type) {
+       case this.RESULT_TYPE.DYNAMIC:
+         switch (result.providerName) {
+-          case "UrlbarProviderCalculator":
+-            return "calc";
+           case "UrlbarProviderTabToSearch":
+             return "tab_to_search";
+-          case "UrlbarProviderUnitConversion":
+-            return "unit";
+           case "UrlbarProviderQuickSuggestContextualOptIn":
+             return "fxsuggest_data_sharing_opt_in";
+           case "UrlbarProviderGlobalActions":
+diff --git a/browser/components/urlbar/docs/preferences.rst b/browser/components/urlbar/docs/preferences.rst
+index ca18dd74a3..9f2ff36784 100644
+--- a/browser/components/urlbar/docs/preferences.rst
++++ b/browser/components/urlbar/docs/preferences.rst
+@@ -227,15 +227,6 @@ Experimental
+ These preferences are experimental and not officially supported. They could be
+ removed at any time.
+ 
+-browser.urlbar.suggest.calculator (boolean, default: false)
+-  Whether results will include a calculator.
+-
+-browser.urlbar.unitConversion.enabled (boolean, default: false)
+-  Whether unit conversion is enabled.
+-
+-browser.urlbar.unitConversion.suggestedIndex (integer, default: 1)
+-  The index where we show unit conversion results.
+-
+ browser.urlbar.keepPanelOpenDuringImeComposition (boolean, default: false)
+   Whether the results panel should be kept open during IME composition. The
+   panel may overlap with the IME compositor panel.
+diff --git a/browser/components/urlbar/moz.build b/browser/components/urlbar/moz.build
+index 05fba95cb7..fb5df39423 100644
+--- a/browser/components/urlbar/moz.build
++++ b/browser/components/urlbar/moz.build
+@@ -23,7 +23,6 @@ MOZ_SRC_FILES += [
+     "UrlbarProviderAboutPages.sys.mjs",
+     "UrlbarProviderAliasEngines.sys.mjs",
+     "UrlbarProviderAutofill.sys.mjs",
+-    "UrlbarProviderCalculator.sys.mjs",
+     "UrlbarProviderClipboard.sys.mjs",
+     "UrlbarProviderGlobalActions.sys.mjs",
+     "UrlbarProviderHeuristicFallback.sys.mjs",
+@@ -46,7 +45,6 @@ MOZ_SRC_FILES += [
+     "UrlbarProviderTabToSearch.sys.mjs",
+     "UrlbarProviderTokenAliasEngines.sys.mjs",
+     "UrlbarProviderTopSites.sys.mjs",
+-    "UrlbarProviderUnitConversion.sys.mjs",
+     "UrlbarSearchTermsPersistence.sys.mjs",
+     "UrlbarSearchUtils.sys.mjs",
+     "UrlbarTokenizer.sys.mjs",
+diff --git a/browser/components/urlbar/tests/browser-engagementTelemetry/browser_glean_telemetry_abandonment_groups.js b/browser/components/urlbar/tests/browser-engagementTelemetry/browser_glean_telemetry_abandonment_groups.js
+index 3b4eb74501..6cd3b89ba4 100644
+--- a/browser/components/urlbar/tests/browser-engagementTelemetry/browser_glean_telemetry_abandonment_groups.js
++++ b/browser/components/urlbar/tests/browser-engagementTelemetry/browser_glean_telemetry_abandonment_groups.js
+@@ -251,20 +251,6 @@ add_task(async function about_page() {
+   });
+ });
+ 
+-add_task(async function suggested_index() {
+-  await doSuggestedIndexTest({
+-    trigger: () => doBlur(),
+-    assert: () =>
+-      assertAbandonmentTelemetry([
+-        {
+-          groups: "heuristic,suggested_index",
+-          results: "search_engine,unit",
+-          n_results: 2,
+-        },
+-      ]),
+-  });
+-});
+-
+ add_task(async function history_semantic() {
+   await doSemanticHistoryTest({
+     trigger: () => doBlur(),
+diff --git a/browser/components/urlbar/tests/browser-engagementTelemetry/browser_glean_telemetry_engagement_groups.js b/browser/components/urlbar/tests/browser-engagementTelemetry/browser_glean_telemetry_engagement_groups.js
+index a413861542..e0ea68d197 100644
+--- a/browser/components/urlbar/tests/browser-engagementTelemetry/browser_glean_telemetry_engagement_groups.js
++++ b/browser/components/urlbar/tests/browser-engagementTelemetry/browser_glean_telemetry_engagement_groups.js
+@@ -255,23 +255,6 @@ add_task(async function about_page() {
+   });
+ });
+ 
+-add_task(async function suggested_index() {
+-  await doSuggestedIndexTest({
+-    trigger: () =>
+-      SimpleTest.promiseClipboardChange("100 cm", () => {
+-        EventUtils.synthesizeKey("KEY_Enter");
+-      }),
+-    assert: () =>
+-      assertEngagementTelemetry([
+-        {
+-          groups: "heuristic,suggested_index",
+-          results: "search_engine,unit",
+-          n_results: 2,
+-        },
+-      ]),
+-  });
+-});
+-
+ add_task(async function always_empty_if_drop_go() {
+   const expected = [
+     {
+diff --git a/browser/components/urlbar/tests/browser-engagementTelemetry/browser_glean_telemetry_engagement_selected_result.js b/browser/components/urlbar/tests/browser-engagementTelemetry/browser_glean_telemetry_engagement_selected_result.js
+index 227eed1054..067afdeebb 100644
+--- a/browser/components/urlbar/tests/browser-engagementTelemetry/browser_glean_telemetry_engagement_selected_result.js
++++ b/browser/components/urlbar/tests/browser-engagementTelemetry/browser_glean_telemetry_engagement_selected_result.js
+@@ -784,31 +784,6 @@ add_task(async function selected_result_top_site() {
+   });
+ });
+ 
+-add_task(async function selected_result_calc() {
+-  await SpecialPowers.pushPrefEnv({
+-    set: [["browser.urlbar.suggest.calculator", true]],
+-  });
+-
+-  await doTest(async () => {
+-    await openPopup("8*8");
+-    await selectRowByProvider("UrlbarProviderCalculator");
+-    await SimpleTest.promiseClipboardChange("64", () => {
+-      EventUtils.synthesizeKey("KEY_Enter");
+-    });
+-
+-    assertEngagementTelemetry([
+-      {
+-        selected_result: "calc",
+-        selected_position: 2,
+-        provider: "UrlbarProviderCalculator",
+-        results: "search_engine,calc",
+-      },
+-    ]);
+-  });
+-
+-  await SpecialPowers.popPrefEnv();
+-});
+-
+ add_task(async function selected_result_clipboard() {
+   await SpecialPowers.pushPrefEnv({
+     set: [
+@@ -843,31 +818,6 @@ add_task(async function selected_result_clipboard() {
+   await SpecialPowers.popPrefEnv();
+ });
+ 
+-add_task(async function selected_result_unit() {
+-  await SpecialPowers.pushPrefEnv({
+-    set: [["browser.urlbar.unitConversion.enabled", true]],
+-  });
+-
+-  await doTest(async () => {
+-    await openPopup("1m to cm");
+-    await selectRowByProvider("UrlbarProviderUnitConversion");
+-    await SimpleTest.promiseClipboardChange("100 cm", () => {
+-      EventUtils.synthesizeKey("KEY_Enter");
+-    });
+-
+-    assertEngagementTelemetry([
+-      {
+-        selected_result: "unit",
+-        selected_position: 2,
+-        provider: "UrlbarProviderUnitConversion",
+-        results: "search_engine,unit",
+-      },
+-    ]);
+-  });
+-
+-  await SpecialPowers.popPrefEnv();
+-});
+-
+ add_task(async function selected_result_input_field() {
+   const expected = [
+     {
+diff --git a/browser/components/urlbar/tests/browser-engagementTelemetry/head-groups.js b/browser/components/urlbar/tests/browser-engagementTelemetry/head-groups.js
+index fbdb414978..078e64b6a0 100644
+--- a/browser/components/urlbar/tests/browser-engagementTelemetry/head-groups.js
++++ b/browser/components/urlbar/tests/browser-engagementTelemetry/head-groups.js
+@@ -322,22 +322,6 @@ async function doAboutPageTest({ trigger, assert }) {
+   await SpecialPowers.popPrefEnv();
+ }
+ 
+-async function doSuggestedIndexTest({ trigger, assert }) {
+-  await SpecialPowers.pushPrefEnv({
+-    set: [["browser.urlbar.unitConversion.enabled", true]],
+-  });
+-
+-  await doTest(async () => {
+-    await openPopup("1m to cm");
+-    await selectRowByProvider("UrlbarProviderUnitConversion");
+-
+-    await trigger();
+-    await assert();
+-  });
+-
+-  await SpecialPowers.popPrefEnv();
+-}
+-
+ async function doRestrictKeywordsTest({ trigger, assert }) {
+   await SpecialPowers.pushPrefEnv({
+     set: [["browser.urlbar.searchRestrictKeywords.featureGate", true]],
+diff --git a/browser/components/urlbar/tests/browser/browser.toml b/browser/components/urlbar/tests/browser/browser.toml
+index 6a279384a7..6e1f00857a 100644
+--- a/browser/components/urlbar/tests/browser/browser.toml
++++ b/browser/components/urlbar/tests/browser/browser.toml
+@@ -87,8 +87,6 @@ support-files = ["file_blank_but_not_blank.html"]
+ 
+ ["browser_bufferer_onQueryResults.js"]
+ 
+-["browser_calculator.js"]
+-
+ ["browser_canonizeURL.js"]
+ https_first_disabled = true
+ support-files = [
+@@ -498,8 +496,6 @@ https_first_disabled = true
+ 
+ ["browser_typed_value.js"]
+ 
+-["browser_unitConversion.js"]
+-
+ ["browser_updateForDomainCompletion.js"]
+ https_first_disabled = true
+ 
+diff --git a/browser/components/urlbar/tests/browser/browser_editAndEnterWithSlowQuery.js b/browser/components/urlbar/tests/browser/browser_editAndEnterWithSlowQuery.js
+index 773c7bfb6f..1bf9cee51d 100644
+--- a/browser/components/urlbar/tests/browser/browser_editAndEnterWithSlowQuery.js
++++ b/browser/components/urlbar/tests/browser/browser_editAndEnterWithSlowQuery.js
+@@ -220,63 +220,6 @@ add_task(async function test_keyword_type() {
+   UrlbarPrefs.clear("delay");
+ });
+ 
+-add_task(async function test_dynamic_type() {
+-  info("Setup");
+-  await SpecialPowers.pushPrefEnv({
+-    set: [["browser.urlbar.unitConversion.enabled", true]],
+-  });
+-
+-  info("Show results");
+-  await UrlbarTestUtils.promiseAutocompleteResultPopup({
+-    window,
+-    value: "12 cm to mm",
+-    fireInputEvent: true,
+-  });
+-
+-  info("Find target result");
+-  let targetRowIndex = await findTargetRowIndex(
+-    result => result.type == UrlbarUtils.RESULT_TYPE.DYNAMIC
+-  );
+-
+-  info("Select a dynamic suggestion");
+-  UrlbarTestUtils.setSelectedRowIndex(window, targetRowIndex);
+-  Assert.equal(window.gURLBar.value, "12 cm to mm");
+-
+-  info("Change the delay time to avoid updating results");
+-  const DELAY = 10000;
+-  ProvidersManager.chunkResultsDelayMs = DELAY;
+-  UrlbarPrefs.set("delay", DELAY);
+-
+-  info("Edit text on the URL bar");
+-  window.gURLBar.setSelectionRange(
+-    Number.MAX_SAFE_INTEGER,
+-    Number.MAX_SAFE_INTEGER
+-  );
+-  EventUtils.synthesizeKey("KEY_Backspace");
+-  Assert.ok(gURLBar.valueIsTyped);
+-  Assert.equal(UrlbarTestUtils.getSelectedRowIndex(window), targetRowIndex);
+-  let selectedResult = UrlbarTestUtils.getSelectedRow(window).result;
+-  Assert.equal(selectedResult.type, UrlbarUtils.RESULT_TYPE.DYNAMIC);
+-
+-  info("Enter before updating");
+-  // TODO: We need to show the dynamic result with different word here.
+-  let loadingURL = "https://example.com/?q=12+cm+to+m";
+-  let onLoad = BrowserTestUtils.browserLoaded(
+-    gBrowser.selectedBrowser,
+-    false,
+-    loadingURL
+-  );
+-  EventUtils.synthesizeKey("KEY_Enter");
+-  await onLoad;
+-  Assert.equal(gBrowser.currentURI.spec, loadingURL);
+-
+-  info("Clean up");
+-  await PlacesUtils.history.clear();
+-  await SpecialPowers.popPrefEnv();
+-  ProvidersManager.chunkResultsDelayMs = ORIGINAL_CHUNK_RESULTS_DELAY;
+-  UrlbarPrefs.clear("delay");
+-});
+-
+ add_task(async function test_omnibox_type() {
+   info("Setup");
+   let extension = ExtensionTestUtils.loadExtension({
+diff --git a/browser/components/urlbar/tests/unit/head.js b/browser/components/urlbar/tests/unit/head.js
+index fcc6876068..8f1f7aa5b1 100644
+--- a/browser/components/urlbar/tests/unit/head.js
++++ b/browser/components/urlbar/tests/unit/head.js
+@@ -911,29 +911,6 @@ function makeVisitResult(
+   });
+ }
+ 
+-/**
+- * Creates a UrlbarResult for a calculator result.
+- *
+- * @param {UrlbarQueryContext} queryContext
+- *   The context that this result will be displayed in.
+- * @param {object} options
+- *   Options for the result.
+- * @param {string} options.value
+- *   The value of the calculator result.
+- * @returns {UrlbarResult}
+- */
+-function makeCalculatorResult(queryContext, { value }) {
+-  return new UrlbarResult({
+-    type: UrlbarUtils.RESULT_TYPE.DYNAMIC,
+-    source: UrlbarUtils.RESULT_SOURCE.OTHER_LOCAL,
+-    payload: {
+-      value,
+-      input: queryContext.searchString,
+-      dynamicType: "calculator",
+-    },
+-  });
+-}
+-
+ /**
+  * Creates a UrlbarResult for a global action result.
+  *
+diff --git a/browser/components/urlbar/tests/unit/test_muxer.js b/browser/components/urlbar/tests/unit/test_muxer.js
+index 574bc8ab00..4fa2178060 100644
+--- a/browser/components/urlbar/tests/unit/test_muxer.js
++++ b/browser/components/urlbar/tests/unit/test_muxer.js
+@@ -270,51 +270,6 @@ add_task(async function test_suggestions() {
+   Services.prefs.clearUserPref("browser.urlbar.maxHistoricalSearchSuggestions");
+ });
+ 
+-add_task(async function test_deduplicate_for_unitConversion() {
+-  const searchSuggestion = new UrlbarResult({
+-    type: UrlbarUtils.RESULT_TYPE.SEARCH,
+-    source: UrlbarUtils.RESULT_SOURCE.SEARCH,
+-    payload: {
+-      engine: "Google",
+-      query: "10cm to m",
+-      suggestion: "= 0.1 meters",
+-    },
+-  });
+-  const searchProvider = registerBasicTestProvider(
+-    [searchSuggestion],
+-    null,
+-    UrlbarUtils.PROVIDER_TYPE.PROFILE
+-  );
+-
+-  const unitConversionSuggestion = new UrlbarResult({
+-    type: UrlbarUtils.RESULT_TYPE.DYNAMIC,
+-    source: UrlbarUtils.RESULT_SOURCE.OTHER_LOCAL,
+-    suggestedIndex: 1,
+-    payload: {
+-      dynamicType: "unitConversion",
+-      output: "0.1 m",
+-      input: "10cm to m",
+-    },
+-  });
+-
+-  const unitConversion = registerBasicTestProvider(
+-    [unitConversionSuggestion],
+-    null,
+-    UrlbarUtils.PROVIDER_TYPE.PROFILE,
+-    "UrlbarProviderUnitConversion"
+-  );
+-
+-  const context = createContext(undefined, {
+-    providers: [searchProvider.name, unitConversion.name],
+-  });
+-  const controller = UrlbarTestUtils.newMockController();
+-  await ProvidersManager.getInstanceForSap("urlbar").startQuery(
+-    context,
+-    controller
+-  );
+-  Assert.deepEqual(context.results, [unitConversionSuggestion]);
+-});
+-
+ // These results are used in the badHeuristicGroups tests below.  The order of
+ // the results in the array isn't important because they all get added at the
+ // same time.  It's the resultGroups in each test that is important.
+diff --git a/browser/components/urlbar/tests/unit/test_providerHeuristicFallback.js b/browser/components/urlbar/tests/unit/test_providerHeuristicFallback.js
+index 6d89b65e23..a3743f0983 100644
+--- a/browser/components/urlbar/tests/unit/test_providerHeuristicFallback.js
++++ b/browser/components/urlbar/tests/unit/test_providerHeuristicFallback.js
+@@ -486,9 +486,6 @@ add_task(async function () {
+         engineName: SUGGESTIONS_ENGINE_NAME,
+         heuristic: true,
+       }),
+-      makeCalculatorResult(context, {
+-        value: Number((123 / 12).toFixed(8)).toString(),
+-      }),
+     ],
+   });
+ 
+@@ -502,9 +499,6 @@ add_task(async function () {
+         engineName: SUGGESTIONS_ENGINE_NAME,
+         heuristic: true,
+       }),
+-      makeCalculatorResult(context, {
+-        value: Number((123.12 / 12.1).toFixed(8)).toString(),
+-      }),
+     ],
+   });
+ 
+diff --git a/browser/components/urlbar/tests/unit/xpcshell.toml b/browser/components/urlbar/tests/unit/xpcshell.toml
+index ae28583750..ce9bb9eb57 100644
+--- a/browser/components/urlbar/tests/unit/xpcshell.toml
++++ b/browser/components/urlbar/tests/unit/xpcshell.toml
+@@ -93,8 +93,6 @@ prefs = [
+ 
+ ["test_avoid_stripping_to_empty_tokens.js"]
+ 
+-["test_calculator.js"]
+-
+ ["test_casing.js"]
+ 
+ ["test_dedupe_embedded_url_param.js"]
+@@ -246,8 +244,6 @@ support-files = [
+   "../../schema/urlbar-persisted-search-terms-ui-schema.json",
+ ]
+ 
+-["test_unitConversion.js"]
+-
+ ["test_urlbar_persisted_search_terms_validation.js"]
+ support-files = ["../../schema/urlbar-persisted-search-terms-schema.json"]
+ 
+diff --git a/browser/locales/en-US/browser/browser.ftl b/browser/locales/en-US/browser/browser.ftl
+index bccd1092ac..9f9d423bca 100644
+--- a/browser/locales/en-US/browser/browser.ftl
++++ b/browser/locales/en-US/browser/browser.ftl
+@@ -528,8 +528,6 @@ urlbar-result-action-tabtosearch-web = Search with { $engine } directly from the
+ urlbar-result-action-tabtosearch-other-engine = Search { $engine } directly from the address bar
+ # Action text for copying to clipboard.
+ urlbar-result-action-copy-to-clipboard = Copy
+-# The string returned for an undefined calculator result such as when dividing by 0
+-urlbar-result-action-undefined-calculator-result = undefined
+ 
+ ## "Last visited" and "bookmarked" explanation strings. For bookmarks and urlbar
+ ## results with last-visited dates like history and top sites, these strings
+diff --git a/toolkit/components/nimbus/FeatureManifest.yaml b/toolkit/components/nimbus/FeatureManifest.yaml
+index ffeddbed12..badcd0d632 100644
+--- a/toolkit/components/nimbus/FeatureManifest.yaml
++++ b/toolkit/components/nimbus/FeatureManifest.yaml
+@@ -647,22 +647,6 @@ urlbar:
+       description: >-
+         Minimum length of search query when history semantic
+         search will be enabled.
+-    suggestCalculator:
+-      type: boolean
+-      setPref:
+-        branch: user
+-        pref: browser.urlbar.suggest.calculator
+-      description: >-
+-        Whether or not to show calculator results when a user types a valid
+-        calculation string into the urlbar.
+-    unitConversionEnabled:
+-      type: boolean
+-      setPref:
+-        branch: user
+-        pref: browser.urlbar.unitConversion.enabled
+-      description: >-
+-        Whether or not to show unit conversion results when a user types a
+-        valid unit conversion string into the urlbar.
+     weatherFeatureGate:
+       type: boolean
+       fallbackPref: browser.urlbar.weather.featureGate

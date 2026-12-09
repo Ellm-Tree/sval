@@ -66,6 +66,10 @@ requesttimeoutfactor = 2
 
 ["test_sval_blocking.js"]
 
+["test_sval_calculator.js"]
+
+["test_sval_calculator_provider.js"]
+
 ["test_sval_card.js"]
 
 ["test_sval_clear_site_per_jar.js"]

@@ -15,17 +15,23 @@
  * The page autofills as the address bar does: what the field holds takes the
  * heuristic's completion, selected after what was typed, when the user typed
  * at its end and did not delete. The rows the address bar's view draws from
- * other providers' templates (the calculator, unit conversion), its tips, its
- * search-mode offers ("@" lists them) and the menu of a row with commands
- * are drawn from what this side sends, and act through the providers'
- * engagement, as the view's do (`UrlbarInput.pickResult`).
+ * other providers' templates, its tips, its search-mode offers ("@" lists
+ * them) and the menu of a row with commands are drawn from what this side
+ * sends, and act through the providers' engagement, as the view's do
+ * (`UrlbarInput.pickResult`). The answer card (`SvalCalculatorProvider`) is
+ * drawn whole from its result's words, as the view draws it, and a pick of
+ * its Copy button or of one of its forms names that button.
  */
 
 import { AppConstants } from "resource://gre/modules/AppConstants.sys.mjs";
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
+  ANSWER_PROVIDER:
+    "moz-src:///browser/components/sval/SvalCalculatorProvider.sys.mjs",
   BrowserUtils: "resource://gre/modules/BrowserUtils.sys.mjs",
+  RECENT_TYPE:
+    "moz-src:///browser/components/sval/SvalCalculatorProvider.sys.mjs",
   ContentSearch: "resource:///actors/ContentSearchParent.sys.mjs",
   SvalLog: "moz-src:///browser/components/sval/SvalLog.sys.mjs",
   describeError: "moz-src:///browser/components/sval/SvalLog.sys.mjs",
@@ -523,6 +529,14 @@ function rowShape(result, index, context, drawn) {
         image = pageIcon(payload.icon);
         break;
       case RESULT_TYPE.DYNAMIC:
+        if (result.providerName === lazy.ANSWER_PROVIDER) {
+          kind =
+            payload.dynamicType === lazy.RECENT_TYPE
+              ? "recent-calculation"
+              : "answer";
+          fill = payload.input;
+          break;
+        }
         if (result.providerName === lazy.COMMANDS_PROVIDER) {
           kind = "command";
           // What the address bar's field keeps while the row is selected.
@@ -874,8 +888,9 @@ export class SvalHomeSearchParent extends JSWindowActorParent {
       return;
     }
     const idleFoot = await this.#idleFoot(this.#choosing());
-    const [menuButton] = await lazy.l10n.formatMessages([
+    const [menuButton, copyButton] = await lazy.l10n.formatMessages([
       { id: "urlbar-result-menu-button" },
+      { id: "launcher-answer-copy" },
     ]);
     if (this.#last?.context !== context) {
       return;
@@ -889,8 +904,10 @@ export class SvalHomeSearchParent extends JSWindowActorParent {
       searchString: context.searchString,
       rows,
       idleFoot,
-      allowEmptySelection: !results[0]?.heuristic,
+      // The heuristic is Enter's row, or the answer card above it is.
+      allowEmptySelection: !context.heuristicResult,
       menuLabel: attributeOf(menuButton, "title") ?? "",
+      copyLabel: attributeOf(copyButton, "aria-label") ?? "",
       // `UrlbarController.keyEventMovesCaret`'s platforms, and the macOS
       // Ctrl+N and Ctrl+P of `handleKeyNavigation`.
       caretKeys: ["macosx", "linux"].includes(AppConstants.platform),
@@ -1078,6 +1095,7 @@ export class SvalHomeSearchParent extends JSWindowActorParent {
         if (
           result.type === RESULT_TYPE.DYNAMIC &&
           result.providerName !== lazy.COMMANDS_PROVIDER &&
+          result.providerName !== lazy.ANSWER_PROVIDER &&
           window
         ) {
           const provider = manager.getProvider(result.providerName);
@@ -1117,6 +1135,10 @@ export class SvalHomeSearchParent extends JSWindowActorParent {
         title = { value: fill, highlights: [] };
       } else if (kind == "dynamic") {
         title = { value: dynamic.title, highlights: [] };
+      } else if (kind == "answer") {
+        title = { value: payload.value, highlights: [] };
+      } else if (kind == "recent-calculation") {
+        title = { value: payload.title, highlights: payload.titleHighlights };
       } else if (titleMessage || kind == "tip") {
         title = { value: payload.title ?? "", highlights: [] };
       } else {
@@ -1184,7 +1206,29 @@ export class SvalHomeSearchParent extends JSWindowActorParent {
         current: !!payload.current,
         shortcut: payload.shortcut ?? null,
         ariaShortcut: payload.ariaShortcut ?? null,
-        action: dynamic?.action || null,
+        action:
+          dynamic?.action ||
+          (kind == "recent-calculation" ? payload.answer : null) ||
+          null,
+        // The card's words, which the page draws as the view does.
+        answer:
+          kind == "answer"
+            ? {
+                expr: payload.expr,
+                exprHighlights: payload.exprHighlights,
+                value: payload.value,
+                unit: payload.unit ?? "",
+                meta: payload.meta ?? "",
+                unfinished: payload.unfinished,
+                forms: payload.buttons
+                  .filter(b => b.value !== undefined)
+                  .map(form => ({
+                    name: form.name,
+                    label: form.label,
+                    value: form.value,
+                  })),
+              }
+            : null,
         label: null,
         name: null,
         tag: null,
@@ -1646,8 +1690,10 @@ export class SvalHomeSearchParent extends JSWindowActorParent {
    * @param {number} data.list Which of the query's lists the row is in.
    * @param {number} data.index The row's result index.
    * @param {object} data.modifiers The pick's keys, and a click's button.
+   * @param {string} [data.button] The `data-name` of the row's button picked,
+   *   as the answer card's Copy and its forms.
    */
-  async #pick({ id, list, index, modifiers = {} }) {
+  async #pick({ id, list, index, modifiers = {}, button = null }) {
     const window = this.#window;
     const browser = this.#browser;
     if (!window || !browser || !this.#shown()) {
@@ -1688,6 +1734,23 @@ export class SvalHomeSearchParent extends JSWindowActorParent {
       }).catch(err =>
         lazy.SvalLog.error(`a command failed: ${lazy.describeError(err)}`)
       );
+      return;
+    }
+
+    if (result.providerName === lazy.ANSWER_PROVIDER) {
+      if (result.payload.dynamicType === lazy.RECENT_TYPE) {
+        // The field takes the calculation back, as the address bar's does.
+        this.sendAsyncMessage("Fill", { value: result.payload.expression });
+        return;
+      }
+      // The element the view's pick would name: the button picked, by the
+      // name the provider gave it.
+      let element = null;
+      if (typeof button == "string") {
+        element = window.document.createElementNS(HTML, "span");
+        element.dataset.name = button;
+      }
+      this.#engage(result, { element, selType: "click" });
       return;
     }
 

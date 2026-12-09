@@ -41,6 +41,8 @@ import {
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
+  ANSWER_PROVIDER:
+    "moz-src:///browser/components/sval/SvalCalculatorProvider.sys.mjs",
   COMMANDS_GROUP:
     "moz-src:///browser/components/sval/SvalLauncherCommands.sys.mjs",
   FAVORITES_GROUP:
@@ -249,8 +251,11 @@ export const SvalLauncherSections = {
   /**
    * The heading above a row, for `SvalLauncherView`'s `#rowLabel` and Home's
    * field: the row's own, as Sval's rows name theirs, else its section's,
-   * and null in the top area. Undefined where Firefox's own labels apply:
-   * outside the address bar, and for Firefox's rows while nothing is typed.
+   * and null in the top area. The heuristic is in the top area, under a
+   * heading of its own when the answer card stands above it, since a row
+   * with no heading goes in the section above. Undefined where Firefox's
+   * own labels apply: outside the address bar, and for Firefox's rows while
+   * nothing is typed.
    *
    * @param {UrlbarResult} result
    * @param {object|null} queryContext
@@ -274,7 +279,9 @@ export const SvalLauncherSections = {
       return undefined;
     }
     if (result.heuristic) {
-      return null;
+      return queryContext.results?.[0]?.providerName === lazy.ANSWER_PROVIDER
+        ? { id: "launcher-section-search" }
+        : null;
     }
     const root = lazy.UrlbarPrefs.getResultGroups({ context: queryContext });
     const key = sectionOf(root, group);

@@ -40,6 +40,8 @@ import { SvalLauncherOption } from "chrome://browser/content/sval/elements/sval-
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
+  ANSWER_PROVIDER:
+    "moz-src:///browser/components/sval/SvalCalculatorProvider.sys.mjs",
   L10nCache: "moz-src:///browser/components/urlbar/UrlbarUtils.sys.mjs",
   ObjectUtils: "resource://gre/modules/ObjectUtils.sys.mjs",
   SearchService: "moz-src:///toolkit/components/search/SearchService.sys.mjs",
@@ -706,9 +708,10 @@ export class SvalLauncherView {
       this.#select(null, { updateInput: false });
     }
     if (!this.#current()) {
-      if (first.heuristic) {
-        // Enter's row is selected for the keys, and named for a screen
-        // reader only once the user has moved with the arrows.
+      if (first.heuristic || first.providerName == lazy.ANSWER_PROVIDER) {
+        // Enter's row, the heuristic or the answer card above it, is
+        // selected for the keys, and named for a screen reader only once
+        // the user has moved with the arrows.
         this.#select(this.getFirstSelectableElement(), {
           updateInput: false,
           accessible: this.controller._userSelectionBehavior == "arrow",
@@ -844,9 +847,10 @@ export class SvalLauncherView {
 
   /**
    * Whether a row showing `old` takes `next` in place: Enter's row always
-   * does, and another only from the same provider, at the same fixed place,
-   * and a search suggestion over a row that is not one only once a
-   * suggestion has been seen above.
+   * does, as does the answer card above it, which is always the first row;
+   * another only from the same provider, at the same fixed place, and a
+   * search suggestion over a row that is not one only once a suggestion has
+   * been seen above.
    *
    * @param {UrlbarResult} old
    * @param {UrlbarResult} next
@@ -854,7 +858,7 @@ export class SvalLauncherView {
    * @returns {boolean}
    */
   #canTake(old, next, sawSuggestion) {
-    if (next.heuristic) {
+    if (next.heuristic || next.providerName == lazy.ANSWER_PROVIDER) {
       return true;
     }
     if (
@@ -1662,15 +1666,31 @@ export class SvalLauncherView {
    * @param {string} [button.url] What it opens.
    * @param {string} [button.command] What it runs.
    * @param {string} [button.input] What it types.
+   * @param {string} [button.label] The small label of a form of the answer
+   *   card (`SvalCalculatorProvider`), drawn before its `value`.
+   * @param {string} [button.value] A form's words.
+   * @param {boolean} [button.keyboardInaccessible] Whether only the mouse
+   *   reaches it.
    * @returns {Element} a new button of `row`, after its option.
    */
-  #button(row, key, { l10n, url, command, input }) {
+  #button(
+    row,
+    key,
+    { l10n, url, command, input, label, value: words, keyboardInaccessible }
+  ) {
     const button = this.#element(
       "span",
       `urlbarView-button urlbarView-button-${key}`,
       row
     );
     button.setAttribute("role", "button");
+    button.toggleAttribute("keyboard-inaccessible", !!keyboardInaccessible);
+    if (words !== undefined) {
+      button.classList.add("sval-answer-form");
+      this.#element("span", "sval-answer-form-label", button).textContent =
+        label;
+      button.append(words);
+    }
     button.id = `${row.id}-button-${key}`;
     button.dataset.name = key;
     for (const [field, value] of Object.entries({ url, command, input })) {

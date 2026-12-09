@@ -113,12 +113,13 @@ function homeList(browser) {
           : [
               li.getAttribute("aria-selected") == "true" ? ">" : " ",
               li.dataset.kind,
-              li.querySelector(".title").textContent,
+              li.querySelector(".title, .sval-answer-value").textContent,
               li.querySelector(".url")?.textContent ?? "",
               li.dataset.nodeId ??
                 li.dataset.commandId ??
                 li.querySelector(".tip-button")?.textContent ??
-                (li.dataset.kind == "dynamic"
+                (li.dataset.kind == "dynamic" ||
+                li.dataset.kind == "recent-calculation"
                   ? li.querySelector(".action")?.textContent
                   : "") ??
                 "",
@@ -144,15 +145,26 @@ async function urlbarItems() {
     if (row.kind == "dynamic") {
       kind = row.provider == "SvalLauncherCommands" ? "command" : "dynamic";
     }
+    if (row.provider == "SvalCalculator") {
+      kind = row.answer ? "answer" : "recent-calculation";
+    }
     if (row.offersSearchMode) {
       kind = "searchmode";
     }
-    const drawn = kind == "dynamic" ? row.partTexts : null;
+    const drawn =
+      kind == "dynamic" || kind == "recent-calculation" ? row.partTexts : null;
+    let title = drawn?.title ?? row.shownTitle;
+    if (kind == "recent-calculation") {
+      title = row.shownTitle;
+    }
+    if (row.answer) {
+      title = `${row.answer.value}${row.answer.unit}`;
+    }
     items.push(
       [
         row.holdsSelection ? ">" : " ",
         kind,
-        drawn?.title ?? row.shownTitle,
+        title,
         row.takesEnter || kind == "searchmode" || kind == "tip"
           ? ""
           : (row.shownUrl ?? ""),

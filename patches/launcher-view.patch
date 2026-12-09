@@ -8,26 +8,6 @@ with Firefox's view, since the address bar has its search-mode switcher
 in their place (`scotchBonnet.disableOneOffs`). The window stops loading
 the view's sheets.
 
-A row's parts are drawn in its own shadow root, where a provider's row
-cannot be read by selector from the row picked, so unit conversion copies
-the answer its result carries, which is the text its row shows.
-
-diff --git a/browser/components/urlbar/UrlbarProviderUnitConversion.sys.mjs b/browser/components/urlbar/UrlbarProviderUnitConversion.sys.mjs
-index 3527cd83f7..ca90fda069 100644
---- a/browser/components/urlbar/UrlbarProviderUnitConversion.sys.mjs
-+++ b/browser/components/urlbar/UrlbarProviderUnitConversion.sys.mjs
-@@ -156,10 +156,6 @@ export class UrlbarProviderUnitConversion extends UrlbarProvider {
-   }
- 
-   onEngagement(queryContext, controller, details) {
--    let { element } = details;
--    const { textContent } = element.querySelector(
--      ".urlbarView-dynamic-unitConversion-output"
--    );
--    lazy.ClipboardHelper.copyString(textContent);
-+    lazy.ClipboardHelper.copyString(details.result.payload.output);
-   }
- }
 diff --git a/browser/components/urlbar/content/UrlbarInput.mjs b/browser/components/urlbar/content/UrlbarInput.mjs
 index 6b6f88bbae..e59f3b28a8 100644
 --- a/browser/components/urlbar/content/UrlbarInput.mjs

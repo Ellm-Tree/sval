@@ -15,6 +15,7 @@
 
 import { SvalAddonsNav } from "moz-src:///browser/components/sval/SvalAddonsNav.sys.mjs";
 import { SvalMarkupUI } from "moz-src:///browser/components/sval/SvalMarkupUI.sys.mjs";
+import { SvalCalculatorProvider } from "moz-src:///browser/components/sval/SvalCalculatorProvider.sys.mjs";
 import { SvalClock } from "moz-src:///browser/components/sval/SvalClock.sys.mjs";
 import { start as startFingerprinting } from "moz-src:///browser/components/sval/SvalFingerprinting.sys.mjs";
 import { SvalFavoritesProvider } from "moz-src:///browser/components/sval/SvalFavoritesProvider.sys.mjs";
@@ -67,6 +68,7 @@ export const SvalStartup = {
     SvalFavoritesProvider.register();
     SvalLauncherTabs.register();
     SvalLauncherCommands.register();
+    SvalCalculatorProvider.register();
     SvalJavascript.start();
     SvalKeepLinks.start();
     startFingerprinting();

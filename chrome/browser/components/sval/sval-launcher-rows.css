@@ -205,6 +205,161 @@
   font-weight: 600;
 }
 
+/* ---------------------------------------------------------------- answer */
+
+/* The answer card (`SvalCalculatorProvider`): what was typed, echoed with
+   its signs in the accent, the answer large over a line about it, and the
+   answer's other forms as pills under them. The address bar's view draws
+   the parts in the card's option and its Copy button and pills as the
+   row's buttons; Home draws them in its row. */
+:root {
+  --sval-launcher-answer-wash: radial-gradient(
+    120% 140% at 0% 0%,
+    color-mix(in srgb, var(--sval-launcher-accent) calc(12% + 4% * var(--sval-surface-dark)), transparent),
+    transparent 60%
+  );
+}
+
+.sval-answer-expr {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 14px;
+  line-height: 20px;
+  letter-spacing: 0.01em;
+  font-variant-numeric: tabular-nums;
+  color: var(--sval-launcher-muted);
+
+  > strong {
+    font-weight: inherit;
+    color: var(--sval-launcher-accent);
+  }
+}
+
+.sval-answer-value {
+  margin-block-start: 2px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 40px;
+  font-weight: 600;
+  line-height: 1.12;
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
+  color: var(--sval-launcher-text);
+  transition: opacity 120ms linear;
+}
+
+.sval-answer-unit {
+  margin-inline-start: 0.25em;
+  font-size: 0.5em;
+  font-weight: 500;
+  letter-spacing: 0;
+  color: var(--sval-launcher-muted);
+
+  &:empty {
+    display: none;
+  }
+}
+
+/* The last answer, while what is typed is unfinished. */
+:host([unfinished]) .sval-answer-value {
+  opacity: 0.38;
+}
+
+.sval-answer[unfinished] .sval-answer-value {
+  opacity: 0.38;
+}
+
+.sval-answer-meta {
+  min-height: 16px;
+  margin-block-start: 2px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--sval-launcher-muted);
+}
+
+/* Copy, a circle at the card's end. */
+.sval-answer-copy,
+.urlbarView-button-copy {
+  display: grid;
+  flex: none;
+  place-items: center;
+  box-sizing: border-box;
+  width: 36px;
+  height: 36px;
+  min-width: 36px;
+  margin: 0;
+  border-radius: 50%;
+  background-color: var(--sval-launcher-cap-fill);
+  box-shadow: inset 0 0 0 1px var(--sval-launcher-cap-ring);
+  color: var(--sval-launcher-icon);
+
+  &::before {
+    content: "";
+    width: 18px;
+    height: 18px;
+    background-color: currentColor;
+    mask: var(--sval-icon-copy) center / contain no-repeat;
+  }
+
+  &:hover {
+    background-color: var(--sval-launcher-cap-ring);
+    color: var(--sval-launcher-text);
+  }
+}
+
+/* The address bar's card sets Copy beside its option. */
+.urlbarView-button-copy {
+  margin-inline-start: 8px;
+}
+
+/* An other form: its kind, small and uppercase, then its words. */
+.sval-answer-form {
+  display: inline-flex;
+  flex: none;
+  align-items: baseline;
+  gap: 7px;
+  box-sizing: border-box;
+  height: 28px;
+  min-width: 0;
+  margin: 0;
+  padding: 0 12px;
+  border-radius: 999px;
+  background-color: var(--sval-launcher-cap-fill);
+  box-shadow: inset 0 0 0 1px var(--sval-launcher-cap-ring);
+  color: var(--sval-launcher-text);
+  font-family: var(--sval-font);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 28px;
+  text-align: start;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+
+  &:hover {
+    background-color: var(--sval-launcher-hover);
+  }
+
+  &[selected] {
+    outline: 0;
+    background-color: var(--sval-launcher-selected);
+    box-shadow: inset 0 0 0 2px var(--sval-launcher-accent);
+    color: var(--sval-launcher-text);
+  }
+}
+
+.sval-answer-form-label {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--sval-launcher-muted);
+}
+
 /* ---------------------------------------------------------------- access */
 
 @media (forced-colors) {
@@ -217,6 +372,19 @@
     --sval-launcher-selected: Highlight;
     --sval-launcher-divider: CanvasText;
     --sval-launcher-foot-bg: Canvas;
+    --sval-launcher-answer-wash: none;
+  }
+
+  .sval-answer-form,
+  .sval-answer-copy,
+  .urlbarView-button-copy {
+    outline: 1px solid CanvasText;
+    outline-offset: -1px;
+  }
+
+  .sval-answer-form[selected] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
   }
 
   .sval-keycap,

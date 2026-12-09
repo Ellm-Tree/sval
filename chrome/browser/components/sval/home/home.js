@@ -11,7 +11,7 @@
  * deciding between visiting an address and searching, the same history,
  * Favorites, open tabs, commands and engine suggestions in the same sections,
  * under the same settings, worded with the address bar's strings, and the
- * rows the address bar draws from other providers: the calculator, tips and
+ * rows the address bar draws from other providers: the answer card, tips and
  * the search-mode offers "@" lists. It autofills as the address bar does, and
  * takes the address bar's keys: the arrows, Tab and Page Up and Down move
  * through the rows as `UrlbarController.handleKeyNavigation` moves, and
@@ -89,8 +89,12 @@ let caretKeys = false;
 let emacsKeys = false;
 // The row menus' button's name.
 let menuLabel = "";
-// Whether the selection is on the selected row's menu button, as Tab puts it.
-let onMenu = false;
+// The answer card's Copy button's name.
+let copyLabel = "";
+// The part of the selected row Tab put the selection on: one of the answer
+// card's forms by its name, or "menu" for the row's menu button; null for
+// the row itself.
+let onPart = null;
 // Whether the latest query asked for autofill, and the autofill the field
 // shows for it, `{ value, selectionStart, selectionEnd }`.
 let autofillAsked = false;
@@ -297,6 +301,11 @@ window.addEventListener("SvalHomeSearchService", event => {
     case "Paste":
       insertPasted(data);
       break;
+    case "Fill":
+      // A recent calculation picked: the field takes it back and answers it.
+      input.value = data.value;
+      query();
+      break;
     case "Results":
       if (data.id === queryId && document.activeElement === input) {
         showResults(data);
@@ -357,6 +366,9 @@ function appendHighlighted(parent, text, highlights) {
  */
 function rowElement(row, i) {
   const option = document.createElement("li");
+  if (row.answer) {
+    return answerElement(row, i, option);
+  }
   option.id = `result-${i}`;
   option.className = "result";
   option.dataset.kind = row.kind;
@@ -412,6 +424,8 @@ function rowElement(row, i) {
 
   const title = document.createElement("span");
   title.className = "title";
+  // A recent calculation's signs are in the accent, as on the answer card.
+  title.classList.toggle("sval-answer-expr", row.kind === "recent-calculation");
   appendHighlighted(title, row.title, row.titleHighlights);
 
   option.append(image, title);
@@ -484,6 +498,63 @@ function rowElement(row, i) {
     end.append(menu);
   }
   option.append(end);
+  return option;
+}
+
+/**
+ * The answer card (`SvalCalculatorProvider`), drawn as the address bar's
+ * view draws it: what was typed, the answer and the line about it, Copy at
+ * its end, and its other forms as pills under them, which Tab reaches.
+ *
+ * @param {object} row
+ * @param {number} i
+ * @param {Element} option The row's element.
+ * @returns {Element}
+ */
+function answerElement(row, i, option) {
+  const { answer } = row;
+  option.id = `result-${i}`;
+  option.className = "result sval-answer";
+  option.dataset.kind = row.kind;
+  option.setAttribute("role", "option");
+  option.setAttribute("aria-selected", "false");
+  option.toggleAttribute("unfinished", answer.unfinished);
+  if (row.description) {
+    option.setAttribute("aria-description", row.description);
+  }
+  if (row.keyshortcuts) {
+    option.setAttribute("aria-keyshortcuts", row.keyshortcuts);
+  }
+  const add = (tag, className, into) => {
+    const el = document.createElement(tag);
+    el.className = className;
+    into.append(el);
+    return el;
+  };
+  const top = add("div", "sval-answer-top", option);
+  const body = add("div", "sval-answer-body", top);
+  appendHighlighted(
+    add("div", "sval-answer-expr", body),
+    answer.expr,
+    answer.exprHighlights
+  );
+  const value = add("div", "sval-answer-value", body);
+  value.append(answer.value);
+  add("span", "sval-answer-unit", value).textContent = answer.unit;
+  add("div", "sval-answer-meta", body).textContent = answer.meta;
+  const copy = add("span", "sval-answer-copy", top);
+  copy.setAttribute("role", "button");
+  copy.dataset.name = "copy";
+  copy.setAttribute("aria-label", copyLabel);
+  copy.title = copyLabel;
+  const pills = add("div", "sval-answer-forms", option);
+  for (const { name, label, value: words } of answer.forms) {
+    const pill = add("span", "sval-answer-form", pills);
+    pill.setAttribute("role", "button");
+    pill.dataset.name = name;
+    add("span", "sval-answer-form-label", pill).textContent = label;
+    pill.append(words);
+  }
   return option;
 }
 
@@ -616,6 +687,7 @@ function showResults(data) {
   caretKeys = !!data.caretKeys;
   emacsKeys = !!data.emacsKeys;
   menuLabel = data.menuLabel ?? "";
+  copyLabel = data.copyLabel ?? "";
   // A row removed from this query's list leaves the selection where it was,
   // as the address bar's view keeps it (`SvalLauncherView.onQueryResultRemoved`).
   const removedAt = dismissed?.id === data.id ? dismissed.at : -1;
@@ -624,7 +696,7 @@ function showResults(data) {
   shownId = data.id;
   shownList = data.list;
   selected = -1;
-  onMenu = false;
+  onPart = null;
   if (reselect?.id !== data.id) {
     reselect = null;
   }
@@ -668,7 +740,14 @@ function showResults(data) {
   list.hidden = false;
   input.setAttribute("aria-expanded", "true");
 
-  let initial = rows[0].heuristic ? 0 : -1;
+  // Enter's row: the heuristic, or the answer card or recent calculation
+  // above it.
+  let initial =
+    rows[0].heuristic ||
+    rows[0].kind === "answer" ||
+    rows[0].kind === "recent-calculation"
+      ? 0
+      : -1;
   if (choosing) {
     initial = next(-1, 1);
   } else if (reselect) {
@@ -775,6 +854,41 @@ function options() {
 }
 
 /**
+ * @param {number} index
+ * @returns {string[]} the parts of row `index` Tab reaches after the row
+ *   itself: the answer card's forms, then the row's menu button.
+ */
+function partsOf(index) {
+  const row = rows[index];
+  if (!row) {
+    return [];
+  }
+  return [
+    ...(row.answer?.forms.map(f => f.name) ?? []),
+    ...(row.menu ? ["menu"] : []),
+  ];
+}
+
+/**
+ * @param {Element|undefined} option
+ * @param {string|null} name
+ * @returns {Element|null} the part of `option` called `name`.
+ */
+function partElement(option, name) {
+  if (!option || !name) {
+    return null;
+  }
+  if (name === "menu") {
+    return option.querySelector(".menu-button");
+  }
+  return (
+    [...option.querySelectorAll(".sval-answer-form")].find(
+      el => el.dataset.name === name
+    ) ?? null
+  );
+}
+
+/**
  * Moves the selection to row `index`, or to none at -1, and shows the row's
  * text in the field as the address bar does: a suggestion's words, a page's
  * address, or what was typed for the heuristic.
@@ -782,19 +896,19 @@ function options() {
  * @param {number} index
  * @param {object} [options]
  * @param {boolean} [options.fill] Whether the field takes the row's text.
- * @param {boolean} [options.menu] Whether the selection is on the row's
- *   menu button, as Tab puts it there.
+ * @param {string|null} [options.to] The part of the row the selection is
+ *   on, as Tab puts it there ({@link partsOf}).
  */
-function select(index, { fill = true, menu = false } = {}) {
+function select(index, { fill = true, to = null } = {}) {
   const all = options();
   all[selected]?.setAttribute("aria-selected", "false");
-  all[selected]?.querySelector(".menu-button")?.removeAttribute("selected");
+  partElement(all[selected], onPart)?.removeAttribute("selected");
   selected = index;
   const option = all[index];
-  onMenu = menu && !!option?.querySelector(".menu-button");
+  onPart = partElement(option, to) ? to : null;
   if (option) {
     option.setAttribute("aria-selected", "true");
-    option.querySelector(".menu-button")?.toggleAttribute("selected", onMenu);
+    partElement(option, onPart)?.setAttribute("selected", "");
     input.setAttribute("aria-activedescendant", option.id);
     option.scrollIntoView({ block: "nearest" });
   } else {
@@ -814,8 +928,9 @@ function select(index, { fill = true, menu = false } = {}) {
  * Moves the selection as the address bar's view does (`SvalLauncherView.selectBy`):
  * from none to the first row, or the last going up; at the end, to none
  * where the list has no heuristic, else round to the other end; otherwise by
- * `amount` rows, stopping at the end. Tab moves through each row's menu
- * button too, as through the view's selectable elements.
+ * `amount` rows, stopping at the end. Tab moves through each row's parts
+ * too, the answer card's forms and a menu button, as through the view's
+ * selectable elements.
  *
  * @param {number} amount
  * @param {object} [options]
@@ -831,35 +946,38 @@ function selectBy(amount, { reverse = false, tab = false } = {}) {
   }
   const first = choosable[0];
   const last = choosable.at(-1);
-  const hasMenu = i => tab && !!rows[i]?.menu;
+  const partsAt = i => (tab ? partsOf(i) : []);
+  const lastPart = i => partsAt(i).at(-1) ?? null;
   if (selected < 0) {
     if (reverse) {
-      select(last, { menu: hasMenu(last) });
+      select(last, { to: lastPart(last) });
     } else {
       select(first);
     }
     return;
   }
+  const here = partsAt(selected);
+  const on = onPart ? here.indexOf(onPart) : -1;
   const atEnd = reverse
-    ? selected === first && !onMenu
-    : selected === last && (onMenu || !hasMenu(last));
+    ? selected === first && !onPart
+    : selected === last && on === here.length - 1;
   if (atEnd) {
     if (allowEmptySelection) {
       select(-1);
     } else if (reverse) {
-      select(last, { menu: hasMenu(last) });
+      select(last, { to: lastPart(last) });
     } else {
       select(first);
     }
     return;
   }
   if (tab) {
-    if (!reverse && !onMenu && hasMenu(selected)) {
-      select(selected, { fill: false, menu: true });
+    if (!reverse && on < here.length - 1) {
+      select(selected, { fill: false, to: here[on + 1] });
       return;
     }
-    if (reverse && onMenu) {
-      select(selected, { fill: false });
+    if (reverse && onPart) {
+      select(selected, { fill: false, to: on > 0 ? here[on - 1] : null });
       return;
     }
   }
@@ -869,7 +987,7 @@ function selectBy(amount, { reverse = false, tab = false } = {}) {
     Math.min(choosable.length - 1, at + (reverse ? -amount : amount))
   );
   const to = choosable[at];
-  select(to, { menu: reverse && hasMenu(to) });
+  select(to, { to: reverse ? lastPart(to) : null });
 }
 
 /**
@@ -878,8 +996,10 @@ function selectBy(amount, { reverse = false, tab = false } = {}) {
  * heuristic, which the actor works out as the address bar would.
  *
  * @param {number} index The row picked, or -1.
+ * @param {string|null} [button] The row's button picked, by its name: the
+ *   answer card's Copy or one of its forms.
  */
-function pick(index) {
+function pick(index, button = null) {
   const row = shownId === queryId && rows[index];
   if (row?.current) {
     return;
@@ -893,6 +1013,7 @@ function pick(index) {
     list: shownList,
     index: row ? row.index : -1,
     modifiers,
+    button,
   });
   modifiers = {};
   queryId++;
@@ -1230,7 +1351,7 @@ input.addEventListener("keydown", event => {
       }
       break;
     case " ":
-      if (!onMenu) {
+      if (onPart !== "menu") {
         return;
       }
       openMenu(selected);
@@ -1286,7 +1407,7 @@ input.addEventListener("keydown", event => {
  */
 function dismiss() {
   const row = rows[selected];
-  if (!row || onMenu || (row.heuristic && !row.autofill)) {
+  if (!row || onPart || (row.heuristic && !row.autofill)) {
     return false;
   }
   dismissed = { id: shownId, at: selected };
@@ -1348,7 +1469,22 @@ function pickFromList(event) {
     return;
   }
   modifiers = { ...pickModifiers(event), button: event.button };
-  pick(options().indexOf(option));
+  const index = options().indexOf(option);
+  const button = event.target.closest(".sval-answer-copy, .sval-answer-form");
+  // A click on the answer card copies and keeps the list open, as in the
+  // address bar (`SvalCalculatorProvider.copyInPlace`).
+  if (rows[index]?.answer && shownId === queryId) {
+    ask("Pick", {
+      id: shownId,
+      list: shownList,
+      index: rows[index].index,
+      modifiers,
+      button: button?.dataset.name ?? null,
+    });
+    modifiers = {};
+    return;
+  }
+  pick(index, button?.dataset.name ?? null);
 }
 list.addEventListener("click", pickFromList);
 list.addEventListener("auxclick", pickFromList);
@@ -1394,8 +1530,12 @@ form.addEventListener("submit", event => {
     }
     return;
   }
-  if (onMenu) {
+  if (onPart === "menu") {
     openMenu(selected);
+    return;
+  }
+  if (onPart) {
+    pick(selected, onPart);
     return;
   }
   if (!input.value.trim() && !(selected >= 0 && rows[selected])) {

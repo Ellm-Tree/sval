@@ -1,0 +1,42 @@
+Sval: Convert a unit typed in the plural
+
+The simple converter's table lists most units only in the singular, so
+"5 km in miles" matched no unit group and got no answer. A unit that is
+not in the table, ends in "s", and is there without it, names that
+unit.
+
+diff --git a/browser/components/urlbar/unitconverters/UnitConverterSimple.sys.mjs b/browser/components/urlbar/unitconverters/UnitConverterSimple.sys.mjs
+index dc249e5b04..3293784646 100644
+--- a/browser/components/urlbar/unitconverters/UnitConverterSimple.sys.mjs
++++ b/browser/components/urlbar/unitconverters/UnitConverterSimple.sys.mjs
+@@ -261,8 +261,8 @@ export class UnitConverterSimple {
+  *    A set of units to convert, mapped to the `outputUnit` value on the return
+  */
+ function findUnitGroup(inputUnit, outputUnit) {
+-  inputUnit = toSuitableUnit(inputUnit);
+-  outputUnit = toSuitableUnit(outputUnit);
++  inputUnit = singularUnit(toSuitableUnit(inputUnit));
++  outputUnit = singularUnit(toSuitableUnit(outputUnit));
+ 
+   const group = UNITS_GROUPS.find(ug => ug[inputUnit] && ug[outputUnit]);
+ 
+@@ -280,6 +280,19 @@ function findUnitGroup(inputUnit, outputUnit) {
+   };
+ }
+ 
++/**
++ * Names a unit typed in the plural, as "miles", by its singular, when only
++ * the singular is in the table.
++ *
++ * @param {string} unit
++ */
++function singularUnit(unit) {
++  const known = u => UNITS_GROUPS.some(ug => Object.hasOwn(ug, u));
++  return !known(unit) && unit.endsWith("s") && known(unit.slice(0, -1))
++    ? unit.slice(0, -1)
++    : unit;
++}
++
+ /**
+  * Converts the unit value to an appropriate case if necessary.
+  *

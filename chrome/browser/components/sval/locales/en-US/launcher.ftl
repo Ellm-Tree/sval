@@ -28,6 +28,22 @@ launcher-section-frequent-sites =
 launcher-section-recent-searches =
     .label = Recent searches
 
+# The headings above the answer card, the list's first row when what is
+# typed is a sum, a conversion of units, or a date sum.
+launcher-section-calculator =
+    .label = Calculator
+launcher-section-convert =
+    .label = Convert
+launcher-section-date =
+    .label = Date
+# The heading above the search for what was typed, under the answer card.
+launcher-section-search =
+    .label = Search
+# The heading above the calculations the user copied, listed when the field
+# holds "=" alone.
+launcher-section-recent-calculations =
+    .label = Recent calculations
+
 # An open tab's row as a screen reader names and describes it.
 # Variables:
 #   $title (String) - the tab's title.
@@ -290,6 +306,10 @@ launcher-hint-choose = Choose
 launcher-hint-move-here = Move here
 launcher-hint-split = Split
 launcher-hint-create = Create
+# On the answer card, which Enter copies.
+launcher-hint-copy = Copy
+# On a recent calculation, which Enter puts back in the field.
+launcher-hint-use = Use
 
 ## The line under the rows, which follows the selected row: each item is a
 ## key and what it does there.
@@ -307,6 +327,69 @@ launcher-foot-no-shortcut = No shortcut
 launcher-foot-opens-list = Opens a list
 launcher-foot-back = Back
 launcher-foot-close = Close
+# Tab moves through the answer card's other forms, such as Hex or Binary.
+launcher-foot-other-forms = Other forms
+# Typing "=" alone lists the calculations the user copied.
+launcher-foot-recent = Recent calculations
+
+## The answer card: a sum, a conversion of units, or a date sum, answered
+## in the Launcher's first row.
+
+# The card's button that copies the answer.
+launcher-answer-copy =
+    .title = Copy
+    .aria-label = Copy answer
+# Shown in a small confirmation next to the address bar once the answer, or
+# one of its other forms, is on the clipboard.
+launcher-answer-copied = Copied
+# Under the last answer, dimmed, while what is typed ends partway through a
+# sum, such as "12 * (3 +".
+launcher-answer-unfinished = Finish the sum to update the answer
+
+# The small labels of the answer's other forms.
+launcher-answer-form-hex = Hex
+launcher-answer-form-binary = Binary
+launcher-answer-form-fraction = Fraction
+# The answer rounded to two decimal places.
+launcher-answer-form-rounded = Rounded
+# The answer in scientific notation, as "1.5 × 10³".
+launcher-answer-form-scientific = Sci
+# The date as YYYY-MM-DD.
+launcher-answer-form-iso = ISO
+launcher-answer-form-weeks = Weeks
+# The weekdays from tomorrow to the date, Monday to Friday.
+launcher-answer-form-workdays = Workdays
+
+# Under a conversion's answer: the kind of quantity converted.
+launcher-answer-kind-length = Length
+launcher-answer-kind-mass = Weight
+launcher-answer-kind-speed = Speed
+launcher-answer-kind-angle = Angle
+launcher-answer-kind-force = Force
+launcher-answer-kind-temperature = Temperature
+launcher-answer-kind-timezone = Time zone
+launcher-answer-kind-data = Data size
+
+# After the number of days until a date, as "83 days".
+# Variables:
+#   $count (Number) - the number of days.
+launcher-answer-days =
+    { $count ->
+        [one] day
+       *[other] days
+    }
+# The days until a date in weeks and days, as "11 weeks, 6 days".
+# Variables:
+#   $weeks (Number) - the whole weeks.
+#   $days (Number) - the days left over.
+launcher-answer-weeks-days =
+    { $weeks ->
+        [one] { $weeks } week
+       *[other] { $weeks } weeks
+    }, { $days ->
+        [one] { $days } day
+       *[other] { $days } days
+    }
 
 # An agent's tab as a screen reader names and describes it.
 # Variables:

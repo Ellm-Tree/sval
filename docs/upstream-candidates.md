@@ -21,6 +21,19 @@ Each entry gives:
 
 ## Sval's own fixes
 
+### A unit typed in the plural gets no conversion
+
+- **Patch**: `patches/unit-converter-plurals.patch`
+- **Mozilla bug**: none filed.
+- **Defect**: `UnitConverterSimple`'s table lists most units only in the
+  singular ("mile", "meter", "pound"), with a few plurals added by hand
+  ("feet", "inches"). `findUnitGroup` looks the typed unit up as it is, so
+  "5 km in miles" or "10 pounds in kg" matches no group and gets no
+  answer.
+- **Evidence**: "5 km in mile" converted and "5 km in miles" did not.
+- **Upstream**: a lookup that falls back to the unit without its last "s"
+  when only the singular is in the table.
+
 ### A popup whose appearance changes keeps the window shadow it had
 
 - **Patch**: `patches/popup-shadow-follows-appearance.patch`

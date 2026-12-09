@@ -31,6 +31,10 @@ import { htmlElement } from "moz-src:///browser/components/sval/SvalDom.sys.mjs"
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
+  ANSWER_PROVIDER:
+    "moz-src:///browser/components/sval/SvalCalculatorProvider.sys.mjs",
+  RECENT_TYPE:
+    "moz-src:///browser/components/sval/SvalCalculatorProvider.sys.mjs",
   SvalColor: "moz-src:///browser/components/sval/SvalColor.sys.mjs",
   COMMANDS_PROVIDER:
     "moz-src:///browser/components/sval/SvalLauncherCommands.sys.mjs",
@@ -58,6 +62,8 @@ const HINTS = Object.freeze({
   choice: "launcher-hint-move-here",
   "split-choice": "launcher-hint-split",
   new: "launcher-hint-create",
+  answer: "launcher-hint-copy",
+  "recent-calculation": "launcher-hint-use",
 });
 
 /** The keys `foot` offers, as a `<key>`'s attributes. */
@@ -185,6 +191,11 @@ function kindOf(result) {
   const { payload } = result;
   const { DYNAMIC, KEYWORD, OMNIBOX, REMOTE_TAB, SEARCH, TAB_SWITCH } =
     UrlbarUtils.RESULT_TYPE;
+  if (result.providerName === lazy.ANSWER_PROVIDER) {
+    return payload.dynamicType === lazy.RECENT_TYPE
+      ? "recent-calculation"
+      : "answer";
+  }
   if (result.providerName === lazy.COMMANDS_PROVIDER) {
     if (payload.inChoices) {
       if (payload.isNew) {
@@ -296,6 +307,17 @@ export function describeRow(result, win) {
     case "picks":
       row.icon = payload.icon ?? "command";
       row.foot = [{ note: "launcher-foot-opens-list" }];
+      break;
+    case "answer":
+      // The card's other forms are its buttons after Copy.
+      if (payload.buttons.length > 1) {
+        row.foot.push(rowKey("VK_TAB", "", "launcher-foot-other-forms"));
+      }
+      row.foot.push({ keys: ["="], l10nId: "launcher-foot-recent" });
+      break;
+    case "recent-calculation":
+      row.icon = "history";
+      row.foot = [rowKey(REMOVE, "shift", "launcher-foot-remove")];
       break;
     case "choice":
     case "split-choice":

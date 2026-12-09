@@ -492,7 +492,6 @@ settings-application-select.patch
 colors-dialog-shows-prefs.patch
 proxy-settings-wording.patch
 launcher-view.patch
-remove-calculator-game.patch
 remove-actions-search-mode.patch
 remove-result-menu-learn-more.patch
 remove-bookmark-keyword-rows.patch
@@ -582,3 +581,7 @@ remove-firefox-sidebar-extras.delete
 webrtc-sidebar-sharing.patch
 own-sidebar.patch
 own-sidebar.delete
+remove-firefox-calculator.patch
+remove-firefox-calculator.delete
+launcher-answer-card.patch
+unit-converter-plurals.patch

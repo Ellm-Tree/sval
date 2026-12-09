@@ -344,7 +344,7 @@ export default {
   },
   "browser/components/sval/test/browser/browser_sval_launcher_home_keys.js": {
     "bare-click": 5,
-    "bare-key": 18,
+    "bare-key": 16,
   },
   "browser/components/sval/test/browser/browser_sval_launcher_list.js": {
     "bare-key": 1,

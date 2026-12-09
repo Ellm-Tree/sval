@@ -1,0 +1,57 @@
+Sval: Keep the answer card in every query, and copy from it in place
+
+The address bar's tokenizer reads a sign at the end of the text, as in
+`12 * (3 +`, as a restriction token, which limits the query's sources
+and would drop the answer card while a sum is being typed. The card
+answers the whole text rather than searching one source, so the sources
+filter lets it through, as it lets the heuristic through.
+
+A pick closes the list before it acts. A click on the card copies the
+answer or one of its forms and leaves the list open, so the provider
+takes that pick before the list closes, as a command's row does.
+
+diff --git a/browser/components/urlbar/UrlbarProvidersManager.sys.mjs b/browser/components/urlbar/UrlbarProvidersManager.sys.mjs
+index b58c2e3f59..0bf28bea7d 100644
+--- a/browser/components/urlbar/UrlbarProvidersManager.sys.mjs
++++ b/browser/components/urlbar/UrlbarProvidersManager.sys.mjs
+@@ -20,6 +20,8 @@ ChromeUtils.defineESModuleGetters(lazy, {
+   PlacesUtils: "resource://gre/modules/PlacesUtils.sys.mjs",
+   Region: "resource://gre/modules/Region.sys.mjs",
+   SkippableTimer: "moz-src:///browser/components/urlbar/UrlbarUtils.sys.mjs",
++  SvalCalculatorProvider:
++    "moz-src:///browser/components/sval/SvalCalculatorProvider.sys.mjs",
+   UrlbarMuxer: "moz-src:///browser/components/urlbar/UrlbarUtils.sys.mjs",
+   UrlbarPrefs: "moz-src:///browser/components/urlbar/UrlbarPrefs.sys.mjs",
+   UrlbarProvider: "moz-src:///browser/components/urlbar/UrlbarUtils.sys.mjs",
+@@ -890,6 +892,7 @@ export class Query {
+     if (
+       !this.acceptableSources.includes(result.source) &&
+       !result.heuristic &&
++      !lazy.SvalCalculatorProvider.answersAnySource(provider) &&
+       // Treat form history as searches for the purpose of acceptableSources.
+       (result.type != lazy.UrlbarUtils.RESULT_TYPE.SEARCH ||
+         result.source != lazy.UrlbarUtils.RESULT_SOURCE.HISTORY ||
+diff --git a/browser/components/urlbar/content/UrlbarInput.mjs b/browser/components/urlbar/content/UrlbarInput.mjs
+index c0ffd89edd..6720167440 100644
+--- a/browser/components/urlbar/content/UrlbarInput.mjs
++++ b/browser/components/urlbar/content/UrlbarInput.mjs
+@@ -66,6 +66,8 @@ const lazy = XPCOMUtils.declareLazy({
+   SharingUtils: "resource:///modules/SharingUtils.sys.mjs",
+   SearchUIUtils: "moz-src:///browser/components/search/SearchUIUtils.sys.mjs",
+   SearchUtils: "moz-src:///toolkit/components/search/SearchUtils.sys.mjs",
++  SvalCalculatorProvider:
++    "moz-src:///browser/components/sval/SvalCalculatorProvider.sys.mjs",
+   SvalLauncher: "moz-src:///browser/components/sval/SvalLauncher.sys.mjs",
+   SvalLauncherCommands:
+     "moz-src:///browser/components/sval/SvalLauncherCommands.sys.mjs",
+@@ -1506,6 +1508,10 @@ ${
+       return;
+     }
+ 
++    if (lazy.SvalCalculatorProvider.copyInPlace(this, result, event, element)) {
++      return;
++    }
++
+     if (
+       lazy.UrlbarPrefs.get("autoFill.adaptiveHistory.enabled") &&
+       result.autofill &&

@@ -1,0 +1,6 @@
+browser/components/urlbar/UrlbarProviderCalculator.sys.mjs
+browser/components/urlbar/UrlbarProviderUnitConversion.sys.mjs
+browser/components/urlbar/tests/browser/browser_calculator.js
+browser/components/urlbar/tests/browser/browser_unitConversion.js
+browser/components/urlbar/tests/unit/test_calculator.js
+browser/components/urlbar/tests/unit/test_unitConversion.js

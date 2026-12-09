@@ -63,6 +63,8 @@ MOZ_SRC_FILES += [
     "SvalBlocking.sys.mjs",
     "SvalBlockingLists.sys.mjs",
     "SvalBytes.sys.mjs",
+    "SvalCalculator.sys.mjs",
+    "SvalCalculatorProvider.sys.mjs",
     "SvalCard.sys.mjs",
     "SvalCardArt.sys.mjs",
     "SvalCardMotion.sys.mjs",

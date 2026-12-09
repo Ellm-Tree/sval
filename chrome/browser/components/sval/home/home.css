@@ -660,6 +660,38 @@ main {
   font-weight: 600;
 }
 
+/* The answer card, laid out as the address bar's view lays it out
+   (`sval-launcher-view.css`): its parts, then its forms wrapping under
+   them. `sval-launcher-rows.css` draws the parts. */
+.suggestions .result.sval-answer {
+  display: block;
+  padding: 14px 18px 14px 22px;
+  background-image: var(--sval-launcher-answer-wash);
+  white-space: normal;
+}
+
+.sval-answer-top {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+}
+
+.sval-answer-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.sval-answer-forms {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-block-start: 12px;
+
+  &:empty {
+    display: none;
+  }
+}
+
 /* A row's menu, as the address bar's view draws its menu button. */
 .suggestions .menu-button {
   width: 24px;

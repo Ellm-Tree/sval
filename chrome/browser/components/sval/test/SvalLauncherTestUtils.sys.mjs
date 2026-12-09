@@ -327,6 +327,52 @@ class LauncherRow {
   }
 
   /**
+   * The answer card as it draws itself (`SvalCalculatorProvider`), or null
+   * on another row: what was typed, the answer and its unit, the line
+   * under it, whether it is the last answer kept while the text is
+   * unfinished, and its other forms, each by its button's name, with
+   * whether Tab has selected it.
+   *
+   * @returns {?{expr: string, value: string, unit: string, meta: string,
+   *   unfinished: boolean, forms: object[]}}
+   */
+  get answer() {
+    if (this.#result.payload.dynamicType !== "svalAnswer") {
+      return null;
+    }
+    const text = selector =>
+      this.#parts.querySelector(selector)?.textContent ?? "";
+    return {
+      expr: text(".sval-answer-expr"),
+      value: text("[name=number]"),
+      unit: text("[name=unit]"),
+      meta: text("[name=meta]"),
+      unfinished: this.#option.hasAttribute("unfinished"),
+      forms: [...this.#row.querySelectorAll(":scope > .sval-answer-form")].map(
+        el => ({
+          name: el.dataset.name,
+          label: el.querySelector(".sval-answer-form-label").textContent,
+          value: el.lastChild.textContent,
+          selected: el.hasAttribute("selected"),
+        })
+      ),
+    };
+  }
+
+  /**
+   * @param {string} name A button's `data-name`, as the answer card's
+   *   "copy".
+   * @returns {?Element} the row's button of that name, for a click.
+   */
+  button(name) {
+    return (
+      [...this.#row.querySelectorAll(":scope > .urlbarView-button")].find(
+        el => el.dataset.name === name
+      ) ?? null
+    );
+  }
+
+  /**
    * The texts a row a provider draws from its own template shows: each
    * named part's text but its action's, in order, then the action's.
    *

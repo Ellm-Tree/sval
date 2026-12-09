@@ -155,6 +155,56 @@ agent's tabs with yours, so on an agent's tab, <kbd>⌥Enter</kbd> switches to t
 too. When you're in a pin, a page from another site opens in a new tab. A
 pin or Favorite row has no Split choice.
 
+<Since v="0.1.0-rc.13">
+
+## Calculator
+
+The Launcher works out sums, unit conversions, and dates as you type. The
+answer shows in a card at the top of the list, above the search for what
+you typed. A line under the answer names the kind of unit, or the day
+of the week for a date.
+
+- **Copy.** Enter copies the answer and closes the Launcher. The **Copy**
+  button at the end of the card copies the answer and leaves the Launcher
+  open.
+- **Other forms.** Pills under the answer show the answer in other forms,
+  such as Hex and Binary for a whole number, and Fraction, Rounded, and Sci
+  for a decimal. <kbd>Tab</kbd> and <kbd>Shift+Tab</kbd> move through the
+  pills, and Enter copies the selected pill's form. Click a pill to copy its
+  form and leave the Launcher open.
+- **Unfinished sums.** While a sum you're typing is unfinished, like
+  `12 * (3 +`, the card keeps showing the last answer until the sum is
+  complete. A number on its own gets no card.
+- **Recent calculations.** Typing `=` on its own lists the calculations
+  you copied, with the newest first, and Enter or a click puts the
+  calculation back in the field. Sval keeps your recent calculations on
+  this device only. Clear Recent History clears them when **Browsing and
+  download history** or **Saved form info** is checked.
+  <kbd>⇧⌫</kbd> (<kbd>Shift+Delete</kbd> on Windows and Linux) removes the
+  selected calculation.
+
+| You type | What it does |
+|---|---|
+| `+` `-` `*` `/` `^` `×` `÷` `−` `**` | Add, subtract, multiply, divide, and raise to a power. An `x` between two numbers multiplies them too. |
+| `( )` | Group part of a sum. To divide by a fraction, put the fraction in parentheses: `96 / (3/16)`. |
+| `9 3/16` | A whole number, a space, and a fraction is a mixed number: nine and three-sixteenths. |
+| `15%` `15% of 80` `20% off 49.99` | Work out a percentage of a number, or take the percentage off the number. |
+| `80 + 15%` `80 - 15%` | Add 15% of 80 to 80, or subtract 15% of 80 from 80. |
+| `sqrt` `√` `cbrt` `abs` `round` `floor` `ceil` `!` | Take a root, round a number, or work out a factorial. |
+| `sin` `cos` `tan` `asin` `acos` `atan` | Work with angles in radians. |
+| `log` `ln` `exp` | Take a logarithm in base 10 or base e, or raise e to a power. |
+| `pi` `π` `e` `tau` | Use a constant. A number right before a constant or an opening bracket multiplies what follows, so `2pi` is 2 × π. |
+| `ans` | Use the answer of the last sum you copied. |
+| `5 km in mi` `72 f to c` `10am pst in cet` | Convert a length, weight, speed, angle, force, temperature, or time zone, with pills for the same amount in other units. |
+| `1.5 gb in mb` | Convert a data size between B, KB, MB, GB, TB, KiB, MiB, and GiB. |
+| `today + 90 days` `today - 2 weeks` | Find a date, with the date's ISO form and the number of weeks until the date. |
+| `days until mar 1` | Count the days to a date, with pills for the weeks and the workdays. A date that has passed this year counts to next year's. |
+
+Numbers in a sum can have thousands separators and your language's
+decimal mark.
+
+</Since>
+
 ## Commands
 
 Typing a few letters of a command's name finds the command. Commands that don't

@@ -136,41 +136,6 @@ async function urlbarArrowToTitle(text) {
 }
 
 /**
- * The calculator's row, which another provider draws from its own template,
- * lists alike, and Enter on it copies its answer in both.
- */
-add_task(async function a_providers_own_row_lists_and_acts_alike() {
-  await SpecialPowers.pushPrefEnv({
-    set: [["browser.urlbar.suggest.calculator", true]],
-  });
-  const { tab } = await homeTab();
-  const browser = tab.linkedBrowser;
-
-  await typeInUrlbar("7*6");
-  const urlbar = await urlbarItems();
-  info(urlbar.join("\n"));
-  const calculator = urlbar.find(item => item.includes(" | dynamic | "));
-  Assert.ok(calculator, "the address bar lists the calculator's row");
-  Assert.ok(calculator.includes("42"), "with its answer");
-  await urlbarArrowToTitle("42");
-  await SimpleTest.promiseClipboardChange("42", () =>
-    EventUtils.synthesizeKey("KEY_Enter")
-  );
-  gURLBar.handleRevert();
-
-  await typeInHomeField(browser, "7*6");
-  await untilHomeLists(browser, urlbar);
-  await arrowToTitle(browser, "42");
-  await SimpleTest.promiseClipboardChange("42", () =>
-    BrowserTestUtils.synthesizeKey("KEY_Enter", {}, browser)
-  );
-  await TestUtils.waitForCondition(
-    async () => (await homeList(browser)).hidden,
-    "the field's list closes, as the address bar's view does"
-  );
-});
-
-/**
  * "@" lists the search modes alike; picking one enters it, with the address
  * bar's placeholder and a chip, the rows are that mode's, and Backspace at
  * the field's start leaves it. "@history " typed enters it too.
