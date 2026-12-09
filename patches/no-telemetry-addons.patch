@@ -1,0 +1,2639 @@
+Sval: Stop recording telemetry in add-ons and WebExtensions
+
+Sval records no telemetry (CONTRIBUTING.md rule 4), so the add-on
+manager's install, manage and blocklist events, the extension startup,
+popup, storage and background page timings, and the declarativeNetRequest
+counters reach a recorder that drops them. Some cost real work: an
+extension's first storage.sync call in a session read its whole sync
+store, and each request that extension network rules applied to summed
+every rule set's size, only to report it. They go, with the state,
+arguments and helpers only they used. A site permission add-on prompt
+offered "Report Suspicious Site", which reported the site and then did
+what "Never Allow" does. With the report gone it duplicated "Never
+Allow", so it goes too.
+installTelemetryInfo stays, as enterprise policy reads it to tell a
+policy install. EnvironmentAddonBuilder, amGleanDaily and the add-on
+manager's simple measures stay for the modules that read them.
+
+diff --git a/browser/base/content/browser-addons.js b/browser/base/content/browser-addons.js
+index e91014c52d..88b1f67ae0 100644
+--- a/browser/base/content/browser-addons.js
++++ b/browser/base/content/browser-addons.js
+@@ -1416,7 +1416,6 @@ var gXPInstallObserver = {
+ 
+         // displayURI becomes it's own label, so we unset it for this panel. It will become part of the
+         // messageString above.
+-        let displayURI = options.displayURI;
+         options.displayURI = undefined;
+ 
+         options.eventCallback = topic => {
+@@ -1450,17 +1449,12 @@ var gXPInstallObserver = {
+           learnMore.setAttribute("support-page", article);
+         };
+ 
+-        const [
+-          installMsg,
+-          dontAllowMsg,
+-          neverAllowMsg,
+-          neverAllowAndReportMsg,
+-        ] = await lazy.l10n.formatMessages([
+-          "xpinstall-prompt-install",
+-          "xpinstall-prompt-dont-allow",
+-          "xpinstall-prompt-never-allow",
+-          "xpinstall-prompt-never-allow-and-report",
+-        ]);
++        const [installMsg, dontAllowMsg, neverAllowMsg] =
++          await lazy.l10n.formatMessages([
++            "xpinstall-prompt-install",
++            "xpinstall-prompt-dont-allow",
++            "xpinstall-prompt-never-allow",
++          ]);
+ 
+         const action = buildNotificationAction(installMsg, () => {
+           installInfo.install();
+@@ -1484,26 +1478,6 @@ var gXPInstallObserver = {
+           }),
+         ];
+ 
+-        if (isSitePermissionAddon) {
+-          // Restrict this to site permission add-ons for now pending a decision
+-          // from product about how to approach this for extensions.
+-          const permissionType =
+-            installInfo.installs[0].addon.sitePermissions?.[0];
+-          declineActions.push(
+-            buildNotificationAction(
+-              neverAllowAndReportMsg,
+-              () => {
+-                AMTelemetry.recordSuspiciousSiteEvent({
+-                  displayURI,
+-                  permissionType,
+-                });
+-                neverAllowCallback();
+-              },
+-              { disableSecurityDelay: true }
+-            )
+-          );
+-        }
+-
+         let popup = PopupNotifications.show(
+           browser,
+           aTopic,
+diff --git a/browser/components/extensions/parent/ext-browserAction.js b/browser/components/extensions/parent/ext-browserAction.js
+index 0446654a20..bc02516bb4 100644
+--- a/browser/components/extensions/parent/ext-browserAction.js
++++ b/browser/components/extensions/parent/ext-browserAction.js
+@@ -8,7 +8,6 @@ ChromeUtils.defineESModuleGetters(this, {
+   BrowserUsageTelemetry: "resource:///modules/BrowserUsageTelemetry.sys.mjs",
+   CustomizableUI:
+     "moz-src:///browser/components/customizableui/CustomizableUI.sys.mjs",
+-  ExtensionTelemetry: "resource://gre/modules/ExtensionTelemetry.sys.mjs",
+   OriginControls: "resource://gre/modules/ExtensionPermissions.sys.mjs",
+   ViewPopup: "resource:///modules/ExtensionPopups.sys.mjs",
+   isGloballyBlockingOpenPopup: "resource:///modules/ExtensionPopups.sys.mjs",
+@@ -142,7 +141,6 @@ this.browserAction = class extends ExtensionAPIPersistent {
+ 
+     this.pendingPopup = null;
+     this.pendingPopupTimeout = null;
+-    this.eventQueue = [];
+ 
+     this.tabManager = extension.tabManager;
+     this.browserStyle = options.browser_style;
+@@ -409,12 +407,6 @@ this.browserAction = class extends ExtensionAPIPersistent {
+       },
+ 
+       onViewShowing: async event => {
+-        const { extension } = this;
+-
+-        ExtensionTelemetry.browserActionPopupOpen.stopwatchStart(
+-          extension,
+-          this
+-        );
+         let document = event.target.ownerDocument;
+         let tabbrowser = document.defaultView.gBrowser;
+ 
+@@ -430,30 +422,11 @@ this.browserAction = class extends ExtensionAPIPersistent {
+             let attachPromise = popup.attach(event.target);
+             event.detail.addBlocker(attachPromise);
+             await attachPromise;
+-            ExtensionTelemetry.browserActionPopupOpen.stopwatchFinish(
+-              extension,
+-              this
+-            );
+-            if (this.eventQueue.length) {
+-              ExtensionTelemetry.browserActionPreloadResult.histogramAdd({
+-                category: "popupShown",
+-                extension,
+-              });
+-              this.eventQueue = [];
+-            }
+           } catch (e) {
+-            ExtensionTelemetry.browserActionPopupOpen.stopwatchCancel(
+-              extension,
+-              this
+-            );
+             Cu.reportError(e);
+             event.preventDefault();
+           }
+         } else {
+-          ExtensionTelemetry.browserActionPopupOpen.stopwatchCancel(
+-            extension,
+-            this
+-          );
+           // This isn't not a hack, but it seems to provide the correct behavior
+           // with the fewest complications.
+           event.preventDefault();
+@@ -609,7 +582,6 @@ this.browserAction = class extends ExtensionAPIPersistent {
+           ) {
+             // Add permission for the active tab so it will exist for the popup.
+             this.action.setActiveTabForPreload(tab);
+-            this.eventQueue.push("Mousedown");
+             this.pendingPopup = this.getPopup(window, popupURL);
+             window.addEventListener("mouseup", this, true);
+           } else {
+@@ -656,7 +628,6 @@ this.browserAction = class extends ExtensionAPIPersistent {
+           popupURL &&
+           (this.pendingPopup || !ViewPopup.for(this.extension, window))
+         ) {
+-          this.eventQueue.push("Hover");
+           this.pendingPopup = this.getPopup(window, popupURL, true);
+         }
+         break;
+@@ -678,13 +649,6 @@ this.browserAction = class extends ExtensionAPIPersistent {
+         }
+ 
+         if (this.pendingPopup) {
+-          if (this.eventQueue.length) {
+-            ExtensionTelemetry.browserActionPreloadResult.histogramAdd({
+-              category: `clearAfter${this.eventQueue.pop()}`,
+-              extension: this.extension,
+-            });
+-            this.eventQueue = [];
+-          }
+           this.clearPopup();
+         }
+         break;
+diff --git a/browser/components/extensions/parent/ext-chrome-settings-overrides.js b/browser/components/extensions/parent/ext-chrome-settings-overrides.js
+index d00dd612a4..2e9f51b30d 100644
+--- a/browser/components/extensions/parent/ext-chrome-settings-overrides.js
++++ b/browser/components/extensions/parent/ext-chrome-settings-overrides.js
+@@ -267,12 +267,7 @@ this.chrome_settings_overrides = class extends ExtensionAPI {
+     if (homepageUrl) {
+       const ignoreHomePageUrl = await HomePage.shouldIgnore(homepageUrl);
+ 
+-      if (ignoreHomePageUrl) {
+-        Glean.homepage.preferenceIgnore.record({
+-          value: "set_blocked_extension",
+-          webExtensionId: extension.id,
+-        });
+-      } else {
++      if (!ignoreHomePageUrl) {
+         await handleHomepageUrl(extension, homepageUrl);
+       }
+     }
+diff --git a/browser/components/extensions/parent/ext-pageAction.js b/browser/components/extensions/parent/ext-pageAction.js
+index 35bbf828c6..05241e3af7 100644
+--- a/browser/components/extensions/parent/ext-pageAction.js
++++ b/browser/components/extensions/parent/ext-pageAction.js
+@@ -6,7 +6,6 @@
+ 
+ ChromeUtils.defineESModuleGetters(this, {
+   BrowserUsageTelemetry: "resource:///modules/BrowserUsageTelemetry.sys.mjs",
+-  ExtensionTelemetry: "resource://gre/modules/ExtensionTelemetry.sys.mjs",
+   PageActions: "resource:///modules/PageActions.sys.mjs",
+   PanelPopup: "resource:///modules/ExtensionPopups.sys.mjs",
+   isGloballyBlockingOpenPopup: "resource:///modules/ExtensionPopups.sys.mjs",
+@@ -293,7 +292,6 @@ this.pageAction = class extends ExtensionAPIPersistent {
+   async handleClick(window, clickInfo) {
+     const { extension } = this;
+ 
+-    ExtensionTelemetry.pageActionPopupOpen.stopwatchStart(extension, this);
+     let tab = window.gBrowser.selectedTab;
+     let popupURL = this.action.triggerClickOrPopup(tab, clickInfo);
+ 
+@@ -304,7 +302,6 @@ this.pageAction = class extends ExtensionAPIPersistent {
+     if (popupURL) {
+       if (this.popupNode && this.popupNode.panel.state !== "closed") {
+         // The panel is being toggled closed.
+-        ExtensionTelemetry.pageActionPopupOpen.stopwatchCancel(extension, this);
+         window.BrowserPageActions.togglePanelForAction(
+           this.browserPageAction,
+           this.popupNode.panel
+@@ -331,9 +328,6 @@ this.pageAction = class extends ExtensionAPIPersistent {
+         this.browserPageAction,
+         this.popupNode.panel
+       );
+-      ExtensionTelemetry.pageActionPopupOpen.stopwatchFinish(extension, this);
+-    } else {
+-      ExtensionTelemetry.pageActionPopupOpen.stopwatchCancel(extension, this);
+     }
+   }
+ 
+diff --git a/browser/locales/en-US/browser/addonNotifications.ftl b/browser/locales/en-US/browser/addonNotifications.ftl
+index a042ad5801..235df9fac0 100644
+--- a/browser/locales/en-US/browser/addonNotifications.ftl
++++ b/browser/locales/en-US/browser/addonNotifications.ftl
+@@ -21,11 +21,6 @@ xpinstall-prompt-dont-allow =
+ xpinstall-prompt-never-allow =
+     .label = Never Allow
+     .accesskey = N
+-# Long text in this context make the dropdown menu extend awkwardly to the left,
+-# avoid a localization that's significantly longer than the English version.
+-xpinstall-prompt-never-allow-and-report =
+-    .label = Report Suspicious Site
+-    .accesskey = R
+ # Accessibility Note:
+ # Be sure you do not choose an accesskey that is used elsewhere in the active context (e.g. main menu bar, submenu of the warning popup button)
+ # See https://website-archive.mozilla.org/www.mozilla.org/access/access/keyboard/ for details
+diff --git a/browser/modules/ExtensionsUI.sys.mjs b/browser/modules/ExtensionsUI.sys.mjs
+index 65c0405ad6..e12f29a277 100644
+--- a/browser/modules/ExtensionsUI.sys.mjs
++++ b/browser/modules/ExtensionsUI.sys.mjs
+@@ -10,7 +10,6 @@ const lazy = {};
+ 
+ ChromeUtils.defineESModuleGetters(lazy, {
+   AMBrowserExtensionsImport: "resource://gre/modules/AddonManager.sys.mjs",
+-  AMTelemetry: "resource://gre/modules/AddonManager.sys.mjs",
+   AddonManager: "resource://gre/modules/AddonManager.sys.mjs",
+   AddonManagerPrivate: "resource://gre/modules/AddonManager.sys.mjs",
+   AppMenuNotifications: "resource://gre/modules/AppMenuNotifications.sys.mjs",
+@@ -167,10 +166,6 @@ export var ExtensionsUI = {
+       type: "sideload",
+     });
+ 
+-    lazy.AMTelemetry.recordManageEvent(addon, "sideload_prompt", {
+-      num_strings: strings.msgs.length,
+-    });
+-
+     this.showAddonsManager(tabbrowser, strings, addon.iconURL, {
+       addon,
+       shouldShowIncognitoCheckbox: true,
+@@ -187,11 +182,6 @@ export var ExtensionsUI = {
+   },
+ 
+   showUpdate(browser, info) {
+-    lazy.AMTelemetry.recordInstallEvent(info.install, {
+-      step: "permissions_prompt",
+-      num_strings: info.strings.msgs.length,
+-    });
+-
+     this.showAddonsManager(browser, info.strings, info.addon.iconURL).then(
+       answer => {
+         if (answer) {
+@@ -266,17 +256,6 @@ export var ExtensionsUI = {
+         ? "chrome://global/skin/icons/warning.svg"
+         : info.icon;
+ 
+-      if (info.type == "sideload") {
+-        lazy.AMTelemetry.recordManageEvent(info.addon, "sideload_prompt", {
+-          num_strings: strings.msgs.length,
+-        });
+-      } else {
+-        lazy.AMTelemetry.recordInstallEvent(info.install, {
+-          step: "permissions_prompt",
+-          num_strings: strings.msgs.length,
+-        });
+-      }
+-
+       // We don't want to show the incognito checkbox in the update prompt or
+       // optional prompt (which shouldn't be possible in this case), but it's
+       // fine for installs (including sideload).
+diff --git a/dom/midi/tests/browser_midi_permission_gated.js b/dom/midi/tests/browser_midi_permission_gated.js
+index e096edfba8..3dfcb93bae 100644
+--- a/dom/midi/tests/browser_midi_permission_gated.js
++++ b/dom/midi/tests/browser_midi_permission_gated.js
+@@ -384,9 +384,8 @@ add_task(async function testRequestMIDIAccess() {
+ 
+   info("Perm-deny site permission addon install");
+   addonInstallPanel = await onAddonInstallBlockedNotification;
+-  // Click the "Report Suspicious Site" menuitem, which has the same effect as
+-  // "Never Allow" and also submits a telemetry event (which we check below).
+-  notification.menupopup.querySelectorAll("menuitem")[1].click();
++  // Click the "Never Allow" menuitem.
++  notification.menupopup.querySelectorAll("menuitem")[0].click();
+ 
+   rejectionMessage = await SpecialPowers.spawn(
+     gBrowser.selectedBrowser,
+diff --git a/toolkit/components/extensions/Extension.sys.mjs b/toolkit/components/extensions/Extension.sys.mjs
+index ee2e8ecb76..67eae53007 100644
+--- a/toolkit/components/extensions/Extension.sys.mjs
++++ b/toolkit/components/extensions/Extension.sys.mjs
+@@ -50,7 +50,6 @@ const lazy = XPCOMUtils.declareLazy({
+   ExtensionStorage: "resource://gre/modules/ExtensionStorage.sys.mjs",
+   ExtensionStorageIDB: "resource://gre/modules/ExtensionStorageIDB.sys.mjs",
+   ExtensionUserScripts: "resource://gre/modules/ExtensionUserScripts.sys.mjs",
+-  ExtensionTelemetry: "resource://gre/modules/ExtensionTelemetry.sys.mjs",
+   LightweightThemeManager:
+     "resource://gre/modules/LightweightThemeManager.sys.mjs",
+   NetUtil: "resource://gre/modules/NetUtil.sys.mjs",
+@@ -785,9 +784,6 @@ export var ExtensionProcessCrashObserver = {
+         let pp = subject.QueryInterface(Ci.nsIDOMProcessParent);
+         if (pp.remoteType === "extension") {
+           this.currentProcessChildID = childID;
+-          Glean.extensions.processEvent[
+-            this.appInForeground ? "created_fg" : "created_bg"
+-          ].add(1);
+         }
+         break;
+       }
+@@ -835,19 +831,11 @@ export var ExtensionProcessCrashObserver = {
+         const { appInForeground } = this;
+ 
+         if (this.processSpawningDisabled) {
+-          if (appInForeground) {
+-            Glean.extensions.processEvent.crashed_over_threshold_fg.add(1);
+-          } else {
+-            Glean.extensions.processEvent.crashed_over_threshold_bg.add(1);
+-          }
+           this.logger.warn(
+             `Extension process respawning disabled because it crashed too often in the last ${lazy.processCrashTimeframe}ms (${this.lastCrashTimestamps.length} > ${lazy.processCrashThreshold}).`
+           );
+         }
+ 
+-        Glean.extensions.processEvent[
+-          appInForeground ? "crashed_fg" : "crashed_bg"
+-        ].add(1);
+         Management.emit("extension-process-crash", {
+           childID,
+           processSpawningDisabled: this.processSpawningDisabled,
+@@ -4169,7 +4157,6 @@ export class Extension extends ExtensionData {
+       lazy.LightweightThemeManager.fallbackThemeData = this.startupData.lwtData;
+     }
+ 
+-    lazy.ExtensionTelemetry.extensionStartup.stopwatchStart(this);
+     try {
+       this.state = "Startup: Loading manifest";
+       await this.loadManifest();
+@@ -4299,7 +4286,6 @@ export class Extension extends ExtensionData {
+ 
+       throw e;
+     } finally {
+-      lazy.ExtensionTelemetry.extensionStartup.stopwatchFinish(this);
+       // Mark readyPromise as resolved in case it has not happened before,
+       // e.g. due to an early return or an error.
+       resolveReadyPromise(null);
+diff --git a/toolkit/components/extensions/ExtensionContent.sys.mjs b/toolkit/components/extensions/ExtensionContent.sys.mjs
+index 770d5eefe8..e6a31ac75c 100644
+--- a/toolkit/components/extensions/ExtensionContent.sys.mjs
++++ b/toolkit/components/extensions/ExtensionContent.sys.mjs
+@@ -9,7 +9,6 @@ const lazy = XPCOMUtils.declareLazy({
+   ExtensionDocumentId: "resource://gre/modules/ExtensionDocumentId.sys.mjs",
+   ExtensionProcessScript:
+     "resource://gre/modules/ExtensionProcessScript.sys.mjs",
+-  ExtensionTelemetry: "resource://gre/modules/ExtensionTelemetry.sys.mjs",
+   ExtensionUserScriptsContent:
+     "resource://gre/modules/ExtensionUserScriptsContent.sys.mjs",
+   LanguageDetector:
+@@ -671,32 +670,19 @@ class Script {
+       }
+     }
+ 
+-    const { extension } = context;
+-
+     // The evaluations below may throw, in which case the promise will be
+     // automatically rejected.
+-    lazy.ExtensionTelemetry.contentScriptInjection.stopwatchStart(
+-      extension,
+-      context
+-    );
+-    try {
+-      if (this.world === "MAIN") {
+-        return this.#injectIntoMainWorld(context, scripts, reportExceptions);
+-      }
+-      if (this.world === "USER_SCRIPT") {
+-        return this.#injectIntoUserScriptWorld(
+-          context,
+-          scripts,
+-          reportExceptions
+-        );
+-      }
+-      return this.#injectIntoIsolatedWorld(context, scripts, reportExceptions);
+-    } finally {
+-      lazy.ExtensionTelemetry.contentScriptInjection.stopwatchFinish(
+-        extension,
+-        context
++    if (this.world === "MAIN") {
++      return this.#injectIntoMainWorld(context, scripts, reportExceptions);
++    }
++    if (this.world === "USER_SCRIPT") {
++      return this.#injectIntoUserScriptWorld(
++        context,
++        scripts,
++        reportExceptions
+       );
+     }
++    return this.#injectIntoIsolatedWorld(context, scripts, reportExceptions);
+   }
+ 
+   #injectIntoIsolatedWorld(context, scripts, reportExceptions) {
+diff --git a/toolkit/components/extensions/ExtensionDNR.sys.mjs b/toolkit/components/extensions/ExtensionDNR.sys.mjs
+index 208048e624..1c905b01b0 100644
+--- a/toolkit/components/extensions/ExtensionDNR.sys.mjs
++++ b/toolkit/components/extensions/ExtensionDNR.sys.mjs
+@@ -1992,8 +1992,6 @@ function isRestrictedPrincipalURI(uri) {
+ }
+ 
+ const NetworkIntegration = {
+-  maxEvaluatedRulesCount: 0,
+-
+   register() {
+     // We register via WebRequest.sys.mjs to ensure predictable ordering of DNR and
+     // WebRequest behavior.
+@@ -2032,26 +2030,8 @@ const NetworkIntegration = {
+     }
+     let matchedRules;
+     if (ruleManagers.length) {
+-      const evaluateRulesTimerId =
+-        Glean.extensionsApisDnr.evaluateRulesTime.start();
+-      try {
+-        const request = RequestDetails.fromChannelWrapper(channel);
+-        matchedRules = RequestEvaluator.evaluateRequest(request, ruleManagers);
+-      } finally {
+-        if (evaluateRulesTimerId !== undefined) {
+-          Glean.extensionsApisDnr.evaluateRulesTime.stopAndAccumulate(
+-            evaluateRulesTimerId
+-          );
+-        }
+-      }
+-      const evaluateRulesCount = ruleManagers.reduce(
+-        (sum, ruleManager) => sum + ruleManager.getRulesCount(),
+-        0
+-      );
+-      if (evaluateRulesCount > this.maxEvaluatedRulesCount) {
+-        Glean.extensionsApisDnr.evaluateRulesCountMax.set(evaluateRulesCount);
+-        this.maxEvaluatedRulesCount = evaluateRulesCount;
+-      }
++      const request = RequestDetails.fromChannelWrapper(channel);
++      matchedRules = RequestEvaluator.evaluateRequest(request, ruleManagers);
+     }
+     // Cache for later. In case of redirects, _dnrMatchedRules may exist for
+     // the pre-redirect HTTP channel, and is overwritten here again.
+diff --git a/toolkit/components/extensions/ExtensionDNRStore.sys.mjs b/toolkit/components/extensions/ExtensionDNRStore.sys.mjs
+index d169b1a870..457d9fcaca 100644
+--- a/toolkit/components/extensions/ExtensionDNRStore.sys.mjs
++++ b/toolkit/components/extensions/ExtensionDNRStore.sys.mjs
+@@ -1021,8 +1021,6 @@ class RulesetsStore {
+     { logRuleValidationError = err => Cu.reportError(err) } = {}
+   ) {
+     const startTime = ChromeUtils.now();
+-    const validatedRulesTimerId =
+-      Glean.extensionsApisDnr.validateRulesTime.start();
+     try {
+       const ruleValidator = new lazy.ExtensionDNR.RuleValidator([]);
+       // Normalize rules read from JSON.
+@@ -1081,9 +1079,6 @@ class RulesetsStore {
+         { startTime },
+         `#getValidatedRules, addonId: ${extension.id}`
+       );
+-      Glean.extensionsApisDnr.validateRulesTime.stopAndAccumulate(
+-        validatedRulesTimerId
+-      );
+     }
+   }
+ 
+@@ -1201,11 +1196,9 @@ class RulesetsStore {
+   #promiseStartupCacheLoaded() {
+     if (!this._ensureCacheLoaded) {
+       const startTime = ChromeUtils.now();
+-      const timerId = Glean.extensionsApisDnr.startupCacheReadTime.start();
+       this._ensureCacheLoaded = (async () => {
+         const cacheFilePath = this.#getCacheFilePath();
+-        const { buffer, byteLength } = await IOUtils.read(cacheFilePath);
+-        Glean.extensionsApisDnr.startupCacheReadSize.accumulate(byteLength);
++        const { buffer } = await IOUtils.read(cacheFilePath);
+         const decodedData = lazy.aomStartup.decodeBlob(buffer);
+         const emptyOrCorruptedCache = !(decodedData?.cacheData instanceof Map);
+         if (emptyOrCorruptedCache) {
+@@ -1251,9 +1244,6 @@ class RulesetsStore {
+             { startTime },
+             "_ensureCacheLoaded"
+           );
+-          Glean.extensionsApisDnr.startupCacheReadTime.stopAndAccumulate(
+-            timerId
+-          );
+         });
+     }
+ 
+@@ -1373,7 +1363,6 @@ class RulesetsStore {
+     }
+ 
+     if (!this._startupCacheData.has(extension.uuid)) {
+-      Glean.extensionsApisDnr.startupCacheEntries.miss.add(1);
+       return;
+     }
+ 
+@@ -1382,11 +1371,9 @@ class RulesetsStore {
+ 
+     if (extCacheData.extVersion != extension.version) {
+       StoreData.clearLastUpdateTagPref(extension.uuid);
+-      Glean.extensionsApisDnr.startupCacheEntries.miss.add(1);
+       return;
+     }
+ 
+-    Glean.extensionsApisDnr.startupCacheEntries.hit.add(1);
+     for (const ruleset of extCacheData.staticRulesets.values()) {
+       ruleset.rules = ruleset.rules.map(rule =>
+         lazy.ExtensionDNR.RuleValidator.deserializeRule(rule)
+@@ -1587,7 +1574,6 @@ class RulesetsStore {
+ 
+   async #saveCacheDataNow() {
+     const startTime = ChromeUtils.now();
+-    const timerId = Glean.extensionsApisDnr.startupCacheWriteTime.start();
+     try {
+       const cacheFilePath = this.#getCacheFilePath();
+       const { filteredData, seenLastUpdateTags } = this.getStartupCacheData();
+@@ -1600,7 +1586,6 @@ class RulesetsStore {
+       await IOUtils.write(cacheFilePath, data, {
+         tmpPath: `${cacheFilePath}.tmp`,
+       });
+-      Glean.extensionsApisDnr.startupCacheWriteSize.accumulate(data.byteLength);
+ 
+       if (this.detectStartupCacheDataChanged(seenLastUpdateTags)) {
+         this.scheduleCacheDataSave();
+@@ -1611,7 +1596,6 @@ class RulesetsStore {
+         { startTime },
+         "#saveCacheDataNow"
+       );
+-      Glean.extensionsApisDnr.startupCacheWriteTime.stopAndAccumulate(timerId);
+     }
+   }
+ 
+diff --git a/toolkit/components/extensions/ExtensionParent.sys.mjs b/toolkit/components/extensions/ExtensionParent.sys.mjs
+index 7a5e3d08fd..52d02c939b 100644
+--- a/toolkit/components/extensions/ExtensionParent.sys.mjs
++++ b/toolkit/components/extensions/ExtensionParent.sys.mjs
+@@ -26,7 +26,6 @@ const lazy = XPCOMUtils.declareLazy({
+   NativeApp: "resource://gre/modules/NativeMessaging.sys.mjs",
+   PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
+   Schemas: "resource://gre/modules/Schemas.sys.mjs",
+-  getErrorNameForTelemetry: "resource://gre/modules/ExtensionTelemetry.sys.mjs",
+   WebNavigationFrames: "resource://gre/modules/WebNavigationFrames.sys.mjs",
+   aomStartup: {
+     service: "@mozilla.org/addons/addon-manager-startup;1",
+@@ -2399,8 +2398,6 @@ export var StartupCache = {
+     let data = new Uint8Array(lazy.aomStartup.encodeBlob(this._data));
+     await this._ensureDirectoryPromise;
+     await IOUtils.write(this.file, data, { tmpPath: `${this.file}.tmp` });
+-
+-    Glean.extensions.startupCacheWriteBytelength.set(data.byteLength);
+   },
+ 
+   save() {
+@@ -2425,18 +2422,13 @@ export var StartupCache = {
+   async _readData() {
+     let result = new Map();
+     try {
+-      Glean.extensions.startupCacheLoadTime.start();
+       let { buffer } = await IOUtils.read(this.file);
+ 
+       result = lazy.aomStartup.decodeBlob(buffer);
+-      Glean.extensions.startupCacheLoadTime.stop();
+     } catch (e) {
+-      Glean.extensions.startupCacheLoadTime.cancel();
+       if (!DOMException.isInstance(e) || e.name !== "NotFoundError") {
+         Cu.reportError(e);
+       }
+-      let error = lazy.getErrorNameForTelemetry(e);
+-      Glean.extensions.startupCacheReadErrors[error].add(1);
+     }
+ 
+     this._data = result;
+diff --git a/toolkit/components/extensions/ExtensionStorageIDB.sys.mjs b/toolkit/components/extensions/ExtensionStorageIDB.sys.mjs
+index 125886af50..ecb8b732b7 100644
+--- a/toolkit/components/extensions/ExtensionStorageIDB.sys.mjs
++++ b/toolkit/components/extensions/ExtensionStorageIDB.sys.mjs
+@@ -46,15 +46,6 @@ class DataMigrationAbortedError extends Error {
+ }
+ 
+ var ErrorsTelemetry = {
+-  initialized: false,
+-
+-  lazyInit() {
+-    if (this.initialized) {
+-      return;
+-    }
+-    this.initialized = true;
+-  },
+-
+   /**
+    * Get the DOMException error name for a given error object.
+    *
+@@ -84,89 +75,6 @@ var ErrorsTelemetry = {
+ 
+     return "OtherError";
+   },
+-
+-  /**
+-   * Record telemetry related to a data migration result.
+-   *
+-   * @param {object} telemetryData
+-   * @param {string} telemetryData.backend
+-   *        The backend selected ("JSONFile" or "IndexedDB").
+-   * @param {boolean} [telemetryData.dataMigrated]
+-   *        Old extension data has been migrated successfully.
+-   * @param {string} telemetryData.extensionId
+-   *        The id of the extension migrated.
+-   * @param {Error | undefined} telemetryData.error
+-   *        The error raised during the data migration, if any.
+-   * @param {boolean} [telemetryData.hasJSONFile]
+-   *        The extension has an existing JSONFile to migrate.
+-   * @param {boolean} [telemetryData.hasOldData]
+-   *        The extension's JSONFile wasn't empty.
+-   * @param {string} telemetryData.histogramCategory
+-   *        The histogram category for the result ("success" or "failure").
+-   */
+-  recordDataMigrationResult(telemetryData) {
+-    try {
+-      const {
+-        backend,
+-        dataMigrated,
+-        extensionId,
+-        error,
+-        hasJSONFile,
+-        hasOldData,
+-        histogramCategory,
+-      } = telemetryData;
+-
+-      this.lazyInit();
+-      Glean.extensionsData.migrateResultCount[histogramCategory].add(1);
+-
+-      const extra = { addon_id: lazy.getTrimmedString(extensionId), backend };
+-
+-      if (dataMigrated != null) {
+-        extra.data_migrated = dataMigrated ? "y" : "n";
+-      }
+-
+-      if (hasJSONFile != null) {
+-        extra.has_jsonfile = hasJSONFile ? "y" : "n";
+-      }
+-
+-      if (hasOldData != null) {
+-        extra.has_olddata = hasOldData ? "y" : "n";
+-      }
+-
+-      if (error) {
+-        extra.error_name = this.getErrorName(error);
+-      }
+-
+-      Glean.extensionsData.migrateResult.record(extra);
+-    } catch (err) {
+-      // Report any telemetry error on the browser console, but
+-      // we treat it as a non-fatal error and we don't re-throw
+-      // it to the caller.
+-      Cu.reportError(err);
+-    }
+-  },
+-
+-  /**
+-   * Record telemetry related to the unexpected errors raised while executing
+-   * a storage.local API call.
+-   *
+-   * @param {object} options
+-   * @param {string} options.extensionId
+-   *        The id of the extension migrated.
+-   * @param {string} options.storageMethod
+-   *        The storage.local API method being run.
+-   * @param {Error}  options.error
+-   *        The unexpected error raised during the API call.
+-   */
+-  recordStorageLocalError({ extensionId, storageMethod, error }) {
+-    this.lazyInit();
+-
+-    Glean.extensionsData.storageLocalError.record({
+-      addon_id: lazy.getTrimmedString(extensionId),
+-      method: storageMethod,
+-      error_name: this.getErrorName(error),
+-    });
+-  },
+ };
+ 
+ export class ExtensionStorageLocalIDB extends IndexedDB {
+@@ -223,24 +131,14 @@ export class ExtensionStorageLocalIDB extends IndexedDB {
+     // it means that the database got corrupted (and if the database version is still
+     // set then the onupgradeneeded function would never recreate it).
+     if (this.isMissingObjectStore(result.db)) {
+-      Glean.extensionsData.storageLocalCorruptedReset.record({
+-        addon_id: addonId,
+-        reason: "ObjectStoreNotFound",
+-        is_addon_active: !!addonPolicy.active,
+-        after_reset: false,
+-        reset_disabled: lazy.disabledAutoResetOnCorrupted,
+-      });
+-
+       // Don't reset the database if the addon isn't active anymore.
+       ensureAddonPolicyIsActive();
+ 
+       if (!lazy.disabledAutoResetOnCorrupted) {
+-        let resetErrorName = null;
+         try {
+           await this.resetForPrincipal(storagePrincipal);
+         } catch (err) {
+           Cu.reportError(err);
+-          resetErrorName = ErrorsTelemetry.getErrorName(err);
+         }
+ 
+         // Now try again to open the db, which should create the object store
+@@ -251,14 +149,6 @@ export class ExtensionStorageLocalIDB extends IndexedDB {
+         // throw an error more specific than "An unexpected error occurred" if objectStoreNames
+         // doesn't still include the expected object store name.
+         if (this.isMissingObjectStore(result.db)) {
+-          Glean.extensionsData.storageLocalCorruptedReset.record({
+-            addon_id: storagePrincipal.addonId,
+-            reason: "ObjectStoreNotFound",
+-            is_addon_active: !!addonPolicy.active,
+-            after_reset: true,
+-            reset_disabled: lazy.disabledAutoResetOnCorrupted,
+-            reset_error_name: resetErrorName,
+-          });
+           const { ExtensionError } = lazy.ExtensionUtils;
+           throw new ExtensionError("Corrupted storage.local backend");
+         }
+@@ -538,11 +428,6 @@ export class ExtensionStorageLocalIDB extends IndexedDB {
+         // IDB objectStore keys or clearing the objectStore
+         // has hit unexpected rejections.
+         Cu.reportError(err);
+-        Glean.extensionsData.storageLocalCorruptedReset.record({
+-          addon_id: this.#addonId,
+-          reason: `RejectedClear:${errorName}`,
+-          is_addon_active: !!this.#storagePrincipal.addonPolicy?.active,
+-        });
+         await this.dropAndReopen();
+       }
+     }
+@@ -574,9 +459,7 @@ async function migrateJSONFileData(extension, storagePrincipal) {
+   let idbConn;
+   let jsonFile;
+   let hasEmptyIDB;
+-  let nonFatalError;
+   let dataMigrateCompleted = false;
+-  let hasOldData = false;
+ 
+   function abortIfShuttingDown() {
+     if (extension.hasShutdown || Services.startup.shuttingDown) {
+@@ -611,13 +494,6 @@ async function migrateJSONFileData(extension, storagePrincipal) {
+       `storage.local data migration cancelled, unable to open IDB connection: ${err.message}::${err.stack}`
+     );
+ 
+-    ErrorsTelemetry.recordDataMigrationResult({
+-      backend: "JSONFile",
+-      extensionId: extension.id,
+-      error: err,
+-      histogramCategory: "failure",
+-    });
+-
+     throw err;
+   }
+ 
+@@ -652,7 +528,6 @@ async function migrateJSONFileData(extension, storagePrincipal) {
+       const data = {};
+       for (let [key, value] of jsonFile.data.entries()) {
+         data[key] = value;
+-        hasOldData = true;
+       }
+ 
+       await idbConn.set(data);
+@@ -668,16 +543,6 @@ async function migrateJSONFileData(extension, storagePrincipal) {
+     );
+ 
+     if (oldStorageExists && !dataMigrateCompleted) {
+-      ErrorsTelemetry.recordDataMigrationResult({
+-        backend: "JSONFile",
+-        dataMigrated: dataMigrateCompleted,
+-        extensionId: extension.id,
+-        error: err,
+-        hasJSONFile: oldStorageExists,
+-        hasOldData,
+-        histogramCategory: "failure",
+-      });
+-
+       // If the data failed to be stored into the IndexedDB backend, then we clear the IndexedDB
+       // backend to allow the extension to retry the migration on its next startup, and reject
+       // the data migration promise explicitly (which would prevent the new backend
+@@ -689,11 +554,8 @@ async function migrateJSONFileData(extension, storagePrincipal) {
+ 
+       throw err;
+     }
+-
+-    // This error is not preventing the extension from switching to the IndexedDB backend,
+-    // but we may still want to know that it has been triggered and include it into the
+-    // telemetry data collected for the extension.
+-    nonFatalError = err;
++    // This error does not prevent the extension from switching to the
++    // IndexedDB backend.
+   } finally {
+     // Clear the jsonFilePromise cached by the ExtensionStorage.
+     await lazy.ExtensionStorage.clearCachedFile(extension.id).catch(err => {
+@@ -715,22 +577,11 @@ async function migrateJSONFileData(extension, storagePrincipal) {
+         await IOUtils.move(oldStoragePath, uniquePath);
+       }
+     } catch (err) {
+-      nonFatalError = err;
+       extension.logWarning(err.message);
+     }
+   }
+ 
+   ExtensionStorageIDB.setMigratedExtensionPref(extension, true);
+-
+-  ErrorsTelemetry.recordDataMigrationResult({
+-    backend: "IndexedDB",
+-    dataMigrated: dataMigrateCompleted,
+-    extensionId: extension.id,
+-    error: nonFatalError,
+-    hasJSONFile: oldStorageExists,
+-    hasOldData,
+-    histogramCategory: "success",
+-  });
+ }
+ 
+ /**
+@@ -961,16 +812,11 @@ export var ExtensionStorageIDB = {
+    * @param {object} params
+    * @param {Error|ExtensionError|DOMException} params.error
+    *        The error object to normalize.
+-   * @param {string} params.extensionId
+-   *        The id of the extension that was executing the storage.local method.
+-   * @param {string} params.storageMethod
+-   *        The storage method being executed when the error has been thrown
+-   *        (used to keep track of the unexpected error incidence in telemetry).
+    *
+    * @returns {ExtensionError}
+    *          Return an ExtensionError error instance.
+    */
+-  normalizeStorageError({ error, extensionId, storageMethod }) {
++  normalizeStorageError({ error }) {
+     const { ExtensionError } = lazy.ExtensionUtils;
+ 
+     if (error instanceof ExtensionError) {
+@@ -995,12 +841,6 @@ export var ExtensionStorageIDB = {
+       Cu.reportError(error);
+ 
+       errorMessage = "An unexpected error occurred";
+-
+-      ErrorsTelemetry.recordStorageLocalError({
+-        error,
+-        extensionId,
+-        storageMethod,
+-      });
+     }
+ 
+     return new ExtensionError(errorMessage);
+diff --git a/toolkit/components/extensions/child/ext-storage.js b/toolkit/components/extensions/child/ext-storage.js
+index 5a9fb62957..2c91b77a89 100644
+--- a/toolkit/components/extensions/child/ext-storage.js
++++ b/toolkit/components/extensions/child/ext-storage.js
+@@ -7,23 +7,8 @@
+ ChromeUtils.defineESModuleGetters(this, {
+   ExtensionStorage: "resource://gre/modules/ExtensionStorage.sys.mjs",
+   ExtensionStorageIDB: "resource://gre/modules/ExtensionStorageIDB.sys.mjs",
+-  ExtensionTelemetry: "resource://gre/modules/ExtensionTelemetry.sys.mjs",
+ });
+ 
+-// Wrap a storage operation in a TelemetryStopWatch.
+-async function measureOp(telemetryMetric, extension, fn) {
+-  const stopwatchKey = {};
+-  telemetryMetric.stopwatchStart(extension, stopwatchKey);
+-  try {
+-    let result = await fn();
+-    telemetryMetric.stopwatchFinish(extension, stopwatchKey);
+-    return result;
+-  } catch (err) {
+-    telemetryMetric.stopwatchCancel(extension, stopwatchKey);
+-    throw err;
+-  }
+-}
+-
+ this.storage = class extends ExtensionAPI {
+   getLocalFileBackend(context, { deserialize, serialize }) {
+     return {
+@@ -88,15 +73,9 @@ this.storage = class extends ExtensionAPI {
+     }
+ 
+     return {
+-      get(keys) {
+-        return measureOp(
+-          ExtensionTelemetry.storageLocalGetIdb,
+-          context.extension,
+-          async () => {
+-            const db = await getDB();
+-            return db.get(keys);
+-          }
+-        );
++      async get(keys) {
++        const db = await getDB();
++        return db.get(keys);
+       },
+       async getKeys() {
+         const db = await getDB();
+@@ -106,7 +85,7 @@ this.storage = class extends ExtensionAPI {
+         const db = await getDB();
+         return db.getBytesInUse(keys);
+       },
+-      set(items) {
++      async set(items) {
+         function serialize(name, anonymizedName, value) {
+           return ExtensionStorage.serialize(
+             `set/${context.extension.id}/${name}`,
+@@ -115,20 +94,14 @@ this.storage = class extends ExtensionAPI {
+           );
+         }
+ 
+-        return measureOp(
+-          ExtensionTelemetry.storageLocalSetIdb,
+-          context.extension,
+-          async () => {
+-            const db = await getDB();
+-            const changes = await db.set(items, {
+-              serialize,
+-            });
+-
+-            if (changes) {
+-              fireOnChanged(changes);
+-            }
+-          }
+-        );
++        const db = await getDB();
++        const changes = await db.set(items, {
++          serialize,
++        });
++
++        if (changes) {
++          fireOnChanged(changes);
++        }
+       },
+       async remove(keys) {
+         const db = await getDB();
+@@ -314,11 +287,7 @@ this.storage = class extends ExtensionAPI {
+           const result = await selectedBackend[method](...args);
+           return result;
+         } catch (err) {
+-          throw ExtensionStorageIDB.normalizeStorageError({
+-            error: err,
+-            extensionId: extension.id,
+-            storageMethod: method,
+-          });
++          throw ExtensionStorageIDB.normalizeStorageError({ error: err });
+         }
+       };
+     }
+diff --git a/toolkit/components/extensions/parent/ext-backgroundPage.js b/toolkit/components/extensions/parent/ext-backgroundPage.js
+index 85e370e159..2d14590cdf 100644
+--- a/toolkit/components/extensions/parent/ext-backgroundPage.js
++++ b/toolkit/components/extensions/parent/ext-backgroundPage.js
+@@ -14,7 +14,6 @@ var {
+ } = ExtensionParent;
+ 
+ ChromeUtils.defineESModuleGetters(this, {
+-  ExtensionTelemetry: "resource://gre/modules/ExtensionTelemetry.sys.mjs",
+   PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
+ });
+ 
+@@ -53,18 +52,6 @@ function notifyBackgroundScriptStatus(addonId, isRunning) {
+   Services.obs.notifyObservers(subject, "extension:background-script-status");
+ }
+ 
+-// Same as nsITelemetry msSinceProcessStartExcludingSuspend but returns
+-// undefined instead of throwing an extension.
+-function msSinceProcessStartExcludingSuspend() {
+-  let now;
+-  try {
+-    now = Services.telemetry.msSinceProcessStartExcludingSuspend();
+-  } catch (err) {
+-    Cu.reportError(err);
+-  }
+-  return now;
+-}
+-
+ /**
+  * Background Page state transitions:
+  *
+@@ -102,11 +89,6 @@ class BackgroundPage extends HiddenExtensionPage {
+     this.page = options.page || null;
+     this.isGenerated = !!options.scripts;
+ 
+-    // Last background/event page created time (retrieved using
+-    // Services.telemetry.msSinceProcessStartExcludingSuspend when the
+-    // parent process proxy context has been created).
+-    this.msSinceCreated = null;
+-
+     if (this.page) {
+       this.url = this.extension.baseURI.resolve(this.page);
+     } else if (this.isGenerated) {
+@@ -118,38 +100,24 @@ class BackgroundPage extends HiddenExtensionPage {
+ 
+   async build() {
+     const { extension } = this;
+-    ExtensionTelemetry.backgroundPageLoad.stopwatchStart(extension, this);
+ 
+-    let context;
+-    try {
+-      await this.createBrowserElement();
+-      if (!this.browser) {
+-        throw new Error(
+-          "Extension shut down before the background page was created"
+-        );
+-      }
+-      extension._backgroundPageFrameLoader = this.browser.frameLoader;
+-
+-      extensions.emit("extension-browser-inserted", this.browser);
+-
+-      let contextPromise = promiseBackgroundViewLoaded(this.browser);
+-      this.browser.fixupAndLoadURIString(this.url, {
+-        triggeringPrincipal: extension.principal,
+-      });
+-
+-      context = await contextPromise;
+-      // NOTE: context can be null if the load failed.
++    await this.createBrowserElement();
++    if (!this.browser) {
++      throw new Error(
++        "Extension shut down before the background page was created"
++      );
++    }
++    extension._backgroundPageFrameLoader = this.browser.frameLoader;
+ 
+-      this.msSinceCreated = msSinceProcessStartExcludingSuspend();
++    extensions.emit("extension-browser-inserted", this.browser);
+ 
+-      ExtensionTelemetry.backgroundPageLoad.stopwatchFinish(extension, this);
+-    } catch (e) {
+-      // Extension was down before the background page has loaded.
+-      ExtensionTelemetry.backgroundPageLoad.stopwatchCancel(extension, this);
+-      throw e;
+-    }
++    let contextPromise = promiseBackgroundViewLoaded(this.browser);
++    this.browser.fixupAndLoadURIString(this.url, {
++      triggeringPrincipal: extension.principal,
++    });
+ 
+-    return context;
++    // NOTE: context can be null if the load failed.
++    return contextPromise;
+   }
+ 
+   shutdown() {
+@@ -790,23 +758,6 @@ class BackgroundBuilder {
+       }
+ 
+       this.idleManager.resetTimer();
+-
+-      if (extension.workerBackground) {
+-        // TODO(Bug 1790087): record similar telemetry for service workers.
+-        return;
+-      }
+-      if (reason === "event" || reason === "parentapicall") {
+-        // Bug 1868960: not recording these because too frequent.
+-        return;
+-      }
+-
+-      // Keep in sync with the labels listed in the extensions.counters.event_page_idle_result
+-      // Glean metric.
+-      let KNOWN = ["nativeapp", "streamfilter", "listeners"];
+-      ExtensionTelemetry.eventPageIdleResult.histogramAdd({
+-        extension,
+-        category: `reset_${KNOWN.includes(reason) ? reason : "other"}`,
+-      });
+     };
+ 
+     let idleWaitUntil = (_, { promise, reason }) => {
+@@ -955,14 +906,6 @@ class BackgroundBuilder {
+       extension.off("background-script-reset-idle", resetBackgroundIdle);
+       extension.off("background-script-idle-waituntil", idleWaitUntil);
+ 
+-      // TODO(Bug 1790087): record similar telemetry for background service worker.
+-      if (!extension.workerBackground) {
+-        ExtensionTelemetry.eventPageIdleResult.histogramAdd({
+-          extension,
+-          category: "suspend",
+-        });
+-      }
+-
+       this.backgroundContextOwner.setBgStateStopped(false);
+     };
+ 
+@@ -993,26 +936,9 @@ class BackgroundBuilder {
+     });
+   }
+ 
+-  onBgInstanceShutdown(bgInstance) {
+-    const { msSinceCreated } = bgInstance;
+-    const { extension } = this;
+-
++  onBgInstanceShutdown() {
+     // Emit an event for tests.
+-    extension.emit("shutdown-background-script");
+-
+-    if (msSinceCreated) {
+-      const now = msSinceProcessStartExcludingSuspend();
+-      if (
+-        now &&
+-        // TODO(Bug 1790087): record similar telemetry for background service worker.
+-        !(extension.workerBackground || extension.persistentBackground)
+-      ) {
+-        ExtensionTelemetry.eventPageRunningTime.histogramAdd({
+-          extension,
+-          value: now - msSinceCreated,
+-        });
+-      }
+-    }
++    this.extension.emit("shutdown-background-script");
+   }
+ }
+ 
+@@ -1053,7 +979,6 @@ var IdleManager = class IdleManager {
+     // in clearState() below, while also not keeping the originalPromise alive.
+     let { promise, resolve } = Promise.withResolvers();
+     originalPromise.finally(() => resolve());
+-    let start = ChromeUtils.now();
+ 
+     this.keepAlive.set(promise, { reason, resolve });
+     promise.finally(() => {
+@@ -1064,21 +989,6 @@ var IdleManager = class IdleManager {
+       ) {
+         this.resetTimer();
+       }
+-
+-      if (ChromeUtils.now() - start > backgroundIdleTimeout) {
+-        let value = Math.round(
+-          (ChromeUtils.now() - start) / backgroundIdleTimeout
+-        );
+-        // GIFFT doesn't support mirroring to a categorical histogram with
+-        // values that are not 1, so do the histogramAdd call as many times
+-        // as needed. It will be once most of the time, sometimes twice.
+-        while (value--) {
+-          ExtensionTelemetry.eventPageIdleResult.histogramAdd({
+-            extension: this.extension,
+-            category: reason,
+-          });
+-        }
+-      }
+     });
+   }
+ 
+diff --git a/toolkit/components/extensions/parent/ext-storage.js b/toolkit/components/extensions/parent/ext-storage.js
+index 0d6109c250..8849efab20 100644
+--- a/toolkit/components/extensions/parent/ext-storage.js
++++ b/toolkit/components/extensions/parent/ext-storage.js
+@@ -30,13 +30,6 @@ ChromeUtils.defineLazyGetter(this, "extensionStorageSync", () => {
+   return extensionStorageSync;
+ });
+ 
+-XPCOMUtils.defineLazyPreferenceGetter(
+-  this,
+-  "prefStorageSyncEnabled",
+-  "webextensions.storage.sync.enabled",
+-  true
+-);
+-
+ const enforceNoTemporaryAddon = extensionId => {
+   const EXCEPTION_MESSAGE =
+     "The storage API will not work with a temporary addon ID. " +
+@@ -47,35 +40,6 @@ const enforceNoTemporaryAddon = extensionId => {
+   }
+ };
+ 
+-// Set of extensions that already recorded the sync quota event.
+-const syncQuotasRecorded = new WeakSet();
+-const QUOTA_BYTES_PER_ITEM = 8_192;
+-
+-async function recordSyncQuotaTelemetry(extension, context) {
+-  if (syncQuotasRecorded.has(extension) || !prefStorageSyncEnabled) {
+-    return;
+-  }
+-  syncQuotasRecorded.add(extension);
+-  let items = await extensionStorageSync.get(extension, null, context);
+-  let items_over_quota = 0;
+-  let total_size_bytes = 0;
+-  let entries = Object.entries(items);
+-  for (let [key, value] of entries) {
+-    let bytes = JSON.stringify(value).length;
+-    total_size_bytes += key.length + bytes;
+-    if (bytes > QUOTA_BYTES_PER_ITEM) {
+-      items_over_quota++;
+-    }
+-  }
+-  Glean.extensionsData.syncUsageQuotas.record({
+-    addon_id: extension.id,
+-    total_size_bytes,
+-    items_count: entries.length,
+-    items_over_quota,
+-    backend: extensionStorageSync.backend,
+-  });
+-}
+-
+ // WeakMap[extension -> Promise<SerializableMap?>]
+ const managedStorage = new WeakMap();
+ 
+@@ -291,11 +255,7 @@ this.storage = class extends ExtensionAPIPersistent {
+               return changes;
+             } catch (err) {
+               const normalizedError = ExtensionStorageIDB.normalizeStorageError(
+-                {
+-                  error: err,
+-                  extensionId: extension.id,
+-                  storageMethod: method,
+-                }
++                { error: err }
+               ).message;
+               return Promise.reject({
+                 message: String(normalizedError),
+@@ -372,32 +332,26 @@ this.storage = class extends ExtensionAPIPersistent {
+         sync: {
+           get(spec) {
+             enforceNoTemporaryAddon(extension.id);
+-            recordSyncQuotaTelemetry(extension, context);
+             return extensionStorageSync.get(extension, spec, context);
+           },
+           getKeys() {
+             enforceNoTemporaryAddon(extension.id);
+-            recordSyncQuotaTelemetry(extension, context);
+             return extensionStorageSync.getKeys(extension, context);
+           },
+           set(items) {
+             enforceNoTemporaryAddon(extension.id);
+-            recordSyncQuotaTelemetry(extension, context);
+             return extensionStorageSync.set(extension, items, context);
+           },
+           remove(keys) {
+             enforceNoTemporaryAddon(extension.id);
+-            recordSyncQuotaTelemetry(extension, context);
+             return extensionStorageSync.remove(extension, keys, context);
+           },
+           clear() {
+             enforceNoTemporaryAddon(extension.id);
+-            recordSyncQuotaTelemetry(extension, context);
+             return extensionStorageSync.clear(extension, context);
+           },
+           getBytesInUse(keys) {
+             enforceNoTemporaryAddon(extension.id);
+-            recordSyncQuotaTelemetry(extension, context);
+             return extensionStorageSync.getBytesInUse(extension, keys, context);
+           },
+           onChanged: new EventManager({
+diff --git a/toolkit/mozapps/extensions/AddonManager.sys.mjs b/toolkit/mozapps/extensions/AddonManager.sys.mjs
+index 401ea71516..8b76737b04 100644
+--- a/toolkit/mozapps/extensions/AddonManager.sys.mjs
++++ b/toolkit/mozapps/extensions/AddonManager.sys.mjs
+@@ -30,7 +30,6 @@ const PREF_EM_STRICT_COMPATIBILITY = "extensions.strictCompatibility";
+ const PREF_EM_CHECK_UPDATE_SECURITY = "extensions.checkUpdateSecurity";
+ const PREF_SYS_ADDON_UPDATE_ENABLED = "extensions.systemAddon.update.enabled";
+ const PREF_REMOTESETTINGS_DISABLED = "extensions.remoteSettings.disabled";
+-const PREF_USE_REMOTE = "extensions.webextensions.remote";
+ const PREF_AMTELEMETRY_ADDONS_BUILDER =
+   "extensions.telemetry.EnvironmentAddonBuilder";
+ const PREF_GLEAN_PING_ADDONS_UPDATED_DELAY_MS =
+@@ -46,9 +45,6 @@ const PREF_WEBAPI_TESTING = "extensions.webapi.testing";
+ const PREF_EM_POSTDOWNLOAD_THIRD_PARTY =
+   "extensions.postDownloadThirdPartyPrompt";
+ 
+-const PREF_ALLOW_EXECUTESCRIPT_IN_MOZEXTENSION =
+-  "extensions.webextensions.allow_executeScript_in_moz_extension";
+-
+ const UPDATE_REQUEST_VERSION = 2;
+ 
+ const BRANCH_REGEXP = /^([^\.]+\.[0-9]+[a-z]*).*/gi;
+@@ -66,15 +62,6 @@ const WEBAPI_TEST_INSTALL_HOSTS =
+     ? ["addons.allizom.org", "addons-dev.allizom.org", "example.com"]
+     : ["addons-stage.thunderbird.net", "example.com"];
+ 
+-const AMO_ATTRIBUTION_ALLOWED_SOURCES = ["amo", "disco", "rtamo"];
+-const AMO_ATTRIBUTION_DATA_KEYS = [
+-  "utm_campaign",
+-  "utm_content",
+-  "utm_medium",
+-  "utm_source",
+-];
+-const AMO_ATTRIBUTION_DATA_MAX_LENGTH = 40;
+-
+ import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
+ 
+ // This global is overridden by xpcshell tests, and therefore cannot be
+@@ -142,17 +129,6 @@ XPCOMUtils.defineLazyPreferenceGetter(
+   false
+ );
+ 
+-XPCOMUtils.defineLazyPreferenceGetter(
+-  lazy,
+-  "ALLOW_EXECUTESCRIPT_IN_MOZEXTENSION",
+-  PREF_ALLOW_EXECUTESCRIPT_IN_MOZEXTENSION,
+-  false,
+-  // onUpdate callback.
+-  (_pref, _oldValue, newValue) => {
+-    Glean.extensions.allowExecuteScriptInMozExtension.set(newValue);
+-  }
+-);
+-
+ // Initialize the WebExtension process script service as early as possible,
+ // since it needs to be able to track things like new frameLoader globals that
+ // are created before other framework code has been initialized.
+@@ -544,7 +520,6 @@ var gRepoShutdownState = "";
+ var gShutdownInProgress = false;
+ var gBrowserUpdated = null;
+ 
+-export var AMTelemetry;
+ export var AMRemoteSettings;
+ export var AMBrowserExtensionsImport;
+ 
+@@ -649,10 +624,6 @@ var AddonManagerInternal = {
+         return;
+       }
+ 
+-      Glean.addonsManager.startupTimeline.AMI_startup_begin.set(
+-        Services.telemetry.msSinceProcessStart()
+-      );
+-
+       // Enable the AMRemoteSettings client.
+       AMRemoteSettings.init();
+ 
+@@ -820,9 +791,6 @@ var AddonManagerInternal = {
+ 
+       gStartupComplete = true;
+       gStartedPromise.resolve();
+-      Glean.addonsManager.startupTimeline.AMI_startup_end.set(
+-        Services.telemetry.msSinceProcessStart()
+-      );
+     } catch (e) {
+       logger.error("startup failed", e);
+       AddonManagerPrivate.recordException("AMI", "startup failed", e);
+@@ -846,18 +814,6 @@ var AddonManagerInternal = {
+       );
+     }
+ 
+-    Glean.extensions.useRemotePolicy.set(
+-      WebExtensionPolicy.useRemoteWebExtensions
+-    );
+-    Glean.extensions.useRemotePref.set(
+-      Services.prefs.getBoolPref(PREF_USE_REMOTE)
+-    );
+-    Services.prefs.addObserver(PREF_USE_REMOTE, this);
+-
+-    Glean.extensions.allowExecuteScriptInMozExtension.set(
+-      lazy.ALLOW_EXECUTESCRIPT_IN_MOZEXTENSION
+-    );
+-
+     logger.debug("Completed startup sequence");
+     this.callManagerListeners("onStartup");
+   },
+@@ -1218,12 +1174,6 @@ var AddonManagerInternal = {
+         }
+         break;
+       }
+-      case PREF_USE_REMOTE: {
+-        Glean.extensions.useRemotePref.set(
+-          Services.prefs.getBoolPref(PREF_USE_REMOTE)
+-        );
+-        break;
+-      }
+     }
+   },
+ 
+@@ -1340,8 +1290,6 @@ var AddonManagerInternal = {
+           permissions: difference,
+           resolve,
+           reject,
+-          // Reference to the related AddonInstall object (used in AMTelemetry to
+-          // link the recorded event to the other events from the same install flow).
+           install: info.install,
+         },
+       };
+@@ -3975,7 +3923,6 @@ export var AddonManagerPrivate = {
+       }
+     }
+ 
+-    Glean.addonsManager.exception.set(report);
+     this._simpleMeasures.exception = report;
+   },
+ 
+@@ -5430,606 +5377,6 @@ export class EnvironmentAddonBuilder {
+   }
+ }
+ 
+-/**
+- * Listens to the AddonManager install and addon events and send telemetry events.
+- */
+-AMTelemetry = {
+-  telemetrySetupDone: false,
+-  telemetryAddonBuilder: null,
+-
+-  // This method is called by the AddonManager, once it has been started, so that we can
+-  // init the telemetry event category and start listening for the events related to the
+-  // addons installation and management.
+-  onStartup() {
+-    if (this.telemetrySetupDone) {
+-      return;
+-    }
+-
+-    this.telemetrySetupDone = true;
+-
+-    Services.obs.addObserver(this, "addon-install-origin-blocked");
+-    Services.obs.addObserver(this, "addon-install-disabled");
+-    Services.obs.addObserver(this, "addon-install-blocked");
+-
+-    AddonManager.addInstallListener(this);
+-    AddonManager.addAddonListener(this);
+-
+-    if (lazy.AMTELEMETRY_ADDONS_BUILDER_ENABLED) {
+-      this.telemetryAddonBuilder = new EnvironmentAddonBuilder();
+-      this.telemetryAddonBuilder.init().finally(() => {
+-        this.telemetryAddonBuilder.watchForChanges();
+-      });
+-    }
+-  },
+-
+-  // NOTE: used by AddonTestUtils.promiseShutdownManager to ensure
+-  // we can initialize it again in AddonTestUtils.promiseStartupManager.
+-  // Also used by test_blocklist_statechange_telemetry.js.
+-  async uninit() {
+-    if (!this.telemetrySetupDone) {
+-      return;
+-    }
+-
+-    Services.obs.removeObserver(this, "addon-install-origin-blocked");
+-    Services.obs.removeObserver(this, "addon-install-disabled");
+-    Services.obs.removeObserver(this, "addon-install-blocked");
+-
+-    AddonManager.removeInstallListener(this);
+-    AddonManager.removeAddonListener(this);
+-
+-    await this.telemetryAddonBuilder?.uninit();
+-    this.telemetryAddonBuilder = null;
+-
+-    this.telemetrySetupDone = false;
+-  },
+-
+-  // Observer Service notification callback.
+-
+-  observe(subject, topic) {
+-    switch (topic) {
+-      case "addon-install-blocked": {
+-        const { installs } = subject.wrappedJSObject;
+-        this.recordInstallEvent(installs[0], { step: "site_warning" });
+-        break;
+-      }
+-      case "addon-install-origin-blocked": {
+-        const { installs } = subject.wrappedJSObject;
+-        this.recordInstallEvent(installs[0], { step: "site_blocked" });
+-        break;
+-      }
+-      case "addon-install-disabled": {
+-        const { installs } = subject.wrappedJSObject;
+-        this.recordInstallEvent(installs[0], {
+-          step: "install_disabled_warning",
+-        });
+-        break;
+-      }
+-    }
+-  },
+-
+-  // AddonManager install listener callbacks.
+-
+-  onNewInstall(install) {
+-    this.recordInstallEvent(install, { step: "started" });
+-  },
+-
+-  onInstallCancelled(install) {
+-    this.recordInstallEvent(install, { step: "cancelled" });
+-  },
+-
+-  onInstallPostponed(install) {
+-    this.recordInstallEvent(install, { step: "postponed" });
+-  },
+-
+-  onInstallFailed(install) {
+-    this.recordInstallEvent(install, { step: "failed" });
+-  },
+-
+-  onInstallEnded(install) {
+-    this.recordInstallEvent(install, { step: "completed" });
+-    // Skip install_stats events for install objects related to.
+-    // add-on updates.
+-    if (!install.existingAddon) {
+-      this.recordInstallStatsEvent(install);
+-    }
+-  },
+-
+-  onDownloadStarted(install) {
+-    this.recordInstallEvent(install, { step: "download_started" });
+-  },
+-
+-  onDownloadCancelled(install) {
+-    this.recordInstallEvent(install, { step: "cancelled" });
+-  },
+-
+-  onDownloadEnded(install) {
+-    let download_time = Math.round(
+-      ChromeUtils.now() - install.downloadStartedAt
+-    );
+-    this.recordInstallEvent(install, {
+-      step: "download_completed",
+-      download_time,
+-    });
+-  },
+-
+-  onDownloadFailed(install) {
+-    let download_time = Math.round(
+-      ChromeUtils.now() - install.downloadStartedAt
+-    );
+-    this.recordInstallEvent(install, {
+-      step: "download_failed",
+-      download_time,
+-    });
+-  },
+-
+-  // Addon listeners callbacks.
+-
+-  onUninstalled(addon) {
+-    this.recordManageEvent(addon, "uninstall");
+-  },
+-
+-  onEnabled(addon) {
+-    this.recordManageEvent(addon, "enable");
+-  },
+-
+-  onDisabled(addon) {
+-    this.recordManageEvent(addon, "disable");
+-  },
+-
+-  // Internal helpers methods.
+-
+-  /**
+-   * Get a trimmed version of the given string if it is longer than 80 chars.
+-   *
+-   * @param {string} str
+-   *        The original string content.
+-   *
+-   * @returns {string}
+-   *          The trimmed version of the string when longer than 80 chars, or the given string
+-   *          unmodified otherwise.
+-   */
+-  getTrimmedString(str) {
+-    if (str.length <= 80) {
+-      return str;
+-    }
+-
+-    const length = str.length;
+-
+-    // Trim the string to prevent a flood of warnings messages logged internally by recordLegacyEvent,
+-    // the trimmed version is going to be composed by the first 40 chars and the last 37 and 3 dots
+-    // that joins the two parts, to visually indicate that the string has been trimmed.
+-    return `${str.slice(0, 40)}...${str.slice(length - 37, length)}`;
+-  },
+-
+-  /**
+-   * Retrieve the addonId for the given AddonInstall instance.
+-   *
+-   * @param {AddonInstall} install
+-   *        The AddonInstall instance to retrieve the addonId from.
+-   *
+-   * @returns {string | null}
+-   *          The addonId for the given AddonInstall instance (if any).
+-   */
+-  getAddonIdFromInstall(install) {
+-    // Returns the id of the extension that is being installed, as soon as the
+-    // addon is available in the AddonInstall instance (after being downloaded
+-    // and validated successfully).
+-    if (install.addon) {
+-      return install.addon.id;
+-    }
+-
+-    // While updating an addon, the existing addon can be
+-    // used to retrieve the addon id since the first update event.
+-    if (install.existingAddon) {
+-      return install.existingAddon.id;
+-    }
+-
+-    return null;
+-  },
+-
+-  /**
+-   * Retrieve the telemetry event's object property value for the given
+-   * AddonInstall instance.
+-   *
+-   * @param {AddonInstall} install
+-   *        The AddonInstall instance to retrieve the event object from.
+-   *
+-   * @returns {string}
+-   *          The object for the given AddonInstall instance.
+-   */
+-  getEventObjectFromInstall(install) {
+-    let addonType;
+-
+-    if (install.type) {
+-      // The AddonInstall wrapper already provides a type (if it was known when the
+-      // install object has been created).
+-      addonType = install.type;
+-    } else if (install.addon) {
+-      // The install flow has reached a step that has an addon instance which we can
+-      // check to know the extension type (e.g. after download for the DownloadAddonInstall).
+-      addonType = install.addon.type;
+-    } else if (install.existingAddon) {
+-      // The install flow is an update and we can look the existingAddon to check which was
+-      // the add-on type that is being installed.
+-      addonType = install.existingAddon.type;
+-    }
+-
+-    return this.getEventObjectFromAddonType(addonType);
+-  },
+-
+-  /**
+-   * Retrieve the telemetry event source for the given AddonInstall instance.
+-   *
+-   * @param {AddonInstall} install
+-   *        The AddonInstall instance to retrieve the source from.
+-   *
+-   * @returns {object | null}
+-   *          The telemetry infor ({source, method}) from the given AddonInstall instance.
+-   */
+-  getInstallTelemetryInfo(install) {
+-    if (install.installTelemetryInfo) {
+-      return install.installTelemetryInfo;
+-    } else if (
+-      install.existingAddon &&
+-      install.existingAddon.installTelemetryInfo
+-    ) {
+-      // Get the install source from the existing addon (e.g. for an extension update).
+-      return install.existingAddon.installTelemetryInfo;
+-    }
+-
+-    return null;
+-  },
+-
+-  /**
+-   * Get the telemetry event's object property for the given addon type
+-   *
+-   * @param {string} addonType
+-   *        The addon type to convert into the related telemetry event object.
+-   *
+-   * @returns {string}
+-   *          The object for the given addon type.
+-   */
+-  getEventObjectFromAddonType(addonType) {
+-    // NOTE: Telemetry events' object maximum length is 20 chars (See https://firefox-source-docs.mozilla.org/toolkit/components/telemetry/collection/events.html#limits)
+-    // and the value needs to matching the "^[a-zA-Z][a-zA-Z0-9_.]*[a-zA-Z0-9]$" pattern.
+-    switch (addonType) {
+-      case undefined:
+-        return "unknown";
+-      case "extension":
+-      case "theme":
+-      case "locale":
+-      case "dictionary":
+-      case "sitepermission":
+-        return addonType;
+-      default:
+-        // Currently this should only include gmp-plugins ("plugin").
+-        return "other";
+-    }
+-  },
+-
+-  convertToString(value) {
+-    if (value == null) {
+-      // Convert null and undefined to empty strings.
+-      return "";
+-    }
+-    switch (typeof value) {
+-      case "string":
+-        return value;
+-      case "boolean":
+-        return value ? "1" : "0";
+-    }
+-    return String(value);
+-  },
+-
+-  /**
+-   * Return the UTM parameters found in `sourceURL` for AMO attribution data.
+-   *
+-   * @param {string} sourceURL
+-   *        The source URL from where the add-on has been installed.
+-   *
+-   * @returns {object}
+-   *          An object containing the attribution data for AMO if any. Keys
+-   *          are defined in `AMO_ATTRIBUTION_DATA_KEYS`. Values are strings.
+-   */
+-  parseAttributionDataForAMO(sourceURL) {
+-    let searchParams = URL.parse(sourceURL)?.searchParams;
+-    if (!searchParams) {
+-      return {};
+-    }
+-
+-    const utmKeys = [...searchParams.keys()].filter(key =>
+-      AMO_ATTRIBUTION_DATA_KEYS.includes(key)
+-    );
+-
+-    return utmKeys.reduce((params, key) => {
+-      let value = searchParams.get(key);
+-      if (typeof value === "string") {
+-        value = value.slice(0, AMO_ATTRIBUTION_DATA_MAX_LENGTH);
+-      }
+-
+-      return { ...params, [key]: value };
+-    }, {});
+-  },
+-
+-  /**
+-   * Record an "install stats" event when the source is included in
+-   * `AMO_ATTRIBUTION_ALLOWED_SOURCES`.
+-   *
+-   * @param {AddonInstall} install
+-   *        The AddonInstall instance to record an install_stats event for.
+-   */
+-  recordInstallStatsEvent(install) {
+-    const telemetryInfo = this.getInstallTelemetryInfo(install);
+-
+-    if (!AMO_ATTRIBUTION_ALLOWED_SOURCES.includes(telemetryInfo?.source)) {
+-      return;
+-    }
+-
+-    const method = "install_stats";
+-    const object = this.getEventObjectFromInstall(install);
+-    const addonId = this.getAddonIdFromInstall(install);
+-
+-    if (!addonId) {
+-      Cu.reportError(
+-        "Missing addonId when trying to record an install_stats event"
+-      );
+-      return;
+-    }
+-
+-    let extra = {
+-      addon_id: this.getTrimmedString(addonId),
+-    };
+-
+-    if (
+-      telemetryInfo?.source === "amo" &&
+-      typeof telemetryInfo?.sourceURL === "string"
+-    ) {
+-      extra = {
+-        ...extra,
+-        ...this.parseAttributionDataForAMO(telemetryInfo.sourceURL),
+-      };
+-    }
+-
+-    if (
+-      telemetryInfo?.source === "disco" &&
+-      typeof telemetryInfo?.taarRecommended === "boolean"
+-    ) {
+-      extra = {
+-        ...extra,
+-        taar_based: this.convertToString(telemetryInfo.taarRecommended),
+-      };
+-    }
+-
+-    this.recordLegacyEvent({
+-      method,
+-      object,
+-      value: install.hashedAddonId,
+-      extra,
+-    });
+-    Glean.addonsManager.installStats.record(
+-      this.formatExtraVars({
+-        addon_id: addonId,
+-        addon_type: object,
+-        hashed_addon_id: install.hashedAddonId,
+-        taar_based: extra.taar_based,
+-        utm_campaign: extra.utm_campaign,
+-        utm_content: extra.utm_content,
+-        utm_medium: extra.utm_medium,
+-        utm_source: extra.utm_source,
+-      })
+-    );
+-  },
+-
+-  /**
+-   * Convert all the telemetry event's extra_vars into strings, if needed.
+-   *
+-   * @param {object} extraVars
+-   * @returns {object} The formatted extra vars.
+-   */
+-  formatExtraVars(extraVars) {
+-    // All the extra_vars in a telemetry event have to be strings.
+-    for (var [key, value] of Object.entries(extraVars)) {
+-      if (value == undefined) {
+-        delete extraVars[key];
+-      } else {
+-        extraVars[key] = this.convertToString(value);
+-      }
+-    }
+-
+-    return extraVars;
+-  },
+-
+-  /**
+-   * Record an install or update event for the given AddonInstall instance.
+-   *
+-   * @param {AddonInstall} install
+-   *        The AddonInstall instance to record an install or update event for.
+-   * @param {object} extraVars
+-   *        The additional extra_vars to include in the recorded event.
+-   * @param {string} extraVars.step
+-   *        The current step in the install or update flow.
+-   * @param {string} extraVars.download_time
+-   *        The number of ms needed to download the extension.
+-   * @param {string} extraVars.num_strings
+-   *        The number of permission description string for the extension
+-   *        permission doorhanger.
+-   */
+-  recordInstallEvent(install, extraVars) {
+-    // Early exit if AMTelemetry's telemetry setup has not been done yet.
+-    if (!this.telemetrySetupDone) {
+-      return;
+-    }
+-
+-    let extra = {};
+-
+-    let telemetryInfo = this.getInstallTelemetryInfo(install);
+-    if (telemetryInfo && typeof telemetryInfo.source === "string") {
+-      extra.source = telemetryInfo.source;
+-    }
+-
+-    if (extra.source === "internal") {
+-      // Do not record the telemetry event for installation sources
+-      // that are marked as "internal".
+-      return;
+-    }
+-
+-    // Also include the install source's method when applicable (e.g. install events with
+-    // source "about:addons" may have "install-from-file" or "url" as their source method).
+-    if (telemetryInfo && typeof telemetryInfo.method === "string") {
+-      extra.method = telemetryInfo.method;
+-    }
+-
+-    let addonId = this.getAddonIdFromInstall(install);
+-    let object = this.getEventObjectFromInstall(install);
+-
+-    let installId = String(install.installId);
+-    let eventMethod = install.existingAddon ? "update" : "install";
+-
+-    if (addonId) {
+-      extra.addon_id = this.getTrimmedString(addonId);
+-    }
+-
+-    if (install.error) {
+-      extra.error = AddonManager.errorToString(install.error);
+-    }
+-
+-    if (
+-      eventMethod === "install" &&
+-      Services.prefs.getBoolPref("extensions.install_origins.enabled", true)
+-    ) {
+-      // This is converted to "1" / "0".
+-      extra.install_origins = Array.isArray(install.addon?.installOrigins);
+-    }
+-
+-    if (eventMethod === "update") {
+-      // For "update" telemetry events, also include an extra var which determine
+-      // if the update has been requested by the user.
+-      extra.updated_from = install.isUserRequestedUpdate ? "user" : "app";
+-    }
+-
+-    // All the extra vars in a telemetry event have to be strings.
+-    extra = this.formatExtraVars({ ...extraVars, ...extra });
+-
+-    this.recordLegacyEvent({
+-      method: eventMethod,
+-      object,
+-      value: installId,
+-      extra,
+-    });
+-    Glean.addonsManager[eventMethod]?.record(
+-      this.formatExtraVars({
+-        addon_id: extra.addon_id,
+-        addon_type: object,
+-        install_id: installId,
+-        download_time: extra.download_time,
+-        error: extra.error,
+-        source: extra.source,
+-        source_method: extra.method,
+-        num_strings: extra.num_strings,
+-        updated_from: extra.updated_from,
+-        install_origins: extra.install_origins,
+-        step: extra.step,
+-        // will be undefined for non-site permission addons
+-        site_permission: install.newSitePerm,
+-      })
+-    );
+-  },
+-
+-  /**
+-   * Record a manage event for the given addon.
+-   *
+-   * @param {AddonWrapper} addon
+-   *        The AddonWrapper instance.
+-   * @param {object} extraVars
+-   *        The additional extra_vars to include in the recorded event.
+-   * @param {string} extraVars.num_strings
+-   *        The number of permission description string for the extension
+-   *        permission doorhanger.
+-   */
+-  recordManageEvent(addon, method, extraVars) {
+-    // Early exit if AMTelemetry's telemetry setup has not been done yet.
+-    if (!this.telemetrySetupDone) {
+-      return;
+-    }
+-
+-    let extra = {};
+-
+-    if (addon.installTelemetryInfo) {
+-      if ("source" in addon.installTelemetryInfo) {
+-        extra.source = addon.installTelemetryInfo.source;
+-      }
+-
+-      // Also include the install source's method when applicable (e.g. install events with
+-      // source "about:addons" may have "install-from-file" or "url" as their source method).
+-      if ("method" in addon.installTelemetryInfo) {
+-        extra.method = addon.installTelemetryInfo.method;
+-      }
+-    }
+-
+-    extra.blocklist_state = `${addon.blocklistState}`;
+-
+-    if (extra.source === "internal") {
+-      // Do not record the telemetry event for installation sources
+-      // that are marked as "internal".
+-      return;
+-    }
+-
+-    let object = this.getEventObjectFromAddonType(addon.type);
+-    let value = this.getTrimmedString(addon.id);
+-
+-    extra = { ...extraVars, ...extra };
+-
+-    let hasExtraVars = !!Object.keys(extra).length;
+-    extra = this.formatExtraVars(extra);
+-
+-    this.recordLegacyEvent({
+-      method,
+-      object,
+-      value,
+-      extra: hasExtraVars ? extra : null,
+-    });
+-    Glean.addonsManager.manage.record(
+-      this.formatExtraVars({
+-        method,
+-        addon_id: value,
+-        addon_type: object,
+-        source: extra.source,
+-        source_method: extra.method,
+-        num_strings: extra.num_strings,
+-        blocklist_state: extra.blocklist_state,
+-      })
+-    );
+-  },
+-
+-  /**
+-   * @param {object} opts
+-   * @param {nsIURI} opts.displayURI
+-   * @param {string} permissionType The requested permission
+-   */
+-  recordSuspiciousSiteEvent({ displayURI, permissionType }) {
+-    let site = displayURI?.displayHost ?? "(unknown)";
+-    Glean.addonsManager.reportSuspiciousSite.record(
+-      this.formatExtraVars({
+-        suspicious_site: site,
+-        permission_type: permissionType,
+-      })
+-    );
+-  },
+-
+-  recordLegacyEvent({ method, object, value, extra }) {
+-    if (typeof value == "string") {
+-      if (!extra) {
+-        extra = {};
+-      }
+-      extra.value = value;
+-    }
+-    const eventName = `${method}_${object}`.replace(/(_[a-z])/g, c =>
+-      c[1].toUpperCase()
+-    );
+-    Glean.addonsManager[eventName].record(extra);
+-  },
+-};
+-
+ /**
+  * AMBrowserExtensionsImport is used by the migration wizard to import/install
+  * Firefox add-ons based on a set of non-Firefox browser extensions.
+@@ -6095,17 +5442,10 @@ AMBrowserExtensionsImport = {
+     // might not have as many mapped add-ons as extension IDs because not all
+     // browser extensions will be mapped to Firefox add-ons.
+     try {
+-      let matchedIDs = [];
+-      let unmatchedIDs = [];
+-
+-      ({
+-        addons: importedAddons,
+-        matchedIDs,
+-        unmatchedIDs,
+-      } = await this.addonRepository.getMappedAddons(browserId, extensionIDs));
+-
+-      Glean.browserMigration.matchedExtensions.set(matchedIDs);
+-      Glean.browserMigration.unmatchedExtensions.set(unmatchedIDs);
++      ({ addons: importedAddons } = await this.addonRepository.getMappedAddons(
++        browserId,
++        extensionIDs
++      ));
+     } catch (err) {
+       Cu.reportError(err);
+     }
+@@ -6239,9 +5579,6 @@ AMBrowserExtensionsImport = {
+ };
+ 
+ AddonManager.init();
+-
+-// Setup the AMTelemetry once the AddonManager has been started.
+-AddonManager.addManagerListener(AMTelemetry);
+ Object.freeze(AddonManagerInternal);
+ Object.freeze(AddonManagerPrivate);
+ Object.freeze(AddonManager);
+diff --git a/toolkit/mozapps/extensions/Blocklist.sys.mjs b/toolkit/mozapps/extensions/Blocklist.sys.mjs
+index 4e1e0aac91..6d75664275 100644
+--- a/toolkit/mozapps/extensions/Blocklist.sys.mjs
++++ b/toolkit/mozapps/extensions/Blocklist.sys.mjs
+@@ -132,89 +132,6 @@ const MAX_BLOCK_LEVEL = 3;
+ 
+ const BLOCKLIST_BUCKET = "blocklists";
+ 
+-const BlocklistTelemetry = {
+-  /**
+-   * Record the RemoteSettings Blocklist lastModified server time into the
+-   * "blocklist.lastModified_rs keyed scalar (or "Missing Date" when unable
+-   * to retrieve a valid timestamp).
+-   *
+-   * @param {string} blocklistType
+-   *        The blocklist type that has been updated ("addons" or "addons_mlbf");
+-   *        the "gfx" blocklist is not covered by this telemetry).
+-   * @param {RemoteSettingsClient} remoteSettingsClient
+-   *        The RemoteSettings client to retrieve the lastModified timestamp from.
+-   */
+-  async recordRSBlocklistLastModified(blocklistType, remoteSettingsClient) {
+-    // In some tests overrides ensureInitialized and remoteSettingsClient
+-    // can be undefined, and in that case we don't want to record any
+-    // telemetry scalar.
+-    if (!remoteSettingsClient) {
+-      return;
+-    }
+-
+-    let lastModified = await remoteSettingsClient.getLastModified();
+-    if (blocklistType === "addons_mlbf") {
+-      BlocklistTelemetry.recordGleanDateTime(
+-        Glean.blocklist.lastModifiedRsAddonsMblf,
+-        lastModified
+-      );
+-    }
+-  },
+-
+-  /**
+-   * Records a glean datetime if time is > than 0, otherwise 0 is submitted.
+-   *
+-   * @param {nsIGleanDatetime} gleanTelemetry
+-   *        A glean telemetry datetime object.
+-   * @param {number} time
+-   *        A timestamp to record.
+-   */
+-  recordGleanDateTime(gleanTelemetry, time) {
+-    if (time > 0) {
+-      // Glean date times are provided in nanoseconds, `getTime()` yields
+-      // milliseconds (after the Unix epoch).
+-      gleanTelemetry.set(time * 1000);
+-    } else {
+-      gleanTelemetry.set(0);
+-    }
+-  },
+-
+-  /**
+-   * Record whether an add-on is blocked and the parameters that guided the
+-   * decision to block or unblock the add-on.
+-   *
+-   * @param {AddonWrapper|object} addon
+-   *        The blocked or unblocked add-on. Not necessarily installed.
+-   *        Could be an object with the id, version and blocklistState
+-   *        properties when the AddonWrapper is not available (e.g. during
+-   *        update checks).
+-   * @param {string} reason
+-   *        The reason for recording the event,
+-   *        "addon_install", "addon_update", "addon_update_check",
+-   *        "addon_db_modified", "blocklist_update".
+-   */
+-  recordAddonBlockChangeTelemetry(addon, reason) {
+-    // Reduce the timer resolution for anonymity.
+-    let hoursSinceInstall = -1;
+-    if (reason === "blocklist_update" || reason === "addon_db_modified") {
+-      hoursSinceInstall = Math.round(
+-        (Date.now() - addon.installDate.getTime()) / 3600000
+-      );
+-    }
+-
+-    Glean.blocklist.addonBlockChange.record({
+-      value: addon.id,
+-      object: reason,
+-      blocklist_state: addon.blocklistState,
+-      addon_version: addon.version,
+-      signed_date: addon.signedDate?.getTime() || 0,
+-      hours_since: hoursSinceInstall,
+-
+-      ...ExtensionBlocklistMLBF.getBlocklistMetadataForTelemetry(),
+-    });
+-  },
+-};
+-
+ const Utils = {
+   /**
+    * Checks whether this entry is valid for the current OS and ABI.
+@@ -744,8 +661,6 @@ const ExtensionBlocklistRS = {
+       }
+       Utils.ensureVersionRangeIsSane(entry);
+     });
+-
+-    BlocklistTelemetry.recordRSBlocklistLastModified("addons", this._client);
+   },
+ 
+   sync() {
+@@ -1122,7 +1037,6 @@ const ExtensionBlocklistMLBF = {
+       .then(() => {
+         if (!isUpdateReplaced()) {
+           this._updatePromise = null;
+-          this._recordPostUpdateTelemetry();
+         }
+         return this._updatePromise;
+       });
+@@ -1130,62 +1044,6 @@ const ExtensionBlocklistMLBF = {
+     return updatePromise;
+   },
+ 
+-  // Update the telemetry of the blocklist. This is always called, even if
+-  // the update request failed (e.g. due to network errors or data corruption).
+-  _recordPostUpdateTelemetry() {
+-    BlocklistTelemetry.recordRSBlocklistLastModified(
+-      "addons_mlbf",
+-      this._client
+-    );
+-    Glean.blocklist.mlbfSource.set(
+-      this._mlbfData?.rsAttachmentSource || "unknown"
+-    );
+-    Glean.blocklist.mlbfSoftblocksSource.set(
+-      this._mlbfDataSoftBlocks?.rsAttachmentSource || "unknown"
+-    );
+-    BlocklistTelemetry.recordGleanDateTime(
+-      Glean.blocklist.mlbfGenerationTime,
+-      this._mlbfData?.generationTime
+-    );
+-    BlocklistTelemetry.recordGleanDateTime(
+-      Glean.blocklist.mlbfSoftblocksGenerationTime,
+-      this._mlbfDataSoftBlocks?.generationTime
+-    );
+-    // stashes has conveniently already been sorted by stash_time, newest first.
+-    let stashes = this._stashes || [];
+-    BlocklistTelemetry.recordGleanDateTime(
+-      Glean.blocklist.mlbfStashTimeOldest,
+-      stashes[stashes.length - 1]?.stash_time
+-    );
+-    BlocklistTelemetry.recordGleanDateTime(
+-      Glean.blocklist.mlbfStashTimeNewest,
+-      stashes[0]?.stash_time
+-    );
+-  },
+-
+-  // Used by BlocklistTelemetry.recordAddonBlockChangeTelemetry.
+-  getBlocklistMetadataForTelemetry() {
+-    // Blocklist telemetry can only be reported when a blocklist decision
+-    // has been made. That implies that the blocklist has been loaded, so
+-    // ExtensionBlocklistMLBF should have been initialized.
+-    // (except when the blocklist is disabled, or blocklist v2 is used)
+-    const generationTime = this._mlbfData?.generationTime ?? 0;
+-    const softblocksGenerationTime =
+-      this._mlbfDataSoftBlocks?.generationTime ?? 0;
+-
+-    // Keys to include in the blocklist.addonBlockChange telemetry event.
+-    return {
+-      mlbf_last_time:
+-        // stashes are sorted, newest first. Stashes are newer than the MLBF.
+-        `${this._stashes?.[0]?.stash_time ?? generationTime}`,
+-      mlbf_generation: `${generationTime}`,
+-      mlbf_source: this._mlbfData?.rsAttachmentSource ?? "unknown",
+-      mlbf_softblocks_generation: `${softblocksGenerationTime}`,
+-      mlbf_softblocks_source:
+-        this._mlbfDataSoftBlocks?.rsAttachmentSource ?? "unknown",
+-    };
+-  },
+-
+   ensureInitialized() {
+     if (!gBlocklistEnabled || this._initialized) {
+       return;
+@@ -1237,15 +1095,6 @@ const ExtensionBlocklistMLBF = {
+           " to " +
+           state
+       );
+-
+-      if (state == oldState) {
+-        continue;
+-      }
+-
+-      BlocklistTelemetry.recordAddonBlockChangeTelemetry(
+-        addon,
+-        "blocklist_update"
+-      );
+     }
+ 
+     lazy.AddonManagerPrivate.updateAddonAppDisabledStates();
+@@ -1617,9 +1466,6 @@ export let Blocklist = {
+     return this.ExtensionBlocklist.getEntry(addon, appVersion, toolkitVersion);
+   },
+ 
+-  recordAddonBlockChangeTelemetry(addon, reason) {
+-    BlocklistTelemetry.recordAddonBlockChangeTelemetry(addon, reason);
+-  },
+   // TODO bug 1649906: Remove blocklist v2 (dead code).
+   allowDeprecatedBlocklistV2: false,
+ 
+@@ -1643,7 +1489,6 @@ Blocklist._init();
+ 
+ // Allow tests to reach implementation objects.
+ export const BlocklistPrivate = {
+-  BlocklistTelemetry,
+   ExtensionBlocklistMLBF,
+   ExtensionBlocklistRS,
+   GfxBlocklistRS,
+diff --git a/toolkit/mozapps/extensions/content/aboutaddons-utils.mjs b/toolkit/mozapps/extensions/content/aboutaddons-utils.mjs
+index a63c980f24..c6bc748b18 100644
+--- a/toolkit/mozapps/extensions/content/aboutaddons-utils.mjs
++++ b/toolkit/mozapps/extensions/content/aboutaddons-utils.mjs
+@@ -156,9 +156,6 @@ function installPromptHandler(info) {
+           type: "update",
+           addon: info.addon,
+           icon: info.addon.iconURL,
+-          // Reference to the related AddonInstall object (used in
+-          // AMTelemetry to link the recorded event to the other events from
+-          // the same install flow).
+           install,
+           permissions: difference,
+           resolve,
+diff --git a/toolkit/mozapps/extensions/internal/AddonTestUtils.sys.mjs b/toolkit/mozapps/extensions/internal/AddonTestUtils.sys.mjs
+index c50181853f..db6dbd3dc5 100644
+--- a/toolkit/mozapps/extensions/internal/AddonTestUtils.sys.mjs
++++ b/toolkit/mozapps/extensions/internal/AddonTestUtils.sys.mjs
+@@ -10,7 +10,6 @@ const CERTDB_CONTRACTID = "@mozilla.org/security/x509certdb;1";
+ import {
+   AddonManager,
+   AddonManagerPrivate,
+-  AMTelemetry,
+ } from "resource://gre/modules/AddonManager.sys.mjs";
+ import { AsyncShutdown } from "resource://gre/modules/AsyncShutdown.sys.mjs";
+ import { FileUtils } from "resource://gre/modules/FileUtils.sys.mjs";
+@@ -863,10 +862,6 @@ export var AddonTestUtils = {
+         }
+       };
+ 
+-    // Make sure AMTelemetry.onStartup to be called as it would happen
+-    // on a real application startup.
+-    AddonManager.addManagerListener(AMTelemetry);
+-
+     this.addonIntegrationService = Cc[
+       "@mozilla.org/addons/integration;1"
+     ].getService(Ci.nsIObserver);
+@@ -967,10 +962,6 @@ export var AddonTestUtils = {
+ 
+     lazy.ExtensionTestCommon.resetStartupPromises();
+ 
+-    // Uninitialize AMTelemetry to ensure that it can be properly re-initialized
+-    // as a side-effect of AddonTestUtils.promiseStartupManager.
+-    await AMTelemetry.uninit();
+-
+     if (shutdownError) {
+       throw shutdownError;
+     }
+diff --git a/toolkit/mozapps/extensions/internal/AddonUpdateChecker.sys.mjs b/toolkit/mozapps/extensions/internal/AddonUpdateChecker.sys.mjs
+index 5b7b10a764..342a1d5c21 100644
+--- a/toolkit/mozapps/extensions/internal/AddonUpdateChecker.sys.mjs
++++ b/toolkit/mozapps/extensions/internal/AddonUpdateChecker.sys.mjs
+@@ -566,8 +566,6 @@ export var AddonUpdateChecker = {
+ 
+     let newestVersion = aAddon.version;
+     let newest = null;
+-    let blocked = null;
+-    let blockedState;
+     for (let update of aUpdates) {
+       if (!update.updateURL) {
+         continue;
+@@ -593,35 +591,11 @@ export var AddonUpdateChecker = {
+         aPlatformVersion
+       );
+       if (state != Ci.nsIBlocklistService.STATE_NOT_BLOCKED) {
+-        if (
+-          !blocked ||
+-          Services.vc.compare(blocked.version, update.version) < 0
+-        ) {
+-          blocked = update;
+-          blockedState = state;
+-        }
+         continue;
+       }
+       newest = update;
+       newestVersion = update.version;
+     }
+-    if (
+-      blocked &&
+-      (!newest || Services.vc.compare(blocked.version, newestVersion) >= 0)
+-    ) {
+-      // If |newest| has a higher version than |blocked|, then the add-on would
+-      // not be considered for installation. But if |blocked| would otherwise
+-      // be eligible for installation, then report to telemetry that installation
+-      // has been blocked because of the blocklist.
+-      lazy.Blocklist.recordAddonBlockChangeTelemetry(
+-        {
+-          id: aAddon.id,
+-          version: blocked.version,
+-          blocklistState: blockedState,
+-        },
+-        "addon_update_check"
+-      );
+-    }
+     return newest;
+   },
+ 
+diff --git a/toolkit/mozapps/extensions/internal/SitePermsAddonProvider.sys.mjs b/toolkit/mozapps/extensions/internal/SitePermsAddonProvider.sys.mjs
+index 5903dd80d1..b47e892614 100644
+--- a/toolkit/mozapps/extensions/internal/SitePermsAddonProvider.sys.mjs
++++ b/toolkit/mozapps/extensions/internal/SitePermsAddonProvider.sys.mjs
+@@ -374,7 +374,6 @@ class SitePermsAddonInstall {
+         existingAddon: null,
+         addon: this.addon,
+         icon: "chrome://mozapps/skin/extensions/category-sitepermission.svg",
+-        // Used in AMTelemetry to detect the install flow related to this prompt.
+         install: this,
+       };
+ 
+diff --git a/toolkit/mozapps/extensions/internal/XPIDatabase.sys.mjs b/toolkit/mozapps/extensions/internal/XPIDatabase.sys.mjs
+index e0c5b732f0..347a4f3171 100644
+--- a/toolkit/mozapps/extensions/internal/XPIDatabase.sys.mjs
++++ b/toolkit/mozapps/extensions/internal/XPIDatabase.sys.mjs
+@@ -694,10 +694,6 @@ export class AddonInternal {
+     }
+   }
+ 
+-  recordAddonBlockChangeTelemetry(reason) {
+-    lazy.Blocklist.recordAddonBlockChangeTelemetry(this.wrapper, reason);
+-  }
+-
+   async setUserDisabled(val, allowSystemAddons = false) {
+     if (val == (this.userDisabled || this.softDisabled)) {
+       return;
+@@ -1868,7 +1864,6 @@ export const XPIDatabase = {
+       logger.warn(err);
+       const stack = Log.stackTrace(err);
+       lazy.AddonManagerPrivate.recordSimpleMeasure("XPIDB_late_stack", stack);
+-      Glean.xpiDatabase.lateStack.set(stack);
+     }
+ 
+     if (!this._saveTask) {
+@@ -1926,7 +1921,6 @@ export const XPIDatabase = {
+     logger.debug(err.message);
+     const stack = Log.stackTrace(err);
+     lazy.AddonManagerPrivate.recordSimpleMeasure("XPIDB_sync_stack", stack);
+-    Glean.xpiDatabase.syncStack.set(stack);
+     try {
+       this.syncLoadingDB = true;
+       XPIExports.XPIInternal.awaitPromise(this.asyncLoadDB(aRebuildOnError));
+@@ -1937,7 +1931,6 @@ export const XPIDatabase = {
+ 
+   _recordStartupError(reason) {
+     lazy.AddonManagerPrivate.recordSimpleMeasure("XPIDB_startupError", reason);
+-    Glean.xpiDatabase.startupError.set(reason);
+   },
+ 
+   /**
+@@ -1949,10 +1942,8 @@ export const XPIDatabase = {
+    *        If true, synchronously reconstruct the database from installed add-ons
+    */
+   async parseDB(aInputAddons, aRebuildOnError) {
+-    let timerId;
+     try {
+       let parseTimer = lazy.AddonManagerPrivate.simpleTimer("XPIDB_parseDB_MS");
+-      timerId = Glean.xpiDatabase.parses.start();
+ 
+       if (!("schemaVersion" in aInputAddons) || !("addons" in aInputAddons)) {
+         let error = new Error("Bad JSON file contents");
+@@ -2017,15 +2008,11 @@ export const XPIDatabase = {
+         }
+       });
+ 
+-      Glean.xpiDatabase.parses.stopAndAccumulate(timerId);
+       parseTimer.done();
+       this.addonDB = addonDB;
+       logger.debug("Successfully read XPI database");
+       this.initialized = true;
+     } catch (e) {
+-      if (timerId) {
+-        Glean.xpiDatabase.parses.cancel(timerId);
+-      }
+       if (e.name == "SyntaxError") {
+         logger.error("Syntax error parsing saved XPI JSON data");
+         this._recordStartupError("syntax");
+@@ -2074,7 +2061,6 @@ export const XPIDatabase = {
+       logger.warn("Fail to load AddonDB: ${error}", { error: err });
+       const stack = Log.stackTrace(err);
+       lazy.AddonManagerPrivate.recordSimpleMeasure("XPIDB_late_load", stack);
+-      Glean.xpiDatabase.lateLoad.set(stack);
+       this._dbPromise = Promise.reject(err);
+ 
+       XPIExports.XPIInternal.resolveDBReady(this._dbPromise);
+@@ -2116,14 +2102,9 @@ export const XPIDatabase = {
+   },
+ 
+   timeRebuildDatabase(timerName, rebuildOnError) {
+-    lazy.AddonManagerPrivate.recordTiming(timerName, () => {
+-      const timerId = Glean.xpiDatabase.rebuilds[timerName].start();
+-      try {
+-        return this.rebuildDatabase(rebuildOnError);
+-      } finally {
+-        Glean.xpiDatabase.rebuilds[timerName].stopAndAccumulate(timerId);
+-      }
+-    });
++    lazy.AddonManagerPrivate.recordTiming(timerName, () =>
++      this.rebuildDatabase(rebuildOnError)
++    );
+   },
+ 
+   /**
+@@ -3938,17 +3919,10 @@ export const XPIDatabaseReconcile = {
+               if (!addon) {
+                 return;
+               }
+-              let oldState = addon.blocklistState;
+               // TODO 1712316: updateBlocklistState with object parameter only
+               // works if addon is an AddonInternal instance. But addon is an
+               // AddonWrapper instead. Consequently updateDate:false is ignored.
+               await addon.updateBlocklistState({ updateDatabase: false });
+-              if (oldState !== addon.blocklistState) {
+-                lazy.Blocklist.recordAddonBlockChangeTelemetry(
+-                  addon,
+-                  "addon_db_modified"
+-                );
+-              }
+             })
+           );
+ 
+diff --git a/toolkit/mozapps/extensions/internal/XPIInstall.sys.mjs b/toolkit/mozapps/extensions/internal/XPIInstall.sys.mjs
+index 2099c2d484..82788f651d 100644
+--- a/toolkit/mozapps/extensions/internal/XPIInstall.sys.mjs
++++ b/toolkit/mozapps/extensions/internal/XPIInstall.sys.mjs
+@@ -746,15 +746,6 @@ var loadManifest = async function (aPackage, aLocation, aOldAddon) {
+ 
+     await addon.updateBlocklistState();
+     addon.appDisabled = !XPIExports.XPIDatabase.isUsableAddon(addon);
+-
+-    // Always report when there is an attempt to install a blocked add-on.
+-    // (transitions from STATE_BLOCKED to STATE_NOT_BLOCKED are checked
+-    //  in the individual AddonInstall subclasses).
+-    if (addon.blocklistState > nsIBlocklistService.STATE_NOT_BLOCKED) {
+-      addon.recordAddonBlockChangeTelemetry(
+-        aOldAddon ? "addon_update" : "addon_install"
+-      );
+-    }
+   }
+ 
+   defineSyncGUID(addon);
+@@ -1828,7 +1819,6 @@ class AddonInstall {
+           existingAddon: this.existingAddon ? this.existingAddon.wrapper : null,
+           addon: this.addon.wrapper,
+           icon: this.getIcon(),
+-          // Used in AMTelemetry to detect the install flow related to this prompt.
+           install: this.wrapper,
+         };
+ 
+@@ -2379,14 +2369,6 @@ var LocalAddonInstall = class extends AddonInstall {
+     this.addon.updateDate = Date.now();
+     this.addon.installDate = addon ? addon.installDate : this.addon.updateDate;
+ 
+-    // Report if blocked add-on becomes unblocked through this install.
+-    if (
+-      addon?.blocklistState > nsIBlocklistService.STATE_NOT_BLOCKED &&
+-      this.addon.blocklistState === nsIBlocklistService.STATE_NOT_BLOCKED
+-    ) {
+-      this.addon.recordAddonBlockChangeTelemetry("addon_install");
+-    }
+-
+     if (this.addon.blocklistState === nsIBlocklistService.STATE_BLOCKED) {
+       this.error = AddonManager.ERROR_BLOCKLISTED;
+     }
+@@ -2875,7 +2857,6 @@ var DownloadAddonInstall = class extends AddonInstall {
+    * Notify listeners that the download completed.
+    */
+   async downloadCompleted() {
+-    let wasUpdate = !!this.existingAddon;
+     let aAddon = await XPIExports.XPIDatabase.getVisibleAddonForID(
+       this.addon.id
+     );
+@@ -2894,16 +2875,6 @@ var DownloadAddonInstall = class extends AddonInstall {
+     this.addon.propagateDisabledState(this.existingAddon);
+     await this.addon.updateBlocklistState();
+ 
+-    // Report if blocked add-on becomes unblocked through this install/update.
+-    if (
+-      aAddon?.blocklistState > nsIBlocklistService.STATE_NOT_BLOCKED &&
+-      this.addon.blocklistState === nsIBlocklistService.STATE_NOT_BLOCKED
+-    ) {
+-      this.addon.recordAddonBlockChangeTelemetry(
+-        wasUpdate ? "addon_update" : "addon_install"
+-      );
+-    }
+-
+     if (this.addon.blocklistState === nsIBlocklistService.STATE_BLOCKED) {
+       this.error = AddonManager.ERROR_BLOCKLISTED;
+     } else if (
+diff --git a/toolkit/mozapps/extensions/internal/XPIProvider.sys.mjs b/toolkit/mozapps/extensions/internal/XPIProvider.sys.mjs
+index 6146bb804f..918db7f98d 100644
+--- a/toolkit/mozapps/extensions/internal/XPIProvider.sys.mjs
++++ b/toolkit/mozapps/extensions/internal/XPIProvider.sys.mjs
+@@ -1850,30 +1850,6 @@ var XPIStates = {
+         finalizeAt: AddonManagerPrivate.finalShutdown,
+         saveFailureHandler(ex) {
+           logger.error(`Failed to save ${FILE_XPI_STATES} data to disk`, ex);
+-          let profile_state;
+-          if (Services.appinfo.lastAppVersion == null) {
+-            profile_state = "new";
+-          } else if (
+-            Services.appinfo.version === Services.appinfo.lastAppVersion &&
+-            Services.appinfo.appBuildID === Services.appinfo.lastAppBuildID
+-          ) {
+-            profile_state = "existing";
+-          } else {
+-            profile_state = "existingWithVersionChanged";
+-          }
+-          let error_type = "Unknown";
+-          if (ex?.message?.includes("too much recursion")) {
+-            // This error is associated to a known issue (Bug 1964281) and so it is
+-            // special handled here to make sure we can tell it apart from
+-            // any other InternalError error object that may be raised from IOUtils.
+-            error_type = "TooMuchRecursion";
+-          } else if (ex?.name) {
+-            error_type = ex.name;
+-          }
+-          Glean.addonsManager.xpistatesWriteErrors.record({
+-            error_type,
+-            profile_state,
+-          });
+         },
+         compression: "lz4",
+       });
+@@ -2714,10 +2690,6 @@ export var XPIProvider = {
+    */
+   startup(aAppChanged, aOldAppVersion, aOldPlatformVersion) {
+     try {
+-      Glean.addonsManager.startupTimeline.XPI_startup_begin.set(
+-        Services.telemetry.msSinceProcessStart()
+-      );
+-
+       logger.debug("startup");
+ 
+       this.builtInAddons = {};
+@@ -2808,10 +2780,6 @@ export var XPIProvider = {
+       }
+ 
+       try {
+-        Glean.addonsManager.startupTimeline.XPI_bootstrap_addons_begin.set(
+-          Services.telemetry.msSinceProcessStart()
+-        );
+-
+         for (let addon of this.sortBootstrappedAddons()) {
+           // The startup update check above may have already started some
+           // extensions, make sure not to try to start them twice.
+@@ -2854,9 +2822,6 @@ export var XPIProvider = {
+             );
+           }
+         }
+-        Glean.addonsManager.startupTimeline.XPI_bootstrap_addons_end.set(
+-          Services.telemetry.msSinceProcessStart()
+-        );
+       } catch (e) {
+         logger.error("bootstrap startup failed", e);
+         AddonManagerPrivate.recordException(
+@@ -2927,14 +2892,6 @@ export var XPIProvider = {
+         { fetchState: () => xpiProviderShutdownState }
+       );
+ 
+-      // Detect final-ui-startup for telemetry reporting
+-      Services.obs.addObserver(function observer() {
+-        Glean.addonsManager.startupTimeline.XPI_finalUIStartup.set(
+-          Services.telemetry.msSinceProcessStart()
+-        );
+-        Services.obs.removeObserver(observer, "final-ui-startup");
+-      }, "final-ui-startup");
+-
+       // If we haven't yet loaded the XPI database, schedule loading it
+       // to occur once other important startup work is finished.  We want
+       // this to happen relatively quickly after startup so the telemetry
+@@ -2981,10 +2938,6 @@ export var XPIProvider = {
+         }
+       }
+ 
+-      Glean.addonsManager.startupTimeline.XPI_startup_end.set(
+-        Services.telemetry.msSinceProcessStart()
+-      );
+-
+       if (
+         Services.prefs.getIntPref(PREF_LAST_SIGNATURE_CHECKPOINT, 0) !==
+         XPI_SIGNATURE_CHECKPOINT
+@@ -3400,7 +3353,6 @@ export var XPIProvider = {
+           "XPIDB_startup_load_reasons",
+           updateReasons
+         );
+-        Glean.xpiDatabase.startupLoadReasons.set(updateReasons);
+         XPIExports.XPIDatabase.syncLoadDB(false);
+         try {
+           extensionListChanged =
