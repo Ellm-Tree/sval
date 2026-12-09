@@ -4,37 +4,8 @@
 import AppIntents
 import Foundation
 
-/// Sval's actions in Shortcuts, Spotlight and Siri, and on the Action
-/// button. Each opens the app and acts through the model `SvalApp` hands
-/// `AppDependencyManager`.
-struct NewTabIntent: AppIntent {
-    static let title: LocalizedStringResource = "New Tab"
-    static let description = IntentDescription("Opens a new tab in Sval.")
-    static let supportedModes: IntentModes = .foreground(.immediate)
-
-    @Dependency private var model: AppModel
-
-    @MainActor
-    func perform() async throws -> some IntentResult {
-        await model.openNewTabFromOutside(private: false)
-        return .result()
-    }
-}
-
-struct NewPrivateTabIntent: AppIntent {
-    static let title: LocalizedStringResource = "New Private Tab"
-    static let description = IntentDescription("Opens a new private tab in Sval.")
-    static let supportedModes: IntentModes = .foreground(.immediate)
-
-    @Dependency private var model: AppModel
-
-    @MainActor
-    func perform() async throws -> some IntentResult {
-        await model.openNewTabFromOutside(private: true)
-        return .result()
-    }
-}
-
+/// Sval's Open Address action in Shortcuts. New Tab and New Private Tab
+/// live beside the controls that share them (`TabIntents.swift`).
 struct OpenAddressIntent: AppIntent {
     static let title: LocalizedStringResource = "Open Address"
     static let description = IntentDescription("Opens a web address in a new tab in Sval.")
@@ -47,17 +18,15 @@ struct OpenAddressIntent: AppIntent {
         Summary("Open \(\.$address) in Sval")
     }
 
-    @Dependency private var model: AppModel
-
     @MainActor
     func perform() async throws -> some IntentResult {
-        await model.openIncoming(address)
+        await IntentLinks.open?(.open(address))
         return .result()
     }
 }
 
-/// The actions Sval offers without setup, which Spotlight and Siri list.
-/// Each phrase names the app, as App Shortcuts require.
+/// The actions Sval offers without setup, which Spotlight lists. Each
+/// phrase names the app, as App Shortcuts require.
 struct SvalShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
         AppShortcut(intent: NewTabIntent(),

@@ -660,10 +660,16 @@ extension AppModel {
     }
 
     /// Opens a link another app hands Sval, as its default browser, in a new
-    /// tab in front, over setup if it shows. The share sheet's Open in Sval
-    /// hands its link wrapped in `OpenInSval`'s scheme.
+    /// tab in front, over setup if it shows. Sval's own extensions hand it
+    /// a `SvalLink`: a shared address, or a new tab.
     func openIncoming(_ link: URL) async {
-        let url = OpenInSval.page(in: link) ?? link
+        var url = link
+        switch SvalLink(link) {
+        case .open(let page): url = page
+        case .newTab: return await openNewTabFromOutside(private: false)
+        case .newPrivateTab: return await openNewTabFromOutside(private: true)
+        case nil: break
+        }
         guard Self.opensHere(url.absoluteString) else { return }
         linksArrived += 1
         settingUp = false
@@ -680,9 +686,9 @@ extension AppModel {
     }
 
     /// Opens the Launcher for a new tab, asked for from outside the browser:
-    /// a Home Screen quick action or a shortcut. A new tab opens in this
-    /// phone's own Workspace, as a link from another app does, and a new
-    /// private tab in the private session.
+    /// a Home Screen quick action, a shortcut or a control. A new tab opens
+    /// in this phone's own Workspace, as a link from another app does, and a
+    /// new private tab in the private session.
     func openNewTabFromOutside(private isPrivate: Bool) async {
         settingUp = false
         setUpRequested = false

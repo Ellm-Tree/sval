@@ -50,6 +50,7 @@ targets:
       - framework: Generated/SvalEngine.xcframework
         embed: false
       - target: SvalOpen
+      - target: SvalControls
     # iOS lists only an app holding this entitlement under Default Browser
     # App. The App Store build takes its entitlements from the signing
     # step's own list, so this covers builds Xcode signs.
@@ -72,7 +73,7 @@ targets:
         CFBundleURLTypes:
           - CFBundleURLName: app.sval.ios.web
             CFBundleURLSchemes: [http, https]
-          # The share sheet's Open in Sval (`OpenInSval`).
+          # The links Sval's own extensions open it with (`SvalLink`).
           - CFBundleURLName: app.sval.ios.open
             CFBundleURLSchemes: [sval]
         # The menu a long press on the Home Screen icon shows
@@ -143,6 +144,11 @@ targets:
     info:
       path: Generated/SvalOpen-Info.plist
       properties:
+        # XcodeGen writes this file whole, so the version settings reach it
+        # only through these keys, and App Store Connect refuses an
+        # extension whose version differs from the app's.
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         CFBundleDisplayName: Open in Sval
         NSExtension:
           NSExtensionPointIdentifier: com.apple.ui-services
@@ -155,6 +161,29 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.sval.ios.open
+        TARGETED_DEVICE_FAMILY: "1,2"
+  # The New Tab and New Private Tab controls for Control Center, the Lock
+  # Screen and the Action button (`SvalControls`).
+  SvalControls:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: SvalControls
+      - path: Shared
+    info:
+      path: Generated/SvalControls-Info.plist
+      properties:
+        # XcodeGen writes this file whole, so the version settings reach it
+        # only through these keys, and App Store Connect refuses an
+        # extension whose version differs from the app's.
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        CFBundleDisplayName: Sval
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.sval.ios.controls
         TARGETED_DEVICE_FAMILY: "1,2"
   # Walks the app's screens in the simulator with the demo tree
   # (`Demo.swift`), saving a screenshot at each step to the folder in

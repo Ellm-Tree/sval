@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only WITH AdditionRef-sval-app-store
 // Copyright 2026 Ellm Tree, Inc.
 
-import AppIntents
 import QuickLook
 import SwiftUI
 import WebKit
@@ -21,8 +20,11 @@ struct SvalApp: App {
         let model: AppModel? = AppModel()
         #endif
         _model = State(initialValue: model)
-        // The shortcuts and the quick actions act through this model.
-        if let model { AppDependencyManager.shared.add(dependency: model) }
+        // The shortcuts, the controls and the quick actions act through this
+        // model.
+        IntentLinks.open = model.map { model in
+            { link in if let url = link.url { await model.openIncoming(url) } }
+        }
         QuickAction.model = model
     }
 

@@ -1,11 +1,12 @@
 ---
 title: Open a new tab from the Home Screen or Shortcuts
-description: Start a new tab or private tab in Sval from the Home Screen icon, Spotlight, or the Shortcuts app.
+description: Start a new tab or private tab in Sval from the Home Screen icon, Control Center, Spotlight, or the Shortcuts app.
 since: ios-0.1.0
 ---
 
 Sval can open straight into a new tab or a new private tab when you start
-it from the Home Screen icon, Spotlight, or the Shortcuts app.
+it from the Home Screen icon, Control Center, Spotlight, or the Shortcuts
+app.
 
 You're about to look something up, and you want Sval to open ready to
 type.
@@ -23,6 +24,9 @@ private Workspace.
 
 - Search Spotlight for Sval, and **New Tab** and **New Private Tab** show
   under the app.
+- Control Center takes both actions as buttons. Touch and hold an empty
+  spot in Control Center, then select **Add a Control** and search for
+  Sval.
 - The Shortcuts app lists both actions, and **Open Address** as well.
   **Open Address** opens the web address you give the action in a new tab.
 

@@ -15,7 +15,7 @@ final class OpenViewController: UIViewController {
 
     private func openShared() async {
         guard let context = extensionContext else { return }
-        guard let page = await sharedPage(in: context), let link = OpenInSval.link(to: page),
+        guard let page = await sharedPage(in: context), let link = SvalLink.open(page).url,
               open(link)
         else {
             context.cancelRequest(withError: CocoaError(.featureUnsupported))
