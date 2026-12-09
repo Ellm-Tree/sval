@@ -2160,6 +2160,102 @@ export function fadeOf(colors, a) {
 }
 
 /**
+ * What a look paints on the window's root, which alone carries a tinted
+ * window's colour (`sval-panel.css`, window tint), as {@link
+ * windowProperties} lays it there. `colors` are its gradient's, or its one
+ * colour; `color` is the root's colour, under the gradient where there is
+ * one. Null for an untinted window.
+ *
+ * @param {?object} look {@link windowLook}'s answer.
+ * @returns {?{colors: string[], angle: (number|undefined), color: string}}
+ */
+function rootPaintOf(look) {
+  if (look?.accent) {
+    if (!look.fade) {
+      return { colors: [look.accent], angle: undefined, color: look.accent };
+    }
+    const mid = look.accentParts[look.accentParts.length >> 1];
+    return {
+      colors: look.colors.accent,
+      angle: look.angle,
+      color: mid.alpha >= 1 ? css(mid.rgb) : "transparent",
+    };
+  }
+  if (look?.fade) {
+    return {
+      colors: look.colors.fill,
+      angle: look.angle,
+      color: css(look.tint),
+    };
+  }
+  if (look) {
+    return { colors: [look.fill], angle: undefined, color: look.fill };
+  }
+  return null;
+}
+
+/**
+ * The root's paint part way from one look to another, as `share` says,
+ * which at either end is the paint the look itself lays
+ * ({@link rootPaintOf}). One colour passes to another as a mix of the two,
+ * and a gradient to one at the same angle as a mix of the colours at the
+ * same places along each. Otherwise each look's paint is laid, one going
+ * as the other comes. `share` is a CSS percentage, as a `var()` an
+ * animation moves. Null where either window is untinted.
+ *
+ * @param {?object} from {@link windowLook}'s answer for the window left.
+ * @param {?object} to The same for the window gone to.
+ * @param {string} share How far from `from` to `to`, as CSS.
+ * @returns {?{image: string, color: string}}
+ */
+export function blendedRoot(from, to, share) {
+  const a = rootPaintOf(from);
+  const b = rootPaintOf(to);
+  if (!a || !b) {
+    return null;
+  }
+  const mix = (x, y, at) => `color-mix(in oklab, ${x}, ${y} ${at})`;
+  const color = mix(a.color, b.color, share);
+  const aFades = a.colors.length > 1;
+  const bFades = b.colors.length > 1;
+  if (!aFades && !bFades) {
+    return { image: "none", color };
+  }
+  if (aFades && bFades && a.angle === b.angle) {
+    const at = (colors, t) => {
+      const place = t * (colors.length - 1);
+      const i = Math.floor(place);
+      const f = place - i;
+      if (f < 1e-6 || i + 1 >= colors.length) {
+        return colors[Math.min(i, colors.length - 1)];
+      }
+      return mix(colors[i], colors[i + 1], `${round(f * 100, 2)}%`);
+    };
+    const count = Math.max(a.colors.length, b.colors.length);
+    const stops = [];
+    for (let i = 0; i < count; i++) {
+      const t = i / (count - 1);
+      stops.push(mix(at(a.colors, t), at(b.colors, t), share));
+    }
+    return { image: fadeOf(stops, a.angle), color };
+  }
+  // A layer that fades out by `going`: each colour mixed toward clear.
+  const faded = (paint, going) =>
+    fadeOf(
+      paint.colors.map(c => mix(c, "transparent", going)),
+      paint.angle
+    );
+  const layers = [];
+  if (bFades) {
+    layers.push(faded(b, `calc(100% - ${share})`));
+  }
+  if (aFades) {
+    layers.push(faded(a, share));
+  }
+  return { image: layers.join(", "), color };
+}
+
+/**
  * {@link fadeOf}'s gradient, with one colour as two stops alike, so it is
  * an image whatever the colour.
  *
@@ -2638,6 +2734,7 @@ export const SvalColor = Object.freeze({
   extensionLook,
   EXTENSION_LOOK_KEYS,
   windowProperties,
+  blendedRoot,
   windowTint,
   windowTints,
   bandOf,

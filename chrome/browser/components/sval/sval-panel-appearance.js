@@ -356,21 +356,33 @@ Object.assign(SvalPanel, {
    * The look follows the system's appearance, its contrast and its
    * transparency setting ({@link _watchAppearance}).
    *
+   * A swipe wears the look of the workspace it would go to for a moment
+   * (`SvalPanelSlide`), which is not the window's own: it is kept neither
+   * for the window's next draw nor for its next launch.
+   *
    * @param {string|object|null} color A Workspace colour, already filtered.
    * @param {number} [transparency] As stored.
+   * @param {object} [options]
+   * @param {boolean} [options.own] Whether the look is the window's own.
    */
-  _applyWindowTint(color, transparency = 0) {
-    this._tintArgs = [color, transparency];
-    this._watchAppearance();
-    this._keepLook();
+  _applyWindowTint(color, transparency = 0, { own = true } = {}) {
+    if (own) {
+      this._tintArgs = [color, transparency];
+      this._watchAppearance();
+      this._keepLook();
+    }
     const root = document.documentElement;
     // What a ring's drag laid (`_turnWindow`), which the properties below
     // carry.
     root.style.removeProperty("background-image");
     const shown = this._lookOf(color, transparency);
     const { look } = shown;
-    this.windowLook = look;
-    this.windowColor = shown.color;
+    // The rows are drawn against the window's own look, which a look worn
+    // for a moment leaves as it is.
+    if (own) {
+      this.windowLook = look;
+      this.windowColor = shown.color;
+    }
     for (const name of this._tintProperties ?? []) {
       root.style.removeProperty(name);
     }
@@ -415,11 +427,13 @@ Object.assign(SvalPanel, {
    * this window's colour, or Sval's untinted window, which is dark in both
    * appearances for a private or an agent's window (`sval-panel.css`).
    *
+   * @param {?object} [look] The window's look (`SvalColor.windowLook`):
+   *   this window's, unless another workspace's is being drawn.
    * @returns {{l: number, surfaceDark: boolean, dir: number}}
    */
-  windowBlockSurface() {
-    if (this.windowLook) {
-      return this.windowLook.block;
+  windowBlockSurface(look = this.windowLook) {
+    if (look) {
+      return look.block;
     }
     const root = document.documentElement;
     const alwaysDark =

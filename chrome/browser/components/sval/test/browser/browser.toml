@@ -1146,6 +1146,10 @@ run-if = ["os == 'mac'"]
 
 ["browser_sval_switch_lands.js"]
 
+["browser_sval_switch_motion.js"]
+
+["browser_sval_switch_motion_pins.js"]
+
 ["browser_sval_switch_races.js"]
 
 ["browser_sval_switcher.js"]

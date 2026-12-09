@@ -160,8 +160,14 @@ export class SvalWindowWorkspace {
    * @param {() => Promise<*>} host.sync Runs a sync pass.
    * @param {() => void} host.shown Called as the window starts showing
    *   another workspace, before its tabs are handed over.
-   * @param {() => Animation[]} host.fadeIn Fades the window in over the tint
-   *   of the workspace switched to.
+   * @param {(id: string, swipe?: object) => {play: () => {finished:
+   *   Promise<void>, cancel: () => void}, end: () => void}} host.leave
+   *   Called before a switch hands the window over to workspace `id`, from
+   *   the panel as it still shows the workspace being left. `play` slides
+   *   the panel from that one to `id` once the window shows `id`, giving
+   *   what settles once the slide ends and what stops it, and `end` puts
+   *   away what `leave` set up, played or not. `swipe` is the swipe that
+   *   made the switch, as {@link switchTo} takes it.
    */
   attach(host) {
     this.#host = host;
@@ -802,23 +808,27 @@ export class SvalWindowWorkspace {
    * {@link show}'s work in the other's order.
    *
    * @param {string} id A workspace id.
+   * @param {{step: number}} [swipe] The swipe that made the switch: `step`
+   *   1 or -1 for the next or the previous workspace, which slides the
+   *   panel that way even where the swipe wraps round the end of the list.
    * @returns {Promise<boolean|null>} whether the window changed workspace;
    *   null for a window on a tree in memory, which has one workspace.
    */
-  async switchTo(id) {
+  async switchTo(id, swipe) {
     if (this.inMemory) {
       return null;
     }
-    return this.#switchQueue.run(() => this.#switchToOnce(id));
+    return this.#switchQueue.run(() => this.#switchToOnce(id, swipe));
   }
 
   /**
    * One switch, with {@link switchTo} holding the door.
    *
    * @param {string} id A workspace id.
+   * @param {object} [swipe] As for {@link switchTo}.
    * @returns {Promise<boolean>} whether the window changed workspace.
    */
-  async #switchToOnce(id) {
+  async #switchToOnce(id, swipe) {
     const { document } = this.#win;
     // A workspace a closed window may still delete is taken elsewhere
     // ({@link takenElsewhere}), so the next {@link resolve} would move this
@@ -837,47 +847,50 @@ export class SvalWindowWorkspace {
       return false;
     }
     const root = document.documentElement;
-    // Nobody sees a hidden window fade, and its animations tick on a
+    // Nobody sees a hidden window slide, and its animations tick on a
     // throttled refresh driver (`InactiveRefreshDriverTimer`), which would
     // hold the switch.
-    const fade =
+    const animate =
       !document.hidden &&
       !this.#win.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    // Before the switch sets the new tint, so that `sval-panel.css` blends
-    // to it. Any other change of tint, as from the colour picker, is drawn
-    // at once.
-    root.toggleAttribute("data-sval-switching", fade);
+    // The panel clips the slide while it lasts (`sval-panel.css`).
+    root.toggleAttribute("data-sval-switching", animate);
+    // The page is left to the tab switch, which keeps showing the tab being
+    // left until the new one has painted (`AsyncTabSwitcher`). Anything
+    // drawn over it here would show the window empty between the two.
+    const slide = animate ? this.#host.leave(id, swipe) : null;
+    // A window closed mid-switch runs no more of its own script
+    // (`CanRunJSCallback`), so its redraw never comes back, and it has no
+    // pres shell, so its timeline never ticks again
+    // (`DocumentTimeline::WillRefresh`). The switch stops waiting on either
+    // as the window unloads, or at once if it already has, or it would hold
+    // its queue for good.
+    const { promise: unloaded, resolve: onUnload } = Promise.withResolvers();
+    this.#win.addEventListener("unload", onUnload, { once: true });
+    if (this.#win.closed) {
+      onUnload();
+    }
     try {
       if (!(await this.show(id))) {
         return false;
       }
       // From the document as the hand-over leaves it: the panel's nodes are
       // the tree of its last redraw, which can predate the workspace's own.
-      await this.#host.redraw();
-      if (fade) {
-        // The switch ends once the window shows the workspace as it stays:
-        // whoever awaits it reads the tint blended in. The fade outlasts the
-        // blend, which starts with the redraw. A window closed mid-fade has no
-        // pres shell, and its timeline never ticks again
-        // (`DocumentTimeline::WillRefresh`), so its animations are cancelled
-        // as it unloads, or at once if it already has, or the switch would
-        // hold its queue for good.
-        const animations = this.#host.fadeIn();
-        const stop = () => animations.forEach(animation => animation.cancel());
-        this.#win.addEventListener("unload", stop, { once: true });
-        if (this.#win.closed) {
-          stop();
-        }
-        try {
-          await Promise.allSettled(
-            animations.map(animation => animation.finished)
-          );
-        } finally {
-          this.#win.removeEventListener("unload", stop);
-        }
+      await Promise.race([this.#host.redraw(), unloaded]);
+      if (this.#win.closed) {
+        return false;
+      }
+      if (slide) {
+        // The switch ends once the window shows the workspace as it stays,
+        // with nothing of the slide drawn.
+        const playing = slide.play();
+        unloaded.then(() => playing.cancel());
+        await playing.finished;
       }
       return true;
     } finally {
+      this.#win.removeEventListener("unload", onUnload);
+      slide?.end();
       root.removeAttribute("data-sval-switching");
     }
   }

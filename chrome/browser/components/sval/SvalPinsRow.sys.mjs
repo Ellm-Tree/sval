@@ -441,7 +441,7 @@ export class SvalPinsRow {
     }
     // The panel's own drags show the drop zone while they last (§4). The
     // panel ends them through `dragEnded`.
-    const root = block.parentNode;
+    const root = block.closest(".sval-panel") ?? block.parentNode;
     const listen = (target, type, capture = false) => {
       if (target) {
         this.#listening.listen(target, type, this, capture);
@@ -679,12 +679,17 @@ export class SvalPinsRow {
       lineEl.style.gridTemplateColumns = cols.join(" ");
       const children = line.map(slot => {
         const key = slot ? `pin:${slot.guid}` : "more";
-        const el = this.#slotElement(key, slot, {
-          selected: slot ? slot === selectedSlot : hiddenSelected,
-          wide: !narrow && !!slot && slot === selectedSlot,
-          selectedGuid,
-          index: slot ? slots.indexOf(slot) : -1,
-        });
+        const el = this.#slotElement(
+          key,
+          slot,
+          {
+            selected: slot ? slot === selectedSlot : hiddenSelected,
+            wide: !narrow && !!slot && slot === selectedSlot,
+            selectedGuid,
+            index: slot ? slots.indexOf(slot) : -1,
+          },
+          { kept: this.#els, openKey: this.#popover?.key, more: this.#drawn }
+        );
         // A drag can end without a `dragend` at its tile, so each draw
         // takes the drag look from the drag the row holds.
         el.toggleAttribute(
@@ -701,6 +706,75 @@ export class SvalPinsRow {
     }
     this.#els = wanted;
     this.#paintFocus(hadFocus);
+  }
+
+  /**
+   * The row as it would draw workspace `workspaceId`'s pins, detached from
+   * the panel and drawn once, for a swipe's preview of that workspace
+   * (`SvalPanel._pageOf`): the same lines at the same width, so the
+   * preview stands as tall as the row will once the window shows that
+   * workspace. No pin in it shows selected. Hidden where that workspace
+   * shows no pins.
+   *
+   * @param {string} workspaceId
+   * @returns {Element}
+   */
+  previewOf(workspaceId) {
+    const block = this.#block.cloneNode(true);
+    const nodes = this.#panel.nodes ?? {};
+    const workspaces = new Set(
+      Object.keys(nodes).filter(id => nodes[id]?.kind === SvalTree.WORKSPACE)
+    );
+    const deleting = this.#panel.undo.pinGuids();
+    const slots = this.#enabled
+      ? slotsIn(this.#tiles, workspaceId, workspaces).filter(
+          slot => !deleting.has(slot.guid)
+        )
+      : [];
+    block.hidden = !slots.length;
+    if (!slots.length) {
+      return block;
+    }
+    const width =
+      this.#width || this.#panel.container.getBoundingClientRect().width;
+    const narrow = width <= NARROW_PANEL_PX;
+    const columns = perLine(width);
+    const lines = Math.max(1, Services.prefs.getIntPref(PINS_LINES_PREF, 4));
+    const drawn = layout(slots, { columns, lines, narrow });
+    block.toggleAttribute("data-narrow", narrow);
+    block.toggleAttribute("data-empty", false);
+    const linesEl = block.querySelector(".sval-pins-lines");
+    // Built as `render` builds them, with nothing of the drawn row's own:
+    // its tiles, its open popover and its "+N" count.
+    const drawing = { kept: new Map(), openKey: null, more: drawn };
+    linesEl.replaceChildren(
+      ...drawn.lines.map(line => {
+        const lineEl = htmlElement(this.#window.document, "div", {
+          className: "sval-pins-line",
+        });
+        lineEl.style.gridTemplateColumns = Array.from(
+          { length: narrow ? 1 : columns },
+          () => "1fr"
+        ).join(" ");
+        lineEl.append(
+          ...line.map(slot =>
+            this.#slotElement(
+              slot ? `pin:${slot.guid}` : "more",
+              slot,
+              {
+                selected: false,
+                wide: false,
+                selectedGuid: null,
+                index: slot ? slots.indexOf(slot) : -1,
+              },
+              drawing
+            )
+          )
+        );
+        return lineEl;
+      })
+    );
+    return block;
   }
 
   /**
@@ -739,11 +813,23 @@ export class SvalPinsRow {
    * @param {boolean} state.wide Whether it is the selected pin's wide tile.
    * @param {string|null} state.selectedGuid The pin selected in the window.
    * @param {number} state.index Its place among the slots, or -1 for "+N".
+   * @param {object} drawing What the slot is drawn for: the row's own
+   *   tiles, which a slot keeps from one draw to the next, the key of its
+   *   open popover and its layout, or another workspace's ({@link
+   *   previewOf}).
+   * @param {Map} drawing.kept
+   * @param {?string} drawing.openKey
+   * @param {object} drawing.more The layout whose hidden pins "+N" counts.
    * @returns {Element}
    */
-  #slotElement(key, slot, { selected, wide, selectedGuid, index }) {
+  #slotElement(
+    key,
+    slot,
+    { selected, wide, selectedGuid, index },
+    { kept, openKey, more }
+  ) {
     const doc = this.#window.document;
-    let el = this.#els.get(key);
+    let el = kept.get(key);
     if (!el) {
       el = htmlElement(doc, "div", { className: "sval-pin-slot" });
       el.dataset.key = key;
@@ -751,7 +837,7 @@ export class SvalPinsRow {
     const tile = this.#emptyTile(el, key);
     el.toggleAttribute("data-selected", selected);
     el.toggleAttribute("data-wide", wide);
-    el.toggleAttribute("data-open", this.#popover?.key === key);
+    el.toggleAttribute("data-open", openKey === key);
     if (index >= 0 && index < 9) {
       el.dataset.number = String(index + 1);
     } else {
@@ -759,7 +845,7 @@ export class SvalPinsRow {
     }
 
     if (!slot) {
-      const n = this.#drawn.hidden.length;
+      const n = more.hidden.length;
       tile.classList.add("sval-pin-more");
       tile.textContent = `+${n}`;
       tile.setAttribute("aria-label", `${n} more pins`);

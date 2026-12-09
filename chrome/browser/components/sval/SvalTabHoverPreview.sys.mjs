@@ -76,7 +76,7 @@ export const SvalTabHoverPreview = {
     // front of the user; every other tab shows the picture kept for it.
     const show = async row => {
       const tab = tabOf(row);
-      if (!tab || !enabled()) {
+      if (!tab || !enabled() || moving()) {
         return;
       }
       current = row;
@@ -132,6 +132,20 @@ export const SvalTabHoverPreview = {
         panelSet.deactivate(tabOf(row) ?? null);
       }
     };
+
+    // A swipe that drags the tab list, or a switch that slides it, puts
+    // any preview away at once and opens none (`sval-panel.css`).
+    const moving = () =>
+      doc.documentElement.matches(
+        ":is([data-sval-switching], [data-sval-swiping])"
+      );
+    new win.MutationObserver(() => {
+      if (moving()) {
+        hide({ force: true });
+      }
+    }).observe(doc.documentElement, {
+      attributeFilter: ["data-sval-switching", "data-sval-swiping"],
+    });
 
     const isOpen = () =>
       ["open", "showing"].includes(previewPanel()?.tabPanel.panelElement.state);

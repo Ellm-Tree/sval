@@ -226,15 +226,11 @@ add_task(async function a_custom_colour_is_kept_in_one_write() {
   Assert.ok(SvalColor.sameColor(SvalPanel.windowColor, stored), "and wears");
 
   const root = getComputedStyle(document.documentElement);
-  // A see-through window's toolbar is clear over the colour the window
-  // shows, which its text is solved on (`--sval-tint`).
+  // A tinted window's toolbar is clear over the colour the window shows,
+  // which its text is solved on (`--sval-tint`).
   const { w, lc } = paintedContrast(
     root.getPropertyValue("--toolbar-text-color"),
-    root.getPropertyValue(
-      document.documentElement.hasAttribute("data-sval-see-through")
-        ? "--sval-tint"
-        : "--toolbar-background-color"
-    )
+    root.getPropertyValue("--sval-tint")
   );
   Assert.greaterOrEqual(
     w,

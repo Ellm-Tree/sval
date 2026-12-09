@@ -10,8 +10,9 @@
 /**
  * A sideways scroll or two-finger swipe over the Workspace panel moves the
  * window to the next or previous Workspace in the switcher's order, one per
- * gesture (`SvalPanelSwitcher`). The same scroll over the page is the
- * page's, and the switch in Settings › Keyboard shortcuts turns it off.
+ * gesture, as its fingers let go (`SvalPanelSwitcher`). The same scroll over the page is the
+ * page's, and the switch in Settings › Keyboard shortcuts turns it off. A
+ * trackpad swipe Gecko tracks is covered in `browser_sval_switch_motion.js`.
  */
 
 Services.scriptloader.loadSubScript(
@@ -23,8 +24,11 @@ const { SWIPE_WORKSPACES_PREF } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalKeys.sys.mjs"
 );
 
-/** `SWIPE_REST_MS` in `sval-panel-switcher.js`. */
+/** `SWIPE_REST_MS` in `SvalPanelSwitcher.sys.mjs`. */
 const SWIPE_REST_MS = 250;
+
+/** `SWIPE_LIFT_MS` in `SvalPanelSwitcher.sys.mjs`. */
+const SWIPE_LIFT_MS = 300;
 
 /** The `timeStamp` of the last wheel event `wheel` sent. */
 let lastWheelAt = -Infinity;
@@ -52,7 +56,11 @@ function wheel(
 ) {
   const win = target.documentGlobal;
   const utils = win.windowUtils;
-  const rect = target.getBoundingClientRect();
+  // A trackpad's events go where the pointer rests, which a list the swipe
+  // moves does not move: over the tab list, the middle of the panel.
+  const rect = (
+    target.closest?.("#sval-panel-container") ?? target
+  ).getBoundingClientRect();
   const record = event => (lastWheelAt = event.timeStamp);
   win.addEventListener("wheel", record, true);
   try {
@@ -73,10 +81,9 @@ function wheel(
         );
         continue;
       }
-      EventUtils.synthesizeWheel(
-        target,
-        rect.width / 2,
-        rect.height / 2,
+      EventUtils.synthesizeWheelAtPoint(
+        rect.left + rect.width / 2,
+        rect.top + rect.height / 2,
         {
           deltaX,
           deltaY,
@@ -107,26 +114,24 @@ function fingers(target, deltas, start = true) {
 }
 
 /**
- * Waits for the switch a swipe started while events go on arriving, one
- * each poll, well inside the rest that would end the gesture: the swipe's
- * momentum, slowing as a trackpad's does, or the fingers resting on it.
+ * Lifts a swipe's fingers into momentum and waits for the switch that
+ * starts, while the momentum goes on arriving, one event each poll and
+ * slowing as a trackpad's does, well inside the rest that would end the
+ * gesture.
  *
  * @param {Element} target
- * @param {object} options
- * @param {boolean} options.momentum
  * @returns {Promise<void>}
  */
-async function carryOnUntilSwitched(target, { momentum }) {
-  let deltaX = momentum ? 25 : 2;
+async function flickUntilSwitched(target) {
+  let deltaX = 25;
   let switched = false;
+  wheel(target, { deltaX, momentum: true }, 1);
   const done = switchDone().then(() => (switched = true));
   await TestUtils.waitForCondition(() => {
-    wheel(target, { deltaX, momentum }, 1);
-    if (momentum) {
-      deltaX = Math.max(1, deltaX * 0.95);
-    }
+    deltaX = Math.max(1, deltaX * 0.95);
+    wheel(target, { deltaX, momentum: true }, 1);
     return switched;
-  }, "the switch finishing while the swipe goes on");
+  }, "the switch finishing while the momentum goes on");
   await done;
 }
 
@@ -139,6 +144,24 @@ async function wheelRests() {
     () => performance.now() - lastWheelAt > SWIPE_REST_MS,
     "the wheel resting"
   );
+}
+
+/**
+ * Waits until fingers that lifted without momentum count as let go, then
+ * for the switch that may start.
+ *
+ * @param {Window} [win]
+ */
+async function lifted(win = window) {
+  // The list a drag moved rests again once the drag ends, by going back or
+  // by the switch's slide taking it over.
+  await TestUtils.waitForCondition(
+    () =>
+      performance.now() - lastWheelAt > SWIPE_LIFT_MS &&
+      !win.SvalPanel._els.page.style.transform,
+    "the fingers letting go"
+  );
+  await switchDone(win);
 }
 
 /**
@@ -184,7 +207,7 @@ add_task(async function a_sideways_scroll_over_the_panel_moves_one_workspace() {
   );
 
   wheel(page, { deltaX: 20 });
-  await switchDone();
+  await lifted();
   Assert.equal(
     SvalWindowWorkspace.of(window).id,
     first,
@@ -192,7 +215,7 @@ add_task(async function a_sideways_scroll_over_the_panel_moves_one_workspace() {
   );
 
   wheel(tree, { deltaY: 20 });
-  await switchDone();
+  await lifted();
   Assert.equal(
     SvalWindowWorkspace.of(window).id,
     first,
@@ -201,7 +224,7 @@ add_task(async function a_sideways_scroll_over_the_panel_moves_one_workspace() {
 
   await SpecialPowers.pushPrefEnv({ set: [[SWIPE_WORKSPACES_PREF, false]] });
   wheel(tree, { deltaX: 20 });
-  await switchDone();
+  await lifted();
   Assert.equal(
     SvalWindowWorkspace.of(window).id,
     first,
@@ -215,9 +238,9 @@ add_task(async function a_sideways_scroll_over_the_panel_moves_one_workspace() {
   // and after. Each poll sends one more event, well inside the rest that
   // would end the gesture, so the whole of it is one gesture.
   wheel(tree, { deltaX: 20, start: true });
-  await carryOnUntilSwitched(tree, { momentum: true });
+  await flickUntilSwitched(tree);
   wheel(tree, { deltaX: 20, momentum: true });
-  await switchDone();
+  await lifted();
   Assert.equal(
     SvalWindowWorkspace.of(window).id,
     second,
@@ -226,7 +249,7 @@ add_task(async function a_sideways_scroll_over_the_panel_moves_one_workspace() {
 
   // A swipe back before the momentum has ended is a swipe of its own.
   wheel(tree, { deltaX: -20, start: true });
-  await switchDone();
+  await lifted();
   Assert.equal(
     SvalWindowWorkspace.of(window).id,
     first,
@@ -235,7 +258,7 @@ add_task(async function a_sideways_scroll_over_the_panel_moves_one_workspace() {
 
   await wheelRests();
   wheel(tree, { deltaX: -20 });
-  await switchDone();
+  await lifted();
   Assert.equal(
     SvalWindowWorkspace.of(window).id,
     profiles,
@@ -246,7 +269,7 @@ add_task(async function a_sideways_scroll_over_the_panel_moves_one_workspace() {
   Assert.equal(last, ids.workspaces.at(-1), "the task's last is the list's");
   await wheelRests();
   wheel(tree, { deltaX: -20 });
-  await switchDone();
+  await lifted();
   Assert.equal(
     SvalWindowWorkspace.of(window).id,
     last,
@@ -255,7 +278,7 @@ add_task(async function a_sideways_scroll_over_the_panel_moves_one_workspace() {
 
   await wheelRests();
   wheel(tree, { deltaX: 20 });
-  await switchDone();
+  await lifted();
   Assert.equal(
     SvalWindowWorkspace.of(window).id,
     profiles,
@@ -266,7 +289,7 @@ add_task(async function a_sideways_scroll_over_the_panel_moves_one_workspace() {
   // macOS the system does that, and the event arrives with a deltaX.
   await wheelRests();
   wheel(tree, { deltaY: 20, shiftKey: true });
-  await switchDone();
+  await lifted();
   const sideways =
     Services.prefs.getIntPref("mousewheel.with_shift.action") === 4;
   Assert.equal(
@@ -278,7 +301,8 @@ add_task(async function a_sideways_scroll_over_the_panel_moves_one_workspace() {
 
 /**
  * One swipe whose fingers slow and speed up again as they go is still one
- * swipe, and its momentum moves nothing: the window moves one place.
+ * swipe, and what follows it without a new start, its momentum included,
+ * moves nothing: the window moves one place, as the fingers let go.
  */
 add_task(async function a_swipe_that_slows_and_speeds_up_moves_once() {
   const { ids } = await withSwitcherPanel({ workspaces: 3 });
@@ -292,16 +316,18 @@ add_task(async function a_swipe_that_slows_and_speeds_up_moves_once() {
   await wheelRests();
 
   fingers(tree, [2, 5, 10, 20, 30, 30, 25, 15, 8, 4, 3, 2, 2]);
-  await carryOnUntilSwitched(tree, { momentum: false });
+  fingers(tree, [6, 12, 20, 30, 30, 25], false);
+  Assert.equal(
+    SvalWindowWorkspace.of(window).id,
+    first,
+    "nothing moves while the fingers are down"
+  );
+  await flickUntilSwitched(tree);
   Assert.equal(
     SvalWindowWorkspace.of(window).id,
     second,
-    "the swipe moves one place"
+    "the swipe moves one place as they lift, and its momentum no more"
   );
-  fingers(tree, [6, 12, 20, 30, 30, 25], false);
-  wheel(tree, { deltaX: 20, momentum: true });
-  await switchDone();
-  Assert.equal(SvalWindowWorkspace.of(window).id, second, "and only one");
 });
 
 /**
@@ -321,14 +347,14 @@ add_task(async function swipe_after_swipe_moves_each_time() {
   await wheelRests();
 
   fingers(tree, [2, 5, 10, 20, 30, 30, 25]);
-  await carryOnUntilSwitched(tree, { momentum: true });
+  await flickUntilSwitched(tree);
   Assert.equal(
     SvalWindowWorkspace.of(window).id,
     second,
     "a swipe right moves one"
   );
   fingers(tree, [10, 20, 30, 30, 25]);
-  await carryOnUntilSwitched(tree, { momentum: true });
+  await flickUntilSwitched(tree);
   Assert.equal(
     SvalWindowWorkspace.of(window).id,
     third,
@@ -371,7 +397,7 @@ add_task(async function a_gesture_keeps_to_the_axis_it_starts_on() {
     () => tree.scrollTop > 0,
     "the mostly upright scroll scrolling the tree"
   );
-  await switchDone();
+  await lifted();
   Assert.equal(
     SvalWindowWorkspace.of(window).id,
     first,
@@ -381,13 +407,13 @@ add_task(async function a_gesture_keeps_to_the_axis_it_starts_on() {
 
   await wheelRests();
   prevented.length = 0;
-  wheel(tree, { deltaX: 12, deltaY: 8 });
+  wheel(tree, { deltaX: 30, deltaY: 20 });
   Assert.deepEqual(
     [...new Set(prevented)],
     [true],
     "the mostly sideways swipe holds the tree still"
   );
-  await switchDone();
+  await lifted();
   Assert.equal(
     SvalWindowWorkspace.of(window).id,
     second,
@@ -416,12 +442,14 @@ add_task(async function a_swipe_to_another_windows_workspace_raises_it() {
   await untilFocused(window, "the first window taking focus back");
   const tree = win => win.SvalPanel.container.querySelector(".sval-tree");
 
-  // The momentum goes on over the window that comes forward, where one more
-  // step back would go to the profile's own Workspace.
+  // The fingers lift into momentum over this window, which brings the other
+  // forward, and the momentum goes on over that one, where one more step
+  // back would go to the profile's own Workspace.
   await wheelRests();
   wheel(tree(window), { deltaX: -20 });
-  wheel(tree(other), { deltaX: -20 });
+  wheel(tree(window), { deltaX: -20, momentum: true }, 1);
   await untilFocused(other, "the other window coming forward");
+  wheel(tree(other), { deltaX: -20, momentum: true });
   await switchDone(window);
   await switchDone(other);
   Assert.equal(
@@ -459,8 +487,15 @@ add_task(async function a_swipe_over_the_panel_never_navigates() {
     swipeNavigationStarts(tab.linkedBrowser),
     "a swipe over the page goes Back"
   );
-  Assert.ok(
-    !swipeNavigationStarts(SvalPanel.container),
-    "a swipe over the panel does not"
-  );
+  // Firefox's Back and Forward swipe hears only what reaches the tab box
+  // (`gGestureSupport.init`).
+  let reached = false;
+  const heard = () => (reached = true);
+  gBrowser.tabbox.addEventListener("MozSwipeGestureMayStart", heard, true);
+  try {
+    swipeNavigationStarts(SvalPanel.container);
+  } finally {
+    gBrowser.tabbox.removeEventListener("MozSwipeGestureMayStart", heard, true);
+  }
+  Assert.ok(!reached, "a swipe over the panel never reaches the page's");
 });

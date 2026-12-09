@@ -64,6 +64,14 @@ const SWIPE_THRESHOLD_PX = 50;
 const SWIPE_REST_MS = 250;
 
 /**
+ * How long the fingers of a trackpad swipe that drags the tab list rest
+ * before the swipe counts as let go, where they lift without momentum. A
+ * DOM `wheel` event marks no lift, and fingers dragging slowly pause for up
+ * to about 200 ms between events.
+ */
+const SWIPE_LIFT_MS = 300;
+
+/**
  * How far a gesture travels, in CSS pixels on either axis, before it is
  * locked sideways or upright (`SvalPanelSwitcher`). A
  * trackpad's first events wander, and a few pixels is enough to read
@@ -97,6 +105,7 @@ const STRIP_LIST_MIN_PX = 220;
  * @property {Function} run Runs a command.
  * @property {Function} refresh Reads the tree again and redraws.
  * @property {Function} render Redraws the rows.
+ * @property {object} slide The panel's page turn (`SvalPanelSlide`).
  * @property {Function} mediaLabel What a media action is called.
  * @property {Function} mediaTooltip A media button's tooltip.
  * @property {Function} tabsOfNodes Every window's tabs for nodes.
@@ -119,11 +128,14 @@ export class SvalPanelSwitcher {
 
   /**
    * The wheel gesture over the panel in progress, or null:
-   * `{ at, axis, held, travelX, travelY, before, turn }`. The `timeStamp`
-   * of its last event; `"x"` or `"y"` once locked, null before; whether
-   * its first event held the tree still; its travel on each axis and its
-   * sideways travel before the lock; and its swipes as
-   * `SvalPanelModel.wheelTurn` reads them.
+   * `{ at, axis, held, travelX, travelY, before, turn, travel, dragging,
+   * done, lift, movedAt }`. The `timeStamp` of its last event; `"x"` or
+   * `"y"` once locked, null before; whether its first event held the tree
+   * still; its travel on each axis and its sideways travel before the
+   * lock; its swipes as `SvalPanelModel.wheelTurn` reads them; and for a
+   * trackpad's drag (`#drag`), the fingers' travel, whether they have
+   * moved the page, whether they have let go, the timer that reads their
+   * rest and when they last moved.
    */
   #swipe = null;
 
@@ -824,9 +836,11 @@ export class SvalPanelSwitcher {
    *
    * @param {string} id
    * @param {boolean} inNewWindow
+   * @param {{step: number}} [swipe] The swipe that made the switch
+   *   (`SvalWindowWorkspace.switchTo`).
    * @returns {Promise<void>} settled once the switch has run.
    */
-  pick(id, inNewWindow) {
+  pick(id, inNewWindow, swipe) {
     if (this.#view.inMemory) {
       return Promise.resolve();
     }
@@ -838,7 +852,7 @@ export class SvalPanelSwitcher {
     // there is nobody above it to reject to, and a switch that fails silently
     // would leave the panel drawing one workspace while the window believed
     // it was in another.
-    return this.#view.workspace.switchTo(id).then(
+    return this.#view.workspace.switchTo(id, swipe).then(
       () => {},
       err => {
         lazy.SvalLog.error(
@@ -909,7 +923,14 @@ export class SvalPanelSwitcher {
     }
     const at = event.timeStamp;
     let swipe = this.#swipe;
-    if (!swipe || at - swipe.at > SWIPE_REST_MS || event.isGestureStart) {
+    if (
+      !swipe ||
+      event.isGestureStart ||
+      // A drag waiting for its fingers to let go keeps its gesture
+      // through their pauses (`#drag`).
+      (at - swipe.at > SWIPE_REST_MS && (swipe.done || !swipe.dragging))
+    ) {
+      this.#letGo(swipe);
       swipe = this.#swipe = {
         at,
         axis: null,
@@ -918,6 +939,9 @@ export class SvalPanelSwitcher {
         travelY: 0,
         before: 0,
         turn: null,
+        travel: 0,
+        dragging: false,
+        done: false,
       };
     }
     swipe.at = at;
@@ -943,6 +967,10 @@ export class SvalPanelSwitcher {
       }
       event.preventDefault();
     }
+    if (event.deltaMode === event.DOM_DELTA_PIXEL) {
+      this.#drag(swipe, delta, event.isMomentum);
+      return;
+    }
     const { gesture, step } = SvalPanelModel.wheelTurn(
       swipe.turn,
       {
@@ -960,6 +988,144 @@ export class SvalPanelSwitcher {
   }
 
   /**
+   * A trackpad's sideways swipe over the panel, once it is locked sideways:
+   * the tab list moves with the fingers, and the switch is decided as they
+   * let go ({@link #letGo}), never before. They let go as the momentum of a
+   * flick starts, which macOS sends within a frame of the lift, or after a
+   * rest of {@link SWIPE_LIFT_MS} where they lift without one. The rest of
+   * a decided swipe, its momentum included, moves nothing.
+   *
+   * @param {object} swipe The gesture, as {@link #onPanelWheel} keeps it.
+   * @param {number} delta This event's sideways travel, in CSS pixels.
+   * @param {boolean} momentum Whether this event is momentum.
+   */
+  #drag(swipe, delta, momentum) {
+    if (swipe.done) {
+      return;
+    }
+    // A swipe that starts while a switch's slide or a let-go page's way
+    // back is still under way would draw a page over the one moving: it
+    // moves nothing, and the next swipe does.
+    if (!swipe.dragging && this.#view.slide.settling) {
+      swipe.done = true;
+      return;
+    }
+    if (momentum) {
+      this.#letGo(swipe, Math.sign(delta));
+      return;
+    }
+    swipe.travel += delta;
+    swipe.dragging = true;
+    swipe.movedAt = this.#window.performance.now();
+    this.#follow(swipe.travel);
+    this.#awaitLift(swipe);
+  }
+
+  /**
+   * Lets go of a drag once its fingers have rested {@link SWIPE_LIFT_MS}.
+   * A rest is read from when the panel last heard them, a frame after the
+   * timer runs: a frame the window spends drawing, as when it takes on the
+   * next workspace's look half way across (`SvalPanelSlide.drag`),
+   * holds their events back, and the timer would run before them and let
+   * go of fingers still moving.
+   *
+   * @param {object} swipe The gesture, as {@link #onPanelWheel} keeps it.
+   * @param {number} [wait] How long until the rest is read, in ms.
+   */
+  #awaitLift(swipe, wait = SWIPE_LIFT_MS) {
+    this.#window.clearTimeout(swipe.lift);
+    swipe.lift = this.#window.setTimeout(() => {
+      const read = () => {
+        if (swipe.done) {
+          return;
+        }
+        const rested = this.#window.performance.now() - swipe.movedAt;
+        if (rested >= SWIPE_LIFT_MS) {
+          this.#letGo(swipe);
+        } else {
+          this.#awaitLift(swipe, SWIPE_LIFT_MS - rested);
+        }
+      };
+      // A hidden window draws no frame, and takes no fingers either.
+      if (this.#window.document.hidden) {
+        read();
+      } else {
+        this.#window.requestAnimationFrame(read);
+      }
+    }, wait);
+  }
+
+  /**
+   * Moves the panel's page with a swipe's fingers, as far as they go, up to
+   * the panel's width. A positive `deltaX` goes to the next workspace, which
+   * comes in from the end, so the page moves toward the start.
+   *
+   * @param {number} travel The fingers' travel, signed as `deltaX`.
+   */
+  #follow(travel) {
+    const width = this.#view.els.root.offsetWidth;
+    const offset = -Math.max(-width, Math.min(width, travel));
+    // The panel's page moves, and the workspace the swipe would go to
+    // comes in beside it.
+    this.#view.slide.drag(
+      this.#neighbour(Math.sign(travel))?.id ?? null,
+      this.#window.document.dir === "rtl" ? -offset : offset
+    );
+  }
+
+  /**
+   * The user's own workspace `step` places along the switcher's list from
+   * the one this window shows, wrapping from either end to the other, or
+   * null where there is none to go to.
+   *
+   * @param {number} step 1 or -1.
+   * @returns {?object} a `list` entry.
+   */
+  #neighbour(step) {
+    const items = this.list().filter(item =>
+      SvalWorkspaceEntries.usersOwn(item)
+    );
+    const here = items.findIndex(item => item.current);
+    const next =
+      here === -1 || !step
+        ? null
+        : items[(here + step + items.length) % items.length];
+    return next && !next.current ? next : null;
+  }
+
+  /**
+   * Ends a swipe's drag as its fingers let go: switches the way they went
+   * when `SvalPanelModel.swipeSwitch` says so, the slide going on from
+   * where they left the page, and otherwise puts the page back where it
+   * rests (`SvalPanelSlide.letGo`).
+   *
+   * @param {?object} swipe The gesture, as {@link #onPanelWheel} keeps it.
+   * @param {number} [flick] The sign of the travel the fingers lifted with
+   *   into momentum, or 0.
+   */
+  #letGo(swipe, flick = 0) {
+    if (!swipe || swipe.done) {
+      return;
+    }
+    swipe.done = true;
+    this.#window.clearTimeout(swipe.lift);
+    if (!swipe.dragging) {
+      return;
+    }
+    const step = SvalPanelModel.swipeSwitch(
+      swipe.travel,
+      this.#view.els.root.offsetWidth,
+      flick
+    );
+    if (step && this.#stepWorkspace(step, true)) {
+      return;
+    }
+    this.#view.slide.letGo(
+      !this.#window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    );
+  }
+
+  /**
    * Moves the window `step` places along the switcher's list of the user's
    * own workspaces, through the switcher's own switch, wrapping from either
    * end to the other. The devices' and the agents' workspaces are lists of
@@ -974,16 +1140,15 @@ export class SvalPanelSwitcher {
    * (`catchSwipe`).
    *
    * @param {number} step 1 for the next workspace, -1 for the previous.
+   * @param {boolean} [dragged] Whether a swipe's fingers dragged the page,
+   *   which then slides on from where they let go of it
+   *   (`SvalPanelSlide.release`).
+   * @returns {boolean} whether the window goes to another workspace.
    */
-  #stepWorkspace(step) {
-    const items = this.list().filter(item =>
-      SvalWorkspaceEntries.usersOwn(item)
-    );
-    const here = items.findIndex(item => item.current);
-    const next =
-      here === -1 ? null : items[(here + step + items.length) % items.length];
-    if (!next || next.current) {
-      return;
+  #stepWorkspace(step, dragged = false) {
+    const next = this.#neighbour(step);
+    if (!next) {
+      return false;
     }
     if (next.elsewhere) {
       this.#view.workspace
@@ -991,7 +1156,11 @@ export class SvalPanelSwitcher {
         .get(next.id)
         ?.SvalPanel?.switcher.catchSwipe(step);
     }
-    this.pick(next.id, false);
+    if (dragged) {
+      this.#view.slide.release(next.id);
+    }
+    this.pick(next.id, false, { step }).then(() => this.#view.slide.done());
+    return true;
   }
 
   /**
@@ -1158,6 +1327,9 @@ export class SvalPanelSwitcher {
       travelY: 0,
       before: 0,
       turn: SvalPanelModel.spentWheelTurn(at, dir),
+      travel: 0,
+      dragging: false,
+      done: true,
     };
   }
 

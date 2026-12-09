@@ -1404,3 +1404,28 @@ add_task(function a_partial_extension_theme_keeps_the_palette() {
     );
   }
 });
+
+/**
+ * A solid window wears its colour on its root, as a see-through one does,
+ * so a switch mixes the two colours there and lands on the root's own.
+ */
+add_task(function a_solid_windows_colour_blends_on_its_root() {
+  const look = color =>
+    SvalColor.windowLook({ color }, { scheme: "dark", seeThrough: null });
+  const from = look("orange");
+  const to = look("blue");
+  Assert.ok(!from.accent && !from.fade, "the window is solid");
+  Assert.deepEqual(
+    SvalColor.blendedRoot(from, to, "100%"),
+    {
+      image: "none",
+      color: `color-mix(in oklab, ${from.fill}, ${to.fill} 100%)`,
+    },
+    "the root mixes one solid colour into the other"
+  );
+  Assert.equal(
+    SvalColor.windowProperties(to)["--sval-tint-fill"],
+    to.fill,
+    "and ends on the colour the root wears"
+  );
+});

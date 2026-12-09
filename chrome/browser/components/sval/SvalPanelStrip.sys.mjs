@@ -215,7 +215,14 @@ export class SvalPanelStrip {
     add.setAttribute("tabindex", "-1");
     add.title = "New Workspace…";
     add.setAttribute("aria-label", "New Workspace…");
-    row.append(tabs, add);
+    // The current Workspace's fill, one for the row, which glides from the
+    // Workspace left to the one switched to (`#place`). Before the items,
+    // which draw over it.
+    const marker = this.#html("span");
+    marker.className = "sval-strip-current";
+    marker.setAttribute("aria-hidden", "true");
+    marker.hidden = true;
+    row.append(marker, tabs, add);
     view.append(row);
     track.append(view);
     // Where the current Workspace stands among them all, where dots don't
@@ -823,7 +830,35 @@ export class SvalPanelStrip {
     row.style.transform = column
       ? `translateY(${translate}px)`
       : `translateX(${translate}px)`;
+    this.#placeMarker(row, current, column);
     this.#drawPosition(workspaces, overflows);
+  }
+
+  /**
+   * Puts the current Workspace's fill where its item will stand. From one
+   * place on the strip to another it glides, with the items' own widths
+   * and on their curve (`sval-panel.css`, strip), so it reads as one fill
+   * moving. Shown again after being hidden, it appears in place: a hidden
+   * element has no style to transition from.
+   *
+   * @param {Element} row The strip's row.
+   * @param {?{x: number, w: number}} current Where the current item stands
+   *   along the row, and its size along it; null with none on the strip.
+   * @param {boolean} column Whether the strip runs down a column.
+   */
+  #placeMarker(row, current, column) {
+    const marker = row.querySelector(":scope > .sval-strip-current");
+    marker.hidden = !current;
+    if (!current) {
+      return;
+    }
+    // Along a row the fill starts at the inline start, as the items do.
+    const rtl = this.#window.getComputedStyle(row).direction === "rtl";
+    marker.style.transform = column
+      ? `translateY(${current.x}px)`
+      : `translateX(${rtl ? -current.x : current.x}px)`;
+    marker.style.width = column ? "" : `${current.w}px`;
+    marker.style.height = column ? `${current.w}px` : "";
   }
 
   /**

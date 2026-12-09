@@ -229,6 +229,11 @@
   --sval-current-fill-hover: color-mix(in srgb, var(--color-accent-primary) 30%, transparent);
   /* The strip's slide. */
   --ease-orbit: cubic-bezier(0.22, 0.8, 0.24, 1);
+  /* A workspace switch: the tab list's slide and the window's blend
+     (`SvalPanelSlide`), and the strip settling on the workspace
+     switched to, which move as one. */
+  --sval-switch-duration: 400ms;
+  --ease-switch: cubic-bezier(0.33, 1, 0.68, 1);
 }
 
 @media (prefers-color-scheme: light) {
@@ -681,7 +686,7 @@
   position: absolute;
   inset-block-start: 0;
   inset-inline-start: 0;
-  transition: transform 280ms var(--ease-orbit);
+  transition: transform var(--sval-switch-duration) var(--ease-switch);
 
   /* Back to the current Workspace once the pointer has left: slower than a
      switch, so it reads as the strip settling on its own. */
@@ -708,7 +713,7 @@
   color: var(--text-color-deemphasized);
   font-size: 13px;
   transition:
-    width 280ms var(--ease-orbit),
+    width var(--sval-switch-duration) var(--ease-switch),
     background-color 200ms,
     color 200ms;
 
@@ -744,13 +749,13 @@
     color: var(--sidebar-text-color);
   }
 
+  /* Its fill is the row's one marker (`.sval-strip-current`). */
   &[data-current] {
-    background: var(--sval-current-fill);
     color: var(--sidebar-text-color);
     font-weight: var(--font-weight-semibold);
 
     &:hover {
-      background: var(--sval-current-fill-hover);
+      background: none;
     }
   }
 
@@ -870,7 +875,7 @@
     height: 2px;
     border-radius: 1px;
     background: var(--color-accent-primary);
-    transition: inset-inline-start 280ms var(--ease-orbit);
+    transition: inset-inline-start var(--sval-switch-duration) var(--ease-switch);
   }
 }
 
@@ -1135,8 +1140,8 @@
     background: var(--text-color-deemphasized);
     opacity: 0.45;
     transition:
-      width 280ms var(--ease-orbit),
-      background-color 280ms;
+      width var(--sval-switch-duration) var(--ease-switch),
+      background-color var(--sval-switch-duration);
   }
 
   > span[data-current] {
@@ -1151,9 +1156,35 @@
   background: var(--sval-section-hairline);
 }
 
+/* The current Workspace's fill, under its item, placed along the row by
+   `SvalPanelStrip`. */
+.sval-strip-current {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  height: 100%;
+  border-radius: 8px;
+  background: var(--sval-current-fill);
+  pointer-events: none;
+  transition:
+    transform var(--sval-switch-duration) var(--ease-switch),
+    width var(--sval-switch-duration) var(--ease-switch),
+    height var(--sval-switch-duration) var(--ease-switch),
+    background-color 200ms;
+
+  .sval-strip[data-layout="column"] & {
+    width: 100%;
+  }
+
+  .sval-strip-row:has(> .sval-strip-tabs > [data-current]:hover) > & {
+    background: var(--sval-current-fill-hover);
+  }
+}
+
 /* Under reduced motion the strip moves without sliding, and the wheel's
    slide back is instant. */
 @media (prefers-reduced-motion) {
+  .sval-strip-current,
   .sval-strip-row,
   .sval-strip-fold::before,
   .sval-strip-item,
@@ -1586,6 +1617,12 @@
   margin-bottom: 0;
   border-end-start-radius: 0;
   border-end-end-radius: 0;
+}
+
+/* The row's end controls sit inside its innermost card, which stops a step
+   per level short of the row's end. */
+.sval-row[data-sval-nested] {
+  padding-inline-end: calc(var(--space-xxsmall) + var(--sval-cards) * var(--space-xsmall));
 }
 
 .sval-row[data-sval-nested-start] {
@@ -2271,9 +2308,6 @@
  * appearance: its native widgets take the scheme of that text. */
 @media not (forced-colors) {
   :root[data-sval-tint] {
-    --toolbox-background-color: var(--sval-tint);
-    --toolbox-background-color-inactive: var(--sval-tint);
-    --toolbar-background-color: var(--sval-tint);
     --toolbox-text-color: var(--sval-tint-strong);
     --toolbox-text-color-inactive: var(--sval-tint-strong);
     --toolbar-text-color: var(--sval-tint-strong);
@@ -2291,27 +2325,27 @@
   }
 
   /*
-   * A window that can see through (`SvalColor.seeThroughMaterial`): the
-   * root alone carries the window's colour, at the share of it the
-   * transparency leaves (`--sval-tint-accent`), and the chrome around the
-   * page is transparent over it. While that share is whole the window is
-   * opaque. Below it Gecko makes the window transparent and lays the
-   * system's material behind the whole of it, in the appearance of the
-   * root's color-scheme: the HUD window material on macOS
-   * (`nsCocoaWindow::SetTransparencyMode`), on Windows the Acrylic
-   * backdrop `windowsmica` asks for (`nsWindow::UpdateMicaBackdrop`), and on
-   * Linux the compositor's blur it asks for (`nsWindow::SetMicaBackdrop`),
-   * under a layer the root's colour carries (`SvalColor.accentOf`). The page
-   * and every popup stay opaque. The selector names both attributes to outweigh
-   * the tinted window's own colours in `sval-header.css`.
+   * The root alone carries a tinted window's colour, and the chrome around
+   * the page is transparent over it, so the toolbar, the Workspace panel,
+   * the sidebars and the margin round the page are one surface, which a
+   * switch passes from one Workspace's colour to the next's
+   * (`SvalPanelSlide`). A colour that runs to a second one
+   * (`data-sval-fade`) runs as one gradient across the whole window.
    *
-   * A colour that runs to a second one (`data-sval-fade`) is drawn the
-   * same way on any window, so one gradient runs across the whole of it,
-   * the toolbar, the Workspace panel, the sidebars and the margin round the
-   * page: on a window that cannot see through the root wears it solid
-   * (`--sval-tint-fill`), over its middle colour, which keeps the window
-   * opaque (`nsLayoutUtils::GetFrameTransparency` reads the background
-   * colour alone).
+   * On a window that cannot see through the root wears the colour solid
+   * (`--sval-tint-fill`), over a fade's middle colour, which keeps the
+   * window opaque (`nsLayoutUtils::GetFrameTransparency` reads the
+   * background colour alone). A window that can see through
+   * (`SvalColor.seeThroughMaterial`) wears it at the share the
+   * transparency leaves (`--sval-tint-accent`). While that share is whole
+   * the window is opaque. Below it Gecko makes the window transparent and
+   * lays the system's material behind the whole of it, in the appearance of
+   * the root's color-scheme: the HUD window material on macOS
+   * (`nsCocoaWindow::SetTransparencyMode`), on Windows the Acrylic backdrop
+   * `windowsmica` asks for (`nsWindow::UpdateMicaBackdrop`), and on Linux
+   * the compositor's blur it asks for (`nsWindow::SetMicaBackdrop`), under
+   * a layer the root's colour carries (`SvalColor.accentOf`). The page and
+   * every popup stay opaque.
    *
    * macOS gives the root the system window's look, which Gecko draws in
    * place of the root's background and always takes as opaque
@@ -2321,7 +2355,7 @@
    * Linux's `browser.css`), which draws nothing on Wayland and outweighs
    * this rule, so the root drops it under a selector that weighs more.
    */
-  :root[data-sval-tint]:is([data-sval-see-through], [data-sval-fade]) {
+  :root[data-sval-tint] {
     appearance: none;
     &[customtitlebar][sizemode] {
       appearance: none;
@@ -3379,7 +3413,7 @@ browser[sval-agent-layer] {
   width: 14px;
   height: 14px;
   border-radius: var(--border-radius-circle);
-  background: var(--sidebar-background-color);
+  background: var(--sval-window-color);
   box-shadow: 0 0 0 1px var(--sval-cluster-border);
 
   &::before {
@@ -4257,15 +4291,75 @@ browser[sval-agent-layer] {
   }
 }
 
-/* A workspace switch blends the window from one workspace's tint to the
-   next (`SvalWindowWorkspace.switchTo`). Registered as a colour so it interpolates; nothing
-   reads it with a fallback. */
-@property --sval-tint {
-  syntax: "<color>";
-  inherits: true;
-  initial-value: transparent;
+/* How far the root's paint has gone from one workspace's colour to
+   another's (`SvalColor.blendedRoot`), which a swipe's fingers and a
+   switch's slide move. Not inherited, so moving it redraws the root alone:
+   every element inherits the tint's own properties, and blending one of
+   them restyles the whole window each frame and stalls the slide. */
+@property --sval-switch-mix {
+  syntax: "<percentage>";
+  inherits: false;
+  initial-value: 0%;
 }
 
-:root[data-sval-switching] {
-  transition: --sval-tint 150ms ease-out;
+/* The root's paint part way, which reads `--sval-switch-mix`. Not
+   inherited either, for the same reason: as an inherited property each
+   move of the mix would change what every element inherits. */
+@property --sval-blend-image {
+  syntax: "*";
+  inherits: false;
+}
+
+@property --sval-blend-color {
+  syntax: "*";
+  inherits: false;
+}
+
+/* The root's paint while it passes from one workspace's colour to
+   another's (`SvalPanelSlide`), over its own. */
+@media not (forced-colors) {
+  :root[data-sval-blend] {
+    /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
+    background: var(--sval-blend-image) var(--sval-blend-color) !important;
+  }
+}
+
+:root:is([data-sval-switching], [data-sval-swiping]) {
+  /* The pages slide across the panel's edge, never over the web page. */
+  .sval-panel {
+    overflow: clip;
+  }
+}
+
+/* While a swipe drags the tab list or a switch slides it, the pointer
+   rests on nothing in it: a row's hover, its tooltip and its preview would
+   start under a list on the move (`SvalTabHoverPreview`). */
+:root:is([data-sval-switching], [data-sval-swiping]) .sval-tree {
+  pointer-events: none;
+}
+
+/* What the panel draws of the workspace it shows: its pins, the header
+   and its tab list, which a switch turns as one (`SvalPanelSlide`). */
+.sval-page {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* A workspace's page drawn over the panel's own: the one a switch leaves,
+   as it slides out, or the one a swipe would go to, as it comes in
+   (`SvalPanelSlide`). */
+.sval-page-leaving {
+  position: absolute;
+  inset-inline-start: 0;
+  pointer-events: none;
+  overflow: hidden;
+
+  /* A picture of a list, which nobody scrolls. */
+  > .sval-tree {
+    overflow: hidden;
+    scrollbar-width: none;
+  }
 }

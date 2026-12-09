@@ -245,10 +245,11 @@ add_task(async function two_real_switches_in_succession_end_in_one_place() {
 });
 
 /**
- * A window closed while it fades in the workspace it switched to. Its
- * switch ends, so nothing queued behind it in that window waits for good.
+ * A window closed while its panel slides to the workspace it switched to.
+ * Its switch ends, so nothing queued behind it in that window waits for
+ * good.
  */
-add_task(async function a_window_closed_as_its_switch_fades_ends_the_switch() {
+add_task(async function a_window_closed_as_its_switch_slides_ends_the_switch() {
   const { ids } = await withSwitcherTabs({ workspaces: 3 });
   await SpecialPowers.pushPrefEnv({ set: [["ui.prefersReducedMotion", 0]] });
   const other = await within(
@@ -264,8 +265,8 @@ add_task(async function a_window_closed_as_its_switch_fades_ends_the_switch() {
 
   const switching = workspace.switchTo(target);
   await TestUtils.waitForCondition(
-    () => other.gBrowser.tabbox.getAnimations().length,
-    "the switch fading the window in"
+    () => other.SvalPanel._els.page.getAnimations().length,
+    "the switch sliding the panel"
   );
   await within(
     BrowserTestUtils.closeWindow(other),

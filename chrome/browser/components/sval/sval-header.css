@@ -93,10 +93,10 @@
   --sval-menu-shadow: 0 0 0 1px rgb(var(--sval-float-shade) / 0.5), var(--sval-float-box-shadow);
   --sval-wash: rgb(var(--sval-palette-wash-dark) / 0.1);
   --sval-wash-strong: rgb(var(--sval-palette-wash-dark) / 0.18);
-  /* The colour the window shows, opaque in every window. A see-through
-     window clears `--toolbar-background-color` and
-     `--sidebar-background-color`, the layers over its root, and sets this
-     to its tint (`sval-panel.css`, window tint). Whatever lies over the
+  /* The colour the window shows, opaque in every window. A tinted window
+     clears `--toolbar-background-color` and `--sidebar-background-color`,
+     the layers over its root, and sets this to its tint (`sval-panel.css`,
+     window tint). Whatever lies over the
      page, or cuts a ring or a gap in the chrome's colour, paints with
      this. */
   --sval-window-color: var(--toolbar-background-color);
@@ -234,13 +234,6 @@
     --sval-menu-bg: var(--sval-popup-bg);
     --sval-menu-ink: var(--panel-text-color);
     --sval-menu-edge: var(--panel-border-color);
-  }
-
-  /* A tinted workspace: the panel and the window's popups wear the tint
-   `sval-panel.css` gives the toolbar, so everything the window opens reads as
-   part of that workspace. */
-  :root[data-sval-tint] {
-    --sidebar-background-color: var(--sval-tint);
   }
 
   /* A colour that runs to a second one: what stands for the window wears
@@ -2022,7 +2015,8 @@ button.sval-notice-row {
 }
 
 /*
- * A see-through window shows the system's material through the panel
+ * A tinted window's panel is clear over the colour the window's root
+ * paints, and a see-through window's shows the system's material too
  * (`sval-panel.css`, window tint), which a panel slid in over the page
  * covers. There the page is cut where the panel stands, as the status
  * panel's tab cuts it (page frame, below), so the panel shows the window
@@ -2039,7 +2033,7 @@ button.sval-notice-row {
   initial-value: 0;
 }
 
-:root[data-sval-see-through] #browser:has(> #sval-panel-container[sval-collapsed][sval-reveal]) #tabbrowser-tabpanels {
+:root[data-sval-tint] #browser:has(> #sval-panel-container[sval-collapsed][sval-reveal]) #tabbrowser-tabpanels {
   --sval-reveal-cut: max(0px, var(--sval-reveal-reach, 0px) * var(--sval-reveal-share) - var(--sval-reveal-inset, 0px));
   clip-path: inset(0 0 0 var(--sval-reveal-cut));
   transition: --sval-reveal-share 250ms var(--sval-ease);
@@ -2056,11 +2050,11 @@ button.sval-notice-row {
 
 /* The panel stands in the window, as it does in the layout, so it casts no
    shadow, which would fall past its clear gutter onto the page. */
-:root[data-sval-see-through] #sval-panel-container[sval-collapsed][sval-reveal] {
+:root[data-sval-tint] #sval-panel-container[sval-collapsed][sval-reveal] {
   box-shadow: none;
 }
 
-:root[data-sval-see-through] #browser:has(> #sval-panel-container[sval-collapsed][sval-reveal="shown"]) #tabbrowser-tabpanels {
+:root[data-sval-tint] #browser:has(> #sval-panel-container[sval-collapsed][sval-reveal="shown"]) #tabbrowser-tabpanels {
   --sval-reveal-share: 1;
 }
 

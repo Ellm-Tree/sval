@@ -1190,6 +1190,18 @@ add_task(async function a_nested_colour_is_a_card_over_the_outer_one() {
     null,
     "a row beside the card has none"
   );
+
+  const beside = SvalPanel._rowElementFor(ids.tab1);
+  const endRoom = (close, end) =>
+    end.getBoundingClientRect().right - close.getBoundingClientRect().right;
+  sameLength(
+    endRoom(
+      tab.querySelector(".sval-row-close"),
+      tab.querySelector(".sval-row-surface[data-inner]")
+    ),
+    endRoom(beside.querySelector(".sval-row-close"), beside),
+    "a card's close button keeps the room inside the card a row keeps"
+  );
 });
 
 /**

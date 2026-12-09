@@ -367,7 +367,7 @@ class Reveal {
   }
 
   /**
-   * Writes the cut a see-through window makes in the page under the slid-in
+   * Writes the cut a tinted window makes in the page under the slid-in
    * panel (`sval-header.css`, panel reveal): the panel's width inside its
    * gutter, and how far the tab panels start from the window's edge on the
    * panel's side. The slid-out box is measured by its width alone, which

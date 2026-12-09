@@ -97,6 +97,9 @@
      */
     render() {
       this._withTabLookups(() => this._drawRows());
+      // A switch slides from the frame that first draws the workspace
+      // switched to, with its rows and its colour (`SvalPanelSlide`).
+      this.slide.drawn(this._workspace.id);
       // A tab that closes or leaves can take the media the footer shows.
       this._paintMediaBar();
     },
@@ -308,10 +311,22 @@
      * @returns {object[]}
      */
     _rowsToDraw() {
+      return this._rowsOf(this._workspace.id, this.selection.viewedId());
+    },
+
+    /**
+     * The rows a workspace's tab list draws, as {@link _rowsToDraw} draws
+     * them for the workspace this window shows.
+     *
+     * @param {string} root A workspace id.
+     * @param {?string} selected The tab drawn as the one being viewed.
+     * @returns {object[]} `SvalPanelModel.rows`.
+     */
+    _rowsOf(root, selected) {
       return this._modules.SvalPanelModel.rows(this._nodes, {
         isCollapsed: id => this._settings.isCollapsed(id),
-        root: this._workspace.id,
-        selected: this.selection.viewedId(),
+        root,
+        selected,
         hidden: this._hiddenTabIds(),
         transparent: this.undo.transparentIds(),
         pendingName: id => this._observer?.pendingName(id),
@@ -320,6 +335,18 @@
           [...this.extensionGroupColors()].map(([id, { color }]) => [id, color])
         ),
       });
+    },
+
+    /**
+     * Where this panel's own rows are drawn, as {@link _rowElement} reads
+     * it: the list's block ends (`SvalPanelModel.blockEnds`) and the window
+     * its group blocks step from (`windowBlockSurface`). Another
+     * workspace's list, drawn for a swipe's preview of it, has its own.
+     *
+     * @returns {{ends: ?Map, surface: object}}
+     */
+    _drawnIn() {
+      return { ends: this._blockEnds, surface: this.windowBlockSurface() };
     },
 
     /**
@@ -964,11 +991,13 @@
      * reason.
      *
      * @param {object} row A row from `SvalPanelModel.rows`.
+     * @param {object} [drawn] Where the row is drawn ({@link _drawnIn}):
+     *   this panel's list, unless another workspace's is being drawn.
      * @returns {Element}
      */
-    _rowElement(row) {
+    _rowElement(row, drawn = this._drawnIn()) {
       if (row.panes) {
-        return this._splitRowElement(row);
+        return this._splitRowElement(row, drawn);
       }
       const el = this._html("div");
       el.className = "sval-row";
@@ -993,7 +1022,7 @@
       // A collapsed group with the selection drawn under it is not a closed
       // block: the stylesheet leaves its bottom edge to the row under it.
       el.toggleAttribute("data-sval-shows-selection", row.showsSelection);
-      this._markBlocks(el, row);
+      this._markBlocks(el, row, drawn.ends);
       // A workspace is not a row (spec §10.7), but one in a broken chain can be
       // drawn as one; it has no siblings here to be dragged among.
       if (row.kind !== this._modules.SvalTree.WORKSPACE) {
@@ -1024,7 +1053,7 @@
         folder.setAttribute("aria-hidden", "true");
         el.append(folder);
       }
-      this._paintAccents(el, row);
+      this._paintAccents(el, row, drawn.surface);
 
       // Every tab row has the slot, filled or not, so names start at the same
       // place whether or not a favicon has arrived or the tab is live here.
@@ -1110,9 +1139,10 @@
      * from the tray's width.
      *
      * @param {object} row A split row from `SvalPanelModel.rows`.
+     * @param {object} drawn Where the row is drawn ({@link _drawnIn}).
      * @returns {Element}
      */
-    _splitRowElement(row) {
+    _splitRowElement(row, drawn) {
       const el = this._html("div");
       el.className = "sval-row";
       el.id = `sval-row-${row.id}`;
@@ -1128,8 +1158,8 @@
       if (row.name) {
         el.setAttribute("title", row.name);
       }
-      this._markBlocks(el, row);
-      this._paintAccents(el, row);
+      this._markBlocks(el, row, drawn.ends);
+      this._paintAccents(el, row, drawn.surface);
 
       const glyph = this._html("span");
       glyph.className = "sval-split-glyph";
@@ -1340,9 +1370,11 @@
      *
      * @param {Element} el The row.
      * @param {object} row A row from `SvalPanelModel.rows`.
+     * @param {?Map} [blockEnds] The list's block ends
+     *   (`SvalPanelModel.blockEnds`).
      */
-    _markBlocks(el, row) {
-      const ends = this._blockEnds?.get(row.id);
+    _markBlocks(el, row, blockEnds = this._blockEnds) {
+      const ends = blockEnds?.get(row.id);
       const [outermost, ...inner] = row.chain;
       if (outermost && ends?.has(outermost.id)) {
         el.setAttribute("data-sval-group-end", "");
@@ -1352,6 +1384,7 @@
       }
       el.setAttribute("data-sval-nested", "");
       el.style.setProperty("--sval-base-depth", String(outermost.depth));
+      el.style.setProperty("--sval-cards", String(inner.length));
       const rail = this._html("span");
       rail.className = "sval-row-base-rail";
       rail.setAttribute("aria-hidden", "true");
@@ -1388,14 +1421,16 @@
      *
      * @param {Element} el The row.
      * @param {object} row A row from `SvalPanelModel.rows`.
+     * @param {object} [surface] The window the blocks step from
+     *   (`windowBlockSurface`).
      */
-    _paintAccents(el, row) {
+    _paintAccents(el, row, surface = this.windowBlockSurface()) {
       const [outermost, ...inner] = row.chain;
       this.applyAccent(
         el,
         row.tint,
         "--sval-accent",
-        this.cardSurface(row.chain)
+        this.cardSurface(row.chain) ?? surface
       );
       // `data-sval-fill` is what the stylesheet fills on: the row that carries the
       // colour is the group's header, and the rows under it wear a derivative.
@@ -1408,10 +1443,10 @@
       if (!inner.length) {
         return;
       }
-      this.applyAccent(el, outermost.color, "--sval-base");
+      this.applyAccent(el, outermost.color, "--sval-base", surface);
       const surfaces = el.querySelectorAll(":scope > .sval-row-surface");
       inner.forEach((block, index) => {
-        const surface = surfaces[index];
+        const card = surfaces[index];
         // A card in a block of its own lightness steps off that block, on
         // its side, and is as solid as the block.
         const on = this.cardSurface(row.chain, index + 1);
@@ -1425,13 +1460,13 @@
           : {};
         for (const name of CARD_STEP_PROPERTIES) {
           if (name in steps) {
-            surface.style.setProperty(name, steps[name]);
+            card.style.setProperty(name, steps[name]);
           } else {
-            surface.style.removeProperty(name);
+            card.style.removeProperty(name);
           }
         }
-        this.applyAccent(surface, block.color, "--sval-accent", on);
-        this._markGradient(surface, block);
+        this.applyAccent(card, block.color, "--sval-accent", on ?? surface);
+        this._markGradient(card, block);
       });
     },
 

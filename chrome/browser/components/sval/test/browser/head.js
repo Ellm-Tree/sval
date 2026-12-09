@@ -1778,8 +1778,8 @@ async function keyOn(target, key, what, options = {}) {
 }
 
 /**
- * Clicks `el` once a person could: drawn, enabled, standing still and the
- * first thing under its own centre. A click sent before then goes to
+ * Waits until a person could click `el`: drawn, enabled, standing still and
+ * the first thing under its own centre. A click sent before then goes to
  * whatever is at that point, or to nothing, and the test fails later at a
  * wait that says nothing of the click. This fails at the click, naming what
  * stood in its way.
@@ -1789,9 +1789,8 @@ async function keyOn(target, key, what, options = {}) {
  *
  * @param {Element} el
  * @param {string} what Names `el` in the failure.
- * @param {object} [options] As `EventUtils.synthesizeMouseAtCenter` takes.
  */
-async function clickOn(el, what, options = {}) {
+async function untilClickable(el, what) {
   const popupOf = node => {
     for (let at = node; at; at = at.parentNode ?? at.host) {
       if (at.localName === "panel" || at.localName === "menupopup") {
@@ -1837,6 +1836,17 @@ async function clickOn(el, what, options = {}) {
     TestUtils.waitForCondition(clickable, `${what} can be clicked`),
     () => ({ inTheWay })
   );
+}
+
+/**
+ * Clicks `el` once a person could ({@link untilClickable}).
+ *
+ * @param {Element} el
+ * @param {string} what Names `el` in the failure.
+ * @param {object} [options] As `EventUtils.synthesizeMouseAtCenter` takes.
+ */
+async function clickOn(el, what, options = {}) {
+  await untilClickable(el, what);
   EventUtils.synthesizeMouseAtCenter(el, options, el.documentGlobal);
 }
 
@@ -1909,14 +1919,16 @@ async function agentPairingLine(win = window) {
 }
 
 /**
- * Opens `menu` with a right-click on `target`, which the window's own hit
- * test sends to whatever is under the pointer, and waits for it to show.
+ * Opens `menu` with a right-click on `target` once a person could click it
+ * ({@link untilClickable}), which the window's own hit test sends to
+ * whatever is under the pointer, and waits for it to show.
  *
  * @param {Element} target What is right-clicked.
  * @param {Element} menu The `menupopup` it opens.
  * @returns {Promise<Element>} `menu`, open.
  */
 async function rightClickOpens(target, menu) {
+  await untilClickable(target, `${target.localName}.${target.className}`);
   const shown = BrowserTestUtils.waitForPopupEvent(menu, "shown");
   // A right-click presses the button before the menu opens, and what the
   // press does, such as putting a tab's preview away, comes first. The

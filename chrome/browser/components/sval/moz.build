@@ -206,6 +206,7 @@ MOZ_SRC_FILES += [
     "SvalPanelReveal.sys.mjs",
     "SvalPanelRowMenu.sys.mjs",
     "SvalPanelSelection.sys.mjs",
+    "SvalPanelSlide.sys.mjs",
     "SvalPanelStrip.sys.mjs",
     "SvalPanelSwitcher.sys.mjs",
     "SvalPanelUndo.sys.mjs",

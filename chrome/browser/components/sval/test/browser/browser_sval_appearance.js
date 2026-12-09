@@ -696,11 +696,11 @@ add_task(async function the_workspaces_colour_tints_the_whole_window() {
     SvalPanel.windowLookOf("purple").side,
     "and its text takes the side its colour gives it"
   );
-  // A window that can see through wears its colour once, on the root, under
-  // a clear toolbar (`sval-panel.css`, window tint).
-  const ground = root.hasAttribute("data-sval-see-through")
-    ? InspectorUtils.colorToRGBA(getComputedStyle(root).backgroundColor)
-    : paintedInWindow("var(--toolbar-background-color)");
+  // A tinted window wears its colour once, on the root, under a clear
+  // toolbar (`sval-panel.css`, window tint).
+  const ground = InspectorUtils.colorToRGBA(
+    getComputedStyle(root).backgroundColor
+  );
   Assert.deepEqual(
     ground,
     paintedInWindow(SvalColor.css(SvalPanel.windowLookOf("purple").tint)),

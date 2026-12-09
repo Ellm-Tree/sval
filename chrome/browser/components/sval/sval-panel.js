@@ -259,6 +259,37 @@ var SvalPanel = {
   },
 
   /**
+   * This window's page turn (`SvalPanelSlide`).
+   *
+   * @returns {SvalPanelSlide}
+   */
+  get slide() {
+    if (!this._slidePart) {
+      const panel = this;
+      this._slidePart = new this._modules.SvalPanelSlide(window, {
+        get els() {
+          return panel._els;
+        },
+        look: () => panel.windowLook,
+        lookOf: id => panel._lookOf(...panel._lookArgsOf(id)).look,
+        drawPage: id => panel._pageOf(id),
+        wear: id =>
+          id
+            ? panel._applyWindowTint(...panel._lookArgsOf(id), { own: false })
+            : panel._applyWindowTint(...panel._tintArgs),
+        forward: id => {
+          const items = panel.switcher.list();
+          return (
+            items.findIndex(item => item.id === id) >=
+            items.findIndex(item => item.current)
+          );
+        },
+      });
+    }
+    return this._slidePart;
+  },
+
+  /**
    * This window's strip of Workspaces, shown in place of the switcher's
    * button when the setting picks it.
    *
@@ -346,6 +377,9 @@ var SvalPanel = {
         run: (command, row) => panel.run(command, row),
         refresh: () => panel.refresh(),
         render: () => panel.render(),
+        get slide() {
+          return panel.slide;
+        },
         mediaLabel: action => panel._mediaLabel(action),
         mediaTooltip: tabs => panel._mediaTooltip(tabs),
         tabsOfNodes: ids => panel._tabsOfNodes(ids),
@@ -709,6 +743,8 @@ var SvalPanel = {
         slide: "moz-src:///browser/components/sval/SvalSlide.sys.mjs",
         SvalPanelRowMenu:
           "moz-src:///browser/components/sval/SvalPanelRowMenu.sys.mjs",
+        SvalPanelSlide:
+          "moz-src:///browser/components/sval/SvalPanelSlide.sys.mjs",
         SvalPanelSwitcher:
           "moz-src:///browser/components/sval/SvalPanelSwitcher.sys.mjs",
         SvalPanelStrip:
@@ -894,11 +930,17 @@ var SvalPanel = {
     switcherBar.append(switcher, strip);
     root.append(switcherBar);
 
+    // What the panel draws of the workspace it shows: its pins, the header
+    // and its tabs, the page a switch turns as one (`SvalPanelSlide`). The
+    // page moves, so the tab list, which scrolls, never does itself.
+    const page = make("div", { class: "sval-page" });
+    root.append(page);
+
     // The pins sit under the workspace, which decides which of them show
     // (pins spec §4), and above the tabs. `SvalPinsRow` fills it.
     const pins = make("div");
     pins.hidden = true;
-    root.append(pins);
+    page.append(pins);
 
     // Favorites sit in the panel's footer, fixed while the tabs scroll, as a
     // place of their own: a favorite opens from any workspace (import spec §2), so it
@@ -1060,7 +1102,8 @@ var SvalPanel = {
     footer.append(mediaBar, favoritesBar, syncRow, feedback);
 
     const undoRegion = this._buildUndoRegion(make);
-    root.append(header, tree, undoRegion, footer);
+    page.append(header, tree);
+    root.append(undoRegion, footer);
     container.append(root, this._buildResizer(container));
     // The records' set stands beside Favorites while the toolbar is in the
     // panel.
@@ -1130,6 +1173,7 @@ var SvalPanel = {
       syncLabel,
       syncActions,
       pins,
+      page,
     };
     this._applyPanelWidth();
 

@@ -4,7 +4,8 @@
 /**
  * What the panel does for the workspace its window shows
  * (`SvalWindowWorkspace`, spec §10.7): what it lends that class, where in
- * the workspace a tab opened from inside it goes, and the fade of a switch.
+ * the workspace a tab opened from inside it goes, and its page turn
+ * (`SvalPanelSlide`).
  *
  * `SvalWindow` loads this as a classic script after `sval-panel.js`; it adds
  * its methods to `SvalPanel`, whose state and helpers it shares.
@@ -46,7 +47,7 @@ Object.assign(SvalPanel, {
         // of what it draws rather than leaving the tree with no tab stop.
         this._focusedId = null;
       },
-      fadeIn: () => this._fadeInWorkspace(),
+      leave: (id, swipe) => this.slide.leave(id, swipe),
     });
   },
 
@@ -94,26 +95,49 @@ Object.assign(SvalPanel, {
   },
 
   /**
-   * Fades the panel and the page in over the window's new tint, so a switch
-   * does not jump. A view transition would cross-fade, but Gecko paints none
-   * of its snapshots in the browser window's own document.
+   * The colour and transparency workspace `id` wears, as `_renderSwitcher`
+   * reads them for the workspace a window shows.
    *
-   * The panel's rows fade, and the container holding them and the resize
-   * edge does not: opacity makes an element a stacking context, and the
-   * edge's `z-index`, which lifts it over `#tabbrowser-tabbox`, would then
-   * count only inside the container, leaving the page over the edge.
-   *
-   * @returns {Animation[]}
+   * @param {string} id A workspace id.
+   * @returns {Array} `[color, transparency]`, as `_applyWindowTint` takes
+   *   them.
    */
-  _fadeInWorkspace() {
+  _lookArgsOf(id) {
+    const { SvalColor, SvalTree } = this._modules;
     return [
-      document.querySelector("#sval-panel-container > .sval-panel"),
-      this._modules.SvalTabs.tabBox(window),
-    ].map(el =>
-      el.animate([{ opacity: 0 }, { opacity: 1 }], {
-        duration: 150,
-        easing: "ease-out",
-      })
-    );
+      this.workspaceColor(id),
+      SvalColor.transparencyOf(
+        SvalTree.appearanceOf(this._nodes, id).transparency
+      ),
+    ];
+  },
+
+  /**
+   * Workspace `id`'s page as the panel would draw it, for a swipe's view of
+   * it (`SvalPanelSlide`): its pins (`SvalPinsRow.previewOf`), the header
+   * and its tab list, drawn in its own look.
+   *
+   * @param {string} id A workspace id.
+   * @returns {Element[]}
+   */
+  _pageOf(id) {
+    const list = this._html("div");
+    list.className = "sval-tree";
+    const rows = this._rowsOf(id, null);
+    const drawn = {
+      ends: this._modules.SvalPanelModel.blockEnds(rows),
+      surface: this.windowBlockSurface(
+        this._lookOf(...this._lookArgsOf(id)).look
+      ),
+    };
+    for (const row of rows) {
+      const el = this._rowElement(row, drawn);
+      this._paintRowState(el, row);
+      list.append(el);
+    }
+    const pins = this._pins?.previewOf(id);
+    const header = this._els.header.cloneNode(true);
+    header.style.removeProperty("transform");
+    return [pins && !pins.hidden ? pins : null, header, list].filter(Boolean);
   },
 });

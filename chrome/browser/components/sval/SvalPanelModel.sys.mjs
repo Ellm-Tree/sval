@@ -737,6 +737,43 @@ export function wheelTurn(
 }
 
 /**
+ * The share of the panel's width a swipe's fingers drag the tab list
+ * before letting go switches workspace ({@link swipeSwitch}).
+ */
+const SWIPE_SWITCH_SHARE = 1 / 3;
+
+/**
+ * The least travel, in CSS pixels, of fingers that flick the list on
+ * lifting ({@link swipeSwitch}): enough that a twitch as the fingers land is
+ * not one.
+ */
+const SWIPE_FLICK_PX = 24;
+
+/**
+ * Whether a trackpad swipe over the panel switches workspace as its fingers
+ * let go, and which way: when they dragged the tab list a third of the
+ * panel's width, or flicked it the way they dragged it.
+ *
+ * @param {number} travel The fingers' travel, signed as `deltaX`, in CSS
+ *   pixels.
+ * @param {number} width The panel's width, in CSS pixels.
+ * @param {number} flick The sign of the fingers' travel as they lifted
+ *   into momentum, or 0 for fingers that lifted at rest.
+ * @returns {number} 1 for the next workspace, -1 for the previous, 0 for
+ *   none.
+ */
+export function swipeSwitch(travel, width, flick) {
+  const dir = Math.sign(travel);
+  if (Math.abs(travel) >= width * SWIPE_SWITCH_SHARE) {
+    return dir;
+  }
+  if (flick && flick === dir && Math.abs(travel) >= SWIPE_FLICK_PX) {
+    return dir;
+  }
+  return 0;
+}
+
+/**
  * A gesture that has already moved by `dir`, for {@link wheelTurn} to pass
  * the rest of over, as when another window took its first move.
  *
