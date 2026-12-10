@@ -280,9 +280,13 @@ add_task(async function tab_acts_on_the_selected_tab() {
     "Pin Tab's item moves the pin to Favorites"
   );
   menuItem({ popup }, "unpin").doCommand();
+  // The tab takes its node id before the engine holds its node, and the Tab
+  // menu acts on the selected tab's drawn row, so Pin Tab waits for the row.
   await TestUtils.waitForCondition(
-    () => !rowGuids().length && SvalPanel.observer.nodeIdFor(tab),
-    "Unpin makes the pin's page a tab again"
+    () =>
+      !rowGuids().length &&
+      drawnIds().includes(SvalPanel.observer.nodeIdFor(tab)),
+    "Unpin makes the pin's page a tab again, drawn in the tree"
   );
   Assert.ok(!isPin(tab), "no pin's page");
 
