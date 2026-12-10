@@ -210,7 +210,6 @@ add_task(async function a_key_the_user_gives_stays_reserved() {
  * (`SvalCtrlTab`), which shows the key reached it.
  */
 add_task(async function ctrl_tab_switches_tabs_over_a_page_that_takes_it() {
-  keepPrefs("browser.engagement.ctrlTab.has-used");
   const [other] = gBrowser.tabs;
   const tab = await openTaker();
   Assert.equal(gBrowser.visibleTabs.length, 2, "two tabs");

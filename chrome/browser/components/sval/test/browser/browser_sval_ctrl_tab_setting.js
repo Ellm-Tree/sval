@@ -20,11 +20,6 @@ const { SvalCtrlTab } = ChromeUtils.importESModule(
 const RECENT_PREF = "browser.ctrlTab.sortByRecentlyUsed";
 const SCREEN_READER_PREF = "browser.ctrlTab.disallowForScreenReaders";
 
-// The tab box records that Ctrl+Tab was used (`MozTabbox.handleEvent`).
-registerCleanupFunction(() =>
-  Services.prefs.clearUserPref("browser.engagement.ctrlTab.has-used")
-);
-
 /**
  * Opens a browser window and waits for its panel to start.
  *

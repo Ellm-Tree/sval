@@ -61,7 +61,6 @@ workspace-jar-for-new-tabs.patch
 adopted-tab-keeps-default-jar.patch
 settings-sval-layout.patch
 backport-bug-2058297-user-interaction-in-parent.patch
-backport-bug-2083680-windows-still-opening.patch
 backport-bug-2064182-artifact-test-patterns.patch
 backport-bug-1705365-nested-cocoa-loop-wakeup.patch
 backport-bug-2078831-classifier-generation-under-lock.patch
@@ -517,7 +516,6 @@ sval-toolbar-markup.patch
 remove-home-button-placement.patch
 extension-button-default-area.patch
 remove-firefox-toolbar-customization.patch
-telemetry-nav-bar-without-address.patch
 remove-extensions-discover-button.patch
 remove-container-label.patch
 extensions-button-always-shows.patch
@@ -603,3 +601,7 @@ no-telemetry-update.patch
 no-telemetry-devtools.patch
 no-telemetry-toolkit.patch
 no-telemetry-browser-features.patch
+storage-access-cap-without-site-count.patch
+storage-access-cap-without-site-count.delete
+remove-telemetry-modules.patch
+remove-telemetry-modules.delete

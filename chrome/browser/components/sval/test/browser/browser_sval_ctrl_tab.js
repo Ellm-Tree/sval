@@ -16,12 +16,6 @@ const { SvalCtrlTab } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalCtrlTab.sys.mjs"
 );
 
-// Firefox records that Ctrl+Tab was used (the tab box's CYCLE_TABS
-// handling, `MozTabbox.handleEvent`).
-registerCleanupFunction(() =>
-  Services.prefs.clearUserPref("browser.engagement.ctrlTab.has-used")
-);
-
 /**
  * @returns {Promise<object[]>} three tabs after the first, opened in order, so
  *   the last is selected.

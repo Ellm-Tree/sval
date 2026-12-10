@@ -1,0 +1,2939 @@
+Sval: Remove Firefox's usage recorders and telemetry-only code
+
+Sval sends no telemetry. BrowserUsageTelemetry put tab, window and
+page-load listeners in every window. StartupTelemetry ran a dozen
+recording tasks at each start, and UsageReporting minted usage IDs into
+the profile. Remote Settings reported every sync's status. These go,
+with BrowserTelemetryUtils and the modules the earlier passes left with
+no callers: search, extension, add-on, translation, PDF, update, ML and
+DevTools telemetry, and Places' telemetry pass. Also gone are the
+browser.telemetry extension API, the health, event, coverage,
+untrusted-modules and uninstall pings, pingsender and its background
+task, the leftovers of about:telemetry and about:glean, the Data
+Collection settings group and the stub installer.
+
+Glean still starts at idle, because Gecko records into it and before it
+starts it holds every recording in memory. The browser.engagement
+has-used prefs go with their writers, so the migrations that read them
+take the new-profile path. Remote Settings keeps its sync statuses,
+which its sync history stores.
+
+diff --git a/.prettierignore b/.prettierignore
+index 1acf7e1ed1..36c7b089fb 100644
+--- a/.prettierignore
++++ b/.prettierignore
+@@ -959,7 +959,6 @@ toolkit/components/windowcreator/test/test_window_open_position_constraint.html
+ toolkit/components/windowcreator/test/test_window_open_units.html
+ toolkit/components/windowwatcher/test/file_storage_copied.html
+ toolkit/components/windowwatcher/test/file_test_dialog.html
+-toolkit/content/aboutGlean.html
+ toolkit/content/aboutNetError.xhtml
+ toolkit/content/aboutUrlClassifier.xhtml
+ toolkit/content/tests/browser/file_outside_viewport_videos.html
+diff --git a/browser/Makefile.in b/browser/Makefile.in
+index 364f590f51..cc3f4d92ab 100644
+--- a/browser/Makefile.in
++++ b/browser/Makefile.in
+@@ -18,11 +18,4 @@ ifdef MOZ_MAINTENANCE_SERVICE
+ 	$(MAKE) -C installer/windows maintenanceservice_installer
+ endif
+ 
+-
+-ifdef ENABLE_TESTS
+-tools::
+-	# test_stub.exe is used for testing installer functionality.
+-	$(MAKE) -C installer/windows/nsis test_stub_installer
+-endif #ENABLE_TESTS
+-
+ endif #MAKENSISU
+diff --git a/browser/app/macbuild/Contents/MacOS-files.in b/browser/app/macbuild/Contents/MacOS-files.in
+index a4481848fd..c95dd1f026 100644
+--- a/browser/app/macbuild/Contents/MacOS-files.in
++++ b/browser/app/macbuild/Contents/MacOS-files.in
+@@ -17,7 +17,6 @@
+ /@MOZ_CRASHHELPER_NAME@
+ #endif
+ /nmhproxy
+-/pingsender
+ /pk12util
+ /ssltunnel
+ /xpcshell
+diff --git a/browser/app/profile/firefox.js b/browser/app/profile/firefox.js
+index 2851c723ba..81996fc929 100644
+--- a/browser/app/profile/firefox.js
++++ b/browser/app/profile/firefox.js
+@@ -2344,14 +2344,6 @@ pref("toolkit.coverage.endpoint.base", "https://coverage.mozilla.org");
+ // Discovery prefs
+ pref("browser.discovery.enabled", true);
+ 
+-pref("browser.engagement.recent_visited_origins.expiry", 86400); // 24 * 60 * 60 (24 hours in seconds)
+-pref("browser.engagement.downloads-button.has-used", false);
+-pref("browser.engagement.fxa-toolbar-menu-button.has-used", false);
+-pref("browser.engagement.home-button.has-used", false);
+-pref("browser.engagement.sidebar-button.has-used", false);
+-pref("browser.engagement.library-button.has-used", false);
+-pref("browser.engagement.ctrlTab.has-used", false);
+-
+ pref("browser.aboutConfig.showWarning", true);
+ 
+ pref("browser.toolbars.keyboard_navigation", true);
+diff --git a/browser/base/content/browser-places.js b/browser/base/content/browser-places.js
+index 43e5c72d41..367d5753f7 100644
+--- a/browser/base/content/browser-places.js
++++ b/browser/base/content/browser-places.js
+@@ -1152,7 +1152,7 @@ var BookmarkingUI = {
+     document.l10n.setAttributes(element, l10nID, { isVisible: !!visible });
+   },
+ 
+-  toggleBookmarksToolbar(reason) {
++  toggleBookmarksToolbar() {
+     let newState = this.toolbar.collapsed ? "always" : "never";
+     Services.prefs.setCharPref(
+       "browser.toolbars.bookmarks.visibility",
+@@ -1161,11 +1161,6 @@ var BookmarkingUI = {
+     );
+ 
+     CustomizableUI.setToolbarVisibility(this.toolbar.id, newState, false);
+-    BrowserUsageTelemetry.recordToolbarVisibility(
+-      this.toolbar.id,
+-      newState,
+-      reason
+-    );
+   },
+ 
+   isOnNewTabPage(uri) {
+@@ -1638,7 +1633,7 @@ var BookmarkingUI = {
+         if (aEvent.target.id == "panelMenu_searchBookmarks") {
+           PlacesCommandHook.searchBookmarks();
+         } else if (aEvent.target.id == "panelMenu_viewBookmarksToolbar") {
+-          this.toggleBookmarksToolbar("bookmark-tools");
++          this.toggleBookmarksToolbar();
+         }
+         break;
+     }
+diff --git a/browser/base/content/browser-sets.js b/browser/base/content/browser-sets.js
+index 5b3814b9e1..f776d7268c 100644
+--- a/browser/base/content/browser-sets.js
++++ b/browser/base/content/browser-sets.js
+@@ -262,7 +262,7 @@ document.addEventListener(
+           PlacesCommandHook.bookmarkTabs();
+           break;
+         case "viewBookmarksToolbarKb":
+-          BookmarkingUI.toggleBookmarksToolbar("shortcut");
++          BookmarkingUI.toggleBookmarksToolbar();
+           break;
+         case "key_gotoHistory":
+           SvalSidebar.toggle("viewHistorySidebar");
+diff --git a/browser/base/content/browser.js b/browser/base/content/browser.js
+index 8c1aca55bb..58be6f7a38 100644
+--- a/browser/base/content/browser.js
++++ b/browser/base/content/browser.js
+@@ -12,15 +12,12 @@ var { AppConstants } = ChromeUtils.importESModule(
+ // lazy module getters
+ 
+ ChromeUtils.defineESModuleGetters(this, {
+-  AMTelemetry: "resource://gre/modules/AddonManager.sys.mjs",
+   AboutNewTab: "resource:///modules/AboutNewTab.sys.mjs",
+   AboutReaderParent: "resource:///actors/AboutReaderParent.sys.mjs",
+   ActionsProviderContextualSearch:
+     "moz-src:///browser/components/urlbar/ActionsProviderContextualSearch.sys.mjs",
+   AddonManager: "resource://gre/modules/AddonManager.sys.mjs",
+-  BrowserTelemetryUtils: "resource://gre/modules/BrowserTelemetryUtils.sys.mjs",
+   BrowserUIUtils: "resource:///modules/BrowserUIUtils.sys.mjs",
+-  BrowserUsageTelemetry: "resource:///modules/BrowserUsageTelemetry.sys.mjs",
+   BrowserWindowTracker: "resource:///modules/BrowserWindowTracker.sys.mjs",
+   Color: "resource://gre/modules/Color.sys.mjs",
+   ContentAnalysis:
+@@ -84,7 +81,6 @@ ChromeUtils.defineESModuleGetters(this, {
+   SubDialog: "resource://gre/modules/SubDialog.sys.mjs",
+   SubDialogManager: "resource://gre/modules/SubDialog.sys.mjs",
+   TabCrashHandler: "resource:///modules/ContentCrashHandlers.sys.mjs",
+-  TelemetryEnvironment: "resource://gre/modules/TelemetryEnvironment.sys.mjs",
+   ToolbarIconColor: "moz-src:///browser/themes/ToolbarIconColor.sys.mjs",
+   TranslationsParent: "resource://gre/actors/TranslationsParent.sys.mjs",
+   UpdateUtils: "resource://gre/modules/UpdateUtils.sys.mjs",
+@@ -2605,24 +2601,20 @@ function showFullScreenViewContextMenuItems(popup) {
+ 
+ function onViewToolbarCommand(aEvent) {
+   let node = aEvent.originalTarget;
+-  let menuId;
+   let toolbarId;
+   let isVisible;
+   if (node.dataset.bookmarksToolbarVisibility) {
+     isVisible = node.dataset.visibilityEnum;
+     toolbarId = "PersonalToolbar";
+-    menuId = node.parentNode.parentNode.parentNode.id;
+     Services.prefs.setCharPref(
+       "browser.toolbars.bookmarks.visibility",
+       isVisible
+     );
+   } else {
+-    menuId = node.parentNode.id;
+     toolbarId = node.getAttribute("toolbarId");
+     isVisible = node.hasAttribute("checked");
+   }
+   CustomizableUI.setToolbarVisibility(toolbarId, isVisible);
+-  BrowserUsageTelemetry.recordToolbarVisibility(toolbarId, isVisible, menuId);
+ }
+ 
+ function setToolbarVisibility(
+diff --git a/browser/base/content/browser.js.globals b/browser/base/content/browser.js.globals
+index be5d2ccdfb..417fbb2512 100644
+--- a/browser/base/content/browser.js.globals
++++ b/browser/base/content/browser.js.globals
+@@ -76,13 +76,10 @@
+   "TabDialogBox",
+   "gDialogBox",
+   "ConfirmationHint",
+-  "AMTelemetry",
+   "AboutNewTab",
+   "AboutReaderParent",
+   "AddonManager",
+-  "BrowserTelemetryUtils",
+   "BrowserUIUtils",
+-  "BrowserUsageTelemetry",
+   "BrowserWindowTracker",
+   "Color",
+   "ContentAnalysis",
+@@ -125,7 +122,6 @@
+   "SubDialog",
+   "SubDialogManager",
+   "TabCrashHandler",
+-  "TelemetryEnvironment",
+   "TranslationsParent",
+   "UpdateUtils",
+   "URILoadingHelper",
+diff --git a/browser/base/content/navigator-toolbox.js b/browser/base/content/navigator-toolbox.js
+index 30f351ddd0..00611175db 100644
+--- a/browser/base/content/navigator-toolbox.js
++++ b/browser/base/content/navigator-toolbox.js
+@@ -69,7 +69,7 @@ document.addEventListener(
+           break;
+ 
+         case "BMB_viewBookmarksToolbar":
+-          BookmarkingUI.toggleBookmarksToolbar("bookmarks-widget");
++          BookmarkingUI.toggleBookmarksToolbar();
+           break;
+ 
+         default:
+@@ -97,7 +97,7 @@ document.addEventListener(
+ 
+       switch (element.id) {
+         case "alltabs-button":
+-          gTabsPanel.showAllTabsPanel(event, "alltabs-button");
++          gTabsPanel.showAllTabsPanel(event);
+           break;
+ 
+         case "pageActionButton":
+@@ -297,7 +297,7 @@ document.addEventListener(
+           break;
+ 
+         case "alltabs-button":
+-          gTabsPanel.showAllTabsPanel(event, "alltabs-button");
++          gTabsPanel.showAllTabsPanel(event);
+           break;
+ 
+         case "pageActionButton":
+diff --git a/browser/base/content/test/performance/browser_startup.js b/browser/base/content/test/performance/browser_startup.js
+index c61a5bb7aa..26f7285ed7 100644
+--- a/browser/base/content/test/performance/browser_startup.js
++++ b/browser/base/content/test/performance/browser_startup.js
+@@ -58,7 +58,6 @@ const startupPhases = {
+     denylist: {
+       modules: new Set([
+         "resource:///modules/AboutNewTab.sys.mjs",
+-        "resource:///modules/BrowserUsageTelemetry.sys.mjs",
+         "resource:///modules/ContentCrashHandlers.sys.mjs",
+         "moz-src:///browser/components/shell/ShellService.sys.mjs",
+         "resource://gre/modules/NewTabUtils.sys.mjs",
+diff --git a/browser/base/content/test/static/browser_all_files_referenced.js b/browser/base/content/test/static/browser_all_files_referenced.js
+index 9ddd58c805..35ac724006 100644
+--- a/browser/base/content/test/static/browser_all_files_referenced.js
++++ b/browser/base/content/test/static/browser_all_files_referenced.js
+@@ -280,14 +280,6 @@ if (AppConstants.platform != "win") {
+   }
+ }
+ 
+-if (AppConstants.platform == "android") {
+-  // The l10n build system can't package string files only for some platforms.
+-  // Referenced by aboutGlean.html
+-  allowlist.push({
+-    file: "resource://gre/localization/en-US/toolkit/about/aboutGlean.ftl",
+-  });
+-}
+-
+ if (AppConstants.MOZ_UPDATE_AGENT && !AppConstants.MOZ_BACKGROUNDTASKS) {
+   // Task scheduling is only used for background updates right now.
+   allowlist.push({
+diff --git a/browser/components/BrowserComponents.manifest b/browser/components/BrowserComponents.manifest
+index 9f88424e0d..e2c61b4e33 100644
+--- a/browser/components/BrowserComponents.manifest
++++ b/browser/components/BrowserComponents.manifest
+@@ -116,11 +116,8 @@ category browser-idle-startup moz-src:///browser/components/shell/StartupOSInteg
+ 
+ # Note that these telemetry entries schedule their own idle tasks,
+ # so they are guaranteed to run after everything else.
+-category browser-idle-startup moz-src:///browser/components/StartupTelemetry.sys.mjs StartupTelemetry.browserIdleStartup
+-category browser-best-effort-idle-startup moz-src:///browser/components/StartupTelemetry.sys.mjs StartupTelemetry.bestEffortIdleStartup
+ 
+ # App shutdown consumers
+-category browser-quit-application-granted resource:///modules/BrowserUsageTelemetry.sys.mjs BrowserUsageTelemetry.uninit
+ category browser-quit-application-granted moz-src:///browser/components/places/Interactions.sys.mjs Interactions.uninit
+ category browser-quit-application-granted resource://gre/modules/PageThumbs.sys.mjs PageThumbs.uninit
+ category browser-quit-application-granted resource://gre/modules/NewTabUtils.sys.mjs NewTabUtils.uninit
+diff --git a/browser/components/BrowserGlue.sys.mjs b/browser/components/BrowserGlue.sys.mjs
+index 6598030f78..4cf8ba721b 100644
+--- a/browser/components/BrowserGlue.sys.mjs
++++ b/browser/components/BrowserGlue.sys.mjs
+@@ -10,7 +10,6 @@ const lazy = {};
+ ChromeUtils.defineESModuleGetters(lazy, {
+   AddonManager: "resource://gre/modules/AddonManager.sys.mjs",
+   BrowserUtils: "resource://gre/modules/BrowserUtils.sys.mjs",
+-  BrowserUsageTelemetry: "resource:///modules/BrowserUsageTelemetry.sys.mjs",
+   BrowserWindowTracker: "resource:///modules/BrowserWindowTracker.sys.mjs",
+   ContentBlockingPrefs:
+     "moz-src:///browser/components/protections/ContentBlockingPrefs.sys.mjs",
+@@ -871,8 +870,6 @@ BrowserGlue.prototype = {
+     }
+     this._windowsWereRestored = true;
+ 
+-    lazy.BrowserUsageTelemetry.init();
+-
+     lazy.Interactions.init();
+     lazy.ExtensionsUI.init();
+ 
+@@ -1011,6 +1008,15 @@ BrowserGlue.prototype = {
+           await lazy.ContextualIdentityService.load();
+         },
+       },
++
++      // Gecko records into Glean whether or not anything is sent, and until
++      // Glean starts it holds every recording in memory.
++      {
++        name: "initializeFOG",
++        task: () => {
++          Services.fog.initializeFOG();
++        },
++      },
+     ];
+ 
+     runIdleTasks(earlyTasks);
+diff --git a/browser/components/ProfileDataUpgrader.sys.mjs b/browser/components/ProfileDataUpgrader.sys.mjs
+index b26462af07..3a6441d539 100644
+--- a/browser/components/ProfileDataUpgrader.sys.mjs
++++ b/browser/components/ProfileDataUpgrader.sys.mjs
+@@ -10,7 +10,6 @@ ChromeUtils.defineESModuleGetters(lazy, {
+   AddonManager: "resource://gre/modules/AddonManager.sys.mjs",
+   LoginHelper: "resource://gre/modules/LoginHelper.sys.mjs",
+   PlacesUIUtils: "moz-src:///browser/components/places/PlacesUIUtils.sys.mjs",
+-  UsageReporting: "resource://gre/modules/UsageReporting.sys.mjs",
+ });
+ 
+ export let ProfileDataUpgrader = {
+@@ -330,26 +329,7 @@ export let ProfileDataUpgrader = {
+     }
+ 
+     if (existingDataVersion < 108) {
+-      // Migrate old ctrlTab pref to new ctrlTab pref
+-      let defaultValue = false;
+-      let oldPrefName = "browser.ctrlTab.recentlyUsedOrder";
+-      let oldPrefDefault = true;
+-      // Use old pref value if the user used Ctrl+Tab before, elsewise use new default value
+-      if (Services.prefs.getBoolPref("browser.engagement.ctrlTab.has-used")) {
+-        let newPrefValue = Services.prefs.getBoolPref(
+-          oldPrefName,
+-          oldPrefDefault
+-        );
+-        Services.prefs.setBoolPref(
+-          "browser.ctrlTab.sortByRecentlyUsed",
+-          newPrefValue
+-        );
+-      } else {
+-        Services.prefs.setBoolPref(
+-          "browser.ctrlTab.sortByRecentlyUsed",
+-          defaultValue
+-        );
+-      }
++      Services.prefs.setBoolPref("browser.ctrlTab.sortByRecentlyUsed", false);
+     }
+ 
+     if (existingDataVersion < 109) {
+@@ -703,12 +683,6 @@ export let ProfileDataUpgrader = {
+       Services.prefs.clearUserPref("toolkit.telemetry.pioneerId");
+     }
+ 
+-    if (existingDataVersion < 151) {
+-      // Existing Firefox users should have the usage reporting upload
+-      // preference "inherit" the general data reporting preference.
+-      lazy.UsageReporting.adoptDataReportingPreference();
+-    }
+-
+     if (
+       existingDataVersion < 153 &&
+       Services.prefs.getBoolPref("sidebar.revamp") &&
+diff --git a/browser/components/customizableui/CustomizableUI.sys.mjs b/browser/components/customizableui/CustomizableUI.sys.mjs
+index 1009fa3403..3028636770 100644
+--- a/browser/components/customizableui/CustomizableUI.sys.mjs
++++ b/browser/components/customizableui/CustomizableUI.sys.mjs
+@@ -10,7 +10,6 @@ const lazy = {};
+ ChromeUtils.defineESModuleGetters(lazy, {
+   AddonManager: "resource://gre/modules/AddonManager.sys.mjs",
+   AddonManagerPrivate: "resource://gre/modules/AddonManager.sys.mjs",
+-  BrowserUsageTelemetry: "resource:///modules/BrowserUsageTelemetry.sys.mjs",
+   HomePage: "resource:///modules/HomePage.sys.mjs",
+   PanelMultiView:
+     "moz-src:///browser/components/customizableui/PanelMultiView.sys.mjs",
+@@ -42,9 +41,6 @@ const kPrefUIDensity = "browser.uidensity";
+ const kPrefAutoTouchMode = "browser.touchmode.auto";
+ const kPrefAutoHideDownloadsButton = "browser.download.autohideButton";
+ const kPrefProtonToolbarVersion = "browser.proton.toolbar.version";
+-const kPrefHomeButtonUsed = "browser.engagement.home-button.has-used";
+-const kPrefLibraryButtonUsed = "browser.engagement.library-button.has-used";
+-const kPrefSidebarButtonUsed = "browser.engagement.sidebar-button.has-used";
+ const kPrefSidebarRevampEnabled = "sidebar.revamp";
+ const kPrefSidebarVerticalTabsEnabled = "sidebar.verticalTabs";
+ const kPrefSidebarPositionStartEnabled = "sidebar.position_start";
+@@ -766,12 +762,11 @@ var CustomizableUIInternal = {
+       return;
+     }
+ 
+-    // Remove the home button if it hasn't been used and is set to about:home
++    // Remove the home button if it is set to about:home
+     if (currentVersion < 1) {
+       let homePage = lazy.HomePage.get();
+       if (
+         placements.includes("home-button") &&
+-        !Services.prefs.getBoolPref(kPrefHomeButtonUsed) &&
+         (homePage == "about:home" || homePage == "about:blank") &&
+         Services.policies.isAllowed("removeHomeButtonByDefault")
+       ) {
+@@ -779,22 +774,16 @@ var CustomizableUIInternal = {
+       }
+     }
+ 
+-    // Remove the library button if it hasn't been used
++    // Remove the library button
+     if (currentVersion < 2) {
+-      if (
+-        placements.includes("library-button") &&
+-        !Services.prefs.getBoolPref(kPrefLibraryButtonUsed)
+-      ) {
++      if (placements.includes("library-button")) {
+         placements.splice(placements.indexOf("library-button"), 1);
+       }
+     }
+ 
+-    // Remove the library button if it hasn't been used
++    // Remove the sidebar button
+     if (currentVersion < 3) {
+-      if (
+-        placements.includes("sidebar-button") &&
+-        !Services.prefs.getBoolPref(kPrefSidebarButtonUsed)
+-      ) {
++      if (placements.includes("sidebar-button")) {
+         placements.splice(placements.indexOf("sidebar-button"), 1);
+       }
+     }
+@@ -6650,9 +6639,6 @@ export var CustomizableUI = {
+         if (!item.hasAttribute("onclick")) {
+           subviewItem.addEventListener("click", event => {
+             let newEvent = new doc.documentGlobal.PointerEvent("click", event);
+-
+-            // Telemetry should only pay attention to the original event.
+-            lazy.BrowserUsageTelemetry.ignoreEvent(newEvent);
+             item.dispatchEvent(newEvent);
+           });
+         }
+@@ -6674,9 +6660,6 @@ export var CustomizableUI = {
+               event.sourceEvent,
+               0
+             );
+-
+-            // Telemetry should only pay attention to the original event.
+-            lazy.BrowserUsageTelemetry.ignoreEvent(newEvent);
+             item.dispatchEvent(newEvent);
+           });
+         }
+diff --git a/browser/components/extensions/ext-browser.json b/browser/components/extensions/ext-browser.json
+index bd33d3768c..d05245ee71 100644
+--- a/browser/components/extensions/ext-browser.json
++++ b/browser/components/extensions/ext-browser.json
+@@ -9,7 +9,6 @@
+     "url": "chrome://browser/content/parent/ext-browserAction.js",
+     "schema": "chrome://extensions/content/schemas/browser_action.json",
+     "scopes": ["addon_parent"],
+-    "events": ["update", "uninstall", "disable"],
+     "manifest": ["browser_action", "action"],
+     "paths": [["browserAction"], ["action"]]
+   },
+@@ -117,7 +116,6 @@
+     "url": "chrome://browser/content/parent/ext-pageAction.js",
+     "schema": "chrome://extensions/content/schemas/page_action.json",
+     "scopes": ["addon_parent"],
+-    "events": ["update", "uninstall", "disable"],
+     "manifest": ["page_action"],
+     "paths": [["pageAction"]]
+   },
+diff --git a/browser/components/extensions/parent/ext-browserAction.js b/browser/components/extensions/parent/ext-browserAction.js
+index bc02516bb4..97b5117a3b 100644
+--- a/browser/components/extensions/parent/ext-browserAction.js
++++ b/browser/components/extensions/parent/ext-browserAction.js
+@@ -5,7 +5,6 @@
+ "use strict";
+ 
+ ChromeUtils.defineESModuleGetters(this, {
+-  BrowserUsageTelemetry: "resource:///modules/BrowserUsageTelemetry.sys.mjs",
+   CustomizableUI:
+     "moz-src:///browser/components/customizableui/CustomizableUI.sys.mjs",
+   OriginControls: "resource://gre/modules/ExtensionPermissions.sys.mjs",
+@@ -150,37 +149,6 @@ this.browserAction = class extends ExtensionAPIPersistent {
+     this.build();
+   }
+ 
+-  static onUpdate(id, manifest) {
+-    if (!("browser_action" in manifest || "action" in manifest)) {
+-      // If the new version has no browser action then mark this widget as
+-      // hidden in the telemetry. If it is already marked hidden then this will
+-      // do nothing.
+-      BrowserUsageTelemetry.recordWidgetChange(
+-        actionWidgetId(makeWidgetId(id)),
+-        null,
+-        "addon"
+-      );
+-    }
+-  }
+-
+-  static onDisable(id) {
+-    BrowserUsageTelemetry.recordWidgetChange(
+-      actionWidgetId(makeWidgetId(id)),
+-      null,
+-      "addon"
+-    );
+-  }
+-
+-  static onUninstall(id) {
+-    // If the telemetry already has this widget as hidden then this will not
+-    // record anything.
+-    BrowserUsageTelemetry.recordWidgetChange(
+-      actionWidgetId(makeWidgetId(id)),
+-      null,
+-      "addon"
+-    );
+-  }
+-
+   onShutdown() {
+     browserActionMap.delete(this.extension);
+     this.action.onShutdown();
+@@ -436,19 +404,6 @@ this.browserAction = class extends ExtensionAPIPersistent {
+       },
+     });
+ 
+-    if (this.extension.startupReason != "APP_STARTUP") {
+-      // Make sure the browser telemetry has the correct state for this widget.
+-      // Defer loading BrowserUsageTelemetry until after startup is complete.
+-      ExtensionParent.browserStartupPromise.then(() => {
+-        let placement = CustomizableUI.getPlacementOfWidget(widget.id);
+-        BrowserUsageTelemetry.recordWidgetChange(
+-          widget.id,
+-          placement?.area || null,
+-          "addon"
+-        );
+-      });
+-    }
+-
+     this.widget = widget;
+   }
+ 
+diff --git a/browser/components/extensions/parent/ext-pageAction.js b/browser/components/extensions/parent/ext-pageAction.js
+index 05241e3af7..cab750f64f 100644
+--- a/browser/components/extensions/parent/ext-pageAction.js
++++ b/browser/components/extensions/parent/ext-pageAction.js
+@@ -5,7 +5,6 @@
+ "use strict";
+ 
+ ChromeUtils.defineESModuleGetters(this, {
+-  BrowserUsageTelemetry: "resource:///modules/BrowserUsageTelemetry.sys.mjs",
+   PageActions: "resource:///modules/PageActions.sys.mjs",
+   PanelPopup: "resource:///modules/ExtensionPopups.sys.mjs",
+   isGloballyBlockingOpenPopup: "resource:///modules/ExtensionPopups.sys.mjs",
+@@ -13,9 +12,6 @@ ChromeUtils.defineESModuleGetters(this, {
+ 
+ var { DefaultWeakMap } = ExtensionUtils;
+ 
+-var { ExtensionParent } = ChromeUtils.importESModule(
+-  "resource://gre/modules/ExtensionParent.sys.mjs"
+-);
+ var { PageActionBase } = ChromeUtils.importESModule(
+   "resource://gre/modules/ExtensionActions.sys.mjs"
+ );
+@@ -59,25 +55,6 @@ this.pageAction = class extends ExtensionAPIPersistent {
+     return pageActionMap.get(extension);
+   }
+ 
+-  static onUpdate(id, manifest) {
+-    if (!("page_action" in manifest)) {
+-      // If the new version has no page action then mark this widget as hidden
+-      // in the telemetry. If it is already marked hidden then this will do
+-      // nothing.
+-      BrowserUsageTelemetry.recordWidgetChange(makeWidgetId(id), null, "addon");
+-    }
+-  }
+-
+-  static onDisable(id) {
+-    BrowserUsageTelemetry.recordWidgetChange(makeWidgetId(id), null, "addon");
+-  }
+-
+-  static onUninstall(id) {
+-    // If the telemetry already has this widget as hidden then this will not
+-    // record anything.
+-    BrowserUsageTelemetry.recordWidgetChange(makeWidgetId(id), null, "addon");
+-  }
+-
+   async onManifestEntry() {
+     let { extension } = this;
+     let options = extension.manifest.page_action;
+@@ -148,20 +125,6 @@ this.pageAction = class extends ExtensionAPIPersistent {
+         })
+       );
+ 
+-      if (this.extension.startupReason != "APP_STARTUP") {
+-        // Make sure the browser telemetry has the correct state for this widget.
+-        // Defer loading BrowserUsageTelemetry until after startup is complete.
+-        ExtensionParent.browserStartupPromise.then(() => {
+-          BrowserUsageTelemetry.recordWidgetChange(
+-            widgetId,
+-            this.browserPageAction.pinnedToUrlbar
+-              ? "page-action-buttons"
+-              : null,
+-            "addon"
+-          );
+-        });
+-      }
+-
+       // If the page action is only enabled in some URLs, do pattern matching in
+       // the active tabs and update the button if necessary.
+       if (this.action.getProperty(null, "enabled") === undefined) {
+diff --git a/browser/components/extensions/test/browser/browser-action.toml b/browser/components/extensions/test/browser/browser-action.toml
+index 3e303025b3..4e4894e7f7 100644
+--- a/browser/components/extensions/test/browser/browser-action.toml
++++ b/browser/components/extensions/test/browser/browser-action.toml
+@@ -63,8 +63,6 @@ https_first_disabled = true
+ 
+ ["browser_ext_browserAction_simple.js"]
+ 
+-["browser_ext_browserAction_telemetry.js"]
+-
+ ["browser_ext_browserAction_theme_icons.js"]
+ 
+ ["browser_ext_incognito_popup.js"]
+@@ -94,8 +92,6 @@ https_first_disabled = true
+ 
+ ["browser_ext_pageAction_simple.js"]
+ 
+-["browser_ext_pageAction_telemetry.js"]
+-
+ ["browser_ext_pageAction_title.js"]
+ 
+ ["browser_ext_popup_after_close.js"]
+diff --git a/browser/components/moz.build b/browser/components/moz.build
+index a22c4abc26..40b2e1deb4 100644
+--- a/browser/components/moz.build
++++ b/browser/components/moz.build
+@@ -89,7 +89,6 @@ MOZ_SRC_FILES += [
+     "DefaultBrowserCheck.sys.mjs",
+     "DesktopActorRegistry.sys.mjs",
+     "ProfileDataUpgrader.sys.mjs",
+-    "StartupTelemetry.sys.mjs",
+ ]
+ 
+ if CONFIG["MOZ_DEBUG"] or CONFIG["MOZ_DEV_EDITION"] or CONFIG["NIGHTLY_BUILD"]:
+diff --git a/browser/components/preferences/config/permissions-data.mjs b/browser/components/preferences/config/permissions-data.mjs
+index 199cecc5c1..26bdcd742d 100644
+--- a/browser/components/preferences/config/permissions-data.mjs
++++ b/browser/components/preferences/config/permissions-data.mjs
+@@ -10,7 +10,6 @@ const XPCOMUtils = ChromeUtils.importESModule(
+ ).XPCOMUtils;
+ 
+ const lazy = XPCOMUtils.declareLazy({
+-  AppConstants: "resource://gre/modules/AppConstants.sys.mjs",
+   AlertsServiceDND: () => {
+     try {
+       let alertsService = Cc["@mozilla.org/alerts-service;1"]
+@@ -25,11 +24,6 @@ const lazy = XPCOMUtils.declareLazy({
+   },
+ });
+ 
+-export const PRIVACY_SEGMENTATION_PREF =
+-  "browser.privacySegmentation.preferences.show";
+-const PREF_UPLOAD_ENABLED = "datareporting.healthreport.uploadEnabled";
+-const PREF_ADDON_RECOMMENDATIONS_ENABLED = "browser.discovery.enabled";
+-
+ Preferences.addAll([
+   // Local Network Access
+   { id: "network.lna.blocking", type: "bool" },
+@@ -43,15 +37,6 @@ Preferences.addAll([
+ 
+   // Add-ons, malware, phishing
+   { id: "xpinstall.whitelist.required", type: "bool" },
+-  { id: PRIVACY_SEGMENTATION_PREF, type: "bool" },
+-
+-  // Data Choices tab
+-  { id: "browser.crashReports.unsubmittedCheck.autoSubmit2", type: "bool" },
+-
+-  // Preference instances for prefs that we need to monitor while the page is open.
+-  { id: PREF_ADDON_RECOMMENDATIONS_ENABLED, type: "bool" },
+-  { id: PREF_UPLOAD_ENABLED, type: "bool" },
+-  { id: "datareporting.usage.uploadEnabled", type: "bool" },
+ ]);
+ 
+ /**
+@@ -273,88 +258,6 @@ Preferences.addSetting({
+   },
+ });
+ 
+-Preferences.addSetting({
+-  id: "privacySegmentation",
+-  pref: PRIVACY_SEGMENTATION_PREF,
+-});
+-Preferences.addSetting({
+-  id: "dataCollectionCategory",
+-  deps: ["privacySegmentation"],
+-  visible: ({ privacySegmentation }) =>
+-    lazy.AppConstants.MOZ_DATA_REPORTING || privacySegmentation.value,
+-});
+-Preferences.addSetting({
+-  id: "dataCollectionLink",
+-  visible: () => {
+-    const url = Services.urlFormatter.formatURLPref(
+-      "toolkit.datacollection.infoURL"
+-    );
+-    if (url) {
+-      return true;
+-    }
+-    return false;
+-  },
+-  getControlConfig(config) {
+-    // Set up or hides the Privacy notice link with the correct URL for various data collection options
+-    const url = Services.urlFormatter.formatURLPref(
+-      "toolkit.datacollection.infoURL"
+-    );
+-    return {
+-      ...config,
+-      controlAttrs: {
+-        ...config.controlAttrs,
+-        href: url,
+-      },
+-    };
+-  },
+-});
+-Preferences.addSetting({
+-  id: "telemetryContainer",
+-  deps: ["submitHealthReportBox"],
+-  visible: deps => {
+-    if (!lazy.AppConstants.MOZ_DATA_REPORTING) {
+-      return false;
+-    }
+-    return !deps.submitHealthReportBox.value;
+-  },
+-});
+-Preferences.addSetting({
+-  id: "submitHealthReportBox",
+-  pref: PREF_UPLOAD_ENABLED,
+-  getControlConfig(config, _, setting) {
+-    if (!setting.value) {
+-      return {
+-        ...config,
+-        l10nId: "data-collection-health-report-disabled",
+-      };
+-    }
+-    return {
+-      ...config,
+-      l10nId: "data-collection-health-report",
+-    };
+-  },
+-});
+-Preferences.addSetting({
+-  id: "addonRecommendationEnabled",
+-  pref: PREF_ADDON_RECOMMENDATIONS_ENABLED,
+-  deps: ["submitHealthReportBox"],
+-  visible: () => lazy.AppConstants.MOZ_DATA_REPORTING,
+-  get: (value, deps) => {
+-    return value && deps.submitHealthReportBox.pref.value;
+-  },
+-});
+-Preferences.addSetting({
+-  id: "submitUsagePingBox",
+-  pref: "datareporting.usage.uploadEnabled",
+-  visible: () => lazy.AppConstants.MOZ_DATA_REPORTING,
+-});
+-Preferences.addSetting({
+-  id: "automaticallySubmitCrashesBox",
+-  pref: "browser.crashReports.unsubmittedCheck.autoSubmit2",
+-  visible: () =>
+-    lazy.AppConstants.MOZ_DATA_REPORTING && lazy.AppConstants.MOZ_CRASHREPORTER,
+-});
+-
+ SettingGroupManager.registerGroups({
+   permissions: {
+     id: "permissions",
+@@ -504,63 +407,4 @@ SettingGroupManager.registerGroups({
+       },
+     ],
+   },
+-  dataCollection: {
+-    items: [
+-      {
+-        id: "dataCollectionCategory",
+-        l10nId: "data-collection",
+-        control: "moz-fieldset",
+-        iconSrc: "chrome://global/skin/icons/trending.svg",
+-        controlAttrs: {
+-          headinglevel: 2,
+-          "data-l10n-attrs": "searchkeywords",
+-        },
+-        items: [
+-          {
+-            id: "dataCollectionLink",
+-            control: "a",
+-            l10nId: "data-collection-link",
+-            slot: "support-link",
+-            controlAttrs: {
+-              id: "dataCollectionPrivacyNoticeLink",
+-              target: "_blank",
+-            },
+-          },
+-          {
+-            id: "telemetryContainer",
+-            control: "moz-message-bar",
+-            l10nId: "data-collection-health-report-telemetry-disabled",
+-            supportPage: "telemetry-clientid",
+-            controlAttrs: {
+-              role: "status",
+-            },
+-          },
+-          {
+-            id: "submitHealthReportBox",
+-            supportPage: "technical-and-interaction-data",
+-            subcategory: "reports",
+-            items: [
+-              {
+-                id: "addonRecommendationEnabled",
+-                l10nId: "addon-recommendations3",
+-                supportPage: "personalized-addons",
+-              },
+-            ],
+-          },
+-          {
+-            id: "submitUsagePingBox",
+-            l10nId: "data-collection-usage-ping",
+-            subcategory: "reports",
+-            supportPage: "usage-ping-settings",
+-          },
+-          {
+-            id: "automaticallySubmitCrashesBox",
+-            l10nId: "data-collection-backlogged-crash-reports",
+-            subcategory: "reports",
+-            supportPage: "crash-reports",
+-          },
+-        ],
+-      },
+-    ],
+-  },
+ });
+diff --git a/browser/components/search/moz.build b/browser/components/search/moz.build
+index d9991bd0f2..774a0bd149 100644
+--- a/browser/components/search/moz.build
++++ b/browser/components/search/moz.build
+@@ -3,7 +3,6 @@
+ # file, You can obtain one at http://mozilla.org/MPL/2.0/.
+ 
+ MOZ_SRC_FILES += [
+-    "BrowserSearchTelemetry.sys.mjs",
+     "OpenSearchManager.sys.mjs",
+     "SearchOneOffs.sys.mjs",
+     "SearchUIUtils.sys.mjs",
+diff --git a/browser/components/sessionstore/SessionStartup.sys.mjs b/browser/components/sessionstore/SessionStartup.sys.mjs
+index 5ff262f1c3..d5cc4cec82 100644
+--- a/browser/components/sessionstore/SessionStartup.sys.mjs
++++ b/browser/components/sessionstore/SessionStartup.sys.mjs
+@@ -33,7 +33,6 @@ const lazy = {};
+ import { AppConstants } from "resource://gre/modules/AppConstants.sys.mjs";
+ 
+ ChromeUtils.defineESModuleGetters(lazy, {
+-  BrowserUsageTelemetry: "resource:///modules/BrowserUsageTelemetry.sys.mjs",
+   CrashMonitor: "resource://gre/modules/CrashMonitor.sys.mjs",
+   PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
+   SessionFile: "resource:///modules/sessionstore/SessionFile.sys.mjs",
+@@ -188,23 +187,6 @@ export var SessionStartup = {
+       return;
+     }
+ 
+-    let initialState = this._initialState;
+-    Services.tm.idleDispatchToMainThread(() => {
+-      let pinnedTabCount = initialState.windows.reduce((winAcc, win) => {
+-        return (
+-          winAcc +
+-          win.tabs.reduce((tabAcc, tab) => {
+-            return tabAcc + (tab.pinned ? 1 : 0);
+-          }, 0)
+-        );
+-      }, 0);
+-      lazy.sessionStoreLogger.debug(
+-        `initialState contains ${pinnedTabCount} pinned tabs`
+-      );
+-
+-      lazy.BrowserUsageTelemetry.updateMaxTabPinnedCount(pinnedTabCount);
+-    }, 60000);
+-
+     let isAutomaticRestoreEnabled = this.isAutomaticRestoreEnabled();
+     lazy.sessionStoreLogger.debug(
+       `isAutomaticRestoreEnabled: ${isAutomaticRestoreEnabled}`
+diff --git a/browser/components/tabbrowser/content/browser-allTabsMenu.js b/browser/components/tabbrowser/content/browser-allTabsMenu.js
+index 5f3b914558..cf6757e6e3 100644
+--- a/browser/components/tabbrowser/content/browser-allTabsMenu.js
++++ b/browser/components/tabbrowser/content/browser-allTabsMenu.js
+@@ -3,7 +3,6 @@
+  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+ 
+ ChromeUtils.defineESModuleGetters(this, {
+-  BrowserUsageTelemetry: "resource:///modules/BrowserUsageTelemetry.sys.mjs",
+   GroupsPanel: "moz-src:///browser/components/tabbrowser/GroupsList.sys.mjs",
+   NimbusFeatures: "resource://nimbus/ExperimentAPI.sys.mjs",
+   TabsPanel: "moz-src:///browser/components/tabbrowser/TabsList.sys.mjs",
+@@ -177,7 +176,7 @@ var gTabsPanel = {
+     return isElementVisible(this.allTabsButton);
+   },
+ 
+-  showAllTabsPanel(event, entrypoint = "unknown") {
++  showAllTabsPanel(event) {
+     // Note that event may be null.
+ 
+     // Only space and enter should open the popup, ignore other keypresses:
+@@ -186,10 +185,6 @@ var gTabsPanel = {
+     }
+     this.init();
+     if (this.canOpen) {
+-      BrowserUsageTelemetry.recordInteractionEvent(
+-        entrypoint,
+-        "all-tabs-panel-entrypoint"
+-      );
+       PanelUI.showSubView(
+         this.kElements.allTabsView,
+         this.allTabsButton,
+@@ -205,7 +200,7 @@ var gTabsPanel = {
+     }
+   },
+ 
+-  showHiddenTabsPanel(event, entrypoint = "unknown") {
++  showHiddenTabsPanel(event) {
+     this.init();
+     if (!this.canOpen) {
+       return;
+@@ -220,7 +215,7 @@ var gTabsPanel = {
+       },
+       { once: true }
+     );
+-    this.showAllTabsPanel(event, entrypoint);
++    this.showAllTabsPanel(event);
+   },
+ 
+   searchTabs() {
+diff --git a/browser/components/tests/browser/browser.toml b/browser/components/tests/browser/browser.toml
+index 78f1eafdad..986689e614 100644
+--- a/browser/components/tests/browser/browser.toml
++++ b/browser/components/tests/browser/browser.toml
+@@ -14,8 +14,6 @@ skip-if = [
+ 
+ ["browser_browserGlue_sandboxDisabledNotification.js"]
+ 
+-["browser_browserGlue_telemetry.js"]
+-
+ ["browser_browserGlue_userNamespacesNotification.js"]
+ 
+ ["browser_bug538331.js"]
+diff --git a/browser/components/tests/unit/xpcshell.toml b/browser/components/tests/unit/xpcshell.toml
+index 5c5bd1b9c4..9963ff182b 100644
+--- a/browser/components/tests/unit/xpcshell.toml
++++ b/browser/components/tests/unit/xpcshell.toml
+@@ -36,8 +36,3 @@ skip-if = [
+ ["test_distribution_mozillaonline.js"]
+ 
+ ["test_distribution_observer.js"]
+-
+-["test_startupTelemetry_launchMethod.js"]
+-run-if = [
+-  "os == 'win'",
+-]
+diff --git a/browser/components/urlbar/content/UrlbarInput.mjs b/browser/components/urlbar/content/UrlbarInput.mjs
+index b1acad24dc..a318175980 100644
+--- a/browser/components/urlbar/content/UrlbarInput.mjs
++++ b/browser/components/urlbar/content/UrlbarInput.mjs
+@@ -16,7 +16,6 @@ import { SvalLauncherView } from "chrome://browser/content/sval/SvalLauncherView
+ import { UrlbarShared } from "chrome://browser/content/urlbar/UrlbarShared.mjs";
+ 
+ /**
+- * @import { BrowserSearchTelemetry } from "moz-src:///browser/components/search/BrowserSearchTelemetry.sys.mjs"
+  * @import { SearchOneOffs } from "moz-src:///browser/components/search/SearchOneOffs.sys.mjs"
+  * @import { SearchEngine } from "moz-src:///toolkit/components/search/SearchEngine.sys.mjs"
+  * @import { SuggestBackendMerino } from "moz-src:///browser/components/urlbar/private/SuggestBackendMerino.sys.mjs"
+@@ -3078,7 +3077,7 @@ ${
+    * @param {Event} [event]
+    *   The event that triggered this query.
+    *   This is not needed for urlbar.* telemetry.
+-   * @returns {keyof typeof BrowserSearchTelemetry.KNOWN_SEARCH_SOURCES}
++   * @returns {string}
+    *   The source name.
+    */
+   getSearchSource(event) {
+diff --git a/browser/installer/package-manifest.in b/browser/installer/package-manifest.in
+index 133e412b2b..d0e955fab0 100644
+--- a/browser/installer/package-manifest.in
++++ b/browser/installer/package-manifest.in
+@@ -418,10 +418,6 @@ bin/libfreebl_64int_3.so
+ @BINPATH@/@MOZ_CRASHHELPER_NAME@@BIN_SUFFIX@
+ #endif
+ 
+-; [ Ping Sender ]
+-;
+-@BINPATH@/pingsender@BIN_SUFFIX@
+-
+ ; [ sval-mcp, the shim local agents launch to reach Sval ]
+ ;
+ #ifndef MOZ_PROFILE_GENERATE
+diff --git a/browser/installer/windows/Makefile.in b/browser/installer/windows/Makefile.in
+index dfb63d67b2..bd421c4615 100644
+--- a/browser/installer/windows/Makefile.in
++++ b/browser/installer/windows/Makefile.in
+@@ -13,27 +13,15 @@ endif
+ 
+ INSTALLER_FILES = \
+   app.tag \
+-  nsis/content/installing.html \
+-  nsis/content/installing.js \
+-  nsis/content/profile_cleanup.html \
+-  nsis/content/profile_cleanup.js \
+-  nsis/content/stub_common.css \
+-  nsis/content/stub_common.js \
+   nsis/installer.nsi \
+   nsis/install_dir_helpers.nsh \
+   nsis/installer_helpers.nsh \
+   nsis/uninstaller.nsi \
+   nsis/uninstaller_helpers.nsh \
+-  nsis/stub.nsi \
+-  nsis/stub.nsh \
+-  nsis/stub_helpers.nsh \
+-  nsis/stub_shared_defs.nsh \
+   nsis/shared.nsh \
+   nsis/control_utils.nsh \
+   nsis/postupdate_helper.nsh \
+-  nsis/test_stub.nsi \
+   nsis/desktop_launcher_helpers.nsh \
+-  stub.tag \
+   $(NULL)
+ 
+ ifdef MOZ_MAINTENANCE_SERVICE
+diff --git a/browser/installer/windows/nsis/Makefile.in b/browser/installer/windows/nsis/Makefile.in
+index f58ad92e44..93cb6ac8da 100644
+--- a/browser/installer/windows/nsis/Makefile.in
++++ b/browser/installer/windows/nsis/Makefile.in
+@@ -9,27 +9,3 @@ VPATH = @srcdir@
+ 
+ CONFIG_DIR = $(topobjdir)/browser/installer/windows/instgen
+ BIN_UTIL_DIR = $(topobjdir)/dist/bin
+-
+-TEST_STUB_INSTALLER_DEPS := \
+-	 test_stub.nsi \
+-	stub.nsh \
+-	stub_shared_defs.nsh \
+-	$(topsrcdir)/toolkit/mozapps/installer/windows/nsis/common.nsh \
+-	shared.nsh \
+-	control_utils.nsh \
+-	install_dir_helpers.nsh \
+-	postupdate_helper.nsh \
+-	defines.nsi.in \
+-	$(NULL)
+-
+-test_stub_installer:
+-ifdef ENABLE_TESTS
+-	$(MAKE) $(BIN_UTIL_DIR)/test_stub_installer.exe
+-else
+-	@echo Skipping build of test_stub_installer.exe since tests are not enabled
+-endif # ENABLE_TESTS
+-
+-$(BIN_UTIL_DIR)/test_stub_installer.exe: $(TEST_STUB_INSTALLER_DEPS)
+-	$(MAKE) -C .. install_deps
+-	cd $(CONFIG_DIR) && $(MAKENSISU) -nocd -- $(CONFIG_DIR)/test_stub.nsi
+-	cp $(CONFIG_DIR)/test_stub_installer.exe $(BIN_UTIL_DIR)/test_stub_installer.exe
+diff --git a/browser/installer/windows/nsis/moz.build b/browser/installer/windows/nsis/moz.build
+index 590c71bf3f..6fbe8159b2 100644
+--- a/browser/installer/windows/nsis/moz.build
++++ b/browser/installer/windows/nsis/moz.build
+@@ -1,7 +1,3 @@
+ # This Source Code Form is subject to the terms of the Mozilla Public
+ # License, v. 2.0. If a copy of the MPL was not distributed with this
+ # file, You can obtain one at http://mozilla.org/MPL/2.0/.
+-
+-XPCSHELL_TESTS_MANIFESTS += [
+-    "test/xpcshell/xpcshell.toml",
+-]
+diff --git a/browser/installer/windows/nsis/shared.nsh b/browser/installer/windows/nsis/shared.nsh
+index 82475ffce5..e91c770209 100755
+--- a/browser/installer/windows/nsis/shared.nsh
++++ b/browser/installer/windows/nsis/shared.nsh
+@@ -1420,7 +1420,6 @@ FunctionEnd
+   Push "${CrashReporterEXE}"
+   Push "${DefaultAgentEXE}"
+   Push "nmhproxy.exe"
+-  Push "pingsender.exe"
+   Push "${UpdaterEXE}"
+   Push "mozwer.dll"
+   Push "${FileMainEXE}"
+diff --git a/browser/modules/moz.build b/browser/modules/moz.build
+index e3f84cc148..b891e70126 100644
+--- a/browser/modules/moz.build
++++ b/browser/modules/moz.build
+@@ -38,9 +38,6 @@ with Files("AboutNewTab.sys.mjs"):
+ with Files("BrowserWindowTracker.sys.mjs"):
+     BUG_COMPONENT = ("Firefox", "General")
+ 
+-with Files("BrowserUsageTelemetry.sys.mjs"):
+-    BUG_COMPONENT = ("Firefox", "General")
+-
+ with Files("ContentCrashHandlers.sys.mjs"):
+     BUG_COMPONENT = ("Toolkit", "Crash Reporting")
+ 
+@@ -96,7 +93,6 @@ EXTRA_JS_MODULES += [
+     "AboutNewTab.sys.mjs",
+     "BrowserDOMWindow.sys.mjs",
+     "BrowserUIUtils.sys.mjs",
+-    "BrowserUsageTelemetry.sys.mjs",
+     "BrowserWindowTracker.sys.mjs",
+     "ContentCrashHandlers.sys.mjs",
+     "Dedupe.sys.mjs",
+diff --git a/browser/modules/test/browser/browser.toml b/browser/modules/test/browser/browser.toml
+index 433fb56c83..3124edefcc 100644
+--- a/browser/modules/test/browser/browser.toml
++++ b/browser/modules/test/browser/browser.toml
+@@ -72,28 +72,6 @@ run-if = [
+ 
+ ["browser_UpdatePolicyEnforcer.js"]
+ 
+-
+-["browser_UsageTelemetry.js"]
+-https_first_disabled = true
+-
+-["browser_UsageTelemetry_domains.js"]
+-https_first_disabled = true
+-
+-["browser_UsageTelemetry_interaction.js"]
+-https_first_disabled = true
+-skip-if = [
+-  "os == 'win' && os_version == '11.26100' && opt && verify-standalone",
+-  "os == 'win' && os_version == '11.26200' && opt && verify-standalone",
+-]
+-
+-["browser_UsageTelemetry_private_and_restore.js"]
+-https_first_disabled = true
+-
+-["browser_UsageTelemetry_toolbars.js"]
+-
+-["browser_UsageTelemetry_uniqueOriginsVisitedInPast24Hours.js"]
+-https_first_disabled = true
+-
+ ["browser_preloading_tab_moving.js"]
+ 
+ ["browser_urlBar_zoom.js"]
+diff --git a/browser/modules/test/unit/xpcshell.toml b/browser/modules/test/unit/xpcshell.toml
+index cff28ae2f1..746b3a84a2 100644
+--- a/browser/modules/test/unit/xpcshell.toml
++++ b/browser/modules/test/unit/xpcshell.toml
+@@ -17,18 +17,8 @@ prefs = ["browser.newtabpage.activity-stream.filterAdult=true"]
+ 
+ ["test_HomePage_ignore.js"]
+ 
+-["test_InstallationTelemetry.js"]
+-run-if = [
+-  "os == 'win'", # Test of a Windows-specific feature
+-]
+-
+ ["test_LinksCache.js"]
+ 
+-["test_ProfileCounter.js"]
+-run-if = [
+-  "os == 'win'", # Test of a Windows-specific feature
+-]
+-
+ ["test_Sanitizer_interrupted_v2.js"]
+ 
+ ["test_SiteDataManager.js"]
+diff --git a/browser/moz.configure b/browser/moz.configure
+index 2e998991c2..b26a876501 100644
+--- a/browser/moz.configure
++++ b/browser/moz.configure
+@@ -26,31 +26,4 @@ with only_when(target_has_linux_kernel & compile_environment):
+     set_config("MOZ_NO_PIE_COMPAT", depends_if("MOZ_NO_PIE_COMPAT")(lambda _: True))
+ 
+ 
+-@depends(target, update_channel, have_64_bit, moz_debug, moz_automation)
+-@imports(_from="os", _import="environ")
+-def requires_stub_installer(
+-    target, update_channel, have_64_bit, moz_debug, moz_automation
+-):
+-    if target.kernel != "WINNT":
+-        return False
+-    if have_64_bit:
+-        return False
+-    if update_channel not in ("nightly", "nightly-try", "aurora", "beta", "release"):
+-        return False
+-
+-    if moz_debug:
+-        return False
+-
+-    # Expect USE_STUB_INSTALLER from taskcluster for downstream task consistency
+-    if moz_automation and not environ.get("USE_STUB_INSTALLER"):
+-        die(
+-            "STUB installer expected to be enabled but "
+-            "USE_STUB_INSTALLER is not specified in the environment"
+-        )
+-
+-    return True
+-
+-
+-imply_option("MOZ_STUB_INSTALLER", True, when=requires_stub_installer)
+-
+ include("../toolkit/moz.configure")
+diff --git a/devtools/client/aboutdebugging/src/actions/index.js b/devtools/client/aboutdebugging/src/actions/index.js
+index 797d2c5831..8463520baa 100644
+--- a/devtools/client/aboutdebugging/src/actions/index.js
++++ b/devtools/client/aboutdebugging/src/actions/index.js
+@@ -6,7 +6,6 @@
+ 
+ const debugTargets = require("resource://devtools/client/aboutdebugging/src/actions/debug-targets.js");
+ const runtimes = require("resource://devtools/client/aboutdebugging/src/actions/runtimes.js");
+-const telemetry = require("resource://devtools/client/aboutdebugging/src/actions/telemetry.js");
+ const ui = require("resource://devtools/client/aboutdebugging/src/actions/ui.js");
+ 
+-Object.assign(exports, ui, runtimes, telemetry, debugTargets);
++Object.assign(exports, ui, runtimes, debugTargets);
+diff --git a/devtools/client/aboutdebugging/src/actions/moz.build b/devtools/client/aboutdebugging/src/actions/moz.build
+index a750640d06..1726826d8b 100644
+--- a/devtools/client/aboutdebugging/src/actions/moz.build
++++ b/devtools/client/aboutdebugging/src/actions/moz.build
+@@ -6,6 +6,5 @@ DevToolsModules(
+     "debug-targets.js",
+     "index.js",
+     "runtimes.js",
+-    "telemetry.js",
+     "ui.js",
+ )
+diff --git a/devtools/client/aboutdebugging/src/constants.js b/devtools/client/aboutdebugging/src/constants.js
+index 4452638c45..6ef9538bab 100644
+--- a/devtools/client/aboutdebugging/src/constants.js
++++ b/devtools/client/aboutdebugging/src/constants.js
+@@ -51,7 +51,6 @@ const actionTypes = {
+   SELECT_PAGE_SUCCESS: "SELECT_PAGE_SUCCESS",
+   SELECTED_RUNTIME_ID_UPDATED: "SELECTED_RUNTIME_ID_UPDATED",
+   SHOW_PROFILER_DIALOG: "SHOW_PROFILER_DIALOG",
+-  TELEMETRY_RECORD: "TELEMETRY_RECORD",
+   TEMPORARY_EXTENSION_INSTALL_FAILURE: "TEMPORARY_EXTENSION_INSTALL_FAILURE",
+   TEMPORARY_EXTENSION_INSTALL_START: "TEMPORARY_EXTENSION_INSTALL_START",
+   TEMPORARY_EXTENSION_INSTALL_SUCCESS: "TEMPORARY_EXTENSION_INSTALL_SUCCESS",
+diff --git a/devtools/client/aboutdebugging/src/middleware/moz.build b/devtools/client/aboutdebugging/src/middleware/moz.build
+index d8200392fb..1a9bc5c437 100644
+--- a/devtools/client/aboutdebugging/src/middleware/moz.build
++++ b/devtools/client/aboutdebugging/src/middleware/moz.build
+@@ -5,7 +5,6 @@
+ DevToolsModules(
+     "debug-target-listener.js",
+     "error-logging.js",
+-    "event-recording.js",
+     "extension-component-data.js",
+     "process-component-data.js",
+     "simple-console-logger.js",
+diff --git a/devtools/client/application/src/moz.build b/devtools/client/application/src/moz.build
+index 58e6f92857..32110c6a85 100644
+--- a/devtools/client/application/src/moz.build
++++ b/devtools/client/application/src/moz.build
+@@ -5,7 +5,6 @@
+ DIRS += [
+     "actions",
+     "components",
+-    "middleware",
+     "modules",
+     "reducers",
+     "types",
+diff --git a/devtools/client/framework/toolbox.js b/devtools/client/framework/toolbox.js
+index c3e59e2cb2..97cde68812 100644
+--- a/devtools/client/framework/toolbox.js
++++ b/devtools/client/framework/toolbox.js
+@@ -26,7 +26,6 @@ const {
+ var { gDevTools } = require("resource://devtools/client/framework/devtools.js");
+ var EventEmitter = require("resource://devtools/shared/event-emitter.js");
+ const Selection = require("resource://devtools/client/framework/selection.js");
+-var Telemetry = require("resource://devtools/client/shared/telemetry.js");
+ const {
+   getUnicodeUrl,
+ } = require("resource://devtools/client/shared/unicode-url.js");
+@@ -289,9 +288,10 @@ class Toolbox extends EventEmitter {
+     this._win = contentWindow;
+     this.frameId = frameId;
+     this.selection = new Selection();
+-    this.telemetry = new Telemetry({ useSessionId: true });
+     // This attribute helps identify one particular toolbox instance.
+-    this.sessionId = this.telemetry.sessionId;
++    this.sessionId = String(
++      parseInt(Services.telemetry.msSinceProcessStart(), 10)
++    );
+ 
+     // This attribute is meant to be a public attribute on the Toolbox object
+     // It exposes commands modules listed in devtools/shared/commands/index.js
+diff --git a/devtools/client/inspector/changes/ChangesView.js b/devtools/client/inspector/changes/ChangesView.js
+index 7ef9e16ec7..c1ddf82925 100644
+--- a/devtools/client/inspector/changes/ChangesView.js
++++ b/devtools/client/inspector/changes/ChangesView.js
+@@ -41,7 +41,6 @@ class ChangesView {
+     this.document = window.document;
+     this.inspector = inspector;
+     this.store = this.inspector.store;
+-    this.telemetry = this.inspector.telemetry;
+     this.window = window;
+ 
+     this.store.injectReducer("changes", changesReducer);
+diff --git a/devtools/client/inspector/inspector.js b/devtools/client/inspector/inspector.js
+index a393b60e1f..540093eb16 100644
+--- a/devtools/client/inspector/inspector.js
++++ b/devtools/client/inspector/inspector.js
+@@ -146,7 +146,6 @@ class Inspector extends EventEmitter {
+     this.panelDoc = win.document;
+     this.panelWin = win;
+     this.panelWin.inspector = this;
+-    this.telemetry = toolbox.telemetry;
+     this.store = createStore(this);
+ 
+     this.onResourceAvailable = this.onResourceAvailable.bind(this);
+@@ -1861,7 +1860,6 @@ class Inspector extends EventEmitter {
+     this.show3PaneTooltip = null;
+     this.sidebar = null;
+     this.store = null;
+-    this.telemetry = null;
+     this.searchResultsLabel.removeEventListener(
+       "click",
+       this.#onSearchLabelClick
+diff --git a/devtools/client/netmonitor/src/middleware/moz.build b/devtools/client/netmonitor/src/middleware/moz.build
+index 4e551c24c8..e5fd36c376 100644
+--- a/devtools/client/netmonitor/src/middleware/moz.build
++++ b/devtools/client/netmonitor/src/middleware/moz.build
+@@ -4,7 +4,6 @@
+ 
+ DevToolsModules(
+     "batching.js",
+-    "event-telemetry.js",
+     "prefs.js",
+     "request-blocking.js",
+     "throttling.js",
+diff --git a/devtools/client/shared/moz.build b/devtools/client/shared/moz.build
+index b8c6e64614..1c2ea9038b 100644
+--- a/devtools/client/shared/moz.build
++++ b/devtools/client/shared/moz.build
+@@ -45,7 +45,6 @@ DevToolsModules(
+     "string-utils.js",
+     "stylesheet-utils.js",
+     "suggestion-picker.js",
+-    "telemetry.js",
+     "theme.js",
+     "thread-utils.js",
+     "undo.js",
+diff --git a/devtools/client/webconsole/middleware/moz.build b/devtools/client/webconsole/middleware/moz.build
+index c0bfef3d67..a3fcd0097e 100644
+--- a/devtools/client/webconsole/middleware/moz.build
++++ b/devtools/client/webconsole/middleware/moz.build
+@@ -3,7 +3,6 @@
+ # file, You can obtain one at http://mozilla.org/MPL/2.0/.
+ 
+ DevToolsModules(
+-    "event-telemetry.js",
+     "history-persistence.js",
+     "performance-marker.js",
+ )
+diff --git a/python/mozbuild/mozbuild/action/test_archive.py b/python/mozbuild/mozbuild/action/test_archive.py
+index 38c8d7affb..36c706e513 100644
+--- a/python/mozbuild/mozbuild/action/test_archive.py
++++ b/python/mozbuild/mozbuild/action/test_archive.py
+@@ -48,7 +48,6 @@ TEST_HARNESS_BINS = [
+     "screenshot",
+     "screentopng",
+     "ssltunnel",
+-    "test_stub_installer",
+     "xpcshell",
+     buildconfig.substs.get("MOZ_CHILD_PROCESS_NAME", "plugin-container").removesuffix(
+         buildconfig.substs.get("BIN_SUFFIX", "")
+diff --git a/python/mozbuild/mozbuild/artifacts.py b/python/mozbuild/mozbuild/artifacts.py
+index ab36b71364..3def16f9bf 100644
+--- a/python/mozbuild/mozbuild/artifacts.py
++++ b/python/mozbuild/mozbuild/artifacts.py
+@@ -659,7 +659,6 @@ class LinuxArtifactJob(ArtifactJob):
+         "{product}/dependentlibs.list",
+         "{product}/{product}",
+         "{product}/{product}-bin",
+-        "{product}/pingsender",
+         "{product}/{child}",
+         "{product}/{updater}",
+         "{product}/{glxtest}",
+@@ -758,7 +757,6 @@ class MacArtifactJob(ArtifactJob):
+                 "{product}-bin",
+                 "*.dylib",
+                 "nmhproxy",
+-                "pingsender",
+                 "{child}.app/Contents/MacOS/{child}",
+                 "updater.app/Contents/MacOS/{updater}",
+                 # 'xpcshell',
+diff --git a/services/settings/RemoteSettingsClient.sys.mjs b/services/settings/RemoteSettingsClient.sys.mjs
+index 037755b9e4..f406c497ce 100644
+--- a/services/settings/RemoteSettingsClient.sys.mjs
++++ b/services/settings/RemoteSettingsClient.sys.mjs
+@@ -240,38 +240,6 @@ class AttachmentDownloader extends Downloader {
+     return cacheImpl;
+   }
+ 
+-  /**
+-   * Download attachment and report Telemetry on failure.
+-   *
+-   * @see Downloader.download
+-   */
+-  async download(record, options) {
+-    await lazy.UptakeTelemetry.report(
+-      lazy.UptakeTelemetry.STATUS.DOWNLOAD_START,
+-      {
+-        source: this._client.identifier,
+-      }
+-    );
+-    try {
+-      // Explicitly await here to ensure we catch a network error.
+-      return await super.download(record, options);
+-    } catch (err) {
+-      // Report download error.
+-      let status = lazy.UptakeTelemetry.STATUS.DOWNLOAD_ERROR;
+-      if (lazy.Utils.isOffline) {
+-        status = lazy.UptakeTelemetry.STATUS.NETWORK_OFFLINE_ERROR;
+-      } else if (/NetworkError/.test(err.message)) {
+-        status = lazy.UptakeTelemetry.STATUS.NETWORK_ERROR;
+-      }
+-      // If the file failed to be downloaded, report it as such in Telemetry.
+-      await lazy.UptakeTelemetry.report(status, {
+-        source: this._client.identifier,
+-        errorName: err.name,
+-      });
+-      throw err;
+-    }
+-  }
+-
+   /**
+    * Delete all downloaded records attachments.
+    *
+@@ -757,15 +725,8 @@ export class RemoteSettingsClient extends EventEmitter {
+ 
+     this._syncRunning = true;
+ 
+-    await lazy.UptakeTelemetry.report(lazy.UptakeTelemetry.STATUS.SYNC_START, {
+-      source: this.identifier,
+-      trigger,
+-    });
+-
+     let importedFromDump = [];
+-    const startedAt = new Date();
+     let reportStatus = null;
+-    let thrownError = null;
+     try {
+       // If network is offline, we can't synchronize.
+       if (lazy.Utils.isOffline) {
+@@ -957,7 +918,6 @@ export class RemoteSettingsClient extends EventEmitter {
+         }
+       }
+     } catch (e) {
+-      thrownError = e;
+       // Obtain a more precise error than original one.
+       const adjustedError = this._adjustedError(e);
+       // If browser is shutting down, then we can report a specific status.
+@@ -974,36 +934,10 @@ export class RemoteSettingsClient extends EventEmitter {
+       }
+       throw e;
+     } finally {
+-      const durationMilliseconds = new Date() - startedAt;
+       // No error was reported, this is a success!
+       if (reportStatus === null) {
+         reportStatus = lazy.UptakeTelemetry.STATUS.SUCCESS;
+       }
+-      // Report success/error status to Telemetry.
+-      let reportArgs = {
+-        source: this.identifier,
+-        trigger,
+-        duration: durationMilliseconds,
+-      };
+-      // In Bug 1617133, we will try to break down specific errors into
+-      // more precise statuses by reporting the JavaScript error name
+-      // ("TypeError", etc.) to Telemetry.
+-      if (
+-        thrownError !== null &&
+-        [
+-          lazy.UptakeTelemetry.STATUS.SYNC_ERROR,
+-          lazy.UptakeTelemetry.STATUS.CUSTOM_1_ERROR, // IndexedDB.
+-          lazy.UptakeTelemetry.STATUS.UNKNOWN_ERROR,
+-          lazy.UptakeTelemetry.STATUS.SHUTDOWN_ERROR,
+-        ].includes(reportStatus)
+-      ) {
+-        // List of possible error names for IndexedDB:
+-        // https://searchfox.org/mozilla-central/rev/49ed791/dom/base/DOMException.cpp#28-53
+-        reportArgs = { ...reportArgs, errorName: thrownError.name };
+-      }
+-
+-      await lazy.UptakeTelemetry.report(reportStatus, reportArgs);
+-
+       lazy.console.debug(`${this.identifier} sync status is ${reportStatus}`);
+       this._syncRunning = false;
+     }
+diff --git a/services/settings/UptakeTelemetry.sys.mjs b/services/settings/UptakeTelemetry.sys.mjs
+index 37e22fc0b2..60dd13632b 100644
+--- a/services/settings/UptakeTelemetry.sys.mjs
++++ b/services/settings/UptakeTelemetry.sys.mjs
+@@ -42,31 +42,4 @@ export class UptakeTelemetry {
+       STALE_EXPECTED: "stale_expected",
+     };
+   }
+-
+-  /**
+-   * Reports the uptake status for the specified source.
+-   *
+-   * @param {string} status        the uptake status (eg. "network_error")
+-   * @param {object} extra         extra values to report
+-   * @param {string} extra.source  the update source (eg. "recipe-42").
+-   * @param {string} extra.trigger what triggered the polling/fetching (eg. "broadcast", "timer").
+-   * @param {int}    extra.age     age of pulled data in seconds
+-   */
+-  static async report(status, extra = {}) {
+-    const { source } = extra;
+-
+-    if (!source) {
+-      throw new Error("`source` value is mandatory.");
+-    }
+-
+-    if (!Object.values(UptakeTelemetry.STATUS).includes(status)) {
+-      throw new Error(`Unknown status '${status}'`);
+-    }
+-
+-    extra.value = status;
+-    const stringExtra = Object.fromEntries(
+-      Object.entries(extra).map(([k, v]) => [k, `${v}`])
+-    );
+-    Glean.uptakeRemotecontentResult.uptakeRemotesettings.record(stringExtra);
+-  }
+ }
+diff --git a/services/settings/remote-settings.sys.mjs b/services/settings/remote-settings.sys.mjs
+index d3a516ff00..ec05734744 100644
+--- a/services/settings/remote-settings.sys.mjs
++++ b/services/settings/remote-settings.sys.mjs
+@@ -31,7 +31,6 @@ const PREF_SETTINGS_SYNC_HISTORY_ERROR_THRESHOLD =
+   "sync_history_error_threshold";
+ 
+ // Telemetry identifiers.
+-const TELEMETRY_SOURCE_POLL = "settings-changes-monitoring";
+ const TELEMETRY_SOURCE_SYNC = "settings-sync";
+ 
+ // Push broadcast id.
+@@ -362,17 +361,8 @@ function remoteSettingsFunction() {
+       lazy.gPrefs.clearUserPref(PREF_SETTINGS_LAST_ETAG);
+     }
+ 
+-    let pollTelemetryArgs = {
+-      source: TELEMETRY_SOURCE_POLL,
+-      trigger,
+-    };
+-
+     if (lazy.Utils.isOffline) {
+       lazy.console.info("Network is offline. Give up.");
+-      await lazy.UptakeTelemetry.report(
+-        lazy.UptakeTelemetry.STATUS.NETWORK_OFFLINE_ERROR,
+-        pollTelemetryArgs
+-      );
+       return;
+     }
+ 
+@@ -387,10 +377,6 @@ function remoteSettingsFunction() {
+         parseInt(backoffReleaseTime, 10) - Date.now();
+       if (remainingMilliseconds > 0) {
+         // Backoff time has not elapsed yet.
+-        await lazy.UptakeTelemetry.report(
+-          lazy.UptakeTelemetry.STATUS.BACKOFF,
+-          pollTelemetryArgs
+-        );
+         throw new Error(
+           `Server is asking clients to back off; retry in ${Math.ceil(
+             remainingMilliseconds / 1000
+@@ -446,10 +432,6 @@ function remoteSettingsFunction() {
+       lastEtag > expectedTimestamp
+     ) {
+       // startup trigger event can fire with a stale timestamp when clients reconnect to push
+-      await lazy.UptakeTelemetry.report(
+-        lazy.UptakeTelemetry.STATUS.STALE_EXPECTED,
+-        pollTelemetryArgs
+-      );
+       return;
+     }
+ 
+@@ -467,41 +449,16 @@ function remoteSettingsFunction() {
+         lastEtag,
+       });
+     } catch (e) {
+-      // Report polling error to Uptake Telemetry.
+-      let reportStatus;
+-      if (/JSON\.parse/.test(e.message)) {
+-        reportStatus = lazy.UptakeTelemetry.STATUS.PARSE_ERROR;
+-      } else if (/content-type/.test(e.message)) {
+-        reportStatus = lazy.UptakeTelemetry.STATUS.CONTENT_ERROR;
+-      } else if (/Server/.test(e.message)) {
+-        reportStatus = lazy.UptakeTelemetry.STATUS.SERVER_ERROR;
++      if (/Server/.test(e.message)) {
+         // If the server replied with bad request, clear the last ETag
+         // value to unblock the next run of synchronization.
+         lazy.gPrefs.clearUserPref(PREF_SETTINGS_LAST_ETAG);
+-      } else if (/Timeout/.test(e.message)) {
+-        reportStatus = lazy.UptakeTelemetry.STATUS.TIMEOUT_ERROR;
+-      } else if (/NetworkError/.test(e.message)) {
+-        reportStatus = lazy.UptakeTelemetry.STATUS.NETWORK_ERROR;
+-      } else {
+-        reportStatus = lazy.UptakeTelemetry.STATUS.UNKNOWN_ERROR;
+       }
+-      await lazy.UptakeTelemetry.report(reportStatus, pollTelemetryArgs);
+       // No need to go further.
+       throw new Error(`Polling for changes failed: ${e.message}.`);
+     }
+ 
+-    const { serverTimeMillis, changes, timestamp, backoffSeconds, ageSeconds } =
+-      pollResult;
+-
+-    // Report age of server data in Telemetry.
+-    pollTelemetryArgs = { age: ageSeconds, ...pollTelemetryArgs };
+-
+-    // Report polling success to Uptake Telemetry.
+-    const reportStatus =
+-      changes.length === 0
+-        ? lazy.UptakeTelemetry.STATUS.UP_TO_DATE
+-        : lazy.UptakeTelemetry.STATUS.SUCCESS;
+-    await lazy.UptakeTelemetry.report(reportStatus, pollTelemetryArgs);
++    const { serverTimeMillis, changes, timestamp, backoffSeconds } = pollResult;
+ 
+     // Check if the server asked the clients to back off (for next poll).
+     if (backoffSeconds) {
+@@ -559,19 +516,10 @@ function remoteSettingsFunction() {
+     // Polling is done.
+     _invalidatePolling = false;
+ 
+-    // Report total synchronization duration to Telemetry.
+     const durationMilliseconds = new Date() - startedAt;
+-    const syncTelemetryArgs = {
+-      source: TELEMETRY_SOURCE_SYNC,
+-      duration: durationMilliseconds,
+-      timestamp,
+-      trigger,
+-    };
+ 
+     if (firstError) {
+-      // Report the global synchronization failure. Individual uptake reports will also have been sent for each collection.
+       const status = lazy.UptakeTelemetry.STATUS.SYNC_ERROR;
+-      await lazy.UptakeTelemetry.report(status, syncTelemetryArgs);
+       // Keep track of sync failure in history.
+       await lazy.gSyncHistory
+         .store(timestamp, status, {
+@@ -589,11 +537,6 @@ function remoteSettingsFunction() {
+       // See https://bugzilla.mozilla.org/show_bug.cgi?id=1729400
+       // and https://bugzilla.mozilla.org/show_bug.cgi?id=1658597
+       if (await isSynchronizationBroken()) {
+-        await lazy.UptakeTelemetry.report(
+-          lazy.UptakeTelemetry.STATUS.SYNC_BROKEN_ERROR,
+-          syncTelemetryArgs
+-        );
+-
+         Services.obs.notifyObservers(
+           { wrappedJSObject: { error: firstError } },
+           "remote-settings:broken-sync-error"
+@@ -607,9 +550,7 @@ function remoteSettingsFunction() {
+     // Save current Etag for next poll.
+     lazy.gPrefs.setStringPref(PREF_SETTINGS_LAST_ETAG, timestamp);
+ 
+-    // Report the global synchronization success.
+     const status = lazy.UptakeTelemetry.STATUS.SUCCESS;
+-    await lazy.UptakeTelemetry.report(status, syncTelemetryArgs);
+     // Keep track of sync success in history.
+     await lazy.gSyncHistory
+       .store(timestamp, status)
+diff --git a/services/settings/test/unit/xpcshell.toml b/services/settings/test/unit/xpcshell.toml
+index 731eb18e9a..72ad5e458a 100644
+--- a/services/settings/test/unit/xpcshell.toml
++++ b/services/settings/test/unit/xpcshell.toml
+@@ -7,12 +7,6 @@ skip-if = [
+   "appname == 'thunderbird'", # Bug 1662758 - these tests don't pass if default bucket isn't "main".
+ ]
+ 
+-["test_attachments_downloader.js"]
+-support-files = ["test_attachments_downloader/**"]
+-skip-if = [
+-  "os == 'android'", # Bug 2042499
+-]
+-
+ ["test_remote_settings.js"]
+ skip-if = [
+   "os == 'android'", # Bug 2042499
+@@ -35,11 +29,6 @@ skip-if = [
+ 
+ ["test_remote_settings_release_prefs.js"]
+ 
+-["test_remote_settings_signatures.js"]
+-skip-if = [
+-  "os == 'android'", # Bug 2042499
+-]
+-
+ ["test_remote_settings_startup_bundle.js"]
+ support-files = ["test_remote_settings_startup_bundle/**"]
+ 
+@@ -55,8 +44,3 @@ skip-if = [
+ ["test_remote_settings_worker.js"]
+ 
+ ["test_shutdown_handling.js"]
+-
+-["test_uptake_telemetry.js"]
+-skip-if = [
+-  "os == 'android'", # Bug 2042499
+-]
+diff --git a/toolkit/components/backgroundhangmonitor/moz.build b/toolkit/components/backgroundhangmonitor/moz.build
+index 7211ee0200..e9aafada5f 100644
+--- a/toolkit/components/backgroundhangmonitor/moz.build
++++ b/toolkit/components/backgroundhangmonitor/moz.build
+@@ -20,14 +20,6 @@ if (
+ ):
+     DEFINES["MOZ_ENABLE_BACKGROUND_HANG_MONITOR"] = 1
+ 
+-    EXTRA_JS_MODULES += [
+-        "BHRTelemetryService.sys.mjs",
+-    ]
+-
+-    XPCOM_MANIFESTS += [
+-        "components.conf",
+-    ]
+-
+     XPCSHELL_TESTS_MANIFESTS += ["tests/xpcshell.toml"]
+ 
+ XPIDL_SOURCES += [
+diff --git a/toolkit/components/backgroundhangmonitor/tests/xpcshell.toml b/toolkit/components/backgroundhangmonitor/tests/xpcshell.toml
+index 2edfb7a087..688eae9c2c 100644
+--- a/toolkit/components/backgroundhangmonitor/tests/xpcshell.toml
++++ b/toolkit/components/backgroundhangmonitor/tests/xpcshell.toml
+@@ -1,23 +1,5 @@
+ [DEFAULT]
+ 
+-["test_BHRObserver.js"]
+-# BHR is disabled outside of nightly
+-run-sequentially = [
+-  "os == 'win'", # almost perma-fail in parallel on Windows
+-  "os == 'linux'", # almost perma-fail in parallel on Linux
+-]
+-support-files = ["child_cause_hang.js"]
+-skip-if = [
+-  "artifact", # Bug 2040417 - known limitation of FOG ping testing APIs
+-  "debug",
+-  "os == 'android' && arch == 'armeabi-v7a'", # Bug 1969481
+-  "os == 'mac' && os_version == '10.15' && arch == 'x86_64' && opt", # Bug 1417723
+-  "os == 'mac' && os_version == '14.70' && arch == 'x86_64' && opt", # Bug 1417723
+-  "os == 'mac' && os_version == '15.30' && arch == 'aarch64' && opt", # Bug 1417723
+-  "os == 'win' && msix",
+-  "release_or_beta",
+-]
+-
+ ["test_BHRShutdownAnnotation.js"]
+ # BHR is disabled outside of nightly
+ run-sequentially = [
+diff --git a/toolkit/components/extensions/Extension.sys.mjs b/toolkit/components/extensions/Extension.sys.mjs
+index 67eae53007..d8f8c90680 100644
+--- a/toolkit/components/extensions/Extension.sys.mjs
++++ b/toolkit/components/extensions/Extension.sys.mjs
+@@ -192,7 +192,6 @@ const PRIVILEGED_PERMS = new Set([
+   "activityLog",
+   "mozillaAddons",
+   "networkStatus",
+-  "telemetry",
+ ]);
+ 
+ const PRIVILEGED_PERMS_ANDROID_ONLY = new Set([
+diff --git a/toolkit/components/extensions/ExtensionStorageIDB.sys.mjs b/toolkit/components/extensions/ExtensionStorageIDB.sys.mjs
+index ecb8b732b7..6e74fb4479 100644
+--- a/toolkit/components/extensions/ExtensionStorageIDB.sys.mjs
++++ b/toolkit/components/extensions/ExtensionStorageIDB.sys.mjs
+@@ -8,7 +8,6 @@ import { IndexedDB } from "resource://gre/modules/IndexedDB.sys.mjs";
+ const lazy = XPCOMUtils.declareLazy({
+   ExtensionStorage: "resource://gre/modules/ExtensionStorage.sys.mjs",
+   ExtensionUtils: "resource://gre/modules/ExtensionUtils.sys.mjs",
+-  getTrimmedString: "resource://gre/modules/ExtensionTelemetry.sys.mjs",
+ 
+   disabledAutoResetOnCorrupted: {
+     // NOTE: this pref is meant to disable the auto reset of the
+@@ -67,7 +66,8 @@ var ErrorsTelemetry = {
+       error instanceof DataMigrationAbortedError
+     ) {
+       if (error.name.length > 80) {
+-        return lazy.getTrimmedString(error.name);
++        const { name } = error;
++        return `${name.slice(0, 40)}...${name.slice(-37)}`;
+       }
+ 
+       return error.name;
+diff --git a/toolkit/components/extensions/ext-toolkit.json b/toolkit/components/extensions/ext-toolkit.json
+index 38a435e567..6cfdb90040 100644
+--- a/toolkit/components/extensions/ext-toolkit.json
++++ b/toolkit/components/extensions/ext-toolkit.json
+@@ -150,12 +150,6 @@
+     "scopes": ["addon_parent", "content_parent", "devtools_parent"],
+     "paths": [["storage"]]
+   },
+-  "telemetry": {
+-    "url": "chrome://extensions/content/parent/ext-telemetry.js",
+-    "schema": "chrome://extensions/content/schemas/telemetry.json",
+-    "scopes": ["addon_parent"],
+-    "paths": [["telemetry"]]
+-  },
+   "test": {
+     "schema": "chrome://extensions/content/schemas/test.json",
+     "scopes": ["content_child"]
+diff --git a/toolkit/components/extensions/jar.mn b/toolkit/components/extensions/jar.mn
+index c889b6c6d1..0508dd61cb 100644
+--- a/toolkit/components/extensions/jar.mn
++++ b/toolkit/components/extensions/jar.mn
+@@ -44,7 +44,6 @@ toolkit.jar:
+     content/extensions/parent/ext-scripting.js (parent/ext-scripting.js)
+     content/extensions/parent/ext-storage.js (parent/ext-storage.js)
+     content/extensions/parent/ext-tabs-base.js (parent/ext-tabs-base.js)
+-    content/extensions/parent/ext-telemetry.js (parent/ext-telemetry.js)
+     content/extensions/parent/ext-theme.js (parent/ext-theme.js)
+     content/extensions/parent/ext-toolkit.js (parent/ext-toolkit.js)
+     content/extensions/parent/ext-trial-ml.js (parent/ext-trial-ml.js)
+diff --git a/toolkit/components/extensions/moz.build b/toolkit/components/extensions/moz.build
+index 532de7b686..ed6cf40300 100644
+--- a/toolkit/components/extensions/moz.build
++++ b/toolkit/components/extensions/moz.build
+@@ -36,7 +36,6 @@ EXTRA_JS_MODULES += [
+     "ExtensionStorageSync.sys.mjs",
+     "ExtensionStorageSyncKinto.sys.mjs",
+     "ExtensionTaskScheduler.sys.mjs",
+-    "ExtensionTelemetry.sys.mjs",
+     "ExtensionUserScripts.sys.mjs",
+     "ExtensionUserScriptsContent.sys.mjs",
+     "ExtensionUtils.sys.mjs",
+diff --git a/toolkit/components/extensions/schemas/jar.mn b/toolkit/components/extensions/schemas/jar.mn
+index 3a38aed611..dec71f87bf 100644
+--- a/toolkit/components/extensions/schemas/jar.mn
++++ b/toolkit/components/extensions/schemas/jar.mn
+@@ -47,7 +47,6 @@ toolkit.jar:
+     content/extensions/schemas/runtime.json
+     content/extensions/schemas/scripting.json
+     content/extensions/schemas/storage.json
+-    content/extensions/schemas/telemetry.json
+     content/extensions/schemas/test.json
+     content/extensions/schemas/theme.json
+     content/extensions/schemas/trial_ml.json
+diff --git a/toolkit/components/extensions/test/xpcshell/test_ext_permissions.js b/toolkit/components/extensions/test/xpcshell/test_ext_permissions.js
+index 182abcebe5..2a844ec830 100644
+--- a/toolkit/components/extensions/test/xpcshell/test_ext_permissions.js
++++ b/toolkit/components/extensions/test/xpcshell/test_ext_permissions.js
+@@ -754,7 +754,6 @@ const GRANTED_WITHOUT_USER_PROMPT = [
+   "publicSuffix",
+   "scripting",
+   "storage",
+-  "telemetry",
+   "theme",
+   "unlimitedStorage",
+   "webRequest",
+diff --git a/toolkit/components/extensions/test/xpcshell/xpcshell-common.toml b/toolkit/components/extensions/test/xpcshell/xpcshell-common.toml
+index d3ddec0e4e..44a8e8bfd3 100644
+--- a/toolkit/components/extensions/test/xpcshell/xpcshell-common.toml
++++ b/toolkit/components/extensions/test/xpcshell/xpcshell-common.toml
+@@ -771,8 +771,6 @@ skip-if = [
+   "os == 'android'", # Bug 1258975 on android.
+ ]
+ 
+-["test_ext_telemetry.js"]
+-
+ ["test_ext_theme_experiments.js"]
+ skip-if = [
+   "os == 'android'", # Themes aren't supported on android.
+diff --git a/toolkit/components/ml/actors/MLEngineParent.sys.mjs b/toolkit/components/ml/actors/MLEngineParent.sys.mjs
+index eb18a34b1a..018e6774b7 100644
+--- a/toolkit/components/ml/actors/MLEngineParent.sys.mjs
++++ b/toolkit/components/ml/actors/MLEngineParent.sys.mjs
+@@ -2,7 +2,6 @@
+  * License, v. 2.0. If a copy of the MPL was not distributed with this
+  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+ import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
+-import { MLTelemetry } from "chrome://global/content/ml/MLTelemetry.sys.mjs";
+ 
+ /**
+  * @import { MLEngineChild } from "./MLEngineChild.sys.mjs"
+@@ -261,7 +260,7 @@ export class MLEngineParent extends JSProcessActorParent {
+       });
+     }
+ 
+-    const { featureId, engineId } = pipelineOptions;
++    const { engineId } = pipelineOptions;
+     if (!engineId) {
+       throw new Error("Expected to receive an engineId in the PipelineOptions");
+     }
+@@ -311,8 +310,6 @@ export class MLEngineParent extends JSProcessActorParent {
+         );
+       }
+ 
+-      const start = ChromeUtils.now();
+-
+       // Parent-owned controller used to cancel engine-related operations
+       // (e.g. model downloads) if the engine is terminated during creation.
+       abortController = new AbortController();
+@@ -348,28 +345,11 @@ export class MLEngineParent extends JSProcessActorParent {
+       Services.obs.addObserver(engine, "ipc:content-shutdown", true);
+       engine.isObserving = true;
+ 
+-      const creationTime = ChromeUtils.now() - start;
+-
+-      engine.telemetry.recordEngineCreationSuccessFlow({
+-        engineId,
+-        duration: creationTime,
+-      });
+-
+       // TODO - What happens if the engine is already killed here?
+       return engine;
+     } catch (error) {
+       // Abort any pending operations as the engine creating failed
+       abortController?.abort();
+-      const { modelId, taskName, flowId } = pipelineOptions;
+-      const telemetry = new MLTelemetry({ featureId, flowId });
+-      telemetry.recordEngineCreationFailure({
+-        modelId,
+-        featureId,
+-        taskName,
+-        engineId,
+-        error,
+-      });
+-
+       throw error;
+     } finally {
+       MLEngineParent.engineLocks.delete(engineId);
+@@ -1148,10 +1128,6 @@ export class MLEngine {
+     /** @type {PipelineOptions} */
+     this.pipelineOptions = pipelineOptions;
+     this.notificationsCallback = notificationsCallback;
+-    this.telemetry = new MLTelemetry({
+-      featureId: pipelineOptions.featureId,
+-      flowId: pipelineOptions.flowId,
+-    });
+     this.QueryInterface = ChromeUtils.generateQI([
+       "nsIObserver",
+       "nsISupportsWeakReference",
+@@ -1439,7 +1415,6 @@ export class MLEngine {
+         const request = this.#requests.get(requestId);
+         if (request) {
+           if (error) {
+-            this.telemetry.recordRunInferenceFailure(error);
+             request.reject(error);
+           } else if (response) {
+             // Validate response before returning to caller
+@@ -1448,10 +1423,6 @@ export class MLEngine {
+             if (!validatedResponse) {
+               request.reject(new Error("Response failed security validation"));
+             } else {
+-              this.telemetry.recordRunInferenceSuccessFlow(
+-                this.engineId,
+-                validatedResponse.metrics
+-              );
+               // Attach resource metrics from the child process
+               validatedResponse.resourcesBefore = resourcesBefore;
+               validatedResponse.resourcesAfter = resourcesAfter;
+@@ -1611,8 +1582,6 @@ export class MLEngine {
+       throw new Error("Request failed security validation");
+     }
+ 
+-    const beforeRun = ChromeUtils.now();
+-
+     this.#port.postMessage(
+       {
+         type: "EnginePort:Run",
+@@ -1625,15 +1594,6 @@ export class MLEngine {
+ 
+     const result = await resolvers.promise;
+ 
+-    this.telemetry.recordEngineRun({
+-      beforeRun,
+-      resourcesBefore: result.resourcesBefore,
+-      resourcesAfter: result.resourcesAfter,
+-      engineId: this.engineId,
+-      modelId: this.pipelineOptions.modelId,
+-      backend: this.pipelineOptions.backend,
+-    });
+-
+     return result;
+   }
+ 
+@@ -1797,17 +1757,6 @@ export class MLEngine {
+         ` (${this.pipelineOptions.backend} ${this.pipelineOptions.modelId})`
+     );
+ 
+-    this.telemetry.recordEngineRun({
+-      beforeRun: startTime,
+-      resourcesBefore: result.resourcesBefore,
+-      resourcesAfter: result.resourcesAfter,
+-      engineId: this.engineId,
+-      modelId: this.pipelineOptions.modelId,
+-      backend: this.pipelineOptions.backend,
+-      tokenCount,
+-      characterCount,
+-    });
+-
+     return result;
+   }
+ }
+diff --git a/toolkit/components/ml/jar.mn b/toolkit/components/ml/jar.mn
+index 569da797fc..0915267bd0 100644
+--- a/toolkit/components/ml/jar.mn
++++ b/toolkit/components/ml/jar.mn
+@@ -19,7 +19,6 @@ toolkit.jar:
+     content/global/ml/OPFS.sys.mjs             	          (content/OPFS.sys.mjs)
+     content/global/ml/ThomSample.mjs                      (content/ThomSample.mjs)
+     content/global/ml/backends/LlamaCppPipeline.mjs       (content/backends/LlamaCppPipeline.mjs)
+-    content/global/ml/MLTelemetry.sys.mjs                 (MLTelemetry.sys.mjs)
+     content/global/ml/security/ConditionEvaluator.sys.mjs            (security/ConditionEvaluator.sys.mjs)
+     content/global/ml/security/DecisionTypes.sys.mjs                 (security/DecisionTypes.sys.mjs)
+     content/global/ml/security/PolicyEvaluator.sys.mjs               (security/PolicyEvaluator.sys.mjs)
+diff --git a/toolkit/components/pdfjs/content/GeckoViewPdfjsParent.sys.mjs b/toolkit/components/pdfjs/content/GeckoViewPdfjsParent.sys.mjs
+index 9b64691489..7146a10dd4 100644
+--- a/toolkit/components/pdfjs/content/GeckoViewPdfjsParent.sys.mjs
++++ b/toolkit/components/pdfjs/content/GeckoViewPdfjsParent.sys.mjs
+@@ -17,7 +17,6 @@ import { GeckoViewActorParent } from "resource://gre/modules/GeckoViewActorParen
+ 
+ const lazy = {};
+ ChromeUtils.defineESModuleGetters(lazy, {
+-  PdfJsTelemetry: "resource://pdf.js/PdfJsTelemetry.sys.mjs",
+   PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
+ });
+ 
+@@ -188,8 +187,6 @@ class FileSaver {
+       return;
+     }
+ 
+-    lazy.PdfJsTelemetry.onGeckoview("save_as_pdf_tapped");
+-
+     this.#callback = aCallback;
+     this.#browser.sendMessageToActor(
+       "PDFJS:Child:handleEvent",
+@@ -225,9 +222,7 @@ class FileSaver {
+           requestExternalApp: false,
+         });
+       }
+-      lazy.PdfJsTelemetry.onGeckoview("download_succeeded");
+     } catch (e) {
+-      lazy.PdfJsTelemetry.onGeckoview("download_failed");
+       if (this.#callback) {
+         this.#callback?.onError(`Cannot save the pdf: ${e}.`);
+       } else {
+@@ -260,8 +255,6 @@ export class GeckoViewPdfjsParent extends GeckoViewActorParent {
+         return this.#getExperimentFeature();
+       case "PDFJS:Parent:recordExposure":
+         return this.#recordExposure();
+-      case "PDFJS:Parent:reportTelemetry":
+-        return this.#reportTelemetry(aMsg);
+       default:
+         break;
+     }
+@@ -352,10 +345,6 @@ export class GeckoViewPdfjsParent extends GeckoViewActorParent {
+       warn`Cannot record experiment exposure: ${e}`;
+     }
+   }
+-
+-  #reportTelemetry(aMsg) {
+-    lazy.PdfJsTelemetry.report(aMsg.data);
+-  }
+ }
+ 
+ const { debug, warn } = GeckoViewPdfjsParent.initLogging(
+diff --git a/toolkit/components/pdfjs/jar.mn b/toolkit/components/pdfjs/jar.mn
+index 2b5a220dbe..e892e8387d 100644
+--- a/toolkit/components/pdfjs/jar.mn
++++ b/toolkit/components/pdfjs/jar.mn
+@@ -2,7 +2,6 @@ pdfjs.jar:
+ % resource pdf.js %content/
+  content/PdfJs.sys.mjs (content/PdfJs.sys.mjs)
+  content/PdfJsNetwork.sys.mjs (content/PdfJsNetwork.sys.mjs)
+- content/PdfJsTelemetry.sys.mjs (content/PdfJsTelemetry.sys.mjs)
+  content/PdfSandbox.sys.mjs (content/PdfSandbox.sys.mjs)
+  content/PdfStreamConverter.sys.mjs (content/PdfStreamConverter.sys.mjs)
+  content/build/	(content/build/*)
+diff --git a/toolkit/components/places/PlacesDBUtils.sys.mjs b/toolkit/components/places/PlacesDBUtils.sys.mjs
+index 453d851389..4398285a25 100644
+--- a/toolkit/components/places/PlacesDBUtils.sys.mjs
++++ b/toolkit/components/places/PlacesDBUtils.sys.mjs
+@@ -2,7 +2,6 @@
+  * License, v. 2.0. If a copy of the MPL was not distributed with this
+  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+ 
+-const BYTES_PER_MEBIBYTE = 1048576;
+ const MS_PER_DAY = 86400000;
+ // Threshold value for removeOldCorruptDBs.
+ // Corrupt DBs older than this value are removed.
+@@ -1008,205 +1007,6 @@ export var PlacesDBUtils = {
+     return logs;
+   },
+ 
+-  /**
+-   * Collects telemetry data and reports it to Telemetry.
+-   *
+-   * Note: although this function isn't actually async, we keep it async to
+-   * allow us to maintain a simple, consistent API for the tasks within this object.
+-   *
+-   */
+-  async telemetry() {
+-    // The following array contains an ordered list of entries that are
+-    // processed to collect telemetry data.  Each entry has these properties:
+-    //
+-    //  distribution: The Glean distribution metric to update.
+-    //  quantity:  The Glean quantity metric to update.
+-    //  query:     This is optional.  If present, contains a database command
+-    //             that will be executed asynchronously, and whose result will
+-    //             be added to the telemetry histogram.
+-    //  callback:  This is optional.  If present, contains a function that must
+-    //             return the value that will be added to the glean metric.
+-    //             If a query is also present, its result is passed
+-    //             as the first argument of the function.  If the function
+-    //             raises an exception, no data is added to the metric.
+-    let probes = [
+-      {
+-        distribution: Glean.places.pagesCount,
+-        query: "SELECT count(*) FROM moz_places",
+-      },
+-
+-      {
+-        distribution: Glean.places.bookmarksCount,
+-        query: `SELECT count(*) FROM moz_bookmarks b
+-                    JOIN moz_bookmarks t ON t.id = b.parent
+-                    AND t.parent <> :tags_folder
+-                    WHERE b.type = :type_bookmark`,
+-        params: {
+-          tags_folder: lazy.PlacesUtils.tagsFolderId,
+-          type_bookmark: lazy.PlacesUtils.bookmarks.TYPE_BOOKMARK,
+-        },
+-      },
+-
+-      {
+-        distribution: Glean.places.tagsCount,
+-        query: `SELECT count(*) FROM moz_bookmarks
+-                    WHERE parent = :tags_folder`,
+-        params: {
+-          tags_folder: lazy.PlacesUtils.tagsFolderId,
+-        },
+-      },
+-
+-      {
+-        distribution: Glean.places.keywordsCount,
+-        query: "SELECT count(*) FROM moz_keywords",
+-      },
+-
+-      {
+-        distribution: Glean.places.sortedBookmarksPerc,
+-        query: `SELECT IFNULL(ROUND((
+-                      SELECT count(*) FROM moz_bookmarks b
+-                      JOIN moz_bookmarks p ON p.id = b.parent
+-                      JOIN moz_bookmarks g ON g.id = p.parent
+-                      WHERE g.guid <> :root_guid
+-                        AND g.guid <> :tags_guid
+-                        AND b.type  = :type_bookmark
+-                      ) * 100 / (
+-                      SELECT count(*) FROM moz_bookmarks b
+-                      JOIN moz_bookmarks p ON p.id = b.parent
+-                      JOIN moz_bookmarks g ON g.id = p.parent
+-                      AND g.guid <> :tags_guid
+-                      WHERE b.type = :type_bookmark
+-                    )), 0)`,
+-        params: {
+-          root_guid: lazy.PlacesUtils.bookmarks.rootGuid,
+-          tags_guid: lazy.PlacesUtils.bookmarks.tagsGuid,
+-          type_bookmark: lazy.PlacesUtils.bookmarks.TYPE_BOOKMARK,
+-        },
+-      },
+-
+-      {
+-        distribution: Glean.places.taggedBookmarksPerc,
+-        query: `SELECT IFNULL(ROUND((
+-                      SELECT count(*) FROM moz_bookmarks b
+-                      JOIN moz_bookmarks t ON t.id = b.parent
+-                      AND t.parent = :tags_folder
+-                      ) * 100 / (
+-                      SELECT count(*) FROM moz_bookmarks b
+-                      JOIN moz_bookmarks t ON t.id = b.parent
+-                      AND t.parent <> :tags_folder
+-                      WHERE b.type = :type_bookmark
+-                    )), 0)`,
+-        params: {
+-          tags_folder: lazy.PlacesUtils.tagsFolderId,
+-          type_bookmark: lazy.PlacesUtils.bookmarks.TYPE_BOOKMARK,
+-        },
+-      },
+-
+-      {
+-        distribution: Glean.places.databaseFilesize,
+-        async callback() {
+-          let placesDbPath = PathUtils.join(
+-            PathUtils.profileDir,
+-            "places.sqlite"
+-          );
+-          let info = await IOUtils.stat(placesDbPath);
+-          return Math.floor(info.size / BYTES_PER_MEBIBYTE);
+-        },
+-      },
+-
+-      {
+-        distribution: Glean.places.databaseFaviconsFilesize,
+-        async callback() {
+-          let faviconsDbPath = PathUtils.join(
+-            PathUtils.profileDir,
+-            "favicons.sqlite"
+-          );
+-          let info = await IOUtils.stat(faviconsDbPath);
+-          return Math.floor(info.size / BYTES_PER_MEBIBYTE);
+-        },
+-      },
+-
+-      {
+-        distribution: Glean.places.databaseSemanticHistoryFilesize,
+-        async callback() {
+-          let semanticDbPath = PathUtils.join(
+-            PathUtils.profileDir,
+-            "places_semantic.sqlite"
+-          );
+-          let info = await IOUtils.stat(semanticDbPath);
+-          return Math.floor(info.size / BYTES_PER_MEBIBYTE);
+-        },
+-      },
+-
+-      {
+-        distribution: Glean.places.annosPagesCount,
+-        query: "SELECT count(*) FROM moz_annos",
+-      },
+-
+-      {
+-        distribution: Glean.places.maintenanceDaysfromlast,
+-        callback() {
+-          try {
+-            let lastMaintenance = Services.prefs.getIntPref(
+-              "places.database.lastMaintenance"
+-            );
+-            let nowSeconds = Math.floor(Date.now() / 1000);
+-            return Math.floor((nowSeconds - lastMaintenance) / 86400);
+-          } catch (ex) {
+-            return 60;
+-          }
+-        },
+-      },
+-      {
+-        quantity: Glean.places.pagesNeedFrecencyRecalculation,
+-        query: "SELECT count(*) FROM moz_places WHERE recalc_frecency = 1",
+-      },
+-      {
+-        quantity: Glean.places.previousdayVisits,
+-        query: `SELECT COUNT(*) from moz_places
+-                      WHERE hidden=0 AND last_visit_date < (strftime('%s', 'now', 'start of day') * 1000000)
+-                      AND last_visit_date > (strftime('%s', 'now', 'start of day', '-1 day') * 1000000)
+-                      AND last_visit_date IS NOT NULL;`,
+-      },
+-    ];
+-
+-    for (let probe of probes) {
+-      try {
+-        let val;
+-        if ("query" in probe) {
+-          let db = await lazy.PlacesUtils.promiseDBConnection();
+-          val = (
+-            await db.execute(probe.query, probe.params || {})
+-          )[0].getResultByIndex(0);
+-        }
+-        // Report the result of the probe through Telemetry.
+-        // The resulting promise cannot reject.
+-        if ("callback" in probe) {
+-          val = await probe.callback();
+-        }
+-        if (probe.distribution) {
+-          // Memory distributions have the method named 'accumulate'
+-          // instead of 'accumulateSingleSample'.
+-          if ("accumulateSingleSample" in probe.distribution) {
+-            probe.distribution.accumulateSingleSample(val);
+-          } else if ("accumulate" in probe.distribution) {
+-            probe.distribution.accumulate(val);
+-          }
+-        } else if (probe.quantity) {
+-          probe.quantity.set(val);
+-        } else {
+-          throw new Error("Unknwon telemetry probe type");
+-        }
+-      } catch (ex) {
+-        // We want to execute the next steps anyway, for certain probes it is
+-        // expected that the file may be missing.
+-        if (ex.code != DOMException.NOT_FOUND_ERR) {
+-          console.error(ex);
+-        }
+-      }
+-    }
+-  },
+-
+   /**
+    * Remove old and useless places.sqlite.corrupt files.
+    *
+diff --git a/toolkit/components/places/tests/unit/test_PlacesSemanticHistoryManager.js b/toolkit/components/places/tests/unit/test_PlacesSemanticHistoryManager.js
+index 712caf0e49..a2737f0523 100644
+--- a/toolkit/components/places/tests/unit/test_PlacesSemanticHistoryManager.js
++++ b/toolkit/components/places/tests/unit/test_PlacesSemanticHistoryManager.js
+@@ -295,14 +295,6 @@ add_task(async function test_removeDatabaseFilesOnDisable() {
+     await IOUtils.exists(semanticManager.semanticDB.databaseFilePath + "-wal")
+   );
+ 
+-  Services.fog.testResetFOG();
+-  await PlacesDBUtils.telemetry();
+-  Assert.equal(
+-    Glean.places.databaseSemanticHistoryFilesize.testGetValue().count,
+-    1,
+-    "Check for file size being collected"
+-  );
+-
+   await semanticManager.shutdown();
+ 
+   // Create a new instance of the manager after disabling the feature.
+diff --git a/toolkit/components/places/tests/unit/xpcshell.toml b/toolkit/components/places/tests/unit/xpcshell.toml
+index 760dae6c22..176b1f5275 100644
+--- a/toolkit/components/places/tests/unit/xpcshell.toml
++++ b/toolkit/components/places/tests/unit/xpcshell.toml
+@@ -239,9 +239,6 @@ support-files = [
+ 
+ ["test_tagging.js"]
+ 
+-["test_telemetry.js"]
+-prefs = ["security.storage.encryption.sqlite.enabled=false"]
+-
+ ["test_update_frecency_after_delete.js"]
+ 
+ ["test_utils_backups_create.js"]
+diff --git a/toolkit/components/telemetry/app/TelemetryControllerParent.sys.mjs b/toolkit/components/telemetry/app/TelemetryControllerParent.sys.mjs
+index 26f775223c..807515ffba 100644
+--- a/toolkit/components/telemetry/app/TelemetryControllerParent.sys.mjs
++++ b/toolkit/components/telemetry/app/TelemetryControllerParent.sys.mjs
+@@ -26,7 +26,6 @@ const NEWPROFILE_PING_DEFAULT_DELAY = 30 * 60 * 1000;
+ // Ping types.
+ const PING_TYPE_MAIN = "main";
+ const PING_TYPE_DELETION_REQUEST = "deletion-request";
+-const PING_TYPE_UNINSTALL = "uninstall";
+ 
+ // Session ping reasons.
+ const REASON_GATHER_PAYLOAD = "gather-payload";
+@@ -36,34 +35,17 @@ const lazy = {};
+ 
+ ChromeUtils.defineESModuleGetters(lazy, {
+   ClientID: "resource://gre/modules/ClientID.sys.mjs",
+-  CoveragePing: "resource://gre/modules/CoveragePing.sys.mjs",
+   NimbusFeatures: "resource://nimbus/ExperimentAPI.sys.mjs",
+   TelemetryArchive: "resource://gre/modules/TelemetryArchive.sys.mjs",
+   TelemetryEnvironment: "resource://gre/modules/TelemetryEnvironment.sys.mjs",
+-  TelemetryEventPing: "resource://gre/modules/EventPing.sys.mjs",
+-  TelemetryHealthPing: "resource://gre/modules/HealthPing.sys.mjs",
+   TelemetryReportingPolicy:
+     "resource://gre/modules/TelemetryReportingPolicy.sys.mjs",
+   TelemetrySend: "resource://gre/modules/TelemetrySend.sys.mjs",
+   TelemetrySession: "resource://gre/modules/TelemetrySession.sys.mjs",
+   TelemetryStorage: "resource://gre/modules/TelemetryStorage.sys.mjs",
+-  TelemetryUntrustedModulesPing:
+-    "resource://gre/modules/UntrustedModulesPing.sys.mjs",
+-  UninstallPing: "resource://gre/modules/UninstallPing.sys.mjs",
+   UpdatePing: "resource://gre/modules/UpdatePing.sys.mjs",
+-  UsageReporting: "resource://gre/modules/UsageReporting.sys.mjs",
+ });
+ 
+-if (
+-  AppConstants.platform === "win" &&
+-  AppConstants.MOZ_APP_NAME !== "thunderbird"
+-) {
+-  ChromeUtils.defineESModuleGetters(lazy, {
+-    // eslint-disable-next-line mozilla/no-browser-refs-in-toolkit
+-    BrowserUsageTelemetry: "resource:///modules/BrowserUsageTelemetry.sys.mjs",
+-  });
+-}
+-
+ /**
+  * This is a policy object used to override behavior for testing.
+  */
+@@ -237,19 +219,6 @@ export var TelemetryController = Object.freeze({
+     return Impl.removeAbortedSessionPing();
+   },
+ 
+-  /**
+-   * Create an uninstall ping and write it to disk, replacing any already present.
+-   * This is stored independently from other pings, and only read by
+-   * the Windows uninstaller.
+-   *
+-   * WINDOWS ONLY, does nothing and resolves immediately on other platforms.
+-   *
+-   * @return {Promise} Resolved when the ping has been saved.
+-   */
+-  saveUninstallPing() {
+-    return Impl.saveUninstallPing();
+-  },
+-
+   /**
+    * Allows the sync ping to tell the controller that it is initializing, so
+    * should be included in the orderly shutdown process.
+@@ -676,29 +645,6 @@ var Impl = {
+     return lazy.TelemetryStorage.removeAbortedSessionPing();
+   },
+ 
+-  async saveUninstallPing() {
+-    if (AppConstants.platform != "win") {
+-      return undefined;
+-    }
+-
+-    this._log.trace("saveUninstallPing");
+-
+-    let payload = {};
+-    try {
+-      payload.otherInstalls = lazy.UninstallPing.getOtherInstallsCount();
+-      this._log.info(
+-        "saveUninstallPing - otherInstalls",
+-        payload.otherInstalls
+-      );
+-    } catch (e) {
+-      this._log.warn("saveUninstallPing - getOtherInstallCount failed", e);
+-    }
+-    const options = { addClientId: true, addEnvironment: true };
+-    const pingData = this.assemblePing(PING_TYPE_UNINSTALL, payload, options);
+-
+-    return lazy.TelemetryStorage.saveUninstallPing(pingData);
+-  },
+-
+   /**
+    * This triggers basic telemetry initialization and schedules a full initialized for later
+    * for performance reasons.
+@@ -838,30 +784,9 @@ var Impl = {
+           // in the future.
+           lazy.TelemetryStorage.removeFHRDatabase();
+ 
+-          // The init sequence is forced to run on shutdown for short sessions and
+-          // we don't want to start everything.
+-          if (!this._shuttingDown) {
+-            // Send coverage ping.
+-            await lazy.CoveragePing.startup();
+-
+-            // Start the untrusted modules ping, which reports events where
+-            // untrusted modules were loaded into the Firefox process.
+-            if (AppConstants.platform == "win") {
+-              lazy.TelemetryUntrustedModulesPing.start();
+-            }
+-          }
+-
+-          lazy.TelemetryEventPing.startup();
+-
+-          if (uploadEnabled) {
+-            await this.saveUninstallPing().catch(e =>
+-              this._log.warn("_delayedInitTask - saveUninstallPing failed", e)
+-            );
+-          } else {
+-            await lazy.TelemetryStorage.removeUninstallPings().catch(e =>
+-              this._log.warn("_delayedInitTask - saveUninstallPing", e)
+-            );
+-          }
++          await lazy.TelemetryStorage.removeUninstallPings().catch(e =>
++            this._log.warn("_delayedInitTask - removeUninstallPings", e)
++          );
+ 
+           this._delayedInitTaskDeferred.resolve();
+         } catch (e) {
+@@ -900,8 +825,6 @@ var Impl = {
+ 
+       lazy.UpdatePing.shutdown();
+ 
+-      lazy.TelemetryEventPing.shutdown();
+-
+       // Shutdown the sync ping if it is initialized - this is likely, but not
+       // guaranteed, to submit a "shutdown" sync ping.
+       if (this._fnSyncPingShutdown) {
+@@ -915,9 +838,6 @@ var Impl = {
+       // Stop any ping sending.
+       await lazy.TelemetrySend.shutdown();
+ 
+-      // Send latest data.
+-      await lazy.TelemetryHealthPing.shutdown();
+-
+       await lazy.TelemetrySession.shutdown();
+       await Services.telemetry.shutdown();
+ 
+@@ -993,9 +913,6 @@ var Impl = {
+         if (aData == TelemetryUtils.Preferences.FhrUploadEnabled) {
+           return this._onUploadPrefChange();
+         }
+-        if (aData == "datareporting.usage.uploadEnabled") {
+-          return lazy.UsageReporting._onUsagePrefChange();
+-        }
+     }
+     return undefined;
+   },
+@@ -1132,11 +1049,6 @@ var Impl = {
+         this
+       );
+     }
+-    if (AppConstants.MOZ_APP_NAME == "firefox") {
+-      // Firefox-only: watch the usage reporting setting to enable, disable, and
+-      // trigger "usage-deletion-request" pings.
+-      Services.prefs.addObserver("datareporting.usage.uploadEnabled", this);
+-    }
+   },
+ 
+   /**
+@@ -1149,9 +1061,6 @@ var Impl = {
+         this
+       );
+     }
+-    if (AppConstants.MOZ_APP_NAME == "firefox") {
+-      Services.prefs.removeObserver("datareporting.usage.uploadEnabled", this);
+-    }
+   },
+ 
+   /**
+@@ -1234,22 +1143,6 @@ var Impl = {
+       NEWPROFILE_PING_DEFAULT_DELAY
+     );
+ 
+-    if (
+-      AppConstants.platform == "win" &&
+-      AppConstants.MOZ_APP_NAME !== "thunderbird"
+-    ) {
+-      try {
+-        // This is asynchronous, but we aren't going to await on it now. Just
+-        // kick it off.
+-        lazy.BrowserUsageTelemetry.reportInstallationTelemetry();
+-      } catch (ex) {
+-        this._log.warn(
+-          "scheduleNewProfilePing - reportInstallationTelemetry failed",
+-          ex
+-        );
+-      }
+-    }
+-
+     this._delayedNewPingTask = new DeferredTask(async () => {
+       try {
+         await this.sendNewProfilePing();
+@@ -1269,34 +1162,6 @@ var Impl = {
+       "sendNewProfilePing - shutting down: " + this._shuttingDown
+     );
+ 
+-    if (
+-      AppConstants.platform == "win" &&
+-      AppConstants.MOZ_APP_NAME !== "thunderbird"
+-    ) {
+-      let failureReason = "UnknownError";
+-      try {
+-        await lazy.BrowserUsageTelemetry.reportInstallationTelemetry();
+-        failureReason = "NoError";
+-      } catch (ex) {
+-        this._log.warn(
+-          "sendNewProfilePing - reportInstallationTelemetry failed",
+-          ex
+-        );
+-        // Overwrite with a more specific error if possible.
+-        failureReason = ex.name;
+-      } finally {
+-        // No dataPathOverride here so we can check the default location
+-        // for installation_telemetry.json
+-        let dataPath = Services.dirsvc.get("GreD", Ci.nsIFile);
+-        dataPath.append("installation_telemetry.json");
+-        let fileExists = await IOUtils.exists(dataPath.path);
+-        if (!fileExists) {
+-          failureReason = "NotFoundError";
+-        }
+-        Glean.installationFirstSeen.failureReason.set(failureReason);
+-      }
+-    }
+-
+     const scalars = Services.telemetry.getSnapshotForScalars(
+       "new-profile",
+       /* clear */ true
+diff --git a/toolkit/components/telemetry/app/TelemetrySend.sys.mjs b/toolkit/components/telemetry/app/TelemetrySend.sys.mjs
+index 81dd0bd7c2..805d933458 100644
+--- a/toolkit/components/telemetry/app/TelemetrySend.sys.mjs
++++ b/toolkit/components/telemetry/app/TelemetrySend.sys.mjs
+@@ -22,7 +22,6 @@ const lazy = {};
+ 
+ ChromeUtils.defineESModuleGetters(lazy, {
+   NimbusFeatures: "resource://nimbus/ExperimentAPI.sys.mjs",
+-  TelemetryHealthPing: "resource://gre/modules/HealthPing.sys.mjs",
+   TelemetryReportingPolicy:
+     "resource://gre/modules/TelemetryReportingPolicy.sys.mjs",
+   TelemetryStorage: "resource://gre/modules/TelemetryStorage.sys.mjs",
+@@ -1387,8 +1386,6 @@ export var TelemetrySendImpl = {
+       );
+       // We don't need to call |request.abort()| as it was not sent yet.
+       this._pendingPingRequests.delete(id);
+-
+-      lazy.TelemetryHealthPing.recordDiscardedPing(ping.type);
+       return { promise: lazy.TelemetryStorage.removePendingPing(id) };
+     }
+ 
+@@ -1500,8 +1497,6 @@ export var TelemetrySendImpl = {
+         failure = XHR_ERROR_TYPE[request.errorCode];
+       }
+ 
+-      lazy.TelemetryHealthPing.recordSendFailure(failure);
+-
+       Glean.telemetry.sendFailureType[failure].add(1);
+       Glean.telemetry.sendFailureTypePerPing.get(ping.type, failure).add(1);
+ 
+diff --git a/toolkit/components/telemetry/app/TelemetryStorage.sys.mjs b/toolkit/components/telemetry/app/TelemetryStorage.sys.mjs
+index bad4ac0492..af13299133 100644
+--- a/toolkit/components/telemetry/app/TelemetryStorage.sys.mjs
++++ b/toolkit/components/telemetry/app/TelemetryStorage.sys.mjs
+@@ -29,7 +29,6 @@ ChromeUtils.defineLazyGetter(lazy, "gAbortedSessionFilePath", function () {
+   return PathUtils.join(lazy.gDataReportingDir, ABORTED_SESSION_FILE_NAME);
+ });
+ ChromeUtils.defineESModuleGetters(lazy, {
+-  TelemetryHealthPing: "resource://gre/modules/HealthPing.sys.mjs",
+ });
+ // Maxmimum time, in milliseconds, archive pings should be retained.
+ const MAX_ARCHIVED_PINGS_RETENTION_MS = 60 * 24 * 60 * 60 * 1000; // 60 days
+@@ -1504,10 +1503,6 @@ var TelemetryStorageImpl = {
+         Math.floor(fileSize / 1024 / 1024)
+       );
+       Glean.telemetry.pingSizeExceededPending.add(1);
+-
+-      // Currently we don't have the ping type available without loading the ping from disk.
+-      // Bug 1384903 will fix that.
+-      lazy.TelemetryHealthPing.recordDiscardedPing("<unknown>");
+       throw new Error(
+         "loadPendingPing - exceeded the maximum ping size: " + fileSize
+       );
+@@ -1830,10 +1825,6 @@ var TelemetryStorageImpl = {
+             Math.floor(info.size / 1024 / 1024)
+           );
+           Glean.telemetry.pingSizeExceededPending.add(1);
+-
+-          // Currently we don't have the ping type available without loading the ping from disk.
+-          // Bug 1384903 will fix that.
+-          lazy.TelemetryHealthPing.recordDiscardedPing("<unknown>");
+         }
+         continue;
+       }
+diff --git a/toolkit/components/telemetry/moz.build b/toolkit/components/telemetry/moz.build
+index 91ae53839b..ddbcfafee4 100644
+--- a/toolkit/components/telemetry/moz.build
++++ b/toolkit/components/telemetry/moz.build
+@@ -6,10 +6,6 @@ include("/ipc/chromium/chromium-config.mozbuild")
+ 
+ FINAL_LIBRARY = "xul"
+ 
+-DIRS = [
+-    "pingsender",
+-]
+-
+ DEFINES["MOZ_APP_VERSION"] = '"%s"' % CONFIG["MOZ_APP_VERSION"]
+ 
+ LOCAL_INCLUDES += [
+@@ -104,25 +100,11 @@ EXTRA_JS_MODULES += [
+     "app/TelemetryStorage.sys.mjs",
+     "app/TelemetryTimestamps.sys.mjs",
+     "app/TelemetryUtils.sys.mjs",
+-    "app/UsageReporting.sys.mjs",
+-    "pings/CoveragePing.sys.mjs",
+-    "pings/EventPing.sys.mjs",
+-    "pings/HealthPing.sys.mjs",
+     "pings/TelemetrySession.sys.mjs",
+-    "pings/UntrustedModulesPing.sys.mjs",
+     "pings/UpdatePing.sys.mjs",
+     "TelemetryStartup.sys.mjs",
+ ]
+ 
+-EXTRA_JS_MODULES.backgroundtasks += [
+-    "pings/BackgroundTask_pingsender.sys.mjs",
+-]
+-
+-if CONFIG["OS_ARCH"] == "WINNT":
+-    EXTRA_JS_MODULES += [
+-        "pings/UninstallPing.sys.mjs",
+-    ]
+-
+ TESTING_JS_MODULES += [
+     "tests/unit/TelemetryArchiveTesting.sys.mjs",
+     "tests/unit/TelemetryEnvironmentTesting.sys.mjs",
+diff --git a/toolkit/components/telemetry/tests/marionette/tests/client/manifest.toml b/toolkit/components/telemetry/tests/marionette/tests/client/manifest.toml
+index fe7de51224..298fee205a 100644
+--- a/toolkit/components/telemetry/tests/marionette/tests/client/manifest.toml
++++ b/toolkit/components/telemetry/tests/marionette/tests/client/manifest.toml
+@@ -8,13 +8,6 @@ skip-if = [
+   "os == 'mac' && os_version == '14.70' && arch == 'x86_64' && debug", # Bug 1935204
+ ]
+ 
+-["test_fog_usage_reporting.py"]
+-skip-if = [
+-  "os == 'mac' && os_version == '14.70' && arch == 'x86_64' && debug", # Bug 1935204
+-  "os == 'win' && os_version == '11.26100' && arch == 'x86_64'", # Bug 1945328
+-  "os == 'win' && os_version == '11.26200' && arch == 'x86_64'", # Bug 1945328
+-]
+-
+ ["test_fog_user_activity.py"]
+ skip-if = [
+   "artifact", # Bug 1898464
+diff --git a/toolkit/components/telemetry/tests/unit/xpcshell.toml b/toolkit/components/telemetry/tests/unit/xpcshell.toml
+index 53f52d444e..031d31d3ce 100644
+--- a/toolkit/components/telemetry/tests/unit/xpcshell.toml
++++ b/toolkit/components/telemetry/tests/unit/xpcshell.toml
+@@ -22,24 +22,6 @@ skip-if = [
+ ]
+ tags = "addons"
+ 
+-["test_CoveragePing.js"]
+-run-if = [
+-  "os != 'android'", # Legacy telemetry is a lways disabled on Android
+-]
+-
+-["test_EventPing.js"]
+-run-if = [
+-  "os != 'android'", # Legacy telemetry is a lways disabled on Android
+-]
+-tags = "coverage"
+-
+-["test_HealthPing.js"]
+-skip-if = [
+-  "os == 'android' && arch == 'x86_64'",
+-  "os == 'win' && verify",
+-]
+-tags = "addons"
+-
+ ["test_MigratePendingPings.js"]
+ run-if = [
+   "os != 'android'", # Legacy telemetry is a lways disabled on Android
+@@ -50,11 +32,6 @@ run-if = [
+   "os != 'android'", # Legacy telemetry is a lways disabled on Android
+ ]
+ 
+-["test_PingSender.js"]
+-skip-if = [
+-  "os == 'android'",
+-]
+-
+ ["test_PrefMigrationForTOU.js"]
+ 
+ ["test_RDDScalars.js"]
+@@ -167,21 +144,6 @@ skip-if = [
+   "artifact", # disabled for artifact for bug 1982870.
+ ]
+ 
+-["test_UninstallPing.js"]
+-support-files = ["file_UninstallPing.worker.js"]
+-run-if = [
+-  "os == 'win'",
+-]
+-
+-["test_UsageReporting.js"]
+-tags = "coverage"
+-run-if = [
+-  "appname == 'firefox'",
+-]
+-skip-if = [
+-  "artifact", # See bug 1945662.
+-]
+-
+ ["test_UserInteraction.js"]
+ 
+ ["test_UserInteraction_annotations.js"]
+@@ -220,11 +182,3 @@ skip-if = [
+ run-if = [
+   "os != 'android'", # Android doesn't support telemetry though some tests manage to pass with xpcshell
+ ]
+-
+-["test_new_profile.js"]
+-run-if = [
+-  "os == 'win'",
+-]
+-skip-if = [
+-  "appname == 'thunderbird'", # Test requires modules from browser
+-]
+diff --git a/toolkit/components/translations/TranslationsFeature.sys.mjs b/toolkit/components/translations/TranslationsFeature.sys.mjs
+index c9542f8958..15277b1878 100644
+--- a/toolkit/components/translations/TranslationsFeature.sys.mjs
++++ b/toolkit/components/translations/TranslationsFeature.sys.mjs
+@@ -10,7 +10,6 @@ import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
+  * @property {typeof console} console
+  * @property {typeof import("chrome://global/content/translations/TranslationsUtils.mjs").TranslationsUtils} TranslationsUtils
+  * @property {typeof import("chrome://global/content/ml/EngineProcess.sys.mjs").EngineProcess} EngineProcess
+- * @property {typeof import("chrome://global/content/translations/TranslationsTelemetry.sys.mjs").TranslationsTelemetry} TranslationsTelemetry
+  * @property {typeof import("resource://gre/actors/TranslationsParent.sys.mjs").TranslationsParent} TranslationsParent
+  * @property {boolean} translationsEnabledPref
+  */
+diff --git a/toolkit/components/translations/jar.mn b/toolkit/components/translations/jar.mn
+index ed20ce2b52..5727de906f 100644
+--- a/toolkit/components/translations/jar.mn
++++ b/toolkit/components/translations/jar.mn
+@@ -11,7 +11,6 @@ toolkit.jar:
+     content/global/translations/translations-engine.sys.mjs   (content/translations-engine.sys.mjs)
+     content/global/translations/translations-engine.worker.js (content/translations-engine.worker.js)
+     content/global/translations/Translator.mjs                (content/Translator.mjs)
+-    content/global/translations/TranslationsTelemetry.sys.mjs (TranslationsTelemetry.sys.mjs)
+     content/global/translations/TranslationsFeature.sys.mjs   (TranslationsFeature.sys.mjs)
+     content/global/translations/TranslationsUtils.mjs         (TranslationsUtils.mjs)
+ 
+diff --git a/toolkit/components/url-classifier/tests/browser/browser.toml b/toolkit/components/url-classifier/tests/browser/browser.toml
+index 705da3757e..42efb09e89 100644
+--- a/toolkit/components/url-classifier/tests/browser/browser.toml
++++ b/toolkit/components/url-classifier/tests/browser/browser.toml
+@@ -7,8 +7,6 @@ support-files = [
+ 
+ ["browser_antifraud_annotation.js"]
+ 
+-["browser_check_channel_helper_telemetry.js"]
+-
+ ["browser_consentmanager_annotation.js"]
+ 
+ ["browser_defer_annotation_pref.js"]
+diff --git a/toolkit/content/jar.mn b/toolkit/content/jar.mn
+index 03434782f5..3c380524d1 100644
+--- a/toolkit/content/jar.mn
++++ b/toolkit/content/jar.mn
+@@ -33,12 +33,6 @@ toolkit.jar:
+    content/global/aboutRestricted/aboutRestricted.css (aboutRestricted/aboutRestricted.css)
+    content/global/aboutSupport.js
+ *  content/global/aboutSupport.xhtml
+-#ifndef MOZ_GLEAN_ANDROID
+-   content/global/aboutGlean.js
+-   content/global/aboutGlean.css
+-#endif
+-   content/global/aboutTelemetry.js
+-   content/global/aboutTelemetry.css
+    content/global/aboutUrlClassifier.js
+    content/global/aboutUrlClassifier.xhtml
+    content/global/aboutUrlClassifier.css
+diff --git a/toolkit/content/moz.build b/toolkit/content/moz.build
+index 2d439b3d61..0891ee4b80 100644
+--- a/toolkit/content/moz.build
++++ b/toolkit/content/moz.build
+@@ -197,9 +197,6 @@ with Files("TopLevelVideoDocument.js"):
+ with Files("about*"):
+     BUG_COMPONENT = ("Firefox", "General")
+ 
+-with Files("aboutGlean.*"):
+-    BUG_COMPONENT = ("Toolkit", "Telemetry")
+-
+ with Files("aboutNetError*"):
+     BUG_COMPONENT = ("Firefox", "Security")
+ 
+@@ -218,9 +215,6 @@ with Files("aboutService*"):
+ with Files("aboutSupport*"):
+     BUG_COMPONENT = ("Toolkit", "General")
+ 
+-with Files("aboutTelemetry*"):
+-    BUG_COMPONENT = ("Toolkit", "Telemetry")
+-
+ with Files("autocomplete.css"):
+     BUG_COMPONENT = ("Firefox", "Search")
+ 
+diff --git a/toolkit/content/widgets/tabbox.js b/toolkit/content/widgets/tabbox.js
+index 4cdd5f065b..812fe48f52 100644
+--- a/toolkit/content/widgets/tabbox.js
++++ b/toolkit/content/widgets/tabbox.js
+@@ -139,10 +139,6 @@
+ 
+       switch (action) {
+         case ShortcutUtils.CYCLE_TABS:
+-          Services.prefs.setBoolPref(
+-            "browser.engagement.ctrlTab.has-used",
+-            true
+-          );
+           if (this.tabs && this.handleCtrlTab) {
+             this.tabs.advanceSelectedTab(
+               event.shiftKey ? DIRECTION_BACKWARD : DIRECTION_FORWARD,
+diff --git a/toolkit/modules/moz.build b/toolkit/modules/moz.build
+index 96ee806b7b..3d02113321 100644
+--- a/toolkit/modules/moz.build
++++ b/toolkit/modules/moz.build
+@@ -149,7 +149,6 @@ EXTRA_JS_MODULES += [
+     "AppServicesTracing.sys.mjs",
+     "AsyncPrefs.sys.mjs",
+     "BinarySearch.sys.mjs",
+-    "BrowserTelemetryUtils.sys.mjs",
+     "BrowserUtils.sys.mjs",
+     "CanonicalJSON.sys.mjs",
+     "CertUtils.sys.mjs",
+diff --git a/toolkit/mozapps/installer/upload-files.mk b/toolkit/mozapps/installer/upload-files.mk
+index a890c80bb7..237ce4da92 100644
+--- a/toolkit/mozapps/installer/upload-files.mk
++++ b/toolkit/mozapps/installer/upload-files.mk
+@@ -155,15 +155,13 @@ UPLOAD_FILES= \
+   $(call QUOTED_WILDCARD,$(PKG_JSSHELL)) \
+   $(call QUOTED_WILDCARD,$(DIST)/$(PKG_PATH)$(SYMBOL_FULL_ARCHIVE_BASENAME).tar.zst) \
+   $(call QUOTED_WILDCARD,$(topobjdir)/$(MOZ_BUILD_APP)/installer/windows/instgen/setup.exe) \
+-  $(call QUOTED_WILDCARD,$(topobjdir)/$(MOZ_BUILD_APP)/installer/windows/instgen/setup-stub.exe) \
+   $(call QUOTED_WILDCARD,$(topsrcdir)/toolchains.json) \
+   $(call QUOTED_WILDCARD,$(topobjdir)/config.status) \
+   $(if $(UPLOAD_EXTRA_FILES), $(foreach f, $(UPLOAD_EXTRA_FILES), $(wildcard $(DIST)/$(f))))
+ 
+ ifneq ($(filter-out en-US,$(AB_CD)),)
+   UPLOAD_FILES += \
+-    $(call QUOTED_WILDCARD,$(topobjdir)/$(MOZ_BUILD_APP)/installer/windows/l10ngen/setup.exe) \
+-    $(call QUOTED_WILDCARD,$(topobjdir)/$(MOZ_BUILD_APP)/installer/windows/l10ngen/setup-stub.exe)
++    $(call QUOTED_WILDCARD,$(topobjdir)/$(MOZ_BUILD_APP)/installer/windows/l10ngen/setup.exe)
+ endif
+ 
+ ifdef MOZ_CODE_COVERAGE
+diff --git a/toolkit/mozapps/installer/windows/nsis/makensis.mk b/toolkit/mozapps/installer/windows/nsis/makensis.mk
+index 1ac64e6350..fc7f0758ae 100755
+--- a/toolkit/mozapps/installer/windows/nsis/makensis.mk
++++ b/toolkit/mozapps/installer/windows/nsis/makensis.mk
+@@ -56,9 +56,6 @@ $(CONFIG_DIR)/setup.exe::
+ 	$(INSTALL) $(addprefix $(MOZILLA_DIR)/other-licenses/nsis/Plugins/,$(CUSTOM_NSIS_PLUGINS)) $(CONFIG_DIR)
+ 	$(INSTALL) $(addprefix $(MOZILLA_DIR)/other-licenses/nsis/,$(CUSTOM_UI)) $(CONFIG_DIR)
+ 	cd $(CONFIG_DIR) && $(MAKENSISU) $(MAKENSISU_FLAGS) installer.nsi
+-ifdef MOZ_STUB_INSTALLER
+-	cd $(CONFIG_DIR) && $(MAKENSISU) $(MAKENSISU_FLAGS) stub.nsi
+-endif
+ 
+ ifdef ZIP_IN
+ installer:: $(CONFIG_DIR)/setup.exe $(ZIP_IN)
+@@ -71,14 +68,6 @@ installer:: $(CONFIG_DIR)/setup.exe $(ZIP_IN)
+ 	  --setupexe $(CONFIG_DIR)/setup.exe \
+ 	  --sfx-stub $(SFX_MODULE) \
+ 	  $(USE_UPX)
+-ifdef MOZ_STUB_INSTALLER
+-	$(PYTHON3) $(MOZILLA_DIR)/mach repackage installer \
+-	  -o '$(ABS_DIST)/$(PKG_PATH)$(PKG_STUB_BASENAME).exe' \
+-	  --tag $(topsrcdir)/browser/installer/windows/stub.tag \
+-	  --setupexe $(CONFIG_DIR)/setup-stub.exe \
+-	  --sfx-stub $(SFX_MODULE) \
+-	  $(USE_UPX)
+-endif
+ else
+ installer::
+ 	$(error ZIP_IN must be set when building installer)
+diff --git a/toolkit/mozapps/update/moz.build b/toolkit/mozapps/update/moz.build
+index a264cbb26b..25f910dc5a 100644
+--- a/toolkit/mozapps/update/moz.build
++++ b/toolkit/mozapps/update/moz.build
+@@ -26,7 +26,6 @@ EXTRA_JS_MODULES += [
+     "UpdateLog.sys.mjs",
+     "UpdateService.sys.mjs",
+     "UpdateServiceStub.sys.mjs",
+-    "UpdateTelemetry.sys.mjs",
+ ]
+ 
+ # This is Firefox-only for now simply because the `backgroundupdate` uses
+diff --git a/tools/lint/rejected-words.yml b/tools/lint/rejected-words.yml
+index 9d969dbff5..adf01c80e3 100644
+--- a/tools/lint/rejected-words.yml
++++ b/tools/lint/rejected-words.yml
+@@ -254,7 +254,6 @@ avoid-blacklist-and-whitelist:
+         - toolkit/components/url-classifier/tests/unit/test_digest256.js
+         - toolkit/components/url-classifier/tests/unit/test_platform_specific_threats.js
+         - toolkit/components/url-classifier/tests/UrlClassifierTestUtils.sys.mjs
+-        - toolkit/content/aboutTelemetry.js
+         - toolkit/content/tests/browser/browser_delay_autoplay_webAudio.js
+         - toolkit/modules/PermissionsUtils.sys.mjs
+         - toolkit/modules/tests/browser/browser_AsyncPrefs.js

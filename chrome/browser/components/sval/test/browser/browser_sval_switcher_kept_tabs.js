@@ -127,14 +127,6 @@ async function assertKeptOutOfReach(fixture, tab, selector, typed) {
   );
 }
 
-// Pressing Ctrl+Tab records that it was used (tabbox.js). Undone when the
-// file ends.
-add_setup(async function ctrl_tab_leaves_no_record() {
-  await SpecialPowers.pushPrefEnv({
-    clear: [["browser.engagement.ctrlTab.has-used"]],
-  });
-});
-
 add_task(async function a_page_typed_into_is_out_of_reach_while_away() {
   const fixture = await withSwitcherTabs({ body: FORM });
   const tab = fixture.observer.tabFor(fixture.ids.tabs[0]);

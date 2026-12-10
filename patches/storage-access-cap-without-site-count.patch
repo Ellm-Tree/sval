@@ -1,0 +1,69 @@
+Sval: Cap Storage Access auto-grants by the pref alone
+
+The cap was the larger of dom.storage_access.max_concurrent_auto_grants
+and one percent of the sites visited in the past 24 hours, a count kept
+by BrowserUsageTelemetry for its usage reports. Sval removes that module,
+whose tab listeners ran on every page load in every window, so the cap
+is the pref alone. It differs only for someone who visits more than a
+hundred times the pref's value in sites a day.
+
+diff --git a/dom/base/Document.cpp b/dom/base/Document.cpp
+index f8fdda180c..b190ac7436 100644
+--- a/dom/base/Document.cpp
++++ b/dom/base/Document.cpp
+@@ -349,7 +349,6 @@
+ #include "nsIBFCacheEntry.h"
+ #include "nsIBaseWindow.h"
+ #include "nsIBrowserChild.h"
+-#include "nsIBrowserUsage.h"
+ #include "nsICSSLoaderObserver.h"
+ #include "nsICategoryManager.h"
+ #include "nsICertOverrideService.h"
+@@ -20388,19 +20387,6 @@ bool Document::AutomaticStorageAccessPermissionCanBeGranted(
+     return false;
+   }
+ 
+-  nsCOMPtr<nsIBrowserUsage> bu = do_ImportESModule(
+-      "resource:///modules/BrowserUsageTelemetry.sys.mjs", fallible);
+-  if (NS_WARN_IF(!bu)) {
+-    return false;
+-  }
+-
+-  uint32_t uniqueDomainsVisitedInPast24Hours = 0;
+-  nsresult rv = bu->GetUniqueDomainsVisitedInPast24Hours(
+-      &uniqueDomainsVisitedInPast24Hours);
+-  if (NS_WARN_IF(NS_FAILED(rv))) {
+-    return false;
+-  }
+-
+   Maybe<size_t> maybeOriginsThirdPartyHasAccessTo =
+       AntiTrackingUtils::CountSitesAllowStorageAccess(aPrincipal);
+   if (maybeOriginsThirdPartyHasAccessTo.isNothing()) {
+@@ -20409,14 +20395,8 @@ bool Document::AutomaticStorageAccessPermissionCanBeGranted(
+   size_t originsThirdPartyHasAccessTo =
+       maybeOriginsThirdPartyHasAccessTo.value();
+ 
+-  // one percent of the number of top-levels origins visited in the current
+-  // session (but not to exceed 24 hours), or the value of the
+-  // dom.storage_access.max_concurrent_auto_grants preference, whichever is
+-  // higher.
+   size_t maxConcurrentAutomaticGrants = std::max(
+-      std::max(int(std::floor(uniqueDomainsVisitedInPast24Hours / 100)),
+-               StaticPrefs::dom_storage_access_max_concurrent_auto_grants()),
+-      0);
++      StaticPrefs::dom_storage_access_max_concurrent_auto_grants(), 0);
+ 
+   return originsThirdPartyHasAccessTo < maxConcurrentAutomaticGrants;
+ }
+diff --git a/dom/interfaces/base/moz.build b/dom/interfaces/base/moz.build
+index 521b51ddcd..a611c834c0 100644
+--- a/dom/interfaces/base/moz.build
++++ b/dom/interfaces/base/moz.build
+@@ -10,7 +10,6 @@ XPIDL_SOURCES += [
+     "nsIBrowser.idl",
+     "nsIBrowserChild.idl",
+     "nsIBrowserDOMWindow.idl",
+-    "nsIBrowserUsage.idl",
+     "nsIContentPermissionPrompt.idl",
+     "nsIContentPrefService2.idl",
+     "nsIDOMGlobalPropertyInitializer.idl",

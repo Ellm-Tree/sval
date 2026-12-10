@@ -61,8 +61,6 @@ add_setup(function the_choice_is_put_back() {
     await restoreProfileArchive();
     Services.prefs.clearUserPref(AUTO_ARCHIVE_PREF);
     Services.prefs.clearUserPref(RETENTION_PREF);
-    // Firefox notes the first Ctrl+Tab.
-    Services.prefs.clearUserPref("browser.engagement.ctrlTab.has-used");
   });
 });
 

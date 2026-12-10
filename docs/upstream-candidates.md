@@ -2527,7 +2527,6 @@ dropped on time.
 
 | Patch | Mozilla bug | Drop at |
 |---|---|---|
-| `backport-bug-2083680-windows-still-opening.patch` | 2083680 | the ESR that carries 7706138007c8 |
 | `backport-bug-2064182-artifact-test-patterns.patch` | 2064182 | Firefox 156 |
 | `content-classifier-skips-url-classifier.patch` (the `privacy.trackingprotection.urlclassifier.disable_for_channel_classifier` pref and its check) | 2049982 | the first ESR after Firefox 154; Sval's narrowing and the classifiers' order stay |
 | `timer-thread-wakeup-window.patch` | 2074584 | Firefox 159 |

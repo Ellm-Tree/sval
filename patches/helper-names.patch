@@ -10,8 +10,8 @@ Every consumer reads the configured name: the build, the package manifest,
 the installer and uninstaller, the artifact code, the code that launches each
 helper, and the harnesses that find them.
 
-pingsender and nmhproxy keep their names. Sval never starts either: telemetry
-upload is locked off, and the Firefox Bridge that registers nmhproxy is off.
+nmhproxy keeps its name. Sval never starts it: the Firefox Bridge that
+registers it is off.
 
 diff --git a/Cargo.lock b/Cargo.lock
 index 229727a957..2ad9845cc2 100644

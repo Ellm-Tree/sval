@@ -632,9 +632,6 @@ add_task(async function a_pin_asking_to_stay_does_not_halt_a_switch() {
  * it from another workspace.
  */
 add_task(async function a_pin_kept_loaded_is_out_of_reach_elsewhere() {
-  await SpecialPowers.pushPrefEnv({
-    clear: [["browser.engagement.ctrlTab.has-used"]],
-  });
   await aTab();
   const { work } = pinsFixture;
   const INPUT = ROOT + "sval_agent_input.html";
