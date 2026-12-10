@@ -236,7 +236,7 @@ toolkit/components/extensions/test/xpcshell/test_ext_cookies_onChanged.js  # cov
 toolkit/components/extensions/test/xpcshell/test_ext_cookies_partitionKey.js  # covers extension-blocked-sites-js
 toolkit/components/extensions/test/xpcshell/test_ext_dnr_testMatchOutcome.js  # covers extension-blocked-sites-js
 toolkit/components/extensions/test/xpcshell/test_ext_dnr_webrequest.js  # covers extension-blocked-sites-js
-toolkit/components/extensions/test/xpcshell/test_ext_native_messaging.js  # covers native-messaging-closed-host, native-messaging-manifests
+toolkit/components/extensions/test/xpcshell/test_ext_native_messaging.js  # covers native-messaging-closed-host, native-messaging-manifests, native-messaging-missing-host
 toolkit/components/extensions/test/xpcshell/test_ext_storage_managed.js  # covers native-messaging-manifests
 toolkit/components/extensions/test/xpcshell/test_ext_webRequest_filterResponseData.js  # covers extension-blocked-sites
 toolkit/components/extensions/test/xpcshell/test_native_manifests.js  # covers native-messaging-manifests

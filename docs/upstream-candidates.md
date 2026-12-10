@@ -616,6 +616,21 @@ Each entry gives:
 - **Upstream**: one bug, with the patch and a task in
   `test_ext_native_messaging.js`. Not submitted.
 
+### Native messaging reports a host that is not installed
+
+- **Patch**: `patches/native-messaging-missing-host.patch`
+- **Mozilla bug**: none filed.
+- **Defect**: `NativeApp`'s constructor reports every startup failure with
+  `Cu.reportError`. When no manifest names the host, or `NativeManifests`
+  refuses one, `_throwGenericError` throws "No such native application",
+  which `_cleanup` already hands the extension as the port's error.
+  `NativeManifests` reports why it refused a manifest itself. An extension
+  whose desktop app is not installed, such as 1Password's, retries and
+  logs the error each time. The fix reports every other startup failure.
+- **Evidence**: `test_ext_native_messaging.js` with the patch's edits fails
+  without the fix, on the report its `forbidUnexpected` check now refuses.
+- **Upstream**: one bug, with the patch and its test edits. Not submitted.
+
 ### Letterboxing throws on the preloaded browser, and leaks a resize observer
 
 - **Patch**: `patches/rfp-letterboxing-tab-browsers-only.patch`

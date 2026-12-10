@@ -1,0 +1,96 @@
+Sval: a native host that is not installed ends the port quietly
+
+NativeApp reports every startup failure with Cu.reportError. When no
+manifest names the host, or NativeManifests refuses one, _throwGenericError
+throws an ExtensionError that _cleanup already hands the extension as the
+port's error, and NativeManifests has already reported why it refused a
+manifest. The report adds nothing, and an extension whose desktop app is not
+installed, such as 1Password's, retries and logs it again on every attempt.
+Startup throws ExtensionError only from _throwGenericError, so every other
+startup failure is still reported. NativeApp is Mozilla's, so no chrome API reaches it.
+
+diff --git a/toolkit/components/extensions/NativeMessaging.sys.mjs b/toolkit/components/extensions/NativeMessaging.sys.mjs
+index e953b579cc..57c98aa2e9 100644
+--- a/toolkit/components/extensions/NativeMessaging.sys.mjs
++++ b/toolkit/components/extensions/NativeMessaging.sys.mjs
+@@ -73,7 +73,9 @@ export class NativeApp extends EventEmitter {
+       if (lazy.portal.shouldUse()) {
+         this.startupPromise = this._doInitPortal().catch(err => {
+           this.startupPromise = null;
+-          Cu.reportError(err instanceof Error ? err : err.message);
++          if (!(err instanceof ExtensionError)) {
++            Cu.reportError(err instanceof Error ? err : err.message);
++          }
+           this._cleanup(err);
+         });
+         return;
+@@ -128,7 +130,12 @@ export class NativeApp extends EventEmitter {
+       })
+       .catch(err => {
+         this.startupPromise = null;
+-        Cu.reportError(err instanceof Error ? err : err.message);
++        // The ExtensionError _throwGenericError throws for a host that is
++        // missing or refused reaches the extension as the port's error, and
++        // NativeManifests reports why it refused a manifest.
++        if (!(err instanceof ExtensionError)) {
++          Cu.reportError(err instanceof Error ? err : err.message);
++        }
+         this._cleanup(err);
+       });
+   }
+diff --git a/toolkit/components/extensions/test/xpcshell/test_ext_native_messaging.js b/toolkit/components/extensions/test/xpcshell/test_ext_native_messaging.js
+index 732fe96494..1c6eb618ae 100644
+--- a/toolkit/components/extensions/test/xpcshell/test_ext_native_messaging.js
++++ b/toolkit/components/extensions/test/xpcshell/test_ext_native_messaging.js
+@@ -439,7 +439,6 @@ if (AppConstants.platform == "win") {
+       expectedError: "No such native application relative.echo",
+       expectedConsoleMessages: [
+         /Native manifest .*\/relative\.echo\.json has relative path value relative\.echo\.py \(expected absolute path\)/,
+-        /No such native application relative\.echo/,
+       ],
+     });
+   });
+@@ -449,7 +448,6 @@ if (AppConstants.platform == "win") {
+       expectedError: "No such native application relative_dotdot.echo",
+       expectedConsoleMessages: [
+         /Native manifest .*\/relative_dotdot\.echo\.json has relative path value .*\/relative_dotdot\.echo\.py \(expected absolute path\)/,
+-        /No such native application relative_dotdot\.echo/,
+       ],
+     });
+   });
+@@ -469,7 +467,6 @@ add_task(async function test_error_name_mismatch() {
+     expectedError: "No such native application renamed.echo",
+     expectedConsoleMessages: [
+       /Native manifest .+ has name property renamed_name_mismatch \(expected renamed\.echo\)/,
+-      /No such native application renamed\.echo/,
+     ],
+   });
+ });
+@@ -480,11 +477,18 @@ add_task(async function test_invalid_manifest_type_not_stdio() {
+     expectedError: "No such native application nonstdio.echo",
+     expectedConsoleMessages: [
+       /Native manifest .+ has type property pkcs11 \(expected stdio\)/,
+-      /No such native application nonstdio\.echo/,
+     ],
+   });
+ });
+ 
++add_task(async function test_missing_app() {
++  await testBrokenApp({
++    appname: "missing.echo",
++    expectedError: "No such native application missing.echo",
++    expectedConsoleMessages: [],
++  });
++});
++
+ add_task(async function test_forward_slashes_in_path_works() {
+   await simpleTest("forwardslash.echo");
+ });
+@@ -745,7 +749,6 @@ add_task(async function test_app_permission() {
+     expectedError: "No such native application echo",
+     expectedConsoleMessages: [
+       /This extension does not have permission to use native manifest .+echo\.json/,
+-      /No such native application echo/,
+     ],
+   });
+ });
