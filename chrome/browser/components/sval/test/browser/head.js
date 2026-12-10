@@ -2636,8 +2636,8 @@ async function pairInAlertAnywhere() {
  *
  * `call` answers a tool's JSON, and rejects with an `AgentToolError` on a
  * failed result. `reply` answers the JSON whether the call failed or not,
- * and `raw` the result as it arrived. `toolNames` answers the names of the
- * tools the agent is given.
+ * and `raw` the result as it arrived. `toolList` answers the tools the
+ * agent is given, as `tools/list` gives them, and `toolNames` their names.
  *
  * @param {object} [options]
  * @param {object} [options.sites] Site levels to set before the test.
@@ -2729,8 +2729,8 @@ async function agentSetup({
     return body;
   };
   const call = async (name, args) => bodyOf(await raw(name, args));
-  const toolNames = async () =>
-    (await request("tools/list", {})).tools.map(tool => tool.name);
+  const toolList = async () => (await request("tools/list", {})).tools;
+  const toolNames = async () => (await toolList()).map(tool => tool.name);
   const reply = async (name, args) =>
     JSON.parse((await raw(name, args)).content[0].text);
 
@@ -2833,6 +2833,7 @@ async function agentSetup({
     dialogs: SvalAgents.dialogs,
     tabs,
     client,
+    toolList,
     toolNames,
     call,
     reply,

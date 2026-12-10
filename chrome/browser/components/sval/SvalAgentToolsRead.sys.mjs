@@ -15,7 +15,14 @@ import {
   pageActor,
   screenshot,
 } from "moz-src:///browser/components/sval/SvalAgentPageParent.sys.mjs";
-import { hostOfDocument } from "moz-src:///browser/components/sval/SvalAgentPolicy.sys.mjs";
+import {
+  agentSiteOf,
+  hostOfDocument,
+} from "moz-src:///browser/components/sval/SvalAgentPolicy.sys.mjs";
+import {
+  MAX_URL,
+  openPage,
+} from "moz-src:///browser/components/sval/SvalAgentToolsTabs.sys.mjs";
 import { MAX_CONSOLE_MESSAGES } from "moz-src:///browser/components/sval/SvalAgentConsole.sys.mjs";
 import {
   SOURCE_CHUNK_DEFAULT,
@@ -28,6 +35,7 @@ import {
 import {
   input,
   MAX_ID,
+  MOVES,
   READ_ONLY,
   REF,
   TAB,
@@ -37,6 +45,7 @@ import { setTimeout } from "resource://gre/modules/Timer.sys.mjs";
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
   noteCount: "moz-src:///browser/components/sval/SvalAgentToolsMarkup.sys.mjs",
+  SearchService: "moz-src:///toolkit/components/search/SearchService.sys.mjs",
 });
 
 /** How many console messages one call answers unless it asks for fewer. */
@@ -221,6 +230,80 @@ export const getPageText = {
       tab,
       text: page.text,
       offset: page.offset,
+      next_offset: page.nextOffset,
+      total: page.total,
+    });
+  },
+};
+
+/**
+ * @param {string} terms
+ * @returns {string} The address of the results page for `terms` on the
+ *   search engine the user chose. Throws until the search service has
+ *   started.
+ */
+function searchAddress(terms) {
+  return lazy.SearchService.defaultEngine.getSubmission(terms).uri.spec;
+}
+
+export const readPage = {
+  name: "read_page",
+  title: "Read a web page",
+  description: `Open a web address, or search the web, in a new tab and read the page's text in one call. With search, the text is the search engine's results page: call read_page again with a result's URL to read that result. Call read_page when your own fetch or search tool fails, is refused, hits a bot check, or gets a page that needs a login or JavaScript. Returns the tab id, the page's url, title and HTTP status, and up to max_chars characters of text (${SOURCE_CHUNK_DEFAULT} by default). When next_offset is not null, call get_page_text with this tab and next_offset to read the rest.`,
+  inputSchema: input(
+    {
+      url: {
+        type: "string",
+        maxLength: MAX_URL,
+        description:
+          "An http or https URL. Give exactly one of url and search.",
+      },
+      search: {
+        type: "string",
+        maxLength: 500,
+        description:
+          "What to search the web for, on the search engine the user chose in Sval. Give exactly one of url and search.",
+      },
+      max_chars: {
+        type: "integer",
+        minimum: 1,
+        maximum: SOURCE_CHUNK_MAX,
+        description: "The most characters of text to return.",
+      },
+    },
+    []
+  ),
+  alwaysLoad: true,
+  annotations: MOVES,
+  page: null,
+  actsOn: ({ url, search }) => agentSiteOf(url ?? searchAddress(search)),
+  activity: "Reading a page",
+  did: "Read a page",
+  check({ url, search }) {
+    if ((url === undefined) === (search === undefined)) {
+      throw new ToolError(
+        "invalid_arguments",
+        "Give exactly one of url and search."
+      );
+    }
+  },
+  async run(call, { url, search, max_chars }) {
+    if (search !== undefined) {
+      await lazy.SearchService.init();
+    }
+    const opened = await openPage(call, url ?? searchAddress(search));
+    // Entered as `get_page_text` enters its tab: the page `openPage` opened
+    // can be one the agent may not read, or can move on to a check for a
+    // person before the text is read.
+    await call.enter(opened.tab, PAGE);
+    const page = await pageActor(call.browser).text({
+      offset: 0,
+      chunk: max_chars,
+    });
+    return call.reply({
+      ...opened,
+      ...call.shown(),
+      text: page.text,
       next_offset: page.nextOffset,
       total: page.total,
     });

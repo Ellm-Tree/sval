@@ -258,6 +258,8 @@ support-files = ["!/toolkit/components/pictureinpicture/tests/test-video-long.mp
 
 ["browser_sval_agent_quick_peek.js"]
 
+["browser_sval_agent_read_page.js"]
+
 ["browser_sval_agent_reads.js"]
 
 ["browser_sval_agent_screenshots.js"]

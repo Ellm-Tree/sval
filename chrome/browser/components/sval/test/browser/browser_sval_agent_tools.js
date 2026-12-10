@@ -161,6 +161,7 @@ add_task(async function every_tool_is_defined_for_an_agent() {
     // and closing one of its own tabs reaches nothing outside Sval.
     const moves = [
       "open_tab",
+      "read_page",
       "navigate_tab",
       "scroll_page",
       "set_cache",

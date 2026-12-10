@@ -150,6 +150,7 @@ export const setTask = {
     idempotentHint: true,
     openWorldHint: false,
   },
+  alwaysLoad: true,
   page: null,
   unhoused: true,
   run: (call, args) => call.session.setTask(args),

@@ -29,7 +29,7 @@ import {
   TAB,
 } from "moz-src:///browser/components/sval/SvalAgentToolSchema.sys.mjs";
 
-const MAX_URL = 2048;
+export const MAX_URL = 2048;
 
 /**
  * @param {{url?: string|null}} shown What the call said of the page.
@@ -56,11 +56,45 @@ function hostPortOf(url) {
   }
 }
 
+/**
+ * Opens `url` in a new tab of the agent's workspace and waits for it to
+ * load, as `open_tab` does.
+ *
+ * @param {object} call The `ToolCall`.
+ * @param {string} url
+ * @returns {Promise<{tab: string, url: string|null, title: string|null,
+ *   status?: number}>}
+ */
+export async function openPage(call, url) {
+  // Refused before a window opens for it, or the user is asked about its
+  // site.
+  refuseIfWorkspaceHeld(call.agent.workspaceId);
+  const blocked = await call.allowLoad(url);
+  const { tab, status } = await call.tabs.openTab(call.agent, url, {
+    blocked,
+  });
+  // Named as any other page is: the site can be blocked while it loads.
+  // The tab has opened whatever happens next, so a page that cannot be
+  // read now, such as one that moved itself somewhere agents may not
+  // open, is reported with a null address and title, as `list_tabs`
+  // reports it, rather than as a failure.
+  let shown = { url: null, title: null };
+  let browser;
+  try {
+    browser = (await call.find(tab)).browser;
+    shown = { ...shown, ...call.shown() };
+  } catch {}
+  if (browser && call.mayReadPage()) {
+    await call.refuseIfChallenge();
+  }
+  return { tab, ...shown, ...responseTo(shown, status) };
+}
+
 export const openTab = {
   name: "open_tab",
   title: "Open a tab",
   description:
-    "Open an http or https URL in a new tab in your workspace and wait for it to load. Returns the tab id, which the other tools take, and the page's HTTP status.",
+    "Open an http or https URL in a new tab in your workspace and wait for it to load. Use open_tab for a page your own fetch tools can't get, such as a page that refuses those tools, needs a login, or needs JavaScript. Returns the tab id, which the other tools take, and the page's HTTP status. To read a page's text in one call, use read_page.",
   inputSchema: input(
     {
       url: {
@@ -76,30 +110,7 @@ export const openTab = {
   actsOn: args => agentSiteOf(args.url),
   activity: "Opening a tab",
   did: "Opened a tab",
-  async run(call, { url }) {
-    // Refused before a window opens for it, or the user is asked about
-    // its site.
-    refuseIfWorkspaceHeld(call.agent.workspaceId);
-    const blocked = await call.allowLoad(url);
-    const { tab, status } = await call.tabs.openTab(call.agent, url, {
-      blocked,
-    });
-    // Named as any other page is: the site can be blocked while it loads.
-    // The tab has opened whatever happens next, so a page that cannot be
-    // read now, such as one that moved itself somewhere agents may not
-    // open, is reported with a null address and title, as `list_tabs`
-    // reports it, rather than as a failure.
-    let shown = { url: null, title: null };
-    let browser;
-    try {
-      browser = (await call.find(tab)).browser;
-      shown = { ...shown, ...call.shown() };
-    } catch {}
-    if (browser && call.mayReadPage()) {
-      await call.refuseIfChallenge();
-    }
-    return json({ tab, ...shown, ...responseTo(shown, status) });
-  },
+  run: async (call, { url }) => json(await openPage(call, url)),
 };
 
 export const closeTab = {

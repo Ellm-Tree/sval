@@ -36,6 +36,19 @@ you select **Give Workspace back to** and the agent's name.
 
 </Since>
 
+## Reading the web
+
+<Since v="0.1.0-rc.13">
+
+`read_page` opens an address, or searches the web with the search engine you
+chose in Sval, and returns the text of the page or of the search results in
+one step. Sval MCP tells the agent to use `read_page` whenever a site turns
+the agent's own tools away, a page needs you signed in, or a page builds
+itself with JavaScript. As with `open_tab`, Sval asks you the first time the
+agent opens a site.
+
+</Since>
+
 ## Tabs
 
 | Tool | What it does |

@@ -347,12 +347,21 @@ An agent reaches only the tabs in its own workspace; the user hands it one of
 theirs by moving the tab there (§5.4). `list_page_tools` and `call_page_tool`,
 which reach a page's own WebMCP tools, are in the site tools spec.
 
+`read_page` is how an agent reads the web when its own fetch or search
+fails, is refused, or gets a page that needs a login or JavaScript. The server
+instructions say so, and so does its description, since some clients pass on
+only the descriptions. `set_task` and `read_page` carry `_meta`
+`"anthropic/alwaysLoad": true`: Claude Code shows the model only the names of
+an MCP server's tools until it searches for them, and the flag keeps these
+two whole in its context.
+
 | Tool | Does | Alert |
 |---|---|---|
 | `list_tabs` | Lists tabs in its own workspace | |
 | `set_task(task)` | Names its workspace for the work it is doing | |
 | `hand_to_user(message)` | Hands its workspace to the user with what it needs from them, and waits until they give it back (§6) | |
 | `open_tab(url)` | Opens a new tab in its workspace and waits for load | Site alert, if the site is new (§5.2) |
+| `read_page(url \| search, max_chars?)` | `open_tab` on the address, or on the results page of the user's default search engine for `search`, then the first chunk of `get_page_text` | Site alert, if the site is new (§5.2) |
 | `close_tab(tab)` | Closes a tab in its workspace | |
 | `navigate_tab(tab, url \| back \| forward \| reload)` | Waits for load | Site alert, if new |
 | `get_snapshot(tab)` | Page outline: each element's role and name with a ref like `e12` | |

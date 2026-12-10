@@ -24,6 +24,11 @@
  *   `"siteTools"` is an agent given sites' tools (site-tools spec §5.1).
  * @property {boolean} [unhoused] The tool runs for a session with no
  *   workspace. Every other tool is refused until the session has one.
+ * @property {boolean} [alwaysLoad] The client keeps the tool's whole
+ *   definition in the model's context. Claude Code otherwise shows the
+ *   model only the name of each MCP tool until the model searches for it,
+ *   and a model that has never seen what a tool does never searches for
+ *   it. Clients that load every tool ignore the key.
  * @property {(agent: object) => string} [alsoSays] A sentence the
  *   description ends with that depends on the agent's settings.
  * @property {PageNeeds|null} page What the page in `arguments.tab` must be
@@ -59,6 +64,7 @@ import {
   getScreenshot,
   getSnapshot,
   listDownloads,
+  readPage,
   waitForText,
 } from "moz-src:///browser/components/sval/SvalAgentToolsRead.sys.mjs";
 import {
@@ -124,6 +130,7 @@ export const SESSION_TOOLS = Object.freeze([
 export const TOOLS = Object.freeze([
   ...SESSION_TOOLS,
   handToUser,
+  readPage,
   openTab,
   closeTab,
   navigateTab,
@@ -163,7 +170,7 @@ export const TOOLS = Object.freeze([
  * @returns {object} What `tools/list` says of it.
  */
 export const definitionOf = (
-  { name, title, description, inputSchema, annotations, alsoSays },
+  { name, title, description, inputSchema, annotations, alsoSays, alwaysLoad },
   agent
 ) => ({
   name,
@@ -172,4 +179,5 @@ export const definitionOf = (
     alsoSays && agent ? `${description} ${alsoSays(agent)}` : description,
   inputSchema,
   annotations,
+  ...(alwaysLoad && { _meta: { "anthropic/alwaysLoad": true } }),
 });
