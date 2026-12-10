@@ -1,0 +1,31 @@
+Sval: a window that changes display scale sizes itself at the new scale
+
+Backport of Mozilla's Bug 2071953 (mozilla-central a7d1653bca92, Firefox
+159), unchanged. ESR 153 does not carry it.
+nsCocoaWindow::BackingScaleFactorChanged called UpdateBounds before it
+stored the new scale, so the window's device-pixel bounds, and the client
+size it then hands the compositor, were computed at the scale the window
+had left.
+Drop this patch when the upstream pin reaches Firefox 159.
+
+diff --git a/widget/cocoa/nsCocoaWindow.mm b/widget/cocoa/nsCocoaWindow.mm
+index 1f86b5890f..1d09ea4b75 100644
+--- a/widget/cocoa/nsCocoaWindow.mm
++++ b/widget/cocoa/nsCocoaWindow.mm
+@@ -6998,15 +6998,13 @@ CGFloat nsCocoaWindow::BackingScaleFactor() const {
+ void nsCocoaWindow::BackingScaleFactorChanged() {
+   CGFloat newScale = ComputeBackingScaleFactor();
+ 
+-  // Ignore notification if it hasn't really changed
+   if (BackingScaleFactor() == newScale) {
+     return;
+   }
+ 
+-  UpdateBounds();
+-
+   SuspendAsyncCATransactions();
+   mBackingScaleFactor = newScale;
++  UpdateBounds();
+   if (mNativeLayerRoot) {
+     mNativeLayerRoot->SetBackingScale(newScale);
+   }
