@@ -475,6 +475,34 @@ add_task(async function the_empty_tab_picked_from_closes() {
  * One page open in two workspaces is two rows, each named with its
  * workspace.
  */
+add_task(async function a_workspace_in_a_blended_colour_lists_its_tabs() {
+  const { engine, home, calendar } = await workAndHome();
+  await engine.mutate({
+    kind: "setAppearance",
+    id: home,
+    color: {
+      h: 135.7,
+      c: 0.25,
+      l: 0.55,
+      mode: "dark",
+      to: { h: 181.1, c: 0.25, l: 0.295 },
+      a: 0,
+    },
+    emoji: null,
+    now: Date.now(),
+  });
+  await SvalPanel.refresh();
+  const rows = (await rowsFor("ca")).filter(r => r.url === CALENDAR);
+  Assert.deepEqual(
+    rows.map(r => r.nodeId),
+    [calendar],
+    "Home's tab is listed"
+  );
+  await untilRowSays(rows[0], { name: ["Calendar", "Home"] });
+  await SvalLauncherTestUtils.close(window);
+  gURLBar.handleRevert();
+});
+
 add_task(async function one_page_in_two_workspaces_is_two_rows() {
   const { engine, work, calendar } = await workAndHome();
   const workCalendar = await engine.mutate({
