@@ -615,3 +615,5 @@ remove-abuse-reporter.patch
 remove-abuse-reporter.delete
 remove-data-collection-strings.patch
 remove-stub-installer-art.patch
+remove-unrecorded-metrics.patch
+remove-unrecorded-metrics.delete
