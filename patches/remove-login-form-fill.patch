@@ -11,10 +11,11 @@ registration, strings and tests. HTTP authentication prompts and the
 login storage stay.
 
 diff --git a/.prettierignore b/.prettierignore
-index c758a51865..057bf004b7 100644
+index 2dd0b140a4..9f95154b21 100644
 --- a/.prettierignore
 +++ b/.prettierignore
-@@ -1529,6 +1529,5 @@ toolkit/components/certviewer/content/vendor/
+@@ -1528,7 +1528,6 @@ toolkit/components/contentanalysis/content_analysis/sdk/
+ toolkit/components/certviewer/content/vendor/
  toolkit/components/jsoncpp/
  toolkit/components/ml/vendor/
 -toolkit/components/passwordmgr/shared/PasswordRulesParser.sys.mjs
@@ -134,7 +135,7 @@ index 0cad4809f2..dfc425b591 100644
        webExtContextData: data.webExtContextData,
        cookieJarSettings: wgp.cookieJarSettings,
 diff --git a/browser/base/content/browser.js b/browser/base/content/browser.js
-index 1cebd6cc68..42cbbf37b4 100644
+index 1b494e3632..f17f7c3edb 100644
 --- a/browser/base/content/browser.js
 +++ b/browser/base/content/browser.js
 @@ -40,7 +40,6 @@ ChromeUtils.defineESModuleGetters(this, {
@@ -158,7 +159,7 @@ index 85e5257096..e3a4ab29a3 100644
    "NetUtil",
    "NewTabPagePreloading",
 diff --git a/browser/base/content/nsContextMenu.sys.mjs b/browser/base/content/nsContextMenu.sys.mjs
-index 77d93aaf82..0fd241d49c 100644
+index 38bc727638..5374b32c5e 100644
 --- a/browser/base/content/nsContextMenu.sys.mjs
 +++ b/browser/base/content/nsContextMenu.sys.mjs
 @@ -13,9 +13,6 @@ ChromeUtils.defineESModuleGetters(lazy, {
@@ -345,7 +346,7 @@ index 77d93aaf82..0fd241d49c 100644
    inspectNode() {
      return lazy.DevToolsShim.inspectNode(
        this.window.gBrowser.selectedTab,
-@@ -2450,7 +2308,6 @@ export class nsContextMenu {
+@@ -2446,7 +2304,6 @@ export class nsContextMenu {
      return (
        this.onTextInput &&
        this.onSearchField &&
@@ -353,6 +354,26 @@ index 77d93aaf82..0fd241d49c 100644
        (uri.schemeIs("http") || uri.schemeIs("https")) &&
        Services.policies.isAllowed("installSearchEngine")
      );
+diff --git a/browser/components/extensions/test/browser/head.js b/browser/components/extensions/test/browser/head.js
+index 832113059a..9f030a3705 100644
+--- a/browser/components/extensions/test/browser/head.js
++++ b/browser/components/extensions/test/browser/head.js
+@@ -92,15 +92,6 @@ Services.prefs
+   .getDefaultBranch("browser.newtabpage.activity-stream.")
+   .setBoolPref("feeds.system.topsites", false);
+ 
+-{
+-  // Touch the recipeParentPromise lazy getter so we don't get
+-  // `this._recipeManager is undefined` errors during tests.
+-  const { LoginManagerParent } = ChromeUtils.importESModule(
+-    "resource://gre/modules/LoginManagerParent.sys.mjs"
+-  );
+-  void LoginManagerParent.recipeParentPromise;
+-}
+-
+ // Persistent Listener test functionality
+ const { assertPersistentListeners } = ExtensionTestUtils.testAssertions;
+ 
 diff --git a/browser/locales/en-US/browser/browserContext.ftl b/browser/locales/en-US/browser/browserContext.ftl
 index 7ac117412b..447bff730e 100644
 --- a/browser/locales/en-US/browser/browserContext.ftl
@@ -563,10 +584,11 @@ index 90b0e3b60a..ecc5f78005 100644
      text-align: center;
    }
 diff --git a/eslint-rollouts.config.mjs b/eslint-rollouts.config.mjs
-index a8bf04ec7b..368d4cb510 100644
+index d6942ed0bd..4150a97f49 100644
 --- a/eslint-rollouts.config.mjs
 +++ b/eslint-rollouts.config.mjs
-@@ -1734,11 +1734,8 @@ export default [
+@@ -1723,12 +1723,9 @@ export default [
+       "toolkit/components/extensions/parent/ext-browsingData.js",
        "toolkit/components/formautofill/FormAutofillPreferences.sys.mjs",
        "toolkit/components/formautofill/default/FormAutofillPrompter.sys.mjs",
 -      "toolkit/components/passwordmgr/LoginAutoComplete.sys.mjs",
@@ -801,6 +823,23 @@ index 4fc6b2e869..9cef41cce9 100644
  
      const name = prefixToActor.find(x => message.startsWith(x.prefix))?.actor;
      return this.browsingContext.currentWindowGlobal.getActor(name);
+diff --git a/toolkit/components/passwordmgr/components.conf b/toolkit/components/passwordmgr/components.conf
+index 8768ff6629..7f4c432033 100644
+--- a/toolkit/components/passwordmgr/components.conf
++++ b/toolkit/components/passwordmgr/components.conf
+@@ -17,12 +17,6 @@ Classes = [
+         'esModule': 'resource://gre/modules/LoginManagerAuthPrompter.sys.mjs',
+         'constructor': 'LoginManagerAuthPromptFactory',
+     },
+-    {
+-        'cid': '{2bdac17c-53f1-4896-a521-682ccdeef3a8}',
+-        'contract_ids': ['@mozilla.org/login-manager/autocompletesearch;1'],
+-        'esModule': 'resource://gre/modules/LoginAutoComplete.sys.mjs',
+-        'constructor': 'LoginAutoComplete',
+-    },
+     {
+         'cid': '{8aa66d77-1bbb-45a6-991e-b8f47751c291}',
+         'contract_ids': ['@mozilla.org/login-manager/authprompter;1'],
 diff --git a/toolkit/components/passwordmgr/moz.build b/toolkit/components/passwordmgr/moz.build
 index 106ece10d8..968b893edc 100644
 --- a/toolkit/components/passwordmgr/moz.build
@@ -886,7 +925,7 @@ index ae62cd25c1..278eca1a44 100644
    primaryPassword: "omgsecret!",
  
 diff --git a/toolkit/components/passwordmgr/test/browser/browser.toml b/toolkit/components/passwordmgr/test/browser/browser.toml
-index 11e090b83c..1d4ccea5e0 100644
+index 3e495e0991..1d4ccea5e0 100644
 --- a/toolkit/components/passwordmgr/test/browser/browser.toml
 +++ b/toolkit/components/passwordmgr/test/browser/browser.toml
 @@ -31,52 +31,6 @@ support-files = [
@@ -942,7 +981,7 @@ index 11e090b83c..1d4ccea5e0 100644
  ["browser_basicAuth_multiTab.js"]
  fail-if = [
    "a11y_checks", # Bug 1854452 clicked button may not be focusable
-@@ -92,177 +46,11 @@ skip-if = [
+@@ -92,178 +46,11 @@ skip-if = [
    "os == 'mac' && os_version == '10.15' && arch == 'x86_64' && debug", # Bug 1530566
  ]
  
@@ -1079,6 +1118,7 @@ index 11e090b83c..1d4ccea5e0 100644
 -["browser_formless_submit_chrome.js"]
 -skip-if = [
 -  "tsan", # Bug 1683730
+-  "os == 'mac' && os_version == '15.30' && arch == 'aarch64'", # Bug 2062458
 -]
 -
 -["browser_glean_pwmgr_form_autofill_result.js"]
@@ -1120,7 +1160,7 @@ index 11e090b83c..1d4ccea5e0 100644
  ["browser_proxyAuth_prompt.js"]
  skip-if = [
    "os == 'android'",
-@@ -270,29 +58,8 @@ skip-if = [
+@@ -271,29 +58,8 @@ skip-if = [
    "os == 'win' && os_version == '11.26200' && verify-standalone",
  ]
  
@@ -2409,40 +2449,3 @@ index 59c78671e8..0e21623e04 100644
        "resource://gre/modules/shared/PhoneNumber.sys.mjs": [
          "../../../toolkit/components/formautofill/shared/PhoneNumber.sys.mjs"
        ],
-diff --git a/toolkit/components/passwordmgr/components.conf b/toolkit/components/passwordmgr/components.conf
-index 8768ff6..7f4c432 100644
---- a/toolkit/components/passwordmgr/components.conf
-+++ b/toolkit/components/passwordmgr/components.conf
-@@ -17,12 +17,6 @@ Classes = [
-         'esModule': 'resource://gre/modules/LoginManagerAuthPrompter.sys.mjs',
-         'constructor': 'LoginManagerAuthPromptFactory',
-     },
--    {
--        'cid': '{2bdac17c-53f1-4896-a521-682ccdeef3a8}',
--        'contract_ids': ['@mozilla.org/login-manager/autocompletesearch;1'],
--        'esModule': 'resource://gre/modules/LoginAutoComplete.sys.mjs',
--        'constructor': 'LoginAutoComplete',
--    },
-     {
-         'cid': '{8aa66d77-1bbb-45a6-991e-b8f47751c291}',
-         'contract_ids': ['@mozilla.org/login-manager/authprompter;1'],
-diff --git a/browser/components/extensions/test/browser/head.js b/browser/components/extensions/test/browser/head.js
-index 832113059a..9f030a3705 100644
---- a/browser/components/extensions/test/browser/head.js
-+++ b/browser/components/extensions/test/browser/head.js
-@@ -92,15 +92,6 @@ Services.prefs
-   .getDefaultBranch("browser.newtabpage.activity-stream.")
-   .setBoolPref("feeds.system.topsites", false);
- 
--{
--  // Touch the recipeParentPromise lazy getter so we don't get
--  // `this._recipeManager is undefined` errors during tests.
--  const { LoginManagerParent } = ChromeUtils.importESModule(
--    "resource://gre/modules/LoginManagerParent.sys.mjs"
--  );
--  void LoginManagerParent.recipeParentPromise;
--}
--
- // Persistent Listener test functionality
- const { assertPersistentListeners } = ExtensionTestUtils.testAssertions;
- 

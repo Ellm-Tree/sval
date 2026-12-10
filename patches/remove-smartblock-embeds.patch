@@ -630,7 +630,7 @@ index 14fdb9e51a..3c187d135e 100644
    ]
  }
 diff --git a/browser/extensions/webcompat/tests/browser/browser.toml b/browser/extensions/webcompat/tests/browser/browser.toml
-index bd9d2a34e2..32ff9417a0 100644
+index 54089bab1a..32ff9417a0 100644
 --- a/browser/extensions/webcompat/tests/browser/browser.toml
 +++ b/browser/extensions/webcompat/tests/browser/browser.toml
 @@ -12,8 +12,6 @@ support-files = [
@@ -678,7 +678,7 @@ index bd9d2a34e2..32ff9417a0 100644
 -skip-if = [
 -  "os == 'linux' && os_version == '24.04' && arch == 'x86_64' && display == 'x11'", # Bug 2001223, Bug 2003484
 -  "os == 'mac' && os_version == '10.15' && arch == 'x86_64'", # Bug 1945222
--  "os == 'mac' && os_version == '15.30' && arch == 'aarch64' && opt", # Bug 1945222
+-  "os == 'mac' && os_version == '15.30' && arch == 'aarch64'", # Bug 1945222
 -  "os == 'win' && os_version == '11.26100' && arch == 'x86_64'", # Bug 1945222, Bug 2003484
 -  "os == 'win' && os_version == '11.26200' && arch == 'x86_64'", # Bug 1945222, Bug 2003484
 -  "os == 'win' && os_version == '11.26100' && arch == 'x86'", # Bug 2003484

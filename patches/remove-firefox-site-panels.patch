@@ -14,6 +14,33 @@ padlock follows Sval's reading of the connection. The sidebar's permission
 indicator went with the only sidebar that used it, and the antitracking
 tests' cookie server moves beside them.
 
+diff --git a/.prettierignore b/.prettierignore
+index 40f72a2104..f1fa199d5e 100644
+--- a/.prettierignore
++++ b/.prettierignore
+@@ -176,13 +176,6 @@ browser/base/content/test/permissions/temporary_permissions_frame.html
+ browser/base/content/test/permissions/temporary_permissions_subframe.html
+ browser/base/content/test/plugins/plugin_bug797677.html
+ browser/base/content/test/sanitize/dummy_page.html
+-browser/base/content/test/siteIdentity/dummy_iframe_page.html
+-browser/base/content/test/siteIdentity/dummy_page.html
+-browser/base/content/test/siteIdentity/test-mixedcontent-securityerrors.html
+-browser/base/content/test/siteIdentity/test_mcb_double_redirect_image.html
+-browser/base/content/test/siteIdentity/test_mcb_redirect_image.html
+-browser/base/content/test/siteIdentity/test_no_mcb_for_loopback.html
+-browser/base/content/test/siteIdentity/test_no_mcb_for_onions.html
+ browser/base/content/test/static/dummy_page.html
+ browser/base/content/test/webrtc/get_user_media_in_xorigin_frame_ancestor.html
+ browser/components/extensions/test/browser/file_dummy.html
+@@ -208,8 +201,6 @@ browser/components/tabbrowser/test/browser/tabs/tab_that_closes.html
+ browser/components/urlbar/content/quicksuggestOnboarding.html
+ browser/components/urlbar/tests/browser/dummy_page.html
+ browser/components/urlbar/tests/browser/file_urlbar_edit_dos.html
+-browser/tools/mozscreenshots/mozscreenshots/extension/lib/controlCenter/mixed.html
+-browser/tools/mozscreenshots/mozscreenshots/extension/lib/controlCenter/mixed_passive.html
+ devtools/client/aboutdebugging/test/browser/test-tab-favicons.html
+ devtools/client/inspector/rules/test/doc_author-sheet.html
+ devtools/client/inspector/rules/test/doc_blob_stylesheet.html
 diff --git a/browser/app/profile/firefox.js b/browser/app/profile/firefox.js
 index 14b88462a8..33183fec39 100644
 --- a/browser/app/profile/firefox.js
@@ -347,10 +374,10 @@ index 94194887ed..c5e3e26d4e 100644
    <link rel="localization" href="browser/search.ftl"/>
    <link rel="localization" href="browser/sidebarMenu.ftl"/>
 diff --git a/browser/base/content/main-popupset.inc.xhtml b/browser/base/content/main-popupset.inc.xhtml
-index 3443c600fb..73c04107f7 100644
+index 8fe9d5a709..bc159a4a75 100644
 --- a/browser/base/content/main-popupset.inc.xhtml
 +++ b/browser/base/content/main-popupset.inc.xhtml
-@@ -550,10 +550,6 @@
+@@ -620,10 +620,6 @@
  #include popup-notifications.inc.xhtml
  
  #include ../../components/customizableui/content/panelUI.inc.xhtml
@@ -902,7 +929,7 @@ index 9d1222d469..d1fd8f1e76 100644
             slot anyway because it's in the right spot. -->
          <box id="urlbar-label-box" align="center" urlbar-slot="site-info">
 diff --git a/browser/base/content/navigator-toolbox.js b/browser/base/content/navigator-toolbox.js
-index 6e0c63ef82..6f862e8f36 100644
+index 6e0c63ef82..a3874fd1d4 100644
 --- a/browser/base/content/navigator-toolbox.js
 +++ b/browser/base/content/navigator-toolbox.js
 @@ -172,10 +172,6 @@ document.addEventListener(
@@ -979,7 +1006,8 @@ index 6e0c63ef82..6f862e8f36 100644
          case "translations-button":
            FullPageTranslationsPanel.open(event);
            break;
-@@ -413,26 +367,5 @@ document.addEventListener(
+@@ -412,27 +366,6 @@ document.addEventListener(
+         capture: true,
        });
      }
 -
@@ -1055,6 +1083,23 @@ index fe386eec0a..4719f5ed8a 100644
  ["browser_popup_blocker_iframes.js"]
  https_first_disabled = true
  support-files = [
+diff --git a/browser/base/content/test/protectionsUI/cookieServer.sjs b/toolkit/components/antitracking/test/browser/cookieServer.sjs
+similarity index 100%
+rename from browser/base/content/test/protectionsUI/cookieServer.sjs
+rename to toolkit/components/antitracking/test/browser/cookieServer.sjs
+diff --git a/browser/base/content/test/webrtc/head.js b/browser/base/content/test/webrtc/head.js
+index 226af0bbd3..0630559520 100644
+--- a/browser/base/content/test/webrtc/head.js
++++ b/browser/base/content/test/webrtc/head.js
+@@ -1244,7 +1244,7 @@ async function disableObserverVerification() {
+ }
+ 
+ function permissionPopupHidden(win = window) {
+-  let popup = win.gPermissionPanel._permissionPopup;
++  let popup = win.gPermissionPanel?._permissionPopup;
+   return !popup || popup.state == "closed";
+ }
+ 
 diff --git a/browser/base/jar.mn b/browser/base/jar.mn
 index 222ea5772c..5ac1f0f4f6 100644
 --- a/browser/base/jar.mn
@@ -1282,7 +1327,7 @@ index e1efc094ed..f0c1c63668 100644
 -  }
 -}
 diff --git a/browser/components/tabbrowser/content/tabbrowser.js b/browser/components/tabbrowser/content/tabbrowser.js
-index 3b5c14235a..019a29b226 100644
+index f59cbb80d8..aa46beeac3 100644
 --- a/browser/components/tabbrowser/content/tabbrowser.js
 +++ b/browser/components/tabbrowser/content/tabbrowser.js
 @@ -795,8 +795,6 @@
@@ -1381,17 +1426,19 @@ index a7e4171b8a..c0ffd89edd 100644
        forceUnifiedSearchButtonAvailable || state == "invalid"
      );
 diff --git a/browser/components/urlbar/tests/browser/browser.toml b/browser/components/urlbar/tests/browser/browser.toml
-index 40fe109233..6a279384a7 100644
+index ee1a0c5d7e..39ab6ab094 100644
 --- a/browser/components/urlbar/tests/browser/browser.toml
 +++ b/browser/components/urlbar/tests/browser/browser.toml
-@@ -496,24 +496,6 @@ https_first_disabled = true
+@@ -499,26 +499,6 @@ https_first_disabled = true
  
  ["browser_top_sites_switchtab.js"]
  
 -["browser_trust_panel.js"]
 -https_first_disabled = true
 -support-files = ["!/browser/base/content/test/protectionsUI/trackingPage.html"]
--
+-skip-if = [
+-  "os == 'mac' && os_version == '15.30'", # bug 2062465
+-]
 -["browser_trust_panel_cert_exception.js"]
 -
 -["browser_trust_panel_focus.js"]
@@ -2013,6 +2060,36 @@ index 100b865173..d243ff2bfb 100644
        "browser/themes/shared/identity-credential-notification.css",
        "browser/themes/shared/notification-icons.css",
        "browser/themes/shared/pageInfo.css",
+diff --git a/toolkit/components/antitracking/test/browser/antitracking_head.js b/toolkit/components/antitracking/test/browser/antitracking_head.js
+index b00c68104d..feb7473053 100644
+--- a/toolkit/components/antitracking/test/browser/antitracking_head.js
++++ b/toolkit/components/antitracking/test/browser/antitracking_head.js
+@@ -652,7 +652,11 @@ this.AntiTracking = {
+ 
+       if (options.allowList) {
+         info("Disabling content blocking for this page");
+-        win.gProtectionsHandler.disableForCurrentPage();
++        const { ContentBlockingAllowList } = ChromeUtils.importESModule(
++          "resource://gre/modules/ContentBlockingAllowList.sys.mjs"
++        );
++        ContentBlockingAllowList.add(win.gBrowser.selectedBrowser);
++        win.BrowserCommands.reload();
+ 
+         prepareTestEnvironmentOnPage();
+ 
+@@ -928,7 +932,11 @@ this.AntiTracking = {
+ 
+       if (options.allowList) {
+         info("Enabling content blocking for this page");
+-        win.gProtectionsHandler.enableForCurrentPage();
++        const { ContentBlockingAllowList } = ChromeUtils.importESModule(
++          "resource://gre/modules/ContentBlockingAllowList.sys.mjs"
++        );
++        ContentBlockingAllowList.remove(win.gBrowser.selectedBrowser);
++        win.BrowserCommands.reload();
+ 
+         // The previous function reloads the browser, so wait for it to load again!
+         await BrowserTestUtils.browserLoaded(browser);
 diff --git a/toolkit/components/antitracking/test/browser/browser-blocking.toml b/toolkit/components/antitracking/test/browser/browser-blocking.toml
 index d93ef93ea3..fb5ef64df6 100644
 --- a/toolkit/components/antitracking/test/browser/browser-blocking.toml
@@ -2043,10 +2120,6 @@ index e4ff2bb18f..6865475cde 100644
    "!/toolkit/content/tests/browser/common/mockTransfer.js",
  ]
  
-diff --git a/browser/base/content/test/protectionsUI/cookieServer.sjs b/toolkit/components/antitracking/test/browser/cookieServer.sjs
-similarity index 100%
-rename from browser/base/content/test/protectionsUI/cookieServer.sjs
-rename to toolkit/components/antitracking/test/browser/cookieServer.sjs
 diff --git a/toolkit/components/antitracking/test/browser/trackingAPI.js b/toolkit/components/antitracking/test/browser/trackingAPI.js
 index 5e1b2f8401..eb9f5ff49b 100644
 --- a/toolkit/components/antitracking/test/browser/trackingAPI.js
@@ -2111,7 +2184,7 @@ index a5bc8ef214..2f0f32f22e 100644
      "browser/components/downloads/metrics.yaml",
      "browser/components/extensions/metrics.yaml",
 diff --git a/tools/lint/rejected-words.yml b/tools/lint/rejected-words.yml
-index c67453d0fd..c5969c22db 100644
+index c67453d0fd..9d969dbff5 100644
 --- a/tools/lint/rejected-words.yml
 +++ b/tools/lint/rejected-words.yml
 @@ -42,13 +42,6 @@ avoid-blacklist-and-whitelist:
@@ -2136,73 +2209,3 @@ index c67453d0fd..c5969c22db 100644
          - browser/components/urlbar/tests/browser-UrlbarInput/browser_trimURLs.js
          - browser/components/urlbar/tests/unit/test_providerHeuristicFallback.js
          - browser/components/urlbar/tests/unit/test_search_suggestions.js
-diff --git a/browser/base/content/test/webrtc/head.js b/browser/base/content/test/webrtc/head.js
-index 226af0bbd3..0630559520 100644
---- a/browser/base/content/test/webrtc/head.js
-+++ b/browser/base/content/test/webrtc/head.js
-@@ -1244,7 +1244,7 @@ async function disableObserverVerification() {
- }
- 
- function permissionPopupHidden(win = window) {
--  let popup = win.gPermissionPanel._permissionPopup;
-+  let popup = win.gPermissionPanel?._permissionPopup;
-   return !popup || popup.state == "closed";
- }
- 
-diff --git a/toolkit/components/antitracking/test/browser/antitracking_head.js b/toolkit/components/antitracking/test/browser/antitracking_head.js
-index b00c68104d..feb7473053 100644
---- a/toolkit/components/antitracking/test/browser/antitracking_head.js
-+++ b/toolkit/components/antitracking/test/browser/antitracking_head.js
-@@ -652,7 +652,11 @@ this.AntiTracking = {
- 
-       if (options.allowList) {
-         info("Disabling content blocking for this page");
--        win.gProtectionsHandler.disableForCurrentPage();
-+        const { ContentBlockingAllowList } = ChromeUtils.importESModule(
-+          "resource://gre/modules/ContentBlockingAllowList.sys.mjs"
-+        );
-+        ContentBlockingAllowList.add(win.gBrowser.selectedBrowser);
-+        win.BrowserCommands.reload();
- 
-         prepareTestEnvironmentOnPage();
- 
-@@ -928,7 +932,11 @@ this.AntiTracking = {
- 
-       if (options.allowList) {
-         info("Enabling content blocking for this page");
--        win.gProtectionsHandler.enableForCurrentPage();
-+        const { ContentBlockingAllowList } = ChromeUtils.importESModule(
-+          "resource://gre/modules/ContentBlockingAllowList.sys.mjs"
-+        );
-+        ContentBlockingAllowList.remove(win.gBrowser.selectedBrowser);
-+        win.BrowserCommands.reload();
- 
-         // The previous function reloads the browser, so wait for it to load again!
-         await BrowserTestUtils.browserLoaded(browser);
-diff --git a/.prettierignore b/.prettierignore
-index 40f72a2104..f1fa199d5e 100644
---- a/.prettierignore
-+++ b/.prettierignore
-@@ -176,13 +176,6 @@ browser/base/content/test/permissions/temporary_permissions_frame.html
- browser/base/content/test/permissions/temporary_permissions_subframe.html
- browser/base/content/test/plugins/plugin_bug797677.html
- browser/base/content/test/sanitize/dummy_page.html
--browser/base/content/test/siteIdentity/dummy_iframe_page.html
--browser/base/content/test/siteIdentity/dummy_page.html
--browser/base/content/test/siteIdentity/test-mixedcontent-securityerrors.html
--browser/base/content/test/siteIdentity/test_mcb_double_redirect_image.html
--browser/base/content/test/siteIdentity/test_mcb_redirect_image.html
--browser/base/content/test/siteIdentity/test_no_mcb_for_loopback.html
--browser/base/content/test/siteIdentity/test_no_mcb_for_onions.html
- browser/base/content/test/static/dummy_page.html
- browser/base/content/test/webrtc/get_user_media_in_xorigin_frame_ancestor.html
- browser/components/extensions/test/browser/file_dummy.html
-@@ -208,8 +201,6 @@ browser/components/tabbrowser/test/browser/tabs/tab_that_closes.html
- browser/components/urlbar/content/quicksuggestOnboarding.html
- browser/components/urlbar/tests/browser/dummy_page.html
- browser/components/urlbar/tests/browser/file_urlbar_edit_dos.html
--browser/tools/mozscreenshots/mozscreenshots/extension/lib/controlCenter/mixed.html
--browser/tools/mozscreenshots/mozscreenshots/extension/lib/controlCenter/mixed_passive.html
- devtools/client/aboutdebugging/test/browser/test-tab-favicons.html
- devtools/client/inspector/rules/test/doc_author-sheet.html
- devtools/client/inspector/rules/test/doc_blob_stylesheet.html

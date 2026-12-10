@@ -521,7 +521,7 @@ index 6e72fea26d..58e43ae526 100644
      // Always enable find commands in PDF documents, otherwise do it only for
      // text documents whose location is not in the blacklist.
 diff --git a/browser/base/content/main-popupset.inc.xhtml b/browser/base/content/main-popupset.inc.xhtml
-index 3267ee3284..e43cfa16ed 100644
+index b87b052cd5..917b1d459e 100644
 --- a/browser/base/content/main-popupset.inc.xhtml
 +++ b/browser/base/content/main-popupset.inc.xhtml
 @@ -298,9 +298,8 @@
@@ -2547,7 +2547,7 @@ index e9120071ab..97a3d9ee60 100644
 -  }
  }
 diff --git a/browser/base/content/test/contextMenu/browser.toml b/browser/base/content/test/contextMenu/browser.toml
-index 2b96ff5e8d..a954ab0b33 100644
+index 238b0aad26..a954ab0b33 100644
 --- a/browser/base/content/test/contextMenu/browser.toml
 +++ b/browser/base/content/test/contextMenu/browser.toml
 @@ -5,7 +5,6 @@ support-files = [
@@ -2568,7 +2568,7 @@ index 2b96ff5e8d..a954ab0b33 100644
 -skip-if = [
 -  "os == 'linux' && os_version == '24.04' && arch == 'x86_64' && display == 'x11'",
 -  "os == 'mac' && os_version == '10.15' && arch == 'x86_64' && opt", # Bug 1853186
--  "os == 'mac' && os_version == '15.30' && arch == 'aarch64' && opt", # Bug 1853186
+-  "os == 'mac' && os_version == '15.30' && arch == 'aarch64'", # Bug 1853186
 -]
 -
  ["browser_contextmenu_add_search_engine.js"]
@@ -3302,10 +3302,10 @@ index da12e20d6e..72aaa3a60c 100644
  if (AppConstants.platform == "macosx") {
    contextMenuItems["context-back"] = "hidden";
 diff --git a/browser/components/extensions/test/browser/browser_ext_sidebarAction_contextMenu.js b/browser/components/extensions/test/browser/browser_ext_sidebarAction_contextMenu.js
-index d28c93a04f..0020dfe59e 100644
+index d28c93a04f..7afca3d0aa 100644
 --- a/browser/components/extensions/test/browser/browser_ext_sidebarAction_contextMenu.js
 +++ b/browser/components/extensions/test/browser/browser_ext_sidebarAction_contextMenu.js
-@@ -44,10 +44,8 @@ const extData = {
+@@ -44,10 +44,8 @@ let extData = {
  let contextMenuItems = {
    "context-sep-navigation": "hidden",
    "context-viewsource": "",

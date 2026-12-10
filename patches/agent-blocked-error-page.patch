@@ -10,7 +10,7 @@ refusal it was. A front end cannot choose the error page a cancelled load
 shows, so this needs the docshell.
 
 diff --git a/browser/components/about/AboutRedirector.cpp b/browser/components/about/AboutRedirector.cpp
-index 77be8eb2cb..904e603cf5 100644
+index 8d838fbaa3..205e78f889 100644
 --- a/browser/components/about/AboutRedirector.cpp
 +++ b/browser/components/about/AboutRedirector.cpp
 @@ -42,6 +42,10 @@ struct RedirEntry {
@@ -19,11 +19,11 @@ index 77be8eb2cb..904e603cf5 100644
  static const RedirEntry kRedirMap[] = {
 +    {"agentblocked", "chrome://browser/content/sval/agent-blocked.html",
 +     nsIAboutModule::URI_SAFE_FOR_UNTRUSTED_CONTENT |
-+         nsIAboutModule::URI_CAN_LOAD_IN_CHILD | nsIAboutModule::ALLOW_SCRIPT |
++         nsIAboutModule::URI_IS_ERROR_PAGE | nsIAboutModule::ALLOW_SCRIPT |
 +         nsIAboutModule::HIDE_FROM_ABOUTABOUT},
      {"blocked", "chrome://browser/content/blockedSite.xhtml",
       nsIAboutModule::URI_SAFE_FOR_UNTRUSTED_CONTENT |
-          nsIAboutModule::URI_CAN_LOAD_IN_CHILD | nsIAboutModule::ALLOW_SCRIPT |
+          nsIAboutModule::URI_IS_ERROR_PAGE | nsIAboutModule::ALLOW_SCRIPT |
 diff --git a/browser/components/about/components.conf b/browser/components/about/components.conf
 index 9b7e6c64af..9f2c66094d 100644
 --- a/browser/components/about/components.conf
@@ -37,10 +37,10 @@ index 9b7e6c64af..9f2c66094d 100644
      'certerror',
      'downloads',
 diff --git a/docshell/base/nsDocShell.cpp b/docshell/base/nsDocShell.cpp
-index cb4f9eeb0c..b1e6195388 100644
+index 35618c2f5b..60e513ea2c 100644
 --- a/docshell/base/nsDocShell.cpp
 +++ b/docshell/base/nsDocShell.cpp
-@@ -3491,6 +3491,14 @@ nsDocShell::DisplayLoadError(nsresult aError, nsIURI* aURI,
+@@ -3492,6 +3492,14 @@ nsDocShell::DisplayLoadError(nsresult aError, nsIURI* aURI,
      if (messageStr.IsEmpty()) {
        messageStr.AssignLiteral(u" ");
      }
@@ -55,7 +55,7 @@ index cb4f9eeb0c..b1e6195388 100644
    } else if (aError == NS_ERROR_RESTRICTED_CONTENT) {
      errorPage.AssignLiteral("restricted");
      error = "restrictedcontent";
-@@ -6124,6 +6132,8 @@ nsresult nsDocShell::FilterStatusForErrorPage(
+@@ -6141,6 +6149,8 @@ nsresult nsDocShell::FilterStatusForErrorPage(
         aStatus == NS_ERROR_MALFORMED_URI ||
         aStatus == NS_ERROR_HARMFULADDON_URI ||
         aStatus == NS_ERROR_BLOCKED_BY_POLICY ||
@@ -65,10 +65,10 @@ index cb4f9eeb0c..b1e6195388 100644
         aStatus == NS_ERROR_DOM_COEP_FAILED ||
         aStatus == NS_ERROR_DOM_INVALID_HEADER_VALUE) &&
 diff --git a/js/xpconnect/src/xpc.msg b/js/xpconnect/src/xpc.msg
-index 5dd7a718d4..de1faa622e 100644
+index 89b9d4ba63..c2cebeb601 100644
 --- a/js/xpconnect/src/xpc.msg
 +++ b/js/xpconnect/src/xpc.msg
-@@ -168,6 +168,8 @@ XPC_MSG_DEF(NS_ERROR_REDIRECT_LOOP                  , "The request failed as a r
+@@ -169,6 +169,8 @@ XPC_MSG_DEF(NS_ERROR_REDIRECT_LOOP                  , "The request failed as a r
  XPC_MSG_DEF(NS_ERROR_UNSAFE_CONTENT_TYPE            , "The request failed because the content type returned by the server was not a type expected by the channel")
  XPC_MSG_DEF(NS_ERROR_LOAD_SHOWED_ERRORPAGE          , "The load caused an error page to be displayed.")
  XPC_MSG_DEF(NS_ERROR_BLOCKED_BY_POLICY              , "The request was blocked by a policy set by the system administrator.")
@@ -78,10 +78,10 @@ index 5dd7a718d4..de1faa622e 100644
  XPC_MSG_DEF(NS_ERROR_UNKNOWN_HOST                   , "The lookup of the hostname failed")
  XPC_MSG_DEF(NS_ERROR_DNS_LOOKUP_QUEUE_FULL          , "The DNS lookup queue is full")
 diff --git a/xpcom/base/ErrorList.py b/xpcom/base/ErrorList.py
-index 2259457377..ec3d925e2e 100755
+index ee75042f96..90977b2522 100755
 --- a/xpcom/base/ErrorList.py
 +++ b/xpcom/base/ErrorList.py
-@@ -1297,6 +1297,11 @@ with modules["GENERAL"]:
+@@ -1299,6 +1299,11 @@ with modules["GENERAL"]:
      # Error code used to indicate that functionality has been blocked by the
      # Policy Manager
      errors["NS_ERROR_BLOCKED_BY_POLICY"] = FAILURE(3)

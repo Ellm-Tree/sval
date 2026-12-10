@@ -27,7 +27,7 @@ index 416391b3ec..85ec4dc421 100644
          content/browser/aboutRobots.css               (content/aboutRobots.css)
          content/browser/logos/etp-mobile.svg          (content/logos/etp-mobile.svg)
 diff --git a/browser/components/about/AboutRedirector.cpp b/browser/components/about/AboutRedirector.cpp
-index 55ad36042c..77be8eb2cb 100644
+index c051f76025..8d838fbaa3 100644
 --- a/browser/components/about/AboutRedirector.cpp
 +++ b/browser/components/about/AboutRedirector.cpp
 @@ -6,7 +6,6 @@
@@ -62,16 +62,16 @@ index 55ad36042c..77be8eb2cb 100644
 -         nsIAboutModule::HIDE_FROM_ABOUTABOUT},
      {"blocked", "chrome://browser/content/blockedSite.xhtml",
       nsIAboutModule::URI_SAFE_FOR_UNTRUSTED_CONTENT |
-          nsIAboutModule::URI_CAN_LOAD_IN_CHILD | nsIAboutModule::ALLOW_SCRIPT |
+          nsIAboutModule::URI_IS_ERROR_PAGE | nsIAboutModule::ALLOW_SCRIPT |
 @@ -62,25 +50,10 @@ static const RedirEntry kRedirMap[] = {
       nsIAboutModule::URI_SAFE_FOR_UNTRUSTED_CONTENT |
-          nsIAboutModule::URI_CAN_LOAD_IN_CHILD | nsIAboutModule::ALLOW_SCRIPT |
+          nsIAboutModule::URI_IS_ERROR_PAGE | nsIAboutModule::ALLOW_SCRIPT |
           nsIAboutModule::HIDE_FROM_ABOUTABOUT},
 -    {"unloads", "chrome://browser/content/tabunloader/aboutUnloads.html",
 -     nsIAboutModule::ALLOW_SCRIPT},
      {"framecrashed", "chrome://browser/content/aboutFrameCrashed.html",
       nsIAboutModule::URI_SAFE_FOR_UNTRUSTED_CONTENT |
-          nsIAboutModule::URI_CAN_LOAD_IN_CHILD |
+          nsIAboutModule::URI_IS_ERROR_PAGE |
           nsIAboutModule::HIDE_FROM_ABOUTABOUT},
 -    {"logins", "chrome://browser/content/aboutlogins/aboutLogins.html",
 -     nsIAboutModule::ALLOW_SCRIPT | nsIAboutModule::URI_MUST_LOAD_IN_CHILD |
@@ -298,7 +298,7 @@ index b31a4fb351..78c0b0e324 100644
 -*   content/browser/aboutSessionRestore.xhtml             (content/aboutSessionRestore.xhtml)
      content/browser/aboutSessionRestore.js                (content/aboutSessionRestore.js)
 diff --git a/docshell/base/nsAboutRedirector.cpp b/docshell/base/nsAboutRedirector.cpp
-index 9ae7cf5c1d..b8a95fa365 100644
+index 161c0ca562..93cc78602f 100644
 --- a/docshell/base/nsAboutRedirector.cpp
 +++ b/docshell/base/nsAboutRedirector.cpp
 @@ -100,9 +100,6 @@ static const RedirEntry kRedirMap[] = {
@@ -326,7 +326,7 @@ index 9ae7cf5c1d..b8a95fa365 100644
       nsIAboutModule::URI_SAFE_FOR_UNTRUSTED_CONTENT |
 @@ -131,17 +122,11 @@ static const RedirEntry kRedirMap[] = {
       nsIAboutModule::URI_SAFE_FOR_UNTRUSTED_CONTENT |
-          nsIAboutModule::URI_CAN_LOAD_IN_CHILD | nsIAboutModule::ALLOW_SCRIPT |
+          nsIAboutModule::URI_IS_ERROR_PAGE | nsIAboutModule::ALLOW_SCRIPT |
           nsIAboutModule::HIDE_FROM_ABOUTABOUT},
 -#if defined(NIGHTLY_BUILD)
 -    {"inference", "chrome://global/content/aboutInference.html",
@@ -376,8 +376,8 @@ index 9ae7cf5c1d..b8a95fa365 100644
 -#endif
      // about:srcdoc is unresolvable by specification.  It is included here
      // because the security manager would disallow srcdoc iframes otherwise.
-     {"srcdoc", "about:blank",
-@@ -209,15 +180,6 @@ static const RedirEntry kRedirMap[] = {
+     // NOTE: As `about:srcdoc` is `NS_IsContentAccessibleAboutURI`, it can load
+@@ -211,15 +182,6 @@ static const RedirEntry kRedirMap[] = {
      {"windows-messages", "chrome://global/content/aboutWindowsMessages.html",
       nsIAboutModule::ALLOW_SCRIPT},
  #endif
