@@ -574,6 +574,14 @@ export class SvalWindowWorkspace {
     const left = this.#id;
     const shownBy = id && this.shownElsewhere().get(id);
     if (shownBy) {
+      // The switch ends in another window, so a window the user can't see
+      // makes it look as though nothing happened.
+      lazy.SvalLog.info(
+        `workspace ${id} is shown in window ` +
+          `${shownBy.docShell?.outerWindowID}, which was asked to come ` +
+          `forward over window ${this.#win.docShell?.outerWindowID} from ` +
+          `window state ${shownBy.windowState}`
+      );
       shownBy.focus();
       return false;
     }
