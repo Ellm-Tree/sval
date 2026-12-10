@@ -37,10 +37,6 @@ add_task(function each_vendors_interstitial_counts() {
     classify({ headers: { "x-amzn-waf-action": "captcha" } }, ORIGINS),
     { kind: "interstitial", vendor: "aws" }
   );
-  Assert.deepEqual(classify({ markers: { cloudflare: true } }, ORIGINS), {
-    kind: "interstitial",
-    vendor: "cloudflare",
-  });
   Assert.deepEqual(classify({ markers: { perimeterx: true } }, ORIGINS), {
     kind: "interstitial",
     vendor: "perimeterx",
@@ -63,7 +59,17 @@ add_task(function each_vendors_visible_widget_counts() {
       "recaptcha",
     ],
     [
-      "https://newassets.hcaptcha.com/captcha/v1/abc/static/hcaptcha.html",
+      "https://newassets.hcaptcha.com/captcha/v1/abc/static/hcaptcha.html#frame=checkbox&size=normal",
+      "hcaptcha",
+    ],
+    // The puzzle an invisible hCaptcha raises carries its widget's size.
+    [
+      "https://newassets.hcaptcha.com/captcha/v1/abc/static/hcaptcha.html#frame=challenge&size=invisible",
+      "hcaptcha",
+    ],
+    // A fragment naming a second frame beside the invisible checkbox.
+    [
+      "https://newassets.hcaptcha.com/captcha/v1/abc/static/hcaptcha.html#frame=checkbox-invisible&frame=challenge",
       "hcaptcha",
     ],
     ["https://client-api.arkoselabs.com/fc/gc/?token=x", "arkose"],
@@ -81,10 +87,10 @@ add_task(function silent_and_unrelated_signals_do_not_count() {
     ),
     // Another Google frame on the same origin.
     widget(frame("https://www.google.com/maps/embed?pb=x")),
-    // Invisible hCaptcha.
+    // Invisible hCaptcha's checkbox.
     widget(
       frame(
-        "https://newassets.hcaptcha.com/captcha/v1/x/hcaptcha.html#invisible"
+        "https://newassets.hcaptcha.com/captcha/v1/x/hcaptcha.html#frame=checkbox-invisible&size=invisible"
       )
     ),
     // A zero-size Turnstile, and one too small to use.
@@ -189,6 +195,17 @@ add_task(function a_widget_loaded_as_the_whole_page_counts() {
       ORIGINS
     ),
     { kind: "interstitial", vendor: "cloudflare" }
+  );
+  // The agent writes the address, so an exemption meant for a frame does
+  // not apply to a page.
+  Assert.deepEqual(
+    classify(
+      {
+        page: "https://newassets.hcaptcha.com/captcha/v1/x/hcaptcha.html#frame=checkbox-invisible",
+      },
+      ORIGINS
+    ),
+    { kind: "interstitial", vendor: "hcaptcha" }
   );
   Assert.equal(
     classify({ page: "https://www.google.com/search?q=x" }, ORIGINS),

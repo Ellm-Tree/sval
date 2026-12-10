@@ -5,7 +5,8 @@
 // the local test hosts, so no test reaches a real vendor. The query names
 // the page:
 // - cf: a Cloudflare-style challenge page, 403 with `cf-mitigated`;
-// - cfdom: the same page's script marker with no header;
+// - cfdom: an ordinary page that defines Cloudflare's challenge options
+//   object, as some sites' real pages do, and is not one;
 // - aws: an AWS WAF CAPTCHA, 405 with `x-amzn-waf-action: captcha`;
 // - awschallenge: AWS WAF's silent challenge, which is not one;
 // - px: a HUMAN (PerimeterX) block page;
@@ -56,9 +57,9 @@ function handleRequest(request, response) {
     case "cfdom":
       response.write(
         page(
-          "Just a moment...",
+          "Shop",
           "<script>window._cf_chl_opt = {};</script>",
-          "<p>Checking your browser.</p>"
+          `<p>The shop.</p><button id="go">Go</button>`
         )
       );
       return;

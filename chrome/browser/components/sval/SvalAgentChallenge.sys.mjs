@@ -68,7 +68,8 @@ export const ORIGINS_PREF = "browser.sval.agents.challengeOrigins";
  * - reCAPTCHA v2, on `www.google.com`, `recaptcha.google.com` and
  *   `www.recaptcha.net`, counted only for its anchor and challenge frames
  *   (`RECAPTCHA_FRAME`);
- * - hCaptcha, `*.hcaptcha.com`;
+ * - hCaptcha, `*.hcaptcha.com`, counted for every frame but an invisible
+ *   widget's checkbox (`HCAPTCHA_INVISIBLE_CHECKBOX`);
  * - Arkose Labs, `*.arkoselabs.com`.
  */
 export const DEFAULT_ORIGINS = [
@@ -94,15 +95,37 @@ export const MIN_FRAME_PX = 30;
 const RECAPTCHA_FRAME = /^\/recaptcha\/(api2|enterprise)\/(anchor|bframe)/;
 
 /**
- * Whether a frame from a vendor's origin is that vendor's visible widget, by
- * what its address says beyond the origin. A vendor with no rule here counts
- * for any frame from its origins.
+ * The `frame` an invisible hCaptcha names its checkbox in its address's
+ * fragment. hCaptcha copies the widget's whole configuration into every
+ * frame's fragment, so the puzzle an invisible widget raises carries
+ * `size=invisible` too, and only this name marks the frame no one sees.
  */
-const FRAME_RULES = {
+const HCAPTCHA_INVISIBLE_CHECKBOX = "checkbox-invisible";
+
+/**
+ * Whether a page loaded from a vendor's origin is that vendor's widget. Only
+ * reCAPTCHA's origins serve other content, so every other vendor's page
+ * counts whatever its address says: an agent writes the address of a page
+ * it opens, and could write one that matches an exemption.
+ */
+const PAGE_RULES = {
   recaptcha: url =>
     RECAPTCHA_FRAME.test(url.pathname) &&
     url.searchParams.get("size") !== "invisible",
-  hcaptcha: url => !url.href.includes("invisible"),
+};
+
+/**
+ * Whether a frame from a vendor's origin is that vendor's visible widget, by
+ * what its address says beyond the origin. A vendor with no rule here counts
+ * for any frame from its origins. An invisible hCaptcha's checkbox is exempt
+ * only when its fragment names that frame alone.
+ */
+const FRAME_RULES = {
+  ...PAGE_RULES,
+  hcaptcha: url => {
+    const names = new URLSearchParams(url.hash.slice(1)).getAll("frame");
+    return !(names.length === 1 && names[0] === HCAPTCHA_INVISIBLE_CHECKBOX);
+  },
 };
 
 /**
@@ -168,9 +191,9 @@ function fromOrigin(url, origin) {
  *   headers, by lower-case name.
  * @param {Array<{src: string, width: number, height: number, visible: boolean}>} [seen.frames]
  *   The page's frames as the page actor measured them.
- * @param {{cloudflare?: boolean, perimeterx?: boolean, responded?: boolean}} [seen.markers]
- *   The page's own markers: Cloudflare's challenge options object, HUMAN
- *   (PerimeterX)'s block page, and a widget's answer already in the page.
+ * @param {{perimeterx?: boolean, responded?: boolean}} [seen.markers]
+ *   The page's own markers: HUMAN (PerimeterX)'s block page, and a
+ *   widget's answer already in the page.
  * @param {string} [seen.page] The page's own address. A widget's frame
  *   loaded as the whole page is the widget all the same, which keeps an
  *   agent from opening one on its own to complete it.
@@ -187,13 +210,10 @@ export function classify(
   if (headers["x-amzn-waf-action"]?.trim().toLowerCase() === "captcha") {
     return { kind: "interstitial", vendor: "aws" };
   }
-  if (markers.cloudflare) {
-    return { kind: "interstitial", vendor: "cloudflare" };
-  }
   if (markers.perimeterx) {
     return { kind: "interstitial", vendor: "perimeterx" };
   }
-  const own = widgetVendor(page, origins);
+  const own = widgetVendor(page, origins, PAGE_RULES);
   if (own) {
     return { kind: "interstitial", vendor: own };
   }
@@ -208,7 +228,7 @@ export function classify(
     ) {
       continue;
     }
-    const vendor = widgetVendor(frame.src, origins);
+    const vendor = widgetVendor(frame.src, origins, FRAME_RULES);
     if (vendor) {
       return { kind: "widget", vendor };
     }
@@ -219,9 +239,10 @@ export function classify(
 /**
  * @param {string} address
  * @param {Array<object>} origins `parseOrigins`'s entries.
+ * @param {object} rules `PAGE_RULES` or `FRAME_RULES`.
  * @returns {string|null} The vendor whose widget `address` loads, or null.
  */
-function widgetVendor(address, origins) {
+function widgetVendor(address, origins, rules) {
   let url;
   try {
     url = new URL(address);
@@ -232,7 +253,7 @@ function widgetVendor(address, origins) {
     if (!fromOrigin(url, origin)) {
       continue;
     }
-    const rule = FRAME_RULES[origin.vendor];
+    const rule = rules[origin.vendor];
     if (!rule || rule(url)) {
       return origin.vendor;
     }

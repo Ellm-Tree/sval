@@ -1201,8 +1201,7 @@ export class SvalAgentPageChild extends JSWindowActorChild {
    * check: the page's own markers of one, and each frame a person could see,
    * by its address and size. Only booleans and frame addresses leave the
    * page, and they go to the parent alone, which answers the agent with a
-   * vendor name at most. Nothing here runs the page's script: the window's
-   * own property is looked up without calling any getter.
+   * vendor name at most. Nothing here runs the page's script.
    *
    * @returns {{frames: Array<{src: string, width: number, height: number, visible: boolean}>, markers: object}}
    */
@@ -1212,12 +1211,7 @@ export class SvalAgentPageChild extends JSWindowActorChild {
     if (!doc?.documentElement) {
       return { frames: [], markers: {} };
     }
-    let cloudflare = false;
-    try {
-      cloudflare = Object.hasOwn(Cu.waiveXrays(win), "_cf_chl_opt");
-    } catch {}
     const markers = {
-      cloudflare,
       perimeterx: !!doc.querySelector(
         'meta[name="description"][content="px-captcha"]'
       ),

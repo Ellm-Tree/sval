@@ -1323,13 +1323,15 @@ check stops the agent and hands the tab to the user.
   reads the response headers of each top-level document load in an agent's tab:
   `cf-mitigated: challenge` (Cloudflare, set on every challenge page) and
   `x-amzn-waf-action: captcha` (AWS WAF; its silent `challenge` is ignored).
-  The page actor reports the page's own markers of an interstitial (Cloudflare's
-  challenge options object, HUMAN's `px-captcha` block page) and each frame a
-  person could see and use: at least 30 CSS pixels square, in the viewport, not
-  hidden. A frame counts when it comes from a vendor's widget origin, kept in
-  the pref `browser.sval.agents.challengeOrigins` (Turnstile, DataDome, reCAPTCHA
-  v2's anchor and challenge frames, hCaptcha, Arkose), and a vendor's invisible
-  modes never count. A widget's frame loaded as the whole page counts too. A
+  The page actor reports the page's own markers of an interstitial (HUMAN's
+  `px-captcha` block page) and each frame a person could see and use: at least
+  30 CSS pixels square, in the viewport, not hidden. A frame counts when it
+  comes from a vendor's widget origin, kept in the pref
+  `browser.sval.agents.challengeOrigins` (Turnstile, DataDome, reCAPTCHA v2's
+  anchor and challenge frames, hCaptcha but not an invisible widget's checkbox,
+  Arkose), and a vendor's invisible modes never count. A widget's frame loaded
+  as the whole page counts too, with no exemption, since the agent wrote its
+  address. A
   widget counts only if it still shows 3 s after Sval first saw it, since managed
   widgets often clear themselves, and not once the page holds its answer. Only a
   code, a kind and a vendor name leave the parent; no log line names a site.

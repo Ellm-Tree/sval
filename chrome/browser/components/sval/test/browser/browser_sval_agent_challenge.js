@@ -93,7 +93,6 @@ add_task(async function each_interstitial_is_reported_at_once() {
   const setup = await challengeSetup();
   for (const [mode, vendor] of [
     ["cf", "cloudflare"],
-    ["cfdom", "cloudflare"],
     ["aws", "aws"],
     ["px", "perimeterx"],
   ]) {
@@ -120,7 +119,7 @@ add_task(async function a_widget_opened_as_a_page_is_refused() {
 
 add_task(async function silent_and_hidden_checks_are_not_reported() {
   const { call } = await challengeSetup();
-  for (const mode of ["awschallenge", "negatives", "selfclearing"]) {
+  for (const mode of ["awschallenge", "cfdom", "negatives", "selfclearing"]) {
     const { tab } = await call("open_tab", { url: `${FIXTURE}?${mode}` });
     Assert.ok(tab, `${mode} opens`);
     const { snapshot } = await call("get_snapshot", { tab });
