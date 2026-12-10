@@ -1,0 +1,11 @@
+/* SPDX-License-Identifier: AGPL-3.0-only WITH AdditionRef-sval-app-store
+ * Copyright 2026 Ellm Tree, Inc. */
+/* stylelint-disable stylelint-plugin-mozilla/use-design-tokens -- a page's own values, which get_css_styles reads back */
+h2 {
+  margin-top: 3px;
+}
+
+.box,
+#target {
+  color: rgb(0, 128, 0);
+}

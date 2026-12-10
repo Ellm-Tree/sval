@@ -315,17 +315,17 @@ add_task(function an_unreadable_value_follows_the_default() {
   );
   Assert.equal(
     filePermissionFor(
-      { console: { "a.example": "allow" } },
-      "console",
+      { devtools: { "a.example": "allow" } },
+      "devtools",
       "a.example"
     ),
     "allow"
   );
   Assert.equal(
-    cleanPolicy({ console: { "a.example": "maybe", "b.example": "deny" } })
-      .policy.console["a.example"],
+    cleanPolicy({ devtools: { "a.example": "maybe", "b.example": "deny" } })
+      .policy.devtools["a.example"],
     undefined,
-    "a console answer Sval cannot read asks again"
+    "a developer tools answer Sval cannot read asks again"
   );
   for (const value of ["yes", true, null, 1]) {
     Assert.equal(
@@ -745,7 +745,7 @@ add_task(function a_host_rule_decides_for_its_host_and_the_site_for_the_rest() {
       "nas.example.org": "deny",
       "example.org": { folders: [{ path: "/tmp/a", subfolders: false }] },
     },
-    console: { "example.org": "allow" },
+    devtools: { "example.org": "allow" },
     apps: {
       "nas.example.org": { mailto: "allow" },
       "example.org": "deny",
@@ -766,7 +766,7 @@ add_task(function a_host_rule_decides_for_its_host_and_the_site_for_the_rest() {
     "deny"
   );
   Assert.equal(
-    filePermissionFor(policy, "console", host),
+    filePermissionFor(policy, "devtools", host),
     "allow",
     "a control the host has not set follows the site"
   );
@@ -800,7 +800,7 @@ add_task(function clean_policy_keeps_rules_named_by_a_host() {
     },
     downloads: { "nas.example.org": "allow" },
     uploads: {},
-    console: {},
+    devtools: {},
     apps: {},
     pageToolSites: { "nas.example.org": "allow", "github.io.": "deny" },
   };
@@ -830,7 +830,7 @@ const ENTRIES = {
   sites: "full",
   downloads: "allow",
   uploads: { folders: [{ path: "/a", subfolders: false }] },
-  console: "deny",
+  devtools: "deny",
   markup: "allow",
   apps: { mailto: "allow" },
   pageToolSites: "allow",
@@ -869,7 +869,7 @@ add_task(function a_site_s_rule_is_its_own_entry_in_each_map() {
     level: "full",
     downloads: "allow",
     uploads: ENTRIES.uploads,
-    console: "deny",
+    devtools: "deny",
     markup: "allow",
     apps: ENTRIES.apps,
     toolSite: "allow",
@@ -878,7 +878,7 @@ add_task(function a_site_s_rule_is_its_own_entry_in_each_map() {
   Assert.notEqual(rule.uploads, policy.uploads["a.example"], "a copy");
   Assert.deepEqual(
     Object.keys(ruleOf(policy, "a.example", map => !map.tools)),
-    ["level", "downloads", "uploads", "console", "markup", "apps"]
+    ["level", "downloads", "uploads", "devtools", "markup", "apps"]
   );
   Assert.deepEqual(ruleOf(policy, "c.example"), {}, "no rule of its own");
   Assert.deepEqual(ruleOf(null, "a.example"), {});
@@ -887,7 +887,7 @@ add_task(function a_site_s_rule_is_its_own_entry_in_each_map() {
 add_task(function ruled_names_are_those_with_an_entry_in_a_wanted_map() {
   const policy = {
     sites: { "a.example": "full" },
-    console: { "b.example": "deny", "a.example": "allow" },
+    devtools: { "b.example": "deny", "a.example": "allow" },
     pageToolSites: { "c.example": "allow" },
     pageToolGrants: { "d.example": ENTRIES.pageToolGrants },
     downloads: "not a map",
@@ -906,7 +906,7 @@ add_task(function ruled_names_are_those_with_an_entry_in_a_wanted_map() {
 });
 
 /**
- * `fileDefaults` answers downloads, uploads and the console for every site
+ * `fileDefaults` answers downloads, uploads and developer tools for every site
  * with no entry of its own in that map, and a site's own entry decides
  * over it.
  */
@@ -916,11 +916,11 @@ add_task(function file_defaults_answer_for_sites_with_no_entry() {
     default: "full",
     downloads: { "b.example": "deny" },
     uploads: {},
-    console: {},
+    devtools: {},
     fileDefaults: {
       downloads: "allow",
       uploads: { folders: [docs] },
-      console: "allow",
+      devtools: "allow",
     },
   };
   Assert.equal(filePermissionFor(policy, "downloads", "a.example"), "allow");
@@ -929,7 +929,7 @@ add_task(function file_defaults_answer_for_sites_with_no_entry() {
     "deny",
     "a site's own entry decides"
   );
-  Assert.equal(filePermissionFor(policy, "console", "a.example"), "allow");
+  Assert.equal(filePermissionFor(policy, "devtools", "a.example"), "allow");
   Assert.equal(filePermissionFor(policy, "uploads", "a.example"), "allow");
   Assert.deepEqual(uploadFoldersFor(policy, "a.example"), [docs]);
   Assert.equal(
@@ -944,7 +944,7 @@ add_task(function file_defaults_answer_for_sites_with_no_entry() {
     sites: {},
     downloads: {},
     uploads: {},
-    console: {},
+    devtools: {},
     markup: {},
     apps: {},
     fileDefaults: { downloads: "allow", uploads: { folders: [docs] } },
@@ -955,9 +955,9 @@ add_task(function file_defaults_answer_for_sites_with_no_entry() {
     uploads: { folders: [docs] },
   });
   Assert.deepEqual(
-    cleanPolicy({ fileDefaults: { downloads: "yes", console: "deny" } }).policy
+    cleanPolicy({ fileDefaults: { downloads: "yes", devtools: "deny" } }).policy
       .fileDefaults,
-    { console: "deny" },
+    { devtools: "deny" },
     "a default Sval cannot read is deleted"
   );
   Assert.ok(

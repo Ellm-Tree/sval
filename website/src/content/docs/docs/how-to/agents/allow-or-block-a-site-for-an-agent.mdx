@@ -90,13 +90,35 @@ your mind, **Undo** puts the rule back.
   Choose **Always allow writes** to set the site to Full, or **Always deny
   writes** to set the site to Read only.
 
+<Until v="0.1.0-rc.13">
+
 - Each site's rule has a setting for downloads, one for uploads, one for
   the console, and one for apps. Each of them starts at Ask, so Sval asks
   you the first time an agent needs that permission on the site.
 
+</Until>
+
+<Since v="0.1.0-rc.13">
+
+- Each site's rule has a setting for downloads, one for uploads, one for
+  developer tools, and one for apps. Each of them starts at Ask, so Sval
+  asks you the first time an agent needs that permission on the site.
+
+</Since>
+
 - When Sval asks about a download or an upload, **Allow** and **Deny**
   answer only that once. The **Always** choices save a rule for the site.
+<Until v="0.1.0-rc.13">
+
 - Sval remembers your answer about a site's console.
+
+</Until>
+
+<Since v="0.1.0-rc.13">
+
+- Sval remembers your answer about a site's developer tools.
+
+</Since>
 - An upload rule allows files only from the folders you approved when Sval
   asked. You choose **This folder only** or **This folder and the folders
   inside it**.

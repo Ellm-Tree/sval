@@ -207,10 +207,10 @@ export const SITE = {
 
 /**
  * What the policy says of files on a site, downloaded from it or uploaded
- * to it, or of its console (spec §5.2). A Blocked site does none of them,
+ * to it, or of its developer tools (spec §5.2). A Blocked site does none of them,
  * whatever its entry, and an entry Sval cannot read asks again.
  *
- * @param {"downloads"|"uploads"|"console"|"markup"} kind
+ * @param {"downloads"|"uploads"|"devtools"|"markup"} kind
  * @returns {(policy: object|null, subject: {site: string}) =>
  *   "allow"|"deny"|"ask"}
  */
@@ -308,43 +308,49 @@ export const UPLOADS = {
 };
 
 /**
- * Reading a site's console (spec §4.5). The subject is `{site}`. Either
- * answer is recorded for the site, as a site alert's is: an alert closed
- * any other way is Deny (`ask`).
+ * Using developer tools on a site's pages: reading their console and
+ * network, and running scripts in them (agent developer tools spec §9).
+ * The subject is `{site}`. Either answer is recorded for the site, as a
+ * site alert's is: an alert closed any other way is Deny (`ask`).
  *
  * @type {Permission}
  */
-export const CONSOLE = {
-  name: "console",
-  decide: onSite("console"),
+export const DEVTOOLS = {
+  name: "devtools",
+  decide: onSite("devtools"),
   shares: ({ site }) => [site],
-  alert: (agent, { site }, scope) => ({
-    kind: "console",
-    question: `Agent “${agent.label}” wants to read the messages ${site} writes to its developer console.`,
-    detail: scope
-      ? "Sites sometimes write account details, sign-in codes, or what you type there. Sval remembers your answer. You can change it in Settings › Agents."
-      : `Sites sometimes write account details, sign-in codes, or what you type there. Sval remembers your answer for ${site}. You can change it in Settings › Agents.`,
-    choices: allowOrDeny(),
-  }),
+  alert: (agent, { site }, scope) => {
+    const reads = `${agent.label} can read the console messages and network traffic of ${site}'s pages, and run scripts on those pages. Console messages, network traffic, and scripts can all reach account details, sign-in codes, or what you type.`;
+    return {
+      kind: "devtools",
+      question: `Agent “${agent.label}” wants to use developer tools on ${site}.`,
+      detail: scope
+        ? `${reads} Sval remembers your answer. You can change it in Settings › Agents.`
+        : `${reads} Sval remembers your answer for ${site}. You can change it in Settings › Agents.`,
+      choices: allowOrDeny(),
+    };
+  },
   allows: new Set(["allow"]),
   async record({ store, agent, name, allowing }) {
     const value = allowing ? "allow" : "deny";
-    await store.setFilePermission(agent.agentId, "console", name, value);
-    SvalLog.info(`agent ${agent.agentId}: console on a site set to ${value}`);
+    await store.setFilePermission(agent.agentId, "devtools", name, value);
+    SvalLog.info(
+      `agent ${agent.agentId}: developer tools on a site set to ${value}`
+    );
   },
   refused: ({ site }) =>
     new ToolError(
-      "console_denied",
-      `The user has not allowed this agent to read ${site}'s console.`
+      "devtools_denied",
+      `The user has not allowed this agent to use developer tools on ${site}.`
     ),
   awaiting: ({ site }) =>
-    `Sval is asking the user whether this agent may read ${site}'s console. Ask them to answer in Sval, then call again.`,
+    `Sval is asking the user whether this agent may use developer tools on ${site}. Ask them to answer in Sval, then call again.`,
 };
 
 /**
  * Reading and adding the Markup Notes on a site's pages, replies and the
  * agent's own removals included (markup spec §6.1). The subject is
- * `{site}`. Either answer is recorded for the site, as the console's is.
+ * `{site}`. Either answer is recorded for the site, as developer tools' is.
  *
  * @type {Permission}
  */

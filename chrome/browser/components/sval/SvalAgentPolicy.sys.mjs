@@ -271,7 +271,7 @@ export const DEFAULT_LEVEL = "ask-before-writes";
  */
 export const DEFAULTS = ["ask", ...LEVELS];
 
-/** The answers a site can hold for downloads, uploads and its console. */
+/** The answers a site can hold for downloads, uploads and developer tools. */
 export const FILE_PERMISSIONS = ["allow", "deny"];
 
 /**
@@ -300,11 +300,11 @@ export function uploadFoldersOf(entry) {
 }
 
 /**
- * @param {"downloads"|"uploads"|"console"|"markup"} kind
+ * @param {"downloads"|"uploads"|"devtools"|"markup"} kind
  * @param {unknown} value
  * @returns {"allow"|"deny"|null} What a `kind` entry holding `value`
- *   decides, or null for a value Sval cannot read. A download or a console
- *   read is allowed by `"allow"`, an upload only from the folders its entry
+ *   decides, or null for a value Sval cannot read. A download or developer
+ *   tools are allowed by `"allow"`, an upload only from the folders its entry
  *   names (`uploadFoldersOf`).
  */
 export function filePermissionOf(kind, value) {
@@ -396,11 +396,11 @@ export function appPermissionFor(policy, host, scheme) {
 
 /**
  * The per-site permissions of their own, beside the level, that answer
- * `"allow"` or `"deny"`: files to and from the site, reading what its
- * pages write to the console (spec §5.2), and reading and adding its
+ * `"allow"` or `"deny"`: files to and from the site, the developer tools
+ * on its pages (agent developer tools spec §9), and reading and adding its
  * pages' Markup Notes (markup spec §6.1).
  */
-export const FILE_KINDS = ["downloads", "uploads", "console", "markup"];
+export const FILE_KINDS = ["downloads", "uploads", "devtools", "markup"];
 
 /**
  * An agent's own answers about Markup Notes on every page (markup spec
@@ -536,7 +536,7 @@ export const DEFAULT_POLICY = Object.freeze({
   sites: Object.freeze({}),
   downloads: Object.freeze({}),
   uploads: Object.freeze({}),
-  console: Object.freeze({}),
+  devtools: Object.freeze({}),
   markup: Object.freeze({}),
   apps: Object.freeze({}),
 });
@@ -560,7 +560,7 @@ function isRuleName(name) {
  * - An entry is named by a site or by a host under its site, as
  *   `scopeOfName` names them. One named by anything else,
  *   `www.` of a site included, is deleted, as no lookup reaches it.
- * - A site, download, upload, console, markup or apps entry Sval cannot
+ * - A site, download, upload, developer tools, markup or apps entry Sval cannot
  *   read is deleted, so the name follows the names above it
  *   (`mostSpecificRule`) or the agent's default, and Sval asks again about
  *   what none of them decides. An upload folder or an app scheme Sval
@@ -777,7 +777,7 @@ export function levelFor(policy, host) {
  * site entry's shape, or null when it holds none Sval can read.
  *
  * @param {object|null|undefined} policy
- * @param {"downloads"|"uploads"|"console"|"markup"} kind
+ * @param {"downloads"|"uploads"|"devtools"|"markup"} kind
  * @returns {unknown}
  */
 function fileDefaultOf(policy, kind) {
@@ -789,7 +789,7 @@ function fileDefaultOf(policy, kind) {
 
 /**
  * @param {object|null|undefined} policy
- * @param {"downloads"|"uploads"|"console"|"markup"} kind
+ * @param {"downloads"|"uploads"|"devtools"|"markup"} kind
  * @param {string} host A host or a site.
  * @returns {"allow"|"deny"|null} What the user decided for the most
  *   specific name along `host`'s scope chain with an entry Sval can read,

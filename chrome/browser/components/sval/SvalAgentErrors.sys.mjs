@@ -43,7 +43,7 @@ export const ERRORS = Object.freeze({
   awaiting_approval: null,
   policy_denied: null,
   site_undecided: null,
-  console_denied: null,
+  devtools_denied: null,
   markup_denied: null,
   notes_denied: null,
   download_denied: null,
@@ -74,6 +74,7 @@ export const ERRORS = Object.freeze({
     "The page holds a frame from a site you may not read, in a way Sval cannot leave out of a screenshot. Use get_snapshot instead.",
   screenshot_failed: null,
   screenshot_too_large: null,
+  request_gone: null,
 
   // An element.
   stale_ref: "That ref is from an older snapshot or page. Take a new snapshot.",

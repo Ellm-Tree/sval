@@ -72,7 +72,10 @@ import {
   launchFrom,
 } from "moz-src:///browser/components/sval/SvalAgentSession.sys.mjs";
 import { SvalScope } from "moz-src:///browser/components/sval/SvalScope.sys.mjs";
-import { PAGE_ACTOR } from "moz-src:///browser/components/sval/SvalAgentPageParent.sys.mjs";
+import {
+  PAGE_ACTOR,
+  SECRETS_ACTOR,
+} from "moz-src:///browser/components/sval/SvalAgentPageParent.sys.mjs";
 import { markProfile } from "moz-src:///browser/components/sval/SvalAgentUploads.sys.mjs";
 import {
   POLITE_RATE_PREF,
@@ -700,8 +703,11 @@ function agentPath(name) {
 }
 
 /**
- * Registers the actor that reads agents' pages, once per process. It declares
- * no events, so no page gets one until Sval asks for it in an agent's tab.
+ * Registers the actor that reads agents' pages, and the one that reports
+ * their secret fields' values (`SvalAgentSecretsChild`), once per process.
+ * Neither declares events, so no page gets one until Sval asks for it in an
+ * agent's tab. The second runs in frames too, as their forms send their
+ * fields as the top page's do.
  *
  * `remoteTypes` matches by prefix after the `=` suffix is dropped
  * (`JSActorProtocol::RemoteTypePrefixMatches`), so `web` alone would cover
@@ -713,22 +719,28 @@ function registerPageActor() {
   if (pageActorRegistered) {
     return;
   }
-  try {
-    ChromeUtils.registerWindowActor(PAGE_ACTOR, {
-      parent: {
-        esModuleURI:
-          "moz-src:///browser/components/sval/SvalAgentPageParent.sys.mjs",
-      },
-      child: {
-        esModuleURI:
-          "moz-src:///browser/components/sval/SvalAgentPageChild.sys.mjs",
-      },
-      remoteTypes: ["web", "webIsolated", "webCOOP+COEP", "file"],
-    });
-  } catch (err) {
-    // Already registered in this process, which is all this needs.
-    if (err.name !== "NotSupportedError") {
-      throw err;
+  for (const [name, allFrames] of [
+    [PAGE_ACTOR, false],
+    [SECRETS_ACTOR, true],
+  ]) {
+    try {
+      ChromeUtils.registerWindowActor(name, {
+        parent: {
+          esModuleURI:
+            "moz-src:///browser/components/sval/SvalAgentPageParent.sys.mjs",
+        },
+        child: {
+          esModuleURI:
+            "moz-src:///browser/components/sval/SvalAgentPageChild.sys.mjs",
+        },
+        remoteTypes: ["web", "webIsolated", "webCOOP+COEP", "file"],
+        allFrames,
+      });
+    } catch (err) {
+      // Already registered in this process, which is all this needs.
+      if (err.name !== "NotSupportedError") {
+        throw err;
+      }
     }
   }
   pageActorRegistered = true;
@@ -740,6 +752,7 @@ function unregisterPageActor() {
   }
   pageActorRegistered = false;
   ChromeUtils.unregisterWindowActor(PAGE_ACTOR);
+  ChromeUtils.unregisterWindowActor(SECRETS_ACTOR);
 }
 
 async function listen() {

@@ -42,6 +42,23 @@ function fail(field, why, rule) {
 }
 
 function check(schema, value, field) {
+  if (Array.isArray(schema.type)) {
+    // A nullable value, as `["object", "null"]`: null, or the one other type.
+    const others = schema.type.filter(type => type !== "null");
+    if (others.length !== 1 || others.length === schema.type.length) {
+      throw new Error("unsupported schema type");
+    }
+    if (value === null) {
+      return null;
+    }
+    // A nullable enum lists null, as JSON Schema needs, and the other type's
+    // check names only its own values.
+    const rest = { ...schema, type: others[0] };
+    if (schema.enum) {
+      rest.enum = schema.enum.filter(v => v !== null);
+    }
+    return check(rest, value, field);
+  }
   switch (schema.type) {
     case "object": {
       if (value === null || typeof value !== "object" || Array.isArray(value)) {
@@ -100,6 +117,17 @@ function check(schema, value, field) {
     case "integer":
       if (!Number.isInteger(value)) {
         fail(field, "must be an integer", "type");
+      }
+      if (schema.minimum !== undefined && value < schema.minimum) {
+        fail(field, `must be at least ${schema.minimum}`, "minimum");
+      }
+      if (schema.maximum !== undefined && value > schema.maximum) {
+        fail(field, `must be at most ${schema.maximum}`, "maximum");
+      }
+      return value;
+    case "number":
+      if (typeof value !== "number" || !Number.isFinite(value)) {
+        fail(field, "must be a number", "type");
       }
       if (schema.minimum !== undefined && value < schema.minimum) {
         fail(field, `must be at least ${schema.minimum}`, "minimum");

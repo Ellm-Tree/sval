@@ -1453,8 +1453,7 @@ const chromeTabAdapter = {
 
   /**
    * Tells the agent gates the user took `tab` out of an agent's workspace,
-   * so none watches it, or reaches it through the page that opened it,
-   * again.
+   * so nothing that agent kept of the tab carries over to wherever it went.
    *
    * @param {object} tab A Firefox tab.
    */
@@ -4686,14 +4685,15 @@ class SvalTabObserver {
    * follows such a move only while agent access is on, so the take is made
    * here, where it holds either way.
    *
-   * A window that shows an agent's workspace takes an agent's tab and
-   * releases nothing. A tab arrives there when an agent's gate moves its
-   * content into its own window, such as one its page opened that Firefox
-   * put in another agent's window. Releasing it would end the gate's watch
-   * on what the tab opens. A tab of the user's arriving there stays the
-   * user's: a move into an agent's workspace hands the tab to the agent only
-   * once the user has agreed (agent-control spec §5.4), which a drag does not
-   * ask.
+   * A window that shows an agent's workspace takes another agent's tab and
+   * releases it the same way, so what the first agent kept of the tab, its
+   * emulation and its recorded requests, is never the next one's. A tab
+   * arrives there when an agent's gate moves its content into its own
+   * window, such as one its page opened that Firefox put in another agent's
+   * window, and the gate goes on watching it by the tree's answer. A tab of
+   * the user's arriving there stays the user's: a move into an agent's
+   * workspace hands the tab to the agent only once the user has agreed
+   * (agent-control spec §5.4), which a drag does not ask.
    *
    * A take into another jar asks first (isolated workspaces spec §6), off
    * this observer's queue so the window's other work goes on while the
@@ -4779,7 +4779,9 @@ class SvalTabObserver {
 
   /**
    * Files `tab` under this window's workspace, and releases it from its
-   * agent when it leaves an agent's workspace for the user's.
+   * agent when it leaves an agent's workspace for any other, another
+   * agent's included: nothing the first agent kept of the tab is the
+   * next one's.
    *
    * @param {object} tab
    * @param {string} id Its node id.
@@ -4791,7 +4793,7 @@ class SvalTabObserver {
     if ((await this.#refile(tab, this.#workspaceId, place)) === null) {
       return;
     }
-    if (nodes[this.#workspaceId]?.agent || !nodes[source]?.agent) {
+    if (source === this.#workspaceId || !nodes[source]?.agent) {
       return;
     }
     this.#adapter.releaseFromAgent?.(tab);

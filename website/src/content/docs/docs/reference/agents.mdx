@@ -118,8 +118,24 @@ permissions.
   filter show above the list, and **Add site** adds a rule. Each rule has
   these settings:
   - **Access:** Same as every site, or one of the levels above.
+
+  <Until v="0.1.0-rc.13">
+
   - **Downloads**, **Uploads**, and **Console:** Ask, Allow, or Deny. An
     upload rule names the folders the agent can upload files from.
+
+  </Until>
+
+  <Since v="0.1.0-rc.13">
+
+  - **Downloads** and **Uploads:** Ask, Allow, or Deny. An upload rule
+    names the folders the agent can upload files from.
+  - **Developer tools:** Ask, Allow, or Deny. Allow lets the agent read
+    the console messages and network traffic of the site's pages and run
+    scripts on those pages.
+
+  </Since>
+
   - **Apps:** Ask, Deny, or a list of the apps the site has asked to open.
     Each app in the list has its own answer.
   - **Site tools:** this setting shows while the agent's Site tools setting
@@ -267,8 +283,21 @@ answer covers that address or the whole site.
   and **Always deny** set a rule. For an upload, **Always allow covers**
   chooses **This folder only** or **This folder and the folders inside
   it**.
+
+<Until v="0.1.0-rc.13">
+
 - **The developer console:** Allow or Deny. Sval remembers your answer
   for the site.
+
+</Until>
+
+<Since v="0.1.0-rc.13">
+
+- **Developer tools:** Allow or Deny. Sval remembers your answer for the
+  site.
+
+</Since>
+
 - **An app a page wants to open:** Allow or Deny, once or always for that
   kind of link.
 - **A site's tools:** Sval asks whether the agent can see the site's

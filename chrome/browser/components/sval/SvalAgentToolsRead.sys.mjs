@@ -293,7 +293,7 @@ export const getConsoleMessages = {
   name: "get_console_messages",
   title: "Read the console",
   description:
-    "Read what the page wrote to its console, oldest first, with uncaught errors. Pass back cursor to get only newer messages. Sval asks the user the first time you read a site's console.",
+    "Read what the page wrote to its console, oldest first, with uncaught errors. Pass back cursor to get only newer messages. Sval asks the user the first time you use developer tools on a site.",
   inputSchema: input(
     {
       tab: TAB,
@@ -334,7 +334,7 @@ export const getConsoleMessages = {
         more: false,
       });
     }
-    await call.sites.allowConsole(call.agent, site, call.task);
+    await call.sites.allowDevtools(call.agent, site, call.task);
     // The user can take a while, and the tab can move on meanwhile: the
     // messages are read from the page the answer was about, or not at all.
     call.refuseIfDialogOpen();
@@ -359,11 +359,11 @@ export const getConsoleMessages = {
     });
     if (
       browser.browsingContext?.currentWindowGlobal !== windowGlobal ||
-      !call.sites.consoleAllowed(call.agent, site)
+      !call.sites.devtoolsAllowed(call.agent, site)
     ) {
       throw new ToolError(
-        "console_denied",
-        `The user has not allowed this agent to read ${site}'s console.`
+        "devtools_denied",
+        `The user has not allowed this agent to use developer tools on ${site}.`
       );
     }
     const messages = [];

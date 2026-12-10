@@ -119,14 +119,14 @@ const PAIRING_LABEL = "Agent access through Tailscale";
 
 /**
  * The rules turning on starts with (spec §5): agents act on every site, in
- * an Isolated Workspace, with downloads, uploads and sites' consoles off,
+ * an Isolated Workspace, with downloads, uploads and developer tools off,
  * and no site of their own or site they can't open.
  */
 export const DEFAULT_RULES = Object.freeze({
   isolated: true,
   access: "full",
   downloads: false,
-  console: false,
+  devtools: false,
   uploadsFolder: null,
   sites: Object.freeze({}),
   blocked: Object.freeze([]),
@@ -262,7 +262,7 @@ function checkRules(rules) {
     typeof entry === "object" &&
     ACCESS.includes(entry.access) &&
     typeof entry.downloads === "boolean" &&
-    typeof entry.console === "boolean" &&
+    typeof entry.devtools === "boolean" &&
     isFolder(entry.uploadsFolder);
   const well =
     rules &&
@@ -270,7 +270,7 @@ function checkRules(rules) {
     typeof rules.isolated === "boolean" &&
     ACCESS.includes(rules.access) &&
     typeof rules.downloads === "boolean" &&
-    typeof rules.console === "boolean" &&
+    typeof rules.devtools === "boolean" &&
     isFolder(rules.uploadsFolder) &&
     rules.sites &&
     typeof rules.sites === "object" &&
@@ -300,7 +300,7 @@ const folderEntry = path => ({ folders: [{ path, subfolders: false }] });
  * The agent policy that holds the owner's rules (spec §5), in
  * `DEFAULT_POLICY`'s shape. The every-site choices are the policy's default
  * and its `fileDefaults`. A site of its own holds a level and an answer for
- * each of downloads, uploads and the console, and a site agents can't open
+ * each of downloads, uploads and developer tools, and a site agents can't open
  * holds a Blocked level alone.
  * What the policy grants nowhere asks, and an unattended agent's question is
  * a refusal, so apps are refused everywhere, and a device on the local
@@ -310,11 +310,11 @@ const folderEntry = path => ({ folders: [{ path, subfolders: false }] });
  * @param {boolean} rules.isolated Kept on the pairing, outside the policy.
  * @param {"full"|"read-only"} rules.access
  * @param {boolean} rules.downloads
- * @param {boolean} rules.console
+ * @param {boolean} rules.devtools
  * @param {string|null} rules.uploadsFolder The one folder uploads may come
  *   from on every site, an absolute path, or null for none.
  * @param {{[site: string]: {access: string, downloads: boolean,
- *   console: boolean, uploadsFolder: string|null}}} rules.sites Sites with
+ *   devtools: boolean, uploadsFolder: string|null}}} rules.sites Sites with
  *   rules of their own, keyed as `isListable` takes them, each `access` one
  *   of `ACCESS`.
  * @param {string[]} rules.blocked Sites agents can't open.
@@ -333,7 +333,7 @@ export function policyFromRules(rules) {
   const defaults = {
     downloads: answer(rules.downloads),
     uploads: rules.uploadsFolder ? folderEntry(rules.uploadsFolder) : "deny",
-    console: answer(rules.console),
+    devtools: answer(rules.devtools),
     markup: "deny",
   };
   return {
@@ -347,7 +347,7 @@ export function policyFromRules(rules) {
     uploads: each(s =>
       s.uploadsFolder ? folderEntry(s.uploadsFolder) : "deny"
     ),
-    console: each(s => answer(s.console)),
+    devtools: each(s => answer(s.devtools)),
     markup: {},
     apps: {},
     pageTools: "off",
@@ -375,7 +375,7 @@ export function rulesFromPolicy(policy, isolated) {
     sites[name] = {
       access: level,
       downloads: policy.downloads?.[name] === "allow",
-      console: policy.console?.[name] === "allow",
+      devtools: policy.devtools?.[name] === "allow",
       uploadsFolder: folderOf(policy.uploads?.[name]),
     };
   }
@@ -383,7 +383,7 @@ export function rulesFromPolicy(policy, isolated) {
     isolated,
     access: policy.default === "read-only" ? "read-only" : "full",
     downloads: defaults.downloads === "allow",
-    console: defaults.console === "allow",
+    devtools: defaults.devtools === "allow",
     uploadsFolder: folderOf(defaults.uploads),
     sites,
     blocked,

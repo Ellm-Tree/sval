@@ -385,36 +385,55 @@ export function lookFor(uri) {
 }
 
 /**
- * The scheme each browsing context had before a style's theme set it, by
- * the context's id. A navigation to another process gives a tab a new
- * context, and Gecko leaves the override behind on the old one
+ * The color schemes asked of each tab's top browsing context, by the
+ * context's id: a style's theme, and an agent's scheme (developer tools
+ * spec §8), with the scheme the context had before either. The agent's
+ * wins while it lasts, then the theme, then the context's own. DevTools
+ * sets the same field to simulate a scheme, and that value is the context's
+ * own here. A navigation to another process gives a tab a new context, and
+ * Gecko leaves the override behind on the old one
  * (`CanonicalBrowsingContext::ReplacedBy`), which a page coming back from
- * the back-forward cache shows again.
+ * the back-forward cache shows again, so each context is asked on its own.
+ *
+ * @type {Map<number, {own: string, theme: ?string, agent: ?string}>}
  */
-const schemeBefore = new Map();
+const schemeRequests = new Map();
+
+Services.obs.addObserver(
+  context => schemeRequests.delete(context.id),
+  "browsing-context-discarded"
+);
 
 /**
- * Asks a tab's pages for the theme their style picks, and gives the tab back
- * the scheme it had after. DevTools sets the same field to simulate a
- * scheme, so Sval puts back what was there and touches a context only where
- * it changed the field.
+ * Asks a tab's top context for a color scheme on behalf of `who`, or with
+ * null withdraws the ask, and gives the context the scheme that wins. A
+ * context nobody asks anything of is left as it is.
  *
- * @param {CanonicalBrowsingContext} browsingContext A tab's top one.
- * @param {?string} theme "light", "dark", or null for Sval's own.
+ * @param {CanonicalBrowsingContext} context A tab's top one.
+ * @param {"theme"|"agent"} who
+ * @param {?string} scheme "light", "dark", or null.
  */
-function setScheme(browsingContext, theme) {
-  const { id } = browsingContext;
-  const current = browsingContext.prefersColorSchemeOverride;
-  if (theme) {
-    if (!schemeBefore.has(id)) {
-      schemeBefore.set(id, current);
+export function requestScheme(context, who, scheme) {
+  const { id } = context;
+  let asked = schemeRequests.get(id);
+  if (!asked) {
+    if (!scheme) {
+      return;
     }
-    if (current !== theme) {
-      browsingContext.prefersColorSchemeOverride = theme;
-    }
-  } else if (schemeBefore.has(id)) {
-    browsingContext.prefersColorSchemeOverride = schemeBefore.get(id);
-    schemeBefore.delete(id);
+    asked = {
+      own: context.prefersColorSchemeOverride,
+      theme: null,
+      agent: null,
+    };
+    schemeRequests.set(id, asked);
+  }
+  asked[who] = scheme ?? null;
+  const wins = asked.agent ?? asked.theme ?? asked.own;
+  if (context.prefersColorSchemeOverride !== wins) {
+    context.prefersColorSchemeOverride = wins;
+  }
+  if (!asked.agent && !asked.theme) {
+    schemeRequests.delete(id);
   }
 }
 
@@ -433,7 +452,7 @@ function setScheme(browsingContext, theme) {
  *   null before it is measured.
  */
 export function paintWith(context, look, drawsDark = null) {
-  setScheme(context, look?.theme ?? null);
+  requestScheme(context, "theme", look?.theme ?? null);
   const fields = { ...(look?.fields ?? NO_FIELDS) };
   if (look?.theme === "dark") {
     fields.svalSiteStyleDark = drawsDark !== true;

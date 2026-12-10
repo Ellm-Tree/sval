@@ -19,7 +19,7 @@
  *
  * Console text is the page's content, and sites log tokens, account details
  * and what the user typed. It goes only to the agent the user allowed
- * (`SvalAgentGate.allowConsole`), and never to a log line.
+ * (`SvalAgentGate.allowDevtools`), and never to a log line.
  */
 
 /** The most messages one page keeps; the oldest go first. */

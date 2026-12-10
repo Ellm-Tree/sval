@@ -769,14 +769,13 @@ export class SvalAgentStore {
   }
 
   /**
-   * Records whether the agent may download files from a site, read its
-   * console, read and add its pages' Markup Notes, or that it may not upload
-   * files to
-   * it (spec §5.2). Uploads are allowed only from folders
+   * Records whether the agent may download files from a site, use
+   * developer tools on it, read and add its pages' Markup Notes, or that it
+   * may not upload files to it (spec §5.2). Uploads are allowed only from folders
    * (`allowUploadFolders`).
    *
    * @param {string} agentId
-   * @param {"downloads"|"uploads"|"console"|"markup"} kind
+   * @param {"downloads"|"uploads"|"devtools"|"markup"} kind
    * @param {string} site
    * @param {"allow"|"deny"} value
    */
@@ -946,11 +945,11 @@ export class SvalAgentStore {
   }
 
   /**
-   * Removes one site's download, upload, console or markup permission, so
+   * Removes one site's download, upload, developer tools or markup permission, so
    * Sval asks again.
    *
    * @param {string} agentId
-   * @param {"downloads"|"uploads"|"console"|"markup"} kind
+   * @param {"downloads"|"uploads"|"devtools"|"markup"} kind
    * @param {string} site
    */
   async removeFilePermission(agentId, kind, site) {

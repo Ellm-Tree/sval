@@ -167,12 +167,12 @@
  *
  * Both ask once per site, and a Blocked site does neither.
  *
- * Reading a site's console is a per-site permission of its own too (spec
- * §4.5): `allowConsole` asks the first time an agent asks for a page's
- * console messages on a site, and records the answer for the site. Each
- * page in a watched tab has its console watched from its creation
- * (`watchConsole`), so a grant given later still covers what the page
- * logged before.
+ * A site's developer tools are a per-site permission of their own too
+ * (agent developer tools spec §9): `allowDevtools` asks the first time an
+ * agent reads a page's console or network, or runs a script, on a site,
+ * and records the answer for the site. Each page in a watched tab has its
+ * console watched from its creation (`watchConsole`), so a grant given
+ * later still covers what the page logged before.
  *
  * Apps are a per-site permission of their own too, by scheme (spec §5.2):
  * `mayOpenApp` decides an address a page in a watched tab hands to another
@@ -235,10 +235,11 @@ import {
   topContextOf,
 } from "moz-src:///browser/components/sval/SvalAgentWrites.sys.mjs";
 import { onContextGone } from "moz-src:///browser/components/sval/SvalAgentTabLife.sys.mjs";
+import { createNetworkRecorder } from "moz-src:///browser/components/sval/SvalAgentNetwork.sys.mjs";
 import { awaitAnswer } from "moz-src:///browser/components/sval/SvalAgentAsk.sys.mjs";
 import {
   APP,
-  CONSOLE,
+  DEVTOOLS,
   createAsker,
   decideSiteToolCall,
   DOWNLOADS,
@@ -261,6 +262,8 @@ ChromeUtils.defineESModuleGetters(lazy, {
   recordResponse:
     "moz-src:///browser/components/sval/SvalAgentChallenge.sys.mjs",
   watchConsole:
+    "moz-src:///browser/components/sval/SvalAgentPageParent.sys.mjs",
+  watchSecrets:
     "moz-src:///browser/components/sval/SvalAgentPageParent.sys.mjs",
   fullWindowShowing: "moz-src:///browser/components/sval/SvalAgentTabs.sys.mjs",
   windowForWorkspace:
@@ -535,6 +538,11 @@ export function createAgentGate({
   const registry = createTabRegistry({
     isClosed: () => closed,
     agentFor: pairedWith,
+  });
+  // Recorded as the console is watched: from each page's creation, so a
+  // grant given later covers what the page loaded.
+  const network = createNetworkRecorder({
+    records: bc => !!registry.agentForLoad(bc),
   });
   /** First loads waiting for their tab to be filed (`holdForFiling`). */
   const filing = new Set();
@@ -1235,6 +1243,15 @@ export function createAgentGate({
             registry.agentForLoad(windowGlobal.browsingContext)
           ) {
             lazy.watchConsole(windowGlobal);
+            network.pageCreated(windowGlobal);
+          }
+          // Every document of an agent's tab, frames included and whoever
+          // holds the tab, so a password the user types is known before
+          // the agent can send it (`SvalAgentNetwork.noteSecrets`).
+          if (
+            registry.agentWatching(windowGlobal.browsingContext?.top?.browserId)
+          ) {
+            lazy.watchSecrets(windowGlobal);
           }
         }
       } catch (err) {
@@ -1845,8 +1862,8 @@ export function createAgentGate({
     },
 
     /**
-     * Whether the agent may read the console of pages on `site`, asking the
-     * user the first time (spec §4.5). A call that stops waiting
+     * Whether the agent may use developer tools on pages of `site`, asking
+     * the user the first time (agent developer tools spec §9). A call that stops waiting
      * (`ApprovalWait`) answers `awaiting_approval` and leaves the alert up;
      * the answer is recorded for the site, so the agent's retry reads it.
      *
@@ -1855,25 +1872,25 @@ export function createAgentGate({
      * @param {object} [task] The call's task, carrying its wait.
      * @returns {Promise<void>} Every refusal throws a `ToolError`.
      */
-    async allowConsole(agent, site, task) {
-      await asker.permit(CONSOLE, agent, { site }, waitOf(task));
+    async allowDevtools(agent, site, task) {
+      await asker.permit(DEVTOOLS, agent, { site }, waitOf(task));
     },
 
     /**
      * @param {object} agent
      * @param {string} site
-     * @returns {boolean} Whether the agent may read the console of pages on
-     *   `site` now: read again as the messages come back, since the user can
-     *   deny it, or block the site, while the agent works.
+     * @returns {boolean} Whether the agent may use developer tools on pages
+     *   of `site` now: read again as what they read comes back, since the
+     *   user can deny it, or block the site, while the agent works.
      */
-    consoleAllowed(agent, site) {
-      return asker.decision(CONSOLE, agent, { site }) === "allow";
+    devtoolsAllowed(agent, site) {
+      return asker.decision(DEVTOOLS, agent, { site }) === "allow";
     },
 
     /**
      * Whether the agent may read and add the Markup Notes on pages of
      * `site`, asking the user the first time (markup spec §6.1), as
-     * `allowConsole` does.
+     * `allowDevtools` does.
      *
      * @param {object} agent
      * @param {string} site
@@ -1888,7 +1905,7 @@ export function createAgentGate({
      * @param {object} agent
      * @param {string} site
      * @returns {boolean} Whether the agent may read the Markup Notes on
-     *   `site` now, read again once they are, as `consoleAllowed` is.
+     *   `site` now, read again once they are, as `devtoolsAllowed` is.
      */
     markupAllowed(agent, site) {
       return asker.decision(MARKUP, agent, { site }) === "allow";
@@ -2124,6 +2141,9 @@ export function createAgentGate({
 
     watch: registry.watch,
 
+    /** The requests of the agents' tabs (`SvalAgentNetwork`). */
+    network,
+
     act: writes.act,
 
     guardWrites: writes.guardWrites,
@@ -2163,6 +2183,7 @@ export function createAgentGate({
       writes.refuseAll();
       stopObserving();
       stopContextGone();
+      network.close();
       Services.obs.removeObserver(contexts, BEFORE_SHOW_TOPIC);
       Services.obs.removeObserver(contexts, GLOBAL_CREATED_TOPIC);
       Services.obs.removeObserver(takes, CONTROL_TOPIC);

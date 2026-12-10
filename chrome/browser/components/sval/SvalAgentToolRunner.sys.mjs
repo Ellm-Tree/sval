@@ -56,8 +56,8 @@ const complete = (gate, sites, dialogs) =>
   typeof sites?.allowUpload === "function" &&
   typeof sites?.uploadAllowed === "function" &&
   typeof sites?.listDownloads === "function" &&
-  typeof sites?.allowConsole === "function" &&
-  typeof sites?.consoleAllowed === "function" &&
+  typeof sites?.allowDevtools === "function" &&
+  typeof sites?.devtoolsAllowed === "function" &&
   typeof sites?.allowMarkup === "function" &&
   typeof sites?.markupAllowed === "function" &&
   typeof sites?.allowRemovingNotes === "function" &&

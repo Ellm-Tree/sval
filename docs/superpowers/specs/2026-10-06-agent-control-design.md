@@ -57,8 +57,7 @@ agent browses in its own visible workspace under a policy the user set.
   It cannot tell a create from a delete, because most sites delete with a POST
   (`POST /api/messages/123/delete`, a GraphQL `deleteMessage` mutation). The
   level would let most deletes through while claiming to stop them.
-- **A tool that runs page JavaScript.** Page JavaScript can `fetch()` freely, so
-  the tool would bypass the write gate entirely.
+
 
 ## 3. Architecture
 
@@ -369,7 +368,8 @@ which reach a page's own WebMCP tools, are in the site tools spec.
 | `wait_for_text(tab, text, timeout_ms)` | For pages that load content late | |
 | `answer_dialog(tab, accept, text?)` | Answers the `confirm` or `prompt` dialog open in the tab; `text` fills a prompt (§4.1) | Write alert, if it causes writes |
 | `upload_file(tab, ref, paths)` | Gives a file input the named local files | Upload alert, if the site is undecided (§5.2) |
-| `get_console_messages(tab, cursor?, max_messages?)` | What the tab's page wrote to its console, oldest first, from a cursor (§4.5) | Console alert, if the site is undecided (§5.2) |
+| `get_console_messages(tab, cursor?, max_messages?)` | What the tab's page wrote to its console, oldest first, from a cursor (§4.5) | Developer tools alert, if the site is undecided (§5.2) |
+| `list_network_requests`, `get_network_request`, `evaluate_script`, `get_css_styles`, `set_cache`, `emulate` | Developer tools: the page's requests and their bodies, running a script, an element's styles, the cache and emulation (agent developer tools spec) | Developer tools alert for the network and scripts, if the site is undecided; write alert, if a script causes writes |
 | `get_markup_notes(tab)` | The page's Markup Notes as W3C records, each with its author, a to-do's state, its anchor, whether the page still has it and its element's ref (markup spec §6.1) | Markup alert, if the site is undecided |
 | `add_markup_note(tab, quote \| ref, note?, todo?)` | Pins a note, signed by the agent, to text or an element (markup spec §6.2) | Markup alert, if the site is undecided |
 | `reply_to_markup_note(tab, note_id, note?, todo?)` | Replies to a note as the agent; `todo` ticks off or reopens a to-do | Markup alert, if the site is undecided |
@@ -623,8 +623,7 @@ that autosave as you type are the exception (§5.3).
 
 ### 4.4 Out of v1
 
-Running page JavaScript (§2.1), network inspection, a strict per-request write
-mode, copying site approvals between agents, and a text policy language.
+A strict per-request write mode, copying site approvals between agents, and a text policy language.
 
 **Files reach a page only through `upload_file`.** An OS file picker is a dialog
 the agent cannot see or answer, so every picker a page asks for in an
@@ -727,10 +726,11 @@ says there are later ones; `dropped` counts messages after the cursor the page
 no longer keeps.
 
 **Permission.** Sites log tokens, account details and what the user typed, so
-the console is a per-site permission of its own, `console` in the policy
-(§5.2). Nothing is read until the user allows the site for that agent. A call
+reading the console takes the per-site Developer tools permission, `devtools`
+in the policy (§5.2), which the network and script tools take too (agent
+developer tools spec §9). Nothing is read until the user allows the site for that agent. A call
 on an undecided site asks and waits like `upload_file` (§5.6); a denied site
-answers `console_denied`, and an unanswered alert `awaiting_approval`, both
+answers `devtools_denied`, and an unanswered alert `awaiting_approval`, both
 with no messages. The messages are read from the page the user was asked
 about: a tab that moved on while the alert was up answers `page_changed`. The
 text reaches the agent's tool result and no other sink (§7.4).
@@ -814,7 +814,7 @@ whose format is documented here:
   "askForNewSites": true,
   "sites": { "github.com": "full", "bank.example": "blocked" },
   "downloads": { "github.com": "allow" },
-  "console": { "github.com": "allow", "bank.example": "deny" },
+  "devtools": { "github.com": "allow", "bank.example": "deny" },
   "uploads": { "github.com": { "folders": [
                  { "path": "/Users/me/Documents/cv", "subfolders": false },
                  { "path": "/Users/me/Projects/site", "subfolders": true } ] },
@@ -850,7 +850,7 @@ missing or unreadable record implies nothing, and the default decides. A tab the
 agent did not load itself, one the user handed over or browsed in while in
 control, shows a site the agent may have no decision for. The agent's first tool
 call on that tab asks the user, as a first load does, and records the answer. A
-`downloads`, `uploads`, `console` or `apps` entry Sval does not know asks again; in
+`downloads`, `uploads`, `devtools` or `apps` entry Sval does not know asks again; in
 an `uploads` entry that is each folder, and in an `apps` entry each scheme. An
 unreadable default is Sval's own, which asks first, and so is an unreadable
 `askForNewSites`. A `sites` value that is not a map holds no rule, and leaves the
@@ -859,7 +859,7 @@ site the user allowed, with nothing to tell the user why. Treating it as new put
 the decision back in front of the user, and only a hand-edited `agents.json` can
 hold such a value. A write keeps every field Sval does not know.
 
-**Downloads, uploads, the console and apps are per-site permissions of their own.** They are
+**Downloads, uploads, developer tools and apps are per-site permissions of their own.** They are
 separate from the level, because they move files between the user's disk and the
 site, or hand an address to an application on the user's computer, and the level
 is about what the agent may do to the site. Downloads and uploads are decided once
@@ -869,7 +869,7 @@ per site, not per file. Apps are decided once per site and scheme:
 |---|---|---|---|
 | Downloads | The first time a page whose site has no `downloads` entry starts a download in an agent's tab, or the PDF viewer's Save is pressed in one: "Agent “Claude Code” wants to download files from shop.example." | Every download from that site saves without asking, to the user's download folder, under the name Firefox picks. | Every download from that site is cancelled without asking. |
 | Uploads | An `upload_file` on a page whose top-level site does not deny uploads, unless every file lies in a folder its entry allows and none is hidden: "Agent “Claude Code” wants to upload files from your computer to shop.example." The alert lists the full resolved path of every file the call sends, and names the folders Always allow adds: the folders of the files no folder of the entry allows. Under it the user picks what Always allow covers: "This folder only", the default, or "This folder and the folders inside it". | Allow sends that call's files. Always allow also adds those folders to the site's entry with the scope the user picked, and a later `upload_file` whose files all lie in the entry's folders goes ahead (decision 0129). | `upload_file` on that site fails with `policy_denied` without asking. |
-| Console | The first time a `get_console_messages` call reads a page whose site has no `console` entry: "Agent “Claude Code” wants to read the messages shop.example writes to its developer console." The detail says sites sometimes write account details, sign-in codes or what the user types there, and that Sval remembers the answer for the site. | The agent reads the console of every page on the site without asking. | `get_console_messages` on that site fails with `console_denied` without asking. |
+| Developer tools | The first time a console, network or script tool reads a page whose site has no `devtools` entry: "Agent “Claude Code” wants to use developer tools on shop.example." The detail names what the tools read, says they can reach account details, sign-in codes, or what the user types, and that Sval remembers the answer for the site (agent developer tools spec §9). | The agent uses the console, network, and script tools on every page of the site without asking. | Those calls on that site fail with `devtools_denied` without asking. |
 | Markup | The first time an agent reads, adds, replies to or removes Markup Notes on a site with no `markup` entry, a read of a page with no notes included: "Agent “Claude Code” wants to read and add Markup Notes on shop.example." Sval remembers the answer for the site, or for the host the user picks. | The agent reads the site's notes, adds notes and replies, and removes its own on every page of the site without asking. | Markup calls on that site fail with `markup_denied` without asking. |
 | Notes | The first time an agent removes a note it didn't add: "Agent “Claude Code” wants to remove Markup Notes it didn't add." Remembered for the agent. | The agent removes others' notes on every page without asking. | The call fails with `notes_denied` without asking. |
 | Apps | The first time a page in an agent's tab asks to open an address whose scheme Gecko hands to another application, and the site that asked has no entry for that scheme: "Agent “Claude Code” wants to open an app from zoom.us." The alert names the scheme, the application the address would open in when Gecko knows one, and the full address. | Allow opens that address. Always allow also records the scheme as allowed for the site, and its later addresses from that site open without asking. | Deny opens nothing. Always deny records the scheme as denied for the site, and its later addresses open nothing without asking. |

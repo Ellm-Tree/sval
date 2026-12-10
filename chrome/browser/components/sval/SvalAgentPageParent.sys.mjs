@@ -26,9 +26,13 @@ import {
 import { onTabGone } from "moz-src:///browser/components/sval/SvalAgentTabLife.sys.mjs";
 import { MAX_NEW_REFS } from "moz-src:///browser/components/sval/SvalAgentSnapshot.sys.mjs";
 import { MAX_FRAME_BYTES } from "moz-src:///browser/components/sval/SvalAgentWire.sys.mjs";
+import { noteSecrets } from "moz-src:///browser/components/sval/SvalAgentNetwork.sys.mjs";
 import { clearTimeout, setTimeout } from "resource://gre/modules/Timer.sys.mjs";
 
 export const PAGE_ACTOR = "SvalAgentPage";
+
+/** The actor that reports a document's secret field values. */
+export const SECRETS_ACTOR = "SvalAgentSecrets";
 
 /**
  * The codes a page's child may answer with, each one the agent sees under
@@ -459,6 +463,29 @@ export class SvalAgentPageParent extends JSWindowActorParent {
   }
 
   /**
+   * Runs an agent's script in the page's global (`SvalAgentPageChild`
+   * `#evaluate`), awaiting a promise it answers with.
+   *
+   * @param {{expression: string}} options
+   * @returns {Promise<{type: string, value: unknown, truncated?: boolean}|
+   *   {exception: {message: string, stack: string}}>}
+   */
+  evaluate({ expression }) {
+    return this.#ask("evaluate", { expression });
+  }
+
+  /**
+   * The CSS rules that style the element `ref` names, and its computed
+   * values (`SvalAgentPageChild` `#styles`).
+   *
+   * @param {{ref: string, properties?: string[], pseudo?: string}} options
+   * @returns {Promise<{rules: object[], computed: object, truncated?: boolean}>}
+   */
+  styles({ ref, properties, pseudo }) {
+    return this.#ask("styles", { ref, properties, pseudo });
+  }
+
+  /**
    * What the page shows of a human-verification check (`SvalAgentChallenge`).
    *
    * @returns {Promise<{frames: Array<object>, markers: object}>}
@@ -550,4 +577,64 @@ export async function screenshot(
     "screenshot_too_large",
     "The page's screenshot is too large to send, even drawn small. Use get_snapshot instead."
   );
+}
+
+/** The secret-field actors alive in agents' tabs. */
+const secretActors = new Set();
+
+/**
+ * Starts reporting the values of a document's secret fields
+ * (`SvalAgentSecretsChild`), for every document of an agent's tab, frames
+ * included, by creating its actor. A document in a process the actor is
+ * not registered for has none.
+ *
+ * @param {WindowGlobalParent} windowGlobal
+ */
+export function watchSecrets(windowGlobal) {
+  try {
+    const actor = windowGlobal.getActor(SECRETS_ACTOR);
+    // The child is made as its first message arrives, and starts watching
+    // as it is made (`SvalAgentSecretsChild.actorCreated`).
+    actor.sendAsyncMessage("watch");
+    if (!secretActors.size) {
+      Services.obs.addObserver(rescanSecrets, CONTROL_TOPIC);
+    }
+    secretActors.add(actor);
+  } catch (err) {
+    if (err.name !== "NotSupportedError") {
+      SvalLog.warn(
+        `a page's secret fields were not watched: ${SvalLog.errorName(err)}`
+      );
+    }
+  }
+}
+
+/**
+ * Asks every document watched for secret fields to read them again as the
+ * user takes or gives back a tab, or a Workspace, which names no tab.
+ */
+function rescanSecrets() {
+  for (const actor of secretActors) {
+    try {
+      actor.sendAsyncMessage("rescan");
+    } catch {}
+  }
+}
+
+/** Hears the values of a document's secret fields. */
+export class SvalAgentSecretsParent extends JSWindowActorParent {
+  /**
+   * @param {{name: string, data: object}} message
+   */
+  receiveMessage({ name, data }) {
+    if (name === "secrets" && Array.isArray(data?.values)) {
+      noteSecrets(this.browsingContext.top.browserId, data.values);
+    }
+  }
+
+  didDestroy() {
+    if (secretActors.delete(this) && !secretActors.size) {
+      Services.obs.removeObserver(rescanSecrets, CONTROL_TOPIC);
+    }
+  }
 }

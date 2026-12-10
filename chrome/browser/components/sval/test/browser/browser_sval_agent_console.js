@@ -64,17 +64,17 @@ add_task(async function a_denied_site_gives_no_messages() {
   const { call, alerts, store, agent, tab } = await consoleSetup();
   const asking = call("get_console_messages", { tab });
   const doc = await alertIn();
-  Assert.equal(doc.dataset.kind, "console");
+  Assert.equal(doc.dataset.kind, "devtools");
   await choose(doc, "deny");
   await Assert.rejects(
     asking,
-    e => e.code === "console_denied" && !("messages" in (e.details ?? {})),
-    "a denied site answers console_denied and no messages"
+    e => e.code === "devtools_denied" && !("messages" in (e.details ?? {})),
+    "a denied site answers devtools_denied and no messages"
   );
-  Assert.equal(store.policyOf(agent.agentId).console["example.com"], "deny");
+  Assert.equal(store.policyOf(agent.agentId).devtools["example.com"], "deny");
   await Assert.rejects(
     call("get_console_messages", { tab }),
-    e => e.code === "console_denied",
+    e => e.code === "devtools_denied",
     "and goes on refusing"
   );
   Assert.equal(alerts.opened, 1, "without asking again");
@@ -85,7 +85,7 @@ add_task(async function an_allowed_site_gives_the_pages_messages() {
   const asking = call("get_console_messages", { tab });
   await choose(await alertIn(), "allow");
   await asking;
-  Assert.equal(store.policyOf(agent.agentId).console["example.com"], "allow");
+  Assert.equal(store.policyOf(agent.agentId).devtools["example.com"], "allow");
 
   const read = await messagesOnceThere(call, tab, 5);
   Assert.equal(alerts.opened, 1, "an allowed site is not asked about again");
@@ -120,7 +120,7 @@ add_task(async function an_allowed_site_gives_the_pages_messages() {
   });
   const otherAsking = call("get_console_messages", { tab: other.tab });
   await choose(await alertIn(), "deny");
-  await Assert.rejects(otherAsking, e => e.code === "console_denied");
+  await Assert.rejects(otherAsking, e => e.code === "devtools_denied");
   Assert.equal(alerts.opened, 2, "a grant is per site");
 });
 
@@ -135,12 +135,12 @@ add_task(async function a_late_allow_is_kept_for_the_site() {
   await asking.cancel();
   Assert.equal(pendingAlerts(), 1, "the alert stays up");
   Assert.ok(
-    !Object.hasOwn(store.policyOf(agent.agentId).console, "example.com"),
+    !Object.hasOwn(store.policyOf(agent.agentId).devtools, "example.com"),
     "nothing is decided yet"
   );
   await choose(doc, "allow");
   await TestUtils.waitForCondition(
-    () => store.policyOf(agent.agentId).console["example.com"] === "allow",
+    () => store.policyOf(agent.agentId).devtools["example.com"] === "allow",
     "the late Allow is kept for the site"
   );
   const read = await messagesOnceThere(call, tab, 5);
@@ -151,7 +151,7 @@ add_task(async function another_tabs_messages_never_appear() {
   const { call, tab, store, agent } = await consoleSetup();
   await store.setFilePermission(
     agent.agentId,
-    "console",
+    "devtools",
     "example.com",
     "allow"
   );
@@ -169,7 +169,7 @@ add_task(async function a_cursor_reads_only_what_came_since() {
   const { call, tab, browser, store, agent } = await consoleSetup();
   await store.setFilePermission(
     agent.agentId,
-    "console",
+    "devtools",
     "example.com",
     "allow"
   );
@@ -213,14 +213,14 @@ add_task(async function a_grant_is_the_agents_own() {
   const { gate, store, agent } = await consoleSetup();
   await store.setFilePermission(
     agent.agentId,
-    "console",
+    "devtools",
     "example.com",
     "allow"
   );
   const other = await agentSetup({ openWindow: false });
-  Assert.ok(gate.consoleAllowed(agent, "example.com"));
+  Assert.ok(gate.devtoolsAllowed(agent, "example.com"));
   Assert.ok(
-    !gate.consoleAllowed(other.agent, "example.com"),
+    !gate.devtoolsAllowed(other.agent, "example.com"),
     "another agent has no grant for the site"
   );
 });

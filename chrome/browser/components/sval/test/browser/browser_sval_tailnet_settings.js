@@ -468,7 +468,7 @@ add_task(async function signed_in_offers_people_and_devices_to_pick() {
   for (const [id, label] of [
     ["downloads", "Agents can download files"],
     ["uploads", "Agents can upload files from a selected folder"],
-    ["console", "Agents can access the JavaScript Developer Console"],
+    ["devtools", "Agents can use developer tools"],
   ]) {
     Assert.ok(!byId(`sval-tailnet-${id}`).checked, `${id} is off`);
     Assert.equal(byId(`sval-tailnet-${id}`).label, label);
@@ -747,8 +747,8 @@ add_task(async function what_agents_can_do_saves_each_change() {
   Assert.equal((await saved()).access, "read-only");
   byId("sval-tailnet-downloads").inputEl.click();
   Assert.ok((await saved()).downloads);
-  byId("sval-tailnet-console").inputEl.click();
-  Assert.ok((await saved()).console);
+  byId("sval-tailnet-devtools").inputEl.click();
+  Assert.ok((await saved()).devtools);
 
   const folder = tempPath("sval-outbox");
   await IOUtils.makeDirectory(folder);
@@ -812,7 +812,7 @@ add_task(async function a_site_of_its_own_is_added_edited_and_removed() {
     ["full", "read-only"],
     "Read and act or Only read"
   );
-  for (const id of ["downloads", "uploads", "console"]) {
+  for (const id of ["downloads", "uploads", "devtools"]) {
     Assert.deepEqual(
       [...byId(`sval-tailnet-site-${id}`).querySelectorAll("[value]")].map(
         option => option.getAttribute("value")
@@ -830,7 +830,7 @@ add_task(async function a_site_of_its_own_is_added_edited_and_removed() {
 
   field.value = "https://Example.com/path";
   byId("sval-tailnet-site-access").querySelector('[value="read-only"]').click();
-  byId("sval-tailnet-site-console").querySelector('[value="allow"]').click();
+  byId("sval-tailnet-site-devtools").querySelector('[value="allow"]').click();
   const closed = BrowserTestUtils.waitForEvent(dialog, "close");
   byId("sval-tailnet-site-ok").click();
   await within(closed, 10_000, "the dialog closing");
@@ -839,7 +839,7 @@ add_task(async function a_site_of_its_own_is_added_edited_and_removed() {
     "example.com": {
       access: "read-only",
       downloads: false,
-      console: true,
+      devtools: true,
       uploadsFolder: null,
     },
   });
@@ -855,7 +855,7 @@ add_task(async function a_site_of_its_own_is_added_edited_and_removed() {
   );
   Assert.equal(byId("sval-tailnet-site-name").value, "example.com");
   Assert.equal(byId("sval-tailnet-site-access").value, "read-only");
-  Assert.equal(byId("sval-tailnet-site-console").value, "allow");
+  Assert.equal(byId("sval-tailnet-site-devtools").value, "allow");
   byId("sval-tailnet-site-access").querySelector('[value="full"]').click();
   byId("sval-tailnet-site-ok").click();
   [, saved] = await nthCall(stand, 2);

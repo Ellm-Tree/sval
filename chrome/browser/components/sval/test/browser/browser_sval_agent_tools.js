@@ -103,7 +103,11 @@ add_task(function no_description_names_a_parameter_its_tool_does_not_take() {
     "exact",
     "message",
   ]);
-  const returns = { get_snapshot: ["ref"], get_markup_notes: ["ref"] };
+  const returns = {
+    get_snapshot: ["ref"],
+    get_markup_notes: ["ref"],
+    list_network_requests: ["request"],
+  };
   const definitions = [...OWN_TOOLS, ...SITE_TOOLS];
   const all = new Set(
     definitions.flatMap(d => [...parameterNames(d.inputSchema)])
@@ -152,10 +156,16 @@ add_task(async function every_tool_is_defined_for_an_agent() {
       definition.name.startsWith("get_") ||
       definition.name.startsWith("list_") ||
       definition.name === "wait_for_text";
-    // Input can place an order or accept a "Delete?". A load or a scroll
-    // changes only what the tab shows, and closing one of its own tabs
-    // reaches nothing outside Sval.
-    const moves = ["open_tab", "navigate_tab", "scroll_page"];
+    // Input can place an order or accept a "Delete?". A load, a scroll, the
+    // tab's cache or how the tab is shown changes only what the tab shows,
+    // and closing one of its own tabs reaches nothing outside Sval.
+    const moves = [
+      "open_tab",
+      "navigate_tab",
+      "scroll_page",
+      "set_cache",
+      "emulate",
+    ];
     let expected = {
       readOnlyHint: false,
       destructiveHint: true,

@@ -196,7 +196,7 @@ add_task(function loading_a_policy_drops_what_it_cannot_read() {
     sites: {},
     downloads: {},
     uploads: {},
-    console: {},
+    devtools: {},
     markup: {},
     apps: {},
   });

@@ -72,6 +72,18 @@ import {
   uploadFile,
 } from "moz-src:///browser/components/sval/SvalAgentToolsInput.sys.mjs";
 import {
+  getNetworkRequest,
+  listNetworkRequests,
+} from "moz-src:///browser/components/sval/SvalAgentToolsNetwork.sys.mjs";
+import {
+  evaluateScript,
+  getCssStyles,
+} from "moz-src:///browser/components/sval/SvalAgentToolsScript.sys.mjs";
+import {
+  emulate,
+  setCache,
+} from "moz-src:///browser/components/sval/SvalAgentToolsEmulation.sys.mjs";
+import {
   callPageTool,
   listPageTools,
 } from "moz-src:///browser/components/sval/SvalAgentToolsSite.sys.mjs";
@@ -129,6 +141,12 @@ export const TOOLS = Object.freeze([
   answerDialog,
   uploadFile,
   getConsoleMessages,
+  listNetworkRequests,
+  getNetworkRequest,
+  evaluateScript,
+  getCssStyles,
+  setCache,
+  emulate,
   getMarkup,
   addNote,
   replyToNote,

@@ -26,6 +26,8 @@
 
 import { SvalLog } from "moz-src:///browser/components/sval/SvalLog.sys.mjs";
 import { onTabGone } from "moz-src:///browser/components/sval/SvalAgentTabLife.sys.mjs";
+import { endEmulation } from "moz-src:///browser/components/sval/SvalAgentEmulation.sys.mjs";
+import { forgetRecorded } from "moz-src:///browser/components/sval/SvalAgentNetwork.sys.mjs";
 import { isQuickPeek } from "moz-src:///browser/components/sval/SvalQuickPeekTab.sys.mjs";
 import {
   CONTROL_TOPIC,
@@ -197,13 +199,16 @@ export function isUsersTab(id) {
 
 /**
  * What the user's window calls as it files a tab the user took out of an
- * agent's workspace (`SvalTabs`): the content keeps no take of its own.
+ * agent's workspace (`SvalTabs`): the content keeps no take of its own,
+ * and nothing the agent emulated in it.
  *
  * @param {number} browserId
  */
 export function releaseAgentTab(browserId) {
   if (browserId) {
     forgetControl(browserId);
+    endEmulation(browserId);
+    forgetRecorded(browserId);
   }
 }
 

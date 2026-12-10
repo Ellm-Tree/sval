@@ -65,19 +65,19 @@ const OPEN_RULES = Object.freeze({
   isolated: false,
   access: "read-only",
   downloads: true,
-  console: true,
+  devtools: true,
   uploadsFolder: UPLOADS_FOLDER,
   sites: {
     "example.com": {
       access: "full",
       downloads: false,
-      console: true,
+      devtools: true,
       uploadsFolder: null,
     },
     "192.168.1.7": {
       access: "read-only",
       downloads: true,
-      console: false,
+      devtools: false,
       uploadsFolder: UPLOADS_FOLDER,
     },
   },
@@ -331,14 +331,14 @@ add_task(async function the_default_rules_let_agents_act_on_every_site() {
     sites: {},
     downloads: {},
     uploads: {},
-    console: {},
+    devtools: {},
     markup: {},
     apps: {},
     pageTools: "off",
     fileDefaults: {
       downloads: "deny",
       uploads: "deny",
-      console: "deny",
+      devtools: "deny",
       markup: "deny",
     },
   });
@@ -358,14 +358,14 @@ add_task(async function each_site_of_its_own_decides_over_every_site() {
     },
     downloads: { "example.com": "deny", "192.168.1.7": "allow" },
     uploads: { "example.com": "deny", "192.168.1.7": { folders } },
-    console: { "example.com": "allow", "192.168.1.7": "deny" },
+    devtools: { "example.com": "allow", "192.168.1.7": "deny" },
     markup: {},
     apps: {},
     pageTools: "off",
     fileDefaults: {
       downloads: "allow",
       uploads: { folders },
-      console: "allow",
+      devtools: "allow",
       markup: "deny",
     },
   });
@@ -403,7 +403,7 @@ add_task(async function malformed_rules_are_refused() {
     {
       ...DEFAULT_RULES,
       sites: {
-        "example.com": { ...OPEN_RULES.sites["example.com"], console: "yes" },
+        "example.com": { ...OPEN_RULES.sites["example.com"], devtools: "yes" },
       },
     },
     {

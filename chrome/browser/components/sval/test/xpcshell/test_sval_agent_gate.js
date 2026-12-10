@@ -1287,8 +1287,8 @@ add_task(async function test_unattended_ask_becomes_refusal() {
     )
   );
   await refusedByHostRules(
-    gate.allowConsole(AGENT, "example.com", callTask()),
-    "console_denied"
+    gate.allowDevtools(AGENT, "example.com", callTask()),
+    "devtools_denied"
   );
   await refusedByHostRules(
     gate.allowPageTools(AGENT, "example.org", ["find"], callTask())
@@ -1342,7 +1342,7 @@ add_task(async function test_unattended_ask_becomes_refusal() {
 add_task(async function test_unattended_rules_that_answer_stand() {
   const { gate, asked } = await unattendedGate({
     sites: { "example.com": "full", "example.org": "blocked" },
-    console: { "example.com": "allow" },
+    devtools: { "example.com": "allow" },
   });
   Assert.strictEqual(
     await gate.allowLoad(AGENT, callTask(), "https://example.com/"),
@@ -1354,7 +1354,7 @@ add_task(async function test_unattended_rules_that_answer_stand() {
     "blocked",
     "a blocked site shows its blocked page"
   );
-  await gate.allowConsole(AGENT, "example.com", callTask());
+  await gate.allowDevtools(AGENT, "example.com", callTask());
   Assert.equal(asked.length, 0, "nothing was asked");
 });
 

@@ -1,0 +1,33 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-only WITH AdditionRef-sval-app-store
+   - Copyright 2026 Ellm Tree, Inc. -->
+
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Emulation page</title></head>
+<body>
+  <iframe id="frame" src="sval_agent_page2.html"></iframe>
+  <script>
+    window.fetches = (url, options = {}) =>
+      fetch(url, { cache: "no-store", ...options }).then(
+        () => true,
+        () => false
+      );
+    const worker = new Worker(
+      URL.createObjectURL(
+        new Blob(
+          [
+            `onmessage = e => fetch(e.data, { cache: "no-store" }).then(
+              () => true,
+              () => false
+            ).then(ok => postMessage({ ok, online: navigator.onLine }));`,
+          ],
+          { type: "text/javascript" }
+        )
+      )
+    );
+    window.workerFetches = url =>
+      new Promise(resolve => {
+        worker.onmessage = e => resolve(e.data);
+        worker.postMessage(url);
+      });
+  </script>
+</body></html>

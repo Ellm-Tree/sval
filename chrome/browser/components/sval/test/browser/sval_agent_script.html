@@ -1,0 +1,18 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-only WITH AdditionRef-sval-app-store
+   - Copyright 2026 Ellm Tree, Inc. -->
+
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Script page</title>
+<link rel="stylesheet" href="sval_agent_script.css">
+<style>
+  #target { color: rgb(0, 0, 255); }
+</style>
+</head>
+<body>
+  <h2 id="target" style="color: rgb(255, 0, 0)">Styled text</h2>
+  <button id="go">Go</button>
+  <script>
+    window.pageGreeting = "hello from the page";
+    window.pageData = { items: [1, 2, 3], nested: { flag: true } };
+  </script>
+</body></html>

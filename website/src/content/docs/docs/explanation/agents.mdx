@@ -3,6 +3,9 @@ title: What an agent can and can't reach
 description: An agent works only in its own Workspace, under rules you set for its app, and why Sval draws the lines where it does.
 ---
 
+import Since from "../../../../components/docs/Since.astro";
+import Until from "../../../../components/docs/Until.astro";
+
 Sval has no built-in AI. An AI
 app you already use can browse in Sval for you. Sval decides what the app
 can reach, and the app never decides that for itself.
@@ -74,6 +77,8 @@ send.
 Sval asks about some things separately on each site, because each one can
 reach past the page:
 
+<Until v="0.1.0-rc.13">
+
 - Downloads put files on your computer.
 - Uploads send files from your computer. Sval allows them only from folders
   you've approved.
@@ -83,7 +88,25 @@ reach past the page:
 - A service on this computer or a device on your local network isn't on the
   open web, so Sval asks before an agent opens one, whatever the default.
 
+</Until>
+
+<Since v="0.1.0-rc.13">
+
+- Downloads put files on your computer.
+- Uploads send files from your computer. Sval allows them only from folders
+  you've approved.
+- Opening another app hands an address to something outside Sval.
+- Developer tools read a page's console messages and network traffic and
+  run scripts in the page. Each of them can reach your account details or
+  sign-in codes or what you typed.
+- A service on this computer or a device on your local network isn't on the
+  open web, so Sval asks before an agent opens one, whatever the default.
+
+</Since>
+
 ## What an agent can't do
+
+<Until v="0.1.0-rc.13">
 
 - It can't see or act in a tab outside its own Workspace.
 - It can't run its own scripts in a page, act inside frames, or open a
@@ -96,6 +119,27 @@ reach past the page:
 - It can't complete a check that asks whether you're human. Sval asks you
   to take control and complete the check yourself.
 - It can't change its own rules or turn off Be polite. Only you can.
+
+</Until>
+
+<Since v="0.1.0-rc.13">
+
+- It can't see or act in a tab outside its own Workspace.
+- It can't act inside frames or open a file chooser. It sends files only
+  through Sval's upload question.
+- It can't send more from a script it runs in a page than a click could.
+  On a Read only site Sval cancels what the script would send, and on an
+  Ask before writes site Sval asks you first.
+- It can't write to your clipboard from its pages, except for up to 5
+  seconds after the agent's last click or key press. That gap holds even
+  if you take control or turn off agent access in those seconds.
+- It can't read a page's title or address on a site it isn't allowed to
+  read.
+- It can't complete a check that asks whether you're human. Sval asks you
+  to take control and complete the check yourself.
+- It can't change its own rules or turn off Be polite. Only you can.
+
+</Since>
 
 An agent's screenshots show visited links in their visited color, as your
 own screen does. A page can show an agent a list of links and ask which

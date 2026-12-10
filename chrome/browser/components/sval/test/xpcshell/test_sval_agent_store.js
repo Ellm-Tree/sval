@@ -689,34 +689,34 @@ add_task(async function app_permissions_are_kept_per_scheme() {
 });
 
 /**
- * Reading a site's console is decided per agent and per site, and the answer
+ * A site's developer tools are decided per agent and per site, and the answer
  * outlives the store (agent-control spec §4.5).
  */
-add_task(async function console_permissions_are_kept_per_agent_and_site() {
-  const path = freshPath("console");
+add_task(async function devtools_permissions_are_kept_per_agent_and_site() {
+  const path = freshPath("devtools");
   const store = await SvalAgentStore.open(path);
   const { agentId } = await store.pair({ label: "A", workspaceId: "ws-a" });
   const other = (await store.pair({ label: "B", workspaceId: "ws-b" })).agentId;
-  await store.setFilePermission(agentId, "console", "a.example", "allow");
-  await store.setFilePermission(agentId, "console", "b.example", "deny");
+  await store.setFilePermission(agentId, "devtools", "a.example", "allow");
+  await store.setFilePermission(agentId, "devtools", "b.example", "deny");
   const reopened = await SvalAgentStore.open(path);
-  Assert.deepEqual(reopened.policyOf(agentId).console, {
+  Assert.deepEqual(reopened.policyOf(agentId).devtools, {
     "a.example": "allow",
     "b.example": "deny",
   });
   Assert.deepEqual(
-    reopened.policyOf(other).console,
+    reopened.policyOf(other).devtools,
     {},
     "another agent has no answer"
   );
-  await reopened.removeFilePermission(agentId, "console", "a.example");
-  Assert.ok(!Object.hasOwn(reopened.policyOf(agentId).console, "a.example"));
+  await reopened.removeFilePermission(agentId, "devtools", "a.example");
+  Assert.ok(!Object.hasOwn(reopened.policyOf(agentId).devtools, "a.example"));
   await reopened.removeSite(agentId, "b.example");
-  Assert.deepEqual(reopened.policyOf(agentId).console, {});
-  await reopened.restoreSite(agentId, "b.example", { console: "deny" });
-  Assert.equal(reopened.policyOf(agentId).console["b.example"], "deny");
+  Assert.deepEqual(reopened.policyOf(agentId).devtools, {});
+  await reopened.restoreSite(agentId, "b.example", { devtools: "deny" });
+  Assert.equal(reopened.policyOf(agentId).devtools["b.example"], "deny");
   await Assert.rejects(
-    reopened.setFilePermission(agentId, "console", "a.example", "sometimes"),
+    reopened.setFilePermission(agentId, "devtools", "a.example", "sometimes"),
     /file permission/
   );
 });

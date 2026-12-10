@@ -19,6 +19,7 @@
 import {
   ConsoleWatch,
   MAX_CONSOLE_MESSAGES,
+  textOf,
 } from "moz-src:///browser/components/sval/SvalAgentConsole.sys.mjs";
 import {
   isSecret,
@@ -42,10 +43,25 @@ import {
 const lazy = {};
 
 ChromeUtils.defineESModuleGetters(lazy, {
+  addDebuggerToGlobal: "resource://gre/modules/jsdebugger.sys.mjs",
   event: "chrome://remote/content/shared/webdriver/Event.sys.mjs",
+  getFramesFromStack: "chrome://remote/content/shared/Stack.sys.mjs",
+  isChromeFrame: "chrome://remote/content/shared/Stack.sys.mjs",
   keyData: "chrome://remote/content/shared/webdriver/KeyData.sys.mjs",
   clearTimeout: "resource://gre/modules/Timer.sys.mjs",
   setTimeout: "resource://gre/modules/Timer.sys.mjs",
+});
+
+/**
+ * The one `Debugger` an agent's scripts are run through, made as WebDriver
+ * BiDi makes its own (`Realm.sys.mjs`). It debugs no global:
+ * `makeGlobalObjectReference` names a page's global without adding it as a
+ * debuggee.
+ */
+ChromeUtils.defineLazyGetter(lazy, "dbg", () => {
+  // eslint-disable-next-line mozilla/reject-globalThis-modification
+  lazy.addDebuggerToGlobal(globalThis);
+  return new Debugger();
 });
 
 const POLL_MS = 200;
@@ -472,6 +488,243 @@ function clamp(value, fallback, max) {
   return Math.min(Math.max(number, 0), max);
 }
 
+/**
+ * The most characters, as JSON, of what a script answers with or of an
+ * element's styles: well inside a reply frame (`MAX_FRAME_BYTES`) even when
+ * every character takes three bytes.
+ */
+const MAX_DEVTOOLS_CHARS = 256 * 1024;
+
+/** How deep `jsonOf` reads into arrays and objects. */
+const MAX_JSON_DEPTH = 32;
+
+/** The most characters of an exception's message or stack kept. */
+const MAX_EXCEPTION_TEXT = 10_000;
+
+/** The most characters of one declared or computed CSS value kept. */
+const MAX_CSS_VALUE = 2000;
+
+/** The most properties `get_css_styles` gives computed values for. */
+const MAX_COMPUTED = 300;
+
+/**
+ * The source name an agent's script runs under, which is the DevTools
+ * console's (`WebConsoleUtils.removeFramesAboveDebuggerEval`), so its frames
+ * read as the console's in a stack.
+ */
+const EVAL_URL = "debugger eval code";
+
+/**
+ * @param {unknown} value
+ * @returns {string} `value` as the console's text for it (`textOf`), an
+ *   error of any class read as its class and message. The class is the
+ *   engine's own name for it, and the message an Xray reads only as a
+ *   string (`XrayWrapper.cpp`), so neither runs the page's code.
+ */
+function describe(value) {
+  let className = null;
+  try {
+    if (typeof value === "object" && value !== null) {
+      className = ChromeUtils.getClassName(value, true);
+    }
+  } catch {}
+  if (className && (/Error$/.test(className) || className === "DOMException")) {
+    try {
+      const message = value.message;
+      return typeof message === "string" && message
+        ? `${className}: ${message}`
+        : className;
+    } catch {
+      return className;
+    }
+  }
+  return textOf(value);
+}
+
+/**
+ * A value as JSON-shaped data, read as `textOf` reads a console argument:
+ * through an Xray, so none of the page's code runs, no getter, `toString`
+ * or `toJSON` among it. Arrays and plain objects keep their shape, as far
+ * as the Xray shows their own data properties. A value JSON cannot hold
+ * comes back as the console's text for it: `undefined`, a function, a
+ * `Map`, a number that is not finite, an object met again inside itself.
+ * A node is named as a tag, with its snapshot ref when it has one.
+ *
+ * @param {unknown} value
+ * @param {(node: Node) => string} describeNode
+ * @returns {{value: unknown, truncated: boolean}} Cut short past
+ *   `MAX_DEVTOOLS_CHARS`, which `truncated` says.
+ */
+function jsonOf(value, describeNode) {
+  let left = MAX_DEVTOOLS_CHARS;
+  let truncated = false;
+  const inside = new Set();
+  const walk = (v, depth) => {
+    if (left <= 0) {
+      truncated = true;
+      return null;
+    }
+    switch (typeof v) {
+      case "string": {
+        const kept = v.length > left ? v.slice(0, left) : v;
+        truncated ||= kept !== v;
+        left -= kept.length + 2;
+        return kept;
+      }
+      case "boolean":
+        left -= 5;
+        return v;
+      case "number":
+        if (Number.isFinite(v) && !Object.is(v, -0)) {
+          left -= 24;
+          return v;
+        }
+        left -= 9;
+        return Object.is(v, -0) ? "-0" : String(v);
+      case "bigint":
+        return walk(`${v}n`, depth);
+      case "object":
+        break;
+      default:
+        return walk(textOf(v), depth);
+    }
+    if (v === null) {
+      left -= 4;
+      return null;
+    }
+    if (Node.isInstance(v)) {
+      return walk(describeNode(v), depth);
+    }
+    if (inside.has(v)) {
+      return walk("[cycle]", depth);
+    }
+    let className;
+    try {
+      className = ChromeUtils.getClassName(v, true);
+    } catch {
+      return walk(textOf(v), depth);
+    }
+    const isArray = Array.isArray(v);
+    if ((!isArray && className !== "Object") || depth >= MAX_JSON_DEPTH) {
+      return walk(describe(v), depth);
+    }
+    inside.add(v);
+    try {
+      if (isArray) {
+        const out = [];
+        for (let i = 0; i < v.length; i++) {
+          if (left <= 0) {
+            truncated = true;
+            break;
+          }
+          left -= 1;
+          out.push(walk(v[i], depth + 1));
+        }
+        return out;
+      }
+      const out = {};
+      for (const key of Object.keys(v)) {
+        if (left <= 0) {
+          truncated = true;
+          break;
+        }
+        left -= key.length + 4;
+        out[key] = walk(v[key], depth + 1);
+      }
+      return out;
+    } catch {
+      return walk(describe(v), depth);
+    } finally {
+      inside.delete(v);
+    }
+  };
+  const out = walk(value, 0);
+  return { value: out, truncated };
+}
+
+/**
+ * @param {object|null} stack A `SavedFrame`.
+ * @returns {string} The stack's frames, one a line, as `name@url:line:col`,
+ *   with Sval's and Gecko's own frames left out: the call into the page
+ *   runs from them.
+ */
+function stackText(stack) {
+  const frames = (lazy.getFramesFromStack(stack) ?? []).filter(
+    frame =>
+      !lazy.isChromeFrame(frame) && !frame.filename.startsWith("moz-src:")
+  );
+  return cap(
+    frames
+      .map(
+        f => `${f.functionName}@${f.filename}:${f.lineNumber}:${f.columnNumber}`
+      )
+      .join("\n"),
+    MAX_EXCEPTION_TEXT
+  );
+}
+
+/**
+ * @param {unknown} value
+ * @returns {boolean} Whether a completion value is a `Debugger.Object`,
+ *   which every object in one is.
+ */
+const isObject = value =>
+  (typeof value === "object" && value !== null) || typeof value === "function";
+
+/**
+ * @param {unknown} value A completion value of `executeInGlobal`.
+ * @returns {unknown} The page's value itself, an object seen through an
+ *   Xray.
+ */
+const rawOf = value => (isObject(value) ? value.unsafeDereference() : value);
+
+/**
+ * @param {unknown} thrown What the script threw, or its promise's reason.
+ * @param {object|null} stack Where it was thrown, as a `SavedFrame`.
+ * @returns {{exception: {message: string, stack: string}}}
+ */
+function exceptionOf(thrown, stack) {
+  return {
+    exception: {
+      message: cap(describe(thrown), MAX_EXCEPTION_TEXT),
+      stack: stackText(stack),
+    },
+  };
+}
+
+/**
+ * @param {CSSStyleDeclaration} style
+ * @returns {Array<{property: string, value: string, priority?: string}>}
+ *   Each declaration, longhand by longhand, as the CSSOM lists them.
+ */
+function declarationsOf(style) {
+  const out = [];
+  for (let i = 0; i < style.length; i++) {
+    const property = style.item(i);
+    const priority = style.getPropertyPriority(property);
+    out.push({
+      property,
+      value: cap(style.getPropertyValue(property), MAX_CSS_VALUE),
+      ...(priority ? { priority } : {}),
+    });
+  }
+  return out;
+}
+
+/**
+ * @param {CSSRule} rule
+ * @returns {CSSStyleRule|null} The style rule whose selector `rule` is
+ *   under: `rule` itself, or for nested declarations the rule around them.
+ */
+function styleRuleOf(rule) {
+  for (let at = rule; at; at = at.parentRule) {
+    if (ChromeUtils.getClassName(at) === "CSSStyleRule") {
+      return at;
+    }
+  }
+  return null;
+}
+
 /** Answers the parent's queries about this window global's page. */
 export class SvalAgentPageChild extends JSWindowActorChild {
   #refs = new RefTable();
@@ -573,6 +826,10 @@ export class SvalAgentPageChild extends JSWindowActorChild {
         return this.#markupAnchors(data ?? {});
       case "markupTarget":
         return this.#markupTarget(data ?? {});
+      case "evaluate":
+        return this.#evaluate(data ?? {});
+      case "styles":
+        return this.#styles(data ?? {});
     }
     return null;
   }
@@ -1386,6 +1643,176 @@ export class SvalAgentPageChild extends JSWindowActorChild {
   }
 
   /**
+   * Runs an agent's script in the page's own global, where the page's
+   * variables and libraries are, as WebDriver BiDi's `script.evaluate` runs
+   * one (`WindowRealm.executeInRealm`): through `Debugger`, so the page's
+   * own CSP does not stop it and its code cannot see the call. A promise it
+   * answers with is awaited, as BiDi's `awaitPromise` does.
+   *
+   * @param {{expression: string}} data
+   * @returns {Promise<object>} `{type, value, truncated}` for the
+   *   completion value (`jsonOf`), or `{exception}` for what it threw.
+   */
+  async #evaluate({ expression }) {
+    const win = this.contentWindow;
+    if (!win || typeof expression !== "string") {
+      return NO_DOCUMENT;
+    }
+    // A script run while a dialog holds the page would run inside the
+    // dialog's nested event loop, and one run once the user holds the tab
+    // would act in their page.
+    this.#refuseIfHeld();
+    const global = lazy.dbg.makeGlobalObjectReference(win);
+    const completion = global.executeInGlobal(expression, {
+      url: EVAL_URL,
+      bypassCSP: true,
+    });
+    // A script the slow script dialog stopped ends with no completion.
+    if (!completion) {
+      return exceptionOf("The script was stopped.", null);
+    }
+    if ("throw" in completion) {
+      return exceptionOf(rawOf(completion.throw), completion.stack);
+    }
+    const answer = completion.return;
+    if (isObject(answer) && answer.isPromise) {
+      let settledValue;
+      try {
+        settledValue = await answer.unsafeDereference();
+      } catch (reason) {
+        return exceptionOf(
+          reason,
+          answer.promiseResolutionSite || answer.promiseAllocationSite
+        );
+      }
+      if (this.#destroyed) {
+        return PAGE_CHANGED;
+      }
+      return this.#scriptValue(settledValue);
+    }
+    return this.#scriptValue(rawOf(answer));
+  }
+
+  /**
+   * @param {unknown} value A value of the page's, seen through an Xray.
+   * @returns {{type: string, value: unknown, truncated?: boolean}}
+   */
+  #scriptValue(value) {
+    const { value: json, truncated } = jsonOf(value, node =>
+      this.#describeNode(node)
+    );
+    return {
+      type: value === null ? "null" : typeof value,
+      value: json,
+      ...(truncated ? { truncated } : {}),
+    };
+  }
+
+  /**
+   * @param {Node} node
+   * @returns {string} The node as a tag, with its id and classes, and the
+   *   ref the agent's snapshot gave it, so the agent can act on it.
+   */
+  #describeNode(node) {
+    if (!Element.isInstance(node)) {
+      return node.nodeName;
+    }
+    let tag = `<${node.localName}`;
+    const id = node.getAttribute("id");
+    if (id) {
+      tag += ` id="${cap(id, 100)}"`;
+    }
+    const classes = node.getAttribute("class");
+    if (classes) {
+      tag += ` class="${cap(classes, 200)}"`;
+    }
+    tag += ">";
+    const ref = this.#refs.refOf(node);
+    return ref ? `${tag} [${ref}]` : tag;
+  }
+
+  /**
+   * The CSS rules that style the element `ref` names, as the DevTools
+   * Rules view finds them (`CssLogic`): the page's own style sheets'
+   * rules from `InspectorUtils.getMatchingCSSRules`, most specific last,
+   * then the element's `style` attribute. Rules of the browser's own
+   * sheets are left out. Past `MAX_DEVTOOLS_CHARS`, the least specific
+   * rules go first.
+   *
+   * @param {{ref: string, properties?: string[], pseudo?: string}} data
+   *   `properties` names the computed values wanted, which are otherwise
+   *   those of every property the rules set. `pseudo` reads a pseudo
+   *   element of the element's, such as `::before`.
+   * @returns {{rules: object[], computed: object, truncated?: boolean}|object}
+   */
+  #styles({ ref, properties, pseudo }) {
+    const el = this.#element(ref);
+    if (!Element.isInstance(el)) {
+      return el;
+    }
+    const pseudoName = typeof pseudo === "string" ? pseudo : "";
+    const sheetRules = [];
+    let attribute = null;
+    for (const rule of InspectorUtils.getMatchingCSSRules(el, pseudoName) ??
+      []) {
+      if (rule.declarationOrigin === "style-attribute") {
+        attribute = {
+          source: "style attribute",
+          declarations: declarationsOf(rule.style),
+        };
+        continue;
+      }
+      const sheet = rule.parentStyleSheet;
+      if (rule.declarationOrigin || sheet?.parsingMode !== "author") {
+        continue;
+      }
+      const styleRule = styleRuleOf(rule);
+      let matched = null;
+      for (let i = 0; styleRule && i < styleRule.selectorCount; i++) {
+        if (styleRule.selectorMatchesElement(i, el, pseudoName)) {
+          matched = styleRule.selectorTextAt(i);
+          break;
+        }
+      }
+      sheetRules.push({
+        selector: styleRule?.selectorText ?? null,
+        matched_selector: matched,
+        source: sheet.href ?? "inline",
+        line: InspectorUtils.getRuleLine(rule),
+        column: InspectorUtils.getRuleColumn(rule),
+        declarations: declarationsOf(rule.style),
+      });
+    }
+    let left = MAX_DEVTOOLS_CHARS;
+    let truncated = false;
+    const rules = [];
+    for (const rule of [attribute, ...sheetRules.reverse()]) {
+      if (!rule) {
+        continue;
+      }
+      left -= JSON.stringify(rule).length;
+      if (left < 0) {
+        truncated = true;
+        break;
+      }
+      rules.unshift(rule);
+    }
+    const names = Array.isArray(properties)
+      ? properties.filter(p => typeof p === "string")
+      : [
+          ...new Set(
+            rules.flatMap(rule => rule.declarations.map(d => d.property))
+          ),
+        ];
+    const style = this.contentWindow.getComputedStyle(el, pseudoName || null);
+    const computed = {};
+    for (const name of names.slice(0, MAX_COMPUTED)) {
+      computed[name] = cap(style.getPropertyValue(name), MAX_CSS_VALUE);
+    }
+    return { rules, computed, ...(truncated ? { truncated } : {}) };
+  }
+
+  /**
    * @param {object} data
    * @param {number} data.firstRef Where the tab's ref numbers are up to. A
    *   page the tab showed before had its own table, so this table numbers
@@ -1615,6 +2042,126 @@ export class SvalAgentPageChild extends JSWindowActorChild {
       this.#wakes.delete(onGone);
       observer.disconnect();
       win.removeEventListener("pagehide", onGone, options);
+    }
+  }
+}
+
+/**
+ * The events at which a secret field's value can leave its page, all heard
+ * from inside a shadow root: `focusout` and `keydown` are composed, and a
+ * listener on the tab's chrome event handler hears them before the page
+ * does, so a value is sent before a page's own handler for the blur, the
+ * click that caused it or Enter reads the field. `DOMFormBeforeSubmit` is
+ * sent to chrome alone before every form submission, a script's `submit()`
+ * included (`HTMLFormElement::SubmitSubmission`), wherever the form is.
+ * `change` is not composed, so it is heard from fields outside a shadow
+ * root alone.
+ */
+const SECRET_EVENTS = [
+  "change",
+  "focusout",
+  "keydown",
+  "DOMFormBeforeSubmit",
+  "pagehide",
+];
+
+/**
+ * @param {Document|ShadowRoot} root
+ * @returns {Element[]} The `input` and `textarea` elements under `root`,
+ *   those in open and closed shadow roots included.
+ */
+function fieldsIn(root) {
+  const fields = [];
+  const roots = [root];
+  while (roots.length) {
+    const next = roots.pop();
+    fields.push(...next.querySelectorAll("input, textarea"));
+    for (const el of next.querySelectorAll("*")) {
+      const shadow = el.openOrClosedShadowRoot;
+      if (shadow && !shadow.isUAWidget()) {
+        roots.push(shadow);
+      }
+    }
+  }
+  return fields;
+}
+
+/**
+ * Reports the values of one document's secret fields (`isSecret`), which
+ * a snapshot never shows, so the network tools blank them wherever a
+ * request carried them (`SvalAgentNetwork.noteSecrets`). It runs in every
+ * document of an agent's tab, its frames' included, since a frame's form
+ * sends its fields as the top page's does. A value is sent each time it is
+ * seen, since the recorder may have let it go since (`noteSecrets`).
+ */
+export class SvalAgentSecretsChild extends JSWindowActorChild {
+  /** Where the events are heard, once they are listened for. */
+  #events = null;
+
+  actorCreated() {
+    try {
+      this.#events = this.docShell.chromeEventHandler;
+      for (const type of SECRET_EVENTS) {
+        this.#events.addEventListener(type, this, true);
+      }
+      this.#report(fieldsIn(this.document));
+    } catch {}
+  }
+
+  didDestroy() {
+    for (const type of SECRET_EVENTS) {
+      this.#events?.removeEventListener(type, this, true);
+    }
+  }
+
+  /**
+   * @param {{name: string}} message `watch`, which makes the actor and asks
+   *   nothing more, or `rescan`, sent as the user takes or gives back a
+   *   tab: what they typed while they held it is in the page.
+   */
+  receiveMessage({ name }) {
+    if (name === "rescan") {
+      this.#report(fieldsIn(this.document));
+    }
+  }
+
+  /**
+   * @param {Event} event
+   */
+  handleEvent(event) {
+    try {
+      if (event.type === "keydown" && event.key !== "Enter") {
+        return;
+      }
+      // Inside a shadow root, `target` is the host; `composedTarget` is the
+      // field itself.
+      const target = event.composedTarget ?? event.target;
+      const doc = target?.ownerDocument ?? target;
+      // The handler hears every document of the tab in this process, each
+      // with an actor of its own.
+      if (doc?.defaultView?.browsingContext !== this.browsingContext) {
+        return;
+      }
+      // A form's fields can sit outside it (`form=`), so a submission or a
+      // pagehide reads the whole document.
+      const whole =
+        event.type === "DOMFormBeforeSubmit" || event.type === "pagehide";
+      this.#report(whole ? fieldsIn(doc) : [target]);
+    } catch {}
+  }
+
+  /**
+   * @param {Element[]} fields
+   */
+  #report(fields) {
+    const values = [];
+    for (const el of fields) {
+      if (isSecret(el) && el.value) {
+        values.push(el.value);
+      }
+    }
+    if (values.length) {
+      this.sendAsyncMessage("secrets", { values });
     }
   }
 }

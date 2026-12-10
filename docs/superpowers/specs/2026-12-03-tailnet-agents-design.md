@@ -34,7 +34,7 @@ host.
 | **The tailnet identity is the credential.** Each connection is checked with `WhoIs` against the allowed list (§4) before anything reaches Sval. | WireGuard's per-device keys prove the device, which is stronger than the port file's same-user check. |
 | **Fixed rules replace every question** (§5). Anything outside them is refused at once. | Nobody is at the host to answer. A question nobody answers is a hung agent. |
 | **The rules are set on the host, in Settings, and nowhere else.** | An agent, or a page steering it, can never widen them. |
-| **By default agents read and act on every site** (§5). Downloads, uploads, sites' consoles and the owner's sign-ins stay off until they are turned on. | Owners connect agents to get work done, and an agent that can only read does little. Files, consoles and sign-ins reach past the page, so each starts off. |
+| **By default agents read and act on every site** (§5). Downloads, uploads, developer tools and the owner's sign-ins stay off until they are turned on. | Owners connect agents to get work done, and an agent that can only read does little. Files, developer tools and sign-ins reach past the page, so each starts off. |
 | **The helper relays to `sval-mcp`**, one process per MCP session (§3). | `sval-mcp` already speaks MCP's versions, performs the port-file handshake, starts a closed Sval and replaces itself on update. |
 | **Tailscale access is itself one paired agent.** It pairs when the owner turns it on, and its secret is a file only the owner can read. | A local process that merely claimed to relay a tailnet caller would otherwise reach Sval under the tailnet rules with no alert. |
 | **Agents connect over MCP's HTTP transport. Sval ships no bridge.** | Claude Code, Cursor and Codex speak HTTP. A stdio-only client uses an existing stdio-to-HTTP bridge, which needs no Sval code on the remote machine. |
@@ -142,8 +142,8 @@ one write. Each place a local agent would ask gets a fixed answer:
 |---|---|
 | Sign-ins | An Isolated Workspace with its own sign-ins and cookies (default), or the owner's |
 | Visiting a site and acting on it | Read and act on every site (default), or only read |
-| Downloads, uploads, a site's console | Each is off by default, or on for every site agents can open. Uploads come from one folder the owner picks. |
-| A site of its own (Advanced) | Its own access, Read and act or Only read, and Allow or Deny for downloads, uploads and its console |
+| Downloads, uploads, developer tools | Each is off by default, or on for every site agents can open. Uploads come from one folder the owner picks. |
+| A site of its own (Advanced) | Its own access, Read and act or Only read, and Allow or Deny for downloads, uploads and developer tools |
 | A site agents can't open (Advanced) | Blocked |
 | Site tools (WebMCP) | Always refused |
 | Markup Notes | Always refused: the notes are the owner's |
@@ -152,7 +152,7 @@ one write. Each place a local agent would ask gets a fixed answer:
 | Camera, microphone, screen, location | Always refused |
 
 The every-site access is the policy's default level, and the every-site
-downloads, uploads, console and Markup Notes answers are its `fileDefaults`,
+downloads, uploads, developer tools and Markup Notes answers are its `fileDefaults`,
 which a site's own entries decide over. A switch that is off is recorded as
 a refusal, so the policy states each answer rather than leaving one
 unanswered. A site of its own always holds an answer
@@ -220,8 +220,7 @@ the agent can tell its person what to change. Nothing waits for an answer.
   app and the `mcp-remote` line for other apps, each after its app's mark
   (Sval's robot for other apps); who can connect (§4); what agents can do
   (§5), whose every-site switches read "Agents can download files",
-  "Agents can upload files from a selected folder" and "Agents can access
-  the JavaScript Developer Console"; the entries below; and Advanced's
+  "Agents can upload files from a selected folder" and "Agents can use developer tools"; the entries below; and Advanced's
   site lists. Turning the switch off, once confirmed, takes the node off
   the tailnet at once.
 - **One entry per app and device** that has connected, such as "Cursor on

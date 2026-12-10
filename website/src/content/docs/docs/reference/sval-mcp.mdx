@@ -4,6 +4,7 @@ description: Every tool Sval MCP gives an AI app, from reading and clicking a pa
 ---
 
 import Since from "../../../../components/docs/Since.astro";
+import Until from "../../../../components/docs/Until.astro";
 
 Sval MCP is the MCP server an AI app runs to use Sval. Once you pair the
 app, each tool works only in the agent's own Workspace and follows the rules
@@ -45,6 +46,8 @@ you select **Give Workspace back to** and the agent's name.
 
 ## Reading a page
 
+<Until v="0.1.0-rc.13">
+
 | Tool | What it does |
 |---|---|
 | `get_snapshot` | Reads the page as an outline, with a reference for each element the agent can act on. |
@@ -54,6 +57,21 @@ you select **Give Workspace back to** and the agent's name.
 | `wait_for_text` | Waits until the page shows some text. |
 | `get_console_messages` | Reads what the page wrote to its console. Sval asks you the first time the agent reads a site's console. |
 | `list_downloads` | Lists the downloads the agent's tabs started. Sval saves each download in your download folder and never opens it. |
+
+</Until>
+
+<Since v="0.1.0-rc.13">
+
+| Tool | What it does |
+|---|---|
+| `get_snapshot` | Reads the page as an outline, with a reference for each element the agent can act on. |
+| `get_screenshot` | Takes a picture of the part of the page in view. |
+| `get_page_text` | Reads the text the page shows. |
+| `get_page_source` | Reads the page's HTML. Passwords come back blank. |
+| `wait_for_text` | Waits until the page shows some text. |
+| `list_downloads` | Lists the downloads the agent's tabs started. Sval saves each download in your download folder and never opens it. |
+
+</Since>
 
 ## Acting on a page
 
@@ -82,6 +100,29 @@ and the agent's Site tools setting isn't Off.
 |---|---|
 | `list_page_tools` | Lists the tools the page offers agents. Sval asks you the first time a site offers the agent tools. |
 | `call_page_tool` | Runs one of the page's tools. |
+
+<Since v="0.1.0-rc.13">
+
+## Developer tools
+
+Sval asks you the first time the agent reads a site's console or network
+traffic, or runs a script on the site. Your answer covers all three on that
+site.
+
+| Tool | What it does |
+|---|---|
+| `get_console_messages` | Reads what the page wrote to its console. |
+| `list_network_requests` | Lists the requests the page made since it loaded. |
+| `get_network_request` | Reads one request's headers, timings, and text bodies. In a Workspace that shares your sign-ins, cookie and sign-in headers come back blank. |
+| `evaluate_script` | Runs JavaScript in the page. What the script sends follows the site's access level, as a click does. |
+| `get_css_styles` | Reads the style rules that apply to an element, with their files and lines, and the values the element ends up with. |
+| `set_cache` | Turns off the cache in one of the agent's tabs, so each load gets the latest files. |
+| `emulate` | Shows one of the agent's tabs at another size, in light or dark, or offline or on a slow connection. |
+
+What `set_cache` and `emulate` change ends when you take control of the
+tab, when the tab leaves the agent's Workspace, or when it closes.
+
+</Since>
 
 <Since v="0.1.0-rc.13">
 

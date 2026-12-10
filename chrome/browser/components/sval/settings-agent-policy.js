@@ -54,7 +54,7 @@
 
   /**
    * @param {object|null} policy
-   * @param {"downloads"|"uploads"|"console"|"markup"} kind
+   * @param {"downloads"|"uploads"|"devtools"|"markup"} kind
    * @param {string} name
    * @returns {"allow"|"deny"|null} The rule's own answer for `kind`.
    */
@@ -135,11 +135,11 @@
     },
   };
 
-  /** The policy maps a site rule's file, console, markup and app settings set. */
+  /** The policy maps a site rule's file, developer tools, markup and app settings set. */
   const AGENT_FILE_AND_APP_MAPS = [
     "downloads",
     "uploads",
-    "console",
+    "devtools",
     "markup",
     "apps",
   ];
@@ -641,7 +641,7 @@
           options: [
             ["all", "All rules"],
             ...RULE_LEVELS,
-            ["files", "With a file, console, or app rule"],
+            ["files", "With a file, developer tools, or app rule"],
             ...(this._showsSiteTools(policy)
               ? [["tools", "Site tools allowed"]]
               : []),
@@ -807,7 +807,7 @@
           ? `upload from ${counted(ownUploadFolders(policy, site).length, "folder")}`
           : "upload files"
       );
-      put(ownFilePermission(policy, "console", site), "read the console");
+      put(ownFilePermission(policy, "devtools", site), "use developer tools");
       put(ownFilePermission(policy, "markup", site), "use Markup Notes");
       const apps = lazy.appsOf(policy.apps?.[site]);
       if (apps === "deny") {
@@ -1034,9 +1034,9 @@
       }
       body.append(
         this._ruleSetting(
-          "Console",
-          "Whether the agent can read what the site's pages write to the console.",
-          this._fileSelect(id, policy, site, "console", "Console")
+          "Developer tools",
+          "Whether the agent can read the console messages and network traffic of the site's pages, and run scripts on those pages.",
+          this._fileSelect(id, policy, site, "devtools", "Developer tools")
         ),
         this._ruleSetting(
           "Markup Notes",
@@ -1285,12 +1285,12 @@
     },
 
     /**
-     * A site's download, upload or console permission: Ask, Allow or Deny.
+     * A site's download, upload or developer tools permission: Ask, Allow or Deny.
      *
      * @param {string} id The agent's id.
      * @param {object} policy
      * @param {string} site
-     * @param {"downloads"|"uploads"|"console"|"markup"} kind
+     * @param {"downloads"|"uploads"|"devtools"|"markup"} kind
      * @param {string} label The setting's name.
      * @returns {Element}
      */

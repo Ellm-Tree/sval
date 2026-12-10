@@ -131,7 +131,9 @@ add_task(function inherited_keys_are_unknown_arguments() {
 add_task(function an_unusable_schema_fails_closed() {
   for (const schema of [
     {},
-    { type: "number" },
+    { type: "null" },
+    { type: ["string", "integer", "null"] },
+    { type: ["string", "integer"] },
     { type: "object", properties: { a: { type: "nope" } } },
     { type: "object", properties: { a: {} } },
     { type: "object", properties: { a: { type: "array" } } },
@@ -214,6 +216,93 @@ add_task(function a_free_form_object_passes_as_json() {
       () => validateArgs(FREE, bad),
       e => e instanceof ToolError && e.code === "invalid_arguments",
       JSON.stringify(bad)
+    );
+  }
+});
+
+const SIZED = {
+  type: "object",
+  properties: {
+    scale: { type: "number", minimum: 0.5, maximum: 4 },
+    size: {
+      type: ["object", "null"],
+      properties: { width: { type: "integer" } },
+      required: ["width"],
+      additionalProperties: false,
+    },
+    scheme: { type: ["string", "null"], enum: ["light", "dark"] },
+    speed: { type: ["string", "null"], enum: ["2g", "3g", null] },
+  },
+  additionalProperties: false,
+};
+
+add_task(function a_number_may_have_a_fraction_within_its_bounds() {
+  Assert.deepEqual(validateArgs(SIZED, { scale: 2.625 }), { scale: 2.625 });
+  Assert.deepEqual(validateArgs(SIZED, { scale: 4 }), { scale: 4 });
+  for (const [scale, rule] of [
+    [0.25, "minimum"],
+    [4.5, "maximum"],
+    ["2", "type"],
+    [null, "type"],
+  ]) {
+    Assert.throws(
+      () => validateArgs(SIZED, { scale }),
+      e =>
+        e instanceof ToolError &&
+        e.details?.field === "arguments.scale" &&
+        e.details?.rule === rule,
+      JSON.stringify(scale)
+    );
+  }
+});
+
+add_task(function a_nullable_value_is_null_or_checked_as_its_type() {
+  Assert.deepEqual(validateArgs(SIZED, { size: null, scheme: null }), {
+    size: null,
+    scheme: null,
+  });
+  Assert.deepEqual(
+    validateArgs(SIZED, { size: { width: 390 }, scheme: "dark" }),
+    { size: { width: 390 }, scheme: "dark" }
+  );
+  for (const [args, field, rule] of [
+    [{ size: {} }, "arguments.size.width", "required"],
+    [{ size: { width: 1, x: 1 } }, "arguments.size.x", "additionalProperties"],
+    [{ size: 5 }, "arguments.size", "type"],
+    [{ scheme: "blue" }, "arguments.scheme", "enum"],
+  ]) {
+    Assert.throws(
+      () => validateArgs(SIZED, args),
+      e =>
+        e instanceof ToolError &&
+        e.details?.field === field &&
+        e.details?.rule === rule,
+      JSON.stringify(args)
+    );
+  }
+});
+
+/**
+ * A nullable enum lists null, as JSON Schema has it, and refuses every
+ * other value outside the list, naming only the strings it takes.
+ */
+add_task(function a_nullable_enum_that_lists_null_checks_its_strings() {
+  Assert.deepEqual(validateArgs(SIZED, { speed: null }), { speed: null });
+  Assert.deepEqual(validateArgs(SIZED, { speed: "3g" }), { speed: "3g" });
+  for (const [speed, rule] of [
+    ["5g", "enum"],
+    ["null", "enum"],
+    ["", "enum"],
+    [3, "type"],
+  ]) {
+    Assert.throws(
+      () => validateArgs(SIZED, { speed }),
+      e =>
+        e instanceof ToolError &&
+        e.details?.field === "arguments.speed" &&
+        e.details?.rule === rule &&
+        (rule !== "enum" || e.message.endsWith("must be one of 2g, 3g.")),
+      JSON.stringify(speed)
     );
   }
 });

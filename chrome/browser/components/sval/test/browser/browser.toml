@@ -38,10 +38,13 @@ support-files = [
   "sval_agent_coop.sjs",
   "sval_agent_doc.pdf",
   "sval_agent_download.sjs",
+  "sval_agent_emulation.html",
+  "sval_agent_emulation_count.sjs",
   "sval_agent_focus.html",
   "sval_agent_hop.html",
   "sval_agent_input.html",
   "sval_agent_links.html",
+  "sval_agent_network.sjs",
   "sval_agent_on_helpers.js",
   "sval_agent_page.html",
   "sval_agent_page_helpers.js",
@@ -51,6 +54,8 @@ support-files = [
   "sval_agent_post.sjs",
   "sval_agent_red.html",
   "sval_agent_redirect.sjs",
+  "sval_agent_script.css",
+  "sval_agent_script.html",
   "sval_agent_settings_helpers.js",
   "sval_agent_sites_helpers.js",
   "sval_agent_slow.sjs",
@@ -180,6 +185,8 @@ support-files = [
 
 ["browser_sval_agent_download_unasked.js"]
 
+["browser_sval_agent_emulation.js"]
+
 ["browser_sval_agent_focus.js"]
 
 ["browser_sval_agent_hand_over.js"]
@@ -201,6 +208,8 @@ support-files = [
 ["browser_sval_agent_model_context.js"]
 
 ["browser_sval_agent_navigate_frames.js"]
+
+["browser_sval_agent_network.js"]
 
 ["browser_sval_agent_on_groups.js"]
 
@@ -252,6 +261,8 @@ support-files = ["!/toolkit/components/pictureinpicture/tests/test-video-long.mp
 ["browser_sval_agent_reads.js"]
 
 ["browser_sval_agent_screenshots.js"]
+
+["browser_sval_agent_script.js"]
 
 ["browser_sval_agent_session_pairing.js"]
 

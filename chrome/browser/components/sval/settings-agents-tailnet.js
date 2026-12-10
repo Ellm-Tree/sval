@@ -94,7 +94,7 @@
   const SITE_ANSWERS = [
     ["downloads", "Downloads"],
     ["uploads", "Uploads"],
-    ["console", "A site's console"],
+    ["devtools", "Developer tools"],
   ];
 
   /**
@@ -111,7 +111,7 @@
 
   /**
    * @param {string} level What the card calls the site's access.
-   * @param {{downloads: boolean, console: boolean,
+   * @param {{downloads: boolean, devtools: boolean,
    *   uploadsFolder: string|null}} entry A site of its own.
    * @returns {string} The site's settings in one sentence, naming only
    *   what agents may do beside the level.
@@ -120,11 +120,11 @@
     const allowed = [
       entry.downloads && "download",
       entry.uploadsFolder && `upload files from ${entry.uploadsFolder}`,
-      entry.console && "read the site's console",
+      entry.devtools && "use developer tools on the site",
     ].filter(Boolean);
     return allowed.length
       ? `${level}. Agents can ${listOf(allowed)}.`
-      : `${level}. No downloads, uploads, or console.`;
+      : `${level}. No downloads, uploads, or developer tools.`;
   }
 
   /**
@@ -1152,9 +1152,9 @@
     },
 
     /**
-     * A switch for downloads or sites' consoles on every site.
+     * A switch for downloads or developer tools on every site.
      *
-     * @param {"downloads"|"console"} rule
+     * @param {"downloads"|"devtools"} rule
      * @param {string} label
      * @param {object} rules
      * @returns {Element}
@@ -1170,7 +1170,7 @@
 
     /**
      * What agents can do on every site (spec §5): Read and act or Only read,
-     * downloads, uploads from one folder and sites' consoles, and whether
+     * downloads, uploads from one folder and developer tools, and whether
      * they work in an Isolated Workspace, with the warning for acting with
      * the owner's sign-ins.
      *
@@ -1238,11 +1238,7 @@
         access,
         this._ruleSwitch("downloads", "Agents can download files", rules),
         uploads,
-        this._ruleSwitch(
-          "console",
-          "Agents can access the JavaScript Developer Console",
-          rules
-        ),
+        this._ruleSwitch("devtools", "Agents can use developer tools", rules),
         this._tailnetSwitch(
           "sval-tailnet-isolated",
           "Agents work in an Isolated Workspace",
@@ -1389,7 +1385,7 @@
     /**
      * The dialog that adds a site to one of Advanced's lists, or edits a
      * site of its own: the site, and for a site of its own its access and
-     * its Allow or Deny for downloads, uploads and the console. Uploads
+     * its Allow or Deny for downloads, uploads and developer tools. Uploads
      * allowed ask for the folder they come from.
      *
      * @param {"use"|"blocked"} which The list.
@@ -1405,7 +1401,7 @@
         : {
             access: rules.access,
             downloads: rules.downloads,
-            console: rules.console,
+            devtools: rules.devtools,
             uploadsFolder: rules.uploadsFolder,
           };
       let folder = start.uploadsFolder;
@@ -1544,7 +1540,7 @@
         const entry = which === "use" && {
           access: chosen.get("access").value,
           downloads: chosen.get("downloads").value === "allow",
-          console: chosen.get("console").value === "allow",
+          devtools: chosen.get("devtools").value === "allow",
           uploadsFolder: uploads.value === "allow" ? folder : null,
         };
         // A site is in one list at a time, so adding it to one takes it out
