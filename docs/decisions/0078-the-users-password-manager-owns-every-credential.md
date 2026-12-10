@@ -15,8 +15,8 @@ provides no store.
 
 ## Decision
 
-- Sval keeps no credentials. Firefox's password manager and its address and
-  card autofill are off completely.
+- Sval keeps no website credentials. Firefox's password manager and its
+  address and card autofill are off completely.
 - First run asks which manager the user has and installs its extension. "I
   don't use one" is accepted, and Sval then remembers no passwords.
 - Passkeys go through the operating system or the user's manager. Firefox
@@ -37,6 +37,8 @@ provides no store.
 - Google's and Microsoft's managers have no Firefox-family extension. Their
   users move through import's CSV hand-off.
 - HTTP authentication dialogs stay manual.
-- Sval keeps none of its own secrets in Firefox's login store either. Its keys
-  and the Kagi token live in the system store
+- Sval keeps none of its own secrets in Firefox's login store either. Its
+  keys, the Kagi token and a feed's sign-in
+  ([2138](2138-a-feed-syncs-its-definition-and-each-device-fetches-its-own-items.md))
+  live in the system store
   ([0083](0083-svals-keys-live-in-the-system-store-and-only-a-syncing-device-holds-a-sync-key.md)).

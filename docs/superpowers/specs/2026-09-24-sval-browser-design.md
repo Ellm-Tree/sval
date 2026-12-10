@@ -1315,8 +1315,8 @@ deferred as scope creep.
 
 ### 7.1 One owner, and it is the user's
 
-**Sval keeps no credentials.** Passwords, passkeys, cards, addresses and one-time
-codes live in the password manager the user already has. Sval's job is to make
+**Sval keeps no website credentials.** Passwords, passkeys, cards, addresses and
+one-time codes live in the password manager the user already has. Sval's job is to make
 that manager the only thing on the page that saves, offers or fills.
 
 Every manager is treated alike. 1Password on macOS, iCloud Passwords on Windows,
