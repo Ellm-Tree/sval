@@ -151,7 +151,7 @@ add_task(async function a_write_after_a_slow_read_is_still_held() {
  */
 add_task(async function a_write_after_access_is_switched_off_is_cancelled() {
   const { call, alerts, tab, browser, ref } = await writesSetup({
-    level: "full",
+    changes: "allow",
   });
   const seen = requestsTo("/sval-closed");
   // The page writes once a read it awaits comes back, which the test

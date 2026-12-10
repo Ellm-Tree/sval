@@ -328,7 +328,7 @@ add_task(async function an_app_that_pairs_again_stays_one_agent() {
   });
   Assert.ok(store.pairedBefore("0123456789abcdef"), "its pairing is on record");
   Assert.ok(!store.pairedBefore("fedcba9876543210"), "another app's is not");
-  await store.setSiteLevel(first.agentId, "reddit.com", "full");
+  await store.setSiteOpen(first.agentId, "reddit.com", "allow");
 
   const again = await store.pair({
     label: "Claude Code",
@@ -347,7 +347,7 @@ add_task(async function an_app_that_pairs_again_stays_one_agent() {
   const reopened = await SvalAgentStore.open(path);
   Assert.equal(
     reopened.policyOf(first.agentId).sites["reddit.com"],
-    "full",
+    "allow",
     "its rules stay"
   );
   Assert.deepEqual(
@@ -371,72 +371,146 @@ add_task(async function an_app_that_pairs_again_stays_one_agent() {
   );
 });
 
-add_task(async function a_site_level_persists_and_unknown_levels_are_refused() {
-  const path = freshPath("policy");
-  const store = await SvalAgentStore.open(path);
-  const { agentId } = await store.pair({ label: "A", workspaceId: "ws" });
-  await store.setSiteLevel(agentId, "ebay.com", "read-only");
-  Assert.equal(
-    (await SvalAgentStore.open(path)).policyOf(agentId).sites["ebay.com"],
-    "read-only"
-  );
-  await Assert.rejects(
-    store.setSiteLevel(agentId, "ebay.com", "sometimes"),
-    /level/
-  );
-  Assert.equal(store.policyOf("nobody"), null);
-  const copy = store.policyOf(agentId);
-  copy.sites["x.com"] = "full";
-  Assert.ok(
-    !("x.com" in store.policyOf(agentId).sites),
-    "policyOf returns a copy"
-  );
-});
+add_task(
+  async function a_sites_open_pages_persists_and_unknown_answers_are_refused() {
+    const path = freshPath("policy");
+    const store = await SvalAgentStore.open(path);
+    const { agentId } = await store.pair({ label: "A", workspaceId: "ws" });
+    await store.setSiteOpen(agentId, "ebay.com", "deny");
+    await store.setFilePermission(agentId, "changes", "ebay.com", "allow");
+    Assert.equal(
+      (await SvalAgentStore.open(path)).policyOf(agentId).sites["ebay.com"],
+      "deny"
+    );
+    for (const answer of ["sometimes", "full", "ask"]) {
+      await Assert.rejects(
+        store.setSiteOpen(agentId, "ebay.com", answer),
+        /Open pages/,
+        answer
+      );
+    }
+    Assert.equal(store.policyOf("nobody"), null);
+    const copy = store.policyOf(agentId);
+    copy.sites["x.com"] = "allow";
+    Assert.ok(
+      !("x.com" in store.policyOf(agentId).sites),
+      "policyOf returns a copy"
+    );
+
+    await store.removeSiteOpen(agentId, "ebay.com");
+    const policy = (await SvalAgentStore.open(path)).policyOf(agentId);
+    Assert.ok(!("ebay.com" in policy.sites), "its Open pages answer is gone");
+    Assert.equal(
+      policy.changes["ebay.com"],
+      "allow",
+      "and its Make changes answer stays"
+    );
+  }
+);
 
 /**
- * An "Always" answer about writes to several sites sets them together, and
- * leaves a site the caller keeps, as the policy stands at the write.
+ * An "Always" answer about changes on several sites sets them together, and
+ * leaves a site the caller keeps, as the policy stands at the write. It
+ * records only the kind it names.
  */
 add_task(async function several_sites_are_set_together_but_kept_sites_stay() {
   const path = freshPath("policy");
   const store = await SvalAgentStore.open(path);
   const { agentId } = await store.pair({ label: "A", workspaceId: "ws" });
-  await store.setSiteLevel(agentId, "b.example", "blocked");
+  await store.setFilePermission(agentId, "changes", "b.example", "allow");
   const seen = [];
-  await store.setSiteLevels(
+  await store.setAnswers(
     agentId,
+    "changes",
     ["a.example", "b.example", "c.example"],
-    "read-only",
+    "deny",
     (policy, site) => {
       seen.push(site);
-      return policy.sites[site] === "blocked";
+      return policy.changes[site] === "allow";
     }
   );
   Assert.deepEqual(seen, ["a.example", "b.example", "c.example"]);
-  Assert.deepEqual((await SvalAgentStore.open(path)).policyOf(agentId).sites, {
-    "a.example": "read-only",
-    "b.example": "blocked",
-    "c.example": "read-only",
+  const policy = (await SvalAgentStore.open(path)).policyOf(agentId);
+  Assert.deepEqual(policy.changes, {
+    "a.example": "deny",
+    "b.example": "allow",
+    "c.example": "deny",
   });
-  await Assert.rejects(
-    store.setSiteLevels(agentId, ["a.example"], "sometimes"),
-    /level/
+  Assert.deepEqual(policy.sites, {}, "no site's Open pages is touched");
+
+  await store.setAnswers(agentId, "devtools", ["a.example"], "allow");
+  Assert.equal(store.policyOf(agentId).devtools["a.example"], "allow");
+
+  for (const [kind, value] of [
+    ["changes", "sometimes"],
+    ["uploads", "deny"],
+    ["sites", "allow"],
+    ["cookies", "allow"],
+  ]) {
+    await Assert.rejects(
+      store.setAnswers(agentId, kind, ["a.example"], value),
+      /unknown answer/,
+      `${kind} ${value}`
+    );
+  }
+});
+
+/**
+ * Every site's answer for a kind is set and removed on its own, and
+ * removing the last one leaves no `fileDefaults` at all.
+ */
+add_task(async function every_sites_answers_are_set_and_removed() {
+  const path = freshPath("file-defaults");
+  const store = await SvalAgentStore.open(path);
+  const { agentId } = await store.pair({ label: "A", workspaceId: "ws" });
+  Assert.ok(!("fileDefaults" in store.policyOf(agentId)), "a new agent asks");
+
+  await store.setFileDefault(agentId, "changes", "allow");
+  await store.setFileDefault(agentId, "downloads", "deny");
+  Assert.deepEqual(
+    (await SvalAgentStore.open(path)).policyOf(agentId).fileDefaults,
+    { changes: "allow", downloads: "deny" }
   );
+  Assert.equal(store.policyOf(agentId).default, "ask", "Open pages stays");
+
+  await store.setFileDefault(agentId, "changes", "deny");
+  await store.setFileDefault(agentId, "downloads", null);
+  Assert.deepEqual(store.policyOf(agentId).fileDefaults, { changes: "deny" });
+
+  await store.setFileDefault(agentId, "changes", null);
+  Assert.ok(
+    !("fileDefaults" in (await SvalAgentStore.open(path)).policyOf(agentId)),
+    "removing the last answer removes fileDefaults"
+  );
+
+  for (const [kind, value] of [
+    ["changes", "sometimes"],
+    ["uploads", "deny"],
+    ["cookies", "allow"],
+  ]) {
+    await Assert.rejects(
+      store.setFileDefault(agentId, kind, value),
+      /unknown answer/,
+      `${kind} ${value}`
+    );
+  }
+  await store.setFileDefault("nobody", "changes", "allow");
+  Assert.equal(store.policyOf("nobody"), null);
 });
 
 add_task(async function a_site_named_like_a_prototype_member_is_an_own_key() {
   const path = freshPath("policy-proto");
   const store = await SvalAgentStore.open(path);
   const { agentId } = await store.pair({ label: "A", workspaceId: "ws" });
-  await store.setSiteLevel(agentId, "__proto__", "blocked");
-  await store.setSiteLevel(agentId, "constructor", "full");
+  await store.setSiteOpen(agentId, "__proto__", "deny");
+  await store.setSiteOpen(agentId, "constructor", "allow");
   for (const policy of [
     store.policyOf(agentId),
     (await SvalAgentStore.open(path)).policyOf(agentId),
   ]) {
     Assert.ok(Object.hasOwn(policy.sites, "__proto__"));
-    Assert.equal(policy.sites.__proto__, "blocked");
-    Assert.equal(policy.sites.constructor, "full");
+    Assert.equal(policy.sites.__proto__, "deny");
+    Assert.equal(policy.sites.constructor, "allow");
     Assert.equal(
       Object.getPrototypeOf(Object.getPrototypeOf(policy.sites)),
       null,
@@ -444,17 +518,20 @@ add_task(async function a_site_named_like_a_prototype_member_is_an_own_key() {
     );
     Assert.ok(!Object.hasOwn(policy.sites, "toString"));
   }
-  Assert.equal({}.blocked, undefined, "Object.prototype is untouched");
+  Assert.equal({}.deny, undefined, "Object.prototype is untouched");
 });
 
-add_task(async function setting_a_level_for_an_unknown_agent_writes_nothing() {
-  const path = freshPath("policy-nobody");
-  const store = await SvalAgentStore.open(path);
-  await store.setSiteLevel("nobody", "ebay.com", "full");
-  await store.setSiteLevel("__proto__", "ebay.com", "full");
-  Assert.ok(!(await IOUtils.exists(path)), "no file was written");
-  Assert.equal(store.policyOf("__proto__"), null);
-});
+add_task(
+  async function setting_an_answer_for_an_unknown_agent_writes_nothing() {
+    const path = freshPath("policy-nobody");
+    const store = await SvalAgentStore.open(path);
+    await store.setSiteOpen("nobody", "ebay.com", "allow");
+    await store.setSiteOpen("__proto__", "ebay.com", "allow");
+    await store.setAnswers("nobody", "changes", ["ebay.com"], "allow");
+    Assert.ok(!(await IOUtils.exists(path)), "no file was written");
+    Assert.equal(store.policyOf("__proto__"), null);
+  }
+);
 
 /**
  * A write keeps every field Sval does not know (spec §5.2), at every level of
@@ -474,7 +551,7 @@ add_task(async function a_write_keeps_what_sval_does_not_know() {
   await IOUtils.writeJSON(path, json);
 
   const reopened = await SvalAgentStore.open(path);
-  await reopened.setSiteLevel(agentId, "new.example", "full");
+  await reopened.setSiteOpen(agentId, "new.example", "allow");
   await reopened.setFilePermission(agentId, "downloads", "a.example", "allow");
   await reopened.setFilePermission(agentId, "uploads", "b.example", "deny");
   const after = await IOUtils.readJSON(path);
@@ -482,8 +559,8 @@ add_task(async function a_write_keeps_what_sval_does_not_know() {
   Assert.equal(after.agents[agentId].note, "kept", "a record field is kept");
   const { policy } = after.agents[agentId];
   Assert.deepEqual(policy.future, [1, 2], "a policy field is kept");
-  Assert.ok(!("odd.example" in policy.sites), "an unreadable level goes");
-  Assert.equal(policy.sites["new.example"], "full");
+  Assert.ok(!("odd.example" in policy.sites), "an unreadable answer goes");
+  Assert.equal(policy.sites["new.example"], "allow");
   Assert.deepEqual(policy.downloads, { "a.example": "allow" });
   Assert.deepEqual(policy.uploads, { "b.example": "deny" });
   await Assert.rejects(
@@ -526,21 +603,18 @@ add_task(async function the_default_and_rules_are_edited() {
   const { agentId } = await store.pair({ label: "A", workspaceId: "ws" });
   Assert.equal(store.policyOf(agentId).default, "ask", "a new agent asks");
 
-  for (const value of [
-    "blocked",
-    "read-only",
-    "ask-before-writes",
-    "full",
-    "ask",
-  ]) {
+  for (const value of ["deny", "allow", "ask"]) {
     await store.setDefault(agentId, value);
     Assert.equal(store.policyOf(agentId).default, value);
   }
-  await Assert.rejects(store.setDefault(agentId, "sometimes"), /default/);
-  await store.setDefault("nobody", "full");
+  for (const value of ["sometimes", "full", "read-only"]) {
+    await Assert.rejects(store.setDefault(agentId, value), /default/, value);
+  }
+  await store.setDefault("nobody", "allow");
 
-  await store.setDefault(agentId, "read-only");
-  await store.setSiteLevel(agentId, "a.example", "full");
+  await store.setDefault(agentId, "allow");
+  await store.setSiteOpen(agentId, "a.example", "allow");
+  await store.setFilePermission(agentId, "changes", "a.example", "deny");
   await store.setFilePermission(agentId, "downloads", "a.example", "allow");
   await store.setFilePermission(agentId, "uploads", "a.example", "deny");
   await Assert.rejects(
@@ -548,26 +622,30 @@ add_task(async function the_default_and_rules_are_edited() {
     /permission/,
     "uploads are allowed only from folders"
   );
-  await store.removeSiteLevel(agentId, "a.example");
+  await store.removeSiteOpen(agentId, "a.example");
   let policy = (await SvalAgentStore.open(path)).policyOf(agentId);
-  Assert.equal(policy.default, "read-only", "the default is on disk");
-  Assert.ok(!("a.example" in policy.sites), "the level is gone");
+  Assert.equal(policy.default, "allow", "the default is on disk");
+  Assert.ok(!("a.example" in policy.sites), "its Open pages answer is gone");
+  Assert.equal(policy.changes["a.example"], "deny", "Make changes stays");
   Assert.equal(policy.downloads["a.example"], "allow", "the files stay");
 
   await store.removeFilePermission(agentId, "downloads", "a.example");
+  await store.removeFilePermission(agentId, "changes", "a.example");
   policy = store.policyOf(agentId);
   Assert.ok(!("a.example" in policy.downloads));
+  Assert.ok(!("a.example" in policy.changes));
   Assert.equal(policy.uploads["a.example"], "deny");
   await Assert.rejects(
     store.removeFilePermission(agentId, "cookies", "a.example"),
     /permission/
   );
 
-  await store.setSiteLevel(agentId, "a.example", "blocked");
+  await store.setSiteOpen(agentId, "a.example", "deny");
+  await store.setFilePermission(agentId, "changes", "a.example", "allow");
   await store.setAppPermission(agentId, "a.example", "mailto", "allow");
   await store.removeSite(agentId, "a.example");
   policy = store.policyOf(agentId);
-  for (const map of ["sites", "downloads", "uploads", "apps"]) {
+  for (const map of ["sites", "changes", "downloads", "uploads", "apps"]) {
     Assert.ok(!Object.hasOwn(policy[map], "a.example"), `${map} cleared`);
   }
 
@@ -813,7 +891,8 @@ add_task(async function a_removed_site_is_restored_whole_or_not_at_all() {
   const { agentId } = await store.pair({ label: "A", workspaceId: "ws" });
   const HASH = "c".repeat(64);
   const rule = {
-    level: "full",
+    open: "allow",
+    changes: "deny",
     downloads: "allow",
     uploads: "deny",
     apps: { mailto: "allow" },
@@ -825,7 +904,8 @@ add_task(async function a_removed_site_is_restored_whole_or_not_at_all() {
   await store.restoreSite(agentId, "a.example", rule);
   Assert.equal(changes, before + 1, "one write");
   const policy = (await SvalAgentStore.open(path)).policyOf(agentId);
-  Assert.equal(policy.sites["a.example"], "full");
+  Assert.equal(policy.sites["a.example"], "allow");
+  Assert.equal(policy.changes["a.example"], "deny");
   Assert.equal(policy.downloads["a.example"], "allow");
   Assert.equal(policy.uploads["a.example"], "deny");
   Assert.deepEqual(policy.apps["a.example"], { mailto: "allow" });
@@ -833,7 +913,8 @@ add_task(async function a_removed_site_is_restored_whole_or_not_at_all() {
   Assert.deepEqual(policy.pageToolGrants["a.example"], { search: HASH });
 
   for (const damaged of [
-    { level: "everything" },
+    { open: "full" },
+    { changes: "maybe" },
     { downloads: "maybe" },
     { apps: "allow" },
     { toolSite: "maybe" },
@@ -849,6 +930,7 @@ add_task(async function a_removed_site_is_restored_whole_or_not_at_all() {
     const after = store.policyOf(agentId);
     for (const map of [
       "sites",
+      "changes",
       "downloads",
       "uploads",
       "apps",
@@ -906,8 +988,10 @@ add_task(async function isolating_a_workspace_is_kept_with_its_agents() {
 
 const TAILNET_POLICY = {
   ...DEFAULT_POLICY,
-  default: "read-only",
-  sites: { "example.com": "full" },
+  default: "allow",
+  sites: { "example.com": "allow" },
+  changes: { "example.com": "allow" },
+  fileDefaults: { changes: "deny" },
   pageTools: "off",
 };
 

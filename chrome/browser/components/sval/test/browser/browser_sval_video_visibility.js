@@ -210,7 +210,8 @@ add_task(async function a_video_in_a_background_tab_plays_unseen() {
  */
 add_task(async function a_video_in_an_agents_tab_plays_seen() {
   const { call, tabs, agent, win } = await agentSetup({
-    sites: { "example.com": "full" },
+    sites: { "example.com": "allow" },
+    changes: { "example.com": "allow" },
   });
   const { tab } = await call("open_tab", { url: VIDEO_PAGE });
   const { browser } = await tabs.tabIn(agent, tab);

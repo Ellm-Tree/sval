@@ -54,7 +54,10 @@ async function openOnTheAgentsMenu(setup) {
 }
 
 add_task(async function an_agents_work_leaves_the_open_submenu_open() {
-  const setup = await agentSetup({ sites: { "example.com": "full" } });
+  const setup = await agentSetup({
+    sites: { "example.com": "allow" },
+    changes: { "example.com": "allow" },
+  });
   const { tab } = await setup.call("open_tab", { url: LINKS });
   const { menu, submenu, entry } = await openOnTheAgentsMenu(setup);
 
@@ -69,7 +72,10 @@ add_task(async function an_agents_work_leaves_the_open_submenu_open() {
 });
 
 add_task(async function a_renamed_agent_workspace_is_drawn_again() {
-  const setup = await agentSetup({ sites: { "example.com": "full" } });
+  const setup = await agentSetup({
+    sites: { "example.com": "allow" },
+    changes: { "example.com": "allow" },
+  });
   await setup.call("open_tab", { url: LINKS });
   const { menu, entry } = await openOnTheAgentsMenu(setup);
 

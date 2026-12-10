@@ -55,7 +55,8 @@ async function rowIn(win, id) {
  */
 add_task(async function an_agent_workspace_wears_the_robot_face() {
   const { win, call, raw, ws } = await agentSetup({
-    sites: { "example.com": "full" },
+    sites: { "example.com": "allow" },
+    changes: { "example.com": "allow" },
   });
   const { tab } = await call("open_tab", { url: PAGE });
 
@@ -202,7 +203,8 @@ function descendants(acc) {
  */
 add_task(async function screen_readers_hear_who_controls_the_window() {
   const { win, call, tabs, agent } = await agentSetup({
-    sites: { "example.com": "full" },
+    sites: { "example.com": "allow" },
+    changes: { "example.com": "allow" },
   });
   const { tab } = await call("open_tab", { url: PAGE });
   const { browser, tab: tabEl } = await tabs.tabIn(agent, tab);
@@ -333,7 +335,8 @@ add_task(async function a_window_that_ends_up_the_users_is_not_marked() {
  */
 add_task(async function the_overlay_carries_be_polite_for_the_user() {
   const { win, call, agent } = await agentSetup({
-    sites: { "example.com": "full" },
+    sites: { "example.com": "allow" },
+    changes: { "example.com": "allow" },
     polite: true,
   });
   const { agentId } = agent;

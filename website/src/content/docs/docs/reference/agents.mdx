@@ -91,6 +91,8 @@ permissions.
 
 ## An agent's page
 
+<Until v="0.1.0-rc.13">
+
 <Screenshot name="docs-agent-site-rules" frame="rounded" maxWidth={600} alt="Claude Code's page in Settings › Agents. Every site is set to Read only. Under Sites with their own rules, airbnb.com is set to Ask before writes and ebay.co.uk to Read only." />
 
 - **Every site.** This is the access the agent gets on a site that has no
@@ -112,12 +114,51 @@ permissions.
   Sval asks you before every tool call. **On** follows the site's access
   level and runs the tools you've already allowed without asking, and a
   site's own rule can still allow or block that site's tools.
+
+</Until>
+
+<Since v="0.1.0-rc.13">
+
+<Screenshot name="docs-agent-site-answers" frame="rounded" maxWidth={600} alt="Claude Code's page in Settings › Agents. Under Every site, Open pages is set to Allow and Make changes to Ask. Under Sites with their own rules, sval.app's rule lets the agent open the site's pages and make changes." />
+
+- **Every site.** Every site sets what the agent can do on a site that has
+  no rule of its own, with two settings that are each Ask, Allow, or Deny:
+  - **Open pages:** Ask is the default, and Sval asks you the first time
+    the agent opens a site and keeps your answer as that site's own rule.
+    Allow lets the agent open and read any site, and Deny keeps the agent
+    off every site without a rule.
+  - **Make changes:** Ask is the default, and Sval asks you before the
+    agent submits a form or makes another change on a site. Allow lets the
+    agent make changes without asking. With Deny, Sval refuses every change
+    and tells the agent why.
+
+  Sval asks before the agent opens a service on this computer or a device
+  on your local network, unless Open pages is Deny.
+- **Site tools.** This setting shows while sites are allowed to offer
+  tools. **Off** hides every site's tools from this agent, and with **Ask**
+  Sval asks you before every tool call. **On** follows the site's Make
+  changes setting and runs the tools you've already allowed without asking,
+  and a site's own rule can still allow or block that site's tools.
+
+</Since>
+
 - **Sites with their own rules.** The list has a row for each site with a
   rule, which says what the rule changes from Every site and opens to the
   rule's settings when you select it. Past eight rules, a search box and a
   filter show above the list, and **Add site** adds a rule. Each rule has
   these settings:
+  <Until v="0.1.0-rc.13">
+
   - **Access:** Same as every site, or one of the levels above.
+
+  </Until>
+
+  <Since v="0.1.0-rc.13">
+
+  - **Open pages** and **Make changes:** Same as every site, Allow, or
+    Deny.
+
+  </Since>
 
   <Until v="0.1.0-rc.13">
 
@@ -273,12 +314,28 @@ top.
 When the address is part of a larger site, **Remember for** chooses whether your
 answer covers that address or the whole site.
 
+<Until v="0.1.0-rc.13">
+
 - **A new site:** **Allow**, **Allow all sites, read only**, or **Deny**.
   For a service on this computer or a device on your local network, only
   Allow or Deny.
 - **What a page is about to send:** **Allow** or **Deny** answers once.
   **Always allow writes** sets the site to Full. **Always deny writes**
   sets the site to Read only.
+
+</Until>
+
+<Since v="0.1.0-rc.13">
+
+- **A new site:** **Allow**, **Allow all sites**, or **Deny**. Each answer
+  sets Open pages for the site or for every site and leaves Make changes
+  unchanged. A service on this computer or a device on your local network
+  gets only Allow or Deny.
+- **What a page is about to send:** **Allow** or **Deny** answers once.
+  **Always allow writes** and **Always deny writes** set the site's Make
+  changes to Allow or Deny and leave the site's Open pages unchanged.
+
+</Since>
 - **A download or an upload:** Allow or Deny answers once. **Always allow**
   and **Always deny** set a rule. For an upload, **Always allow covers**
   chooses **This folder only** or **This folder and the folders inside

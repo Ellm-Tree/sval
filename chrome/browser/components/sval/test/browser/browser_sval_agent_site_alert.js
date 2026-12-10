@@ -8,9 +8,10 @@
 /* import-globals-from sval_agent_sites_helpers.js */
 
 /**
- * Site policy (agent-control spec §5.2), asked of the user: the generic alert,
- * what Allow and Deny record, a level Sval does not know, one alert at a
- * time per page, and the window an alert is tied to.
+ * Site policy (agent-control spec §5.2), asked of the user: the generic
+ * alert, what Allow, Allow all sites and Deny record, an answer Sval does
+ * not know, one alert at a time per page, and the window an alert is tied
+ * to.
  */
 
 const { pendingRequests } = ChromeUtils.importESModule(
@@ -113,14 +114,39 @@ add_task(async function a_new_site_is_asked_about_once() {
   await choose(doc, "allow");
   const opened = await opening;
   Assert.equal(opened.url, PAGE);
+  const policy = store.policyOf(agent.agentId);
   Assert.equal(
-    store.policyOf(agent.agentId).sites["example.com"],
-    "ask-before-writes",
-    "Allow records the site at the default level"
+    policy.sites["example.com"],
+    "allow",
+    "Allow records the site's Open pages"
+  );
+  Assert.ok(
+    !Object.hasOwn(policy.changes, "example.com"),
+    "and leaves its Make changes asking"
   );
   const again = await call("open_tab", { url: PAGE2 });
   Assert.equal(again.url, PAGE2);
   Assert.equal(alerts.opened, 1, "the second open asked nothing");
+});
+
+/**
+ * Allow all sites records Every site's Open pages, and nothing it didn't
+ * ask about: Make changes still asks (spec §5.2).
+ */
+add_task(async function allowing_all_sites_leaves_changes_asking() {
+  const { agent, store, call, alerts } = await agentSetup();
+  const opening = call("open_tab", { url: PAGE });
+  await choose(await alertIn(), "allow_all");
+  Assert.equal((await opening).url, PAGE, "the site opens");
+  const policy = store.policyOf(agent.agentId);
+  Assert.equal(policy.default, "allow", "every site opens");
+  Assert.ok(
+    !Object.hasOwn(policy.sites, "example.com"),
+    "the site follows Every site with the rest"
+  );
+  Assert.equal(policy.fileDefaults, undefined, "Make changes still asks");
+  Assert.deepEqual(policy.changes, {}, "on every site");
+  Assert.equal(alerts.opened, 1, "one alert");
 });
 
 add_task(async function a_denied_site_stays_blocked() {
@@ -128,7 +154,7 @@ add_task(async function a_denied_site_stays_blocked() {
   const opening = call("open_tab", { url: PAGE });
   await choose(await alertIn(), "deny");
   Assert.equal((await opening).status, 403, "Deny refuses the load");
-  Assert.equal(store.policyOf(agent.agentId).sites["example.com"], "blocked");
+  Assert.equal(store.policyOf(agent.agentId).sites["example.com"], "deny");
   Assert.equal((await call("open_tab", { url: PAGE2 })).status, 403);
   Assert.equal(alerts.opened, 1, "the refusal asked nothing");
 });
@@ -141,7 +167,8 @@ add_task(async function a_denied_site_stays_blocked() {
  */
 add_task(async function a_page_raises_one_alert_at_a_time() {
   const { tabs, agent, store, call, alerts } = await agentSetup({
-    sites: { "example.com": "full" },
+    sites: { "example.com": "allow" },
+    changes: { "example.com": "allow" },
   });
   const { tab } = await call("open_tab", { url: LINKS });
   const { browser } = await tabs.tabIn(agent, tab);
@@ -196,7 +223,8 @@ add_task(async function a_page_raises_one_alert_at_a_time() {
  */
 add_task(async function an_allow_stands_after_the_load_that_asked_ends() {
   const { tabs, agent, store, call, alerts } = await agentSetup({
-    sites: { "example.com": "full" },
+    sites: { "example.com": "allow" },
+    changes: { "example.com": "allow" },
   });
   const { tab } = await call("open_tab", { url: LINKS });
   const { browser } = await tabs.tabIn(agent, tab);
@@ -213,8 +241,8 @@ add_task(async function an_allow_stands_after_the_load_that_asked_ends() {
   );
   Assert.equal(
     store.policyOf(agent.agentId).sites["example.net"],
-    "ask-before-writes",
-    "Allow records the site at the default level"
+    "allow",
+    "Allow records the site's Open pages"
   );
   const loaded = BrowserTestUtils.browserLoaded(browser, false, NET_PAGE);
   await clickIn(browser, "#new");
@@ -228,7 +256,8 @@ add_task(async function an_allow_stands_after_the_load_that_asked_ends() {
  */
 add_task(async function one_site_asked_at_once_raises_one_alert() {
   const { tabs, agent, call, alerts } = await agentSetup({
-    sites: { "example.com": "full" },
+    sites: { "example.com": "allow" },
+    changes: { "example.com": "allow" },
   });
   const { tab } = await call("open_tab", { url: LINKS });
   const { browser } = await tabs.tabIn(agent, tab);
@@ -267,7 +296,8 @@ add_task(async function a_new_tabs_alert_opens_no_window() {
     Services.prefs.lockPref("browser.link.open_newwindow");
   });
   const { agent, gate, call, win, alerts } = await agentSetup({
-    sites: { "example.com": "full" },
+    sites: { "example.com": "allow" },
+    changes: { "example.com": "allow" },
   });
   const { tab } = await call("open_tab", { url: LINKS });
   const ref = await refFor(

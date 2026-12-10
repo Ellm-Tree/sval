@@ -9,7 +9,10 @@
  * sites' tools still running.
  */
 
-import { ToolError } from "moz-src:///browser/components/sval/SvalAgentErrors.sys.mjs";
+import {
+  changesDeniedMessage,
+  ToolError,
+} from "moz-src:///browser/components/sval/SvalAgentErrors.sys.mjs";
 import {
   answerOf,
   CHOICES,
@@ -21,11 +24,11 @@ import {
   refuseIfUserHolds,
 } from "moz-src:///browser/components/sval/SvalAgentControl.sys.mjs";
 import {
+  decideChanges,
   decideLoad,
-  defaultLevelOf,
-  levelFor,
   hostOf,
   hostOfDocument,
+  openRuleFor,
 } from "moz-src:///browser/components/sval/SvalAgentPolicy.sys.mjs";
 import {
   browserIdOf,
@@ -88,8 +91,8 @@ function itemsOf(batch) {
 
 /**
  * Whether a held write the user allowed may still go out under `policy`:
- * its page's site is neither Blocked nor Read only, and its target's site
- * is not Blocked (spec §5.3).
+ * its page's site's Make changes is not Deny, and the agent can open its
+ * target's site (spec §5.3).
  *
  * @param {object|null} policy The agent's policy now.
  * @param {{site: string|null, target: string}} write
@@ -99,12 +102,8 @@ function mayStillSend(policy, { site, target }) {
   if (!policy || typeof policy !== "object") {
     return false;
   }
-  const level =
-    site === null ? defaultLevelOf(policy) : levelFor(policy, site).level;
   return (
-    level !== "blocked" &&
-    level !== "read-only" &&
-    (site === null || decideLoad(policy, site) !== "deny") &&
+    decideChanges(policy, site) !== "deny" &&
     decideLoad(policy, target) !== "deny"
   );
 }
@@ -113,11 +112,10 @@ function mayStillSend(policy, { site, target }) {
  * @param {object} policy
  * @param {string} target A host, as `targetOf` names it.
  * @returns {boolean} Whether a rule along the target's scope chain sets it
- *   to Blocked (`levelFor`'s `known`), as the default alone never does.
+ *   to Open pages: Deny (`openRuleFor`), as the default alone never does.
  */
 function blockedByRule(policy, target) {
-  const { level, known } = levelFor(policy, target);
-  return known && level === "blocked";
+  return openRuleFor(policy, target) === "deny";
 }
 
 /** The methods that only read. Every other method is a write. */
@@ -186,13 +184,14 @@ function targetOf(channel) {
  * names it as its cause.
  *
  * @param {unknown} err
- * @param {{writes: string, held: number}} outcome
+ * @param {{writes: string, held: number, message?: string}} outcome
  * @returns {Error|unknown}
  */
-function withWrites(err, { writes, held }) {
+function withWrites(err, { writes, held, message }) {
   try {
     err.writes = writes;
     err.held = held;
+    err.writesMessage = message;
     if (err.writes === writes && err.held === held) {
       return err;
     }
@@ -200,6 +199,7 @@ function withWrites(err, { writes, held }) {
   const wrapped = new Error("The input failed.", { cause: err });
   wrapped.writes = writes;
   wrapped.held = held;
+  wrapped.writesMessage = message;
   return wrapped;
 }
 
@@ -213,18 +213,19 @@ function withWrites(err, { writes, held }) {
  * Each request the tab starts meanwhile is offered to it. A request already
  * cancelled, by the site half, is left alone. So is one `isAgents` says
  * another document sent, which is neither held nor counted, and does not
- * keep the window open. A read passes. A write is decided by the level of
- * the site the tab's top-level page is on, which `topOf` reads at the moment
- * the write starts:
+ * keep the window open. A read passes. A write is decided by the Make
+ * changes of the site the tab's top-level page is on (`decideChanges`),
+ * which `topOf` reads at the moment the write starts:
  *
- * - `full`: passes.
- * - `read-only`: cancelled at once.
- * - `ask-before-writes`: suspended and added to the batch the window hands
- *   back when it closes, unless it is a beacon or a ping, which passes.
- * - anything else, or a level that cannot be read: cancelled, so a write
+ * - `allow`: passes.
+ * - `deny`: cancelled at once.
+ * - `ask`: suspended and added to the batch the window hands back when it
+ *   closes, unless it is a beacon or a ping, which passes.
+ * - anything else, or an answer that cannot be read: cancelled, so a write
  *   the window cannot place never goes out unasked.
  *
- * A write to a site a rule sets to Blocked never passes unasked: where it
+ * A write to a site whose Open pages a rule sets to Deny never passes
+ * unasked: where it
  * would pass, it is cancelled, and a held one is refused at release
  * (`mayStillSend`), whatever the user answers.
  *
@@ -248,20 +249,25 @@ export class ActionWindow {
   #inFlight = new Set();
   #held = [];
   #refused = 0;
+  /**
+   * The sites whose answers cancelled a write: a page's whose Make changes
+   * is Deny, or a target's the agent can't open.
+   */
+  #deniedOn = new Set();
   #sent = 0;
   #resolve;
   #closed = new Promise(resolve => (this.#resolve = resolve));
 
   /**
    * @param {object} options
-   * @param {(channel: nsIChannel) => {site: string|null, level: string, targetBlocked?: boolean}} options.topOf
-   *   The site of the top-level page `channel` was started from, the
-   *   agent's level for it, and whether a rule blocks the site `channel`
+   * @param {(channel: nsIChannel) => {site: string|null, changes: string, targetBlocked?: boolean}} options.topOf
+   *   The site of the top-level page `channel` was started from, its
+   *   `decideChanges` answer, and whether a rule blocks the site `channel`
    *   goes to.
    * @param {?string} [options.allowSite] The site whose writes the user
    *   already allowed with this action, as a page tool's call alert does
    *   (site-tools spec §4.3). Writes to a page on any other site are judged
-   *   as usual, and a Read-only site still cancels them.
+   *   as usual, and a site whose Make changes is Deny still cancels them.
    * @param {(channel: nsIChannel) => boolean} [options.isAgents] Whether
    *   `channel` was sent by what the agent's input went to, and so is the
    *   window's to judge.
@@ -303,15 +309,16 @@ export class ActionWindow {
   }
 
   /**
-   * @returns {Promise<{held: Array<{channel: nsIChannel, method: string, site: string|null, target: string, path: string}>, refused: number, sent: number}>}
-   *   What the window did, once it has closed: the writes it holds, and how
-   *   many it cancelled and let through.
+   * @returns {Promise<{held: Array<{channel: nsIChannel, method: string, site: string|null, target: string, path: string}>, refused: number, deniedOn: string[], sent: number}>}
+   *   What the window did, once it has closed: the writes it holds, how
+   *   many it cancelled and let through, and the sites whose Make changes
+   *   cancelled any.
    */
   get closed() {
     return this.#closed;
   }
 
-  /** From now on, every write is cancelled whatever the level. */
+  /** From now on, every write is cancelled whatever the site's answers. */
   refuseWrites() {
     this.#refusing = true;
   }
@@ -351,17 +358,22 @@ export class ActionWindow {
     }
     try {
       if (!this.#refusing) {
-        const { site, level, targetBlocked } = this.#topOf(channel);
+        const { site, changes, targetBlocked } = this.#topOf(channel);
         const passes =
-          level === "full" ||
-          (level === "ask-before-writes" &&
+          changes === "allow" ||
+          (changes === "ask" &&
             ((site && site === this.#allowSite) || isUnanswered(channel)));
         if (passes && !targetBlocked) {
           this.#sent++;
           this.#inFlight.add(channel);
           return "pass";
         }
-        if (!passes && level === "ask-before-writes") {
+        if (changes === "deny" && site) {
+          this.#deniedOn.add(site);
+        } else if (passes && targetBlocked) {
+          this.#deniedOn.add(targetOf(channel).target);
+        }
+        if (!passes && changes === "ask") {
           channel.suspend();
           this.#held.push({ channel, method, site, ...targetOf(channel) });
           this.#onHold(channel);
@@ -488,6 +500,7 @@ export class ActionWindow {
     this.#resolve({
       held: this.#held,
       refused: this.#refused,
+      deniedOn: [...this.#deniedOn],
       sent: this.#sent,
     });
   }
@@ -564,7 +577,7 @@ function siteOriginsIn(top) {
  * The write half of one gate.
  *
  * @param {object} options
- * @param {{policyOf: Function, setSiteLevels: Function}} options.store
+ * @param {{policyOf: Function, setAnswers: Function}} options.store
  * @param {Function} options.ask Asks the user in a window, as the gate's.
  * @param {(agent: object) => Promise<Window|null>} options.whereToAsk
  * @param {(task: object) => object} options.waitOf A call's wait for the
@@ -764,21 +777,21 @@ export function createWriteGate({
   }
 
   /**
-   * The site of the top-level page `channel` was started from, and the
-   * agent's level for it. The site is the one whose content the page holds,
+   * The site of the top-level page `channel` was started from, and what its
+   * writes get (`decideChanges`). The site is the one whose content the page holds,
    * named as the agent's rules are looked up by (`hostOfDocument`): an `about:blank` popup a frame opened and wrote
    * into is the frame's site's. A top-level context with no document yet
    * is the site of the document that opened it. A blank page with no site
-   * has the agent's default level. Anything else throws, which the action
+   * gets Every site's Make changes (`decideChanges`). Anything else throws, which the action
    * window takes as a write it cannot place, and refuses.
    *
    * `targetBlocked` says whether the site the request goes to has a rule
-   * that blocks it. A site with no rule is left to the page's level, under
-   * any default.
+   * that blocks it. A site with no rule is left to the page's Make changes,
+   * under any default.
    *
    * @param {object} agent
    * @param {nsIChannel} channel
-   * @returns {{site: string|null, level: string|undefined, targetBlocked: boolean}}
+   * @returns {{site: string|null, changes: string, targetBlocked: boolean}}
    */
   function topOf(agent, channel) {
     const top = topContextOf(channel);
@@ -788,14 +801,11 @@ export function createWriteGate({
     );
     const agentPolicy = store.policyOf(agent.agentId);
     if (!agentPolicy || typeof agentPolicy !== "object") {
-      return { site, level: "blocked", targetBlocked: true };
+      return { site, changes: "deny", targetBlocked: true };
     }
     return {
       site,
-      level:
-        site === null
-          ? defaultLevelOf(agentPolicy)
-          : levelFor(agentPolicy, site).level,
+      changes: decideChanges(agentPolicy, site),
       targetBlocked: blockedByRule(agentPolicy, targetOf(channel).target),
     };
   }
@@ -1001,7 +1011,7 @@ export function createWriteGate({
    * Asks the user about the writes a closed window holds, and releases them
    * by the answer whenever it comes. A failure to ask is a Deny. Allow and
    * Deny answer for these writes alone; "Always allow" and "Always deny"
-   * set the sites' level in the policy, to Full access and Read only.
+   * set the sites' Make changes in the policy, to Allow and Deny.
    *
    * @param {object} agent
    * @param {Array} batch The writes held, from `ActionWindow.inputDone`.
@@ -1056,8 +1066,8 @@ export function createWriteGate({
       choice = "deny";
     }
     // Read again: the user can have blocked a site while the alert was open,
-    // and an Allow given then must not send its writes, nor turn the block
-    // into Full access.
+    // and an Allow given then must not send its writes, nor record changes
+    // on a site the agent can't open.
     const blockedNow = sites.some(
       site => decideLoad(store.policyOf(agent.agentId), site) === "deny"
     );
@@ -1067,33 +1077,36 @@ export function createWriteGate({
       !blockedNow &&
       (choice === "allow" || choice === "allow_always");
     // Always: the user answers once per site, ever, and only Settings undoes
-    // it (spec §5.3). A site blocked while the alert was open stays blocked.
-    const level =
-      (allowed && choice === "allow_always" && "full") ||
-      (choice === "deny_always" && !isClosed() && "read-only") ||
+    // it (spec §5.3). It records Make changes alone: the alert asked about
+    // changes, and the site's Open pages stays as the user left it. A site
+    // blocked while the alert was open stays blocked.
+    const changes =
+      (allowed && choice === "allow_always" && "allow") ||
+      (choice === "deny_always" && !isClosed() && "deny") ||
       null;
-    if (level) {
+    if (changes) {
       try {
-        await store.setSiteLevels(
+        await store.setAnswers(
           agent.agentId,
+          "changes",
           saveFor,
-          level,
+          changes,
           (policy, site) => decideLoad(policy, site) === "deny"
         );
       } catch (err) {
         SvalLog.warn(
-          `recording the sites' level failed: ${SvalLog.errorName(err)}`
+          `recording the sites' changes answer failed: ${SvalLog.errorName(err)}`
         );
       }
     }
     // Each write is judged again by the policy as it is at release: the user
-    // can have blocked its target meanwhile, or made its page Read only.
+    // can have blocked its target meanwhile, or denied its page's changes.
     const policyNow = store.policyOf(agent.agentId);
     for (const write of batch) {
       releaseWrite(write.channel, allowed && mayStillSend(policyNow, write));
     }
     SvalLog.info(
-      `agent ${agent.agentId}: ${batch.length} held writes ${allowed ? "allowed" : "denied"}${level ? " for good" : ""}`
+      `agent ${agent.agentId}: ${batch.length} held writes ${allowed ? "allowed" : "denied"}${changes ? " for good" : ""}`
     );
     return allowed ? "allowed" : "denied";
   }
@@ -1129,14 +1142,14 @@ export function createWriteGate({
    * @param {object} agent
    * @param {object} task
    * @param {object} browser
-   * @param {{held: Array, refused: number, sent: number}} done
-   * @returns {Promise<{writes: string, held: number}>}
+   * @param {{held: Array, refused: number, deniedOn: string[], sent: number}} done
+   * @returns {Promise<{writes: string, held: number, message?: string}>}
    */
   async function settleWrites(
     agent,
     task,
     browser,
-    { held: batch, refused, sent }
+    { held: batch, refused, deniedOn, sent }
   ) {
     if (isClosed() && (batch.length || refused)) {
       // `close` cancelled them, and nobody is left to ask.
@@ -1145,7 +1158,11 @@ export function createWriteGate({
     if (!batch.length) {
       if (refused) {
         SvalLog.info(`agent ${agent.agentId}: ${refused} writes refused`);
-        return { writes: "refused_read_only", held: 0 };
+        return {
+          writes: "changes_denied",
+          held: 0,
+          message: changesDeniedMessage(deniedOn),
+        };
       }
       return { writes: sent ? "allowed" : "none", held: 0 };
     }
@@ -1394,7 +1411,7 @@ export function createWriteGate({
     };
     const arm = () => {
       action = new ActionWindow({
-        topOf: () => ({ site: null, level: "read-only" }),
+        topOf: () => ({ site: null, changes: "deny" }),
         isAgents: channel =>
           documentId === null || sentByAction(channel, id, documentId),
         openMaxMs: GUARD_MAX_MS,

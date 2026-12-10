@@ -83,7 +83,8 @@ async function filesNamed(...names) {
  */
 async function uploadSetup(options) {
   const setup = await agentSetup({
-    sites: { "example.com": "full" },
+    sites: { "example.com": "allow" },
+    changes: { "example.com": "allow" },
     ...options,
   });
   const { call, tabs, agent } = setup;

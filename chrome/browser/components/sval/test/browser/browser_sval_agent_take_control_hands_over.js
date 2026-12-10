@@ -294,7 +294,8 @@ add_task(async function a_taken_tab_is_the_users() {
   atTaskEnd(() => MockFilePicker.cleanup());
 
   const { win, browser, gate, agent } = await layerSetup({
-    sites: { "example.com": "full", "example.org": "blocked" },
+    sites: { "example.com": "allow", "example.org": "deny" },
+    changes: { "example.com": "allow" },
   });
   Assert.equal(
     gate.agentOf(browser)?.agentId,
@@ -468,7 +469,8 @@ add_task(async function a_download_from_a_taken_tab_is_the_users() {
  */
 add_task(async function a_write_the_agents_click_set_off_is_still_held() {
   const { call, tab, browser } = await layerSetup({
-    sites: { "example.com": "ask-before-writes" },
+    sites: { "example.com": "allow" },
+    changes: {},
   });
   await SpecialPowers.spawn(browser, [], () => {
     const buy = content.document.createElement("button");
@@ -510,7 +512,8 @@ add_task(async function a_write_the_agents_click_set_off_is_still_held() {
  */
 add_task(async function a_write_alert_up_at_the_take_still_decides() {
   const { call, tab, browser } = await layerSetup({
-    sites: { "example.com": "ask-before-writes" },
+    sites: { "example.com": "allow" },
+    changes: {},
   });
   await call("navigate_tab", { tab, to: PAGE });
   const posts = requestsTo("/sval-fetch");

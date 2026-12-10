@@ -11,8 +11,7 @@ optional JSON Schema for its input, and a function in the page that runs it with
 the user's session. This spec lets a paired agent see and call the tools of pages
 in its own workspace, under permissions the user sets.
 
-An agent working on a site that offers tools sees them, calls them under that
-site's level, and the user approves what they would approve for a click. Nothing changes for a user who leaves the feature off, and
+An agent working on a site that offers tools sees them, calls them under that site's Make changes (agent-control §5.2), and the user approves what they would approve for a click. Nothing changes for a user who leaves the feature off, and
 no page outside an agent workspace can tell the feature exists.
 
 ## 2. Decisions and the reasons for them
@@ -124,15 +123,13 @@ A tool reaches an agent only when A is on, B is not off, and C is `allow`.
 
 - **A off:** no page has the API, and no agent sees the two tools (§5.1).
 - **B off:** this agent never sees any site's tools.
-- **B ask:** every call this agent makes raises a call alert, whatever the
-  site's level.
-- **B on:** calls follow the site's level (§4.3).
+- **B ask:** every call this agent makes raises a call alert, whatever the site's Make changes.
+- **B on:** calls follow the site's Make changes (§4.3).
 - **C no entry:** the first time the agent meets tools on the site, Sval asks
   (§4.2). Allow and Deny are stored as `allow` and `deny`.
 - **C deny:** the agent sees none of the site's tools.
 
-A site's level (agent-control §5.2) still applies first. A Blocked site never
-loads.
+A site's Open pages (agent-control §5.2) still applies first. A site the agent can't open never loads.
 
 The policy's fields for site tools:
 
@@ -163,12 +160,12 @@ it arrives, so a site blocked while the alert was up stays blocked.
 
 ### 4.3 Calls
 
-| | Read-only site | Ask-before-writes site | Full-access site |
+| | Make changes: Deny | Make changes: Ask | Make changes: Allow |
 |---|---|---|---|
 | **B ask**, hinted tool | Call alert; its writes are cancelled | Call alert | Call alert |
-| **B ask**, unhinted tool | Refused, `refused_read_only` | Call alert | Call alert |
+| **B ask**, unhinted tool | Refused, `changes_denied` | Call alert | Call alert |
 | **B on**, hinted tool | Runs; its writes are cancelled | Runs; its writes go to the write alert | Runs |
-| **B on**, unhinted tool | Refused, `refused_read_only` | Matching grant: runs. Otherwise a call alert | Runs |
+| **B on**, unhinted tool | Refused, `changes_denied` | Matching grant: runs. Otherwise a call alert | Runs |
 
 "Hinted" means the tool carries `annotations.readOnlyHint: true`.
 
@@ -189,9 +186,8 @@ description or schema asks again, so a site cannot get "search" approved and
 then turn it into "transfer".
 
 **What Allow covers.** An allowed call opens an action window whose writes pass
-without a write alert, except on a Read-only site, where they are cancelled. A call that runs without an alert (hinted, or under Full
-access, or by grant) opens an ordinary action window, and the gate judges its
-writes by the site's level as it does a click's.
+without a write alert, except on a site whose Make changes is Deny, where they are cancelled. A call that runs without an alert (hinted, or where Make changes is Allow, or by grant) opens an ordinary action window, and the gate judges its
+writes by the site's Make changes as it does a click's.
 
 **Action windows.** Every write a tool sends while it runs is judged. The call
 opens an action window when the tool starts, and the window stays open until
@@ -209,8 +205,7 @@ agent while its tool still runs, after a timeout or because the user has not
 answered yet, the gate cancels every write the page sends until the tool
 settles, at most ten minutes.
 
-A refused call (`Refused` above) fails with `policy_denied` and carries
-`writes: "refused_read_only"`.
+A refused call (`Refused` above) fails with `policy_denied` and carries `writes: "changes_denied"`.
 
 While a call alert or write alert is unanswered, a further call or input in that
 tab returns `awaiting_approval` without running, as for clicks.
@@ -225,7 +220,7 @@ tab returns `awaiting_approval` without running, as for clicks.
 | `call_page_tool(tab, name, input)` | Runs the tool. Returns `{result, writes}` | Site alert; call alert or write alert (§4.3) |
 
 `writes` uses agent-control's outcomes: `none`, `allowed`, `denied`,
-`refused_read_only`, `awaiting_approval`.
+`changes_denied`, `awaiting_approval`.
 
 Both tools are in an agent's tool list only while A is on and its B is not off.
 When either changes during a session, Sval sends
@@ -322,10 +317,9 @@ before `panelSide`, on both paths, because agent access is per device.
   values fail closed. A grant whose hash no longer matches asks again. Writes
   keep unknown fields.
 - **Tools (browser-chrome), with test pages that register tools:**
-  - list and call under each site level and each B value;
+  - list and call under each Make changes answer and each B value;
   - the site alert and the call alert, and each answer;
-  - a tool that claims `readOnlyHint` and POSTs: held under ask-before-writes,
-    cancelled under read-only;
+  - a tool that claims `readOnlyHint` and POSTs: held where Make changes is Ask, cancelled where it is Deny;
   - a navigation while an alert waits gives `page_changed`;
   - an unregistered tool, a throw, a timeout, an unconvertible and an oversized
     result;

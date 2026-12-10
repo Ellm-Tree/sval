@@ -57,8 +57,12 @@ async function userLoads(browser, url) {
   );
 }
 
-/** The levels every agent here has: full access to the test pages' site. */
-const SITES = { "example.com": "full" };
+/**
+ * What every agent here may do: open the test pages' site and make changes
+ * there.
+ */
+const SITES = { "example.com": "allow" };
+const CHANGES = { "example.com": "allow" };
 
 add_setup(async function () {
   await within(SvalPanel.started, 10_000, "the panel starting");
@@ -68,6 +72,7 @@ add_task(
   async function opening_a_tab_opens_the_agents_window_and_files_the_tab_under_its_workspace() {
     const { ws, tabs, agent } = await agentSetup({
       sites: SITES,
+      changes: CHANGES,
       openWindow: false,
     });
     const opened = await tabs.openTab(agent, PAGE);
@@ -92,6 +97,7 @@ add_task(async function an_isolated_workspaces_tab_opens_in_its_jar() {
   );
   const { ws, tabs, agent } = await agentSetup({
     sites: SITES,
+    changes: CHANGES,
     openWindow: false,
     isolated: true,
   });
@@ -125,6 +131,7 @@ add_task(async function an_isolated_workspaces_tab_opens_in_its_jar() {
 add_task(async function navigate_back_forward_reload_and_close() {
   const { ws, tabs, agent } = await agentSetup({
     sites: SITES,
+    changes: CHANGES,
     openWindow: false,
   });
   const { tab } = await tabs.openTab(agent, PAGE);
@@ -156,6 +163,7 @@ function entryAt(browser, offset = 0) {
 add_task(async function agent_loads_never_carry_the_system_principal() {
   const { tabs, agent } = await agentSetup({
     sites: SITES,
+    changes: CHANGES,
     openWindow: false,
   });
   const { tab } = await tabs.openTab(agent, PAGE);
@@ -184,6 +192,7 @@ add_task(async function the_agents_window_opens_blank_whatever_the_home_page() {
   atTaskEnd(() => SpecialPowers.popPrefEnv());
   const { ws, tabs, agent } = await agentSetup({
     sites: SITES,
+    changes: CHANGES,
     openWindow: false,
   });
   const opened = await tabs.openTab(agent, PAGE);
@@ -212,6 +221,7 @@ add_task(
   async function a_restored_tab_loads_afresh_and_never_replays_its_entry() {
     const { ws, tabs, agent } = await agentSetup({
       sites: SITES,
+      changes: CHANGES,
       openWindow: false,
     });
     const { tab } = await tabs.openTab(agent, PAGE);
@@ -277,6 +287,7 @@ add_task(
 add_task(async function a_discarded_tab_is_given_a_browser_and_loaded_afresh() {
   const { ws, tabs, agent } = await agentSetup({
     sites: SITES,
+    changes: CHANGES,
     openWindow: false,
   });
   const first = await tabs.openTab(agent, PAGE);
@@ -305,6 +316,7 @@ add_task(async function a_discarded_tab_is_given_a_browser_and_loaded_afresh() {
 add_task(async function a_load_replaces_a_restore_load_not_yet_heard() {
   const { ws, tabs, agent } = await agentSetup({
     sites: SITES,
+    changes: CHANGES,
     openWindow: false,
   });
   const opened = await tabs.openTab(agent, PAGE);
@@ -333,6 +345,7 @@ add_task(async function a_load_replaces_a_restore_load_not_yet_heard() {
 add_task(async function only_an_agents_own_entry_is_replayed() {
   const { tabs, agent } = await agentSetup({
     sites: SITES,
+    changes: CHANGES,
     openWindow: false,
   });
   const { tab } = await tabs.openTab(agent, PAGE);
@@ -385,6 +398,7 @@ add_task(async function only_an_agents_own_entry_is_replayed() {
 add_task(async function history_never_returns_to_a_page_an_agent_cannot_open() {
   const { tabs, agent } = await agentSetup({
     sites: SITES,
+    changes: CHANGES,
     openWindow: false,
   });
   const { tab } = await tabs.openTab(agent, PAGE);
@@ -412,6 +426,7 @@ add_task(async function history_never_returns_to_a_page_an_agent_cannot_open() {
 add_task(async function history_never_replays_a_post() {
   const { tabs, agent } = await agentSetup({
     sites: SITES,
+    changes: CHANGES,
     openWindow: false,
   });
   const form = ROOT + "sval_agent_post.sjs";
@@ -456,6 +471,7 @@ add_task(async function history_never_replays_a_post() {
 add_task(async function history_never_replays_a_frames_post() {
   const { tabs, agent } = await agentSetup({
     sites: SITES,
+    changes: CHANGES,
     openWindow: false,
   });
   const form = ROOT + "sval_agent_post.sjs";
@@ -514,6 +530,7 @@ add_task(async function history_never_replays_a_frames_post() {
 add_task(async function a_view_source_tab_can_be_closed_and_nothing_else() {
   const { ws, tabs, agent } = await agentSetup({
     sites: SITES,
+    changes: CHANGES,
     openWindow: false,
   });
   const { tab } = await tabs.openTab(agent, PAGE);
@@ -530,6 +547,7 @@ add_task(async function a_view_source_tab_can_be_closed_and_nothing_else() {
 add_task(async function unsupported_urls_are_refused_before_any_window_opens() {
   const { ws, tabs, agent } = await agentSetup({
     sites: SITES,
+    changes: CHANGES,
     openWindow: false,
   });
   await Assert.rejects(
@@ -542,6 +560,7 @@ add_task(async function unsupported_urls_are_refused_before_any_window_opens() {
 add_task(async function back_with_nothing_behind_is_no_history() {
   const { tabs, agent } = await agentSetup({
     sites: SITES,
+    changes: CHANGES,
     openWindow: false,
   });
   const opened = await tabs.openTab(agent, "about:blank");

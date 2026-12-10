@@ -58,7 +58,7 @@ add_task(
   async function a_loopback_address_asks_under_a_default_that_does_not() {
     const url = loopbackPage();
     const { agent, store, call } = await agentSetup();
-    await store.setDefault(agent.agentId, "full");
+    await store.setDefault(agent.agentId, "allow");
     const opening = call("open_tab", { url });
     const doc = await alertIn();
     Assert.equal(
@@ -81,8 +81,8 @@ add_task(
     Assert.equal((await opening).url, url);
     Assert.equal(
       store.policyOf(agent.agentId).sites["127.0.0.1"],
-      "full",
-      "Allow records the site at the default level"
+      "allow",
+      "Allow records the site's Open pages"
     );
   }
 );
@@ -90,18 +90,18 @@ add_task(
 add_task(async function a_denied_local_address_is_blocked() {
   const url = loopbackPage();
   const { agent, store, call, alerts } = await agentSetup();
-  await store.setDefault(agent.agentId, "read-only");
+  await store.setDefault(agent.agentId, "allow");
   const opening = call("open_tab", { url });
   await choose(await alertIn(), "deny");
   Assert.equal((await opening).status, 403, "Deny refuses the load");
-  Assert.equal(store.policyOf(agent.agentId).sites["127.0.0.1"], "blocked");
+  Assert.equal(store.policyOf(agent.agentId).sites["127.0.0.1"], "deny");
   Assert.equal((await call("open_tab", { url })).status, 403);
   Assert.equal(alerts.opened, 1, "the refusal asked nothing");
 });
 
 add_task(async function a_public_site_with_no_rule_follows_the_default() {
   const { agent, store, call, alerts } = await agentSetup();
-  await store.setDefault(agent.agentId, "read-only");
+  await store.setDefault(agent.agentId, "allow");
   Assert.equal((await call("open_tab", { url: PAGE })).url, PAGE);
   Assert.equal(alerts.opened, 0, "nothing asked");
   Assert.ok(

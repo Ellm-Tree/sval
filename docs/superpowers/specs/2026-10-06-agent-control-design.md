@@ -53,10 +53,10 @@ agent browses in its own visible workspace under a policy the user set.
   load (analytics, GraphQL reads, token refreshes), so the user would approve a
   stream of requests they cannot judge. It is also leaky: some GETs change state
   and WebSocket messages have no method. See §5.3 for the rule used instead.
-- **A "create but not delete" policy level.** Sval can tell a read from a write.
+- **A "create but not delete" permission.** Sval can tell a read from a write.
   It cannot tell a create from a delete, because most sites delete with a POST
   (`POST /api/messages/123/delete`, a GraphQL `deleteMessage` mutation). The
-  level would let most deletes through while claiming to stop them.
+  permission would let most deletes through while claiming to stop them.
 
 
 ## 3. Architecture
@@ -437,7 +437,7 @@ two whole in its context.
 
 - Acting on a tab outside the agent's workspace fails with `not_controlled`.
 - Reading a tab outside the agent's workspace fails with `not_controlled` too.
-- A Blocked site can be neither loaded nor read. A load of one, whoever starts
+- A site whose Open pages is Deny can be neither loaded nor read. A load of one, whoever starts
   it, and a load the user refuses at the site alert, show Sval's
   `about:agentblocked` in the tab in its place: a page saying the user blocked
   the agent from the site, which the agent may read. `open_tab` and
@@ -539,7 +539,7 @@ two whole in its context.
   answer resumes the page's script: on a page whose site the agent may not act on
   now it fails with `policy_denied`, and the agent can close the tab, or the user
   can answer in the agent's window. The same holds for the frame that raised the
-  dialog: a frame from a Blocked site, or one whose site Sval cannot work out, is
+  dialog: a frame from a site the agent can't open, or one whose site Sval cannot work out, is
   the user's to answer. A frame from a site the user hasn't decided on is asked
   about first, as a page's site is (§5.2). An input that reaches a page while a dialog holds it is
   refused there, so it never lands after the answer on whatever the page moved
@@ -798,30 +798,50 @@ connection under the same name with no secret is asked about like any other.
 
 ### 5.2 Policy
 
-Four levels, each of which Sval can enforce:
+**An answer records only what it names** (decision 0124). Every permission
+is a question of its own, answered Ask, Allow or Deny, and a choice in an
+alert or in Settings writes the one answer it names. What it does not name
+stays as it was, and where nothing is recorded, Sval asks.
 
-| Level | Effect |
+Two settings decide what the agent may do to a site:
+
+| Setting | Ask | Allow | Deny |
+|---|---|---|---|
+| **Open pages** | Sval asks the user the first time the agent opens the site. | The agent opens and reads the site's pages. | The agent can't open the site. |
+| **Make changes** | Sval asks before the agent submits a form or makes another change on the site (the write alert, §5.3). | The agent's changes on the site go through without asking. | The agent's changes on the site are refused without asking, and the agent is told why. |
+
+Each agent has a rule for **Every site**, which holds the default answer to
+each, and **site rules** keyed by registrable domain or a host under it,
+which hold an answer of their own for some of them. A new agent asks both.
+A site the agent can't open has nothing else to decide, since every other
+permission acts on a page of the site.
+
+**What each alert choice records:**
+
+| Choice | Records |
 |---|---|
-| **Blocked** | The agent cannot load the site. |
-| **Read only** | Navigate and read. Writes are refused without an alert, and the agent is told why. |
-| **Ask before writes** | Writes raise the write alert (§5.3). |
-| **Full access** | No alerts. |
+| New site: Allow | The site's Open pages: Allow. |
+| New site: Allow all sites | Every site's Open pages: Allow. The site that asked follows it with the rest. |
+| New site: Deny | The site's Open pages: Deny. |
+| Write alert: Always allow writes on this site | The site's Make changes: Allow. |
+| Write alert: Always deny writes on this site | The site's Make changes: Deny. |
 
-Each agent has a **default level** (initially "Ask before writes") and
-**per-site exceptions** keyed by registrable domain. A **"new sites: ask first"**
-switch, on by default, raises "Agent “Claude Code” wants to open ebay.com. Allow / Deny"
-the first time the agent loads a site with no exception. Allow adds the site at
-the default level; Deny adds it as Blocked.
+None of them records Make changes from a site alert, or Open pages from a
+write alert: the user was asked about one and not the other. Allow and Deny
+on their own, and the write alert's task choice, record nothing.
 
-Settings → Agents shows each agent with its default level, its exceptions, and
-Unpair. The policy is stored per agent on the device as a small JSON document
-whose format is documented here:
+Settings → Agents shows each agent with its Every site rule, its site rules,
+and Unpair. The policy is stored per agent on the device as a small JSON
+document whose format is documented here. `default` is Every site's Open
+pages, `sites` each site's, `changes` each site's Make changes, and
+`fileDefaults` Every site's answer for each map that has one:
 
 ```json
-{ "version": 3,
-  "default": "ask-before-writes",
-  "askForNewSites": true,
-  "sites": { "github.com": "full", "bank.example": "blocked" },
+{ "version": 4,
+  "default": "ask",
+  "sites": { "github.com": "allow", "bank.example": "deny" },
+  "changes": { "github.com": "allow" },
+  "fileDefaults": { "changes": "deny" },
   "downloads": { "github.com": "allow" },
   "devtools": { "github.com": "allow", "bank.example": "deny" },
   "uploads": { "github.com": { "folders": [
@@ -832,16 +852,20 @@ whose format is documented here:
             "shop.example": "deny" } }
 ```
 
+A policy of an earlier version holds levels, which bundled the two settings.
+Sval reads none of them, so each site asks again: there is no answer in a
+level that was the user's alone.
+
 **A local site always asks first.** An agent's first load of a site on this
-computer or the local network asks, whatever the default, unless the default
-is Blocked, which refuses it as it refuses every new site. Sites on the
+computer or the local network asks, whatever the default, unless Every site's
+Open pages is Deny, which refuses it as it refuses every new site. Sites on the
 internet get the default the user chose; a router's admin page, a NAS or a
 development server is not one of those, and a prompt-injected agent could
 otherwise reach it under "Allow all sites". The alert names where the site
 is: "Agent “Claude Code” wants to open 192.168.1.1, a device on your local network."
 or "…, a service on this computer.", with Allow and Deny alone, since "Allow
 all sites" would leave the site with no rule, and so asking again. Allow
-records the site at the default level, Deny as Blocked. A site is local by
+records the site's Open pages as Allow, Deny as Deny. A site is local by
 its host, before the load: when Gecko calls the host a loopback host
 (`nsIPrincipal.isLoopbackHost`: `localhost`, names under `.localhost`,
 `127.0.0.0/8`, `::1`) or the any-address, which is this computer, or a local
@@ -853,25 +877,23 @@ is judged as the public site it names; Sval does not check where a load
 connects.
 
 Policy never syncs. **A value Sval cannot read counts as no decision.** A site
-whose level Sval cannot read has no rule, and follows the default the user chose.
+whose answer Sval cannot read has none, and follows Every site.
 No decision never grants more than asking does, and never refuses either: a
 missing or unreadable record implies nothing, and the default decides. A tab the
 agent did not load itself, one the user handed over or browsed in while in
 control, shows a site the agent may have no decision for. The agent's first tool
 call on that tab asks the user, as a first load does, and records the answer. A
-`downloads`, `uploads`, `devtools` or `apps` entry Sval does not know asks again; in
+`changes`, `downloads`, `uploads`, `devtools` or `apps` entry Sval does not know asks again; in
 an `uploads` entry that is each folder, and in an `apps` entry each scheme. An
-unreadable default is Sval's own, which asks first, and so is an unreadable
-`askForNewSites`. A `sites` value that is not a map holds no rule, and leaves the
-user's default as it is. Treating damage as Blocked would lock the agent out of a
-site the user allowed, with nothing to tell the user why. Treating it as new puts
-the decision back in front of the user, and only a hand-edited `agents.json` can
-hold such a value. A write keeps every field Sval does not know.
+unreadable default is Sval's own, which asks. A `sites` value that is not a map
+holds no answer, and leaves the user's default as it is. Treating damage as
+Deny would lock the agent out of a site the user allowed, with nothing to tell
+the user why. Treating it as new puts the decision back in front of the user,
+and only a hand-edited `agents.json` can hold such a value. A write keeps every
+field Sval does not know.
 
-**Downloads, uploads, developer tools and apps are per-site permissions of their own.** They are
-separate from the level, because they move files between the user's disk and the
-site, or hand an address to an application on the user's computer, and the level
-is about what the agent may do to the site. Downloads and uploads are decided once
+**Downloads, uploads, developer tools and apps are per-site permissions of their own**,
+beside Open pages and Make changes, because each moves something the site alone never could: files between the user's disk and the site, what the page's developer tools show, or an address handed to an application on the user's computer. Downloads and uploads are decided once
 per site, not per file. Apps are decided once per site and scheme:
 
 | Permission | Asked | Allow | Deny |
@@ -901,9 +923,7 @@ when it arrives, so a site the user blocked while the alert was up is refused, a
 launch: the principal Gecko hands its dispatcher (`nsIContentDispatchChooser`'s
 `handleURI`, given the redirecting page's principal for a redirect), read as
 `siteOfPrincipal` reads a document's. A launch with no such site opens nothing.
-The launch opens nothing, and is not asked about, when that site or the tab's
-top-level page's site is Blocked or Read only: a frame's launch answers to the
-page the user decided about as well as to its own site. An `apps` entry of
+The launch opens nothing, and is not asked about, when the agent can't open that site or the tab's top-level page's site: a frame's launch answers to the page the user decided about as well as to its own site. Make changes plays no part: opening an app is the apps permission's own question. An `apps` entry of
 `"deny"` is the site-wide Deny that Settings sets, under which no scheme opens.
 A tool never opens an app: `open_tab` and `navigate_tab` refuse such an address
 (§4.1).
@@ -951,7 +971,7 @@ Settings shows each upload folder with its scope, and can narrow a folder to
 a scope or sets an entry to Allow: only an alert that showed the files gives
 either. Settings shows each site's apps: Ask, Deny for every app, or the schemes
 the site has asked to open, each Allow, Ask (which forgets it) or Deny. A scheme
-is listed only once the site has asked for it. A Blocked site downloads, uploads
+is listed only once the site has asked for it. A site the agent can't open downloads, uploads
 and opens apps for nothing, whatever its entries. A held download waits for the answer, with no
 timeout, like a page-started load. An `upload_file` call waits for the answer like a
 tool-started load (§5.6). The agent sees its
@@ -990,8 +1010,7 @@ site rules change, when the user gives a tab back, and when a tab joins the agen
 workspace. The user's own tabs keep theirs. A back or forward is then a load, and
 site policy applies to it.
 
-**The level for a write is the level of the top-level page's site**, and not the
-level of the site the request goes to. The user decided about the page the agent is
+**A write follows the top-level page's site's Make changes**, and not the Make changes of the site the request goes to. The user decided about the page the agent is
 working on. The request's own target is often a third party, such as an analytics
 host, that has no decision of its own, and its alert line still names it.
 
@@ -1024,8 +1043,7 @@ send.
 **Beacons and pings are never held** (`navigator.sendBeacon`, `<a ping>`). Sites use
 them for analytics, and the page gets no answer from them. This is a deliberate
 trade-off: a beacon is a credentialed POST, so a site that performs
-a real action through `sendBeacon` performs it unasked. A Blocked or Read-only site
-still refuses them. A `fetch` with `keepalive` is not a beacon and is judged.
+a real action through `sendBeacon` performs it unasked. A site whose Make changes is Deny still refuses them. A `fetch` with `keepalive` is not a beacon and is judged.
 
 While a write alert is unanswered, a further input in that tab returns
 `awaiting_approval` without being performed, so a retry never sends the write twice.
@@ -1041,16 +1059,12 @@ API uses to block (`toolkit/components/extensions/webrequest/WebRequest.sys.mjs`
 item for each request: "Agent “Claude Code” is about to send: POST shop.com/api/order, POST
 analytics.example/collect." Each item names the request's own target and path, so
 the user sees what is sent where. The alert lists the first 20 and counts the rest.
-The choices are Allow, Deny, "Allow writes on this site for this task", and
-"Always allow writes on this site". Both site choices name the top-level page's
-site (§5.2). The task choice ends when the agent disconnects (§5.5). "Always"
-sets the site to Full access, so the user answers once per site, ever, and only
-Settings undoes it. Deny cancels the held channels. The result
+The choices are Allow, Deny, "Allow writes on this site for this task", "Always allow writes on this site" and "Always deny writes on this site". The site choices name the top-level page's
+site (§5.2). The task choice ends when the agent disconnects (§5.5). "Always allow" sets the site's Make changes to Allow, and "Always deny" sets it to Deny, so the user answers once per site, ever, and only Settings undoes it. Neither touches the site's Open pages. Deny cancels the held channels. The result
 tells the agent what became of its writes: `none`, `allowed`, `denied`,
-`refused_read_only` or `awaiting_approval`.
+`changes_denied` or `awaiting_approval`. With `changes_denied` comes a `message` that names the site, says nothing was sent, and tells the agent to tell the user what it was trying to do, since the user can allow changes on the site in Settings › Agents.
 
-Under "Read only" the held requests are cancelled without an alert. Under "Full
-access" nothing is held. With agent access switched off mid-action, the writes already
+Where Make changes is Deny, the held requests are cancelled without an alert. Where it is Allow, nothing is held. With agent access switched off mid-action, the writes already
 held are cancelled, and so is every write the open action windows would have judged
 until they close; what a page the action navigated to sends on its own still passes.
 
@@ -1474,7 +1488,7 @@ contact for this feature, so §10.9 of the main spec gains no host.
 - **`sval-core`:** the `agent` field round-trips, survives merge, and converges
   across devices; a build without the field carries it verbatim.
 - **xpcshell:**
-  - policy evaluation for every level, exceptions, and new-site handling;
+  - policy evaluation for every answer, site rules, and new-site handling, and that each alert choice records only the answer it names;
   - framing and the handshake;
   - refusal of an HTTP request line, a WebSocket upgrade, a TLS hello, a wrong
     secret, and an unpaired agent calling anything but pairing;
@@ -1489,7 +1503,7 @@ contact for this feature, so §10.9 of the main spec gains no host.
   - it holds a `fetch()` POST from a click handler;
   - a POST delayed past the action window passes, pinning the documented gap;
   - a page's own background POST outside any action passes;
-  - Read only cancels without an alert, Full access holds nothing;
+  - Make changes Deny cancels without an alert, Allow holds nothing;
   - `stale_ref`, `not_controlled`;
   - dialog dismissal;
   - Allow and Deny on every alert;

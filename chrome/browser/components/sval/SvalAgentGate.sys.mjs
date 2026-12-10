@@ -103,12 +103,12 @@
  * tab, or one of another site in a tab or window the input opened, what
  * that document sends is the new page's own, such as its analytics, and
  * passes (`sentByAction`). A request whose method is not GET, HEAD or
- * OPTIONS is a write, and the level of the site the tab's top-level page is
- * on decides it (`ActionWindow`). When the window closes, one alert lists
+ * OPTIONS is a write, and the Make changes of the site the tab's top-level
+ * page is on decides it (`ActionWindow`). When the window closes, one alert lists
  * everything suspended, and the answer resumes or cancels the lot, and the
  * next write is asked about again. "Always allow writes on this site" sets
- * the site to `full` in the policy, and "Always deny writes on this site" to
- * `read-only`. While that answer is outstanding, an input in the same tab is
+ * the site's Make changes to Allow in the policy, and "Always deny writes on
+ * this site" to Deny. While that answer is outstanding, an input in the same tab is
  * not performed, so a retry never sends a write twice.
  * One input runs at a time in a tab: the next waits until the last one's
  * window has closed and its writes are recorded, so one alert never lists
@@ -497,7 +497,7 @@ const denied = site =>
  * The site half of the gate, for one listen.
  *
  * @param {object} options
- * @param {{policyOf: Function, setDefault: Function, setSiteLevel: Function, setFilePermission: Function}} options.store
+ * @param {{policyOf: Function, setDefault: Function, setSiteOpen: Function, setFilePermission: Function}} options.store
  * @param {Function} [options.ask] Asks the user in a window:
  *   `SvalAgentAlerts.ask`'s shape. Tests supply their own.
  * @param {(workspaceId: string) => Promise<Window|null>} [options.agentWindow]

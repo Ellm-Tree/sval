@@ -29,9 +29,12 @@
     filePermissionOf:
       "moz-src:///browser/components/sval/SvalAgentPolicy.sys.mjs",
     iconURL: "moz-src:///browser/components/sval/SvalIcons.sys.mjs",
-    levelFor: "moz-src:///browser/components/sval/SvalAgentPolicy.sys.mjs",
+    decideLoad: "moz-src:///browser/components/sval/SvalAgentPolicy.sys.mjs",
+    fileDefaultOf: "moz-src:///browser/components/sval/SvalAgentPolicy.sys.mjs",
+
     notePermissionOf:
       "moz-src:///browser/components/sval/SvalAgentPolicy.sys.mjs",
+    OPEN_ANSWERS: "moz-src:///browser/components/sval/SvalAgentPolicy.sys.mjs",
     PlacesUtils: "resource://gre/modules/PlacesUtils.sys.mjs",
     PAGE_TOOL_SITE_ANSWERS:
       "moz-src:///browser/components/sval/SvalAgentPolicy.sys.mjs",
@@ -86,35 +89,53 @@
    */
   const siteOfRule = name => lazy.scopeOfName(name)?.site ?? name;
 
+  /** What each Ask, Allow or Deny answer reads as. */
+  const ANSWER_LABELS = { ask: "Ask", allow: "Allow", deny: "Deny" };
+
   /**
-   * What each default and level is called, and what it does, in the order
-   * the editor offers them (agent-control spec §5.2). `"ask"` is a default
-   * only; the rest are levels a site rule can hold too.
+   * The two settings of what an agent may do to a site, Open pages and
+   * Make changes (agent-control spec §5.2): each one's name, what it
+   * decides in a site's rule, and what each Every site answer does.
    */
-  const AGENT_LEVELS = {
-    ask: {
-      label: "Ask on first visit",
-      what: "Sval asks you the first time the agent opens a site, and your answer becomes that site's own rule.",
+  const SITE_SETTINGS = {
+    open: {
+      name: "Open pages",
+      site: "Whether the agent can open and read the site's pages.",
+      every: {
+        ask: "Sval asks you the first time the agent opens a site, and your answer becomes that site's own rule.",
+        allow:
+          "The agent opens and reads a site's pages without asking, except a service on this computer or a device on your local network.",
+        deny: "The agent can't open a site that has no rule of its own.",
+      },
     },
-    blocked: { label: "Blocked", what: "The agent can't open the site." },
-    "read-only": {
-      label: "Read only",
-      what: "The agent reads pages. It never clicks, types, or submits.",
-    },
-    "ask-before-writes": {
-      label: "Ask before writes",
-      what: "The agent reads freely. Sval asks you before it clicks, types, or submits.",
-    },
-    full: {
-      label: "Full",
-      what: "The agent clicks, types, and submits on its own, without asking.",
+    changes: {
+      name: "Make changes",
+      site: "Whether the agent can submit forms and make other changes on the site.",
+      every: {
+        ask: "Sval asks you before the agent submits a form or makes another change on a site.",
+        allow:
+          "The agent submits forms and makes other changes on a site without asking.",
+        deny: "The agent can't submit forms or make other changes on a site.",
+      },
     },
   };
 
-  /** The levels a site rule can hold, as a select's options. */
-  const RULE_LEVELS = Object.entries(AGENT_LEVELS)
-    .filter(([level]) => level !== "ask")
-    .map(([level, { label }]) => [level, label]);
+  /**
+   * @param {object} policy
+   * @returns {"ask"|"allow"|"deny"} Every site's Make changes.
+   */
+  const everyChanges = policy =>
+    lazy.filePermissionOf("changes", lazy.fileDefaultOf(policy, "changes")) ??
+    "ask";
+
+  /**
+   * @param {object} policy
+   * @param {"open"|"changes"} setting
+   * @returns {string} Every site's answer to `setting`, as a site with no
+   *   answer of its own shows it.
+   */
+  const sameAsEvery = (policy, setting) =>
+    `Same as every site (${ANSWER_LABELS[setting === "open" ? lazy.defaultOf(policy) : everyChanges(policy)]})`;
 
   /**
    * What each setting for an agent's site tools is called, and what it does
@@ -135,8 +156,9 @@
     },
   };
 
-  /** The policy maps a site rule's file, developer tools, markup and app settings set. */
+  /** The policy maps a site rule's settings set, besides Open pages. */
   const AGENT_FILE_AND_APP_MAPS = [
+    "changes",
     "downloads",
     "uploads",
     "devtools",
@@ -210,7 +232,8 @@
       const meta = this._el("span", {
         className: "sval-agent-meta",
         dataset: {
-          level: lazy.defaultOf(policy),
+          open: lazy.defaultOf(policy),
+          changes: everyChanges(policy),
           rules: rules.length,
           pageTools: tools,
         },
@@ -234,8 +257,8 @@
               ? `This agent has ${counted(rules.length, "site rule")}.`
               : "This agent has no site rules.",
             tools
-              ? `Other sites are set to ${AGENT_LEVELS[lazy.defaultOf(policy)].label}, and Site tools to ${AGENT_PAGE_TOOLS[tools].label}.`
-              : `Other sites are set to ${AGENT_LEVELS[lazy.defaultOf(policy)].label}.`,
+              ? `On other sites, Open pages is ${ANSWER_LABELS[lazy.defaultOf(policy)]}, Make changes is ${ANSWER_LABELS[everyChanges(policy)]}, and Site tools is ${AGENT_PAGE_TOOLS[tools].label}.`
+              : `On other sites, Open pages is ${ANSWER_LABELS[lazy.defaultOf(policy)]} and Make changes is ${ANSWER_LABELS[everyChanges(policy)]}.`,
           ].join(" ")
         )
       );
@@ -329,35 +352,6 @@
     },
 
     /**
-     * A select of an agent's levels with each level's dot beside it, the
-     * one drawing every level choice in the editor has.
-     *
-     * @param {object} props As `_el` takes them.
-     * @param {Array<[string, string]>} options
-     * @param {string} value
-     * @param {string} dot The level the dot shows.
-     * @returns {{box: Element, select: Element}}
-     */
-    _levelSelect(props, options, value, dot) {
-      const select = this._el("sval-select", {
-        className: "sval-agent-select",
-        options,
-        value,
-        ...props,
-      });
-      const box = this._el(
-        "span",
-        { className: "sval-agent-access" },
-        this._el("span", {
-          className: "sval-level-dot",
-          dataset: { level: dot },
-        }),
-        select
-      );
-      return { box, select };
-    },
-
-    /**
      * The open agent's permissions: its default, then its site rules.
      *
      * @param {object} agent
@@ -369,40 +363,22 @@
       const id = agent.agentId;
       const current = lazy.defaultOf(policy);
 
-      const legendId = `sval-agent-default-legend-${id}`;
-      const noteId = `sval-agent-default-note-${id}`;
-      const { box, select: level } = this._levelSelect(
-        {
-          className: "sval-agent-select sval-agent-defaults",
-          ariaLabelledby: legendId,
-          ariaDescribedby: noteId,
-          dataset: { svalKey: `default:${id}` },
-        },
-        Object.entries(AGENT_LEVELS).map(([value, { label }]) => [
-          value,
-          label,
-        ]),
-        current,
-        current
-      );
-      level.addEventListener("change", () =>
-        this._changePolicy(store => store.setDefault(id, level.value))
-      );
-      const { label, what } = AGENT_LEVELS[current];
-      let unasked = "";
-      if (current !== "blocked") {
-        unasked =
-          " Sval doesn't ask before the agent opens a site, except a service on this computer or a device on your local network.";
-      }
       const defaults = this._el(
         "fieldset",
-        { className: "sval-agent-fieldset" },
-        this._el("legend", { id: legendId }, "Every site"),
-        box,
+        { className: "sval-agent-fieldset sval-agent-defaults" },
+        this._el("legend", {}, "Every site"),
+        this._everySiteSetting(id, "open", current, value =>
+          this._changePolicy(store => store.setDefault(id, value))
+        ),
+        this._everySiteSetting(id, "changes", everyChanges(policy), value =>
+          this._changePolicy(store =>
+            store.setFileDefault(id, "changes", value === "ask" ? null : value)
+          )
+        ),
         this._el(
           "p",
-          { className: "sval-note", id: noteId },
-          `${label}: ${what}${current === "ask" ? "" : unasked} A site with its own rule below follows that rule for each setting the rule changes.`
+          { className: "sval-note" },
+          "A site with its own rule below follows that rule for each setting the rule changes."
         )
       );
 
@@ -425,10 +401,7 @@
       add.addEventListener("click", () => {
         this._agentView = {
           ...this._agentView,
-          adding: {
-            text: "",
-            level: current === "ask" ? "ask-before-writes" : current,
-          },
+          adding: { text: "", open: "allow" },
           msg: "",
           undo: null,
         };
@@ -489,6 +462,37 @@
         this._agentNotes(id, policy),
         rules
       );
+    },
+
+    /**
+     * One of Every site's settings of what the agent may do to a site:
+     * Ask, Allow or Deny, and what the answer it holds does.
+     *
+     * @param {string} id The agent's id.
+     * @param {"open"|"changes"} setting
+     * @param {"ask"|"allow"|"deny"} current
+     * @param {(value: string) => void} onChange
+     * @returns {Element}
+     */
+    _everySiteSetting(id, setting, current, onChange) {
+      const { name, every } = SITE_SETTINGS[setting];
+      const choices = this._choice(
+        {
+          className: `sval-agent-every-${setting}`,
+          name: `sval-agent-every-${setting}-${id}`,
+          ariaLabel: `${name} on every site`,
+        },
+        Object.entries(ANSWER_LABELS).map(([value, text]) =>
+          this._el(
+            "sval-choice-option",
+            { value, dataset: { svalKey: `every-${setting}:${id}:${value}` } },
+            text
+          )
+        ),
+        current
+      );
+      choices.addEventListener("change", () => onChange(choices.value));
+      return this._ruleSetting(name, every[current], choices);
     },
 
     /**
@@ -567,7 +571,12 @@
       return this._el(
         "fieldset",
         { className: "sval-agent-fieldset" },
-        this._el("legend", {}, "Markup Notes"),
+        this._el(
+          "legend",
+          { className: "sval-site-named" },
+          this._glyph("markup", "sval-site-perm-icon"),
+          this._el("span", {}, "Markup Notes")
+        ),
         ...rows
       );
     },
@@ -583,7 +592,7 @@
       const go = this._el(
         "sval-link",
         { href: "#agents", dataset: { svalKey: `go-tools:${id}` } },
-        "Go to the switch"
+        "Go to Settings › Agents"
       );
       // The switch is in the category's own sections, which the agent's page
       // hides. Leaving the page is Back, so the page's entry leaves the
@@ -595,17 +604,13 @@
         this._backToAgents();
       });
       return this._el(
-        "div",
-        { className: "sval-page-tools-hint" },
+        "fieldset",
+        { className: "sval-agent-fieldset sval-page-tools-hint" },
+        this._el("legend", {}, "Site tools"),
         this._el(
-          "span",
-          { className: "sval-page-tools-hint-title" },
-          "Site tools"
-        ),
-        this._el(
-          "span",
-          {},
-          "Site tools are off for every agent while sites can't offer tools."
+          "p",
+          { className: "sval-note" },
+          "Turn on “Let sites offer tools to agents” so this agent can use the tools that sites offer."
         ),
         go
       );
@@ -640,7 +645,10 @@
           label: "Show",
           options: [
             ["all", "All rules"],
-            ...RULE_LEVELS,
+            ["sites:allow", "Open pages allowed"],
+            ["sites:deny", "Open pages denied"],
+            ["changes:allow", "Make changes allowed"],
+            ["changes:deny", "Make changes denied"],
             ["files", "With a file, developer tools, or app rule"],
             ...(this._showsSiteTools(policy)
               ? [["tools", "Site tools allowed"]]
@@ -684,14 +692,18 @@
           case "all":
             return true;
           case "files":
-            return AGENT_FILE_AND_APP_MAPS.some(map => has(map, site));
+            return AGENT_FILE_AND_APP_MAPS.some(
+              map => map !== "changes" && has(map, site)
+            );
           case "tools":
             return (
               ownToolSite(policy, site) === "allow" ||
               !!this._grantsOn(policy, site).length
             );
-          default:
-            return policy.sites?.[site] === view.filt;
+          default: {
+            const [map, answer] = view.filt.split(":");
+            return policy[map]?.[site] === answer;
+          }
         }
       };
       const matches = ordered.filter(
@@ -784,12 +796,7 @@
      * @returns {string}
      */
     _ruleSummary(policy, site) {
-      const level = policy.sites?.[site];
-      const said = [
-        level
-          ? `Access: ${AGENT_LEVELS[level].label}.`
-          : `Access: Same as every site (${AGENT_LEVELS[lazy.defaultOf(policy)].label}).`,
-      ];
+      const said = [];
       const can = [];
       const cannot = [];
       const put = (answer, what) => {
@@ -799,6 +806,12 @@
           cannot.push(what);
         }
       };
+      const open = policy.sites?.[site];
+      put(
+        lazy.OPEN_ANSWERS.includes(open) ? open : null,
+        "open the site's pages"
+      );
+      put(ownFilePermission(policy, "changes", site), "make changes");
       put(ownFilePermission(policy, "downloads", site), "download files");
       const upload = ownFilePermission(policy, "uploads", site);
       put(
@@ -913,40 +926,36 @@
      */
     _ruleRow(id, policy, site, isNew, nested = false) {
       const view = this._agentView;
-      const level = policy.sites?.[site] ?? "";
+      const own = policy.sites?.[site];
       const files = AGENT_FILE_AND_APP_MAPS.filter(kind =>
         Object.hasOwn(policy[kind] ?? {}, site)
       );
       const tools = this._showsSiteTools(policy);
 
-      const { box: accessBox, select: access } = this._levelSelect(
-        {
-          ariaLabel: `Access for ${site}`,
-          dataset: { svalKey: `level:${id}:${site}` },
-        },
-        [
-          [
-            "",
-            `Same as every site (${AGENT_LEVELS[lazy.defaultOf(policy)].label})`,
-          ],
-          ...RULE_LEVELS,
+      const open = this._el("sval-select", {
+        className: "sval-agent-select sval-agent-open-pages",
+        ariaLabel: `Open pages on ${site}`,
+        options: [
+          ["", sameAsEvery(policy, "open")],
+          ["allow", "Allow"],
+          ["deny", "Deny"],
         ],
-        level,
-        level || lazy.defaultOf(policy)
-      );
+        value: lazy.OPEN_ANSWERS.includes(own) ? own : "",
+        dataset: { svalKey: `open:${id}:${site}` },
+      });
       // A site-tools setting keeps the site's rule while it shows, so Same
-      // as every site never takes it with the level.
+      // as every site never takes it with Open pages.
       const toolsSetting = tools && ownToolSite(policy, site);
-      access.addEventListener("change", () => {
-        const value = access.value;
+      open.addEventListener("change", () => {
+        const value = open.value;
         if (!value && !files.length && !toolsSetting) {
           this.removeRule(id, policy, site);
           return;
         }
         this._changePolicy(store =>
           value
-            ? store.setSiteLevel(id, site, value)
-            : store.removeSiteLevel(id, site)
+            ? store.setSiteOpen(id, site, value)
+            : store.removeSiteOpen(id, site)
         );
       });
 
@@ -1014,9 +1023,20 @@
           ariaLabel: `Rule for ${site}`,
         },
         this._ruleSetting(
-          "Access",
-          "What the agent can do on the site.",
-          accessBox
+          SITE_SETTINGS.open.name,
+          SITE_SETTINGS.open.site,
+          open
+        ),
+        this._ruleSetting(
+          SITE_SETTINGS.changes.name,
+          SITE_SETTINGS.changes.site,
+          this._fileSelect(
+            id,
+            policy,
+            site,
+            "changes",
+            SITE_SETTINGS.changes.name
+          )
         ),
         this._ruleSetting(
           "Downloads",
@@ -1102,9 +1122,9 @@
 
     /**
      * Whether a site may offer its tools to the agent: Ask, Allowed or
-     * Blocked (site-tools spec §4.1, layer C). A site whose access is
-     * Blocked, by its rule or the agent's default, never loads, so its tools
-     * setting has nothing to act on and can't be changed.
+     * Blocked (site-tools spec §4.1, layer C). A site the agent can't open,
+     * by its rule or Every site's, never loads, so its tools setting has
+     * nothing to act on and can't be changed.
      *
      * @param {string} id The agent's id.
      * @param {object} policy
@@ -1113,13 +1133,13 @@
      */
     _toolSiteSelect(id, policy, site) {
       const value = ownToolSite(policy, site) ?? "";
-      const blocked = lazy.levelFor(policy, site).level === "blocked";
+      const blocked = lazy.decideLoad(policy, site) === "deny";
       const select = this._el("sval-select", {
         className: "sval-agent-select sval-agent-tool-site",
         ariaLabel: `Site tools on ${site}`,
         disabled: blocked,
         title: blocked
-          ? `${site} is Blocked, so it never loads and can't offer tools.`
+          ? `The agent can't open ${site}, so ${site} can't offer the agent tools.`
           : "",
         options: [
           ["", "Ask"],
@@ -1300,10 +1320,12 @@
       // Uploads are allowed only from the folders of files the user saw in
       // an upload alert (agent-control spec §5.2), so Allow is offered here
       // only to show such a grant.
+      // Make changes has an answer for every site, which a site with none
+      // of its own follows. The rest ask where a site has none.
       const options =
         kind !== "uploads"
           ? [
-              ["", "Ask"],
+              ["", kind === "changes" ? sameAsEvery(policy, "changes") : "Ask"],
               ["allow", "Allow"],
               ["deny", "Deny"],
             ]
@@ -1497,17 +1519,20 @@
      */
     _ruleAddRow(id, policy, sites) {
       const adding = this._agentView.adding;
-      const level = this._el("sval-select", {
+      const open = this._el("sval-select", {
         className: "sval-agent-select",
-        ariaLabel: "Level for the new site",
-        options: RULE_LEVELS,
-        value: adding.level,
-        dataset: { svalKey: `adding-level:${id}` },
+        ariaLabel: "Open pages on the new site",
+        options: [
+          ["allow", "Open pages: Allow"],
+          ["deny", "Open pages: Deny"],
+        ],
+        value: adding.open,
+        dataset: { svalKey: `adding-open:${id}` },
       });
-      level.addEventListener("change", () => {
+      open.addEventListener("change", () => {
         this._agentView.adding = {
           ...this._agentView.adding,
-          level: level.value,
+          open: open.value,
         };
       });
       const scopeSelect = this._el("sval-select", {
@@ -1574,10 +1599,7 @@
           state = "invalid";
         } else if (exists) {
           state = "exists";
-          const held = policy.sites?.[name];
-          words = `${name} already has a rule${
-            held ? `: ${AGENT_LEVELS[held].label}.` : "."
-          }`;
+          words = `${name} already has a rule.`;
         } else if (name !== read.site) {
           state = "host";
           words = `The rule covers ${name} and every address under it.`;
@@ -1628,7 +1650,7 @@
         name: "Add a site rule",
         placeholder: "ebay.co.uk",
         text: adding.text,
-        inputs: [scopeSelect, level],
+        inputs: [scopeSelect, open],
         read: describe,
         onInput: text => {
           this._agentView.adding = { ...this._agentView.adding, text };
@@ -1649,10 +1671,9 @@
             said: "added",
             undo: null,
           };
-          this._changePolicy(
-            store => store.setSiteLevel(id, name, level.value),
-            { keepMessage: true }
-          );
+          this._changePolicy(store => store.setSiteOpen(id, name, open.value), {
+            keepMessage: true,
+          });
         },
         onCancel: () => {
           this._agentView = { ...this._agentView, adding: null };

@@ -26,7 +26,10 @@ add_setup(async function () {
  * @returns {Promise<object>}
  */
 async function focusSetup() {
-  const setup = await agentSetup({ sites: { "example.com": "full" } });
+  const setup = await agentSetup({
+    sites: { "example.com": "allow" },
+    changes: { "example.com": "allow" },
+  });
   const { tab } = await setup.call("open_tab", { url: LINKS });
   const { browser } = await setup.tabs.tabIn(setup.agent, tab);
   await within(SimpleTest.promiseFocus(window), 10_000, "the window's focus");

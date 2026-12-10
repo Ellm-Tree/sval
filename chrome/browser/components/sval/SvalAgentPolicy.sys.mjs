@@ -2,8 +2,8 @@
  * Copyright 2026 Ellm Tree, Inc. */
 
 /**
- * Sites and policy levels for agents (agent-control spec §5.2). A site is a
- * registrable domain, so `www.ebay.co.uk` and `pay.ebay.co.uk` share one
+ * Sites and the answers of agents' policies (agent-control spec §5.2). A
+ * site is a registrable domain, so `www.ebay.co.uk` and `pay.ebay.co.uk` share one
  * decision. Hosts with no registrable domain (IP literals, `localhost`,
  * single-label intranet names) are their own site.
  *
@@ -19,7 +19,11 @@ import {
   scopeOfName,
 } from "moz-src:///browser/components/sval/SvalSite.sys.mjs";
 
-export const LEVELS = ["blocked", "read-only", "ask-before-writes", "full"];
+/**
+ * The answers a site's Open pages can hold (spec §5.2). Ask is no answer:
+ * the site has no entry, and follows Every site's.
+ */
+export const OPEN_ANSWERS = ["allow", "deny"];
 
 /**
  * @param {unknown} value
@@ -257,21 +261,14 @@ export function hostOfDocument(windowGlobal) {
 }
 
 /**
- * The level a site gets when nothing grants it more than asking (spec §5.2):
- * a site with no rule under a policy that asks first, and a site the user
- * allowed at Sval's first-visit prompt under such a policy. Its writes are
- * held for the user.
+ * What a policy's `default`, Every site's Open pages, can hold: `"ask"`,
+ * which asks the user on the agent's first visit and makes the answer the
+ * site's own, or one of `OPEN_ANSWERS`, which a site with no answer of its
+ * own gets without asking.
  */
-export const DEFAULT_LEVEL = "ask-before-writes";
+export const DEFAULTS = ["ask", ...OPEN_ANSWERS];
 
-/**
- * What a policy's `default` can hold for sites with no rule: `"ask"`, which
- * asks the user on the agent's first visit and makes the answer a site rule,
- * or one of `LEVELS`, which such a site gets without asking.
- */
-export const DEFAULTS = ["ask", ...LEVELS];
-
-/** The answers a site can hold for downloads, uploads and developer tools. */
+/** The answers a site can hold for each of `ANSWER_KINDS`. */
 export const FILE_PERMISSIONS = ["allow", "deny"];
 
 /**
@@ -300,12 +297,12 @@ export function uploadFoldersOf(entry) {
 }
 
 /**
- * @param {"downloads"|"uploads"|"devtools"|"markup"} kind
+ * @param {string} kind One of `ANSWER_KINDS`.
  * @param {unknown} value
  * @returns {"allow"|"deny"|null} What a `kind` entry holding `value`
- *   decides, or null for a value Sval cannot read. A download or developer
- *   tools are allowed by `"allow"`, an upload only from the folders its entry
- *   names (`uploadFoldersOf`).
+ *   decides, or null for a value Sval cannot read. Every kind but uploads is
+ *   allowed by `"allow"`, an upload only from the folders its entry names
+ *   (`uploadFoldersOf`).
  */
 export function filePermissionOf(kind, value) {
   if (value === "deny") {
@@ -395,12 +392,19 @@ export function appPermissionFor(policy, host, scheme) {
 }
 
 /**
- * The per-site permissions of their own, beside the level, that answer
- * `"allow"` or `"deny"`: files to and from the site, the developer tools
+ * The per-site permissions beside Open pages that answer `"allow"` or
+ * `"deny"`, each with an Every site answer in the policy's `fileDefaults`:
+ * Make changes (spec §5.2), files to and from the site, the developer tools
  * on its pages (agent developer tools spec §9), and reading and adding its
  * pages' Markup Notes (markup spec §6.1).
  */
-export const FILE_KINDS = ["downloads", "uploads", "devtools", "markup"];
+export const ANSWER_KINDS = [
+  "changes",
+  "downloads",
+  "uploads",
+  "devtools",
+  "markup",
+];
 
 /**
  * An agent's own answers about Markup Notes on every page (markup spec
@@ -457,11 +461,11 @@ function grantsOf(entry) {
 export const POLICY_MAPS = Object.freeze([
   {
     name: "sites",
-    rule: "level",
+    rule: "open",
     tools: false,
-    clean: value => (LEVELS.includes(value) ? value : null),
+    clean: value => (OPEN_ANSWERS.includes(value) ? value : null),
   },
-  ...FILE_KINDS.map(kind => ({
+  ...ANSWER_KINDS.map(kind => ({
     name: kind,
     rule: kind,
     tools: false,
@@ -521,19 +525,22 @@ export function ruleOf(policy, name, wanted = () => true) {
   return rule;
 }
 
-export const POLICY_VERSION = 3;
+export const POLICY_VERSION = 4;
 
 /**
- * A new agent's policy: every site asks on its first visit.
+ * A new agent's policy: every site asks on its first visit, and before each
+ * change.
  *
- * A policy may also hold `fileDefaults`: for each of `FILE_KINDS`, the
+ * A policy may also hold `fileDefaults`: for each of `ANSWER_KINDS`, the
  * answer every site with no entry of its own in that map gets, in a site
- * entry's shape (`filePermissionFor`). A Blocked site gets none of them.
+ * entry's shape (`filePermissionFor`). A site the agent can't open gets
+ * none of them.
  */
 export const DEFAULT_POLICY = Object.freeze({
   version: POLICY_VERSION,
   default: "ask",
   sites: Object.freeze({}),
+  changes: Object.freeze({}),
   downloads: Object.freeze({}),
   uploads: Object.freeze({}),
   devtools: Object.freeze({}),
@@ -560,8 +567,8 @@ function isRuleName(name) {
  * - An entry is named by a site or by a host under its site, as
  *   `scopeOfName` names them. One named by anything else,
  *   `www.` of a site included, is deleted, as no lookup reaches it.
- * - A site, download, upload, developer tools, markup or apps entry Sval cannot
- *   read is deleted, so the name follows the names above it
+ * - An Open pages, Make changes, download, upload, developer tools, markup or
+ *   apps entry Sval cannot read is deleted, so the name follows the names above it
  *   (`mostSpecificRule`) or the agent's default, and Sval asks again about
  *   what none of them decides. An upload folder or an app scheme Sval
  *   cannot read is deleted from its entry.
@@ -589,7 +596,7 @@ export function cleanPolicy(stored) {
     return { policy: structuredClone(DEFAULT_POLICY), changed: true };
   }
   // A later version is a shape this build does not know. It is read as it
-  // is, where what this build cannot read follows the default (`levelFor`),
+  // is, where what this build cannot read follows the default (`decideLoad`),
   // and never rewritten, so running an older build loses nothing a newer
   // one wrote.
   if (Number.isInteger(raw.version) && raw.version > POLICY_VERSION) {
@@ -618,7 +625,7 @@ export function cleanPolicy(stored) {
   }
   if (policy.fileDefaults !== undefined) {
     const defaults = mapOf(policy.fileDefaults) ?? {};
-    const kept = POLICY_MAPS.filter(map => FILE_KINDS.includes(map.name))
+    const kept = POLICY_MAPS.filter(map => ANSWER_KINDS.includes(map.name))
       .filter(map => Object.hasOwn(defaults, map.name))
       .flatMap(({ name, clean }) => {
         const read = clean(defaults[name]);
@@ -659,16 +666,6 @@ export function cleanPolicy(stored) {
  */
 export function defaultOf(policy) {
   return DEFAULTS.includes(policy?.default) ? policy.default : "ask";
-}
-
-/**
- * @param {object|null|undefined} policy
- * @returns {string} The level a site with no rule gets when it opens: the
- *   default level, or `DEFAULT_LEVEL` when the default asks.
- */
-export function defaultLevelOf(policy) {
-  const value = defaultOf(policy);
-  return value === "ask" ? DEFAULT_LEVEL : value;
 }
 
 /**
@@ -742,34 +739,15 @@ export function localPlaceOf(site) {
 /**
  * @param {object|null|undefined} policy
  * @param {string} host A host or a site.
- * @returns {{level: string, known: boolean, asks: boolean}} The level of the
- *   most specific name along the host's scope chain that has a rule
- *   (`mostSpecificRule`). Where none has, the host follows the default, as
- *   it does past a rule Sval cannot read, which only a policy `cleanPolicy`
- *   has not seen can hold: `asks` says whether its first visit asks the
- *   user, under an `"ask"` default or for a local site (`localPlaceOf`)
- *   under any default but `"blocked"`, and its level is the default level,
- *   or `DEFAULT_LEVEL` while it asks. A sites value that is not a map
- *   holds no rule.
+ * @returns {"allow"|"deny"|null} The Open pages answer of the most specific
+ *   name along the host's scope chain that has one (`mostSpecificRule`), or
+ *   null where none has, and the host follows Every site's. A sites value
+ *   that is not a map holds no answer.
  */
-export function levelFor(policy, host) {
-  const level = ruleFor(policy, "sites", host, value =>
-    LEVELS.includes(value) ? value : null
+export function openRuleFor(policy, host) {
+  return ruleFor(policy, "sites", host, value =>
+    OPEN_ANSWERS.includes(value) ? value : null
   );
-  if (level) {
-    return { level, known: true, asks: false };
-  }
-  const site = scopeChain(host).at(-1) ?? host;
-  // A local site with no rule asks whatever default lets a new site open
-  // (spec §5.2): the user chose that default for sites on the internet.
-  const asks =
-    defaultOf(policy) === "ask" ||
-    (defaultOf(policy) !== "blocked" && localPlaceOf(site) !== null);
-  return {
-    level: asks ? DEFAULT_LEVEL : defaultLevelOf(policy),
-    known: false,
-    asks,
-  };
 }
 
 /**
@@ -777,10 +755,10 @@ export function levelFor(policy, host) {
  * site entry's shape, or null when it holds none Sval can read.
  *
  * @param {object|null|undefined} policy
- * @param {"downloads"|"uploads"|"devtools"|"markup"} kind
+ * @param {string} kind One of `ANSWER_KINDS`.
  * @returns {unknown}
  */
-function fileDefaultOf(policy, kind) {
+export function fileDefaultOf(policy, kind) {
   const defaults = mapOf(policy?.fileDefaults);
   const value =
     defaults && Object.hasOwn(defaults, kind) ? defaults[kind] : null;
@@ -789,7 +767,7 @@ function fileDefaultOf(policy, kind) {
 
 /**
  * @param {object|null|undefined} policy
- * @param {"downloads"|"uploads"|"devtools"|"markup"} kind
+ * @param {string} kind One of `ANSWER_KINDS`.
  * @param {string} host A host or a site.
  * @returns {"allow"|"deny"|null} What the user decided for the most
  *   specific name along `host`'s scope chain with an entry Sval can read,
@@ -824,7 +802,10 @@ export function uploadFoldersFor(policy, host) {
 }
 
 /**
- * What a load of `host` gets under `policy`.
+ * What a load of `host` gets under `policy`: its Open pages answer, or
+ * Every site's where it has none. A local site (`localPlaceOf`) with no
+ * answer of its own asks under any Every site answer but Deny: the user
+ * chose that answer for sites on the internet (spec §5.2).
  *
  * @param {object|null} policy An agent's policy, as `store.policyOf` gives it.
  *   Null is an agent Sval does not know.
@@ -835,11 +816,47 @@ export function decideLoad(policy, host) {
   if (!policy || typeof policy !== "object") {
     return "deny";
   }
-  const { level, asks } = levelFor(policy, host);
-  if (asks) {
-    return "ask";
+  const own = openRuleFor(policy, host);
+  if (own) {
+    return own;
   }
-  return level === "blocked" ? "deny" : "allow";
+  const every = defaultOf(policy);
+  if (every !== "allow") {
+    return every;
+  }
+  const site = scopeChain(host).at(-1) ?? host;
+  return localPlaceOf(site) === null ? "allow" : "ask";
+}
+
+/**
+ * What a write the agent's input sends from a page of `host` gets (spec
+ * §5.3): Deny where the agent can't open the page's site, else the site's
+ * Make changes, or Every site's where it has none, and Ask where neither
+ * answers.
+ *
+ * @param {object|null} policy An agent's policy, as `store.policyOf` gives it.
+ *   Null is an agent Sval does not know, whose writes are refused.
+ * @param {string|null} host A host or a site, or null for a page with no
+ *   site, which gets Every site's Make changes. Under Every site's Open
+ *   pages Deny it gets Deny: the user kept the agent off every site.
+ * @returns {"allow"|"deny"|"ask"}
+ */
+export function decideChanges(policy, host) {
+  if (!policy || typeof policy !== "object") {
+    return "deny";
+  }
+  if (host === null) {
+    if (defaultOf(policy) === "deny") {
+      return "deny";
+    }
+    return (
+      filePermissionOf("changes", fileDefaultOf(policy, "changes")) ?? "ask"
+    );
+  }
+  if (decideLoad(policy, host) === "deny") {
+    return "deny";
+  }
+  return filePermissionFor(policy, "changes", host) ?? "ask";
 }
 
 /**

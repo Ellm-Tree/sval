@@ -10,7 +10,8 @@
 /**
  * A page in an agent's tab opens another application only as the agent's
  * apps permission says (agent-control spec §5.2): the first launch of a
- * scheme from a site asks, a Blocked or Read only site opens nothing, and
+ * scheme from a site asks, a site the agent can't open opens nothing, a
+ * site's Make changes plays no part, and
  * Gecko's own dispatcher goes on as in any tab once Sval allows. Every way a
  * page launches reaches the dispatcher, so each is tried here: a link the
  * agent clicks, a link to a scheme Gecko does not expose, a frame, and a
@@ -138,11 +139,14 @@ function addLaunchers(browser) {
 /**
  * An agent's tab on `PAGE` with the launchers, and a ref finder for it.
  *
- * @param {object} [sites] Site levels for the agent.
+ * @param {object} [changes] Sites' Make changes answers for the agent.
  * @returns {Promise<object>}
  */
-async function appsSetup(sites = { "example.com": "full" }) {
-  const setup = await agentSetup({ sites });
+async function appsSetup(changes = { "example.com": "allow" }) {
+  const setup = await agentSetup({
+    sites: { "example.com": "allow" },
+    changes,
+  });
   const { call, tabs, agent } = setup;
   const { tab } = await call("open_tab", { url: PAGE });
   const { browser } = await tabs.tabIn(agent, tab);
@@ -254,27 +258,33 @@ add_task(async function always_deny_covers_the_scheme() {
   Assert.deepEqual(launched, []);
 });
 
-add_task(async function a_read_only_site_opens_nothing() {
-  const setup = await appsSetup({ "example.com": "read-only" });
+/**
+ * Opening an app is a question of its own: a site whose Make changes is
+ * Deny still asks about it, and the answer decides.
+ */
+add_task(async function a_site_denying_changes_still_asks_about_apps() {
+  const setup = await appsSetup({ "example.com": "deny" });
   launched.length = 0;
   const handling = nextHandling();
   await SpecialPowers.spawn(setup.browser, [], () =>
     content.document.getElementById("app").click()
   );
+  const doc = await alertIn();
+  Assert.equal(doc.dataset.kind, "app", "the launch is asked about");
+  await choose(doc, "deny");
   await within(await handling, 10_000, "the launch");
-  Assert.equal(setup.alerts.opened, 0, "nothing is asked");
-  Assert.deepEqual(launched, [], "and nothing opens");
+  Assert.deepEqual(launched, [], "and Deny opens nothing");
 });
 
 /**
  * The site that asks is the frame's, and the tab's top-level page counts
- * too: either one Blocked or Read only opens nothing.
+ * too: where the agent can't open either one, nothing opens.
  */
 add_task(async function a_frame_is_judged_by_its_site_and_its_top() {
   await SpecialPowers.pushPrefEnv({
     set: [["dom.block_external_protocol_in_iframes", false]],
   });
-  const setup = await appsSetup({ "example.com": "full" });
+  const setup = await appsSetup();
   const { browser, alerts, store, agent } = setup;
   await SpecialPowers.spawn(browser, [ORG_PAGE], async page => {
     const frame = content.document.getElementById("ext");
@@ -311,13 +321,13 @@ add_task(async function a_frame_is_judged_by_its_site_and_its_top() {
   await choose(doc, "deny");
   await within(await asked, 10_000, "the denied launch");
 
-  await store.setSiteLevel(agent.agentId, "example.org", "read-only");
+  await store.setSiteOpen(agent.agentId, "example.org", "deny");
   const opened = alerts.opened;
-  await within(await launchInFrame(), 10_000, "a read only frame");
-  await store.setSiteLevel(agent.agentId, "example.org", "full");
+  await within(await launchInFrame(), 10_000, "a frame the agent can't open");
+  await store.setSiteOpen(agent.agentId, "example.org", "allow");
   await store.setAppPermission(agent.agentId, "example.org", SCHEME, "allow");
-  await store.setSiteLevel(agent.agentId, "example.com", "read-only");
-  await within(await launchInFrame(), 10_000, "a read only top");
+  await store.setSiteOpen(agent.agentId, "example.com", "deny");
+  await within(await launchInFrame(), 10_000, "a top the agent can't open");
   Assert.equal(alerts.opened, opened, "neither asks");
   Assert.deepEqual(launched, [], "and neither opens anything");
 });
@@ -382,7 +392,10 @@ add_task(async function a_tab_the_user_took_opens_as_the_users() {
 });
 
 add_task(async function a_tool_never_opens_an_app() {
-  const { call } = await agentSetup({ sites: { "example.com": "full" } });
+  const { call } = await agentSetup({
+    sites: { "example.com": "allow" },
+    changes: { "example.com": "allow" },
+  });
   await Assert.rejects(
     call("open_tab", { url: EXTERNAL }),
     e => e.code === "unsupported_url"

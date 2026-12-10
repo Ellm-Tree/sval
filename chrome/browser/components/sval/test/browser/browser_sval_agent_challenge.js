@@ -48,7 +48,8 @@ function challengeSetup() {
   // A check another task completed is not completed for this one.
   Services.cookies.removeAll();
   return agentSetup({
-    sites: { "example.com": "full", "example.org": "full" },
+    sites: { "example.com": "allow", "example.org": "allow" },
+    changes: { "example.com": "allow", "example.org": "allow" },
   });
 }
 

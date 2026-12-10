@@ -21,17 +21,22 @@ add_setup(async function () {
   SvalAgents.registerPageActorForTests();
 });
 
-/** The levels the agents here have: full access to the test pages' sites. */
-const SITES = { "example.com": "full", "example.org": "full" };
+/**
+ * What the agents here may do: open the test pages' sites and make changes
+ * there.
+ */
+const SITES = { "example.com": "allow", "example.org": "allow" };
+const CHANGES = { "example.com": "allow", "example.org": "allow" };
 
 /**
  * A paired agent, on the stack the product builds.
  *
- * @param {object} [sites] Its levels.
+ * @param {object} [sites] Its sites' Open pages answers.
+ * @param {object} [changes] Its sites' Make changes answers.
  * @returns {Promise<object>} `agentSetup`'s.
  */
-function agentTools(sites = SITES) {
-  return agentSetup({ sites });
+function agentTools(sites = SITES, changes = CHANGES) {
+  return agentSetup({ sites, changes });
 }
 
 /** Answers with the status in its query string. */
@@ -74,8 +79,8 @@ async function closedPort() {
 add_task(async function a_failed_load_has_a_stable_code() {
   const { call } = await agentTools({
     ...SITES,
-    "sval-no-such-host.invalid": "full",
-    "127.0.0.1": "full",
+    "sval-no-such-host.invalid": "allow",
+    "127.0.0.1": "allow",
   });
   const failure = async url => {
     try {
@@ -123,7 +128,7 @@ add_task(async function a_tls_failure_has_a_stable_code() {
     open.forEach(transport => transport.close(Cr.NS_OK));
     server.close();
   });
-  const { call } = await agentTools({ ...SITES, "127.0.0.1": "full" });
+  const { call } = await agentTools({ ...SITES, "127.0.0.1": "allow" });
   await Assert.rejects(
     call("open_tab", { url: `https://127.0.0.1:${server.port}/` }),
     e => e.code === "tls_error",

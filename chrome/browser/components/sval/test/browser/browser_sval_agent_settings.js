@@ -198,7 +198,8 @@ add_task(async function unused_agent_workspaces_are_kept_as_set() {
 
 add_task(async function paired_agents_are_listed() {
   const { store, claude } = await pairTwo();
-  await store.setSiteLevel(claude, "a.example", "full");
+  await store.setSiteOpen(claude, "a.example", "allow");
+  await store.setFilePermission(claude, "changes", "a.example", "allow");
   const ui = await openAgents();
 
   await TestUtils.waitForCondition(() => ui.rows().length === 2, "two rows");
@@ -209,7 +210,8 @@ add_task(async function paired_agents_are_listed() {
     meta.querySelector(".sval-agent-ws"),
     "the agent's workspace is named"
   );
-  Assert.equal(meta.dataset.level, "ask", "other sites ask on first visit");
+  Assert.equal(meta.dataset.open, "ask", "other sites ask on first visit");
+  Assert.equal(meta.dataset.changes, "ask", "and before each change");
   Assert.equal(meta.dataset.rules, "1", "with one site rule");
   Assert.ok(
     !ui.row("Codex").querySelector(".sval-agent-ws"),
@@ -264,9 +266,10 @@ add_task(async function deleting_an_agents_workspace_leaves_it_paired() {
   );
 });
 
-add_task(async function a_level_is_edited_in_place() {
+add_task(async function site_rules_are_edited_in_place() {
   const { store, claude } = await pairTwo();
-  await store.setSiteLevel(claude, "a.example", "read-only");
+  await store.setSiteOpen(claude, "a.example", "allow");
+  await store.setFilePermission(claude, "changes", "a.example", "deny");
   await store.allowUploadFolders(
     claude,
     "b.example",
@@ -296,42 +299,53 @@ add_task(async function a_level_is_edited_in_place() {
   await ui.open("Codex");
   await ui.open("Claude Code");
 
-  const level = editor().querySelector(".sval-agent-defaults");
-  Assert.equal(
-    level.localName,
-    "sval-select",
-    "the levels are a select, as a rule's are"
-  );
-  await fieldDrawn(level);
-  const named = await accessibleOf(fieldInner(level));
-  Assert.equal(named.name, "Every site", "named by its legend");
-  setValue(ui.page, level, "full");
-  await TestUtils.waitForCondition(
-    () => store.policyOf(claude).default === "full",
-    "the default is set"
-  );
-  await TestUtils.waitForCondition(
-    () =>
-      ui.row("Claude Code").querySelector(".sval-agent-meta").dataset.level ===
-      "full",
-    "the summary follows"
-  );
-
   const control = (kind, site) =>
     ruleControl(editor, `[data-sval-key="${kind}:${claude}:${site}"]`);
-  const access = () => control("level", "a.example");
-  Assert.equal(access().value, "read-only");
-  setValue(ui.page, access(), "blocked");
+  const access = site => [
+    control("open", site).value,
+    control("changes", site).value,
+  ];
+  Assert.deepEqual(
+    access("a.example"),
+    ["allow", "deny"],
+    "a site's rule shows its Open pages and Make changes"
+  );
+  setValue(ui.page, control("open", "a.example"), "deny");
   await TestUtils.waitForCondition(
-    () => store.policyOf(claude).sites["a.example"] === "blocked",
-    "the site's level is set"
+    () => store.policyOf(claude).sites["a.example"] === "deny",
+    "the site's Open pages is set"
+  );
+  Assert.equal(
+    store.policyOf(claude).changes["a.example"],
+    "deny",
+    "and its Make changes is left as it was"
+  );
+  setValue(ui.page, control("changes", "a.example"), "allow");
+  await TestUtils.waitForCondition(
+    () => store.policyOf(claude).changes["a.example"] === "allow",
+    "the site's Make changes is set"
+  );
+  Assert.equal(
+    store.policyOf(claude).sites["a.example"],
+    "deny",
+    "and its Open pages is left as it was"
+  );
+  setValue(ui.page, control("changes", "a.example"), "");
+  await TestUtils.waitForCondition(
+    () => !("a.example" in store.policyOf(claude).changes),
+    "Same as every site removes the site's Make changes"
+  );
+  Assert.equal(
+    store.policyOf(claude).sites["a.example"],
+    "deny",
+    "and keeps its Open pages"
   );
 
   const uploads = control("uploads", "b.example");
-  Assert.equal(
-    control("level", "b.example").value,
-    "",
-    "a site with only a file rule reads Default"
+  Assert.deepEqual(
+    access("b.example"),
+    ["", ""],
+    "a site with only a file rule follows every site's"
   );
   Assert.equal(uploads.value, "allow", "an upload grant reads Allow");
   Assert.equal(uploads.title, PathUtils.tempDir, "with the folders it covers");
@@ -347,10 +361,96 @@ add_task(async function a_level_is_edited_in_place() {
   );
 
   // A change the gate makes while the editor is open shows at once.
-  await store.setSiteLevel(claude, "c.example", "full");
+  await store.setSiteOpen(claude, "c.example", "allow");
+  await store.setFilePermission(claude, "changes", "c.example", "allow");
   await TestUtils.waitForCondition(
-    () => control("level", "c.example"),
+    () => control("open", "c.example"),
     "a rule from a prompt answer appears"
+  );
+});
+
+/**
+ * Every site holds two answers, Open pages and Make changes, each Ask,
+ * Allow or Deny. Each control writes only its own answer, and the line
+ * under it says what the answer it holds does.
+ */
+add_task(async function every_sites_answers_are_set_apart() {
+  const { store, claude } = await pairTwo();
+  const ui = await openAgents();
+  await TestUtils.waitForCondition(() => ui.row("Claude Code"), "listed");
+  await ui.open("Claude Code");
+  const editor = ui.editor;
+  const meta = () => ui.row("Claude Code").querySelector(".sval-agent-meta");
+
+  const every = setting =>
+    editor().querySelector(`.sval-agent-defaults .sval-agent-every-${setting}`);
+  const what = setting =>
+    every(setting).closest(".sval-agent-setting").querySelector(".sval-note")
+      .textContent;
+  for (const setting of ["open", "changes"]) {
+    const choice = every(setting);
+    Assert.equal(choice.localName, "sval-choice", `${setting} is a choice`);
+    await choiceDrawn(choice);
+    Assert.equal(choice.value, "ask", `${setting} starts at Ask`);
+    Assert.ok(
+      (await accessibleOf(fieldInner(choice))).name,
+      `${setting} is named`
+    );
+  }
+
+  const openAsk = what("open");
+  const changesAsk = what("changes");
+  await pickChoice(every("open"), "allow");
+  await TestUtils.waitForCondition(
+    () => store.policyOf(claude).default === "allow",
+    "Open pages sets every site's default"
+  );
+  Assert.ok(
+    !store.policyOf(claude).fileDefaults,
+    "and leaves Make changes to ask"
+  );
+  await TestUtils.waitForCondition(
+    () => every("open").value === "allow" && what("open") !== openAsk,
+    "the line under Open pages says what Allow does"
+  );
+  Assert.equal(what("changes"), changesAsk, "Make changes' line stays");
+  await TestUtils.waitForCondition(
+    () => meta().dataset.open === "allow",
+    "the summary follows"
+  );
+  Assert.equal(meta().dataset.changes, "ask");
+
+  const openAllow = what("open");
+  await pickChoice(every("changes"), "deny");
+  await TestUtils.waitForCondition(
+    () => store.policyOf(claude).fileDefaults?.changes === "deny",
+    "Make changes sets every site's answer"
+  );
+  Assert.equal(
+    store.policyOf(claude).default,
+    "allow",
+    "and leaves Open pages as it was"
+  );
+  await TestUtils.waitForCondition(
+    () => every("changes").value === "deny" && what("changes") !== changesAsk,
+    "the line under Make changes says what Deny does"
+  );
+  Assert.equal(what("open"), openAllow, "Open pages' line stays");
+  await TestUtils.waitForCondition(
+    () => meta().dataset.changes === "deny",
+    "the summary follows"
+  );
+  Assert.equal(meta().dataset.open, "allow");
+
+  await pickChoice(every("changes"), "ask");
+  await TestUtils.waitForCondition(
+    () => !store.policyOf(claude).fileDefaults,
+    "Ask removes every site's Make changes"
+  );
+  Assert.equal(store.policyOf(claude).default, "allow");
+  await TestUtils.waitForCondition(
+    () => what("changes") === changesAsk,
+    "and its line says so again"
   );
 });
 
@@ -427,7 +527,8 @@ add_task(async function apps_and_upload_folders_are_edited_in_place() {
 
 add_task(async function a_site_is_added_and_removed_with_undo() {
   const { store, claude } = await pairTwo();
-  await store.setSiteLevel(claude, "amazon.co.uk", "read-only");
+  await store.setSiteOpen(claude, "amazon.co.uk", "allow");
+  await store.setFilePermission(claude, "changes", "amazon.co.uk", "deny");
   const ui = await openAgents();
   await TestUtils.waitForCondition(() => ui.row("Claude Code"), "listed");
   await ui.open("Claude Code");
@@ -444,9 +545,9 @@ add_task(async function a_site_is_added_and_removed_with_undo() {
     "the label names the field"
   );
   Assert.equal(
-    editor().querySelector(`[data-sval-key="adding-level:${claude}"]`).value,
-    "ask-before-writes",
-    "under Ask on first visit the level starts at Ask before writes"
+    editor().querySelector(`[data-sval-key="adding-open:${claude}"]`).value,
+    "allow",
+    "a new rule's Open pages starts at Allow"
   );
   const reading = () => editor().querySelector(".sval-add-row").dataset;
   const add = () =>
@@ -473,8 +574,12 @@ add_task(async function a_site_is_added_and_removed_with_undo() {
     new ui.page.KeyboardEvent("keydown", { key: "Enter", bubbles: true })
   );
   await TestUtils.waitForCondition(
-    () => store.policyOf(claude).sites["ocado.com"] === "ask-before-writes",
+    () => store.policyOf(claude).sites["ocado.com"] === "allow",
     "Enter adds the rule"
+  );
+  Assert.ok(
+    !("ocado.com" in store.policyOf(claude).changes),
+    "with Make changes left to every site's"
   );
   await TestUtils.waitForCondition(
     () => editor().querySelector(".sval-agent-rule-new"),
@@ -505,7 +610,9 @@ add_task(async function a_site_is_added_and_removed_with_undo() {
   await TestUtils.waitForCondition(() => {
     const policy = store.policyOf(claude);
     return (
-      !("amazon.co.uk" in policy.sites) && !("amazon.co.uk" in policy.downloads)
+      !("amazon.co.uk" in policy.sites) &&
+      !("amazon.co.uk" in policy.changes) &&
+      !("amazon.co.uk" in policy.downloads)
     );
   }, "every rule for the site is removed");
   const undo = await TestUtils.waitForCondition(
@@ -522,10 +629,11 @@ add_task(async function a_site_is_added_and_removed_with_undo() {
   await TestUtils.waitForCondition(() => {
     const policy = store.policyOf(claude);
     return (
-      policy.sites["amazon.co.uk"] === "read-only" &&
+      policy.sites["amazon.co.uk"] === "allow" &&
+      policy.changes["amazon.co.uk"] === "deny" &&
       policy.downloads["amazon.co.uk"] === "deny"
     );
-  }, "Undo puts both back");
+  }, "Undo puts every answer back");
 });
 
 /**
@@ -617,11 +725,13 @@ add_task(async function the_add_row_fits_twice_the_text_size() {
 add_task(async function the_rules_are_searched_and_shown_eight_at_first() {
   const { store, claude } = await pairTwo();
   for (let i = 0; i < 12; i++) {
-    await store.setSiteLevel(
-      claude,
-      `s${String(i).padStart(2, "0")}.example`,
-      i % 2 ? "full" : "blocked"
-    );
+    const site = `s${String(i).padStart(2, "0")}.example`;
+    if (i % 2) {
+      await store.setSiteOpen(claude, site, "allow");
+      await store.setFilePermission(claude, "changes", site, "allow");
+    } else {
+      await store.setSiteOpen(claude, site, "deny");
+    }
   }
   const ui = await openAgents();
   await TestUtils.waitForCondition(() => ui.row("Claude Code"), "listed");
@@ -655,8 +765,10 @@ add_task(async function the_rules_are_searched_and_shown_eight_at_first() {
   const nomatch = editor().querySelector(".sval-agent-nomatch");
   Assert.ok(nomatch.textContent.includes("nothing"), "no match is said");
   nomatch.querySelector(`[data-sval-key="clear:${claude}"]`).click();
-  setValue(ui.page, ui.byId("sval-agent-rules-filter"), "blocked");
-  Assert.equal(shown(), 6, "the filter narrows to one level");
+  setValue(ui.page, ui.byId("sval-agent-rules-filter"), "sites:deny");
+  Assert.equal(shown(), 6, "the filter narrows to one answer");
+  setValue(ui.page, ui.byId("sval-agent-rules-filter"), "changes:allow");
+  Assert.equal(shown(), 6, "of either setting");
 });
 
 add_task(async function unpair_confirms_and_closes_the_agent() {
@@ -767,4 +879,44 @@ add_task(async function access_off_hides_the_list_and_keeps_pairings() {
     !ui.byId("sval-agent-page").checkVisibility() && !ui.editor(),
     "and the agent's page stayed closed"
   );
+});
+
+/**
+ * Same as every site is picked from a rule's select list as any other
+ * choice, and takes the site's own answer away.
+ */
+add_task(async function same_as_every_site_is_picked_from_the_list() {
+  const { store, claude } = await pairTwo();
+  await store.setSiteOpen(claude, "a.example", "allow");
+  await store.setFilePermission(claude, "changes", "a.example", "allow");
+  const ui = await openAgents();
+  await TestUtils.waitForCondition(() => ui.row("Claude Code"), "listed");
+  await ui.open("Claude Code");
+  const control = kind =>
+    ruleControl(ui.editor, `[data-sval-key="${kind}:${claude}:a.example"]`);
+  await pickOption(control("changes"), "");
+  await TestUtils.waitForCondition(
+    () => !("a.example" in store.policyOf(claude).changes),
+    "Make changes follows every site"
+  );
+  await TestUtils.waitForCondition(
+    () => control("changes")?.value === "",
+    "and the select shows it"
+  );
+  Assert.equal(store.policyOf(claude).sites["a.example"], "allow");
+  await store.setFilePermission(claude, "changes", "a.example", "deny");
+  await TestUtils.waitForCondition(
+    () => control("changes")?.value === "deny",
+    "the rule is drawn again"
+  );
+  await pickOption(control("open"), "");
+  await TestUtils.waitForCondition(
+    () => !("a.example" in store.policyOf(claude).sites),
+    "Open pages follows every site"
+  );
+  await TestUtils.waitForCondition(
+    () => control("open")?.value === "",
+    "and the select shows it"
+  );
+  Assert.equal(store.policyOf(claude).changes["a.example"], "deny");
 });

@@ -7,7 +7,10 @@
  * the agent's own setting is not off.
  */
 
-import { ToolError } from "moz-src:///browser/components/sval/SvalAgentErrors.sys.mjs";
+import {
+  changesDeniedMessage,
+  ToolError,
+} from "moz-src:///browser/components/sval/SvalAgentErrors.sys.mjs";
 import { withFields } from "moz-src:///browser/components/sval/SvalAgentResult.sys.mjs";
 import { hostOfDocument } from "moz-src:///browser/components/sval/SvalAgentPolicy.sys.mjs";
 import {
@@ -49,7 +52,7 @@ function mergeWrites(outcomes) {
   for (const outcome of [
     "awaiting_approval",
     "denied",
-    "refused_read_only",
+    "changes_denied",
     "allowed",
   ]) {
     if (outcomes.includes(outcome)) {
@@ -154,9 +157,12 @@ export const callPageTool = {
     );
     if (decision.action === "refused") {
       throw new ToolError(
-        "policy_denied",
-        `${site} is read-only for you, and this tool does not say it only reads.`,
-        { tab, writes: "refused_read_only" }
+        "changes_denied",
+        changesDeniedMessage(
+          [site],
+          "Sval didn't run this tool, which doesn't say it only reads"
+        ),
+        { tab, writes: "changes_denied" }
       );
     }
     let allowWrites = decision.action === "run_allowed";

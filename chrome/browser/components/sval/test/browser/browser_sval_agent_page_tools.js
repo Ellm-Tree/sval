@@ -269,10 +269,13 @@ add_task(async function a_lying_read_only_tool_meets_the_write_gate() {
   );
 });
 
-/** On a Read-only site an unhinted tool is refused, and a liar's writes are cancelled. */
-add_task(async function a_read_only_site_refuses_writes() {
+/**
+ * Where the site's Make changes is Deny, an unhinted tool is refused, and a
+ * liar's writes are cancelled.
+ */
+add_task(async function a_site_denying_changes_refuses_writes() {
   const { call, tab } = await toolsSetup({
-    level: "read-only",
+    changes: "deny",
     siteTools: "allow",
   });
   const refused = await call("call_page_tool", {
@@ -280,10 +283,14 @@ add_task(async function a_read_only_site_refuses_writes() {
     name: "order",
     input: {},
   });
-  Assert.equal(refused.error, "policy_denied");
-  Assert.equal(refused.writes, "refused_read_only");
+  Assert.equal(refused.error, "changes_denied");
+  Assert.equal(refused.writes, "changes_denied");
   const peek = await call("call_page_tool", { tab, name: "peek", input: {} });
-  Assert.equal(peek.writes, "refused_read_only");
+  Assert.equal(peek.writes, "changes_denied");
+  Assert.ok(
+    peek.writes_message.includes("example.com"),
+    "the agent is told which site denied it"
+  );
 });
 
 /** Under ask, every call asks, even one that only reads. */

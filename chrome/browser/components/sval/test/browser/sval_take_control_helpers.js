@@ -50,7 +50,8 @@ async function showTab(win, tab) {
  */
 async function layerSetup(options = {}) {
   const setup = await agentSetup({
-    sites: { "example.com": "full" },
+    sites: { "example.com": "allow" },
+    changes: { "example.com": "allow" },
     ...options,
   });
   const { tab } = await setup.call("open_tab", { url: INPUT });

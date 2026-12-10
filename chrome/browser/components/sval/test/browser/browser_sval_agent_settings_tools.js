@@ -35,7 +35,8 @@ add_setup(async function () {
 
 /**
  * Pairs one agent with a site of each kind: an allowed site with two
- * remembered tools, a site with only a tools setting, and a blocked site.
+ * remembered tools, a site with only a tools setting, and a site the agent
+ * can't open.
  *
  * @returns {Promise<{store, id: string}>}
  */
@@ -46,7 +47,7 @@ async function pairWithTools() {
     label: "Claude Code",
     workspaceId: SvalWindowWorkspace.of(window).id,
   });
-  await store.setSiteLevel(id, "github.com", "ask-before-writes");
+  await store.setSiteOpen(id, "github.com", "allow");
   await store.setPageToolSite(id, "github.com", "allow");
   await store.grantPageTool(id, "github.com", "search_code", HASH_A);
   await store.grantPageTool(
@@ -56,7 +57,7 @@ async function pairWithTools() {
     HASH_B
   );
   await store.setPageToolSite(id, "ocado.com", "allow");
-  await store.setSiteLevel(id, "paypal.com", "blocked");
+  await store.setSiteOpen(id, "paypal.com", "deny");
   return { store, id };
 }
 
@@ -221,7 +222,7 @@ add_task(async function the_agent_chooses_off_ask_or_on() {
   ui.control("remove", "github.com").click();
   await TestUtils.waitForCondition(
     () => !("github.com" in store.policyOf(id).sites),
-    "the level is removed"
+    "the rule is removed"
   );
   const policy = store.policyOf(id);
   Assert.equal(policy.pageToolSites["github.com"], "allow");
@@ -234,15 +235,18 @@ add_task(async function each_site_is_ask_allowed_or_blocked() {
   const select = site => ui.control("page-tool-site", site);
   Assert.equal(select("github.com").value, "allow");
   Assert.equal(
-    ui.control("level", "ocado.com").value,
+    ui.control("open", "ocado.com").value,
     "",
-    "a tools-only site reads Default"
+    "a tools-only site reads Same as every site"
   );
 
   const paypal = select("paypal.com");
-  Assert.ok(paypal.disabled, "a Blocked site's tools can't be changed");
+  Assert.ok(
+    paypal.disabled,
+    "the tools of a site the agent can't open are locked"
+  );
   Assert.ok(paypal.title.includes("paypal.com"), "and the site says why");
-  setValue(ui.page, ui.control("level", "paypal.com"), "full");
+  setValue(ui.page, ui.control("open", "paypal.com"), "allow");
   await TestUtils.waitForCondition(() => !select("paypal.com").disabled);
   setValue(ui.page, select("paypal.com"), "allow");
   await TestUtils.waitForCondition(
@@ -270,7 +274,7 @@ add_task(async function each_site_is_ask_allowed_or_blocked() {
     () => !("github.com" in store.policyOf(id).pageToolSites),
     "Ask removes the entry"
   );
-  Assert.ok(ui.sites().includes("github.com"), "the level keeps the row");
+  Assert.ok(ui.sites().includes("github.com"), "Open pages keeps the row");
 
   setValue(ui.page, select("ocado.com"), "");
   await TestUtils.waitForCondition(
@@ -406,13 +410,13 @@ add_task(async function undo_restores_the_remembered_tools() {
   await TestUtils.waitForCondition(() => {
     const policy = store.policyOf(id);
     return (
-      policy.sites["github.com"] === "ask-before-writes" &&
+      policy.sites["github.com"] === "allow" &&
       policy.pageToolSites["github.com"] === "allow" &&
       policy.pageToolGrants["github.com"]?.search_code === HASH_A &&
       policy.pageToolGrants["github.com"]?.['<img src="x" onerror="1">'] ===
         HASH_B
     );
-  }, "Undo puts back the level, the tools setting and the remembered tools");
+  }, "Undo puts back Open pages, the tools setting and the remembered tools");
   await TestUtils.waitForCondition(
     () => ui.remembered("github.com"),
     "and shows them"
@@ -439,16 +443,16 @@ add_task(async function ask_on_a_tools_only_site_counts_what_it_forgets() {
   Assert.ok(!ui.sites().includes("ocado.com"), "and the row is gone");
 });
 
-add_task(async function default_access_with_hidden_tools_offers_undo() {
+add_task(async function same_as_every_site_with_hidden_tools_offers_undo() {
   const { store, id } = await pairWithTools();
   const ui = await openEditor(id);
   await pickChoice(ui.q(".sval-agent-page-tools"), "off");
   await TestUtils.waitForCondition(() => !ui.q(".sval-agent-tool-site"));
 
-  setValue(ui.page, ui.control("level", "github.com"), "");
+  setValue(ui.page, ui.control("open", "github.com"), "");
   await TestUtils.waitForCondition(
     () => !("github.com" in store.policyOf(id).sites),
-    "the level is removed"
+    "Open pages is removed"
   );
   await TestUtils.waitForCondition(
     () => ui.said() === "removed" && ui.undo(),
@@ -463,14 +467,15 @@ add_task(async function default_access_with_hidden_tools_offers_undo() {
 
   ui.undo().click();
   await TestUtils.waitForCondition(
-    () => store.policyOf(id).sites["github.com"] === "ask-before-writes",
-    "Undo puts back the level"
+    () => store.policyOf(id).sites["github.com"] === "allow",
+    "Undo puts back Open pages"
   );
   Assert.ok(ui.sites().includes("github.com"));
 });
 
 /**
- * With its tools hidden, a site's rule is its level and file permissions.
+ * With its tools hidden, a site's rule is its Open pages and file
+ * permissions.
  * A removal Sval cannot save leaves all of it in place, and one it saves
  * takes all of it, keeps the hidden tools, and Undo puts back exactly what
  * was there.
@@ -502,7 +507,7 @@ add_task(async function a_removal_is_all_of_the_rule_or_none_of_it() {
     "the removal is said, with Undo"
   );
   const removed = store.policyOf(id);
-  Assert.ok(!("github.com" in removed.sites), "the level is removed");
+  Assert.ok(!("github.com" in removed.sites), "Open pages is removed");
   Assert.ok(!("github.com" in removed.downloads), "and the downloads rule");
   Assert.ok(!("github.com" in removed.uploads), "and the uploads rule");
   Assert.deepEqual(
@@ -533,23 +538,26 @@ add_task(async function an_undo_that_cannot_be_saved_says_so() {
     "the failure is said"
   );
   const policy = store.policyOf(id);
-  Assert.ok(!("github.com" in policy.sites), "the level stays removed");
+  Assert.ok(!("github.com" in policy.sites), "Open pages stays removed");
   Assert.ok(!("github.com" in policy.pageToolSites), "and the tools setting");
   Assert.ok(!ui.sites().includes("github.com"));
 });
 
-add_task(async function a_default_of_blocked_locks_site_tools() {
+add_task(async function every_site_denied_locks_site_tools() {
   const { store, id } = await pairWithTools();
-  await store.setDefault(id, "blocked");
+  await store.setDefault(id, "deny");
   const ui = await openEditor(id);
   const select = site => ui.control("page-tool-site", site);
-  Assert.ok(select("ocado.com").disabled, "a site with no rule is Blocked");
+  Assert.ok(
+    select("ocado.com").disabled,
+    "a site with no rule can't be opened"
+  );
   Assert.ok(select("ocado.com").title.includes("ocado.com"), "and says why");
-  Assert.ok(!select("github.com").disabled, "a site's own level counts");
+  Assert.ok(!select("github.com").disabled, "a site's own Open pages counts");
 
-  setValue(ui.page, ui.control("level", "ocado.com"), "full");
+  setValue(ui.page, ui.control("open", "ocado.com"), "allow");
   await TestUtils.waitForCondition(
     () => !select("ocado.com").disabled,
-    "a level of its own unlocks it"
+    "an Open pages of its own unlocks it"
   );
 });

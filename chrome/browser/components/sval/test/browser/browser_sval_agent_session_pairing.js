@@ -315,18 +315,22 @@ add_task(async function one_launch_pairs_once_and_two_pair_twice() {
 add_task(async function an_app_that_pairs_again_keeps_its_agent() {
   const launch = freshLaunch();
   const first = await pairAgent(await connectAgent({ launch }));
-  await SvalAgents.store.setSiteLevel(first.agentId, "example.com", "full");
+  await SvalAgents.store.setSiteOpen(first.agentId, "example.com", "allow");
+  await SvalAgents.store.setFilePermission(
+    first.agentId,
+    "changes",
+    "example.com",
+    "allow"
+  );
   const again = await pairAgent(await connectAgent({ launch }));
   Assert.equal(again.agentId, first.agentId, "the same agent");
   Assert.equal(
     SvalAgents.store.agents().filter(a => a.agentId === first.agentId).length,
     1
   );
-  Assert.equal(
-    SvalAgents.store.policyOf(first.agentId).sites["example.com"],
-    "full",
-    "its rules stay"
-  );
+  const kept = SvalAgents.store.policyOf(first.agentId);
+  Assert.equal(kept.sites["example.com"], "allow", "its rules stay");
+  Assert.equal(kept.changes["example.com"], "allow");
 });
 
 add_task(async function a_denied_shared_pairing_denies_both() {

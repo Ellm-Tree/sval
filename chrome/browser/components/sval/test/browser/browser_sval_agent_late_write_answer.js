@@ -10,8 +10,8 @@
  * What the user's answer about an agent's writes covers (agent-control spec
  * §5.3): Allow and Deny answer for the writes the alert lists alone, so the
  * page's next write, such as an autosave, is asked about again. "Always
- * allow" and "Always deny" set the site's level, which decides every later
- * write without an alert.
+ * allow" and "Always deny" set the site's Make changes, which decides every
+ * later write without an alert.
  */
 
 const { SvalAgents } = ChromeUtils.importESModule(
@@ -193,9 +193,9 @@ add_task(async function always_allow_sends_the_sites_later_writes_unasked() {
   await stopped(late);
   Assert.ok(Components.isSuccessCode(late.stopped[0]));
   Assert.equal(
-    store.policyOf(agent.agentId).sites["example.com"],
-    "full",
-    "the site is Full access"
+    store.policyOf(agent.agentId).changes["example.com"],
+    "allow",
+    "the site's Make changes is Allow"
   );
 
   const autosave = requestsTo("/sval-autosave");
@@ -213,9 +213,9 @@ add_task(async function always_deny_refuses_the_sites_later_writes_unasked() {
   await stopped(late);
   Assert.deepEqual(late.stopped, [Cr.NS_ERROR_ABORT]);
   Assert.equal(
-    store.policyOf(agent.agentId).sites["example.com"],
-    "read-only",
-    "the site is Read only"
+    store.policyOf(agent.agentId).changes["example.com"],
+    "deny",
+    "the site's Make changes is Deny"
   );
 
   const autosave = requestsTo("/sval-autosave");

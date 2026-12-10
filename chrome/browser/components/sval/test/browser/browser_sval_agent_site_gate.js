@@ -32,12 +32,14 @@ add_setup(async function () {
 });
 
 /**
- * A page's own navigation to a Blocked site is refused, and the tab shows
- * about:agentblocked at the address, which the agent may read.
+ * A page's own navigation to a site the agent can't open is refused, and
+ * the tab shows about:agentblocked at the address, which the agent may
+ * read.
  */
 add_task(async function a_page_cannot_go_to_a_blocked_site() {
   const { tabs, agent, call, win, alerts } = await agentSetup({
-    sites: { "example.com": "full", "example.org": "blocked" },
+    sites: { "example.com": "allow", "example.org": "deny" },
+    changes: { "example.com": "allow" },
   });
   const stops = stopsIn(win);
   const { tab } = await call("open_tab", { url: LINKS });
@@ -54,12 +56,13 @@ add_task(async function a_page_cannot_go_to_a_blocked_site() {
 });
 
 /**
- * The agent's own load of a Blocked site shows the same page, and answers
- * with it and HTTP's Forbidden.
+ * The agent's own load of a site it can't open shows the same page, and
+ * answers with it and HTTP's Forbidden.
  */
 add_task(async function the_agents_load_of_a_blocked_site_answers_403() {
   const { tabs, agent, call, alerts } = await agentSetup({
-    sites: { "example.com": "full", "example.org": "blocked" },
+    sites: { "example.com": "allow", "example.org": "deny" },
+    changes: { "example.com": "allow" },
   });
   const { tab } = await call("open_tab", { url: LINKS });
   const moved = await call("navigate_tab", { tab, to: ORG_PAGE });
@@ -76,7 +79,8 @@ add_task(async function the_agents_load_of_a_blocked_site_answers_403() {
 /** A redirect is a load of its own, and is checked as one. */
 add_task(async function a_redirect_to_a_blocked_site_is_cancelled() {
   const { tabs, agent, call, win } = await agentSetup({
-    sites: { "example.com": "full", "example.org": "blocked" },
+    sites: { "example.com": "allow", "example.org": "deny" },
+    changes: { "example.com": "allow" },
   });
   const stops = stopsIn(win);
   const { tab } = await call("open_tab", { url: LINKS });
@@ -92,7 +96,8 @@ add_task(async function a_redirect_to_a_blocked_site_is_cancelled() {
  */
 add_task(async function a_new_tabs_first_redirect_is_checked() {
   const { tabs, agent, call } = await agentSetup({
-    sites: { "example.com": "full", "example.org": "blocked" },
+    sites: { "example.com": "allow", "example.org": "deny" },
+    changes: { "example.com": "allow" },
   });
   const opened = await call("open_tab", {
     url: ROOT + "sval_agent_redirect.sjs?" + encodeURIComponent(ORG_PAGE),
@@ -104,7 +109,8 @@ add_task(async function a_new_tabs_first_redirect_is_checked() {
 
 add_task(async function a_page_going_to_a_new_site_waits_for_allow() {
   const { tabs, agent, store, call } = await agentSetup({
-    sites: { "example.com": "full" },
+    sites: { "example.com": "allow" },
+    changes: { "example.com": "allow" },
   });
   const { tab } = await call("open_tab", { url: LINKS });
   const { browser } = await tabs.tabIn(agent, tab);
@@ -125,15 +131,13 @@ add_task(async function a_page_going_to_a_new_site_waits_for_allow() {
   await choose(doc, "allow");
   await within(loaded, 10_000, "the tab's load");
   Assert.equal(browser.currentURI.spec, NET_PAGE);
-  Assert.equal(
-    store.policyOf(agent.agentId).sites["example.net"],
-    "ask-before-writes"
-  );
+  Assert.equal(store.policyOf(agent.agentId).sites["example.net"], "allow");
 });
 
 add_task(async function a_page_going_to_a_new_site_is_stopped_by_deny() {
   const { tabs, agent, store, call, win } = await agentSetup({
-    sites: { "example.com": "full" },
+    sites: { "example.com": "allow" },
+    changes: { "example.com": "allow" },
   });
   const stops = stopsIn(win);
   const { tab } = await call("open_tab", { url: LINKS });
@@ -143,12 +147,13 @@ add_task(async function a_page_going_to_a_new_site_is_stopped_by_deny() {
   await refused(stops, browser, NET_PAGE);
   await blockedPage(browser);
   Assert.equal(browser.currentURI.spec, NET_PAGE);
-  Assert.equal(store.policyOf(agent.agentId).sites["example.net"], "blocked");
+  Assert.equal(store.policyOf(agent.agentId).sites["example.net"], "deny");
 });
 
 add_task(async function a_users_load_in_an_agent_tab_is_checked() {
   const { tabs, agent, call, win } = await agentSetup({
-    sites: { "example.com": "full", "example.org": "blocked" },
+    sites: { "example.com": "allow", "example.org": "deny" },
+    changes: { "example.com": "allow" },
   });
   const stops = stopsIn(win);
   const { tab } = await call("open_tab", { url: LINKS });
@@ -160,7 +165,8 @@ add_task(async function a_users_load_in_an_agent_tab_is_checked() {
 
 add_task(async function a_load_after_the_call_returned_is_checked() {
   const { tabs, agent, call, win } = await agentSetup({
-    sites: { "example.com": "full", "example.org": "blocked" },
+    sites: { "example.com": "allow", "example.org": "deny" },
+    changes: { "example.com": "allow" },
   });
   const stops = stopsIn(win);
   const { tab } = await call("open_tab", { url: LINKS });
@@ -180,10 +186,11 @@ add_task(async function a_load_after_the_call_returned_is_checked() {
  */
 add_task(async function tools_refuse_a_page_on_a_site_now_blocked() {
   const { agent, store, call } = await agentSetup({
-    sites: { "example.com": "full" },
+    sites: { "example.com": "allow" },
+    changes: { "example.com": "allow" },
   });
   const { tab } = await call("open_tab", { url: LINKS });
-  await store.setSiteLevel(agent.agentId, "example.com", "blocked");
+  await store.setSiteOpen(agent.agentId, "example.com", "deny");
   for (const [name, args] of [
     ["get_snapshot", { tab }],
     ["get_screenshot", { tab }],
@@ -219,7 +226,8 @@ add_task(async function tools_refuse_a_page_on_a_site_now_blocked() {
  */
 add_task(async function a_back_to_a_site_blocked_since_is_refused() {
   const { tabs, agent, store, call, win } = await agentSetup({
-    sites: { "example.com": "full", "example.org": "full" },
+    sites: { "example.com": "allow", "example.org": "allow" },
+    changes: { "example.com": "allow", "example.org": "allow" },
   });
   const stops = stopsIn(win);
   const { tab } = await call("open_tab", { url: ORG_PAGE });
@@ -245,7 +253,7 @@ add_task(async function a_back_to_a_site_blocked_since_is_refused() {
   Assert.equal(left().URI.spec, ORG_PAGE, "the page left is the one before");
   Assert.ok(left().isInBFCache, "the page left is cached");
 
-  await store.setSiteLevel(agent.agentId, "example.org", "blocked");
+  await store.setSiteOpen(agent.agentId, "example.org", "deny");
   Assert.ok(!left().isInBFCache, "the rule change dropped the cached page");
   // The window's back is refused under the agent's overlay
   // (`SvalAgentMarking`), so the page goes back itself.
@@ -261,7 +269,8 @@ add_task(async function a_back_to_a_site_blocked_since_is_refused() {
  */
 add_task(async function an_input_that_waited_meets_the_site_as_it_is_now() {
   const { tabs, agent, store, call } = await agentSetup({
-    sites: { "example.com": "full" },
+    sites: { "example.com": "allow" },
+    changes: { "example.com": "allow" },
     polite: true,
   });
   const { tab } = await call("open_tab", { url: PAGE });
@@ -296,7 +305,7 @@ add_task(async function an_input_that_waited_meets_the_site_as_it_is_now() {
     2 * politeRules(agent.agentId).interval_ms,
     "the second click's turn comes"
   );
-  await store.setSiteLevel(agent.agentId, "example.com", "blocked");
+  await store.setSiteOpen(agent.agentId, "example.com", "deny");
   await fetch(`${slow}?release=${key}`);
   await first;
   await Assert.rejects(
@@ -321,7 +330,8 @@ add_task(async function an_input_that_waited_meets_the_site_as_it_is_now() {
  */
 add_task(async function a_users_own_tab_is_never_gated() {
   const { agent, store, gate, call } = await agentSetup({
-    sites: { "example.com": "full", "example.org": "blocked" },
+    sites: { "example.com": "allow", "example.org": "deny" },
+    changes: { "example.com": "allow" },
   });
   await call("open_tab", { url: LINKS });
   const alerts = countAlerts();
@@ -370,7 +380,8 @@ add_task(async function a_users_own_tab_is_never_gated() {
  */
 add_task(async function a_page_the_tab_turned_into_a_blob_is_not_read() {
   const { tabs, agent, call } = await agentSetup({
-    sites: { "example.com": "full" },
+    sites: { "example.com": "allow" },
+    changes: { "example.com": "allow" },
   });
   const { tab } = await call("open_tab", { url: LINKS });
   const { browser } = await tabs.tabIn(agent, tab);
@@ -405,7 +416,8 @@ add_task(async function a_page_the_tab_turned_into_a_blob_is_not_read() {
  */
 add_task(async function a_pdf_is_the_site_it_came_from() {
   const { call, store, agent, tabs, gate } = await agentSetup({
-    sites: { "example.com": "full" },
+    sites: { "example.com": "allow" },
+    changes: { "example.com": "allow" },
   });
   const { tab } = await call("open_tab", { url: ROOT + "sval_agent_doc.pdf" });
   const { browser } = await tabs.tabIn(agent, tab);
@@ -421,7 +433,7 @@ add_task(async function a_pdf_is_the_site_it_came_from() {
   const shot = await call("get_snapshot", { tab });
   Assert.equal(shot.tab, tab, "an allowed site's PDF can be read");
 
-  await store.setSiteLevel(agent.agentId, "example.com", "blocked");
+  await store.setSiteOpen(agent.agentId, "example.com", "deny");
   await Assert.rejects(
     call("get_snapshot", { tab }),
     e => e.code === "policy_denied",
@@ -448,7 +460,8 @@ add_task(async function an_error_page_reads_as_the_address_that_failed() {
   // eslint-disable-next-line sdl/no-insecure-url
   const url = `http://127.0.0.1:${server.port}/`;
   const { call, tabs, agent, gate } = await agentSetup({
-    sites: { "example.com": "full", "127.0.0.1": "full" },
+    sites: { "example.com": "allow", "127.0.0.1": "allow" },
+    changes: { "example.com": "allow", "127.0.0.1": "allow" },
   });
   const { tab } = await call("open_tab", { url: PAGE });
   const { browser } = await tabs.tabIn(agent, tab);
@@ -476,7 +489,8 @@ add_task(async function an_error_page_reads_as_the_address_that_failed() {
  */
 add_task(async function a_crafted_error_page_is_not_read() {
   const { call, tabs, agent } = await agentSetup({
-    sites: { "example.com": "full" },
+    sites: { "example.com": "allow" },
+    changes: { "example.com": "allow" },
   });
   const { tab } = await call("open_tab", { url: PAGE });
   const { browser } = await tabs.tabIn(agent, tab);

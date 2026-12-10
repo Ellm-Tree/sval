@@ -385,7 +385,6 @@
         clientsPath: byId("sval-agent-clients-path"),
         clientsJson: byId("sval-agent-clients-json"),
         agentPage: byId("sval-agent-page"),
-        agentMeta: byId("sval-agent-meta"),
         agentCards: byId("sval-agent-cards"),
         // The editor is drawn afresh on each change, so its status line and
         // its search's count are kept across draws, and speak each message
@@ -740,7 +739,7 @@
           )
         )
       );
-      this._drawAgentPage(agents, policies, workspaces);
+      this._drawAgentPage(agents, policies);
     },
 
     /**
@@ -903,15 +902,14 @@
     },
 
     /**
-     * The page of the agent whose page shows: its name, what Sval knows of
-     * it, and its permissions. An agent unpaired while its page shows takes
+     * The page of the agent whose page shows: its name and its
+     * permissions. An agent unpaired while its page shows takes
      * the page with it.
      *
      * @param {object[]} agents
      * @param {object[]} policies
-     * @param {object} workspaces From `_agentWorkspaces`.
      */
-    _drawAgentPage(agents, policies, workspaces) {
+    _drawAgentPage(agents, policies) {
       const id = this._agentView.open;
       if (!id) {
         return;
@@ -928,15 +926,6 @@
         "--sval-pane-icon",
         `url("${lazy.agentMarkURL(lazy.agentBrandOf(agent.label))}")`
       );
-      const held = agent.workspaces.filter(w => workspaces[w.workspaceId]);
-      let where = "";
-      if (held.length === 1) {
-        where = `Works in ${workspaces[held[0].workspaceId].name}`;
-      } else if (held.length) {
-        where = `Works in ${held.length} Workspaces`;
-      }
-      this._setText(els.agentMeta, where);
-      els.agentMeta.hidden = !els.agentMeta.textContent;
       const unpair = this._el(
         "sval-button",
         { type: "danger", dataset: { svalKey: `page-unpair:${id}` } },

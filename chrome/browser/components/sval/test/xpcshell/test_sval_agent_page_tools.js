@@ -61,29 +61,40 @@ add_task(function page_text_is_printable_and_capped() {
   Assert.equal(clean(undefined, 5), "");
 });
 
-/** The table of spec §4.3, one row at a time. */
+/**
+ * The table of spec §4.3, one row at a time, by the site's Make changes
+ * (`decideChanges`).
+ */
 add_task(function a_call_is_decided_as_the_spec_tabulates() {
   const cases = [
     // B ask
-    ["ask", "read-only", true, false, { action: "ask", always: false }],
-    ["ask", "read-only", false, false, { action: "refused" }],
-    ["ask", "ask-before-writes", true, false, { action: "ask", always: false }],
-    ["ask", "ask-before-writes", false, true, { action: "ask", always: false }],
-    ["ask", "full", false, false, { action: "ask", always: false }],
+    ["ask", "deny", true, false, { action: "ask", always: false }],
+    ["ask", "deny", false, false, { action: "refused" }],
+    ["ask", "deny", false, true, { action: "refused" }],
+    ["ask", "ask", true, false, { action: "ask", always: false }],
+    ["ask", "ask", false, true, { action: "ask", always: false }],
+    ["ask", "allow", false, false, { action: "ask", always: false }],
+    ["ask", "allow", true, true, { action: "ask", always: false }],
     // B on
-    ["on", "read-only", true, false, { action: "run" }],
-    ["on", "read-only", false, true, { action: "refused" }],
-    ["on", "ask-before-writes", true, false, { action: "run" }],
-    ["on", "ask-before-writes", false, true, { action: "run_allowed" }],
-    ["on", "ask-before-writes", false, false, { action: "ask", always: true }],
-    ["on", "full", false, false, { action: "run" }],
+    ["on", "deny", true, false, { action: "run" }],
+    ["on", "deny", false, true, { action: "refused" }],
+    ["on", "deny", false, false, { action: "refused" }],
+    ["on", "ask", true, false, { action: "run" }],
+    ["on", "ask", false, true, { action: "run_allowed" }],
+    ["on", "ask", false, false, { action: "ask", always: true }],
+    ["on", "allow", false, false, { action: "run" }],
+    ["on", "allow", true, true, { action: "run" }],
+    // An answer Sval does not know never grants more than asking.
     ["on", "nonsense", false, true, { action: "ask", always: false }],
+    ["on", "nonsense", false, false, { action: "ask", always: false }],
+    ["on", undefined, false, true, { action: "ask", always: false }],
+    ["ask", "nonsense", false, false, { action: "ask", always: false }],
   ];
-  for (const [setting, level, hinted, granted, expected] of cases) {
+  for (const [setting, changes, hinted, granted, expected] of cases) {
     Assert.deepEqual(
-      decideCall({ setting, level, hinted, granted }),
+      decideCall({ setting, changes, hinted, granted }),
       expected,
-      `${setting} / ${level} / hinted ${hinted} / granted ${granted}`
+      `${setting} / ${changes} / hinted ${hinted} / granted ${granted}`
     );
   }
 });
@@ -191,9 +202,10 @@ add_task(function loading_a_policy_drops_what_it_cannot_read() {
   Assert.deepEqual(policy.pageToolGrants, { "a.example": { search: HASH } });
 
   const untouched = cleanPolicy({
-    version: 3,
+    version: 4,
     default: "ask",
     sites: {},
+    changes: {},
     downloads: {},
     uploads: {},
     devtools: {},

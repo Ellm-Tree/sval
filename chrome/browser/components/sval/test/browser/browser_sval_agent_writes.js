@@ -9,7 +9,7 @@
 /**
  * The write gate (agent-control spec §5.3): a write an agent's input sets off
  * waits for the user, on the real gate, tools and page, and the answer and
- * the site's level decide whether it goes out. How long it is held, and what
+ * the site's Make changes decide whether it goes out. How long it is held, and what
  * a call waiting on it hears, is `browser_sval_agent_writes_held.js`.
  */
 
@@ -114,43 +114,59 @@ add_task(async function allow_covers_one_action() {
 });
 
 /**
- * "Always deny writes on this site" sets the site to Read only in the
- * policy (spec §5.3), so its writes are refused without an alert, in this
- * task or any later one.
+ * "Always deny writes on this site" sets the site's Make changes to Deny in
+ * the policy (spec §5.3), so its writes are refused without an alert, in this
+ * task or any later one. It leaves the site's Open pages alone.
  */
-add_task(async function always_denying_a_site_makes_it_read_only() {
+add_task(async function always_denying_a_site_denies_its_changes() {
   const { call, store, agent, alerts, tab, ref } = await writesSetup();
   const seen = requestsTo("/sval-fetch");
   const first = call("click_element", { tab, ref: ref(FETCH) });
   await choose(await alertIn(), "deny_always");
   Assert.equal((await first).writes, "denied");
+  const policy = store.policyOf(agent.agentId);
   Assert.equal(
-    store.policyOf(agent.agentId).sites["example.com"],
-    "read-only",
-    "the site is Read only in the policy"
+    policy.changes["example.com"],
+    "deny",
+    "the site's Make changes is Deny in the policy"
+  );
+  Assert.equal(
+    policy.sites["example.com"],
+    "allow",
+    "and its Open pages is as it was"
   );
   const second = await call("click_element", { tab, ref: ref(FETCH) });
-  Assert.equal(second.writes, "refused_read_only", "refused unasked");
+  Assert.equal(second.writes, "changes_denied", "refused unasked");
+  Assert.ok(
+    second.writes_message.includes("example.com"),
+    "the agent is told which site denied it"
+  );
   Assert.equal(alerts.opened, 1, "no second alert");
   await stopped(seen, 2);
   Assert.ok(seen.stopped.every(s => s === Cr.NS_ERROR_ABORT));
 });
 
 /**
- * "Always allow writes on this site" sets the site to Full access in the
- * policy (spec §5.3), so its writes are never held again, in this task or any
- * later one.
+ * "Always allow writes on this site" sets the site's Make changes to Allow in
+ * the policy (spec §5.3), so its writes are never held again, in this task or
+ * any later one. It leaves the site's Open pages alone.
  */
-add_task(async function always_allowing_a_site_makes_it_full_access() {
+add_task(async function always_allowing_a_site_allows_its_changes() {
   const { call, store, agent, alerts, tab, ref } = await writesSetup();
   const seen = requestsTo("/sval-fetch");
   const first = call("click_element", { tab, ref: ref(FETCH) });
   await choose(await alertIn(), "allow_always");
   Assert.equal((await first).writes, "allowed");
+  const policy = store.policyOf(agent.agentId);
   Assert.equal(
-    store.policyOf(agent.agentId).sites["example.com"],
-    "full",
-    "the site is Full access in the policy"
+    policy.changes["example.com"],
+    "allow",
+    "the site's Make changes is Allow in the policy"
+  );
+  Assert.equal(
+    policy.sites["example.com"],
+    "allow",
+    "and its Open pages is as it was"
   );
   const second = await call("click_element", { tab, ref: ref(FETCH) });
   Assert.equal(second.writes, "allowed", "the next write went through unasked");
@@ -159,25 +175,25 @@ add_task(async function always_allowing_a_site_makes_it_full_access() {
   Assert.ok(seen.stopped.every(s => Components.isSuccessCode(s)));
 });
 
-add_task(async function read_only_refuses_a_write_without_asking() {
-  const { call, alerts, tab, ref } = await writesSetup({ level: "read-only" });
+add_task(async function denied_changes_refuse_a_write_without_asking() {
+  const { call, alerts, tab, ref } = await writesSetup({ changes: "deny" });
   const seen = requestsTo("/sval-fetch");
   const result = await call("click_element", { tab, ref: ref(FETCH) });
-  Assert.equal(result.writes, "refused_read_only");
+  Assert.equal(result.writes, "changes_denied");
   await stopped(seen);
   Assert.deepEqual(seen.stopped, [Cr.NS_ERROR_ABORT]);
   Assert.equal(alerts.opened, 0, "no alert");
 });
 
 /**
- * A write from a Full-access page to a site the user blocked is refused
- * unasked, as a held one is refused whatever the user answers.
+ * A write from a page whose changes are allowed to a site the user blocked is
+ * refused unasked, as a held one is refused whatever the user answers.
  */
-add_task(async function a_full_access_page_sends_nothing_to_a_blocked_site() {
+add_task(async function an_allowed_page_sends_nothing_to_a_blocked_site() {
   const { call, store, agent, alerts, tab, browser } = await writesSetup({
-    level: "full",
+    changes: "allow",
   });
-  await store.setSiteLevel(agent.agentId, "example.org", "blocked");
+  await store.setSiteOpen(agent.agentId, "example.org", "deny");
   await SpecialPowers.spawn(browser, [], () => {
     const button = content.document.createElement("button");
     button.textContent = "Send elsewhere";
@@ -191,21 +207,22 @@ add_task(async function a_full_access_page_sends_nothing_to_a_blocked_site() {
   const ref = snapshot.match(/button "Send elsewhere" \[(e\d+)\]/)[1];
   const seen = requestsTo("/sval-fetch", "example.org");
   const result = await call("click_element", { tab, ref });
-  Assert.equal(result.writes, "refused_read_only");
+  Assert.equal(result.writes, "changes_denied");
   await stopped(seen);
   Assert.deepEqual(seen.stopped, [Cr.NS_ERROR_ABORT]);
   Assert.equal(alerts.opened, 0, "no alert");
 });
 
 /**
- * Under a Blocked default, a site with no rule is left to the page's level:
- * a Full-access page's write to it goes out.
+ * Under Every site's Open pages Deny, a site with no rule is left to the
+ * page's Make changes: a write to it from a page whose changes are allowed
+ * goes out.
  */
 add_task(async function a_blocked_default_leaves_an_unlisted_target_alone() {
   const { call, store, agent, alerts, tab, browser } = await writesSetup({
-    level: "full",
+    changes: "allow",
   });
-  await store.setDefault(agent.agentId, "blocked");
+  await store.setDefault(agent.agentId, "deny");
   await SpecialPowers.spawn(browser, [], () => {
     const button = content.document.createElement("button");
     button.textContent = "Send elsewhere";
@@ -235,10 +252,10 @@ add_task(async function a_blocked_default_leaves_an_unlisted_target_alone() {
 
 /**
  * A page's frame opens a blank popup and writes from it. The popup holds
- * the frame's site's content, so the write is decided at that site's level,
- * not at the level a page with no site would get.
+ * the frame's site's content, so the write is decided by that site's Make
+ * changes, not by Every site's, which a page with no site would get.
  */
-add_task(async function a_blank_popup_writes_at_its_makers_level() {
+add_task(async function a_blank_popup_writes_under_its_makers_answer() {
   // The frame opens the popup from a message, which carries no user
   // activation.
   await SpecialPowers.pushPrefEnv({
@@ -246,9 +263,15 @@ add_task(async function a_blank_popup_writes_at_its_makers_level() {
   });
   atTaskEnd(() => SpecialPowers.popPrefEnv());
   const { call, store, agent, alerts, tab, browser } = await writesSetup({
-    level: "full",
+    changes: "allow",
   });
-  await store.setSiteLevel(agent.agentId, "example.org", "read-only");
+  await store.setSiteOpen(agent.agentId, "example.org", "allow");
+  await store.setFilePermission(
+    agent.agentId,
+    "changes",
+    "example.org",
+    "deny"
+  );
   await SpecialPowers.spawn(browser, [ORG_PAGE], async src => {
     const doc = content.document;
     const frame = doc.createElement("iframe");
@@ -279,7 +302,7 @@ add_task(async function a_blank_popup_writes_at_its_makers_level() {
   const ref = snapshot.match(/button "Tell the frame" \[(e\d+)\]/)[1];
   const seen = requestsTo("/sval-fetch");
   const result = await call("click_element", { tab, ref });
-  Assert.equal(result.writes, "refused_read_only");
+  Assert.equal(result.writes, "changes_denied");
   await stopped(seen);
   Assert.deepEqual(seen.stopped, [Cr.NS_ERROR_ABORT]);
   Assert.equal(alerts.opened, 0, "no alert");
@@ -294,12 +317,12 @@ add_task(async function always_never_overwrites_a_blocked_site() {
   const seen = requestsTo("/sval-fetch");
   const clicked = call("click_element", { tab, ref: ref(FETCH) });
   const doc = await alertIn();
-  await store.setSiteLevel(agent.agentId, "example.com", "blocked");
+  await store.setSiteOpen(agent.agentId, "example.com", "deny");
   await choose(doc, "allow_always");
   Assert.equal((await clicked).writes, "denied");
   Assert.equal(
     store.policyOf(agent.agentId).sites["example.com"],
-    "blocked",
+    "deny",
     "the site stays blocked"
   );
   await stopped(seen);

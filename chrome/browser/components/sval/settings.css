@@ -1465,14 +1465,6 @@ sval-choice {
   color: var(--sval-ink-body);
 }
 
-.sval-level-dot {
-  flex: none;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--sval-ink-muted);
-}
-
 /* An agent's row leads to its page, as a site's name leads to its. */
 .sval-agent-open::part(link) {
   gap: var(--space-small);
@@ -1494,7 +1486,7 @@ sval-choice {
   display: flex;
   flex-direction: column;
   gap: var(--space-xlarge);
-  margin: 0 0 var(--space-large) calc(2 * var(--space-xlarge));
+  margin: 0 0 var(--space-large);
 }
 
 .sval-agent-fieldset {
@@ -1519,39 +1511,9 @@ sval-choice {
   --sval-choice-track-width: min(100%, 420px);
 }
 
-.sval-page-tools-hint {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-small) var(--space-medium);
-  color: var(--sval-ink-muted);
-  font-size: var(--settings-note-size);
-  line-height: var(--settings-line-height);
-}
-
-.sval-page-tools-hint-title {
-  color: var(--sval-ink);
-  font-weight: 700;
-}
-
-.sval-level-dot[data-level="ask"] {
-  background: var(--sval-ink-body);
-}
-
-.sval-level-dot[data-level="blocked"] {
-  background: var(--settings-danger);
-}
-
-.sval-level-dot[data-level="ask-before-writes"] {
-  background: var(--sval-accent);
-}
-
-.sval-level-dot[data-level="full"] {
-  background: var(--sval-security);
-}
-
-.sval-level-dot[data-level="none"] {
-  background: transparent;
+/* The link to the switch takes its own width, under the line. */
+.sval-page-tools-hint sval-link {
+  align-self: start;
 }
 
 .sval-agent-rules {
@@ -1627,27 +1589,16 @@ sval-choice {
   color: var(--sval-ink-muted);
 }
 
-.sval-agent-access {
-  display: flex;
-  align-items: center;
-  gap: var(--space-small);
-}
-
 .sval-agent-rule sval-select {
   --sval-field-select-block-size: 30px;
   --sval-field-select-padding-inline: var(--space-small);
 }
 
-.sval-agent-access sval-select {
-  flex: 1;
-  min-width: 0;
-}
-
-sval-select:is(.sval-agent-file, .sval-agent-tool-site)[data-value=""] {
+sval-select:is(.sval-agent-file, .sval-agent-tool-site, .sval-agent-open-pages)[data-value=""] {
   --sval-field-select-ink: var(--sval-ink-muted);
 }
 
-sval-select:is(.sval-agent-file, .sval-agent-tool-site)[data-value="deny"] {
+sval-select:is(.sval-agent-file, .sval-agent-tool-site, .sval-agent-open-pages)[data-value="deny"] {
   --sval-field-select-ink: var(--settings-danger);
 }
 
@@ -1746,12 +1697,7 @@ sval-select.sval-agent-tool-site {
   min-width: 0;
 }
 
-.sval-agent-setting > .sval-agent-access {
-  width: 15em;
-  max-width: 100%;
-}
-
-.sval-agent-rule-body .sval-agent-remembered {
+.sval-agent-setting > .sval-agent-rule-body .sval-agent-remembered {
   margin: 0 0 var(--space-small);
 }
 

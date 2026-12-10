@@ -24,20 +24,20 @@ const { SvalAgents } = ChromeUtils.importESModule(
  *
  * @param {object} options
  * @param {string} [options.setting] Layer B.
- * @param {string} [options.level] The level of example.com.
+ * @param {"ask"|"allow"|"deny"} [options.changes] example.com's Make
+ *   changes.
  * @param {string} [options.siteTools] Layer C for example.com, if decided.
  * @returns {Promise<object>} `agentSetup`'s, with the tab, and `call` as
  *   its `reply`: a failed call answers its error's JSON.
  */
-async function toolsSetup({
-  setting = "on",
-  level = "ask-before-writes",
-  siteTools,
-} = {}) {
+async function toolsSetup({ setting = "on", changes = "ask", siteTools } = {}) {
   // Site tools run through the page actor, which this file registers itself
   // rather than relying on an earlier file to have done so.
   SvalAgents.registerPageActorForTests();
-  const made = await agentSetup({ sites: { "example.com": level } });
+  const made = await agentSetup({
+    sites: { "example.com": "allow" },
+    changes: changes === "ask" ? {} : { "example.com": changes },
+  });
   await made.store.setPageTools(made.agent.agentId, setting);
   if (siteTools) {
     await made.store.setPageToolSite(

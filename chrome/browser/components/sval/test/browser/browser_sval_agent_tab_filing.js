@@ -32,7 +32,8 @@ add_setup(async function () {
  */
 add_task(async function a_tab_from_an_agent_popup_lands_in_its_workspace() {
   const { tabs, agent, gate, call, win } = await agentSetup({
-    sites: { "example.com": "full" },
+    sites: { "example.com": "allow" },
+    changes: { "example.com": "allow" },
   });
   const { tab } = await call("open_tab", { url: LINKS });
   const { browser } = await tabs.tabIn(agent, tab);
@@ -135,7 +136,8 @@ add_task(async function a_link_that_would_open_a_window_opens_a_tab() {
     Services.prefs.lockPref("browser.link.open_newwindow");
   });
   const { tabs, agent, gate, call, win } = await agentSetup({
-    sites: { "example.com": "full" },
+    sites: { "example.com": "allow" },
+    changes: { "example.com": "allow" },
   });
   const { tab } = await call("open_tab", { url: LINKS });
   const inAgents = tabsOpenedIn(win);
@@ -177,7 +179,8 @@ add_task(async function a_link_that_would_open_a_window_opens_a_tab() {
 /** The agent's tabs never open in a popup, even when only a popup shows its workspace. */
 add_task(async function the_agents_window_is_never_a_popup() {
   const { tabs, agent, call, win } = await agentSetup({
-    sites: { "example.com": "full" },
+    sites: { "example.com": "allow" },
+    changes: { "example.com": "allow" },
   });
   const { tab } = await call("open_tab", { url: LINKS });
   const { browser } = await tabs.tabIn(agent, tab);
@@ -205,7 +208,8 @@ add_task(async function the_agents_window_is_never_a_popup() {
  */
 add_task(async function a_popups_tab_opens_a_window_of_the_agents_own() {
   const { tabs, agent, gate, call, win } = await agentSetup({
-    sites: { "example.com": "full" },
+    sites: { "example.com": "allow" },
+    changes: { "example.com": "allow" },
   });
   const { tab } = await call("open_tab", { url: LINKS });
   const { browser } = await tabs.tabIn(agent, tab);
@@ -286,7 +290,8 @@ add_task(async function a_popups_tab_opens_a_window_of_the_agents_own() {
  */
 add_task(async function a_tab_the_agents_window_cannot_take_opens_nowhere() {
   const { tabs, agent, call, win } = await agentSetup({
-    sites: { "example.com": "full" },
+    sites: { "example.com": "allow" },
+    changes: { "example.com": "allow" },
   });
   const { tab } = await call("open_tab", { url: LINKS });
   const { browser } = await tabs.tabIn(agent, tab);
@@ -329,7 +334,8 @@ add_task(async function a_tab_the_agents_window_cannot_take_opens_nowhere() {
  */
 add_task(async function a_tab_landing_outside_the_agents_workspace_closes() {
   const { tabs, agent, call } = await agentSetup({
-    sites: { "example.com": "full" },
+    sites: { "example.com": "allow" },
+    changes: { "example.com": "allow" },
   });
   const { tab } = await call("open_tab", { url: LINKS });
   const { browser } = await tabs.tabIn(agent, tab);
@@ -367,7 +373,8 @@ add_task(async function a_tab_landing_outside_the_agents_workspace_closes() {
  */
 add_task(async function a_tab_torn_off_into_the_users_workspace_is_let_go() {
   const { tabs, agent, store, gate, call } = await agentSetup({
-    sites: { "example.com": "full", "example.org": "blocked" },
+    sites: { "example.com": "allow", "example.org": "deny" },
+    changes: { "example.com": "allow" },
   });
   const { tab } = await call("open_tab", { url: LINKS });
   const found = await tabs.tabIn(agent, tab);
@@ -418,7 +425,8 @@ add_task(async function a_tab_torn_off_into_the_users_workspace_is_let_go() {
  */
 add_task(async function a_tab_the_user_takes_is_theirs_for_good() {
   const { tabs, agent, store, gate, call, win } = await agentSetup({
-    sites: { "example.com": "full", "example.org": "blocked" },
+    sites: { "example.com": "allow", "example.org": "deny" },
+    changes: { "example.com": "allow" },
   });
   const { tab } = await call("open_tab", { url: LINKS });
   const inAgents = tabsOpenedIn(win);
@@ -502,7 +510,8 @@ add_task(async function a_tab_the_user_takes_is_theirs_for_good() {
  */
 add_task(async function a_taken_tab_closed_and_restored_stays_the_users() {
   const { tabs, agent, gate, call } = await agentSetup({
-    sites: { "example.com": "full" },
+    sites: { "example.com": "allow" },
+    changes: { "example.com": "allow" },
   });
   const { tab } = await call("open_tab", { url: PAGE2 });
   const found = await tabs.tabIn(agent, tab);
@@ -594,7 +603,8 @@ add_task(async function a_tab_moved_to_a_group_comes_back_to_it() {
  */
 add_task(async function a_tab_open_in_the_users_window_is_never_listed() {
   const { tabs, agent } = await agentSetup({
-    sites: { "example.com": "full" },
+    sites: { "example.com": "allow" },
+    changes: { "example.com": "allow" },
   });
   const engine = SvalPanel.engine;
   const observer = SvalPanel.observer;

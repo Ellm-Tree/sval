@@ -57,7 +57,10 @@ function alwaysAllow(kinds) {
  * @returns {Promise<object>}
  */
 async function agentTabOn(url) {
-  const setup = await agentSetup({ sites: { "example.com": "full" } });
+  const setup = await agentSetup({
+    sites: { "example.com": "allow" },
+    changes: { "example.com": "allow" },
+  });
   const { tab } = await setup.call("open_tab", { url });
   const found = await setup.tabs.tabIn(setup.agent, tab);
   await showTab(setup.win, found.tab);

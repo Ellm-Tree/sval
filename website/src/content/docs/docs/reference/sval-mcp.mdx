@@ -88,10 +88,24 @@ agent opens a site.
 
 ## Acting on a page
 
+<Until v="0.1.0-rc.13">
+
 These tools follow the agent's access level for the site whenever an action
 makes the page send something, such as a form. On a Read only site Sval
 cancels what the page would send, and on an Ask before writes site Sval asks
 you first.
+
+</Until>
+
+<Since v="0.1.0-rc.13">
+
+These tools follow the site's Make changes setting whenever an action
+makes the page send something, such as a form. Where Make changes is Ask,
+Sval asks you first. Where Make changes is Deny, Sval cancels what the page
+would send, and the result's `writes` is `changes_denied`, with a
+`writes_message` that tells the agent what to do next.
+
+</Since>
 
 | Tool | What it does |
 |---|---|
@@ -127,7 +141,7 @@ site.
 | `get_console_messages` | Reads what the page wrote to its console. |
 | `list_network_requests` | Lists the requests the page made since it loaded. |
 | `get_network_request` | Reads one request's headers, timings, and text bodies. In a Workspace that shares your sign-ins, cookie and sign-in headers come back blank. |
-| `evaluate_script` | Runs JavaScript in the page. What the script sends follows the site's access level, as a click does. |
+| `evaluate_script` | Runs JavaScript in the page. What the script sends follows the site's Make changes setting, as a click does. |
 | `get_css_styles` | Reads the style rules that apply to an element, with their files and lines, and the values the element ends up with. |
 | `set_cache` | Turns off the cache in one of the agent's tabs, so each load gets the latest files. |
 | `emulate` | Shows one of the agent's tabs at another size, in light or dark, or offline or on a slow connection. |

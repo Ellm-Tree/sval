@@ -78,7 +78,7 @@ add_task(async function a_write_between_windows_is_refused() {
  * what the answer sets off meets the write gate.
  */
 add_task(async function a_tool_waiting_on_a_dialog_is_answered() {
-  const made = await dialogsSetup({ level: "ask-before-writes" });
+  const made = await dialogsSetup({ changes: "ask" });
   const { store, agent, tab } = made;
   await store.setPageTools(agent.agentId, "on");
   await store.setPageToolSite(agent.agentId, "example.com", "allow");

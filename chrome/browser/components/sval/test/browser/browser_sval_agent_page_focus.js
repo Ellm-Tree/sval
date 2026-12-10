@@ -228,7 +228,10 @@ async function worksThroughTwoTabs(setup, userWin) {
 }
 
 add_task(async function the_agents_tab_has_focus_while_the_user_watches() {
-  const setup = await agentSetup({ sites: { "example.com": "full" } });
+  const setup = await agentSetup({
+    sites: { "example.com": "allow" },
+    changes: { "example.com": "allow" },
+  });
   // The agent's window opens with its first tab.
   await setup.call("open_tab", { url: FOCUS_PAGE });
   await within(
@@ -240,7 +243,10 @@ add_task(async function the_agents_tab_has_focus_while_the_user_watches() {
 });
 
 add_task(async function the_agents_tab_has_focus_while_the_user_is_elsewhere() {
-  const setup = await agentSetup({ sites: { "example.com": "full" } });
+  const setup = await agentSetup({
+    sites: { "example.com": "allow" },
+    changes: { "example.com": "allow" },
+  });
   await setup.call("open_tab", { url: FOCUS_PAGE });
   await within(SimpleTest.promiseFocus(window), 10_000, "the window's focus");
   await worksThroughTwoTabs(setup, window);
@@ -251,7 +257,10 @@ add_task(async function the_agents_tab_has_focus_while_the_user_is_elsewhere() {
  * the agent's emulated focus back to it.
  */
 add_task(async function control_changing_hands_moves_the_pages_focus() {
-  const setup = await agentSetup({ sites: { "example.com": "full" } });
+  const setup = await agentSetup({
+    sites: { "example.com": "allow" },
+    changes: { "example.com": "allow" },
+  });
   const { call, tabs, agent, win } = setup;
   const { tab } = await call("open_tab", { url: FOCUS_PAGE });
   const { browser } = await tabs.tabIn(agent, tab);
@@ -286,7 +295,10 @@ add_task(async function control_changing_hands_moves_the_pages_focus() {
  * tabs is refused, and the tab the user is looking at stays shown.
  */
 add_task(async function a_refused_call_leaves_the_users_tab_shown() {
-  const setup = await agentSetup({ sites: { "example.com": "full" } });
+  const setup = await agentSetup({
+    sites: { "example.com": "allow" },
+    changes: { "example.com": "allow" },
+  });
   const { call, tabs, agent, win } = setup;
   const { tab: first } = await call("open_tab", { url: FOCUS_PAGE });
   const { tab: second } = await call("open_tab", { url: FOCUS_PAGE });
@@ -325,7 +337,10 @@ add_task(async function a_refused_call_leaves_the_users_tab_shown() {
  */
 add_task(
   async function a_tab_taken_to_the_users_window_loses_the_agents_focus() {
-    const setup = await agentSetup({ sites: { "example.com": "full" } });
+    const setup = await agentSetup({
+      sites: { "example.com": "allow" },
+      changes: { "example.com": "allow" },
+    });
     const { call, tabs, agent, win } = setup;
     await call("open_tab", { url: FOCUS_PAGE });
     const { tab } = await call("open_tab", { url: FOCUS_PAGE });
@@ -390,7 +405,10 @@ function switcherFailures(win) {
  * minimised.
  */
 add_task(async function a_hidden_agents_window_keeps_its_page_visible() {
-  const setup = await agentSetup({ sites: { "example.com": "full" } });
+  const setup = await agentSetup({
+    sites: { "example.com": "allow" },
+    changes: { "example.com": "allow" },
+  });
   const { call, tabs, agent, win } = setup;
   const failures = switcherFailures(win);
   const { tab } = await call("open_tab", { url: FOCUS_PAGE });
@@ -461,7 +479,8 @@ add_task(async function a_hidden_agents_window_keeps_its_page_visible() {
  */
 add_task(async function a_minimised_agents_window_goes_on_rendering() {
   const { call, tabs, agent, win } = await agentSetup({
-    sites: { "example.com": "full" },
+    sites: { "example.com": "allow" },
+    changes: { "example.com": "allow" },
   });
   const { tab } = await call("open_tab", { url: FOCUS_PAGE });
   const { browser } = await tabs.tabIn(agent, tab);

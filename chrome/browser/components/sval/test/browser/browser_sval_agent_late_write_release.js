@@ -113,7 +113,7 @@ add_task(async function allow_refuses_a_target_blocked_meanwhile() {
   Assert.deepEqual(listed(doc), [
     { method: "POST", target: "example.org", path: "/sval-cross" },
   ]);
-  await store.setSiteLevel(agent.agentId, "example.org", "blocked");
+  await store.setSiteOpen(agent.agentId, "example.org", "deny");
   await choose(doc, "allow");
   await TestUtils.waitForCondition(() => toOrg.stopped.length, "it ends");
   Assert.ok(
@@ -123,27 +123,36 @@ add_task(async function allow_refuses_a_target_blocked_meanwhile() {
 });
 
 /**
- * "Always deny" never loosens a block: a site blocked while the alert was up
- * stays Blocked.
+ * "Always deny" never touches a block: a site blocked while the alert was up
+ * stays blocked, and gets no Make changes answer.
  */
 add_task(async function always_deny_keeps_a_block_set_meanwhile() {
   const setup = await writesSetup();
   const { store, agent } = setup;
   const late = requestsTo("/sval-late");
   const doc = await askedAboutALateWrite(setup);
-  await store.setSiteLevel(agent.agentId, "example.com", "blocked");
+  await store.setSiteOpen(agent.agentId, "example.com", "deny");
   await choose(doc, "deny_always");
   await stopped(late);
-  Assert.equal(store.policyOf(agent.agentId).sites["example.com"], "blocked");
+  const policy = store.policyOf(agent.agentId);
+  Assert.equal(policy.sites["example.com"], "deny");
+  Assert.ok(!Object.hasOwn(policy.changes, "example.com"));
 });
 
-add_task(async function allow_refuses_a_page_made_read_only_meanwhile() {
-  const setup = await writesSetup();
-  const { store, agent } = setup;
-  const late = requestsTo("/sval-late");
-  const doc = await askedAboutALateWrite(setup);
-  await store.setSiteLevel(agent.agentId, "example.com", "read-only");
-  await choose(doc, "allow");
-  await stopped(late);
-  Assert.deepEqual(late.stopped, [Cr.NS_ERROR_ABORT]);
-});
+add_task(
+  async function allow_refuses_a_page_whose_changes_were_denied_meanwhile() {
+    const setup = await writesSetup();
+    const { store, agent } = setup;
+    const late = requestsTo("/sval-late");
+    const doc = await askedAboutALateWrite(setup);
+    await store.setFilePermission(
+      agent.agentId,
+      "changes",
+      "example.com",
+      "deny"
+    );
+    await choose(doc, "allow");
+    await stopped(late);
+    Assert.deepEqual(late.stopped, [Cr.NS_ERROR_ABORT]);
+  }
+);

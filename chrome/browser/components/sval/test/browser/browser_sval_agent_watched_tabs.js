@@ -29,7 +29,8 @@ add_setup(async function () {
  */
 add_task(async function open_tab_watches_and_close_tab_lets_go() {
   const { tabs, agent, gate, call } = await agentSetup({
-    sites: { "example.com": "full" },
+    sites: { "example.com": "allow" },
+    changes: { "example.com": "allow" },
   });
   const { tab } = await call("open_tab", { url: PAGE });
   const { browser } = await tabs.tabIn(agent, tab);
@@ -40,11 +41,13 @@ add_task(async function open_tab_watches_and_close_tab_lets_go() {
 
 /**
  * A tab the page opens is the agent's too: watched for the same agent, and
- * its loads checked, so a Blocked site cannot be reached through a new tab.
+ * its loads checked, so a site the agent can't open cannot be reached
+ * through a new tab.
  */
 add_task(async function a_tab_the_page_opens_is_watched() {
   const { tabs, agent, gate, call, win } = await agentSetup({
-    sites: { "example.com": "full", "example.org": "blocked" },
+    sites: { "example.com": "allow", "example.org": "deny" },
+    changes: { "example.com": "allow" },
   });
   const stops = stopsIn(win);
   const { tab } = await call("open_tab", { url: LINKS });
@@ -86,7 +89,8 @@ add_task(async function a_tab_the_page_opens_is_watched() {
  */
 add_task(async function a_window_the_page_opens_is_watched() {
   const { tabs, agent, gate, call, win } = await agentSetup({
-    sites: { "example.com": "full", "example.org": "blocked" },
+    sites: { "example.com": "allow", "example.org": "deny" },
+    changes: { "example.com": "allow" },
   });
   const { tab } = await call("open_tab", { url: LINKS });
   const { browser } = await tabs.tabIn(agent, tab);
@@ -139,7 +143,8 @@ add_task(async function a_window_the_page_opens_is_watched() {
  */
 add_task(async function a_window_the_page_opens_is_the_agents_tab() {
   const { tabs, agent, gate, call } = await agentSetup({
-    sites: { "example.com": "full" },
+    sites: { "example.com": "allow" },
+    changes: { "example.com": "allow" },
   });
   const { tab } = await call("open_tab", { url: LINKS });
   const { browser } = await tabs.tabIn(agent, tab);
@@ -228,7 +233,8 @@ add_task(async function a_window_the_page_opens_is_the_agents_tab() {
  */
 add_task(async function a_tab_a_page_script_opens_is_watched() {
   const { tabs, agent, gate, call, win } = await agentSetup({
-    sites: { "example.com": "full", "example.org": "blocked" },
+    sites: { "example.com": "allow", "example.org": "deny" },
+    changes: { "example.com": "allow" },
   });
   const stops = stopsIn(win);
   const { tab } = await call("open_tab", { url: LINKS });
@@ -258,7 +264,8 @@ add_task(async function a_tab_a_page_script_opens_is_watched() {
  */
 add_task(async function a_tab_a_modified_click_opens_is_watched() {
   const { tabs, agent, gate, call, win } = await agentSetup({
-    sites: { "example.com": "full", "example.org": "blocked" },
+    sites: { "example.com": "allow", "example.org": "deny" },
+    changes: { "example.com": "allow" },
   });
   const stops = stopsIn(win);
   const { tab } = await call("open_tab", { url: LINKS });
@@ -290,7 +297,8 @@ add_task(async function a_tab_a_modified_click_opens_is_watched() {
  */
 add_task(async function a_tab_opened_without_an_opener_is_watched() {
   const { tabs, agent, gate, call, win } = await agentSetup({
-    sites: { "example.com": "full", "example.org": "blocked" },
+    sites: { "example.com": "allow", "example.org": "deny" },
+    changes: { "example.com": "allow" },
   });
   const stops = stopsIn(win);
   const { tab } = await call("open_tab", { url: LINKS });
@@ -345,7 +353,8 @@ add_task(async function a_tab_opened_without_an_opener_is_watched() {
  */
 add_task(async function a_popup_opened_without_an_opener_is_watched() {
   const { tabs, agent, gate, call } = await agentSetup({
-    sites: { "example.com": "full", "example.org": "blocked" },
+    sites: { "example.com": "allow", "example.org": "deny" },
+    changes: { "example.com": "allow" },
   });
   const { tab } = await call("open_tab", { url: LINKS });
   const { browser } = await tabs.tabIn(agent, tab);
@@ -396,7 +405,8 @@ add_task(async function a_popup_opened_without_an_opener_is_watched() {
 
 add_task(async function a_tab_an_agent_click_opens_is_watched() {
   const { gate, agent, call, win } = await agentSetup({
-    sites: { "example.com": "full", "example.org": "blocked" },
+    sites: { "example.com": "allow", "example.org": "deny" },
+    changes: { "example.com": "allow" },
   });
   const stops = stopsIn(win);
   const opened = tabsOpenedIn(win);
@@ -422,7 +432,8 @@ add_task(async function a_tab_an_agent_click_opens_is_watched() {
  */
 add_task(async function a_removed_frame_cannot_free_the_tab_it_opened() {
   const { tabs, agent, gate, call, win } = await agentSetup({
-    sites: { "example.com": "full", "example.org": "blocked" },
+    sites: { "example.com": "allow", "example.org": "deny" },
+    changes: { "example.com": "allow" },
   });
   const stops = stopsIn(win);
   const opened = tabsOpenedIn(win);
@@ -449,7 +460,8 @@ add_task(async function a_popup_that_closes_cannot_free_the_tab_it_opened() {
   });
   atTaskEnd(() => SpecialPowers.popPrefEnv());
   const { tabs, agent, gate, call, win } = await agentSetup({
-    sites: { "example.com": "full", "example.org": "blocked" },
+    sites: { "example.com": "allow", "example.org": "deny" },
+    changes: { "example.com": "allow" },
   });
   const stops = stopsIn(win);
   const opened = tabsOpenedIn(win);

@@ -22,9 +22,10 @@ const { ToolError } = ChromeUtils.importESModule(
 const { SvalAgentStore } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalAgentStore.sys.mjs"
 );
-const { LEVELS, levelFor } = ChromeUtils.importESModule(
-  "moz-src:///browser/components/sval/SvalAgentPolicy.sys.mjs"
-);
+const { decideChanges, OPEN_ANSWERS, POLICY_VERSION } =
+  ChromeUtils.importESModule(
+    "moz-src:///browser/components/sval/SvalAgentPolicy.sys.mjs"
+  );
 const { ApprovalWait, Ending, MAX_WAITING_CALLS } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalAgentAlerts.sys.mjs"
 );
@@ -48,34 +49,32 @@ const { createWriteGate } = ChromeUtils.importESModule(
 );
 
 const policy = (fields = {}) => ({
-  version: 2,
+  version: POLICY_VERSION,
   default: "ask",
   sites: {},
   ...fields,
 });
 
-add_task(
-  function a_known_blocked_site_is_denied_and_every_other_level_allowed() {
-    for (const level of LEVELS) {
-      Assert.equal(
-        decideLoad(policy({ sites: { "example.org": level } }), "example.org"),
-        level === "blocked" ? "deny" : "allow",
-        level
-      );
-    }
+add_task(function a_site_s_open_pages_answer_decides_its_loads() {
+  for (const answer of OPEN_ANSWERS) {
+    Assert.equal(
+      decideLoad(policy({ sites: { "example.org": answer } }), "example.org"),
+      answer,
+      answer
+    );
   }
-);
+});
 
 add_task(function a_new_site_is_asked_about() {
   Assert.equal(decideLoad(policy(), "example.org"), "ask");
 });
 
-add_task(function a_new_site_gets_a_default_level_without_asking() {
-  for (const level of LEVELS) {
+add_task(function a_new_site_follows_every_site_without_asking() {
+  for (const answer of OPEN_ANSWERS) {
     Assert.equal(
-      decideLoad(policy({ default: level }), "example.org"),
-      level === "blocked" ? "deny" : "allow",
-      level
+      decideLoad(policy({ default: answer }), "example.org"),
+      answer,
+      answer
     );
   }
 });
@@ -83,41 +82,45 @@ add_task(function a_new_site_gets_a_default_level_without_asking() {
 /**
  * `agents.json` can be edited by hand. The store drops what Sval cannot read
  * as it loads (`cleanPolicy`), and a value that reaches the gate unread is
- * no rule: an unknown site level follows the default. A sites value that is
- * not a map, and an unknown default, ask.
+ * no answer: an unknown Open pages value follows Every site's. A sites value
+ * that is not a map holds no answer, and an unknown default asks.
  */
 add_task(function a_value_sval_does_not_know_follows_the_default() {
-  Assert.equal(
-    decideLoad(
-      policy({ sites: { "example.org": "everything" }, default: "full" }),
-      "example.org"
-    ),
-    "allow",
-    "an unknown site level follows a full default"
-  );
-  Assert.equal(
-    decideLoad(
-      policy({ sites: { "example.org": "everything" }, default: "blocked" }),
-      "example.org"
-    ),
-    "deny",
-    "and a blocked one"
-  );
+  for (const unknown of ["everything", "full", "read-only"]) {
+    Assert.equal(
+      decideLoad(
+        policy({ sites: { "example.org": unknown }, default: "allow" }),
+        "example.org"
+      ),
+      "allow",
+      `${unknown} follows an Allow default`
+    );
+    Assert.equal(
+      decideLoad(
+        policy({ sites: { "example.org": unknown }, default: "deny" }),
+        "example.org"
+      ),
+      "deny",
+      `${unknown} follows a Deny default`
+    );
+  }
   Assert.equal(
     decideLoad(policy({ sites: { "example.org": null } }), "example.org"),
     "ask",
     "and one that asks"
   );
   Assert.equal(
-    decideLoad(policy({ sites: "garbage", default: "full" }), "example.org"),
+    decideLoad(policy({ sites: "garbage", default: "allow" }), "example.org"),
     "allow",
     "a sites value that is not a map holds no rule, so the default decides"
   );
-  Assert.equal(
-    decideLoad(policy({ default: "Full" }), "example.org"),
-    "ask",
-    "an unknown default asks"
-  );
+  for (const unknown of ["Full", "full", "read-only", "blocked"]) {
+    Assert.equal(
+      decideLoad(policy({ default: unknown }), "example.org"),
+      "ask",
+      `an unknown default ${unknown} asks`
+    );
+  }
 });
 
 /** No policy means Sval does not know the agent. */
@@ -212,7 +215,7 @@ async function rejectsWith(promise, code) {
 
 add_task(async function allow_answers_exactly_true() {
   const { gate } = await gateWith({
-    fields: { sites: { "example.com": "full" } },
+    fields: { sites: { "example.com": "allow" } },
   });
   Assert.strictEqual(
     await gate.allowLoad(AGENT, callTask(), "https://www.example.com/x"),
@@ -239,12 +242,13 @@ add_task(async function a_url_agents_may_not_open_is_refused() {
 });
 
 /**
- * A blocked site's load goes on to the tab, whose own load check refuses it
- * with about:agentblocked, the page the agent reads as its answer.
+ * The load of a site whose Open pages is Deny goes on to the tab, whose own
+ * load check refuses it with about:agentblocked, the page the agent reads as
+ * its answer.
  */
 add_task(async function a_blocked_site_goes_on_to_its_blocked_page() {
   const { gate, asked } = await gateWith({
-    fields: { sites: { "example.org": "blocked" } },
+    fields: { sites: { "example.org": "deny" } },
   });
   Assert.strictEqual(
     await gate.allowLoad(AGENT, callTask(), "https://example.org/"),
@@ -253,9 +257,9 @@ add_task(async function a_blocked_site_goes_on_to_its_blocked_page() {
   Assert.equal(asked.length, 0);
 });
 
-add_task(async function an_unknown_level_under_an_ask_default_asks() {
+add_task(async function an_unknown_answer_under_an_ask_default_asks() {
   const { gate, asked, sites } = await gateWith({
-    fields: { sites: { "example.org": "everything" } },
+    fields: { sites: { "example.org": "full" } },
     answer: () => "allow",
   });
   Assert.strictEqual(
@@ -263,7 +267,7 @@ add_task(async function an_unknown_level_under_an_ask_default_asks() {
     true
   );
   Assert.equal(asked.length, 1, "the user was asked");
-  Assert.deepEqual(sites(), { "example.org": "ask-before-writes" });
+  Assert.deepEqual(sites(), { "example.org": "allow" });
 });
 
 /**
@@ -272,7 +276,7 @@ add_task(async function an_unknown_level_under_an_ask_default_asks() {
  */
 add_task(async function a_dropped_rule_follows_the_default() {
   const { gate, asked, sites } = await gateWith({
-    fields: { sites: { "example.org": "everything" }, default: "full" },
+    fields: { sites: { "example.org": "everything" }, default: "allow" },
     answer: () => "allow",
   });
   Assert.strictEqual(
@@ -283,16 +287,15 @@ add_task(async function a_dropped_rule_follows_the_default() {
   Assert.deepEqual(sites(), {}, "nothing set");
 });
 
-add_task(
-  async function allow_with_an_unreadable_default_records_ask_before_writes() {
-    const { gate, sites } = await gateWith({
-      fields: { default: "Full" },
-      answer: () => "allow",
-    });
-    await gate.allowLoad(AGENT, callTask(), "https://example.org/");
-    Assert.deepEqual(sites(), { "example.org": "ask-before-writes" });
-  }
-);
+add_task(async function allow_with_an_unreadable_default_records_allow() {
+  const { gate, sites, currentPolicy } = await gateWith({
+    fields: { default: "Full" },
+    answer: () => "allow",
+  });
+  await gate.allowLoad(AGENT, callTask(), "https://example.org/");
+  Assert.deepEqual(sites(), { "example.org": "allow" });
+  Assert.deepEqual(currentPolicy().changes, {}, "Make changes still asks");
+});
 
 add_task(async function an_agent_sval_no_longer_knows_is_refused() {
   const { gate } = await gateWith();
@@ -306,8 +309,12 @@ add_task(async function an_agent_sval_no_longer_knows_is_refused() {
   );
 });
 
-add_task(async function allow_records_the_default_level() {
-  const { gate, asked, windowsFor, sites } = await gateWith({
+/**
+ * Allow records the site's Open pages alone: Make changes, which the alert
+ * did not ask about, and Every site stay as they were (spec §5.2).
+ */
+add_task(async function allow_records_open_pages_alone() {
+  const { gate, asked, windowsFor, sites, currentPolicy } = await gateWith({
     answer: () => "allow",
   });
   Assert.strictEqual(
@@ -333,7 +340,15 @@ add_task(async function allow_records_the_default_level() {
     "it offers the host, then its site"
   );
   Assert.equal(scope.value, "shop.example.org", "it starts at the host");
-  Assert.deepEqual(sites(), { "shop.example.org": "ask-before-writes" });
+  Assert.deepEqual(sites(), { "shop.example.org": "allow" });
+  Assert.deepEqual(currentPolicy().changes, {}, "Make changes still asks");
+  Assert.equal(currentPolicy().default, "ask", "Every site still asks");
+  Assert.strictEqual(currentPolicy().fileDefaults, undefined);
+  Assert.equal(
+    decideChanges(currentPolicy(), "shop.example.org"),
+    "ask",
+    "the site's changes are asked about"
+  );
   await gate.allowLoad(AGENT, callTask(), "https://shop.example.org/");
   Assert.equal(asked.length, 1, "a recorded host is not asked about again");
   await gate.allowLoad(AGENT, callTask(), "https://example.org/");
@@ -348,7 +363,7 @@ add_task(async function an_answer_for_the_whole_site_covers_its_hosts() {
     await gate.allowLoad(AGENT, callTask(), "https://shop.example.org/"),
     "blocked"
   );
-  Assert.deepEqual(sites(), { "example.org": "blocked" });
+  Assert.deepEqual(sites(), { "example.org": "deny" });
   Assert.strictEqual(
     await gate.allowLoad(AGENT, callTask(), "https://mail.example.org/"),
     "blocked",
@@ -361,43 +376,53 @@ add_task(async function a_site_with_no_host_to_choose_has_no_scope_menu() {
   const { gate, asked, sites } = await gateWith({ answer: () => "allow" });
   await gate.allowLoad(AGENT, callTask(), "https://www.example.org/");
   Assert.equal(asked[0].options.scope, undefined);
-  Assert.deepEqual(sites(), { "example.org": "ask-before-writes" });
+  Assert.deepEqual(sites(), { "example.org": "allow" });
 });
 
 /**
- * A rule the user sets while the alert is open stands: Allow never replaces
- * it with the default level, and a site they blocked meanwhile is refused.
+ * An answer the user gives while the alert is open stands: Allow leaves a
+ * Make changes answer given meanwhile as it is, and a site whose Open pages
+ * they set to Deny meanwhile is refused.
  */
 add_task(async function allow_keeps_a_rule_set_while_the_alert_was_open() {
   let setup;
-  const setMeanwhile = level => async () => {
-    await setup.store.setSiteLevel(AGENT.agentId, "example.org", level);
+  const setMeanwhile = set => async () => {
+    await set(setup.store);
     return "allow";
   };
-  setup = await gateWith({ answer: setMeanwhile("read-only") });
+  setup = await gateWith({
+    answer: setMeanwhile(store =>
+      store.setFilePermission(AGENT.agentId, "changes", "example.org", "deny")
+    ),
+  });
   Assert.strictEqual(
     await setup.gate.allowLoad(AGENT, callTask(), "https://example.org/"),
     true
   );
-  Assert.deepEqual(setup.sites(), { "example.org": "read-only" });
+  Assert.deepEqual(setup.sites(), { "example.org": "allow" });
+  Assert.deepEqual(setup.currentPolicy().changes, { "example.org": "deny" });
 
-  setup = await gateWith({ answer: setMeanwhile("blocked") });
+  setup = await gateWith({
+    answer: setMeanwhile(store =>
+      store.setSiteOpen(AGENT.agentId, "example.org", "deny")
+    ),
+  });
   Assert.strictEqual(
     await setup.gate.allowLoad(AGENT, callTask(), "https://example.org/"),
     "blocked",
     "on to the blocked page"
   );
-  Assert.deepEqual(setup.sites(), { "example.org": "blocked" });
+  Assert.deepEqual(setup.sites(), { "example.org": "deny" });
 });
 
 /**
- * Allow all sites makes the default read only, the least a site can get and
- * open without asking, so the next new site opens with no alert. The site
- * the alert was about is one of all sites: it gets no rule of its own, so
- * when the user later raises the default to Full access, it has Full access
- * too.
+ * Allow all sites sets Every site's Open pages to Allow, so the next new
+ * site opens with no alert, and records nothing about Make changes, so
+ * every site's changes still ask. The site the alert was about is one of
+ * all sites: it gets no answer of its own, so when the user later sets
+ * Every site's Make changes, it follows that too.
  */
-add_task(async function allow_all_sites_makes_the_site_follow_the_default() {
+add_task(async function allow_all_sites_opens_every_site_and_leaves_changes() {
   const { gate, store, asked, sites, currentPolicy } = await gateWith({
     answer: () => "allow_all",
   });
@@ -405,20 +430,33 @@ add_task(async function allow_all_sites_makes_the_site_follow_the_default() {
     await gate.allowLoad(AGENT, callTask(), "https://example.org/"),
     true
   );
-  Assert.equal(currentPolicy().default, "read-only");
-  Assert.deepEqual(sites(), {}, "no rule of its own");
+  Assert.equal(currentPolicy().default, "allow");
+  Assert.deepEqual(sites(), {}, "no answer of its own");
+  Assert.deepEqual(currentPolicy().changes, {}, "no site's Make changes");
+  Assert.strictEqual(
+    currentPolicy().fileDefaults,
+    undefined,
+    "nor Every site's"
+  );
   Assert.strictEqual(
     await gate.allowLoad(AGENT, callTask(), "https://example.net/"),
     true
   );
   Assert.equal(asked.length, 1, "the next new site asked nothing");
-
-  await store.setDefault(AGENT.agentId, "full");
   for (const site of ["example.org", "example.net"]) {
     Assert.equal(
-      levelFor(currentPolicy(), site).level,
-      "full",
-      `${site} follows the raised default`
+      decideChanges(currentPolicy(), site),
+      "ask",
+      `${site}'s changes still ask`
+    );
+  }
+
+  await store.setFileDefault(AGENT.agentId, "changes", "allow");
+  for (const site of ["example.org", "example.net"]) {
+    Assert.equal(
+      decideChanges(currentPolicy(), site),
+      "allow",
+      `${site} follows Every site's Make changes`
     );
   }
   Assert.strictEqual(
@@ -433,7 +471,7 @@ add_task(async function allow_all_sites_keeps_a_rule_set_meanwhile() {
   let setup;
   setup = await gateWith({
     answer: async () => {
-      await setup.store.setSiteLevel(AGENT.agentId, "example.org", "blocked");
+      await setup.store.setSiteOpen(AGENT.agentId, "example.org", "deny");
       return "allow_all";
     },
   });
@@ -442,18 +480,22 @@ add_task(async function allow_all_sites_keeps_a_rule_set_meanwhile() {
     "blocked",
     "on to the blocked page"
   );
-  Assert.equal(setup.currentPolicy().default, "read-only");
-  Assert.deepEqual(setup.sites(), { "example.org": "blocked" });
+  Assert.equal(setup.currentPolicy().default, "allow");
+  Assert.deepEqual(setup.sites(), { "example.org": "deny" });
 });
 
-add_task(async function deny_records_blocked() {
-  const { gate, sites } = await gateWith({ answer: () => "deny" });
+add_task(async function deny_records_open_pages_deny_alone() {
+  const { gate, sites, currentPolicy } = await gateWith({
+    answer: () => "deny",
+  });
   Assert.strictEqual(
     await gate.allowLoad(AGENT, callTask(), "https://example.org/"),
     "blocked",
     "on to the blocked page"
   );
-  Assert.deepEqual(sites(), { "example.org": "blocked" });
+  Assert.deepEqual(sites(), { "example.org": "deny" });
+  Assert.deepEqual(currentPolicy().changes, {}, "Make changes is untouched");
+  Assert.equal(currentPolicy().default, "ask", "and so is Every site");
 });
 
 add_task(async function no_window_records_nothing() {
@@ -473,12 +515,12 @@ add_task(async function an_unexpected_answer_is_deny() {
     "blocked",
     "on to the blocked page"
   );
-  Assert.deepEqual(sites(), { "example.org": "blocked" });
+  Assert.deepEqual(sites(), { "example.org": "deny" });
 });
 
 add_task(async function a_site_not_asked_about_is_allowed() {
   const { gate, asked } = await gateWith({
-    fields: { default: "ask-before-writes" },
+    fields: { default: "allow" },
   });
   Assert.strictEqual(
     await gate.allowLoad(AGENT, callTask(), "https://example.org/"),
@@ -513,7 +555,7 @@ add_task(async function an_unanswered_alert_is_shared_by_retries() {
   const third = gate.allowLoad(AGENT, callTask(), "https://example.org/");
   answer("allow");
   Assert.strictEqual(await third, true);
-  Assert.deepEqual(sites(), { "example.org": "ask-before-writes" });
+  Assert.deepEqual(sites(), { "example.org": "allow" });
 });
 
 add_task(async function each_site_has_its_own_alert() {
@@ -676,21 +718,22 @@ function fakeChannel(
 }
 
 /**
- * An action window whose top-level page is `site` at `level`.
+ * An action window whose top-level page is on `site`, whose writes get
+ * `changes` (`decideChanges`).
  *
  * @param {object} [options]
- * @param {string} [options.level]
+ * @param {string} [options.changes]
  * @param {string|null} [options.site]
  * @param {?string} [options.allowSite]
  */
 function actionWindow({
-  level = "ask-before-writes",
+  changes = "ask",
   site = "example.com",
   allowSite = null,
 } = {}) {
   const held = [];
   const action = new ActionWindow({
-    topOf: () => ({ site, level }),
+    topOf: () => ({ site, changes }),
     allowSite,
     onHold: channel => held.push(channel),
   });
@@ -773,43 +816,49 @@ add_task(async function a_write_after_the_window_closed_passes() {
   Assert.deepEqual(post.done, [], "nothing held it");
 });
 
-add_task(async function read_only_cancels_a_write_at_once() {
-  const { action, held } = actionWindow({ level: "read-only" });
+add_task(async function changes_deny_cancels_a_write_at_once() {
+  const { action, held } = actionWindow({ changes: "deny" });
   const post = fakeChannel("POST");
   Assert.equal(action.offer(post), "refused");
   Assert.deepEqual(post.done, ["cancel"], "cancelled, never suspended");
   Assert.deepEqual(held, []);
   const get = fakeChannel("GET");
-  Assert.equal(action.offer(get), "pass", "a read-only page still reads");
+  Assert.equal(
+    action.offer(get),
+    "pass",
+    "a page whose changes are denied still reads"
+  );
   Assert.deepEqual(await inputDoneAndClosed(action), {
     held: [],
     refused: 1,
+    deniedOn: ["example.com"],
     sent: 0,
   });
 });
 
-add_task(async function full_access_lets_writes_through() {
-  const { action } = actionWindow({ level: "full" });
+add_task(async function changes_allow_lets_writes_through() {
+  const { action } = actionWindow({ changes: "allow" });
   const post = fakeChannel("POST");
   Assert.equal(action.offer(post), "pass");
   Assert.deepEqual(post.done, []);
   Assert.deepEqual(await inputDoneAndClosed(action), {
     held: [],
     refused: 0,
+    deniedOn: [],
     sent: 1,
   });
 });
 
 /**
- * A write that would pass, at Full access, for the site an action's alert
- * already allowed, or as a beacon, is cancelled when it goes to a site the
- * agent may not load. One that would be held is still held: its release
- * refuses it (`mayStillSend`).
+ * A write that would pass, where Make changes is Allow, for the site an
+ * action's alert already allowed, or as a beacon, is cancelled when it goes
+ * to a site the agent may not load. One that would be held is still held:
+ * its release refuses it (`mayStillSend`).
  */
 add_task(async function a_write_to_a_blocked_site_never_passes_unasked() {
-  const blocked = (level, allowSite = null) =>
+  const blocked = (changes, allowSite = null) =>
     new ActionWindow({
-      topOf: () => ({ site: "example.com", level, targetBlocked: true }),
+      topOf: () => ({ site: "example.com", changes, targetBlocked: true }),
       allowSite,
     });
   const beacon = () =>
@@ -817,16 +866,16 @@ add_task(async function a_write_to_a_blocked_site_never_passes_unasked() {
       type: Ci.nsIContentPolicy.TYPE_BEACON,
     });
   for (const [what, action, channel, expected] of [
-    ["full access", blocked("full"), fakeChannel("POST"), "refused"],
-    ["a beacon at full", blocked("full"), beacon(), "refused"],
-    ["a beacon", blocked("ask-before-writes"), beacon(), "refused"],
+    ["changes allowed", blocked("allow"), fakeChannel("POST"), "refused"],
+    ["a beacon, changes allowed", blocked("allow"), beacon(), "refused"],
+    ["a beacon", blocked("ask"), beacon(), "refused"],
     [
       "an allowed site",
-      blocked("ask-before-writes", "example.com"),
+      blocked("ask", "example.com"),
       fakeChannel("POST"),
       "refused",
     ],
-    ["a held write", blocked("ask-before-writes"), fakeChannel("POST"), "held"],
+    ["a held write", blocked("ask"), fakeChannel("POST"), "held"],
   ]) {
     Assert.equal(action.offer(channel), expected, what);
     Assert.deepEqual(
@@ -837,13 +886,13 @@ add_task(async function a_write_to_a_blocked_site_never_passes_unasked() {
   }
 });
 
-/** Blocked, unknown and unreadable levels fail closed. */
+/** Deny, and answers unknown or unreadable, fail closed. */
 add_task(async function a_write_the_gate_cannot_place_is_cancelled() {
-  for (const level of ["blocked", "everything", null]) {
-    const { action } = actionWindow({ level });
+  for (const changes of ["deny", "everything", "full", null]) {
+    const { action } = actionWindow({ changes });
     const post = fakeChannel("POST");
-    Assert.equal(action.offer(post), "refused", String(level));
-    Assert.deepEqual(post.done, ["cancel"], String(level));
+    Assert.equal(action.offer(post), "refused", String(changes));
+    Assert.deepEqual(post.done, ["cancel"], String(changes));
   }
   const action = new ActionWindow({
     topOf: () => {
@@ -865,17 +914,20 @@ add_task(async function beacons_and_pings_pass_unless_the_site_refuses_them() {
     Ci.nsIContentPolicy.TYPE_BEACON,
     Ci.nsIContentPolicy.TYPE_PING,
   ]) {
-    for (const [level, expected] of [
-      ["ask-before-writes", "pass"],
-      ["full", "pass"],
-      ["read-only", "refused"],
-      ["blocked", "refused"],
+    for (const [changes, expected] of [
+      ["ask", "pass"],
+      ["allow", "pass"],
+      ["deny", "refused"],
     ]) {
-      const { action, held } = actionWindow({ level });
+      const { action, held } = actionWindow({ changes });
       const sent = fakeChannel("POST", "https://stats.example.net/v1/events", {
         type,
       });
-      Assert.equal(action.offer(sent), expected, `type ${type} at ${level}`);
+      Assert.equal(
+        action.offer(sent),
+        expected,
+        `type ${type}, changes ${changes}`
+      );
       Assert.deepEqual(sent.done, expected === "pass" ? [] : ["cancel"]);
       Assert.deepEqual(held, [], "never held");
     }
@@ -894,7 +946,7 @@ add_task(async function beacons_and_pings_pass_unless_the_site_refuses_them() {
  */
 add_task(async function a_request_another_document_sent_passes_uncounted() {
   const action = new ActionWindow({
-    topOf: () => ({ site: "example.com", level: "ask-before-writes" }),
+    topOf: () => ({ site: "example.com", changes: "ask" }),
     isAgents: channel => !channel.elsewhere,
   });
   const theirs = Object.assign(fakeChannel("POST"), { elsewhere: true });
@@ -907,7 +959,7 @@ add_task(async function a_request_another_document_sent_passes_uncounted() {
   Assert.equal(action.offer(slow), "pass");
   Assert.deepEqual(
     await inputDoneAndClosed(action),
-    { held: [], refused: 0, sent: 0 },
+    { held: [], refused: 0, deniedOn: [], sent: 0 },
     "the window closed on its own quiet, not counting either"
   );
 });
@@ -1066,11 +1118,11 @@ add_task(async function a_finished_request_is_noticed_without_its_stop() {
 
 /** A held or refused write is not traffic the window waits for. */
 add_task(async function held_and_refused_writes_are_not_in_flight() {
-  for (const [level, why] of [
-    ["ask-before-writes", "a held write does not keep it open"],
-    ["read-only", "nor does a refused one"],
+  for (const [changes, why] of [
+    ["ask", "a held write does not keep it open"],
+    ["deny", "nor does a refused one"],
   ]) {
-    const { action } = actionWindow({ level });
+    const { action } = actionWindow({ changes });
     action.offer(fakeChannel("POST", undefined, { pending: true }));
     const done = ChromeUtils.now();
     await inputDoneAndClosed(action);
@@ -1090,13 +1142,14 @@ add_task(async function a_request_already_cancelled_is_left_alone() {
   Assert.deepEqual(await inputDoneAndClosed(action), {
     held: [],
     refused: 0,
+    deniedOn: [],
     sent: 0,
   });
 });
 
 /** With agent access switched off, every write the window sees is cancelled. */
 add_task(async function a_window_told_to_refuse_cancels_every_write() {
-  const { action } = actionWindow({ level: "full" });
+  const { action } = actionWindow({ changes: "allow" });
   action.refuseWrites();
   const post = fakeChannel("POST");
   Assert.equal(action.offer(post), "refused");
@@ -1106,9 +1159,10 @@ add_task(async function a_window_told_to_refuse_cancels_every_write() {
 
 /**
  * A page tool call the user allowed sends its writes without a second
- * alert, and a Read-only site still cancels them (site-tools spec §4.3).
+ * alert, and a site whose Make changes is Deny still cancels them
+ * (site-tools spec §4.3).
  */
-add_task(async function an_allowed_action_sends_its_writes_unless_read_only() {
+add_task(async function an_allowed_action_sends_its_writes_unless_denied() {
   const allowed = actionWindow({ allowSite: "example.com" });
   Assert.equal(allowed.action.offer(fakeChannel("POST")), "pass");
   Assert.deepEqual(allowed.held, [], "nothing is held");
@@ -1123,13 +1177,16 @@ add_task(async function an_allowed_action_sends_its_writes_unless_read_only() {
     "a write to a page on another site is judged as usual"
   );
 
-  const readOnly = actionWindow({
+  const denied = actionWindow({
     allowSite: "example.com",
-    level: "read-only",
+    changes: "deny",
   });
   const post = fakeChannel("POST");
-  Assert.equal(readOnly.action.offer(post), "refused");
-  Assert.ok(post.done.includes("cancel"), "a Read-only site cancels it");
+  Assert.equal(denied.action.offer(post), "refused");
+  Assert.ok(
+    post.done.includes("cancel"),
+    "a site whose changes are denied cancels it"
+  );
 });
 
 /**
@@ -1139,7 +1196,7 @@ add_task(async function an_allowed_action_sends_its_writes_unless_read_only() {
  */
 add_task(async function a_page_on_an_unanswered_site_asks_the_user() {
   const { gate, asked, sites } = await gateWith({
-    fields: { sites: { "example.com": "full", "example.org": "blocked" } },
+    fields: { sites: { "example.com": "allow", "example.org": "deny" } },
     answer: () => "allow",
   });
   Assert.strictEqual(gate.checkSite(AGENT, "example.com"), true);
@@ -1265,7 +1322,7 @@ function browserOn(url, browserId) {
 
 add_task(async function test_unattended_ask_becomes_refusal() {
   const { gate, store, asked } = await unattendedGate({
-    sites: { "example.com": "full" },
+    sites: { "example.com": "allow" },
     pageToolSites: { "example.com": "allow" },
   });
 
@@ -1341,7 +1398,7 @@ add_task(async function test_unattended_ask_becomes_refusal() {
 /** What the policy decides without a question stands, unattended or not. */
 add_task(async function test_unattended_rules_that_answer_stand() {
   const { gate, asked } = await unattendedGate({
-    sites: { "example.com": "full", "example.org": "blocked" },
+    sites: { "example.com": "allow", "example.org": "deny" },
     devtools: { "example.com": "allow" },
   });
   Assert.strictEqual(
@@ -1366,7 +1423,7 @@ add_task(async function test_unattended_upload_outside_its_folders_refused() {
   const allowed = PathUtils.join(PathUtils.tempDir, "allowed");
   const elsewhere = PathUtils.join(PathUtils.tempDir, "elsewhere", "a.txt");
   const { gate, asked } = await unattendedGate({
-    sites: { "example.com": "full" },
+    sites: { "example.com": "allow" },
     uploads: {
       "example.com": { folders: [{ path: allowed, subfolders: true }] },
     },
@@ -1383,24 +1440,23 @@ add_task(async function test_unattended_upload_outside_its_folders_refused() {
 });
 
 add_task(async function test_unattended_local_place_refused() {
-  const { gate, asked } = await unattendedGate({ default: "full" });
+  const { gate, asked } = await unattendedGate({ default: "allow" });
   await refusedByHostRules(
     gate.allowLoad(AGENT, callTask(), "http://192.168.1.7/")
   );
   Assert.equal(asked.length, 0, "nothing was asked");
 });
 
-add_task(async function test_unattended_writes_denied_without_alert() {
-  const { store } = await unattendedGate({
-    sites: { "example.com": "ask-before-writes" },
-  });
-  let alerts = 0;
-  const writes = createWriteGate({
+/**
+ * A write gate over `store`, whose write alert `ask` answers.
+ *
+ * @param {SvalAgentStore} store
+ * @param {Function} ask
+ */
+function writeGateOver(store, ask) {
+  return createWriteGate({
     store,
-    ask: () => {
-      alerts++;
-      throw new Error("an unattended agent's question was asked");
-    },
+    ask,
     whereToAsk: async () => WIN,
     waitOf: task => task.wait,
     closing: new Ending(),
@@ -1409,7 +1465,17 @@ add_task(async function test_unattended_writes_denied_without_alert() {
     checkPage: () => true,
     onIdle() {},
   });
-  const browserId = 6201;
+}
+
+/**
+ * Runs one input in a tab showing a page of https://example.com/ that sends
+ * one POST, and waits for what became of it.
+ *
+ * @param {object} writes A write gate.
+ * @param {number} browserId
+ * @returns {Promise<{outcome: object, post: object}>}
+ */
+async function actWithOneWrite(writes, browserId) {
   const page = browserOn("https://example.com/", browserId);
   const post = fakeChannel("POST");
   post.loadInfo.browsingContext = { top: page.browsingContext };
@@ -1426,8 +1492,156 @@ add_task(async function test_unattended_writes_denied_without_alert() {
     QUIET_MS + 10_000,
     "the input and its writes"
   );
+  return { outcome, post };
+}
+
+add_task(async function test_unattended_writes_denied_without_alert() {
+  const { store } = await unattendedGate({
+    sites: { "example.com": "allow" },
+  });
+  let alerts = 0;
+  const writes = writeGateOver(store, () => {
+    alerts++;
+    throw new Error("an unattended agent's question was asked");
+  });
+  const { outcome, post } = await actWithOneWrite(writes, 6201);
   Assert.deepEqual(outcome, { writes: "denied", held: 1 });
   Assert.ok(post.done.includes("suspend"), "the write was held");
   Assert.ok(post.done.includes("cancel"), "and cancelled");
   Assert.equal(alerts, 0, "with no alert");
+});
+
+/**
+ * The write alert's "Always allow writes" and "Always deny writes" record
+ * the site's Make changes alone (spec §5.3): its Open pages and Every
+ * site's answers stay as the user left them.
+ */
+add_task(async function always_writes_records_make_changes_alone() {
+  for (const [choice, recorded, writesOutcome, browserId] of [
+    ["allow_always", "allow", "allowed", 6202],
+    ["deny_always", "deny", "denied", 6203],
+  ]) {
+    for (const sites of [{}, { "example.com": "allow" }]) {
+      const { store, currentPolicy } = await gateWith({
+        fields: { default: "allow", sites },
+      });
+      const alerts = [];
+      const writes = writeGateOver(store, (win, options) => {
+        alerts.push(options);
+        return choice;
+      });
+      const { outcome, post } = await actWithOneWrite(writes, browserId);
+      const what = `${choice} with sites ${JSON.stringify(sites)}`;
+      Assert.equal(alerts.length, 1, `${what}: the user was asked`);
+      Assert.deepEqual(
+        outcome,
+        { writes: writesOutcome, held: 1 },
+        `${what}: the write is ${writesOutcome}`
+      );
+      Assert.equal(
+        post.done.includes("cancel"),
+        recorded === "deny",
+        `${what}: cancelled only when denied`
+      );
+      Assert.deepEqual(
+        currentPolicy().changes,
+        { "example.com": recorded },
+        `${what}: records the site's Make changes`
+      );
+      Assert.deepEqual(
+        currentPolicy().sites,
+        sites,
+        `${what}: leaves its Open pages as it was`
+      );
+      Assert.equal(currentPolicy().default, "allow", `${what}: and Every site`);
+      Assert.strictEqual(
+        currentPolicy().fileDefaults,
+        undefined,
+        `${what}: and Every site's Make changes`
+      );
+    }
+  }
+});
+
+/**
+ * An app link from a page of `site`, whose top-level page is `topSite`.
+ *
+ * @param {string} [site]
+ * @param {string|null} [topSite]
+ * @returns {object}
+ */
+const appLink = (site = "example.com", topSite = site) => ({
+  site,
+  topSite,
+  scheme: "mailto",
+  uri: Services.io.newURI("mailto:a@example.com"),
+  appName: null,
+});
+
+/**
+ * Make changes plays no part in opening an app (spec §5.2): a site whose
+ * changes are denied still asks, or follows its own apps answer.
+ */
+add_task(function an_app_on_a_site_whose_changes_are_denied_still_asks() {
+  const denied = {
+    sites: { "example.com": "allow" },
+    changes: { "example.com": "deny" },
+  };
+  Assert.equal(APP.decide(policy(denied), appLink()), "ask");
+  Assert.equal(
+    APP.decide(
+      policy({ ...denied, fileDefaults: { changes: "deny" } }),
+      appLink()
+    ),
+    "ask",
+    "with Every site's changes denied too"
+  );
+  for (const answer of ["allow", "deny"]) {
+    Assert.equal(
+      APP.decide(
+        policy({ ...denied, apps: { "example.com": { mailto: answer } } }),
+        appLink()
+      ),
+      answer,
+      `its apps answer ${answer} decides`
+    );
+  }
+});
+
+/**
+ * An app opens from no page the agent can't open: Open pages Deny on the
+ * launching site or the top-level page's refuses it, whatever its apps
+ * answer.
+ */
+add_task(function open_pages_deny_refuses_an_app() {
+  const apps = { "example.com": { mailto: "allow" } };
+  Assert.equal(
+    APP.decide(policy({ sites: { "example.com": "deny" }, apps }), appLink()),
+    "deny",
+    "the launching site's"
+  );
+  Assert.equal(
+    APP.decide(
+      policy({
+        sites: { "example.com": "allow", "example.org": "deny" },
+        apps,
+      }),
+      appLink("example.com", "example.org")
+    ),
+    "deny",
+    "the top-level page's"
+  );
+  Assert.equal(
+    APP.decide(policy({ default: "deny", apps }), appLink()),
+    "deny",
+    "Every site's, for a site with no answer of its own"
+  );
+  Assert.equal(
+    APP.decide(
+      policy({ sites: { "example.com": "allow" }, apps }),
+      appLink("example.com", null)
+    ),
+    "allow",
+    "a blank top-level page leaves the launching site's answer"
+  );
 });

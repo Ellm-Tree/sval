@@ -20,14 +20,15 @@ import {
   appsOf,
   cleanPolicy,
   DEFAULT_POLICY,
+  ANSWER_KINDS,
   DEFAULTS,
-  FILE_KINDS,
   FILE_PERMISSIONS,
   filePermissionOf,
   GRANT_HASH,
   isAppScheme,
-  LEVELS,
+  mapOf,
   NOTE_ANSWERS,
+  OPEN_ANSWERS,
   NOTE_PERMISSIONS,
   PAGE_TOOL_SITE_ANSWERS,
   PAGE_TOOLS_SETTINGS,
@@ -703,8 +704,8 @@ export class SvalAgentStore {
   }
 
   /**
-   * Sets what sites with no rule get: `"ask"`, or a level. An unknown agent
-   * is a no-op.
+   * Sets Every site's Open pages: what sites with no answer of their own
+   * get. An unknown agent is a no-op.
    *
    * @param {string} agentId
    * @param {string} value One of `DEFAULTS`.
@@ -717,70 +718,111 @@ export class SvalAgentStore {
   }
 
   /**
-   * Sets the level for one site. An unknown agent is a no-op.
+   * Sets one site's Open pages. An unknown agent is a no-op.
    *
    * @param {string} agentId
    * @param {string} site
-   * @param {string} level One of `LEVELS`.
+   * @param {string} answer One of `OPEN_ANSWERS`.
    */
-  async setSiteLevel(agentId, site, level) {
-    if (!LEVELS.includes(level)) {
-      throw new Error("unknown policy level");
+  async setSiteOpen(agentId, site, answer) {
+    if (!OPEN_ANSWERS.includes(answer)) {
+      throw new Error("unknown Open pages answer");
     }
     await this.#editPolicy(agentId, policy =>
-      withEntry(policy, "sites", site, level)
+      withEntry(policy, "sites", site, answer)
     );
   }
 
   /**
-   * Sets the level for each of `sites` in one write, leaving any site
-   * `keep` holds for the policy as it stands at the write. An unknown agent
-   * is a no-op.
-   *
-   * @param {string} agentId
-   * @param {string[]} sites
-   * @param {string} level One of `LEVELS`.
-   * @param {(policy: object, site: string) => boolean} [keep]
-   */
-  async setSiteLevels(agentId, sites, level, keep = () => false) {
-    if (!LEVELS.includes(level)) {
-      throw new Error("unknown policy level");
-    }
-    await this.#editPolicy(agentId, policy =>
-      sites.reduce(
-        (edited, site) =>
-          keep(policy, site) ? edited : withEntry(edited, "sites", site, level),
-        policy
-      )
-    );
-  }
-
-  /**
-   * Removes one site's level, so it follows the default. Its file
-   * permissions stay.
+   * Removes one site's Open pages, so it follows Every site's. Its other
+   * answers stay.
    *
    * @param {string} agentId
    * @param {string} site
    */
-  async removeSiteLevel(agentId, site) {
+  async removeSiteOpen(agentId, site) {
     await this.#editPolicy(agentId, policy =>
       withoutEntry(policy, "sites", site)
     );
   }
 
   /**
-   * Records whether the agent may download files from a site, use
-   * developer tools on it, read and add its pages' Markup Notes, or that it
-   * may not upload files to it (spec §5.2). Uploads are allowed only from folders
+   * Sets the `kind` answer of each of `sites` in one write, leaving any site
+   * `keep` holds for the policy as it stands at the write. An unknown agent
+   * is a no-op.
+   *
+   * @param {string} agentId
+   * @param {string} kind One of `ANSWER_KINDS` but uploads, whose Allow
+   *   names folders (`allowUploadFolders`).
+   * @param {string[]} sites
+   * @param {"allow"|"deny"} value
+   * @param {(policy: object, site: string) => boolean} [keep]
+   */
+  async setAnswers(agentId, kind, sites, value, keep = () => false) {
+    if (
+      !ANSWER_KINDS.includes(kind) ||
+      kind === "uploads" ||
+      filePermissionOf(kind, value) !== value
+    ) {
+      throw new Error("unknown answer");
+    }
+    await this.#editPolicy(agentId, policy =>
+      sites.reduce(
+        (edited, site) =>
+          keep(policy, site) ? edited : withEntry(edited, kind, site, value),
+        policy
+      )
+    );
+  }
+
+  /**
+   * Sets Every site's `kind` answer, the one a site with no answer of its
+   * own gets, or removes it, so such a site asks. An unknown agent is a
+   * no-op.
+   *
+   * @param {string} agentId
+   * @param {string} kind One of `ANSWER_KINDS` but uploads.
+   * @param {"allow"|"deny"|null} value
+   */
+  async setFileDefault(agentId, kind, value) {
+    if (
+      !ANSWER_KINDS.includes(kind) ||
+      kind === "uploads" ||
+      (value !== null && filePermissionOf(kind, value) !== value)
+    ) {
+      throw new Error("unknown answer");
+    }
+    await this.#editPolicy(agentId, policy => {
+      const defaults = { ...(mapOf(policy.fileDefaults) ?? {}) };
+      if (value === null) {
+        delete defaults[kind];
+      } else {
+        defaults[kind] = value;
+      }
+      const next = { ...policy, fileDefaults: defaults };
+      if (!Object.keys(defaults).length) {
+        delete next.fileDefaults;
+      }
+      return next;
+    });
+  }
+
+  /**
+   * Records whether the agent may make changes on a site, download files
+   * from it, use developer tools on it, read and add its pages' Markup
+   * Notes, or that it may not upload files to it (spec §5.2). Uploads are allowed only from folders
    * (`allowUploadFolders`).
    *
    * @param {string} agentId
-   * @param {"downloads"|"uploads"|"devtools"|"markup"} kind
+   * @param {string} kind One of `ANSWER_KINDS`.
    * @param {string} site
    * @param {"allow"|"deny"} value
    */
   async setFilePermission(agentId, kind, site, value) {
-    if (!FILE_KINDS.includes(kind) || filePermissionOf(kind, value) !== value) {
+    if (
+      !ANSWER_KINDS.includes(kind) ||
+      filePermissionOf(kind, value) !== value
+    ) {
       throw new Error("unknown file permission");
     }
     await this.#editPolicy(agentId, policy =>
@@ -945,15 +987,15 @@ export class SvalAgentStore {
   }
 
   /**
-   * Removes one site's download, upload, developer tools or markup permission, so
+   * Removes one site's answer for `kind`, so it follows Every site's, or
    * Sval asks again.
    *
    * @param {string} agentId
-   * @param {"downloads"|"uploads"|"devtools"|"markup"} kind
+   * @param {string} kind One of `ANSWER_KINDS`.
    * @param {string} site
    */
   async removeFilePermission(agentId, kind, site) {
-    if (!FILE_KINDS.includes(kind)) {
+    if (!ANSWER_KINDS.includes(kind)) {
       throw new Error("unknown file permission");
     }
     await this.#editPolicy(agentId, policy => withoutEntry(policy, kind, site));
@@ -1092,8 +1134,9 @@ export class SvalAgentStore {
 
   /**
    * Removes, in one write, the rules the policy holds for one site: its
-   * level, its file and app permissions and, unless `keepTools`, its answer about
-   * site tools and the tools remembered on it.
+   * Open pages, Make changes, file, developer tools, markup and app
+   * answers and, unless `keepTools`, its answer about site tools and the
+   * tools remembered on it.
    *
    * @param {string} agentId
    * @param {string} site
@@ -1109,8 +1152,8 @@ export class SvalAgentStore {
 
   /**
    * Puts back, in one write, what {@link removeSite} took from one site: its
-   * level, its file and app permissions, its answer about site tools and the tools
-   * remembered on it. Every part is read as `cleanPolicy` reads it before
+   * Open pages, Make changes, file, developer tools, markup and app
+   * answers, its answer about site tools and the tools remembered on it. Every part is read as `cleanPolicy` reads it before
    * anything is written, so a rule with any part Sval cannot read whole is
    * refused whole.
    *

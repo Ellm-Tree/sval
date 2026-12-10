@@ -61,11 +61,11 @@ function fakeChannel(
   };
 }
 
-/** An action window whose top-level page asks before writes. */
+/** An action window whose top-level page's Make changes asks. */
 function actionWindow() {
   return {
     action: new ActionWindow({
-      topOf: () => ({ site: "example.com", level: "ask-before-writes" }),
+      topOf: () => ({ site: "example.com", changes: "ask" }),
     }),
   };
 }

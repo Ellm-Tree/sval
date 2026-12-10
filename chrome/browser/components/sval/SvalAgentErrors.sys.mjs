@@ -44,6 +44,7 @@ export const ERRORS = Object.freeze({
   policy_denied: null,
   site_undecided: null,
   devtools_denied: null,
+  changes_denied: null,
   markup_denied: null,
   notes_denied: null,
   download_denied: null,
@@ -161,4 +162,22 @@ export function refusedByHostRules(code = "policy_denied") {
     "This host's rules for agents on its tailnet don't allow this.",
     { reason: "host_rules" }
   );
+}
+
+/**
+ * What an agent is told when a site's Make changes refused what it asked
+ * for (agent-control spec §5.3): the sites, what Sval did, and what the
+ * agent can do next.
+ *
+ * @param {string[]} sites The sites whose Make changes is Deny, or none
+ *   when Sval refused the changes for another reason.
+ * @param {string} [did] What Sval did about it, after "so".
+ * @returns {string}
+ */
+export function changesDeniedMessage(
+  sites,
+  did = "Sval cancelled what your action sent there"
+) {
+  const where = sites.length ? sites.join(", ") : "this page";
+  return `The user has not allowed this agent to make changes on ${where}, so ${did}. Tell the user what you were trying to do, and that Make changes for ${where} can be set to Allow in Sval's Settings › Agents.`;
 }

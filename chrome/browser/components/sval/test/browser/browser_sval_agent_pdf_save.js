@@ -55,7 +55,10 @@ async function pdfSetup(downloads) {
     await IOUtils.remove(dir, { recursive: true });
     await SpecialPowers.popPrefEnv();
   });
-  const setup = await agentSetup({ sites: { "example.com": "full" } });
+  const setup = await agentSetup({
+    sites: { "example.com": "allow" },
+    changes: { "example.com": "allow" },
+  });
   await setup.store.setFilePermission(
     setup.agent.agentId,
     "downloads",

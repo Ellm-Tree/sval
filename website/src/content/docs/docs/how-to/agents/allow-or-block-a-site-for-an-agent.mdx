@@ -31,6 +31,8 @@ Sval's question opens under the Notices button in the window you're using.
 1. Read which site the agent wants to open.
 2. Optional: where the alert shows **Remember for**, choose the address
    alone or the whole site.
+<Until v="0.1.0-rc.13">
+
 3. Select **Allow**, **Allow all sites, read only**, or **Deny**.
 
 If you haven't changed the agent's default, each answer does this:
@@ -41,23 +43,75 @@ If you haven't changed the agent's default, each answer does this:
 - **Allow all sites, read only.** The agent can open any site that has no
   rule, but only to read it.
 
+</Until>
+
+<Since v="0.1.0-rc.13">
+
+3. Select **Allow**, **Allow all sites**, or **Deny**.
+
+Each answer sets whether the agent can open pages, and nothing else:
+
+- **Allow.** The agent can open and read the site.
+- **Allow all sites.** The agent can open and read any site that has no
+  rule of its own.
+- **Deny.** Sval blocks the site for this agent.
+
+Sval still asks you before the agent submits a form or makes another
+change on the site. Setting Make changes to Allow or Deny, for the site or
+for every site, ends the question.
+
+</Since>
+
 ## Add a rule in Settings
 
 1. Open Settings › Agents.
 2. Under Paired agents, select **Permissions** next to the agent.
 3. Under Sites with their own rules, select **Add site**.
 4. Type the site, or paste an address from the agent's tab.
+<Until v="0.1.0-rc.13">
+
 5. Choose a level: **Blocked**, **Read only**, **Ask before writes**, or
    **Full**.
+
+</Until>
+
+<Since v="0.1.0-rc.13">
+
+5. Choose **Open pages: Allow** or **Open pages: Deny**.
+
+</Since>
+
 6. Select **Add**.
 
 ## Change or remove a rule
 
+<Until v="0.1.0-rc.13">
+
 <Screenshot name="docs-agent-site-rules" frame="rounded" maxWidth={600} alt="Claude Code's page in Settings › Agents. Every site is set to Read only. Under Sites with their own rules, airbnb.com is set to Ask before writes and ebay.co.uk to Read only." />
+
+</Until>
+
+<Since v="0.1.0-rc.13">
+
+<Screenshot name="docs-agent-site-rule" frame="rounded" maxWidth={600} alt="wikipedia.org's rule opened in Settings › Agents. Open pages is set to Allow, Make changes to Same as every site (Ask), and Downloads, Uploads, and Developer tools to Ask." />
+
+</Since>
 
 1. Open the agent's **Permissions** page.
 2. Select the site's row. The row opens to show the rule's settings.
+
+<Until v="0.1.0-rc.13">
+
 3. Choose another level under Access.
+
+</Until>
+
+<Since v="0.1.0-rc.13">
+
+3. Under **Open pages** or **Make changes**, choose **Same as every site**,
+   **Allow**, or **Deny**.
+
+</Since>
 
 To remove a rule, open the site's row and select **Remove rule**, and the
 site then follows Every site. An address follows the rule for its whole
@@ -65,6 +119,8 @@ site, or Every site when the site has no rule of its own. If you change
 your mind, **Undo** puts the rule back.
 
 ## Details
+
+<Until v="0.1.0-rc.13">
 
 - Each level does this:
   - **Blocked.** The agent can't open the site.
@@ -83,12 +139,42 @@ your mind, **Undo** puts the rule back.
 
 - Even with a default level set, Sval asks you before an agent opens a
   service on this computer or a device on your local network.
+
+</Until>
+
+<Since v="0.1.0-rc.13">
+
+- Each site's rule has two settings, and each one is Same as every site,
+  Allow, or Deny:
+  - **Open pages.** Whether the agent can open and read the site's pages.
+  - **Make changes.** Whether the agent can submit forms and make other
+    changes on the site.
+- **Every site.** Both settings start at Ask. A site with no rule of its
+  own follows Every site, and so does a site whose setting is **Same as
+  every site**.
+- Even when Every site's Open pages is Allow, Sval asks you before an
+  agent opens a service on this computer or a device on your local network.
+
+</Since>
 - On an address like `nas.example.com`, you choose whether the rule
   covers that address alone or all of `example.com`. A rule for one address
   wins over the rule for its whole site.
+<Until v="0.1.0-rc.13">
+
 - When Sval asks before writes, it lists what the page is about to send.
   Choose **Always allow writes** to set the site to Full, or **Always deny
   writes** to set the site to Read only.
+
+</Until>
+
+<Since v="0.1.0-rc.13">
+
+- When Sval asks before the agent makes a change, Sval's question lists
+  what the page is about to send. **Always allow writes** sets the site's
+  Make changes to Allow, and **Always deny writes** sets the site's Make
+  changes to Deny.
+
+</Since>
 
 <Until v="0.1.0-rc.13">
 

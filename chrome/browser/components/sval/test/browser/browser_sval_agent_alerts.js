@@ -180,7 +180,8 @@ add_task(async function alerts_in_a_window_that_closes_record_nothing() {
  */
 add_task(async function a_popups_alert_asks_in_the_agents_window() {
   const { tabs, agent, gate, call } = await agentSetup({
-    sites: { "example.com": "full" },
+    sites: { "example.com": "allow" },
+    changes: { "example.com": "allow" },
   });
   const { tab } = await call("open_tab", { url: LINKS });
   const { browser } = await tabs.tabIn(agent, tab);
@@ -298,7 +299,8 @@ add_task(async function an_alert_with_nothing_to_grant_holds_nothing() {
  */
 add_task(async function a_tools_alert_for_a_popup_asks_in_the_agents_window() {
   const { tabs, agent, call } = await agentSetup({
-    sites: { "example.com": "full" },
+    sites: { "example.com": "allow" },
+    changes: { "example.com": "allow" },
   });
   const { tab } = await call("open_tab", { url: LINKS });
   const { browser } = await tabs.tabIn(agent, tab);

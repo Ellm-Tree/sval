@@ -22,7 +22,8 @@ add_setup(async function () {
 
 add_task(async function an_agent_closes_its_window_and_keeps_its_tabs() {
   const { win, ws, call, raw, tabs } = await agentSetup({
-    sites: { "example.com": "full" },
+    sites: { "example.com": "allow" },
+    changes: { "example.com": "allow" },
   });
   const { tab } = await call("open_tab", { url: PAGE });
   const closed = BrowserTestUtils.windowClosed(win);

@@ -31,7 +31,8 @@ add_setup(async function () {
  */
 add_task(async function a_load_of_no_site_is_refused_by_the_content_policy() {
   const { tabs, agent, call, win } = await agentSetup({
-    sites: { "example.com": "full" },
+    sites: { "example.com": "allow" },
+    changes: { "example.com": "allow" },
   });
   const stops = stopsIn(win);
   const { tab } = await call("open_tab", { url: LINKS });
@@ -54,7 +55,8 @@ add_task(async function a_redirect_to_data_is_refused() {
   });
   atTaskEnd(() => SpecialPowers.popPrefEnv());
   const { tabs, agent, call, win } = await agentSetup({
-    sites: { "example.com": "full" },
+    sites: { "example.com": "allow" },
+    changes: { "example.com": "allow" },
   });
   const stops = stopsIn(win);
   const { tab } = await call("open_tab", { url: LINKS });

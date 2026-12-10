@@ -31,16 +31,20 @@ const ORG_ANALYTICS = ORG_PAGE.replace(
 );
 
 /**
- * A paired agent whose tab shows the test page, at `level` on example.com
- * and example.org.
+ * A paired agent whose tab shows the test page, with `changes` as the Make
+ * changes of example.com and example.org.
  *
- * @param {string} [level]
+ * @param {"ask"|"allow"|"deny"} [changes]
  * @returns {Promise<object>} `agentSetup`'s, with the tab, its browser, and
  *   `ref`, which finds a ref in a fresh snapshot.
  */
-async function ownSetup(level = "ask-before-writes") {
+async function ownSetup(changes = "ask") {
   const setup = await agentSetup({
-    sites: { "example.com": level, "example.org": level },
+    sites: { "example.com": "allow", "example.org": "allow" },
+    changes:
+      changes === "ask"
+        ? {}
+        : { "example.com": changes, "example.org": changes },
   });
   const { call, tabs, agent } = setup;
   const { tab } = await call("open_tab", { url: PAGE });
@@ -101,8 +105,8 @@ add_task(async function a_beacon_the_click_sends_is_never_held() {
   Assert.equal(result.writes, "allowed");
 });
 
-add_task(async function a_read_only_site_still_refuses_a_beacon() {
-  const { call, alerts, tab, browser, ref } = await ownSetup("read-only");
+add_task(async function a_site_denying_changes_still_refuses_a_beacon() {
+  const { call, alerts, tab, browser, ref } = await ownSetup("deny");
   await SpecialPowers.spawn(browser, [], () => {
     const button = content.document.getElementById("fetch");
     button.onclick = null;
@@ -112,7 +116,7 @@ add_task(async function a_read_only_site_still_refuses_a_beacon() {
   });
   const seen = requestsTo("/sval-beacon");
   const result = await call("click_element", { tab, ref: await ref(FETCH) });
-  Assert.equal(result.writes, "refused_read_only");
+  Assert.equal(result.writes, "changes_denied");
   await stopped(seen);
   Assert.deepEqual(seen.stopped, [Cr.NS_ERROR_ABORT]);
   Assert.equal(seen.answered, 0, "the beacon never reached the server");

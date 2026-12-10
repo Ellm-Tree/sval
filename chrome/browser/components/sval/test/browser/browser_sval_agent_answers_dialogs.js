@@ -13,8 +13,8 @@
  * `answer_dialog` answers it through the write gate, for a dialog whose page
  * and frame are on sites the agent may act on. A dialog from a frame of a
  * site the user hasn't decided on asks the user about that site first. One
- * from a frame of a Blocked site, a refused site or a frame of unknown site
- * is the user's to answer.
+ * from a frame of a site the agent can't open, a refused site or a frame of
+ * unknown site is the user's to answer.
  *
  * `browser_sval_agent_dialog_holds_the_tab.js` covers what an open dialog
  * holds back.
@@ -125,7 +125,7 @@ add_task(async function answering_with_no_dialog_open_is_no_dialog() {
  * click: the write it sets off is held for the user.
  */
 add_task(async function accepting_a_confirm_holds_the_write_it_sends() {
-  const setup = await dialogsSetup({ level: "ask-before-writes" });
+  const setup = await dialogsSetup({ changes: "ask" });
   const { call, tab } = setup;
   const ref = await buttonRunning(
     setup,
@@ -257,13 +257,13 @@ add_task(async function an_undecided_frames_dialog_asks_about_its_site() {
 });
 
 /**
- * A dialog a frame from a Blocked site raised is not the agent's to answer:
- * its answer resumes that site's script.
+ * A dialog a frame from a site the agent can't open raised is not the
+ * agent's to answer: its answer resumes that site's script.
  */
 add_task(async function a_blocked_frames_dialog_cannot_be_answered() {
   const setup = await dialogsSetup();
   const { call, store, agent, tab, browser } = setup;
-  await store.setSiteLevel(agent.agentId, "example.org", "blocked");
+  await store.setSiteOpen(agent.agentId, "example.org", "deny");
   const frame = await frameConfirm(setup);
   await Assert.rejects(
     call("answer_dialog", { tab, accept: true }),
@@ -292,7 +292,7 @@ add_task(async function a_dialog_on_a_refused_site_cannot_be_answered() {
   const { call, store, agent, tab, browser } = setup;
   const ref = await buttonRunning(setup, CONFIRM);
   await call("click_element", { tab, ref });
-  await store.setSiteLevel(agent.agentId, "example.com", "blocked");
+  await store.setSiteOpen(agent.agentId, "example.com", "deny");
   await Assert.rejects(
     call("answer_dialog", { tab, accept: true }),
     e => e.code === "policy_denied",

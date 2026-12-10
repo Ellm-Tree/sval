@@ -69,7 +69,7 @@ async function denyTheScrollsWrite(win, kind) {
 
 add_task(async function scrolling_is_gated_like_any_other_input() {
   const { call, win, tab, browser } = await dialogsSetup({
-    level: "ask-before-writes",
+    changes: "ask",
   });
   await writesWhenScrolled(browser);
   const seen = requestsTo("/sval-fetch");
@@ -90,7 +90,7 @@ add_task(async function scrolling_is_gated_like_any_other_input() {
  */
 add_task(async function a_scroll_the_page_sees_late_is_gated_too() {
   const { call, win, tab, browser } = await dialogsSetup({
-    level: "ask-before-writes",
+    changes: "ask",
   });
   await writesWhenScrolled(browser);
   const seen = requestsTo("/sval-fetch");

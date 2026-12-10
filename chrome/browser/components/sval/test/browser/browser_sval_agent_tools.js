@@ -45,17 +45,22 @@ function arrive(browser) {
   );
 }
 
-/** The levels the agents here have: full access to the test pages' sites. */
-const SITES = { "example.com": "full", "example.org": "full" };
+/**
+ * What the agents here may do: open the test pages' sites and make changes
+ * there.
+ */
+const SITES = { "example.com": "allow", "example.org": "allow" };
+const CHANGES = { "example.com": "allow", "example.org": "allow" };
 
 /**
  * A paired agent, on the stack the product builds.
  *
- * @param {object} [sites] Its levels.
+ * @param {object} [sites] Its sites' Open pages answers.
+ * @param {object} [changes] Its sites' Make changes answers.
  * @returns {Promise<object>} `agentSetup`'s.
  */
-function agentTools(sites = SITES) {
-  return agentSetup({ sites });
+function agentTools(sites = SITES, changes = CHANGES) {
+  return agentSetup({ sites, changes });
 }
 
 /**

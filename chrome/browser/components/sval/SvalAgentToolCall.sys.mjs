@@ -45,7 +45,10 @@
  * given, so the gate still settles that input's writes and reports them.
  */
 
-import { ToolError } from "moz-src:///browser/components/sval/SvalAgentErrors.sys.mjs";
+import {
+  changesDeniedMessage,
+  ToolError,
+} from "moz-src:///browser/components/sval/SvalAgentErrors.sys.mjs";
 import {
   json,
   refusal,
@@ -184,8 +187,22 @@ const ownDoing = body => ({
   held: body.held,
 });
 
+/**
+ * @param {object} body A result's body.
+ * @param {string|undefined} said What the write gate said of changes it
+ *   refused (`changesDeniedMessage`).
+ * @returns {object} `body`, and where a site's Make changes refused its
+ *   writes, what the agent can do next.
+ */
+const withChangesNote = (body, said) =>
+  body?.writes === "changes_denied"
+    ? { ...body, writes_message: said ?? changesDeniedMessage([]) }
+    : body;
+
 /** One call of one tool by one agent. */
 export class ToolCall {
+  /** What the write gate said of the changes the call's last input refused. */
+  #writesMessage;
   /** The tool called, a row of `SvalAgentToolTable`. */
   tool;
   /** What the session lends the call of itself (`SvalAgentSession`). */
@@ -496,6 +513,7 @@ export class ToolCall {
    *   the result fails as every tool there does.
    */
   reply(body) {
+    body = withChangesNote(body, this.#writesMessage);
     try {
       refuseIfUserHolds(this.browser);
     } catch (err) {
@@ -512,6 +530,7 @@ export class ToolCall {
    *   `reply` answers one that worked.
    */
   replyFailed(code, message, body) {
+    body = withChangesNote(body, this.#writesMessage);
     try {
       refuseIfUserHolds(this.browser);
     } catch (err) {
@@ -545,19 +564,20 @@ export class ToolCall {
         workIn(browser);
         return run();
       };
-      return {
-        done: await this.gate.act(
-          browser,
-          this.agent,
-          this.task,
-          selected,
-          options
-        ),
-      };
+      const done = await this.gate.act(
+        browser,
+        this.agent,
+        this.task,
+        selected,
+        options
+      );
+      this.#writesMessage = done.message;
+      return { done };
     } catch (err) {
       if (err?.writes === undefined) {
         throw err;
       }
+      this.#writesMessage = err.writesMessage;
       let code = "internal_error";
       let message = `${err?.name ?? "Error"}: Sval hit a fault. Try once more, then tell the user.`;
       if (err instanceof ToolError) {

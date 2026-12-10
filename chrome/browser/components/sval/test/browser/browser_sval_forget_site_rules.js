@@ -59,9 +59,11 @@ add_task(
   async function forget_removes_what_a_paired_agent_holds_for_the_site() {
     const agentId = await paired();
     const store = SvalAgents.store;
-    await store.setSiteLevel(agentId, SITE, "full");
+    await store.setSiteOpen(agentId, SITE, "allow");
+    await store.setFilePermission(agentId, "changes", SITE, "allow");
     await store.setFilePermission(agentId, "downloads", HOST, "allow");
-    await store.setSiteLevel(agentId, OTHER, "read-only");
+    await store.setSiteOpen(agentId, OTHER, "allow");
+    await store.setFilePermission(agentId, "changes", OTHER, "deny");
 
     Assert.equal(
       (await SvalForgetSite.countsFor(SITE)).permissions,
@@ -71,7 +73,8 @@ add_task(
     await forget("permissions");
 
     const policy = store.policyOf(agentId);
-    Assert.deepEqual(policy.sites, { [OTHER]: "read-only" });
+    Assert.deepEqual(policy.sites, { [OTHER]: "allow" });
+    Assert.deepEqual(policy.changes, { [OTHER]: "deny" });
     Assert.deepEqual(policy.downloads ?? {}, {});
     Assert.equal((await SvalForgetSite.countsFor(SITE)).permissions, 0);
   }
@@ -79,8 +82,9 @@ add_task(
 
 add_task(async function forget_reaches_the_agents_file_while_access_is_off() {
   const agentId = await paired();
-  await SvalAgents.store.setSiteLevel(agentId, SITE, "full");
-  await SvalAgents.store.setSiteLevel(agentId, OTHER, "full");
+  await SvalAgents.store.setSiteOpen(agentId, SITE, "allow");
+  await SvalAgents.store.setFilePermission(agentId, "changes", SITE, "allow");
+  await SvalAgents.store.setSiteOpen(agentId, OTHER, "allow");
   await agentAccessOff();
 
   Assert.equal(
@@ -91,9 +95,9 @@ add_task(async function forget_reaches_the_agents_file_while_access_is_off() {
   await forget("permissions");
 
   await agentAccessForTask();
-  Assert.deepEqual(SvalAgents.store.policyOf(agentId).sites, {
-    [OTHER]: "full",
-  });
+  const policy = SvalAgents.store.policyOf(agentId);
+  Assert.deepEqual(policy.sites, { [OTHER]: "allow" });
+  Assert.deepEqual(policy.changes ?? {}, {}, "with the site's Make changes");
 });
 
 add_task(

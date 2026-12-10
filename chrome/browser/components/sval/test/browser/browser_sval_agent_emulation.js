@@ -52,7 +52,8 @@ add_setup(async function () {
  */
 async function emulationSetup(url = EMULATION_PAGE) {
   const setup = await agentSetup({
-    sites: { "example.com": "full", "example.org": "full" },
+    sites: { "example.com": "allow", "example.org": "allow" },
+    changes: { "example.com": "allow", "example.org": "allow" },
   });
   const { tab } = await setup.call("open_tab", { url });
   const { browser } = await setup.tabs.tabIn(setup.agent, tab);
@@ -408,7 +409,8 @@ add_task(async function a_tab_taken_while_the_call_asks_is_left_alone() {
  */
 add_task(async function pages_in_the_back_forward_cache_end_with_the_rest() {
   const { call, tab, win, browser } = await layerSetup({
-    sites: { "example.com": "full", "example.org": "full" },
+    sites: { "example.com": "allow", "example.org": "allow" },
+    changes: { "example.com": "allow", "example.org": "allow" },
   });
   const first = browser.browsingContext;
   const before = await looks(browser);

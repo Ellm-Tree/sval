@@ -80,7 +80,8 @@ async function listedQuickPeeks(tabs, agent) {
  */
 add_task(async function the_agent_reads_and_acts_in_a_quick_peek() {
   const { call, tabs, agent, win, ws } = await agentSetup({
-    sites: { "example.com": "full", "example.org": "blocked" },
+    sites: { "example.com": "allow", "example.org": "deny" },
+    changes: { "example.com": "allow" },
   });
   const { tab } = await call("open_tab", { url: PAGE2 });
   const { browser } = await tabs.tabIn(agent, tab);
@@ -175,7 +176,8 @@ add_task(async function the_agent_reads_and_acts_in_a_quick_peek() {
  */
 add_task(async function a_kept_quick_peek_is_an_ordinary_tab() {
   const { call, tabs, agent, win } = await agentSetup({
-    sites: { "example.com": "full" },
+    sites: { "example.com": "allow" },
+    changes: { "example.com": "allow" },
   });
   const { tab } = await call("open_tab", { url: PAGE2 });
   const { browser } = await tabs.tabIn(agent, tab);
@@ -218,7 +220,8 @@ add_task(async function a_kept_quick_peek_is_an_ordinary_tab() {
  */
 add_task(async function a_quick_peek_in_the_users_window_is_no_agents() {
   const { call, tabs, agent } = await agentSetup({
-    sites: { "example.com": "full" },
+    sites: { "example.com": "allow" },
+    changes: { "example.com": "allow" },
   });
   await call("open_tab", { url: PAGE2 });
   const userTab = await within(

@@ -54,7 +54,10 @@ add_setup(async function () {
  */
 async function notesSetup() {
   await store().removeAll(NOTES_PAGE);
-  const setup = await agentSetup({ sites: { "example.com": "full" } });
+  const setup = await agentSetup({
+    sites: { "example.com": "allow" },
+    changes: { "example.com": "allow" },
+  });
   const { tab } = await setup.call("open_tab", { url: NOTES_PAGE });
   return { ...setup, tab };
 }

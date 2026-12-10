@@ -37,7 +37,8 @@ const RED_DATA =
  */
 function toolsBlockingOrg() {
   return agentSetup({
-    sites: { "example.com": "full", "example.org": "blocked" },
+    sites: { "example.com": "allow", "example.org": "deny" },
+    changes: { "example.com": "allow" },
   });
 }
 

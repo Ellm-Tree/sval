@@ -18,6 +18,7 @@ const {
   hostnameFor,
   policyFromRules,
   profileDigest,
+  rulesFromPolicy,
   secretFileName,
   spellingOf,
   STOP_WAIT_MS,
@@ -327,8 +328,9 @@ add_task(async function turning_on_writes_the_secret_the_shim_reads() {
 add_task(async function the_default_rules_let_agents_act_on_every_site() {
   Assert.deepEqual(policyFromRules(DEFAULT_RULES), {
     version: POLICY_VERSION,
-    default: "full",
+    default: "allow",
     sites: {},
+    changes: {},
     downloads: {},
     uploads: {},
     devtools: {},
@@ -336,6 +338,7 @@ add_task(async function the_default_rules_let_agents_act_on_every_site() {
     apps: {},
     pageTools: "off",
     fileDefaults: {
+      changes: "allow",
       downloads: "deny",
       uploads: "deny",
       devtools: "deny",
@@ -350,12 +353,13 @@ add_task(async function each_site_of_its_own_decides_over_every_site() {
   const folders = [{ path: UPLOADS_FOLDER, subfolders: false }];
   Assert.deepEqual(policyFromRules(OPEN_RULES), {
     version: POLICY_VERSION,
-    default: "read-only",
+    default: "allow",
     sites: {
-      "example.com": "full",
-      "192.168.1.7": "read-only",
-      "ads.example": "blocked",
+      "example.com": "allow",
+      "192.168.1.7": "allow",
+      "ads.example": "deny",
     },
+    changes: { "example.com": "allow", "192.168.1.7": "deny" },
     downloads: { "example.com": "deny", "192.168.1.7": "allow" },
     uploads: { "example.com": "deny", "192.168.1.7": { folders } },
     devtools: { "example.com": "allow", "192.168.1.7": "deny" },
@@ -363,12 +367,24 @@ add_task(async function each_site_of_its_own_decides_over_every_site() {
     apps: {},
     pageTools: "off",
     fileDefaults: {
+      changes: "deny",
       downloads: "allow",
       uploads: { folders },
       devtools: "allow",
       markup: "deny",
     },
   });
+});
+
+/** The rules read back from the policy they made are the same rules. */
+add_task(async function the_rules_read_back_from_their_policy() {
+  for (const rules of [DEFAULT_RULES, OPEN_RULES]) {
+    Assert.deepEqual(
+      rulesFromPolicy(policyFromRules(rules), rules.isolated),
+      rules,
+      JSON.stringify(rules)
+    );
+  }
 });
 
 add_task(async function malformed_rules_are_refused() {

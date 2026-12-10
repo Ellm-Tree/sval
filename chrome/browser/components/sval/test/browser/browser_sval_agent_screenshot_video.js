@@ -39,7 +39,10 @@ const EME_DECRYPT = [
 
 /** @returns {Promise<object>} A paired agent that may read example.com. */
 function tools() {
-  return agentSetup({ sites: { "example.com": "full" } });
+  return agentSetup({
+    sites: { "example.com": "allow" },
+    changes: { "example.com": "allow" },
+  });
 }
 
 /**

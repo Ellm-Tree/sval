@@ -51,7 +51,13 @@ async function orgFrameIn(browser) {
 
 add_task(async function an_alert_from_a_frame_is_reported_for_its_tab() {
   const { call, store, agent, tab, browser } = await dialogsSetup();
-  await store.setSiteLevel(agent.agentId, "example.org", "full");
+  await store.setSiteOpen(agent.agentId, "example.org", "allow");
+  await store.setFilePermission(
+    agent.agentId,
+    "changes",
+    "example.org",
+    "allow"
+  );
   const frame = await orgFrameIn(browser);
   Assert.notEqual(
     frame.currentWindowGlobal.documentPrincipal.origin,
@@ -65,7 +71,7 @@ add_task(async function an_alert_from_a_frame_is_reported_for_its_tab() {
 
 add_task(async function a_frame_from_a_blocked_site_keeps_its_words() {
   const { call, store, agent, tab, browser } = await dialogsSetup();
-  await store.setSiteLevel(agent.agentId, "example.org", "blocked");
+  await store.setSiteOpen(agent.agentId, "example.org", "deny");
   await alertFromTimer(await orgFrameIn(browser), "a secret");
   const result = await call("get_snapshot", { tab });
   Assert.deepEqual(
@@ -77,7 +83,7 @@ add_task(async function a_frame_from_a_blocked_site_keeps_its_words() {
 
 add_task(async function a_blank_frame_speaks_for_the_site_that_made_it() {
   const { call, store, agent, tab, browser } = await dialogsSetup();
-  await store.setSiteLevel(agent.agentId, "example.org", "blocked");
+  await store.setSiteOpen(agent.agentId, "example.org", "deny");
   const frame = await orgFrameIn(browser);
   // An about:blank frame takes the origin of the page that made it, so its
   // address says nothing of whose words it shows.
@@ -96,7 +102,7 @@ add_task(async function a_blank_frame_speaks_for_the_site_that_made_it() {
 
 add_task(async function a_sandboxed_frame_speaks_for_the_site_that_made_it() {
   const { call, store, agent, tab, browser } = await dialogsSetup();
-  await store.setSiteLevel(agent.agentId, "example.org", "blocked");
+  await store.setSiteOpen(agent.agentId, "example.org", "deny");
   const frame = await orgFrameIn(browser);
   // A sandboxed frame has a null principal, whose precursor is the page
   // that made it.
@@ -120,7 +126,7 @@ add_task(async function a_sandboxed_frame_speaks_for_the_site_that_made_it() {
 
 add_task(async function a_data_frame_speaks_for_the_site_that_loaded_it() {
   const { call, store, agent, tab, browser } = await dialogsSetup();
-  await store.setSiteLevel(agent.agentId, "example.org", "blocked");
+  await store.setSiteOpen(agent.agentId, "example.org", "deny");
   const frame = await orgFrameIn(browser);
   // A data: document has a null principal whose precursor is the page
   // that loaded it.
@@ -179,7 +185,7 @@ add_task(async function a_blank_page_a_blocked_page_wrote_is_not_read() {
   const before = await call("get_snapshot", { tab: popupId });
   Assert.ok(before.snapshot.includes("A secret"), "readable while allowed");
 
-  await store.setSiteLevel(agent.agentId, "example.com", "blocked");
+  await store.setSiteOpen(agent.agentId, "example.com", "deny");
   await Assert.rejects(
     call("get_snapshot", { tab: popupId }),
     e => e.code === "policy_denied",
@@ -214,8 +220,14 @@ add_task(async function a_blank_tab_sval_opened_is_readable() {
 
 add_task(async function a_page_the_agent_may_no_longer_read_keeps_its_words() {
   const { call, store, agent, tab, browser } = await dialogsSetup();
-  await store.setSiteLevel(agent.agentId, "example.org", "full");
-  await store.setSiteLevel(agent.agentId, "example.com", "blocked");
+  await store.setSiteOpen(agent.agentId, "example.org", "allow");
+  await store.setFilePermission(
+    agent.agentId,
+    "changes",
+    "example.org",
+    "allow"
+  );
+  await store.setSiteOpen(agent.agentId, "example.com", "deny");
   await alertFromTimer(browser.browsingContext, "an account number");
   // navigate_tab moves a tab on from a page the agent may not read, so it
   // reads nothing of the page, the dialog's words included.
@@ -232,7 +244,7 @@ add_task(async function a_page_the_agent_may_no_longer_read_keeps_its_words() {
 add_task(async function a_dialog_from_a_page_since_replaced_keeps_its_words() {
   const { raw, dialogs, store, agent, tab, browser, win } =
     await dialogsSetup();
-  await store.setSiteLevel(agent.agentId, "example.org", "blocked");
+  await store.setSiteOpen(agent.agentId, "example.org", "deny");
   const { PromptUtils } = ChromeUtils.importESModule(
     "resource://gre/modules/PromptUtils.sys.mjs"
   );

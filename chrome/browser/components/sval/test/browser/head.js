@@ -2640,7 +2640,10 @@ async function pairInAlertAnywhere() {
  * agent is given, as `tools/list` gives them, and `toolNames` their names.
  *
  * @param {object} [options]
- * @param {object} [options.sites] Site levels to set before the test.
+ * @param {object} [options.sites] Sites' Open pages answers to set before
+ *   the test, `"allow"` or `"deny"`.
+ * @param {object} [options.changes] Sites' Make changes answers to set
+ *   before the test.
  * @param {boolean} [options.openWindow] False leaves the agent's window
  *   unopened, as it is for a newly paired agent; `win` and `alerts` are then
  *   null.
@@ -2656,6 +2659,7 @@ async function pairInAlertAnywhere() {
  */
 async function agentSetup({
   sites = {},
+  changes = {},
   openWindow = true,
   isolated = false,
   polite = false,
@@ -2771,8 +2775,11 @@ async function agentSetup({
     await endAgentAccessOfTask();
     await removeWorkspace(ws);
   });
-  for (const [site, level] of Object.entries(sites)) {
-    await store.setSiteLevel(agentId, site, level);
+  for (const [site, answer] of Object.entries(sites)) {
+    await store.setSiteOpen(agentId, site, answer);
+  }
+  for (const [site, answer] of Object.entries(changes)) {
+    await store.setFilePermission(agentId, "changes", site, answer);
   }
   const agent = { agentId, label: AGENT_LABEL, workspaceId: ws };
   const gate = SvalAgents.gate;
@@ -2849,16 +2856,20 @@ async function agentSetup({
 }
 
 /**
- * A paired agent whose tab shows the test page, at `level` on example.com,
- * for the write gate's test files.
+ * A paired agent whose tab shows the test page, which it may open, with
+ * `changes` as example.com's Make changes, for the write gate's test files.
  *
  * @param {object} [options]
- * @param {string} [options.level] example.com's level for the agent.
+ * @param {"ask"|"allow"|"deny"} [options.changes] example.com's Make
+ *   changes for the agent.
  * @returns {Promise<object>} `agentSetup`'s, with the tab, its browser, and
  *   `ref`, which finds a ref in the tab's first snapshot.
  */
-async function writesSetup({ level = "ask-before-writes" } = {}) {
-  const setup = await agentSetup({ sites: { "example.com": level } });
+async function writesSetup({ changes = "ask" } = {}) {
+  const setup = await agentSetup({
+    sites: { "example.com": "allow" },
+    changes: changes === "ask" ? {} : { "example.com": changes },
+  });
   const { call, tabs, agent } = setup;
   const { tab } = await call("open_tab", { url: PAGE });
   const { browser } = await tabs.tabIn(agent, tab);
@@ -2997,15 +3008,16 @@ async function closeAndRestore(win, tab) {
 }
 
 /**
- * A paired agent whose tab shows the test page, at `full` on example.com
- * unless `level` says otherwise, for the page dialog files.
+ * A paired agent whose tab shows the test page, with example.com's Make
+ * changes Allow unless `changes` says otherwise, for the page dialog files.
  *
  * @param {object} [options]
- * @param {string} [options.level] example.com's level for the agent.
+ * @param {"ask"|"allow"|"deny"} [options.changes] example.com's Make
+ *   changes for the agent.
  * @returns {Promise<object>} `writesSetup`'s.
  */
-function dialogsSetup({ level = "full" } = {}) {
-  return writesSetup({ level });
+function dialogsSetup({ changes = "allow" } = {}) {
+  return writesSetup({ changes });
 }
 
 /**
@@ -3076,7 +3088,10 @@ async function downloadsSetup({ downloads } = {}) {
     // cannot be removed.
     await SpecialPowers.popPrefEnv();
   });
-  const setup = await agentSetup({ sites: { "example.com": "full" } });
+  const setup = await agentSetup({
+    sites: { "example.com": "allow" },
+    changes: { "example.com": "allow" },
+  });
   if (downloads) {
     await setup.store.setFilePermission(
       setup.agent.agentId,

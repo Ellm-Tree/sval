@@ -329,7 +329,7 @@ add_task(async function a_blocked_site_uploads_nothing() {
   const { call, store, agent, alerts, tab, many } = await uploadSetup();
   const { dir, paths } = await filesNamed("a.txt");
   await store.allowUploadFolders(agent.agentId, "example.com", [dir], false);
-  await store.setSiteLevel(agent.agentId, "example.com", "blocked");
+  await store.setSiteOpen(agent.agentId, "example.com", "deny");
   await Assert.rejects(
     call("upload_file", { tab, ref: many, paths }),
     e => e.code === "policy_denied"

@@ -85,7 +85,11 @@ async function unattendedTabOn(url) {
   const { agentId, secret } = await store.pairUnattended({
     label: "Agent access through Tailscale",
     isolated: false,
-    policy: { ...DEFAULT_POLICY, sites: { "example.com": "full" } },
+    policy: {
+      ...DEFAULT_POLICY,
+      sites: { "example.com": "allow" },
+      changes: { "example.com": "allow" },
+    },
   });
   setPolite(agentId, false);
   const client = await SvalTestAgentClient.connect(port, token);

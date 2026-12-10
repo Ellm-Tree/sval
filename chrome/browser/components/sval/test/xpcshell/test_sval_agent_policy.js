@@ -7,17 +7,17 @@ const {
   appPermissionFor,
   appsOf,
   cleanPolicy,
+  decideChanges,
   decideLoad,
   DEFAULT_POLICY,
-  defaultLevelOf,
   defaultOf,
   filePermissionFor,
   hostOf,
   agentSiteOf,
   siteOfPrincipal,
-  levelFor,
   localPlaceOf,
   notePermissionOf,
+  openRuleFor,
   POLICY_MAPS,
   ruledNames,
   ruleOf,
@@ -152,49 +152,43 @@ add_task(function every_spelling_of_a_site_is_that_site() {
   }
 });
 
-add_task(function a_known_site_uses_its_exception_and_others_the_default() {
+add_task(function a_site_s_own_answer_decides_and_others_follow_every_site() {
   const policy = {
-    version: 2,
-    default: "read-only",
-    sites: { "github.com": "full", "bank.example": "blocked" },
+    version: 4,
+    default: "allow",
+    sites: { "github.com": "allow", "bank.example": "deny" },
   };
-  Assert.deepEqual(levelFor(policy, "github.com"), {
-    level: "full",
-    known: true,
-    asks: false,
-  });
-  Assert.deepEqual(levelFor(policy, "bank.example"), {
-    level: "blocked",
-    known: true,
-    asks: false,
-  });
-  Assert.deepEqual(levelFor(policy, "ebay.com"), {
-    level: "read-only",
-    known: false,
-    asks: false,
-  });
+  Assert.equal(openRuleFor(policy, "github.com"), "allow");
+  Assert.equal(openRuleFor(policy, "bank.example"), "deny");
+  Assert.equal(openRuleFor(policy, "ebay.com"), null);
+  Assert.equal(decideLoad(policy, "bank.example"), "deny");
+  Assert.equal(decideLoad(policy, "ebay.com"), "allow");
+  Assert.equal(
+    decideLoad({ ...policy, default: "deny" }, "github.com"),
+    "allow",
+    "a site's own answer decides over Every site's"
+  );
 });
 
 /**
- * Under the "ask" default a site with no rule asks on its first visit, and
- * until then has the level that holds its writes.
+ * Under the "ask" default a site with no answer of its own asks on its first
+ * visit, and a new agent asks before each change too.
  */
-add_task(function the_ask_default_asks_about_a_site_with_no_rule() {
-  const policy = { version: 2, default: "ask", sites: { "a.example": "full" } };
-  Assert.deepEqual(levelFor(policy, "b.example"), {
-    level: "ask-before-writes",
-    known: false,
-    asks: true,
-  });
-  Assert.deepEqual(levelFor(policy, "a.example"), {
-    level: "full",
-    known: true,
-    asks: false,
-  });
+add_task(function the_ask_default_asks_about_a_site_with_no_answer() {
+  const policy = {
+    version: 4,
+    default: "ask",
+    sites: { "a.example": "allow" },
+  };
+  Assert.equal(decideLoad(policy, "b.example"), "ask");
+  Assert.equal(decideLoad(policy, "a.example"), "allow");
   Assert.equal(defaultOf(policy), "ask");
-  Assert.equal(defaultLevelOf(policy), "ask-before-writes");
-  Assert.equal(defaultLevelOf({ default: "blocked" }), "blocked");
   Assert.deepEqual(DEFAULT_POLICY.default, "ask", "a new agent asks first");
+  Assert.equal(
+    decideChanges(DEFAULT_POLICY, "a.example"),
+    "ask",
+    "and asks before a change"
+  );
 });
 
 /**
@@ -236,66 +230,78 @@ add_task(function a_local_sites_place_is_known_by_its_name_or_address() {
 });
 
 /**
- * A local site with no rule asks on its first visit whatever default lets a
- * new site open, and its rule decides it once there is one. Under a Blocked
- * default it is blocked, as every new site is.
+ * A local site with no answer of its own asks on its first visit under any
+ * Every site answer that lets a new site open, and its own answer decides it
+ * once there is one. Under Deny it is denied, as every new site is.
  */
-add_task(function a_local_site_with_no_rule_asks_under_any_open_default() {
-  for (const value of ["read-only", "ask-before-writes", "full", "ask"]) {
-    const policy = { version: 2, default: value, sites: { router: "full" } };
-    Assert.deepEqual(
-      levelFor(policy, "192.168.1.1"),
-      { level: "ask-before-writes", known: false, asks: true },
-      value
-    );
+add_task(function a_local_site_with_no_answer_asks_under_any_open_default() {
+  for (const value of ["allow", "ask"]) {
+    const policy = { version: 4, default: value, sites: { router: "allow" } };
+    Assert.equal(openRuleFor(policy, "192.168.1.1"), null, value);
+    Assert.equal(decideLoad(policy, "192.168.1.1"), "ask", value);
     Assert.equal(decideLoad(policy, "localhost"), "ask", value);
     Assert.equal(decideLoad(policy, "router"), "allow", value);
   }
-  const blocked = { version: 2, default: "blocked", sites: {} };
-  Assert.equal(decideLoad(blocked, "192.168.1.1"), "deny");
+  const denied = { version: 4, default: "deny", sites: {} };
+  Assert.equal(decideLoad(denied, "192.168.1.1"), "deny");
   Assert.equal(
-    decideLoad({ version: 2, default: "full", sites: {} }, "example.com"),
+    decideLoad({ version: 4, default: "allow", sites: {} }, "example.com"),
     "allow",
-    "a public site with no rule follows the default"
+    "a public site with no answer follows Every site's"
   );
 });
 
 /**
- * A rule Sval cannot read is no rule: its site follows the default (spec
- * §5.2). An unknown default is Sval's own, which asks, and a sites value
- * that is not a map holds no rule, so every site follows the default.
+ * An answer Sval cannot read is no answer: its site follows Every site's
+ * (spec §5.2). An unknown default is Sval's own, which asks, and a sites
+ * value that is not a map holds no answer, so every site follows Every
+ * site's.
  */
 add_task(function an_unreadable_value_follows_the_default() {
-  Assert.deepEqual(
-    levelFor(
-      { default: "read-only", sites: { "a.example": "everything" } },
-      "a.example"
-    ),
-    { level: "read-only", known: false, asks: false },
-    "an unknown site level follows the default"
+  const unknown = { default: "allow", sites: { "a.example": "everything" } };
+  Assert.equal(openRuleFor(unknown, "a.example"), null);
+  Assert.equal(
+    decideLoad(unknown, "a.example"),
+    "allow",
+    "an unknown Open pages answer follows Every site's"
   );
-  Assert.deepEqual(
-    levelFor(
+  Assert.equal(
+    decideLoad(
       { default: "ask", sites: { "a.example": "everything" } },
       "a.example"
     ),
-    { level: "ask-before-writes", known: false, asks: true },
-    "an unknown site level under the ask default asks, as a new site does"
+    "ask",
+    "an unknown Open pages answer under the ask default asks, as a new site does"
   );
-  Assert.deepEqual(
-    levelFor({ default: "Full", sites: {} }, "a.example"),
-    { level: "ask-before-writes", known: false, asks: true },
+  Assert.equal(
+    decideLoad({ default: "Full", sites: {} }, "a.example"),
+    "ask",
     "an unknown default asks"
   );
-  Assert.deepEqual(
-    levelFor({ default: "read-only", sites: ["full"] }, "a.example"),
-    { level: "read-only", known: false, asks: false },
-    "a sites value that is not a map holds nothing, so the default decides"
+  Assert.equal(
+    decideLoad({ default: "allow", sites: ["deny"] }, "a.example"),
+    "allow",
+    "a sites value that is not a map holds nothing, so Every site's decides"
   );
-  Assert.deepEqual(
-    levelFor(null, "a.example"),
-    { level: "ask-before-writes", known: false, asks: true },
-    "no policy at all reads as the default policy"
+  Assert.equal(
+    openRuleFor(null, "a.example"),
+    null,
+    "no policy holds no answer"
+  );
+  Assert.equal(defaultOf(null), "ask", "and its default asks");
+  Assert.equal(
+    decideLoad(null, "a.example"),
+    "deny",
+    "an agent Sval does not know opens nothing"
+  );
+  Assert.equal(
+    filePermissionFor(
+      { changes: { "a.example": "full" } },
+      "changes",
+      "a.example"
+    ),
+    null,
+    "a level is no Make changes answer"
   );
   Assert.equal(
     filePermissionFor(
@@ -365,39 +371,35 @@ add_task(function an_unreadable_value_follows_the_default() {
     Assert.deepEqual(uploadFoldersFor(policy, "a.example"), []);
   }
   Assert.equal(defaultOf({ default: 7 }), "ask");
-  Assert.equal(defaultLevelOf({ default: 7 }), "ask-before-writes");
 });
 
 /** A site named like a prototype member is unknown unless it was set. */
 add_task(function inherited_names_are_not_known_sites() {
   // Each name is a single label, a local site, which asks under any other
   // default.
-  const policy = { version: 2, default: "blocked", sites: {} };
+  const policy = { version: 4, default: "deny", sites: {} };
   for (const site of [
     "__proto__",
     "constructor",
     "toString",
     "hasOwnProperty",
   ]) {
-    Assert.deepEqual(
-      levelFor(policy, site),
-      { level: "blocked", known: false, asks: false },
-      site
-    );
+    Assert.equal(openRuleFor(policy, site), null, site);
+    Assert.equal(decideLoad(policy, site), "deny", site);
   }
-  const set = JSON.parse('{"sites": {"__proto__": "full"}}');
-  Assert.deepEqual(
-    levelFor({ default: "read-only", sites: set.sites }, "__proto__"),
-    { level: "full", known: true, asks: false },
+  const set = JSON.parse('{"sites": {"__proto__": "allow"}}');
+  Assert.equal(
+    openRuleFor({ default: "deny", sites: set.sites }, "__proto__"),
+    "allow",
     "an own __proto__ key is known"
   );
 });
 
 add_task(function a_later_or_clean_policy_is_left_as_it_is() {
   const later = {
-    version: 4,
-    default: "full",
-    sites: { "a.example": "full" },
+    version: 5,
+    default: "allow",
+    sites: { "a.example": "allow" },
     downloads: {},
     uploads: {},
     later: { kept: true },
@@ -416,15 +418,16 @@ add_task(function a_later_or_clean_policy_is_left_as_it_is() {
 });
 
 /**
- * Cleaning deletes the entries Sval cannot read. A dropped site follows the
- * default; an unreadable default is Sval's own, "ask".
+ * Cleaning deletes the entries Sval cannot read. A dropped site follows
+ * Every site's answer; an unreadable default is Sval's own, "ask".
  */
 add_task(function unreadable_rules_are_deleted_and_follow_the_default() {
   const stored = JSON.parse(`{
-    "version": 2,
-    "default": "full",
-    "sites": { "a.example": "everything", "b.example": "read-only",
+    "version": 4,
+    "default": "allow",
+    "sites": { "a.example": "everything", "b.example": "deny",
                "__proto__": 3 },
+    "changes": { "a.example": "full", "b.example": "allow" },
     "downloads": { "a.example": "maybe", "b.example": "deny" },
     "uploads": { "c.example": { "folders": [
                    { "path": "/home/u/Documents", "subfolders": true },
@@ -440,6 +443,7 @@ add_task(function unreadable_rules_are_deleted_and_follow_the_default() {
   const { policy, changed } = cleanPolicy(stored);
   Assert.ok(changed);
   Assert.deepEqual(Object.keys(policy.sites), ["b.example"]);
+  Assert.deepEqual(policy.changes, { "b.example": "allow" });
   Assert.deepEqual(policy.downloads, { "b.example": "deny" });
   Assert.deepEqual(
     policy.uploads,
@@ -455,17 +459,18 @@ add_task(function unreadable_rules_are_deleted_and_follow_the_default() {
     { "a.example": { zoommtg: "allow" }, "b.example": "deny" },
     "an app entry keeps the schemes Sval can read"
   );
-  Assert.equal(policy.default, "full", "a readable default is kept");
+  Assert.equal(policy.default, "allow", "a readable default is kept");
   for (const site of ["a.example", "e.example"]) {
-    Assert.deepEqual(
-      levelFor(policy, site),
-      { level: "full", known: false, asks: false },
-      `${site} follows the default`
+    Assert.equal(openRuleFor(policy, site), null, site);
+    Assert.equal(
+      decideLoad(policy, site),
+      "allow",
+      `${site} follows Every site's answer`
     );
   }
-  Assert.deepEqual(
-    levelFor(policy, "__proto__"),
-    { level: "ask-before-writes", known: false, asks: true },
+  Assert.equal(
+    decideLoad(policy, "__proto__"),
+    "ask",
     "__proto__, a single label and so a local name, asks as one"
   );
   Assert.ok(
@@ -474,27 +479,128 @@ add_task(function unreadable_rules_are_deleted_and_follow_the_default() {
   );
 
   Assert.equal(
-    cleanPolicy({ version: 2, default: "sometimes" }).policy.default,
+    cleanPolicy({ version: 4, default: "sometimes" }).policy.default,
     "ask",
     "an unreadable default is Sval's own default"
   );
-  const asked = cleanPolicy({ version: 2, default: "sometimes" }).policy;
-  Assert.deepEqual(
-    levelFor(asked, "a.example"),
-    { level: "ask-before-writes", known: false, asks: true },
-    "so a site with no rule asks"
+  const asked = cleanPolicy({ version: 4, default: "sometimes" }).policy;
+  Assert.equal(
+    decideLoad(asked, "a.example"),
+    "ask",
+    "so a site with no answer asks"
   );
-  const lost = cleanPolicy({ version: 2, default: "full", sites: "garbage" });
+  const lost = cleanPolicy({ version: 4, default: "allow", sites: "garbage" });
   Assert.deepEqual(lost.policy.sites, {});
   Assert.equal(
     lost.policy.default,
-    "full",
+    "allow",
     "a sites value that is not a map leaves the user's default"
   );
   Assert.deepEqual(
     cleanPolicy("garbage").policy,
     structuredClone(DEFAULT_POLICY),
     "a policy that is not a map is a new agent's"
+  );
+});
+
+/**
+ * A version 3 policy holds a level for each site and for the default. No
+ * level is an Open pages or Make changes answer, so cleaning drops each one
+ * and Sval asks again (spec §5.2).
+ */
+add_task(function a_policy_holding_levels_asks_again() {
+  const { policy, changed } = cleanPolicy({
+    version: 3,
+    default: "read-only",
+    sites: { "a.example": "full" },
+  });
+  Assert.ok(changed);
+  Assert.equal(policy.version, 4);
+  Assert.deepEqual(policy.sites, {}, "a site's level is no answer");
+  Assert.deepEqual(policy.changes, {});
+  Assert.equal(policy.default, "ask", "a default level is no answer");
+  Assert.equal(decideLoad(policy, "a.example"), "ask");
+  Assert.equal(decideChanges(policy, "a.example"), "ask");
+  for (const level of ["blocked", "ask-before-writes", "full"]) {
+    Assert.equal(
+      cleanPolicy({ version: 3, default: level }).policy.default,
+      "ask",
+      level
+    );
+  }
+});
+
+/**
+ * A change follows the site's Make changes answer, then Every site's, and
+ * asks where neither answers. Where the agent can't open the page's site,
+ * it takes no change (spec §5.3).
+ */
+add_task(function a_change_follows_make_changes_where_the_site_opens() {
+  const policy = {
+    version: 4,
+    default: "allow",
+    sites: { "shut.example": "deny", "open.example": "allow" },
+    changes: {
+      "a.example": "allow",
+      "b.example": "deny",
+      "shut.example": "allow",
+    },
+  };
+  Assert.equal(decideChanges(policy, "a.example"), "allow");
+  Assert.equal(decideChanges(policy, "b.example"), "deny");
+  Assert.equal(decideChanges(policy, "c.example"), "ask", "no answer asks");
+  Assert.equal(
+    decideChanges(policy, "open.example"),
+    "ask",
+    "Allow on Open pages answers nothing about changes"
+  );
+  Assert.equal(
+    decideChanges(policy, "shut.example"),
+    "deny",
+    "a site Open pages denies takes no change, whatever its own answer"
+  );
+  Assert.equal(
+    decideChanges({ ...policy, default: "deny" }, "a.example"),
+    "deny",
+    "nor does a site Every site's Open pages denies"
+  );
+
+  const every = { ...policy, fileDefaults: { changes: "allow" } };
+  Assert.equal(
+    decideChanges(every, "c.example"),
+    "allow",
+    "a site with no answer takes Every site's"
+  );
+  Assert.equal(
+    decideChanges(every, "b.example"),
+    "deny",
+    "a site's own answer decides over Every site's"
+  );
+  Assert.equal(decideChanges(every, "shut.example"), "deny");
+
+  Assert.equal(
+    decideChanges(policy, null),
+    "ask",
+    "a page with no site asks with no Every site answer"
+  );
+  Assert.equal(
+    decideChanges(every, null),
+    "allow",
+    "and takes Every site's answer when there is one"
+  );
+  Assert.equal(
+    decideChanges({ ...policy, fileDefaults: { changes: "deny" } }, null),
+    "deny"
+  );
+  Assert.equal(
+    decideChanges({ ...every, default: "deny" }, null),
+    "deny",
+    "and none under Every site's Open pages Deny, whatever its Make changes"
+  );
+  Assert.equal(
+    decideChanges(null, "a.example"),
+    "deny",
+    "an agent Sval does not know changes nothing"
   );
 });
 
@@ -612,8 +718,8 @@ add_task(function a_documents_site_is_its_principals_and_fails_closed() {
     "PDF.js with no PDF address is refused"
   );
 
-  // An error page is the site of the load that failed, so a blocked site's
-  // error page is as closed to the agent as the site.
+  // An error page is the site of the load that failed, so the error page of
+  // a site the agent may not open is as closed to it as the site.
   const errorPage = ssm.createContentPrincipal(
     uri("about:neterror?e=connectionFailure"),
     {}
@@ -737,9 +843,10 @@ add_task(function a_host_rule_decides_for_its_host_and_the_site_for_the_rest() {
   const policy = {
     default: "ask",
     sites: {
-      "example.org": "blocked",
-      "nas.example.org": "full",
+      "example.org": "deny",
+      "nas.example.org": "allow",
     },
+    changes: { "example.org": "allow" },
     downloads: { "example.org": "deny", "nas.example.org": "allow" },
     uploads: {
       "nas.example.org": "deny",
@@ -754,11 +861,21 @@ add_task(function a_host_rule_decides_for_its_host_and_the_site_for_the_rest() {
   const host = hostOf("https://nas.example.org/dash");
   Assert.equal(host, "nas.example.org");
   Assert.equal(decideLoad(policy, host), "allow", "the host's own rule wins");
-  Assert.equal(levelFor(policy, "media.nas.example.org").level, "full");
+  Assert.equal(openRuleFor(policy, "media.nas.example.org"), "allow");
   Assert.equal(
     decideLoad(policy, hostOf("https://git.example.org/")),
     "deny",
     "a sibling host follows the site"
+  );
+  Assert.equal(
+    decideChanges(policy, host),
+    "allow",
+    "the host's changes follow the site's answer"
+  );
+  Assert.equal(
+    decideChanges(policy, "git.example.org"),
+    "deny",
+    "a sibling host the site denies takes no change"
   );
   Assert.equal(filePermissionFor(policy, "downloads", host), "allow");
   Assert.equal(
@@ -791,13 +908,14 @@ add_task(function a_host_with_no_choice_is_looked_up_as_its_site() {
 
 add_task(function clean_policy_keeps_rules_named_by_a_host() {
   const stored = {
-    version: 3,
+    version: 4,
     default: "ask",
     sites: {
-      "example.org": "blocked",
-      "nas.example.org": "full",
-      "www.example.com": "full",
+      "example.org": "deny",
+      "nas.example.org": "allow",
+      "www.example.com": "allow",
     },
+    changes: { "nas.example.org": "allow", "www.example.com": "deny" },
     downloads: { "nas.example.org": "allow" },
     uploads: {},
     devtools: {},
@@ -806,9 +924,10 @@ add_task(function clean_policy_keeps_rules_named_by_a_host() {
   };
   const { policy } = cleanPolicy(stored);
   Assert.deepEqual(policy.sites, {
-    "example.org": "blocked",
-    "nas.example.org": "full",
+    "example.org": "deny",
+    "nas.example.org": "allow",
   });
+  Assert.deepEqual(policy.changes, { "nas.example.org": "allow" });
   Assert.deepEqual(policy.downloads, { "nas.example.org": "allow" });
   Assert.deepEqual(policy.pageToolSites, { "nas.example.org": "allow" });
 });
@@ -827,7 +946,8 @@ add_task(function a_page_with_no_site_has_none() {
 
 /** A value fit for each of the policy's maps keyed by site. */
 const ENTRIES = {
-  sites: "full",
+  sites: "allow",
+  changes: "deny",
   downloads: "allow",
   uploads: { folders: [{ path: "/a", subfolders: false }] },
   devtools: "deny",
@@ -866,7 +986,8 @@ add_task(function a_site_s_rule_is_its_own_entry_in_each_map() {
   policy.default = "ask";
   const rule = ruleOf(policy, "a.example");
   Assert.deepEqual(rule, {
-    level: "full",
+    open: "allow",
+    changes: "deny",
     downloads: "allow",
     uploads: ENTRIES.uploads,
     devtools: "deny",
@@ -878,7 +999,7 @@ add_task(function a_site_s_rule_is_its_own_entry_in_each_map() {
   Assert.notEqual(rule.uploads, policy.uploads["a.example"], "a copy");
   Assert.deepEqual(
     Object.keys(ruleOf(policy, "a.example", map => !map.tools)),
-    ["level", "downloads", "uploads", "devtools", "markup", "apps"]
+    ["open", "changes", "downloads", "uploads", "devtools", "markup", "apps"]
   );
   Assert.deepEqual(ruleOf(policy, "c.example"), {}, "no rule of its own");
   Assert.deepEqual(ruleOf(null, "a.example"), {});
@@ -886,7 +1007,7 @@ add_task(function a_site_s_rule_is_its_own_entry_in_each_map() {
 
 add_task(function ruled_names_are_those_with_an_entry_in_a_wanted_map() {
   const policy = {
-    sites: { "a.example": "full" },
+    sites: { "a.example": "allow" },
     devtools: { "b.example": "deny", "a.example": "allow" },
     pageToolSites: { "c.example": "allow" },
     pageToolGrants: { "d.example": ENTRIES.pageToolGrants },
@@ -906,18 +1027,20 @@ add_task(function ruled_names_are_those_with_an_entry_in_a_wanted_map() {
 });
 
 /**
- * `fileDefaults` answers downloads, uploads and developer tools for every site
- * with no entry of its own in that map, and a site's own entry decides
- * over it.
+ * `fileDefaults` answers Make changes, downloads, uploads and developer tools
+ * for every site with no entry of its own in that map, and a site's own entry
+ * decides over it.
  */
 add_task(function file_defaults_answer_for_sites_with_no_entry() {
   const docs = { path: "/home/u/Docs", subfolders: false };
   const policy = {
-    default: "full",
+    default: "allow",
+    changes: { "b.example": "allow" },
     downloads: { "b.example": "deny" },
     uploads: {},
     devtools: {},
     fileDefaults: {
+      changes: "deny",
       downloads: "allow",
       uploads: { folders: [docs] },
       devtools: "allow",
@@ -930,6 +1053,8 @@ add_task(function file_defaults_answer_for_sites_with_no_entry() {
     "a site's own entry decides"
   );
   Assert.equal(filePermissionFor(policy, "devtools", "a.example"), "allow");
+  Assert.equal(filePermissionFor(policy, "changes", "a.example"), "deny");
+  Assert.equal(filePermissionFor(policy, "changes", "b.example"), "allow");
   Assert.equal(filePermissionFor(policy, "uploads", "a.example"), "allow");
   Assert.deepEqual(uploadFoldersFor(policy, "a.example"), [docs]);
   Assert.equal(
@@ -939,18 +1064,24 @@ add_task(function file_defaults_answer_for_sites_with_no_entry() {
   );
 
   const { policy: kept, changed } = cleanPolicy({
-    version: 3,
-    default: "full",
+    version: 4,
+    default: "allow",
     sites: {},
+    changes: {},
     downloads: {},
     uploads: {},
     devtools: {},
     markup: {},
     apps: {},
-    fileDefaults: { downloads: "allow", uploads: { folders: [docs] } },
+    fileDefaults: {
+      changes: "allow",
+      downloads: "allow",
+      uploads: { folders: [docs] },
+    },
   });
   Assert.ok(!changed, "readable defaults are kept as they are");
   Assert.deepEqual(kept.fileDefaults, {
+    changes: "allow",
     downloads: "allow",
     uploads: { folders: [docs] },
   });

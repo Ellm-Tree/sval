@@ -86,7 +86,13 @@ add_task(async function a_form_keeps_to_one_deadline() {
 
 add_task(async function a_page_that_never_answers_leaves_the_agent_free() {
   const { call, store, agent, tab, browser } = await dialogsSetup();
-  await store.setSiteLevel(agent.agentId, "example.org", "full");
+  await store.setSiteOpen(agent.agentId, "example.org", "allow");
+  await store.setFilePermission(
+    agent.agentId,
+    "changes",
+    "example.org",
+    "allow"
+  );
   const other = await call("open_tab", { url: ORG_PAGE });
   atTaskEnd(setPageTimeoutForTests(300));
   // The page's script holds its process from before the agent asks until

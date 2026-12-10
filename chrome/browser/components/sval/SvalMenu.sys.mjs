@@ -171,7 +171,7 @@ function drawItem(el, item, look) {
   const doc = el.ownerDocument;
   clearFor(el, item);
   if (el.localName === "menuseparator") {
-    if (item.id) {
+    if (item.id != null) {
       el.setAttribute(MENU_ID_ATTR, item.id);
     }
     for (const [name, value] of Object.entries(item.attributes ?? {})) {
@@ -181,7 +181,7 @@ function drawItem(el, item, look) {
     return;
   }
   if (el.localName === "menugroup") {
-    if (item.id) {
+    if (item.id != null) {
       el.setAttribute(MENU_ID_ATTR, item.id);
     }
     for (const [name, value] of Object.entries(item.attributes ?? {})) {
@@ -193,7 +193,9 @@ function drawItem(el, item, look) {
   }
   const submenu = el.localName === "menu";
   const caption = el.localName === "menucaption";
-  if (item.id) {
+  // An empty id is an id: a select's choice of the empty value, such as
+  // Same as every site, is picked by it.
+  if (item.id != null) {
     el.setAttribute(MENU_ID_ATTR, item.id);
   }
   if (item.l10n) {

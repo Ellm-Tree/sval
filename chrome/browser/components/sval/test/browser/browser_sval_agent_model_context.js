@@ -109,7 +109,8 @@ add_task(async function a_replaced_context_keeps_the_flag() {
  */
 add_task(async function agent_tabs_are_marked_and_a_taken_tab_is_not() {
   const { tabs, agent, call } = await agentSetup({
-    sites: { "example.com": "full" },
+    sites: { "example.com": "allow" },
+    changes: { "example.com": "allow" },
   });
   Assert.ok(
     !gBrowser.selectedBrowser.browsingContext.svalAgentTab,

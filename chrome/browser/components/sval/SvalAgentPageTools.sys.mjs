@@ -204,34 +204,36 @@ export async function invoke(innerWindowId, name, input) {
  * What a call does (§4.3), once layers A, B and C let the agent see the
  * site's tools.
  *
- * - `refused`: refused without asking, `refused_read_only`.
+ * - `refused`: refused without asking, `changes_denied`.
  * - `ask`: the call alert, with or without "Always allow".
- * - `run`: runs, and the write gate judges its writes by the site's level.
+ * - `run`: runs, and the write gate judges its writes by the site's Make
+ *   changes.
  * - `run_allowed`: runs, and its writes pass (a matching grant).
  *
  * @param {object} options
  * @param {"ask"|"on"} options.setting Layer B.
- * @param {string} options.level The site's level.
+ * @param {"allow"|"deny"|"ask"} options.changes The site's Make changes
+ *   (`decideChanges`).
  * @param {boolean} options.hinted Whether the tool claims `readOnlyHint`.
  * @param {boolean} options.granted Whether a grant matches the tool.
  * @returns {{action: "refused"|"ask"|"run"|"run_allowed", always?: boolean}}
  */
-export function decideCall({ setting, level, hinted, granted }) {
-  if (level === "read-only" && !hinted) {
+export function decideCall({ setting, changes, hinted, granted }) {
+  if (changes === "deny" && !hinted) {
     return { action: "refused" };
   }
   if (setting !== "on") {
     return { action: "ask", always: false };
   }
-  if (hinted || level === "full") {
+  if (hinted || changes === "allow") {
     return { action: "run" };
   }
-  if (level === "ask-before-writes") {
+  if (changes === "ask") {
     return granted
       ? { action: "run_allowed" }
       : { action: "ask", always: true };
   }
-  // A level Sval does not know asks, as no decision never grants more than
-  // asking does (agent-control spec §5.2).
+  // An answer Sval does not know asks, as no decision never grants more
+  // than asking does (agent-control spec §5.2).
   return { action: "ask", always: false };
 }

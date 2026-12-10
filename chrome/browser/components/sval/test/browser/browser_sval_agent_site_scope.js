@@ -38,7 +38,7 @@ add_task(async function an_answer_starts_at_the_host() {
   await choose(doc, "allow");
   Assert.equal((await opening).url, HOST_PAGE);
   Assert.deepEqual(store.policyOf(agent.agentId).sites, {
-    "test1.example.com": "ask-before-writes",
+    "test1.example.com": "allow",
   });
 
   const sibling = call("open_tab", { url: SIBLING_PAGE });
@@ -64,7 +64,7 @@ add_task(async function an_answer_for_the_site_covers_its_hosts() {
   await choose(doc, "deny");
   Assert.equal((await opening).status, 403);
   Assert.deepEqual(store.policyOf(agent.agentId).sites, {
-    "example.com": "blocked",
+    "example.com": "deny",
   });
   Assert.equal(
     (await call("open_tab", { url: SIBLING_PAGE })).status,

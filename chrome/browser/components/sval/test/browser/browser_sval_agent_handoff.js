@@ -38,7 +38,8 @@ add_setup(async function () {
  */
 add_task(async function a_tab_taken_and_closed_at_once_comes_back_the_users() {
   const { tabs, agent, gate, call } = await agentSetup({
-    sites: { "example.com": "full" },
+    sites: { "example.com": "allow" },
+    changes: { "example.com": "allow" },
   });
   const { tab } = await call("open_tab", { url: PAGE2 });
   const found = await tabs.tabIn(agent, tab);
@@ -163,7 +164,10 @@ async function userLoads(browser, url) {
  * it.
  */
 add_task(async function a_taken_tab_stays_the_users_across_a_new_gate() {
-  const setup = await agentSetup({ sites: { "example.com": "full" } });
+  const setup = await agentSetup({
+    sites: { "example.com": "allow" },
+    changes: { "example.com": "allow" },
+  });
   const { agent, gate, win } = setup;
   const { openerNode, tab } = await aTabTheAgentsPageOpened(setup);
   const userWin = await newWindowAfter(() =>
@@ -192,7 +196,10 @@ add_task(async function a_taken_tab_stays_the_users_across_a_new_gate() {
  * good once access is back on.
  */
 add_task(async function a_tab_taken_with_access_off_is_the_users() {
-  const setup = await agentSetup({ sites: { "example.com": "full" } });
+  const setup = await agentSetup({
+    sites: { "example.com": "allow" },
+    changes: { "example.com": "allow" },
+  });
   const { agent, win } = setup;
   const { openerNode, tab } = await aTabTheAgentsPageOpened(setup);
   const node = win.SvalPanel.observer.nodeIdFor(tab);
@@ -253,8 +260,14 @@ async function popupLoaded(popup) {
  * agent's: what the tab opens is still watched.
  */
 add_task(async function a_tab_a_popup_opens_goes_to_its_agents_window() {
-  const a = await agentSetup({ sites: { "example.com": "full" } });
-  const b = await agentSetup({ sites: { "example.com": "full" } });
+  const a = await agentSetup({
+    sites: { "example.com": "allow" },
+    changes: { "example.com": "allow" },
+  });
+  const b = await agentSetup({
+    sites: { "example.com": "allow" },
+    changes: { "example.com": "allow" },
+  });
   const { tab } = await a.call("open_tab", { url: LINKS });
   const { browser } = await a.tabs.tabIn(a.agent, tab);
   const popupWin = await newWindowAfter(() =>
@@ -324,8 +337,14 @@ add_task(async function a_tab_a_popup_opens_goes_to_its_agents_window() {
  * neither that window, the user's, nor any other workspace ever has it.
  */
 add_task(async function a_tab_the_user_opens_from_a_popup_stays_its_agents() {
-  const a = await agentSetup({ sites: { "example.com": "full" } });
-  const b = await agentSetup({ sites: { "example.com": "full" } });
+  const a = await agentSetup({
+    sites: { "example.com": "allow" },
+    changes: { "example.com": "allow" },
+  });
+  const b = await agentSetup({
+    sites: { "example.com": "allow" },
+    changes: { "example.com": "allow" },
+  });
   const { tab } = await a.call("open_tab", { url: LINKS });
   const { browser } = await a.tabs.tabIn(a.agent, tab);
   const popupWin = await newWindowAfter(() =>
@@ -398,7 +417,8 @@ async function jarQuestion() {
  */
 async function takeFromIsolatedAgent() {
   const { tabs, agent, call, win, ws } = await agentSetup({
-    sites: { "example.com": "full" },
+    sites: { "example.com": "allow" },
+    changes: { "example.com": "allow" },
     isolated: true,
   });
   const { tab } = await call("open_tab", { url: PAGE2 });

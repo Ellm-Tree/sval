@@ -36,7 +36,8 @@ add_setup(async function () {
  */
 async function networkSetup(options, tag = "a") {
   const setup = await agentSetup({
-    sites: { "example.com": "full" },
+    sites: { "example.com": "allow" },
+    changes: { "example.com": "allow" },
     ...options,
   });
   await setup.store.setFilePermission(
@@ -187,7 +188,8 @@ add_task(async function an_isolated_workspaces_cookies_are_shown() {
 
 add_task(async function a_denied_site_gives_no_requests() {
   const { call, alerts, store, agent } = await agentSetup({
-    sites: { "example.com": "full" },
+    sites: { "example.com": "allow" },
+    changes: { "example.com": "allow" },
   });
   const { tab } = await call("open_tab", { url: `${NETWORK}?page=a` });
   const asking = call("list_network_requests", { tab });
@@ -318,7 +320,8 @@ async function addFrame(browser, src) {
  */
 add_task(async function an_unreadable_frames_requests_are_left_out() {
   const { call, tab, tabs, agent } = await networkSetup({
-    sites: { "example.com": "full", "example.org": "blocked" },
+    sites: { "example.com": "allow", "example.org": "deny" },
+    changes: { "example.com": "allow" },
   });
   await listedOnceEnded(call, tab, "echo=a");
   const { browser } = await tabs.tabIn(agent, tab);
@@ -379,7 +382,10 @@ add_task(async function an_isolated_tab_in_a_shared_workspace_is_blank() {
 add_task(async function a_tab_moved_to_another_agent_carries_no_requests() {
   const first = await networkSetup();
   await listedOnceEnded(first.call, first.tab, "echo=a");
-  const second = await agentSetup({ sites: { "example.com": "full" } });
+  const second = await agentSetup({
+    sites: { "example.com": "allow" },
+    changes: { "example.com": "allow" },
+  });
   await second.store.setFilePermission(
     second.agent.agentId,
     "devtools",
@@ -469,7 +475,8 @@ add_task(async function a_page_back_from_the_cache_lists_its_requests() {
  */
 add_task(async function a_redirect_through_an_unreadable_site_is_left_out() {
   const { call, tab, store, agent } = await networkSetup({
-    sites: { "example.com": "full", "example.org": "full" },
+    sites: { "example.com": "allow", "example.org": "allow" },
+    changes: { "example.com": "allow", "example.org": "allow" },
   });
   await listedOnceEnded(call, tab, "echo=a");
   const via = `${NETWORK.replace("://example.com/", "://example.org/")}?to=${encodeURIComponent(`${NETWORK}?page=c`)}`;
@@ -478,7 +485,7 @@ add_task(async function a_redirect_through_an_unreadable_site_is_left_out() {
   const before = await listedOnceEnded(call, tab, "echo=c");
   const hop = before.requests.find(r => r.url === via);
   Assert.ok(hop, "the hop through example.org is recorded");
-  await store.setSiteLevel(agent.agentId, "example.org", "blocked");
+  await store.setSiteOpen(agent.agentId, "example.org", "deny");
   const after = await call("list_network_requests", { tab });
   Assert.deepEqual(
     after.requests.map(r => r.url),
@@ -716,7 +723,8 @@ async function framePasswordIsBlank(origin) {
     "moz-src:///browser/components/sval/SvalAgentControl.sys.mjs"
   );
   const { call, tab, tabs, agent, ws } = await networkSetup({
-    sites: { "example.com": "full", "example.org": "full" },
+    sites: { "example.com": "allow", "example.org": "allow" },
+    changes: { "example.com": "allow", "example.org": "allow" },
   });
   await listedOnceEnded(call, tab, "echo=a");
   const { browser } = await tabs.tabIn(agent, tab);

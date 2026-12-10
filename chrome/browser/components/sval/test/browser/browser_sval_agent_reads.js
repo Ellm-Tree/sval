@@ -58,7 +58,8 @@ function passedGate(url) {
  */
 add_task(async function a_page_the_agent_may_not_read_is_never_named() {
   const { tabs, agent, store, call } = await agentSetup({
-    sites: { "example.com": "full", "example.org": "full" },
+    sites: { "example.com": "allow", "example.org": "allow" },
+    changes: { "example.com": "allow", "example.org": "allow" },
   });
   const secret = ORG_PAGE + "?token=secret";
   const { tab } = await call("open_tab", { url: secret });
@@ -70,17 +71,23 @@ add_task(async function a_page_the_agent_may_not_read_is_never_named() {
   );
   Assert.equal((await listed()).title, "Second page");
 
-  await store.setSiteLevel(agent.agentId, "example.org", "blocked");
+  await store.setSiteOpen(agent.agentId, "example.org", "deny");
   const item = await listed();
   Assert.strictEqual(item.url, null, "the tab list hides the address");
   Assert.strictEqual(item.title, null, "and the title");
-  await store.setSiteLevel(agent.agentId, "example.org", "full");
+  await store.setSiteOpen(agent.agentId, "example.org", "allow");
+  await store.setFilePermission(
+    agent.agentId,
+    "changes",
+    "example.org",
+    "allow"
+  );
 
   // The list names what the tab shows now, never an address its node has
   // yet to catch up from.
   const { browser } = await tabs.tabIn(agent, tab);
   await call("navigate_tab", { tab, to: LINKS });
-  await store.setSiteLevel(agent.agentId, "example.org", "blocked");
+  await store.setSiteOpen(agent.agentId, "example.org", "deny");
   Assert.equal((await listed()).url, LINKS, "the tab list names the new page");
 
   // Back into the blocked page. Gecko restores it from the back-forward
@@ -88,33 +95,51 @@ add_task(async function a_page_the_agent_may_not_read_is_never_named() {
   // which the gate refuses with about:agentblocked
   // (`CanonicalBrowsingContext::AllowedInBFCache` decides which). Either
   // way the click's result never names the page.
-  await store.setSiteLevel(agent.agentId, "example.org", "full");
+  await store.setSiteOpen(agent.agentId, "example.org", "allow");
+  await store.setFilePermission(
+    agent.agentId,
+    "changes",
+    "example.org",
+    "allow"
+  );
   const ref = await refFor(call, tab, /button "Back" \[(e\d+)\]/);
-  await store.setSiteLevel(agent.agentId, "example.org", "blocked");
+  await store.setSiteOpen(agent.agentId, "example.org", "deny");
   const clicked = await call("click_element", { tab, ref });
   Assert.equal(browser.currentURI.spec, secret, "the click went back");
   Assert.notEqual(clicked.url, secret, "the click's result has no address");
   Assert.notEqual(clicked.title, "Second page", "or title");
 
   // A navigation whose site is blocked while it loads.
-  await store.setSiteLevel(agent.agentId, "example.org", "full");
+  await store.setSiteOpen(agent.agentId, "example.org", "allow");
+  await store.setFilePermission(
+    agent.agentId,
+    "changes",
+    "example.org",
+    "allow"
+  );
   const slow =
     ROOT.replace("://example.com/", "://example.org/") + "sval_agent_slow.sjs";
   let through = passedGate(slow);
   const navigated = call("navigate_tab", { tab, to: slow });
   await within(through, 10_000, "the slow page loading");
-  await store.setSiteLevel(agent.agentId, "example.org", "blocked");
+  await store.setSiteOpen(agent.agentId, "example.org", "deny");
   const result = await navigated;
   Assert.equal(browser.currentURI.spec, slow, "the slow page loaded");
   Assert.ok(!("url" in result), "the navigation's result has no address");
   Assert.ok(!("title" in result), "or title");
 
   // An open whose site is blocked while it loads.
-  await store.setSiteLevel(agent.agentId, "example.org", "full");
+  await store.setSiteOpen(agent.agentId, "example.org", "allow");
+  await store.setFilePermission(
+    agent.agentId,
+    "changes",
+    "example.org",
+    "allow"
+  );
   through = passedGate(slow);
   const opening = call("open_tab", { url: slow });
   await within(through, 10_000, "the slow page opening");
-  await store.setSiteLevel(agent.agentId, "example.org", "blocked");
+  await store.setSiteOpen(agent.agentId, "example.org", "deny");
   const opened = await opening;
   Assert.ok(opened.tab, "the tab opened");
   Assert.strictEqual(opened.url, null, "the open's result has no address");
@@ -129,7 +154,8 @@ add_task(async function a_page_the_agent_may_not_read_is_never_named() {
  */
 add_task(async function a_blank_page_a_site_wrote_is_never_named() {
   const { tabs, agent, store, call, win } = await agentSetup({
-    sites: { "example.org": "full" },
+    sites: { "example.org": "allow" },
+    changes: { "example.org": "allow" },
   });
   const orgLinks = LINKS.replace("://example.com/", "://example.org/");
   const { tab } = await call("open_tab", { url: orgLinks });
@@ -169,7 +195,7 @@ add_task(async function a_blank_page_a_site_wrote_is_never_named() {
   Assert.strictEqual((await listed()).title, null, "a blank page has no title");
   Assert.equal((await listed()).url, "about:blank");
 
-  await store.setSiteLevel(agent.agentId, "example.org", "blocked");
+  await store.setSiteOpen(agent.agentId, "example.org", "deny");
   Assert.strictEqual((await listed()).title, null);
   Assert.strictEqual(
     (await listed()).url,
@@ -186,12 +212,13 @@ add_task(async function a_blank_page_a_site_wrote_is_never_named() {
  */
 add_task(async function a_page_is_named_from_the_document_it_was_judged_by() {
   const { tabs, agent, store, call } = await agentSetup({
-    sites: { "example.com": "full", "example.org": "full" },
+    sites: { "example.com": "allow", "example.org": "allow" },
+    changes: { "example.com": "allow", "example.org": "allow" },
   });
   const { tab } = await call("open_tab", { url: ORG_PAGE + "?token=secret" });
   const { browser } = await tabs.tabIn(agent, tab);
   await call("navigate_tab", { tab, to: PAGE });
-  await store.setSiteLevel(agent.agentId, "example.org", "blocked");
+  await store.setSiteOpen(agent.agentId, "example.org", "deny");
 
   // The browser still names the blocked page, as it can in the moment
   // after the navigation.

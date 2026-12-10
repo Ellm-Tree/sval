@@ -29,7 +29,13 @@ add_task(async function a_download_is_decided_by_where_it_started() {
   const { call, store, agent, browser } = await downloadsSetup({
     downloads: "allow",
   });
-  await store.setSiteLevel(agent.agentId, "example.org", "full");
+  await store.setSiteOpen(agent.agentId, "example.org", "allow");
+  await store.setFilePermission(
+    agent.agentId,
+    "changes",
+    "example.org",
+    "allow"
+  );
   await store.setFilePermission(
     agent.agentId,
     "downloads",
@@ -179,7 +185,13 @@ add_task(async function an_allowed_pages_download_through_a_redirect_saves() {
   });
   // The redirect is a load of example.org's in the tab, which the agent may
   // open; only its downloads are denied.
-  await store.setSiteLevel(agent.agentId, "example.org", "full");
+  await store.setSiteOpen(agent.agentId, "example.org", "allow");
+  await store.setFilePermission(
+    agent.agentId,
+    "changes",
+    "example.org",
+    "allow"
+  );
   await store.setFilePermission(
     agent.agentId,
     "downloads",

@@ -20,7 +20,8 @@ const { SearchTestUtils } = ChromeUtils.importESModule(
 );
 SearchTestUtils.init(this);
 
-const SITES = { "example.com": "full" };
+const SITES = { "example.com": "allow" };
+const CHANGES = { "example.com": "allow" };
 
 add_setup(async function () {
   await within(SvalPanel.started, 10_000, "the panel's startup");
@@ -28,7 +29,7 @@ add_setup(async function () {
 });
 
 add_task(async function read_page_opens_an_address_and_reads_it() {
-  const { call } = await agentSetup({ sites: SITES });
+  const { call } = await agentSetup({ sites: SITES, changes: CHANGES });
   const read = await call("read_page", { url: PAGE });
   Assert.ok(read.tab, "the page opened in a tab of its own");
   Assert.equal(read.url, PAGE);
@@ -60,14 +61,14 @@ add_task(async function read_page_searches_on_the_users_engine() {
     },
     { setAsDefault: true }
   );
-  const { call } = await agentSetup({ sites: SITES });
+  const { call } = await agentSetup({ sites: SITES, changes: CHANGES });
   const read = await call("read_page", { search: "plain words" });
   Assert.equal(read.url, `${PAGE}?q=plain+words`);
   Assert.ok(read.text.includes("Plain words here."));
 });
 
 add_task(async function read_page_takes_an_address_or_a_search() {
-  const { call } = await agentSetup({ sites: SITES });
+  const { call } = await agentSetup({ sites: SITES, changes: CHANGES });
   for (const args of [{}, { url: PAGE, search: "plain words" }]) {
     await Assert.rejects(
       call("read_page", args),
@@ -82,7 +83,11 @@ add_task(async function read_page_takes_an_address_or_a_search() {
  * the model searches for one, unless the server marks the tool.
  */
 add_task(async function the_tools_to_start_with_are_marked_to_load_whole() {
-  const { toolList } = await agentSetup({ sites: SITES, openWindow: false });
+  const { toolList } = await agentSetup({
+    sites: SITES,
+    changes: CHANGES,
+    openWindow: false,
+  });
   const marked = (await toolList())
     .filter(tool => tool._meta?.["anthropic/alwaysLoad"] === true)
     .map(tool => tool.name)

@@ -74,6 +74,15 @@ That's why Sval can let an agent read a site freely and still ask before the age
 sends anything. When Sval asks, it shows you what the page is about to
 send.
 
+<Since v="0.1.0-rc.13">
+
+Each site's rule has two settings, Open pages and Make changes, and your
+answer to one never sets the other. When you let an agent open every site,
+Sval still asks before the agent makes a change on a site where Make
+changes is Ask.
+
+</Since>
+
 Sval asks about some things separately on each site, because each one can
 reach past the page:
 
@@ -128,8 +137,8 @@ reach past the page:
 - It can't act inside frames or open a file chooser. It sends files only
   through Sval's upload question.
 - It can't send more from a script it runs in a page than a click could.
-  On a Read only site Sval cancels what the script would send, and on an
-  Ask before writes site Sval asks you first.
+  Sval cancels what the script would send on a site where Make changes is
+  Deny, and asks you first on a site where Make changes is Ask.
 - It can't write to your clipboard from its pages, except for up to 5
   seconds after the agent's last click or key press. That gap holds even
   if you take control or turn off agent access in those seconds.

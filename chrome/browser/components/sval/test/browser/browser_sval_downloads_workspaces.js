@@ -197,7 +197,10 @@ add_task(async function a_download_is_announced_only_where_its_workspace_is() {
 add_task(async function an_agents_download_stays_out_of_the_users_window() {
   await downloadsGoToATempFolder();
   const button = document.getElementById("sval-downloads-button");
-  const setup = await agentSetup({ sites: { "example.com": "full" } });
+  const setup = await agentSetup({
+    sites: { "example.com": "allow" },
+    changes: { "example.com": "allow" },
+  });
   await setup.store.setFilePermission(
     setup.agent.agentId,
     "downloads",

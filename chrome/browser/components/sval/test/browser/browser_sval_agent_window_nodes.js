@@ -66,7 +66,10 @@ async function settle(wins) {
 add_task(async function an_agent_window_adds_no_node_to_the_users_workspace() {
   await settle([window]);
   const userTabs = window.gBrowser.tabs.length;
-  const setup = await agentSetup({ sites: { "example.com": "full" } });
+  const setup = await agentSetup({
+    sites: { "example.com": "allow" },
+    changes: { "example.com": "allow" },
+  });
   const { win, ws, call } = setup;
   const prior = await tabsOutside(ws);
   await call("open_tab", { url: PAGE });
@@ -92,7 +95,8 @@ add_task(
     await settle([window]);
     const userTabs = window.gBrowser.tabs.length;
     const { win, ws, call, tabs, agent } = await agentSetup({
-      sites: { "example.com": "full" },
+      sites: { "example.com": "allow" },
+      changes: { "example.com": "allow" },
     });
     const prior = await tabsOutside(ws);
     const { tab } = await call("open_tab", { url: LINKS });

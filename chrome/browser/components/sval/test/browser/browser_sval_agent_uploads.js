@@ -38,7 +38,8 @@ add_task(async function no_file_picker_opens_in_an_agents_tab() {
   atTaskEnd(() => MockFilePicker.cleanup());
 
   const { tabs, agent, gate, call } = await agentSetup({
-    sites: { "example.com": "full" },
+    sites: { "example.com": "allow" },
+    changes: { "example.com": "allow" },
   });
   const { tab } = await call("open_tab", { url: PAGE });
   const { browser } = await tabs.tabIn(agent, tab);
@@ -146,7 +147,8 @@ add_task(async function an_unmarked_agent_tab_opens_no_picker() {
   atTaskEnd(() => MockFilePicker.cleanup());
 
   const { tabs, agent, call } = await agentSetup({
-    sites: { "example.com": "full" },
+    sites: { "example.com": "allow" },
+    changes: { "example.com": "allow" },
   });
   const { tab } = await call("open_tab", { url: PAGE });
   const { browser } = await tabs.tabIn(agent, tab);

@@ -151,13 +151,11 @@ one write. Each place a local agent would ask gets a fixed answer:
 | Opening an app | Always refused |
 | Camera, microphone, screen, location | Always refused |
 
-The every-site access is the policy's default level, and the every-site
-downloads, uploads, developer tools and Markup Notes answers are its `fileDefaults`,
+The every-site access sets Every site's Open pages to Allow, and its Make changes to Allow for Read and act or Deny for Only read (agent-control §5.2). Make changes and the every-site downloads, uploads, developer tools and Markup Notes answers are the policy's `fileDefaults`,
 which a site's own entries decide over. A switch that is off is recorded as
 a refusal, so the policy states each answer rather than leaving one
 unanswered. A site of its own always holds an answer
-for each. A site agents can't open holds a Blocked level alone. Only the
-levels that never ask are offered, since an unattended agent's question is
+for each. A site agents can't open holds Open pages: Deny alone. Only the answers that never ask are offered, since an unattended agent's question is
 a refusal.
 
 Advanced, collapsed at first, holds the two site lists. Add Site opens a

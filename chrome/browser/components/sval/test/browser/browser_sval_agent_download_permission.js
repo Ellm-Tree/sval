@@ -177,7 +177,7 @@ add_task(async function a_blocked_site_downloads_nothing() {
   const { call, alerts, store, agent, dir, browser } = await downloadsSetup({
     downloads: "allow",
   });
-  await store.setSiteLevel(agent.agentId, "example.com", "blocked");
+  await store.setSiteOpen(agent.agentId, "example.com", "deny");
   // A load of the site itself is refused before it starts (the site half of
   // the gate); a file the page makes is refused as a download.
   await pageRuns(
@@ -253,7 +253,7 @@ add_task(
     const { call, store, agent, dir, browser } = await downloadsSetup();
     await pageRuns(browser, download("late.txt"));
     const doc = await alertIn();
-    await store.setSiteLevel(agent.agentId, "example.com", "blocked");
+    await store.setSiteOpen(agent.agentId, "example.com", "deny");
     await choose(doc, "allow");
     await TestUtils.waitForCondition(async () => {
       const all = await agentDownloads(call);
@@ -302,7 +302,7 @@ add_task(async function a_download_from_a_site_now_blocked_is_not_named() {
   });
   await pageRuns(browser, download("named.txt"));
   const done = await listedAs(call, "named.txt", "done");
-  await store.setSiteLevel(agent.agentId, "example.com", "blocked");
+  await store.setSiteOpen(agent.agentId, "example.com", "deny");
   const [entry] = await agentDownloads(call);
   Assert.deepEqual(
     entry,

@@ -139,9 +139,13 @@ export const DEFAULT_ALLOWED = Object.freeze([
 
 /**
  * What agents can do on every site, and on a site of its own (spec §5):
- * the levels that let a site open and never ask.
+ * open its pages and make changes, or open them alone. Each is an answer
+ * that never asks.
  */
 const ACCESS = ["full", "read-only"];
+
+/** The Make changes answer each of `ACCESS` records. */
+const CHANGES_OF_ACCESS = { full: "allow", "read-only": "deny" };
 
 /**
  * `sval-mcp`'s `tailnet_account`: a JSON array of three, so no AI app's
@@ -298,10 +302,11 @@ const folderEntry = path => ({ folders: [{ path, subfolders: false }] });
 
 /**
  * The agent policy that holds the owner's rules (spec §5), in
- * `DEFAULT_POLICY`'s shape. The every-site choices are the policy's default
- * and its `fileDefaults`. A site of its own holds a level and an answer for
- * each of downloads, uploads and developer tools, and a site agents can't open
- * holds a Blocked level alone.
+ * `DEFAULT_POLICY`'s shape. The every-site choices are the policy's default,
+ * which opens every site, and its `fileDefaults`. A site of its own holds
+ * Open pages: Allow and an answer for each of Make changes, downloads,
+ * uploads and developer tools, and a site agents can't open holds Open
+ * pages: Deny alone.
  * What the policy grants nowhere asks, and an unattended agent's question is
  * a refusal, so apps are refused everywhere, and a device on the local
  * network (`localPlaceOf`) is reached only as a site of its own.
@@ -331,6 +336,7 @@ export function policyFromRules(rules) {
   // policy states every answer the owner gave.
   // Markup Notes are the owner's own, which no rule hands to an agent.
   const defaults = {
+    changes: CHANGES_OF_ACCESS[rules.access],
     downloads: answer(rules.downloads),
     uploads: rules.uploadsFolder ? folderEntry(rules.uploadsFolder) : "deny",
     devtools: answer(rules.devtools),
@@ -338,11 +344,12 @@ export function policyFromRules(rules) {
   };
   return {
     version: POLICY_VERSION,
-    default: rules.access,
+    default: "allow",
     sites: {
-      ...each(s => s.access),
-      ...Object.fromEntries(rules.blocked.map(name => [name, "blocked"])),
+      ...each(() => "allow"),
+      ...Object.fromEntries(rules.blocked.map(name => [name, "deny"])),
     },
+    changes: each(s => CHANGES_OF_ACCESS[s.access]),
     downloads: each(s => answer(s.downloads)),
     uploads: each(s =>
       s.uploadsFolder ? folderEntry(s.uploadsFolder) : "deny"
@@ -367,13 +374,14 @@ export function rulesFromPolicy(policy, isolated) {
   const defaults = policy.fileDefaults ?? {};
   const sites = {};
   const blocked = [];
-  for (const [name, level] of Object.entries(policy.sites ?? {})) {
-    if (level === "blocked") {
+  const accessOf = changes => (changes === "deny" ? "read-only" : "full");
+  for (const [name, open] of Object.entries(policy.sites ?? {})) {
+    if (open === "deny") {
       blocked.push(name);
       continue;
     }
     sites[name] = {
-      access: level,
+      access: accessOf(policy.changes?.[name]),
       downloads: policy.downloads?.[name] === "allow",
       devtools: policy.devtools?.[name] === "allow",
       uploadsFolder: folderOf(policy.uploads?.[name]),
@@ -381,7 +389,7 @@ export function rulesFromPolicy(policy, isolated) {
   }
   return {
     isolated,
-    access: policy.default === "read-only" ? "read-only" : "full",
+    access: accessOf(defaults.changes),
     downloads: defaults.downloads === "allow",
     devtools: defaults.devtools === "allow",
     uploadsFolder: folderOf(defaults.uploads),

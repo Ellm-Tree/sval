@@ -381,7 +381,10 @@ add_task(async function an_extensions_download_is_kept() {
 
 add_task(async function an_agents_download_is_kept() {
   await downloadsGoToATempFolder();
-  const setup = await agentSetup({ sites: { "example.com": "full" } });
+  const setup = await agentSetup({
+    sites: { "example.com": "allow" },
+    changes: { "example.com": "allow" },
+  });
   await setup.store.setFilePermission(
     setup.agent.agentId,
     "downloads",

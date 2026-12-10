@@ -177,7 +177,8 @@ add_task(async function the_menu_lists_agents_workspaces_apart() {
 
 add_task(async function cancelling_hands_nothing_over() {
   const { ws, gate, tabs, agent } = await agentSetup({
-    sites: { "example.com": "full" },
+    sites: { "example.com": "allow" },
+    changes: { "example.com": "allow" },
   });
   const { tab, id } = await usersTab();
   const home = SvalWindowWorkspace.of(window).id;
@@ -242,7 +243,10 @@ async function handOver(setup, { id = null, checked = false } = {}) {
 }
 
 add_task(async function confirming_hands_the_tab_to_the_agent() {
-  const setup = await agentSetup({ sites: { "example.com": "full" } });
+  const setup = await agentSetup({
+    sites: { "example.com": "allow" },
+    changes: { "example.com": "allow" },
+  });
   const { found } = await handOver(setup);
   const browser = found.tab.linkedBrowser;
   await TestUtils.waitForCondition(
@@ -306,7 +310,10 @@ add_task(async function waiting_on_a_handed_tab_asks_about_its_site() {
 });
 
 add_task(async function a_released_tab_arrives_without_its_history() {
-  const setup = await agentSetup({ sites: { "example.com": "full" } });
+  const setup = await agentSetup({
+    sites: { "example.com": "allow" },
+    changes: { "example.com": "allow" },
+  });
   const id = await tabWithHistory();
   const { asked, found } = await handOver(setup, { id });
   Assert.deepEqual(
@@ -370,7 +377,10 @@ async function typedTabWithHistory() {
  * @returns {Promise<{asked: object, browser: object, id: string}>}
  */
 async function handOverTypedTab(checked) {
-  const setup = await agentSetup({ sites: { "example.com": "full" } });
+  const setup = await agentSetup({
+    sites: { "example.com": "allow" },
+    changes: { "example.com": "allow" },
+  });
   const id = await typedTabWithHistory();
   const { asked, found } = await handOver(setup, { id, checked });
   Assert.deepEqual(
@@ -437,7 +447,10 @@ async function trailBackOf(id) {
 }
 
 add_task(async function a_tab_handed_over_with_its_history_keeps_its_trail() {
-  const setup = await agentSetup({ sites: { "example.com": "full" } });
+  const setup = await agentSetup({
+    sites: { "example.com": "allow" },
+    changes: { "example.com": "allow" },
+  });
   const id = await typedTabWithHistory();
   await TestUtils.waitForCondition(
     async () => (await trailBackOf(id)).includes(PAGE2),
@@ -454,7 +467,8 @@ add_task(async function a_tab_handed_over_with_its_history_keeps_its_trail() {
 
 add_task(async function a_hand_over_into_an_isolated_workspace_asks_once() {
   const setup = await agentSetup({
-    sites: { "example.com": "full" },
+    sites: { "example.com": "allow" },
+    changes: { "example.com": "allow" },
     isolated: true,
   });
   const { asked, found } = await handOver(setup);
@@ -476,7 +490,10 @@ add_task(async function a_hand_over_into_an_isolated_workspace_asks_once() {
  * tab finds it unmarked.
  */
 add_task(async function the_mark_comes_before_the_move() {
-  const setup = await agentSetup({ sites: { "example.com": "full" } });
+  const setup = await agentSetup({
+    sites: { "example.com": "allow" },
+    changes: { "example.com": "allow" },
+  });
   const id = await typedTabWithHistory();
   const marked = markedAsRowsGo([id]);
   const { found } = await handOver(setup, { id, checked: false });
@@ -488,7 +505,10 @@ add_task(async function the_mark_comes_before_the_move() {
 });
 
 add_task(async function a_selection_is_handed_over_after_one_question() {
-  const setup = await agentSetup({ sites: { "example.com": "full" } });
+  const setup = await agentSetup({
+    sites: { "example.com": "allow" },
+    changes: { "example.com": "allow" },
+  });
   const { id: plain } = await usersTab();
   const typed = await typedTabWithHistory();
   const markedAtMove = markedAsRowsGo([plain, typed]);
@@ -554,7 +574,10 @@ add_task(async function a_tab_with_notes_offers_to_let_the_agent_read_them() {
     within(markup.removeAll(PAGE), 10_000, "the notes' removal")
   );
   await markup.add(PAGE, { text: "for the agent" });
-  const setup = await agentSetup({ sites: { "example.com": "full" } });
+  const setup = await agentSetup({
+    sites: { "example.com": "allow" },
+    changes: { "example.com": "allow" },
+  });
   const { tab, id } = await usersTab();
   await TestUtils.waitForCondition(
     () => SvalMarkupParent.of(tab.linkedBrowser)?.markup.length === 1,

@@ -80,8 +80,12 @@ add_task(async function the_add_row_saves_a_host_or_its_site() {
   Assert.equal(reading().site, "nas.example.org");
   enter();
   await TestUtils.waitForCondition(
-    () => store.policyOf(id).sites["nas.example.org"] === "ask-before-writes",
+    () => store.policyOf(id).sites["nas.example.org"] === "allow",
     "the rule is saved for the host"
+  );
+  Assert.ok(
+    !("nas.example.org" in store.policyOf(id).changes),
+    "with Make changes left to ask"
   );
   Assert.ok(
     !("example.org" in store.policyOf(id).sites),
@@ -95,14 +99,14 @@ add_task(async function the_add_row_saves_a_host_or_its_site() {
   Assert.equal(reading().site, "example.org");
   setValue(
     ui.page,
-    editor().querySelector(`[data-sval-key="adding-level:${id}"]`),
-    "blocked"
+    editor().querySelector(`[data-sval-key="adding-open:${id}"]`),
+    "deny"
   );
   again.dispatchEvent(
     new ui.page.KeyboardEvent("keydown", { key: "Enter", bubbles: true })
   );
   await TestUtils.waitForCondition(
-    () => store.policyOf(id).sites["example.org"] === "blocked",
+    () => store.policyOf(id).sites["example.org"] === "deny",
     "the site's choice saves the rule for the whole site"
   );
   Assert.ok(
@@ -114,9 +118,11 @@ add_task(async function the_add_row_saves_a_host_or_its_site() {
 /** A host's rule sits under its site's, and is removed on its own. */
 add_task(async function a_host_rule_is_listed_under_its_site() {
   const { store, id } = await pairOne();
-  await store.setSiteLevel(id, "example.org", "blocked");
-  await store.setSiteLevel(id, "nas.example.org", "full");
-  await store.setSiteLevel(id, "example.com", "read-only");
+  await store.setSiteOpen(id, "example.org", "deny");
+  await store.setSiteOpen(id, "nas.example.org", "allow");
+  await store.setFilePermission(id, "changes", "nas.example.org", "allow");
+  await store.setSiteOpen(id, "example.com", "allow");
+  await store.setFilePermission(id, "changes", "example.com", "deny");
   await store.setFilePermission(id, "downloads", "nas.example.org", "allow");
   const ui = await openEditor();
   const editor = ui.editor;
@@ -150,12 +156,13 @@ add_task(async function a_host_rule_is_listed_under_its_site() {
     const policy = store.policyOf(id);
     return (
       !("nas.example.org" in policy.sites) &&
+      !("nas.example.org" in policy.changes) &&
       !("nas.example.org" in policy.downloads)
     );
   }, "the host's rules are removed");
   Assert.equal(
     store.policyOf(id).sites["example.org"],
-    "blocked",
+    "deny",
     "its site's rule stays"
   );
   const undo = await TestUtils.waitForCondition(
@@ -167,7 +174,8 @@ add_task(async function a_host_rule_is_listed_under_its_site() {
   await TestUtils.waitForCondition(() => {
     const policy = store.policyOf(id);
     return (
-      policy.sites["nas.example.org"] === "full" &&
+      policy.sites["nas.example.org"] === "allow" &&
+      policy.changes["nas.example.org"] === "allow" &&
       policy.downloads["nas.example.org"] === "allow"
     );
   }, "Undo puts the host's rules back");

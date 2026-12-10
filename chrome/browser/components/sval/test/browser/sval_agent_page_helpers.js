@@ -21,8 +21,8 @@ const { SvalAgents } = ChromeUtils.importESModule(
 );
 
 /**
- * Opens `url` in the window of an agent that has full access to
- * example.com, which closes when the task ends: a window costs the parent
+ * Opens `url` in the window of an agent that may open example.com and make
+ * changes there, which closes when the task ends: a window costs the parent
  * process over a hundred megabytes.
  *
  * @param {string} [url]
@@ -30,7 +30,8 @@ const { SvalAgents } = ChromeUtils.importESModule(
  */
 async function openPage(url = PAGE) {
   const { tabs, agent, call } = await agentSetup({
-    sites: { "example.com": "full" },
+    sites: { "example.com": "allow" },
+    changes: { "example.com": "allow" },
   });
   const { tab } = await call("open_tab", { url });
   const { browser } = await tabs.tabIn(agent, tab);

@@ -33,7 +33,8 @@ const frameDocument = browser =>
 
 add_task(async function a_frame_that_fails_leaves_the_navigation_alone() {
   const { call, tabs, agent } = await agentSetup({
-    sites: { "example.com": "full" },
+    sites: { "example.com": "allow" },
+    changes: { "example.com": "allow" },
   });
   const { tab } = await within(
     call("open_tab", { url: PAGE }),
@@ -89,7 +90,8 @@ add_task(async function a_frame_that_fails_leaves_the_navigation_alone() {
  */
 add_task(async function a_step_back_that_moves_only_a_frame_ends() {
   const { call, tabs, agent } = await agentSetup({
-    sites: { "example.com": "full" },
+    sites: { "example.com": "allow" },
+    changes: { "example.com": "allow" },
   });
   const { tab } = await within(
     call("open_tab", { url: PAGE }),

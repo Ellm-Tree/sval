@@ -25,16 +25,20 @@ add_setup(async function () {
 });
 
 /**
- * An agent's tab on the script page, with example.com at `level`.
+ * An agent's tab on the script page, with `changes` as example.com's Make
+ * changes.
  *
  * @param {object} [options]
- * @param {string} [options.level] The site's write level.
+ * @param {"ask"|"allow"|"deny"} [options.changes] The site's Make changes.
  * @param {boolean} [options.devtools] Whether the user has already allowed
  *   developer tools on example.com.
  * @returns {Promise<object>}
  */
-async function scriptSetup({ level = "full", devtools = true } = {}) {
-  const setup = await agentSetup({ sites: { "example.com": level } });
+async function scriptSetup({ changes = "allow", devtools = true } = {}) {
+  const setup = await agentSetup({
+    sites: { "example.com": "allow" },
+    changes: changes === "ask" ? {} : { "example.com": changes },
+  });
   if (devtools) {
     await setup.store.setFilePermission(
       setup.agent.agentId,
@@ -156,19 +160,19 @@ add_task(async function an_exception_comes_back() {
 
 const POST = 'fetch("/sval-fetch", {method: "POST", body: "x"})';
 
-add_task(async function read_only_refuses_a_scripts_write() {
-  const { run, alerts } = await scriptSetup({ level: "read-only" });
+add_task(async function denied_changes_refuse_a_scripts_write() {
+  const { run, alerts } = await scriptSetup({ changes: "deny" });
   const seen = requestsTo("/sval-fetch");
   const result = await run(`${POST}.then(() => "sent", e => e.name)`);
-  Assert.equal(result.writes, "refused_read_only");
+  Assert.equal(result.writes, "changes_denied");
   Assert.equal(result.value, "TypeError", "the script sees its fetch fail");
   await stopped(seen);
   Assert.deepEqual(seen.stopped, [Cr.NS_ERROR_ABORT]);
   Assert.equal(alerts.opened, 0, "no alert");
 });
 
-add_task(async function ask_before_writes_holds_a_scripts_write() {
-  const { run } = await scriptSetup({ level: "ask-before-writes" });
+add_task(async function asking_about_changes_holds_a_scripts_write() {
+  const { run } = await scriptSetup({ changes: "ask" });
   const seen = requestsTo("/sval-fetch");
   const running = run(`${POST}.then(r => r.status)`);
   const doc = await alertIn();

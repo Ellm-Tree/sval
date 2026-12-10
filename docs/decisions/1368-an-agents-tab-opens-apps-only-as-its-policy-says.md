@@ -34,8 +34,9 @@ the principal that asked.
   launch; Always allow and Always deny record that scheme alone for the site.
   The site is the one whose document started the launch, a frame's own, as for
   downloads and as Firefox's own dialog keys it.
-- **A launch opens nothing, unasked, when the launching site or the tab's
-  top-level page's site is Blocked or Read only.**
+- **A launch opens nothing, unasked, when the agent can't open the
+  launching site or the tab's top-level page's site.** A site's Make changes
+  plays no part: opening an app is a question of its own.
 - **A tab holds one apps alert at a time.** A further launch in that tab while
   it is up opens nothing.
 - **It is enforced in one place**, at the start of `handleURI` in the parent,

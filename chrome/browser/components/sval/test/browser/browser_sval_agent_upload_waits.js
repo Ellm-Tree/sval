@@ -99,7 +99,7 @@ add_task(
  */
 add_task(async function a_click_during_an_upload_waits_and_is_refused() {
   const { callWithProgress, raw, call, store, agent, tab, browser, many } =
-    await uploadSetup({ sites: { "example.com": "ask-before-writes" } });
+    await uploadSetup({ sites: { "example.com": "allow" }, changes: {} });
   await SpecialPowers.spawn(browser, [], () => {
     const doc = content.document;
     doc.body.dataset.clicks = "0";
@@ -154,7 +154,7 @@ add_task(async function a_click_during_an_upload_waits_and_is_refused() {
 /** A page may send on `change`, so the upload is an input like a click. */
 add_task(async function a_page_that_sends_on_change_is_gated() {
   const { call, store, agent, tab, browser, many } = await uploadSetup();
-  await store.setSiteLevel(agent.agentId, "example.com", "ask-before-writes");
+  await store.removeFilePermission(agent.agentId, "changes", "example.com");
   await SpecialPowers.spawn(browser, [], () => {
     content.document.getElementById("many").addEventListener("change", () =>
       content.fetch("https://example.com/sval-upload", {
@@ -244,7 +244,7 @@ add_task(async function a_site_blocked_while_the_user_decides_gets_nothing() {
   const { paths } = await filesNamed("a.txt");
   const uploading = call("upload_file", { tab, ref: many, paths });
   const doc = await alertIn();
-  await store.setSiteLevel(agent.agentId, "example.com", "blocked");
+  await store.setSiteOpen(agent.agentId, "example.com", "deny");
   await choose(doc, "allow");
   await Assert.rejects(
     uploading,
@@ -265,7 +265,13 @@ add_task(async function a_site_blocked_while_the_user_decides_gets_nothing() {
  */
 add_task(async function a_tab_that_moved_on_meanwhile_gets_nothing() {
   const { call, store, agent, tab, browser, many } = await uploadSetup();
-  await store.setSiteLevel(agent.agentId, "example.org", "full");
+  await store.setSiteOpen(agent.agentId, "example.org", "allow");
+  await store.setFilePermission(
+    agent.agentId,
+    "changes",
+    "example.org",
+    "allow"
+  );
   const { paths } = await filesNamed("a.txt");
   const uploading = call("upload_file", { tab, ref: many, paths });
   const doc = await alertIn();

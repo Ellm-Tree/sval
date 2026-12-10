@@ -57,25 +57,17 @@ import {
 } from "moz-src:///browser/components/sval/SvalAgentAsk.sys.mjs";
 import {
   appPermissionFor,
+  decideChanges,
   decideLoad,
-  DEFAULT_LEVEL,
-  defaultLevelOf,
   filePermissionFor,
   grantMatches,
-  levelFor,
   notePermissionOf,
+  openRuleFor,
   pageToolSiteOf,
   pageToolsSettingOf,
 } from "moz-src:///browser/components/sval/SvalAgentPolicy.sys.mjs";
 import { decideCall } from "moz-src:///browser/components/sval/SvalAgentPageTools.sys.mjs";
 import { SvalLog } from "moz-src:///browser/components/sval/SvalLog.sys.mjs";
-
-/**
- * The default "Allow all sites" sets: the least a site can get and still
- * open without asking (spec §5.2). A site where the agent should write keeps
- * its own rule, set in Settings.
- */
-const ALL_SITES_LEVEL = "read-only";
 
 /**
  * The upload alert's choice of what "Always allow" covers,
@@ -95,7 +87,7 @@ const UPLOAD_SCOPES = Object.freeze({
 
 const SITE_CHOICES = Object.freeze([
   CHOICES[0],
-  Object.freeze({ id: "allow_all", label: "Allow all sites, read only" }),
+  Object.freeze({ id: "allow_all", label: "Allow all sites" }),
   CHOICES[1],
 ]);
 
@@ -133,13 +125,13 @@ const withAlways = (allow, deny) => [
  * `hostOf` names it, and where a local one is (`localPlaceOf`), which the
  * alert names.
  *
- * Allow keeps a rule the user set for the site while the alert was open.
- * Otherwise it records the site at the policy's default level, or at
- * `DEFAULT_LEVEL` when the default asks or blocks: the user allowed this
- * site. Allow all sites first sets the policy's default to
- * `ALL_SITES_LEVEL`, so no site asks again, and this one, with no rule of
- * its own, follows the default with the rest. Deny, or any answer the alert
- * did not offer, records it as blocked. The answer is recorded whether or
+ * Each answer records Open pages alone, and never Make changes, which the
+ * alert did not ask about (spec §5.2). Allow keeps an answer the user gave
+ * the site while the alert was open. Otherwise it records the site's Open
+ * pages as Allow. Allow all sites records Every site's as Allow, so no
+ * site on the internet asks again, and this one, with no answer of its own,
+ * follows it with the rest. Deny, or any answer the alert did not offer,
+ * records the site's as Deny. The answer is recorded whether or
  * not the load or call that asked still waits for it, since a page can
  * supersede its own load and the agent's next navigation stops it: the
  * answer is the user's decision about the site the alert named, and serves
@@ -163,7 +155,7 @@ export const SITE = {
   async record({ store, agent, subject: { site }, choice, name, allowing }) {
     const { agentId } = agent;
     if (!allowing) {
-      await store.setSiteLevel(agentId, name, "blocked");
+      await store.setSiteOpen(agentId, name, "deny");
       SvalLog.info(`agent ${agentId}: a new site was blocked`);
       return "deny";
     }
@@ -174,30 +166,25 @@ export const SITE = {
       return "deny";
     }
     if (choice === "allow_all") {
-      await store.setDefault(agentId, ALL_SITES_LEVEL);
+      await store.setDefault(agentId, "allow");
       SvalLog.info(`agent ${agentId}: every site was allowed`);
       current = store.policyOf(agentId);
       if (!current) {
         return "deny";
       }
     }
-    // A rule the user set for the site while the alert was open is their
+    // An answer the user gave the site while the alert was open is their
     // later decision, and stands.
-    const meanwhile = levelFor(current, site);
-    if (meanwhile.known) {
-      return meanwhile.level === "blocked" ? "deny" : "allow";
+    const meanwhile = openRuleFor(current, site);
+    if (meanwhile) {
+      return meanwhile;
     }
-    // Allowing every site makes the site one of them: it follows the
-    // default, wherever the user sets it later.
+    // Allowing every site makes the site one of them: it follows Every
+    // site, wherever the user sets it later.
     if (choice === "allow_all") {
       return "allow";
     }
-    const level = defaultLevelOf(current);
-    await store.setSiteLevel(
-      agentId,
-      name,
-      level === "blocked" ? DEFAULT_LEVEL : level
-    );
+    await store.setSiteOpen(agentId, name, "allow");
     SvalLog.info(`agent ${agentId}: a new site was allowed`);
     return "allow";
   },
@@ -207,8 +194,9 @@ export const SITE = {
 
 /**
  * What the policy says of files on a site, downloaded from it or uploaded
- * to it, or of its developer tools (spec §5.2). A Blocked site does none of them,
- * whatever its entry, and an entry Sval cannot read asks again.
+ * to it, or of its developer tools (spec §5.2). A site the agent can't open
+ * does none of them, whatever its entry, and an entry Sval cannot read asks
+ * again.
  *
  * @param {"downloads"|"uploads"|"devtools"|"markup"} kind
  * @returns {(policy: object|null, subject: {site: string}) =>
@@ -419,8 +407,9 @@ export const REMOVE_NOTES = {
  * Opening an address in another application (spec §5.2). The subject is
  * `{site, topSite, scheme, uri, appName}`: the site of the document that
  * asked, the top-level page's (null for a blank page with none), and the
- * address. The launching site's answer decides, unless that site or the
- * top-level page's is Blocked or Read only, which opens nothing. Allow
+ * address. The launching site's answer decides, unless the agent can't open
+ * that site or the top-level page's, which opens nothing. Make changes plays
+ * no part: opening an app is a question of its own (spec §5.2). Allow
  * opens this link only; the Always choices are recorded for the scheme on
  * the site.
  *
@@ -433,8 +422,7 @@ export const APP = {
       return "deny";
     }
     for (const each of topSite === null ? [site] : [site, topSite]) {
-      const { level } = levelFor(policy, each);
-      if (level === "blocked" || level === "read-only") {
+      if (decideLoad(policy, each) === "deny") {
         return "deny";
       }
     }
@@ -517,7 +505,7 @@ export const SITE_TOOLS = {
 
 /**
  * What a call of one of a site's tools does (site-tools spec §4.3), from
- * the agent's setting, the site's level and the grants.
+ * the agent's setting, the site's Make changes and the grants.
  *
  * @param {object|null} policy
  * @param {{site: string, tool: {name: string, read_only: boolean},
@@ -527,7 +515,7 @@ export const SITE_TOOLS = {
 export const decideSiteToolCall = (policy, { site, tool, hash }) =>
   decideCall({
     setting: pageToolsSettingOf(policy),
-    level: levelFor(policy, site).level,
+    changes: decideChanges(policy, site),
     hinted: tool.read_only === true,
     granted: grantMatches(policy, site, tool.name, hash),
   });
@@ -545,8 +533,8 @@ export const decideSiteToolCall = (policy, { site, tool, hash }) =>
  */
 export const SITE_TOOL_CALL = {
   name: "site tool call",
-  // The user can have blocked the site, turned its tools off, or made it
-  // Read-only while the alert was open.
+  // The user can have blocked the site, turned its tools off, or denied its
+  // changes while the alert was open.
   decide: (policy, subject) =>
     SITE_TOOLS.decide(policy, subject) !== "allow" ||
     decideSiteToolCall(policy, subject).action === "refused"

@@ -32,7 +32,8 @@ add_setup(async function () {
  */
 async function consoleSetup(options, tag = "a") {
   const setup = await agentSetup({
-    sites: { "example.com": "full", "example.org": "full" },
+    sites: { "example.com": "allow", "example.org": "allow" },
+    changes: { "example.com": "allow", "example.org": "allow" },
     ...options,
   });
   const { tab } = await setup.call("open_tab", {
