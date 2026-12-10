@@ -1,0 +1,21 @@
+Sval: Stop copying the stub installer's art into the installer
+
+The stub installer is not built, and its background, stylesheets and
+64-pixel icon were the only branding files that installer read. The
+full installer takes the rest of the list.
+
+diff --git a/browser/installer/windows/Makefile.in b/browser/installer/windows/Makefile.in
+index bd421c4615..c5ecc96315 100644
+--- a/browser/installer/windows/Makefile.in
++++ b/browser/installer/windows/Makefile.in
+@@ -32,10 +32,6 @@ endif
+ 
+ BRANDING_FILES = \
+ 	branding.nsi \
+-	firefox64.ico \
+-	stubinstaller/bgstub.jpg \
+-	stubinstaller/installing_page.css \
+-	stubinstaller/profile_cleanup_page.css \
+ 	wizHeader.bmp \
+ 	wizHeaderRTL.bmp \
+ 	wizWatermark.bmp \

@@ -10,7 +10,7 @@ against every file in upstream's branding directories and passes.
   in the brand brief:
   vector SVGs for the icons (01-03, 05-07), the wordmarks (04), the menu
   glyphs (08) and the Windows installer bitmaps (10-11), and PNGs for the
-  raster art whose layout or copy is baked in (09, 12-14). Each PNG also has
+  raster art whose layout or copy is baked in (09, 13, 14). Each PNG also has
   the SVG it was drawn from.
 - `src/sval-art.js` is the deterministic generator every master comes from.
   Its `icon()` takes `{ unplated: true }`, which drops the night plate and
@@ -56,7 +56,6 @@ It produces (see the script for the exact list):
 - `7zSD.Win32.sfx` and `7zSD.ARM64.sfx`, Mozilla's 7-Zip stubs for the full
   installer's outer .exe, with Sval's app icon and names in their resources
   (`scripts/pe_resources.py`)
-- `stubinstaller/bgstub.jpg`, through `sips` at quality 90
 - `Assets.car`, the layered app icon macOS 26 draws, compiled by `actool`
   from the iPhone icon's three layers (below)
 - `dsstore`, the DMG window's Finder layout. `background.png` is an
@@ -80,10 +79,6 @@ These are edited by hand, because they are text rather than art:
 
 - `content/aboutDialog.css`, upstream's stylesheet (MPL header retained) with
   Sval's layout and colours for the About dialog.
-- `stubinstaller/installing_page.css`, upstream's stub installer stylesheet
-  (MPL header retained) with the progress bar in Sval's colours.
-  `stubinstaller/profile_cleanup_page.css` is upstream's unchanged: it holds
-  only layout.
 - `sval.VisualElementsManifest.xml` and
   `sval-private-browsing.VisualElementsManifest.xml`, upstream's
   `firefox.VisualElementsManifest.xml` and

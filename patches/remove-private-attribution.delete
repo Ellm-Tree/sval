@@ -1,0 +1,13 @@
+dom/origin-trials/tests/mochitest/test_trial_hidden_deprecated.html
+dom/privateattribution/PrivateAttribution.cpp
+dom/privateattribution/PrivateAttribution.h
+dom/privateattribution/PrivateAttributionIPCUtils.h
+dom/privateattribution/PrivateAttributionService.sys.mjs
+dom/privateattribution/components.conf
+dom/privateattribution/moz.build
+dom/privateattribution/nsIPrivateAttributionService.idl
+dom/privateattribution/tests/mochitest/mochitest.toml
+dom/privateattribution/tests/mochitest/test_ppa_disabled_detectable.html
+dom/privateattribution/tests/xpcshell/test_ppa.js
+dom/privateattribution/tests/xpcshell/xpcshell.toml
+dom/webidl/PrivateAttribution.webidl

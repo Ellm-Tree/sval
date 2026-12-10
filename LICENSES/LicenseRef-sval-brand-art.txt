@@ -36,7 +36,6 @@ one directory.
 - branding/sval/content/*.svg
 - branding/sval/ios/*.png
 - branding/sval/msix/Assets/*.png
-- branding/sval/stubinstaller/bgstub.jpg
 - branding/sval/src/icon.svg
 - branding/sval/src/masters/*
 - chrome/browser/components/sval/sval-glyph.svg

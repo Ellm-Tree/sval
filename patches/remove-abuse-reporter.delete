@@ -1,0 +1,6 @@
+toolkit/mozapps/extensions/AbuseReporter.sys.mjs
+toolkit/mozapps/extensions/content/abuse-reports.mjs
+toolkit/mozapps/extensions/test/browser/browser_amo_abuse_report.js
+toolkit/mozapps/extensions/test/browser/browser_webapi_sendAbuseReport.js
+toolkit/mozapps/extensions/test/browser/head_abuse_report.js
+toolkit/mozapps/extensions/test/xpcshell/test_AbuseReporter.js

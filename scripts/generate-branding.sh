@@ -10,12 +10,12 @@
 #
 # The masters are final art: vector SVGs for the icons, glyphs, wordmarks and
 # installer bitmaps, and PNGs for the raster pieces whose copy or layout is
-# baked in (masters 09 and 12 to 14). src/sval-art.js is the generator they
+# baked in (masters 09, 13 and 14). src/sval-art.js is the generator they
 # come from. Every output's size and layout comes from upstream's file of the
 # same name: PNG dimensions from the IHDR chunk, the frame list of each .ico,
-# the header of each .bmp (scaled as BMP_SCALE says), the dimensions and
-# density of bgstub.jpg. So sizes stay correct if upstream
-# changes a tile size, and a master that stops matching fails loudly.
+# the header of each .bmp (scaled as BMP_SCALE says). So sizes stay correct
+# if upstream changes a tile size, and a master that stops matching fails
+# loudly.
 #
 # App-icon sizes follow the masters' size tiers: 48 px and up render
 # 01-app-icon.svg, 32 px renders 02-app-icon-small-32.svg (no stars), 16 px
@@ -32,7 +32,6 @@
 #                   scripts/pe_resources.py
 #   ICNS            iconutil, from a generated .iconset
 #   Assets.car      Xcode's actool, from a generated layered .icon
-#   JPEG            sips, from the PNG master
 #   dsstore         the ds_store and mac_alias packages (the library dmgbuild
 #                   uses), installed into build/branding-venv, with the
 #                   background alias taken from a scratch HFS+ volume that
@@ -451,11 +450,9 @@ write("background.png", png_bytes(w, h, rows, ppm=5669), f"{w}x{h}, 144 dpi")
 # --- ICO targets, with upstream's frame list. browser/app/moz.build compiles
 # firefox, document, newwindow, newtab, pbmode and document_pdf into the
 # executable's resources (splash.rc); browser/app/pbproxy/moz.build compiles
-# pbmode; browser/installer/windows/Makefile.in copies firefox64 for the stub
-# installer.
+# pbmode.
 ico_sources = {
     "firefox": rounded_icon,
-    "firefox64": rounded_icon,
     "document": lambda px: rsvg(master("05-document.svg"), px),
     "document_pdf": lambda px: rsvg(master("06-document-pdf.svg"), px),
     "pbmode": lambda px: rounded_icon(px, "03-app-icon-private.svg"),
@@ -543,21 +540,6 @@ try:
         subprocess.run(["iconutil", "-c", "icns", "-o", icns, iconset], check=True)
         write(rel, open(icns, "rb").read(), "iconutil, 16-1024 px")
 
-    # --- JPEG via sips: the stub installer's background
-    # (browser/installer/windows/nsis/stub.nsh), drawn under white text, at
-    # upstream's density.
-    up_jpg = os.path.join(upstream, "stubinstaller", "bgstub.jpg")
-    dpi = re.search(r"dpiWidth: ([\d.]+)", subprocess.run(
-        ["sips", "-g", "dpiWidth", up_jpg], check=True, capture_output=True, text=True).stdout).group(1)
-    w, h, rows = png_master("12-bgstub.png", "stubinstaller/bgstub.jpg")
-    src_png = os.path.join(work, "bgstub.png")
-    with open(src_png, "wb") as f:
-        f.write(png_bytes(w, h, rows))
-    out_jpg = os.path.join(work, "bgstub.jpg")
-    subprocess.run(["sips", "-s", "format", "jpeg", "-s", "formatOptions", "90",
-                    "-s", "dpiWidth", dpi, "-s", "dpiHeight", dpi,
-                    src_png, "--out", out_jpg], check=True, capture_output=True)
-    write("stubinstaller/bgstub.jpg", open(out_jpg, "rb").read(), f"{w}x{h}, q90, {float(dpi):g} dpi")
 finally:
     shutil.rmtree(work)
 

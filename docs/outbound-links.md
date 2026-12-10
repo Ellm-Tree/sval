@@ -44,7 +44,7 @@ starting with the base (`aboutNetError.mjs`, `net-error-card.mjs`).
 | Geolocation, XR and local-network prompts | `browser.geolocation.warning.infoURL`, `browser.xr.warning.infoURL`, `browser.lna.warning.infoURL` | Removed: empty URL drops the link |
 | about:addons recommendations pane and its privacy-policy footer | `extensions.getAddons.showPane` | Removed |
 | about:addons theme footer (color.firefox.com) | `extensions.recommendations.themeRecommendationUrl` | Removed: empty URL hides the row |
-| about:addons "Find more add-ons", search box, blocked and report links | `extensions.getAddons.*`, `extensions.abuseReport.amoFormURL`, `extensions.blocklist.addonItemURL` | Kept: addons.mozilla.org is where Sval's extensions come from |
+| about:addons "Find more add-ons", search box and blocked links | `extensions.getAddons.*`, `extensions.blocklist.addonItemURL` | Kept: addons.mozilla.org is where Sval's extensions come from |
 | Settings "Find more search engines" | `browser.search.searchEnginesURL` | Kept: addons.mozilla.org |
 | Settings and context menu "Download dictionaries" | `browser.dictionaries.download.url` | Kept: addons.mozilla.org |
 | about:protections and its "Learn more", Monitor, VPN and mobile links | `browser.contentblocking.report.*` | Removed (`remove-about-protections.patch`) |

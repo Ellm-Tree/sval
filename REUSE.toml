@@ -58,7 +58,6 @@ path = [
   "branding/sval/content/*.svg",
   "branding/sval/ios/*.png",
   "branding/sval/msix/Assets/*.png",
-  "branding/sval/stubinstaller/bgstub.jpg",
   "branding/sval/src/icon.svg",
   "branding/sval/src/masters/*",
   "chrome/browser/components/sval/sval-glyph.svg",
@@ -393,7 +392,6 @@ path = [
   "branding/sval/content/jar.mn",
   "branding/sval/content/moz.build",
   "branding/sval/locales/moz.build",
-  "branding/sval/stubinstaller/profile_cleanup_page.css",
 ]
 SPDX-FileCopyrightText = "Mozilla contributors"
 SPDX-License-Identifier = "MPL-2.0"
@@ -423,7 +421,6 @@ path = [
   "branding/sval/locales/en-US/brand.ftl",
   "branding/sval/locales/en-US/brand.properties",
   "branding/sval/moz.build",
-  "branding/sval/stubinstaller/installing_page.css",
   "branding/sval/sval-private-browsing.VisualElementsManifest.xml",
   "branding/sval/sval.VisualElementsManifest.xml",
   "chrome/browser/components/sval/SvalSearchConfig.sys.mjs",

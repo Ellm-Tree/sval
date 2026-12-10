@@ -1,0 +1,374 @@
+Sval: Remove Private Attribution
+
+Private Attribution let an advertiser's page record ad impressions and
+conversions and report them through DAP. Sval keeps its submission pref
+off, so the service never sent anything, and only pages holding a
+Mozilla origin-trial token could see navigator.privateAttribution. The
+API, its service, its IPC messages and its origin trial go.
+
+diff --git a/dom/base/Navigator.cpp b/dom/base/Navigator.cpp
+index d9a87cabe9..c34144a35c 100644
+--- a/dom/base/Navigator.cpp
++++ b/dom/base/Navigator.cpp
+@@ -22,7 +22,6 @@
+ #include "nsIClassOfService.h"
+ #include "nsIContentPolicy.h"
+ #include "nsIHttpProtocolHandler.h"
+-#include "nsIPrivateAttributionService.h"
+ #include "nsISupportsPriority.h"
+ #include "nsIWebProtocolHandlerRegistrar.h"
+ #include "nsIXULAppInfo.h"
+@@ -57,7 +56,6 @@
+ #include "mozilla/dom/ModelContext.h"
+ #include "mozilla/dom/NavigatorLogin.h"
+ #include "mozilla/dom/Permissions.h"
+-#include "mozilla/dom/PrivateAttribution.h"
+ #include "mozilla/dom/ServiceWorkerContainer.h"
+ #include "mozilla/dom/StorageManager.h"
+ #include "mozilla/dom/TCPSocket.h"
+@@ -160,7 +158,6 @@ NS_IMPL_CYCLE_COLLECTION_TRAVERSE_BEGIN(Navigator)
+   NS_IMPL_CYCLE_COLLECTION_TRAVERSE(mLocks)
+   NS_IMPL_CYCLE_COLLECTION_TRAVERSE(mLogin)
+   NS_IMPL_CYCLE_COLLECTION_TRAVERSE(mModelContext)
+-  NS_IMPL_CYCLE_COLLECTION_TRAVERSE(mPrivateAttribution)
+   NS_IMPL_CYCLE_COLLECTION_TRAVERSE(mUserActivation)
+   NS_IMPL_CYCLE_COLLECTION_TRAVERSE(mWakeLock)
+ 
+@@ -261,7 +258,6 @@ void Navigator::Invalidate() {
+ 
+   mModelContext = nullptr;
+ 
+-  mPrivateAttribution = nullptr;
+ 
+   mUserActivation = nullptr;
+ 
+@@ -2362,13 +2358,6 @@ dom::ModelContext* Navigator::ModelContext() {
+   return mModelContext;
+ }
+ 
+-dom::PrivateAttribution* Navigator::PrivateAttribution() {
+-  if (!mPrivateAttribution) {
+-    mPrivateAttribution = new dom::PrivateAttribution(GetWindow()->AsGlobal());
+-  }
+-  return mPrivateAttribution;
+-}
+-
+ /* static */
+ bool Navigator::Webdriver() {
+ #ifdef ENABLE_WEBDRIVER
+diff --git a/dom/base/Navigator.h b/dom/base/Navigator.h
+index d303ab778f..21ec08dc67 100644
+--- a/dom/base/Navigator.h
++++ b/dom/base/Navigator.h
+@@ -45,7 +45,6 @@ class Clipboard;
+ class LockManager;
+ class ModelContext;
+ class NavigatorLogin;
+-class PrivateAttribution;
+ class HTMLMediaElement;
+ class AudioContext;
+ class WakeLockJS;
+@@ -222,7 +221,6 @@ class Navigator final : public nsISupports, public nsWrapperCache {
+   dom::LockManager* Locks();
+   NavigatorLogin* Login();
+   dom::ModelContext* ModelContext();
+-  dom::PrivateAttribution* PrivateAttribution();
+ 
+   static bool Webdriver();
+ 
+@@ -325,7 +323,6 @@ class Navigator final : public nsISupports, public nsWrapperCache {
+   RefPtr<LockManager> mLocks;
+   RefPtr<NavigatorLogin> mLogin;
+   RefPtr<dom::ModelContext> mModelContext;
+-  RefPtr<dom::PrivateAttribution> mPrivateAttribution;
+   RefPtr<dom::UserActivation> mUserActivation;
+   RefPtr<dom::WakeLockJS> mWakeLock;
+ };
+diff --git a/dom/ipc/ContentParent.cpp b/dom/ipc/ContentParent.cpp
+index 20a757d02e..56d6f5c71c 100644
+--- a/dom/ipc/ContentParent.cpp
++++ b/dom/ipc/ContentParent.cpp
+@@ -221,7 +221,6 @@
+ #include "nsINetworkLinkService.h"
+ #include "nsIObserverService.h"
+ #include "nsIParentChannel.h"
+-#include "nsIPrivateAttributionService.h"
+ #include "nsIScriptError.h"
+ #include "nsIScriptSecurityManager.h"
+ #include "nsIServiceWorkerManager.h"
+@@ -1260,35 +1259,6 @@ mozilla::ipc::IPCResult ContentParent::RecvCreateGMPService() {
+   return IPC_OK();
+ }
+ 
+-IPCResult ContentParent::RecvAttributionEvent(
+-    const nsACString& aHost, PrivateAttributionImpressionType aType,
+-    uint32_t aIndex, const nsAString& aAd, const nsACString& aTargetHost) {
+-  nsCOMPtr<nsIPrivateAttributionService> pa =
+-      components::PrivateAttribution::Service();
+-  if (NS_WARN_IF(!pa)) {
+-    return IPC_OK();
+-  }
+-  pa->OnAttributionEvent(aHost, GetEnumString(aType), aIndex, aAd, aTargetHost);
+-  return IPC_OK();
+-}
+-
+-IPCResult ContentParent::RecvAttributionConversion(
+-    const nsACString& aHost, const nsAString& aTask, uint32_t aHistogramSize,
+-    const Maybe<uint32_t>& aLookbackDays,
+-    const Maybe<PrivateAttributionImpressionType>& aImpressionType,
+-    const nsTArray<nsString>& aAds, const nsTArray<nsCString>& aSourceHosts) {
+-  nsCOMPtr<nsIPrivateAttributionService> pa =
+-      components::PrivateAttribution::Service();
+-  if (NS_WARN_IF(!pa)) {
+-    return IPC_OK();
+-  }
+-  pa->OnAttributionConversion(
+-      aHost, aTask, aHistogramSize, aLookbackDays.valueOr(0),
+-      aImpressionType ? GetEnumString(*aImpressionType) : EmptyCString(), aAds,
+-      aSourceHosts);
+-  return IPC_OK();
+-}
+-
+ static mozilla::glean::security::FissionPrincipalsExtra
+ GetAndLogPrincipalValidationFailure(nsIPrincipal* aPrincipal,
+                                     const char* aMethod) {
+diff --git a/dom/ipc/ContentParent.h b/dom/ipc/ContentParent.h
+index a4dedb678b..45f0c7948b 100644
+--- a/dom/ipc/ContentParent.h
++++ b/dom/ipc/ContentParent.h
+@@ -519,15 +519,6 @@ class ContentParent final : public PContentParent,
+     return PContentParent::RecvPHalConstructor(aActor);
+   }
+ 
+-  mozilla::ipc::IPCResult RecvAttributionEvent(
+-      const nsACString& aHost, PrivateAttributionImpressionType aType,
+-      uint32_t aIndex, const nsAString& aAd, const nsACString& aTargetHost);
+-  mozilla::ipc::IPCResult RecvAttributionConversion(
+-      const nsACString& aHost, const nsAString& aTask, uint32_t aHistogramSize,
+-      const Maybe<uint32_t>& aLookbackDays,
+-      const Maybe<PrivateAttributionImpressionType>& aImpressionType,
+-      const nsTArray<nsString>& aAds, const nsTArray<nsCString>& aSourceHosts);
+-
+   PHeapSnapshotTempFileHelperParent* AllocPHeapSnapshotTempFileHelperParent();
+ 
+   PRemoteSpellcheckEngineParent* AllocPRemoteSpellcheckEngineParent();
+diff --git a/dom/ipc/PContent.ipdl b/dom/ipc/PContent.ipdl
+index d71dc5bb3a..6c022dab47 100644
+--- a/dom/ipc/PContent.ipdl
++++ b/dom/ipc/PContent.ipdl
+@@ -179,7 +179,6 @@ using mozilla::dom::Wireframe from "mozilla/dom/DocumentBinding.h";
+ using mozilla::PerfStats::MetricMask from "mozilla/PerfStats.h";
+ using nsIDNSService::ResolverMode from "nsIDNSService.h";
+ using mozilla::dom::UserActivation::Modifiers from "mozilla/dom/UserActivation.h";
+-using mozilla::dom::PrivateAttributionImpressionType from "mozilla/dom/PrivateAttributionIPCUtils.h";
+ using nsIClipboard::ClipboardType from "nsIClipboard.h";
+ using nsIUrlClassifierFeature::listType from "nsIUrlClassifierFeature.h";
+ using mozilla::dom::ReferrerPolicy from "mozilla/dom/ReferrerPolicyBinding.h";
+@@ -1976,17 +1975,6 @@ parent:
+     // Used by the child process to signal restarting the GPU process.
+     async KillGPUProcess();
+ #endif
+-
+-  async AttributionEvent(nsCString aSourceHost,
+-                         PrivateAttributionImpressionType aType,
+-                         uint32_t aIndex, nsString aAd, nsCString aTargetHost);
+-
+-  async AttributionConversion(nsCString aTargetHost, nsString aTask,
+-                              uint32_t aHistogramSize,
+-                              uint32_t? aLookbackDays,
+-                              PrivateAttributionImpressionType? aImpressionType,
+-                              nsString[] aAds,
+-                              nsCString[] aImpressionSourceHosts);
+ };
+ 
+ }
+diff --git a/dom/moz.build b/dom/moz.build
+index 3ef0e0c766..ff523f08be 100644
+--- a/dom/moz.build
++++ b/dom/moz.build
+@@ -77,7 +77,6 @@ DIRS += [
+     "audiochannel",
+     "broadcastchannel",
+     "messagechannel",
+-    "privateattribution",
+     "promise",
+     "smil",
+     "streams",
+diff --git a/dom/origin-trials/OriginTrials.cpp b/dom/origin-trials/OriginTrials.cpp
+index 091b8c236c..c66aa0cfc1 100644
+--- a/dom/origin-trials/OriginTrials.cpp
++++ b/dom/origin-trials/OriginTrials.cpp
+@@ -212,8 +212,6 @@ static int32_t PrefState(OriginTrial aTrial) {
+       return StaticPrefs::dom_origin_trials_test_trial_state();
+     case OriginTrial::CoepCredentialless:
+       return StaticPrefs::dom_origin_trials_coep_credentialless_state();
+-    case OriginTrial::PrivateAttributionV2:
+-      return StaticPrefs::dom_origin_trials_private_attribution_state();
+     case OriginTrial::MLS:
+       return StaticPrefs::dom_origin_trials_mls_state();
+     case OriginTrial::MAX:
+diff --git a/dom/origin-trials/ffi/lib.rs b/dom/origin-trials/ffi/lib.rs
+index 1cd8283ef2..1bca3e362b 100644
+--- a/dom/origin-trials/ffi/lib.rs
++++ b/dom/origin-trials/ffi/lib.rs
+@@ -10,7 +10,6 @@ pub enum OriginTrial {
+     // NOTE(emilio): 0 is reserved for WebIDL usage.
+     TestTrial = 1,
+     CoepCredentialless = 2,
+-    PrivateAttributionV2 = 3,
+     MLS = 4,
+ 
+     MAX,
+@@ -21,7 +20,6 @@ impl OriginTrial {
+         Some(match s {
+             "TestTrial" => Self::TestTrial,
+             "CoepCredentialless" => Self::CoepCredentialless,
+-            "PrivateAttributionV2" => Self::PrivateAttributionV2,
+             "MLS" => Self::MLS,
+             _ => return None,
+         })
+diff --git a/dom/origin-trials/tests/mochitest/mochitest.toml b/dom/origin-trials/tests/mochitest/mochitest.toml
+index 962b564edc..5dafeaa2e8 100644
+--- a/dom/origin-trials/tests/mochitest/mochitest.toml
++++ b/dom/origin-trials/tests/mochitest/mochitest.toml
+@@ -2,7 +2,6 @@
+ prefs = [
+   "dom.origin-trials.enabled=true",
+   "dom.origin-trials.test-key.enabled=true",
+-  "dom.origin-trials.private-attribution.state=0",
+   "browser.tabs.remote.coep.credentialless=false",
+ ]
+ support-files = [
+@@ -42,6 +41,4 @@ skip-if = [
+ 
+ ["test_trial_hidden.html"]
+ 
+-["test_trial_hidden_deprecated.html"]
+-
+ ["test_wrong_origin.html"]
+diff --git a/dom/origin-trials/tests/mochitest/test_meta_simple.html b/dom/origin-trials/tests/mochitest/test_meta_simple.html
+index 46ef260c4c..73f94d711f 100644
+--- a/dom/origin-trials/tests/mochitest/test_meta_simple.html
++++ b/dom/origin-trials/tests/mochitest/test_meta_simple.html
+@@ -3,8 +3,6 @@
+ <meta http-equiv="origin-trial" content="AyGdETIKWLLqe+chG57f74gZcjYSfbdYAapEq7DA49E6CmaYaPmaoXh/4tAe5XJJJdwwpFVal7hz/irC+Wvp1HgAAABLeyJvcmlnaW4iOiJodHRwczovL2V4YW1wbGUuY29tIiwiZmVhdHVyZSI6IlRlc3RUcmlhbCIsImV4cGlyeSI6MzI1MDM2ODAwMDB9">
+ <!-- Created with: mktoken --origin 'https://example.com' --feature CoepCredentialless --expiry 'Wed, 01 Jan 3000 01:00:00 +0100' --sign test-keys/test-ecdsa.pkcs8 -->
+ <meta http-equiv="origin-trial" content="Az+DK2Kczk8Xz1cAlD+TkvPZmuM2uJZ2CFefbp2hLuCU9FbUqxWTyQ2tEYr50r0syKELcOZLAPaABw8aYTLHn5YAAABUeyJvcmlnaW4iOiJodHRwczovL2V4YW1wbGUuY29tIiwiZmVhdHVyZSI6IkNvZXBDcmVkZW50aWFsbGVzcyIsImV4cGlyeSI6MzI1MDM2ODAwMDB9">
+-<!-- Created with: mktoken --origin 'https://example.com' --feature PrivateAttributionV2 --expiry 'Wed, 01 Jan 3000 01:00:00 +0100' --sign test-keys/test-ecdsa.pkcs8 -->
+-<meta http-equiv="origin-trial" content="Ax1USl5NTmQRWQW2m99jLU943OkF5N0pgD0Z5jYrQuQJkZM1NC11UWYl+oNYOawNRf8CDGiZeOhzpPsYKsPdjLYAAABWeyJvcmlnaW4iOiJodHRwczovL2V4YW1wbGUuY29tIiwiZmVhdHVyZSI6IlByaXZhdGVBdHRyaWJ1dGlvblYyIiwiZXhwaXJ5IjozMjUwMzY4MDAwMH0=">
+ <!-- Created with: mktoken --origin 'https://example.com' --feature MLS --expiry 'Wed, 01 Jan 3000 01:00:00 +0100' --sign test-keys/test-ecdsa.pkcs8 -->
+ <meta http-equiv="origin-trial" content="A8GItsA8E2wgGlYYCQpxg6Y05RnYooVHXCxHnkXMrn4DpXz5HKN/f2yM6apsX7eyb5DvjtA5EHH+foAnQBc5aQ4AAABFeyJvcmlnaW4iOiJodHRwczovL2V4YW1wbGUuY29tIiwiZmVhdHVyZSI6Ik1MUyIsImV4cGlyeSI6MzI1MDM2ODAwMDB9">
+ <script src="/tests/SimpleTest/SimpleTest.js"></script>
+@@ -13,8 +11,6 @@
+   assertTestTrialActive(true);
+   add_task(function() {
+     ok(!!SpecialPowers.DOMWindowUtils.isCoepCredentialless(), "CoepCredentialless trial works.");
+-    ok(navigator.privateAttribution, "PrivateAttribution trial works.");
+-    ok("PrivateAttribution" in window, "PrivateAttribution trial works.");
+     ok("MLS" in window, "MLS trial works.");
+   });
+ </script>
+diff --git a/dom/origin-trials/tests/mochitest/test_trial_hidden.html b/dom/origin-trials/tests/mochitest/test_trial_hidden.html
+index a35ffc081e..90f7f8da0a 100644
+--- a/dom/origin-trials/tests/mochitest/test_trial_hidden.html
++++ b/dom/origin-trials/tests/mochitest/test_trial_hidden.html
+@@ -3,8 +3,4 @@
+ <script src="common.js"></script>
+ <script>
+   assertTestTrialActive(false);
+-  add_task(function() {
+-    ok(!navigator.privateAttribution, "PrivateAttribution trial disabled.");
+-    ok(!('PrivateAttribution' in window), "PrivateAttribution trial disabled.");
+-  });
+ </script>
+diff --git a/dom/webidl/Navigator.webidl b/dom/webidl/Navigator.webidl
+index 3746e80bbd..61741bf0e6 100644
+--- a/dom/webidl/Navigator.webidl
++++ b/dom/webidl/Navigator.webidl
+@@ -405,12 +405,6 @@ partial interface Navigator {
+   readonly attribute WakeLock wakeLock;
+ };
+ 
+-[SecureContext]
+-partial interface Navigator {
+-  [SameObject, Trial="PrivateAttributionV2"]
+-  readonly attribute PrivateAttribution privateAttribution;
+-};
+-
+ // https://w3c-fedid.github.io/login-status/#login-status-javascript
+ [SecureContext]
+ partial interface Navigator {
+diff --git a/dom/webidl/moz.build b/dom/webidl/moz.build
+index 35be78b5ef..e67c4a85dd 100644
+--- a/dom/webidl/moz.build
++++ b/dom/webidl/moz.build
+@@ -891,7 +891,6 @@ WEBIDL_FILES = [
+     "PluginArray.webidl",
+     "PointerEvent.webidl",
+     "PopoverInvokerElement.webidl",
+-    "PrivateAttribution.webidl",
+     "ProcessingInstruction.webidl",
+     "Promise.webidl",
+     "PushEvent.webidl",
+diff --git a/modules/libpref/init/StaticPrefList.yaml b/modules/libpref/init/StaticPrefList.yaml
+index fa65e98b4d..bdf200553b 100644
+--- a/modules/libpref/init/StaticPrefList.yaml
++++ b/modules/libpref/init/StaticPrefList.yaml
+@@ -3976,17 +3976,6 @@
+   value: 0
+   mirror: always
+ 
+-# Origin trial state for Private Attribution
+-# 0: normal, 1: always-enabled, 2: always-disabled
+-- name: dom.origin-trials.private-attribution.state
+-  type: RelaxedAtomicInt32
+-#ifdef ANDROID
+-  value: 2
+-#else
+-  value: 0
+-#endif
+-  mirror: always
+-
+ # Origin trial state for MLS
+ # 0: normal, 1: always-enabled, 2: always-disabled
+ - name: dom.origin-trials.mls.state
+@@ -4007,13 +3996,6 @@
+   mirror: always
+   rust: true
+ 
+-# User pref to control whether Private Attribution
+-# information should be collected / submitted.
+-- name: dom.private-attribution.submission.enabled
+-  type: bool
+-  value: false
+-  mirror: always
+-
+ # Is support for Window.paintWorklet enabled?
+ - name: dom.paintWorklet.enabled
+   type: bool
+diff --git a/tools/@types/generated/lib.gecko.modules.d.ts b/tools/@types/generated/lib.gecko.modules.d.ts
+index 57c7af6ba6..f0153e4f15 100644
+--- a/tools/@types/generated/lib.gecko.modules.d.ts
++++ b/tools/@types/generated/lib.gecko.modules.d.ts
+@@ -912,7 +912,6 @@ export interface Modules {
+   "resource://gre/modules/PopupNotifications.sys.mjs": typeof import("resource://gre/modules/PopupNotifications.sys.mjs"),
+   "resource://gre/modules/Preferences.sys.mjs": typeof import("resource://gre/modules/Preferences.sys.mjs"),
+   "resource://gre/modules/PrincipalsCollector.sys.mjs": typeof import("resource://gre/modules/PrincipalsCollector.sys.mjs"),
+-  "resource://gre/modules/PrivateAttributionService.sys.mjs": typeof import("resource://gre/modules/PrivateAttributionService.sys.mjs"),
+   "resource://gre/modules/PrivateBrowsingUtils.sys.mjs": typeof import("resource://gre/modules/PrivateBrowsingUtils.sys.mjs"),
+   "resource://gre/modules/ProcessType.sys.mjs": typeof import("resource://gre/modules/ProcessType.sys.mjs"),
+   "resource://gre/modules/ProfileAge.sys.mjs": typeof import("resource://gre/modules/ProfileAge.sys.mjs"),
+diff --git a/tools/@types/generated/tspaths.json b/tools/@types/generated/tspaths.json
+index 2abb19b22b..d75caed5c1 100644
+--- a/tools/@types/generated/tspaths.json
++++ b/tools/@types/generated/tspaths.json
+@@ -6043,9 +6043,6 @@
+       "resource://gre/modules/PrincipalsCollector.sys.mjs": [
+         "../../../toolkit/components/cleardata/PrincipalsCollector.sys.mjs"
+       ],
+-      "resource://gre/modules/PrivateAttributionService.sys.mjs": [
+-        "../../../dom/privateattribution/PrivateAttributionService.sys.mjs"
+-      ],
+       "resource://gre/modules/PrivateBrowsingUtils.sys.mjs": [
+         "../../../toolkit/modules/PrivateBrowsingUtils.sys.mjs"
+       ],

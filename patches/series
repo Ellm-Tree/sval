@@ -605,3 +605,13 @@ storage-access-cap-without-site-count.patch
 storage-access-cap-without-site-count.delete
 remove-telemetry-modules.patch
 remove-telemetry-modules.delete
+remove-private-attribution.patch
+remove-private-attribution.delete
+remove-dap.patch
+remove-dap.delete
+remove-user-characteristics.patch
+remove-user-characteristics.delete
+remove-abuse-reporter.patch
+remove-abuse-reporter.delete
+remove-data-collection-strings.patch
+remove-stub-installer-art.patch

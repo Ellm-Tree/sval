@@ -1,0 +1,759 @@
+Sval: Remove add-on abuse reporting
+
+Reporting an add-on opened AMO's abuse form from the removal question,
+the Extensions panel's menu and about:addons. Sval keeps reporting off,
+so those entry points stayed hidden. They go with the reporter, its
+strings and its prefs. mozAddonManager.sendAbuseReport goes too: it let
+AMO's pages post a report with Firefox's record of the add-on attached,
+and without it AMO's form posts the report itself.
+
+diff --git a/browser/app/profile/firefox.js b/browser/app/profile/firefox.js
+index 9aeb0d09da..8912e4c678 100644
+--- a/browser/app/profile/firefox.js
++++ b/browser/app/profile/firefox.js
+@@ -22,9 +22,6 @@
+   pref("browser.hiddenWindowChromeURL", "chrome://browser/content/hiddenWindowMac.xhtml");
+ #endif
+ 
+-// Set add-ons abuse report related prefs specific to Firefox Desktop.
+-pref("extensions.abuseReport.enabled", true);
+-
+ // Enables some extra Extension System Logging (can reduce performance)
+ pref("extensions.logging.enabled", false);
+ 
+diff --git a/browser/base/content/browser-addons.js b/browser/base/content/browser-addons.js
+index 88b1f67ae0..786a4d6262 100644
+--- a/browser/base/content/browser-addons.js
++++ b/browser/base/content/browser-addons.js
+@@ -11,7 +11,6 @@ const lazy = {};
+ ChromeUtils.defineESModuleGetters(lazy, {
+   AddonManager: "resource://gre/modules/AddonManager.sys.mjs",
+   AMBrowserExtensionsImport: "resource://gre/modules/AddonManager.sys.mjs",
+-  AbuseReporter: "resource://gre/modules/AbuseReporter.sys.mjs",
+   ExtensionCommon: "resource://gre/modules/ExtensionCommon.sys.mjs",
+   ExtensionParent: "resource://gre/modules/ExtensionParent.sys.mjs",
+   ExtensionPermissions: "resource://gre/modules/ExtensionPermissions.sys.mjs",
+@@ -1817,26 +1816,12 @@ var BrowserAddonUI = {
+     } = Services.prompt;
+     let btnFlags = BUTTON_POS_0 * titleString + BUTTON_POS_1 * titleCancel;
+ 
+-    // Enable abuse report checkbox in the remove extension dialog,
+-    // if enabled by the about:config prefs and the addon type
+-    // is currently supported.
+-    let checkboxMessage = null;
+-    if (
+-      gAddonAbuseReportEnabled &&
+-      ["extension", "theme"].includes(addon.type)
+-    ) {
+-      checkboxMessage = await lazy.l10n.formatValue(
+-        "addon-removal-abuse-report-checkbox"
+-      );
+-    }
+-
+     // If the prompt is being used for ML model removal, use a body message
+     let body = null;
+     if (addon.type === "mlmodel") {
+       body = await lazy.l10n.formatValue("addon-mlmodel-removal-body");
+     }
+ 
+-    let checkboxState = { value: false };
+     let result = confirmEx(
+       window,
+       title,
+@@ -1845,25 +1830,11 @@ var BrowserAddonUI = {
+       btnTitle,
+       /* button1 */ null,
+       /* button2 */ null,
+-      checkboxMessage,
+-      checkboxState
++      /* checkMsg */ null,
++      {}
+     );
+ 
+-    return { remove: result === 0, report: checkboxState.value };
+-  },
+-
+-  async reportAddon(addonId, _reportEntryPoint) {
+-    let addon = addonId && (await AddonManager.getAddonByID(addonId));
+-    if (!addon) {
+-      return;
+-    }
+-
+-    const amoUrl = lazy.AbuseReporter.getAMOFormURL({ addonId });
+-    window.openTrustedLinkIn(amoUrl, "tab", {
+-      // Make sure the newly open tab is going to be focused, independently
+-      // from general user prefs.
+-      forceForeground: true,
+-    });
++    return { remove: result === 0 };
+   },
+ 
+   async removeAddon(addonId) {
+@@ -1878,16 +1849,10 @@ var BrowserAddonUI = {
+       return;
+     }
+ 
+-    let { remove, report } = await this.promptRemoveExtension(addon);
++    let { remove } = await this.promptRemoveExtension(addon);
+ 
+     if (remove) {
+-      // Leave the extension in pending uninstall if we are also reporting the
+-      // add-on.
+-      await addon.uninstall(report);
+-
+-      if (report) {
+-        await this.reportAddon(addon.id, "uninstall");
+-      }
++      await addon.uninstall();
+     }
+   },
+ 
+@@ -2623,9 +2588,6 @@ var gUnifiedExtensions = {
+     const removeButton = menu.querySelector(
+       ".unified-extensions-context-menu-remove-extension"
+     );
+-    const reportButton = menu.querySelector(
+-      ".unified-extensions-context-menu-report-extension"
+-    );
+     const menuSeparator = menu.querySelector(
+       ".unified-extensions-context-menu-management-separator"
+     );
+@@ -2640,7 +2602,6 @@ var gUnifiedExtensions = {
+       element.hidden = !forBrowserAction;
+     }
+ 
+-    reportButton.hidden = !gAddonAbuseReportEnabled;
+     // We use this syntax instead of async/await to not block this method that
+     // updates the context menu. This avoids the context menu to be out of sync
+     // on macOS.
+@@ -2727,12 +2688,6 @@ var gUnifiedExtensions = {
+     await BrowserAddonUI.removeAddon(id, "unifiedExtensions");
+   },
+ 
+-  async reportExtension(menu) {
+-    const id = this._getExtensionId(menu);
+-
+-    await BrowserAddonUI.reportAddon(id, "unified_context_menu");
+-  },
+-
+   _getExtensionId(menu) {
+     const { triggerNode } = menu;
+     return triggerNode
+diff --git a/browser/base/content/browser.js b/browser/base/content/browser.js
+index 58be6f7a38..b6c0af84b6 100644
+--- a/browser/base/content/browser.js
++++ b/browser/base/content/browser.js
+@@ -449,13 +449,6 @@ XPCOMUtils.defineLazyPreferenceGetter(
+   }
+ );
+ 
+-XPCOMUtils.defineLazyPreferenceGetter(
+-  this,
+-  "gAddonAbuseReportEnabled",
+-  "extensions.abuseReport.enabled",
+-  false
+-);
+-
+ XPCOMUtils.defineLazyPreferenceGetter(
+   this,
+   "gMiddleClickNewTabUsesPasteboard",
+diff --git a/browser/base/content/browser.js.globals b/browser/base/content/browser.js.globals
+index 417fbb2512..fe501c9e42 100644
+--- a/browser/base/content/browser.js.globals
++++ b/browser/base/content/browser.js.globals
+@@ -198,7 +198,6 @@
+   "gBookmarksToolbarVisibility",
+   "gFxaToolbarEnabled",
+   "gFxaToolbarAccessed",
+-  "gAddonAbuseReportEnabled",
+   "gMiddleClickNewTabUsesPasteboard",
+   "gPrintEnabled",
+   "gReduceMotion",
+diff --git a/browser/base/content/main-popupset.inc.xhtml b/browser/base/content/main-popupset.inc.xhtml
+index dbb1aad6ec..55c10ae066 100644
+--- a/browser/base/content/main-popupset.inc.xhtml
++++ b/browser/base/content/main-popupset.inc.xhtml
+@@ -308,9 +308,6 @@
+     <menuitem data-lazy-l10n-id="unified-extensions-context-menu-remove-extension"
+               class="unified-extensions-context-menu-remove-extension"
+               id="unified-extensions-context-menu-remove-extension"/>
+-    <menuitem data-lazy-l10n-id="unified-extensions-context-menu-report-extension"
+-              class="unified-extensions-context-menu-report-extension"
+-              id="unified-extensions-context-menu-report-extension"/>
+   </menupopup>
+ 
+   <menupopup id="full-page-translations-panel-settings-menupopup">
+diff --git a/browser/base/content/main-popupset.js b/browser/base/content/main-popupset.js
+index e4a1ca3f9a..8b7d5498ae 100644
+--- a/browser/base/content/main-popupset.js
++++ b/browser/base/content/main-popupset.js
+@@ -52,9 +52,6 @@ document.addEventListener(
+         case "unified-extensions-context-menu-remove-extension":
+           gUnifiedExtensions.removeExtension(event.target.parentElement);
+           break;
+-        case "unified-extensions-context-menu-report-extension":
+-          gUnifiedExtensions.reportExtension(event.target.parentElement);
+-          break;
+ 
+         // == full-page-translations-panel-settings-menupopup ==
+         case "translations-panel-settings-always-offer-translation":
+diff --git a/browser/components/extensions/test/browser/browser_unified_extensions_context_menu.js b/browser/components/extensions/test/browser/browser_unified_extensions_context_menu.js
+index 55610fdf8f..e3c17fa73c 100644
+--- a/browser/components/extensions/test/browser/browser_unified_extensions_context_menu.js
++++ b/browser/components/extensions/test/browser/browser_unified_extensions_context_menu.js
+@@ -10,10 +10,6 @@ const { EnterprisePolicyTesting } = ChromeUtils.importESModule(
+ );
+ loadTestSubscript("head_unified_extensions.js");
+ 
+-// We expect this rejection when the abuse report dialog window is
+-// being forcefully closed as part of the related test task.
+-PromiseTestUtils.allowMatchingRejectionsGlobally(/report dialog closed/);
+-
+ const promiseExtensionUninstalled = extensionId => {
+   return new Promise(resolve => {
+     let listener = {};
+@@ -117,7 +113,7 @@ async function assertMoveContextMenuItems(
+     }`
+   );
+   const expectedVisibleItems =
+-    5 + (+(expectMoveUpHidden ? 0 : 1) + (expectMoveDownHidden ? 0 : 1));
++    4 + (+(expectMoveUpHidden ? 0 : 1) + (expectMoveDownHidden ? 0 : 1));
+   assertVisibleContextMenuItems(contextMenu, expectedVisibleItems);
+   if (expectOrder) {
+     assertOrderOfWidgetsInPanel(expectOrder, win);
+@@ -125,18 +121,6 @@ async function assertMoveContextMenuItems(
+   await closeChromeContextMenu(contextMenu.id, null, win);
+ }
+ 
+-add_setup(async () => {
+-  await SpecialPowers.pushPrefEnv({
+-    set: [
+-      ["extensions.abuseReport.enabled", true],
+-      [
+-        "extensions.abuseReport.amoFormURL",
+-        "https://example.org/%LOCALE%/firefox/feedback/addon/%addonID%/",
+-      ],
+-    ],
+-  });
+-});
+-
+ add_task(async function test_context_menu() {
+   const [extension] = createExtensions([{ name: "an extension" }]);
+   await extension.startup();
+@@ -219,52 +203,12 @@ add_task(async function test_context_menu() {
+     "expected correct l10n attributes for remove button"
+   );
+ 
+-  const reportButton = contextMenu.querySelector(
+-    ".unified-extensions-context-menu-report-extension"
+-  );
+-  ok(reportButton, "expected report button");
+-  is(reportButton.hidden, false, "expected report button to be visible");
+-  is(reportButton.disabled, false, "expected report button to be enabled");
+-  Assert.deepEqual(
+-    doc.l10n.getAttributes(reportButton),
+-    { id: "unified-extensions-context-menu-report-extension", args: null },
+-    "expected correct l10n attributes for report button"
+-  );
+-
+   await closeChromeContextMenu(contextMenu.id, null);
+   await closeExtensionsPanel();
+ 
+   await extension.unload();
+ });
+ 
+-add_task(
+-  async function test_context_menu_report_button_hidden_when_abuse_report_disabled() {
+-    await SpecialPowers.pushPrefEnv({
+-      set: [["extensions.abuseReport.enabled", false]],
+-    });
+-
+-    const [extension] = createExtensions([{ name: "an extension" }]);
+-    await extension.startup();
+-
+-    // Open the extension panel, then open the contextMenu for the extension.
+-    await openExtensionsPanel();
+-    const contextMenu = await openUnifiedExtensionsContextMenu(extension.id);
+-
+-    const reportButton = contextMenu.querySelector(
+-      ".unified-extensions-context-menu-report-extension"
+-    );
+-    ok(reportButton, "expected report button");
+-    is(reportButton.hidden, true, "expected report button to be hidden");
+-
+-    await closeChromeContextMenu(contextMenu.id, null);
+-    await closeExtensionsPanel();
+-
+-    await extension.unload();
+-
+-    await SpecialPowers.popPrefEnv();
+-  }
+-);
+-
+ add_task(
+   async function test_context_menu_remove_button_disabled_when_extension_cannot_be_uninstalled() {
+     const [extension] = createExtensions([{ name: "an extension" }]);
+@@ -331,52 +275,6 @@ add_task(async function test_manage_extension() {
+   );
+ });
+ 
+-add_task(async function test_report_extension() {
+-  function runReportTest(extension) {
+-    return BrowserTestUtils.withNewTab({ gBrowser }, async () => {
+-      // Open the extension panel, then open the context menu for the extension.
+-      await openExtensionsPanel();
+-      const contextMenu = await openUnifiedExtensionsContextMenu(extension.id);
+-
+-      const reportButton = contextMenu.querySelector(
+-        ".unified-extensions-context-menu-report-extension"
+-      );
+-      ok(reportButton, "expected report button");
+-
+-      // Click the "report extension" context menu item, and wait until the menu is
+-      // closed and about:addons is open with the "abuse report dialog".
+-      const hidden = BrowserTestUtils.waitForEvent(contextMenu, "popuphidden");
+-
+-      const reportURL = Services.urlFormatter
+-        .formatURLPref("extensions.abuseReport.amoFormURL")
+-        .replace("%addonID%", extension.id);
+-
+-      const promiseReportTab = BrowserTestUtils.waitForNewTab(
+-        gBrowser,
+-        reportURL,
+-        /* waitForLoad */ false,
+-        // Do not expect it to be the next tab opened
+-        /* waitForAnyTab */ true
+-      );
+-      contextMenu.activateItem(reportButton);
+-      const [reportTab] = await Promise.all([promiseReportTab, hidden]);
+-      // Remove the report tab and expect the selected tab
+-      // to become the about:addons tab.
+-      BrowserTestUtils.removeTab(reportTab);
+-      is(
+-        gBrowser.selectedBrowser.currentURI.spec,
+-        "about:blank",
+-        "Expect about:addons tab to have not been opened"
+-      );
+-    });
+-  }
+-
+-  const [ext] = createExtensions([{ name: "an extension" }]);
+-  await ext.startup();
+-  await runReportTest(ext);
+-  await ext.unload();
+-});
+-
+ add_task(async function test_remove_extension() {
+   const [extension] = createExtensions([{ name: "an extension" }]);
+   await extension.startup();
+@@ -564,7 +462,7 @@ add_task(async function test_context_menu_without_browserActionFor_global() {
+   // This promise rejects with an error if the implementation does not handle
+   // the case where `global.browserActionFor()` is undefined.
+   const contextMenu = await openUnifiedExtensionsContextMenu(extension.id);
+-  assertVisibleContextMenuItems(contextMenu, 3);
++  assertVisibleContextMenuItems(contextMenu, 2);
+ 
+   await closeChromeContextMenu(contextMenu.id, null);
+   await closeExtensionsPanel();
+@@ -613,14 +511,14 @@ add_task(async function test_page_action_context_menu() {
+   let contextMenu = await openUnifiedExtensionsContextMenu(
+     extWithMenuPageAction.id
+   );
+-  assertVisibleContextMenuItems(contextMenu, 3);
++  assertVisibleContextMenuItems(contextMenu, 2);
+   await closeChromeContextMenu(contextMenu.id, null);
+ 
+   info("extension with no browser action and no menu");
+   // There is no context menu created by this extension, so there should only
+-  // be 3 menu items corresponding to the default manage/remove/report items.
++  // be 2 menu items corresponding to the default manage/remove items.
+   contextMenu = await openUnifiedExtensionsContextMenu(extWithoutMenu1.id);
+-  assertVisibleContextMenuItems(contextMenu, 3);
++  assertVisibleContextMenuItems(contextMenu, 2);
+   await closeChromeContextMenu(contextMenu.id, null);
+ 
+   await closeExtensionsPanel();
+diff --git a/browser/locales/en-US/browser/addonNotifications.ftl b/browser/locales/en-US/browser/addonNotifications.ftl
+index 235df9fac0..aed3eaa032 100644
+--- a/browser/locales/en-US/browser/addonNotifications.ftl
++++ b/browser/locales/en-US/browser/addonNotifications.ftl
+@@ -71,7 +71,6 @@ webext-imported-addons = Finalize installing extensions imported to { -brand-sho
+ #  $name (String): The name of the add-on that will be removed.
+ addon-removal-title = Remove { $name }?
+ addon-removal-button = Remove
+-addon-removal-abuse-report-checkbox = Report this extension to { -vendor-short-name }
+ # "it" refers to the local AI model that is paired to the AI feature
+ addon-mlmodel-removal-body = If you use the features or extensions that use this model, it will be re-added.
+ 
+diff --git a/browser/locales/en-US/browser/unifiedExtensions.ftl b/browser/locales/en-US/browser/unifiedExtensions.ftl
+index cdf7829704..aae289e941 100644
+--- a/browser/locales/en-US/browser/unifiedExtensions.ftl
++++ b/browser/locales/en-US/browser/unifiedExtensions.ftl
+@@ -45,9 +45,6 @@ unified-extensions-context-menu-manage-extension =
+ unified-extensions-context-menu-remove-extension =
+     .label = Remove Extension
+ 
+-unified-extensions-context-menu-report-extension =
+-    .label = Report Extension
+-
+ unified-extensions-context-menu-move-widget-up =
+     .label = Move Up
+ 
+diff --git a/dom/webidl/AddonManager.webidl b/dom/webidl/AddonManager.webidl
+index 908192784c..0ccf6c9281 100644
+--- a/dom/webidl/AddonManager.webidl
++++ b/dom/webidl/AddonManager.webidl
+@@ -56,11 +56,6 @@ dictionary addonInstallOptions {
+   DOMString? hash = null;
+ };
+ 
+-dictionary sendAbuseReportOptions {
+-  // This should be an Authorization HTTP header value.
+-  DOMString? authorization = null;
+-};
+-
+ [HeaderFile="mozilla/AddonManagerWebAPI.h",
+  Func="mozilla::AddonManagerWebAPI::IsAPIEnabled",
+  JSImplementation="@mozilla.org/addon-web-api/manager;1",
+@@ -84,30 +79,6 @@ interface AddonManager : EventTarget {
+    * @return A promise that resolves to an instance of AddonInstall.
+    */
+   Promise<AddonInstall> createInstall(optional addonInstallOptions options = {});
+-
+-  /**
+-   * Sends an abuse report to the AMO API.
+-   *
+-   * NOTE: The type for `data` and for the return value are loose because both
+-   * the AMO API might change its response and the caller (AMO frontend) might
+-   * also want to pass slightly different data in the future.
+-   *
+-   * @param addonId
+-   *        The ID of the add-on to report.
+-   * @param data
+-   *        The caller passes the data to be sent to the AMO API.
+-   * @param options
+-   *        Optional - A set of options. It currently only supports
+-   *        `authorization`, which is expected to be the value of an
+-   *        Authorization HTTP header when provided.
+-   * @return A promise that resolves to the AMO API response, or an error when
+-   *         something went wrong.
+-   */
+-  [NewObject] Promise<any> sendAbuseReport(
+-    DOMString addonId,
+-    record<DOMString, DOMString?> data,
+-    optional sendAbuseReportOptions options = {}
+-  );
+ };
+ 
+ [ChromeOnly,Exposed=Window,HeaderFile="mozilla/AddonManagerWebAPI.h"]
+diff --git a/eslint-rollouts.config.mjs b/eslint-rollouts.config.mjs
+index b31da8d76d..fdf7e22a2b 100644
+--- a/eslint-rollouts.config.mjs
++++ b/eslint-rollouts.config.mjs
+@@ -1660,7 +1660,6 @@ export default [
+       "toolkit/mozapps/extensions/test/browser/browser_installssl.js",
+       "toolkit/mozapps/extensions/test/browser/browser_updatessl.js",
+       "toolkit/mozapps/extensions/test/browser/head.js",
+-      "toolkit/mozapps/extensions/test/browser/head_abuse_report.js",
+       "toolkit/mozapps/extensions/test/browser/head_disco.js",
+       "toolkit/mozapps/extensions/test/browser/webapi_checknavigatedwindow.html",
+       "toolkit/mozapps/extensions/test/xpinstall/browser_auth.js",
+diff --git a/modules/libpref/init/all.js b/modules/libpref/init/all.js
+index e09df33b01..13d9bc0f08 100644
+--- a/modules/libpref/init/all.js
++++ b/modules/libpref/init/all.js
+@@ -1706,11 +1706,6 @@ pref("services.settings.poll_interval", 86400); // 24H
+ // other channels always report events.
+ pref("services.common.uptake.sampleRate", 1);   // 1%
+ 
+-pref("extensions.abuseReport.enabled", false);
+-// Whether Firefox integrated abuse reporting feature should be opening the new abuse report form hosted on AMO.
+-pref("extensions.abuseReport.amoFormURL", "https://addons.mozilla.org/%LOCALE%/firefox/feedback/addon/%addonID%/");
+-pref("extensions.addonAbuseReport.url", "https://services.addons.mozilla.org/api/v5/abuse/report/addon/");
+-
+ // Blocklist preferences
+ pref("extensions.blocklist.enabled", true);
+ pref("extensions.blocklist.detailsURL", "https://blocked.cdn.mozilla.net/");
+diff --git a/toolkit/locales/en-US/toolkit/about/aboutAddons.ftl b/toolkit/locales/en-US/toolkit/about/aboutAddons.ftl
+index 9eb744bd77..c061fec1c0 100644
+--- a/toolkit/locales/en-US/toolkit/about/aboutAddons.ftl
++++ b/toolkit/locales/en-US/toolkit/about/aboutAddons.ftl
+@@ -378,7 +378,6 @@ addon-options-button =
+ 
+ ## Add-on actions
+ 
+-report-addon-button = Report
+ remove-addon-button = Remove
+ # The link will always be shown after the other text.
+ remove-addon-disabled-button = Can’t Be Removed <a data-l10n-name="link">Why?</a>
+diff --git a/toolkit/mozapps/extensions/AddonManager.sys.mjs b/toolkit/mozapps/extensions/AddonManager.sys.mjs
+index 8b76737b04..7074e42fda 100644
+--- a/toolkit/mozapps/extensions/AddonManager.sys.mjs
++++ b/toolkit/mozapps/extensions/AddonManager.sys.mjs
+@@ -73,7 +73,6 @@ var AsyncShutdown = realAsyncShutdown;
+ const lazy = {};
+ 
+ ChromeUtils.defineESModuleGetters(lazy, {
+-  AbuseReporter: "resource://gre/modules/AbuseReporter.sys.mjs",
+   AddonRepository: "resource://gre/modules/addons/AddonRepository.sys.mjs",
+   DeferredTask: "resource://gre/modules/DeferredTask.sys.mjs",
+   Extension: "resource://gre/modules/Extension.sys.mjs",
+@@ -3661,10 +3660,6 @@ var AddonManagerInternal = {
+       });
+     },
+ 
+-    async sendAbuseReport(target, addonId, data, options) {
+-      return lazy.AbuseReporter.sendAbuseReport(addonId, data, options);
+-    },
+-
+     async addonUninstall(target, id) {
+       let addon = await AddonManager.getAddonByID(id);
+       if (!addon) {
+diff --git a/toolkit/mozapps/extensions/amWebAPI.sys.mjs b/toolkit/mozapps/extensions/amWebAPI.sys.mjs
+index 733b8a330d..3d885e168c 100644
+--- a/toolkit/mozapps/extensions/amWebAPI.sys.mjs
++++ b/toolkit/mozapps/extensions/amWebAPI.sys.mjs
+@@ -244,18 +244,6 @@ export class WebAPI extends APIObject {
+     });
+   }
+ 
+-  sendAbuseReport(addonId, data, options) {
+-    return this._apiTask(
+-      "sendAbuseReport",
+-      [addonId, data, options],
+-      result => {
+-        // The result below is a JS object coming from the expected AMO API
+-        // endpoint response in JSON format.
+-        return Cu.cloneInto(result, this.window);
+-      }
+-    );
+-  }
+-
+   eventListenerAdded() {
+     if (this.listenerCount == 0) {
+       this.broker.setAddonListener(data => {
+diff --git a/toolkit/mozapps/extensions/content/aboutaddons-utils.mjs b/toolkit/mozapps/extensions/content/aboutaddons-utils.mjs
+index c6bc748b18..bc648ea0f4 100644
+--- a/toolkit/mozapps/extensions/content/aboutaddons-utils.mjs
++++ b/toolkit/mozapps/extensions/content/aboutaddons-utils.mjs
+@@ -17,7 +17,6 @@ const { AddonSettings } = ChromeUtils.importESModule(
+ const lazy = {};
+ ChromeUtils.defineESModuleGetters(lazy, {
+   AddonRepository: "resource://gre/modules/addons/AddonRepository.sys.mjs",
+-  AbuseReporter: "resource://gre/modules/AbuseReporter.sys.mjs",
+   AppConstants: "resource://gre/modules/AppConstants.sys.mjs",
+   // eslint-disable-next-line mozilla/no-browser-refs-in-toolkit
+   BuiltInThemes: "resource:///modules/BuiltInThemes.sys.mjs",
+@@ -27,12 +26,6 @@ ChromeUtils.defineESModuleGetters(lazy, {
+   PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
+ });
+ 
+-XPCOMUtils.defineLazyPreferenceGetter(
+-  lazy,
+-  "ABUSE_REPORT_ENABLED",
+-  "extensions.abuseReport.enabled",
+-  false
+-);
+ XPCOMUtils.defineLazyPreferenceGetter(
+   lazy,
+   "XPINSTALL_ENABLED",
+@@ -511,14 +504,6 @@ export const AddonCardListenerHandler = new Proxy(
+ );
+ AddonManagerListenerHandler.addListener(AddonCardListenerHandler);
+ 
+-export function isAbuseReportSupported(addon) {
+-  return (
+-    lazy.ABUSE_REPORT_ENABLED &&
+-    lazy.AbuseReporter.isSupportedAddonType(addon.type) &&
+-    !(addon.isBuiltin || addon.isSystem)
+-  );
+-}
+-
+ export async function isAllowedInPrivateBrowsing(addon) {
+   // Use the Promise directly so this function stays sync for the other case.
+   let perms = await lazy.ExtensionPermissions.get(addon.id);
+diff --git a/toolkit/mozapps/extensions/content/aboutaddons.mjs b/toolkit/mozapps/extensions/content/aboutaddons.mjs
+index 8283087120..e89527c85f 100644
+--- a/toolkit/mozapps/extensions/content/aboutaddons.mjs
++++ b/toolkit/mozapps/extensions/content/aboutaddons.mjs
+@@ -2,7 +2,6 @@
+  * License, v. 2.0. If a copy of the MPL was not distributed with this
+  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+ 
+-import { openAbuseReport } from "./abuse-reports.mjs";
+ import {
+   AddonManagerListenerHandler,
+   PREF_UI_LASTCATEGORY,
+@@ -203,7 +202,6 @@ gViewController.defineView("shortcuts", async extensionId => {
+ // Expose window globals expected by tests and external callers.
+ window.loadView = loadView;
+ window.gViewController = gViewController;
+-window.openAbuseReport = openAbuseReport;
+ window.getL10nIdMapping = getL10nIdMapping;
+ window.checkForUpdates = checkForUpdates;
+ 
+diff --git a/toolkit/mozapps/extensions/content/components/addon-card.mjs b/toolkit/mozapps/extensions/content/components/addon-card.mjs
+index a4abd90a8f..87fd9add30 100644
+--- a/toolkit/mozapps/extensions/content/components/addon-card.mjs
++++ b/toolkit/mozapps/extensions/content/components/addon-card.mjs
+@@ -3,7 +3,6 @@
+  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+ /* globals windowRoot */
+ 
+-import { openAbuseReport } from "../abuse-reports.mjs";
+ import {
+   AboutAddonsHTMLElement,
+   attachUpdateHandler,
+@@ -387,20 +386,13 @@ export class AddonCard extends AboutAddonsHTMLElement {
+               lazy.recordRemoveInitiatedTelemetry(addon, source);
+             }
+             let { BrowserAddonUI } = windowRoot.window;
+-            let { remove, report } =
+-              await BrowserAddonUI.promptRemoveExtension(addon);
++            let { remove } = await BrowserAddonUI.promptRemoveExtension(addon);
+             if (addon.type == "mlmodel") {
+               lazy.recordRemoveConfirmationTelemetry(addon, remove);
+             }
+             if (remove) {
+               await addon.uninstall(true);
+               this.sendEvent("remove");
+-              if (report) {
+-                openAbuseReport({
+-                  addonId: addon.id,
+-                  reportEntryPoint: "uninstall",
+-                });
+-              }
+             } else {
+               this.sendEvent("remove-cancelled");
+             }
+@@ -412,10 +404,6 @@ export class AddonCard extends AboutAddonsHTMLElement {
+           }
+           gViewController.loadView(`detail/${this.addon.id}`);
+           break;
+-        case "report":
+-          this.panel.hide();
+-          openAbuseReport({ addonId: addon.id, reportEntryPoint: "menu" });
+-          break;
+         case "link":
+           if (e.target.getAttribute("url")) {
+             windowRoot.window.openWebLinkIn(
+diff --git a/toolkit/mozapps/extensions/content/components/addon-options.mjs b/toolkit/mozapps/extensions/content/components/addon-options.mjs
+index dd2d72bc2a..191891f61e 100644
+--- a/toolkit/mozapps/extensions/content/components/addon-options.mjs
++++ b/toolkit/mozapps/extensions/content/components/addon-options.mjs
+@@ -5,7 +5,6 @@
+ import {
+   AboutAddonsHTMLElement,
+   hasPermission,
+-  isAbuseReportSupported,
+   getOptionsType,
+   isAddonOptionsUIAllowed,
+ } from "../aboutaddons-utils.mjs";
+@@ -29,11 +28,6 @@ export class AddonOptions extends AboutAddonsHTMLElement {
+             action="preferences"
+           ></panel-item>
+           <hr />
+-          <panel-item
+-            data-l10n-id="report-addon-button"
+-            action="report"
+-          ></panel-item>
+-          <hr />
+           <panel-item
+             data-l10n-id="manage-addon-button"
+             action="expand"
+@@ -120,9 +114,6 @@ export class AddonOptions extends AboutAddonsHTMLElement {
+           }
+         }
+         break;
+-      case "report":
+-        el.hidden = !isAbuseReportSupported(addon);
+-        break;
+       case "install-update":
+         el.hidden = !updateInstall;
+         break;
+diff --git a/toolkit/mozapps/extensions/jar.mn b/toolkit/mozapps/extensions/jar.mn
+index d2bec0bed4..ccde84fe7e 100644
+--- a/toolkit/mozapps/extensions/jar.mn
++++ b/toolkit/mozapps/extensions/jar.mn
+@@ -10,7 +10,6 @@ toolkit.jar:
+   content/mozapps/extensions/aboutaddons.mjs                    (content/aboutaddons.mjs)
+   content/mozapps/extensions/aboutaddons-utils.mjs              (content/aboutaddons-utils.mjs)
+   content/mozapps/extensions/aboutaddons.css                    (content/aboutaddons.css)
+-  content/mozapps/extensions/abuse-reports.mjs                  (content/abuse-reports.mjs)
+   content/mozapps/extensions/components                         (content/components/*.css)
+   content/mozapps/extensions/components                         (content/components/*.mjs)
+   content/mozapps/extensions/shortcuts.css                      (content/shortcuts.css)
+diff --git a/toolkit/mozapps/extensions/moz.build b/toolkit/mozapps/extensions/moz.build
+index 2a8d77fbee..dbb182b020 100644
+--- a/toolkit/mozapps/extensions/moz.build
++++ b/toolkit/mozapps/extensions/moz.build
+@@ -63,7 +63,6 @@ EXTRA_PP_COMPONENTS += [
+ ]
+ 
+ EXTRA_JS_MODULES += [
+-    "AbuseReporter.sys.mjs",
+     "AddonManager.sys.mjs",
+     "amContentHandler.sys.mjs",
+     "amManager.sys.mjs",
+diff --git a/toolkit/mozapps/extensions/test/browser/browser.toml b/toolkit/mozapps/extensions/test/browser/browser.toml
+index ac2ef8a077..595aebbe17 100644
+--- a/toolkit/mozapps/extensions/test/browser/browser.toml
++++ b/toolkit/mozapps/extensions/test/browser/browser.toml
+@@ -53,9 +53,6 @@ prefs = [
+ 
+ ["browser_addon_list_reordering.js"]
+ 
+-["browser_amo_abuse_report.js"]
+-support-files = ["head_abuse_report.js"]
+-
+ ["browser_bug572561.js"]
+ 
+ ["browser_checkAddonCompatibility.js"]
+@@ -211,8 +208,6 @@ https_first_disabled = true
+ 
+ ["browser_webapi_install_disabled.js"]
+ 
+-["browser_webapi_sendAbuseReport.js"]
+-
+ ["browser_webapi_theme.js"]
+ skip-if = [
+   "os == 'win' && os_version == '11.26200' && asan", # Bug 2019745
+diff --git a/toolkit/mozapps/extensions/test/xpcshell/xpcshell.toml b/toolkit/mozapps/extensions/test/xpcshell/xpcshell.toml
+index 80d438b3a8..a9c6013358 100644
+--- a/toolkit/mozapps/extensions/test/xpcshell/xpcshell.toml
++++ b/toolkit/mozapps/extensions/test/xpcshell/xpcshell.toml
+@@ -15,8 +15,6 @@ run-if = [
+   "os != 'android'", # Extension import is a desktop-only feature.
+ ]
+ 
+-["test_AbuseReporter.js"]
+-
+ ["test_AddonRepository.js"]
+ run-if = [
+   "os != 'android'", # Non-extension add-ons are not supported on Android, but test installs static theme.
+diff --git a/tools/@types/generated/lib.gecko.modules.d.ts b/tools/@types/generated/lib.gecko.modules.d.ts
+index 039585fb83..c37ddff158 100644
+--- a/tools/@types/generated/lib.gecko.modules.d.ts
++++ b/tools/@types/generated/lib.gecko.modules.d.ts
+@@ -692,7 +692,6 @@ export interface Modules {
+   "resource://gre/actors/TranslationsParent.sys.mjs": typeof import("resource://gre/actors/TranslationsParent.sys.mjs"),
+   "resource://gre/actors/ViewSourcePageChild.sys.mjs": typeof import("resource://gre/actors/ViewSourcePageChild.sys.mjs"),
+   "resource://gre/modules/AboutPagesUtils.sys.mjs": typeof import("resource://gre/modules/AboutPagesUtils.sys.mjs"),
+-  "resource://gre/modules/AbuseReporter.sys.mjs": typeof import("resource://gre/modules/AbuseReporter.sys.mjs"),
+   "resource://gre/modules/ActorManagerParent.sys.mjs": typeof import("resource://gre/modules/ActorManagerParent.sys.mjs"),
+   "resource://gre/modules/AddonManager.sys.mjs": typeof import("resource://gre/modules/AddonManager.sys.mjs"),
+   "resource://gre/modules/AndroidLog.sys.mjs": typeof import("resource://gre/modules/AndroidLog.sys.mjs"),
+diff --git a/tools/@types/generated/tspaths.json b/tools/@types/generated/tspaths.json
+index 327238dae7..122d9d3038 100644
+--- a/tools/@types/generated/tspaths.json
++++ b/tools/@types/generated/tspaths.json
+@@ -5359,9 +5359,6 @@
+       "resource://gre/modules/AboutPagesUtils.sys.mjs": [
+         "../../../toolkit/modules/AboutPagesUtils.sys.mjs"
+       ],
+-      "resource://gre/modules/AbuseReporter.sys.mjs": [
+-        "../../../toolkit/mozapps/extensions/AbuseReporter.sys.mjs"
+-      ],
+       "resource://gre/modules/ActorManagerParent.sys.mjs": [
+         "../../../toolkit/modules/ActorManagerParent.sys.mjs"
+       ],

@@ -897,9 +897,6 @@ pref("geo.provider.network.url", ""); // upstream: www.googleapis.com
 // ratings and screenshots. Extension update checks stay on.
 pref("extensions.getAddons.cache.enabled", false); // upstream: true
 pref("extensions.htmlaboutaddons.recommendations.enabled", false); // upstream: true
-// Reporting an extension opens AMO's abuse form, offered in the removal
-// question and Extensions' menus; Sval does not run that service.
-pref("extensions.abuseReport.enabled", false); // upstream: true
 // Settings' Languages category lists the language packs AMO offers, fetched
 // from services.addons.mozilla.org as soon as the category opens. The
 // languages Sval ships stay listed.

@@ -31,7 +31,7 @@
 # (python/mozbuild/mozbuild/artifacts.py), and packages the rest of the
 # branding directory from source: its jar.mn content, the images moz.build
 # lists, the macOS .icns that browser/app/Makefile.in copies into the bundle,
-# and the installer art, firefox64.ico among it.
+# and the installer art.
 #
 # scripts/artifact-gecko.sh is the part of the build only an artifact build
 # sources, so it is left out. A patch or deletion list counts as front end

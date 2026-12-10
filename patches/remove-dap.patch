@@ -1,0 +1,540 @@
+Sval: Remove DAP telemetry
+
+DAP sent aggregated measurements to Mozilla's and ISRG's DAP servers
+through an OHTTP relay. Sval builds without MOZ_TELEMETRY_REPORTING, so
+BrowserGlue never started its senders, and Private Attribution, its
+other caller, is gone. The senders, the dap_ffi crate, its Nimbus
+features and its prefs go, and the vendored prio, sha3 and keccak
+crates, which only dap_ffi used, go with them.
+
+diff --git a/Cargo.lock b/Cargo.lock
+index 0d04e8124d..ff8370b527 100644
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -1645,28 +1645,6 @@ dependencies = [
+  "pkg-config",
+ ]
+ 
+-[[package]]
+-name = "dap_ffi"
+-version = "0.1.0"
+-dependencies = [
+- "log",
+- "prio",
+- "rand",
+- "thin-vec",
+-]
+-
+-[[package]]
+-name = "dap_ffi-gtest"
+-version = "0.1.0"
+-dependencies = [
+- "dap_ffi",
+- "hex",
+- "prio",
+- "serde",
+- "serde_json",
+- "thin-vec",
+-]
+-
+ [[package]]
+ name = "darling"
+ version = "0.20.10"
+@@ -2884,7 +2862,6 @@ name = "gkrust-gtest"
+ version = "0.1.0"
+ dependencies = [
+  "bench-collections-gtest",
+- "dap_ffi-gtest",
+  "fog-gtest",
+  "gecko-fuzz-targets",
+  "gkrust-shared",
+@@ -2925,7 +2902,6 @@ dependencies = [
+  "cubeb-coreaudio",
+  "cubeb-pulse",
+  "cubeb-sys",
+- "dap_ffi",
+  "data-encoding-ffi",
+  "data_storage",
+  "detect_win32k_conflicts",
+@@ -4091,15 +4067,6 @@ dependencies = [
+  "jxl_simd",
+ ]
+ 
+-[[package]]
+-name = "keccak"
+-version = "0.1.6"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "cb26cec98cce3a3d96cbb7bced3c4b16e3d13f27ec56dbd62cbc8f39cfb9d653"
+-dependencies = [
+- "cpufeatures",
+-]
+-
+ [[package]]
+ name = "khronos_api"
+ version = "3.1.0"
+@@ -6344,21 +6311,6 @@ version = "0.3.1"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "e8cf8e6a8aa66ce33f63993ffc4ea4271eb5b0530a9002db8455ea6050c77bfa"
+ 
+-[[package]]
+-name = "prio"
+-version = "0.16.2"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "5cec5eb0d28eee4ea74be34b28ed4c625e88c54ff83c21b412a5ea7cc48624ae"
+-dependencies = [
+- "byteorder",
+- "getrandom 0.2.999",
+- "rand_core",
+- "serde",
+- "sha3",
+- "subtle",
+- "thiserror 1.999.999",
+-]
+-
+ [[package]]
+ name = "proc-macro-error-attr2"
+ version = "2.0.0"
+@@ -7361,16 +7313,6 @@ dependencies = [
+  "digest",
+ ]
+ 
+-[[package]]
+-name = "sha3"
+-version = "0.10.8"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "75872d278a8f37ef87fa0ddbda7802605cb18344497949862c0d4dcb291eba60"
+-dependencies = [
+- "digest",
+- "keccak",
+-]
+-
+ [[package]]
+ name = "sharded-slab"
+ version = "0.1.7"
+diff --git a/browser/app/profile/firefox.js b/browser/app/profile/firefox.js
+index 81996fc929..9aeb0d09da 100644
+--- a/browser/app/profile/firefox.js
++++ b/browser/app/profile/firefox.js
+@@ -664,12 +664,6 @@ pref("browser.urlbar.merino.weather.hourlyEndpointURL", "https://merino.services
+ // Comma-separated list of client variants to send to Merino
+ pref("browser.urlbar.merino.clientVariants", "");
+ 
+-// OHTTP hpke for DAP
+-pref("dap.ohttp.hpke", "gAAgJSO22Y3HKzRSese15JtQVuuFfOIcTrZ56lQ5kDQwS0oABAABAAE");
+-
+-// OHTTP relay URL for DAP
+-pref("dap.ohttp.relayURL", "https://mozilla-ohttp-dap.mozilla.fastly-edge.com/");
+-
+ // Enable site specific search result.
+ pref("browser.urlbar.contextualSearch.enabled", true);
+ 
+diff --git a/browser/components/BrowserGlue.sys.mjs b/browser/components/BrowserGlue.sys.mjs
+index 4cf8ba721b..6f0e84d458 100644
+--- a/browser/components/BrowserGlue.sys.mjs
++++ b/browser/components/BrowserGlue.sys.mjs
+@@ -15,9 +15,6 @@ ChromeUtils.defineESModuleGetters(lazy, {
+     "moz-src:///browser/components/protections/ContentBlockingPrefs.sys.mjs",
+   ContextualIdentityService:
+     "resource://gre/modules/ContextualIdentityService.sys.mjs",
+-  DAPIncrementality: "resource://gre/modules/DAPIncrementality.sys.mjs",
+-  DAPTelemetrySender: "resource://gre/modules/DAPTelemetrySender.sys.mjs",
+-  DAPVisitCounter: "resource://gre/modules/DAPVisitCounter.sys.mjs",
+   DefaultBrowserCheck:
+     "moz-src:///browser/components/DefaultBrowserCheck.sys.mjs",
+   DesktopActorRegistry:
+@@ -1181,16 +1178,6 @@ BrowserGlue.prototype = {
+         },
+       },
+ 
+-      {
+-        name: "DAPTelemetrySender.startup",
+-        condition: AppConstants.MOZ_TELEMETRY_REPORTING,
+-        task: async () => {
+-          await lazy.DAPTelemetrySender.startup();
+-          await lazy.DAPVisitCounter.startup();
+-          await lazy.DAPIncrementality.startup();
+-        },
+-      },
+-
+       {
+         // Starts the JSOracle process for ORB JavaScript validation, if it hasn't started already.
+         name: "start-orb-javascript-oracle",
+diff --git a/modules/libpref/init/all.js b/modules/libpref/init/all.js
+index 551cede538..f75fd25811 100644
+--- a/modules/libpref/init/all.js
++++ b/modules/libpref/init/all.js
+@@ -536,26 +536,6 @@ pref("toolkit.telemetry.debugSlowSql", false);
+ // Whether to use the unified telemetry behavior, requires a restart.
+ pref("toolkit.telemetry.unified", true);
+ 
+-// DAP related preferences
+-pref("toolkit.telemetry.dap_enabled", false);
+-pref("toolkit.telemetry.dap.logLevel", "Warn");
+-// Verification tasks
+-pref("toolkit.telemetry.dap_task1_enabled", false);
+-pref("toolkit.telemetry.dap_task1_taskid", "");
+-// URL visit counting
+-pref("toolkit.telemetry.dap_visit_counting_enabled", false);
+-// Note: format of patterns is "<proto>://<host>/<path>"
+-// See https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/Match_patterns
+-pref("toolkit.telemetry.dap_visit_counting_experiment_list", "[]");
+-// DAP protocol Leader endpoint. Operated by DivviUp/ISRG.
+-// - HPKE key is base64url-encoded response of the /hpke_config path on server.
+-pref("toolkit.telemetry.dap.leader.url", "https://dap-09-3.api.divviup.org");
+-pref("toolkit.telemetry.dap.leader.hpke", "ACkAACAAAQABACDk8wgwe2-TqHyaL74uqjVWMcF1zi9pxiwQhu4aPwncYw");
+-// DAP protocol Helper endpoint. Operated by Mozilla.
+-// - HPKE key is base64url-encoded response of the /hpke_config path on server.
+-pref("toolkit.telemetry.dap.helper.url", "https://dap.services.mozilla.com");
+-pref("toolkit.telemetry.dap.helper.hpke", "ACkAACAAAQABACAucqWdIQRN6BxumPBRXIlg2JsxcznwWX7vyqzM3cjuQA");
+-
+ // Controls telemetry logs for the Translations feature throughout Firefox.
+ pref("toolkit.telemetry.translations.logLevel", "Error");
+ 
+diff --git a/toolkit/components/moz.build b/toolkit/components/moz.build
+index 82e8ae1e0a..9e60caa58c 100644
+--- a/toolkit/components/moz.build
++++ b/toolkit/components/moz.build
+@@ -35,7 +35,6 @@ DIRS += [
+     "crashes",
+     "crashmonitor",
+     "credentialmanagement",
+-    "dap",
+     "doh",
+     "downloads",
+     "enterprisepolicies",
+diff --git a/toolkit/components/nimbus/FeatureManifest.yaml b/toolkit/components/nimbus/FeatureManifest.yaml
+index badcd0d632..75cdbf7b83 100644
+--- a/toolkit/components/nimbus/FeatureManifest.yaml
++++ b/toolkit/components/nimbus/FeatureManifest.yaml
+@@ -3160,93 +3160,6 @@ pingsender:
+       fallbackPref: "toolkit.telemetry.shutdownPingSender.backgroundtask.enabled"
+       description: "Whether to use the `pingsender` background task to send shutdown telemetry"
+ 
+-dapTelemetry:
+-  description: DAP Telemetry
+-  owner: simon@mozilla.com
+-  hasExposure: false
+-  variables:
+-    enabled:
+-      type: boolean
+-      description: Whether to automatically send DAP measurements.
+-    task1Enabled:
+-      type: boolean
+-      description: Whether to send fake measurements for task 1.
+-    task1TaskId:
+-      type: string
+-      description: The task ID to use for task 1 measurements.
+-    visitCountingEnabled:
+-      type: boolean
+-      description: Whether to count visits to the provided list of URLs.
+-    visitCountingExperimentList:
+-      type: json
+-      description: A list of experiments with URLs for which we want to count visits.
+-
+-dapIncrementality:
+-  description: "Incrementality experiment configuration"
+-  owner: gleonard@mozilla.com
+-  hasExposure: false
+-  variables:
+-    measurementType:
+-      type: string
+-      description:  Indicates the type of measurement to enable.  Valid values are `visitMeasurement`, `referrerMeasurement`.
+-    advertiser:
+-      type: string
+-      description: The advertiser being measured.
+-    taskId:
+-      type: string
+-      description: The DAP taskId specified for report submission.
+-    length:
+-      type: int
+-      description: The number of buckets needed for the report histogram.
+-    timePrecision:
+-      type: int
+-      description: The time precision (seconds) for submitted report.  Must match the time-precision value for the task with the specified taskId.
+-    visitCountUrls:
+-      type: json
+-      description: Used for measurementType `visitMeasurement`. JSON indicating the url (string), bucket (int), and metric_name(string).
+-    referrerUrls:
+-      type: json
+-      description: Used for measurementType `referrerMeasurement`. JSON indicating the url (string), bucket (int), and metric_name(string) The url pattern should be broad.
+-    targetUrls:
+-      type: string
+-      description: Used for measurementType `referrerMeasurement`. Comma separated list of URLs to measure.
+-    unknownReferrerBucket:
+-      type: int
+-      description: Used for measurementType `referrerMeasurement`. Histogram bucket indicating unknown referrer, may be null.
+-    unknownReferrerMetricName:
+-      type: string
+-      description: Used for measurementType `referrerMeasurement`. Metric name indicating count of unknown referrer occurrences, may be null.
+-
+-dapAggregators:
+-  description: Aggregator server configuration to use for submitting DAP reports.
+-  owner: tcampbell@mozilla.com
+-  hasExposure: false
+-  variables:
+-    leader_url:
+-      description: The URL of the DAP Leader server where reports are submitted.
+-      type: string
+-      setPref:
+-        branch: default
+-        pref: "toolkit.telemetry.dap.leader.url"
+-    leader_hpke:
+-      description: The base64-encode HPKE key to encrypt leader shares with.
+-      type: string
+-      setPref:
+-        branch: default
+-        pref: "toolkit.telemetry.dap.leader.hpke"
+-    helper_url:
+-      description: The URL of the DAP Helper server.
+-      type: string
+-      setPref:
+-        branch: default
+-        pref: "toolkit.telemetry.dap.helper.url"
+-    helper_hpke:
+-      description: The base64-encode HPKE key to encrypt helper shares with.
+-      type: string
+-      setPref:
+-        branch: default
+-        pref: "toolkit.telemetry.dap.helper.hpke"
+-
+ etpLevel2PBMPref:
+   description: The pref that controls the ETP level 2 list in the private browsing mode
+   owner: tihuang@mozilla.com
+diff --git a/toolkit/library/gtest/rust/Cargo.toml b/toolkit/library/gtest/rust/Cargo.toml
+index ebea4bfbce..51bab0d07f 100644
+--- a/toolkit/library/gtest/rust/Cargo.toml
++++ b/toolkit/library/gtest/rust/Cargo.toml
+@@ -17,7 +17,6 @@ xpcom-gtest = { path = "../../../../xpcom/rust/gtest/xpcom" }
+ gkrust-shared = { path = "../../rust/shared" }
+ gecko-fuzz-targets = { path = "../../../../tools/fuzzing/rust", optional = true }
+ fog-gtest = { path = "../../../components/glean/tests/gtest" }
+-dap_ffi-gtest = { path = "../../../components/dap/ffi-gtest" }
+ kvstore-gtest = { path = "../../../components/kvstore/test/gtest" }
+ 
+ # Workarounds for https://github.com/rust-lang/rust/issues/58393
+diff --git a/toolkit/library/gtest/rust/lib.rs b/toolkit/library/gtest/rust/lib.rs
+index 4f26c86baa..a1deeeab61 100644
+--- a/toolkit/library/gtest/rust/lib.rs
++++ b/toolkit/library/gtest/rust/lib.rs
+@@ -3,7 +3,6 @@
+ // file, You can obtain one at http://mozilla.org/MPL/2.0/.
+ 
+ extern crate bench_collections_gtest;
+-extern crate dap_ffi_gtest;
+ extern crate fog_gtest;
+ #[cfg(feature = "gecko-fuzz-targets")]
+ extern crate gecko_fuzz_targets;
+diff --git a/toolkit/library/rust/shared/Cargo.toml b/toolkit/library/rust/shared/Cargo.toml
+index 632d362d42..45e2035092 100644
+--- a/toolkit/library/rust/shared/Cargo.toml
++++ b/toolkit/library/rust/shared/Cargo.toml
+@@ -76,7 +76,6 @@ dom = { path = "../../../../dom/base/rust" }
+ dom_fragmentdirectives = { path="../../../../dom/base/fragmentdirectives" }
+ origin-trials-ffi = { path = "../../../../dom/origin-trials/ffi" }
+ jog = { path = "../../../components/glean/bindings/jog" }
+-dap_ffi = { path = "../../../components/dap/ffi" }
+ data-encoding-ffi = { path = "../../../../dom/fs/parent/rust/data-encoding-ffi" }
+ binary_http = { path = "../../../../netwerk/protocol/http/binary_http" }
+ oblivious_http = { path = "../../../../netwerk/protocol/http/oblivious_http" }
+diff --git a/toolkit/library/rust/shared/lib.rs b/toolkit/library/rust/shared/lib.rs
+index 3483e33e61..af19dd2176 100644
+--- a/toolkit/library/rust/shared/lib.rs
++++ b/toolkit/library/rust/shared/lib.rs
+@@ -139,7 +139,6 @@ extern crate widget_windows;
+ 
+ extern crate origin_trials_ffi;
+ 
+-extern crate dap_ffi;
+ 
+ extern crate data_encoding_ffi;
+ 
+diff --git a/tools/@types/generated/lib.gecko.modules.d.ts b/tools/@types/generated/lib.gecko.modules.d.ts
+index f0153e4f15..e8225219de 100644
+--- a/tools/@types/generated/lib.gecko.modules.d.ts
++++ b/tools/@types/generated/lib.gecko.modules.d.ts
+@@ -749,11 +749,6 @@ export interface Modules {
+   "resource://gre/modules/Credentials.sys.mjs": typeof import("resource://gre/modules/Credentials.sys.mjs"),
+   "resource://gre/modules/CreditCard.sys.mjs": typeof import("resource://gre/modules/CreditCard.sys.mjs"),
+   "resource://gre/modules/CustomElementsListener.sys.mjs": typeof import("resource://gre/modules/CustomElementsListener.sys.mjs"),
+-  "resource://gre/modules/DAPIncrementality.sys.mjs": typeof import("resource://gre/modules/DAPIncrementality.sys.mjs"),
+-  "resource://gre/modules/DAPReportController.sys.mjs": typeof import("resource://gre/modules/DAPReportController.sys.mjs"),
+-  "resource://gre/modules/DAPSender.sys.mjs": typeof import("resource://gre/modules/DAPSender.sys.mjs"),
+-  "resource://gre/modules/DAPTelemetrySender.sys.mjs": typeof import("resource://gre/modules/DAPTelemetrySender.sys.mjs"),
+-  "resource://gre/modules/DAPVisitCounter.sys.mjs": typeof import("resource://gre/modules/DAPVisitCounter.sys.mjs"),
+   "resource://gre/modules/DeferredTask.sys.mjs": typeof import("resource://gre/modules/DeferredTask.sys.mjs"),
+   "resource://gre/modules/DelayedInit.sys.mjs": typeof import("resource://gre/modules/DelayedInit.sys.mjs"),
+   "resource://gre/modules/DownloadCore.sys.mjs": typeof import("resource://gre/modules/DownloadCore.sys.mjs"),
+diff --git a/tools/@types/generated/tspaths.json b/tools/@types/generated/tspaths.json
+index d75caed5c1..1c7e2e95f0 100644
+--- a/tools/@types/generated/tspaths.json
++++ b/tools/@types/generated/tspaths.json
+@@ -5533,21 +5533,6 @@
+       "resource://gre/modules/CustomElementsListener.sys.mjs": [
+         "../../../toolkit/components/processsingleton/CustomElementsListener.sys.mjs"
+       ],
+-      "resource://gre/modules/DAPIncrementality.sys.mjs": [
+-        "../../../toolkit/components/dap/DAPIncrementality.sys.mjs"
+-      ],
+-      "resource://gre/modules/DAPReportController.sys.mjs": [
+-        "../../../toolkit/components/dap/DAPReportController.sys.mjs"
+-      ],
+-      "resource://gre/modules/DAPSender.sys.mjs": [
+-        "../../../toolkit/components/dap/DAPSender.sys.mjs"
+-      ],
+-      "resource://gre/modules/DAPTelemetrySender.sys.mjs": [
+-        "../../../toolkit/components/dap/DAPTelemetrySender.sys.mjs"
+-      ],
+-      "resource://gre/modules/DAPVisitCounter.sys.mjs": [
+-        "../../../toolkit/components/dap/DAPVisitCounter.sys.mjs"
+-      ],
+       "resource://gre/modules/DeferredTask.sys.mjs": [
+         "../../../toolkit/modules/DeferredTask.sys.mjs"
+       ],
+diff --git a/tools/@types/subs/FeatureManifest.sys.d.mts b/tools/@types/subs/FeatureManifest.sys.d.mts
+index 93e26d84ab..6e66b2a2fc 100644
+--- a/tools/@types/subs/FeatureManifest.sys.d.mts
++++ b/tools/@types/subs/FeatureManifest.sys.d.mts
+@@ -3813,119 +3813,6 @@ export const FeatureManifest: {
+             };
+         };
+     };
+-    dapTelemetry: {
+-        description: string;
+-        owner: string;
+-        hasExposure: boolean;
+-        variables: {
+-            enabled: {
+-                type: string;
+-                description: string;
+-            };
+-            task1Enabled: {
+-                type: string;
+-                description: string;
+-            };
+-            task1TaskId: {
+-                type: string;
+-                description: string;
+-            };
+-            visitCountingEnabled: {
+-                type: string;
+-                description: string;
+-            };
+-            visitCountingExperimentList: {
+-                type: string;
+-                description: string;
+-            };
+-        };
+-    };
+-    dapIncrementality: {
+-        description: string;
+-        owner: string;
+-        hasExposure: boolean;
+-        variables: {
+-            measurementType: {
+-                type: string;
+-                description: string;
+-            };
+-            advertiser: {
+-                type: string;
+-                description: string;
+-            };
+-            taskId: {
+-                type: string;
+-                description: string;
+-            };
+-            length: {
+-                type: string;
+-                description: string;
+-            };
+-            timePrecision: {
+-                type: string;
+-                description: string;
+-            };
+-            visitCountUrls: {
+-                type: string;
+-                description: string;
+-            };
+-            referrerUrls: {
+-                type: string;
+-                description: string;
+-            };
+-            targetUrls: {
+-                type: string;
+-                description: string;
+-            };
+-            unknownReferrerBucket: {
+-                type: string;
+-                description: string;
+-            };
+-            unknownReferrerMetricName: {
+-                type: string;
+-                description: string;
+-            };
+-        };
+-    };
+-    dapAggregators: {
+-        description: string;
+-        owner: string;
+-        hasExposure: boolean;
+-        variables: {
+-            leader_url: {
+-                description: string;
+-                type: string;
+-                setPref: {
+-                    branch: string;
+-                    pref: string;
+-                };
+-            };
+-            leader_hpke: {
+-                description: string;
+-                type: string;
+-                setPref: {
+-                    branch: string;
+-                    pref: string;
+-                };
+-            };
+-            helper_url: {
+-                description: string;
+-                type: string;
+-                setPref: {
+-                    branch: string;
+-                    pref: string;
+-                };
+-            };
+-            helper_hpke: {
+-                description: string;
+-                type: string;
+-                setPref: {
+-                    branch: string;
+-                    pref: string;
+-                };
+-            };
+-        };
+-    };
+     etpLevel2PBMPref: {
+         description: string;
+         owner: string;
+diff --git a/tools/lint/clippy.yml b/tools/lint/clippy.yml
+index 8736278fc7..3cb10c3c5d 100644
+--- a/tools/lint/clippy.yml
++++ b/tools/lint/clippy.yml
+@@ -81,7 +81,6 @@ clippy:
+         - third_party/rust/mp4parse_capi/
+         - toolkit/components/cascade_bloom_filter/
+         - toolkit/components/content-classifier/content_classifier_engine/
+-        # - toolkit/components/dap/ffi/
+         - toolkit/components/gecko-trace/
+         - toolkit/components/glean/
+         - toolkit/components/kvstore/
+diff --git a/tools/lint/eslint/eslint-plugin-mozilla/lib/services.json b/tools/lint/eslint/eslint-plugin-mozilla/lib/services.json
+index 5ce7669c54..51e85ebeb0 100644
+--- a/tools/lint/eslint/eslint-plugin-mozilla/lib/services.json
++++ b/tools/lint/eslint/eslint-plugin-mozilla/lib/services.json
+@@ -14,7 +14,6 @@
+   "nsICookieManager": "cookies",
+   "nsICookieService": "cookies",
+   "nsICrashReporter": "appinfo",
+-  "nsIDAPTelemetry": "DAPTelemetry",
+   "nsIDNSService": "dns",
+   "nsIDOMStorageManager": "domStorageManager",
+   "nsIDirectoryService": "dirsvc",

@@ -1,0 +1,47 @@
+Sval: Remove the Data Collection section's strings
+
+Settings' Data Collection section and its extension recommendations
+checkbox are gone, and no file reads their strings.
+
+diff --git a/browser/locales/en-US/browser/preferences/preferences.ftl b/browser/locales/en-US/browser/preferences/preferences.ftl
+index a6a93ea5e8..8168212913 100644
+--- a/browser/locales/en-US/browser/preferences/preferences.ftl
++++ b/browser/locales/en-US/browser/preferences/preferences.ftl
+@@ -1063,37 +1063,6 @@ permissions-addon-exceptions2 =
+     .label = Choose which websites can install extensions
+     .accesskey = E
+ 
+-## Privacy Section - Data Collection
+-
+-# The search keyword isn't shown to users but is used to find relevant settings in about:preferences.
+-data-collection =
+-    .label = { -brand-short-name } data collection and use
+-    .description = We strive to provide you with choices and collect only the minimal data necessary to improve { -brand-product-name } for everyone.
+-    .searchkeywords = telemetry
+-data-collection-link = View Privacy Notice
+-data-collection-health-report-telemetry-disabled =
+-    .message = You’re no longer allowing { -vendor-short-name } to capture technical and interaction data. All past data will be deleted within 30 days.
+-data-collection-health-report =
+-    .label = Send technical and interaction data to { -vendor-short-name }
+-    .accesskey = r
+-    .description = This helps us improve { -brand-product-name } features, performance, and stability.
+-data-collection-health-report-disabled =
+-    .label = Send technical and interaction data to { -vendor-short-name }
+-    .accesskey = r
+-    .description = Data reporting is disabled for this build configuration.
+-data-collection-backlogged-crash-reports =
+-    .label = Automatically send crash reports
+-    .description = This helps { -vendor-short-name } diagnose and fix issues with the browser. Reports may include personal or sensitive data.
+-    .accesskey = c
+-data-collection-usage-ping =
+-    .label = Send daily usage ping to { -vendor-short-name }
+-    .description = This helps { -vendor-short-name } to estimate active users.
+-    .accesskey = u
+-
+-addon-recommendations3 =
+-    .label = Allow personalized extension recommendations
+-    .description = Get extension recommendations to improve your browsing experience.
+-
+ ## Privacy Section - Security
+ ##
+ ## It is important that wording follows the guidelines outlined on this page:

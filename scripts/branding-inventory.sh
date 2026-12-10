@@ -48,12 +48,6 @@ ALLOWED_NAMES = {
     # the paths are fixed by that code, so Sval's list matches upstream's.
     "jar.mn": "build plumbing",
 }
-ALLOWED_PATHS = {
-    # The stub installer's profile-cleanup page layout: margins, font sizes and
-    # white text, identical in every upstream channel. It has no image or
-    # colour of its own; the art behind it is stubinstaller/bgstub.jpg.
-    "stubinstaller/profile_cleanup_page.css": "installer layout, no art",
-}
 
 declared = {}   # path relative to branding/sval -> reason it ships
 
@@ -141,7 +135,7 @@ for rel in sorted(files):
         status = "MISSING"
     else:
         matches = upstream_by_hash.get(digest(full))
-        allowed = ALLOWED_PATHS.get(rel) or ALLOWED_NAMES.get(os.path.basename(rel))
+        allowed = ALLOWED_NAMES.get(os.path.basename(rel))
         if matches and allowed:
             status, note = "ALLOWLISTED", allowed
         elif matches:
@@ -195,9 +189,8 @@ Status values:
 - `INHERITED`: byte-identical to an upstream branding file. Blocks release.
 - `MISSING`: declared by a manifest and absent. Blocks release.
 - `ALLOWLISTED`: identical to upstream, and text that carries no artwork, name
-  or colour of Mozilla's: `moz.build` and `jar.mn` build plumbing, and the stub
-  installer's layout-only stylesheet. The list and its reasons are in
-  `scripts/branding-inventory.sh`.
+  or colour of Mozilla's: `moz.build` and `jar.mn` build plumbing. The list and
+  its reasons are in `scripts/branding-inventory.sh`.
 - `SVAL-AUTHORED`: upstream has a file at the same path, and Sval's differs.
 - `SVAL-ONLY`: upstream has no file at that path.
 
