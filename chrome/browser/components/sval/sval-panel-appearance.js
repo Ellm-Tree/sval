@@ -554,8 +554,11 @@ Object.assign(SvalPanel, {
     window.addEventListener("activate", () => this._keepLook());
     // `LightweightThemeConsumer` has handed the window's theme to
     // `SvalExtensionTheme`, or taken it away.
+    // A window can hear one before its frame is built, as its theme is read
+    // before its first layout (`onBeforeInitialXULLayout`), and the frame
+    // draws the look once it is.
     window.addEventListener("windowlwthemeupdate", () => {
-      if (this._nodes) {
+      if (this._nodes && this.built) {
         this.render();
       } else if (this._tintArgs) {
         this._applyWindowTint(...this._tintArgs);
