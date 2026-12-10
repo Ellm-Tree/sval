@@ -103,10 +103,23 @@ class Marionette:
         )["value"]
 
 
+# Minting the key is the profile's first secret, and that write picks where
+# its secrets live for good. The run keeps them in the profile, as a machine
+# with no system store does. The system store is the user's own: on a Mac the
+# login Keychain, which asks before a build it has not seen reads the dev
+# builds' item, and an unattended run never answers. The relaunched browser
+# reads the profile's choice back from the file.
 SHARE = r"""
 let done = arguments[0];
 (async () => {
   await SvalPanel.started;
+  const { SvalSecretStore } = ChromeUtils.importESModule(
+    "moz-src:///browser/components/sval/SvalSecretStore.sys.mjs"
+  );
+  if ((await SvalSecretStore.backend()) !== null) {
+    throw new Error("a secret was stored before the folder was chosen");
+  }
+  SvalSecretStore.systemStoreUsable = false;
   done(JSON.stringify(await SvalPanel.chooseSharedFolder(%s, { mint: true })));
 })().catch(e => done(JSON.stringify({ reached: false, message: String(e) })));
 """
