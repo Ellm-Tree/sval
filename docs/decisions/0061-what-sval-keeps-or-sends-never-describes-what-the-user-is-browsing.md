@@ -37,10 +37,10 @@ The file also keeps browser code's warnings and errors: every script error
 the engine marks as coming from system code, from any process, and every
 console API `warn` and `error` from a chrome context, marked `console` after
 the level. Pages and extensions cannot set that mark, so their messages stay
-out. Firefox's code is not held to the rule at its call sites, so each line
-goes through the same scrubbing as Sval's own on its way to disk: one line,
-with every file path, URL and host replaced, and its source named by file
-name and line. That scrubbing is what makes keeping them safe, and the
+out. Firefox's code is not held to the rule at its call sites, and writes
+page titles and other data into its messages, so a line keeps only the
+message's name, the engine's id for its template, and its source by file
+name and line. Leaving the words out is what makes keeping them safe, and the
 feedback report's privacy test seeds browser code's messages with the
 markers it checks for (feedback spec §3.7). Lines logged through `SvalLog`
 are kept once, by their `sval` prefix.

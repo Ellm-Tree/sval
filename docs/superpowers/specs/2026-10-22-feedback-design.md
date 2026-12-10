@@ -209,22 +209,23 @@ warnings and errors:
   process.
 - Calls made through `SvalLog` are skipped by their `sval` prefix, because
   `SvalLog` already records them.
-- Each message goes through `forTheFile`, the same scrubbing as Sval's own
-  lines: one line, with file paths, URLs and host names replaced. Its source
-  file and line go with it, as the file's name and line, because those are
-  what point at the bug. `forTheFile` replaces every address, browser
-  code's own included, so the source is written by name after it.
+- A line keeps only what names the message: the name it opens with, such
+  as `TypeError` or `Content-Security-Policy`, and the engine's id for its
+  template (`nsIScriptError.errorMessageName`) when it has one. A console
+  API call keeps the name of an error object passed first, and nothing
+  else. Its source file and line go with it, as the file's name and line,
+  because those are what point at the bug.
 - Each line is marked `console` after its level, so it reads apart from
-  Sval's own: `2026-10-22T09:14:03Z error console: TypeError: … (SvalPins.sys.mjs:212)`.
+  Sval's own: `2026-10-22T09:14:03Z error console: TypeError JSMSG_NOT_FUNCTION (SvalPins.sys.mjs:212)`.
 
 Firefox's code is not held to 0061's rule at the call site the way Sval's
-is, so the scrubbing is the only guard on these lines. The scrubbing takes
-out addresses, host names and paths; it can't recognise a plain word, so a
-workspace or device name that browser code wrote into a message would stay.
-No browser code is known to do that. The "nothing private
-leaves" test (§9) covers them: it makes browser code log the seeded
-markers, and none of them may reach the report. Decision 0061 says the file
-holds these lines and why they are safe to keep.
+is, and it writes page titles and Workspace names into its messages: the
+address bar's schema errors print a whole tab row. No scrubbing can tell a
+title from plain words, so the message's own words never reach the file.
+The "nothing private leaves" test (§9) covers these lines: it makes browser
+code log the seeded markers, and none of them may reach the report.
+Decision 0061 says the file holds these lines and why they are safe to
+keep.
 
 ### 3.8 Symbols for crash files
 

@@ -7,7 +7,7 @@
  * with browser code that has thrown and warned about addresses, builds a
  * report in which none of them appears. Browser code's errors, in the parent
  * and in a content process, reach the report's log once each, marked
- * `console`, with their file and line.
+ * `console`, by their name, file and line.
  */
 
 "use strict";
@@ -31,10 +31,11 @@ const PROFILE_MARKERS = {
 };
 
 /**
- * What browser code's messages name: an address, a host and a file path,
- * which the log's scrubbing takes out.
+ * What browser code's messages say: words, an address, a host and a file
+ * path, none of which the log keeps.
  */
 const MESSAGE_MARKERS = [
+  "message-marker",
   "https://url-marker.example/page",
   "host-marker.example.com",
   "/Users/someone/Dropbox/folder-marker",
@@ -126,9 +127,9 @@ add_task(async function nothing_private_leaves() {
   browserCode.console = console;
   Cu.evalInSandbox(
     "Services.tm.dispatchToMainThread(() => {\n" +
-      "  throw new Error(`parent-throw ${said}`);\n" +
+      "  throw new TypeError(said);\n" +
       "});\n" +
-      "console.warn(`parent-warn ${said}`);",
+      "console.warn(said);",
     browserCode,
     null,
     "resource:///modules/BrowserCode.sys.mjs",
@@ -136,10 +137,14 @@ add_task(async function nothing_private_leaves() {
   );
   await SpecialPowers.spawn(tab.linkedBrowser, [said], words => {
     Services.tm.dispatchToMainThread(() => {
-      throw new Error(`content-throw ${words}`);
+      throw new RangeError(words);
     });
   });
-  for (const mark of ["parent-throw", "parent-warn", "content-throw"]) {
+  for (const mark of [
+    " error console: TypeError (BrowserCode.sys.mjs:2)",
+    " warn console: (BrowserCode.sys.mjs:4)",
+    " error console: RangeError (",
+  ]) {
     await untilInLog(mark);
   }
 
@@ -163,18 +168,17 @@ add_task(async function nothing_private_leaves() {
 
   const log = (await report.parts.find(p => p.id === "log").view()).text;
   const linesWith = mark => log.split("\n").filter(l => l.includes(mark));
-  for (const [mark, level, file] of [
-    ["parent-throw", "error", /\(BrowserCode\.sys\.mjs:2\)$/],
-    ["parent-warn", "warn", /\(BrowserCode\.sys\.mjs:4\)$/],
-    ["content-throw", "error", /\([^ ()]+:\d+\)$/],
+  for (const [mark, line] of [
+    [
+      "TypeError (BrowserCode",
+      / error console: TypeError \(BrowserCode\.sys\.mjs:2\)$/,
+    ],
+    [": (BrowserCode", / warn console: \(BrowserCode\.sys\.mjs:4\)$/],
+    [" RangeError (", / error console: RangeError \([^ ()]+:\d+\)$/],
   ]) {
     const lines = linesWith(mark);
     Assert.equal(lines.length, 1, `${mark} is in the log once`);
-    Assert.ok(
-      lines[0].includes(` ${level} console: `),
-      `${mark} is marked console, as ${level}`
-    );
-    Assert.ok(file.test(lines[0]), `${mark} names its file and line`);
+    Assert.ok(line.test(lines[0]), `${mark} is named, with its file and line`);
   }
 
   BrowserTestUtils.removeTab(tab);
@@ -191,16 +195,17 @@ add_task(async function a_private_windows_browser_code_is_not_logged() {
    * its chrome code's warnings and uncaught errors arrive.
    *
    * @param {Window} win A browser window.
-   * @param {string} mark What both messages carry.
+   * @param {Function} ErrorClass What the warning names.
+   * @param {string} file Where the error was raised.
    */
-  const raiseIn = (win, mark) => {
-    win.console.warn(`window-warn ${mark}`);
+  const raiseIn = (win, ErrorClass, file) => {
+    win.console.warn(new ErrorClass());
     const error = Cc["@mozilla.org/scripterror;1"].createInstance(
       Ci.nsIScriptError
     );
     error.initWithWindowID(
-      `window-throw ${mark}`,
-      "chrome://browser/content/browser.js",
+      "Error: a message",
+      `chrome://browser/content/${file}`,
       1,
       1,
       Ci.nsIScriptError.errorFlag,
@@ -216,14 +221,14 @@ add_task(async function a_private_windows_browser_code_is_not_logged() {
     "a private window opening"
   );
   try {
-    raiseIn(win, "private-marker");
+    raiseIn(win, EvalError, "PrivateChrome.js");
     // The normal window's messages are raised after the private window's, and
     // the console hands messages over in order.
-    raiseIn(window, "normal-marker");
-    await untilInLog("window-warn normal-marker");
-    await untilInLog("window-throw normal-marker");
+    raiseIn(window, URIError, "NormalChrome.js");
+    await untilInLog(" warn console: URIError");
+    await untilInLog("(NormalChrome.js:1)");
     Assert.ok(
-      !(await logHolds("private-marker")),
+      !(await logHolds("EvalError")) && !(await logHolds("PrivateChrome.js")),
       "the log holds neither message a private window's chrome raised"
     );
   } finally {

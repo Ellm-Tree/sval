@@ -3,8 +3,8 @@
 
 /**
  * Browser code's warnings and errors reach Sval's log file (feedback spec
- * §3.7): once each, marked `console`, with their file and line, and with
- * every address, path and host taken out.
+ * §3.7): once each, marked `console`, by their name, file and line, and
+ * with nothing of their message's own words.
  */
 
 "use strict";
@@ -21,6 +21,7 @@ const { SvalLog, SVAL_LOG_FILE, _SvalLogFileForTests, startConsoleCapture } =
   );
 
 const MARKERS = [
+  "title-marker",
   "https://url-marker.example/page",
   "host-marker.example.com",
   "/Users/path-marker/Documents",
@@ -73,54 +74,75 @@ add_task(async function an_uncaught_error_reaches_the_log() {
   browserCode.markers = MARKERS.join(" ");
   Cu.evalInSandbox(
     "Services.tm.dispatchToMainThread(() => {\n" +
-      "  throw new Error(`uncaught-marker ${markers}`);\n" +
+      "  throw new TypeError(`${markers}`);\n" +
       "});",
     browserCode,
     null,
     "resource://sval-test/BrowserCode.sys.mjs",
     1
   );
-  const text = await untilLogged("uncaught-marker");
-  const lines = text.split("\n").filter(l => l.includes("uncaught-marker"));
+  const text = await untilLogged("(BrowserCode.sys.mjs:2)");
+  const lines = text.split("\n").filter(l => l.includes("BrowserCode"));
   Assert.equal(lines.length, 1, "once");
-  Assert.ok(/ error console: /.test(lines[0]), "marked console, as an error");
   Assert.ok(
-    /\(BrowserCode\.sys\.mjs:2\)$/.test(lines[0]),
-    "with its file and line"
+    / error console: TypeError \(BrowserCode\.sys\.mjs:2\)$/.test(lines[0]),
+    `named, as an error, with its file and line: ${lines[0]}`
   );
   for (const marker of MARKERS) {
-    Assert.ok(!lines[0].includes(marker), `without ${marker}`);
+    Assert.ok(!text.includes(marker), `without ${marker}`);
   }
 });
 
-add_task(async function a_console_warning_reaches_the_log() {
-  console.warn(`warn-marker ${MARKERS.join(" ")}`);
-  const text = await untilLogged("warn-marker");
-  const lines = text.split("\n").filter(l => l.includes("warn-marker"));
-  Assert.equal(lines.length, 1, "once");
-  Assert.ok(/ warn console: /.test(lines[0]), "marked console, as a warning");
+add_task(async function an_engine_error_carries_its_template_id() {
+  const browserCode = Cu.Sandbox(
+    Services.scriptSecurityManager.getSystemPrincipal()
+  );
+  browserCode.Services = Services;
+  Cu.evalInSandbox(
+    "Services.tm.dispatchToMainThread(() => {\n" +
+      "  const tab = undefined; tab.title;\n" +
+      "});",
+    browserCode,
+    null,
+    "resource://sval-test/EngineError.sys.mjs",
+    1
+  );
+  const text = await untilLogged("(EngineError.sys.mjs:2)");
+  Assert.ok(
+    / error console: TypeError JSMSG_\w+ \(EngineError\.sys\.mjs:2\)/.test(
+      text
+    ),
+    "named by its class and the engine's id for it"
+  );
+});
+
+add_task(async function a_console_call_keeps_only_an_errors_name() {
+  console.warn(MARKERS.join(" "));
+  console.error(new RangeError(MARKERS.join(" ")));
+  const text = await untilLogged(" error console: RangeError");
+  Assert.ok(/ warn console: /.test(text), "the warning is kept, as a warning");
   for (const marker of MARKERS) {
-    Assert.ok(!lines[0].includes(marker), `without ${marker}`);
+    Assert.ok(!text.includes(marker), `without ${marker}`);
   }
 });
 
 add_task(async function sval_lines_are_not_kept_twice() {
   SvalLog.warn("own-marker");
-  console.warn("after-own-marker");
-  const text = await untilLogged("after-own-marker");
+  console.warn(new SyntaxError());
+  const text = await untilLogged(" warn console: SyntaxError");
   const lines = text.split("\n").filter(l => /own-marker$/.test(l));
   Assert.equal(lines.length, 1, "SvalLog's own line is in the file once");
   Assert.ok(lines[0].includes(" warn sval: "), "marked as Sval's");
 });
 
 add_task(async function a_private_window_error_is_not_kept() {
-  const report = (text, fromPrivateWindow) => {
+  const report = (file, fromPrivateWindow) => {
     const error = Cc["@mozilla.org/scripterror;1"].createInstance(
       Ci.nsIScriptError
     );
     error.init(
-      text,
-      "resource://sval-test/BrowserCode.sys.mjs",
+      "Error: a message",
+      `resource://sval-test/${file}`,
       7,
       0,
       Ci.nsIScriptError.errorFlag,
@@ -130,13 +152,13 @@ add_task(async function a_private_window_error_is_not_kept() {
     );
     Services.console.logMessage(error);
   };
-  report("private-window-marker", true);
-  report("public-after-private-marker", false);
+  report("PrivateWindow.sys.mjs", true);
+  report("PublicAfterPrivate.sys.mjs", false);
   // The console hands messages over in order, so once the later one is in
   // the log the private one has been passed over.
-  const log = await untilLogged("public-after-private-marker");
+  const log = await untilLogged("PublicAfterPrivate.sys.mjs");
   Assert.ok(
-    !log.includes("private-window-marker"),
+    !log.includes("PrivateWindow.sys.mjs"),
     "an error from a private window stays out of the log"
   );
 });

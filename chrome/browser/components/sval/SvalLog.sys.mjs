@@ -153,8 +153,13 @@ const svalLogFile = {
       if (!this.dir) {
         return;
       }
-      const text = Array.from(args, arg => forTheFile(String(arg))).join(" ");
-      const line = `${new Date().toISOString()} ${level} ${mark}: ${text}${source}\n`;
+      const text = [
+        Array.from(args, arg => forTheFile(String(arg))).join(" "),
+        source.trim(),
+      ]
+        .filter(Boolean)
+        .join(" ");
+      const line = `${new Date().toISOString()} ${level} ${mark}: ${text}\n`;
       if (this.queued + line.length > this.cap) {
         return;
       }
@@ -325,10 +330,29 @@ function sourceOf(source, line) {
  * processes forward their script errors to the parent's console service
  * (`ContentParent::RecvScriptError`), so the parent's listener sees them too.
  *
- * Firefox's code is not held to this module's rule at its call sites, so
- * {@link forTheFile} is the only guard on these lines, and a message raised
- * in a private window is left out whole ({@link raisedInPrivateWindow}).
+ * Firefox's code is not held to this module's rule at its call sites, and
+ * writes page titles, Workspace names and other data into its messages,
+ * which no scrubbing can tell from plain words. So a line keeps only what
+ * names the error ({@link nameOfMessage}) and where it was raised, and a
+ * message raised in a private window is left out whole
+ * ({@link raisedInPrivateWindow}).
  */
+
+/** The name a message opens with: `TypeError`, `Content-Security-Policy`. */
+const NAME_IN_MESSAGE = /^[A-Za-z][\w.-]*(?=: )/;
+
+/**
+ * What names a browser code message: the name it opens with, and the
+ * engine's id for its template, such as `JSMSG_CANT_ACCESS_PROP_OF_UNDEFINED`,
+ * when it has one.
+ *
+ * @param {string} text The message.
+ * @param {string} [id] `nsIScriptError.errorMessageName`.
+ * @returns {string}
+ */
+function nameOfMessage(text, id = "") {
+  return [NAME_IN_MESSAGE.exec(text)?.[0], id].filter(Boolean).join(" ");
+}
 
 /**
  * Whether the window a message was raised in is a private browser window, or
@@ -371,7 +395,7 @@ const consoleCapture = {
         message.flags & Ci.nsIScriptError.warningFlag ? "warn" : "error";
       svalLogFile.record(
         level,
-        [message.errorMessage],
+        [nameOfMessage(message.errorMessage, message.errorMessageName)],
         "console",
         sourceOf(message.sourceName, message.lineNumber)
       );
@@ -395,10 +419,12 @@ const consoleCapture = {
       ) {
         return;
       }
-      const text = Array.from(event.arguments ?? [], String).join(" ");
+      // Only an error object names itself; any other argument is data.
+      const [first] = event.arguments ?? [];
+      const name = Error.isError(first) ? String(first.name) : "";
       svalLogFile.record(
         event.level,
-        [text],
+        [nameOfMessage(`${name}: `)],
         "console",
         sourceOf(event.filename, event.lineNumber)
       );
