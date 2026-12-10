@@ -6,9 +6,23 @@
     "helpers:pinGitHubActionDigests"
   ],
   "semanticCommits": "enabled",
-  "semanticCommitType": "build",
   "semanticCommitScope": "deps",
+  "commitMessageLowerCase": "never",
   "packageRules": [
+    {
+      "description": "Every update is a build change, which the commit rules' types say covers dependencies. Listed first so it overrides the shared preset's chore and fix, and the rules below override it.",
+      "matchPackageNames": [
+        "*"
+      ],
+      "semanticCommitType": "build"
+    },
+    {
+      "description": "An action's name is the full URL of the repository it comes from, which makes a subject longer than the commit rules allow. The last path segment names it.",
+      "matchManagers": [
+        "github-actions"
+      ],
+      "commitMessageTopic": "{{{replace '^.*/' '' depName}}} action"
+    },
     {
       "description": "Rust is pinned to the release Mozilla builds the ESR base with, so rustc and the clang configure bootstraps share an LLVM version, which cross-language LTO and PGO need. Every rust-toolchain.toml moves by hand with the ESR base.",
       "matchFileNames": [
@@ -67,6 +81,9 @@
       ],
       "minimumReleaseAge": "0 days",
       "semanticCommitType": "security",
+      "semanticCommitScope": "upstream",
+      "commitMessageTopic": "Firefox ESR",
+      "commitMessageExtra": "to {{{newMajor}}}.{{{newMinor}}}.{{{newPatch}}}",
       "addLabels": [
         "security",
         "full-ci"
@@ -197,5 +214,10 @@
       ],
       "versioningTemplate": "regex:^(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)$"
     }
-  ]
+  ],
+  "vulnerabilityAlerts": {
+    "description": "A security fix's type says it is one, so the subject drops Renovate's [SECURITY] suffix.",
+    "semanticCommitType": "security",
+    "commitMessageSuffix": ""
+  }
 }
