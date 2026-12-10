@@ -39,7 +39,8 @@ page changes.
 Unless the user has already decided, Sval asks them before you open a new
 site, send what you typed, upload, or download. A failed call returns an error
 code and a message that says what to do next: follow it. Never try to solve a
-CAPTCHA or other check that a person is there, and never look for another way
+CAPTCHA or other check that a person is there, and call hand_to_user when a
+page shows a check that Sval hasn't stopped you at. Never look for another way
 into a site the user blocked. If you can't reach the user, stop and tell
 whoever started you what Sval is waiting for. Don't add random delays or try to
 look human.

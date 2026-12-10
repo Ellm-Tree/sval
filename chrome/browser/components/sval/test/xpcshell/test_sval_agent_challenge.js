@@ -73,9 +73,37 @@ add_task(function each_vendors_visible_widget_counts() {
       "hcaptcha",
     ],
     ["https://client-api.arkoselabs.com/fc/gc/?token=x", "arkose"],
+    ["https://service2.mtcaptcha.com/mtcv1/client/iframe.html", "mtcaptcha"],
   ];
   for (const [src, vendor] of cases) {
     Assert.deepEqual(widget(frame(src)), { kind: "widget", vendor }, src);
+  }
+});
+
+add_task(function a_puzzle_box_in_the_page_counts_once_usable() {
+  const box = (vendor, extra = {}) => ({
+    vendor,
+    width: 300,
+    height: 80,
+    visible: true,
+    ...extra,
+  });
+  for (const vendor of ["perimeterx", "fastly"]) {
+    Assert.deepEqual(
+      classify({ boxes: [box(vendor)] }, ORIGINS),
+      { kind: "interstitial", vendor },
+      vendor
+    );
+    Assert.equal(
+      classify({ boxes: [box(vendor, { visible: false })] }, ORIGINS),
+      null,
+      `a hidden ${vendor} box`
+    );
+    Assert.equal(
+      classify({ boxes: [box(vendor, { height: 0 })] }, ORIGINS),
+      null,
+      `an empty ${vendor} box`
+    );
   }
 });
 

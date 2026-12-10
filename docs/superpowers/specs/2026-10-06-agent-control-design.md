@@ -1331,25 +1331,31 @@ check stops the agent and hands the tab to the user.
 - **Detection is passive.** Sval fetches nothing from any vendor. The parent
   reads the response headers of each top-level document load in an agent's tab:
   `cf-mitigated: challenge` (Cloudflare, set on every challenge page) and
-  `x-amzn-waf-action: captcha` (AWS WAF; its silent `challenge` is ignored).
-  The page actor reports the page's own markers of an interstitial (HUMAN's
-  `px-captcha` block page) and each frame a person could see and use: at least
-  30 CSS pixels square, in the viewport, not hidden. A frame counts when it
-  comes from a vendor's widget origin, kept in the pref
+  `x-amzn-waf-action: captcha` (AWS WAF; its silent `challenge` is ignored). The
+  page actor reports the page's own markers of an interstitial (HUMAN's
+  `px-captcha` block page), the boxes a vendor draws its puzzle in inside the
+  page (HUMAN's `#px-captcha`, Fastly's `.fastly-challenge`), which count at
+  once, and each frame a person could see and use: at least 30 CSS pixels
+  square, in the viewport, not hidden. A frame counts when it comes from a
+  vendor's widget origin, kept in the pref
   `browser.sval.agents.challengeOrigins` (Turnstile, DataDome, reCAPTCHA v2's
   anchor and challenge frames, hCaptcha but not an invisible widget's checkbox,
-  Arkose), and a vendor's invisible modes never count. A widget's frame loaded
-  as the whole page counts too, with no exemption, since the agent wrote its
-  address. A
-  widget counts only if it still shows 3 s after Sval first saw it, since managed
-  widgets often clear themselves, and not once the page holds its answer. Only a
-  code, a kind and a vendor name leave the parent; no log line names a site.
-- **The agent is stopped.** While a check shows, every tool that reads or acts in
-  the tab fails with `human_verification_required`, naming the tab, with `kind`
+  Arkose, MTCaptcha), and a vendor's invisible modes never count. A widget's
+  frame loaded as the whole page counts too, with no exemption, since the agent
+  wrote its address. A widget counts only if it still shows 3 s after Sval first
+  saw it, since managed widgets often clear themselves, and not once the page
+  holds its answer. Only a code, a kind and a vendor name leave the parent; no
+  log line names a site.
+- **The agent is stopped.** While a check shows, every tool that acts in the
+  tab fails with `human_verification_required`, naming the tab, with `kind`
   (`interstitial` or `widget`) and `vendor`. `open_tab` and `navigate_tab` return
-  it when the page they land on is one. `get_screenshot`, `navigate_tab`,
-  `close_tab` and `list_tabs` still work, and `list_tabs` shows
-  `human_verification: true`. `user_in_control` wins over it.
+  it when the page they land on is one. Reading or scrolling a page completes no
+  check, so the reading tools, `scroll_page`, `navigate_tab`, `close_tab` and
+  `list_tabs` still work, and `list_tabs` shows `human_verification: true`.
+  `user_in_control` wins over it.
+- **The agent can hand over a check Sval missed.** A check passive detection
+  cannot see, such as one drawn in the page with no vendor frame, is the
+  agent's to recognise: it calls `hand_to_user`, and never attempts it.
 - **The user is told.** The overlay's card adds "This page wants you to confirm
   you're human. Take control to do it." The user takes control, completes the
   check, and gives the tab back.

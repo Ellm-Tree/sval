@@ -220,7 +220,7 @@ export const handToUser = {
   name: "hand_to_user",
   title: "Hand your workspace to the user",
   description:
-    "Give the user your workspace with a message saying what you need from them, and wait until they give the workspace back. Call hand_to_user when the next step is the user's, such as reviewing your Markup Notes, signing in or picking between options. Once the call returns, take a new snapshot, since the user may have changed the page.",
+    "Give the user your workspace with a message saying what you need from them, and wait until they give the workspace back. Call hand_to_user when the next step is the user's, such as reviewing your Markup Notes, signing in, picking between options, or passing a check that a person is there. Once the call returns, take a new snapshot, since the user may have changed the page.",
   inputSchema: {
     type: "object",
     properties: {

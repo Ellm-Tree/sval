@@ -28,10 +28,7 @@ import {
   SOURCE_CHUNK_DEFAULT,
   SOURCE_CHUNK_MAX,
 } from "moz-src:///browser/components/sval/SvalAgentSnapshot.sys.mjs";
-import {
-  PAGE,
-  SEEN,
-} from "moz-src:///browser/components/sval/SvalAgentToolCall.sys.mjs";
+import { READ } from "moz-src:///browser/components/sval/SvalAgentToolCall.sys.mjs";
 import {
   input,
   MAX_ID,
@@ -104,7 +101,7 @@ export const getSnapshot = {
     ["tab"]
   ),
   annotations: READ_ONLY,
-  page: PAGE,
+  page: READ,
   activity: "Reading the page",
   did: "Finished reading the page",
   async run(call, { tab, ref, viewport_only }) {
@@ -138,7 +135,7 @@ export const getScreenshot = {
     "Take a PNG of the part of the page in view. Use scroll_page to see more.",
   inputSchema: input({ tab: TAB }, ["tab"]),
   annotations: READ_ONLY,
-  page: SEEN,
+  page: READ,
   activity: "Looking at the page",
   did: "Looked at the page",
   async run(call) {
@@ -173,7 +170,7 @@ export const getPageSource = {
     ["tab"]
   ),
   annotations: READ_ONLY,
-  page: PAGE,
+  page: READ,
   activity: "Reading the page",
   did: "Finished reading the page",
   async run(call, { tab, ref, offset = 0, max_chars }) {
@@ -216,7 +213,7 @@ export const getPageText = {
     ["tab"]
   ),
   annotations: READ_ONLY,
-  page: PAGE,
+  page: READ,
   activity: "Reading the page",
   did: "Finished reading the page",
   async run(call, { tab, ref, offset = 0, max_chars }) {
@@ -293,9 +290,8 @@ export const readPage = {
     }
     const opened = await openPage(call, url ?? searchAddress(search));
     // Entered as `get_page_text` enters its tab: the page `openPage` opened
-    // can be one the agent may not read, or can move on to a check for a
-    // person before the text is read.
-    await call.enter(opened.tab, PAGE);
+    // can be one the agent may not read.
+    await call.enter(opened.tab, READ);
     const page = await pageActor(call.browser).text({
       offset: 0,
       chunk: max_chars,
@@ -341,7 +337,6 @@ export const waitForText = {
       const left = deadline - Date.now();
       try {
         call.checkPage();
-        await call.refuseIfChallenge();
         const answer = await call.answered(
           pageActor(browser).waitForText({
             text,
@@ -395,7 +390,7 @@ export const getConsoleMessages = {
     ["tab"]
   ),
   annotations: READ_ONLY,
-  page: PAGE,
+  page: READ,
   activity: "Reading the console",
   did: "Finished reading the console",
   async run(

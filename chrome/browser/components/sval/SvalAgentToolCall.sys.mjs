@@ -5,7 +5,7 @@
  * One call of an agent's tool: who calls, the tab it names, and everything a
  * tool does to a page on the way to its answer (agent-control spec §4).
  *
- * A tool says what its page must be (`PAGE`, `SEEN`, `MOVED`, `ASKING`),
+ * A tool says what its page must be (`PAGE`, `READ`, `MOVED`, `ASKING`),
  * and `SvalAgentToolRunner` enters the tab that way before the tool runs
  * (`enter`). A tool reaches its page through the browser the call found and
  * nothing else, so a tab outside the agent's workspace answers
@@ -95,15 +95,17 @@ export const DIALOG_OPENED = Object.freeze({ dialogOpened: true });
  * - `site`: the agent may open the site the tab shows now (`checkPage`).
  * - `challenge`: a page asking for human verification
  *   (`SvalAgentChallenge`) refuses the tool with
- *   `human_verification_required`, so the agent can neither attempt the
- *   check nor read its puzzle. `user_in_control` wins over it: a workspace
- *   the user holds is theirs, check or none.
+ *   `human_verification_required`, so the agent cannot attempt the check.
+ *   Only a tool that acts in the page needs it: reading or scrolling a page
+ *   completes no check, so a reading tool works on such a page.
+ *   `user_in_control` wins over it: a workspace the user holds is theirs,
+ *   check or none.
  *
  * @typedef {{dialog: boolean, site: boolean, challenge: boolean}} PageNeeds
  */
 
 /**
- * A page the tool reads or acts in.
+ * A page the tool acts in.
  *
  * @type {PageNeeds}
  */
@@ -114,12 +116,11 @@ export const PAGE = Object.freeze({
 });
 
 /**
- * A page the tool shows as the user will see it, a check for a person
- * included.
+ * A page the tool reads or scrolls, a check for a person included.
  *
  * @type {PageNeeds}
  */
-export const SEEN = Object.freeze({
+export const READ = Object.freeze({
   dialog: true,
   site: true,
   challenge: false,
@@ -402,7 +403,7 @@ export class ToolCall {
     }
     throw new ToolError(
       "human_verification_required",
-      `This page is asking for proof that a person is there. Do not try to complete it. Tell the user that tab ${tab} needs them: they should press Take control in Sval, complete the check, then give the workspace back. Call list_tabs to see when human_verification is gone.`,
+      `This page is asking for proof that a person is there, so read the page if you need to and don't try to complete the check. Tell the user that tab ${tab} needs them: they should press Take control in Sval, complete the check, then give the workspace back. Call list_tabs to see when human_verification is gone.`,
       { tab, ...check, ...this.shown() }
     );
   }

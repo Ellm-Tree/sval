@@ -67,14 +67,27 @@ ChromeUtils.defineLazyGetter(lazy, "dbg", () => {
 const POLL_MS = 200;
 /** The longest `wait_for_text` goes without reading the page's text. */
 const RECHECK_MS = 1000;
-/** The most frames one human-verification check reports. */
+/** The most frames, and the most boxes, one human-verification check reports. */
 const MAX_CHALLENGE_FRAMES = 50;
 /**
- * The fields reCAPTCHA, hCaptcha and Turnstile put their answer in, in the
- * page that embeds them, once the person has completed the widget.
+ * The fields reCAPTCHA, hCaptcha, Turnstile and MTCaptcha put their answer
+ * in, in the page that embeds them, once the person has completed the
+ * widget.
  */
 const CHALLENGE_ANSWERS =
-  'textarea[name="g-recaptcha-response"], textarea[name="h-captcha-response"], input[name="cf-turnstile-response"]';
+  'textarea[name="g-recaptcha-response"], textarea[name="h-captcha-response"], input[name="cf-turnstile-response"], input[name="mtcaptcha-verifiedtoken"]';
+/**
+ * The boxes vendors draw a puzzle in inside the page itself, by vendor:
+ * HUMAN's Press & Hold, which its Advanced Blocking Response shows over
+ * the page, and Fastly's embedded challenge, which stays hidden unless
+ * Fastly asks the visitor to type a code. Each is in the page while no
+ * one needs to act, hidden or empty, so only a box a person could see and
+ * use counts.
+ */
+const CHALLENGE_BOXES = [
+  ["perimeterx", "#px-captcha"],
+  ["fastly", ".fastly-challenge"],
+];
 const MAX_WAIT_MS = 30_000;
 
 const STALE_REF = { error: "stale_ref" };
@@ -1456,17 +1469,19 @@ export class SvalAgentPageChild extends JSWindowActorChild {
   /**
    * What `SvalAgentChallenge.classify` needs to tell a human-verification
    * check: the page's own markers of one, and each frame a person could see,
-   * by its address and size. Only booleans and frame addresses leave the
-   * page, and they go to the parent alone, which answers the agent with a
-   * vendor name at most. Nothing here runs the page's script.
+   * by its address and size, and each box a vendor draws its puzzle in
+   * (`CHALLENGE_BOXES`), by its vendor and size. Only booleans, frame
+   * addresses, vendor names and sizes leave the page, and they go to the
+   * parent alone, which answers the agent with a vendor name at most.
+   * Nothing here runs the page's script.
    *
-   * @returns {{frames: Array<{src: string, width: number, height: number, visible: boolean}>, markers: object}}
+   * @returns {{frames: Array<{src: string, width: number, height: number, visible: boolean}>, boxes: Array<{vendor: string, width: number, height: number, visible: boolean}>, markers: object}}
    */
   #challenge() {
     const win = this.contentWindow;
     const doc = win?.document;
     if (!doc?.documentElement) {
-      return { frames: [], markers: {} };
+      return { frames: [], boxes: [], markers: {} };
     }
     const markers = {
       perimeterx: !!doc.querySelector(
@@ -1475,6 +1490,21 @@ export class SvalAgentPageChild extends JSWindowActorChild {
       responded: [...doc.querySelectorAll(CHALLENGE_ANSWERS)].some(
         el => typeof el.value === "string" && el.value !== ""
       ),
+    };
+    const measure = el => {
+      const rect = el.getBoundingClientRect();
+      const inView =
+        rect.right > 0 &&
+        rect.bottom > 0 &&
+        rect.left < win.innerWidth &&
+        rect.top < win.innerHeight;
+      return {
+        width: rect.width,
+        height: rect.height,
+        visible:
+          inView &&
+          el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }),
+      };
     };
     const frames = [];
     for (const el of doc.querySelectorAll("iframe")) {
@@ -1485,22 +1515,18 @@ export class SvalAgentPageChild extends JSWindowActorChild {
       if (!/^https?:/i.test(src)) {
         continue;
       }
-      const rect = el.getBoundingClientRect();
-      const inView =
-        rect.right > 0 &&
-        rect.bottom > 0 &&
-        rect.left < win.innerWidth &&
-        rect.top < win.innerHeight;
-      frames.push({
-        src,
-        width: rect.width,
-        height: rect.height,
-        visible:
-          inView &&
-          el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }),
-      });
+      frames.push({ src, ...measure(el) });
     }
-    return { frames, markers };
+    const boxes = [];
+    for (const [vendor, selector] of CHALLENGE_BOXES) {
+      for (const el of doc.querySelectorAll(selector)) {
+        if (boxes.length >= MAX_CHALLENGE_FRAMES) {
+          break;
+        }
+        boxes.push({ vendor, ...measure(el) });
+      }
+    }
+    return { frames, boxes, markers };
   }
 
   /**

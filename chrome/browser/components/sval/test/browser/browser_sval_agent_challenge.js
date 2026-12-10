@@ -95,6 +95,8 @@ add_task(async function each_interstitial_is_reported_at_once() {
     ["cf", "cloudflare"],
     ["aws", "aws"],
     ["px", "perimeterx"],
+    ["pxbox", "perimeterx"],
+    ["fastlybox", "fastly"],
   ]) {
     const details = await openChallenge(setup, mode);
     Assert.equal(details.kind, "interstitial", mode);
@@ -139,7 +141,7 @@ add_task(async function a_visible_widget_counts_after_the_grace() {
   Assert.deepEqual([details.kind, details.vendor], ["widget", "test"]);
   const again = ChromeUtils.now();
   await Assert.rejects(
-    setup.call("get_snapshot", { tab: details.tab }),
+    setup.call("click_element", { tab: details.tab, ref: "e1" }),
     e => e.code === "human_verification_required"
   );
   Assert.less(
@@ -160,20 +162,26 @@ add_task(async function the_user_completes_the_check_and_gives_the_tab_back() {
   const { tab: tabEl, browser } = await setup.tabs.tabIn(setup.agent, tab);
   await selectTab(tabEl);
 
-  // The agent can neither act nor read, and can see what the user will.
+  // The agent cannot act in the page, and still reads it.
   for (const [name, args] of [
     ["click_element", { tab, ref: "e1" }],
     ["type_text", { tab, ref: "e1", text: "x" }],
     ["press_keys", { tab, keys: ["Enter"] }],
-    ["get_snapshot", { tab }],
-    ["get_page_source", { tab }],
-    ["get_page_text", { tab }],
   ]) {
     await Assert.rejects(
       call(name, args),
       e => e.code === "human_verification_required" && e.details.tab === tab,
       `${name} is refused`
     );
+  }
+  const { snapshot: checkShown } = await call("get_snapshot", { tab });
+  Assert.ok(checkShown.includes("I am a person"), "the agent reads the check");
+  for (const [name, args] of [
+    ["get_page_source", { tab }],
+    ["get_page_text", { tab }],
+    ["scroll_page", { tab, direction: "down" }],
+  ]) {
+    await call(name, args);
   }
   const shot = await raw("get_screenshot", { tab });
   Assert.equal(shot.content[0].type, "image", "a screenshot still works");

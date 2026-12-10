@@ -25,7 +25,9 @@
  *   (`ORIGINS_PREF`). A frame counts only when a person could see and use
  *   it: at least `MIN_FRAME_PX` square, in the viewport, and not hidden. So
  *   a vendor's invisible modes, reCAPTCHA v3, invisible hCaptcha, a
- *   zero-size Turnstile, never count.
+ *   zero-size Turnstile, never count. It also reports the boxes some
+ *   vendors draw their puzzle in inside the page, which count by the same
+ *   measure.
  *
  * An interstitial counts at once. An embedded widget counts only if it is
  * still showing `WIDGET_GRACE_MS` after Sval first saw it, since a managed
@@ -70,7 +72,9 @@ export const ORIGINS_PREF = "browser.sval.agents.challengeOrigins";
  *   (`RECAPTCHA_FRAME`);
  * - hCaptcha, `*.hcaptcha.com`, counted for every frame but an invisible
  *   widget's checkbox (`HCAPTCHA_INVISIBLE_CHECKBOX`);
- * - Arkose Labs, `*.arkoselabs.com`.
+ * - Arkose Labs, `*.arkoselabs.com`;
+ * - MTCaptcha, `service.mtcaptcha.com` and `service2.mtcaptcha.com`
+ *   (MTCaptcha's CSP guide).
  */
 export const DEFAULT_ORIGINS = [
   "cloudflare=https://challenges.cloudflare.com",
@@ -80,6 +84,8 @@ export const DEFAULT_ORIGINS = [
   "recaptcha=https://www.recaptcha.net",
   "hcaptcha=https://*.hcaptcha.com",
   "arkose=https://*.arkoselabs.com",
+  "mtcaptcha=https://service.mtcaptcha.com",
+  "mtcaptcha=https://service2.mtcaptcha.com",
 ].join(",");
 
 /** How long an embedded widget must keep showing before it counts. */
@@ -191,6 +197,10 @@ function fromOrigin(url, origin) {
  *   headers, by lower-case name.
  * @param {Array<{src: string, width: number, height: number, visible: boolean}>} [seen.frames]
  *   The page's frames as the page actor measured them.
+ * @param {Array<{vendor: string, width: number, height: number, visible: boolean}>} [seen.boxes]
+ *   The boxes vendors draw a puzzle in inside the page, as the page actor
+ *   measured them. A box a person could see and use counts at once, since
+ *   only a person clears its puzzle.
  * @param {{perimeterx?: boolean, responded?: boolean}} [seen.markers]
  *   The page's own markers: HUMAN (PerimeterX)'s block page, and a
  *   widget's answer already in the page.
@@ -201,7 +211,7 @@ function fromOrigin(url, origin) {
  * @returns {{kind: "interstitial"|"widget", vendor: string}|null}
  */
 export function classify(
-  { headers = {}, frames = [], markers = {}, page = "" },
+  { headers = {}, frames = [], boxes = [], markers = {}, page = "" },
   origins = currentOrigins()
 ) {
   if (headers["cf-mitigated"]?.trim().toLowerCase() === "challenge") {
@@ -213,6 +223,10 @@ export function classify(
   if (markers.perimeterx) {
     return { kind: "interstitial", vendor: "perimeterx" };
   }
+  const box = boxes.find(usable);
+  if (box) {
+    return { kind: "interstitial", vendor: box.vendor };
+  }
   const own = widgetVendor(page, origins, PAGE_RULES);
   if (own) {
     return { kind: "interstitial", vendor: own };
@@ -221,11 +235,7 @@ export function classify(
     return null;
   }
   for (const frame of frames) {
-    if (
-      !frame?.visible ||
-      !(frame.width >= MIN_FRAME_PX) ||
-      !(frame.height >= MIN_FRAME_PX)
-    ) {
+    if (!usable(frame)) {
       continue;
     }
     const vendor = widgetVendor(frame.src, origins, FRAME_RULES);
@@ -234,6 +244,18 @@ export function classify(
     }
   }
   return null;
+}
+
+/**
+ * @param {{width: number, height: number, visible: boolean}} [measured]
+ * @returns {boolean} Whether a person could see and use the frame or box.
+ */
+function usable(measured) {
+  return (
+    !!measured?.visible &&
+    measured.width >= MIN_FRAME_PX &&
+    measured.height >= MIN_FRAME_PX
+  );
 }
 
 /**
@@ -389,7 +411,7 @@ function setFound(browserId, windowId, check) {
  */
 export async function detect(browser, { grace = true } = {}) {
   observeControl();
-  let seen = { frames: [], markers: {} };
+  let seen = { frames: [], boxes: [], markers: {} };
   try {
     seen = (await pageActor(browser).challenge()) ?? seen;
   } catch (err) {
@@ -411,6 +433,7 @@ export async function detect(browser, { grace = true } = {}) {
   const check = classify({
     headers: headersFor(browserId, windowGlobal),
     frames: Array.isArray(seen.frames) ? seen.frames : [],
+    boxes: Array.isArray(seen.boxes) ? seen.boxes : [],
     markers: seen.markers ?? {},
     page: windowGlobal.documentURI?.spec ?? "",
   });

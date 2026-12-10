@@ -24,6 +24,7 @@ import {
   DIALOG_OPENED,
   ON_PAGE,
   PAGE,
+  READ,
 } from "moz-src:///browser/components/sval/SvalAgentToolCall.sys.mjs";
 import { settled } from "moz-src:///browser/components/sval/SvalAgentTabs.sys.mjs";
 import {
@@ -218,7 +219,7 @@ export const scrollPage = {
     ["tab"]
   ),
   annotations: MOVES,
-  page: PAGE,
+  page: READ,
   actsOn: ON_PAGE,
   activity: "Scrolling",
   did: "Scrolled",

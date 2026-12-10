@@ -10,9 +10,12 @@
 // - aws: an AWS WAF CAPTCHA, 405 with `x-amzn-waf-action: captcha`;
 // - awschallenge: AWS WAF's silent challenge, which is not one;
 // - px: a HUMAN (PerimeterX) block page;
+// - pxbox: HUMAN's Press & Hold box shown over an ordinary page;
+// - fastlybox: Fastly's embedded challenge, shown;
 // - widget: a page embedding a visible widget frame from example.org, which
 //   the test names as the widget origin, beside hidden and zero-size ones;
-// - negatives: only the hidden and zero-size frames;
+// - negatives: only the hidden and zero-size frames, with HUMAN's empty box
+//   and Fastly's hidden one;
 // - selfclearing: a visible widget the page removes after one second;
 // - frame: the widget frame itself.
 // Once the "solve" button has set its cookie, cf and aws serve a plain page.
@@ -92,9 +95,31 @@ function handleRequest(request, response) {
         )
       );
       return;
+    case "pxbox":
+      response.write(
+        page(
+          "Shop",
+          "",
+          `<p>The shop.</p><div id="px-captcha" style="width:300px;height:80px">Press and hold</div>`
+        )
+      );
+      return;
+    case "fastlybox":
+      response.write(
+        page(
+          "Shop",
+          "",
+          `<p>The shop.</p><div class="fastly-challenge" style="width:300px;height:80px">Type the code</div>`
+        )
+      );
+      return;
     case "negatives":
       response.write(
-        page("Sign in", "", `<button id="go">Go</button>${HIDDEN_FRAMES}`)
+        page(
+          "Sign in",
+          "",
+          `<button id="go">Go</button>${HIDDEN_FRAMES}<div id="px-captcha"></div><div class="fastly-challenge" style="display:none;width:300px;height:80px">Type the code</div>`
+        )
       );
       return;
     case "selfclearing":
