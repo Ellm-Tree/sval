@@ -191,6 +191,24 @@ pub(crate) fn device_of(dir: &str, path: &str) -> Option<DeviceId> {
     is_copy_suffix(suffix).then(|| DeviceId::from_hex(hex))?
 }
 
+/// Whether `bytes`, read from `path`, a file in the directory `dir` of the
+/// shared folder's `sval/ws/`, is sealed with `key`: `Some(true)` when it
+/// opens, `Some(false)` when it will not, and `None` when the file says
+/// nothing about the key. A file is sealed to its device's own path, so a
+/// cloud client's copy is opened as the file it copies (`device_of`).
+///
+/// A file that is no device's says nothing, and neither does one from a
+/// newer format: [`crypto::open`] refuses it before trying the key.
+pub fn sealed_with(key: &Key, dir: &str, path: &str, bytes: &[u8]) -> Option<bool> {
+    let device = device_of(dir, path)?;
+    let context = format!("{dir}/{device}.json");
+    match crypto::open(key, context.as_bytes(), bytes) {
+        Ok(_) => Some(true),
+        Err(Error::SchemaTooNew { .. }) => None,
+        Err(_) => Some(false),
+    }
+}
+
 /// The length of a device id's hex spelling in a file name.
 const DEVICE_HEX_LEN: usize = 32;
 
@@ -344,6 +362,43 @@ mod tests {
         assert_eq!(device_of(dir, &format!("{dir} (1)/{dev}.json")), None);
         assert_eq!(device_of(dir, &format!("{dir}/x/{dev}.json")), None);
         assert_eq!(device_of(dir, &format!("{dir}/{dev}.json.tmp")), None);
+    }
+
+    #[test]
+    fn a_peers_file_says_whether_it_is_sealed_with_this_key() {
+        let store = MemoryStore::new();
+        let ours = crate::types::test_support::test_key();
+        let theirs = Key::generate();
+        let peer = DeviceId::new();
+        save_document(&store, &ours, peer, "markup", &base_doc()).unwrap();
+        let path = device_path(&ours, "markup", peer);
+        let dir = workspace_dir(&ours, "markup");
+        let bytes = store.read(&path).unwrap();
+
+        assert_eq!(sealed_with(&ours, &dir, &path, &bytes), Some(true));
+        assert_eq!(sealed_with(&theirs, &dir, &path, &bytes), Some(false));
+        let copy = format!("{dir}/{peer} (1).json");
+        assert_eq!(sealed_with(&ours, &dir, &copy, &bytes), Some(true));
+
+        let other_dir = workspace_dir(&ours, "elsewhere");
+        let moved = format!("{other_dir}/{peer}.json");
+        assert_eq!(
+            sealed_with(&ours, &other_dir, &moved, &bytes),
+            Some(false),
+            "a file is sealed to the directory it was written in"
+        );
+
+        assert_eq!(
+            sealed_with(&ours, &dir, &format!("{dir}/.DS_Store"), &bytes),
+            None
+        );
+        let mut newer = bytes.clone();
+        newer[3] += 1;
+        assert_eq!(
+            sealed_with(&theirs, &dir, &path, &newer),
+            None,
+            "a newer format is refused before the key is tried"
+        );
     }
 
     #[test]

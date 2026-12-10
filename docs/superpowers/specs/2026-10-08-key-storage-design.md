@@ -139,7 +139,11 @@ folder, before either's files have reached the other, both find it empty and
 both mint a key. Providers take up to 30 minutes to deliver (§6.4), so this is
 an ordinary afternoon. Every shared pass therefore lists `sval/ws/`, and a
 directory that is neither this key's nor a directory this device has already
-been told about raises one line in the panel: "This folder also has Sval
+been told about raises one line in the panel. A directory's name says whose
+it is only for the documents this device knows by name, and a newer build on
+the same key publishes documents an older one has never heard of. So a
+directory counts as another key's only when a file in it will not open with
+this key and none will. The line reads: "This folder also has Sval
 workspaces from another device." Its action is "Sync with existing Sval
 workspaces". The line stays until the user acts on it or dismisses it, and a
 dismissed directory is remembered so it is not raised again.

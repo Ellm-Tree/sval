@@ -144,6 +144,75 @@ add_task(async function a_devices_own_documents_are_never_another_devices() {
 });
 
 /**
+ * A peer on this key publishes a document this device never opens and was
+ * never told of, as a newer build does. Its files open with the key, so it is
+ * never another device's.
+ */
+add_task(async function a_peers_document_this_device_never_opens_is_its_keys() {
+  const shared = await chosenFolder("peer-doc-shared");
+  const syncKey = crypto.getRandomValues(new Uint8Array(32));
+  const peer = new SvalEngine({
+    root: await makeTempDir("sval-peer-doc-peer"),
+    sharedRoot: shared,
+    localKey: crypto.getRandomValues(new Uint8Array(32)),
+    syncKey,
+    deviceId: crypto.getRandomValues(new Uint8Array(16)),
+  });
+  const ours = new SvalEngine({
+    root: await makeTempDir("sval-peer-doc-ours"),
+    sharedRoot: shared,
+    localKey: crypto.getRandomValues(new Uint8Array(32)),
+    syncKey,
+    deviceId: crypto.getRandomValues(new Uint8Array(16)),
+  });
+  registerCleanupFunction(() => {
+    peer.terminate();
+    ours.terminate();
+  });
+  const WEEK = "history-2026-W49";
+  await peer.mutate({ kind: "addWorkspace", name: "Shared", now: 1000 });
+  await peer.openDocument(WEEK, () => {});
+  await peer.mutate({
+    kind: "addVisit",
+    document: WEEK,
+    url: "https://visited.example/",
+    title: "",
+    transition: 1,
+    visitedAt: 1000,
+    now: 1000,
+  });
+  await peer.sync(WORKSPACE, 1000);
+  await ours.sync(WORKSPACE, 2000);
+
+  const listed = await SvalSharedFolder.listNames({
+    root: shared,
+    path: "sval/ws",
+    deadline: deadline(),
+  });
+  Assert.equal(listed.names.length, 2, "the tree and the week are published");
+  Assert.deepEqual(
+    await ours.otherWorkspaces(),
+    [],
+    "the week this device never opened is its key's"
+  );
+
+  const theirs = new SvalEngine({
+    root: await makeTempDir("sval-peer-doc-theirs"),
+    sharedRoot: shared,
+    keyBytes: crypto.getRandomValues(new Uint8Array(32)),
+    deviceId: crypto.getRandomValues(new Uint8Array(16)),
+  });
+  registerCleanupFunction(() => theirs.terminate());
+  await theirs.mutate({ kind: "addWorkspace", name: "Theirs", now: 3000 });
+  await theirs.sync(WORKSPACE, 3000);
+  Assert.equal(
+    (await ours.otherWorkspaces()).length,
+    1,
+    "another key's workspaces are still found"
+  );
+});
+
+/**
  * Starting over removes the old key's directories and nothing else, and a
  * typed key is checked against the folder before it is used.
  */

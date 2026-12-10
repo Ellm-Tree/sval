@@ -22,6 +22,7 @@ import initWasm, {
   syncPrefix,
   devicePath,
   isDeviceFile,
+  sealedWith,
   generatePairingCode,
   sealPairing,
   openPairing,
@@ -406,6 +407,35 @@ class SvalSyncWorker {
     } catch (err) {
       throw new SvalError(`sval: ${describe(err)}`, err);
     }
+  }
+
+  /**
+   * Whether a directory of the shared folder's `sval/ws/` is another sync
+   * key's, from copies of its files the helper left on this machine. One file
+   * that opens with `keyBytes` makes it this key's, since its name is this
+   * key's hash of a document name. A file that says nothing about the key
+   * counts for neither.
+   *
+   * @param {object} options
+   * @param {Uint8Array} options.keyBytes This device's sync key.
+   * @param {string} options.dir The directory, engine-relative.
+   * @param {object[]} options.entries `{ name, file }` each, as `readDirs`
+   *   answers.
+   * @returns {Promise<boolean>} whether a file there will not open with the
+   *   key and none will.
+   */
+  async isOtherKeysDir({ keyBytes, dir, entries }) {
+    await this.#ensureReady();
+    let other = false;
+    for (const entry of entries) {
+      const [bytes] = await readCopies([entry.file]);
+      const sealed = sealedWith(keyBytes, dir, `${dir}/${entry.name}`, bytes);
+      if (sealed === true) {
+        return false;
+      }
+      other ||= sealed === false;
+    }
+    return other;
   }
 
   /**

@@ -214,6 +214,21 @@ pub fn is_device_file(key_bytes: &[u8], workspace: &str, path: &str) -> Result<b
     Ok(crate::store::device_of(&crate::store::workspace_dir(&key, workspace), path).is_some())
 }
 
+/// Whether `bytes`, read from `path` in `dir`, a directory of the shared
+/// folder's `sval/ws/`, is sealed with `key_bytes`'s key
+/// (`crate::store::sealed_with`): undefined when the file says nothing about
+/// the key.
+#[wasm_bindgen(js_name = sealedWith)]
+pub fn sealed_with(
+    key_bytes: &[u8],
+    dir: &str,
+    path: &str,
+    bytes: &[u8],
+) -> Result<Option<bool>, JsValue> {
+    let key = Key::from_bytes(key_bytes).map_err(to_js_err)?;
+    Ok(crate::store::sealed_with(&key, dir, path, bytes))
+}
+
 /// This device's own path within [`sync_prefix`]'s directory
 /// (`crate::host::own_device_path`).
 #[wasm_bindgen(js_name = devicePath)]
@@ -832,6 +847,23 @@ mod binding_tests {
         assert!(is_device_file(&key_bytes, "ws-1", &own).unwrap());
         assert!(is_device_file(&key_bytes, "ws-1", &own.replace(".json", " (1).json")).unwrap());
         assert!(!is_device_file(&key_bytes, "ws-1", &own.replace(".json", ".tmp")).unwrap());
+
+        let dir = sync_prefix(&key_bytes, "ws-1").unwrap();
+        let sealed = crate::crypto::seal(&key, own.as_bytes(), b"{}").unwrap();
+        assert_eq!(
+            sealed_with(&key_bytes, &dir, &own, &sealed).unwrap(),
+            Some(true)
+        );
+        let other = crate::crypto::Key::generate().to_bytes();
+        assert_eq!(
+            sealed_with(&other, &dir, &own, &sealed).unwrap(),
+            Some(false)
+        );
+        let stray = format!("{dir}/.DS_Store");
+        assert_eq!(
+            sealed_with(&key_bytes, &dir, &stray, &sealed).unwrap(),
+            None
+        );
     }
 
     #[test]

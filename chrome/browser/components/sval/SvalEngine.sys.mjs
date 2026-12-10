@@ -1075,17 +1075,19 @@ export class SvalEngine extends SvalWorkerClient {
 
   /**
    * The directories in `root`'s `sval/ws/` that are not this device's: another
-   * sync key's workspaces (key-storage spec, "Becoming a syncing device").
-   * Only names are listed; nothing in them is read. A device with no sync key
-   * owns none, so every directory there is another's.
+   * sync key's workspaces (key-storage spec, "Becoming a syncing device"). A
+   * device with no sync key owns none, so every directory there is another's,
+   * and nothing in them is read.
    *
    * A device with a key owns the directories of the documents it has loaded
    * under that key, of the documents `names` lists, and every directory that
    * holds its own file. The third covers the documents it published and has
    * not loaded since: a history week it let go of, or the Favorites and
    * history documents of a launch that has not started syncing them yet. A
-   * document a peer published and this device never wrote is found only by
-   * its name, which only the caller knows.
+   * document a peer published and this device never wrote is found by its
+   * name, which only the caller knows, or else by reading its files: a
+   * directory counts as another key's only when a file there will not open
+   * with this key and none will.
    *
    * @param {string} [root] The folder to look in; the shared folder if
    *   omitted.
@@ -1124,7 +1126,42 @@ export class SvalEngine extends SvalWorkerClient {
     for (const name of listed.holding ?? []) {
       ours.add(name);
     }
-    return listed.names.filter(name => !ours.has(name));
+    const unknown = listed.names.filter(name => !ours.has(name));
+    if (!this.#syncKey || !unknown.length) {
+      return unknown;
+    }
+    // A peer on this key publishes documents this build never opens, such
+    // as a newer build's, so a name it cannot account for is read before it
+    // counts as another key's.
+    const others = [];
+    const read = await SvalSharedFolder.readDirs({
+      root,
+      requireTop: null,
+      deadline: Date.now() + this.#sharedStepTimeoutMs,
+      dirs: unknown.map(name => ({
+        path: `${WORKSPACES_DIR}/${name}`,
+        suffix: ".json",
+        mine: null,
+      })),
+      consume: async ({ dirs, first }) => {
+        for (const [offset, { entries = [] }] of dirs.entries()) {
+          const name = unknown[first + offset];
+          if (
+            await this.post("isOtherKeysDir", [
+              {
+                keyBytes: this.#syncKey,
+                dir: `${WORKSPACES_DIR}/${name}`,
+                entries,
+              },
+            ])
+          ) {
+            others.push(name);
+          }
+        }
+        return { reachable: true };
+      },
+    });
+    return read.reachable ? others : null;
   }
 
   /**
