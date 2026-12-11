@@ -25,6 +25,7 @@
  *   or one playing sound stays loaded. Coming back, or launching, shows the
  *   pin looked at after every tab (`onViewed`), as a tab's last-active time
  *   decides among tabs.
+ * - **Put to Sleep** unloads a page and keeps its place, as it does a tab.
  * - **Closing** a page, or Firefox unloading it under memory pressure
  *   (`TabUnloader`), forgets it, so the next selection starts at the saved
  *   address. That is the only automatic reset (§3).
@@ -56,6 +57,7 @@ import {
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
   SvalPins: "moz-src:///browser/components/sval/SvalPins.sys.mjs",
+  isPuttingToSleep: "moz-src:///browser/components/sval/SvalTabActions.sys.mjs",
 });
 
 /** window -> its pages. */
@@ -715,9 +717,9 @@ export class SvalPinPages {
       }
       case "TabBrowserDiscarded": {
         // Firefox unloading a page to save memory is the long idle the spec
-        // resets on; a switch's own unload is no reset.
+        // resets on. A switch's own unload and Put to Sleep keep the page.
         const page = this.#byTab.get(tab);
-        if (page && !this.#parking) {
+        if (page && !this.#parking && !lazy.isPuttingToSleep(tab)) {
           // After the discard's own dispatch, which tabbrowser is still in.
           Promise.resolve().then(() => this.#close(page));
         } else if (page) {

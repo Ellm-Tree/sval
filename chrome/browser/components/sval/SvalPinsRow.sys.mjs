@@ -48,7 +48,9 @@ import { SvalPopover } from "moz-src:///browser/components/sval/SvalPopover.sys.
 import {
   ariaShortcut,
   keyOf,
+  MARKUP_KEY,
   shortcutText,
+  STYLE_KEY,
 } from "moz-src:///browser/components/sval/SvalKeys.sys.mjs";
 
 const lazy = {};
@@ -77,6 +79,17 @@ ChromeUtils.defineESModuleGetters(lazy, {
   setTimeout: "resource://gre/modules/Timer.sys.mjs",
   clearTimeout: "resource://gre/modules/Timer.sys.mjs",
   SvalTabs: "moz-src:///browser/components/sval/SvalTabs.sys.mjs",
+  canUnload: "moz-src:///browser/components/sval/SvalTabActions.sys.mjs",
+  copyMarkdownLink: "moz-src:///browser/components/sval/SvalTabActions.sys.mjs",
+  copyText: "moz-src:///browser/components/sval/SvalTabActions.sys.mjs",
+  isKeptLoaded: "moz-src:///browser/components/sval/SvalTabActions.sys.mjs",
+  markdownLink: "moz-src:///browser/components/sval/SvalTabActions.sys.mjs",
+  setKeptLoaded: "moz-src:///browser/components/sval/SvalTabActions.sys.mjs",
+  unloadTabs: "moz-src:///browser/components/sval/SvalTabActions.sys.mjs",
+  SvalMarkupUI: "moz-src:///browser/components/sval/SvalMarkupUI.sys.mjs",
+  SvalSiteStylePanel:
+    "moz-src:///browser/components/sval/SvalSiteStylePanel.sys.mjs",
+  styleScopeOf: "moz-src:///browser/components/sval/SvalSiteStylePanel.sys.mjs",
   SvalWorkspaceJar:
     "moz-src:///browser/components/sval/SvalWorkspaceJar.sys.mjs",
 });
@@ -1741,6 +1754,8 @@ export class SvalPinsRow {
     const folder = pin.kind === "folder";
     const state = folder ? null : this.#pages.stateOf(pin.guid);
     const offSaved = !state?.off;
+    const tab = folder ? null : this.#pages.tabOf(pin.guid);
+    const browser = tab?.linkedBrowser ?? null;
     const showIn = showInItem(
       () => this.#menuPin.pin.guid,
       () => showInWorkspaces(this.#panel.nodes ?? {}),
@@ -1772,6 +1787,38 @@ export class SvalPinsRow {
         label: "Move to Pin Folder",
         hidden: folder || !this.#pinFolders().length,
         fill: () => this.#moveToItems(this.#menuPin.pin),
+      },
+      "separator",
+      // What the tab's menu does to its page, done to the pin's page.
+      { id: "copyMarkdownLink", label: "Copy Markdown Link", hidden: folder },
+      {
+        id: "styleSite",
+        label: "Colorshift This Site…",
+        key: { id: STYLE_KEY },
+        hidden: !browser || !lazy.styleScopeOf(browser),
+      },
+      {
+        id: "markup",
+        label: lazy.SvalMarkupUI.isOn(browser)
+          ? "Exit Markup"
+          : "Create Markup",
+        key: { id: MARKUP_KEY },
+        hidden: !browser || !lazy.SvalMarkupUI.offered(browser),
+      },
+      "separator",
+      {
+        id: "unload",
+        label: "Put to Sleep",
+        hidden: folder,
+        disabled: !tab || !lazy.canUnload(tab),
+      },
+      {
+        id: "keepLoaded",
+        label: "Keep Awake",
+        type: "checkbox",
+        hidden: folder,
+        disabled: !tab,
+        checked: !!tab && lazy.isKeptLoaded(tab),
       },
       "separator",
       { id: "rename", label: "Rename…" },
@@ -1816,6 +1863,47 @@ export class SvalPinsRow {
       case "editAddress":
         await menuApi._editAddress(win, target);
         return;
+      case "copyMarkdownLink": {
+        const tab = this.#pages.tabOf(pin.guid);
+        if (tab) {
+          lazy.copyMarkdownLink(tab);
+        } else {
+          lazy.copyText(win, lazy.markdownLink(pin.name, pin.url));
+        }
+        return;
+      }
+      case "styleSite":
+        // The editor styles the selected tab's page.
+        this.select(pin);
+        lazy.SvalSiteStylePanel.open(win, { focus: true });
+        return;
+      case "markup": {
+        const browser = this.#pages.tabOf(pin.guid)?.linkedBrowser;
+        if (!browser) {
+          return;
+        }
+        if (lazy.SvalMarkupUI.isOn(browser)) {
+          lazy.SvalMarkupUI.exit(browser);
+        } else {
+          this.select(pin);
+          lazy.SvalMarkupUI.enter(browser);
+        }
+        return;
+      }
+      case "unload": {
+        const tab = this.#pages.tabOf(pin.guid);
+        if (tab) {
+          await lazy.unloadTabs(win, [tab]);
+        }
+        return;
+      }
+      case "keepLoaded": {
+        const tab = this.#pages.tabOf(pin.guid);
+        if (tab) {
+          lazy.setKeptLoaded(tab, !lazy.isKeptLoaded(tab));
+        }
+        return;
+      }
       case "moveContents":
         await lazy.SvalFavoritesStore.readyInstance?.moveContentsOut(pin.guid);
         return;

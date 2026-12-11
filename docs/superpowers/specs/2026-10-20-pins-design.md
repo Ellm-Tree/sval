@@ -191,10 +191,17 @@ to Home isn't there, and Gmail shows their work account.
 ## 8. The menu
 
 Native: **Back to saved page · Save current page as this pin ·** separator
-**· Show in › ·** separator **· Rename… · Edit address… ·** separator **·
-Unpin · Delete**
+**· Show in › ·** separator **· Copy Markdown Link · Colorshift This
+Site… · Create Markup ·** separator **· Put to Sleep · Keep Awake ·**
+separator **· Rename… · Edit address… ·** separator **· Unpin · Delete**
 
 - The first two are disabled on the saved page.
+- The page entries do to the pin's page what the tab menu's do to a tab's,
+  and show where the tab menu's would.
+- Put to Sleep unloads the pin's page and keeps its place, as a Workspace
+  switch's unload does: selecting the pin reloads the page it was on. It is
+  disabled while the page is unloaded or kept awake. Keep Awake is checked
+  while the page is kept loaded.
 - Delete removes the Favorite and its pin, with no dialog. The Favorites
   menu's Undo restores both.
 - Unpin keeps the Favorite. An open page becomes a normal tab at the top of

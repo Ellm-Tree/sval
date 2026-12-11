@@ -167,17 +167,43 @@ export function canUnload(tab) {
  * Unloads the loaded ones of `tabs` through Firefox's Unload Tab
  * (`gBrowser.explicitUnloadTabs`), which asks a page with unsaved input
  * before it goes and selects another tab first if the selected one is among
- * them. Each tab keeps its place and loads again when it is selected.
+ * them. Each tab keeps its place and loads again when it is selected, a
+ * pin's page included.
  *
  * @param {Window} win The window holding `tabs`.
  * @param {object[]} tabs Firefox tabs.
  * @returns {Promise<void>}
  */
-export function unloadTabs(win, tabs) {
+export async function unloadTabs(win, tabs) {
   const loaded = tabs.filter(canUnload);
-  return loaded.length
-    ? lazy.SvalTabs.explicitUnloadTabs(win, loaded)
-    : undefined;
+  if (!loaded.length) {
+    return;
+  }
+  for (const tab of loaded) {
+    puttingToSleep.add(tab);
+  }
+  try {
+    await lazy.SvalTabs.explicitUnloadTabs(win, loaded);
+  } finally {
+    for (const tab of loaded) {
+      puttingToSleep.delete(tab);
+    }
+  }
+}
+
+/** The tabs {@link unloadTabs} is unloading, until it is done. */
+const puttingToSleep = new WeakSet();
+
+/**
+ * Whether `tab` is unloading because the user put it to sleep. A
+ * `TabBrowserDiscarded` from Firefox's memory unloader (`TabUnloader`) looks
+ * the same, and a pin's page treats that one as a reset.
+ *
+ * @param {object} tab A Firefox tab.
+ * @returns {boolean}
+ */
+export function isPuttingToSleep(tab) {
+  return puttingToSleep.has(tab);
 }
 
 /**

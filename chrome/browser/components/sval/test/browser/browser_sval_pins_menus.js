@@ -235,6 +235,13 @@ add_task(async function the_pins_menu_and_show_in() {
     "-",
     "showIn",
     "-",
+    "copyMarkdownLink",
+    "styleSite",
+    "markup",
+    "-",
+    "unload",
+    "keepLoaded",
+    "-",
     "rename",
     "editAddress",
     "-",
@@ -277,6 +284,79 @@ add_task(async function the_pins_menu_and_show_in() {
     "Undo shows it everywhere again"
   );
   await untilPinShows(guid);
+});
+
+add_task(async function a_pin_put_to_sleep_wakes_where_it_was() {
+  forgetFavorites();
+  await aTab();
+  const guid = await pinFavorite(LINKS_PAGE, "Links");
+  const page = await clickTile(guid, LINKS_PAGE);
+  BrowserTestUtils.startLoadingURIString(page.linkedBrowser, PAGE);
+  await pageReady(page.linkedBrowser, PAGE);
+
+  let menu = await pinMenuOn(tileOf(guid));
+  Assert.ok(
+    !menuItem(menu, "unload").hasAttribute("disabled"),
+    "Put to Sleep is on while the page is loaded"
+  );
+  await choose(menu.popup, "unload");
+  await TestUtils.waitForCondition(
+    () => !page.linkedPanel,
+    "the pin's page is unloaded"
+  );
+  Assert.ok(pinTabs().includes(page), "the pin keeps its page");
+
+  menu = await pinMenuOn(tileOf(guid));
+  Assert.ok(
+    menuItem(menu, "unload").hasAttribute("disabled"),
+    "Put to Sleep is off while the page sleeps"
+  );
+  const hidden = BrowserTestUtils.waitForPopupEvent(menu.popup, "hidden");
+  menu.close();
+  await within(hidden, 10_000, "the menu closes");
+
+  await clickTile(guid, PAGE);
+  Assert.equal(gBrowser.selectedTab, page, "the same page wakes");
+});
+
+add_task(async function keep_awake_on_a_pin_keeps_its_page_loaded() {
+  forgetFavorites();
+  await aTab();
+  const guid = await pinFavorite(LINKS_PAGE, "Links");
+  const page = await clickTile(guid, LINKS_PAGE);
+
+  let menu = await pinMenuOn(tileOf(guid));
+  Assert.ok(
+    !menuItem(menu, "keepLoaded").hasAttribute("checked"),
+    "Keep Awake starts unchecked"
+  );
+  await choose(menu.popup, "keepLoaded");
+  Assert.ok(page.undiscardable, "the page is kept loaded");
+
+  menu = await pinMenuOn(tileOf(guid));
+  Assert.equal(
+    menuItem(menu, "keepLoaded").getAttribute("checked"),
+    "true",
+    "Keep Awake shows checked"
+  );
+  Assert.ok(
+    menuItem(menu, "unload").hasAttribute("disabled"),
+    "Put to Sleep is off while the page is kept awake"
+  );
+  await choose(menu.popup, "keepLoaded");
+  Assert.ok(!page.undiscardable, "the page may sleep again");
+});
+
+add_task(async function copy_markdown_link_copies_the_pins_page() {
+  forgetFavorites();
+  await aTab();
+  const guid = await pinFavorite(LINKS_PAGE, "Links");
+  const page = await clickTile(guid, LINKS_PAGE);
+  const menu = await pinMenuOn(tileOf(guid));
+  await SimpleTest.promiseClipboardChange(
+    `[${page.label}](${LINKS_PAGE})`,
+    () => choose(menu.popup, "copyMarkdownLink")
+  );
 });
 
 add_task(async function delete_removes_the_favorite_and_undo_brings_both() {
